@@ -1504,6 +1504,16 @@ test_that("the resolver keeps aborting on bing and yandex, naming the mode", {
     expect_false(grepl("ROBO-jtsmzesl", conditionMessage(err), fixed = TRUE))
     expect_false(inherits(err, "robots_invalid_product_token"))
   }
+  # The grammar guard runs before the lookup, so an invalid-UTF-8 token
+  # gets the same classed abort instead of an encoding error.
+  bad <- "bing\xffbot"
+  Encoding(bad) <- "UTF-8"
+  for (backend in c("bing", "yandex")) {
+    expect_error(
+      robots_resolve_matcher_profile_v1(backend, bad),
+      class = "robotstxtr_unresolvable_matcher_profile"
+    )
+  }
   err <- expect_error(
     robots_resolve_matcher_profile_v1("yandex", "YandexBot/3.0")
   )

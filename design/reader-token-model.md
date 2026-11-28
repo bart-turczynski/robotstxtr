@@ -153,7 +153,8 @@ Yandex as "specific Yandex robot entry > `Yandex` > `*`", and Bing as
 profile:
 
 - the Bing contract dropped msnbot from scope (robotstxt-cpp-bing
-  docs/DECISIONS.md, 2026-07-19; evidence-inventory row `nc-msnbot`,
+  docs/DECISIONS.md, 2026-07-19; robotstxtr's
+  design/backend-evidence-inventory.tsv row `nc-msnbot`,
   `contradicted-claim`);
 - no Yandex family robot other than `YandexAdditionalBot` has a profile.
 
@@ -978,4 +979,4 @@ pointer where they describe the current backend.
 ## Errata
 
 - 2026-11-28 (U2): N4 cited the nc-msnbot row as robotstxt-cpp-bing's; the row is robotstxtr's design/backend-evidence-inventory.tsv. The string is corrected above.
-- 2026-11-28 (U2): §2.2's "with its own token" means a recorded token is matched by its canonical spelling from the reader table's matcher_token (Claude-User, ClaudeBot), as chatgpt matches OAI-SearchBot. §1 requires this, and decisions cannot differ because the matcher compares case-insensitively.
+- 2026-11-28 (U2): §2.2's "with its own token" means a recorded token is matched by its canonical spelling from the `matcher_token` column of the contract's `readers$group_selection` table (Claude-User, ClaudeBot), as chatgpt matches OAI-SearchBot. §1 requires this, and decisions cannot differ because the matcher compares case-insensitively.

@@ -189,20 +189,21 @@ resolve_one_matcher_profile_v1 <- function(backend, token, entry) {
     return(unbounded)
   }
 
-  profiles <- entry$supported_profiles
-  hit <- match(ascii_lower(token), ascii_lower(profiles$accepted_token))
-
   # A token outside the grammar (design/reader-token-model.md 2.1) is refused
   # before the core and never gets the generic mode, so its message is the
   # facades' input message, not a promise of that mode (3.5). Its class stays
   # the unresolvable one alone until the generic mode lands, which adds 2.1's.
-  # Every accepted selector is in the grammar, so such a token has no hit.
+  # Every accepted selector is in the grammar, so such a token has no hit;
+  # the guard runs before the lookup so an invalid-UTF-8 token aborts here.
   if (!product_token_in_grammar_v1(token)) {
     robots_abort(
       product_token_error_message_v1(token),
       robots_unresolvable_profile_class()
     )
   }
+
+  profiles <- entry$supported_profiles
+  hit <- match(ascii_lower(token), ascii_lower(profiles$accepted_token))
 
   if (is.na(hit)) {
     accepted <- profiles$accepted_token
