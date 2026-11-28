@@ -37,7 +37,8 @@ other ruleset, is not a prediction of the named crawler. The
 published on the engine contract as
 \verb{matcher_capability$<backend>$supported_profiles} and checkable up front
 with \code{\link[=robots_resolve_matcher_profile_v1]{robots_resolve_matcher_profile_v1()}}; any other token leaves its
-rows undecided rather than raising, until ROBO-jtsmzesl. Under
+rows undecided rather than raising, until the cores' generic token
+mode arrives. Under
 \code{reader = "chatgpt"} or \code{"claude"} it may be left out.}
 
 \item{robots_policy_ruleset}{An explicit ruleset, length one or

@@ -187,9 +187,16 @@ sustained 429 lowers host crawl-rate; Yandex recommends 503 to protect ordinary 
 downtime. These are host/page crawl signals, not robots-file policy, and never enter `policy_action`.
 (No Bing 429/5xx throttling claim is made — not established by a primary source.)
 
+<a id="group-selection"></a>
+
 ## 5. User-agent group selection (matcher/ruleset capability, per engine)
 
 Selected **before** path matching; a capability + ruleset revision, not a context axis (ADR-009 §1).
+Since schema `2026-11-28.3` every v1 result row reports the mode its (reader or backend, token)
+pair is assigned, with its evidence tier and the source below, in `group_selection`,
+`group_selection_provenance` and `group_selection_source` (`design/reader-token-model.md`,
+ROBO-bqfdoimn); a token on the google backend that Google's crawler table (§5a) does not list
+under the google ruleset cites this section.
 `[documented]` per engine:
 - `rfc9309` — case-insensitive product-token match; merge all matching groups; `*` fallback only if
   none match. (RFC 9309 §2.2.1)
@@ -199,8 +206,23 @@ Selected **before** path matching; a capability + ruleset revision, not a contex
   v1 `google` ruleset with the `google` backend follows that listing, and the `*` exemption of
   the AdsBot family, from a published token table; the legacy functions and the other rulesets
   read the caller's one token only (§5a, ROBO-fbbmvbob).
-- `yandex` — specific Yandex robot entry > `Yandex` > `*`. (Yandex, User-agent)
-- `bing` — `bingbot` > `msnbot` > `*`, discarding others. (Bing, "To crawl or not to crawl", 2012)
+- <a id="group-selection-yandex"></a>`yandex` — specific Yandex robot entry > `Yandex` > `*`. (Yandex,
+  User-agent) The v1 `yandex` backend decides two recorded profiles, both `tester_observed` in
+  profile `yandex-0.1.0` (`design/yandex-integration-release-audit.md` §3; conformance corpus, 119
+  and 21 of 140 cases): `Yandex`, its own groups else `*` (`exact_else_wildcard`), and
+  `YandexAdditionalBot`, its own groups only (`exact_only`). No other Yandex robot has a profile, so
+  the middle `Yandex` tier of a family robot such as `YandexImages` is not modeled; any other token
+  is assigned the core's generic mode (`project_behavior`, YDX-vmsxfcsc), refused by the core until
+  ROBO-jtsmzesl.
+- <a id="group-selection-bing"></a>`bing` — `bingbot` > `msnbot` > `*`, discarding others. (Bing,
+  "To crawl or not to crawl", 2012) The v1 `bing` backend decides two recorded profiles, both
+  `tester_observed` in the robotstxtbing 0.1.0 release manifest
+  (`design/bing-integration-release-audit.md`; 29 and 28 of 57 accepted tester cells): `bingbot`
+  (profile `bingbot-2026-07-23.1`), its own groups else `*` (`exact_else_wildcard`), and `adidxbot`
+  (profile `adidxbot-2026-07-23.1`), its own groups only (`exact_only`). The `msnbot` middle tier
+  is contradicted (robotstxt-cpp-bing evidence-inventory row `nc-msnbot`), so `msnbot` is not a
+  recorded profile; any other token is assigned the core's generic mode (`project_behavior`,
+  BING-qbleilcu), refused by the core until ROBO-jtsmzesl.
 
 Where the backends' group selection, parsing, matching or rule precedence make the same body
 answer differently, the classes, fixtures, verdicts and sources are in
@@ -597,15 +619,21 @@ A crawler whose value Google's matcher cuts gets the §5g sentence pointing to i
 
 ### 5i. ChatGPT-User and Claude-User presets (ROBO-uyfryhlz; probes of 2026-11-12 to 2026-11-26)
 
-The v1 facades' `preset` argument reads a file as ChatGPT-User (OpenAI Responses API
-`web_search`) or Claude-User (Claude API `web_fetch_20260309`) did in agent-view's live probes.
+The v1 facades' `reader = "chatgpt"` and `reader = "claude"` (the `preset` values
+`"chatgpt_user"` and `"claude_user"` until schema `2026-11-28.3`, renamed by ROBO-bqfdoimn) read
+a file as ChatGPT-User (OpenAI Responses API `web_search`) or Claude-User (Claude API
+`web_fetch_20260309`) did in agent-view's live probes.
 The complete probe matrix ran on those API surfaces (2026-11-26); ChatGPT Chat and claude.ai have
 earlier observations (the ChatGPT binding counts include Chat-mode asks, the Claude size refusal
 was seen on claude.ai too) but no complete matrix. Each behavior is published with its evidence
 tier, its agent-view-research record and the record's dates as
-`robots_engine_contract_v1()$agent_presets$behaviors`; the contract text is
-`engine-contract-v1.md`, "Agent presets". A status cell a preset leaves unmeasured names this
-section as its `policy_source`.
+`robots_engine_contract_v1()$readers$behaviors`; the contract text is
+`engine-contract-v1.md`, "Readers" and "Agent presets". A status cell either reader leaves
+unmeasured names this section as its `policy_source`, and so does the group selection of a token
+other than the reader's recorded ones (`application_choice`). The table's tiers are those of the
+measured token: under either reader any other token takes the same URL steps and cells, assumed
+(`group_note`), and ClaudeBot under `claude` is `assumed`, with a note naming the three classes on
+which its own crawl left Google's parser (rl51, rl53, rl59; AGEN-sutozgdb).
 
 | Behavior | ChatGPT-User | Claude-User |
 | --- | --- | --- |
@@ -622,8 +650,8 @@ section as its `policy_source`.
 | Non-2xx, 206, redirect, transport | unmeasured: `documentation_gap` | unmeasured: `documentation_gap` |
 | Which copy is read | `OAI-SearchBot`'s stored copy; nothing checked before its first read (observed, 2026-11-15 to 16, not modeled) | one read reused for a few minutes, a refusal cached 8 to 65 minutes (observed, 2026-11-12, not modeled); shared between the API and claude.ai (inferred) |
 
-An unmeasured cell is never guessed: a preset reads that input as given, or leaves the status cell
-a `documentation_gap`, and the result says so. The lineage counts are Google-compatible behavior,
+An unmeasured cell is never guessed: either reader reads that input as given, or leaves the status
+cell a `documentation_gap`, and the result says so. The lineage counts are Google-compatible behavior,
 not proof of the implementation.
 
 ## 6. Matcher capability availability

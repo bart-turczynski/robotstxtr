@@ -3151,7 +3151,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' The Yandex and Bing backends decide only their recorded vendor profiles
 #' (`Yandex` and `YandexAdditionalBot`; `bingbot` and `adidxbot`): any other
 #' token passing the grammar below is a labeled non-decision until their
-#' generic token mode arrives (ROBO-jtsmzesl). This boundary is published
+#' generic token mode arrives with the next update of the vendored cores.
+#' This boundary is published
 #' as `robots_engine_contract_v1()$matcher_capability`.
 #'
 #' Since schema revision `2026-11-22.1` on the `google` and `rfc9309`
@@ -3350,7 +3351,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' the recorded profiles keep their tester-observed mode, and any other
 #' token is assigned the cores' generic mode (`project_behavior`) and is
 #' refused by the core until it arrives, with a note saying so; `msnbot` on
-#' bing and a token starting with `yandex` on yandex carry a note on the
+#' the `bing` backend and a token starting with `yandex` on the `yandex`
+#' backend carry a note on the
 #' vendor tier this mode does not model. `group_token` keeps its meaning,
 #' the group that decided.
 #'
@@ -3490,7 +3492,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'   published on the engine contract as
 #'   `matcher_capability$<backend>$supported_profiles` and checkable up front
 #'   with [robots_resolve_matcher_profile_v1()]; any other token leaves its
-#'   rows undecided rather than raising, until ROBO-jtsmzesl. Under
+#'   rows undecided rather than raising, until the cores' generic token
+#'   mode arrives. Under
 #'   `reader = "chatgpt"` or `"claude"` it may be left out.
 #' @param robots_policy_ruleset An explicit ruleset, length one or
 #'   `length(url)`: `"google"`, `"yandex"`, `"rfc9309"`, `"bing"`, or
