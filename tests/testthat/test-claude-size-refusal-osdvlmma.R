@@ -196,7 +196,7 @@ cs_allow_600000 <- cs_body(600000L)
 test_that("a fetched 2xx over 500,000 bytes refuses every URL", {
   for (status in c(200L, 203L)) {
     got <- cs_refused(cs_fetch(status, cs_allow_500001))
-    cs_expect_refused(got$x$results, "500,001", info = status)
+    cs_expect_refused(got$x$results, "500,001", info = as.character(status))
     expect_identical(got$x$results$evidence_status, rep("usable_body", 2L))
     expect_match(conditionMessage(got$warning), "`robots_1` (500,001 bytes)",
                  fixed = TRUE)
@@ -212,7 +212,7 @@ test_that("a cut that stored more than 500,000 bytes is refused", {
   for (max_bytes in c(524288L, 505000L, 500001L)) {
     got <- cs_refused(cs_fetch(200L, cs_allow_600000, max_bytes = max_bytes))
     size <- paste("at least", formatC(max_bytes, format = "d", big.mark = ","))
-    cs_expect_refused(got$x$results, size, info = max_bytes)
+    cs_expect_refused(got$x$results, size, info = as.character(max_bytes))
     expect_identical(got$x$results$evidence_status, rep("incomplete", 2L))
     expect_match(conditionMessage(got$warning), size, fixed = TRUE)
   }
@@ -223,9 +223,9 @@ test_that("a cut of 500,000 bytes or fewer stays incomplete_evidence", {
     x <- cs_quiet(cs_fetch(200L, cs_allow_600000, max_bytes = max_bytes))
     row <- x$results
     expect_identical(row$policy_status, rep("not_evaluated", 2L),
-                     info = max_bytes)
+                     info = as.character(max_bytes))
     expect_identical(row$policy_reason, rep("incomplete_evidence", 2L),
-                     info = max_bytes)
+                     info = as.character(max_bytes))
     expect_identical(row$policy_note, rep(NA_character_, 2L))
   }
 })
@@ -256,13 +256,13 @@ test_that("resolve_policy_v1() reads the status, not only the size", {
   for (status in c(206L, 199L, 300L, 404L, NA_integer_)) {
     ev$final_http_status <- status
     expect_false(identical(refuse(ev)$policy_action, "disallow_all"),
-                 info = status)
+                 info = as.character(status))
   }
   ev$final_http_status <- 200L
   for (status in c("http_status", "partial", "transport_fail")) {
     ev$evidence_status <- status
     expect_false(identical(refuse(ev)$policy_action, "disallow_all"),
-                 info = status)
+                 info = as.character(status))
   }
 })
 
