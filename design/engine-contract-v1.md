@@ -35,8 +35,9 @@ Each result expands and persists the ruleset, ruleset revision, matcher backend,
 matcher revision, robots product token, HTTP User-Agent, acquisition byte/time
 limits, redirect limit, SSRF and HTTPS-downgrade guards, and engine body limit.
 It then reports `evidence_status`, `policy_status`, `policy_action`, policy
-reason/provenance/source, `policy_note` (a plain-words reason when a policy
-decided every URL, else `NA`), `matcher_availability`, `matcher_status`, the optional
+reason/provenance/source, `policy_note` (set only on a `claude_user`
+whole-host refusal, `policy_action = "disallow_all"`, in plain words; `NA` on
+every other row), `matcher_availability`, `matcher_status`, the optional
 `url_decision`, and a final reason. A missing `url_decision` is intentional and
 must not be coerced to allow or deny.
 
@@ -115,9 +116,10 @@ The absence cases are part of the contract. In particular, a safety refusal,
 incomplete acquisition, lifecycle-dependent status, undocumented engine
 policy, partial response, or unavailable matcher never fabricates a URL
 decision. Incomplete acquisition is read in two ways only. Under
-`preset = "claude_user"`, a 2xx cut that stored more than 500,000 bytes is
-over the Claude API's limit, so it is `disallow_all` ("Agent presets"). The
-other is a ruleset's documented
+`preset = "claude_user"`, a 2xx cut that stored more than 500,000 bytes, or
+500,000 at the `max_bytes` ceiling, is over the Claude API's limit, so it is
+`disallow_all` with `evidence_status` still `incomplete` ("Agent presets").
+The other is a ruleset's documented
 meaning of a 2xx cut at `max_bytes` (`engine-profiles.md` §7): under `yandex`,
 a cut that stored at least 512,000 bytes is a file over Yandex's 500 KB limit,
 which is `allow_all` (ROBO-arrtietl); under `google` with the `google`
@@ -142,7 +144,10 @@ two exceptions for a cut of at least 512,000 bytes: under `yandex` it resolves
 `allow_all` with no matcher (ROBO-arrtietl), and under `google` with the
 `google` backend it is matched
 on the complete lines of its first 512,000 bytes, with
-`matcher_body_truncated` `TRUE` (ROBO-ptibdnvy). The legacy path matches every
+`matcher_body_truncated` `TRUE` (ROBO-ptibdnvy). Under `preset =
+"claude_user"` a cut is not matched either, but one that stored more than
+500,000 bytes, or 500,000 at the ceiling, is `disallow_all` with
+`evidence_status` still `incomplete` ("Agent presets"). The legacy path matches every
 cut, up to its last complete line (see "A robots.txt over `max_bytes`"
 below).
 
@@ -488,30 +493,46 @@ the Google crawler modes: a preset has no parent token.
   `access-and-blocklists/claude-blocklist.md`), and since schema revision
   `2026-11-28.2` `claude_user` models it (owner's decision, ROBO-osdvlmma). A
   body that stored more than 500,000 bytes and is supplied, local, or
-  fetched as a 2xx other than 206, cut at `max_bytes` or not, is
+  fetched as a 2xx other than 206, cut at `max_bytes` or not, or a 2xx cut
+  at the `max_bytes` ceiling (`body_truncated`, `termination_reason =
+  "ceiling"`) that stored 500,000 bytes, is
   `policy_status = "evaluated"`, `policy_action = "disallow_all"`,
   `policy_reason = "claude_file_over_500000_bytes"`, `policy_provenance =
   "application_choice"` (robotstxtr chooses to model an observed agent
   behavior; Anthropic documents no such limit, so it is not `documented`)
   and `policy_source = "design/engine-profiles.md#agent-presets"`. It is
-  checked before the incomplete and supplied returns: a cut that stored more
-  than 500,000 bytes proves the file is over the limit, so a custom
-  `max_bytes` of 500,001 to 511,999 is refused rather than
-  `incomplete_evidence`, and the evidence stays `incomplete`. A cut of
-  500,000 bytes or fewer stays `incomplete_evidence`; a 206, every other
-  status, a redirect, a transport failure and a `body_too_large` row keep
-  their cells above. Every URL of the source is `url_decision = "disallow"`
-  with `reason = "policy_disallow_all"`, `matcher_status = "not_needed"`,
+  checked before the incomplete and supplied returns: a ceiling cut proves
+  the file is longer than what it stored, so a cut that stored more than
+  500,000 bytes, or 500,000 at the ceiling, proves the file is over the
+  limit, and a custom `max_bytes` of 500,000 to 511,999 is refused rather
+  than `incomplete_evidence`, with `evidence_status` unchanged
+  (`incomplete`). A ceiling cut that stored fewer than 500,000 bytes, and a
+  deadline cut that stored 500,000 or fewer, stay `incomplete_evidence`; a
+  206, every other status, a redirect past the budget, a transport failure
+  and a `body_too_large` row keep their cells above. Every URL of the
+  source is `url_decision = "disallow"` with `reason =
+  "policy_disallow_all"`, `matcher_status = "not_needed"`,
   `matched_rule_type = "none"` and no line. `policy_note` reads "Claude's
   API refuses every URL on this host because robots.txt is N bytes, over
-  its 500,000-byte limit (observed in agent-view's probes, 2026-11-12)",
-  with "at least N bytes" for a cut; the print method repeats it, and the
-  call raises one warning of class `robotstxtr_claude_host_refused` that
-  names each refused source and its size. `policy_body_limit_bytes` is
-  500,000 on `claude_user` rows. The size is the stored body's bytes: a
-  supplied body after its text encoding (`text_body_bytes_v1()`), a fetched
-  one after content decoding. Untested on the agent: an HTML robots.txt at
-  the line, and whether Claude counts before or after content decoding.
+  its 500,000-byte limit (observed for 500,001 to 600,051 bytes of plain
+  text in agent-view's probes, 2026-11-12)", with "more than N bytes" for a
+  ceiling cut and "at least N bytes" for a deadline cut. Its tier follows
+  the record: the probes saw the refusal for plain-text files of 500,001 to
+  600,051 bytes and infer it beyond, so a body over 600,051 bytes or a cut
+  (whose length is unknown) reads "(inferred: observed for 500,001 to
+  600,051 bytes ...)". The probes fetched robots.txt directly and left an
+  oversized file reached through a cross-host redirect open, so a 2xx
+  reached through a redirect (`redirect_count > 0`) is refused with
+  "; untested: reached through a redirect" added to the note. The print
+  method repeats each note once per refused source, naming it (`Note
+  (robots_1): ...`), and the call raises one warning of class
+  `robotstxtr_claude_host_refused` that names each refused source and its
+  size. `policy_body_limit_bytes` is 500,000 on `claude_user` rows. The size
+  is the stored body's bytes: a supplied body after its text encoding
+  (`text_body_bytes_v1()`), a fetched one after content decoding. Untested
+  on the agent: an HTML robots.txt at the line, a file reached through a
+  cross-host redirect, and whether Claude counts before or after content
+  decoding.
 - **The matcher.** Both agents match Google's `robots.cc` fingerprints,
   index.htm shortcut included: 68/68 for ChatGPT-User and 74/74 for
   Claude-User on the normalized URL, 67/68 and 64/74 raw
@@ -807,7 +828,7 @@ split a character.
 | v1 `body_truncated` | `TRUE`; `FALSE` on every other row |
 | v1 `observed_bytes` | ssrfr's count of the decoded bytes reached, past the limit by up to one delivery; not the file's size, which is never read |
 | v1 `termination_reason` | `ceiling` |
-| v1 `evidence_status` | `incomplete`, as before: no v1 policy verdict or URL decision is made from a prefix, except for a cut of at least 512,000 bytes: the `yandex` ruleset's `allow_all` (ROBO-arrtietl) and the `google` ruleset's match, with the `google` backend, of the complete lines in its first 512,000 bytes (ROBO-ptibdnvy) |
+| v1 `evidence_status` | `incomplete`, as before: no v1 policy verdict or URL decision is made from a prefix, except for a cut of at least 512,000 bytes: the `yandex` ruleset's `allow_all` (ROBO-arrtietl) and the `google` ruleset's match, with the `google` backend, of the complete lines in its first 512,000 bytes (ROBO-ptibdnvy); and, under `preset = "claude_user"`, a cut that stored more than 500,000 bytes, or 500,000 at the ceiling, is `disallow_all` with `evidence_status` still `incomplete` (ROBO-osdvlmma) |
 
 A body over `max_bytes` with a 3xx status, an unknown status, or a 2xx whose
 libcurl and status-line statuses disagree is still `body_too_large` with no
@@ -857,7 +878,9 @@ Decisions:
   stored, and dropping the line is the cautious reading, tagged
   `[application_choice]` in `engine-profiles.md` §7. `matcher_body_truncated`
   is `TRUE` for every such row, since the cut proves the file exceeded the
-  window. A smaller cut stays `incomplete_evidence`; a google-ruleset cut
+  window. A smaller cut stays `incomplete_evidence` (under `preset =
+  "claude_user"` one that stored more than 500,000 bytes, or 500,000 at the
+  ceiling, is `disallow_all` instead: "Agent presets"); a google-ruleset cut
   with another matcher backend stays `incomplete_evidence` too, since the
   reading is the google matcher's; and `rfc9309`, `assumed_rfc9309` and
   `bing` keep every cut incomplete. The evidence row

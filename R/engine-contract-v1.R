@@ -13,9 +13,11 @@ engine_contract_id_v1 <- function() {
 # 2026-11-28.2: `policy_action` gains `disallow_all`, and `results` gains
 # `policy_note`, after `policy_source`. Under `preset = "claude_user"` a body
 # that is supplied, or fetched as a 2xx other than 206, cut or not, and
-# stored more than 500,000 bytes is `disallow_all` with policy reason
-# `claude_file_over_500000_bytes` and row reason `policy_disallow_all`: the
-# Claude API refuses the whole host (observed, AGEN-yrhoneml). `policy_note`
+# stored more than 500,000 bytes (or 500,000 when cut at the ceiling) is
+# `disallow_all` with policy reason `claude_file_over_500000_bytes` and row
+# reason `policy_disallow_all`: the Claude API refuses the whole host
+# (observed for 500,001 to 600,051 bytes, inferred beyond, AGEN-yrhoneml);
+# `evidence_status` is unchanged, `incomplete` for a cut. `policy_note`
 # says so in plain words, NA on every other row, and the call raises one
 # `robotstxtr_claude_host_refused` warning. The claude_user preset row
 # publishes `body_limit_bytes` 500000 from "claude", and its rows'
@@ -587,11 +589,13 @@ agent_preset_behaviors_v1 <- function() {
       paste(
         "a robots.txt over 500,000 bytes refuses the whole host, an",
         "allow-all one too, through the API and on claude.ai (AGEN-yrhoneml;",
-        "500,000 bytes fetched, 500,001 refused): modeled as disallow_all",
-        "on a supplied body or a fetched 2xx other than 206 that stored",
-        "more than 500,000 bytes; untested: an HTML robots.txt at the line,",
-        "and whether the count is before or after content decoding (the",
-        "preset counts the stored, decoded body)"
+        "500,000 bytes fetched, 500,001 refused; observed for 500,001 to",
+        "600,051 bytes of plain text, inferred beyond): modeled as",
+        "disallow_all on a supplied body or a fetched 2xx other than 206",
+        "that stored more than 500,000 bytes, or 500,000 when cut at the",
+        "ceiling; untested: an HTML robots.txt at the line, a file reached",
+        "through a cross-host redirect, and whether the count is before or",
+        "after content decoding (the preset counts the stored, decoded body)"
       )
     ),
     row(
@@ -757,17 +761,42 @@ claude_refusal_limit_v1 <- function() {
   500000L
 }
 
+# The largest file agent-view's probes saw refused (plain text,
+# claude-blocklist.md): the refusal is observed from 500,001 to this many
+# bytes and inferred beyond.
+claude_refusal_observed_max_v1 <- function() {
+  600051L
+}
+
+# A body cut at the `max_bytes` ceiling: the file is longer than what was
+# stored (acquire_final_result(): ssrfr cuts a 2xx body over `max_bytes`).
+# A deadline cut says nothing of the file's length.
+claude_ceiling_cut_v1 <- function(evidence) {
+  isTRUE(evidence$body_truncated) &&
+    identical(evidence$termination_reason, "ceiling")
+}
+
+# Whether the file is provably over the refusal limit: it stored more than
+# 500,000 bytes, or a ceiling cut stored 500,000 or more, so the file has
+# at least one byte more.
+claude_over_limit_v1 <- function(evidence) {
+  stored <- evidence$stored_bytes
+  limit <- claude_refusal_limit_v1()
+  isTRUE(stored > limit) ||
+    (claude_ceiling_cut_v1(evidence) && isTRUE(stored >= limit))
+}
+
 # Whether `preset` refuses the whole host for this evidence row: under
-# claude_user only, a body that stored more than the refusal limit and is
-# supplied, or fetched as a 2xx other than 206, cut at `max_bytes` or not.
-# A cut that stored more than 500,000 bytes proves the file is over the
-# limit, so this is checked before the incomplete return. A cut at or below
-# it, a body_too_large row (nothing stored), a 206, a non-2xx status, a
-# redirect or transport failure is left to the other cells. The count is
-# the stored body's bytes, after any content decoding.
+# claude_user only, a body provably over the refusal limit
+# (claude_over_limit_v1()) that is supplied, or fetched as a 2xx other than
+# 206, cut at `max_bytes` or not. A cut proves the file is over the limit
+# when it stored more than 500,000 bytes, or 500,000 at the ceiling, so this
+# is checked before the incomplete return. A smaller cut, a deadline cut of
+# 500,000 bytes or fewer, a body_too_large row (nothing stored), a 206, a
+# non-2xx status, a redirect or transport failure is left to the other
+# cells. The count is the stored body's bytes, after any content decoding.
 claude_size_refused_v1 <- function(evidence, preset) {
-  if (!identical(preset, "claude_user") ||
-        !isTRUE(evidence$stored_bytes > claude_refusal_limit_v1())) {
+  if (!identical(preset, "claude_user") || !claude_over_limit_v1(evidence)) {
     return(FALSE)
   }
   if (evidence$source_kind %in% c("supplied", "local")) {
@@ -778,22 +807,43 @@ claude_size_refused_v1 <- function(evidence, preset) {
     !is.na(status) && status >= 200L && status <= 299L && status != 206L
 }
 
-# The plain-words diagnostic of a refused row (`policy_note`). A cut body
-# is at least its stored bytes long.
+# The plain-words diagnostic of a refused row (`policy_note`), with the
+# evidence tier of this body's size (claude-blocklist.md): observed for an
+# uncut file of 500,001 to 600,051 bytes, inferred for a cut (its length is
+# not known) or a larger file. The probes reached robots.txt directly, so a
+# 2xx reached through a redirect is untested.
 claude_refusal_note_v1 <- function(evidence) {
+  observed <- !identical(evidence$evidence_status, "incomplete") &&
+    isTRUE(evidence$stored_bytes <= claude_refusal_observed_max_v1())
+  tier <- if (observed) {
+    "observed for 500,001 to 600,051 bytes of plain text"
+  } else {
+    "inferred: observed for 500,001 to 600,051 bytes of plain text"
+  }
+  redirect <- if (isTRUE(evidence$redirect_count > 0L)) {
+    "; untested: reached through a redirect"
+  } else {
+    ""
+  }
   sprintf(
     paste(
       "Claude's API refuses every URL on this host because robots.txt is",
-      "%s bytes, over its 500,000-byte limit (observed in agent-view's",
-      "probes, 2026-11-12)"
+      "%s bytes, over its 500,000-byte limit (%s in agent-view's probes,",
+      "2026-11-12%s)"
     ),
-    claude_refusal_size_v1(evidence)
+    claude_refusal_size_v1(evidence), tier, redirect
   )
 }
 
+# A ceiling cut is longer than what it stored; a deadline cut at least as
+# long.
 claude_refusal_size_v1 <- function(evidence) {
   paste0(
-    if (identical(evidence$evidence_status, "incomplete")) "at least ",
+    if (claude_ceiling_cut_v1(evidence)) {
+      "more than "
+    } else if (identical(evidence$evidence_status, "incomplete")) {
+      "at least "
+    },
     formatC(evidence$stored_bytes, format = "d", big.mark = ",")
   )
 }
@@ -2638,8 +2688,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     policy_reason = policy_reason,
     policy_provenance = policy_provenance,
     policy_source = policy_source,
-    # Why a policy decided every URL, in plain words (ROBO-osdvlmma): set on
-    # a Claude-User whole-host refusal, NA elsewhere.
+    # Set only on a claude_user whole-host refusal, in plain words
+    # (ROBO-osdvlmma); NA on every other row.
     policy_note = policy_note,
     matcher_status = matcher_status,
     url_decision = url_decision,
@@ -2897,8 +2947,10 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' 512,000-byte window, labeled as Google's: the ChatGPT cap is
 #' unmeasured. Since schema revision `2026-11-28.2`, `"claude_user"` models
 #' the Claude API refusing the whole host when robots.txt is over
-#' 500,000 bytes, an allow-all file too (observed in agent-view's probes,
-#' 2026-11-12: 500,000 bytes fetched, 500,001 refused): every row of a body
+#' 500,000 bytes, an allow-all file too (agent-view's probes, 2026-11-12:
+#' 500,000 bytes fetched, 500,001 refused; observed for 500,001 to 600,051
+#' bytes of plain text, inferred beyond; untested for a file reached through
+#' a cross-host redirect): every row of a body
 #' over that size is `policy_status = "evaluated"`, `policy_action =
 #' "disallow_all"`, `policy_reason = "claude_file_over_500000_bytes"`
 #' (provenance `application_choice`, source
@@ -2907,10 +2959,15 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' "policy_disallow_all"`, with no line and no rule. It is not a rule
 #' match: `policy_note` says, in plain words, "Claude's API refuses every
 #' URL on this host because robots.txt is N bytes, over its 500,000-byte
-#' limit", the print method repeats it, and the call raises one warning of
-#' class `robotstxtr_claude_host_refused` naming each refused source. A
-#' body of exactly 500,000 bytes reads its rules. The size is the body's
-#' bytes after the text encoding above, so a two-byte character counts
+#' limit (observed for 500,001 to 600,051 bytes of plain text in
+#' agent-view's probes, 2026-11-12)". The tier is `"inferred: observed for
+#' ..."` when the body is over 600,051 bytes or was cut, and a fetched body
+#' reached through a redirect adds `"; untested: reached through a
+#' redirect"`. The print method repeats the note with its source, and the
+#' call raises one warning of class `robotstxtr_claude_host_refused` naming
+#' each refused source. A body of exactly 500,000 bytes reads its rules.
+#' The size is the body's bytes after the text encoding above, so a
+#' two-byte character counts
 #' twice. Untested on the agent: an HTML robots.txt at the line, and
 #' whether Claude counts before or after content decoding (robotstxtr
 #' counts the decoded body). `policy_note` is `NA` on every other row and
@@ -2925,14 +2982,16 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' body stays `incomplete_evidence`, and the `bing` matcher has a project
 #' safety limit of 2,097,152 bytes, the package's own and not a Bing
 #' limit. Yandex documents a 500 KB file, over which the site is open
-#' (`allow_all` on a fetched body over 500,000 bytes; a supplied body keeps
-#' its rules); a Yandex tester run of
+#' (`allow_all` on a fetched body over 500,000 bytes, or a cut that stored
+#' at least 512,000 bytes; a smaller cut stays `incomplete_evidence`, and a
+#' supplied body keeps its rules); a Yandex tester run of
 #' 2026-07-17 showed its first size message at 512,001 bytes with every
 #' rule still evaluated, which robotstxtr does not model. ChatGPT-User:
 #' unmeasured, so `"chatgpt_user"` applies Google's window, labeled as
 #' Google's (a probe is tracked in agent-view as `AGEN-rwvxvydy`).
-#' Claude-User: the whole host is refused over 500,000 bytes (observed),
-#' as above. The agents' cached copies (ChatGPT
+#' Claude-User: the whole host is refused over 500,000 bytes (observed for
+#' 500,001 to 600,051 bytes of plain text, inferred beyond; untested
+#' through a cross-host redirect), as above. The agents' cached copies (ChatGPT
 #' follows `OAI-SearchBot`'s stored copy; the Claude API reuses a recent
 #' read and caches a refusal) are not modeled either: a preset reads the
 #' body it is given. ChatGPT Chat and `claude.ai` have earlier observations
@@ -3117,12 +3176,16 @@ robots_evaluate_text_v1 <- function(robots_txt, url, robots_product_token,
 #' more than 500,000 bytes is the whole-host refusal of
 #' [robots_evaluate_text_v1()] (`disallow_all`, `policy_note`, one
 #' `robotstxtr_claude_host_refused` warning per call), whether or not it was
-#' cut at `max_bytes`: a cut that stored more than 500,000 bytes proves the
-#' file is over the limit, so its note says "at least N bytes" and its
-#' `evidence_status` stays `incomplete`. This holds for a custom `max_bytes`
-#' from 500,001 to 511,999, which Google's window would leave
-#' `incomplete_evidence`. A cut of 500,000 bytes or fewer stays
-#' `incomplete_evidence`, and a 206, any other status, a redirect past the
+#' cut at `max_bytes`: a cut at the `max_bytes` ceiling that stored 500,000
+#' bytes or more, or a deadline cut that stored more than 500,000, proves
+#' the file is over the limit, so its note says "more than N bytes" (a
+#' ceiling cut) or "at least N bytes" (a deadline cut), its tier is
+#' inferred, and its `evidence_status` stays `incomplete`. This holds for a
+#' custom `max_bytes` from 500,000 to 511,999, which Google's window would
+#' leave `incomplete_evidence`. A ceiling cut of fewer than 500,000 bytes
+#' and a deadline cut of 500,000 or fewer stay `incomplete_evidence`. A 200
+#' reached through a redirect is refused too, its note marked untested. A
+#' 206, any other status, a redirect past the
 #' budget, a transport failure and a `body_too_large` row keep the cells
 #' above. Each source is counted on its own: only the rows of a source over
 #' the limit are refused. What a file over the limit does for the other
@@ -3444,10 +3507,16 @@ print.robots_engine_decisions_v1 <- function(x, ...) {
       drop = FALSE
     ]
     print(preview, row.names = FALSE)
-    # A policy that decided every URL says so in plain words (ROBO-osdvlmma).
-    notes <- unique(result$policy_note[!is.na(result$policy_note)])
-    for (note in notes) {
-      cat("Note: ", note, "\n", sep = "")
+    # A claude_user whole-host refusal says so in plain words, once per
+    # refused source (ROBO-osdvlmma). An object built before the column has
+    # no notes.
+    if (!is.null(result$policy_note)) {
+      noted <- !is.na(result$policy_note)
+      notes <- unique(result[noted, c("source_id", "policy_note")])
+      for (k in seq_len(nrow(notes))) {
+        cat("Note (", notes$source_id[[k]], "): ", notes$policy_note[[k]],
+            "\n", sep = "")
+      }
     }
   }
   invisible(x)

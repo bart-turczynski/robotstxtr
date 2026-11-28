@@ -288,17 +288,22 @@ only, and a byte class not listed here gets no note
 512,000-byte window, labeled as Google's: the ChatGPT cap is
 unmeasured. Since schema revision \code{2026-11-28.2}, \code{"claude_user"} models
 the Claude API refusing the whole host when robots.txt is over
-500,000 bytes, an allow-all file too (observed in agent-view's probes,
-2026-11-12: 500,000 bytes fetched, 500,001 refused): every row of a body
+500,000 bytes, an allow-all file too (agent-view's probes, 2026-11-12:
+500,000 bytes fetched, 500,001 refused; observed for 500,001 to 600,051
+bytes of plain text, inferred beyond; untested for a file reached through
+a cross-host redirect): every row of a body
 over that size is \code{policy_status = "evaluated"}, \code{policy_action = "disallow_all"}, \code{policy_reason = "claude_file_over_500000_bytes"}
 (provenance \code{application_choice}, source
 \code{design/engine-profiles.md#agent-presets}), \code{matcher_status = "not_needed"}, \code{url_decision = "disallow"} and \code{reason = "policy_disallow_all"}, with no line and no rule. It is not a rule
 match: \code{policy_note} says, in plain words, "Claude's API refuses every
 URL on this host because robots.txt is N bytes, over its 500,000-byte
-limit", the print method repeats it, and the call raises one warning of
-class \code{robotstxtr_claude_host_refused} naming each refused source. A
-body of exactly 500,000 bytes reads its rules. The size is the body's
-bytes after the text encoding above, so a two-byte character counts
+limit (observed for 500,001 to 600,051 bytes of plain text in
+agent-view's probes, 2026-11-12)". The tier is \code{"inferred: observed for ..."} when the body is over 600,051 bytes or was cut, and a fetched body
+reached through a redirect adds \code{"; untested: reached through a redirect"}. The print method repeats the note with its source, and the
+call raises one warning of class \code{robotstxtr_claude_host_refused} naming
+each refused source. A body of exactly 500,000 bytes reads its rules.
+The size is the body's bytes after the text encoding above, so a
+two-byte character counts
 twice. Untested on the agent: an HTML robots.txt at the line, and
 whether Claude counts before or after content decoding (robotstxtr
 counts the decoded body). \code{policy_note} is \code{NA} on every other row and
@@ -313,14 +318,16 @@ behavior is recorded (documentation gap); a \code{bing} ruleset row of a cut
 body stays \code{incomplete_evidence}, and the \code{bing} matcher has a project
 safety limit of 2,097,152 bytes, the package's own and not a Bing
 limit. Yandex documents a 500 KB file, over which the site is open
-(\code{allow_all} on a fetched body over 500,000 bytes; a supplied body keeps
-its rules); a Yandex tester run of
+(\code{allow_all} on a fetched body over 500,000 bytes, or a cut that stored
+at least 512,000 bytes; a smaller cut stays \code{incomplete_evidence}, and a
+supplied body keeps its rules); a Yandex tester run of
 2026-07-17 showed its first size message at 512,001 bytes with every
 rule still evaluated, which robotstxtr does not model. ChatGPT-User:
 unmeasured, so \code{"chatgpt_user"} applies Google's window, labeled as
 Google's (a probe is tracked in agent-view as \code{AGEN-rwvxvydy}).
-Claude-User: the whole host is refused over 500,000 bytes (observed),
-as above. The agents' cached copies (ChatGPT
+Claude-User: the whole host is refused over 500,000 bytes (observed for
+500,001 to 600,051 bytes of plain text, inferred beyond; untested
+through a cross-host redirect), as above. The agents' cached copies (ChatGPT
 follows \code{OAI-SearchBot}'s stored copy; the Claude API reuses a recent
 read and caches a refusal) are not modeled either: a preset reads the
 body it is given. ChatGPT Chat and \code{claude.ai} have earlier observations

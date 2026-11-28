@@ -51,15 +51,23 @@ cs_refused <- function(code) {
   list(x = out, warning = seen$warnings[[1L]])
 }
 
-cs_note <- function(size) {
+# The note's tier follows claude-blocklist.md: observed for an uncut file of
+# 500,001 to 600,051 bytes, inferred for a cut or a larger file; a redirect
+# is untested.
+cs_note <- function(size, tier = "observed", redirect = FALSE) {
   paste0(
     "Claude's API refuses every URL on this host because robots.txt is ",
-    size, " bytes, over its 500,000-byte limit (observed in agent-view's ",
-    "probes, 2026-11-12)"
+    size, " bytes, over its 500,000-byte limit (",
+    if (identical(tier, "inferred")) "inferred: ",
+    "observed for 500,001 to 600,051 bytes of plain text in agent-view's ",
+    "probes, 2026-11-12",
+    if (redirect) "; untested: reached through a redirect",
+    ")"
   )
 }
 
-cs_expect_refused <- function(x, size, n = length(cs_urls), info = NULL) {
+cs_expect_refused <- function(x, size, n = length(cs_urls), info = NULL,
+                              tier = "observed", redirect = FALSE) {
   expect_identical(x$policy_status, rep("evaluated", n), info = info)
   expect_identical(x$policy_action, rep("disallow_all", n), info = info)
   expect_identical(x$policy_reason,
@@ -76,7 +84,8 @@ cs_expect_refused <- function(x, size, n = length(cs_urls), info = NULL) {
   expect_identical(x$matched_line, rep(NA_integer_, n), info = info)
   expect_identical(x$matched_rule_value, rep(NA_character_, n), info = info)
   expect_identical(x$group_token, rep(NA_character_, n), info = info)
-  expect_identical(x$policy_note, rep(cs_note(size), n), info = info)
+  expect_identical(x$policy_note, rep(cs_note(size, tier, redirect), n),
+                   info = info)
   expect_identical(x$policy_body_limit_bytes, rep(500000L, n), info = info)
 }
 
@@ -136,10 +145,21 @@ test_that("the size is counted in bytes, after the text encoding", {
   expect_identical(Encoding(latin1), "latin1")
   expect_identical(nchar(latin1, type = "bytes"), 300000L)
   cs_expect_refused(cs_refused(cs_preset(latin1))$x$results, "600,000")
+  # 300,026 latin1 bytes are 600,052 UTF-8 bytes, past the observed range.
+  latin1 <- iconv(strrep("é", 300026L), "UTF-8", "latin1")
+  cs_expect_refused(cs_refused(cs_preset(latin1))$x$results, "600,052",
+                    tier = "inferred")
   # Encoding "bytes" is counted as written.
   bytes <- multibyte
   Encoding(bytes) <- "bytes"
   cs_expect_refused(cs_refused(cs_preset(bytes))$x$results, "500,001")
+})
+
+test_that("the note's tier is observed up to 600,051 bytes, inferred beyond", {
+  cs_expect_refused(cs_refused(cs_preset(cs_body(600051L)))$x$results,
+                    "600,051")
+  cs_expect_refused(cs_refused(cs_preset(cs_body(600052L)))$x$results,
+                    "600,052", tier = "inferred")
 })
 
 test_that("a local body is refused like a supplied one", {
@@ -206,20 +226,71 @@ test_that("a fetched 2xx over 500,000 bytes refuses every URL", {
   expect_identical(x$url_decision, rep("allow", 2L))
 })
 
-test_that("a cut that stored more than 500,000 bytes is refused", {
+test_that("a ceiling cut that stored 500,000 bytes or more is refused", {
   # The default max_bytes stores 524,288 bytes; 505,000 stores less than
-  # Google's window, which would otherwise be incomplete_evidence.
-  for (max_bytes in c(524288L, 505000L, 500001L)) {
+  # Google's window, which would otherwise be incomplete_evidence. A
+  # ceiling cut of 500,000 bytes proves the file has at least 500,001.
+  for (max_bytes in c(524288L, 505000L, 500001L, 500000L)) {
     got <- cs_refused(cs_fetch(200L, cs_allow_600000, max_bytes = max_bytes))
-    size <- paste("at least", formatC(max_bytes, format = "d", big.mark = ","))
-    cs_expect_refused(got$x$results, size, info = as.character(max_bytes))
-    expect_identical(got$x$results$evidence_status, rep("incomplete", 2L))
+    size <- paste("more than", formatC(max_bytes, format = "d", big.mark = ","))
+    info <- as.character(max_bytes)
+    cs_expect_refused(got$x$results, size, info = info, tier = "inferred")
+    expect_identical(got$x$results$evidence_status, rep("incomplete", 2L),
+                     info = info)
     expect_match(conditionMessage(got$warning), size, fixed = TRUE)
   }
 })
 
-test_that("a cut of 500,000 bytes or fewer stays incomplete_evidence", {
-  for (max_bytes in c(400000L, 500000L)) {
+test_that("only a ceiling cut of exactly 500,000 bytes is refused", {
+  table <- agent_preset_policy_table_v1(engine_policy_table_v1())
+  ev <- list(
+    source_kind = "fetched", evidence_status = "incomplete",
+    stored_bytes = 500000L, body_truncated = TRUE,
+    termination_reason = "ceiling", final_http_status = 200L,
+    redirect_count = 0L
+  )
+  policy <- function(ev) {
+    resolve_policy_v1(ev, "google", table, "google", "claude_user")
+  }
+  expect_identical(policy(ev)$policy_action, "disallow_all")
+  expect_identical(claude_refusal_size_v1(ev), "more than 500,000")
+  # A deadline cut says nothing of the file's length.
+  deadline <- ev
+  deadline$termination_reason <- "deadline"
+  expect_identical(policy(deadline)$policy_reason, "incomplete_evidence")
+  deadline$stored_bytes <- 500001L
+  expect_identical(policy(deadline)$policy_action, "disallow_all")
+  expect_identical(claude_refusal_size_v1(deadline), "at least 500,001")
+  expect_match(claude_refusal_note_v1(deadline), "(inferred: observed",
+               fixed = TRUE)
+  # A ceiling cut below 500,000 bytes, or a 500,000-byte body not cut.
+  below <- ev
+  below$stored_bytes <- 499999L
+  expect_identical(policy(below)$policy_reason, "incomplete_evidence")
+  uncut <- ev
+  uncut$evidence_status <- "usable_body"
+  uncut$body_truncated <- FALSE
+  uncut$termination_reason <- "none"
+  expect_identical(policy(uncut)$policy_action, "use_rules")
+})
+
+test_that("a 200 reached through a redirect is refused, marked untested", {
+  local_fake_ssrfr(function(req) {
+    if (grepl("^http://a/", req$url)) {
+      fake_response(301L, headers = list(location = "http://b/robots.txt"))
+    } else {
+      fake_response(200L, body = cs_allow_500001)
+    }
+  })
+  got <- cs_refused(robots_evaluate_url_v1(
+    c("http://a/", "http://a/x/y"), preset = "claude_user"
+  ))
+  expect_identical(got$x$evidence$redirect_count, 1L)
+  cs_expect_refused(got$x$results, "500,001", redirect = TRUE)
+})
+
+test_that("a cut of fewer than 500,000 bytes stays incomplete_evidence", {
+  for (max_bytes in c(400000L, 499999L)) {
     x <- cs_quiet(cs_fetch(200L, cs_allow_600000, max_bytes = max_bytes))
     row <- x$results
     expect_identical(row$policy_status, rep("not_evaluated", 2L),
@@ -306,13 +377,27 @@ test_that("one warning per call names only the refused source", {
   }
 })
 
-test_that("the print method shows the note once", {
+test_that("the print method shows the note once per refused source", {
   x <- cs_refused(cs_preset(cs_allow_500001))$x
   out <- capture.output(print(x))
-  expect_identical(sum(grepl("^Note: ", out)), 1L)
-  expect_identical(out[[length(out)]], paste0("Note: ", cs_note("500,001")))
+  expect_identical(sum(grepl("^Note ", out)), 1L)
+  expect_identical(out[[length(out)]],
+                   paste0("Note (supplied): ", cs_note("500,001")))
   plain <- capture.output(print(cs_preset(cs_allow_500000)))
-  expect_false(any(grepl("^Note: ", plain)))
+  expect_false(any(grepl("^Note ", plain)))
+  # Two refused sources of the same size: one line each, by source.
+  local_fake_ssrfr(function(req) fake_response(200L, body = cs_allow_500001))
+  two <- cs_refused(robots_evaluate_url_v1(
+    c("http://a/", "http://b/", "http://a/x"), preset = "claude_user"
+  ))$x
+  out <- capture.output(print(two))
+  expect_identical(
+    grep("^Note ", out, value = TRUE),
+    paste0("Note (", c("robots_1", "robots_2"), "): ", cs_note("500,001"))
+  )
+  # An object built before the column prints no note.
+  two$results$policy_note <- NULL
+  expect_false(any(grepl("^Note ", capture.output(print(two)))))
 })
 
 # ---- The legacy adapter -----------------------------------------------------
@@ -351,6 +436,13 @@ test_that("the contract publishes Claude's refusal limit as modeled", {
   expect_match(cap$note, "untested: an HTML robots.txt at the line",
                fixed = TRUE)
   expect_match(cap$note, "before or after content decoding", fixed = TRUE)
+  # The tier follows claude-blocklist.md, and the redirect path is open.
+  expect_match(cap$note, "observed for 500,001 to 600,051 bytes of plain",
+               fixed = TRUE)
+  expect_match(cap$note, "inferred beyond", fixed = TRUE)
+  expect_match(cap$note, "a file reached through a cross-host redirect",
+               fixed = TRUE)
+  expect_match(cap$note, "or 500,000 when cut at the ceiling", fixed = TRUE)
   chatgpt <- pick("chatgpt_user")
   expect_false(chatgpt$modeled)
   expect_identical(chatgpt$evidence_tier, "unmeasured")

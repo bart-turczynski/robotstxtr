@@ -166,12 +166,16 @@ Under \code{"claude_user"}, a 200 or another 2xx other than 206 that stored
 more than 500,000 bytes is the whole-host refusal of
 \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} (\code{disallow_all}, \code{policy_note}, one
 \code{robotstxtr_claude_host_refused} warning per call), whether or not it was
-cut at \code{max_bytes}: a cut that stored more than 500,000 bytes proves the
-file is over the limit, so its note says "at least N bytes" and its
-\code{evidence_status} stays \code{incomplete}. This holds for a custom \code{max_bytes}
-from 500,001 to 511,999, which Google's window would leave
-\code{incomplete_evidence}. A cut of 500,000 bytes or fewer stays
-\code{incomplete_evidence}, and a 206, any other status, a redirect past the
+cut at \code{max_bytes}: a cut at the \code{max_bytes} ceiling that stored 500,000
+bytes or more, or a deadline cut that stored more than 500,000, proves
+the file is over the limit, so its note says "more than N bytes" (a
+ceiling cut) or "at least N bytes" (a deadline cut), its tier is
+inferred, and its \code{evidence_status} stays \code{incomplete}. This holds for a
+custom \code{max_bytes} from 500,000 to 511,999, which Google's window would
+leave \code{incomplete_evidence}. A ceiling cut of fewer than 500,000 bytes
+and a deadline cut of 500,000 or fewer stay \code{incomplete_evidence}. A 200
+reached through a redirect is refused too, its note marked untested. A
+206, any other status, a redirect past the
 budget, a transport failure and a \code{body_too_large} row keep the cells
 above. Each source is counted on its own: only the rows of a source over
 the limit are refused. What a file over the limit does for the other
