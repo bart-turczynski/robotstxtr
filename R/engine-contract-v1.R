@@ -616,41 +616,33 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
   mode <- rep(NA_character_, n)
   tier <- rep(NA_character_, n)
   source <- rep(NA_character_, n)
-  notes <- rep(list(character()), n)
-  add_note <- function(rows, id, value = NULL) {
-    note <- reader_group_note_v1(id, value)
-    notes[rows] <<- lapply(notes[rows], function(x) c(x, note))
-  }
+  # Which notes apply to each row, one column per id in their join order.
+  ids <- sprintf("N%d", 1:6)
+  flag <- matrix(FALSE, n, length(ids), dimnames = list(NULL, ids))
   src <- reader_selection_sources_v1()
-  table <- engine_reader_group_selection_v1()
   lower <- rep(NA_character_, n)
   lower[valid] <- ascii_lower(tokens[valid])
-  set <- function(rows, m, t, s) {
-    mode[rows] <<- m
-    tier[rows] <<- t
-    source[rows] <<- s
-  }
+  is_token <- function(x) !is.na(lower) & lower == x
   matcher_token <- NULL
   profiles <- NULL
 
-  if (!is.null(reader) && reader %in% agent_preset_ids_v1()) {
+  if (isTRUE(reader %in% agent_preset_ids_v1())) {
+    table <- engine_reader_group_selection_v1()
     recorded <- table[table$reader == reader &
                         table$token_class == "recorded", , drop = FALSE]
     hit <- match(lower, ascii_lower(recorded$robots_product_token))
     found <- valid & !is.na(hit)
     other <- valid & is.na(hit)
-    set(found, recorded$group_selection[hit[found]],
-        recorded$group_selection_provenance[hit[found]],
-        recorded$group_selection_source[hit[found]])
-    set(other, "exact_else_wildcard", "application_choice", src[["S10"]])
-    measured <- ascii_lower(agent_preset_measured_token_v1(reader))
-    if (identical(reader, "chatgpt")) {
-      add_note(valid & lower %in% "chatgpt-user", "N1")
-    }
-    if (identical(reader, "claude")) {
-      add_note(valid & lower %in% "claudebot", "N2")
-    }
-    add_note(valid & !lower %in% measured, "N5", reader)
+    mode[found] <- recorded$group_selection[hit[found]]
+    tier[found] <- recorded$group_selection_provenance[hit[found]]
+    source[found] <- recorded$group_selection_source[hit[found]]
+    mode[other] <- "exact_else_wildcard"
+    tier[other] <- "application_choice"
+    source[other] <- src[["S10"]]
+    flag[, "N1"] <- identical(reader, "chatgpt") & is_token("chatgpt-user")
+    flag[, "N2"] <- identical(reader, "claude") & is_token("claudebot")
+    flag[, "N5"] <- valid &
+      !is_token(ascii_lower(agent_preset_measured_token_v1(reader)))
     # A recorded token matches with the row's `matcher_token`, as the
     # contract spells it (OAI-SearchBot for ChatGPT-User); any other token
     # with its own. Neither reader sets a parent; only `exact_only` ignores
@@ -659,18 +651,22 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
     matcher_token[found] <- recorded$matcher_token[hit[found]]
     profiles <- data.frame(
       parent_token = rep(NA_character_, n),
-      ignore_global = found & recorded$group_selection[hit] %in% "exact_only",
+      ignore_global = found & recorded$group_selection[hit] == "exact_only",
       stringsAsFactors = FALSE
     )
   } else {
     google <- valid & backend == "google"
-    layered <- google & google_crawler_layered_v1(ruleset, backend)
     crawler <- google_crawler_tokens_v1()
     hit <- match(lower, ascii_lower(crawler$crawler_token))
-    listed <- layered & !is.na(hit)
-    set(google & !listed, "exact_else_wildcard", "documented", src[["S3"]])
-    set(listed, crawler$group_selection[hit[listed]], "documented",
-        crawler$source[hit[listed]])
+    listed <- google & google_crawler_layered_v1(ruleset, backend) &
+      !is.na(hit)
+    plain <- google & !listed
+    mode[plain] <- "exact_else_wildcard"
+    tier[plain] <- "documented"
+    source[plain] <- src[["S3"]]
+    mode[listed] <- crawler$group_selection[hit[listed]]
+    tier[listed] <- "documented"
+    source[listed] <- crawler$source[hit[listed]]
     bounded <- list(
       bing = list(profiles = bing_supported_profiles_v1(), source = "S4",
                   generic = "S11"),
@@ -683,22 +679,38 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
       hit <- match(lower, ascii_lower(entry$profiles$accepted_token))
       recorded <- rows & !is.na(hit)
       generic <- rows & is.na(hit)
-      set(recorded, entry$profiles$group_selection[hit[recorded]],
-          "tester_observed", src[[entry$source]])
-      set(generic, "exact_else_wildcard", "project_behavior",
-          src[[entry$generic]])
-      if (identical(b, "yandex")) {
-        add_note(generic & startsWith(lower, "yandex"), "N3")
-      } else {
-        add_note(generic & lower %in% "msnbot", "N4")
-      }
-      add_note(generic, "N6", b)
+      mode[recorded] <- entry$profiles$group_selection[hit[recorded]]
+      tier[recorded] <- "tester_observed"
+      source[recorded] <- src[[entry$source]]
+      mode[generic] <- "exact_else_wildcard"
+      tier[generic] <- "project_behavior"
+      source[generic] <- src[[entry$generic]]
+      family <- generic & !is.na(lower) & startsWith(lower, "yandex")
+      flag[, "N3"] <- flag[, "N3"] | (identical(b, "yandex") & family)
+      flag[, "N4"] <- flag[, "N4"] |
+        (identical(b, "bing") & generic & is_token("msnbot"))
+      flag[, "N6"] <- flag[, "N6"] | generic
     }
   }
 
-  note <- vapply(notes, function(x) {
-    if (length(x) == 0L) NA_character_ else paste(x, collapse = "; ")
-  }, character(1L))
+  note <- rep(NA_character_, n)
+  for (id in ids) {
+    rows <- flag[, id]
+    if (!any(rows)) next
+    text <- if (id == "N5") {
+      reader_group_note_v1(id, reader)
+    } else if (id == "N6") {
+      unname(c(
+        bing = reader_group_note_v1(id, "bing"),
+        yandex = reader_group_note_v1(id, "yandex")
+      )[backend[rows]])
+    } else {
+      reader_group_note_v1(id)
+    }
+    note[rows] <- ifelse(
+      is.na(note[rows]), text, paste(note[rows], text, sep = "; ")
+    )
+  }
   list(
     group_selection = unname(mode), group_selection_provenance = unname(tier),
     group_selection_source = unname(source), group_note = note,
