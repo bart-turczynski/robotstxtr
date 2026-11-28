@@ -207,7 +207,8 @@ resolve_one_matcher_profile_v1 <- function(backend, token, entry) {
       sprintf(
         paste0(
           "Matcher backend \"%s\" does not accept the product token \"%s\". ",
-          "Accepted selectors: %s.%s"
+          "Accepted selectors: %s.%s The core's generic token mode for ",
+          "unrecorded tokens arrives with ROBO-jtsmzesl."
         ),
         backend, token, toString(sprintf("\"%s\"", accepted)), detail
       ),

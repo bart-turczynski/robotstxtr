@@ -7,7 +7,10 @@
 # ruleset, each with its recorded tokens (google: every token), on the three
 # matrix bodies and on fetched status cells, and the two agent presets read
 # ChatGPT-User and Claude-User. The legacy adapter's output on the google
-# pairs and the presets is pinned the same way.
+# pairs and the presets is pinned the same way. The digests were recorded
+# before any source change; after it they hold on calls with no reader and
+# with the matching reader, and for `reader = "chatgpt"` and `"claude"`
+# after the one normalization that undoes the rename (pin_unrename()).
 
 # The results columns before the reader model, in their order.
 pin_columns <- c(
@@ -122,37 +125,63 @@ pin_digest <- function(frames) {
   seam_digest(data.frame(part = unname(parts), stringsAsFactors = FALSE))
 }
 
-pin_pair_frames <- function(ruleset, backend) {
+# The pair's frames without a reader, or, with `reader`, the reader's call
+# leaving the ruleset and backend to it.
+pin_pair_frames <- function(ruleset, backend, reader = NULL) {
   tokens <- pin_tokens[[backend]]
+  if (is.null(reader)) {
+    return(c(
+      pin_text_frames(tokens, ruleset, backend),
+      list(url = pin_url_frame(tokens, ruleset, backend))
+    ))
+  }
   c(
-    pin_text_frames(tokens, ruleset, backend),
-    list(url = pin_url_frame(tokens, ruleset, backend))
+    pin_text_frames(tokens, reader = reader),
+    list(url = pin_url_frame(tokens, reader = reader))
   )
 }
 
-pin_pair_digest <- function(ruleset, backend) {
-  pin_digest(pin_pair_frames(ruleset, backend))
+pin_pair_digest <- function(ruleset, backend, reader = NULL) {
+  pin_digest(pin_pair_frames(ruleset, backend, reader))
 }
 
-pin_preset_frames <- function(preset, token) {
-  c(
+# The one normalization of section 5, on the agent reader rows only: the
+# two columns that carry the renamed name read as before the rename.
+pin_unrename <- function(frame) {
+  note <- frame$url_preprocessing_note
+  note <- gsub("unmeasured for chatgpt:", "unmeasured for chatgpt_user:",
+               note, fixed = TRUE)
+  note <- gsub("unmeasured for claude:", "unmeasured for claude_user:",
+               note, fixed = TRUE)
+  frame$url_preprocessing_note <- note
+  frame$disagreement_clients <- gsub(
+    "not compared under the chatgpt or claude reader",
+    "not compared under an agent preset", frame$disagreement_clients,
+    fixed = TRUE
+  )
+  frame
+}
+
+pin_preset_frames <- function(reader, token) {
+  frames <- c(
     lapply(matrix_bodies, function(body) {
       robots_evaluate_text_v1(
-        body, paste0("https://example.com", matrix_paths), preset = preset
+        body, paste0("https://example.com", matrix_paths), reader = reader
       )$results
     }),
     list(
       lower = robots_evaluate_text_v1(
         matrix_bodies$named, paste0("https://example.com", matrix_paths),
-        robots_product_token = ascii_lower(token), preset = preset
+        robots_product_token = ascii_lower(token), reader = reader
       )$results,
-      url = pin_url_frame(token, preset = preset)
+      url = pin_url_frame(token, reader = reader)
     )
   )
+  lapply(frames, pin_unrename)
 }
 
-pin_preset_digest <- function(preset, token) {
-  pin_digest(pin_preset_frames(preset, token))
+pin_preset_digest <- function(reader, token) {
+  pin_digest(pin_preset_frames(reader, token))
 }
 
 # The legacy adapter's results, on the named body and the fetched cells.
@@ -223,13 +252,23 @@ test_that("today's output on every (ruleset, backend) pair is pinned", {
   }
 })
 
-test_that("today's preset output is pinned", {
+test_that("each engine reader keeps its pair's pinned output", {
+  for (reader in c("google", "bing", "yandex", "rfc9309")) {
+    key <- paste(reader, reader, sep = "/")
+    expect_identical(
+      pin_pair_digest(reader, reader, reader = reader),
+      pin_expected_pairs[[key]], info = key
+    )
+  }
+})
+
+test_that("the chatgpt and claude readers keep the presets' pinned output", {
   expect_identical(
-    pin_preset_digest("chatgpt_user", "ChatGPT-User"),
+    pin_preset_digest("chatgpt", "ChatGPT-User"),
     pin_expected_presets[["chatgpt"]]
   )
   expect_identical(
-    pin_preset_digest("claude_user", "Claude-User"),
+    pin_preset_digest("claude", "Claude-User"),
     pin_expected_presets[["claude"]]
   )
 })
@@ -243,11 +282,9 @@ test_that("today's legacy adapter output is pinned", {
     pin_expected_legacy[["google"]]
   )
   expect_identical(
-    pin_legacy_digest(preset = "chatgpt_user"),
-    pin_expected_legacy[["chatgpt"]]
+    pin_legacy_digest(reader = "chatgpt"), pin_expected_legacy[["chatgpt"]]
   )
   expect_identical(
-    pin_legacy_digest(preset = "claude_user"),
-    pin_expected_legacy[["claude"]]
+    pin_legacy_digest(reader = "claude"), pin_expected_legacy[["claude"]]
   )
 })
