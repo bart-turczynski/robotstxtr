@@ -312,7 +312,7 @@ spec_notes <- list(
   N1 = "ChatGPT-User obeys the OAI-SearchBot group, never its own or `*` (observed, agent-view-research:converters/openai.md, 2026-11-13 to 16)",
   N2 = "ClaudeBot's own crawl left Google's parser on three recorded classes: a `Crawl-delay` line ending stacked `User-agent` lines (rl51), a group named `ClaudeBot/1.0` (rl53) and `DisallowAITraining` not read as `Disallow` (rl59) (observed 2026-11-22, AGEN-sutozgdb), and this reader applies Claude-User's parser to it (assumed)",
   N3 = "Yandex documents a `Yandex` group between a Yandex robot's own group and `*`, which this mode does not model",
-  N4 = "msnbot is not a recorded Bing token: the 2012 tier in which bingbot falls back to a `msnbot` group is contradicted (robotstxt-cpp-bing evidence-inventory row nc-msnbot), so this row reads msnbot as any other token",
+  N4 = "msnbot is not a recorded Bing token: the 2012 tier in which bingbot falls back to a `msnbot` group is contradicted (robotstxtr backend-evidence-inventory row nc-msnbot), so this row reads msnbot as any other token",
   N5 = function(reader, measured_token) {
     sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)
   },
@@ -1127,6 +1127,17 @@ test_that("a token outside the grammar is refused on every backend", {
       expect_identical(r$error_message,
                        "Robots product token is missing or empty.")
     }
+    # Under every reader too (2.1): a reader fills a left-out token, never
+    # a given NA or empty one.
+    for (reader in engine_readers_ids_v1()) {
+      r <- robots_evaluate_text_v1(
+        body, "https://example.com/x", token, reader = reader
+      )$results
+      refused_row_check(r, token, paste(reader, token))
+      expect_identical(r$error_message,
+                       "Robots product token is missing or empty.",
+                       info = paste(reader, token))
+    }
   }
 })
 
@@ -1309,6 +1320,9 @@ test_that("`readers$group_selection` holds the 24 rows of section 7", {
       "group_selection_source", "measured"
     ))
     expect_identical(nrow(gs), 24L)
+    # Rows are counted 1 to n, never named by a source id.
+    expect_identical(rownames(gs), as.character(seq_len(24L)))
+    expect_identical(.row_names_info(gs), -24L)
     prov <- gs$group_selection_provenance
     expect_true(all(prov[!is.na(prov)] %in%
                       engine_group_selection_provenances_v1()))
@@ -1467,18 +1481,34 @@ test_that("the URL facade fills, agrees or aborts as the text one does", {
 })
 
 test_that("the resolver keeps aborting on bing and yandex, naming the mode", {
-  for (case in list(c("yandex", "YandexBot"), c("bing", "RandomBot"),
-                    c("yandex", "YandexBot/3.0"), c("bing", "Bingbot/2.0"))) {
+  promise <- paste("The core's generic token mode for unrecorded tokens",
+                   "arrives with ROBO-jtsmzesl.")
+  for (case in list(c("yandex", "YandexBot"), c("bing", "RandomBot"))) {
     err <- expect_error(
       robots_resolve_matcher_profile_v1(case[[1L]], case[[2L]]),
       class = "robotstxtr_unresolvable_matcher_profile"
     )
-    expect_true(endsWith(
-      conditionMessage(err),
-      paste("The core's generic token mode for unrecorded tokens arrives",
-            "with ROBO-jtsmzesl.")
-    ))
+    expect_true(endsWith(conditionMessage(err), promise))
   }
+  # A token outside the grammar never gets the generic mode (3.5): its
+  # abort carries the input message and no promise, under the one class
+  # until the generic mode lands.
+  for (case in list(c("yandex", "YandexBot/3.0"), c("bing", "Bingbot/2.0"),
+                    c("bing", "*"), c("yandex", "123"))) {
+    err <- expect_error(
+      robots_resolve_matcher_profile_v1(case[[1L]], case[[2L]]),
+      class = "robotstxtr_unresolvable_matcher_profile"
+    )
+    expect_identical(conditionMessage(err),
+                     product_token_error_message_v1(case[[2L]]))
+    expect_false(grepl("ROBO-jtsmzesl", conditionMessage(err), fixed = TRUE))
+    expect_false(inherits(err, "robots_invalid_product_token"))
+  }
+  err <- expect_error(
+    robots_resolve_matcher_profile_v1("yandex", "YandexBot/3.0")
+  )
+  expect_match(conditionMessage(err),
+               "Its leading valid part is \"YandexBot\"", fixed = TRUE)
   expect_identical(
     robots_resolve_matcher_profile_v1("bing", "bingbot")$profile_id, "bingbot"
   )

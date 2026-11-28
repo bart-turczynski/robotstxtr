@@ -29,9 +29,9 @@ and one marked \code{Encoding = "bytes"} is used verbatim.}
 \verb{User-agent:} group label, NOT an HTTP \code{User-Agent} crawler identity. It is
 never sent as a header. A character vector of length one or \code{length(url)}.
 The Google backend accepts any valid Google robots product token and
-yields Google semantics for it; on the \code{"google"} and \code{"rfc9309"}
-backends a token that is not an RFC 9309 identifier (ASCII letters, \verb{_} and
-\code{-}) leaves its row refused as input on every backend (see Details).
+yields Google semantics for it. A token that is not an RFC 9309
+identifier (ASCII letters, \verb{_} and \code{-}) leaves its row refused as input
+on every backend and under every reader (see Details).
 Under the \code{"google"} ruleset, a token in
 \code{matcher_capability$google$crawler_tokens} also selects its group as
 Google documents for that crawler (see Details); any other token, or any
@@ -39,9 +39,9 @@ other ruleset, is not a prediction of the named crawler. The
 \code{"yandex"} and \code{"bing"} backends decide only their recorded profiles,
 published on the engine contract as
 \verb{matcher_capability$<backend>$supported_profiles} and checkable up front
-with \code{\link[=robots_resolve_matcher_profile_v1]{robots_resolve_matcher_profile_v1()}}; any other token leaves its
-rows undecided rather than raising, until the cores' generic token
-mode arrives. Under
+with \code{\link[=robots_resolve_matcher_profile_v1]{robots_resolve_matcher_profile_v1()}}; any other token gets a
+labeled refusal row on a \code{use_rules} cell rather than raising, until
+the cores' generic token mode arrives. Under
 \code{reader = "chatgpt"} or \code{"claude"} it may be left out.}
 
 \item{robots_policy_ruleset}{An explicit ruleset, length one or
@@ -89,9 +89,11 @@ authoritative only for its own vendor semantics: \code{google} for Google,
 robots product token and returns Google parsing/matching semantics for it.
 The Yandex and Bing backends decide only their recorded vendor profiles
 (\code{Yandex} and \code{YandexAdditionalBot}; \code{bingbot} and \code{adidxbot}): any other
-token passing the grammar below is a labeled non-decision until their
-generic token mode arrives with the next update of the vendored cores.
-This boundary is published
+token passing the grammar below is, on a \code{use_rules} cell, a labeled
+refusal row (the core's refusal, with \code{group_selection = "exact_else_wildcard"}, provenance \code{project_behavior} and a
+\code{group_note}) until their generic token mode arrives with the next
+update of the vendored cores. A cell that allows all still decides such
+a row without the matcher, as before. This boundary is published
 as \code{robots_engine_contract_v1()$matcher_capability}.
 
 Since schema revision \code{2026-11-22.1} on the \code{google} and \code{rfc9309}

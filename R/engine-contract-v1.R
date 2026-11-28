@@ -528,9 +528,9 @@ reader_group_note_v1 <- function(id, value = NULL) {
     ),
     N4 = paste(
       "msnbot is not a recorded Bing token: the 2012 tier in which bingbot",
-      "falls back to a `msnbot` group is contradicted (robotstxt-cpp-bing",
-      "evidence-inventory row nc-msnbot), so this row reads msnbot as any",
-      "other token"
+      "falls back to a `msnbot` group is contradicted (robotstxtr",
+      "backend-evidence-inventory row nc-msnbot), so this row reads msnbot",
+      "as any other token"
     ),
     N5 = sprintf(
       paste(
@@ -573,7 +573,7 @@ engine_reader_group_selection_v1 <- function() {
   bing <- bing_supported_profiles_v1()
   yandex <- yandex_supported_profiles_v1()
   na <- NA_character_
-  rbind(
+  out <- rbind(
     row("google", "recorded", google$crawler_token, google$crawler_token,
         google$parent_token, google$group_selection, "documented",
         google$source, "2026-11-09"),
@@ -594,6 +594,10 @@ engine_reader_group_selection_v1 <- function() {
           "application_choice", "application_choice", na),
         unname(c(src[c("S3", "S11", "S12", "S10", "S10")], na)), na)
   )
+  # rbind() keeps the row names of each piece; the published table counts
+  # its rows 1 to n.
+  rownames(out) <- NULL
+  out
 }
 
 # The group each row selects (design/reader-token-model.md sections 2.2 to
@@ -850,7 +854,7 @@ agent_preset_behaviors_v1 <- function() {
       "2026-11-15 to 2026-11-16",
       paste(
         "the verdict follows OAI-SearchBot's stored copy and nothing is",
-        "checked before its first read: not modeled, the preset reads the",
+        "checked before its first read: not modeled, the reader reads the",
         "body it is given"
       )
     ),
@@ -910,7 +914,7 @@ agent_preset_behaviors_v1 <- function() {
         "that stored more than 500,000 bytes, or 500,000 when cut at the",
         "ceiling; untested: an HTML robots.txt at the line, a file reached",
         "through a cross-host redirect, and whether the count is before or",
-        "after content decoding (the preset counts the stored, decoded body)"
+        "after content decoding (the reader counts the stored, decoded body)"
       )
     ),
     row(
@@ -918,7 +922,7 @@ agent_preset_behaviors_v1 <- function() {
       paste(
         "the API reused one robots.txt read for the next few minutes, and a",
         "refused host got no request for at least 8 minutes and was read",
-        "again by 65: not modeled, the preset reads the body it is given"
+        "again by 65: not modeled, the reader reads the body it is given"
       )
     ),
     row(
@@ -3146,9 +3150,12 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' robots product token and returns Google parsing/matching semantics for it.
 #' The Yandex and Bing backends decide only their recorded vendor profiles
 #' (`Yandex` and `YandexAdditionalBot`; `bingbot` and `adidxbot`): any other
-#' token passing the grammar below is a labeled non-decision until their
-#' generic token mode arrives with the next update of the vendored cores.
-#' This boundary is published
+#' token passing the grammar below is, on a `use_rules` cell, a labeled
+#' refusal row (the core's refusal, with `group_selection =
+#' "exact_else_wildcard"`, provenance `project_behavior` and a
+#' `group_note`) until their generic token mode arrives with the next
+#' update of the vendored cores. A cell that allows all still decides such
+#' a row without the matcher, as before. This boundary is published
 #' as `robots_engine_contract_v1()$matcher_capability`.
 #'
 #' Since schema revision `2026-11-22.1` on the `google` and `rfc9309`
@@ -3477,9 +3484,9 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'   `User-agent:` group label, NOT an HTTP `User-Agent` crawler identity. It is
 #'   never sent as a header. A character vector of length one or `length(url)`.
 #'   The Google backend accepts any valid Google robots product token and
-#'   yields Google semantics for it; on the `"google"` and `"rfc9309"`
-#'   backends a token that is not an RFC 9309 identifier (ASCII letters, `_` and
-#'   `-`) leaves its row refused as input on every backend (see Details).
+#'   yields Google semantics for it. A token that is not an RFC 9309
+#'   identifier (ASCII letters, `_` and `-`) leaves its row refused as input
+#'   on every backend and under every reader (see Details).
 #'   Under the `"google"` ruleset, a token in
 #'   `matcher_capability$google$crawler_tokens` also selects its group as
 #'   Google documents for that crawler (see Details); any other token, or any
@@ -3487,9 +3494,9 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'   `"yandex"` and `"bing"` backends decide only their recorded profiles,
 #'   published on the engine contract as
 #'   `matcher_capability$<backend>$supported_profiles` and checkable up front
-#'   with [robots_resolve_matcher_profile_v1()]; any other token leaves its
-#'   rows undecided rather than raising, until the cores' generic token
-#'   mode arrives. Under
+#'   with [robots_resolve_matcher_profile_v1()]; any other token gets a
+#'   labeled refusal row on a `use_rules` cell rather than raising, until
+#'   the cores' generic token mode arrives. Under
 #'   `reader = "chatgpt"` or `"claude"` it may be left out.
 #' @param robots_policy_ruleset An explicit ruleset, length one or
 #'   `length(url)`: `"google"`, `"yandex"`, `"rfc9309"`, `"bing"`, or

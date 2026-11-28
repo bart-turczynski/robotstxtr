@@ -81,9 +81,7 @@ bp_unsupported <- list(
 # and the wildcard, which is a group label but never a selector. A non-ASCII
 # look-alike (Cyrillic U+0445 and U+043E) and digits only are here too, the
 # rows the google and rfc9309 backends refuse as not RFC 9309 identifiers
-# before any fetch (ROBO-mtmkpwuf). These two backends keep their own
-# refusal, which the adapter makes after the fetch: a known asymmetry the
-# ticket keeps.
+# before any fetch (ROBO-mtmkpwuf).
 # The near misses inside the RFC 9309 identifier grammar reach the core,
 # which refuses them until ROBO-jtsmzesl. Those outside it are refused as
 # input before any core since ROBO-bqfdoimn (design/reader-token-model.md

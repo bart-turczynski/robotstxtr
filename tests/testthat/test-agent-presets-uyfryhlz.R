@@ -399,6 +399,16 @@ test_that("a preset aborts on a conflicting argument or an unknown id", {
     body, "/x", rawToChar(as.raw(c(0x43, 0xff))), reader = "chatgpt"
   )$results
   expect_identical(refused$error_class, "robots_invalid_product_token")
+  # An NA token, once a conflict, is now the input-invalid row (2.1): the
+  # reader fills a left-out token only.
+  na <- robots_evaluate_text_v1(
+    body, "/x", NA_character_, reader = "chatgpt"
+  )$results
+  expect_identical(na$reason, "input_invalid")
+  expect_identical(na$error_stage, "input")
+  expect_identical(na$error_class, "robots_invalid_product_token")
+  expect_identical(na$error_message,
+                   "Robots product token is missing or empty.")
   # A token of the wrong length is the facades' length error.
   expect_error(
     robots_evaluate_text_v1(body, c("/x", "/y", "/z"),
@@ -515,6 +525,12 @@ test_that("every preset behavior carries a tier and a source", {
   expect_true(all(behaviors$reader %in% agent_preset_ids_v1()))
   expect_true(all(nzchar(behaviors$source)))
   expect_true(all(nzchar(behaviors$note)))
+  # The notes name the reader, not the preset the API no longer has
+  # (ROBO-bqfdoimn).
+  expect_false(any(grepl("preset", behaviors$note, fixed = TRUE)))
+  expect_identical(
+    sum(grepl("the reader (reads|counts) the", behaviors$note)), 3L
+  )
   expect_false(anyDuplicated(behaviors[c("reader", "behavior")]) > 0L)
   # A source is an agent-view record, or "none" for an unmeasured row
   # that no record measures.
