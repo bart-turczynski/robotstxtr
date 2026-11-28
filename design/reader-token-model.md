@@ -160,8 +160,9 @@ profile:
 A Yandex family token such as `YandexImages`, and `msnbot` on bing, are
 therefore unrecorded tokens (2.3). They get the generic mode. This spec
 adds no umbrella mode such as `exact_else_umbrella_else_wildcard` in 0.4.0.
-Their `group_note` names the documented tier the generic mode does not
-model (4.3, notes N3 and N4). That settles decision 6.
+Their `group_note` says why (4.3): N3 names the documented Yandex tier the
+generic mode does not model, and N4 says the Bing tier is contradicted
+(`nc-msnbot`). That settles decision 6.
 
 **chatgpt.** `ChatGPT-User` obeys the `OAI-SearchBot` group: `exact_only`
 on the matcher token `OAI-SearchBot`, so its own group, `*` and GPTBot
@@ -268,20 +269,21 @@ every ruleset in `engine_rulesets_v1()`. Sources are the exact strings of
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `google` or none | `google` | `google` | the 7 parent rows of `google_crawler_tokens_v1()` | `exact_else_parent_else_wildcard` | `documented` | the row's `source` URL (S1) | — |
 | `google` or none | `google` | `google` | the 4 `exact_only` rows | `exact_only` | `documented` | the row's `source` URL (S2) | — |
-| `google` or none | `google` | `google` | any other | `exact_else_wildcard` | `documented` | S3 | — |
-| none | `yandex`, `rfc9309`, `bing`, `assumed_rfc9309` | `google` | any, the 11 table tokens included | `exact_else_wildcard` | `documented` | S3 | — |
+| `google` or none | `google` | `google` | any other passing 2.1 | `exact_else_wildcard` | `documented` | S3 | — |
+| none | `yandex`, `rfc9309`, `bing`, `assumed_rfc9309` | `google` | any passing 2.1, the 11 table tokens included | `exact_else_wildcard` | `documented` | S3 | — |
 | `chatgpt` | `google` | `google` | ChatGPT-User | `exact_only` (on `OAI-SearchBot`) | `observed` | S7 | N1 |
-| `chatgpt` | `google` | `google` | any other | `exact_else_wildcard` | `application_choice` | S10 | N5 |
+| `chatgpt` | `google` | `google` | any other passing 2.1 | `exact_else_wildcard` | `application_choice` | S10 | N5 |
 | `claude` | `google` | `google` | Claude-User | `exact_else_wildcard` | `observed` | S8 | — |
 | `claude` | `google` | `google` | ClaudeBot | `exact_else_wildcard` | `assumed` | S9 | N2, N5 |
-| `claude` | `google` | `google` | any other | `exact_else_wildcard` | `application_choice` | S10 | N5 |
+| `claude` | `google` | `google` | any other passing 2.1 | `exact_else_wildcard` | `application_choice` | S10 | N5 |
 | `bing` or none | any | `bing` | bingbot | `exact_else_wildcard` | `tester_observed` | S4 | — |
 | `bing` or none | any | `bing` | adidxbot | `exact_only` | `tester_observed` | S4 | — |
-| `bing` or none | any | `bing` | any other | `exact_else_wildcard` | `project_behavior` | S11 | N4 if msnbot; N6 until ROBO-jtsmzesl |
+| `bing` or none | any | `bing` | any other passing 2.1 | `exact_else_wildcard` | `project_behavior` | S11 | N4 if msnbot; N6 until ROBO-jtsmzesl |
 | `yandex` or none | any | `yandex` | Yandex | `exact_else_wildcard` | `tester_observed` | S5 | — |
 | `yandex` or none | any | `yandex` | YandexAdditionalBot | `exact_only` | `tester_observed` | S5 | — |
-| `yandex` or none | any | `yandex` | any other | `exact_else_wildcard` | `project_behavior` | S12 | N3 if a Yandex family token; N6 until ROBO-jtsmzesl |
+| `yandex` or none | any | `yandex` | any other passing 2.1 | `exact_else_wildcard` | `project_behavior` | S12 | N3 if a Yandex family token; N6 until ROBO-jtsmzesl |
 | `rfc9309` or none | any | `rfc9309` | any | NA | NA | NA | — |
+| any or none | any | `google`, `bing`, `yandex` | a token 2.1 refuses | NA | NA | NA | — (the refused row of 3.3) |
 
 A `bing` reader row is the `bing` / `bing` line of the table; a reader-less
 row with ruleset `google` and backend `bing` reads the same bing lines. The
@@ -390,7 +392,9 @@ token, so the acceptance criterion's supported pairs are unchanged.
    `unsupported_product_token`). After U4: `matcher_status = "evaluated"`,
    `url_decision = "disallow"`, provenance `project_behavior`. With it,
    `robots_resolve_matcher_profile_v1("bing", "RandomBot")` returns a row
-   instead of aborting (3.5).
+   instead of aborting (3.5). Only an in-grammar token gets that row: the
+   resolver keeps aborting on the tokens of classes 1 to 4, and from U4 the
+   abort carries 2.1's class, `robots_invalid_product_token` (3.5).
 
 **The refused row** (classes 1 to 4) is the input-invalid row that
 `evaluate_rows_v1()` builds for a refused token today on google:
@@ -403,13 +407,23 @@ token's leading valid part as a hint (`"YandexBot"` for `YandexBot/3.0`).
 Its selection columns and `group_note` are NA (4.1).
 
 **NEWS.** Each user-visible change gets its own `NEWS.md` bullet, under the
-`NEWS.md` rules in AGENTS.md:
-- U2: the `reader` argument replacing `preset`, with the rename (the two
-  preset bullets become this one); the five new result columns; and classes
-  1 to 4, the identifier screen on the bing and yandex backends (RFC 9309
-  §2.2.1);
-- U4: class 5, unrecorded tokens decided on bing and yandex, and the
-  resolver's new row and columns.
+`NEWS.md` rules in AGENTS.md, each with at most one reference:
+- U2, the reader model, one new bullet with one reference, placed first
+  under the development version, with this exact text:
+  ``* `robots_evaluate_text_v1()` and `robots_evaluate_url_v1()` take `reader`, which replaces the unreleased `preset`, names the parser and policy cells, and takes any product token; five result columns report the group selection (ROBO-bqfdoimn).``
+- U2, the rename: the two preset bullets are renamed in place, each keeping
+  its own reference, with this exact text:
+  - ``* `reader = "chatgpt"` or `"claude"` reads as that agent: its recorded group selection and URL steps, each labeled observed or inferred, on the google backend; unmeasured behavior is not guessed (ROBO-uyfryhlz).``
+  - ``* `reader = "claude"` disallows every URL when robots.txt is over 500,000 bytes, as Claude's API refuses the host, with a warning and `policy_note` (ROBO-osdvlmma).``
+- U2: classes 1 to 4, the identifier screen on the bing and yandex backends
+  (RFC 9309 §2.2.1);
+- U4: class 5, unrecorded tokens decided on bing and yandex, with the
+  resolver's new row and columns and its `robots_invalid_product_token`
+  abort (3.5);
+- U4: the `token_policy` change, a bullet of its own: the bing and yandex
+  `matcher_capability` entries and the resolver's `token_policy` column read
+  `recorded_profiles` instead of `bounded_profiles` for every token,
+  `bingbot` included (3.5, 3.6).
 
 ### 3.4 The rename
 
@@ -438,8 +452,13 @@ the preset, and so does `agent_preset_policy_source_v1()`'s value
 **The size refusal on another token.** The refusal applies to every row of
 a `claude` call (2.3), but it was observed on Claude-User only. On a row
 whose token is not Claude-User (ASCII case-insensitive), ClaudeBot and
-RandomBot included, `claude_refusal_note_v1()` MUST NOT say "observed". Its
-tier phrase, the `%s` inside the parentheses, becomes:
+RandomBot included, `claude_refusal_note_v1()` MUST NOT claim the
+`observed` tier for the row's token: its tier phrase MUST start with
+`assumed:`, and MUST NOT be today's `observed ...` or `inferred: ...`
+phrase. It carries "assumed: observed on Claude-User" (or "assumed:
+inferred on Claude-User, observed there"), since the measurement was made
+on Claude-User. The tier phrase, the `%s` inside the
+parentheses, becomes:
 - `assumed: observed on Claude-User for 500,001 to 600,051 bytes of plain text`
   where Claude-User's phrase would be `observed ...`;
 - `assumed: inferred on Claude-User, observed there for 500,001 to 600,051 bytes of plain text`
@@ -447,8 +466,11 @@ tier phrase, the `%s` inside the parentheses, becomes:
 
 The rest of the note, the redirect suffix included, is unchanged, so the
 note keys on the row's token. When any refused row of the call has a token
-other than Claude-User, the warning message gains, after its last sentence,
-the sentence `For a token other than Claude-User this is assumed: it was observed on Claude-User.`
+other than Claude-User, `warn_claude_host_refused_v1()` appends this R
+literal, leading space included, to the end of today's message, after its
+final "see `policy_note`.", with `paste0()` and no other separator:
+`" For a token other than Claude-User this is assumed: it was observed on Claude-User."`.
+The message stays one line.
 
 ### 3.5 The resolver
 
@@ -464,7 +486,8 @@ Today it returns eight columns: `matcher_backend`, `robots_product_token`,
 `group_selection` and `profile_revision`. `group_selection` is already one
 of them, read from `supported_profiles`. From U4 on it gains two character
 columns after `profile_revision`, `group_selection_provenance` and `note`,
-and it MUST return a row for every token on bing and yandex:
+and it MUST return a row for every token on bing and yandex that passes
+`product_token_in_grammar_v1()` (2.1):
 - **a recorded token** (`bingbot`, `adidxbot`, `Yandex`,
   `YandexAdditionalBot`, compared as today): the profile row as today,
   `profile_id`, `accepted_token`, `group_label`, `group_selection` and
@@ -472,13 +495,26 @@ and it MUST return a row for every token on bing and yandex:
   "recorded_profiles"`, `group_selection_provenance = "tester_observed"`
   and `note` NA. `robots_resolve_matcher_profile_v1("bing", "bingbot")`
   keeps its profile columns; they MUST NOT become NA;
-- **an unrecorded token**: `profile_id`, `accepted_token`, `group_label`
+- **an unrecorded token that passes 2.1**: `profile_id`, `accepted_token`, `group_label`
   and `profile_revision` NA, `group_selection = "exact_else_wildcard"`,
   `group_selection_provenance = "project_behavior"`, and `note` today's
   crawler-identity hint (`resolve_profile_looks_like_crawler()`) where it
   applies, else NA;
+- **a token 2.1 refuses** (`YandexBot/3.0`, `Bingbot/2.0`, `*`, `123`): no
+  row. The facades refuse it before the core (2.1), so the resolver MUST
+  NOT report a mode for it. It aborts with class
+  `c("robots_invalid_product_token", "robotstxtr_unresolvable_matcher_profile")`
+  through `robots_abort()`: the first is the `error_class` 2.1's refused
+  row carries, and the second keeps `dev/corpus/harness.R`'s handler, which
+  catches `robotstxtr_unresolvable_matcher_profile`, dropping the pair. Its
+  message is `product_token_error_message_v1()`'s for the token, with its
+  leading-valid-part hint (`"YandexBot"` for `YandexBot/3.0`). Until U4 such
+  a token aborts as every unaccepted token does today, with
+  `robotstxtr_unresolvable_matcher_profile` alone;
 - **google and rfc9309**: as today, the profile columns NA, and both new
-  columns NA.
+  columns NA. That holds for a token 2.1 refuses too, as the resolver's
+  roxygen documents today: it claims no mode there, since
+  `group_selection` is NA.
 
 `resolve_one_matcher_profile_v1()` returns the all-NA unbounded row
 whenever `token_policy` is not `"bounded_profiles"`, so the rename of 3.6
@@ -580,6 +616,8 @@ R/ names them:
 
 Each note is a fixed string with no final period. A row carries the notes
 that apply to it, joined by `"; "` in the order of their ids (N1 first).
+No note contains `"; "` or `";"`, so a joined `group_note` splits back into
+its notes on `"; "`; U2's test MUST assert that of N1 to N6.
 Backticks in these strings are literal characters in the R value, as in the
 google capability note. Only N5 and N6 take a value: `%s` is filled as
 given.
@@ -587,11 +625,11 @@ given.
 | Id | Set on | Text (the exact R string) |
 | --- | --- | --- |
 | N1 | `chatgpt`, token ChatGPT-User | ``"ChatGPT-User obeys the OAI-SearchBot group, never its own or `*` (observed, agent-view-research:converters/openai.md, 2026-11-13 to 16)"`` |
-| N2 | `claude`, token ClaudeBot | ``"ClaudeBot's own crawl left Google's parser on three recorded classes: a `Crawl-delay` line ending stacked `User-agent` lines (rl51), a group named `ClaudeBot/1.0` (rl53) and `DisallowAITraining` not read as `Disallow` (rl59) (observed 2026-11-22, AGEN-sutozgdb); this reader applies Claude-User's parser to it (assumed)"`` |
+| N2 | `claude`, token ClaudeBot | ``"ClaudeBot's own crawl left Google's parser on three recorded classes: a `Crawl-delay` line ending stacked `User-agent` lines (rl51), a group named `ClaudeBot/1.0` (rl53) and `DisallowAITraining` not read as `Disallow` (rl59) (observed 2026-11-22, AGEN-sutozgdb), and this reader applies Claude-User's parser to it (assumed)"`` |
 | N3 | the yandex backend, an unrecorded token that starts with `yandex` (ASCII case-insensitive) | ``"Yandex documents a `Yandex` group between a Yandex robot's own group and `*`, which this mode does not model"`` |
-| N4 | the bing backend, token msnbot | ``"Bing documented in 2012 that bingbot obeys a `msnbot` group when no group names it, a tier this mode does not model"`` |
+| N4 | the bing backend, token msnbot | ``"msnbot is not a recorded Bing token: the 2012 tier in which bingbot falls back to a `msnbot` group is contradicted (robotstxt-cpp-bing evidence-inventory row nc-msnbot), so this row reads msnbot as any other token"`` |
 | N5 | `chatgpt` or `claude`, a token other than the reader's measured one | `sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)`, with `reader` `"chatgpt"` or `"claude"` and `measured_token` `"ChatGPT-User"` or `"Claude-User"` |
-| N6 | the bing or yandex backend, an unrecorded token, until ROBO-jtsmzesl | `sprintf("The %s core's generic token mode arrives with ROBO-jtsmzesl; until then it refuses this token", backend)`, with `backend` `"bing"` or `"yandex"` |
+| N6 | the bing or yandex backend, an unrecorded token, until ROBO-jtsmzesl | `sprintf("The %s core's generic token mode arrives with ROBO-jtsmzesl, and until then it refuses this token", backend)`, with `backend` `"bing"` or `"yandex"` |
 
 Tokens are compared ASCII case-insensitively throughout. A ClaudeBot row
 under `claude` carries N2 then N5. A Yandex family row under U2 carries N3
@@ -695,9 +733,28 @@ and the renamed presets, and the normalization undoes exactly the rename.
   and `test-resolve-matcher-profile-nvuwpktu.R`, for the rename, the class
   names and the capability invariants;
 - `test-yandex-size-line-wjgpdpcv.R`, which calls with `preset =`;
-- `test-product-token-grammar-mtmkpwuf.R`, whose "the bounded backends keep
-  their own refusals" case and `expect_null(cap$bing$product_token_grammar)`
-  flip under 2.1;
+- `test-product-token-grammar-mtmkpwuf.R`, where 2.1 flips:
+  - "the bounded backends keep their own refusals", whole;
+  - "google and rfc9309 publish the grammar; bounded backends do not": its
+    `expect_null(cap$yandex$product_token_grammar)`,
+    `expect_null(cap$bing$product_token_grammar)` and
+    `expect_identical(product_token_grammar_backends_v1(), c("google", "rfc9309"))`;
+  - "the validator refuses a misplaced or unknown grammar": its `bounded`
+    case, `cap$yandex$product_token_grammar <- "rfc9309_identifier"`
+    expected to abort;
+- `test-bounded-profile-conformance-gcnlckao.R`, "BP8 near misses stay
+  unsupported in the backend's own vocabulary": its out-of-grammar near
+  misses (`Yandex/1.0`, `Yandex Additional Bot`, `" Yandex"`, `"Yandex "`,
+  `*`, the Cyrillic `Yandeх`, `123`; on bing `Bingbot/2.0`, `bingbot2`,
+  `bing bot`, `" bingbot"`, `"bingbot "`, `*`, the Cyrillic `bingbоt`,
+  `123`) become the refused row of 3.3. U2 moves that half; the in-grammar
+  near misses (`YandexBot`, `YandexImages`, `YandexMobileBot`,
+  `YandexAccessibilityBot`, `YandexComBot`, `YandexAdditional`; `msnbot`,
+  `BingPreview`, `bing`, `adidx`) keep the core's refusal until U4;
+- `test-duplicate-rule-cut-qwfoyouo.R`, "the Bing and Yandex matchers keep
+  those groups apart": its last two probes, tokens `bingbot/2.0`
+  (`unsupported_profile`) and `Yandex 2.0` (`not_evaluated`), become the
+  refused row;
 - `test-corpus-harness-qbxsydcf.R`, whose `grammar_ok` is TRUE on bing and
   yandex today and follows the published grammar after 2.1.
 
@@ -745,7 +802,7 @@ rfc9309 1).
 | `group_selection` | character | 2.4; NA on the rfc9309 row |
 | `group_selection_provenance` | character | 2.4; NA on the rfc9309 row |
 | `group_selection_source` | character | 4.2; NA on the rfc9309 row |
-| `measured` | character | the date or range of section 7; NA where none |
+| `measured` | character | section 7's Date cell, in `agent_preset_behaviors_v1()$measured`'s form (`YYYY-MM-DD` or `YYYY-MM-DD to YYYY-MM-DD`): `2026-11-09` on the 11 google rows, `2026-07-23` on bingbot and adidxbot, `2026-07-17` on Yandex and YandexAdditionalBot, `2026-11-13 to 2026-11-16` on ChatGPT-User, `2026-11-12 to 2026-11-13` on Claude-User, `2026-11-22` on ClaudeBot; NA on every `unrecorded` row and the rfc9309 row |
 
 **`readers$behaviors`** is `agent_preset_behaviors_v1()` with its `preset`
 column renamed `reader` and its values renamed. Its tiers stay those of the
@@ -759,10 +816,16 @@ measured token.
 `group_selection_provenance`, in this order: `documented`,
 `tester_observed`, `observed`, `assumed`, `application_choice`,
 `project_behavior`. It is separate from `evidence_tiers`, which cannot
-express `assumed`, and from `policy_provenance`. A load-time invariant, as
-for `matcher_status` (`validate_matcher_status_v2()`), MUST check that every
-`readers$group_selection` row's provenance is in the set, and a test MUST
-check that every result row's non-NA value is.
+express `assumed`, and from `policy_provenance`. Two checks, neither at load
+time (the package has no `.onLoad`):
+- **a per-call guard**, `validate_group_selection_provenance_v1()`, MUST run
+  inside `evaluate_rows_v1()` over the assembled provenance vector, beside
+  the `validate_matcher_status_v2()` call there, which guards
+  `matcher_status` the same way on every call. A non-NA value outside the
+  set aborts with class `robotstxtr_group_selection_provenance_invariant`;
+- **a test** in `test-reader-token-bqfdoimn.R` MUST check that every
+  `readers$group_selection` row's non-NA provenance is in the set, for
+  `robots_engine_contract_v1()` and `robots_engine_contract_v2()`.
 
 **The validator (ROBO-frmysrfv)** MUST key its per-engine checks on reader
 names (`google`, `bing`, `yandex`, `chatgpt`, `claude`). Nothing in
@@ -777,26 +840,27 @@ set. That settles decision 9.
 
 One row per reader × recorded token. Tier is the value
 `group_selection_provenance` carries, and Source the
-`group_selection_source` string (4.2); Evidence is the record behind it.
+`group_selection_source` string (4.2); Evidence is the record behind it,
+and Date the exact `readers$group_selection$measured` value (section 6).
 
 | Reader × token | Mode | Tier | Source | Evidence | Date |
 | --- | --- | --- | --- | --- | --- |
-| google × Googlebot-Image, Googlebot-Video, Googlebot-News, Google-InspectionTool, Google-CloudVertexBot (parent Googlebot); GoogleOther-Image, GoogleOther-Video (parent GoogleOther) | `exact_else_parent_else_wildcard` | `documented` | S1 | Google's common-crawlers page | read 2026-11-09 |
-| google × AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google, APIs-Google | `exact_only` | `documented` | S2 | Google's special-case-crawlers page | read 2026-11-09 |
-| bing × bingbot | `exact_else_wildcard` | `tester_observed` | S4 | robotstxtbing 0.1.0 release manifest, profile `bingbot-2026-07-23.1`; 29 of 57 accepted tester cells (design/bing-integration-release-audit.md) | cutoff 2026-07-23; value comparison widens with ROBO-mtjcdmjm |
-| bing × adidxbot | `exact_only` | `tester_observed` | S4 | the same manifest, profile `adidxbot-2026-07-23.1`; 28 of 57 cells | cutoff 2026-07-23 |
-| yandex × Yandex | `exact_else_wildcard` | `tester_observed` | S5 | profile `yandex-0.1.0`; conformance corpus, 119 of 140 cases (design/yandex-integration-release-audit.md §3); Yandex's user-agent page documents the tier | 2026-07-17; becomes the YandexBot/3.0 prefix rule with ROBO-hegmdbon (tester 2026-11-19) |
+| google × Googlebot-Image, Googlebot-Video, Googlebot-News, Google-InspectionTool, Google-CloudVertexBot (parent Googlebot); GoogleOther-Image, GoogleOther-Video (parent GoogleOther) | `exact_else_parent_else_wildcard` | `documented` | S1 | Google's common-crawlers page, read on that date | 2026-11-09 |
+| google × AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google, APIs-Google | `exact_only` | `documented` | S2 | Google's special-case-crawlers page, read on that date | 2026-11-09 |
+| bing × bingbot | `exact_else_wildcard` | `tester_observed` | S4 | robotstxtbing 0.1.0 release manifest, profile `bingbot-2026-07-23.1`; 29 of 57 accepted tester cells (design/bing-integration-release-audit.md); the date is the sibling evidence cutoff, and the value comparison widens with ROBO-mtjcdmjm | 2026-07-23 |
+| bing × adidxbot | `exact_only` | `tester_observed` | S4 | the same manifest, profile `adidxbot-2026-07-23.1`; 28 of 57 cells; the date is the evidence cutoff | 2026-07-23 |
+| yandex × Yandex | `exact_else_wildcard` | `tester_observed` | S5 | profile `yandex-0.1.0`; conformance corpus, 119 of 140 cases (design/yandex-integration-release-audit.md §3); Yandex's user-agent page documents the tier; the row becomes the YandexBot/3.0 prefix rule with ROBO-hegmdbon (tester 2026-11-19) | 2026-07-17 |
 | yandex × YandexAdditionalBot | `exact_only` | `tester_observed` | S5 | the same profile; 21 of 140 cases | 2026-07-17 |
-| chatgpt × ChatGPT-User → OAI-SearchBot | `exact_only` on `OAI-SearchBot` (a redirect) | `observed` | S7 | converters/openai.md, AGEN-anxylhbt | 2026-11-13 to 16 |
+| chatgpt × ChatGPT-User → OAI-SearchBot | `exact_only` on `OAI-SearchBot` (a redirect) | `observed` | S7 | converters/openai.md, AGEN-anxylhbt | 2026-11-13 to 2026-11-16 |
 | claude × Claude-User | `exact_else_wildcard` | `observed` | S8 | claude-blocklist.md; engine-profiles.md §5i | 2026-11-12 to 13 |
-| claude × ClaudeBot | `exact_else_wildcard` | `assumed` | S9 | maintainer decision B, 2026-11-28; divergence: claude-blocklist.md "How ClaudeBot reads robots.txt", AGEN-sutozgdb | crawl of 2026-11-22 |
+| claude × ClaudeBot | `exact_else_wildcard` | `assumed` | S9 | maintainer decision B, 2026-11-28; divergence: claude-blocklist.md "How ClaudeBot reads robots.txt", AGEN-sutozgdb, the crawl of that date | 2026-11-22 |
 
 **Unrecorded tokens**, one row per reader:
 
 | Reader × token | Mode | Tier | Source | Examples, and what the record says |
 | --- | --- | --- | --- | --- |
 | google × any unlisted token | `exact_else_wildcard` | `documented` | S3 | Google robots.txt spec, "Order of precedence for user agents"; e.g. bingbot, Yandex, RandomBot, ClaudeBot. Not a prediction of that crawler. |
-| bing × any other token | `exact_else_wildcard` (generic mode) | `project_behavior` | S11 | msnbot (Bing's 2012 middle tier, dropped from the Bing contract: N4), BingPreview, Googlebot, Yandex, RandomBot. Refusal row until ROBO-jtsmzesl (N6). |
+| bing × any other token | `exact_else_wildcard` (generic mode) | `project_behavior` | S11 | msnbot (Bing's 2012 middle tier, contradicted, evidence-inventory row `nc-msnbot`: N4), BingPreview, Googlebot, Yandex, RandomBot. Refusal row until ROBO-jtsmzesl (N6). |
 | yandex × any other token | `exact_else_wildcard` (generic mode) | `project_behavior` | S12 | YandexImages and the other family robots (documented `Yandex` middle tier: N3), YandexBot until ROBO-hegmdbon, bingbot, Googlebot, RandomBot. Refusal row until ROBO-jtsmzesl (N6). |
 | chatgpt × any other token | `exact_else_wildcard` | `application_choice` | S10 | OAI-SearchBot as a caller token; GPTBot; RandomBot. URL steps and cells assumed (N5). |
 | claude × any other token | `exact_else_wildcard` | `application_choice` | S10 | Claude-SearchBot; RandomBot. URL steps and cells assumed (N5). |
@@ -831,11 +895,13 @@ ticket.
      `validate_token_grammar_v1()`, `product_token_grammar_backends_v1()`,
      the `claude_*` family, `warn_claude_host_refused_v1()`, the
      `as_legacy_robots_decisions_v1()` roxygen, the print method, and the new
-     `engine_readers_v1()` and `engine_group_selection_provenances_v1()`;
+     `engine_readers_v1()`, `engine_group_selection_provenances_v1()` and
+     `validate_group_selection_provenance_v1()` (section 6);
    - R/url-preprocessing-v1.R and R/resolve-matcher-profile-v1.R (the abort
      message only);
    - the regenerated man pages;
-   - the tests and snapshots in section 5, plus a new
+   - the tests and snapshots in section 5, BP8's out-of-grammar half
+     included, plus a new
      `test-reader-token-bqfdoimn.R` for the matrix: each reader × its own
      tokens, another engine's token and RandomBot, against a `*`-only file,
      a named-group-plus-`*` file, and Googlebot plus `*` for
@@ -875,11 +941,13 @@ ticket.
      `bounded_profiles` gate in `resolve_one_matcher_profile_v1()`, the two
      new columns, the roxygen and man page;
    - `dev/corpus/harness.R` (the `resolves` column);
-   - `tests/testthat/test-bounded-profile-conformance-gcnlckao.R` and
-     `test-resolve-matcher-profile-nvuwpktu.R`, with the bing and yandex
-     tests, and a second re-pin of the seam;
+   - `tests/testthat/test-bounded-profile-conformance-gcnlckao.R` (its
+     `token_policy` assertions and BP8's in-grammar half; U2 moved BP8's
+     out-of-grammar half) and `test-resolve-matcher-profile-nvuwpktu.R`,
+     with the bing and yandex tests, and a second re-pin of the seam;
    - both integration specs' amendments (section 9);
-   - its NEWS bullet (3.3, class 5) and its schema history paragraph.
+   - its two NEWS bullets (3.3: class 5, and the `token_policy` change) and
+     its schema history paragraph.
 
    Its tests flip the generic rows from refusal to `evaluated`, and drop
    note N6. `inst/vendor/*/MANIFEST.dcf` and `src/vendor/**` belong to
