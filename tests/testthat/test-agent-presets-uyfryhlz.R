@@ -357,7 +357,12 @@ test_that("a preset fixes the google ruleset and backend", {
   row <- ap_preset("User-agent: *\n", "/x", "claude_user")
   expect_identical(row$robots_policy_ruleset, "google")
   expect_identical(row$matcher_backend, "google")
-  expect_identical(row$policy_body_limit_bytes, 512000L)
+  # Claude's refusal limit since 2026-11-28.2 (ROBO-osdvlmma).
+  expect_identical(row$policy_body_limit_bytes, 500000L)
+  expect_identical(
+    ap_preset("User-agent: *\n", "/x", "chatgpt_user")$policy_body_limit_bytes,
+    512000L
+  )
   agree <- ap_text(
     "User-agent: *\n", "/x", robots_product_token = "claude-user",
     robots_policy_ruleset = "google", matcher_backend = "google",
@@ -451,8 +456,8 @@ test_that("the batch path equals the row path under a preset", {
 test_that("the contract publishes the presets at the moved revision", {
   v1 <- robots_engine_contract_v1()
   v2 <- robots_engine_contract_v2()
-  expect_identical(v1$schema_revision, "2026-11-28.1")
-  expect_identical(v2$schema_revision, "2026-11-28.1")
+  expect_identical(v1$schema_revision, "2026-11-28.2")
+  expect_identical(v2$schema_revision, "2026-11-28.2")
   expect_identical(v1$agent_presets, v2$agent_presets)
   expect_identical(setdiff(names(v2), names(v1)), "matcher_status_set")
   presets <- v1$agent_presets$presets
@@ -473,8 +478,9 @@ test_that("the contract publishes the presets at the moved revision", {
     c("uppercase_escapes",
       "uppercase_escapes, strip_trailing_slash, encode_query_slash")
   )
-  expect_identical(presets$body_limit_bytes, c(512000L, 512000L))
-  expect_identical(presets$body_limit_source, c("google", "google"))
+  # Claude's is a refusal limit since 2026-11-28.2 (ROBO-osdvlmma).
+  expect_identical(presets$body_limit_bytes, c(512000L, 500000L))
+  expect_identical(presets$body_limit_source, c("google", "claude"))
   # The surface names no date: each behavior carries its own.
   expect_identical(
     presets$surface,
@@ -543,10 +549,11 @@ test_that("every preset behavior carries a tier and a source", {
   expect_identical(tier("claude_user", "uppercase_escapes"), "observed")
   expect_identical(tier("claude_user", "strip_trailing_slash"), "observed")
   expect_identical(tier("claude_user", "encode_query_slash"), "observed")
-  # Claude's 500,000-byte refusal is recorded, not modeled.
+  # Claude's 500,000-byte refusal is modeled since 2026-11-28.2
+  # (ROBO-osdvlmma).
   cap <- behaviors[behaviors$preset == "claude_user" &
                      behaviors$behavior == "body_limit", ]
-  expect_false(cap$modeled)
+  expect_true(cap$modeled)
   expect_match(cap$note, "500,000 bytes refuses the whole host", fixed = TRUE)
   # Each byte class a note can name has an unmeasured row on both presets.
   classes <- c(

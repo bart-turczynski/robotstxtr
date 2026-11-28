@@ -76,9 +76,9 @@ means `unreachable_local` (§3a; schema revision `2026-11-11.1`, ROBO-jqwukcog).
 
 | `evidence_status` | Trigger | → decision path |
 |---|---|---|
-| `usable_body` | 2xx (excl. 206) within ceiling (`source_kind=fetched`), OR a supplied/local body (`source_kind ∈ {supplied, local}`) | fetched → §4 by `final_http_status`; supplied/local → `use_rules` `[application_choice]`, then §6 |
+| `usable_body` | 2xx (excl. 206) within ceiling (`source_kind=fetched`), OR a supplied/local body (`source_kind ∈ {supplied, local}`) | fetched → §4 by `final_http_status`; supplied/local → `use_rules` `[application_choice]`, then §6; under `preset = "claude_user"` a body over 500,000 bytes, supplied, local or a 2xx other than 206, → `disallow_all` `[application_choice]` instead (§5i, §7) |
 | `partial` | 206 | policy resolves per §4, but body unusable → `matcher_status = not_evaluated` (ADR-009 §2 row) |
-| `incomplete` | body over ceiling or `termination_reason ∈ {deadline, ceiling}` | never a policy verdict, except a ruleset's §7 reading of a cut 2xx; otherwise `policy_status = not_evaluated` |
+| `incomplete` | body over ceiling or `termination_reason ∈ {deadline, ceiling}` | never a policy verdict, except a ruleset's §7 reading of a cut 2xx, and under `preset = "claude_user"` a 2xx cut that stored more than 500,000 bytes, or 500,000 at the ceiling, → `disallow_all` with `evidence_status` still `incomplete` (§7); otherwise `policy_status = not_evaluated` |
 | `http_status` | final non-2xx status received (4xx/5xx) | §4 by `final_http_status` |
 | `http_protocol_error` | 1xx received, or malformed redirect (`no_location`/`loop`) | §3 terminal-reason handling |
 | `redirect_over_budget` | `terminal_redirect_reason = over_budget` | §3 engine exhaustion rule |
@@ -618,7 +618,7 @@ section as its `policy_source`.
 | Control byte, backslash, another character RFC 3986 excludes, `[` or `]` outside the host, a second `#`, a `%` without two hex digits, an encoded `/` in the path | unmeasured (no record) | unmeasured (no record) |
 | Literal and percent-encoded dot segments | unmeasured (AGEN-hsvkltop) | unmeasured (AGEN-hsvkltop) |
 | `//`, userinfo | unmeasured (no record) | unmeasured (no record) |
-| Body size | unmeasured; Google's 512,000-byte window applies | whole host refused over 500,000 bytes, API and claude.ai (observed, 2026-11-12, not modeled); Google's window applies |
+| Body size | unmeasured (no record; probe tracked as AGEN-rwvxvydy); Google's 512,000-byte window applies, labeled as Google's | whole host refused over 500,000 bytes, an allow-all file too, API and claude.ai (observed for 500,001 to 600,051 bytes of plain text, inferred beyond, 2026-11-12, AGEN-yrhoneml; untested through a cross-host redirect); modeled since schema `2026-11-28.2`: `disallow_all` / `claude_file_over_500000_bytes` `[application_choice]`, with `policy_note` and a warning (§7) |
 | Non-2xx, 206, redirect, transport | unmeasured: `documentation_gap` | unmeasured: `documentation_gap` |
 | Which copy is read | `OAI-SearchBot`'s stored copy; nothing checked before its first read (observed, 2026-11-15 to 16, not modeled) | one read reused for a few minutes, a refusal cached 8 to 65 minutes (observed, 2026-11-12, not modeled); shared between the API and claude.ai (inferred) |
 
@@ -669,8 +669,36 @@ These byte-level limits affect the current policy/matcher decision (not future-v
 - `rfc9309`: **≥500 KiB minimum parse capacity** — a floor, NOT a maximum or truncation mandate
   `[documented]`.
 - `yandex`: **500 KB** file (read as 500,000 bytes; the unit is not stated `[documentation_gap]`); a
-  file exceeding it fails the requirements → open fallback (allow_all) `[documented]`.
-- `bing`: no size limit found `[documentation_gap]`.
+  file exceeding it fails the requirements → open fallback (allow_all) `[documented]`. A Yandex
+  robots.txt tester run of 2026-07-17 (robotstxtyandex run YDX-zhkgttrw;
+  `docs/GOOGLE_YANDEX_LIMIT_BOUNDARIES_DIFFERENTIAL_2026-07-17.md` and
+  `docs/PARSER_LIMIT_OUTCOMES_DECISION_2026-07-18.md` there) reported no error for files of 499,999
+  to 512,000 bytes and "Robots.txt file size limit exceeded" first at 512,001, with all six rules
+  still evaluated, agreeing with Google (observed in the tester; not a provenance tag). It shows a diagnostic, not what the
+  crawler fetches or whether it falls open, so the documented `allow_all` branch is unchanged.
+- `bing`: no size limit found `[documentation_gap]`; no probe has measured one (parked as
+  ROBO-ogwchglq). Every fetched `bing` status cell is `documentation_gap` (§4), and a cut stays
+  `incomplete_evidence`. The bing matcher refuses a body over 2,097,152 bytes
+  (`matcher_input_limit_exceeded`), a project safety limit, not Bing's
+  (`robotstxtbing-integration-v2-spec.md`).
+- `claude_user` preset (§5i): the Claude API refuses the whole host when robots.txt is over 500,000
+  bytes, an allow-all file too; 500,000 bytes were fetched and 500,001 refused (observed tier)
+  (agent-view-research `access-and-blocklists/claude-blocklist.md`, AGEN-yrhoneml, 2026-11-12;
+  observed for 500,001 to 600,051 bytes of plain text, inferred beyond). Since schema `2026-11-28.2`
+  the preset models it: a supplied, local or 2xx-other-than-206 body that stored more than 500,000
+  bytes, cut or not, or a 2xx cut at the `max_bytes` ceiling that stored 500,000 bytes (the file is
+  longer than the cut), is `disallow_all` / `claude_file_over_500000_bytes` `[application_choice]`
+  with source `#agent-presets` and `evidence_status` unchanged (`incomplete` for a cut), every URL
+  `disallow` / `policy_disallow_all`, a plain-words `policy_note` and one
+  `robotstxtr_claude_host_refused` warning per call. The note's tier follows the record: "observed"
+  for an uncut body of 500,001 to 600,051 bytes, "inferred" for a cut or a larger body, and
+  "untested: reached through a redirect" when the 2xx came through one. A ceiling cut that stored
+  fewer than 500,000 bytes, and a deadline cut that stored 500,000 or fewer, stay
+  `incomplete_evidence`. Untested: an HTML robots.txt at the line, a file reached through a
+  cross-host redirect, and whether Claude counts before or after content decoding (robotstxtr counts
+  the stored, decoded body).
+- `chatgpt_user` preset (§5i): ChatGPT-User's own limit is unmeasured (no agent-view record; a probe
+  is tracked as AGEN-rwvxvydy). The preset applies Google's 512,000-byte window, labeled as Google's.
 - **Over-limit body**: Google parses the ≤-limit prefix. robotstxtr retains the ≤-limit prefix of a 2xx
   (ROBO-ldpahknv; `body_truncated = TRUE`, `termination_reason = ceiling`); the legacy path matches its
   complete lines, cut at 512,000 bytes by default (ROBO-uwveumyp).
@@ -685,9 +713,21 @@ These byte-level limits affect the current policy/matcher decision (not future-v
   its first 512,000 bytes with `matcher_body_truncated = TRUE`; under sitemapr ADR-011 §2. `yandex` and
   `google` below that size, `google` with any other matcher backend (the reading is the google
   matcher's), `rfc9309`, `assumed_rfc9309`, `bing` → `policy_status = not_evaluated`
-  (`incomplete_evidence`). A 3xx, an unknown
+  (`incomplete_evidence`), except under `preset = "claude_user"`, where a 2xx cut that stored more
+  than 500,000 bytes, or 500,000 at the ceiling, is `disallow_all` (the `claude_user` bullet above).
+  A 3xx, an unknown
   status or a status mismatch over the limit is `body_too_large`, nothing stored, `incomplete` under
   every ruleset. A 4xx/5xx over the limit is classified by its status (§4).
+
+What an oversized robots.txt does, per reader:
+
+| Reader | What robotstxtr does with a file over the limit | Tier and source |
+|---|---|---|
+| Google | ignores content after 500 KiB and parses the first part; matches the complete lines of the first 512,000 bytes (the cut line dropped) | `[documented]` (G1, `engine-fetch-rules-sources.md`); the dropped line `[application_choice]` |
+| Bing | no Bing limit recorded; fetched cells `documentation_gap`, a cut `incomplete_evidence`; matcher safety limit 2,097,152 bytes (robotstxtr's, not Bing's) | `[documentation_gap]`; probe parked as ROBO-ogwchglq |
+| Yandex | over 500,000 bytes a fetched file is `allow_all`, and so is a cut that stored at least 512,000 bytes; a smaller cut (500,001 to 511,999 bytes, a custom `max_bytes`) stays `incomplete_evidence`, and a supplied file keeps its rules; the tester's first size message is at 512,001 bytes with the rules still evaluated, not modeled | `[documented]` (Y1); tester run 2026-07-17 (YDX-zhkgttrw, robotstxtyandex docs) |
+| ChatGPT-User (`OAI-SearchBot` binding) | Google's 512,000-byte window, labeled as Google's | unmeasured, no record; probe AGEN-rwvxvydy |
+| Claude-User | the whole host refused over 500,000 bytes, a cut included (over 500,000 bytes stored, or 500,000 at the ceiling): `disallow_all`, `policy_note`, a warning | observed for 500,001 to 600,051 bytes of plain text, inferred beyond, untested through a cross-host redirect (2026-11-12, AGEN-yrhoneml, `claude-blocklist.md`); modeled as `[application_choice]` |
 
 ### 7a. Content-Signal and Content-Usage lines (ROBO-fqkgreev; pages read 2026-11-10)
 

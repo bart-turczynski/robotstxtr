@@ -10,6 +10,21 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-11-28.2: `policy_action` gains `disallow_all`, and `results` gains
+# `policy_note`, after `policy_source`. Under `preset = "claude_user"` a body
+# that is supplied, or fetched as a 2xx other than 206, cut or not, and
+# stored more than 500,000 bytes (or 500,000 when cut at the ceiling) is
+# `disallow_all` with policy reason `claude_file_over_500000_bytes` and row
+# reason `policy_disallow_all`: the Claude API refuses the whole host
+# (observed for 500,001 to 600,051 bytes, inferred beyond, AGEN-yrhoneml);
+# `evidence_status` is unchanged, `incomplete` for a cut. `policy_note`
+# says so in plain words, NA on every other row, and the call raises one
+# `robotstxtr_claude_host_refused` warning. The claude_user preset row
+# publishes `body_limit_bytes` 500000 from "claude", and its rows'
+# `policy_body_limit_bytes` is 500000 (ROBO-osdvlmma). No policy revision
+# moved: the google ruleset's own cells are unchanged. Both facades share
+# the results schema, so both moved.
+#
 # 2026-11-28.1: both facades take `preset` ("chatgpt_user" or
 # "claude_user"; NULL, the default, changes nothing), and the contract
 # publishes `agent_presets`: the preset table, each preset behavior with
@@ -67,7 +82,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-11-28.1"
+  "2026-11-28.2"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -82,7 +97,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-11-28.1"
+  "2026-11-28.2"
 }
 
 engine_rulesets_v1 <- function() {
@@ -363,8 +378,11 @@ agent_presets_v1 <- function() {
     robots_policy_ruleset = "google",
     matcher_backend = "google",
     url_steps = steps,
-    body_limit_bytes = 512000L,
-    body_limit_source = "google",
+    # ChatGPT's own cap is unmeasured, so it reads Google's window, labeled
+    # as Google's. Claude's is a refusal limit, not a window: over it the
+    # whole host is refused (claude_size_refused_v1()).
+    body_limit_bytes = c(512000L, claude_refusal_limit_v1()),
+    body_limit_source = c("google", "claude"),
     surface = c(
       "OpenAI Responses API web_search tool",
       "Claude API web_fetch tool (web_fetch_20260309)"
@@ -567,13 +585,17 @@ agent_preset_behaviors_v1 <- function() {
       "2026-11-26", "edge logs: `?q=/` arrives as `?q=%2F` (diag-qslash)"
     ),
     row(
-      "claude_user", "body_limit", FALSE, "observed", claude, "2026-11-12",
+      "claude_user", "body_limit", TRUE, "observed", claude, "2026-11-12",
       paste(
         "a robots.txt over 500,000 bytes refuses the whole host, an",
-        "allow-all one too, through the API and on claude.ai (AGEN-yrhoneml):",
-        "not modeled yet, the preset reads Google's 512,000-byte window;",
-        "untested: an HTML robots.txt at the line, and whether the count is",
-        "before or after content decoding"
+        "allow-all one too, through the API and on claude.ai (AGEN-yrhoneml;",
+        "500,000 bytes fetched, 500,001 refused; observed for 500,001 to",
+        "600,051 bytes of plain text, inferred beyond): modeled as",
+        "disallow_all on a supplied body or a fetched 2xx other than 206",
+        "that stored more than 500,000 bytes, or 500,000 when cut at the",
+        "ceiling; untested: an HTML robots.txt at the line, a file reached",
+        "through a cross-host redirect, and whether the count is before or",
+        "after content decoding (the preset counts the stored, decoded body)"
       )
     ),
     row(
@@ -728,6 +750,120 @@ agent_preset_policy_table_v1 <- function(policy_table) {
   policy_table$policy_provenance[gap] <- "documentation_gap"
   policy_table$policy_source[gap] <- agent_preset_policy_source_v1()
   policy_table
+}
+
+# The Claude API's refusal limit (ROBO-osdvlmma): a robots.txt over 500,000
+# bytes refuses the whole host, an allow-all one too; 500,000 bytes were
+# fetched and 500,001 refused (agent-view-research
+# access-and-blocklists/claude-blocklist.md, AGEN-yrhoneml, observed
+# 2026-11-12).
+claude_refusal_limit_v1 <- function() {
+  500000L
+}
+
+# The largest file agent-view's probes saw refused (plain text,
+# claude-blocklist.md): the refusal is observed from 500,001 to this many
+# bytes and inferred beyond.
+claude_refusal_observed_max_v1 <- function() {
+  600051L
+}
+
+# A body cut at the `max_bytes` ceiling: the file is longer than what was
+# stored (acquire_final_result(): ssrfr cuts a 2xx body over `max_bytes`).
+# A deadline cut says nothing of the file's length.
+claude_ceiling_cut_v1 <- function(evidence) {
+  isTRUE(evidence$body_truncated) &&
+    identical(evidence$termination_reason, "ceiling")
+}
+
+# Whether the file is provably over the refusal limit: it stored more than
+# 500,000 bytes, or a ceiling cut stored 500,000 or more, so the file has
+# at least one byte more.
+claude_over_limit_v1 <- function(evidence) {
+  stored <- evidence$stored_bytes
+  limit <- claude_refusal_limit_v1()
+  isTRUE(stored > limit) ||
+    (claude_ceiling_cut_v1(evidence) && isTRUE(stored >= limit))
+}
+
+# Whether `preset` refuses the whole host for this evidence row: under
+# claude_user only, a body provably over the refusal limit
+# (claude_over_limit_v1()) that is supplied, or fetched as a 2xx other than
+# 206, cut at `max_bytes` or not. A cut proves the file is over the limit
+# when it stored more than 500,000 bytes, or 500,000 at the ceiling, so this
+# is checked before the incomplete return. A smaller cut, a deadline cut of
+# 500,000 bytes or fewer, a body_too_large row (nothing stored), a 206, a
+# non-2xx status, a redirect or transport failure is left to the other
+# cells. The count is the stored body's bytes, after any content decoding.
+claude_size_refused_v1 <- function(evidence, preset) {
+  if (!identical(preset, "claude_user") || !claude_over_limit_v1(evidence)) {
+    return(FALSE)
+  }
+  if (evidence$source_kind %in% c("supplied", "local")) {
+    return(TRUE)
+  }
+  status <- evidence$final_http_status
+  evidence$evidence_status %in% c("usable_body", "incomplete") &&
+    !is.na(status) && status >= 200L && status <= 299L && status != 206L
+}
+
+# The plain-words diagnostic of a refused row (`policy_note`), with the
+# evidence tier of this body's size (claude-blocklist.md): observed for an
+# uncut file of 500,001 to 600,051 bytes, inferred for a cut (its length is
+# not known) or a larger file. The probes reached robots.txt directly, so a
+# 2xx reached through a redirect is untested.
+claude_refusal_note_v1 <- function(evidence) {
+  observed <- !identical(evidence$evidence_status, "incomplete") &&
+    isTRUE(evidence$stored_bytes <= claude_refusal_observed_max_v1())
+  tier <- if (observed) {
+    "observed for 500,001 to 600,051 bytes of plain text"
+  } else {
+    "inferred: observed for 500,001 to 600,051 bytes of plain text"
+  }
+  redirect <- if (isTRUE(evidence$redirect_count > 0L)) {
+    "; untested: reached through a redirect"
+  } else {
+    ""
+  }
+  sprintf(
+    paste(
+      "Claude's API refuses every URL on this host because robots.txt is",
+      "%s bytes, over its 500,000-byte limit (%s in agent-view's probes,",
+      "2026-11-12%s)"
+    ),
+    claude_refusal_size_v1(evidence), tier, redirect
+  )
+}
+
+# A ceiling cut is longer than what it stored; a deadline cut at least as
+# long.
+claude_refusal_size_v1 <- function(evidence) {
+  paste0(
+    if (claude_ceiling_cut_v1(evidence)) {
+      "more than "
+    } else if (identical(evidence$evidence_status, "incomplete")) {
+      "at least "
+    },
+    formatC(evidence$stored_bytes, format = "d", big.mark = ",")
+  )
+}
+
+# One warning per call, naming each refused source and its size.
+warn_claude_host_refused_v1 <- function(sources) {
+  warning(structure(
+    class = c("robotstxtr_claude_host_refused", "warning", "condition"),
+    list(
+      message = paste0(
+        "preset = \"claude_user\": Claude's API refuses every URL on the ",
+        "host of robots.txt source ",
+        paste0("`", names(sources), "` (", sources, " bytes)",
+               collapse = ", "),
+        ", over its 500,000-byte limit. Those rows are `disallow_all` ",
+        "(`reason = \"policy_disallow_all\"`); see `policy_note`."
+      ),
+      call = NULL
+    )
+  ))
 }
 
 # Build-time invariant over the published capability object. Keeps the two
@@ -1150,7 +1286,11 @@ engine_policy_table_v1 <- function() {
 #' `agent_presets` publishes the values those facades accept for `preset`:
 #' `presets`, one row per preset (its robots token, the token the matcher
 #' selects a group with, the group selection, ruleset, backend, URL steps,
-#' body window and the API surface its complete probe matrix ran on);
+#' body limit and the API surface its complete probe matrix ran on; since
+#' schema revision `2026-11-28.2` the `"claude_user"` row's
+#' `body_limit_bytes` is 500,000 from `"claude"`, a refusal limit over which
+#' the whole host is disallowed, and the `"chatgpt_user"` row keeps Google's
+#' 512,000-byte window, from `"google"`);
 #' `behaviors`, one row per preset behavior with whether the preset models
 #' it, its `evidence_tier`, the agent-view-research record it rests on
 #' (`source`; `"none"` where no record measures it) and the dates that
@@ -1729,13 +1869,25 @@ ceiling_cut_readable_v1 <- function(evidence, ruleset,
   FALSE
 }
 
+# `preset` is the agent preset of the call, or NULL. Under claude_user a
+# body over the Claude API's refusal limit is `disallow_all` before the
+# incomplete and supplied returns (claude_size_refused_v1()): robotstxtr
+# chooses to model an observed agent behavior, so the provenance is
+# application_choice, and the evidence tier sits in the preset's behaviors.
 resolve_policy_v1 <- function(evidence, ruleset, policy_table,
-                              matcher_backend = NA_character_) {
+                              matcher_backend = NA_character_,
+                              preset = NULL) {
   evidence_status <- evidence$evidence_status
   if (identical(evidence_status, "safety_refused")) {
     return(policy_result_v1(
       "not_evaluated", NA_character_, "safety_refused",
       "application_choice", "design/engine-profiles.md#neutral-fetch"
+    ))
+  }
+  if (claude_size_refused_v1(evidence, preset)) {
+    return(policy_result_v1(
+      "evaluated", "disallow_all", "claude_file_over_500000_bytes",
+      "application_choice", agent_preset_policy_source_v1()
     ))
   }
   if (identical(evidence_status, "incomplete") &&
@@ -2329,6 +2481,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
   policy_reason <- rep("input_invalid", n)
   policy_provenance <- rep("application_choice", n)
   policy_source <- rep("design/engine-profiles.md#neutral-fetch", n)
+  policy_note <- rep(NA_character_, n)
   matcher_status <- rep("not_evaluated", n)
   url_decision <- rep(NA_character_, n)
   reason <- rep("input_invalid", n)
@@ -2358,12 +2511,15 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
   source_of <- integer(n)
   body_cut <- rep(FALSE, n)
   readable_bodies <- vector("list", length(evidence$source_id))
+  # The sources Claude-User refuses whole, named by source id, valued by
+  # the size the warning gives.
+  refused_sources <- character()
   for (i in which(valid)) {
     evidence_index <- match(source_id[[i]], evidence$source_id)
     ev <- lapply(evidence, function(column) column[[evidence_index]])
     evidence_status[[i]] <- ev$evidence_status
     policy <- resolve_policy_v1(
-      ev, ruleset[[i]], policy_table, matcher_backend[[i]]
+      ev, ruleset[[i]], policy_table, matcher_backend[[i]], preset
     )
     policy_status[[i]] <- policy$policy_status
     policy_action[[i]] <- policy$policy_action
@@ -2383,6 +2539,17 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
       url_decision[[i]] <- "allow"
       reason[[i]] <- "policy_allow_all"
       matched_rule_type[[i]] <- "none"
+      next
+    }
+    # A whole-host refusal (ROBO-osdvlmma): no rule is matched, so the row
+    # carries no line, and `policy_note` says why every URL is disallowed.
+    if (identical(policy$policy_action, "disallow_all")) {
+      matcher_status[[i]] <- "not_needed"
+      url_decision[[i]] <- "disallow"
+      reason[[i]] <- "policy_disallow_all"
+      matched_rule_type[[i]] <- "none"
+      policy_note[[i]] <- claude_refusal_note_v1(ev)
+      refused_sources[[ev$source_id]] <- claude_refusal_size_v1(ev)
       next
     }
     if (identical(ev$evidence_status, "partial")) {
@@ -2483,6 +2650,17 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
   # engine-aware/v2 vocabulary, regardless of backend (BI-V2-SCHEMA).
   matcher_status <- validate_matcher_status_v2(matcher_status)
 
+  # The ruleset's limit, or under a preset the preset's own: Google's
+  # window for chatgpt_user, the refusal limit for claude_user.
+  body_limit <- policy_limit_v1(ruleset)
+  if (!is.null(preset)) {
+    presets <- agent_presets_v1()
+    body_limit <- rep(presets$body_limit_bytes[presets$preset == preset], n)
+  }
+  if (length(refused_sources) > 0L) {
+    warn_claude_host_refused_v1(refused_sources)
+  }
+
   results <- data.frame(
     input_id = seq_len(n),
     url = url,
@@ -2502,7 +2680,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
       if (is.na(timeout)) NA else safety_level == "strict",
       length.out = n
     ),
-    policy_body_limit_bytes = policy_limit_v1(ruleset),
+    policy_body_limit_bytes = body_limit,
     source_id = source_id,
     evidence_status = evidence_status,
     policy_status = policy_status,
@@ -2510,6 +2688,9 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     policy_reason = policy_reason,
     policy_provenance = policy_provenance,
     policy_source = policy_source,
+    # Set only on a claude_user whole-host refusal, in plain words
+    # (ROBO-osdvlmma); NA on every other row.
+    policy_note = policy_note,
     matcher_status = matcher_status,
     url_decision = url_decision,
     reason = reason,
@@ -2762,10 +2943,55 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `", "`) after the steps that changed the URL, the parts joined by
 #' `"; "`. A preset row is not compared for disagreement:
 #' `preprocessing_disagreement` is `NA` with `disagreement_clients`
-#' `not compared under an agent preset`. Both presets read Google's
-#' 512,000-byte window, which is Google's: the ChatGPT cap is unmeasured, and
-#' the Claude API refuses the whole host for a robots.txt over 500,000 bytes,
-#' which the preset does not model yet. The agents' cached copies (ChatGPT
+#' `not compared under an agent preset`. `"chatgpt_user"` reads Google's
+#' 512,000-byte window, labeled as Google's: the ChatGPT cap is
+#' unmeasured. Since schema revision `2026-11-28.2`, `"claude_user"` models
+#' the Claude API refusing the whole host when robots.txt is over
+#' 500,000 bytes, an allow-all file too (agent-view's probes, 2026-11-12:
+#' 500,000 bytes fetched, 500,001 refused; observed for 500,001 to 600,051
+#' bytes of plain text, inferred beyond; untested for a file reached through
+#' a cross-host redirect): every row of a body
+#' over that size is `policy_status = "evaluated"`, `policy_action =
+#' "disallow_all"`, `policy_reason = "claude_file_over_500000_bytes"`
+#' (provenance `application_choice`, source
+#' `design/engine-profiles.md#agent-presets`), `matcher_status =
+#' "not_needed"`, `url_decision = "disallow"` and `reason =
+#' "policy_disallow_all"`, with no line and no rule. It is not a rule
+#' match: `policy_note` says, in plain words, "Claude's API refuses every
+#' URL on this host because robots.txt is N bytes, over its 500,000-byte
+#' limit (observed for 500,001 to 600,051 bytes of plain text in
+#' agent-view's probes, 2026-11-12)". The tier is `"inferred: observed for
+#' ..."` when the body is over 600,051 bytes or was cut, and a fetched body
+#' reached through a redirect adds `"; untested: reached through a
+#' redirect"`. The print method repeats the note with its source, and the
+#' call raises one warning of class `robotstxtr_claude_host_refused` naming
+#' each refused source. A body of exactly 500,000 bytes reads its rules.
+#' The size is the body's bytes after the text encoding above, so a
+#' two-byte character counts
+#' twice. Untested on the agent: an HTML robots.txt at the line, and
+#' whether Claude counts before or after content decoding (robotstxtr
+#' counts the decoded body). `policy_note` is `NA` on every other row and
+#' without the preset; `policy_body_limit_bytes` is 500,000 on
+#' `"claude_user"` rows and the limit of the ruleset elsewhere.
+#'
+#' What a robots.txt over the limit does, per reader, with its evidence
+#' (`design/engine-profiles.md` section 7): Google ignores content after
+#' 500 KiB and parses the first part (documented); robotstxtr matches the
+#' complete lines of the first 512,000 bytes. Bing: no size limit or
+#' behavior is recorded (documentation gap); a `bing` ruleset row of a cut
+#' body stays `incomplete_evidence`, and the `bing` matcher has a project
+#' safety limit of 2,097,152 bytes, the package's own and not a Bing
+#' limit. Yandex documents a 500 KB file, over which the site is open
+#' (`allow_all` on a fetched body over 500,000 bytes, or a cut that stored
+#' at least 512,000 bytes; a smaller cut stays `incomplete_evidence`, and a
+#' supplied body keeps its rules); a Yandex tester run of
+#' 2026-07-17 showed its first size message at 512,001 bytes with every
+#' rule still evaluated, which robotstxtr does not model. ChatGPT-User:
+#' unmeasured, so `"chatgpt_user"` applies Google's window, labeled as
+#' Google's (a probe is tracked in agent-view as `AGEN-rwvxvydy`).
+#' Claude-User: the whole host is refused over 500,000 bytes (observed for
+#' 500,001 to 600,051 bytes of plain text, inferred beyond; untested
+#' through a cross-host redirect), as above. The agents' cached copies (ChatGPT
 #' follows `OAI-SearchBot`'s stored copy; the Claude API reuses a recent
 #' read and caches a refusal) are not modeled either: a preset reads the
 #' body it is given. ChatGPT Chat and `claude.ai` have earlier observations
@@ -2946,6 +3172,25 @@ robots_evaluate_text_v1 <- function(robots_txt, url, robots_product_token,
 #' file this call fetches: ChatGPT-User follows `OAI-SearchBot`'s stored
 #' copy, and the Claude API reuses a recent read of its own.
 #'
+#' Under `"claude_user"`, a 200 or another 2xx other than 206 that stored
+#' more than 500,000 bytes is the whole-host refusal of
+#' [robots_evaluate_text_v1()] (`disallow_all`, `policy_note`, one
+#' `robotstxtr_claude_host_refused` warning per call), whether or not it was
+#' cut at `max_bytes`: a cut at the `max_bytes` ceiling that stored 500,000
+#' bytes or more, or a deadline cut that stored more than 500,000, proves
+#' the file is over the limit, so its note says "more than N bytes" (a
+#' ceiling cut) or "at least N bytes" (a deadline cut), its tier is
+#' inferred, and its `evidence_status` stays `incomplete`. This holds for a
+#' custom `max_bytes` from 500,000 to 511,999, which Google's window would
+#' leave `incomplete_evidence`. A ceiling cut of fewer than 500,000 bytes
+#' and a deadline cut of 500,000 or fewer stay `incomplete_evidence`. A 200
+#' reached through a redirect is refused too, its note marked untested. A
+#' 206, any other status, a redirect past the
+#' budget, a transport failure and a `body_too_large` row keep the cells
+#' above. Each source is counted on its own: only the rows of a source over
+#' the limit are refused. What a file over the limit does for the other
+#' readers is set out in [robots_evaluate_text_v1()].
+#'
 #' @inheritParams robots_evaluate_text_v1
 #' @inheritParams robots_fetch
 #'
@@ -3096,6 +3341,13 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
 #' for a 404), so read `allowed` and `decision_source`, not `fetch_outcome`,
 #' for the decision.
 #'
+#' A `"claude_user"` row decided by the whole-host refusal of the Claude
+#' API (`policy_action = "disallow_all"`, a robots.txt over 500,000 bytes; see
+#' [robots_evaluate_text_v1()]) converts to `allowed = FALSE` with
+#' `decision_source = "policy_disallow_all"` and no matched line, supplied
+#' or fetched. The `policy_note` column is not carried over. Rows built
+#' without a preset convert as before.
+#'
 #' @param x A `robots_engine_decisions_v1` object using the Google policy and
 #'   Google matcher backend for every row.
 #'
@@ -3155,6 +3407,13 @@ as_legacy_robots_decisions_v1 <- function(x) {
   decision_source[preset_gap] <- "policy_documentation_gap"
   decision_source[input_invalid] <- "input_unknown"
   decision_source[supplied & !matched] <- "fetch_unknown"
+  # Claude-User's whole-host refusal (ROBO-osdvlmma) is a decision, not an
+  # unknown fetch: every URL is disallowed. Only a claude_user row carries
+  # this action; every other row converts as before.
+  refused <- !is.na(result$policy_action) &
+    result$policy_action == "disallow_all"
+  allowed[refused] <- FALSE
+  decision_source[refused] <- "policy_disallow_all"
   matched_rule_type <- result$matched_rule_type
   matched_rule_type[!matched] <- "unknown"
   matched_line <- result$matched_line
@@ -3248,6 +3507,17 @@ print.robots_engine_decisions_v1 <- function(x, ...) {
       drop = FALSE
     ]
     print(preview, row.names = FALSE)
+    # A claude_user whole-host refusal says so in plain words, once per
+    # refused source (ROBO-osdvlmma). An object built before the column has
+    # no notes.
+    if (!is.null(result$policy_note)) {
+      noted <- !is.na(result$policy_note)
+      notes <- unique(result[noted, c("source_id", "policy_note")])
+      for (k in seq_len(nrow(notes))) {
+        cat("Note (", notes$source_id[[k]], "): ", notes$policy_note[[k]],
+            "\n", sep = "")
+      }
+    }
   }
   invisible(x)
 }

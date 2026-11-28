@@ -63,6 +63,13 @@ robots.txt) converts to \code{allowed = NA} with
 is kept as fetched (\code{fetch_outcome = "missing"} and \code{http_status = 404}
 for a 404), so read \code{allowed} and \code{decision_source}, not \code{fetch_outcome},
 for the decision.
+
+A \code{"claude_user"} row decided by the whole-host refusal of the Claude
+API (\code{policy_action = "disallow_all"}, a robots.txt over 500,000 bytes; see
+\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}) converts to \code{allowed = FALSE} with
+\code{decision_source = "policy_disallow_all"} and no matched line, supplied
+or fetched. The \code{policy_note} column is not carried over. Rows built
+without a preset convert as before.
 }
 \examples{
 # Build a v1 engine result offline, then adapt it for a legacy consumer.
