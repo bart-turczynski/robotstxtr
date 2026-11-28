@@ -16,7 +16,7 @@ robots_evaluate_url_v1(
   safety_level = "strict",
   fetch_allow_ranges = character(),
   url_normalization = "rfc3986",
-  preset = NULL
+  reader = NULL
 )
 }
 \arguments{
@@ -28,23 +28,25 @@ never sent as a header. A character vector of length one or \code{length(url)}.
 The Google backend accepts any valid Google robots product token and
 yields Google semantics for it; on the \code{"google"} and \code{"rfc9309"}
 backends a token that is not an RFC 9309 identifier (ASCII letters, \verb{_} and
-\code{-}) leaves its row refused as input (see Details). Under the
-\code{"google"} ruleset, a token in
+\code{-}) leaves its row refused as input on every backend (see Details).
+Under the \code{"google"} ruleset, a token in
 \code{matcher_capability$google$crawler_tokens} also selects its group as
 Google documents for that crawler (see Details); any other token, or any
 other ruleset, is not a prediction of the named crawler. The
-\code{"yandex"} and \code{"bing"} backends accept only a closed set of selectors,
+\code{"yandex"} and \code{"bing"} backends decide only their recorded profiles,
 published on the engine contract as
 \verb{matcher_capability$<backend>$supported_profiles} and checkable up front
-with \code{\link[=robots_resolve_matcher_profile_v1]{robots_resolve_matcher_profile_v1()}}; an
-unaccepted selector leaves its rows undecided rather than raising.}
+with \code{\link[=robots_resolve_matcher_profile_v1]{robots_resolve_matcher_profile_v1()}}; any other token leaves its
+rows undecided rather than raising, until ROBO-jtsmzesl. Under
+\code{reader = "chatgpt"} or \code{"claude"} it may be left out.}
 
 \item{robots_policy_ruleset}{An explicit ruleset, length one or
 \code{length(url)}: \code{"google"}, \code{"yandex"}, \code{"rfc9309"}, \code{"bing"}, or
-\code{"assumed_rfc9309"}.}
+\code{"assumed_rfc9309"}. Under a \code{reader} it may be left out.}
 
 \item{matcher_backend}{An explicit matcher backend, length one or
-\code{length(url)}: \code{"google"}, \code{"yandex"}, \code{"rfc9309"}, or \code{"bing"}.}
+\code{length(url)}: \code{"google"}, \code{"yandex"}, \code{"rfc9309"}, or \code{"bing"}. Under a
+\code{reader} it may be left out.}
 
 \item{timeout}{A single positive, finite numeric total timeout in seconds per
 origin, including redirects, rounded up to whole seconds. Defaults to
@@ -97,12 +99,15 @@ section 5.2.4), leaves userinfo out and drops the fragment, and never
 encodes, decodes or case-folds a byte, so \verb{\%2e} is kept; \code{"whatwg"}
 reads it as the WHATWG URL Standard serializes it, so \verb{\%2e} segments
 are removed and the encoding may change; \code{"none"} hands the URL to the
-matcher as given. See Details. Leave it out under a \code{preset}.}
+matcher as given. See Details. Leave it out under
+\code{reader = "chatgpt"} or \code{"claude"}.}
 
-\item{preset}{\code{NULL} (the default) for none, or one AI user agent preset:
-\code{"chatgpt_user"} (ChatGPT-User, OpenAI Responses API \code{web_search}) or
-\code{"claude_user"} (Claude-User, Claude API \code{web_fetch}). It fixes the
-ruleset, backend, group selection and URL steps; see Details.}
+\item{reader}{\code{NULL} (the default) for none, or one reader, a parser with
+its policy cells: \code{"google"}, \code{"bing"}, \code{"yandex"} or \code{"rfc9309"} (that
+engine's ruleset and backend), or \code{"chatgpt"} (ChatGPT-User, OpenAI
+Responses API \code{web_search}) or \code{"claude"} (Claude-User, Claude API
+\code{web_fetch}), which also fix the URL steps and the status and size
+cells. It replaces the unreleased \code{preset}. See Details.}
 }
 \value{
 A \code{robots_engine_decisions_v1} object with \code{results}, neutral
@@ -119,7 +124,7 @@ As with \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}, the \
 user-agent group selection. Each matcher backend is authoritative only for
 its own vendor semantics; the Google backend accepts any valid Google robots
 product token and returns Google semantics for it, while the Yandex and Bing
-backends are bounded to their supported vendor profiles and RFC 9309
+backends decide only their recorded vendor profiles and RFC 9309
 behavior is available only under the \code{rfc9309} backend. See
 \code{robots_engine_contract_v1()$matcher_capability}. Under the \code{google}
 ruleset with the \code{google} backend, the Google crawler tokens in
@@ -128,11 +133,13 @@ documents for those crawlers, and \code{group_token} says whose group decided,
 as in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}; for any other token or ruleset the
 result is not a claim of compatibility with the named crawler.
 
-A row on the \code{google} or \code{rfc9309} backend whose token is outside the
-RFC 9309 identifier rule is refused as input, as in
-\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}, before any fetch: no request is made for it,
-and an origin whose \verb{/robots.txt} would answer 404 does not turn it into
-\code{allow_all}. A valid row on the same origin is fetched as before.
+A row whose token is outside the RFC 9309 identifier rule is refused as
+input on every backend (on \code{bing} and \code{yandex} since schema revision
+\code{2026-11-28.3}), as in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}, before any fetch: no
+request is made for it, its \code{source_id} is \code{NA}, an origin no valid row
+shares is not fetched at all, and an origin whose \verb{/robots.txt} would
+answer 404 does not turn it into \code{allow_all}. A valid row on the same
+origin is fetched as before.
 
 A Google row whose selected rule has an empty value reports
 \code{reason = "default_allow"} with no line, as in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}.
@@ -152,17 +159,18 @@ as \code{design/engine-profiles.md} section 7 sets out.
 input URL, so the mode never changes what is fetched. Every row carries
 \code{preprocessing_disagreement} and \code{disagreement_clients}, as there.
 
-\code{preset} reads the fetched file as in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}, and
+\code{reader} reads the fetched file as in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}, and
 fetches with \code{fetch_user_agent}, never as the agent. How the agents read
 a 206 or any other response that is not a 2xx, a redirect past the
-budget or a transport failure was not measured, so under a preset those
-rows are \code{policy_status = "documentation_gap"} (\code{policy_action} \code{NA},
+budget or a transport failure was not measured, so under
+\code{reader = "chatgpt"} or \code{"claude"} those rows are
+\code{policy_status = "documentation_gap"} (\code{policy_action} \code{NA},
 \code{policy_reason = "policy_documentation_gap"}, \code{policy_provenance = "documentation_gap"}), not Google's cells; a 200 or another 2xx body
 other than 206 is read with the rules. The live agents do not read the
 file this call fetches: ChatGPT-User follows \code{OAI-SearchBot}'s stored
 copy, and the Claude API reuses a recent read of its own.
 
-Under \code{"claude_user"}, a 200 or another 2xx other than 206 that stored
+Under \code{reader = "claude"}, a 200 or another 2xx other than 206 that stored
 more than 500,000 bytes is the whole-host refusal of
 \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} (\code{disallow_all}, \code{policy_note}, one
 \code{robotstxtr_claude_host_refused} warning per call), whether or not it was
