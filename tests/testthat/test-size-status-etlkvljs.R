@@ -177,9 +177,9 @@ ss_expect_rows <- function(r, want, label) {
 
 # --- What the documents say a cut 2xx resolves to ----------------------------
 
-# design/engine-profiles.md section 7: yandex reads a cut of at least
-# 512,000 stored bytes as a file over 500 KB (allow_all, whatever the
-# backend); google with the google backend reads it as its uncut form and
+# design/engine-profiles.md section 7: yandex reads a ceiling cut of at
+# least 512,000 stored bytes as a file over its 512,000-byte line
+# (allow_all, whatever the backend); google with the google backend reads it as its uncut form and
 # matches the window; everything else, and both below 512,000, stays
 # incomplete. The body is the rule tail split at byte 512,000, so the window
 # holds no complete rule and google allows every probe by default.

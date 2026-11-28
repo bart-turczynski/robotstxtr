@@ -79,8 +79,11 @@ ac_expect_open <- function(x, reason = "yandex_file_over_512000_bytes",
   expect_identical(r$matcher_input_bytes, NA_integer_)
 }
 
-# A hand-built evidence row of a body cut at `stored_bytes`.
-ac_cut_ev <- function(stored_bytes, body_truncated = TRUE, status = 200L) {
+# A hand-built evidence row of a body cut at `stored_bytes`. A fetch's cut
+# is a ceiling cut (`termination_reason` "ceiling"); NULL leaves the field
+# out.
+ac_cut_ev <- function(stored_bytes, body_truncated = TRUE, status = 200L,
+                      termination_reason = NULL) {
   ev <- list(
     evidence_status = "incomplete",
     source_kind = "fetched",
@@ -88,6 +91,9 @@ ac_cut_ev <- function(stored_bytes, body_truncated = TRUE, status = 200L) {
     stored_bytes = stored_bytes
   )
   ev["body_truncated"] <- list(body_truncated)
+  if (!is.null(termination_reason)) {
+    ev$termination_reason <- termination_reason
+  }
   ev
 }
 
@@ -217,7 +223,7 @@ test_that("ROBO-arrtietl: resolve_policy_v1() on cut evidence", {
     ac_resolve(ac_cut_ev(511999L))$policy_reason, "incomplete_evidence"
   )
   for (bytes in c(512000L, 524288L)) {
-    policy <- ac_resolve(ac_cut_ev(bytes))
+    policy <- ac_resolve(ac_cut_ev(bytes, termination_reason = "ceiling"))
     expect_identical(policy$policy_status, "evaluated")
     expect_identical(policy$policy_action, "allow_all")
     expect_identical(policy$policy_reason, "yandex_file_over_512000_bytes")

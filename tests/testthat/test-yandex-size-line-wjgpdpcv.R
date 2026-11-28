@@ -108,13 +108,17 @@ test_that("ROBO-wjgpdpcv: a ceiling cut proves the file is over the line", {
   }
 })
 
-test_that("ROBO-wjgpdpcv: a cut is read by its flag, not its reason", {
-  # body_truncated with another termination_reason (a deadline-style cut).
-  sl_expect_open(sl_resolve(sl_cut_ev(512000L, "deadline")), "deadline 512000")
-  expect_identical(
-    sl_resolve(sl_cut_ev(511999L, "deadline"))$policy_reason,
-    "incomplete_evidence"
-  )
+test_that("ROBO-wjgpdpcv: only a ceiling cut proves the file at the line", {
+  # body_truncated with another termination_reason (a deadline-style cut)
+  # says nothing of the file's length: at 512,000 bytes the file may be
+  # exactly 512,000, so it stays incomplete; past that it is over the line.
+  for (size in c(511999L, 512000L)) {
+    expect_identical(
+      sl_resolve(sl_cut_ev(size, "deadline"))$policy_reason,
+      "incomplete_evidence", info = paste("deadline", size)
+    )
+  }
+  sl_expect_open(sl_resolve(sl_cut_ev(512001L, "deadline")), "deadline 512001")
 })
 
 test_that("ROBO-wjgpdpcv: supplied and local bodies keep their rules", {
@@ -172,16 +176,10 @@ test_that("ROBO-wjgpdpcv: a fetched yandex 200 up to the line reads rules", {
     expect_identical(x$evidence$evidence_status, "usable_body", info = info)
     expect_false(x$evidence$body_truncated, info = info)
     expect_identical(x$evidence$stored_bytes, size, info = info)
-    if (size > sl_line) {
-      sl_expect_open(r, info)
-      expect_identical(r$matcher_status, "not_needed", info = info)
-      expect_identical(r$url_decision, "allow", info = info)
-    } else {
-      sl_expect_rules(r, info)
-      expect_identical(r$matcher_status, "evaluated", info = info)
-      expect_identical(r$url_decision, "disallow", info = info)
-      expect_identical(r$matcher_input_bytes, size, info = info)
-    }
+    sl_expect_rules(r, info)
+    expect_identical(r$matcher_status, "evaluated", info = info)
+    expect_identical(r$url_decision, "disallow", info = info)
+    expect_identical(r$matcher_input_bytes, size, info = info)
     expect_identical(r$policy_body_limit_bytes, sl_limit, info = info)
     expect_identical(r$policy_ruleset_revision, sl_revision, info = info)
   }

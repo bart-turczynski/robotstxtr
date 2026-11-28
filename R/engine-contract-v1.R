@@ -1934,20 +1934,37 @@ resolve_policy_v1 <- function(evidence, ruleset, policy_table,
     row$policy_source[[1L]]
   )
   # Yandex's "500 KB", read as 512,000 bytes (500 KiB), the line its tester
-  # showed (ROBO-wjgpdpcv): a file over it is allow_all. A cut that stored
-  # 512,000 bytes holds a file of at least 512,001, so it is over the line
-  # too; a body of exactly 512,000 bytes not cut reads its rules.
+  # showed (ROBO-wjgpdpcv): a file over it is allow_all. A ceiling cut that
+  # stored 512,000 bytes holds a file of at least 512,001, so it is over the
+  # line too; a body of exactly 512,000 bytes not cut reads its rules.
+  # Another cut proves the file over the line only when it stored more than
+  # 512,000 bytes, so at 512,000 it stays incomplete. A fetch makes only
+  # ceiling cuts (acquire_final_result()).
   if (identical(ruleset, "yandex") &&
-        identical(policy$policy_action, "use_rules") &&
-        (evidence$stored_bytes > 512000L ||
-           (isTRUE(evidence$body_truncated) &&
-              evidence$stored_bytes >= 512000L))) {
-    policy <- policy_result_v1(
-      "evaluated", "allow_all", "yandex_file_over_512000_bytes",
-      "documented", "design/engine-profiles.md#policy-matcher-limits"
-    )
+        identical(policy$policy_action, "use_rules")) {
+    if (yandex_over_line_v1(evidence)) {
+      return(policy_result_v1(
+        "evaluated", "allow_all", "yandex_file_over_512000_bytes",
+        "documented", "design/engine-profiles.md#policy-matcher-limits"
+      ))
+    }
+    if (isTRUE(evidence$body_truncated)) {
+      return(policy_result_v1(
+        "not_evaluated", NA_character_, "incomplete_evidence",
+        "application_choice", "design/engine-profiles.md#neutral-fetch"
+      ))
+    }
   }
   policy
+}
+
+# Whether the file is provably over the yandex line of 512,000 bytes: it
+# stored more, or a ceiling cut (claude_ceiling_cut_v1()) stored 512,000 or
+# more, so the file has at least one byte more.
+yandex_over_line_v1 <- function(evidence) {
+  stored <- evidence$stored_bytes
+  isTRUE(stored > 512000L) ||
+    (claude_ceiling_cut_v1(evidence) && isTRUE(stored >= 512000L))
 }
 
 # Google parses a robots.txt's first 500 KiB (512,000 bytes) and ignores the
