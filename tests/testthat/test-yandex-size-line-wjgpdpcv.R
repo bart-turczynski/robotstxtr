@@ -6,10 +6,10 @@
 # documented allow_all; at or under it the rules are read.
 # Responses are scripted at the ssrfr boundary (helper-fake-ssrfr.R).
 
-sl_line <- 500000L
-sl_limit <- 500000L
-sl_reason <- "yandex_file_over_500000_bytes"
-sl_revision <- "yandex-robots-policy-2026-11-09"
+sl_line <- 512000L
+sl_limit <- 512000L
+sl_reason <- "yandex_file_over_512000_bytes"
+sl_revision <- "yandex-robots-policy-2026-11-28"
 sl_source <- "design/engine-profiles.md#policy-matcher-limits"
 sl_url <- "http://example.test/private"
 
@@ -162,10 +162,11 @@ test_that("ROBO-wjgpdpcv: the limit and the policy revision", {
 
 # --- The facade -------------------------------------------------------------
 
-test_that("ROBO-wjgpdpcv: a fetched yandex 200 of 500,001 and 512,000 bytes", {
-  for (size in c(500001L, 512000L)) {
+test_that("ROBO-wjgpdpcv: a fetched yandex 200 up to the line reads rules", {
+  # The yandex backend reads only its own tokens.
+  for (size in c(500001L, 511999L, 512000L)) {
     sl_serve(size)
-    x <- robots_evaluate_url_v1(sl_url, "bot", "yandex", "yandex")
+    x <- robots_evaluate_url_v1(sl_url, "Yandex", "yandex", "yandex")
     info <- paste("fetched", size)
     r <- x$results
     expect_identical(x$evidence$evidence_status, "usable_body", info = info)

@@ -958,7 +958,7 @@ ASCII is shown as an escape, and a name or rule over 64 bytes is
 shortened, so the stacked group in the message is a guide, not a
 byte-exact copy. The check is skipped for a body cut at \code{max_bytes}, a
 body with a lone CR (a CR not directly before an LF: Bing and Yandex end
-a line at LF only), and a body over 500,000 bytes (Yandex allows
+a line at LF only), and a body over 512,000 bytes (Yandex allows
 everything in a larger file, and Google reads only its first 512,000).
 
 For \code{disallow_tied_by_allow}, an Allow and a Disallow with the same

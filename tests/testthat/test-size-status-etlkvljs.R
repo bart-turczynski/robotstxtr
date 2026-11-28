@@ -198,7 +198,7 @@ ss_cut_expected <- function(ruleset, backend, stored, status) {
       evidence_status = "incomplete",
       policy_status = "evaluated", policy_action = "allow_all",
       policy_reason = if (status == 200L) {
-        "yandex_file_over_500000_bytes"
+        "yandex_file_over_512000_bytes"
       } else {
         "non_200_allow_all"
       },
@@ -328,7 +328,7 @@ test_that("ROBO-etlkvljs: a 3xx over max_bytes stays incomplete", {
 # --- A supplied body around the limits, every ruleset x backend --------------
 
 # A supplied body is `use_rules` under every ruleset (engine-profiles.md
-# section 2), so the yandex 500,000-byte branch, which reads fetched
+# section 2), so the yandex 512,000-byte branch, which reads fetched
 # evidence, never applies to it; only the google matcher's 512,000-byte
 # window does.
 ss_expect_supplied <- function(x, size, google_bytes, decisions) {
@@ -398,13 +398,13 @@ test_that("ROBO-etlkvljs: a supplied body whose last line ends at the limits", {
   }
 })
 
-test_that("ROBO-etlkvljs: a supplied body over 500,000 bytes keeps use_rules", {
+test_that("ROBO-etlkvljs: a supplied body over 512,000 bytes keeps use_rules", {
   # Under the yandex ruleset too: the size branch reads fetched evidence
   # (engine-profiles.md section 2: a supplied body is use_rules).
   # The yandex ruleset alone: the test above runs a 511,999-byte supplied
   # body through the google and rfc9309 backends and the diagonal, each
   # use_rules (supplied_body_use_rules).
-  body <- ss_body(charToRaw("Disallow: /private\n"), 1000L, 500001L)
+  body <- ss_body(charToRaw("Disallow: /private\n"), 1000L, 512001L)
   x <- ss_eval_text(body, "/private", ss_grid[ss_grid$ruleset == "yandex", ])
   r <- x$results
   expect_identical(r$policy_action, rep("use_rules", nrow(r)))

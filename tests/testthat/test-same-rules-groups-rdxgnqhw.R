@@ -772,20 +772,27 @@ test_that("ROBO-rdxgnqhw: line ends and controls other engines read keep out", {
   }
 })
 
-test_that("ROBO-rdxgnqhw: a body over 500,000 bytes is skipped", {
-  # Yandex allows everything in a file over 500,000 bytes, and Google reads
-  # only the first 512,000. Comment lines of 100 bytes pad the body.
+test_that("ROBO-rdxgnqhw: a body over 512,000 bytes is skipped", {
+  # Yandex allows everything in a file over 512,000 bytes (ROBO-wjgpdpcv),
+  # and Google reads only the first 512,000. Comment lines of 100 bytes pad
+  # the body; `extra` bytes more make one comment line longer.
   pad <- function(n) strrep(paste0("# ", strrep("p", 97L), "\n"), n)
-  at <- function(n) {
-    paste0(sr_group("Foo", "Disallow: /x"), pad(n), "\n",
+  at <- function(n, extra = 0L) {
+    paste0(sr_group("Foo", "Disallow: /x"), pad(n),
+           if (extra > 0L) paste0(strrep("#", extra), "\n"), "\n",
            sr_group("Googlebot", "Disallow: /x"))
   }
-  # 499,965 bytes: the row.
+  # 499,965 and 500,065 bytes: the row.
   expect_identical(nchar(at(4999L), type = "bytes"), 499965L)
   expect_identical(sr_codes(at(4999L)), sr_code)
-  # 500,065 and 520,065 bytes (Googlebot's group past Google's window):
-  # none.
-  expect_false(sr_code %in% sr_codes(at(5000L)))
+  expect_identical(nchar(at(5000L), type = "bytes"), 500065L)
+  expect_identical(sr_codes(at(5000L)), sr_code)
+  # 512,000 bytes: the row; 512,001: none.
+  expect_identical(nchar(at(5119L, 34L), type = "bytes"), 512000L)
+  expect_identical(sr_codes(at(5119L, 34L)), sr_code)
+  expect_identical(nchar(at(5119L, 35L), type = "bytes"), 512001L)
+  expect_false(sr_code %in% sr_codes(at(5119L, 35L)))
+  # 520,065 bytes (Googlebot's group past Google's window): none.
   expect_false(sr_code %in% sr_codes(at(5200L)))
 })
 

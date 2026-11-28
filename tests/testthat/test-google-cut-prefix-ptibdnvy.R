@@ -302,7 +302,7 @@ test_that("ROBO-ptibdnvy: yandex still reads a cut as over its limit", {
   x <- gc_eval(ruleset = "yandex")
   r <- x$results
   expect_identical(r$policy_action, "allow_all")
-  expect_identical(r$policy_reason, "yandex_file_over_500000_bytes")
+  expect_identical(r$policy_reason, "yandex_file_over_512000_bytes")
   expect_identical(r$url_decision, "allow")
   gc_expect_no_matcher(calls)
 })

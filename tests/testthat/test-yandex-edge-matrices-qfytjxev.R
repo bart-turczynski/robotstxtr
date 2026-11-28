@@ -2,7 +2,7 @@
 # YI6c).
 #
 # Freezes the NON-corpus edges the activation slice depends on: the §12 size
-# policy (fetched-only >500000 downgrade, boundary, supplied-skips-downgrade,
+# policy (fetched-only >512000 downgrade, boundary, supplied-skips-downgrade,
 # limit constants, end-to-end no-matcher), the v1 facade product-token
 # validation (never fetches), the hidden adapter's mixed-status / invalid-target
 # / empty / non-list edges plus case-insensitive supported tokens, the §9
@@ -98,27 +98,27 @@ yc_skip_without_native <- function() {
 yc_raw_body <- function(text) charToRaw(text)
 
 # ---------------------------------------------------------------------------
-# A. Size policy (§12): fetched-only >500000-byte downgrade to allow_all.
+# A. Size policy (§12): fetched-only >512000-byte downgrade to allow_all.
 # ---------------------------------------------------------------------------
 
-test_that("A1 a fetched >500000-byte yandex body downgrades to allow_all", {
+test_that("A1 a fetched >512000-byte yandex body downgrades to allow_all", {
   policy <- resolve_policy_v1(
-    yc_fetched_ev(500001L), "yandex", engine_policy_table_v1()
+    yc_fetched_ev(512001L), "yandex", engine_policy_table_v1()
   )
   expect_identical(policy$policy_status, "evaluated")
   expect_identical(policy$policy_action, "allow_all")
-  expect_identical(policy$policy_reason, "yandex_file_over_500000_bytes")
+  expect_identical(policy$policy_reason, "yandex_file_over_512000_bytes")
 })
 
-test_that("A2 the yandex size downgrade turns on strictly above 500000", {
+test_that("A2 the yandex size downgrade turns on strictly above 512000", {
   table <- engine_policy_table_v1()
-  at_limit <- resolve_policy_v1(yc_fetched_ev(500000L), "yandex", table)
-  over_limit <- resolve_policy_v1(yc_fetched_ev(500001L), "yandex", table)
+  at_limit <- resolve_policy_v1(yc_fetched_ev(512000L), "yandex", table)
+  over_limit <- resolve_policy_v1(yc_fetched_ev(512001L), "yandex", table)
   expect_identical(at_limit$policy_action, "use_rules")
   expect_identical(over_limit$policy_action, "allow_all")
 })
 
-test_that("A3 a supplied >500000-byte body keeps use_rules, never downgrades", {
+test_that("A3 a supplied >512000-byte body keeps use_rules, never downgrades", {
   policy <- resolve_policy_v1(
     yc_supplied_ev(600000L), "yandex", engine_policy_table_v1()
   )
@@ -127,7 +127,7 @@ test_that("A3 a supplied >500000-byte body keeps use_rules, never downgrades", {
 })
 
 test_that("A4 the policy body-limit constants are pinned per ruleset", {
-  expect_identical(policy_limit_v1("yandex"), 500000L)
+  expect_identical(policy_limit_v1("yandex"), 512000L)
   expect_identical(policy_limit_v1("google"), 512000L)
 })
 
@@ -146,7 +146,7 @@ test_that("A5 an over-limit yandex fetch allows all without any matcher", {
   local_matcher_registry(
     fake_matcher_registry(google = fake_row_adapter(fake_google))
   )
-  big_body <- strrep("a", 500001L)
+  big_body <- strrep("a", 512001L)
   local_fake_ssrfr(yc_mock_router(list(
     "http://example.test/robots.txt" = yc_response(200L, big_body)
   )))
@@ -156,11 +156,11 @@ test_that("A5 an over-limit yandex fetch allows all without any matcher", {
   )
 
   expect_identical(x$results$policy_action, "allow_all")
-  expect_identical(x$results$policy_reason, "yandex_file_over_500000_bytes")
+  expect_identical(x$results$policy_reason, "yandex_file_over_512000_bytes")
   expect_identical(x$results$matcher_status, "not_needed")
   expect_identical(x$results$url_decision, "allow")
   expect_identical(x$results$reason, "policy_allow_all")
-  expect_gt(x$evidence$stored_bytes, 500000L)
+  expect_gt(x$evidence$stored_bytes, 512000L)
   expect_false(isTRUE(x$evidence$body_truncated))
   expect_identical(calls$google, 0L)
 })

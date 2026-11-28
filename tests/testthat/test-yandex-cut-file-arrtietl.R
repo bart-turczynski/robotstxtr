@@ -65,7 +65,7 @@ ac_expect_incomplete <- function(x) {
 
 ac_size_source <- "design/engine-profiles.md#policy-matcher-limits"
 
-ac_expect_open <- function(x, reason = "yandex_file_over_500000_bytes",
+ac_expect_open <- function(x, reason = "yandex_file_over_512000_bytes",
                            source = ac_size_source) {
   r <- x$results
   expect_identical(r$policy_status, "evaluated")
@@ -191,8 +191,8 @@ test_that("ROBO-arrtietl: a 2xx ssrfr refused whole stays incomplete", {
   ac_expect_incomplete(x)
 })
 
-test_that("ROBO-arrtietl: an uncut yandex file over 500,000 bytes", {
-  ac_serve(body = ac_body(500001L))
+test_that("ROBO-arrtietl: an uncut yandex file over 512,000 bytes", {
+  ac_serve(body = ac_body(512001L))
   x <- ac_eval()
   expect_identical(x$evidence$evidence_status, "usable_body")
   expect_false(x$evidence$body_truncated)
@@ -203,10 +203,10 @@ test_that("ROBO-arrtietl: the yandex policy revision", {
   ac_serve(body = ac_body(1000L))
   x <- ac_eval()
   expect_identical(
-    x$results$policy_ruleset_revision, "yandex-robots-policy-2026-11-09"
+    x$results$policy_ruleset_revision, "yandex-robots-policy-2026-11-28"
   )
   expect_identical(
-    engine_policy_revisions_v1()[["yandex"]], "yandex-robots-policy-2026-11-09"
+    engine_policy_revisions_v1()[["yandex"]], "yandex-robots-policy-2026-11-28"
   )
 })
 
@@ -220,7 +220,7 @@ test_that("ROBO-arrtietl: resolve_policy_v1() on cut evidence", {
     policy <- ac_resolve(ac_cut_ev(bytes))
     expect_identical(policy$policy_status, "evaluated")
     expect_identical(policy$policy_action, "allow_all")
-    expect_identical(policy$policy_reason, "yandex_file_over_500000_bytes")
+    expect_identical(policy$policy_reason, "yandex_file_over_512000_bytes")
     expect_identical(policy$policy_provenance, "documented")
   }
   expect_true(ceiling_cut_readable_v1(ac_cut_ev(512000L), "yandex"))

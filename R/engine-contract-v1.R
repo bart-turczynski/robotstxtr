@@ -158,7 +158,7 @@ validate_matcher_status_v2 <- function(matcher_status) {
 engine_policy_revisions_v1 <- function() {
   c(
     google = "google-robots-policy-2026-11-12",
-    yandex = "yandex-robots-policy-2026-11-09",
+    yandex = "yandex-robots-policy-2026-11-28",
     rfc9309 = "rfc9309-policy-2022",
     bing = "bing-documentation-gap-2026-07-17",
     assumed_rfc9309 = "assumed-rfc9309-policy-2026-07-17"
@@ -1842,9 +1842,10 @@ http_status_category_v1 <- function(status) {
 
 # Whether `ruleset` reads a 2xx cut at `max_bytes` despite its `incomplete`
 # evidence (ADR 0001 section 5: the cut is an L0 fact, the ruleset decides
-# what it means). Yandex ignores a file over 500 KB; a cut that stored
-# 512,000 bytes or more is over it under either reading of "500 KB", so it
-# goes on to the policy table and the yandex size branch (ROBO-arrtietl).
+# what it means). Yandex ignores a file over 500 KB, which robotstxtr reads
+# as 512,000 bytes (ROBO-wjgpdpcv); a cut that stored 512,000 bytes or more
+# holds a file of at least 512,001, over that line, so it goes on to the
+# policy table and the yandex size branch (ROBO-arrtietl).
 # Google parses the first 512,000 bytes; a cut that stored at least that
 # many holds the whole window, so it goes on to the policy table and is
 # matched on its complete lines inside the window (ROBO-ptibdnvy). That
@@ -1932,11 +1933,17 @@ resolve_policy_v1 <- function(evidence, ruleset, policy_table,
     row$policy_reason[[1L]], row$policy_provenance[[1L]],
     row$policy_source[[1L]]
   )
+  # Yandex's "500 KB", read as 512,000 bytes (500 KiB), the line its tester
+  # showed (ROBO-wjgpdpcv): a file over it is allow_all. A cut that stored
+  # 512,000 bytes holds a file of at least 512,001, so it is over the line
+  # too; a body of exactly 512,000 bytes not cut reads its rules.
   if (identical(ruleset, "yandex") &&
         identical(policy$policy_action, "use_rules") &&
-        evidence$stored_bytes > 500000L) {
+        (evidence$stored_bytes > 512000L ||
+           (isTRUE(evidence$body_truncated) &&
+              evidence$stored_bytes >= 512000L))) {
     policy <- policy_result_v1(
-      "evaluated", "allow_all", "yandex_file_over_500000_bytes",
+      "evaluated", "allow_all", "yandex_file_over_512000_bytes",
       "documented", "design/engine-profiles.md#policy-matcher-limits"
     )
   }
@@ -2420,7 +2427,7 @@ decide_urls_v1 <- function(registry, backends, bodies, urls, product_tokens,
 policy_limit_v1 <- function(ruleset) {
   out <- rep(NA_integer_, length(ruleset))
   out[ruleset == "google"] <- 512000L
-  out[ruleset == "yandex"] <- 500000L
+  out[ruleset == "yandex"] <- 512000L
   out
 }
 
@@ -2981,12 +2988,16 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' behavior is recorded (documentation gap); a `bing` ruleset row of a cut
 #' body stays `incomplete_evidence`, and the `bing` matcher has a project
 #' safety limit of 2,097,152 bytes, the package's own and not a Bing
-#' limit. Yandex documents a 500 KB file, over which the site is open
-#' (`allow_all` on a fetched body over 500,000 bytes, or a cut that stored
-#' at least 512,000 bytes; a smaller cut stays `incomplete_evidence`, and a
-#' supplied body keeps its rules); a Yandex tester run of
-#' 2026-07-17 showed its first size message at 512,001 bytes with every
-#' rule still evaluated, which robotstxtr does not model. ChatGPT-User:
+#' limit. Yandex documents a 500 KB limit with no unit, over which the
+#' site is open (documented); a Yandex tester run of 2026-07-17
+#' (`YDX-zhkgttrw`) showed no size message up to 512,000 bytes, its first
+#' at 512,001, and every rule still evaluated (tester). robotstxtr takes
+#' the line from the tester and the outcome from the documentation:
+#' `allow_all` on a fetched body over 512,000 bytes, or a cut that stored
+#' at least 512,000 bytes; a fetched body of 512,000 bytes or fewer reads
+#' its rules, a smaller cut stays `incomplete_evidence` (the file may or
+#' may not be over the line), and a supplied body keeps its rules. The
+#' tester's rules still evaluated past the line are not modeled. ChatGPT-User:
 #' unmeasured, so `"chatgpt_user"` applies Google's window, labeled as
 #' Google's (a probe is tracked in agent-view as `AGEN-rwvxvydy`).
 #' Claude-User: the whole host is refused over 500,000 bytes (observed for
