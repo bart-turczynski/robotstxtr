@@ -3578,9 +3578,7 @@ robots_evaluate_text_v1 <- function(robots_txt, url, robots_product_token,
     robots_policy_ruleset <- fixed$ruleset
     matcher_backend <- fixed$backend
   }
-  if (!isTRUE(reader %in% agent_preset_ids_v1())) {
-    url_normalization <- validate_url_normalization_v1(url_normalization)
-  }
+  url_normalization <- validate_url_normalization_v1(url_normalization)
   validate_url_type(url)
   n <- length(url)
   token <- expand_product_token_v1(robots_product_token, n)
@@ -3749,9 +3747,7 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
     robots_policy_ruleset <- fixed$ruleset
     matcher_backend <- fixed$backend
   }
-  if (!isTRUE(reader %in% agent_preset_ids_v1())) {
-    url_normalization <- validate_url_normalization_v1(url_normalization)
-  }
+  url_normalization <- validate_url_normalization_v1(url_normalization)
   n <- length(url)
   token <- expand_product_token_v1(robots_product_token, n)
   ruleset <- expand_engine_argument_v1(

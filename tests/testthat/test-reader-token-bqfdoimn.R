@@ -1418,3 +1418,68 @@ test_that("the legacy adapter converts chatgpt and claude rows only", {
     )
   }
 })
+
+# ---- The columns (4.1), the URL facade's arguments and the resolver (3.5) ---
+
+test_that("the five columns follow group_token, in order, as characters", {
+  r <- robots_evaluate_text_v1(
+    matrix_bodies$named, "https://example.com/x", "bingbot", reader = "bing"
+  )$results
+  k <- match("group_token", names(r))
+  added <- c("reader", "group_selection", "group_selection_provenance",
+             "group_selection_source", "group_note")
+  expect_identical(names(r)[k + seq_along(added)], added)
+  for (col in added) {
+    expect_type(r[[col]], "character")
+  }
+  empty <- robots_evaluate_text_v1(
+    matrix_bodies$named, character(), "bingbot", reader = "bing"
+  )$results
+  expect_identical(nrow(empty), 0L)
+  expect_type(empty$group_note, "character")
+})
+
+test_that("the URL facade fills, agrees or aborts as the text one does", {
+  local_fake_ssrfr(function(req) fake_response(200L, body = matrix_star_group))
+  url <- "http://example.test/private"
+  r <- robots_evaluate_url_v1(url, "bingbot", reader = "bing",
+                              fetch_user_agent = "reader-test/1.0")$results
+  expect_identical(c(r$robots_policy_ruleset, r$matcher_backend),
+                   c("bing", "bing"))
+  expect_identical(r$reader, "bing")
+  expect_error(
+    robots_evaluate_url_v1(url, reader = "yandex",
+                           fetch_user_agent = "reader-test/1.0"),
+    "argument \"robots_product_token\" is missing"
+  )
+  agent <- robots_evaluate_url_v1(url, reader = "claude",
+                                  fetch_user_agent = "reader-test/1.0")$results
+  expect_identical(agent$robots_product_token, "Claude-User")
+  expect_identical(agent$url_decision, "disallow")
+  free <- robots_evaluate_url_v1(url, "ClaudeBot", reader = "claude",
+                                 fetch_user_agent = "reader-test/1.0")$results
+  expect_identical(free$group_note, spec_note(c("N2", "N5"), "claude"))
+  expect_error(
+    robots_evaluate_url_v1(url, "Googlebot", url_normalization = "bogus",
+                           reader = "google"),
+    class = "robotstxtr_invalid_url_normalization"
+  )
+})
+
+test_that("the resolver keeps aborting on bing and yandex, naming the mode", {
+  for (case in list(c("yandex", "YandexBot"), c("bing", "RandomBot"),
+                    c("yandex", "YandexBot/3.0"), c("bing", "Bingbot/2.0"))) {
+    err <- expect_error(
+      robots_resolve_matcher_profile_v1(case[[1L]], case[[2L]]),
+      class = "robotstxtr_unresolvable_matcher_profile"
+    )
+    expect_true(endsWith(
+      conditionMessage(err),
+      paste("The core's generic token mode for unrecorded tokens arrives",
+            "with ROBO-jtsmzesl.")
+    ))
+  }
+  expect_identical(
+    robots_resolve_matcher_profile_v1("bing", "bingbot")$profile_id, "bingbot"
+  )
+})

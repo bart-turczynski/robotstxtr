@@ -391,7 +391,7 @@ test_that("a preset aborts on a conflicting argument or an unknown id", {
   # outside the grammar is refused per row, as on every reader
   # (test-reader-token-bqfdoimn.R).
   free <- robots_evaluate_text_v1(
-    body, "/x", c("OAI-SearchBot"), reader = "chatgpt"
+    body, "/x", "OAI-SearchBot", reader = "chatgpt"
   )$results
   expect_identical(free$robots_product_token, "OAI-SearchBot")
   expect_identical(free$url_decision, "allow")
