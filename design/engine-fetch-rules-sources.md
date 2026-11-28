@@ -179,7 +179,14 @@ Findings:
   200 reaches the same branch, and a cut non-200 2xx is `allow_all` by the non-200 rule, as
   uncut. A smaller cut stays `incomplete`. Y3 has an error "Robots.txt file size limit
   exceeded", but defines it by rules ("The number of rules in the file exceeds 2048"), not
-  bytes. That is future-validator material (engine-profiles.md §8).
+  bytes. That is future-validator material (engine-profiles.md §8). A Yandex robots.txt tester
+  run of 2026-07-17 (robotstxtyandex run YDX-zhkgttrw,
+  `docs/GOOGLE_YANDEX_LIMIT_BOUNDARIES_DIFFERENTIAL_2026-07-17.md` and
+  `docs/PARSER_LIMIT_OUTCOMES_DECISION_2026-07-18.md` there) showed that message by size: no
+  error for files of 499,999 to 512,000 bytes, the message first at 512,001, and all six rules
+  still evaluated, agreeing with Google. That is a tester observation, not the documented rule:
+  it shows a diagnostic, not what the crawler fetches or whether it falls open, so robotstxtr
+  keeps the documented `allow_all` reading.
 
 ## Bing (`bing`)
 

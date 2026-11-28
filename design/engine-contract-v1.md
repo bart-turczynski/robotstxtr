@@ -1,7 +1,7 @@
 # Engine-aware robots evaluation contract v1
 
 - Contract ID: `robotstxtr.engine-aware/v1`
-- Schema revision: `2026-11-28.1`
+- Schema revision: `2026-11-28.2`
 - First package release: `robotstxtr 0.2.0`
 - Normative policy source: [`engine-profiles.md`](engine-profiles.md)
 
@@ -35,7 +35,8 @@ Each result expands and persists the ruleset, ruleset revision, matcher backend,
 matcher revision, robots product token, HTTP User-Agent, acquisition byte/time
 limits, redirect limit, SSRF and HTTPS-downgrade guards, and engine body limit.
 It then reports `evidence_status`, `policy_status`, `policy_action`, policy
-reason/provenance/source, `matcher_availability`, `matcher_status`, the optional
+reason/provenance/source, `policy_note` (a plain-words reason when a policy
+decided every URL, else `NA`), `matcher_availability`, `matcher_status`, the optional
 `url_decision`, and a final reason. A missing `url_decision` is intentional and
 must not be coerced to allow or deny.
 
@@ -97,7 +98,15 @@ unchanged, so no policy revision moved. Under `strict` every row reads as
 under `2026-11-08.1`.
 
 Policy status is one of `evaluated`, `not_evaluated`, `context_required`, or
-`documentation_gap`. An evaluated action is `use_rules` or `allow_all`.
+`documentation_gap`. An evaluated action is `use_rules`, `allow_all` or,
+since schema revision `2026-11-28.2`, `disallow_all`. `disallow_all` has one
+reading: under `preset = "claude_user"`, a robots.txt over 500,000 bytes,
+which the Claude API answers by refusing the whole host (policy reason
+`claude_file_over_500000_bytes`; see "Agent presets"). Its rows are
+`matcher_status = "not_needed"`, `url_decision = "disallow"` and
+`reason = "policy_disallow_all"`, with no line or rule, and the results
+column `policy_note` says why in plain words, so it is never read as a rule
+match. `policy_note` is `NA` on every other row.
 
 Matcher status is one of `evaluated`, `not_needed`, `not_evaluated`, or
 `capability_unavailable`. URL decision is `allow`, `disallow`, or absent (`NA`).
@@ -105,7 +114,10 @@ Matcher status is one of `evaluated`, `not_needed`, `not_evaluated`, or
 The absence cases are part of the contract. In particular, a safety refusal,
 incomplete acquisition, lifecycle-dependent status, undocumented engine
 policy, partial response, or unavailable matcher never fabricates a URL
-decision. The one reading of incomplete acquisition is a ruleset's documented
+decision. Incomplete acquisition is read in two ways only. Under
+`preset = "claude_user"`, a 2xx cut that stored more than 500,000 bytes is
+over the Claude API's limit, so it is `disallow_all` ("Agent presets"). The
+other is a ruleset's documented
 meaning of a 2xx cut at `max_bytes` (`engine-profiles.md` §7): under `yandex`,
 a cut that stored at least 512,000 bytes is a file over Yandex's 500 KB limit,
 which is `allow_all` (ROBO-arrtietl); under `google` with the `google`
@@ -166,7 +178,9 @@ Yandex row the matcher status is `not_evaluated` with either
 target and a token are invalid. A fetched body over 500,000 bytes resolves
 through the documented Yandex `allow_all` policy before the matcher runs
 (`matcher_status = "not_needed"`); a supplied or local body stays `use_rules`
-(`supplied_body_use_rules`) at any size. A 2xx cut at `max_bytes` that stored at
+(`supplied_body_use_rules`) at any size under every ruleset. The one exception
+is not a ruleset's: under `preset = "claude_user"` a supplied or local body over
+500,000 bytes is `disallow_all` ("Agent presets"). A 2xx cut at `max_bytes` that stored at
 least 512,000 bytes
 is a file over 500 KB under either reading of the unit, so it resolves
 `allow_all` too, while its `evidence_status` stays `incomplete`
@@ -447,9 +461,10 @@ the Google crawler modes: a preset has no parent token.
 - **No disagreement flag.** A decided preset row is
   `preprocessing_disagreement = NA` with `disagreement_clients`
   `not compared under an agent preset`, as under `"none"`.
-- **Status policy.** A supplied body reads as `supplied_body_use_rules`. A
-  fetched 2xx body (`status_200`, `status_other_2xx`) reads Google's
-  `use_rules` cell. Every other google cell (206, 4xx, 429, 5xx,
+- **Status policy.** A supplied body reads as `supplied_body_use_rules`, and
+  a fetched 2xx body (`status_200`, `status_other_2xx`) reads Google's
+  `use_rules` cell, unless `claude_user` refuses it for its size (**Body
+  size** below). Every other google cell (206, 4xx, 429, 5xx,
   transport, `unreachable_local`, a redirect over the budget, a protocol
   error) is `documentation_gap` (`policy_action` `NA`, provenance
   `documentation_gap`) with source `design/engine-profiles.md#agent-presets`
@@ -465,14 +480,38 @@ the Google crawler modes: a preset has no parent token.
   (observed, 2026-11-12); the API and claude.ai seem to share that cached
   refusal (inferred; `access-and-blocklists/claude-blocklist.md`). No preset
   models a stored copy.
-- **Body size.** Both presets read Google's 512,000-byte window, labeled as
-  Google's. ChatGPT's cap is unmeasured. The Claude API refuses the whole
-  host when its robots.txt is over 500,000 bytes, an allow-all file too
-  (500,000 bytes fetched, 500,001 refused; AGEN-yrhoneml in
-  `access-and-blocklists/claude-blocklist.md`). The preset does not model
-  that refusal yet: it would add a policy action outside the stable outcome
-  set, which is the owner's decision. Untested there: an HTML robots.txt at
-  the line, and whether the count is taken before or after content decoding.
+- **Body size.** `chatgpt_user` reads Google's 512,000-byte window, labeled
+  as Google's: ChatGPT's cap is unmeasured (no agent-view record; a probe is
+  tracked there as AGEN-rwvxvydy). The Claude API refuses the whole host
+  when its robots.txt is over 500,000 bytes, an allow-all file too (500,000
+  bytes fetched, 500,001 refused; observed 2026-11-12, AGEN-yrhoneml in
+  `access-and-blocklists/claude-blocklist.md`), and since schema revision
+  `2026-11-28.2` `claude_user` models it (owner's decision, ROBO-osdvlmma). A
+  body that stored more than 500,000 bytes and is supplied, local, or
+  fetched as a 2xx other than 206, cut at `max_bytes` or not, is
+  `policy_status = "evaluated"`, `policy_action = "disallow_all"`,
+  `policy_reason = "claude_file_over_500000_bytes"`, `policy_provenance =
+  "application_choice"` (robotstxtr chooses to model an observed agent
+  behavior; Anthropic documents no such limit, so it is not `documented`)
+  and `policy_source = "design/engine-profiles.md#agent-presets"`. It is
+  checked before the incomplete and supplied returns: a cut that stored more
+  than 500,000 bytes proves the file is over the limit, so a custom
+  `max_bytes` of 500,001 to 511,999 is refused rather than
+  `incomplete_evidence`, and the evidence stays `incomplete`. A cut of
+  500,000 bytes or fewer stays `incomplete_evidence`; a 206, every other
+  status, a redirect, a transport failure and a `body_too_large` row keep
+  their cells above. Every URL of the source is `url_decision = "disallow"`
+  with `reason = "policy_disallow_all"`, `matcher_status = "not_needed"`,
+  `matched_rule_type = "none"` and no line. `policy_note` reads "Claude's
+  API refuses every URL on this host because robots.txt is N bytes, over
+  its 500,000-byte limit (observed in agent-view's probes, 2026-11-12)",
+  with "at least N bytes" for a cut; the print method repeats it, and the
+  call raises one warning of class `robotstxtr_claude_host_refused` that
+  names each refused source and its size. `policy_body_limit_bytes` is
+  500,000 on `claude_user` rows. The size is the stored body's bytes: a
+  supplied body after its text encoding (`text_body_bytes_v1()`), a fetched
+  one after content decoding. Untested on the agent: an HTML robots.txt at
+  the line, and whether Claude counts before or after content decoding.
 - **The matcher.** Both agents match Google's `robots.cc` fingerprints,
   index.htm shortcut included: 68/68 for ChatGPT-User and 74/74 for
   Claude-User on the normalized URL, 67/68 and 64/74 raw
@@ -480,8 +519,10 @@ the Google crawler modes: a preset has no parent token.
   Google-compatible lineage, not proof of the implementation.
 
 `robots_engine_contract_v1()$agent_presets` (and the v2 accessor's) publishes
-`presets`, the table above with the window and the API surface of the
-complete matrix; `behaviors`, one row per preset behavior with `modeled`,
+`presets`, the table above with the body limit and the API surface of the
+complete matrix (`body_limit_bytes` 512,000 from `google` for
+`chatgpt_user`, Google's window; 500,000 from `claude` for `claude_user`, a
+refusal limit, not a window); `behaviors`, one row per preset behavior with `modeled`,
 `evidence_tier`, `source`, `measured` (the date or range the cited record
 gives for live observations of the row's own behavior: every observed or
 inferred row has one, and so does ChatGPT's unmeasured `trailing_slash`,
@@ -501,7 +542,10 @@ has not run, or `none` where no agent-view record measures the behavior
 (a `//` run, userinfo, the status cells, the control, backslash, excluded,
 bracket, second-`#`, stray-`%` and encoded-`/` classes, ChatGPT's size
 cap). Schema revision `2026-11-28.1` (both facades) adds the argument
-and the publication; no policy revision moves.
+and the publication; no policy revision moves. Schema revision
+`2026-11-28.2` (both facades) adds `disallow_all` and `policy_note`, and the
+`claude_user` `body_limit` behavior becomes `modeled`, still `observed`; no
+policy revision moves, since the google ruleset's own cells are unchanged.
 
 RFC 9309 matcher requests return `matcher_status = "capability_unavailable"`
 (reason `matcher_capability_unavailable`; the rfc9309 revision is
@@ -537,7 +581,12 @@ incrementally, `as_legacy_robots_decisions_v1()` explicitly converts a v1 result
 whose policy and matcher are both Google into the original `robots_decisions`
 schema. The adapter deliberately keeps legacy generic HTTP/redirect failures
 unknown even where the new Google policy has a documented `allow_all` action;
-this prevents a silent semantic change in old consumers.
+this prevents a silent semantic change in old consumers. A `claude_user`
+whole-host refusal (`policy_action = "disallow_all"`, ROBO-osdvlmma) is not a
+Google generic failure but a preset's decision, so the adapter converts it to
+`allowed = FALSE` with `decision_source = "policy_disallow_all"` and no line,
+supplied or fetched; `policy_note` is not carried over. Rows built without a
+preset convert exactly as before.
 
 The legacy functions read the caller's one token: no parent-token fallback
 and no exemption from `*` ("Google crawler tokens" above). The rows

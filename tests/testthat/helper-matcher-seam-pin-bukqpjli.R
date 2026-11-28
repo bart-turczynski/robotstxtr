@@ -202,14 +202,16 @@ seam_cases <- function() {
 }
 
 # The results columns schemas 2026-11-21.1 and 2026-11-21.2 added
-# (ROBO-bnvdmdjr). The pinned digests predate them, so the digest leaves
-# them out. The cases above pass `url_normalization = "none"`, so the
-# matcher reads each URL as given, as it did when the digests were taken,
-# and every other column and row must still match them byte for byte. The
-# results frame carries no schema revision, so there is none to hold.
+# (ROBO-bnvdmdjr), and `policy_note`, which 2026-11-28.2 added
+# (ROBO-osdvlmma; NA on every row without a preset). The pinned digests
+# predate them, so the digest leaves them out. The cases above pass
+# `url_normalization = "none"`, so the matcher reads each URL as given, as
+# it did when the digests were taken, and every other column and row must
+# still match them byte for byte. The results frame carries no schema
+# revision, so there is none to hold.
 seam_new_columns <- c(
   "matcher_url", "url_preprocessing_note", "preprocessing_disagreement",
-  "disagreement_clients"
+  "disagreement_clients", "policy_note"
 )
 
 seam_pin_compute <- function() {

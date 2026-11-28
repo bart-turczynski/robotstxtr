@@ -618,7 +618,7 @@ section as its `policy_source`.
 | Control byte, backslash, another character RFC 3986 excludes, `[` or `]` outside the host, a second `#`, a `%` without two hex digits, an encoded `/` in the path | unmeasured (no record) | unmeasured (no record) |
 | Literal and percent-encoded dot segments | unmeasured (AGEN-hsvkltop) | unmeasured (AGEN-hsvkltop) |
 | `//`, userinfo | unmeasured (no record) | unmeasured (no record) |
-| Body size | unmeasured; Google's 512,000-byte window applies | whole host refused over 500,000 bytes, API and claude.ai (observed, 2026-11-12, not modeled); Google's window applies |
+| Body size | unmeasured (no record; probe tracked as AGEN-rwvxvydy); Google's 512,000-byte window applies, labeled as Google's | whole host refused over 500,000 bytes, an allow-all file too, API and claude.ai (observed, 2026-11-12, AGEN-yrhoneml); modeled since schema `2026-11-28.2`: `disallow_all` / `claude_file_over_500000_bytes` `[application_choice]`, with `policy_note` and a warning (§7) |
 | Non-2xx, 206, redirect, transport | unmeasured: `documentation_gap` | unmeasured: `documentation_gap` |
 | Which copy is read | `OAI-SearchBot`'s stored copy; nothing checked before its first read (observed, 2026-11-15 to 16, not modeled) | one read reused for a few minutes, a refusal cached 8 to 65 minutes (observed, 2026-11-12, not modeled); shared between the API and claude.ai (inferred) |
 
@@ -669,8 +669,40 @@ These byte-level limits affect the current policy/matcher decision (not future-v
 - `rfc9309`: **≥500 KiB minimum parse capacity** — a floor, NOT a maximum or truncation mandate
   `[documented]`.
 - `yandex`: **500 KB** file (read as 500,000 bytes; the unit is not stated `[documentation_gap]`); a
-  file exceeding it fails the requirements → open fallback (allow_all) `[documented]`.
-- `bing`: no size limit found `[documentation_gap]`.
+  file exceeding it fails the requirements → open fallback (allow_all) `[documented]`. A Yandex
+  robots.txt tester run of 2026-07-17 (robotstxtyandex run YDX-zhkgttrw;
+  `docs/GOOGLE_YANDEX_LIMIT_BOUNDARIES_DIFFERENTIAL_2026-07-17.md` and
+  `docs/PARSER_LIMIT_OUTCOMES_DECISION_2026-07-18.md` there) reported no error for files of 499,999
+  to 512,000 bytes and "Robots.txt file size limit exceeded" first at 512,001, with all six rules
+  still evaluated, agreeing with Google (observed in the tester; not a provenance tag). It shows a diagnostic, not what the
+  crawler fetches or whether it falls open, so the documented `allow_all` branch is unchanged.
+- `bing`: no size limit found `[documentation_gap]`; no probe has measured one (parked as
+  ROBO-ogwchglq). Every fetched `bing` status cell is `documentation_gap` (§4), and a cut stays
+  `incomplete_evidence`. The bing matcher refuses a body over 2,097,152 bytes
+  (`matcher_input_limit_exceeded`), a project safety limit, not Bing's
+  (`robotstxtbing-integration-v2-spec.md`).
+- `claude_user` preset (§5i): the Claude API refuses the whole host when robots.txt is over 500,000
+  bytes, an allow-all file too; 500,000 bytes were fetched and 500,001 refused (observed tier)
+  (agent-view-research `access-and-blocklists/claude-blocklist.md`, AGEN-yrhoneml, 2026-11-12;
+  observed for 500,001 to 600,051 bytes of plain text, inferred beyond). Since schema `2026-11-28.2`
+  the preset models it: a supplied, local or 2xx-other-than-206 body that stored more than 500,000
+  bytes, cut or not, is `disallow_all` / `claude_file_over_500000_bytes` `[application_choice]` with
+  source `#agent-presets`, every URL `disallow` / `policy_disallow_all`, a plain-words `policy_note`
+  and one `robotstxtr_claude_host_refused` warning per call. A cut of 500,000 bytes or fewer stays
+  `incomplete_evidence`. Untested: an HTML robots.txt at the line, and whether Claude counts before
+  or after content decoding (robotstxtr counts the stored, decoded body).
+- `chatgpt_user` preset (§5i): ChatGPT-User's own limit is unmeasured (no agent-view record; a probe
+  is tracked as AGEN-rwvxvydy). The preset applies Google's 512,000-byte window, labeled as Google's.
+
+What an oversized robots.txt does, per reader:
+
+| Reader | What robotstxtr does with a file over the limit | Tier and source |
+|---|---|---|
+| Google | ignores content after 500 KiB and parses the first part; matches the complete lines of the first 512,000 bytes (the cut line dropped) | `[documented]` (G1, `engine-fetch-rules-sources.md`); the dropped line `[application_choice]` |
+| Bing | no Bing limit recorded; fetched cells `documentation_gap`, a cut `incomplete_evidence`; matcher safety limit 2,097,152 bytes (robotstxtr's, not Bing's) | `[documentation_gap]`; probe parked as ROBO-ogwchglq |
+| Yandex | over 500,000 bytes a fetched file is `allow_all`, a supplied one keeps its rules; the tester's first size message is at 512,001 bytes with the rules still evaluated, not modeled | `[documented]` (Y1); tester run 2026-07-17 (YDX-zhkgttrw, robotstxtyandex docs) |
+| ChatGPT-User (`OAI-SearchBot` binding) | Google's 512,000-byte window, labeled as Google's | unmeasured, no record; probe AGEN-rwvxvydy |
+| Claude-User | the whole host refused over 500,000 bytes: `disallow_all`, `policy_note`, a warning | observed 2026-11-12 (AGEN-yrhoneml, `claude-blocklist.md`); modeled as `[application_choice]` |
 - **Over-limit body**: Google parses the ≤-limit prefix. robotstxtr retains the ≤-limit prefix of a 2xx
   (ROBO-ldpahknv; `body_truncated = TRUE`, `termination_reason = ceiling`); the legacy path matches its
   complete lines, cut at 512,000 bytes by default (ROBO-uwveumyp).

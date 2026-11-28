@@ -31,7 +31,11 @@ revision \code{2026-11-21.2}, \code{url_normalizations}, the values
 \code{agent_presets} publishes the values those facades accept for \code{preset}:
 \code{presets}, one row per preset (its robots token, the token the matcher
 selects a group with, the group selection, ruleset, backend, URL steps,
-body window and the API surface its complete probe matrix ran on);
+body limit and the API surface its complete probe matrix ran on; since
+schema revision \code{2026-11-28.2} the \code{"claude_user"} row's
+\code{body_limit_bytes} is 500,000 from \code{"claude"}, a refusal limit over which
+the whole host is disallowed, and the \code{"chatgpt_user"} row keeps Google's
+512,000-byte window, from \code{"google"});
 \code{behaviors}, one row per preset behavior with whether the preset models
 it, its \code{evidence_tier}, the agent-view-research record it rests on
 (\code{source}; \code{"none"} where no record measures it) and the dates that

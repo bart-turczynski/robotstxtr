@@ -161,6 +161,21 @@ rows are \code{policy_status = "documentation_gap"} (\code{policy_action} \code{
 other than 206 is read with the rules. The live agents do not read the
 file this call fetches: ChatGPT-User follows \code{OAI-SearchBot}'s stored
 copy, and the Claude API reuses a recent read of its own.
+
+Under \code{"claude_user"}, a 200 or another 2xx other than 206 that stored
+more than 500,000 bytes is the whole-host refusal of
+\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} (\code{disallow_all}, \code{policy_note}, one
+\code{robotstxtr_claude_host_refused} warning per call), whether or not it was
+cut at \code{max_bytes}: a cut that stored more than 500,000 bytes proves the
+file is over the limit, so its note says "at least N bytes" and its
+\code{evidence_status} stays \code{incomplete}. This holds for a custom \code{max_bytes}
+from 500,001 to 511,999, which Google's window would leave
+\code{incomplete_evidence}. A cut of 500,000 bytes or fewer stays
+\code{incomplete_evidence}, and a 206, any other status, a redirect past the
+budget, a transport failure and a \code{body_too_large} row keep the cells
+above. Each source is counted on its own: only the rows of a source over
+the limit are refused. What a file over the limit does for the other
+readers is set out in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}.
 }
 \examples{
 # A refused origin is decided before any request, so this runs offline. The
