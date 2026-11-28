@@ -1349,15 +1349,11 @@ validate_crawler_tokens_v1 <- function(entry, backend) {
 # section 2.1). The facades screen the token on the backends that publish
 # it (product_token_grammar_backends_v1()), so all of them.
 validate_token_grammar_v1 <- function(entry, backend) {
-  published <- "product_token_grammar" %in% names(entry)
-  if (!published) {
-    capability_abort_v1(sprintf(
-      "backend %s must publish product_token_grammar.", backend
-    ))
-  }
+  # A missing field reads as NULL, which is not the one value either.
   if (!identical(entry$product_token_grammar, "rfc9309_identifier")) {
     capability_abort_v1(sprintf(
-      "backend %s publishes an unknown product_token_grammar.", backend
+      "backend %s must publish product_token_grammar \"rfc9309_identifier\".",
+      backend
     ))
   }
   invisible(entry)
