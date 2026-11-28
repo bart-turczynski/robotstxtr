@@ -3,7 +3,7 @@ status: accepted
 date: 2026-11-05
 accepted: 2026-11-05
 tracking: ROBO-xdlzicrq
-amended: 2026-11-09 (ROBO-phfbpfiy, Google's window is 512,000 bytes, not 524,288); 2026-11-11 (ROBO-aoslfvnx, 6to4, Teredo and ISATAP leave the address class)
+amended: 2026-11-09 (ROBO-phfbpfiy, Google's window is 512,000 bytes, not 524,288); 2026-11-11 (ROBO-aoslfvnx, 6to4, Teredo and ISATAP leave the address class); 2026-11-28 (ROBO-wjgpdpcv, the uncut Yandex line is 512,000 bytes, not 500,000)
 ---
 
 # ADR 0001: The safety level and the engine ruleset are separate settings
@@ -209,6 +209,8 @@ The cut 2xx stays an L0 fact. The ruleset decides what it means:
   A cut 2xx never reaches it today, because its `incomplete` evidence returns first. Slice 8
   lets the `yandex` ruleset take a cut 2xx with `stored_bytes ≥ 512000` past that return and
   into the same branch, with the same reason or a sibling recorded in the schema entry.
+
+  Amended 2026-11-28 (ROBO-wjgpdpcv): the uncut Yandex line is 512,000 bytes; see design/engine-profiles.md §7.
 - **`google`:** Google parses the first 500 KiB (512,000 bytes) and ignores the rest
   `[documented]`. A cut 2xx with `stored_bytes ≥ 512000` holds Google's whole parse window, and
   `match_google_v1()` reads at most 512,000 bytes. So the `google` ruleset can resolve it
@@ -450,6 +452,7 @@ before then.
    And replace the `yandex` bullet's "500 KB file" with "500 KB file (read as 500,000 bytes;
    the unit is not stated `[documentation_gap]`)". And in §9(c), replace "the v1 evidence keeps
    it `incomplete` (§7)" with "the v1 ruleset reading is §7's (ADR 0001 slices 8 and 9)".
+   Amended 2026-11-28 (ROBO-wjgpdpcv): the uncut Yandex line is 512,000 bytes; see design/engine-profiles.md §7.
 
 9. **§10.** Add: "**Fetch rules (redirect count, size, downgrade, per engine)** —
    `design/engine-fetch-rules-sources.md` (read 2026-11-05). **Safety level** —
@@ -517,6 +520,7 @@ acceptance test.
    does `body_too_large` (3xx, unknown status). Retained uncut bodies over 500,000 bytes behave
    as today. Other rulesets are unchanged. The `yandex` × `redirect_over_budget` cell stays
    `documentation_gap` (ROBO-ogwchglq).
+   Amended 2026-11-28 (ROBO-wjgpdpcv): the uncut Yandex line is 512,000 bytes; see design/engine-profiles.md §7.
 9. **The `google` ruleset reads a cut file's prefix** (robotstxtr). Depends on 2 and on slice
    6's ADR being accepted. Acceptance: a cut 2xx with `stored_bytes ≥ 512000` under `google`
    resolves `use_rules` (`[documented]`) and is matched up to its last complete line within
@@ -533,6 +537,8 @@ acceptance test.
    measured with served test files (ROBO-ogwchglq, parked).
 4. Yandex "500 KB": read as 500,000 bytes for an uncut body; 512,000 bytes is the threshold for
    a cut one, which holds under either reading.
+   Amendment, 2026-11-28, owner, ROBO-wjgpdpcv: the uncut line is 512,000 bytes; see
+   engine-profiles.md §7.
 5. ssrfr gets an opt-in downgrade flag, default off; no robotstxtr-side fallback (§7).
 6. The sitemapr change is a new sitemapr ADR amending ADR-009 §3, not an edit.
 7. Bing: `assumed_rfc9309` defaults stay; no documentation search at each release; measure

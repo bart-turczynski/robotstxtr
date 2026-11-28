@@ -122,7 +122,9 @@ decision. Incomplete acquisition is read in two ways only. Under
 The other is a ruleset's documented
 meaning of a 2xx cut at `max_bytes` (`engine-profiles.md` §7): under `yandex`,
 a cut that stored at least 512,000 bytes is a file over Yandex's 500 KB limit,
-which is `allow_all` (ROBO-arrtietl); under `google` with the `google`
+read as 512,000 bytes, which is `allow_all` (ROBO-arrtietl, ROBO-wjgpdpcv); a
+smaller cut stays incomplete, as the file may be 512,000 bytes or fewer and
+read its rules; under `google` with the `google`
 matcher backend, a cut that stored at least 512,000 bytes holds the whole
 window Google parses, so it is matched on the complete lines inside that
 window (ROBO-ptibdnvy).
@@ -180,18 +182,24 @@ Yandex row the matcher status is `not_evaluated` with either
 `reason = "invalid_request_target"`
 (`error_class = "robots_invalid_request_target"`), both at
 `error_stage = "input"`; `unsupported_crawler` takes precedence when both a
-target and a token are invalid. A fetched body over 500,000 bytes resolves
+target and a token are invalid. A fetched body over 512,000 bytes resolves
 through the documented Yandex `allow_all` policy before the matcher runs
-(`matcher_status = "not_needed"`); a supplied or local body stays `use_rules`
+(`matcher_status = "not_needed"`, reason `yandex_file_over_512000_bytes`);
+Yandex documents "500 KB" with no unit `[documentation_gap]`, and robotstxtr
+reads it as 512,000 bytes `[application_choice]`, the line its tester showed
+(run `YDX-zhkgttrw`, 2026-07-17; ROBO-wjgpdpcv; `engine-profiles.md` §7 gives
+each reading's tier). A fetched 200 of 512,000 bytes or fewer is matched. A supplied or local body stays `use_rules`
 (`supplied_body_use_rules`) at any size under every ruleset. The one exception
 is not a ruleset's: under `preset = "claude_user"` a supplied or local body over
-500,000 bytes is `disallow_all` ("Agent presets"). A 2xx cut at `max_bytes` that stored at
+500,000 bytes is `disallow_all` ("Agent presets"). A 2xx cut at the `max_bytes` ceiling that stored at
 least 512,000 bytes
-is a file over 500 KB under either reading of the unit, so it resolves
+holds a file of at least 512,001 bytes, over the line, so it resolves
 `allow_all` too, while its `evidence_status` stays `incomplete`
-(ROBO-arrtietl): a cut 200 with the same `yandex_file_over_500000_bytes`
+(ROBO-arrtietl): a cut 200 with the same `yandex_file_over_512000_bytes`
 reason, a cut non-200 2xx with `non_200_allow_all` from the policy table, as
-its uncut form does. A smaller cut stays `incomplete_evidence`.
+its uncut form does. A fetch makes only ceiling cuts; a cut 200 with another
+`termination_reason` is over the line only when it stored more than 512,000
+bytes. Any cut that stored fewer than 512,000 bytes stays `incomplete_evidence`.
 
 A Google row reports no line for a rule with an empty value. When the rule that
 Google's matcher selects is an `Allow:` or `Disallow:` with nothing after the
@@ -862,7 +870,8 @@ Decisions:
   resolves `allow_all` / `non_200_allow_all` `[documented]`, as its uncut
   form does. The evidence row is unchanged, the schema revision does
   not move, and the yandex policy revision moves to
-  `yandex-robots-policy-2026-11-09`.
+  `yandex-robots-policy-2026-11-09`. (The line, the reason and the
+  revision changed on 2026-11-28, ROBO-wjgpdpcv: see below.)
 - Under `google` (ADR 0001 §5, slice 9; ROBO-ptibdnvy), a cut that stored
   at least 512,000 bytes holds the whole window Google parses, so, when the
   matcher backend is `google` too, `resolve_policy_v1()` lets it past the
@@ -888,6 +897,23 @@ Decisions:
   `google-robots-policy-2026-11-12`, not yet released, covers the
   512,000-byte window (ROBO-phfbpfiy), this reading of the cut and the
   crawler-token layer (ROBO-fbbmvbob, "Google crawler tokens" above).
+- 2026-11-28 (ROBO-wjgpdpcv, owner decision): the yandex line moves from
+  500,000 to 512,000 bytes (500 KiB) `[application_choice]`, the line the
+  Yandex tester showed (run `YDX-zhkgttrw`, 2026-07-17: no size message to
+  512,000 bytes, the first at 512,001, every rule still evaluated); Yandex
+  documents "500 KB" with no unit `[documentation_gap]`. A fetched 2xx over
+  512,000 bytes, or a ceiling cut (`termination_reason` "ceiling") that
+  stored 512,000 bytes or more, is `allow_all` `[documented]`; another cut
+  is over the line only when it stored more than 512,000 bytes, and a fetch
+  makes only ceiling cuts. A fetched 200 of 500,001 to 512,000 bytes now
+  reads its rules; any cut that stored fewer than 512,000 bytes stays
+  `incomplete_evidence`. The reason is renamed
+  `yandex_file_over_512000_bytes` (`policy_reason` values are not in
+  "Stable outcome sets"), `policy_body_limit_bytes` is 512,000 on yandex
+  rows, and the yandex policy revision moves to
+  `yandex-robots-policy-2026-11-28`, a change of reading as in the
+  ROBO-arrtietl bullet above. No enum or column changes, so the schema
+  revisions do not move.
 - Every legacy `robots` frame gains a logical `body_truncated` column,
   between the cache-header columns (ROBO-zleohwyz, after `content_flag` and
   `content_encoding`) and `body`, under the one-schema rule of the Retry-After and Content-Type

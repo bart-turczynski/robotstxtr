@@ -711,7 +711,7 @@ gf_check_rows <- function(rows, ref_allowed, ref_line) {
 # The v1 rulesets, each with the google backend. Every ruleset reads a
 # supplied body as `use_rules` (`supplied_body_use_rules`), at any size:
 # resolve_policy_v1() (R/engine-contract-v1.R) returns for a supplied source
-# before its yandex branch, which resolves a fetched 2xx over 500,000 bytes
+# before its yandex branch, which resolves a fetched 2xx over 512,000 bytes
 # `allow_all` (design/engine-profiles.md §7). So every row reaches the
 # matcher, the over-limit yandex rows included. With the google backend each
 # ruleset's row equals the google row, save the crawler-token layer, which
@@ -719,7 +719,7 @@ gf_check_rows <- function(rows, ref_allowed, ref_line) {
 # token with a parent token or one that ignores `*` can split the google row
 # from the others. The `window` family's 0.5 to 0.6 MB bodies are read with
 # a plain token, so every ruleset's row would equal the google row, and they
-# run under `google` only (ROBO-oxjmtaon). That a supplied body over 500,000
+# run under `google` only (ROBO-oxjmtaon). That a supplied body over 512,000
 # bytes keeps use_rules
 # under yandex is pinned in test-size-status-etlkvljs.R and
 # test-yandex-edge-matrices-qfytjxev.R.

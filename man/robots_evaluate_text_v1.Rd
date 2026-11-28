@@ -317,12 +317,17 @@ complete lines of the first 512,000 bytes. Bing: no size limit or
 behavior is recorded (documentation gap); a \code{bing} ruleset row of a cut
 body stays \code{incomplete_evidence}, and the \code{bing} matcher has a project
 safety limit of 2,097,152 bytes, the package's own and not a Bing
-limit. Yandex documents a 500 KB file, over which the site is open
-(\code{allow_all} on a fetched body over 500,000 bytes, or a cut that stored
-at least 512,000 bytes; a smaller cut stays \code{incomplete_evidence}, and a
-supplied body keeps its rules); a Yandex tester run of
-2026-07-17 showed its first size message at 512,001 bytes with every
-rule still evaluated, which robotstxtr does not model. ChatGPT-User:
+limit. Yandex documents a 500 KB limit with no unit, over which the
+site is open (documented); a Yandex tester run of 2026-07-17
+(\code{YDX-zhkgttrw}) showed no size message up to 512,000 bytes, its first
+at 512,001, and every rule still evaluated (tester). robotstxtr takes
+the line from the tester and the outcome from the documentation:
+\code{allow_all} on a fetched body over 512,000 bytes, or a ceiling cut (the
+only cut a fetch makes) that stored at least 512,000 bytes; a fetched 200
+of 512,000 bytes or fewer reads its rules, a smaller cut stays
+\code{incomplete_evidence} (the file may or may not be over the line), and a
+supplied body keeps its rules. The
+tester's rules still evaluated past the line are not modeled. ChatGPT-User:
 unmeasured, so \code{"chatgpt_user"} applies Google's window, labeled as
 Google's (a probe is tracked in agent-view as \code{AGEN-rwvxvydy}).
 Claude-User: the whole host is refused over 500,000 bytes (observed for

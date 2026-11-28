@@ -949,7 +949,7 @@ validation_unsupported <- c(
 #' shortened, so the stacked group in the message is a guide, not a
 #' byte-exact copy. The check is skipped for a body cut at `max_bytes`, a
 #' body with a lone CR (a CR not directly before an LF: Bing and Yandex end
-#' a line at LF only), and a body over 500,000 bytes (Yandex allows
+#' a line at LF only), and a body over 512,000 bytes (Yandex allows
 #' everything in a larger file, and Google reads only its first 512,000).
 #'
 #' For `disallow_tied_by_allow`, an Allow and a Disallow with the same
@@ -2355,9 +2355,10 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # LF: these lines are Google's, which ends a line at a lone CR too, while
   # Bing and Yandex end one at LF only (design/engine-disagreements.md
   # classes 7 and 8), so their groups may run differently. It is skipped
-  # too for a body over 500,000 bytes, the smallest engine window: Yandex
-  # allows everything in a larger file, and Google reads only the first
-  # 512,000 bytes, so a group moved across either limit changes its rules.
+  # too for a body over 512,000 bytes, the engine window: Yandex allows
+  # everything in a larger file (ROBO-wjgpdpcv), and Google reads only the
+  # first 512,000 bytes, so a group moved across that limit changes its
+  # rules.
   # A User-agent line whose value holds a second directive key is cut, or
   # makes its group a `*` group, so its group is out already (ROBO-bkzqgvai).
   # `written` is read on a cut body too, so no check that reads it can see
@@ -2368,7 +2369,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     parsed$missing_colon[match(rule_line, parsed$line)], groups$rules$empty
   )
   if (cut_runs("user_agent_groups_same_rules", body_truncated)) {
-    found <- if (lone_cr || stored_size > 500000L) {
+    found <- if (lone_cr || stored_size > 512000L) {
       ai_training_rows()
     } else {
       same_rules_group_diagnostics(

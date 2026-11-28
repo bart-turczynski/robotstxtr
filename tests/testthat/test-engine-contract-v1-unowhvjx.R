@@ -465,7 +465,7 @@ test_that("Google ignores a rule past byte 512,000 under 524,288", {
   expect_identical(
     x$results$policy_ruleset_revision, "google-robots-policy-2026-11-12"
   )
-  expect_identical(policy_limit_v1("yandex"), 500000L)
+  expect_identical(policy_limit_v1("yandex"), 512000L)
 })
 
 test_that("Google's window boundary is exact to the byte", {
@@ -591,10 +591,10 @@ test_that("Yandex ignores Google's window: a band fetch allows all", {
   )
 
   expect_identical(x$results$policy_action, "allow_all")
-  expect_identical(x$results$policy_reason, "yandex_file_over_500000_bytes")
+  expect_identical(x$results$policy_reason, "yandex_file_over_512000_bytes")
   expect_identical(x$results$matcher_status, "not_needed")
   expect_identical(x$results$url_decision, "allow")
-  expect_identical(x$results$policy_body_limit_bytes, 500000L)
+  expect_identical(x$results$policy_body_limit_bytes, 512000L)
 })
 
 test_that("legacy adapter retains generic HTTP failures as unknown", {

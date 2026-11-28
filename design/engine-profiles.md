@@ -668,14 +668,29 @@ These byte-level limits affect the current policy/matcher decision (not future-v
     reads a body it is handed.
 - `rfc9309`: **≥500 KiB minimum parse capacity** — a floor, NOT a maximum or truncation mandate
   `[documented]`.
-- `yandex`: **500 KB** file (read as 500,000 bytes; the unit is not stated `[documentation_gap]`); a
-  file exceeding it fails the requirements → open fallback (allow_all) `[documented]`. A Yandex
-  robots.txt tester run of 2026-07-17 (robotstxtyandex run YDX-zhkgttrw;
-  `docs/GOOGLE_YANDEX_LIMIT_BOUNDARIES_DIFFERENTIAL_2026-07-17.md` and
-  `docs/PARSER_LIMIT_OUTCOMES_DECISION_2026-07-18.md` there) reported no error for files of 499,999
-  to 512,000 bytes and "Robots.txt file size limit exceeded" first at 512,001, with all six rules
-  still evaluated, agreeing with Google (observed in the tester; not a provenance tag). It shows a diagnostic, not what the
-  crawler fetches or whether it falls open, so the documented `allow_all` branch is unchanged.
+- `yandex`: three readings, each with its tier (ROBO-wjgpdpcv, owner decision 2026-11-28).
+  - Documented: a **500 KB** file, the unit not stated `[documentation_gap]`; a file exceeding it
+    fails the requirements → open fallback (allow_all) `[documented]` (Y1).
+  - Tester: a Yandex robots.txt tester run of 2026-07-17 (robotstxtyandex run YDX-zhkgttrw;
+    `docs/GOOGLE_YANDEX_LIMIT_BOUNDARIES_DIFFERENTIAL_2026-07-17.md` and
+    `docs/PARSER_LIMIT_OUTCOMES_DECISION_2026-07-18.md` there) reported no error for ASCII files of
+    499,999 to 512,000 bytes and "Robots.txt file size limit exceeded" first at 512,001, with all
+    four access rules still evaluated across its six displayed decisions, the tail rule ending at
+    byte 512,001 included, agreeing with Google
+    (an observed analyzer behavior, not a provenance tag). It shows a diagnostic, not what the
+    crawler fetches or whether it falls open.
+  - robotstxtr's choice: the line is 512,000 bytes (500 KiB), from the tester, an
+    `[application_choice]` under the evidence-tier rule; over it the outcome stays the documented
+    `allow_all` `[documented]` (`yandex_file_over_512000_bytes`), so the row is a mixed reading:
+    the line follows the tester, the outcome the documentation. The tester's rules still evaluated
+    past the line are not modeled, and robotstxtyandex's own decision note promotes no fail-open
+    consequence from them. Until policy revision `yandex-robots-policy-2026-11-28` the line was
+    500,000 bytes. A fetched 200 of 512,000 bytes or fewer reads its rules. A ceiling cut that
+    stored 512,000 bytes or more is over the line; any other cut is over it only when it stored more
+    than 512,000 bytes, and otherwise stays `incomplete_evidence` (a fetch makes only ceiling cuts,
+    so the second case is not reachable from a fetch). Untested: non-ASCII
+    bodies (bytes against characters), content-coded bodies (robotstxtr counts the stored,
+    decoded bytes) and the crawler's own fetch.
 - `bing`: no size limit found `[documentation_gap]`; no probe has measured one (parked as
   ROBO-ogwchglq). Every fetched `bing` status cell is `documentation_gap` (§4), and a cut stays
   `incomplete_evidence`. The bing matcher refuses a body over 2,097,152 bytes
@@ -703,9 +718,12 @@ These byte-level limits affect the current policy/matcher decision (not future-v
   (ROBO-ldpahknv; `body_truncated = TRUE`, `termination_reason = ceiling`); the legacy path matches its
   complete lines, cut at 512,000 bytes by default (ROBO-uwveumyp).
   The v1 evidence records it as `incomplete`, and the ruleset decides what it means: `yandex` with
-  `stored_bytes ≥ 512000` → `allow_all` `[documented]` (the file exceeds 500 KB under either reading of
-  the unit; ROBO-arrtietl): a cut 200 takes the same rule and reason as a retained body over 500,000
-  bytes, `yandex_file_over_500000_bytes`, and a cut non-200 2xx takes `non_200_allow_all` from §4, as
+  `stored_bytes ≥ 512000` → `allow_all` `[documented]` (the file has at least 512,001 bytes, over the
+  512,000-byte line; ROBO-arrtietl, ROBO-wjgpdpcv; that holds for a ceiling cut, the only cut a fetch
+  makes: a cut 200 with another `termination_reason` is over the line only when it stored more than
+  512,000 bytes, and at 512,000 stays `incomplete_evidence`): a cut 200 takes the same rule and reason as a
+  retained body over 512,000 bytes, `yandex_file_over_512000_bytes`, and a cut non-200 2xx takes
+  `non_200_allow_all` from §4, as
   its uncut form does; under sitemapr ADR-009 §3 as amended. `google` with the `google` matcher backend
   and `stored_bytes ≥ 512000` →
   the §4 cell of its uncut form, `use_rules` (`http_200_use_rules`, or `http_2xx_use_rules` for a non-200
@@ -713,7 +731,8 @@ These byte-level limits affect the current policy/matcher decision (not future-v
   its first 512,000 bytes with `matcher_body_truncated = TRUE`; under sitemapr ADR-011 §2. `yandex` and
   `google` below that size, `google` with any other matcher backend (the reading is the google
   matcher's), `rfc9309`, `assumed_rfc9309`, `bing` → `policy_status = not_evaluated`
-  (`incomplete_evidence`), except under `preset = "claude_user"`, where a 2xx cut that stored more
+  (`incomplete_evidence`; a smaller `yandex` cut cannot tell a file of at most 512,000 bytes, which
+  reads its rules, from a larger one), except under `preset = "claude_user"`, where a 2xx cut that stored more
   than 500,000 bytes, or 500,000 at the ceiling, is `disallow_all` (the `claude_user` bullet above).
   A 3xx, an unknown
   status or a status mismatch over the limit is `body_too_large`, nothing stored, `incomplete` under
@@ -725,7 +744,7 @@ What an oversized robots.txt does, per reader:
 |---|---|---|
 | Google | ignores content after 500 KiB and parses the first part; matches the complete lines of the first 512,000 bytes (the cut line dropped) | `[documented]` (G1, `engine-fetch-rules-sources.md`); the dropped line `[application_choice]` |
 | Bing | no Bing limit recorded; fetched cells `documentation_gap`, a cut `incomplete_evidence`; matcher safety limit 2,097,152 bytes (robotstxtr's, not Bing's) | `[documentation_gap]`; probe parked as ROBO-ogwchglq |
-| Yandex | over 500,000 bytes a fetched file is `allow_all`, and so is a cut that stored at least 512,000 bytes; a smaller cut (500,001 to 511,999 bytes, a custom `max_bytes`) stays `incomplete_evidence`, and a supplied file keeps its rules; the tester's first size message is at 512,001 bytes with the rules still evaluated, not modeled | `[documented]` (Y1); tester run 2026-07-17 (YDX-zhkgttrw, robotstxtyandex docs) |
+| Yandex | over 512,000 bytes a fetched file is `allow_all` (`yandex_file_over_512000_bytes`), and so is a ceiling cut that stored at least 512,000 bytes (a fetch makes only ceiling cuts; another cut needs more than 512,000); a fetched 200 of 512,000 bytes or fewer reads its rules; any cut that stored fewer than 512,000 bytes (a custom `max_bytes`) stays `incomplete_evidence`, as the file may or may not be over the line, and a supplied file keeps its rules; the tester's rules still evaluated past 512,000 bytes are not modeled | documented: "500 KB", no unit, an oversized file leaves the site open, `allow_all` `[documented]` (Y1); tester: no message to 512,000 bytes, the first at 512,001 with every rule evaluated (run 2026-07-17, YDX-zhkgttrw, robotstxtyandex docs); the 512,000-byte line `[application_choice]` (ROBO-wjgpdpcv) |
 | ChatGPT-User (`OAI-SearchBot` binding) | Google's 512,000-byte window, labeled as Google's | unmeasured, no record; probe AGEN-rwvxvydy |
 | Claude-User | the whole host refused over 500,000 bytes, a cut included (over 500,000 bytes stored, or 500,000 at the ceiling): `disallow_all`, `policy_note`, a warning | observed for 500,001 to 600,051 bytes of plain text, inferred beyond, untested through a cross-host redirect (2026-11-12, AGEN-yrhoneml, `claude-blocklist.md`); modeled as `[application_choice]` |
 
