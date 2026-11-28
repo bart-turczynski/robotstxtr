@@ -410,6 +410,12 @@ For usable supplied or fetched evidence:
 - policy `allow_all` produces matcher status `not_needed`; and
 - matcher input/truncation fields remain absent when no matcher ran.
 
+Amendment, 2026-11-28, owner, ROBO-wjgpdpcv: the uncut line is 512,000
+bytes, not 500,000: a fetched body of at most 512,000 bytes may reach the
+Yandex matcher, and one over 512,000 bytes resolves `allow_all`
+(`yandex_file_over_512000_bytes`); see `design/engine-profiles.md` §7. The
+text above is kept as approved.
+
 The Google 524,288-byte retained-prefix behavior remains unchanged and applies
 only to the Google path.
 

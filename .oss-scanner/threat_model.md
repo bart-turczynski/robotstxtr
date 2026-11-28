@@ -144,8 +144,8 @@ object files in `/src/src`, and `src/Makevars` declares no header dependencies.
   (`R/body-decode.R`), a documented divergence from upstream Google;
   `robots_validate_text()` flags each line carrying one as a `nul_byte` error.
 - At its ceilings (`limits.h`) the Bing core returns a parse or evaluation status and no
-  decision. Under the `yandex` ruleset a body over 500,000 bytes is allow-all
-  (`yandex_file_over_500000_bytes`, `design/engine-profiles.md`) and never parsed.
+  decision. Under the `yandex` ruleset a fetched body over 512,000 bytes is allow-all
+  (`yandex_file_over_512000_bytes`, `design/engine-profiles.md`) and never parsed.
   Non-decisions (`capability_unavailable`, `unsupported_product_token`, `fetch_unknown`,
   `invalid_request_target`) are the contract, not failures to decide.
 - The Bing and Yandex backends accept only `bingbot`/`adidxbot` and

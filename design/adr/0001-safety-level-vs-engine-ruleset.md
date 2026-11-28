@@ -533,6 +533,8 @@ acceptance test.
    measured with served test files (ROBO-ogwchglq, parked).
 4. Yandex "500 KB": read as 500,000 bytes for an uncut body; 512,000 bytes is the threshold for
    a cut one, which holds under either reading.
+   Amendment, 2026-11-28, owner, ROBO-wjgpdpcv: the uncut line is 512,000 bytes; see
+   engine-profiles.md §7.
 5. ssrfr gets an opt-in downgrade flag, default off; no robotstxtr-side fallback (§7).
 6. The sitemapr change is a new sitemapr ADR amending ADR-009 §3, not an edit.
 7. Bing: `assumed_rfc9309` defaults stay; no documentation search at each release; measure

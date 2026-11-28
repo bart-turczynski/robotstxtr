@@ -2,6 +2,7 @@
 
 * `robots_evaluate_text_v1()` and `robots_evaluate_url_v1()` take `preset = "chatgpt_user"` or `"claude_user"`: that agent's recorded group selection and URL steps, each labeled observed or inferred, on the google backend; unmeasured behavior is not guessed (ROBO-uyfryhlz).
 * `preset = "claude_user"` disallows every URL when robots.txt is over 500,000 bytes, as Claude's API refuses the host, with a warning and `policy_note` (ROBO-osdvlmma).
+* Under the v1 `yandex` ruleset, a fetched robots.txt of 500,001 to 512,000 bytes now evaluates its rules; `allow_all` starts above 512,000 (ROBO-wjgpdpcv).
 * Validator: new `rule_trailing_invisible_character` warning for a rule ending in an invisible or non-ASCII space character; User-agent rows name Unicode format and separator characters too (ROBO-uphlyomt).
 * Validator: `rule_prefix_sibling` no longer advises `P$` together with `P/`; it says only what `P` matches (ROBO-dkkbwzur).
 * Validator: new `rule_star_led_pattern` info, once per file, for Allow or Disallow patterns led by `*`, outside RFC 9309's path-pattern grammar (RFC 9309 §2.2) (ROBO-ktmnbirm).

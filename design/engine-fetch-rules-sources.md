@@ -166,18 +166,20 @@ Findings:
 - **`https` → `http`.** Not addressed in Y1 or Y2. `[inferred]`: followed, since cross-site
   redirects are supported with no scheme condition.
 - **Size.** Y1: "The file size doesn't exceed 500 KB." `[documented]` Y1 does not define KB.
-  `design/engine-contract-v1.md` reads it as 500,000 bytes ("Bodies over 500,000 bytes resolve
-  through the documented Yandex `allow_all` policy"). 500 × 1024 = 512,000 is the other
-  reading. `[documentation_gap]` on the unit; robotstxtr's reading is an `application_choice`.
+  500,000 and 500 × 1024 = 512,000 are the two readings. `[documentation_gap]` on the unit;
+  robotstxtr's reading is an `application_choice`: since 2026-11-28 (ROBO-wjgpdpcv, owner
+  decision; policy revision `yandex-robots-policy-2026-11-28`) it reads 512,000 bytes, the line
+  the tester run below showed, and before that it read 500,000.
 - **Over the limit.** Y1: a file that does not meet the requirements leaves the site "open for
   indexing" → `allow_all`. `[documented]` robotstxtr already applies this to a *retained*
   body. The Yandex branch of `resolve_policy_v1()` in `R/engine-contract-v1.R` turns
-  `stored_bytes > 500000L` into `allow_all` with reason `yandex_file_over_500000_bytes`. A 2xx
+  `stored_bytes > 512000L`, or a cut (`body_truncated`) that stored 512,000 bytes or more, into
+  `allow_all` with reason `yandex_file_over_512000_bytes`. A 2xx
   over the acquisition ceiling is now kept as its prefix (ROBO-ldpahknv), and its v1 evidence
   is `incomplete`. The ADR's slice 8 (ROBO-arrtietl) lets a cut prefix of at least 512,000
-  bytes past that `incomplete`, a threshold that holds under either reading of the unit: a cut
+  bytes past that `incomplete`, as it holds a file of at least 512,001 bytes: a cut
   200 reaches the same branch, and a cut non-200 2xx is `allow_all` by the non-200 rule, as
-  uncut. A smaller cut stays `incomplete`. Y3 has an error "Robots.txt file size limit
+  uncut. A smaller cut stays `incomplete`, as the file may be 512,000 bytes or fewer. Y3 has an error "Robots.txt file size limit
   exceeded", but defines it by rules ("The number of rules in the file exceeds 2048"), not
   bytes. That is future-validator material (engine-profiles.md §8). A Yandex robots.txt tester
   run of 2026-07-17 (robotstxtyandex run YDX-zhkgttrw,
@@ -185,8 +187,9 @@ Findings:
   `docs/PARSER_LIMIT_OUTCOMES_DECISION_2026-07-18.md` there) showed that message by size: no
   error for files of 499,999 to 512,000 bytes, the message first at 512,001, and all six rules
   still evaluated, agreeing with Google. That is a tester observation, not the documented rule:
-  it shows a diagnostic, not what the crawler fetches or whether it falls open, so robotstxtr
-  keeps the documented `allow_all` reading.
+  it shows a diagnostic, not what the crawler fetches or whether it falls open. robotstxtr
+  takes the line from it (512,000 bytes) and keeps the documented `allow_all` over it, a mixed
+  reading; the rules the tester still evaluated past the line are not modeled.
 
 ## Bing (`bing`)
 

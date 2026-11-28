@@ -85,8 +85,9 @@ const char* source_name(robotstxtyandex::DecisionSource source) {
 // A parse produced the standalone implementation_limit diagnostic iff the body
 // hit an engine implementation limit. This is the standalone signal the native
 // surface maps to matcher_body_truncated. (The current vendored parser never
-// emits this code, so the flag is FALSE in practice; the host-owned 500,000-byte
-// size policy of spec section 12 runs BEFORE dispatch and never truncates and
+// emits this code, so the flag is FALSE in practice; the host-owned 512,000-byte
+// size policy of spec section 12 (as amended 2026-11-28, ROBO-wjgpdpcv) runs
+// BEFORE dispatch and never truncates and
 // parses, so an over-limit body never reaches this binding at all.)
 bool has_implementation_limit(
     const std::vector<robotstxtyandex::Diagnostic>& diagnostics) {
