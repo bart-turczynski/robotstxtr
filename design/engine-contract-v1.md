@@ -503,8 +503,12 @@ out; one given must agree (`"google"`, compared ASCII case-insensitively),
 and `url_normalization` must be left out.
 Anything else aborts with `robotstxtr_reader_conflict`; an unknown id with
 `robotstxtr_invalid_reader`. The `robots_product_token` column keeps the
-caller's token, or the preset's when it was left out; `group_token` is the
-matcher token as the table spells it, `"*"`, or `NA`.
+caller's token, or the reader's when it was left out. `group_token` keeps
+its meaning, the group that decided the row (reader-token-model.md 4.1):
+for a recorded token, its matcher token as the table spells it
+(`"OAI-SearchBot"` for ChatGPT-User, `"Claude-User"` for a caller's
+`"claude-user"`); for any other token, the token as given; `"*"` when no
+group names it; or `NA`.
 
 The group selection uses the contract's profile selection modes (the
 `exact_else_wildcard` / `exact_only` table under "Accepted matcher-profile

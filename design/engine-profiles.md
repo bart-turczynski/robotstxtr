@@ -76,9 +76,9 @@ means `unreachable_local` (§3a; schema revision `2026-11-11.1`, ROBO-jqwukcog).
 
 | `evidence_status` | Trigger | → decision path |
 |---|---|---|
-| `usable_body` | 2xx (excl. 206) within ceiling (`source_kind=fetched`), OR a supplied/local body (`source_kind ∈ {supplied, local}`) | fetched → §4 by `final_http_status`; supplied/local → `use_rules` `[application_choice]`, then §6; under `preset = "claude_user"` a body over 500,000 bytes, supplied, local or a 2xx other than 206, → `disallow_all` `[application_choice]` instead (§5i, §7) |
+| `usable_body` | 2xx (excl. 206) within ceiling (`source_kind=fetched`), OR a supplied/local body (`source_kind ∈ {supplied, local}`) | fetched → §4 by `final_http_status`; supplied/local → `use_rules` `[application_choice]`, then §6; under `reader = "claude"` a body over 500,000 bytes, supplied, local or a 2xx other than 206, → `disallow_all` `[application_choice]` instead (§5i, §7) |
 | `partial` | 206 | policy resolves per §4, but body unusable → `matcher_status = not_evaluated` (ADR-009 §2 row) |
-| `incomplete` | body over ceiling or `termination_reason ∈ {deadline, ceiling}` | never a policy verdict, except a ruleset's §7 reading of a cut 2xx, and under `preset = "claude_user"` a 2xx cut that stored more than 500,000 bytes, or 500,000 at the ceiling, → `disallow_all` with `evidence_status` still `incomplete` (§7); otherwise `policy_status = not_evaluated` |
+| `incomplete` | body over ceiling or `termination_reason ∈ {deadline, ceiling}` | never a policy verdict, except a ruleset's §7 reading of a cut 2xx, and under `reader = "claude"` a 2xx cut that stored more than 500,000 bytes, or 500,000 at the ceiling, → `disallow_all` with `evidence_status` still `incomplete` (§7); otherwise `policy_status = not_evaluated` |
 | `http_status` | final non-2xx status received (4xx/5xx) | §4 by `final_http_status` |
 | `http_protocol_error` | 1xx received, or malformed redirect (`no_location`/`loop`) | §3 terminal-reason handling |
 | `redirect_over_budget` | `terminal_redirect_reason = over_budget` | §3 engine exhaustion rule |
@@ -220,7 +220,7 @@ under the google ruleset cites this section.
   (`design/bing-integration-release-audit.md`; 29 and 28 of 57 accepted tester cells): `bingbot`
   (profile `bingbot-2026-07-23.1`), its own groups else `*` (`exact_else_wildcard`), and `adidxbot`
   (profile `adidxbot-2026-07-23.1`), its own groups only (`exact_only`). The `msnbot` middle tier
-  is contradicted (robotstxt-cpp-bing evidence-inventory row `nc-msnbot`), so `msnbot` is not a
+  is contradicted (robotstxtr backend-evidence-inventory row `nc-msnbot`), so `msnbot` is not a
   recorded profile; any other token is assigned the core's generic mode (`project_behavior`,
   BING-qbleilcu), refused by the core until ROBO-jtsmzesl.
 
@@ -724,11 +724,11 @@ These byte-level limits affect the current policy/matcher decision (not future-v
   `incomplete_evidence`. The bing matcher refuses a body over 2,097,152 bytes
   (`matcher_input_limit_exceeded`), a project safety limit, not Bing's
   (`robotstxtbing-integration-v2-spec.md`).
-- `claude_user` preset (§5i): the Claude API refuses the whole host when robots.txt is over 500,000
+- `claude` reader (§5i): the Claude API refuses the whole host when robots.txt is over 500,000
   bytes, an allow-all file too; 500,000 bytes were fetched and 500,001 refused (observed tier)
   (agent-view-research `access-and-blocklists/claude-blocklist.md`, AGEN-yrhoneml, 2026-11-12;
   observed for 500,001 to 600,051 bytes of plain text, inferred beyond). Since schema `2026-11-28.2`
-  the preset models it: a supplied, local or 2xx-other-than-206 body that stored more than 500,000
+  the claude reader models it: a supplied, local or 2xx-other-than-206 body that stored more than 500,000
   bytes, cut or not, or a 2xx cut at the `max_bytes` ceiling that stored 500,000 bytes (the file is
   longer than the cut), is `disallow_all` / `claude_file_over_500000_bytes` `[application_choice]`
   with source `#agent-presets` and `evidence_status` unchanged (`incomplete` for a cut), every URL
@@ -740,8 +740,8 @@ These byte-level limits affect the current policy/matcher decision (not future-v
   `incomplete_evidence`. Untested: an HTML robots.txt at the line, a file reached through a
   cross-host redirect, and whether Claude counts before or after content decoding (robotstxtr counts
   the stored, decoded body).
-- `chatgpt_user` preset (§5i): ChatGPT-User's own limit is unmeasured (no agent-view record; a probe
-  is tracked as AGEN-rwvxvydy). The preset applies Google's 512,000-byte window, labeled as Google's.
+- `chatgpt` reader (§5i): ChatGPT-User's own limit is unmeasured (no agent-view record; a probe
+  is tracked as AGEN-rwvxvydy). The chatgpt reader applies Google's 512,000-byte window, labeled as Google's.
 - **Over-limit body**: Google parses the ≤-limit prefix. robotstxtr retains the ≤-limit prefix of a 2xx
   (ROBO-ldpahknv; `body_truncated = TRUE`, `termination_reason = ceiling`); the legacy path matches its
   complete lines, cut at 512,000 bytes by default (ROBO-uwveumyp).
@@ -760,8 +760,8 @@ These byte-level limits affect the current policy/matcher decision (not future-v
   `google` below that size, `google` with any other matcher backend (the reading is the google
   matcher's), `rfc9309`, `assumed_rfc9309`, `bing` → `policy_status = not_evaluated`
   (`incomplete_evidence`; a smaller `yandex` cut cannot tell a file of at most 512,000 bytes, which
-  reads its rules, from a larger one), except under `preset = "claude_user"`, where a 2xx cut that stored more
-  than 500,000 bytes, or 500,000 at the ceiling, is `disallow_all` (the `claude_user` bullet above).
+  reads its rules, from a larger one), except under `reader = "claude"`, where a 2xx cut that stored more
+  than 500,000 bytes, or 500,000 at the ceiling, is `disallow_all` (the `claude` reader bullet above).
   A 3xx, an unknown
   status or a status mismatch over the limit is `body_too_large`, nothing stored, `incomplete` under
   every ruleset. A 4xx/5xx over the limit is classified by its status (§4).
