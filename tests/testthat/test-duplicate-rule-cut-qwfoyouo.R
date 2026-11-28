@@ -407,11 +407,16 @@ test_that("the Bing and Yandex matchers keep those groups apart", {
     expect_identical(x$url_decision, c("disallow", "allow"), label = second)
     expect_identical(x$matched_line, c(2L, NA), label = second)
   }
-  # Neither backend evaluates a crawler going by the full cut value.
-  x <- dc_probe("bingbot", "bingbot/2.0", "bingbot/2.0", "bing")
-  expect_identical(x$matcher_status, rep("unsupported_profile", 2L))
-  x <- dc_probe("Yandex", "Yandex 2.0", "Yandex 2.0", "yandex")
-  expect_identical(x$matcher_status, rep("not_evaluated", 2L))
+  # Neither backend evaluates a crawler going by the full cut value: since
+  # ROBO-bqfdoimn such a token is outside the RFC 9309 grammar and refused
+  # as input before either core.
+  for (probe in list(c("bingbot", "bingbot/2.0", "bing"),
+                     c("Yandex", "Yandex 2.0", "yandex"))) {
+    x <- dc_probe(probe[[1L]], probe[[2L]], probe[[2L]], probe[[3L]])
+    expect_identical(x$matcher_status, rep("not_evaluated", 2L))
+    expect_identical(x$reason, rep("input_invalid", 2L))
+    expect_identical(x$error_class, rep("robots_invalid_product_token", 2L))
+  }
 })
 
 # duplicate_rule_diagnostics() timed on its own, best of three
