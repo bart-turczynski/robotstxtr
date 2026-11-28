@@ -322,10 +322,11 @@ site is open (documented); a Yandex tester run of 2026-07-17
 (\code{YDX-zhkgttrw}) showed no size message up to 512,000 bytes, its first
 at 512,001, and every rule still evaluated (tester). robotstxtr takes
 the line from the tester and the outcome from the documentation:
-\code{allow_all} on a fetched body over 512,000 bytes, or a cut that stored
-at least 512,000 bytes; a fetched body of 512,000 bytes or fewer reads
-its rules, a smaller cut stays \code{incomplete_evidence} (the file may or
-may not be over the line), and a supplied body keeps its rules. The
+\code{allow_all} on a fetched body over 512,000 bytes, or a ceiling cut (the
+only cut a fetch makes) that stored at least 512,000 bytes; a fetched 200
+of 512,000 bytes or fewer reads its rules, a smaller cut stays
+\code{incomplete_evidence} (the file may or may not be over the line), and a
+supplied body keeps its rules. The
 tester's rules still evaluated past the line are not modeled. ChatGPT-User:
 unmeasured, so \code{"chatgpt_user"} applies Google's window, labeled as
 Google's (a probe is tracked in agent-view as \code{AGEN-rwvxvydy}).

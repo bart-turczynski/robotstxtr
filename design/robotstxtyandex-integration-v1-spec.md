@@ -655,6 +655,7 @@ The v1 backend is complete only when:
 8. arbitrary rule bytes remain exact through the mandatory raw result
    representation, including the `raw(0)`/`NULL` distinction;
 9. the Yandex 500,000-byte policy bypasses the matcher correctly;
+   Amended 2026-11-28 (ROBO-wjgpdpcv): the uncut Yandex line is 512,000 bytes; see design/engine-profiles.md §7.
 10. schema revision `2026-07-18.2` publishes the exact status, reason,
     error-class, raw-value, and matcher-identity contract;
 11. Google source, behavior, metadata, and legacy APIs remain unchanged;

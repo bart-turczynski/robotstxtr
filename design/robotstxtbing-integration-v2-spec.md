@@ -417,6 +417,7 @@ prefix truncation or fail-open. The Bing fetch/status policy remains
 `documentation_gap` and is unchanged by matcher activation. The Google
 524,288-byte retained-prefix behavior and the Yandex 500,000-byte policy bypass
 remain confined to their own paths.
+Amended 2026-11-28 (ROBO-wjgpdpcv): the uncut Yandex line is 512,000 bytes; see design/engine-profiles.md §7.
 
 ## 13. Vendored source and build contract (BUILD)
 
