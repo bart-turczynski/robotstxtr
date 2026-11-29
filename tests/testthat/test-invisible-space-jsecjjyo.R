@@ -1424,3 +1424,54 @@ test_that("a value Google reads no token from that holds `*` claims nothing", {
   expect_identical(facts$starred,
                    c(TRUE, FALSE, FALSE, TRUE, TRUE, FALSE, TRUE))
 })
+
+# ROBO-vcyuktrf review 2: over Google's 512,000-byte window the `*`-led tail
+# names the `*` group only where a `User-agent: *` line ends inside the
+# window. `iv_pad_to()` puts the first of `post` at byte `start`, padding
+# with 100-byte comment lines after `pre`.
+iv_pad_to <- function(pre, post, start) {
+  head <- iv_lines(pre)
+  need <- start - 1L - nchar(head, "bytes")
+  pad <- character()
+  while (need > 0L) {
+    n <- min(need, 100L)
+    if (n < 3L) {
+      pad[[length(pad)]] <- paste0(pad[[length(pad)]], strrep("x", n))
+      need <- 0L
+    } else {
+      pad <- c(pad, paste0("#", strrep("x", n - 2L)))
+      need <- need - n
+    }
+  }
+  paste0(head, iv_lines(pad), iv_lines(post))
+}
+
+test_that("over the window the `*`-led tail needs a `*` line Google reads", {
+  pre <- c("User-agent: *bot", "Disallow: /x", "")
+  star <- c("User-agent: *", "Disallow: /y")
+  none <- paste0(iv_star, "a crawler that no group names by its token or its ",
+                 "parent's gets no rules.")
+  # The only `*` group lies past the window: ZzBot gets no rules.
+  body <- iv_pad_to(pre, star, 512010L)
+  expect_identical(nchar(body, "bytes"), 512036L)
+  for (path in c("/x", "/y")) {
+    expect_identical(iv_google(body, "ZzBot", path), "allow NA", label = path)
+  }
+  row <- iv_cut(body)
+  expect_identical(row$line, 1L)
+  expect_identical(row$message, none)
+  # The `*` group's lines ending by byte 512,000 are read: ZzBot gets it.
+  body <- iv_pad_to(pre, star, 512000L - 25L)
+  expect_gt(nchar(body, "bytes"), 512000L)
+  expect_identical(iv_google(body, "ZzBot", "/y"), "disallow 5125")
+  expect_identical(iv_cut(body)$message, paste0(
+    iv_star, "a crawler that no group names by its token or its parent's ",
+    "gets the other `User-agent: *` group, except Google's crawlers that ",
+    "ignore `*` (AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google ",
+    "and APIs-Google)."
+  ))
+  # One byte later the `*` line ends at byte 512,001: not read.
+  body <- iv_pad_to(pre, star, 512000L - 11L)
+  expect_identical(iv_google(body, "ZzBot", "/y"), "allow NA")
+  expect_identical(iv_cut(body)$message, none)
+})

@@ -2286,9 +2286,17 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # or none (ROBO-zvhrayhx); the row states the effect and is a warning
   # only when a Google crawler reads the cut (ROBO-txnzyugl).
   agents <- groups$agents
+  # A `*` group Google reads (ROBO-vcyuktrf): in a body over its 512,000
+  # bytes, only one whose `User-agent: *` line ends inside them, for the
+  # rows' sentences on where a crawler no group names goes.
+  global_read <- has_global_group &&
+    (stored_size <= 512000L ||
+       any(validation_line_last_byte(bytes, agents$line[agents$global]) <=
+             512000L))
   found <- user_agent_cut_rows(agents, has_global_group,
                                groups$groups$group[groups$groups$global],
-                               stored_size > 512000L)
+                               stored_size > 512000L,
+                               global_read = global_read)
   if (nrow(found) > 0L) {
     add_chunk(
       found$line, found$severity, found$code, found$directive,
@@ -2308,7 +2316,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
         hidden, groups, has_global_group,
         joined_found$line[joined_found$code ==
                             "user_agent_joined_across_directive"],
-        body_truncated, stored_size > 512000L
+        body_truncated, stored_size > 512000L, global_read = global_read
       )
     )
   }
@@ -3412,8 +3420,11 @@ validation_google_tokens <- function() {
 # carries the cut (ROBO-bkzqgvai). `over_window`: the body is over Google's
 # 512,000 bytes, so a User-agent line may lie past what Google reads; the
 # rows then count no other line as reaching or taking a crawler.
+# `global_read`: a `User-agent: *` line ends inside what Google reads, so the
+# `*`-led tail may send a crawler no group names to the `*` group.
 user_agent_cut_rows <- function(agents, has_global, global_groups,
-                                over_window = FALSE) {
+                                over_window = FALSE,
+                                global_read = has_global) {
   all_agents <- agents
   agents <- agents[agents$cut & !agents$hidden, , drop = FALSE]
   if (nrow(agents) == 0L) {
@@ -3496,8 +3507,9 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
   # A crawler whose parent token a group names gets that group, and a
   # crawler that ignores `*` gets no rules where no group names it
   # (ROBO-vcyuktrf): the exception counts every group's lines, as a crawler
-  # some group names is not one the tail speaks of.
-  star_tail <- if (has_global) {
+  # some group names is not one the tail speaks of. Past Google's 512,000
+  # bytes a `*` group is not read, so it takes no crawler (`global_read`).
+  star_tail <- if (global_read) {
     file_wide <- all_agents
     file_wide$group <- rep(0L, nrow(file_wide))
     unnamed <- user_agent_cut_ignore_star(0L, file_wide, over_window)
@@ -11345,9 +11357,11 @@ directive_in_value_rows <- function(parsed, raw_lines, bytes = NULL) {
 # user_agent_joined_across_directive rows. In a body over 512,000 bytes
 # (`big`), past what Google reads, the effect on the lines after it is left
 # out. Each group's rule lines are rendered once and every lookup is built
-# once, so the cost is linear.
+# once, so the cost is linear. `global_read`, as user_agent_cut_rows() takes
+# it: the `*` fallback is stated only for a `*` group Google reads.
 directive_in_value_messages <- function(found, groups, has_global, joined,
-                                        truncated, big) {
+                                        truncated, big,
+                                        global_read = has_global) {
   agents <- groups$agents
   lost <- ifelse(
     found$label %in% c("Allow", "Disallow"),
@@ -11386,13 +11400,18 @@ directive_in_value_messages <- function(found, groups, has_global, joined,
     rule_text[[g]] <- if (length(lines) > 0L) joined_rule_lines(lines) else ""
   }
   # A text before the key that is a token: the first line of the same group
-  # whose token Google reads as it, in any ASCII case, or NA.
+  # whose token Google reads as it, in any ASCII case, or NA. In a body over
+  # 512,000 bytes (`big`) that line may lie past what Google reads, so none
+  # is counted, as user_agent_cut_rows() counts none.
   word <- found$word
   names_word <- rep(NA_integer_, nrow(found))
-  names_word[is_agent] <- agents$line[match(
-    paste(agents$group[a[is_agent]], ascii_lower(word[is_agent]), sep = "\n"),
-    paste(agents$group, agents$key, sep = "\n")
-  )]
+  if (!big) {
+    names_word[is_agent] <- agents$line[match(
+      paste(agents$group[a[is_agent]], ascii_lower(word[is_agent]),
+            sep = "\n"),
+      paste(agents$group, agents$key, sep = "\n")
+    )]
+  }
   lookalikes <- character(nrow(found))
   lookalikes[is_agent] <- user_agent_lookalike_notes(agents$value[a[is_agent]])
   # The user_agent_cut row's Google crawler effect, read on the text before
@@ -11421,17 +11440,19 @@ directive_in_value_messages <- function(found, groups, has_global, joined,
   # The Google crawler the text before the key names (ROBO-vcyuktrf): one
   # that ignores `*` gets no rules unless a group names it, and one with a
   # parent token gets the group naming its parent before `*`, this group
-  # included (the line of it naming the parent, or NA).
+  # included (the line of it naming the parent, or NA; NA for every row when
+  # `big`, as for `names_word`).
   crawlers <- google_crawler_tokens_v1()
   row <- match(ascii_lower(word), ascii_lower(crawlers$crawler_token))
   exact_only <- !is.na(row) & crawlers$group_selection[row] == "exact_only"
   parent <- ascii_lower(crawlers$parent_token[row])
   names_parent <- rep(NA_integer_, nrow(found))
-  names_parent[is_agent] <- agents$line[match(
-    paste(agents$group[a[is_agent]], parent[is_agent], sep = "\n"),
-    paste(agents$group, agents$key, sep = "\n")
-  )]
-  names_parent[is.na(parent)] <- NA_integer_
+  if (!big) {
+    names_parent[is_agent] <- agents$line[match(
+      paste(agents$group[a[is_agent]], parent[is_agent], sep = "\n"),
+      paste(agents$group, agents$key, sep = "\n")
+    )]
+  }
   stars <- tabulate(agents$group[agents$global], n_groups)
   # By line, so each lookup costs the same.
   is_joined <- logical(max(c(0L, agents$line, joined)))
@@ -11474,8 +11495,12 @@ directive_in_value_messages <- function(found, groups, has_global, joined,
               paste0("still gets this group from Google's matcher, since ",
                      "the group also names `User-agent: *`.",
                      excepted[[agents$group[[j]]]])
-            } else if (has_global) {
+            } else if (global_read) {
               "gets the `User-agent: *` group from Google's matcher."
+            } else if (has_global) {
+              paste0("gets no rules from Google's matcher: no ",
+                     "`User-agent: *` line ends inside the first 512,000 ",
+                     "bytes, all Google reads.")
             } else {
               paste0("gets no rules from Google's matcher: the file has no ",
                      "`User-agent: *` group.")
@@ -11572,6 +11597,17 @@ split_validation_lines <- function(bytes) {
     lines[[length(lines) + 1L]] <- bytes[start:n]
   }
   lines
+}
+
+# The body byte (counted from 1) at which each of `lines` ends, its line
+# ending left out, with lines split as split_validation_lines() splits them:
+# at LF, CR LF or a lone CR. A line with no ending ends at the last byte.
+validation_line_last_byte <- function(bytes, lines) {
+  n <- length(bytes)
+  lf <- bytes == as.raw(0x0a)
+  cr <- bytes == as.raw(0x0d)
+  ending <- which(cr | (lf & !c(FALSE, cr[-n])))
+  ifelse(lines <= length(ending), ending[lines] - 1L, n)
 }
 
 validation_raw_slice <- function(bytes, first, last) {
