@@ -31,8 +31,11 @@
 #' (`BÜCHER.example` and `bücher.example` both give `xn--bcher-kva.example`),
 #' and ideographic full stops separate labels. Deviation characters (`ß`,
 #' `ς`, ZWJ, ZWNJ) are kept, as IDNA2008 keeps them, rather than mapped as
-#' IDNA2003 (RFC 3490) did. A host UTS #46 rejects is invalid input. ASCII
-#' hosts are only lower-cased, and the URL itself is parsed as before.
+#' IDNA2003 (RFC 3490) did. A host UTS #46 rejects is invalid input, and so,
+#' as in the WHATWG URL Standard's forbidden-domain-code-point check, is a
+#' mapped host holding a URL delimiter, space or control character (a
+#' fullwidth `／`, `＠` or `：` does not split the host). ASCII hosts are only
+#' lower-cased, and the URL itself is parsed as before.
 #'
 #' A URL whose fetch-origin cannot be constructed (missing, empty, malformed, or
 #' non-HTTP(S)) is invalid: it never triggers an HTTP request and appears in

@@ -94,6 +94,12 @@ robots_origin <- function(url) {
 #   `r3---sn-` style labels keep working.
 # - A host UTS #46 rejects is NA, invalid input. There is no fallback to the
 #   punycode of the host as written.
+# - Without STD3 rules UTS #46 maps the fullwidth delimiters (U+FF20 `@`,
+#   U+FF0F `/`, U+FF1A `:`, U+FF03 `#`, U+FF1F `?`, U+FF05 `%`, U+FF3C `\`,
+#   U+FF3B `[`, U+FF3D `]`) and NBSP to their ASCII forms, which would split
+#   the origin key (`evil.com` U+FF0F `good.com` keying as
+#   `evil.com/good.com`). A folded host holding a forbidden domain code point
+#   is NA, as the WHATWG URL Standard's host parser rejects it.
 #
 # Only the host is folded: the URL parse is rurl's default, with no
 # `url_standard`, exactly as before.
@@ -122,6 +128,11 @@ robots_host_fold <- function(url, host) {
   )
   if (!is.character(folded) || length(folded) != 1L || is.na(folded) ||
         !nzchar(folded)) {
+    return(NA_character_)
+  }
+  # WHATWG's forbidden domain code points: C0 controls, space, `#`, `%`, `/`,
+  # `:`, `<`, `>`, `?`, `@`, `[`, `\`, `]`, `^`, `|` and DEL.
+  if (grepl("[\\x01-\\x20#%/:<>?@\\[\\\\\\]^|\\x7F]", folded, perl = TRUE)) {
     return(NA_character_)
   }
   folded

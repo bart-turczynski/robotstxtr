@@ -127,6 +127,43 @@ test_that("a host UTS #46 rejects is invalid input, with no fallback", {
   )
 })
 
+test_that("a folded host holding a URL delimiter is invalid input", {
+  # Without STD3 rules UTS #46 maps a fullwidth delimiter or NBSP to its
+  # ASCII form; WHATWG's forbidden-domain-code-point check refuses the host.
+  witnesses <- c(
+    "https://evil.com／good.com/x",
+    "https://example.com：8080/x",
+    "https://user＠evil.com/x",
+    "https://%EF%BC%8F.example/x",
+    "https://evil.com%EF%BC%8Fgood.com/x",
+    "https://example.com%EF%BC%9A8080/x",
+    "https://user%EF%BC%A0evil.com/x"
+  )
+  delimiters <- c(
+    "＠", "／", "：", "＃", "？", "％", "＼",
+    "［", "］", " "
+  )
+  urls <- c(
+    witnesses,
+    paste0("https://a", delimiters, "b.example/x"),
+    paste0("https://bücher", delimiters, "x.example/x")
+  )
+  for (url in urls) {
+    expect_identical(robots_origin(url), NA_character_, info = url)
+    expect_identical(destination_origin(url), NA_character_, info = url)
+    expect_null(redirect_url_parts(url), info = url)
+  }
+})
+
+test_that("a fullwidth delimiter never reaches a fetch", {
+  origin_no_fetch()
+  x <- robots_fetch(c(
+    "https://evil.com／good.com/x",
+    "https://user＠evil.com/x"
+  ))
+  expect_identical(x$map$fetch_outcome, c("input_invalid", "input_invalid"))
+})
+
 test_that("a Turkish locale does not change the fold", {
   old <- Sys.getlocale("LC_CTYPE")
   on.exit(Sys.setlocale("LC_CTYPE", old), add = TRUE)
