@@ -479,7 +479,11 @@ agent_preset_url_steps_v1 <- function(preset) {
 #   inferred            a measured token's row whose deciding case no probe
 #                       covered, read by Google's rule (ROBO-wnctbqcu,
 #                       reader_deciding_case_v1()). Appended last, so the
-#                       published order of the others does not move.
+#                       published order of the others does not move. It
+#                       shares its word, not its meaning, with the
+#                       behaviors' `inferred` evidence tier: there a
+#                       behavior deduced from verdicts, here one results
+#                       row whose deciding case no probe covered.
 engine_group_selection_provenances_v1 <- function() {
   c(
     "documented", "tester_observed", "observed", "assumed",
@@ -755,32 +759,42 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
 
 # The `User-agent` lines of a body as the google matcher reads them: its
 # 512,000-byte window, each line cut at its first NUL, through Google's own
-# parser. `global` is TRUE when a line opens a `*` group, and `tokens` are
-# the lowercased product tokens the other lines name, as
-# RobotsMatcher::HandleUserAgent() reads them (src/robots.cc): `*` alone or
-# before a space is global, any other value names its leading run of ASCII
-# letters, `-` and `_`, and a value with no such run names nothing.
-google_body_agents_v1 <- function(body) {
+# parser. `global` is TRUE when a `*` line sits in a group that names none
+# of `own` (lowercased tokens): a `*` stacked with one of them opens no `*`
+# group of its own, since the matcher files that group's rules under the
+# specific agent. `tokens` are the lowercased product tokens the other lines
+# name. Both read the lines as RobotsMatcher::HandleUserAgent() does
+# (src/robots.cc): `*` alone or before a space is global, any other value
+# names its leading run of ASCII letters, `-` and `_`, a value with no such
+# run names nothing, and an Allow or Disallow line after a group's agents
+# ends that group's agent list.
+google_body_agents_v1 <- function(body, own = character()) {
   limit <- 512000L
   if (length(body) > limit) {
     lines <- complete_lines_prefix(body[seq_len(limit + 1L)])
     body <- lines[seq_len(min(length(lines), limit))]
   }
   parsed <- robotstxtr_validation_parse_(nul_line_end_bytes(body))
-  values <- parsed$value[parsed$type == "user-agent"]
-  space <- as.raw(c(0x20, 0x09, 0x0a, 0x0b, 0x0c, 0x0d))
-  name <- as.raw(c(0x2d, 0x5f, 0x41:0x5a, 0x61:0x7a))
-  global <- logical(length(values))
-  tokens <- character(length(values))
-  for (k in seq_along(values)) {
-    bytes <- charToRaw(values[[k]])
-    global[[k]] <- length(bytes) >= 1L && bytes[[1L]] == as.raw(0x2a) &&
-      (length(bytes) == 1L || bytes[[2L]] %in% space)
-    run <- match(FALSE, bytes %in% name, nomatch = length(bytes) + 1L) - 1L
-    tokens[[k]] <- ascii_lower(rawToChar(bytes[seq_len(run)]))
-  }
-  named <- tokens[!global & nzchar(tokens)]
-  list(global = any(global), tokens = unique(named))
+  type <- parsed$type[parsed$type %in% c("user-agent", "allow", "disallow")]
+  value <- parsed$value[parsed$type %in% c("user-agent", "allow", "disallow")]
+  # A rule line before the first agent line is ignored, as the matcher does.
+  start <- match("user-agent", type, nomatch = length(type) + 1L)
+  keep <- seq_along(type) >= start
+  type <- type[keep]
+  value <- value[keep]
+  agent <- type == "user-agent"
+  group <- cumsum(agent & c(TRUE, !agent[-length(agent)]))[agent]
+  values <- value[agent]
+  global <- grepl("^\\*([ \t\n\v\f\r]|$)", values, perl = TRUE,
+                  useBytes = TRUE)
+  tokens <- ascii_lower(sub("^([A-Za-z_-]*)[\\s\\S]*$", "\\1", values,
+                            perl = TRUE, useBytes = TRUE))
+  named <- !global & nzchar(tokens)
+  stacked <- unique(group[named & tokens %in% own])
+  list(
+    global = any(global & !group %in% stacked),
+    tokens = unique(tokens[named])
+  )
 }
 
 # The deciding case's tier on the measured token's rows (ROBO-wnctbqcu,
@@ -794,13 +808,17 @@ google_body_agents_v1 <- function(body) {
 #   claude, Claude-User: its own group disallowing, or allowing in a file
 #   with no `*` group, and `*` in a file naming no other token are observed
 #   (2026-10-31, 2026-11-08, 2026-11-16). Its own group allowing beside a
-#   `*` group (its own group overrides `*`) and `*` beside a group naming
-#   another token (that group does not bind it) are inferred.
+#   `*` group (its own group overrides `*`; a `*` stacked in its own group
+#   opens no `*` group) and `*` beside a group naming another token (that
+#   group does not bind it) are inferred.
 #
 #   chatgpt, ChatGPT-User: an OAI-SearchBot group, and no such group in a
 #   file naming only ChatGPT-User, GPTBot or `*`, are observed
 #   (AGEN-anxylhbt). No OAI-SearchBot group, beside a group naming any other
 #   token, is inferred.
+#
+#   Any other agent reader keeps its pair's tier until its own cases are
+#   spelled out here.
 reader_deciding_case_v1 <- function(selection, reader, tokens, rows,
                                     matcher_status, url_decision,
                                     group_token, bodies, body_ids) {
@@ -808,8 +826,7 @@ reader_deciding_case_v1 <- function(selection, reader, tokens, rows,
     return(selection)
   }
   measured <- ascii_lower(agent_preset_measured_token_v1(reader))
-  decided <- matcher_status[rows] == "evaluated" &
-    ascii_lower(tokens[rows]) == measured
+  decided <- ascii_lower(tokens[rows]) == measured
   rows <- rows[decided]
   if (length(rows) == 0L) {
     return(selection)
@@ -820,7 +837,7 @@ reader_deciding_case_v1 <- function(selection, reader, tokens, rows,
   for (k in seq_along(rows)) {
     id <- as.character(body_ids[[k]])
     if (is.null(facts[[id]])) {
-      facts[[id]] <- google_body_agents_v1(bodies[[k]])
+      facts[[id]] <- google_body_agents_v1(bodies[[k]], measured)
     }
   }
   fact <- facts[as.character(body_ids)]
@@ -834,8 +851,10 @@ reader_deciding_case_v1 <- function(selection, reader, tokens, rows,
     own <- !is.na(group) & group == measured
     (own & url_decision[rows] == "allow" & has_star) |
       (!is.na(group) & group == "*" & names_other(measured))
+  } else if (identical(reader, "chatgpt")) {
+    is.na(group) & names_other(c("chatgpt-user", "gptbot"))
   } else {
-    is.na(group) & names_other(c("chatgpt-user", "gptbot", "oai-searchbot"))
+    rep(FALSE, length(rows))
   }
   rows <- rows[inferred]
   if (length(rows) == 0L) {
@@ -1795,7 +1814,9 @@ engine_policy_table_v1 <- function() {
 #' `group_selection_provenance`: `documented`, `tester_observed`,
 #' `observed`, `assumed`, `application_choice`, `project_behavior` and,
 #' since schema revision `2026-11-29.1`, `inferred` (a measured token's row
-#' whose deciding case no probe covered). The `group_selection` table keeps
+#' whose deciding case no probe covered; not the `evidence_tiers` value of
+#' that name, which labels a behavior deduced from verdicts). The
+#' `group_selection` table keeps
 #' each measured token's recorded tier: a result row's own tier follows the
 #' case that decided it.
 #'
@@ -3540,9 +3561,13 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' read from Google's parse of the body: `observed` where agent-view's
 #' probes covered that case, and `inferred` (Google's rule, with a note
 #' saying what was measured) for Claude-User's own group allowing beside a
-#' `*` group, `*` deciding beside a group naming another token, and
+#' `*` group of its own (a `*` stacked in Claude-User's group does not
+#' count), `*` deciding beside a group naming another token, and
 #' ChatGPT-User with no `OAI-SearchBot` group beside a group naming a token
 #' other than ChatGPT-User or GPTBot. Every other row keeps its pair's tier.
+#' This `inferred` is not the `inferred` `evidence_tier` of the `behaviors`
+#' table: that one labels a behavior deduced from verdicts, this one a row
+#' whose deciding case no probe covered.
 #'
 #' The `"chatgpt"` and `"claude"` readers are the presets of schema
 #' revisions `2026-11-28.1` and `2026-11-28.2` (`"chatgpt_user"` and

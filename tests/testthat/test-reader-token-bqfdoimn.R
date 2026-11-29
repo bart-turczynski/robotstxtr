@@ -797,6 +797,13 @@ deciding_bodies <- list(
   ),
   star = "User-agent: *\nDisallow: /b\n",
   own = "User-agent: Claude-User\nDisallow: /a\n",
+  # A `*` stacked in Claude-User's group opens no `*` group; stacked with
+  # another crawler it does.
+  own_stacked_star = "User-agent: Claude-User\nUser-agent: *\nDisallow: /a\n",
+  own_sibling_star = paste0(
+    "User-agent: Claude-User\nDisallow: /a\n\n",
+    "User-agent: ClaudeBot\nUser-agent: *\nDisallow: /b\n"
+  ),
   empty = "",
   bom = "\xef\xbb\xbfUser-agent: ClaudeBot\nDisallow: /\n",
   oai = "User-agent: OAI-SearchBot\nDisallow: /\n",
@@ -842,6 +849,9 @@ deciding_cases <- utils::read.csv(text = paste(
   "claude,,star,/b,disallow,*,observed",
   "claude,,own,/c,allow,Claude-User,observed",
   "claude,,own,/a,disallow,Claude-User,observed",
+  "claude,,own_stacked_star,/x,allow,Claude-User,observed",
+  "claude,,own_stacked_star,/a,disallow,Claude-User,observed",
+  "claude,,own_sibling_star,/x,allow,Claude-User,inferred",
   "claude,,empty,/x,allow,*,observed",
   "claude,,bom,/x,allow,*,inferred",
   "claude,claude-user,sibling,/x,allow,*,inferred",
@@ -953,12 +963,23 @@ test_that("the structural scan reads Google's `*` rule and parses once", {
   expect_true(agents$global)
   expect_identical(agents$tokens, c("claudebot", "claude-user"))
   expect_false(google_body_agents_v1(charToRaw("User-agent: *bot\n"))$global)
+  # A `*` stacked with one of `own` opens no `*` group; a rule line before
+  # the first agent line starts no group.
+  stacked <- charToRaw(
+    "Disallow: /q\nUser-agent: Claude-User\nUser-agent: *\nDisallow: /a\n"
+  )
+  expect_true(google_body_agents_v1(stacked)$global)
+  expect_false(google_body_agents_v1(stacked, "claude-user")$global)
+  apart <- charToRaw(paste0(
+    "User-agent: Claude-User\nDisallow: /a\nUser-agent: *\nAllow: /\n"
+  ))
+  expect_true(google_body_agents_v1(apart, "claude-user")$global)
   seen <- new.env()
   seen$calls <- 0L
   real <- google_body_agents_v1
-  local_mocked_bindings(google_body_agents_v1 = function(body) {
+  local_mocked_bindings(google_body_agents_v1 = function(body, ...) {
     seen$calls <- seen$calls + 1L
-    real(body)
+    real(body, ...)
   })
   robots_evaluate_text_v1(
     deciding_bodies$sibling, paste0("https://example.com/", 1:5),
@@ -967,6 +988,28 @@ test_that("the structural scan reads Google's `*` rule and parses once", {
   expect_identical(seen$calls, 1L)
 })
 
+test_that("a chatgpt row the matcher never read keeps the pair's tier", {
+  # Both hosts serve the same body naming OAI-AdsBot. The 200 is read and
+  # decided by Google's rule (inferred); the 404 is a documentation gap the
+  # matcher never reads, so its tier stays the pair's, beside it in one call.
+  local_fake_ssrfr(function(req) {
+    code <- if (grepl("^http://read\\.", req$url)) 200L else 404L
+    fake_response(code, body = deciding_bodies$ads)
+  })
+  r <- robots_evaluate_url_v1(
+    c("http://read.test/x", "http://gap.test/x"), reader = "chatgpt",
+    fetch_user_agent = "reader-test/1.0"
+  )$results
+  expect_identical(r$matcher_status, c("evaluated", "not_evaluated"))
+  expect_identical(r$policy_status, c("evaluated", "documentation_gap"))
+  expect_true(all(is.na(r$group_token)))
+  expect_identical(r$group_selection_provenance, c("inferred", "observed"))
+  expect_identical(
+    r$group_note, c(spec_note(c("N1", "N8")), spec_note("N1"))
+  )
+})
+
+# A control, not a proof: a refused row never reaches the matcher rows.
 test_that("a claude size refusal keeps the pair's tier", {
   head <- "User-agent: ClaudeBot\nDisallow: /\n"
   body <- paste0(head, strrep("#", 500001L - nchar(head, type = "bytes")))
