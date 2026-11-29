@@ -26,7 +26,8 @@ target side, on all three engines (the owner's symmetry rule of 2026-11-19).
   warnings (ROBO-wrlaufai, ROBO-ovgfyowt), and a stray `%` (ROBO-rswdwrnp, commit cb4221d).
 - **Added 2026-11-29 (ROBO-qktwitkk):** [per-reader target handling for 0.4.0](#per-reader-target-handling-for-040-robo-qktwitkk),
   the cases the `bing`, `yandex`, `claude` and `chatgpt` readers act on, with each channel's
-  reading and its tier, from evidence already collected.
+  reading and its tier, from evidence already collected. Its crawler cells read `not yet observed
+  (crawler)`.
 
 ## Evidence labels
 
@@ -334,7 +335,7 @@ three engines, is `not tested: ROBO-oxfpgdrx`.
 | Spelling | Google | Bing | Yandex |
 |---|---|---|---|
 | Raw Latin-1 range (r1, r2) | INFERRED: rule escaped, target as given. TESTED: raw target matches nothing under none and rfc3986; whatwg matches both rules. Tester: not testable. | TESTED: raw target matches the raw rule only; whatwg flips both rows. OBSERVED B3: raw rule matches nothing (r1 ours `D` under none, rfc3986 disagrees; whatwg agrees); raw target not escaped (r2 `A` agrees under none, rfc3986). | TESTED: as Bing. OBSERVED Y4: raw rule matches nothing (r1 disagrees under none, rfc3986); the tester escapes a raw target in upper case (r2 prohibited, ours `A` disagrees under none, rfc3986; whatwg agrees on r1 and r2). |
-| Combining mark (c1 to c3) | TESTED: as raw Latin-1; no NFC (c3). Tester: not testable. | TESTED: as raw Latin-1; no NFC. Tester: not tested: BING-snztgvmf. | TESTED: as Bing. Tester: not tested: YDX-vakiowhn. |
+| Combining mark (c1 to c3) | TESTED: as raw Latin-1; no NFC (c3). Tester: not testable. | TESTED: as raw Latin-1; no NFC. Tester: not tested: BING-snztgvmf. Superseded for c1 by the served-file Tester reading of 2026-11-27 (U+0301 ignored): see [per-reader target handling](#per-reader-target-handling-for-040-robo-qktwitkk). | TESTED: as Bing. Tester: not tested: YDX-vakiowhn. |
 | Cyrillic (y1, y2) | TESTED: y1 as r1, y2 `D:5` in every mode. Tester: not testable. | TESTED: y1 `D:5` under none and rfc3986, y2 `A`. Tester: not tested: BING-snztgvmf. | TESTED: as Bing. OBSERVED Y4 (`каталог`): raw rule matches neither target (y1 disagrees under none, rfc3986; y2 agrees). |
 | CJK (j1, j2) | TESTED: as Cyrillic. Tester: not testable. | TESTED: as Cyrillic. Tester: not tested: BING-snztgvmf. | TESTED: as Cyrillic. Tester: not tested: YDX-vakiowhn. |
 | Upper-case escape of non-ASCII (r3, r4) | TESTED: matches both rules (r3, r4 `D`). Tester: not testable. | TESTED: r3 `A`, r4 `D:3`. OBSERVED B3 controls: both agree. | TESTED: as Bing. OBSERVED Y4 control: both agree. |
@@ -390,10 +391,12 @@ The three evidence labels above, with OBSERVED qualified by channel:
   tool fetched `/c/000/` while reporting it blocked, so its verdict is a robots evaluation, not a
   crawler abstaining.
 - **OBSERVED (edge log, agent-view probe)**: an AI fetcher's own request as the origin's edge log
-  recorded it. These are the `observed` rows of `agent_preset_behaviors_v1()`, with their
-  agent-view-research record and date.
-- **INFERRED** and **TESTED**: as above. Every TESTED cell in this section comes from a run on
-  2026-11-29 at robotstxtr 1ec2c57 (see [the local run](#the-local-run-tested-2026-11-29)).
+  recorded it. The rows the cells cite (claude `uppercase_escapes`, `strip_trailing_slash`,
+  `encode_query_slash`; chatgpt `query_slash`) are edge-log rows of
+  `agent_preset_behaviors_v1()`, each with its agent-view-research record and date. Not every
+  `observed` row there is an edge-log reading.
+- **INFERRED** and **TESTED**: as above. Each TESTED cell's run (date and commit) is given in
+  [the cases](#the-cases) and [the local runs](#the-local-runs-tested).
 - **not yet observed (crawler)**: no crawler request is on record for that cell (ROBO-oxfpgdrx,
   [PARKED]; ROBO-bbcybzqz).
 
@@ -408,16 +411,29 @@ From `engine_reader_table_v1()` and `agent_preset_url_steps_v1()`:
 | `claude` | google | `uppercase_escapes`, `strip_trailing_slash`, `encode_query_slash` | edge log (Claude-User, Claude API `web_fetch`) |
 | `chatgpt` | google | `uppercase_escapes` | edge log (ChatGPT-User, OpenAI Responses API `web_search`) |
 
-Under the `claude` and `chatgpt` readers, every other byte class is left as given and named in
-`url_preprocessing_note` as unmeasured, because the agent-view probes for it (AGEN-hdmtqpwx,
-AGEN-hsvkltop) have not run.
+Under the `claude` and `chatgpt` readers, everything else is left as given. Only a fixed list of
+byte classes is named as unmeasured in `url_preprocessing_note` (`agent_unmeasured_v1()`; "a byte
+class not listed gets no note"): q2's `'` and t1's `~` pass with no note (TESTED, run B). Of the
+listed classes, only raw non-ASCII and a raw space (AGEN-hdmtqpwx) and dot segments, plain or
+`%2e` (AGEN-hsvkltop) have a planned probe, not yet run. The rest, among them a backslash, a
+control byte and an encoded `/` in the path, have source `none` in `agent_preset_behaviors_v1()`:
+no probe is planned.
 
 ### The cases
 
 In each cell, `→` gives the form the matcher read and the decision: `D:n` means disallowed by
-line n of the matrix body, `A` means allowed. Lines 22 to 25 are the local run's added rules.
-Matrix row ids are given in brackets. The bing and yandex TESTED results are those of the matrix's
-`none` and `rfc3986` columns.
+line n of the matrix body, `A` means allowed. Lines 22 to 25 are the local runs' added rules.
+Matrix row ids are given in brackets. Where each TESTED cell comes from:
+
+- bing and yandex on a matrix row (r, c, y, j, h, s, t, w, d, b, q, i): the matrix's `none`,
+  `rfc3986` and `whatwg` columns, generated 2026-11-23 at 4598ada. Run B reproduced all 198 of
+  those decisions for the 33 matrix rows it carries.
+- bing and yandex on x1 to x8, and the second (Bing sweep) body: run A, then run B.
+- `claude` and `chatgpt`, every row: run A, then run B, which repeated each of run A's cells.
+- x9 (literal dot segment) and x10 (empty path), on every reader: run B only.
+
+Run A is 2026-11-29 at 1ec2c57; run B is 2026-11-29 at b05cb6d, whose package code is 1ec2c57's
+(see [the local runs](#the-local-runs-tested)).
 
 | Case | `bing` | `yandex` | `claude` | `chatgpt` | Crawler (`bing`, `yandex`) |
 |---|---|---|---|---|---|
@@ -425,10 +441,10 @@ Matrix row ids are given in brackets. The bing and yandex TESTED results are tho
 | Raw combining mark, Cyrillic, CJK (c1, c3, y1, j1) | TESTED: as r1 (c1 `D:4`, y1 `D:5`, j1 `D:6`); no NFC (c3 `A`). OBSERVED (tester, served), BING-snztgvmf 2026-11-27: 106 of 112 combining marks honored, but u-0301, the mark in c1, is one of the six ignored; the boundary units U+0100, U+017F, U+0370, U+0410 and U+1F600 are honored. CJK: not tested: BING-snztgvmf. | TESTED: as `bing`. OBSERVED (tester, submitted) Y4 (`каталог`): a raw rule matches neither target (y1; ours `D:5`). c1, j1: not tested: YDX-vakiowhn. | TESTED: left as given → `A` (c1, y1, j1); the escaped forms decide `D` (c2 `D:4`, y2 `D:5`, j2 `D:6`). Unmeasured, as above. | TESTED: as `claude`. Unmeasured, as above. | not yet observed (crawler): ROBO-oxfpgdrx. |
 | Escape case of non-ASCII: upper, lower, mixed (r3 to r8) | TESTED: as given; r4 `D:3`; r3 and r5 to r8 `A`. OBSERVED (tester, submitted) B3 controls: r3 and r4 agree; a `%C3%A9` rule does not match `%c3%a9` (r6 agrees). Mixed case: not tested: BING-mabpuxza. | TESTED: as `bing`. OBSERVED (tester, submitted) Y4 control: a `%C3%A9` rule prohibits `%c3%a9` (r6; ours `A`). INFERRED from Y7: r8 would be prohibited (ours `A`). | TESTED: `uppercase_escapes` → `%C3%A9`: r5 and r7 `D:2`, r6 and r8 `D:3`; r3 `D:2`. OBSERVED (edge log, agent-view probe), 2026-11-26: "`%3cb` arrives as `%3Cb`" (diag-pctcase; agent-view-research:access-and-blocklists/claude-blocklist.md). | TESTED: the same forms and decisions as `claude`. INFERRED, 2026-11-26: "from one verdict (r103-esc1-lo, the one raw miss of 37/38); the request was not seen" (agent-view-research:converters/openai.md). | not yet observed (crawler): ROBO-oxfpgdrx. |
 | ASCII escape case (h1 to h4), lower-case `%2f` (s4) | TESTED: the rule's escape is upper-cased and the target is used as given: h2 and h4 `D`; h1, h3 and s4 `A`. OBSERVED rule side (class 11, `body-sr2-bingbot-hexcase-*`; this repository does not record the tester channel): agrees. Target side: not tested: BING-mabpuxza. | TESTED: compared as written: h2 and h3 `D`; h1, h4 and s4 `A`. OBSERVED (tester, submitted) Y7: h1 prohibited (ours `A`), h3 allowed (ours `D:8`), h2 and h4 agree; a `%2F` rule prohibits `%2f` (s4; ours `A`). | TESTED: upper-cased → h1 `/h/a%3Cb` `D:7`, h3 `/l/a%3Cb` `D:8`, s4 `/s/a%2Fb` `D:9`. OBSERVED (edge log), as above: diag-pctcase is this case. | TESTED: as `claude`. INFERRED, as above. | not yet observed (crawler): ROBO-oxfpgdrx. |
-| `%2F` and `%7E` in the path (s1 to s3, t1 to t4) | TESTED: never decoded, in no mode; only s1 and t1 `D`. Tester: not tested: BING-mabpuxza. | TESTED: as `bing`. OBSERVED (tester, submitted) Y7 control: s1 and s2 agree; s3: not tested: YDX-vakiowhn. | TESTED: not decoded; only the hex digits are upper-cased (t3 → `/t/%7Ejoe`, still `A`); s1 `D:9`, s3 `A`. An encoded `/` in the path is unmeasured (`encoded_slash_in_path`). | TESTED: as `claude`. | not yet observed (crawler): ROBO-oxfpgdrx. |
-| Trailing slash, non-root and root (local rows x1 to x5) | TESTED: as given; `/ts/a/` `D:22`. No tester reading on record. | TESTED: as `bing`. No tester reading on record. | TESTED: `strip_trailing_slash` → `/ts/a` `A` under `Disallow: /ts/a/` (Google with the target as given: `D:22`); `/ts/b/` → `/ts/b` `D:23` under `Disallow: /ts/b$`. The root `/` is kept, and so is the `/` in `/ts/a/?z=1` (`D:22`; `trailing_slash_before_query`, unmeasured). An empty path is not a non-root path, so it is kept (INFERRED: `agent_nonroot_trailing_slash_v1()`). OBSERVED (edge log), 2026-11-26: "`/ok/claudeok/` arrives as `GET /ok/claudeok`". | TESTED: kept; `/ts/a/` `D:22`. Unmeasured (`trailing_slash`, 2026-11-26): "a trailing `/` is kept; measured only against an index.html Allow, where `/dir/` is allowed". | not yet observed (crawler): ROBO-oxfpgdrx. |
+| `%2F` and `%7E` in the path (s1 to s3, t1 to t4) | TESTED: never decoded, in no mode; only s1 and t1 `D`. Tester: not tested: BING-mabpuxza. | TESTED: as `bing`. OBSERVED (tester, submitted) Y7 control: s1 and s2 agree; s3: not tested: YDX-vakiowhn. | TESTED: not decoded; only the hex digits are upper-cased (t3 → `/t/%7Ejoe`, still `A`); s1 `D:9`, s3 `A`. An encoded `/` in the path is noted as unmeasured (`encoded_slash_in_path`, source `none`, no probe planned); t1's `~` gets no note. | TESTED: as `claude`. | not yet observed (crawler): ROBO-oxfpgdrx. |
+| Trailing slash, non-root and root, empty path (local rows x1 to x5, x10) | TESTED: as given; `/ts/a/` `D:22`; x10 `https://example.com` `A`. No tester reading on record. | TESTED: as `bing`. No tester reading on record. | TESTED: `strip_trailing_slash` → `/ts/a` `A` under `Disallow: /ts/a/` (Google with the target as given: `D:22`); `/ts/b/` → `/ts/b` `D:23` under `Disallow: /ts/b$`. The root `/` is kept, and so is the `/` in `/ts/a/?z=1` (`D:22`; "trailing / before a query or fragment", unmeasured). An empty path (x10, `https://example.com`) is not stripped: `A`, no note (run B). OBSERVED (edge log), 2026-11-26: "`/ok/claudeok/` arrives as `GET /ok/claudeok`". | TESTED: kept; `/ts/a/` `D:22`. Unmeasured (`trailing_slash`, 2026-11-26): "a trailing `/` is kept; measured only against an index.html Allow, where `/dir/` is allowed". | not yet observed (crawler): ROBO-oxfpgdrx. |
 | `/` in the query (local rows x6 to x8) | TESTED: as given. No tester reading on record. | TESTED: as `bing`. No tester reading on record. | TESTED: `encode_query_slash` → `/qs?q=%2F` `A` under `Disallow: /qs?q=/` (Google with the target as given: `D:24`); `/qe?q=/` → `/qe?q=%2F` `D:25` under `Disallow: /qe?q=%2F`; `/qe?q=%2f` → `%2F` `D:25`. OBSERVED (edge log), 2026-11-26: "`?q=/` arrives as `?q=%2F`" (diag-qslash). | TESTED: kept; `/qs?q=/` `D:24`, `/qe?q=/` `A`; `/qe?q=%2f` → `%2F` `D:25`. OBSERVED (edge log, agent-view probe), 2026-11-26: "`/c13?q=/` was sent raw on the wire" (AGEN-nweunrii, one case). | not yet observed (crawler): ROBO-oxfpgdrx. |
-| Space, backslash, dot segments, query serialization (w1 to w4, b1, b2, d3, q1 to q3) | TESTED: only the mode changes these. `"rfc3986"` removes literal dot segments; `"whatwg"` encodes a space and non-ASCII, reads `\` as `/` and removes `%2e` segments ([the local matrix](#the-local-matrix-tested)). Tester: not tested: BING-mabpuxza. | TESTED: as `bing`. Tester: not tested: YDX-vakiowhn. | TESTED: left as given: w1 `A`, w3 `D:14`, b1 `A`, b2 `D:18`, q1 `A`, q3 `A`. d3's `%2e%2e` is upper-cased to `%2E%2E`, not removed (`A`). Unmeasured (`raw_space`, `backslash`, `dot_segments`, `encoded_dot_segments`; AGEN-hdmtqpwx, AGEN-hsvkltop not run). | TESTED: as `claude`. Unmeasured, as `claude`. | not yet observed (crawler): ROBO-oxfpgdrx. |
+| Space, backslash, dot segments, query serialization (w1, w3, b1, b2, d3, x9, q1 to q3) | TESTED: only the mode changes these. Under `"none"` all are as given (x9 `/k/../r/x` `D:15`). `"rfc3986"` removes a literal dot segment (x9 → `/r/x` `A`, note "RFC 3986 §5.2.4 removed dot segments", run B) and leaves `%2e%2e` (d3 `A`). `"whatwg"` encodes a space, `'` and non-ASCII (w1 `D:13`, q1 `D:19`, q2 `A`, q3 `D:21`), reads `\` as `/` (b1 `D:17`, b2 `A`) and removes `%2e` segments (d3 → `/k/x` `D:15`) ([the local matrix](#the-local-matrix-tested)). Tester: not tested: BING-mabpuxza. | TESTED: as `bing`, x9 included. Tester: not tested: YDX-vakiowhn. | TESTED: left as given: w1 `A`, w3 `D:14`, b1 `A`, b2 `D:18`, x9 `D:15`, q1 `A`, q2 `D:20`, q3 `A`. d3's `%2e%2e` is upper-cased to `%2E%2E`, not removed (`A`). Noted as unmeasured: raw space and dot segments, plain (x9) or `%2e` (d3), whose probes (AGEN-hdmtqpwx, AGEN-hsvkltop) have not run; backslash, with source `none` and no probe planned. q2's `'` gets no note. | TESTED: as `claude`, notes included. | not yet observed (crawler): ROBO-oxfpgdrx. |
 | Invalid UTF-8 (i1) | TESTED: evaluated, `A`, in every mode. Tester: not testable, because the JSON transport carries text, not arbitrary bytes. Live URL: not tried. | TESTED: as `bing`. Tester: not testable, because the analyzer's form carries text. | TESTED: left as given, `A`; unmeasured (raw byte outside ASCII). | TESTED: as `claude`. | not yet observed (crawler): ROBO-oxfpgdrx. |
 
 ### Divergences and where they go
@@ -448,10 +464,12 @@ Matrix row ids are given in brackets. The bing and yandex TESTED results are tho
    handling belongs in the evaluator's preprocessing, not in a backend special case. It is a
    hypothesis from one cell, and nothing is decided here. Which surface the bing reader models goes
    to ROBO-zbqwvoyb, and the rule side to ROBO-spssfbdo.
-2. **Bing u-00e9 and the U+00A0 to U+00FF range: the panels agree, the backend does not.** The
-   Tester (served file) and Live URL both read u-00e9 as not blocked, and B3 (submitted body)
-   reads a raw `café` rule as matching nothing. The bing backend disallows the raw target under
-   the raw rule (r1 `D:2`, u-00e9 `D`). In the same way, c1's mark U+0301 is ignored by the Tester,
+2. **Bing u-00e9 and the U+00A0 to U+00FF range: the Tester and B3 disagree with the backend.**
+   The Tester (served file) reads a raw u-00e9 target as not blocked under the raw rule, and B3
+   (submitted body) reads a raw `café` rule as matching nothing. The bing backend, comparing raw
+   rule with raw target, disallows (r1 `D:2`, u-00e9 `D`). Live URL is no witness here: it
+   fetched the escaped `/u/00e9/%C3%A9`, and on that form the backend also answers `A`. In the
+   same way, c1's mark U+0301 is ignored by the Tester,
    while the backend answers c1 `D:4`. This is the rule-side Unicode finding: ROBO-spssfbdo
    (upstream BING-snztgvmf, then BING-yhfmjkuj).
 3. **The Yandex analyzer canonicalizes the target; the yandex backend compares it as written.**
@@ -472,26 +490,38 @@ Matrix row ids are given in brackets. The bing and yandex TESTED results are tho
    unmeasured and kept. Already modeled; no backend change.
 6. **Raw bytes under the agent readers.** Google's matcher matches no non-ASCII rule against a raw
    target, and the `claude` and `chatgpt` readers leave raw bytes, a raw space and a backslash as
-   given, because no probe measured them. This is a gap, not a divergence: AGEN-hdmtqpwx and
-   AGEN-hsvkltop measure it. ROBO-kcyfplaz is the google reader's opt-in target escape. Nothing
+   given, because no probe measured them. This is a gap, not a divergence. AGEN-hdmtqpwx is the
+   planned probe for raw bytes and a raw space, and AGEN-hsvkltop for dot segments; a backslash
+   has no planned probe (source `none`). ROBO-kcyfplaz is the google reader's opt-in target escape. Nothing
    here says the agent readers take it.
 
-### The local run (TESTED, 2026-11-29)
+### The local runs (TESTED)
 
-The run used the matrix body above with four rules added: line 22 `Disallow: /ts/a/`, line 23
-`Disallow: /ts/b$`, line 24 `Disallow: /qs?q=/` and line 25 `Disallow: /qe?q=%2F`. It added the
-targets x1 `/ts/a/`, x2 `/ts/a`, x3 `/ts/b/`, x4 `/`, x5 `/ts/a/?z=1`, x6 `/qs?q=/`, x7 `/qe?q=/`
-and x8 `/qe?q=%2f`. Every target went through `robots_evaluate_text_v1()` with `reader = "bing"`
-(token `bingbot`) and `reader = "yandex"` (token `Yandex`), each under `"none"`, and with
-`reader = "claude"` and `reader = "chatgpt"`. For `chatgpt`, line 1 reads
-`User-agent: OAI-SearchBot`, because ChatGPT-User obeys only that group, so the line numbers are
-unchanged. Strings were marked UTF-8, and the backend revisions are the matrix's. The bing and
-yandex cells equal the matrix's `none` columns.
+Both runs used the matrix body above with four rules added: line 22 `Disallow: /ts/a/`, line 23
+`Disallow: /ts/b$`, line 24 `Disallow: /qs?q=/` and line 25 `Disallow: /qe?q=%2F`. They added
+the targets x1 `/ts/a/`, x2 `/ts/a`, x3 `/ts/b/`, x4 `/`, x5 `/ts/a/?z=1`, x6 `/qs?q=/`, x7
+`/qe?q=/` and x8 `/qe?q=%2f`. Every target went through `robots_evaluate_text_v1()` with
+`reader = "bing"` (token `bingbot`), `reader = "yandex"` (token `Yandex`), `reader = "claude"`
+and `reader = "chatgpt"`. For `chatgpt`, line 1 reads `User-agent: OAI-SearchBot`, because
+ChatGPT-User obeys only that group, so the line numbers are unchanged. Strings were marked UTF-8,
+and the backend revisions are the matrix's.
 
-For the Bing cells, a second run used a `User-agent: bingbot` body with `Disallow: /u/0080/`
-U+0080, `Disallow: /u/00e9/é` and `Disallow: /c/000/`, under all three modes. The run is not
-scripted in the repository: the matrix's script reproduces every row except x1 to x8 and the
-second body.
+For the Bing cells, a second body was used: `User-agent: bingbot` with `Disallow: /u/0080/`
+U+0080, `Disallow: /u/00e9/é` and `Disallow: /c/000/`, under all three modes, with the targets
+raw and escaped.
+
+- **Run A**, 2026-11-29, robotstxtr 1ec2c57: bing and yandex under `"none"` only; `claude`,
+  `chatgpt`; the second body under all three modes. Its bing and yandex cells equal the matrix's
+  `none` columns.
+- **Run B**, 2026-11-29, robotstxtr b05cb6d (this section's first commit; package code identical
+  to 1ec2c57), after review: bing and yandex under `"none"`, `"rfc3986"` and `"whatwg"`; `claude`,
+  `chatgpt`; the second body under all three modes. It added x9 `/k/../r/x` (a literal dot
+  segment, under line 15 `Disallow: /k/`) and x10 `https://example.com` (an empty path). It
+  reproduced every run A cell and all 198 bing and yandex decisions of the matrix (2026-11-23,
+  4598ada) for the 33 matrix rows it carries.
+
+Neither run is scripted in the repository: the matrix's script reproduces every matrix row, not
+x1 to x10 or the second body.
 
 ## Symmetry check
 
