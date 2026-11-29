@@ -6177,24 +6177,51 @@ query_parameter_candidates <- function(rules, skip) {
 # class has no crawler that reads the rule, so it gets no row.
 query_parameter_kept <- function(groups, at, nul_cut = integer()) {
   rules <- groups$rules
-  value <- rules$value[at]
+  if (length(at) == 0L) {
+    return(logical(0))
+  }
   expand <- validation_token_expander(groups, groups$agents$uncut)
-  held <- expand(rules$group)
-  usable <- !rules$line[held$owner] %in% nul_cut
-  owner <- held$owner[usable]
-  have <- paste(held$class[usable], rules$type[owner], rules$value[owner],
-                sep = "\n")
+  type <- rules$type[at]
+  group <- rules$group[at]
+  value <- rules$value[at]
   q <- regexpr("?", value, fixed = TRUE, useBytes = TRUE)
   star <- substr(value, q - 1L, q - 1L) == "*"
   amp <- sub("?", "&", value, fixed = TRUE, useBytes = TRUE)
   star_amp <- sub("?", "*&", value, fixed = TRUE, useBytes = TRUE)
-  mine <- expand(rules$group[at])
-  key <- function(twin) {
-    paste(mine$class, rules$type[at][mine$owner], twin[mine$owner],
-          sep = "\n")
+  twin_sa <- paste(type, star_amp, sep = "\n")
+  twin_a <- paste(type, amp, sep = "\n")
+  # Only usable rules (not in nul_cut) whose key is some candidate's twin can
+  # answer a lookup; the other rules are never crossed with a crawler class.
+  key <- paste(rules$type, rules$value, sep = "\n")
+  held <- which(!rules$line %in% nul_cut &
+                  key %in% c(twin_sa, twin_a[star]))
+  held_key <- key[held]
+  twin <- twin_sa %in% held_key | (star & twin_a %in% held_key)
+  # A twin in the candidate's own group is read by every class that group
+  # names, so such a candidate has no row.
+  held_pair <- paste(rules$group[held], held_key, sep = "\n")
+  own <- paste(group, twin_sa, sep = "\n") %in% held_pair |
+    (star & paste(group, twin_a, sep = "\n") %in% held_pair)
+  # A candidate with no twin keeps its row when its group names a class. The
+  # expander runs on the distinct groups, not on each rule.
+  named <- unique(group)
+  kept <- group %in% named[unique(expand(named)$owner)] & !twin
+  # The rest have a twin in other groups only: each of their classes must
+  # have a twin to be silenced.
+  rest <- which(twin & !own)
+  if (length(rest) > 0L) {
+    need <- c(twin_sa[rest], twin_a[rest][star[rest]])
+    hold <- held[held_key %in% need]
+    hold_rows <- expand(rules$group[hold])
+    have <- paste(hold_rows$class, key[hold][hold_rows$owner], sep = "\n")
+    mine <- expand(group[rest])
+    lookup <- function(twin_key) {
+      paste(mine$class, twin_key[rest][mine$owner], sep = "\n") %in% have
+    }
+    has <- lookup(twin_sa) | (star[rest][mine$owner] & lookup(twin_a))
+    kept[rest[mine$owner[!has]]] <- TRUE
   }
-  has <- (star[mine$owner] & key(amp) %in% have) | key(star_amp) %in% have
-  seq_along(at) %in% mine$owner[!has]
+  kept
 }
 
 # The witness paths of each candidate value: `control`, the value with each
