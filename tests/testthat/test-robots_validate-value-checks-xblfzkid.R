@@ -33,6 +33,31 @@ test_that("a sitemap value without a scheme is invalid_sitemap_url", {
   }
 })
 
+# ROBO-lrzrdsrx: an empty authority. rurl reads "https:///s.xml" with the host
+# "s.xml", so today no row is drawn. The first loop states that wrong reading;
+# the next commit flips it to invalid_sitemap_url.
+test_that("a sitemap value with an empty authority draws no row yet", {
+  for (line in c(
+    "Sitemap: https:///s.xml", "Sitemap: http:///s.xml",
+    "Sitemap: ftp:///s.xml", "Sitemap: HTTPS:///S.xml"
+  )) {
+    expect_identical(nrow(vc_validate(line)$diagnostics), 0L, label = line)
+  }
+  # rurl already rejects these (no host), and they stay so.
+  expect_value_codes("Sitemap: https:///", "invalid_sitemap_url", "sitemap")
+  expect_value_codes(
+    "Sitemap: https://?s.xml", "invalid_sitemap_url", "sitemap"
+  )
+  # A slash later in the path is not an empty authority.
+  for (line in c(
+    "Sitemap: https://example.com/s.xml",
+    "Sitemap: https://example.com//s.xml",
+    "Sitemap: https://example.com/a///b.xml"
+  )) {
+    expect_identical(nrow(vc_validate(line)$diagnostics), 0L, label = line)
+  }
+})
+
 test_that("a scheme without '//' is invalid whatever rurl accepts", {
   # A lenient rurl that parses "http:x.com" must not let it pass. The
   # validator parses a document's values in one batch call and falls back
