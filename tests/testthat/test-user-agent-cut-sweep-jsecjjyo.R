@@ -104,8 +104,8 @@ sw_line <- function(target, x, position) {
          ))
 }
 
-# The document for a context, with its User-agent line, and that line's
-# number.
+# The document for a context, with its User-agent line, that line's
+# number and the Google tokens another group names (`others`).
 sw_contexts <- list(
   alone = list(line = 1L, build = function(ua) {
     list(ua, "Disallow: /x")
@@ -116,13 +116,37 @@ sw_contexts <- list(
   other_star = list(line = 4L, build = function(ua) {
     list("User-agent: *", "Disallow: /y", "", ua, "Disallow: /x")
   }),
-  named = list(line = 4L, build = function(ua) {
+  named = list(line = 4L, others = "Googlebot", build = function(ua) {
     list("User-agent: Googlebot", "Disallow: /y", "", ua, "Disallow: /x")
   }),
   stacked = list(line = 2L, build = function(ua) {
     list("User-agent: Googlebot", ua, "Disallow: /x")
+  }),
+  # Beside a `*` line, another group naming the meant token or its parent
+  # (ROBO-cvioehtw): Googlebot and Googlebot-Image leave this group for it.
+  named_star = list(line = 5L, others = "Googlebot", build = function(ua) {
+    list("User-agent: Googlebot", "Disallow: /y", "", "User-agent: *", ua,
+         "Disallow: /x")
+  }),
+  # The group names Googlebot-Image's parent, another group the token
+  # itself (ROBO-vcyuktrf).
+  token_star = list(line = 6L, others = "Googlebot-Image",
+                    build = function(ua) {
+                      list("User-agent: Googlebot-Image", "Disallow: /y", "",
+                           "User-agent: *", "User-agent: Googlebot", ua,
+                           "Disallow: /x")
+                    }),
+  # A line of the group reads a crawler that ignores `*`, so the
+  # exceptions leave it out.
+  star_ads = list(line = 3L, build = function(ua) {
+    list("User-agent: *", "User-agent: AdsBot-Google", ua, "Disallow: /x")
   })
 )
+# The other-group and filtered-exception contexts run for these targets,
+# each insert before and inside the value only.
+sw_other_targets <- list(named_star = c("Googlebot", "Googlebot-Image", "*"),
+                         token_star = "Googlebot-Image", star_ads = "*")
+sw_base_contexts <- setdiff(names(sw_contexts), names(sw_other_targets))
 sw_document <- function(context, ua) {
   parts <- sw_contexts[[context]]$build(ua)
   unlist(lapply(parts, sw_bytes, "\n"), use.names = FALSE)
@@ -140,21 +164,45 @@ sw_decide <- function(doc, tokens) {
 }
 
 # The tokens whose loss of the group the sweep looks for: the target's own
-# Google token, and for `*` any crawler. For an ASCII value Google cuts
-# (`sw_ascii_meant`) it is the token the value was written for, but `before`
-# is that value as written, which Google cuts too, so no loss against it is
-# seen: check (i) asks the backend for that token directly.
+# Google token, and for `*` any crawler, a child token among them. For an
+# ASCII value Google cuts (`sw_ascii_meant`) it is the token the value was
+# written for, and `before` is that token written plainly (sw_base()), so
+# the sweep sees that crawler lose the group (ROBO-cvioehtw).
 sw_tokens <- function(target) {
   token <- sub("[^A-Za-z_-].*$", "", target)
   if (target %in% names(sw_ascii_meant)) {
     unname(sw_ascii_meant[[target]])
   } else if (identical(target, "*")) {
-    c("ExampleBot", "Googlebot", "AdsBot-Google")
+    c("ExampleBot", "Googlebot", "AdsBot-Google", "Googlebot-Image")
   } else if (ascii_lower(token) %in% sw_google) {
     token
   } else {
     character()
   }
+}
+
+# The document `before` is read on: the target written plainly, or for an
+# ASCII value Google cuts, the token it was written for.
+sw_base <- function(context, target) {
+  if (target %in% names(sw_ascii_meant)) {
+    target <- sw_ascii_meant[[target]]
+  }
+  sw_document(context, sw_line(target, "", "before"))
+}
+
+# The crawlers that ignore `*` a sentence lists in `pattern` (one group
+# holding the list), as one name each.
+sw_list_names <- function(message, pattern) {
+  listed <- sw_quoted(message, pattern)
+  if (is.na(listed)) character() else strsplit(listed, ", | and ")[[1L]]
+}
+
+# Whether another group of `context` names `token` or, where `parent` is
+# TRUE, its parent token: Google gives the crawler that group.
+sw_elsewhere <- function(context, token, parent) {
+  others <- sw_contexts[[context]]$others
+  up <- sw_crawlers$parent_token[match(token, sw_crawlers$crawler_token)]
+  token %in% others || (parent && !is.na(up) && up %in% others)
 }
 
 # Google's decisions in one call, named "<token> <path>": each `quoted`
@@ -192,9 +240,14 @@ test_that("every generated cut row agrees with Google's reading", {
   documents <- 0L
   rows_checked <- 0L
   google_tokens <- validation_google_tokens()
+  ascii_lost <- 0L
   runs <- c(
     lapply(sw_full, function(x) {
-      list(x = x, contexts = names(sw_contexts), new = TRUE)
+      list(x = x, contexts = sw_base_contexts, new = TRUE)
+    }),
+    lapply(sw_full, function(x) {
+      x$positions <- intersect(x$positions, c("before", "inside"))
+      list(x = x, contexts = names(sw_other_targets), new = FALSE)
     }),
     lapply(sw_rest, function(x) list(x = x, contexts = "alone", new = FALSE)),
     lapply(sw_multi, function(x) {
@@ -206,6 +259,9 @@ test_that("every generated cut row agrees with Google's reading", {
     for (context in run$contexts) {
       line <- sw_contexts[[context]]$line
       targets <- sw_targets
+      if (context %in% names(sw_other_targets)) {
+        targets <- sw_other_targets[[context]]
+      }
       if (run$new && context %in% sw_new_contexts) {
         targets <- c(targets, sw_new_targets)
       }
@@ -217,7 +273,8 @@ test_that("every generated cut row agrees with Google's reading", {
         key <- paste(context, target)
         plain <- sw_document(context, sw_line(target, "", "before"))
         if (is.null(clean[[key]])) {
-          assign(key, sw_decide(plain, tokens), envir = clean)
+          assign(key, sw_decide(sw_base(context, target), tokens),
+                 envir = clean)
         }
         before <- clean[[key]]
         positions <- x$positions
@@ -245,18 +302,23 @@ test_that("every generated cut row agrees with Google's reading", {
                            cut$message, fixed = TRUE)
           weak <- grepl("Google does not read it so.", cut$message,
                         fixed = TRUE)
-          # Whether the backend is needed: a claim to check, or a loss
-          # that a row on the line would have to warn about.
+          # Whether the backend is needed: a claim to check, a loss that a
+          # row on the line would have to warn about, or an ASCII value
+          # Google cuts, whose loss the sweep counts.
           scoped <- x$repaired || identical(target, "*") ||
             identical(position, "key")
+          ascii <- target %in% names(sw_ascii_meant)
           need <- length(tokens) > 0L &&
-            (any(claims | loses | reaches | weak) ||
+            (any(claims | loses | reaches | weak) || ascii ||
                (scoped && !any(d$severity == "warning")))
           after <- if (need) sw_decide(doc, tokens)
           lost <- if (need) {
             tokens[before[tokens] == "disallow" & after[tokens] == "allow"]
           } else {
             character()
+          }
+          if (ascii && length(lost) > 0L) {
+            ascii_lost <- ascii_lost + 1L
           }
           for (k in seq_len(nrow(cut))) {
             message <- cut$message[[k]]
@@ -297,12 +359,39 @@ test_that("every generated cut row agrees with Google's reading", {
               expect_identical(sw_decide(doc, meant)[[meant]], "disallow",
                                label = paste(label, meant))
             }
-            # The `*` tail: every crawler it does not except keeps the
-            # group through the group's `*` line.
+            # The `*` tail: every crawler it does not except, and that no
+            # other group names (by its token, or its parent's where the
+            # tail says so), keeps the group through the group's `*` line.
+            # Its list is parsed as the kept fallback's is (ROBO-cvioehtw).
             if (reaches[[k]]) {
+              excepted <- sw_list_names(message, paste0(
+                "except Google's crawlers? that ignores? `\\*` ",
+                "\\(([^)]*)\\)"
+              ))
+              by_parent <- grepl("no other group names by its token or its ",
+                                 message, fixed = TRUE)
               for (token in tokens) {
-                if (!grepl(token, message, fixed = TRUE)) {
+                if (!token %in% excepted &&
+                      !sw_elsewhere(context, token, by_parent)) {
                   expect_identical(after[[token]], "disallow",
+                                   label = paste(label, token))
+                }
+              }
+              # Each crawler that ignores `*` gets no rules where listed
+              # and the group through a line of its own where not; a
+              # crawler no group names gets the group. Once per context,
+              # position and list.
+              tail_key <- paste("tail", context, position,
+                                paste(excepted, collapse = ","))
+              if (is.null(clean[[tail_key]])) {
+                assign(tail_key, TRUE, envir = clean)
+                tail_got <- sw_query(doc, character(), TRUE)
+                expect_identical(tail_got[[paste(sw_stand_in, "/x")]],
+                                 "disallow", label = label)
+                for (token in sw_ignore_star) {
+                  expect_identical(tail_got[[paste(token, "/x")]],
+                                   if (token %in% excepted) "allow" else
+                                     "disallow",
                                    label = paste(label, token))
                 }
               }
@@ -388,18 +477,12 @@ test_that("every generated cut row agrees with Google's reading", {
             # Each crawler the kept fallback excepts gets no rules (allow),
             # and each crawler that ignores `*` it leaves out gets the group
             # through a line of its own (ROBO-ipzkxzhg). The `*` tail's list
-            # is not checked so here; the hand pins in
-            # test-invisible-space-jsecjjyo.R check it.
+            # is checked so above.
             if (identical(kind, "kept") && fb_new) {
-              listed <- sw_quoted(message, paste0(
+              listed <- sw_list_names(message, paste0(
                 "Google's crawlers? that ignores? `\\*` \\(([^)]*)\\) ",
                 "do[es]{0,2} not get it through"
               ))
-              listed <- if (is.na(listed)) {
-                character()
-              } else {
-                strsplit(listed, ", | and ")[[1L]]
-              }
               for (token in sw_ignore_star) {
                 expect_identical(got[[paste(token, "/x")]],
                                  if (token %in% listed) "allow" else
@@ -427,6 +510,9 @@ test_that("every generated cut row agrees with Google's reading", {
   }
   expect_gt(documents, 0L)
   expect_gt(rows_checked, 0L)
+  # Against the fixed baseline the sweep sees Googlebot lose the group for
+  # `"Googlebot"` and `Google bot` (ROBO-cvioehtw).
+  expect_gt(ascii_lost, 0L)
   if (isTRUE(getOption("robotstxtr.sweep_report"))) {
     message(sprintf("sweep: %d documents, %d rows on the line, %.1f s",
                     documents, rows_checked,

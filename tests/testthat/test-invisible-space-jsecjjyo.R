@@ -457,8 +457,8 @@ test_that("a cut value led by `*` is not `*` on Google", {
   }
   row <- star_row(body)
   expect_identical(row$message, paste0(
-    star, "the group still reaches every crawler that no other group names, ",
-    "as another of its lines ",
+    star, "the group still reaches every crawler that no other group names ",
+    "by its token or its parent's, as another of its lines ",
     "is `User-agent: *`, except Google's crawlers that ignore `*` ",
     "(AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google and ",
     "APIs-Google)."
@@ -638,7 +638,7 @@ test_that("each cut row of a document gets its own tail", {
   expect_identical(rows$line, c(1L, 5L))
   expect_identical(rows$message[[2L]], paste0(
     iv_star, "the group still reaches every crawler that no other group ",
-    "names, as another of its lines ",
+    "names by its token or its parent's, as another of its lines ",
     "is `User-agent: *`, except Google's crawlers that ignore `*` ",
     "(AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google and ",
     "APIs-Google)."
@@ -669,8 +669,8 @@ test_that("a listed character beside a plain `*` keeps the warning", {
     row <- iv_rows(robots_validate_text(body), "user_agent_cut")
     expect_true(startsWith(row$message, paste0(
       iv_star, "the group still reaches every crawler that no other group ",
-      "names, as another of its lines is `User-agent: *`, except Google's ",
-      "crawlers that ignore `*`"
+      "names by its token or its parent's, as another of its lines is ",
+      "`User-agent: *`, except Google's crawlers that ignore `*`"
     )), label = value)
     expect_identical(row$severity, "warning", label = value)
   }
@@ -1189,8 +1189,8 @@ iv_three <- c("User-agent: *", "User-agent: AdsBot-Google",
               "User-agent: AdsBot-Google-Mobile",
               "User-agent: Mediapartners-Google")
 iv_reaches <- paste0(
-  "; the group still reaches every crawler that no other group names, as ",
-  "another of its lines is `User-agent: *`"
+  "; the group still reaches every crawler that no other group names by its ",
+  "token or its parent's, as another of its lines is `User-agent: *`"
 )
 
 test_that("the `*`-led exception leaves out crawlers the group's lines read", {
@@ -1317,4 +1317,72 @@ test_that("Google's reading of the vcyuktrf, fgohzfmx and trjzmbky shapes", {
   # `Foo*` reads `Foo`: Foo gets the group, no Google crawler does.
   body <- iv_lines("User-agent: Foo*", "Disallow: /x")
   expect_identical(iv_google(body, "Foo", "/x"), "disallow 2")
+})
+
+test_that("a parent line does not reach a crawler another group names", {
+  # ROBO-vcyuktrf: the strong sentence, as Googlebot-Image loses the group.
+  row <- iv_cut(iv_parent_and_token)
+  expect_true(grepl(iv_meant("Googlebot-Image"), row$message, fixed = TRUE))
+  expect_false(grepl(iv_meant_weak("Googlebot-Image"), row$message,
+                     fixed = TRUE))
+  expect_identical(row$severity, "warning")
+  # Without the other group the Googlebot line reaches it: the weak one.
+  row <- iv_cut(iv_lines("User-agent: *", "User-agent: Googlebot",
+                         "User-agent: ​Googlebot-Image", "Disallow: /x"))
+  expect_true(grepl(iv_meant_weak("Googlebot-Image"), row$message,
+                    fixed = TRUE))
+  # Past the 512,000-byte window no other group is counted: the weak one.
+  body <- iv_window(c("User-agent: *", "User-agent: Googlebot",
+                      "User-agent: ​Googlebot-Image", "Disallow: /x"),
+                    c("User-agent: Googlebot-Image", "Disallow: /a"))
+  expect_identical(iv_google(body, "Googlebot-Image", "/x"), "disallow 4")
+  row <- iv_cut(body)
+  expect_true(grepl(iv_meant_weak("Googlebot-Image"), row$message,
+                    fixed = TRUE))
+  expect_identical(row$severity, "warning")
+})
+
+test_that("the `*`-led tail counts the parent another group names", {
+  # ROBO-fgohzfmx: Googlebot-Image goes to the Googlebot group.
+  row <- iv_star_line(iv_parent_elsewhere, 5L)
+  expect_identical(row$message, paste0(
+    iv_star, "the group still reaches every crawler that no other group ",
+    "names by its token or its parent's, as another of its lines is ",
+    "`User-agent: *`, except Google's crawlers that ignore `*` ",
+    "(AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google and ",
+    "APIs-Google)."
+  ))
+  expect_identical(row$severity, "info")
+})
+
+test_that("a value Google reads no token from that holds `*` claims nothing", {
+  # ROBO-trjzmbky: written as `*` the line reaches Google's crawlers, so the
+  # row states Google's reading only, at the same severity.
+  for (value in iv_starred) {
+    row <- iv_cut(iv_lines(paste0("User-agent: ", value), "Disallow: /x"))
+    expect_identical(row$message, paste0(
+      "User-agent value names no crawler for Google's matcher, which reads ",
+      "a product token only from a leading run of letters, '_' and '-', so ",
+      "there this line matches no crawler. Unless another group names it, ",
+      "a crawler going by the full value gets no rules from Google's ",
+      "matcher: the file has no `User-agent: *` group."
+    ), label = value)
+    expect_identical(row$severity, "info", label = value)
+  }
+  # Beside a `*` group, the same.
+  row <- iv_cut(iv_lines("User-agent: *", "Disallow: /y", "",
+                         "User-agent: \"*\"", "Disallow: /x"))
+  expect_false(grepl("nothing changes", row$message, fixed = TRUE))
+  expect_identical(row$severity, "info")
+  # A token read before the `*`, and values with no `*`, keep the claim.
+  for (value in c("Foo*", "Foo Bar", "B\xe4r")) {
+    row <- iv_cut(iv_lines(paste0("User-agent: ", value), "Disallow: /x"))
+    expect_true(grepl("so nothing changes for them", row$message,
+                      fixed = TRUE), label = value)
+    expect_identical(row$severity, "info", label = value)
+  }
+  facts <- user_agent_cut_facts(c("\"*\"", "Foo*", "Foo Bar", "*bot",
+                                  "\xa0*", "a *", "​\"*\""))
+  expect_identical(facts$starred,
+                   c(TRUE, FALSE, FALSE, TRUE, TRUE, FALSE, TRUE))
 })
