@@ -435,40 +435,56 @@ dc_letters <- function(n) {
   paste0("T", chartr("0123456789", "abcdefghij", seq_len(n)))
 }
 
-# Each shape at `n`: every repeat is one only through the cut.
+# Each shape's `body` at `n`: every repeat is one only through the cut. `n`
+# is the small size of the linear-time guard, chosen so its run takes at
+# least twice the 0.01 s floor. "Fails at" is where that guard fails, in
+# helper-timing-guard.R's terms: r, the quadratic cost over the linear cost
+# at the small size, and the same at n = 1000, where the guard this
+# replaces (4x, a 6x bound) failed at 0.2.
 dc_shapes <- list(
-  # Two groups of `n` cut agents sharing `n` rules.
-  two_groups = function(n) {
-    agents <- function(tag) sprintf("User-agent: Foo %s%d", tag, seq_len(n))
-    rules <- sprintf("Disallow: /r%d", seq_len(n))
-    dc_lines(agents("a"), rules, "", agents("b"), rules)
-  },
-  # `n` groups whose values all cut to `Foo`.
-  one_token = function(n) {
-    dc_lines(sprintf("User-agent: Foo %d\nDisallow: /r\nDisallow: /s",
-                     seq_len(n)))
-  },
-  # `n` tokens, each in groups `<token> a` and `<token> b`.
-  many_tokens = function(n) {
-    tokens <- dc_letters(n)
-    dc_lines(sprintf(
-      "User-agent: %s a\nDisallow: /r\nDisallow: /s\nUser-agent: %s b\n%s",
-      tokens, tokens, "Disallow: /r\nDisallow: /s"
-    ))
-  }
+  # Two groups of `n` cut agents sharing `n` rules. Fails at r > 0.141,
+  # 0.047 at 1000.
+  two_groups = list(
+    body = function(n) {
+      agents <- function(tag) sprintf("User-agent: Foo %s%d", tag, seq_len(n))
+      rules <- sprintf("Disallow: /r%d", seq_len(n))
+      dc_lines(agents("a"), rules, "", agents("b"), rules)
+    },
+    n = 3000L
+  ),
+  # `n` groups whose values all cut to `Foo`. Fails at r > 0.141, 0.047 at
+  # 1000: a quadratic count of each token's values up to each line, R-level
+  # per line, costs about 0.06 here at 1000, under 0.141 at 2000.
+  one_token = list(
+    body = function(n) {
+      dc_lines(sprintf("User-agent: Foo %d\nDisallow: /r\nDisallow: /s",
+                       seq_len(n)))
+    },
+    n = 3000L
+  ),
+  # `n` tokens, each in groups `<token> a` and `<token> b`. Fails at
+  # r > 0.141.
+  many_tokens = list(
+    body = function(n) {
+      tokens <- dc_letters(n)
+      dc_lines(sprintf(
+        "User-agent: %s a\nDisallow: /r\nDisallow: /s\nUser-agent: %s b\n%s",
+        tokens, tokens, "Disallow: /r\nDisallow: /s"
+      ))
+    },
+    n = 1000L
+  )
 )
 
 for (shape in names(dc_shapes)) {
   test_that(paste("cut-only rows cost time linear in the file:", shape), {
     skip_on_cran()
     # Eight times the file, timed interleaved, best of five: linear is about
-    # 8x the time and quadratic 64x; the bound is about 22.6x, their
-    # geometric mean. At the small size the check takes at least twice the
-    # 0.01 s floor.
-    n <- c(two_groups = 1000L, one_token = 500L, many_tokens = 500L)[[shape]]
-    expect_linear_time(dc_time_check(dc_shapes[[shape]](n)),
-                       dc_time_check(dc_shapes[[shape]](8L * n)),
-                       ratio = 8)
+    # 8x the time and quadratic 64x; the bound is 8^1.3, about 14.9x.
+    x <- dc_shapes[[shape]]
+    expect_linear_time(dc_time_check(x$body(x$n)),
+                       dc_time_check(x$body(8L * x$n)),
+                       label = shape, ratio = 8)
   })
 }
 

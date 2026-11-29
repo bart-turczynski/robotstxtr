@@ -5,16 +5,31 @@
 # count.
 #
 # timing_best(..., runs): named functions of no arguments, timed in turn
-# each round; the best elapsed time of each, named as given.
+# each round, in reverse order every other round, so the garbage one run
+# leaves is not always collected in the same partner's time; the best
+# elapsed time of each, named as given.
 #
-# expect_linear_time(small, large, ratio, floor, runs): `large` runs the
-# check on `ratio` times the input of `small`. Linear time takes about
-# `ratio` times as long and quadratic `ratio^2`; the bound is their
-# geometric mean, `ratio^1.5` (about 22.6 for 8x), times the small run or
-# `floor`, whichever is longer. The guard fails once a quadratic term costs
-# about a third of the linear cost at the small size, so choose the sizes
-# to make the small run at least twice `floor`: below it, the floor sets the
-# bound and hides a quadratic term.
+# expect_linear_time(small, large, label, ratio, bound, floor, runs):
+# `large` runs the check on `ratio` times the input of `small`, and must take
+# under `bound` times as long. A check costing a * n plus a quadratic term
+# b * n^2 has r = b * n / a at the small size, the quadratic cost over the
+# linear one; at `ratio` k the large run takes (k + k^2 * r) / (1 + r) times
+# the small one, so the guard fails once
+#
+#   r > (bound - k) / (k^2 - bound).
+#
+# For k = 8 the default bound 8^1.3 (about 14.9) fails at r > 0.141, and
+# 8^1.5 (about 22.6, the geometric mean of linear and quadratic) at
+# r > 0.354. The guards these replace failed at r > 0.5 (cut-note: 4x the
+# file, an 8x bound) and r > 0.2 (qwfoyouo: 4x, 6x), both at n = 1000.
+# r grows with n, so a guard whose small size is n fails at
+# r_n * 1000 / n in their terms; each shape's comment gives that figure, no
+# higher than the old guard's. Linear runs measure 8-10x at 8x on these
+# shapes, 11x and once 13.8x under load, so a shape that runs near 10x sets
+# 8^1.5.
+# The small run must take at least twice `floor`: a shorter one is timed
+# too coarsely to bound anything, and the guard fails naming `label` and the
+# time, so that the size is raised rather than the bound loosened.
 #
 # expect_small_share(with, without, share, floor, runs): `with` and
 # `without` run the check on one input, with and without the part under
@@ -26,24 +41,30 @@ timing_best <- function(..., runs = 5L) {
   thunks <- list(...)
   stopifnot(length(thunks) > 0L, !is.null(names(thunks)),
             all(nzchar(names(thunks))), runs >= 1L)
-  rounds <- vapply(seq_len(runs), function(i) {
-    vapply(thunks, function(f) system.time(f())[["elapsed"]], 0)
-  }, numeric(length(thunks)))
-  times <- apply(matrix(rounds, nrow = length(thunks)), 1L, min)
-  names(times) <- names(thunks)
-  times
+  times <- matrix(NA_real_, length(thunks), runs)
+  for (i in seq_len(runs)) {
+    at <- seq_along(thunks)
+    if (i %% 2L == 0L) at <- rev(at)
+    for (j in at) times[j, i] <- system.time(thunks[[j]]())[["elapsed"]]
+  }
+  stats::setNames(apply(times, 1L, min), names(thunks))
 }
 
-expect_linear_time <- function(small, large, ratio = 8, floor = 0.01,
-                               runs = 5L) {
+expect_linear_time <- function(small, large, label, ratio = 8,
+                               bound = ratio^1.3, floor = 0.01, runs = 5L) {
   times <- timing_best(small = small, large = large, runs = runs)
-  factor <- ratio^1.5
-  base <- max(times[["small"]], floor)
+  if (times[["small"]] < 2 * floor) {
+    fail(sprintf(paste0("%s: the small run took %.3f s, under twice the ",
+                        "%.3f s floor; give it a larger input"),
+                 label, times[["small"]], floor))
+    return(invisible(times))
+  }
   expect_lt(
-    times[["large"]], factor * base,
-    label = sprintf("the %gx run (%.3f s)", ratio, times[["large"]]),
-    expected.label = sprintf("%.1f x max(small %.3f s, floor %.3f s)",
-                             factor, times[["small"]], floor)
+    times[["large"]], bound * times[["small"]],
+    label = sprintf("%s: the %gx run (%.3f s)", label, ratio,
+                    times[["large"]]),
+    expected.label = sprintf("%.1f x the small run (%.3f s)", bound,
+                             times[["small"]])
   )
   invisible(times)
 }

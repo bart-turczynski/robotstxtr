@@ -508,18 +508,21 @@ cn_input <- function(shape, n) {
   cn_inputs[[key]]
 }
 
-# The builder on a prepared input, as a function of no arguments.
-cn_run <- function(x, check) {
+# The builder on a prepared input, `times` over, as a function of no
+# arguments.
+cn_run <- function(x, check, times = 1L) {
   force(x)
-  function() check(x$groups, x$parsed)
+  function() for (i in seq_len(times)) check(x$groups, x$parsed)
 }
 
 # The same, with the sentence left out.
-cn_run_without <- function(x, check) {
+cn_run_without <- function(x, check, times = 1L) {
   force(x)
   function() {
-    with_mocked_bindings(check(x$groups, x$parsed),
-                         cut_agent_note = function(...) "")
+    with_mocked_bindings(
+      for (i in seq_len(times)) check(x$groups, x$parsed),
+      cut_agent_note = function(...) ""
+    )
   }
 }
 
@@ -530,9 +533,13 @@ cn_letters <- function(n) {
 
 # Each shape at `n`: `n` groups of cut agents, every row of the family
 # carrying the sentence. `scale_n` is the small size of the linear-time
-# guard, chosen so its run takes at least twice the 0.01 s floor; the large
-# size, eight times it, is also the share guard's, where the run without the
-# sentence takes at least twice that guard's 0.05 s floor.
+# guard and `times` how often each timed run repeats the check, so that the
+# small run takes at least twice the 0.01 s floor; the large size, eight
+# times it, is also the share guard's. "Fails at" is where the linear-time
+# guard fails, in helper-timing-guard.R's terms: r, the quadratic cost over
+# the linear cost at the small size, and the same at n = 1000, where the
+# guard this replaces (4x, an 8x bound over a 0.05 s floor) failed at 0.5,
+# or about 9 for a shape whose run at 1000 took under that floor.
 cn_shapes <- list(
   # One merged wildcard row naming `n` cut values of one token.
   wildcard = list(
@@ -541,7 +548,8 @@ cn_shapes <- list(
                sprintf("User-agent: Peer%d\nDisallow: /b", seq_len(n)))
     },
     check = function(groups, parsed) wildcard_inheritance_diagnostics(groups),
-    scale_n = 5000L
+    # Fails at r > 0.141, 0.028 at 1000 (was about 9).
+    scale_n = 5000L, times = 3L
   ),
   # `n` joined warnings, each naming a cut opener.
   joined = list(
@@ -555,7 +563,8 @@ cn_shapes <- list(
     check = function(groups, parsed) {
       joined_user_agent_diagnostics(groups, parsed)
     },
-    scale_n = 250L
+    # Fails at r > 0.141, 0.282 at 1000 (was 0.5).
+    scale_n = 500L
   ),
   # One empty_disallow_with_full_block row naming `n` cut values.
   empty = list(
@@ -566,7 +575,9 @@ cn_shapes <- list(
     check = function(groups, parsed) {
       empty_disallow_full_block_diagnostics(groups)
     },
-    scale_n = 8000L
+    # Linear runs take about 10x at 8x, so the bound is 8^1.5. Fails at
+    # r > 0.354, 0.044 at 1000 (was about 9).
+    scale_n = 8000L, times = 3L, bound = 8^1.5
   ),
   # `n` stacked policy tokens, each beside a cut crawler.
   stacked = list(
@@ -576,7 +587,8 @@ cn_shapes <- list(
                        cn_letters(n)))
     },
     check = function(groups, parsed) ai_training_diagnostics(groups, parsed),
-    scale_n = 500L
+    # Fails at r > 0.141 (was 0.5).
+    scale_n = 1000L
   ),
   # `n` distinct cut crawlers, each its own wildcard row. The check reads
   # each crawler's own rows by index (ROBO-hmpzayxr), so it is linear in
@@ -587,7 +599,8 @@ cn_shapes <- list(
                sprintf("User-agent: %s 1\nDisallow: /b", cn_letters(n)))
     },
     check = function(groups, parsed) wildcard_inheritance_diagnostics(groups),
-    scale_n = 250L
+    # Fails at r > 0.141, 0.282 at 1000 (was 0.5).
+    scale_n = 500L
   )
 )
 
@@ -595,12 +608,14 @@ for (shape in names(cn_shapes)) {
   test_that(paste("the sentence costs time linear in the file:", shape), {
     skip_on_cran()
     # Eight times the file: linear is about 8x the time and quadratic 64x;
-    # the bound is about 22.6x, their geometric mean.
+    # the bound is 8^1.3, about 14.9x, unless the shape sets one.
     x <- cn_shapes[[shape]]
+    times <- if (is.null(x$times)) 1L else x$times
     expect_linear_time(
-      cn_run(cn_input(shape, x$scale_n), x$check),
-      cn_run(cn_input(shape, 8L * x$scale_n), x$check),
-      ratio = 8
+      cn_run(cn_input(shape, x$scale_n), x$check, times),
+      cn_run(cn_input(shape, 8L * x$scale_n), x$check, times),
+      label = shape, ratio = 8,
+      bound = if (is.null(x$bound)) 8^1.3 else x$bound
     )
   })
 }
@@ -613,8 +628,9 @@ for (shape in names(cn_shapes)) {
     # a sentence costing time per row of the file, for each row, would
     # dominate.
     x <- cn_shapes[[shape]]
+    times <- if (is.null(x$times)) 1L else x$times
     input <- cn_input(shape, 8L * x$scale_n)
-    expect_small_share(cn_run(input, x$check),
-                       cn_run_without(input, x$check), share = 3)
+    expect_small_share(cn_run(input, x$check, times),
+                       cn_run_without(input, x$check, times), share = 3)
   })
 }
