@@ -739,6 +739,48 @@ test_that("ROBO-fuhcwaom: the check is linear in the rules (ROBO-dbvmxcfw)", {
   expect_lt(large, 8 * max(small, 0.05))
 })
 
+# The ticket's shape (ROBO-jblqcvra): `n` `Disallow: /pI?q=` rules in one
+# group naming n/10 crawlers, each crawler with a group of its own, so every
+# rule crosses n/10 crawler classes. `twins` adds the candidate's `*&` twin
+# to the big group ("same"), or to the group of crawler I mod m ("own").
+# Rows: n for "none" and "own", none for "same".
+qp_crawlers <- function(n, twins = "none") {
+  m <- n %/% 10L
+  id <- seq_len(n)
+  twin <- paste0("Disallow: /p", id, "*&q=\n")
+  own <- ((id - 1L) %% m) + 1L
+  extra <- rep("", m)
+  if (twins == "own") {
+    extra <- vapply(seq_len(m), function(k) {
+      paste0(twin[own == k], collapse = "")
+    }, "")
+  }
+  paste0(
+    paste0("User-agent: Bot", seq_len(m), "\n", collapse = ""),
+    paste0("Disallow: /p", id, "?q=\n", collapse = ""),
+    if (twins == "same") paste0(twin, collapse = "") else "",
+    paste0("\nUser-agent: Bot", seq_len(m), "\nDisallow: /z\n", extra,
+           collapse = "")
+  )
+}
+
+test_that("ROBO-jblqcvra: the check is linear in the crawler classes", {
+  skip_on_cran()
+  for (twins in c("none", "same", "own")) {
+    small <- qp_parsed_groups(qp_crawlers(500L, twins))
+    large <- qp_parsed_groups(qp_crawlers(4000L, twins))
+    expect_identical(
+      nrow(query_parameter_position_diagnostics(small)),
+      if (twins == "same") 0L else 500L
+    )
+    expect_linear_time(
+      function() query_parameter_position_diagnostics(small),
+      function() query_parameter_position_diagnostics(large),
+      label = sprintf("the crawler shape, twins %s", twins), ratio = 8
+    )
+  }
+})
+
 # One rule whose prefix and suffix carry the length, inside the 16,663-byte
 # line buffer; the check alone, 20 calls per run so a cost that grows with
 # the value clears the floor.
