@@ -339,6 +339,35 @@ test_that("ROBO-rswdwrnp: the placeholder wording", {
   # closing `%]` is not.
   expect_identical(ip_message(ip_rows("/a[%B")), ip_b("'%B'"))
   expect_no_match(ip_message(ip_rows("/[%]x")), "placeholder")
+  # A bracket placeholder reads its escape in the inner `%...%`, as `%date%`
+  # does, and its upper-case form keeps the brackets (ROBO-areyzfoy).
+  expect_identical(
+    ip_message(ip_rows("/[%date%]")),
+    ip_ph_upper("'%]'", "[%date%]", "%da", "[%DAte%]")
+  )
+  # A name of exactly two hex digits is an escape in brackets too.
+  expect_identical(ip_message(ip_rows("/[%41%]")), ip_a("'%]'"))
+})
+
+test_that("ROBO-areyzfoy: a bracket placeholder's non-ASCII bytes are hex", {
+  # A latin1 byte, then a UTF-8 e-acute, in `[% caf %]`. The message quotes the
+  # placeholder as written, but with each such byte written as its hex code, so
+  # the message is ASCII and nchar() reads it.
+  latin <- robots_validate_text(
+    ip_body("User-agent: *\nDisallow: /[% caf", as.raw(0xe9), " %]\n")
+  )$diagnostics
+  utf8 <- robots_validate_text(
+    paste0("User-agent: *\nDisallow: /[% caf", "é", " %]\n")
+  )$diagnostics
+  expect_identical(ip_message(latin),
+                   ip_ph("'% c', '%]'", "[% caf\\xE9 %]"))
+  expect_identical(ip_message(utf8),
+                   ip_ph("'% c', '%]'", "[% caf\\xC3\\xA9 %]"))
+  for (msg in c(ip_message(latin), ip_message(utf8))) {
+    expect_true(all(as.integer(charToRaw(msg)) < 0x80L))
+    expect_true(validUTF8(msg))
+    expect_gt(nchar(msg), 0L)
+  }
 })
 
 test_that("ROBO-rswdwrnp: a `%` the parser never reads as a rule is silent", {

@@ -1,7 +1,7 @@
 # ROBO-areyzfoy: a rule value holding a raw `{`, `}` or `|`. RFC 3986 bars all
-# three from a URI. This file first pins what the matchers do with each shape
-# (the evidence the message's wording rests on) and the cases that must stay
-# silent; the warning's own pins follow in the next commit.
+# three from a URI. This file pins what the matchers do with each shape (the
+# evidence the message's wording rests on), the warning's rows and messages,
+# and the cases that must stay silent.
 
 # The validator's rows for one rule line, after a User-agent line.
 uc_rows <- function(value, type = "Disallow") {
@@ -106,8 +106,16 @@ test_that("ROBO-areyzfoy: under whatwg the path's braces are encoded first", {
 })
 
 # The message's sentences: what a raw character does, and the placeholder.
+# uc_rfc names several raw bytes, uc_rfc1 one.
 uc_rfc <- paste0(
   " RFC 3986 bars these characters from a URI, so a client that encodes one ",
+  "sends its %XX escape, which this rule does not match: the package's ",
+  "Google, Bing and Yandex matchers compare the rule as written, so it ",
+  "matches only a URL that carries the raw character."
+)
+
+uc_rfc1 <- paste0(
+  " RFC 3986 bars this character from a URI, so a client that encodes one ",
   "sends its %XX escape, which this rule does not match: the package's ",
   "Google, Bing and Yandex matchers compare the rule as written, so it ",
   "matches only a URL that carries the raw character."
@@ -127,11 +135,11 @@ uc_message <- function(value, type = "Disallow") {
 test_that("ROBO-areyzfoy: one row per line, each raw byte with its escape", {
   expect_identical(
     uc_message("/a{b"),
-    paste0("Pattern holds the raw character '{' (%7B).", uc_rfc)
+    paste0("Pattern holds the raw character '{' (%7B).", uc_rfc1)
   )
   expect_identical(
     uc_message("/a|b"),
-    paste0("Pattern holds the raw character '|' (%7C).", uc_rfc)
+    paste0("Pattern holds the raw character '|' (%7C).", uc_rfc1)
   )
   # Listed in ascending byte order, whatever order they appear in.
   expect_identical(
@@ -142,7 +150,7 @@ test_that("ROBO-areyzfoy: one row per line, each raw byte with its escape", {
   # An encoded byte beside a raw one is not listed.
   expect_identical(
     uc_message("/a%7Bb{"),
-    paste0("Pattern holds the raw character '{' (%7B).", uc_rfc)
+    paste0("Pattern holds the raw character '{' (%7B).", uc_rfc1)
   )
   expect_identical(uc_message("/a{b", "Allow"), uc_message("/a{b"))
   expect_identical(sum(uc_rows("/a{b|c}")$code == "rule_unencoded_character"),
@@ -163,7 +171,7 @@ test_that("ROBO-areyzfoy: the unfilled placeholder shapes are named", {
   expect_identical(
     uc_message("/*|NAME|*"),
     paste0("Pattern holds the raw character '|' (%7C).", uc_ph("*|NAME|*"),
-           uc_rfc)
+           uc_rfc1)
   )
   # The first placeholder is named; a second is not.
   expect_identical(
@@ -173,7 +181,7 @@ test_that("ROBO-areyzfoy: the unfilled placeholder shapes are named", {
   # Not a placeholder: no close, a single brace, or a name with a space.
   expect_identical(
     uc_message("/a{{x"),
-    paste0("Pattern holds the raw character '{' (%7B).", uc_rfc)
+    paste0("Pattern holds the raw character '{' (%7B).", uc_rfc1)
   )
   expect_identical(
     uc_message("/a{b}"),
@@ -181,7 +189,21 @@ test_that("ROBO-areyzfoy: the unfilled placeholder shapes are named", {
   )
   expect_identical(
     uc_message("/*|NA ME|*"),
-    paste0("Pattern holds the raw character '|' (%7C).", uc_rfc)
+    paste0("Pattern holds the raw character '|' (%7C).", uc_rfc1)
+  )
+})
+
+test_that("ROBO-areyzfoy: a placeholder is quoted as the file wrote it", {
+  both <- "Pattern holds raw characters '{' (%7B), '}' (%7D)."
+  # A non-ASCII byte is written as its hex code, so the message stays ASCII.
+  expect_identical(
+    uc_message("/p?u={{café}}"),
+    paste0(both, uc_ph("{{caf\\xC3\\xA9}}"), uc_rfc)
+  )
+  # A single quote would end the quoted placeholder, so it is written \x27.
+  expect_identical(
+    uc_message("/a{{x'y}}"),
+    paste0(both, uc_ph("{{x\\x27y}}"), uc_rfc)
   )
 })
 
@@ -192,6 +214,15 @@ test_that("ROBO-areyzfoy: a bracket placeholder gets no raw-character row", {
                    c("rule_inner_whitespace", "rule_invalid_percent_escape"))
   expect_false("rule_unencoded_character" %in%
                  uc_rows("/[% name %]")$code)
+})
+
+test_that("ROBO-areyzfoy: a full-URL value gets its missing-slash row alone", {
+  # Such a rule matches no URL path, so a raw byte adds no row to it.
+  for (value in c("https://e.example/a{b", "https://e.example/a?q=\"x\"{y}",
+                  "HTTP://e.example/a|b")) {
+    expect_identical(uc_rows(value)$code, "rule_missing_leading_slash",
+                     label = value)
+  }
 })
 
 test_that("ROBO-areyzfoy: a brace past the line buffer is not read", {
@@ -209,7 +240,7 @@ test_that("ROBO-areyzfoy: invalid UTF-8 and latin1 bytes beside a brace", {
   expect_true(all(c("invalid_utf8", "rule_unencoded_character") %in% x$code))
   expect_identical(
     x$message[x$code == "rule_unencoded_character"],
-    paste0("Pattern holds the raw character '{' (%7B).", uc_rfc)
+    paste0("Pattern holds the raw character '{' (%7B).", uc_rfc1)
   )
   # A latin1-marked body is read as UTF-8, and its brace is still found.
   latin <- "User-agent: *\nDisallow: /a{b\xe9\n"
@@ -217,6 +248,6 @@ test_that("ROBO-areyzfoy: invalid UTF-8 and latin1 bytes beside a brace", {
   x <- robots_validate_text(latin)$diagnostics
   expect_identical(
     x$message[x$code == "rule_unencoded_character"],
-    paste0("Pattern holds the raw character '{' (%7B).", uc_rfc)
+    paste0("Pattern holds the raw character '{' (%7B).", uc_rfc1)
   )
 })

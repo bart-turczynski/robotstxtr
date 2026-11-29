@@ -331,7 +331,9 @@ package's Google, Bing and Yandex matchers compare the rule as written,
 so it matches only a URL that carries the raw character. One per rule
 line, naming each byte with its escape. A value shaped like an unfilled
 \code{\{\{name\}\}} or \code{*|NAME|*} placeholder says so, naming the
-first one. \cr
+first one. A value written as a full URL gets its
+\code{rule_missing_leading_slash} row alone, which says it matches no
+URL. \cr
 \code{rule_escaped_unreserved} \tab warning \tab
 A pattern percent-escapes an unreserved character, such as \code{\%7E}
 for \code{~}. Google matches only the escape, never the character,

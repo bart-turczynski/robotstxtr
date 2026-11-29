@@ -322,7 +322,9 @@ validation_unsupported <- c(
 #'     so it matches only a URL that carries the raw character. One per rule
 #'     line, naming each byte with its escape. A value shaped like an unfilled
 #'     \code{\{\{name\}\}} or \code{*|NAME|*} placeholder says so, naming the
-#'     first one. \cr
+#'     first one. A value written as a full URL gets its
+#'     \code{rule_missing_leading_slash} row alone, which says it matches no
+#'     URL. \cr
 #'   \code{rule_escaped_unreserved} \tab warning \tab
 #'     A pattern percent-escapes an unreserved character, such as \code{\%7E}
 #'     for \code{~}. Google matches only the escape, never the character,
@@ -2179,7 +2181,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       }
     }
     for (found in directive_value_diagnostics(type, value,
-                                              sitemap_found[[i]])) {
+                                              sitemap_found[[i]], written)) {
       message <- found$message
       if (!is.null(full_url) &&
             identical(found$code, "rule_missing_leading_slash")) {
@@ -3100,12 +3102,13 @@ compressed_body_validation <- function(format, bytes, source_id,
 # bytes or with useBytes. A Sitemap value's finding, from
 # sitemap_value_diagnostics() over the whole document, arrives as
 # `sitemap_found` (ROBO-qjynmmzw).
-directive_value_diagnostics <- function(type, value, sitemap_found) {
+directive_value_diagnostics <- function(type, value, sitemap_found,
+                                        written = charToRaw(value)) {
   if (!nzchar(value)) {
     return(list())
   }
   if (type %in% c("allow", "disallow")) {
-    return(rule_value_diagnostics(value))
+    return(rule_value_diagnostics(value, written))
   }
   if (identical(type, "sitemap")) {
     return(if (is.null(sitemap_found)) list() else list(sitemap_found))
@@ -9258,7 +9261,7 @@ misplaced_bom_hidden <- function(line, skip_start) {
   list(directive = type, message = paste0(message, hidden, tail))
 }
 
-rule_value_diagnostics <- function(value) {
+rule_value_diagnostics <- function(value, written = charToRaw(value)) {
   bytes <- charToRaw(value)
   found <- list()
   if (!bytes[[1L]] %in% charToRaw("/*")) {
@@ -9315,13 +9318,17 @@ rule_value_diagnostics <- function(value) {
   }
   # ROBO-areyzfoy: RFC 3986 bars `{`, `|` and `}` from a URI, so a client that
   # encodes one sends its escape, which the matchers do not match. One byte
-  # pass; the placeholder regex runs only when one of the bytes is held.
+  # pass; the placeholder regex runs only when one of the bytes is held. A
+  # value written as a full URL gets rule_missing_leading_slash alone, since it
+  # matches no URL path and a raw byte adds nothing. The placeholder is quoted
+  # from `written`, the value as the author wrote it.
   unencoded <- bytes[bytes %in% validation_unencoded_bytes]
-  if (length(unencoded) > 0L) {
+  if (length(unencoded) > 0L &&
+        !grepl("^[Hh][Tt][Tt][Pp][Ss]?://", value, useBytes = TRUE)) {
     found[[length(found) + 1L]] <- list(
       code = "rule_unencoded_character",
       message = rule_unencoded_character_message(
-        unencoded, rule_unencoded_placeholder(bytes)
+        unencoded, rule_unencoded_placeholder(written)
       )
     )
   }
@@ -9380,11 +9387,28 @@ validation_unencoded_placeholder_pattern <- paste0(
   "\\*\\|[A-Za-z0-9_]+\\|\\*"
 )
 
-rule_unencoded_placeholder <- function(bytes) {
-  text <- rawToChar(bytes)
+# The placeholder's text as `written` holds it, quoted by rule_message_text().
+rule_unencoded_placeholder <- function(written) {
+  text <- rawToChar(written)
   hit <- regexpr(validation_unencoded_placeholder_pattern, text,
                  perl = TRUE, useBytes = TRUE)
-  if (hit < 0L) NULL else regmatches(text, hit)
+  if (hit < 0L) {
+    return(NULL)
+  }
+  start <- as.integer(hit)
+  rule_message_text(written[start + seq_len(attr(hit, "match.length")) - 1L])
+}
+
+# Bytes as text for a message: a byte below 0x20, DEL, a non-ASCII byte and a
+# `'` (which would end a quoted item) are written \xNN, so the message stays
+# ASCII whatever the file held. Used for quoted placeholders (ROBO-areyzfoy).
+rule_message_text <- function(bytes) {
+  codes <- as.integer(bytes)
+  plain <- codes >= 0x20L & codes < 0x7fL & codes != 0x27L
+  shown <- character(length(codes))
+  shown[plain] <- rawToChar(as.raw(codes[plain]), multiple = TRUE)
+  shown[!plain] <- sprintf("\\x%02X", codes[!plain])
+  paste(shown, collapse = "")
 }
 
 # At most one finding per rule line: each distinct raw byte with its escape,
@@ -9396,7 +9420,8 @@ rule_unencoded_character_message <- function(unencoded, placeholder = NULL) {
   bytes <- sort(unique(as.integer(unencoded)))
   chars <- rawToChar(as.raw(bytes), multiple = TRUE)
   listed <- toString(sprintf("'%s' (%%%02X)", chars, bytes))
-  lead <- if (length(bytes) == 1L) {
+  one <- length(bytes) == 1L
+  lead <- if (one) {
     "Pattern holds the raw character "
   } else {
     "Pattern holds raw characters "
@@ -9407,10 +9432,11 @@ rule_unencoded_character_message <- function(unencoded, placeholder = NULL) {
       paste0(" '", placeholder, "' looks like an unfilled template ",
              "placeholder, so the rule matches no filled-in value.")
     },
-    " RFC 3986 bars these characters from a URI, so a client that encodes ",
-    "one sends its %XX escape, which this rule does not match: the package's ",
-    "Google, Bing and Yandex matchers compare the rule as written, so it ",
-    "matches only a URL that carries the raw character."
+    " RFC 3986 bars ", if (one) "this character" else "these characters",
+    " from a URI, so a client that encodes one sends its %XX escape, which ",
+    "this rule does not match: the package's Google, Bing and Yandex ",
+    "matchers compare the rule as written, so it matches only a URL that ",
+    "carries the raw character."
   )
 }
 
@@ -9693,36 +9719,50 @@ rule_full_url_origin <- function(origin, robots_url, authority = raw(0L)) {
 # written. A closing `%` followed by two hex digits starts an escape
 # (`/%x%41`), so it closes no placeholder. A name of exactly two hex digits is
 # an escape followed by a stray `%` (`%A9%` in `/caf%C3%A9%`), so it is no
-# placeholder either. The bracket shape (ROBO-areyzfoy) holds no `%` inside,
-# so its scan also ends at the next `%`.
+# placeholder either. The bracket shape (ROBO-areyzfoy) takes the same
+# exclusion (`[%41%]`); its name holds no `%` or `]` and is not empty, so its
+# scan ends at the next `%`.
 validation_placeholder_pattern <- paste0(
-  "\\[%[^%]*%\\]|",
+  "\\[%(?![0-9A-Fa-f]{2}%)[^%\\]]+%\\]|",
   "%(?![0-9A-Fa-f]{2}%)[A-Za-z_][A-Za-z0-9_]*%(?![0-9A-Fa-f]{2})"
 )
 
 # The first `%name%` or `[% name %]` placeholder in `written` (raw bytes), or
-# NULL. The name cannot cross a `%`, so each try ends at the next `%` and the
-# scan stays linear.
+# NULL, quoted by rule_message_text(). The name cannot cross a `%`, so each try
+# ends at the next `%` and the scan stays linear.
 rule_written_placeholder <- function(written) {
   text <- rawToChar(written)
   hit <- regexpr(validation_placeholder_pattern, text, perl = TRUE,
                  useBytes = TRUE)
-  if (hit < 0L) NULL else regmatches(text, hit)
+  if (hit < 0L) {
+    return(NULL)
+  }
+  start <- as.integer(hit)
+  rule_message_text(written[start + seq_len(attr(hit, "match.length")) - 1L])
 }
 
-# The placeholder sentences. A name led by two hex digits with a lower-case
-# one, as in `%date%`, starts an escape the Google and Bing matchers
-# upper-case (`%DAte%`); the package's Yandex matcher compares it as
-# written. Otherwise all three compare the placeholder as written.
+# The placeholder sentences, for `name` as rule_written_placeholder() quotes
+# it. A name led by two hex digits with a lower-case one, as in `%date%`,
+# starts an escape the Google and Bing matchers upper-case (`%DAte%`); the
+# package's Yandex matcher compares it as written. Otherwise all three compare
+# the placeholder as written. A bracket placeholder, `[%date%]`, is read the
+# same way on its inner `%...%`, and its upper-case form keeps the brackets
+# (ROBO-areyzfoy).
 rule_placeholder_sentences <- function(name) {
   lead <- paste0(
     " '", name, "' looks like an unfilled template placeholder: the rule ",
     "matches no filled-in value, nor the placeholder with each '%' written ",
     "'%25'."
   )
-  esc <- substr(name, 1L, 3L)
-  if (grepl("^%[0-9A-Fa-f]{2}", name) && grepl("[a-f]", substr(esc, 2L, 3L))) {
-    upper <- paste0(chartr("abcdef", "ABCDEF", esc), substring(name, 4L))
+  bracket <- startsWith(name, "[")
+  inner <- if (bracket) substr(name, 2L, nchar(name) - 1L) else name
+  esc <- substr(inner, 1L, 3L)
+  if (grepl("^%[0-9A-Fa-f]{2}", inner) &&
+        grepl("[a-f]", substr(esc, 2L, 3L))) {
+    upper <- paste0(chartr("abcdef", "ABCDEF", esc), substring(inner, 4L))
+    if (bracket) {
+      upper <- paste0("[", upper, "]")
+    }
     return(paste0(
       lead, " Google's and Bing's matchers upper-case its '", esc, "' as an ",
       "escape, so they match '", upper, "' and not the placeholder as ",
