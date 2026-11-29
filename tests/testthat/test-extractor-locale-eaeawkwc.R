@@ -142,18 +142,31 @@ test_that("a bytes-marked URL still raises the translation error", {
   url <- rawToChar(c(charToRaw("https://example.com/caf"), as.raw(0xe9)))
   Encoding(url) <- "bytes"
   el_with_ctype("C", {
-    expect_error(bing_extract_request_target(url))
-    expect_error(yandex_extract_request_target(url))
+    msg <- "\"bytes\" encoding is not allowed"
+    expect_error(bing_extract_request_target(url), msg, fixed = TRUE)
+    expect_error(yandex_extract_request_target(url), msg, fixed = TRUE)
   })
 })
 
-test_that("an empty or NA URL still gives no target bytes", {
+# matcher_target_bytes_v1() answers raw(0) for an empty or NA URL before it
+# calls the extractor, so neither extractor nor the helper is reached there.
+test_that("the batch target of an empty or NA URL is raw(0)", {
   el_with_ctype("C", {
     for (url in c("", NA_character_)) {
       for (extract in list(bing_extract_request_target,
                            yandex_extract_request_target)) {
         expect_identical(matcher_target_bytes_v1(url, extract), raw(0))
       }
+    }
+  })
+})
+
+test_that("both extractors give NA for an empty or NA URL under C", {
+  el_with_ctype("C", {
+    for (url in c("", NA_character_)) {
+      expect_identical(url_native_as_utf8_v1(url), url)
+      expect_identical(bing_extract_request_target(url), NA_character_)
+      expect_identical(yandex_extract_request_target(url), NA_character_)
     }
   })
 })

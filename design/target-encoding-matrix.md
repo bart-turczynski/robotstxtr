@@ -54,10 +54,11 @@ A target passes three stages before a rule is compared with it. The matrix keeps
    query, and removes `%2e` dot segments. It never changes the case of an escape the input
    already has. The result's `matcher_url` column is the stage's output.
 2. **Adapter extraction**: the backend's request-target extractor
-   (`google_request_target_v1()`, `robotstxtr_extract_request_target_()`,
+   (`google_request_target_v1()`, `yandex_extract_request_target()`,
    `bing_extract_request_target()`). Each is byte-transparent on a UTF-8 input (`BI-V2-TARGET`;
    [robotstxtyandex-integration-v1-spec.md](robotstxtyandex-integration-v1-spec.md), "preserve
-   percent-escape case, literal Unicode boundary bytes"). One locale effect sits here; see
+   percent-escape case, literal Unicode boundary bytes"). A locale effect sat here for Bing and
+   Yandex, fixed by ROBO-eaeawkwc; Google's target keeps it; see
    [Adapter extraction](#adapter-extraction-an-unmarked-url-under-lc_allc).
 3. **Backend-internal matching**, INFERRED from the vendored source:
    - Google (`src/robots.cc`): `MaybeEscapePattern` escapes a rule's non-ASCII bytes as
@@ -266,12 +267,12 @@ Every row is one target against the one body above. Line numbers refer to that b
 
 The adapters' extractors take the URL through the `cpp11` boundary, which translates it to UTF-8
 from the session's native encoding. Under `LC_ALL=C` the native encoding is ASCII, so an
-unmarked URL (`Encoding()` is `"unknown"`) that holds UTF-8 bytes is translated to R's escape
-text: for the bytes `/caf` `C3 A9`, `bing_extract_request_target()` and
-`robotstxtr_extract_request_target_()` both return R's escape text, the 12 ASCII characters
+unmarked URL (`Encoding()` is `"unknown"`) that holds UTF-8 bytes was translated to R's escape
+text: before the fix below, for the bytes `/caf` `C3 A9`, `bing_extract_request_target()` and
+`robotstxtr_extract_request_target_()` both returned R's escape text, the 12 ASCII characters
 `/`, `c`, `a`, `f`, `<`, `c`, `3`, `>`, `<`, `a`, `9`, `>`. Those are characters, not the
-`<HH>` byte notation the tables use. `matcher_url` still shows the
-original bytes, while the backend reads the escape text. The body goes the other way:
+`<HH>` byte notation the tables use. `matcher_url` still showed the
+original bytes, while the backend read the escape text. The body goes the other way:
 `text_body_bytes_v1()` keeps an unmarked body's bytes as written in the C locale
 (`native_text_as_written()`). In a first run of the script with unmarked strings (a `\u` escape
 parsed under `LC_ALL=C` came out unmarked), r1, c1, y1 and j1 went from `D` to `A` on the bing

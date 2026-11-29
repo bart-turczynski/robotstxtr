@@ -1976,7 +1976,7 @@ url_native_as_utf8_v1 <- function(url, info = l10n_info()) {
   if (!native_text_as_written(info)) {
     return(url)
   }
-  unmarked <- !is.na(url) & Encoding(url) == "unknown"
+  unmarked <- Encoding(url) == "unknown"
   Encoding(url[unmarked]) <- "UTF-8"
   url
 }
