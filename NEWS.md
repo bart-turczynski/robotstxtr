@@ -1,5 +1,6 @@
 # robotstxtr (development version)
 
+* The `bing` and `yandex` backends read an unmarked UTF-8 URL as its bytes under `LC_ALL=C`, as in a UTF-8 locale (ROBO-eaeawkwc).
 * `robots_evaluate_text_v1()` and `allowed_by_robots_text()` take `robots_txt` as a raw vector too, so a saved body, NUL bytes included, is parsed as when fetched (ROBO-fgapczut).
 * `robots_evaluate_text_v1()` and `robots_evaluate_url_v1()` take `reader`, which replaces the unreleased `preset`, names the parser and policy cells, and takes any product token; five result columns report the group selection (ROBO-bqfdoimn).
 * `reader = "chatgpt"` or `"claude"` reads as that agent: its recorded group selection and URL steps, each labeled observed or inferred, on the google backend; unmeasured behavior is not guessed (ROBO-uyfryhlz).

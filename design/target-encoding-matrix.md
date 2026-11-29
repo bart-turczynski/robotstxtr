@@ -277,8 +277,18 @@ original bytes, while the backend reads the escape text. The body goes the other
 parsed under `LC_ALL=C` came out unmarked), r1, c1, y1 and j1 went from `D` to `A` on the bing
 and yandex backends under `"none"` and `"rfc3986"`. The UTF-8, `en_US.UTF-8` and `tr_TR.UTF-8`
 runs were unaffected. The script now marks its strings UTF-8, and its output is the same in all
-four locales. The extraction effect itself is unchanged and is not fixed by this research
-issue; it is filed separately as ROBO-eaeawkwc.
+four locales. The extraction effect was not fixed by this research issue; it was filed
+separately as ROBO-eaeawkwc.
+
+Fixed 2026-11-29 (ROBO-eaeawkwc): `bing_extract_request_target()` and
+`yandex_extract_request_target()`, the extractor `match_yandex_v1()` passes, mark an unmarked
+URL UTF-8 before the boundary when the native encoding is UTF-8 or ASCII, the rule the body
+follows (`url_native_as_utf8_v1()`, `native_text_as_written()`). Under `LC_ALL=C` both now read
+`/caf` `C3 A9` for an unmarked URL, as in a UTF-8 locale, and `Disallow: /café` disallows it
+(tests/testthat/test-extractor-locale-eaeawkwc.R). A latin1-marked URL, an
+unmarked URL in an 8-bit locale and a bytes-marked URL are handled as before. The raw native
+routine `robotstxtr_extract_request_target_()` still translates, and so does Google's target,
+which this fix leaves alone.
 
 ## Client survey (TESTED, localhost, 2026-11-23)
 
