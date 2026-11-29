@@ -52,8 +52,10 @@ urls
 The `bot` argument becomes `user_agent`: the product token that selects the
 `User-agent` group, such as `"FooBot"` or `"Googlebot"`. robotstxtr has no
 default for it, where `robotstxt` uses `bot = "*"`. Pass the name of your
-crawler. `robots_txt` is one string; if you hold the file as a vector of
-lines, join it with `paste(lines, collapse = "\n")` first.
+crawler. `robots_txt` is one string or the file's bytes as a raw vector
+(`readBin(path, "raw", file.size(path))`, which keeps any NUL byte); if you
+hold the file as a vector of lines, join it with
+`paste(lines, collapse = "\n")` first.
 
 `paths_allowed()` returns a logical vector. robotstxtr returns a
 `robots_decisions` object; the logical answer is its `results$allowed`

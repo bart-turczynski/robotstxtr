@@ -69,10 +69,33 @@ test_that("a NUL body reaches bing and yandex with its NUL", {
     expect_identical(with_nul$url_decision, "allow", label = reader)
     expect_identical(without$url_decision, "disallow", label = reader)
   }
-  # Google ends the line at its NUL, so the rule is "/a".
-  google <- raw_evaluate(nul_body, url, "google")$results
-  expect_identical(google$url_decision, "disallow")
-  expect_identical(google$matched_line, 2L)
+  # The Google parser ends the line at its NUL, so the rule is "/a": it
+  # disallows /ac too, which the NUL-stripped rule "/ab" would allow.
+  # ChatGPT-User obeys only the OAI-SearchBot group, so the group names both.
+  stacked <- as.raw(c(
+    charToRaw("User-agent: *\nUser-agent: OAI-SearchBot\nDisallow: /a"),
+    0x00, charToRaw("b\n")
+  ))
+  stacked_stripped <- rawToChar(stacked[stacked != as.raw(0L)])
+  for (reader in c("google", "chatgpt", "claude")) {
+    cut <- raw_evaluate(stacked, "https://example.com/ac", reader)$results
+    expect_identical(cut$url_decision, "disallow", label = reader)
+    expect_identical(cut$matched_line, 3L, label = reader)
+    expect_identical(
+      raw_evaluate(stacked_stripped, "https://example.com/ac", reader)$
+        results$url_decision,
+      "allow", label = reader
+    )
+  }
+})
+
+test_that("a raw body's attributes are not stored with its bytes", {
+  named <- structure(nul_body, names = rep("x", length(nul_body)))
+  x <- robots_evaluate_text_v1(named, "https://example.com/ab", "FooBot",
+                               reader = "google")
+  y <- robots_evaluate_text_v1(nul_body, "https://example.com/ab", "FooBot",
+                               reader = "google")
+  expect_identical(x, y)
 })
 
 test_that("a supplied raw body decides as the same bytes fetched", {

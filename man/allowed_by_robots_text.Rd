@@ -15,8 +15,8 @@ taken as UTF-8 bytes as written when the session's native encoding is
 UTF-8 or ASCII (the C locale), and converted from the native encoding
 otherwise; one marked
 \code{"latin1"} is converted, and one marked \code{Encoding = "bytes"} is used
-verbatim. Those exact bytes are stored in the returned \code{robots$body} and
-passed to the matcher.}
+verbatim. Those exact bytes are stored in the returned \code{robots$body}; the
+matcher reads them with each line cut at its first NUL.}
 
 \item{url}{A character vector of URL strings to match, passed to the matcher
 unchanged. May have length zero.}

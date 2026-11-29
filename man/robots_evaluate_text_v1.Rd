@@ -18,9 +18,10 @@ robots_evaluate_text_v1(
 \arguments{
 \item{robots_txt}{The robots.txt body: a raw vector of its bytes, or a
 single, non-missing character value. A raw vector is used byte for byte,
-NUL bytes included, so each reader reads it as it reads the same bytes
+NUL bytes included, so each parser reads it as it reads the same bytes
 fetched: the Google parser ends a line at its first NUL, and the Bing and
-Yandex parsers read a NUL as an ordinary byte. A character value cannot
+Yandex parsers read a NUL as an ordinary byte. (The ruleset still treats
+any supplied body as a usable file.) A character value cannot
 hold a NUL. A body marked UTF-8 is used as written. An unmarked body
 (as \code{rawToChar()} gives) is taken as UTF-8 bytes as written when the
 session's native encoding is UTF-8 or ASCII (the C locale), and converted

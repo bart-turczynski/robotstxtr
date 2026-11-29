@@ -74,8 +74,8 @@
 #'   UTF-8 or ASCII (the C locale), and converted from the native encoding
 #'   otherwise; one marked
 #'   `"latin1"` is converted, and one marked `Encoding = "bytes"` is used
-#'   verbatim. Those exact bytes are stored in the returned `robots$body` and
-#'   passed to the matcher.
+#'   verbatim. Those exact bytes are stored in the returned `robots$body`; the
+#'   matcher reads them with each line cut at its first NUL.
 #' @param url A character vector of URL strings to match, passed to the matcher
 #'   unchanged. May have length zero.
 #' @param user_agent A matcher user-agent string, length one or `length(url)`,
