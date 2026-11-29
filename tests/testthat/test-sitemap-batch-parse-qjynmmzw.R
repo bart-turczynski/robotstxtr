@@ -1,7 +1,8 @@
 # ROBO-qjynmmzw: the Sitemap value checks parse a document's URLs together.
-# These pins fix the rows the per-line checks gave before that change: every
-# row, its line and its order, on an edge set that crosses each precheck,
-# duplicates, IDN hosts, malformed UTF-8 and a value rurl throws on.
+# These pins fix every row, its line and its order, on an edge set that crosses
+# each precheck, duplicates, IDN hosts, malformed UTF-8 and a value rurl throws
+# on. The "https:///s.xml" edge (lines 9 and 48) has an empty host, which the
+# precheck flags (ROBO-lrzrdsrx).
 
 qj_edges <- function() {
   list(

@@ -57,6 +57,25 @@ test_that("a sitemap value with an empty authority is invalid_sitemap_url", {
   }
 })
 
+# The byte check alone must flag "https://?s.xml": the mock reads its host as
+# "s.xml", as a lenient rurl would (both entry points, as in the test below).
+test_that("an empty authority with '?' is flagged whatever rurl accepts", {
+  local_mocked_bindings(
+    safe_parse_url = function(...) list(scheme = "https", host = "s.xml"),
+    safe_parse_urls = function(url, ...) {
+      data.frame(scheme = rep("https", length(url)),
+                 host = rep("s.xml", length(url)))
+    },
+    .package = "rurl"
+  )
+  expect_value_codes(
+    "Sitemap: https://?s.xml", "invalid_sitemap_url", "sitemap"
+  )
+  # The mock passes a well-formed URL, so the byte check is what rejects it.
+  x <- vc_validate("Sitemap: https://example.com/s.xml")
+  expect_identical(nrow(x$diagnostics), 0L)
+})
+
 test_that("a scheme without '//' is invalid whatever rurl accepts", {
   # A lenient rurl that parses "http:x.com" must not let it pass. The
   # validator parses a document's values in one batch call and falls back

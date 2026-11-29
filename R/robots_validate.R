@@ -10650,9 +10650,11 @@ sitemap_value_precheck <- function(value) {
         !identical(bytes[colon + 1:2], charToRaw("//"))) {
     return(invalid)
   }
-  # The authority is not empty (RFC 3986 section 3.2): a '/' or '?' right after
-  # "//", or the end of the value, leaves none. rurl reads the host of
-  # "https:///s.xml" from the path, so only this byte check flags it
+  # The host is not empty: a '/' or '?' right after "//", or the end of the
+  # value, leaves the authority empty (RFC 3986 section 3.2). A recipient
+  # rejects an http or https URI with an empty host (RFC 9110 sections 4.2.1
+  # and 4.2.2), and ftp needs a host (RFC 1738 section 3.2). rurl reads the
+  # host of "https:///s.xml" from the path, so only this byte check flags it
   # (ROBO-lrzrdsrx).
   if (length(bytes) < colon + 3L ||
         bytes[[colon + 3L]] %in% charToRaw("/?")) {
