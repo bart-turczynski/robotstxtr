@@ -206,6 +206,24 @@ test_that("a fullwidth delimiter never reaches a fetch", {
   expect_identical(x$map$fetch_outcome, c("input_invalid", "input_invalid"))
 })
 
+test_that("a full URL rule on an invalid host draws no full-URL advice", {
+  # destination_origin() is NA, so the validator keeps the plain message, as
+  # it does for an invalid ASCII host.
+  d <- robots_validate_text(enc2utf8(
+    "User-agent: *\nDisallow: https://evil.com\uff0fgood.com/private\n"
+  ))$diagnostics
+  rows <- d[d$line == 2L, , drop = FALSE]
+  expect_identical(rows$code, "rule_missing_leading_slash")
+  expect_identical(
+    rows$message,
+    paste0(
+      "Pattern does not start with '/' or '*'; URL paths always start ",
+      "with '/', so this rule never matches."
+    )
+  )
+  expect_false(grepl("path and query instead", rows$message, fixed = TRUE))
+})
+
 test_that("a leading empty label is refused, not fetched", {
   # CRAN punycoder 1.3.0 rejects the empty label (input_invalid); a later
   # one keeps it and the SSRF guard refuses the host (ssrf_blocked).
