@@ -25,8 +25,8 @@ cs_allow_500000 <- cs_body(500000L)
 cs_allow_500001 <- cs_body(500001L)
 cs_urls <- c("https://example.com/", "https://example.com/x/y")
 
-cs_preset <- function(body, preset = "claude_user", url = cs_urls) {
-  robots_evaluate_text_v1(body, url, preset = preset)
+cs_preset <- function(body, reader = "claude", url = cs_urls) {
+  robots_evaluate_text_v1(body, url, reader = reader)
 }
 
 # A call that must not warn: any warning fails it.
@@ -167,17 +167,17 @@ test_that("a local body is refused like a supplied one", {
   ev <- lapply(ev, function(column) column[[1L]])
   ev$source_kind <- "local"
   table <- agent_preset_policy_table_v1(engine_policy_table_v1())
-  policy <- resolve_policy_v1(ev, "google", table, "google", "claude_user")
+  policy <- resolve_policy_v1(ev, "google", table, "google", "claude")
   expect_identical(policy$policy_action, "disallow_all")
   ev$stored_bytes <- 500000L
-  policy <- resolve_policy_v1(ev, "google", table, "google", "claude_user")
+  policy <- resolve_policy_v1(ev, "google", table, "google", "claude")
   expect_identical(policy$policy_reason, "supplied_body_use_rules")
 })
 
 # ---- Other presets and no preset --------------------------------------------
 
-test_that("chatgpt_user and no preset read the same body's rules", {
-  chatgpt <- cs_quiet(cs_preset(cs_allow_500001, "chatgpt_user"))$results
+test_that("chatgpt and no preset read the same body's rules", {
+  chatgpt <- cs_quiet(cs_preset(cs_allow_500001, "chatgpt"))$results
   expect_identical(chatgpt$policy_action, rep("use_rules", 2L))
   expect_identical(chatgpt$policy_note, rep(NA_character_, 2L))
   expect_identical(chatgpt$policy_body_limit_bytes, rep(512000L, 2L))
@@ -194,7 +194,7 @@ test_that("chatgpt_user and no preset read the same body's rules", {
   # resolve_policy_v1() without a preset, as every internal caller passes.
   ev <- lapply(supplied_evidence_v1(charToRaw(cs_allow_500001), "s"),
                function(column) column[[1L]])
-  for (preset in list(NULL, "chatgpt_user")) {
+  for (preset in list(NULL, "chatgpt")) {
     policy <- resolve_policy_v1(ev, "google", engine_policy_table_v1(),
                                 "google", preset)
     expect_identical(policy$policy_action, "use_rules")
@@ -203,11 +203,11 @@ test_that("chatgpt_user and no preset read the same body's rules", {
 
 # ---- A fetched body (fake ssrfr) --------------------------------------------
 
-cs_fetch <- function(status, body, preset = "claude_user",
+cs_fetch <- function(status, body, reader = "claude",
                      max_bytes = 524288L) {
   local_fake_ssrfr(function(req) fake_response(status, body = body))
   robots_evaluate_url_v1(
-    c("http://a/", "http://a/x/y"), preset = preset, max_bytes = max_bytes
+    c("http://a/", "http://a/x/y"), reader = reader, max_bytes = max_bytes
   )
 }
 
@@ -250,7 +250,7 @@ test_that("only a ceiling cut of exactly 500,000 bytes is refused", {
     redirect_count = 0L
   )
   policy <- function(ev) {
-    resolve_policy_v1(ev, "google", table, "google", "claude_user")
+    resolve_policy_v1(ev, "google", table, "google", "claude")
   }
   expect_identical(policy(ev)$policy_action, "disallow_all")
   expect_identical(claude_refusal_size_v1(ev), "more than 500,000")
@@ -261,8 +261,8 @@ test_that("only a ceiling cut of exactly 500,000 bytes is refused", {
   deadline$stored_bytes <- 500001L
   expect_identical(policy(deadline)$policy_action, "disallow_all")
   expect_identical(claude_refusal_size_v1(deadline), "at least 500,001")
-  expect_match(claude_refusal_note_v1(deadline), "(inferred: observed",
-               fixed = TRUE)
+  expect_match(claude_refusal_note_v1(deadline, "Claude-User"),
+               "(inferred: observed", fixed = TRUE)
   # A ceiling cut below 500,000 bytes, or a 500,000-byte body not cut.
   below <- ev
   below$stored_bytes <- 499999L
@@ -283,7 +283,7 @@ test_that("a 200 reached through a redirect is refused, marked untested", {
     }
   })
   got <- cs_refused(robots_evaluate_url_v1(
-    c("http://a/", "http://a/x/y"), preset = "claude_user"
+    c("http://a/", "http://a/x/y"), reader = "claude"
   ))
   expect_identical(got$x$evidence$redirect_count, 1L)
   cs_expect_refused(got$x$results, "500,001", redirect = TRUE)
@@ -321,7 +321,7 @@ test_that("resolve_policy_v1() reads the status, not only the size", {
     stored_bytes = 600000L, body_truncated = FALSE, final_http_status = 200L
   )
   refuse <- function(ev) {
-    resolve_policy_v1(ev, "google", table, "google", "claude_user")
+    resolve_policy_v1(ev, "google", table, "google", "claude")
   }
   expect_identical(refuse(ev)$policy_action, "disallow_all")
   for (status in c(206L, 199L, 300L, 404L, NA_integer_)) {
@@ -337,8 +337,8 @@ test_that("resolve_policy_v1() reads the status, not only the size", {
   }
 })
 
-test_that("chatgpt_user and no preset read a fetched body over the limit", {
-  x <- cs_quiet(cs_fetch(200L, cs_allow_500001, preset = "chatgpt_user"))
+test_that("chatgpt and no preset read a fetched body over the limit", {
+  x <- cs_quiet(cs_fetch(200L, cs_allow_500001, reader = "chatgpt"))
   expect_identical(x$results$policy_reason, rep("http_200_use_rules", 2L))
   local_fake_ssrfr(function(req) fake_response(200L, body = cs_allow_500001))
   plain <- cs_quiet(robots_evaluate_url_v1(
@@ -357,7 +357,7 @@ test_that("one warning per call names only the refused source", {
     fake_response(200L, body = body)
   })
   urls <- c("http://big/", "http://small/x", "http://big/x", "http://small/y")
-  got <- cs_refused(robots_evaluate_url_v1(urls, preset = "claude_user"))
+  got <- cs_refused(robots_evaluate_url_v1(urls, reader = "claude"))
   x <- got$x$results
   big <- c(TRUE, FALSE, TRUE, FALSE)
   cs_expect_refused(x[big, ], "500,001", n = 2L)
@@ -367,11 +367,14 @@ test_that("one warning per call names only the refused source", {
   expect_match(message, "`robots_1` (500,001 bytes)", fixed = TRUE)
   expect_false(grepl("robots_2", message, fixed = TRUE))
   # The small source's rows equal its row-by-row reading.
-  matcher <- agent_preset_matcher_v1("claude_user", 1L)
+  matcher <- reader_group_selection_v1(
+    "claude", "Claude-User", "google", "google", TRUE
+  )
   for (k in which(!big)) {
     row <- match_google_v1(
       charToRaw("User-agent: *\nDisallow: /x\n"), x$matcher_url[[k]],
-      matcher$tokens[[1L]], as.list(matcher$profiles[1L, , drop = FALSE])
+      matcher$matcher_token[[1L]],
+      as.list(matcher$profiles[1L, , drop = FALSE])
     )
     expect_identical(x$url_decision[[k]], row$url_decision)
   }
@@ -388,7 +391,7 @@ test_that("the print method shows the note once per refused source", {
   # Two refused sources of the same size: one line each, by source.
   local_fake_ssrfr(function(req) fake_response(200L, body = cs_allow_500001))
   two <- cs_refused(robots_evaluate_url_v1(
-    c("http://a/", "http://b/", "http://a/x"), preset = "claude_user"
+    c("http://a/", "http://b/", "http://a/x"), reader = "claude"
   ))$x
   out <- capture.output(print(two))
   expect_identical(
@@ -419,17 +422,20 @@ test_that("the legacy adapter disallows a refused row", {
 
 test_that("the contract publishes Claude's refusal limit as modeled", {
   contract <- robots_engine_contract_v1()
-  expect_identical(contract$schema_revision, "2026-11-28.2")
-  expect_identical(robots_engine_contract_v2()$schema_revision, "2026-11-28.2")
-  presets <- contract$agent_presets$presets
+  # The presets are the chatgpt and claude readers since 2026-11-28.3
+  # (ROBO-bqfdoimn).
+  expect_identical(contract$schema_revision, "2026-11-28.3")
+  expect_identical(robots_engine_contract_v2()$schema_revision, "2026-11-28.3")
+  readers <- contract$readers$readers
+  presets <- readers[readers$reader %in% c("chatgpt", "claude"), ]
   expect_identical(presets$body_limit_bytes, c(512000L, 500000L))
   expect_identical(presets$body_limit_source, c("google", "claude"))
-  behaviors <- contract$agent_presets$behaviors
+  behaviors <- contract$readers$behaviors
   pick <- function(preset) {
-    behaviors[behaviors$preset == preset &
+    behaviors[behaviors$reader == preset &
                 behaviors$behavior == "body_limit", ]
   }
-  cap <- pick("claude_user")
+  cap <- pick("claude")
   expect_true(cap$modeled)
   expect_identical(cap$evidence_tier, "observed")
   expect_identical(cap$measured, "2026-11-12")
@@ -443,7 +449,7 @@ test_that("the contract publishes Claude's refusal limit as modeled", {
   expect_match(cap$note, "a file reached through a cross-host redirect",
                fixed = TRUE)
   expect_match(cap$note, "or 500,000 when cut at the ceiling", fixed = TRUE)
-  chatgpt <- pick("chatgpt_user")
+  chatgpt <- pick("chatgpt")
   expect_false(chatgpt$modeled)
   expect_identical(chatgpt$evidence_tier, "unmeasured")
   expect_false(any(behaviors$modeled & behaviors$evidence_tier == "unmeasured"))

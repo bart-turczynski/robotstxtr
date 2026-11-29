@@ -1,0 +1,1525 @@
+# The reader x token model (ROBO-bqfdoimn, design/reader-token-model.md).
+#
+# The pin of today's output comes first (section 5): the results of today's
+# supported pairs, restricted to the column set the results had before the
+# reader model, digested with the seam pin's canonical form
+# (helper-matcher-seam-pin-bukqpjli.R). Every backend is crossed with every
+# ruleset, each with its recorded tokens (google: every token), on the three
+# matrix bodies and on fetched status cells, and the two agent presets read
+# ChatGPT-User and Claude-User. The legacy adapter's output on the google
+# pairs and the presets is pinned the same way. The digests were recorded
+# before any source change; after it they hold on calls with no reader and
+# with the matching reader, and for `reader = "chatgpt"` and `"claude"`
+# after the one normalization that undoes the rename (pin_unrename()).
+
+# The results columns before the reader model, in their order.
+pin_columns <- c(
+  "input_id", "url", "robots_product_token", "robots_policy_ruleset",
+  "policy_ruleset_revision", "matcher_backend", "matcher_backend_revision",
+  "matcher_availability", "http_user_agent", "acquisition_timeout_seconds",
+  "acquisition_max_bytes", "redirect_limit", "ssrf_guard",
+  "https_downgrade_guard", "policy_body_limit_bytes", "source_id",
+  "evidence_status", "policy_status", "policy_action", "policy_reason",
+  "policy_provenance", "policy_source", "policy_note", "matcher_status",
+  "url_decision", "reason", "matched_line", "matched_rule_type",
+  "matched_rule_value", "matcher_input_bytes", "matcher_body_truncated",
+  "error_stage", "error_class", "error_message", "group_token",
+  "matcher_url", "url_preprocessing_note", "preprocessing_disagreement",
+  "disagreement_clients", "matched_rule_value_raw"
+)
+
+# The `*` group every body ends with. `Allow: /dir/index.html` allows
+# `/dir/` through Google's index.html shortcut, unless a reader strips the
+# trailing slash; `Disallow: /q?x=/` stops matching once a reader encodes
+# the query's `/`.
+matrix_star_group <- paste0(
+  "User-agent: *\nDisallow: /private\nAllow: /dir/index.html\n",
+  "Disallow: /dir\nDisallow: /q?x=/\n"
+)
+
+# The three fixture shapes: a `*`-only file; a file naming every recorded
+# token (and RandomBot) in one group, OAI-SearchBot in another, then `*`;
+# and Googlebot (and GoogleOther) plus `*`, where Googlebot-Image's parent
+# group decides under the google layer.
+matrix_bodies <- list(
+  star = matrix_star_group,
+  named = paste0(
+    "User-agent: Googlebot\nUser-agent: bingbot\nUser-agent: adidxbot\n",
+    "User-agent: Yandex\nUser-agent: YandexAdditionalBot\n",
+    "User-agent: ChatGPT-User\nUser-agent: Claude-User\n",
+    "User-agent: ClaudeBot\nUser-agent: RandomBot\nDisallow: /named\n\n",
+    "User-agent: OAI-SearchBot\nDisallow: /oai\n\n",
+    matrix_star_group
+  ),
+  parent = paste0(
+    "User-agent: Googlebot\nDisallow: /named\n\n",
+    "User-agent: GoogleOther\nDisallow: /oai\n\n",
+    matrix_star_group
+  )
+)
+
+matrix_paths <- c(
+  "/named", "/private", "/oai", "/public", "/dir/", "/q?x=/a", "/%7euser/",
+  "/a b"
+)
+
+# Today's supported tokens per backend, with a case variant of a recorded
+# one; the rfc9309 backend has no matcher, so any token.
+pin_tokens <- list(
+  google = c(
+    "Googlebot", "Googlebot-Image", "AdsBot-Google", "RandomBot",
+    "googlebot-image"
+  ),
+  bing = c("bingbot", "adidxbot", "BINGBOT"),
+  yandex = c("Yandex", "YandexAdditionalBot", "yandexadditionalbot"),
+  rfc9309 = c("RandomBot", "Googlebot")
+)
+
+# Fetched cells: the named body on a 200, the `*` body on 206, 404, 429 and
+# 503, and a 600,000-byte body cut at the default `max_bytes`.
+pin_hosts <- c("s200", "s206", "s404", "s429", "s503", "big")
+
+pin_handler <- function(req) {
+  host <- sub("^http://([^.]+)\\..*$", "\\1", req$url)
+  switch(
+    host,
+    s200 = fake_response(200L, body = matrix_bodies$named),
+    big = fake_response(200L, body = seam_big_body(600000L)),
+    fake_response(as.integer(sub("^s", "", host)), body = matrix_star_group)
+  )
+}
+
+pin_grid <- function(paths, tokens) {
+  expand.grid(path = paths, token = tokens, stringsAsFactors = FALSE)
+}
+
+# `...` is passed to both facades: the ruleset and backend, or a preset.
+pin_text_frames <- function(tokens, ...) {
+  lapply(matrix_bodies, function(body) {
+    grid <- pin_grid(matrix_paths, tokens)
+    robots_evaluate_text_v1(
+      body, paste0("https://example.com", grid$path), grid$token, ...
+    )$results
+  })
+}
+
+pin_url_frame <- function(tokens, ...) {
+  local_fake_ssrfr(pin_handler)
+  grid <- expand.grid(
+    host = pin_hosts, path = c("/named", "/private", "/dir/"),
+    token = tokens, stringsAsFactors = FALSE
+  )
+  withCallingHandlers(
+    robots_evaluate_url_v1(
+      paste0("http://", grid$host, ".test", grid$path), grid$token, ...,
+      fetch_user_agent = "reader-pin/1.0"
+    )$results,
+    robotstxtr_claude_host_refused = function(w) invokeRestart("muffleWarning")
+  )
+}
+
+pin_digest <- function(frames) {
+  parts <- vapply(
+    frames, function(frame) seam_digest(frame[pin_columns]), character(1L)
+  )
+  seam_digest(data.frame(part = unname(parts), stringsAsFactors = FALSE))
+}
+
+# The pair's frames without a reader, or, with `reader`, the reader's call
+# leaving the ruleset and backend to it.
+pin_pair_frames <- function(ruleset, backend, reader = NULL) {
+  tokens <- pin_tokens[[backend]]
+  if (is.null(reader)) {
+    return(c(
+      pin_text_frames(tokens, ruleset, backend),
+      list(url = pin_url_frame(tokens, ruleset, backend))
+    ))
+  }
+  c(
+    pin_text_frames(tokens, reader = reader),
+    list(url = pin_url_frame(tokens, reader = reader))
+  )
+}
+
+pin_pair_digest <- function(ruleset, backend, reader = NULL) {
+  pin_digest(pin_pair_frames(ruleset, backend, reader))
+}
+
+# The one normalization of section 5, on the agent reader rows only: the
+# two columns that carry the renamed name read as before the rename.
+pin_unrename <- function(frame) {
+  note <- frame$url_preprocessing_note
+  note <- gsub("unmeasured for chatgpt:", "unmeasured for chatgpt_user:",
+               note, fixed = TRUE)
+  note <- gsub("unmeasured for claude:", "unmeasured for claude_user:",
+               note, fixed = TRUE)
+  frame$url_preprocessing_note <- note
+  frame$disagreement_clients <- gsub(
+    "not compared under the chatgpt or claude reader",
+    "not compared under an agent preset", frame$disagreement_clients,
+    fixed = TRUE
+  )
+  frame
+}
+
+pin_preset_frames <- function(reader, token) {
+  frames <- c(
+    lapply(matrix_bodies, function(body) {
+      robots_evaluate_text_v1(
+        body, paste0("https://example.com", matrix_paths), reader = reader
+      )$results
+    }),
+    list(
+      lower = robots_evaluate_text_v1(
+        matrix_bodies$named, paste0("https://example.com", matrix_paths),
+        robots_product_token = ascii_lower(token), reader = reader
+      )$results,
+      url = pin_url_frame(token, reader = reader)
+    )
+  )
+  lapply(frames, pin_unrename)
+}
+
+pin_preset_digest <- function(reader, token) {
+  pin_digest(pin_preset_frames(reader, token))
+}
+
+# The legacy adapter's results, on the named body and the fetched cells.
+pin_legacy_digest <- function(...) {
+  local_fake_ssrfr(pin_handler)
+  text <- robots_evaluate_text_v1(
+    matrix_bodies$named, paste0("https://example.com", matrix_paths), ...
+  )
+  url <- withCallingHandlers(
+    robots_evaluate_url_v1(
+      paste0("http://", pin_hosts, ".test/dir/"), ...,
+      fetch_user_agent = "reader-pin/1.0"
+    ),
+    robotstxtr_claude_host_refused = function(w) invokeRestart("muffleWarning")
+  )
+  frames <- list(
+    as_legacy_robots_decisions_v1(text)$results,
+    as_legacy_robots_decisions_v1(url)$results
+  )
+  parts <- vapply(frames, seam_digest, character(1L))
+  seam_digest(data.frame(part = parts, stringsAsFactors = FALSE))
+}
+
+# Recorded before any source change of ROBO-bqfdoimn, at origin/main 116de66.
+pin_expected_pairs <- c(
+  `google/google` = "a20cb53980c806e41e5e0e198291a378",
+  `yandex/google` = "84c1a988f03b8cceb5d0acaf380ebb97",
+  `rfc9309/google` = "654a63b8eed73031db045802cef5cf63",
+  `bing/google` = "2b8fcc10dda9d367bf93b21a64ae373c",
+  `assumed_rfc9309/google` = "2ac96abdccb1fbc3d26bfa3dd1995a1d",
+  `google/bing` = "8754d09da6426fe05a051dbb7e6fc73b",
+  `yandex/bing` = "6bbbd9265d4f28cb9570b2e1c6a8e139",
+  `rfc9309/bing` = "d14c5d18ae3701f658b81b545381b683",
+  `bing/bing` = "ad9ca0a19b58fbf62b66ffd00c135600",
+  `assumed_rfc9309/bing` = "0da027452b08cd9486525f88becf14ef",
+  `google/yandex` = "7121340aa410eea10f9df3312a421b84",
+  `yandex/yandex` = "25e146f9f59a7c520aa0aad6b39bafc5",
+  `rfc9309/yandex` = "6dfdcbad81e5394f03e6b896afbe0223",
+  `bing/yandex` = "6cc5e51388e24965209d4826deeb3a3c",
+  `assumed_rfc9309/yandex` = "4323c97b675397731092842dc749f2fe",
+  `google/rfc9309` = "067e367cf0456bcc56be1129367ae228",
+  `yandex/rfc9309` = "1b6b9d5ec80c2a7a9e91b4d2e6a933d7",
+  `rfc9309/rfc9309` = "29cb2db41ee38a018a0f25db40988fe1",
+  `bing/rfc9309` = "3d8f07cff3744d8fa339f6bc23cfe356",
+  `assumed_rfc9309/rfc9309` = "b52735c324bc2df75dc7de703d22c567"
+)
+
+pin_expected_presets <- c(
+  chatgpt = "55b5100a9526cd7d04952bb22018b185",
+  claude = "2c06d4270860507905c68a91451cad00"
+)
+
+pin_expected_legacy <- c(
+  google = "783ae7355b056f81296de21deb17de2a",
+  chatgpt = "00654870da8a8f1f1e76ffb4ec173cdf",
+  claude = "29e0c297f27931e9af423204e28691a0"
+)
+
+test_that("today's output on every (ruleset, backend) pair is pinned", {
+  for (backend in names(pin_tokens)) {
+    for (ruleset in engine_rulesets_v1()) {
+      key <- file.path(ruleset, backend)
+      expect_identical(
+        pin_pair_digest(ruleset, backend), pin_expected_pairs[[key]],
+        info = key
+      )
+    }
+  }
+})
+
+test_that("each engine reader keeps its pair's pinned output", {
+  for (reader in c("google", "bing", "yandex", "rfc9309")) {
+    key <- file.path(reader, reader)
+    expect_identical(
+      pin_pair_digest(reader, reader, reader = reader),
+      pin_expected_pairs[[key]], info = key
+    )
+  }
+})
+
+test_that("the chatgpt and claude readers keep the presets' pinned output", {
+  expect_identical(
+    pin_preset_digest("chatgpt", "ChatGPT-User"),
+    pin_expected_presets[["chatgpt"]]
+  )
+  expect_identical(
+    pin_preset_digest("claude", "Claude-User"),
+    pin_expected_presets[["claude"]]
+  )
+})
+
+test_that("today's legacy adapter output is pinned", {
+  expect_identical(
+    pin_legacy_digest(
+      robots_product_token = "Googlebot-Image",
+      robots_policy_ruleset = "google", matcher_backend = "google"
+    ),
+    pin_expected_legacy[["google"]]
+  )
+  expect_identical(
+    pin_legacy_digest(reader = "chatgpt"), pin_expected_legacy[["chatgpt"]]
+  )
+  expect_identical(
+    pin_legacy_digest(reader = "claude"), pin_expected_legacy[["claude"]]
+  )
+})
+
+# ---- The matrix: reader x token x fixture shape (section 8, item 2) -------
+
+# The exact strings of section 4.2 and 4.3, as the spec gives them, and
+# the matrix rows, one per line, kept whole for reading.
+# nolint start: line_length_linter.
+spec_sources <- c(
+  S1 = "https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers",
+  S2 = "https://developers.google.com/crawling/docs/crawlers-fetchers/google-special-case-crawlers",
+  S3 = "design/engine-profiles.md#group-selection",
+  S4 = "design/engine-profiles.md#group-selection-bing",
+  S5 = "design/engine-profiles.md#group-selection-yandex",
+  S7 = "agent-view-research:converters/openai.md",
+  S8 = "agent-view-research:access-and-blocklists/claude-blocklist.md",
+  S9 = "agent-view-research:access-and-blocklists/claude-blocklist.md",
+  S10 = "design/engine-profiles.md#agent-presets",
+  S11 = "BING-qbleilcu",
+  S12 = "YDX-vmsxfcsc"
+)
+
+spec_notes <- list(
+  N1 = "ChatGPT-User obeys the OAI-SearchBot group, never its own or `*` (observed, agent-view-research:converters/openai.md, 2026-11-13 to 16)",
+  N2 = "ClaudeBot's own crawl left Google's parser on three recorded classes: a `Crawl-delay` line ending stacked `User-agent` lines (rl51), a group named `ClaudeBot/1.0` (rl53) and `DisallowAITraining` not read as `Disallow` (rl59) (observed 2026-11-22, AGEN-sutozgdb), and this reader applies Claude-User's parser to it (assumed)",
+  N3 = "Yandex documents a `Yandex` group between a Yandex robot's own group and `*`, which this mode does not model",
+  N4 = "msnbot is not a recorded Bing token: the 2012 tier in which bingbot falls back to a `msnbot` group is contradicted (robotstxtr backend-evidence-inventory row nc-msnbot), so this row reads msnbot as any other token",
+  N5 = function(reader, measured_token) {
+    sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)
+  },
+  N6 = function(backend) {
+    sprintf("The %s core's generic token mode arrives with ROBO-jtsmzesl, and until then it refuses this token", backend)
+  }
+)
+
+spec_note <- function(ids, value = NULL) {
+  measured <- c(chatgpt = "ChatGPT-User", claude = "Claude-User")
+  out <- vapply(ids, function(id) {
+    note <- spec_notes[[id]]
+    if (id == "N5") note(value, measured[[value]])
+    else if (id == "N6") note(value)
+    else note
+  }, character(1L))
+  if (length(out) == 0L) NA_character_ else paste(out, collapse = "; ")
+}
+
+# One row per (reader, token): its mode, tier, source id and notes, and,
+# per body (star, named, parent), the group that decides: for a google
+# backend row the `group_token` ("NA" for none); for bing and yandex
+# "own", "star" or "none", or "refused" for the core's refusal.
+matrix_expectations <- utils::read.csv(text = paste(
+  "reader,token,mode,tier,src,notes,star,named,parent",
+  "google,Googlebot,exact_else_wildcard,documented,S3,,*,Googlebot,Googlebot",
+  "google,Googlebot-Image,exact_else_parent_else_wildcard,documented,S1,,*,Googlebot,Googlebot",
+  "google,AdsBot-Google,exact_only,documented,S2,,NA,NA,NA",
+  "google,bingbot,exact_else_wildcard,documented,S3,,*,bingbot,*",
+  "google,RandomBot,exact_else_wildcard,documented,S3,,*,RandomBot,*",
+  "bing,bingbot,exact_else_wildcard,tester_observed,S4,,star,own,star",
+  "bing,adidxbot,exact_only,tester_observed,S4,,none,own,none",
+  "bing,Yandex,exact_else_wildcard,project_behavior,S11,N6,refused,refused,refused",
+  "bing,RandomBot,exact_else_wildcard,project_behavior,S11,N6,refused,refused,refused",
+  "bing,msnbot,exact_else_wildcard,project_behavior,S11,N4 N6,refused,refused,refused",
+  "yandex,Yandex,exact_else_wildcard,tester_observed,S5,,star,own,star",
+  "yandex,YandexAdditionalBot,exact_only,tester_observed,S5,,none,own,none",
+  "yandex,bingbot,exact_else_wildcard,project_behavior,S12,N6,refused,refused,refused",
+  "yandex,RandomBot,exact_else_wildcard,project_behavior,S12,N6,refused,refused,refused",
+  "yandex,YandexImages,exact_else_wildcard,project_behavior,S12,N3 N6,refused,refused,refused",
+  "chatgpt,ChatGPT-User,exact_only,observed,S7,N1,NA,OAI-SearchBot,NA",
+  "chatgpt,OAI-SearchBot,exact_else_wildcard,application_choice,S10,N5,*,OAI-SearchBot,*",
+  "chatgpt,Googlebot,exact_else_wildcard,application_choice,S10,N5,*,Googlebot,Googlebot",
+  "chatgpt,Googlebot-Image,exact_else_wildcard,application_choice,S10,N5,*,*,*",
+  "chatgpt,RandomBot,exact_else_wildcard,application_choice,S10,N5,*,RandomBot,*",
+  "claude,Claude-User,exact_else_wildcard,observed,S8,,*,Claude-User,*",
+  "claude,ClaudeBot,exact_else_wildcard,assumed,S9,N2 N5,*,ClaudeBot,*",
+  "claude,Googlebot,exact_else_wildcard,application_choice,S10,N5,*,Googlebot,Googlebot",
+  "claude,RandomBot,exact_else_wildcard,application_choice,S10,N5,*,RandomBot,*",
+  sep = "\n"
+), colClasses = "character", na.strings = character())
+# nolint end
+
+matrix_check_paths <- c("/named", "/private", "/oai")
+
+# The paths a google-backend row disallows, from the group that decided.
+google_disallowed <- function(body, group) {
+  if (identical(group, "NA")) {
+    return(character())
+  }
+  if (identical(group, "*")) {
+    return("/private")
+  }
+  if (identical(group, "OAI-SearchBot")) {
+    return("/oai")
+  }
+  "/named"
+}
+
+bounded_disallowed <- function(group) {
+  switch(group, own = "/named", star = "/private", none = character())
+}
+
+matrix_frame <- function(reader, token, body) {
+  robots_evaluate_text_v1(
+    matrix_bodies[[body]], paste0("https://example.com", matrix_check_paths),
+    token, reader = reader
+  )$results
+}
+
+test_that("each reader x its tokens, another engine's and RandomBot", {
+  for (k in seq_len(nrow(matrix_expectations))) {
+    e <- matrix_expectations[k, ]
+    notes <- strsplit(e$notes, " ", fixed = TRUE)[[1L]]
+    for (body in names(matrix_bodies)) {
+      info <- paste(e$reader, e$token, body)
+      r <- matrix_frame(e$reader, e$token, body)
+      expect_identical(r$reader, rep(e$reader, 3L), info = info)
+      if (e$reader == "rfc9309") next
+      expect_identical(r$group_selection, rep(e$mode, 3L), info = info)
+      expect_identical(r$group_selection_provenance, rep(e$tier, 3L),
+                       info = info)
+      expect_identical(r$group_selection_source,
+                       rep(spec_sources[[e$src]], 3L), info = info)
+      expect_identical(r$group_note, rep(spec_note(notes, e$reader), 3L),
+                       info = info)
+      group <- e[[body]]
+      if (e$reader %in% c("bing", "yandex")) {
+        expect_true(all(is.na(r$group_token)), info = info)
+        if (group == "refused") {
+          expect_true(all(is.na(r$url_decision)), info = info)
+          expect_identical(
+            r$matcher_status,
+            rep(if (e$reader == "bing") "unsupported_profile" else
+              "not_evaluated", 3L),
+            info = info
+          )
+          expect_identical(
+            r$error_class,
+            rep(if (e$reader == "bing") "robots_unsupported_profile" else
+              "robots_unsupported_product_token", 3L),
+            info = info
+          )
+          next
+        }
+        disallowed <- bounded_disallowed(group)
+      } else {
+        expect_identical(
+          r$group_token,
+          rep(if (group == "NA") NA_character_ else group, 3L),
+          info = info
+        )
+        disallowed <- google_disallowed(body, group)
+      }
+      expect_identical(r$matcher_status, rep("evaluated", 3L), info = info)
+      expect_identical(
+        r$url_decision,
+        ifelse(matrix_check_paths %in% disallowed, "disallow", "allow"),
+        info = info
+      )
+    }
+  }
+})
+
+test_that("rfc9309 takes any token and routes no row to another matcher", {
+  for (token in c("RandomBot", "Googlebot", "bingbot", "ClaudeBot")) {
+    for (body in names(matrix_bodies)) {
+      r <- matrix_frame("rfc9309", token, body)
+      expect_identical(r$matcher_status, rep("capability_unavailable", 3L))
+      expect_identical(r$matcher_backend, rep("rfc9309", 3L))
+      expect_identical(r$robots_policy_ruleset, rep("rfc9309", 3L))
+      expect_true(all(is.na(r$url_decision)))
+      expect_true(all(is.na(r$group_token)))
+      for (col in c("group_selection", "group_selection_provenance",
+                    "group_selection_source", "group_note")) {
+        expect_true(all(is.na(r[[col]])), info = col)
+      }
+    }
+  }
+  # A cell that decides before the matcher is not_needed, not routed.
+  local_fake_ssrfr(function(req) fake_response(404L))
+  r <- robots_evaluate_url_v1(
+    "http://example.test/x", "RandomBot", reader = "rfc9309",
+    fetch_user_agent = "reader-test/1.0"
+  )$results
+  expect_identical(r$matcher_status, "not_needed")
+  expect_identical(r$url_decision, "allow")
+  expect_identical(r$policy_action, "allow_all")
+  expect_true(is.na(r$group_selection))
+})
+
+test_that("a call without a reader on a reader's pair equals the reader's", {
+  tokens <- list(
+    google = c("Googlebot", "Googlebot-Image", "AdsBot-Google", "bingbot",
+               "RandomBot"),
+    bing = c("bingbot", "adidxbot", "Yandex", "RandomBot", "msnbot",
+             "bingbot/2.0"),
+    yandex = c("Yandex", "YandexAdditionalBot", "bingbot", "RandomBot",
+               "YandexImages", "Yandex/1.0"),
+    rfc9309 = c("RandomBot", "Googlebot", "*")
+  )
+  for (reader in names(tokens)) {
+    for (body in matrix_bodies) {
+      grid <- pin_grid(matrix_paths, tokens[[reader]])
+      urls <- paste0("https://example.com", grid$path)
+      with_reader <- robots_evaluate_text_v1(
+        body, urls, grid$token, reader = reader
+      )$results
+      without <- robots_evaluate_text_v1(
+        body, urls, grid$token, reader, reader
+      )$results
+      expect_identical(with_reader$reader, rep(reader, nrow(grid)))
+      expect_true(all(is.na(without$reader)))
+      with_reader$reader <- without$reader
+      expect_identical(with_reader, without, info = reader)
+    }
+  }
+})
+
+# ---- Every line of the table in section 2.4 ---------------------------------
+
+selection_of <- function(token, ruleset, backend, reader = NULL) {
+  r <- if (is.null(reader)) {
+    robots_evaluate_text_v1(matrix_bodies$named, "https://example.com/x",
+                            token, ruleset, backend)$results
+  } else {
+    robots_evaluate_text_v1(matrix_bodies$named, "https://example.com/x",
+                            token, reader = reader)$results
+  }
+  unlist(r[c("group_selection", "group_selection_provenance",
+             "group_selection_source", "group_note")])
+}
+
+expect_selection <- function(got, mode, tier, source, note = NA_character_,
+                             info = NULL) {
+  expect_identical(
+    unname(got), c(mode, tier, source, note), info = info
+  )
+}
+
+test_that("the google backend's lines of the table in 2.4", {
+  crawler <- google_crawler_tokens_v1()
+  parents <- crawler$crawler_token[!is.na(crawler$parent_token)]
+  ignore <- crawler$crawler_token[is.na(crawler$parent_token)]
+  expect_length(parents, 7L)
+  expect_length(ignore, 4L)
+  for (reader in list(NULL, "google")) {
+    for (token in parents) {
+      expect_selection(
+        selection_of(token, "google", "google", reader),
+        "exact_else_parent_else_wildcard", "documented", spec_sources[["S1"]],
+        info = token
+      )
+    }
+    for (token in ignore) {
+      expect_selection(
+        selection_of(token, "google", "google", reader),
+        "exact_only", "documented", spec_sources[["S2"]], info = token
+      )
+    }
+    for (token in c("Googlebot", "RandomBot", "ClaudeBot", "Yandex")) {
+      expect_selection(
+        selection_of(token, "google", "google", reader),
+        "exact_else_wildcard", "documented", spec_sources[["S3"]],
+        info = token
+      )
+    }
+  }
+  # Without a reader, every other ruleset with the google backend: the
+  # plain matcher's mode, the 11 table tokens included.
+  for (ruleset in c("yandex", "rfc9309", "bing", "assumed_rfc9309")) {
+    for (token in c(crawler$crawler_token, "RandomBot")) {
+      expect_selection(
+        selection_of(token, ruleset, "google"),
+        "exact_else_wildcard", "documented", spec_sources[["S3"]],
+        info = paste(ruleset, token)
+      )
+    }
+  }
+})
+
+test_that("the agent readers' lines of the table in 2.4", {
+  expect_selection(
+    selection_of("ChatGPT-User", reader = "chatgpt"),
+    "exact_only", "observed", spec_sources[["S7"]], spec_note("N1")
+  )
+  expect_selection(
+    selection_of("GPTBot", reader = "chatgpt"),
+    "exact_else_wildcard", "application_choice", spec_sources[["S10"]],
+    spec_note("N5", "chatgpt")
+  )
+  expect_selection(
+    selection_of("Claude-User", reader = "claude"),
+    "exact_else_wildcard", "observed", spec_sources[["S8"]]
+  )
+  expect_selection(
+    selection_of("ClaudeBot", reader = "claude"),
+    "exact_else_wildcard", "assumed", spec_sources[["S9"]],
+    spec_note(c("N2", "N5"), "claude")
+  )
+  expect_selection(
+    selection_of("Claude-SearchBot", reader = "claude"),
+    "exact_else_wildcard", "application_choice", spec_sources[["S10"]],
+    spec_note("N5", "claude")
+  )
+})
+
+test_that("the bing and yandex lines of the table in 2.4, under any ruleset", {
+  for (ruleset in engine_rulesets_v1()) {
+    expect_selection(
+      selection_of("bingbot", ruleset, "bing"),
+      "exact_else_wildcard", "tester_observed", spec_sources[["S4"]],
+      info = ruleset
+    )
+    expect_selection(
+      selection_of("adidxbot", ruleset, "bing"),
+      "exact_only", "tester_observed", spec_sources[["S4"]], info = ruleset
+    )
+    expect_selection(
+      selection_of("RandomBot", ruleset, "bing"),
+      "exact_else_wildcard", "project_behavior", spec_sources[["S11"]],
+      spec_note("N6", "bing"), info = ruleset
+    )
+    expect_selection(
+      selection_of("msnbot", ruleset, "bing"),
+      "exact_else_wildcard", "project_behavior", spec_sources[["S11"]],
+      spec_note(c("N4", "N6"), "bing"), info = ruleset
+    )
+    expect_selection(
+      selection_of("Yandex", ruleset, "yandex"),
+      "exact_else_wildcard", "tester_observed", spec_sources[["S5"]],
+      info = ruleset
+    )
+    expect_selection(
+      selection_of("YandexAdditionalBot", ruleset, "yandex"),
+      "exact_only", "tester_observed", spec_sources[["S5"]], info = ruleset
+    )
+    expect_selection(
+      selection_of("RandomBot", ruleset, "yandex"),
+      "exact_else_wildcard", "project_behavior", spec_sources[["S12"]],
+      spec_note("N6", "yandex"), info = ruleset
+    )
+    for (token in c("YandexImages", "yandexbot", "YANDEXMOBILEBOT")) {
+      expect_selection(
+        selection_of(token, ruleset, "yandex"),
+        "exact_else_wildcard", "project_behavior", spec_sources[["S12"]],
+        spec_note(c("N3", "N6"), "yandex"), info = paste(ruleset, token)
+      )
+    }
+    # N3 and N4 key on their own backend only.
+    expect_selection(
+      selection_of("msnbot", ruleset, "yandex"),
+      "exact_else_wildcard", "project_behavior", spec_sources[["S12"]],
+      spec_note("N6", "yandex"), info = ruleset
+    )
+    expect_selection(
+      selection_of("YandexImages", ruleset, "bing"),
+      "exact_else_wildcard", "project_behavior", spec_sources[["S11"]],
+      spec_note("N6", "bing"), info = ruleset
+    )
+    expect_selection(
+      selection_of("RandomBot", ruleset, "rfc9309"),
+      NA_character_, NA_character_, NA_character_, info = ruleset
+    )
+  }
+})
+
+test_that("a token the screen refuses has no selection on any backend", {
+  for (backend in engine_matchers_v1()) {
+    for (ruleset in engine_rulesets_v1()) {
+      for (token in c("bingbot/2.0", "*", "123", "Yandex Bot", "")) {
+        expect_selection(
+          selection_of(token, ruleset, backend),
+          NA_character_, NA_character_, NA_character_,
+          info = paste(backend, ruleset, token)
+        )
+      }
+    }
+  }
+  r <- robots_evaluate_text_v1(
+    matrix_bodies$named, NA_character_, "Googlebot", "google", "google"
+  )$results
+  expect_true(is.na(r$group_selection))
+  expect_true(is.na(r$group_note))
+})
+
+test_that("the selection columns are set when the policy skips the matcher", {
+  local_fake_ssrfr(function(req) {
+    if (grepl("^http://gap\\.", req$url)) {
+      fake_response(200L, body = matrix_star_group)
+    } else {
+      fake_response(404L)
+    }
+  })
+  r <- robots_evaluate_url_v1(
+    "http://gap.test/x", "bingbot", reader = "bing",
+    fetch_user_agent = "reader-test/1.0"
+  )$results
+  expect_identical(r$policy_status, "documentation_gap")
+  expect_identical(r$matcher_status, "not_evaluated")
+  expect_identical(r$group_selection, "exact_else_wildcard")
+  expect_identical(r$group_selection_provenance, "tester_observed")
+  y <- robots_evaluate_url_v1(
+    "http://missing.test/x", "YandexAdditionalBot", reader = "yandex",
+    fetch_user_agent = "reader-test/1.0"
+  )$results
+  expect_identical(y$matcher_status, "not_needed")
+  expect_identical(y$group_selection, "exact_only")
+  expect_identical(y$group_selection_source, spec_sources[["S5"]])
+  g <- robots_evaluate_url_v1(
+    "http://missing.test/x", "AdsBot-Google", reader = "google",
+    fetch_user_agent = "reader-test/1.0"
+  )$results
+  expect_identical(g$policy_action, "allow_all")
+  expect_identical(g$group_selection, "exact_only")
+  expect_identical(g$group_selection_source, spec_sources[["S2"]])
+})
+
+# ---- The redirect and its negative controls (4.3) ---------------------------
+
+test_that("N1 keys on the caller's token, with or without an OAI group", {
+  three <- paste0(
+    "User-agent: OAI-SearchBot\nDisallow: /oai\n\n",
+    "User-agent: ChatGPT-User\nDisallow: /own\n\n",
+    "User-agent: *\nDisallow: /star\n"
+  )
+  urls <- paste0("https://example.com", c("/oai", "/own", "/star"))
+  r <- robots_evaluate_text_v1(three, urls, reader = "chatgpt")$results
+  expect_identical(r$group_token, rep("OAI-SearchBot", 3L))
+  expect_identical(r$url_decision, c("disallow", "allow", "allow"))
+  expect_identical(r$group_note, rep(spec_note("N1"), 3L))
+  expect_identical(r$group_selection_provenance, rep("observed", 3L))
+  expect_identical(r$group_selection_source, rep(spec_sources[["S7"]], 3L))
+  # No OAI-SearchBot group: allowed, no group, and the note still says why.
+  none <- robots_evaluate_text_v1(
+    "User-agent: ChatGPT-User\nDisallow: /\n\nUser-agent: *\nDisallow: /\n",
+    "https://example.com/x", reader = "chatgpt"
+  )$results
+  expect_identical(none$url_decision, "allow")
+  expect_true(is.na(none$group_token))
+  expect_identical(none$group_note, spec_note("N1"))
+  # The caller's OAI-SearchBot picks its own group: nothing is redirected.
+  own <- robots_evaluate_text_v1(
+    three, urls, "OAI-SearchBot", reader = "chatgpt"
+  )$results
+  expect_identical(own$group_token, rep("OAI-SearchBot", 3L))
+  expect_identical(own$group_note, rep(spec_note("N5", "chatgpt"), 3L))
+  expect_false(any(grepl("obeys the OAI-SearchBot group", own$group_note,
+                         fixed = TRUE)))
+  # A case variant of ChatGPT-User is ChatGPT-User.
+  lower <- robots_evaluate_text_v1(
+    three, urls[[1L]], "chatgpt-user", reader = "chatgpt"
+  )$results
+  expect_identical(lower$group_token, "OAI-SearchBot")
+  expect_identical(lower$group_note, spec_note("N1"))
+  # No N1 without the chatgpt reader, nor on another backend.
+  plain <- robots_evaluate_text_v1(
+    three, urls, "ChatGPT-User", "google", "google"
+  )$results
+  expect_identical(plain$group_token, rep("ChatGPT-User", 3L))
+  expect_true(all(is.na(plain$group_note)))
+})
+
+test_that("N1 is set on chatgpt rows the status cell leaves undecided", {
+  local_fake_ssrfr(function(req) fake_response(404L))
+  r <- robots_evaluate_url_v1(
+    "http://example.test/x", reader = "chatgpt",
+    fetch_user_agent = "reader-test/1.0"
+  )$results
+  expect_identical(r$policy_status, "documentation_gap")
+  expect_true(is.na(r$url_decision))
+  expect_identical(r$group_note, spec_note("N1"))
+})
+
+# ---- The notes: exact strings and join order (4.3) --------------------------
+
+test_that("each note is its exact string and splits back on \"; \"", {
+  ids <- c("N1", "N2", "N3", "N4")
+  for (id in ids) {
+    expect_identical(reader_group_note_v1(id), spec_notes[[id]], info = id)
+  }
+  expect_identical(
+    reader_group_note_v1("N5", "chatgpt"),
+    spec_notes$N5("chatgpt", "ChatGPT-User")
+  )
+  expect_identical(
+    reader_group_note_v1("N5", "claude"),
+    spec_notes$N5("claude", "Claude-User")
+  )
+  expect_identical(
+    reader_group_note_v1("N6", "bing"), spec_notes$N6("bing")
+  )
+  expect_identical(
+    reader_group_note_v1("N6", "yandex"), spec_notes$N6("yandex")
+  )
+  all_notes <- c(
+    vapply(ids, reader_group_note_v1, character(1L)),
+    reader_group_note_v1("N5", "chatgpt"), reader_group_note_v1("N5", "claude"),
+    reader_group_note_v1("N6", "bing"), reader_group_note_v1("N6", "yandex")
+  )
+  expect_false(any(grepl(";", all_notes, fixed = TRUE)))
+  expect_false(any(grepl("[.]$", all_notes)))
+  joined <- paste(all_notes, collapse = "; ")
+  expect_identical(strsplit(joined, "; ", fixed = TRUE)[[1L]],
+                   unname(all_notes))
+  # The join order on the rows: N2 before N5, N3 and N4 before N6.
+  claudebot <- selection_of("ClaudeBot", reader = "claude")[["group_note"]]
+  expect_identical(
+    strsplit(claudebot, "; ", fixed = TRUE)[[1L]],
+    c(spec_notes$N2, spec_notes$N5("claude", "Claude-User"))
+  )
+  family <- selection_of("YandexImages", "yandex", "yandex")[["group_note"]]
+  expect_identical(
+    strsplit(family, "; ", fixed = TRUE)[[1L]],
+    c(spec_notes$N3, spec_notes$N6("yandex"))
+  )
+  msnbot <- selection_of("msnbot", "bing", "bing")[["group_note"]]
+  expect_identical(
+    strsplit(msnbot, "; ", fixed = TRUE)[[1L]],
+    c(spec_notes$N4, spec_notes$N6("bing"))
+  )
+  # N1, N2 and N5 key on the reader: none without one.
+  for (token in c("ChatGPT-User", "ClaudeBot", "RandomBot")) {
+    expect_true(is.na(selection_of(token, "google", "google")[["group_note"]]))
+  }
+})
+
+test_that("print shows each distinct group note once", {
+  r <- robots_evaluate_text_v1(
+    matrix_bodies$named, paste0("https://example.com", c("/a", "/b")),
+    "ClaudeBot", reader = "claude"
+  )
+  out <- capture.output(print(r))
+  notes <- grep("^Group note: ", out, value = TRUE)
+  expect_identical(
+    notes,
+    paste0("Group note: ", spec_note(c("N2", "N5"), "claude"))
+  )
+  # An object built before the column prints no group note.
+  r$results$group_note <- NULL
+  expect_false(any(grepl("^Group note:", capture.output(print(r)))))
+})
+
+# ---- The claude refusal on another token (3.4) ------------------------------
+
+claude_body <- function(bytes) {
+  head <- "User-agent: *\nAllow: /\n"
+  paste0(head, strrep("#", bytes - nchar(head, type = "bytes")))
+}
+
+claude_note_text <- function(size, tier) {
+  sprintf(
+    paste(
+      "Claude's API refuses every URL on this host because robots.txt is",
+      "%s bytes, over its 500,000-byte limit (%s in agent-view's probes,",
+      "2026-11-12)"
+    ),
+    size, tier
+  )
+}
+
+test_that("the claude size refusal is assumed on ClaudeBot and RandomBot", {
+  tokens <- c("Claude-User", "ClaudeBot", "RandomBot", "claude-user")
+  run <- function(bytes) {
+    seen <- new.env()
+    r <- withCallingHandlers(
+      robots_evaluate_text_v1(
+        claude_body(bytes), rep("https://example.com/x", 4L), tokens,
+        reader = "claude"
+      )$results,
+      robotstxtr_claude_host_refused = function(w) {
+        assign("message", conditionMessage(w), envir = seen)
+        invokeRestart("muffleWarning")
+      }
+    )
+    list(results = r, warning = seen$message)
+  }
+  observed <- run(500001L)
+  expect_identical(observed$results$policy_action, rep("disallow_all", 4L))
+  measured <- "observed for 500,001 to 600,051 bytes of plain text"
+  assumed <- paste(
+    "assumed: observed on Claude-User for 500,001 to 600,051 bytes of",
+    "plain text"
+  )
+  expect_identical(
+    observed$results$policy_note,
+    claude_note_text("500,001", c(measured, assumed, assumed, measured))
+  )
+  inferred <- run(700000L)
+  expect_identical(
+    inferred$results$policy_note,
+    claude_note_text("700,000", c(
+      "inferred: observed for 500,001 to 600,051 bytes of plain text",
+      rep(paste(
+        "assumed: inferred on Claude-User, observed there for 500,001 to",
+        "600,051 bytes of plain text"
+      ), 2L),
+      "inferred: observed for 500,001 to 600,051 bytes of plain text"
+    ))
+  )
+  suffix <- paste0(
+    " For a token other than Claude-User this is assumed: it was observed ",
+    "on Claude-User."
+  )
+  expect_true(startsWith(observed$warning, "reader = \"claude\": "))
+  expect_true(endsWith(observed$warning, paste0("see `policy_note`.", suffix)))
+  expect_false(grepl("\n", observed$warning, fixed = TRUE))
+  # Claude-User alone: today's message, with no suffix.
+  expect_warning(
+    alone <- robots_evaluate_text_v1(
+      claude_body(500001L), "https://example.com/x", reader = "claude"
+    ),
+    class = "robotstxtr_claude_host_refused"
+  )
+  message <- tryCatch(
+    robots_evaluate_text_v1(
+      claude_body(500001L), "https://example.com/x", reader = "claude"
+    ),
+    robotstxtr_claude_host_refused = conditionMessage
+  )
+  expect_true(endsWith(message, "see `policy_note`."))
+  expect_identical(alone$results$policy_note,
+                   claude_note_text("500,001", measured))
+})
+
+# ---- The rename (3.4) and the `reader` argument (3.1) -----------------------
+
+test_that("`preset` is gone and the old ids are not readers", {
+  body <- "User-agent: *\nDisallow: /\n"
+  expect_error(
+    robots_evaluate_text_v1(body, "https://example.com/", preset = "chatgpt"),
+    "unused argument"
+  )
+  expect_error(
+    robots_evaluate_url_v1("https://example.com/", preset = "claude_user"),
+    "unused argument"
+  )
+  for (old in c("chatgpt_user", "claude_user")) {
+    expect_error(
+      robots_evaluate_text_v1(body, "https://example.com/", reader = old),
+      class = "robotstxtr_invalid_reader"
+    )
+  }
+  expect_identical(agent_preset_ids_v1(), c("chatgpt", "claude"))
+  expect_identical(agent_preset_url_steps_v1("chatgpt"), "uppercase_escapes")
+  expect_identical(
+    agent_preset_url_steps_v1("claude"),
+    c("uppercase_escapes", "strip_trailing_slash", "encode_query_slash")
+  )
+  behaviors <- robots_engine_contract_v1()$readers$behaviors
+  expect_identical(unique(behaviors$reader), c("chatgpt", "claude"))
+  expect_null(behaviors$preset)
+  # The renamed strings of 3.4.
+  r <- robots_evaluate_text_v1(
+    body, "https://example.com/a b", reader = "claude"
+  )$results
+  expect_match(r$url_preprocessing_note,
+               "left as given, unmeasured for claude: ", fixed = TRUE)
+  expect_identical(r$disagreement_clients,
+                   "not compared under the chatgpt or claude reader")
+  r <- robots_evaluate_text_v1(
+    body, "https://example.com/a b", reader = "chatgpt"
+  )$results
+  expect_match(r$url_preprocessing_note,
+               "left as given, unmeasured for chatgpt: ", fixed = TRUE)
+})
+
+test_that("`reader` takes one exact reader id or NULL", {
+  body <- "User-agent: *\nDisallow: /\n"
+  bad <- list(NA_character_, NA, c("google", "bing"), character(), 1, TRUE,
+              "Google", "", " google", list("google"), factor("google"))
+  for (value in bad) {
+    err <- expect_error(
+      robots_evaluate_text_v1(body, "https://example.com/", "Googlebot",
+                              reader = value),
+      class = "robotstxtr_invalid_reader"
+    )
+    expect_match(
+      conditionMessage(err),
+      paste0("`reader` must be NULL or one of \"google\", \"bing\", ",
+             "\"yandex\", \"rfc9309\", \"chatgpt\", \"claude\"."),
+      fixed = TRUE
+    )
+    expect_error(
+      robots_evaluate_url_v1("https://example.com/", "Googlebot",
+                             reader = value),
+      class = "robotstxtr_invalid_reader"
+    )
+  }
+  expect_identical(validate_reader_v1(c(a = "bing")), "bing")
+})
+
+test_that("a reader fills its arguments, or they agree, or the call aborts", {
+  body <- "User-agent: *\nDisallow: /\n"
+  url <- c("https://example.com/a", "https://example.com/b")
+  r <- robots_evaluate_text_v1(body, url, "bingbot", reader = "bing")$results
+  expect_identical(r$robots_policy_ruleset, rep("bing", 2L))
+  expect_identical(r$matcher_backend, rep("bing", 2L))
+  agree <- robots_evaluate_text_v1(
+    body, url, "bingbot", c("BING", "bing"), "Bing", reader = "bing"
+  )$results
+  expect_identical(agree, r)
+  expect_error(
+    robots_evaluate_text_v1(body, url, "bingbot", "google", reader = "bing"),
+    class = "robotstxtr_reader_conflict"
+  )
+  expect_error(
+    robots_evaluate_text_v1(body, url, "bingbot",
+                            matcher_backend = "google", reader = "bing"),
+    class = "robotstxtr_reader_conflict"
+  )
+  expect_error(
+    robots_evaluate_text_v1(body, url, "Googlebot", c("google", "bing"),
+                            reader = "google"),
+    class = "robotstxtr_reader_conflict"
+  )
+  expect_error(
+    robots_evaluate_text_v1(body, url, "Googlebot", rep("google", 3L),
+                            reader = "google"),
+    class = "robotstxtr_reader_conflict"
+  )
+  expect_error(
+    robots_evaluate_url_v1(url, "bingbot", "yandex", reader = "bing"),
+    class = "robotstxtr_reader_conflict"
+  )
+  # The token: required under the engine readers, as without a reader.
+  for (reader in c("google", "bing", "yandex", "rfc9309")) {
+    expect_error(
+      robots_evaluate_text_v1(body, url, reader = reader),
+      "argument \"robots_product_token\" is missing"
+    )
+  }
+  expect_error(
+    robots_evaluate_text_v1(body, url, "Googlebot", "google"),
+    "argument \"matcher_backend\" is missing"
+  )
+  # The agent readers default it and take any token.
+  expect_identical(
+    robots_evaluate_text_v1(body, url, reader = "chatgpt")$results$
+      robots_product_token,
+    rep("ChatGPT-User", 2L)
+  )
+  expect_identical(
+    robots_evaluate_text_v1(body, url, reader = "claude")$results$
+      robots_product_token,
+    rep("Claude-User", 2L)
+  )
+  free <- robots_evaluate_text_v1(
+    body, url, c("GPTBot", "RandomBot"), reader = "chatgpt"
+  )$results
+  expect_identical(free$robots_product_token, c("GPTBot", "RandomBot"))
+  expect_identical(free$url_decision, rep("disallow", 2L))
+  # `url_normalization`: free under the engine readers, refused under the
+  # agent readers.
+  none <- robots_evaluate_text_v1(
+    body, "https://example.com/a/../b", "Googlebot",
+    url_normalization = "none", reader = "google"
+  )$results
+  expect_identical(none$matcher_url, "https://example.com/a/../b")
+  default <- robots_evaluate_text_v1(
+    body, "https://example.com/a/../b", "Googlebot", reader = "google"
+  )$results
+  expect_identical(default$matcher_url, "https://example.com/b")
+  expect_error(
+    robots_evaluate_text_v1(body, url, "Googlebot",
+                            url_normalization = "bogus", reader = "google"),
+    class = "robotstxtr_invalid_url_normalization"
+  )
+  for (reader in c("chatgpt", "claude")) {
+    expect_error(
+      robots_evaluate_text_v1(body, url, url_normalization = "rfc3986",
+                              reader = reader),
+      class = "robotstxtr_reader_conflict"
+    )
+    expect_error(
+      robots_evaluate_url_v1(url, url_normalization = "none",
+                             reader = reader),
+      class = "robotstxtr_reader_conflict"
+    )
+  }
+})
+
+# ---- The grammar edges (2.1) ------------------------------------------------
+
+refused_row_check <- function(r, token, info) {
+  expect_identical(r$evidence_status, "not_applicable", info = info)
+  expect_identical(r$policy_status, "not_evaluated", info = info)
+  expect_true(is.na(r$policy_action), info = info)
+  expect_identical(r$policy_reason, "input_invalid", info = info)
+  expect_identical(r$matcher_status, "not_evaluated", info = info)
+  expect_true(is.na(r$url_decision), info = info)
+  expect_identical(r$reason, "input_invalid", info = info)
+  expect_identical(r$error_stage, "input", info = info)
+  expect_identical(r$error_class, "robots_invalid_product_token", info = info)
+  expect_identical(r$error_message, product_token_error_message_v1(token),
+                   info = info)
+  for (col in c("group_selection", "group_selection_provenance",
+                "group_selection_source", "group_note")) {
+    expect_true(is.na(r[[col]]), info = paste(info, col))
+  }
+}
+
+grammar_edge_tokens <- function() {
+  latin1 <- "Yandex\xe9"
+  Encoding(latin1) <- "latin1"
+  invalid <- rawToChar(as.raw(c(0x62, 0x69, 0x6e, 0x67, 0xff)))
+  Encoding(invalid) <- "UTF-8"
+  cyrillic <- "bingбot"
+  c(
+    "YandexBot/3.0", "Bingbot/2.0", "bing bot", " bingbot", "bingbot ",
+    "*", "123", "Bot2", "Yandex/1.0", latin1, invalid, cyrillic, "bot\n"
+  )
+}
+
+test_that("a token outside the grammar is refused on every backend", {
+  body <- "User-agent: *\nDisallow: /\n"
+  for (token in grammar_edge_tokens()) {
+    for (backend in engine_matchers_v1()) {
+      r <- robots_evaluate_text_v1(
+        body, "https://example.com/x", token, backend, backend
+      )$results
+      refused_row_check(r, token, paste(backend, token))
+    }
+    for (reader in engine_readers_ids_v1()) {
+      r <- robots_evaluate_text_v1(
+        body, "https://example.com/x", token, reader = reader
+      )$results
+      refused_row_check(r, token, paste(reader, token))
+    }
+  }
+  expect_match(
+    product_token_error_message_v1("YandexBot/3.0"),
+    "Its leading valid part is \"YandexBot\"", fixed = TRUE
+  )
+  # NA and empty stay input-invalid, as before.
+  for (token in c(NA_character_, "")) {
+    for (backend in engine_matchers_v1()) {
+      r <- robots_evaluate_text_v1(
+        body, "https://example.com/x", token, backend, backend
+      )$results
+      refused_row_check(r, token, paste(backend, token))
+      expect_identical(r$error_message,
+                       "Robots product token is missing or empty.")
+    }
+    # Under every reader too (2.1): a reader fills a left-out token, never
+    # a given NA or empty one.
+    for (reader in engine_readers_ids_v1()) {
+      r <- robots_evaluate_text_v1(
+        body, "https://example.com/x", token, reader = reader
+      )$results
+      refused_row_check(r, token, paste(reader, token))
+      expect_identical(r$error_message,
+                       "Robots product token is missing or empty.",
+                       info = paste(reader, token))
+    }
+  }
+})
+
+test_that("case variants of recorded tokens keep their recorded mode", {
+  cases <- list(
+    list("BINGBOT", "bing", "exact_else_wildcard", "tester_observed", NULL),
+    list("ADIDXBOT", "bing", "exact_only", "tester_observed", NULL),
+    list("yandexadditionalbot", "yandex", "exact_only", "tester_observed",
+         NULL),
+    list("YANDEX", "yandex", "exact_else_wildcard", "tester_observed", NULL),
+    list("googlebot-image", "google", "exact_else_parent_else_wildcard",
+         "documented", NULL),
+    list("ADSBOT-GOOGLE", "google", "exact_only", "documented", NULL),
+    list("CHATGPT-USER", "chatgpt", "exact_only", "observed", "N1"),
+    list("claudebot", "claude", "exact_else_wildcard", "assumed",
+         c("N2", "N5")),
+    list("CLAUDE-USER", "claude", "exact_else_wildcard", "observed", NULL)
+  )
+  for (case in cases) {
+    got <- selection_of(case[[1L]], reader = case[[2L]])
+    expect_identical(got[["group_selection"]], case[[3L]], info = case[[1L]])
+    expect_identical(got[["group_selection_provenance"]], case[[4L]],
+                     info = case[[1L]])
+    expect_identical(got[["group_note"]], spec_note(case[[5L]], case[[2L]]),
+                     info = case[[1L]])
+  }
+  # The recorded token matches as the contract spells it.
+  r <- robots_evaluate_text_v1(
+    matrix_bodies$named, "https://example.com/named", "claudebot",
+    reader = "claude"
+  )$results
+  expect_identical(r$group_token, "ClaudeBot")
+  expect_identical(r$url_decision, "disallow")
+  expect_identical(
+    robots_evaluate_text_v1(
+      matrix_bodies$named, "https://example.com/named", "BINGBOT",
+      reader = "bing"
+    )$results$url_decision,
+    "disallow"
+  )
+})
+
+# ---- The compatibility classes 1 to 4 of 3.3 --------------------------------
+
+# A fake origin that records every request.
+counting_handler <- function(status, body = matrix_star_group) {
+  log <- new.env()
+  log$seen <- character()
+  list(
+    handler = function(req) {
+      log$seen <- c(log$seen, req$url)
+      fake_response(status, body = body)
+    },
+    seen = function() log$seen
+  )
+}
+
+test_that("class 1: an allow-all cell no longer decides such a row", {
+  for (status in c(404L, 206L, 204L, 429L, 503L)) {
+    origin <- counting_handler(status)
+    local_fake_ssrfr(origin$handler)
+    r <- robots_evaluate_url_v1(
+      "https://example.com/", "YandexBot/3.0", "yandex", "yandex",
+      fetch_user_agent = "reader-test/1.0"
+    )$results
+    refused_row_check(r, "YandexBot/3.0", status)
+    expect_true(is.na(r$source_id))
+    expect_identical(origin$seen(), character())
+  }
+  big <- counting_handler(200L, body = seam_big_body(600000L))
+  local_fake_ssrfr(big$handler)
+  r <- robots_evaluate_url_v1(
+    "https://example.com/", "YandexBot/3.0", "yandex", "yandex",
+    fetch_user_agent = "reader-test/1.0"
+  )$results
+  refused_row_check(r, "YandexBot/3.0", "yandex over the line")
+  origin <- counting_handler(404L)
+  local_fake_ssrfr(origin$handler)
+  r <- robots_evaluate_url_v1(
+    "https://example.com/", "bingbot/2.0", "rfc9309", "bing",
+    fetch_user_agent = "reader-test/1.0"
+  )$results
+  refused_row_check(r, "bingbot/2.0", "rfc9309 on bing")
+  # The same token on a valid row is still decided by the cell.
+  valid <- robots_evaluate_url_v1(
+    "https://example.com/", "Yandex", "yandex", "yandex",
+    fetch_user_agent = "reader-test/1.0"
+  )$results
+  expect_identical(valid$reason, "policy_allow_all")
+})
+
+test_that("class 2: a use_rules cell refuses the row before the core", {
+  for (backend in c("bing", "yandex")) {
+    token <- if (backend == "bing") "bingbot/2.0" else "Yandex 2.0"
+    r <- robots_evaluate_text_v1(
+      "User-agent: *\nDisallow: /\n", "https://example.com/", token,
+      backend, backend
+    )$results
+    refused_row_check(r, token, backend)
+  }
+})
+
+test_that("class 3: a cell that decides nothing refuses the row too", {
+  origin <- counting_handler(200L)
+  local_fake_ssrfr(origin$handler)
+  r <- robots_evaluate_url_v1(
+    "https://example.com/x", "Bot2", "bing", "bing",
+    fetch_user_agent = "reader-test/1.0"
+  )$results
+  refused_row_check(r, "Bot2", "documentation_gap")
+  valid <- robots_evaluate_url_v1(
+    "https://example.com/x", "bingbot", "bing", "bing",
+    fetch_user_agent = "reader-test/1.0"
+  )$results
+  expect_identical(valid$policy_status, "documentation_gap")
+})
+
+test_that("class 4: a refused row is never fetched", {
+  origin <- counting_handler(200L)
+  local_fake_ssrfr(origin$handler)
+  r <- robots_evaluate_url_v1(
+    c("http://alone.test/x", "http://shared.test/x", "http://shared.test/y"),
+    c("bingbot/2.0", "Bot2", "bingbot"), "bing", "bing",
+    fetch_user_agent = "reader-test/1.0"
+  )$results
+  expect_identical(origin$seen(), "http://shared.test/robots.txt")
+  expect_identical(is.na(r$source_id), c(TRUE, TRUE, FALSE))
+  refused_row_check(r[1L, ], "bingbot/2.0", "alone")
+  refused_row_check(r[2L, ], "Bot2", "shared")
+  expect_identical(r$policy_status[[3L]], "documentation_gap")
+})
+
+# ---- The contract publication and the guard (6) -----------------------------
+
+test_that("both accessors publish one `readers` object", {
+  v1 <- robots_engine_contract_v1()
+  v2 <- robots_engine_contract_v2()
+  expect_null(v1$agent_presets)
+  expect_null(v2$agent_presets)
+  expect_identical(v1$readers, v2$readers)
+  readers <- v1$readers
+  expect_named(readers, c(
+    "readers", "group_selection", "behaviors", "evidence_tiers",
+    "group_selection_provenances"
+  ))
+  expect_identical(readers$evidence_tiers,
+                   c("observed", "inferred", "unmeasured"))
+  expect_identical(
+    readers$group_selection_provenances,
+    c("documented", "tester_observed", "observed", "assumed",
+      "application_choice", "project_behavior")
+  )
+  expect_identical(readers$readers, data.frame(
+    reader = c("google", "bing", "yandex", "rfc9309", "chatgpt", "claude"),
+    robots_policy_ruleset = c("google", "bing", "yandex", "rfc9309",
+                              "google", "google"),
+    matcher_backend = c("google", "bing", "yandex", "rfc9309", "google",
+                        "google"),
+    default_product_token = c(rep(NA, 4L), "ChatGPT-User", "Claude-User"),
+    measured_token = c(rep(NA, 4L), "ChatGPT-User", "Claude-User"),
+    url_steps = c(
+      rep(NA, 4L), "uppercase_escapes",
+      "uppercase_escapes, strip_trailing_slash, encode_query_slash"
+    ),
+    body_limit_bytes = c(512000L, NA, 512000L, NA, 512000L, 500000L),
+    body_limit_source = c("google", NA, "yandex", NA, "google", "claude"),
+    surface = c(rep(NA, 4L), "OpenAI Responses API web_search tool",
+                "Claude API web_fetch tool (web_fetch_20260309)"),
+    stringsAsFactors = FALSE
+  ))
+})
+
+test_that("`readers$group_selection` holds the 24 rows of section 7", {
+  for (contract in list(robots_engine_contract_v1(),
+                        robots_engine_contract_v2())) {
+    gs <- contract$readers$group_selection
+    expect_named(gs, c(
+      "reader", "token_class", "robots_product_token", "matcher_token",
+      "parent_token", "group_selection", "group_selection_provenance",
+      "group_selection_source", "measured"
+    ))
+    expect_identical(nrow(gs), 24L)
+    # Rows are counted 1 to n, never named by a source id.
+    expect_identical(rownames(gs), as.character(seq_len(24L)))
+    expect_identical(.row_names_info(gs), -24L)
+    prov <- gs$group_selection_provenance
+    expect_true(all(prov[!is.na(prov)] %in%
+                      engine_group_selection_provenances_v1()))
+    counts <- table(factor(gs$reader, engine_readers_ids_v1()))
+    expect_identical(
+      as.vector(counts), c(12L, 3L, 3L, 1L, 2L, 3L)
+    )
+    recorded <- gs[gs$token_class == "recorded", ]
+    expect_identical(
+      recorded$robots_product_token,
+      c(google_crawler_tokens_v1()$crawler_token, "bingbot", "adidxbot",
+        "Yandex", "YandexAdditionalBot", "ChatGPT-User", "Claude-User",
+        "ClaudeBot")
+    )
+    expect_identical(
+      recorded$measured,
+      c(rep("2026-11-09", 11L), rep("2026-07-23", 2L),
+        rep("2026-07-17", 2L), "2026-11-13 to 2026-11-16",
+        "2026-11-12 to 2026-11-13", "2026-11-22")
+    )
+    chatgpt <- recorded[recorded$reader == "chatgpt", ]
+    expect_identical(chatgpt$matcher_token, "OAI-SearchBot")
+    expect_identical(chatgpt$group_selection, "exact_only")
+    claudebot <- recorded[recorded$robots_product_token == "ClaudeBot", ]
+    expect_identical(claudebot$group_selection_provenance, "assumed")
+    expect_identical(claudebot$group_selection_source, spec_sources[["S9"]])
+    unrecorded <- gs[gs$token_class == "unrecorded", ]
+    expect_identical(unrecorded$reader, c("google", "bing", "yandex",
+                                          "chatgpt", "claude", "rfc9309"))
+    expect_true(all(is.na(unrecorded$robots_product_token)))
+    expect_true(all(is.na(unrecorded$matcher_token)))
+    expect_true(all(is.na(unrecorded$measured)))
+    expect_identical(
+      unrecorded$group_selection_provenance,
+      c("documented", "project_behavior", "project_behavior",
+        "application_choice", "application_choice", NA)
+    )
+    expect_identical(
+      unrecorded$group_selection_source,
+      unname(c(spec_sources[c("S3", "S11", "S12", "S10", "S10")], NA))
+    )
+    parents <- gs$parent_token[gs$reader == "google" &
+                                 gs$token_class == "recorded"]
+    expect_identical(parents, google_crawler_tokens_v1()$parent_token)
+    expect_true(all(is.na(gs$parent_token[gs$reader != "google"])))
+  }
+})
+
+test_that("a provenance outside the set aborts every call", {
+  expect_error(
+    validate_group_selection_provenance_v1(c("documented", "inferred")),
+    class = "robotstxtr_group_selection_provenance_invariant"
+  )
+  expect_identical(
+    validate_group_selection_provenance_v1(c(NA, "assumed")), c(NA, "assumed")
+  )
+  real <- reader_group_selection_v1
+  local_mocked_bindings(
+    reader_group_selection_v1 = function(...) {
+      out <- real(...)
+      out$group_selection_provenance[] <- "guessed"
+      out
+    }
+  )
+  expect_error(
+    robots_evaluate_text_v1("User-agent: *\n", "https://example.com/",
+                            "Googlebot", reader = "google"),
+    class = "robotstxtr_group_selection_provenance_invariant"
+  )
+})
+
+test_that("every backend publishes the grammar, and the validator needs it", {
+  cap <- engine_backend_capability_v1()
+  for (backend in names(cap)) {
+    expect_identical(cap[[backend]]$product_token_grammar,
+                     "rfc9309_identifier", info = backend)
+  }
+  expect_setequal(product_token_grammar_backends_v1(), engine_matchers_v1())
+  for (backend in names(cap)) {
+    broken <- cap
+    broken[[backend]]$product_token_grammar <- NULL
+    expect_error(validate_backend_capability_v1(broken),
+                 class = "robotstxtr_matcher_capability_invariant",
+                 info = backend)
+  }
+})
+
+# ---- The legacy adapter (4.4) -----------------------------------------------
+
+test_that("the legacy adapter converts chatgpt and claude rows only", {
+  body <- "User-agent: *\nDisallow: /private\n"
+  for (reader in c("chatgpt", "claude")) {
+    legacy <- as_legacy_robots_decisions_v1(robots_evaluate_text_v1(
+      body, "https://example.com/private", "RandomBot", reader = reader
+    ))
+    expect_false(legacy$results$allowed)
+    expect_false(any(c("group_note", "group_selection", "reader") %in%
+                       names(legacy$results)))
+  }
+  for (reader in c("bing", "yandex", "rfc9309")) {
+    token <- if (reader == "yandex") "Yandex" else "bingbot"
+    expect_error(
+      as_legacy_robots_decisions_v1(robots_evaluate_text_v1(
+        body, "https://example.com/private", token, reader = reader
+      )),
+      class = "robotstxtr_incompatible_legacy_adapter"
+    )
+  }
+})
+
+# ---- The columns (4.1), the URL facade's arguments and the resolver (3.5) ---
+
+test_that("the five columns follow group_token, in order, as characters", {
+  r <- robots_evaluate_text_v1(
+    matrix_bodies$named, "https://example.com/x", "bingbot", reader = "bing"
+  )$results
+  k <- match("group_token", names(r))
+  added <- c("reader", "group_selection", "group_selection_provenance",
+             "group_selection_source", "group_note")
+  expect_identical(names(r)[k + seq_along(added)], added)
+  for (col in added) {
+    expect_type(r[[col]], "character")
+  }
+  empty <- robots_evaluate_text_v1(
+    matrix_bodies$named, character(), "bingbot", reader = "bing"
+  )$results
+  expect_identical(nrow(empty), 0L)
+  expect_type(empty$group_note, "character")
+})
+
+test_that("the URL facade fills, agrees or aborts as the text one does", {
+  local_fake_ssrfr(function(req) fake_response(200L, body = matrix_star_group))
+  url <- "http://example.test/private"
+  r <- robots_evaluate_url_v1(url, "bingbot", reader = "bing",
+                              fetch_user_agent = "reader-test/1.0")$results
+  expect_identical(c(r$robots_policy_ruleset, r$matcher_backend),
+                   c("bing", "bing"))
+  expect_identical(r$reader, "bing")
+  expect_error(
+    robots_evaluate_url_v1(url, reader = "yandex",
+                           fetch_user_agent = "reader-test/1.0"),
+    "argument \"robots_product_token\" is missing"
+  )
+  agent <- robots_evaluate_url_v1(url, reader = "claude",
+                                  fetch_user_agent = "reader-test/1.0")$results
+  expect_identical(agent$robots_product_token, "Claude-User")
+  expect_identical(agent$url_decision, "disallow")
+  free <- robots_evaluate_url_v1(url, "ClaudeBot", reader = "claude",
+                                 fetch_user_agent = "reader-test/1.0")$results
+  expect_identical(free$group_note, spec_note(c("N2", "N5"), "claude"))
+  expect_error(
+    robots_evaluate_url_v1(url, "Googlebot", url_normalization = "bogus",
+                           reader = "google"),
+    class = "robotstxtr_invalid_url_normalization"
+  )
+})
+
+test_that("the resolver keeps aborting on bing and yandex, naming the mode", {
+  promise <- paste("The core's generic token mode for unrecorded tokens",
+                   "arrives with ROBO-jtsmzesl.")
+  for (case in list(c("yandex", "YandexBot"), c("bing", "RandomBot"))) {
+    err <- expect_error(
+      robots_resolve_matcher_profile_v1(case[[1L]], case[[2L]]),
+      class = "robotstxtr_unresolvable_matcher_profile"
+    )
+    expect_true(endsWith(conditionMessage(err), promise))
+  }
+  # A token outside the grammar never gets the generic mode (3.5): its
+  # abort carries the input message and no promise, under the one class
+  # until the generic mode lands.
+  for (case in list(c("yandex", "YandexBot/3.0"), c("bing", "Bingbot/2.0"),
+                    c("bing", "*"), c("yandex", "123"))) {
+    err <- expect_error(
+      robots_resolve_matcher_profile_v1(case[[1L]], case[[2L]]),
+      class = "robotstxtr_unresolvable_matcher_profile"
+    )
+    expect_identical(conditionMessage(err),
+                     product_token_error_message_v1(case[[2L]]))
+    expect_false(grepl("ROBO-jtsmzesl", conditionMessage(err), fixed = TRUE))
+    expect_false(inherits(err, "robots_invalid_product_token"))
+  }
+  # The grammar guard runs before the lookup, so an invalid-UTF-8 token
+  # gets the same classed abort instead of an encoding error.
+  bad <- "bing\xffbot"
+  Encoding(bad) <- "UTF-8"
+  for (backend in c("bing", "yandex")) {
+    expect_error(
+      robots_resolve_matcher_profile_v1(backend, bad),
+      class = "robotstxtr_unresolvable_matcher_profile"
+    )
+  }
+  err <- expect_error(
+    robots_resolve_matcher_profile_v1("yandex", "YandexBot/3.0")
+  )
+  expect_match(conditionMessage(err),
+               "Its leading valid part is \"YandexBot\"", fixed = TRUE)
+  expect_identical(
+    robots_resolve_matcher_profile_v1("bing", "bingbot")$profile_id, "bingbot"
+  )
+})

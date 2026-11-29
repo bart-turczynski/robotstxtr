@@ -116,19 +116,23 @@ test_that("both screened backends refuse under all five rulesets", {
                    c("not_evaluated", "capability_unavailable"))
 })
 
-test_that("the bounded backends keep their own refusals", {
-  r <- pt_text("Yandex/1.0", "yandex", "yandex")
-  expect_identical(r$matcher_status, "not_evaluated")
+test_that("the bounded backends screen the grammar too (ROBO-bqfdoimn)", {
+  # Since 2026-11-28.3 the screen runs on every backend
+  # (design/reader-token-model.md section 2.1): an out-of-grammar token on
+  # bing or yandex is refused as input, under every ruleset, before the
+  # core's own refusal.
+  for (ruleset in pt_rulesets) {
+    r <- pt_text(c("Yandex/1.0", "123"), ruleset, "yandex")
+    pt_expect_refused(r, label = paste("yandex", ruleset))
+    r <- pt_text(c("Bingbot/2.0", "123"), ruleset, "bing")
+    pt_expect_refused(r, label = paste("bing", ruleset))
+  }
+  # An in-grammar unaccepted token keeps the core's refusal until
+  # ROBO-jtsmzesl.
+  r <- pt_text("YandexBot", "yandex", "yandex")
   expect_identical(r$reason, "unsupported_product_token")
-  expect_identical(r$error_class, "robots_unsupported_product_token")
-  r <- pt_text("Bingbot/2.0", "bing", "bing")
+  r <- pt_text("msnbot", "bing", "bing")
   expect_identical(r$reason, "unsupported_profile")
-  # Keyed on the backend, not the ruleset: the google ruleset on a bounded
-  # backend is not screened.
-  r <- pt_text(c("Yandex/1.0", "123"), "google", "yandex")
-  expect_identical(r$reason, rep("unsupported_product_token", 2L))
-  r <- pt_text(c("Bingbot/2.0", "123"), "google", "bing")
-  expect_identical(r$reason, rep("unsupported_profile", 2L))
 })
 
 test_that("the legacy functions read Googlebot/2.1 as before", {
@@ -294,17 +298,18 @@ test_that("a 404 origin with an invalid token is refused, not allow_all", {
 
 # --- The published grammar --------------------------------------------------
 
-test_that("google and rfc9309 publish the grammar; bounded backends do not", {
+test_that("every backend publishes the grammar (ROBO-bqfdoimn)", {
   for (contract in list(robots_engine_contract_v1(),
                         robots_engine_contract_v2())) {
     cap <- contract$matcher_capability
     expect_identical(cap$google$product_token_grammar, "rfc9309_identifier")
     expect_identical(cap$rfc9309$product_token_grammar, "rfc9309_identifier")
-    expect_null(cap$yandex$product_token_grammar)
-    expect_null(cap$bing$product_token_grammar)
-    expect_identical(contract$schema_revision, "2026-11-28.2")
+    expect_identical(cap$yandex$product_token_grammar, "rfc9309_identifier")
+    expect_identical(cap$bing$product_token_grammar, "rfc9309_identifier")
+    expect_identical(contract$schema_revision, "2026-11-28.3")
   }
-  expect_identical(product_token_grammar_backends_v1(), c("google", "rfc9309"))
+  expect_identical(product_token_grammar_backends_v1(),
+                   c("google", "yandex", "bing", "rfc9309"))
 })
 
 test_that("the validator refuses a misplaced or unknown grammar", {
@@ -317,10 +322,13 @@ test_that("the validator refuses a misplaced or unknown grammar", {
   missing$rfc9309$product_token_grammar <- NULL
   expect_error(validate_backend_capability_v1(missing),
                class = "robotstxtr_matcher_capability_invariant")
-  bounded <- cap
-  bounded$yandex$product_token_grammar <- "rfc9309_identifier"
-  expect_error(validate_backend_capability_v1(bounded),
-               class = "robotstxtr_matcher_capability_invariant")
+  # A bounded backend must publish it too since ROBO-bqfdoimn.
+  for (backend in c("yandex", "bing")) {
+    bounded <- cap
+    bounded[[backend]]$product_token_grammar <- NULL
+    expect_error(validate_backend_capability_v1(bounded),
+                 class = "robotstxtr_matcher_capability_invariant")
+  }
   unknown <- cap
   unknown$google$product_token_grammar <- "^[A-Za-z_-]+$"
   expect_error(validate_backend_capability_v1(unknown),

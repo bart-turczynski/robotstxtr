@@ -19,16 +19,17 @@
 #              evaluated as given, with a note.
 #   "none"     The URL as given, byte for byte.
 #
-# The agent presets (ROBO-uyfryhlz) add one internal mode each, named after
-# the preset and reached only through the facades' `preset` argument, never
-# through `url_normalization` (engine_url_normalizations_v1() stays the
-# public set). Each starts from "none", the URL as given, and applies only
-# the byte steps measured for that surface (agent_preset_url_steps_v1()):
+# The agent readers (ROBO-uyfryhlz, renamed by ROBO-bqfdoimn) add one
+# internal mode each, named after the reader and reached only through the
+# facades' `reader` argument, never through `url_normalization`
+# (engine_url_normalizations_v1() stays the public set). Each starts from
+# "none", the URL as given, and applies only the byte steps measured for
+# that surface (agent_preset_url_steps_v1()):
 #
-#   "claude_user"   uppercase the hex digits of every valid `%HH`, encode
-#                   each `/` in the query as `%2F`, and strip one trailing
-#                   `/` from a non-root path with no query or fragment.
-#   "chatgpt_user"  uppercase the hex digits of every valid `%HH`.
+#   "claude"   uppercase the hex digits of every valid `%HH`, encode each
+#              `/` in the query as `%2F`, and strip one trailing `/` from a
+#              non-root path with no query or fragment.
+#   "chatgpt"  uppercase the hex digits of every valid `%HH`.
 #
 # Unlike "rfc3986", these encode and case-fold bytes; unlike "whatwg", they
 # never go through rurl, whose normalized form also decodes `%2E` (ADR 0002).
@@ -39,8 +40,8 @@
 # whether the rfc3986 and whatwg targets decide differently, or whatwg
 # cannot parse the URL, on the rows a matcher decided (url_disagreement_v1());
 # NA under "rfc3986" for a URL over url_disagreement_max_bytes_v1(), and NA
-# on every decided row under "none" and under a preset, which compute
-# nothing extra.
+# on every decided row under "none" and under an agent reader, which
+# compute nothing extra.
 
 # The `url_normalization` value set, default first. Adding a mode means an
 # entry here, a branch in preprocess_matcher_url_v1(), and a decision in
@@ -87,11 +88,11 @@ url_disagreement_not_compared_none_v1 <- function() {
   "not compared under url_normalization = \"none\""
 }
 
-# The clients note of a decided row under a preset, where the flag is never
-# computed either: a preset reads the URL as its surface was measured to,
-# not as an rfc3986 or whatwg client would.
+# The clients note of a decided row under the chatgpt or claude reader,
+# where the flag is never computed either: such a reader reads the URL as
+# its surface was measured to, not as an rfc3986 or whatwg client would.
 url_disagreement_not_compared_preset_v1 <- function() {
-  "not compared under an agent preset"
+  "not compared under the chatgpt or claude reader"
 }
 
 # One matcher URL and one note per row, under the selected mode, and the
@@ -99,8 +100,9 @@ url_disagreement_not_compared_preset_v1 <- function() {
 # computed here only under "whatwg", for every row; under "rfc3986"
 # url_disagreement_v1() computes it for the rows it compares (`whatwg_url`
 # and `whatwg_failed` are then NULL). Under "none" nothing is computed: the
-# URL is read as given and the flag is not compared. Under a preset mode
-# only that preset's byte steps run, and the flag is not compared either.
+# URL is read as given and the flag is not compared. Under an agent reader's
+# mode only that reader's byte steps run, and the flag is not compared
+# either.
 # NA and empty URLs pass as they are, with no note, in every mode.
 preprocess_matcher_url_v1 <- function(url, url_normalization) {
   if (url_normalization %in% agent_preset_ids_v1()) {
@@ -993,7 +995,7 @@ agent_unmeasured_v1 <- function(bytes, preset) {
       any(slashes[-1L] & slashes[-length(path)]),
     userinfo = target$userinfo
   )
-  if (identical(preset, "claude_user")) {
+  if (identical(preset, "claude")) {
     found[["trailing / before a query or fragment"]] <- trailing &&
       (length(target$query) > 0L || target$fragment)
   } else {

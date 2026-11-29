@@ -76,9 +76,9 @@ means `unreachable_local` (§3a; schema revision `2026-11-11.1`, ROBO-jqwukcog).
 
 | `evidence_status` | Trigger | → decision path |
 |---|---|---|
-| `usable_body` | 2xx (excl. 206) within ceiling (`source_kind=fetched`), OR a supplied/local body (`source_kind ∈ {supplied, local}`) | fetched → §4 by `final_http_status`; supplied/local → `use_rules` `[application_choice]`, then §6; under `preset = "claude_user"` a body over 500,000 bytes, supplied, local or a 2xx other than 206, → `disallow_all` `[application_choice]` instead (§5i, §7) |
+| `usable_body` | 2xx (excl. 206) within ceiling (`source_kind=fetched`), OR a supplied/local body (`source_kind ∈ {supplied, local}`) | fetched → §4 by `final_http_status`; supplied/local → `use_rules` `[application_choice]`, then §6; under `reader = "claude"` a body over 500,000 bytes, supplied, local or a 2xx other than 206, → `disallow_all` `[application_choice]` instead (§5i, §7) |
 | `partial` | 206 | policy resolves per §4, but body unusable → `matcher_status = not_evaluated` (ADR-009 §2 row) |
-| `incomplete` | body over ceiling or `termination_reason ∈ {deadline, ceiling}` | never a policy verdict, except a ruleset's §7 reading of a cut 2xx, and under `preset = "claude_user"` a 2xx cut that stored more than 500,000 bytes, or 500,000 at the ceiling, → `disallow_all` with `evidence_status` still `incomplete` (§7); otherwise `policy_status = not_evaluated` |
+| `incomplete` | body over ceiling or `termination_reason ∈ {deadline, ceiling}` | never a policy verdict, except a ruleset's §7 reading of a cut 2xx, and under `reader = "claude"` a 2xx cut that stored more than 500,000 bytes, or 500,000 at the ceiling, → `disallow_all` with `evidence_status` still `incomplete` (§7); otherwise `policy_status = not_evaluated` |
 | `http_status` | final non-2xx status received (4xx/5xx) | §4 by `final_http_status` |
 | `http_protocol_error` | 1xx received, or malformed redirect (`no_location`/`loop`) | §3 terminal-reason handling |
 | `redirect_over_budget` | `terminal_redirect_reason = over_budget` | §3 engine exhaustion rule |
@@ -187,9 +187,16 @@ sustained 429 lowers host crawl-rate; Yandex recommends 503 to protect ordinary 
 downtime. These are host/page crawl signals, not robots-file policy, and never enter `policy_action`.
 (No Bing 429/5xx throttling claim is made — not established by a primary source.)
 
+<a id="group-selection"></a>
+
 ## 5. User-agent group selection (matcher/ruleset capability, per engine)
 
 Selected **before** path matching; a capability + ruleset revision, not a context axis (ADR-009 §1).
+Since schema `2026-11-28.3` every v1 result row reports the mode its (reader or backend, token)
+pair is assigned, with its evidence tier and the source below, in `group_selection`,
+`group_selection_provenance` and `group_selection_source` (`design/reader-token-model.md`,
+ROBO-bqfdoimn); a token on the google backend that Google's crawler table (§5a) does not list
+under the google ruleset cites this section.
 `[documented]` per engine:
 - `rfc9309` — case-insensitive product-token match; merge all matching groups; `*` fallback only if
   none match. (RFC 9309 §2.2.1)
@@ -199,8 +206,23 @@ Selected **before** path matching; a capability + ruleset revision, not a contex
   v1 `google` ruleset with the `google` backend follows that listing, and the `*` exemption of
   the AdsBot family, from a published token table; the legacy functions and the other rulesets
   read the caller's one token only (§5a, ROBO-fbbmvbob).
-- `yandex` — specific Yandex robot entry > `Yandex` > `*`. (Yandex, User-agent)
-- `bing` — `bingbot` > `msnbot` > `*`, discarding others. (Bing, "To crawl or not to crawl", 2012)
+- <a id="group-selection-yandex"></a>`yandex` — specific Yandex robot entry > `Yandex` > `*`. (Yandex,
+  User-agent) The v1 `yandex` backend decides two recorded profiles, both `tester_observed` in
+  profile `yandex-0.1.0` (`design/yandex-integration-release-audit.md` §3; conformance corpus, 119
+  and 21 of 140 cases): `Yandex`, its own groups else `*` (`exact_else_wildcard`), and
+  `YandexAdditionalBot`, its own groups only (`exact_only`). No other Yandex robot has a profile, so
+  the middle `Yandex` tier of a family robot such as `YandexImages` is not modeled; any other token
+  is assigned the core's generic mode (`project_behavior`, YDX-vmsxfcsc), refused by the core until
+  ROBO-jtsmzesl.
+- <a id="group-selection-bing"></a>`bing` — `bingbot` > `msnbot` > `*`, discarding others. (Bing,
+  "To crawl or not to crawl", 2012) The v1 `bing` backend decides two recorded profiles, both
+  `tester_observed` in the robotstxtbing 0.1.0 release manifest
+  (`design/bing-integration-release-audit.md`; 29 and 28 of 57 accepted tester cells): `bingbot`
+  (profile `bingbot-2026-07-23.1`), its own groups else `*` (`exact_else_wildcard`), and `adidxbot`
+  (profile `adidxbot-2026-07-23.1`), its own groups only (`exact_only`). The `msnbot` middle tier
+  is contradicted (robotstxtr backend-evidence-inventory row `nc-msnbot`), so `msnbot` is not a
+  recorded profile; any other token is assigned the core's generic mode (`project_behavior`,
+  BING-qbleilcu), refused by the core until ROBO-jtsmzesl.
 
 Where the backends' group selection, parsing, matching or rule precedence make the same body
 answer differently, the classes, fixtures, verdicts and sources are in
@@ -597,15 +619,21 @@ A crawler whose value Google's matcher cuts gets the §5g sentence pointing to i
 
 ### 5i. ChatGPT-User and Claude-User presets (ROBO-uyfryhlz; probes of 2026-11-12 to 2026-11-26)
 
-The v1 facades' `preset` argument reads a file as ChatGPT-User (OpenAI Responses API
-`web_search`) or Claude-User (Claude API `web_fetch_20260309`) did in agent-view's live probes.
+The v1 facades' `reader = "chatgpt"` and `reader = "claude"` (the `preset` values
+`"chatgpt_user"` and `"claude_user"` until schema `2026-11-28.3`, renamed by ROBO-bqfdoimn) read
+a file as ChatGPT-User (OpenAI Responses API `web_search`) or Claude-User (Claude API
+`web_fetch_20260309`) did in agent-view's live probes.
 The complete probe matrix ran on those API surfaces (2026-11-26); ChatGPT Chat and claude.ai have
 earlier observations (the ChatGPT binding counts include Chat-mode asks, the Claude size refusal
 was seen on claude.ai too) but no complete matrix. Each behavior is published with its evidence
 tier, its agent-view-research record and the record's dates as
-`robots_engine_contract_v1()$agent_presets$behaviors`; the contract text is
-`engine-contract-v1.md`, "Agent presets". A status cell a preset leaves unmeasured names this
-section as its `policy_source`.
+`robots_engine_contract_v1()$readers$behaviors`; the contract text is
+`engine-contract-v1.md`, "Readers" and "Agent presets". A status cell either reader leaves
+unmeasured names this section as its `policy_source`, and so does the group selection of a token
+other than the reader's recorded ones (`application_choice`). The table's tiers are those of the
+measured token: under either reader any other token takes the same URL steps and cells, assumed
+(`group_note`), and ClaudeBot under `claude` is `assumed`, with a note naming the three classes on
+which its own crawl left Google's parser (rl51, rl53, rl59; AGEN-sutozgdb).
 
 | Behavior | ChatGPT-User | Claude-User |
 | --- | --- | --- |
@@ -622,8 +650,8 @@ section as its `policy_source`.
 | Non-2xx, 206, redirect, transport | unmeasured: `documentation_gap` | unmeasured: `documentation_gap` |
 | Which copy is read | `OAI-SearchBot`'s stored copy; nothing checked before its first read (observed, 2026-11-15 to 16, not modeled) | one read reused for a few minutes, a refusal cached 8 to 65 minutes (observed, 2026-11-12, not modeled); shared between the API and claude.ai (inferred) |
 
-An unmeasured cell is never guessed: a preset reads that input as given, or leaves the status cell
-a `documentation_gap`, and the result says so. The lineage counts are Google-compatible behavior,
+An unmeasured cell is never guessed: either reader reads that input as given, or leaves the status
+cell a `documentation_gap`, and the result says so. The lineage counts are Google-compatible behavior,
 not proof of the implementation.
 
 ## 6. Matcher capability availability
@@ -696,11 +724,11 @@ These byte-level limits affect the current policy/matcher decision (not future-v
   `incomplete_evidence`. The bing matcher refuses a body over 2,097,152 bytes
   (`matcher_input_limit_exceeded`), a project safety limit, not Bing's
   (`robotstxtbing-integration-v2-spec.md`).
-- `claude_user` preset (§5i): the Claude API refuses the whole host when robots.txt is over 500,000
+- `claude` reader (§5i): the Claude API refuses the whole host when robots.txt is over 500,000
   bytes, an allow-all file too; 500,000 bytes were fetched and 500,001 refused (observed tier)
   (agent-view-research `access-and-blocklists/claude-blocklist.md`, AGEN-yrhoneml, 2026-11-12;
   observed for 500,001 to 600,051 bytes of plain text, inferred beyond). Since schema `2026-11-28.2`
-  the preset models it: a supplied, local or 2xx-other-than-206 body that stored more than 500,000
+  the claude reader models it: a supplied, local or 2xx-other-than-206 body that stored more than 500,000
   bytes, cut or not, or a 2xx cut at the `max_bytes` ceiling that stored 500,000 bytes (the file is
   longer than the cut), is `disallow_all` / `claude_file_over_500000_bytes` `[application_choice]`
   with source `#agent-presets` and `evidence_status` unchanged (`incomplete` for a cut), every URL
@@ -712,8 +740,8 @@ These byte-level limits affect the current policy/matcher decision (not future-v
   `incomplete_evidence`. Untested: an HTML robots.txt at the line, a file reached through a
   cross-host redirect, and whether Claude counts before or after content decoding (robotstxtr counts
   the stored, decoded body).
-- `chatgpt_user` preset (§5i): ChatGPT-User's own limit is unmeasured (no agent-view record; a probe
-  is tracked as AGEN-rwvxvydy). The preset applies Google's 512,000-byte window, labeled as Google's.
+- `chatgpt` reader (§5i): ChatGPT-User's own limit is unmeasured (no agent-view record; a probe
+  is tracked as AGEN-rwvxvydy). The chatgpt reader applies Google's 512,000-byte window, labeled as Google's.
 - **Over-limit body**: Google parses the ≤-limit prefix. robotstxtr retains the ≤-limit prefix of a 2xx
   (ROBO-ldpahknv; `body_truncated = TRUE`, `termination_reason = ceiling`); the legacy path matches its
   complete lines, cut at 512,000 bytes by default (ROBO-uwveumyp).
@@ -732,8 +760,8 @@ These byte-level limits affect the current policy/matcher decision (not future-v
   `google` below that size, `google` with any other matcher backend (the reading is the google
   matcher's), `rfc9309`, `assumed_rfc9309`, `bing` → `policy_status = not_evaluated`
   (`incomplete_evidence`; a smaller `yandex` cut cannot tell a file of at most 512,000 bytes, which
-  reads its rules, from a larger one), except under `preset = "claude_user"`, where a 2xx cut that stored more
-  than 500,000 bytes, or 500,000 at the ceiling, is `disallow_all` (the `claude_user` bullet above).
+  reads its rules, from a larger one), except under `reader = "claude"`, where a 2xx cut that stored more
+  than 500,000 bytes, or 500,000 at the ceiling, is `disallow_all` (the `claude` reader bullet above).
   A 3xx, an unknown
   status or a status mismatch over the limit is `body_too_large`, nothing stored, `incomplete` under
   every ruleset. A 4xx/5xx over the limit is classified by its status (§4).

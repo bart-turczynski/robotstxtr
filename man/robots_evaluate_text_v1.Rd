@@ -12,7 +12,7 @@ robots_evaluate_text_v1(
   matcher_backend,
   source_id = "supplied",
   url_normalization = "rfc3986",
-  preset = NULL
+  reader = NULL
 )
 }
 \arguments{
@@ -29,25 +29,28 @@ and one marked \code{Encoding = "bytes"} is used verbatim.}
 \verb{User-agent:} group label, NOT an HTTP \code{User-Agent} crawler identity. It is
 never sent as a header. A character vector of length one or \code{length(url)}.
 The Google backend accepts any valid Google robots product token and
-yields Google semantics for it; on the \code{"google"} and \code{"rfc9309"}
-backends a token that is not an RFC 9309 identifier (ASCII letters, \verb{_} and
-\code{-}) leaves its row refused as input (see Details). Under the
-\code{"google"} ruleset, a token in
+yields Google semantics for it. A token that is not an RFC 9309
+identifier (ASCII letters, \verb{_} and \code{-}) leaves its row refused as input
+on every backend and under every reader (see Details).
+Under the \code{"google"} ruleset, a token in
 \code{matcher_capability$google$crawler_tokens} also selects its group as
 Google documents for that crawler (see Details); any other token, or any
 other ruleset, is not a prediction of the named crawler. The
-\code{"yandex"} and \code{"bing"} backends accept only a closed set of selectors,
+\code{"yandex"} and \code{"bing"} backends decide only their recorded profiles,
 published on the engine contract as
 \verb{matcher_capability$<backend>$supported_profiles} and checkable up front
-with \code{\link[=robots_resolve_matcher_profile_v1]{robots_resolve_matcher_profile_v1()}}; an
-unaccepted selector leaves its rows undecided rather than raising.}
+with \code{\link[=robots_resolve_matcher_profile_v1]{robots_resolve_matcher_profile_v1()}}; any other token gets a
+labeled refusal row on a \code{use_rules} cell rather than raising, until
+the cores' generic token mode arrives. Under
+\code{reader = "chatgpt"} or \code{"claude"} it may be left out.}
 
 \item{robots_policy_ruleset}{An explicit ruleset, length one or
 \code{length(url)}: \code{"google"}, \code{"yandex"}, \code{"rfc9309"}, \code{"bing"}, or
-\code{"assumed_rfc9309"}.}
+\code{"assumed_rfc9309"}. Under a \code{reader} it may be left out.}
 
 \item{matcher_backend}{An explicit matcher backend, length one or
-\code{length(url)}: \code{"google"}, \code{"yandex"}, \code{"rfc9309"}, or \code{"bing"}.}
+\code{length(url)}: \code{"google"}, \code{"yandex"}, \code{"rfc9309"}, or \code{"bing"}. Under a
+\code{reader} it may be left out.}
 
 \item{source_id}{A non-empty identifier for the supplied body.}
 
@@ -57,12 +60,15 @@ section 5.2.4), leaves userinfo out and drops the fragment, and never
 encodes, decodes or case-folds a byte, so \verb{\%2e} is kept; \code{"whatwg"}
 reads it as the WHATWG URL Standard serializes it, so \verb{\%2e} segments
 are removed and the encoding may change; \code{"none"} hands the URL to the
-matcher as given. See Details. Leave it out under a \code{preset}.}
+matcher as given. See Details. Leave it out under
+\code{reader = "chatgpt"} or \code{"claude"}.}
 
-\item{preset}{\code{NULL} (the default) for none, or one AI user agent preset:
-\code{"chatgpt_user"} (ChatGPT-User, OpenAI Responses API \code{web_search}) or
-\code{"claude_user"} (Claude-User, Claude API \code{web_fetch}). It fixes the
-ruleset, backend, group selection and URL steps; see Details.}
+\item{reader}{\code{NULL} (the default) for none, or one reader, a parser with
+its policy cells: \code{"google"}, \code{"bing"}, \code{"yandex"} or \code{"rfc9309"} (that
+engine's ruleset and backend), or \code{"chatgpt"} (ChatGPT-User, OpenAI
+Responses API \code{web_search}) or \code{"claude"} (Claude-User, Claude API
+\code{web_fetch}), which also fix the URL steps and the status and size
+cells. It replaces the unreleased \code{preset}. See Details.}
 }
 \value{
 A \code{robots_engine_decisions_v1} object with \code{results}, neutral
@@ -81,15 +87,21 @@ authoritative only for its own vendor semantics: \code{google} for Google,
 \code{yandex} for Yandex, \code{bing} for Bing, and RFC 9309 behavior only under the
 \code{rfc9309} backend. The Google backend additionally accepts any valid Google
 robots product token and returns Google parsing/matching semantics for it.
-The Yandex and Bing backends are bounded to their supported vendor profiles
-only and never generalize to arbitrary tokens. This boundary is published
+The Yandex and Bing backends decide only their recorded vendor profiles
+(\code{Yandex} and \code{YandexAdditionalBot}; \code{bingbot} and \code{adidxbot}): any other
+token passing the grammar below is, on a \code{use_rules} cell, a labeled
+refusal row (the core's refusal, with \code{group_selection = "exact_else_wildcard"}, provenance \code{project_behavior} and a
+\code{group_note}) until their generic token mode arrives with the next
+update of the vendored cores. A cell that allows all still decides such
+a row without the matcher, as before. This boundary is published
 as \code{robots_engine_contract_v1()$matcher_capability}.
 
-Since schema revision \code{2026-11-22.1}, a row on the \code{google} or \code{rfc9309}
-backend whose token is not one or more ASCII letters, \verb{_} or \code{-} (the
-\code{identifier} rule of RFC 9309 section 2.2.1, published as
+Since schema revision \code{2026-11-22.1} on the \code{google} and \code{rfc9309}
+backends, and since \code{2026-11-28.3} on every backend, a row whose token is
+not one or more ASCII letters, \verb{_} or \code{-} (the \code{identifier} rule of
+RFC 9309 section 2.2.1, published as
 \verb{matcher_capability$<backend>$product_token_grammar}) is refused under
-every ruleset: \code{matcher_status = "not_evaluated"},
+every ruleset and every reader: \code{matcher_status = "not_evaluated"},
 \code{reason = "input_invalid"}, \code{error_stage = "input"} and
 \code{error_class = "robots_invalid_product_token"}, one row each, with no
 error raised. Google's matcher cuts each \code{User-agent} value in the file at
@@ -100,9 +112,12 @@ never name a group and would silently read \verb{User-agent: *}. RFC 9309's
 \code{product-token} is \code{identifier / "*"}, but \code{*} names no crawler, so a
 caller's token must be an \code{identifier}. The token is not trimmed or
 rewritten: \code{error_message} names the leading valid part
-(\code{Googlebot} for \code{Googlebot/2.1}) as a hint only. The \code{yandex} and \code{bing}
-backends keep their own refusals, and \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}} and
-\code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} read any token as before.
+(\code{Googlebot} for \code{Googlebot/2.1}) as a hint only. On the \code{yandex} and
+\code{bing} backends such a token (\code{YandexBot/3.0}, \code{bingbot/2.0}) was the
+core's own refusal, or the decision of a cell that skips the matcher,
+before \code{2026-11-28.3}; it is now this input row there too.
+\code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}} and \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} read any token
+as before.
 
 Under the \code{google} ruleset with the \code{google} backend, the result is also a
 crawler-aware layer above the matcher for the Google crawler tokens
@@ -124,9 +139,10 @@ crawler the token names. The \code{group_token} column says whose group
 decided a Google row: the token as given, its parent token, \code{"*"} when no
 group names it (the \code{*} rules, if any), or \code{NA} for a \code{*}-ignoring
 crawler with no group of its own, a row of another backend, or a row no
-matcher decided. Under a \code{preset} it is the matcher token of the preset
-as the contract spells it (\code{"OAI-SearchBot"}, or \code{"Claude-User"} for a
-caller's \code{"claude-user"}), \code{"*"}, or \code{NA}; see below.
+matcher decided. Under \code{reader = "chatgpt"} or \code{"claude"} a recorded
+token's group is named as the contract spells its matcher token
+(\code{"OAI-SearchBot"} for ChatGPT-User, \code{"Claude-User"} for a caller's
+\code{"claude-user"}), any other token's as given; see below.
 \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}} and \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} apply none of
 this layer.
 
@@ -245,25 +261,66 @@ is not computed, no second match runs, \code{preprocessing_disagreement} is
 \verb{not compared: URL longer than 2048 bytes}. Under \code{"whatwg"} every length
 is compared.
 
-Since schema revision \code{2026-11-28.1}, \code{preset} reads the file as one
-measured AI user agent does, on the API surface its complete probe
-matrix ran on: agent-view's live probes of 2026-11-12 to 2026-11-26,
-published with an evidence tier, a source and the dates per behavior as
-\code{robots_engine_contract_v1()$agent_presets}.
-A preset fixes the \code{"google"} ruleset and backend, the group the matcher
-selects and the URL steps; \code{robots_product_token},
-\code{robots_policy_ruleset} and \code{matcher_backend} may be left out, and one
-given must agree with the preset (the token compared ASCII
-case-insensitively), while \code{url_normalization} must be left out. A
-conflicting argument raises an error of class
-\code{robotstxtr_preset_conflict}. \code{"chatgpt_user"} is ChatGPT-User behind the
-OpenAI Responses API \code{web_search} tool: it obeys only a group naming
-\code{OAI-SearchBot} (\code{group_token} \code{"OAI-SearchBot"}), never a
+Since schema revision \code{2026-11-28.3}, \code{reader} names a parser together
+with its policy cells (\code{design/reader-token-model.md}): \code{"google"},
+\code{"bing"}, \code{"yandex"} and \code{"rfc9309"} are those engines' own ruleset and
+backend, reading \code{url_normalization} as given, and \code{"chatgpt"} and
+\code{"claude"} are two measured AI user agents (below). A reader fills the
+ruleset and backend left out, and one given must agree with it (length
+one or \code{length(url)}, compared ASCII case-insensitively), or the call
+raises an error of class \code{robotstxtr_reader_conflict}; any other value
+of \code{reader}, \code{NA} and the old \code{"chatgpt_user"} and \code{"claude_user"}
+included, raises \code{robotstxtr_invalid_reader}. The engine readers need
+\code{robots_product_token}, as a call without a reader does; a call without
+a reader on a pair a reader matches returns that reader's rows, apart
+from \code{reader}. Every reader takes any token that passes the grammar
+above. Each row reports the group selection it is assigned, also when
+its status cell never reaches the matcher, in five columns after
+\code{group_token}: \code{reader} (\code{NA} without one); \code{group_selection}
+(\code{"exact_else_wildcard"}, \code{"exact_only"} or
+\code{"exact_else_parent_else_wildcard"}); \code{group_selection_provenance}, one
+of \code{robots_engine_contract_v1()$readers$group_selection_provenances}
+(\code{documented}, \code{tester_observed}, \code{observed}, \code{assumed},
+\code{application_choice}, \code{project_behavior}); \code{group_selection_source};
+and \code{group_note}, the notes that apply, joined by \code{"; "}. The three
+selection columns and \code{group_note} are \code{NA} on an input-invalid row and
+on every \code{rfc9309} row, which has no matcher. A token Google's crawler
+table lists keeps its mode under the \code{google} ruleset with the \code{google}
+backend, and any other token on the google backend is Google's
+documented own group, else \code{*} (\code{documented}). On \code{bing} and \code{yandex}
+the recorded profiles keep their tester-observed mode, and any other
+token is assigned the cores' generic mode (\code{project_behavior}) and is
+refused by the core until it arrives, with a note saying so; \code{msnbot} on
+the \code{bing} backend and a token starting with \code{yandex} on the \code{yandex}
+backend carry a note on the
+vendor tier this mode does not model. \code{group_token} keeps its meaning,
+the group that decided.
+
+The \code{"chatgpt"} and \code{"claude"} readers are the presets of schema
+revisions \code{2026-11-28.1} and \code{2026-11-28.2} (\code{"chatgpt_user"} and
+\code{"claude_user"}), renamed. They read the file as one measured AI user
+agent does, on the API surface its complete probe matrix ran on:
+agent-view's live probes of 2026-11-12 to 2026-11-26, published with an
+evidence tier, a source and the dates per behavior as
+\code{robots_engine_contract_v1()$readers}.
+Either reader fixes the \code{"google"} ruleset and backend, the URL steps
+and the status and size cells; \code{robots_policy_ruleset} and
+\code{matcher_backend} may be left out, one given must agree, and
+\code{url_normalization} must be left out (\code{robotstxtr_reader_conflict}).
+\code{robots_product_token} defaults to the measured token, ChatGPT-User or
+Claude-User, and may be any other: the reader's URL steps and cells then
+apply to it, assumed (\code{group_note} says so), and its own group, else
+\code{*}, is read (\code{application_choice}); ClaudeBot under \code{"claude"} is
+\code{assumed}, with a note naming the three classes on which its own crawl
+left Google's parser. \code{"chatgpt"} is ChatGPT-User
+behind the OpenAI Responses API \code{web_search} tool: it obeys only a group
+naming \code{OAI-SearchBot} (\code{group_token} \code{"OAI-SearchBot"}), never a
 \code{User-agent: ChatGPT-User} group or \code{*}, so a file with no
-\code{OAI-SearchBot} group allows it, with \code{group_token} \code{NA}; it puts the
+\code{OAI-SearchBot} group allows it, with \code{group_token} \code{NA}, and every
+ChatGPT-User row says so in \code{group_note}; it puts the
 hex digits of every \verb{\%HH} escape in the URL in upper case, which is
 inferred from one verdict rather than seen; and it keeps a \code{/} in the
-query, which one case saw sent raw. \code{"claude_user"} is Claude-User
+query, which one case saw sent raw. \code{"claude"} is Claude-User
 behind the Claude API \code{web_fetch} tool (\code{web_fetch_20260309}), not the
 ClaudeBot crawler: it selects its own group, else \code{*}, and, as edge logs
 show, puts \verb{\%HH} hex digits in upper case, encodes each \code{/} in the query as
@@ -280,13 +337,14 @@ literal or percent-encoded dot segment, a \verb{//} run, userinfo, and the
 trailing-slash cases not listed are unmeasured, so they are read as
 given and \code{url_preprocessing_note} names them; it names these classes
 only, and a byte class not listed here gets no note
-(\verb{left as given, unmeasured for <preset>: ...}, the inputs joined by
+(\verb{left as given, unmeasured for <reader>: ...}, the inputs joined by
 \code{", "}) after the steps that changed the URL, the parts joined by
-\code{"; "}. A preset row is not compared for disagreement:
-\code{preprocessing_disagreement} is \code{NA} with \code{disagreement_clients}
-\verb{not compared under an agent preset}. \code{"chatgpt_user"} reads Google's
-512,000-byte window, labeled as Google's: the ChatGPT cap is
-unmeasured. Since schema revision \code{2026-11-28.2}, \code{"claude_user"} models
+\code{"; "}. A \code{"chatgpt"} or \code{"claude"} row is not compared for
+disagreement: \code{preprocessing_disagreement} is \code{NA} with
+\code{disagreement_clients}
+\verb{not compared under the chatgpt or claude reader}. \code{"chatgpt"} reads
+Google's 512,000-byte window, labeled as Google's: the ChatGPT cap is
+unmeasured. Since schema revision \code{2026-11-28.2}, \code{"claude"} models
 the Claude API refusing the whole host when robots.txt is over
 500,000 bytes, an allow-all file too (agent-view's probes, 2026-11-12:
 500,000 bytes fetched, 500,001 refused; observed for 500,001 to 600,051
@@ -299,16 +357,20 @@ match: \code{policy_note} says, in plain words, "Claude's API refuses every
 URL on this host because robots.txt is N bytes, over its 500,000-byte
 limit (observed for 500,001 to 600,051 bytes of plain text in
 agent-view's probes, 2026-11-12)". The tier is \code{"inferred: observed for ..."} when the body is over 600,051 bytes or was cut, and a fetched body
-reached through a redirect adds \code{"; untested: reached through a redirect"}. The print method repeats the note with its source, and the
+reached through a redirect adds \code{"; untested: reached through a redirect"}. On a row whose token is not Claude-User (ClaudeBot or any
+other) the refusal applies too, but its tier reads \code{"assumed: observed on Claude-User for ..."} or \code{"assumed: inferred on Claude-User, observed there for ..."}, since the measurement was made on Claude-User. The
+print method repeats the note with its source, and the
 call raises one warning of class \code{robotstxtr_claude_host_refused} naming
-each refused source. A body of exactly 500,000 bytes reads its rules.
+each refused source, which adds that the refusal is assumed for a token
+other than Claude-User when one is refused. A body of exactly 500,000
+bytes reads its rules.
 The size is the body's bytes after the text encoding above, so a
 two-byte character counts
 twice. Untested on the agent: an HTML robots.txt at the line, and
 whether Claude counts before or after content decoding (robotstxtr
 counts the decoded body). \code{policy_note} is \code{NA} on every other row and
-without the preset; \code{policy_body_limit_bytes} is 500,000 on
-\code{"claude_user"} rows and the limit of the ruleset elsewhere.
+under every other reader; \code{policy_body_limit_bytes} is 500,000 on
+\code{"claude"} rows and the limit of the ruleset elsewhere.
 
 What a robots.txt over the limit does, per reader, with its evidence
 (\code{design/engine-profiles.md} section 7): Google ignores content after
@@ -328,17 +390,18 @@ of 512,000 bytes or fewer reads its rules, a smaller cut stays
 \code{incomplete_evidence} (the file may or may not be over the line), and a
 supplied body keeps its rules. The
 tester's rules still evaluated past the line are not modeled. ChatGPT-User:
-unmeasured, so \code{"chatgpt_user"} applies Google's window, labeled as
+unmeasured, so \code{"chatgpt"} applies Google's window, labeled as
 Google's (a probe is tracked in agent-view as \code{AGEN-rwvxvydy}).
 Claude-User: the whole host is refused over 500,000 bytes (observed for
 500,001 to 600,051 bytes of plain text, inferred beyond; untested
 through a cross-host redirect), as above. The agents' cached copies (ChatGPT
 follows \code{OAI-SearchBot}'s stored copy; the Claude API reuses a recent
-read and caches a refusal) are not modeled either: a preset reads the
-body it is given. ChatGPT Chat and \code{claude.ai} have earlier observations
+read and caches a refusal) are not modeled either: those readers read
+the body they are given. ChatGPT Chat and \code{claude.ai} have earlier
+observations
 (the ChatGPT group binding was counted in Chat mode too, and the Claude
 size refusal on \code{claude.ai}) but no complete probe matrix, so the
-presets are scoped to the two APIs.
+two readers are scoped to the two APIs.
 }
 \examples{
 # A non-Google-named token evaluated through the default Google backend
@@ -361,11 +424,19 @@ body <- paste0(
   "allow: /dir/index.html\ndisallow: /"
 )
 claude <- robots_evaluate_text_v1(
-  body, "https://example.com/dir/", preset = "claude_user"
+  body, "https://example.com/dir/", reader = "claude"
 )
 claude$results[c("url_decision", "matcher_url", "url_preprocessing_note")]
 chatgpt <- robots_evaluate_text_v1(
-  body, "https://example.com/dir/", preset = "chatgpt_user"
+  body, "https://example.com/dir/", reader = "chatgpt"
 )
-chatgpt$results[c("url_decision", "group_token")]
+chatgpt$results[c("url_decision", "group_token", "group_note")]
+
+# The Bing parser, read for its own crawler: the group selection it is
+# assigned, with its evidence tier and source.
+bing <- robots_evaluate_text_v1(
+  body, "https://example.com/dir/", "bingbot", reader = "bing"
+)
+bing$results[c("url_decision", "group_selection",
+               "group_selection_provenance")]
 }

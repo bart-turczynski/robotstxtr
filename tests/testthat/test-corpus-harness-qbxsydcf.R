@@ -164,9 +164,9 @@ test_that("the combos leave out tokens the backend's grammar refuses", {
   star <- out$pairs[out$pairs$token == "*", , drop = FALSE]
   expect_identical(star$grammar_ok[star$backend %in% c("google", "rfc9309")],
                    c(FALSE, FALSE))
-  # A backend that publishes no grammar admits any token; the bounded ones
-  # still refuse `*` through the resolver.
-  expect_true(all(star$grammar_ok[star$backend %in% c("yandex", "bing")]))
+  # Since ROBO-bqfdoimn the bounded backends publish the grammar too, so
+  # `grammar_ok` follows it there as well.
+  expect_false(any(star$grammar_ok[star$backend %in% c("yandex", "bing")]))
   # The grid follows the published field, not a list of backend names.
   without <- contract
   without$matcher_capability$google$product_token_grammar <- NULL

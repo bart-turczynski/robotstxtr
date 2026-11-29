@@ -58,7 +58,7 @@ test_that("the public url_normalization value set is unchanged", {
   )
   expect_error(
     ap_google("User-agent: *\n", "https://example.com/", "a",
-              url_normalization = "claude_user"),
+              url_normalization = "claude"),
     class = "robotstxtr_invalid_url_normalization"
   )
 })
@@ -66,18 +66,18 @@ test_that("the public url_normalization value set is unchanged", {
 # ---- The presets ------------------------------------------------------------
 
 ap_preset <- function(body, url, preset, ...) {
-  ap_text(body, url, preset = preset, ...)
+  ap_text(body, url, reader = preset, ...)
 }
 
 ap_decision <- function(body, url, preset) {
   ap_preset(body, url, preset)$url_decision
 }
 
-test_that("chatgpt_user binds only an OAI-SearchBot group", {
+test_that("chatgpt binds only an OAI-SearchBot group", {
   url <- "https://example.com/dc/x"
   for (group in c("ChatGPT-User", "*", "GPTBot")) {
     row <- ap_preset(
-      paste0("User-agent: ", group, "\nDisallow: /\n"), url, "chatgpt_user"
+      paste0("User-agent: ", group, "\nDisallow: /\n"), url, "chatgpt"
     )
     expect_identical(row$url_decision, "allow", info = group)
     expect_identical(row$reason, "default_allow", info = group)
@@ -85,7 +85,7 @@ test_that("chatgpt_user binds only an OAI-SearchBot group", {
     expect_identical(row$robots_product_token, "ChatGPT-User", info = group)
   }
   own <- ap_preset("User-agent: OAI-SearchBot\nDisallow: /dc/\n", url,
-                   "chatgpt_user")
+                   "chatgpt")
   expect_identical(own$url_decision, "disallow")
   expect_identical(own$group_token, "OAI-SearchBot")
   both <- ap_preset(
@@ -93,27 +93,27 @@ test_that("chatgpt_user binds only an OAI-SearchBot group", {
       "User-agent: *\nAllow: /\n\n",
       "User-agent: ChatGPT-User\nUser-agent: OAI-SearchBot\nDisallow: /dc/\n"
     ),
-    url, "chatgpt_user"
+    url, "chatgpt"
   )
   expect_identical(both$url_decision, "disallow")
   expect_identical(both$group_token, "OAI-SearchBot")
 })
 
-test_that("claude_user selects its own group, else `*`", {
+test_that("claude selects its own group, else `*`", {
   star <- ap_preset("User-agent: *\nDisallow: /d/\n",
-                    "https://example.com/d/x", "claude_user")
+                    "https://example.com/d/x", "claude")
   expect_identical(star$url_decision, "disallow")
   expect_identical(star$group_token, "*")
   expect_identical(star$robots_product_token, "Claude-User")
   own <- ap_preset(
     "User-agent: *\nDisallow: /d/\n\nUser-agent: Claude-User\nAllow: /\n",
-    "https://example.com/d/x", "claude_user"
+    "https://example.com/d/x", "claude"
   )
   expect_identical(own$url_decision, "allow")
   expect_identical(own$group_token, "Claude-User")
   # The OAI-SearchBot binding is ChatGPT-User's alone.
   oai <- ap_preset("User-agent: OAI-SearchBot\nDisallow: /\n",
-                   "https://example.com/d/x", "claude_user")
+                   "https://example.com/d/x", "claude")
   expect_identical(oai$url_decision, "allow")
   expect_identical(oai$group_token, "*")
 })
@@ -124,31 +124,31 @@ test_that("an index.html Allow allows /dir/ on ChatGPT-User, not Claude-User", {
   claude <- paste0("User-agent: *\n", rules)
   dir <- "https://example.com/dir/"
   index <- "https://example.com/dir/index.html"
-  expect_identical(ap_decision(chatgpt, dir, "chatgpt_user"), "allow")
-  expect_identical(ap_decision(claude, dir, "claude_user"), "disallow")
-  expect_identical(ap_decision(chatgpt, index, "chatgpt_user"), "allow")
-  expect_identical(ap_decision(claude, index, "claude_user"), "allow")
-  row <- ap_preset(claude, dir, "claude_user")
+  expect_identical(ap_decision(chatgpt, dir, "chatgpt"), "allow")
+  expect_identical(ap_decision(claude, dir, "claude"), "disallow")
+  expect_identical(ap_decision(chatgpt, index, "chatgpt"), "allow")
+  expect_identical(ap_decision(claude, index, "claude"), "allow")
+  row <- ap_preset(claude, dir, "claude")
   expect_identical(row$matcher_url, "https://example.com/dir")
   expect_identical(row$url_preprocessing_note, "trailing / removed")
   expect_identical(row$url, dir)
 })
 
-test_that("claude_user keeps the root `/`", {
+test_that("claude keeps the root `/`", {
   body <- "User-agent: *\nAllow: /index.html\nDisallow: /\n"
-  row <- ap_preset(body, "https://example.com/", "claude_user")
+  row <- ap_preset(body, "https://example.com/", "claude")
   expect_identical(row$url_decision, "allow")
   expect_identical(row$matcher_url, "https://example.com/")
   expect_true(is.na(row$url_preprocessing_note))
-  expect_identical(ap_preset(body, "/", "claude_user")$matcher_url, "/")
+  expect_identical(ap_preset(body, "/", "claude")$matcher_url, "/")
 })
 
-test_that("claude_user encodes a query `/`, chatgpt_user keeps it", {
+test_that("claude encodes a query `/`, chatgpt keeps it", {
   rules <- "Allow: /c13?q=/index.html\nDisallow: /\n"
   url <- "https://example.com/c13?q=/"
   chatgpt <- ap_preset(paste0("User-agent: OAI-SearchBot\n", rules), url,
-                       "chatgpt_user")
-  claude <- ap_preset(paste0("User-agent: *\n", rules), url, "claude_user")
+                       "chatgpt")
+  claude <- ap_preset(paste0("User-agent: *\n", rules), url, "claude")
   expect_identical(chatgpt$url_decision, "allow")
   expect_identical(chatgpt$matcher_url, url)
   expect_identical(chatgpt$url_preprocessing_note, NA_character_)
@@ -159,7 +159,7 @@ test_that("claude_user encodes a query `/`, chatgpt_user keeps it", {
   # The path and the fragment keep their `/`.
   expect_identical(
     ap_preset("User-agent: *\n", "https://example.com/a/b?x=/y/#f/g",
-              "claude_user")$matcher_url,
+              "claude")$matcher_url,
     "https://example.com/a/b?x=%2Fy%2F#f/g"
   )
 })
@@ -167,7 +167,7 @@ test_that("claude_user encodes a query `/`, chatgpt_user keeps it", {
 test_that("both presets uppercase escape digits; plain google does not", {
   body <- "User-agent: *\nUser-agent: OAI-SearchBot\nDisallow: /esc1/%3cb\n"
   url <- "https://example.com/esc1/%3cb"
-  for (preset in c("chatgpt_user", "claude_user")) {
+  for (preset in c("chatgpt", "claude")) {
     row <- ap_preset(body, url, preset)
     expect_identical(row$url_decision, "disallow", info = preset)
     expect_identical(row$matcher_url, "https://example.com/esc1/%3Cb",
@@ -179,7 +179,7 @@ test_that("both presets uppercase escape digits; plain google does not", {
 })
 
 test_that("escape uppercasing never decodes or double-encodes", {
-  for (preset in c("chatgpt_user", "claude_user")) {
+  for (preset in c("chatgpt", "claude")) {
     pre <- function(u) ap_preset("User-agent: *\n", u, preset)$matcher_url
     expect_identical(pre("/caf%c3%a9"), "/caf%C3%A9", info = preset)
     expect_identical(pre("/a?b=%2f"), "/a?b=%2F", info = preset)
@@ -203,21 +203,21 @@ test_that("escape uppercasing never decodes or double-encodes", {
   }
   expect_identical(
     ap_preset("User-agent: *\n", "https://example.com/a\\b/",
-              "claude_user")$url_preprocessing_note,
-    "trailing / removed; left as given, unmeasured for claude_user: backslash"
+              "claude")$url_preprocessing_note,
+    "trailing / removed; left as given, unmeasured for claude: backslash"
   )
 })
 
 test_that("a query step leaves a URL ending in `?` as given", {
   for (url in c("/a?", "/a?#f/g", "/a?x=1")) {
-    row <- ap_preset("User-agent: *\n", url, "claude_user")
+    row <- ap_preset("User-agent: *\n", url, "claude")
     expect_identical(row$matcher_url, url, info = url)
     expect_identical(row$url_preprocessing_note, NA_character_, info = url)
   }
 })
 
-test_that("a trailing `/` before a query or fragment is kept on claude_user", {
-  pre <- function(u) ap_preset("User-agent: *\n", u, "claude_user")
+test_that("a trailing `/` before a query or fragment is kept on claude", {
+  pre <- function(u) ap_preset("User-agent: *\n", u, "claude")
   query <- pre("https://example.com/c1/?q=1")
   expect_identical(query$matcher_url, "https://example.com/c1/?q=1")
   expect_match(query$url_preprocessing_note,
@@ -256,7 +256,7 @@ test_that("unmeasured inputs pass as given, and the note names them", {
       unmeasured = "character RFC 3986 excludes (\"<>^`{|})"
     )
   }
-  for (preset in c("chatgpt_user", "claude_user")) {
+  for (preset in c("chatgpt", "claude")) {
     for (case in cases) {
       row <- ap_preset("User-agent: *\n", case$url, preset)
       expect_identical(row$matcher_url, case$url, info = case$url)
@@ -287,7 +287,7 @@ test_that("unmeasured inputs pass as given, and the note names them", {
     list(url = "https://e.com/p#x]", unmeasured = "[ or ] outside the host"),
     list(url = "/a%2Fb", unmeasured = "encoded / (%2F) in the path")
   )
-  for (preset in c("chatgpt_user", "claude_user")) {
+  for (preset in c("chatgpt", "claude")) {
     for (case in more) {
       row <- ap_preset("User-agent: *\n", case$url, preset)
       note <- row$url_preprocessing_note
@@ -309,34 +309,34 @@ test_that("unmeasured inputs pass as given, and the note names them", {
   }
   # ChatGPT-User's trailing slash is unmeasured too; its query `/` is
   # observed kept (converters/openai.md), so it is not named.
-  row <- ap_preset("User-agent: *\n", "/d/?q=/", "chatgpt_user")
+  row <- ap_preset("User-agent: *\n", "/d/?q=/", "chatgpt")
   expect_identical(row$matcher_url, "/d/?q=/")
   expect_identical(
     row$url_preprocessing_note,
-    "left as given, unmeasured for chatgpt_user: trailing / on a non-root path"
+    "left as given, unmeasured for chatgpt: trailing / on a non-root path"
   )
   # Several unmeasured inputs are joined by ", ", the parts by "; ".
-  both <- ap_preset("User-agent: *\n", "/a b/%3c\\x/", "claude_user")
+  both <- ap_preset("User-agent: *\n", "/a b/%3c\\x/", "claude")
   expect_identical(
     both$url_preprocessing_note,
     paste0("percent-escape hex digits uppercased; trailing / removed; ",
-           "left as given, unmeasured for claude_user: raw space, backslash")
+           "left as given, unmeasured for claude: raw space, backslash")
   )
 })
 
 test_that("a latin1-marked URL keeps its bytes and its mark", {
   latin <- "/caf\xe9/"
   Encoding(latin) <- "latin1"
-  chatgpt <- ap_preset("User-agent: *\n", latin, "chatgpt_user")$matcher_url
+  chatgpt <- ap_preset("User-agent: *\n", latin, "chatgpt")$matcher_url
   expect_identical(Encoding(chatgpt), "latin1")
   expect_identical(charToRaw(chatgpt), charToRaw(latin))
-  claude <- ap_preset("User-agent: *\n", latin, "claude_user")$matcher_url
+  claude <- ap_preset("User-agent: *\n", latin, "claude")$matcher_url
   expect_identical(Encoding(claude), "latin1")
   expect_identical(charToRaw(claude), charToRaw(latin)[1:5])
 })
 
 test_that("NA and empty URLs follow the existing input refusal", {
-  for (preset in c("chatgpt_user", "claude_user")) {
+  for (preset in c("chatgpt", "claude")) {
     rows <- ap_preset("User-agent: *\n", c(NA, ""), preset)
     expect_identical(rows$reason, c("input_invalid", "input_invalid"))
     expect_identical(rows$matcher_url, c(NA, ""))
@@ -346,34 +346,34 @@ test_that("NA and empty URLs follow the existing input refusal", {
 })
 
 test_that("a preset row is not compared for disagreement", {
-  row <- ap_preset("User-agent: *\nDisallow: /a/b\n", "/a/./b", "claude_user")
+  row <- ap_preset("User-agent: *\nDisallow: /a/b\n", "/a/./b", "claude")
   expect_identical(row$url_decision, "allow")
   expect_identical(row$preprocessing_disagreement, NA)
   expect_identical(row$disagreement_clients,
-                   "not compared under an agent preset")
+                   "not compared under the chatgpt or claude reader")
 })
 
 test_that("a preset fixes the google ruleset and backend", {
-  row <- ap_preset("User-agent: *\n", "/x", "claude_user")
+  row <- ap_preset("User-agent: *\n", "/x", "claude")
   expect_identical(row$robots_policy_ruleset, "google")
   expect_identical(row$matcher_backend, "google")
   # Claude's refusal limit since 2026-11-28.2 (ROBO-osdvlmma).
   expect_identical(row$policy_body_limit_bytes, 500000L)
   expect_identical(
-    ap_preset("User-agent: *\n", "/x", "chatgpt_user")$policy_body_limit_bytes,
+    ap_preset("User-agent: *\n", "/x", "chatgpt")$policy_body_limit_bytes,
     512000L
   )
   agree <- ap_text(
     "User-agent: *\n", "/x", robots_product_token = "claude-user",
     robots_policy_ruleset = "google", matcher_backend = "google",
-    preset = "claude_user"
+    reader = "claude"
   )
   expect_identical(agree$robots_product_token, "claude-user")
   expect_identical(agree$url_decision, "allow")
   # `group_token` is the preset's matcher token as the contract spells it.
   own <- ap_text(
     "User-agent: claude-user\nDisallow: /x\n", "/x",
-    robots_product_token = "claude-user", preset = "claude_user"
+    robots_product_token = "claude-user", reader = "claude"
   )
   expect_identical(own$url_decision, "disallow")
   expect_identical(own$group_token, "Claude-User")
@@ -383,38 +383,54 @@ test_that("a preset aborts on a conflicting argument or an unknown id", {
   body <- "User-agent: *\n"
   conflict <- function(...) {
     expect_error(
-      robots_evaluate_text_v1(body, "/x", ..., preset = "chatgpt_user"),
-      class = "robotstxtr_preset_conflict"
+      robots_evaluate_text_v1(body, "/x", ..., reader = "chatgpt"),
+      class = "robotstxtr_reader_conflict"
     )
   }
-  conflict(robots_product_token = "OAI-SearchBot")
-  conflict(robots_product_token = "Googlebot")
-  conflict(robots_product_token = NA_character_)
-  # A token of the wrong length, or one that is not ASCII (invalid UTF-8
-  # included), is a conflict too, never another error class.
+  # The token is free since ROBO-bqfdoimn: any token is read, and one
+  # outside the grammar is refused per row, as on every reader
+  # (test-reader-token-bqfdoimn.R).
+  free <- robots_evaluate_text_v1(
+    body, "/x", "OAI-SearchBot", reader = "chatgpt"
+  )$results
+  expect_identical(free$robots_product_token, "OAI-SearchBot")
+  expect_identical(free$url_decision, "allow")
+  refused <- robots_evaluate_text_v1(
+    body, "/x", rawToChar(as.raw(c(0x43, 0xff))), reader = "chatgpt"
+  )$results
+  expect_identical(refused$error_class, "robots_invalid_product_token")
+  # An NA token, once a conflict, is now the input-invalid row (2.1): the
+  # reader fills a left-out token only.
+  na <- robots_evaluate_text_v1(
+    body, "/x", NA_character_, reader = "chatgpt"
+  )$results
+  expect_identical(na$reason, "input_invalid")
+  expect_identical(na$error_stage, "input")
+  expect_identical(na$error_class, "robots_invalid_product_token")
+  expect_identical(na$error_message,
+                   "Robots product token is missing or empty.")
+  # A token of the wrong length is the facades' length error.
   expect_error(
     robots_evaluate_text_v1(body, c("/x", "/y", "/z"),
                             c("ChatGPT-User", "ChatGPT-User"),
-                            preset = "chatgpt_user"),
-    class = "robotstxtr_preset_conflict"
+                            reader = "chatgpt"),
+    class = "robotstxtr_length_mismatch"
   )
-  conflict(robots_product_token = "ChatGPT-Usér")
-  conflict(robots_product_token = rawToChar(as.raw(c(0x43, 0xff))))
   conflict(robots_policy_ruleset = "bing")
   conflict(matcher_backend = "rfc9309")
   conflict(url_normalization = "rfc3986")
   conflict(url_normalization = "none")
-  for (bad in list("ChatGPT-User", "claudebot", c("claude_user", "x"),
+  for (bad in list("ChatGPT-User", "claudebot", c("claude", "x"),
                    NA_character_, 1)) {
     expect_error(
-      robots_evaluate_text_v1(body, "/x", preset = bad),
-      class = "robotstxtr_invalid_preset"
+      robots_evaluate_text_v1(body, "/x", reader = bad),
+      class = "robotstxtr_invalid_reader"
     )
   }
   expect_error(
     robots_evaluate_url_v1("http://a/x", matcher_backend = "bing",
-                           preset = "claude_user"),
-    class = "robotstxtr_preset_conflict"
+                           reader = "claude"),
+    class = "robotstxtr_reader_conflict"
   )
 })
 
@@ -424,7 +440,7 @@ test_that("a NULL preset is byte-identical to leaving it out", {
   plain <- robots_evaluate_text_v1(body, urls, "Claude-User", "google",
                                    "google")
   null <- robots_evaluate_text_v1(body, urls, "Claude-User", "google",
-                                  "google", preset = NULL)
+                                  "google", reader = NULL)
   expect_identical(null, plain)
 })
 
@@ -435,12 +451,15 @@ test_that("the batch path equals the row path under a preset", {
   )
   urls <- c("https://example.com/dir/", "https://example.com/d/x",
             "https://example.com/esc/%3cb")
-  for (preset in c("chatgpt_user", "claude_user")) {
+  for (preset in c("chatgpt", "claude")) {
     batch <- ap_preset(body, urls, preset)
-    matcher <- agent_preset_matcher_v1(preset, length(urls))
+    matcher <- reader_group_selection_v1(
+      preset, batch$robots_product_token, batch$robots_policy_ruleset,
+      batch$matcher_backend, rep(TRUE, length(urls))
+    )
     for (k in seq_along(urls)) {
       row <- match_google_v1(
-        charToRaw(body), batch$matcher_url[[k]], matcher$tokens[[k]],
+        charToRaw(body), batch$matcher_url[[k]], matcher$matcher_token[[k]],
         as.list(matcher$profiles[k, , drop = FALSE])
       )
       expect_identical(batch$url_decision[[k]], row$url_decision,
@@ -456,20 +475,28 @@ test_that("the batch path equals the row path under a preset", {
 test_that("the contract publishes the presets at the moved revision", {
   v1 <- robots_engine_contract_v1()
   v2 <- robots_engine_contract_v2()
-  expect_identical(v1$schema_revision, "2026-11-28.2")
-  expect_identical(v2$schema_revision, "2026-11-28.2")
-  expect_identical(v1$agent_presets, v2$agent_presets)
+  # The presets are the chatgpt and claude readers since 2026-11-28.3
+  # (ROBO-bqfdoimn).
+  expect_identical(v1$schema_revision, "2026-11-28.3")
+  expect_identical(v2$schema_revision, "2026-11-28.3")
+  expect_identical(v1$readers, v2$readers)
   expect_identical(setdiff(names(v2), names(v1)), "matcher_status_set")
-  presets <- v1$agent_presets$presets
-  expect_identical(presets$preset, c("chatgpt_user", "claude_user"))
-  expect_identical(presets$robots_product_token,
+  readers <- v1$readers$readers
+  presets <- readers[readers$reader %in% c("chatgpt", "claude"), ]
+  expect_identical(presets$reader, c("chatgpt", "claude"))
+  expect_identical(presets$default_product_token,
                    c("ChatGPT-User", "Claude-User"))
-  expect_identical(presets$matcher_token, c("OAI-SearchBot", "Claude-User"))
-  expect_identical(presets$group_selection,
+  expect_identical(presets$measured_token, c("ChatGPT-User", "Claude-User"))
+  selection <- v1$readers$group_selection
+  measured <- selection[selection$token_class == "recorded" &
+                          selection$robots_product_token %in%
+                            c("ChatGPT-User", "Claude-User"), ]
+  expect_identical(measured$matcher_token, c("OAI-SearchBot", "Claude-User"))
+  expect_identical(measured$group_selection,
                    c("exact_only", "exact_else_wildcard"))
   # The contract's profile selection modes, not the Google crawler modes.
   expect_true(all(
-    presets$group_selection %in% supported_profile_selection_modes_v1()
+    measured$group_selection %in% supported_profile_selection_modes_v1()
   ))
   expect_identical(presets$robots_policy_ruleset, c("google", "google"))
   expect_identical(presets$matcher_backend, c("google", "google"))
@@ -490,15 +517,21 @@ test_that("the contract publishes the presets at the moved revision", {
 })
 
 test_that("every preset behavior carries a tier and a source", {
-  contract <- robots_engine_contract_v1()$agent_presets
+  contract <- robots_engine_contract_v1()$readers
   behaviors <- contract$behaviors
   expect_identical(contract$evidence_tiers,
                    c("observed", "inferred", "unmeasured"))
   expect_true(all(behaviors$evidence_tier %in% contract$evidence_tiers))
-  expect_true(all(behaviors$preset %in% contract$presets$preset))
+  expect_true(all(behaviors$reader %in% agent_preset_ids_v1()))
   expect_true(all(nzchar(behaviors$source)))
   expect_true(all(nzchar(behaviors$note)))
-  expect_false(anyDuplicated(behaviors[c("preset", "behavior")]) > 0L)
+  # The notes name the reader, not the preset the API no longer has
+  # (ROBO-bqfdoimn).
+  expect_false(any(grepl("preset", behaviors$note, fixed = TRUE)))
+  expect_identical(
+    sum(grepl("the reader (reads|counts) the", behaviors$note)), 3L
+  )
+  expect_false(anyDuplicated(behaviors[c("reader", "behavior")]) > 0L)
   # A source is an agent-view record, or "none" for an unmeasured row
   # that no record measures.
   none <- behaviors$source == "none"
@@ -516,19 +549,19 @@ test_that("every preset behavior carries a tier and a source", {
   # observed kept, Claude's stored copies are recorded, and the other
   # access paths say what the record has, not "unprobed".
   pick <- function(preset, behavior) {
-    behaviors[behaviors$preset == preset & behaviors$behavior == behavior, ]
+    behaviors[behaviors$reader == preset & behaviors$behavior == behavior, ]
   }
-  query <- pick("chatgpt_user", "query_slash")
+  query <- pick("chatgpt", "query_slash")
   expect_identical(query$evidence_tier, "observed")
   expect_true(query$modeled)
-  expect_identical(pick("claude_user", "stored_copy")$evidence_tier,
+  expect_identical(pick("claude", "stored_copy")$evidence_tier,
                    "observed")
-  expect_identical(pick("claude_user", "shared_copy")$evidence_tier,
+  expect_identical(pick("claude", "shared_copy")$evidence_tier,
                    "inferred")
-  expect_identical(pick("chatgpt_user", "group_binding")$measured,
+  expect_identical(pick("chatgpt", "group_binding")$measured,
                    "2026-11-13 to 2026-11-16")
-  expect_identical(pick("claude_user", "body_limit")$measured, "2026-11-12")
-  for (preset in contract$presets$preset) {
+  expect_identical(pick("claude", "body_limit")$measured, "2026-11-12")
+  for (preset in agent_preset_ids_v1()) {
     other <- pick(preset, "other_access_paths")
     expect_match(other$note, "no complete probe matrix", fixed = TRUE)
     expect_false(grepl("unprobed|not measured", other$note))
@@ -536,22 +569,22 @@ test_that("every preset behavior carries a tier and a source", {
   # Each URL step a preset applies is a modeled behavior with its tier.
   tier <- function(preset, behavior) {
     behaviors$evidence_tier[
-      behaviors$preset == preset & behaviors$behavior == behavior &
+      behaviors$reader == preset & behaviors$behavior == behavior &
         behaviors$modeled
     ]
   }
-  for (preset in contract$presets$preset) {
+  for (preset in agent_preset_ids_v1()) {
     for (step in agent_preset_url_steps_v1(preset)) {
       expect_length(tier(preset, step), 1L)
     }
   }
-  expect_identical(tier("chatgpt_user", "uppercase_escapes"), "inferred")
-  expect_identical(tier("claude_user", "uppercase_escapes"), "observed")
-  expect_identical(tier("claude_user", "strip_trailing_slash"), "observed")
-  expect_identical(tier("claude_user", "encode_query_slash"), "observed")
+  expect_identical(tier("chatgpt", "uppercase_escapes"), "inferred")
+  expect_identical(tier("claude", "uppercase_escapes"), "observed")
+  expect_identical(tier("claude", "strip_trailing_slash"), "observed")
+  expect_identical(tier("claude", "encode_query_slash"), "observed")
   # Claude's 500,000-byte refusal is modeled since 2026-11-28.2
   # (ROBO-osdvlmma).
-  cap <- behaviors[behaviors$preset == "claude_user" &
+  cap <- behaviors[behaviors$reader == "claude" &
                      behaviors$behavior == "body_limit", ]
   expect_true(cap$modeled)
   expect_match(cap$note, "500,000 bytes refuses the whole host", fixed = TRUE)
@@ -563,8 +596,8 @@ test_that("every preset behavior carries a tier and a source", {
     "status_policy", "brackets_outside_host", "second_hash",
     "encoded_slash_in_path"
   )
-  for (preset in contract$presets$preset) {
-    rows <- behaviors[behaviors$preset == preset &
+  for (preset in agent_preset_ids_v1()) {
+    rows <- behaviors[behaviors$reader == preset &
                         behaviors$behavior %in% classes, ]
     expect_setequal(rows$behavior, classes)
     expect_true(all(rows$evidence_tier == "unmeasured"), info = preset)
@@ -577,35 +610,35 @@ test_that("every preset behavior carries a tier and a source", {
   # row and for ChatGPT's partly seen trailing slash; NA exactly where the
   # record dates no observation of the row's behavior.
   undated <- c(
-    paste0(behaviors$preset, ":", behaviors$behavior)[
+    paste0(behaviors$reader, ":", behaviors$behavior)[
       behaviors$source == "none" | grepl("(not run)", behaviors$source,
                                          fixed = TRUE)
     ],
-    "claude_user:trailing_slash_before_query",
-    "chatgpt_user:other_access_paths", "claude_user:other_access_paths"
+    "claude:trailing_slash_before_query",
+    "chatgpt:other_access_paths", "claude:other_access_paths"
   )
-  key <- paste0(behaviors$preset, ":", behaviors$behavior)
+  key <- paste0(behaviors$reader, ":", behaviors$behavior)
   expect_setequal(key[is.na(behaviors$measured)], undated)
-  expect_identical(pick("chatgpt_user", "trailing_slash")$measured,
+  expect_identical(pick("chatgpt", "trailing_slash")$measured,
                    "2026-11-26")
   # The other access paths name the record each claim lives in (m1).
-  expect_match(pick("chatgpt_user", "other_access_paths")$note,
+  expect_match(pick("chatgpt", "other_access_paths")$note,
                "Codex are not covered (converters/openai.md", fixed = TRUE)
-  expect_match(pick("claude_user", "other_access_paths")$note,
+  expect_match(pick("claude", "other_access_paths")$note,
                "access-and-blocklists/claude-blocklist.md", fixed = TRUE)
 })
 
 test_that("a named preset value reads as the plain one (review round 2, M1)", {
   body <- "User-agent: Claude-User\nDisallow: /x\n"
   for (url in c("https://e.com/a/?q=1", "https://e.com/d/")) {
-    for (preset in c("claude_user", "chatgpt_user")) {
+    for (preset in c("claude", "chatgpt")) {
       plain <- ap_preset(body, url, preset)
       named <- ap_preset(body, url, stats::setNames(preset, "p"))
       expect_identical(named, plain, info = paste(preset, url))
     }
   }
   # The case review-2 probed: Claude's own class, not ChatGPT's.
-  named <- ap_preset(body, "https://e.com/a/?q=1", c(p = "claude_user"))
+  named <- ap_preset(body, "https://e.com/a/?q=1", c(p = "claude"))
   expect_match(named$url_preprocessing_note,
                "trailing / before a query or fragment", fixed = TRUE)
 })
@@ -629,7 +662,7 @@ test_that("a disagreement pass would select with the preset's token (n1)", {
     }
   )
   ap_preset("User-agent: OAI-SearchBot\nDisallow: /x\n", "https://e.com/x",
-            "chatgpt_user")
+            "chatgpt")
   expect_identical(seen$tokens, "OAI-SearchBot")
 })
 
@@ -640,21 +673,21 @@ test_that("a 2xx body is read under a preset (fake ssrfr)", {
     fake_response(200L, body = "User-agent: *\nDisallow: /d/\n")
   })
   claude <- robots_evaluate_url_v1(
-    c("http://a/d/x/", "http://a/d/", "http://a/e"), preset = "claude_user"
+    c("http://a/d/x/", "http://a/d/", "http://a/e"), reader = "claude"
   )$results
   expect_identical(claude$policy_reason, rep("http_200_use_rules", 3L))
   # `/d/` loses its trailing `/`, so `Disallow: /d/` no longer covers it.
   expect_identical(claude$url_decision, c("disallow", "allow", "allow"))
   expect_identical(claude$matcher_url,
                    c("http://a/d/x", "http://a/d", "http://a/e"))
-  chatgpt <- robots_evaluate_url_v1("http://a/d/x", preset = "chatgpt_user")
+  chatgpt <- robots_evaluate_url_v1("http://a/d/x", reader = "chatgpt")
   expect_identical(chatgpt$results$url_decision, "allow")
   expect_identical(chatgpt$results$group_token, NA_character_)
   # Another 2xx than 206 reads Google's use_rules cell too.
   local_fake_ssrfr(function(req) {
     fake_response(203L, body = "User-agent: *\nDisallow: /d/\n")
   })
-  other <- robots_evaluate_url_v1("http://a/d/x", preset = "claude_user")
+  other <- robots_evaluate_url_v1("http://a/d/x", reader = "claude")
   expect_identical(other$results$policy_reason, "http_2xx_use_rules")
   expect_identical(other$results$url_decision, "disallow")
 })
@@ -662,8 +695,8 @@ test_that("a 2xx body is read under a preset (fake ssrfr)", {
 test_that("a non-2xx cell is documentation_gap under a preset (fake ssrfr)", {
   for (status in c(206L, 404L, 410L, 429L, 503L)) {
     local_fake_ssrfr(function(req) fake_response(status, body = "x"))
-    for (preset in c("chatgpt_user", "claude_user")) {
-      x <- robots_evaluate_url_v1("http://a/x", preset = preset)
+    for (preset in c("chatgpt", "claude")) {
+      x <- robots_evaluate_url_v1("http://a/x", reader = preset)
       row <- x$results
       info <- paste(preset, status)
       expect_identical(row$policy_status, "documentation_gap", info = info)

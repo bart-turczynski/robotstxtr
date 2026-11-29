@@ -211,6 +211,12 @@ Per-crawler defaults wait for live evidence (ROBO-oxfpgdrx).
 
 ### 8. Per-surface steps under an agent preset (ROBO-uyfryhlz)
 
+> 2026-11-28, ROBO-bqfdoimn: `preset`, `chatgpt_user` and `claude_user` are now `reader`, `chatgpt`
+> and `claude` (design/reader-token-model.md; design/engine-contract-v1.md, "Readers"). The text
+> below stays as written: read the old names as the new ones. The note now reads
+> `left as given, unmeasured for chatgpt: ...` and `... for claude: ...`, and the clients note
+> `not compared under the chatgpt or claude reader`.
+
 The first live evidence for a URL reader's own steps is agent-view's probes of ChatGPT-User and
 Claude-User on their API surfaces (the URL steps 2026-11-26). The facades' `preset` argument
 applies them (design/engine-contract-v1.md, "Agent presets"). They are opt-in, reached only

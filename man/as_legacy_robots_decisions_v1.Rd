@@ -48,6 +48,13 @@ converts to \code{allowed = NA} with \code{decision_source = "input_unknown"},
 while \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}} and \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} still
 match that token as given and answer.
 
+The \code{reader}, \code{group_selection}, \code{group_selection_provenance},
+\code{group_selection_source} and \code{group_note} columns (schema revision
+\code{2026-11-28.3}) are not carried over either. Rows built under
+\code{reader = "chatgpt"} or \code{"claude"} are \code{google} / \code{google} rows and
+convert; rows of the \code{bing}, \code{yandex} and \code{rfc9309} readers are refused,
+as every other ruleset or backend is.
+
 Its decisions are the v1 result's, so they follow the \code{url_normalization}
 the result was built with: under the default \code{"rfc3986"},
 \verb{https://example.com/a/../b} is decided as \verb{https://example.com/b}, where
@@ -55,8 +62,9 @@ the result was built with: under the default \code{"rfc3986"},
 \code{url_preprocessing_note}, \code{preprocessing_disagreement} and
 \code{disagreement_clients} columns are not carried over.
 
-A row built under a \code{preset} whose status cell the preset leaves
-unmeasured (\code{policy_status = "documentation_gap"}, such as a 404 or 410
+A row built under \code{reader = "chatgpt"} or \code{"claude"} whose status cell
+the reader leaves unmeasured (\code{policy_status = "documentation_gap"},
+such as a 404 or 410
 robots.txt) converts to \code{allowed = NA} with
 \code{decision_source = "policy_documentation_gap"}, not to the
 \code{missing_allow} that Google's 404 and 410 cells give. Its fetch evidence
@@ -64,12 +72,12 @@ is kept as fetched (\code{fetch_outcome = "missing"} and \code{http_status = 404
 for a 404), so read \code{allowed} and \code{decision_source}, not \code{fetch_outcome},
 for the decision.
 
-A \code{"claude_user"} row decided by the whole-host refusal of the Claude
+A \code{"claude"} reader row decided by the whole-host refusal of the Claude
 API (\code{policy_action = "disallow_all"}, a robots.txt over 500,000 bytes; see
 \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}) converts to \code{allowed = FALSE} with
 \code{decision_source = "policy_disallow_all"} and no matched line, supplied
 or fetched. The \code{policy_note} column is not carried over. Rows built
-without a preset convert as before.
+without those readers convert as before.
 }
 \examples{
 # Build a v1 engine result offline, then adapt it for a legacy consumer.

@@ -153,7 +153,8 @@ Yandex as "specific Yandex robot entry > `Yandex` > `*`", and Bing as
 profile:
 
 - the Bing contract dropped msnbot from scope (robotstxt-cpp-bing
-  docs/DECISIONS.md, 2026-07-19; evidence-inventory row `nc-msnbot`,
+  docs/DECISIONS.md, 2026-07-19; robotstxtr's
+  design/backend-evidence-inventory.tsv row `nc-msnbot`,
   `contradicted-claim`);
 - no Yandex family robot other than `YandexAdditionalBot` has a profile.
 
@@ -627,7 +628,7 @@ given.
 | N1 | `chatgpt`, token ChatGPT-User | ``"ChatGPT-User obeys the OAI-SearchBot group, never its own or `*` (observed, agent-view-research:converters/openai.md, 2026-11-13 to 16)"`` |
 | N2 | `claude`, token ClaudeBot | ``"ClaudeBot's own crawl left Google's parser on three recorded classes: a `Crawl-delay` line ending stacked `User-agent` lines (rl51), a group named `ClaudeBot/1.0` (rl53) and `DisallowAITraining` not read as `Disallow` (rl59) (observed 2026-11-22, AGEN-sutozgdb), and this reader applies Claude-User's parser to it (assumed)"`` |
 | N3 | the yandex backend, an unrecorded token that starts with `yandex` (ASCII case-insensitive) | ``"Yandex documents a `Yandex` group between a Yandex robot's own group and `*`, which this mode does not model"`` |
-| N4 | the bing backend, token msnbot | ``"msnbot is not a recorded Bing token: the 2012 tier in which bingbot falls back to a `msnbot` group is contradicted (robotstxt-cpp-bing evidence-inventory row nc-msnbot), so this row reads msnbot as any other token"`` |
+| N4 | the bing backend, token msnbot | ``"msnbot is not a recorded Bing token: the 2012 tier in which bingbot falls back to a `msnbot` group is contradicted (robotstxtr backend-evidence-inventory row nc-msnbot), so this row reads msnbot as any other token"`` |
 | N5 | `chatgpt` or `claude`, a token other than the reader's measured one | `sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)`, with `reader` `"chatgpt"` or `"claude"` and `measured_token` `"ChatGPT-User"` or `"Claude-User"` |
 | N6 | the bing or yandex backend, an unrecorded token, until ROBO-jtsmzesl | `sprintf("The %s core's generic token mode arrives with ROBO-jtsmzesl, and until then it refuses this token", backend)`, with `backend` `"bing"` or `"yandex"` |
 
@@ -974,3 +975,8 @@ The capability notes and the yandex release audit's "no support for other
 Yandex crawler identities" (design/yandex-integration-release-audit.md §3)
 describe the shipped 0.2.0 payload. They stay true of it, and U4 adds a
 pointer where they describe the current backend.
+
+## Errata
+
+- 2026-11-28 (U2): N4 cited the nc-msnbot row as robotstxt-cpp-bing's; the row is robotstxtr's design/backend-evidence-inventory.tsv. The string is corrected above.
+- 2026-11-28 (U2): §2.2's "with its own token" means a recorded token is matched by its canonical spelling from the `matcher_token` column of the contract's `readers$group_selection` table (Claude-User, ClaudeBot), as chatgpt matches OAI-SearchBot. §1 requires this, and decisions cannot differ because the matcher compares case-insensitively.

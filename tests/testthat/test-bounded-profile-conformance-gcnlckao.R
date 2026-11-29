@@ -81,18 +81,27 @@ bp_unsupported <- list(
 # and the wildcard, which is a group label but never a selector. A non-ASCII
 # look-alike (Cyrillic U+0445 and U+043E) and digits only are here too, the
 # rows the google and rfc9309 backends refuse as not RFC 9309 identifiers
-# before any fetch (ROBO-mtmkpwuf). These two backends keep their own
-# refusal, which the adapter makes after the fetch: a known asymmetry the
-# ticket keeps.
+# before any fetch (ROBO-mtmkpwuf).
+# The near misses inside the RFC 9309 identifier grammar reach the core,
+# which refuses them until ROBO-jtsmzesl. Those outside it are refused as
+# input before any core since ROBO-bqfdoimn (design/reader-token-model.md
+# sections 2.1 and 5).
 bp_near_misses <- list(
   yandex = c(
     "YandexBot", "YandexImages", "YandexMobileBot", "YandexAccessibilityBot",
-    "YandexComBot", "YandexAdditional", "Yandex/1.0", "Yandex Additional Bot",
-    " Yandex", "Yandex ", "*", "Yandeх", "123"
+    "YandexComBot", "YandexAdditional"
+  ),
+  bing = c("msnbot", "BingPreview", "bing", "adidx")
+)
+
+bp_out_of_grammar <- list(
+  yandex = c(
+    "Yandex/1.0", "Yandex Additional Bot", " Yandex", "Yandex ", "*",
+    "Yandeх", "123"
   ),
   bing = c(
-    "msnbot", "BingPreview", "Bingbot/2.0", "bing", "adidx", "bingbot2",
-    "bing bot", " bingbot", "bingbot ", "*", "bingbоt", "123"
+    "Bingbot/2.0", "bingbot2", "bing bot", " bingbot", "bingbot ", "*",
+    "bingbоt", "123"
   )
 )
 
@@ -288,6 +297,24 @@ test_that("BP8 near misses stay unsupported in the backend's own vocabulary", {
     )
     # Nothing was decided for any of them.
     expect_true(all(is.na(res$url_decision)))
+  }
+})
+
+test_that("BP8 out-of-grammar near misses are refused as input", {
+  for (backend in bp_backends) {
+    skip_if_not(bp_available(backend), sprintf("%s unavailable", backend))
+    tokens <- bp_out_of_grammar[[backend]]
+    res <- bp_eval(backend, "User-agent: *\nDisallow: /private", tokens)
+    n <- length(tokens)
+    expect_identical(res$matcher_status, rep("not_evaluated", n),
+                     info = backend)
+    expect_identical(res$reason, rep("input_invalid", n), info = backend)
+    expect_identical(res$error_stage, rep("input", n), info = backend)
+    expect_identical(
+      res$error_class, rep("robots_invalid_product_token", n), info = backend
+    )
+    expect_true(all(is.na(res$url_decision)))
+    expect_true(all(is.na(res$group_selection)))
   }
 })
 

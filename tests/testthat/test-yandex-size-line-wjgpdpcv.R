@@ -161,7 +161,8 @@ test_that("ROBO-wjgpdpcv: the limit and the policy revision", {
   expect_identical(policy_limit_v1("yandex"), sl_limit)
   expect_identical(policy_limit_v1("google"), 512000L)
   expect_identical(engine_policy_revisions_v1()[["yandex"]], sl_revision)
-  expect_identical(engine_schema_revision_v1(), "2026-11-28.2")
+  # ROBO-bqfdoimn moved the schema to 2026-11-28.3; this line moved none.
+  expect_identical(engine_schema_revision_v1(), "2026-11-28.3")
 })
 
 # --- The facade -------------------------------------------------------------
@@ -210,13 +211,13 @@ test_that("ROBO-wjgpdpcv: other readers are unchanged at the line", {
 
   # ChatGPT-User ignores the `*` group, so the google matcher allows.
   sl_serve(500001L)
-  chatgpt <- robots_evaluate_url_v1(sl_url, preset = "chatgpt_user")
+  chatgpt <- robots_evaluate_url_v1(sl_url, reader = "chatgpt")
   expect_identical(chatgpt$results$robots_policy_ruleset, "google")
   expect_identical(chatgpt$results$policy_action, "use_rules")
   expect_identical(chatgpt$results$matcher_status, "evaluated")
   expect_identical(chatgpt$results$reason, "default_allow")
   claude <- suppressWarnings(
-    robots_evaluate_url_v1(sl_url, preset = "claude_user")
+    robots_evaluate_url_v1(sl_url, reader = "claude")
   )
   expect_identical(claude$results$policy_action, "disallow_all")
   expect_identical(

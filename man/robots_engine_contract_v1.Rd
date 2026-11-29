@@ -17,9 +17,10 @@ which for a \code{bounded_profiles} backend also publishes the accepted
 matcher-profile selectors in \code{supported_profiles}, and for \code{google} the
 crawler tokens whose group selection the \code{google} ruleset takes from
 Google's crawler documentation in \code{crawler_tokens}; for \code{google} and
-\code{rfc9309}, since schema revision \code{2026-11-22.1}, the token grammar the v1
-facades screen in \code{product_token_grammar}, always
-\code{"rfc9309_identifier"}: one or more ASCII letters, \verb{_} or \code{-}),
+\code{rfc9309} since schema revision \code{2026-11-22.1}, and for every backend
+since \code{2026-11-28.3}, the token grammar the v1 facades screen in
+\code{product_token_grammar}, always \code{"rfc9309_identifier"}: one or more
+ASCII letters, \verb{_} or \code{-}),
 the separately inspectable vendored-matcher identity fields
 (\code{matcher_identity}, e.g. library/payload/profile/corpus/evidence/
 profile-source for the Yandex backend), status-policy table, and supported
@@ -27,25 +28,34 @@ sibling-package ranges for the v1 engine-aware contract. It performs no fetch
 or matching. The value sets include \code{safety_levels} and, since schema
 revision \code{2026-11-21.2}, \code{url_normalizations}, the values
 \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} and \code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} accept for
-\code{url_normalization}, default first. Since schema revision \code{2026-11-28.1},
-\code{agent_presets} publishes the values those facades accept for \code{preset}:
-\code{presets}, one row per preset (its robots token, the token the matcher
-selects a group with, the group selection, ruleset, backend, URL steps,
-body limit and the API surface its complete probe matrix ran on; since
-schema revision \code{2026-11-28.2} the \code{"claude_user"} row's
-\code{body_limit_bytes} is 500,000 from \code{"claude"}, a refusal limit over which
-the whole host is disallowed, and the \code{"chatgpt_user"} row keeps Google's
-512,000-byte window, from \code{"google"});
-\code{behaviors}, one row per preset behavior with whether the preset models
-it, its \code{evidence_tier}, the agent-view-research record it rests on
-(\code{source}; \code{"none"} where no record measures it) and the dates that
-record gives for live observations of that behavior (\code{measured}: every
-observed or inferred row has one; an unmeasured row has one only when it
-was seen in part, and is \code{NA} where the record dates no observation of
-it); and
+\code{url_normalization}, default first. Since schema revision \code{2026-11-28.3},
+\code{readers} (which replaces the \code{agent_presets} of \code{2026-11-28.1})
+publishes the values those facades accept for \code{reader}
+(\code{design/reader-token-model.md}):
+\code{readers}, one row per reader with its ruleset, backend, default and
+measured token, URL steps, body limit and its source (\code{"google"},
+\code{"yandex"} or \code{"claude"}; the \code{"claude"} row's 500,000 bytes is a refusal
+limit over which the whole host is disallowed, and the \code{"chatgpt"} row
+keeps Google's 512,000-byte window) and the API surface its complete
+probe matrix ran on;
+\code{group_selection}, one row per reader and recorded token, then one per
+reader for its unrecorded tokens, with the token whose group is used
+(\code{matcher_token}: \code{OAI-SearchBot} for ChatGPT-User), the parent token,
+the mode, its provenance and source, and the date of the record behind
+it (\code{measured});
+\code{behaviors}, one row per \code{"chatgpt"} or \code{"claude"} behavior with whether
+the reader models it, its \code{evidence_tier} (for the measured token), the
+agent-view-research record it rests on (\code{source}; \code{"none"} where no
+record measures it) and the dates that record gives for live
+observations of that behavior (\code{measured}: every observed or inferred
+row has one; an unmeasured row has one only when it was seen in part,
+and is \code{NA} where the record dates no observation of it);
 \code{evidence_tiers}, the tier set: \code{observed} (seen in edge logs or across
 a probe matrix), \code{inferred} (deduced from verdicts) and \code{unmeasured}
-(not modeled, never guessed).
+(not modeled, never guessed); and
+\code{group_selection_provenances}, the values of the results'
+\code{group_selection_provenance}: \code{documented}, \code{tester_observed},
+\code{observed}, \code{assumed}, \code{application_choice} and \code{project_behavior}.
 }
 \examples{
 # A plain offline accessor: it opens no socket and matches nothing.
@@ -70,10 +80,15 @@ contract$matcher_capability$google$crawler_tokens[
   c("crawler_token", "parent_token", "group_selection")
 ]
 
-# The AI user agent presets, and the evidence each behavior rests on.
-contract$agent_presets$presets[c("preset", "matcher_token", "url_steps")]
-behaviors <- contract$agent_presets$behaviors
-behaviors[behaviors$preset == "claude_user",
+# The readers, the group each reader's tokens select, and the evidence
+# each AI user agent behavior rests on.
+contract$readers$readers[c("reader", "matcher_backend", "url_steps")]
+contract$readers$group_selection[
+  c("reader", "robots_product_token", "matcher_token", "group_selection",
+    "group_selection_provenance")
+]
+behaviors <- contract$readers$behaviors
+behaviors[behaviors$reader == "claude",
           c("behavior", "modeled", "evidence_tier")]
 
 # Status policy is a lookup keyed by acquisition category and ruleset:
