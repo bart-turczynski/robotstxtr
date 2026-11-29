@@ -477,8 +477,8 @@ test_that("the contract publishes the presets at the moved revision", {
   v2 <- robots_engine_contract_v2()
   # The presets are the chatgpt and claude readers since 2026-11-28.3
   # (ROBO-bqfdoimn).
-  expect_identical(v1$schema_revision, "2026-11-28.3")
-  expect_identical(v2$schema_revision, "2026-11-28.3")
+  expect_identical(v1$schema_revision, "2026-11-29.1")
+  expect_identical(v2$schema_revision, "2026-11-29.1")
   expect_identical(v1$readers, v2$readers)
   expect_identical(setdiff(names(v2), names(v1)), "matcher_status_set")
   readers <- v1$readers$readers
@@ -540,7 +540,7 @@ test_that("every preset behavior carries a tier and a source", {
   # An observed or inferred row carries the dates its record gives.
   dated <- behaviors$evidence_tier != "unmeasured"
   expect_true(all(grepl(
-    "^2026-11-[0-9]{2}( to 2026-11-[0-9]{2})?$", behaviors$measured[dated]
+    "^2026-1[01]-[0-9]{2}( to 2026-11-[0-9]{2})?$", behaviors$measured[dated]
   )))
   expect_true(all(is.na(behaviors$measured[none])))
   # An unmeasured behavior is never modeled.
@@ -561,6 +561,11 @@ test_that("every preset behavior carries a tier and a source", {
   expect_identical(pick("chatgpt", "group_binding")$measured,
                    "2026-11-13 to 2026-11-16")
   expect_identical(pick("claude", "body_limit")$measured, "2026-11-12")
+  # Claude's group selection is dated from its first robots.txt probe
+  # (2026-10-31) and says which half is inferred (ROBO-wnctbqcu).
+  selection <- pick("claude", "group_selection")
+  expect_identical(selection$measured, "2026-10-31 to 2026-11-16")
+  expect_match(selection$note, "are inferred (AGEN-olwbyctv)", fixed = TRUE)
   for (preset in agent_preset_ids_v1()) {
     other <- pick(preset, "other_access_paths")
     expect_match(other$note, "no complete probe matrix", fixed = TRUE)

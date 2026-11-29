@@ -171,13 +171,16 @@ never bind it. Tier `observed`, from agent-view-research converters/openai.md,
 "ChatGPT-User obeys a robots.txt group naming OAI-SearchBot": first seen
 2026-11-13, verified 2026-11-15 to 16 (AGEN-anxylhbt). This is a
 **redirect**: the group used is not the token's own. It MUST be reported
-as one (4.3, note N1).
+as one (4.3, note N1). Since 2026-11-29 a ChatGPT-User row decided with no
+OAI-SearchBot group, in a file naming a token other than ChatGPT-User or
+GPTBot, is `inferred` instead (section 10).
 
 **claude.** Two recorded tokens:
 
 - `Claude-User` in `exact_else_wildcard`, `observed`
   (access-and-blocklists/claude-blocklist.md; probes of 2026-11-12 to 13;
-  `design/engine-profiles.md` §5i);
+  `design/engine-profiles.md` §5i). Since 2026-11-29 a row whose deciding
+  case no probe covered is `inferred` instead (section 10);
 - `ClaudeBot` in `exact_else_wildcard`, `assumed` (maintainer decision B).
   The mode matches what ClaudeBot was seen to do: it applies its own
   `User-agent: ClaudeBot` group, and `*` binds it where the file does not
@@ -272,9 +275,9 @@ every ruleset in `engine_rulesets_v1()`. Sources are the exact strings of
 | `google` or none | `google` | `google` | the 4 `exact_only` rows | `exact_only` | `documented` | the row's `source` URL (S2) | — |
 | `google` or none | `google` | `google` | any other passing 2.1 | `exact_else_wildcard` | `documented` | S3 | — |
 | none | `yandex`, `rfc9309`, `bing`, `assumed_rfc9309` | `google` | any passing 2.1, the 11 table tokens included | `exact_else_wildcard` | `documented` | S3 | — |
-| `chatgpt` | `google` | `google` | ChatGPT-User | `exact_only` (on `OAI-SearchBot`) | `observed` | S7 | N1 |
+| `chatgpt` | `google` | `google` | ChatGPT-User | `exact_only` (on `OAI-SearchBot`) | `observed`; `inferred` on a row section 10 names | S7 | N1; N8 if `inferred` |
 | `chatgpt` | `google` | `google` | any other passing 2.1 | `exact_else_wildcard` | `application_choice` | S10 | N5 |
-| `claude` | `google` | `google` | Claude-User | `exact_else_wildcard` | `observed` | S8 | — |
+| `claude` | `google` | `google` | Claude-User | `exact_else_wildcard` | `observed`; `inferred` on a row section 10 names | S8 | N7 if `inferred` |
 | `claude` | `google` | `google` | ClaudeBot | `exact_else_wildcard` | `assumed` | S9 | N2, N5 |
 | `claude` | `google` | `google` | any other passing 2.1 | `exact_else_wildcard` | `application_choice` | S10 | N5 |
 | `bing` or none | any | `bing` | bingbot | `exact_else_wildcard` | `tester_observed` | S4 | — |
@@ -569,6 +572,14 @@ policy never reaches the matcher (an `allow_all` or `documentation_gap`
 cell) or the core refuses the token (2.3). What was actually used is
 `group_token`'s job.
 
+Amended 2026-11-29 (ROBO-wnctbqcu, section 10): under `chatgpt` and
+`claude`, on a row of the reader's measured token (ChatGPT-User,
+Claude-User) that the matcher decided, `group_selection_provenance` is the
+tier of the case that decided the row, `observed` or `inferred`, and an
+`inferred` row carries N8 or N7. On every other row it stays the pair's.
+`group_selection` and `group_selection_source` stay the pair's on every
+row.
+
 **`group_token` keeps its meaning:** the group that decided the row.
 Today `google_group_token_v1()` reads the native `GroupKind`, and under
 chatgpt it already reads `"OAI-SearchBot"`. On bing and yandex it stays NA,
@@ -618,7 +629,8 @@ R/ names them:
 Each note is a fixed string with no final period. A row carries the notes
 that apply to it, joined by `"; "` in the order of their ids (N1 first).
 No note contains `"; "` or `";"`, so a joined `group_note` splits back into
-its notes on `"; "`; U2's test MUST assert that of N1 to N6.
+its notes on `"; "`; U2's test MUST assert that of N1 to N6, and since
+2026-11-29 of N7 and N8 (section 10).
 Backticks in these strings are literal characters in the R value, as in the
 google capability note. Only N5 and N6 take a value: `%s` is filled as
 given.
@@ -631,6 +643,8 @@ given.
 | N4 | the bing backend, token msnbot | ``"msnbot is not a recorded Bing token: the 2012 tier in which bingbot falls back to a `msnbot` group is contradicted (robotstxtr backend-evidence-inventory row nc-msnbot), so this row reads msnbot as any other token"`` |
 | N5 | `chatgpt` or `claude`, a token other than the reader's measured one | `sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)`, with `reader` `"chatgpt"` or `"claude"` and `measured_token` `"ChatGPT-User"` or `"Claude-User"` |
 | N6 | the bing or yandex backend, an unrecorded token, until ROBO-jtsmzesl | `sprintf("The %s core's generic token mode arrives with ROBO-jtsmzesl, and until then it refuses this token", backend)`, with `backend` `"bing"` or `"yandex"` |
+| N7 | `claude`, token Claude-User, an `inferred` row (section 10) | ``"Claude-User was observed obeying its own group (2026-10-31 and 2026-11-08) and `*` in a file naming no other crawler (2026-11-16), not that a group naming only another crawler leaves it to `*` or that its own group overrides `*`: Google's rules, inferred until AGEN-olwbyctv measures them"`` |
+| N8 | `chatgpt`, token ChatGPT-User, an `inferred` row (section 10) | ``"ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16), not with a group naming another crawler: that such a group does not bind it is inferred"`` |
 
 Tokens are compared ASCII case-insensitively throughout. A ClaudeBot row
 under `claude` carries N2 then N5. A Yandex family row under U2 carries N3
@@ -816,8 +830,13 @@ measured token.
 `engine_group_selection_provenances_v1()`, the published value set of
 `group_selection_provenance`, in this order: `documented`,
 `tester_observed`, `observed`, `assumed`, `application_choice`,
-`project_behavior`. It is separate from `evidence_tiers`, which cannot
-express `assumed`, and from `policy_provenance`. Two checks, neither at load
+`project_behavior`, and since 2026-11-29 `inferred`, appended last so the
+order of the others does not move (section 10). It is separate from
+`evidence_tiers`, which cannot express `assumed`, and from
+`policy_provenance`. `readers$group_selection` keeps `observed` on
+Claude-User and ChatGPT-User, the tier of the measured record, and gains
+no row per deciding case: the result row's own tier says which case
+decided it. Two checks, neither at load
 time (the package has no `.onLoad`):
 - **a per-call guard**, `validate_group_selection_provenance_v1()`, MUST run
   inside `evaluate_rows_v1()` over the assembled provenance vector, beside
@@ -852,8 +871,8 @@ and Date the exact `readers$group_selection$measured` value (section 6).
 | bing × adidxbot | `exact_only` | `tester_observed` | S4 | the same manifest, profile `adidxbot-2026-07-23.1`; 28 of 57 cells; the date is the evidence cutoff | 2026-07-23 |
 | yandex × Yandex | `exact_else_wildcard` | `tester_observed` | S5 | profile `yandex-0.1.0`; conformance corpus, 119 of 140 cases (design/yandex-integration-release-audit.md §3); Yandex's user-agent page documents the tier; the row becomes the YandexBot/3.0 prefix rule with ROBO-hegmdbon (tester 2026-11-19) | 2026-07-17 |
 | yandex × YandexAdditionalBot | `exact_only` | `tester_observed` | S5 | the same profile; 21 of 140 cases | 2026-07-17 |
-| chatgpt × ChatGPT-User → OAI-SearchBot | `exact_only` on `OAI-SearchBot` (a redirect) | `observed` | S7 | converters/openai.md, AGEN-anxylhbt | 2026-11-13 to 2026-11-16 |
-| claude × Claude-User | `exact_else_wildcard` | `observed` | S8 | claude-blocklist.md; engine-profiles.md §5i | 2026-11-12 to 13 |
+| chatgpt × ChatGPT-User → OAI-SearchBot | `exact_only` on `OAI-SearchBot` (a redirect) | `observed`; a result row's own tier is its deciding case's (section 10) | S7 | converters/openai.md, AGEN-anxylhbt: an OAI-SearchBot group binds, alone, stacked with ChatGPT-User or beside a stricter `*`; a ChatGPT-User, GPTBot or `*` group alone does not. A group naming any other token is untested | 2026-11-13 to 2026-11-16 |
+| claude × Claude-User | `exact_else_wildcard` | `observed`; a result row's own tier is its deciding case's (section 10) | S8 | claude-blocklist.md; engine-profiles.md §5i; converters/claude-server.md "robots.txt": its own group binds (2026-10-31; 2026-11-08 beside a `*` group, on paths that group disallowed), `*` binds in a file naming no group (2026-11-16). Its own group over `*`, and a group naming only another crawler, are untested (AGEN-olwbyctv) | 2026-11-12 to 13 |
 | claude × ClaudeBot | `exact_else_wildcard` | `assumed` | S9 | maintainer decision B, 2026-11-28; divergence: claude-blocklist.md "How ClaudeBot reads robots.txt", AGEN-sutozgdb, the crawl of that date | 2026-11-22 |
 
 **Unrecorded tokens**, one row per reader:
@@ -976,7 +995,54 @@ Yandex crawler identities" (design/yandex-integration-release-audit.md §3)
 describe the shipped 0.2.0 payload. They stay true of it, and U4 adds a
 pointer where they describe the current backend.
 
+## 10. Amendment 2026-11-29: the deciding case's tier (ROBO-wnctbqcu)
+
+The `claude` reader labeled every Claude-User row `observed`, and the
+`chatgpt` reader every ChatGPT-User row, whatever group decided the row.
+Two of `exact_else_wildcard`'s answers were never observed for Claude-User:
+a group naming only another crawler leaving it to `*`, and its own group
+taking precedence over `*`. Both are Google's parser rules. For
+ChatGPT-User a group naming a token outside the ones AGEN-anxylhbt probed
+was never observed either. No row may claim `observed` unless a recorded
+probe covers its deciding case. No decision changes.
+
+**The value.** `inferred` is appended to
+`engine_group_selection_provenances_v1()` (section 6); no new column is
+added. It means a measured token's row whose deciding case no probe
+covered, read by Google's rule.
+
+**The rows.** The rule applies under `chatgpt` and `claude`, only to the
+reader's measured token (ASCII case-insensitive), and only on a row the
+matcher evaluated. ClaudeBot stays `assumed`, every other token
+`application_choice`, and a row whose policy skips the matcher (a status
+cell, the claude size refusal) keeps the pair's tier. The deciding case
+is read from the row's `group_token`, its decision, and Google's own
+parse of the body the matcher read (`robotstxtr_validation_parse_()`, on
+the matcher's 512,000-byte window with each line cut at its first NUL),
+never from a second matcher pass. A `User-agent` value that is `*` alone or
+before a space opens a `*` group. Any other value names its leading run of
+ASCII letters, `-` and `_`, as `RobotsMatcher::HandleUserAgent()` reads it,
+and a value with no such run names nothing.
+
+| Reader × token | Deciding case | Tier | Evidence |
+| --- | --- | --- | --- |
+| claude × Claude-User | `group_token` Claude-User, `disallow` | `observed` | claude-server.md, 2026-10-31 and 2026-11-08 |
+| claude × Claude-User | `group_token` Claude-User, `allow`, no `*` group | `observed` | the same: its own group binds |
+| claude × Claude-User | `group_token` Claude-User, `allow`, a `*` group present | `inferred`, N7 | its own group over `*`: Google's rule (conservative: the `*` group may allow the path too) |
+| claude × Claude-User | `group_token` `*`, no group names another token | `observed` | claude-server.md, 2026-11-16 (an empty file included) |
+| claude × Claude-User | `group_token` `*`, a group names another token | `inferred`, N7 | a sibling's group not binding it: Google's rule |
+| chatgpt × ChatGPT-User | `group_token` OAI-SearchBot | `observed` | AGEN-anxylhbt (rl62, rl81, rl82, rl84 stacked) |
+| chatgpt × ChatGPT-User | no group, every named token in {ChatGPT-User, GPTBot} | `observed` | AGEN-anxylhbt (rl61, rl79, rl1, rl80, rl83) |
+| chatgpt × ChatGPT-User | no group, another token named | `inferred`, N8 | e.g. OAI-AdsBot or ChatGPT-Agent alone: untested |
+
+`group_selection`, `group_selection_source` and `readers$group_selection`
+are unchanged. The schema revision moves to `2026-11-29.1` in both facades
+(section 5's rule: a value joins a published column's set and existing rows
+change tier). When AGEN-olwbyctv or ROBO-kmhnnvuf measures a case, its row
+moves back to `observed`, or the decision changes in a separate ticket.
+
 ## Errata
 
 - 2026-11-28 (U2): N4 cited the nc-msnbot row as robotstxt-cpp-bing's; the row is robotstxtr's design/backend-evidence-inventory.tsv. The string is corrected above.
 - 2026-11-28 (U2): §2.2's "with its own token" means a recorded token is matched by its canonical spelling from the `matcher_token` column of the contract's `readers$group_selection` table (Claude-User, ClaudeBot), as chatgpt matches OAI-SearchBot. §1 requires this, and decisions cannot differ because the matcher compares case-insensitively.
+- 2026-11-29 (ROBO-wnctbqcu): §4.1's "the three selection columns describe the mode the (reader or backend, token) pair is assigned" no longer holds for `group_selection_provenance` on a measured token's matcher-decided row under `chatgpt` or `claude`; section 10 gives that row's tier. §2.2, §2.4, §4.3, §6 and §7 point to it.
