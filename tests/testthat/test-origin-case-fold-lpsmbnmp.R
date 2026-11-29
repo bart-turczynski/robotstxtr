@@ -90,7 +90,8 @@ test_that("an ASCII host is only lower-cased, as before", {
   expect_identical(
     redirect_url_parts("https://%78n--zz.example/x")$host, "xn--zz.example"
   )
-  # A `%` or non-ASCII byte outside the authority leaves the host alone.
+  # A `%` or non-ASCII byte in the path, query or fragment leaves an ASCII
+  # host as it was.
   expect_identical(
     robots_origin("https://FOO_BAR.example.com/%41?q=%42#%43"),
     "https://foo_bar.example.com/robots.txt"
@@ -101,6 +102,20 @@ test_that("an ASCII host is only lower-cased, as before", {
   )
   expect_identical(
     redirect_url_parts("https://XN--ZZ.example/%41")$host, "xn--zz.example"
+  )
+})
+
+test_that("a host after an extra slash is folded and checked too", {
+  # rurl reads the host of `https:///` after the extra slash, so the test for
+  # a second read covers the whole URL, not a guessed authority.
+  expect_identical(
+    robots_origin("https:///B\u00dcCHER.example/x"), folded_origin
+  )
+  expect_identical(
+    robots_origin("https:///b\u00fccher.example/x"), folded_origin
+  )
+  expect_identical(
+    robots_origin("https:///evil.com\uff0fgood.com/x"), NA_character_
   )
 })
 

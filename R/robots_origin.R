@@ -84,10 +84,11 @@ robots_origin <- function(url) {
 # as written, so `BÜCHER.example` and `bücher.example` would key
 # apart.
 #
-# - A URL whose authority (between `//` and the next `/`, `?` or `#`; the
-#   whole URL when it has no `//` there) holds no non-ASCII byte and no `%`
-#   has an ASCII host: it gets ascii_lower() of `host`, the treatment it had
-#   before this helper.
+# - A URL holding no non-ASCII byte and no `%` anywhere has an ASCII host:
+#   it gets ascii_lower() of `host`, the treatment it had before this helper.
+#   The whole URL is tested, not a guessed authority: rurl reads the host of
+#   `https:///BÜCHER.example/x` after the extra slash, where a
+#   `//`-to-`/` match sees an empty authority.
 # - Otherwise the host is read again as rurl gives it before punycode
 #   (`host_encoding = "keep"`, which also decodes a percent-encoded UTF-8
 #   host). A host still ASCII there is treated as above. A non-ASCII one goes
@@ -111,10 +112,7 @@ robots_origin <- function(url) {
 # `url_standard`, exactly as before.
 robots_host_fold <- function(url, host) {
   ascii_host <- ascii_lower(host)
-  authority <- sub(
-    "(?s)^[^/?#]*//([^/?#]*).*$", "\\1", url, perl = TRUE, useBytes = TRUE
-  )
-  if (!grepl("[^\\x01-\\x7F]|%", authority, perl = TRUE, useBytes = TRUE)) {
+  if (!grepl("[^\\x01-\\x7F]|%", url, perl = TRUE, useBytes = TRUE)) {
     return(ascii_host)
   }
   raw <- tryCatch(
