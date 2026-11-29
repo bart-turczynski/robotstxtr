@@ -419,15 +419,15 @@ test_that("the Bing and Yandex matchers keep those groups apart", {
   }
 })
 
-# duplicate_rule_diagnostics() timed on its own, best of three
-# (ROBO-dbvmxcfw keeps the validator linear).
+# duplicate_rule_diagnostics() on `body`, as a function of no arguments for
+# helper-timing-guard.R (ROBO-dbvmxcfw keeps the validator linear;
+# ROBO-jbnizugl makes the guard robust to load). The body is parsed and
+# grouped beforehand, so only the check is timed.
 dc_time_check <- function(body) {
   groups <- validation_groups(as.data.frame(
     robotstxtr_validation_parse_(charToRaw(body)), stringsAsFactors = FALSE
   ))
-  min(vapply(1:3, function(i) {
-    system.time(duplicate_rule_diagnostics(groups))[["elapsed"]]
-  }, 0))
+  function() duplicate_rule_diagnostics(groups)
 }
 
 # Letter-only tokens: Ta, Tb, ..., Tba, ...
@@ -461,11 +461,14 @@ dc_shapes <- list(
 for (shape in names(dc_shapes)) {
   test_that(paste("cut-only rows cost time linear in the file:", shape), {
     skip_on_cran()
-    # Four times the file: linear is about four times the time, quadratic
-    # sixteen.
-    small <- dc_time_check(dc_shapes[[shape]](1000L))
-    large <- dc_time_check(dc_shapes[[shape]](4000L))
-    expect_lt(large, 6 * max(small, 0.02))
+    # Eight times the file, timed interleaved, best of five: linear is about
+    # 8x the time and quadratic 64x; the bound is about 22.6x, their
+    # geometric mean. At the small size the check takes at least twice the
+    # 0.01 s floor.
+    n <- c(two_groups = 1000L, one_token = 500L, many_tokens = 500L)[[shape]]
+    expect_linear_time(dc_time_check(dc_shapes[[shape]](n)),
+                       dc_time_check(dc_shapes[[shape]](8L * n)),
+                       ratio = 8)
   })
 }
 
