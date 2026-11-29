@@ -12142,8 +12142,8 @@ redirect_url_scheme <- function(url) {
   ascii_lower(match[[2L]])
 }
 
-# The ASCII-lowercased idna host and the path of a URL, or NULL when it does
-# not parse to a host.
+# The case-folded idna host (robots_host_fold()) and the path of a URL, or
+# NULL when it does not parse to a host.
 redirect_url_parts <- function(url) {
   if (length(url) != 1L || is.na(url)) {
     return(NULL)
@@ -12162,9 +12162,14 @@ redirect_url_parts <- function(url) {
         !nzchar(path)) {
     path <- "/"
   }
-  # A fully qualified name's root dot is the same host (as ssrfr's
+  # The host is case-folded as robots_origin() folds it (ROBO-lpsmbnmp). A
+  # fully qualified name's root dot is the same host (as ssrfr's
   # normalize_host_name reads it), and get_domain() finds no domain with it.
-  host <- sub("\\.$", "", ascii_lower(host))
+  host <- robots_host_fold(url, host)
+  if (is.na(host)) {
+    return(NULL)
+  }
+  host <- sub("\\.$", "", host)
   if (!nzchar(host)) {
     return(NULL)
   }

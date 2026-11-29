@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* `robots_fetch()` and `allowed_by_robots_url()` map a non-ASCII host with UTS #46 before punycode, so `BÜCHER.example` shares `bücher.example`'s robots.txt; new Imports `punycoder` (RFC 3986 §3.2.2) (ROBO-lpsmbnmp).
+* An ideographic-dot or fullwidth spelling of the metadata host is refused as `cloud-metadata` again, as in 0.3.1, not `parse` (ROBO-lpsmbnmp).
 * The `bing` and `yandex` backends read an unmarked UTF-8 URL as its bytes under `LC_ALL=C`, as in a UTF-8 locale (ROBO-eaeawkwc).
 * `reader = "claude"` and `"chatgpt"`: a Claude-User or ChatGPT-User row whose deciding group case was never probed has `group_selection_provenance` `"inferred"`, not `"observed"`, with a note (ROBO-wnctbqcu).
 * `robots_evaluate_text_v1()` and `allowed_by_robots_text()` take `robots_txt` as a raw vector too, so a saved body, NUL bytes included, is parsed as when fetched (ROBO-fgapczut).
