@@ -1158,3 +1158,45 @@ test_that("a hidden line with no token keeps its text where a row lists it", {
   expect_match(dv_rows(x, "rsl_license_directive")$message,
                "select the group on line 4 (1bot Allow: /a).", fixed = TRUE)
 })
+
+# ROBO-nevtpzhe: the kept fallback in a `*` group, and Google's crawlers
+# that ignore `*`.
+dv_ignore <- c("AdsBot-Google", "AdsBot-Google-Mobile", "Mediapartners-Google",
+               "APIs-Google")
+dv_kept_star <- dv_lines("User-agent: *", "User-agent: ExampleBotAllow: /",
+                         "Disallow: /x")
+dv_kept_ads <- dv_lines("User-agent: *", "User-agent: AdsBot-Google",
+                        "User-agent: ExampleBotAllow: /", "Disallow: /x")
+dv_kept_three <- dv_lines("User-agent: *", "User-agent: AdsBot-Google",
+                          "User-agent: AdsBot-Google-Mobile",
+                          "User-agent: Mediapartners-Google",
+                          "User-agent: ExampleBotAllow: /", "Disallow: /x")
+# The group's AdsBot-Google line lies past Google's 512,000-byte window.
+dv_kept_big <- paste0(
+  "User-agent: *\nUser-agent: ExampleBotAllow: /\n",
+  strrep("# filler\n", 57000L), "User-agent: AdsBot-Google\nDisallow: /x\n"
+)
+
+test_that("Google's reading of the kept fallback's exception", {
+  # A crawler that follows `*` gets the group; those that ignore it do not.
+  expect_identical(dv_google(dv_kept_star, "ExampleBot", "/x"), "disallow 3")
+  for (token in dv_ignore) {
+    expect_identical(dv_google(dv_kept_star, token, "/x"), "allow NA",
+                     label = token)
+  }
+  # A line of the group naming AdsBot-Google reaches it.
+  expect_identical(dv_google(dv_kept_ads, "AdsBot-Google", "/x"),
+                   "disallow 4")
+  for (token in dv_ignore[-1L]) {
+    expect_identical(dv_google(dv_kept_ads, token, "/x"), "allow NA",
+                     label = token)
+  }
+  for (token in dv_ignore[-4L]) {
+    expect_identical(dv_google(dv_kept_three, token, "/x"), "disallow 6",
+                     label = token)
+  }
+  expect_identical(dv_google(dv_kept_three, "APIs-Google", "/x"), "allow NA")
+  # Past the 512,000-byte window the AdsBot-Google line is not read.
+  expect_gt(nchar(dv_kept_big, "bytes"), 512000L)
+  expect_identical(dv_google(dv_kept_big, "AdsBot-Google", "/x"), "allow NA")
+})

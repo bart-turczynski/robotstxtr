@@ -1272,3 +1272,49 @@ test_that("cut rows count no User-agent line past the 512,000-byte window", {
     "AdsBot-Google-Mobile, Mediapartners-Google and APIs-Google)."
   )))
 })
+
+# ROBO-vcyuktrf, ROBO-fgohzfmx, ROBO-trjzmbky: the shapes the cut rows
+# misstated, on the Google backend.
+# The group names the parent of the meant token, and another group names
+# the token itself: Google gives the crawler that group.
+iv_parent_and_token <- iv_lines("User-agent: Googlebot-Image", "Disallow: /a",
+                                "", "User-agent: *", "User-agent: Googlebot",
+                                "User-agent: ​Googlebot-Image",
+                                "Disallow: /x")
+# A `*`-led cut line in a `*` group, and another group naming the parent of
+# Googlebot-Image.
+iv_parent_elsewhere <- iv_lines("User-agent: Googlebot", "Disallow: /a", "",
+                                "User-agent: *", "User-agent: *bot",
+                                "Disallow: /x")
+iv_starred <- c("\"*\"", "'*'", "(*)")
+
+test_that("Google's reading of the vcyuktrf, fgohzfmx and trjzmbky shapes", {
+  body <- iv_parent_and_token
+  expect_identical(iv_google(body, "Googlebot-Image", "/x"), "allow NA")
+  expect_identical(iv_google(body, "Googlebot-Image", "/a"), "disallow 2")
+  expect_identical(iv_google(body, "Googlebot", "/x"), "disallow 7")
+  # Without the other group, the group's Googlebot line reaches it.
+  body <- iv_lines("User-agent: *", "User-agent: Googlebot",
+                   "User-agent: ​Googlebot-Image", "Disallow: /x")
+  expect_identical(iv_google(body, "Googlebot-Image", "/x"), "disallow 4")
+  # Googlebot-Image goes to its parent's group, not through the `*` line.
+  body <- iv_parent_elsewhere
+  expect_identical(iv_google(body, "Googlebot-Image", "/x"), "allow NA")
+  expect_identical(iv_google(body, "Googlebot-Image", "/a"), "disallow 2")
+  expect_identical(iv_google(body, "Googlebot", "/x"), "allow NA")
+  expect_identical(iv_google(body, "ExampleBot", "/x"), "disallow 6")
+  # A value that may be meant as `*`: written as `*`, the line reaches every
+  # crawler, Google's included; as written, none.
+  for (value in c(iv_starred, "Foo*")) {
+    body <- iv_lines(paste0("User-agent: ", value), "Disallow: /x")
+    for (token in c("Googlebot", "ExampleBot")) {
+      expect_identical(iv_google(body, token, "/x"), "allow NA",
+                       label = paste(value, token))
+    }
+  }
+  body <- iv_lines("User-agent: *", "Disallow: /x")
+  expect_identical(iv_google(body, "Googlebot", "/x"), "disallow 2")
+  # `Foo*` reads `Foo`: Foo gets the group, no Google crawler does.
+  body <- iv_lines("User-agent: Foo*", "Disallow: /x")
+  expect_identical(iv_google(body, "Foo", "/x"), "disallow 2")
+})
