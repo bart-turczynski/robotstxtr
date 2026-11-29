@@ -487,35 +487,40 @@ test_that("no row but user_agent_cut names a cut token as an agent", {
                    cut)
 })
 
-# Timing guards (ROBO-dbvmxcfw keeps the validator linear). Each builder is
-# timed on its own, best of five, so one slow run under machine load does
-# not count.
+# Timing guards (ROBO-dbvmxcfw keeps the validator linear), robust to
+# machine load (ROBO-huaptwht): helper-timing-guard.R times the two runs a
+# guard compares in one loop, interleaved, best of five each. Only the
+# builder is timed; the input is parsed and grouped beforehand.
 cn_prepare <- function(body) {
   parsed <- as.data.frame(robotstxtr_validation_parse_(charToRaw(body)),
                           stringsAsFactors = FALSE)
   list(groups = validation_groups(parsed), parsed = parsed)
 }
 
-cn_time <- function(body, check) {
-  x <- cn_prepare(body)
-  min(vapply(1:5, function(i) {
-    system.time(check(x$groups, x$parsed))[["elapsed"]]
-  }, 0))
+# Each shape's prepared input at `n`, built once: the share guard reuses the
+# linear-time guard's large input.
+cn_inputs <- new.env(parent = emptyenv())
+cn_input <- function(shape, n) {
+  key <- paste(shape, n)
+  if (is.null(cn_inputs[[key]])) {
+    cn_inputs[[key]] <- cn_prepare(cn_shapes[[shape]]$body(n))
+  }
+  cn_inputs[[key]]
 }
 
-# The same input timed with and without the sentence, runs interleaved so
-# both see the same load: c(with, without), each the best of five.
-cn_time_share <- function(body, check) {
-  x <- cn_prepare(body)
-  runs <- vapply(1:5, function(i) {
-    with_note <- system.time(check(x$groups, x$parsed))[["elapsed"]]
-    without <- system.time(with_mocked_bindings(
-      check(x$groups, x$parsed),
-      cut_agent_note = function(...) ""
-    ))[["elapsed"]]
-    c(with_note, without)
-  }, numeric(2L))
-  apply(runs, 1L, min)
+# The builder on a prepared input, as a function of no arguments.
+cn_run <- function(x, check) {
+  force(x)
+  function() check(x$groups, x$parsed)
+}
+
+# The same, with the sentence left out.
+cn_run_without <- function(x, check) {
+  force(x)
+  function() {
+    with_mocked_bindings(check(x$groups, x$parsed),
+                         cut_agent_note = function(...) "")
+  }
 }
 
 # Letter-only tokens: Ta, Tb, ..., Tba, ...
@@ -524,7 +529,10 @@ cn_letters <- function(n) {
 }
 
 # Each shape at `n`: `n` groups of cut agents, every row of the family
-# carrying the sentence.
+# carrying the sentence. `scale_n` is the small size of the linear-time
+# guard, chosen so its run takes at least twice the 0.01 s floor; the large
+# size, eight times it, is also the share guard's, where the run without the
+# sentence takes at least twice that guard's 0.05 s floor.
 cn_shapes <- list(
   # One merged wildcard row naming `n` cut values of one token.
   wildcard = list(
@@ -532,7 +540,8 @@ cn_shapes <- list(
       cn_lines("User-agent: *", "Disallow: /a", "Allow: /x",
                sprintf("User-agent: Peer%d\nDisallow: /b", seq_len(n)))
     },
-    check = function(groups, parsed) wildcard_inheritance_diagnostics(groups)
+    check = function(groups, parsed) wildcard_inheritance_diagnostics(groups),
+    scale_n = 5000L
   ),
   # `n` joined warnings, each naming a cut opener.
   joined = list(
@@ -545,7 +554,8 @@ cn_shapes <- list(
     },
     check = function(groups, parsed) {
       joined_user_agent_diagnostics(groups, parsed)
-    }
+    },
+    scale_n = 250L
   ),
   # One empty_disallow_with_full_block row naming `n` cut values.
   empty = list(
@@ -555,7 +565,8 @@ cn_shapes <- list(
     },
     check = function(groups, parsed) {
       empty_disallow_full_block_diagnostics(groups)
-    }
+    },
+    scale_n = 5000L
   ),
   # `n` stacked policy tokens, each beside a cut crawler.
   stacked = list(
@@ -564,7 +575,8 @@ cn_shapes <- list(
                               "User-agent: __usage_ai-training\nDisallow: /"),
                        cn_letters(n)))
     },
-    check = function(groups, parsed) ai_training_diagnostics(groups, parsed)
+    check = function(groups, parsed) ai_training_diagnostics(groups, parsed),
+    scale_n = 500L
   ),
   # `n` distinct cut crawlers, each its own wildcard row. The check reads
   # each crawler's own rows by index (ROBO-hmpzayxr), so it is linear in
@@ -575,30 +587,34 @@ cn_shapes <- list(
                sprintf("User-agent: %s 1\nDisallow: /b", cn_letters(n)))
     },
     check = function(groups, parsed) wildcard_inheritance_diagnostics(groups),
-    share_n = 2000L
+    scale_n = 250L
   )
 )
 
 for (shape in names(cn_shapes)) {
   test_that(paste("the sentence costs time linear in the file:", shape), {
     skip_on_cran()
-    # Four times the file: linear is about four times the time, quadratic
-    # sixteen; 8x and a 0.05 s floor leave room for noise.
+    # Eight times the file: linear is about 8x the time and quadratic 64x;
+    # the bound is about 22.6x, their geometric mean.
     x <- cn_shapes[[shape]]
-    small <- cn_time(x$body(1000L), x$check)
-    large <- cn_time(x$body(4000L), x$check)
-    expect_lt(large, 8 * max(small, 0.05))
+    expect_linear_time(
+      cn_run(cn_input(shape, x$scale_n), x$check),
+      cn_run(cn_input(shape, 8L * x$scale_n), x$check),
+      ratio = 8
+    )
   })
 }
 
 for (shape in names(cn_shapes)) {
   test_that(paste("the sentence adds a small share of the time:", shape), {
     skip_on_cran()
-    # The same input with and without the sentence: load moves both alike,
-    # and a sentence costing time per row in the file would dominate.
+    # The same input with and without the sentence: load moves both alike.
+    # With the sentence, stacked takes about 1.7x the time, 2x under load;
+    # a sentence costing time per row of the file, for each row, would
+    # dominate.
     x <- cn_shapes[[shape]]
-    n <- if (is.null(x$share_n)) 4000L else x$share_n
-    times <- cn_time_share(x$body(n), x$check)
-    expect_lt(times[[1L]], 1.5 * times[[2L]] + 0.05)
+    input <- cn_input(shape, 8L * x$scale_n)
+    expect_small_share(cn_run(input, x$check),
+                       cn_run_without(input, x$check), share = 3)
   })
 }
