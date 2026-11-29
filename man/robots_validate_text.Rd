@@ -1276,7 +1276,11 @@ cut at \code{max_bytes} is not checked, and a
 \verb{User-agent: __usage_ai-training} group gets no row.
 
 On a document holding a NUL byte, \code{wildcard_rules_not_inherited},
+\code{wildcard_disallows_not_inherited}, \code{allow_reopens_wildcard_disallow},
 \code{disallow_tied_by_allow}, \code{duplicate_rule},
+\code{user_agent_joined_across_directive}, \code{user_agent_joined_across_blank},
+\code{user_agent_repeated_group}, \code{user_agent_duplicate_in_group},
+\code{empty_disallow_with_full_block},
 \code{rule_query_parameter_position}, \code{rule_query_crawl_not_index},
 \code{rule_slash_pair}, \code{rule_slash_split},
 \code{rule_end_anchor_query}, \code{rule_query_parameter_valueless},

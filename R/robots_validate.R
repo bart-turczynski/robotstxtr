@@ -1267,7 +1267,11 @@ validation_unsupported <- c(
 #' `User-agent: __usage_ai-training` group gets no row.
 #'
 #' On a document holding a NUL byte, `wildcard_rules_not_inherited`,
+#' `wildcard_disallows_not_inherited`, `allow_reopens_wildcard_disallow`,
 #' `disallow_tied_by_allow`, `duplicate_rule`,
+#' `user_agent_joined_across_directive`, `user_agent_joined_across_blank`,
+#' `user_agent_repeated_group`, `user_agent_duplicate_in_group`,
+#' `empty_disallow_with_full_block`,
 #' `rule_query_parameter_position`, `rule_query_crawl_not_index`,
 #' `rule_slash_pair`, `rule_slash_split`,
 #' `rule_end_anchor_query`, `rule_query_parameter_valueless`,
