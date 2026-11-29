@@ -66,9 +66,10 @@
 #' Google backend by their window. So a rule after byte 512,000 can decide a
 #' URL here and not there (`design/engine-profiles.md` section 7).
 #'
-#' @param robots_txt A single, non-missing character scalar holding the
-#'   robots.txt body. An empty body is valid. A body marked UTF-8 is used as
-#'   written. An unmarked body (as `rawToChar()` gives) is taken as UTF-8 bytes
+#' @param robots_txt The robots.txt body: a raw vector of its bytes (used byte
+#'   for byte; the Google parser ends a line at its first NUL), or a single,
+#'   non-missing character scalar. An empty body is valid. A body marked
+#'   UTF-8 is used as written. An unmarked body (as `rawToChar()` gives) is taken as UTF-8 bytes
 #'   as written when the session's native encoding is UTF-8 or ASCII (the C
 #'   locale), and converted from the native encoding otherwise; one marked
 #'   `"latin1"` is converted, and one marked `Encoding = "bytes"` is used

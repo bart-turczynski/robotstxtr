@@ -1,5 +1,6 @@
 # robotstxtr (development version)
 
+* `robots_evaluate_text_v1()` and `allowed_by_robots_text()` take `robots_txt` as a raw vector too, so a saved body, NUL bytes included, is read as when fetched (ROBO-fgapczut).
 * `robots_evaluate_text_v1()` and `robots_evaluate_url_v1()` take `reader`, which replaces the unreleased `preset`, names the parser and policy cells, and takes any product token; five result columns report the group selection (ROBO-bqfdoimn).
 * `reader = "chatgpt"` or `"claude"` reads as that agent: its recorded group selection and URL steps, each labeled observed or inferred, on the google backend; unmeasured behavior is not guessed (ROBO-uyfryhlz).
 * `reader = "claude"` disallows every URL when robots.txt is over 500,000 bytes, as Claude's API refuses the host, with a warning and `policy_note` (ROBO-osdvlmma).
