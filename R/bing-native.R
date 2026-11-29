@@ -24,10 +24,12 @@ bing_evaluate_batch <- function(bodies, body_index, product_tokens, targets) {
 
 # Convert one absolute HTTP(S) URL to its origin-form request target using
 # Bing's own byte-preserving lexical extractor, or NA_character_ on failure
-# (spec section 9). Vectorized over `url` for convenience in tests.
+# (spec section 9). Vectorized over `url` for convenience in tests. An
+# unmarked URL crosses the cpp11 boundary as its bytes in a UTF-8 or C locale
+# (url_native_as_utf8_v1(), ROBO-eaeawkwc).
 bing_extract_request_target <- function(url) {
   vapply(
-    as.character(url),
+    url_native_as_utf8_v1(url),
     function(u) robotstxtr_bing_extract_request_target_(u)[[1L]],
     character(1L),
     USE.NAMES = FALSE

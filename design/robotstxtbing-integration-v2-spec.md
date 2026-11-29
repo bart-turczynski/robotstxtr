@@ -297,6 +297,15 @@ those UTF-8 bytes and MUST:
 - surface `invalid_request_target` (no decision) when it cannot produce a
   nonempty slash-prefixed target.
 
+> **Amendment (2026-11-29, ROBO-eaeawkwc).** "As UTF-8 exactly once" is
+> narrowed. An unmarked URL (Encoding `"unknown"`) is taken as UTF-8 bytes as
+> written when the native encoding is UTF-8 or ASCII, as a supplied
+> `robots_txt` is (ROBO-tipzbglv, design/PRD.md "Body handling"):
+> `bing_extract_request_target()` marks it UTF-8 before the `cpp11` boundary,
+> so under `LC_ALL=C` its non-ASCII bytes no longer become `<xx>` escape text.
+> A latin1-marked URL, and an unmarked URL in an 8-bit native locale, are
+> still translated by the boundary; a bytes-marked URL keeps its error.
+
 Required examples (identical byte-transparency contract to Yandex):
 
 | Absolute URL | Request target |

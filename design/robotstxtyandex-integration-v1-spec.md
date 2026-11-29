@@ -268,6 +268,15 @@ Thus “original bytes” in this contract means the UTF-8 native-boundary bytes
 the original ordinary R character value, not an unsupported bytes-marked
 `CHARSXP` representation.
 
+> **Amendment (2026-11-29, ROBO-eaeawkwc).** Item 2 is narrowed. An unmarked
+> URL (Encoding `"unknown"`) is taken as UTF-8 bytes as written when the
+> native encoding is UTF-8 or ASCII, as a supplied `robots_txt` is
+> (ROBO-tipzbglv, design/PRD.md "Body handling"): the adapter's extractor
+> wrapper marks it UTF-8 before the `cpp11` boundary, so under `LC_ALL=C` its
+> non-ASCII bytes no longer become `<xx>` escape text. A latin1-marked URL,
+> and an unmarked URL in an 8-bit native locale, are still translated by the
+> boundary; a bytes-marked URL keeps the error of item 1.
+
 Yandex activation MUST NOT change how an existing Google row is validated,
 translated, or matched. A later common URL-input tightening would require its
 own Google compatibility review.

@@ -323,6 +323,17 @@ matcher, which compares the pattern as written, matches no URL they
 send. NUL, tab, VT and FF have their own codes; DEL (0x7F) is allowed
 and gets none. One per rule line; a byte the parser never reads, such
 as one after a NUL or in a comment, is not reported. \cr
+\code{rule_unencoded_character} \tab warning \tab
+A pattern holds a raw \code{\{}, \code{|} or \code{\}}. RFC 3986 bars
+them from a URI, so a client that encodes one sends \code{\%7B},
+\code{\%7C} or \code{\%7D}, which the matchers do not match: the
+package's Google, Bing and Yandex matchers compare the rule as written,
+so it matches only a URL that carries the raw character. One per rule
+line, naming each byte with its escape. A value shaped like an unfilled
+\code{\{\{name\}\}} or \code{*|NAME|*} placeholder says so, naming the
+first one. A value written as a full URL gets its
+\code{rule_missing_leading_slash} row alone, which says it matches no
+URL. \cr
 \code{rule_escaped_unreserved} \tab warning \tab
 A pattern percent-escapes an unreserved character, such as \code{\%7E}
 for \code{~}. Google matches only the escape, never the character,
@@ -332,8 +343,9 @@ A pattern holds a \code{\%} that starts no two-hex-digit escape. The
 package's Google, Bing and Yandex matchers compare it as written, and
 a URL writes a literal \code{\%} as \code{\%25}, so the rule matches
 only URLs that carry the raw \code{\%}. A value holding a
-\code{\%name\%} placeholder, read as written in the file, gets that
-message with the placeholder named, whatever the hex digits: Google
+\code{\%name\%} or \code{[\% name \%]} placeholder, read as written in
+the file, gets that message with the placeholder named, whatever the
+hex digits: Google
 and Bing upper-case a name led by an escape, so \code{\%date\%} matches
 \code{\%DAte\%} there and \code{\%date\%} on Yandex. A name of only
 two hex digits, as in \code{\%A9\%}, is an escape and no placeholder. A

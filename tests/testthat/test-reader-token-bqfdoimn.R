@@ -318,7 +318,9 @@ spec_notes <- list(
   },
   N6 = function(backend) {
     sprintf("The %s core's generic token mode arrives with ROBO-jtsmzesl, and until then it refuses this token", backend)
-  }
+  },
+  N7 = "Claude-User was observed obeying its own group (2026-10-31 and 2026-11-08) and `*` in a file naming no other crawler (2026-11-16), not that a group naming only another crawler leaves it to `*` or that its own group overrides `*`: Google's rules, inferred until AGEN-olwbyctv measures them",
+  N8 = "ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16), not with a group naming another crawler: that such a group does not bind it is inferred"
 )
 
 spec_note <- function(ids, value = NULL) {
@@ -368,6 +370,30 @@ matrix_expectations <- utils::read.csv(text = paste(
 
 matrix_check_paths <- c("/named", "/private", "/oai")
 
+# The measured tokens' rows whose deciding case no probe covered
+# (ROBO-wnctbqcu), per check path; every other row keeps the tier above.
+# On the named body Claude-User's own group allows /private and /oai
+# beside a `*` group; on the parent body `*` or no group decides beside
+# groups naming other crawlers.
+matrix_inferred <- list(
+  `claude Claude-User named` = c(FALSE, TRUE, TRUE),
+  `claude Claude-User parent` = rep(TRUE, 3L),
+  `chatgpt ChatGPT-User parent` = rep(TRUE, 3L)
+)
+
+matrix_tiers <- function(e, body) {
+  inferred <- matrix_inferred[[paste(e$reader, e$token, body)]]
+  if (is.null(inferred)) inferred <- rep(FALSE, 3L)
+  notes <- strsplit(e$notes, " ", fixed = TRUE)[[1L]]
+  extra <- if (e$reader == "claude") "N7" else "N8"
+  list(
+    tier = ifelse(inferred, "inferred", e$tier),
+    note = vapply(inferred, function(x) {
+      spec_note(if (x) c(notes, extra) else notes, e$reader)
+    }, character(1L))
+  )
+}
+
 # The paths a google-backend row disallows, from the group that decided.
 google_disallowed <- function(body, group) {
   if (identical(group, "NA")) {
@@ -396,19 +422,17 @@ matrix_frame <- function(reader, token, body) {
 test_that("each reader x its tokens, another engine's and RandomBot", {
   for (k in seq_len(nrow(matrix_expectations))) {
     e <- matrix_expectations[k, ]
-    notes <- strsplit(e$notes, " ", fixed = TRUE)[[1L]]
     for (body in names(matrix_bodies)) {
       info <- paste(e$reader, e$token, body)
       r <- matrix_frame(e$reader, e$token, body)
       expect_identical(r$reader, rep(e$reader, 3L), info = info)
       if (e$reader == "rfc9309") next
       expect_identical(r$group_selection, rep(e$mode, 3L), info = info)
-      expect_identical(r$group_selection_provenance, rep(e$tier, 3L),
-                       info = info)
+      tiers <- matrix_tiers(e, body)
+      expect_identical(r$group_selection_provenance, tiers$tier, info = info)
       expect_identical(r$group_selection_source,
                        rep(spec_sources[[e$src]], 3L), info = info)
-      expect_identical(r$group_note, rep(spec_note(notes, e$reader), 3L),
-                       info = info)
+      expect_identical(r$group_note, tiers$note, info = info)
       group <- e[[body]]
       if (e$reader %in% c("bing", "yandex")) {
         expect_true(all(is.na(r$group_token)), info = info)
@@ -574,9 +598,12 @@ test_that("the agent readers' lines of the table in 2.4", {
     "exact_else_wildcard", "application_choice", spec_sources[["S10"]],
     spec_note("N5", "chatgpt")
   )
+  # On the named body Claude-User's own group allows /x beside a `*` group,
+  # a case no probe covered (ROBO-wnctbqcu); the deciding-case tests below
+  # pin the observed ones.
   expect_selection(
     selection_of("Claude-User", reader = "claude"),
-    "exact_else_wildcard", "observed", spec_sources[["S8"]]
+    "exact_else_wildcard", "inferred", spec_sources[["S8"]], spec_note("N7")
   )
   expect_selection(
     selection_of("ClaudeBot", reader = "claude"),
@@ -757,10 +784,266 @@ test_that("N1 is set on chatgpt rows the status cell leaves undecided", {
   expect_identical(r$group_note, spec_note("N1"))
 })
 
+# ---- The deciding case's tier (ROBO-wnctbqcu) -------------------------------
+
+# Synthetic bodies, one per deciding case of the measured tokens. `window`
+# names OAI-AdsBot only past Google's 512,000-byte window, which the
+# matcher never reads.
+deciding_bodies <- list(
+  sibling = "User-agent: ClaudeBot\nDisallow: /\n",
+  own_star = paste0(
+    "User-agent: Claude-User\nDisallow: /a\n\n",
+    "User-agent: *\nDisallow: /b\n"
+  ),
+  star = "User-agent: *\nDisallow: /b\n",
+  own = "User-agent: Claude-User\nDisallow: /a\n",
+  # A `*` stacked in Claude-User's group opens no `*` group; stacked with
+  # another crawler it does.
+  own_stacked_star = "User-agent: Claude-User\nUser-agent: *\nDisallow: /a\n",
+  own_sibling_star = paste0(
+    "User-agent: Claude-User\nDisallow: /a\n\n",
+    "User-agent: ClaudeBot\nUser-agent: *\nDisallow: /b\n"
+  ),
+  empty = "",
+  bom = "\xef\xbb\xbfUser-agent: ClaudeBot\nDisallow: /\n",
+  oai = "User-agent: OAI-SearchBot\nDisallow: /\n",
+  stacked = paste0(
+    "User-agent: ChatGPT-User\nUser-agent: OAI-SearchBot\nDisallow: /\n"
+  ),
+  oai_star = paste0(
+    "User-agent: OAI-SearchBot\nDisallow: /a\n\n",
+    "User-agent: *\nDisallow: /\n"
+  ),
+  oai_gptbot = paste0(
+    "User-agent: OAI-SearchBot\nDisallow: /a\n\n",
+    "User-agent: GPTBot\nDisallow: /\n"
+  ),
+  oai_ads = paste0(
+    "User-agent: OAI-SearchBot\nDisallow: /a\n\n",
+    "User-agent: OAI-AdsBot\nDisallow: /\n"
+  ),
+  chatgpt_own = "User-agent: ChatGPT-User\nDisallow: /\n",
+  star_all = "User-agent: *\nDisallow: /\n",
+  gptbot = "User-agent: GPTBot\nDisallow: /\n",
+  measured_trio = paste0(
+    "User-agent: ChatGPT-User\nDisallow: /\n\nUser-agent: GPTBot\n",
+    "Disallow: /\n\nUser-agent: *\nDisallow: /\n"
+  ),
+  ads = "User-agent: OAI-AdsBot\nDisallow: /\n",
+  agent = "User-agent: ChatGPT-Agent\nDisallow: /\n",
+  window = paste0(
+    "User-agent: *\nDisallow: /a\n", strrep("# pad\n", 100000L),
+    "User-agent: OAI-AdsBot\nDisallow: /\n"
+  )
+)
+Encoding(deciding_bodies$bom) <- "UTF-8"
+
+# One row per case: the reader, its token ("" for the reader's default),
+# the body, the path, and the decision, group and tier it gives.
+# nolint start: line_length_linter.
+deciding_cases <- utils::read.csv(text = paste(
+  "reader,token,body,path,decision,group,tier",
+  "claude,,sibling,/x,allow,*,inferred",
+  "claude,,own_star,/b,allow,Claude-User,inferred",
+  "claude,,own_star,/a,disallow,Claude-User,observed",
+  "claude,,star,/b,disallow,*,observed",
+  "claude,,own,/c,allow,Claude-User,observed",
+  "claude,,own,/a,disallow,Claude-User,observed",
+  "claude,,own_stacked_star,/x,allow,Claude-User,observed",
+  "claude,,own_stacked_star,/a,disallow,Claude-User,observed",
+  "claude,,own_sibling_star,/x,allow,Claude-User,inferred",
+  "claude,,empty,/x,allow,*,observed",
+  "claude,,bom,/x,allow,*,inferred",
+  "claude,claude-user,sibling,/x,allow,*,inferred",
+  "claude,ClaudeBot,sibling,/x,disallow,ClaudeBot,assumed",
+  "claude,ClaudeBot,own_star,/b,disallow,*,assumed",
+  "claude,RandomBot,sibling,/x,allow,*,application_choice",
+  "claude,RandomBot,own_star,/b,disallow,*,application_choice",
+  "chatgpt,,oai,/x,disallow,OAI-SearchBot,observed",
+  "chatgpt,,stacked,/x,disallow,OAI-SearchBot,observed",
+  "chatgpt,,oai_star,/x,allow,OAI-SearchBot,observed",
+  "chatgpt,,oai_gptbot,/x,allow,OAI-SearchBot,observed",
+  "chatgpt,,oai_ads,/x,allow,OAI-SearchBot,observed",
+  "chatgpt,,chatgpt_own,/x,allow,NA,observed",
+  "chatgpt,,star_all,/x,allow,NA,observed",
+  "chatgpt,,gptbot,/x,allow,NA,observed",
+  "chatgpt,,measured_trio,/x,allow,NA,observed",
+  "chatgpt,,empty,/x,allow,NA,observed",
+  "chatgpt,,window,/x,allow,NA,observed",
+  "chatgpt,,ads,/x,allow,NA,inferred",
+  "chatgpt,,agent,/x,allow,NA,inferred",
+  "chatgpt,chatgpt-user,ads,/x,allow,NA,inferred",
+  "chatgpt,GPTBot,ads,/x,allow,*,application_choice",
+  "google,Claude-User,sibling,/x,allow,*,documented",
+  "google,ChatGPT-User,ads,/x,allow,*,documented",
+  sep = "\n"
+), colClasses = "character", na.strings = character())
+# nolint end
+
+# The notes each case's row carries.
+deciding_notes <- function(e) {
+  if (e$reader == "google") {
+    return(NA_character_)
+  }
+  token <- if (e$token == "") {
+    agent_preset_measured_token_v1(e$reader)
+  } else {
+    e$token
+  }
+  ids <- switch(
+    ascii_lower(token),
+    `chatgpt-user` = "N1",
+    `claude-user` = character(),
+    claudebot = c("N2", "N5"),
+    "N5"
+  )
+  # An inferred row says what was and was not measured, after the others.
+  if (e$tier == "inferred") {
+    ids <- c(ids, if (e$reader == "claude") "N7" else "N8")
+  }
+  spec_note(ids, e$reader)
+}
+
+deciding_row <- function(e) {
+  url <- paste0("https://example.com", e$path)
+  body <- deciding_bodies[[e$body]]
+  if (e$token == "") {
+    robots_evaluate_text_v1(body, url, reader = e$reader)$results
+  } else {
+    robots_evaluate_text_v1(body, url, e$token, reader = e$reader)$results
+  }
+}
+
+test_that("each deciding case of a measured token carries its own tier", {
+  for (k in seq_len(nrow(deciding_cases))) {
+    e <- deciding_cases[k, ]
+    info <- paste(e$reader, e$token, e$body, e$path)
+    r <- deciding_row(e)
+    expect_identical(r$matcher_status, "evaluated", info = info)
+    expect_identical(r$url_decision, e$decision, info = info)
+    expect_identical(
+      r$group_token, if (e$group == "NA") NA_character_ else e$group,
+      info = info
+    )
+    expect_identical(r$group_selection_provenance, e$tier, info = info)
+    expect_identical(r$group_note, deciding_notes(e), info = info)
+  }
+})
+
+test_that("the tier of a NUL or invalid UTF-8 group line follows the parse", {
+  # The line is cut at its NUL (ClaudeBot) or names its leading run before
+  # the invalid byte (Claude): either way another token, as the matcher
+  # reads it.
+  nul <- c(charToRaw("User-agent: ClaudeBot"), as.raw(0L),
+           charToRaw("x\nDisallow: /\n"))
+  bad <- c(charToRaw("User-agent: Claude"), as.raw(0xffL),
+           charToRaw("Bot\nDisallow: /\n"))
+  for (body in list(nul, bad)) {
+    r <- robots_evaluate_text_v1(body, "https://example.com/x",
+                                 reader = "claude")$results
+    expect_identical(r$url_decision, "allow")
+    expect_identical(r$group_token, "*")
+    expect_identical(r$group_selection_provenance, "inferred")
+    expect_identical(r$group_note, spec_note("N7"))
+  }
+  # A value with no leading token character names nothing.
+  none <- robots_evaluate_text_v1(
+    "User-agent: /x\nDisallow: /\n\nUser-agent: *bot\nDisallow: /\n",
+    "https://example.com/x", reader = "claude"
+  )$results
+  expect_identical(none$group_token, "*")
+  expect_identical(none$group_selection_provenance, "observed")
+})
+
+test_that("the structural scan reads Google's `*` rule and parses once", {
+  agents <- google_body_agents_v1(charToRaw(paste0(
+    "User-agent: * extra\nUser-agent: *bot\nUser-agent: ClaudeBot/1.0\n",
+    "useragent: Claude-User\nUser-agent: ClaudeBot\n"
+  )))
+  expect_true(agents$global)
+  expect_identical(agents$tokens, c("claudebot", "claude-user"))
+  expect_false(google_body_agents_v1(charToRaw("User-agent: *bot\n"))$global)
+  # A `*` stacked with one of `own` opens no `*` group; a rule line before
+  # the first agent line starts no group.
+  stacked <- charToRaw(
+    "Disallow: /q\nUser-agent: Claude-User\nUser-agent: *\nDisallow: /a\n"
+  )
+  expect_true(google_body_agents_v1(stacked)$global)
+  expect_false(google_body_agents_v1(stacked, "claude-user")$global)
+  apart <- charToRaw(paste0(
+    "User-agent: Claude-User\nDisallow: /a\nUser-agent: *\nAllow: /\n"
+  ))
+  expect_true(google_body_agents_v1(apart, "claude-user")$global)
+  seen <- new.env()
+  seen$calls <- 0L
+  real <- google_body_agents_v1
+  local_mocked_bindings(google_body_agents_v1 = function(body, ...) {
+    seen$calls <- seen$calls + 1L
+    real(body, ...)
+  })
+  robots_evaluate_text_v1(
+    deciding_bodies$sibling, paste0("https://example.com/", 1:5),
+    reader = "claude"
+  )
+  expect_identical(seen$calls, 1L)
+})
+
+test_that("a Sitemap or Crawl-delay line keeps Claude-User and `*` stacked", {
+  # Neither line ends the agent list, so the `*` rule binds Claude-User: the
+  # rows are the stacked case's (observed), not Google's own-group rule.
+  for (line in c("Sitemap: https://example.com/s.xml", "Crawl-delay: 5")) {
+    body <- paste0(
+      "User-agent: Claude-User\n", line, "\nUser-agent: *\nDisallow: /a\n"
+    )
+    expect_false(google_body_agents_v1(charToRaw(body), "claude-user")$global)
+    r <- robots_evaluate_text_v1(
+      body, paste0("https://example.com/", c("a", "b")), reader = "claude"
+    )$results
+    expect_identical(r$url_decision, c("disallow", "allow"))
+    expect_identical(r$group_selection_provenance, c("observed", "observed"))
+  }
+})
+
+test_that("a chatgpt row the matcher never read keeps the pair's tier", {
+  # Both hosts serve the same body naming OAI-AdsBot. The 200 is read and
+  # decided by Google's rule (inferred); the 404 is a documentation gap the
+  # matcher never reads, so its tier stays the pair's, beside it in one call.
+  local_fake_ssrfr(function(req) {
+    code <- if (grepl("^http://read\\.", req$url)) 200L else 404L
+    fake_response(code, body = deciding_bodies$ads)
+  })
+  r <- robots_evaluate_url_v1(
+    c("http://read.test/x", "http://gap.test/x"), reader = "chatgpt",
+    fetch_user_agent = "reader-test/1.0"
+  )$results
+  expect_identical(r$matcher_status, c("evaluated", "not_evaluated"))
+  expect_identical(r$policy_status, c("evaluated", "documentation_gap"))
+  expect_true(all(is.na(r$group_token)))
+  expect_identical(r$group_selection_provenance, c("inferred", "observed"))
+  expect_identical(
+    r$group_note, c(spec_note(c("N1", "N8")), spec_note("N1"))
+  )
+})
+
+# A control, not a proof: a refused row never reaches the matcher rows.
+test_that("a claude size refusal keeps the pair's tier", {
+  head <- "User-agent: ClaudeBot\nDisallow: /\n"
+  body <- paste0(head, strrep("#", 500001L - nchar(head, type = "bytes")))
+  r <- withCallingHandlers(
+    robots_evaluate_text_v1(body, "https://example.com/x",
+                            reader = "claude")$results,
+    robotstxtr_claude_host_refused = function(w) invokeRestart("muffleWarning")
+  )
+  expect_identical(r$policy_action, "disallow_all")
+  expect_identical(r$matcher_status, "not_needed")
+  expect_identical(r$group_selection_provenance, "observed")
+  expect_true(is.na(r$group_note))
+})
+
 # ---- The notes: exact strings and join order (4.3) --------------------------
 
 test_that("each note is its exact string and splits back on \"; \"", {
-  ids <- c("N1", "N2", "N3", "N4")
+  ids <- c("N1", "N2", "N3", "N4", "N7", "N8")
   for (id in ids) {
     expect_identical(reader_group_note_v1(id), spec_notes[[id]], info = id)
   }
@@ -804,6 +1087,12 @@ test_that("each note is its exact string and splits back on \"; \"", {
     strsplit(msnbot, "; ", fixed = TRUE)[[1L]],
     c(spec_notes$N4, spec_notes$N6("bing"))
   )
+  # N8 joins after N1 on an inferred ChatGPT-User row.
+  ads <- robots_evaluate_text_v1(
+    deciding_bodies$ads, "https://example.com/x", reader = "chatgpt"
+  )$results$group_note
+  expect_identical(strsplit(ads, "; ", fixed = TRUE)[[1L]],
+                   c(spec_notes$N1, spec_notes$N8))
   # N1, N2 and N5 key on the reader: none without one.
   for (token in c("ChatGPT-User", "ClaudeBot", "RandomBot")) {
     expect_true(is.na(selection_of(token, "google", "google")[["group_note"]]))
@@ -1154,7 +1443,7 @@ test_that("case variants of recorded tokens keep their recorded mode", {
     list("CHATGPT-USER", "chatgpt", "exact_only", "observed", "N1"),
     list("claudebot", "claude", "exact_else_wildcard", "assumed",
          c("N2", "N5")),
-    list("CLAUDE-USER", "claude", "exact_else_wildcard", "observed", NULL)
+    list("CLAUDE-USER", "claude", "exact_else_wildcard", "inferred", "N7")
   )
   for (case in cases) {
     got <- selection_of(case[[1L]], reader = case[[2L]])
@@ -1288,7 +1577,7 @@ test_that("both accessors publish one `readers` object", {
   expect_identical(
     readers$group_selection_provenances,
     c("documented", "tester_observed", "observed", "assumed",
-      "application_choice", "project_behavior")
+      "application_choice", "project_behavior", "inferred")
   )
   expect_identical(readers$readers, data.frame(
     reader = c("google", "bing", "yandex", "rfc9309", "chatgpt", "claude"),
@@ -1373,11 +1662,12 @@ test_that("`readers$group_selection` holds the 24 rows of section 7", {
 
 test_that("a provenance outside the set aborts every call", {
   expect_error(
-    validate_group_selection_provenance_v1(c("documented", "inferred")),
+    validate_group_selection_provenance_v1(c("documented", "guessed")),
     class = "robotstxtr_group_selection_provenance_invariant"
   )
   expect_identical(
-    validate_group_selection_provenance_v1(c(NA, "assumed")), c(NA, "assumed")
+    validate_group_selection_provenance_v1(c(NA, "assumed", "inferred")),
+    c(NA, "assumed", "inferred")
   )
   real <- reader_group_selection_v1
   local_mocked_bindings(

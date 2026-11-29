@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* The `bing` and `yandex` backends read an unmarked UTF-8 URL as its bytes under `LC_ALL=C`, as in a UTF-8 locale (ROBO-eaeawkwc).
+* `reader = "claude"` and `"chatgpt"`: a Claude-User or ChatGPT-User row whose deciding group case was never probed has `group_selection_provenance` `"inferred"`, not `"observed"`, with a note (ROBO-wnctbqcu).
 * `robots_evaluate_text_v1()` and `allowed_by_robots_text()` take `robots_txt` as a raw vector too, so a saved body, NUL bytes included, is parsed as when fetched (ROBO-fgapczut).
 * `robots_evaluate_text_v1()` and `robots_evaluate_url_v1()` take `reader`, which replaces the unreleased `preset`, names the parser and policy cells, and takes any product token; five result columns report the group selection (ROBO-bqfdoimn).
 * `reader = "chatgpt"` or `"claude"` reads as that agent: its recorded group selection and URL steps, each labeled observed or inferred, on the google backend; unmeasured behavior is not guessed (ROBO-uyfryhlz).
@@ -13,6 +15,7 @@
 * Validator: the `body_truncated` row of a body cut at `max_bytes` names, in plain words, each check not run on it, and no longer says its lines were validated (ROBO-mgwiemtw).
 * `robots_validate_text()` takes time linear in the number of distinct crawlers on wildcard and empty-`Disallow` checks (ROBO-hmpzayxr).
 * `robots_validate_text()` checks many `Sitemap` lines faster: one URL parse per file (ROBO-qjynmmzw).
+* Validator: `invalid_sitemap_url` also flags a Sitemap URL with an empty host, such as `https:///s.xml` (RFC 9110 §4.2.1, §4.2.2; RFC 1738 §3.2 for ftp) (ROBO-lrzrdsrx).
 * Validator: `accepted_directive_prefix` also flags a key Google reads as User-agent by prefix (`User-agents: *`); prefix rows no longer say Bing and Yandex ignore the key (ROBO-lgoehhhq).
 * Validator: `user_agent_cut` and `unknown_directive` name a non-ASCII or zero-width space in a User-agent value or before a key and say what Google reads; a cut `*`-led value says it is not `*` (ROBO-jsecjjyo).
 * Validator: new `directive_in_value` warning for a value holding a second directive (`User-agent: * Disallow: /private/`, `ExampleBotAllow: /`), naming the rule Google loses (ROBO-bkzqgvai).
@@ -28,6 +31,7 @@
 * Validator: new `rule_query_parameter_position` info for a rule like `/*?sort=`, which may miss URLs where `sort` follows another parameter; silent beside `/*&sort=` (ROBO-fuhcwaom).
 * Validator: `rule_missing_leading_slash` on a full-URL rule value names the path and query to write instead (ROBO-jdnluzbb).
 * Validator: new `rule_invalid_percent_escape` warning for a rule `%` that starts no two-hex-digit escape, such as an unfilled `%name%` placeholder; a literal `%` is written `%25` (RFC 3986 §2.1) (ROBO-rswdwrnp).
+* Validator: new `rule_unencoded_character` warning for a rule holding a raw `{`, `}` or `|`, which RFC 3986 §2 bars from a URI; unfilled `{{name}}` and `*|NAME|*` placeholders are named (ROBO-areyzfoy).
 * Validator: new `rule_dot_segment` warning for an Allow or Disallow pattern with a `.` or `..` path segment, which many URL parsers remove before requesting (RFC 3986 §5.2.4) (ROBO-rnjfbhvn).
 
 * Validator: `user_agent_cut` and `unknown_directive` name a look-alike character (a Unicode hyphen, Cyrillic or Greek letter) by code point and give its ASCII spelling; such a `user_agent_cut` row warns (ROBO-wtixhwlo).

@@ -61,7 +61,7 @@ Related top-level outcomes, outside the epic:
 | --- | --- | --- |
 | Target URL encoding before matching | ROBO-tvcnkkdi | Done: [the matrix](target-encoding-matrix.md). A closed prerequisite: its engine cells carry evidence labels and name the owner of every "not tested" cell. |
 | Target-encoding proposals | ROBO-zbqwvoyb | `[USER]`: the maintainer decides the matrix's proposals (Google opt-in escape, Yandex canonicalization, client form) before any implementation. |
-| Extractors under `LC_ALL=C` | ROBO-eaeawkwc | Bug found by the matrix: the Bing and Yandex extractors read an unmarked UTF-8 URL as escape text under `LC_ALL=C`. |
+| Extractors under `LC_ALL=C` | ROBO-eaeawkwc | Fixed 2026-11-29: the Bing and Yandex extractors read an unmarked UTF-8 URL as escape text under `LC_ALL=C`; their R wrappers now mark it UTF-8 when the native encoding is UTF-8 or ASCII, as the body is. Google's target is unchanged. |
 | Bing spec copy resync | ROBO-wlhiavfz | `design/robotstxtbing-v2-spec.md` still carries the matcher bound Bing withdrew (BING-bziohhmb) and the D2 staleness; resync to a pinned robotstxt-cpp-bing commit. |
 | Encoding-variant rule families | ROBO-cpmbfgof | Corpus outcome depending on ROBO-bnvdmdjr, ROBO-tvcnkkdi and ROBO-bwjxlnud. ROBO-bnvdmdjr has landed (ADR 0002, `url_normalization`), and its mode semantics bind ROBO-tvcnkkdi. |
 | Yandex group selection | ROBO-hegmdbon | Backend bug, labeled bug and backend-alignment, depending on ROBO-jtsmzesl. See "Integration ownership" below. |
@@ -105,7 +105,7 @@ comments or committed corpus.
 | Yandex | YDX-vakiowhn has merged plans and needs capture, finalization and replication on the YDX-sosxgkbk surface. YDX-uawkbqtk's frozen plan (7c143a7, 2a801da) needs a capture, under the 2026-11-23 authorization, and a replication on a later UTC date before implementation. | YDX-vgomfspr, the 0.3.0/profile yandex-0.2.0 release, depends on YDX-vakiowhn and YDX-uawkbqtk. |
 | Google | ROBO-yuqtnqbj is done. The source-audit families are dispositioned in [the findings record](google-source-audit.md); what remains under ROBO-zjkemhjf is the owner's call above and the record's two deferred items. | The pinned index family and whatever ROBO-zjkemhjf keeps feed ROBO-tnbhhzvk. |
 | Comparison inventory | Delivered by ROBO-lohuovpm (below). It is refreshed when BING-yhfmjkuj, YDX-vgomfspr or ROBO-jtsmzesl moves. | The final corrected-pin replay also waits on ROBO-xwzztzqh. |
-| Target encoding | ROBO-zbqwvoyb is the maintainer's decision; ROBO-eaeawkwc can be fixed now. | ROBO-cpmbfgof, and the crawler-request questions folded into ROBO-oxfpgdrx. |
+| Target encoding | ROBO-zbqwvoyb is the maintainer's decision; ROBO-eaeawkwc is fixed (2026-11-29). | ROBO-cpmbfgof, and the crawler-request questions folded into ROBO-oxfpgdrx. |
 
 Parallel repository work does not imply concurrent authenticated captures.
 The capture protocols require exclusive leases and serial execution on the
