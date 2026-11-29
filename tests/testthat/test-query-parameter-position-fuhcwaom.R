@@ -739,36 +739,45 @@ test_that("ROBO-fuhcwaom: the check is linear in the rules (ROBO-dbvmxcfw)", {
   expect_lt(large, 8 * max(small, 0.05))
 })
 
-# The ticket's shape (ROBO-jblqcvra): `n` `Disallow: /pI?q=` rules in one
-# group naming n/10 crawlers, each crawler with a group of its own, so every
-# rule crosses n/10 crawler classes. `twins = "same"` adds each candidate's
-# `*&` twin to the big group, which silences every row: n rows for "none",
-# none for "same".
+# The ticket's shape (ROBO-jblqcvra): `n` rules in one group naming n/10
+# crawlers, each crawler with a group of its own, so every rule crosses n/10
+# crawler classes. `twins = "none"` gives `Disallow: /pI?q=` rules, n rows.
+# "same" adds each one's `*&` twin (`/pI*&q=`) to the big group, and
+# "starsame" writes the rules `/pI*?q=` with their `&` twin `/pI*&q=` there;
+# both silence every row, so neither has one.
 qp_crawlers <- function(n, twins = "none") {
   m <- n %/% 10L
   id <- seq_len(n)
-  twin <- if (twins == "same") {
+  cand <- if (twins == "starsame") "*?" else "?"
+  twin <- if (twins %in% c("same", "starsame")) {
     paste0("Disallow: /p", id, "*&q=\n", collapse = "")
   } else {
     ""
   }
   paste0(
     paste0("User-agent: Bot", seq_len(m), "\n", collapse = ""),
-    paste0("Disallow: /p", id, "?q=\n", collapse = ""),
+    paste0("Disallow: /p", id, cand, "q=\n", collapse = ""),
     twin,
     paste0("\nUser-agent: Bot", seq_len(m), "\nDisallow: /z\n",
            collapse = "")
   )
 }
 
+# Timing (helper-timing-guard.R): the 8x input's bound is 8^1.3, about 14.9.
+# A run fails once r > (14.9 - 8) / (8^2 - 14.9) = 0.141 at its small size,
+# r being the quadratic cost over the linear one there. r grows with n, so at
+# n = 300 the figure in the helper's terms is 0.141 * 1000 / 300 = 0.47, under
+# the old guards' 0.5. The small run takes 0.08 to 0.13 s over its 100 calls,
+# above twice the 0.01 s floor.
 test_that("ROBO-jblqcvra: the check is linear in the crawler classes", {
   skip_on_cran()
-  for (twins in c("none", "same")) {
-    small <- qp_parsed_groups(qp_crawlers(125L, twins))
-    large <- qp_parsed_groups(qp_crawlers(1000L, twins))
+  small_n <- 300L
+  for (twins in c("none", "same", "starsame")) {
+    small <- qp_parsed_groups(qp_crawlers(small_n, twins))
+    large <- qp_parsed_groups(qp_crawlers(8L * small_n, twins))
     expect_identical(
       nrow(query_parameter_position_diagnostics(small)),
-      if (twins == "same") 0L else 125L
+      if (twins == "none") small_n else 0L
     )
     # 100 calls a run, so the small run clears the timing floor.
     expect_linear_time(
