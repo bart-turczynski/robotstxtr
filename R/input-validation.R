@@ -20,12 +20,19 @@ robots_abort <- function(message, class) {
 
 # --- Call-level validators (whole call aborts on violation) -----------------
 
-# `robots_txt` must be one non-missing character scalar. An empty body is valid.
+# `robots_txt` must be one non-missing character scalar or a raw vector (the
+# body's bytes, NULs included; ROBO-fgapczut). An empty body is valid.
 validate_robots_txt <- function(robots_txt) {
+  if (is.raw(robots_txt)) {
+    return(invisible(robots_txt))
+  }
   if (!is.character(robots_txt) || length(robots_txt) != 1L ||
         is.na(robots_txt)) {
     robots_abort(
-      "`robots_txt` must be a single, non-missing character string.",
+      paste(
+        "`robots_txt` must be a single, non-missing character string",
+        "or a raw vector."
+      ),
       "robotstxtr_invalid_robots_txt"
     )
   }

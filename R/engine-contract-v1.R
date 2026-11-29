@@ -1930,8 +1930,15 @@ product_token_error_message_v1 <- function(token) {
 # ASCII, that escapes each non-ASCII byte as "<xx>". In any other native
 # encoding (an 8-bit locale such as ISO-8859-1 or ISO-8859-15) an unmarked
 # string is native text, so it is converted. A string marked "latin1" is
-# converted.
+# converted. A raw vector is the body's bytes and is returned unchanged, NULs
+# included, so a supplied body reaches each reader as a fetched one does
+# (ROBO-fgapczut).
 text_body_bytes_v1 <- function(robots_txt) {
+  if (is.raw(robots_txt)) {
+    # Names, dim or a class are not body bytes; a stored body equals a
+    # fetched one.
+    return(as.vector(robots_txt))
+  }
   encoding <- Encoding(robots_txt)
   if (identical(encoding, "bytes")) {
     return(charToRaw(robots_txt))
@@ -3473,8 +3480,13 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' size refusal on `claude.ai`) but no complete probe matrix, so the
 #' two readers are scoped to the two APIs.
 #'
-#' @param robots_txt A single, non-missing character value containing the
-#'   robots.txt body. A body marked UTF-8 is used as written. An unmarked body
+#' @param robots_txt The robots.txt body: a raw vector of its bytes, or a
+#'   single, non-missing character value. A raw vector is used byte for byte,
+#'   NUL bytes included, so each parser reads it as it reads the same bytes
+#'   fetched: the Google parser ends a line at its first NUL, and the Bing and
+#'   Yandex parsers read a NUL as an ordinary byte. (The ruleset still treats
+#'   any supplied body as a usable file.) A character value cannot
+#'   hold a NUL. A body marked UTF-8 is used as written. An unmarked body
 #'   (as `rawToChar()` gives) is taken as UTF-8 bytes as written when the
 #'   session's native encoding is UTF-8 or ASCII (the C locale), and converted
 #'   from the native encoding otherwise; one marked `"latin1"` is converted,

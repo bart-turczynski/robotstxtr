@@ -422,7 +422,7 @@ Shared fetch controls (apply to `allowed_by_robots_url()` and `robots_fetch()`):
 
 `allowed_by_robots_text()`:
 
-- `robots_txt` must be one non-missing character scalar. An empty body is valid.
+- `robots_txt` must be one non-missing character scalar or a raw vector (ROBO-fgapczut). An empty body is valid.
 - `source_id` must be one non-empty, non-missing character scalar.
 - `url` and `user_agent` follow the same length rules as the URL-first function.
 - No URL-origin parse or fetch is performed.
