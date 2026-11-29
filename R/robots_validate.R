@@ -314,6 +314,15 @@ validation_unsupported <- c(
 #'     send. NUL, tab, VT and FF have their own codes; DEL (0x7F) is allowed
 #'     and gets none. One per rule line; a byte the parser never reads, such
 #'     as one after a NUL or in a comment, is not reported. \cr
+#'   \code{rule_unencoded_character} \tab warning \tab
+#'     A pattern holds a raw \code{\{}, \code{|} or \code{\}}. RFC 3986 bars
+#'     them from a URI, so a client that encodes one sends \code{\%7B},
+#'     \code{\%7C} or \code{\%7D}, which the matchers do not match: the
+#'     package's Google, Bing and Yandex matchers compare the rule as written,
+#'     so it matches only a URL that carries the raw character. One per rule
+#'     line, naming each byte with its escape. A value shaped like an unfilled
+#'     \code{\{\{name\}\}} or \code{*|NAME|*} placeholder says so, naming the
+#'     first one. \cr
 #'   \code{rule_escaped_unreserved} \tab warning \tab
 #'     A pattern percent-escapes an unreserved character, such as \code{\%7E}
 #'     for \code{~}. Google matches only the escape, never the character,
@@ -323,8 +332,9 @@ validation_unsupported <- c(
 #'     package's Google, Bing and Yandex matchers compare it as written, and
 #'     a URL writes a literal \code{\%} as \code{\%25}, so the rule matches
 #'     only URLs that carry the raw \code{\%}. A value holding a
-#'     \code{\%name\%} placeholder, read as written in the file, gets that
-#'     message with the placeholder named, whatever the hex digits: Google
+#'     \code{\%name\%} or \code{[\% name \%]} placeholder, read as written in
+#'     the file, gets that message with the placeholder named, whatever the
+#'     hex digits: Google
 #'     and Bing upper-case a name led by an escape, so \code{\%date\%} matches
 #'     \code{\%DAte\%} there and \code{\%date\%} on Yandex. A name of only
 #'     two hex digits, as in \code{\%A9\%}, is an escape and no placeholder. A
@@ -9303,6 +9313,18 @@ rule_value_diagnostics <- function(value) {
       message = rule_control_character_message(controls)
     )
   }
+  # ROBO-areyzfoy: RFC 3986 bars `{`, `|` and `}` from a URI, so a client that
+  # encodes one sends its escape, which the matchers do not match. One byte
+  # pass; the placeholder regex runs only when one of the bytes is held.
+  unencoded <- bytes[bytes %in% validation_unencoded_bytes]
+  if (length(unencoded) > 0L) {
+    found[[length(found) + 1L]] <- list(
+      code = "rule_unencoded_character",
+      message = rule_unencoded_character_message(
+        unencoded, rule_unencoded_placeholder(bytes)
+      )
+    )
+  }
   escaped <- rule_escaped_unreserved_diagnostic(value)
   if (!is.null(escaped)) {
     found[[length(found) + 1L]] <- escaped
@@ -9341,6 +9363,54 @@ rule_control_character_message <- function(controls) {
     "3986 bars them from a URL, so crawlers request them percent-encoded; ",
     "Google's matcher compares the pattern as written, so this rule matches ",
     "no URL they send."
+  )
+}
+
+# ROBO-areyzfoy: the raw bytes RFC 3986 bars from a URI that a rule value may
+# hold, `{`, `|` and `}`, in ascending byte order.
+validation_unencoded_bytes <- as.raw(c(0x7b, 0x7c, 0x7d))
+
+# The first unfilled template placeholder in the canonical value: `{{name}}`
+# (inner blanks allowed) or `*|NAME|*`, or NULL. Each alternative starts on
+# its own opening bytes and holds no nested quantifier, so the scan stays
+# linear (ROBO-dbvmxcfw). The `*` of `*|NAME|*` is a wildcard; its `|` is the
+# raw byte the rule holds.
+validation_unencoded_placeholder_pattern <- paste0(
+  "\\{\\{[^{}]*\\}\\}|",
+  "\\*\\|[A-Za-z0-9_]+\\|\\*"
+)
+
+rule_unencoded_placeholder <- function(bytes) {
+  text <- rawToChar(bytes)
+  hit <- regexpr(validation_unencoded_placeholder_pattern, text,
+                 perl = TRUE, useBytes = TRUE)
+  if (hit < 0L) NULL else regmatches(text, hit)
+}
+
+# At most one finding per rule line: each distinct raw byte with its escape,
+# in ascending byte order, as `'{' (%7B)`. `unencoded` holds raw bytes;
+# `placeholder` is rule_unencoded_placeholder()'s hit or NULL. Three bytes are
+# possible, so the ten-item cap of rule_control_character_message() never
+# binds and is not repeated here.
+rule_unencoded_character_message <- function(unencoded, placeholder = NULL) {
+  bytes <- sort(unique(as.integer(unencoded)))
+  chars <- rawToChar(as.raw(bytes), multiple = TRUE)
+  listed <- toString(sprintf("'%s' (%%%02X)", chars, bytes))
+  lead <- if (length(bytes) == 1L) {
+    "Pattern holds the raw character "
+  } else {
+    "Pattern holds raw characters "
+  }
+  paste0(
+    lead, listed, ".",
+    if (!is.null(placeholder)) {
+      paste0(" '", placeholder, "' looks like an unfilled template ",
+             "placeholder, so the rule matches no filled-in value.")
+    },
+    " RFC 3986 bars these characters from a URI, so a client that encodes ",
+    "one sends its %XX escape, which this rule does not match: the package's ",
+    "Google, Bing and Yandex matchers compare the rule as written, so it ",
+    "matches only a URL that carries the raw character."
   )
 }
 
@@ -9619,17 +9689,20 @@ rule_full_url_origin <- function(origin, robots_url, authority = raw(0L)) {
   )
 }
 
-# A `%name%` template placeholder, read on the value as written. A closing
-# `%` followed by two hex digits starts an escape (`/%x%41`), so it closes
-# no placeholder. A name of exactly two hex digits is an escape followed by
-# a stray `%` (`%A9%` in `/caf%C3%A9%`), so it is no placeholder either.
+# A `%name%` or `[% name %]` template placeholder, read on the value as
+# written. A closing `%` followed by two hex digits starts an escape
+# (`/%x%41`), so it closes no placeholder. A name of exactly two hex digits is
+# an escape followed by a stray `%` (`%A9%` in `/caf%C3%A9%`), so it is no
+# placeholder either. The bracket shape (ROBO-areyzfoy) holds no `%` inside,
+# so its scan also ends at the next `%`.
 validation_placeholder_pattern <- paste0(
+  "\\[%[^%]*%\\]|",
   "%(?![0-9A-Fa-f]{2}%)[A-Za-z_][A-Za-z0-9_]*%(?![0-9A-Fa-f]{2})"
 )
 
-# The first `%name%` placeholder in `written` (raw bytes), or NULL. The name
-# cannot cross a `%`, so each try ends at the next `%` and the scan stays
-# linear.
+# The first `%name%` or `[% name %]` placeholder in `written` (raw bytes), or
+# NULL. The name cannot cross a `%`, so each try ends at the next `%` and the
+# scan stays linear.
 rule_written_placeholder <- function(written) {
   text <- rawToChar(written)
   hit <- regexpr(validation_placeholder_pattern, text, perl = TRUE,

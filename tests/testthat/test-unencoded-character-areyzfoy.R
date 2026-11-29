@@ -104,3 +104,119 @@ test_that("ROBO-areyzfoy: under whatwg the path's braces are encoded first", {
     )
   }
 })
+
+# The message's sentences: what a raw character does, and the placeholder.
+uc_rfc <- paste0(
+  " RFC 3986 bars these characters from a URI, so a client that encodes one ",
+  "sends its %XX escape, which this rule does not match: the package's ",
+  "Google, Bing and Yandex matchers compare the rule as written, so it ",
+  "matches only a URL that carries the raw character."
+)
+
+uc_ph <- function(name) {
+  paste0(" '", name, "' looks like an unfilled template placeholder, so the ",
+         "rule matches no filled-in value.")
+}
+
+# The message of each row of the code, for one rule line.
+uc_message <- function(value, type = "Disallow") {
+  d <- uc_rows(value, type)
+  d$message[d$code == "rule_unencoded_character"]
+}
+
+test_that("ROBO-areyzfoy: one row per line, each raw byte with its escape", {
+  expect_identical(
+    uc_message("/a{b"),
+    paste0("Pattern holds the raw character '{' (%7B).", uc_rfc)
+  )
+  expect_identical(
+    uc_message("/a|b"),
+    paste0("Pattern holds the raw character '|' (%7C).", uc_rfc)
+  )
+  # Listed in ascending byte order, whatever order they appear in.
+  expect_identical(
+    uc_message("/a}b|c{"),
+    paste0("Pattern holds raw characters '{' (%7B), '|' (%7C), '}' (%7D).",
+           uc_rfc)
+  )
+  # An encoded byte beside a raw one is not listed.
+  expect_identical(
+    uc_message("/a%7Bb{"),
+    paste0("Pattern holds the raw character '{' (%7B).", uc_rfc)
+  )
+  expect_identical(uc_message("/a{b", "Allow"), uc_message("/a{b"))
+  expect_identical(sum(uc_rows("/a{b|c}")$code == "rule_unencoded_character"),
+                   1L)
+})
+
+test_that("ROBO-areyzfoy: the unfilled placeholder shapes are named", {
+  both <- "Pattern holds raw characters '{' (%7B), '}' (%7D)."
+  expect_identical(
+    uc_message("/p?u={{name}}"),
+    paste0(both, uc_ph("{{name}}"), uc_rfc)
+  )
+  # The inner blanks of `{{ name }}` are part of the placeholder.
+  expect_identical(
+    uc_message("/p?u={{ name }}"),
+    paste0(both, uc_ph("{{ name }}"), uc_rfc)
+  )
+  expect_identical(
+    uc_message("/*|NAME|*"),
+    paste0("Pattern holds the raw character '|' (%7C).", uc_ph("*|NAME|*"),
+           uc_rfc)
+  )
+  # The first placeholder is named; a second is not.
+  expect_identical(
+    uc_message("/a{{x}}b{{y}}"),
+    paste0(both, uc_ph("{{x}}"), uc_rfc)
+  )
+  # Not a placeholder: no close, a single brace, or a name with a space.
+  expect_identical(
+    uc_message("/a{{x"),
+    paste0("Pattern holds the raw character '{' (%7B).", uc_rfc)
+  )
+  expect_identical(
+    uc_message("/a{b}"),
+    paste0(both, uc_rfc)
+  )
+  expect_identical(
+    uc_message("/*|NA ME|*"),
+    paste0("Pattern holds the raw character '|' (%7C).", uc_rfc)
+  )
+})
+
+test_that("ROBO-areyzfoy: a bracket placeholder gets no raw-character row", {
+  # `[% name %]` holds no raw character; rule_invalid_percent_escape names it
+  # (test-invalid-percent-escape-rswdwrnp.R).
+  expect_identical(uc_rows("/[% name %]")$code,
+                   c("rule_inner_whitespace", "rule_invalid_percent_escape"))
+  expect_false("rule_unencoded_character" %in%
+                 uc_rows("/[% name %]")$code)
+})
+
+test_that("ROBO-areyzfoy: a brace past the line buffer is not read", {
+  long <- paste0("User-agent: *\nDisallow: /", strrep("a", 16700L), "{b\n")
+  x <- robots_validate_text(long)$diagnostics
+  expect_true("line_too_long" %in% x$code)
+  expect_false("rule_unencoded_character" %in% x$code)
+})
+
+test_that("ROBO-areyzfoy: invalid UTF-8 and latin1 bytes beside a brace", {
+  # A lone 0xE9 after a brace: the value is read as bytes.
+  x <- robots_validate_text(uc_body(
+    "User-agent: *\nDisallow: /a{", as.raw(0xe9), "\n"
+  ))$diagnostics
+  expect_true(all(c("invalid_utf8", "rule_unencoded_character") %in% x$code))
+  expect_identical(
+    x$message[x$code == "rule_unencoded_character"],
+    paste0("Pattern holds the raw character '{' (%7B).", uc_rfc)
+  )
+  # A latin1-marked body is read as UTF-8, and its brace is still found.
+  latin <- "User-agent: *\nDisallow: /a{b\xe9\n"
+  Encoding(latin) <- "latin1"
+  x <- robots_validate_text(latin)$diagnostics
+  expect_identical(
+    x$message[x$code == "rule_unencoded_character"],
+    paste0("Pattern holds the raw character '{' (%7B).", uc_rfc)
+  )
+})
