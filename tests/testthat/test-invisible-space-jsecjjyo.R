@@ -1475,3 +1475,42 @@ test_that("over the window the `*`-led tail needs a `*` line Google reads", {
   expect_identical(iv_google(body, "ZzBot", "/y"), "allow NA")
   expect_identical(iv_cut(body)$message, none)
 })
+
+# ROBO-vcyuktrf review 3: the plain fallback, too, names the `*` group only
+# where a `User-agent: *` line ends inside the window.
+test_that("over the window the plain fallback needs a `*` line Google reads", {
+  pre <- c("User-agent: Zz.Bot", "Disallow: /x", "")
+  star <- c("User-agent: *", "Disallow: /y")
+  plain <- function(fallback) {
+    paste0(
+      "User-agent value is read as 'Zz' by Google's matcher, which stops at ",
+      "the first character outside letters, '_' and '-'. There the full ",
+      "written value does not match this record, and a crawler whose token ",
+      "is 'Zz' matches it instead. Unless another group names it, a crawler ",
+      "going by the full value ", fallback, " Only Google's parser shortens ",
+      "the value, and Google's crawlers do not go by it, so nothing changes ",
+      "for them; how the named crawler's own parser reads it is unknown."
+    )
+  }
+  none <- plain(paste0("gets no rules from Google's matcher: no ",
+                       "`User-agent: *` line ends inside the first 512,000 ",
+                       "bytes, all Google reads."))
+  # The only `*` group lies past the window: ZzBot gets no rules.
+  body <- iv_pad_to(pre, star, 512010L)
+  expect_gt(nchar(body, "bytes"), 512000L)
+  expect_identical(iv_google(body, "ZzBot", "/y"), "allow NA")
+  row <- iv_cut(body)
+  expect_identical(row$line, 1L)
+  expect_identical(row$message, none)
+  # The `*` line ends by byte 512,000: ZzBot gets the `*` group.
+  body <- iv_pad_to(pre, star, 512000L - 25L)
+  expect_gt(nchar(body, "bytes"), 512000L)
+  expect_identical(iv_google(body, "ZzBot", "/y"), "disallow 5125")
+  expect_identical(iv_cut(body)$message, plain(
+    "gets the `User-agent: *` group from Google's matcher."
+  ))
+  # One byte later the `*` line ends at byte 512,001: not read.
+  body <- iv_pad_to(pre, star, 512000L - 11L)
+  expect_identical(iv_google(body, "ZzBot", "/y"), "allow NA")
+  expect_identical(iv_cut(body)$message, none)
+})

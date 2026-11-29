@@ -3403,7 +3403,7 @@ validation_google_tokens <- function() {
 # ai_training_rows(). The message names the token Google's matcher reads
 # (ASCII; `raw_text` carries the value) and states the effect: the written
 # value no longer matches its record there, so a crawler going by it gets
-# another group naming it, else `*`, else no rules (`has_global` says which;
+# another group naming it, else `*`, else no rules (`global_read` says which;
 # in a group in `global_groups` it still gets that group, except Google's
 # crawlers that ignore `*` and that no line of the group reads).
 # Only Google's parser cuts, and a Google crawler goes only by its own
@@ -3421,7 +3421,8 @@ validation_google_tokens <- function() {
 # 512,000 bytes, so a User-agent line may lie past what Google reads; the
 # rows then count no other line as reaching or taking a crawler.
 # `global_read`: a `User-agent: *` line ends inside what Google reads, so the
-# `*`-led tail may send a crawler no group names to the `*` group.
+# fallback and the `*`-led tail may send a crawler no group names to the `*`
+# group.
 user_agent_cut_rows <- function(agents, has_global, global_groups,
                                 over_window = FALSE,
                                 global_read = has_global) {
@@ -3458,9 +3459,15 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
            "reads a product token only from a leading run of letters, '_' ",
            "and '-', so there this line matches no crawler.")
   )
-  fallback <- if (has_global) {
+  # Past Google's 512,000 bytes a `*` group is not read, so it takes no
+  # crawler (`global_read`), though the file has one (`has_global`).
+  fallback <- if (global_read) {
     paste0("Unless another group names it, a crawler going by the full ",
            "value gets the `User-agent: *` group from Google's matcher.")
+  } else if (has_global) {
+    paste0("Unless another group names it, a crawler going by the full ",
+           "value gets no rules from Google's matcher: no `User-agent: *` ",
+           "line ends inside the first 512,000 bytes, all Google reads.")
   } else {
     paste0("Unless another group names it, a crawler going by the full ",
            "value gets no rules from Google's matcher: the file has no ",
