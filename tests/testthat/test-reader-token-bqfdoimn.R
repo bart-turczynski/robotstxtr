@@ -757,6 +757,155 @@ test_that("N1 is set on chatgpt rows the status cell leaves undecided", {
   expect_identical(r$group_note, spec_note("N1"))
 })
 
+# ---- The deciding case's tier (ROBO-wnctbqcu) -------------------------------
+
+# Synthetic bodies, one per deciding case of the measured tokens. `window`
+# names OAI-AdsBot only past Google's 512,000-byte window, which the
+# matcher never reads.
+deciding_bodies <- list(
+  sibling = "User-agent: ClaudeBot\nDisallow: /\n",
+  own_star = paste0(
+    "User-agent: Claude-User\nDisallow: /a\n\n",
+    "User-agent: *\nDisallow: /b\n"
+  ),
+  star = "User-agent: *\nDisallow: /b\n",
+  own = "User-agent: Claude-User\nDisallow: /a\n",
+  empty = "",
+  bom = "\xef\xbb\xbfUser-agent: ClaudeBot\nDisallow: /\n",
+  oai = "User-agent: OAI-SearchBot\nDisallow: /\n",
+  stacked = "User-agent: ChatGPT-User\nUser-agent: OAI-SearchBot\nDisallow: /\n",
+  oai_star = "User-agent: OAI-SearchBot\nDisallow: /a\n\nUser-agent: *\nDisallow: /\n",
+  oai_gptbot = "User-agent: OAI-SearchBot\nDisallow: /a\n\nUser-agent: GPTBot\nDisallow: /\n",
+  oai_ads = "User-agent: OAI-SearchBot\nDisallow: /a\n\nUser-agent: OAI-AdsBot\nDisallow: /\n",
+  chatgpt_own = "User-agent: ChatGPT-User\nDisallow: /\n",
+  star_all = "User-agent: *\nDisallow: /\n",
+  gptbot = "User-agent: GPTBot\nDisallow: /\n",
+  measured_trio = paste0(
+    "User-agent: ChatGPT-User\nDisallow: /\n\nUser-agent: GPTBot\n",
+    "Disallow: /\n\nUser-agent: *\nDisallow: /\n"
+  ),
+  ads = "User-agent: OAI-AdsBot\nDisallow: /\n",
+  agent = "User-agent: ChatGPT-Agent\nDisallow: /\n",
+  window = paste0(
+    "User-agent: *\nDisallow: /a\n", strrep("# pad\n", 100000L),
+    "User-agent: OAI-AdsBot\nDisallow: /\n"
+  )
+)
+Encoding(deciding_bodies$bom) <- "UTF-8"
+
+# One row per case: the reader, its token ("" for the reader's default),
+# the body, the path, and the decision, group and tier it gives.
+# nolint start: line_length_linter.
+deciding_cases <- utils::read.csv(text = paste(
+  "reader,token,body,path,decision,group,tier",
+  "claude,,sibling,/x,allow,*,observed",
+  "claude,,own_star,/b,allow,Claude-User,observed",
+  "claude,,own_star,/a,disallow,Claude-User,observed",
+  "claude,,star,/b,disallow,*,observed",
+  "claude,,own,/c,allow,Claude-User,observed",
+  "claude,,own,/a,disallow,Claude-User,observed",
+  "claude,,empty,/x,allow,*,observed",
+  "claude,,bom,/x,allow,*,observed",
+  "claude,claude-user,sibling,/x,allow,*,observed",
+  "claude,ClaudeBot,sibling,/x,disallow,ClaudeBot,assumed",
+  "claude,ClaudeBot,own_star,/b,disallow,*,assumed",
+  "claude,RandomBot,sibling,/x,allow,*,application_choice",
+  "claude,RandomBot,own_star,/b,disallow,*,application_choice",
+  "chatgpt,,oai,/x,disallow,OAI-SearchBot,observed",
+  "chatgpt,,stacked,/x,disallow,OAI-SearchBot,observed",
+  "chatgpt,,oai_star,/x,allow,OAI-SearchBot,observed",
+  "chatgpt,,oai_gptbot,/x,allow,OAI-SearchBot,observed",
+  "chatgpt,,oai_ads,/x,allow,OAI-SearchBot,observed",
+  "chatgpt,,chatgpt_own,/x,allow,NA,observed",
+  "chatgpt,,star_all,/x,allow,NA,observed",
+  "chatgpt,,gptbot,/x,allow,NA,observed",
+  "chatgpt,,measured_trio,/x,allow,NA,observed",
+  "chatgpt,,empty,/x,allow,NA,observed",
+  "chatgpt,,window,/x,allow,NA,observed",
+  "chatgpt,,ads,/x,allow,NA,observed",
+  "chatgpt,,agent,/x,allow,NA,observed",
+  "chatgpt,GPTBot,ads,/x,allow,*,application_choice",
+  "google,Claude-User,sibling,/x,allow,*,documented",
+  "google,ChatGPT-User,ads,/x,allow,*,documented",
+  sep = "\n"
+), colClasses = "character", na.strings = character())
+# nolint end
+
+# The notes each case's row carries.
+deciding_notes <- function(e) {
+  if (e$reader == "google") {
+    return(NA_character_)
+  }
+  token <- if (e$token == "") {
+    agent_preset_measured_token_v1(e$reader)
+  } else {
+    e$token
+  }
+  ids <- switch(
+    ascii_lower(token),
+    `chatgpt-user` = "N1",
+    `claude-user` = character(),
+    claudebot = c("N2", "N5"),
+    "N5"
+  )
+  spec_note(ids, e$reader)
+}
+
+deciding_row <- function(e) {
+  url <- paste0("https://example.com", e$path)
+  body <- deciding_bodies[[e$body]]
+  if (e$token == "") {
+    robots_evaluate_text_v1(body, url, reader = e$reader)$results
+  } else {
+    robots_evaluate_text_v1(body, url, e$token, reader = e$reader)$results
+  }
+}
+
+test_that("each deciding case of a measured token carries its own tier", {
+  for (k in seq_len(nrow(deciding_cases))) {
+    e <- deciding_cases[k, ]
+    info <- paste(e$reader, e$token, e$body, e$path)
+    r <- deciding_row(e)
+    expect_identical(r$matcher_status, "evaluated", info = info)
+    expect_identical(r$url_decision, e$decision, info = info)
+    expect_identical(
+      r$group_token, if (e$group == "NA") NA_character_ else e$group,
+      info = info
+    )
+    expect_identical(r$group_selection_provenance, e$tier, info = info)
+    expect_identical(r$group_note, deciding_notes(e), info = info)
+  }
+})
+
+test_that("the tier of a NUL or invalid UTF-8 group line follows the parse", {
+  nul <- c(charToRaw("User-agent: ClaudeBot"), as.raw(0L),
+           charToRaw("x\nDisallow: /\n"))
+  bad <- c(charToRaw("User-agent: Claude"), as.raw(0xffL),
+           charToRaw("Bot\nDisallow: /\n"))
+  for (body in list(nul, bad)) {
+    r <- robots_evaluate_text_v1(body, "https://example.com/x",
+                                 reader = "claude")$results
+    expect_identical(r$url_decision, "allow")
+    expect_identical(r$group_token, "*")
+    expect_identical(r$group_selection_provenance, "observed")
+    expect_true(is.na(r$group_note))
+  }
+})
+
+test_that("a claude size refusal keeps the pair's tier", {
+  head <- "User-agent: ClaudeBot\nDisallow: /\n"
+  body <- paste0(head, strrep("#", 500001L - nchar(head, type = "bytes")))
+  r <- withCallingHandlers(
+    robots_evaluate_text_v1(body, "https://example.com/x",
+                            reader = "claude")$results,
+    robotstxtr_claude_host_refused = function(w) invokeRestart("muffleWarning")
+  )
+  expect_identical(r$policy_action, "disallow_all")
+  expect_identical(r$matcher_status, "not_needed")
+  expect_identical(r$group_selection_provenance, "observed")
+  expect_true(is.na(r$group_note))
+})
+
 # ---- The notes: exact strings and join order (4.3) --------------------------
 
 test_that("each note is its exact string and splits back on \"; \"", {
