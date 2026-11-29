@@ -13,6 +13,7 @@
 * Validator: the `body_truncated` row of a body cut at `max_bytes` names, in plain words, each check not run on it, and no longer says its lines were validated (ROBO-mgwiemtw).
 * `robots_validate_text()` takes time linear in the number of distinct crawlers on wildcard and empty-`Disallow` checks (ROBO-hmpzayxr).
 * `robots_validate_text()` checks many `Sitemap` lines faster: one URL parse per file (ROBO-qjynmmzw).
+* Validator: `invalid_sitemap_url` also flags a Sitemap URL with an empty authority, such as `https:///s.xml` (RFC 3986 §3.2) (ROBO-lrzrdsrx).
 * Validator: `accepted_directive_prefix` also flags a key Google reads as User-agent by prefix (`User-agents: *`); prefix rows no longer say Bing and Yandex ignore the key (ROBO-lgoehhhq).
 * Validator: `user_agent_cut` and `unknown_directive` name a non-ASCII or zero-width space in a User-agent value or before a key and say what Google reads; a cut `*`-led value says it is not `*` (ROBO-jsecjjyo).
 * Validator: new `directive_in_value` warning for a value holding a second directive (`User-agent: * Disallow: /private/`, `ExampleBotAllow: /`), naming the rule Google loses (ROBO-bkzqgvai).

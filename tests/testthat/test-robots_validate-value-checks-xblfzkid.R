@@ -34,14 +34,13 @@ test_that("a sitemap value without a scheme is invalid_sitemap_url", {
 })
 
 # ROBO-lrzrdsrx: an empty authority. rurl reads "https:///s.xml" with the host
-# "s.xml", so today no row is drawn. The first loop states that wrong reading;
-# the next commit flips it to invalid_sitemap_url.
-test_that("a sitemap value with an empty authority draws no row yet", {
+# "s.xml", so the byte precheck has to flag it.
+test_that("a sitemap value with an empty authority is invalid_sitemap_url", {
   for (line in c(
     "Sitemap: https:///s.xml", "Sitemap: http:///s.xml",
     "Sitemap: ftp:///s.xml", "Sitemap: HTTPS:///S.xml"
   )) {
-    expect_identical(nrow(vc_validate(line)$diagnostics), 0L, label = line)
+    expect_value_codes(line, "invalid_sitemap_url", "sitemap")
   }
   # rurl already rejects these (no host), and they stay so.
   expect_value_codes("Sitemap: https:///", "invalid_sitemap_url", "sitemap")

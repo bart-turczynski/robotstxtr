@@ -10615,7 +10615,9 @@ sitemap_parse_verdict <- function(scheme, parsed_scheme, host) {
 
 # The byte checks of a Sitemap value that need no URL parse, as
 # list(found, scheme): `found` is the finding they settle, and `scheme` the
-# lower-case scheme of a value that passes them all and goes on to rurl.
+# lower-case scheme of a value that passes them all and goes on to rurl. The
+# authority check is one of them: rurl takes the host of "https:///s.xml" from
+# the path.
 sitemap_value_precheck <- function(value) {
   invalid <- list(found = sitemap_invalid_url(), scheme = NULL)
   if (!grepl("^[A-Za-z][A-Za-z0-9+.-]*:", value, useBytes = TRUE)) {
@@ -10646,6 +10648,14 @@ sitemap_value_precheck <- function(value) {
   # more lenient rurl must not let one pass.
   if (length(bytes) < colon + 2L ||
         !identical(bytes[colon + 1:2], charToRaw("//"))) {
+    return(invalid)
+  }
+  # The authority is not empty (RFC 3986 section 3.2): a '/' or '?' right after
+  # "//", or the end of the value, leaves none. rurl reads the host of
+  # "https:///s.xml" from the path, so only this byte check flags it
+  # (ROBO-lrzrdsrx).
+  if (length(bytes) < colon + 3L ||
+        bytes[[colon + 3L]] %in% charToRaw("/?")) {
     return(invalid)
   }
   list(found = NULL, scheme = scheme)

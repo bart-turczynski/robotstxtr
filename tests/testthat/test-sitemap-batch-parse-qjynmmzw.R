@@ -75,14 +75,14 @@ test_that("the Sitemap rows of the edge body are pinned", {
   d <- expect_no_warning(
     robots_validate_text(qj_body(qj_edge_values()))$diagnostics
   )
-  # rurl reads "https:///s.xml" (lines 9 and 48) with host "s.xml", so it
-  # draws no row: today's reading, pinned as it is.
+  # "https:///s.xml" (lines 9 and 48) has an empty authority, so the byte
+  # precheck flags it (ROBO-lrzrdsrx).
   expect_identical(
     paste0(d$code, "@", d$line),
     c("nul_byte@26", "nul_byte@31", "invalid_utf8@25", "invalid_utf8@32",
       "accepted_missing_colon@3", "invalid_sitemap_url@3",
-      "invalid_sitemap_url@10", "invalid_sitemap_url@15",
-      "invalid_sitemap_url@16",
+      "invalid_sitemap_url@9", "invalid_sitemap_url@10",
+      "invalid_sitemap_url@15", "invalid_sitemap_url@16",
       "invalid_sitemap_url@18", "invalid_sitemap_url@19",
       "invalid_sitemap_url@20", "invalid_sitemap_url@21",
       "unsupported_sitemap_scheme@22", "unsupported_sitemap_scheme@23",
@@ -93,10 +93,11 @@ test_that("the Sitemap rows of the edge body are pinned", {
       "invalid_sitemap_url@36", "invalid_sitemap_url@37",
       "invalid_sitemap_url@38", "invalid_sitemap_url@39",
       "invalid_sitemap_url@41", "invalid_sitemap_url@42",
-      "invalid_sitemap_url@47", "rule_slash_split@1")
+      "invalid_sitemap_url@47", "invalid_sitemap_url@48",
+      "rule_slash_split@1")
   )
   expect_identical(seam_digest(d, qj_frame_extra(d)),
-                   "7df409dc14bacb12311d756adb4f1ec5")
+                   "8754119f71af3e5053f190bd9ddbe696")
 })
 
 test_that("each value keeps its own row in any order and with repeats", {
