@@ -1963,6 +1963,24 @@ native_text_as_written <- function(info = l10n_info()) {
     codeset %in% c("US-ASCII", "ANSI_X3.4-1968", "ASCII")
 }
 
+# A URL for a cpp11 extractor boundary, which translates its string to UTF-8
+# (ROBO-eaeawkwc). An unmarked ("unknown") URL is marked UTF-8 when
+# native_text_as_written() holds, so its bytes cross as written, as an
+# unmarked robots.txt body's do (text_body_bytes_v1()); under LC_CTYPE C the
+# translation would otherwise escape each non-ASCII byte as "<xx>". Any other
+# URL is returned unchanged: one marked latin1, or unmarked in an 8-bit native
+# locale, is still converted by the boundary, and one marked "bytes" still
+# raises its translation error there.
+url_native_as_utf8_v1 <- function(url, info = l10n_info()) {
+  url <- as.character(url)
+  if (!native_text_as_written(info)) {
+    return(url)
+  }
+  unmarked <- !is.na(url) & Encoding(url) == "unknown"
+  Encoding(url[unmarked]) <- "UTF-8"
+  url
+}
+
 matcher_string_v1 <- function(body) {
   decode_matcher_body(body)
 }

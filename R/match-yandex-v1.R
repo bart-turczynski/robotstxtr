@@ -67,6 +67,13 @@ yandex_map_native_v1 <- function(native, url_decision) {
   )
 }
 
+# The YI4a request-target extractor for one URL, as match_yandex_v1() calls
+# it. An unmarked URL crosses the cpp11 boundary as its bytes in a UTF-8 or C
+# locale (url_native_as_utf8_v1(), ROBO-eaeawkwc).
+yandex_extract_request_target <- function(url) {
+  robotstxtr_extract_request_target_(url_native_as_utf8_v1(url))
+}
+
 #' Map checked Yandex native results onto the host per-row result shape
 #'
 #' Package-private engine-aware adapter (YI4c), registered for the `yandex`
@@ -99,7 +106,7 @@ match_yandex_v1 <- function(bodies, urls, product_tokens) {
   run_batch_matcher_v1(
     bodies, urls, product_tokens,
     bodies_class = "robotstxtr_invalid_yandex_bodies",
-    extract_target = robotstxtr_extract_request_target_,
+    extract_target = yandex_extract_request_target,
     native_eval = yandex_evaluate_checked_batch,
     map_status = yandex_map_native_v1,
     native_columns = "native_evaluation_status"

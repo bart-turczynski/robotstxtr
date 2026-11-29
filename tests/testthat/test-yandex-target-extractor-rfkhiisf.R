@@ -9,8 +9,12 @@
 # via charToRaw() so a locale- or platform-dependent re-encoding of literal
 # Unicode would fail the test rather than pass silently.
 
-# Force the UTF-8 native boundary the same way the facade does, so the C++ side
-# receives the exact bytes regardless of the session locale.
+# Keep each non-ASCII literal marked UTF-8 before the native boundary, so the
+# C++ side receives its exact bytes. A non-ASCII literal parsed from this
+# UTF-8 source file is already marked UTF-8, which enc2utf8() keeps; an
+# unmarked string it would re-encode as native text. This is not what the adapter does: match_yandex_v1() calls
+# yandex_extract_request_target(), which marks an unmarked URL UTF-8 in a
+# UTF-8 or C locale (ROBO-eaeawkwc).
 utf8 <- function(x) enc2utf8(x)
 
 # Compare the extracted target's raw bytes to an expected literal's raw bytes.

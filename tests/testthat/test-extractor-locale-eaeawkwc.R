@@ -41,9 +41,10 @@ el_body <- function() {
   ))
 }
 el_target <- as.raw(c(0x2f, 0x63, 0x61, 0x66, 0xc3, 0xa9))
-el_escaped <- charToRaw("/caf<c3><a9>")
 
 el_bing <- function(url) charToRaw(bing_extract_request_target(url))
+# The Yandex extractor as match_yandex_v1() calls it.
+el_yandex <- function(url) charToRaw(yandex_extract_request_target(url))
 
 el_decision <- function(backend) {
   token <- switch(backend, bing = "bingbot", yandex = "Yandex")
@@ -60,26 +61,53 @@ test_that("the reproduction URL is unmarked", {
 test_that("a UTF-8 locale hands both extractors the URL's bytes", {
   el_with_ctype(el_utf8_locales, {
     expect_identical(el_bing(el_url()), el_target)
-    expect_identical(
-      charToRaw(robotstxtr_extract_request_target_(el_url())), el_target
-    )
+    expect_identical(el_yandex(el_url()), el_target)
     expect_identical(el_decision("bing"), "disallow")
     expect_identical(el_decision("yandex"), "disallow")
   })
 })
 
-# BUG (ROBO-eaeawkwc): these state the wrong behavior, so the fix flips them.
-test_that("BUG: under C the Bing extractor sees escape text", {
+test_that("under C the Bing extractor sees the URL's bytes", {
   el_with_ctype("C", {
-    expect_identical(el_bing(el_url()), el_escaped)
+    expect_identical(el_bing(el_url()), el_target)
   })
 })
 
-test_that("BUG: under C Bing and Yandex allow the disallowed path", {
+test_that("under C the Yandex extractor sees the URL's bytes", {
   el_with_ctype("C", {
-    expect_identical(el_decision("bing"), "allow")
-    expect_identical(el_decision("yandex"), "allow")
+    expect_identical(el_yandex(el_url()), el_target)
   })
+})
+
+test_that("under C Bing and Yandex disallow the path, as in UTF-8", {
+  el_with_ctype("C", {
+    expect_identical(el_decision("bing"), "disallow")
+    expect_identical(el_decision("yandex"), "disallow")
+  })
+})
+
+test_that("match_yandex_v1() reads an unmarked URL's bytes under C", {
+  in_c <- el_with_ctype(
+    "C", match_yandex_v1(list(charToRaw(el_body())), el_url(), "Yandex")
+  )
+  in_utf8 <- el_with_ctype(
+    el_utf8_locales,
+    match_yandex_v1(list(charToRaw(el_body())), el_url(), "Yandex")
+  )
+  expect_identical(in_c$url_decision, "disallow")
+  expect_identical(in_c, in_utf8)
+})
+
+test_that("unmarked invalid UTF-8 reaches both extractors as its bytes", {
+  url <- rawToChar(c(charToRaw("https://example.com/a"), as.raw(0xff)))
+  expect_identical(Encoding(url), "unknown")
+  want <- as.raw(c(0x2f, 0x61, 0xff))
+  for (locales in list("C", el_utf8_locales)) {
+    el_with_ctype(locales, {
+      expect_identical(el_bing(url), want)
+      expect_identical(el_yandex(url), want)
+    })
+  }
 })
 
 test_that("an ASCII URL is unchanged in every locale", {
@@ -87,10 +115,7 @@ test_that("an ASCII URL is unchanged in every locale", {
   for (locales in list("C", el_utf8_locales)) {
     el_with_ctype(locales, {
       expect_identical(el_bing(url), charToRaw("/caf%C3%A9?q=1"))
-      expect_identical(
-        charToRaw(robotstxtr_extract_request_target_(url)),
-        charToRaw("/caf%C3%A9?q=1")
-      )
+      expect_identical(el_yandex(url), charToRaw("/caf%C3%A9?q=1"))
     })
   }
 })
@@ -100,9 +125,7 @@ test_that("a URL marked latin1 is still converted to UTF-8 under C", {
   Encoding(url) <- "latin1"
   el_with_ctype("C", {
     expect_identical(el_bing(url), el_target)
-    expect_identical(
-      charToRaw(robotstxtr_extract_request_target_(url)), el_target
-    )
+    expect_identical(el_yandex(url), el_target)
   })
 })
 
@@ -111,6 +134,7 @@ test_that("a URL marked UTF-8 keeps its bytes under C", {
   Encoding(url) <- "UTF-8"
   el_with_ctype("C", {
     expect_identical(el_bing(url), el_target)
+    expect_identical(el_yandex(url), el_target)
   })
 })
 
@@ -119,16 +143,67 @@ test_that("a bytes-marked URL still raises the translation error", {
   Encoding(url) <- "bytes"
   el_with_ctype("C", {
     expect_error(bing_extract_request_target(url))
+    expect_error(yandex_extract_request_target(url))
   })
 })
 
 test_that("an empty or NA URL still gives no target bytes", {
   el_with_ctype("C", {
     for (url in c("", NA_character_)) {
-      expect_identical(
-        matcher_target_bytes_v1(url, bing_extract_request_target), raw(0)
-      )
+      for (extract in list(bing_extract_request_target,
+                           yandex_extract_request_target)) {
+        expect_identical(matcher_target_bytes_v1(url, extract), raw(0))
+      }
     }
+  })
+})
+
+# In an 8-bit native locale an unmarked URL is native text, so the boundary
+# still converts it: the helper leaves it unmarked. The stand-ins run
+# everywhere, including the fleet image, which installs no 8-bit locale.
+test_that("the helper re-marks unmarked URLs only for UTF-8 or ASCII", {
+  as_utf8 <- url_native_as_utf8_v1
+  for (info in list(list(`UTF-8` = TRUE, codeset = "UTF-8"),
+                    list(`UTF-8` = FALSE, codeset = "ANSI_X3.4-1968"))) {
+    expect_identical(Encoding(as_utf8(el_url(), info)), "UTF-8")
+  }
+  for (codeset in c("ISO-8859-1", "ISO8859-15")) {
+    info <- list(`UTF-8` = FALSE, codeset = codeset)
+    expect_identical(Encoding(as_utf8(el_url(), info)), "unknown")
+  }
+  latin1 <- rawToChar(c(charToRaw("https://example.com/caf"), as.raw(0xe9)))
+  Encoding(latin1) <- "latin1"
+  bytes <- latin1
+  Encoding(bytes) <- "bytes"
+  utf8_info <- list(`UTF-8` = TRUE, codeset = "UTF-8")
+  expect_identical(Encoding(as_utf8(latin1, utf8_info)), "latin1")
+  expect_identical(Encoding(as_utf8(bytes, utf8_info)), "bytes")
+  expect_identical(
+    as_utf8(c("https://example.com/", NA), utf8_info),
+    c("https://example.com/", NA)
+  )
+})
+
+# The extractors in a real 8-bit locale. The fleet image installs none, so
+# this skips there with one reason that .fleet-ci.yml allows.
+el_with_8bit_ctype <- function(code) {
+  old <- Sys.getlocale("LC_CTYPE")
+  on.exit(Sys.setlocale("LC_CTYPE", old), add = TRUE)
+  for (locale in c("en_US.ISO8859-1", "en_US.ISO-8859-1", "en_US.iso88591")) {
+    set <- suppressWarnings(Sys.setlocale("LC_CTYPE", locale))
+    if (identical(set, locale)) {
+      return(force(code))
+    }
+  }
+  skip("no 8-bit native locale installed")
+}
+
+test_that("an unmarked URL in an 8-bit locale is converted as native text", {
+  el_with_8bit_ctype({
+    url <- rawToChar(c(charToRaw("https://example.com/caf"), as.raw(0xe9)))
+    expect_identical(Encoding(url), "unknown")
+    expect_identical(el_bing(url), el_target)
+    expect_identical(el_yandex(url), el_target)
   })
 })
 
