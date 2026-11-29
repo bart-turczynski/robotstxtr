@@ -203,7 +203,11 @@ The steps, under `p`:
    - Every `%HH` the steps keep is written with uppercase hex, and an escape in the input compares
      without regard to the case of its hex digits. RFC 3986 §2.1, which defines the
      percent-encoding §2.2.2 cites: "The uppercase hexadecimal digits 'A' through 'F' are
-     equivalent to the lowercase digits 'a' through 'f', respectively." That is fixed (4.7).
+     equivalent to the lowercase digits 'a' through 'f', respectively." That sentence is about the
+     hex digits of the encoding, not scoped to URIs, and §2.2.2 applies that encoding to "robots.txt
+     paths" as well as the URI ("percent-encoded as defined by [RFC3986]"), so it reaches rules.
+     The next sentence's equivalence of two URIs is not relied on, since a rule is not a URI. That
+     is fixed (4.7).
 4. **Match.** A rule matches when its canonical pattern matches the canonical target from the
    target's first octet: "The matching MUST start with the first octet of the path." A literal
    compares octet for octet. `*` matches any run of octets, including `/`. `$` asserts the end of
@@ -248,16 +252,16 @@ Each entry gives its own reason for `p`, so this file stands alone. Many of the 
 with an independent reading of the RFC (a Codex consult, 2026-11-29), which section 6 audits
 claim by claim. This spec departs from that reading in four places. It keeps the literal "matches
 everything" reading of an empty pattern in `C`; that reading proposed "no restriction" too, but
-did not list the literal reading. It strips a leading BOM, after RFC 3629 §6 (D1). It compares
-reserved octets as written, where that reading had none of its own (D5). And it makes hex case a
-fixed point, after RFC 3986 §2.1 (D6).
+did not list the literal reading. It ignores a leading BOM as a signature, after RFC 3629 §6
+(D1). It compares reserved octets as written, where that reading had none of its own (D5). And it
+makes hex case a fixed point, after RFC 3986 §2.1 (D6).
 
 Summary, in register order:
 
 | Id | Point | Keyword | Readings in `C` | In `R` | `p` |
 | --- | --- | --- | --- | --- | --- |
 | `encoding` | a body that is not UTF-8 | MAY | 4 | 4 | no bridge; skip invalid lines |
-| `bom` | a U+FEFF at byte 0 | SHOULD (RFC 3629 §6) | 2 | 1 | strip it |
+| `bom` | a U+FEFF at byte 0 | SHOULD and MAY (RFC 3629 §6) | 2 | 2 | ignore it as a signature |
 | `nul` | NUL octets | silent | 3 | 3 | the line is malformed |
 | `final_line` | a last line with no line end | silent | 2 | 2 | read it |
 | `pattern_ws` | a space, tab or control inside a pattern | silent | 3 | 3 | skip the line |
@@ -320,31 +324,39 @@ group or rule exists.
   interpreted as a signature." And: "When a protocol does NOT forbid use of U+FEFF as a signature
   for a certain protocol element, then implementations SHOULD be prepared to handle a signature
   in that element and react appropriately: using the signature to identify the character encoding
-  as necessary and stripping or ignoring the signature as appropriate." RFC 9309 forbids no
-  signature.
-- Keyword. SHOULD, through RFC 3629, for a U+FEFF at byte 0. MUST for any other U+FEFF.
-- Readings in `C`. `strip` (p): `EF BB BF` at byte 0 is a signature and is stripped before line
-  splitting. `keep`: it stays as text, so the first line's key is not a known one and the line is
-  skipped.
+  as necessary and stripping or ignoring the signature as appropriate." And: "U+FEFF in the first
+  position of a stream MAY be interpreted as a zero-width non-breaking space, and is not always a
+  signature." RFC 9309 forbids no signature.
+- Keyword. SHOULD (handle a signature) and MAY (read it as a no-break space), through RFC 3629,
+  for a U+FEFF at byte 0. MUST for any other U+FEFF.
+- Readings in `C`. `ignore` (p): `EF BB BF` at byte 0 is a signature and is ignored. RFC 3629 §6
+  prefers ignoring to stripping: "It is therefore RECOMMENDED to avoid stripping an initial U+FEFF
+  interpreted as a signature without a good reason, to ignore it instead of stripping it when
+  appropriate (such as for display) and to strip it only when really necessary." For parsing the
+  two are one reading: ignoring the signature and stripping it give the same lines. `keep`: it
+  stays as text, so the first line's key is not a known one and the line is skipped.
 - Excluded. Reading any other U+FEFF as a signature, such as stripping one at the start of a later
   line. RFC 3629's MUST makes it a zero-width no-break space, a character of its line, so a line
   it starts has an unknown key and is skipped under every reading (4.7, other malformed lines).
-- In `R`. `strip`. `keep` reads the signature as text, which does not "handle" it as the SHOULD
-  asks.
-- `p`. `strip`. Reason: the SHOULD. Google strips a leading BOM too.
+- In `R`. Both. `ignore` follows the SHOULD; `keep` takes the MAY, which lets the initial U+FEFF be
+  read as text, so it departs from no SHOULD.
+- `p`. `ignore`. Reason: it handles the signature as the SHOULD asks, and it is Google's behavior,
+  which strips a leading BOM (the same parse).
 - Another view, not taken. A reader could hold that RFC 9309 forbids a signature, since its ABNF
   has no place for one and RFC 3629 §6 says "A protocol SHOULD forbid use of U+FEFF as a
   signature for those textual protocol elements that the protocol mandates to be always UTF-8".
   Then "any initial U+FEFF in that protocol element MUST be interpreted as a "ZERO WIDTH NO-BREAK
   SPACE"", and `keep` would be the only reading. This spec does not take that view. RFC 3629's
   word is "forbid", and RFC 9309 states no ban. A grammar that lists no signature is not a ban,
-  or every protocol with an ABNF would forbid one. And robots.txt travels over HTTP, which RFC 3629
-  lists among "other protocols that do not guarantee proper identification of character encoding
-  (such as HTTP)". D1 asks the maintainer to confirm.
+  or every protocol with an ABNF would forbid one. That bullet is robots.txt's case: §2.3 mandates
+  UTF-8, so RFC 3629 advises RFC 9309 to forbid the signature. It points toward `keep`, not away
+  from it, and the HTTP case of RFC 3629's third bullet does not apply to an element whose encoding
+  is mandated. But the advice binds the protocol's authors, who did not follow it, not a reader of
+  the file. D1 asks the maintainer to choose.
 - Trigger. The body, after the `encoding` reading's decoding, starts with `EF BB BF`.
 - Isolating body. `EF BB BF` `User-agent: *` LF `Disallow: /a` LF, URL `/a`: `p` disallows; `keep`
   allows, since the rule is then outside any group (`pre_group_rule`). So `/a` is disallowed,
-  `recommended`.
+  `choice`.
 - Note. In `EF BB BF EF BB BF User-agent: *`, only the first U+FEFF is at byte 0. The second is a
   no-break space under every reading, so the line is skipped either way.
 
@@ -515,7 +527,9 @@ exists". That is fixed.
   of the cut line is a cutoff of its own: `Disallow: /abcdef` cut after `/a` is the rule `/a`.
 - `p`. 512,000 bytes, cut line dropped: a line is read when its line end lies within the first
   512,000 bytes, or the body ends within them. Reason: the smallest limit the MUST allows, and no
-  partial rule.
+  partial rule. A line whose content ends at byte 512,000 and whose LF is byte 512,001 is dropped
+  too: the ABNF ends every rule in `EOL`, so the line is not whole within the window, and keeping
+  it (Google's reading) is the cut line kept, a reading in `R` that the basis already counts.
 - Trigger. The body is longer than 512,000 bytes.
 - Computation. Exact, or conservative. Exact: every cutoff from 512,000 to `L`, with the cut line
   both dropped and kept, under every combination of the other closed points (2.4), each a full
@@ -525,8 +539,14 @@ exists". That is fixed.
   Conservative: when the code does not enumerate every cutoff, a triggered row is `choice`, with
   `parse_limit` in `rfc9309_basis_points`. That can understate the basis, never overstate it.
 - A cut fetched body. When a fetch stored at least 512,000 bytes and cut the rest, the bytes past
-  the cut are unknown, and any of them could hold a rule that changes the answer. Such a row is
-  decided under `p` on the stored bytes, and its basis is `choice`, with `parse_limit` listed.
+  the cut are unknown, and any of them could hold a rule that changes the answer. The adapter
+  cannot see the cut: `evaluate_rows_v1()` hands it `readable_body()`'s output, the stored bytes
+  up to their last line end, and `callable(bodies, urls, product_tokens)` carries no cut flag. So
+  a cut of exactly 512,000 bytes arrives shorter than the limit, and `parse_limit`'s trigger is
+  false. The evaluator's own `body_cut` flag therefore forces the basis: on a row whose body was
+  cut, `rfc9309_basis` is `choice` and `rfc9309_basis_points` includes `parse_limit`, whatever
+  the adapter computed. The row is decided under `p` on that readable body, so the cut's partial last
+  line is never read, under `p` or any other reading.
 - Isolating body. 512,000 bytes of comment lines, then `User-agent: *` LF `Disallow: /a` LF, URL
   `/a`: `p` allows; a larger limit disallows.
 - Output. `matcher_input_bytes` counts the bytes read under `p`. `matcher_body_truncated` is `TRUE`
@@ -656,8 +676,11 @@ exists". That is fixed.
   without changing what the rule's literals mean (3.2's three examples). It follows RFC 3986's
   equivalence for reserved octets, and it is how Google's matcher reads them.
 - Trigger. The target has a query; or a rule or the target holds an escaped reserved octet; or a
-  rule holds a raw reserved octet other than `/`, `*` and `$`. The trigger covers specificity
-  too: under `figure4_data` a raw `;` is counted as the three octets of `%3B`.
+  rule, or the target's path, holds a raw reserved octet other than `/`, `*` and `$`. The trigger
+  covers specificity too: under `figure4_data` a raw `;` is counted as the three octets of `%3B`.
+  A raw reserved octet in the target alone is enough: under `figure4_data` the target `/a:b` is
+  `/a%3Ab`, and with `star_unit = octet` the rule `/a*3Ab` matches it, the `*` taking the `%`.
+  So `User-agent: *` LF `Disallow: /a*3Ab` LF, URL `/a:b`, allowed under `p`, is `choice`.
 - Isolating body. `User-agent: *` LF `Disallow: /a;b` LF, URL `/a%3Bb`: `p` and
   `figure4_delimiter` allow; `figure4_data` disallows. With the URL `/a?x=/b` and `Disallow:
   /a?x=%2Fb`, `p` allows and both `figure4` readings disallow.
@@ -798,7 +821,7 @@ the text.
 | Query in matching | Figure 4, row 1 | the query takes part (`esc-query-wildcard`) |
 | Non-ASCII octets | §2.2.2 first MUST | encoded on both sides (`enc-nonascii-rule-raw-url`, `enc-escaped-rule-raw-url`) |
 | `%2F` against `/` in the path | §2.2.2 second MUST's reserved exemption; Figure 4, row 1 | distinct under every reading in `C` (`esc-pct2f-rule-slash-url`, `esc-slash-rule-pct2f-url`). In the query it is `reserved_class` |
-| Hex case in an escape | RFC 3986 §2.1, the percent-encoding §2.2.2 cites: "If two URIs differ only in the case of hexadecimal digits used in percent-encoded octets, they are equivalent." | `%3c` equals `%3C`, on both sides (`esc-lower-hex-rule`) |
+| Hex case in an escape | RFC 3986 §2.1, the percent-encoding §2.2.2 applies to the URI and to "robots.txt paths": "The uppercase hexadecimal digits 'A' through 'F' are equivalent to the lowercase digits 'a' through 'f', respectively." The sentence is about the encoding's digits, not scoped to URIs (3.2) | `%3c` equals `%3C`, on both sides (`esc-lower-hex-rule`) |
 | DEL in the grammar | ABNF `UTF8-1-noctl = %x21 / %x22 / %x24-7F` | in the range; whether it is a pattern octet is `del_octet` |
 | A U+FEFF not at byte 0 | RFC 3629 §6 MUST, quoted in `bom` | a character of its line, never a signature; a line it starts has an unknown key and is skipped (`enc-bom-mid-file`, `enc-bom-before-user-agent`, the second mark of `enc-bom-doubled`) |
 | A line limit below 512,000 bytes | §2.5 MUST | excluded (`size-long-line`) |
@@ -855,7 +878,7 @@ text. "C" numbers follow its list.
 | C3 rules before a group | holds | `pre_group_rule` |
 | C4 limits and the cut line | holds | `parse_limit` |
 | C5 encoding bridge, a family of choices | holds | `encoding` |
-| C6 malformed records, BOM, NUL, final newline | holds with correction | silent points bounded by §2.3.1.5, except the BOM: RFC 3629 §6, which §2.3 cites, makes a leading U+FEFF a SHOULD to handle and any other one a MUST to read as text. Its "do not strip a leading BOM" is replaced (`bom`, D1); its other proposals are `p` |
+| C6 malformed records, BOM, NUL, final newline | holds with correction | silent points bounded by §2.3.1.5, except the BOM: RFC 3629 §6, which §2.3 cites, makes a leading U+FEFF a SHOULD to handle or a MAY to read as text, and any other one a MUST to read as text. Its "do not strip a leading BOM" stays in `R` as `keep`, but `p` ignores the signature instead (`bom`, D1); its other proposals are `p` |
 | C7 slashless patterns | holds | a textual conflict, `slashless_star` |
 | C8 wildcard merging | holds | `wildcard_groups` |
 | C9 token matching | holds | the substring SHOULD is about the identification string, not the file |
@@ -871,7 +894,7 @@ text. "C" numbers follow its list.
 | C19 defaults and `/robots.txt` | holds | `robots_txt_query` |
 | Concrete `User-agent`, special-character and grouping proposals | hold | consistent with the ABNF; they are proposals, adopted as `p` |
 | The basis definition | holds | 2.1 |
-| Its worked example | holds, for the exact basis | `Disallow: /Case` past 600 KiB, URL `/case`: exactly, `recommended` allow, since only `path_case = insensitive` with a larger limit disallows; with `/case`, `choice`. Under the conservative `parse_limit` computation the matcher reports both as `choice` (4.3) |
+| Its worked example | holds with correction | `Disallow: /Case` past 600 KiB, URL `/case`: exactly, `choice` allow, not `recommended`. Its two limits leave out the cutoffs inside the rule: one with the cut line kept (in `R`) reads `Disallow: /`, which disallows `/case`, the mechanism of 4.3's `/abcdef`. With `Disallow: /case`, `choice` too. Under the conservative `parse_limit` computation the matcher reports both as `choice` (4.3) |
 | The coverage caveat | holds | 2.3 |
 | Retrieval, redirects and caching are not matcher variants | holds | 1 |
 
@@ -923,7 +946,9 @@ What else moves:
 - `ceiling_cut_readable_v1()` gains a branch, as Google's: ruleset `rfc9309` with
   `matcher_backend` `rfc9309` reads a 2xx cut that stored at least 512,000 bytes, since the cut
   holds `p`'s whole window. Such a row goes on to the policy table and the matcher instead of
-  staying `partial_evidence`, and its basis is `choice` (`parse_limit`, 4.3). The comment that
+  stopping in `resolve_policy_v1()`, where today it keeps `evidence_status = "incomplete"` and
+  gets `policy_reason = "incomplete_evidence"`, and its basis is `choice`, forced from `body_cut`
+  (`parse_limit`, 4.3). The comment that
   says "rfc9309, assumed_rfc9309 and bing keep a cut incomplete" is amended; `assumed_rfc9309`
   and `bing` still do.
 - Both schema revisions (`engine_schema_revision_v1()`, `engine_schema_revision_v2()`) move, with
@@ -948,11 +973,14 @@ move. The interaction bodies of 2.4 (`path_case` with `tie`), `tie` (`Disallow: 
 The self-tests check the triggers against something the triggers do not compute. That is an
 applicability predicate per point: a byte-level test that the point's readings are all the same
 function on this input, because what they act on is absent. `bom` is inapplicable when no decoded
-body starts with `EF BB BF`; `path_case` when no rule or target holds an ASCII letter; `specificity`
+body starts with `EF BB BF`; `path_case` when no rule or target holds an ASCII letter, raw or as
+an escape that decodes to one (`Disallow: /%41` against the URL `/%61` holds two); `specificity`
 and `tie` when the body lacks either a line whose key is within one ASCII-letter edit of `allow` or
-one within one edit of `disallow`; and so on. It is computed on the union of the decoded bodies under
-every `encoding` reading. An inapplicable point cannot change any evaluation, by its readings'
-definition, so the product over the applicable points is the full declared model for that input.
+one within one edit of `disallow`; and so on. It is computed on the union of the bodies under every
+combination of the line-level readings that change bytes (`encoding`, `bom` and `nul`), so a key
+that only `nul = strip` creates counts. An inapplicable point cannot change any evaluation, by its
+readings' definition, so the product over the applicable points is the full declared model for
+that input.
 
 - **A, exhaustive per row.** For each manifest row, every combination of the applicable points'
   readings, each a full rerun. The basis computed this way must equal 2.4's. When a row's product
@@ -963,7 +991,8 @@ definition, so the product over the applicable points is the full declared model
 - **C, generated bodies.** 500 bodies built from the isolating and interaction bodies of section 4,
   joined two or three at a time with a fixed seed, each run through A and B.
 
-A is exhaustive over the declared model on the manifest, so it does not rely on the triggers. B
+A is exhaustive over the declared model on every manifest row within its 4,096 bound, so there it
+does not rely on the triggers; a row past the bound gets only B and C. B
 tests the contract the closure's proof needs. C reaches combinations the manifest lacks. A failure
 in any of them is a trigger bug, never a reason to weaken a pin.
 
@@ -975,12 +1004,15 @@ not settle it" (`design/edge-case-catalog.md`, "Reading the fixtures"): `disallo
 `allow` 33 and `unspecified` 30.
 
 The new format: `rfc9309_decision` is the reader's `allow` or `disallow` (the answer under `p`),
-or empty (`NA`) on a row the rfc9309 backend refuses as input, which has no answer. Two columns
+or an empty cell on a row the rfc9309 backend refuses as input, which has no answer. Two columns
 join it: `rfc9309_basis` (`required`, `recommended`, `choice`, or empty with an empty decision)
 and `rfc9309_clause`, the clause that fixes a `required` answer, the point ids that moved it, or
 the reason for the refusal. `unspecified` disappears; it reads as a basis that is not `required`.
-The column test then checks `rfc9309_decision %in% c("allow", "disallow", NA)` and that the
-decision and the basis are empty together.
+Every manifest loader reads with `na.strings = character()` (`test-edge-cases-mxermwed.R`,
+`test-raw-robots-txt-fgapczut.R`, `helper-matcher-seam-pin-bukqpjli.R`,
+`dev/blind-reader/sample.R`), so an empty cell is `""`, not `NA`. The column test then checks
+`rfc9309_decision %in% c("allow", "disallow", "")` and that the decision and the basis are empty
+together, and `sample.R` tests for `""` the same way.
 
 The method, row by row:
 
@@ -1010,7 +1042,7 @@ the manifest. No manifest row asks for `/robots.txt`.
 
 This spec's own hand evaluation, for the code unit to confirm, done with 2.4's closure. A row the
 code computes differently is reported, not adjusted to match. The prediction: 78 rows `required`,
-5 `recommended`, 23 `choice`, and 1 row refused as input. No old `allow` or `disallow` changes its
+4 `recommended`, 24 `choice`, and 1 row refused as input. No old `allow` or `disallow` changes its
 decision under `p`.
 Seven change basis only: both `esc-pct7e-rule-tilde-url` rows, `esc-path-letter-case` `/private`,
 `esc-space-in-rule` `/a`, both `esc-star-longer-pattern-wins` rows and
@@ -1028,11 +1060,11 @@ bodies, `redirect-cross-host-html` and all three `oth-*`.
 
 | Case id | Path (token FooBot unless named) | Old | New decision | Basis | Points or clause |
 | --- | --- | --- | --- | --- | --- |
-| `enc-bom-start` | `/a` | unspecified | disallow | recommended | `bom` (only `keep`, which departs from RFC 3629 §6's SHOULD, allows), `pre_group_rule` |
+| `enc-bom-start` | `/a` | unspecified | disallow | choice | `bom` (`keep`, in `R` under RFC 3629 §6's MAY, allows), `pre_group_rule` |
 | `enc-bom-start` | `/b` | allow | allow | required | no rule matches `/b` |
 | `enc-bom-mid-file` | `/a` | unspecified | allow | required | RFC 3629 §6 MUST: the U+FEFF is text, so `Disallow: /a` is a malformed line and the `*` group has no rules |
 | `enc-bom-before-user-agent` | `/a` | unspecified | disallow | required | RFC 3629 §6 MUST: the U+FEFF line is skipped, so FooBot has no group and the `*` group holds `/a` and `/b` |
-| `enc-bom-before-user-agent` | `/b` | unspecified | disallow | required | the same |
+| `enc-bom-before-user-agent` | `/b` | unspecified | disallow | required | disallowed with or without RFC 3629 §6's MUST: skipped, the U+FEFF line leaves `/b` in the `*` group; read as a signature (the excluded reading), it starts FooBot's group, which holds `/b` |
 | `enc-bom-doubled` | `/a` | unspecified | allow | recommended | `pre_group_rule`: the second U+FEFF is text under every reading, so only `global` disallows |
 | `enc-utf16le-bom` | `/a` | unspecified | allow | choice | `encoding`, `nul`, `pre_group_rule` |
 | `enc-utf16le-no-bom` | `/a` | unspecified | allow | choice | `encoding`, `nul` |
@@ -1079,20 +1111,22 @@ for a U+FEFF after byte 0 (D1). `esc-lower-hex-rule` `/a%3Cb` rests on RFC 3986 
 equivalence (D6). Each depends on a referenced RFC that §2.2.2 or §2.3 cites, which D1 and D6 ask
 the maintainer to confirm.
 
-Rows this revision moved, against the first draft: `enc-bom-start` `/a` (allow, `choice` to
-disallow, `recommended`), `enc-bom-mid-file` `/a` (`choice` to `required`),
+Rows the revisions moved, against the first draft: `enc-bom-start` `/a` (allow, `choice` to
+disallow, still `choice`), `enc-bom-mid-file` `/a` (`choice` to `required`),
 `enc-bom-before-user-agent` `/a` (`choice` to `required`), `enc-bom-doubled` `/a` (`choice` to
-`recommended`) and `esc-lower-hex-rule` `/a%3Cb` (`choice` to `required`). The reserved-octet
-change (`reserved_class`) moves no manifest row: `esc-query-wildcard` and both `%2F` cases come
-out the same under all three readings.
+`recommended`) and `esc-lower-hex-rule` `/a%3Cb` (`choice` to `required`). The second review
+moved `enc-bom-start` `/a` from `recommended` back to `choice`, once `keep` joined `R`. The
+reserved-octet change (`reserved_class`) moves no manifest row: `esc-query-wildcard` and both
+`%2F` cases come out the same under all three readings. Its wider trigger fires on no further
+row: no manifest target path holds a raw reserved octet other than `/` and `$`.
 
 ## 9. Units and the order of work
 
 1. **U-spec, this merge request.** This file only, docs-only, so the T0 gate. No code, test,
    manifest or other doc changes.
 2. **U-match, one code unit, after the maintainer approves this spec.** It waits for ROBO-wnctbqcu
-   to land, since both edit `design/reader-token-model.md`, and for ROBO-qktwitkk, since both edit
-   `design/target-encoding-matrix.md`. Its commits, in order:
+   to land, since both edit `design/reader-token-model.md`. ROBO-qktwitkk, which also edits
+   `design/target-encoding-matrix.md`, has landed on main (57b8e19). Its commits, in order:
    1. pins of today's behavior that the unit will move (the `capability_unavailable` rows);
    2. the matcher under `p` (`R/match-rfc9309-v1.R`), with the fixed-point tests and each
       per-point test's assertions on the `p` answer and the other reading's answer;
@@ -1127,7 +1161,8 @@ touches none of them.
   matching/group-selection for an unavailable backend"). This file is on the gate's
   `docs_exclude` list, so its edit belongs in the T1 code merge request.
 - `design/target-encoding-matrix.md`, the "Proposal" bullet "**rfc9309 backend:**
-  `capability_unavailable`; no proposal", after ROBO-qktwitkk.
+  `capability_unavailable`; no proposal", as it stands on main since ROBO-qktwitkk landed
+  (57b8e19).
 - `design/adr/0002-evaluator-url-preprocessing.md`, Consequences: "the rfc9309 backend is
   `capability_unavailable` in every mode". The symmetry check then covers rfc9309 too.
 - `design/engine-contract-v1.md`: "The rfc9309 backend is `capability_unavailable` whatever the
@@ -1165,12 +1200,13 @@ Each choice this spec makes that you may want to change, with the recommended an
 and D28 are readings; D20 to D27 and D29 on are output and process. Entries the review revision
 added or changed say "Revised".
 
-- **D1 BOM.** Revised. RFC 3629 §6, which §2.3 cites, makes handling a leading U+FEFF a SHOULD
-  and reading any later one as text a MUST. So `p` strips a leading BOM, `keep` leaves `R`, and
-  stripping a later U+FEFF leaves `C`. `enc-bom-start` `/a` becomes disallowed, `recommended`;
-  three other BOM rows become `required` or `recommended` (8.4). This replaces the first draft's
-  "keep, as decided". Recommended: strip. The alternative, holding that RFC 9309's grammar
-  forbids a signature, keeps the first draft's answers and makes `keep` the MUST.
+- **D1 BOM.** Revised. RFC 3629 §6, which §2.3 cites, makes handling a leading U+FEFF a SHOULD,
+  reading it as text a MAY, and reading any later one as text a MUST. So both readings of a
+  leading BOM are in `R`, and stripping a later U+FEFF leaves `C`. The choice is `p`'s: strip
+  (Google's behavior, the recommended reading; §6 calls it ignoring the signature, the same
+  parse), which disallows `enc-bom-start` `/a`, `choice`; or keep, which allows it, `choice`,
+  as the first draft decided. Either way three other BOM rows become `required` or `recommended`
+  (8.4). Recommended: strip.
 - **D2 The permitted set.** A reading is in `C` unless the prose, ABNF or a figure rules it out.
   Recommended: keep.
 - **D3 Token matching.** Whole-token equality only; prefix and substring matching are outside `C`.
@@ -1184,9 +1220,10 @@ added or changed say "Revised".
   every reserved octet, stays excluded by Figure 4 row 1, so `/` against `%2F` in the path is
   `required`. Recommended: keep. Including the literal reading would make both `%2F` cases
   `choice`.
-- **D6 Hex case.** Revised. No longer a variant: RFC 3986 §2.1, the percent-encoding §2.2.2
-  cites, makes `%3c` and `%3C` equivalent. `esc-lower-hex-rule` `/a%3Cb` becomes `required`.
-  Recommended: keep it fixed.
+- **D6 Hex case.** Revised. No longer a variant: RFC 3986 §2.1's sentence on hex digits, part of
+  the percent-encoding §2.2.2 applies to robots.txt paths and the URI alike and not scoped to
+  URIs, makes `%3c` and `%3C` equivalent (3.2). `esc-lower-hex-rule` `/a%3Cb` becomes
+  `required`. Recommended: keep it fixed.
 - **D7 Rule-side decoding.** `p` decodes unreserved escapes in rules. Recommended: keep.
 - **D8 Unknown records between `User-agent` lines.** The splitting reading is outside `C` under
   §2.2.4, so `grp-unknown-between-agents` is `required`. Recommended: keep.
@@ -1212,14 +1249,16 @@ added or changed say "Revised".
   both, there.
 - **D21 Policy-decided rows.** Basis `NA` on rows the matcher did not decide. Recommended: `NA`.
 - **D22 The `Bot2` manifest row.** The token screen refuses it, so it has no rfc9309 answer.
-  Recommended: an empty (`NA`) `rfc9309_decision` and basis, clause "§2.2.1 MUST (token
-  refused)", with the column's value set stated as `allow`, `disallow` or `NA` (8.3).
+  Recommended: an empty `rfc9309_decision` and basis, clause "§2.2.1 MUST (token refused)", with
+  the column's value set stated as `allow`, `disallow` or `""`, as the loaders read an empty cell
+  (8.3).
 - **D23 Keyword case.** Revised. RFC 5234 §2.3 is now quoted (4.7), so `oth-directive-letter-case`
   is `required` on it. Recommended: pin it.
 - **D24 Publishing the register.** `engine_backend_capability_v1()$rfc9309$variant_points`.
   Recommended: publish.
 - **D25 Self-test bound.** Revised. 4,096 combinations per row for self-test A, now over the
-  applicable points, which makes A exhaustive over the declared model. Recommended: keep.
+  applicable points, which makes A exhaustive over the declared model on the rows within the
+  bound; a row past it gets B and C only. Recommended: keep.
 - **D26 Reasons.** A new `robots_txt_implicit_allow`; `default_allow` for no group, no match and
   an empty group. Recommended: keep.
 - **D27 Reader size cell.** The `rfc9309` reader's `body_limit_bytes` becomes 512,000, and
@@ -1231,7 +1270,8 @@ added or changed say "Revised".
   points, to a fixed point, with a stated contract (2.4). Recommended: keep; the cost is a few
   extra reruns on rows where readings interact.
 - **D30 Cut bodies.** Added. `ceiling_cut_readable_v1()` reads a cut of at least 512,000 bytes for
-  ruleset `rfc9309` with backend `rfc9309`, decided under `p` with basis `choice`; the
+  ruleset `rfc9309` with backend `rfc9309`, decided under `p` with basis `choice`, which the
+  evaluator forces from its `body_cut` flag, since the adapter never sees the cut (4.3); the
   `assumed_rfc9309` and `bing` rulesets keep a cut incomplete. Recommended: yes.
 - **D31 Group selection provenance.** Revised. `application_choice`, not `documented`, since the
   published `documented` means a vendor's documentation. Recommended: `application_choice`.
