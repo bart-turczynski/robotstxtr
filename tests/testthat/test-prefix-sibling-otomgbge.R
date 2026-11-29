@@ -364,8 +364,7 @@ test_that("ROBO-otomgbge: a cut body is skipped, a NUL body is Google's", {
   expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", ps_code))
   expect_identical(d$message[[3L]], paste0(
     ps_one(2L, "/feed", "'/feeds' (line 3)"),
-    " This is Google's reading, which ends each line at its first NUL; ",
-    "Bing and Yandex read the NUL as an ordinary byte."
+    " This is Google's reading, which ends each line at its first NUL."
   ))
   # A gzip body is reported as compressed and never read as rules.
   gz <- c(as.raw(c(0x1f, 0x8b, 0x08, 0x00)),

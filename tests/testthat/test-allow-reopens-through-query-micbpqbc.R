@@ -309,8 +309,7 @@ ar_note <- function(names) {
 }
 
 ar_nul <- paste0(" This is Google's reading, which ends each line at its ",
-                 "first NUL; Bing and Yandex read the NUL as an ordinary ",
-                 "byte.")
+                 "first NUL.")
 
 ar_sitemap <- function(line = 3L, decider = 2L, control = "/my/",
                        value = "*/sitemap_output/") {

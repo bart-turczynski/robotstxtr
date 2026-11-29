@@ -1284,9 +1284,8 @@ On a document holding a NUL byte, \code{wildcard_rules_not_inherited},
 \code{rule_prefix_sibling},
 \code{user_agent_groups_same_rules} and the AI-training codes follow Google's
 reading: the parser and Google's matcher end a line at its
-first NUL, while the Bing and Yandex matchers read the NUL as an ordinary
-byte, so each such message says it is Google's reading, unless every NUL
-sits in a comment. \code{user_agent_cut} runs too; its message already names
+first NUL, so each such message says it is Google's reading, unless every
+NUL sits in a comment. \code{user_agent_cut} runs too; its message already names
 Google's matcher.
 
 The validator adds three info codes for text that may have

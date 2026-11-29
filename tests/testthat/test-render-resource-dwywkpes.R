@@ -307,8 +307,7 @@ rr_note <- function(names) {
 }
 
 rr_nul <- paste0(" This is Google's reading, which ends each line at its ",
-                 "first NUL; Bing and Yandex read the NUL as an ordinary ",
-                 "byte.")
+                 "first NUL.")
 
 rr_message_of <- function(body) {
   d <- rr_diag(body)

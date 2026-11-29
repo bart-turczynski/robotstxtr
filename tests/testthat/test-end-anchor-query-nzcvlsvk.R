@@ -194,8 +194,7 @@ ea_note <- function(names) {
 }
 
 ea_nul <- paste0(" This is Google's reading, which ends each line at its ",
-                 "first NUL; Bing and Yandex read the NUL as an ordinary ",
-                 "byte.")
+                 "first NUL.")
 
 test_that("ROBO-nzcvlsvk: one info row per group, on its User-agent line", {
   x <- robots_validate_text(ea_body("positive"))

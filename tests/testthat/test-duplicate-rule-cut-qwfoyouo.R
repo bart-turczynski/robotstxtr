@@ -205,7 +205,7 @@ test_that("a NUL in the file keeps Google's reading note", {
   expect_identical(d$line, c(6L, 7L, 10L, 11L))
   expect_true(all(endsWith(d$message, paste0(
     "see the user_agent_cut rows. This is Google's reading, which ends each ",
-    "line at its first NUL; Bing and Yandex read the NUL as an ordinary byte."
+    "line at its first NUL."
   ))))
 })
 
