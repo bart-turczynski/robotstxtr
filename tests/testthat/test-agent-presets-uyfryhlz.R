@@ -561,10 +561,10 @@ test_that("every preset behavior carries a tier and a source", {
   expect_identical(pick("chatgpt", "group_binding")$measured,
                    "2026-11-13 to 2026-11-16")
   expect_identical(pick("claude", "body_limit")$measured, "2026-11-12")
-  # Claude's group selection is dated from its first robots.txt probe
-  # (2026-10-31) and says which half is inferred (ROBO-wnctbqcu).
+  # Claude's group selection is dated by its claude-blocklist.md probes
+  # (2026-11-12 to 13) and says which half is inferred (ROBO-wnctbqcu).
   selection <- pick("claude", "group_selection")
-  expect_identical(selection$measured, "2026-10-31 to 2026-11-16")
+  expect_identical(selection$measured, "2026-11-12 to 2026-11-13")
   expect_match(selection$note, "are inferred (AGEN-olwbyctv)", fixed = TRUE)
   for (preset in agent_preset_ids_v1()) {
     other <- pick(preset, "other_access_paths")

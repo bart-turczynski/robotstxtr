@@ -988,6 +988,22 @@ test_that("the structural scan reads Google's `*` rule and parses once", {
   expect_identical(seen$calls, 1L)
 })
 
+test_that("a Sitemap or Crawl-delay line keeps Claude-User and `*` stacked", {
+  # Neither line ends the agent list, so the `*` rule binds Claude-User: the
+  # rows are the stacked case's (observed), not Google's own-group rule.
+  for (line in c("Sitemap: https://example.com/s.xml", "Crawl-delay: 5")) {
+    body <- paste0(
+      "User-agent: Claude-User\n", line, "\nUser-agent: *\nDisallow: /a\n"
+    )
+    expect_false(google_body_agents_v1(charToRaw(body), "claude-user")$global)
+    r <- robots_evaluate_text_v1(
+      body, paste0("https://example.com/", c("a", "b")), reader = "claude"
+    )$results
+    expect_identical(r$url_decision, c("disallow", "allow"))
+    expect_identical(r$group_selection_provenance, c("observed", "observed"))
+  }
+})
+
 test_that("a chatgpt row the matcher never read keeps the pair's tier", {
   # Both hosts serve the same body naming OAI-AdsBot. The 200 is read and
   # decided by Google's rule (inferred); the 404 is a documentation gap the

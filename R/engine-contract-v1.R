@@ -778,10 +778,6 @@ google_body_agents_v1 <- function(body, own = character()) {
   type <- parsed$type[parsed$type %in% c("user-agent", "allow", "disallow")]
   value <- parsed$value[parsed$type %in% c("user-agent", "allow", "disallow")]
   # A rule line before the first agent line is ignored, as the matcher does.
-  start <- match("user-agent", type, nomatch = length(type) + 1L)
-  keep <- seq_along(type) >= start
-  type <- type[keep]
-  value <- value[keep]
   agent <- type == "user-agent"
   group <- cumsum(agent & c(TRUE, !agent[-length(agent)]))[agent]
   values <- value[agent]
@@ -820,8 +816,8 @@ google_body_agents_v1 <- function(body, own = character()) {
 #   Any other agent reader keeps its pair's tier until its own cases are
 #   spelled out here.
 reader_deciding_case_v1 <- function(selection, reader, tokens, rows,
-                                    matcher_status, url_decision,
-                                    group_token, bodies, body_ids) {
+                                    url_decision, group_token, bodies,
+                                    body_ids) {
   if (!isTRUE(reader %in% agent_preset_ids_v1())) {
     return(selection)
   }
@@ -1031,7 +1027,7 @@ agent_preset_behaviors_v1 <- function() {
     # (2026-11-12 to 13); the rest is Google's rule (ROBO-wnctbqcu).
     row(
       "claude", "group_selection", TRUE, "observed", claude,
-      "2026-10-31 to 2026-11-16",
+      "2026-11-12 to 2026-11-13",
       paste(
         "its own group, else `*`: its own group binding and `*` binding in",
         "a file naming no other crawler are observed, a group naming only",
@@ -3235,7 +3231,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
   # (ROBO-wnctbqcu): Google's parse of the body the matcher read, its
   # `group_token` and its decision.
   selection <- reader_deciding_case_v1(
-    selection, agent, product_token, matcher_rows, matcher_status,
+    selection, agent, product_token, matcher_rows,
     url_decision, group_token, readable_bodies[matcher_sources],
     matcher_sources
   )
