@@ -566,7 +566,7 @@ cn_shapes <- list(
     check = function(groups, parsed) {
       empty_disallow_full_block_diagnostics(groups)
     },
-    scale_n = 5000L
+    scale_n = 8000L
   ),
   # `n` stacked policy tokens, each beside a cut crawler.
   stacked = list(
