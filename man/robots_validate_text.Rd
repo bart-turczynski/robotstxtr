@@ -238,7 +238,10 @@ crawler, Google's included, gets the group through the line, in
 place of the fallback and effect sentences, and, when another line
 of the group is \code{User-agent: *}, that the group still reaches
 every crawler no other group names by its token or its parent's,
-with the same exception. It is a warning, but
+with the same exception, or else what a crawler no group names by its
+token or its parent's gets, excepting from the other
+\code{User-agent: *} group Google's crawlers that ignore \code{*} and
+that no group names. It is a warning, but
 info when another line of the group is \code{User-agent: *} and the
 value is valid UTF-8 holding no character this row names
 (\code{*bot}).
@@ -268,9 +271,10 @@ part of the value, so its directive is lost; on a User-agent line, the
 token Google's matcher reads, as \code{user_agent_cut} would say
 (and that a Google crawler the value did not mean follows the
 group), which group a crawler going by the text before the key gets
-(in a group that also has \code{User-agent: *}, with the exception
-\code{user_agent_cut} gives for Google's crawlers that ignore
-\code{*}), and,
+(a group naming its parent token counts; in a group that also has
+\code{User-agent: *}, with the exception \code{user_agent_cut} gives
+for Google's crawlers that ignore \code{*}; and no rules for such a
+crawler unless a group names it), and,
 when the next User-agent line joins the group, whose rules then apply
 to this line's agent; then that Bing and Yandex may read the line
 differently. \code{user_agent_repeated_group} and

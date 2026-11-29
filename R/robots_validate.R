@@ -229,7 +229,10 @@ validation_unsupported <- c(
 #'     place of the fallback and effect sentences, and, when another line
 #'     of the group is \code{User-agent: *}, that the group still reaches
 #'     every crawler no other group names by its token or its parent's,
-#'     with the same exception. It is a warning, but
+#'     with the same exception, or else what a crawler no group names by its
+#'     token or its parent's gets, excepting from the other
+#'     \code{User-agent: *} group Google's crawlers that ignore \code{*} and
+#'     that no group names. It is a warning, but
 #'     info when another line of the group is \code{User-agent: *} and the
 #'     value is valid UTF-8 holding no character this row names
 #'     (\code{*bot}).
@@ -259,9 +262,10 @@ validation_unsupported <- c(
 #'     token Google's matcher reads, as \code{user_agent_cut} would say
 #'     (and that a Google crawler the value did not mean follows the
 #'     group), which group a crawler going by the text before the key gets
-#'     (in a group that also has \code{User-agent: *}, with the exception
-#'     \code{user_agent_cut} gives for Google's crawlers that ignore
-#'     \code{*}), and,
+#'     (a group naming its parent token counts; in a group that also has
+#'     \code{User-agent: *}, with the exception \code{user_agent_cut} gives
+#'     for Google's crawlers that ignore \code{*}; and no rules for such a
+#'     crawler unless a group names it), and,
 #'     when the next User-agent line joins the group, whose rules then apply
 #'     to this line's agent; then that Bing and Yandex may read the line
 #'     differently. \code{user_agent_repeated_group} and
@@ -3489,10 +3493,23 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
   # read as if no `*` line were written and as if Google's crawlers kept the
   # group, so a sentence of its own replaces both, with one of three tails.
   star <- case == "star"
+  # A crawler whose parent token a group names gets that group, and a
+  # crawler that ignores `*` gets no rules where no group names it
+  # (ROBO-vcyuktrf): the exception counts every group's lines, as a crawler
+  # some group names is not one the tail speaks of.
   star_tail <- if (has_global) {
-    "; a crawler that no group names gets the other `User-agent: *` group."
+    file_wide <- all_agents
+    file_wide$group <- rep(0L, nrow(file_wide))
+    unnamed <- user_agent_cut_ignore_star(0L, file_wide, over_window)
+    paste0("; a crawler that no group names by its token or its parent's ",
+           "gets the other `User-agent: *` group",
+           if (nzchar(unnamed$crawlers)) {
+             paste0(", except ", unnamed$crawlers)
+           },
+           ".")
   } else {
-    "; a crawler that no group names gets no rules."
+    paste0("; a crawler that no group names by its token or its parent's ",
+           "gets no rules.")
   }
   star_tail <- rep(star_tail, nrow(agents))
   # Except Google's crawlers that ignore `*` and that no line of the group
@@ -11320,8 +11337,9 @@ directive_in_value_rows <- function(parsed, raw_lines, bytes = NULL) {
 # Google crawler that now follows the group), which group a
 # crawler going by the text before the key gets when that text is a token
 # Google does not read (this group, when another line of it names that
-# token or `*`, but through `*` not to Google's crawlers that ignore it,
-# as user_agent_cut_rows() says), and, when the next User-agent line joins
+# token, its parent token or `*`, but through `*` not to Google's crawlers
+# that ignore it, as user_agent_cut_rows() says; no rules for such a
+# crawler that no group names), and, when the next User-agent line joins
 # the group, what that does on Google; then that Bing and Yandex may read
 # the line differently. `joined` holds the lines of
 # user_agent_joined_across_directive rows. In a body over 512,000 bytes
@@ -11400,6 +11418,20 @@ directive_in_value_messages <- function(found, groups, has_global, joined,
            " not get it through its `User-agent: *` line."),
     ""
   )
+  # The Google crawler the text before the key names (ROBO-vcyuktrf): one
+  # that ignores `*` gets no rules unless a group names it, and one with a
+  # parent token gets the group naming its parent before `*`, this group
+  # included (the line of it naming the parent, or NA).
+  crawlers <- google_crawler_tokens_v1()
+  row <- match(ascii_lower(word), ascii_lower(crawlers$crawler_token))
+  exact_only <- !is.na(row) & crawlers$group_selection[row] == "exact_only"
+  parent <- ascii_lower(crawlers$parent_token[row])
+  names_parent <- rep(NA_integer_, nrow(found))
+  names_parent[is_agent] <- agents$line[match(
+    paste(agents$group[a[is_agent]], parent[is_agent], sep = "\n"),
+    paste(agents$group, agents$key, sep = "\n")
+  )]
+  names_parent[is.na(parent)] <- NA_integer_
   stars <- tabulate(agents$group[agents$global], n_groups)
   # By line, so each lookup costs the same.
   is_joined <- logical(max(c(0L, agents$line, joined)))
@@ -11421,9 +11453,22 @@ directive_in_value_messages <- function(found, groups, has_global, joined,
           sprintf(paste0(" A crawler going by `%s` still gets this group ",
                          "from Google's matcher, since line %d of the group ",
                          "names it."), before, names_word[[k]])
+        } else if (exact_only[[k]]) {
+          # Not through a `*` line, this group's or another's.
+          sprintf(paste0(" Unless another group names it, a crawler going by ",
+                         "`%s` gets no rules from Google's matcher: Google's ",
+                         "%s ignores `User-agent: *`."), before,
+                  crawlers$crawler_token[[row[[k]]]])
+        } else if (!is.na(names_parent[[k]])) {
+          sprintf(paste0(" Unless another group names it, a crawler going by ",
+                         "`%s` still gets this group from Google's matcher, ",
+                         "since line %d of the group names its parent token ",
+                         "`%s`."), before, names_parent[[k]],
+                  crawlers$parent_token[[row[[k]]]])
         } else {
           sprintf(
-            " Unless another group names it, a crawler going by `%s` %s",
+            " Unless another group names it%s, a crawler going by `%s` %s",
+            if (is.na(parent[[k]])) "" else " by its token or its parent's",
             before,
             if (agents$group[[j]] %in% global_groups) {
               paste0("still gets this group from Google's matcher, since ",
