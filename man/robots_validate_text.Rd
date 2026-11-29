@@ -189,11 +189,12 @@ as \code{Googlebot}); or the value is led by \code{*} (below).
 Otherwise info: a version suffix
 (\code{Googlebot/2.1}) or a trailing \code{*}, as the token read is
 the crawler the value names, and any other token, as Google's
-crawlers do not go by it (said only for a value that is ASCII
-or holds no Google token's name, even split by bytes Google does
-not read or spelled with a look-alike letter, so not for
-\code{Googlebot} after or holding U+2028 or a Latin-1 byte, or with
-a Cyrillic o). The Bing and Yandex
+crawlers do not go by it (said only for a value that holds no
+Google token's name, even split by bytes Google does not read or
+spelled with a look-alike letter, so not for \code{"Googlebot"} or
+for \code{Googlebot} after or holding U+2028 or a Latin-1 byte, or
+with a Cyrillic o, and not for a value Google reads no token from
+that holds a \code{*}, such as \code{"*"}). The Bing and Yandex
 matchers do not cut the value. A value that is valid UTF-8 and holds
 a look-alike character, from a closed list of common ones (Unicode
 hyphens and dashes such as U+2011, U+2212 and U+FF0D, U+FF3F
@@ -224,13 +225,23 @@ Google does not read here (\code{<U+200B>Googlebot}) is a warning,
 and in place of the effect sentence the row says, on condition, that
 Google's crawler of that token does not get the group through the
 line, or, when another line of the group can still reach it, only
-that Google does not read the line so. A cut value led by \code{*}
+that Google does not read the line so: a line naming its parent
+token reaches it only when no other group names the token itself.
+In a group that also has \code{User-agent: *}, the fallback
+sentence excepts Google's crawlers that ignore \code{*} and that no
+line of the group reads. A cut value led by \code{*}
 once ASCII blanks and non-ASCII bytes before it are set aside, such
 as \code{*bot}, a \code{*} padded or followed by such a character,
 or a \code{*} after U+00AD or a Latin-1 A0 byte, is not read as
 \code{User-agent: *}: the row says so, and that on Google no
 crawler, Google's included, gets the group through the line, in
-place of the fallback and effect sentences. It is a warning, but
+place of the fallback and effect sentences, and, when another line
+of the group is \code{User-agent: *}, that the group still reaches
+every crawler no other group names by its token or its parent's,
+with the same exception, or else what a crawler no group names by its
+token or its parent's gets, excepting from the other
+\code{User-agent: *} group Google's crawlers that ignore \code{*} and
+that no group names. It is a warning, but
 info when another line of the group is \code{User-agent: *} and the
 value is valid UTF-8 holding no character this row names
 (\code{*bot}).
@@ -259,7 +270,11 @@ column and states Google's reading only: the text from the key on is
 part of the value, so its directive is lost; on a User-agent line, the
 token Google's matcher reads, as \code{user_agent_cut} would say
 (and that a Google crawler the value did not mean follows the
-group), which group a crawler going by the text before the key gets, and,
+group), which group a crawler going by the text before the key gets
+(a group naming its parent token counts; in a group that also has
+\code{User-agent: *}, with the exception \code{user_agent_cut} gives
+for Google's crawlers that ignore \code{*}; and no rules for such a
+crawler unless a group names it), and,
 when the next User-agent line joins the group, whose rules then apply
 to this line's agent; then that Bing and Yandex may read the line
 differently. \code{user_agent_repeated_group} and
