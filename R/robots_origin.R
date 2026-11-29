@@ -84,14 +84,20 @@ robots_origin <- function(url) {
 # as written, so `BÜCHER.example` and `bücher.example` would key
 # apart.
 #
-# - A URL with no non-ASCII byte and no `%` has an ASCII host: it gets
-#   ascii_lower() of `host`, the treatment it had before this helper.
+# - A URL whose authority (between `//` and the next `/`, `?` or `#`; the
+#   whole URL when it has no `//` there) holds no non-ASCII byte and no `%`
+#   has an ASCII host: it gets ascii_lower() of `host`, the treatment it had
+#   before this helper.
 # - Otherwise the host is read again as rurl gives it before punycode
 #   (`host_encoding = "keep"`, which also decodes a percent-encoded UTF-8
 #   host). A host still ASCII there is treated as above. A non-ASCII one goes
 #   through UTS #46 with the WHATWG URL Standard's flags (no STD3 rules, no
 #   hyphen-position check, no DNS length check), so `bucher_x` and
 #   `r3---sn-` style labels keep working.
+# - The ideographic, fullwidth and halfwidth full stops (U+3002, U+FF0E,
+#   U+FF61) are mapped to `.` first. UTS #46 maps them so itself, but CRAN
+#   punycoder 1.3.0 refuses one that ends the host, where a `.` is a root
+#   dot.
 # - A host UTS #46 rejects is NA, invalid input. There is no fallback to the
 #   punycode of the host as written.
 # - Without STD3 rules UTS #46 maps the fullwidth delimiters (U+FF20 `@`,
@@ -105,7 +111,10 @@ robots_origin <- function(url) {
 # `url_standard`, exactly as before.
 robots_host_fold <- function(url, host) {
   ascii_host <- ascii_lower(host)
-  if (!grepl("[^\\x01-\\x7F]|%", url, perl = TRUE, useBytes = TRUE)) {
+  authority <- sub(
+    "(?s)^[^/?#]*//([^/?#]*).*$", "\\1", url, perl = TRUE, useBytes = TRUE
+  )
+  if (!grepl("[^\\x01-\\x7F]|%", authority, perl = TRUE, useBytes = TRUE)) {
     return(ascii_host)
   }
   raw <- tryCatch(
@@ -118,6 +127,9 @@ robots_host_fold <- function(url, host) {
   }
   if (!grepl("[^\\x01-\\x7F]", raw, perl = TRUE, useBytes = TRUE)) {
     return(ascii_host)
+  }
+  if (validUTF8(raw)) {
+    raw <- gsub("[\u3002\uff0e\uff61]", ".", raw, perl = TRUE)
   }
   folded <- tryCatch(
     punycoder::host_normalize(

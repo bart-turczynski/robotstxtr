@@ -211,8 +211,8 @@ test_that("ROBO-gokbvzcb: letter case and IDN in the target are no change", {
   ))
   # ROBO-lpsmbnmp: an upper-case non-ASCII letter is the same host too.
   expect_null(redirect_case(
-    "http://bücher.example.com/robots.txt",
-    "https://BÜCHER.EXAMPLE.com/robots.txt"
+    "http://b\u00fccher.example.com/robots.txt",
+    "https://B\u00dcCHER.EXAMPLE.com/robots.txt"
   ))
 })
 

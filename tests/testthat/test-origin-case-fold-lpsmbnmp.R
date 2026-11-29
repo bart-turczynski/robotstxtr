@@ -1,6 +1,6 @@
 # ROBO-lpsmbnmp: the origin key of an upper-case IDN host. rurl's default
 # (legacy) parse punycodes an upper-case non-ASCII letter as written, so
-# `BÜCHER.example` and `bücher.example` used to key as two origins.
+# `B\u00dcCHER.example` and `b\u00fccher.example` used to key as two origins.
 # robots_host_fold() maps a non-ASCII host with UTS #46 (the WHATWG flags:
 # no STD3 rules, no hyphen-position check, no DNS length check) before
 # punycode, in robots_origin(), destination_origin() and redirect_url_parts().
@@ -8,8 +8,8 @@
 #
 # Hosts are synthetic and every non-ASCII character is written as an escape.
 
-upper_url <- "https://BÜCHER.example/robots.txt"
-lower_url <- "https://bücher.example/robots.txt"
+upper_url <- "https://B\u00dcCHER.example/robots.txt"
+lower_url <- "https://b\u00fccher.example/robots.txt"
 percent_url <- "https://B%C3%9CCHER.example/robots.txt"
 folded_origin <- "https://xn--bcher-kva.example/robots.txt"
 
@@ -31,7 +31,7 @@ test_that("destination_origin() folds an upper-case IDN host", {
   expect_identical(destination_origin(upper_url), folded_origin)
   expect_identical(destination_origin(percent_url), folded_origin)
   expect_identical(
-    destination_origin("https://BÜCHER.example./robots.txt"),
+    destination_origin("https://B\u00dcCHER.example./robots.txt"),
     folded_origin
   )
 })
@@ -50,7 +50,7 @@ test_that("an ASCII-only or A-label spelling already folds", {
     robots_origin("https://XN--BCHER-KVA.EXAMPLE/x"), folded_origin
   )
   expect_identical(
-    robots_origin("https://BüCHER.example/x"), folded_origin
+    robots_origin("https://B\u00fcCHER.example/x"), folded_origin
   )
 })
 
@@ -81,45 +81,72 @@ test_that("an ASCII host is only lower-cased, as before", {
     robots_origin("https://XN--ZZ.example/x"),
     "https://xn--zz.example/robots.txt"
   )
+  # A %-encoded host that decodes to ASCII is ASCII too: it is not run
+  # through UTS #46, which would refuse the invalid A-label.
+  expect_identical(
+    robots_origin("https://%78n--zz.example/x"),
+    "https://xn--zz.example/robots.txt"
+  )
+  expect_identical(
+    redirect_url_parts("https://%78n--zz.example/x")$host, "xn--zz.example"
+  )
+  # A `%` or non-ASCII byte outside the authority leaves the host alone.
+  expect_identical(
+    robots_origin("https://FOO_BAR.example.com/%41?q=%42#%43"),
+    "https://foo_bar.example.com/robots.txt"
+  )
+  expect_identical(
+    robots_origin("https://XN--ZZ.example/r\u00fc?\u00fc#\u00fc"),
+    "https://xn--zz.example/robots.txt"
+  )
+  expect_identical(
+    redirect_url_parts("https://XN--ZZ.example/%41")$host, "xn--zz.example"
+  )
 })
 
 test_that("UTS #46 runs without STD3 rules or a hyphen check", {
   expect_identical(
-    robots_origin("https://bücher_x.example/x"),
+    robots_origin("https://b\u00fccher_x.example/x"),
     "https://xn--bcher_x-n2a.example/robots.txt"
   )
   expect_identical(
-    robots_origin("https://r3---bücher.example/x"),
-    robots_origin("https://R3---BÜCHER.example/x")
+    robots_origin("https://r3---b\u00fccher.example/x"),
+    robots_origin("https://R3---B\u00dcCHER.example/x")
   )
 })
 
 test_that("a trailing ideographic full stop reads as a root dot", {
   expect_identical(
-    robots_origin("https://bücher.example。/x"),
+    robots_origin("https://b\u00fccher.example\u3002/x"),
     "https://xn--bcher-kva.example./robots.txt"
   )
   expect_identical(
-    destination_origin("https://bücher.example。/x"), folded_origin
+    destination_origin("https://b\u00fccher.example\u3002/x"), folded_origin
   )
   expect_identical(
-    redirect_url_parts("https://bücher.example。/x")$host,
+    redirect_url_parts("https://b\u00fccher.example\u3002/x")$host,
     "xn--bcher-kva.example"
   )
+  # The fullwidth and halfwidth full stops too (CRAN punycoder 1.3.0 refuses
+  # all three at the end of a host unless they are mapped to `.` first).
+  for (stop in c("\uff0e", "\uff61")) {
+    url <- paste0("https://b\u00fccher.example", stop, "/x")
+    expect_identical(destination_origin(url), folded_origin, info = url)
+  }
 })
 
 test_that("a deviation character is kept (nontransitional)", {
   expect_identical(
-    robots_origin("https://faß.de/x"), "https://xn--fa-hia.de/robots.txt"
+    robots_origin("https://fa\u00df.de/x"), "https://xn--fa-hia.de/robots.txt"
   )
 })
 
 test_that("a host UTS #46 rejects is invalid input, with no fallback", {
-  expect_identical(robots_origin("https://١1.example/x"), NA_character_)
+  expect_identical(robots_origin("https://\u{0661}1.example/x"), NA_character_)
   expect_identical(
-    destination_origin("https://١1.example/x"), NA_character_
+    destination_origin("https://\u{0661}1.example/x"), NA_character_
   )
-  expect_null(redirect_url_parts("https://١1.example/x"))
+  expect_null(redirect_url_parts("https://\u{0661}1.example/x"))
   # The scheme guard's grepl() warns on the invalid byte, as before.
   expect_identical(
     suppressWarnings(robots_origin("https://b\xffcher.example/x")),
@@ -131,22 +158,22 @@ test_that("a folded host holding a URL delimiter is invalid input", {
   # Without STD3 rules UTS #46 maps a fullwidth delimiter or NBSP to its
   # ASCII form; WHATWG's forbidden-domain-code-point check refuses the host.
   witnesses <- c(
-    "https://evil.com／good.com/x",
-    "https://example.com：8080/x",
-    "https://user＠evil.com/x",
+    "https://evil.com\uff0fgood.com/x",
+    "https://example.com\uff1a8080/x",
+    "https://user\uff20evil.com/x",
     "https://%EF%BC%8F.example/x",
     "https://evil.com%EF%BC%8Fgood.com/x",
     "https://example.com%EF%BC%9A8080/x",
     "https://user%EF%BC%A0evil.com/x"
   )
   delimiters <- c(
-    "＠", "／", "：", "＃", "？", "％", "＼",
-    "［", "］", " "
+    "\uff20", "\uff0f", "\uff1a", "\uff03", "\uff1f", "\uff05", "\uff3c",
+    "\uff3b", "\uff3d", "\u00a0"
   )
   urls <- c(
     witnesses,
     paste0("https://a", delimiters, "b.example/x"),
-    paste0("https://bücher", delimiters, "x.example/x")
+    paste0("https://b\u00fccher", delimiters, "x.example/x")
   )
   for (url in urls) {
     expect_identical(robots_origin(url), NA_character_, info = url)
@@ -158,10 +185,18 @@ test_that("a folded host holding a URL delimiter is invalid input", {
 test_that("a fullwidth delimiter never reaches a fetch", {
   origin_no_fetch()
   x <- robots_fetch(c(
-    "https://evil.com／good.com/x",
-    "https://user＠evil.com/x"
+    "https://evil.com\uff0fgood.com/x",
+    "https://user\uff20evil.com/x"
   ))
   expect_identical(x$map$fetch_outcome, c("input_invalid", "input_invalid"))
+})
+
+test_that("a leading empty label is refused, not fetched", {
+  # CRAN punycoder 1.3.0 rejects the empty label (input_invalid); a later
+  # one keeps it and the SSRF guard refuses the host (ssrf_blocked).
+  origin_no_fetch()
+  x <- robots_fetch("https://.b\u00fc.example/x")
+  expect_true(x$map$fetch_outcome %in% c("input_invalid", "ssrf_blocked"))
 })
 
 test_that("a Turkish locale does not change the fold", {
@@ -171,12 +206,12 @@ test_that("a Turkish locale does not change the fold", {
   skip_if(!nzchar(set), "tr_TR.UTF-8 locale not installed")
   expect_identical(robots_origin(upper_url), folded_origin)
   expect_identical(
-    robots_origin("https://ÜBERLINGEN.EXAMPLE/x"),
-    robots_origin("https://überlingen.example/x")
+    robots_origin("https://\u00dcBERLINGEN.EXAMPLE/x"),
+    robots_origin("https://\u00fcberlingen.example/x")
   )
   expect_identical(
-    redirect_url_parts("https://ÜBERLINGEN.EXAMPLE/x")$host,
-    redirect_url_parts("https://überlingen.example/x")$host
+    redirect_url_parts("https://\u00dcBERLINGEN.EXAMPLE/x")$host,
+    redirect_url_parts("https://\u00fcberlingen.example/x")$host
   )
 })
 
@@ -199,8 +234,8 @@ test_that("the URL parse stays rurl's default reading", {
 test_that("fullwidth localhost and a dotted metadata variant are refused", {
   origin_no_fetch()
   x <- robots_fetch(c(
-    "https://ＬＯＣＡＬＨＯＳＴ/x",
-    "http://metadata。google。internal/x"
+    "https://\uff2c\uff2f\uff23\uff21\uff2c\uff28\uff2f\uff33\uff34/x",
+    "http://metadata\u3002google\u3002internal/x"
   ))
   expect_identical(
     x$robots$robots_url,
@@ -218,12 +253,12 @@ test_that("fullwidth localhost and a dotted metadata variant are refused", {
     )
   )
   y <- allowed_by_robots_url(
-    "http://metadata。google。internal/x", "bot"
+    "http://metadata\u3002google\u3002internal/x", "bot"
   )
   expect_true(is.na(y$results$allowed))
   expect_identical(y$results$decision_source, "fetch_unknown")
   expect_identical(
-    robots_origin("http://metadata．google．internal/x"),
+    robots_origin("http://metadata\uff0egoogle\uff0einternal/x"),
     "http://metadata.google.internal/robots.txt"
   )
 })
