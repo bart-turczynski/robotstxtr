@@ -437,7 +437,8 @@ section 10), a ChatGPT-User row under `chatgpt` or a Claude-User row under
 `claude` that the matcher decided carries the tier of the case that decided
 it, read from Google's parse of the body the matcher read: `observed` where
 agent-view's probes covered the case, `inferred` (Google's rule) where none
-did. Claude-User's own group allowing beside a `*` group, `*` deciding
+did. Claude-User's own group allowing beside a `*` group of its own (a
+`*` stacked in Claude-User's group does not count), `*` deciding
 beside a group naming another token, and ChatGPT-User with no
 `OAI-SearchBot` group beside a group naming a token other than ChatGPT-User
 or GPTBot are `inferred`, with a note saying what was measured. Every other
@@ -463,7 +464,10 @@ tokens), `behaviors`, `evidence_tiers` and `group_selection_provenances`
 (`documented`, `tester_observed`, `observed`, `assumed`,
 `application_choice`, `project_behavior`, and since `2026-11-29.1`
 `inferred`), which every call checks its provenance column against
-(`robotstxtr_group_selection_provenance_invariant`). The `group_selection`
+(`robotstxtr_group_selection_provenance_invariant`). That `inferred` is
+not the `evidence_tiers` value of the same name: it marks a results row
+whose deciding case no probe covered, not a behavior deduced from
+verdicts. The `group_selection`
 table keeps `observed` on Claude-User and ChatGPT-User, the tier of the
 measured record.
 
