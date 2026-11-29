@@ -1,0 +1,144 @@
+# The Bing and Yandex request-target extractors under LC_CTYPE C
+# (ROBO-eaeawkwc).
+#
+# A URL string with no declared encoding (Encoding "unknown", as rawToChar()
+# gives) crosses the cpp11 boundary of each extractor, which translates it
+# from the native encoding to UTF-8. Under LC_CTYPE C the native charset is
+# ASCII, so each non-ASCII byte becomes a "<xx>" escape, the target grows, and
+# the decision changes. The locale is switched in-process, so these tests bite
+# on any machine, not only on the gate's LC_ALL=C leg.
+
+skip_if_not(
+  is.function(tryCatch(robotstxtr_bing_eval_batch_, error = function(e) NULL)),
+  "native bing binding not built (pure-R install)"
+)
+
+# Run `code` with LC_CTYPE set to the first of `locales` that the platform
+# accepts; skip when it has none of them.
+el_with_ctype <- function(locales, code) {
+  old <- Sys.getlocale("LC_CTYPE")
+  on.exit(Sys.setlocale("LC_CTYPE", old), add = TRUE)
+  for (locale in locales) {
+    set <- suppressWarnings(Sys.setlocale("LC_CTYPE", locale))
+    if (identical(set, locale)) {
+      return(force(code))
+    }
+  }
+  skip(paste("none of", toString(locales), "is available"))
+}
+
+el_utf8_locales <- c("C.UTF-8", "en_US.UTF-8")
+
+# The ticket's reproduction: a URL whose path ends in U+00E9 as the two UTF-8
+# bytes C3 A9, in an unmarked string, and a body disallowing that path.
+el_url <- function() {
+  rawToChar(c(charToRaw("https://example.com/caf"), as.raw(c(0xc3, 0xa9))))
+}
+el_body <- function() {
+  rawToChar(c(
+    charToRaw("User-agent: *\nDisallow: /caf"), as.raw(c(0xc3, 0xa9)),
+    charToRaw("\n")
+  ))
+}
+el_target <- as.raw(c(0x2f, 0x63, 0x61, 0x66, 0xc3, 0xa9))
+el_escaped <- charToRaw("/caf<c3><a9>")
+
+el_bing <- function(url) charToRaw(bing_extract_request_target(url))
+
+el_decision <- function(backend) {
+  token <- switch(backend, bing = "bingbot", yandex = "Yandex")
+  ruleset <- switch(backend, bing = "assumed_rfc9309", yandex = "yandex")
+  robots_evaluate_text_v1(
+    el_body(), el_url(), token, ruleset, backend
+  )$results$url_decision
+}
+
+test_that("the reproduction URL is unmarked", {
+  expect_identical(Encoding(el_url()), "unknown")
+})
+
+test_that("a UTF-8 locale hands both extractors the URL's bytes", {
+  el_with_ctype(el_utf8_locales, {
+    expect_identical(el_bing(el_url()), el_target)
+    expect_identical(
+      charToRaw(robotstxtr_extract_request_target_(el_url())), el_target
+    )
+    expect_identical(el_decision("bing"), "disallow")
+    expect_identical(el_decision("yandex"), "disallow")
+  })
+})
+
+# BUG (ROBO-eaeawkwc): these state the wrong behavior, so the fix flips them.
+test_that("BUG: under C the Bing extractor sees escape text", {
+  el_with_ctype("C", {
+    expect_identical(el_bing(el_url()), el_escaped)
+  })
+})
+
+test_that("BUG: under C Bing and Yandex allow the disallowed path", {
+  el_with_ctype("C", {
+    expect_identical(el_decision("bing"), "allow")
+    expect_identical(el_decision("yandex"), "allow")
+  })
+})
+
+test_that("an ASCII URL is unchanged in every locale", {
+  url <- "https://example.com/caf%C3%A9?q=1"
+  for (locales in list("C", el_utf8_locales)) {
+    el_with_ctype(locales, {
+      expect_identical(el_bing(url), charToRaw("/caf%C3%A9?q=1"))
+      expect_identical(
+        charToRaw(robotstxtr_extract_request_target_(url)),
+        charToRaw("/caf%C3%A9?q=1")
+      )
+    })
+  }
+})
+
+test_that("a URL marked latin1 is still converted to UTF-8 under C", {
+  url <- rawToChar(c(charToRaw("https://example.com/caf"), as.raw(0xe9)))
+  Encoding(url) <- "latin1"
+  el_with_ctype("C", {
+    expect_identical(el_bing(url), el_target)
+    expect_identical(
+      charToRaw(robotstxtr_extract_request_target_(url)), el_target
+    )
+  })
+})
+
+test_that("a URL marked UTF-8 keeps its bytes under C", {
+  url <- el_url()
+  Encoding(url) <- "UTF-8"
+  el_with_ctype("C", {
+    expect_identical(el_bing(url), el_target)
+  })
+})
+
+test_that("a bytes-marked URL still raises the translation error", {
+  url <- rawToChar(c(charToRaw("https://example.com/caf"), as.raw(0xe9)))
+  Encoding(url) <- "bytes"
+  el_with_ctype("C", {
+    expect_error(bing_extract_request_target(url))
+  })
+})
+
+test_that("an empty or NA URL still gives no target bytes", {
+  el_with_ctype("C", {
+    for (url in c("", NA_character_)) {
+      expect_identical(
+        matcher_target_bytes_v1(url, bing_extract_request_target), raw(0)
+      )
+    }
+  })
+})
+
+# Google is out of scope: its target keeps the cpp11 translation, as its row
+# path does (e52bd33), so under C it is the escape text it was before.
+test_that("the Google request target under C is unchanged", {
+  el_with_ctype("C", {
+    expect_identical(
+      charToRaw(google_request_target_v1(el_url())),
+      charToRaw("https://example.com/caf<c3><a9>")
+    )
+  })
+})
