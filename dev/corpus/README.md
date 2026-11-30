@@ -176,3 +176,62 @@ env ROBOTSTXTR_CORPUS_OUT=<store> Rscript dev/corpus/run.R compare \
 
 A full `evaluate` run is long; `--subset K/N` gives a deterministic part of
 it, comparable chunk by chunk with a full run.
+
+## Importing Common Crawl captures
+
+`dev/corpus/import-cc.R` turns one or more captures directories of the
+news-ai-access pull (`history/captures/`) into a snapshot the harness reads
+(ROBO-jcyhdqbw).
+
+```sh
+Rscript dev/corpus/import-cc.R <captures dir>... --out <snapshot> \
+  [--out-truncated <truncated snapshot>]
+env ROBOTSTXTR_CORPUS=<snapshot> ROBOTSTXTR_CORPUS_OUT=<store> \
+  Rscript dev/corpus/run.R manifest
+```
+
+Inputs, per captures directory:
+
+- `captures.csv`, one row per fetched record. Its columns are `url`, `crawl`,
+  `capture_time`, `http_status`, `body_sha256` and `body_file`; an optional
+  `content_type` column is kept with the body. `body_file` names the body
+  relative to the directory.
+- `reused.csv`, captures whose bytes are stored elsewhere. Its columns are
+  `url`, `crawl`, `capture_time`, `http_status` and `body_sha256`; the digest
+  names the stored body.
+- The body files, under `robots/`, `robots-extra/` (a second body captured in
+  the same second) and `robots-truncated/`.
+
+A file missing a column named above is refused before anything is written, so
+a renamed column stops the run.
+
+Outputs:
+
+- `<snapshot>/<sha256>/robots.rds`: one directory per distinct body, in the
+  layout `harness.R` reads (`fetch_outcome` "ok", `http_status`,
+  `content_type`, `body_truncated` and `body`, the raw bytes). Bodies are
+  deduplicated on the SHA-256 of their raw bytes alone: a BOM, a line ending or
+  an invalid UTF-8 byte is never normalized away.
+- `<snapshot>/occurrences.csv`: one row per observed capture and per reused
+  row, in chronological order within each scope. It records the scheme, host,
+  port and scope, the crawl, the body digest, truncation, unavailability with
+  its reason, and the digests captured in the same second. Http, https and
+  port-qualified hosts stay separate scopes.
+- `<snapshot>/bodies.csv`: one row per distinct body, with its size, how many
+  times and in which crawls and scopes it was seen, and where it was written.
+
+Truncated bodies go to `--out-truncated` only, for the size mode. Without that
+option they are recorded in the manifests and not stored. The default snapshot
+holds an untruncated body unless an untruncated capture has the same bytes.
+Rows that have no body, a non-2xx status, a missing file or a reused digest
+with no stored body stay in `occurrences.csv`, marked unavailable with the
+reason.
+
+The importer exits 2 and writes nothing when the output lies inside a git work
+tree, already exists, lies inside a captures directory, or nests inside the
+other output. It also refuses a captures directory without `captures.csv`, a
+body file that escapes its directory or lies outside the body directories, and
+a malformed digest, URL or timestamp.
+
+The snapshot and both manifests carry real hosts and URLs. Keep them under
+`ROBOTSTXTR_CORPUS_OUT`, never in the repository.
