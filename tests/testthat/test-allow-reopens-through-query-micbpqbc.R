@@ -1255,3 +1255,87 @@ test_that("ROBO-micbpqbc: robots_validate_url() gives the same rows", {
   expect_identical(d$message, ar_diag(ar_body("global"))$message)
   expect_identical(x$documents$validation_status, "valid")
 })
+
+# ROBO-hrlvneaw: shapes where the budget ran out long before the work did.
+# Crawler names of letters only (`botb`, `botc`, ...), which Google's
+# matcher does not cut.
+hr_names <- function(n) {
+  vapply(seq_len(n), function(i) {
+    s <- ""
+    repeat {
+      s <- paste0(letters[i %% 26L + 1L], s)
+      i <- i %/% 26L
+      if (i == 0L) break
+    }
+    paste0("bot", s)
+  }, "")
+}
+
+# Each crawler of `names` in a group of its own (`Allow: /oK/`), and one
+# group naming them all, with 45 Disallows and 5 Allows (shape a).
+hr_shared <- function(names) {
+  paste0(paste0("User-agent: ", names, "\nAllow: /o", seq_along(names),
+                "/\n", collapse = "\n"), "\n",
+         paste0("User-agent: ", names, "\n", collapse = ""),
+         paste0("Disallow: /d", 1:45, "/\n", collapse = ""),
+         paste0("Allow: */a", 1:5, "x/\n", collapse = ""))
+}
+
+# `n` crawlers, each in a group of its own with `Allow: */aKx/`, and one
+# group naming them all with `n` Disallows (shape b).
+hr_own <- function(n) {
+  names <- hr_names(n)
+  paste0(paste0("User-agent: ", names, "\nAllow: */a", seq_len(n), "x/\n",
+                collapse = "\n"), "\n",
+         paste0("User-agent: ", names, "\n", collapse = ""),
+         paste0("Disallow: /d", seq_len(n), "/\n", collapse = ""))
+}
+
+# One group naming `n` crawlers, with `dis` Disallows and `allows` Allows,
+# each crawler also in a group of its own (`Allow: /oK/`) (shape c).
+hr_many <- function(n, allows, dis) {
+  names <- hr_names(n)
+  paste0(paste0("User-agent: ", names, "\n", collapse = ""),
+         paste0("Disallow: /d", seq_len(dis), "/\n", collapse = ""),
+         paste0("Allow: */a", seq_len(allows), "x/\n", collapse = ""), "\n",
+         paste0("User-agent: ", names, "\nAllow: /o", seq_len(n), "/\n",
+                collapse = ""))
+}
+
+# The check at the default budget and with none: how many Allows it
+# checked (NA for all) and whether its rows are the unbudgeted ones.
+hr_read <- function(body) {
+  groups <- ar_groups(body)
+  found <- allow_reopens_diagnostics(groups)
+  full <- allow_reopens_diagnostics(groups, budget = Inf)
+  stop <- attr(found, "stopped")
+  list(checked = if (is.null(stop)) NA_integer_ else stop$checked,
+       same = identical(found$message, full$message), full = nrow(full))
+}
+
+test_that("ROBO-hrlvneaw: costly-looking shapes stop at the budget today", {
+  # Wrong behavior, pinned before the fix: each shape's real work is
+  # small, but the budget runs out and the stop row names skipped Allows.
+  a <- hr_read(hr_shared(paste0("bot", 1:100)))
+  expect_identical(a[c("checked", "same")], list(checked = 3L, same = FALSE))
+  # With letter-only names Google's merge is the whole-value one.
+  expect_identical(hr_read(hr_shared(hr_names(100L)))$checked, NA_integer_)
+  b <- hr_read(hr_own(100L))
+  expect_identical(b, list(checked = 17L, same = FALSE, full = 100L))
+  expect_identical(hr_read(hr_own(400L))$checked, 0L)
+  many <- hr_read(hr_many(100L, 100L, 20L))
+  expect_identical(many, list(checked = 0L, same = FALSE, full = 1L))
+})
+
+# The fuzz seed-21 shape (ROBO-olmrrlgo): the Allow's crawler `zzqbot*` is
+# `zzqbot` on Google's merge, whose `/my/` blocks `/my/` while the Allow
+# opens `/my/?q=/b/`. The pairs are gathered on the whole-value merge only,
+# so no row; whether one is due is ROBO-vuippbam's question.
+hr_seed21 <- paste0("User-agent: zzqbot*\nAllow: /*/b/\n\n",
+                    "User-agent: zzqbot\nDisallow: /my/\n")
+
+test_that("ROBO-hrlvneaw: the seed-21 shape gives no row (ROBO-vuippbam)", {
+  expect_identical(nrow(allow_reopens_diagnostics(ar_groups(hr_seed21))), 0L)
+  expect_identical(nrow(allow_reopens_diagnostics(ar_groups(hr_seed21),
+                                                  budget = Inf)), 0L)
+})
