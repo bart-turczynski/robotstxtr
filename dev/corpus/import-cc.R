@@ -198,6 +198,7 @@ cc_frame <- function(tbl, source, dir, dir_no, where) {
   path[has_file] <- file.path(dir, body_file[has_file])
   status_col <- if (reused) "fetch_status" else "http_status"
   data.frame(
+    url = tbl[["url"]],
     crawl = tbl[["crawl"]],
     capture_time = time,
     scope = scope$scope,
@@ -445,6 +446,18 @@ cc_store <- function(occ, st, dirs) {
   occ
 }
 
+# Overlapping pulls hold the same capture in two directories. One occurrence is
+# kept per (url, crawl, capture time, body), the first in chronological order;
+# an unavailable row keys on its reason. Returns the kept rows and the count of
+# the duplicates dropped.
+cc_dedupe <- function(occ) {
+  body <- ifelse(is.na(occ$sha256),
+                 paste("unavailable", occ$unavailable_reason), occ$sha256)
+  dup <- duplicated(paste(occ$url, occ$crawl, occ$capture_time, body,
+                          sep = "\t"))
+  list(occ = occ[!dup, , drop = FALSE], dropped = sum(dup))
+}
+
 # For each occurrence, the digests of the other occurrences of the same scope
 # captured in the same second (a robots-extra body's primary, and the reverse),
 # joined by ";", or NA.
@@ -624,12 +637,27 @@ cc_check_outputs <- function(out, out_trunc, dirs) {
   }
 }
 
-cc_report <- function(occ, bodies) {
+cc_report <- function(occ, bodies, dropped) {
   message(sprintf(
     paste0("%d occurrences; %d distinct bodies (%d in the default snapshot, ",
            "%d in the truncated one)"),
     nrow(occ), nrow(bodies), sum(bodies$in_default), sum(bodies$in_truncated)
   ))
+  if (dropped > 0L) {
+    message(sprintf(
+      paste0("%d duplicate occurrences dropped (the same url, crawl, capture ",
+             "time and body: overlapping captures directories)"),
+      dropped
+    ))
+  }
+  mismatched <- sum(!occ$digest_match, na.rm = TRUE)
+  if (mismatched > 0L) {
+    message(sprintf(
+      paste0("%d body_sha256 values differ from their body file: the ",
+             "computed digest is used"),
+      mismatched
+    ))
+  }
   gone <- occ$unavailable_reason[occ$unavailable]
   if (length(gone)) {
     tab <- table(gone)
@@ -664,13 +692,15 @@ cc_main <- function(args) {
     stop("cannot create ", opts$out_trunc)
   }
   occ <- cc_store(occ, st, dirs)
+  dedup <- cc_dedupe(occ)
+  occ <- dedup$occ
   occ$same_second <- cc_same_second(occ)
   bodies <- cc_bodies(occ, st)
   utils::write.csv(cc_occurrence_table(occ),
                    file.path(opts$out, "occurrences.csv"), row.names = FALSE)
   utils::write.csv(bodies, file.path(opts$out, "bodies.csv"),
                    row.names = FALSE)
-  cc_report(occ, bodies)
+  cc_report(occ, bodies, dedup$dropped)
   invisible(list(occurrences = nrow(occ), bodies = nrow(bodies)))
 }
 

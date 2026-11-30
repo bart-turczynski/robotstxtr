@@ -791,3 +791,92 @@ test_that("run from the command line, the importer exits 2 on a refusal", {
   expect_identical(run_import(cap, "--out", out), 0L)
   expect_length(ci_body_dirs(out), 1L)
 })
+
+test_that("the same capture in two directories is counted once", {
+  i <- load_importer()
+  d <- local_import_dir()
+  row <- ci_row("https://a.example/robots.txt", "CC-1", "20220101000000",
+                file = "robots/a.example/20220101000000.txt", bytes = A_BODY)
+  one <- ci_captures(file.path(d, "c1"), list(row))
+  two <- ci_captures(file.path(d, "c2"), list(row))
+  out <- file.path(d, "snap")
+  expect_message(
+    i$cc_main(c(one, two, "--out", out)),
+    "1 duplicate occurrences dropped"
+  )
+  occ <- ci_occurrences(out)
+  expect_identical(nrow(occ), 1L)
+  expect_identical(ci_bodies(out)$times_seen, 1L)
+  expect_true(is.na(occ$same_second_sha256))
+})
+
+test_that("two bodies captured in the same second in two directories are kept", {
+  i <- load_importer()
+  d <- local_import_dir()
+  one <- ci_captures(file.path(d, "c1"), list(
+    ci_row("https://a.example/robots.txt", "CC-1", "20220101000000",
+           file = "robots/a.example/20220101000000.txt", bytes = A_BODY)
+  ))
+  two <- ci_captures(file.path(d, "c2"), list(
+    ci_row("https://a.example/robots.txt", "CC-1", "20220101000000",
+           file = "robots-extra/a.example/20220101000000.txt", bytes = B_BODY)
+  ))
+  out <- file.path(d, "snap")
+  i$cc_main(c(one, two, "--out", out))
+  occ <- ci_occurrences(out)
+  expect_identical(occ$sha256, c(ci_sha(B_BODY), ci_sha(A_BODY)))
+  expect_identical(occ$same_second_sha256,
+                   c(ci_sha(A_BODY), ci_sha(B_BODY)))
+})
+
+test_that("capture times are ISO 8601 or the compact form, and nothing else", {
+  i <- load_importer()
+  got <- i$cc_capture_time(c("2022-09-24T18:29:12Z", "2022-09-24 18:29:12",
+                             "2022-09-24T18:29:12", "20220924182912",
+                             "2022-02-30T00:00:00Z", "2022-09-24"))
+  expect_identical(got, c(rep("2022-09-24T18:29:12Z", 4L), NA, NA))
+})
+
+test_that("a captures directory named twice is refused", {
+  i <- load_importer()
+  d <- local_import_dir()
+  cap <- ci_captures(file.path(d, "c1"), list(
+    ci_row("https://a.example/robots.txt", "CC-1", "20220101000000",
+           file = "robots/a.example/20220101000000.txt", bytes = A_BODY)
+  ))
+  out <- file.path(d, "snap")
+  expect_refusal(i$cc_main(c(cap, cap, "--out", out)), "named twice")
+  expect_refusal(i$cc_main(c(cap, paste0(cap, "/"), "--out", out)),
+                 "named twice")
+  expect_false(dir.exists(out))
+})
+
+test_that("a row with an empty crawl is refused", {
+  i <- load_importer()
+  d <- local_import_dir()
+  cap <- ci_captures(file.path(d, "c1"), list(
+    ci_row("https://a.example/robots.txt", "", "20220101000000",
+           file = "robots/a.example/20220101000000.txt", bytes = A_BODY)
+  ))
+  out <- file.path(d, "snap")
+  expect_refusal(i$cc_main(c(cap, "--out", out)), "crawl is empty")
+  expect_false(dir.exists(out))
+})
+
+test_that("a body_sha256 that differs from its file is counted, not used", {
+  i <- load_importer()
+  d <- local_import_dir()
+  cap <- ci_captures(file.path(d, "c1"), list(
+    ci_row("https://a.example/robots.txt", "CC-1", "20220101000000",
+           file = "robots/a.example/20220101000000.txt", bytes = A_BODY,
+           sha = ci_sha(B_BODY)),
+    ci_row("https://b.example/robots.txt", "CC-1", "20220102000000",
+           file = "robots/b.example/20220102000000.txt", bytes = B_BODY)
+  ))
+  out <- file.path(d, "snap")
+  expect_message(i$cc_main(c(cap, "--out", out)),
+                 "1 body_sha256 values differ from their body file")
+  occ <- ci_occurrences(out)
+  expect_identical(occ$digest_match, c(FALSE, TRUE))
+  expect_identical(occ$sha256, c(ci_sha(A_BODY), ci_sha(B_BODY)))
+})
