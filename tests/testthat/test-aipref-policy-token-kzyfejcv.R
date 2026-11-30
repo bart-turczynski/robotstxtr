@@ -393,7 +393,7 @@ test_that("the stacked warning names Yandex as joining only an unbroken run", {
 # colon is a syntax error to it (ydx-parser-missing-colon, 2026-07-17),
 # whose effect on a run no capture shows. Bing reads the same lines as an
 # unknown field, which ends a stacked run there
-# (design/robotstxtbing-v2-spec.md section 9.2, rule 2a), or, with no
+# (design/robotstxtbing-v2-spec.md section 9.3, rule 2a), or, with no
 # colon, as malformed and untested (ROBO-ndiuemji).
 test_that("a User-agent line Yandex does not read ends or leaves its run", {
   ends <- paste("Bing's parser ends the group at the directive line between",

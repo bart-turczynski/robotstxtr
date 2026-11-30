@@ -45,12 +45,11 @@ test_that("study file A: a Sitemap between the lines warns on bingbot", {
     "apply to every crawler without a group of its own as well as to ",
     "bingbot. Bing and Yandex end the group at line 8, so neither gives ",
     "these rules to every crawler without a group of its own. ",
-    "If `*` was not meant to get these rules, end its group before line 10 ",
-    "with an empty `Disallow:` line, which blocks nothing, or delete line 7 ",
-    "if it is there only to hold the `Sitemap`; if it was meant to, move ",
-    "line 8 out from between the `User-agent` lines, so Bing reads one ",
-    "group too."
+    "If `*` was not meant to get these rules, delete line 7 if it is there ",
+    "only to hold the `Sitemap`; if it was meant to, move line 8 out from ",
+    "between the `User-agent` lines, so Bing reads one group too."
   ))
+  # No empty `Disallow:`: line 2 names `*` too (ROBO-ndiuemji).
   # One report per line: no blank-line info on bingbot as well.
   expect_false("user_agent_joined_across_blank" %in% d$code)
   # The inheritance report anchors on the joined group's first User-agent
@@ -313,12 +312,14 @@ test_that("the joined agent is not named among the agents it joins", {
     "apply to b as well as to a, including a full block (`Disallow: /`, ",
     "line 5)."
   ), fixed = TRUE)
-  # Two lines before the break: deleting one would not unjoin the other.
+  # Two lines before the break: deleting one would not unjoin the other. No
+  # empty `Disallow:` either: it would end a's line 1 too, beside the full
+  # block line 4 gives a, which Yandex reads as lifted (ROBO-ndiuemji).
   expect_match(r$message, paste0(
-    "If `b` was not meant to get these rules, end its group before line 4 ",
-    "with an empty `Disallow:` line, which blocks nothing; if it was meant ",
-    "to, move line 3 out"
+    "If `b` was meant to get these rules, move line 3 out from between the ",
+    "`User-agent` lines, so Bing reads one group too."
   ), fixed = TRUE)
+  expect_no_match(r$message, "empty `Disallow:`", fixed = TRUE)
 })
 
 test_that("each break in a run is reported on its own line", {

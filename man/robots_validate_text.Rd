@@ -936,8 +936,9 @@ to get the rules, the message suggests an empty \verb{Disallow:} ending their
 group, or deleting a lone \verb{User-agent: *} line that only holds a
 file-level line (a named crawler's line is not offered: deleting it would
 leave the crawler to a \verb{User-agent: *} group). The empty \verb{Disallow:} is
-not offered when an earlier agent is also named in another group with a
-\verb{Disallow: /}, which Yandex reads it as lifting
+not offered when an earlier agent is also named on another User-agent
+line (for \code{*}, another \verb{User-agent: *} line), in any group, since Yandex
+reads it as lifting any block that line brings
 (\code{empty_disallow_with_full_block}). Moving a Sitemap out of the
 run is offered only to agents meant to
 share them, since it makes the User-agent lines adjacent. Each message

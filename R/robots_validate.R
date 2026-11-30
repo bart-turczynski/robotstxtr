@@ -927,8 +927,9 @@ validation_unsupported <- c(
 #' group, or deleting a lone `User-agent: *` line that only holds a
 #' file-level line (a named crawler's line is not offered: deleting it would
 #' leave the crawler to a `User-agent: *` group). The empty `Disallow:` is
-#' not offered when an earlier agent is also named in another group with a
-#' `Disallow: /`, which Yandex reads it as lifting
+#' not offered when an earlier agent is also named on another User-agent
+#' line (for `*`, another `User-agent: *` line), in any group, since Yandex
+#' reads it as lifting any block that line brings
 #' (`empty_disallow_with_full_block`). Moving a Sitemap out of the
 #' run is offered only to agents meant to
 #' share them, since it makes the User-agent lines adjacent. Each message
@@ -4233,7 +4234,7 @@ ai_training_stacked_engines <- function(agents, parsed, token_rows, other,
   # A Google `User-agent` typo (`Useragent:`) is not User-agent to Bing,
   # which trims a blank before the colon as Yandex does
   # (`breaks$yandex_agent`): with a colon it is an unknown field and ends
-  # the run (design/robotstxtbing-v2-spec.md section 9.2, rule 2a); with
+  # the run (design/robotstxtbing-v2-spec.md section 9.3, rule 2a); with
   # none it is malformed and untested there (ROBO-ndiuemji).
   typo <- logical(last_line)
   typo[parsed$line[parsed$has_directive & parsed$type == "user-agent"]] <-
@@ -4557,19 +4558,17 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
   group_block[as.integer(names(by_group))] <- block_text
 
   id_index <- match(id, unique(id))
-  # Each crawler's count of groups holding a `Disallow: /` that name it. An
-  # empty `Disallow:` ending its group would sit beside that full block, and
-  # Yandex reads the empty one as allowing every path, which lifts the block
-  # (empty_disallow_with_full_block); so a crawler also named in a group with
-  # a full block other than the joined one draws no such advice
+  # How many User-agent lines name each crawler (`*` for a global line). An
+  # empty `Disallow:` ending an earlier crawler's group is read by Yandex as
+  # allowing every path, which lifts a block any other line naming it puts
+  # it under, in another group or later in the same one, however the block
+  # is spelled (empty_disallow_with_full_block). So no such advice is given
+  # when an earlier agent of the group is named on any other line; that
+  # withholds it where nothing would lift too, which is accepted
   # (ROBO-ndiuemji).
-  root_group <- logical(max(agents$group))
-  root_group[rules$group[!is.na(rules$key) & rules$key == "disallow /"]] <-
-    TRUE
-  named_pair <- names_crawler &
-    !duplicated(paste(id_index, agents$group, sep = "\n"))
-  root_count <- tabulate(id_index[named_pair & root_group[agents$group]],
+  name_count <- tabulate(id_index[agents$global | nzchar(agents$key)],
                          max(id_index))
+  repeated <- (agents$global | nzchar(agents$key)) & name_count[id_index] > 1L
 
   # Two trackers of the distinct agents named so far: in the group (Google's
   # reading, for the warning) and since its last directive break (the run
@@ -4578,9 +4577,8 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
   # keeps the first cap + 1 distinct agents, enough to name `cap` besides
   # the joined one.
   # Plain vectors, not a list: assigning into a vector held in a list (or
-  # passed to a function) would copy it on every agent line. `lift_group`
-  # counts the distinct agents of the group so far also named in another
-  # group with a full block.
+  # passed to a function) would copy it on every agent line. `repeat_group`
+  # counts the lines of the group so far naming a crawler named elsewhere.
   seen_group <- integer(max(id_index))
   seen_run <- integer(max(id_index))
   span_group <- 0L
@@ -4589,7 +4587,7 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
   firsts_run <- integer()
   distinct_group <- 0L
   distinct_run <- 0L
-  lift_group <- 0L
+  repeat_group <- 0L
   out <- list()
   for (i in seq_len(n)) {
     g <- agents$group[[i]]
@@ -4598,7 +4596,7 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
       span_group <- span_group + 1L
       firsts_group <- integer()
       distinct_group <- 0L
-      lift_group <- 0L
+      repeat_group <- 0L
       span_run <- span_run + 1L
       firsts_run <- integer()
       distinct_run <- 0L
@@ -4627,8 +4625,7 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
           own_seen <- seen_group[[k]] == span_group
           earlier <- firsts_group
           total <- distinct_group - own_seen
-          lifts <- lift_group - (own_seen && root_count[[k]] > root_group[[g]])
-          lifts <- lifts > 0L
+          lifts <- repeat_group > 0L
         } else {
           own_seen <- seen_run[[k]] == span_run
           earlier <- firsts_run
@@ -4641,7 +4638,7 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
             kind, agents, i, group_start, earlier[seq_len(shown)],
             total - shown, prev, cur, directives,
             group_count[[cur]] == group_count[[prev]], lines, parsed, action,
-            group_rules[[g]], group_block[[g]], lifts
+            group_rules[[g]], group_block[[g]], lifts, blanks > 0L
           )
         }
       }
@@ -4651,11 +4648,11 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
         distinct_run <- 0L
       }
     }
+    repeat_group <- repeat_group + repeated[[i]]
     if (names_crawler[[i]]) {
       if (seen_group[[k]] != span_group) {
         seen_group[[k]] <- span_group
         distinct_group <- distinct_group + 1L
-        lift_group <- lift_group + (root_count[[k]] > root_group[[g]])
         if (length(firsts_group) <= cap) firsts_group <- c(firsts_group, i)
       }
       if (seen_run[[k]] != span_run) {
@@ -5240,12 +5237,13 @@ joined_and <- function(items, more) {
 # One report as list(line, severity, code, message). `n_directives` counts
 # the directive lines between `prev` and `cur`; `lines` holds the next-line
 # lookups of joined_user_agent_diagnostics(). `lifts`: an earlier agent is
-# also named in another group with a full block, which an empty `Disallow:`
-# would lift on Yandex, so that advice is left out.
+# also named on another User-agent line, whose block an empty `Disallow:`
+# may lift on Yandex, so that advice is left out. `blank_between`: a blank
+# or comment line lies between `prev` and `cur`.
 joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
                                   prev, cur, n_directives, file_level, lines,
                                   parsed, action, rule_text, block_text,
-                                  lifts = FALSE) {
+                                  lifts = FALSE, blank_between = FALSE) {
   # A line quoted as written; a crawler named as `crawler` gives it, the
   # token Google reads for a line hiding a directive key (ROBO-bkzqgvai).
   name <- function(rows) {
@@ -5356,9 +5354,10 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
               "the lines after it"
             })
   }
-  # The advice for agents not meant to get the rules. An empty `Disallow:`
-  # beside a full block in another group naming them would lift that block
-  # on Yandex (`lifts`), so then only the deletion is offered, if any.
+  # The advice for agents not meant to get the rules. Where an earlier agent
+  # is named on another User-agent line too, an empty `Disallow:` may lift a
+  # block that line puts it under on Yandex (`lifts`), so then only the
+  # deletion is offered, if any.
   unmeant <- if (lifts) {
     delete
   } else {
@@ -5368,7 +5367,9 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
             if (is.null(delete)) "" else paste(", or", delete))
   }
   # The advice for agents meant to get them. Where Bing's reading of every
-  # line between is untested, it is not said to split the group now.
+  # line between is untested, it is not said to split the group now; where a
+  # blank or comment line lies between as well, Yandex still ends the group
+  # there, so only Google and Bing are said to read one.
   meant <- if (file_level) {
     moved <- if (n_directives == 1L) {
       sprintf("line %d", between)
@@ -5376,8 +5377,13 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
       paste("lines", joined_and(as.character(between), more_lines))
     }
     sprintf("move %s out from between the `User-agent` lines, so %s", moved,
-            if (is.na(bing)) "every parser reads one group" else
-              "Bing reads one group too")
+            if (!is.na(bing)) {
+              "Bing reads one group too"
+            } else if (blank_between) {
+              "Google and Bing read one group"
+            } else {
+              "every parser reads one group"
+            })
   }
   was <- if (plural) "were" else "was"
   advice <- if (!is.null(unmeant)) {

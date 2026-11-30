@@ -524,58 +524,174 @@ test_that("ROBO-ndiuemji: distinct untested lines on Bing and Yandex", {
   ), fixed = TRUE)
 })
 
-# An empty `Disallow:` beside a full block (ROBO-ndiuemji, review M1). The
-# earlier crawler, or `*`, is also named in another group that holds
-# `Disallow: /`. Yandex reads an empty `Disallow:` ending the earlier
-# group as allowing every path, which ties with the full block and lifts it
-# (empty_disallow_with_full_block): the yandex leg flips that crawler from
-# disallow to allow everywhere. So the empty-Disallow branch is not offered
-# there; the deletion of a `*` line is, and the move-out branch, each
-# keeping every engine's decisions; with neither, the row gives no advice.
-dr_full_block <- list(
-  named = nd_lines("User-agent: foo", "Crawl-delay: 5", "User-agent: bar",
-                   "Disallow: /x", "User-agent: foo", "Disallow: /"),
-  star = nd_lines("User-agent: *", sitemap, "User-agent: bar",
-                  "Disallow: /x", "User-agent: *", "Disallow: /")
+# The empty-`Disallow:` advice withheld for a crawler named twice
+# (ROBO-ndiuemji, reviews M1). Yandex reads an empty `Disallow:` ending the
+# earlier group as allowing every path, which lifts a block any other group
+# naming the crawler holds, however it is spelled (`Disallow: /`, `/$`,
+# `/*$`; empty_disallow_with_full_block), and a line of the same Google
+# group that names the crawler again, after the split, takes the empty one
+# too. So the advice is never offered for an earlier crawler whose name is
+# on any other `User-agent` line, or for `*` when another `User-agent: *`
+# line exists. Where no block would lift, that withholds it all the same,
+# which is accepted. The deletion of a lone `*` line and the move-out branch
+# are still offered; with neither, the row gives no advice.
+
+# Applies each branch the message offers and checks that it changes only
+# what it says. The empty Disallow and the deletion change no crawler but
+# the earlier ones on Google and nothing on Bing (or, where Bing's reading
+# is untested, only what Google changes), and the yandex backend,
+# which keeps the run (known gap, ROBO-akmpmvht), changes no decision Google
+# keeps; the move-out changes no crawler but the earlier ones, on Bing only.
+# Returns the branches applied.
+dr_neutral <- function(body, msg, label = "") {
+  gainers <- dr_gainers(body, msg)
+  key <- function(ch, engine) {
+    ch <- ch[ch$engine == engine, , drop = FALSE]
+    paste(ch$token, ch$url, ch$before, ch$after)
+  }
+  # Where the message calls Bing's reading of a line between untested, the
+  # bing backend reads through it and may change as Google does.
+  untested <- grepl("Bing's (reading|and Yandex's readings) of line", msg)
+  google_only <- function(after) {
+    engines <- c("google", "yandex", if (untested) "bing")
+    found <- rewrite_oracle(body, after,
+                            expect_change = nd_only(gainers, engines))
+    expect_identical(nrow(found), 0L, label = label)
+    ch <- nd_changed(found)
+    expect_true(all(key(ch, "yandex") %in% key(ch, "google")), label = label)
+    expect_true(all(key(ch, "bing") %in% key(ch, "google")), label = label)
+  }
+  applied <- character()
+  if (grepl("empty `Disallow:`", msg, fixed = TRUE)) {
+    google_only(dr_empty(body, msg))
+    applied <- c(applied, "empty")
+  }
+  if (!is.na(dr_delete_line(msg))) {
+    google_only(dr_delete(body, msg))
+    applied <- c(applied, "delete")
+  }
+  if (length(dr_move_lines(msg)) > 0L) {
+    found <- rewrite_oracle(body, dr_move(body, msg),
+                            expect_change = nd_only(gainers, "bing"))
+    expect_identical(nrow(found), 0L, label = label)
+    expect_length(nd_changed_on(found, "yandex"), 0L)
+    applied <- c(applied, "move")
+  }
+  applied
+}
+
+dr_twice <- list(
+  later_group = nd_lines("User-agent: foo", "Crawl-delay: 5",
+                         "User-agent: bar", "Disallow: /x", "User-agent: foo",
+                         "Disallow: /"),
+  star = nd_lines("User-agent: *", sitemap, "User-agent: bar", "Disallow: /x",
+                  "User-agent: *", "Disallow: /"),
+  star_allow = nd_lines("User-agent: *", sitemap, "User-agent: bar",
+                        "Disallow: /x", "User-agent: *", "Allow: /x/y",
+                        "Disallow: /"),
+  earlier_group = nd_lines("User-agent: foo", "Disallow: /", "User-agent: foo",
+                           "Crawl-delay: 5", "User-agent: bar",
+                           "Disallow: /x"),
+  case = nd_lines("User-agent: foo", "Crawl-delay: 5", "User-agent: bar",
+                  "Disallow: /x", "User-agent: FOO", "Disallow: /"),
+  same_group = nd_lines("User-agent: Foo", "Crawl-delay: 1", "User-agent: Bar",
+                        "User-agent: Foo", "Disallow: /"),
+  same_group_twice = nd_lines("User-agent: foo", "User-agent: bar",
+                              "Crawl-delay: 5", "User-agent: foo",
+                              "Disallow: /", "User-agent: foo",
+                              "Disallow: /y"),
+  end_anchor = nd_lines("User-agent: foo", "Crawl-delay: 5", "User-agent: bar",
+                        "Disallow: /x", "User-agent: foo", "Disallow: /$"),
+  star_end_anchor = nd_lines("User-agent: foo", "Crawl-delay: 5",
+                             "User-agent: bar", "Disallow: /x",
+                             "User-agent: foo", "Disallow: /*$"),
+  star_opener_end_anchor = nd_lines("User-agent: *", "Crawl-delay: 5",
+                                    "User-agent: bar", "Disallow: /x",
+                                    "User-agent: *", "Disallow: /$"),
+  fallback = nd_lines("User-agent: foo", sitemap, "User-agent: bar",
+                      "Disallow: /x", "User-agent: foo", "Disallow: /"),
+  # No block to lift: withheld all the same.
+  partial = nd_lines("User-agent: foo", "Crawl-delay: 5", "User-agent: bar",
+                     "Disallow: /x", "User-agent: foo", "Disallow: /private")
 )
 
-test_that("ROBO-ndiuemji: no empty Disallow beside a full block elsewhere", {
-  for (name in names(dr_full_block)) {
-    body <- dr_full_block[[name]]
-    msg <- nd_rows(body, dr_code)$message
-    expect_length(msg, 1L)
-    expect_no_match(msg, "empty `Disallow:`", fixed = TRUE, label = name)
-    # The advice it no longer gives: an empty Disallow before line 3.
-    found <- rewrite_oracle(body, nd_insert(body, 3L, "Disallow:"),
-                            expect_change = nd_only(dr_gainers(body, msg),
-                                                    "google"))
-    expect_identical(unique(found$engine), "yandex", label = name)
-    expect_identical(unique(found$after), "allow", label = name)
+test_that("ROBO-ndiuemji: no empty Disallow for a crawler named twice", {
+  for (name in names(dr_twice)) {
+    body <- dr_twice[[name]]
+    rows <- nd_rows(body, dr_code)
+    expect_gt(nrow(rows), 0L, label = name)
+    for (msg in rows$message) {
+      expect_no_match(msg, "empty `Disallow:`", fixed = TRUE, label = name)
+      dr_neutral(body, msg, label = name)
+      if (name == "partial") next
+      # The advice no longer given: an empty Disallow before the joined
+      # line lifts a block on the yandex leg that Google keeps.
+      cur <- nd_int(msg, "\\(line ([0-9]+)\\) joins")
+      found <- rewrite_oracle(body, nd_insert(body, cur, "Disallow:"))
+      ch <- nd_changed(found)
+      lifted <- ch[ch$engine == "yandex" & ch$after == "allow", , drop = FALSE]
+      google <- ch[ch$engine == "google", , drop = FALSE]
+      expect_false(all(paste(lifted$token, lifted$url) %in%
+                         paste(google$token, google$url)), label = name)
+    }
   }
-  msg <- nd_rows(dr_full_block$named, dr_code)$message
-  expect_match(msg, "so neither gives these rules to foo.$")
-  body <- dr_full_block$star
-  msg <- nd_rows(body, dr_code)$message
+  # Without the empty Disallow, a `*` line still offers its deletion and the
+  # move-out, a named opener the move-out only.
+  msg <- nd_rows(dr_twice$star, dr_code)$message
   expect_match(msg, paste0(
     "If `*` was not meant to get these rules, delete line 1 if it is there ",
     "only to hold the `Sitemap`; if it was meant to, move line 2 out "
   ), fixed = TRUE)
-  expect_identical(nrow(rewrite_oracle(body, dr_delete(body, msg))), 0L)
-  expect_identical(nrow(rewrite_oracle(body, dr_move(body, msg),
-                                       expect_change = nd_only(
-                                         dr_gainers(body, msg), "bing"))),
-                   0L)
-  # A full block in an earlier group naming the crawler lifts as well; a
-  # partial block elsewhere does not, and keeps the empty Disallow.
-  body <- nd_lines("User-agent: foo", "Disallow: /", "User-agent: foo",
-                   "Crawl-delay: 5", "User-agent: bar", "Disallow: /x")
-  expect_no_match(nd_rows(body, dr_code)$message, "empty `Disallow:`",
-                  fixed = TRUE)
-  body <- nd_lines("User-agent: foo", "Crawl-delay: 5", "User-agent: bar",
-                   "Disallow: /x", "User-agent: foo", "Disallow: /private")
-  expect_match(nd_rows(body, dr_code)$message,
-               "end its group before line 3 with an empty `Disallow:` line",
-               fixed = TRUE)
+  expect_identical(dr_neutral(dr_twice$star, msg), c("delete", "move"))
+  msg <- nd_rows(dr_twice$later_group, dr_code)$message
+  expect_match(msg, "so neither gives these rules to foo.$")
+})
+
+# A crawler named on one `User-agent` line only keeps the empty-Disallow
+# advice, beside a full block for another crawler or for `*`, and it is
+# neutral.
+test_that("ROBO-ndiuemji: a crawler named once keeps the empty Disallow", {
+  bodies <- list(
+    other = nd_lines("User-agent: foo", "Crawl-delay: 5", "User-agent: bar",
+                     "Disallow: /x", "User-agent: baz", "Disallow: /"),
+    star = nd_lines("User-agent: foo", "Crawl-delay: 5", "User-agent: bar",
+                    "Disallow: /x", "User-agent: *", "Disallow: /")
+  )
+  for (name in names(bodies)) {
+    msg <- nd_rows(bodies[[name]], dr_code)$message
+    expect_length(msg, 1L)
+    expect_match(msg, paste("end its group before line 3 with an empty",
+                            "`Disallow:` line"), fixed = TRUE, label = name)
+    expect_identical(dr_neutral(bodies[[name]], msg, label = name), "empty")
+  }
+})
+
+# The fallback clause (review M2): with the empty Disallow withheld and no
+# `*` line to delete, a file-level line between gets the move-out advice
+# alone, which changes the earlier crawler on Bing only.
+test_that("ROBO-ndiuemji: the move-out alone when the empty one is withheld", {
+  advice <- paste0(
+    "neither gives these rules to foo. If `foo` was meant to get these ",
+    "rules, move line 2 out from between the `User-agent` lines, so Bing ",
+    "reads one group too.$"
+  )
+  # The reviewer's body: foo's full block elsewhere already decides every
+  # path, so the move changes nothing.
+  body <- dr_twice$fallback
+  msg <- nd_rows(body, dr_code)$message
+  expect_length(msg, 1L)
+  expect_match(msg, advice)
+  expect_identical(dr_neutral(body, msg), "move")
+  # With a partial block elsewhere the move hands foo line 4 on Bing.
+  body <- nd_lines("User-agent: foo", sitemap, "User-agent: bar",
+                   "Disallow: /x", "User-agent: foo", "Disallow: /y")
+  msg <- nd_rows(body, dr_code)$message
+  expect_length(msg, 1L)
+  expect_match(msg, advice)
+  expect_identical(dr_neutral(body, msg), "move")
+  found <- rewrite_oracle(body, dr_move(body, msg),
+                          expect_change = nd_only("foo", "bing"))
+  expect_setequal(ascii_lower(nd_changed_on(found, "bing")), "foo")
 })
 
 # A colon-less file-level line between (review m1): Bing's reading of the
@@ -593,6 +709,24 @@ test_that("ROBO-ndiuemji: moving an untested line claims no Bing split", {
                fixed = TRUE)
   found <- rewrite_oracle(body, dr_move(body, msg), engines = "bing")
   expect_identical(nrow(nd_changed(found)), 0L)
+})
+
+# A blank or comment line between as well (review 2 m1): Yandex still ends
+# the group there once the line is moved out, so the advice names only
+# Google and Bing as reading one group.
+test_that("ROBO-ndiuemji: a move-out across a blank line names no Yandex", {
+  body <- nd_lines("User-agent: *", "", "Host example.com", "User-agent: Bar",
+                   "Disallow: /x")
+  msg <- nd_rows(body, dr_code)$message
+  expect_length(msg, 1L)
+  expect_no_match(msg, "every parser", fixed = TRUE)
+  expect_match(msg, paste("move line 3 out from between the `User-agent`",
+                          "lines, so Google and Bing read one group."),
+               fixed = TRUE)
+  expect_true("move" %in% dr_neutral(body, msg))
+  # The blank line still splits the group for the yandex note.
+  after <- dr_move(body, msg)
+  expect_gt(nrow(nd_rows(after, bl_code)), 0L)
 })
 
 # ---------------------------------------------------------------------------
@@ -725,7 +859,7 @@ test_that("ROBO-ndiuemji: a stacked token's Bing end and untested lines", {
 
 # A Google-accepted User-agent typo between `*` and the token (review m2):
 # Bing reads `Useragent:` as an unknown field, which ends a stacked run
-# (design/robotstxtbing-v2-spec.md section 9.2, rule 2a), and the bing
+# (design/robotstxtbing-v2-spec.md section 9.3, rule 2a), and the bing
 # backend gives `*` no rules. The message said Bing joins them; it now
 # names Bing's end there.
 test_that("ROBO-ndiuemji: a User-agent typo between `*` and the token", {
@@ -738,6 +872,21 @@ test_that("ROBO-ndiuemji: a User-agent typo between `*` and the token", {
   url <- "https://example.com/x"
   expect_identical(nd_read(body, "google", "OtherBot", url), "disallow")
   expect_identical(nd_read(body, "bing", "OtherBot", url), "allow")
+})
+
+# The same typo with a name outside ASCII (review 2 m2): Bing reads such a
+# line as malformed, untested in that place (stacked_bing_lines()), so the
+# message should name no Bing end there. It still does, as this pins: the
+# parsed rows give a typo the action `user-agent`, and the key as written
+# reaches ai_training_stacked_engines() from nowhere. Known gap,
+# ROBO-ndiuemji's follow-up.
+test_that("ROBO-ndiuemji: known gap, a non-ASCII User-agent typo on Bing", {
+  body <- nd_lines("User-agent: *", "Useragent\xe9: x",
+                   "User-agent: __usage_ai-training", "Disallow: /")
+  msg <- nd_rows(body, ai_code)$message
+  expect_length(msg, 1L)
+  expect_match(msg, paste("Bing's parser ends the group at the directive",
+                          "line between the two"), fixed = TRUE)
 })
 
 # ---------------------------------------------------------------------------
