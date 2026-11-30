@@ -423,7 +423,14 @@ cc_store <- function(occ, st, dirs) {
       next
     }
     if (occ$kind[[i]] == "none") {
-      reason[[i]] <- "no body file"
+      # No body file: a non-2xx status is the reason, else the row lacks one.
+      status <- occ$http_status[[i]]
+      problem <- if (is.na(status)) {
+        NA_character_
+      } else {
+        cc_status_problem(status)
+      }
+      reason[[i]] <- if (is.na(problem)) "no body file" else problem
       next
     }
     problem <- cc_file_problem(occ$http_status[[i]], occ$path[[i]],

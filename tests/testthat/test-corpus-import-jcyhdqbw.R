@@ -1033,7 +1033,7 @@ test_that("a robots-truncated body without --out-truncated is unavailable", {
   expect_identical(occ$sha256, ci_sha(cut))
 })
 
-test_that("a robots-truncated body with an empty content_truncated is counted", {
+test_that("a robots-truncated body with no content_truncated is counted", {
   i <- load_importer()
   d <- local_import_dir()
   cut <- charToRaw("User-agent: *\nDisallow: /cut")
@@ -1078,4 +1078,24 @@ test_that("a robots-truncated body that links outside its directory is held", {
                    "body file outside its captures directory")
   expect_identical(ci_body_dirs(trunc), character())
   expect_identical(ci_body_dirs(out), character())
+})
+
+test_that("a row with no body file and a non-2xx status is unavailable", {
+  i <- load_importer()
+  d <- local_import_dir()
+  cap <- ci_captures(file.path(d, "c1"), list(
+    ci_row("https://a.example/robots.txt", "CC-1", "20220101000000",
+           file = "robots/a.example/20220101000000.txt", bytes = A_BODY),
+    ci_row("https://r.example/robots.txt", "CC-1", "20220102000000",
+           status = 301L, sha = ci_sha(B_BODY)),
+    ci_row("https://s.example/robots.txt", "CC-1", "20220103000000",
+           status = 404L, sha = ci_sha(C_BODY))
+  ))
+  out <- file.path(d, "snap")
+  expect_identical(i$cc_main(c(cap, "--out", out))$occurrences, 3L)
+  occ <- ci_occurrences(out)
+  expect_identical(occ$unavailable_reason,
+                   c(NA, "non-2xx status 301", "non-2xx status 404"))
+  expect_identical(occ$sha256, c(ci_sha(A_BODY), NA, NA))
+  expect_identical(ci_body_dirs(out), ci_sha(A_BODY))
 })
