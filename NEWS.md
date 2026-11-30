@@ -1,5 +1,6 @@
 # robotstxtr (development version)
 
+* Validator: stacked-run warnings call lines Bing finds malformed untested and end the group at a `User-agent` typo; joined warnings never suggest deleting named crawlers or an empty `Disallow:` for a twice-named one (ROBO-ndiuemji).
 * Validator: `ai_training_token_stacked` and `user_agent_joined_across_directive` say Yandex ends a stacked group at a blank, comment, `Sitemap`, `Host`, `Clean-param`, unknown or misspelled `User-agent` line, and call a line with no colon untested (ROBO-qezwufjc).
 * Validator: `allow_reopens_through_query` no longer stops early on shared, cut-name or many-crawler groups when the crawlers' own rules cannot match the witness URL (ROBO-hrlvneaw).
 * Validator: new `robots_validate_full()` runs the seven checks that can stop at their work limit with none, and each `rule_check_stopped` message now names it (ROBO-zaefexrc).

@@ -478,7 +478,8 @@ rules reach them too. \cr
 A User-agent line joins the open group across a directive such as
 Sitemap or Crawl-delay, so that group's rules also reach the agents
 before it; the message names those agents, the rule lines, a full
-block, and where Bing and Yandex end the group.
+block, and where Bing and Yandex end the group, or that their reading
+of a line is untested.
 Anchored on the joined line. \cr
 \code{user_agent_joined_across_blank} \tab info \tab
 A User-agent line shares a group with the agents before it across
@@ -880,8 +881,9 @@ Google's matcher reads as the token (\verb{__usage_ai-training/1.0}). A near
 miss is a value whose leading run of letters, \verb{_} and \code{-}, with the \verb{_}
 and \code{-} removed, is \code{usageaitraining} in any case. Google's parser joins
 User-agent lines that no Allow or Disallow line separates into one group;
-the Bing parser joins them only across blank and comment lines and ends
-the group at any other directive, and the Yandex parser joins only
+the Bing parser joins them across blank and comment lines and ends the
+group at a \code{Sitemap}, \code{Crawl-delay} or unknown field line (a Google
+\code{User-agent} typo among them), and the Yandex parser joins only
 consecutive User-agent lines, ending the group at a blank or comment line
 or one with a colon that is not \code{User-agent} to it, such as a typo
 (\code{design/engine-disagreements.md} classes 1 and 1b). So a training
@@ -889,7 +891,8 @@ opt-out after a \code{*} group that holds no rule can become a Disallow for
 every crawler, and \code{ai_training_token_stacked} says so, naming which
 parsers join the lines and the line where Yandex ends the group. A line
 of a kind the Yandex tester was not seen on, such as one with no colon,
-is named as untested on Yandex instead. Another
+is named as untested on Yandex instead, and one Bing reads as malformed
+(no colon, or a name outside ASCII) as untested on Bing. Another
 policy token or crawler a directive line
 separates from the token is reported too. Blank and comment lines
 separate nothing, and the draft lets a group mix tokens, so consecutive
@@ -912,10 +915,13 @@ Consecutive User-agent lines are the deliberate way to share rules and stay
 silent. A break between two User-agent lines of one group is reported on
 the later line: a warning when a directive (\code{Sitemap}, \code{Crawl-delay},
 \code{Host}, \code{Clean-param}, \code{Content-Signal} or any unknown field) lies between,
-since Bing ends the group at the directive (\code{design/engine-disagreements.md}
-class 1); an info when only blank or comment lines do, which Google and Bing
+since Bing ends the group at a directive with a colon and an ASCII name
+(\code{design/engine-disagreements.md} class 1; a line it reads as malformed,
+with no colon or a name outside ASCII, is named as untested on Bing
+instead); an info when only blank or comment lines do, which Google and Bing
 join and Yandex's tester splits; it names only the agents since the last
-directive, since Bing ended the group of any agent before it. Both name
+directive, where Bing ends the group if it reads the line, and whose
+warning names the agents before it. Both name
 the line where Yandex ends the group: the first blank, comment or
 directive line between, as its tester shows for blank, comment,
 \code{Crawl-delay}, \code{Sitemap}, \code{Host}, \code{Clean-param} and unknown lines. A
@@ -927,7 +933,14 @@ a line naming no crawler, a line whose only earlier agents share its name
 and a group with no rule or only empty ones draw nothing, and the info is
 left out when a directive follows later in the run. For agents not meant
 to get the rules, the message suggests an empty \verb{Disallow:} ending their
-group; moving a Sitemap out of the run is offered only to agents meant to
+group, or deleting a lone \verb{User-agent: *} line that only holds a
+file-level line (a named crawler's line is not offered: deleting it would
+leave the crawler to a \verb{User-agent: *} group). The empty \verb{Disallow:} is
+not offered when an earlier agent is also named on another User-agent
+line (for \code{*}, another \verb{User-agent: *} line), in any group, since Yandex
+reads it as lifting any block that line brings
+(\code{empty_disallow_with_full_block}). Moving a Sitemap out of the
+run is offered only to agents meant to
 share them, since it makes the User-agent lines adjacent. Each message
 names at most five earlier agents and three directive lines, and counts
 the rest. An agent whose value Google's matcher cuts (\verb{Foo Bar}, read as
