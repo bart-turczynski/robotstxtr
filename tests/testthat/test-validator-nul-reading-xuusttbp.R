@@ -83,8 +83,15 @@ test_that("a NUL that cuts a rule value widens it, on Google's reading", {
   expect_identical(cut$raw_text, "Disallow: /private\\x00-drafts/")
   expect_match(cut$message, "Google's matcher ends this line at its first NUL",
                fixed = TRUE)
-  expect_match(cut$message, "Bing and Yandex read the NUL", fixed = TRUE)
-  # The matchers split as the message says.
+  # The other half is the package's own matchers', said as such: no source
+  # says how Bing or Yandex read a NUL (ROBO-bejtpxhh).
+  expect_identical(cut$message, paste0(
+    "Google's matcher ends this line at its first NUL, so the rule is cut ",
+    "at the NUL; the package's Bing and Yandex matchers read the NUL as a ",
+    "byte of the rule. Remove the NUL."
+  ))
+  expect_no_match(cut$message, "Bing and Yandex read", fixed = TRUE)
+  # The package's matchers split as the message says.
   url <- "https://example.com/private-notes"
   expect_identical(match_google_v1(body, url, "FooBot")$url_decision,
                    "disallow")
@@ -118,7 +125,8 @@ test_that("a NUL that leaves the value whole is no rule_cut_by_nul", {
 })
 
 test_that("a NUL at the value's end splits the engines too", {
-  # Google reads `/a`; Bing and Yandex read the NUL as a byte of the rule.
+  # Google reads `/a`; the package's Bing and Yandex matchers read the NUL
+  # as a byte of the rule.
   for (body in list(
     xn_bytes("User-agent: *\nDisallow: /a", xn_nul, "\n"),
     xn_bytes("User-agent: *\nDisallow: /a ", xn_nul, "  \n"),
@@ -164,10 +172,13 @@ test_that("invalid UTF-8 after a NUL and a # stays a comment warning", {
   expect_identical(x$severity, c("error", "warning", "warning"))
   expect_identical(x$message[[2L]], paste0(
     "Only bytes after the line's first NUL are not well-formed UTF-8, in a ",
-    "comment as Bing and Yandex read the line; Google's matcher ends the ",
-    "line at the NUL and never reads them; no rule changes."
+    "comment as the package's Bing and Yandex matchers read the line; ",
+    "Google's matcher ends the line at the NUL and never reads them; no rule ",
+    "changes."
   ))
-  # Bing and Yandex cut a rule at `#`, which is why the code stays.
+  expect_no_match(x$message[[2L]], "Bing and Yandex read", fixed = TRUE)
+  # The package's Bing and Yandex matchers cut a rule at `#`, which is why
+  # the code stays.
   glued <- charToRaw("User-agent: *\nDisallow: /a#b\n")
   url <- "https://example.com/a"
   expect_identical(match_bing_v1(list(glued), url, "bingbot")$url_decision,

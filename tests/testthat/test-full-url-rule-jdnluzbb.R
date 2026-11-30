@@ -326,7 +326,8 @@ test_that("ROBO-jdnluzbb: a value at the line buffer keeps today's message", {
 })
 
 test_that("ROBO-jdnluzbb: a NUL that cuts the URL keeps today's message", {
-  # Google's matcher ends the line at the NUL; Bing and Yandex read on.
+  # Google's matcher ends the line at the NUL; the package's Bing and Yandex
+  # matchers read on.
   # rule_cut_by_nul names that split, and the value cut there, wherever
   # the NUL falls, is not read as the author's URL.
   nul <- as.raw(0x00)

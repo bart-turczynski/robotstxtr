@@ -1,6 +1,7 @@
 # robotstxtr (development version)
 
 * Validator: `ai_training_token_stacked` and `user_agent_joined_across_directive` say Yandex ends a stacked group at a blank, comment, `Sitemap`, `Host`, `Clean-param`, unknown or misspelled `User-agent` line, and call a line with no colon untested (ROBO-qezwufjc).
+* Validator: `allow_reopens_through_query` no longer stops early on shared, cut-name or many-crawler groups when the crawlers' own rules cannot match the witness URL (ROBO-hrlvneaw).
 * Validator: new `robots_validate_full()` runs the seven checks that can stop at their work limit with none, and each `rule_check_stopped` message now names it (ROBO-zaefexrc).
 * `robots_fetch()` and `allowed_by_robots_url()` map a non-ASCII host with UTS #46 before punycode, so `BÜCHER.example` shares `bücher.example`'s robots.txt; new Imports `punycoder` (RFC 3986 §3.2.2) (ROBO-lpsmbnmp).
 * A non-ASCII host that UTS #46 rejects, or that maps to a URL delimiter such as fullwidth `／`, is now invalid input (ROBO-lpsmbnmp).
@@ -22,6 +23,7 @@
 * `robots_validate_text()` checks many `Sitemap` lines faster: one URL parse per file (ROBO-qjynmmzw).
 * Validator: `invalid_sitemap_url` also flags a Sitemap URL with an empty host, such as `https:///s.xml` (RFC 9110 §4.2.1, §4.2.2; RFC 1738 §3.2 for ftp) (ROBO-lrzrdsrx).
 * Validator: `accepted_directive_prefix` also flags a key Google reads as User-agent by prefix (`User-agents: *`); prefix rows no longer say Bing and Yandex ignore the key (ROBO-lgoehhhq).
+* Validator: `accepted_directive_prefix` names a look-alike, invisible or space character in an Allow, Disallow or User-agent key Google reads by prefix (not an accepted typo), by code point and byte (ROBO-xcmvvlkr).
 * Validator: `user_agent_cut` and `unknown_directive` name a non-ASCII or zero-width space in a User-agent value or before a key and say what Google reads; a cut `*`-led value says it is not `*` (ROBO-jsecjjyo).
 * Validator: new `directive_in_value` warning for a value holding a second directive (`User-agent: * Disallow: /private/`, `ExampleBotAllow: /`), naming the rule Google loses (ROBO-bkzqgvai).
 * Validator: `unknown_directive` on a near miss of `User-agent`, `Allow` or `Disallow` (`User-agnet`, `Disaloow`, `Deny`) names that directive and, for User-agent, which group Google gives the rules after it (ROBO-klmjfsvd).

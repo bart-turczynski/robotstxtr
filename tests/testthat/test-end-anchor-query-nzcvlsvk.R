@@ -726,15 +726,16 @@ test_that("ROBO-nzcvlsvk: a witness line reads as its file line", {
 })
 
 # A twin a NUL cuts: Google reads `Disallow: /a?`, which blocks the
-# witness; Bing and Yandex read the value with the NUL and `zz`.
+# witness; the package's Bing and Yandex matchers read the value with the
+# NUL and `zz`.
 ea_nul_twin <- c(charToRaw("User-agent: *\nDisallow: /a$\nDisallow: /a?"),
                  as.raw(0), charToRaw("zz\n"))
 
 test_that("ROBO-nzcvlsvk: a NUL-cut rule takes part as Google cuts it", {
   # The row speaks for Google's reading, so a rule is read with its value
-  # cut at the NUL. Bing and Yandex are checked on the body Google reads,
-  # cut at the NUL, since the evaluator takes a string, which cannot hold
-  # it.
+  # cut at the NUL. The package's Bing and Yandex matchers are checked on
+  # the body Google reads, cut at the NUL, since the evaluator takes a
+  # string, which cannot hold it.
   expect_identical(ea_codes(ea_nul_twin), c("nul_byte", "rule_cut_by_nul"))
   # `Allow: /a$` ties the candidate for `/a`, and the Allow wins.
   tie <- c(charToRaw("User-agent: *\nDisallow: /a$\nAllow: /a$"), as.raw(0),

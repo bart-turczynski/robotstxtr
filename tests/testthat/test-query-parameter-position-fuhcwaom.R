@@ -453,8 +453,9 @@ qp_fillers <- list(
 )
 
 # A twin a NUL cuts is Google's reading only: Google reads `/*&q=`, while
-# Bing and Yandex read the NUL and the byte after it as part of the rule,
-# which then misses the later position. So it is no twin.
+# the package's Bing and Yandex matchers read the NUL and the byte after it
+# as part of the rule, which then misses the later position. So it is no
+# twin.
 test_that("ROBO-fuhcwaom: a twin cut by a NUL keeps the row", {
   body <- c(charToRaw("User-agent: *\nDisallow: /*?q=\nDisallow: /*&q="),
             as.raw(0), charToRaw("z\n"))

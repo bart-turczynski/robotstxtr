@@ -181,9 +181,10 @@ test_that("a NUL past the parser's line buffer changes no rule", {
   expect_identical(got$v1, "allow")
 })
 
-test_that("Bing and Yandex read the NUL as an ordinary byte", {
+test_that("the package's Bing and Yandex matchers read the NUL as a byte", {
   # Their bindings take the raw body: the rule is "/a\0b", which /a misses,
-  # while Google's matcher reads the rule "/a".
+  # while Google's matcher reads the rule "/a". This is the package's
+  # behavior; no source says how Bing or Yandex read a NUL (ROBO-bejtpxhh).
   body <- pv_bytes("User-agent: *\nDisallow: /a", pv_nul, "b\n")
   url <- "https://example.com/a"
   expect_identical(match_bing_v1(list(body), url, "bingbot")$url_decision,

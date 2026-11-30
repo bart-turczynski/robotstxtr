@@ -420,8 +420,9 @@ test_that("the check sits beside no_rules without overlapping it", {
 })
 
 test_that("a NUL inside a * rule lists Google's reading of it", {
-  # The parser and Google's matcher read `/a` (ROBO-pvqrfvol); Bing and
-  # Yandex read `/a\0b`, so the finding names Google (ROBO-xuusttbp).
+  # The parser and Google's matcher read `/a` (ROBO-pvqrfvol); the
+  # package's Bing and Yandex matchers read `/a\0b`, so the finding names
+  # Google (ROBO-xuusttbp).
   body <- c(charToRaw("User-agent: *\nDisallow: /a"), as.raw(0),
             charToRaw("b\nUser-agent: Bingbot\nDisallow: /x\n"))
   d <- robots_validate_text(body)$diagnostics

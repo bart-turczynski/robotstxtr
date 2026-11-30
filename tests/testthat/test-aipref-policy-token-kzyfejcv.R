@@ -639,7 +639,8 @@ test_that("a body with a NUL gets the AI-training codes on Google's reading", {
   d <- robots_validate_text(body)$diagnostics
   expect_true("nul_byte" %in% d$code)
   # Google ends line 6 at the NUL (`Disallow: /`); the checks run on that
-  # reading and say so, since Bing and Yandex read past it (ROBO-xuusttbp).
+  # reading and say so, since the package's Bing and Yandex matchers read
+  # past it (ROBO-xuusttbp).
   expect_identical(ai_new_codes(d), c(
     "ai_training_token_near_miss", "ai_training_token_stacked",
     "ai_training_token_stacked", "ai_training_preference"

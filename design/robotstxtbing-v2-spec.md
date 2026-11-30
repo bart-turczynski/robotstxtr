@@ -1,5 +1,19 @@
 # robotstxtbing compatibility contract v2
 
+> **robotstxtr copy, pinned to robotstxt-cpp-bing commit `18057df`**
+> (`18057dfbdf7f5cbe01b6a4e5abb3a5ea0844e555`, 2026-11-29). Apart from this
+> note, the file is byte-identical to `design/robotstxtbing-v2-spec.md` at that
+> commit (ROBO-wlhiavfz). The draft revision and evidence cutoff below are
+> upstream's; for the vendored payload, `inst/vendor/robotstxtbing/MANIFEST.dcf`
+> (`SiblingEvidenceCutoff: 2026-07-23`) is the release authority.
+>
+> robotstxtr vendors `robotstxtbing` 0.1.0 (commit `1f2431b`, the manifest's
+> `PayloadCommit`). That payload implements none of the 2026-11-29 amendments
+> recorded here: `Policy::EvaluateToken` and its token evaluation result
+> (sections 6.2 and 6.3.1), the generic token mode (sections 2, 8 and 13;
+> BING-qbleilcu), the BING-ysvasgla renames, and value-preserving `Policy`
+> moves (section 6.2; BING-vqhmiddi).
+
 - Status: **architecture approved; compatibility semantics remain
   evidence-gated**
 - Contract ID: `robotstxtbing.compatibility/v2`
@@ -56,6 +70,13 @@ production-crawler equivalence remain sound and are retained.
 - exposes immutable Sitemap and Crawl-delay observations; and
 - performs no I/O and owns no fetch, cache, or scheduling policy.
 
+> **Amendment 2026-11-29 (maintainer decision A, 2026-11-28; BING-qbleilcu).**
+> The second bullet still holds for
+> `Policy::Evaluate`. `Policy::EvaluateToken` (section 6.2) also evaluates a
+> target for any other RFC 9309 product token, in the generic token mode of
+> section 8, graded `project_behavior`. That mode is no built-in Bing crawler
+> profile and claims no Bing behavior.
+
 The library has three contract layers:
 
 1. **Engineering contract** — API, ownership, limits, deterministic parser
@@ -85,7 +106,9 @@ The core does not own or perform:
 - sitemap fetching, validation, resolution, or deduplication;
 - Unicode normalization, percent decoding, dot-segment removal, or URL
   canonicalization;
-- generic RFC 9309 validation or a selectable Google/RFC/Yandex mode; or
+- generic RFC 9309 validation or a selectable Google/RFC/Yandex mode (the
+  generic token mode of `Policy::EvaluateToken` is neither; see §8's amendment of
+  2026-11-29, BING-qbleilcu); or
 - runtime plugins, runtime profile files, or mutable evidence loading.
 
 ## 3. Repository, build, and dependency contract
@@ -139,7 +162,7 @@ Every behavioral expectation has exactly one grade:
 | `tester_observed` | Accepted, dated Bing Webmaster Tools tester observations support the exact expectation. |
 | `project_behavior` | The project deliberately chooses deterministic behavior where Bing evidence is unavailable or inapplicable. |
 
-RFC 9309 predictions and pinned-Google results are separately labeled
+RFC 9309 predictions and pinned-Google results are separately labelled
 comparisons and never behavioral grades.
 
 Raw observations progress through:
@@ -272,6 +295,10 @@ class Policy {
   EvaluationResult Evaluate(std::string_view product_token,
                             std::string_view request_target) const;
 
+  // Added 2026-11-29 (BING-qbleilcu); see sections 6.3, 8 and 13.
+  TokenEvaluationResult EvaluateToken(std::string_view product_token,
+                                      std::string_view request_target) const;
+
   const std::vector<SitemapEntry>& sitemaps() const noexcept;
   const std::vector<CrawlDelayEntry>& crawl_delays() const noexcept;
 };
@@ -298,6 +325,14 @@ move operations are `noexcept`. A moved-from object may be destroyed or
 assigned; other operations on it are outside the contract. References returned
 by metadata accessors remain valid until that policy object is destroyed or
 assigned.
+
+> **Amendment 2026-11-29 (BING-vqhmiddi).**
+> Moves are value-preserving: a moved-from `Policy` keeps the value it had, and
+> every operation on it (`Evaluate`, `EvaluateToken`, `sitemaps`,
+> `crawl_delays`) behaves as on a copy. Moving from a policy does not
+> invalidate the references its metadata accessors returned. The move
+> operations stay `noexcept`; a move costs a shared reference-count increment,
+> and the source keeps that storage alive until it is destroyed or assigned.
 
 ### 6.3 Evaluation result
 
@@ -355,6 +390,64 @@ resource-limited evaluation becomes default allow.
 Apart from standard allocation/size exceptions while creating owning output,
 it reports failures through `EvaluationStatus`.
 
+#### 6.3.1 Token evaluation result
+
+**Added 2026-11-29 (maintainer decision A, 2026-11-28; BING-qbleilcu).**
+**Renamed 2026-11-29 (BING-ysvasgla; docs/DECISIONS.md): `SelectionBasis` and the field `basis` became `SelectionProfile` and `profile`, the tier `exact` became `named`, and `SelectedGroup`'s `line` and `declaration_lines` became `start_line` and `qualifying_user_agent_lines`. The BING-qbleilcu entry uses the old names.**
+`Policy::EvaluateToken` returns:
+
+```cpp
+enum class SelectionProfile { bingbot_profile, adidxbot_profile, generic_token };
+enum class SelectionTier { named, wildcard, none };
+
+struct SelectedGroup {
+  // First User-agent line, 1-based.
+  std::size_t start_line;
+  // Qualifying User-agent lines, 1-based, in physical order.
+  std::vector<std::size_t> qualifying_user_agent_lines;
+};
+
+struct TokenSelection {
+  SelectionProfile profile;
+  SelectionTier tier;
+  std::vector<SelectedGroup> groups;
+};
+
+struct TokenEvaluationResult {
+  EvaluationStatus status;
+  std::optional<Decision> decision;
+  std::optional<TokenSelection> selection;
+};
+```
+
+`EvaluationResult`, `EvaluationStatus` and `Decision` gain no field and no
+enumerator. The only valid shapes are:
+
+| Status | Decision payload | Selection |
+| --- | --- | --- |
+| `evaluated` | present, as in the tables above | present |
+| any other status | absent | absent |
+
+| Tier | Meaning | Groups |
+| --- | --- | --- |
+| `named` | at least one group names the token, even with zero rules | every such group |
+| `wildcard` | no group names it; the profile falls back to `*` and a `*` group exists | every `*` group |
+| `none` | no group applies; the decision is the default allow | none |
+
+`groups` lists the groups in physical order, merged groups and zero-rule groups
+included. `start_line` is the 1-based line of the group's first `User-agent`
+line, and `qualifying_user_agent_lines` the 1-based lines of every `User-agent`
+line that qualified the group at the deciding tier (the token's, or the `*`
+ones), in physical order.
+For a recorded token, `status` and `decision` MUST equal what `Evaluate` returns
+for the same inputs. `EvaluateToken` copies its output and retains neither input
+view, as `Evaluate` does.
+
+The library reports no provenance label. Its callers map the profile as follows:
+`bingbot_profile` is `tester_observed` and `exact_else_wildcard`,
+`adidxbot_profile` is `tester_observed` and `exact_only`, and `generic_token` is
+`project_behavior` and `exact_else_wildcard`.
+
 ## 7. Fixed safety and complexity limits
 
 These 0.1 values are explicit `project_behavior`, not Bing limits:
@@ -379,22 +472,38 @@ the body limit before scanning, the physical-line limit while scanning, and
 then record before rule count for each source line. The first exceeded limit is
 the terminal parse status. A parse-limit outcome returns no policy; evaluation
 limits return no decision. There is no prefix truncation, fail-open conversion,
-or partial winner. Boundary vectors at limit minus one, limit, and limit plus
-one are release-gating.
+or partial winner. For the parse and size limits (body, physical line,
+classified records, retained access rules, and request-target bytes), boundary
+vectors at limit minus one, limit, and limit plus one are release-gating. The
+matcher work limit is gated by the adversarial complexity suite of section 10
+instead, because which input exhausts it depends on the matching algorithm.
 
-Matcher work is an input-derived budget, not a count of implementation
-instructions. Before matching, each candidate rule costs its parsed pattern
-byte length plus the request-target byte length plus one. Costs are summed in
-source order with checked arithmetic. A total at the maximum is permitted; a
-larger total returns `work_limit_exceeded` before any rule is evaluated. This
-makes the public outcome invariant under safe matcher optimizations.
+Matcher work is a budget of `kMaxMatcherWorkUnits` units per evaluation,
+charged while matching (adopted 2026-11-23, `BING-bziohhmb`; this replaces an
+earlier precomputed additive budget). The matcher charges one unit per byte
+comparison it performs. All candidate rules of one `Evaluate` call draw on one
+budget, in source order, and the budget is a monotone latch: once a charge
+would overrun the remaining units it stays exhausted. Work that reaches exactly
+the maximum is permitted. The comparison that would exceed it ends the
+evaluation with `work_limit_exceeded`, in whichever rule it falls; no winner is
+reported from the rules already matched. The outcome is deterministic for a
+given revision, body, product token, and target. It is not invariant under
+matcher changes: a change to the matching algorithm that alters the number of
+comparisons can alter which inputs exceed the budget. The earlier precheck, in
+which each candidate rule cost its pattern bytes plus the request-target bytes
+plus one, summed before any rule was evaluated, is withdrawn, and with it the
+claim that the public outcome is invariant under safe matcher optimizations.
+
+The budget counts byte comparisons only. Pattern compilation, the length
+checks made before a comparison, and rules made only of `*` and a terminal `$`
+are not charged. That uncharged work is bounded by the parse limits instead, at
+`O(sum of candidate pattern bytes + candidate rule count)` per evaluation.
 
 Candidate membership is determined by the selected frozen semantic-profile
 revision: group selection, record eligibility, and active pattern primitives
-are applied before the budget is calculated. Consequently the same body and
-target may have a different work outcome under different profile revisions,
-but the result is deterministic within the revision published by
-`contract_info()`.
+are applied before matching begins. Consequently the same body and target may
+have a different work outcome under different profile revisions, but the
+result is deterministic within the revision published by `contract_info()`.
 
 These limits bound the core only. A fetcher may impose a smaller acquisition
 limit, but the adapter must report that as acquisition policy rather than a
@@ -416,6 +525,31 @@ Version 0.1 supports exactly public profiles `Bingbot` and `AdIdxBot`.
 exact complete tokens `bingbot` and `adidxbot`. Empty, affixed, historical, or
 other strings return `unsupported_profile`. In particular, `msnbot` and
 `BingAdsBot` are not public API aliases.
+
+> **Amendment 2026-11-29 (maintainer decision A, 2026-11-28; BING-qbleilcu).**
+> The paragraph above still holds for
+> `Policy::Evaluate`, which MUST keep returning `unsupported_profile` for every
+> token but `bingbot` and `adidxbot`. It no longer bounds the library:
+>
+> - `Policy::EvaluateToken` MUST accept every product token in RFC 9309
+>   section 2.2.1's grammar, `1*(ALPHA / "-" / "_")`, and MUST return
+>   `unsupported_profile`, with no decision and no selection, for any other
+>   byte string (empty, `*`, a digit, `/`, a space, a NUL, a non-ASCII or
+>   invalid UTF-8 byte).
+> - Through it, `bingbot` and `adidxbot`, under the same ASCII case folding,
+>   MUST resolve to their frozen profiles below and give exactly `Evaluate`'s
+>   result.
+> - Every other in-grammar token MUST use the **generic token mode**: the
+>   token's own group(s), compared on the whole value under ASCII case folding
+>   and merged as for a profile, else the `*` group(s), else none
+>   (`exact_else_wildcard`). It MUST NOT apply prefix, suffix, version,
+>   substring or family matching, any historical alias, or any widening a
+>   future profile revision adds. It is graded `project_behavior`, not Bing
+>   evidence, and is bound by `corpus/project_behavior/generic_token_selection.records`.
+>
+> The generic token mode is neither an alias nor an implicit cross-profile
+> fallback: `msnbot` there selects only a group naming `msnbot`, never the
+> Bingbot profile's groups.
 
 The canonical profile spelling is for API and reporting; the `AdIdxbot` UI
 label is mapped in evidence records to public profile `AdIdxBot`. That mapping
@@ -495,12 +629,223 @@ This project grammar deliberately does not accept arbitrary Unicode space,
 vertical whitespace, prefix/suffix field-name matching, multiple fields per
 line, or backslash escapes.
 
+#### 9.2.1 Field-name tolerance in the Bing tester — evidenced lower bound
+
+The exact-equality rule above is a **project grammar choice, not a measurement of
+the tester.** The tester was probed on this point and is more permissive, in a
+specific shape, and that divergence is recorded here rather than repaired.
+
+Thirty units over eleven candidate `Disallow`-position field names, captured
+2026-07-30 and replicated 2026-08-05 (30/30 concordant, and byte-identical on the
+cited line), observation sets `corpus/observations/bingbot-unknown-field-tolerance{,-rep}-v1`:
+
+| enforced as an access record | inert |
+| --- | --- |
+| `Disalow:` `Disallowed:` `Disalowed:` `Disallawx:` `Dissallow:` `Dissalow:` `Diasllow:` `Disallaw:` | `Disallo:` `X-Disallow:` `Foobar:` |
+
+Each enforced candidate was attributed to its own physical line, never a
+neighbour. Enforcement did **not** end the record: in every cell carrying
+continuation controls, the rules after the candidate line and after a following
+`User-agent` line both still bound. So a tolerated field name behaves as a rule
+within its group, not as a group boundary under §9.3.
+
+**The shape is a prefix match over a small set of stems, not an alias list.**
+`Disallawx:` is not a plausible curated alias and is explained only as an
+extension of a stem; the truncation `Disallo:`, one byte shorter than the
+canonical name, is inert. Extensions accepted and truncations rejected is the
+asymmetry prefix matching predicts, and it is the asymmetry that edit-distance
+and repeated-letter-collapse rules do not.
+
+**This is a lower bound and nothing more.** Eleven names on one property do not
+establish which stems the tester accepts, and a prefix rule makes the accepted
+set unbounded above, so no finite probe at any radius can enumerate it. §9.2
+therefore makes **no claim** that the enforced set is exactly these eight or that
+the stem set is closed.
+
+**What an inert cell does and does not establish** (adjudicated 2026-08-09,
+`BING-wqhshuck`; this replaces an earlier, weaker sentence here). The three inert
+cells establish that the candidate field name was **not honored as a `Disallow`
+rule**. *Recognized but did not match* is excluded by construction: each
+candidate line's value is its own probed target plus a `$` end-anchor, so an
+honored rule would match that target and nothing else, and the identically built
+canonical `Disallow:` on line 2 of the same body binds on both dates. They do
+**not** separate the mechanism — line dropped at parse versus retained but
+inert — and because the tester never attributes an allow, no cell carries a
+rejection with attribution. Recorded as **not enforced**, never as rejected.
+
+**Contract v2 is unchanged by this subsection.** Field names must still exactly
+equal one of the five canonical names, prefix/suffix field-name matching remains
+outside this grammar, and no matcher change is authorized by this evidence.
+`robotstxtbing` accordingly ignores all eleven candidates and diverges from the
+tester on the eight enforced ones; those eight are carried as a **compatibility
+nonclaim** and appear in `paper/tables/e05-fidelity-exceptions.csv` as
+`fidelity=differs`. Narrowing the divergence is a separate, owner-adjudicated
+parser revision, not an implication of this record.
+
 First-`#` comment removal is frozen project grammar, including when `#` occurs
 mid-value; a literal hash must be represented by other bytes such as `%23`.
 The parser-recovery evidence gate may support or narrow a Bing compatibility
 claim for exact comment fixtures, but cannot change this tokenization within
 contract v2. Contrary Bing evidence requires an explicit later parser revision
 or a compatibility nonclaim.
+
+#### 9.2.2 Line layout and the User-agent position — the divergence has no fixed direction
+
+§9.2.1 recorded the tester's field-name tolerance in the `Disallow` position,
+where the library's exact-equality rule always makes it **under**-block. The
+native line-layout batch (`corpus/observations/bingbot-parser-line-layout{,-rep}-v1`
+and the `adidxbot` pair; 42 units per date, captured 2026-08-06 and replicated
+2026-08-07, 42/42 concordant on both the decision and attribution channels)
+extends that record in two ways, and the second one changes how the whole
+divergence has to be read.
+
+**Three cells diverge; two are attributed, one is not.**
+
+| cell | candidate line | tester | library | direction |
+| --- | --- | --- | --- | --- |
+| `no-colon` | `Disallow /pll-no-colon/candidate` | disallow, `Line: 3` | allow | under-blocks |
+| `field-suffix` | `Disallow-extra: /pll-field-suffix/candidate` | disallow, `Line: 3` | allow | under-blocks |
+| `ua-space-hyphen` | `User agent: Other` | allow | disallow, line 4 | **over-blocks** |
+
+`ua-ows` (`  User-agent  :   Other  `) and `ua-tabs` (tab-decorated) agree with the
+library on both dates. The library already accepts OWS around the field name and
+the colon, so what diverges in `ua-space-hyphen` is the **field-name spelling**,
+not line layout in general.
+
+**The direction of the divergence is a property of the body, not of the policy.**
+`ua-space-hyphen` places the candidate where honoring it *removes* a rule from
+bingbot's group; §9.2.1's cells place the candidate where honoring it *adds* one.
+A single exact-equality rule therefore produces under-blocking in some bodies and
+over-blocking in others, and the Stage 2 batch below exhibits both inside one
+capture on the same field name.
+
+This observation does **not** support the disposition below, and it is recorded
+here precisely so that it is not misread as doing so. What it establishes is
+narrow: **"over-blocking is the safe direction" is not available as an argument
+for any of these cells**, because for this policy there is no consistent
+direction to be safe in. If anything it cuts the other way — a predictable
+over-blocker is defensible, whereas a rule that under-blocks in one file and
+over-blocks in another is arbitrarily wrong rather than conservatively wrong, and
+that is a reason to repair rather than to record. The disposition rests on the
+boundary argument at the end of this subsection, not on this paragraph.
+
+**Mechanism, recorded separately and on weaker evidence.** The Stage 2 batch
+`corpus/observations/bingbot-unknown-field-tolerance-s2-v1` (20 `bingbot` units,
+captured and independently reviewed 2026-08-07, replicated 2026-08-09 in
+`bingbot-unknown-field-tolerance-s2-rep-v1` under `BING-fgfnjdmr`; see
+`docs/DECISIONS.md` 2026-11-23, `BING-hraozgxi`) puts the
+byte-identical candidate `User agent: Other` in a group-header position built so
+that recognition renders a *cited disallow*. It renders **disallow citing line 3**,
+in a body where line 5's longer `Allow` would otherwise have won. The tester
+therefore honors `User agent:` as a User-agent record and opens a group, which is
+why the library — declining it and leaving the following rule inside bingbot's
+group — over-blocks on `ua-space-hyphen`.
+
+That mechanism is **two-date and is not load-bearing on anything in this
+subsection.** §4.2 is not engaged, because no expectation is promoted here and the
+disposition above stands unchanged if the mechanism were unknown. It is recorded
+because §9.2.1 barred asserting it off an uncited allow, and it is now observed
+with attribution rather than argued around.
+
+**The disposition, and the one argument that carries it: a matcher must implement
+a boundary, not a cell.** Each of the three is a divergence whose boundary is
+unmeasured, so any repair would have to invent the unmeasured part —
+
+- `no-colon` — a colon-less fallback needs a condition under which whitespace
+  substitutes for the colon. Nothing in this evidence establishes an arity
+  condition or any other. One cell cannot define the rule.
+- `field-suffix` — §9.2.1 establishes the accepted set is a prefix match,
+  unbounded above and not enumerable by any finite probe. Implementing it means
+  choosing a cut-off with no evidence behind the choice.
+- `ua-space-hyphen` — the User-agent register is mapped only in part:
+  `User agent:` and `Useragent:` honored with attribution, `User_agent:` a bare
+  allow and therefore **not established**. A repair would have to decide
+  `User_agent:` with nothing to decide it on.
+
+**Contract v2 is accordingly unchanged by this subsection.** A missing colon still
+has no access effect, `Disallow-extra:` is still an unknown field, and
+`User agent:` is still not a User-agent record. `robotstxtbing` diverges on all
+three, carried as a **compatibility nonclaim** alongside §9.2.1's eight, and they
+appear in `paper/tables/e05-fidelity-exceptions.csv` as `fidelity=differs`.
+
+**What this subsection does not settle.** Eighteen of the twenty-four `differs`
+rows in that table are this single policy — nine `field-name prefix register`,
+four `User-agent field-name register`, two `Disallow field-name hyphen suffix`,
+two `colon-less line layout`, one `Allow field-name register` — while library
+fidelity fell 98.8 → 97.4 → 96.5 → 96.1. Only one of those steps was a decision
+(§9.2.1, `BING-sdvcczbi`); the rest came from capture, each new divergent cell
+absorbed under the standing nonclaim without a fresh adjudication. Absorption is
+the correct local move each time, but it means the family grows by capture and by
+default. Each nonclaim is sound cell by cell. Whether the accumulation is instead
+evidence that §9.2's exact-equality rule is the wrong project grammar is a
+question about the **policy**, and it is asked and answered in §9.2.3
+(`BING-kfgblhjf`) rather than foreclosed here by a third consecutive nonclaim.
+Narrowing any individual divergence likewise remains a separate parser revision.
+
+#### 9.2.3 The exact-equality policy itself — kept, framed, and given a stopping condition
+
+§9.2.2 left open whether the accumulation is evidence that §9.2 is the wrong
+project grammar. It is not. **Exact-equality stays and the matcher is untouched.**
+The full argument is in `docs/DECISIONS.md`, 2026-08-08 (second entry); the parts
+that bind this document are below.
+
+**Why a bounded tolerant register is not the fix.** The accepted set is a prefix
+match, unbounded above (§9.2.1), and an unenforced candidate renders a bare
+`Allowed` citing no line — so in the `User-agent` and `Allow` positions the
+*rejecting* side of the register is structurally unmeasurable, not merely
+unprobed. Any implementation invents its cut-off. And fitting the library to the
+probed stems would drive `differs` to zero without moving the library closer to
+the tester, by scoring it on the cells it was fitted to. The divergence would stop
+being visible rather than shrink.
+
+**The divergence is declared, not defective.** A `differs` row states that the
+library did not reproduce the tester. It does **not** state that the library is
+wrong. `paper/tables/e05-fidelity-exceptions.csv` carries a `declared_by` column
+citing the subsection that adjudicated each divergence, and
+`e04-library-fidelity.csv` reports declared and undecided divergences separately
+under two rates. The gap between them is the size of the compatibility nonclaim.
+A row acquires a citation only by adjudication; sharing a `known_as` label with a
+declared row does not declare it.
+
+**The sampling frame.** Bing's own register cannot be enumerated, but a claim
+about it can be closed against an external frame. The frame is Google's hardcoded
+register (`StartsWithIgnoreCase` against `disallow`, `dissallow`, `dissalow`,
+`disalow`, `diasllow`, `disallaw`; `allow`; `user-agent`, `useragent`,
+`user agent`; `sitemap`, `site-map`), which is finite and fixed outside this
+project. **It is a sampling frame and never a prediction about Bing.** The claim
+it supports is frame-relative in form — *of the names in Google's register, the
+tester honored these; of names outside it put to the tester where non-enforcement
+is readable, it honored none* — and every cell measured so far agrees in both
+directions.
+
+That claim **holds with one named gap** (adjudicated 2026-11-23, `BING-hraozgxi`,
+`BING-cbjkxkmr`, and 2026-11-28, `BING-neevqmml`; this replaces earlier sentences
+here that called Stage 2 and Stage 3 single-date, named two holes, and called the
+claim not yet established). `Site-map:` is a named, bounded gap: never shown to
+Bing and not captured, because its only readout is an analyzer that no capture
+contract collects and that flags names the evaluator honors (`docs/DECISIONS.md`
+2026-11-28, `BING-neevqmml`). Stage 2 and
+Stage 3 were replicated 2026-08-09 (`BING-fgfnjdmr`, `BING-qpunvtcy`; 20/20 and
+18/18 concordant) and Stage 4 on 2026-08-15 (`BING-lxsjbcdo`; 16/16), so §4.2 is
+met for every other cell in the frame: 13 cells in the register, every one
+honored (`Allow` and `Allowed` by contrast only), and 20 readable cells outside
+it, none honored, all two-date (14 until Stage 4's six new names joined;
+`docs/DECISIONS.md` 2026-11-28, `BING-lxsjbcdo`). `User_agent:` returned
+uncited allows from the `User-agent` position and is permanently unreadable in
+either direction — the one hole among the counted cells, not owed work (the
+`User-agent`-position anchors are shape validators and are not counted;
+`docs/DECISIONS.md` 2026-11-23, `BING-cbjkxkmr`). `Disambiguate:` is not a hole:
+it sits in `Disallow` position, its value (a prefix rule with no `$`) covers its
+own probed target, and its identically built control binds on both dates, so it
+establishes non-binding (§9.2.1) and counts outside the register.
+
+**What reopens this.** Not a cell count and not another divergent capture; by
+§9.2.2's boundary argument those accumulate without bearing on the policy. Only a
+**measured rejection with attribution** that bounds the register from above, which
+would make a bounded register implementable for the first time, or a change in
+this library's stated audience from implementing a declared grammar to maximising
+Bing compatibility. Absent either, a new divergent cell is filed as undecided and
+stays undecided until an adjudication cites itself against it.
 
 ### 9.3 Access grouping
 
@@ -585,14 +930,27 @@ The matcher is byte-oriented, iterative, and nonrecursive. It MUST NOT use
 `std::regex`, locale collation, URL libraries, Unicode libraries, percent
 decoding, or a backtracking matcher.
 
-For the literal/`*`/terminal-`$` language, matching one candidate rule MUST
-take worst-case `O(pattern_bytes + request_target_bytes)` time. Pattern
-compilation MAY use `O(pattern_bytes)` immutable policy storage; evaluation
-uses `O(1)` matcher scratch space per rule apart from the owning returned
-result. The abstract additive budget in section 7 is therefore an upper bound
-on asymptotic matching work, not merely an input-size label. Adversarial cases
-with many stars, long near-matches, and a late failing literal MUST gate the
-complexity claim.
+For the literal/`*`/terminal-`$` language, the matcher places each literal
+segment after a `*` at its leftmost occurrence at or after the current
+position, greedily and without backtracking; a final segment followed by the
+terminal `$` is instead placed as a suffix of the target. Matching one
+candidate rule therefore takes worst-case
+`O(pattern_bytes x request_target_bytes)` time, not linear time (adopted
+2026-11-23, `BING-bziohhmb`; this replaces a linear-time requirement that the
+0.1.0 matcher never met). The bound that holds is on byte comparisons: the
+section 7 budget charges one unit per byte comparison across all candidate
+rules of an evaluation, caps them at `kMaxMatcherWorkUnits`, and defines
+`work_limit_exceeded` as the outcome when the cap is reached. Work the budget
+does not charge (compilation, pre-comparison length checks, rules made only of
+`*` and a terminal `$`) is bounded by the parse limits, as section 7 states.
+No compiled pattern is stored in the policy: each evaluation compiles each
+candidate rule's pattern into `O(pattern_bytes)` transient memory, and the
+matching step itself uses `O(1)` scratch space per rule apart from the owning
+returned result. Adversarial cases with many stars, long near-matches, and a
+late failing literal MUST gate the budget bound: each terminates
+deterministically with a defined match result or `work_limit_exceeded`, its
+charge stays within `kMaxMatcherWorkUnits`, and an exhausted budget yields
+`work_limit_exceeded`.
 
 The supported internal pattern primitives are literal bytes, `*`, and a
 terminal `$`. A semantic profile revision freezes:
@@ -608,7 +966,8 @@ Only accepted profile cells may activate matching behavior. Google or RFC
 normalization and winner rules are never defaults. A retained rule that uses a
 primitive or noncanonical record class not active in the selected profile is
 inert for that evaluation; it is not reinterpreted as a literal or another
-rule. Inert rules are excluded from the abstract work budget.
+rule. Inert rules are dropped from the candidate list before matching, so they
+are never matched and charge nothing to the work budget.
 
 After semantic comparison identifies multiple completely equivalent winners
 with the same rule type, parsed value, specificity, and access outcome, the
@@ -772,9 +1131,17 @@ Empty, non-slash-prefixed, or fragment-containing input returns
 `request_target_limit_exceeded`. Absolute-form URLs are invalid.
 
 Evaluation validation order is fixed: resolve `product_token`, validate target
-shape, check target size, compute the abstract work budget, then match. Thus an
+shape, check target size, then match the candidate rules under one fresh
+`kMaxMatcherWorkUnits` budget charged per byte comparison (section 7). Thus an
 unsupported profile wins over a simultaneously invalid target; an invalid
 target wins over its size; and no matcher work occurs for any earlier status.
+
+> **Amendment 2026-11-29 (maintainer decision A, 2026-11-28; BING-qbleilcu).**
+> `Policy::EvaluateToken` MUST follow the same
+> order. Its first step is the RFC 9309 grammar screen, then the resolution of
+> section 8 (a recorded profile, else the generic token mode), so a token
+> outside the grammar wins over a simultaneously invalid target. No selection
+> is reported for any status but `evaluated`.
 
 The evaluator compares the supplied bytes. It does not percent-decode,
 re-encode, Unicode-normalize, case-fold, resolve dot segments, strip a query,
@@ -796,11 +1163,15 @@ performs no lazy mutation after `Parse` returns.
 
 All size arithmetic is checked. Scanner, parser, pattern compiler, and matcher
 must be safe for every byte value and every input up to the public limits.
-The matcher satisfies the worst-case time and scratch-space bounds in section
-10. Fuzzing and sanitizers supplement deterministic corpus and adversarial
-complexity tests but do not replace them. No diagnostic includes caller data
-beyond the relevant parsed field unless the caller explicitly formats the
-returned owning value.
+The matcher satisfies the section 10 bounds:
+`O(pattern_bytes x request_target_bytes)` worst-case time per rule; byte
+comparisons capped at `kMaxMatcherWorkUnits` per evaluation, with
+`work_limit_exceeded` beyond the cap and the uncharged work bounded by the
+parse limits; `O(pattern_bytes)` transient memory to compile each candidate
+pattern; and `O(1)` matching scratch space per rule. Fuzzing and sanitizers
+supplement deterministic corpus and adversarial complexity tests but do not
+replace them. No diagnostic includes caller data beyond the relevant parsed
+field unless the caller explicitly formats the returned owning value.
 
 ## 15. Corpus, calibration, and offline conformance
 
@@ -926,7 +1297,11 @@ are accepted.
 - both target profiles have independent selection, ordinary matching, and
   winner coverage; absence of either blocks 0.1.0 unless the owner first
   approves a product-scope amendment;
-- no historical alias or unexposed crawler is accidentally accepted;
+- no historical alias or unexposed crawler is accidentally accepted
+  (amendment of 2026-11-29, maintainer decision A of 2026-11-28,
+  BING-qbleilcu: this still holds for `Policy::Evaluate`; the generic token
+  mode of `Policy::EvaluateToken` accepts such a token only as an ordinary
+  `project_behavior` token, never as an alias of a profile);
 - all public result, diagnostic, metadata, limit, ownership, and concurrency
   invariants pass;
 - the offline build, install, consumer, corpus, manifest, provenance, license,

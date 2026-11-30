@@ -775,12 +775,23 @@ test_that("ROBO-micbpqbc: Allows past the work budget get no row", {
 # `n` Disallows and `n` long shape-A Allows in one group, whose literals
 # share a gram with every witness (`cross`), Allows named like the
 # Disallows (`gram`), one group naming `n` crawlers that each have a group
-# of their own (`classes`), pairs in one group beside a cut value, so
+# of their own (`classes`; ROBO-hrlvneaw: no witness can match those
+# groups' rules, so the crawlers read as one class and the check
+# finishes), the same with a rule in each crawler's group that every
+# witness might match, so each crawler is a class of its own for real
+# (`classes_wide`), pairs in one group beside a cut value, so
 # both merges are read (`cut`), and pairs that all fail, a longer Disallow
 # blocking every witness, so every Allow reads its whole list in rounds
 # (`fail`).
 ar_shape <- function(shape, n) {
   k <- seq_len(n)
+  own <- function(rule) {
+    paste0(paste0("User-agent: bot", k, "\n", collapse = ""),
+           paste0("Allow: */a", k, "x/\nDisallow: /d", k, "/\n",
+                  collapse = ""), "\n",
+           paste0("User-agent: bot", k, "\n", rule, k, "\n",
+                  collapse = "\n"))
+  }
   switch(
     shape,
     cross = paste0("User-agent: *\n",
@@ -789,11 +800,8 @@ ar_shape <- function(shape, n) {
     gram = paste0("User-agent: *\n",
                   paste0("Disallow: /page", k, "/\n", collapse = ""),
                   paste0("Allow: */page", k, "x/\n", collapse = "")),
-    classes = paste0(paste0("User-agent: bot", k, "\n", collapse = ""),
-                     paste0("Allow: */a", k, "x/\nDisallow: /d", k, "/\n",
-                            collapse = ""), "\n",
-                     paste0("User-agent: bot", k, "\nDisallow: /z", k, "\n",
-                            collapse = "\n")),
+    classes = own("Disallow: /z"),
+    classes_wide = own("Allow: /*q=/z"),
     cut = paste0("User-agent: *\n",
                  paste0("Disallow: /d", k, "/\nAllow: */a", k, "x/\n",
                         collapse = ""),
@@ -1093,13 +1101,16 @@ ar_check_fn <- function(body) {
 
 test_that("ROBO-micbpqbc: the check stays linear on costly shapes", {
   skip_on_cran()
-  # Each shape stops at the budget rather than growing.
-  shapes <- c("cross", "gram", "classes", "cut", "fail")
+  # Each shape stops at the budget rather than growing, but `classes`,
+  # whose real work is small (ROBO-hrlvneaw).
+  shapes <- c("cross", "gram", "classes_wide", "cut", "fail")
   for (shape in shapes) {
     found <- allow_reopens_diagnostics(ar_groups(ar_shape(shape, 400L)))
     expect_false(is.null(attr(found, "stopped")), label = shape)
   }
-  for (shape in shapes) {
+  found <- allow_reopens_diagnostics(ar_groups(ar_shape("classes", 400L)))
+  expect_null(attr(found, "stopped"))
+  for (shape in c(shapes, "classes")) {
     ar_ratio_ok(ar_check_fn(ar_shape(shape, 100L)),
                 ar_check_fn(ar_shape(shape, 400L)), shape)
   }
@@ -1254,4 +1265,322 @@ test_that("ROBO-micbpqbc: robots_validate_url() gives the same rows", {
   expect_identical(d$code, c(ar_star, ar_split, ar_code))
   expect_identical(d$message, ar_diag(ar_body("global"))$message)
   expect_identical(x$documents$validation_status, "valid")
+})
+
+# ROBO-hrlvneaw: shapes where the budget ran out long before the work did.
+# Crawler names of letters only (`botb`, `botc`, ...), which Google's
+# matcher does not cut.
+hr_names <- function(n) {
+  vapply(seq_len(n), function(i) {
+    s <- ""
+    repeat {
+      s <- paste0(letters[i %% 26L + 1L], s)
+      i <- i %/% 26L
+      if (i == 0L) break
+    }
+    paste0("bot", s)
+  }, "")
+}
+
+# Each crawler of `names` in a group of its own (`Allow: /oK/`), and one
+# group naming them all, with 45 Disallows and 5 Allows (shape a).
+hr_shared <- function(names) {
+  paste0(paste0("User-agent: ", names, "\nAllow: /o", seq_along(names),
+                "/\n", collapse = "\n"), "\n",
+         paste0("User-agent: ", names, "\n", collapse = ""),
+         paste0("Disallow: /d", 1:45, "/\n", collapse = ""),
+         paste0("Allow: */a", 1:5, "x/\n", collapse = ""))
+}
+
+# `n` crawlers, each in a group of its own with `Allow: */aKx/`, and one
+# group naming them all with `n` Disallows (shape b).
+hr_own <- function(n) {
+  names <- hr_names(n)
+  paste0(paste0("User-agent: ", names, "\nAllow: */a", seq_len(n), "x/\n",
+                collapse = "\n"), "\n",
+         paste0("User-agent: ", names, "\n", collapse = ""),
+         paste0("Disallow: /d", seq_len(n), "/\n", collapse = ""))
+}
+
+# One group naming `n` crawlers, with `dis` Disallows and `allows` Allows,
+# each crawler also in a group of its own (`Allow: /oK/`) (shape c).
+hr_many <- function(n, allows, dis) {
+  names <- hr_names(n)
+  paste0(paste0("User-agent: ", names, "\n", collapse = ""),
+         paste0("Disallow: /d", seq_len(dis), "/\n", collapse = ""),
+         paste0("Allow: */a", seq_len(allows), "x/\n", collapse = ""), "\n",
+         paste0("User-agent: ", names, "\nAllow: /o", seq_len(n), "/\n",
+                collapse = ""))
+}
+
+# The check at the default budget and with none: how many Allows it
+# checked (NA for all) and whether its rows are the unbudgeted ones.
+hr_read <- function(body) {
+  groups <- ar_groups(body)
+  found <- allow_reopens_diagnostics(groups)
+  full <- allow_reopens_diagnostics(groups, budget = Inf)
+  stop <- attr(found, "stopped")
+  list(checked = if (is.null(stop)) NA_integer_ else stop$checked,
+       same = identical(found$message, full$message), full = nrow(full))
+}
+
+test_that("ROBO-hrlvneaw: costly-looking shapes check every Allow", {
+  # Each shape's real work is small. Before the fix the budget ran out:
+  # 3 of 5 Allows checked (a), 17 of 100 and 0 of 400 (b), 0 of 100 (c).
+  # A shared group's Disallows are paid for once, not once per set of
+  # classes, and rules no witness can match are left out first, so the
+  # crawlers whose own groups hold only such rules read as one class.
+  expect_identical(hr_read(hr_shared(paste0("bot", 1:100))),
+                   list(checked = NA_integer_, same = TRUE, full = 1L))
+  expect_identical(hr_read(hr_shared(hr_names(100L))),
+                   list(checked = NA_integer_, same = TRUE, full = 1L))
+  for (n in c(100L, 400L)) {
+    expect_identical(hr_read(hr_own(n)),
+                     list(checked = NA_integer_, same = TRUE, full = n),
+                     label = n)
+  }
+  expect_identical(hr_read(hr_many(100L, 100L, 20L)),
+                   list(checked = NA_integer_, same = TRUE, full = 1L))
+})
+
+# Crawlers `bot1`..`botN` (one crawler on Google's merge, `n` on the
+# whole-value one), each in a group of its own whose `Allow: /*q=/oK/`
+# every witness might match, so the whole-value merge reads `n` classes
+# for real, and one group naming them all, with 45 Disallows and `allows`
+# Allows.
+hr_costly <- function(n, allows) {
+  names <- paste0("bot", seq_len(n))
+  paste0(paste0("User-agent: ", names, "\nAllow: /*q=/o", seq_len(n),
+                "/\n", collapse = "\n"), "\n",
+         paste0("User-agent: ", names, "\n", collapse = ""),
+         paste0("Disallow: /d", 1:45, "/\n", collapse = ""),
+         paste0("Allow: */a", seq_len(allows), "x/\n", collapse = ""))
+}
+
+test_that("ROBO-hrlvneaw: the merges share the budget by their cost", {
+  # The whole-value merge costs 50 classes, Google's one: split by the
+  # candidates (half each), the whole-value read checked 14 of 20 Allows.
+  expect_identical(hr_read(hr_costly(50L, 20L)),
+                   list(checked = NA_integer_, same = TRUE, full = 1L))
+  groups <- ar_groups(hr_costly(50L, 20L))
+  group <- groups$rules$group[reopen_shape(groups$rules)]
+  redo <- which(merge_differs(groups, group))
+  expect_identical(redo, seq_len(20L))
+  share <- witness_pair_cost_share(groups, group, redo)
+  expect_gt(share, 0.9)
+  expect_lt(share, 1)
+  # No work planned: the whole-value read has the budget.
+  expect_identical(witness_pair_cost_share(groups, integer(), integer()), 1)
+})
+
+test_that("ROBO-hrlvneaw: real work past the budget still stops", {
+  # Each crawler's own rule might match every witness, so the 100 classes
+  # are real: the check stops, with the stop row's text as before.
+  found <- allow_reopens_diagnostics(ar_groups(ar_shape("classes_wide",
+                                                        100L)))
+  stop <- attr(found, "stopped")
+  expect_identical(stop, ar_stopped(100L, 0L, "*/a1x/"))
+  expect_identical(slash_stop_message("allow_reopen", stop), paste0(
+    ar_stop_text(100L, "*/a1x/",
+                 "them all quickly, so none of them were checked."),
+    " All 100 were skipped, and some of them may do the same. Run ",
+    "robots_validate_full() to check them all."
+  ))
+  expect_identical(nrow(found), 0L)
+})
+
+# `bot1` with `allows` Disallows and Allows, and `bot2`.. in groups of
+# their own, of `m` Disallows no witness can match each: no group names
+# two classes, but the names are cut, so Google's merge reads them all as
+# `bot`.
+hr_cut_only <- function(n, allows, m) {
+  k <- seq_len(allows)
+  paste0("User-agent: bot1\n", paste0("Disallow: /d", k, "/\n", collapse = ""),
+         paste0("Allow: */a", k, "x/\n", collapse = ""), "\n",
+         paste0("User-agent: bot", 1L + seq_len(n), "\n",
+                vapply(seq_len(n), function(i) {
+                  paste0("Disallow: /z", i, "y", seq_len(m), "/\n",
+                         collapse = "")
+                }, ""), collapse = "\n"))
+}
+
+test_that("ROBO-hrlvneaw: a cut name alone turns the leaving out on", {
+  # The other crawlers' rules are left out, so Google's merge reads
+  # `bot1`'s group alone, as the whole-value one does, and rereads
+  # nothing. Read in full, it checked 211 of 400.
+  body <- hr_cut_only(10L, 400L, 20L)
+  expect_true(reopen_prunes(ar_groups(body)))
+  expect_identical(hr_read(body),
+                   list(checked = NA_integer_, same = TRUE, full = 1L))
+})
+
+# As ar_shape("classes_wide"), but each crawler's own rule is a wildcard
+# whose fragment no witness holds (`/*qqq/zK`): its head, `/`, starts
+# every path.
+hr_wild_own <- function(n) {
+  k <- seq_len(n)
+  paste0(paste0("User-agent: bot", k, "\n", collapse = ""),
+         paste0("Allow: */a", k, "x/\nDisallow: /d", k, "/\n",
+                collapse = ""), "\n",
+         paste0("User-agent: bot", k, "\nAllow: /*qqq/z", k, "\n",
+                collapse = "\n"))
+}
+
+test_that("ROBO-hrlvneaw: a wildcard rule no witness holds is left out", {
+  # Left out by its fragment, so the 100 crawlers read as one class; kept,
+  # they are 100, and the check stopped at 0 of 100.
+  expect_identical(hr_read(hr_wild_own(100L)),
+                   list(checked = NA_integer_, same = TRUE, full = 1L))
+})
+
+# Crawler `x` in `n` groups of one Disallow each, and `n` Allows in one
+# more group of its: one list of `n + 1` groups' runs, taken from once per
+# Allow and round.
+hr_runs <- function(n) {
+  k <- seq_len(n)
+  paste0(paste0("User-agent: x\nDisallow: /d", k, "/\n", collapse = "\n"),
+         "\nUser-agent: x\n", paste0("Allow: */a", k, "x/\n", collapse = ""))
+}
+
+test_that("ROBO-hrlvneaw: a take costs no more on a list of many groups", {
+  skip_on_cran()
+  # A take found its entries by summing every run of the list, so the
+  # check grew with Allows times groups: 20x at 8x the file, against 9x
+  # with the runs' offsets built once per list.
+  small <- ar_groups(hr_runs(1000L))
+  large <- ar_groups(hr_runs(8000L))
+  expect_linear_time(function() allow_reopens_diagnostics(small),
+                     function() allow_reopens_diagnostics(large),
+                     "many groups", runs = 3L)
+})
+
+# The fuzz seed-21 shape (ROBO-olmrrlgo): the Allow's crawler `zzqbot*` is
+# `zzqbot` on Google's merge, whose `/my/` blocks `/my/` while the Allow
+# opens `/my/?q=/b/`. The pairs are gathered on the whole-value merge only,
+# so no row; whether one is due is ROBO-vuippbam's question.
+hr_seed21 <- paste0("User-agent: zzqbot*\nAllow: /*/b/\n\n",
+                    "User-agent: zzqbot\nDisallow: /my/\n")
+
+test_that("ROBO-hrlvneaw: the seed-21 shape gives no row (ROBO-vuippbam)", {
+  expect_identical(nrow(allow_reopens_diagnostics(ar_groups(hr_seed21))), 0L)
+  expect_identical(nrow(allow_reopens_diagnostics(ar_groups(hr_seed21),
+                                                  budget = Inf)), 0L)
+})
+
+# Google's matcher on `body` for `token`: each path's decision and line.
+hr_google <- function(body, paths, token) {
+  robots_evaluate_text_v1(body, paste0("https://example.com", paths), token,
+                          "google", "google")$results
+}
+
+# The tokens that read the group `group` on Google's merge, and `body`
+# rewritten so that each whole User-agent value is a token Google's
+# matcher does not cut, with the tokens reading the group there: the
+# whole-value merge. A `*` group is read by a crawler named nowhere.
+hr_merges <- function(body, groups, group) {
+  agents <- groups$agents
+  lines <- strsplit(body, "\n", fixed = TRUE)[[1L]]
+  whole <- unique(agents$uncut[!agents$global])
+  name <- paste0("whole", hr_names(length(whole)))
+  named <- !agents$global
+  lines[agents$line[named]] <- paste0("User-agent: ",
+                                      name[match(agents$uncut[named], whole)])
+  own <- agents[agents$group == group, , drop = FALSE]
+  token <- function(value) {
+    out <- value
+    out[own$global] <- "nowherebot"
+    unique(out)
+  }
+  list(list(body = body, token = token(own$key)),
+       list(body = paste0(paste(lines, collapse = "\n"), "\n"),
+            token = token(name[match(own$uncut, whole)])))
+}
+
+# The rows of `body` that Google's matcher does not back, on either merge:
+# for each crawler, the row's Allow decides the witness, which comes out
+# allowed, the row's Disallow line decides the control, which comes out
+# disallowed, and with every shape-A Allow left out (a comment in its
+# place, so the lines stay put), that line decides the control and the
+# witness comes out disallowed.
+hr_false_rows <- function(body) {
+  groups <- ar_groups(body)
+  found <- allow_reopens_diagnostics(groups)
+  rules <- groups$rules
+  lines <- strsplit(body, "\n", fixed = TRUE)[[1L]]
+  lines[rules$line[reopen_shape(rules)]] <- "# left out"
+  removed <- paste0(paste(lines, collapse = "\n"), "\n")
+  pattern <- paste0("^The Allow on line ([0-9]+) \\('[^']*'\\) allows ",
+                    "'([^']*)'\\. The Disallow on line ([0-9]+) blocks ",
+                    "'([^']*)'\\.")
+  bad <- 0L
+  for (message in found$message) {
+    part <- regmatches(message, regexec(pattern, message))[[1L]]
+    allow <- as.integer(part[[2L]])
+    decider <- as.integer(part[[4L]])
+    paths <- c(part[[5L]], part[[3L]])
+    group <- rules$group[match(allow, rules$line)]
+    with <- hr_merges(body, groups, group)
+    without <- hr_merges(removed, groups, group)
+    for (m in seq_along(with)) {
+      for (token in with[[m]]$token) {
+        on <- hr_google(with[[m]]$body, paths, token)
+        off <- hr_google(without[[m]]$body, paths, token)
+        ok <- identical(on$url_decision, c("disallow", "allow")) &&
+          identical(on$matched_line, c(decider, allow)) &&
+          identical(off$url_decision, c("disallow", "disallow")) &&
+          identical(off$matched_line[[1L]], decider)
+        if (!ok) bad <- bad + 1L
+      }
+    }
+  }
+  list(rows = nrow(found), bad = bad)
+}
+
+test_that("ROBO-hrlvneaw: seeded files give no row Google's matcher denies", {
+  skip_on_cran()
+  # Cut User-agent values (`Foo web`, `bot1`, `zzqbot*`) and groups naming
+  # several crawlers, on both merges. Every file's rows at the default
+  # budget are its rows with none, and, where the rules no witness can
+  # match are left out (reopen_prunes()), its rows with every rule read.
+  # Google's matcher backs each row of the first 20 files.
+  agents <- c("*", "Foo", "Foo web", "bot1", "bot2", "zzqbot", "zzqbot*",
+              "Bar")
+  disallows <- c("/my/", "/a/", "/ab/", "/a", "/*/a/", "/b/x/", "/my/?q=",
+                 "/c$", "/c", "/a/?q=/b/", "/d/", "/*q=/b", "/z/")
+  allows <- c("*/b/", "*/ab/", "/*/b/x/", "*/abc/$", "/*/s/", "*/s/",
+              "/my/?", "/**/bb/", "/b/", "/*zz/")
+  set.seed(20261130)
+  bodies <- vapply(1:80, function(i) {
+    paste(vapply(1:3, function(g) {
+      ua <- paste0("User-agent: ", sample(agents, sample(1:3, 1L)), "\n",
+                   collapse = "")
+      rules <- c(paste0("Disallow: ", sample(disallows, 3L)),
+                 paste0("Allow: ", sample(allows, 2L)))
+      paste0(ua, paste0(sample(rules), "\n", collapse = ""))
+    }, ""), collapse = "\n")
+  }, "")
+  pruned <- 0L
+  rows <- 0L
+  bad <- 0L
+  for (i in seq_along(bodies)) {
+    groups <- ar_groups(bodies[[i]])
+    full <- allow_reopens_diagnostics(groups, budget = Inf)
+    expect_identical(allow_reopens_diagnostics(groups), full,
+                     label = bodies[[i]])
+    if (reopen_prunes(groups)) {
+      pruned <- pruned + 1L
+      local({
+        local_mocked_bindings(reopen_prunes = function(groups) FALSE)
+        expect_identical(full, allow_reopens_diagnostics(groups, budget = Inf),
+                         label = bodies[[i]])
+      })
+    }
+    rows <- rows + nrow(full)
+    if (i <= 20L) {
+      bad <- bad + hr_false_rows(bodies[[i]])$bad
+    }
+  }
+  expect_gt(pruned, 40L)
+  expect_gt(rows, 20L)
+  expect_identical(bad, 0L)
 })
