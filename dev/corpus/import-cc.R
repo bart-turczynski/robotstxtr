@@ -45,6 +45,7 @@ CC_REUSED_COLUMNS <- c("host", "url", "crawl", "fetch_time", "fetch_status",
 CC_BODY_DIRS <- c("robots", "robots-extra")
 CC_NOT_AMONG <- "reused body not among the named captures"
 CC_TRUNC_HELD <- "truncated, not stored (no --out-truncated)"
+CC_URL_INVALID <- "url is not valid UTF-8"
 
 # Lower-case hex digests. tolower() follows the locale, so map A-F by hand.
 cc_lower <- function(x) {
@@ -77,24 +78,44 @@ cc_capture_time <- function(x) {
 # The scope of each capture URL, as written: scheme and authority, with the
 # explicit port (if any) split out. Nothing is case-folded and no default port
 # is dropped, so http, https and port-qualified hosts never merge.
+#
+# A URL that is not valid UTF-8 has no scope: its row is unavailable, and its
+# key for the duplicate check is its bytes, so no invalid string is written or
+# matched. Validity is checked before any pattern is applied to a string.
 cc_url_scope <- function(url, where) {
-  ok <- grepl("^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]+", url)
-  if (!all(ok)) {
+  valid <- validUTF8(url)
+  safe <- url
+  safe[!valid] <- ""
+  ok <- valid & grepl("^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]+", safe)
+  bad <- valid & !ok
+  if (any(bad)) {
     harness_refuse(paste0(
-      where, ": url is not an absolute URL at row ", which(!ok)[[1L]]
+      where, ": url is not an absolute URL at row ", which(bad)[[1L]]
     ))
   }
-  scheme <- sub("^([A-Za-z][A-Za-z0-9+.-]*)://.*$", "\\1", url)
-  authority <- sub("^[A-Za-z][A-Za-z0-9+.-]*://([^/?#]*).*$", "\\1", url)
+  n <- length(url)
+  scheme <- rep(NA_character_, n)
+  host <- rep(NA_character_, n)
+  port <- rep(NA_character_, n)
+  scope <- rep(NA_character_, n)
+  u <- safe[ok]
+  s <- sub("^([A-Za-z][A-Za-z0-9+.-]*)://.*$", "\\1", u)
+  authority <- sub("^[A-Za-z][A-Za-z0-9+.-]*://([^/?#]*).*$", "\\1", u)
   has_port <- grepl(":[0-9]+$", authority)
-  port <- rep(NA_character_, length(url))
-  port[has_port] <- sub("^.*:([0-9]+)$", "\\1", authority[has_port])
-  host <- authority
-  host[has_port] <- sub(":[0-9]+$", "", authority[has_port])
-  # paste0() of zero-length vectors is not zero-length: keep an empty file's
-  # scope empty.
-  scope <- if (length(url)) paste0(scheme, "://", authority) else character()
-  list(scheme = scheme, host = host, port = port, scope = scope)
+  p <- rep(NA_character_, length(u))
+  p[has_port] <- sub("^.*:([0-9]+)$", "\\1", authority[has_port])
+  h <- authority
+  h[has_port] <- sub(":[0-9]+$", "", authority[has_port])
+  scheme[ok] <- s
+  host[ok] <- h
+  port[ok] <- p
+  scope[ok] <- paste0(s, "://", authority)
+  key <- url
+  key[!valid] <- vapply(url[!valid], function(x) {
+    paste(as.integer(charToRaw(x)), collapse = " ")
+  }, character(1), USE.NAMES = FALSE)
+  list(scheme = scheme, host = host, port = port, scope = scope,
+       url_key = key, valid = valid)
 }
 
 # The top directory of each body file. Refuses a path that is absolute, has an
@@ -198,7 +219,8 @@ cc_frame <- function(tbl, source, dir, dir_no, where) {
   path[has_file] <- file.path(dir, body_file[has_file])
   status_col <- if (reused) "fetch_status" else "http_status"
   data.frame(
-    url = tbl[["url"]],
+    url_key = scope$url_key,
+    url_valid = scope$valid,
     crawl = tbl[["crawl"]],
     capture_time = time,
     scope = scope$scope,
@@ -248,8 +270,10 @@ cc_index <- function(dirs) {
 }
 
 # Chronology: each scope's timeline is contiguous, in capture-time order. Ties
-# go by crawl, then body file, then source (captures before reused), then
-# directory and row. Radix ordering is locale-independent.
+# go by crawl, then body file (an empty one sorts first: a reused row, or a row
+# with no body file, comes before any capture with a body file at the same
+# time and crawl), then source (captures before reused), then directory and
+# row. Radix ordering is locale-independent.
 cc_sort <- function(occ) {
   body_key <- ifelse(is.na(occ$body_file), "", occ$body_file)
   ord <- order(occ$scope, occ$capture_time, occ$crawl, body_key,
@@ -322,14 +346,20 @@ cc_status_problem <- function(status) {
   NA_character_
 }
 
-# Why a capture's body file cannot be stored, or NA when it can.
-cc_file_problem <- function(status, path) {
+# Why a capture's body file cannot be stored, or NA when it can. The path is
+# resolved through any symlink, and must still lie under its captures directory
+# `dir` (absolute and normalized).
+cc_file_problem <- function(status, path, dir) {
   problem <- cc_status_problem(status)
   if (!is.na(problem)) {
     return(problem)
   }
   if (!file.exists(path) || dir.exists(path)) {
     return("body file missing")
+  }
+  real <- normalizePath(path, winslash = "/", mustWork = FALSE)
+  if (!startsWith(real, paste0(dir, "/"))) {
+    return("body file outside its captures directory")
   }
   NA_character_
 }
@@ -348,7 +378,7 @@ cc_body_path_parts <- function(body_path) {
   if (length(m) == 0L) {
     return(none)
   }
-  list(prefix = paste0(m[[2L]], "/captures"), file = m[[3L]])
+  list(prefix = file.path(m[[2L]], "captures"), file = m[[3L]])
 }
 
 # The input directories a prefix names: those whose absolute path is the prefix
@@ -372,7 +402,11 @@ cc_store <- function(occ, st, dirs) {
   reason <- rep(NA_character_, n)
   digest_match <- rep(NA, n)
   truncated <- occ$truncated
+  reason[!occ$url_valid] <- CC_URL_INVALID
   for (i in which(occ$source == "captures")) {
+    if (!is.na(reason[[i]])) {
+      next
+    }
     if (!is.na(occ$error[[i]])) {
       reason[[i]] <- "capture error"
       next
@@ -381,7 +415,8 @@ cc_store <- function(occ, st, dirs) {
       reason[[i]] <- "no body file"
       next
     }
-    problem <- cc_file_problem(occ$http_status[[i]], occ$path[[i]])
+    problem <- cc_file_problem(occ$http_status[[i]], occ$path[[i]],
+                               occ$dir[[i]])
     if (!is.na(problem)) {
       reason[[i]] <- problem
       next
@@ -403,6 +438,9 @@ cc_store <- function(occ, st, dirs) {
            truncated[[i]])
   }
   for (i in which(occ$source == "reused")) {
+    if (!is.na(reason[[i]])) {
+      next
+    }
     problem <- cc_status_problem(occ$http_status[[i]])
     if (!is.na(problem)) {
       reason[[i]] <- problem
@@ -453,7 +491,7 @@ cc_store <- function(occ, st, dirs) {
 cc_dedupe <- function(occ) {
   body <- ifelse(is.na(occ$sha256),
                  paste("unavailable", occ$unavailable_reason), occ$sha256)
-  dup <- duplicated(paste(occ$url, occ$crawl, occ$capture_time, body,
+  dup <- duplicated(paste(occ$url_key, occ$crawl, occ$capture_time, body,
                           sep = "\t"))
   list(occ = occ[!dup, , drop = FALSE], dropped = sum(dup))
 }
@@ -464,6 +502,7 @@ cc_dedupe <- function(occ) {
 cc_same_second <- function(occ) {
   out <- rep(NA_character_, nrow(occ))
   key <- paste(occ$scope, occ$capture_time, sep = "\t")
+  key[is.na(occ$scope)] <- NA_character_
   for (idx in split(seq_len(nrow(occ)), key)) {
     if (length(idx) < 2L) {
       next

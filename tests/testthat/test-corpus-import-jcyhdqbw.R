@@ -10,13 +10,32 @@ corpus_dev_file <- function(name) {
   testthat::test_path("..", "..", "dev", "corpus", name)
 }
 
+# Where the corpus harness stands under `root`: "absent" when dev/corpus/
+# harness.R is missing (the built package, which skips), "partial" when
+# harness.R is there but import-cc.R is not (a deleted importer, which fails),
+# and "present".
+corpus_dev_state <- function(root) {
+  corpus <- file.path(root, "dev", "corpus")
+  if (!file.exists(file.path(corpus, "harness.R"))) {
+    return("absent")
+  }
+  if (!file.exists(file.path(corpus, "import-cc.R"))) {
+    return("partial")
+  }
+  "present"
+}
+
 # The importer environment, with the harness functions it reuses in its
 # parent. The importer's own main block is not run by sys.source().
 load_importer <- function() {
-  skip_if_not(
-    file.exists(corpus_dev_file("harness.R")),
+  state <- corpus_dev_state(testthat::test_path("..", ".."))
+  skip_if(
+    identical(state, "absent"),
     "corpus harness dev/ not present (built package)"
   )
+  if (identical(state, "partial")) {
+    testthat::fail("dev/corpus/import-cc.R is missing beside harness.R")
+  }
   skip_if_not(
     exists("sha256sum", where = asNamespace("tools"), inherits = FALSE),
     "tools::sha256sum() unavailable (needs R >= 4.5.0)"
@@ -169,6 +188,16 @@ ci_captures <- function(root, rows, reused = list()) {
   root
 }
 
+# Replaces the byte just after the first `prefix` in a file with 0xff. The
+# file is ASCII before this, so the result is a byte sequence that is not valid
+# UTF-8 at that place.
+ci_invalid_after <- function(path, prefix) {
+  raw <- readBin(path, "raw", n = file.size(path))
+  pos <- regexpr(prefix, rawToChar(raw), fixed = TRUE)
+  raw[[pos + nchar(prefix)]] <- as.raw(0xff)
+  writeBin(raw, path)
+}
+
 # A CSV with its header and no rows, written as `name` under `root`.
 ci_header_only <- function(root, name, header) {
   dir.create(root, recursive = TRUE, showWarnings = FALSE)
@@ -274,6 +303,10 @@ test_that("BOM, line-ending and final-newline variants stay distinct", {
 test_that("reused rows resolve to the named capture and count as occurrences", {
   i <- load_importer()
   d <- local_import_dir()
+  hist <- "data/raw/cc/CC-1/history/captures"
+  own <- "data/raw/cc/CC-2/captures"
+  a_file <- "robots/a.example/20220101000000.txt"
+  z_file <- "robots/z.example/20220301000000.txt"
   # The bytes sit in a history/captures directory; a second pull's directory
   # (captures/ shape) reuses them, one row by the history path and one by its
   # own directory.
@@ -289,14 +322,11 @@ test_that("reused rows resolve to the named capture and count as occurrences", {
                 bytes = B_BODY)),
     reused = list(
       ci_reused_row("https://b.example/robots.txt", "CC-2", "20220201000000",
-                    body_path = paste0("data/raw/cc/CC-1/history/captures/",
-                                       "robots/a.example/20220101000000.txt")),
+                    body_path = file.path(hist, a_file)),
       ci_reused_row("https://c.example/robots.txt", "CC-2", "20220202000000",
-                    body_path = paste0("data/raw/cc/CC-1/history/captures/",
-                                       "robots/a.example/missing.txt")),
+                    body_path = file.path(hist, "robots/a.example/gone.txt")),
       ci_reused_row("https://d.example/robots.txt", "CC-2", "20220302000000",
-                    body_path = paste0("data/raw/cc/CC-2/captures/",
-                                       "robots/z.example/20220301000000.txt"),
+                    body_path = file.path(own, z_file),
                     body_crawl = "CC-2")
     )
   )
@@ -385,25 +415,32 @@ test_that("equal timestamps tie-break by crawl, then body file", {
   i <- load_importer()
   d <- local_import_dir()
   host <- "https://t.example/robots.txt"
+  # Three distinct files holding three distinct bodies, so the order is seen.
   rows <- list(
     ci_row(host, "CC-2", "20230101000000",
-           file = "robots/t.example/20230101000000.txt", bytes = B_BODY),
+           file = "robots/t.example/20230101000000-b.txt", bytes = B_BODY),
     ci_row(host, "CC-1", "20230101000000",
-           file = "robots/t.example/20230101000000.txt", bytes = A_BODY),
+           file = "robots/t.example/20230101000000-a.txt", bytes = A_BODY),
     ci_row(host, "CC-1", "20230101000000",
-           file = "robots-extra/t.example/20230101000000.txt",
+           file = "robots-extra/t.example/20230101000000-c.txt",
            bytes = C_BODY)
   )
   out <- file.path(d, "snap")
   i$cc_main(c(ci_captures(file.path(d, "c1"), rows), "--out", out))
   occ <- ci_occurrences(out)
   expect_identical(occ$crawl, c("CC-1", "CC-1", "CC-2"))
+  # Same crawl: the body file decides, and "robots-extra/" sorts before
+  # "robots/" ("-" before "/"). CC-2 comes last by crawl.
   expect_identical(
-    occ$body_file[occ$crawl == "CC-1"],
-    sort(occ$body_file[occ$crawl == "CC-1"], method = "radix")
+    occ$body_file,
+    c("robots-extra/t.example/20230101000000-c.txt",
+      "robots/t.example/20230101000000-a.txt",
+      "robots/t.example/20230101000000-b.txt")
   )
+  expect_identical(occ$sha256, c(ci_sha(C_BODY), ci_sha(A_BODY),
+                                 ci_sha(B_BODY)))
   # Each same-second row lists the other bodies captured in its second, in
-  # occurrence order: the robots-extra row (C) sorts before the robots row (A).
+  # occurrence order: the robots-extra row (C) before the robots row (A).
   expect_identical(occ$same_second_sha256[occ$crawl == "CC-2"],
                    paste(c(ci_sha(C_BODY), ci_sha(A_BODY)), collapse = ";"))
 })
@@ -485,7 +522,7 @@ test_that("truncated bodies stay out of the default snapshot", {
   expect_false(cut_row$in_truncated)
 })
 
-test_that("a truncated body is stored by default only with an untruncated twin", {
+test_that("a truncated body is default-stored only with a twin", {
   i <- load_importer()
   d <- local_import_dir()
   cut <- charToRaw("User-agent: *\nDisallow: /cut")
@@ -536,7 +573,7 @@ test_that("a header-only reused.csv is fine beside captures", {
   ci_header_only(cap, "reused.csv", CC_REUSED_HEADER)
   out <- file.path(d, "snap")
   expect_identical(i$cc_main(c(cap, "--out", out))$occurrences, 1L)
-  expect_identical(ci_occurrences(out)$unavailable, FALSE)
+  expect_false(ci_occurrences(out)$unavailable)
   # A captures.csv with no rows, beside one with rows, is fine too.
   empty <- ci_header_only(file.path(d, "empty"), "captures.csv",
                           CC_CAPTURE_HEADER)
@@ -552,8 +589,8 @@ test_that("a reused row with a failing status is unavailable", {
     ci_row("https://a.example/robots.txt", "CC-1", "20220101000000",
            file = "robots/a.example/20220101000000.txt", bytes = A_BODY)
   ))
-  body_path <- paste0("data/raw/cc/CC-1/history/captures/",
-                      "robots/a.example/20220101000000.txt")
+  body_path <- file.path("data/raw/cc/CC-1/history/captures",
+                         "robots/a.example/20220101000000.txt")
   reusing <- ci_captures(
     file.path(d, "data", "raw", "cc", "CC-2", "captures"), list(),
     reused = list(
@@ -810,7 +847,7 @@ test_that("the same capture in two directories is counted once", {
   expect_true(is.na(occ$same_second_sha256))
 })
 
-test_that("two bodies captured in the same second in two directories are kept", {
+test_that("two bodies in the same second in two directories are kept", {
   i <- load_importer()
   d <- local_import_dir()
   one <- ci_captures(file.path(d, "c1"), list(
@@ -879,4 +916,75 @@ test_that("a body_sha256 that differs from its file is counted, not used", {
   occ <- ci_occurrences(out)
   expect_identical(occ$digest_match, c(FALSE, TRUE))
   expect_identical(occ$sha256, c(ci_sha(A_BODY), ci_sha(B_BODY)))
+})
+
+test_that("a missing importer fails the suite; only a missing dev/ skips", {
+  root <- local_import_dir()
+  expect_identical(corpus_dev_state(root), "absent")
+  corpus <- file.path(root, "dev", "corpus")
+  dir.create(corpus, recursive = TRUE)
+  writeLines("", file.path(corpus, "harness.R"))
+  expect_identical(corpus_dev_state(root), "partial")
+  writeLines("", file.path(corpus, "import-cc.R"))
+  expect_identical(corpus_dev_state(root), "present")
+})
+
+test_that("a URL that is not valid UTF-8 is unavailable, not a refusal", {
+  i <- load_importer()
+  d <- local_import_dir()
+  cap <- ci_captures(file.path(d, "c1"), list(
+    ci_row("https://a.example/robots.txt", "CC-1", "20220101000000",
+           file = "robots/a.example/20220101000000.txt", bytes = A_BODY),
+    ci_row("https://b.example/robots.txt", "CC-1", "20220102000000",
+           file = "robots/b.example/20220102000000.txt", bytes = B_BODY)
+  ))
+  # The first capture's URL becomes "https://" then 0xff, not valid UTF-8.
+  ci_invalid_after(file.path(cap, "captures.csv"), "https://")
+  out <- file.path(d, "snap")
+  expect_identical(i$cc_main(c(cap, "--out", out))$occurrences, 2L)
+  occ <- ci_occurrences(out)
+  # The bad row has no scope, sorts last, and its body is not read.
+  expect_identical(occ$unavailable, c(FALSE, TRUE))
+  expect_identical(occ$unavailable_reason, c(NA, "url is not valid UTF-8"))
+  expect_identical(occ$scope[[2L]], NA_character_)
+  expect_identical(occ$sha256, c(ci_sha(B_BODY), NA))
+  expect_identical(ci_body_dirs(out), ci_sha(B_BODY))
+})
+
+test_that("a body file that resolves outside its captures directory is held", {
+  skip_on_os("windows")
+  i <- load_importer()
+  d <- local_import_dir()
+  outside <- file.path(d, "outside")
+  dir.create(outside)
+  writeBin(B_BODY, file.path(outside, "20220102000000.txt"))
+  writeBin(B_BODY, file.path(outside, "body.txt"))
+  cap <- ci_captures(file.path(d, "c1"), list(
+    ci_row("https://a.example/robots.txt", "CC-1", "20220101000000",
+           file = "robots/a.example/20220101000000.txt", bytes = A_BODY),
+    ci_row("https://s.example/robots.txt", "CC-1", "20220102000000",
+           file = "robots/s.example/20220102000000.txt"),
+    ci_row("https://f.example/robots.txt", "CC-1", "20220103000000",
+           file = "robots/f.example/20220103000000.txt")
+  ))
+  # robots/s.example is a directory link out of the captures directory;
+  # robots/f.example/<file> is a file link to a file outside it.
+  file.symlink(outside, file.path(cap, "robots", "s.example"))
+  dir.create(file.path(cap, "robots", "f.example"))
+  file.symlink(file.path(outside, "body.txt"),
+               file.path(cap, "robots", "f.example",
+                         "20220103000000.txt"))
+  out <- file.path(d, "snap")
+  i$cc_main(c(cap, "--out", out))
+  occ <- ci_occurrences(out)
+  reason_of <- function(host) {
+    occ$unavailable_reason[occ$host == host]
+  }
+  expect_identical(reason_of("s.example"),
+                   "body file outside its captures directory")
+  expect_identical(reason_of("f.example"),
+                   "body file outside its captures directory")
+  expect_identical(reason_of("a.example"), NA_character_)
+  # The bytes behind the links are not stored.
+  expect_identical(ci_body_dirs(out), ci_sha(A_BODY))
 })

@@ -230,18 +230,31 @@ Outputs:
 - `<snapshot>/bodies.csv`: one row per distinct body, with its size, how many
   times and in which crawls and scopes it was seen, and where it was written.
 
-Truncated bodies go to `--out-truncated` only, for the size mode. Without that
-option they are recorded in the manifests and not stored. The default snapshot
-holds an untruncated body unless an untruncated capture has the same bytes.
-Rows that have no body, a non-2xx status, a missing file or a reused digest
-with no stored body stay in `occurrences.csv`, marked unavailable with the
-reason.
+Truncated bodies go to `--out-truncated`, for the size mode. A truncated body
+reaches the default snapshot only when an untruncated capture has the same
+bytes. Without `--out-truncated`, a truncated body that the default snapshot
+does not hold is not stored: its rows are unavailable (reason "truncated, not
+stored (no --out-truncated)"), its digest is kept, and the run message counts
+the occurrences and bodies held back.
+
+The same capture found in two captures directories (overlapping pulls) is one
+occurrence, keyed on (url, crawl, capture time, body); the run message counts
+the duplicates dropped. A `body_sha256` that differs from its body file is
+counted in the run message, and the computed digest is used.
+
+Rows that have no body, a non-2xx or empty status, a missing file, a body file
+that resolves outside its captures directory (through a symlink), a non-empty
+`error`, or a URL that is not valid UTF-8 stay in `occurrences.csv`, marked
+unavailable with the reason. A reused row takes the status rule of its own
+row, and the digest and truncation of the capture its `body_path` names; a
+reused row whose body is not among the named captures is unavailable.
 
 The importer exits 2 and writes nothing when the output lies inside a git work
 tree, already exists, lies inside a captures directory, or nests inside the
-other output. It also refuses a captures directory without `captures.csv`, a
-body file that escapes its directory or lies outside the body directories, and
-a malformed digest, URL or timestamp.
+other output. It also refuses a captures directory without `captures.csv` or
+named twice, a body file that escapes its directory or lies outside the body
+directories, a malformed digest, a URL that is not absolute, a timestamp that
+is malformed or disagrees with `captured`, and captures that hold no rows.
 
 The snapshot and both manifests carry real hosts and URLs. Keep them under
 `ROBOTSTXTR_CORPUS_OUT`, never in the repository.
