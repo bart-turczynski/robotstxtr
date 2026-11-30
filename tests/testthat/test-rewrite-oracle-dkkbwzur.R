@@ -732,3 +732,93 @@ test_that("ROBO-mijxlalu: an empty body or a mark alone names no token", {
   expect_identical(nrow(rewrite_oracle("", identity)), 0L)
   expect_identical(nrow(rewrite_oracle("\xef\xbb\xbf", identity)), 0L)
 })
+
+# Fix round 1 (ROBO-mijxlalu). Each pin states Google's reading, and the
+# helper must match it.
+
+test_that("ROBO-mijxlalu: a partial mark stays at byte 0 when line 1 moves", {
+  # Google skips a partial mark on line 1 (bom_pos), so the group behind it
+  # is its group. Moving that group (last = TRUE) must not move the mark off
+  # byte 0, or Google reads the moved group as no group at all.
+  body0 <- ro_lines("User-agent: Foo", "Disallow: /x", "",
+                    "User-agent: Foo", "Allow: /x/y")
+  for (mark in c("\xef\xbb", "\xef")) {
+    label <- sprintf("%d mark bytes", nchar(mark, "bytes"))
+    body <- paste0(mark, body0)
+    msg <- ro_rows(body, rep_code)$message[[1L]]
+    out <- rep_rewrite(body, msg, last = TRUE)
+    expect_identical(rw_mark(out), mark, label = label)
+    bad <- rewrite_oracle(body, function(b) rep_rewrite(b, msg, last = TRUE))
+    expect_false("google" %in% bad$engine, label = label)
+  }
+})
+
+test_that("ROBO-mijxlalu: a colon-less value loses a leading VT or FF", {
+  # Google strips the value with StripAsciiWhitespace, so the VT and FF go.
+  expect_identical(rw_split("Disallow \v/x")$value, "/x")
+  expect_identical(rw_split("User-agent \fBar")$value, "Bar")
+  expect_identical(rw_tokens("User-agent \fBar\nDisallow: /x\n"),
+                   c("Bar", "Foo", "Unnamedbot"))
+  expect_identical(mj_google(ro_lines("User-agent \fBar", "Disallow: /x"),
+                             "Bar"), "disallow")
+})
+
+test_that("ROBO-mijxlalu: rw_rename() uses the free name it is given", {
+  # A mark-led body: the free name passed in must be the one the renamed
+  # line takes, whatever rw_free_name() would pick for this body alone.
+  body <- paste0("\xef\xbb\xbf", ro_lines("User-agent: bingbot",
+                                           "Disallow: /x"))
+  expect_identical(rw_rename(body, "Foo", "bingbot", "Renamedbotx"),
+                   paste0("\xef\xbb\xbf", ro_lines("User-agent: Renamedbotx",
+                                                   "Disallow: /x")))
+})
+
+test_that("ROBO-mijxlalu: both bodies of a comparison share one free name", {
+  # The two bodies' own free names differ: only `after` holds Renamedbot.
+  body <- ro_lines("User-agent: bingbot", "Disallow: /x")
+  after <- ro_lines("User-agent: Renamedbot", "Disallow: /y", "",
+                    "User-agent: bingbot", "Allow: /x")
+  seen <- new.env()
+  seen$free <- character()
+  record <- function(x) seen$free <- c(seen$free, x)
+  where <- environment(rw_compare)
+  trace("rw_rename", where = where, print = FALSE,
+        tracer = substitute(RECORD(free), list(RECORD = record)))
+  on.exit(untrace("rw_rename", where = where), add = TRUE)
+  rw_compare(body, after, "Foo", rw_urls(body), "bing")
+  expect_gt(length(seen$free), 0L)
+  expect_identical(unique(seen$free), "Renamedbotx")
+})
+
+test_that("ROBO-mijxlalu: a mark is skipped once, not again after its cut", {
+  # Google skips the full mark and then reads EF as a key byte, so Bar has
+  # no group here.
+  body <- "\xef\xbb\xbf\xefUser-agent: Bar\nDisallow: /x\n"
+  expect_identical(mj_google(body, "Bar"), "allow")
+  expect_identical(rw_rename(body, "Bar", "bingbot", "Renamedbotx"), body)
+  cut <- c("\xefUser-agent: Bar", "Disallow: /x")
+  expect_false(rw_agent_like(cut, first = FALSE)[[1L]])
+})
+
+test_that("ROBO-mijxlalu: a line with an empty key has no key, value or head", {
+  # Google emits no directive for a line whose key is empty.
+  s <- rw_split(c(": /x", "  : /y"))
+  expect_identical(s$key, c(NA_character_, NA_character_))
+  expect_identical(s$value, c(NA_character_, NA_character_))
+  expect_identical(s$head, c(NA_character_, NA_character_))
+  expect_identical(mj_google(ro_lines("User-agent: Bar", ": /x"), "Bar"),
+                   mj_google(ro_lines("User-agent: Bar"), "Bar"))
+})
+
+test_that("ROBO-mijxlalu: lc_rewrite() leaves a comment's escapes as written", {
+  body <- lc_body("Disallow: /a%3cb # see %3d")
+  expect_identical(lc_rewrite(body, 2L), lc_body("Disallow: /a%3Cb # see %3d"))
+})
+
+test_that("ROBO-mijxlalu: ps_rewrite() puts a mark on the first line only", {
+  body <- "\xef\xbb\xbfDisallow: /feed\nDisallow: /feeds\n"
+  advice <- data.frame(line = 1L, value = "/feed")
+  expect_identical(ps_rewrite(body, advice),
+                   paste0("\xef\xbb\xbfDisallow: /feed$\n",
+                          "Disallow: /feed/\nDisallow: /feeds\n"))
+})
