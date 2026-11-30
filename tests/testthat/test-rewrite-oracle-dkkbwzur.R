@@ -498,14 +498,19 @@ ps_advice <- function(message) {
 ps_rewrite <- function(body, advice) {
   for (k in rev(order(advice$line))) {
     line <- advice$line[[k]]
-    # The key as lc_rewrite() takes it, respelled with its colon.
-    head <- rw_split(rw_chunks(body)[[line]], first = line == 1L)$head
+    text <- rw_chunks(body)[[line]]
+    # The key as lc_rewrite() takes it, respelled with its colon. Line 1's
+    # mark goes on the first replacement line only.
+    head <- rw_split(text, first = line == 1L)$head
     stopifnot(!is.na(head))
+    mark <- if (line == 1L) rw_mark(text) else ""
+    head <- rw_drop(head, nchar(mark, "bytes"))
     key <- paste0(sub("[ \t\n\v\f\r]*:?[ \t\n\v\f\r]*$", "", head,
                       useBytes = TRUE), ":")
     p <- advice$value[[k]]
     stopifnot(!grepl("...", p, fixed = TRUE))
-    body <- ro_replace(body, line, paste0(key, " ", p, c("$", "/")))
+    body <- ro_replace(body, line, c(paste0(mark, key, " ", p, "$"),
+                                     paste0(key, " ", p, "/")))
   }
   body
 }
