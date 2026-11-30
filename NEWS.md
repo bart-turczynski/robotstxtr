@@ -1,5 +1,6 @@
 # robotstxtr (development version)
 
+* Validator: new `robots_validate_full()` runs the seven checks that can stop at their work limit with none, and each `rule_check_stopped` message now names it (ROBO-zaefexrc).
 * `robots_fetch()` and `allowed_by_robots_url()` map a non-ASCII host with UTS #46 before punycode, so `BÜCHER.example` shares `bücher.example`'s robots.txt; new Imports `punycoder` (RFC 3986 §3.2.2) (ROBO-lpsmbnmp).
 * A non-ASCII host that UTS #46 rejects, or that maps to a URL delimiter such as fullwidth `／`, is now invalid input (ROBO-lpsmbnmp).
 * The `bing` and `yandex` backends read an unmarked UTF-8 URL as its bytes under `LC_ALL=C`, as in a UTF-8 locale (ROBO-eaeawkwc).

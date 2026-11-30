@@ -653,7 +653,9 @@ read only the first ones, in line order. The message gives the counts
 found, checked and skipped and names the earliest skipped rule; the
 skipped ones may have the same problem. At most one row per check,
 for the whole file (no line); each row's message says which check
-stopped by saying what that check looks for. \cr
+stopped by saying what that check looks for, and ends by naming
+\code{\link[=robots_validate_full]{robots_validate_full()}}, which
+checks them all. \cr
 \code{missing_user_agent} \tab error \tab
 Allow or Disallow rules exist but no line names a non-empty
 User-agent. \cr
@@ -1118,7 +1120,8 @@ same decisions and deciding lines. A body cut at \code{max_bytes} gets
 their candidates in line order within a fixed amount of work, linear in
 the file's rules and candidates; when a check stops before the last one,
 one \code{rule_check_stopped} row says how many it found, checked and
-skipped, and names the earliest skipped rule. A
+skipped, names the earliest skipped rule, and names
+\code{\link[=robots_validate_full]{robots_validate_full()}}, which runs every such check with no limit. A
 \verb{User-agent: __usage_ai-training} group gets neither: it states a training
 preference, not crawl access.
 

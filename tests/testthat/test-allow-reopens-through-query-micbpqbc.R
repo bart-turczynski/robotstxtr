@@ -712,7 +712,8 @@ test_that("ROBO-micbpqbc: Allows past the work budget get no row", {
   expect_identical(stop, ar_stopped(1L, 0L, "*/s/"))
   expect_identical(slash_stop_message("allow_reopen", stop), paste0(
     ar_stop_text(1L, "*/s/", "it quickly, so it was not checked."),
-    " It was skipped, and it may do the same."
+    " It was skipped, and it may do the same. Run robots_validate_full() to ",
+    "check it."
   ))
   # Allows are checked in line order: the second runs out.
   groups <- ar_groups(
@@ -726,7 +727,8 @@ test_that("ROBO-micbpqbc: Allows past the work budget get no row", {
     ar_stop_text(2L, "*/t/", paste0(
       "them all quickly, so only the first was checked, in line order."
     )),
-    " The other 1 was skipped, and it may do the same."
+    " The other 1 was skipped, and it may do the same. Run ",
+    "robots_validate_full() to check them all."
   ))
   # The rounds read Allows out of line order: `*/tttttttt/` proves on its
   # first pair while `*/ssssss/`, whose witnesses a longer Disallow blocks,
@@ -815,7 +817,8 @@ test_that("ROBO-micbpqbc: a file too large for the check gets the row", {
     ar_stop_text(400L, "*/aaaaaa86/", paste0(
       "them all quickly, so only the first 85 were checked, in line order."
     )),
-    " The other 315 were skipped, and some of them may do the same."
+    " The other 315 were skipped, and some of them may do the same. Run ",
+    "robots_validate_full() to check them all."
   ))
   # The checked Allows keep their row; none past them.
   expect_identical(d$line[d$code == ar_code], 1L)

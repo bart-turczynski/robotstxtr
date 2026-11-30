@@ -622,7 +622,7 @@ test_that("ROBO-aswiwvuu: candidates past the work budget get no row", {
     "one, the validator checks whether the rule blocks '/x?s=1' but not ",
     "'/x?s'. This file is too large to check them all quickly, so none of ",
     "them were checked. All 2 were skipped, and some of them may have the ",
-    "same problem."
+    "same problem. Run robots_validate_full() to check them all."
   ))
   # One read in: the first gets its row, the second its count.
   found <- query_valueless_diagnostics(groups, budget = 5)
@@ -647,7 +647,8 @@ test_that("ROBO-aswiwvuu: candidates past the work budget get no row", {
     "ends in a query parameter name and '='), such as '/*?s='. For each ",
     "one, the validator checks whether the rule blocks '/x?s=1' but not ",
     "'/x?s'. This file is too large to check it quickly, so it was not ",
-    "checked. It was skipped, and it may have the same problem."
+    "checked. It was skipped, and it may have the same problem. Run ",
+    "robots_validate_full() to check it."
   ))
   # A normal file gets no such row.
   for (name in names(qv_fixtures)) {
@@ -676,7 +677,7 @@ test_that("ROBO-aswiwvuu: a file too large for the check gets the row", {
     "each one, the validator checks whether the rule blocks '/x?p1=1' but ",
     "not '/x?p1'. This file is too large to check them all quickly, so ",
     "none of them were checked. All 250 were skipped, and some of them may ",
-    "have the same problem."
+    "have the same problem. Run robots_validate_full() to check them all."
   ))
   expect_false(qv_code %in% d$code)
 })
