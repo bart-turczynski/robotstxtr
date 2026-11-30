@@ -1,8 +1,10 @@
 # Cross-engine disagreement classes (ROBO-glssaxva)
 
-- Status: triage record, 2026-11-10
+- Status: triage record, 2026-11-10; verdicts regraded from the tester
+  answers and the finalized sibling observations, 2026-11-30 (ROBO-qezwufjc)
 - Pins: `tests/testthat/test-engine-disagreements-glssaxva.R`
-- Tester questions for the unevidenced classes: ROBO-bpywsjwv
+- Tester questions for the unevidenced classes: ROBO-bpywsjwv (answered
+  2026-11-13; "Tester questions" below records each answer)
 - Related: `design/engine-profiles.md` §5 (group selection), §5b (Google
   fidelity), §8 and §10 (sources)
 
@@ -27,8 +29,12 @@ A supplied body is `use_rules` under every ruleset (`design/engine-profiles.md`
 difference is the backend's. Each fixture is then varied (with and without a
 blank line, other directives, other suffixes, the inverse URL form) until the
 cause is isolated, and the decision, reason and matched line are recorded for
-each row. Every live class is pinned. Some refuted candidates are pinned too:
-the Yandex form of class 1 (its own stacking test), the Bing form of class 4,
+each row. Every live class is pinned. The pins state what the backends do,
+not what the engines do: where an engine's evidence contradicts its backend,
+the pin still holds the backend's answer until the owning issue changes the
+backend. Some refuted candidates are pinned too:
+the Yandex form of class 1 (its own stacking test; refuted only as a backend
+difference, and a LOCAL-FIDELITY-GAP for the engine), the Bing form of class 4,
 the `*%*` shape of class 9 (pinned in class 10), and class 14's stacked Yandex
 form and `sitemap`-prefix control. Class 5 and class 9's
 other forms are listed, not pinned.
@@ -36,12 +42,41 @@ other forms are listed, not pinned.
 Verdicts:
 
 - **EXPECTED-SOURCED**: a source says the engine behaves as our backend does:
-  a vendor document, the RFC, or a tester observation already in this
+  a vendor document, the RFC, a tester observation already in this
   repository (`inst/bing-corpus`, `inst/yandex-corpus`, the Bing contract in
-  `design/robotstxtbing-v2-spec.md`).
+  `design/robotstxtbing-v2-spec.md`), or a tester answer recorded only in the
+  tracker (ROBO-bpywsjwv), which always carries the *lead* grade below and is
+  never read as a finalized observation.
 - **OUR BUG**: our backend contradicts its own source or contract.
+- **LOCAL-FIDELITY-GAP**: the engine's evidence contradicts our backend,
+  which still does what its frozen contract or profile says, so it is not
+  OUR BUG (`design/backend-alignment.md` "Dispositions",
+  `local-fidelity-gap`). The fix is owned by the issue named, usually upstream
+  first and then through ROBO-jtsmzesl; until then the backend and its pin
+  stay as they are.
 - **UNEVIDENCED**: no source either way. The backend's behavior is a project
   choice; the tester question for ROBO-bpywsjwv is given.
+
+Each verdict that rests on a tester or crawler reading carries its evidence
+grade:
+
+- *finalized, two dates*: committed observations from two dates in the
+  sibling repository (robotstxtyandex `corpus/observations/`, finalized under
+  YDX-vakiowhn), with no expectation created or promoted yet;
+- *finalized, one date*: a committed observation from one date;
+- *approved, one date*: captured and reviewed on one date, a later-date
+  replay owed (robotstxt-cpp-bing);
+- *crawl log*: a production crawler's reading from the serving host's logs,
+  recorded, its acceptance pending;
+- *lead*: only the ROBO-bpywsjwv answer of 2026-11-13, a single-date tracker
+  lead and not a finalized observation (`design/backend-alignment.md`
+  "Reading rules").
+
+A served-file observation records the Yandex analyzer's reading of the file
+it fetched; the UI does not show the bytes it evaluated
+(robotstxtyandex `docs/SERVED_REPLICATION_2026-11-28.md`), and the crawler's
+reading stays ROBO-oxfpgdrx's. `design/backend-evidence-inventory.tsv` (the
+`ed-` rows) carries the same grades.
 
 The Google side of every class is the vendored matcher, which
 `design/engine-profiles.md` §5b checks against the pinned upstream, and Google's
@@ -54,23 +89,27 @@ Outcomes below read `decision reason line`; `default` means
 
 | # | Class | Differs on | Verdict |
 |---|---|---|---|
-| 1 | A non-rule line ends a stacked `User-agent` run | bing | EXPECTED-SOURCED |
-| 1b | An unknown field (`Content-Signal:`) ends a stacked `*` run before a `__usage_ai-training` group | bing | EXPECTED-SOURCED |
-| 2 | A leading UTF-8 BOM | yandex, bing | UNEVIDENCED |
-| 3 | A `User-agent` value with a suffix | yandex, bing | Yandex space form EXPECTED-SOURCED; the rest UNEVIDENCED |
-| 4 | Whitespace before the colon | yandex | UNEVIDENCED |
-| 5 | A blank line inside a group | none | refuted |
-| 6 | Raw non-ASCII bytes in a rule | yandex, bing | UNEVIDENCED |
-| 7 | CR CR LF line endings | yandex, bing | UNEVIDENCED |
-| 8 | Lone CR line endings | yandex, bing | UNEVIDENCED |
+| 1 | A non-rule line ends a stacked `User-agent` run | bing | Bing EXPECTED-SOURCED; Yandex LOCAL-FIDELITY-GAP (blank, comment, `Crawl-delay`: finalized, two dates; `Sitemap`, `Host`, `Clean-param`, unknown field: finalized, one date) |
+| 1b | An unknown field (`Content-Signal:`) ends a stacked `*` run before a `__usage_ai-training` group | bing | Bing EXPECTED-SOURCED; Yandex as class 1 |
+| 2 | A leading UTF-8 BOM | yandex, bing | Yandex LOCAL-FIDELITY-GAP (served: finalized, two dates; submitted: lead); Bing EXPECTED-SOURCED (lead) |
+| 3 | A `User-agent` value with a suffix | yandex, bing | Yandex space form EXPECTED-SOURCED; Yandex `/`, `*` and list forms EXPECTED-SOURCED (lead); Bing `/`, space and `*` forms LOCAL-FIDELITY-GAP (approved, one date), list form UNEVIDENCED |
+| 4 | Whitespace before the colon | yandex | LOCAL-FIDELITY-GAP (finalized, two dates) |
+| 5 | A blank line inside a group | none | refuted as a backend difference; between stacked `User-agent` lines, Yandex as class 1 |
+| 6 | Raw non-ASCII bytes in a rule | yandex, bing | Yandex LOCAL-FIDELITY-GAP (finalized, two dates); Bing LOCAL-FIDELITY-GAP (lead; Latin-1 literals replicated upstream) |
+| 7 | CR CR LF line endings | yandex, bing | Yandex LOCAL-FIDELITY-GAP (served: finalized, two dates; submitted: lead); Bing LOCAL-FIDELITY-GAP (crawl log) |
+| 8 | Lone CR line endings | yandex, bing | Yandex LOCAL-FIDELITY-GAP (served: finalized, two dates; submitted: lead); Bing LOCAL-FIDELITY-GAP (crawl log) |
 | 9 | A literal `%` in a pattern | yandex, through class 10 | refuted as a cause |
 | 10 | Yandex rule length ignores `*` and a final `$` | yandex | EXPECTED-SOURCED |
-| 11 | A lower-case escape in a rule | yandex | UNEVIDENCED |
-| 12 | An empty `User-agent` value | yandex | UNEVIDENCED |
+| 11 | A lower-case escape in a rule | yandex | LOCAL-FIDELITY-GAP (finalized, two dates) |
+| 12 | An empty `User-agent` value | yandex | LOCAL-FIDELITY-GAP (finalized, two dates) |
 | 13 | A key that starts with `disallow` or `allow` | yandex, bing | EXPECTED-SOURCED |
 | 14 | A key that starts with `user-agent` (or a `User-agent` typo); `sitemap` refuted | yandex, bing | EXPECTED-SOURCED |
 
-No class is OUR BUG: every backend does what its contract says. Most rows have
+"Differs on" names the backends whose answer differs from Google's; a
+LOCAL-FIDELITY-GAP may sit where none does (class 1's Yandex form, where our
+Yandex backend agrees with Google and the Yandex engine does not). No class is
+OUR BUG: every backend does what its contract says. Each LOCAL-FIDELITY-GAP
+names its owning issue in the class below. Most rows have
 Google disallowing where the other engine allows. The rows where Google allows
 and the other engine disallows are class 10's `/page` shape, class 11's
 `/a%3cb` path, class 6's raw `/café` path, class 1's later-`bingbot`
@@ -117,7 +156,8 @@ other than allow, disallow, and user-agent are ignored by the robots.txt
 parser", with its `sitemap` example. RFC 9309 is read two ways here (Adjacent
 findings).
 
-The Yandex form of this candidate is refuted. Our Yandex parser knows
+The Yandex form of this candidate is refuted as a backend difference only.
+Our Yandex parser knows
 `User-agent`, `Allow`, `Disallow`, `Sitemap`, `Clean-param` and `Crawl-delay`
 (`Host` and any other name are unknown fields to it) and keeps a stacked run
 across every non-rule line: `User-agent: Yandex` / `<line>` /
@@ -125,6 +165,38 @@ across every non-rule line: `User-agent: Yandex` / `<line>` /
 `Crawl-delay`, `Clean-param`, `Host`, `Sitemap`, `Foo: bar` and a comment, is
 `disallow rule_disallow 4` for the Yandex token on both `google_yandex` and
 `yandex`. Google knows neither `Host` nor `Clean-param`.
+
+The Yandex engine does not keep the run. Verdict for Yandex:
+LOCAL-FIDELITY-GAP, owned by ROBO-akmpmvht (inventory row `ed-01-yandex`).
+Sources, all in robotstxtyandex:
+
+- Blank, comment and `Crawl-delay` lines (Y5): finalized, two dates. The
+  observations `2026-11-24-` and
+  `2026-11-30-ydx-y5-stack-ended-by-non-agent-line--yandex-seven-behaviors-editor-v1`
+  allow `/y5/cd/x`, `/y5/comment/x` and `/y5/blank/x`, with the sentinel rules
+  before and after still disallowing (`docs/SEVEN_BEHAVIORS_REPLICATION_2026-11-30.md`,
+  commits ed9c32a and cbf758b, YDX-vakiowhn). The 2026-07-23
+  stacked-group-boundary captures and their 2026-11-24 replay
+  (`ydx-sgb-blank`, `ydx-sgb-comment`, `ydx-sgb-crawl-delay-valid`,
+  `-seven-behaviors-july-replay-v1`) agree.
+- `Sitemap`, `Host`, `Clean-param` (three forms) and an unknown field:
+  finalized, one date. The observations
+  `2026-07-23-ydx-sgb-<form>--yandex-stacked-group-boundary-v1` (forms
+  `sitemap`, `host`, `clean-param-valid`, `-malformed`, `-path`, `-double`,
+  `unknown-field`, and `crawl-delay-double`, `-invalid` and `-value`), for
+  the Yandex label. Each body is `User-agent: Yandex` / `<line>` /
+  `User-agent: HelperBot` / `Disallow: /ck-page`, and each allows
+  `/ck-page/item`; the control with nothing between (`ydx-sgb-baseline-none`)
+  disallows it. The YandexAdditionalBot twins support nothing here: that
+  label allows `/ck-page/item` with nothing between as well
+  (`2026-07-23-ydx-sgb-baseline-none--yandexadditionalbot-stacked-group-boundary-v1`),
+  so its
+  captures cannot tell a run that ends from one that holds.
+
+So Yandex ends a stacked run at each of these lines: at the directives Bing
+ends it at, as `design/robotstxtbing-v2-spec.md` §9.3 says (Adjacent
+findings), and at blank and comment lines too, where Bing keeps it. No other
+line kind between two `User-agent` lines was captured.
 
 #### 1b. An unknown field seals a `*` run before a policy token (bing)
 
@@ -138,11 +210,13 @@ the `Sitemap` line; and a control with neither line.
 | `google_yandex`, `yandex`, `google_bingbot` | `disallow rule_disallow 7` | `disallow rule_disallow 6` | `disallow rule_disallow 5` |
 | `bing` | default | default | `disallow rule_disallow 5` |
 
-Google and Yandex stack `__usage_ai-training` onto `*`, since nothing between
-the two `User-agent` lines is a rule, so the `Disallow: /` applies to every
-crawler. Bing seals the `*` run at `Content-Signal`, an unknown field, and the
-`*` group holds no rule. The blank lines alone seal nothing: the control
-stacks on all four rows.
+Google and our Yandex backend stack `__usage_ai-training` onto `*`, since
+nothing between the two `User-agent` lines is a rule, so the `Disallow: /`
+applies to every crawler. Bing seals the `*` run at `Content-Signal`, an
+unknown field, and the `*` group holds no rule. The blank lines alone seal
+nothing on any backend: the control stacks on all four rows. The Yandex
+engine ends the run at the first of those lines, blank ones included (class
+1's Yandex form, a LOCAL-FIDELITY-GAP).
 
 This shape decides how an aipref `__usage_ai-training` group
 (draft-kelley-aipref-training-preference-signal-00, an Internet-Draft dated
@@ -152,8 +226,9 @@ every crawler. The validator side is ROBO-kzyfejcv: `robots_validate_text()`
 warns `ai_training_token_stacked` on the token line of this fixture (and of
 the control, whose group also names `*`); see `design/engine-profiles.md` §5c.
 
-Verdict: EXPECTED-SOURCED, on class 1's sources
-(`design/robotstxtbing-v2-spec.md` §9.3 rule 2a).
+Verdict: EXPECTED-SOURCED for Bing, on class 1's sources
+(`design/robotstxtbing-v2-spec.md` §9.3 rule 2a). For Yandex, class 1's
+LOCAL-FIDELITY-GAP.
 
 ### 2. A leading UTF-8 BOM (yandex, bing)
 
@@ -169,12 +244,26 @@ the first line, so the field name is `BOM+User-agent`, unknown, and the rules
 have no group. Only the first line is lost: with a comment as line 1, all four
 rows agree.
 
-Verdict: UNEVIDENCED. Bing: `design/robotstxtbing-v2-spec.md` §9.1 ("never
-strips a BOM") is project behavior, chosen "because the tester editor cannot
-establish arbitrary byte identity". Yandex: `design/engine-profiles.md` §8,
-Yandex UTF-8/BOM `[documentation_gap]`. Google: "File format" (a leading BOM is
-ignored), `src/robots.cc` `utf_bom`. Skipping the BOM would change the Bing
-contract's frozen scanner rule and the frozen `yandex-0.1.0` profile.
+Verdict, split:
+
+- Yandex: LOCAL-FIDELITY-GAP, owned by ROBO-kuxdvvpi (inventory row
+  `ed-02-yandex`). The Yandex analyzer skips a leading BOM. Served file:
+  finalized, two dates. robotstxtyandex observations
+  `2026-11-27-` and `2026-11-28-ydx-served-rl64-bom--yandex-served-rl64-bom-v1`
+  (lab host rl64: the BOM, then `User-agent: Yandex` / `Disallow: /x/`) prohibit
+  `/x/abcdef/`, as their no-BOM editor control does
+  (`docs/SERVED_REPLICATION_2026-11-28.md`). This is the analyzer's reading of
+  the fetched file, not the crawler's. Submitted body (Y1): lead.
+- Bing: EXPECTED-SOURCED (lead). B1 and its addendum: the tester lets the BOM
+  spoil line 1, as our backend does (inventory row `ed-02-bing`). The BOM
+  reached the tester as U+FEFF in a JSON string, not as file bytes; the
+  served-file reading (rl63) is ROBO-oxfpgdrx's.
+  `design/robotstxtbing-v2-spec.md` §9.1 ("never strips a BOM") is the
+  contract's project rule.
+- Google: "File format" (a leading BOM is ignored), `src/robots.cc` `utf_bom`.
+
+Skipping the BOM changes the frozen `yandex-0.1.0` profile (Yandex
+`[documentation_gap]` in `design/engine-profiles.md` §8).
 
 ### 3. A `User-agent` value with a suffix (yandex, bing)
 
@@ -198,13 +287,20 @@ Verdict, split:
 - Yandex, space-separated suffix: EXPECTED-SOURCED. The accepted Yandex corpus
   case `ydx-parser-ua-trailing-token` (`User-agent: Yandex extra` does not
   select the Yandex group; observations 2026-07-15 and 2026-07-17).
-- Yandex `/`, `*` and list forms; every Bing form: UNEVIDENCED. Bing's
-  contract compares complete group tokens: each profile's group-selection
-  table lists the "accepted complete group tokens at each tier", with no
-  "substring matching" (`design/robotstxtbing-v2-spec.md` §8), and the table
-  itself is the §17 `BING-V2-BINGBOT-SELECTION` evidence slot. The tester
-  evidence covers only letter affixes on `adidxbot`
-  (`body-sel-adidxbot-affix-*`), which Google would not reduce either.
+- Yandex `/`, `*` and list forms: EXPECTED-SOURCED (lead). Y2: none of
+  `Yandex/1.0`, `Yandex*` and `Yandex, Other` selects the Yandex group
+  (inventory row `ed-03-yandex`).
+- Bing list form (`bingbot, Yandex`): UNEVIDENCED; B2 did not ask it.
+- Bing `/`, space and `*` forms: LOCAL-FIDELITY-GAP (approved, one date), owned by
+  ROBO-mtjcdmjm (inventory row `ed-03-bing`). B2: `bingbot/2.0`,
+  `bingbot 2.0` and `bingbot*` each select the Bingbot group, as Google reads
+  them; robotstxt-cpp-bing captured the served and submitted plans
+  `bingbot-ua-suffix-*-v1` on one date, reviewed and approved them
+  (docs/DECISIONS.md, 2026-11-16 B2 entry), and owes a later-date replay. Our
+  backend follows the contract, which compares complete group tokens: each
+  profile's group-selection table lists the "accepted complete group tokens
+  at each tier", with no "substring matching"
+  (`design/robotstxtbing-v2-spec.md` §8).
 - Google: the spec's "Order of precedence for user agents" (`googlebot/1.2` and
   `googlebot*` are equivalent to `googlebot`).
 
@@ -221,9 +317,15 @@ and `User-agent : *` / `Disallow: /private`), path `/private`.
 The Yandex lexer takes the field name as everything before the colon, after
 leading whitespace, without trimming, so `Disallow ` is an unknown field.
 
-Verdict: UNEVIDENCED for Yandex. The accepted corpus covers leading whitespace
-before the name (`ydx-parser-leading-space-name`, accepted) and a tab after the
-colon (`ydx-parser-postcolon-tab`, accepted), not whitespace before it. The Bing
+Verdict for Yandex: LOCAL-FIDELITY-GAP (finalized, two dates), owned by
+ROBO-ofsrftdt (inventory row `ed-04-yandex`). Y3: the Yandex analyzer trims a
+space or a tab before the colon. robotstxtyandex observations
+`2026-11-24-` and `2026-11-30-ydx-y3-precolon-space--yandex-seven-behaviors-editor-v1`
+and `-ydx-y3-precolon-tab-` disallow each candidate path behind
+`Disallow : ` and `Disallow\t: `, with no analyzer error
+(`docs/SEVEN_BEHAVIORS_REPLICATION_2026-11-30.md`). The July captures
+`2026-07-17-ydx-parser-precolon-space` and `-tab` and their 2026-11-24 replay
+cover the same shape. The Bing
 form of this candidate is refuted, and sourced: the tester accepts
 `Disallow : /r` (`inst/bing-corpus`, `body-prec-bingbot-ows-around-colon`).
 
@@ -231,10 +333,15 @@ form of this candidate is refuted, and sourced: the tester accepts
 
 Fixtures: a blank line after `User-agent`, between two rules, between stacked
 `User-agent` lines, a whitespace-only line, and a blank line around a
-`Crawl-delay`. All four rows agree on every one. Both engines treat blank lines
-as transparent: Bing by contract (§9.3 rule 5, `stacked-ctl-v1`), Yandex by the
-accepted corpus (`ydx-03-blank-after-agent`, `ydx-04-blank-mid-group`,
-`ydx-parser-blank-after-agent`, `ydx-parser-blank-mid-group`).
+`Crawl-delay`. All four rows agree on every one, so no backend differs. Bing
+treats blank lines as transparent everywhere, by contract (§9.3 rule 5,
+`stacked-ctl-v1`). Yandex treats them as transparent after a `User-agent` line
+and between rules, by the accepted corpus (`ydx-03-blank-after-agent`,
+`ydx-04-blank-mid-group`, `ydx-parser-blank-after-agent`,
+`ydx-parser-blank-mid-group`), but not between stacked `User-agent` lines: Y5
+(finalized, two dates) shows a blank line ending the stack there. That shape
+is class 1's Yandex form, a LOCAL-FIDELITY-GAP owned by ROBO-akmpmvht, where
+our Yandex backend agrees with Google and the Yandex engine does not.
 
 ### 6. Raw non-ASCII bytes in a rule (yandex, bing)
 
@@ -251,14 +358,27 @@ Google percent-escapes the rule's non-ASCII bytes and never the URL. The Yandex
 and Bing backends compare bytes as written on both sides. The same holds for a
 Cyrillic rule against its escaped URL.
 
-Verdict: UNEVIDENCED. Bing: byte transparency is project behavior "where
-tester transport does not establish equivalence"
-(`design/robotstxtbing-v2-spec.md` §13; §9.1). Yandex:
-`design/engine-profiles.md` §8 records "Yandex prohibits Cyrillic,
-Punycode/%-encoding `[documented]`", from the Yandex robots.txt page (§10,
-"Cyrillic"), which makes such a rule invalid, but no source says what the
-robot does with one. Google: "URL matching based on path values" (rules
-compared in percent-encoded form), `MaybeEscapePattern`.
+Verdict, split; neither engine reads the raw rule as our backends do:
+
+- Yandex: LOCAL-FIDELITY-GAP (finalized, two dates), owned by ROBO-spssfbdo
+  (inventory row `ed-06-yandex`). Y4: a raw non-ASCII rule matches nothing,
+  escaped or raw target alike (analyzer `error_count` 2); the escaped rule
+  matches the escaped, raw and lower-case-escaped targets. robotstxtyandex
+  observations `2026-11-24-` and
+  `2026-11-30-ydx-y4-raw-non-ascii-rules--yandex-seven-behaviors-editor-v1`
+  and `-ydx-y4-escaped-rule-control-` (`docs/SEVEN_BEHAVIORS_REPLICATION_2026-11-30.md`).
+  `design/engine-profiles.md` §8 records "Yandex prohibits Cyrillic,
+  Punycode/%-encoding `[documented]`" (§10, "Cyrillic").
+- Bing: LOCAL-FIDELITY-GAP (lead; Latin-1 literals replicated upstream),
+  owned by ROBO-spssfbdo (inventory row `ed-06-bing`). B3: a raw non-ASCII
+  rule matches neither the escaped nor the raw target. robotstxt-cpp-bing
+  replicated the Latin-1 literal cells (BING-ntcgziyl Arm A and Arm B); the
+  boundary sweep is partial. Our backend follows the contract's byte
+  transparency, project behavior "where tester transport does not establish
+  equivalence" (`design/robotstxtbing-v2-spec.md` §13; §9.1).
+- Google: "URL matching based on path values" (rules compared in
+  percent-encoded form), `MaybeEscapePattern`. Neither engine matches Google
+  either: Google escapes the raw rule and so matches the escaped target.
 
 ### 7. CR CR LF line endings (yandex, bing)
 
@@ -274,10 +394,25 @@ Google ends a line at CR, at LF and at CR LF, so CR CR LF is a line and a blank
 line. Yandex and Bing strip one CR before LF and keep the other in the value:
 `*` plus CR is no `*`, and `/private` plus CR matches only a target holding a CR.
 
-Verdict: UNEVIDENCED. Bing: "bare CR ... remain payload"
-(`design/robotstxtbing-v2-spec.md` §9.1, project behavior). Yandex: no source;
-the vendored scanner splits on LF only. Google: "File format" (lines separated
-by CR, CR/LF or LF).
+Verdict: LOCAL-FIDELITY-GAP for both, owned by ROBO-gwmdrbrv. Both engines
+end a line at CR, as Google does; our backends do not.
+
+- Yandex (inventory row `ed-07-08-yandex`): served file, finalized, two
+  dates. robotstxtyandex observations `2026-11-27-` and
+  `2026-11-28-ydx-served-rl66-cr-cr-lf--yandex-served-rl66-cr-cr-lf-v1` (lab
+  host rl66: CR CR LF after the first two lines) prohibit `/x/abcdef/`, as
+  their LF editor control does, and the analyzer lists `User-agent: Yandex` and
+  `Disallow: /x/` as lines 1 and 3: CR CR LF is two line ends, and the empty
+  line between does not end the group (`docs/SERVED_REPLICATION_2026-11-28.md`).
+  That is the analyzer's reading of the fetched file. Submitted body (Y6):
+  lead.
+- Bing (inventory row `ed-07-08-bing`): crawl log. robotstxt-cpp-bing
+  docs/DECISIONS.md (2026-11-15, section 2) settles CR from Bingbot's crawl
+  logs of served files (rl65, rl67); owner acceptance and the AdIdxBot
+  channel are pending. The B4 tester leg is transport-normalized. Our backend
+  follows the contract's "bare CR ... remain payload"
+  (`design/robotstxtbing-v2-spec.md` §9.1, project behavior).
+- Google: "File format" (lines separated by CR, CR/LF or LF).
 
 ### 8. Lone CR line endings (yandex, bing)
 
@@ -292,7 +427,13 @@ after the first line only, LF after the rest.
 For an LF-only reader the CR-separated lines are one line, a `User-agent` whose
 value runs to the next LF, so every rule on it is lost.
 
-Verdict: UNEVIDENCED, on the same sources as class 7.
+Verdict: LOCAL-FIDELITY-GAP for both, owned by ROBO-gwmdrbrv, on class 7's
+sources. Yandex: served file, finalized, two dates: robotstxtyandex
+observations `2026-11-27-` and
+`2026-11-28-ydx-served-rl68-lone-cr--yandex-served-rl68-lone-cr-v1` (lab host
+rl68: a lone CR after line 1) prohibit `/x/abcdef/`, as their LF control does
+(observed 2026-11-27 and 2026-11-30); submitted body (Y6): lead. Bing: crawl
+log (rl67).
 
 ### 9. A literal `%` in a pattern: refuted as a cause
 
@@ -337,9 +478,19 @@ Fixture: `User-agent: *` / `Disallow: /a%3cb`, paths `/a%3cb` and `/a%3Cb`.
 | `yandex` | `disallow rule_disallow 2` | default |
 
 Google and Bing upper-case a rule's escape and compare it with the URL as
-given; Yandex compares the rule as written.
+given; our Yandex backend compares the rule and the URL as written.
 
-Verdict: UNEVIDENCED for Yandex: the accepted corpus has no escape-case case.
+Verdict for Yandex: LOCAL-FIDELITY-GAP (finalized, two dates), owned by
+ROBO-polznjqh (inventory row `ed-11`). Y7: the Yandex analyzer upper-cases the
+URL's escapes and compares the rule as written, so `Disallow: /y7/a%3cb`
+matches neither `/y7/a%3cb` nor `/y7/a%3Cb`, and the control
+`Disallow: /y7/a%3Cb` matches both (raw `/y7/a<b` matches neither).
+robotstxtyandex observations `2026-11-24-` and
+`2026-11-30-ydx-y7-lowercase-escape-rule--yandex-seven-behaviors-editor-v1`
+and `-ydx-y7-uppercase-escape-rule-control-`
+(`docs/SEVEN_BEHAVIORS_REPLICATION_2026-11-30.md`). On the fixture, the engine
+allows both paths: it agrees with Google on `/a%3cb` and differs from it on
+`/a%3Cb`, where our backend differs on both.
 Bing is tester-observed (`body-sr2-bingbot-hexcase-*`). The Google side is the
 upstream matcher's behavior (`MaybeEscapePattern`), not a matcher bug; the
 validator did not warn about such a rule, and `rule_lowercase_escape` now does
@@ -363,7 +514,13 @@ Google and Bing skip the empty value and keep the stacked group. The Yandex
 backend ends the group there, so the rule after it is an orphan; its parser
 calls this a deterministic recovery that fails open.
 
-Verdict: UNEVIDENCED: no Yandex source or corpus case.
+Verdict: LOCAL-FIDELITY-GAP (finalized, two dates), owned by ROBO-xpzkfjbj
+(inventory row `ed-12`). Y8: the Yandex analyzer skips the empty value and
+keeps the group, as Google and Bing do: `User-agent: Yandex` / `User-agent:` /
+`Disallow: /y8/` prohibits `/y8/x`. robotstxtyandex observations
+`2026-11-24-` and
+`2026-11-30-ydx-y8-empty-user-agent--yandex-seven-behaviors-editor-v1`
+(`docs/SEVEN_BEHAVIORS_REPLICATION_2026-11-30.md`).
 
 ### 13. A key that starts with `disallow` or `allow` (yandex, bing)
 
@@ -473,10 +630,14 @@ itself.
 - **A Yandex stacked-run claim our Yandex backend does not follow.**
   `design/robotstxtbing-v2-spec.md` §9.3 says the split "is corroborated
   cross-engine: Yandex ends the stack on the same directives (and, stricter
-  still, on blank/comment)", citing a sibling-project differential. Our Yandex
-  backend ends no stacked run on those lines (class 1's Yandex form), and the
-  accepted Yandex corpus has no case for it. If the tester confirms the claim,
-  the Yandex backend contradicts Yandex and a class appears; question Y5 below.
+  still, on blank/comment)", citing a sibling-project differential. The
+  Yandex evidence confirms the claim: Y5 (finalized, two dates) for blank,
+  comment and `Crawl-delay`, and the 2026-07-23 stacked-group-boundary
+  captures (finalized, one date) for `Sitemap`, `Host`, `Clean-param` and an
+  unknown field. Our Yandex backend ends no stacked run on those lines, so it
+  contradicts Yandex: class 1's Yandex form, a LOCAL-FIDELITY-GAP owned by
+  ROBO-akmpmvht. The validator already names Yandex ending the group at each
+  of those lines (`user_agent_joined_*`, `ai_training_token_stacked`).
 - **The Bing `msnbot` tier.** `design/engine-profiles.md` §5 lists Bing
   selection as `bingbot` > `msnbot` > `*` `[documented]` (the 2012 post). The
   Bing backend has no `msnbot` tier (`User-agent: msnbot` / `Disallow: /private`
@@ -498,6 +659,29 @@ itself.
 
 Each body is entered in the tester's editor for `https://example.com`; paths are
 checked one per line. "Ours" is what our backend answers today.
+
+Every question was answered on 2026-11-13, in Bing Webmaster Tools' robots.txt
+Tester and Yandex Webmaster's robots.txt analysis (ROBO-bpywsjwv comments;
+`design/tracker-snapshot.md` keeps a copy). An answer alone is a lead; the
+grade column says what has since been finalized, and the inventory row holds
+the provenance.
+
+| Question | Answer, 2026-11-13 | Ours | Grade now | Inventory row |
+|---|---|---|---|---|
+| B1 (class 2) | `/b1/x` allowed: the BOM spoils line 1 | agrees | lead | `ed-02-bing` |
+| B2 (class 3) | the `/`, space and `*` suffix paths disallowed: each form selects Bingbot | differs | approved, one date | `ed-03-bing` |
+| B3 (class 6) | a raw non-ASCII rule matches no target | differs | lead; Latin-1 literals replicated | `ed-06-bing` |
+| B4 (classes 7, 8) | `/b4/x` disallowed for both bodies: CR ends a line | differs | crawl log | `ed-07-08-bing` |
+| B5, B6, B7 (ties) | as ours | agrees | lead | `ed-bing-ties` |
+| Y1 (class 2) | `/y1/x` prohibited: a leading BOM is skipped | differs | submitted: lead; served (rl64): finalized, two dates | `ed-02-yandex` |
+| Y2 (class 3) | all allowed: no form selects Yandex | agrees | lead | `ed-03-yandex` |
+| Y3 (class 4) | all prohibited: a space or tab before the colon is trimmed | differs | finalized, two dates | `ed-04-yandex` |
+| Y4 (class 6) | all allowed: a raw non-ASCII rule matches nothing | differs | finalized, two dates | `ed-06-yandex` |
+| Y5 (class 1) | all allowed: `Crawl-delay`, comment and blank lines end the stack | differs | finalized, two dates | `ed-01-yandex` |
+| Y6 (classes 7, 8) | `/y6/x` prohibited for both bodies: CR ends a line | differs | submitted: lead; served (rl66, rl68): finalized, two dates | `ed-07-08-yandex` |
+| Y7 (class 11) | both allowed: a lower-case escape in a rule matches nothing | differs | finalized, two dates | `ed-11` |
+| Y8 (class 12) | `/y8/x` prohibited: the empty value is skipped | differs | finalized, two dates | `ed-12` |
+| Y9, Y10 (ties) | as ours | agrees | lead | `ed-10` |
 
 **B1, Bing, class 2 (BOM).** Body: the bytes `EF BB BF`, then
 `User-agent: *` / `Disallow: /b1/`. Profile Bingbot; path `/b1/x`. Disallow:
@@ -695,12 +879,16 @@ resolved, ROBO-pvqrfvol). Yandex:
 EXPECTED-SOURCED for the wildcard and `$` ties, which compose class 10 with the
 accepted `ydx-05-ties-wildcards` cases (`ydx-05-yandex-wild-root`:
 `/wild/root*` against `/wild/root$` goes to Allow); the normalization shapes
-follow classes 6 and 11 (UNEVIDENCED); two groups and the inner `$` are
-UNEVIDENCED (Y9, Y10). Bing: the tester ties (`body-win-bingbot-tie-*`) are
-literal, its escape upper-casing (`body-sr2-bingbot-hexcase-*`) and repeated
-groups (`exp-sel-bingbot-repeated-groups`) are tester-observed apart, and no
-case composes them: UNEVIDENCED (B5 to B7); the raw `/é` shape follows class 6.
-No backend contradicts its own source or contract, so nothing is OUR BUG.
+follow classes 6 and 11 (LOCAL-FIDELITY-GAP, finalized, two dates: Y4 and Y7);
+two groups and the inner `$` are EXPECTED-SOURCED (lead): Y9 and Y10 were
+answered as ours (inventory row `ed-10`). Bing: the tester ties
+(`body-win-bingbot-tie-*`) are literal, its escape upper-casing
+(`body-sr2-bingbot-hexcase-*`) and repeated groups
+(`exp-sel-bingbot-repeated-groups`) are tester-observed apart, and B5 to B7,
+which compose them, were answered as ours: EXPECTED-SOURCED (lead; inventory
+row `ed-bing-ties`). The raw `/é` shape follows class 6 (Bing
+LOCAL-FIDELITY-GAP, lead). No backend contradicts its own source or contract,
+so nothing is OUR BUG.
 
 Maintainer step: the Google rows are pinned from the vendored matcher only.
 `dev/google-fidelity/differential.R` reads only `gf_cases()` in

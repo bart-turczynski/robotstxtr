@@ -229,8 +229,16 @@ test_that("ROBO-arrtietl: resolve_policy_v1() on cut evidence", {
     expect_identical(policy$policy_reason, "yandex_file_over_512000_bytes")
     expect_identical(policy$policy_provenance, "documented")
   }
-  expect_true(ceiling_cut_readable_v1(ac_cut_ev(512000L), "yandex"))
+  expect_true(ceiling_cut_readable_v1(
+    ac_cut_ev(512000L, termination_reason = "ceiling"), "yandex"
+  ))
   expect_false(ceiling_cut_readable_v1(ac_cut_ev(511999L), "yandex"))
+  # Only a ceiling cut proves the file over the line at 512,000 bytes
+  # (ROBO-cikvvnrg).
+  expect_false(ceiling_cut_readable_v1(ac_cut_ev(512000L), "yandex"))
+  expect_false(ceiling_cut_readable_v1(
+    ac_cut_ev(512000L, termination_reason = "deadline"), "yandex"
+  ))
 })
 
 test_that("ROBO-arrtietl: resolve_policy_v1() needs the cut flag", {

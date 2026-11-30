@@ -476,13 +476,13 @@ robots.txt analysis ends it at a blank, comment or `Crawl-delay` line: question 
 (`design/engine-disagreements.md`) allowed `/y5/cd/x`, `/y5/comment/x` and `/y5/blank/x`, observed
 2026-11-13 and recorded in the ROBO-bpywsjwv tester comments. Class 1's "Yandex form refuted"
 verdict predates that result and describes this package's Yandex backend, which keeps the run
-until ROBO-akmpmvht and the re-vendor (ROBO-jtsmzesl) land. Yandex's reading at `Sitemap`,
-`Content-Signal` and other unknown fields is untested (ROBO-traxexwm), so no message names Yandex
-for them.
+until ROBO-akmpmvht and the re-vendor (ROBO-jtsmzesl) land. Yandex ends the run at `Sitemap`,
+`Host`, `Clean-param` and unknown fields too (robotstxtyandex `ydx-sgb-*`, 2026-07-23), so the
+messages name Yandex there; a line with no colon is untested on Yandex, and they say so (ROBO-qezwufjc).
 
 | Code | Severity | When |
 |---|---|---|
-| `user_agent_joined_across_directive` | warning | A `User-agent` line of a group follows a directive (`Sitemap`, `Crawl-delay`, `Host`, `Clean-param`, `Content-Signal`, any unknown field) that sits after the group's previous `User-agent` line. The message names the line the group opened on, the directive lines (three at most), the group's rule lines (a range and count past five), the agents that gain them (five at most), a full block (`Disallow: /` with no non-empty `Allow`), where Bing ends the group, and where Yandex does when a blank, comment or `Crawl-delay` line lies between. For agents not meant to get the rules, the fix ends their group with an empty `Disallow:` (or deletes a lone earlier `User-agent` line that only holds a file-level line); for agents meant to share them, it moves a file-level line (`Sitemap`, `Host`, `Clean-param`) out of the run, so Bing joins too. Moving a line out never helps the first case: it makes the `User-agent` lines adjacent, and every engine then joins them. |
+| `user_agent_joined_across_directive` | warning | A `User-agent` line of a group follows a directive (`Sitemap`, `Crawl-delay`, `Host`, `Clean-param`, `Content-Signal`, any unknown field) that sits after the group's previous `User-agent` line. The message names the line the group opened on, the directive lines (three at most), the group's rule lines (a range and count past five), the agents that gain them (five at most), a full block (`Disallow: /` with no non-empty `Allow`), where Bing ends the group, and where Yandex does: at the first blank or comment line, or line with a colon that is not `User-agent` to it, between; when a line with no colon comes first, by the next such line if there is one, naming that line's reading on Yandex as untested. For agents not meant to get the rules, the fix ends their group with an empty `Disallow:` (or deletes a lone earlier `User-agent` line that only holds a file-level line); for agents meant to share them, it moves a file-level line (`Sitemap`, `Host`, `Clean-param`) out of the run, so Bing joins too. Moving a line out never helps the first case: it makes the `User-agent` lines adjacent, and every engine then joins them. |
 | `user_agent_joined_across_blank` | info | Only blank or comment lines sit between the two `User-agent` lines. Google and Bing read one group; Yandex ends it at the first such line. The message names only the agents since the group's last directive break: Bing ended the group of any agent before it, and that break's warning names them. Not reported when a directive follows later in the run, before the group's first rule: Bing ends the shared group there, and that line's warning names these agents. |
 
 Each code is anchored on the later `User-agent` line, one report per break. Consecutive
@@ -748,7 +748,7 @@ These byte-level limits affect the current policy/matcher decision (not future-v
   The v1 evidence records it as `incomplete`, and the ruleset decides what it means: `yandex` with
   `stored_bytes ≥ 512000` → `allow_all` `[documented]` (the file has at least 512,001 bytes, over the
   512,000-byte line; ROBO-arrtietl, ROBO-wjgpdpcv; that holds for a ceiling cut, the only cut a fetch
-  makes: a cut 200 with another `termination_reason` is over the line only when it stored more than
+  makes: a cut 2xx with another `termination_reason` is over the line only when it stored more than
   512,000 bytes, and at 512,000 stays `incomplete_evidence`): a cut 200 takes the same rule and reason as a
   retained body over 512,000 bytes, `yandex_file_over_512000_bytes`, and a cut non-200 2xx takes
   `non_200_allow_all` from §4, as

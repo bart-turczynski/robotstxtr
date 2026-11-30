@@ -2387,9 +2387,10 @@ http_status_category_v1 <- function(status) {
 # Whether `ruleset` reads a 2xx cut at `max_bytes` despite its `incomplete`
 # evidence (ADR 0001 section 5: the cut is an L0 fact, the ruleset decides
 # what it means). Yandex ignores a file over 500 KB, which robotstxtr reads
-# as 512,000 bytes (ROBO-wjgpdpcv); a cut that stored 512,000 bytes or more
-# holds a file of at least 512,001, over that line, so it goes on to the
-# policy table and the yandex size branch (ROBO-arrtietl).
+# as 512,000 bytes (ROBO-wjgpdpcv); a cut that proves the file over that
+# line (yandex_over_line_v1(): a ceiling cut of 512,000 bytes or more, any
+# other cut only past 512,000) goes on to the policy table and the yandex
+# size branch (ROBO-arrtietl, ROBO-cikvvnrg).
 # Google parses the first 512,000 bytes; a cut that stored at least that
 # many holds the whole window, so it goes on to the policy table and is
 # matched on its complete lines inside the window (ROBO-ptibdnvy). That
@@ -2398,15 +2399,15 @@ http_status_category_v1 <- function(status) {
 # reading resolves allow_all with no matcher, so it needs no backend.
 # A body_too_large row is not cut (`body_truncated` FALSE) and stays
 # incomplete. rfc9309, assumed_rfc9309 and bing keep a cut incomplete, as
-# do yandex and google below 512,000 stored bytes and google with any other
-# backend.
+# do yandex short of its line, google below 512,000 stored bytes and google
+# with any other backend.
 ceiling_cut_readable_v1 <- function(evidence, ruleset,
                                     matcher_backend = NA_character_) {
   if (!isTRUE(evidence$body_truncated)) {
     return(FALSE)
   }
   if (identical(ruleset, "yandex")) {
-    return(evidence$stored_bytes >= 512000L)
+    return(yandex_over_line_v1(evidence))
   }
   if (identical(ruleset, "google") && identical(matcher_backend, "google")) {
     return(evidence$stored_bytes >= 512000L)
@@ -2483,21 +2484,19 @@ resolve_policy_v1 <- function(evidence, ruleset, policy_table,
   # line too; a body of exactly 512,000 bytes not cut reads its rules.
   # Another cut proves the file over the line only when it stored more than
   # 512,000 bytes, so at 512,000 it stays incomplete. A fetch makes only
-  # ceiling cuts (acquire_final_result()).
+  # ceiling cuts (acquire_final_result()). Every cut short of the line has
+  # already returned incomplete_evidence above (ceiling_cut_readable_v1()),
+  # so a cut that reaches here is over it (ROBO-cikvvnrg). That holds
+  # because every producer pairs body_truncated with evidence_status
+  # "incomplete" (source_evidence_status_v1()); hand-built evidence that
+  # marks a cut "usable_body" would skip that gate.
   if (identical(ruleset, "yandex") &&
-        identical(policy$policy_action, "use_rules")) {
-    if (yandex_over_line_v1(evidence)) {
-      return(policy_result_v1(
-        "evaluated", "allow_all", "yandex_file_over_512000_bytes",
-        "documented", "design/engine-profiles.md#policy-matcher-limits"
-      ))
-    }
-    if (isTRUE(evidence$body_truncated)) {
-      return(policy_result_v1(
-        "not_evaluated", NA_character_, "incomplete_evidence",
-        "application_choice", "design/engine-profiles.md#neutral-fetch"
-      ))
-    }
+        identical(policy$policy_action, "use_rules") &&
+        yandex_over_line_v1(evidence)) {
+    return(policy_result_v1(
+      "evaluated", "allow_all", "yandex_file_over_512000_bytes",
+      "documented", "design/engine-profiles.md#policy-matcher-limits"
+    ))
   }
   policy
 }

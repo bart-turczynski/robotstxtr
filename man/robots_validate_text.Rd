@@ -477,7 +477,7 @@ rules reach them too. \cr
 A User-agent line joins the open group across a directive such as
 Sitemap or Crawl-delay, so that group's rules also reach the agents
 before it; the message names those agents, the rule lines, a full
-block, and where Bing (and, where tested, Yandex) ends the group.
+block, and where Bing and Yandex end the group.
 Anchored on the joined line. \cr
 \code{user_agent_joined_across_blank} \tab info \tab
 A User-agent line shares a group with the agents before it across
@@ -875,14 +875,19 @@ from ASCII case, and a \verb{User-agent: *} group never applies to it, so the
 token is never reported as \code{wildcard_rules_not_inherited}, nor is a value
 Google's matcher reads as the token (\verb{__usage_ai-training/1.0}). A near
 miss is a value whose leading run of letters, \verb{_} and \code{-}, with the \verb{_}
-and \code{-} removed, is \code{usageaitraining} in any case. The Google and Yandex
-parsers join User-agent lines that no Allow or Disallow line separates
-into one group; the Bing parser joins them only across blank and comment
-lines and ends the group at any other directive
+and \code{-} removed, is \code{usageaitraining} in any case. Google's parser joins
+User-agent lines that no Allow or Disallow line separates into one group;
+the Bing parser joins them only across blank and comment lines and ends
+the group at any other directive, and the Yandex parser joins only
+consecutive User-agent lines, ending the group at a blank or comment line
+or one with a colon that is not \code{User-agent} to it, such as a typo
 (\code{design/engine-disagreements.md} classes 1 and 1b). So a training
 opt-out after a \code{*} group that holds no rule can become a Disallow for
 every crawler, and \code{ai_training_token_stacked} says so, naming which
-parsers join the lines. Another policy token or crawler a directive line
+parsers join the lines and the line where Yandex ends the group. A line
+of a kind the Yandex tester was not seen on, such as one with no colon,
+is named as untested on Yandex instead. Another
+policy token or crawler a directive line
 separates from the token is reported too. Blank and comment lines
 separate nothing, and the draft lets a group mix tokens, so consecutive
 or comment-headed User-agent lines that name crawlers stay silent. A
@@ -907,10 +912,13 @@ the later line: a warning when a directive (\code{Sitemap}, \code{Crawl-delay},
 since Bing ends the group at the directive (\code{design/engine-disagreements.md}
 class 1); an info when only blank or comment lines do, which Google and Bing
 join and Yandex's tester splits; it names only the agents since the last
-directive, since Bing ended the group of any agent before it. Yandex is
-named only for a blank, comment or \code{Crawl-delay} line, the lines its
-tester was seen to end a group at; its reading of a Sitemap or unknown
-field is untested. A policy-token line is
+directive, since Bing ended the group of any agent before it. Both name
+the line where Yandex ends the group: the first blank, comment or
+directive line between, as its tester shows for blank, comment,
+\code{Crawl-delay}, \code{Sitemap}, \code{Host}, \code{Clean-param} and unknown lines. A
+line of another kind, such as a directive with no colon, is named as
+untested on Yandex instead. A
+policy-token line is
 left to \code{ai_training_token_stacked} and is never named as an earlier agent;
 a line naming no crawler, a line whose only earlier agents share its name
 and a group with no rule or only empty ones draw nothing, and the info is
@@ -972,9 +980,9 @@ value. Any other spelling Google's parser accepts (a typo, a longer key
 such as \verb{User-agent foo} or \verb{Disallow foo}, a blank before the colon, a
 missing colon, an empty User-agent value, a control byte other than tab
 outside a comment) leaves the group out, since
-Bing or Yandex may read it otherwise; so does a \code{Crawl-delay},
-\code{Clean-param}, \code{Host} or unknown line (Yandex ends a group at
-\code{Crawl-delay}). The suggestion is also withheld for a \code{*} group, a
+the package's Bing or Yandex backend may read it otherwise; so does a
+\code{Crawl-delay}, \code{Clean-param}, \code{Host} or unknown line (Yandex ends a
+stacked group at each). The suggestion is also withheld for a \code{*} group, a
 policy-token or token-less User-agent line, a line a
 \verb{user_agent_joined_*} or \code{user_agent_cut} row reports, a line a NUL
 cuts, a line past the parser's buffer, and a User-agent line on line 1
@@ -986,8 +994,9 @@ stacked group (five of each, then a count). A byte outside printable
 ASCII is shown as an escape, and a name or rule over 64 bytes is
 shortened, so the stacked group in the message is a guide, not a
 byte-exact copy. The check is skipped for a body cut at \code{max_bytes}, a
-body with a lone CR (a CR not directly before an LF: Bing and Yandex end
-a line at LF only), and a body over 512,000 bytes (Yandex allows
+body with a lone CR (a CR not directly before an LF: the package's Bing
+and Yandex backends end a line at LF only, though both engines end one at
+CR), and a body over 512,000 bytes (Yandex allows
 everything in a larger file, and Google reads only its first 512,000).
 
 For \code{disallow_tied_by_allow}, an Allow and a Disallow with the same

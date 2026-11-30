@@ -197,7 +197,7 @@ holds a file of at least 512,001 bytes, over the line, so it resolves
 `allow_all` too, while its `evidence_status` stays `incomplete`
 (ROBO-arrtietl): a cut 200 with the same `yandex_file_over_512000_bytes`
 reason, a cut non-200 2xx with `non_200_allow_all` from the policy table, as
-its uncut form does. A fetch makes only ceiling cuts; a cut 200 with another
+its uncut form does. A fetch makes only ceiling cuts; a cut 2xx with another
 `termination_reason` is over the line only when it stored more than 512,000
 bytes. Any cut that stored fewer than 512,000 bytes stays `incomplete_evidence`.
 
