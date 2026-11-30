@@ -40,8 +40,12 @@ repos:
       #
       # .fleet-ci/ is fleet-ci's bin/vendor output, which seor's fleet checker
       # requires byte for byte; re-run bin/vendor rather than editing it.
+      #
+      # design/robotstxtbing-v2-spec.md is a verbatim copy of robotstxt-cpp-bing's
+      # spec at a pinned commit, byte-identical to it apart from the pin note
+      # (ROBO-wlhiavfz); resync it from upstream rather than editing it.
       - id: end-of-file-fixer
-        exclude: &fixer-excludes '^(\.fleet-ci/|src/vendor/|inst/yandex-corpus/|tests/testthat/_snaps/)'
+        exclude: &fixer-excludes '^(\.fleet-ci/|src/vendor/|inst/yandex-corpus/|tests/testthat/_snaps/|design/robotstxtbing-v2-spec\.md$)'
       - id: trailing-whitespace
         exclude: *fixer-excludes
       - id: check-merge-conflict
