@@ -1,8 +1,11 @@
 # ROBO-xcmvvlkr: a key Google reads as Allow, Disallow or User-agent by prefix,
 # with an invisible, space or separator character before its colon. The
 # accepted_directive_prefix message names that character with lookalike_note(),
-# between the RFC 9309 sentence and the Bing and Yandex clause. The ASCII and
-# invalid-UTF-8 keys, and a key past the line buffer, keep their message.
+# between the RFC 9309 sentence and the Bing and Yandex clause. The byte offset
+# counts from the key's first byte. Each copy of the key is shortened past 64
+# bytes, and a backtick is written as \x60. A key of 64 bytes or fewer that is
+# ASCII or not valid UTF-8 keeps its message, and a key past the line buffer
+# draws no row.
 
 xc_lines <- function(...) paste0(paste(c(...), collapse = "\n"), "\n")
 
@@ -45,119 +48,145 @@ xc_google <- function(body, token, path) {
 }
 
 test_that("a User-agent key with U+2028 before its colon names the separator", {
-  d <- xc_rows(xc_lines("User-agent : *", "Disallow: /x"))
+  d <- xc_rows(xc_lines("User-agent\u2028: *", "Disallow: /x"))
   expect_identical(d$code, "accepted_directive_prefix")
   expect_identical(d$severity, "warning")
   expect_identical(d$line, 1L)
   expect_identical(d$directive, "user-agent")
   expect_identical(d$message, xc_message(
     "User-agent\\xE2\\x80\\xA8", "user-agent",
-    paste0("The key holds U+2028 LINE SEPARATOR at byte 11, which is a line ",
-           "or paragraph separator; written in ASCII the key is 'User-agent '")
+    paste0("The key holds U+2028 LINE SEPARATOR at byte 11 of the key, ",
+           "which is a line or paragraph separator; written in ASCII the key ",
+           "is 'User-agent '")
   ))
 })
 
 test_that("a Disallow key with a no-break space names it", {
-  d <- xc_rows(xc_lines("User-agent: *", "Disallow : /x"))
+  d <- xc_rows(xc_lines("User-agent: *", "Disallow\u00a0: /x"))
   expect_identical(d$line, 2L)
   expect_identical(d$directive, "disallow")
   expect_identical(d$message, xc_message(
     "Disallow\\xC2\\xA0", "disallow",
-    paste0("The key holds U+00A0 NO-BREAK SPACE at byte 9, which is a ",
-           "no-break space; written in ASCII the key is 'Disallow '")
+    paste0("The key holds U+00A0 NO-BREAK SPACE at byte 9 of the key, which ",
+           "is a no-break space; written in ASCII the key is 'Disallow '")
   ))
 })
 
 test_that("an Allow key with a zero-width space names it as invisible", {
-  d <- xc_rows(xc_lines("User-agent: *", "Allow​: /x"))
+  d <- xc_rows(xc_lines("User-agent: *", "Allow\u200b: /x"))
   expect_identical(d$line, 2L)
   expect_identical(d$directive, "allow")
   expect_identical(d$message, xc_message(
     "Allow\\xE2\\x80\\x8B", "allow",
-    paste0("The key holds U+200B ZERO WIDTH SPACE at byte 6, which is ",
-           "invisible; without it the key is 'Allow'")
+    paste0("The key holds U+200B ZERO WIDTH SPACE at byte 6 of the key, ",
+           "which is invisible; without it the key is 'Allow'")
   ))
 })
 
 test_that("two class characters before the colon are both named, as them", {
-  d <- xc_rows(xc_lines("User-agent: *", "Disallow​⁠: /x"))
+  d <- xc_rows(xc_lines("User-agent: *", "Disallow\u200b\u2060: /x"))
   expect_identical(d$message, xc_message(
     "Disallow\\xE2\\x80\\x8B\\xE2\\x81\\xA0", "disallow",
     paste0("The key holds characters that are invisible: U+200B ZERO WIDTH ",
-           "SPACE at byte 9 (invisible), U+2060 WORD JOINER at byte 12 ",
-           "(invisible); without them the key is 'Disallow'")
+           "SPACE at byte 9 of the key (invisible), U+2060 WORD JOINER at ",
+           "byte 12 of the key (invisible); without them the key is ",
+           "'Disallow'")
   ))
 })
 
 test_that("a line-1 BOM is skipped, and the offset counts after it", {
   bom <- as.raw(c(0xef, 0xbb, 0xbf))
-  body <- c(bom, charToRaw(xc_lines("Allow​: /x", "User-agent: *")))
+  body <- c(bom, charToRaw(xc_lines("Allow\u200b: /x", "User-agent: *")))
   d <- xc_rows(body)
   expect_identical(d$line, 1L)
   expect_identical(d$message, xc_message(
     "Allow\\xE2\\x80\\x8B", "allow",
-    paste0("The key holds U+200B ZERO WIDTH SPACE at byte 6, which is ",
-           "invisible; without it the key is 'Allow'")
+    paste0("The key holds U+200B ZERO WIDTH SPACE at byte 6 of the key, ",
+           "which is invisible; without it the key is 'Allow'")
   ))
 })
 
 test_that("a U+FEFF inside the key and a U+00AD before the colon are named", {
   expect_identical(
-    xc_rows(xc_lines("User-agent: *", "Disallow﻿: /x"))$message,
+    xc_rows(xc_lines("User-agent: *", "Disallow\ufeff: /x"))$message,
     xc_message("Disallow\\xEF\\xBB\\xBF", "disallow", paste0(
-      "The key holds U+FEFF ZERO WIDTH NO-BREAK SPACE at byte 9, which is ",
-      "invisible; without it the key is 'Disallow'"))
+      "The key holds U+FEFF ZERO WIDTH NO-BREAK SPACE at byte 9 of the key, ",
+      "which is invisible; without it the key is 'Disallow'"))
   )
   expect_identical(
-    xc_rows(xc_lines("User-agent: *", "Disallow­: /x"))$message,
+    xc_rows(xc_lines("User-agent: *", "Disallow\u00ad: /x"))$message,
     xc_message("Disallow\\xC2\\xAD", "disallow", paste0(
-      "The key holds U+00AD SOFT HYPHEN at byte 9, which is invisible; ",
-      "without it the key is 'Disallow'"))
+      "The key holds U+00AD SOFT HYPHEN at byte 9 of the key, which is ",
+      "invisible; without it the key is 'Disallow'"))
   )
 })
 
 test_that("a look-alike letter before the colon is named as its ASCII", {
-  d <- xc_rows(xc_lines("User-agent: *", "Disallowа: /x"))
+  d <- xc_rows(xc_lines("User-agent: *", "Disallow\u0430: /x"))
   expect_identical(d$message, xc_message(
     "Disallow\\xD0\\xB0", "disallow",
-    paste0("The key holds U+0430 CYRILLIC SMALL LETTER A at byte 9, which ",
-           "looks like 'a'; written in ASCII the key is 'Disallowa'")
+    paste0("The key holds U+0430 CYRILLIC SMALL LETTER A at byte 9 of the ",
+           "key, which looks like 'a'; written in ASCII the key is ",
+           "'Disallowa'")
+  ))
+})
+
+test_that("a backtick in the key is written as \\x60 in both copies", {
+  d <- xc_rows(xc_lines("User-agent: *", "Disallow`x\u200b: /y"))
+  expect_identical(d$message, xc_message(
+    "Disallow\\x60x\\xE2\\x80\\x8B", "disallow",
+    paste0("The key holds U+200B ZERO WIDTH SPACE at byte 11 of the key, ",
+           "which is invisible; without it the key is 'Disallow\\x60x'")
   ))
 })
 
 test_that("a class character near the end of the line buffer is still named", {
-  # The key and its colon lie inside the 16,663-byte line buffer.
-  key <- paste0("Disallow", strrep("a", 16640L), " ")
+  # The key and its colon lie inside the 16,663-byte line buffer. Each copy of
+  # the key is shortened to its first 60 bytes and "...".
+  key <- paste0("Disallow", strrep("a", 16640L), "\u2028")
   d <- xc_rows(xc_lines("User-agent: *", paste0(key, ": /x")))
   expect_identical(d$line, 2L)
   expect_identical(d$message, xc_message(
-    paste0("Disallow", strrep("a", 16640L), "\\xE2\\x80\\xA8"), "disallow",
-    paste0("The key holds U+2028 LINE SEPARATOR at byte 16649, which is a ",
-           "line or paragraph separator; written in ASCII the key is ",
-           "'Disallow", strrep("a", 16640L), " '")
+    paste0("Disallow", strrep("a", 52L), "..."), "disallow",
+    paste0("The key holds U+2028 LINE SEPARATOR at byte 16649 of the key, ",
+           "which is a line or paragraph separator; written in ASCII the key ",
+           "is 'Disallow", strrep("a", 52L), "...'")
   ))
+})
+
+test_that("a prefix key past 64 bytes is shortened, one of 64 is shown whole", {
+  key64 <- paste0("Disallow", strrep("a", 56L))
+  expect_identical(
+    xc_rows(xc_lines("User-agent: *", paste0(key64, ": /x")))$message,
+    xc_message(key64, "disallow")
+  )
+  key65 <- paste0("Disallow", strrep("a", 57L))
+  expect_identical(
+    xc_rows(xc_lines("User-agent: *", paste0(key65, ": /x")))$message,
+    xc_message(paste0("Disallow", strrep("a", 52L), "..."), "disallow")
+  )
 })
 
 test_that("Google reads each class-character key as its directive", {
   # A User-agent key with U+2028 starts a group, so the rule on line 2 is its.
   expect_identical(
-    xc_google(xc_lines("User-agent : *", "Disallow: /x"), "Googlebot",
+    xc_google(xc_lines("User-agent\u2028: *", "Disallow: /x"), "Googlebot",
               "/x"),
     "disallow 2"
   )
   expect_identical(
-    xc_google(xc_lines("User-agent: *", "Disallow : /x"), "Googlebot",
+    xc_google(xc_lines("User-agent: *", "Disallow\u00a0: /x"), "Googlebot",
               "/x"),
     "disallow 2"
   )
   # An Allow key with a zero-width space still allows /x over the Disallow.
   expect_identical(
-    xc_google(xc_lines("User-agent: *", "Disallow: /", "Allow​: /x"),
+    xc_google(xc_lines("User-agent: *", "Disallow: /", "Allow\u200b: /x"),
               "Googlebot", "/x"),
     "allow 3"
   )
   bom <- as.raw(c(0xef, 0xbb, 0xbf))
-  body <- c(bom, charToRaw(xc_lines("User-agent: *", "Disallow​: /x")))
+  body <- c(bom, charToRaw(xc_lines("User-agent: *", "Disallow\u200b: /x")))
   expect_identical(xc_google(body, "Googlebot", "/x"), "disallow 2")
 })
 
@@ -185,7 +214,7 @@ test_that("a Latin-1 byte before the colon keeps its message", {
 
 test_that("a non-ASCII letter before the colon names no character", {
   # U+00E9 is in no class and no look-alike row, so no sentence.
-  d <- xc_rows(xc_lines("User-agent: *", "Disallowé: /x"))
+  d <- xc_rows(xc_lines("User-agent: *", "Disallow\u00e9: /x"))
   expect_identical(d$message, xc_message("Disallow\\xC3\\xA9", "disallow"))
 })
 
@@ -193,6 +222,6 @@ test_that("a class character past the line buffer draws no prefix row", {
   # The colon lies past the 16,663-byte buffer, so the parser finds no key
   # there and the line is malformed, as today.
   body <- xc_lines("User-agent: *",
-                   paste0("Disallow", strrep("a", 16655L), " : /x"))
+                   paste0("Disallow", strrep("a", 16655L), "\u2028 : /x"))
   expect_false("accepted_directive_prefix" %in% xc_codes(body))
 })
