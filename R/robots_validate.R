@@ -797,8 +797,9 @@ validation_unsupported <- c(
 #' (ROBO-lgoehhhq). RFC 9309's grammar (section 2.2) has only `user-agent`,
 #' `allow` and `disallow` records, leaving other records to the crawler
 #' (section 2.2.4). The message names the key as written, states Google's
-#' reading of it and says that Bing and Yandex may read the line
-#' differently; for a Disallow key it points to a separate
+#' reading of it, names a look-alike, invisible or space character in the key
+#' by code point and byte (ROBO-xcmvvlkr) and says that Bing and Yandex may
+#' read the line differently; for a Disallow key it points to a separate
 #' `User-agent: __usage_ai-training` group, not stacked under another
 #' User-agent line, as the AI-training opt-out.
 #' An accepted typo such as `Dissallow` or `Useragents` is reported as
@@ -2059,9 +2060,13 @@ validate_document_bytes <- function(bytes, source_id, source_type,
         raw_lines[[line]], line, type, parsed$missing_colon[[i]]
       )
       if (!is.null(prefix_key)) {
+        # The key as the parser holds it, so a look-alike, space or invisible
+        # character in it is named (ROBO-xcmvvlkr). No NUL lies in the key:
+        # the parser ends a line at one, after the separator.
+        key_note <- lookalike_note(rawToChar(prefix_key$bytes), "key")
         add_diagnostic(
           line, "warning", "accepted_directive_prefix", action,
-          validation_prefix_key_message(prefix_key, type)
+          validation_prefix_key_message(prefix_key$shown, type, key_note)
         )
       }
     }
@@ -11322,7 +11327,9 @@ validation_ascii_action <- function(action, type) {
 # the parser reported a missing colon) and trailing whitespace. The parser
 # also ends the line at a NUL and at `#`, but it found its separator before
 # both, and that cut line is a prefix of these bytes, so the first separator
-# here is the same one and neither cut can change the key.
+# here is the same one and neither cut can change the key. It returns
+# list(shown, bytes): the key rendered for the message, and the key's bytes for
+# lookalike_note() (ROBO-xcmvvlkr).
 validation_prefix_key <- function(bytes, line, type, missing_colon) {
   if (identical(line, 1L)) {
     bom <- as.raw(c(0xef, 0xbb, 0xbf))
@@ -11352,13 +11359,14 @@ validation_prefix_key <- function(bytes, line, type, missing_colon) {
   if (identical(folded, as.integer(charToRaw(type)))) {
     return(NULL)
   }
-  render_validation_line(key)
+  list(shown = render_validation_line(key), bytes = key)
 }
 
-# Google's reading of the key, then only the generic clause about Bing and
-# Yandex: the message states nothing a recorded source does not back
-# (ROBO-lgoehhhq).
-validation_prefix_key_message <- function(key, type) {
+# Google's reading of the key, then `note` (lookalike_note()'s list for a key
+# holding a look-alike, space or invisible character, or NULL), then only the
+# generic clause about Bing and Yandex: the message states nothing a recorded
+# source does not back (ROBO-lgoehhhq, ROBO-xcmvvlkr).
+validation_prefix_key_message <- function(key, type, note = NULL) {
   name <- switch(type, disallow = "Disallow", allow = "Allow",
                  "user-agent" = "User-agent")
   what <- switch(type, disallow = "a Disallow rule", allow = "an Allow rule",
@@ -11366,6 +11374,7 @@ validation_prefix_key_message <- function(key, type) {
   message <- paste0(
     "Google reads key `", key, "` as ", name, " (prefix match), so for ",
     "Google this line is ", what, "; RFC 9309 defines no such record. ",
+    if (!is.null(note)) paste0(note$sentence, ". "),
     "Bing and Yandex may read this line differently."
   )
   if (identical(type, "disallow")) {

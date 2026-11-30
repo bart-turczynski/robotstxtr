@@ -1,10 +1,8 @@
 # ROBO-xcmvvlkr: a key Google reads as Allow, Disallow or User-agent by prefix,
 # with an invisible, space or separator character before its colon. The
-# accepted_directive_prefix message names no such character today. The next
-# change names it with lookalike_note(), between the RFC 9309 sentence and the
-# Bing and Yandex clause. The tests marked TODAY pin today's wording, which is
-# wrong for a class-character key, and are changed by that commit. The rest
-# hold on both.
+# accepted_directive_prefix message names that character with lookalike_note(),
+# between the RFC 9309 sentence and the Bing and Yandex clause. The ASCII and
+# invalid-UTF-8 keys, and a key past the line buffer, keep their message.
 
 xc_lines <- function(...) paste0(paste(c(...), collapse = "\n"), "\n")
 
@@ -15,8 +13,9 @@ xc_rows <- function(body) {
   d[d$code == "accepted_directive_prefix", , drop = FALSE]
 }
 
-# The message validation_prefix_key_message() builds: `note` (a sentence, or
-# NULL) sits between the RFC 9309 sentence and the Bing and Yandex clause.
+# The message validation_prefix_key_message() builds: `note` (the sentence of
+# lookalike_note() for the key, or NULL) sits between the RFC 9309 sentence and
+# the Bing and Yandex clause.
 xc_message <- function(key, type, note = NULL) {
   name <- c(disallow = "Disallow", allow = "Allow",
             "user-agent" = "User-agent")[[type]]
@@ -45,54 +44,98 @@ xc_google <- function(body, token, path) {
   paste(r$url_decision, r$matched_line)
 }
 
-test_that("TODAY: a User-agent key with U+2028 before its colon names no character", {
+test_that("a User-agent key with U+2028 before its colon names the separator", {
   d <- xc_rows(xc_lines("User-agent : *", "Disallow: /x"))
   expect_identical(d$code, "accepted_directive_prefix")
   expect_identical(d$severity, "warning")
   expect_identical(d$line, 1L)
   expect_identical(d$directive, "user-agent")
-  expect_identical(d$message,
-                   xc_message("User-agent\\xE2\\x80\\xA8", "user-agent"))
+  expect_identical(d$message, xc_message(
+    "User-agent\\xE2\\x80\\xA8", "user-agent",
+    paste0("The key holds U+2028 LINE SEPARATOR at byte 11, which is a line ",
+           "or paragraph separator; written in ASCII the key is 'User-agent '")
+  ))
 })
 
-test_that("TODAY: a Disallow key with a no-break space names no character", {
+test_that("a Disallow key with a no-break space names it", {
   d <- xc_rows(xc_lines("User-agent: *", "Disallow : /x"))
   expect_identical(d$line, 2L)
   expect_identical(d$directive, "disallow")
-  expect_identical(d$message, xc_message("Disallow\\xC2\\xA0", "disallow"))
+  expect_identical(d$message, xc_message(
+    "Disallow\\xC2\\xA0", "disallow",
+    paste0("The key holds U+00A0 NO-BREAK SPACE at byte 9, which is a ",
+           "no-break space; written in ASCII the key is 'Disallow '")
+  ))
 })
 
-test_that("TODAY: an Allow key with a zero-width space names no character", {
+test_that("an Allow key with a zero-width space names it as invisible", {
   d <- xc_rows(xc_lines("User-agent: *", "Allow​: /x"))
   expect_identical(d$line, 2L)
   expect_identical(d$directive, "allow")
-  expect_identical(d$message, xc_message("Allow\\xE2\\x80\\x8B", "allow"))
+  expect_identical(d$message, xc_message(
+    "Allow\\xE2\\x80\\x8B", "allow",
+    paste0("The key holds U+200B ZERO WIDTH SPACE at byte 6, which is ",
+           "invisible; without it the key is 'Allow'")
+  ))
 })
 
-test_that("TODAY: two class characters before the colon name neither", {
+test_that("two class characters before the colon are both named, as them", {
   d <- xc_rows(xc_lines("User-agent: *", "Disallow​⁠: /x"))
-  expect_identical(d$message,
-                   xc_message("Disallow\\xE2\\x80\\x8B\\xE2\\x81\\xA0",
-                              "disallow"))
+  expect_identical(d$message, xc_message(
+    "Disallow\\xE2\\x80\\x8B\\xE2\\x81\\xA0", "disallow",
+    paste0("The key holds characters that are invisible: U+200B ZERO WIDTH ",
+           "SPACE at byte 9 (invisible), U+2060 WORD JOINER at byte 12 ",
+           "(invisible); without them the key is 'Disallow'")
+  ))
 })
 
-test_that("TODAY: a line-1 BOM is skipped, and the key keeps its class character", {
+test_that("a line-1 BOM is skipped, and the offset counts after it", {
   bom <- as.raw(c(0xef, 0xbb, 0xbf))
   body <- c(bom, charToRaw(xc_lines("Allow​: /x", "User-agent: *")))
   d <- xc_rows(body)
   expect_identical(d$line, 1L)
-  expect_identical(d$message, xc_message("Allow\\xE2\\x80\\x8B", "allow"))
+  expect_identical(d$message, xc_message(
+    "Allow\\xE2\\x80\\x8B", "allow",
+    paste0("The key holds U+200B ZERO WIDTH SPACE at byte 6, which is ",
+           "invisible; without it the key is 'Allow'")
+  ))
 })
 
-test_that("TODAY: a U+FEFF inside the key and a U+00AD before the colon name neither", {
+test_that("a U+FEFF inside the key and a U+00AD before the colon are named", {
   expect_identical(
     xc_rows(xc_lines("User-agent: *", "Disallow﻿: /x"))$message,
-    xc_message("Disallow\\xEF\\xBB\\xBF", "disallow")
+    xc_message("Disallow\\xEF\\xBB\\xBF", "disallow", paste0(
+      "The key holds U+FEFF ZERO WIDTH NO-BREAK SPACE at byte 9, which is ",
+      "invisible; without it the key is 'Disallow'"))
   )
   expect_identical(
     xc_rows(xc_lines("User-agent: *", "Disallow­: /x"))$message,
-    xc_message("Disallow\\xC2\\xAD", "disallow")
+    xc_message("Disallow\\xC2\\xAD", "disallow", paste0(
+      "The key holds U+00AD SOFT HYPHEN at byte 9, which is invisible; ",
+      "without it the key is 'Disallow'"))
   )
+})
+
+test_that("a look-alike letter before the colon is named as its ASCII", {
+  d <- xc_rows(xc_lines("User-agent: *", "Disallowа: /x"))
+  expect_identical(d$message, xc_message(
+    "Disallow\\xD0\\xB0", "disallow",
+    paste0("The key holds U+0430 CYRILLIC SMALL LETTER A at byte 9, which ",
+           "looks like 'a'; written in ASCII the key is 'Disallowa'")
+  ))
+})
+
+test_that("a class character near the end of the line buffer is still named", {
+  # The key and its colon lie inside the 16,663-byte line buffer.
+  key <- paste0("Disallow", strrep("a", 16640L), " ")
+  d <- xc_rows(xc_lines("User-agent: *", paste0(key, ": /x")))
+  expect_identical(d$line, 2L)
+  expect_identical(d$message, xc_message(
+    paste0("Disallow", strrep("a", 16640L), "\\xE2\\x80\\xA8"), "disallow",
+    paste0("The key holds U+2028 LINE SEPARATOR at byte 16649, which is a ",
+           "line or paragraph separator; written in ASCII the key is ",
+           "'Disallow", strrep("a", 16640L), " '")
+  ))
 })
 
 test_that("Google reads each class-character key as its directive", {
@@ -118,8 +161,8 @@ test_that("Google reads each class-character key as its directive", {
   expect_identical(xc_google(body, "Googlebot", "/x"), "disallow 2")
 })
 
-test_that("an ASCII prefix key keeps today's message", {
-  d <- xc_rows(xc_lines("User-agent: *", "Disallow-x: /a", "b"))
+test_that("an ASCII prefix key keeps its message", {
+  d <- xc_rows(xc_lines("User-agent: *", "Disallow-x: /a"))
   expect_identical(d$message, xc_message("Disallow-x", "disallow"))
   # A NUL after the key: the key is found before it, and the message stays.
   body <- c(charToRaw("User-agent: *\nDisallow-x: /a"), as.raw(0),
@@ -131,7 +174,7 @@ test_that("an ASCII prefix key keeps today's message", {
                    xc_message("Disallow-x", "disallow"))
 })
 
-test_that("a Latin-1 byte before the colon is invalid UTF-8 and keeps today's message", {
+test_that("a Latin-1 byte before the colon keeps its message", {
   body <- c(charToRaw("User-agent: *\nDisallow"), as.raw(0xa0),
             charToRaw(": /x\n"))
   expect_identical(xc_codes(body),
@@ -141,12 +184,12 @@ test_that("a Latin-1 byte before the colon is invalid UTF-8 and keeps today's me
 })
 
 test_that("a non-ASCII letter before the colon names no character", {
-  # U+00E9 is in no class and no look-alike row, so no note.
+  # U+00E9 is in no class and no look-alike row, so no sentence.
   d <- xc_rows(xc_lines("User-agent: *", "Disallowé: /x"))
   expect_identical(d$message, xc_message("Disallow\\xC3\\xA9", "disallow"))
 })
 
-test_that("a key cut past the line buffer draws no prefix row", {
+test_that("a class character past the line buffer draws no prefix row", {
   # The colon lies past the 16,663-byte buffer, so the parser finds no key
   # there and the line is malformed, as today.
   body <- xc_lines("User-agent: *",
