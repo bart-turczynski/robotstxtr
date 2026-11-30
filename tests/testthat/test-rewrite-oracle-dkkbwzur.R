@@ -362,16 +362,19 @@ lc_escapes <- function(text) {
 lc_rewrite <- function(body, line) {
   chunks <- rw_chunks(body)
   text <- chunks[[line]]
-  # The key as rw_split() reads it, up to the value: a colon in a comment is
-  # no separator, so the escapes after the key are the rule's.
+  # The key as rw_split() reads it, up to the value. The rule is the text
+  # before a comment (a colon in a comment is no separator); only the rule's
+  # escapes are upper-cased, so a comment's stay as written.
   key <- rw_split(text, first = line == 1L)$head
   stopifnot(!is.na(key))
   rest <- rw_drop(text, nchar(key, "bytes"))
-  for (esc in lc_escapes(rest)) {
-    rest <- gsub(esc, chartr("abcdef", "ABCDEF", esc), rest, fixed = TRUE,
+  rule <- sub("#.*$", "", rest, useBytes = TRUE)
+  comment <- rw_drop(rest, nchar(rule, "bytes"))
+  for (esc in lc_escapes(rule)) {
+    rule <- gsub(esc, chartr("abcdef", "ABCDEF", esc), rule, fixed = TRUE,
                  useBytes = TRUE)
   }
-  chunks[[line]] <- paste0(key, rest)
+  chunks[[line]] <- paste0(key, rule, comment)
   paste(chunks, collapse = "")
 }
 
