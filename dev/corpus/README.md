@@ -200,8 +200,9 @@ Inputs, per captures directory (the pull's `history/captures/`, or
   `body_file`, `source_class`, `retrieved_at` and `error`. `captured_at` is the
   capture time (ISO 8601, UTC); `captured` must name the same instant as
   `YYYYMMDDhhmmss`. `body_file` names the body relative to the directory. A
-  non-empty `content_truncated` marks a truncated body; a non-empty `error`
-  marks the row unavailable.
+  non-empty `content_truncated` marks a truncated body, and so does a body
+  under `robots-truncated/`, even when `content_truncated` is empty (the run
+  message counts those). A non-empty `error` marks the row unavailable.
 - `reused.csv`, captures whose bytes are stored elsewhere. Its columns are
   `host`, `url`, `crawl`, `fetch_time`, `fetch_status`, `content_digest`,
   `warc_filename`, `warc_record_offset`, `body_path` and `body_crawl`. The
@@ -209,8 +210,8 @@ Inputs, per captures directory (the pull's `history/captures/`, or
   study project's root (`data/raw/cc/<CRAWL>/history/captures/robots/<host>/
   <file>` or `data/raw/cc/<CRAWL>/captures/robots/<host>/<file>`), and names
   the captures directory and body file that hold the bytes.
-- The body files, under `robots/` and `robots-extra/` (a second body captured
-  in the same second).
+- The body files, under `robots/`, `robots-extra/` (a second body captured in
+  the same second) or `robots-truncated/` (a truncated body).
 
 A file missing a column named above is refused before anything is written, so
 a renamed column stops the run.
@@ -242,10 +243,11 @@ occurrence, keyed on (url, crawl, capture time, body); the run message counts
 the duplicates dropped. A `body_sha256` that differs from its body file is
 counted in the run message, and the computed digest is used.
 
-Rows that have no body, a non-2xx or empty status, a missing file, a body file
-that resolves outside its captures directory (through a symlink), a non-empty
-`error`, or a URL that is not valid UTF-8 stay in `occurrences.csv`, marked
-unavailable with the reason. A reused row takes the status rule of its own
+Rows that have no body file, a non-2xx or empty status, a missing file, a body
+file that resolves outside its captures directory (through a symlink), a
+non-empty `error`, or a URL that is not valid UTF-8 stay in `occurrences.csv`,
+marked unavailable with the reason. A row with no body file and a non-2xx
+status gives that status as its reason. A reused row takes the status rule of its own
 row, and the digest and truncation of the capture its `body_path` names; a
 reused row whose body is not among the named captures is unavailable.
 
