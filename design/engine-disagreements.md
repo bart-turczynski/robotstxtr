@@ -42,9 +42,11 @@ other forms are listed, not pinned.
 Verdicts:
 
 - **EXPECTED-SOURCED**: a source says the engine behaves as our backend does:
-  a vendor document, the RFC, or a tester observation already in this
+  a vendor document, the RFC, a tester observation already in this
   repository (`inst/bing-corpus`, `inst/yandex-corpus`, the Bing contract in
-  `design/robotstxtbing-v2-spec.md`).
+  `design/robotstxtbing-v2-spec.md`), or a tester answer recorded only in the
+  tracker (ROBO-bpywsjwv), which always carries the *lead* grade below and is
+  never read as a finalized observation.
 - **OUR BUG**: our backend contradicts its own source or contract.
 - **LOCAL-FIDELITY-GAP**: the engine's evidence contradicts our backend,
   which still does what its frozen contract or profile says, so it is not
@@ -92,7 +94,7 @@ Outcomes below read `decision reason line`; `default` means
 | 2 | A leading UTF-8 BOM | yandex, bing | Yandex LOCAL-FIDELITY-GAP (served: finalized, two dates; submitted: lead); Bing EXPECTED-SOURCED (lead) |
 | 3 | A `User-agent` value with a suffix | yandex, bing | Yandex space form EXPECTED-SOURCED; Yandex `/`, `*` and list forms EXPECTED-SOURCED (lead); Bing `/`, space and `*` forms LOCAL-FIDELITY-GAP (approved, one date), list form UNEVIDENCED |
 | 4 | Whitespace before the colon | yandex | LOCAL-FIDELITY-GAP (finalized, two dates) |
-| 5 | A blank line inside a group | none | refuted |
+| 5 | A blank line inside a group | none | refuted as a backend difference; between stacked `User-agent` lines, Yandex as class 1 |
 | 6 | Raw non-ASCII bytes in a rule | yandex, bing | Yandex LOCAL-FIDELITY-GAP (finalized, two dates); Bing LOCAL-FIDELITY-GAP (lead; Latin-1 literals replicated upstream) |
 | 7 | CR CR LF line endings | yandex, bing | Yandex LOCAL-FIDELITY-GAP (served: finalized, two dates; submitted: lead); Bing LOCAL-FIDELITY-GAP (crawl log) |
 | 8 | Lone CR line endings | yandex, bing | Yandex LOCAL-FIDELITY-GAP (served: finalized, two dates; submitted: lead); Bing LOCAL-FIDELITY-GAP (crawl log) |
@@ -181,12 +183,15 @@ Sources, all in robotstxtyandex:
   finalized, one date. The observations
   `2026-07-23-ydx-sgb-<form>--yandex-stacked-group-boundary-v1` (forms
   `sitemap`, `host`, `clean-param-valid`, `-malformed`, `-path`, `-double`,
-  `unknown-field`, and `crawl-delay-double`, `-invalid` and `-value`), with
-  YandexAdditionalBot
-  twins for `clean-param-valid`, `crawl-delay-valid` and `unknown-field`.
-  Each body is `User-agent: Yandex` / `<line>` / `User-agent: HelperBot` /
-  `Disallow: /ck-page`, and each allows `/ck-page/item`; the control with
-  nothing between (`ydx-sgb-baseline-none`) disallows it.
+  `unknown-field`, and `crawl-delay-double`, `-invalid` and `-value`), for
+  the Yandex label. Each body is `User-agent: Yandex` / `<line>` /
+  `User-agent: HelperBot` / `Disallow: /ck-page`, and each allows
+  `/ck-page/item`; the control with nothing between (`ydx-sgb-baseline-none`)
+  disallows it. The YandexAdditionalBot twins support nothing here: that
+  label allows `/ck-page/item` with nothing between as well
+  (`2026-07-23-ydx-sgb-baseline-none--yandexadditionalbot-stacked-group-boundary-v1`),
+  so its
+  captures cannot tell a run that ends from one that holds.
 
 So Yandex ends a stacked run at each of these lines: at the directives Bing
 ends it at, as `design/robotstxtbing-v2-spec.md` §9.3 says (Adjacent
@@ -328,10 +333,15 @@ form of this candidate is refuted, and sourced: the tester accepts
 
 Fixtures: a blank line after `User-agent`, between two rules, between stacked
 `User-agent` lines, a whitespace-only line, and a blank line around a
-`Crawl-delay`. All four rows agree on every one. Both engines treat blank lines
-as transparent: Bing by contract (§9.3 rule 5, `stacked-ctl-v1`), Yandex by the
-accepted corpus (`ydx-03-blank-after-agent`, `ydx-04-blank-mid-group`,
-`ydx-parser-blank-after-agent`, `ydx-parser-blank-mid-group`).
+`Crawl-delay`. All four rows agree on every one, so no backend differs. Bing
+treats blank lines as transparent everywhere, by contract (§9.3 rule 5,
+`stacked-ctl-v1`). Yandex treats them as transparent after a `User-agent` line
+and between rules, by the accepted corpus (`ydx-03-blank-after-agent`,
+`ydx-04-blank-mid-group`, `ydx-parser-blank-after-agent`,
+`ydx-parser-blank-mid-group`), but not between stacked `User-agent` lines: Y5
+(finalized, two dates) shows a blank line ending the stack there. That shape
+is class 1's Yandex form, a LOCAL-FIDELITY-GAP owned by ROBO-akmpmvht, where
+our Yandex backend agrees with Google and the Yandex engine does not.
 
 ### 6. Raw non-ASCII bytes in a rule (yandex, bing)
 
@@ -869,12 +879,16 @@ resolved, ROBO-pvqrfvol). Yandex:
 EXPECTED-SOURCED for the wildcard and `$` ties, which compose class 10 with the
 accepted `ydx-05-ties-wildcards` cases (`ydx-05-yandex-wild-root`:
 `/wild/root*` against `/wild/root$` goes to Allow); the normalization shapes
-follow classes 6 and 11 (UNEVIDENCED); two groups and the inner `$` are
-UNEVIDENCED (Y9, Y10). Bing: the tester ties (`body-win-bingbot-tie-*`) are
-literal, its escape upper-casing (`body-sr2-bingbot-hexcase-*`) and repeated
-groups (`exp-sel-bingbot-repeated-groups`) are tester-observed apart, and no
-case composes them: UNEVIDENCED (B5 to B7); the raw `/é` shape follows class 6.
-No backend contradicts its own source or contract, so nothing is OUR BUG.
+follow classes 6 and 11 (LOCAL-FIDELITY-GAP, finalized, two dates: Y4 and Y7);
+two groups and the inner `$` are EXPECTED-SOURCED (lead): Y9 and Y10 were
+answered as ours (inventory row `ed-10`). Bing: the tester ties
+(`body-win-bingbot-tie-*`) are literal, its escape upper-casing
+(`body-sr2-bingbot-hexcase-*`) and repeated groups
+(`exp-sel-bingbot-repeated-groups`) are tester-observed apart, and B5 to B7,
+which compose them, were answered as ours: EXPECTED-SOURCED (lead; inventory
+row `ed-bing-ties`). The raw `/é` shape follows class 6 (Bing
+LOCAL-FIDELITY-GAP, lead). No backend contradicts its own source or contract,
+so nothing is OUR BUG.
 
 Maintainer step: the Google rows are pinned from the vendored matcher only.
 `dev/google-fidelity/differential.R` reads only `gf_cases()` in
