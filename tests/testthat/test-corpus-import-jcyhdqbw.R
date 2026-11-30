@@ -988,3 +988,94 @@ test_that("a body file that resolves outside its captures directory is held", {
   # The bytes behind the links are not stored.
   expect_identical(ci_body_dirs(out), ci_sha(A_BODY))
 })
+
+test_that("a robots-truncated body is truncated and held in --out-truncated", {
+  i <- load_importer()
+  d <- local_import_dir()
+  cut <- charToRaw("User-agent: *\nDisallow: /cut")
+  cap <- ci_captures(file.path(d, "c1"), list(
+    ci_row("https://t.example/robots.txt", "CC-1", "20220101000000",
+           file = "robots-truncated/t.example/20220101000000.txt",
+           bytes = cut, truncated = "disconnect")
+  ))
+  out <- file.path(d, "snap")
+  trunc <- file.path(d, "snap-truncated")
+  i$cc_main(c(cap, "--out", out, "--out-truncated", trunc))
+  expect_identical(ci_body_dirs(out), character())
+  expect_identical(ci_body_dirs(trunc), ci_sha(cut))
+  rec <- readRDS(file.path(trunc, ci_sha(cut), "robots.rds"))
+  expect_true(rec$body_truncated)
+  occ <- ci_occurrences(out)
+  expect_false(occ$unavailable)
+  expect_true(occ$truncated)
+  expect_identical(occ$sha256, ci_sha(cut))
+})
+
+test_that("a robots-truncated body without --out-truncated is unavailable", {
+  i <- load_importer()
+  d <- local_import_dir()
+  cut <- charToRaw("User-agent: *\nDisallow: /cut")
+  cap <- ci_captures(file.path(d, "c1"), list(
+    ci_row("https://t.example/robots.txt", "CC-1", "20220101000000",
+           file = "robots-truncated/t.example/20220101000000.txt",
+           bytes = cut, truncated = "disconnect")
+  ))
+  out <- file.path(d, "snap")
+  expect_message(
+    i$cc_main(c(cap, "--out", out)),
+    "truncated bodies not stored \\(no --out-truncated\\): 1 occurrences"
+  )
+  expect_identical(ci_body_dirs(out), character())
+  occ <- ci_occurrences(out)
+  expect_true(occ$unavailable)
+  expect_identical(occ$unavailable_reason,
+                   "truncated, not stored (no --out-truncated)")
+  expect_identical(occ$sha256, ci_sha(cut))
+})
+
+test_that("a robots-truncated body with an empty content_truncated is counted", {
+  i <- load_importer()
+  d <- local_import_dir()
+  cut <- charToRaw("User-agent: *\nDisallow: /cut")
+  cap <- ci_captures(file.path(d, "c1"), list(
+    ci_row("https://t.example/robots.txt", "CC-1", "20220101000000",
+           file = "robots-truncated/t.example/20220101000000.txt",
+           bytes = cut)
+  ))
+  out <- file.path(d, "snap")
+  trunc <- file.path(d, "snap-truncated")
+  expect_message(
+    i$cc_main(c(cap, "--out", out, "--out-truncated", trunc)),
+    "1 occurrences under robots-truncated/ have an empty content_truncated"
+  )
+  expect_identical(ci_body_dirs(trunc), ci_sha(cut))
+  occ <- ci_occurrences(out)
+  expect_true(occ$truncated)
+  expect_false(occ$unavailable)
+})
+
+test_that("a robots-truncated body that links outside its directory is held", {
+  skip_on_os("windows")
+  i <- load_importer()
+  d <- local_import_dir()
+  outside <- file.path(d, "outside")
+  dir.create(outside)
+  writeBin(B_BODY, file.path(outside, "body.txt"))
+  cap <- ci_captures(file.path(d, "c1"), list(
+    ci_row("https://t.example/robots.txt", "CC-1", "20220101000000",
+           file = "robots-truncated/t.example/20220101000000.txt",
+           truncated = "disconnect", sha = ci_sha(B_BODY))
+  ))
+  dir.create(file.path(cap, "robots-truncated", "t.example"), recursive = TRUE)
+  file.symlink(file.path(outside, "body.txt"),
+               file.path(cap, "robots-truncated", "t.example",
+                         "20220101000000.txt"))
+  out <- file.path(d, "snap")
+  trunc <- file.path(d, "snap-truncated")
+  i$cc_main(c(cap, "--out", out, "--out-truncated", trunc))
+  occ <- ci_occurrences(out)
+  expect_identical(occ$unavailable_reason,
+                   "body file outside its captures directory")
+  expect_identical(ci_body_dirs(trunc), character())
+  expect_identical(ci_body_dirs(out), character())
+})

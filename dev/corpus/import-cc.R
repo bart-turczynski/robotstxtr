@@ -22,14 +22,16 @@
 # Input layout, per captures directory (the pull's history/captures/ or
 # captures/):
 # - captures.csv, one row per fetched record, with the columns of
-#   CC_CAPTURE_COLUMNS. captured_at is the capture time; a truncated capture
-#   has a non-empty content_truncated; a non-empty error marks the row
-#   unavailable.
+#   CC_CAPTURE_COLUMNS. captured_at is the capture time. A body is truncated
+#   when content_truncated is non-empty, or when its body file is under
+#   robots-truncated/ (counted in the run message when content_truncated is
+#   empty). A non-empty error marks the row unavailable.
 # - reused.csv, captures whose bytes are stored elsewhere, with the columns of
 #   CC_REUSED_COLUMNS. body_path names the capture that holds the bytes, by
 #   the captures directory it lies in and its body_file there.
 # - the body files that body_file names, relative to the directory, under
-#   robots/ or robots-extra/ (a second body in the same second).
+#   robots/ (the body), robots-extra/ (a second body in the same second) or
+#   robots-truncated/ (a truncated body).
 # A row with no body file, a non-2xx status or a missing file stays in
 # occurrences.csv, marked unavailable with its reason.
 
@@ -42,7 +44,8 @@ CC_CAPTURE_COLUMNS <- c("host", "url", "crawl", "captured_at", "captured",
 CC_REUSED_COLUMNS <- c("host", "url", "crawl", "fetch_time", "fetch_status",
                        "content_digest", "warc_filename", "warc_record_offset",
                        "body_path", "body_crawl")
-CC_BODY_DIRS <- c("robots", "robots-extra")
+CC_BODY_DIRS <- c("robots", "robots-extra", "robots-truncated")
+CC_TRUNC_DIR <- "robots-truncated"
 CC_NOT_AMONG <- "reused body not among the named captures"
 CC_TRUNC_HELD <- "truncated, not stored (no --out-truncated)"
 CC_URL_INVALID <- "url is not valid UTF-8"
@@ -135,7 +138,8 @@ cc_body_top <- function(body_file, where) {
                       !grepl("/", body_file, fixed = TRUE))
   if (any(unknown)) {
     harness_refuse(paste0(
-      where, ": body_file is outside robots/ and robots-extra/ at row ",
+      where, ": body_file is outside ",
+      paste0(CC_BODY_DIRS, "/", collapse = ", "), " at row ",
       which(unknown)[[1L]]
     ))
   }
@@ -206,12 +210,18 @@ cc_frame <- function(tbl, source, dir, dir_no, where) {
     body_file <- rep(NA_character_, n)
     kind <- rep("reused", n)
     truncated <- rep(FALSE, n)
+    trunc_dir_only <- rep(FALSE, n)
     error <- rep(NA_character_, n)
   } else {
     body_file <- tbl[["body_file"]]
     kind <- cc_body_top(body_file, where)
     kind[is.na(kind)] <- "none"
-    truncated <- !is.na(tbl[["content_truncated"]])
+    # A body under robots-truncated/ is truncated even when content_truncated
+    # is empty; those rows are counted in the run message.
+    listed <- !is.na(tbl[["content_truncated"]])
+    by_dir <- kind == CC_TRUNC_DIR
+    truncated <- listed | by_dir
+    trunc_dir_only <- by_dir & !listed
     error <- tbl[["error"]]
   }
   path <- rep(NA_character_, n)
@@ -230,6 +240,7 @@ cc_frame <- function(tbl, source, dir, dir_no, where) {
     http_status = suppressWarnings(as.integer(tbl[[status_col]])),
     error = error,
     truncated = truncated,
+    trunc_dir_only = trunc_dir_only,
     kind = kind,
     body_file = body_file,
     path = path,
@@ -695,6 +706,14 @@ cc_report <- function(occ, bodies, dropped) {
       paste0("%d body_sha256 values differ from their body file: the ",
              "computed digest is used"),
       mismatched
+    ))
+  }
+  under_dir <- sum(occ$trunc_dir_only)
+  if (under_dir > 0L) {
+    message(sprintf(
+      paste0("%d occurrences under robots-truncated/ have an empty ",
+             "content_truncated: counted as truncated"),
+      under_dir
     ))
   }
   gone <- occ$unavailable_reason[occ$unavailable]
