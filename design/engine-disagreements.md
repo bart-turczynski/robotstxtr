@@ -54,6 +54,11 @@ Verdicts:
   `local-fidelity-gap`). The fix is owned by the issue named, usually upstream
   first and then through ROBO-jtsmzesl; until then the backend and its pin
   stay as they are.
+- **OUT-OF-CONTRACT**: the engine's evidence contradicts our backend, and the
+  library's owner kept that behavior outside the contract by a recorded
+  decision, so no fix is owed (`design/backend-alignment.md` "Dispositions",
+  `out-of-contract`: Bing's misspelled field names). The backend and its pin
+  stay as they are.
 - **UNEVIDENCED**: no source either way. The backend's behavior is a project
   choice; the tester question for ROBO-bpywsjwv is given.
 
@@ -66,6 +71,9 @@ grade:
 - *finalized, one date*: a committed observation from one date;
 - *approved, one date*: captured and reviewed on one date, a later-date
   replay owed (robotstxt-cpp-bing);
+- *two-date replicated*: captured on one date and replicated on a later one,
+  meeting robotstxt-cpp-bing's promotion threshold (its spec §4.2), the wording
+  of `design/backend-evidence-inventory.tsv` row `bing-fieldname-frame`;
 - *crawl log*: a production crawler's reading from the serving host's logs,
   recorded, its acceptance pending;
 - *lead*: only the ROBO-bpywsjwv answer of 2026-11-13, a single-date tracker
@@ -102,8 +110,8 @@ Outcomes below read `decision reason line`; `default` means
 | 10 | Yandex rule length ignores `*` and a final `$` | yandex | EXPECTED-SOURCED |
 | 11 | A lower-case escape in a rule | yandex | LOCAL-FIDELITY-GAP (finalized, two dates) |
 | 12 | An empty `User-agent` value | yandex | LOCAL-FIDELITY-GAP (finalized, two dates) |
-| 13 | A key that starts with `disallow` or `allow` | yandex, bing | EXPECTED-SOURCED |
-| 14 | A key that starts with `user-agent` (or a `User-agent` typo); `sitemap` refuted | yandex, bing | EXPECTED-SOURCED |
+| 13 | A key that starts with `disallow` or `allow` | yandex, bing | Yandex EXPECTED-SOURCED; Bing `DisallowAITraining` form OUT-OF-CONTRACT (two-date replicated; inventory `bing-fieldname-frame`), `AllowAITraining` form UNEVIDENCED |
+| 14 | A key that starts with `user-agent` (or a `User-agent` typo); `sitemap` refuted | yandex, bing | Yandex EXPECTED-SOURCED; Bing `User agent` and `Useragent` forms OUT-OF-CONTRACT (two-date replicated; inventory `bing-fieldname-frame`), the other keys UNEVIDENCED |
 
 "Differs on" names the backends whose answer differs from Google's; a
 LOCAL-FIDELITY-GAP may sit where none does (class 1's Yandex form, where our
@@ -538,15 +546,31 @@ is a `Disallow` and `AllowAITraining` an `Allow`. The Yandex and Bing backends
 compare the whole field name, so both keys are unknown fields with no access
 effect.
 
-Verdict: EXPECTED-SOURCED. Google's side is the upstream engine itself, which
+Verdict: Yandex EXPECTED-SOURCED; Bing `DisallowAITraining` form
+OUT-OF-CONTRACT (two-date replicated), `AllowAITraining` form UNEVIDENCED.
+Google's side is the upstream engine itself, which
 `design/engine-profiles.md` §5b checks against the pinned upstream: the prefix
 match is `StartsWithIgnoreCase` in `KeyIsAllow` and `KeyIsDisallow`, and it
 does not depend on `kAllowFrequentTypos` (Allow takes no typo at all). No
 Google page documents the prefix reading, and Google's documented typo
 tolerance (`design/engine-profiles.md` §8) does not cover it.
-Bing: field names "must exactly equal" a known name, and the grammar
-"deliberately does not accept prefix/suffix field-name matching"
-(`design/robotstxtbing-v2-spec.md` §9.2, project grammar). Yandex: the accepted
+Bing: the backend follows its contract, where field names "must exactly
+equal" a known name and the grammar "deliberately does not accept
+prefix/suffix field-name matching" (`design/robotstxtbing-v2-spec.md` §9.2).
+That is a project grammar choice, "not a measurement of the tester" (§9.2.1),
+and the tester contradicts it for `Disallow` stems: it enforces the
+extensions `Disallowed:`, `Disalowed:` and `Disallawx:` as `Disallow` rules
+(§9.2.1, observation sets `bingbot-unknown-field-tolerance-v1` and
+`-rep-v1`, 30/30 on two dates) and `Disallow-extra:` too (§9.2.2, cell
+`field-suffix`, `bingbot-parser-line-layout-v1` and `-rep-v1`), the prefix
+shape `DisallowAITraining` has; that key itself is not a probed cell. The
+library's owner kept exact equality by decision (§9.2.3; inventory
+`bing-fieldname-frame`, BING-neevqmml), so no fix is owed. The `Allow`
+position has no such record: §9.2.3 counts `Allowed` as honored "by contrast
+only", `AllowAITraining` is not a probed cell, and an unenforced `Allow`-position
+candidate is unreadable (an uncited allow, §9.2.3). The `AllowAITraining` form
+stays UNEVIDENCED, and under the same decision its answer would change no
+backend. Yandex: the accepted
 tester case `ydx-parser-directive-suffix` (`inst/yandex-corpus/`: a
 `Disallow-extra:` line is ignored, the candidate path is allowed; observed
 2026-07-15 and 2026-07-17), which the vendored lexer implements by comparing a
@@ -606,14 +630,29 @@ a difference in which sitemaps an engine collects cannot show here. The control
 would turn red only if Bing stopped sealing, or Yandex started sealing, a run
 at an unknown field, and then together with class 1.
 
-Verdict: EXPECTED-SOURCED, on class 13's sources. Google's side is the upstream
+Verdict: Yandex EXPECTED-SOURCED, on class 13's sources; Bing `User agent`
+and `Useragent` forms OUT-OF-CONTRACT (two-date replicated), the other keys
+UNEVIDENCED. Google's side is the upstream
 engine itself, which `design/engine-profiles.md` §5b checks against the pinned
 upstream: the prefix match is `StartsWithIgnoreCase` in `KeyIsUserAgent` and
 `KeyIsSitemap`. No Google page documents the prefix reading; the typo forms
 fall under Google's documented typo tolerance (`design/engine-profiles.md` §8),
-which upstream applies by prefix too. Bing: field names "must exactly equal" a
-known name, with no prefix/suffix field-name matching
-(`design/robotstxtbing-v2-spec.md` §9.2, project grammar). Yandex: the vendored
+which upstream applies by prefix too. Bing: the backend follows its contract,
+where field names "must exactly equal" a known name, with no prefix/suffix
+field-name matching (`design/robotstxtbing-v2-spec.md` §9.2). The tester
+contradicts it for two of the keys: it honors `User agent:` and `Useragent:`
+as `User-agent` records, with attribution (§9.2.2, §9.2.3). The cell
+`ua-space-hyphen` (`bingbot-parser-line-layout-v1` and `-rep-v1`, two dates)
+is this class's after-a-rule shape: with `User agent: Other` after a rule, the
+tester allows, as Google does, and the library disallows (on this class's
+fixture, `bing` answers `disallow rule_disallow 5`).
+The bare and stacked shapes were not captured. The library's owner kept exact
+equality by decision (§9.2.3; inventory `bing-fieldname-frame`,
+BING-neevqmml), so no fix is owed. §9.2.1-§9.2.3 record no cell for
+`User-agentfoo`, `User-agent-x`, `USER-AGENTS` or `Useragents`, and a
+rejection in the `User-agent` position is unreadable (§9.2.3), so those forms
+stay UNEVIDENCED; under the same decision their answer would change no
+backend. Yandex: the vendored
 lexer compares a field name whole (`ClassifyField`, `AsciiCaseEqual`), as the
 accepted case `ydx-parser-directive-suffix` shows for `Disallow`; for this
 class the accepted case `ydx-parser-user-agent-space` (`inst/yandex-corpus/`:
