@@ -742,21 +742,30 @@ test_that("ROBO-fuhcwaom: the check is linear in the rules (ROBO-dbvmxcfw)", {
 # crawler classes. `twins = "none"` gives `Disallow: /pI?q=` rules, n rows.
 # "same" adds each one's `*&` twin (`/pI*&q=`) to the big group, and
 # "starsame" writes the rules `/pI*?q=` with their `&` twin `/pI*&q=` there;
-# both silence every row, so neither has one.
+# both silence every row, so neither has one. The twin sits in other groups
+# only in the last two (ROBO-rmlnkayd): "other" puts every `*&` twin in a
+# second group naming the same n/10 crawlers, which silences every row, and
+# "own" puts rule I's twin in the own group of crawler ((I - 1) mod n/10) + 1,
+# which covers one class of the n/10, so every row stays.
 qp_crawlers <- function(n, twins = "none") {
   m <- n %/% 10L
   id <- seq_len(n)
+  bots <- paste0("User-agent: Bot", seq_len(m), "\n", collapse = "")
   cand <- if (twins == "starsame") "*?" else "?"
-  twin <- if (twins %in% c("same", "starsame")) {
-    paste0("Disallow: /p", id, "*&q=\n", collapse = "")
-  } else {
-    ""
+  twin <- paste0("Disallow: /p", id, "*&q=\n")
+  same <- if (twins %in% c("same", "starsame")) paste(twin, collapse = "")
+  other <- if (twins == "other") paste0("\n", bots, paste(twin, collapse = ""))
+  own <- rep("", m)
+  if (twins == "own") {
+    own <- vapply(split(twin, factor((id - 1L) %% m + 1L, seq_len(m))),
+                  paste, "", collapse = "")
   }
   paste0(
-    paste0("User-agent: Bot", seq_len(m), "\n", collapse = ""),
+    bots,
     paste0("Disallow: /p", id, cand, "q=\n", collapse = ""),
-    twin,
-    paste0("\nUser-agent: Bot", seq_len(m), "\nDisallow: /z\n",
+    same,
+    other,
+    paste0("\nUser-agent: Bot", seq_len(m), "\nDisallow: /z\n", own,
            collapse = "")
   )
 }
@@ -788,6 +797,27 @@ test_that("ROBO-jblqcvra: the check is linear in the crawler classes", {
       label = sprintf("the crawler shape, twins %s", twins), ratio = 8
     )
   }
+})
+
+# A twin in other groups only (ROBO-rmlnkayd): the rows of each shape.
+test_that("ROBO-rmlnkayd: a twin in other groups decides every class", {
+  for (n in c(20L, 300L)) {
+    expect_identical(
+      nrow(query_parameter_position_diagnostics(
+        qp_parsed_groups(qp_crawlers(n, "other"))
+      )),
+      0L
+    )
+    # The n candidates follow the n/10 User-agent lines.
+    expect_identical(
+      query_parameter_position_diagnostics(
+        qp_parsed_groups(qp_crawlers(n, "own"))
+      )$line,
+      n %/% 10L + seq_len(n)
+    )
+  }
+  expect_identical(qp_lines(qp_crawlers(20L, "own")), 2L + seq_len(20L))
+  expect_length(qp_lines(qp_crawlers(20L, "other")), 0L)
 })
 
 # One rule whose prefix and suffix carry the length, inside the 16,663-byte
