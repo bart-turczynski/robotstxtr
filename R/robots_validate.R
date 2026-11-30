@@ -796,9 +796,10 @@ validation_unsupported <- c(
 #' crawlers, and `User-agents: *` heads a group as `User-agent: *` does
 #' (ROBO-lgoehhhq). RFC 9309's grammar (section 2.2) has only `user-agent`,
 #' `allow` and `disallow` records, leaving other records to the crawler
-#' (section 2.2.4). The message names the key as written, states Google's
-#' reading of it, names a look-alike, invisible or space character in the key
-#' by code point and byte (ROBO-xcmvvlkr) and says that Bing and Yandex may
+#' (section 2.2.4). The message names the key as written, shortened past 64
+#' bytes, states Google's reading of it, names a look-alike, invisible or space
+#' character in the key by code point and byte of the key (ROBO-xcmvvlkr) and
+#' says that Bing and Yandex may
 #' read the line differently; for a Disallow key it points to a separate
 #' `User-agent: __usage_ai-training` group, not stacked under another
 #' User-agent line, as the AI-training opt-out.
@@ -11317,6 +11318,15 @@ validation_ascii_action <- function(action, type) {
   ascii_lower(action)
 }
 
+# A key as validation_prefix_key_message() quotes it: rendered, a backtick
+# written as \x60 (the message's code span ends at one), and shortened past 64
+# bytes as ai_training_name() shortens a name (ROBO-xcmvvlkr).
+validation_prefix_key_shown <- function(bytes) {
+  ai_training_name(
+    gsub("`", "\\x60", render_validation_line(bytes), fixed = TRUE)
+  )
+}
+
 # The key of an Allow, Disallow or User-agent line as the Google parser cut
 # it (GetKeyAndValueFrom, src/robots.cc), rendered for a message, when it is
 # not exactly `allow`, `disallow` or `user-agent`; NULL when it is
@@ -11359,7 +11369,20 @@ validation_prefix_key <- function(bytes, line, type, missing_colon) {
   if (identical(folded, as.integer(charToRaw(type)))) {
     return(NULL)
   }
-  list(shown = render_validation_line(key), bytes = key)
+  list(shown = validation_prefix_key_shown(key), bytes = key)
+}
+
+# The look-alike sentence of lookalike_note() for a key, with its ASCII spelling
+# shortened and escaped as validation_prefix_key_shown() shortens the key, and
+# each byte offset said to be of the key (ROBO-xcmvvlkr). lookalike_note()
+# ends its sentence with that spelling, uncut and with a backtick raw.
+validation_prefix_key_sentence <- function(note) {
+  spelled <- charToRaw(note$spelled)
+  quoted <- paste0("'", render_validation_line(spelled), "'")
+  stopifnot(endsWith(note$sentence, quoted))
+  head <- substr(note$sentence, 1L, nchar(note$sentence) - nchar(quoted))
+  head <- gsub("at byte ([0-9]+)", "at byte \\1 of the key", head)
+  paste0(head, "'", validation_prefix_key_shown(spelled), "'")
 }
 
 # Google's reading of the key, then `note` (lookalike_note()'s list for a key
@@ -11374,7 +11397,7 @@ validation_prefix_key_message <- function(key, type, note = NULL) {
   message <- paste0(
     "Google reads key `", key, "` as ", name, " (prefix match), so for ",
     "Google this line is ", what, "; RFC 9309 defines no such record. ",
-    if (!is.null(note)) paste0(note$sentence, ". "),
+    if (!is.null(note)) paste0(validation_prefix_key_sentence(note), ". "),
     "Bing and Yandex may read this line differently."
   )
   if (identical(type, "disallow")) {

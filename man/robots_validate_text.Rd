@@ -805,9 +805,10 @@ starts with \code{allow}, \code{disallow} or \code{user-agent}, ignoring ASCII c
 crawlers, and \verb{User-agents: *} heads a group as \verb{User-agent: *} does
 (ROBO-lgoehhhq). RFC 9309's grammar (section 2.2) has only \code{user-agent},
 \code{allow} and \code{disallow} records, leaving other records to the crawler
-(section 2.2.4). The message names the key as written, states Google's
-reading of it, names a look-alike, invisible or space character in the key
-by code point and byte (ROBO-xcmvvlkr) and says that Bing and Yandex may
+(section 2.2.4). The message names the key as written, shortened past 64
+bytes, states Google's reading of it, names a look-alike, invisible or space
+character in the key by code point and byte of the key (ROBO-xcmvvlkr) and
+says that Bing and Yandex may
 read the line differently; for a Disallow key it points to a separate
 \verb{User-agent: __usage_ai-training} group, not stacked under another
 User-agent line, as the AI-training opt-out.
