@@ -644,7 +644,9 @@ validation_unsupported <- c(
 #'     found, checked and skipped and names the earliest skipped rule; the
 #'     skipped ones may have the same problem. At most one row per check,
 #'     for the whole file (no line); each row's message says which check
-#'     stopped by saying what that check looks for. \cr
+#'     stopped by saying what that check looks for, and ends by naming
+#'     \code{\link[=robots_validate_full]{robots_validate_full()}}, which
+#'     checks them all. \cr
 #'   \code{missing_user_agent} \tab error \tab
 #'     Allow or Disallow rules exist but no line names a non-empty
 #'     User-agent. \cr
@@ -1109,7 +1111,8 @@ validation_unsupported <- c(
 #' their candidates in line order within a fixed amount of work, linear in
 #' the file's rules and candidates; when a check stops before the last one,
 #' one `rule_check_stopped` row says how many it found, checked and
-#' skipped, and names the earliest skipped rule. A
+#' skipped, names the earliest skipped rule, and names
+#' [robots_validate_full()], which runs every such check with no limit. A
 #' `User-agent: __usage_ai-training` group gets neither: it states a training
 #' preference, not crawl access.
 #'
@@ -1346,6 +1349,66 @@ validation_unsupported <- c(
 #'   acquisition evidence, and [allowed_by_robots_text()] for URL decisions.
 #' @export
 robots_validate_text <- function(robots_txt, source_id = "supplied") {
+  validate_supplied_text(robots_txt, source_id)
+}
+
+#' Validate a robots.txt document with no work limit
+#'
+#' Validates `robots_txt` as [robots_validate_text()] does, but runs the
+#' seven checks that [robots_validate_text()] reads within a fixed amount
+#' of work (`rule_slash_pair`, `rule_slash_split`, `rule_end_anchor_query`,
+#' `rule_query_parameter_valueless`, `allow_reopens_through_query`,
+#' `rule_render_resource_blocked` and `rule_prefix_sibling`) with no limit.
+#' Where [robots_validate_text()] gives a `rule_check_stopped` row, this
+#' function gives no such row and reads every candidate, so it gives the
+#' rows the limit skipped. Below the limit both give the same result, and
+#' every other row, the map and the document row are the same.
+#'
+#' The checks are linear in the file only because of the limit. With no
+#' limit, a check can take much longer than linear time on files with many
+#' wildcard rules or crawler groups, for example one group that names many
+#' crawlers which each also have a group of their own. Use it on a file
+#' whose `rule_check_stopped` row you want answered, and expect a long run.
+#'
+#' For a fetched file, pass its stored body:
+#' `robots_validate_full(robots_body(fetch, raw = TRUE))`. A body
+#' [robots_fetch()] cut at `max_bytes` is then read as complete text: its
+#' partial last line is read as a line, and the checks
+#' [robots_validate_url()] skips on a cut body are run. To read the whole
+#' file, fetch it again with a larger `max_bytes`.
+#'
+#' @inheritParams robots_validate_text
+#'
+#' @return An S3 object of class `robots_validations`, as from
+#'   [robots_validate_text()].
+#'
+#' @examples
+#' # One group naming 150 crawlers that each have a group of their own:
+#' # too much work for robots_validate_text() to read every `$` rule.
+#' k <- seq_len(150)
+#' body <- paste0(
+#'   paste0("User-agent: bot", k, "\n", collapse = ""),
+#'   paste0("Disallow: /d", k, "$\n", collapse = ""), "\n",
+#'   paste0("User-agent: bot", k, "\nDisallow: /z", k, "\n", collapse = "\n")
+#' )
+#' codes <- c("rule_end_anchor_query", "rule_check_stopped")
+#' fast <- robots_validate_text(body)$diagnostics
+#' fast[fast$code %in% codes, "code"]
+#' \donttest{
+#' full <- robots_validate_full(body)$diagnostics
+#' full[full$code %in% codes, "code"]
+#' }
+#'
+#' @seealso [robots_validate_text()], which keeps the limit, and
+#'   [robots_body()] for a fetched body.
+#' @export
+robots_validate_full <- function(robots_txt, source_id = "supplied") {
+  validate_supplied_text(robots_txt, source_id, budget = Inf)
+}
+
+# The report of robots_validate_text() and robots_validate_full(), which
+# differ only in the budget of the checks that stop at one (ROBO-zaefexrc).
+validate_supplied_text <- function(robots_txt, source_id, budget = NULL) {
   validate_source_id(source_id)
   bytes <- validation_body_bytes(robots_txt)
   validated <- validate_document_bytes(
@@ -1353,7 +1416,8 @@ robots_validate_text <- function(robots_txt, source_id = "supplied") {
     source_id = source_id,
     source_type = "supplied",
     fetch_outcome = "supplied",
-    raw_input = is.raw(robots_txt)
+    raw_input = is.raw(robots_txt),
+    budget = budget
   )
   map <- validation_map_row(
     input_id = 1L,
@@ -1707,7 +1771,11 @@ validate_document_bytes <- function(bytes, source_id, source_type,
                                     fetch_outcome = "supplied",
                                     max_bytes = NA_integer_,
                                     body_truncated = FALSE,
-                                    raw_input = TRUE) {
+                                    raw_input = TRUE,
+                                    budget = NULL) {
+  # `budget` is the work budget of the seven checks that stop at one and
+  # say so in a rule_check_stopped row: NULL gives each its default
+  # (slash_budget()), Inf none (robots_validate_full(), ROBO-zaefexrc).
   # A 2xx body cut at max_bytes (RFC 9309 section 2.5, ROBO-ldpahknv) is
   # validated up to its last complete line: the partial line after it is not
   # the site's. `byte_size` stays the stored size; the file's real end was
@@ -2522,7 +2590,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   }
   # A literal `P` and `P/` of one type for the same crawlers (ROBO-roypaoox).
   # Later lines cannot undo a pair, so a cut body is checked too.
-  found <- slash_pair_diagnostics(groups)
+  found <- slash_pair_diagnostics(groups, budget = budget)
   if (nrow(found) > 0L) {
     add_chunk(
       found$line, "info", "rule_slash_pair", found$directive,
@@ -2542,7 +2610,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # rule differently (ROBO-roypaoox). A later Allow could change a decision,
   # so a cut body is skipped. `written` is the rules as written, read above.
   if (cut_runs("rule_slash_split", body_truncated)) {
-    found <- slash_split_diagnostics(groups, written = written)
+    found <- slash_split_diagnostics(groups, written = written,
+                                     budget = budget)
     if (nrow(found) > 0L) {
       add_chunk(
         found$line, "info", "rule_slash_split", found$directive,
@@ -2562,7 +2631,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # (ROBO-nzcvlsvk). A later Disallow could block the witness, so a cut
   # body is skipped too. A rule a NUL cuts is read as Google cuts it.
   if (cut_runs("rule_end_anchor_query", body_truncated)) {
-    found <- end_anchor_diagnostics(groups, written = written)
+    found <- end_anchor_diagnostics(groups, written = written,
+                                    budget = budget)
     if (nrow(found) > 0L) {
       add_chunk(
         found$line, "info", "rule_end_anchor_query", found$directive,
@@ -2585,7 +2655,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # passed for parity with end_anchor_diagnostics().
   if (cut_runs("rule_query_parameter_valueless", body_truncated)) {
     found <- query_valueless_diagnostics(
-      groups, written = written, skip = which(!is.na(escape_twin))
+      groups, written = written, skip = which(!is.na(escape_twin)),
+      budget = budget
     )
     if (nrow(found) > 0L) {
       add_chunk(
@@ -2607,7 +2678,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # inside a query, reopening a URL a Disallow blocks (ROBO-micbpqbc). A
   # later rule could decide the witness, so a cut body is skipped too.
   if (cut_runs("allow_reopens_through_query", body_truncated)) {
-    found <- allow_reopens_diagnostics(groups, written = written)
+    found <- allow_reopens_diagnostics(groups, written = written,
+                                       budget = budget)
     if (nrow(found) > 0L) {
       add_chunk(
         found$line, "info", "allow_reopens_through_query", found$directive,
@@ -2627,7 +2699,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # content (ROBO-dwywkpes). A later rule could decide the witness, so a
   # cut body is skipped too.
   if (cut_runs("rule_render_resource_blocked", body_truncated)) {
-    found <- render_resource_diagnostics(groups, written = written)
+    found <- render_resource_diagnostics(groups, written = written,
+                                         budget = budget)
     if (nrow(found) > 0L) {
       add_chunk(
         found$line, "info", "rule_render_resource_blocked", found$directive,
@@ -2647,7 +2720,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # sibling it matches, with the same type (ROBO-otomgbge). A later rule
   # could decide the sibling's path, so a cut body is skipped too.
   if (cut_runs("rule_prefix_sibling", body_truncated)) {
-    found <- prefix_sibling_diagnostics(groups, written = written)
+    found <- prefix_sibling_diagnostics(groups, written = written,
+                                        budget = budget)
     if (nrow(found) > 0L) {
       add_chunk(
         found$line, "info", "rule_prefix_sibling", found$directive,
@@ -6670,8 +6744,11 @@ slash_stop_counts <- function(stop, problem) {
     sprintf("The other %d were skipped, and some of them may %s.",
             stop$skipped, problem)
   }
-  sprintf("This file is too large to check %s quickly, so %s. %s", them,
-          done, rest)
+  # The way to the full answer (ROBO-zaefexrc), on every kind and on a
+  # fetched body too.
+  sprintf(paste0("This file is too large to check %s quickly, so %s. %s ",
+                 "Run robots_validate_full() to check %s."), them, done, rest,
+          them)
 }
 
 # The rows whose owner (an index of `at`) passes `ok` on every row; owners

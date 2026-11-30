@@ -889,7 +889,8 @@ test_that("ROBO-dwywkpes: the stop row says what the problem is", {
            "For each one, the validator checks whether crawlers treat '/a' ",
            "and '/a/' differently. This file is too large to check them all ",
            "quickly, so none of them were checked. All 2 were skipped, and ",
-           "some of them may have the same problem.")
+           "some of them may have the same problem. Run ",
+           "robots_validate_full() to check them all.")
   )
 })
 
@@ -912,7 +913,8 @@ test_that("ROBO-dwywkpes: candidates past the work budget get no row", {
   expect_identical(
     slash_stop_message("render_resource", rr_stopped(1L, 0L, "/*.js")),
     paste0(rr_stop_text(1L, "/*.js", "it quickly, so it was not checked."),
-           " It was skipped, and it may have the same problem.")
+           " It was skipped, and it may have the same problem. Run ",
+           "robots_validate_full() to check it.")
   )
   # Candidates are checked in line order: the second runs out.
   groups <- rr_groups("User-agent: Foo\nDisallow: /*.js\nDisallow: /*.css\n")
@@ -924,7 +926,8 @@ test_that("ROBO-dwywkpes: candidates past the work budget get no row", {
     rr_stop_text(2L, "/*.css", paste0(
       "them all quickly, so only the first was checked, in line order."
     )),
-    " The other 1 was skipped, and it may have the same problem."
+    " The other 1 was skipped, and it may have the same problem. Run ",
+    "robots_validate_full() to check them all."
   ))
   # A filler retry that runs out leaves the candidate unchecked, and no
   # later candidate gets a row past it, though its own reading fit.
@@ -1014,7 +1017,8 @@ test_that("ROBO-dwywkpes: a file too large for the check gets the row", {
     rr_stop_text(400L, "/d36/*.js", paste0(
       "them all quickly, so only the first 35 were checked, in line order."
     )),
-    " The other 365 were skipped, and some of them may have the same problem."
+    " The other 365 were skipped, and some of them may have the same problem.",
+    " Run robots_validate_full() to check them all."
   ))
   # The checked candidates keep their row; none past them.
   expect_identical(d$line[d$code == rr_code], 1L)

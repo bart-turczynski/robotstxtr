@@ -406,7 +406,8 @@ test_that("ROBO-otomgbge: candidates past the work budget get no row", {
       "same type, such as '/feeds'. For each one, the validator checks ",
       "whether the shorter rule already matches its path for the same ",
       "crawlers. This file is too large to check it quickly, so it was not ",
-      "checked. It was skipped, and it may be matched that way."
+      "checked. It was skipped, and it may be matched that way. Run ",
+      "robots_validate_full() to check it."
     )
   )
   # Candidates are checked in line order: the second runs out.
@@ -423,7 +424,7 @@ test_that("ROBO-otomgbge: candidates past the work budget get no row", {
     "whether the shorter rule already matches its path for the same ",
     "crawlers. This file is too large to check them all quickly, so only ",
     "the first was checked, in line order. The other 1 was skipped, and it ",
-    "may be matched that way."
+    "may be matched that way. Run robots_validate_full() to check them all."
   ))
   expect_null(attr(prefix_sibling_diagnostics(groups, budget = 14),
                    "stopped"))

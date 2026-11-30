@@ -22,7 +22,7 @@ vf_codes <- c(
 vf_classes <- function(n, rule) {
   k <- seq_len(n)
   paste0(paste0("User-agent: bot", k, "\n", collapse = ""),
-         paste0(sprintf(rule, k), collapse = ""), "\n",
+         paste(sprintf(rule, k), collapse = ""), "\n",
          paste0("User-agent: bot", k, "\nDisallow: /z", k, "\n",
                 collapse = "\n"))
 }
@@ -96,5 +96,116 @@ test_that("ROBO-zaefexrc: robots_validate_text() stops each check", {
     rows <- vf_rows(d, vf_codes[[kind]])
     expect_identical(rows$line, found$line, label = kind)
     expect_identical(rows$message, found$message, label = kind)
+  }
+})
+
+test_that("ROBO-zaefexrc: robots_validate_full() reads every candidate", {
+  skip_on_cran()
+  for (kind in names(vf_codes)) {
+    body <- vf_bodies[[kind]]
+    d <- robots_validate_full(body)$diagnostics
+    expect_false("rule_check_stopped" %in% d$code, label = kind)
+    # Its rows are those of the check run with no budget, which reads them
+    # all, and the budget cut them short.
+    full <- vf_found(body, kind, budget = Inf)
+    expect_null(attr(full, "stopped"), label = kind)
+    rows <- vf_rows(d, vf_codes[[kind]])
+    expect_gt(nrow(rows), 0L, label = kind)
+    expect_identical(rows$line, full$line, label = kind)
+    expect_identical(rows$message, full$message, label = kind)
+    budgeted <- vf_rows(robots_validate_text(body)$diagnostics,
+                        vf_codes[[kind]])
+    expect_false(identical(rows, budgeted), label = kind)
+    # Every other row is the budgeted run's.
+    text <- robots_validate_text(body)$diagnostics
+    keep <- function(x) {
+      x[!x$code %in% c(vf_codes, "rule_check_stopped"), , drop = FALSE]
+    }
+    expect_identical(keep(d), keep(text), label = kind)
+  }
+})
+
+# Rows from several of the seven codes, each well below the budget.
+vf_small <- paste0(
+  "User-agent: *\n",
+  "Disallow: /a\nDisallow: /a/\n",
+  "Disallow: /b/\n",
+  "Disallow: /x$\n",
+  "Disallow: /*?s=\n",
+  "Disallow: /*.js\n",
+  "Disallow: /feed\nDisallow: /feeds\n",
+  "Disallow: /my/\nAllow: */s/\n"
+)
+
+test_that("ROBO-zaefexrc: below the budget the two functions agree", {
+  d <- robots_validate_text(vf_small)$diagnostics
+  expect_gte(sum(vf_codes %in% d$code), 5L)
+  expect_false("rule_check_stopped" %in% d$code)
+  bodies <- list(
+    small = vf_small,
+    raw = charToRaw(vf_small),
+    empty = "",
+    no_candidates = "User-agent: *\nDisallow: /private\n# a comment\n",
+    # A NUL inside a rule: Google's reading.
+    nul = c(charToRaw("User-agent: *\nDisallow: /a\nDisallow: /a/"),
+            as.raw(0x00), charToRaw("x\nDisallow: /x$\n")),
+    invalid_raw = c(charToRaw("User-agent: *\nDisallow: /a"), as.raw(0xff),
+                    charToRaw("/\nDisallow: /b/\n")),
+    latin1 = iconv("User-agent: *\nDisallow: /café/\nDisallow: /b/\n",
+                   "UTF-8", "latin1"),
+    ai_training = paste0("User-agent: __usage_ai-training\n",
+                         "Disallow: /a\nDisallow: /a/\nDisallow: /x$\n",
+                         "Disallow: /*.js\nDisallow: /feed\n",
+                         "Disallow: /feeds\n")
+  )
+  expect_identical(Encoding(bodies$latin1), "latin1")
+  for (name in names(bodies)) {
+    expect_identical(robots_validate_full(bodies[[name]]),
+                     robots_validate_text(bodies[[name]]), label = name)
+  }
+  expect_identical(robots_validate_full(vf_small, source_id = "mine"),
+                   robots_validate_text(vf_small, source_id = "mine"))
+  d <- robots_validate_full(bodies$ai_training)$diagnostics
+  expect_false(any(vf_codes %in% d$code))
+})
+
+test_that("ROBO-zaefexrc: the full function rejects what the text one does", {
+  for (bad in list(NA_character_, "", c("a", "b"), 1L)) {
+    expect_identical(
+      tryCatch(robots_validate_full("x", source_id = bad),
+               error = function(e) class(e)),
+      tryCatch(robots_validate_text("x", source_id = bad),
+               error = function(e) class(e))
+    )
+    expect_error(robots_validate_full("x", source_id = bad),
+                 class = "robotstxtr_invalid_source_id")
+  }
+  expect_error(robots_validate_full(NA_character_),
+               class = "robotstxtr_invalid_validation_document")
+  expect_named(formals(robots_validate_full), c("robots_txt", "source_id"))
+})
+
+test_that("ROBO-zaefexrc: every stop row names robots_validate_full()", {
+  stopped <- function(found, checked) {
+    list(found = found, checked = checked, skipped = found - checked,
+         value = "/a/")
+  }
+  for (kind in names(vf_codes)) {
+    expect_match(slash_stop_message(kind, stopped(1L, 0L)),
+                 "[.] Run robots_validate_full\\(\\) to check it[.]$",
+                 label = kind)
+    for (checked in 0:2) {
+      expect_match(slash_stop_message(kind, stopped(5L, checked)),
+                   "[.] Run robots_validate_full\\(\\) to check them all[.]$",
+                   label = kind)
+    }
+  }
+  # Each budgeted run's stop row ends so too.
+  for (kind in names(vf_codes)) {
+    d <- robots_validate_text(vf_bodies[[kind]])$diagnostics
+    stop <- d$message[d$code == "rule_check_stopped"]
+    expect_true(all(endsWith(
+      stop, "Run robots_validate_full() to check them all."
+    )), label = kind)
   }
 })
