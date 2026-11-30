@@ -6430,22 +6430,104 @@ query_parameter_kept <- function(groups, at, nul_cut = integer()) {
   # expander runs on the distinct groups, not on each rule.
   named <- unique(group)
   kept <- group %in% named[unique(expand(named)$owner)] & !twin
-  # The rest have a twin in other groups only: each of their classes must
-  # have a twin to be silenced.
+  # The rest have a twin in other groups only: each class their group names
+  # must be named by a group holding a twin, else the row stays.
   rest <- which(twin & !own)
   if (length(rest) > 0L) {
-    need <- c(twin_sa[rest], twin_a[rest][star[rest]])
-    hold <- held[held_key %in% need]
-    hold_rows <- expand(rules$group[hold])
-    have <- paste(hold_rows$class, key[hold][hold_rows$owner], sep = "\n")
-    mine <- expand(group[rest])
-    lookup <- function(twin_key) {
-      paste(mine$class, twin_key[rest][mine$owner], sep = "\n") %in% have
-    }
-    has <- lookup(twin_sa) | (star[rest][mine$owner] & lookup(twin_a))
-    kept[rest[mine$owner[!has]]] <- TRUE
+    kept[rest[!query_parameter_twin_cover(rules, held, held_key, expand,
+                                          group[rest], twin_sa[rest],
+                                          ifelse(star[rest], twin_a[rest],
+                                                 ""))]] <- TRUE
   }
   kept
+}
+
+# For candidates whose twin sits in other groups only (query_parameter_kept()),
+# whether every class their group names is named by a group holding one of
+# their twins: `group` is each candidate's group, `form_sa` and `form_a` its
+# twin keys (`form_a` "" when the `&` form is no twin), `held` and
+# `held_key` the usable rules that are some candidate's twin and their keys,
+# `expand` the uncut expander. Candidates sharing their group and their set
+# of twin-holding groups share the answer, so it is worked out once per such
+# key (ROBO-rmlnkayd), and at the cost of the smaller side: a holder naming
+# every class of the group settles the key at the group's class count, and
+# otherwise the classes are counted either from the group's side (each class
+# against each holder) or from the holders' (each holder's classes against
+# the group), whichever crosses fewer. Crossing every candidate with every
+# class was quadratic on one group naming many crawlers.
+query_parameter_twin_cover <- function(rules, held, held_key, expand, group,
+                                       form_sa, form_a) {
+  # The distinct twin forms, and the groups holding each.
+  form <- paste(form_sa, form_a, sep = "\n")
+  spec <- match(form, unique(form))
+  first <- match(seq_len(max(spec)), spec)
+  sa <- nzchar(form_a[first])
+  by_form <- split(c(seq_along(first), which(sa)),
+                   c(form_sa[first], form_a[first][sa]))
+  to <- by_form[held_key]
+  s <- unlist(to, use.names = FALSE)
+  h <- rep(rules$group[held], lengths(to))
+  keep <- !duplicated(paste(s, h))
+  s <- s[keep]
+  h <- h[keep]
+  o <- order(s, h)
+  holders <- split(h[o], factor(s[o], seq_along(first)))
+  holder_set <- vapply(holders, paste, "", collapse = " ")
+  set <- match(holder_set, unique(holder_set))[spec]
+  # One key per distinct (group, holder set); `pk` and `ph` list each key's
+  # holders, contiguous per key.
+  key_of <- paste(group, set)
+  key <- match(key_of, unique(key_of))
+  lead <- !duplicated(key_of)
+  kg <- group[lead]
+  kh <- holders[spec[lead]]
+  nh <- lengths(kh)
+  pk <- rep(seq_along(kg), nh)
+  ph <- unlist(kh, use.names = FALSE)
+  # Which (group, class) pairs exist, and each group's class count.
+  used <- unique(c(kg, ph))
+  rows <- expand(used)
+  named <- paste(used[rows$owner], rows$class)
+  size <- tabulate(rows$owner, length(used))
+  size_of <- function(g) size[match(g, used)]
+  covered <- size_of(kg) == 0L
+  # A holder naming every class of the group, tested once per distinct
+  # (group, holder) pair, and only when the holder names as many classes.
+  pair <- paste(kg[pk], ph)
+  lone <- !duplicated(pair)
+  ug <- kg[pk][lone]
+  uh <- ph[lone]
+  try <- which(size_of(ug) <= size_of(uh))
+  gr <- expand(ug[try])
+  inside <- paste(uh[try][gr$owner], gr$class) %in% named
+  whole <- try[tabulate(gr$owner[inside], length(try)) ==
+                 size_of(ug[try])]
+  covered[pk[pair %in% pair[lone][whole]]] <- TRUE
+  # The rest count their covered classes from the cheaper side.
+  open <- which(!covered)
+  from_group <- as.numeric(size_of(kg)) * nh
+  from_holders <- as.vector(rowsum(as.numeric(size_of(ph)), pk))
+  by_group <- open[from_group[open] < from_holders[open]]
+  by_holders <- open[from_group[open] >= from_holders[open]]
+  # Each holder's classes against the group: the distinct classes found.
+  at <- which(pk %in% by_holders)
+  hr <- expand(ph[at])
+  k <- pk[at][hr$owner]
+  hit <- paste(kg[k], hr$class) %in% named
+  seen <- !duplicated(paste(k[hit], hr$class[hit]))
+  found <- tabulate(k[hit][seen], length(kg))
+  covered[by_holders] <- found[by_holders] == size_of(kg[by_holders])
+  # Each class of the group against each holder of the key.
+  gr <- expand(kg[by_group])
+  k <- by_group[gr$owner]
+  offset <- c(0L, cumsum(nh))[k]
+  row <- rep(seq_along(k), nh[k])
+  hold <- ph[offset[row] + sequence(nh[k])]
+  met <- paste(hold, gr$class[row]) %in% named
+  ok <- tabulate(row[met], length(k)) > 0L
+  covered[by_group] <- tabulate(gr$owner[ok], length(by_group)) ==
+    size_of(kg[by_group])
+  covered[key]
 }
 
 # The witness paths of each candidate value: `control`, the value with each

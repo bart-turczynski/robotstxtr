@@ -775,16 +775,19 @@ qp_crawlers <- function(n, twins = "none") {
 # r being the quadratic cost over the linear one there. r grows with n, so at
 # n = 300 the figure in the helper's terms is 0.141 * 1000 / 300 = 0.47, under
 # the old guards' 0.5. The small run takes 0.08 to 0.13 s over its 100 calls,
-# above twice the 0.01 s floor.
+# above twice the 0.01 s floor; "other" and "own" take 0.4 to 0.6 s under
+# peer load and run 7.0x and 7.3x. Crossing every candidate with every class,
+# as before ROBO-rmlnkayd, ran them 143x and 98x.
 test_that("ROBO-jblqcvra: the check is linear in the crawler classes", {
   skip_on_cran()
   small_n <- 300L
-  for (twins in c("none", "same", "starsame")) {
+  # "other" and "own" hold the twin in other groups only (ROBO-rmlnkayd).
+  for (twins in c("none", "same", "starsame", "other", "own")) {
     small <- qp_parsed_groups(qp_crawlers(small_n, twins))
     large <- qp_parsed_groups(qp_crawlers(8L * small_n, twins))
     expect_identical(
       nrow(query_parameter_position_diagnostics(small)),
-      if (twins == "none") small_n else 0L
+      if (twins %in% c("none", "own")) small_n else 0L
     )
     # 100 calls a run, so the small run clears the timing floor.
     expect_linear_time(
@@ -818,6 +821,29 @@ test_that("ROBO-rmlnkayd: a twin in other groups decides every class", {
   }
   expect_identical(qp_lines(qp_crawlers(20L, "own")), 2L + seq_len(20L))
   expect_length(qp_lines(qp_crawlers(20L, "other")), 0L)
+  # Two groups, each holding a twin for one of the two classes, cover both
+  # between them; one of them alone leaves the row, as a holder naming no
+  # class or only `*` does.
+  pair <- "User-agent: A\nUser-agent: B\nDisallow: /*?q=\n"
+  expect_identical(
+    qp_lines(paste0(pair, "\nUser-agent: A\nDisallow: /*&q=\n",
+                    "\nUser-agent: B\nDisallow: /**&q=\n")),
+    integer(0)
+  )
+  for (holder in c("A", "", "*")) {
+    expect_identical(
+      qp_lines(paste0(pair, "\nUser-agent: ", holder,
+                      "\nDisallow: /*&q=\nDisallow: /**&q=\n")),
+      3L, label = holder
+    )
+  }
+  # Candidates sharing a group and their holders share the answer; another
+  # group with the same holder is decided on its own classes.
+  expect_identical(
+    qp_lines(paste0(pair, "Disallow: /*?q=\n\nUser-agent: A\nDisallow: /*?q=\n",
+                    "\nUser-agent: A\nDisallow: /*&q=\n")),
+    3:4
+  )
 })
 
 # One rule whose prefix and suffix carry the length, inside the 16,663-byte
