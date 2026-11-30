@@ -516,8 +516,8 @@ test_that("ROBO-rdxgnqhw: robots_validate_url() gives the same row", {
 })
 
 # The oracle: stack a body's groups exactly as a row's message shows them,
-# and every crawler must get the same decisions on Google, Bing and Yandex
-# (rewrite_oracle(), helper-rewrite-oracle.R). The message's `\xHH` escapes
+# and every crawler must get the same decisions on the package's google,
+# bing and yandex backends (rewrite_oracle(), helper-rewrite-oracle.R). The message's `\xHH` escapes
 # are read back to their bytes. Groups start at a User-agent-like line (any
 # spelling Google takes) after a line that is not one; a member's lines run
 # to the next start. The stacked group goes in place of the first member, or
