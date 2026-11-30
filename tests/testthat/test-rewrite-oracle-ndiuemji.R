@@ -281,7 +281,7 @@ dr_empty <- function(body, message) {
 }
 
 dr_delete_line <- function(message) {
-  nd_int(message, "or delete line ([0-9]+) if it is there only")
+  nd_int(message, "delete line ([0-9]+) if it is there only")
 }
 
 dr_delete <- function(body, message) {
@@ -525,11 +525,13 @@ test_that("ROBO-ndiuemji: distinct untested lines on Bing and Yandex", {
 })
 
 # An empty `Disallow:` beside a full block (ROBO-ndiuemji, review M1). The
-# earlier crawler, or `*`, also heads another group that holds
-# `Disallow: /`. Yandex reads the inserted empty `Disallow:` as allowing every
-# path and ties it with the full block (empty_disallow_with_full_block), so
-# the empty-Disallow branch lifts that crawler's full block on yandex.
-# WRONG BEHAVIOR, pinned as it stands: the branch is still offered.
+# earlier crawler, or `*`, is also named in another group that holds
+# `Disallow: /`. Yandex reads an empty `Disallow:` ending the earlier
+# group as allowing every path, which ties with the full block and lifts it
+# (empty_disallow_with_full_block): the yandex leg flips that crawler from
+# disallow to allow everywhere. So the empty-Disallow branch is not offered
+# there; the deletion of a `*` line is, and the move-out branch, each
+# keeping every engine's decisions; with neither, the row gives no advice.
 dr_full_block <- list(
   named = nd_lines("User-agent: foo", "Crawl-delay: 5", "User-agent: bar",
                    "Disallow: /x", "User-agent: foo", "Disallow: /"),
@@ -537,33 +539,57 @@ dr_full_block <- list(
                   "Disallow: /x", "User-agent: *", "Disallow: /")
 )
 
-test_that("ROBO-ndiuemji: an empty Disallow lifts a full block on Yandex", {
+test_that("ROBO-ndiuemji: no empty Disallow beside a full block elsewhere", {
   for (name in names(dr_full_block)) {
     body <- dr_full_block[[name]]
     msg <- nd_rows(body, dr_code)$message
     expect_length(msg, 1L)
-    expect_match(msg, "with an empty `Disallow:` line", fixed = TRUE,
-                 label = name)
-    found <- rewrite_oracle(body, function(b) dr_empty(b, msg),
+    expect_no_match(msg, "empty `Disallow:`", fixed = TRUE, label = name)
+    # The advice it no longer gives: an empty Disallow before line 3.
+    found <- rewrite_oracle(body, nd_insert(body, 3L, "Disallow:"),
                             expect_change = nd_only(dr_gainers(body, msg),
                                                     "google"))
     expect_identical(unique(found$engine), "yandex", label = name)
     expect_identical(unique(found$after), "allow", label = name)
   }
+  msg <- nd_rows(dr_full_block$named, dr_code)$message
+  expect_match(msg, "so neither gives these rules to foo.$")
+  body <- dr_full_block$star
+  msg <- nd_rows(body, dr_code)$message
+  expect_match(msg, paste0(
+    "If `*` was not meant to get these rules, delete line 1 if it is there ",
+    "only to hold the `Sitemap`; if it was meant to, move line 2 out "
+  ), fixed = TRUE)
+  expect_identical(nrow(rewrite_oracle(body, dr_delete(body, msg))), 0L)
+  expect_identical(nrow(rewrite_oracle(body, dr_move(body, msg),
+                                       expect_change = nd_only(
+                                         dr_gainers(body, msg), "bing"))),
+                   0L)
+  # A full block in an earlier group naming the crawler lifts as well; a
+  # partial block elsewhere does not, and keeps the empty Disallow.
+  body <- nd_lines("User-agent: foo", "Disallow: /", "User-agent: foo",
+                   "Crawl-delay: 5", "User-agent: bar", "Disallow: /x")
+  expect_no_match(nd_rows(body, dr_code)$message, "empty `Disallow:`",
+                  fixed = TRUE)
+  body <- nd_lines("User-agent: foo", "Crawl-delay: 5", "User-agent: bar",
+                   "Disallow: /x", "User-agent: foo", "Disallow: /private")
+  expect_match(nd_rows(body, dr_code)$message,
+               "end its group before line 3 with an empty `Disallow:` line",
+               fixed = TRUE)
 })
 
-# A colon-less file-level line between (review m1): the move-out advice says
-# "so Bing reads one group too", though Bing's reading of the line is
-# untested and the bing backend reads one group already.
-# WRONG BEHAVIOR, pinned as it stands.
-test_that("ROBO-ndiuemji: moving an untested line claims a Bing split", {
+# A colon-less file-level line between (review m1): Bing's reading of the
+# line is untested and the bing backend reads one group already, so the
+# move-out advice no longer says "so Bing reads one group too", which
+# implied that Bing splits the group now.
+test_that("ROBO-ndiuemji: moving an untested line claims no Bing split", {
   body <- nd_lines("User-agent: *", "Sitemap /s.xml", "User-agent: Bar",
                    "Disallow: /x")
   msg <- nd_rows(body, dr_code)$message
   expect_match(msg, "Bing's and Yandex's readings of line 2 are untested",
                fixed = TRUE)
   expect_match(msg, paste("move line 2 out from between the `User-agent`",
-                          "lines, so Bing reads one group too."),
+                          "lines, so every parser reads one group."),
                fixed = TRUE)
   found <- rewrite_oracle(body, dr_move(body, msg), engines = "bing")
   expect_identical(nrow(nd_changed(found)), 0L)
@@ -674,8 +700,8 @@ test_that("ROBO-ndiuemji: a stacked token's line Bing reads as malformed", {
   body <- nd_lines("User-agent: GPTBot", "Foo bar", sitemap,
                    "User-agent: __usage_ai-training", "Disallow: /x")
   expect_match(nd_rows(body, ai_code)$message, paste0(
-    "Bing's parser ends the group by line 3 (its reading of line 2 is ",
-    "untested), and Yandex's by line 3"
+    "Bing's and Yandex's parsers end the group by line 3 (their readings ",
+    "of line 2 are untested)."
   ), fixed = TRUE)
 })
 
@@ -700,13 +726,14 @@ test_that("ROBO-ndiuemji: a stacked token's Bing end and untested lines", {
 # A Google-accepted User-agent typo between `*` and the token (review m2):
 # Bing reads `Useragent:` as an unknown field, which ends a stacked run
 # (design/robotstxtbing-v2-spec.md section 9.2, rule 2a), and the bing
-# backend gives `*` no rules. WRONG BEHAVIOR, pinned as it stands: the
-# message says Bing joins them.
+# backend gives `*` no rules. The message said Bing joins them; it now
+# names Bing's end there.
 test_that("ROBO-ndiuemji: a User-agent typo between `*` and the token", {
   body <- nd_lines("User-agent: *", "Useragent: X",
                    "User-agent: __usage_ai-training", "Disallow: /")
   expect_match(nd_rows(body, ai_code)$message, paste(
-    "Bing's parser joins them too, and Yandex's ends the group at line 2."
+    "Bing's parser ends the group at the directive line between the two,",
+    "and Yandex's at line 2."
   ), fixed = TRUE)
   url <- "https://example.com/x"
   expect_identical(nd_read(body, "google", "OtherBot", url), "disallow")

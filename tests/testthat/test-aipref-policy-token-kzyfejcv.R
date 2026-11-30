@@ -391,19 +391,19 @@ test_that("the stacked warning names Yandex as joining only an unbroken run", {
 # unknown directive (ydx-parser-typo-useragent, 2026-08-05) and ends a run
 # at an unknown field (ydx-sgb-unknown-field, 2026-07-23); a line with no
 # colon is a syntax error to it (ydx-parser-missing-colon, 2026-07-17),
-# whose effect on a run no capture shows. Bing is left as it was: no
-# recorded Bing answer covers these lines between stacked agents.
+# whose effect on a run no capture shows. Bing reads the same lines as an
+# unknown field, which ends a stacked run there
+# (design/robotstxtbing-v2-spec.md section 9.2, rule 2a), or, with no
+# colon, as malformed and untested (ROBO-ndiuemji).
 test_that("a User-agent line Yandex does not read ends or leaves its run", {
-  joins <- "Bing's parser joins them too"
+  ends <- paste("Bing's parser ends the group at the directive line between",
+                "the two, and Yandex's at line 2.")
   shapes <- list(
-    list("Useragent: foo", paste0(joins, ", and Yandex's ends the group at ",
-                                  "line 2.")),
-    list("User agent: foo", paste0(joins, ", and Yandex's ends the group at ",
-                                   "line 2.")),
-    list("User-agent foo: bar", paste0(joins, ", and Yandex's ends the ",
-                                       "group at line 2.")),
-    list("Useragent foo", paste0(joins, "; Yandex's reading of line 2 is ",
-                                 "untested.")),
+    list("Useragent: foo", ends),
+    list("User agent: foo", ends),
+    list("User-agent foo: bar", ends),
+    list("Useragent foo",
+         "Bing's and Yandex's readings of line 2 are untested."),
     list("User-agent : foo", "Bing's and Yandex's parsers join them too."),
     list("USER-AGENT:\tfoo", "Bing's and Yandex's parsers join them too.")
   )
@@ -416,18 +416,20 @@ test_that("a User-agent line Yandex does not read ends or leaves its run", {
                                    " Give"),
                  fixed = TRUE, info = shape[[1L]])
   }
-  # Either line of the pair a typo: Yandex reads no User-agent line there.
+  # Either line of the pair a typo: neither Bing nor Yandex reads a
+  # User-agent line there (ROBO-ndiuemji).
   d <- ai_rows(ai_lines("User-agent: *", "Useragent: __usage_ai-training",
                         "Disallow: /"), "ai_training_token_stacked")
   expect_match(d$message, paste0(
-    joins, ", and Yandex's does not read line 2 as a User-agent line. Give"
+    "crawler no group names. Bing's and Yandex's parsers do not read line 2 ",
+    "as a User-agent line. Give"
   ), fixed = TRUE)
   d <- ai_rows(ai_lines("Useragent: *", "Crawl-delay: 5",
                         "User-agent: __usage_ai-training", "Disallow: /"),
                "ai_training_token_stacked")
   expect_match(d$message, paste0(
-    "Bing's parser ends the group at the directive line between the two, ",
-    "and Yandex's does not read line 1 as a User-agent line. Give"
+    "Bing's and Yandex's parsers do not read line 1 as a User-agent line. ",
+    "Give"
   ), fixed = TRUE)
   # A byte-order mark before line 1 is skipped, as Yandex's analyzer does
   # (design/engine-disagreements.md class 2).

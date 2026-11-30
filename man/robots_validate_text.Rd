@@ -882,8 +882,8 @@ miss is a value whose leading run of letters, \verb{_} and \code{-}, with the \v
 and \code{-} removed, is \code{usageaitraining} in any case. Google's parser joins
 User-agent lines that no Allow or Disallow line separates into one group;
 the Bing parser joins them across blank and comment lines and ends the
-group at a \code{Sitemap}, \code{Crawl-delay} or unknown field line, and the Yandex
-parser joins only
+group at a \code{Sitemap}, \code{Crawl-delay} or unknown field line (a Google
+\code{User-agent} typo among them), and the Yandex parser joins only
 consecutive User-agent lines, ending the group at a blank or comment line
 or one with a colon that is not \code{User-agent} to it, such as a typo
 (\code{design/engine-disagreements.md} classes 1 and 1b). So a training
@@ -920,7 +920,8 @@ since Bing ends the group at a directive with a colon and an ASCII name
 with no colon or a name outside ASCII, is named as untested on Bing
 instead); an info when only blank or comment lines do, which Google and Bing
 join and Yandex's tester splits; it names only the agents since the last
-directive, since Bing ended the group of any agent before it. Both name
+directive, where Bing ends the group if it reads the line, and whose
+warning names the agents before it. Both name
 the line where Yandex ends the group: the first blank, comment or
 directive line between, as its tester shows for blank, comment,
 \code{Crawl-delay}, \code{Sitemap}, \code{Host}, \code{Clean-param} and unknown lines. A
@@ -934,7 +935,10 @@ left out when a directive follows later in the run. For agents not meant
 to get the rules, the message suggests an empty \verb{Disallow:} ending their
 group, or deleting a lone \verb{User-agent: *} line that only holds a
 file-level line (a named crawler's line is not offered: deleting it would
-leave the crawler to a \verb{User-agent: *} group); moving a Sitemap out of the
+leave the crawler to a \verb{User-agent: *} group). The empty \verb{Disallow:} is
+not offered when an earlier agent is also named in another group with a
+\verb{Disallow: /}, which Yandex reads it as lifting
+(\code{empty_disallow_with_full_block}). Moving a Sitemap out of the
 run is offered only to agents meant to
 share them, since it makes the User-agent lines adjacent. Each message
 names at most five earlier agents and three directive lines, and counts
