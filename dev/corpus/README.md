@@ -190,17 +190,27 @@ env ROBOTSTXTR_CORPUS=<snapshot> ROBOTSTXTR_CORPUS_OUT=<store> \
   Rscript dev/corpus/run.R manifest
 ```
 
-Inputs, per captures directory:
+Inputs, per captures directory (the pull's `history/captures/`, or
+`captures/`):
 
-- `captures.csv`, one row per fetched record. Its columns are `url`, `crawl`,
-  `capture_time`, `http_status`, `body_sha256` and `body_file`; an optional
-  `content_type` column is kept with the body. `body_file` names the body
-  relative to the directory.
+- `captures.csv`, one row per fetched record. Its columns are `host`, `url`,
+  `crawl`, `captured_at`, `captured`, `http_status`, `warc_filename`,
+  `warc_record_offset`, `warc_record_length`, `warc_record_id`,
+  `warc_payload_digest`, `content_truncated`, `body_bytes`, `body_sha256`,
+  `body_file`, `source_class`, `retrieved_at` and `error`. `captured_at` is the
+  capture time (ISO 8601, UTC); `captured` must name the same instant as
+  `YYYYMMDDhhmmss`. `body_file` names the body relative to the directory. A
+  non-empty `content_truncated` marks a truncated body; a non-empty `error`
+  marks the row unavailable.
 - `reused.csv`, captures whose bytes are stored elsewhere. Its columns are
-  `url`, `crawl`, `capture_time`, `http_status` and `body_sha256`; the digest
-  names the stored body.
-- The body files, under `robots/`, `robots-extra/` (a second body captured in
-  the same second) and `robots-truncated/`.
+  `host`, `url`, `crawl`, `fetch_time`, `fetch_status`, `content_digest`,
+  `warc_filename`, `warc_record_offset`, `body_path` and `body_crawl`. The
+  digest is recorded, not used to find the body: `body_path` is relative to the
+  study project's root (`data/raw/cc/<CRAWL>/history/captures/robots/<host>/
+  <file>` or `data/raw/cc/<CRAWL>/captures/robots/<host>/<file>`), and names
+  the captures directory and body file that hold the bytes.
+- The body files, under `robots/` and `robots-extra/` (a second body captured
+  in the same second).
 
 A file missing a column named above is refused before anything is written, so
 a renamed column stops the run.

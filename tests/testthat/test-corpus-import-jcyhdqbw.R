@@ -14,7 +14,7 @@ corpus_dev_file <- function(name) {
 # parent. The importer's own main block is not run by sys.source().
 load_importer <- function() {
   skip_if_not(
-    file.exists(corpus_dev_file("import-cc.R")),
+    file.exists(corpus_dev_file("harness.R")),
     "corpus harness dev/ not present (built package)"
   )
   skip_if_not(
@@ -48,37 +48,107 @@ ci_sha <- function(bytes) {
   tools::sha256sum(bytes = bytes)
 }
 
-# One captures.csv (or reused.csv) row. A row with `bytes` gets its body
-# written to `file` by ci_captures(); `sha` defaults to the digest of `bytes`.
+# The real captures.csv and reused.csv columns (the pull's history/captures).
+CC_CAPTURE_HEADER <- c("host", "url", "crawl", "captured_at", "captured",
+                       "http_status", "warc_filename", "warc_record_offset",
+                       "warc_record_length", "warc_record_id",
+                       "warc_payload_digest", "content_truncated",
+                       "body_bytes", "body_sha256", "body_file",
+                       "source_class", "retrieved_at", "error")
+CC_REUSED_HEADER <- c("host", "url", "crawl", "fetch_time", "fetch_status",
+                      "content_digest", "warc_filename", "warc_record_offset",
+                      "body_path", "body_crawl")
+
+# "20220101000000" as "2022-01-01T00:00:00Z": the captured_at form.
+ci_iso <- function(compact) {
+  sub(
+    "^([0-9]{4})([0-9]{2})([0-9]{2})([0-9]{2})([0-9]{2})([0-9]{2})$",
+    "\\1-\\2-\\3T\\4:\\5:\\6Z", compact
+  )
+}
+
+ci_host <- function(url) {
+  sub("^[^:]+://([^/:]+).*$", "\\1", url)
+}
+
+# One captures.csv row. Tests give the compact capture time; the table writes
+# it as `captured` and the ISO form as `captured_at`. A row with `bytes` gets
+# its body written to `file` by ci_captures(); `sha` defaults to the digest of
+# `bytes`.
 ci_row <- function(url, crawl, time, status = 200L, file = NA_character_,
-                   bytes = NULL, sha = NULL,
-                   content_type = NA_character_) {
+                   bytes = NULL, sha = NULL, truncated = NA_character_,
+                   error = NA_character_) {
   if (is.null(sha)) {
     sha <- if (is.null(bytes)) NA_character_ else ci_sha(bytes)
   }
   list(url = url, crawl = crawl, time = time, status = as.integer(status),
-       file = file, bytes = bytes, sha = sha, content_type = content_type)
+       file = file, bytes = bytes, sha = sha, truncated = truncated,
+       error = error)
 }
 
-ci_table <- function(rows, body) {
-  cols <- list(
-    url = vapply(rows, function(r) r$url, character(1)),
-    crawl = vapply(rows, function(r) r$crawl, character(1)),
-    capture_time = vapply(rows, function(r) r$time, character(1)),
-    http_status = vapply(rows, function(r) r$status, integer(1)),
-    body_sha256 = vapply(rows, function(r) r$sha, character(1))
-  )
-  if (body) {
-    cols$body_file <- vapply(rows, function(r) r$file, character(1))
-    cols$content_type <- vapply(rows, function(r) r$content_type,
-                                character(1))
+# One reused.csv row: its bytes are those of the capture body_path names.
+ci_reused_row <- function(url, crawl, time, status = 200L, body_path,
+                          body_crawl = "CC-1") {
+  list(url = url, crawl = crawl, time = time, status = as.integer(status),
+       body_path = body_path, body_crawl = body_crawl)
+}
+
+ci_capture_table <- function(rows) {
+  n <- length(rows)
+  pick <- function(name) {
+    vapply(rows, function(r) as.character(r[[name]]), character(1),
+           USE.NAMES = FALSE)
   }
-  as.data.frame(cols, stringsAsFactors = FALSE)
+  time <- pick("time")
+  data.frame(
+    host = vapply(pick("url"), ci_host, character(1), USE.NAMES = FALSE),
+    url = pick("url"),
+    crawl = pick("crawl"),
+    captured_at = ci_iso(time),
+    captured = time,
+    http_status = pick("status"),
+    warc_filename = rep("example.warc.gz", n),
+    warc_record_offset = rep("1", n),
+    warc_record_length = rep("1", n),
+    warc_record_id = rep("<urn:uuid:00000000-0000-0000-0000-000000000000>", n),
+    warc_payload_digest = rep("sha1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", n),
+    content_truncated = pick("truncated"),
+    body_bytes = vapply(rows, function(r) {
+      if (is.null(r$bytes)) NA_character_ else as.character(length(r$bytes))
+    }, character(1), USE.NAMES = FALSE),
+    body_sha256 = pick("sha"),
+    body_file = pick("file"),
+    source_class = rep("robots", n),
+    retrieved_at = ci_iso(time),
+    error = pick("error"),
+    stringsAsFactors = FALSE
+  )
 }
 
-# One synthetic captures directory under `root`: captures.csv from `rows`,
-# reused.csv from `reused` when given, and each row's body bytes written to
-# its body file. Empty fields are written empty, so they read back as NA.
+ci_reused_table <- function(rows) {
+  n <- length(rows)
+  pick <- function(name) {
+    vapply(rows, function(r) as.character(r[[name]]), character(1),
+           USE.NAMES = FALSE)
+  }
+  data.frame(
+    host = vapply(pick("url"), ci_host, character(1), USE.NAMES = FALSE),
+    url = pick("url"),
+    crawl = pick("crawl"),
+    fetch_time = ci_iso(pick("time")),
+    fetch_status = pick("status"),
+    content_digest = rep("AAAAAAAAAAAAAAAAAAAAAAAAAAAA", n),
+    warc_filename = rep("example.warc.gz", n),
+    warc_record_offset = rep("1", n),
+    body_path = pick("body_path"),
+    body_crawl = pick("body_crawl"),
+    stringsAsFactors = FALSE
+  )
+}
+
+# One synthetic captures directory at `root`: captures.csv from `rows`,
+# reused.csv from `reused` when given, and each row's body bytes written to its
+# body file. Empty fields are written empty, so they read back as NA.
 ci_captures <- function(root, rows, reused = list()) {
   dir.create(root, recursive = TRUE)
   for (r in rows) {
@@ -88,11 +158,11 @@ ci_captures <- function(root, rows, reused = list()) {
       writeBin(r$bytes, path)
     }
   }
-  utils::write.csv(ci_table(rows, body = TRUE),
+  utils::write.csv(ci_capture_table(rows),
                    file.path(root, "captures.csv"),
                    row.names = FALSE, na = "")
   if (length(reused)) {
-    utils::write.csv(ci_table(reused, body = FALSE),
+    utils::write.csv(ci_reused_table(reused),
                      file.path(root, "reused.csv"),
                      row.names = FALSE, na = "")
   }
@@ -113,7 +183,9 @@ ci_occurrences <- function(snapshot) {
     file.path(snapshot, "occurrences.csv"), stringsAsFactors = FALSE,
     colClasses = c(scope = "character", port = "character",
                    sha256 = "character", body_file = "character",
+                   body_path = "character",
                    unavailable_reason = "character",
+                   content_digest = "character", body_crawl = "character",
                    same_second_sha256 = "character")
   )
 }
@@ -192,33 +264,59 @@ test_that("BOM, line-ending and final-newline variants stay distinct", {
   }
 })
 
-test_that("reused rows resolve to the stored body and count as occurrences", {
+test_that("reused rows resolve to the named capture and count as occurrences", {
   i <- load_importer()
   d <- local_import_dir()
-  cap <- ci_captures(
-    file.path(d, "c1"),
-    list(ci_row("https://a.example/robots.txt", "CC-1", "20220101000000",
-                file = "robots/a.example/20220101000000.txt",
-                bytes = A_BODY)),
+  # The bytes sit in a history/captures directory; a second pull's directory
+  # (captures/ shape) reuses them, one row by the history path and one by its
+  # own directory.
+  ci_captures(file.path(d, "data", "raw", "cc", "CC-1", "history", "captures"),
+              list(ci_row("https://a.example/robots.txt", "CC-1",
+                          "20220101000000",
+                          file = "robots/a.example/20220101000000.txt",
+                          bytes = A_BODY)))
+  reusing <- ci_captures(
+    file.path(d, "data", "raw", "cc", "CC-2", "captures"),
+    list(ci_row("https://z.example/robots.txt", "CC-2", "20220301000000",
+                file = "robots/z.example/20220301000000.txt",
+                bytes = B_BODY)),
     reused = list(
-      ci_row("https://b.example/robots.txt", "CC-1", "20220201000000",
-             sha = ci_sha(A_BODY)),
-      ci_row("https://c.example/robots.txt", "CC-1", "20220301000000",
-             sha = strrep("0", 64))
+      ci_reused_row("https://b.example/robots.txt", "CC-2", "20220201000000",
+                    body_path = paste0("data/raw/cc/CC-1/history/captures/",
+                                       "robots/a.example/20220101000000.txt")),
+      ci_reused_row("https://c.example/robots.txt", "CC-2", "20220202000000",
+                    body_path = paste0("data/raw/cc/CC-1/history/captures/",
+                                       "robots/a.example/missing.txt")),
+      ci_reused_row("https://d.example/robots.txt", "CC-2", "20220302000000",
+                    body_path = paste0("data/raw/cc/CC-2/captures/",
+                                       "robots/z.example/20220301000000.txt"),
+                    body_crawl = "CC-2")
     )
   )
   out <- file.path(d, "snap")
-  i$cc_main(c(cap, "--out", out))
+  i$cc_main(c(
+    file.path(d, "data", "raw", "cc", "CC-1", "history", "captures"),
+    reusing, "--out", out
+  ))
   occ <- ci_occurrences(out)
-  expect_identical(nrow(occ), 3L)
-  resolved <- occ[occ$kind == "reused" & !occ$unavailable, ]
-  expect_identical(resolved$sha256, ci_sha(A_BODY))
+  expect_identical(nrow(occ), 5L)
   expect_identical(
-    occ$unavailable_reason[occ$kind == "reused" & occ$unavailable],
-    "reused digest not stored"
+    occ$sha256,
+    c(ci_sha(A_BODY), ci_sha(A_BODY), NA, ci_sha(B_BODY), ci_sha(B_BODY))
   )
-  expect_identical(ci_bodies(out)$times_seen, 2L)
-  expect_identical(ci_body_dirs(out), ci_sha(A_BODY))
+  # Chronology is per scope, scopes in string order: a, b, c, d, z.
+  expect_identical(occ$kind, c("robots", "reused", "reused", "reused",
+                               "robots"))
+  expect_identical(
+    occ$unavailable_reason[3L],
+    "reused body not among the named captures"
+  )
+  expect_identical(occ$content_digest[[2L]], "AAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+  expect_identical(occ$body_crawl[[4L]], "CC-2")
+  bodies <- ci_bodies(out)
+  expect_identical(bodies$times_seen, c(2L, 2L))
+  expect_identical(ci_body_dirs(out), sort(c(ci_sha(A_BODY), ci_sha(B_BODY)),
+                                           method = "radix"))
 })
 
 test_that("A to B to C to A for one host keeps four ordered occurrences", {
@@ -336,8 +434,8 @@ test_that("truncated bodies stay out of the default snapshot", {
     ci_row("https://t.example/robots.txt", "CC-1", "20220101000000",
            file = "robots/t.example/20220101000000.txt", bytes = full),
     ci_row("https://t.example/robots.txt", "CC-1", "20220102000000",
-           file = "robots-truncated/t.example/20220102000000.txt",
-           bytes = cut),
+           file = "robots/t.example/20220102000000.txt", bytes = cut,
+           truncated = "length"),
     ci_row("https://t.example/robots.txt", "CC-1", "20220103000000",
            status = 503L, file = "robots/t.example/20220103000000.txt",
            bytes = B_BODY),
@@ -385,8 +483,7 @@ test_that("edge bytes pass through unchanged", {
     ci_row(paste0("https://e", k, ".example/robots.txt"), "CC-1",
            sprintf("2022010%d000000", k),
            file = sprintf("robots/e%d.example/x.txt", k),
-           bytes = bodies[[k]],
-           content_type = 'text/plain; charset="utf-8", x')
+           bytes = bodies[[k]])
   })
   out <- file.path(d, "snap")
   i$cc_main(c(ci_captures(file.path(d, "c1"), rows), "--out", out))
@@ -394,7 +491,7 @@ test_that("edge bytes pass through unchanged", {
   for (b in bodies) {
     rec <- readRDS(file.path(out, ci_sha(b), "robots.rds"))
     expect_identical(rec$body, b)
-    expect_identical(rec$content_type, 'text/plain; charset="utf-8", x')
+    expect_identical(rec$content_type, NA_character_)
   }
   stored <- ci_bodies(out)
   big <- stored$sha256 == ci_sha(bodies$oversized)
@@ -542,8 +639,7 @@ test_that("a captures file missing a required column is refused", {
   cap <- file.path(d, "c1")
   dir.create(cap)
   writeLines(
-    c("url,crawl,capture_time,http_status,body_file",
-      "https://a.example/robots.txt,CC-1,20220101000000,200,robots/a.txt"),
+    paste(setdiff(CC_CAPTURE_HEADER, "body_sha256"), collapse = ","),
     file.path(cap, "captures.csv")
   )
   out <- file.path(d, "snap")

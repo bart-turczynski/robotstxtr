@@ -19,22 +19,31 @@
 # as they are: no decoding, trimming, BOM or line-ending handling, no
 # normalization. Bodies are deduplicated by SHA-256 and by nothing else.
 #
-# Input layout, per captures directory (the pull's history/captures/):
+# Input layout, per captures directory (the pull's history/captures/ or
+# captures/):
 # - captures.csv, one row per fetched record, with the columns of
-#   CC_CAPTURE_COLUMNS and an optional content_type column;
+#   CC_CAPTURE_COLUMNS. captured_at is the capture time; a truncated capture
+#   has a non-empty content_truncated; a non-empty error marks the row
+#   unavailable.
 # - reused.csv, captures whose bytes are stored elsewhere, with the columns of
-#   CC_REUSED_COLUMNS (its digest names the stored body);
+#   CC_REUSED_COLUMNS. body_path names the capture that holds the bytes, by
+#   the captures directory it lies in and its body_file there.
 # - the body files that body_file names, relative to the directory, under
-#   robots/, robots-extra/ (a second body in the same second) or
-#   robots-truncated/.
+#   robots/ or robots-extra/ (a second body in the same second).
 # A row with no body file, a non-2xx status or a missing file stays in
 # occurrences.csv, marked unavailable with its reason.
 
-CC_CAPTURE_COLUMNS <- c("url", "crawl", "capture_time", "http_status",
-                        "body_sha256", "body_file")
-CC_REUSED_COLUMNS <- c("url", "crawl", "capture_time", "http_status",
-                       "body_sha256")
-CC_BODY_DIRS <- c("robots", "robots-extra", "robots-truncated")
+CC_CAPTURE_COLUMNS <- c("host", "url", "crawl", "captured_at", "captured",
+                        "http_status", "warc_filename", "warc_record_offset",
+                        "warc_record_length", "warc_record_id",
+                        "warc_payload_digest", "content_truncated",
+                        "body_bytes", "body_sha256", "body_file",
+                        "source_class", "retrieved_at", "error")
+CC_REUSED_COLUMNS <- c("host", "url", "crawl", "fetch_time", "fetch_status",
+                       "content_digest", "warc_filename", "warc_record_offset",
+                       "body_path", "body_crawl")
+CC_BODY_DIRS <- c("robots", "robots-extra")
+CC_NOT_AMONG <- "reused body not among the named captures"
 
 # Lower-case hex digests. tolower() follows the locale, so map A-F by hand.
 cc_lower <- function(x) {
@@ -42,9 +51,9 @@ cc_lower <- function(x) {
 }
 
 # The canonical UTC form of each capture time, "YYYY-MM-DDTHH:MM:SSZ", which
-# sorts in time order as a plain string. Accepts YYYYMMDDhhmmss (the body file
-# names) and ISO 8601 with a T or a space. NA for anything else, and for an
-# impossible date.
+# sorts in time order as a plain string. Accepts ISO 8601 with a T or a space
+# and an optional Z (captured_at, fetch_time), and YYYYMMDDhhmmss (captured).
+# NA for anything else, and for an impossible date.
 cc_capture_time <- function(x) {
   compact <- grepl("^[0-9]{14}$", x)
   iso <- grepl(
@@ -102,11 +111,11 @@ cc_body_top <- function(body_file, where) {
                       !grepl("/", body_file, fixed = TRUE))
   if (any(unknown)) {
     harness_refuse(paste0(
-      where, ": body_file is outside robots/, robots-extra/ and ",
-      "robots-truncated/ at row ", which(unknown)[[1L]]
+      where, ": body_file is outside robots/ and robots-extra/ at row ",
+      which(unknown)[[1L]]
     ))
   }
-  ifelse(has, top, NA_character_)
+  top
 }
 
 cc_read_csv <- function(path, required) {
@@ -123,22 +132,45 @@ cc_read_csv <- function(path, required) {
 }
 
 # One source file's rows as occurrences, before any body is read. `dir` is the
-# captures directory the file belongs to; `dir_no` its place on the command
-# line (a last tie-break only).
+# captures directory the file belongs to (absolute, normalized); `dir_no` its
+# place on the command line (a last tie-break only).
 cc_frame <- function(tbl, source, dir, dir_no, where) {
   n <- nrow(tbl)
+  reused <- source == "reused"
   scope <- cc_url_scope(tbl[["url"]], where)
-  time <- cc_capture_time(tbl[["capture_time"]])
+  time_col <- if (reused) "fetch_time" else "captured_at"
+  time <- cc_capture_time(tbl[[time_col]])
   if (anyNA(time)) {
     harness_refuse(paste0(
-      where, ": capture_time is not a timestamp at row ",
+      where, ": ", time_col, " is not a timestamp at row ",
       which(is.na(time))[[1L]]
     ))
+  }
+  if (!reused) {
+    captured <- tbl[["captured"]]
+    compact <- cc_capture_time(captured)
+    bad <- !is.na(captured) & is.na(compact)
+    if (any(bad)) {
+      harness_refuse(paste0(
+        where, ": captured is not a timestamp at row ", which(bad)[[1L]]
+      ))
+    }
+    clash <- !is.na(compact) & compact != time
+    if (any(clash)) {
+      harness_refuse(paste0(
+        where, ": captured and captured_at disagree at row ",
+        which(clash)[[1L]]
+      ))
+    }
   }
   if (anyNA(tbl[["crawl"]])) {
     harness_refuse(paste0(where, ": crawl is empty at some row"))
   }
-  digest <- cc_lower(tbl[["body_sha256"]])
+  digest <- if (reused) {
+    rep(NA_character_, n)
+  } else {
+    cc_lower(tbl[["body_sha256"]])
+  }
   bad_digest <- !is.na(digest) & !grepl("^[0-9a-f]{64}$", digest)
   if (any(bad_digest)) {
     harness_refuse(paste0(
@@ -146,19 +178,22 @@ cc_frame <- function(tbl, source, dir, dir_no, where) {
       which(bad_digest)[[1L]]
     ))
   }
-  if (source == "reused") {
+  if (reused) {
     body_file <- rep(NA_character_, n)
     kind <- rep("reused", n)
+    truncated <- rep(FALSE, n)
+    error <- rep(NA_character_, n)
   } else {
     body_file <- tbl[["body_file"]]
-    top <- cc_body_top(body_file, where)
-    kind <- ifelse(is.na(top), "none", top)
+    kind <- cc_body_top(body_file, where)
+    kind[is.na(kind)] <- "none"
+    truncated <- !is.na(tbl[["content_truncated"]])
+    error <- tbl[["error"]]
   }
-  content_type <- if ("content_type" %in% names(tbl)) {
-    tbl[["content_type"]]
-  } else {
-    rep(NA_character_, n)
-  }
+  path <- rep(NA_character_, n)
+  has_file <- !is.na(body_file)
+  path[has_file] <- file.path(dir, body_file[has_file])
+  status_col <- if (reused) "fetch_status" else "http_status"
   data.frame(
     crawl = tbl[["crawl"]],
     capture_time = time,
@@ -166,14 +201,23 @@ cc_frame <- function(tbl, source, dir, dir_no, where) {
     scheme = scope$scheme,
     host = scope$host,
     port = scope$port,
-    http_status = suppressWarnings(as.integer(tbl[["http_status"]])),
+    http_status = suppressWarnings(as.integer(tbl[[status_col]])),
+    error = error,
+    truncated = truncated,
     kind = kind,
     body_file = body_file,
-    path = ifelse(is.na(body_file), NA_character_, file.path(dir, body_file)),
+    path = path,
+    dir = rep(dir, n),
     csv_sha = digest,
-    content_type = content_type,
-    source = source,
-    dir_no = dir_no,
+    content_digest = if (reused) {
+      tbl[["content_digest"]]
+    } else {
+      rep(NA_character_, n)
+    },
+    body_crawl = if (reused) tbl[["body_crawl"]] else rep(NA_character_, n),
+    body_path = if (reused) tbl[["body_path"]] else rep(NA_character_, n),
+    source = rep(source, n),
+    dir_no = rep(dir_no, n),
     src_row = seq_len(n),
     stringsAsFactors = FALSE
   )
@@ -276,18 +320,53 @@ cc_file_problem <- function(status, path) {
   NA_character_
 }
 
-# Read and hash each body file once, in chronological order, and store it. A
-# reused row then resolves to a digest already seen; one whose digest was never
-# seen is unavailable. Returns the frame with sha256, unavailable and the
+# The directory parts of a reused row's body_path, split at its last
+# "/captures/" component: `prefix` is the part before it plus "/captures" (the
+# captures directory the bytes sit in, as a path suffix), `file` the body file
+# inside that directory. Both NA when the path has no such component.
+cc_body_path_parts <- function(body_path) {
+  none <- list(prefix = NA_character_, file = NA_character_)
+  if (is.na(body_path)) {
+    return(none)
+  }
+  m <- regmatches(body_path,
+                  regexec("^(.*)/captures/(.+)$", body_path))[[1L]]
+  if (length(m) == 0L) {
+    return(none)
+  }
+  list(prefix = paste0(m[[2L]], "/captures"), file = m[[3L]])
+}
+
+# The input directories a prefix names: those whose absolute path is the prefix
+# or ends with "/" and the prefix.
+cc_named <- function(dirs, prefix) {
+  if (is.na(prefix)) {
+    return(character())
+  }
+  dirs[dirs == prefix | endsWith(dirs, paste0("/", prefix))]
+}
+
+# Read and hash each capture's body file once, and store it. Then each reused
+# row resolves to the capture row, in a named captures directory, whose
+# body_file is the file part of its body_path: its digest, and its truncation,
+# are that capture's. A reused row whose body is named but not among the
+# captures is unavailable. Returns the frame with sha256, unavailable and the
 # reasons added.
-cc_store <- function(occ, st) {
+cc_store <- function(occ, st, dirs) {
   n <- nrow(occ)
   sha <- rep(NA_character_, n)
   reason <- rep(NA_character_, n)
   digest_match <- rep(NA, n)
-  truncated <- occ$kind == "robots-truncated"
-  reason[occ$kind == "none"] <- "no body file"
-  for (i in which(occ$kind %in% CC_BODY_DIRS)) {
+  truncated <- occ$truncated
+  for (i in which(occ$source == "captures")) {
+    if (!is.na(occ$error[[i]])) {
+      reason[[i]] <- "capture error"
+      next
+    }
+    if (occ$kind[[i]] == "none") {
+      reason[[i]] <- "no body file"
+      next
+    }
     problem <- cc_file_problem(occ$http_status[[i]], occ$path[[i]])
     if (!is.na(problem)) {
       reason[[i]] <- problem
@@ -306,23 +385,32 @@ cc_store <- function(occ, st) {
     if (!is.na(occ$csv_sha[[i]])) {
       digest_match[[i]] <- identical(occ$csv_sha[[i]], digest)
     }
-    cc_put(st, digest, bytes, occ$http_status[[i]], occ$content_type[[i]],
+    cc_put(st, digest, bytes, occ$http_status[[i]], NA_character_,
            truncated[[i]])
   }
-  for (i in which(occ$kind == "reused")) {
-    digest <- occ$csv_sha[[i]]
-    if (is.na(digest)) {
-      reason[[i]] <- "no body digest"
-    } else if (cc_has(st$seen$default, digest) ||
-                 cc_has(st$seen$truncated, digest)) {
-      sha[[i]] <- digest
-      truncated[[i]] <- !cc_has(st$seen$default, digest)
-    } else {
-      reason[[i]] <- "reused digest not stored"
+  for (i in which(occ$source == "reused")) {
+    ref <- cc_body_path_parts(occ$body_path[[i]])
+    if (is.na(ref$file)) {
+      reason[[i]] <- CC_NOT_AMONG
+      next
     }
+    hits <- which(occ$source == "captures" &
+                    occ$dir %in% cc_named(dirs, ref$prefix) &
+                    !is.na(occ$body_file) & occ$body_file == ref$file)
+    if (!length(hits)) {
+      reason[[i]] <- CC_NOT_AMONG
+      next
+    }
+    j <- hits[[1L]]
+    if (is.na(sha[[j]])) {
+      reason[[i]] <- paste0("reused body unavailable: ", reason[[j]])
+      next
+    }
+    sha[[i]] <- sha[[j]]
+    truncated[[i]] <- truncated[[j]]
   }
   occ$sha256 <- sha
-  occ$unavailable <- is.na(sha)
+  occ$unavailable <- !is.na(reason)
   occ$unavailable_reason <- reason
   occ$truncated <- truncated
   occ$digest_match <- digest_match
@@ -393,12 +481,14 @@ cc_occurrence_table <- function(occ) {
     http_status = occ$http_status,
     kind = occ$kind,
     body_file = occ$body_file,
+    body_path = occ$body_path,
     sha256 = occ$sha256,
     unavailable = occ$unavailable,
     unavailable_reason = occ$unavailable_reason,
     truncated = occ$truncated,
     digest_match = occ$digest_match,
-    content_type = occ$content_type,
+    content_digest = occ$content_digest,
+    body_crawl = occ$body_crawl,
     same_second_sha256 = occ$same_second,
     stringsAsFactors = FALSE
   )
@@ -536,7 +626,7 @@ cc_main <- function(args) {
         !dir.create(opts$out_trunc, recursive = TRUE)) {
     stop("cannot create ", opts$out_trunc)
   }
-  occ <- cc_store(occ, st)
+  occ <- cc_store(occ, st, dirs)
   occ$same_second <- cc_same_second(occ)
   bodies <- cc_bodies(occ, st)
   utils::write.csv(cc_occurrence_table(occ),
