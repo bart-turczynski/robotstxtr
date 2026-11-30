@@ -7144,17 +7144,17 @@ slash_split_diagnostics <- function(groups, written = NULL, budget = NULL) {
 # `checked` the leading candidates every reading read, and `spent` the work
 # done. `differ` and `group` as witness_pair_reading() takes them. With
 # `share`, Google's merge rereads only where it differs
-# (witness_pair_shared()).
+# (witness_pair_shared(), the budget split as `split`).
 witness_pair_readings <- function(groups, at, short, long, decides,
                                   written = NULL, budget = Inf,
                                   differ = TRUE, group = NULL,
-                                  share = FALSE) {
+                                  share = FALSE, split = "count") {
   agents <- groups$agents
   keys <- list(agents$uncut)
   if (!all(agents$uncut == agents$key)) {
     if (share) {
       return(witness_pair_shared(groups, at, short, long, decides, written,
-                                 budget, differ, group))
+                                 budget, differ, group, split))
     }
     keys <- c(keys, list(agents$key))
   }
@@ -8257,7 +8257,8 @@ reopen_prunes <- function(groups) {
 # Disallow would say nothing about theirs. A group's rules are contiguous,
 # so its controls are one run of `controls`, and a list is held as the
 # runs of its groups (reopen_list_at()): `start` and `len` per group, in
-# line order, `group` naming them, and `n` entries in all. Each set of
+# line order, `run` naming them, `off` the entries before each, and `n`
+# entries in all. Each set of
 # classes is gathered once, at one unit per group; a group's Disallows
 # cost one unit each, once per file however many sets of classes share
 # the group (reopen_round_take()), so the work never grows with Allows
@@ -8275,26 +8276,32 @@ reopen_lists <- function(groups, allows, controls, filter = TRUE) {
   run_group <- unique(rules$group[d])
   run_start <- match(run_group, rules$group[d])
   run_len <- tabulate(match(rules$group[d], run_group), length(run_group))
+  run_of <- integer(max(rules$group))
+  run_of[run_group] <- seq_along(run_group)
   out$key <- near$key(rules$group[allows])
   out$gather <- function(i) {
     near_groups <- near$groups(rules$group[allows[[i]]])
-    k <- which(run_group %in% near_groups)
-    list(start = run_start[k], len = run_len[k],
-         group = as.character(run_group[k]), n = sum(run_len[k]),
+    k <- run_of[near_groups]
+    k <- sort(k[k > 0L])
+    len <- run_len[k]
+    list(start = run_start[k], len = len, run = k,
+         off = c(0, cumsum(as.double(len))), n = sum(len),
          spent = length(near_groups))
   }
   out
 }
 
 # The places in `controls` of entries `idx` (ascending) of a list that
-# reopen_lists() gathered: each entry falls in one group's run.
+# reopen_lists() gathered: each entry falls in one group's run, found by
+# a binary search of the runs' offsets `off`, built once per gather, so a
+# take costs the entries it passes times log2 of the list's groups, not
+# the groups (ROBO-hrlvneaw).
 reopen_list_at <- function(list, idx) {
   if (length(idx) == 0L) {
     return(integer())
   }
-  ends <- cumsum(list$len)
-  run <- findInterval(idx - 1L, c(0L, ends))
-  list$start[run] + idx - 1L - c(0L, ends)[run]
+  run <- findInterval(idx - 1, list$off, checkSorted = FALSE)
+  as.integer(list$start[run] + idx - 1 - list$off[run])
 }
 
 # The next pairs of Allow `i` from its list `pos` (reopen_lists()) past
@@ -8349,7 +8356,7 @@ reopen_rounds <- function(groups, shape, allows, lists, written, budget,
     return(list(status = status, control = control, line = line))
   }
   cursor <- integer(n)
-  held <- list(lists = list(), paid = character())
+  held <- list(lists = list(), paid = logical())
   spent <- 0
   want <- chunk
   repeat {
@@ -8393,7 +8400,8 @@ reopen_rounds <- function(groups, shape, allows, lists, written, budget,
 # `budget`: each gathers its list once per set of classes (`held$lists`,
 # by reopen_lists()$key) and takes its next `want` pairs (reopen_take()),
 # as far as `budget` goes. A gather costs its groups, and the Disallows of
-# each group no earlier gather paid for (`held$paid`): a group shared by
+# each group no earlier gather paid for (`held$paid`, TRUE by run): a group
+# shared by
 # many sets of classes is paid for once. The first Allow whose
 # list does not fit takes nothing, nor does any later one; one whose list
 # is read through with nothing taken is `none`. Returns the pairs as
@@ -8412,7 +8420,7 @@ reopen_round_take <- function(lists, pending, cursor, held, want, budget) {
     list_pos <- held$lists[[key]]
     if (is.null(list_pos)) {
       list_pos <- lists$gather(i)
-      fresh <- !list_pos$group %in% held$paid
+      fresh <- is.na(held$paid[list_pos$run])
       cost <- list_pos$spent + sum(list_pos$len[fresh])
     }
     room <- floor(budget - spent - cost)
@@ -8422,7 +8430,7 @@ reopen_round_take <- function(lists, pending, cursor, held, want, budget) {
     got <- reopen_take(lists, i, list_pos, cursor[[i]], want, room)
     if (is.null(held$lists[[key]])) {
       held$lists[[key]] <- list_pos
-      held$paid <- c(held$paid, list_pos$group[fresh])
+      held$paid[list_pos$run[fresh]] <- TRUE
     }
     spent <- spent + cost + got$spent
     cursor[[i]] <- got$cursor
@@ -8560,13 +8568,8 @@ reopen_read <- function(groups, at, short, long, decides, written, budget,
     keep <- if (is.null(group)) groups$rules$group[at] else group
     groups <- reopen_prune(groups, at, long, keep)
   }
-  agents <- groups$agents
-  if (all(agents$uncut == agents$key)) {
-    return(witness_pair_readings(groups, at, short, long, decides, written,
-                                 budget, differ, group))
-  }
-  witness_pair_shared(groups, at, short, long, decides, written, budget,
-                      differ, group, split = "cost")
+  witness_pair_readings(groups, at, short, long, decides, written, budget,
+                        differ, group, share = TRUE, split = "cost")
 }
 
 # `groups` for a reading of the candidates `at` (indexes of its rules) on
