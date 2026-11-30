@@ -96,10 +96,10 @@ nd_layout <- function(body) {
 # for `*` every token the body names on no User-agent line.
 nd_covered <- function(body, names, tokens = rw_tokens(body)) {
   lay <- nd_layout(body)
-  named <- tolower(lay$token[lay$agent & !lay$star & nzchar(lay$token)])
-  out <- tokens[tolower(tokens) %in% tolower(names)]
+  named <- ascii_lower(lay$token[lay$agent & !lay$star & nzchar(lay$token)])
+  out <- tokens[ascii_lower(tokens) %in% ascii_lower(names)]
   if ("*" %in% names) {
-    out <- c(out, tokens[!tolower(tokens) %in% named])
+    out <- c(out, tokens[!ascii_lower(tokens) %in% named])
   }
   unique(out)
 }
@@ -201,7 +201,7 @@ test_that("ROBO-ndiuemji: removing the blank lines keeps google and bing", {
   }
 })
 
-test_that("ROBO-ndiuemji: own rules for the earlier crawlers change only them", {
+test_that("ROBO-ndiuemji: own rules for earlier crawlers change only them", {
   for (name in names(bl_fixtures)) {
     body <- bl_fixtures[[name]]
     for (msg in nd_rows(body, bl_code)$message) {
@@ -225,7 +225,8 @@ test_that("ROBO-ndiuemji: own rules for the earlier crawlers change only them", 
 test_that("ROBO-ndiuemji: known gap, the yandex backend joins across a blank", {
   body <- bl_fixtures$blank
   expect_match(nd_rows(body, bl_code)$message,
-               "Yandex ends a group at every blank or comment line, as at line 2, and gives Foo no rules.",
+               paste("Yandex ends a group at every blank or comment line, as",
+                     "at line 2, and gives Foo no rules."),
                fixed = TRUE)
   url <- "https://example.com/x"
   expect_identical(nd_read(body, "google", "Foo", url), "disallow")
@@ -267,7 +268,7 @@ dr_gainers <- function(body, message) {
 # not read as User-agent (a Google typo, `Useragent:`) is in no group there.
 dr_yandex_gainers <- function(body, gainers) {
   s <- rw_split(rw_chunks(body))
-  exact <- !is.na(s$key) & tolower(s$key) == "user-agent"
+  exact <- !is.na(s$key) & ascii_lower(s$key) == "user-agent"
   token <- sub("^([A-Za-z_-]*).*$", "\\1", s$value[exact], useBytes = TRUE)
   typo <- rw_is_agent(s$key) & !exact
   only_typo <- sub("^([A-Za-z_-]*).*$", "\\1", s$value[typo], useBytes = TRUE)
@@ -436,21 +437,24 @@ test_that("ROBO-ndiuemji: deleting a `*` line behind a byte-order mark", {
 # ---------------------------------------------------------------------------
 # The delete branch with a named crawler on line M (ROBO-ndiuemji). Deleting
 # `User-agent: Foo` leaves Foo with no group of its own, so a `User-agent: *`
-# group then applies to it on every engine: the delete branch hands Foo the
+# group then applies to it on every engine: the delete branch handed Foo the
 # `*` rules, where the empty-Disallow branch leaves it with none, and Bing,
-# which the message says reads no change, reads one. The two branches are
-# offered as equals; they are not.
+# which the message says reads no change, read one. The delete branch is now
+# offered only for a `*` line, which leaves nothing to fall back to.
 
 dr_named_star <- nd_lines("User-agent: Foo", sitemap, "User-agent: Bar",
                           "Disallow: /x", "", "User-agent: *", "Disallow: /z")
 
-test_that("ROBO-ndiuemji: deleting a named opener hands it the `*` rules", {
+test_that("ROBO-ndiuemji: deleting a named opener is not offered", {
   msg <- nd_rows(dr_named_star, dr_code)$message
   expect_length(msg, 1L)
-  # Wrong, pinned as it is: the message offers deletion here.
-  expect_match(msg, "or delete line 1 if it is there only to hold the `Sitemap`",
-               fixed = TRUE)
-  found <- rewrite_oracle(dr_named_star, function(b) dr_delete(b, msg),
+  expect_no_match(msg, "or delete line", fixed = TRUE)
+  expect_match(msg, paste0(
+    "end its group before line 3 with an empty `Disallow:` line, which ",
+    "blocks nothing; if it was meant to, move line 2 out"
+  ), fixed = TRUE)
+  # Deleting the line would hand Foo the `*` rules on Bing.
+  found <- rewrite_oracle(dr_named_star, nd_delete(dr_named_star, 1L),
                           expect_change = nd_only("Foo",
                                                   c("google", "yandex")))
   expect_identical(unique(found$engine), "bing")
@@ -461,6 +465,10 @@ test_that("ROBO-ndiuemji: deleting a named opener hands it the `*` rules", {
                           expect_change = nd_only("Foo",
                                                   c("google", "yandex")))
   expect_identical(nrow(found), 0L)
+  # Without a `*` group as well (a Yandex-only Host line, the ydx-sgb shape).
+  host <- dr_fixtures$host
+  expect_no_match(nd_rows(host, dr_code)$message, "or delete line",
+                  fixed = TRUE)
 })
 
 # Bing's end at a line Bing reads as malformed (ROBO-ndiuemji). Bing's tester
@@ -468,25 +476,40 @@ test_that("ROBO-ndiuemji: deleting a named opener hands it the `*` rules", {
 # (design/robotstxtbing-v2-spec.md section 9.3 rule 2a, stacked-ctl-v1); a
 # line with no colon, or with a name outside ASCII, is malformed to Bing and
 # "not yet probed" there, and the bing backend keeps the run across it. The
-# message names a Bing end at such a line all the same, which no record
-# supports and the bing backend contradicts.
+# message named a Bing end at such a line all the same; it now says Bing's
+# reading of the line is untested, and the bing leg pins only the backend's
+# reading.
 dr_malformed <- c("Foo bar", "Crawl-delay 5", "Café: x")
 
-test_that("ROBO-ndiuemji: a Bing end at a line Bing reads as malformed", {
+test_that("ROBO-ndiuemji: a line Bing reads as malformed is untested there", {
   for (between in dr_malformed) {
     body <- nd_lines("User-agent: Foo", between, "User-agent: Bar",
                      "Disallow: /x")
     msg <- nd_rows(body, dr_code)$message
     expect_length(msg, 1L)
-    # Wrong, pinned as it is: the message names Bing's end at line 2.
-    expect_match(msg, "Bing (ends|and Yandex end) the group at line 2",
+    expect_no_match(msg, "Bing (ends|and Yandex end) the group",
+                    label = between)
+    expect_match(msg, "Bing's (reading|and Yandex's readings) of line 2",
                  label = between)
     found <- rewrite_oracle(body, function(b) dr_empty(b, msg),
                             engines = c("google", "bing"),
                             expect_change = nd_only("Foo", "google"))
+    # The bing backend reads through the line, so it changes as Google does.
     expect_identical(unique(found$engine), "bing", label = between)
     expect_identical(unique(found$token), "Foo", label = between)
   }
+  body <- nd_lines("User-agent: A", "Foo bar", sitemap, "User-agent: B",
+                   "Disallow: /x")
+  expect_match(nd_rows(body, dr_code)$message, paste0(
+    "Bing and Yandex end the group by line 3 (their readings of line 2 are ",
+    "untested), so neither gives these rules to A."
+  ), fixed = TRUE)
+  body <- nd_lines("User-agent: A", "Café: x", sitemap, "User-agent: B",
+                   "Disallow: /x")
+  expect_match(nd_rows(body, dr_code)$message, paste0(
+    "Bing ends the group by line 3 (its reading of line 2 is untested), and ",
+    "Yandex at line 2, so neither gives these rules to A."
+  ), fixed = TRUE)
 })
 
 # ---------------------------------------------------------------------------
@@ -574,19 +597,29 @@ test_that("ROBO-ndiuemji: known gap, the yandex backend joins the token run", {
 
 # As in section 2: a line between that Bing reads as malformed (no colon, a
 # name outside ASCII) has no Bing record, and the bing backend joins the run
-# across it; the message names Bing's end there all the same.
-test_that("ROBO-ndiuemji: a stacked token's Bing end at a malformed line", {
-  for (between in dr_malformed) {
-    body <- nd_lines("User-agent: GPTBot", between,
+# across it. The message named Bing's end there; it now says Bing's reading
+# of the line is untested.
+test_that("ROBO-ndiuemji: a stacked token's line Bing reads as malformed", {
+  want <- c("Bing's and Yandex's readings of line 2 are untested.",
+            "Bing's and Yandex's readings of line 2 are untested.",
+            paste("Bing's reading of line 2 is untested, and Yandex's parser",
+                  "ends the group at line 2."))
+  for (k in seq_along(dr_malformed)) {
+    body <- nd_lines("User-agent: GPTBot", dr_malformed[[k]],
                      "User-agent: __usage_ai-training", "Disallow: /x")
     msg <- nd_rows(body, ai_code)$message
     expect_length(msg, 1L)
-    # Wrong, pinned as it is.
-    expect_match(msg, "Bing's parser ends the group at the directive line",
-                 fixed = TRUE, label = between)
+    expect_no_match(msg, "Bing's parser ends the group", fixed = TRUE)
+    expect_match(msg, want[[k]], fixed = TRUE, label = dr_malformed[[k]])
     expect_identical(nd_read(body, "bing", "GPTBot", "https://example.com/x"),
-                     "disallow", label = between)
+                     "disallow", label = dr_malformed[[k]])
   }
+  body <- nd_lines("User-agent: GPTBot", "Foo bar", sitemap,
+                   "User-agent: __usage_ai-training", "Disallow: /x")
+  expect_match(nd_rows(body, ai_code)$message, paste0(
+    "Bing's parser ends the group by line 3 (its reading of line 2 is ",
+    "untested), and Yandex's by line 3"
+  ), fixed = TRUE)
 })
 
 # ---------------------------------------------------------------------------
@@ -621,7 +654,8 @@ ed_lines_of <- function(text) {
 # "own" (a group of its own without the lines).
 ed_advice <- function(message) {
   parts <- regmatches(message, regexec(
-    "meant to be let in, (.*); if (?:it is|they are) meant to be kept out, (.*?)\\.( |$)",
+    paste0("meant to be let in, (.*); if (?:it is|they are) meant to be ",
+           "kept out, (.*?)\\.( |$)"),
     message, perl = TRUE
   ))[[1L]]
   lapply(parts[2:3], function(text) {
@@ -639,7 +673,7 @@ ed_advice <- function(message) {
 ed_own <- function(body, names, drop) {
   lay <- nd_layout(body)
   stopifnot(lay$rule[[length(lay$rule)]], !"*" %in% names)
-  mine <- lay$agent & tolower(lay$token) %in% tolower(names) & !lay$star
+  mine <- lay$agent & ascii_lower(lay$token) %in% ascii_lower(names) & !lay$star
   shared <- vapply(seq_along(mine), function(k) {
     mine[[k]] && any(lay$agent & !mine & lay$group == lay$group[[k]])
   }, NA)
@@ -688,7 +722,20 @@ test_that("ROBO-ndiuemji: either advice leaves the engines agreeing", {
     for (msg in rows$message) {
       names <- ed_names(msg)
       named <- nd_covered(body, names)
-      for (advice in ed_advice(msg)) {
+      advices <- ed_advice(msg)
+      # Let in: `/` is open afterwards; kept out: it is blocked.
+      root <- c("allow", "disallow")
+      for (j in 1:2) {
+        advice <- advices[[j]]
+        label <- paste(name, advice$kind, toString(advice$lines))
+        after <- ed_apply(body, names, advice)
+        for (engine in c("google", "bing", "yandex")) {
+          expect_true(all(nd_read(after, engine, named,
+                                  "https://example.com/") == root[[j]]),
+                      label = paste(label, engine))
+        }
+      }
+      for (advice in advices) {
         label <- paste(name, advice$kind, toString(advice$lines))
         after <- ed_apply(body, names, advice)
         found <- rewrite_oracle(body, after, expect_change = nd_only(named))
@@ -770,6 +817,15 @@ test_that("ROBO-ndiuemji: repeating a lost Disallow only adds blocks", {
       }
       expect_true(all(ch$before == "allow" & ch$after == "disallow"),
                   label = name)
+      # Each lost Disallow now blocks its own path for them.
+      after <- wd_rewrite(body, rows$line[[k]], lost)
+      s <- rw_split(vapply(lost, function(n) nd_text(body, n), ""),
+                    first = FALSE)
+      urls <- rw_url(rw_plain(s$value))
+      for (engine in c("google", "bing", "yandex")) {
+        expect_true(all(nd_read(after, engine, named, urls) == "disallow"),
+                    label = paste(name, engine))
+      }
     }
   }
 })
