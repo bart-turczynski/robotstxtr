@@ -748,7 +748,7 @@ These byte-level limits affect the current policy/matcher decision (not future-v
   The v1 evidence records it as `incomplete`, and the ruleset decides what it means: `yandex` with
   `stored_bytes ≥ 512000` → `allow_all` `[documented]` (the file has at least 512,001 bytes, over the
   512,000-byte line; ROBO-arrtietl, ROBO-wjgpdpcv; that holds for a ceiling cut, the only cut a fetch
-  makes: a cut 200 with another `termination_reason` is over the line only when it stored more than
+  makes: a cut 2xx with another `termination_reason` is over the line only when it stored more than
   512,000 bytes, and at 512,000 stays `incomplete_evidence`): a cut 200 takes the same rule and reason as a
   retained body over 512,000 bytes, `yandex_file_over_512000_bytes`, and a cut non-200 2xx takes
   `non_200_allow_all` from §4, as

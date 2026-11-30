@@ -139,11 +139,6 @@ test_that("ROBO-cikvvnrg: the yandex cut matrix", {
       for (status in c(200L, 203L)) {
         info <- paste(reason, size, status)
         want <- sl_cut_matrix_want(reason, size, status)
-        # WRONG at base, fixed in the next commit: ceiling_cut_readable_v1()
-        # lets a deadline cut of a 203 at 512,000 bytes through.
-        if (identical(info, "deadline 512000 203")) {
-          want <- "non_200_allow_all"
-        }
         policy <- sl_resolve(sl_cut_ev(size, reason, status))
         expect_identical(policy$policy_reason, want, info = info)
       }
@@ -157,12 +152,12 @@ test_that("ROBO-cikvvnrg: ceiling_cut_readable_v1() reads the yandex line", {
   expect_false(ceiling_cut_readable_v1(sl_cut_ev(511999L), "yandex"))
   expect_true(ceiling_cut_readable_v1(sl_cut_ev(512001L, "deadline"),
                                       "yandex"))
-  # WRONG at base, fixed in the next commit: a cut at the line that is not
-  # a ceiling cut does not prove the file over it.
-  expect_true(ceiling_cut_readable_v1(sl_cut_ev(512000L, "deadline"),
-                                      "yandex"))
+  # A cut at the line that is not a ceiling cut does not prove the file
+  # over it, nor does one with no termination_reason.
+  expect_false(ceiling_cut_readable_v1(sl_cut_ev(512000L, "deadline"),
+                                       "yandex"))
   ev$termination_reason <- NULL
-  expect_true(ceiling_cut_readable_v1(ev, "yandex"))
+  expect_false(ceiling_cut_readable_v1(ev, "yandex"))
 })
 
 test_that("ROBO-wjgpdpcv: supplied and local bodies keep their rules", {
