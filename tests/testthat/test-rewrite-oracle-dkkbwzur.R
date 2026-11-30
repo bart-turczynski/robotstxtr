@@ -606,3 +606,129 @@ test_that("ROBO-dkkbwzur: the dropped `P$` and `P/` lose `P`'s query URLs", {
     }
   }
 })
+
+# ---------------------------------------------------------------------------
+# 8. The helper's reading of a line (ROBO-mijxlalu). Each control states
+# Google's reading, checked against the google backend
+# (robots_evaluate_text_v1(), which follows src/robots.cc), and fails while
+# the helper reads the line otherwise.
+
+# Google's decision on /x for `token` under `body`.
+mj_google <- function(body, token) {
+  robots_evaluate_text_v1(body, rw_url("/x"), token, "google",
+                          "google")$results$url_decision
+}
+
+# Whether Google starts a group for `token` with `line`: the Disallow below
+# it then applies, where an empty body allows the path.
+mj_group <- function(line, token) {
+  isTRUE(mj_google(ro_lines(line, "Disallow: /x"), token) !=
+           mj_google("", token))
+}
+
+test_that("ROBO-mijxlalu: rw_split() skips a byte-order mark on line 1 only", {
+  for (mark in c("\xef\xbb\xbf", "\xef\xbb", "\xef")) {
+    label <- sprintf("%d mark bytes", nchar(mark, "bytes"))
+    line <- paste0(mark, "User-agent: Bar")
+    expect_identical(mj_google(ro_lines(line, "Disallow: /x"), "Bar"),
+                     "disallow", label = label)
+    s <- rw_split(line)
+    expect_identical(s$key, "User-agent", label = label)
+    expect_identical(s$value, "Bar", label = label)
+    # The mark stays in head, which is a byte prefix of the line.
+    expect_identical(s$head, paste0(mark, "User-agent: "), label = label)
+    # A mark is skipped on line 1 only: later, it is read as written.
+    later <- rw_split(c("Disallow: /a", line), first = FALSE)
+    expect_false(rw_is_agent(later$key[[2L]]), label = label)
+    expect_false(rw_is_agent(rw_split(line, first = FALSE)$key),
+                 label = label)
+  }
+})
+
+test_that("ROBO-mijxlalu: rw_split() trims VT and FF as Google does", {
+  expect_identical(rw_split("\vUser-agent: Bar")$key, "User-agent")
+  expect_true(mj_group("\vUser-agent: Bar", "Bar"))
+  expect_identical(rw_split("Disallow\f: /x")$key, "Disallow")
+  expect_identical(rw_split("Disallow: /x\v")$value, "/x")
+  # A leading VT is outside the two runs: Google keys Disallow.
+  expect_identical(rw_split("\v Disallow /x")$key, "Disallow")
+  expect_identical(rw_split("\v Disallow /x")$value, "/x")
+  expect_identical(mj_google(ro_lines("User-agent: Bar", "\v Disallow /x"),
+                             "Bar"), "disallow")
+})
+
+test_that("ROBO-mijxlalu: rw_agent_like() finds the group starts Google finds", {
+  cases <- list(
+    c("User agent X", "X"), c("user agent ", "Bar"),
+    c("User-agent # x:y", "Bar"), c("User-agentFoo Bar", "Bar"),
+    c("User-agent: x", "x"), c("Useragent: x", "x"),
+    c("\vUser-agent: Bar", "Bar"), c("User agent: Bar", "Bar")
+  )
+  for (cs in cases) {
+    line <- cs[[1L]]
+    google <- mj_group(line, cs[[2L]])
+    expect_identical(rw_agent_like(line), google, label = line)
+    expect_identical(rw_is_agent(rw_split(line)$key), google, label = line)
+  }
+})
+
+test_that("ROBO-mijxlalu: lc_rewrite() reads the key before a comment's colon", {
+  # The colon in the comment is no separator: the escape is the rule's.
+  body <- lc_body("Disallow /a%3cb # x:y")
+  expect_identical(lc_rewrite(body, 2L), lc_body("Disallow /a%3CB # x:y"))
+  expect_gt(nrow(ro_rows(body, lc_code)), 0L)
+})
+
+test_that("ROBO-mijxlalu: an escape behind a comment's colon is compared", {
+  body <- lc_body("Disallow /a%3cb # x:y")
+  bad <- rewrite_oracle(body, function(b) lc_rewrite(b, 2L),
+                        expect_change = lc_change("%3c"))
+  expect_identical(nrow(bad), 0L)
+  changed <- attr(bad, "changed")
+  expect_identical(unique(changed$engine), "yandex")
+})
+
+test_that("ROBO-mijxlalu: ps_rewrite() reads the key before a comment's colon", {
+  body <- "User-agent: *\nDisallow /feed # x:y\nDisallow: /feeds\n"
+  advice <- data.frame(line = 2L, value = "/feed")
+  expect_identical(ps_rewrite(body, advice),
+                   paste0("User-agent: *\nDisallow: /feed$\n",
+                          "Disallow: /feed/\nDisallow: /feeds\n"))
+})
+
+test_that("ROBO-mijxlalu: both bodies of a comparison share one free name", {
+  body <- ro_lines("User-agent: bingbot", "Disallow: /x")
+  after <- ro_lines("User-agent: Renamedbot", "Disallow: /y", "",
+                    "User-agent: bingbot", "Allow: /x")
+  free <- rw_free_name(c(body, after))
+  expect_identical(free, "Renamedbotx")
+  expect_identical(rw_rename(body, "Foo", "bingbot", free),
+                   ro_lines("User-agent: Renamedbotx", "Disallow: /x"))
+  expect_identical(rw_rename(after, "Foo", "bingbot", free),
+                   ro_lines("User-agent: Renamedbot", "Disallow: /y", "",
+                            "User-agent: Renamedbotx", "Allow: /x"))
+})
+
+test_that("ROBO-mijxlalu: rw_drop() with no bytes to drop keeps the text", {
+  expect_identical(rw_drop("abc", 0L), "abc")
+})
+
+test_that("ROBO-mijxlalu: a mark-led User-agent line names its token", {
+  # Google reads Bar behind the mark (bom_pos), so deleting its Disallow
+  # changes Bar's decision on google; the oracle must compare Bar at all.
+  for (mark in c("\xef\xbb\xbf", "\xef\xbb", "\xef")) {
+    label <- sprintf("%d mark bytes", nchar(mark, "bytes"))
+    body <- paste0(mark, ro_lines("User-agent: Bar", "Disallow: /x"))
+    expect_true("Bar" %in% rw_tokens(body), label = label)
+    bad <- rewrite_oracle(body, ro_replace(body, 2L, character()))
+    expect_true("Bar" %in% bad$token[bad$engine == "google"], label = label)
+  }
+})
+
+test_that("ROBO-mijxlalu: an empty body or a mark alone names no token", {
+  expect_identical(rw_split(character())$key, character())
+  expect_identical(rw_tokens(""), c("Foo", "Unnamedbot"))
+  expect_identical(rw_tokens("\xef\xbb\xbf"), c("Foo", "Unnamedbot"))
+  expect_identical(nrow(rewrite_oracle("", identity)), 0L)
+  expect_identical(nrow(rewrite_oracle("\xef\xbb\xbf", identity)), 0L)
+})
