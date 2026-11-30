@@ -1267,7 +1267,11 @@ validation_unsupported <- c(
 #' `User-agent: __usage_ai-training` group gets no row.
 #'
 #' On a document holding a NUL byte, `wildcard_rules_not_inherited`,
+#' `wildcard_disallows_not_inherited`, `allow_reopens_wildcard_disallow`,
 #' `disallow_tied_by_allow`, `duplicate_rule`,
+#' `user_agent_joined_across_directive`, `user_agent_joined_across_blank`,
+#' `user_agent_repeated_group`, `user_agent_duplicate_in_group`,
+#' `empty_disallow_with_full_block`,
 #' `rule_query_parameter_position`, `rule_query_crawl_not_index`,
 #' `rule_slash_pair`, `rule_slash_split`,
 #' `rule_end_anchor_query`, `rule_query_parameter_valueless`,
@@ -1275,9 +1279,8 @@ validation_unsupported <- c(
 #' `rule_prefix_sibling`,
 #' `user_agent_groups_same_rules` and the AI-training codes follow Google's
 #' reading: the parser and Google's matcher end a line at its
-#' first NUL, while the Bing and Yandex matchers read the NUL as an ordinary
-#' byte, so each such message says it is Google's reading, unless every NUL
-#' sits in a comment. `user_agent_cut` runs too; its message already names
+#' first NUL, so each such message says it is Google's reading, unless every
+#' NUL sits in a comment. `user_agent_cut` runs too; its message already names
 #' Google's matcher.
 #'
 #' The validator adds three info codes for text that may have
@@ -2266,9 +2269,12 @@ validate_document_bytes <- function(bytes, source_id, source_type,
 
   # The group checks read the parser's groups. With a NUL in the file (already
   # a `nul_byte` error) those are Google's groups only: the parser and
-  # Google's matcher end a line at its first NUL (ROBO-pvqrfvol), while the
-  # Bing and Yandex matchers read the NUL as an ordinary byte. So each such
-  # finding names Google's reading (ROBO-xuusttbp).
+  # Google's matcher end a line at its first NUL (ROBO-pvqrfvol, after
+  # Google's robots.cc). So each such finding names Google's reading
+  # (ROBO-xuusttbp), and only that: no source says how Bing or Yandex read
+  # a NUL. The package's Bing backend keeps it as payload, but
+  # design/robotstxtbing-v2-spec.md section 9.1 calls that project
+  # behavior, and inst/yandex-corpus has no NUL case (ROBO-xvbrlqln).
   # A NUL after a line's first `#` sits in a comment every engine ignores,
   # so it changes no group and needs no note.
   nul_active <- vapply(raw_lines[nul_lines], function(line_bytes) {
@@ -2276,8 +2282,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     is.na(hash) || match(as.raw(0x00), line_bytes) < hash
   }, logical(1L))
   nul_reading <- if (any(nul_active)) {
-    paste0(" This is Google's reading, which ends each line at its first ",
-           "NUL; Bing and Yandex read the NUL as an ordinary byte.")
+    " This is Google's reading, which ends each line at its first NUL."
   } else {
     ""
   }
@@ -2582,19 +2587,13 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     found <- query_valueless_diagnostics(
       groups, written = written, skip = which(!is.na(escape_twin))
     )
-    # Bing/Yandex half left out pending ROBO-xvbrlqln.
-    nul_google <- if (nzchar(nul_reading)) {
-      " This is Google's reading, which ends each line at its first NUL."
-    } else {
-      ""
-    }
     if (nrow(found) > 0L) {
       add_chunk(
         found$line, "info", "rule_query_parameter_valueless",
         found$directive,
         vapply(raw_lines[found$line], render_validation_line, "",
                USE.NAMES = FALSE),
-        paste0(found$message, nul_google)
+        paste0(found$message, nul_reading)
       )
     }
     if (!is.null(attr(found, "stopped"))) {
@@ -12143,8 +12142,8 @@ redirect_url_scheme <- function(url) {
   ascii_lower(match[[2L]])
 }
 
-# The ASCII-lowercased idna host and the path of a URL, or NULL when it does
-# not parse to a host.
+# The case-folded idna host (robots_host_fold()) and the path of a URL, or
+# NULL when it does not parse to a host.
 redirect_url_parts <- function(url) {
   if (length(url) != 1L || is.na(url)) {
     return(NULL)
@@ -12163,9 +12162,14 @@ redirect_url_parts <- function(url) {
         !nzchar(path)) {
     path <- "/"
   }
-  # A fully qualified name's root dot is the same host (as ssrfr's
+  # The host is case-folded as robots_origin() folds it (ROBO-lpsmbnmp). A
+  # fully qualified name's root dot is the same host (as ssrfr's
   # normalize_host_name reads it), and get_domain() finds no domain with it.
-  host <- sub("\\.$", "", ascii_lower(host))
+  host <- robots_host_fold(url, host)
+  if (is.na(host)) {
+    return(NULL)
+  }
+  host <- sub("\\.$", "", host)
   if (!nzchar(host)) {
     return(NULL)
   }

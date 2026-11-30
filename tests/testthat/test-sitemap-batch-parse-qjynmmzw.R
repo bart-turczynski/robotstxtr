@@ -97,8 +97,9 @@ test_that("the Sitemap rows of the edge body are pinned", {
       "invalid_sitemap_url@47", "invalid_sitemap_url@48",
       "rule_slash_split@1")
   )
+  # The digest moved with ROBO-xvbrlqln's Google-only NUL sentence.
   expect_identical(seam_digest(d, qj_frame_extra(d)),
-                   "8754119f71af3e5053f190bd9ddbe696")
+                   "64f71b058d5e0286438d36ebf6cd1b50")
 })
 
 test_that("each value keeps its own row in any order and with repeats", {

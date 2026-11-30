@@ -463,8 +463,7 @@ test_that("ROBO-fuhcwaom: a twin cut by a NUL keeps the row", {
   expect_identical(d$line, c(3L, 3L, 2L))
   expect_identical(d$message[[3L]], paste0(
     qp_message("q", "/x?a=1&q="),
-    " This is Google's reading, which ends each line at its first NUL; ",
-    "Bing and Yandex read the NUL as an ordinary byte."
+    " This is Google's reading, which ends each line at its first NUL."
   ))
   text <- rawToChar(body[body != as.raw(0)])
   expect_identical(qp_lines(sub("&q=z", "&q=", text, fixed = TRUE)),
@@ -593,8 +592,7 @@ test_that("ROBO-fuhcwaom: edge inputs", {
   expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", qp_code))
   expect_identical(d$message[[3L]], paste0(
     qp_message("page", "/search?a=1&page="),
-    " This is Google's reading, which ends each line at its first NUL; ",
-    "Bing and Yandex read the NUL as an ordinary byte."
+    " This is Google's reading, which ends each line at its first NUL."
   ))
   # A non-ASCII parameter name is escaped, so it is outside the name class.
   body <- c(charToRaw("User-agent: *\nDisallow: /p?"), as.raw(c(0xc3, 0xa9)),

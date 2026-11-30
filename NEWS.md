@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* `robots_fetch()` and `allowed_by_robots_url()` map a non-ASCII host with UTS #46 before punycode, so `BÜCHER.example` shares `bücher.example`'s robots.txt; new Imports `punycoder` (RFC 3986 §3.2.2) (ROBO-lpsmbnmp).
+* A non-ASCII host that UTS #46 rejects, or that maps to a URL delimiter such as fullwidth `／`, is now invalid input (ROBO-lpsmbnmp).
 * The `bing` and `yandex` backends read an unmarked UTF-8 URL as its bytes under `LC_ALL=C`, as in a UTF-8 locale (ROBO-eaeawkwc).
 * `reader = "claude"` and `"chatgpt"`: a Claude-User or ChatGPT-User row whose deciding group case was never probed has `group_selection_provenance` `"inferred"`, not `"observed"`, with a note (ROBO-wnctbqcu).
 * `robots_evaluate_text_v1()` and `allowed_by_robots_text()` take `robots_txt` as a raw vector too, so a saved body, NUL bytes included, is parsed as when fetched (ROBO-fgapczut).
@@ -194,8 +196,6 @@
 * Unique local IPv6 addresses (`fd00::/8`) are now refused as `private`; they were allowed (ROBO-jbralthm).
 
 * A malformed or zoned IPv6 literal in a redirect `Location` is now refused as `parse`, not `malformed-address`; as an origin it stays `input_invalid` (ROBO-atvfjuuw).
-
-* An ideographic-dot or fullwidth spelling of the metadata host, such as `metadata。google。internal`, is now refused as `parse`, not `cloud-metadata`: its origin is an invalid `xn--` label (ROBO-pvntbjlb).
 
 * GCP's IPv6 metadata endpoint `fd20:ce::254` is now refused as `cloud-metadata` (ROBO-xzbyxipg).
 

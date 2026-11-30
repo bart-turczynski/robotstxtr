@@ -329,9 +329,8 @@ qv_list_message <- function(listed) {
          "same parameter without one: ", listed, ".", qv_why("each rule"))
 }
 
-# Google's half of the shared NUL sentence only: the Bing/Yandex half is
-# left out pending ROBO-xvbrlqln.
-qv_nul <- paste0(" This is Google's reading, which ends each line at its ",
+# This row carries the shared Google-only NUL sentence.
+qv_nul <-paste0(" This is Google's reading, which ends each line at its ",
                  "first NUL.")
 
 test_that("ROBO-aswiwvuu: one info row per group, on its User-agent line", {

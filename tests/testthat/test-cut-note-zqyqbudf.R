@@ -313,8 +313,7 @@ test_that("the sentence comes before the NUL note", {
   expect_identical(d$message, paste0(
     cn_peer_today,
     cn_note(c("`Peer39_Crawler` (line 4)", "`Peer42` (line 7)")),
-    " This is Google's reading, which ends each line at its first NUL; ",
-    "Bing and Yandex read the NUL as an ordinary byte."
+    " This is Google's reading, which ends each line at its first NUL."
   ))
 })
 

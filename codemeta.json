@@ -142,6 +142,19 @@
     },
     "2": {
       "@type": "SoftwareApplication",
+      "identifier": "punycoder",
+      "name": "punycoder",
+      "version": ">= 1.3.0",
+      "provider": {
+        "@id": "https://cran.r-project.org",
+        "@type": "Organization",
+        "name": "Comprehensive R Archive Network (CRAN)",
+        "url": "https://cran.r-project.org"
+      },
+      "sameAs": "https://CRAN.R-project.org/package=punycoder"
+    },
+    "3": {
+      "@type": "SoftwareApplication",
       "identifier": "rurl",
       "name": "rurl",
       "version": ">= 3.0.1",
@@ -153,7 +166,7 @@
       },
       "sameAs": "https://CRAN.R-project.org/package=rurl"
     },
-    "3": {
+    "4": {
       "@type": "SoftwareApplication",
       "identifier": "ssrfr",
       "name": "ssrfr",
