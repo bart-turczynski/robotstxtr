@@ -2486,7 +2486,10 @@ resolve_policy_v1 <- function(evidence, ruleset, policy_table,
   # 512,000 bytes, so at 512,000 it stays incomplete. A fetch makes only
   # ceiling cuts (acquire_final_result()). Every cut short of the line has
   # already returned incomplete_evidence above (ceiling_cut_readable_v1()),
-  # so a cut that reaches here is over it (ROBO-cikvvnrg).
+  # so a cut that reaches here is over it (ROBO-cikvvnrg). That holds
+  # because every producer pairs body_truncated with evidence_status
+  # "incomplete" (source_evidence_status_v1()); hand-built evidence that
+  # marks a cut "usable_body" would skip that gate.
   if (identical(ruleset, "yandex") &&
         identical(policy$policy_action, "use_rules") &&
         yandex_over_line_v1(evidence)) {
