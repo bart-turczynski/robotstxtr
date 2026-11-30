@@ -746,7 +746,8 @@ test_that("ROBO-fuhcwaom: the check is linear in the rules (ROBO-dbvmxcfw)", {
 # only in the last two (ROBO-rmlnkayd): "other" puts every `*&` twin in a
 # second group naming the same n/10 crawlers, which silences every row, and
 # "own" puts rule I's twin in the own group of crawler ((I - 1) mod n/10) + 1,
-# which covers one class of the n/10, so every row stays. "pairs" is another
+# which covers one class of the n/10, so every row stays; "ownall" is "own"
+# with n crawlers, each holding one twin. "pairs" is another
 # shape: n groups `User-agent: AI` holding `/*?q=` and n groups
 # `User-agent: BI` holding its twin `/*&q=`, so n groups share one set of n
 # holders, none naming their crawler, and every row stays.
@@ -759,7 +760,8 @@ qp_crawlers <- function(n, twins = "none") {
              collapse = "")
     ))
   }
-  m <- n %/% 10L
+  m <- if (twins == "ownall") n else n %/% 10L
+  if (twins == "ownall") twins <- "own"
   id <- seq_len(n)
   bots <- paste0("User-agent: Bot", seq_len(m), "\n", collapse = "")
   cand <- if (twins == "starsame") "*?" else "?"
@@ -788,24 +790,31 @@ qp_crawlers <- function(n, twins = "none") {
 # the old guards' 0.5. The small run takes 0.08 to 0.13 s over its 100 calls,
 # above twice the 0.01 s floor; "other" and "own" take 0.4 to 0.6 s under
 # peer load and run 7.0x and 7.3x. Crossing every candidate with every class,
-# as before ROBO-rmlnkayd, ran them 143x and 98x.
+# as before ROBO-rmlnkayd, ran them 143x and 98x. "ownall" and "pairs" take
+# 0.16 s and 0.16 s over 20 calls and run 8.6x and 8.5x; looking up every
+# class of a group whose holders name fewer runs "ownall" 117x, and crossing
+# each candidate group with each holder ran "pairs" 98x.
 test_that("ROBO-jblqcvra: the check is linear in the crawler classes", {
   skip_on_cran()
   small_n <- 300L
-  # "other" and "own" hold the twin in other groups only (ROBO-rmlnkayd).
-  for (twins in c("none", "same", "starsame", "other", "own")) {
+  # "other", "own", "ownall" and "pairs" hold the twin in other groups only
+  # (ROBO-rmlnkayd).
+  shapes <- c("none", "same", "starsame", "other", "own", "ownall", "pairs")
+  for (twins in shapes) {
     small <- qp_parsed_groups(qp_crawlers(small_n, twins))
     large <- qp_parsed_groups(qp_crawlers(8L * small_n, twins))
     expect_identical(
       nrow(query_parameter_position_diagnostics(small)),
-      if (twins %in% c("none", "own")) small_n else 0L
+      if (twins %in% c("none", "own", "ownall", "pairs")) small_n else 0L
     )
-    # 100 calls a run, so the small run clears the timing floor.
+    # 100 calls a run, 20 on the costlier last two, so the small run clears
+    # the timing floor.
+    calls <- if (twins %in% c("ownall", "pairs")) 20L else 100L
     expect_linear_time(
-      function() for (i in seq_len(100L)) {
+      function() for (i in seq_len(calls)) {
         query_parameter_position_diagnostics(small)
       },
-      function() for (i in seq_len(100L)) {
+      function() for (i in seq_len(calls)) {
         query_parameter_position_diagnostics(large)
       },
       label = sprintf("the crawler shape, twins %s", twins), ratio = 8

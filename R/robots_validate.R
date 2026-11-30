@@ -6449,12 +6449,15 @@ query_parameter_kept <- function(groups, at, nul_cut = integer()) {
 # `held_key` the usable rules that are some candidate's twin and their keys,
 # `expand` the uncut expander. Candidates sharing their group and their set
 # of twin-holding groups share the answer, so it is worked out once per such
-# key (ROBO-rmlnkayd), and at the cost of the smaller side: a holder naming
-# every class of the group settles the key at the group's class count, and
-# otherwise the classes are counted either from the group's side (each class
-# against each holder) or from the holders' (each holder's classes against
-# the group), whichever crosses fewer. Crossing every candidate with every
-# class was quadratic on one group naming many crawlers.
+# key (ROBO-rmlnkayd). Each distinct holder set lists the classes its groups
+# name, once; a key whose set names fewer classes than its group is not
+# covered, and any other key looks up each class of its group in its set.
+# The cost, past the expander, is the classes of the distinct holder sets,
+# summed over the holders of each, plus the classes of the groups of the
+# keys looked up. So it is linear when candidates share their holders, or
+# when each one's holders name fewer classes than its group; but many
+# distinct holder sets, each holding a group naming many crawlers, cost
+# their product.
 query_parameter_twin_cover <- function(rules, held, held_key, expand, group,
                                        form_sa, form_a) {
   # The distinct twin forms, and the groups holding each.
@@ -6474,59 +6477,36 @@ query_parameter_twin_cover <- function(rules, held, held_key, expand, group,
   holders <- split(h[o], factor(s[o], seq_along(first)))
   holder_set <- vapply(holders, paste, "", collapse = " ")
   set <- match(holder_set, unique(holder_set))[spec]
-  # One key per distinct (group, holder set); `pk` and `ph` list each key's
-  # holders, contiguous per key.
+  # Each distinct holder set once: `sh` its id, `hh` its holder groups.
+  lead_set <- match(seq_len(max(set)), set)
+  hs <- holders[spec[lead_set]]
+  sh <- rep(seq_along(hs), lengths(hs))
+  hh <- unlist(hs, use.names = FALSE)
+  # One key per distinct (group, holder set).
   key_of <- paste(group, set)
   key <- match(key_of, unique(key_of))
   lead <- !duplicated(key_of)
   kg <- group[lead]
-  kh <- holders[spec[lead]]
-  nh <- lengths(kh)
-  pk <- rep(seq_along(kg), nh)
-  ph <- unlist(kh, use.names = FALSE)
-  # Which (group, class) pairs exist, and each group's class count.
-  used <- unique(c(kg, ph))
+  ks <- set[lead]
+  # The classes each group names, expanded once per distinct group.
+  used <- unique(c(kg, hh))
   rows <- expand(used)
-  named <- paste(used[rows$owner], rows$class)
   size <- tabulate(rows$owner, length(used))
-  size_of <- function(g) size[match(g, used)]
-  covered <- size_of(kg) == 0L
-  # A holder naming every class of the group, tested once per distinct
-  # (group, holder) pair, and only when the holder names as many classes.
-  pair <- paste(kg[pk], ph)
-  lone <- !duplicated(pair)
-  ug <- kg[pk][lone]
-  uh <- ph[lone]
-  try <- which(size_of(ug) <= size_of(uh))
-  gr <- expand(ug[try])
-  inside <- paste(uh[try][gr$owner], gr$class) %in% named
-  whole <- try[tabulate(gr$owner[inside], length(try)) ==
-                 size_of(ug[try])]
-  covered[pk[pair %in% pair[lone][whole]]] <- TRUE
-  # The rest count their covered classes from the cheaper side.
-  open <- which(!covered)
-  from_group <- as.numeric(size_of(kg)) * nh
-  from_holders <- as.vector(rowsum(as.numeric(size_of(ph)), pk))
-  by_group <- open[from_group[open] < from_holders[open]]
-  by_holders <- open[from_group[open] >= from_holders[open]]
-  # Each holder's classes against the group: the distinct classes found.
-  at <- which(pk %in% by_holders)
-  hr <- expand(ph[at])
-  k <- pk[at][hr$owner]
-  hit <- paste(kg[k], hr$class) %in% named
-  seen <- !duplicated(paste(k[hit], hr$class[hit]))
-  found <- tabulate(k[hit][seen], length(kg))
-  covered[by_holders] <- found[by_holders] == size_of(kg[by_holders])
-  # Each class of the group against each holder of the key.
-  gr <- expand(kg[by_group])
-  k <- by_group[gr$owner]
-  offset <- c(0L, cumsum(nh))[k]
-  row <- rep(seq_along(k), nh[k])
-  hold <- ph[offset[row] + sequence(nh[k])]
-  met <- paste(hold, gr$class[row]) %in% named
-  ok <- tabulate(row[met], length(k)) > 0L
-  covered[by_group] <- tabulate(gr$owner[ok], length(by_group)) ==
-    size_of(kg[by_group])
+  class_of <- split(rows$class, factor(rows$owner, seq_along(used)))
+  # The distinct (set, class) pairs: a class some holder of the set names.
+  ug <- match(hh, used)
+  sc <- unique(paste(rep(sh, size[ug]),
+                     unlist(class_of[ug], use.names = FALSE)))
+  set_size <- tabulate(as.integer(sub(" .*", "", sc)), length(hs))
+  # A set naming fewer classes than the group cannot cover them all, so
+  # only the other keys look up each class of their group in their set.
+  kn <- size[match(kg, used)]
+  look <- which(kn <= set_size[ks])
+  gi <- match(kg[look], used)
+  k <- rep(seq_along(look), size[gi])
+  met <- paste(ks[look][k], unlist(class_of[gi], use.names = FALSE)) %in% sc
+  covered <- logical(length(kg))
+  covered[look] <- tabulate(k[met], length(look)) == kn[look]
   covered[key]
 }
 
