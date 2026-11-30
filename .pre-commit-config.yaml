@@ -53,8 +53,10 @@ repos:
   # vignettes, README and NEWS, but not code, comments, string literals or
   # tooling. This covers those for British spellings. Skipped: fleet-ci's
   # vendored gate (.fleet-ci/), generated man/, the tracker snapshot, the
-  # byte-pinned conformance corpora, and vendored upstream code (src/vendor/,
-  # and the four Google matcher files inst/PROVENANCE lists). SEOR-xtmnpmae.
+  # byte-pinned conformance corpora, vendored upstream code (src/vendor/,
+  # and the four Google matcher files inst/PROVENANCE lists), and the verbatim
+  # copy of robotstxt-cpp-bing's spec (design/robotstxtbing-v2-spec.md,
+  # ROBO-wlhiavfz). SEOR-xtmnpmae.
   - repo: https://github.com/codespell-project/codespell
     rev: v2.4.3
     hooks:
@@ -69,6 +71,7 @@ repos:
             \.fleet-ci/|
             man/|
             design/tracker-snapshot\.md$|
+            design/robotstxtbing-v2-spec\.md$|
             inst/(bing|yandex)-corpus/|
             src/vendor/|
             src/(reporting_)?robots\.(cc|h)$|
