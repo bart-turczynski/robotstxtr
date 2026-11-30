@@ -1361,8 +1361,9 @@ robots_validate_text <- function(robots_txt, source_id = "supplied") {
 #' `rule_render_resource_blocked` and `rule_prefix_sibling`) with no limit.
 #' Where [robots_validate_text()] gives a `rule_check_stopped` row, this
 #' function gives no such row and reads every candidate, so it gives the
-#' rows the limit skipped. Below the limit both give the same result, and
-#' every other row, the map and the document row are the same.
+#' rows the limit skipped. Below the limit both give the same result. Above it,
+#' the other checks' rows and the map are the same, and the document row's
+#' `diagnostic_count` counts the rows each function gives.
 #'
 #' The checks are linear in the file only because of the limit. With no
 #' limit, a check can take much longer than linear time on files with many
@@ -1371,10 +1372,11 @@ robots_validate_text <- function(robots_txt, source_id = "supplied") {
 #' whose `rule_check_stopped` row you want answered, and expect a long run.
 #'
 #' For a fetched file, pass its stored body:
-#' `robots_validate_full(robots_body(fetch, raw = TRUE))`. A body
-#' [robots_fetch()] cut at `max_bytes` is then read as complete text: its
-#' partial last line is read as a line, and the checks
-#' [robots_validate_url()] skips on a cut body are run. To read the whole
+#' `robots_validate_full(fetch$robots$body[[1]])` for a [robots_fetch()] result
+#' `fetch`, or `robots_validate_full(robots_body(decisions, raw = TRUE))` for an
+#' [allowed_by_robots_url()] result `decisions`. A body cut at `max_bytes` is
+#' then read as complete text: its partial last line is read as a line, and the
+#' checks [robots_validate_url()] skips on a cut body are run. To read the whole
 #' file, fetch it again with a larger `max_bytes`.
 #'
 #' @inheritParams robots_validate_text
@@ -1394,10 +1396,8 @@ robots_validate_text <- function(robots_txt, source_id = "supplied") {
 #' codes <- c("rule_end_anchor_query", "rule_check_stopped")
 #' fast <- robots_validate_text(body)$diagnostics
 #' fast[fast$code %in% codes, "code"]
-#' \donttest{
 #' full <- robots_validate_full(body)$diagnostics
 #' full[full$code %in% codes, "code"]
-#' }
 #'
 #' @seealso [robots_validate_text()], which keeps the limit, and
 #'   [robots_body()] for a fetched body.

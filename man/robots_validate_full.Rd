@@ -24,8 +24,9 @@ of work (\code{rule_slash_pair}, \code{rule_slash_split}, \code{rule_end_anchor_
 \code{rule_render_resource_blocked} and \code{rule_prefix_sibling}) with no limit.
 Where \code{\link[=robots_validate_text]{robots_validate_text()}} gives a \code{rule_check_stopped} row, this
 function gives no such row and reads every candidate, so it gives the
-rows the limit skipped. Below the limit both give the same result, and
-every other row, the map and the document row are the same.
+rows the limit skipped. Below the limit both give the same result. Above it,
+the other checks' rows and the map are the same, and the document row's
+\code{diagnostic_count} counts the rows each function gives.
 }
 \details{
 The checks are linear in the file only because of the limit. With no
@@ -35,10 +36,11 @@ crawlers which each also have a group of their own. Use it on a file
 whose \code{rule_check_stopped} row you want answered, and expect a long run.
 
 For a fetched file, pass its stored body:
-\code{robots_validate_full(robots_body(fetch, raw = TRUE))}. A body
-\code{\link[=robots_fetch]{robots_fetch()}} cut at \code{max_bytes} is then read as complete text: its
-partial last line is read as a line, and the checks
-\code{\link[=robots_validate_url]{robots_validate_url()}} skips on a cut body are run. To read the whole
+\code{robots_validate_full(fetch$robots$body[[1]])} for a \code{\link[=robots_fetch]{robots_fetch()}} result
+\code{fetch}, or \code{robots_validate_full(robots_body(decisions, raw = TRUE))} for an
+\code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} result \code{decisions}. A body cut at \code{max_bytes} is
+then read as complete text: its partial last line is read as a line, and the
+checks \code{\link[=robots_validate_url]{robots_validate_url()}} skips on a cut body are run. To read the whole
 file, fetch it again with a larger \code{max_bytes}.
 }
 \examples{
@@ -53,10 +55,8 @@ body <- paste0(
 codes <- c("rule_end_anchor_query", "rule_check_stopped")
 fast <- robots_validate_text(body)$diagnostics
 fast[fast$code \%in\% codes, "code"]
-\donttest{
 full <- robots_validate_full(body)$diagnostics
 full[full$code \%in\% codes, "code"]
-}
 
 }
 \seealso{

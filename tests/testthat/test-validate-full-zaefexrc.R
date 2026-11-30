@@ -169,6 +169,17 @@ test_that("ROBO-zaefexrc: below the budget the two functions agree", {
   expect_false(any(vf_codes %in% d$code))
 })
 
+test_that("ROBO-zaefexrc: a robots_fetch() body validates in full", {
+  body <- "User-agent: *\nDisallow: /private\n"
+  local_fake_ssrfr(function(req) {
+    fake_response(status_code = 200L, url = req$url, body = charToRaw(body))
+  })
+  fetch <- robots_fetch("http://a/x")
+  out <- robots_validate_full(fetch$robots$body[[1]])
+  expect_s3_class(out, "robots_validations")
+  expect_identical(out, robots_validate_full(body))
+})
+
 test_that("ROBO-zaefexrc: the full function rejects what the text one does", {
   for (bad in list(NA_character_, "", c("a", "b"), 1L)) {
     expect_identical(
@@ -204,6 +215,7 @@ test_that("ROBO-zaefexrc: every stop row names robots_validate_full()", {
   for (kind in names(vf_codes)) {
     d <- robots_validate_text(vf_bodies[[kind]])$diagnostics
     stop <- d$message[d$code == "rule_check_stopped"]
+    expect_gt(length(stop), 0L, label = kind)
     expect_true(all(endsWith(
       stop, "Run robots_validate_full() to check them all."
     )), label = kind)
