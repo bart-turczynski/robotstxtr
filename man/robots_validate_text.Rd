@@ -1066,8 +1066,8 @@ text before it (\verb{/search&page=} misses \verb{/search?a=1&page=1} on all thr
 matchers), so it is no twin and the row stays. Nor is a rule that gets
 \code{rule_cut_by_nul}: the NUL cuts it on Google's reading only, and the
 rule the package's Bing and Yandex matchers read still misses the URL.
-The message says only
-what the rule may miss, with its example, and suggests no rewrite.
+The message says only what the rule may miss, with its example, and
+suggests no rewrite.
 Groups merge here on the whole User-agent value, folded to ASCII lower
 case, so a twin only Google's cut merge supplies keeps the row, and \code{*}
 and named crawlers are kept apart. A group no crawler reads, as under an

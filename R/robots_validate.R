@@ -1057,8 +1057,8 @@ validation_unsupported <- c(
 #' matchers), so it is no twin and the row stays. Nor is a rule that gets
 #' `rule_cut_by_nul`: the NUL cuts it on Google's reading only, and the
 #' rule the package's Bing and Yandex matchers read still misses the URL.
-#' The message says only
-#' what the rule may miss, with its example, and suggests no rewrite.
+#' The message says only what the rule may miss, with its example, and
+#' suggests no rewrite.
 #' Groups merge here on the whole User-agent value, folded to ASCII lower
 #' case, so a twin only Google's cut merge supplies keeps the row, and `*`
 #' and named crawlers are kept apart. A group no crawler reads, as under an
@@ -6408,8 +6408,8 @@ query_parameter_candidates <- function(rules, skip) {
 # text before it (`/search&page=` misses `/search?a=1&page=1`), so it is
 # no twin, and nor is a line in `nul_cut`: a NUL cut its value on Google's
 # reading only, so the package's Bing and Yandex matchers read another
-# rule. A group naming no
-# class has no crawler that reads the rule, so it gets no row.
+# rule. A group naming no class has no crawler that reads the rule, so it
+# gets no row.
 query_parameter_kept <- function(groups, at, nul_cut = integer()) {
   rules <- groups$rules
   if (length(at) == 0L) {
@@ -10517,10 +10517,9 @@ rule_lowercase_escape_message <- function(escapes) {
 # (ROBO-nvzzjubl). Only the same group: another group may name other
 # crawlers. Both lines must be patterns led by `/` or `*` and hold no NUL
 # (the package's Bing matcher reads a NUL as a byte, so a cut value is no
-# twin there), and the
-# twin must spell each escape in upper case, not as a raw byte (`/é` is not
-# the twin of `/%C3%a9`). `raw_lines` and `nul_counts` are by line. An
-# integer vector as long as `escapes`.
+# twin there), and the twin must spell each escape in upper case, not as a
+# raw byte (`/é` is not the twin of `/%C3%a9`). `raw_lines` and
+# `nul_counts` are by line. An integer vector as long as `escapes`.
 rule_lowercase_escape_twins <- function(rules, escapes, raw_lines,
                                         nul_counts) {
   twin <- rep(NA_integer_, length(escapes))
