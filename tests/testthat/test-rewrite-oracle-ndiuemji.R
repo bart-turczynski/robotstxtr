@@ -512,6 +512,63 @@ test_that("ROBO-ndiuemji: a line Bing reads as malformed is untested there", {
   ), fixed = TRUE)
 })
 
+# Two lines between, the first a no-colon line Bing reads as malformed and
+# Yandex as untested, the second one Bing alone does not read as a directive
+# (`garbage` is no directive to Google): each engine's untested line is named.
+test_that("ROBO-ndiuemji: distinct untested lines on Bing and Yandex", {
+  body <- nd_lines("User-agent: A", "garbage", "Foo bar", "User-agent: B",
+                   "Disallow: /x")
+  expect_match(nd_rows(body, dr_code)$message, paste0(
+    "Bing's reading of line 3 and Yandex's of line 2 are untested, so ",
+    "either may give these rules to A."
+  ), fixed = TRUE)
+})
+
+# An empty `Disallow:` beside a full block (ROBO-ndiuemji, review M1). The
+# earlier crawler, or `*`, also heads another group that holds
+# `Disallow: /`. Yandex reads the inserted empty `Disallow:` as allowing every
+# path and ties it with the full block (empty_disallow_with_full_block), so
+# the empty-Disallow branch lifts that crawler's full block on yandex.
+# WRONG BEHAVIOR, pinned as it stands: the branch is still offered.
+dr_full_block <- list(
+  named = nd_lines("User-agent: foo", "Crawl-delay: 5", "User-agent: bar",
+                   "Disallow: /x", "User-agent: foo", "Disallow: /"),
+  star = nd_lines("User-agent: *", sitemap, "User-agent: bar",
+                  "Disallow: /x", "User-agent: *", "Disallow: /")
+)
+
+test_that("ROBO-ndiuemji: an empty Disallow lifts a full block on Yandex", {
+  for (name in names(dr_full_block)) {
+    body <- dr_full_block[[name]]
+    msg <- nd_rows(body, dr_code)$message
+    expect_length(msg, 1L)
+    expect_match(msg, "with an empty `Disallow:` line", fixed = TRUE,
+                 label = name)
+    found <- rewrite_oracle(body, function(b) dr_empty(b, msg),
+                            expect_change = nd_only(dr_gainers(body, msg),
+                                                    "google"))
+    expect_identical(unique(found$engine), "yandex", label = name)
+    expect_identical(unique(found$after), "allow", label = name)
+  }
+})
+
+# A colon-less file-level line between (review m1): the move-out advice says
+# "so Bing reads one group too", though Bing's reading of the line is
+# untested and the bing backend reads one group already.
+# WRONG BEHAVIOR, pinned as it stands.
+test_that("ROBO-ndiuemji: moving an untested line claims a Bing split", {
+  body <- nd_lines("User-agent: *", "Sitemap /s.xml", "User-agent: Bar",
+                   "Disallow: /x")
+  msg <- nd_rows(body, dr_code)$message
+  expect_match(msg, "Bing's and Yandex's readings of line 2 are untested",
+               fixed = TRUE)
+  expect_match(msg, paste("move line 2 out from between the `User-agent`",
+                          "lines, so Bing reads one group too."),
+               fixed = TRUE)
+  found <- rewrite_oracle(body, dr_move(body, msg), engines = "bing")
+  expect_identical(nrow(nd_changed(found)), 0L)
+})
+
 # ---------------------------------------------------------------------------
 # 3. ai_training_token_stacked: "Give the policy token a separate group,
 # after a group that ends in an Allow or Disallow line." The token line
@@ -620,6 +677,40 @@ test_that("ROBO-ndiuemji: a stacked token's line Bing reads as malformed", {
     "Bing's parser ends the group by line 3 (its reading of line 2 is ",
     "untested), and Yandex's by line 3"
   ), fixed = TRUE)
+})
+
+# The branches of ai_training_stacked_engines() that name Bing's lines
+# (review M2). A Sitemap first, then a no-colon line: Bing ends the group at
+# the Sitemap, so the later line's reading is not named for Bing. Two
+# untested lines, Bing's and Yandex's distinct: each is named.
+test_that("ROBO-ndiuemji: a stacked token's Bing end and untested lines", {
+  body <- nd_lines("User-agent: GPTBot", sitemap, "Foo bar",
+                   "User-agent: __usage_ai-training", "Disallow: /x")
+  expect_match(nd_rows(body, ai_code)$message, paste(
+    "Bing's parser ends the group at the directive line between the two,",
+    "and Yandex's at line 2."
+  ), fixed = TRUE)
+  body <- nd_lines("User-agent: A", "garbage", "Foo bar",
+                   "User-agent: __usage_ai-training", "Disallow: /x")
+  expect_match(nd_rows(body, ai_code)$message,
+               "Bing's reading of line 3 and Yandex's of line 2 are untested.",
+               fixed = TRUE)
+})
+
+# A Google-accepted User-agent typo between `*` and the token (review m2):
+# Bing reads `Useragent:` as an unknown field, which ends a stacked run
+# (design/robotstxtbing-v2-spec.md section 9.2, rule 2a), and the bing
+# backend gives `*` no rules. WRONG BEHAVIOR, pinned as it stands: the
+# message says Bing joins them.
+test_that("ROBO-ndiuemji: a User-agent typo between `*` and the token", {
+  body <- nd_lines("User-agent: *", "Useragent: X",
+                   "User-agent: __usage_ai-training", "Disallow: /")
+  expect_match(nd_rows(body, ai_code)$message, paste(
+    "Bing's parser joins them too, and Yandex's ends the group at line 2."
+  ), fixed = TRUE)
+  url <- "https://example.com/x"
+  expect_identical(nd_read(body, "google", "OtherBot", url), "disallow")
+  expect_identical(nd_read(body, "bing", "OtherBot", url), "allow")
 })
 
 # ---------------------------------------------------------------------------
