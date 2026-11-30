@@ -7184,16 +7184,24 @@ witness_pair_readings <- function(groups, at, short, long, decides,
 # merges (merge_differs()): elsewhere each class holds the same groups on
 # both, so the bodies and decisions are the same, and the whole-value
 # reading stands for both. The whole-value reading gets the share of
-# `budget` its candidates make of all the candidates both read, and
-# Google's what it leaves, so neither merge starves the other.
+# `budget` its candidates make of all the candidates both read (`split`
+# "count"), or its planned work of both merges' (`split` "cost",
+# slash_read_plan(); the reopen check's, ROBO-hrlvneaw), and Google's
+# what it leaves, so neither merge starves the other.
 witness_pair_shared <- function(groups, at, short, long, decides, written,
-                                budget, differ, group) {
+                                budget, differ, group, split = "count") {
   if (is.null(group)) {
     group <- groups$rules$group[at]
   }
   n <- length(at)
   redo <- which(merge_differs(groups, group))
-  share <- if (n == 0L) budget else budget * n / (n + length(redo))
+  share <- if (n == 0L) {
+    budget
+  } else if (split == "cost") {
+    budget * witness_pair_cost_share(groups, group, redo)
+  } else {
+    budget * n / (n + length(redo))
+  }
   whole <- witness_pair_reading(groups, at, groups$agents$uncut, short, long,
                                 decides, written, share, differ, group)
   out <- list(line = whole$line, ok = whole$ok, checked = whole$read,
@@ -7214,6 +7222,22 @@ witness_pair_shared <- function(groups, at, short, long, decides, written,
     out$checked <- min(out$checked, redo[[google$read + 1L]] - 1L)
   }
   out
+}
+
+# The whole-value reading's share of witness_pair_shared()'s budget by
+# planned work: its (candidate, class) rows and class rules for every
+# candidate (groups `group`), over those and Google's for the candidates
+# `redo` (slash_read_plan()'s `total`, counted from the (group, class)
+# pairs, nothing built). 1 when neither plans any work.
+witness_pair_cost_share <- function(groups, group, redo) {
+  live <- groups$rules$group[!groups$rules$empty]
+  plan <- function(key, cand) {
+    slash_read_plan(validation_token_expander(groups, key), cand, live,
+                    0)$total
+  }
+  whole <- plan(groups$agents$uncut, group)
+  google <- plan(groups$agents$key, group[redo])
+  if (whole + google == 0) 1 else whole / (whole + google)
 }
 
 # For each of the groups `group`, whether its crawler classes hold other
@@ -7350,8 +7374,10 @@ witness_pair_verdict <- function(out, read, body, line, cand_line, o,
 }
 
 # How many candidates (their groups `cand_group`, in line order) one
-# reading takes within `budget`, as list(n, spent, held). A candidate costs
-# its (candidate, class) rows, and a class costs, once, the live rules
+# reading takes within `budget`, as list(n, spent, total, held), `total`
+# what every candidate would cost (at `budget` 0, nothing is built). A
+# candidate costs its (candidate, class) rows, and a class costs, once, the
+# live rules
 # (their groups `live_group`) it holds, when the first candidate that needs
 # it is taken: a group naming many crawlers repeats its rules in each of
 # their classes. `held` gives the (rule, class) pairs of the classes taken,
@@ -7381,6 +7407,7 @@ slash_read_plan <- function(expand, cand_group, live_group, budget) {
                     factor(pairs$owner[taken], seq_along(wanted)))
   classes <- by_group[match(live_group, wanted)]
   list(n = n, spent = if (n == 0L) 0 else cost[[n]],
+       total = if (length(cost) == 0L) 0 else cost[[length(cost)]],
        held = list(owner = rep(seq_along(live_group), lengths(classes)),
                    class = unlist(classes, use.names = FALSE)))
 }
@@ -8190,7 +8217,8 @@ allow_reopens_diagnostics <- function(groups, written = NULL, budget = NULL,
     budget <- slash_budget(rules, allows)
   }
   lists <- reopen_lists(groups, allows, reopen_controls(rules), filter)
-  state <- reopen_rounds(groups, shape, allows, lists, written, budget, chunk)
+  state <- reopen_rounds(groups, shape, allows, lists, written, budget, chunk,
+                         reopen_prunes(groups))
   # Allows count as checked in line order up to the first one whose pairs
   # did not finish. The rounds read Allows out of line order, so a later
   # Allow can prove before an earlier one runs out of budget; a row past
@@ -8204,16 +8232,36 @@ allow_reopens_diagnostics <- function(groups, written = NULL, budget = NULL,
   out
 }
 
+# Whether the readings leave out first the rules their paths cannot match
+# (reopen_prune()): only where that can merge crawler classes, so where
+# some group with a live rule names more than one class, or the two
+# merges differ. Elsewhere each rule sits in one class, which the plan
+# charges once, and the reading is as before (ROBO-hrlvneaw).
+reopen_prunes <- function(groups) {
+  agents <- groups$agents
+  if (any(agents$uncut != agents$key)) {
+    return(TRUE)
+  }
+  rules <- groups$rules
+  live <- unique(rules$group[!rules$empty])
+  pairs <- validation_token_expander(groups, agents$uncut)(live)
+  anyDuplicated(pairs$owner) > 0L
+}
+
 # The Disallows each Allow may pair with, gathered lazily: `key`, per
 # Allow, its set of crawler classes on the whole-value merge
-# (reopen_near()), `gather(i)`, the positions in `controls` (in line
-# order) of the Disallows the classes of Allow `i` hold, with the work
-# that took, and the sizes the length filter compares. A pair's Disallow
-# shares a crawler class with its Allow on the whole-value merge: the row
-# speaks for those crawlers, and a control from another crawler's Disallow
-# would say nothing about theirs. Each set of classes is gathered once, at
-# one unit per group and Disallow gathered, so the work never grows with
-# Allows times Disallows. With no control, nothing is built.
+# (reopen_near()), `gather(i)`, the Disallows the classes of Allow `i`
+# hold, in line order, and the sizes the length filter compares. A pair's
+# Disallow shares a crawler class with its Allow on the whole-value merge:
+# the row speaks for those crawlers, and a control from another crawler's
+# Disallow would say nothing about theirs. A group's rules are contiguous,
+# so its controls are one run of `controls`, and a list is held as the
+# runs of its groups (reopen_list_at()): `start` and `len` per group, in
+# line order, `group` naming them, and `n` entries in all. Each set of
+# classes is gathered once, at one unit per group; a group's Disallows
+# cost one unit each, once per file however many sets of classes share
+# the group (reopen_round_take()), so the work never grows with Allows
+# times Disallows (ROBO-hrlvneaw). With no control, nothing is built.
 reopen_lists <- function(groups, allows, controls, filter = TRUE) {
   d <- controls$at
   rules <- groups$rules
@@ -8224,34 +8272,48 @@ reopen_lists <- function(groups, allows, controls, filter = TRUE) {
     return(out)
   }
   near <- reopen_near(groups, rules$group[c(allows, d)])
-  by_group <- split(seq_along(d), rules$group[d])
+  run_group <- unique(rules$group[d])
+  run_start <- match(run_group, rules$group[d])
+  run_len <- tabulate(match(rules$group[d], run_group), length(run_group))
   out$key <- near$key(rules$group[allows])
   out$gather <- function(i) {
     near_groups <- near$groups(rules$group[allows[[i]]])
-    pos <- as.integer(unlist(by_group[as.character(near_groups)],
-                             use.names = FALSE))
-    list(pos = sort(pos), spent = length(near_groups) + length(pos))
+    k <- which(run_group %in% near_groups)
+    list(start = run_start[k], len = run_len[k],
+         group = as.character(run_group[k]), n = sum(run_len[k]),
+         spent = length(near_groups))
   }
   out
 }
 
-# The next pairs of Allow `i` from its list `pos` past `cursor`, at most
-# `want`, as list(idx, cursor, spent): the places in `pos` taken, the new
-# cursor and the entries passed. A perf filter only: Google ranks matching
-# rules by pattern length and an Allow wins a tie, and a Disallow matches
-# the witness as it matches the control, a prefix of it, so an Allow
-# shorter than a Disallow its crawlers have can never decide the witness;
-# such a Disallow is passed over. At most four entries per pair wanted,
-# and `limit`, are passed in one call, and each entry passed counts as
-# work.
+# The places in `controls` of entries `idx` (ascending) of a list that
+# reopen_lists() gathered: each entry falls in one group's run.
+reopen_list_at <- function(list, idx) {
+  if (length(idx) == 0L) {
+    return(integer())
+  }
+  ends <- cumsum(list$len)
+  run <- findInterval(idx - 1L, c(0L, ends))
+  list$start[run] + idx - 1L - c(0L, ends)[run]
+}
+
+# The next pairs of Allow `i` from its list `pos` (reopen_lists()) past
+# `cursor`, at most `want`, as list(idx, cursor, spent): the entries of
+# `pos` taken, the new cursor and the entries passed. A perf filter only:
+# Google ranks matching rules by pattern length and an Allow wins a tie,
+# and a Disallow matches the witness as it matches the control, a prefix
+# of it, so an Allow shorter than a Disallow its crawlers have can never
+# decide the witness; such a Disallow is passed over. At most four entries
+# per pair wanted, and `limit`, are passed in one call, and each entry
+# passed counts as work.
 reopen_take <- function(lists, i, pos, cursor, want, limit = Inf) {
-  rest <- min(length(pos) - cursor, limit)
+  rest <- min(pos$n - cursor, limit)
   if (!lists$filter) {
     n <- min(rest, want)
     return(list(idx = cursor + seq_len(n), cursor = cursor + n, spent = n))
   }
   idx <- cursor + seq_len(min(rest, 4 * want))
-  ok <- idx[lists$size[pos[idx]] <= lists$a_size[[i]]]
+  ok <- idx[lists$size[reopen_list_at(pos, idx)] <= lists$a_size[[i]]]
   if (length(ok) >= want) {
     ok <- ok[seq_len(want)]
     end <- ok[[length(ok)]]
@@ -8273,11 +8335,11 @@ reopen_take <- function(lists, i, pos, cursor, want, limit = Inf) {
 # list ends the reading, and the Allows still pending are "open". The
 # chunks double, and a round that runs out of its share leaves at most
 # half of what it had, so the rounds number at most about log2 of the
-# longest list plus log2 of `budget`. Returns, per Allow, `status` and,
-# for a hit, its pair's `control` and `line`, the line deciding the
-# control.
+# longest list plus log2 of `budget`. `prune` as reopen_reads() takes it.
+# Returns, per Allow, `status` and, for a hit, its pair's `control` and
+# `line`, the line deciding the control.
 reopen_rounds <- function(groups, shape, allows, lists, written, budget,
-                          chunk = 1) {
+                          chunk = 1, prune = FALSE) {
   n <- length(allows)
   status <- rep("pending", n)
   control <- rep(NA_character_, n)
@@ -8287,7 +8349,7 @@ reopen_rounds <- function(groups, shape, allows, lists, written, budget,
     return(list(status = status, control = control, line = line))
   }
   cursor <- integer(n)
-  held <- list()
+  held <- list(lists = list(), paid = character())
   spent <- 0
   want <- chunk
   repeat {
@@ -8296,14 +8358,14 @@ reopen_rounds <- function(groups, shape, allows, lists, written, budget,
       break
     }
     left <- budget - spent
-    was <- list(status, cursor, names(held))
+    was <- list(status, cursor, names(held$lists))
     take <- reopen_round_take(lists, pending, cursor, held, want, left / 2)
     held <- take$held
     cursor <- take$cursor
     status[take$none] <- "none"
     pairs <- take$pairs
     read <- reopen_reads(groups, shape, allows, pairs, written,
-                         left - take$spent, left / 2 - take$spent)
+                         left - take$spent, left / 2 - take$spent, prune)
     spent <- spent + take$spent + read$spent
     # Per Allow of the round, its first pair that did not finish or
     # proved: a proof ends it, and an unfinished pair is taken again.
@@ -8318,7 +8380,7 @@ reopen_rounds <- function(groups, shape, allows, lists, written, budget,
     line[hit] <- read$line[first[proved]]
     again <- found & !proved
     cursor[owners[again]] <- pairs$idx[first[again]] - 1L
-    if (identical(list(status, cursor, names(held)), was)) {
+    if (identical(list(status, cursor, names(held$lists)), was)) {
       status[status == "pending"] <- "open"
       break
     }
@@ -8328,9 +8390,11 @@ reopen_rounds <- function(groups, shape, allows, lists, written, budget,
 }
 
 # One round's takes for the pending Allows `pending`, in order, within
-# `budget`: each gathers its list once per set of classes (`held`, by
-# reopen_lists()$key) and takes its next `want` pairs (reopen_take()), as
-# far as `budget` goes. The first Allow whose
+# `budget`: each gathers its list once per set of classes (`held$lists`,
+# by reopen_lists()$key) and takes its next `want` pairs (reopen_take()),
+# as far as `budget` goes. A gather costs its groups, and the Disallows of
+# each group no earlier gather paid for (`held$paid`): a group shared by
+# many sets of classes is paid for once. The first Allow whose
 # list does not fit takes nothing, nor does any later one; one whose list
 # is read through with nothing taken is `none`. Returns the pairs as
 # list(allow, at, control, idx), `idx` each pair's place in its Allow's
@@ -8345,26 +8409,29 @@ reopen_round_take <- function(lists, pending, cursor, held, want, budget) {
     i <- pending[[j]]
     key <- lists$key[[i]]
     cost <- 0
-    list_pos <- held[[key]]
+    list_pos <- held$lists[[key]]
     if (is.null(list_pos)) {
-      found <- lists$gather(i)
-      cost <- found$spent
-      list_pos <- found$pos
+      list_pos <- lists$gather(i)
+      fresh <- !list_pos$group %in% held$paid
+      cost <- list_pos$spent + sum(list_pos$len[fresh])
     }
     room <- floor(budget - spent - cost)
-    if (room < min(1, length(list_pos) - cursor[[i]])) {
+    if (room < min(1, list_pos$n - cursor[[i]])) {
       break
     }
     got <- reopen_take(lists, i, list_pos, cursor[[i]], want, room)
-    held[[key]] <- list_pos
+    if (is.null(held$lists[[key]])) {
+      held$lists[[key]] <- list_pos
+      held$paid <- c(held$paid, list_pos$group[fresh])
+    }
     spent <- spent + cost + got$spent
     cursor[[i]] <- got$cursor
-    if (length(got$idx) == 0L && got$cursor >= length(list_pos)) {
+    if (length(got$idx) == 0L && got$cursor >= list_pos$n) {
       none <- c(none, i)
     }
     allow[[j]] <- rep(i, length(got$idx))
     idx[[j]] <- got$idx
-    pos[[j]] <- list_pos[got$idx]
+    pos[[j]] <- reopen_list_at(list_pos, got$idx)
   }
   pos <- as.integer(unlist(pos, use.names = FALSE))
   list(pairs = list(allow = as.integer(unlist(allow, use.names = FALSE)),
@@ -8448,7 +8515,7 @@ reopen_near <- function(groups, wanted) {
 # its readings finished, `ok` whether it passed both, `line` the line
 # deciding its control.
 reopen_reads <- function(groups, shape, allows, pairs, written, budget,
-                         first = budget / 2) {
+                         first = budget / 2, prune = FALSE) {
   rules <- groups$rules
   at <- allows[pairs$allow]
   n <- length(at)
@@ -8458,8 +8525,8 @@ reopen_reads <- function(groups, shape, allows, pairs, written, budget,
   if (n == 0L) {
     return(out)
   }
-  first <- witness_pair_readings(groups, at, pairs$control, witness, "long",
-                                 written, first, share = TRUE)
+  first <- reopen_read(groups, at, pairs$control, witness, "long", written,
+                       first, prune = prune)
   out$line <- first$line
   out$spent <- first$spent
   read <- seq_len(n) <= first$checked
@@ -8470,16 +8537,81 @@ reopen_reads <- function(groups, shape, allows, pairs, written, budget,
   }
   removed <- groups
   removed$rules$empty[shape] <- TRUE
-  second <- witness_pair_readings(
+  second <- reopen_read(
     removed, match(first$line[k], rules$line), pairs$control[k], witness[k],
     "short", written, budget - first$spent, differ = FALSE,
-    group = rules$group[at[k]], share = TRUE
+    group = rules$group[at[k]], prune = prune
   )
   read <- seq_along(k) <= second$checked
   out$done[k] <- read
   out$ok[k] <- read & second$ok
   out$spent <- out$spent + second$spent
   out
+}
+
+# One reading of reopen_reads(): witness_pair_readings() on `groups`, with,
+# when `prune`, the rules no path in `long` can match left out first
+# (reopen_prune()), and, where the merges differ, Google's merge rereading
+# only where it differs, the budget split by the planned cost of each
+# merge (witness_pair_shared()).
+reopen_read <- function(groups, at, short, long, decides, written, budget,
+                        differ = TRUE, group = NULL, prune = FALSE) {
+  if (prune) {
+    keep <- if (is.null(group)) groups$rules$group[at] else group
+    groups <- reopen_prune(groups, at, long, keep)
+  }
+  agents <- groups$agents
+  if (all(agents$uncut == agents$key)) {
+    return(witness_pair_readings(groups, at, short, long, decides, written,
+                                 budget, differ, group))
+  }
+  witness_pair_shared(groups, at, short, long, decides, written, budget,
+                      differ, group, split = "cost")
+}
+
+# `groups` for a reading of the candidates `at` (indexes of its rules) on
+# the paths `long`, each live rule that can match none of them flagged
+# empty, and the User-agent lines of every group left with no live rule
+# dropped, but for the groups `keep`, those whose classes the reading
+# reads. A rule is kept when some path starts with its head and some path
+# holds its fragment's first bytes (slash_rule_parts()): a superset of
+# what slash_split_bodies() puts in any body, so every body and decision
+# stays as it was. Crawlers whose classes differed only by groups so
+# dropped share one class (validation_token_expander()), so a group
+# naming many crawlers that each have a group of their own costs one class
+# where those groups' rules cannot match, not one per crawler. A rule the
+# reading reads (`at`) is always kept. Linear in the rules and the bytes
+# of the paths.
+reopen_prune <- function(groups, at, long, keep) {
+  rules <- groups$rules
+  live <- which(!rules$empty)
+  part <- slash_rule_parts(rules$type[live], rules$value[live])
+  wide <- nzchar(part$frag)
+  can <- reopen_runs_held(part$head, long, prefix = TRUE)
+  can[wide] <- can[wide] &
+    reopen_runs_held(substr(part$frag[wide], 1L, 3L), long, prefix = FALSE)
+  drop <- live[!can & !live %in% at]
+  groups$rules$empty[drop] <- TRUE
+  has_rule <- unique(c(rules$group[!groups$rules$empty], keep))
+  groups$agents <- groups$agents[groups$agents$group %in% has_rule, ,
+                                 drop = FALSE]
+  groups
+}
+
+# Whether each of `x` starts some of `paths` (`prefix`) or is held by one,
+# looked up at the distinct lengths of `x` only.
+reopen_runs_held <- function(x, paths, prefix) {
+  if (length(x) == 0L) {
+    return(logical())
+  }
+  size <- nchar(paths, "bytes")
+  runs <- lapply(sort(unique(nchar(x, "bytes"))), function(g) {
+    k <- if (prefix) as.integer(size >= g) else pmax(size - g + 1L, 0L)
+    row <- rep(seq_along(paths), k)
+    start <- if (prefix) rep(1L, length(row)) else sequence(k)
+    substr(paths[row], start, start + g - 1L)
+  })
+  x %in% unlist(runs, use.names = FALSE)
 }
 
 # The rows for the reported Allows `at`, each with its pair's `control` and
