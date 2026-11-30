@@ -1,6 +1,7 @@
 # Library comparison: robotstxtr against eight robots.txt libraries (ROBO-dqqkvwts)
 
-- Status: comparison record, 2026-11-10; re-run 2026-11-12
+- Status: comparison record, 2026-11-10; re-run 2026-11-12; re-run
+  2026-11-30 with class 26 and the inserted-group control (ROBO-ukpvwowr)
 - Pins: `tests/testthat/test-library-comparison-dqqkvwts.R`
 - Runner: `dev/library-comparison/run.R`; class fixtures:
   `tests/testthat/fixtures/library-comparison-dqqkvwts/` (`manifest.csv`
@@ -85,6 +86,13 @@ catalog's `grp-digit-in-token` as `Bot2` (class 12) and the class fixture
 `err-star-token` (token `*`). `allowed_by_robots_text()` still agrees on
 both. Those four rows are the runner's expected-split list.
 
+The re-run of 2026-11-30, in the same environment, added the fixtures for
+the two misconfigurations Cui et al. report among sites that name AI
+crawlers (ACM CCS 2025, DOI 10.1145/3719027.3765063, §4.1): a bare
+`Disallow: *` (class 26) and an AI group inserted into a `*` group (the
+control after class 26). robotstxtr agrees with the reference on every new
+row, and no earlier answer, class fixture or catalog row, changed.
+
 Every answer on the catalog rows is recorded too, in
 `tests/testthat/fixtures/library-comparison-dqqkvwts/catalog-answers.csv`
 (one row per catalog row, in manifest order; ROBO-tanodypz). The runner
@@ -109,6 +117,7 @@ fixtures.
 | H6 | `rtx`/`spb` lean towards allow with no path feature | confirmed: lone CR line endings (class 18) and the group sealing of class 1; precedence, empty `Disallow`, letter case and longest match all agree (`prec-*` controls) |
 | H7 | `py`: escape case or queries | confirmed: `py` decodes every escape before comparing (class 13) and escapes a pattern's `=` (class 20) |
 | H8 | `jv` refuses `*`; `go` fails on a non-numeric `Crawl-delay` and a rule before any `User-agent`; `rtx` throws a `'names' attribute` error | confirmed, with a minimal trigger for `rtx` (Errors) |
+| H9 | Cui et al.: `urllib.robotparser` reads a bare `Disallow: *` as allowing everything, and the lines after an AI group inserted into a `*` group attach to the AI group | refuted for `py` at CPython 3.15.2, which disallows every path; true of CPython 3.12 and of `go` (class 26). The inserted-group reading holds in every library, as in the reference (control after class 26) |
 
 ## Matrix
 
@@ -144,6 +153,7 @@ agrees with the reference in every row (class 24: see Result).
 | 23 | `go` tokenizer | . | . | D | . | . | . | . | . |
 | 24 | UTF-16 body | . | . | . | . | D | . | r | r |
 | 25 | Latin-1 byte in a rule | . | E | D | D | D | D | . | . |
+| 26 | bare `Disallow: *` | . | . | D | . | . | . | . | . |
 
 ## Classes
 
@@ -538,6 +548,74 @@ reference disallow (`MaybeEscapePattern` escapes the byte); `go`, `rs`,
 `pro` fails, the others allow. Documented intent: none found. Verdict:
 library deviation; the file breaks RFC 9309 §2.3, which leaves its reading
 to the implementor.
+
+### 26. A bare `Disallow: *` (`go`)
+
+Fixture `star-bare-named`: `User-agent: *` / `Disallow: /private/` /
+blank / `User-agent: GPTBot` / `Disallow: *`, token `GPTBot`, paths `/`
+and `/news/article-1`; `star-nospace-named`, the same with `Disallow:*`;
+`star-bare-star`: `Disallow: *` in the `*` group, token `FooBot`;
+`star-trailing-space`: `User-agent: GPTBot` / `Disallow: *` followed by a
+space and a tab, path `/news/article-1`. Reference: disallow on every one
+of these rows (`RobotsMatchStrategy::Matches` lets the `*` match any run
+from the path's first octet). `go` allows all of them. Control
+`star-slash-control` (`Disallow: /*` in place of `Disallow: *`): every
+library disallows. On `star-bare-named` with token `FooBot`, which reads
+only the `*` group, every library allows `/news/article-1`.
+
+`py` disallows. CPython 3.15.2 `Lib/urllib/robotparser.py`
+`RuleLine.__init__` compiles any path holding a `*` with
+`translate_pattern()`, whose `parts[-1] = f'.*{parts[-1]}'` turns `*` into
+the regular expression `.*`, matched from the path's start
+(`pattern.match`), so the rule matches every path. The matrix's `py` column
+is CPython 3.15.2, the version the runner environment pins. The reading
+depends on the version: probed with the stdlib alone on these fixtures,
+CPython 3.13.18 and 3.14.10 disallow as 3.15.2 does, while CPython 3.12.16
+allows every path. Its `RuleLine.__init__` stores `urllib.parse.quote(path)`,
+which escapes `*` to `%2A`, and its `RuleLine.applies_to` returns
+`self.path == "*" or filename.startswith(self.path)`, so the rule matches
+nothing. 3.12 reads `Disallow: /*` as matching nothing too. Cui et al.'s
+claim that `urllib.robotparser` reads `Disallow: *` as full access thus
+holds for CPython 3.12 and earlier, not for the current parser. Their
+weather.com snippet also hands `RobotFileParser.set_url()` the homepage,
+not `/robots.txt`. An HTML body gives full access in every library and in
+the reference: the catalog rows `content-spam-html`,
+`content-html-script-first` and `redirect-cross-host-html` are allowed on
+every path by all of them (`catalog-answers.csv`). Their result may come
+from that, not from the `*` rule.
+
+`go` is the one library here that agrees with Cui et al.'s claim.
+Documented intent: none found. The mechanism was not traced in its source.
+It fits class 10's "remove trailing "*"" (temoto/robotstxt v1.1.2
+`parser.go`), which would leave an empty `Disallow`, and an empty
+`Disallow` allows. Verdict: library deviation. `Disallow: *` lies outside
+RFC 9309 §2.2's path-pattern grammar, which requires a leading `/`; the
+validator reports it (`rule_star_led_pattern`), and robotstxtr's google,
+bing and yandex readers read it as Google does.
+
+### Control: an AI group inserted into a `*` group
+
+Fixture `grp-ai-inserted-blank`: `User-agent: *` / `Disallow: /tmp/` /
+`User-agent: GPTBot` / `User-agent: Google-Extended` / `Disallow: /` /
+blank / `Disallow: /private/` / `Allow: /search?`, the shape Cui et al.
+report (their mashable.com example). `grp-ai-inserted-noblank` is the same
+with no blank line. Tokens `GPTBot`, `Google-Extended` and `FooBot`.
+Reference: the lines after the AI group's `User-agent` lines join the AI
+group, a blank line or not, so `GPTBot` and `Google-Extended` are allowed
+on `/search?q=1` (`Allow: /search?`, 8 octets, beats `Disallow: /`) and
+disallowed on `/news/article-1`. `FooBot` is allowed on `/private/x` and
+disallowed on `/tmp/x`. Reverse order, `grp-ai-first` (the AI group with
+`Disallow: /` first, then the `*` group with all three rules): the AI
+tokens are disallowed on `/search?q=1`, and `FooBot` is disallowed on
+`/private/x` and allowed on `/search?q=1`. Every library agrees on every
+row. RFC 9309 §2.1 reads the grouping the same way: a group runs from its
+`User-agent` lines to the next `User-agent` line. CPython 3.15.2 `parse()`
+skips a blank line (`if not line: continue`) and starts a new entry only
+at a `user-agent` line that follows a rule (`state == 2`). CPython 3.12.16
+reads it differently: its `parse()` ends a group at a blank line and drops
+the rules that follow until the next `User-agent` line, and with no blank
+line it lets the first matching rule decide. Either way it disallows
+`GPTBot` on `/search?q=1`.
 
 ## Every library against the reference
 
