@@ -1,5 +1,6 @@
 # robotstxtr (development version)
 
+* Validator: `ai_training_token_stacked` and `user_agent_joined_across_directive` say Yandex ends a stacked group at a blank, comment, `Sitemap`, `Host`, `Clean-param` or unknown line, as its tester shows (ROBO-qezwufjc).
 * Validator: new `robots_validate_full()` runs the seven checks that can stop at their work limit with none, and each `rule_check_stopped` message now names it (ROBO-zaefexrc).
 * `robots_fetch()` and `allowed_by_robots_url()` map a non-ASCII host with UTS #46 before punycode, so `BÜCHER.example` shares `bücher.example`'s robots.txt; new Imports `punycoder` (RFC 3986 §3.2.2) (ROBO-lpsmbnmp).
 * A non-ASCII host that UTS #46 rejects, or that maps to a URL delimiter such as fullwidth `／`, is now invalid input (ROBO-lpsmbnmp).

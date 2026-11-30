@@ -308,18 +308,20 @@ test_that("the issue's stacked shape warns on the token line", {
   expect_identical(x$documents$validation_status, "warning")
   expect_identical(d$message[[2L]], paste0(
     "`User-agent: __usage_ai-training` shares a group with ",
-    "`User-agent: *` (line 1): Google's and Yandex's parsers join ",
-    "User-agent lines that no Allow or Disallow line separates, so this ",
-    "group's rules also apply to every crawler no group names. Bing's ",
-    "parser ends the group at the directive line between the two. Give the ",
+    "`User-agent: *` (line 1): Google's parser joins User-agent lines that ",
+    "no Allow or Disallow line separates, so this group's rules also apply ",
+    "to every crawler no group names. Bing's parser ends the group at the ",
+    "directive line between the two, and Yandex's at line 2. Give the ",
     "policy token a separate group, after a group that ends in an Allow or ",
     "Disallow line."
   ))
-  # Nothing but blank lines between: Bing joins the lines too.
+  # Nothing but blank lines between: Bing joins the lines too, Yandex ends
+  # the group at the blank line (Y5).
   d <- ai_rows(ai_lines("User-agent: *", "", "User-agent: __usage_ai-training",
                         "Disallow: /"), "ai_training_token_stacked")
   expect_match(d$message, paste0(
-    "every crawler no group names. Bing's parser joins them too. Give"
+    "every crawler no group names. Bing's parser joins them too, and ",
+    "Yandex's ends the group at line 2. Give"
   ), fixed = TRUE)
   # Why: under Google the token's Disallow reaches every crawler.
   r <- allowed_by_robots_text(ai_stacked, "https://example.com/a",
@@ -327,23 +329,67 @@ test_that("the issue's stacked shape warns on the token line", {
   expect_false(r$allowed)
 })
 
-# ROBO-qezwufjc: this pins the current wording, which says Yandex joins the
-# lines across a Crawl-delay or a blank line. Yandex tester Y5 refutes that
-# (robotstxtyandex ydx-y5-stack-ended-by-non-agent-line, 2026-11-24 and
-# 2026-11-30): Yandex ends the run at either.
-test_that("the stacked warning names Yandex as joining across any line", {
-  for (between in list("Crawl-delay: 5", "", c("", "# c"), character())) {
+# ROBO-qezwufjc: Yandex ends a stacked run at a blank, comment or directive
+# line (tester Y5, robotstxtyandex ydx-y5-stack-ended-by-non-agent-line,
+# 2026-11-24 and 2026-11-30; ydx-sgb-*, 2026-07-23), so the warning names
+# Yandex as joining the lines only when nothing else lies between. The
+# message said "Google's and Yandex's parsers join" for every shape before.
+test_that("the stacked warning names Yandex as joining only an unbroken run", {
+  splits <- paste0("Bing's parser joins them too, and Yandex's ends the ",
+                   "group at line 2.")
+  shapes <- list(
+    list("Crawl-delay: 5", paste0(
+      "Bing's parser ends the group at the directive line between the two, ",
+      "and Yandex's at line 2.")),
+    list("", splits),
+    list(c("", "# c"), splits),
+    list("# c", splits),
+    list(c("Foobar", "Crawl-delay: 5"), paste0(
+      "Bing's parser ends the group at the directive line between the two, ",
+      "and Yandex's by line 3.")),
+    list("Foobar", "Bing's parser joins them too. Give"),
+    list(character(), "Bing's and Yandex's parsers join them too.")
+  )
+  for (shape in shapes) {
+    between <- shape[[1L]]
     d <- ai_rows(ai_lines("User-agent: *", between,
                           "User-agent: __usage_ai-training", "Disallow: /"),
                  "ai_training_token_stacked")
-    shape <- paste(between, collapse = "|")
-    expect_identical(d$line, length(between) + 2L, info = shape)
+    info <- paste(between, collapse = "|")
+    expect_identical(d$line, length(between) + 2L, info = info)
     expect_match(d$message, paste0(
-      "(line 1): Google's and Yandex's parsers join User-agent lines that no ",
-      "Allow or Disallow line separates, so this group's rules also apply to ",
-      "every crawler no group names."
-    ), fixed = TRUE, info = shape)
+      "(line 1): Google's parser joins User-agent lines that no Allow or ",
+      "Disallow line separates, so this group's rules also apply to every ",
+      "crawler no group names. ", shape[[2L]]
+    ), fixed = TRUE, info = info)
+    expect_no_match(d$message, "Google's and Yandex's", fixed = TRUE,
+                    info = info)
   }
+  # The token before `*`, a crawler across a directive, and a near miss.
+  d <- ai_rows(ai_lines("User-agent: __usage_ai-training", "User-agent: *",
+                        "Disallow: /"), "ai_training_token_stacked")
+  expect_match(d$message, "Bing's and Yandex's parsers join them too.",
+               fixed = TRUE)
+  d <- ai_rows(ai_lines("User-agent: __usage_ai-training", "",
+                        "Sitemap: https://example.com/s.xml",
+                        "User-agent: GPTBot", "Disallow: /"),
+               "ai_training_token_stacked")
+  expect_match(d$message, paste0(
+    "Bing's parser ends the group at the directive line between the two, ",
+    "and Yandex's at line 2."
+  ), fixed = TRUE)
+  d <- ai_rows(ai_lines("User-agent: *", "Host: example.com",
+                        "User-agent: __usage_ai_training", "Disallow: /"),
+               "ai_training_token_stacked")
+  expect_match(d$message, "and Yandex's at line 2.", fixed = TRUE)
+})
+
+test_that("a lone-CR body names Yandex's end on Google's line numbers", {
+  body <- paste0("User-agent: *\rCrawl-delay: 5\n",
+                 "User-agent: __usage_ai-training\nDisallow: /\n")
+  d <- ai_rows(body, "ai_training_token_stacked")
+  expect_identical(d$line, 3L)
+  expect_match(d$message, "and Yandex's at line 2.", fixed = TRUE)
 })
 
 test_that("every class 1b fixture warns on its token line", {
@@ -394,7 +440,7 @@ test_that("a named crawler with a directive between it and the token warns", {
     ), fixed = TRUE, info = between)
     expect_match(d$message, paste0(
       "also apply to GPTBot. Bing's parser ends the group at the directive ",
-      "line between the two."
+      "line between the two, and Yandex's at line 2."
     ), fixed = TRUE, info = between)
   }
   # After the token too, and the nearest crawler is named.
@@ -465,8 +511,9 @@ test_that("the stacked warning is keyed on the __usage_ prefix", {
   d <- ai_rows(ai_lines("User-agent: *", "User-agent: __usage_search",
                         "Disallow: /"), "ai_training_token_stacked")
   expect_match(d$message, "^`User-agent: __usage_search` shares a group")
-  # Two policy tokens a directive separates merge under Google and Yandex,
-  # so each is stacked onto the other.
+  # Two policy tokens a directive separates merge under Google (Bing and
+  # Yandex end the group at the directive), so each is stacked onto the
+  # other.
   d <- ai_rows(ai_lines("User-agent: __usage_search", "Crawl-delay: 5",
                         "User-agent: __usage_ai-training", "Disallow: /"),
                "ai_training_token_stacked")
@@ -655,7 +702,8 @@ test_that("a * line in the token's own segment is named over an earlier one", {
   expect_match(d$message, paste0(
     "shares a group with `User-agent: *` (line 3)"
   ), fixed = TRUE)
-  expect_match(d$message, "Bing's parser joins them too.", fixed = TRUE)
+  expect_match(d$message, "Bing's and Yandex's parsers join them too.",
+               fixed = TRUE)
 })
 
 test_that("a cut body's last group is not taken as the file's last", {

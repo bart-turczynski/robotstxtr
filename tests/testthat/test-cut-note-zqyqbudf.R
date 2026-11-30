@@ -175,11 +175,11 @@ cn_stacked <- cn_lines("User-agent: Foo Bar", "Crawl-delay: 1",
 
 cn_stacked_today <- paste(
   "`User-agent: __usage_ai-training` shares a group with `User-agent: Foo",
-  "Bar` (line 1): Google's and Yandex's parsers join User-agent lines that",
-  "no Allow or Disallow line separates, so this group's rules also apply to",
-  "Foo Bar. Bing's parser ends the group at the directive line between the",
-  "two. Give the policy token a separate group, after a group that ends in",
-  "an Allow or Disallow line."
+  "Bar` (line 1): Google's parser joins User-agent lines that no Allow or",
+  "Disallow line separates, so this group's rules also apply to Foo Bar.",
+  "Bing's parser ends the group at the directive line between the two, and",
+  "Yandex's at line 2. Give the policy token a separate group, after a group",
+  "that ends in an Allow or Disallow line."
 )
 
 test_that("ai_training_token_stacked names a cut value as written", {

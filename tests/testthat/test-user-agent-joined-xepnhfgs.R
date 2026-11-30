@@ -3,8 +3,9 @@
 # seen_separator_), so a User-agent line after a Sitemap, Crawl-delay or
 # blank line joins the open group, and that group's rules reach the earlier
 # agents too. Bing ends the run at any directive and Yandex at a blank,
-# comment or Crawl-delay line (design/engine-disagreements.md class 1;
-# Yandex tester Y5, ROBO-bpywsjwv). The shapes come from four of
+# comment or directive line (design/engine-disagreements.md class 1;
+# Yandex tester Y5, ROBO-bpywsjwv, and the ydx-sgb captures;
+# ROBO-qezwufjc). The shapes come from four of
 # news-ai-access's stored files (NEWS-caacyart), study files A to D, with
 # their hosts and distinctive paths replaced (ROBO-hgbqedwt).
 
@@ -41,8 +42,8 @@ test_that("study file A: a Sitemap between the lines warns on bingbot", {
     "only after an `Allow` or `Disallow` line, and lines 7-10 have none; the ",
     "`Sitemap` on line 8 does not end a group. So the rules on lines 11-12 ",
     "apply to every crawler without a group of its own as well as to ",
-    "bingbot. Bing ends the group at line 8, and Yandex by line 9, so ",
-    "neither gives these rules to every crawler without a group of its own. ",
+    "bingbot. Bing and Yandex end the group at line 8, so neither gives ",
+    "these rules to every crawler without a group of its own. ",
     "If `*` was not meant to get these rules, end its group before line 10 ",
     "with an empty `Disallow:` line, which blocks nothing, or delete line 7 ",
     "if it is there only to hold the `Sitemap`; if it was meant to, move ",
@@ -83,24 +84,25 @@ test_that("the joined reading is the matcher's", {
   expect_identical(r$results$matched_line, 5L)
 })
 
-test_that("a Sitemap with no blank line names Bing only", {
+test_that("a Sitemap with no blank line names both engines", {
+  # ROBO-qezwufjc: Yandex ends the run at a Sitemap line too
+  # (robotstxtyandex ydx-sgb-sitemap, 2026-07-23).
   r <- uaj_rows(uaj_lines(
     "User-agent: *", "Sitemap: https://example.com/s.xml",
     "User-agent: bingbot", "Disallow: /news/"
   ), "user_agent_joined_across_directive")
   expect_identical(r$line, 3L)
   expect_match(r$message, paste0(
-    "Bing ends the group at line 2, so it does not give these rules to ",
-    "every crawler without a group of its own."
+    "Bing and Yandex end the group at line 2, so neither gives these rules ",
+    "to every crawler without a group of its own."
   ), fixed = TRUE)
-  expect_no_match(r$message, "Yandex", fixed = TRUE)
 })
 
-# ROBO-qezwufjc: this pins the current wording, which the Yandex
-# stacked-group-boundary captures refute (robotstxtyandex ydx-sgb-host,
-# -clean-param-valid, -unknown-field, 2026-07-23): Yandex ends the run at
-# each of these lines too.
-test_that("Host, Clean-param and an unknown field name Bing only", {
+# ROBO-qezwufjc: the Yandex stacked-group-boundary captures (robotstxtyandex
+# ydx-sgb-host, -clean-param-valid, -unknown-field, 2026-07-23) show Yandex
+# ending the run at each of these lines, as Bing does; the bodies are
+# theirs. The message named Bing only before.
+test_that("Host, Clean-param and an unknown field name both engines", {
   for (between in c("Host: example.com", "Clean-param: id",
                     "Foobar: baz", "Café: x")) {
     r <- uaj_rows(uaj_lines(
@@ -109,10 +111,20 @@ test_that("Host, Clean-param and an unknown field name Bing only", {
     ), "user_agent_joined_across_directive")
     expect_identical(r$line, 3L, info = between)
     expect_match(r$message, paste0(
-      "Bing ends the group at line 2, so it does not give these rules to ",
-      "Yandex."
+      "Bing and Yandex end the group at line 2, so neither gives these rules ",
+      "to Yandex."
     ), fixed = TRUE, info = between)
   }
+  # A line of no captured kind before the directive: Yandex ends the group
+  # at the directive or before it, Bing at it.
+  r <- uaj_rows(uaj_lines(
+    "User-agent: Yandex", "Foobar", "Host: example.com",
+    "User-agent: HelperBot", "Disallow: /ck-page"
+  ), "user_agent_joined_across_directive")
+  expect_match(r$message, paste0(
+    "Bing ends the group at line 3, and Yandex at that line or before it, ",
+    "so neither gives these rules to Yandex."
+  ), fixed = TRUE)
 })
 
 test_that("study file C: the policy token keeps its own warning", {
