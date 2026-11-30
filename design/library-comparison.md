@@ -117,7 +117,7 @@ fixtures.
 | H6 | `rtx`/`spb` lean towards allow with no path feature | confirmed: lone CR line endings (class 18) and the group sealing of class 1; precedence, empty `Disallow`, letter case and longest match all agree (`prec-*` controls) |
 | H7 | `py`: escape case or queries | confirmed: `py` decodes every escape before comparing (class 13) and escapes a pattern's `=` (class 20) |
 | H8 | `jv` refuses `*`; `go` fails on a non-numeric `Crawl-delay` and a rule before any `User-agent`; `rtx` throws a `'names' attribute` error | confirmed, with a minimal trigger for `rtx` (Errors) |
-| H9 | Cui et al.: `urllib.robotparser` reads a bare `Disallow: *` as allowing everything, and the lines after an AI group inserted into a `*` group attach to the AI group | refuted for `py` at CPython 3.15.2, which disallows every path; true of CPython 3.12 and of `go` (class 26). The inserted-group reading holds in every library, as in the reference (control after class 26) |
+| H9 | Cui et al.: `urllib.robotparser` reads a bare `Disallow: *` as allowing everything, and the lines after an AI group inserted into a `*` group attach to the AI group | refuted for `py` at CPython 3.15.2, which disallows every path; true of CPython 3.12 and of `go` (class 26). The inserted-group reading holds in every library at the matrix's versions (`py` at CPython 3.15.2), as in the reference; CPython 3.12 and earlier end the group at a blank line and drop the rules after it (control after class 26) |
 
 ## Matrix
 
@@ -586,12 +586,19 @@ from that, not from the `*` rule.
 
 `go` is the one library here that agrees with Cui et al.'s claim.
 Documented intent: none found. The mechanism was not traced in its source.
-It fits class 10's "remove trailing "*"" (temoto/robotstxt v1.1.2
-`parser.go`), which would leave an empty `Disallow`, and an empty
-`Disallow` allows. Verdict: library deviation. `Disallow: *` lies outside
-RFC 9309 §2.2's path-pattern grammar, which requires a leading `/`; the
-validator reports it (`rule_star_led_pattern`), and robotstxtr's google,
-bing and yandex readers read it as Google does.
+temoto/robotstxt v1.1.2 `parser.go` has both class 10's "remove trailing
+"*"" and class 8's "add leading "/" if missing". The allow fits only if the
+`*` is removed first and an empty value then skips the `/` prefix, leaving
+an empty `Disallow`, which allows; prefixed first, `*` would become `/*` and
+disallow everything. That order was not traced. Verdict: library deviation.
+`Disallow: *` lies outside RFC 9309 §2.2's path-pattern grammar, which
+requires a leading `/`; the validator reports it (`rule_star_led_pattern`).
+robotstxtr's readers disallow on every one of these bodies for the tokens
+checked: the google reader with `GPTBot` and `Googlebot`, the bing reader
+with `bingbot`, the yandex reader with `Yandex`. The bing and yandex readers
+decide only their own tokens: given `GPTBot` they return no decision (an
+`NA` `url_decision` with reason `unsupported_profile` or
+`unsupported_product_token`), a labeled refusal, not an allow.
 
 ### Control: an AI group inserted into a `*` group
 
