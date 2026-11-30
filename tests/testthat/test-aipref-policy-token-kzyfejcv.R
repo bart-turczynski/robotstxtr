@@ -327,6 +327,25 @@ test_that("the issue's stacked shape warns on the token line", {
   expect_false(r$allowed)
 })
 
+# ROBO-qezwufjc: this pins the current wording, which says Yandex joins the
+# lines across a Crawl-delay or a blank line. Yandex tester Y5 refutes that
+# (robotstxtyandex ydx-y5-stack-ended-by-non-agent-line, 2026-11-24 and
+# 2026-11-30): Yandex ends the run at either.
+test_that("the stacked warning names Yandex as joining across any line", {
+  for (between in list("Crawl-delay: 5", "", c("", "# c"), character())) {
+    d <- ai_rows(ai_lines("User-agent: *", between,
+                          "User-agent: __usage_ai-training", "Disallow: /"),
+                 "ai_training_token_stacked")
+    shape <- paste(between, collapse = "|")
+    expect_identical(d$line, length(between) + 2L, info = shape)
+    expect_match(d$message, paste0(
+      "(line 1): Google's and Yandex's parsers join User-agent lines that no ",
+      "Allow or Disallow line separates, so this group's rules also apply to ",
+      "every crawler no group names."
+    ), fixed = TRUE, info = shape)
+  }
+})
+
 test_that("every class 1b fixture warns on its token line", {
   # design/engine-disagreements.md class 1b, all three fixtures.
   for (between in list(

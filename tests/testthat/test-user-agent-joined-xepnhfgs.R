@@ -96,6 +96,25 @@ test_that("a Sitemap with no blank line names Bing only", {
   expect_no_match(r$message, "Yandex", fixed = TRUE)
 })
 
+# ROBO-qezwufjc: this pins the current wording, which the Yandex
+# stacked-group-boundary captures refute (robotstxtyandex ydx-sgb-host,
+# -clean-param-valid, -unknown-field, 2026-07-23): Yandex ends the run at
+# each of these lines too.
+test_that("Host, Clean-param and an unknown field name Bing only", {
+  for (between in c("Host: example.com", "Clean-param: id",
+                    "Foobar: baz", "Café: x")) {
+    r <- uaj_rows(uaj_lines(
+      "User-agent: Yandex", between, "User-agent: HelperBot",
+      "Disallow: /ck-page"
+    ), "user_agent_joined_across_directive")
+    expect_identical(r$line, 3L, info = between)
+    expect_match(r$message, paste0(
+      "Bing ends the group at line 2, so it does not give these rules to ",
+      "Yandex."
+    ), fixed = TRUE, info = between)
+  }
+})
+
 test_that("study file C: the policy token keeps its own warning", {
   # One line gets one report: ai_training_token_stacked (ROBO-kzyfejcv)
   # already covers a token line stacked across a directive.
