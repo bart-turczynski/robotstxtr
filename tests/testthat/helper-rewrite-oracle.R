@@ -34,35 +34,69 @@ rw_chunks <- function(body) {
   vapply(seq_along(ends), function(k) rawToChar(b[starts[[k]]:ends[[k]]]), "")
 }
 
-# Any spelling Google takes as a User-agent key.
+# Lines that start a group: the key rw_split() reads is a User-agent key, in
+# any spelling Google takes (rw_is_agent()).
 rw_agent_like <- function(lines) {
-  grepl("^[ \t]*(user-agent|useragent|user agent)([^:]*:| )", lines,
-        ignore.case = TRUE, useBytes = TRUE)
+  rw_is_agent(rw_split(lines)$key)
+}
+
+# SP, HT, LF, VT, FF and CR: the bytes Google strips from a line, a key and a
+# value (StripAsciiWhitespace, src/robots.cc).
+rw_ws <- "[ \t\n\v\f\r]"
+
+# The mark bytes at the start of `line`, whole or in part, as Google skips
+# them (bom_pos in RobotsTxtParser::Parse): the longest of EF BB BF, EF BB
+# and EF that `line` starts with, or "" for none.
+rw_mark <- function(line) {
+  b <- charToRaw(line)
+  marks <- list(as.raw(c(0xef, 0xbb, 0xbf)), as.raw(c(0xef, 0xbb)),
+                as.raw(0xef))
+  for (mark in marks) {
+    if (length(b) >= length(mark) && identical(b[seq_along(mark)], mark)) {
+      return(rawToChar(mark))
+    }
+  }
+  ""
 }
 
 # Each line's key and value as Google splits them (GetKeyAndValueFrom,
-# src/robots.cc): after dropping a comment, at the first colon, or, on a
-# line with none and exactly two runs of non-blank bytes, at the blanks
-# between them. `head` is the line's bytes before the value; all three are
+# src/robots.cc): after dropping a comment and the rw_ws bytes at each end,
+# at the first colon or, on a line with none and exactly two runs of
+# non-blank bytes (SP and HT are the blanks), at the blanks between them.
+# Only line 1 can start with a byte-order mark, so `first` says whether
+# `x[[1]]` is line 1: the mark is skipped there and kept in `head`. `head`
+# is a byte prefix of the line, so rw_drop() gives its value. All three are
 # NA on a line with no key.
-rw_split <- function(x) {
+rw_split <- function(x, first = TRUE) {
   x <- sub("(\r\n|\r|\n)$", "", x, useBytes = TRUE)
-  text <- sub("#.*$", "", x, useBytes = TRUE)
-  colon <- grepl(":", text, fixed = TRUE, useBytes = TRUE)
-  bare <- !colon & grepl("^[ \t]*[^ \t]+[ \t]+[^ \t]+[ \t]*$", text,
-                         useBytes = TRUE)
-  head <- rep(NA_character_, length(x))
-  head[colon] <- sub("^([^:]*:[ \t]*).*$", "\\1", text[colon],
-                     useBytes = TRUE)
-  head[bare] <- sub("^([ \t]*[^ \t]+[ \t]+).*$", "\\1", text[bare],
-                    useBytes = TRUE)
-  key <- sub("[ \t]*:?[ \t]*$", "", head, useBytes = TRUE)
-  key <- sub("^[ \t]*", "", key, useBytes = TRUE)
-  value <- rep(NA_character_, length(x))
-  for (k in which(!is.na(head))) {
-    value[[k]] <- rw_drop(text[[k]], nchar(head[[k]], "bytes"))
+  full <- sub("#.*$", "", x, useBytes = TRUE)
+  mark <- if (first && length(full) > 0L) rw_mark(full[[1L]]) else ""
+  text <- full
+  if (nzchar(mark)) {
+    text[[1L]] <- rw_drop(full[[1L]], nchar(mark, "bytes"))
   }
-  value <- sub("[ \t]*$", "", value, useBytes = TRUE)
+  lead <- sub(paste0("^(", rw_ws, "*).*$"), "\\1", text, useBytes = TRUE)
+  core <- sub(paste0(rw_ws, "*$"), "",
+              sub(paste0("^", rw_ws, "*"), "", text, useBytes = TRUE),
+              useBytes = TRUE)
+  colon <- grepl(":", core, fixed = TRUE, useBytes = TRUE)
+  bare <- !colon & grepl("^[^ \t]+[ \t]+[^ \t]+$", core, useBytes = TRUE)
+  head <- rep(NA_character_, length(full))
+  head[colon] <- sub(paste0("^([^:]*:", rw_ws, "*).*$"), "\\1", text[colon],
+                     useBytes = TRUE)
+  head[bare] <- paste0(lead[bare], sub("^([^ \t]+[ \t]+).*$", "\\1",
+                                       core[bare], useBytes = TRUE))
+  bare_key <- sub(paste0(rw_ws, "*:?", rw_ws, "*$"), "", head,
+                  useBytes = TRUE)
+  key <- sub(paste0("^", rw_ws, "*"), "", bare_key, useBytes = TRUE)
+  if (nzchar(mark) && !is.na(head[[1L]])) {
+    head[[1L]] <- paste0(mark, head[[1L]])
+  }
+  value <- rep(NA_character_, length(full))
+  for (k in which(!is.na(head))) {
+    value[[k]] <- rw_drop(full[[k]], nchar(head[[k]], "bytes"))
+  }
+  value <- sub(paste0(rw_ws, "*$"), "", value, useBytes = TRUE)
   list(key = key, value = value, head = head)
 }
 
@@ -133,32 +167,37 @@ rw_urls <- function(body) {
 # token is an unsupported profile, with no decision), so a body's crawler is
 # read there under the backend's token instead: its User-agent lines are
 # renamed to it, and lines already naming that token to one named nowhere
-# in the body (rw_free_name()), so that the two crawlers' groups never merge.
+# in either body (rw_free_name()), so that the two crawlers' groups never
+# merge.
 rw_selector <- c(bing = "bingbot", yandex = "Yandex")
 
+# A name that no body in `body` (a vector) holds, matched without case: the
+# one a displaced line of `selector` takes.
 rw_free_name <- function(body) {
   name <- "Renamedbot"
-  while (grepl(name, body, ignore.case = TRUE, useBytes = TRUE)) {
+  while (any(grepl(name, body, ignore.case = TRUE, useBytes = TRUE))) {
     name <- paste0(name, "x")
   }
   name
 }
 
-rw_rename <- function(body, token, selector) {
+# `body` with `token`'s lines named `selector`, and `selector`'s named `free`.
+rw_rename <- function(body, token, selector, free = rw_free_name(body)) {
   if (identical(ascii_lower(token), ascii_lower(selector))) {
     return(body)
   }
   # Line 1 behind a byte-order mark is renamed too; the mark stays. Today
   # the bing and yandex backends read no User-agent on such a line, so this
   # changes nothing yet; it matters once the yandex backend skips the mark
-  # (ROBO-kuxdvvpi).
+  # (ROBO-kuxdvvpi). Only the full 3-byte mark is cut here, as in
+  # rep_rewrite(): a partial mark stays in line 1's bytes, which rw_split()
+  # skips and keeps in `head`, so the renaming holds without a case here.
   bytes <- charToRaw(body)
   mark <- as.raw(c(0xef, 0xbb, 0xbf))
   if (length(bytes) >= 3L && identical(bytes[1:3], mark)) {
     return(paste0(rawToChar(mark),
-                  rw_rename(rawToChar(bytes[-(1:3)]), token, selector)))
+                  rw_rename(rawToChar(bytes[-(1:3)]), token, selector, free)))
   }
-  free <- rw_free_name(body)
   chunks <- rw_chunks(body)
   s <- rw_split(chunks)
   for (k in which(rw_is_agent(s$key))) {
@@ -177,8 +216,12 @@ rw_rename <- function(body, token, selector) {
   paste(chunks, collapse = "")
 }
 
-# `x` without its first `n` bytes, whatever its encoding.
+# `x` without its first `n` bytes, whatever its encoding. Zero bytes keep `x`
+# whole: b[-seq_len(0)] would be empty.
 rw_drop <- function(x, n) {
+  if (n == 0L) {
+    return(x)
+  }
   b <- charToRaw(x)
   if (n >= length(b)) "" else rawToChar(b[-seq_len(n)])
 }
@@ -216,8 +259,10 @@ rw_compare <- function(body, after, tokens, urls, engine) {
     return(list(was = read(body), now = read(after)))
   }
   selector <- rw_selector[[engine]]
+  # One displaced name for both bodies, so that their renamed lines agree.
+  free <- rw_free_name(c(body, after))
   pairs <- lapply(tokens, function(t) {
-    c(rw_rename(body, t, selector), rw_rename(after, t, selector))
+    c(rw_rename(body, t, selector, free), rw_rename(after, t, selector, free))
   })
   key <- vapply(pairs, paste, "", collapse = "\n\001\n")
   first <- match(key, key)

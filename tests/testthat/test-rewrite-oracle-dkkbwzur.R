@@ -180,7 +180,9 @@ rep_code <- "user_agent_repeated_group"
 
 rep_rewrite <- function(body, message, last = FALSE) {
   expect_false(grepl(" more ", message, fixed = TRUE))
-  # A byte-order mark stays at the start of the body.
+  # A byte-order mark stays at the start of the body. Only the full mark is
+  # cut here, as in rw_rename(): a partial one stays in line 1's text, where
+  # rw_split() reads the group's key past it.
   bytes <- charToRaw(body)
   mark <- as.raw(c(0xef, 0xbb, 0xbf))
   bom <- ""
@@ -364,11 +366,10 @@ lc_escapes <- function(text) {
 lc_rewrite <- function(body, line) {
   chunks <- rw_chunks(body)
   text <- chunks[[line]]
-  key <- regmatches(text, regexpr("^[^:]*:", text, useBytes = TRUE))
-  if (length(key) == 0L) {
-    key <- regmatches(text, regexpr("^[ \t]*[A-Za-z-]+", text,
-                                    useBytes = TRUE))
-  }
+  # The key as rw_split() reads it, up to the value: a colon in a comment is
+  # no separator, so the escapes after the key are the rule's.
+  key <- rw_split(text, first = line == 1L)$head
+  stopifnot(!is.na(key))
   rest <- rw_drop(text, nchar(key, "bytes"))
   for (esc in lc_escapes(rest)) {
     rest <- gsub(esc, chartr("abcdef", "ABCDEF", esc), rest, fixed = TRUE,
@@ -424,7 +425,7 @@ test_that("ROBO-dkkbwzur: an upper-case escape keeps google and bing", {
       text <- rw_chunks(body)[[line]]
       esc <- lc_escapes(text)
       # The URLs compared hold the rewritten line's own path.
-      own <- rw_url(rw_plain(rw_split(text)$value))
+      own <- rw_url(rw_plain(rw_split(text, first = line == 1L)$value))
       expect_true(own %in% rw_urls(body), label = label)
       bad <- rewrite_oracle(body, function(b) lc_rewrite(b, line),
                             expect_change = lc_change(esc))
@@ -497,18 +498,15 @@ ps_advice <- function(message) {
 # Respell each `P` line as `P$`, then `P/`, under its own key.
 ps_rewrite <- function(body, advice) {
   for (k in rev(order(advice$line))) {
-    text <- sub("(\r\n|\r|\n)$", "", rw_chunks(body)[[advice$line[[k]]]],
-                useBytes = TRUE)
-    # The key as lc_rewrite() takes it: up to the colon, or the first word.
-    key <- regmatches(text, regexpr("^[^:]*:", text, useBytes = TRUE))
-    if (length(key) == 0L) {
-      key <- paste0(regmatches(text, regexpr("^[ \t]*[A-Za-z-]+", text,
-                                             useBytes = TRUE)), ":")
-    }
+    line <- advice$line[[k]]
+    # The key as lc_rewrite() takes it, respelled with its colon.
+    head <- rw_split(rw_chunks(body)[[line]], first = line == 1L)$head
+    stopifnot(!is.na(head))
+    key <- paste0(sub("[ \t\n\v\f\r]*:?[ \t\n\v\f\r]*$", "", head,
+                      useBytes = TRUE), ":")
     p <- advice$value[[k]]
     stopifnot(!grepl("...", p, fixed = TRUE))
-    body <- ro_replace(body, advice$line[[k]],
-                       paste0(key, " ", p, c("$", "/")))
+    body <- ro_replace(body, line, paste0(key, " ", p, c("$", "/")))
   }
   body
 }
@@ -657,7 +655,7 @@ test_that("ROBO-mijxlalu: rw_split() trims VT and FF as Google does", {
                              "Bar"), "disallow")
 })
 
-test_that("ROBO-mijxlalu: rw_agent_like() finds the group starts Google finds", {
+test_that("ROBO-mijxlalu: rw_agent_like() finds Google's group starts", {
   cases <- list(
     c("User agent X", "X"), c("user agent ", "Bar"),
     c("User-agent # x:y", "Bar"), c("User-agentFoo Bar", "Bar"),
@@ -672,23 +670,25 @@ test_that("ROBO-mijxlalu: rw_agent_like() finds the group starts Google finds", 
   }
 })
 
-test_that("ROBO-mijxlalu: lc_rewrite() reads the key before a comment's colon", {
+test_that("ROBO-mijxlalu: lc_rewrite() ignores a colon in a comment", {
   # The colon in the comment is no separator: the escape is the rule's.
   body <- lc_body("Disallow /a%3cb # x:y")
-  expect_identical(lc_rewrite(body, 2L), lc_body("Disallow /a%3CB # x:y"))
+  expect_identical(lc_rewrite(body, 2L), lc_body("Disallow /a%3Cb # x:y"))
   expect_gt(nrow(ro_rows(body, lc_code)), 0L)
 })
 
-test_that("ROBO-mijxlalu: an escape behind a comment's colon is compared", {
+test_that("ROBO-mijxlalu: an escape behind a comment's colon is rewritten", {
+  # The yandex backend reads no colon-less rule, and Google's decisions on
+  # the two escape cases do not move, so no decision changes: the test is
+  # that the advice reaches the line the oracle then compares.
   body <- lc_body("Disallow /a%3cb # x:y")
-  bad <- rewrite_oracle(body, function(b) lc_rewrite(b, 2L),
-                        expect_change = lc_change("%3c"))
+  after <- lc_rewrite(body, 2L)
+  expect_false(identical(after, body))
+  bad <- rewrite_oracle(body, after, expect_change = lc_change("%3c"))
   expect_identical(nrow(bad), 0L)
-  changed <- attr(bad, "changed")
-  expect_identical(unique(changed$engine), "yandex")
 })
 
-test_that("ROBO-mijxlalu: ps_rewrite() reads the key before a comment's colon", {
+test_that("ROBO-mijxlalu: ps_rewrite() ignores a colon in a comment", {
   body <- "User-agent: *\nDisallow /feed # x:y\nDisallow: /feeds\n"
   advice <- data.frame(line = 2L, value = "/feed")
   expect_identical(ps_rewrite(body, advice),
