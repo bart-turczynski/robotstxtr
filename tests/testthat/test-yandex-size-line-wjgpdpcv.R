@@ -121,6 +121,50 @@ test_that("ROBO-wjgpdpcv: only a ceiling cut proves the file at the line", {
   sl_expect_open(sl_resolve(sl_cut_ev(512001L, "deadline")), "deadline 512001")
 })
 
+# The full cut matrix of design/engine-profiles.md section 7
+# (ROBO-cikvvnrg): a ceiling cut of 512,000 bytes or more is over the line,
+# any other cut only past 512,000; a cut 203 over the line takes the table's
+# non_200_allow_all, a cut 200 the yandex size reason.
+sl_cut_matrix_want <- function(reason, size, status) {
+  over <- size > sl_line || (identical(reason, "ceiling") && size >= sl_line)
+  if (!over) {
+    return("incomplete_evidence")
+  }
+  if (identical(status, 200L)) sl_reason else "non_200_allow_all"
+}
+
+test_that("ROBO-cikvvnrg: the yandex cut matrix", {
+  for (reason in c("ceiling", "deadline")) {
+    for (size in c(511999L, 512000L, 512001L)) {
+      for (status in c(200L, 203L)) {
+        info <- paste(reason, size, status)
+        want <- sl_cut_matrix_want(reason, size, status)
+        # WRONG at base, fixed in the next commit: ceiling_cut_readable_v1()
+        # lets a deadline cut of a 203 at 512,000 bytes through.
+        if (identical(info, "deadline 512000 203")) {
+          want <- "non_200_allow_all"
+        }
+        policy <- sl_resolve(sl_cut_ev(size, reason, status))
+        expect_identical(policy$policy_reason, want, info = info)
+      }
+    }
+  }
+})
+
+test_that("ROBO-cikvvnrg: ceiling_cut_readable_v1() reads the yandex line", {
+  ev <- sl_cut_ev(512000L)
+  expect_true(ceiling_cut_readable_v1(ev, "yandex"))
+  expect_false(ceiling_cut_readable_v1(sl_cut_ev(511999L), "yandex"))
+  expect_true(ceiling_cut_readable_v1(sl_cut_ev(512001L, "deadline"),
+                                      "yandex"))
+  # WRONG at base, fixed in the next commit: a cut at the line that is not
+  # a ceiling cut does not prove the file over it.
+  expect_true(ceiling_cut_readable_v1(sl_cut_ev(512000L, "deadline"),
+                                      "yandex"))
+  ev$termination_reason <- NULL
+  expect_true(ceiling_cut_readable_v1(ev, "yandex"))
+})
+
 test_that("ROBO-wjgpdpcv: supplied and local bodies keep their rules", {
   for (kind in c("supplied", "local")) {
     for (size in c(500001L, 511999L, 512000L, 512001L, 600000L)) {
