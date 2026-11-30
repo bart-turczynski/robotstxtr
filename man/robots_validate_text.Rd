@@ -879,12 +879,14 @@ and \code{-} removed, is \code{usageaitraining} in any case. Google's parser joi
 User-agent lines that no Allow or Disallow line separates into one group;
 the Bing parser joins them only across blank and comment lines and ends
 the group at any other directive, and the Yandex parser joins only
-consecutive User-agent lines, ending the group at a blank, comment or
-directive line
+consecutive User-agent lines, ending the group at a blank or comment line
+or one with a colon that is not \code{User-agent} to it, such as a typo
 (\code{design/engine-disagreements.md} classes 1 and 1b). So a training
 opt-out after a \code{*} group that holds no rule can become a Disallow for
 every crawler, and \code{ai_training_token_stacked} says so, naming which
-parsers join the lines and the line where Yandex ends the group. Another
+parsers join the lines and the line where Yandex ends the group. A line
+of a kind the Yandex tester was not seen on, such as one with no colon,
+is named as untested on Yandex instead. Another
 policy token or crawler a directive line
 separates from the token is reported too. Blank and comment lines
 separate nothing, and the draft lets a group mix tokens, so consecutive
@@ -914,6 +916,8 @@ directive, since Bing ended the group of any agent before it. Both name
 the line where Yandex ends the group: the first blank, comment or
 directive line between, as its tester shows for blank, comment,
 \code{Crawl-delay}, \code{Sitemap}, \code{Host}, \code{Clean-param} and unknown lines. A
+line of another kind, such as a directive with no colon, is named as
+untested on Yandex instead. A
 policy-token line is
 left to \code{ai_training_token_stacked} and is never named as an earlier agent;
 a line naming no crawler, a line whose only earlier agents share its name

@@ -130,6 +130,8 @@ test_that("a blank or comment line before the directive names both ends", {
 # ending the run at each of these lines, as Bing does; the bodies are
 # theirs. The message named Bing only before.
 test_that("Host, Clean-param and an unknown field name both engines", {
+  # The captured unknown field has an ASCII key; `Café: x` extrapolates the
+  # capture to a non-ASCII key, which Yandex knows no more than `Foobar`.
   for (between in c("Host: example.com", "Clean-param: id",
                     "Foobar: baz", "Café: x")) {
     r <- uaj_rows(uaj_lines(
@@ -143,14 +145,40 @@ test_that("Host, Clean-param and an unknown field name both engines", {
     ), fixed = TRUE, info = between)
   }
   # A line of no captured kind before the directive: Yandex ends the group
-  # at the directive or before it, Bing at it.
+  # by the directive, Bing at it, and the line is untested on Yandex.
   r <- uaj_rows(uaj_lines(
     "User-agent: Yandex", "Foobar", "Host: example.com",
     "User-agent: HelperBot", "Disallow: /ck-page"
   ), "user_agent_joined_across_directive")
   expect_match(r$message, paste0(
-    "Bing ends the group at line 3, and Yandex at that line or before it, ",
-    "so neither gives these rules to Yandex."
+    "Bing ends the group at line 3, and Yandex by line 3 (its reading of ",
+    "line 2 is untested), so neither gives these rules to Yandex."
+  ), fixed = TRUE)
+})
+
+# ROBO-qezwufjc: Google reads a line with no colon as a directive, and Bing
+# ends the group there; Yandex reports it as a syntax error
+# (ydx-parser-missing-colon, 2026-07-17), and no capture shows whether that
+# ends a stacked run, so the message names no Yandex end at it.
+test_that("a directive with no colon is untested on Yandex", {
+  r <- uaj_rows(uaj_lines(
+    "User-agent: A", "Foo bar", "User-agent: B", "Disallow: /x"
+  ), "user_agent_joined_across_directive")
+  expect_identical(r$line, 3L)
+  expect_match(r$message, paste0(
+    "So the rules on line 4 apply to A as well as to B. Yandex's reading of ",
+    "line 2 is untested; Bing ends the group at line 2, so it does not give ",
+    "these rules to A. If"
+  ), fixed = TRUE)
+  expect_no_match(r$message, "Bing and Yandex", fixed = TRUE)
+  # A captured line after it: Yandex ends the group by that line.
+  r <- uaj_rows(uaj_lines(
+    "User-agent: A", "Foo bar", "Sitemap: https://example.com/s.xml",
+    "User-agent: B", "Disallow: /x"
+  ), "user_agent_joined_across_directive")
+  expect_match(r$message, paste0(
+    "Bing ends the group at line 2, and Yandex by line 3 (its reading of ",
+    "line 2 is untested), so neither gives these rules to A."
   ), fixed = TRUE)
 })
 
