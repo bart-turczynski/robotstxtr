@@ -70,11 +70,28 @@ test_that("each NUL body gives the same codes and severities", {
   }
 })
 
-# A claim about how Bing or Yandex read a NUL, not said as the package's
-# matchers' reading.
-nc_unnarrowed <- "(?<!package's )Bing and Yandex (read|matchers read)"
+# Each sentence of `text` that speaks of a NUL or of bytes that are not
+# well-formed UTF-8 and names Bing or Yandex. Every such sentence must say
+# it is the package's matchers' reading: checked sentence by sentence, so a
+# single entry put back the old way goes RED whatever the others say.
+nc_sentences <- function(text) {
+  unlist(strsplit(text, "(?<=\\.) ", perl = TRUE), use.names = FALSE)
+}
 
-test_that("no NUL message says how Bing or Yandex read a NUL", {
+nc_claims <- function(text) {
+  s <- nc_sentences(text)
+  s[grepl("NUL|UTF-8", s) & grepl("Bing|Yandex", s)]
+}
+
+nc_narrowed <- "the package's Bing and Yandex matchers"
+
+nc_expect_narrowed <- function(claims) {
+  for (claim in claims) {
+    expect_true(grepl(nc_narrowed, claim, fixed = TRUE), label = claim)
+  }
+}
+
+test_that("every NUL message says only how the package's matchers read it", {
   messages <- unlist(lapply(nc_cases, function(case) {
     nc_rows(case[[1L]])$message
   }), use.names = FALSE)
@@ -82,11 +99,9 @@ test_that("no NUL message says how Bing or Yandex read a NUL", {
   codes <- sub(":.*", "", unlist(lapply(nc_cases, `[[`, 2L)))
   expect_true(all(c("rule_cut_by_nul", "invalid_utf8", "invalid_utf8_comment",
                     "rule_invalid_percent_escape") %in% codes))
-  claims <- grep("Bing and Yandex", messages, value = TRUE, fixed = TRUE)
+  claims <- nc_claims(messages)
   expect_gte(length(claims), 7L)
-  expect_false(any(grepl(nc_unnarrowed, claims, perl = TRUE)))
-  expect_true(all(grepl("the package's Bing and Yandex matchers", claims,
-                        fixed = TRUE)))
+  nc_expect_narrowed(claims)
 })
 
 test_that("the message tables state only the package's matchers' reading", {
@@ -94,13 +109,14 @@ test_that("the message tables state only the package's matchers' reading", {
     robotstxtr:::rule_percent_nul_sentence,
     robotstxtr:::rule_percent_open_sentence(TRUE)
   )
-  expect_false(any(grepl(nc_unnarrowed, tables, perl = TRUE)))
-  expect_true(all(grepl("the package's Bing and Yandex matchers", tables,
-                        fixed = TRUE)))
+  claims <- nc_claims(tables)
+  expect_length(claims, length(tables))
+  nc_expect_narrowed(claims)
 })
 
 # The help of robots_validate_text() as plain text, whitespace collapsed so a
-# claim wrapped across lines still reads as one: from the source tree when
+# claim wrapped across lines still reads as one, and typographic quotes made
+# plain so the text is the same in every locale: from the source tree when
 # the tests run there, else from the installed package.
 nc_help_text <- function() {
   root <- testthat::test_path("..", "..")
@@ -116,19 +132,52 @@ nc_help_text <- function() {
   out <- tempfile(fileext = ".txt")
   on.exit(unlink(out))
   tools::Rd2txt(rd, out = out, options = list(underline_titles = FALSE))
-  gsub("\\s+", " ", paste(readLines(out, encoding = "UTF-8"), collapse = " "))
+  text <- paste(readLines(out, encoding = "UTF-8"), collapse = " ")
+  gsub("[‘’]", "'", gsub("\\s+", " ", text))
 }
+
+# The four help entries that say how a NUL is read, by exact text.
+nc_help_pins <- c(
+  invalid_utf8 = paste(
+    "When every bad byte lies after the line's first NUL, the message says",
+    "Google's matcher never reads them while the package's Bing and Yandex",
+    "matchers do."
+  ),
+  invalid_utf8_comment = paste(
+    "A '#' after a NUL counts: the package's Bing and Yandex matchers read",
+    "past the NUL, and Google's matcher reads nothing after it, which the",
+    "message then says."
+  ),
+  rule_cut_by_nul = paste(
+    "A NUL byte inside an Allow or Disallow value: Google's matcher ends the",
+    "line at its first NUL, so the rule is cut there, while the package's",
+    "Bing and Yandex matchers read the NUL as a byte of the rule, even one at",
+    "the value's end."
+  ),
+  rule_percent = paste(
+    "When a NUL cuts the value, the message says that Google ends the rule",
+    "there while the package's Bing and Yandex matchers read the NUL as a",
+    "byte of the rule."
+  )
+)
+
+# The one NUL sentence that names Bing for another reason: Bing does not
+# read a User-agent line behind a byte-order mark.
+nc_help_bom <- "(Bing does not read it as User-agent)."
 
 test_that("the help says how only the package's matchers read a NUL", {
   help <- nc_help_text()
-  skip_if(is.null(help), "robots_validate_text help not found")
-  sentences <- strsplit(help, "(?<=\\.) ", perl = TRUE)[[1L]]
-  nul <- grep("NUL", sentences, value = TRUE, fixed = TRUE)
-  expect_gte(length(nul), 4L)
-  expect_identical(grep(nc_unnarrowed, nul, value = TRUE, perl = TRUE),
-                   character(0))
-  # The four entries that make the claim, narrowed.
-  narrowed <- grep("package's Bing and Yandex matchers", nul, value = TRUE,
-                   fixed = TRUE)
-  expect_gte(length(narrowed), 4L)
+  expect_false(is.null(help), label = "robots_validate_text help not found")
+  if (is.null(help)) {
+    return(invisible())
+  }
+  for (name in names(nc_help_pins)) {
+    expect_true(grepl(nc_help_pins[[name]], help, fixed = TRUE), label = name)
+  }
+  claims <- nc_claims(help)
+  bom <- grepl(nc_help_bom, claims, fixed = TRUE)
+  expect_identical(sum(bom), 1L)
+  claims <- claims[!bom]
+  expect_gte(length(claims), length(nc_help_pins))
+  nc_expect_narrowed(claims)
 })
