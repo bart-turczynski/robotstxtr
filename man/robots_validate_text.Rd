@@ -106,12 +106,13 @@ A line holds bytes that are not well-formed UTF-8 before the line's
 first \code{#}. A NUL byte counts as a character of its own, so a
 NUL inside a multi-byte sequence breaks it. When every bad byte lies
 after the line's first NUL, the message says Google's matcher never
-reads them while Bing and Yandex do. \cr
+reads them while the package's Bing and Yandex matchers do. \cr
 \code{invalid_utf8_comment} \tab warning \tab
 A line's bytes that are not well-formed UTF-8 all sit in its comment,
 after the first \code{#}; no rule changes. A \code{#} after a NUL
-counts: Bing and Yandex read past the NUL, and Google's matcher reads
-nothing after it, which the message then says. \cr
+counts: the package's Bing and Yandex matchers read past the NUL, and
+Google's matcher reads nothing after it, which the message then
+says. \cr
 \code{malformed_line} \tab error \tab
 An active line is not a key-value directive. \cr
 \code{line_too_long} \tab error \tab
@@ -312,11 +313,11 @@ Allow or Disallow value, cutting the rule at the \code{#}. A vertical
 tab or form feed before the \code{#} still counts as no space. \cr
 \code{rule_cut_by_nul} \tab warning \tab
 A NUL byte inside an Allow or Disallow value: Google's matcher ends
-the line at its first NUL, so the rule is cut there, while Bing and
-Yandex read the NUL as a byte of the rule, even one at the value's
-end. A NUL in a comment, which every engine ignores, right after the
-colon (\code{empty_rule_value}) or past the line buffer is not
-reported. \cr
+the line at its first NUL, so the rule is cut there, while the
+package's Bing and Yandex matchers read the NUL as a byte of the rule,
+even one at the value's end. A NUL in a comment, which every engine
+ignores, right after the colon (\code{empty_rule_value}) or past the
+line buffer is not reported. \cr
 \code{rule_inner_dollar} \tab warning \tab
 A \code{$} before a pattern's end; it matches a literal \code{$}. \cr
 \code{rule_inner_whitespace} \tab warning \tab
@@ -369,11 +370,11 @@ before a \code{*} matches any escape it begins, which may be meant,
 and gets its own message; the matchers compare the digit's case, so a
 lower-case digit matches only lower-case escapes, which RFC 3986
 section 2.1 advises against. When a NUL cuts the value, the message
-says that Google ends the rule there while Bing and Yandex read the
-NUL as a byte of the rule. One per rule line, naming up to ten
-\code{\%} with the two bytes after each, quoted as written in the
-file; a control or non-ASCII byte, or a single quote, is shown by its
-hex code. \cr
+says that Google ends the rule there while the package's Bing and
+Yandex matchers read the NUL as a byte of the rule. One per rule line,
+naming up to ten \code{\%} with the two bytes after each, quoted as
+written in the file; a control or non-ASCII byte, or a single quote,
+is shown by its hex code. \cr
 \code{rule_lowercase_escape} \tab warning \tab
 A pattern holds a lower-case percent-escape, such as \code{\%3c}.
 Google upper-cases the escape in a pattern but not in the URL, so a URL
@@ -1064,7 +1065,8 @@ written \code{&} when a \code{*} stands right before that \verb{?} (\verb{/*?pag
 text before it (\verb{/search&page=} misses \verb{/search?a=1&page=1} on all three
 matchers), so it is no twin and the row stays. Nor is a rule that gets
 \code{rule_cut_by_nul}: the NUL cuts it on Google's reading only, and the
-rule Bing and Yandex read still misses the URL. The message says only
+rule the package's Bing and Yandex matchers read still misses the URL.
+The message says only
 what the rule may miss, with its example, and suggests no rewrite.
 Groups merge here on the whole User-agent value, folded to ASCII lower
 case, so a twin only Google's cut merge supplies keeps the row, and \code{*}

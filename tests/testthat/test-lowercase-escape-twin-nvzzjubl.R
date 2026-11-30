@@ -197,7 +197,8 @@ test_that("a raw byte is not an upper-case escape", {
 })
 
 test_that("a line holding a NUL is no twin", {
-  # Google cuts at the NUL; Bing reads it as a byte, so the rules differ.
+  # Google cuts at the NUL; the package's Bing matcher reads it as a byte,
+  # so the rules differ.
   bytes <- c(charToRaw("User-agent: *\nDisallow: /%2B\nDisallow: /%2b"),
              as.raw(0), charToRaw("x\n"))
   x <- robots_validate_text(bytes)

@@ -97,12 +97,13 @@ validation_unsupported <- c(
 #'     first \code{#}. A NUL byte counts as a character of its own, so a
 #'     NUL inside a multi-byte sequence breaks it. When every bad byte lies
 #'     after the line's first NUL, the message says Google's matcher never
-#'     reads them while Bing and Yandex do. \cr
+#'     reads them while the package's Bing and Yandex matchers do. \cr
 #'   \code{invalid_utf8_comment} \tab warning \tab
 #'     A line's bytes that are not well-formed UTF-8 all sit in its comment,
 #'     after the first \code{#}; no rule changes. A \code{#} after a NUL
-#'     counts: Bing and Yandex read past the NUL, and Google's matcher reads
-#'     nothing after it, which the message then says. \cr
+#'     counts: the package's Bing and Yandex matchers read past the NUL, and
+#'     Google's matcher reads nothing after it, which the message then
+#'     says. \cr
 #'   \code{malformed_line} \tab error \tab
 #'     An active line is not a key-value directive. \cr
 #'   \code{line_too_long} \tab error \tab
@@ -303,11 +304,11 @@ validation_unsupported <- c(
 #'     tab or form feed before the \code{#} still counts as no space. \cr
 #'   \code{rule_cut_by_nul} \tab warning \tab
 #'     A NUL byte inside an Allow or Disallow value: Google's matcher ends
-#'     the line at its first NUL, so the rule is cut there, while Bing and
-#'     Yandex read the NUL as a byte of the rule, even one at the value's
-#'     end. A NUL in a comment, which every engine ignores, right after the
-#'     colon (\code{empty_rule_value}) or past the line buffer is not
-#'     reported. \cr
+#'     the line at its first NUL, so the rule is cut there, while the
+#'     package's Bing and Yandex matchers read the NUL as a byte of the rule,
+#'     even one at the value's end. A NUL in a comment, which every engine
+#'     ignores, right after the colon (\code{empty_rule_value}) or past the
+#'     line buffer is not reported. \cr
 #'   \code{rule_inner_dollar} \tab warning \tab
 #'     A \code{$} before a pattern's end; it matches a literal \code{$}. \cr
 #'   \code{rule_inner_whitespace} \tab warning \tab
@@ -360,11 +361,11 @@ validation_unsupported <- c(
 #'     and gets its own message; the matchers compare the digit's case, so a
 #'     lower-case digit matches only lower-case escapes, which RFC 3986
 #'     section 2.1 advises against. When a NUL cuts the value, the message
-#'     says that Google ends the rule there while Bing and Yandex read the
-#'     NUL as a byte of the rule. One per rule line, naming up to ten
-#'     \code{\%} with the two bytes after each, quoted as written in the
-#'     file; a control or non-ASCII byte, or a single quote, is shown by its
-#'     hex code. \cr
+#'     says that Google ends the rule there while the package's Bing and
+#'     Yandex matchers read the NUL as a byte of the rule. One per rule line,
+#'     naming up to ten \code{\%} with the two bytes after each, quoted as
+#'     written in the file; a control or non-ASCII byte, or a single quote,
+#'     is shown by its hex code. \cr
 #'   \code{rule_lowercase_escape} \tab warning \tab
 #'     A pattern holds a lower-case percent-escape, such as \code{\%3c}.
 #'     Google upper-cases the escape in a pattern but not in the URL, so a URL
@@ -1055,7 +1056,8 @@ validation_unsupported <- c(
 #' text before it (`/search&page=` misses `/search?a=1&page=1` on all three
 #' matchers), so it is no twin and the row stays. Nor is a rule that gets
 #' `rule_cut_by_nul`: the NUL cuts it on Google's reading only, and the
-#' rule Bing and Yandex read still misses the URL. The message says only
+#' rule the package's Bing and Yandex matchers read still misses the URL.
+#' The message says only
 #' what the rule may miss, with its example, and suggests no rewrite.
 #' Groups merge here on the whole User-agent value, folded to ASCII lower
 #' case, so a twin only Google's cut merge supplies keeps the row, and `*`
@@ -1888,10 +1890,12 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # cuts a line at its first `#` (GetKeyAndValueFrom), and `#` is never part
   # of a multi-byte sequence, so bad bytes only after it change no rule
   # (ROBO-sniltuap). Google's parser and matcher end a line at its first NUL
-  # (ROBO-pvqrfvol) and never read bytes after it; the Bing and Yandex
-  # matchers read past the NUL and cut at `#` too. So the code follows the
-  # line as written, as Bing and Yandex read it, and the message says when
-  # every bad byte lies after the first NUL, where Google reads nothing.
+  # (ROBO-pvqrfvol) and never read bytes after it; the package's Bing and
+  # Yandex matchers read past the NUL and cut at `#` too (no source says how
+  # Bing or Yandex read a NUL, ROBO-bejtpxhh). So the code follows the line
+  # as written, as the package's Bing and Yandex matchers read it, and the
+  # message says when every bad byte lies after the first NUL, where Google
+  # reads nothing.
   # Its rows go in as one frame: a file can hold thousands of bad lines.
   nul_free_lines <- lapply(raw_lines, nul_free_bytes)
   bad_lines <- which(!vapply(raw_lines, validation_utf8_line, logical(1L)))
@@ -1909,9 +1913,11 @@ validate_document_bytes <- function(bytes, source_id, source_type,
              "no rule changes."),
       paste0("Bytes after the line's first NUL are not well-formed ",
              "UTF-8: Google's matcher ends the line at the NUL and never ",
-             "reads them; Bing and Yandex read past it."),
+             "reads them; the package's Bing and Yandex matchers read past ",
+             "it."),
       paste0("Only bytes after the line's first NUL are not well-formed ",
-             "UTF-8, in a comment as Bing and Yandex read the line; ",
+             "UTF-8, in a comment as the package's Bing and Yandex matchers ",
+             "read the line; ",
              "Google's matcher ends the line at the NUL and never reads ",
              "them; no rule changes.")
     )
@@ -2240,15 +2246,18 @@ validate_document_bytes <- function(bytes, source_id, source_type,
         )
       }
       # A NUL inside the value cuts it the same way, on Google's reading
-      # only: the Bing and Yandex matchers read the NUL as a byte of the
-      # rule (ROBO-xuusttbp).
+      # only: the package's Bing and Yandex matchers read the NUL as a byte
+      # of the rule (ROBO-xuusttbp), which is said as the package's
+      # behavior, as no source says how Bing or Yandex read a NUL
+      # (ROBO-bejtpxhh).
       if (nzchar(value) && nul_counts[[line]] > 0L &&
             rule_cut_by_nul(raw_lines[[line]])) {
         add_diagnostic(
           line, "warning", "rule_cut_by_nul", type,
           paste0("Google's matcher ends this line at its first NUL, so the ",
-                 "rule is cut at the NUL; Bing and Yandex read the NUL as a ",
-                 "byte of the rule. Remove the NUL.")
+                 "rule is cut at the NUL; the package's Bing and Yandex ",
+                 "matchers read the NUL as a byte of the rule. Remove the ",
+                 "NUL.")
         )
       }
     } else if (identical(type, "sitemap") && !nzchar(value)) {
@@ -2554,8 +2563,9 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # A query-parameter rule that misses the parameter in a later position
   # (ROBO-fuhcwaom). An `&` twin past a cut could silence it, so a cut body
   # is skipped; a lower-case-escape twin is left out, as above.
-  # A twin cut by a NUL is Google's reading only: Bing and Yandex read
-  # another rule, which still misses the URL, so it silences nothing.
+  # A twin cut by a NUL is Google's reading only: the package's Bing and
+  # Yandex matchers read another rule, which still misses the URL, so it
+  # silences nothing.
   if (cut_runs("rule_query_parameter_position", body_truncated)) {
     nul_rules <- groups$rules$line[nul_counts[groups$rules$line] > 0L &
                                      !groups$rules$empty]
@@ -4701,7 +4711,7 @@ user_agent_duplicate_in_group_diagnostics <- function(groups,
 # - it names no `*` (a `*` group is left out), no policy token, and no line
 #   with an empty value or no token;
 # - no line of it is in `skip` (a joined or cut User-agent line, or a line
-#   holding a NUL Bing and Yandex read past);
+#   holding a NUL the package's Bing and Yandex matchers read past);
 # - from its first User-agent line to the next group, every line is a plain
 #   User-agent, Allow or Disallow line within the parser's line buffer, a
 #   blank or comment-only line, or a Sitemap after its last rule: a
@@ -6397,7 +6407,8 @@ query_parameter_candidates <- function(rules, skip) {
 # for `/*?sort=`). Without that `*`, the `&` form needs `&` right after the
 # text before it (`/search&page=` misses `/search?a=1&page=1`), so it is
 # no twin, and nor is a line in `nul_cut`: a NUL cut its value on Google's
-# reading only, so Bing and Yandex read another rule. A group naming no
+# reading only, so the package's Bing and Yandex matchers read another
+# rule. A group naming no
 # class has no crawler that reads the rule, so it gets no row.
 query_parameter_kept <- function(groups, at, nul_cut = integer()) {
   rules <- groups$rules
@@ -10355,8 +10366,8 @@ rule_invalid_percent_escape_message <- function(bytes, stray, open, nul_cut) {
 }
 
 # The engines split at a NUL that cuts the value (rule_cut_by_nul,
-# ROBO-xuusttbp): Google ends the rule there, while Bing and Yandex read the
-# NUL as a byte of the rule.
+# ROBO-xuusttbp): Google ends the rule there, while the package's Bing and
+# Yandex matchers read the NUL as a byte of the rule.
 rule_percent_nul_sentence <- paste0(
   " Google's matcher ends the rule at the NUL; the package's Bing and ",
   "Yandex matchers read the NUL as a byte of the rule."
@@ -10505,7 +10516,8 @@ rule_lowercase_escape_message <- function(escapes) {
 # upper-cases escapes) and no lower-case escape of its own, or NA
 # (ROBO-nvzzjubl). Only the same group: another group may name other
 # crawlers. Both lines must be patterns led by `/` or `*` and hold no NUL
-# (Bing reads a NUL as a byte, so a cut value is no twin there), and the
+# (the package's Bing matcher reads a NUL as a byte, so a cut value is no
+# twin there), and the
 # twin must spell each escape in upper case, not as a raw byte (`/é` is not
 # the twin of `/%C3%a9`). `raw_lines` and `nul_counts` are by line. An
 # integer vector as long as `escapes`.
@@ -12094,8 +12106,8 @@ validation_utf8_line <- function(line_bytes) {
 # lies before the line's first `#` and inside the parser's line buffer. The
 # parser and Google's matcher end the line there (ROBO-pvqrfvol), so
 # `Disallow: /private\0-drafts/` is the rule `/private`, as `#` cuts
-# `Disallow: /a#b`; the Bing and Yandex matchers read the NUL as a byte of
-# the rule, even a trailing one (`/a\0`), so they read another rule
+# `Disallow: /a#b`; the package's Bing and Yandex matchers read the NUL as
+# a byte of the rule, even a trailing one (`/a\0`), so they read another rule
 # (ROBO-xuusttbp). A NUL in a comment, which every engine cuts away, or past
 # the buffer, which the parser never read, is not counted. The caller checks
 # that the value is non-empty, so the NUL lies after the value's start.

@@ -21,8 +21,10 @@
 # - The body preview (`robots_body()`) removes the NUL bytes and keeps every
 #   other byte, in order (`nul_free_bytes()`, ROBO-hcqrzikz): it shows the
 #   document, it does not match it.
-# The Bing and Yandex bindings take the raw body and read a NUL as an ordinary
-# byte; their bodies never pass through this file.
+# The package's Bing and Yandex bindings take the raw body and read a NUL as
+# an ordinary byte; their bodies never pass through this file. That is this
+# package's behavior: no source says how Bing or Yandex read a NUL
+# (ROBO-bejtpxhh).
 #
 # The malformation stays VISIBLE rather than silent: `robots_validate_text()`
 # reports a `nul_byte` diagnostic at severity "error" for every line carrying
