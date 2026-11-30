@@ -35,9 +35,9 @@ rw_chunks <- function(body) {
 }
 
 # Lines that start a group: the key rw_split() reads is a User-agent key, in
-# any spelling Google takes (rw_is_agent()).
-rw_agent_like <- function(lines) {
-  rw_is_agent(rw_split(lines)$key)
+# any spelling Google takes (rw_is_agent()). `first` as in rw_split().
+rw_agent_like <- function(lines, first = TRUE) {
+  rw_is_agent(rw_split(lines, first = first)$key)
 }
 
 # SP, HT, LF, VT, FF and CR: the bytes Google strips from a line, a key and a
@@ -63,10 +63,12 @@ rw_mark <- function(line) {
 # src/robots.cc): after dropping a comment and the rw_ws bytes at each end,
 # at the first colon or, on a line with none and exactly two runs of
 # non-blank bytes (SP and HT are the blanks), at the blanks between them.
-# Only line 1 can start with a byte-order mark, so `first` says whether
-# `x[[1]]` is line 1: the mark is skipped there and kept in `head`. `head`
-# is a byte prefix of the line, so rw_drop() gives its value. All three are
-# NA on a line with no key.
+# The value then loses its leading rw_ws bytes, so a colon-less head takes
+# them too. Only line 1 can start with a byte-order mark, so `first` says
+# whether `x[[1]]` is line 1: the mark is skipped there and kept in `head`.
+# `head` is a byte prefix of the line, so rw_drop() gives its value. A line
+# whose key is empty (": /x") has no key, as in Google, which emits no
+# directive for it. All three are NA on a line with no key.
 rw_split <- function(x, first = TRUE) {
   x <- sub("(\r\n|\r|\n)$", "", x, useBytes = TRUE)
   full <- sub("#.*$", "", x, useBytes = TRUE)
@@ -84,11 +86,16 @@ rw_split <- function(x, first = TRUE) {
   head <- rep(NA_character_, length(full))
   head[colon] <- sub(paste0("^([^:]*:", rw_ws, "*).*$"), "\\1", text[colon],
                      useBytes = TRUE)
-  head[bare] <- paste0(lead[bare], sub("^([^ \t]+[ \t]+).*$", "\\1",
-                                       core[bare], useBytes = TRUE))
+  head[bare] <- paste0(lead[bare], sub(paste0("^([^ \t]+[ \t]+", rw_ws,
+                                              "*).*$"), "\\1", core[bare],
+                                       useBytes = TRUE))
   bare_key <- sub(paste0(rw_ws, "*:?", rw_ws, "*$"), "", head,
                   useBytes = TRUE)
   key <- sub(paste0("^", rw_ws, "*"), "", bare_key, useBytes = TRUE)
+  # Google emits no directive for an empty key (`(*key)[0] != '\0'`).
+  keyless <- !is.na(key) & !nzchar(key)
+  key[keyless] <- NA_character_
+  head[keyless] <- NA_character_
   if (nzchar(mark) && !is.na(head[[1L]])) {
     head[[1L]] <- paste0(mark, head[[1L]])
   }
@@ -189,17 +196,13 @@ rw_rename <- function(body, token, selector, free = rw_free_name(body)) {
   # Line 1 behind a byte-order mark is renamed too; the mark stays. Today
   # the bing and yandex backends read no User-agent on such a line, so this
   # changes nothing yet; it matters once the yandex backend skips the mark
-  # (ROBO-kuxdvvpi). Only the full 3-byte mark is cut here, as in
-  # rep_rewrite(): a partial mark stays in line 1's bytes, which rw_split()
-  # skips and keeps in `head`, so the renaming holds without a case here.
-  bytes <- charToRaw(body)
-  mark <- as.raw(c(0xef, 0xbb, 0xbf))
-  if (length(bytes) >= 3L && identical(bytes[1:3], mark)) {
-    return(paste0(rawToChar(mark),
-                  rw_rename(rawToChar(bytes[-(1:3)]), token, selector, free)))
-  }
-  chunks <- rw_chunks(body)
-  s <- rw_split(chunks)
+  # (ROBO-kuxdvvpi). The mark is what rw_mark() reads, whole or partial, the
+  # bytes rw_split(first = TRUE) skips on line 1: it is cut here once and put
+  # back at byte 0, and the rest is split with first = FALSE, so no mark is
+  # skipped twice (Google skips one mark, then reads the next byte as a key).
+  mark <- rw_mark(body)
+  chunks <- rw_chunks(rw_drop(body, nchar(mark, "bytes")))
+  s <- rw_split(chunks, first = FALSE)
   for (k in which(rw_is_agent(s$key))) {
     head <- s$head[[k]]
     rest <- rw_drop(chunks[[k]], nchar(head, "bytes"))
@@ -213,7 +216,7 @@ rw_rename <- function(body, token, selector, free = rw_free_name(body)) {
     }
     chunks[[k]] <- paste0(head, new, rw_drop(rest, nchar(name, "bytes")))
   }
-  paste(chunks, collapse = "")
+  paste0(mark, paste(chunks, collapse = ""))
 }
 
 # `x` without its first `n` bytes, whatever its encoding. Zero bytes keep `x`

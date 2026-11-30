@@ -180,22 +180,18 @@ rep_code <- "user_agent_repeated_group"
 
 rep_rewrite <- function(body, message, last = FALSE) {
   expect_false(grepl(" more ", message, fixed = TRUE))
-  # A byte-order mark stays at the start of the body. Only the full mark is
-  # cut here, as in rw_rename(): a partial one stays in line 1's text, where
-  # rw_split() reads the group's key past it.
-  bytes <- charToRaw(body)
-  mark <- as.raw(c(0xef, 0xbb, 0xbf))
-  bom <- ""
-  if (length(bytes) >= 3L && identical(bytes[1:3], mark)) {
-    bom <- rawToChar(mark)
-    body <- rawToChar(bytes[-(1:3)])
-  }
+  # The mark bytes line 1 skips (rw_mark(), whole or partial, as rw_rename()
+  # cuts them) are cut here and put back at byte 0, so a moved first group
+  # keeps its mark where Google reads it. The rest is split with first =
+  # FALSE, so that no mark is skipped twice.
+  bom <- rw_mark(body)
+  body <- rw_drop(body, nchar(bom, "bytes"))
   chunks <- rw_chunks(body)
   chunks <- ifelse(grepl("(\r|\n)$", chunks, useBytes = TRUE), chunks,
                    paste0(chunks, "\n"))
   text <- sub("(\r\n|\r|\n)$", "", chunks, useBytes = TRUE)
   n <- length(text)
-  like <- rw_agent_like(text)
+  like <- rw_agent_like(text, first = FALSE)
   start <- which(like & !c(FALSE, like[-n]))
   end <- c(start[-1L] - 1L, n)
   earlier <- regmatches(message, regexpr("as lines? [0-9, and]+ in", message))
@@ -782,9 +778,10 @@ test_that("ROBO-mijxlalu: both bodies of a comparison share one free name", {
   seen$free <- character()
   record <- function(x) seen$free <- c(seen$free, x)
   where <- environment(rw_compare)
-  trace("rw_rename", where = where, print = FALSE,
-        tracer = substitute(RECORD(free), list(RECORD = record)))
-  on.exit(untrace("rw_rename", where = where), add = TRUE)
+  suppressMessages(trace("rw_rename", where = where, print = FALSE,
+                         tracer = substitute(RECORD(free),
+                                             list(RECORD = record))))
+  on.exit(suppressMessages(untrace("rw_rename", where = where)), add = TRUE)
   rw_compare(body, after, "Foo", rw_urls(body), "bing")
   expect_gt(length(seen$free), 0L)
   expect_identical(unique(seen$free), "Renamedbotx")
