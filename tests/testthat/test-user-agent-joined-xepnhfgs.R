@@ -98,6 +98,33 @@ test_that("a Sitemap with no blank line names both engines", {
   ), fixed = TRUE)
 })
 
+# ROBO-qezwufjc: the main Y5 shape, a blank or comment line before the
+# directive. Yandex ends the run at the blank or comment line (Y5,
+# robotstxtyandex ydx-y5-stack-ended-by-non-agent-line, 2026-11-24 and
+# 2026-11-30), Bing at the directive after it.
+test_that("a blank or comment line before the directive names both ends", {
+  for (first in c("", "# c")) {
+    r <- uaj_rows(uaj_lines(
+      "User-agent: *", first, "Sitemap: https://example.com/s.xml",
+      "User-agent: bingbot", "Disallow: /news/"
+    ), "user_agent_joined_across_directive")
+    expect_identical(r$line, 4L, info = first)
+    expect_identical(r$message, paste0(
+      "`User-agent: bingbot` (line 4) joins the group that `User-agent: *` ",
+      "opened on line 1. For Google, a `User-agent` line starts a new group ",
+      "only after an `Allow` or `Disallow` line, and lines 1-4 have none; the ",
+      "`Sitemap` on line 3 does not end a group. So the rules on line 5 apply ",
+      "to every crawler without a group of its own as well as to bingbot. ",
+      "Bing ends the group at line 3, and Yandex at line 2, so neither gives ",
+      "these rules to every crawler without a group of its own. If `*` was ",
+      "not meant to get these rules, end its group before line 4 with an ",
+      "empty `Disallow:` line, which blocks nothing, or delete line 1 if it ",
+      "is there only to hold the `Sitemap`; if it was meant to, move line 3 ",
+      "out from between the `User-agent` lines, so Bing reads one group too."
+    ), info = first)
+  }
+})
+
 # ROBO-qezwufjc: the Yandex stacked-group-boundary captures (robotstxtyandex
 # ydx-sgb-host, -clean-param-valid, -unknown-field, 2026-07-23) show Yandex
 # ending the run at each of these lines, as Bing does; the bodies are
