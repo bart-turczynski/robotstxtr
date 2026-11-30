@@ -746,8 +746,19 @@ test_that("ROBO-fuhcwaom: the check is linear in the rules (ROBO-dbvmxcfw)", {
 # only in the last two (ROBO-rmlnkayd): "other" puts every `*&` twin in a
 # second group naming the same n/10 crawlers, which silences every row, and
 # "own" puts rule I's twin in the own group of crawler ((I - 1) mod n/10) + 1,
-# which covers one class of the n/10, so every row stays.
+# which covers one class of the n/10, so every row stays. "pairs" is another
+# shape: n groups `User-agent: AI` holding `/*?q=` and n groups
+# `User-agent: BI` holding its twin `/*&q=`, so n groups share one set of n
+# holders, none naming their crawler, and every row stays.
 qp_crawlers <- function(n, twins = "none") {
+  if (twins == "pairs") {
+    return(paste0(
+      paste0("User-agent: A", seq_len(n), "\nDisallow: /*?q=\n\n",
+             collapse = ""),
+      paste0("User-agent: B", seq_len(n), "\nDisallow: /*&q=\n\n",
+             collapse = "")
+    ))
+  }
   m <- n %/% 10L
   id <- seq_len(n)
   bots <- paste0("User-agent: Bot", seq_len(m), "\n", collapse = "")
@@ -844,6 +855,29 @@ test_that("ROBO-rmlnkayd: a twin in other groups decides every class", {
                     "\nUser-agent: A\nDisallow: /*&q=\n")),
     3:4
   )
+  # Two holders naming more classes than the group, A in one and B in the
+  # other, cover both of its classes: each class is looked up in the set.
+  spread <- paste0(
+    pair, "\nUser-agent: A\nUser-agent: C\nUser-agent: D\nDisallow: /*&q=\n",
+    "\nUser-agent: B\nUser-agent: E\nUser-agent: F\nDisallow: /*&q=\n",
+    "\nUser-agent: C\nDisallow: /z\n\nUser-agent: E\nDisallow: /z\n"
+  )
+  expect_identical(qp_lines(spread), integer(0))
+  # Without B's holder, the set still names three classes, but not B.
+  expect_identical(
+    qp_lines(sub("User-agent: B\nUser-agent: E", "User-agent: G\nUser-agent: E",
+                 spread, fixed = TRUE)),
+    3L
+  )
+  # The pairs shape: each crawler is named by its own group alone; when the
+  # holders name the candidates' crawlers too, every row goes.
+  expect_identical(qp_lines(qp_crawlers(5L, "pairs")), 2L + 3L * 0:4)
+  covered <- paste0(
+    paste0("User-agent: A", 1:5, "\nDisallow: /*?q=\n\n", collapse = ""),
+    paste0("User-agent: A", 1:5, "\nUser-agent: Z", 1:5,
+           "\nDisallow: /*&q=\n\n", collapse = "")
+  )
+  expect_identical(qp_lines(covered), integer(0))
 })
 
 # One rule whose prefix and suffix carry the length, inside the 16,663-byte
