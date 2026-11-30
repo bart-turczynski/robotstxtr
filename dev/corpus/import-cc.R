@@ -44,6 +44,7 @@ CC_REUSED_COLUMNS <- c("host", "url", "crawl", "fetch_time", "fetch_status",
                        "body_path", "body_crawl")
 CC_BODY_DIRS <- c("robots", "robots-extra")
 CC_NOT_AMONG <- "reused body not among the named captures"
+CC_TRUNC_HELD <- "truncated, not stored (no --out-truncated)"
 
 # Lower-case hex digests. tolower() follows the locale, so map A-F by hand.
 cc_lower <- function(x) {
@@ -90,8 +91,10 @@ cc_url_scope <- function(url, where) {
   port[has_port] <- sub("^.*:([0-9]+)$", "\\1", authority[has_port])
   host <- authority
   host[has_port] <- sub(":[0-9]+$", "", authority[has_port])
-  list(scheme = scheme, host = host, port = port,
-       scope = paste0(scheme, "://", authority))
+  # paste0() of zero-length vectors is not zero-length: keep an empty file's
+  # scope empty.
+  scope <- if (length(url)) paste0(scheme, "://", authority) else character()
+  list(scheme = scheme, host = host, port = port, scope = scope)
 }
 
 # The top directory of each body file. Refuses a path that is absolute, has an
@@ -306,13 +309,23 @@ cc_put <- function(st, sha, bytes, status, content_type, truncated) {
   invisible(TRUE)
 }
 
-# Why a capture's body file cannot be stored, or NA when it can.
-cc_file_problem <- function(status, path) {
+# Why a row's HTTP status makes its body unusable, or NA when it is 2xx. The
+# same rule for a capture and for a reused row.
+cc_status_problem <- function(status) {
   if (is.na(status)) {
     return("no http status")
   }
   if (status < 200L || status > 299L) {
-    return("non-2xx status")
+    return(paste("non-2xx status", status))
+  }
+  NA_character_
+}
+
+# Why a capture's body file cannot be stored, or NA when it can.
+cc_file_problem <- function(status, path) {
+  problem <- cc_status_problem(status)
+  if (!is.na(problem)) {
+    return(problem)
   }
   if (!file.exists(path) || dir.exists(path)) {
     return("body file missing")
@@ -389,6 +402,11 @@ cc_store <- function(occ, st, dirs) {
            truncated[[i]])
   }
   for (i in which(occ$source == "reused")) {
+    problem <- cc_status_problem(occ$http_status[[i]])
+    if (!is.na(problem)) {
+      reason[[i]] <- problem
+      next
+    }
     ref <- cc_body_path_parts(occ$body_path[[i]])
     if (is.na(ref$file)) {
       reason[[i]] <- CC_NOT_AMONG
@@ -408,6 +426,16 @@ cc_store <- function(occ, st, dirs) {
     }
     sha[[i]] <- sha[[j]]
     truncated[[i]] <- truncated[[j]]
+  }
+  # A truncated body is stored only in the truncated snapshot, or in the
+  # default one when an untruncated capture has the same bytes. Without
+  # --out-truncated, a truncated body that is not in the default snapshot is
+  # not stored: its rows are unavailable, though their digest is kept.
+  if (is.na(st$out_trunc)) {
+    stored <- vapply(sha, function(s) {
+      !is.na(s) && cc_has(st$written$default, s)
+    }, logical(1))
+    reason[which(truncated & !is.na(sha) & !stored)] <- CC_TRUNC_HELD
   }
   occ$sha256 <- sha
   occ$unavailable <- !is.na(reason)
@@ -608,6 +636,14 @@ cc_report <- function(occ, bodies) {
     message("unavailable occurrences: ",
             paste(paste0(names(tab), " ", as.integer(tab)), collapse = "; "))
   }
+  held <- which(occ$unavailable_reason == CC_TRUNC_HELD)
+  if (length(held)) {
+    message(sprintf(
+      paste0("truncated bodies not stored (no --out-truncated): %d ",
+             "occurrences, %d distinct bodies"),
+      length(held), length(unique(occ$sha256[held]))
+    ))
+  }
 }
 
 cc_main <- function(args) {
@@ -615,7 +651,8 @@ cc_main <- function(args) {
   dirs <- cc_check_inputs(opts$dirs)
   cc_check_outputs(opts$out, opts$out_trunc, dirs)
   occ <- cc_sort(cc_index(dirs))
-  if (nrow(occ) == 0L) {
+  # A header-only reused.csv is fine; captures with no rows at all are not.
+  if (!any(occ$source == "captures")) {
     harness_refuse("the captures hold no rows")
   }
   st <- cc_state(opts$out, opts$out_trunc)

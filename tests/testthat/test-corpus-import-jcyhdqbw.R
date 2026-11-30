@@ -169,6 +169,13 @@ ci_captures <- function(root, rows, reused = list()) {
   root
 }
 
+# A CSV with its header and no rows, written as `name` under `root`.
+ci_header_only <- function(root, name, header) {
+  dir.create(root, recursive = TRUE, showWarnings = FALSE)
+  writeLines(paste(header, collapse = ","), file.path(root, name))
+  root
+}
+
 # The snapshot's body directories: their names only, sorted.
 ci_body_dirs <- function(snapshot) {
   if (!dir.exists(snapshot)) {
@@ -456,18 +463,118 @@ test_that("truncated bodies stay out of the default snapshot", {
   occ <- ci_occurrences(out)
   expect_identical(
     occ$unavailable_reason,
-    c(NA, NA, "non-2xx status", "body file missing", "no body file")
+    c(NA, NA, "non-2xx status 503", "body file missing", "no body file")
   )
   expect_identical(occ$truncated, c(FALSE, TRUE, FALSE, FALSE, FALSE))
-  # Without --out-truncated the truncated body is recorded, not stored.
+  # Without --out-truncated the truncated body is not stored: its rows are
+  # unavailable, and the run message says how many bodies were held back.
   bare <- file.path(d, "snap-bare")
-  i$cc_main(c(cap, "--out", bare))
+  expect_message(
+    i$cc_main(c(cap, "--out", bare)),
+    "truncated bodies not stored \\(no --out-truncated\\): 1 occurrences"
+  )
   expect_identical(ci_body_dirs(bare), ci_sha(full))
+  bare_occ <- ci_occurrences(bare)
+  expect_identical(bare_occ$unavailable, c(FALSE, TRUE, TRUE, TRUE, TRUE))
+  expect_identical(bare_occ$unavailable_reason[[2L]],
+                   "truncated, not stored (no --out-truncated)")
   bodies <- ci_bodies(bare)
   cut_row <- bodies[bodies$sha256 == ci_sha(cut), ]
   expect_true(cut_row$truncated)
   expect_false(cut_row$in_default)
   expect_false(cut_row$in_truncated)
+})
+
+test_that("a truncated body is stored by default only with an untruncated twin", {
+  i <- load_importer()
+  d <- local_import_dir()
+  cut <- charToRaw("User-agent: *\nDisallow: /cut")
+  other <- charToRaw("User-agent: *\nDisallow: /other")
+  cap <- ci_captures(file.path(d, "c1"), list(
+    ci_row("https://t.example/robots.txt", "CC-1", "20220101000000",
+           file = "robots/t.example/20220101000000.txt", bytes = cut,
+           truncated = "length"),
+    ci_row("https://u.example/robots.txt", "CC-1", "20220102000000",
+           file = "robots/u.example/20220102000000.txt", bytes = cut),
+    ci_row("https://v.example/robots.txt", "CC-1", "20220103000000",
+           file = "robots/v.example/20220103000000.txt", bytes = other,
+           truncated = "time")
+  ))
+  out <- file.path(d, "snap")
+  i$cc_main(c(cap, "--out", out))
+  expect_identical(ci_body_dirs(out), ci_sha(cut))
+  occ <- ci_occurrences(out)
+  # The truncated twin of an untruncated body is available; the lone truncated
+  # body is held back, its digest recorded.
+  expect_identical(occ$unavailable, c(FALSE, FALSE, TRUE))
+  expect_identical(occ$unavailable_reason[[3L]],
+                   "truncated, not stored (no --out-truncated)")
+  expect_identical(occ$sha256[[3L]], ci_sha(other))
+  bodies <- ci_bodies(out)
+  expect_true(bodies$in_default[bodies$sha256 == ci_sha(cut)])
+  expect_false(bodies$in_default[bodies$sha256 == ci_sha(other)])
+})
+
+test_that("a header-only captures.csv with nothing else is refused", {
+  i <- load_importer()
+  d <- local_import_dir()
+  empty <- ci_header_only(file.path(d, "empty"), "captures.csv",
+                          CC_CAPTURE_HEADER)
+  ci_header_only(empty, "reused.csv", CC_REUSED_HEADER)
+  out <- file.path(d, "snap")
+  expect_refusal(i$cc_main(c(empty, "--out", out)), "hold no rows")
+  expect_false(dir.exists(out))
+})
+
+test_that("a header-only reused.csv is fine beside captures", {
+  i <- load_importer()
+  d <- local_import_dir()
+  cap <- ci_captures(file.path(d, "c1"), list(
+    ci_row("https://a.example/robots.txt", "CC-1", "20220101000000",
+           file = "robots/a.example/20220101000000.txt", bytes = A_BODY)
+  ))
+  ci_header_only(cap, "reused.csv", CC_REUSED_HEADER)
+  out <- file.path(d, "snap")
+  expect_identical(i$cc_main(c(cap, "--out", out))$occurrences, 1L)
+  expect_identical(ci_occurrences(out)$unavailable, FALSE)
+  # A captures.csv with no rows, beside one with rows, is fine too.
+  empty <- ci_header_only(file.path(d, "empty"), "captures.csv",
+                          CC_CAPTURE_HEADER)
+  out2 <- file.path(d, "snap2")
+  expect_identical(i$cc_main(c(empty, cap, "--out", out2))$occurrences, 1L)
+})
+
+test_that("a reused row with a failing status is unavailable", {
+  i <- load_importer()
+  d <- local_import_dir()
+  held <- file.path(d, "data", "raw", "cc", "CC-1", "history", "captures")
+  ci_captures(held, list(
+    ci_row("https://a.example/robots.txt", "CC-1", "20220101000000",
+           file = "robots/a.example/20220101000000.txt", bytes = A_BODY)
+  ))
+  body_path <- paste0("data/raw/cc/CC-1/history/captures/",
+                      "robots/a.example/20220101000000.txt")
+  reusing <- ci_captures(
+    file.path(d, "data", "raw", "cc", "CC-2", "captures"), list(),
+    reused = list(
+      ci_reused_row("https://b.example/robots.txt", "CC-2", "20220201000000",
+                    status = 404L, body_path = body_path),
+      ci_reused_row("https://c.example/robots.txt", "CC-2", "20220202000000",
+                    status = NA, body_path = body_path),
+      ci_reused_row("https://d.example/robots.txt", "CC-2", "20220203000000",
+                    status = 200L, body_path = body_path)
+    )
+  )
+  out <- file.path(d, "snap")
+  i$cc_main(c(held, reusing, "--out", out))
+  occ <- ci_occurrences(out)
+  expect_identical(
+    occ$unavailable_reason,
+    c(NA, "non-2xx status 404", "no http status", NA)
+  )
+  expect_identical(occ$sha256,
+                   c(ci_sha(A_BODY), NA, NA, ci_sha(A_BODY)))
+  expect_identical(ci_bodies(out)$times_seen, 2L)
 })
 
 test_that("edge bytes pass through unchanged", {
