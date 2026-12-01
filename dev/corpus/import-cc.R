@@ -739,6 +739,33 @@ cc_report <- function(occ, bodies, dropped) {
   }
 }
 
+# Create the outputs owner-only (0700), as harness.R's create_run_dir() does,
+# and repeat the git work tree refusal on what was created: a `.git` that
+# appeared since cc_check_outputs(), or one reached through a symlink created
+# since, would otherwise take the snapshot into git. On a refusal both
+# outputs are removed, so nothing is left behind.
+cc_create_outputs <- function(out, out_trunc) {
+  targets <- c(out, out_trunc[!is.na(out_trunc)])
+  made <- character()
+  for (path in targets) {
+    if (!dir.create(path, recursive = TRUE, mode = "0700")) {
+      unlink(made, recursive = TRUE)
+      stop("cannot create ", path)
+    }
+    made <- c(made, path)
+  }
+  for (path in targets) {
+    root <- git_work_tree_root(path)
+    if (!is.null(root)) {
+      unlink(made, recursive = TRUE)
+      harness_refuse(paste0(
+        "output directory resolved into the git work tree ", root
+      ))
+    }
+  }
+  invisible(targets)
+}
+
 cc_main <- function(args) {
   opts <- cc_parse_args(args)
   dirs <- cc_check_inputs(opts$dirs)
@@ -749,13 +776,7 @@ cc_main <- function(args) {
     harness_refuse("the captures hold no rows")
   }
   st <- cc_state(opts$out, opts$out_trunc)
-  if (!dir.create(opts$out, recursive = TRUE)) {
-    stop("cannot create ", opts$out)
-  }
-  if (!is.na(opts$out_trunc) &&
-        !dir.create(opts$out_trunc, recursive = TRUE)) {
-    stop("cannot create ", opts$out_trunc)
-  }
+  cc_create_outputs(opts$out, opts$out_trunc)
   occ <- cc_store(occ, st, dirs)
   dedup <- cc_dedupe(occ)
   occ <- dedup$occ
