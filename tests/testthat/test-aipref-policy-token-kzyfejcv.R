@@ -344,11 +344,13 @@ test_that("the stacked warning names Yandex as joining only an unbroken run", {
     list("", splits),
     list(c("", "# c"), splits),
     list("# c", splits),
+    # A line with no colon is malformed to Bing too, which reads through
+    # it, untested in that place (ROBO-gkwhuxhz).
     list(c("Foobar", "Crawl-delay: 5"), paste0(
-      "Bing's parser ends the group at the directive line between the two, ",
-      "and Yandex's by line 3 (its reading of line 2 is untested).")),
-    list("Foobar", paste0("Bing's parser joins them too; Yandex's reading ",
-                          "of line 2 is untested. Give")),
+      "Bing's and Yandex's parsers end the group by line 3 (their readings ",
+      "of line 2 are untested).")),
+    list("Foobar", paste0("Bing's and Yandex's readings of line 2 are ",
+                          "untested.")),
     list(character(), "Bing's and Yandex's parsers join them too.")
   )
   for (shape in shapes) {
@@ -432,13 +434,17 @@ test_that("a User-agent line Yandex does not read ends or leaves its run", {
     "Give"
   ), fixed = TRUE)
   # A byte-order mark before line 1 is skipped, as Yandex's analyzer does
-  # (design/engine-disagreements.md class 2).
+  # (design/engine-disagreements.md class 2); Bing never strips one
+  # (design/robotstxtbing-v2-spec.md section 9.1), so the line is malformed
+  # to it (ROBO-gkwhuxhz).
   d <- ai_rows(paste0("﻿", ai_lines("User-agent: *",
                                          "User-agent: __usage_ai-training",
                                          "Disallow: /")),
                "ai_training_token_stacked")
-  expect_match(d$message, "Bing's and Yandex's parsers join them too.",
-               fixed = TRUE)
+  expect_match(d$message, paste(
+    "Bing's parser does not read line 1 as a User-agent line, and Yandex's",
+    "joins them."
+  ), fixed = TRUE)
 })
 
 test_that("a lone-CR body names Yandex's end on Google's line numbers", {

@@ -882,8 +882,12 @@ validation_unsupported <- c(
 #' every crawler, and `ai_training_token_stacked` says so, naming which
 #' parsers join the lines and the line where Yandex ends the group. A line
 #' of a kind the Yandex tester was not seen on, such as one with no colon,
-#' is named as untested on Yandex instead, and one Bing reads as malformed
-#' (no colon, or a name outside ASCII) as untested on Bing. Another
+#' is named as untested on Yandex instead, and one the package's Bing
+#' matcher reads as malformed (no colon, an empty name, or a name outside
+#' ASCII, a byte-order mark leading line 1 among them;
+#' `design/robotstxtbing-v2-spec.md` section 9.2) as untested on Bing. A
+#' User-agent line Bing or Yandex does not read as one is said to be so.
+#' Another
 #' policy token or crawler a directive line
 #' separates from the token is reported too. Blank and comment lines
 #' separate nothing, and the draft lets a group mix tokens, so consecutive
@@ -906,11 +910,17 @@ validation_unsupported <- c(
 #' silent. A break between two User-agent lines of one group is reported on
 #' the later line: a warning when a directive (`Sitemap`, `Crawl-delay`,
 #' `Host`, `Clean-param`, `Content-Signal` or any unknown field) lies between,
-#' since Bing ends the group at a directive with a colon and an ASCII name
-#' (`design/engine-disagreements.md` class 1; a line it reads as malformed,
-#' with no colon or a name outside ASCII, is named as untested on Bing
-#' instead); an info when only blank or comment lines do, which Google and Bing
-#' join and Yandex's tester splits; it names only the agents since the last
+#' since the package's Bing matcher ends the group at any field with a
+#' colon and an ASCII name but User-agent, Allow and Disallow, a
+#' `User-agent` typo among them (`design/engine-disagreements.md` class 1; a
+#' line it reads as malformed, with no colon, an empty name or a name outside
+#' ASCII, is named as untested on Bing instead, and a crawler on a line Bing
+#' or Yandex does not read as User-agent gets nothing there, while one
+#' whose break is followed by no line it reads as User-agent before the
+#' rules still gets them); an info when only blank or comment lines do,
+#' which Google and Bing join and Yandex's tester splits, counted from the
+#' last line the package's Bing matcher reads as anything but User-agent,
+#' blank or comment; it names only the agents since the last
 #' directive, where Bing ends the group if it reads the line, and whose
 #' warning names the agents before it. Both name
 #' the line where Yandex ends the group: the first blank, comment or
@@ -3406,6 +3416,8 @@ rsl_license_scope <- function(at, first, names, has_global, local_groups) {
 #   where a row quoting the line keeps `name`) and `yandex_agent` (Yandex
 #   reads the line as User-agent: yandex_user_agent_lines(), which needs
 #   `raw_lines`).
+# - `bing`: how the package's Bing matcher reads each line (bing_line_kinds();
+#   NULL without `raw_lines`).
 # - `rules`: one row per Allow or Disallow inside a group (rules before the
 #   first User-agent are dropped): `group`, `line`, `type` ("allow" or
 #   "disallow"), `value` (canonical, as parsed), `empty` and `key` (type and
@@ -3480,7 +3492,8 @@ validation_groups <- function(parsed, raw_lines = NULL) {
     key = key,
     stringsAsFactors = FALSE
   )
-  list(groups = groups, agents = agents, rules = rules)
+  list(groups = groups, agents = agents, rules = rules,
+       bing = if (!is.null(raw_lines)) bing_line_kinds(raw_lines))
 }
 
 # What Google's matcher reads from each User-agent value (`agent_bytes`, a
@@ -4037,7 +4050,7 @@ ai_training_diagnostics <- function(groups, parsed, truncated = FALSE) {
   class <- ifelse(exact | near, "usageaitraining", agents$key)
   found <- list(
     ai_training_near_miss_rows(agents, near, exact),
-    ai_training_stacked_rows(agents, parsed, family, class),
+    ai_training_stacked_rows(agents, parsed, family, class, groups$bing),
     ai_training_extra_line_rows(groups, parsed, exact, truncated),
     ai_training_preference_rows(groups, exact, truncated)
   )
@@ -4110,13 +4123,14 @@ ai_training_near_miss_rows <- function(agents, near, exact) {
 # of its run of same-class candidates. Candidates in another group are
 # dropped. A `*` line in the group is named first, one in the token line's
 # segment (nothing but blank or comment lines between) before any other.
-# Bing ends a group at a directive with a colon and an ASCII name, a Google
+# Bing ends a group at a field with a colon and an ASCII name, a Google
 # `User-agent` typo among them (`design/engine-disagreements.md` class 1;
-# stacked_bing_lines()), and reads one it takes as malformed untested; Yandex
+# stack_break_lines()), and reads one it takes as malformed untested; Yandex
 # ends one at a blank or comment line or one with a colon that is not
 # User-agent to it (class 1's Yandex form), and reads a line with no colon
 # untested. ai_training_stacked_engines() says which.
-ai_training_stacked_rows <- function(agents, parsed, family, class) {
+ai_training_stacked_rows <- function(agents, parsed, family, class,
+                                     bing = NULL) {
   token_rows <- which(family)
   if (length(token_rows) == 0L) {
     return(ai_training_rows())
@@ -4183,7 +4197,8 @@ ai_training_stacked_rows <- function(agents, parsed, family, class) {
            "ends in an Allow or Disallow line."),
     ai_training_name(agents$name[token_rows]), named, agents$line[other],
     crawler,
-    ai_training_stacked_engines(agents, parsed, token_rows, other, joined)
+    ai_training_stacked_engines(agents, parsed, token_rows, other, joined,
+                                bing)
   )
   # A crawler whose value Google's matcher cuts (ROBO-zqyqbudf); `*` and
   # another policy token are no such crawler.
@@ -4199,12 +4214,14 @@ ai_training_stacked_rows <- function(agents, parsed, family, class) {
 
 # The sentence of each ai_training_token_stacked row saying how Bing and
 # Yandex read the run between the token line `token_rows` and the agent line
-# `other` (agent rows, paired). Bing joins the two only when `joined` (no
-# directive between) and no Google `User-agent` typo lies between;
-# otherwise it ends the group at the first directive line between that it
-# reads (stacked_bing_lines(), or a typo with a colon), "by" that line when
-# one it reads as malformed comes first, whose reading is then said to be
-# untested, as it is when no such line follows. Yandex joins them only when
+# `other` (agent rows, paired). Bing joins the two only when it reads every
+# line between as User-agent, blank or comment (`joined`, no Google
+# directive between, is no longer needed for that); otherwise it ends the
+# group at the first line between that ends a run on it (stack_break_lines():
+# a Sitemap, Crawl-delay or unknown field, a Google `User-agent` typo with a
+# colon among them), "by" that line when one it reads as malformed comes
+# first, whose reading is then said to be untested, as it is when no such
+# line follows. Yandex joins them only when
 # both are User-agent lines
 # to it and only such lines lie between; otherwise the sentence names the
 # first line between that ends the group on Yandex (stack_break_lines()):
@@ -4214,9 +4231,9 @@ ai_training_stacked_rows <- function(agents, parsed, family, class) {
 # An end line that Yandex does not read as User-agent is named as that.
 # Vectorized over the rows, so the check stays linear.
 ai_training_stacked_engines <- function(agents, parsed, token_rows, other,
-                                        joined) {
+                                        joined, bing = NULL) {
   last_line <- max(parsed$line, agents$line)
-  breaks <- stack_break_lines(parsed, last_line, agents)
+  breaks <- stack_break_lines(parsed, last_line, agents, bing)
   lo <- pmin(agents$line[token_rows], agents$line[other])
   hi <- pmax(agents$line[token_rows], agents$line[other])
   # The first flagged line after `lo` and before `hi`, NA when none.
@@ -4235,29 +4252,16 @@ ai_training_stacked_engines <- function(agents, parsed, token_rows, other,
   yandex[at] <- sprintf("at line %d", end[at])
   yandex[by] <- sprintf("by line %d (its reading of line %d is untested)",
                         end[by], unread[by])
-  # Bing ends the run at a directive line it reads (stacked_bing_lines());
-  # one it reads as malformed coming first is untested there (ROBO-ndiuemji).
-  rows <- parsed$has_directive & parsed$type != "user-agent"
-  seal <- logical(last_line)
-  seal[parsed$line[rows][stacked_bing_lines(parsed[rows, , drop = FALSE])]] <-
-    TRUE
-  # A Google `User-agent` typo (`Useragent:`) is not User-agent to Bing,
-  # which trims a blank before the colon as Yandex does
-  # (`breaks$yandex_agent`): with a colon it is an unknown field and ends
-  # the run (design/robotstxtbing-v2-spec.md section 9.3, rule 2a); with
-  # none it is malformed and untested there (ROBO-ndiuemji).
-  typo <- logical(last_line)
-  typo[parsed$line[parsed$has_directive & parsed$type == "user-agent"]] <-
-    TRUE
-  typo <- typo & !breaks$yandex_agent
-  colon <- logical(last_line)
-  colon[parsed$line[parsed$has_directive & !parsed$missing_colon]] <- TRUE
-  seal <- seal | (typo & colon)
-  bing_end <- between(seal)
-  bing_unread <- between((breaks$directive | typo) & !seal)
+  # Bing ends the run at a line it reads as a field other than User-agent,
+  # Allow or Disallow (a Google `User-agent` typo with a colon among them);
+  # one it reads as malformed coming first, such as a line Google reads as
+  # no field at all, is untested there (stack_break_lines(); ROBO-ndiuemji,
+  # ROBO-gkwhuxhz).
+  bing_end <- between(breaks$bing_end)
+  bing_unread <- between(breaks$bing_unread)
   bing_unread[!is.na(bing_end) & !is.na(bing_unread) &
                 bing_unread > bing_end] <- NA_integer_
-  joined <- joined & is.na(between(typo))
+  joined <- is.na(bing_end) & is.na(bing_unread)
   bing_untested <- !joined & is.na(bing_end)
   bing <- rep(paste("Bing's parser ends the group at the directive line",
                     "between the two"), length(lo))
@@ -4294,11 +4298,27 @@ ai_training_stacked_engines <- function(agents, parsed, token_rows, other,
             bing_unread[both], unread[both])
   )
   out[is.na(first)] <- "Bing's and Yandex's parsers join them too."
-  not_agent <- ifelse(breaks$yandex_agent[lo], hi, lo)
-  not_agent[breaks$yandex_agent[not_agent]] <- NA_integer_
-  read_off <- !is.na(not_agent)
   # Bing reads a User-agent key as Yandex does (a blank before the colon
-  # trimmed), so neither heads a group at that line (ROBO-ndiuemji).
+  # trimmed), so neither heads a group at a line Yandex does not read as
+  # User-agent (ROBO-ndiuemji). Bing alone keeps a byte-order mark leading
+  # line 1, which Yandex skips (stack_break_lines(); ROBO-gkwhuxhz).
+  off_line <- function(agent) {
+    at <- ifelse(agent[lo], hi, lo)
+    at[agent[at]] <- NA_integer_
+    at
+  }
+  not_agent <- off_line(breaks$yandex_agent)
+  bing_off <- off_line(breaks$bing_agent)
+  read_off <- !is.na(not_agent)
+  bing_only <- is.na(not_agent) & !is.na(bing_off)
+  yandex_part <- paste("Yandex's ends the group", yandex)
+  yandex_part[untested] <- sprintf("Yandex's reading of line %d is untested",
+                                   unread[untested])
+  yandex_part[is.na(first)] <- "Yandex's joins them"
+  out[bing_only] <- sprintf(
+    "Bing's parser does not read line %d as a User-agent line, and %s.",
+    bing_off[bing_only], yandex_part[bing_only]
+  )
   out[read_off] <- sprintf(
     "Bing's and Yandex's parsers do not read line %d as a User-agent line.",
     not_agent[read_off]
@@ -4404,11 +4424,19 @@ ai_training_preference_rows <- function(groups, exact, truncated,
 # over lines 1 to `last_line` (Google's line numbers), for the User-agent
 # lines `agents` (validation_groups()):
 # - `directive`: a directive line other than User-agent, the break
-#   user_agent_joined_across_directive reports. Bing ends a run only at one
-#   with a colon and an ASCII name (stacked_bing_lines(),
-#   design/engine-disagreements.md class 1); one it reads as malformed is
-#   untested there (ROBO-ndiuemji). Google ends one at none of these lines.
+#   user_agent_joined_across_directive reports. Google ends a run at none of
+#   these lines.
 # - `blank`: a blank or comment line.
+# - `bing_agent`, `bing_end`, `bing_unread`: a line the package's Bing
+#   matcher reads as User-agent; one it ends a run at (any other field with
+#   a colon and an ASCII name, such as Sitemap, Crawl-delay, a Google
+#   `User-agent` typo or `Crawl delay`; design/robotstxtbing-v2-spec.md
+#   section 9.3, rule 2a); and one it reads as malformed (no colon, an empty
+#   name or a name outside ASCII, a byte-order mark on line 1 among them;
+#   section 9.2), which it reads through, though Bing's own reading of one
+#   in that place is unprobed (rule 2a), so a caller calls it untested
+#   (ROBO-ndiuemji, ROBO-gkwhuxhz). `bing` is bing_line_kinds(); without
+#   it, the kinds are read from `parsed` (bing_parsed_kinds()).
 # - `yandex_agent`: a line Yandex reads as User-agent (`agents$yandex_agent`,
 #   yandex_user_agent_lines()).
 # - `yandex_end`: a line of a kind Yandex's tester was seen to end a run
@@ -4424,7 +4452,12 @@ ai_training_preference_rows <- function(groups, exact, truncated,
 #   reports as a syntax error (ydx-parser-missing-colon, 2026-07-17); no
 #   capture shows whether it ends a run, so a caller names no Yandex end at
 #   it.
-stack_break_lines <- function(parsed, last_line, agents) {
+stack_break_lines <- function(parsed, last_line, agents, bing = NULL) {
+  if (is.null(bing)) {
+    bing <- bing_parsed_kinds(parsed, last_line)
+  }
+  bing <- c(bing, rep("blank", max(0L, last_line - length(bing))))
+  bing <- bing[seq_len(last_line)]
   directive <- logical(last_line)
   directive[parsed$line[parsed$has_directive &
                           parsed$type != "user-agent"]] <- TRUE
@@ -4436,7 +4469,59 @@ stack_break_lines <- function(parsed, last_line, agents) {
   colon[parsed$line[parsed$has_directive & !parsed$missing_colon]] <- TRUE
   yandex_end <- blank | (colon & !yandex_agent)
   list(directive = directive, blank = blank, yandex_agent = yandex_agent,
-       yandex_end = yandex_end, yandex_unread = !yandex_end & !yandex_agent)
+       yandex_end = yandex_end, yandex_unread = !yandex_end & !yandex_agent,
+       bing_agent = bing == "agent", bing_end = bing == "end",
+       bing_unread = bing == "malformed")
+}
+
+# How the package's Bing matcher reads each line of `raw_lines` (Google's
+# lines; a lone CR, which ends a line for Google only, is a known gap,
+# ROBO-akmpmvht), as its lexer classifies it (directive_lexer.cpp,
+# design/robotstxtbing-v2-spec.md section 9.2): "blank" (nothing but spaces
+# and tabs before the first `#`), "malformed" (no colon, an empty name, or
+# a byte outside ASCII in the name; a byte-order mark is never stripped,
+# section 9.1, so one leading line 1 makes it malformed), "agent"
+# (User-agent), "rule" (Allow or Disallow) or "end" (any other name:
+# Sitemap, Crawl-delay or an unknown field, which ends a stacked run).
+bing_line_kinds <- function(raw_lines) {
+  ows <- as.raw(c(0x20, 0x09))
+  trim <- function(b) {
+    keep <- which(!b %in% ows)
+    if (length(keep) == 0L) raw() else b[keep[[1L]]:keep[[length(keep)]]]
+  }
+  vapply(raw_lines, function(b) {
+    b <- trim(b[seq_len(match(as.raw(0x23), b, nomatch = length(b) + 1L) -
+                          1L)])
+    if (length(b) == 0L) {
+      return("blank")
+    }
+    colon <- match(as.raw(0x3a), b, nomatch = 0L)
+    name <- trim(b[seq_len(max(colon - 1L, 0L))])
+    if (colon == 0L || length(name) == 0L || any(name >= as.raw(0x80))) {
+      return("malformed")
+    }
+    if (any(name == as.raw(0L))) {
+      return("end")
+    }
+    switch(rawToChar(ascii_lower_raw_v1(name)),
+           "user-agent" = "agent", allow = , disallow = "rule", "end")
+  }, "", USE.NAMES = FALSE)
+}
+
+# bing_line_kinds() read from Google's parsed rows alone, for a caller with
+# no line bytes: a Google `User-agent` typo and a byte-order mark are not
+# seen, so such a line reads as User-agent.
+bing_parsed_kinds <- function(parsed, last_line) {
+  kind <- rep("blank", last_line)
+  rows <- !parsed$is_empty & !parsed$is_comment & parsed$line <= last_line
+  ascii <- !grepl("[^\001-\177]", parsed$action, useBytes = TRUE)
+  type <- parsed$type[rows]
+  read <- c("user-agent" = "agent", allow = "rule", disallow = "rule")[type]
+  read[is.na(read)] <- "end"
+  read[!parsed$has_directive[rows] | parsed$missing_colon[rows] |
+         !ascii[rows]] <- "malformed"
+  kind[parsed$line[rows]] <- unname(read)
+  kind
 }
 
 # Whether Yandex reads each User-agent line, `bytes` on Google's line number
@@ -4484,9 +4569,11 @@ next_flagged_line <- function(flags) {
 # deliberate way to share rules and stay silent; a break between two agent
 # lines of one group is reported on the later line:
 # - user_agent_joined_across_directive (warning): a directive sits between
-#   them. Bing ends the run at any directive with a colon and an ASCII name
-#   (design/engine-disagreements.md class 1; stacked_bing_lines()), and one
-#   it reads as malformed is named as untested on Bing. Yandex ends it at
+#   them. Bing ends the run at any field with a colon and an ASCII name but
+#   User-agent, Allow and Disallow (design/engine-disagreements.md class 1;
+#   stack_break_lines()), and one it reads as malformed is named as
+#   untested on Bing; a crawler on a line Bing or Yandex does not read as
+#   User-agent gets nothing there (ROBO-gkwhuxhz). Yandex ends it at
 #   the first blank, comment or directive line with a colon
 #   (stack_break_lines()); a line of a kind no capture covers (no colon) is
 #   named as untested on Yandex instead.
@@ -4518,41 +4605,32 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
                             agents$line, NA_integer_)
 
   last_line <- max(parsed$line, agents$line)
-  breaks <- stack_break_lines(parsed, last_line, agents)
+  breaks <- stack_break_lines(parsed, last_line, agents, groups$bing)
   is_directive <- breaks$directive
   is_blank <- breaks$blank
   action <- ifelse(parsed$type == "unknown",
                    ascii_lower(ifelse(Encoding(parsed$action) == "bytes", "",
                                       parsed$action)),
                    parsed$type)
-  # Bing's end of a run: a directive with a colon and an ASCII name
-  # (stacked_bing_lines()), or a Google `User-agent` typo with a colon,
-  # which Bing reads as an unknown field; any other directive, or a typo
-  # with no colon, is untested there (as ai_training_stacked_engines()).
-  typo <- logical(last_line)
-  typo[parsed$line[parsed$has_directive & parsed$type == "user-agent"]] <-
-    TRUE
-  typo <- typo & !breaks$yandex_agent
-  colon <- logical(last_line)
-  colon[parsed$line[parsed$has_directive & !parsed$missing_colon]] <- TRUE
-  bing_end <- typo & colon
-  bing_end[parsed$line[is_directive[parsed$line] &
-                         stacked_bing_lines(parsed)]] <- TRUE
-  # The prefix counts the move-out advice checks a whole group with: lines
-  # Bing reads as neither User-agent nor blank or comment lines (it ends a
-  # run at them or reads them untested), and lines Yandex ends a run at or
-  # reads untested.
-  bing_agent <- logical(last_line)
-  bing_agent[agents$line] <- TRUE
-  bing_agent <- bing_agent & !typo
+  # Where Bing ends a run, and the lines it reads as malformed, untested
+  # there (stack_break_lines(); ROBO-ndiuemji, ROBO-gkwhuxhz). The prefix
+  # counts the move-out advice checks a whole group with: lines Bing reads
+  # as neither User-agent nor blank or comment lines (it ends a run at them
+  # or reads them untested), and lines Yandex ends a run at or reads
+  # untested. Bing and Yandex give a crawler nothing from a line they do
+  # not read as User-agent (`bing_agent`, `yandex_agent`).
   lines <- list(
     next_directive = next_flagged_line(is_directive),
     next_yandex = next_flagged_line(breaks$yandex_end),
     next_unread = next_flagged_line(breaks$yandex_unread),
-    next_bing = next_flagged_line(bing_end),
-    next_bing_unread = next_flagged_line((is_directive | typo) & !bing_end),
-    other_count = cumsum(!bing_agent & !is_blank),
-    yandex_count = cumsum(breaks$yandex_end | breaks$yandex_unread),
+    next_bing = next_flagged_line(breaks$bing_end),
+    next_bing_unread = next_flagged_line(breaks$bing_unread),
+    bing_agent = breaks$bing_agent,
+    yandex_agent = breaks$yandex_agent,
+    next_bing_agent = next_flagged_line(breaks$bing_agent),
+    next_yandex_agent = next_flagged_line(breaks$yandex_agent),
+    other_count = c(0L, cumsum(breaks$bing_end | breaks$bing_unread)),
+    yandex_count = c(0L, cumsum(breaks$yandex_end | breaks$yandex_unread)),
     row_of = match(seq_len(last_line), parsed$line)
   )
   blank_count <- cumsum(is_blank)
@@ -4608,12 +4686,12 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
 
   # Two trackers of the distinct agents named so far: in the group (Google's
   # reading, for the warning) and since its last directive break (for the
-  # info: Bing joins that span; at a break it reads, stacked_bing_lines(),
+  # info: Bing joins that span; at a break it reads (stack_break_lines())
   # it ends the run, and its reading of a malformed one is untested,
-  # ROBO-ndiuemji). An agent is seen in a span when
-  # seen_*[its id] is the span's number, so no reset is needed; `firsts_*`
-  # keeps the first cap + 1 distinct agents, enough to name `cap` besides
-  # the joined one.
+  # ROBO-ndiuemji, so the warning on that break names the agents before
+  # it). An agent is seen in a span when seen_*[its id] is the span's
+  # number, so no reset is needed; `firsts_*` keeps the first cap + 1
+  # distinct agents, enough to name `cap` besides the joined one.
   # Plain vectors, not a list: assigning into a vector held in a list (or
   # passed to a function) would copy it on every agent line. `repeat_group`
   # counts the lines of the group so far naming a crawler named elsewhere.
@@ -4647,6 +4725,17 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
       span <- cur - prev - 1L
       directives <- directive_count[[cur]] - directive_count[[prev]]
       blanks <- blank_count[[cur]] - blank_count[[prev]]
+      # The info's run ends where Bing's does or its reading is untested: at
+      # a line between that it reads as anything but User-agent, blank or
+      # comment, a Google directive among them, or at `cur` itself when it
+      # is no User-agent line to Bing (ROBO-gkwhuxhz). The warning on such a
+      # line names the agents before it, where Google joins them.
+      if (lines$other_count[[cur]] > lines$other_count[[prev + 1L]] ||
+            !lines$bing_agent[[cur]]) {
+        span_run <- span_run + 1L
+        firsts_run <- integer()
+        distinct_run <- 0L
+      }
       kind <- if (directives > 0L) {
         "directive"
       } else if (span > 0L && blanks == span &&
@@ -4654,7 +4743,7 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
                    directive_count[[group_first_rule[[g]] - 1L]] ==
                      directive_count[[cur]]) {
         # A directive later in the run breaks it: Bing ends it there when it
-        # reads that line (stacked_bing_lines()), its reading of a malformed
+        # reads that line (stack_break_lines()), its reading of a malformed
         # one is untested, and that break's warning names these agents.
         "blank"
       } else {
@@ -4689,11 +4778,6 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
           )
         }
       }
-      if (identical(kind, "directive")) {
-        span_run <- span_run + 1L
-        firsts_run <- integer()
-        distinct_run <- 0L
-      }
     }
     repeat_group <- repeat_group + repeated[[i]]
     if (names_crawler[[i]]) {
@@ -4703,7 +4787,7 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
         distinct_group <- distinct_group + 1L
         if (length(firsts_group) <= cap) firsts_group <- c(firsts_group, i)
       }
-      if (seen_run[[k]] != span_run) {
+      if (seen_run[[k]] != span_run && lines$bing_agent[[agents$line[[i]]]]) {
         seen_run[[k]] <- span_run
         distinct_run <- distinct_run + 1L
         if (length(firsts_run) <= cap) firsts_run <- c(firsts_run, i)
@@ -5365,19 +5449,48 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
   key[!unprintable] <- ai_training_name(key[!unprintable])
   key[parsed$type[rows] == "sitemap"] <- "Sitemap"
   # Where Bing and Yandex end the run a crawler named on line `from` is in,
-  # before `cur`. Bing's end: the first directive with a colon and an ASCII
-  # name (a Sitemap, Crawl-delay or unknown field; stacked_bing_lines()), one
-  # it reads as malformed coming first being untested there (ROBO-ndiuemji).
+  # before `cur`. Bing's end: the first line it reads as a Sitemap,
+  # Crawl-delay or unknown field (stack_break_lines()), one it reads as
+  # malformed coming first being untested there (ROBO-ndiuemji).
   before_cur <- function(x) if (!is.na(x) && x < cur) x else NA_integer_
+  # A crawler named on a line an engine does not read as User-agent gets
+  # nothing from that line there (`bing_self`, `yandex_self`, the end then
+  # being `from` itself; ROBO-gkwhuxhz).
+  # A break cuts the crawler off only where a line the engine reads as
+  # User-agent follows it before the group's first rule: with none, as when
+  # `cur` is no User-agent line to it, the rules still reach the run the
+  # break sealed (`cuts()`; ROBO-gkwhuxhz).
+  cuts <- function(at, next_agent) {
+    if (!is.na(at) && !is.na(next_agent[[at]]) &&
+          next_agent[[at]] < rule_line) {
+      at
+    } else {
+      NA_integer_
+    }
+  }
   ends_from <- function(from) {
-    bing <- before_cur(lines$next_bing[[from]])
-    bing_unread <- before_cur(lines$next_bing_unread[[from]])
+    bing <- cuts(before_cur(lines$next_bing[[from]]), lines$next_bing_agent)
+    bing_unread <- cuts(before_cur(lines$next_bing_unread[[from]]),
+                        lines$next_bing_agent)
     if (!is.na(bing) && !is.na(bing_unread) && bing_unread > bing) {
       bing_unread <- NA_integer_
     }
-    list(bing = bing, bing_unread = bing_unread,
-         yandex = before_cur(lines$next_yandex[[from]]),
-         unread = before_cur(lines$next_unread[[from]]))
+    yandex <- cuts(before_cur(lines$next_yandex[[from]]),
+                   lines$next_yandex_agent)
+    unread <- cuts(before_cur(lines$next_unread[[from]]),
+                   lines$next_yandex_agent)
+    bing_self <- !lines$bing_agent[[from]]
+    yandex_self <- !lines$yandex_agent[[from]]
+    if (bing_self) {
+      bing <- from
+      bing_unread <- NA_integer_
+    }
+    if (yandex_self) {
+      yandex <- from
+      unread <- NA_integer_
+    }
+    list(bing = bing, bing_unread = bing_unread, yandex = yandex,
+         unread = unread, bing_self = bing_self, yandex_self = yandex_self)
   }
   from_prev <- ends_from(prev)
   bing <- from_prev$bing
@@ -5401,7 +5514,8 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
   # `prev`, they conclude so for each of them, who join `prev`'s sentence.
   # Otherwise no engine is said to give them the rules.
   sentence <- function(e) {
-    joined_engines_sentence(e$bing, e$bing_unread, e$yandex, e$unread)
+    joined_engines_sentence(e$bing, e$bing_unread, e$yandex, e$unread,
+                            e$bing_self, e$yandex_self)
   }
   gives <- function(e) c(is.na(e$bing), is.na(e$yandex))
   text <- vapply(from, function(at) sentence(ends_from(at)), "")
@@ -5469,7 +5583,7 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
   # Yandex's reading as it was, so only Google and Bing are said to read one
   # group. Where Bing's reading of every line moved is untested, it is not
   # said to split the group now.
-  span_count <- function(count) count[[rule_line - 1L]] - count[[first_line]]
+  span_count <- function(count) count[[rule_line]] - count[[first_line]]
   bing_one <- span_count(lines$other_count) == n_directives
   yandex_one <- span_count(lines$yandex_count) == n_directives
   meant <- if (file_level && bing_one) {
@@ -5523,24 +5637,17 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
        code = "user_agent_joined_across_directive", message = message)
 }
 
-# Whether Bing ends a stacked User-agent run at each directive row of
-# `parsed` (rows other than User-agent, Allow and Disallow): at a Sitemap or
-# Crawl-delay line or an unknown field, that is, a line with a colon whose
-# name is ASCII (design/robotstxtbing-v2-spec.md section 9.3, rule 2a; the
-# tester's stacked-ctl-v1). A line with no colon, or a name outside ASCII,
-# is malformed to Bing, untested in that place, and the bing backend reads
-# through it (ROBO-ndiuemji).
-stacked_bing_lines <- function(rows) {
-  !rows$missing_colon & !grepl("[^\001-\177]", rows$action, useBytes = TRUE)
-}
-
 # The user_agent_joined_across_directive sentence on Bing and Yandex, ending
 # "gives" for the crawlers that follow. `bing` and `yandex` are the lines
 # where each ends the group, NA when none lies before the joined line;
 # `bing_unread` and `unread` the first lines between whose reading on that
 # engine is untested, NA when none comes before its end. An engine ends the
 # group "at" its end line, or "by" it when an untested line comes first.
-joined_engines_sentence <- function(bing, bing_unread, yandex, unread) {
+# `bing_self`, `yandex_self`: the engine does not read the crawler's own
+# line, its end, as User-agent. An engine with neither an end nor an
+# untested line gives the rules (ROBO-gkwhuxhz).
+joined_engines_sentence <- function(bing, bing_unread, yandex, unread,
+                                    bing_self = FALSE, yandex_self = FALSE) {
   # `bing_unread` always lies before `bing`: the caller stops at Bing's end.
   if (!is.na(unread) && !is.na(yandex) && unread > yandex) {
     unread <- NA_integer_
@@ -5553,7 +5660,23 @@ joined_engines_sentence <- function(bing, bing_unread, yandex, unread) {
               untested)
     }
   }
+  clause <- function(end, untested, self) {
+    if (self) {
+      sprintf("does not read line %d as a User-agent line", end)
+    } else {
+      paste("ends the group", ends(end, untested))
+    }
+  }
   if (!is.na(bing) && !is.na(yandex)) {
+    if (bing_self && yandex_self && bing == yandex) {
+      return(sprintf(paste("Bing and Yandex do not read line %d as a",
+                           "User-agent line, so neither gives"), bing))
+    }
+    if (bing_self || yandex_self) {
+      return(sprintf("Bing %s, and Yandex %s, so neither gives",
+                     clause(bing, bing_unread, bing_self),
+                     clause(yandex, unread, yandex_self)))
+    }
     if (bing == yandex && identical(bing_unread, unread)) {
       return(if (is.na(unread)) {
         sprintf("Bing and Yandex end the group at line %d, so neither gives",
@@ -5568,14 +5691,33 @@ joined_engines_sentence <- function(bing, bing_unread, yandex, unread) {
                    ends(bing, bing_unread), ends(yandex, unread)))
   }
   if (!is.na(bing)) {
-    return(sprintf(paste("Yandex's reading of line %d is untested; Bing ends",
-                         "the group %s, so it does not give"),
-                   unread, ends(bing, bing_unread)))
+    if (is.na(unread)) {
+      return(sprintf("Bing %s, so only Yandex gives",
+                     clause(bing, bing_unread, bing_self)))
+    }
+    return(sprintf(paste("Yandex's reading of line %d is untested; Bing %s,",
+                         "so it does not give"),
+                   unread, clause(bing, bing_unread, bing_self)))
   }
   if (!is.na(yandex)) {
-    return(sprintf(paste("Bing's reading of line %d is untested; Yandex ends",
-                         "the group %s, so it does not give"),
-                   bing_unread, ends(yandex, unread)))
+    if (is.na(bing_unread)) {
+      return(sprintf("Yandex %s, so only Bing gives",
+                     clause(yandex, unread, yandex_self)))
+    }
+    return(sprintf(paste("Bing's reading of line %d is untested; Yandex %s,",
+                         "so it does not give"),
+                   bing_unread, clause(yandex, unread, yandex_self)))
+  }
+  if (is.na(bing_unread) && is.na(unread)) {
+    return("Bing and Yandex both give")
+  }
+  if (is.na(bing_unread)) {
+    return(sprintf(paste("Yandex's reading of line %d is untested, so it",
+                         "may give, and Bing gives"), unread))
+  }
+  if (is.na(unread)) {
+    return(sprintf(paste("Bing's reading of line %d is untested, so it may",
+                         "give, and Yandex gives"), bing_unread))
   }
   if (bing_unread == unread) {
     sprintf(paste("Bing's and Yandex's readings of line %d are untested, so",

@@ -471,11 +471,14 @@ so a `User-agent` line after a `Sitemap`, `Crawl-delay` or blank line joins the 
 that group's rules reach the agents before it. Publishers read those lines as neutral: in
 news-ai-access's stored files (NEWS-caacyart), most of the sites where a strict reader and Google
 disagree have this shape, such as `User-agent: *` / `Sitemap: …` / blank /
-`User-agent: bingbot` / `Disallow: /news/`. Bing ends the run at a directive with a colon and an
-ASCII name, and joins across blank and comment lines (`design/engine-disagreements.md` class 1;
+`User-agent: bingbot` / `Disallow: /news/`. Bing ends the run at a `Sitemap`, `Crawl-delay` or
+unknown field with a colon, and joins across blank and comment lines; the package's Bing matcher
+reads any other ASCII name as such a field, a `User-agent` typo among them, which no Bing probe
+has covered (`design/engine-disagreements.md` class 1;
 `design/robotstxtbing-v2-spec.md` section 9.3, rule 2a); a line it reads as malformed, with no
-colon or a name outside ASCII, is untested in that place, and the package's bing backend reads
-through it (ROBO-ndiuemji). Yandex Webmaster's
+colon, an empty name or a name outside ASCII (section 9.2; a byte-order mark leading line 1 among
+them, since Bing never strips one), is untested in that place, and the package's bing backend
+reads through it (ROBO-ndiuemji, ROBO-gkwhuxhz). Yandex Webmaster's
 robots.txt analysis ends it at a blank, comment or `Crawl-delay` line: question Y5
 (`design/engine-disagreements.md`) allowed `/y5/cd/x`, `/y5/comment/x` and `/y5/blank/x`, observed
 2026-11-13 and recorded in the ROBO-bpywsjwv tester comments. Class 1's "Yandex form refuted"

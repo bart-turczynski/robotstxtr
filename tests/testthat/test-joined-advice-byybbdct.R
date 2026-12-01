@@ -4,8 +4,7 @@
 # and the Bing and Yandex sentence names no engine for an earlier crawler a
 # break before the joined line's neighbor certainly cuts off there, as the
 # row on that break says. Claims are about the package's Bing and Yandex
-# models (stack_break_lines(), stacked_bing_lines()). Every body is
-# synthetic.
+# models (stack_break_lines()). Every body is synthetic.
 
 ja_lines <- function(...) paste0(paste(c(...), collapse = "\n"), "\n")
 

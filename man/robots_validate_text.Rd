@@ -891,8 +891,12 @@ opt-out after a \code{*} group that holds no rule can become a Disallow for
 every crawler, and \code{ai_training_token_stacked} says so, naming which
 parsers join the lines and the line where Yandex ends the group. A line
 of a kind the Yandex tester was not seen on, such as one with no colon,
-is named as untested on Yandex instead, and one Bing reads as malformed
-(no colon, or a name outside ASCII) as untested on Bing. Another
+is named as untested on Yandex instead, and one the package's Bing
+matcher reads as malformed (no colon, an empty name, or a name outside
+ASCII, a byte-order mark leading line 1 among them;
+\code{design/robotstxtbing-v2-spec.md} section 9.2) as untested on Bing. A
+User-agent line Bing or Yandex does not read as one is said to be so.
+Another
 policy token or crawler a directive line
 separates from the token is reported too. Blank and comment lines
 separate nothing, and the draft lets a group mix tokens, so consecutive
@@ -915,11 +919,17 @@ Consecutive User-agent lines are the deliberate way to share rules and stay
 silent. A break between two User-agent lines of one group is reported on
 the later line: a warning when a directive (\code{Sitemap}, \code{Crawl-delay},
 \code{Host}, \code{Clean-param}, \code{Content-Signal} or any unknown field) lies between,
-since Bing ends the group at a directive with a colon and an ASCII name
-(\code{design/engine-disagreements.md} class 1; a line it reads as malformed,
-with no colon or a name outside ASCII, is named as untested on Bing
-instead); an info when only blank or comment lines do, which Google and Bing
-join and Yandex's tester splits; it names only the agents since the last
+since the package's Bing matcher ends the group at any field with a
+colon and an ASCII name but User-agent, Allow and Disallow, a
+\code{User-agent} typo among them (\code{design/engine-disagreements.md} class 1; a
+line it reads as malformed, with no colon, an empty name or a name outside
+ASCII, is named as untested on Bing instead, and a crawler on a line Bing
+or Yandex does not read as User-agent gets nothing there, while one
+whose break is followed by no line it reads as User-agent before the
+rules still gets them); an info when only blank or comment lines do,
+which Google and Bing join and Yandex's tester splits, counted from the
+last line the package's Bing matcher reads as anything but User-agent,
+blank or comment; it names only the agents since the last
 directive, where Bing ends the group if it reads the line, and whose
 warning names the agents before it. Both name
 the line where Yandex ends the group: the first blank, comment or
