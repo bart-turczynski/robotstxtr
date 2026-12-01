@@ -1,6 +1,8 @@
 # A raw vector as `robots_txt` (ROBO-fgapczut): a supplied body reaches each
 # reader as the same bytes fetched do, NULs included.
 
+skip_slow_tier() # ROBO-vtckabwd: helper-slow-tier.R
+
 raw_edge_dir <- test_path("fixtures", "edge-cases")
 
 raw_edge_manifest <- utils::read.csv(

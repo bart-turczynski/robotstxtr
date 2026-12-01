@@ -11,6 +11,8 @@
 # design/engine-disagreements.md class 1); the yandex leg pins that reading
 # as a known gap (ROBO-akmpmvht). Every body is synthetic.
 
+skip_slow_tier() # ROBO-vtckabwd: helper-slow-tier.R
+
 nd_lines <- function(...) paste0(paste(c(...), collapse = "\n"), "\n")
 
 nd_rows <- function(body, code) {

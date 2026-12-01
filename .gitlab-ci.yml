@@ -31,6 +31,12 @@ variables:
   # and the arm64 runner gets source packages only. So the floor leg is
   # x-floor, on .t2-job, in its place.
   FLEET_FLOOR: "false"
+  # The slow tier off in every CI job (ROBO-vtckabwd): the files that call
+  # skip_slow_tier() (tests/testthat/helper-slow-tier.R) skip here. The
+  # local gate runs them on every push. Five check legs share one runner
+  # under a one-hour limit, and with them the suite ran past it on
+  # 2026-11-30. design/ci.md, "The slow test tier".
+  ROBOTSTXTR_SLOW_TESTS: "false"
 
 # The deep-check leg at the declared R floor, `Depends: R (>= 4.1.0)`, in
 # place of the template's t2-floor (FLEET_FLOOR above): the former

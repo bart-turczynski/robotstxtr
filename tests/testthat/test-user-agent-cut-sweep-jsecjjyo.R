@@ -8,6 +8,8 @@
 # the target written plainly. Fixtures are built from code points and raw
 # bytes, so the source stays ASCII.
 
+skip_slow_tier() # ROBO-vtckabwd: helper-slow-tier.R
+
 sw_bytes <- function(...) {
   unlist(lapply(list(...), function(part) {
     if (is.raw(part)) part else charToRaw(enc2utf8(part))

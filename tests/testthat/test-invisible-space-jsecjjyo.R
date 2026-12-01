@@ -6,6 +6,8 @@
 # differently. Fixtures are synthetic and written as \u escapes, so the
 # source stays ASCII.
 
+skip_slow_tier() # ROBO-vtckabwd: helper-slow-tier.R
+
 iv_lines <- function(...) paste0(paste(c(...), collapse = "\n"), "\n")
 iv_text <- function(...) robots_validate_text(iv_lines(...))
 iv_rows <- function(x, code) {
