@@ -3680,9 +3680,9 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'
 #' @param robots_txt The robots.txt body: a raw vector of its bytes, or a
 #'   single, non-missing character value. A raw vector is used byte for byte,
-#'   NUL bytes included, so each parser reads it as it reads the same bytes
-#'   fetched: the Google parser ends a line at its first NUL, and the Bing and
-#'   Yandex parsers read a NUL as an ordinary byte. (The ruleset still treats
+#'   NUL bytes included, so each backend reads it as it reads the same bytes
+#'   fetched: the Google backend ends a line at its first NUL, and the
+#'   package's Bing and Yandex matchers read a NUL as an ordinary byte. (The ruleset still treats
 #'   any supplied body as a usable file.) A character value cannot
 #'   hold a NUL. A body marked UTF-8 is used as written. An unmarked body
 #'   (as `rawToChar()` gives) is taken as UTF-8 bytes as written when the

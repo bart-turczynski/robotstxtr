@@ -611,8 +611,8 @@ still round-trips them. Two readings follow, one per consumer:
 - The `robots_body()` preview removes the NUL bytes and rewrites no other
   byte: it shows the document, it does not match it.
 
-The Bing and Yandex matchers take the raw bytes and read a NUL as an ordinary
-byte. Such a document is malformed, and `robots_validate_text()` reports it as
+The package's Bing and Yandex matchers take the raw bytes and read a NUL as an
+ordinary byte; no recorded source says how Bing or Yandex read one. Such a document is malformed, and `robots_validate_text()` reports it as
 a `nul_byte` error diagnostic, so the malformation stays visible — but a fetch
 must degrade, never abort, because of it.
 
