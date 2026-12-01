@@ -1012,8 +1012,9 @@ shortened, so the stacked group in the message is a guide, not a
 byte-exact copy. The check is skipped for a body cut at \code{max_bytes}, a
 body with a lone CR (a CR not directly before an LF: the package's Bing
 and Yandex backends end a line at LF only, though both engines end one at
-CR), and a body over 512,000 bytes (Yandex allows
-everything in a larger file, and Google reads only its first 512,000).
+CR), and a body over 512,000 bytes (the package's yandex ruleset reads
+a fetched file over 512,000 bytes as allow-all, where Yandex documents
+500 KB, and Google reads only its first 512,000).
 
 For \code{disallow_tied_by_allow}, an Allow and a Disallow with the same
 pattern match the same paths with the same priority, and Allow wins the
