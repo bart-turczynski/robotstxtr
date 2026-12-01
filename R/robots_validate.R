@@ -4576,8 +4576,10 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
   repeated <- (agents$global | nzchar(agents$key)) & name_count[id_index] > 1L
 
   # Two trackers of the distinct agents named so far: in the group (Google's
-  # reading, for the warning) and since its last directive break (the run
-  # Bing still joins, for the info). An agent is seen in a span when
+  # reading, for the warning) and since its last directive break (for the
+  # info: Bing joins that span; at a break it reads, stacked_bing_lines(),
+  # it ends the run, and its reading of a malformed one is untested,
+  # ROBO-ndiuemji). An agent is seen in a span when
   # seen_*[its id] is the span's number, so no reset is needed; `firsts_*`
   # keeps the first cap + 1 distinct agents, enough to name `cap` besides
   # the joined one.
@@ -4618,8 +4620,9 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
                    group_first_rule[[g]] > 0L &&
                    directive_count[[group_first_rule[[g]] - 1L]] ==
                      directive_count[[cur]]) {
-        # A directive later in the run ends this part of it for Bing; that
-        # break's warning names these agents.
+        # A directive later in the run breaks it: Bing ends it there when it
+        # reads that line (stacked_bing_lines()), its reading of a malformed
+        # one is untested, and that break's warning names these agents.
         "blank"
       } else {
         NA_character_
