@@ -114,3 +114,50 @@ test_that("a User-agent typo earlier in the group keeps the move from Bing", {
   expect_no_match(msg, "Bing reads one group too", fixed = TRUE)
   expect_no_match(msg, "every parser reads one group", fixed = TRUE)
 })
+
+# Review findings (first pass): each read is pinned on the body that showed
+# it wrong, against the package's bing backend.
+
+test_that("a break with no User-agent line after it cuts no crawler off", {
+  # Line 3 is no User-agent line to Bing (no colon) or Yandex, so nothing
+  # starts a new group: line 4's rules reach A's run, sealed at line 2.
+  body <- bm_lines("User-agent: A", "Sitemap: https://e.com/s",
+                   "User-agent B", "Disallow: /x")
+  msg <- bm_message(body, joined)
+  expect_match(msg, "Bing and Yandex both give these rules to A.",
+               fixed = TRUE)
+  expect_no_match(msg, "neither gives", fixed = TRUE)
+  expect_identical(bm_bing(body, "A"), "disallow")
+  # A User-agent line after the break does start one: A is cut off.
+  body <- bm_lines("User-agent: A", "Sitemap: https://e.com/s",
+                   "User-agent B", "User-agent: C", "Disallow: /x")
+  expect_match(bm_message(body, joined),
+               "Bing and Yandex end the group at line 2, so neither gives",
+               fixed = TRUE)
+  expect_identical(bm_bing(body, "A"), "allow")
+})
+
+test_that("the blank-line info counts only the crawlers Bing joins", {
+  # The typo on line 2 ends A's run on Bing: the info names B alone.
+  body <- bm_lines("User-agent: A", "Useragent: Z", "User-agent: B", "",
+                   "User-agent: C", "Disallow: /x")
+  msg <- bm_message(body, "user_agent_joined_across_blank")
+  expect_match(msg, "shares a group with `User-agent: B` (line 3):",
+               fixed = TRUE)
+  expect_no_match(msg, "line 1", fixed = TRUE)
+  expect_identical(bm_bing(body, "A"), "allow")
+  expect_identical(bm_bing(body, "B"), "disallow")
+  # A line Google reads as no field is untested on Bing: the info does not
+  # claim Bing joins across it.
+  body <- bm_lines("User-agent: A", "garbage", "User-agent: B", "",
+                   "User-agent: C", "Disallow: /x")
+  msg <- bm_message(body, "user_agent_joined_across_blank")
+  expect_match(msg, "shares a group with `User-agent: B` (line 3):",
+               fixed = TRUE)
+  # Bing reads no User-agent on a line led by a byte-order mark, so it joins
+  # nothing there; no info claims it does.
+  body <- paste0("﻿", bm_lines("User-agent: A", "", "User-agent: C",
+                                    "Disallow: /x"))
+  expect_length(bm_message(body, "user_agent_joined_across_blank"), 0L)
+  expect_identical(bm_bing(body, "A"), "allow")
+})

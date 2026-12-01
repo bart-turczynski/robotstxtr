@@ -471,9 +471,10 @@ so a `User-agent` line after a `Sitemap`, `Crawl-delay` or blank line joins the 
 that group's rules reach the agents before it. Publishers read those lines as neutral: in
 news-ai-access's stored files (NEWS-caacyart), most of the sites where a strict reader and Google
 disagree have this shape, such as `User-agent: *` / `Sitemap: …` / blank /
-`User-agent: bingbot` / `Disallow: /news/`. Bing ends the run at any field with a colon and an
-ASCII name but `User-agent`, `Allow` and `Disallow` (a `User-agent` typo among them), and joins
-across blank and comment lines (`design/engine-disagreements.md` class 1;
+`User-agent: bingbot` / `Disallow: /news/`. Bing ends the run at a `Sitemap`, `Crawl-delay` or
+unknown field with a colon, and joins across blank and comment lines; the package's Bing matcher
+reads any other ASCII name as such a field, a `User-agent` typo among them, which no Bing probe
+has covered (`design/engine-disagreements.md` class 1;
 `design/robotstxtbing-v2-spec.md` section 9.3, rule 2a); a line it reads as malformed, with no
 colon, an empty name or a name outside ASCII (section 9.2; a byte-order mark leading line 1 among
 them, since Bing never strips one), is untested in that place, and the package's bing backend
