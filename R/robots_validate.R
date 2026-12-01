@@ -4396,9 +4396,11 @@ ai_training_preference_rows <- function(groups, exact, truncated,
 # The lines that end a stacked User-agent run on Bing or Yandex, as flags
 # over lines 1 to `last_line` (Google's line numbers), for the User-agent
 # lines `agents` (validation_groups()):
-# - `directive`: a directive line other than User-agent, where Bing ends a
-#   run (design/engine-disagreements.md class 1). Google ends one at none
-#   of these lines.
+# - `directive`: a directive line other than User-agent, the break
+#   user_agent_joined_across_directive reports. Bing ends a run only at one
+#   with a colon and an ASCII name (stacked_bing_lines(),
+#   design/engine-disagreements.md class 1); one it reads as malformed is
+#   untested there (ROBO-ndiuemji). Google ends one at none of these lines.
 # - `blank`: a blank or comment line.
 # - `yandex_agent`: a line Yandex reads as User-agent (`agents$yandex_agent`,
 #   yandex_user_agent_lines()).
