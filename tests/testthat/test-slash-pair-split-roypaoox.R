@@ -635,8 +635,9 @@ test_that("ROBO-roypaoox: the scan makes each exclusion", {
 
 test_that("ROBO-roypaoox: edge inputs", {
   # A NUL cuts the second value to `/x/` on Google's reading, so the pair is
-  # Google's only, and the message says so. Not testable on Bing and Yandex:
-  # they read the value `/x/` with the NUL and `zz`, which is another rule.
+  # Google's only, and the message says so. Not testable on the package's
+  # Bing and Yandex matchers: they read the value `/x/` with the NUL and
+  # `zz`, which is another rule.
   body <- c(charToRaw("User-agent: *\nDisallow: /x\nDisallow: /x/"),
             as.raw(0), charToRaw("zz\n"))
   d <- sp_diag(body)

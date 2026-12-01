@@ -1003,8 +1003,9 @@ validation_unsupported <- c(
 #' byte-exact copy. The check is skipped for a body cut at `max_bytes`, a
 #' body with a lone CR (a CR not directly before an LF: the package's Bing
 #' and Yandex backends end a line at LF only, though both engines end one at
-#' CR), and a body over 512,000 bytes (Yandex allows
-#' everything in a larger file, and Google reads only its first 512,000).
+#' CR), and a body over 512,000 bytes (the package's `yandex` ruleset reads
+#' a fetched file over 512,000 bytes as allow-all, where Yandex documents
+#' 500 KB, and Google reads only its first 512,000).
 #'
 #' For `disallow_tied_by_allow`, an Allow and a Disallow with the same
 #' pattern match the same paths with the same priority, and Allow wins the
@@ -2501,9 +2502,11 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # the package's Bing and Yandex backends end one at LF only, though both
   # engines end one at CR (design/engine-disagreements.md classes 7 and 8,
   # local-fidelity gaps), so the backends' groups may run differently. It is
-  # skipped too for a body over 512,000 bytes, the engine window: Yandex allows
-  # everything in a larger file (ROBO-wjgpdpcv), and Google reads only the
-  # first 512,000 bytes, so a group moved across that limit changes its
+  # skipped too for a body over 512,000 bytes, the engine window: the
+  # package's `yandex` ruleset reads a fetched file over 512,000 bytes as
+  # allow-all (ROBO-wjgpdpcv; Yandex documents 500 KB,
+  # design/engine-profiles.md section 7, [documented]), and Google reads only
+  # the first 512,000 bytes, so a group moved across that limit changes its
   # rules.
   # A User-agent line whose value holds a second directive key is cut, or
   # makes its group a `*` group, so its group is out already (ROBO-bkzqgvai).
@@ -11221,8 +11224,12 @@ lookalike_note <- function(text, noun, skip = integer()) {
   spelled_points[hit] <- lapply(table$ascii[at[hit]], utf8ToInt)
   spelled <- intToUtf8(unlist(spelled_points, use.names = FALSE))
   shown <- render_validation_line(charToRaw(spelled))
+  # A code point held more than once is named once, at its first byte
+  # ("first at byte N", ROBO-tduiyzhi); "it" and "them" count the code
+  # points named, not their occurrences (ROBO-jsecjjyo).
+  repeated <- points[first] %in% points[hit][duplicated(points[hit])]
   named <- validation_code_point_names(points[first], table$name[row],
-                                       offsets[first])
+                                       offsets[first], repeated)
   one <- length(first) == 1L
   # What each one is. A space is spelled as an ASCII space; the no-break
   # ones and the line and paragraph separators are named so.
@@ -11503,13 +11510,28 @@ validation_ascii_action <- function(action, type) {
   ascii_lower(action)
 }
 
-# A key as validation_prefix_key_message() quotes it: rendered, a backtick
-# written as \x60 (the message's code span ends at one), and shortened past 64
-# bytes as ai_training_name() shortens a name (ROBO-xcmvvlkr).
+# A key as validation_prefix_key_message() quotes it (ROBO-xcmvvlkr): a key
+# over 64 bytes cut to its first 60 bytes, back to the start of a UTF-8
+# character, and "...", as ai_training_name() shortens a name; then rendered,
+# and a backtick written as \x60 (the message's code span ends at one). The
+# bytes are cut before they are rendered or escaped, so a cut never splits
+# an `\xHH` escape or `\x60` (ROBO-tduiyzhi).
 validation_prefix_key_shown <- function(bytes) {
-  ai_training_name(
-    gsub("`", "\\x60", render_validation_line(bytes), fixed = TRUE)
-  )
+  tail <- ""
+  if (length(bytes) > 64L) {
+    # While the first byte cut off continues a character, the cut splits
+    # it: keep less, at most three bytes less (a UTF-8 character is at most
+    # four bytes long).
+    keep <- 60L
+    continues <- function(byte) bitwAnd(as.integer(byte), 0xC0L) == 0x80L
+    while (keep > 57L && continues(bytes[[keep + 1L]])) {
+      keep <- keep - 1L
+    }
+    bytes <- bytes[seq_len(keep)]
+    tail <- "..."
+  }
+  paste0(gsub("`", "\\x60", render_validation_line(bytes), fixed = TRUE),
+         tail)
 }
 
 # The key of an Allow, Disallow or User-agent line as the Google parser cut
@@ -11560,11 +11582,16 @@ validation_prefix_key <- function(bytes, line, type, missing_colon) {
 # The look-alike sentence of lookalike_note() for a key, with its ASCII spelling
 # shortened and escaped as validation_prefix_key_shown() shortens the key, and
 # each byte offset said to be of the key (ROBO-xcmvvlkr). lookalike_note()
-# ends its sentence with that spelling, uncut and with a backtick raw.
+# ends its sentence with that spelling, uncut and with a backtick raw; were
+# it ever to end otherwise, the sentence is kept as lookalike_note() wrote
+# it, offsets said of the key, rather than abort the validation
+# (ROBO-tduiyzhi).
 validation_prefix_key_sentence <- function(note) {
   spelled <- charToRaw(note$spelled)
   quoted <- paste0("'", render_validation_line(spelled), "'")
-  stopifnot(endsWith(note$sentence, quoted))
+  if (!endsWith(note$sentence, quoted)) {
+    return(gsub("at byte ([0-9]+)", "at byte \\1 of the key", note$sentence))
+  }
   head <- substr(note$sentence, 1L, nchar(note$sentence) - nchar(quoted))
   head <- gsub("at byte ([0-9]+)", "at byte \\1 of the key", head)
   paste0(head, "'", validation_prefix_key_shown(spelled), "'")

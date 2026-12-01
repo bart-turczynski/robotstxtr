@@ -719,6 +719,51 @@ test_that("the importer refuses an output directory inside a git work tree", {
   )
 })
 
+test_that("the importer creates its outputs owner-only (ROBO-eppzsfql)", {
+  skip_on_os("windows")
+  # A loose umask, so only the importer's own mode makes the outputs 0700.
+  old <- Sys.umask("022")
+  on.exit(Sys.umask(old), add = TRUE)
+  i <- load_importer()
+  d <- local_import_dir()
+  cap <- ci_captures(file.path(d, "c1"), list(
+    ci_row("https://a.example/robots.txt", "CC-1", "20220101000000",
+           file = "robots/a.example/20220101000000.txt", bytes = A_BODY)
+  ))
+  out <- file.path(d, "snap")
+  trunc <- file.path(d, "trunc")
+  suppressMessages(i$cc_main(c(cap, "--out", out, "--out-truncated", trunc)))
+  expect_identical(format(file.info(out)$mode), "700")
+  expect_identical(format(file.info(trunc)$mode), "700")
+})
+
+test_that("the importer re-checks for a git work tree once it has created", {
+  # A `.git` that appears between the check and the creation (ROBO-eppzsfql):
+  # the importer refuses and removes both outputs, as harness.R's
+  # create_run_dir() does.
+  i <- load_importer()
+  d <- local_import_dir()
+  cap <- ci_captures(file.path(d, "c1"), list(
+    ci_row("https://a.example/robots.txt", "CC-1", "20220101000000",
+           file = "robots/a.example/20220101000000.txt", bytes = A_BODY)
+  ))
+  repo <- file.path(d, "repo")
+  dir.create(repo)
+  checked <- i$cc_check_outputs
+  i$cc_check_outputs <- function(...) {
+    checked(...)
+    dir.create(file.path(repo, ".git"))
+  }
+  out <- file.path(d, "snap")
+  trunc <- file.path(repo, "trunc")
+  expect_refusal(
+    i$cc_main(c(cap, "--out", out, "--out-truncated", trunc)),
+    "resolved into the git work tree"
+  )
+  expect_false(dir.exists(out))
+  expect_false(dir.exists(trunc))
+})
+
 test_that("the importer refuses to overwrite or nest its outputs", {
   i <- load_importer()
   d <- local_import_dir()
