@@ -102,19 +102,24 @@ former `sanitizers` job did.
 
 Nine test files, the generated sweeps, the rewrite oracles and the fixture
 sweeps, took 275 s of a 719 s local run on 2026-12-01; the T2 check legs,
-five at once on one runner, take several times the local time, and the
-suite ran past their one-hour limit on 2026-11-30 (ROBO-vtckabwd). Each
-of those files calls `skip_slow_tier()` (`tests/testthat/helper-slow-tier.R`)
-before its first test. It skips when `ROBOTSTXTR_SLOW_TESTS` is `false`,
-which `.gitlab-ci.yml` sets for every CI job, and on CRAN.
+five at once on `mac-docker`, take several times the local time, and the
+suite ran past their one-hour limit on 2026-11-30 (ROBO-vtckabwd). Each of
+those files calls `skip_slow_tier()` (`tests/testthat/helper-slow-tier.R`)
+before its first test, so the whole file skips, its quick tests too. It
+skips only when `ROBOTSTXTR_SLOW_TESTS` is exactly `false`; it does not
+call `skip_on_cran()`, since covr sets no `NOT_CRAN` and `coverage` must
+count the tier. A CRAN submission decides its own tier then.
 
-- The local gate sets neither, so it runs the whole suite on every push,
-  and no slow-tier skip reaches its `allowed_skips`.
-- T2 (and `coverage`) skip the tier: a regression only those files catch
-  shows at the next push's gate, not in the weekly pipeline.
-- A file joins the tier when it takes tens of seconds locally and checks
-  release R's behavior over many inputs; a file that guards a platform or
-  an R version difference stays out, since only T2 runs those.
+- Off: `t2-check-release`, `t2-check-oldrel`, `t2-check-devel`,
+  `t2-ascran`, `t2-sanitizers`, `t2-locale` and `x-floor`, in deep-check,
+  `v*` tag and `RELEASE=1` pipelines alike (`.gitlab-ci.yml`).
+- On: the local gate (its container never gets the variable), so no
+  slow-tier skip reaches its `allowed_skips`; `coverage`, whose 95% floor
+  counts the tier's lines; `x-macos`, on its own runner; and `t3-manual`.
+- What is lost: the tier on R oldrel, R devel, the R 4.1 floor and under
+  ASan. A regression only those files catch on another R version shows on
+  macOS (R release) or not at all; one on release R shows at the next push's
+  gate.
 
 ## macOS
 

@@ -31,12 +31,37 @@ variables:
   # and the arm64 runner gets source packages only. So the floor leg is
   # x-floor, on .t2-job, in its place.
   FLEET_FLOOR: "false"
-  # The slow tier off in every CI job (ROBO-vtckabwd): the files that call
-  # skip_slow_tier() (tests/testthat/helper-slow-tier.R) skip here. The
-  # local gate runs them on every push. Five check legs share one runner
-  # under a one-hour limit, and with them the suite ran past it on
-  # 2026-11-30. design/ci.md, "The slow test tier".
-  ROBOTSTXTR_SLOW_TESTS: "false"
+
+# The slow test tier off on the check legs that share mac-docker
+# (ROBO-vtckabwd; design/ci.md, "The slow test tier"): the files that call
+# skip_slow_tier() (tests/testthat/helper-slow-tier.R) skip there. With them,
+# five legs at once ran past the one-hour limit on 2026-11-30. These keys
+# merge into the template's jobs of the same name. x-floor sets it in its
+# own variables. coverage, x-macos (its own runner) and t3-manual keep the
+# tier; the local gate runs it on every push.
+t2-check-release:
+  variables:
+    ROBOTSTXTR_SLOW_TESTS: "false"
+
+t2-check-oldrel:
+  variables:
+    ROBOTSTXTR_SLOW_TESTS: "false"
+
+t2-check-devel:
+  variables:
+    ROBOTSTXTR_SLOW_TESTS: "false"
+
+t2-ascran:
+  variables:
+    ROBOTSTXTR_SLOW_TESTS: "false"
+
+t2-sanitizers:
+  variables:
+    ROBOTSTXTR_SLOW_TESTS: "false"
+
+t2-locale:
+  variables:
+    ROBOTSTXTR_SLOW_TESTS: "false"
 
 # The deep-check leg at the declared R floor, `Depends: R (>= 4.1.0)`, in
 # place of the template's t2-floor (FLEET_FLOOR above): the former
@@ -100,6 +125,7 @@ x-floor:
     # version already on CRAN) would fail it and so block `pages`. t2-ascran
     # runs the incoming checks, on R release.
     _R_CHECK_CRAN_INCOMING_: "false"
+    ROBOTSTXTR_SLOW_TESTS: "false"
   script:
     - apt-get update -qq && apt-get install -y --no-install-recommends libcurl4-openssl-dev libssl-dev zlib1g-dev pkg-config curl
     - >
