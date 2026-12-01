@@ -117,6 +117,16 @@ lc_decision <- function(x) {
 test_that("every class fixture row: robotstxtr's recorded answer", {
   m <- lc_class_manifest
   expect_true(all(m$robotstxtr %in% c("0", "1", "NA")))
+  # Every library answered every row (ROBO-wcddohxp): run.R's drift check
+  # skips an empty recorded cell, so a row committed without its answers
+  # would never be compared. Only a library raises an error.
+  expect_true(all(m$google_ref %in% c("0", "1")))
+  libs <- setdiff(names(m), c("id", "class", "body_file", "path", "token",
+                              "google_ref", "robotstxtr"))
+  expect_length(libs, 8L)
+  for (col in libs) {
+    expect_true(all(m[[col]] %in% c("0", "1", "ERR")), info = col)
+  }
   # No class fixture is a split from the reference (the doc's Result), save
   # the `*` token, which v1 refuses as input.
   decided <- m$robotstxtr != "NA"
