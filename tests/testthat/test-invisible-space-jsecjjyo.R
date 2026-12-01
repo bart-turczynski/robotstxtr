@@ -608,17 +608,22 @@ test_that("listed characters keep validation linear in lines", {
   # groups, timed interleaved, best of five (helper-timing-guard.R,
   # ROBO-ybazrhde): linear is about 9x the time and a check that scans the
   # lines again per row 64x; the bound is 8^1.3, about 14.9x. Fails at
-  # r > 0.141 at 300 groups, 0.47 at 1000.
-  body <- function(n) {
+  # r > 0.141 at 300 groups, 0.47 at 1000 (was about 1.2).
+  body <- function(n, pad = "\u00a0", key = "\u200b") {
     name <- chartr("0123456789", "abcdefghij", seq_len(n))
-    paste0("User-agent: bot", name, "\u00a0 # c\n\u200bDisallow: /p", name,
-           "\n\u200bUser-agent: x", name, "\n", collapse = "")
+    paste0("User-agent: bot", name, pad, " # c\n", key, "Disallow: /p", name,
+           "\n", key, "User-agent: x", name, "\n", collapse = "")
   }
   small <- body(300L)
   large <- body(2400L)
   expect_linear_time(function() robots_validate_text(small),
                      function() robots_validate_text(large),
                      label = "listed characters", ratio = 8)
+  # The same groups cut by `/` and with `x` before the keys: the listed
+  # characters take about 2x the time; the bound is 3x.
+  plain <- body(300L, "/", "x")
+  expect_small_share(function() robots_validate_text(small),
+                     function() robots_validate_text(plain), share = 3)
 })
 
 # Review 2 (ROBO-jsecjjyo): the `*`-led reading on bytes, each cut row's own
