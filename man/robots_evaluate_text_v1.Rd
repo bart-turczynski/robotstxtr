@@ -20,8 +20,9 @@ robots_evaluate_text_v1(
 single, non-missing character value. A raw vector is used byte for byte,
 NUL bytes included, so each backend reads it as it reads the same bytes
 fetched: the Google backend ends a line at its first NUL, and the
-package's Bing and Yandex matchers read a NUL as an ordinary byte. (The ruleset still treats
-any supplied body as a usable file.) A character value cannot
+package's Bing and Yandex matchers read a NUL as an ordinary byte.
+(The ruleset still treats any supplied body as a usable file.) A
+character value cannot
 hold a NUL. A body marked UTF-8 is used as written. An unmarked body
 (as \code{rawToChar()} gives) is taken as UTF-8 bytes as written when the
 session's native encoding is UTF-8 or ASCII (the C locale), and converted
