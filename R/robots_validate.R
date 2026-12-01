@@ -933,11 +933,13 @@ validation_unsupported <- c(
 #' (`empty_disallow_with_full_block`). Moving a Sitemap out of the
 #' run is offered only to agents meant to
 #' share them, since it makes the User-agent lines adjacent, and only when
-#' no other line left in the group, from its first line on, still ends it on
-#' Bing or is untested there; it names Yandex as reading one group only when
-#' no blank, comment or other line left does so there. What Bing and Yandex
-#' give is read from each earlier agent's own line, so an agent an earlier
-#' break cuts off is said to get nothing from that engine. Each message
+#' no other line left in the group, from its first line to its first rule,
+#' still ends it on Bing or is untested there; it names Yandex as reading
+#' one group only when no blank, comment or other line left does so there.
+#' What Bing and Yandex give is read from the last line naming each earlier
+#' agent, so an agent an earlier break cuts off is said to get nothing from
+#' that engine, and agents counted but not named get no engine claim unless
+#' all of them read alike. Each message
 #' names at most five earlier agents and three directive lines, and counts
 #' the rest. An agent whose value Google's matcher cuts (`Foo Bar`, read as
 #' `Foo`) is named as written, and the message adds a sentence pointing to
@@ -4524,23 +4526,32 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
                                       parsed$action)),
                    parsed$type)
   # Bing's end of a run: a directive with a colon and an ASCII name
-  # (stacked_bing_lines()); any other directive is untested there.
-  bing_end <- logical(last_line)
+  # (stacked_bing_lines()), or a Google `User-agent` typo with a colon,
+  # which Bing reads as an unknown field; any other directive, or a typo
+  # with no colon, is untested there (as ai_training_stacked_engines()).
+  typo <- logical(last_line)
+  typo[parsed$line[parsed$has_directive & parsed$type == "user-agent"]] <-
+    TRUE
+  typo <- typo & !breaks$yandex_agent
+  colon <- logical(last_line)
+  colon[parsed$line[parsed$has_directive & !parsed$missing_colon]] <- TRUE
+  bing_end <- typo & colon
   bing_end[parsed$line[is_directive[parsed$line] &
                          stacked_bing_lines(parsed)]] <- TRUE
-  # Lines Google reads as User-agent, and the prefix counts the move-out
-  # advice checks a whole group with: lines that are neither those nor
-  # blank or comment lines (Bing ends a run at them or reads them
-  # untested), and lines Yandex ends a run at or reads untested.
-  is_agent <- logical(last_line)
-  is_agent[agents$line] <- TRUE
+  # The prefix counts the move-out advice checks a whole group with: lines
+  # Bing reads as neither User-agent nor blank or comment lines (it ends a
+  # run at them or reads them untested), and lines Yandex ends a run at or
+  # reads untested.
+  bing_agent <- logical(last_line)
+  bing_agent[agents$line] <- TRUE
+  bing_agent <- bing_agent & !typo
   lines <- list(
     next_directive = next_flagged_line(is_directive),
     next_yandex = next_flagged_line(breaks$yandex_end),
     next_unread = next_flagged_line(breaks$yandex_unread),
     next_bing = next_flagged_line(bing_end),
-    next_bing_unread = next_flagged_line(is_directive & !bing_end),
-    other_count = cumsum(!is_agent & !is_blank),
+    next_bing_unread = next_flagged_line((is_directive | typo) & !bing_end),
+    other_count = cumsum(!bing_agent & !is_blank),
     yandex_count = cumsum(breaks$yandex_end | breaks$yandex_unread),
     row_of = match(seq_len(last_line), parsed$line)
   )
@@ -4607,6 +4618,8 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
   # passed to a function) would copy it on every agent line. `repeat_group`
   # counts the lines of the group so far naming a crawler named elsewhere.
   seen_group <- integer(max(id_index))
+  # The last line naming each crawler, where Bing and Yandex are read from.
+  latest_line <- integer(max(id_index))
   seen_run <- integer(max(id_index))
   span_group <- 0L
   span_run <- 0L
@@ -4662,11 +4675,17 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
         earlier <- earlier[id_index[earlier] != k]
         shown <- min(cap, length(earlier))
         if (total > 0L) {
+          # A line no later than any unnamed crawler's: the first unnamed one
+          # kept, else the last named one (later firsts were not kept).
+          hidden_from <- agents$line[[earlier[[min(shown + 1L,
+                                                   length(earlier))]]]]
           out[[length(out) + 1L]] <- joined_user_agent_row(
             kind, agents, i, group_start, earlier[seq_len(shown)],
             total - shown, prev, cur, directives,
             group_count[[cur]] == group_count[[prev]], lines, parsed, action,
-            group_rules[[g]], group_block[[g]], lifts
+            group_rules[[g]], group_block[[g]], lifts,
+            from = latest_line[id_index[earlier[seq_len(shown)]]],
+            hidden_from = hidden_from, rule_line = group_first_rule[[g]]
           )
         }
       }
@@ -4678,6 +4697,7 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
     }
     repeat_group <- repeat_group + repeated[[i]]
     if (names_crawler[[i]]) {
+      latest_line[[k]] <- agents$line[[i]]
       if (seen_group[[k]] != span_group) {
         seen_group[[k]] <- span_group
         distinct_group <- distinct_group + 1L
@@ -5266,11 +5286,14 @@ joined_and <- function(items, more) {
 # the directive lines between `prev` and `cur`; `lines` holds the next-line
 # lookups of joined_user_agent_diagnostics(). `lifts`: an earlier agent is
 # also named on another User-agent line, whose block an empty `Disallow:`
-# may lift on Yandex, so that advice is left out.
+# may lift on Yandex, so that advice is left out. `from`: the last line
+# naming each of `earlier`; `hidden_from`: a line no later than any naming
+# the `more` crawlers not named; `rule_line`: the group's first rule.
 joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
                                   prev, cur, n_directives, file_level, lines,
                                   parsed, action, rule_text, block_text,
-                                  lifts = FALSE) {
+                                  lifts = FALSE, from = NULL,
+                                  hidden_from = NULL, rule_line = NULL) {
   # A line quoted as written; a crawler named as `crawler` gives it, the
   # token Google reads for a line hiding a directive key (ROBO-bkzqgvai).
   name <- function(rows) {
@@ -5368,34 +5391,45 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
   verb <- if (n_directives == 1L) "does" else "do"
   first_line <- agents$line[[group_start]]
   gainers <- joined_and(crawlers(earlier), more)
-  # What Bing and Yandex give the earlier crawlers, read from each one's own
-  # line: a break before `prev` cuts off the crawlers above it, so an engine
-  # that may join across the lines before `cur` is never named for them
-  # (ROBO-byybbdct). Crawlers that each engine treats alike share a
-  # sentence, read from `prev` for the latest such set and from the last
-  # crawler of any earlier set. The crawlers counted but not named lie
-  # between the last named one and `prev`, and go with the latest set.
-  gives <- function(e) paste(is.na(e$bing), is.na(e$yandex))
-  states <- lapply(agents$line[earlier], ends_from)
-  state_key <- vapply(states, gives, "")
-  latest <- gives(from_prev)
-  sets <- c(latest, setdiff(unique(rev(state_key)), latest))
-  engines <- vapply(seq_along(sets), function(s) {
-    in_set <- which(state_key == sets[[s]])
-    n_more <- if (s == 1L) more else 0L
-    if (length(in_set) == 0L && n_more == 0L) {
-      return(NA_character_)
-    }
-    e <- if (s == 1L) from_prev else states[[in_set[[length(in_set)]]]]
+  # What Bing and Yandex give the earlier crawlers, read from the last line
+  # naming each: a break after it cuts it off, so an engine that may join
+  # across the lines before `cur` is never named for a crawler a break cut
+  # off (ROBO-byybbdct). Crawlers with the same sentence share it, the
+  # latest named first. The crawlers counted but not named are named no
+  # earlier than `hidden_from`, and a later line has no break that its run
+  # lacks; so when Bing and Yandex conclude for `hidden_from` as for
+  # `prev`, they conclude so for each of them, who join `prev`'s sentence.
+  # Otherwise no engine is said to give them the rules.
+  sentence <- function(e) {
+    joined_engines_sentence(e$bing, e$bing_unread, e$yandex, e$unread)
+  }
+  gives <- function(e) c(is.na(e$bing), is.na(e$yandex))
+  text <- vapply(from, function(at) sentence(ends_from(at)), "")
+  prev_text <- sentence(from_prev)
+  hidden_with_prev <- more > 0L &&
+    identical(gives(ends_from(hidden_from)), gives(from_prev))
+  sets <- unique(text[order(from, decreasing = TRUE)])
+  if (hidden_with_prev && !prev_text %in% sets) {
+    sets <- c(prev_text, sets)
+  }
+  others <- function(k) {
+    sprintf("%d other crawler%s", k, if (k == 1L) "" else "s")
+  }
+  engines <- vapply(sets, function(set) {
+    in_set <- which(text == set)
+    n_more <- if (hidden_with_prev && set == prev_text) more else 0L
     to <- if (length(in_set) == 0L) {
-      sprintf("%d other crawler%s", n_more, if (n_more == 1L) "" else "s")
+      others(n_more)
     } else {
       joined_and(crawlers(earlier[in_set]), n_more)
     }
-    paste(joined_engines_sentence(e$bing, e$bing_unread, e$yandex,
-                                  e$unread), "\001 to", to)
-  }, "")
-  engines <- engines[!is.na(engines)]
+    paste(set, "\001 to", to)
+  }, "", USE.NAMES = FALSE)
+  if (more > 0L && !hidden_with_prev) {
+    engines <- c(engines, sprintf(paste("Whether Bing and Yandex give them",
+                                        "to the %s depends on where each is",
+                                        "named"), others(more)))
+  }
   engines[[1L]] <- sub("\001", "these rules", engines[[1L]], fixed = TRUE)
   engines <- paste(sub("\001", "them", engines, fixed = TRUE),
                    collapse = ". ")
@@ -5425,16 +5459,17 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
             if (is.null(delete)) "" else paste(", or", delete))
   }
   # The advice for agents meant to get them, checked over the whole group
-  # from its first line to `cur` once the directives between `prev` and
-  # `cur` are moved out (ROBO-byybbdct). Any other line left in it that is
-  # neither a User-agent line nor a blank or comment line (a directive
-  # between earlier agents, a line Google reads as no field) still ends the
-  # run on Bing or is untested there, so the move is not offered; a blank or
+  # from its first line to its first rule once the directives between
+  # `prev` and `cur` are moved out (ROBO-byybbdct). Any other line left in
+  # it that Bing reads as neither a User-agent line nor a blank or comment
+  # line (another directive, a `User-agent` typo, a line Google reads as no
+  # field) still ends the run on Bing or is untested there, so the move is
+  # not offered; a blank or
   # comment line, or a line Yandex ends a run at or reads untested, leaves
   # Yandex's reading as it was, so only Google and Bing are said to read one
   # group. Where Bing's reading of every line moved is untested, it is not
   # said to split the group now.
-  span_count <- function(count) count[[cur - 1L]] - count[[first_line]]
+  span_count <- function(count) count[[rule_line - 1L]] - count[[first_line]]
   bing_one <- span_count(lines$other_count) == n_directives
   yandex_one <- span_count(lines$yandex_count) == n_directives
   meant <- if (file_level && bing_one) {

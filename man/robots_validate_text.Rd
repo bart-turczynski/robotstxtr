@@ -942,11 +942,13 @@ reads it as lifting any block that line brings
 (\code{empty_disallow_with_full_block}). Moving a Sitemap out of the
 run is offered only to agents meant to
 share them, since it makes the User-agent lines adjacent, and only when
-no other line left in the group, from its first line on, still ends it on
-Bing or is untested there; it names Yandex as reading one group only when
-no blank, comment or other line left does so there. What Bing and Yandex
-give is read from each earlier agent's own line, so an agent an earlier
-break cuts off is said to get nothing from that engine. Each message
+no other line left in the group, from its first line to its first rule,
+still ends it on Bing or is untested there; it names Yandex as reading
+one group only when no blank, comment or other line left does so there.
+What Bing and Yandex give is read from the last line naming each earlier
+agent, so an agent an earlier break cuts off is said to get nothing from
+that engine, and agents counted but not named get no engine claim unless
+all of them read alike. Each message
 names at most five earlier agents and three directive lines, and counts
 the rest. An agent whose value Google's matcher cuts (\verb{Foo Bar}, read as
 \code{Foo}) is named as written, and the message adds a sentence pointing to
