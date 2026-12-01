@@ -167,6 +167,53 @@ test_that("a prefix key past 64 bytes is shortened, one of 64 is shown whole", {
   )
 })
 
+# ROBO-tduiyzhi: the cut counts the key's bytes, not its escaped rendering,
+# never splits a UTF-8 character, and comes before the escapes, so none is
+# split.
+test_that("a short non-ASCII key is shown whole, its repeat named first", {
+  # Six U+200B: 26 bytes, past 64 characters once escaped.
+  key <- paste0("Disallow", strrep("​", 6L))
+  expect_identical(
+    xc_rows(xc_lines("User-agent: *", paste0(key, ": /x")))$message,
+    xc_message(
+      paste0("Disallow", strrep("\\xE2\\x80\\x8B", 6L)), "disallow",
+      paste0("The key holds U+200B ZERO WIDTH SPACE first at byte 9 of the ",
+             "key, which is invisible; without it the key is 'Disallow'")
+    )
+  )
+})
+
+test_that("the cut keeps a UTF-8 character whole", {
+  # 72 bytes: byte 60 starts a two-byte U+00E9, so the cut keeps 59.
+  key <- paste0("Disallowa", strrep("é", 30L), "​")
+  shown <- paste0("Disallowa", strrep("\\xC3\\xA9", 25L), "...")
+  expect_identical(
+    xc_rows(xc_lines("User-agent: *", paste0(key, ": /x")))$message,
+    xc_message(shown, "disallow", paste0(
+      "The key holds U+200B ZERO WIDTH SPACE at byte 70 of the key, which ",
+      "is invisible; without it the key is 'Disallowa",
+      strrep("\\xC3\\xA9", 25L), "...'"
+    ))
+  )
+})
+
+test_that("the cut comes before a backtick is written as \\x60", {
+  key <- paste0("Disallow", strrep("`", 70L))
+  message <- xc_rows(xc_lines("User-agent: *", paste0(key, ": /x")))$message
+  expect_identical(
+    message,
+    xc_message(paste0("Disallow", strrep("\\x60", 52L), "..."), "disallow")
+  )
+})
+
+test_that("a sentence that does not end with the spelling is kept", {
+  # The guard degrades rather than aborting the validation.
+  note <- list(sentence = "The key holds X at byte 3; without it 'zz'",
+               spelled = "yy")
+  expect_identical(validation_prefix_key_sentence(note),
+                   "The key holds X at byte 3 of the key; without it 'zz'")
+})
+
 test_that("Google reads each class-character key as its directive", {
   # A User-agent key with U+2028 starts a group, so the rule on line 2 is its.
   expect_identical(

@@ -32,6 +32,9 @@ iv_value_clause <- " Bing and Yandex may read this value differently."
 iv_lines_clause <- " Bing and Yandex may read the following lines differently."
 iv_line_clause <- " Bing and Yandex may read the line differently."
 iv_nbsp <- "U+00A0 NO-BREAK SPACE at byte 8, which is a no-break space"
+# The ticket's three: named once, at the first (ROBO-tduiyzhi).
+iv_nbsp_first <- paste0("U+00A0 NO-BREAK SPACE first at byte 8, which is a ",
+                        "no-break space")
 
 # The ticket's example: three no-break spaces pad the value before a comment.
 iv_ticket <- iv_lines("User-agent: *", "Allow: /", "",
@@ -74,7 +77,7 @@ test_that("the ticket's value names U+00A0 on its user_agent_cut row", {
     "User-agent value is read as 'bingbot' by Google's matcher"
   )))
   expect_true(grepl(paste0(
-    "The value holds ", iv_nbsp, "; written in ASCII the value is ",
+    "The value holds ", iv_nbsp_first, "; written in ASCII the value is ",
     "'bingbot   ', which no byte compare matches to this value."
   ), message, fixed = TRUE))
   expect_true(endsWith(message, iv_value_clause))
@@ -309,7 +312,7 @@ test_that("bytes that are not a listed UTF-8 character stay silent", {
 test_that("CR-only line endings read the same", {
   body <- gsub("\n", "\r", iv_ticket, fixed = TRUE)
   message <- iv_rows(robots_validate_text(body), "user_agent_cut")$message
-  expect_true(grepl(iv_nbsp, message, fixed = TRUE))
+  expect_true(grepl(iv_nbsp_first, message, fixed = TRUE))
   body <- gsub("\n", "\r", iv_key, fixed = TRUE)
   expect_true(endsWith(
     iv_rows(robots_validate_text(body), "unknown_directive")$message,
@@ -584,12 +587,12 @@ test_that("the spelling and it/them follow what the sentence names", {
   key_end <- function(...) iv_rows(iv_text("User-agent: *", ...),
                                    "unknown_directive")$message
   message <- key_end("\u200b\u200bAllow: /q")
-  expect_true(grepl("at byte 1, which is invisible; without it the key",
+  expect_true(grepl("first at byte 1, which is invisible; without it the key",
                     message, fixed = TRUE))
   expect_true(grepl("Without it, this is an Allow line", message,
                     fixed = TRUE))
   message <- key_end("\u200bDisallow\u200b\u200b: /x")
-  expect_true(grepl("at byte 1, which is invisible; without it the key",
+  expect_true(grepl("first at byte 1, which is invisible; without it the key",
                     message, fixed = TRUE))
   expect_true(grepl("Without it, this is a Disallow line", message,
                     fixed = TRUE))
