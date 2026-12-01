@@ -721,6 +721,9 @@ test_that("the importer refuses an output directory inside a git work tree", {
 
 test_that("the importer creates its outputs owner-only (ROBO-eppzsfql)", {
   skip_on_os("windows")
+  # A loose umask, so only the importer's own mode makes the outputs 0700.
+  old <- Sys.umask("022")
+  on.exit(Sys.umask(old), add = TRUE)
   i <- load_importer()
   d <- local_import_dir()
   cap <- ci_captures(file.path(d, "c1"), list(

@@ -743,7 +743,8 @@ cc_report <- function(occ, bodies, dropped) {
 # and repeat the git work tree refusal on what was created: a `.git` that
 # appeared since cc_check_outputs(), or one reached through a symlink created
 # since, would otherwise take the snapshot into git. On a refusal both
-# outputs are removed, so nothing is left behind.
+# outputs are removed; missing parents created on the way stay, empty, as
+# create_run_dir() leaves its own.
 cc_create_outputs <- function(out, out_trunc) {
   targets <- c(out, out_trunc[!is.na(out_trunc)])
   made <- character()
