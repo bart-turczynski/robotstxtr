@@ -5,6 +5,8 @@
 # generic, and the witnesses are cross-checked on the Google, Bing and
 # Yandex backends.
 
+skip_slow_tier() # ROBO-vtckabwd: helper-slow-tier.R
+
 rr_diag <- function(body) {
   d <- robots_validate_text(body)$diagnostics
   # The valueless-key row (ROBO-aswiwvuu), which the `query` fixture here

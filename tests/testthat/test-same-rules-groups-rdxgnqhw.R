@@ -5,6 +5,8 @@
 # package's google, bing and yandex backends. The crawler names are public
 # tokens; every path is synthetic.
 
+skip_slow_tier() # ROBO-vtckabwd: helper-slow-tier.R
+
 sr_diag <- function(body) {
   robots_validate_text(body)$diagnostics
 }

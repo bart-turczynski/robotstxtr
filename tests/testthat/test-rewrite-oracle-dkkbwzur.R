@@ -8,6 +8,8 @@
 # notes' own (their test files are named beside each list) plus edge forms;
 # every body is synthetic.
 
+skip_slow_tier() # ROBO-vtckabwd: helper-slow-tier.R
+
 ro_lines <- function(...) paste0(paste(c(...), collapse = "\n"), "\n")
 
 ro_rows <- function(body, code) {

@@ -4,6 +4,8 @@
 # Google's reading only, then that Bing and Yandex may read the line
 # differently. Fixtures are synthetic.
 
+skip_slow_tier() # ROBO-vtckabwd: helper-slow-tier.R
+
 dv_lines <- function(...) paste0(paste(c(...), collapse = "\n"), "\n")
 dv_text <- function(...) robots_validate_text(dv_lines(...))
 dv_codes <- function(x) {

@@ -12,6 +12,8 @@
 # with the matching reader, and for `reader = "chatgpt"` and `"claude"`
 # after the one normalization that undoes the rename (pin_unrename()).
 
+skip_slow_tier() # ROBO-vtckabwd: helper-slow-tier.R
+
 # The results columns before the reader model, in their order.
 pin_columns <- c(
   "input_id", "url", "robots_product_token", "robots_policy_ruleset",
