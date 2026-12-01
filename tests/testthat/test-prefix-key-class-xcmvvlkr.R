@@ -172,7 +172,7 @@ test_that("a prefix key past 64 bytes is shortened, one of 64 is shown whole", {
 # split.
 test_that("a short non-ASCII key is shown whole, its repeat named first", {
   # Six U+200B: 26 bytes, past 64 characters once escaped.
-  key <- paste0("Disallow", strrep("​", 6L))
+  key <- paste0("Disallow", strrep("\u200b", 6L))
   expect_identical(
     xc_rows(xc_lines("User-agent: *", paste0(key, ": /x")))$message,
     xc_message(
@@ -185,7 +185,7 @@ test_that("a short non-ASCII key is shown whole, its repeat named first", {
 
 test_that("the cut keeps a UTF-8 character whole", {
   # 72 bytes: byte 60 starts a two-byte U+00E9, so the cut keeps 59.
-  key <- paste0("Disallowa", strrep("é", 30L), "​")
+  key <- paste0("Disallowa", strrep("\u00e9", 30L), "\u200b")
   shown <- paste0("Disallowa", strrep("\\xC3\\xA9", 25L), "...")
   expect_identical(
     xc_rows(xc_lines("User-agent: *", paste0(key, ": /x")))$message,

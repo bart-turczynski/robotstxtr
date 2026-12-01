@@ -1,6 +1,6 @@
 # robotstxtr (development version)
 
-* Validator: look-alike notes name a repeated character once, at its first byte; `accepted_directive_prefix` cuts a key past 64 bytes, never inside a character or escape (ROBO-tduiyzhi).
+* Validator: look-alike notes say "first at byte N" for a repeated character; `accepted_directive_prefix` cuts a key past 64 bytes, never inside a character or escape (ROBO-tduiyzhi).
 * Validator: stacked-run warnings call lines Bing finds malformed untested and end the group at a `User-agent` typo; joined warnings never suggest deleting named crawlers or an empty `Disallow:` for a twice-named one (ROBO-ndiuemji).
 * Validator: `ai_training_token_stacked` and `user_agent_joined_across_directive` say Yandex ends a stacked group at a blank, comment, `Sitemap`, `Host`, `Clean-param`, unknown or misspelled `User-agent` line, and call a line with no colon untested (ROBO-qezwufjc).
 * Validator: `allow_reopens_through_query` no longer stops early on shared, cut-name or many-crawler groups when the crawlers' own rules cannot match the witness URL (ROBO-hrlvneaw).
