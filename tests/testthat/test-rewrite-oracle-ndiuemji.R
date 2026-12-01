@@ -512,15 +512,16 @@ test_that("ROBO-ndiuemji: a line Bing reads as malformed is untested there", {
   ), fixed = TRUE)
 })
 
-# Two lines between, the first a no-colon line Bing reads as malformed and
-# Yandex as untested, the second one Bing alone does not read as a directive
-# (`garbage` is no directive to Google): each engine's untested line is named.
-test_that("ROBO-ndiuemji: distinct untested lines on Bing and Yandex", {
+# Two lines between, both with no colon: `garbage` is no directive to
+# Google, but Bing reads it as malformed as it does `Foo bar`, untested in
+# that place (design/robotstxtbing-v2-spec.md section 9.3, rule 2a), so line
+# 2 is named on both (ROBO-gkwhuxhz; the message named line 3 for Bing).
+test_that("ROBO-ndiuemji: a line Google reads as no field, untested on Bing", {
   body <- nd_lines("User-agent: A", "garbage", "Foo bar", "User-agent: B",
                    "Disallow: /x")
   expect_match(nd_rows(body, dr_code)$message, paste0(
-    "Bing's reading of line 3 and Yandex's of line 2 are untested, so ",
-    "either may give these rules to A."
+    "Bing's and Yandex's readings of line 2 are untested, so either may ",
+    "give these rules to A."
   ), fixed = TRUE)
 })
 
@@ -842,7 +843,7 @@ test_that("ROBO-ndiuemji: a stacked token's line Bing reads as malformed", {
 # The branches of ai_training_stacked_engines() that name Bing's lines
 # (review M2). A Sitemap first, then a no-colon line: Bing ends the group at
 # the Sitemap, so the later line's reading is not named for Bing. Two
-# untested lines, Bing's and Yandex's distinct: each is named.
+# no-colon lines: the first is untested on both (ROBO-gkwhuxhz).
 test_that("ROBO-ndiuemji: a stacked token's Bing end and untested lines", {
   body <- nd_lines("User-agent: GPTBot", sitemap, "Foo bar",
                    "User-agent: __usage_ai-training", "Disallow: /x")
@@ -853,7 +854,7 @@ test_that("ROBO-ndiuemji: a stacked token's Bing end and untested lines", {
   body <- nd_lines("User-agent: A", "garbage", "Foo bar",
                    "User-agent: __usage_ai-training", "Disallow: /x")
   expect_match(nd_rows(body, ai_code)$message,
-               "Bing's reading of line 3 and Yandex's of line 2 are untested.",
+               "Bing's and Yandex's readings of line 2 are untested.",
                fixed = TRUE)
 })
 
@@ -875,18 +876,17 @@ test_that("ROBO-ndiuemji: a User-agent typo between `*` and the token", {
 })
 
 # The same typo with a name outside ASCII (review 2 m2): Bing reads such a
-# line as malformed, untested in that place (stacked_bing_lines()), so the
-# message should name no Bing end there. It still does, as this pins: the
-# parsed rows give a typo the action `user-agent`, and the key as written
-# reaches ai_training_stacked_engines() from nowhere. Known gap,
-# ROBO-ndiuemji's follow-up.
-test_that("ROBO-ndiuemji: known gap, a non-ASCII User-agent typo on Bing", {
+# line as malformed, untested in that place (bing_line_kinds(), from the
+# line's bytes), so the message names no Bing end there (ROBO-gkwhuxhz; it
+# was pinned here as a known gap).
+test_that("ROBO-ndiuemji: a non-ASCII User-agent typo is untested on Bing", {
   body <- nd_lines("User-agent: *", "Useragent\xe9: x",
                    "User-agent: __usage_ai-training", "Disallow: /")
   msg <- nd_rows(body, ai_code)$message
   expect_length(msg, 1L)
-  expect_match(msg, paste("Bing's parser ends the group at the directive",
-                          "line between the two"), fixed = TRUE)
+  expect_match(msg, paste("Bing's reading of line 2 is untested, and",
+                          "Yandex's parser ends the group at line 2."),
+               fixed = TRUE)
 })
 
 # ---------------------------------------------------------------------------

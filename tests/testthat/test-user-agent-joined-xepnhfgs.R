@@ -155,15 +155,16 @@ test_that("Host, Clean-param and an unknown field name both engines", {
     "Bing's reading of line 2 is untested; Yandex ends the group at line 2, ",
     "so it does not give these rules to Yandex."
   ), fixed = TRUE)
-  # A line of no captured kind before the directive: Yandex ends the group
-  # by the directive, Bing at it, and the line is untested on Yandex.
+  # A line of no captured kind before the directive: both end the group by
+  # the directive, the line untested on each (Bing reads a line with no
+  # colon as malformed; ROBO-gkwhuxhz).
   r <- uaj_rows(uaj_lines(
     "User-agent: Yandex", "Foobar", "Host: example.com",
     "User-agent: HelperBot", "Disallow: /ck-page"
   ), "user_agent_joined_across_directive")
   expect_match(r$message, paste0(
-    "Bing ends the group at line 3, and Yandex by line 3 (its reading of ",
-    "line 2 is untested), so neither gives these rules to Yandex."
+    "Bing and Yandex end the group by line 3 (their readings of line 2 are ",
+    "untested), so neither gives these rules to Yandex."
   ), fixed = TRUE)
 })
 
