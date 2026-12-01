@@ -1003,7 +1003,7 @@ validation_unsupported <- c(
 #' byte-exact copy. The check is skipped for a body cut at `max_bytes`, a
 #' body with a lone CR (a CR not directly before an LF: the package's Bing
 #' and Yandex backends end a line at LF only, though both engines end one at
-#' CR), and a body over 512,000 bytes (the package's yandex ruleset reads
+#' CR), and a body over 512,000 bytes (the package's `yandex` ruleset reads
 #' a fetched file over 512,000 bytes as allow-all, where Yandex documents
 #' 500 KB, and Google reads only its first 512,000).
 #'
@@ -2503,7 +2503,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # engines end one at CR (design/engine-disagreements.md classes 7 and 8,
   # local-fidelity gaps), so the backends' groups may run differently. It is
   # skipped too for a body over 512,000 bytes, the engine window: the
-  # package's yandex ruleset reads a fetched file over 512,000 bytes as
+  # package's `yandex` ruleset reads a fetched file over 512,000 bytes as
   # allow-all (ROBO-wjgpdpcv; Yandex documents 500 KB,
   # design/engine-profiles.md section 7, [documented]), and Google reads only
   # the first 512,000 bytes, so a group moved across that limit changes its
