@@ -48,7 +48,8 @@ uac_star <- paste0(
   "product token only from a leading run of letters, '_' and '-', so there ",
   "this line matches no crawler. Google does not read this line as ",
   "`User-agent: *`, so on Google no crawler, Google's included, gets this ",
-  "group through it; a crawler that no group names gets no rules."
+  "group through it; a crawler that no group names by its token or its ",
+  "parent's gets no rules."
 )
 
 test_that("a value cut at a space is one info row naming the token read", {

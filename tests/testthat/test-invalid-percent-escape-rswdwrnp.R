@@ -138,7 +138,7 @@ ip_stray <- list(
   ),
   "/a/./%zz" = list(c("rule_dot_segment", ip_new), ip_a("'%zz'")),
   "/[% name %]" = list(
-    c("rule_inner_whitespace", ip_new), ip_a("'% n', '%]'")
+    c("rule_inner_whitespace", ip_new), ip_ph("'% n', '%]'", "[% name %]")
   ),
   "/a%zz%" = list(ip_new, ip_ph("'%zz', '%'", "%zz%")),
   "/a%" = list(ip_new, ip_b("'%'")),
@@ -172,8 +172,10 @@ ip_valid <- list(
   "/a%2f" = "rule_lowercase_escape",
   "/a/%2e/b" = c("rule_escaped_unreserved", "rule_lowercase_escape"),
   "/a/%2E%2E/b" = "rule_escaped_unreserved",
-  "/p?u={{name}}" = "rule_query_parameter_position",
-  "/*|NAME|*" = character(0)
+  "/p?u={{name}}" = c(
+    "rule_unencoded_character", "rule_query_parameter_position"
+  ),
+  "/*|NAME|*" = "rule_unencoded_character"
 )
 
 test_that("ROBO-rswdwrnp: the unfilled placeholder is one warning row", {
@@ -333,8 +335,39 @@ test_that("ROBO-rswdwrnp: the placeholder wording", {
                    ip_ph("'%x%', '%y%', '%'", "%y%"))
   # The (b) value with no placeholder keeps the (b) message.
   expect_identical(ip_message(ip_rows("/x?d=%")), ip_b("'%'"))
-  # `[% name %]` is not detected here (ROBO-areyzfoy).
-  expect_no_match(ip_message(ip_rows("/[% name %]")), "placeholder")
+  # `[% name %]` is named as a placeholder too (ROBO-areyzfoy); a `[%` with no
+  # closing `%]` is not.
+  expect_identical(ip_message(ip_rows("/a[%B")), ip_b("'%B'"))
+  expect_no_match(ip_message(ip_rows("/[%]x")), "placeholder")
+  # A bracket placeholder reads its escape in the inner `%...%`, as `%date%`
+  # does, and its upper-case form keeps the brackets (ROBO-areyzfoy).
+  expect_identical(
+    ip_message(ip_rows("/[%date%]")),
+    ip_ph_upper("'%]'", "[%date%]", "%da", "[%DAte%]")
+  )
+  # A name of exactly two hex digits is an escape in brackets too.
+  expect_identical(ip_message(ip_rows("/[%41%]")), ip_a("'%]'"))
+})
+
+test_that("ROBO-areyzfoy: a bracket placeholder's non-ASCII bytes are hex", {
+  # A latin1 byte, then a UTF-8 e-acute, in `[% caf %]`. The message quotes the
+  # placeholder as written, but with each such byte written as its hex code, so
+  # the message is ASCII and nchar() reads it.
+  latin <- robots_validate_text(
+    ip_body("User-agent: *\nDisallow: /[% caf", as.raw(0xe9), " %]\n")
+  )$diagnostics
+  utf8 <- robots_validate_text(
+    paste0("User-agent: *\nDisallow: /[% caf", "é", " %]\n")
+  )$diagnostics
+  expect_identical(ip_message(latin),
+                   ip_ph("'% c', '%]'", "[% caf\\xE9 %]"))
+  expect_identical(ip_message(utf8),
+                   ip_ph("'% c', '%]'", "[% caf\\xC3\\xA9 %]"))
+  for (msg in c(ip_message(latin), ip_message(utf8))) {
+    expect_true(all(as.integer(charToRaw(msg)) < 0x80L))
+    expect_true(validUTF8(msg))
+    expect_gt(nchar(msg), 0L)
+  }
 })
 
 test_that("ROBO-rswdwrnp: a `%` the parser never reads as a rule is silent", {

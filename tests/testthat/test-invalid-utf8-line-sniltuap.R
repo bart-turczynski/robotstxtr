@@ -65,12 +65,16 @@ test_that("bad bytes before the # make the line an error", {
 test_that("a line with NUL bytes is checked as written", {
   # NUL is a one-byte UTF-8 character, so the runs between NULs are checked
   # (ROBO-xuusttbp). Google ends the line at its first NUL, reading the rule
-  # `/x`; Bing and Yandex read the bad byte after it.
+  # `/x`; the package's Bing and Yandex matchers read the bad byte after it.
   d <- iu_rows(iu_bytes("User-agent: *\nDisallow: /x", 0x00, 0xff, "\n"))
   expect_identical(d$code, c("nul_byte", "invalid_utf8", "rule_cut_by_nul"))
   expect_identical(d$line, c(2L, 2L, 2L))
-  expect_match(d$message[[2L]], "after the line's first NUL", fixed = TRUE)
-  expect_match(d$message[[2L]], "Bing and Yandex read past it", fixed = TRUE)
+  expect_identical(d$message[[2L]], paste0(
+    "Bytes after the line's first NUL are not well-formed UTF-8: Google's ",
+    "matcher ends the line at the NUL and never reads them; the package's ",
+    "Bing and Yandex matchers read past it."
+  ))
+  expect_no_match(d$message[[2L]], "Bing and Yandex read", fixed = TRUE)
   # A NUL between a lead and a continuation byte splits the sequence: the
   # line is not UTF-8, and Google reads the rule `/` plus a lone lead byte.
   d <- iu_rows(iu_bytes("User-agent: *\nDisallow: /", 0xc3, 0x00, 0xa9,
@@ -79,17 +83,20 @@ test_that("a line with NUL bytes is checked as written", {
   expect_identical(d$severity, c("error", "error", "warning"))
   expect_identical(d$message[[2L]], "Line bytes are not well-formed UTF-8.")
   # A NUL before the #: Google never reads the comment, and the parser cuts
-  # no rule (no rule_cut_by_comment, ROBO-gjhpykcj); Bing and Yandex read
-  # past the NUL and cut at the #, so the bad byte is in their comment. Their
-  # rule keeps the NUL (`/a\0`), so rule_cut_by_nul too (ROBO-xuusttbp).
+  # no rule (no rule_cut_by_comment, ROBO-gjhpykcj); the package's Bing and
+  # Yandex matchers read past the NUL and cut at the #, so the bad byte is in
+  # their comment. Their rule keeps the NUL (`/a\0`), so rule_cut_by_nul too
+  # (ROBO-xuusttbp).
   d <- iu_rows(iu_bytes("User-agent: *\nDisallow: /a", 0x00, "# ", 0xff,
                         "\n"))
   expect_identical(d$code,
                    c("nul_byte", "invalid_utf8_comment", "rule_cut_by_nul"))
   expect_match(d$message[[2L]], "Google's matcher ends the line at the NUL",
                fixed = TRUE)
-  expect_match(d$message[[2L]], "in a comment as Bing and Yandex read",
+  expect_match(d$message[[2L]],
+               "in a comment as the package's Bing and Yandex matchers read",
                fixed = TRUE)
+  expect_no_match(d$message[[2L]], "Bing and Yandex read", fixed = TRUE)
   # Bad bytes before the first NUL keep the plain message.
   d <- iu_rows(iu_bytes("User-agent: *\nDisallow: /", 0xff, 0x00, "b\n"))
   expect_identical(d$code, c("nul_byte", "invalid_utf8", "rule_cut_by_nul"))

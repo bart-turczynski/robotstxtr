@@ -59,10 +59,12 @@ reference:
   - title: "Document validation"
     desc: >
       Validate supplied or fetched robots.txt documents under the explicit
-      Google-parser-compatible profile and inspect typed diagnostics.
+      Google-parser-compatible profile and inspect typed diagnostics, or run
+      every check with no work limit.
     contents:
       - robots_validate_text
       - robots_validate_url
+      - robots_validate_full
 
   - title: "Engine-aware contract"
     desc: >

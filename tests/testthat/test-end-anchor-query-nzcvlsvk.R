@@ -194,8 +194,7 @@ ea_note <- function(names) {
 }
 
 ea_nul <- paste0(" This is Google's reading, which ends each line at its ",
-                 "first NUL; Bing and Yandex read the NUL as an ordinary ",
-                 "byte.")
+                 "first NUL.")
 
 test_that("ROBO-nzcvlsvk: one info row per group, on its User-agent line", {
   x <- robots_validate_text(ea_body("positive"))
@@ -502,7 +501,8 @@ test_that("ROBO-nzcvlsvk: candidates past the work budget get no row", {
     "validator checks whether the rule blocks '/b' but not '/b?x=1'. This ",
     "file is too ",
     "large to check them all quickly, so only the first was checked, in ",
-    "line order. The other 1 was skipped, and it may have the same problem."
+    "line order. The other 1 was skipped, and it may have the same problem. ",
+    "Run robots_validate_full() to check them all."
   ))
   # The plan fits, but no body line does: none checked.
   found <- end_anchor_diagnostics(groups, budget = 4)
@@ -522,7 +522,7 @@ test_that("ROBO-nzcvlsvk: candidates past the work budget get no row", {
     "validator checks whether the rule blocks '/a' but not '/a?x=1'. This ",
     "file is too large to ",
     "check it quickly, so it was not checked. It was skipped, and it may ",
-    "have the same problem."
+    "have the same problem. Run robots_validate_full() to check it."
   ))
   # A normal file gets no such row.
   for (name in names(ea_fixtures)) {
@@ -577,7 +577,8 @@ test_that("ROBO-nzcvlsvk: a file too large for the check gets the row", {
     "one, the validator checks whether the rule blocks '/d1' but not ",
     "'/d1?x=1'. This file is too ",
     "large to check them all quickly, so none of them were checked. All ",
-    "250 were skipped, and some of them may have the same problem."
+    "250 were skipped, and some of them may have the same problem. Run ",
+    "robots_validate_full() to check them all."
   ))
   expect_false(ea_code %in% d$code)
 })
@@ -725,15 +726,16 @@ test_that("ROBO-nzcvlsvk: a witness line reads as its file line", {
 })
 
 # A twin a NUL cuts: Google reads `Disallow: /a?`, which blocks the
-# witness; Bing and Yandex read the value with the NUL and `zz`.
+# witness; the package's Bing and Yandex matchers read the value with the
+# NUL and `zz`.
 ea_nul_twin <- c(charToRaw("User-agent: *\nDisallow: /a$\nDisallow: /a?"),
                  as.raw(0), charToRaw("zz\n"))
 
 test_that("ROBO-nzcvlsvk: a NUL-cut rule takes part as Google cuts it", {
   # The row speaks for Google's reading, so a rule is read with its value
-  # cut at the NUL. Bing and Yandex are checked on the body Google reads,
-  # cut at the NUL, since the evaluator takes a string, which cannot hold
-  # it.
+  # cut at the NUL. The package's Bing and Yandex matchers are checked on
+  # the body Google reads, cut at the NUL, since the evaluator takes a
+  # string, which cannot hold it.
   expect_identical(ea_codes(ea_nul_twin), c("nul_byte", "rule_cut_by_nul"))
   # `Allow: /a$` ties the candidate for `/a`, and the Allow wins.
   tie <- c(charToRaw("User-agent: *\nDisallow: /a$\nAllow: /a$"), as.raw(0),

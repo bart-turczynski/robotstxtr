@@ -197,7 +197,7 @@ holds a file of at least 512,001 bytes, over the line, so it resolves
 `allow_all` too, while its `evidence_status` stays `incomplete`
 (ROBO-arrtietl): a cut 200 with the same `yandex_file_over_512000_bytes`
 reason, a cut non-200 2xx with `non_200_allow_all` from the policy table, as
-its uncut form does. A fetch makes only ceiling cuts; a cut 200 with another
+its uncut form does. A fetch makes only ceiling cuts; a cut 2xx with another
 `termination_reason` is over the line only when it stored more than 512,000
 bytes. Any cut that stored fewer than 512,000 bytes stays `incomplete_evidence`.
 
@@ -427,18 +427,32 @@ input-invalid row and on every `rfc9309` row, which has no matcher.
 | bing | `bingbot` / `adidxbot` | `exact_else_wildcard` / `exact_only` | `tester_observed` |
 | yandex | `Yandex` / `YandexAdditionalBot` | `exact_else_wildcard` / `exact_only` | `tester_observed` |
 | bing, yandex | any other token | `exact_else_wildcard` (the cores' generic mode, refused by the core until ROBO-jtsmzesl) | `project_behavior` |
-| chatgpt | `ChatGPT-User` | `exact_only` on `OAI-SearchBot` (a redirect) | `observed` |
-| claude | `Claude-User` / `ClaudeBot` | `exact_else_wildcard` | `observed` / `assumed` |
+| chatgpt | `ChatGPT-User` | `exact_only` on `OAI-SearchBot` (a redirect) | `observed`, or `inferred` by its deciding case (below) |
+| claude | `Claude-User` / `ClaudeBot` | `exact_else_wildcard` | `observed`, or `inferred` by its deciding case (below) / `assumed` |
 | chatgpt, claude | any other token | `exact_else_wildcard` | `application_choice` |
 | rfc9309 | any | `NA` | `NA` |
+
+Since schema revision `2026-11-29.1` (ROBO-wnctbqcu, reader-token-model
+section 10), a ChatGPT-User row under `chatgpt` or a Claude-User row under
+`claude` that the matcher decided carries the tier of the case that decided
+it, read from Google's parse of the body the matcher read: `observed` where
+agent-view's probes covered the case, `inferred` (Google's rule) where none
+did. Claude-User's own group allowing beside a `*` group of its own (a
+`*` stacked in Claude-User's group does not count), `*` deciding
+beside a group naming another token, and ChatGPT-User with no
+`OAI-SearchBot` group beside a group naming a token other than ChatGPT-User
+or GPTBot are `inferred`, with a note saying what was measured. Every other
+row keeps its pair's tier, and no decision moves.
 
 `group_note` carries the fixed notes of `design/reader-token-model.md`
 section 4.3, joined by `"; "` in the order of their ids: the redirect on
 every ChatGPT-User row, whether or not the file has an `OAI-SearchBot`
 group; ClaudeBot's recorded divergence from Google's parser; the Yandex
 middle tier the generic mode does not model; `msnbot`'s contradicted Bing
-tier; the agent readers' assumed cells on another token; and, until
-ROBO-jtsmzesl, the bing or yandex core's refusal of an unrecorded token.
+tier; the agent readers' assumed cells on another token; until
+ROBO-jtsmzesl, the bing or yandex core's refusal of an unrecorded token;
+and, on an `inferred` Claude-User or ChatGPT-User row, what was and was
+not measured.
 The print method shows each distinct note once as `Group note: <text>`.
 Under `claude`, the size refusal applies to every token, and its note and
 warning say it is assumed on a token other than Claude-User.
@@ -448,8 +462,14 @@ both accessors: `readers` (the reader table), `group_selection` (24 rows:
 each reader's recorded tokens, then one row per reader for its unrecorded
 tokens), `behaviors`, `evidence_tiers` and `group_selection_provenances`
 (`documented`, `tester_observed`, `observed`, `assumed`,
-`application_choice`, `project_behavior`), which every call checks its
-provenance column against (`robotstxtr_group_selection_provenance_invariant`).
+`application_choice`, `project_behavior`, and since `2026-11-29.1`
+`inferred`), which every call checks its provenance column against
+(`robotstxtr_group_selection_provenance_invariant`). That `inferred` is
+not the `evidence_tiers` value of the same name: it marks a results row
+whose deciding case no probe covered, not a behavior deduced from
+verdicts. The `group_selection`
+table keeps `observed` on Claude-User and ChatGPT-User, the tier of the
+measured record.
 
 The validator (ROBO-frmysrfv) keys its per-engine checks on these reader
 names. It still keeps Claude-User and ClaudeBot distinct; only the `claude`
@@ -460,7 +480,9 @@ its notes and the size refusal's assumed tier (decision B of
 ROBO-bqfdoimn, which overrides the 2026-11-27 comment on ROBO-frmysrfv).
 Schema revision `2026-11-28.3` (both facades) adds the argument, the rename,
 the five columns and the grammar screen on every backend; no policy or
-matcher revision moves.
+matcher revision moves. Schema revision `2026-11-29.1` (both facades) adds
+`inferred` and the per-row tier of the measured tokens; no policy or matcher
+revision moves.
 
 ### Agent presets (ROBO-uyfryhlz)
 
@@ -785,8 +807,9 @@ write `NA` in both.
 1. `binary`: a NUL byte, or at least 8 of the window's bytes, and more than
    10% of them, not part of valid UTF-8 (so a short Latin-1 file is not
    binary). The flag decides nothing: the Google backend still ends each
-   line at its first NUL (`R/body-decode.R`, ROBO-pvqrfvol), and the Bing
-   and Yandex backends read a NUL as an ordinary byte.
+   line at its first NUL (`R/body-decode.R`, ROBO-pvqrfvol), and the
+   package's Bing and Yandex matchers read a NUL as an ordinary byte (no
+   recorded source says how Bing or Yandex read one).
 2. `html`: a line starting, after whitespace or a UTF-8 BOM, with
    `<!doctype html`, `<html`, `<head` or `<body`, in any letter case,
    possibly after `<?...?>` declarations and `<!--...-->` comments that close

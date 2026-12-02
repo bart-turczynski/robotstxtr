@@ -635,16 +635,16 @@ test_that("ROBO-roypaoox: the scan makes each exclusion", {
 
 test_that("ROBO-roypaoox: edge inputs", {
   # A NUL cuts the second value to `/x/` on Google's reading, so the pair is
-  # Google's only, and the message says so. Not testable on Bing and Yandex:
-  # they read the value `/x/` with the NUL and `zz`, which is another rule.
+  # Google's only, and the message says so. Not testable on the package's
+  # Bing and Yandex matchers: they read the value `/x/` with the NUL and
+  # `zz`, which is another rule.
   body <- c(charToRaw("User-agent: *\nDisallow: /x\nDisallow: /x/"),
             as.raw(0), charToRaw("zz\n"))
   d <- sp_diag(body)
   expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", sp_pair))
   expect_identical(d$message[[3L]], paste0(
     sp_pair_message("Disallow", 2L, "/x", "/x/"),
-    " This is Google's reading, which ends each line at its first NUL; ",
-    "Bing and Yandex read the NUL as an ordinary byte."
+    " This is Google's reading, which ends each line at its first NUL."
   ))
   # A split row in a body with a NUL carries the same sentence.
   body <- c(charToRaw("User-agent: *\nDisallow: /a"), as.raw(0),
@@ -653,8 +653,7 @@ test_that("ROBO-roypaoox: edge inputs", {
   expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", sp_split))
   expect_identical(d$message[[3L]], paste0(
     sp_open_message(3L, "/notes/", "/notes"),
-    " This is Google's reading, which ends each line at its first NUL; ",
-    "Bing and Yandex read the NUL as an ordinary byte."
+    " This is Google's reading, which ends each line at its first NUL."
   ))
   # A latin1 byte and a lone UTF-8 lead byte are escaped in the canonical
   # value, which then holds `%`: no candidate, no row and no error.
@@ -1013,7 +1012,7 @@ test_that("ROBO-roypaoox: a check that stops says so, with its counts", {
     "one, the validator checks whether crawlers treat '/b' and '/b/' ",
     "differently. This file is too large to check them all quickly, so only ",
     "the first was checked, in line order. The other 1 was skipped, and it ",
-    "may have the same problem."
+    "may have the same problem. Run robots_validate_full() to check them all."
   ))
   stop <- attr(slash_split_diagnostics(groups, budget = 3), "stopped")
   expect_identical(stop, sp_stopped(2L, 0L, "/a/"))
@@ -1022,7 +1021,7 @@ test_that("ROBO-roypaoox: a check that stops says so, with its counts", {
     "one, the validator checks whether crawlers treat '/a' and '/a/' ",
     "differently. This file is too large to check them all quickly, so none ",
     "of them were checked. All 2 were skipped, and some of them may have ",
-    "the same problem."
+    "the same problem. Run robots_validate_full() to check them all."
   ))
   # A single rule, none checked.
   one <- sp_groups("User-agent: Foo\nDisallow: /a/\n")
@@ -1032,7 +1031,8 @@ test_that("ROBO-roypaoox: a check that stops says so, with its counts", {
     "This file has 1 rule whose path ends in '/', such as '/a/'. For each ",
     "one, the validator checks whether crawlers treat '/a' and '/a/' ",
     "differently. This file is too large to check it quickly, so it was not ",
-    "checked. It was skipped, and it may have the same problem."
+    "checked. It was skipped, and it may have the same problem. Run ",
+    "robots_validate_full() to check it."
   ))
   # The pair check, plural.
   groups <- sp_groups(paste0("User-agent: *\nDisallow: /a\nDisallow: /a/\n",
@@ -1045,7 +1045,8 @@ test_that("ROBO-roypaoox: a check that stops says so, with its counts", {
     "each one, the validator checks whether the same crawlers have both ",
     "forms. This file is too large to check them all quickly, so only the ",
     "first 3 were checked, in line order. The other 2 were skipped, and ",
-    "some of them may be part of such a pair."
+    "some of them may be part of such a pair. Run robots_validate_full() to ",
+    "check them all."
   ))
   # A normal file gets no such row.
   for (name in names(sp_fixtures)) {
@@ -1091,14 +1092,16 @@ test_that("ROBO-roypaoox: a file too large for the checks gets the rows", {
       "'/d137/'. For each one, the validator checks whether the same ",
       "crawlers have both forms. This file is too large to check them all ",
       "quickly, so only the first 272 were checked, in line order. The other ",
-      "478 were skipped, and some of them may be part of such a pair."
+      "478 were skipped, and some of them may be part of such a pair. Run ",
+      "robots_validate_full() to check them all."
     ),
     paste0(
       "This file has 250 rules whose path ends in '/', such as '/d1/'. For ",
       "each one, the validator checks whether crawlers treat '/d1' and ",
       "'/d1/' differently. This file is too large to check them all ",
       "quickly, so none of them were checked. All 250 were skipped, and some ",
-      "of them may have the same problem."
+      "of them may have the same problem. Run robots_validate_full() to ",
+      "check them all."
     ),
     paste0(
       "This file has 732 rules whose paths start with a shorter rule of the ",
@@ -1106,7 +1109,8 @@ test_that("ROBO-roypaoox: a file too large for the checks gets the rows", {
       "the shorter rule already matches its path for the same crawlers. This ",
       "file is too large to check them all quickly, so only the first 10 ",
       "were checked, in line order. The other 722 were skipped, and some of ",
-      "them may be matched that way."
+      "them may be matched that way. Run robots_validate_full() to check ",
+      "them all."
     )
   ))
 })

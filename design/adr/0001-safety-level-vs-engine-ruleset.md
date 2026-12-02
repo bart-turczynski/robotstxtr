@@ -3,7 +3,7 @@ status: accepted
 date: 2026-11-05
 accepted: 2026-11-05
 tracking: ROBO-xdlzicrq
-amended: 2026-11-09 (ROBO-phfbpfiy, Google's window is 512,000 bytes, not 524,288); 2026-11-11 (ROBO-aoslfvnx, 6to4, Teredo and ISATAP leave the address class); 2026-11-28 (ROBO-wjgpdpcv, the uncut Yandex line is 512,000 bytes, not 500,000)
+amended: 2026-11-09 (ROBO-phfbpfiy, Google's window is 512,000 bytes, not 524,288); 2026-11-11 (ROBO-aoslfvnx, 6to4, Teredo and ISATAP leave the address class); 2026-11-28 (ROBO-wjgpdpcv, the uncut Yandex line is 512,000 bytes, not 500,000); 2026-11-28 (ROBO-wjgpdpcv, ba6658f, only a ceiling cut proves the Yandex line at 512,000 bytes)
 ---
 
 # ADR 0001: The safety level and the engine ruleset are separate settings
@@ -211,6 +211,7 @@ The cut 2xx stays an L0 fact. The ruleset decides what it means:
   into the same branch, with the same reason or a sibling recorded in the schema entry.
 
   Amended 2026-11-28 (ROBO-wjgpdpcv): the uncut Yandex line is 512,000 bytes; see design/engine-profiles.md §7.
+  Narrowed 2026-11-28 (ROBO-wjgpdpcv, ba6658f): only a ceiling cut proves the line at 512,000 bytes; any other cut needs more than 512,000; see design/engine-profiles.md §7.
 - **`google`:** Google parses the first 500 KiB (512,000 bytes) and ignores the rest
   `[documented]`. A cut 2xx with `stored_bytes ≥ 512000` holds Google's whole parse window, and
   `match_google_v1()` reads at most 512,000 bytes. So the `google` ruleset can resolve it
@@ -521,6 +522,7 @@ acceptance test.
    as today. Other rulesets are unchanged. The `yandex` × `redirect_over_budget` cell stays
    `documentation_gap` (ROBO-ogwchglq).
    Amended 2026-11-28 (ROBO-wjgpdpcv): the uncut Yandex line is 512,000 bytes; see design/engine-profiles.md §7.
+   Narrowed 2026-11-28 (ROBO-wjgpdpcv, ba6658f): only a ceiling cut proves the line at 512,000 bytes; any other cut needs more than 512,000; see design/engine-profiles.md §7.
 9. **The `google` ruleset reads a cut file's prefix** (robotstxtr). Depends on 2 and on slice
    6's ADR being accepted. Acceptance: a cut 2xx with `stored_bytes ≥ 512000` under `google`
    resolves `use_rules` (`[documented]`) and is matched up to its last complete line within

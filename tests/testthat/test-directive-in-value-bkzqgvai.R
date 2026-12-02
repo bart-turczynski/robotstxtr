@@ -4,6 +4,8 @@
 # Google's reading only, then that Bing and Yandex may read the line
 # differently. Fixtures are synthetic.
 
+skip_slow_tier() # ROBO-vtckabwd: helper-slow-tier.R
+
 dv_lines <- function(...) paste0(paste(c(...), collapse = "\n"), "\n")
 dv_text <- function(...) robots_validate_text(dv_lines(...))
 dv_codes <- function(x) {
@@ -169,13 +171,16 @@ test_that("example A names ExampleBot and the lost Allow, no such crawler", {
     paste0("a crawler going by `ExampleBot` gets no rules from Google's ",
            "matcher: the file has no `User-agent: *` group."), fixed = TRUE
   )
-  expect_match(
+  # With the exception for Google's crawlers that ignore `*` (ROBO-nevtpzhe).
+  expect_true(endsWith(
     dv_rows(dv_text("User-agent: *", "User-agent: ExampleBotAllow: /",
                     "Disallow: /x"))$message,
     paste0("a crawler going by `ExampleBot` still gets this group from ",
-           "Google's matcher, since the group also names `User-agent: *`."),
-    fixed = TRUE
-  )
+           "Google's matcher, since the group also names `User-agent: *`. ",
+           "Google's crawlers that ignore `*` (AdsBot-Google, ",
+           "AdsBot-Google-Mobile, Mediapartners-Google and APIs-Google) do ",
+           "not get it through its `User-agent: *` line.", dv_others)
+  ))
 })
 
 test_that("example B names no crawler and no `*` line", {
@@ -1157,4 +1162,325 @@ test_that("a hidden line with no token keeps its text where a row lists it", {
                "License: https://example.com/l", "Disallow: /")
   expect_match(dv_rows(x, "rsl_license_directive")$message,
                "select the group on line 4 (1bot Allow: /a).", fixed = TRUE)
+})
+
+# ROBO-nevtpzhe: the kept fallback in a `*` group, and Google's crawlers
+# that ignore `*`.
+dv_ignore <- c("AdsBot-Google", "AdsBot-Google-Mobile", "Mediapartners-Google",
+               "APIs-Google")
+dv_kept_star <- dv_lines("User-agent: *", "User-agent: ExampleBotAllow: /",
+                         "Disallow: /x")
+dv_kept_ads <- dv_lines("User-agent: *", "User-agent: AdsBot-Google",
+                        "User-agent: ExampleBotAllow: /", "Disallow: /x")
+dv_kept_three <- dv_lines("User-agent: *", "User-agent: AdsBot-Google",
+                          "User-agent: AdsBot-Google-Mobile",
+                          "User-agent: Mediapartners-Google",
+                          "User-agent: ExampleBotAllow: /", "Disallow: /x")
+# The group's AdsBot-Google line lies past Google's 512,000-byte window.
+dv_kept_big <- paste0(
+  "User-agent: *\nUser-agent: ExampleBotAllow: /\n",
+  strrep("# filler\n", 57000L), "User-agent: AdsBot-Google\nDisallow: /x\n"
+)
+
+test_that("Google's reading of the kept fallback's exception", {
+  # A crawler that follows `*` gets the group; those that ignore it do not.
+  expect_identical(dv_google(dv_kept_star, "ExampleBot", "/x"), "disallow 3")
+  for (token in dv_ignore) {
+    expect_identical(dv_google(dv_kept_star, token, "/x"), "allow NA",
+                     label = token)
+  }
+  # A line of the group naming AdsBot-Google reaches it.
+  expect_identical(dv_google(dv_kept_ads, "AdsBot-Google", "/x"),
+                   "disallow 4")
+  for (token in dv_ignore[-1L]) {
+    expect_identical(dv_google(dv_kept_ads, token, "/x"), "allow NA",
+                     label = token)
+  }
+  for (token in dv_ignore[-4L]) {
+    expect_identical(dv_google(dv_kept_three, token, "/x"), "disallow 6",
+                     label = token)
+  }
+  expect_identical(dv_google(dv_kept_three, "APIs-Google", "/x"), "allow NA")
+  # Past the 512,000-byte window the AdsBot-Google line is not read.
+  expect_gt(nchar(dv_kept_big, "bytes"), 512000L)
+  expect_identical(dv_google(dv_kept_big, "AdsBot-Google", "/x"), "allow NA")
+})
+
+dv_kept <- function(crawlers) {
+  paste0("Unless another group names it, a crawler going by `ExampleBot` ",
+         "still gets this group from Google's matcher, since the group also ",
+         "names `User-agent: *`.", crawlers, dv_others)
+}
+
+test_that("the kept fallback excepts Google's crawlers that ignore `*`", {
+  all_four <- paste0(" Google's crawlers that ignore `*` (AdsBot-Google, ",
+                     "AdsBot-Google-Mobile, Mediapartners-Google and ",
+                     "APIs-Google) do not get it through its `User-agent: *` ",
+                     "line.")
+  row <- dv_rows(robots_validate_text(dv_kept_star))
+  expect_true(endsWith(row$message, dv_kept(all_four)))
+  expect_identical(row$severity, "warning")
+  # Filtered by the group's own lines, as user_agent_cut_rows() words it.
+  expect_true(endsWith(dv_rows(robots_validate_text(dv_kept_ads))$message,
+                       dv_kept(paste0(
+                         " Google's crawlers that ignore `*` ",
+                         "(AdsBot-Google-Mobile, Mediapartners-Google and ",
+                         "APIs-Google) do not get it through its ",
+                         "`User-agent: *` line."
+                       ))))
+  # One left: the singular.
+  expect_true(endsWith(dv_rows(robots_validate_text(dv_kept_three))$message,
+                       dv_kept(paste0(
+                         " Google's crawler that ignores `*` (APIs-Google) ",
+                         "does not get it through its `User-agent: *` line."
+                       ))))
+  # All four read by the group's lines: no exception.
+  body <- dv_lines("User-agent: *", "User-agent: AdsBot-Google",
+                   "User-agent: AdsBot-Google-Mobile",
+                   "User-agent: Mediapartners-Google",
+                   "User-agent: APIs-Google",
+                   "User-agent: ExampleBotAllow: /", "Disallow: /x")
+  for (token in dv_ignore) {
+    expect_identical(dv_google(body, token, "/x"), "disallow 7",
+                     label = token)
+  }
+  expect_true(endsWith(dv_rows(robots_validate_text(body))$message,
+                       dv_kept("")))
+  # Past the 512,000-byte window the group's lines are not counted: all four.
+  # The row then also says it leaves out the effect on the lines after it.
+  row <- dv_rows(robots_validate_text(dv_kept_big))
+  expect_true(grepl(paste0(sub(dv_others, "", dv_kept(all_four), fixed = TRUE),
+                           " The file is over 512,000 bytes"),
+                    row$message, fixed = TRUE))
+  # The same list as the user_agent_cut row of a cut line in that group.
+  cut <- dv_rows(dv_text("User-agent: *", "User-agent: AdsBot-Google",
+                         "User-agent: Foo Bar", "Disallow: /x"),
+                 "user_agent_cut")
+  expect_true(grepl(paste0(
+    "names `User-agent: *`. Google's crawlers that ignore `*` ",
+    "(AdsBot-Google-Mobile, Mediapartners-Google and APIs-Google) do not ",
+    "get it through its `User-agent: *` line."
+  ), cut$message, fixed = TRUE))
+  # Outside a `*` group the other fallbacks carry no exception.
+  for (body in c(dv_a, dv_lines("User-agent: ExampleBotAllow: /"))) {
+    message <- dv_rows(robots_validate_text(body))$message
+    expect_false(grepl("ignore `*`", message, fixed = TRUE))
+  }
+})
+
+test_that("the exception is computed once per group", {
+  # Several hidden lines in two `*` groups, each its own list.
+  body <- dv_lines("User-agent: *", "User-agent: ExampleBotAllow: /",
+                   "User-agent: OtherBotAllow: /", "Disallow: /x", "",
+                   "User-agent: *", "User-agent: APIs-Google",
+                   "User-agent: ThirdBotAllow: /", "Disallow: /y")
+  rows <- dv_rows(robots_validate_text(body))
+  expect_identical(rows$line, c(2L, 3L, 8L))
+  listed <- vapply(rows$message, function(message) {
+    sum(vapply(dv_ignore, function(token) {
+      grepl(paste0("[(, ]", token, "[,) ]"), message)
+    }, logical(1L)))
+  }, 0L, USE.NAMES = FALSE)
+  expect_identical(listed, c(4L, 4L, 3L))
+  expect_identical(dv_google(body, "APIs-Google", "/y"), "disallow 9")
+  expect_identical(dv_google(body, "AdsBot-Google", "/y"), "allow NA")
+})
+
+# ROBO-vcyuktrf: the fallback for a text before the key that is one of
+# Google's crawlers that ignore `*`, or a crawler whose parent token a
+# group names.
+dv_reading <- function(word, column) {
+  paste0(dv_lead("Allow:", column, "Allow: /"), " Google's matcher reads the ",
+         "User-agent value only up to its first character outside letters, ",
+         "'_' and '-', as `", word, "Allow`, not as `", word, "`, the text ",
+         "before `Allow:`.")
+}
+dv_ignores <- function(word) {
+  paste0(" Unless another group names it, a crawler going by `", word,
+         "` gets no rules from Google's matcher: Google's ", word,
+         " ignores `User-agent: *`.", dv_others)
+}
+
+test_that("a crawler that ignores `*` gets no rules through a `*` line", {
+  # In a `*` group: not this group.
+  for (word in c("APIs-Google", "AdsBot-Google")) {
+    body <- dv_lines("User-agent: *", paste0("User-agent: ", word, "Allow: /"),
+                     "Disallow: /x")
+    expect_identical(dv_google(body, word, "/x"), "allow NA", label = word)
+    expect_identical(dv_google(body, "ExampleBot", "/x"), "disallow 3")
+    expect_identical(dv_rows(robots_validate_text(body))$message,
+                     paste0(dv_reading(word, 13L + nchar(word)),
+                            dv_ignores(word)), label = word)
+  }
+  # Beside another `*` group: not that one either.
+  body <- dv_lines("User-agent: *", "Disallow: /y", "",
+                   "User-agent: APIs-GoogleAllow: /", "Disallow: /x")
+  expect_identical(dv_google(body, "APIs-Google", "/y"), "allow NA")
+  expect_identical(dv_google(body, "APIs-Google", "/x"), "allow NA")
+  expect_identical(dv_google(body, "ExampleBot", "/y"), "disallow 2")
+  expect_identical(dv_rows(robots_validate_text(body))$message,
+                   paste0(dv_reading("APIs-Google", 24L),
+                          dv_ignores("APIs-Google")))
+  # With no `*` group: the same sentence, still true.
+  body <- dv_lines("User-agent: APIs-GoogleAllow: /", "Disallow: /x")
+  expect_identical(dv_google(body, "APIs-Google", "/x"), "allow NA")
+  expect_true(endsWith(dv_rows(robots_validate_text(body))$message,
+                       dv_ignores("APIs-Google")))
+  # Another group naming it gives it that group, as the sentence allows.
+  body <- dv_lines("User-agent: APIs-Google", "Disallow: /a", "",
+                   "User-agent: *", "User-agent: APIs-GoogleAllow: /",
+                   "Disallow: /x")
+  expect_identical(dv_google(body, "APIs-Google", "/a"), "disallow 2")
+  expect_true(endsWith(dv_rows(robots_validate_text(body))$message,
+                       dv_ignores("APIs-Google")))
+  # Named in the value's case, the crawler as Google documents it.
+  body <- dv_lines("User-agent: *", "User-agent: apis-googleAllow: /",
+                   "Disallow: /x")
+  expect_identical(dv_google(body, "apis-google", "/x"), "allow NA")
+  expect_match(dv_rows(robots_validate_text(body))$message, paste0(
+    "a crawler going by `apis-google` gets no rules from Google's matcher: ",
+    "Google's APIs-Google ignores"
+  ), fixed = TRUE)
+})
+
+test_that("a group naming the parent token takes the crawler first", {
+  # Another group names Googlebot: Googlebot-Image gets it, not `*`.
+  body <- dv_lines("User-agent: Googlebot", "Disallow: /a", "",
+                   "User-agent: *", "User-agent: Googlebot-ImageAllow: /",
+                   "Disallow: /x")
+  expect_identical(dv_google(body, "Googlebot-Image", "/x"), "allow NA")
+  expect_identical(dv_google(body, "Googlebot-Image", "/a"), "disallow 2")
+  parent <- paste0(" Unless another group names it by its token or its ",
+                   "parent's, a crawler going by `Googlebot-Image` ")
+  expect_identical(dv_rows(robots_validate_text(body))$message, paste0(
+    dv_reading("Googlebot-Image", 28L), parent, "still gets this group from ",
+    "Google's matcher, since the group also names `User-agent: *`. Google's ",
+    "crawlers that ignore `*` (AdsBot-Google, AdsBot-Google-Mobile, ",
+    "Mediapartners-Google and APIs-Google) do not get it through its ",
+    "`User-agent: *` line.", dv_others
+  ))
+  # Beside another `*` group, and with no `*` group.
+  body <- dv_lines("User-agent: Googlebot", "Disallow: /a", "",
+                   "User-agent: *", "Disallow: /y", "",
+                   "User-agent: Googlebot-ImageAllow: /", "Disallow: /x")
+  expect_identical(dv_google(body, "Googlebot-Image", "/a"), "disallow 2")
+  expect_identical(dv_google(body, "Googlebot-Image", "/y"), "allow NA")
+  expect_true(endsWith(dv_rows(robots_validate_text(body))$message, paste0(
+    parent, "gets the `User-agent: *` group from Google's matcher.", dv_others
+  )))
+  body <- dv_lines("User-agent: Googlebot", "Disallow: /a", "",
+                   "User-agent: Googlebot-ImageAllow: /", "Disallow: /x")
+  expect_identical(dv_google(body, "Googlebot-Image", "/a"), "disallow 2")
+  expect_true(endsWith(dv_rows(robots_validate_text(body))$message, paste0(
+    parent, "gets no rules from Google's matcher: the file has no ",
+    "`User-agent: *` group.", dv_others
+  )))
+  # A line of the hidden line's own group naming the parent: this group.
+  body <- dv_lines("User-agent: Googlebot",
+                   "User-agent: Googlebot-ImageAllow: /", "Disallow: /x", "",
+                   "User-agent: *", "Disallow: /y")
+  expect_identical(dv_google(body, "Googlebot-Image", "/x"), "disallow 3")
+  expect_identical(dv_google(body, "Googlebot-Image", "/y"), "allow NA")
+  expect_true(endsWith(dv_rows(robots_validate_text(body))$message, paste0(
+    " Unless another group names it, a crawler going by `Googlebot-Image` ",
+    "still gets this group from Google's matcher, since line 1 of the group ",
+    "names its parent token `Googlebot`.", dv_others
+  )))
+  # A crawler with no parent keeps the plain wording.
+  expect_true(endsWith(dv_rows(robots_validate_text(dv_a))$message, paste0(
+    " Unless another group names it, a crawler going by `ExampleBot` gets the ",
+    "`User-agent: *` group from Google's matcher.", dv_others
+  )))
+})
+
+# ROBO-vcyuktrf review 2: over Google's 512,000-byte window the fallback
+# counts no line of the group as naming the crawler or its parent, and
+# states the `*` group only where a `User-agent: *` line ends inside the
+# window. `dv_pad_to()` puts the first of `post` at byte `start`, padding
+# with 100-byte comment lines after `pre`.
+dv_pad_to <- function(pre, post, start) {
+  head <- dv_lines(pre)
+  need <- start - 1L - nchar(head, "bytes")
+  pad <- character()
+  while (need > 0L) {
+    n <- min(need, 100L)
+    if (n < 3L) {
+      pad[[length(pad)]] <- paste0(pad[[length(pad)]], strrep("x", n))
+      need <- 0L
+    } else {
+      pad <- c(pad, paste0("#", strrep("x", n - 2L)))
+      need <- need - n
+    }
+  }
+  paste0(head, dv_lines(pad), dv_lines(post))
+}
+dv_big <- paste0(" The file is over 512,000 bytes, past what Google reads, so ",
+                 "what the line does to the lines after it is not stated.")
+
+test_that("over the window no line of the group names the crawler", {
+  # The group's Googlebot line starts at byte 512,000: Google never reads
+  # it, so Googlebot-Image gets the `*` group, not this one.
+  body <- dv_pad_to(c("User-agent: *", "Disallow: /y", ""),
+                    c("User-agent: Googlebot-ImageAllow: /",
+                      "User-agent: Googlebot", "Disallow: /x"),
+                    512000L - 36L)
+  expect_identical(nchar(body, "bytes"), 512034L)
+  expect_identical(dv_google(body, "Googlebot-Image", "/x"), "allow NA")
+  expect_identical(dv_google(body, "Googlebot-Image", "/y"), "disallow 2")
+  row <- dv_rows(robots_validate_text(body))
+  expect_identical(row$line, 5124L)
+  expect_false(grepl("names its parent token", row$message, fixed = TRUE))
+  expect_true(endsWith(row$message, paste0(
+    " Unless another group names it by its token or its parent's, a crawler ",
+    "going by `Googlebot-Image` gets the `User-agent: *` group from Google's ",
+    "matcher.", dv_big, dv_others
+  )))
+  # The group's APIs-Google line likewise: APIs-Google gets no rules.
+  body <- dv_pad_to(c("User-agent: *", "Disallow: /y", ""),
+                    c("User-agent: APIs-GoogleAllow: /",
+                      "User-agent: APIs-Google", "Disallow: /x"),
+                    512000L - 32L)
+  expect_identical(nchar(body, "bytes"), 512036L)
+  expect_identical(dv_google(body, "APIs-Google", "/x"), "allow NA")
+  expect_identical(dv_google(body, "APIs-Google", "/y"), "allow NA")
+  row <- dv_rows(robots_validate_text(body))
+  expect_identical(row$line, 5124L)
+  expect_false(grepl("of the group names it", row$message, fixed = TRUE))
+  expect_true(endsWith(row$message, paste0(
+    sub(dv_others, "", dv_ignores("APIs-Google"), fixed = TRUE), dv_big,
+    dv_others
+  )))
+})
+
+test_that("over the window the `*` fallback needs a `*` line Google reads", {
+  # The only `*` group lies past the window: ExampleBot gets no rules.
+  pre <- c("User-agent: ExampleBotAllow: /", "Disallow: /x", "")
+  star <- c("User-agent: *", "Disallow: /y")
+  none <- paste0(
+    " Unless another group names it, a crawler going by `ExampleBot` gets no ",
+    "rules from Google's matcher: no `User-agent: *` line ends inside the ",
+    "first 512,000 bytes, all Google reads.", dv_big, dv_others
+  )
+  body <- dv_pad_to(pre, star, 512010L)
+  expect_identical(nchar(body, "bytes"), 512036L)
+  for (path in c("/x", "/y")) {
+    expect_identical(dv_google(body, "ExampleBot", path), "allow NA",
+                     label = path)
+  }
+  row <- dv_rows(robots_validate_text(body))
+  expect_identical(row$line, 1L)
+  expect_true(endsWith(row$message, none))
+  # The `*` group's lines ending by byte 512,000 are read: ExampleBot gets
+  # the group.
+  body <- dv_pad_to(pre, star, 512000L - 25L)
+  expect_gt(nchar(body, "bytes"), 512000L)
+  expect_identical(dv_google(body, "ExampleBot", "/y"), "disallow 5125")
+  expect_true(endsWith(dv_rows(robots_validate_text(body))$message, paste0(
+    " Unless another group names it, a crawler going by `ExampleBot` gets the ",
+    "`User-agent: *` group from Google's matcher.", dv_big, dv_others
+  )))
+  # One byte later the `*` line ends at byte 512,001: not read.
+  body <- dv_pad_to(pre, star, 512000L - 11L)
+  expect_identical(dv_google(body, "ExampleBot", "/y"), "allow NA")
+  expect_true(endsWith(dv_rows(robots_validate_text(body))$message, none))
 })

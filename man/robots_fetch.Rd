@@ -114,6 +114,22 @@ sequentially in first-occurrence order; source IDs are assigned \code{robots_1},
 \code{robots_2}, and so on in that order. There is no persistent, cross-call, or
 hidden HTTP cache.
 
+A non-ASCII host is mapped with UTS #46 (non-transitional processing, with
+the options the WHATWG URL Standard and browsers use: no STD3 rules, no
+hyphen-position check, no DNS length check) before conversion to punycode,
+as RFC 3986 §3.2.2 requires an IDNA transform before lookup. Case, width
+and compatibility variants of a name therefore share one robots.txt origin
+(\code{BÜCHER.example} and \code{bücher.example} both give \code{xn--bcher-kva.example}),
+and ideographic full stops separate labels. The deviation characters \code{ß}
+and \code{ς} are kept, as IDNA2008 keeps them, rather than mapped as IDNA2003
+(RFC 3490) did. ZWJ and ZWNJ are kept only where UTS #46's \code{CONTEXTJ} rules
+allow them; anywhere else the host is invalid input. A host UTS #46
+rejects is invalid input, and so,
+as in the WHATWG URL Standard's forbidden-domain-code-point check, is a
+mapped host holding a URL delimiter, space or control character (a
+fullwidth \verb{／}, \verb{＠} or \verb{：} does not split the host). ASCII hosts are only
+lower-cased, and the URL itself is parsed as before.
+
 A URL whose fetch-origin cannot be constructed (missing, empty, malformed, or
 non-HTTP(S)) is invalid: it never triggers an HTTP request and appears in
 \code{map} with \code{fetch_outcome = "input_invalid"}, no \code{source_id}, and
