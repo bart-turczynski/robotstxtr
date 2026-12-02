@@ -856,13 +856,16 @@ reader_deciding_case_v1 <- function(selection, reader, tokens, rows,
     (own & url_decision[rows] == "allow" & has_star) |
       (!is.na(group) & group == "*" & names_other(measured))
   } else if (identical(reader, "chatgpt")) {
-    separate <- vapply(fact, function(x) {
+    # Per body, not per row: `facts` has one entry per body. A chatgpt row's
+    # group is the OAI-SearchBot group the matcher reports, or NA.
+    separate_body <- vapply(facts, function(x) {
       any(vapply(x$groups, function(g) {
         ("chatgpt-user" %in% g) && !("oai-searchbot" %in% g)
       }, logical(1L)))
     }, logical(1L))
+    separate <- separate_body[as.character(body_ids)]
     (is.na(group) & names_other(c("chatgpt-user", "gptbot"))) |
-      (!is.na(group) & group == "oai-searchbot" & separate)
+      (!is.na(group) & separate)
   } else {
     rep(FALSE, length(rows))
   }

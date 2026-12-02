@@ -173,7 +173,9 @@ never bind it. Tier `observed`, from agent-view-research converters/openai.md,
 **redirect**: the group used is not the token's own. It MUST be reported
 as one (4.3, note N1). Since 2026-11-29 a ChatGPT-User row decided with no
 OAI-SearchBot group, in a file naming a token other than ChatGPT-User or
-GPTBot, is `inferred` instead (section 10).
+GPTBot, is `inferred` instead, and so is one decided by an OAI-SearchBot
+group beside a separate ChatGPT-User group, which no probe covered
+(section 10, ROBO-aqtwemee).
 
 **claude.** Two recorded tokens:
 
