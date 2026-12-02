@@ -395,8 +395,8 @@ oss_index_warn_drift <- function(found, rows, today = Sys.Date()) {
 # index. ssrfr is not on CRAN (DESCRIPTION reaches it through Remotes), so
 # that expansion stops at ssrfr and never sees curl, pslr or raddr. Once
 # httr2 was dropped (0b78b5d) that took curl out of the audit, and rule B
-# failed on all six rows below for an audit that had stopped looking
-# (ROBO-jvcpjstv). The installed library is what the user's robotstxtr
+# failed on all six curl rows then listed above, for an audit that had stopped
+# looking (ROBO-jvcpjstv). The installed library is what the user's robotstxtr
 # actually loads, and it needs no network.
 #
 # A package the closure names but `db` lacks keeps its row with an NA
