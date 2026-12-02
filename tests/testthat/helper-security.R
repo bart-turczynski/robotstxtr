@@ -7,9 +7,12 @@
 # this fleet. It does NOT clear robotstxtr: `curl` is a genuine hard
 # dependency here, reached through ssrfr (which is why the audit's input is
 # resolved from the installed library: see oss_index_audit_targets()). The
-# six advisories below name libcurl version ranges that include CRAN's
-# current `curl` 8.1.0, so no available version clears them and no local
-# change makes the audit clean. Each row's reason cites its CVE's section in
+# seven advisories below name libcurl version ranges that include CRAN's
+# current `curl` 8.2.0, so no available version clears them and no local
+# change makes the audit clean. The first six also cover curl 8.1.0;
+# CVE-2026-87863, the seventh, is reported from 8.2.0 only (a host audit of
+# 2026-12-02, SEOR-evkkeznp), so an audit of a library still on curl 8.1.0
+# fails rule B on that row. Each row's reason cites its CVE's section in
 # seor's design/oss-index-advisories.md, which holds the libcurl facts shared
 # across the fleet (weakness, affected range, prerequisites, why R's curl can
 # or cannot reach it), and argues only robotstxtr's own route to curl
@@ -41,8 +44,8 @@ oss_index_allowlist <- list(
   list(
     id = "CVE-2026-18924",
     package = "curl",
-    version_seen = "8.1.0",
-    review = as.Date("2026-12-01"),
+    version_seen = "8.2.0",
+    review = as.Date("2027-03-01"),
     reason = paste(
       "libcurl facts: seor design/oss-index-advisories.md#cve-2026-18924.",
       "robotstxtr fetches only through ssrfr's transport; like any R caller",
@@ -53,8 +56,8 @@ oss_index_allowlist <- list(
   list(
     id = "CVE-2026-3783",
     package = "curl",
-    version_seen = "8.1.0",
-    review = as.Date("2026-12-01"),
+    version_seen = "8.2.0",
+    review = as.Date("2027-03-01"),
     reason = paste(
       "libcurl facts: seor design/oss-index-advisories.md#cve-2026-3783.",
       "ssrfr's transport sets followlocation = 0L, so libcurl follows no",
@@ -72,8 +75,8 @@ oss_index_allowlist <- list(
   list(
     id = "CVE-2026-86410",
     package = "curl",
-    version_seen = "8.1.0",
-    review = as.Date("2026-12-01"),
+    version_seen = "8.2.0",
+    review = as.Date("2027-03-01"),
     reason = paste(
       "libcurl facts: seor design/oss-index-advisories.md#cve-2026-86410.",
       "robotstxtr never runs the curl tool and requests http/https only.",
@@ -89,8 +92,8 @@ oss_index_allowlist <- list(
   list(
     id = "CVE-2026-86414",
     package = "curl",
-    version_seen = "8.1.0",
-    review = as.Date("2026-12-01"),
+    version_seen = "8.2.0",
+    review = as.Date("2027-03-01"),
     reason = paste(
       "libcurl facts: seor design/oss-index-advisories.md#cve-2026-86414.",
       "robotstxtr uses no proxy and holds no origin credentials to leak:",
@@ -105,8 +108,8 @@ oss_index_allowlist <- list(
   list(
     id = "CVE-2026-87865",
     package = "curl",
-    version_seen = "8.1.0",
-    review = as.Date("2026-12-01"),
+    version_seen = "8.2.0",
+    review = as.Date("2027-03-01"),
     reason = paste(
       "libcurl facts: seor design/oss-index-advisories.md#cve-2026-87865.",
       "robotstxtr makes no SFTP or SCP request and sets no SSH option.",
@@ -118,8 +121,8 @@ oss_index_allowlist <- list(
   list(
     id = "CVE-2026-87864",
     package = "curl",
-    version_seen = "8.1.0",
-    review = as.Date("2026-12-01"),
+    version_seen = "8.2.0",
+    review = as.Date("2027-03-01"),
     reason = paste(
       "libcurl facts: seor design/oss-index-advisories.md#cve-2026-87864.",
       "robotstxtr makes no IMAP request, uploads nothing and never sets",
@@ -127,6 +130,26 @@ oss_index_allowlist <- list(
       "'upload|readfunction|postfield' R/` (no hits each) and the scheme",
       "greps (https?://, allow_schemes, ssrf_prepare_hop) in the",
       "CVE-2026-86410 row before renewing this row."
+    )
+  ),
+  list(
+    id = "CVE-2026-87863",
+    package = "curl",
+    version_seen = "8.2.0",
+    review = as.Date("2027-03-01"),
+    reason = paste(
+      "libcurl facts: seor design/oss-index-advisories.md#cve-2026-87863.",
+      "The flaw needs an HSTS cache file (CURLOPT_HSTS), which libcurl",
+      "never writes by default. robotstxtr reaches curl only through",
+      "ssrfr's transport, which lists hsts and hsts_ctrl among the options",
+      "it never sets (R/transport.R) and builds each handle from its fixed",
+      "options, the policy and the request plan, with no pass-through of",
+      "caller curl options. robotstxtr sets no HSTS option, calls no curl",
+      "function, and hands ssrfr only policy fields and an empty request",
+      "plan; R curl 8.2.0's handle.c sets no HSTS option either. Re-check",
+      "with `grep -rni 'hsts' R/` and `grep -rn 'curl::' R/` (no hits",
+      "each), the `request = list()` grep in the CVE-2026-3783 row, and",
+      "ssrfr's R/transport.R options before renewing this row."
     )
   )
 )
@@ -372,8 +395,8 @@ oss_index_warn_drift <- function(found, rows, today = Sys.Date()) {
 # index. ssrfr is not on CRAN (DESCRIPTION reaches it through Remotes), so
 # that expansion stops at ssrfr and never sees curl, pslr or raddr. Once
 # httr2 was dropped (0b78b5d) that took curl out of the audit, and rule B
-# failed on all six rows below for an audit that had stopped looking
-# (ROBO-jvcpjstv). The installed library is what the user's robotstxtr
+# failed on all six curl rows then listed above, for an audit that had stopped
+# looking (ROBO-jvcpjstv). The installed library is what the user's robotstxtr
 # actually loads, and it needs no network.
 #
 # A package the closure names but `db` lacks keeps its row with an NA
