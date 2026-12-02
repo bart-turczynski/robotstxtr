@@ -537,10 +537,13 @@ test_that("every preset behavior carries a tier and a source", {
   none <- behaviors$source == "none"
   expect_true(all(grepl("^agent-view(-research)?:", behaviors$source[!none])))
   expect_true(all(behaviors$evidence_tier[none] == "unmeasured"))
-  # An observed or inferred row carries the dates its record gives.
+  # An observed or inferred row carries the dates its record gives: a date
+  # or range, plus a later separate run where the record has one.
   dated <- behaviors$evidence_tier != "unmeasured"
+  day <- "2026-1[0-2]-[0-9]{2}"
   expect_true(all(grepl(
-    "^2026-1[01]-[0-9]{2}( to 2026-11-[0-9]{2})?$", behaviors$measured[dated]
+    paste0("^", day, "( to ", day, ")?( and ", day, ")?$"),
+    behaviors$measured[dated]
   )))
   expect_true(all(is.na(behaviors$measured[none])))
   # An unmeasured behavior is never modeled.
@@ -559,7 +562,7 @@ test_that("every preset behavior carries a tier and a source", {
   expect_identical(pick("claude", "shared_copy")$evidence_tier,
                    "inferred")
   expect_identical(pick("chatgpt", "group_binding")$measured,
-                   "2026-11-13 to 2026-11-16")
+                   "2026-11-13 to 2026-11-16 and 2026-12-02")
   expect_identical(pick("claude", "body_limit")$measured, "2026-11-12")
   # Claude's group selection is dated by its claude-blocklist.md probes
   # (2026-11-12 to 13) and says which half is inferred (ROBO-wnctbqcu).

@@ -537,7 +537,8 @@ reader_group_note_v1 <- function(id, value = NULL) {
     id,
     N1 = paste(
       "ChatGPT-User obeys the OAI-SearchBot group, never its own or `*`",
-      "(observed, agent-view-research:converters/openai.md, 2026-11-13 to 16)"
+      "(observed, agent-view-research:converters/openai.md,",
+      "2026-11-13 to 16 and 2026-12-02)"
     ),
     N2 = paste(
       "ClaudeBot's own crawl left Google's parser on three recorded classes:",
@@ -621,7 +622,8 @@ engine_reader_group_selection_v1 <- function() {
         na, yandex$group_selection, "tester_observed", src[["S5"]],
         "2026-07-17"),
     row("chatgpt", "recorded", "ChatGPT-User", "OAI-SearchBot", na,
-        "exact_only", "observed", src[["S7"]], "2026-11-13 to 2026-11-16"),
+        "exact_only", "observed", src[["S7"]],
+        "2026-11-13 to 2026-11-16 and 2026-12-02"),
     row("claude", "recorded", c("Claude-User", "ClaudeBot"),
         c("Claude-User", "ClaudeBot"), na, "exact_else_wildcard",
         c("observed", "assumed"), src[c("S8", "S9")],
@@ -972,12 +974,12 @@ agent_preset_behaviors_v1 <- function() {
   rbind(
     row(
       "chatgpt", "group_binding", TRUE, "observed", openai,
-      "2026-11-13 to 2026-11-16",
+      "2026-11-13 to 2026-11-16 and 2026-12-02",
       paste(
-        "an OAI-SearchBot group binds (35/35), also one naming both; a",
-        "ChatGPT-User group (26/26), `*` (31/31) and a GPTBot group (5/5)",
-        "never do (AGEN-anxylhbt); asked in Chat mode on chatgpt.com and",
-        "through the Responses API"
+        "an OAI-SearchBot group binds (43/43), also one naming both; a",
+        "ChatGPT-User group (26/26), `*` (49/49) and a GPTBot group (5/5)",
+        "never do (AGEN-anxylhbt, ROBO-kmhnnvuf); asked in Chat mode on",
+        "chatgpt.com and through the Responses API"
       )
     ),
     row(

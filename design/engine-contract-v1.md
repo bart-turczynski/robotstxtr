@@ -504,8 +504,9 @@ agent does, on the API surface agent-view's complete probe matrix ran on
 (2026-11-26): `chatgpt` is ChatGPT-User behind the OpenAI Responses API
 `web_search` tool, and `claude` is Claude-User behind the Claude API
 `web_fetch` tool (`web_fetch_20260309`). The behaviors rest on probes of
-2026-11-12 to 2026-11-26, each dated in the published `measured` column
-(the ChatGPT group binding 2026-11-13 to 16, the Claude size refusal
+2026-11-12 to 2026-11-26 and 2026-12-02, each dated in the published
+`measured` column (the ChatGPT group binding 2026-11-13 to 16 and
+2026-12-02, the Claude size refusal
 2026-11-12, the URL steps and the matcher 2026-11-26). Neither preset covers
 ChatGPT Chat or claude.ai: both have earlier observations (the ChatGPT
 binding counts include Chat-mode asks on chatgpt.com, and the Claude size
@@ -544,9 +545,11 @@ the Google crawler modes: a preset has no parent token.
 | `chatgpt` | `ChatGPT-User` | `OAI-SearchBot` | `exact_only` | uppercase `%HH` |
 | `claude` | `Claude-User` | `Claude-User` | own group, else `*` | uppercase `%HH`, strip a trailing `/`, query `/` to `%2F` |
 
-- **ChatGPT-User's group.** It obeys a group naming `OAI-SearchBot` (35/35,
+- **ChatGPT-User's group.** It obeys a group naming `OAI-SearchBot` (43/43,
   also a group naming both), never a `User-agent: ChatGPT-User` group
-  (26/26), `*` (31/31) or a GPTBot group (5/5) (AGEN-anxylhbt); a separate
+  (26/26), `*` (49/49) or a GPTBot group (5/5) (AGEN-anxylhbt; the
+  OAI-SearchBot and `*` cases again on fresh hosts 2026-12-02,
+  ROBO-kmhnnvuf); a separate
   ChatGPT-User group beside an OAI-SearchBot group is `inferred`, no probe
   having covered it (ROBO-aqtwemee). The preset
   matches with `OAI-SearchBot` and `*` ignored, so a file with no
