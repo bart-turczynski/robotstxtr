@@ -824,6 +824,26 @@ deciding_bodies <- list(
     "User-agent: OAI-SearchBot\nDisallow: /a\n\n",
     "User-agent: OAI-AdsBot\nDisallow: /\n"
   ),
+  # A ChatGPT-User group that names no OAI-SearchBot, beside an OAI-SearchBot
+  # group (ROBO-aqtwemee): the OAI-SearchBot group decides, and the
+  # separate group is the case no probe covered.
+  oai_sep = paste0(
+    "User-agent: OAI-SearchBot\nDisallow: /a\n\n",
+    "User-agent: ChatGPT-User\nDisallow: /b\n"
+  ),
+  oai_sep_lower = paste0(
+    "user-agent: oai-searchbot\nDisallow: /a\n\n",
+    "user-agent: chatgpt-user\nDisallow: /b\n"
+  ),
+  oai_sep_gptbot = paste0(
+    "User-agent: OAI-SearchBot\nDisallow: /a\n\n",
+    "User-agent: ChatGPT-User\nUser-agent: GPTBot\nDisallow: /b\n"
+  ),
+  oai_sep_window = paste0(
+    "User-agent: OAI-SearchBot\nDisallow: /a\n",
+    strrep("# pad\n", 100000L),
+    "User-agent: ChatGPT-User\nDisallow: /b\n"
+  ),
   chatgpt_own = "User-agent: ChatGPT-User\nDisallow: /\n",
   star_all = "User-agent: *\nDisallow: /\n",
   gptbot = "User-agent: GPTBot\nDisallow: /\n",
@@ -866,6 +886,11 @@ deciding_cases <- utils::read.csv(text = paste(
   "chatgpt,,oai_star,/x,allow,OAI-SearchBot,observed",
   "chatgpt,,oai_gptbot,/x,allow,OAI-SearchBot,observed",
   "chatgpt,,oai_ads,/x,allow,OAI-SearchBot,observed",
+  "chatgpt,,oai_sep,/a,disallow,OAI-SearchBot,observed",
+  "chatgpt,,oai_sep,/x,allow,OAI-SearchBot,observed",
+  "chatgpt,,oai_sep_lower,/a,disallow,OAI-SearchBot,observed",
+  "chatgpt,,oai_sep_gptbot,/a,disallow,OAI-SearchBot,observed",
+  "chatgpt,,oai_sep_window,/x,allow,OAI-SearchBot,observed",
   "chatgpt,,chatgpt_own,/x,allow,NA,observed",
   "chatgpt,,star_all,/x,allow,NA,observed",
   "chatgpt,,gptbot,/x,allow,NA,observed",
@@ -955,6 +980,23 @@ test_that("the tier of a NUL or invalid UTF-8 group line follows the parse", {
   )$results
   expect_identical(none$group_token, "*")
   expect_identical(none$group_selection_provenance, "observed")
+})
+
+test_that("a ChatGPT-User value cut at its NUL names ChatGPT-User", {
+  # The group line is cut at its NUL, so the separate group names
+  # ChatGPT-User and no OAI-SearchBot, as the parse reads it (ROBO-aqtwemee).
+  body <- c(
+    charToRaw("User-agent: OAI-SearchBot\nDisallow: /a\n\n"),
+    charToRaw("User-agent: ChatGPT-User"), as.raw(0L),
+    charToRaw("x\nDisallow: /b\n")
+  )
+  r <- robots_evaluate_text_v1(
+    body, c("https://example.com/a", "https://example.com/x"),
+    reader = "chatgpt"
+  )$results
+  expect_identical(r$url_decision, c("disallow", "allow"))
+  expect_identical(r$group_token, c("OAI-SearchBot", "OAI-SearchBot"))
+  expect_identical(r$group_selection_provenance, c("observed", "observed"))
 })
 
 test_that("the structural scan reads Google's `*` rule and parses once", {
