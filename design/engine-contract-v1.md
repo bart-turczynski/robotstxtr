@@ -439,10 +439,12 @@ it, read from Google's parse of the body the matcher read: `observed` where
 agent-view's probes covered the case, `inferred` (Google's rule) where none
 did. Claude-User's own group allowing beside a `*` group of its own (a
 `*` stacked in Claude-User's group does not count), `*` deciding
-beside a group naming another token, and ChatGPT-User with no
-`OAI-SearchBot` group beside a group naming a token other than ChatGPT-User
-or GPTBot are `inferred`, with a note saying what was measured. Every other
-row keeps its pair's tier, and no decision moves.
+beside a group naming another token, ChatGPT-User with no `OAI-SearchBot`
+group beside a group naming a token other than ChatGPT-User or GPTBot, and
+ChatGPT-User decided by an `OAI-SearchBot` group beside a group naming
+ChatGPT-User and no `OAI-SearchBot` (ROBO-aqtwemee) are `inferred`, with a
+note saying what was measured. Every other row keeps its pair's tier, and
+no decision moves.
 
 `group_note` carries the fixed notes of `design/reader-token-model.md`
 section 4.3, joined by `"; "` in the order of their ids: the redirect on
@@ -544,7 +546,9 @@ the Google crawler modes: a preset has no parent token.
 
 - **ChatGPT-User's group.** It obeys a group naming `OAI-SearchBot` (35/35,
   also a group naming both), never a `User-agent: ChatGPT-User` group
-  (26/26), `*` (31/31) or a GPTBot group (5/5) (AGEN-anxylhbt). The preset
+  (26/26), `*` (31/31) or a GPTBot group (5/5) (AGEN-anxylhbt); a separate
+  ChatGPT-User group beside an OAI-SearchBot group is `inferred`, no probe
+  having covered it (ROBO-aqtwemee). The preset
   matches with `OAI-SearchBot` and `*` ignored, so a file with no
   `OAI-SearchBot` group gives `default_allow` with `group_token` `NA`. The
   agents are not added to the Google crawler-token table, which is read

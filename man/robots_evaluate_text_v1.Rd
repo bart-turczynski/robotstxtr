@@ -308,9 +308,11 @@ read from Google's parse of the body: \code{observed} where agent-view's
 probes covered that case, and \code{inferred} (Google's rule, with a note
 saying what was measured) for Claude-User's own group allowing beside a
 \code{*} group of its own (a \code{*} stacked in Claude-User's group does not
-count), \code{*} deciding beside a group naming another token, and
-ChatGPT-User with no \code{OAI-SearchBot} group beside a group naming a token
-other than ChatGPT-User or GPTBot. Every other row keeps its pair's tier.
+count), \code{*} deciding beside a group naming another token, ChatGPT-User
+with no \code{OAI-SearchBot} group beside a group naming a token other than
+ChatGPT-User or GPTBot, and ChatGPT-User decided by an \code{OAI-SearchBot}
+group beside a group naming ChatGPT-User and no \code{OAI-SearchBot}. Every
+other row keeps its pair's tier.
 This \code{inferred} is not the \code{inferred} \code{evidence_tier} of the \code{behaviors}
 table: that one labels a behavior deduced from verdicts, this one a row
 whose deciding case no probe covered.

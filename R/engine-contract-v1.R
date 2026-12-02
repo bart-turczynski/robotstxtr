@@ -14,11 +14,13 @@ engine_contract_id_v1 <- function() {
 # the published set. Under `chatgpt` and `claude` a measured token's row
 # the matcher decided carries the tier of the case that decided it: a
 # Claude-User row whose own group allows beside a `*` group, or whose `*`
-# decides beside a group naming another token, and a ChatGPT-User row with
-# no OAI-SearchBot group beside a group naming a token other than
-# ChatGPT-User or GPTBot are `inferred`, Google's rule, with the new notes
-# N7 and N8; such rows were `observed` before. Every other row keeps its
-# pair's tier, and `readers$group_selection` is unchanged
+# decides beside a group naming another token, a ChatGPT-User row with no
+# OAI-SearchBot group beside a group naming a token other than ChatGPT-User
+# or GPTBot, and a ChatGPT-User row an OAI-SearchBot group decides beside a
+# group naming ChatGPT-User and no OAI-SearchBot (ROBO-aqtwemee), are
+# `inferred`, Google's rule, with the new notes N7 and N8; such rows were
+# `observed` before. Every other row keeps its pair's tier, and
+# `readers$group_selection` is unchanged
 # (ROBO-wnctbqcu, design/reader-token-model.md section 4.1). No policy or
 # matcher revision moved, and no decision. Both facades share the results
 # schema, so both moved.
@@ -578,8 +580,9 @@ reader_group_note_v1 <- function(id, value = NULL) {
     N8 = paste(
       "ChatGPT-User was observed with groups naming OAI-SearchBot,",
       "ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16), not",
-      "with a group naming another crawler: that such a group does not bind",
-      "it is inferred"
+      "with a group naming another crawler, nor with a ChatGPT-User group",
+      "that names no OAI-SearchBot beside an OAI-SearchBot group: that such",
+      "a group does not bind it is inferred"
     )
   )
 }
@@ -763,7 +766,9 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
 # of `own` (lowercased tokens): a `*` stacked with one of them opens no `*`
 # group of its own, since the matcher files that group's rules under the
 # specific agent. `tokens` are the lowercased product tokens the other lines
-# name. Both read the lines as RobotsMatcher::HandleUserAgent() does
+# name, and `groups` holds the lowercased tokens of each group that names
+# one, so a group naming one token and not another can be told apart. All
+# read the lines as RobotsMatcher::HandleUserAgent() does
 # (src/robots.cc): `*` alone or before a space is global, any other value
 # names its leading run of ASCII letters, `-` and `_`, a value with no such
 # run names nothing, and an Allow or Disallow line after a group's agents
@@ -789,7 +794,8 @@ google_body_agents_v1 <- function(body, own = character()) {
   stacked <- unique(group[named & tokens %in% own])
   list(
     global = any(global & !group %in% stacked),
-    tokens = unique(tokens[named])
+    tokens = unique(tokens[named]),
+    groups = unname(lapply(split(tokens[named], group[named]), unique))
   )
 }
 
@@ -810,8 +816,10 @@ google_body_agents_v1 <- function(body, own = character()) {
 #
 #   chatgpt, ChatGPT-User: an OAI-SearchBot group, and no such group in a
 #   file naming only ChatGPT-User, GPTBot or `*`, are observed
-#   (AGEN-anxylhbt). No OAI-SearchBot group, beside a group naming any other
-#   token, is inferred.
+#   (AGEN-anxylhbt), except an OAI-SearchBot group beside a group that names
+#   ChatGPT-User and no OAI-SearchBot: that separate group is a case no
+#   probe covered, so the row is inferred (ROBO-aqtwemee). No OAI-SearchBot
+#   group, beside a group naming any other token, is inferred.
 #
 #   Any other agent reader keeps its pair's tier until its own cases are
 #   spelled out here.
@@ -848,7 +856,13 @@ reader_deciding_case_v1 <- function(selection, reader, tokens, rows,
     (own & url_decision[rows] == "allow" & has_star) |
       (!is.na(group) & group == "*" & names_other(measured))
   } else if (identical(reader, "chatgpt")) {
-    is.na(group) & names_other(c("chatgpt-user", "gptbot"))
+    separate <- vapply(fact, function(x) {
+      any(vapply(x$groups, function(g) {
+        ("chatgpt-user" %in% g) && !("oai-searchbot" %in% g)
+      }, logical(1L)))
+    }, logical(1L))
+    (is.na(group) & names_other(c("chatgpt-user", "gptbot"))) |
+      (!is.na(group) & group == "oai-searchbot" & separate)
   } else {
     rep(FALSE, length(rows))
   }
@@ -3557,9 +3571,11 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' probes covered that case, and `inferred` (Google's rule, with a note
 #' saying what was measured) for Claude-User's own group allowing beside a
 #' `*` group of its own (a `*` stacked in Claude-User's group does not
-#' count), `*` deciding beside a group naming another token, and
-#' ChatGPT-User with no `OAI-SearchBot` group beside a group naming a token
-#' other than ChatGPT-User or GPTBot. Every other row keeps its pair's tier.
+#' count), `*` deciding beside a group naming another token, ChatGPT-User
+#' with no `OAI-SearchBot` group beside a group naming a token other than
+#' ChatGPT-User or GPTBot, and ChatGPT-User decided by an `OAI-SearchBot`
+#' group beside a group naming ChatGPT-User and no `OAI-SearchBot`. Every
+#' other row keeps its pair's tier.
 #' This `inferred` is not the `inferred` `evidence_tier` of the `behaviors`
 #' table: that one labels a behavior deduced from verdicts, this one a row
 #' whose deciding case no probe covered.

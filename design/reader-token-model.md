@@ -644,7 +644,7 @@ given.
 | N5 | `chatgpt` or `claude`, a token other than the reader's measured one | `sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)`, with `reader` `"chatgpt"` or `"claude"` and `measured_token` `"ChatGPT-User"` or `"Claude-User"` |
 | N6 | the bing or yandex backend, an unrecorded token, until ROBO-jtsmzesl | `sprintf("The %s core's generic token mode arrives with ROBO-jtsmzesl, and until then it refuses this token", backend)`, with `backend` `"bing"` or `"yandex"` |
 | N7 | `claude`, token Claude-User, an `inferred` row (section 10) | ``"Claude-User was observed obeying its own group (2026-10-31 and 2026-11-08) and `*` in a file naming no other crawler (2026-11-16), not that a group naming only another crawler leaves it to `*` or that its own group overrides `*`: Google's rules, inferred until AGEN-olwbyctv measures them"`` |
-| N8 | `chatgpt`, token ChatGPT-User, an `inferred` row (section 10) | ``"ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16), not with a group naming another crawler: that such a group does not bind it is inferred"`` |
+| N8 | `chatgpt`, token ChatGPT-User, an `inferred` row (section 10) | ``"ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16), not with a group naming another crawler, nor with a ChatGPT-User group that names no OAI-SearchBot beside an OAI-SearchBot group: that such a group does not bind it is inferred"`` |
 
 Tokens are compared ASCII case-insensitively throughout. A ClaudeBot row
 under `claude` carries N2 then N5. A Yandex family row under U2 carries N3
@@ -1003,8 +1003,10 @@ Two of `exact_else_wildcard`'s answers were never observed for Claude-User:
 a group naming only another crawler leaving it to `*`, and its own group
 taking precedence over `*`. Both are Google's parser rules. For
 ChatGPT-User a group naming a token outside the ones AGEN-anxylhbt probed
-was never observed either. No row may claim `observed` unless a recorded
-probe covers its deciding case. No decision changes.
+was never observed either, nor a ChatGPT-User group that names no
+OAI-SearchBot beside an OAI-SearchBot group (ROBO-aqtwemee). No row may
+claim `observed` unless a recorded probe covers its deciding case. No
+decision changes.
 
 **The value.** `inferred` is appended to
 `engine_group_selection_provenances_v1()` (section 6); no new column is
@@ -1037,15 +1039,18 @@ matcher files the group's rules under Claude-User, so nothing overrides `*`.
 | claude × Claude-User | `group_token` Claude-User, `allow`, a `*` group of its own present | `inferred`, N7 | its own group over `*`: Google's rule (conservative: the `*` group may allow the path too) |
 | claude × Claude-User | `group_token` `*`, no group names another token | `observed` | claude-server.md, 2026-11-16 (a file with one `*` group and no named group) |
 | claude × Claude-User | `group_token` `*`, a group names another token | `inferred`, N7 | a sibling's group not binding it: Google's rule |
-| chatgpt × ChatGPT-User | `group_token` OAI-SearchBot | `observed` | AGEN-anxylhbt (rl62, rl81, rl82, rl84 stacked) |
+| chatgpt × ChatGPT-User | `group_token` OAI-SearchBot, no group naming ChatGPT-User without OAI-SearchBot | `observed` | AGEN-anxylhbt (rl62, rl81, rl82, rl84 stacked) |
+| chatgpt × ChatGPT-User | `group_token` OAI-SearchBot, a group naming ChatGPT-User and no OAI-SearchBot beside it | `inferred`, N8 | no probe covered a separate ChatGPT-User group beside an OAI-SearchBot group: Google's rule (ROBO-aqtwemee) |
 | chatgpt × ChatGPT-User | no group, every named token in {ChatGPT-User, GPTBot} | `observed` | AGEN-anxylhbt (rl61, rl79, rl1, rl80, rl83) |
 | chatgpt × ChatGPT-User | no group, another token named | `inferred`, N8 | e.g. OAI-AdsBot or ChatGPT-Agent alone: untested |
 
 `group_selection`, `group_selection_source` and `readers$group_selection`
 are unchanged. The schema revision moves to `2026-11-29.1` in both facades
 (section 5's rule: a value joins a published column's set and existing rows
-change tier). When AGEN-olwbyctv or ROBO-kmhnnvuf measures a case, its row
-moves back to `observed`, or the decision changes in a separate ticket.
+change tier). That revision is unreleased, so ROBO-aqtwemee's chatgpt row
+joined it without a further bump. When AGEN-olwbyctv or ROBO-kmhnnvuf
+measures a case, its row moves back to `observed`, or the decision changes
+in a separate ticket.
 
 ## Errata
 
