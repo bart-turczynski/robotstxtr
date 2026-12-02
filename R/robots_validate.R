@@ -2178,7 +2178,11 @@ validate_document_bytes <- function(bytes, source_id, source_type,
         # thousands of times. A non-ASCII key is no near miss, and is kept
         # out of the cache, whose names R translates to the native encoding.
         # A key not valid UTF-8 folds to "unknown", no near miss either.
-        cacheable <- nzchar(action) && !any(charToRaw(action) > as.raw(0x7f))
+        # A key over validation_key_cache_bytes is checked uncached, well
+        # below R's 10,000-byte limit on a name (ROBO-bdtxmqct).
+        cacheable <- nzchar(action) &&
+          !any(charToRaw(action) > as.raw(0x7f)) &&
+          nchar(action, "bytes") <= validation_key_cache_bytes
         near <- if (cacheable) near_cache[[action]]
         if (is.null(near)) {
           near <- validation_near_miss_key(parsed$action[[i]])
@@ -11556,6 +11560,12 @@ lookalike_note <- function(text, noun, skip = integer()) {
        unseen = any(kind %in% c("space", "invisible")))
 }
 
+# The longest key, in bytes, that the near-miss and hidden-key caches name an
+# environment entry by. R refuses a name over 10,000 bytes (ROBO-bdtxmqct);
+# 1,000 is a deliberate margin below that limit, never to be raised past it.
+# A longer key is checked without the cache, so a repeat is parsed again.
+validation_key_cache_bytes <- 1000L
+
 # The directive an unknown key would be without the spaces and invisible
 # characters (the table's "space" and "invisible" kinds) that lead it or
 # stand before its colon (ROBO-jsecjjyo), mixed with ASCII blanks: a list of
@@ -11567,7 +11577,8 @@ lookalike_note <- function(text, noun, skip = integer()) {
 # non-ASCII character once they are removed, a character inside the key, is
 # left out. The rest is parsed alone as Google's parser reads it, so a typo
 # or prefix form counts; `cache` (an environment) keeps each ASCII key's
-# type, so a repeated key is parsed once.
+# type, so a repeated key is parsed once, unless the key is over
+# validation_key_cache_bytes (ROBO-bdtxmqct).
 validation_hidden_key <- function(action, cache, skip = integer()) {
   points <- utf8ToInt(rawToChar(charToRaw(action)))
   if (length(points) == 0L || anyNA(points)) {
@@ -11593,11 +11604,14 @@ validation_hidden_key <- function(action, cache, skip = integer()) {
     return(NULL)
   }
   key <- intToUtf8(key)
-  type <- cache[[key]]
+  cached <- nchar(key, "bytes") <= validation_key_cache_bytes
+  type <- if (cached) cache[[key]]
   if (is.null(type)) {
     parsed <- robotstxtr_validation_parse_(charToRaw(paste0(key, ": x\n")))
     type <- if (isTRUE(parsed$has_directive[[1L]])) parsed$type[[1L]] else ""
-    assign(key, type, envir = cache)
+    if (cached) {
+      assign(key, type, envir = cache)
+    }
   }
   labels <- c("user-agent" = "User-agent", allow = "Allow",
               disallow = "Disallow", sitemap = "Sitemap")
