@@ -401,4 +401,9 @@ test_that("guide_audit() stops on a 401 and posts nothing for no packages", {
   audit <- guide_audit(character(), character(), post = unused)
   expect_equal(nrow(audit), 0L)
   expect_equal(nrow(oss_index_reported(audit)), 0L)
+
+  expect_error(
+    guide_audit(c("curl", "httr2"), "8.2.0", post = unused),
+    "differ in length"
+  )
 })

@@ -279,6 +279,11 @@ guide_audit <- function(
   token = Sys.getenv("OSSINDEX_TOKEN"),
   post = guide_post
 ) {
+  # data.frame() would recycle a length-1 argument and audit the wrong
+  # versions, so the lengths are checked first.
+  if (length(package) != length(version)) {
+    stop("`package` and `version` differ in length", call. = FALSE)
+  }
   components <- data.frame(package = package, version = version)
   components$purl <- guide_purls(components$package, components$version)
   rows <- lapply(
