@@ -10603,7 +10603,7 @@ rule_full_url_message <- function(written, robots_url = NA_character_,
     },
     if (wide) " Non-ASCII bytes written as upper-case %XX escapes.",
     rule_full_url_scope(suggestion),
-    rule_full_url_origin(origin, robots_url, split$authority)
+    rule_full_url_origin(origin, robots_url)
   )
 }
 
@@ -10692,17 +10692,21 @@ rule_full_url_scope <- function(suggestion) {
 # a trailing root dot from the host, and both fold a non-ASCII host the same
 # way (ROBO-lpsmbnmp), so a host written in another case or spelling is the
 # same origin, and a different one is named by its A-label, as the served
-# origin is. Userinfo is not part of the origin, so it cannot make one.
-rule_full_url_origin <- function(origin, robots_url, authority = raw(0L)) {
+# origin is, with a note that the host appears in punycode. Userinfo is not
+# part of the origin: it neither makes nor hides a difference.
+rule_full_url_origin <- function(origin, robots_url) {
   served <- destination_origin(robots_url)
   if (is.na(served) || identical(served, origin)) {
     return(NULL)
   }
   strip <- function(key) sub("/robots[.]txt$", "", key)
+  written <- strip(origin)
+  punycode <- grepl("^[a-z]+://([^/]*[.])?xn--", written, ignore.case = TRUE)
   paste0(
     " Without its scheme and host, the rule applies on the origin this ",
-    "robots.txt serves, ", strip(served), ", not on ", strip(origin),
-    ", the one written in the value."
+    "robots.txt serves, ", strip(served), ", not on ", written,
+    ", the one written in the value",
+    if (punycode) ", its host shown in punycode", "."
   )
 }
 

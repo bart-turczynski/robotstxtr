@@ -41,7 +41,7 @@
 * Validator: new `rule_slash_pair` and `rule_slash_split` info codes for a `/x` and `/x/` rule pair or decision split (RFC 9309 §2.2.2); `rule_check_stopped` notes a large file checked only in part (ROBO-roypaoox).
 * Validator: new `rule_query_parameter_position` info for a rule like `/*?sort=`, which may miss URLs where `sort` follows another parameter; silent beside `/*&sort=` (ROBO-fuhcwaom).
 * Validator: `rule_missing_leading_slash` on a full-URL rule value names the path and query to write instead (ROBO-jdnluzbb).
-* Validator: a full-URL rule value with a non-ASCII host now also names its origin when it differs from the robots.txt origin, in punycode (ROBO-fswyelia).
+* Validator: a full-URL rule value with a non-ASCII host or userinfo now also names its origin when it differs from the robots.txt origin, in punycode (ROBO-fswyelia).
 * Validator: new `rule_invalid_percent_escape` warning for a rule `%` that starts no two-hex-digit escape, such as an unfilled `%name%` placeholder; a literal `%` is written `%25` (RFC 3986 §2.1) (ROBO-rswdwrnp).
 * Validator: new `rule_unencoded_character` warning for a rule holding a raw `{`, `}` or `|`, which RFC 3986 §2 bars from a URI; unfilled `{{name}}` and `*|NAME|*` placeholders are named (ROBO-areyzfoy).
 * Validator: new `rule_dot_segment` warning for an Allow or Disallow pattern with a `.` or `..` path segment, which many URL parsers remove before requesting (RFC 3986 §5.2.4) (ROBO-rnjfbhvn).
