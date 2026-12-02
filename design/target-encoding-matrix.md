@@ -489,6 +489,8 @@ Run A is 2026-11-29 at 1ec2c57; run B is 2026-11-29 at b05cb6d, whose package co
    the analyzer escapes a raw target in upper case (r2). This goes to ROBO-spssfbdo (Yandex half,
    YDX-vgomfspr), and its placement in the backend or the evaluator is decision 2 of
    [the proposal](#proposal-for-the-maintainer-not-implemented), which waits on ROBO-zbqwvoyb.
+   Superseded (owner, 2026-12-02): placement is the evaluator; see
+   [ADR 0003](adr/0003-url-readings-and-step-layer.md), section 4.
 4. **Claude-User requests a different form from the caller's URL**: escape case, a non-root
    trailing slash, and a `/` in the query. All three are already modeled
    (`agent_preset_url_steps_v1()`, ROBO-uyfryhlz), each OBSERVED in the edge log. The edge log
@@ -651,7 +653,9 @@ Decisions asked of the maintainer:
 
 1. Google: add the opt-in escape step (and whether it covers a raw space), and whether it may
    become the google default once crawler evidence agrees.
-2. Yandex: confirm that target canonicalization belongs to the sibling backend.
+2. Yandex: confirm that target canonicalization belongs to the sibling backend. Superseded
+   (owner, 2026-12-02): it belongs to robotstxtr; see
+   [ADR 0003](adr/0003-url-readings-and-step-layer.md), section 4.
 3. Whether to extend `disagreement_clients` with the escape families.
 
 Any of these amends ADR 0002 or takes a new ADR, and is filed as its own implementation issue
