@@ -296,8 +296,8 @@ validation_unsupported <- c(
 #'     A pattern not led by \code{/} or \code{*}; it never matches. A full
 #'     \code{http} or \code{https} URL gets a message naming the path and
 #'     query to write instead; under [robots_validate_url()] it also says
-#'     when the URL's origin differs from the robots.txt origin, only when
-#'     the URL's host is ASCII. \cr
+#'     when the URL's origin differs from the robots.txt origin, naming a
+#'     non-ASCII host by its A-label (punycode). \cr
 #'   \code{rule_cut_by_comment} \tab warning \tab
 #'     A \code{#} with no space or tab before it starts a comment inside an
 #'     Allow or Disallow value, cutting the rule at the \code{#}. A vertical
@@ -10689,13 +10689,13 @@ rule_full_url_scope <- function(suggestion) {
 
 # A sentence when the value's origin (scheme, host, effective port) is not
 # the robots.txt's; `origin` is destination_origin() of the value. Both drop
-# a trailing root dot from the host. An authority holding a non-ASCII byte
-# gets no sentence: robots_origin() does not fold the case of a non-ASCII
-# host, and would show it in punycode, not as written.
+# a trailing root dot from the host, and both fold a non-ASCII host the same
+# way (ROBO-lpsmbnmp), so a host written in another case or spelling is the
+# same origin, and a different one is named by its A-label, as the served
+# origin is. Userinfo is not part of the origin, so it cannot make one.
 rule_full_url_origin <- function(origin, robots_url, authority = raw(0L)) {
   served <- destination_origin(robots_url)
-  if (is.na(served) || identical(served, origin) ||
-        any(as.integer(authority) >= 0x80L)) {
+  if (is.na(served) || identical(served, origin)) {
     return(NULL)
   }
   strip <- function(key) sub("/robots[.]txt$", "", key)

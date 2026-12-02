@@ -514,14 +514,19 @@ test_that("ROBO-jdnluzbb: a trailing root dot is the same origin", {
   )
 })
 
-test_that("ROBO-jdnluzbb: a non-ASCII host names no origin", {
-  # robots_origin() does not fold the case of a non-ASCII host, and shows
-  # it in punycode, so such a value gets no origin sentence, even for
-  # another host. Bytes written as escapes keep this file ASCII.
+test_that("ROBO-fswyelia: a non-ASCII host is named by its A-label", {
+  # The host is folded as robots.txt's is (ROBO-lpsmbnmp), so the upper- and
+  # lower-case U+00DC/U+00FC spellings are one origin, and another host is
+  # named as its A-label, the spelling the served origin is shown in. Bytes
+  # written as escapes keep this file ASCII.
   upper <- paste0("https://B", intToUtf8(0xDC), "CHER.example/a")
   lower <- paste0("https://b", intToUtf8(0xFC), "cher.example/p")
   expect_identical(fu_served(upper, target = lower), fu_new("/a"))
-  expect_identical(fu_served(upper), fu_new("/a"))
+  expect_identical(
+    fu_served(upper),
+    fu_new("/a", origin = fu_origin("https://e.example",
+                                    "https://xn--bcher-kva.example"))
+  )
   # An ASCII value against a non-ASCII robots URL is still compared.
   expect_identical(
     fu_served("https://e.example/a", target = lower),
@@ -530,34 +535,36 @@ test_that("ROBO-jdnluzbb: a non-ASCII host names no origin", {
   )
 })
 
-test_that("ROBO-fswyelia: a non-ASCII authority before the skip lifts", {
-  # Pinned as today, before ROBO-fswyelia lifts the non-ASCII skip in
-  # rule_full_url_origin(). Bytes written as escapes keep this file ASCII.
+test_that("ROBO-fswyelia: a non-ASCII authority in every spelling", {
+  # Bytes written as escapes keep this file ASCII.
   lower <- "https://bücher.example/p"
+  other <- fu_origin("https://e.example", "https://xn--bcher-kva.example")
   # The same origin, however spelled: no sentence.
-  expect_identical(
-    fu_served("https://BÜCHER.example/a", target = lower),
-    fu_new("/a")
-  )
   expect_identical(
     fu_served("https://B%C3%9CCHER.example/a", target = lower),
     fu_new("/a")
   )
-  # Another origin, a raw non-ASCII authority: no sentence today.
-  expect_identical(fu_served("https://bücher.example/a"), fu_new("/a"))
   expect_identical(
-    fu_served("https://bücher.example:8443/a"),
+    fu_served("https://BÜCHER.example。/a", target = lower),
     fu_new("/a")
+  )
+  # Another origin: the A-label, whatever the spelling or the port.
+  expect_identical(
+    fu_served("https://bücher.example/a"),
+    fu_new("/a", origin = other)
   )
   expect_identical(
     fu_served("https://BÜCHER.example。/a"),
-    fu_new("/a")
+    fu_new("/a", origin = other)
   )
-  # A percent-encoded IDN host is ASCII, so it is named already.
+  expect_identical(
+    fu_served("https://bücher.example:8443/a"),
+    fu_new("/a", origin = fu_origin("https://e.example",
+                                    "https://xn--bcher-kva.example:8443"))
+  )
   expect_identical(
     fu_served("https://B%C3%9CCHER.example/a"),
-    fu_new("/a", origin = fu_origin("https://e.example",
-                                    "https://xn--bcher-kva.example"))
+    fu_new("/a", origin = other)
   )
   # Non-ASCII userinfo: the origin drops it, so the host is the same origin.
   expect_identical(fu_served("https://ü@e.example/a"), fu_new("/a"))
