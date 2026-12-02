@@ -126,7 +126,7 @@ Google's own C++ reads it, then handed to the same binding (ROBO-pvqrfvol).
 | A named group drops the `*` rules (validator); a full block lists only the lost `*` Allows | ROBO-gfjotdrr: `test-wildcard-inheritance-gfjotdrr.R`; ROBO-bwpacxtq: `test-full-block-wildcard-bwpacxtq.R` |
 | Rule values: missing leading slash, inner `$`, sitemap URLs | ROBO-xblfzkid: `test-robots_validate-value-checks-xblfzkid.R` |
 | Rule values: ASCII control bytes 0x01-0x08 and 0x0E-0x1F (NUL, tab, VT and FF have other codes; DEL is not flagged) | ROBO-rrzsktxc: `test-control-bytes-rrzsktxc.R` |
-| Rule values: a literal `.` or `..` path segment (`rule_dot_segment`; not past a `?` or `*`, not an unbounded end, not `%2E`) | ROBO-rnjfbhvn: `test-dot-segment-rnjfbhvn.R` |
+| Rule values: a literal `.` or `..` path segment (`rule_dot_segment`; not past a `?` or `*`, not an unbounded end, not `%2E`, which `rule_escaped_unreserved` notes instead, ROBO-zaiepmdx) | ROBO-rnjfbhvn: `test-dot-segment-rnjfbhvn.R` |
 | Rule values: a `%` that starts no two-hex-digit escape (`rule_invalid_percent_escape`; an unfilled `%name%` is named; a trailing `%`, `%h` or one before `*` may match an escape) | ROBO-rswdwrnp: `test-invalid-percent-escape-rswdwrnp.R` |
 | Rule values: a raw `{`, `}` or `\|` (`rule_unencoded_character`, one row per line naming each byte with its escape; an unfilled `{{name}}` or `*\|NAME\|*` is named; a full-URL value gets only `rule_missing_leading_slash`; a client that encodes one sends `%7B`, `%7C` or `%7D`, which the matchers, comparing the rule as written, do not match) | ROBO-areyzfoy: `test-unencoded-character-areyzfoy.R` |
 | UTF-16 and UTF-32 identification: all four byte-order marks (UTF-32 before its UTF-16 prefix), short and partial marks, BOM-less UTF-16BE and UTF-32, and bodies the heuristic must not name (NUL-cut rules, control bytes, binary data, Latin-1, odd lengths); `encoding_signature` and `encoding_signature_basis` | ROBO-cvpkzckn: `test-utf16-utf32-identification-cvpkzckn.R` |
@@ -350,3 +350,7 @@ block red. An item marked fixed names the diagnostic that now covers it.
     doctype, `<html`, `<head`, `<body`, `<script` or `<style` appears
     anywhere in the window, and `html_body` sniffs the stored bytes, before
     the cut.
+13. Fixed: ROBO-zaiepmdx — `%2E` as a whole path segment (`/a/%2E/b`) drew only the escape
+    row, which says Google never matches it and not that URL parsers remove it. Fixed:
+    `rule_escaped_unreserved` adds that sentence, bounded as `rule_dot_segment` bounds a
+    literal dot; no new code, so one row per line.

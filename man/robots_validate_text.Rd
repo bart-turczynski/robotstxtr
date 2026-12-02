@@ -330,7 +330,8 @@ URL parsers remove dot segments before requesting (RFC 3986 section
 5.2.4), so the rule may never match; the v1 evaluators' default
 \code{url_normalization = "rfc3986"} removes the segment from the URL
 too (ADR 0002). Not checked past a \code{?} or a \code{*}; an escaped
-\code{\%2E} is not a dot here. One per rule line. \cr
+\code{\%2E} is not a dot here; \code{rule_escaped_unreserved} notes a
+whole escaped segment instead. One per rule line. \cr
 \code{rule_control_character} \tab warning \tab
 A pattern holds an ASCII control byte, 0x01 to 0x08 or 0x0E to 0x1F.
 RFC 9309 section 2.2 excludes it from a path pattern and RFC 3986 bars
@@ -353,7 +354,10 @@ URL. \cr
 \code{rule_escaped_unreserved} \tab warning \tab
 A pattern percent-escapes an unreserved character, such as \code{\%7E}
 for \code{~}. Google matches only the escape, never the character,
-though RFC 9309 section 2.2.2 decodes it. One per rule line. \cr
+though RFC 9309 section 2.2.2 decodes it. An escaped \code{\%2E} that is
+a whole path segment, bounded as \code{rule_dot_segment} bounds a
+literal dot, also gets a sentence on the URL parsers that remove it.
+One per rule line. \cr
 \code{rule_invalid_percent_escape} \tab warning \tab
 A pattern holds a \code{\%} that starts no two-hex-digit escape. The
 package's Google, Bing and Yandex matchers compare it as written, and
