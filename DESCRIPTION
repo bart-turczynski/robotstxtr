@@ -45,9 +45,9 @@ LinkingTo:
     cpp11
 SystemRequirements: C++17
 Suggests:
+    curl,
     jsonlite,
     knitr,
-    oysteR,
     rmarkdown,
     rosv,
     testthat (>= 3.3.0),

@@ -1,25 +1,30 @@
-# OSS Index dependency vulnerability audit (oysteR / Sonatype).
+# OSS Index dependency vulnerability audit (Sonatype Guide).
 #
-# `oysteR::audit()` checks robotstxtr's installed hard-dependency closure
-# against the Sonatype OSS Index. It is a network test that requires OSS Index
-# credentials (OSSINDEX_USER / OSSINDEX_TOKEN): the API rejects
-# unauthenticated requests with HTTP 401.
+# `guide_audit()` (helper-guide.R) checks robotstxtr's installed
+# hard-dependency closure against Sonatype Guide's OSS Index compatibility
+# endpoint. Until SEOR-xrxmvpnd this file called `oysteR::audit()`, whose CRAN
+# release (0.1.4) is fixed to the OSS Index endpoint Sonatype shuts down on
+# 2026-12-31; guide_audit() takes the same packages and versions and returns
+# the same shape. It is a network test that requires the credentials
+# OSSINDEX_USER / OSSINDEX_TOKEN (a Guide personal access token): the API
+# rejects unauthenticated requests with HTTP 401.
 #
 # Scope: hard dependencies only -- the recursive `Depends` + `Imports` +
 # `LinkingTo` closure (LinkingTo at every level, the root's included), never
 # `Suggests`.
 #
-# `oysteR::expect_secure()` audits `Suggests` as well, which drags in the
-# recursive dependency trees of the dev tooling -- including oysteR's own. A
-# vulnerability in the auditor is not a vulnerability in what robotstxtr makes
-# users install, and a package's security posture is the latter. Measured
-# 2026-09-10, under the former audit_description() scope: 25 packages, the
-# Suggests-inclusive scope 84. Measured 2026-11-11, the current scope: 15
-# packages, curl, pslr, raddr and ssrfr among them. Neither `expect_secure()`
-# nor `audit_description()` is used: both expand dependencies against CRAN's
-# index, which does not carry ssrfr, so they stopped auditing curl
-# (ROBO-jvcpjstv). oss_index_audit_targets() in helper-security.R resolves
-# the closure from the installed library instead.
+# The audit once ran through `oysteR::expect_secure()`, which audits
+# `Suggests` as well, and that drags in the recursive dependency trees of the
+# dev tooling -- including oysteR's own. A vulnerability in the auditor is not
+# a vulnerability in what robotstxtr makes users install, and a package's
+# security posture is the latter. Measured 2026-09-10, under the former
+# audit_description() scope: 25 packages, the Suggests-inclusive scope 84.
+# Measured 2026-11-11, the current scope: 15 packages, curl, pslr, raddr and
+# ssrfr among them. Neither `expect_secure()` nor `audit_description()` (nor
+# the fleet's guide_audit_description()) is used: each expands dependencies
+# against CRAN's index, which does not carry ssrfr, so they stopped auditing
+# curl (ROBO-jvcpjstv). oss_index_audit_targets() in helper-security.R
+# resolves the closure from the installed library instead.
 #
 # The allow-list and rules A/B/C live in helper-security.R, next to the data
 # they govern. Read that file before adding a row.
@@ -399,21 +404,26 @@ test_that("hard dependencies report only allow-listed OSS Index advisories", {
   no_credentials <- Sys.getenv("OSSINDEX_USER") == "" ||
     Sys.getenv("OSSINDEX_TOKEN") == ""
 
+  client <- c("curl", "jsonlite")
+
   if (required) {
-    if (!requireNamespace("oysteR", quietly = TRUE)) {
+    missing <- client[!vapply(client, requireNamespace, NA, quietly = TRUE)]
+    if (length(missing) > 0) {
       stop(
-        "OSSINDEX_AUDIT_REQUIRED is set but {oysteR} is not installed, so ",
-        "this job cannot audit anything. Install it or unset the flag; do ",
-        "not let the job report success."
+        "OSSINDEX_AUDIT_REQUIRED is set but the audit client's packages ",
+        "are not installed (",
+        toString(missing),
+        "), so this job cannot audit anything. Install them or unset the ",
+        "flag; do not let the job report success."
       )
     }
     if (no_credentials) {
       stop(
         "OSSINDEX_AUDIT_REQUIRED is set but OSSINDEX_USER / OSSINDEX_TOKEN ",
-        "are absent, so OSS Index would reject every request with HTTP 401 ",
-        "and this job would report success having audited nothing. Add both ",
-        "as CI/CD variables (project Settings > CI/CD > Variables) to the ",
-        "job that sets the flag."
+        "are absent, so Sonatype Guide would reject every request with HTTP ",
+        "401 and this job would report success having audited nothing. Add ",
+        "both as CI/CD variables (project Settings > CI/CD > Variables) to ",
+        "the job that sets the flag."
       )
     }
     # Deliberately no skip_if_offline() on this path: a network the job cannot
@@ -421,7 +431,9 @@ test_that("hard dependencies report only allow-listed OSS Index advisories", {
     # the audit attempt the call and fail on the transport error.
   } else {
     skip_on_cran()
-    skip_if_not_installed("oysteR")
+    for (package in client) {
+      skip_if_not_installed(package)
+    }
     skip_if_offline()
     skip_if(
       no_credentials,
@@ -446,22 +458,17 @@ test_that("hard dependencies report only allow-listed OSS Index advisories", {
   expect_equal(targets$package[is.na(targets$version)], character())
   targets <- targets[!is.na(targets$version), ]
 
-  audit <- oysteR::audit(
-    targets$package,
-    targets$version,
-    type = "cran",
-    verbose = FALSE
-  )
+  audit <- guide_audit(targets$package, targets$version)
   found <- oss_index_reported(audit)
   findings <- oss_index_rule_findings(found, oss_index_allowlist)
 
   # An audit that resolved nothing is not a clean audit, and a package an
   # allow-list row names but the audit never queried satisfies rule A
   # vacuously and fails rule B for the wrong reason (ROBO-jvcpjstv). So
-  # coverage is checked first, by name. oysteR::audit() returns a row for each
-  # package it is given, so here the live check is the allow-list half; that
-  # the closure itself is complete rests on oss_index_audit_targets() and its
-  # fixtures above.
+  # coverage is checked first, by name. guide_audit() returns a row for each
+  # package it is given (it stops when Guide leaves one out), so here the live
+  # check is the allow-list half; that the closure itself is complete rests on
+  # oss_index_audit_targets() and its fixtures above.
   expect_gt(nrow(audit), 0)
   expect_equal(
     oss_index_unaudited(audit, targets, oss_index_allowlist),

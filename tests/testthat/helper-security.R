@@ -455,10 +455,11 @@ oss_index_audit_targets <- function(description, db) {
 # satisfies rule A vacuously and fails rule B for the wrong reason, which is
 # how this file came to report six live advisories as stale.
 #
-# What it does not catch: oysteR::audit() builds `audit$package` from the
-# packages it is given, so against the live audit the targets half cannot
-# fail. The live check is the allow-list half (an allow-listed package that
-# dropped out of the closure); that the closure itself is complete rests on
+# What it does not catch: guide_audit() (helper-guide.R), like the
+# oysteR::audit() it replaced, builds `audit$package` from the packages it is
+# given, so against the live audit the targets half cannot fail. The live
+# check is the allow-list half (an allow-listed package that dropped out of
+# the closure); that the closure itself is complete rests on
 # oss_index_audit_targets() and its fixtures.
 oss_index_unaudited <- function(audit, targets, allowlist) {
   wanted <- unique(c(
@@ -469,9 +470,10 @@ oss_index_unaudited <- function(audit, targets, allowlist) {
   setdiff(wanted, seen)
 }
 
-# Flatten an oysteR::audit() result to one row per reported
-# advisory. The `vulnerabilities` column is a list of per-package lists, empty
-# for a clean package, so the zero-advisory case has to survive unlist().
+# Flatten a guide_audit() result (helper-guide.R; the shape oysteR::audit()
+# returned) to one row per reported advisory. The `vulnerabilities` column is
+# a list of per-package lists, empty for a clean package, so the
+# zero-advisory case has to survive unlist().
 oss_index_reported <- function(audit) {
   ids <- lapply(audit$vulnerabilities, function(v) {
     if (length(v) == 0) {

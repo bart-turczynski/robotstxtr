@@ -216,10 +216,11 @@ would inherit it.
   `security-audit`.** `OSSINDEX_USER` and `OSSINDEX_TOKEN` are project
   variables, which reach every job. With `NOT_CRAN=true`,
   `test-security.R`'s audit test passes its `skip_on_cran()`, finds the
-  credentials and calls OSS Index in `t2-check-release`, `t2-check-oldrel`,
-  `t2-check-devel`, `t2-locale`, `t2-sanitizers` and `t3-manual`, and
-  `test-osv.R` queries osv.dev in the same jobs. An OSS Index outage, an
-  HTTP 429 or the shutdown of the endpoint oysteR calls turns all of them
+  credentials and calls OSS Index (Sonatype Guide's compatibility endpoint,
+  through `helper-guide.R`'s client since SEOR-xrxmvpnd) in
+  `t2-check-release`, `t2-check-oldrel`, `t2-check-devel`, `t2-locale`,
+  `t2-sanitizers` and `t3-manual`, and `test-osv.R` queries osv.dev in the
+  same jobs. A Guide outage, an HTTP 429 or a new advisory turns all of them
   red, and on a `v*` tag that blocks `pages`. Scoping the credentials to the
   audit job is a fleet follow-up (seor SEOR-yrsmlrvp).
 - **The audits lost their no-skip guard.** The former `osv-audit` and
