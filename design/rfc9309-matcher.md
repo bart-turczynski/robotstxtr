@@ -1285,3 +1285,13 @@ added or changed say "Revised".
   the rfc9309 matcher against the google backend over the manifest, reported, not required to
   agree; ABI and licensing do not apply to package-own R code with no vendored core; provenance is
   this file and the published register. If you read the gate as needing more, U-match waits.
+
+**Settled 2026-12-02.** The maintainer accepted every recommendation above, with one change to
+D33: the differential runs the rfc9309 matcher against the google, bing and yandex backends over
+the manifest, reported per backend and not required to agree. A row whose token a backend cannot
+take yet (bing and yandex take only their profile tokens until ROBO-bqfdoimn's generic token
+mode) is reported as unsupported for that backend, never dropped. D5 stands, pending
+ROBO-nchzlupa's check of the RFCs, engine documents, code and live engines; a change it finds is
+an amendment to this spec, not a hold on U-match. The validator reports the risks the D1 and D4
+readings depend on (ROBO-wjdzqtcu for a leading BOM; `user_agent_cut` for a cut
+`User-agent` value).
