@@ -637,6 +637,9 @@ default as it is until ROBO-oxfpgdrx reports.
   semantics, so it belongs in robotstxtyandex (YDX-vakiowhn, then YDX-vgomfspr; ROBO-polznjqh),
   and `matcher_url` keeps the caller's form. If the sibling declines it, the fallback is an
   evaluator step for the yandex backend, recorded with a note.
+  Superseded (owner, 2026-12-02): URL handling lives in robotstxtr, not in the sibling parser
+  libraries, which compare the URL as written; see
+  [ADR 0003](adr/0003-url-readings-and-step-layer.md), section 4.
 - **rfc9309 backend:** `capability_unavailable`; no proposal. No engine here follows RFC 9309
   §2.2.2 on unreserved escapes (t2 to t4).
 - **Optional: client families in `disagreement_clients`.** When the `"rfc3986"` and `"whatwg"`

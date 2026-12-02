@@ -4,9 +4,13 @@ date: 2026-11-21
 accepted: 2026-11-21
 tracking: ROBO-bnvdmdjr
 amended: 2026-11-21 (part B, ROBO-bnvdmdjr: the "whatwg" mode, the disagreement flag and the curl 8.13.0 boundary)
+extended-by: ADR 0003 (proposed)
 ---
 
 # ADR 0002: The v1 evaluator removes dot segments before matching
+
+> Extended by [ADR 0003](0003-url-readings-and-step-layer.md) (proposed, ROBO-wutugtnc): which URL
+> reading each stage uses, and the per-reader URL step layer that generalizes sections 2 and 8.
 
 Amends [`design/PRD.md`](../PRD.md) §6.2 ("Matcher URL boundary") for the v1 facades
 `robots_evaluate_text_v1()` and `robots_evaluate_url_v1()` only. The legacy functions
