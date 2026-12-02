@@ -1,8 +1,9 @@
 # AI-reader validation rules (ROBO-frmysrfv)
 
-Status: rule table for the maintainer's review, 2026-11-29. No validator code
-changes with this file. One validator unit per rule the maintainer approves
-follows it. Code claims were checked against origin/main 1ec2c57.
+Status: rule table, reviewed by the maintainer on 2026-12-02; the decisions
+in §8 replace the proposals above where they differ. No validator code
+changes with this file. One validator unit per approved rule follows it. Code
+claims were checked against origin/main 1ec2c57.
 
 This table lists the Anthropic (`ClaudeBot`, `Claude-SearchBot`, `Claude-User`)
 and OpenAI (`OAI-SearchBot`, `GPTBot`, `ChatGPT-User`) behaviors that a
@@ -169,3 +170,48 @@ unit also covers these edge inputs: a NUL before the token, invalid UTF-8 in a
 User-agent value, a cut body (O2), and a body of exactly 500,000 bytes (no
 R7). The new group checks must stay linear in crawlers and groups
 (test-validate-diagnostics-linear-dbvmxcfw.R).
+
+## 8. Maintainer decisions, 2026-12-02
+
+The principle: a crawler that gets access the webmaster tried to close is a
+warning, and so is a reader that refuses what the webmaster allowed. Where a
+shape is common, the severity follows its measured frequency, so the
+validator does not flood a user.
+
+- **O1: new codes.** R1, R2, R6 and R7 get narrow codes named for the shape
+  of the risk, never for a vendor; the vendor is in the message, so new
+  evidence adds rows to the evidence, not codes.
+  - R1, `named_group_not_obeyed`: warning.
+  - R2, `wildcard_group_not_obeyed`: warning when the `*` group has
+    `Disallow: /`; info when `*` restricts only some paths.
+  - R6, widened to `agent_family_partial`: info. A file names some of a
+    vendor's tokens (training, search, user-triggered, or a control token
+    such as `Google-Extended`) and not the others; the row lists each sibling
+    it leaves out and that sibling's observed behavior, or "untested". This
+    is the validator half of ROBO-temlykwj.
+  - R7, `body_over_reader_limit`: warning, not info.
+- **R4: warning** for a versioned ClaudeBot value (`ClaudeBot/1.0`,
+  `ClaudeBot/2`, `claudebot/1.0`), now, on rl53 and AGEN-uhwdtrsy's first
+  crawl date, with RFC 9309's product-token grammar behind it; the second
+  date still runs. A cut value for a crawler with no evidence stays info, and
+  its message adds that RFC 9309 readers ignore the line.
+- **O2: R7 on a cut body.** A cut at 500,000 bytes or more fires the R7
+  warning. A cut below 500,000 gives an info saying the size relative to the
+  limit is unknown. The R7 unit waits for AGEN-olornzgu (gzip, very large,
+  HTML and redirected bodies), and its tests add the 500,000 / 500,001
+  boundary and a cut below 500,000 over the wire.
+- **O3: R8 adopted.** Severities come from a scan of news-ai-access's latest
+  crawl (9,671 bodies; aggregate counts only): a non-root `Disallow` ending
+  in `/` in a group that applies to Claude-User occurs in 54% of files,
+  almost all through `*`, and exposes only each directory's own page. So a
+  trailing `/` through `*` is info, a sentence on `rule_slash_split`; a
+  trailing `/` in a group naming Claude-User is a warning; a `/` in a
+  `Disallow` query (1.4% of files) is a warning. The Claude sentence is
+  reported once per file, on the first matching line, with a count of the
+  other lines read the same way.
+- **R3 and R5** keep the sentences proposed in §3, worded as observed once
+  on ClaudeBot's crawl of 2026-11-22. Their validator units wait for
+  AGEN-uqzepqwg, which identifies the parsers behind ClaudeBot,
+  Claude-SearchBot, GPTBot and OAI-SearchBot. R5's sentence goes into the
+  same message as ROBO-xekipkgh's active-or-dormant wording, so the two
+  units are sequenced, not written in parallel.
