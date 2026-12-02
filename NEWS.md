@@ -1,6 +1,6 @@
 # robotstxtr (development version)
 
-* `chatgpt` reader: the ChatGPT-User `group_note` cites the 2026-12-02 re-probe, which found `*` still not binding it (ROBO-kmhnnvuf).
+* `chatgpt` reader: ChatGPT-User's group note and `measured` dates add the 2026-12-02 re-probe, which found `*` still not binding it (ROBO-kmhnnvuf).
 * Validator: stacked and joined `User-agent` warnings read lines as the package's Bing matcher does, so colon-less lines are untested and a line-1 byte-order mark hides that `User-agent` (ROBO-gkwhuxhz).
 * Validator: `user_agent_joined_across_directive` offers moving a line out only when that joins the whole group, and names no engine for a crawler an earlier break cuts off (ROBO-byybbdct).
 * Validator: look-alike notes say "first at byte N" for a repeated character; `accepted_directive_prefix` cuts a key past 64 bytes, never inside a character or escape (ROBO-tduiyzhi).
