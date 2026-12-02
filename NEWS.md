@@ -1,5 +1,16 @@
 # robotstxtr (development version)
 
+* Validator: stacked and joined `User-agent` warnings read lines as the package's Bing matcher does, so colon-less lines are untested and a line-1 byte-order mark hides that `User-agent` (ROBO-gkwhuxhz).
+* Validator: `user_agent_joined_across_directive` offers moving a line out only when that joins the whole group, and names no engine for a crawler an earlier break cuts off (ROBO-byybbdct).
+* Validator: look-alike notes say "first at byte N" for a repeated character; `accepted_directive_prefix` cuts a key past 64 bytes, never inside a character or escape (ROBO-tduiyzhi).
+* Validator: stacked-run warnings call lines Bing finds malformed untested and end the group at a `User-agent` typo; joined warnings never suggest deleting named crawlers or an empty `Disallow:` for a twice-named one (ROBO-ndiuemji).
+* Validator: `ai_training_token_stacked` and `user_agent_joined_across_directive` say Yandex ends a stacked group at a blank, comment, `Sitemap`, `Host`, `Clean-param`, unknown or misspelled `User-agent` line, and call a line with no colon untested (ROBO-qezwufjc).
+* Validator: `allow_reopens_through_query` no longer stops early on shared, cut-name or many-crawler groups when the crawlers' own rules cannot match the witness URL (ROBO-hrlvneaw).
+* Validator: new `robots_validate_full()` runs the seven checks that can stop at their work limit with none, and each `rule_check_stopped` message now names it (ROBO-zaefexrc).
+* `robots_fetch()` and `allowed_by_robots_url()` map a non-ASCII host with UTS #46 before punycode, so `BÜCHER.example` shares `bücher.example`'s robots.txt; new Imports `punycoder` (RFC 3986 §3.2.2) (ROBO-lpsmbnmp).
+* A non-ASCII host that UTS #46 rejects, or that maps to a URL delimiter such as fullwidth `／`, is now invalid input (ROBO-lpsmbnmp).
+* The `bing` and `yandex` backends read an unmarked UTF-8 URL as its bytes under `LC_ALL=C`, as in a UTF-8 locale (ROBO-eaeawkwc).
+* `reader = "claude"` and `"chatgpt"`: a Claude-User or ChatGPT-User row whose deciding group case was never probed has `group_selection_provenance` `"inferred"`, not `"observed"`, with a note (ROBO-wnctbqcu).
 * `robots_evaluate_text_v1()` and `allowed_by_robots_text()` take `robots_txt` as a raw vector too, so a saved body, NUL bytes included, is parsed as when fetched (ROBO-fgapczut).
 * `robots_evaluate_text_v1()` and `robots_evaluate_url_v1()` take `reader`, which replaces the unreleased `preset`, names the parser and policy cells, and takes any product token; five result columns report the group selection (ROBO-bqfdoimn).
 * `reader = "chatgpt"` or `"claude"` reads as that agent: its recorded group selection and URL steps, each labeled observed or inferred, on the google backend; unmeasured behavior is not guessed (ROBO-uyfryhlz).
@@ -12,8 +23,11 @@
 * Validator: new `rule_query_parameter_valueless` info for a Disallow like `/*?s=`, which blocks `/x?s=1` but not `/x?s` (RFC 9309 §2.2.2); `rule_check_stopped` covers it too (ROBO-aswiwvuu).
 * Validator: the `body_truncated` row of a body cut at `max_bytes` names, in plain words, each check not run on it, and no longer says its lines were validated (ROBO-mgwiemtw).
 * `robots_validate_text()` takes time linear in the number of distinct crawlers on wildcard and empty-`Disallow` checks (ROBO-hmpzayxr).
+* `robots_validate_text()`'s `rule_query_parameter_position` check no longer slows quadratically on a group naming many crawlers, unless its rules' twins sit in distinct sets of other groups naming as many (ROBO-jblqcvra).
 * `robots_validate_text()` checks many `Sitemap` lines faster: one URL parse per file (ROBO-qjynmmzw).
+* Validator: `invalid_sitemap_url` also flags a Sitemap URL with an empty host, such as `https:///s.xml` (RFC 9110 §4.2.1, §4.2.2; RFC 1738 §3.2 for ftp) (ROBO-lrzrdsrx).
 * Validator: `accepted_directive_prefix` also flags a key Google reads as User-agent by prefix (`User-agents: *`); prefix rows no longer say Bing and Yandex ignore the key (ROBO-lgoehhhq).
+* Validator: `accepted_directive_prefix` names a look-alike, invisible or space character in an Allow, Disallow or User-agent key Google reads by prefix (not an accepted typo), by code point and byte (ROBO-xcmvvlkr).
 * Validator: `user_agent_cut` and `unknown_directive` name a non-ASCII or zero-width space in a User-agent value or before a key and say what Google reads; a cut `*`-led value says it is not `*` (ROBO-jsecjjyo).
 * Validator: new `directive_in_value` warning for a value holding a second directive (`User-agent: * Disallow: /private/`, `ExampleBotAllow: /`), naming the rule Google loses (ROBO-bkzqgvai).
 * Validator: `unknown_directive` on a near miss of `User-agent`, `Allow` or `Disallow` (`User-agnet`, `Disaloow`, `Deny`) names that directive and, for User-agent, which group Google gives the rules after it (ROBO-klmjfsvd).
@@ -27,7 +41,9 @@
 * Validator: new `rule_slash_pair` and `rule_slash_split` info codes for a `/x` and `/x/` rule pair or decision split (RFC 9309 §2.2.2); `rule_check_stopped` notes a large file checked only in part (ROBO-roypaoox).
 * Validator: new `rule_query_parameter_position` info for a rule like `/*?sort=`, which may miss URLs where `sort` follows another parameter; silent beside `/*&sort=` (ROBO-fuhcwaom).
 * Validator: `rule_missing_leading_slash` on a full-URL rule value names the path and query to write instead (ROBO-jdnluzbb).
+* Validator: a full-URL rule value with a non-ASCII host or userinfo now also names its origin when it differs from the robots.txt origin, in punycode (ROBO-fswyelia).
 * Validator: new `rule_invalid_percent_escape` warning for a rule `%` that starts no two-hex-digit escape, such as an unfilled `%name%` placeholder; a literal `%` is written `%25` (RFC 3986 §2.1) (ROBO-rswdwrnp).
+* Validator: new `rule_unencoded_character` warning for a rule holding a raw `{`, `}` or `|`, which RFC 3986 §2 bars from a URI; unfilled `{{name}}` and `*|NAME|*` placeholders are named (ROBO-areyzfoy).
 * Validator: new `rule_dot_segment` warning for an Allow or Disallow pattern with a `.` or `..` path segment, which many URL parsers remove before requesting (RFC 3986 §5.2.4) (ROBO-rnjfbhvn).
 
 * Validator: `user_agent_cut` and `unknown_directive` name a look-alike character (a Unicode hyphen, Cyrillic or Greek letter) by code point and give its ASCII spelling; such a `user_agent_cut` row warns (ROBO-wtixhwlo).
@@ -190,8 +206,6 @@
 
 * A malformed or zoned IPv6 literal in a redirect `Location` is now refused as `parse`, not `malformed-address`; as an origin it stays `input_invalid` (ROBO-atvfjuuw).
 
-* An ideographic-dot or fullwidth spelling of the metadata host, such as `metadata。google。internal`, is now refused as `parse`, not `cloud-metadata`: its origin is an invalid `xn--` label (ROBO-pvntbjlb).
-
 * GCP's IPv6 metadata endpoint `fd20:ce::254` is now refused as `cloud-metadata` (ROBO-xzbyxipg).
 
 * A 3xx other than 301, 302, 303, 307 or 308, or one with several `Location` fields, is now `redirect_error` with `no_location`; any other response with several `Location` fields is now `network_error` (ROBO-jbralthm).
@@ -201,6 +215,8 @@
 * A response header may take up to 64 KiB and 256 fields; over either it is a `network_error` (ROBO-jbralthm).
 
 * `fetch_user_agent` must now be a valid HTTP field value: a control character or leading or trailing whitespace is a call-level error (ROBO-jbralthm).
+
+* Validator: `rule_escaped_unreserved` says an escaped `%2E` that is a whole path segment is a dot segment, which Chrome, Node fetch and curl/libcurl 8.13.0 and later remove before requesting (ROBO-zaiepmdx).
 
 # robotstxtr 0.3.1
 

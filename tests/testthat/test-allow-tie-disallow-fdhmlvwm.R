@@ -217,9 +217,9 @@ test_that("a tie on an inner-dollar pattern keeps both warnings", {
   )
 })
 
-# The parser and Google's matcher stop a line at a NUL (ROBO-pvqrfvol), while
-# Bing and Yandex read the NUL as an ordinary byte. The group checks run on
-# Google's lines and say so (ROBO-xuusttbp).
+# The parser and Google's matcher stop a line at a NUL (ROBO-pvqrfvol). The
+# group checks run on Google's lines and say so (ROBO-xuusttbp), naming no
+# other engine (ROBO-xvbrlqln).
 at_nul <- function(...) {
   parts <- list(...)
   out <- charToRaw(parts[[1L]])
@@ -255,7 +255,10 @@ test_that("a NUL leaves the tie check on Google's reading of each line", {
                                    "disallow_tied_by_allow"]
     for (message in tie) {
       expect_match(message, "Google's reading", fixed = TRUE)
-      expect_match(message, "Bing and Yandex read the NUL", fixed = TRUE)
+      expect_true(endsWith(
+        message,
+        " This is Google's reading, which ends each line at its first NUL."
+      ))
     }
   }
 })

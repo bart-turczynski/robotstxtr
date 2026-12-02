@@ -175,11 +175,11 @@ cn_stacked <- cn_lines("User-agent: Foo Bar", "Crawl-delay: 1",
 
 cn_stacked_today <- paste(
   "`User-agent: __usage_ai-training` shares a group with `User-agent: Foo",
-  "Bar` (line 1): Google's and Yandex's parsers join User-agent lines that",
-  "no Allow or Disallow line separates, so this group's rules also apply to",
-  "Foo Bar. Bing's parser ends the group at the directive line between the",
-  "two. Give the policy token a separate group, after a group that ends in",
-  "an Allow or Disallow line."
+  "Bar` (line 1): Google's parser joins User-agent lines that no Allow or",
+  "Disallow line separates, so this group's rules also apply to Foo Bar.",
+  "Bing's parser ends the group at the directive line between the two, and",
+  "Yandex's at line 2. Give the policy token a separate group, after a group",
+  "that ends in an Allow or Disallow line."
 )
 
 test_that("ai_training_token_stacked names a cut value as written", {
@@ -313,8 +313,7 @@ test_that("the sentence comes before the NUL note", {
   expect_identical(d$message, paste0(
     cn_peer_today,
     cn_note(c("`Peer39_Crawler` (line 4)", "`Peer42` (line 7)")),
-    " This is Google's reading, which ends each line at its first NUL; ",
-    "Bing and Yandex read the NUL as an ordinary byte."
+    " This is Google's reading, which ends each line at its first NUL."
   ))
 })
 
@@ -487,35 +486,43 @@ test_that("no row but user_agent_cut names a cut token as an agent", {
                    cut)
 })
 
-# Timing guards (ROBO-dbvmxcfw keeps the validator linear). Each builder is
-# timed on its own, best of five, so one slow run under machine load does
-# not count.
+# Timing guards (ROBO-dbvmxcfw keeps the validator linear), robust to
+# machine load (ROBO-huaptwht): helper-timing-guard.R times the two runs a
+# guard compares in one loop, interleaved, best of five each. Only the
+# builder is timed; the input is parsed and grouped beforehand.
 cn_prepare <- function(body) {
   parsed <- as.data.frame(robotstxtr_validation_parse_(charToRaw(body)),
                           stringsAsFactors = FALSE)
   list(groups = validation_groups(parsed), parsed = parsed)
 }
 
-cn_time <- function(body, check) {
-  x <- cn_prepare(body)
-  min(vapply(1:5, function(i) {
-    system.time(check(x$groups, x$parsed))[["elapsed"]]
-  }, 0))
+# Each shape's prepared input at `n`, built once: the share guard reuses the
+# linear-time guard's large input.
+cn_inputs <- new.env(parent = emptyenv())
+cn_input <- function(shape, n) {
+  key <- paste(shape, n)
+  if (is.null(cn_inputs[[key]])) {
+    cn_inputs[[key]] <- cn_prepare(cn_shapes[[shape]]$body(n))
+  }
+  cn_inputs[[key]]
 }
 
-# The same input timed with and without the sentence, runs interleaved so
-# both see the same load: c(with, without), each the best of five.
-cn_time_share <- function(body, check) {
-  x <- cn_prepare(body)
-  runs <- vapply(1:5, function(i) {
-    with_note <- system.time(check(x$groups, x$parsed))[["elapsed"]]
-    without <- system.time(with_mocked_bindings(
-      check(x$groups, x$parsed),
+# The builder on a prepared input, `times` over, as a function of no
+# arguments.
+cn_run <- function(x, check, times = 1L) {
+  force(x)
+  function() for (i in seq_len(times)) check(x$groups, x$parsed)
+}
+
+# The same, with the sentence left out.
+cn_run_without <- function(x, check, times = 1L) {
+  force(x)
+  function() {
+    with_mocked_bindings(
+      for (i in seq_len(times)) check(x$groups, x$parsed),
       cut_agent_note = function(...) ""
-    ))[["elapsed"]]
-    c(with_note, without)
-  }, numeric(2L))
-  apply(runs, 1L, min)
+    )
+  }
 }
 
 # Letter-only tokens: Ta, Tb, ..., Tba, ...
@@ -524,7 +531,14 @@ cn_letters <- function(n) {
 }
 
 # Each shape at `n`: `n` groups of cut agents, every row of the family
-# carrying the sentence.
+# carrying the sentence. `scale_n` is the small size of the linear-time
+# guard and `times` how often each timed run repeats the check, so that the
+# small run takes at least twice the 0.01 s floor; the large size, eight
+# times it, is also the share guard's. "Fails at" is where the linear-time
+# guard fails, in helper-timing-guard.R's terms: r, the quadratic cost over
+# the linear cost at the small size, and the same at n = 1000, where the
+# guard this replaces (4x, an 8x bound over a 0.05 s floor) failed at 0.5,
+# or about 9 for a shape whose run at 1000 took under that floor.
 cn_shapes <- list(
   # One merged wildcard row naming `n` cut values of one token.
   wildcard = list(
@@ -532,7 +546,9 @@ cn_shapes <- list(
       cn_lines("User-agent: *", "Disallow: /a", "Allow: /x",
                sprintf("User-agent: Peer%d\nDisallow: /b", seq_len(n)))
     },
-    check = function(groups, parsed) wildcard_inheritance_diagnostics(groups)
+    check = function(groups, parsed) wildcard_inheritance_diagnostics(groups),
+    # Fails at r > 0.141, 0.028 at 1000 (was about 9).
+    scale_n = 5000L, times = 3L
   ),
   # `n` joined warnings, each naming a cut opener.
   joined = list(
@@ -545,7 +561,9 @@ cn_shapes <- list(
     },
     check = function(groups, parsed) {
       joined_user_agent_diagnostics(groups, parsed)
-    }
+    },
+    # Fails at r > 0.141, 0.282 at 1000 (was 0.5).
+    scale_n = 500L
   ),
   # One empty_disallow_with_full_block row naming `n` cut values.
   empty = list(
@@ -555,7 +573,10 @@ cn_shapes <- list(
     },
     check = function(groups, parsed) {
       empty_disallow_full_block_diagnostics(groups)
-    }
+    },
+    # Linear runs take about 10x at 8x, so the bound is 8^1.5. Fails at
+    # r > 0.354, 0.044 at 1000 (was about 9).
+    scale_n = 8000L, times = 3L, bound = 8^1.5
   ),
   # `n` stacked policy tokens, each beside a cut crawler.
   stacked = list(
@@ -564,7 +585,9 @@ cn_shapes <- list(
                               "User-agent: __usage_ai-training\nDisallow: /"),
                        cn_letters(n)))
     },
-    check = function(groups, parsed) ai_training_diagnostics(groups, parsed)
+    check = function(groups, parsed) ai_training_diagnostics(groups, parsed),
+    # Fails at r > 0.141 (was 0.5).
+    scale_n = 1000L
   ),
   # `n` distinct cut crawlers, each its own wildcard row. The check reads
   # each crawler's own rows by index (ROBO-hmpzayxr), so it is linear in
@@ -575,30 +598,38 @@ cn_shapes <- list(
                sprintf("User-agent: %s 1\nDisallow: /b", cn_letters(n)))
     },
     check = function(groups, parsed) wildcard_inheritance_diagnostics(groups),
-    share_n = 2000L
+    # Fails at r > 0.141, 0.282 at 1000 (was 0.5).
+    scale_n = 500L
   )
 )
 
 for (shape in names(cn_shapes)) {
   test_that(paste("the sentence costs time linear in the file:", shape), {
     skip_on_cran()
-    # Four times the file: linear is about four times the time, quadratic
-    # sixteen; 8x and a 0.05 s floor leave room for noise.
+    # Eight times the file: linear is about 8x the time and quadratic 64x;
+    # the bound is 8^1.3, about 14.9x, unless the shape sets one.
     x <- cn_shapes[[shape]]
-    small <- cn_time(x$body(1000L), x$check)
-    large <- cn_time(x$body(4000L), x$check)
-    expect_lt(large, 8 * max(small, 0.05))
+    times <- if (is.null(x$times)) 1L else x$times
+    expect_linear_time(
+      cn_run(cn_input(shape, x$scale_n), x$check, times),
+      cn_run(cn_input(shape, 8L * x$scale_n), x$check, times),
+      label = shape, ratio = 8,
+      bound = if (is.null(x$bound)) 8^1.3 else x$bound
+    )
   })
 }
 
 for (shape in names(cn_shapes)) {
   test_that(paste("the sentence adds a small share of the time:", shape), {
     skip_on_cran()
-    # The same input with and without the sentence: load moves both alike,
-    # and a sentence costing time per row in the file would dominate.
+    # The same input with and without the sentence: load moves both alike.
+    # With the sentence, stacked takes about 1.7x the time, 2x under load;
+    # a sentence costing time per row of the file, for each row, would
+    # dominate.
     x <- cn_shapes[[shape]]
-    n <- if (is.null(x$share_n)) 4000L else x$share_n
-    times <- cn_time_share(x$body(n), x$check)
-    expect_lt(times[[1L]], 1.5 * times[[2L]] + 0.05)
+    times <- if (is.null(x$times)) 1L else x$times
+    input <- cn_input(shape, 8L * x$scale_n)
+    expect_small_share(cn_run(input, x$check, times),
+                       cn_run_without(input, x$check, times), share = 3)
   })
 }

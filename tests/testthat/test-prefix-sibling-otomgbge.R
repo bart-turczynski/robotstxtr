@@ -364,8 +364,7 @@ test_that("ROBO-otomgbge: a cut body is skipped, a NUL body is Google's", {
   expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", ps_code))
   expect_identical(d$message[[3L]], paste0(
     ps_one(2L, "/feed", "'/feeds' (line 3)"),
-    " This is Google's reading, which ends each line at its first NUL; ",
-    "Bing and Yandex read the NUL as an ordinary byte."
+    " This is Google's reading, which ends each line at its first NUL."
   ))
   # A gzip body is reported as compressed and never read as rules.
   gz <- c(as.raw(c(0x1f, 0x8b, 0x08, 0x00)),
@@ -407,7 +406,8 @@ test_that("ROBO-otomgbge: candidates past the work budget get no row", {
       "same type, such as '/feeds'. For each one, the validator checks ",
       "whether the shorter rule already matches its path for the same ",
       "crawlers. This file is too large to check it quickly, so it was not ",
-      "checked. It was skipped, and it may be matched that way."
+      "checked. It was skipped, and it may be matched that way. Run ",
+      "robots_validate_full() to check it."
     )
   )
   # Candidates are checked in line order: the second runs out.
@@ -424,7 +424,7 @@ test_that("ROBO-otomgbge: candidates past the work budget get no row", {
     "whether the shorter rule already matches its path for the same ",
     "crawlers. This file is too large to check them all quickly, so only ",
     "the first was checked, in line order. The other 1 was skipped, and it ",
-    "may be matched that way."
+    "may be matched that way. Run robots_validate_full() to check them all."
   ))
   expect_null(attr(prefix_sibling_diagnostics(groups, budget = 14),
                    "stopped"))

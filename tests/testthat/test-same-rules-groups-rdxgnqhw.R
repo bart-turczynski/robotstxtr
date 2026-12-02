@@ -1,9 +1,11 @@
 # ROBO-rdxgnqhw: separate groups that give their crawlers the same rules
 # could share one group, with their User-agent lines stacked (RFC 9309
 # section 2.2.1). The row (`user_agent_groups_same_rules`, info) suggests
-# it only where moving the lines keeps every crawler's rules on Google,
-# Bing and Yandex. The crawler names are public tokens; every path is
-# synthetic.
+# it only where moving the lines keeps every crawler's rules on the
+# package's google, bing and yandex backends. The crawler names are public
+# tokens; every path is synthetic.
+
+skip_slow_tier() # ROBO-vtckabwd: helper-slow-tier.R
 
 sr_diag <- function(body) {
   robots_validate_text(body)$diagnostics
@@ -156,8 +158,10 @@ sr_fixtures <- list(
                  sr_group("foo", "Disallow: /x"), sep = "\n"),
     today = c("user_agent_repeated_group", "duplicate_rule")
   ),
-  # Yandex reads `Disallow :` as an unknown field (design/
-  # engine-disagreements.md, class 4): only the plain form takes part.
+  # The package's yandex backend reads `Disallow :` as an unknown field,
+  # though Yandex trims a blank before the colon (Y3, graded finalized, two
+  # dates, design/engine-disagreements.md class 4): only the plain form
+  # takes part.
   key_blank = list(body = sr_two("Disallow: /x", "Disallow : /x"),
                    today = character(0)),
   rule_tab_colon = list(
@@ -165,7 +169,8 @@ sr_fixtures <- list(
                  sr_group("Yandex", "Disallow\t: /x"), sep = "\n"),
     today = character(0)
   ),
-  # Bing and Yandex read `Disallow foo` as unknown, not as `Disallow`.
+  # The package's bing and yandex backends read `Disallow foo` as unknown,
+  # not as `Disallow`.
   rule_key_word = list(
     body = paste(sr_group("Yandex", c("Disallow foo:", "Disallow: /")),
                  sr_group("bingbot", c("Disallow:", "Disallow: /")),
@@ -288,7 +293,8 @@ sr_fixtures <- list(
     today = c("empty_user_agent", "rule_without_user_agent")
   ),
   # The parser skips line 1's byte-order mark, whole or in part, but Bing
-  # does not read that line as User-agent, so its group takes no part.
+  # does not read that line as User-agent (B1, graded lead,
+  # design/engine-disagreements.md class 2), so its group takes no part.
   bom = list(
     body = c(as.raw(c(0xef, 0xbb, 0xbf)),
              charToRaw(sr_two("Disallow: /x", "Disallow: /x"))),
@@ -422,8 +428,9 @@ test_that("ROBO-rdxgnqhw: rows follow their first lines", {
 test_that("ROBO-rdxgnqhw: a byte-order mark keeps the first group out", {
   # The fixture loop above pins `bom`, `partial_bom` and `latin1_key` in the
   # session's locale, without an error; the checks run UTF-8, C and tr_TR.
-  # Bing reads bingbot's line 1 behind the mark as no User-agent line, so
-  # bingbot and adidxbot do not get the same rules there.
+  # Bing reads bingbot's line 1 behind the mark as no User-agent line (B1,
+  # graded lead, design/engine-disagreements.md class 2), so bingbot and
+  # adidxbot do not get the same rules there.
   tail <- paste(sr_group("bingbot", "Disallow: /x"),
                 sr_group("adidxbot", "Disallow: /x"), sep = "\n")
   for (mark in list(as.raw(0xef), as.raw(c(0xef, 0xbb)),
@@ -472,7 +479,8 @@ test_that("ROBO-rdxgnqhw: rules are compared as written, bytes exactly", {
 })
 
 test_that("ROBO-rdxgnqhw: a NUL a rule hides keeps its group out", {
-  # Google ends the line at the NUL; Bing and Yandex read past it.
+  # Google ends the line at the NUL; the package's Bing and Yandex matchers
+  # read past it.
   nul <- c(charToRaw("User-agent: Foo\nDisallow: /a"), as.raw(0L),
            charToRaw("b\n\nUser-agent: Bar\nDisallow: /a\n"))
   d <- robots_validate_text(nul)$diagnostics
@@ -509,17 +517,17 @@ test_that("ROBO-rdxgnqhw: robots_validate_url() gives the same row", {
   expect_identical(x$documents$validation_status, "valid")
 })
 
-# The oracle: stack a body's groups exactly as a row's message shows them,
-# and every crawler must get the same decisions on Google, Bing and Yandex
-# (rewrite_oracle(), helper-rewrite-oracle.R). The message's `\xHH` escapes
-# are read back to their bytes. Groups start at a User-agent-like line (any
-# spelling Google takes) after a line that is not one; a member's lines run
-# to the next start. The stacked group goes in place of the first member, or
-# of the last, then a blank line, and the other members go. The message's
-# line numbers are Google's, so the body is split as Google splits it: at
-# LF, CR LF and a lone CR. Each engine still reads the body as written its
-# own way (the package's bing and yandex backends end a line at LF only), so
-# a row whose stacking a lone CR upsets shows up as changed decisions.
+# The oracle: stack a body's groups exactly as a row's message shows them, and
+# every crawler must get the same decisions on the package's google, bing and
+# yandex backends (rewrite_oracle(), helper-rewrite-oracle.R). The message's
+# `\xHH` escapes are read back to their bytes. Groups start at a User-agent-like
+# line (any spelling Google takes) after a line that is not one; a member's
+# lines run to the next start. The stacked group goes in place of the first
+# member, or of the last, then a blank line, and the other members go. The
+# message's line numbers are Google's, so the body is split as Google splits it:
+# at LF, CR LF and a lone CR. Each engine still reads the body as written its
+# own way (the package's bing and yandex backends end a line at LF only), so a
+# row whose stacking a lone CR upsets shows up as changed decisions.
 
 sr_unescape <- function(x) {
   bytes <- charToRaw(x)
@@ -724,10 +732,12 @@ for (shape in names(sr_shapes)) {
 }
 
 # Review 4's bodies. A CR not directly before an LF: Google ends a line
-# there, Bing and Yandex do not (design/engine-disagreements.md classes 7
-# and 8), so the check skips the body. A VT or FF after a User-agent value:
-# Google trims it, Bing and Yandex do not. A tab-only User-agent value as a
-# next group's first line: no group starts there.
+# there, the package's Bing and Yandex backends end a line at LF only,
+# though both engines end one at CR (design/engine-disagreements.md classes
+# 7 and 8), so the check skips the body. A VT or FF after a User-agent
+# value: Google trims it, the package's bing and yandex backends do not. A
+# tab-only User-agent value as a next group's first line: no group starts
+# there.
 sr_withheld <- list(
   cr_comment = paste0("User-agent: Yandex\nDisallow: /x\n# c\rUser-agent: ",
                       "Foo\nDisallow: /y\n\nUser-agent: bingbot\n",
@@ -773,9 +783,11 @@ test_that("ROBO-rdxgnqhw: line ends and controls other engines read keep out", {
 })
 
 test_that("ROBO-rdxgnqhw: a body over 512,000 bytes is skipped", {
-  # Yandex allows everything in a file over 512,000 bytes (ROBO-wjgpdpcv),
-  # and Google reads only the first 512,000. Comment lines of 100 bytes pad
-  # the body; `extra` bytes more make one comment line longer.
+  # The package's yandex ruleset reads a fetched file over 512,000 bytes as
+  # allow-all (ROBO-wjgpdpcv); Yandex documents 500 KB
+  # (design/engine-profiles.md section 7, [documented]). Google reads only
+  # the first 512,000. Comment lines of 100 bytes pad the body; `extra`
+  # bytes more make one comment line longer.
   pad <- function(n) strrep(paste0("# ", strrep("p", 97L), "\n"), n)
   at <- function(n, extra = 0L) {
     paste0(sr_group("Foo", "Disallow: /x"), pad(n),

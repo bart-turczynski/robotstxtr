@@ -454,8 +454,9 @@ elided past 64 characters (its first 60 and `...`), so message size stays linear
 
 The token is never reported as `wildcard_rules_not_inherited`, and neither is a value Google's
 matcher reads as the token. On a body holding a NUL byte all four codes follow Google's reading,
-like the other group checks, and their messages say so (Google ends the line at the NUL, Bing and
-Yandex read it as a byte; ROBO-xuusttbp). They are kept for a body cut at `max_bytes`, where the info says lines past the cut
+like the other group checks, and their messages say so (Google ends the line at the NUL, and the
+package's Bing and Yandex matchers read past it; ROBO-xuusttbp, ROBO-bejtpxhh). No recorded source
+says how Bing or Yandex read a NUL. They are kept for a body cut at `max_bytes`, where the info says lines past the cut
 were not read; a User-agent line past the cut could still join the last group. A
 `DisallowAITraining:`-style key is a different mistake, read by Google as `Disallow` for the whole
 group: `accepted_directive_prefix` (ROBO-xglcoagv) reports it, and its message points to the
@@ -470,20 +471,26 @@ so a `User-agent` line after a `Sitemap`, `Crawl-delay` or blank line joins the 
 that group's rules reach the agents before it. Publishers read those lines as neutral: in
 news-ai-access's stored files (NEWS-caacyart), most of the sites where a strict reader and Google
 disagree have this shape, such as `User-agent: *` / `Sitemap: …` / blank /
-`User-agent: bingbot` / `Disallow: /news/`. Bing ends the run at any directive and
-joins across blank and comment lines (`design/engine-disagreements.md` class 1). Yandex Webmaster's
+`User-agent: bingbot` / `Disallow: /news/`. Bing ends the run at a `Sitemap`, `Crawl-delay` or
+unknown field with a colon, and joins across blank and comment lines; the package's Bing matcher
+reads any other ASCII name as such a field, a `User-agent` typo among them, which no Bing probe
+has covered (`design/engine-disagreements.md` class 1;
+`design/robotstxtbing-v2-spec.md` section 9.3, rule 2a); a line it reads as malformed, with no
+colon, an empty name or a name outside ASCII (section 9.2; a byte-order mark leading line 1 among
+them, since Bing never strips one), is untested in that place, and the package's bing backend
+reads through it (ROBO-ndiuemji, ROBO-gkwhuxhz). Yandex Webmaster's
 robots.txt analysis ends it at a blank, comment or `Crawl-delay` line: question Y5
 (`design/engine-disagreements.md`) allowed `/y5/cd/x`, `/y5/comment/x` and `/y5/blank/x`, observed
 2026-11-13 and recorded in the ROBO-bpywsjwv tester comments. Class 1's "Yandex form refuted"
 verdict predates that result and describes this package's Yandex backend, which keeps the run
-until ROBO-akmpmvht and the re-vendor (ROBO-jtsmzesl) land. Yandex's reading at `Sitemap`,
-`Content-Signal` and other unknown fields is untested (ROBO-traxexwm), so no message names Yandex
-for them.
+until ROBO-akmpmvht and the re-vendor (ROBO-jtsmzesl) land. Yandex ends the run at `Sitemap`,
+`Host`, `Clean-param` and unknown fields too (robotstxtyandex `ydx-sgb-*`, 2026-07-23), so the
+messages name Yandex there; a line with no colon is untested on Yandex, and they say so (ROBO-qezwufjc).
 
 | Code | Severity | When |
 |---|---|---|
-| `user_agent_joined_across_directive` | warning | A `User-agent` line of a group follows a directive (`Sitemap`, `Crawl-delay`, `Host`, `Clean-param`, `Content-Signal`, any unknown field) that sits after the group's previous `User-agent` line. The message names the line the group opened on, the directive lines (three at most), the group's rule lines (a range and count past five), the agents that gain them (five at most), a full block (`Disallow: /` with no non-empty `Allow`), where Bing ends the group, and where Yandex does when a blank, comment or `Crawl-delay` line lies between. For agents not meant to get the rules, the fix ends their group with an empty `Disallow:` (or deletes a lone earlier `User-agent` line that only holds a file-level line); for agents meant to share them, it moves a file-level line (`Sitemap`, `Host`, `Clean-param`) out of the run, so Bing joins too. Moving a line out never helps the first case: it makes the `User-agent` lines adjacent, and every engine then joins them. |
-| `user_agent_joined_across_blank` | info | Only blank or comment lines sit between the two `User-agent` lines. Google and Bing read one group; Yandex ends it at the first such line. The message names only the agents since the group's last directive break: Bing ended the group of any agent before it, and that break's warning names them. Not reported when a directive follows later in the run, before the group's first rule: Bing ends the shared group there, and that line's warning names these agents. |
+| `user_agent_joined_across_directive` | warning | A `User-agent` line of a group follows a directive (`Sitemap`, `Crawl-delay`, `Host`, `Clean-param`, `Content-Signal`, any unknown field) that sits after the group's previous `User-agent` line. The message names the line the group opened on, the directive lines (three at most), the group's rule lines (a range and count past five), the agents that gain them (five at most), a full block (`Disallow: /` with no non-empty `Allow`), where Bing ends the group (at the first directive with a colon and an ASCII name; one it reads as malformed coming first is named as untested on Bing), and where Yandex does: at the first blank or comment line, or line with a colon that is not `User-agent` to it, between; when a line with no colon comes first, by the next such line if there is one, naming that line's reading on Yandex as untested. For agents not meant to get the rules, the fix ends their group with an empty `Disallow:` (or deletes a lone earlier `User-agent` line that only holds a file-level line); for agents meant to share them, it moves a file-level line (`Sitemap`, `Host`, `Clean-param`) out of the run, so Bing joins too. Moving a line out never helps the first case: it makes the `User-agent` lines adjacent, and every engine then joins them. |
+| `user_agent_joined_across_blank` | info | Only blank or comment lines sit between the two `User-agent` lines. Google and Bing read one group; Yandex ends it at the first such line. The message names only the agents since the group's last directive break, whose warning names the agents before it and says where Bing ends the group, or that its reading there is untested. Not reported when a directive follows later in the run, before the group's first rule: that line's warning names these agents. |
 
 Each code is anchored on the later `User-agent` line, one report per break. Consecutive
 `User-agent` lines, the deliberate way to share rules, stay silent, and so do a line naming no
@@ -638,7 +645,7 @@ which its own crawl left Google's parser (rl51, rl53, rl59; AGEN-sutozgdb).
 | Behavior | ChatGPT-User | Claude-User |
 | --- | --- | --- |
 | Matcher | Google's (68/68 normalized, 67/68 raw; 2026-11-26) | Google's (74/74 normalized, 64/74 raw; 2026-11-26) |
-| Group | `OAI-SearchBot` only; own group, `*` and GPTBot never bind (observed, 2026-11-13 to 16) | own group, else `*` (observed, 2026-11-12 to 13) |
+| Group | `OAI-SearchBot` only; own group, `*` and GPTBot never bind (observed, 2026-11-13 to 16); a group naming any other token not binding it is inferred | own group, else `*`: its own group binding (observed, 2026-10-31 and 2026-11-08) and `*` binding in a file naming no other crawler (observed, 2026-11-16); its own group over `*` and a group naming only another crawler not binding it are Google's rules (inferred, AGEN-olwbyctv), and each row's `group_selection_provenance` says which since schema `2026-11-29.1` (ROBO-wnctbqcu) |
 | `%HH` hex case | uppercased (inferred, one verdict, 2026-11-26) | uppercased (observed, 2026-11-26) |
 | Trailing `/`, no query | kept; measured only against an index.html Allow (unmeasured) | stripped on a non-root path (observed, 2026-11-26) |
 | Query `/` | kept: sent raw on the wire (observed, one case, 2026-11-26) | `%2F` (observed, 2026-11-26) |
@@ -748,7 +755,7 @@ These byte-level limits affect the current policy/matcher decision (not future-v
   The v1 evidence records it as `incomplete`, and the ruleset decides what it means: `yandex` with
   `stored_bytes ≥ 512000` → `allow_all` `[documented]` (the file has at least 512,001 bytes, over the
   512,000-byte line; ROBO-arrtietl, ROBO-wjgpdpcv; that holds for a ceiling cut, the only cut a fetch
-  makes: a cut 200 with another `termination_reason` is over the line only when it stored more than
+  makes: a cut 2xx with another `termination_reason` is over the line only when it stored more than
   512,000 bytes, and at 512,000 stays `incomplete_evidence`): a cut 200 takes the same rule and reason as a
   retained body over 512,000 bytes, `yandex_file_over_512000_bytes`, and a cut non-200 2xx takes
   `non_200_allow_all` from §4, as

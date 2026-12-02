@@ -1,6 +1,6 @@
 # ROBO-xuusttbp: the validator reads a NUL-bearing line as the google backend
-# does since ROBO-pvqrfvol, ending it at its first NUL, and names that engine:
-# the Bing and Yandex matchers read the NUL as an ordinary byte.
+# does since ROBO-pvqrfvol, ending it at its first NUL, and names that engine
+# only (ROBO-xvbrlqln).
 # 1. The group checks run on a body with a NUL, on Google's lines.
 # 2. A NUL that cuts a rule value is `rule_cut_by_nul`, as `#` is
 #    `rule_cut_by_comment`.
@@ -25,6 +25,11 @@ xn_message <- function(bytes, code) {
   d$message[d$code == code]
 }
 
+# The sentence every Google-reading row ends with: Google's half only, as
+# no source says how Bing or Yandex read a NUL (ROBO-xvbrlqln).
+xn_reading <- paste0(" This is Google's reading, which ends each line at its ",
+                     "first NUL.")
+
 test_that("a NUL-shortened Disallow tied by an Allow is reported", {
   body <- xn_bytes("User-agent: *\nDisallow: /a", xn_nul, "b\nAllow: /a\n")
   expect_identical(
@@ -33,14 +38,40 @@ test_that("a NUL-shortened Disallow tied by an Allow is reported", {
   )
   tie <- xn_message(body, "disallow_tied_by_allow")
   expect_match(tie, "Allow on line 3", fixed = TRUE)
-  expect_match(tie, paste0("This is Google's reading, which ends each line ",
-                           "at its first NUL; Bing and Yandex read the NUL ",
-                           "as an ordinary byte."), fixed = TRUE)
+  expect_true(endsWith(tie, xn_reading))
+  expect_false(grepl("Bing|Yandex", tie))
   # Google's matcher agrees: the tie goes to the Allow.
   expect_identical(
     match_google_v1(body, "https://example.com/a", "FooBot")$url_decision,
     "allow"
   )
+})
+
+test_that("every NUL position before a # gives the one sentence", {
+  ties <- function(body) xn_message(body, "disallow_tied_by_allow")
+  for (body in list(
+    # At the start of a line.
+    xn_bytes("User-agent: *\n", xn_nul, "Disallow: /x\nDisallow: /a\n",
+             "Allow: /a\n"),
+    # Right after the key's colon.
+    xn_bytes("User-agent: *\nDisallow:", xn_nul, "/a\nDisallow: /b\n",
+             "Allow: /b\n"),
+    # In a User-agent line.
+    xn_bytes("User-agent: Foo", xn_nul, "Bot Bar\nDisallow: /a\nAllow: /a\n")
+  )) {
+    tie <- ties(body)
+    expect_length(tie, 1L)
+    expect_true(endsWith(tie, xn_reading))
+    expect_false(grepl("Bing|Yandex", tie))
+  }
+  # Several NUL lines: each row carries the sentence once.
+  several <- ties(xn_bytes("User-agent: *\nDisallow: /a", xn_nul,
+                           "b\nAllow: /a\nDisallow: /c", xn_nul,
+                           "d\nAllow: /c\n"))
+  expect_length(several, 2L)
+  expect_true(all(endsWith(several, xn_reading)))
+  expect_true(all(lengths(gregexpr("Google's reading", several,
+                                   fixed = TRUE)) == 1L))
 })
 
 test_that("a NUL that cuts a rule value widens it, on Google's reading", {
@@ -52,8 +83,15 @@ test_that("a NUL that cuts a rule value widens it, on Google's reading", {
   expect_identical(cut$raw_text, "Disallow: /private\\x00-drafts/")
   expect_match(cut$message, "Google's matcher ends this line at its first NUL",
                fixed = TRUE)
-  expect_match(cut$message, "Bing and Yandex read the NUL", fixed = TRUE)
-  # The matchers split as the message says.
+  # The other half is the package's own matchers', said as such: no source
+  # says how Bing or Yandex read a NUL (ROBO-bejtpxhh).
+  expect_identical(cut$message, paste0(
+    "Google's matcher ends this line at its first NUL, so the rule is cut ",
+    "at the NUL; the package's Bing and Yandex matchers read the NUL as a ",
+    "byte of the rule. Remove the NUL."
+  ))
+  expect_no_match(cut$message, "Bing and Yandex read", fixed = TRUE)
+  # The package's matchers split as the message says.
   url <- "https://example.com/private-notes"
   expect_identical(match_google_v1(body, url, "FooBot")$url_decision,
                    "disallow")
@@ -87,7 +125,8 @@ test_that("a NUL that leaves the value whole is no rule_cut_by_nul", {
 })
 
 test_that("a NUL at the value's end splits the engines too", {
-  # Google reads `/a`; Bing and Yandex read the NUL as a byte of the rule.
+  # Google reads `/a`; the package's Bing and Yandex matchers read the NUL
+  # as a byte of the rule.
   for (body in list(
     xn_bytes("User-agent: *\nDisallow: /a", xn_nul, "\n"),
     xn_bytes("User-agent: *\nDisallow: /a ", xn_nul, "  \n"),
@@ -133,10 +172,13 @@ test_that("invalid UTF-8 after a NUL and a # stays a comment warning", {
   expect_identical(x$severity, c("error", "warning", "warning"))
   expect_identical(x$message[[2L]], paste0(
     "Only bytes after the line's first NUL are not well-formed UTF-8, in a ",
-    "comment as Bing and Yandex read the line; Google's matcher ends the ",
-    "line at the NUL and never reads them; no rule changes."
+    "comment as the package's Bing and Yandex matchers read the line; ",
+    "Google's matcher ends the line at the NUL and never reads them; no rule ",
+    "changes."
   ))
-  # Bing and Yandex cut a rule at `#`, which is why the code stays.
+  expect_no_match(x$message[[2L]], "Bing and Yandex read", fixed = TRUE)
+  # The package's Bing and Yandex matchers cut a rule at `#`, which is why
+  # the code stays.
   glued <- charToRaw("User-agent: *\nDisallow: /a#b\n")
   url <- "https://example.com/a"
   expect_identical(match_bing_v1(list(glued), url, "bingbot")$url_decision,

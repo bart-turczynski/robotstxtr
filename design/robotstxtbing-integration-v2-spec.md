@@ -297,6 +297,15 @@ those UTF-8 bytes and MUST:
 - surface `invalid_request_target` (no decision) when it cannot produce a
   nonempty slash-prefixed target.
 
+> **Amendment (2026-11-29, ROBO-eaeawkwc).** "As UTF-8 exactly once" is
+> narrowed. An unmarked URL (Encoding `"unknown"`) is taken as UTF-8 bytes as
+> written when the native encoding is UTF-8 or ASCII, as a supplied
+> `robots_txt` is (ROBO-tipzbglv, design/PRD.md "Body handling"):
+> `bing_extract_request_target()` marks it UTF-8 before the `cpp11` boundary,
+> so under `LC_ALL=C` its non-ASCII bytes no longer become `<xx>` escape text.
+> A latin1-marked URL, and an unmarked URL in an 8-bit native locale, are
+> still translated by the boundary; a bytes-marked URL keeps its error.
+
 Required examples (identical byte-transparency contract to Yandex):
 
 | Absolute URL | Request target |
@@ -651,15 +660,13 @@ the URL rebuilt from `rurl`'s WHATWG serialization instead, above the extractor 
 
 ## 20. Deferrals and known follow-ups
 
-- **D2 — stale spec sync (non-blocking).** `robotstxtr`'s copy of
-  `design/robotstxtbing-v2-spec.md` is the `2026-07-17.2` draft (evidence cutoff
-  `2026-07-17`); the library shipped at `spec_revision 2026-07-23.1` / cutoff
-  `2026-07-23`. No behavioral conflict — the manifest is the release authority
-  and every result-shape/limit/enum/nonclaim cell still matches — but the design
-  doc trails the release by one revision. **Follow-up:** refresh the robotstxtr
-  copy of the v2 spec to the shipped `2026-07-23.1` revision and cite the
-  2026-07-23 manifest values. This DRAFT deliberately does not resolve the spec
-  content.
+- **D2 — stale spec sync (resolved).** `robotstxtr`'s copy of
+  `design/robotstxtbing-v2-spec.md` is pinned to robotstxt-cpp-bing commit
+  `18057df` (2026-11-29) and byte-identical to it apart from a robotstxtr pin
+  note at its top (ROBO-wlhiavfz). The note names the 2026-11-29 amendments the
+  vendored 0.1.0 payload (`1f2431b`) does not implement. The copy's header keeps
+  upstream's revision line and evidence cutoff (`2026-07-17`); the manifest's
+  `SiblingEvidenceCutoff: 2026-07-23` stays the release authority.
 - **Full SHA-256 digests.** Only prefixes are recorded here (`5e79ee5d…0858`
   manifest, `d1552e1f…` static, `91aa203f…` shared). The complete digests MUST
   be transcribed verbatim from the shipped release manifest at import (slice BI2)

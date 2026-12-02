@@ -326,7 +326,8 @@ test_that("ROBO-jdnluzbb: a value at the line buffer keeps today's message", {
 })
 
 test_that("ROBO-jdnluzbb: a NUL that cuts the URL keeps today's message", {
-  # Google's matcher ends the line at the NUL; Bing and Yandex read on.
+  # Google's matcher ends the line at the NUL; the package's Bing and Yandex
+  # matchers read on.
   # rule_cut_by_nul names that split, and the value cut there, wherever
   # the NUL falls, is not read as the author's URL.
   nul <- as.raw(0x00)
@@ -454,11 +455,12 @@ fu_served <- function(value, target = "https://e.example/page") {
   fu_message(d)
 }
 
-fu_origin <- function(served, written) {
+fu_origin <- function(served, written, punycode = FALSE) {
   paste0(
     " Without its scheme and host, the rule applies on the origin this ",
     "robots.txt serves, ", served, ", not on ", written,
-    ", the one written in the value."
+    ", the one written in the value",
+    if (punycode) ", its host shown in punycode", "."
   )
 }
 
@@ -513,19 +515,82 @@ test_that("ROBO-jdnluzbb: a trailing root dot is the same origin", {
   )
 })
 
-test_that("ROBO-jdnluzbb: a non-ASCII host names no origin", {
-  # robots_origin() does not fold the case of a non-ASCII host, and shows
-  # it in punycode, so such a value gets no origin sentence, even for
-  # another host. Bytes written as escapes keep this file ASCII.
+test_that("ROBO-fswyelia: a non-ASCII host is named by its A-label", {
+  # The host is folded as robots.txt's is (ROBO-lpsmbnmp), so the upper- and
+  # lower-case U+00DC/U+00FC spellings are one origin, and another host is
+  # named as its A-label, the spelling the served origin is shown in. Bytes
+  # written as escapes keep this file ASCII.
   upper <- paste0("https://B", intToUtf8(0xDC), "CHER.example/a")
   lower <- paste0("https://b", intToUtf8(0xFC), "cher.example/p")
   expect_identical(fu_served(upper, target = lower), fu_new("/a"))
-  expect_identical(fu_served(upper), fu_new("/a"))
+  expect_identical(
+    fu_served(upper),
+    fu_new("/a", origin = fu_origin("https://e.example",
+                                    "https://xn--bcher-kva.example",
+                                    punycode = TRUE))
+  )
   # An ASCII value against a non-ASCII robots URL is still compared.
   expect_identical(
     fu_served("https://e.example/a", target = lower),
     fu_new("/a", origin = fu_origin("https://xn--bcher-kva.example",
                                     "https://e.example"))
+  )
+})
+
+test_that("ROBO-fswyelia: a non-ASCII authority in every spelling", {
+  # Bytes written as escapes keep this file ASCII.
+  u_low <- intToUtf8(0xFC)
+  u_up <- intToUtf8(0xDC)
+  ideo_dot <- intToUtf8(0x3002)
+  lower <- paste0("https://b", u_low, "cher.example/p")
+  other <- fu_origin("https://e.example", "https://xn--bcher-kva.example",
+                     punycode = TRUE)
+  # The same origin, however spelled: no sentence.
+  expect_identical(
+    fu_served("https://B%C3%9CCHER.example/a", target = lower),
+    fu_new("/a")
+  )
+  expect_identical(
+    fu_served(paste0("https://B", u_up, "CHER.example", ideo_dot, "/a"),
+              target = lower),
+    fu_new("/a")
+  )
+  # Another origin: the A-label, whatever the spelling or the port.
+  expect_identical(
+    fu_served(paste0("https://b", u_low, "cher.example/a")),
+    fu_new("/a", origin = other)
+  )
+  expect_identical(
+    fu_served(paste0("https://B", u_up, "CHER.example", ideo_dot, "/a")),
+    fu_new("/a", origin = other)
+  )
+  expect_identical(
+    fu_served(paste0("https://b", u_low, "cher.example:8443/a")),
+    fu_new("/a", origin = fu_origin("https://e.example",
+                                    "https://xn--bcher-kva.example:8443",
+                                    punycode = TRUE))
+  )
+  expect_identical(
+    fu_served("https://B%C3%9CCHER.example/a"),
+    fu_new("/a", origin = other)
+  )
+  # Non-ASCII userinfo: the origin drops it, so only the host decides.
+  expect_identical(fu_served(paste0("https://", u_low, "@e.example/a")),
+                   fu_new("/a"))
+  expect_identical(
+    fu_served(paste0("https://", u_low, "@other.example/a")),
+    fu_new("/a", origin = fu_origin("https://e.example",
+                                    "https://other.example"))
+  )
+  # A host UTS #46 rejects: no full-URL advice at all.
+  fullwidth_slash <- intToUtf8(0xFF0F)
+  expect_identical(
+    fu_served(paste0("https://evil.com", fullwidth_slash, "good.com/a")),
+    fu_today
+  )
+  expect_identical(
+    fu_message(fu_rows(paste0("https://b", u_low, "cher.example/a"))),
+    fu_new("/a")
   )
 })
 

@@ -18,10 +18,11 @@ robots_evaluate_text_v1(
 \arguments{
 \item{robots_txt}{The robots.txt body: a raw vector of its bytes, or a
 single, non-missing character value. A raw vector is used byte for byte,
-NUL bytes included, so each parser reads it as it reads the same bytes
-fetched: the Google parser ends a line at its first NUL, and the Bing and
-Yandex parsers read a NUL as an ordinary byte. (The ruleset still treats
-any supplied body as a usable file.) A character value cannot
+NUL bytes included, so each backend reads it as it reads the same bytes
+fetched: the Google backend ends a line at its first NUL, and the
+package's Bing and Yandex matchers read a NUL as an ordinary byte.
+(The ruleset still treats any supplied body as a usable file.) A
+character value cannot
 hold a NUL. A body marked UTF-8 is used as written. An unmarked body
 (as \code{rawToChar()} gives) is taken as UTF-8 bytes as written when the
 session's native encoding is UTF-8 or ASCII (the C locale), and converted
@@ -286,7 +287,8 @@ its status cell never reaches the matcher, in five columns after
 \code{"exact_else_parent_else_wildcard"}); \code{group_selection_provenance}, one
 of \code{robots_engine_contract_v1()$readers$group_selection_provenances}
 (\code{documented}, \code{tester_observed}, \code{observed}, \code{assumed},
-\code{application_choice}, \code{project_behavior}); \code{group_selection_source};
+\code{application_choice}, \code{project_behavior}, and since schema revision
+\code{2026-11-29.1} \code{inferred}); \code{group_selection_source};
 and \code{group_note}, the notes that apply, joined by \code{"; "}. The three
 selection columns and \code{group_note} are \code{NA} on an input-invalid row and
 on every \code{rfc9309} row, which has no matcher. A token Google's crawler
@@ -299,7 +301,19 @@ refused by the core until it arrives, with a note saying so; \code{msnbot} on
 the \code{bing} backend and a token starting with \code{yandex} on the \code{yandex}
 backend carry a note on the
 vendor tier this mode does not model. \code{group_token} keeps its meaning,
-the group that decided.
+the group that decided. Since schema revision \code{2026-11-29.1}, a
+ChatGPT-User row under \code{"chatgpt"} or a Claude-User row under \code{"claude"}
+that the matcher decided carries the tier of the case that decided it,
+read from Google's parse of the body: \code{observed} where agent-view's
+probes covered that case, and \code{inferred} (Google's rule, with a note
+saying what was measured) for Claude-User's own group allowing beside a
+\code{*} group of its own (a \code{*} stacked in Claude-User's group does not
+count), \code{*} deciding beside a group naming another token, and
+ChatGPT-User with no \code{OAI-SearchBot} group beside a group naming a token
+other than ChatGPT-User or GPTBot. Every other row keeps its pair's tier.
+This \code{inferred} is not the \code{inferred} \code{evidence_tier} of the \code{behaviors}
+table: that one labels a behavior deduced from verdicts, this one a row
+whose deciding case no probe covered.
 
 The \code{"chatgpt"} and \code{"claude"} readers are the presets of schema
 revisions \code{2026-11-28.1} and \code{2026-11-28.2} (\code{"chatgpt_user"} and

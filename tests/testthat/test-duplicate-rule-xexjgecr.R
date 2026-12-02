@@ -284,7 +284,8 @@ dr_nul <- function(...) {
 
 test_that("a NUL leaves the duplicate check on Google's reading", {
   # Google's parser and matcher end a line at its first NUL (ROBO-pvqrfvol);
-  # Bing and Yandex read past it, so the message names Google (ROBO-xuusttbp).
+  # the package's Bing and Yandex matchers read past it, so the message
+  # names Google (ROBO-xuusttbp).
   cases <- list(
     list(dr_nul("User-agent: *\nDisallow: /x\nDisallow: /x", "y\n"),
          c("nul_byte@3", "rule_cut_by_nul@3", "duplicate_rule@3")),

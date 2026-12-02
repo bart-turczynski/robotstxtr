@@ -10,6 +10,19 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-11-29.1: `group_selection_provenance` gains `inferred`, appended to
+# the published set. Under `chatgpt` and `claude` a measured token's row
+# the matcher decided carries the tier of the case that decided it: a
+# Claude-User row whose own group allows beside a `*` group, or whose `*`
+# decides beside a group naming another token, and a ChatGPT-User row with
+# no OAI-SearchBot group beside a group naming a token other than
+# ChatGPT-User or GPTBot are `inferred`, Google's rule, with the new notes
+# N7 and N8; such rows were `observed` before. Every other row keeps its
+# pair's tier, and `readers$group_selection` is unchanged
+# (ROBO-wnctbqcu, design/reader-token-model.md section 4.1). No policy or
+# matcher revision moved, and no decision. Both facades share the results
+# schema, so both moved.
+#
 # 2026-11-28.3: both facades take `reader` ("google", "bing", "yandex",
 # "rfc9309", "chatgpt" or "claude"; NULL, the default, infers none), which
 # replaces the unreleased `preset`: "chatgpt_user" and "claude_user" are now
@@ -97,7 +110,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-11-28.3"
+  "2026-11-29.1"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -112,7 +125,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-11-28.3"
+  "2026-11-29.1"
 }
 
 engine_rulesets_v1 <- function() {
@@ -463,10 +476,18 @@ agent_preset_url_steps_v1 <- function(preset) {
 #   project_behavior    a sibling core's generic mode, owned and tested by
 #                       the sibling as project behavior, not vendor
 #                       behavior.
+#   inferred            a measured token's row whose deciding case no probe
+#                       covered, read by Google's rule (ROBO-wnctbqcu,
+#                       reader_deciding_case_v1()). Appended last, so the
+#                       published order of the others does not move. It
+#                       shares its word, not its meaning, with the
+#                       behaviors' `inferred` evidence tier: there a
+#                       behavior deduced from verdicts, here one results
+#                       row whose deciding case no probe covered.
 engine_group_selection_provenances_v1 <- function() {
   c(
     "documented", "tester_observed", "observed", "assumed",
-    "application_choice", "project_behavior"
+    "application_choice", "project_behavior", "inferred"
   )
 }
 
@@ -507,7 +528,8 @@ reader_selection_sources_v1 <- function() {
 
 # The group notes (design/reader-token-model.md section 4.3), each a fixed
 # string with no final period and no `;`, joined by "; " in the order of
-# their ids. Only N5 and N6 take a value.
+# their ids. Only N5 and N6 take a value. N7 and N8 are set after the match,
+# on the measured token's `inferred` rows (reader_deciding_case_v1()).
 reader_group_note_v1 <- function(id, value = NULL) {
   switch(
     id,
@@ -545,6 +567,19 @@ reader_group_note_v1 <- function(id, value = NULL) {
         "until then it refuses this token"
       ),
       value
+    ),
+    N7 = paste(
+      "Claude-User was observed obeying its own group (2026-10-31 and",
+      "2026-11-08) and `*` in a file naming no other crawler (2026-11-16),",
+      "not that a group naming only another crawler leaves it to `*` or that",
+      "its own group overrides `*`: Google's rules, inferred until",
+      "AGEN-olwbyctv measures them"
+    ),
+    N8 = paste(
+      "ChatGPT-User was observed with groups naming OAI-SearchBot,",
+      "ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16), not",
+      "with a group naming another crawler: that such a group does not bind",
+      "it is inferred"
     )
   )
 }
@@ -722,6 +757,114 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
   )
 }
 
+# The `User-agent` lines of a body as the google matcher reads them: its
+# 512,000-byte window, each line cut at its first NUL, through Google's own
+# parser. `global` is TRUE when a `*` line sits in a group that names none
+# of `own` (lowercased tokens): a `*` stacked with one of them opens no `*`
+# group of its own, since the matcher files that group's rules under the
+# specific agent. `tokens` are the lowercased product tokens the other lines
+# name. Both read the lines as RobotsMatcher::HandleUserAgent() does
+# (src/robots.cc): `*` alone or before a space is global, any other value
+# names its leading run of ASCII letters, `-` and `_`, a value with no such
+# run names nothing, and an Allow or Disallow line after a group's agents
+# ends that group's agent list.
+google_body_agents_v1 <- function(body, own = character()) {
+  limit <- 512000L
+  if (length(body) > limit) {
+    lines <- complete_lines_prefix(body[seq_len(limit + 1L)])
+    body <- lines[seq_len(min(length(lines), limit))]
+  }
+  parsed <- robotstxtr_validation_parse_(nul_line_end_bytes(body))
+  type <- parsed$type[parsed$type %in% c("user-agent", "allow", "disallow")]
+  value <- parsed$value[parsed$type %in% c("user-agent", "allow", "disallow")]
+  # A rule line before the first agent line is ignored, as the matcher does.
+  agent <- type == "user-agent"
+  group <- cumsum(agent & c(TRUE, !agent[-length(agent)]))[agent]
+  values <- value[agent]
+  global <- grepl("^\\*([ \t\n\v\f\r]|$)", values, perl = TRUE,
+                  useBytes = TRUE)
+  tokens <- ascii_lower(sub("^([A-Za-z_-]*)[\\s\\S]*$", "\\1", values,
+                            perl = TRUE, useBytes = TRUE))
+  named <- !global & nzchar(tokens)
+  stacked <- unique(group[named & tokens %in% own])
+  list(
+    global = any(global & !group %in% stacked),
+    tokens = unique(tokens[named])
+  )
+}
+
+# The deciding case's tier on the measured token's rows (ROBO-wnctbqcu,
+# design/reader-token-model.md section 4.1): under `chatgpt` or `claude`, a
+# row of the reader's measured token that the matcher decided is `observed`
+# only when a probe covered the case that decided it, and `inferred` (with
+# N7 or N8) when Google's rule decided it unmeasured. Every other row keeps
+# its pair's tier. `rows` are the matcher rows, `bodies` and `body_ids` the
+# body each read and its evidence index, so each body is parsed once.
+#
+#   claude, Claude-User: its own group disallowing, or allowing in a file
+#   with no `*` group, and `*` in a file naming no other token are observed
+#   (2026-10-31, 2026-11-08, 2026-11-16). Its own group allowing beside a
+#   `*` group (its own group overrides `*`; a `*` stacked in its own group
+#   opens no `*` group) and `*` beside a group naming another token (that
+#   group does not bind it) are inferred.
+#
+#   chatgpt, ChatGPT-User: an OAI-SearchBot group, and no such group in a
+#   file naming only ChatGPT-User, GPTBot or `*`, are observed
+#   (AGEN-anxylhbt). No OAI-SearchBot group, beside a group naming any other
+#   token, is inferred.
+#
+#   Any other agent reader keeps its pair's tier until its own cases are
+#   spelled out here.
+reader_deciding_case_v1 <- function(selection, reader, tokens, rows,
+                                    url_decision, group_token, bodies,
+                                    body_ids) {
+  if (!isTRUE(reader %in% agent_preset_ids_v1())) {
+    return(selection)
+  }
+  measured <- ascii_lower(agent_preset_measured_token_v1(reader))
+  decided <- ascii_lower(tokens[rows]) == measured
+  rows <- rows[decided]
+  if (length(rows) == 0L) {
+    return(selection)
+  }
+  body_ids <- body_ids[decided]
+  bodies <- bodies[decided]
+  facts <- list()
+  for (k in seq_along(rows)) {
+    id <- as.character(body_ids[[k]])
+    if (is.null(facts[[id]])) {
+      facts[[id]] <- google_body_agents_v1(bodies[[k]], measured)
+    }
+  }
+  fact <- facts[as.character(body_ids)]
+  has_star <- vapply(fact, `[[`, logical(1L), "global")
+  others <- lapply(fact, `[[`, "tokens")
+  names_other <- function(allowed) {
+    vapply(others, function(x) !all(x %in% allowed), logical(1L))
+  }
+  group <- ascii_lower(group_token[rows])
+  inferred <- if (identical(reader, "claude")) {
+    own <- !is.na(group) & group == measured
+    (own & url_decision[rows] == "allow" & has_star) |
+      (!is.na(group) & group == "*" & names_other(measured))
+  } else if (identical(reader, "chatgpt")) {
+    is.na(group) & names_other(c("chatgpt-user", "gptbot"))
+  } else {
+    rep(FALSE, length(rows))
+  }
+  rows <- rows[inferred]
+  if (length(rows) == 0L) {
+    return(selection)
+  }
+  note <- reader_group_note_v1(if (reader == "claude") "N7" else "N8")
+  selection$group_selection_provenance[rows] <- "inferred"
+  old <- selection$group_note[rows]
+  selection$group_note[rows] <- ifelse(
+    is.na(old), note, paste(old, note, sep = "; ")
+  )
+  selection
+}
+
 # The evidence tiers of agent_preset_behaviors_v1() (the owner's rule on
 # ROBO-kgqlcpjn: each behavior is labeled with the evidence it rests on).
 #
@@ -879,9 +1022,19 @@ agent_preset_behaviors_v1 <- function() {
       )
     ),
     common("chatgpt"),
+    # The halves measured are converters/claude-server.md's robots.txt
+    # sections (2026-10-31, 2026-11-08, 2026-11-16) and the S8 probes
+    # (2026-11-12 to 13); the rest is Google's rule (ROBO-wnctbqcu).
     row(
       "claude", "group_selection", TRUE, "observed", claude,
-      "2026-11-12 to 2026-11-13", "its own group, else `*`"
+      "2026-11-12 to 2026-11-13",
+      paste(
+        "its own group, else `*`: its own group binding and `*` binding in",
+        "a file naming no other crawler are observed, a group naming only",
+        "another crawler not binding it and its own group overriding `*`",
+        "are inferred (AGEN-olwbyctv), and each row's",
+        "`group_selection_provenance` says which"
+      )
     ),
     row(
       "claude", "matcher", TRUE, "observed", ports, "2026-11-26",
@@ -1655,7 +1808,13 @@ engine_policy_table_v1 <- function() {
 #' (not modeled, never guessed); and
 #' `group_selection_provenances`, the values of the results'
 #' `group_selection_provenance`: `documented`, `tester_observed`,
-#' `observed`, `assumed`, `application_choice` and `project_behavior`.
+#' `observed`, `assumed`, `application_choice`, `project_behavior` and,
+#' since schema revision `2026-11-29.1`, `inferred` (a measured token's row
+#' whose deciding case no probe covered; not the `evidence_tiers` value of
+#' that name, which labels a behavior deduced from verdicts). The
+#' `group_selection` table keeps
+#' each measured token's recorded tier: a result row's own tier follows the
+#' case that decided it.
 #'
 #' @return A named list of contract metadata with class
 #'   `robots_engine_contract_v1`.
@@ -1963,6 +2122,24 @@ native_text_as_written <- function(info = l10n_info()) {
     codeset %in% c("US-ASCII", "ANSI_X3.4-1968", "ASCII")
 }
 
+# A URL for a cpp11 extractor boundary, which translates its string to UTF-8
+# (ROBO-eaeawkwc). An unmarked ("unknown") URL is marked UTF-8 when
+# native_text_as_written() holds, so its bytes cross as written, as an
+# unmarked robots.txt body's do (text_body_bytes_v1()); under LC_CTYPE C the
+# translation would otherwise escape each non-ASCII byte as "<xx>". Any other
+# URL is returned unchanged: one marked latin1, or unmarked in an 8-bit native
+# locale, is still converted by the boundary, and one marked "bytes" still
+# raises its translation error there.
+url_native_as_utf8_v1 <- function(url, info = l10n_info()) {
+  url <- as.character(url)
+  if (!native_text_as_written(info)) {
+    return(url)
+  }
+  unmarked <- Encoding(url) == "unknown"
+  Encoding(url[unmarked]) <- "UTF-8"
+  url
+}
+
 matcher_string_v1 <- function(body) {
   decode_matcher_body(body)
 }
@@ -2210,9 +2387,10 @@ http_status_category_v1 <- function(status) {
 # Whether `ruleset` reads a 2xx cut at `max_bytes` despite its `incomplete`
 # evidence (ADR 0001 section 5: the cut is an L0 fact, the ruleset decides
 # what it means). Yandex ignores a file over 500 KB, which robotstxtr reads
-# as 512,000 bytes (ROBO-wjgpdpcv); a cut that stored 512,000 bytes or more
-# holds a file of at least 512,001, over that line, so it goes on to the
-# policy table and the yandex size branch (ROBO-arrtietl).
+# as 512,000 bytes (ROBO-wjgpdpcv); a cut that proves the file over that
+# line (yandex_over_line_v1(): a ceiling cut of 512,000 bytes or more, any
+# other cut only past 512,000) goes on to the policy table and the yandex
+# size branch (ROBO-arrtietl, ROBO-cikvvnrg).
 # Google parses the first 512,000 bytes; a cut that stored at least that
 # many holds the whole window, so it goes on to the policy table and is
 # matched on its complete lines inside the window (ROBO-ptibdnvy). That
@@ -2221,15 +2399,15 @@ http_status_category_v1 <- function(status) {
 # reading resolves allow_all with no matcher, so it needs no backend.
 # A body_too_large row is not cut (`body_truncated` FALSE) and stays
 # incomplete. rfc9309, assumed_rfc9309 and bing keep a cut incomplete, as
-# do yandex and google below 512,000 stored bytes and google with any other
-# backend.
+# do yandex short of its line, google below 512,000 stored bytes and google
+# with any other backend.
 ceiling_cut_readable_v1 <- function(evidence, ruleset,
                                     matcher_backend = NA_character_) {
   if (!isTRUE(evidence$body_truncated)) {
     return(FALSE)
   }
   if (identical(ruleset, "yandex")) {
-    return(evidence$stored_bytes >= 512000L)
+    return(yandex_over_line_v1(evidence))
   }
   if (identical(ruleset, "google") && identical(matcher_backend, "google")) {
     return(evidence$stored_bytes >= 512000L)
@@ -2306,21 +2484,19 @@ resolve_policy_v1 <- function(evidence, ruleset, policy_table,
   # line too; a body of exactly 512,000 bytes not cut reads its rules.
   # Another cut proves the file over the line only when it stored more than
   # 512,000 bytes, so at 512,000 it stays incomplete. A fetch makes only
-  # ceiling cuts (acquire_final_result()).
+  # ceiling cuts (acquire_final_result()). Every cut short of the line has
+  # already returned incomplete_evidence above (ceiling_cut_readable_v1()),
+  # so a cut that reaches here is over it (ROBO-cikvvnrg). That holds
+  # because every producer pairs body_truncated with evidence_status
+  # "incomplete" (source_evidence_status_v1()); hand-built evidence that
+  # marks a cut "usable_body" would skip that gate.
   if (identical(ruleset, "yandex") &&
-        identical(policy$policy_action, "use_rules")) {
-    if (yandex_over_line_v1(evidence)) {
-      return(policy_result_v1(
-        "evaluated", "allow_all", "yandex_file_over_512000_bytes",
-        "documented", "design/engine-profiles.md#policy-matcher-limits"
-      ))
-    }
-    if (isTRUE(evidence$body_truncated)) {
-      return(policy_result_v1(
-        "not_evaluated", NA_character_, "incomplete_evidence",
-        "application_choice", "design/engine-profiles.md#neutral-fetch"
-      ))
-    }
+        identical(policy$policy_action, "use_rules") &&
+        yandex_over_line_v1(evidence)) {
+    return(policy_result_v1(
+      "evaluated", "allow_all", "yandex_file_over_512000_bytes",
+      "documented", "design/engine-profiles.md#policy-matcher-limits"
+    ))
   }
   policy
 }
@@ -3050,6 +3226,14 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
   # Fail closed: no row may carry a matcher_status outside the published
   # engine-aware/v2 vocabulary, regardless of backend (BI-V2-SCHEMA).
   matcher_status <- validate_matcher_status_v2(matcher_status)
+  # The measured token's tier follows the case that decided its row
+  # (ROBO-wnctbqcu): Google's parse of the body the matcher read, its
+  # `group_token` and its decision.
+  selection <- reader_deciding_case_v1(
+    selection, agent, product_token, matcher_rows,
+    url_decision, group_token, readable_bodies[matcher_sources],
+    matcher_sources
+  )
   # Fail closed in the same way on the group selection tier (ROBO-bqfdoimn).
   selection$group_selection_provenance <-
     validate_group_selection_provenance_v1(
@@ -3116,7 +3300,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     # (reader or backend, token) pair is assigned, with its evidence tier,
     # its source and the notes that apply (ROBO-bqfdoimn,
     # design/reader-token-model.md section 4.1); NA on an input-invalid row
-    # and on every rfc9309 row. What was actually used is `group_token`.
+    # and on every rfc9309 row. What was actually used is `group_token`; a
+    # measured token's tier follows its deciding case (ROBO-wnctbqcu).
     reader = rep(if (is.null(reader)) NA_character_ else reader, n),
     group_selection = selection$group_selection,
     group_selection_provenance = selection$group_selection_provenance,
@@ -3351,7 +3536,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `"exact_else_parent_else_wildcard"`); `group_selection_provenance`, one
 #' of `robots_engine_contract_v1()$readers$group_selection_provenances`
 #' (`documented`, `tester_observed`, `observed`, `assumed`,
-#' `application_choice`, `project_behavior`); `group_selection_source`;
+#' `application_choice`, `project_behavior`, and since schema revision
+#' `2026-11-29.1` `inferred`); `group_selection_source`;
 #' and `group_note`, the notes that apply, joined by `"; "`. The three
 #' selection columns and `group_note` are `NA` on an input-invalid row and
 #' on every `rfc9309` row, which has no matcher. A token Google's crawler
@@ -3364,7 +3550,19 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' the `bing` backend and a token starting with `yandex` on the `yandex`
 #' backend carry a note on the
 #' vendor tier this mode does not model. `group_token` keeps its meaning,
-#' the group that decided.
+#' the group that decided. Since schema revision `2026-11-29.1`, a
+#' ChatGPT-User row under `"chatgpt"` or a Claude-User row under `"claude"`
+#' that the matcher decided carries the tier of the case that decided it,
+#' read from Google's parse of the body: `observed` where agent-view's
+#' probes covered that case, and `inferred` (Google's rule, with a note
+#' saying what was measured) for Claude-User's own group allowing beside a
+#' `*` group of its own (a `*` stacked in Claude-User's group does not
+#' count), `*` deciding beside a group naming another token, and
+#' ChatGPT-User with no `OAI-SearchBot` group beside a group naming a token
+#' other than ChatGPT-User or GPTBot. Every other row keeps its pair's tier.
+#' This `inferred` is not the `inferred` `evidence_tier` of the `behaviors`
+#' table: that one labels a behavior deduced from verdicts, this one a row
+#' whose deciding case no probe covered.
 #'
 #' The `"chatgpt"` and `"claude"` readers are the presets of schema
 #' revisions `2026-11-28.1` and `2026-11-28.2` (`"chatgpt_user"` and
@@ -3482,10 +3680,11 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'
 #' @param robots_txt The robots.txt body: a raw vector of its bytes, or a
 #'   single, non-missing character value. A raw vector is used byte for byte,
-#'   NUL bytes included, so each parser reads it as it reads the same bytes
-#'   fetched: the Google parser ends a line at its first NUL, and the Bing and
-#'   Yandex parsers read a NUL as an ordinary byte. (The ruleset still treats
-#'   any supplied body as a usable file.) A character value cannot
+#'   NUL bytes included, so each backend reads it as it reads the same bytes
+#'   fetched: the Google backend ends a line at its first NUL, and the
+#'   package's Bing and Yandex matchers read a NUL as an ordinary byte.
+#'   (The ruleset still treats any supplied body as a usable file.) A
+#'   character value cannot
 #'   hold a NUL. A body marked UTF-8 is used as written. An unmarked body
 #'   (as `rawToChar()` gives) is taken as UTF-8 bytes as written when the
 #'   session's native encoding is UTF-8 or ASCII (the C locale), and converted

@@ -106,12 +106,13 @@ A line holds bytes that are not well-formed UTF-8 before the line's
 first \code{#}. A NUL byte counts as a character of its own, so a
 NUL inside a multi-byte sequence breaks it. When every bad byte lies
 after the line's first NUL, the message says Google's matcher never
-reads them while Bing and Yandex do. \cr
+reads them while the package's Bing and Yandex matchers do. \cr
 \code{invalid_utf8_comment} \tab warning \tab
 A line's bytes that are not well-formed UTF-8 all sit in its comment,
 after the first \code{#}; no rule changes. A \code{#} after a NUL
-counts: Bing and Yandex read past the NUL, and Google's matcher reads
-nothing after it, which the message then says. \cr
+counts: the package's Bing and Yandex matchers read past the NUL, and
+Google's matcher reads nothing after it, which the message then
+says. \cr
 \code{malformed_line} \tab error \tab
 An active line is not a key-value directive. \cr
 \code{line_too_long} \tab error \tab
@@ -189,11 +190,12 @@ as \code{Googlebot}); or the value is led by \code{*} (below).
 Otherwise info: a version suffix
 (\code{Googlebot/2.1}) or a trailing \code{*}, as the token read is
 the crawler the value names, and any other token, as Google's
-crawlers do not go by it (said only for a value that is ASCII
-or holds no Google token's name, even split by bytes Google does
-not read or spelled with a look-alike letter, so not for
-\code{Googlebot} after or holding U+2028 or a Latin-1 byte, or with
-a Cyrillic o). The Bing and Yandex
+crawlers do not go by it (said only for a value that holds no
+Google token's name, even split by bytes Google does not read or
+spelled with a look-alike letter, so not for \code{"Googlebot"} or
+for \code{Googlebot} after or holding U+2028 or a Latin-1 byte, or
+with a Cyrillic o, and not for a value Google reads no token from
+that holds a \code{*}, such as \code{"*"}). The Bing and Yandex
 matchers do not cut the value. A value that is valid UTF-8 and holds
 a look-alike character, from a closed list of common ones (Unicode
 hyphens and dashes such as U+2011, U+2212 and U+FF0D, U+FF3F
@@ -224,13 +226,23 @@ Google does not read here (\code{<U+200B>Googlebot}) is a warning,
 and in place of the effect sentence the row says, on condition, that
 Google's crawler of that token does not get the group through the
 line, or, when another line of the group can still reach it, only
-that Google does not read the line so. A cut value led by \code{*}
+that Google does not read the line so: a line naming its parent
+token reaches it only when no other group names the token itself.
+In a group that also has \code{User-agent: *}, the fallback
+sentence excepts Google's crawlers that ignore \code{*} and that no
+line of the group reads. A cut value led by \code{*}
 once ASCII blanks and non-ASCII bytes before it are set aside, such
 as \code{*bot}, a \code{*} padded or followed by such a character,
 or a \code{*} after U+00AD or a Latin-1 A0 byte, is not read as
 \code{User-agent: *}: the row says so, and that on Google no
 crawler, Google's included, gets the group through the line, in
-place of the fallback and effect sentences. It is a warning, but
+place of the fallback and effect sentences, and, when another line
+of the group is \code{User-agent: *}, that the group still reaches
+every crawler no other group names by its token or its parent's,
+with the same exception, or else what a crawler no group names by its
+token or its parent's gets, excepting from the other
+\code{User-agent: *} group Google's crawlers that ignore \code{*} and
+that no group names. It is a warning, but
 info when another line of the group is \code{User-agent: *} and the
 value is valid UTF-8 holding no character this row names
 (\code{*bot}).
@@ -259,7 +271,11 @@ column and states Google's reading only: the text from the key on is
 part of the value, so its directive is lost; on a User-agent line, the
 token Google's matcher reads, as \code{user_agent_cut} would say
 (and that a Google crawler the value did not mean follows the
-group), which group a crawler going by the text before the key gets, and,
+group), which group a crawler going by the text before the key gets
+(a group naming its parent token counts; in a group that also has
+\code{User-agent: *}, with the exception \code{user_agent_cut} gives
+for Google's crawlers that ignore \code{*}; and no rules for such a
+crawler unless a group names it), and,
 when the next User-agent line joins the group, whose rules then apply
 to this line's agent; then that Bing and Yandex may read the line
 differently. \code{user_agent_repeated_group} and
@@ -289,19 +305,19 @@ the text after the NUL is ignored. \cr
 A pattern not led by \code{/} or \code{*}; it never matches. A full
 \code{http} or \code{https} URL gets a message naming the path and
 query to write instead; under \code{\link[=robots_validate_url]{robots_validate_url()}} it also says
-when the URL's origin differs from the robots.txt origin, only when
-the URL's host is ASCII. \cr
+when the URL's origin differs from the robots.txt origin, naming a
+non-ASCII host by its A-label (punycode). \cr
 \code{rule_cut_by_comment} \tab warning \tab
 A \code{#} with no space or tab before it starts a comment inside an
 Allow or Disallow value, cutting the rule at the \code{#}. A vertical
 tab or form feed before the \code{#} still counts as no space. \cr
 \code{rule_cut_by_nul} \tab warning \tab
 A NUL byte inside an Allow or Disallow value: Google's matcher ends
-the line at its first NUL, so the rule is cut there, while Bing and
-Yandex read the NUL as a byte of the rule, even one at the value's
-end. A NUL in a comment, which every engine ignores, right after the
-colon (\code{empty_rule_value}) or past the line buffer is not
-reported. \cr
+the line at its first NUL, so the rule is cut there, while the
+package's Bing and Yandex matchers read the NUL as a byte of the rule,
+even one at the value's end. A NUL in a comment, which every engine
+ignores, right after the colon (\code{empty_rule_value}) or past the
+line buffer is not reported. \cr
 \code{rule_inner_dollar} \tab warning \tab
 A \code{$} before a pattern's end; it matches a literal \code{$}. \cr
 \code{rule_inner_whitespace} \tab warning \tab
@@ -314,7 +330,8 @@ URL parsers remove dot segments before requesting (RFC 3986 section
 5.2.4), so the rule may never match; the v1 evaluators' default
 \code{url_normalization = "rfc3986"} removes the segment from the URL
 too (ADR 0002). Not checked past a \code{?} or a \code{*}; an escaped
-\code{\%2E} is not a dot here. One per rule line. \cr
+\code{\%2E} is not a dot here; \code{rule_escaped_unreserved} notes a
+whole escaped segment instead. One per rule line. \cr
 \code{rule_control_character} \tab warning \tab
 A pattern holds an ASCII control byte, 0x01 to 0x08 or 0x0E to 0x1F.
 RFC 9309 section 2.2 excludes it from a path pattern and RFC 3986 bars
@@ -323,17 +340,32 @@ matcher, which compares the pattern as written, matches no URL they
 send. NUL, tab, VT and FF have their own codes; DEL (0x7F) is allowed
 and gets none. One per rule line; a byte the parser never reads, such
 as one after a NUL or in a comment, is not reported. \cr
+\code{rule_unencoded_character} \tab warning \tab
+A pattern holds a raw \code{\{}, \code{|} or \code{\}}. RFC 3986 bars
+them from a URI, so a client that encodes one sends \code{\%7B},
+\code{\%7C} or \code{\%7D}, which the matchers do not match: the
+package's Google, Bing and Yandex matchers compare the rule as written,
+so it matches only a URL that carries the raw character. One per rule
+line, naming each byte with its escape. A value shaped like an unfilled
+\code{\{\{name\}\}} or \code{*|NAME|*} placeholder says so, naming the
+first one. A value written as a full URL gets its
+\code{rule_missing_leading_slash} row alone, which says it matches no
+URL. \cr
 \code{rule_escaped_unreserved} \tab warning \tab
 A pattern percent-escapes an unreserved character, such as \code{\%7E}
 for \code{~}. Google matches only the escape, never the character,
-though RFC 9309 section 2.2.2 decodes it. One per rule line. \cr
+though RFC 9309 section 2.2.2 decodes it. An escaped \code{\%2E} that is
+a whole path segment, bounded as \code{rule_dot_segment} bounds a
+literal dot, also gets a sentence on the URL parsers that remove it.
+One per rule line. \cr
 \code{rule_invalid_percent_escape} \tab warning \tab
 A pattern holds a \code{\%} that starts no two-hex-digit escape. The
 package's Google, Bing and Yandex matchers compare it as written, and
 a URL writes a literal \code{\%} as \code{\%25}, so the rule matches
 only URLs that carry the raw \code{\%}. A value holding a
-\code{\%name\%} placeholder, read as written in the file, gets that
-message with the placeholder named, whatever the hex digits: Google
+\code{\%name\%} or \code{[\% name \%]} placeholder, read as written in
+the file, gets that message with the placeholder named, whatever the
+hex digits: Google
 and Bing upper-case a name led by an escape, so \code{\%date\%} matches
 \code{\%DAte\%} there and \code{\%date\%} on Yandex. A name of only
 two hex digits, as in \code{\%A9\%}, is an escape and no placeholder. A
@@ -342,11 +374,11 @@ before a \code{*} matches any escape it begins, which may be meant,
 and gets its own message; the matchers compare the digit's case, so a
 lower-case digit matches only lower-case escapes, which RFC 3986
 section 2.1 advises against. When a NUL cuts the value, the message
-says that Google ends the rule there while Bing and Yandex read the
-NUL as a byte of the rule. One per rule line, naming up to ten
-\code{\%} with the two bytes after each, quoted as written in the
-file; a control or non-ASCII byte, or a single quote, is shown by its
-hex code. \cr
+says that Google ends the rule there while the package's Bing and
+Yandex matchers read the NUL as a byte of the rule. One per rule line,
+naming up to ten \code{\%} with the two bytes after each, quoted as
+written in the file; a control or non-ASCII byte, or a single quote,
+is shown by its hex code. \cr
 \code{rule_lowercase_escape} \tab warning \tab
 A pattern holds a lower-case percent-escape, such as \code{\%3c}.
 Google upper-cases the escape in a pattern but not in the URL, so a URL
@@ -450,7 +482,8 @@ rules reach them too. \cr
 A User-agent line joins the open group across a directive such as
 Sitemap or Crawl-delay, so that group's rules also reach the agents
 before it; the message names those agents, the rule lines, a full
-block, and where Bing (and, where tested, Yandex) ends the group.
+block, and where Bing and Yandex end the group, or that their reading
+of a line is untested.
 Anchored on the joined line. \cr
 \code{user_agent_joined_across_blank} \tab info \tab
 A User-agent line shares a group with the agents before it across
@@ -626,7 +659,9 @@ read only the first ones, in line order. The message gives the counts
 found, checked and skipped and names the earliest skipped rule; the
 skipped ones may have the same problem. At most one row per check,
 for the whole file (no line); each row's message says which check
-stopped by saying what that check looks for. \cr
+stopped by saying what that check looks for, and ends by naming
+\code{\link[=robots_validate_full]{robots_validate_full()}}, which
+checks them all. \cr
 \code{missing_user_agent} \tab error \tab
 Allow or Disallow rules exist but no line names a non-empty
 User-agent. \cr
@@ -775,9 +810,11 @@ starts with \code{allow}, \code{disallow} or \code{user-agent}, ignoring ASCII c
 crawlers, and \verb{User-agents: *} heads a group as \verb{User-agent: *} does
 (ROBO-lgoehhhq). RFC 9309's grammar (section 2.2) has only \code{user-agent},
 \code{allow} and \code{disallow} records, leaving other records to the crawler
-(section 2.2.4). The message names the key as written, states Google's
-reading of it and says that Bing and Yandex may read the line
-differently; for a Disallow key it points to a separate
+(section 2.2.4). The message names the key as written, shortened past 64
+bytes, states Google's reading of it, names a look-alike, invisible or space
+character in the key by code point and byte of the key (ROBO-xcmvvlkr) and
+says that Bing and Yandex may
+read the line differently; for a Disallow key it points to a separate
 \verb{User-agent: __usage_ai-training} group, not stacked under another
 User-agent line, as the AI-training opt-out.
 An accepted typo such as \code{Dissallow} or \code{Useragents} is reported as
@@ -846,14 +883,25 @@ from ASCII case, and a \verb{User-agent: *} group never applies to it, so the
 token is never reported as \code{wildcard_rules_not_inherited}, nor is a value
 Google's matcher reads as the token (\verb{__usage_ai-training/1.0}). A near
 miss is a value whose leading run of letters, \verb{_} and \code{-}, with the \verb{_}
-and \code{-} removed, is \code{usageaitraining} in any case. The Google and Yandex
-parsers join User-agent lines that no Allow or Disallow line separates
-into one group; the Bing parser joins them only across blank and comment
-lines and ends the group at any other directive
+and \code{-} removed, is \code{usageaitraining} in any case. Google's parser joins
+User-agent lines that no Allow or Disallow line separates into one group;
+the Bing parser joins them across blank and comment lines and ends the
+group at a \code{Sitemap}, \code{Crawl-delay} or unknown field line (a Google
+\code{User-agent} typo among them), and the Yandex parser joins only
+consecutive User-agent lines, ending the group at a blank or comment line
+or one with a colon that is not \code{User-agent} to it, such as a typo
 (\code{design/engine-disagreements.md} classes 1 and 1b). So a training
 opt-out after a \code{*} group that holds no rule can become a Disallow for
 every crawler, and \code{ai_training_token_stacked} says so, naming which
-parsers join the lines. Another policy token or crawler a directive line
+parsers join the lines and the line where Yandex ends the group. A line
+of a kind the Yandex tester was not seen on, such as one with no colon,
+is named as untested on Yandex instead, and one the package's Bing
+matcher reads as malformed (no colon, an empty name, or a name outside
+ASCII, a byte-order mark leading line 1 among them;
+\code{design/robotstxtbing-v2-spec.md} section 9.2) as untested on Bing. A
+User-agent line Bing or Yandex does not read as one is said to be so.
+Another
+policy token or crawler a directive line
 separates from the token is reported too. Blank and comment lines
 separate nothing, and the draft lets a group mix tokens, so consecutive
 or comment-headed User-agent lines that name crawlers stay silent. A
@@ -875,20 +923,46 @@ Consecutive User-agent lines are the deliberate way to share rules and stay
 silent. A break between two User-agent lines of one group is reported on
 the later line: a warning when a directive (\code{Sitemap}, \code{Crawl-delay},
 \code{Host}, \code{Clean-param}, \code{Content-Signal} or any unknown field) lies between,
-since Bing ends the group at the directive (\code{design/engine-disagreements.md}
-class 1); an info when only blank or comment lines do, which Google and Bing
-join and Yandex's tester splits; it names only the agents since the last
-directive, since Bing ended the group of any agent before it. Yandex is
-named only for a blank, comment or \code{Crawl-delay} line, the lines its
-tester was seen to end a group at; its reading of a Sitemap or unknown
-field is untested. A policy-token line is
+since the package's Bing matcher ends the group at any field with a
+colon and an ASCII name but User-agent, Allow and Disallow, a
+\code{User-agent} typo among them (\code{design/engine-disagreements.md} class 1; a
+line it reads as malformed, with no colon, an empty name or a name outside
+ASCII, is named as untested on Bing instead, and a crawler on a line Bing
+or Yandex does not read as User-agent gets nothing there, while one
+whose break is followed by no line it reads as User-agent before the
+rules still gets them); an info when only blank or comment lines do,
+which Google and Bing join and Yandex's tester splits, counted from the
+last line the package's Bing matcher reads as anything but User-agent,
+blank or comment; it names only the agents since the last
+directive, where Bing ends the group if it reads the line, and whose
+warning names the agents before it. Both name
+the line where Yandex ends the group: the first blank, comment or
+directive line between, as its tester shows for blank, comment,
+\code{Crawl-delay}, \code{Sitemap}, \code{Host}, \code{Clean-param} and unknown lines. A
+line of another kind, such as a directive with no colon, is named as
+untested on Yandex instead. A
+policy-token line is
 left to \code{ai_training_token_stacked} and is never named as an earlier agent;
 a line naming no crawler, a line whose only earlier agents share its name
 and a group with no rule or only empty ones draw nothing, and the info is
 left out when a directive follows later in the run. For agents not meant
 to get the rules, the message suggests an empty \verb{Disallow:} ending their
-group; moving a Sitemap out of the run is offered only to agents meant to
-share them, since it makes the User-agent lines adjacent. Each message
+group, or deleting a lone \verb{User-agent: *} line that only holds a
+file-level line (a named crawler's line is not offered: deleting it would
+leave the crawler to a \verb{User-agent: *} group). The empty \verb{Disallow:} is
+not offered when an earlier agent is also named on another User-agent
+line (for \code{*}, another \verb{User-agent: *} line), in any group, since Yandex
+reads it as lifting any block that line brings
+(\code{empty_disallow_with_full_block}). Moving a Sitemap out of the
+run is offered only to agents meant to
+share them, since it makes the User-agent lines adjacent, and only when
+no other line left in the group, from its first line to its first rule,
+still ends it on Bing or is untested there; it names Yandex as reading
+one group only when no blank, comment or other line left does so there.
+What Bing and Yandex give is read from the last line naming each earlier
+agent, so an agent an earlier break cuts off is said to get nothing from
+that engine, and agents counted but not named get no engine claim unless
+all of them read alike. Each message
 names at most five earlier agents and three directive lines, and counts
 the rest. An agent whose value Google's matcher cuts (\verb{Foo Bar}, read as
 \code{Foo}) is named as written, and the message adds a sentence pointing to
@@ -943,9 +1017,9 @@ value. Any other spelling Google's parser accepts (a typo, a longer key
 such as \verb{User-agent foo} or \verb{Disallow foo}, a blank before the colon, a
 missing colon, an empty User-agent value, a control byte other than tab
 outside a comment) leaves the group out, since
-Bing or Yandex may read it otherwise; so does a \code{Crawl-delay},
-\code{Clean-param}, \code{Host} or unknown line (Yandex ends a group at
-\code{Crawl-delay}). The suggestion is also withheld for a \code{*} group, a
+the package's Bing or Yandex backend may read it otherwise; so does a
+\code{Crawl-delay}, \code{Clean-param}, \code{Host} or unknown line (Yandex ends a
+stacked group at each). The suggestion is also withheld for a \code{*} group, a
 policy-token or token-less User-agent line, a line a
 \verb{user_agent_joined_*} or \code{user_agent_cut} row reports, a line a NUL
 cuts, a line past the parser's buffer, and a User-agent line on line 1
@@ -957,9 +1031,11 @@ stacked group (five of each, then a count). A byte outside printable
 ASCII is shown as an escape, and a name or rule over 64 bytes is
 shortened, so the stacked group in the message is a guide, not a
 byte-exact copy. The check is skipped for a body cut at \code{max_bytes}, a
-body with a lone CR (a CR not directly before an LF: Bing and Yandex end
-a line at LF only), and a body over 512,000 bytes (Yandex allows
-everything in a larger file, and Google reads only its first 512,000).
+body with a lone CR (a CR not directly before an LF: the package's Bing
+and Yandex backends end a line at LF only, though both engines end one at
+CR), and a body over 512,000 bytes (the package's \code{yandex} ruleset reads
+a fetched file over 512,000 bytes as allow-all, where Yandex documents
+500 KB, and Google reads only its first 512,000).
 
 For \code{disallow_tied_by_allow}, an Allow and a Disallow with the same
 pattern match the same paths with the same priority, and Allow wins the
@@ -1026,8 +1102,9 @@ written \code{&} when a \code{*} stands right before that \verb{?} (\verb{/*?pag
 text before it (\verb{/search&page=} misses \verb{/search?a=1&page=1} on all three
 matchers), so it is no twin and the row stays. Nor is a rule that gets
 \code{rule_cut_by_nul}: the NUL cuts it on Google's reading only, and the
-rule Bing and Yandex read still misses the URL. The message says only
-what the rule may miss, with its example, and suggests no rewrite.
+rule the package's Bing and Yandex matchers read still misses the URL.
+The message says only what the rule may miss, with its example, and
+suggests no rewrite.
 Groups merge here on the whole User-agent value, folded to ASCII lower
 case, so a twin only Google's cut merge supplies keeps the row, and \code{*}
 and named crawlers are kept apart. A group no crawler reads, as under an
@@ -1091,7 +1168,8 @@ same decisions and deciding lines. A body cut at \code{max_bytes} gets
 their candidates in line order within a fixed amount of work, linear in
 the file's rules and candidates; when a check stops before the last one,
 one \code{rule_check_stopped} row says how many it found, checked and
-skipped, and names the earliest skipped rule. A
+skipped, names the earliest skipped rule, and names
+\code{\link[=robots_validate_full]{robots_validate_full()}}, which runs every such check with no limit. A
 \verb{User-agent: __usage_ai-training} group gets neither: it states a training
 preference, not crawl access.
 
@@ -1249,7 +1327,11 @@ cut at \code{max_bytes} is not checked, and a
 \verb{User-agent: __usage_ai-training} group gets no row.
 
 On a document holding a NUL byte, \code{wildcard_rules_not_inherited},
+\code{wildcard_disallows_not_inherited}, \code{allow_reopens_wildcard_disallow},
 \code{disallow_tied_by_allow}, \code{duplicate_rule},
+\code{user_agent_joined_across_directive}, \code{user_agent_joined_across_blank},
+\code{user_agent_repeated_group}, \code{user_agent_duplicate_in_group},
+\code{empty_disallow_with_full_block},
 \code{rule_query_parameter_position}, \code{rule_query_crawl_not_index},
 \code{rule_slash_pair}, \code{rule_slash_split},
 \code{rule_end_anchor_query}, \code{rule_query_parameter_valueless},
@@ -1257,9 +1339,8 @@ On a document holding a NUL byte, \code{wildcard_rules_not_inherited},
 \code{rule_prefix_sibling},
 \code{user_agent_groups_same_rules} and the AI-training codes follow Google's
 reading: the parser and Google's matcher end a line at its
-first NUL, while the Bing and Yandex matchers read the NUL as an ordinary
-byte, so each such message says it is Google's reading, unless every NUL
-sits in a comment. \code{user_agent_cut} runs too; its message already names
+first NUL, so each such message says it is Google's reading, unless every
+NUL sits in a comment. \code{user_agent_cut} runs too; its message already names
 Google's matcher.
 
 The validator adds three info codes for text that may have

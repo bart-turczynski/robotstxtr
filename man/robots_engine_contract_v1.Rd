@@ -55,7 +55,13 @@ a probe matrix), \code{inferred} (deduced from verdicts) and \code{unmeasured}
 (not modeled, never guessed); and
 \code{group_selection_provenances}, the values of the results'
 \code{group_selection_provenance}: \code{documented}, \code{tester_observed},
-\code{observed}, \code{assumed}, \code{application_choice} and \code{project_behavior}.
+\code{observed}, \code{assumed}, \code{application_choice}, \code{project_behavior} and,
+since schema revision \code{2026-11-29.1}, \code{inferred} (a measured token's row
+whose deciding case no probe covered; not the \code{evidence_tiers} value of
+that name, which labels a behavior deduced from verdicts). The
+\code{group_selection} table keeps
+each measured token's recorded tier: a result row's own tier follows the
+case that decided it.
 }
 \examples{
 # A plain offline accessor: it opens no socket and matches nothing.
