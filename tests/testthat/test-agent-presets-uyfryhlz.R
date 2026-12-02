@@ -559,7 +559,7 @@ test_that("every preset behavior carries a tier and a source", {
   expect_identical(pick("claude", "shared_copy")$evidence_tier,
                    "inferred")
   expect_identical(pick("chatgpt", "group_binding")$measured,
-                   "2026-11-13 to 2026-11-16")
+                   "2026-11-13 to 2026-11-16 and 2026-12-02")
   expect_identical(pick("claude", "body_limit")$measured, "2026-11-12")
   # Claude's group selection is dated by its claude-blocklist.md probes
   # (2026-11-12 to 13) and says which half is inferred (ROBO-wnctbqcu).

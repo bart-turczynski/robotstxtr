@@ -169,7 +169,8 @@ generic mode does not model, and N4 says the Bing tier is contradicted
 on the matcher token `OAI-SearchBot`, so its own group, `*` and GPTBot
 never bind it. Tier `observed`, from agent-view-research converters/openai.md,
 "ChatGPT-User obeys a robots.txt group naming OAI-SearchBot": first seen
-2026-11-13, verified 2026-11-15 to 16 (AGEN-anxylhbt). This is a
+2026-11-13, verified 2026-11-15 to 16 (AGEN-anxylhbt), re-probed on fresh
+hosts 2026-12-02 (ROBO-kmhnnvuf). This is a
 **redirect**: the group used is not the token's own. It MUST be reported
 as one (4.3, note N1). Since 2026-11-29 a ChatGPT-User row decided with no
 OAI-SearchBot group, in a file naming a token other than ChatGPT-User or
@@ -873,7 +874,7 @@ and Date the exact `readers$group_selection$measured` value (section 6).
 | bing × adidxbot | `exact_only` | `tester_observed` | S4 | the same manifest, profile `adidxbot-2026-07-23.1`; 28 of 57 cells; the date is the evidence cutoff | 2026-07-23 |
 | yandex × Yandex | `exact_else_wildcard` | `tester_observed` | S5 | profile `yandex-0.1.0`; conformance corpus, 119 of 140 cases (design/yandex-integration-release-audit.md §3); Yandex's user-agent page documents the tier; the row becomes the YandexBot/3.0 prefix rule with ROBO-hegmdbon (tester 2026-11-19) | 2026-07-17 |
 | yandex × YandexAdditionalBot | `exact_only` | `tester_observed` | S5 | the same profile; 21 of 140 cases | 2026-07-17 |
-| chatgpt × ChatGPT-User → OAI-SearchBot | `exact_only` on `OAI-SearchBot` (a redirect) | `observed`; a result row's own tier is its deciding case's (section 10) | S7 | converters/openai.md, AGEN-anxylhbt: an OAI-SearchBot group binds, alone, stacked with ChatGPT-User or beside a stricter `*`; a ChatGPT-User, GPTBot or `*` group alone does not. A group naming any other token is untested | 2026-11-13 to 2026-11-16 |
+| chatgpt × ChatGPT-User → OAI-SearchBot | `exact_only` on `OAI-SearchBot` (a redirect) | `observed`; a result row's own tier is its deciding case's (section 10) | S7 | converters/openai.md, AGEN-anxylhbt: an OAI-SearchBot group binds, alone, stacked with ChatGPT-User or beside a stricter `*`; a ChatGPT-User, GPTBot or `*` group alone does not; the `*` and OAI-SearchBot cases held again on fresh hosts 2026-12-02 (ROBO-kmhnnvuf). A group naming any other token is untested | 2026-11-13 to 2026-11-16 and 2026-12-02 |
 | claude × Claude-User | `exact_else_wildcard` | `observed`; a result row's own tier is its deciding case's (section 10) | S8 | claude-blocklist.md; engine-profiles.md §5i; converters/claude-server.md "robots.txt": its own group binds (2026-10-31; 2026-11-08 on the `cl-rb2` paths its own group disallowed, in a file whose `*` group disallowed other paths), `*` binds in a file naming no group (2026-11-16). Its own group over `*`, and a group naming only another crawler, are untested (AGEN-olwbyctv) | 2026-11-12 to 13 |
 | claude × ClaudeBot | `exact_else_wildcard` | `assumed` | S9 | maintainer decision B, 2026-11-28; divergence: claude-blocklist.md "How ClaudeBot reads robots.txt", AGEN-sutozgdb, the crawl of that date | 2026-11-22 |
 

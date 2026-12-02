@@ -1690,7 +1690,7 @@ test_that("`readers$group_selection` holds the 24 rows of section 7", {
     expect_identical(
       recorded$measured,
       c(rep("2026-11-09", 11L), rep("2026-07-23", 2L),
-        rep("2026-07-17", 2L), "2026-11-13 to 2026-11-16",
+        rep("2026-07-17", 2L), "2026-11-13 to 2026-11-16 and 2026-12-02",
         "2026-11-12 to 2026-11-13", "2026-11-22")
     )
     chatgpt <- recorded[recorded$reader == "chatgpt", ]
