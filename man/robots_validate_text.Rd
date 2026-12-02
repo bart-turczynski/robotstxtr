@@ -62,10 +62,10 @@ Every \code{code} the validator emits, by the order a document is read. The
 checks describe the Google-compatible parser; the package's Bing and Yandex
 matchers agree on both pattern effects (a pattern not led by \code{/} or \code{*}
 never matches, and \code{$} anchors only as the last character). The sitemap
-checks are syntax-only: no sitemap is fetched, which is the \code{sitemapr}
-package's job. \code{body_truncated} and the codes starting \code{acquisition_} or
-\code{redirect_} come only from \code{\link[=robots_validate_url]{robots_validate_url()}}; a \code{redirect_} row
-follows the body's own rows.
+checks read the value and its host only: no sitemap is fetched, which is
+the \code{sitemapr} package's job. \code{body_truncated}, \code{sitemap_cross_site} and
+the codes starting \code{acquisition_} or \code{redirect_} come only from
+\code{\link[=robots_validate_url]{robots_validate_url()}}; a \code{redirect_} row follows the body's own rows.
 
 \tabular{lll}{
 \strong{Code} \tab \strong{Severity} \tab \strong{Meaning} \cr
@@ -426,6 +426,23 @@ A Sitemap line with an empty value. \cr
 A Sitemap value that is not a valid absolute URL. \cr
 \code{unsupported_sitemap_scheme} \tab warning \tab
 A Sitemap scheme other than \code{http}, \code{https} or \code{ftp}. \cr
+\code{sitemap_internal_host} \tab warning \tab
+A valid Sitemap URL whose host the public cannot reach, probably an
+internal URL left in the file: a single-label host (not an IPv6
+literal), \code{localhost} or a name under it, or an IPv4 literal of
+four decimal octets, any address, public ones included. Read on the
+host case-folded, its root dot dropped; names under \code{.internal}
+or \code{.local} are not flagged. A port alone never raises it; the
+message names an internal host's port. \cr
+\code{sitemap_cross_site} \tab info \tab
+A valid Sitemap URL on another registrable domain than the robots.txt
+URL as requested (the Public Suffix List, as for
+\code{redirect_cross_site}); another host of the same site, the scheme
+and the port are not compared. Hosting a sitemap elsewhere is
+allowed, but Google documents that a robots.txt reference lets it
+list only the referring site's URLs. Only from
+\code{\link[=robots_validate_url]{robots_validate_url()}}: supplied text has no robots.txt URL. Not on a
+line that has \code{sitemap_internal_host}. \cr
 \code{wildcard_disallows_not_inherited} \tab warning or info \tab
 A named User-agent group lacks \code{User-agent: *} Disallows that
 block a path its own rules allow, so its crawlers may crawl it: the

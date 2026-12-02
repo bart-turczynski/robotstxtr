@@ -36,7 +36,7 @@ qj_edges <- function() {
 }
 
 qj_sitemap_codes <- c("invalid_sitemap_url", "unsupported_sitemap_scheme",
-                      "empty_sitemap_value")
+                      "empty_sitemap_value", "sitemap_internal_host")
 
 # A group, a rule and a Sitemap line without its colon (so line 3 holds two
 # rows), then one Sitemap line per value: line 3 + k for values[[k]].
@@ -83,7 +83,8 @@ test_that("the Sitemap rows of the edge body are pinned", {
     c("nul_byte@26", "nul_byte@31", "invalid_utf8@25", "invalid_utf8@32",
       "accepted_missing_colon@3", "invalid_sitemap_url@3",
       "invalid_sitemap_url@9", "invalid_sitemap_url@10",
-      "invalid_sitemap_url@15", "invalid_sitemap_url@16",
+      "sitemap_internal_host@12", "invalid_sitemap_url@15",
+      "invalid_sitemap_url@16",
       "invalid_sitemap_url@18", "invalid_sitemap_url@19",
       "invalid_sitemap_url@20", "invalid_sitemap_url@21",
       "unsupported_sitemap_scheme@22", "unsupported_sitemap_scheme@23",
@@ -94,12 +95,14 @@ test_that("the Sitemap rows of the edge body are pinned", {
       "invalid_sitemap_url@36", "invalid_sitemap_url@37",
       "invalid_sitemap_url@38", "invalid_sitemap_url@39",
       "invalid_sitemap_url@41", "invalid_sitemap_url@42",
-      "invalid_sitemap_url@47", "invalid_sitemap_url@48",
+      "sitemap_internal_host@45", "invalid_sitemap_url@47",
+      "invalid_sitemap_url@48",
       "rule_slash_split@1")
   )
-  # The digest moved with ROBO-xvbrlqln's Google-only NUL sentence.
+  # The digest moved with ROBO-xvbrlqln's Google-only NUL sentence, then
+  # with the sitemap_internal_host rows of http://10.0.0.1 (ROBO-wcsehuey).
   expect_identical(seam_digest(d, qj_frame_extra(d)),
-                   "64f71b058d5e0286438d36ebf6cd1b50")
+                   "f26ec0c3d700e33423c873a3771619ad")
 })
 
 test_that("each value keeps its own row in any order and with repeats", {
