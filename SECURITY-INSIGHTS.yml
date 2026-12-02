@@ -105,7 +105,7 @@ repository:
           `osv-audit` job on the weekly deep-check schedule, every RELEASE=1
           pipeline and v* tags; the T2 check legs, which run with
           NOT_CRAN=true, run it too. The local pre-push gate excludes it.
-      - name: oysteR (Sonatype OSS Index)
+      - name: Sonatype Guide (OSS Index API)
         type: SCA
         rulesets:
           - default
@@ -116,8 +116,11 @@ repository:
         results: {}
         comment: |
           Audit of the declared hard dependencies (Depends + Imports) against
-          the Sonatype OSS Index, with allow-listed advisories carrying a written
-          reason and a review date. Runs as fleet-ci's `security-audit` job on
+          Sonatype Guide's OSS Index compatibility endpoint, through the small
+          client in tests/testthat/helper-guide.R (SEOR-xrxmvpnd: oysteR 0.1.4
+          calls the OSS Index endpoint Sonatype retires on 2026-12-31), with
+          allow-listed advisories carrying a written reason and a review date.
+          Runs as fleet-ci's `security-audit` job on
           the weekly deep-check schedule, every RELEASE=1 pipeline and v* tags,
           and fails when its OSS Index credentials are missing rather than
           skipping green. The T2 check legs, which run with NOT_CRAN=true and

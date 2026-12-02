@@ -99,9 +99,11 @@ t2-locale:
 #   message instead of in R CMD check. Once CRAN serves ssrfr, move it into
 #   the CRAN list and drop this step and item (ROBO-eqmoyyho).
 # - Only what the check needs is installed: the hard dependencies, the test
-#   and vignette Suggests, and rcmdcheck. oysteR and rosv serve the audits,
-#   whose tests skip without them, so _R_CHECK_FORCE_SUGGESTS_=false lets
-#   --as-cran report them as a NOTE instead of stopping.
+#   and vignette Suggests, and rcmdcheck. rosv serves only the OSV audit,
+#   whose test skips without it, so _R_CHECK_FORCE_SUGGESTS_=false lets
+#   --as-cran report it as a NOTE instead of stopping. The OSS Index audit's
+#   client needs curl (a hard dependency through ssrfr) and jsonlite, both
+#   installed above.
 # - Vignettes are neither built nor checked: no pandoc in this image.
 # - No hostile locales are built, so the case-folding legs skip here;
 #   t2-locale and the local gate run them.
