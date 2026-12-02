@@ -14,7 +14,8 @@ lk_nbsp <- " "
 
 test_that("a plain key of 10,000 bytes or more keeps its row", {
   # 10,000 bytes is the longest name R takes; the first line over it errored.
-  for (n in c(10000L, 10001L, 20000L)) {
+  # The parser keeps 16,663 bytes of a line, so a key stays under that.
+  for (n in c(10000L, 10001L, 16000L)) {
     x <- robots_validate_text(lk_lines("User-agent: *",
                                        paste0(strrep("a", n), ": x"),
                                        "Disallow: /p"))
@@ -51,7 +52,7 @@ test_that("a long key with a hidden character keeps its row", {
 test_that("a long key that resembles a directive is still reported", {
   # The bound skips the cache, not the check: leading slashes are stripped
   # before the near-miss test, so a long key can still resemble Disallow.
-  for (n in c(12000L, 20000L)) {
+  for (n in c(12000L, 16000L)) {
     x <- robots_validate_text(lk_lines("User-agent: *",
                                        paste0(strrep("/", n), "disallow: /x")))
     expect_identical(nrow(lk_rows(x)), 1L, label = as.character(n))
