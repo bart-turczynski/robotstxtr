@@ -530,6 +530,43 @@ test_that("ROBO-jdnluzbb: a non-ASCII host names no origin", {
   )
 })
 
+test_that("ROBO-fswyelia: a non-ASCII authority before the skip lifts", {
+  # Pinned as today, before ROBO-fswyelia lifts the non-ASCII skip in
+  # rule_full_url_origin(). Bytes written as escapes keep this file ASCII.
+  lower <- "https://bücher.example/p"
+  # The same origin, however spelled: no sentence.
+  expect_identical(
+    fu_served("https://BÜCHER.example/a", target = lower),
+    fu_new("/a")
+  )
+  expect_identical(
+    fu_served("https://B%C3%9CCHER.example/a", target = lower),
+    fu_new("/a")
+  )
+  # Another origin, a raw non-ASCII authority: no sentence today.
+  expect_identical(fu_served("https://bücher.example/a"), fu_new("/a"))
+  expect_identical(
+    fu_served("https://bücher.example:8443/a"),
+    fu_new("/a")
+  )
+  expect_identical(
+    fu_served("https://BÜCHER.example。/a"),
+    fu_new("/a")
+  )
+  # A percent-encoded IDN host is ASCII, so it is named already.
+  expect_identical(
+    fu_served("https://B%C3%9CCHER.example/a"),
+    fu_new("/a", origin = fu_origin("https://e.example",
+                                    "https://xn--bcher-kva.example"))
+  )
+  # Non-ASCII userinfo: the origin drops it, so the host is the same origin.
+  expect_identical(fu_served("https://ü@e.example/a"), fu_new("/a"))
+  # A host UTS #46 rejects: no full-URL advice at all.
+  expect_identical(fu_served("https://evil.com／good.com/a"), fu_today)
+  expect_identical(fu_message(fu_rows("https://bücher.example/a")),
+                   fu_new("/a"))
+})
+
 test_that("ROBO-jdnluzbb: supplied text names no origin", {
   expect_identical(fu_message(fu_rows("https://other.example/a")),
                    fu_new("/a"))
