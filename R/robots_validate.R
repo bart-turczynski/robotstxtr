@@ -2178,8 +2178,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
         # thousands of times. A non-ASCII key is no near miss, and is kept
         # out of the cache, whose names R translates to the native encoding.
         # A key not valid UTF-8 folds to "unknown", no near miss either.
-        # A key over validation_key_cache_bytes is checked uncached: R
-        # refuses a name that long (ROBO-bdtxmqct).
+        # A key over validation_key_cache_bytes is checked uncached, well
+        # below R's 10,000-byte limit on a name (ROBO-bdtxmqct).
         cacheable <- nzchar(action) &&
           !any(charToRaw(action) > as.raw(0x7f)) &&
           nchar(action, "bytes") <= validation_key_cache_bytes
@@ -11561,8 +11561,9 @@ lookalike_note <- function(text, noun, skip = integer()) {
 }
 
 # The longest key, in bytes, that the near-miss and hidden-key caches name an
-# environment entry by: R refuses a longer name (ROBO-bdtxmqct). A longer key
-# is checked without the cache.
+# environment entry by. R refuses a name over 10,000 bytes (ROBO-bdtxmqct);
+# 1,000 is a deliberate margin below that limit, never to be raised past it.
+# A longer key is checked without the cache, so a repeat is parsed again.
 validation_key_cache_bytes <- 1000L
 
 # The directive an unknown key would be without the spaces and invisible
