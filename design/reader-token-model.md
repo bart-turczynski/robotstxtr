@@ -639,7 +639,7 @@ given.
 
 | Id | Set on | Text (the exact R string) |
 | --- | --- | --- |
-| N1 | `chatgpt`, token ChatGPT-User | ``"ChatGPT-User obeys the OAI-SearchBot group, never its own or `*` (observed, agent-view-research:converters/openai.md, 2026-11-13 to 16)"`` |
+| N1 | `chatgpt`, token ChatGPT-User | ``"ChatGPT-User obeys the OAI-SearchBot group, never its own or `*` (observed, agent-view-research:converters/openai.md, 2026-11-13 to 16 and 2026-12-02)"`` |
 | N2 | `claude`, token ClaudeBot | ``"ClaudeBot's own crawl left Google's parser on three recorded classes: a `Crawl-delay` line ending stacked `User-agent` lines (rl51), a group named `ClaudeBot/1.0` (rl53) and `DisallowAITraining` not read as `Disallow` (rl59) (observed 2026-11-22, AGEN-sutozgdb), and this reader applies Claude-User's parser to it (assumed)"`` |
 | N3 | the yandex backend, an unrecorded token that starts with `yandex` (ASCII case-insensitive) | ``"Yandex documents a `Yandex` group between a Yandex robot's own group and `*`, which this mode does not model"`` |
 | N4 | the bing backend, token msnbot | ``"msnbot is not a recorded Bing token: the 2012 tier in which bingbot falls back to a `msnbot` group is contradicted (robotstxtr backend-evidence-inventory row nc-msnbot), so this row reads msnbot as any other token"`` |

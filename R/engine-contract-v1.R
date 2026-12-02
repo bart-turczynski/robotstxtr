@@ -537,7 +537,8 @@ reader_group_note_v1 <- function(id, value = NULL) {
     id,
     N1 = paste(
       "ChatGPT-User obeys the OAI-SearchBot group, never its own or `*`",
-      "(observed, agent-view-research:converters/openai.md, 2026-11-13 to 16)"
+      "(observed, agent-view-research:converters/openai.md,",
+      "2026-11-13 to 16 and 2026-12-02)"
     ),
     N2 = paste(
       "ClaudeBot's own crawl left Google's parser on three recorded classes:",
