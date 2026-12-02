@@ -10461,10 +10461,10 @@ rule_escaped_unreserved_diagnostic <- function(value) {
 # fetch and curl 8.13.0 and later remove it, and url_normalization = "whatwg"
 # does too; the default "rfc3986" keeps it (design/adr/0002).
 validation_escaped_dot_sentence <- paste0(
-  "As a path segment it is a dot segment: Chrome, Node fetch and curl 8.13.0 ",
-  "and later remove it before requesting, so they never send it; ",
-  "url_normalization = \"whatwg\" removes it too, while the default ",
-  "\"rfc3986\" keeps it."
+  "An escaped '%2E' that is a whole path segment is a dot segment: Chrome, ",
+  "Node fetch and curl/libcurl 8.13.0 and later remove it before requesting, ",
+  "so they never send it; the v1 evaluators' url_normalization = \"whatwg\" ",
+  "removes it too, while their default \"rfc3986\" keeps it."
 )
 
 # ROBO-zaiepmdx: a whole segment `%2E`, `.%2E`, `%2E.` or `%2E%2E` in either

@@ -25,10 +25,10 @@ ez_single <- function(escape, char) {
 
 # The sentence a bounded escaped dot segment adds to that message.
 ez_sentence <- paste0(
-  "As a path segment it is a dot segment: Chrome, Node fetch and curl 8.13.0 ",
-  "and later remove it before requesting, so they never send it; ",
-  "url_normalization = \"whatwg\" removes it too, while the default ",
-  "\"rfc3986\" keeps it."
+  "An escaped '%2E' that is a whole path segment is a dot segment: Chrome, ",
+  "Node fetch and curl/libcurl 8.13.0 and later remove it before requesting, ",
+  "so they never send it; the v1 evaluators' url_normalization = \"whatwg\" ",
+  "removes it too, while their default \"rfc3986\" keeps it."
 )
 
 # A whole bounded segment: `/`, the escape, then `/`, `?` or a final `$`.
@@ -39,10 +39,10 @@ ez_bounded <- c(
 
 # An escaped `%2E` with no whole bounded segment: an unbounded end, a letter
 # after it, a part of a longer segment, a `*` or `?` before it, a value not
-# led by `/`, or a three-dot run.
+# led by `/`, a three-dot run, or a `$` that does not end the value.
 ez_silent <- c(
   "/a/%2E", "/a/%2Ex/", "/a%2E/b", "/%2E%2E%2E/", "/*/%2E/b", "/?q=/%2E/b",
-  "*/%2E/b", "a/%2E/b"
+  "*/%2E/b", "a/%2E/b", "/a/%2E$x"
 )
 
 test_that("ROBO-zaiepmdx: a bounded escaped dot segment keeps one row", {
