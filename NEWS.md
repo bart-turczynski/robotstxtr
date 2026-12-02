@@ -215,6 +215,8 @@
 
 * `fetch_user_agent` must now be a valid HTTP field value: a control character or leading or trailing whitespace is a call-level error (ROBO-jbralthm).
 
+* Validator: `rule_escaped_unreserved` says an escaped `%2E` that is a whole path segment is a dot segment, which Chrome, Node fetch and curl 8.13.0 and later remove before requesting (ROBO-zaiepmdx).
+
 # robotstxtr 0.3.1
 
 * `DESCRIPTION` now names Google LLC as copyright holder of the bundled Google matcher, and `inst/COPYRIGHTS` gives the copyright and license of every bundled component.

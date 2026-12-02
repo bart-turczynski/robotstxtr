@@ -321,7 +321,8 @@ validation_unsupported <- c(
 #'     5.2.4), so the rule may never match; the v1 evaluators' default
 #'     \code{url_normalization = "rfc3986"} removes the segment from the URL
 #'     too (ADR 0002). Not checked past a \code{?} or a \code{*}; an escaped
-#'     \code{\%2E} is not a dot here. One per rule line. \cr
+#'     \code{\%2E} is not a dot here; \code{rule_escaped_unreserved} notes a
+#'     whole escaped segment instead. One per rule line. \cr
 #'   \code{rule_control_character} \tab warning \tab
 #'     A pattern holds an ASCII control byte, 0x01 to 0x08 or 0x0E to 0x1F.
 #'     RFC 9309 section 2.2 excludes it from a path pattern and RFC 3986 bars
@@ -344,7 +345,10 @@ validation_unsupported <- c(
 #'   \code{rule_escaped_unreserved} \tab warning \tab
 #'     A pattern percent-escapes an unreserved character, such as \code{\%7E}
 #'     for \code{~}. Google matches only the escape, never the character,
-#'     though RFC 9309 section 2.2.2 decodes it. One per rule line. \cr
+#'     though RFC 9309 section 2.2.2 decodes it. An escaped \code{\%2E} that is
+#'     a whole path segment, bounded as \code{rule_dot_segment} bounds a
+#'     literal dot, also gets a sentence on the URL parsers that remove it.
+#'     One per rule line. \cr
 #'   \code{rule_invalid_percent_escape} \tab warning \tab
 #'     A pattern holds a \code{\%} that starts no two-hex-digit escape. The
 #'     package's Google, Bing and Yandex matchers compare it as written, and
@@ -10446,7 +10450,34 @@ rule_escaped_unreserved_diagnostic <- function(value) {
       "the character, though RFC 9309 section 2.2.2 decodes them."
     )
   }
+  if (rule_escaped_dot_segment(value)) {
+    message <- paste(message, validation_escaped_dot_sentence)
+  }
   list(code = "rule_escaped_unreserved", message = message)
+}
+
+# ROBO-zaiepmdx: added to rule_escaped_unreserved's message when the value
+# holds a whole escaped dot segment (rule_escaped_dot_segment()). Chrome, Node
+# fetch and curl 8.13.0 and later remove it, and url_normalization = "whatwg"
+# does too; the default "rfc3986" keeps it (design/adr/0002).
+validation_escaped_dot_sentence <- paste0(
+  "As a path segment it is a dot segment: Chrome, Node fetch and curl 8.13.0 ",
+  "and later remove it before requesting, so they never send it; ",
+  "url_normalization = \"whatwg\" removes it too, while the default ",
+  "\"rfc3986\" keeps it."
+)
+
+# ROBO-zaiepmdx: a whole segment `%2E`, `.%2E`, `%2E.` or `%2E%2E` in either
+# case, after a `/` and before a `/`, a `?` or a final `$`, in a value led by
+# `/`, read up to its first `?` or `*`, with the bounds of
+# rule_dot_segment_diagnostic() (ROBO-rnjfbhvn): an unbounded end (`/a/%2E`)
+# is no hit.
+# One anchored grepl with no nested quantifier keeps the cost linear
+# (ROBO-dbvmxcfw). Returns TRUE or FALSE.
+rule_escaped_dot_segment <- function(value) {
+  startsWith(value, "/") &&
+    grepl("^[^?*]*/(%2[Ee]([.]|%2[Ee])?|[.]%2[Ee])(/|[?]|[$]$)", value,
+          useBytes = TRUE)
 }
 
 # ROBO-rnjfbhvn: a literal `.` or `..` path segment, which RFC 3986 section
