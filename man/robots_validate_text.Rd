@@ -124,7 +124,8 @@ A directive name in an accepted typo spelling. \cr
 \code{accepted_directive_prefix} \tab warning \tab
 A key such as \code{DisallowAITraining} or \code{User-agents} that
 only starts with \code{allow}, \code{disallow} or \code{user-agent},
-which the parser reads as that directive. \cr
+which the parser reads as that directive; for a Disallow key, whether
+Google applies the line now or an identical rule leaves it dormant. \cr
 \code{unsupported_directive} \tab warning \tab
 A known directive this profile ignores, such as \code{crawl-delay}. \cr
 \code{content_signal_directive} \tab warning \tab
@@ -835,9 +836,20 @@ crawlers, and \verb{User-agents: *} heads a group as \verb{User-agent: *} does
 bytes, states Google's reading of it, names a look-alike, invisible or space
 character in the key by code point and byte of the key (ROBO-xcmvvlkr) and
 says that Bing and Yandex may
-read the line differently; for a Disallow key it points to a separate
-\verb{User-agent: __usage_ai-training} group, not stacked under another
-User-agent line, as the AI-training opt-out.
+read the line differently. For a Disallow key it also states, from the
+structural checks alone and for Google only, what the line does now
+(ROBO-xekipkgh): that it has no effect while an identical Allow ties it
+(\code{disallow_tied_by_allow}, naming the Allow line) or an earlier identical
+Disallow repeats it (\code{duplicate_rule}, naming that line), and that
+removing that line would make it block; that an empty value blocks
+nothing, or a value not led by \code{/} or \code{*} matches no path; or else that
+Google applies it to the crawlers its group names (five, then a count).
+A line before any User-agent line, a repeat only through Google's cut of
+User-agent values, and a group naming no crawler get no such sentence.
+It then says no crawler operator documents the key as a directive, and
+points to a separate \verb{User-agent: __usage_ai-training} group, not stacked
+under another User-agent line, as the AI-training opt-out. The severity
+is a warning in every state.
 An accepted typo such as \code{Dissallow} or \code{Useragents} is reported as
 \code{accepted_directive_typo} only. A prefix-key line can draw a
 \code{user_agent_cut} or \code{directive_in_value} row as well.
