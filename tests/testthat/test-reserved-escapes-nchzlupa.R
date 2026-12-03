@@ -117,7 +117,7 @@ test_that("raw and escaped reserved octets never meet, in path or query", {
   }
 })
 
-test_that("the escape's hex case: the rule is upper-cased, the target is not", {
+test_that("hex case: rule upper-cased on google and bing; target never", {
   re_skip_if_no_native_engines()
   # Only the octets whose escape holds a hex letter: /?=:;,+*[]
   letters_hex <- c("/", "?", "=", ":", ";", ",", "+", "*", "[", "]")
