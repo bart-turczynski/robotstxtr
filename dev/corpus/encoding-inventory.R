@@ -695,16 +695,29 @@ ei_scan_body <- function(body) {
 # ---------------------------------------------------------------------------
 # Capture states
 
-# The capture state of a set of truncation flags: any TRUE is truncated, else
-# any NA (or no flag at all) is unknown, else complete. Missing metadata is
-# never read as complete.
-ei_state <- function(flags) {
-  if (!length(flags)) {
-    return("unknown")
-  }
-  if (any(flags & !is.na(flags))) {
+# The capture state of one occurrence, from its own occurrences.csv
+# `truncated` flag: TRUE is truncated, NA is unknown, and FALSE is complete
+# only when some robots.rds holding the bytes says body_truncated FALSE
+# (`confirmed`), else unknown. The robots.rds flags of other snapshots are
+# never ORed in: a complete capture of bytes also seen truncated elsewhere
+# stays complete.
+ei_occ_state <- function(flag, confirmed) {
+  if (isTRUE(flag)) {
     "truncated"
-  } else if (anyNA(flags)) {
+  } else if (identical(flag, FALSE) && confirmed) {
+    "complete"
+  } else {
+    "unknown"
+  }
+}
+
+# The state of a set of occurrences (a body's, a scope's): any truncated is
+# truncated, else any unknown (or no occurrence at all) is unknown, else
+# complete. Missing metadata is never read as complete.
+ei_state <- function(states) {
+  if ("truncated" %in% states) {
+    "truncated"
+  } else if (!length(states) || "unknown" %in% states) {
     "unknown"
   } else {
     "complete"
@@ -825,8 +838,8 @@ ei_order_occ <- function(occ) {
 
 # The candidate rows of one body: one per candidate rule and scope it was seen
 # in (a body with no occurrence has one scope, NA), each with the scope's
-# first and last capture time and capture state.
-ei_body_candidates <- function(sha, scan, occ, flags) {
+# first and last capture time and the state of its occurrences (ei_state()).
+ei_body_candidates <- function(sha, scan, occ) {
   cand <- scan$rules[scan$rules$candidate, , drop = FALSE]
   if (!nrow(cand)) {
     return(NULL)
@@ -841,7 +854,7 @@ ei_body_candidates <- function(sha, scan, occ, flags) {
       first_capture = if (length(times)) min(times) else NA_character_,
       last_capture = if (length(times)) max(times) else NA_character_,
       occurrences = nrow(o),
-      state = ei_state(c(flags, if (nrow(o)) o$truncated else NA)),
+      state = ei_state(o$state),
       stringsAsFactors = FALSE
     )
   })
@@ -865,6 +878,11 @@ ei_body_candidates <- function(sha, scan, occ, flags) {
 #   same second are separate occurrences.
 ei_inventory <- function(input) {
   occ <- ei_order_occ(input$occurrences)
+  confirmed <- vapply(input$bodies, function(b) any(b$flags %in% FALSE),
+                      logical(1))
+  occ$state <- vapply(seq_len(nrow(occ)), function(k) {
+    ei_occ_state(occ$truncated[[k]], isTRUE(confirmed[occ$sha256[[k]]]))
+  }, character(1))
   body_rows <- list()
   cands <- list()
   pairs <- list()
@@ -872,7 +890,7 @@ ei_inventory <- function(input) {
   for (sha in names(input$bodies)) {
     entry <- input$bodies[[sha]]
     o <- occ[occ$sha256 %in% sha, , drop = FALSE]
-    state <- ei_state(c(entry$flags, if (nrow(o)) o$truncated else NA))
+    state <- ei_state(o$state)
     scan <- if (is.raw(entry$body)) ei_scan_body(entry$body)
     n_cand <- if (is.null(scan)) NA_integer_ else sum(scan$rules$candidate)
     body_rows[[sha]] <- data.frame(
@@ -886,16 +904,12 @@ ei_inventory <- function(input) {
     if (is.null(scan) || n_cand == 0L) {
       next
     }
-    cands[[sha]] <- ei_body_candidates(sha, scan, o, entry$flags)
+    cands[[sha]] <- ei_body_candidates(sha, scan, o)
     pairs[[sha]] <- cbind(sha256 = sha, scan$pairs,
                           stringsAsFactors = FALSE)
     keep_occ <- c(keep_occ, sha)
   }
   occ_out <- occ[occ$sha256 %in% keep_occ, , drop = FALSE]
-  flags_of <- lapply(input$bodies[occ_out$sha256], `[[`, "flags")
-  occ_out$state <- vapply(seq_len(nrow(occ_out)), function(k) {
-    ei_state(c(flags_of[[k]], occ_out$truncated[[k]]))
-  }, character(1))
   rownames(occ_out) <- NULL
   bind <- function(x, empty) {
     if (length(x)) {

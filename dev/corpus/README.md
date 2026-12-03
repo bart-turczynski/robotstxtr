@@ -308,8 +308,8 @@ included) and a CSV of each table without its list columns.
   `value` (raw bytes; `value_hex` and `value_show` in the CSV), `group`,
   `malformed`, `candidate`, `family`; then the group: `group_line`, `agents`
   (raw values; `agents_hex` and `agents_show`, `|`-separated), `agent_kinds`
-  and `group_tokenless`. A body never captured has one row per rule, with an
-  NA scope.
+  and `group_tokenless`. A body with no occurrence has one row per candidate
+  rule, with an NA scope; a rule in no pair has no row.
 - `pairs`: one row per candidate pair: `sha256`, `group`, `rule_a`, `rule_b`,
   `relation`, `kinds` (`;`-separated), `uncertain` and `same_directive`.
 - `occurrences`: every occurrence of a body with candidates, in chronological
@@ -329,13 +329,18 @@ backends read NULs differently: the Google matcher ends a line at its first
 NUL, and the Bing and Yandex bindings keep it as a byte
 (`R/body-decode.R`).
 
-The capture state comes from the robots.rds `body_truncated` flag (read as
-the harness reads it: NA unless a single value) and the occurrences'
-`truncated` flags: any TRUE is `truncated`, else any NA or a missing flag is
-`unknown`, else `complete`. A missing column, an NA, a `c(NA, NA)` flag, a
-mix of FALSE and NA, and a body with no occurrence are all `unknown`, never
-`complete`. The state is given per body, per candidate scope and per
-occurrence.
+Each occurrence has its own capture state, from its own `truncated` flag in
+`occurrences.csv`: TRUE is `truncated`, NA (or a missing column) is
+`unknown`, and FALSE is `complete` only when some robots.rds holding the
+bytes has `body_truncated` FALSE (read as the harness reads it: NA unless a
+single value), else `unknown`. The robots.rds flags of different snapshots
+are not combined: when the same bytes were captured complete in one scope and
+truncated in another, the complete occurrence stays `complete`. A candidate
+scope and a body take the state of their occurrences: any `truncated` is
+`truncated`, else any `unknown` is `unknown`, else `complete`. A missing
+column, an NA, a robots.rds with no flag, an NA or a `c(NA, NA)` flag, a mix
+of FALSE and NA, and a body with no occurrence are all `unknown`, never
+`complete`.
 
 ### Grouping
 

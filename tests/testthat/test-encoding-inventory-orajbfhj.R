@@ -619,3 +619,26 @@ test_that("an NA seq is filled without renumbering the others", {
                                     stringsAsFactors = FALSE))
   expect_identical(bare$seq, 1:2)
 })
+
+test_that("each occurrence and scope keeps its own capture state", {
+  env <- ei_load()
+  e <- env$inventory
+  d <- ei_tmp_dir()
+  sha <- ei_sha(PAIR_BODY)
+  rec <- function(flag) {
+    stats::setNames(list(list(fetch_outcome = "ok", body = PAIR_BODY,
+                              body_truncated = flag)), sha)
+  }
+  occ <- data.frame(
+    seq = 1:2, scope = c("https://a.example", "https://b.example"),
+    capture_time = c("2022-01-01T00:00:00Z", "2022-02-01T00:00:00Z"),
+    sha256 = sha, truncated = c(TRUE, FALSE), stringsAsFactors = FALSE
+  )
+  def <- ei_handmade(file.path(d, "def"), rec(FALSE), occ)
+  tr <- ei_handmade(file.path(d, "tr"), rec(TRUE), occ[0L, ])
+  inv <- e$ei_inventory(e$ei_read_snapshot(c(def, tr)))
+  expect_identical(inv$occurrences$state, c("truncated", "complete"))
+  scope_state <- unique(inv$candidates[, c("scope", "state")])
+  expect_identical(scope_state$state, c("truncated", "complete"))
+  expect_identical(inv$bodies$state, "truncated")
+})
