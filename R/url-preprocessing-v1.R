@@ -513,16 +513,22 @@ url_encoded_dots_only_v1 <- function(input, whatwg) {
 }
 
 # Which components ("path", "query" or "both") hold the raw bytes that
-# alone separate the two forms, else NA: the INPUT's path, its dot segments
-# removed (RFC 3986 section 5.2.4, encoded dots left as they are), with its
-# query, each byte at or above 0x80 escaped upper case
-# (escape_high_bytes_v1()), equals the whatwg path and query under the same
-# lead, as url_encoded_dots_only_v1() compares them. NA as well when the
-# input's path or query is not valid UTF-8 or holds a combining mark
-# (Unicode category M): Java writes NFC there, which no step here models.
+# alone separate the two forms, else NA: the INPUT's path, with its query,
+# each byte at or above 0x80 escaped upper case (escape_high_bytes_v1()),
+# equals the whatwg path and query under the same lead, as
+# url_encoded_dots_only_v1() compares them. NA as well when the input's
+# path holds a literal dot segment (both forms remove it, RFC 3986 section
+# 5.2.4, but Python, Go and Java send it unchanged, so they send neither
+# form), or when its path or query is not valid UTF-8 or holds a combining
+# mark (Unicode category M): Java writes NFC there, which no step here
+# models.
 url_high_bytes_only_v1 <- function(input, whatwg) {
   r <- url_target_parts_v1(target_utf8_bytes_v1(input))
-  text <- rawToChar(c(r$path, r$query))
+  path <- r$path
+  if (!identical(remove_dot_segments_v1(path), path)) {
+    return(NA_character_)
+  }
+  text <- rawToChar(c(path, r$query))
   if (!validUTF8(text)) {
     return(NA_character_)
   }
@@ -530,7 +536,6 @@ url_high_bytes_only_v1 <- function(input, whatwg) {
   if (grepl("\\p{M}", text, perl = TRUE)) {
     return(NA_character_)
   }
-  path <- remove_dot_segments_v1(r$path)
   e <- url_target_parts_v1(escape_high_bytes_v1(c(r$lead, path, r$query)))
   w <- url_target_parts_v1(target_utf8_bytes_v1(whatwg))
   same <- identical(c(e$path, e$query), c(w$path, w$query)) &&
@@ -602,7 +607,6 @@ url_disagreement_text_v1 <- function(rfc3986, whatwg, failed, named,
     left[named], families[["rfc3986"]], right[named], families[["whatwg"]]
   )
   escaped <- rep_len(escaped, length(left))
-  escaped[failed | named] <- NA_character_
   for (part in c("path", "query", "both")) {
     at <- !is.na(escaped) & escaped == part
     parts <- if (part == "both") c("path", "query") else part

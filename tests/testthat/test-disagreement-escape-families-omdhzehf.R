@@ -93,20 +93,32 @@ test_that("raw bytes alone name the families, per component, in both modes", {
   }
 })
 
-test_that("literal dots removed on both sides leave raw bytes alone", {
-  # The row test-url-preprocessing-bnvdmdjr.R pinned neutral before.
-  url <- "https://example.com/café/a/../b"
-  body <- ef_rule("/café/b")
-  for (backend in c("google", "bing", "yandex")) {
-    token <- c(google = "Googlebot", bing = "bingbot", yandex = "Yandex")
-    r <- ef_eval(url, body, "rfc3986", backend, token[[backend]])
-    expect_true(r$preprocessing_disagreement, label = backend)
-    expect_identical(
-      r$disagreement_clients,
-      ef_named(r$url_decision,
-               setdiff(c("allow", "disallow"), r$url_decision), ef_path),
-      label = backend
-    )
+test_that("literal dots removed on both sides keep the neutral text", {
+  # Python, Go and Java send literal dot segments unchanged (ADR 0002,
+  # survey table), so they send neither form: raw-byte escaping does not
+  # fully explain the difference. The first row is the one
+  # test-url-preprocessing-bnvdmdjr.R pinned neutral before.
+  rows <- list(
+    list("https://example.com/café/a/../b", ef_rule("/café/b")),
+    list("https://example.com/a/../p?q=café", ef_rule("/p?q=caf%C3%A9")),
+    list("https://example.com/./café", ef_rule("/caf%C3%A9"))
+  )
+  token <- c(google = "Googlebot", bing = "bingbot", yandex = "Yandex")
+  for (row in rows) {
+    for (backend in names(token)) {
+      for (mode in c("rfc3986", "whatwg")) {
+        r <- ef_eval(row[[1]], row[[2]], mode, backend, token[[backend]])
+        label <- paste(row[[1]], backend, mode)
+        expect_true(r$preprocessing_disagreement, label = label)
+        sides <- c(r$url_decision,
+                   setdiff(c("allow", "disallow"), r$url_decision))
+        if (mode == "whatwg") sides <- rev(sides)
+        expect_identical(
+          r$disagreement_clients, ef_neutral(sides[[1]], sides[[2]]),
+          label = label
+        )
+      }
+    }
   }
 })
 
