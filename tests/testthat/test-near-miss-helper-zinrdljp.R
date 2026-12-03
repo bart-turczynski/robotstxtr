@@ -100,10 +100,16 @@ test_that("a scalar budget applies to every target", {
   )
 })
 
-test_that("a first_char of an empty value or target never counts", {
+test_that("a first_char never counts a value folded to nothing", {
   expect_null(validation_near_miss("---", c("a", "bb2"),
                                    fold_separators = TRUE, first_char = TRUE))
+})
+
+test_that("a first_char never counts an empty value", {
   expect_null(validation_near_miss("", c("a", "bb2"), first_char = TRUE))
+})
+
+test_that("a first_char never counts a target folded to nothing", {
   expect_null(validation_near_miss("a", "---", fold_separators = TRUE,
                                    first_char = TRUE))
 })
@@ -118,16 +124,23 @@ test_that("a value in range of two targets resembles neither", {
   )
 })
 
-test_that("a value holding a byte over 0x7F is NULL, before any folding", {
-  # Built at run time, so no non-ASCII literal sits in the source. Each is one
-  # or two edits from "allow" or "Perplexity-User", so a budget that would take
-  # it without the guard shows the guard is what returns NULL.
+test_that("an invalid UTF-8 value is NULL, not an error", {
+  # Built at run time, so no non-ASCII literal sits in the source. Without the
+  # guard, chartr() fails on it in a UTF-8 locale; budget 1 takes it otherwise.
   invalid <- rawToChar(as.raw(c(0x61, 0x6c, 0x6c, 0x6f, 0x77, 0xff)))
+  expect_null(validation_near_miss(invalid, "allow", budget = 1L))
+})
+
+test_that("a latin1-marked value is NULL, before any folding", {
+  # Without the guard, a UTF-8 locale reads it as two bytes past "allow", so
+  # budget 2 takes it (a C locale escapes it instead and misses the budget).
   latin1 <- rawToChar(as.raw(c(0x61, 0x6c, 0x6c, 0x6f, 0x77, 0xe9)))
   Encoding(latin1) <- "latin1"
-  perplexity <- paste0("Perplexity", intToUtf8(0x2011), "User")
-  expect_null(validation_near_miss(invalid, "allow", budget = 1L))
   expect_null(validation_near_miss(latin1, "allow", budget = 2L))
+})
+
+test_that("a non-ASCII dash in a User-agent is NULL, not a near miss", {
+  perplexity <- paste0("Perplexity", intToUtf8(0x2011), "User")
   expect_null(validation_near_miss(perplexity, "Perplexity-User", budget = 3L,
                                    fold_separators = TRUE))
 })
