@@ -260,3 +260,151 @@ is malformed or disagrees with `captured`, and captures that hold no rows.
 
 The snapshot and both manifests carry real hosts and URLs. Keep them under
 `ROBOTSTXTR_CORPUS_OUT`, never in the repository.
+
+## Encoding-variant candidate inventory
+
+`dev/corpus/encoding-inventory.R` lists, in each body, the Allow and Disallow
+values that spell the same bytes differently or look alike, with where they
+sit and when they were seen (ROBO-orajbfhj). It only finds candidates:
+nothing is evaluated, no value is decoded into a body, and no pair is claimed
+equivalent.
+
+```sh
+Rscript dev/corpus/encoding-inventory.R --snapshot <snapshot> \
+  [--snapshot <truncated snapshot>] --out <dir>
+Rscript dev/corpus/encoding-inventory.R --source <source-list.rds> \
+  --bodies <bodies.rds> --out <dir>
+```
+
+### Inputs
+
+- An import-cc snapshot, read as `import-cc.R` writes it (see "Importing
+  Common Crawl captures"): `occurrences.csv` from the first `--snapshot`, and
+  `<sha256>/robots.rds` from each one given (pass the `--out-truncated`
+  snapshot second to include truncated bodies). Only the `sha256` column of
+  `occurrences.csv` is required; a missing `seq`, `scope`, `capture_time`,
+  `crawl`, `kind`, `truncated` or `same_second_sha256` column reads as NA.
+- Or the ROBO-bwjxlnud source list: `source-list.rds`, a data frame with a
+  `sha256` column (its `host` column, when present, is used as the scope), and
+  `bodies.rds`, a list of raw bodies named by digest. It carries no capture
+  times and no truncation, so every date is NA and every state is unknown.
+  None is invented.
+
+### Outputs
+
+Under `--out`, which must not exist and must lie outside any git work tree
+and outside every input (a `--snapshot`, or the directory of `--source` or
+`--bodies`), in directory mode 0700: `inventory.rds` (the four tables, raw
+columns included) and a CSV of each table without its list columns. The
+`.` and `..` segments of `--out` are removed before these checks, and the
+created directory is checked again on its real path; a refusal then removes
+what was created. A `--snapshot` that is not a directory, or that has no
+`occurrences.csv`, is refused, and so is an `occurrences.csv` `sha256` that
+is not 64 lowercase hex digits. Nothing is skipped silently: every body is
+listed, including one no occurrence names (a snapshot directory, or a
+`bodies.rds` entry missing from the source list), and the run message counts
+the bodies whose bytes were not read (a digest with no body, a body that is
+not a bare raw vector, or a snapshot subdirectory not named by a digest,
+which is never read) and the occurrences dropped for an empty `sha256`.
+
+- `bodies`: one row per digest: whether its bytes were read, its
+  `rds_truncated` flags, its capture `state`, whether it starts with a UTF-8
+  BOM, and its rule, candidate and occurrence counts.
+- `candidates`: one row per candidate rule and scope. The record schema:
+  `sha256`, `scope`, `first_capture` and `last_capture` (the scope's earliest
+  and latest `capture_time`), `occurrences`, `state`; then the rule: `rule`
+  (its index in the body), `line`, `line_start` and `line_end` (1-based byte
+  offsets of the line, terminator excluded), `value_start` and `value_end`
+  (of the value, NA when it is empty), `directive` (`allow` or `disallow`),
+  `value` (raw bytes; `value_hex` and `value_show` in the CSV), `group`,
+  `malformed`, `candidate`, `family`; then the group: `group_line`, `agents`
+  (raw values; `agents_hex` and `agents_show`, `|`-separated), `agent_kinds`
+  and `group_tokenless`. A body with no occurrence has one row per candidate
+  rule, with an NA scope; a rule in no pair has no row.
+- `pairs`: one row per candidate pair: `sha256`, `group`, `rule_a`, `rule_b`,
+  `relation`, `kinds` (`;`-separated), `uncertain` and `same_directive`.
+- `occurrences`: every occurrence of a body with candidates, in chronological
+  order within each scope, with its own `state`. Two bodies captured in the
+  same second in one scope stay two occurrences, and `same_second_sha256`
+  links them.
+
+### Values and capture states
+
+A value is read as the harness evaluates it (`rule_values()`): every NUL byte
+is removed first, then the comment is cut, then the value is trimmed of
+spaces and tabs. So `Disallow: /a<NUL> ` and `Disallow:<NUL> /a` both give
+`/a`. The span offsets point into the original bytes, NULs included. Lines end
+at CR LF, a lone CR or a lone LF. A UTF-8 BOM before the first line is
+skipped and reported (the harness's `rule_values()` does not skip it). Other
+backends read NULs differently: the Google matcher ends a line at its first
+NUL, and the Bing and Yandex bindings keep it as a byte
+(`R/body-decode.R`).
+
+Each occurrence has its own capture state, from its own `truncated` flag in
+`occurrences.csv`: TRUE is `truncated`, NA (or a missing column) is
+`unknown`, and FALSE is `complete` only when some `robots.rds` holding the
+bytes has `body_truncated` FALSE (read as the harness reads it: NA unless a
+single value), else `unknown`. The `robots.rds` flags of different snapshots
+are not combined: when the same bytes were captured complete in one scope and
+truncated in another, the complete occurrence stays `complete`. A candidate
+scope and a body take the state of their occurrences: any `truncated` is
+`truncated`, else any `unknown` is `unknown`, else `complete`. A missing
+column, an NA, a `robots.rds` with no flag, an NA or a `c(NA, NA)` flag, a
+mix of FALSE and NA, and a body with no occurrence are all `unknown`, never
+`complete`.
+
+### Grouping
+
+Groups are by exact key: a run of `User-agent` lines (key matched
+ASCII-case-insensitively) opens a group and the next Allow or Disallow line
+closes the run; other keys are skipped. Rules before any `User-agent` line
+are group 0, with no agents. Agent values are kept as written. This is not
+backend-faithful: no backend's agent reading, typo tolerance or group merging
+is applied, and claims that need Google-faithful grouping wait on
+ROBO-neislrqa. `agent_kinds` labels each agent `wildcard` (`*`), `token` (a
+leading RFC 9309 product token) or `no_token` (an empty value, `123`,
+`/bot`); a group with a `no_token` agent is kept and flagged
+`group_tokenless`.
+
+### Relationships
+
+Pairs are found only within one group of one body, between non-empty values
+that differ as bytes. Each value is read as units: `%HH` and `%25HH` escapes
+are decoded for comparison only, decoded bytes that form valid UTF-8 become
+code points, and code points in U+00C0..U+017F are decomposed (NFD). A
+`relation` is `spelling` (both values have the same units, spelled
+differently) or `lookalike` (they differ, but look alike); spelling pairs in
+one group share a `family` number, and lookalikes never join a family.
+`kinds` is drawn from this closed set:
+
+- `utf8_escape`: a non-ASCII character raw on one side, percent-escaped on
+  the other.
+- `hex_case`: the same escapes, with hex digits in different case.
+- `unreserved_escape`: an RFC 3986 unreserved character raw against escaped
+  (`~` and `%7E`).
+- `reserved_escape`: a reserved delimiter raw against escaped (`/` and
+  `%2F`). Labeled only: an escaped delimiter is not claimed equivalent.
+- `unsafe_escape`: any other ASCII byte raw against escaped (`"` and `%22`).
+- `double_encoding`: `%25HH` on one side.
+- `mixed_escape`: one character's bytes written partly raw, partly escaped.
+- `dot_segment`: a literal `.` or `..` path segment against an escaped one.
+- `nfc_nfd`: a precomposed letter against its decomposed form, raw or
+  escaped. Never `hex_case`, whatever the digits' case.
+- `malformed_escape`: a value holds an escape that decodes to no valid UTF-8
+  (`%C3` alone, `%E9`) or a `%` that starts no escape (`%zz`, a trailing
+  `%`). Such a `%` is never decoded, so `/a%zz` does not pair with
+  `/a%25zz`; an escaped invalid byte pairs with the same raw byte.
+- `transliteration` (lookalike): equal once combining marks are dropped and
+  `ß`, `æ`, `ø`, `œ`, `ł` and `đ` are written in ASCII, with one side free of
+  them. Two marked spellings of one base (an accent swap) are no pair.
+- `confusable` (lookalike): equal once Cyrillic and Greek letters from a
+  small subset of Unicode's confusables are written as their Latin
+  lookalike.
+
+A pair with more than one kind, or with `mixed_escape` or `malformed_escape`,
+is `uncertain`. A raw `*` or `$` never pairs with its escape: they are
+pattern characters. Each value is kept as written; `malformed` flags a rule
+whose value holds a malformed escape, paired or not.
+
+The outputs carry real digests and, through the scopes, real hosts. Keep
+them under `ROBOTSTXTR_CORPUS_OUT`, never in the repository.

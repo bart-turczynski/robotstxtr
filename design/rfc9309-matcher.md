@@ -1295,3 +1295,6 @@ ROBO-nchzlupa's check of the RFCs, engine documents, code and live engines; a ch
 an amendment to this spec, not a hold on U-match. The validator reports the risks the D1 and D4
 readings depend on (ROBO-wjdzqtcu for a leading BOM; `user_agent_cut` for a cut
 `User-agent` value).
+
+ROBO-nchzlupa's offline layers for D5, the RFC clauses and the backends' code, are in
+[reserved-escapes.md](reserved-escapes.md); its documents and live layers are not, so D5 stands.

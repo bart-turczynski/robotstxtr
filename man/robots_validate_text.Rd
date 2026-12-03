@@ -92,8 +92,9 @@ cut at \code{max_bytes}, the byte facts describe the stored bytes as
 cut, no partial line dropped. Decode the body first; the body is not
 decompressed, and raw deflate and brotli bodies are not detected. \cr
 \code{byte_order_mark} \tab warning \tab
-The document starts with a UTF-8 byte-order mark; the parser skips it.
-\cr
+The document starts with a UTF-8 byte-order mark. The parser skips it;
+the message says Bing Webmaster Tools' tester read it as part of line
+1, and names the directive there that the tester lost, if any. \cr
 \code{misplaced_byte_order_mark} \tab warning \tab
 A UTF-8 byte-order mark after the start of the file begins a line, so
 the parser reads it as part of the key and ignores that line's
