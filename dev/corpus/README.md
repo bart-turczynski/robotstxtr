@@ -336,15 +336,15 @@ NUL, and the Bing and Yandex bindings keep it as a byte
 
 Each occurrence has its own capture state, from its own `truncated` flag in
 `occurrences.csv`: TRUE is `truncated`, NA (or a missing column) is
-`unknown`, and FALSE is `complete` only when some robots.rds holding the
+`unknown`, and FALSE is `complete` only when some `robots.rds` holding the
 bytes has `body_truncated` FALSE (read as the harness reads it: NA unless a
-single value), else `unknown`. The robots.rds flags of different snapshots
+single value), else `unknown`. The `robots.rds` flags of different snapshots
 are not combined: when the same bytes were captured complete in one scope and
 truncated in another, the complete occurrence stays `complete`. A candidate
 scope and a body take the state of their occurrences: any `truncated` is
 `truncated`, else any `unknown` is `unknown`, else `complete`. A missing
-column, an NA, a robots.rds with no flag, an NA or a `c(NA, NA)` flag, a mix
-of FALSE and NA, and a body with no occurrence are all `unknown`, never
+column, an NA, a `robots.rds` with no flag, an NA or a `c(NA, NA)` flag, a
+mix of FALSE and NA, and a body with no occurrence are all `unknown`, never
 `complete`.
 
 ### Grouping

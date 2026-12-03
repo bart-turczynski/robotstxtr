@@ -892,8 +892,9 @@ ei_body_candidates <- function(sha, scan, occ) {
 #   same second are separate occurrences.
 ei_inventory <- function(input) {
   occ <- ei_order_occ(input$occurrences)
-  confirmed <- vapply(input$bodies, function(b) any(b$flags %in% FALSE),
-                      logical(1))
+  confirmed <- vapply(input$bodies, function(b) {
+    any(!b$flags & !is.na(b$flags))
+  }, logical(1))
   occ$state <- vapply(seq_len(nrow(occ)), function(k) {
     ei_occ_state(occ$truncated[[k]], isTRUE(confirmed[occ$sha256[[k]]]))
   }, character(1))
