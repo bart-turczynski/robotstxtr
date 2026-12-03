@@ -174,8 +174,11 @@ test_that("the frame of a body on every emission path is pinned", {
   # ignore the key.
   # ROBO-dkkbwzur: the first digest moved only with the message of
   # rule_prefix_sibling@9, which no longer advises a narrower spelling.
+  # ROBO-xekipkgh: the three digests here moved only with the message of
+  # accepted_directive_prefix@11, which now says Google applies it to `*`
+  # and that no crawler operator documents the key.
   expect_identical(seam_digest(d, linear_frame_extra(d)),
-                   "de45c6e0ba591ce26c4aafe3696d30f4")
+                   "84097115797d9398537c5c6807245965")
   d <- d[d$code != "rule_prefix_sibling", , drop = FALSE]
   rownames(d) <- NULL
   expect_identical(
@@ -186,7 +189,7 @@ test_that("the frame of a body on every emission path is pinned", {
     # ROBO-zqyqbudf: both rows at 25 name the cut `Foo.Bot`, and only they
     # gain a sentence on Google's reading of it.
     seam_digest(d, linear_frame_extra(d)),
-    "bb709dadbcb370ae18e814caa1fdb28b"
+    "b8295a3dfe76dfe880d5b66b5b8183f6"
   )
   # Without that sentence the frame is the one pinned before: the two rows
   # at 25 are the only change, and only their message changed.
@@ -202,7 +205,7 @@ test_that("the frame of a body on every emission path is pinned", {
                                nchar(old$message[noted]) - nchar(note))
   expect_identical(
     seam_digest(old, linear_frame_extra(old)),
-    "2a45ec0f259c77809490dcde3649d8b0"
+    "1e252bfa0cd1ed9afd56677e6b18eed4"
   )
 })
 

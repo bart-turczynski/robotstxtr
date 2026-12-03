@@ -16,11 +16,19 @@ pk_rows <- function(body) {
   d[d$code == "accepted_directive_prefix", , drop = FALSE]
 }
 
-pk_disallow_message <- function(key) {
+# Since ROBO-xekipkgh the message states what Google does with the line: for
+# a line in a `User-agent: *` group, it applies `value` to `*`; a line before
+# any User-agent (`value = NULL`) gets no such sentence.
+pk_disallow_message <- function(key, value = "/") {
   paste0(
     "Google reads key `", key, "` as Disallow (prefix match), so for Google ",
-    "this line is a Disallow rule; RFC 9309 defines no such record. Bing ",
-    "and Yandex may read this line differently. For an AI-training opt-out, ",
+    "this line is a Disallow rule; RFC 9309 defines no such record. ",
+    if (!is.null(value)) {
+      paste0("Google applies it as `Disallow: ", value, "` to the crawlers ",
+             "of its group: `*`. ")
+    },
+    "Bing and Yandex may read this line differently. No crawler operator ",
+    "documents a `", key, "` directive. For an AI-training opt-out, ",
     "use a separate ",
     "`User-agent: __usage_ai-training` group, not stacked under another ",
     "User-agent line."
@@ -49,7 +57,8 @@ test_that("a DisallowAITraining key warns and names the training token", {
 test_that("the message names no group for a key before any User-agent", {
   d <- pk_rows(pk_lines("DisallowAITraining: /", "User-agent: *"))
   expect_identical(d$line, 1L)
-  expect_identical(d$message, pk_disallow_message("DisallowAITraining"))
+  expect_identical(d$message,
+                   pk_disallow_message("DisallowAITraining", NULL))
   expect_no_match(d$message, "group's")
 })
 
@@ -95,10 +104,10 @@ test_that("a prefix key without a colon warns after accepted_missing_colon", {
 
 test_that("the key ends at the separator, trailing whitespace trimmed", {
   d <- pk_rows(pk_lines("User-agent: *", "  Disallow-x \t: /a#b: c"))
-  expect_identical(d$message, pk_disallow_message("Disallow-x"))
+  expect_identical(d$message, pk_disallow_message("Disallow-x", "/a"))
   # A colon inside a comment is no separator: the key runs to the space.
   d <- pk_rows(pk_lines("User-agent: *", "Disallowed /a # x: y"))
-  expect_identical(d$message, pk_disallow_message("Disallowed"))
+  expect_identical(d$message, pk_disallow_message("Disallowed", "/a"))
 })
 
 test_that("an accepted typo is reported as a typo only", {
@@ -129,7 +138,7 @@ test_that("a leading BOM is not part of the first key", {
   # A BOM on line 1 before a prefix key still lets the key warn.
   d <- pk_rows(c(bom, charToRaw("Disallowx: /\nUser-agent: *\n")))
   expect_identical(d$line, 1L)
-  expect_identical(d$message, pk_disallow_message("Disallowx"))
+  expect_identical(d$message, pk_disallow_message("Disallowx", NULL))
 })
 
 test_that("invalid UTF-8 in the key is escaped in a valid UTF-8 message", {

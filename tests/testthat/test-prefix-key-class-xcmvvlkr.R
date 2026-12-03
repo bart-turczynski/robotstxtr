@@ -18,21 +18,28 @@ xc_rows <- function(body) {
 
 # The message validation_prefix_key_message() builds: `note` (the sentence of
 # lookalike_note() for the key, or NULL) sits between the RFC 9309 sentence and
-# the Bing and Yandex clause.
-xc_message <- function(key, type, note = NULL) {
+# the Bing and Yandex clause. A Disallow key's line then states what Google
+# does with it (ROBO-xekipkgh): every Disallow fixture here is the only rule
+# of a `User-agent: *` group, so Google applies `value` to `*`.
+xc_message <- function(key, type, note = NULL, value = "/x") {
   name <- c(disallow = "Disallow", allow = "Allow",
             "user-agent" = "User-agent")[[type]]
   what <- c(disallow = "a Disallow rule", allow = "an Allow rule",
             "user-agent" = "a User-agent line")[[type]]
+  state <- if (identical(type, "disallow")) {
+    paste0("Google applies it as `Disallow: ", value, "` to the crawlers of ",
+           "its group: `*`. ")
+  }
   message <- paste0(
     "Google reads key `", key, "` as ", name, " (prefix match), so for ",
     "Google this line is ", what, "; RFC 9309 defines no such record. ",
-    if (!is.null(note)) paste0(note, ". "),
+    if (!is.null(note)) paste0(note, ". "), state,
     "Bing and Yandex may read this line differently."
   )
   if (identical(type, "disallow")) {
     message <- paste0(
-      message, " For an AI-training opt-out, use a separate ",
+      message, " No crawler operator documents a `", key, "` directive.",
+      " For an AI-training opt-out, use a separate ",
       "`User-agent: __usage_ai-training` group, not stacked under another ",
       "User-agent line."
     )
@@ -136,7 +143,8 @@ test_that("a backtick in the key is written as \\x60 in both copies", {
   expect_identical(d$message, xc_message(
     "Disallow\\x60x\\xE2\\x80\\x8B", "disallow",
     paste0("The key holds U+200B ZERO WIDTH SPACE at byte 11 of the key, ",
-           "which is invisible; without it the key is 'Disallow\\x60x'")
+           "which is invisible; without it the key is 'Disallow\\x60x'"),
+    value = "/y"
   ))
 })
 
@@ -239,7 +247,8 @@ test_that("Google reads each class-character key as its directive", {
 
 test_that("an ASCII prefix key keeps its message", {
   d <- xc_rows(xc_lines("User-agent: *", "Disallow-x: /a"))
-  expect_identical(d$message, xc_message("Disallow-x", "disallow"))
+  expect_identical(d$message,
+                   xc_message("Disallow-x", "disallow", value = "/a"))
   # A NUL after the key: the key is found before it, and the message stays.
   body <- c(charToRaw("User-agent: *\nDisallow-x: /a"), as.raw(0),
             charToRaw("b\n"))
@@ -247,7 +256,7 @@ test_that("an ASCII prefix key keeps its message", {
                    c("nul_byte", "accepted_directive_prefix",
                      "rule_cut_by_nul"))
   expect_identical(xc_rows(body)$message,
-                   xc_message("Disallow-x", "disallow"))
+                   xc_message("Disallow-x", "disallow", value = "/a"))
 })
 
 test_that("a Latin-1 byte before the colon keeps its message", {

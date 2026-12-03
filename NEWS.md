@@ -1,5 +1,6 @@
 # robotstxtr (development version)
 
+* Validator: `accepted_directive_prefix` on a key like `DisallowAITraining` now says whether Google applies the line or an identical Allow or earlier Disallow leaves it dormant (ROBO-xekipkgh).
 * Validator: new `sitemap_internal_host` warning for a Sitemap URL on a single-label host, `localhost` or an IPv4 literal (ROBO-wcsehuey).
 * `robots_validate_url()`: new `sitemap_cross_site` info note for a Sitemap URL on another registrable domain than the robots.txt URL requested (ROBO-xhoqzawz).
 * `chatgpt` reader: ChatGPT-User's group note and `measured` dates add the 2026-12-02 re-probe, which found `*` still not binding it (ROBO-kmhnnvuf).
