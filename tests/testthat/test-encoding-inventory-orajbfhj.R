@@ -10,13 +10,18 @@ ei_dev_file <- function(name) {
   testthat::test_path("..", "..", "dev", "corpus", name)
 }
 
-# The harness, then the importer, each in its own environment: the importer
-# reuses the harness functions from its parent.
+# The harness, then the importer and the inventory, each in its own
+# environment: both reuse the harness functions from their parent. A missing
+# dev/ skips (the built package); an inventory missing beside the harness
+# fails.
 ei_load <- function() {
   skip_if(
     !file.exists(ei_dev_file("harness.R")),
     "corpus harness dev/ not present (built package)"
   )
+  if (!file.exists(ei_dev_file("encoding-inventory.R"))) {
+    testthat::fail("dev/corpus/encoding-inventory.R is missing")
+  }
   skip_if_not(
     exists("sha256sum", where = asNamespace("tools"), inherits = FALSE),
     "tools::sha256sum() unavailable (needs R >= 4.5.0)"
@@ -25,7 +30,9 @@ ei_load <- function() {
   sys.source(ei_dev_file("harness.R"), envir = h)
   i <- new.env(parent = h)
   sys.source(ei_dev_file("import-cc.R"), envir = i)
-  list(harness = h, importer = i)
+  e <- new.env(parent = h)
+  sys.source(ei_dev_file("encoding-inventory.R"), envir = e)
+  list(harness = h, importer = i, inventory = e)
 }
 
 # Base-R stand-in for withr: a temporary directory removed when `env` exits.
@@ -141,4 +148,364 @@ test_that("rule_values removes NULs before it trims", {
             charToRaw("Disallow: /c "), nul, charToRaw("\r\n"))
   expect_identical(env$harness$rule_values(body),
                    lapply(c("/a", "/b", "/c"), charToRaw))
+})
+
+# ---------------------------------------------------------------------------
+# The inventory
+
+# Bytes from pieces: character strings (UTF-8 escapes allowed) and raw vectors.
+ei_bytes <- function(...) {
+  parts <- list(...)
+  unlist(lapply(parts, function(p) if (is.raw(p)) p else charToRaw(p)))
+}
+
+# A hand-made snapshot at `dir`: one robots.rds per record (`records`, named
+# by digest, each a list written as is) and an occurrences.csv from `occ`.
+ei_handmade <- function(dir, records, occ) {
+  dir.create(dir)
+  for (sha in names(records)) {
+    dir.create(file.path(dir, sha))
+    saveRDS(records[[sha]], file.path(dir, sha, "robots.rds"))
+  }
+  utils::write.csv(occ, file.path(dir, "occurrences.csv"), row.names = FALSE,
+                   na = "")
+  dir
+}
+
+# Every rule's value is the NUL-free bytes of its span in the body.
+ei_expect_spans <- function(body, rules) {
+  for (k in seq_len(nrow(rules))) {
+    if (!length(rules$value[[k]])) {
+      expect_true(is.na(rules$value_start[[k]]))
+      next
+    }
+    span <- body[rules$value_start[[k]]:rules$value_end[[k]]]
+    expect_identical(span[span != as.raw(0L)], rules$value[[k]])
+  }
+}
+
+# The relation, kinds and uncertainty of the one pair two values make in a
+# group, or NULL when they make none.
+ei_kinds_of <- function(e, a, b) {
+  body <- ei_bytes("User-agent: *\nDisallow: ", a, "\nDisallow: ", b, "\n")
+  pairs <- e$ei_scan_body(body)$pairs
+  if (!nrow(pairs)) {
+    return(NULL)
+  }
+  as.list(pairs[1L, c("relation", "kinds", "uncertain")])
+}
+
+PAIR_BODY <- ei_bytes(
+  "User-agent: ExampleBot\nUser-agent: *\n",
+  "Disallow: /caf\u00e9\nAllow: /caf%C3%A9\n"
+)
+
+test_that("every candidate carries bytes, span, group and occurrence dates", {
+  env <- ei_load()
+  e <- env$inventory
+  d <- ei_tmp_dir()
+  snap <- ei_snapshot(env, d, list(
+    ei_row("a.example", "20220101000000", "robots/a.example/1.txt", PAIR_BODY),
+    ei_row("a.example", "20220301000000", "robots/a.example/2.txt", PAIR_BODY),
+    ei_row("b.example", "20220201000000", "robots/b.example/1.txt", PAIR_BODY)
+  ))
+  inv <- e$ei_inventory(e$ei_read_snapshot(c(snap$out, snap$truncated)))
+  cand <- inv$candidates
+  expect_true(all(c("sha256", "scope", "first_capture", "last_capture",
+                    "occurrences", "state", "rule", "line", "line_start",
+                    "line_end", "value_start", "value_end", "directive",
+                    "value", "value_hex", "group", "group_line", "agents",
+                    "agents_show", "agent_kinds") %in% names(cand)))
+  expect_identical(nrow(cand), 4L)
+  expect_identical(cand$scope,
+                   rep(c("https://a.example", "https://b.example"),
+                       each = 2L))
+  expect_identical(cand$first_capture,
+                   rep(c("2022-01-01T00:00:00Z", "2022-02-01T00:00:00Z"),
+                       each = 2L))
+  expect_identical(cand$last_capture,
+                   rep(c("2022-03-01T00:00:00Z", "2022-02-01T00:00:00Z"),
+                       each = 2L))
+  expect_identical(cand$occurrences, c(2L, 2L, 1L, 1L))
+  expect_identical(cand$directive[1:2], c("disallow", "allow"))
+  expect_identical(cand$value[[1L]], charToRaw("/caf\u00e9"))
+  expect_identical(cand$value[[2L]], charToRaw("/caf%C3%A9"))
+  expect_identical(cand$line[1:2], c(3L, 4L))
+  expect_identical(cand$line_start[1:2], c(38L, 55L))
+  expect_identical(cand$value_start[1:2], c(48L, 62L))
+  ei_expect_spans(PAIR_BODY, cand[1:2, ])
+  expect_identical(cand$group[1:2], c(1L, 1L))
+  expect_identical(cand$group_line[1:2], c(1L, 1L))
+  expect_identical(cand$agents[[1L]],
+                   list(charToRaw("ExampleBot"), charToRaw("*")))
+  expect_identical(cand$agents_show[[1L]], "ExampleBot|*")
+  expect_identical(cand$agent_kinds[[1L]], "token|wildcard")
+  expect_identical(unique(cand$state), "complete")
+  expect_identical(inv$pairs$kinds, "utf8_escape")
+  expect_false(inv$pairs$same_directive)
+  occ <- inv$occurrences
+  expect_identical(occ$capture_time,
+                   c("2022-01-01T00:00:00Z", "2022-03-01T00:00:00Z",
+                     "2022-02-01T00:00:00Z"))
+})
+
+test_that("missing, NA and mixed truncation metadata read as unknown", {
+  env <- ei_load()
+  e <- env$inventory
+  d <- ei_tmp_dir()
+  body <- function(tag) ei_bytes(PAIR_BODY, "Disallow: /", tag, "\n")
+  bodies <- lapply(c("absent", "na", "nana", "mixed", "trunc", "full"), body)
+  shas <- vapply(bodies, ei_sha, character(1))
+  rec <- function(b, ...) c(list(fetch_outcome = "ok", body = b), list(...))
+  records <- stats::setNames(list(
+    rec(bodies[[1L]]),
+    rec(bodies[[2L]], body_truncated = NA),
+    rec(bodies[[3L]], body_truncated = c(NA, NA)),
+    rec(bodies[[4L]], body_truncated = FALSE),
+    rec(bodies[[5L]], body_truncated = FALSE),
+    rec(bodies[[6L]], body_truncated = FALSE)
+  ), shas)
+  occ <- data.frame(
+    seq = 1:9,
+    scope = "https://a.example",
+    capture_time = sprintf("2022-01-0%dT00:00:00Z", 1:9),
+    sha256 = shas[c(1L, 2L, 3L, 4L, 4L, 5L, 5L, 6L, 6L)],
+    truncated = c(FALSE, FALSE, FALSE, FALSE, NA, TRUE, NA, FALSE, FALSE),
+    stringsAsFactors = FALSE
+  )
+  snap <- ei_handmade(file.path(d, "snap"), records, occ)
+  inv <- e$ei_inventory(e$ei_read_snapshot(snap))
+  state <- stats::setNames(inv$bodies$state, inv$bodies$sha256)[shas]
+  expect_identical(unname(state), c("unknown", "unknown", "unknown",
+                                    "unknown", "truncated", "complete"))
+  cand_state <- tapply(inv$candidates$state, inv$candidates$sha256, unique)
+  expect_identical(as.vector(cand_state[shas]), unname(state))
+  occ_state <- inv$occurrences$state[order(inv$occurrences$seq)]
+  expect_identical(occ_state, c("unknown", "unknown", "unknown", "complete",
+                                "unknown", "truncated", "unknown", "complete",
+                                "complete"))
+  # occurrences.csv without a truncated column: every state is unknown.
+  bare <- ei_handmade(file.path(d, "bare"), records[6L],
+                      occ[8:9, setdiff(names(occ), "truncated")])
+  bare_inv <- e$ei_inventory(e$ei_read_snapshot(bare))
+  expect_identical(bare_inv$bodies$state, "unknown")
+  expect_identical(unique(bare_inv$occurrences$state), "unknown")
+  # A body with no occurrence at all is unknown too.
+  lone <- ei_handmade(file.path(d, "lone"), records[6L], occ[0L, ])
+  expect_identical(e$ei_inventory(e$ei_read_snapshot(lone))$bodies$state,
+                   "unknown")
+})
+
+test_that("values follow the harness's NUL-removal-before-trimming order", {
+  env <- ei_load()
+  e <- env$inventory
+  nul <- as.raw(0L)
+  body <- ei_bytes(
+    "User-agent: *\n",
+    "Disallow: /caf\u00e9", nul, " \n",
+    "Disallow:", nul, " /caf%C3%A9\n",
+    "Disallow: /caf%c3%a9 ", nul, "\r\n",
+    "Disallow: /x", nul, "y\n",
+    "Dis", nul, "allow: /z #", nul, "c\n"
+  )
+  rules <- e$ei_scan_body(body)$rules
+  expect_identical(unclass(rules$value), env$harness$rule_values(body))
+  expect_identical(unclass(rules$value)[1:3],
+                   lapply(c("/caf\u00e9", "/caf%C3%A9", "/caf%c3%a9"),
+                          charToRaw))
+  ei_expect_spans(body, rules)
+  expect_identical(rules$value_end[[1L]], 30L)
+  expect_true(all(rules$candidate[1:3]))
+  expect_identical(rules$family[1:3], c(1L, 1L, 1L))
+})
+
+test_that("groups with no product token are kept and labeled", {
+  env <- ei_load()
+  e <- env$inventory
+  twins <- "Disallow: /caf\u00e9\nDisallow: /caf%C3%A9\n"
+  body <- ei_bytes("User-agent:\n", twins, "User-agent: 123\n", twins,
+                   "User-agent: /bot\n", twins)
+  scan <- e$ei_scan_body(body)
+  rules <- scan$rules
+  expect_identical(rules$group, rep(1:3, each = 2L))
+  expect_true(all(rules$group_tokenless))
+  expect_identical(unique(rules$agent_kinds), "no_token")
+  expect_identical(rules$agents_show, rep(c("", "123", "/bot"), each = 2L))
+  expect_identical(scan$pairs$group, 1:3)
+  expect_true(all(rules$candidate))
+})
+
+test_that("two bodies captured in one second each keep their occurrence", {
+  env <- ei_load()
+  e <- env$inventory
+  d <- ei_tmp_dir()
+  other <- ei_bytes(PAIR_BODY, "Disallow: /extra\n")
+  one <- ei_captures(file.path(d, "c1"), list(
+    ei_row("a.example", "20220101000000", "robots/a.example/1.txt", PAIR_BODY)
+  ))
+  two <- ei_captures(file.path(d, "c2"), list(
+    ei_row("a.example", "20220101000000", "robots-extra/a.example/1.txt",
+           other)
+  ))
+  out <- file.path(d, "snap")
+  suppressMessages(env$importer$cc_main(c(one, two, "--out", out)))
+  inv <- e$ei_inventory(e$ei_read_snapshot(out))
+  occ <- inv$occurrences
+  expect_identical(nrow(occ), 2L)
+  expect_setequal(occ$sha256, c(ei_sha(PAIR_BODY), ei_sha(other)))
+  expect_identical(unique(occ$capture_time), "2022-01-01T00:00:00Z")
+  expect_false(anyNA(occ$same_second_sha256))
+  expect_setequal(unique(inv$candidates$sha256), occ$sha256)
+})
+
+test_that("each relationship kind is labeled, from a closed set", {
+  env <- ei_load()
+  e <- env$inventory
+  cases <- list(
+    utf8_escape = list("/caf\u00e9", "/caf%C3%A9"),
+    hex_case = list("/caf%C3%A9", "/caf%c3%a9"),
+    unreserved_escape = list("/a~b", "/a%7Eb"),
+    reserved_escape = list("/p/q", "/p%2Fq"),
+    unsafe_escape = list("/a\"b", "/a%22b"),
+    double_encoding = list("/dA", "/d%2541"),
+    mixed_escape = list(ei_bytes("/caf", as.raw(0xc3), "%A9"), "/caf%C3%A9"),
+    dot_segment = list("/x/../y", "/x/%2E%2E/y"),
+    nfc_nfd = list("/caf\u00e9", "/cafe\u0301"),
+    malformed_escape = list(ei_bytes("/caf", as.raw(0xe9)), "/caf%E9"),
+    transliteration = list("/stra\u00dfe", "/strasse"),
+    confusable = list("/\u0430pple", "/apple")
+  )
+  got <- lapply(cases, function(x) ei_kinds_of(e, x[[1L]], x[[2L]]))
+  first <- vapply(got, function(g) {
+    strsplit(g$kinds, ";", fixed = TRUE)[[1L]][[1L]]
+  }, character(1))
+  expect_identical(unname(first), names(cases))
+  expect_setequal(names(cases), e$EI_KINDS)
+  relation <- vapply(got, `[[`, character(1), "relation")
+  lookalike <- c("transliteration", "confusable")
+  expect_true(all(relation[lookalike] == "lookalike"))
+  expect_true(all(relation[setdiff(names(cases), lookalike)] == "spelling"))
+  uncertain <- vapply(got, `[[`, logical(1), "uncertain")
+  expect_named(which(uncertain),
+                   c("mixed_escape", "malformed_escape"))
+})
+
+test_that("an NFC/NFD pair written as escapes is nfc_nfd, not hex_case", {
+  env <- ei_load()
+  e <- env$inventory
+  expect_identical(ei_kinds_of(e, "/caf%C3%A9", "/cafe%cc%81")$kinds,
+                   "nfc_nfd")
+  expect_identical(ei_kinds_of(e, "/caf%c3%a9", "/caf%65%CC%81")$kinds,
+                   "nfc_nfd")
+})
+
+test_that("lookalikes never join a spelling family", {
+  env <- ei_load()
+  e <- env$inventory
+  body <- ei_bytes("User-agent: *\n",
+                   "Disallow: /caf\u00e9\nDisallow: /caf%C3%A9\n",
+                   "Disallow: /cafe\nDisallow: /c\u0430fe\n")
+  scan <- e$ei_scan_body(body)
+  expect_identical(scan$rules$family, c(1L, 1L, NA, NA))
+  look <- scan$pairs[scan$pairs$relation == "lookalike", ]
+  look_kinds <- unlist(strsplit(look$kinds, ";", fixed = TRUE))
+  expect_true(all(look_kinds %in% c("transliteration", "confusable")))
+  expect_identical(sum(scan$pairs$relation == "spelling"), 1L)
+  # An accent swap, raw `*` against `%2A`, and `$` against `%24` are no pair.
+  expect_null(ei_kinds_of(e, "/caf\u00e9", "/caf\u00e8"))
+  expect_null(ei_kinds_of(e, "/a*", "/a%2A"))
+  expect_null(ei_kinds_of(e, "/a$", "/a%24"))
+})
+
+test_that("malformed escapes are kept as written and never decoded", {
+  env <- ei_load()
+  e <- env$inventory
+  body <- ei_bytes("User-agent: *\n", "Disallow: /a%zz\nDisallow: /a%25zz\n",
+                   "Disallow: /b%\nDisallow: /c%C3\nDisallow: /c%c3\n")
+  rules <- e$ei_scan_body(body)$rules
+  expect_identical(unclass(rules$value),
+                   lapply(c("/a%zz", "/a%25zz", "/b%", "/c%C3", "/c%c3"),
+                          charToRaw))
+  expect_identical(rules$malformed, c(TRUE, FALSE, TRUE, TRUE, TRUE))
+  # `%zz` is not `%25zz` decoded; `%C3` alone pairs only with its own
+  # spellings, labeled malformed and uncertain.
+  expect_identical(rules$candidate, c(FALSE, FALSE, FALSE, TRUE, TRUE))
+  got <- ei_kinds_of(e, "/c%C3", "/c%c3")
+  expect_identical(got$kinds, "hex_case;malformed_escape")
+  expect_true(got$uncertain)
+})
+
+test_that("edge bodies scan with exact offsets", {
+  env <- ei_load()
+  e <- env$inventory
+  empty <- e$ei_scan_body(raw())
+  expect_identical(nrow(empty$rules), 0L)
+  expect_identical(nrow(empty$pairs), 0L)
+  bom <- as.raw(c(0xef, 0xbb, 0xbf))
+  bodies <- list(
+    ei_bytes(bom, "Disallow: /caf\u00e9\nDisallow: /caf%C3%A9\n"),
+    ei_bytes("User-agent: *\rDisallow: /caf\u00e9\rDisallow: /caf%C3%A9\r"),
+    ei_bytes("User-agent: *\nDisallow: /x", as.raw(0xff), "y\n",
+             "Disallow: /x%FFy\n"),
+    ei_bytes("User-agent: *\nDisallow: /*.caf\u00e9$\n",
+             "Disallow: /*.caf%C3%A9$\n")
+  )
+  scans <- lapply(bodies, e$ei_scan_body)
+  for (k in seq_along(bodies)) {
+    ei_expect_spans(bodies[[k]], scans[[k]]$rules)
+    expect_identical(nrow(scans[[k]]$pairs), 1L)
+  }
+  expect_true(scans[[1L]]$bom)
+  expect_identical(scans[[1L]]$rules$line_start, c(1L, 21L))
+  expect_identical(scans[[1L]]$rules$value_start, c(14L, 31L))
+  expect_identical(scans[[1L]]$rules$group, c(0L, 0L))
+  expect_identical(scans[[2L]]$rules$line, 2:3)
+  expect_identical(scans[[2L]]$rules$line_start, c(15L, 32L))
+  expect_identical(scans[[2L]]$rules$line_end, c(30L, 51L))
+  expect_identical(scans[[3L]]$pairs$kinds, "malformed_escape")
+  expect_identical(scans[[4L]]$rules$value[[1L]],
+                   charToRaw("/*.caf\u00e9$"))
+  expect_identical(scans[[4L]]$pairs$kinds, "utf8_escape")
+})
+
+test_that("the source list reads with unknown states and no dates", {
+  env <- ei_load()
+  e <- env$inventory
+  d <- ei_tmp_dir()
+  sha <- ei_sha(PAIR_BODY)
+  saveRDS(data.frame(sha256 = sha, host = "a.example", snapshot = "s1",
+                     kind = "robots", stringsAsFactors = FALSE),
+          file.path(d, "source-list.rds"))
+  saveRDS(stats::setNames(list(PAIR_BODY), sha), file.path(d, "bodies.rds"))
+  inv <- e$ei_inventory(e$ei_read_source(file.path(d, "source-list.rds"),
+                                         file.path(d, "bodies.rds")))
+  expect_identical(inv$bodies$state, "unknown")
+  expect_identical(unique(inv$candidates$state), "unknown")
+  expect_identical(unique(inv$candidates$scope), "a.example")
+  expect_true(all(is.na(inv$candidates$first_capture)))
+  expect_true(all(is.na(inv$occurrences$capture_time)))
+})
+
+test_that("the command line writes private tables and refuses a git tree", {
+  env <- ei_load()
+  e <- env$inventory
+  d <- ei_tmp_dir()
+  snap <- ei_snapshot(env, d, list(
+    ei_row("a.example", "20220101000000", "robots/a.example/1.txt", PAIR_BODY)
+  ))
+  out <- file.path(d, "inventory")
+  expect_message(e$ei_main(c("--snapshot", snap$out, "--out", out)),
+                 "1 bodies, 2 candidate rows, 1 pairs \\(0 uncertain\\)")
+  expect_setequal(list.files(out),
+                  c("bodies.csv", "candidates.csv", "pairs.csv",
+                    "occurrences.csv", "inventory.rds"))
+  cand <- utils::read.csv(file.path(out, "candidates.csv"),
+                          stringsAsFactors = FALSE)
+  expect_identical(cand$value_hex[[1L]], "2f636166c3a9")
+  expect_error(e$ei_main(c("--snapshot", snap$out, "--out", out)),
+               "already exists", class = "corpus_harness_refusal")
+  inside <- file.path(testthat::test_path(), "never-written")
+  expect_error(e$ei_main(c("--snapshot", snap$out, "--out", inside)),
+               "git work tree", class = "corpus_harness_refusal")
+  expect_false(file.exists(inside))
 })
