@@ -653,7 +653,9 @@ path and the query URL comes out allowed under every rule the
 crawlers have. One row per group of crawlers, on its first User-agent
 line, listing five rules at most, then a count. The row's own text
 ends with the line to add (\code{Disallow: /x/edit?}, or
-\code{Disallow: /x?}), before any note on the crawlers or a NUL.
+\code{Disallow: /x?}), or with the Allow that keeps the query open
+where that line would not block it, before any note on the crawlers
+or a NUL.
 Past a fixed amount
 of work, as for \code{rule_slash_split}, candidates get no row and
 \code{rule_check_stopped} says so. Not reported for a body cut at
@@ -1242,10 +1244,11 @@ preference, not crawl access.
 is led by \code{/} or \code{*}, ends in its only \code{$} and holds no \verb{?}, or holds
 one \verb{?}, right before the \code{$} (\verb{/x?$}). A value
 ending in \verb{*$} is left out, since the \code{*} matches every ending, and so is
-one ending in \verb{?$} whose path is only \code{/} and \code{*} with a \code{*} (\verb{/*?$}),
-since the line that closes its gap would block every URL with a query
-on the site, and so is
+one ending in \verb{?$} whose path is \code{/} or nothing followed only by \code{*}
+(\verb{/*?$}, \verb{*?$}, \verb{/**?$}), since the line that closes its gap would block
+every URL with a query on the site (\verb{/*/?$} is read), and so is
 one whose path holds a \code{.} or \code{..} segment, written as is or as \verb{\%2E},
+also one the \verb{?} of \verb{?$} ends (\verb{/a/.?$}),
 since URL normalization would remove it, or a \verb{\%} that starts no
 two-hex-digit escape, which no correctly encoded URL carries, or a space,
 a tab, another control byte or DEL, which no URL a crawler sends carries.
@@ -1278,13 +1281,22 @@ pattern without its \code{$} (\verb{Disallow: /x?}). The added line blocks every
 query on the path and leaves the paths the \code{$} kept open (\verb{/x.pdf.bak})
 as they were. Its value is the rule's value as written, with the blanks
 and comment around it dropped, when that is printable ASCII, and the
-canonical value otherwise; it is cut past 40 bytes as the paths are, and
-its key is always \code{Disallow}. The sentence ends the check's own text,
+canonical value otherwise, and its key is always \code{Disallow}. A line past
+40 bytes is not cut, which would drop its \verb{?}: the row gives the pattern
+in words instead. The sentence ends the check's own text,
 before the note on the group's crawlers and the NUL sentence. A row
-listing several rules names each one's line; past five rules, or where
-a listed rule has none, it gives the pattern once. A rule that gets
-\code{rule_cut_by_nul} gets no line, since what the file meant past the NUL
-is unknown. The package's tests add each line to the group and check on
+listing several rules names each line once, with the rules it serves
+(\verb{'Disallow: /a?' for lines 2 and 3}); past five rules, or where
+a listed rule has no line to show, it gives the pattern once. A rule
+that gets \code{rule_cut_by_nul} gets no line, since what the file meant past
+the NUL is unknown, and a row of such rules alone names none. A line is
+named only where Google's matcher, reading the rules of every crawler
+the group names with that line added, disallows the rule's query URL.
+Where an Allow at least as long keeps it allowed (\verb{Allow: /x?} with
+\verb{Disallow: /x$}), the row names that Allow and its line instead and
+says the line would not block the query. A list of rules that all end
+in \verb{?$} says that each blocks only the URL with an empty query. The
+package's tests add each line to the group and check on
 Google's matcher that every query URL the row shows becomes disallowed
 and that only URLs the added pattern matches change.
 

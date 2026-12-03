@@ -644,7 +644,9 @@ validation_unsupported <- c(
 #'     crawlers have. One row per group of crawlers, on its first User-agent
 #'     line, listing five rules at most, then a count. The row's own text
 #'     ends with the line to add (\code{Disallow: /x/edit?}, or
-#'     \code{Disallow: /x?}), before any note on the crawlers or a NUL.
+#'     \code{Disallow: /x?}), or with the Allow that keeps the query open
+#'     where that line would not block it, before any note on the crawlers
+#'     or a NUL.
 #'     Past a fixed amount
 #'     of work, as for \code{rule_slash_split}, candidates get no row and
 #'     \code{rule_check_stopped} says so. Not reported for a body cut at
@@ -1233,10 +1235,11 @@ validation_unsupported <- c(
 #' is led by `/` or `*`, ends in its only `$` and holds no `?`, or holds
 #' one `?`, right before the `$` (`/x?$`). A value
 #' ending in `*$` is left out, since the `*` matches every ending, and so is
-#' one ending in `?$` whose path is only `/` and `*` with a `*` (`/*?$`),
-#' since the line that closes its gap would block every URL with a query
-#' on the site, and so is
+#' one ending in `?$` whose path is `/` or nothing followed only by `*`
+#' (`/*?$`, `*?$`, `/**?$`), since the line that closes its gap would block
+#' every URL with a query on the site (`/*/?$` is read), and so is
 #' one whose path holds a `.` or `..` segment, written as is or as `%2E`,
+#' also one the `?` of `?$` ends (`/a/.?$`),
 #' since URL normalization would remove it, or a `%` that starts no
 #' two-hex-digit escape, which no correctly encoded URL carries, or a space,
 #' a tab, another control byte or DEL, which no URL a crawler sends carries.
@@ -1269,13 +1272,22 @@ validation_unsupported <- c(
 #' query on the path and leaves the paths the `$` kept open (`/x.pdf.bak`)
 #' as they were. Its value is the rule's value as written, with the blanks
 #' and comment around it dropped, when that is printable ASCII, and the
-#' canonical value otherwise; it is cut past 40 bytes as the paths are, and
-#' its key is always `Disallow`. The sentence ends the check's own text,
+#' canonical value otherwise, and its key is always `Disallow`. A line past
+#' 40 bytes is not cut, which would drop its `?`: the row gives the pattern
+#' in words instead. The sentence ends the check's own text,
 #' before the note on the group's crawlers and the NUL sentence. A row
-#' listing several rules names each one's line; past five rules, or where
-#' a listed rule has none, it gives the pattern once. A rule that gets
-#' `rule_cut_by_nul` gets no line, since what the file meant past the NUL
-#' is unknown. The package's tests add each line to the group and check on
+#' listing several rules names each line once, with the rules it serves
+#' (`'Disallow: /a?' for lines 2 and 3`); past five rules, or where
+#' a listed rule has no line to show, it gives the pattern once. A rule
+#' that gets `rule_cut_by_nul` gets no line, since what the file meant past
+#' the NUL is unknown, and a row of such rules alone names none. A line is
+#' named only where Google's matcher, reading the rules of every crawler
+#' the group names with that line added, disallows the rule's query URL.
+#' Where an Allow at least as long keeps it allowed (`Allow: /x?` with
+#' `Disallow: /x$`), the row names that Allow and its line instead and
+#' says the line would not block the query. A list of rules that all end
+#' in `?$` says that each blocks only the URL with an empty query. The
+#' package's tests add each line to the group and check on
 #' Google's matcher that every query URL the row shows becomes disallowed
 #' and that only URLs the added pattern matches change.
 #'
@@ -8572,9 +8584,10 @@ slash_open_message <- function(value, line, cap) {
 # empty query (`/x?`), and its witness adds the filler's query without its
 # `?` (`/x?x=1`). The row's text ends with the line that closes the gap
 # (ROBO-yhkaugan): the pattern with `?` in place of its final `$`, or, for
-# `?$`, without the `$` (end_anchor_fixes()); lines in `nul_cut`
-# (rule_cut_by_nul) get none, since what the file meant past the NUL is
-# unknown.
+# `?$`, without the `$` (end_anchor_fixes()), named only where Google's
+# matcher shows that it blocks the witness (end_anchor_open()); lines in
+# `nul_cut` (rule_cut_by_nul) get none, since what the file meant past the
+# NUL is unknown.
 end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
                                    nul_cut = integer()) {
   groups <- slash_groups(groups)
@@ -8595,9 +8608,11 @@ end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
   hit <- which(!is.na(pair))
   hit_line <- rules$line[at[hit]]
   fix <- end_anchor_fixes(rules, at[hit], written, nul_cut)
+  fix <- end_anchor_open(groups, at[hit], pair[hit], fix, written)
   message <- function(value, line, cap) {
     k <- match(line, hit_line)
-    end_anchor_message(value, line, cap, pair[hit][k], fix[k])
+    end_anchor_message(value, line, cap, pair[hit][k],
+                       fix[k, , drop = FALSE])
   }
   out <- slash_open_rows(groups, at[hit], message = message)
   attr(out, "stopped") <- slash_stop(rules, at, checked)
@@ -8659,12 +8674,14 @@ end_anchor_query <- function(control, query) {
 # Disallow whose canonical value is led by `/` or `*`, ends in its only
 # `$` and holds no `?`, so the `$` anchors the path alone, or holds one `?`,
 # right before the `$`, so the rule blocks only the empty query
-# (ROBO-yhkaugan). Not one ending in `?$` whose path is only `/` and `*`
-# with a `*` (`/*?$`): the line that would close its gap (`/*?`) blocks
-# every URL with a query on the site. Not one ending in
+# (ROBO-yhkaugan). Not one ending in `?$` whose path is `/` or nothing
+# followed only by `*` (`/*?$`, `*?$`, `/**?$`): the line that would close
+# its gap (`/*?`) blocks every URL with a query on the site; `/*/?$` is
+# read. Not one ending in
 # `*$`: the `*` matches every ending, so the `$` anchors nothing. Not one
 # whose control holds a `.` or `..` segment, written as is or as `%2E`
-# (query_parameter_candidates()'s scan): URL normalization would remove it
+# (query_parameter_candidates()'s scan), here also one the `?` of `?$`
+# ends (`/a/.?$`): URL normalization would remove it
 # from the control before matching. Nor one whose control holds a `%` that
 # starts no two-hex-digit escape (rule_invalid_percent_escape): no correctly
 # encoded URL carries it, so there is no exact control to show. Nor one
@@ -8677,20 +8694,22 @@ end_anchor_candidates <- function(rules) {
       grepl("^[/*][^?$]*[?]?[$]$", value, useBytes = TRUE) &
       !endsWith(value, "*$")
   )
-  path <- sub("[?][$]$", "", value[hit], useBytes = TRUE)
-  every <- endsWith(value[hit], "?$") & grepl("*", path, fixed = TRUE) &
-    !grepl("[^/*]", path, useBytes = TRUE)
-  hit <- hit[!every]
-  hit[url_safe_path(value[hit], end_anchor_controls(value[hit]))]
+  hit <- hit[!grepl("^/?[*]+[?][$]$", value[hit], useBytes = TRUE)]
+  control <- end_anchor_controls(value[hit])
+  hit[url_safe_path(value[hit], control) &
+        !grepl("/([.]|%2E){1,2}[?]$", control, useBytes = TRUE)]
 }
 
-# The line that closes each candidate `at`'s gap, elided as the message
-# elides a value (query_parameter_cap()): the value as written
-# (`written`, slash_written_rules(), with its outer blanks trimmed) when
-# it is printable ASCII and ends in `$`, else the canonical value, which
-# Google compares the same way; with `?` in place of the final `$`, or,
-# where a `?` comes right before it, without the `$`. NA for a line in
-# `nul_cut`, whose written value past the NUL is unknown.
+# The line that closes each candidate `at`'s gap, as a data frame of `fix`
+# and `state`: the value as written (`written`, slash_written_rules(), with
+# its outer blanks trimmed) when it is printable ASCII and ends in `$`,
+# else the canonical value, which Google compares the same way; with `?`
+# in place of the final `$`, or, where a `?` comes right before it,
+# without the `$` (end_anchor_fix_value()). `state` is "line", "long" for
+# a line past 40 bytes, which the message would have to cut, so it gives
+# the pattern instead, or "cut" for a line in `nul_cut`, whose written
+# value past the NUL is unknown. end_anchor_open() adds `allow_line` and
+# `allow_value`.
 end_anchor_fixes <- function(rules, at, written = NULL, nul_cut = integer()) {
   value <- rules$value[at]
   if (!is.null(written)) {
@@ -8700,11 +8719,87 @@ end_anchor_fixes <- function(rules, at, written = NULL, nul_cut = integer()) {
     take <- grepl("^[!-~]*[$]$", own, useBytes = TRUE)
     value[take] <- own[take]
   }
+  fix <- end_anchor_fix_value(value)
+  state <- ifelse(nchar(fix, "bytes") > 40L, "long", "line")
+  state[rules$line[at] %in% nul_cut] <- "cut"
+  none <- rep(NA, length(fix))
+  data.frame(fix = fix, state = state, allow_line = as.integer(none),
+             allow_value = as.character(none), stringsAsFactors = FALSE)
+}
+
+# Each `$` pattern with `?` in place of its final `$`, or, where a `?`
+# comes right before it, without the `$`.
+end_anchor_fix_value <- function(value) {
   fix <- sub("[$]$", "", value, useBytes = TRUE)
   open <- !endsWith(fix, "?")
   fix[open] <- paste0(fix[open], "?")
-  fix <- query_parameter_cap(fix, 40L)
-  fix[rules$line[at] %in% nul_cut] <- NA_character_
+  fix
+}
+
+# `fix` (end_anchor_fixes()) for the reported candidates `at`, each shown
+# with filler pair `pair`, where Google's matcher shows the line does not
+# close the gap: for every crawler class the rule's group names, on the
+# whole-value merge and on Google's, the class's rules that can match the
+# rule's witness (slash_split_bodies()) with the rule's own line added
+# must disallow the witness. Each line is read with its own rule's witness
+# alone, so a line counts only for the gap it closes by itself, and in its
+# canonical form, which Google compares as it compares the written one.
+# Where it does not, `state` becomes "open", with `allow_line` and
+# `allow_value` the rule that decides the witness (an Allow at least as
+# long as the line), or "none" where no rule does. A line in `nul_cut` is
+# not read. The bodies are those of the readings that reported the rules,
+# one line longer, so this takes no budget of its own.
+end_anchor_open <- function(groups, at, pair, fix, written = NULL) {
+  rules <- groups$rules
+  read <- which(fix$state != "cut")
+  if (length(read) == 0L) {
+    return(fix)
+  }
+  fill <- end_anchor_fillers()
+  value <- rules$value[at[read]]
+  control <- end_anchor_controls(value, fill$path[pair[read]])
+  witness <- paste0(control, end_anchor_query(control,
+                                              fill$query[pair[read]]))
+  added <- paste0("Disallow:", end_anchor_fix_value(value), "\n")
+  group <- rules$group[at[read]]
+  live <- which(!rules$empty)
+  agents <- groups$agents
+  keys <- list(agents$uncut)
+  if (!all(agents$uncut == agents$key)) {
+    keys <- c(keys, list(agents$key))
+  }
+  decider <- rep(NA_integer_, length(read))
+  for (key in keys) {
+    expand <- validation_token_expander(groups, key)
+    plan <- slash_read_plan(expand, group, rules$group[live], Inf)
+    rows <- expand(group)
+    o <- rows$owner
+    if (length(o) == 0L) {
+      next
+    }
+    held <- list(rule = live[plan$held$owner], class = plan$held$class)
+    body <- slash_split_bodies(rules, held, witness[o], rows$class, written,
+                               o)
+    got <- wildcard_witness_decide(paste0(body$bodies, added[o]),
+                                   seq_along(o), witness[o])
+    # The deciding rule: line 1 is the User-agent line, then the body's
+    # rules, then the added line.
+    n_rules <- lengths(gregexpr("\n", body$bodies, fixed = TRUE,
+                                useBytes = TRUE)) - 1L
+    j <- got$line
+    by_rule <- j >= 2L & j <= n_rules + 1L
+    rule <- integer(length(o))
+    rule[by_rule] <- body$rule[body$start[by_rule] + j[by_rule] - 2L]
+    open <- which(got$allowed)
+    first <- open[!duplicated(o[open])]
+    first <- first[is.na(decider[o[first]])]
+    decider[o[first]] <- rule[first]
+  }
+  k <- read[!is.na(decider)]
+  by <- decider[!is.na(decider)]
+  fix$state[k] <- ifelse(by > 0L, "open", "none")
+  fix$allow_line[k[by > 0L]] <- rules$line[by[by > 0L]]
+  fix$allow_value[k[by > 0L]] <- rules$value[by[by > 0L]]
   fix
 }
 
@@ -8740,21 +8835,28 @@ end_anchor_controls <- function(value, filler = "x") {
 # after it. A candidate value is printable ASCII (end_anchor_candidates()
 # leaves out control bytes, and the canonical value escapes the rest), so
 # it shows as is. A `?$` candidate's witness adds the query without its `?`
-# (end_anchor_query()).
+# (end_anchor_query()), unless the elision cut that `?`: then the witness
+# keeps it in view (`/aaaa...?x=1`).
 end_anchor_shown <- function(value, pair = 1L) {
   fill <- end_anchor_fillers()
   path <- end_anchor_controls(value, fill$path[pair])
   control <- query_parameter_cap(path, 40L)
-  list(control = control,
-       witness = paste0(control, end_anchor_query(path, fill$query[pair])))
+  query <- rep_len(fill$query[pair], length(path))
+  query <- ifelse(control == path, end_anchor_query(path, query), query)
+  list(control = control, witness = paste0(control, query))
 }
 
 # One row's text for the Disallows `value` on lines `line`, each shown with
 # its filler pair `pair`: one names its line, more are listed, five at
 # most, then a count. The text ends with the line that closes the gap
-# (`fix`, end_anchor_fixes(); end_anchor_fix_sentence()).
-end_anchor_message <- function(value, line, cap, pair = 1L,
-                               fix = rep(NA_character_, length(value))) {
+# (`fix`, end_anchor_fixes() and end_anchor_open();
+# end_anchor_fix_sentence()).
+end_anchor_message <- function(value, line, cap, pair = 1L, fix = NULL) {
+  if (is.null(fix)) {
+    fix <- data.frame(fix = NA_character_, state = "cut",
+                      allow_line = NA_integer_, allow_value = NA_character_,
+                      stringsAsFactors = FALSE)[rep(1L, length(value)), ]
+  }
   shown <- end_anchor_shown(value, pair)
   blocks <- sprintf("blocks '%s' but not '%s'", shown$control, shown$witness)
   if (length(value) == 1L) {
@@ -8770,11 +8872,17 @@ end_anchor_message <- function(value, line, cap, pair = 1L,
     return(paste0(text, end_anchor_fix_sentence(value, line, fix, cap)))
   }
   k <- utils::head(seq_along(value), cap)
+  empty <- all(endsWith(value[k], "?$"))
+  lead <- if (empty) {
+    "These Disallows block only the URL with an empty query: "
+  } else {
+    "These Disallows block a path but not the same path with a query added: "
+  }
   paste0(
-    "These Disallows block a path but not the same path with a query added: ",
+    lead,
     joined_and(sprintf("line %d %s", line[k], blocks[k]),
                length(value) - length(k)),
-    ".", end_anchor_why("each rule"),
+    ".", end_anchor_why("each rule", empty),
     end_anchor_fix_sentence(value, line, fix, cap)
   )
 }
@@ -8791,34 +8899,81 @@ end_anchor_why <- function(rule, empty = FALSE) {
          ". The site may serve the same page with a query.")
 }
 
-# The sentence naming the line that closes the gap: one rule's line, each
-# listed rule's line with its own, or, past `cap` or where a listed rule
-# has no line (`fix` NA), the pattern once. No rule with a line gets none.
+# The sentences naming the line that closes the gap, from `fix`
+# (end_anchor_fixes(), end_anchor_open()), one row per rule. A rule has a
+# fix to give when its state is "line" or "long"; a row with none names no
+# line. One rule names its line, or the pattern where the line is past 40
+# bytes. More rules name each line once with the rules it serves, or the
+# pattern once past `cap` or where a listed rule has no line to show
+# ("long", or "cut" by a NUL). Each listed rule an Allow keeps open
+# ("open") then gets a sentence naming that Allow.
 end_anchor_fix_sentence <- function(value, line, fix, cap) {
-  k <- utils::head(seq_along(value), cap)
-  if (all(is.na(fix[k]))) {
-    return("")
+  n <- length(value)
+  k <- utils::head(seq_len(n), cap)
+  give <- fix$state %in% c("line", "long")
+  open <- end_anchor_open_sentence(value[k], line[k], fix[k, , drop = FALSE],
+                                   n > 1L)
+  if (!any(give)) {
+    return(open)
   }
-  if (length(value) == 1L) {
-    return(sprintf(
-      " To block the path with every query, add 'Disallow: %s' to the group.",
-      fix
-    ))
+  if (n == 1L) {
+    named <- if (fix$state == "line") {
+      sprintf("'Disallow: %s'", fix$fix)
+    } else {
+      end_anchor_pattern_words(value)
+    }
+    return(paste0(" To block the path with every query, add ", named,
+                  " to the group.", open))
   }
-  if (length(value) > cap || anyNA(fix[k])) {
-    either <- if (any(endsWith(value, "?$"))) {
+  if (n > cap || any(fix$state[k] %in% c("long", "cut"))) {
+    either <- if (any(endsWith(value[give], "?$"))) {
       " (without the '$' where '?$' ends it)"
     } else {
       ""
     }
     return(paste0(" To block each path with every query, add the same ",
                   "pattern with '?' in place of the final '$'", either,
-                  " to the group."))
+                  " to the group.", open))
   }
-  paste0(" To block each path with every query, add ",
-         joined_and(sprintf("'Disallow: %s' for line %d", fix[k], line[k]),
-                    0L),
-         " to the group.")
+  at <- k[give[k]]
+  lines <- split(line[at], factor(fix$fix[at], unique(fix$fix[at])))
+  named <- vapply(names(lines), function(f) {
+    sprintf("'Disallow: %s' for %s %s", f,
+            if (length(lines[[f]]) == 1L) "line" else "lines",
+            joined_and(as.character(lines[[f]]), 0L))
+  }, "", USE.NAMES = FALSE)
+  paste0(" To block each path with every query, add ", joined_and(named, 0L),
+         " to the group.", open)
+}
+
+# The pattern a rule `value` calls for, in words: `?` in place of its final
+# `$`, or, for `?$`, without the `$`.
+end_anchor_pattern_words <- function(value) {
+  if (endsWith(value, "?$")) {
+    "the same pattern without the final '$'"
+  } else {
+    "the same pattern with '?' in place of the final '$'"
+  }
+}
+
+# A sentence for each rule `value` of `fix` whose line an Allow keeps open
+# (end_anchor_open()): the Allow and its line, and the line that would not
+# block the query (the pattern in words past 40 bytes); `several` names
+# the rule's own line too.
+end_anchor_open_sentence <- function(value, line, fix, several) {
+  k <- which(fix$state == "open")
+  if (length(k) == 0L) {
+    return("")
+  }
+  words <- vapply(value[k], end_anchor_pattern_words, "", USE.NAMES = FALSE)
+  named <- ifelse(nchar(fix$fix[k], "bytes") <= 40L,
+                  sprintf("a 'Disallow: %s'", fix$fix[k]), words)
+  whose <- if (several) sprintf(" for line %d", line[k]) else ""
+  paste(sprintf(
+    " 'Allow: %s' on line %d keeps the query open%s, so %s would not block it.",
+    query_parameter_cap(fix$allow_value[k], 40L), fix$allow_line[k], whose,
+    named
+  ), collapse = "")
 }
 
 # The opening of a stopped end-anchor check's rule_check_stopped row: what
