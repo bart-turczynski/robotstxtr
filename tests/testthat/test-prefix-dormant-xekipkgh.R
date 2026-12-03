@@ -184,3 +184,10 @@ test_that("a body cut at max_bytes keeps the state", {
                      drop = FALSE]
   xe_expect_row(d, 3L, xe_message(xe_duplicate(2L)))
 })
+
+test_that("a group naming no crawler states no effect", {
+  # The only User-agent line's token runs on into a glued `Allow:` key, so
+  # it names no crawler anyone meant (ROBO-bkzqgvai) and none is listed.
+  body <- "User-agent: ExampleBotAllow: /\nDisallowAITraining: /x\n"
+  xe_expect_row(xe_rows(body), 2L, xe_message())
+})
