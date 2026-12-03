@@ -19,14 +19,27 @@ nmk_pins <- list(
   "Allow" = "allow", "allow" = "allow", "Disallow" = "disallow",
   "DISALLOW" = "disallow", "User-agent" = "user-agent",
   "Usr-agt" = NULL, "Dsalw" = NULL, "Denyall" = NULL, "Foo" = NULL,
-  "Agent" = NULL, "Alwo" = NULL, "a" = NULL,
-  "Disаllow" = NULL, "​Disallow" = NULL, "Disallow " = NULL
+  "Agent" = NULL, "Alwo" = NULL, "a" = NULL
 )
 
 test_that("validation_near_miss_key() output is pinned over a key table", {
   for (key in names(nmk_pins)) {
     expect_identical(validation_near_miss_key(key), nmk_pins[[key]],
                      label = key)
+  }
+})
+
+test_that("non-ASCII keys are NULL, built at run time", {
+  # Built with intToUtf8(), so no non-ASCII name or literal sits in the
+  # source: R would translate such a name to the native encoding (see the
+  # ROBO-klmjfsvd fixtures).
+  keys <- c(
+    intToUtf8(c(0x44, 0x69, 0x73, 0x0430, 0x6c, 0x6c, 0x6f, 0x77)),
+    intToUtf8(c(0x200b, 0x44, 0x69, 0x73, 0x61, 0x6c, 0x6c, 0x6f, 0x77)),
+    paste0("Disallow", intToUtf8(0x00a0))
+  )
+  for (key in keys) {
+    expect_null(validation_near_miss_key(key))
   }
 })
 
@@ -38,4 +51,60 @@ test_that("the edge keys: empty, over 10,000 bytes, leading slashes", {
     validation_near_miss_key(paste0(strrep("/", 10000L), "Allow")),
     "allow"
   )
+})
+
+# The shared match, by its own settings (the key check uses the defaults
+# except for its budgets).
+test_that("fold_separators drops -, _, . and spaces from both sides", {
+  expect_identical(
+    validation_near_miss("Chatgpt_user", "ChatGPT-User", budget = 0L,
+                         fold_separators = TRUE),
+    "ChatGPT-User"
+  )
+  expect_null(validation_near_miss("Chatgpt_user", "ChatGPT-User",
+                                   budget = 0L))
+})
+
+test_that("first_char keeps a near miss with another first byte out", {
+  expect_identical(
+    validation_near_miss("xAI-SearchBot", "OAI-SearchBot", budget = 1L,
+                         fold_separators = TRUE),
+    "OAI-SearchBot"
+  )
+  expect_null(validation_near_miss("xAI-SearchBot", "OAI-SearchBot",
+                                   budget = 1L, fold_separators = TRUE,
+                                   first_char = TRUE))
+})
+
+test_that("an adjacent swap is one edit, so budget 1 takes it", {
+  expect_identical(validation_near_miss("Bingbto", "bingbot", budget = 1L),
+                   "bingbot")
+  expect_null(validation_near_miss("Bingbto", "bingbot", budget = 0L))
+})
+
+test_that("a value in range of two targets resembles neither", {
+  targets <- c("allow", "disallow")
+  expect_null(validation_near_miss("Dallow", targets, budget = c(1L, 2L)))
+  expect_identical(
+    validation_near_miss("Callow", targets, budget = c(1L, 2L)),
+    "allow"
+  )
+})
+
+test_that("a value out of the length budget never reaches the distance", {
+  calls <- 0L
+  local_mocked_bindings(
+    validation_osa_distance = function(a, b) {
+      calls <<- calls + 1L
+      99L
+    },
+    .package = "robotstxtr"
+  )
+  # The mock is in effect: an in-range value reaches it once.
+  expect_null(validation_near_miss("allow", "allow", budget = 1L))
+  expect_identical(calls, 1L)
+  targets <- c("allow", "disallow", "user-agent")
+  expect_null(validation_near_miss(strrep("a", 10001L), targets,
+                                   budget = c(1L, 2L, 2L)))
+  expect_identical(calls, 1L)
 })
