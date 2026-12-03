@@ -69,6 +69,11 @@ ea_fixtures <- list(
   # Query-bearing patterns are out of scope.
   query_value = list(body = ea_one("/search?q$"), today = character(0)),
   query_param = list(body = ea_one("/search?q=1$"), today = character(0)),
+  # A `?` right before the final `$` matches only the empty query
+  # (ROBO-yhkaugan).
+  query_end = list(body = ea_one("/x?$"), today = character(0)),
+  pdf_query_end = list(body = ea_one("/*.pdf?$"), today = character(0)),
+  star_query_end = list(body = ea_one("/*?$"), today = character(0)),
   # A `*` right before the `$` matches every extension: the `$` anchors
   # nothing.
   star_end = list(body = ea_one("/*$"), today = character(0)),
@@ -302,7 +307,8 @@ test_that("ROBO-nzcvlsvk: every class on both merges must agree", {
 test_that("ROBO-nzcvlsvk: the scan makes each exclusion", {
   misses <- c("/a$b", "/a$$", "/a%24", "/search?q$", "/s?q=1$", "/*$", "*$",
               "/a*$", "/a/.$", "/a/..$", "/a/%2E$", "/*/../x$", "x$", "$",
-              "/a", "/a*", "/a%$", "/a%4$", "/a%4*b$", "/%%41$")
+              "/a", "/a*", "/a%$", "/a%4$", "/a%4*b$", "/%%41$", "/x?$",
+              "/*?$")
   groups <- ea_groups(paste0("User-agent: *\n",
                              paste0("Disallow: ", misses, "\n",
                                     collapse = ""),
@@ -429,6 +435,11 @@ ea_decisions <- list(
        list(yandex = c("allow", "allow"))),
   list("dup", c("/a", "/a?x=1"), ea_blocked),
   list("seven", c("/g", "/g?x=1"), ea_blocked),
+  # The empty query survives URL preprocessing, so a `?$` rule blocks it
+  # and no query with a value.
+  list("query_end", c("/x?", "/x?x=1", "/x"), c(ea_blocked, "allow")),
+  list("pdf_query_end", c("/x.pdf?", "/x.pdf?x=1", "/x.pdf"),
+       c(ea_blocked, "allow")),
   # Silent: the witness is blocked too, or the control is allowed.
   list("query_blocked", c("/@me", "/@me?x=1"), c("disallow", "disallow")),
   list("star_query_blocked", c("/@me", "/@me?x=1"),
