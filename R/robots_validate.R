@@ -2068,6 +2068,14 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   }
   escape_twin <- rule_lowercase_escape_twins(groups$rules, rule_escapes,
                                               raw_lines, nul_counts)
+  # The Disallows an identical Allow ties (ROBO-fdhmlvwm) and the rules an
+  # earlier identical rule repeats (ROBO-xexjgecr), found once here: the
+  # loop below reads them for a prefix-key Disallow's state (ROBO-xekipkgh),
+  # and their own rows are added after it.
+  tied <- tied_disallow_diagnostics(groups)
+  duplicates <- duplicate_rule_diagnostics(
+    groups, skip = which(!is.na(escape_twin))
+  )
   # RSL License lines (ROBO-ahqpndzq): their scope needs every License line
   # and the groups, so the rows are built once here and looked up by line.
   # A known key's action is its type, never "license".
@@ -2611,8 +2619,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   }
   # A Disallow an identical Allow ties never applies (ROBO-fdhmlvwm).
   # Lines past a cut can only add Allows or groups, which cannot revive
-  # it, so a cut body is checked too.
-  tied <- tied_disallow_diagnostics(groups)
+  # it, so a cut body is checked too. `tied` was found before the directive
+  # loop, which reads it (ROBO-xekipkgh).
   for (found in tied) {
     add_diagnostic(
       found$line, "warning", "disallow_tied_by_allow", "disallow",
@@ -2625,9 +2633,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # Its rows go in as one frame: a file can repeat thousands of rules.
   # A lower-case-escape twin's own row reports it (ROBO-nvzzjubl), so it
   # is left out here, as a duplicate and as the earlier line one names.
-  found <- duplicate_rule_diagnostics(
-    groups, skip = which(!is.na(escape_twin))
-  )
+  # `duplicates` was found before the directive loop, which reads it.
+  found <- duplicates
   if (nrow(found) > 0L) {
     add_chunk(
       found$line, "info", "duplicate_rule", found$type,
