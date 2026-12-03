@@ -425,8 +425,8 @@ validation_unsupported <- c(
 #'     included (its message says only a private or loopback one cannot be
 #'     reached). Read on the host case-folded, its root dot dropped; other
 #'     names of two or more labels, such as under \code{.internal},
-#'     \code{.local} or \code{.lan}, are not flagged. A port alone never raises it; the
-#'     message names an internal host's port. \cr
+#'     \code{.local} or \code{.lan}, are not flagged. A port alone never
+#'     raises it; the message names an internal host's port. \cr
 #'   \code{sitemap_cross_site} \tab info \tab
 #'     A valid Sitemap URL on another registrable domain than the robots.txt
 #'     URL as requested (the Public Suffix List, as for
