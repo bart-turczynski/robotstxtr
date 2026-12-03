@@ -495,7 +495,9 @@ test_that("the command line writes private tables and refuses a git tree", {
   ))
   out <- file.path(d, "inventory")
   expect_message(e$ei_main(c("--snapshot", snap$out, "--out", out)),
-                 "1 bodies, 2 candidate rows, 1 pairs \\(0 uncertain\\)")
+                 paste0("1 bodies \\(0 unread\\), 2 candidate rows, 1 pairs ",
+                        "\\(0 uncertain\\); 0 occurrences without a sha256 ",
+                        "dropped"))
   expect_setequal(list.files(out),
                   c("bodies.csv", "candidates.csv", "pairs.csv",
                     "occurrences.csv", "inventory.rds"))
@@ -641,4 +643,70 @@ test_that("each occurrence and scope keeps its own capture state", {
   scope_state <- unique(inv$candidates[, c("scope", "state")])
   expect_identical(scope_state$state, c("truncated", "complete"))
   expect_identical(inv$bodies$state, "truncated")
+})
+
+test_that("unread bodies and dropped occurrences are counted, not skipped", {
+  env <- ei_load()
+  e <- env$inventory
+  d <- ei_tmp_dir()
+  sha <- ei_sha(PAIR_BODY)
+  other <- ei_bytes(PAIR_BODY, "Disallow: /x\n")
+  sha_other <- ei_sha(other)
+  inp <- file.path(d, "in")
+  dir.create(inp)
+  saveRDS(data.frame(sha256 = c(sha, sha_other, strrep("0", 64L), ""),
+                     stringsAsFactors = FALSE),
+          file.path(inp, "source-list.rds"))
+  # One bare body, one with an attribute, and a digest with no body.
+  saveRDS(stats::setNames(list(PAIR_BODY, structure(other, note = "x")),
+                          c(sha, sha_other)),
+          file.path(inp, "bodies.rds"))
+  out <- file.path(d, "inventory")
+  expect_message(
+    inv <- e$ei_main(c("--source", file.path(inp, "source-list.rds"),
+                       "--bodies", file.path(inp, "bodies.rds"),
+                       "--out", out)),
+    paste0("3 bodies \\(2 unread\\), 2 candidate rows, 1 pairs ",
+           "\\(0 uncertain\\); 1 occurrences without a sha256 dropped")
+  )
+  read <- stats::setNames(inv$bodies$read, inv$bodies$sha256)
+  expect_identical(unname(read[c(sha, sha_other)]), c(TRUE, FALSE))
+  # A robots.rds body with attributes is unread too.
+  snap <- ei_handmade(
+    file.path(d, "snap"),
+    stats::setNames(list(list(body = structure(PAIR_BODY, note = "x"),
+                              body_truncated = FALSE)), sha),
+    data.frame(seq = 1L, sha256 = sha, stringsAsFactors = FALSE)
+  )
+  expect_false(e$ei_inventory(e$ei_read_snapshot(snap))$bodies$read)
+})
+
+test_that("--snapshot must be a directory and --out no input's child", {
+  env <- ei_load()
+  e <- env$inventory
+  d <- ei_tmp_dir()
+  snap <- ei_snapshot(env, d, list(
+    ei_row("a.example", "20220101000000", "robots/a.example/1.txt", PAIR_BODY)
+  ))
+  csv <- file.path(snap$out, "occurrences.csv")
+  expect_error(e$ei_main(c("--snapshot", csv, "--out", file.path(d, "o1"))),
+               "not a directory", class = "corpus_harness_refusal")
+  inside <- file.path(snap$out, "inventory")
+  expect_error(e$ei_main(c("--snapshot", snap$out, "--out", inside)),
+               "inside an input", class = "corpus_harness_refusal")
+  expect_false(file.exists(inside))
+  src <- file.path(d, "src")
+  dir.create(src)
+  saveRDS(data.frame(sha256 = ei_sha(PAIR_BODY)), file.path(src, "s.rds"))
+  saveRDS(stats::setNames(list(PAIR_BODY), ei_sha(PAIR_BODY)),
+          file.path(src, "b.rds"))
+  expect_error(e$ei_main(c("--source", file.path(src, "s.rds"), "--bodies",
+                           file.path(src, "b.rds"), "--out",
+                           file.path(src, "inv"))),
+               "inside an input", class = "corpus_harness_refusal")
+  # An --out under a regular file cannot be created: refused, not ignored.
+  blocker <- file.path(d, "blocker")
+  writeLines("x", blocker)
+  expect_error(e$ei_write(file.path(blocker, "inv"), list()),
+               "could not create", class = "corpus_harness_refusal")
 })
