@@ -509,3 +509,67 @@ test_that("the command line writes private tables and refuses a git tree", {
                "git work tree", class = "corpus_harness_refusal")
   expect_false(file.exists(inside))
 })
+
+test_that("occurrences are ordered by scope, then capture time", {
+  env <- ei_load()
+  e <- env$inventory
+  d <- ei_tmp_dir()
+  sha <- ei_sha(PAIR_BODY)
+  records <- stats::setNames(
+    list(list(fetch_outcome = "ok", body = PAIR_BODY, body_truncated = FALSE)),
+    sha
+  )
+  occ <- data.frame(
+    seq = c(1L, 2L, 3L, 4L),
+    scope = c("https://b.example", "https://a.example", "https://b.example",
+              "https://a.example"),
+    capture_time = c("2022-03-01T00:00:00Z", "2022-02-01T00:00:00Z",
+                     "2022-01-01T00:00:00Z", "2022-01-15T00:00:00Z"),
+    sha256 = sha, truncated = FALSE, stringsAsFactors = FALSE
+  )
+  snap <- ei_handmade(file.path(d, "snap"), records, occ)
+  got <- e$ei_inventory(e$ei_read_snapshot(snap))$occurrences
+  expect_identical(got$seq, c(4L, 2L, 3L, 1L))
+})
+
+test_that("a pair with more than one kind is uncertain", {
+  env <- ei_load()
+  e <- env$inventory
+  two <- ei_kinds_of(e, "/café~", "/caf%C3%A9%7E")
+  expect_identical(two$kinds, "utf8_escape;unreserved_escape")
+  expect_true(two$uncertain)
+  # A confusable that is also a transliteration carries both kinds.
+  both <- ei_kinds_of(e, "/strаße", "/strasse")
+  expect_identical(both$relation, "lookalike")
+  expect_identical(both$kinds, "transliteration;confusable")
+  expect_true(both$uncertain)
+  expect_false(ei_kinds_of(e, "/a~b", "/a%7Eb")$uncertain)
+})
+
+test_that("a group whose agents all have a token is not tokenless", {
+  env <- ei_load()
+  e <- env$inventory
+  body <- ei_bytes("User-agent: ExampleBot\nUser-agent: *\n",
+                   "Disallow: /a\nUser-agent:\nDisallow: /b\n")
+  rules <- e$ei_scan_body(body)$rules
+  expect_identical(rules$group_tokenless, c(FALSE, TRUE))
+})
+
+test_that("duplicate values make no pair and stop nothing", {
+  env <- ei_load()
+  e <- env$inventory
+  body <- ei_bytes("User-agent: *\n", "Disallow: /café\n",
+                   "Allow: /café\n", "Disallow: /caf%C3%A9\n")
+  pairs <- e$ei_scan_body(body)$pairs
+  expect_identical(pairs$rule_a, c(1L, 2L))
+  expect_identical(pairs$rule_b, c(3L, 3L))
+})
+
+test_that("nothing after a raw ? is a dot segment", {
+  env <- ei_load()
+  e <- env$inventory
+  expect_identical(ei_kinds_of(e, "/p?/../q", "/p?/%2E%2E/q")$kinds,
+                   "unreserved_escape")
+  expect_identical(ei_kinds_of(e, "/p/../q", "/p/%2E%2E/q")$kinds,
+                   "dot_segment")
+})
