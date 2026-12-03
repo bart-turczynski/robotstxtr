@@ -36,12 +36,21 @@
 # Nothing else is changed: a raw space or byte outside ASCII, a dot segment,
 # a `//` run or userinfo is left as given, and the note names it unmeasured.
 #
+# The facades' experimental `url_steps` (ROBO-kcyfplaz, ADR 0003 section 5)
+# replaces a reader's list with any list from one catalog
+# (url_steps_catalog_v1()), run in the catalog's fixed order: the two
+# readings above as `whatwg_serialize` and `remove_dot_segments`, the agent
+# steps, and `escape_high_bytes`, the opt-in Google target escape (each
+# byte at or above 0x80 in the path and query as upper-case %HH, as
+# MaybeEscapePattern escapes a rule). It is a research tool for learning
+# what crawlers do, not a measured surface, and each row says so.
+#
 # Whatever the mode, every row also carries `preprocessing_disagreement`:
 # whether the rfc3986 and whatwg targets decide differently, or whatwg
 # cannot parse the URL, on the rows a matcher decided (url_disagreement_v1());
 # NA under "rfc3986" for a URL over url_disagreement_max_bytes_v1(), and NA
-# on every decided row under "none" and under an agent reader, which
-# compute nothing extra.
+# on every decided row under "none", under an agent reader and under a
+# custom `url_steps` recipe, which compute nothing extra.
 
 # The `url_normalization` value set, default first. Adding a mode means an
 # entry here, a branch in preprocess_matcher_url_v1(), and a decision in
@@ -95,6 +104,17 @@ url_disagreement_not_compared_preset_v1 <- function() {
   "not compared under the chatgpt or claude reader"
 }
 
+# The clients note of a decided row under a custom `url_steps` recipe,
+# anything but the "rfc3986" or "whatwg" reading alone (ROBO-kcyfplaz): the
+# flag compares those two readings, so for any other recipe it is not
+# available, and NA must never read as agreement.
+url_disagreement_not_available_custom_v1 <- function() {
+  paste0(
+    "not available: the url_steps recipe is neither the rfc3986 nor the ",
+    "whatwg reading"
+  )
+}
+
 # One matcher URL and one note per row, under the selected mode, and the
 # rfc3986 target the disagreement flag compares. The whatwg form is
 # computed here only under "whatwg", for every row; under "rfc3986"
@@ -104,7 +124,32 @@ url_disagreement_not_compared_preset_v1 <- function() {
 # mode only that reader's byte steps run, and the flag is not compared
 # either.
 # NA and empty URLs pass as they are, with no note, in every mode.
-preprocess_matcher_url_v1 <- function(url, url_normalization) {
+#
+# `url_steps` (ROBO-kcyfplaz), validated and in catalog order, replaces the
+# list the mode stands for (url_steps_default_v1()). A list equal to it
+# changes nothing, so the mode runs exactly as without one. The "rfc3986"
+# or "whatwg" reading alone runs as that mode, the flag included, and any
+# other list as "custom", whose flag is not available. Either way each row's
+# note ends with the custom-recipe notice, which takes the place of an agent
+# reader's evidence note.
+preprocess_matcher_url_v1 <- function(url, url_normalization,
+                                      url_steps = NULL) {
+  if (!is.null(url_steps) &&
+        !identical(url_steps, url_steps_default_v1(url_normalization))) {
+    notice <- url_steps_notice_v1(url_steps)
+    reading <- url_steps_reading_v1(url_steps)
+    if (!is.null(reading)) {
+      out <- preprocess_matcher_url_v1(url, reading)
+      out$note <- url_note_with_notice_v1(out$note, url, notice)
+      return(out)
+    }
+    selected <- custom_matcher_urls_v1(url, url_steps, notice)
+    return(list(
+      url = url, url_normalization = "custom",
+      matcher_url = selected$url, note = selected$note,
+      rfc3986_url = NULL, whatwg_url = NULL, whatwg_failed = NULL
+    ))
+  }
   if (url_normalization %in% agent_preset_ids_v1()) {
     selected <- agent_matcher_urls_v1(url, url_normalization)
     return(list(
@@ -551,6 +596,11 @@ url_disagreement_v1 <- function(preprocessed, matcher_rows, url_decision,
   if (preprocessed$url_normalization %in% agent_preset_ids_v1()) {
     flag[rows] <- NA
     clients[rows] <- url_disagreement_not_compared_preset_v1()
+    return(list(flag = flag, clients = clients))
+  }
+  if (identical(preprocessed$url_normalization, "custom")) {
+    flag[rows] <- NA
+    clients[rows] <- url_disagreement_not_available_custom_v1()
     return(list(flag = flag, clients = clients))
   }
   if (identical(preprocessed$url_normalization, "rfc3986")) {
@@ -1006,10 +1056,79 @@ agent_unmeasured_v1 <- function(bytes, preset) {
   names(found)[found]
 }
 
-# Every preset URL step, in the order they run, with the note label of a
-# step that changed the URL.
-agent_url_steps_v1 <- function() {
+# One URL under a preset: the URL with `steps` applied, in the catalog's
+# order, and the note naming each step that changed it, then the unmeasured
+# inputs it holds.
+agent_matcher_url_v1 <- function(url, preset, steps) {
+  input <- url_bytes_v1(url)
+  stepped <- url_byte_steps_v1(url, steps)
+  unmeasured <- agent_unmeasured_v1(input$bytes, preset)
+  parts <- c(
+    stepped$changed,
+    if (length(unmeasured) > 0L) {
+      sprintf(
+        "left as given, unmeasured for %s: %s", preset, toString(unmeasured)
+      )
+    }
+  )
+  note <- if (length(parts) == 0L) {
+    NA_character_
+  } else {
+    paste(parts, collapse = "; ")
+  }
+  list(url = stepped$url, note = note)
+}
+
+# ---- the step catalog (ROBO-kcyfplaz; ADR 0003 sections 3 and 5) -----------
+
+# Each byte at or above 0x80 in the path and query as upper-case `%HH`, the
+# way google/robotstxt's MaybeEscapePattern escapes a rule. Nothing else
+# changes: a raw space and every other byte below 0x80, an existing escape
+# and its case (`%2F`, `%2f`, `%7E`) stay as given, and the scheme, the
+# authority (an IDN host stays raw), the bytes before the first "/" of a URL
+# with no authority (url_target_parts_v1()) and the fragment are never
+# touched. One pass over the bytes.
+escape_high_bytes_v1 <- function(bytes) {
+  hash <- match(as.raw(0x23), bytes)
+  end <- if (is.na(hash)) length(bytes) else hash - 1L
+  target <- url_target_parts_v1(bytes[seq_len(end)])
+  span <- length(target$path) + length(target$query)
+  if (span == 0L) {
+    return(bytes)
+  }
+  from <- end - span + 1L
+  code <- as.integer(bytes[from:end])
+  high <- code >= 0x80L
+  if (!any(high)) {
+    return(bytes)
+  }
+  width <- ifelse(high, 3L, 1L)
+  at <- cumsum(width) - width + 1L
+  out <- raw(sum(width))
+  out[at] <- bytes[from:end]
+  hex <- charToRaw("0123456789ABCDEF")
+  out[at[high]] <- as.raw(0x25)
+  out[at[high] + 1L] <- hex[code[high] %/% 16L + 1L]
+  out[at[high] + 2L] <- hex[code[high] %% 16L + 1L]
+  c(bytes[seq_len(from - 1L)], out, byte_tail_v1(bytes, end + 1L))
+}
+
+# The one catalog of URL steps, in the order they always run, whatever
+# order a caller gives (ADR 0003 section 3, "Order"). The two reading steps
+# rebuild the URL and write their own note: `whatwg_serialize` is the
+# "whatwg" reading and `remove_dot_segments` the "rfc3986" one
+# (`url_normalization` is sugar for them). The byte steps change bytes
+# only, and the note names each by `label` when it changed the URL.
+# `collapse_slashes` (ADR 0003) is not built: no reader uses it and it is
+# unmeasured.
+url_steps_catalog_v1 <- function() {
   list(
+    whatwg_serialize = list(apply = NULL, label = NA_character_),
+    remove_dot_segments = list(apply = NULL, label = NA_character_),
+    escape_high_bytes = list(
+      apply = escape_high_bytes_v1,
+      label = "raw bytes at or above 0x80 escaped as upper-case %HH"
+    ),
     uppercase_escapes = list(
       apply = agent_upper_escapes_v1,
       label = "percent-escape hex digits uppercased"
@@ -1024,34 +1143,142 @@ agent_url_steps_v1 <- function() {
   )
 }
 
-# One URL under a preset: the URL with `steps` applied, in a fixed order,
-# and the note naming each step that changed it, then the unmeasured inputs
-# it holds.
-agent_matcher_url_v1 <- function(url, preset, steps) {
+# The step names the facades accept in `url_steps`, in catalog order.
+engine_url_steps_v1 <- function() {
+  names(url_steps_catalog_v1())
+}
+
+# `url_steps`: NULL (the reader's default), or a character vector of
+# catalog names, `character()` meaning the URL as given. Returned in catalog
+# order with duplicates dropped, so the caller's order never matters.
+validate_url_steps_v1 <- function(url_steps) {
+  if (is.null(url_steps)) {
+    return(NULL)
+  }
+  steps <- engine_url_steps_v1()
+  if (!is.character(url_steps) || anyNA(url_steps) ||
+        !all(url_steps %in% steps)) {
+    robots_abort(
+      sprintf(
+        "`url_steps` must be NULL or a character vector of %s.",
+        paste0("\"", steps, "\"", collapse = ", ")
+      ),
+      "robotstxtr_invalid_url_steps"
+    )
+  }
+  steps[steps %in% url_steps]
+}
+
+# `url_steps` replaces the list `url_normalization` selects, so the two are
+# never given together, on any reader.
+url_steps_conflict_v1 <- function(url_steps, normalization_given) {
+  if (!is.null(url_steps) && normalization_given) {
+    robots_abort(
+      "`url_steps` replaces `url_normalization`; give only one of them.",
+      "robotstxtr_reader_conflict"
+    )
+  }
+}
+
+# The step list a mode stands for: an agent reader's own list, or the
+# `url_normalization` sugar (ADR 0003 section 5).
+url_steps_default_v1 <- function(url_normalization) {
+  if (url_normalization %in% agent_preset_ids_v1()) {
+    return(agent_preset_url_steps_v1(url_normalization))
+  }
+  switch(
+    url_normalization,
+    rfc3986 = "remove_dot_segments",
+    whatwg = "whatwg_serialize",
+    none = character()
+  )
+}
+
+# The mode a recipe equals, when it is the "rfc3986" or "whatwg" reading
+# alone (the only recipes the disagreement flag is computed for); NULL
+# otherwise.
+url_steps_reading_v1 <- function(steps) {
+  if (identical(steps, "remove_dot_segments")) {
+    "rfc3986"
+  } else if (identical(steps, "whatwg_serialize")) {
+    "whatwg"
+  }
+}
+
+# The notice a row read through a recipe other than its reader's default
+# carries, in place of that reader's evidence note: no measured surface
+# stands behind the recipe.
+url_steps_notice_v1 <- function(steps) {
+  sprintf(
+    "custom url_steps recipe, not a measured reader surface: %s",
+    if (length(steps) == 0L) "none, the URL as given" else toString(steps)
+  )
+}
+
+# `notice` after each non-empty row's note.
+url_note_with_notice_v1 <- function(note, url, notice) {
+  rows <- which(!is.na(url) & nzchar(url))
+  note[rows] <- ifelse(
+    is.na(note[rows]), notice, paste(note[rows], notice, sep = "; ")
+  )
+  note
+}
+
+# The byte steps of `steps` on one URL, in catalog order: the URL and the
+# label of each step that changed it. Only `escape_high_bytes` reads a byte
+# at or above 0x80, so before it a latin1-marked URL is converted to UTF-8,
+# the bytes the matcher reads it as (the native bindings convert it so), and
+# a latin1 URL is escaped as its UTF-8 twin is. Every other step keeps the
+# latin1 bytes and mark (url_bytes_v1()).
+url_byte_steps_v1 <- function(url, steps) {
   input <- url_bytes_v1(url)
   bytes <- input$bytes
+  encoding <- input$encoding
+  catalog <- url_steps_catalog_v1()
   changed <- character()
-  for (step in intersect(names(agent_url_steps_v1()), steps)) {
-    entry <- agent_url_steps_v1()[[step]]
+  for (step in intersect(names(catalog), steps)) {
+    entry <- catalog[[step]]
+    if (is.null(entry$apply)) {
+      next
+    }
+    if (identical(step, "escape_high_bytes") &&
+          identical(encoding, "latin1")) {
+      bytes <- charToRaw(enc2utf8(string_with_mark_v1(bytes, "latin1")))
+      encoding <- "UTF-8"
+    }
     after <- entry$apply(bytes)
     if (!identical(after, bytes)) {
       changed <- c(changed, entry$label)
       bytes <- after
     }
   }
-  unmeasured <- agent_unmeasured_v1(input$bytes, preset)
-  parts <- c(
-    changed,
-    if (length(unmeasured) > 0L) {
-      sprintf(
-        "left as given, unmeasured for %s: %s", preset, toString(unmeasured)
-      )
-    }
-  )
-  note <- if (length(parts) == 0L) {
-    NA_character_
-  } else {
-    paste(parts, collapse = "; ")
+  list(url = string_with_mark_v1(bytes, encoding), changed = changed)
+}
+
+# One matcher URL and one note per row under a custom recipe: the reading
+# steps first (`whatwg_serialize`, then `remove_dot_segments`, each with its
+# own note, the validity note computed on the URL it reads), then the byte
+# steps, each changing step's label, then `notice`. NA and empty URLs pass
+# as they are, with no note.
+custom_matcher_urls_v1 <- function(url, steps, notice) {
+  out <- url
+  note <- rep(NA_character_, length(url))
+  if ("whatwg_serialize" %in% steps) {
+    whatwg <- whatwg_matcher_urls_v1(url)
+    out <- whatwg$url
+    note <- whatwg$note
   }
-  list(url = string_with_mark_v1(bytes, input$encoding), note = note)
+  for (i in which(!is.na(url) & nzchar(url))) {
+    parts <- note[[i]]
+    if ("remove_dot_segments" %in% steps) {
+      read <- rfc3986_matcher_url_v1(out[[i]])
+      out[[i]] <- read$url
+      parts <- c(parts, read$note)
+    }
+    stepped <- url_byte_steps_v1(out[[i]], steps)
+    out[[i]] <- stepped$url
+    parts <- unique(c(parts[!is.na(parts)], stepped$changed, notice))
+    note[[i]] <- paste(parts, collapse = "; ")
+  }
+  list(url = out, note = note)
 }

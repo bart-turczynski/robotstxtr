@@ -631,6 +631,10 @@ default as it is until ROBO-oxfpgdrx reports.
   `"whatwg"` does this and more (backslash, query `'`, `%2e` segments, host); the narrower step
   isolates the encoding. Whether a raw space also becomes `%20` is part of the decision: RFC 3986
   requires it, `MaybeEscapePattern` does not do it to rules, and w3 shows the decision moving.
+  Implemented (ROBO-kcyfplaz, schema revision `2026-12-03.1`): opt-in, as the experimental step
+  `escape_high_bytes` of the v1 facades' `url_steps`, on any reader; no raw space is escaped,
+  and the google default is unchanged ([ADR 0003](adr/0003-url-readings-and-step-layer.md),
+  section 9). The matrix above is not regenerated: it has no `url_steps` column.
 - **Bing: no target conversion.** B3 shows Bing's tester neither escapes a raw target nor folds
   escape case, which the backend already does. The rule-side finding (a raw rule matches nothing)
   belongs to BING-snztgvmf and BING-yhfmjkuj, not the evaluator.
@@ -652,7 +656,8 @@ default as it is until ROBO-oxfpgdrx reports.
 Decisions asked of the maintainer:
 
 1. Google: add the opt-in escape step (and whether it covers a raw space), and whether it may
-   become the google default once crawler evidence agrees.
+   become the google default once crawler evidence agrees. Decided: opt-in, no raw space
+   (owner, 2026-11-27), built in ROBO-kcyfplaz; the default waits on ROBO-oxfpgdrx.
 2. Yandex: confirm that target canonicalization belongs to the sibling backend. Superseded
    (owner, 2026-12-02): it belongs to robotstxtr; see
    [ADR 0003](adr/0003-url-readings-and-step-layer.md), section 4.

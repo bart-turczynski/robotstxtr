@@ -4,7 +4,7 @@ date: 2026-11-21
 accepted: 2026-11-21
 tracking: ROBO-bnvdmdjr
 amended: 2026-11-21 (part B, ROBO-bnvdmdjr: the "whatwg" mode, the disagreement flag and the curl 8.13.0 boundary)
-extended-by: ADR 0003 (proposed)
+extended-by: ADR 0003 (accepted 2026-12-03)
 ---
 
 # ADR 0002: The v1 evaluator removes dot segments before matching

@@ -10,6 +10,16 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-12-03.1: both facades take `url_steps`, experimental (NULL, the
+# default, changes nothing): a list of names from one step catalog, run in
+# the catalog's order, that replaces the reader's URL steps, and is refused
+# beside `url_normalization` (`robotstxtr_reader_conflict`). The catalog
+# adds `escape_high_bytes`, the opt-in Google target escape. The contract
+# publishes the catalog (`url_steps`), and `disagreement_clients` gains the
+# custom-recipe text (ADR 0003 section 5, ROBO-kcyfplaz). No policy or
+# matcher revision moved, and no decision without `url_steps`. Both facades
+# share the results schema, so both moved.
+#
 # 2026-11-29.1: `group_selection_provenance` gains `inferred`, appended to
 # the published set. Under `chatgpt` and `claude` a measured token's row
 # the matcher decided carries the tier of the case that decided it: a
@@ -112,7 +122,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-11-29.1"
+  "2026-12-03.1"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -127,7 +137,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-11-29.1"
+  "2026-12-03.1"
 }
 
 engine_rulesets_v1 <- function() {
@@ -1800,7 +1810,10 @@ engine_policy_table_v1 <- function() {
 #' or matching. The value sets include `safety_levels` and, since schema
 #' revision `2026-11-21.2`, `url_normalizations`, the values
 #' [robots_evaluate_text_v1()] and [robots_evaluate_url_v1()] accept for
-#' `url_normalization`, default first. Since schema revision `2026-11-28.3`,
+#' `url_normalization`, default first, and since schema revision
+#' `2026-12-03.1` `url_steps`, the experimental step catalog those facades
+#' accept for `url_steps`, in the order the steps run. Since schema revision
+#' `2026-11-28.3`,
 #' `readers` (which replaces the `agent_presets` of `2026-11-28.1`)
 #' publishes the values those facades accept for `reader`
 #' (`design/reader-token-model.md`):
@@ -1901,6 +1914,7 @@ robots_engine_contract_v1 <- function() {
       matcher_backends = engine_matchers_v1(),
       safety_levels = engine_safety_levels_v1(),
       url_normalizations = engine_url_normalizations_v1(),
+      url_steps = engine_url_steps_v1(),
       readers = engine_readers_v1(),
       policy_table = engine_policy_table_v1(),
       sibling_versions = c(
@@ -1969,6 +1983,7 @@ robots_engine_contract_v2 <- function() {
       matcher_backends = engine_matchers_v1(),
       safety_levels = engine_safety_levels_v1(),
       url_normalizations = engine_url_normalizations_v1(),
+      url_steps = engine_url_steps_v1(),
       readers = engine_readers_v1(),
       policy_table = engine_policy_table_v1(),
       sibling_versions = c(
@@ -3032,7 +3047,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
                              fetch_ua, timeout, max_bytes, ssrf_guard,
                              safety_level, url_normalization = "none",
                              matcher_registry = engine_matcher_registry_v1(),
-                             reader = NULL) {
+                             reader = NULL, url_steps = NULL) {
   n <- length(url)
   # Only the agent readers fix the URL steps, the status cells and the
   # matcher token; the engine readers read the call as it would be read
@@ -3040,11 +3055,12 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
   agent <- if (isTRUE(reader %in% agent_preset_ids_v1())) reader
   # The URL each backend reads (ROBO-bnvdmdjr, ADR 0002); `url` stays the
   # input. Internal callers that pass no mode read the URL as given. An
-  # agent reader reads it through its own URL steps (ROBO-uyfryhlz).
+  # agent reader reads it through its own URL steps (ROBO-uyfryhlz), and a
+  # caller's `url_steps` replaces either list (ROBO-kcyfplaz).
   if (!is.null(agent)) {
     url_normalization <- agent
   }
-  preprocessed <- preprocess_matcher_url_v1(url, url_normalization)
+  preprocessed <- preprocess_matcher_url_v1(url, url_normalization, url_steps)
   policy_revisions <- engine_policy_revisions_v1()
   matcher_registry <- validate_matcher_registry_v1(matcher_registry)
   matcher_revisions <- matcher_registry_field_v1(
@@ -3744,13 +3760,60 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'   reads it as the WHATWG URL Standard serializes it, so `%2e` segments
 #'   are removed and the encoding may change; `"none"` hands the URL to the
 #'   matcher as given. See Details. Leave it out under
-#'   `reader = "chatgpt"` or `"claude"`.
+#'   `reader = "chatgpt"` or `"claude"`, and when `url_steps` is given.
 #' @param reader `NULL` (the default) for none, or one reader, a parser with
 #'   its policy cells: `"google"`, `"bing"`, `"yandex"` or `"rfc9309"` (that
 #'   engine's ruleset and backend), or `"chatgpt"` (ChatGPT-User, OpenAI
 #'   Responses API `web_search`) or `"claude"` (Claude-User, Claude API
 #'   `web_fetch`), which also fix the URL steps and the status and size
 #'   cells. It replaces the unreleased `preset`. See Details.
+#' @param url_steps Experimental. `NULL` (the default) for the reader's own
+#'   URL steps, or a character vector of step names from
+#'   `robots_engine_contract_v1()$url_steps`, which replaces them;
+#'   `character()` reads the URL as given. Leave `url_normalization` out
+#'   when it is given. See the section "Experimental URL steps".
+#'
+#' @section Experimental URL steps:
+#' `url_steps` (since schema revision `2026-12-03.1`,
+#' `design/adr/0003-url-readings-and-step-layer.md`) is a research tool for
+#' learning how crawlers read URLs, not a measured reader surface, and may
+#' change. It replaces the URL steps of any reader, or of the call without
+#' one, with steps named from one catalog, published in catalog order as
+#' `robots_engine_contract_v1()$url_steps`. They always run in that order,
+#' whatever order they are given in, and a name given twice runs once:
+#' `whatwg_serialize` (the `"whatwg"` reading), `remove_dot_segments` (the
+#' `"rfc3986"` reading), `escape_high_bytes`, `uppercase_escapes`,
+#' `strip_trailing_slash` and `encode_query_slash` (the last three as under
+#' `reader = "claude"`). An unknown name raises
+#' `robotstxtr_invalid_url_steps`, and `url_steps` beside
+#' `url_normalization` raises `robotstxtr_reader_conflict`, on any reader.
+#'
+#' `escape_high_bytes` is the opt-in Google target escape. Google's matcher
+#' escapes each byte at or above `0x80` in a rule as upper-case `%HH` and
+#' reads the URL as given, expecting it already escaped, so a raw non-ASCII
+#' URL never matches a non-ASCII rule. The step escapes those bytes in the
+#' URL's path and query the same way, so a path holding the raw UTF-8 bytes
+#' `C3 A9` (an accented e) is read with `%C3%A9` in their place and decides
+#' as that spelling does. It leaves a raw space and
+#' every other byte below `0x80`, an existing escape and its case, the
+#' scheme, the host and the fragment as given. A `"latin1"`-marked URL is
+#' escaped as its UTF-8 twin, the bytes the matcher reads. It is not
+#' Google's default: no Google crawler has been observed on a URL form.
+#'
+#' Without `url_steps`, or with the reader's own list (`remove_dot_segments`
+#' for the call without a reader and the engine readers, the reader's
+#' `url_steps` entry for `"chatgpt"` and `"claude"`), nothing changes. Any
+#' other list adds, after each non-empty row's `url_preprocessing_note`, the
+#' notice `custom url_steps recipe, not a measured reader surface: ` and the
+#' steps (or `none, the URL as given`); under `"chatgpt"` and `"claude"` it
+#' replaces the note on unmeasured inputs, which describes their own list.
+#' The note names each byte step that changed the URL after the note of a
+#' reading step. `preprocessing_disagreement` is computed as under
+#' `url_normalization` for `remove_dot_segments` or `whatwg_serialize`
+#' alone; for any other list a decided row is `NA`, with
+#' `disagreement_clients`
+#' `not available: the url_steps recipe is neither the rfc3986 nor the
+#' whatwg reading`.
 #'
 #' @return A `robots_engine_decisions_v1` object with `results`, neutral
 #'   `evidence`, and `contract` components.
@@ -3795,10 +3858,12 @@ robots_evaluate_text_v1 <- function(robots_txt, url, robots_product_token,
                                     robots_policy_ruleset, matcher_backend,
                                     source_id = "supplied",
                                     url_normalization = "rfc3986",
-                                    reader = NULL) {
+                                    reader = NULL, url_steps = NULL) {
   validate_robots_txt(robots_txt)
   validate_source_id(source_id)
   reader <- validate_reader_v1(reader)
+  url_steps <- validate_url_steps_v1(url_steps)
+  url_steps_conflict_v1(url_steps, !missing(url_normalization))
   if (!is.null(reader)) {
     fixed <- reader_arguments_v1(
       reader, length(url),
@@ -3831,7 +3896,8 @@ robots_evaluate_text_v1 <- function(robots_txt, url, robots_product_token,
   results <- evaluate_rows_v1(
     url, token, ruleset, backend, mapped_source, evidence, url_valid,
     token_valid, NA_character_, NA_real_, NA_integer_, NA, NA_character_,
-    url_normalization = url_normalization, reader = reader
+    url_normalization = url_normalization, reader = reader,
+    url_steps = url_steps
   )
   new_engine_decisions_v1(results, evidence)
 }
@@ -3882,7 +3948,10 @@ robots_evaluate_text_v1 <- function(robots_txt, url, robots_product_token,
 #' `url_normalization` decides the URL the matcher reads, as in
 #' [robots_evaluate_text_v1()]; the `/robots.txt` to fetch is built from the
 #' input URL, so the mode never changes what is fetched. Every row carries
-#' `preprocessing_disagreement` and `disagreement_clients`, as there.
+#' `preprocessing_disagreement` and `disagreement_clients`, as there. The
+#' experimental `url_steps` replaces the reader's URL steps as there (its
+#' section "Experimental URL steps"), and never changes what is fetched
+#' either.
 #'
 #' `reader` reads the fetched file as in [robots_evaluate_text_v1()], and
 #' fetches with `fetch_user_agent`, never as the agent. How the agents read
@@ -3956,7 +4025,7 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
                                    safety_level = "strict",
                                    fetch_allow_ranges = character(),
                                    url_normalization = "rfc3986",
-                                   reader = NULL) {
+                                   reader = NULL, url_steps = NULL) {
   validate_url_type(url)
   timeout <- validate_timeout(timeout)
   max_bytes <- validate_max_bytes(max_bytes)
@@ -3968,6 +4037,8 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
   )
   warn_ssrf_guard_deprecated(ssrf_guard, safety_level)
   reader <- validate_reader_v1(reader)
+  url_steps <- validate_url_steps_v1(url_steps)
+  url_steps_conflict_v1(url_steps, !missing(url_normalization))
   if (!is.null(reader)) {
     fixed <- reader_arguments_v1(
       reader, length(url),
@@ -4010,7 +4081,8 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
   results <- evaluate_rows_v1(
     url, token, ruleset, backend, fetched$source_id, fetched$evidence,
     url_valid, token_valid, fetch_ua, timeout, max_bytes, ssrf_guard,
-    safety_level, url_normalization = url_normalization, reader = reader
+    safety_level, url_normalization = url_normalization, reader = reader,
+    url_steps = url_steps
   )
   new_engine_decisions_v1(results, fetched$evidence)
 }

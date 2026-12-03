@@ -306,7 +306,7 @@ test_that("every backend publishes the grammar (ROBO-bqfdoimn)", {
     expect_identical(cap$rfc9309$product_token_grammar, "rfc9309_identifier")
     expect_identical(cap$yandex$product_token_grammar, "rfc9309_identifier")
     expect_identical(cap$bing$product_token_grammar, "rfc9309_identifier")
-    expect_identical(contract$schema_revision, "2026-11-29.1")
+    expect_identical(contract$schema_revision, "2026-12-03.1")
   }
   expect_identical(product_token_grammar_backends_v1(),
                    c("google", "yandex", "bing", "rfc9309"))

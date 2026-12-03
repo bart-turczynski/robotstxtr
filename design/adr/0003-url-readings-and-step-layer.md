@@ -1,15 +1,20 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-02
+accepted: 2026-12-03
+amended: 2026-12-03 (section 9, the owner's decisions; section 5 built, ROBO-kcyfplaz)
 tracking: ROBO-wutugtnc
 extends: ADR 0002
 ---
 
 # ADR 0003: Which URL reading each stage uses, and the per-reader URL step layer
 
-Status: proposed, for the maintainer's review. It sets policy and builds nothing: no R code
-changes with this file. The implementation waits in ROBO-kcyfplaz, ROBO-omdhzehf,
-ROBO-polznjqh, ROBO-spssfbdo and ROBO-ujuviczh. Code claims were checked against origin/main
+Status: accepted with changes on 2026-12-03 (section 9). Section 5's override API and
+`escape_high_bytes` are built, as experimental, in ROBO-kcyfplaz. As first written it set
+policy and built nothing: no R code changed with this file. The rest of the implementation
+waits in ROBO-omdhzehf, ROBO-polznjqh, ROBO-spssfbdo and ROBO-ujuviczh. The sections below
+keep their first wording, apart from the status lines of sections 5 and 6; section 9 records
+what changed. Code claims were checked against origin/main
 c0910a3 and against the rurl source at 36c88e5 (3.1.0.9000, its main branch), with its v3.0.1
 and v3.1.0 tags where a version matters.
 
@@ -175,7 +180,9 @@ models stays with ROBO-zbqwvoyb.
 
 ## 5. The override API and `url_normalization`
 
-A draft, not built:
+Built as experimental in ROBO-kcyfplaz, with the changes of section 9 (the
+flag and the note under a recipe); the reader-default table below is not
+built, and engine readers keep `url_normalization`. As drafted:
 
 - **`url_normalization` is sugar for a step list.** `"rfc3986"` is `remove_dot_segments`,
   `"whatwg"` is `whatwg_serialize` and `"none"` is the empty list. The public argument, its three
@@ -207,7 +214,7 @@ Five step gaps and two origin-key gaps, from section 3:
 |---|---|---|---|
 | `remove_dot_segments` on invalid input, without decoding `%2E` | standard-defined (RFC 3986 §5.2.4), tolerant input | robotstxtr, `remove_dot_segments_v1()` | rurl, if the replica layer gives a tolerant dot-only step; otherwise robotstxtr |
 | `uppercase_escapes` (hex case only) | vendor observation | robotstxtr catalog | robotstxtr catalog |
-| `escape_high_bytes` (bytes `>= 0x80` only) | vendor observation and Google's caller contract | not built (ROBO-kcyfplaz) | robotstxtr catalog |
+| `escape_high_bytes` (bytes `>= 0x80` only) | vendor observation and Google's caller contract | robotstxtr catalog (ROBO-kcyfplaz, opt-in) | robotstxtr catalog |
 | `strip_trailing_slash` (conditional, in the matcher URL) | vendor observation | robotstxtr catalog | robotstxtr catalog |
 | `encode_query_slash` | vendor observation | robotstxtr catalog | robotstxtr catalog |
 | Host fold (UTS #46, forbidden code points) | standard-defined (WHATWG host parsing) | robotstxtr, punycoder in `robots_host_fold()` | rurl, through `url_standard = "whatwg"`, if section 7's recommendation is taken |
@@ -295,4 +302,29 @@ Each with a recommendation:
 
 ## 9. Maintainer decisions
 
-(Left for the owner.)
+The owner, 2026-12-03, on ROBO-kcyfplaz: "accept, with changes". Built in
+ROBO-kcyfplaz (schema revision `2026-12-03.1`;
+[engine-contract-v1.md](../engine-contract-v1.md), "URL steps,
+experimental").
+
+- **Section 5 ships as experimental**, on both v1 facades, for every reader,
+  together with the opt-in Google `escape_high_bytes`. The step layer is a
+  developer and research tool for learning what crawlers actually do, not a
+  public endpoint to market, and is documented as experimental.
+- **Fixed catalog order**, whatever order the caller gives (section 3,
+  "Order"). `collapse_slashes` is not built: no reader uses it.
+- **Point 2:** `escape_high_bytes` escapes bytes `>= 0x80` only, never a raw
+  space (the owner's 2026-11-27 ruling), and in the path and query only:
+  never the scheme, the authority or the fragment.
+- **Point 3, changed:** the disagreement flag is computed only for the
+  `"rfc3986"` and `"whatwg"` recipes (`remove_dot_segments` or
+  `whatwg_serialize` alone); any other recipe gets `NA` with a reason
+  saying the flag is not available, so it never reads as agreement.
+- **Point 4, changed:** under a recipe other than the reader's default, the
+  evidence note is replaced by a custom-recipe notice, not dropped; a recipe
+  equal to the reader's default keeps the original note.
+- **Point 6:** deferred until a multi-step reader default lands.
+- No behavior changes when no recipe is given.
+
+Points 1 (the `google` default stays `remove_dot_segments`) and 5 stand as
+recommended; point 7 is not decided here.
