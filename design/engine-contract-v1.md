@@ -371,7 +371,18 @@ or second pass runs. The rest describes `"rfc3986"` and `"whatwg"`:
   either case), it names the client families for dot segments only:
   `rfc3986 <decision> (dot segments as in: wget 1.25, curl/libcurl <
   8.13.0); whatwg <decision> (dot segments as in: Chrome 157, Node 26
-  fetch, curl/libcurl >= 8.13.0)`. Otherwise it says `the forms differ in
+  fetch, curl/libcurl >= 8.13.0)`. When they differ only through raw bytes
+  at or above 0x80 that `"whatwg"` escapes upper case (ROBO-omdhzehf), it
+  names the raw-byte families per component: for the path `rfc3986
+  <decision> (raw bytes in the path, as no surveyed client sends them;
+  curl/libcurl escape them lower case); whatwg <decision> (raw bytes in the
+  path escaped upper case as in: wget 1.25, Go 1.27, Java 21, Node 26
+  fetch, Chrome 157)`, for the query `rfc3986 <decision> (raw bytes in the
+  query as in: curl/libcurl, Go 1.27); whatwg <decision> (raw bytes in the
+  query escaped upper case as in: wget 1.25, Java 21, Node 26 fetch, Chrome
+  157)`, and for both the two clauses joined with `; ` inside each
+  parenthesis. A path or query with a combining mark, or not valid UTF-8,
+  is not named (ADR 0002 section 7). Otherwise it says `the forms differ in
   more than dot segments; no client survey covers this`, or, when
   `"whatwg"` cannot parse the URL, `rfc3986 <decision>; whatwg cannot parse
   the URL; no client survey covers this`. The families are the ADR's

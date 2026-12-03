@@ -3,7 +3,7 @@ status: accepted
 date: 2026-11-21
 accepted: 2026-11-21
 tracking: ROBO-bnvdmdjr
-amended: 2026-11-21 (part B, ROBO-bnvdmdjr: the "whatwg" mode, the disagreement flag and the curl 8.13.0 boundary)
+amended: 2026-11-21 (part B, ROBO-bnvdmdjr: the "whatwg" mode, the disagreement flag and the curl 8.13.0 boundary); 2026-12-03 (section 7, ROBO-omdhzehf: escape families in disagreement_clients)
 extended-by: ADR 0003 (accepted 2026-12-03)
 ---
 
@@ -192,6 +192,29 @@ section describes `"rfc3986"` and `"whatwg"`.
 The families come from the survey table. The clients that send the URL unchanged (`"none"`) are on
 neither side, since the flag compares two forms; Nutch is left out while its encoded-dot behavior
 is unrecorded.
+
+Amendment (2026-12-03, ROBO-omdhzehf): escape families. When the input's path, its literal dot
+segments removed by §5.2.4 (encoded dots left as they are), with its query, each byte at or above
+0x80 escaped as upper-case `%HH` (the `escape_high_bytes` step of ADR 0003), equals the
+`"whatwg"` path and query under the same lead, `disagreement_clients` names the clients surveyed
+for raw bytes, per component that holds such a byte (design/target-encoding-matrix.md, client
+survey of 2026-11-23):
+
+- path: `rfc3986 <d> (raw bytes in the path, as no surveyed client sends them; curl/libcurl escape
+  them lower case); whatwg <d> (raw bytes in the path escaped upper case as in: wget 1.25, Go 1.27,
+  Java 21, Node 26 fetch, Chrome 157)`;
+- query: `rfc3986 <d> (raw bytes in the query as in: curl/libcurl, Go 1.27); whatwg <d> (raw bytes
+  in the query escaped upper case as in: wget 1.25, Java 21, Node 26 fetch, Chrome 157)`;
+- both: each parenthesis joins the path clause and the query clause with `; `.
+
+The dot families are checked first and are unchanged. A mixed difference (a raw byte next to an
+encoded dot segment, a space, a quote or backslash `"whatwg"` rewrites, a punycoded host) and any
+input whose path or query is not valid UTF-8 or holds a combining mark (Unicode category M) keep
+the neutral text: Java sends that input in NFC, which no step models. Known limit: NFC also
+rewrites a few code points with no combining mark (U+212B, U+2126, CJK compatibility ideographs);
+those rows are still named. Python refuses raw bytes and is on neither side; curl and libcurl
+carry no version bound here, since 8.7.1 and 8.14.1 behave alike. The neutral and failed texts and
+the schema revision do not move (owner ruling, 2026-12-03).
 
 The selected mode's pass decides the row. A second matcher pass reads the other mode's URL only
 on decided rows whose two URLs differ in more than the scheme or host ASCII case, a default port
