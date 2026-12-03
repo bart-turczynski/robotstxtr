@@ -48,6 +48,30 @@ wj_stacked <- wj_lost(
 wj_no_rule <- wj_lost(
   "User-agent", ", but its group holds no rule there, so no rule changes."
 )
+# Line 1 named `bingbot` alone, and the file has a `*` group it now falls to.
+wj_falls <- ", and `bingbot` now falls to the `*` group."
+wj_user_agent_falls <- wj_lost(
+  "User-agent",
+  paste0(": its group names no crawler and its rules apply to none", wj_falls)
+)
+wj_stacked_falls <- wj_lost(
+  "User-agent",
+  paste0(": its group names only the crawlers of the User-agent lines after ",
+         "it", wj_falls)
+)
+wj_no_rule_falls <- wj_lost(
+  "User-agent",
+  ": its group holds no rule there, but `bingbot` now falls to the `*` group."
+)
+wj_no_rule_alone <- wj_lost(
+  "User-agent",
+  paste0(", but its group holds no rule there and the file has no `*` ",
+         "group, so `bingbot` stays allowed everything and no rule changes.")
+)
+wj_cut <- " The body was cut, and lines past the cut were not read."
+wj_hedged <- function(message) {
+  sub(wj_advice, paste0(wj_cut, wj_advice), message, fixed = TRUE)
+}
 wj_none <- paste0(
   wj_lead, "; even without the mark, that tester would read no crawler ",
   "name, rule or sitemap on line 1, so nothing is lost now, but a ",
@@ -108,17 +132,105 @@ test_that("a BOM before a comment line says nothing is lost now", {
 test_that("a BOM before a Sitemap line names it", {
   expect_bom_row(wj_body("Sitemap: https://example.com/s.xml"),
                  wj_lost("Sitemap"))
+  # Bing's lexer trims blanks before the colon, so `Sitemap :` is a Sitemap
+  # line to it. The backend reports no sitemaps; what shows it reads the line
+  # as a field is that the line ends the stacked run (rule 2a).
+  expect_bom_row(wj_body("Sitemap : https://example.com/s.xml"),
+                 wj_lost("Sitemap"))
+  expect_identical(
+    wj_bing("User-agent: bingbot", "Sitemap : https://example.com/s.xml",
+            "User-agent: *", "Disallow: /p", bom = FALSE),
+    "allow"
+  )
+})
+
+test_that("an empty Sitemap line on line 1 loses nothing", {
+  # It names no sitemap with or without the mark.
+  expect_bom_row(wj_body("Sitemap:", "User-agent: *", "Disallow: /p"),
+                 wj_none)
+  expect_bom_row(wj_body("Sitemap:  # x"), wj_none)
 })
 
 test_that("a BOM before an Allow or Disallow line adds no loss to its row", {
-  for (case in list(c("Disallow", "a Disallow"), c("allow", "an Allow"))) {
-    body <- wj_body(paste0(case[[1L]], ": /p"), "User-agent: *")
+  # The file's later group holds the opposite rule for /p, so had the
+  # orphan line on line 1 been read into it, bingbot's decision would
+  # change; it is not, with or without the mark.
+  for (case in list(c("Disallow", "a Disallow", "Allow: /q", "allow"),
+                    c("allow", "an Allow", "Disallow: /p", "disallow"))) {
+    lines <- c(paste0(case[[1L]], ": /p"), "User-agent: *", case[[3L]])
+    body <- wj_body(lines)
     expect_bom_row(body, wj_orphan(case[[2L]]))
     orphan <- wj_rows(body, "rule_without_user_agent")
     expect_identical(orphan$line, 1L)
+    expect_identical(wj_bing(lines, bom = FALSE), case[[4L]])
+    expect_identical(wj_bing(lines), case[[4L]])
   }
-  expect_identical(wj_bing("Disallow: /p", "User-agent: *", bom = FALSE),
-                   "allow")
+})
+
+test_that("a comment after User-agent on line 1 leaves it naming nothing", {
+  # Bing's lexer cuts the line at `#`, so the value is empty: no crawler is
+  # named with or without the mark.
+  lines <- c("User-agent: # x", "Disallow: /p")
+  expect_bom_row(wj_body(lines), wj_none)
+  expect_identical(wj_bing(lines, bom = FALSE), "allow")
+  expect_identical(wj_bing(lines), "allow")
+})
+
+test_that("a crawler line 1 names alone falls to the `*` group", {
+  # Its run ends before any rule, so its own group was empty: without the
+  # mark bingbot is allowed /p; with it, bingbot falls to `*`.
+  for (line2 in c("Sitemap: https://example.com/s.xml", "Crawl-delay: 5",
+                  "Unknown: x")) {
+    lines <- c("User-agent: bingbot", line2, "User-agent: *", "Disallow: /p")
+    expect_bom_row(wj_body(lines), wj_no_rule_falls)
+    expect_identical(wj_bing(lines, bom = FALSE), "allow")
+    expect_identical(wj_bing(lines), "disallow")
+  }
+  # Case and padding do not matter to Bing's comparison.
+  lines <- c("User-agent: BingBot", "Sitemap: https://example.com/s.xml",
+             "User-agent:  *  ", "Disallow: /p")
+  expect_bom_row(
+    wj_body(lines), sub("`bingbot`", "`BingBot`", wj_no_rule_falls,
+                        fixed = TRUE)
+  )
+  expect_identical(wj_bing(lines, bom = FALSE), "allow")
+  expect_identical(wj_bing(lines), "disallow")
+  # With its group's rules lost.
+  lines <- c("User-agent: bingbot", "Disallow: p", "User-agent: *",
+             "Disallow: /p")
+  expect_bom_row(wj_body(lines), wj_user_agent_falls)
+  expect_identical(wj_bing(lines, bom = FALSE), "allow")
+  expect_identical(wj_bing(lines), "disallow")
+  # With a later crawler keeping the group.
+  lines <- c("User-agent: bingbot", "User-agent: foo", "Disallow: /q",
+             "User-agent: *", "Disallow: /p")
+  expect_bom_row(wj_body(lines), wj_stacked_falls)
+  expect_identical(wj_bing(lines, bom = FALSE), "allow")
+  expect_identical(wj_bing(lines), "disallow")
+})
+
+test_that("a crawler named again, or not a token, falls nowhere new", {
+  for (lines in list(
+    # Another group names bingbot, so it keeps that group's rules.
+    c("User-agent: bingbot", "Sitemap: https://example.com/s.xml",
+      "User-agent: BINGBOT", "Allow: /p", "User-agent: *", "Disallow: /p"),
+    # `bingbot/2.0` is no product token, so Bing's whole-value comparison
+    # never matched bingbot to it.
+    c("User-agent: bingbot/2.0", "Sitemap: https://example.com/s.xml",
+      "User-agent: *", "Disallow: /p")
+  )) {
+    expect_bom_row(wj_body(lines), wj_no_rule)
+    expect_identical(wj_bing(lines, bom = FALSE), wj_bing(lines))
+  }
+  # With no `*` group, bingbot is allowed everything either way; `* x` is
+  # not `*` to Bing.
+  for (star in c("User-agent: foo", "User-agent: * x")) {
+    lines <- c("User-agent: bingbot", "Sitemap: https://example.com/s.xml",
+               star, "Disallow: /p")
+    expect_bom_row(wj_body(lines), wj_no_rule_alone)
+    expect_identical(wj_bing(lines, bom = FALSE), "allow")
+    expect_identical(wj_bing(lines), "allow")
+  }
 })
 
 test_that("a BOM before an unknown or blank line says nothing is lost now", {
@@ -229,6 +341,32 @@ test_that("a body cut at max_bytes keeps the row of its leading BOM", {
   expect_true("body_truncated" %in% d$code)
 })
 
+test_that("a cut body hedges what the lines read do not hold", {
+  # Each cut falls inside line 3 (inside line 5 in the last case), so the
+  # rule or the `*` group past it is not read.
+  wj_cut_row <- function(lines, max_bytes) {
+    body <- wj_body(lines)
+    local_fake_ssrfr(function(req) fake_response(200L, url = req$url,
+                                                 body = body))
+    d <- robots_validate_url("http://example.com/page",
+                             max_bytes = max_bytes)$diagnostics
+    expect_true("body_truncated" %in% d$code)
+    d$message[d$code == "byte_order_mark"]
+  }
+  sitemap <- "Sitemap: https://example.com/s.xml"
+  expect_identical(
+    wj_cut_row(c("User-agent: *", sitemap, "Disallow: /p",
+                 "User-agent: bingbot"), 58L),
+    wj_hedged(wj_no_rule)
+  )
+  lines <- c("User-agent: bingbot", sitemap, "User-agent: *", "Disallow: /p")
+  expect_identical(wj_cut_row(lines, 62L), wj_hedged(wj_no_rule_alone))
+  # Read to line 4, the same file names the `*` group bingbot falls to;
+  # a later line naming bingbot could still lie past the cut.
+  expect_identical(wj_cut_row(c(lines, "Allow: /q"), 90L),
+                   wj_hedged(wj_no_rule_falls))
+})
+
 test_that("Google skips the BOM and the bing backend keeps it", {
   # The bing backend agrees with the tester here: `*` names no crawler, so
   # the Disallow does not reach bingbot.
@@ -258,7 +396,9 @@ test_that("the BOM row and a Google-only prefix sentence sit side by side", {
 test_that("the message is ASCII", {
   for (message in c(wj_user_agent, wj_stacked, wj_no_rule, wj_none,
                      wj_orphan("a Disallow"), wj_second,
-                     wj_lost("Sitemap"))) {
+                     wj_lost("Sitemap"), wj_user_agent_falls,
+                     wj_stacked_falls, wj_no_rule_falls, wj_no_rule_alone,
+                     wj_hedged(wj_no_rule))) {
     expect_true(all(charToRaw(message) < as.raw(0x80)))
   }
 })

@@ -1920,13 +1920,18 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     add_chunk(line, severity, code, directive, raw_text, message)
   }
 
+  # Computed once here: the byte_order_mark row reads Bing's line kinds
+  # (`groups$bing`), the empty-Disallow note (ROBO-vyystald) reads it in the
+  # loop below, and the group checks after it.
+  groups <- validation_groups(parsed, raw_lines)
   has_bom <- length(bytes) >= 3L && identical(bytes[1:3], validation_bom)
   if (has_bom) {
     add_diagnostic(
       1L, "warning", "byte_order_mark", NA_character_,
       byte_order_mark_message(
-        raw_lines, bing_line_kinds(raw_lines),
-        line_count > 0L && misplaced_bom_offset(raw_lines[[1L]], TRUE) > 0L
+        raw_lines, groups$bing,
+        line_count > 0L && misplaced_bom_offset(raw_lines[[1L]], TRUE) > 0L,
+        body_truncated
       )
     )
   }
@@ -2034,9 +2039,6 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   group_open <- FALSE
   group_has_rule <- FALSE
   nonempty_user_agents <- 0L
-  # Computed once here: the empty-Disallow note (ROBO-vyystald) reads it in
-  # the loop below, and the group checks after it.
-  groups <- validation_groups(parsed, raw_lines)
   # Values holding a second directive key (ROBO-bkzqgvai), found once here:
   # the rows below that name a User-agent line's agent read `hidden`,
   # `misnamed` (the token Google reads runs into the key, so the rows that
@@ -10249,68 +10251,111 @@ validation_encoding_signature_message <- function(found) {
 # BOM"), which makes that line malformed to it. The message says what that
 # tester did, so it reads Bing's line kinds (`bing`, bing_line_kinds() of
 # `raw_lines`), not Google's parse: the mark is blamed for a loss only when,
-# without it, Bing would read line 1 as a User-agent line naming a crawler,
-# a Sitemap line, or an Allow or Disallow line (which, first in the file,
-# applies to no crawler either way: rule_without_user_agent). What a lost
-# User-agent line costs follows design/robotstxtbing-v2-spec.md section 9.3:
-# blank, comment and malformed lines are transparent, a User-agent line
+# without it, Bing would read line 1 as a User-agent line naming a crawler or
+# a Sitemap line naming a URL. An Allow or Disallow line there applies to no
+# crawler either way (rule_without_user_agent), so it loses nothing. What a
+# lost User-agent line costs follows design/robotstxtbing-v2-spec.md section
+# 9.3: blank, comment and malformed lines are transparent, a User-agent line
 # naming a crawler before any rule stacks into the group, and a Sitemap,
-# Crawl-delay or unknown field ends that stacked run (rule 2a). `second` is
-# TRUE when a second mark follows on line 1; the misplaced_byte_order_mark
-# row says what that line loses. Yandex is not named: its analyzer's
-# served-file reading is under re-review.
-byte_order_mark_message <- function(raw_lines, bing, second) {
+# Crawl-delay or unknown field ends that stacked run (rule 2a). The crawler
+# line 1 names, when it is a product token (RFC 9309 section 2.2.1's grammar)
+# that no later User-agent line names (Bing compares the whole value, ASCII
+# case folded), falls to the `*` group when the file has one (section 8,
+# exact_else_wildcard), which can change Bing's decision for it even when its
+# own group held no rule. On a body cut at max_bytes (`truncated`), a
+# statement resting on what the lines read do not hold says the rest was not
+# read, as prefix_rule_state_sentence() does. `second` is TRUE when a second
+# mark follows on line 1; the misplaced_byte_order_mark row says what that
+# line loses. Yandex is not named: its analyzer's served-file reading is under
+# re-review.
+byte_order_mark_message <- function(raw_lines, bing, second,
+                                    truncated = FALSE) {
   lead <- paste0(
     "A UTF-8 byte-order mark starts the file. Google's parser skips it, but ",
     "Bing Webmaster Tools' tester, given the mark as text, read it as part ",
     "of line 1"
   )
   advice <- " Save the file as UTF-8 without a byte-order mark."
-  # A line's name (lower-cased) and whether its value is nonempty, as Bing's
-  # lexer splits it: cut at `#`, name before the first colon, blanks
-  # trimmed.
   blank <- as.raw(c(0x20, 0x09))
+  trim <- function(b) {
+    keep <- which(!b %in% blank)
+    if (length(keep) == 0L) raw() else b[keep[[1L]]:keep[[length(keep)]]]
+  }
+  # A line's name (lower-cased) and value, as Bing's lexer splits it: cut at
+  # `#`, name before the first colon, each trimmed of blanks.
   split_field <- function(b) {
     b <- b[seq_len(match(as.raw(0x23), b, nomatch = length(b) + 1L) - 1L)]
     colon <- match(as.raw(0x3a), b, nomatch = 0L)
-    name <- b[seq_len(max(colon - 1L, 0L))]
-    keep <- which(!name %in% blank)
-    name <- if (length(keep) == 0L) raw() else
-      name[keep[[1L]]:keep[[length(keep)]]]
-    list(name = ascii_lower_raw_v1(name),
-         named = colon > 0L && !all(b[-seq_len(colon)] %in% blank))
+    list(name = ascii_lower_raw_v1(trim(b[seq_len(max(colon - 1L, 0L))])),
+         value = if (colon > 0L) trim(b[-seq_len(colon)]) else raw())
   }
   first <- if (length(raw_lines) > 0L) raw_lines[[1L]][-(1:3)] else raw()
   kind <- bing_line_kinds(list(first))
   line1 <- split_field(first)
+  named <- length(line1$value) > 0L
+  hedge <- FALSE
   cost <- if (second) {
     paste0(", where a second byte-order mark follows it; the ",
            "misplaced_byte_order_mark row says what that line loses.")
-  } else if (identical(kind, "agent") && line1$named) {
-    lost <- ", so for that tester the User-agent line is lost"
-    # What Bing reads next decides what the group it started keeps.
-    after <- "none"
-    ended <- FALSE
-    for (k in seq_along(bing)[-1L]) {
-      if (bing[[k]] == "rule") {
-        after <- "rule"
-        break
-      }
-      if (bing[[k]] == "agent" && split_field(raw_lines[[k]])$named) {
-        after <- if (ended) "none" else "agent"
-        break
-      }
-      ended <- ended || bing[[k]] == "end"
+  } else if (identical(kind, "agent") && named) {
+    # The later User-agent lines Bing reads as naming a crawler, and their
+    # values.
+    later <- which(bing == "agent")
+    later <- later[later > 1L]
+    values <- lapply(raw_lines[later], function(b) split_field(b)$value)
+    later <- later[lengths(values) > 0L]
+    values <- values[lengths(values) > 0L]
+    # What Bing reads next decides what the group line 1 started keeps: a
+    # rule, a User-agent line stacking into it, or one after an end line,
+    # which starts a group of its own.
+    rules <- which(bing == "rule")
+    stop_at <- min(c(rules[rules > 1L], later, Inf))
+    sealed <- is.finite(stop_at)
+    after <- if (!sealed) {
+      "none"
+    } else if (bing[[stop_at]] == "rule") {
+      "rule"
+    } else if (any(bing[seq_len(stop_at - 1L)][-1L] == "end")) {
+      "none"
+    } else {
+      "agent"
     }
-    switch(after,
-      rule = paste0(lost, ": its group names no crawler and its rules apply ",
-                    "to none."),
-      agent = paste0(lost, ": its group names only the crawlers of the ",
-                     "User-agent lines after it."),
+    token <- charToRaw(paste(c(LETTERS, letters, "-", "_"), collapse = ""))
+    specific <- all(line1$value %in% token)
+    key <- ascii_lower_raw_v1(line1$value)
+    elsewhere <- any(vapply(values, function(v) {
+      identical(ascii_lower_raw_v1(v), key)
+    }, NA))
+    star <- any(vapply(values, identical, NA, as.raw(0x2a)))
+    alone <- specific && !elsewhere
+    crawler <- paste0("`", validation_prefix_key_shown(line1$value), "`")
+    falls <- if (alone && star) {
+      sprintf(", and %s now falls to the `*` group", crawler)
+    } else {
+      ""
+    }
+    # A rule, a `*` group or another line naming the crawler may lie past
+    # the cut.
+    hedge <- truncated && (!sealed || alone)
+    lost <- ", so for that tester the User-agent line is lost"
+    if (after == "rule") {
+      paste0(lost, ": its group names no crawler and its rules apply to ",
+             "none", falls, ".")
+    } else if (after == "agent") {
+      paste0(lost, ": its group names only the crawlers of the User-agent ",
+             "lines after it", falls, ".")
+    } else if (alone && star) {
+      sprintf(paste0("%s: its group holds no rule there, but %s now falls ",
+                     "to the `*` group."), lost, crawler)
+    } else if (alone) {
+      sprintf(paste0("%s, but its group holds no rule there and the file ",
+                     "has no `*` group, so %s stays allowed everything and ",
+                     "no rule changes."), lost, crawler)
+    } else {
       paste0(lost, ", but its group holds no rule there, so no rule ",
              "changes.")
-    )
-  } else if (identical(kind, "end") &&
+    }
+  } else if (identical(kind, "end") && named &&
                identical(line1$name, charToRaw("sitemap"))) {
     ", so for that tester the Sitemap line is lost."
   } else if (identical(kind, "rule")) {
@@ -10327,7 +10372,9 @@ byte_order_mark_message <- function(raw_lines, bing, second) {
            "name, rule or sitemap on line 1, so nothing is lost now, but a ",
            "User-agent or Sitemap line put there would be.")
   }
-  paste0(lead, cost, advice)
+  paste0(lead, cost,
+         if (hedge) " The body was cut, and lines past the cut were not read.",
+         advice)
 }
 
 # Where a BOM starts a line's content, after the ASCII blanks the parser
