@@ -3549,9 +3549,12 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' them lower case, its `"whatwg"` side lists wget 1.25, Go 1.27, Java 21,
 #' Node 26 fetch and Chrome 157; the query's `"rfc3986"` side lists
 #' curl/libcurl and Go 1.27, its `"whatwg"` side wget 1.25, Java 21, Node 26
-#' fetch and Chrome 157. A path or query with a combining mark is never
-#' named this way, since Java sends it in NFC. Otherwise it says the forms
-#' differ in more than
+#' fetch and Chrome 157. A path with a literal `.` or `..` segment, which
+#' Python, Go and Java send unchanged, or a path or query with a combining
+#' mark, which Java sends in NFC, is never named this way. Other code points
+#' NFC changes, such as Hangul conjoining jamo or U+212B, are still named,
+#' with Java on the `"whatwg"` side. Otherwise it says the forms differ in
+#' more than
 #' dot segments and that no client survey covers this, or, when `"whatwg"`
 #' cannot parse the URL, gives the `"rfc3986"` decision and says so. Under
 #' `"rfc3986"`, a decided row

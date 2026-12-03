@@ -381,8 +381,11 @@ or second pass runs. The rest describes `"rfc3986"` and `"whatwg"`:
   query as in: curl/libcurl, Go 1.27); whatwg <decision> (raw bytes in the
   query escaped upper case as in: wget 1.25, Java 21, Node 26 fetch, Chrome
   157)`, and for both the two clauses joined with `; ` inside each
-  parenthesis. A path or query with a combining mark, or not valid UTF-8,
-  is not named (ADR 0002 section 7). Otherwise it says `the forms differ in
+  parenthesis. A path with a literal `.` or `..` segment, or a path or
+  query with a combining mark or not valid UTF-8, is not named (ADR 0002
+  section 7). Known limit: other code points Java's NFC changes, such as
+  Hangul conjoining jamo or U+212B, are still named, with Java on the
+  `"whatwg"` side. Otherwise it says `the forms differ in
   more than dot segments; no client survey covers this`, or, when
   `"whatwg"` cannot parse the URL, `rfc3986 <decision>; whatwg cannot parse
   the URL; no client survey covers this`. The families are the ADR's

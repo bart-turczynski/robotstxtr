@@ -193,12 +193,11 @@ The families come from the survey table. The clients that send the URL unchanged
 neither side, since the flag compares two forms; Nutch is left out while its encoded-dot behavior
 is unrecorded.
 
-Amendment (2026-12-03, ROBO-omdhzehf): escape families. When the input's path, its literal dot
-segments removed by §5.2.4 (encoded dots left as they are), with its query, each byte at or above
-0x80 escaped as upper-case `%HH` (the `escape_high_bytes` step of ADR 0003), equals the
-`"whatwg"` path and query under the same lead, `disagreement_clients` names the clients surveyed
-for raw bytes, per component that holds such a byte (design/target-encoding-matrix.md, client
-survey of 2026-11-23):
+Amendment (2026-12-03, ROBO-omdhzehf): escape families. When the input's path as given (no dot
+segment removed) with its query, each byte at or above 0x80 escaped as upper-case `%HH` (the
+`escape_high_bytes` step of ADR 0003), equals the `"whatwg"` path and query under the same lead,
+`disagreement_clients` names the clients surveyed for raw bytes, per component that holds such a
+byte (design/target-encoding-matrix.md, client survey of 2026-11-23):
 
 - path: `rfc3986 <d> (raw bytes in the path, as no surveyed client sends them; curl/libcurl escape
   them lower case); whatwg <d> (raw bytes in the path escaped upper case as in: wget 1.25, Go 1.27,
@@ -208,13 +207,17 @@ survey of 2026-11-23):
 - both: each parenthesis joins the path clause and the query clause with `; `.
 
 The dot families are checked first and are unchanged. A mixed difference (a raw byte next to an
-encoded dot segment, a space, a quote or backslash `"whatwg"` rewrites, a punycoded host) and any
-input whose path or query is not valid UTF-8 or holds a combining mark (Unicode category M) keep
-the neutral text: Java sends that input in NFC, which no step models. Known limit: NFC also
-rewrites a few code points with no combining mark (U+212B, U+2126, CJK compatibility ideographs);
-those rows are still named. Python refuses raw bytes and is on neither side; curl and libcurl
-carry no version bound here, since 8.7.1 and 8.14.1 behave alike. The neutral and failed texts and
-the schema revision do not move (owner ruling, 2026-12-03).
+encoded dot segment, a space, a quote or backslash `"whatwg"` rewrites, a punycoded host) keeps the
+neutral text. So does a literal `.` or `..` path segment, though both forms remove it: Python, Go
+and Java send literal dots unchanged (the table above), so they send neither form and raw-byte
+escaping does not fully explain the difference. Any input whose path or query is not valid UTF-8 or
+holds a combining mark (Unicode category M) keeps the neutral text as well: Java sends that input in
+NFC, which no step models. Known limit: NFC also composes or rewrites code points that are not
+combining marks: Hangul conjoining jamo (U+1100 U+1161 becomes U+AC00, which Java sends as
+`%EA%B0%80`) and singletons such as U+212B, U+2126 and the CJK compatibility ideographs; those rows
+are still named, with Java on the `"whatwg"` side. Python refuses raw bytes and is on neither side;
+curl and libcurl carry no version bound here, since 8.7.1 and 8.14.1 behave alike. The neutral and
+failed texts and the schema revision do not move (owner ruling, 2026-12-03).
 
 The selected mode's pass decides the row. A second matcher pass reads the other mode's URL only
 on decided rows whose two URLs differ in more than the scheme or host ASCII case, a default port
