@@ -28,7 +28,10 @@ sibling-package ranges for the v1 engine-aware contract. It performs no fetch
 or matching. The value sets include \code{safety_levels} and, since schema
 revision \code{2026-11-21.2}, \code{url_normalizations}, the values
 \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} and \code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} accept for
-\code{url_normalization}, default first. Since schema revision \code{2026-11-28.3},
+\code{url_normalization}, default first, and since schema revision
+\code{2026-12-03.1} \code{url_steps}, the experimental step catalog those facades
+accept for \code{url_steps}, in the order the steps run. Since schema revision
+\code{2026-11-28.3},
 \code{readers} (which replaces the \code{agent_presets} of \code{2026-11-28.1})
 publishes the values those facades accept for \code{reader}
 (\code{design/reader-token-model.md}):

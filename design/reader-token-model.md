@@ -341,7 +341,10 @@ Two departures from today's presets:
   `claude` it MUST be left out, as today, since their URL steps replace it.
   Giving it aborts with `robotstxtr_reader_conflict`. Under `google`,
   `bing`, `yandex` and `rfc9309` the caller may give it, with the same
-  default, `"rfc3986"`.
+  default, `"rfc3986"`. Since schema revision `2026-12-03.1` the
+  experimental `url_steps` replaces any reader's URL steps, and is refused
+  beside `url_normalization` on every reader (ROBO-kcyfplaz;
+  design/engine-contract-v1.md, "URL steps, experimental").
 
 ### 3.2 Without a reader
 
@@ -800,7 +803,7 @@ replaces `agent_presets_v1()`; the preset's `matcher_token` and
 | `matcher_backend` | character | section 1 |
 | `default_product_token` | character | `ChatGPT-User`, `Claude-User`; NA elsewhere |
 | `measured_token` | character | `ChatGPT-User`, `Claude-User`; NA elsewhere |
-| `url_steps` | character | `toString(agent_preset_url_steps_v1(reader))` for chatgpt and claude; NA elsewhere, where `url_normalization` applies |
+| `url_steps` | character | `toString(agent_preset_url_steps_v1(reader))` for chatgpt and claude; NA elsewhere, where `url_normalization` applies. The reader's own list: the facades' `url_steps` argument replaces it, and leaves this column as it is |
 | `body_limit_bytes` | integer | 512000 for google, yandex and chatgpt, 500000 for claude, NA for bing and rfc9309 (as `policy_limit_v1()` and `agent_presets_v1()` give them) |
 | `body_limit_source` | character | `google` for google and chatgpt, `yandex`, `claude`; NA where the limit is NA |
 | `surface` | character | the two API surfaces of `agent_presets_v1()`; NA elsewhere |

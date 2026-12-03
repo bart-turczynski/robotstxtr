@@ -388,6 +388,58 @@ facades) adds the argument and the first two columns, and `2026-11-21.2`
 the `"whatwg"` mode, `url_normalizations` and the flag columns; no policy
 revision moves.
 
+### URL steps, experimental (ROBO-kcyfplaz)
+
+Since schema revision `2026-12-03.1` both facades take `url_steps`, after
+`reader`: `NULL` (the default) or a character vector of names from one step
+catalog ([ADR 0003](adr/0003-url-readings-and-step-layer.md) sections 3 and
+5, as the owner accepted it in section 9). It is experimental: a research
+tool for learning how crawlers read URLs, not a measured reader surface. The
+contract publishes the catalog as `url_steps`, in the order the steps always
+run, whatever order the caller gives: `whatwg_serialize`,
+`remove_dot_segments`, `escape_high_bytes`, `uppercase_escapes`,
+`strip_trailing_slash`, `encode_query_slash`. The two reading steps are the
+`"whatwg"` and `"rfc3986"` readings above, with their notes; the last three
+are the `claude` reader's steps. A name given twice runs once,
+`character()` reads the URL as given, an unknown name raises
+`robotstxtr_invalid_url_steps`, and `url_steps` beside `url_normalization`
+raises `robotstxtr_reader_conflict` on any reader. `collapse_slashes` is not
+built.
+
+`escape_high_bytes` escapes each byte at or above `0x80` in the path and
+query as upper-case `%HH`, as google/robotstxt's `MaybeEscapePattern`
+escapes a rule. A raw space and every other byte below `0x80`, an existing
+escape and its case, the scheme, the authority, the bytes before the first
+`/` of a URL with no authority, and the fragment stay as given. A
+`"latin1"`-marked URL is converted to UTF-8 first, the bytes the matcher
+reads, so it is escaped as its UTF-8 twin. Its note label is `raw bytes at
+or above 0x80 escaped as upper-case %HH`.
+
+- A list equal to the reader's own (`remove_dot_segments`, the `"rfc3986"`
+  default, for the call without a reader and the engine readers; the
+  `url_steps` entry of the reader table for `chatgpt` and `claude`) changes
+  nothing: the rows are those of the call without `url_steps`.
+- `remove_dot_segments` or `whatwg_serialize` alone runs as
+  `url_normalization = "rfc3986"` or `"whatwg"`, the disagreement flag
+  included, also under `chatgpt` and `claude`.
+- Any other list runs the reading steps first, each with its own note, then
+  the byte steps; `url_preprocessing_note` names each byte step that changed
+  the URL after the reading notes. A decided row's
+  `preprocessing_disagreement` is `NA`, with `disagreement_clients` `not
+  available: the url_steps recipe is neither the rfc3986 nor the whatwg
+  reading`.
+- Every non-empty row read through a list other than its reader's own ends
+  its note with `custom url_steps recipe, not a measured reader surface: `
+  and the steps, or `none, the URL as given`. Under `chatgpt` and `claude`
+  it takes the place of the note on unmeasured inputs, which describes
+  their own list.
+
+How `url_normalization` combines with an engine reader whose default has
+more than one step (ADR 0003 section 8, point 6) is deferred until such a
+default lands. Schema revision `2026-12-03.1` (both facades) adds the
+argument, the contract's `url_steps` and the clients text; no policy or
+matcher revision moves, and no row without `url_steps` changes.
+
 ### Readers (ROBO-bqfdoimn)
 
 Both facades take `reader = NULL | "google" | "bing" | "yandex" | "rfc9309" |

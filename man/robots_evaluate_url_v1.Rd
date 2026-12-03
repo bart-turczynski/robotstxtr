@@ -16,7 +16,8 @@ robots_evaluate_url_v1(
   safety_level = "strict",
   fetch_allow_ranges = character(),
   url_normalization = "rfc3986",
-  reader = NULL
+  reader = NULL,
+  url_steps = NULL
 )
 }
 \arguments{
@@ -101,7 +102,7 @@ encodes, decodes or case-folds a byte, so \verb{\%2e} is kept; \code{"whatwg"}
 reads it as the WHATWG URL Standard serializes it, so \verb{\%2e} segments
 are removed and the encoding may change; \code{"none"} hands the URL to the
 matcher as given. See Details. Leave it out under
-\code{reader = "chatgpt"} or \code{"claude"}.}
+\code{reader = "chatgpt"} or \code{"claude"}, and when \code{url_steps} is given.}
 
 \item{reader}{\code{NULL} (the default) for none, or one reader, a parser with
 its policy cells: \code{"google"}, \code{"bing"}, \code{"yandex"} or \code{"rfc9309"} (that
@@ -109,6 +110,13 @@ engine's ruleset and backend), or \code{"chatgpt"} (ChatGPT-User, OpenAI
 Responses API \code{web_search}) or \code{"claude"} (Claude-User, Claude API
 \code{web_fetch}), which also fix the URL steps and the status and size
 cells. It replaces the unreleased \code{preset}. See Details.}
+
+\item{url_steps}{Experimental. \code{NULL} (the default) for the reader's own
+URL steps, or a character vector of step names from
+\code{robots_engine_contract_v1()$url_steps}, which replaces them;
+\code{character()} reads the URL as given. Leave \code{url_normalization} out
+when it is given. See the section "Experimental URL steps" of
+\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}.}
 }
 \value{
 A \code{robots_engine_decisions_v1} object with \code{results}, neutral
@@ -158,7 +166,10 @@ as \code{design/engine-profiles.md} section 7 sets out.
 \code{url_normalization} decides the URL the matcher reads, as in
 \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}; the \verb{/robots.txt} to fetch is built from the
 input URL, so the mode never changes what is fetched. Every row carries
-\code{preprocessing_disagreement} and \code{disagreement_clients}, as there.
+\code{preprocessing_disagreement} and \code{disagreement_clients}, as there. The
+experimental \code{url_steps} replaces the reader's URL steps as there (its
+section "Experimental URL steps"), and never changes what is fetched
+either.
 
 \code{reader} reads the fetched file as in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}, and
 fetches with \code{fetch_user_agent}, never as the agent. How the agents read
