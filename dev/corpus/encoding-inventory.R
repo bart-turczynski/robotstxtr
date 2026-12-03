@@ -123,9 +123,17 @@ ei_table <- function(name) {
   EI_CACHE[[name]]
 }
 
-# ASCII-only case folding: tolower() follows the locale.
-ei_lower <- function(x) {
-  chartr("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", x)
+# A key's bytes with ASCII A-Z lowered, as a string; NA when a byte is not
+# ASCII (no key the inventory reads has one). Folding the integers, not a
+# string, keeps a non-UTF-8 key from reaching chartr() in a UTF-8 locale.
+ei_key <- function(bytes) {
+  b <- as.integer(bytes)
+  if (any(b >= 0x80L)) {
+    return(NA_character_)
+  }
+  up <- b >= 0x41L & b <= 0x5aL
+  b[up] <- b[up] + 0x20L
+  rawToChar(as.raw(b))
 }
 
 # Bytes as printable ASCII, every other byte (and `<`, `|`) as <HH>.
@@ -150,21 +158,27 @@ ei_hex <- function(bytes) {
 # The lines of a body as byte spans: `start` and `end` are 1-based offsets of
 # the line's first and last byte in the body, terminator excluded (`end` is
 # `start - 1` for an empty line). CR LF, a lone CR and a lone LF each end a
-# line; a final terminator opens no empty line. NUL is no terminator.
+# line; a final terminator opens no empty line. Lines are split as the
+# harness splits them, after every NUL is removed: CR NUL LF is one CR LF,
+# so line numbers count the lines rule_values() sees. A NUL is no
+# terminator; one between a line's last byte and its terminator stays in
+# the line's span, one inside a CR NUL LF in none.
 ei_lines <- function(body) {
   n <- length(body)
   if (!n) {
     return(data.frame(line = integer(), start = integer(), end = integer()))
   }
-  b <- as.integer(body)
+  nz <- which(body != as.raw(0L))
+  b <- as.integer(body[nz])
+  m <- length(b)
   lf <- b == 0x0aL
   cr <- b == 0x0dL
   next_lf <- c(lf[-1L], FALSE)
   term <- which(lf | (cr & !next_lf))
-  term_len <- ifelse(lf[term] & c(FALSE, cr)[term], 2L, 1L)
-  starts <- c(1L, term + 1L)
-  ends <- c(term - term_len, n)
-  if (length(term) && term[[length(term)]] == n) {
+  first <- ifelse(lf[term] & c(FALSE, cr)[term], term - 1L, term)
+  starts <- c(1L, nz[term] + 1L)
+  ends <- c(nz[first] - 1L, n)
+  if (length(term) && term[[length(term)]] == m) {
     starts <- starts[-length(starts)]
     ends <- ends[-length(ends)]
   }
@@ -173,9 +187,9 @@ ei_lines <- function(body) {
 
 # One line as the harness evaluates it (harness.R, rule_values()): every NUL
 # removed first, then the comment cut, then key and value split at the first
-# `:` and trimmed of spaces and tabs. Returns the lower-cased key, the value
-# bytes and their first and last offsets in the body (NA for an empty value),
-# or NULL for a line with no `:`. `from` skips a leading BOM.
+# `:` and trimmed of spaces and tabs. Returns the lower-cased key (ei_key()),
+# the value bytes and their first and last offsets in the body (NA for an
+# empty value), or NULL for a line with no `:`. `from` skips a leading BOM.
 EI_LINE_RE <- "^[ \t]*([^:]*?)[ \t]*:[ \t]*(.*?)[ \t]*$"
 
 ei_record <- function(body, from, to) {
@@ -200,7 +214,7 @@ ei_record <- function(body, from, to) {
   cs <- attr(m, "capture.start")
   cl <- attr(m, "capture.length")
   key_at <- cs[[1L]] + seq_len(cl[[1L]]) - 1L
-  key <- ei_lower(rawToChar(body[keep[key_at]]))
+  key <- ei_key(body[keep[key_at]])
   if (cl[[2L]] > 0L) {
     at <- keep[cs[[2L]] + seq_len(cl[[2L]]) - 1L]
     value <- body[at]
@@ -480,12 +494,14 @@ ei_marks <- function(cp) {
 }
 
 # The keys with combining marks dropped and EI_TRANSLIT_TABLE letters
-# written as ASCII.
+# written as ASCII. Only code-point units (`U+XXXX`) fold: a byte of no valid
+# UTF-8 (`BHH`) is never read as the letter of the same number.
 ei_fold <- function(u) {
   map <- ei_table("EI_TRANSLIT_TABLE")
-  keep <- !ei_marks(u$cp)
+  cp_unit <- startsWith(u$key, "U+")
+  keep <- !(cp_unit & ei_marks(u$cp))
   keys <- lapply(which(keep), function(j) {
-    d <- map[[as.character(u$cp[[j]])]]
+    d <- if (cp_unit[[j]]) map[[as.character(u$cp[[j]])]]
     if (is.null(d)) u$key[[j]] else ei_cp_key(d)
   })
   as.character(unlist(keys))
@@ -732,9 +748,10 @@ ei_occ_frame <- function(occ) {
                  logical = NA, NA_character_)
     out[[col]] <- if (col %in% names(occ)) occ[[col]] else rep(na, n)
   }
-  if (anyNA(out$seq)) {
-    out$seq <- seq_len(n)
-  }
+  # A missing seq is numbered after the highest one given; the rest keep
+  # theirs.
+  na_seq <- is.na(out$seq)
+  out$seq[na_seq] <- max(c(0L, out$seq[!na_seq])) + seq_len(sum(na_seq))
   out$sha256[!nzchar(out$sha256)] <- NA_character_
   out
 }

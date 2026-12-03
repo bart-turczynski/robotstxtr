@@ -573,3 +573,49 @@ test_that("nothing after a raw ? is a dot segment", {
   expect_identical(ei_kinds_of(e, "/p/../q", "/p/%2E%2E/q")$kinds,
                    "dot_segment")
 })
+
+test_that("a non-UTF-8 key scans and matches the harness values", {
+  env <- ei_load()
+  e <- env$inventory
+  body <- ei_bytes("Caf", as.raw(0xe9), ": x\nUser-agent: *\n",
+                   "Disallow: /a\nDisallow: /%61\n")
+  scan <- e$ei_scan_body(body)
+  expect_identical(unclass(scan$rules$value), env$harness$rule_values(body))
+  expect_identical(scan$pairs$kinds, "unreserved_escape")
+})
+
+test_that("raw non-UTF-8 bytes are never transliterated", {
+  env <- ei_load()
+  e <- env$inventory
+  expect_null(ei_kinds_of(e, ei_bytes("/stra", as.raw(0xdf), "e"),
+                          "/strasse"))
+  expect_null(ei_kinds_of(e, ei_bytes("/", as.raw(0xd8), "l"), "/Ol"))
+  expect_identical(ei_kinds_of(e, "/Øl", "/Ol")$kinds,
+                   "transliteration")
+})
+
+test_that("line numbers count the lines the harness sees", {
+  env <- ei_load()
+  e <- env$inventory
+  nul <- as.raw(0L)
+  body <- ei_bytes("User-agent: *\r", nul, "\nDisallow: /a\r", nul,
+                   "\nDisallow: /%61\n")
+  rules <- e$ei_scan_body(body)$rules
+  expect_identical(unclass(rules$value), env$harness$rule_values(body))
+  expect_identical(rules$line, 2:3)
+  expect_identical(rules$line_start, c(17L, 32L))
+  expect_identical(rules$line_end, c(28L, 45L))
+  ei_expect_spans(body, rules)
+})
+
+test_that("an NA seq is filled without renumbering the others", {
+  env <- ei_load()
+  e <- env$inventory
+  occ <- e$ei_occ_frame(data.frame(seq = c(5L, NA, 7L),
+                                   sha256 = c("x", "y", "z"),
+                                   stringsAsFactors = FALSE))
+  expect_identical(occ$seq, c(5L, 8L, 7L))
+  bare <- e$ei_occ_frame(data.frame(sha256 = c("x", "y"),
+                                    stringsAsFactors = FALSE))
+  expect_identical(bare$seq, 1:2)
+})
