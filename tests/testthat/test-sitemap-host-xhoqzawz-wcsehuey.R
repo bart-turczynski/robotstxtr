@@ -120,8 +120,9 @@ test_that("ROBO-wcsehuey: an internal host is a warning naming its form", {
     paste0("Sitemap URL host 'api.localhost' is a `localhost` name, which ",
            "the public cannot reach; it is probably an internal URL left in ",
            "the file."),
-    paste0("Sitemap URL host '8.8.8.8' is an IPv4 literal, which the public ",
-           "cannot reach; it is probably an internal URL left in the file."),
+    paste0("Sitemap URL host '8.8.8.8' is an IP address, not a host name; ",
+           "if it is a private or loopback address, crawlers cannot reach it ",
+           "and it is probably an internal URL left in the file."),
     paste0("Sitemap URL host 'intranet' is a single-label host, which the ",
            "public cannot reach; it is probably an internal URL left in the ",
            "file.")
@@ -142,10 +143,19 @@ test_that("ROBO-wcsehuey: the host forms are read on the folded host", {
 })
 
 test_that("ROBO-wcsehuey: a pure-decimal host is never silent", {
-  # Read as a single label under rurl's legacy default, rejected under a
-  # reading that takes it for an IPv4 address it cannot hold here.
-  code <- sh_codes_of("http://2130706433/s.xml")
-  expect_true(code %in% c("sitemap_internal_host", "invalid_sitemap_url"))
+  # rurl either rejects it, as an IPv4 address it cannot hold here, or
+  # returns it as a host: as written (a single label) or as the dotted
+  # address it reads (127.0.0.1). Each reading has its own row.
+  value <- "http://2130706433/s.xml"
+  host <- rurl::safe_parse_url(value, host_encoding = "idna")$host
+  expected <- if (is.null(host) || is.na(host) || !nzchar(host)) {
+    "invalid_sitemap_url"
+  } else {
+    expect_true(host %in% c("2130706433", "127.0.0.1"), label = host)
+    "sitemap_internal_host"
+  }
+  expect_identical(sh_codes_of(value), expected)
+  expect_identical(sh_codes_of(value, sh_robots_url), expected)
 })
 
 test_that("ROBO-xhoqzawz: another site's Sitemap is an info note", {
@@ -161,9 +171,9 @@ test_that("ROBO-xhoqzawz: another site's Sitemap is an info note", {
     "Sitemap URL host 'natu-care.example' is on another site than this ",
     "robots.txt's host 'shop.example'. Hosting a sitemap there is allowed, ",
     "but Google documents that a robots.txt reference lets a sitemap list ",
-    "only the referring site's URLs (\"Manage your sitemaps\", ",
-    "cross-submission). Check the line is intended, not left from a staging ",
-    "or copied site."
+    "only the referring site's URLs (\"Build and submit a sitemap\", ",
+    "cross-submission with robots.txt). Check the line is intended, not left ",
+    "from a staging or copied site."
   ))
 })
 
@@ -332,4 +342,92 @@ test_that("a batch that throws gives the same host rows per value", {
   expect_identical(d, clean)
   expect_identical(sh_line_codes(d, length(values))[seq_len(22L)],
                    sh_cases()$fetched)
+})
+
+# Hosts of every kind redirect_site_key() reads: under a listed suffix (one
+# and two labels deep), a public suffix itself, under no listed suffix, IP
+# literals and IDN, with repeats.
+sh_key_hosts <- c(
+  "www.example.com", "example.com", "shop.example.co.uk", "co.uk", "uk",
+  "www.shop.example", "shop.example", "intranet", "8.8.8.8", "10.0.0.7",
+  "[::1]", "[2001:db8::1]", "xn--bcher-kva.example", "xn--bcher-kva.de",
+  "www.xn--bcher-kva.de", "a.b.github.io", "www.example.com", "co.uk"
+)
+
+test_that("ROBO-xhoqzawz: the batch site keys are redirect_site_key()'s", {
+  expect_identical(
+    redirect_site_keys(sh_key_hosts),
+    vapply(sh_key_hosts, redirect_site_key, character(1L), USE.NAMES = FALSE)
+  )
+  expect_identical(redirect_site_keys(character()), character())
+})
+
+test_that("ROBO-xhoqzawz: a site-key batch that throws keys each host alone", {
+  get_domain <- rurl::get_domain
+  local_mocked_bindings(
+    get_domain = function(url, ...) {
+      if (length(url) > 1L) stop("boom")
+      get_domain(url, ...)
+    },
+    .package = "rurl"
+  )
+  expect_identical(
+    redirect_site_keys(sh_key_hosts),
+    vapply(sh_key_hosts, redirect_site_key, character(1L), USE.NAMES = FALSE)
+  )
+})
+
+test_that("ROBO-xhoqzawz: the batch fold is redirect_url_parts()'s", {
+  values <- c(
+    "https://WWW.Example.COM./s.xml", "https://www.example.com/s%20x.xml",
+    "https://bücher.example/s.xml", "https://b%C3%BCcher.example/s.xml",
+    "https://example.com/bücher.xml", "http://user%40x@example.com/s",
+    "https:///BÜCHER.example/x", "http://local%68ost/s.xml",
+    "https://bücher.example/s.xml", "https://example.com/bücher.xml"
+  )
+  hosts <- rurl::safe_parse_urls(values, host_encoding = "idna")$host
+  expect_identical(
+    sitemap_folded_hosts(values, hosts),
+    vapply(values, function(v) redirect_url_parts(v)$host, character(1L),
+           USE.NAMES = FALSE)
+  )
+})
+
+test_that("ROBO-xhoqzawz: a path's `%` or non-ASCII byte costs no parse", {
+  values <- c("https://example.com/s%20x.xml", "https://example.com/bücher")
+  hosts <- c("example.com", "example.com")
+  local_mocked_bindings(robots_host_fold = function(...) stop("parsed"))
+  expect_identical(sitemap_folded_hosts(values, hosts), hosts)
+})
+
+# The cost of distinct Sitemap hosts read against a robots.txt URL, next to
+# the same lines the prechecks reject before any URL parse (as the
+# ROBO-qjynmmzw timing test compares). Every host is on the robots.txt URL's
+# site and every path holds a `%`, so neither a row nor a second parse of the
+# value is added. Best of three, interleaved.
+test_that("ROBO-xhoqzawz: distinct Sitemap hosts cost one site-key call", {
+  skip_on_cran()
+  n <- 3000L
+  mk <- function(v) {
+    sh_body(sprintf(v, seq_len(n), seq_len(n)))
+  }
+  hosts <- mk("https://h%d.example.com/s%%20%d.xml")
+  relative <- mk("/h%d/s%%20%d.xml")
+  run <- function(body) {
+    validate_document_bytes(
+      body, "s", "url", robots_url = sh_robots_url,
+      effective_url = sh_robots_url, fetch_outcome = "success"
+    )$diagnostics
+  }
+  expect_false(any(run(hosts)$code %in% sh_codes))
+  run(relative)
+  times <- matrix(NA_real_, 3L, 2L)
+  for (k in 1:3) {
+    times[k, 1L] <- system.time(run(hosts))[["elapsed"]]
+    times[k, 2L] <- system.time(run(relative))[["elapsed"]]
+  }
+  best <- apply(times, 2L, min)
+  expect_lte(best[[1L]], 2 * best[[2L]] + 0.1,
+             label = sprintf("hosts %.3f s against relative %.3f s",
+                             best[[1L]], best[[2L]]))
 })

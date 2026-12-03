@@ -418,18 +418,22 @@ validation_unsupported <- c(
 #'   \code{unsupported_sitemap_scheme} \tab warning \tab
 #'     A Sitemap scheme other than \code{http}, \code{https} or \code{ftp}. \cr
 #'   \code{sitemap_internal_host} \tab warning \tab
-#'     A valid Sitemap URL whose host the public cannot reach, probably an
-#'     internal URL left in the file: a single-label host (not an IPv6
-#'     literal), \code{localhost} or a name under it, or an IPv4 literal of
-#'     four decimal octets, any address, public ones included. Read on the
-#'     host case-folded, its root dot dropped; names under \code{.internal}
-#'     or \code{.local} are not flagged. A port alone never raises it; the
+#'     A valid Sitemap URL whose host is probably an internal one left in
+#'     the file: a single-label host (not an IPv6 literal) or
+#'     \code{localhost} or a name under it, which the public cannot reach,
+#'     or an IPv4 literal of four decimal octets, any address, public ones
+#'     included (its message says only a private or loopback one cannot be
+#'     reached). Read on the host case-folded, its root dot dropped; other
+#'     names of two or more labels, such as under \code{.internal},
+#'     \code{.local} or \code{.lan}, are not flagged. A port alone never raises it; the
 #'     message names an internal host's port. \cr
 #'   \code{sitemap_cross_site} \tab info \tab
 #'     A valid Sitemap URL on another registrable domain than the robots.txt
 #'     URL as requested (the Public Suffix List, as for
 #'     \code{redirect_cross_site}); another host of the same site, the scheme
-#'     and the port are not compared. Hosting a sitemap elsewhere is
+#'     and the port are not compared. A host under no listed suffix is
+#'     compared whole, as redirects are (\code{www.shop.example} is another
+#'     site than \code{shop.example}). Hosting a sitemap elsewhere is
 #'     allowed, but Google documents that a robots.txt reference lets it
 #'     list only the referring site's URLs. Only from
 #'     [robots_validate_url()]: supplied text has no robots.txt URL. Not on a
@@ -11723,11 +11727,7 @@ sitemap_value_diagnostic <- function(value, robots = NULL) {
   if (!is.null(found)) {
     return(found)
   }
-  port <- parsed$port
-  if (length(port) != 1L) {
-    port <- NA
-  }
-  sitemap_host_findings(value, parsed$host, port, robots)[[1L]]
+  sitemap_host_findings(value, parsed$host, parsed$port, robots)[[1L]]
 }
 
 # The Sitemap findings of a document's non-empty values, as a list parallel
@@ -11773,62 +11773,71 @@ sitemap_parse_batch <- function(values) {
   list(scheme = parsed$scheme, host = parsed$host, port = parsed$port)
 }
 
-# The robots.txt URL's folded host and site key (redirect_site_key()), or
-# NULL when no URL is known (supplied text) or it has no host.
+# The robots.txt URL's folded host, or NULL when no URL is known (supplied
+# text) or it has no host. Its site key is read with the Sitemap hosts'.
 sitemap_robots_site <- function(robots_url) {
   parts <- redirect_url_parts(robots_url)
   if (is.null(parts)) {
     return(NULL)
   }
-  list(host = parts$host, site = redirect_site_key(parts$host))
+  list(host = parts$host)
 }
 
 # The host findings of Sitemap values that parsed to a host, as a list
 # parallel to `values` (a finding or NULL each), from the host and port the
 # URL parse already returned. Each host is folded as redirect_url_parts()
-# folds it (robots_host_fold(), root dot dropped), then:
+# folds it (sitemap_folded_hosts()), then:
 # - an internal form (sitemap_internal_host_form()) is
 #   `sitemap_internal_host`, a warning (ROBO-wcsehuey);
 # - otherwise, when the robots.txt URL is known, a host on another
-#   registrable domain than it (redirect_site_key()) is `sitemap_cross_site`,
-#   info (ROBO-xhoqzawz). Scheme and port are not compared.
+#   registrable domain than it (redirect_site_keys(), one rurl call with the
+#   robots.txt host) is `sitemap_cross_site`, info (ROBO-xhoqzawz). Scheme
+#   and port are not compared.
 # A line gets at most one of them: the internal host wins.
 sitemap_host_findings <- function(values, hosts, ports, robots) {
-  if (length(ports) != length(values)) {
-    ports <- rep(NA, length(values))
-  }
-  folded <- vapply(seq_along(values), function(k) {
-    sitemap_folded_host(values[[k]], hosts[[k]])
-  }, character(1L))
+  folded <- sitemap_folded_hosts(values, hosts)
   form <- sitemap_internal_host_form(folded)
   sites <- rep(NA_character_, length(folded))
-  if (!is.null(robots)) {
-    public <- which(!is.na(folded) & is.na(form))
-    uniq <- unique(folded[public])
-    keys <- vapply(uniq, redirect_site_key, character(1L), USE.NAMES = FALSE)
-    sites[public] <- keys[match(folded[public], uniq)]
+  robots_site <- NA_character_
+  public <- which(!is.na(folded) & is.na(form))
+  if (!is.null(robots) && length(public) > 0L) {
+    keys <- redirect_site_keys(c(robots$host, folded[public]))
+    robots_site <- keys[[1L]]
+    sites[public] <- keys[-1L]
   }
   lapply(seq_along(folded), function(k) {
     if (!is.na(form[[k]])) {
       sitemap_internal_host_finding(folded[[k]], ports[[k]], form[[k]])
-    } else if (!is.na(sites[[k]]) && !identical(sites[[k]], robots$site)) {
+    } else if (!is.na(sites[[k]]) && !identical(sites[[k]], robots_site)) {
       sitemap_cross_site_finding(folded[[k]], robots$host)
     }
   })
 }
 
-# A Sitemap value's host as redirect_url_parts() folds it, or NA.
-sitemap_folded_host <- function(value, host) {
-  if (!is.character(host) || length(host) != 1L || is.na(host) ||
-        !nzchar(host)) {
-    return(NA_character_)
+# Each Sitemap value's host as redirect_url_parts() folds it
+# (robots_host_fold(), root dot dropped), or NA. robots_host_fold() parses
+# its URL again when a `%` or non-ASCII byte could change the host; only one
+# in the host part as written can, so a value with neither there is
+# lower-cased as is, and the rest are folded once per distinct value
+# (ROBO-xhoqzawz). A value whose host part this does not find is folded.
+sitemap_folded_hosts <- function(values, hosts) {
+  out <- rep(NA_character_, length(values))
+  ok <- !is.na(hosts) & nzchar(hosts)
+  out[ok] <- ascii_lower(hosts[ok])
+  authority <- sub("^[A-Za-z][A-Za-z0-9+.-]*:[/\\\\]*([^/\\\\?#]*).*$", "\\1",
+                   values, useBytes = TRUE)
+  fold <- which(ok & grepl("[^\\x01-\\x7F]|%", authority, perl = TRUE,
+                           useBytes = TRUE))
+  if (length(fold) > 0L) {
+    uniq <- !duplicated(values[fold])
+    once <- vapply(fold[uniq], function(k) {
+      robots_host_fold(values[[k]], hosts[[k]])
+    }, character(1L))
+    out[fold] <- once[match(values[fold], values[fold][uniq])]
   }
-  host <- robots_host_fold(value, host)
-  if (is.na(host)) {
-    return(NA_character_)
-  }
-  host <- sub("\\.$", "", host)
-  if (nzchar(host)) host else NA_character_
+  out <- sub("\\.$", "", out)
+  out[!is.na(out) & !nzchar(out)] <- NA_character_
+  out
 }
 
 # The internal form of each folded host, or NA (ROBO-wcsehuey):
@@ -11836,8 +11845,8 @@ sitemap_folded_host <- function(value, host) {
 #   reserves the whole tree);
 # - "ipv4": four dot-separated decimal octets of 0 to 255, any address;
 # - "single_label": no `.`, and not a bracketed IPv6 literal (`[::1]`).
-# Names under `.internal`, `.local` or `.lan`, and IPv6 literals, are not
-# read as internal.
+# Any other name of two or more labels, such as one under `.internal`,
+# `.local` or `.lan`, and IPv6 literals, are not read as internal.
 sitemap_internal_host_form <- function(hosts) {
   out <- rep(NA_character_, length(hosts))
   ok <- !is.na(hosts) & !startsWith(hosts, "[")
@@ -11856,19 +11865,20 @@ sitemap_internal_host_form <- function(hosts) {
 }
 
 sitemap_internal_host_finding <- function(host, port, form) {
+  # An IPv4 literal may be a public address, so its message claims no
+  # reachability for it, only for the private and loopback ones.
+  internal <- "it is probably an internal URL left in the file."
   shown <- switch(form,
-    localhost = "a `localhost` name",
-    ipv4 = "an IPv4 literal",
-    "a single-label host"
+    localhost = paste("is a `localhost` name, which the public cannot reach;",
+                      internal),
+    ipv4 = paste("is an IP address, not a host name; if it is a private or",
+                 "loopback address, crawlers cannot reach it and", internal),
+    paste("is a single-label host, which the public cannot reach;", internal)
   )
   at <- if (is.na(port)) "" else sprintf(" on port %s", port)
   list(
     code = "sitemap_internal_host",
-    message = sprintf(
-      paste0("Sitemap URL host '%s'%s is %s, which the public cannot reach; ",
-             "it is probably an internal URL left in the file."),
-      host, at, shown
-    )
+    message = sprintf("Sitemap URL host '%s'%s %s", host, at, shown)
   )
 }
 
@@ -11881,8 +11891,9 @@ sitemap_cross_site_finding <- function(host, robots_host) {
         "Sitemap URL host '%s' is on another site than this robots.txt's ",
         "host '%s'. Hosting a sitemap there is allowed, but Google documents ",
         "that a robots.txt reference lets a sitemap list only the referring ",
-        "site's URLs (\"Manage your sitemaps\", cross-submission). Check the ",
-        "line is intended, not left from a staging or copied site."
+        "site's URLs (\"Build and submit a sitemap\", cross-submission with ",
+        "robots.txt). Check the line is intended, not left from a staging or ",
+        "copied site."
       ),
       host, robots_host
     )
@@ -13313,6 +13324,22 @@ redirect_site_key <- function(host) {
     return(host)
   }
   ascii_lower(domain)
+}
+
+# redirect_site_key() of each host, from one rurl::get_domain() call over the
+# distinct hosts, not one per host (ROBO-xhoqzawz). When that call throws,
+# each distinct host is read on its own, so one bad host keys only itself.
+redirect_site_keys <- function(hosts) {
+  uniq <- unique(hosts)
+  domains <- tryCatch(rurl::get_domain(uniq), error = function(e) NULL)
+  if (is.null(domains)) {
+    keys <- vapply(uniq, redirect_site_key, character(1L), USE.NAMES = FALSE)
+  } else {
+    whole <- is.na(domains) | !nzchar(domains)
+    keys <- ascii_lower(domains)
+    keys[whole] <- uniq[whole]
+  }
+  keys[match(hosts, uniq)]
 }
 
 # Appends one diagnostic row to a validated document and recounts its row.

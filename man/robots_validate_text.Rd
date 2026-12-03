@@ -427,18 +427,22 @@ A Sitemap value that is not a valid absolute URL. \cr
 \code{unsupported_sitemap_scheme} \tab warning \tab
 A Sitemap scheme other than \code{http}, \code{https} or \code{ftp}. \cr
 \code{sitemap_internal_host} \tab warning \tab
-A valid Sitemap URL whose host the public cannot reach, probably an
-internal URL left in the file: a single-label host (not an IPv6
-literal), \code{localhost} or a name under it, or an IPv4 literal of
-four decimal octets, any address, public ones included. Read on the
-host case-folded, its root dot dropped; names under \code{.internal}
-or \code{.local} are not flagged. A port alone never raises it; the
+A valid Sitemap URL whose host is probably an internal one left in
+the file: a single-label host (not an IPv6 literal) or
+\code{localhost} or a name under it, which the public cannot reach,
+or an IPv4 literal of four decimal octets, any address, public ones
+included (its message says only a private or loopback one cannot be
+reached). Read on the host case-folded, its root dot dropped; other
+names of two or more labels, such as under \code{.internal},
+\code{.local} or \code{.lan}, are not flagged. A port alone never raises it; the
 message names an internal host's port. \cr
 \code{sitemap_cross_site} \tab info \tab
 A valid Sitemap URL on another registrable domain than the robots.txt
 URL as requested (the Public Suffix List, as for
 \code{redirect_cross_site}); another host of the same site, the scheme
-and the port are not compared. Hosting a sitemap elsewhere is
+and the port are not compared. A host under no listed suffix is
+compared whole, as redirects are (\code{www.shop.example} is another
+site than \code{shop.example}). Hosting a sitemap elsewhere is
 allowed, but Google documents that a robots.txt reference lets it
 list only the referring site's URLs. Only from
 \code{\link[=robots_validate_url]{robots_validate_url()}}: supplied text has no robots.txt URL. Not on a

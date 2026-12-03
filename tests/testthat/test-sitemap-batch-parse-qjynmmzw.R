@@ -100,9 +100,10 @@ test_that("the Sitemap rows of the edge body are pinned", {
       "rule_slash_split@1")
   )
   # The digest moved with ROBO-xvbrlqln's Google-only NUL sentence, then
-  # with the sitemap_internal_host rows of http://10.0.0.1 (ROBO-wcsehuey).
+  # with the sitemap_internal_host rows of http://10.0.0.1 (ROBO-wcsehuey),
+  # then with their IP-address wording.
   expect_identical(seam_digest(d, qj_frame_extra(d)),
-                   "f26ec0c3d700e33423c873a3771619ad")
+                   "97775720d6a88a6fc5669e43198602f4")
 })
 
 test_that("each value keeps its own row in any order and with repeats", {
