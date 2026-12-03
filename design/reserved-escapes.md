@@ -1,0 +1,235 @@
+# Reserved octets, escaped or plain: the RFC and code layers
+
+Tracking: ROBO-nchzlupa. Date: 2026-12-03. Status: research, offline layers only. Nothing here
+changes an evaluator answer or a backend.
+
+The question is whether a reserved octet and its escape, `/` and `%2F`, `;` and `%3B`, meet in a
+match: on the rule side and on the URL side, in the path and in the query. RFC 9309 decision D5
+([rfc9309-matcher.md](rfc9309-matcher.md), section 11, and `reserved_class` in 4.5) keeps them
+apart, "pending ROBO-nchzlupa's check of the RFCs, engine documents, code and live engines". This
+file holds the two layers that need no network: what the RFCs say, and what the three backends'
+code does. It feeds the re-plan of ROBO-cpmbfgof (encoding-variant families) and the
+encoded-lines job in news-ai-access.
+
+## Scope of this file
+
+- **Delivered:** the RFC clauses, quoted; the code of the google, bing and yandex backends, read
+  and run; the package's own preprocessing in front of them.
+- **Held, not delivered:** the engines' web documents (Google, Bing, Yandex, OpenAI, Anthropic);
+  every live probe (the Bing Webmaster robots.txt Tester and URL Inspection, the Yandex robots.txt
+  analyzer, crawler fetches on lab hosts); and the verdict comment on ROBO-tcgppljp. Each document
+  cell below says `not checked (needs network)`, and each live cell says `not tested`.
+- **Not settled here: D5.** D5 is a reading of RFC 9309 that the owner asked to check against
+  documents and live engines. The code layer shows only what the matchers in this package do, and
+  a backend's answer does not establish what the engine's crawler requests or compares
+  ([target-encoding-matrix.md](target-encoding-matrix.md), "Evidence labels"). The code layer
+  below is consistent with D5's `as_written` reading; it cannot confirm it.
+
+The set is RFC 3986's `reserved` (`: / ? # [ ] @` and `! $ & ' ( ) * + , ; =`), plus `%`, which
+the ticket lists with it. The controls are hex case (`%2f` against `%2F`) and an escaped
+unreserved octet (`%41` against `A`).
+
+## Evidence labels
+
+The labels of [target-encoding-matrix.md](target-encoding-matrix.md#evidence-labels): **TESTED**
+(run here through `robots_evaluate_text_v1()`), **INFERRED** (read from source, not run), and
+**OBSERVED** (a vendor tool or crawler; none in this file). RFC clauses carry the keyword
+vocabulary of [rfc9309-matcher.md](rfc9309-matcher.md) 4.1: MUST, SHOULD, MAY, silent, or
+textual conflict. Two more cell values: `not checked (needs network)` for a web document and
+`not tested` for a live channel.
+
+Every TESTED cell is pinned in `tests/testthat/test-reserved-escapes-nchzlupa.R`, and names the
+`test_that` block that holds it: **[grid]** "raw and escaped reserved octets never meet, in path
+or query"; **[hex]** "the escape's hex case: the rule is upper-cased, the target is not";
+**[meta]** "rule metacharacters and the fragment: `*`, `$`, `#`"; **[pct]** "`%` alone, malformed
+escapes and %00"; **[ctrl]** "controls: %2f against %2F, %41 against A, non-ASCII by an escape";
+**[pre]** "preprocessing: rfc3986 changes no reserved octet; whatwg one". A backend change that
+moves a cell turns its block red.
+
+## Layer 1: the documents
+
+### RFC 9309 and RFC 3986
+
+Quoted from the RFC Editor's plain-text RFC 9309 and RFC 3986. RFC 9309 §2.2.2's two MUSTs and
+Figure 4 are quoted in full in [rfc9309-matcher.md](rfc9309-matcher.md) 3.2 and `reserved_class`;
+they are cited here, not repeated.
+
+| Clause | Text | Keyword | What it says about a reserved escape |
+|---|---|---|---|
+| RFC 9309 §2.2.2, first MUST | "Octets in the URI and robots.txt paths outside the range of the ASCII coded character set, and those in the reserved range defined by [RFC3986], MUST be percent-encoded as defined by [RFC3986] prior to comparison." | textual conflict (with Figure 4 row 1) | Read literally, every reserved octet is encoded on both sides, so `/` would equal `%2F`. Figure 4 row 1 keeps `/`, `?` and `=` raw. |
+| RFC 9309 §2.2.2, second MUST | "If a percent-encoded ASCII octet is encountered in the URI, it MUST be unencoded prior to comparison, unless it is a reserved character in the URI as defined by [RFC3986] or the character is outside the unreserved character range." | MUST (URI side); silent on the rule side | A reserved escape in the URI is not decoded. |
+| RFC 9309 Figure 4, row 1 | Path `/foo/bar?baz=quz`, Encoded Path `/foo/bar?baz=quz` | fixed (rfc9309-matcher.md D2) | `/`, the first `?` and `=` stay raw. |
+| RFC 9309 Figure 4, row 2 | Path `/foo/bar?baz=https://foo.bar`, Encoded Path `/foo/bar?baz=https%3A%2F%2Ffoo.bar` | textual conflict | `:` and `/` inside a query value are encoded. The figure does not say which side of the comparison a row is. |
+| RFC 9309 §2.2.3, Figure 5 | `#` "Designates a line comment."; `$` "Designates the end of the match pattern."; `*` "Designates 0 or more instances of any character." | MUST ("Crawlers MUST support the following special characters") | A raw `#`, `$` or `*` in a rule is an operator, not data. |
+| RFC 9309 §2.2.3, Figure 6 | "If crawlers match special characters verbatim in the URI, crawlers SHOULD use "%" encoding." Pattern `/path/file-with-a-%2A.html` against URI `https://www.example.com/path/file-with-a-*.html`; pattern `/path/foo-%24` against `https://www.example.com/path/foo-$`. | SHOULD | `%2A` in a rule should match a raw `*` in the URI, and `%24` a raw `$`. |
+| RFC 3986 §2.1 | "The uppercase hexadecimal digits 'A' through 'F' are equivalent to the lowercase digits 'a' through 'f', respectively. If two URIs differ only in the case of hexadecimal digits used in percent-encoded octets, they are equivalent." | normative prose, no keyword | `%2f` and `%2F` are one escape (rfc9309-matcher.md D6). |
+| RFC 3986 §2.2 | "URIs that differ in the replacement of a reserved character with its corresponding percent-encoded octet are not equivalent. Percent-encoding a reserved character, or decoding a percent-encoded octet that corresponds to a reserved character, will change how the URI is interpreted by most applications." | normative prose | `/` and `%2F` are different URIs. |
+| RFC 3986 §2.2, last paragraph | "If a reserved character is found in a URI component and no delimiting role is known for that character, then it must be interpreted as representing the data octet corresponding to that character's encoding in US-ASCII." | must (lower case) | A raw reserved octet with no delimiting role is data. The basis Figure 4 row 2 can be read on (`figure4_data`). |
+| RFC 3986 §2.3 | "URIs that differ in the replacement of an unreserved character with its corresponding percent-encoded US-ASCII octet are equivalent" | normative prose | Control: `%41` equals `A`. |
+| RFC 3986 §2.4 | "Once produced, a URI is always in its percent-encoded form." And: "Because the percent ("%") character serves as the indicator for percent-encoded octets, it must be percent-encoded as "%25" for that octet to be used as data within a URI. Implementations must not percent-encode or decode the same string more than once" | must (lower case) | A URI's reserved octets are already in their final form. `%` as data is `%25`; a lone `%` is not valid in a URI. |
+| RFC 3986 §6.2.2 | "Syntax-based normalization includes such techniques as case normalization, percent-encoding normalization, and removal of dot-segments." | silent on reserved octets | Lists the normalizations; none of them touches a reserved octet. |
+| RFC 3986 §6.2.2.1 | "the hexadecimal digits within a percent-encoding triplet (e.g., "%3a" versus "%3A") are case-insensitive and therefore should be normalized to use uppercase letters for the digits A-F." | should | Hex case is normalized, for every escape, reserved ones included. |
+| RFC 3986 §6.2.2.2 | "These URIs should be normalized by decoding any percent-encoded octet that corresponds to an unreserved character, as described in Section 2.3." | should | Only unreserved escapes are decoded. A reserved escape is left as it is: §2.2 says decoding it changes the URI. |
+
+So the RFCs agree with each other on the URI side: a reserved escape is never decoded, and its
+hex case is not significant. They conflict on the rule side only through RFC 9309's first MUST
+read literally, which Figure 4 row 1 excludes, and through Figure 4 row 2, whose side is not
+stated. That is `reserved_class`'s textual conflict, unchanged. Figure 6 is the one place RFC 9309
+asks for an escape to meet a raw octet: `%2A` against `*`, `%24` against `$`.
+
+### Engine and crawler documents
+
+| Document | Label |
+|---|---|
+| Google Search Central, robots.txt specification | not checked (needs network) |
+| Bing Webmaster Guidelines and Bing robots.txt help | not checked (needs network) |
+| Yandex Webmaster, robots.txt help | not checked (needs network) |
+| OpenAI crawler documentation (GPTBot, OAI-SearchBot, ChatGPT-User) | not checked (needs network) |
+| Anthropic crawler documentation (ClaudeBot, Claude-User, Claude-SearchBot) | not checked (needs network) |
+
+Whether each one is silent on escapes is part of the check, so silence is not assumed here.
+
+## Layer 2: the code
+
+### Where each backend handles an escape
+
+INFERRED from source, then TESTED below.
+
+- **google** (`src/robots.cc`, Google's open-source parser). Rule side: `MaybeEscapePattern`
+  upper-cases the two hex digits of every `%HH` and escapes every octet with the high bit set as
+  upper-case `%HH`; it decodes nothing, and a `%` without two hex digits is copied as it is.
+  `RobotsTxtParser::GetKeyAndValueFrom` cuts a line at its first `#`. URL side:
+  `GetPathParamsQuery` takes the path, parameters and query, drops the scheme, authority and
+  fragment (from the first `#`), and changes no octet. `RobotsMatchStrategy::Matches` compares
+  octet for octet; `*` matches any run, and `$` is an anchor only as the pattern's last octet.
+  `src/robots.h` puts the URL's encoding on the caller: "'url' must be %-encoded according to
+  RFC3986."
+- **bing** (`src/vendor/robotstxtbing/src/matcher.cpp`, `compile_pattern`; documented in
+  `matcher.h`). Rule side: a `%` followed by two hex digits has the digits upper-cased, "a
+  triplet is NEVER decoded, and a `%` NOT followed by two hex digits stays a literal `%`"; every
+  other octet, `%2A` included, is a literal; `*` is a wildcard and a last `$` an anchor. The `#`
+  comment is cut by the lexer (`directive_lexer.cpp`). URL side: the target is compared verbatim.
+  The vendored backend is built from tester observations, not from Bing's code.
+- **yandex** (`src/vendor/robotstxtyandex/src/access_matcher.cc`). Both sides as written: no
+  escape is upper-cased or decoded. `*` splits the pattern, and a last `$` anchors. The `#`
+  comment is cut by `directive_lexer.cc`.
+- **Request-target extraction**, in front of the bing and yandex matchers
+  (`bing_extract_request_target()`, `yandex_extract_request_target()`): byte-transparent, with
+  the fragment dropped and `%23` kept (`tests/testthat/test-fragment-convergence-irdjzbay.R`).
+
+### The cases (TESTED, `url_normalization = "none"`)
+
+Run on 2026-12-03, R 4.6.2, on robotstxtr commit 14584c7 with the test file added; the backend
+revisions are those the package pins. Each case is a one-rule body, `User-agent: *` LF
+`Disallow: <rule>` LF, and the token `Googlebot`, `bingbot` or `Yandex`. A cell gives the three
+decisions in the order google, bing, yandex: `D` disallowed (the rule matched), `A` allowed. `c`
+is the reserved octet and `%XX` its upper-case escape; the path form is `/r/x<c>y`, the query form
+`/q?k=x<c>y`.
+
+| Case | Rule | Target | google | bing | yandex | Pin |
+|---|---|---|---|---|---|---|
+| Raw against raw, every `c`, path and query | `c` | `c` | D | D | D | [grid] |
+| Escape against escape, every `c`, path and query | `%XX` | `%XX` | D | D | D | [grid] |
+| Raw rule, escaped target, every `c` but `*` and `#`, path and query | `c` | `%XX` | A | A | A | [grid] |
+| Escaped rule, raw target, every `c`, path and query | `%XX` | `c` | A | A | A | [grid] |
+| Raw `*` rule, escaped target | `/r/x*y` | `/r/x%2Ay` | D (wildcard) | D (wildcard) | D (wildcard) | [grid], [meta] |
+| Raw `#` rule, escaped target | `/r/x#y` | `/r/x%23y` | D (rule is `/r/x`) | D | D | [grid] |
+| Hex case: upper rule, lower target (`c` whose escape has a letter: `/ ? = : ; , + * [ ]`) | `%2F` | `%2f` | A | A | A | [hex] |
+| Hex case: lower rule, upper target | `%2f` | `%2F` | D | D | A | [hex] |
+| Hex case: lower rule, lower target | `%2f` | `%2f` | A | A | D | [hex] |
+| Figure 6, row 1 | `/path/file-with-a-%2A.html` | `/path/file-with-a-*.html` | A | A | A | [meta] |
+| Figure 6, row 2 | `/path/foo-%24` | `/path/foo-$` | A | A | A | [meta] |
+| Last `$` anchors, escape is not `$` | `/e/x$` | `/e/x%24` | A | A | A | [meta] |
+| Inner `$` is a literal | `/e/x$y` | `/e/x$y`; `/e/x%24y` | D; A | D; A | D; A | [meta] |
+| `#` in a rule is a comment | `/e/x#y` | `/e/xz` | D | D | D | [meta] |
+| `#` in the target starts the fragment | `/e/x$` | `/e/x#y` | D | D | D | [meta] |
+| `%23` against a fragment | `/e/x%23y` | `/e/x#y` | A | A | A | [meta] |
+| `%23` against `%23` | `/e/x%23y` | `/e/x%23y` | D | D | D | [meta] |
+| Lone `%` | `/e/%$` | `/e/%`; `/e/%25` | D; A | D; A | D; A | [pct] |
+| `%25` against a lone `%` | `/e/%25$` | `/e/%` | A | A | A | [pct] |
+| Malformed `%G1` | `/e/%G1` | `/e/%G1`; `/e/%25G1` | D; A | D; A | D; A | [pct] |
+| `%25G1` against `%G1` | `/e/%25G1` | `/e/%G1` | A | A | A | [pct] |
+| `%00` | `/e/%00` | `/e/%00` | D | D | D | [pct] |
+| Control: `%2f` and `%2F` | `/e/%2f`; `/e/%2F` | `/e/%2F`; `/e/%2f` | D; A | D; A | A; A | [ctrl] |
+| Control: `%41` and `A` | `/e/%41`; `/e/A`; `/e/%41` | `/e/A`; `/e/%41`; `/e/%41` | A; A; D | A; A; D | A; A; D | [ctrl] |
+| Raw `é` next to `%2f` in a rule | `/e/é%2f` | `/e/%C3%A9%2F`; `/e/é%2F`; `/e/é%2f` | D; A; A | A; D; A | A; A; D | [ctrl] |
+
+What the cases show, on all three backends, in the path and the query alike:
+
+1. No reserved escape is decoded, on either side. A raw reserved octet meets only itself, and an
+   escape only the same escape. Where `*` and `#` seem to cross, it is the rule's operator (a
+   wildcard; a comment that shortens the rule to a prefix), not an equivalence.
+2. Position does not matter. Every path cell equals its query cell; no backend classes an octet by
+   whether it stands before or after the `?`.
+3. Hex case is significant on the target side everywhere. google and bing upper-case the rule's
+   escape only, so a lower-case target escape matches nothing; yandex compares both as written.
+   This is the matrix's h1 to h4 and s4 on the reserved set.
+4. No backend follows Figure 6: `%2A` misses a raw `*` and `%24` misses a raw `$`.
+5. A `%` with no two hex digits after it is a literal octet that never equals `%25`.
+
+The existing matrix rows agree: s1 to s4 (`%2F` and `/` in the path), t1 to t4 (`%7E` and `~`,
+the unreserved control), h1 to h4 (hex case), and x6 to x8 (`/` in the query) in
+[target-encoding-matrix.md](target-encoding-matrix.md). This file adds the reserved set beyond
+`/`, the query position for each octet, Figure 6, `#` and the malformed escapes.
+
+### The package's preprocessing in front of the backends
+
+- `url_normalization = "rfc3986"` (the default) changes no escape and no reserved octet
+  ([ADR 0002](adr/0002-evaluator-url-preprocessing.md)): every case above gives the same cell
+  under it. TESTED: [pre] pins two cells (`;` in the path, `/` in the query); the whole grid was
+  rerun under `"rfc3986"` on 2026-12-03 with no cell changed.
+- `url_normalization = "whatwg"` changes one reserved octet: a raw `'` in the query becomes `%27`
+  (the special-scheme query set). So under `"whatwg"` the raw target `/q?k=x'y` meets the rule
+  `/q?k=x%27y` (`DDD`) and misses `/q?k=x'y` (`AAA`); a `'` in the path stays raw. TESTED: [pre];
+  the whole grid was rerun under `"whatwg"` on 2026-12-03, and only the query `'` row changed. It
+  matches the matrix's q2.
+- The `claude` and `chatgpt` readers run Google's matcher after their URL steps
+  (`agent_preset_url_steps_v1()`). `uppercase_escapes` (`agent_upper_escapes_v1()`, both readers)
+  upper-cases the target's escapes, which turns the hex-case cells above into matches against an
+  upper-case rule. `encode_query_slash` (`agent_encode_query_slash_v1()`, `claude` only) writes
+  each `/` in the query as `%2F`, so under `claude` a raw query `/` meets `%2F` and misses `/`.
+  TESTED in the matrix's x6 to x8 (run B, 2026-11-29), not here. No step touches another reserved
+  octet. `encoded_slash_in_path` has source `none` in `agent_preset_behaviors_v1()`: no probe is
+  planned.
+
+## Per reader
+
+| Reader | Matcher | Documents | Code (this file) | Live |
+|---|---|---|---|---|
+| `google` | google | Google robots.txt specification: not checked (needs network) | TESTED: as written; rule hex upper-cased | Googlebot: not tested. Google has no robots.txt tester; Search Console URL Inspection: not checked. |
+| `bing` | bing | Bing documentation: not checked (needs network) | TESTED: as written; rule hex upper-cased | Bing Webmaster robots.txt Tester: not tested. URL Inspection: not tested. bingbot: not tested. |
+| `yandex` | yandex | Yandex documentation: not checked (needs network) | TESTED: as written on both sides | Yandex robots.txt analyzer (editor and served): not tested. YandexBot: not tested. |
+| `claude` | google | Anthropic documentation: not checked (needs network) | TESTED: as `google`, after `uppercase_escapes` and `encode_query_slash` | ClaudeBot, Claude-User: not tested (agent-view fetch on a lab host). |
+| `chatgpt` | google | OpenAI documentation: not checked (needs network) | TESTED: as `google`, after `uppercase_escapes` | GPTBot, OAI-SearchBot, ChatGPT-User: not tested (agent-view fetch on a lab host). |
+| `rfc9309` | rfc9309 | RFC 9309, RFC 3986: quoted above | Not run here: its reading `p` is `as_written` ([rfc9309-matcher.md](rfc9309-matcher.md), D5) | n/a |
+
+Earlier tester readings on record touch only the controls: Y7 (the Yandex analyzer upper-cases a
+target's escapes, and a `%2F` rule prohibits `%2f`) and B3 (Bing, non-ASCII). They are in the
+matrix's [per-reader cases](target-encoding-matrix.md#the-cases); none covers a reserved octet
+other than `/`.
+
+## What this means for D5
+
+- The code layer is consistent with D5's `as_written` reading in every position: all three
+  backends keep a reserved octet and its escape apart, in the path and in the query, and none
+  classes octets by position as `figure4_data` or `figure4_delimiter` would. D5's statement that
+  `as_written` "is how Google's matcher reads them" holds for the vendored parser.
+- It does not confirm D5. D5 is about RFC 9309 and what the engines do live, and the documents
+  and the live layer are held. The verdict comment on ROBO-tcgppljp waits for them.
+- Two findings next to D5, for the maintainer, with no change proposed here:
+  - **Figure 6.** rfc9309-matcher.md 3.2 fixes "a raw `*` or `$` in the target is compared as
+    `%2A` or `%24`". No backend does that (cases "Figure 6, row 1" and "row 2"), Google's parser
+    included. A differential of the rfc9309 matcher against the google backend will show it.
+  - **A lone `%`.** Under `other_ascii`'s `p` (`equal`) a `%` without two hex digits is encoded as
+    `%25`, so the rule `/e/%$` would match the target `/e/%25`. Every backend answers `A` (case
+    "Lone `%`").
+
+## Reproducing
+
+```sh
+Rscript -e "devtools::test('.', filter = 'reserved-escapes')"
+```
+
+The test holds every TESTED cell of this file. The `"rfc3986"` and `"whatwg"` whole-grid reruns
+were done with the test's grid under the other mode and are not scripted; the pinned [pre] cells
+stand for them.
