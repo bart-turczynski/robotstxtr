@@ -12454,15 +12454,26 @@ validation_near_miss_key <- function(action) {
 }
 
 # The shared near-miss match (ROBO-zinrdljp): `value` against each of
-# `targets`, both compared as ASCII after ascii_lower(). `budget` is the edit
-# budget of each target, recycled to the number of targets: a target is in
-# range when validation_osa_distance() is at most its budget. With
+# `targets`, both compared as ASCII after ascii_lower(). A value holding a
+# byte over 0x7F is NULL before anything is folded, as chartr() and gsub()
+# would fail on invalid UTF-8; non-ASCII is left to the look-alike and
+# invisible-character notes. `targets` must be ASCII (the callers pass
+# constants). `budget` is the edit budget of each target, recycled to the
+# number of targets: a target is in range when validation_osa_distance() is
+# at most its budget, so an exact match (distance 0) is a hit. With
 # `fold_separators`, `-`, `_`, `.` and spaces are dropped from both sides
-# first. With `first_char`, a target counts only when its first byte is the
-# value's. Returns the one target in range, or NULL when none is, or when more
-# than one is: a value in range of two resembles neither.
+# first, so targets that fold to the same string cancel each other: a caller
+# folds and dedupes its targets itself. With `first_char`, a target counts
+# only when its first byte is the value's, compared after the separator
+# folding; an empty value or target never counts then. Without `first_char`
+# the length check alone applies, so an empty value is compared by length.
+# Returns the one target in range, or NULL when none is, or when more than
+# one is: a value in range of two resembles neither.
 validation_near_miss <- function(value, targets, budget = 1L,
                                  fold_separators = FALSE, first_char = FALSE) {
+  if (any(charToRaw(value) > as.raw(0x7f))) {
+    return(NULL)
+  }
   fold <- function(x) {
     x <- ascii_lower(x)
     if (fold_separators) {

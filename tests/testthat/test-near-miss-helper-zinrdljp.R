@@ -118,6 +118,20 @@ test_that("a value in range of two targets resembles neither", {
   )
 })
 
+test_that("a value holding a byte over 0x7F is NULL, before any folding", {
+  # Built at run time, so no non-ASCII literal sits in the source. Each is one
+  # or two edits from "allow" or "Perplexity-User", so a budget that would take
+  # it without the guard shows the guard is what returns NULL.
+  invalid <- rawToChar(as.raw(c(0x61, 0x6c, 0x6c, 0x6f, 0x77, 0xff)))
+  latin1 <- rawToChar(as.raw(c(0x61, 0x6c, 0x6c, 0x6f, 0x77, 0xe9)))
+  Encoding(latin1) <- "latin1"
+  perplexity <- paste0("Perplexity", intToUtf8(0x2011), "User")
+  expect_null(validation_near_miss(invalid, "allow", budget = 1L))
+  expect_null(validation_near_miss(latin1, "allow", budget = 2L))
+  expect_null(validation_near_miss(perplexity, "Perplexity-User", budget = 3L,
+                                   fold_separators = TRUE))
+})
+
 test_that("a value out of the length budget never reaches the distance", {
   seen <- new.env()
   seen$calls <- 0L
