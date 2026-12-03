@@ -652,6 +652,10 @@ default as it is until ROBO-oxfpgdrx reports.
   forms differ only in how raw bytes are escaped, name the surveyed families (curl and libcurl:
   lower-case escapes; wget, Go, Java, Node, Chrome: upper case), as ADR 0002 §7 does for dot
   segments.
+  Built rescoped (owner, 2026-12-03; ROBO-omdhzehf): the families are named when raw bytes
+  `>= 0x80` escaped upper case alone explain the difference, per component (path or query),
+  since no client changes the case of an escape it was given; a mixed difference or input with
+  a combining mark (Java NFC) stays neutral. See ADR 0002 §7.
 
 Decisions asked of the maintainer:
 
@@ -661,7 +665,8 @@ Decisions asked of the maintainer:
 2. Yandex: confirm that target canonicalization belongs to the sibling backend. Superseded
    (owner, 2026-12-02): it belongs to robotstxtr; see
    [ADR 0003](adr/0003-url-readings-and-step-layer.md), section 4.
-3. Whether to extend `disagreement_clients` with the escape families.
+3. Whether to extend `disagreement_clients` with the escape families. Decided: yes, rescoped
+   to raw bytes rather than escape case (owner, 2026-12-03), built in ROBO-omdhzehf.
 
 Any of these amends ADR 0002 or takes a new ADR, and is filed as its own implementation issue
 once decided. The C-locale extraction effect above is filed separately as ROBO-eaeawkwc.

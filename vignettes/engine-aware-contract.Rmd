@@ -88,7 +88,8 @@ may change the encoding. Under `"rfc3986"` and `"whatwg"`,
 `preprocessing_disagreement` marks a URL whose two forms decide
 differently, and `disagreement_clients` gives each side's decision; it
 names the clients surveyed on each side only when the forms differ through
-encoded dot segments alone. A row the selected backend refuses is `FALSE`,
+encoded dot segments alone, or through raw non-ASCII bytes that `"whatwg"`
+escapes in upper case alone, path and query named apart. A row the selected backend refuses is `FALSE`,
 and under `"none"` the flag is `NA`, since nothing is compared:
 
 ```{r}

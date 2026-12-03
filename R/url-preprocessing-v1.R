@@ -382,6 +382,33 @@ url_client_families_v1 <- function() {
   )
 }
 
+# The client families on each side when raw bytes at or above 0x80, escaped
+# upper case, alone separate the forms, per component (ROBO-omdhzehf;
+# design/target-encoding-matrix.md, client survey of 2026-11-23). Python
+# refuses such a URL and is on neither side; Java is listed only because a
+# row with a combining mark (Java writes NFC) is never named.
+url_escape_families_v1 <- function() {
+  list(
+    path = c(
+      rfc3986 = paste0(
+        "raw bytes in the path, as no surveyed client sends them; ",
+        "curl/libcurl escape them lower case"
+      ),
+      whatwg = paste0(
+        "raw bytes in the path escaped upper case as in: wget 1.25, ",
+        "Go 1.27, Java 21, Node 26 fetch, Chrome 157"
+      )
+    ),
+    query = c(
+      rfc3986 = "raw bytes in the query as in: curl/libcurl, Go 1.27",
+      whatwg = paste0(
+        "raw bytes in the query escaped upper case as in: wget 1.25, ",
+        "Java 21, Node 26 fetch, Chrome 157"
+      )
+    )
+  )
+}
+
 # Whether two character vectors (no NA) hold the same bytes, element by
 # element.
 bytes_equal_v1 <- function(a, b) {
@@ -485,6 +512,40 @@ url_encoded_dots_only_v1 <- function(input, whatwg) {
     identical(url_lead_key_v1(r), url_lead_key_v1(w))
 }
 
+# Which components ("path", "query" or "both") hold the raw bytes that
+# alone separate the two forms, else NA: the INPUT's path, with its query,
+# each byte at or above 0x80 escaped upper case (escape_high_bytes_v1()),
+# equals the whatwg path and query under the same lead, as
+# url_encoded_dots_only_v1() compares them. The path's dot segments are
+# not removed: a literal "." or ".." segment, which both forms remove (RFC
+# 3986 section 5.2.4) but Python, Go and Java send unchanged, so they send
+# neither form, leaves the comparison unequal and the row neutral. NA as
+# well when the input's path or query is not valid UTF-8 or holds a
+# combining mark (Unicode category M): Java writes NFC there, which no step
+# here models.
+url_high_bytes_only_v1 <- function(input, whatwg) {
+  r <- url_target_parts_v1(target_utf8_bytes_v1(input))
+  path <- r$path
+  text <- rawToChar(c(path, r$query))
+  if (!validUTF8(text)) {
+    return(NA_character_)
+  }
+  Encoding(text) <- "UTF-8"
+  if (grepl("\\p{M}", text, perl = TRUE)) {
+    return(NA_character_)
+  }
+  e <- url_target_parts_v1(escape_high_bytes_v1(c(r$lead, path, r$query)))
+  w <- url_target_parts_v1(target_utf8_bytes_v1(whatwg))
+  same <- identical(c(e$path, e$query), c(w$path, w$query)) &&
+    identical(url_lead_key_v1(r), url_lead_key_v1(w))
+  high <- c(path = any(path >= as.raw(0x80)),
+            query = any(r$query >= as.raw(0x80)))
+  if (!same || !any(high)) {
+    return(NA_character_)
+  }
+  if (all(high)) "both" else names(high)[high]
+}
+
 # A target's bytes in UTF-8: a latin1-marked target is converted, any other
 # is taken as it is, so a latin1 URL and its UTF-8 twin compare alike.
 target_utf8_bytes_v1 <- function(url) {
@@ -514,10 +575,14 @@ url_lead_key_v1 <- function(target) {
 
 # `disagreement_clients` for flagged rows: each side's decision, and the
 # client families when the two forms differ only through encoded dot
-# segments (`named`); otherwise a neutral text. `failed` rows have no
-# whatwg decision and are never named.
-url_disagreement_text_v1 <- function(rfc3986, whatwg, failed, named) {
+# segments (`named`), or only through raw bytes escaped upper case
+# (`escaped`: the components, "path", "query" or "both", else NA);
+# otherwise a neutral text. `failed` rows have no whatwg decision and are
+# never named.
+url_disagreement_text_v1 <- function(rfc3986, whatwg, failed, named,
+                                     escaped = NA_character_) {
   families <- url_client_families_v1()
+  escapes <- url_escape_families_v1()
   shown <- function(x) ifelse(is.na(x), "undecided", x)
   left <- paste("rfc3986", shown(rfc3986))
   failed <- rep_len(failed, length(left))
@@ -539,6 +604,18 @@ url_disagreement_text_v1 <- function(rfc3986, whatwg, failed, named) {
     "%s (dot segments as in: %s); %s (dot segments as in: %s)",
     left[named], families[["rfc3986"]], right[named], families[["whatwg"]]
   )
+  escaped <- rep_len(escaped, length(left))
+  for (part in c("path", "query", "both")) {
+    at <- !is.na(escaped) & escaped == part
+    parts <- if (part == "both") c("path", "query") else part
+    side <- function(s) {
+      paste(vapply(parts, function(p) escapes[[p]][[s]], ""), collapse = "; ")
+    }
+    out[at] <- sprintf(
+      "%s (%s); %s (%s)",
+      left[at], side("rfc3986"), right[at], side("whatwg")
+    )
+  }
   out
 }
 
@@ -642,9 +719,15 @@ url_disagreement_v1 <- function(preprocessed, matcher_rows, url_decision,
     url_encoded_dots_only_v1, preprocessed$url[hit], whatwg$url[hit],
     USE.NAMES = FALSE
   )
+  named <- as.logical(named)
+  escaped <- rep(NA_character_, length(hit))
+  escaped[!named] <- as.character(mapply(
+    url_high_bytes_only_v1, preprocessed$url[hit[!named]],
+    whatwg$url[hit[!named]], USE.NAMES = FALSE
+  ))
   flag[hit] <- TRUE
   clients[hit] <- url_disagreement_text_v1(
-    rfc3986[apart], other[apart], FALSE, as.logical(named)
+    rfc3986[apart], other[apart], FALSE, named, escaped
   )
   list(flag = flag, clients = clients)
 }

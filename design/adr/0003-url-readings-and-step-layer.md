@@ -2,7 +2,7 @@
 status: accepted
 date: 2026-12-02
 accepted: 2026-12-03
-amended: 2026-12-03 (section 9, the owner's decisions; section 5 built, ROBO-kcyfplaz)
+amended: 2026-12-03 (section 9, the owner's decisions; section 5 built, ROBO-kcyfplaz); 2026-12-03 (section 9, escape families in disagreement_clients, ROBO-omdhzehf)
 tracking: ROBO-wutugtnc
 extends: ADR 0002
 ---
@@ -328,3 +328,12 @@ experimental").
 
 Points 1 (the `google` default stays `remove_dot_segments`) and 5 stand as
 recommended; point 7 is not decided here.
+
+Amendment (2026-12-03, ROBO-omdhzehf): `disagreement_clients` names client
+families for raw bytes too, described in this note's vocabulary: when the
+input's path and query, as given (no dot segment removed), with
+`escape_high_bytes` applied equal the `"whatwg"` form, it names the
+surveyed clients per component (path or query), as ADR 0002 section 7
+records. It reads the input, not the `"rfc3986"` form, so a literal dot
+segment stays neutral. The flag's scope is unchanged (point 3): a recipe
+that contains `escape_high_bytes` is still `NA`, never named.
