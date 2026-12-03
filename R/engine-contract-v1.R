@@ -3771,7 +3771,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'   URL steps, or a character vector of step names from
 #'   `robots_engine_contract_v1()$url_steps`, which replaces them;
 #'   `character()` reads the URL as given. Leave `url_normalization` out
-#'   when it is given. See the section "Experimental URL steps".
+#'   when it is given. See the section "Experimental URL steps" of
+#'   [robots_evaluate_text_v1()].
 #'
 #' @section Experimental URL steps:
 #' `url_steps` (since schema revision `2026-12-03.1`,

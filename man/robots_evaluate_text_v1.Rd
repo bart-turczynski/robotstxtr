@@ -81,7 +81,8 @@ cells. It replaces the unreleased \code{preset}. See Details.}
 URL steps, or a character vector of step names from
 \code{robots_engine_contract_v1()$url_steps}, which replaces them;
 \code{character()} reads the URL as given. Leave \code{url_normalization} out
-when it is given. See the section "Experimental URL steps".}
+when it is given. See the section "Experimental URL steps" of
+\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}.}
 }
 \value{
 A \code{robots_engine_decisions_v1} object with \code{results}, neutral
