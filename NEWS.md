@@ -1,6 +1,7 @@
 # robotstxtr (development version)
 
 * v1 facades: experimental `url_steps` replaces a reader's URL steps; `escape_high_bytes` reads raw non-ASCII paths as Google's escaped rules (ROBO-kcyfplaz).
+* Validator: `byte_order_mark` now says Bing Webmaster Tools' tester read the mark as part of line 1, and names the line lost there (ROBO-wjdzqtcu).
 * Validator: `accepted_directive_prefix` on a key like `DisallowAITraining` now says whether Google applies the line or an identical Allow or earlier Disallow leaves it dormant (ROBO-xekipkgh).
 * Validator: new `sitemap_internal_host` warning for a Sitemap URL on a single-label host, `localhost` or an IPv4 literal (ROBO-wcsehuey).
 * `robots_validate_url()`: new `sitemap_cross_site` info note for a Sitemap URL on another registrable domain than the robots.txt URL requested (ROBO-xhoqzawz).

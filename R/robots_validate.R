@@ -83,8 +83,9 @@ validation_unsupported <- c(
 #'     cut, no partial line dropped. Decode the body first; the body is not
 #'     decompressed, and raw deflate and brotli bodies are not detected. \cr
 #'   \code{byte_order_mark} \tab warning \tab
-#'     The document starts with a UTF-8 byte-order mark; the parser skips it.
-#'     \cr
+#'     The document starts with a UTF-8 byte-order mark. The parser skips it;
+#'     the message says Bing Webmaster Tools' tester read it as part of line
+#'     1, and names the directive there that the tester lost, if any. \cr
 #'   \code{misplaced_byte_order_mark} \tab warning \tab
 #'     A UTF-8 byte-order mark after the start of the file begins a line, so
 #'     the parser reads it as part of the key and ignores that line's
@@ -1923,8 +1924,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   if (has_bom) {
     add_diagnostic(
       1L, "warning", "byte_order_mark", NA_character_,
-      paste0("A UTF-8 byte-order mark is present; the Google-compatible ",
-             "parser skips it.")
+      byte_order_mark_message(parsed)
     )
   }
   # ROBO-atkmqcov: only the BOM at byte 0 is skipped; one that starts a
@@ -10237,6 +10237,49 @@ validation_encoding_signature_message <- function(found) {
     evidence, "; robots.txt must be UTF-8, so re-save it as UTF-8 ",
     "(RFC 9309 section 2.3)."
   )
+}
+
+# The message of the byte_order_mark warning (ROBO-wjdzqtcu): what a leading
+# BOM costs. Google skips it (src/robots.cc utf_bom); Bing Webmaster Tools'
+# tester, given it as text (U+FEFF in pasted input, not a served file), read
+# it as part of line 1 (design/engine-disagreements.md, "A leading UTF-8
+# BOM"). What is lost follows from line 1 as Google's parser reads it
+# (`parsed`): a User-agent, Allow, Disallow or Sitemap line, or none. Yandex
+# is not named: its analyzer's served-file reading is under re-review.
+byte_order_mark_message <- function(parsed) {
+  labels <- c(
+    "user-agent" = "User-agent", allow = "Allow", disallow = "Disallow",
+    sitemap = "Sitemap"
+  )
+  directive <- parsed$has_directive & parsed$type %in% names(labels)
+  first <- which(parsed$line == 1L & directive)
+  lead <- paste0(
+    "A UTF-8 byte-order mark starts the file. Google's parser skips it, but ",
+    "Bing Webmaster Tools' tester, given the mark as text, read it as part ",
+    "of line 1"
+  )
+  cost <- if (length(first) == 0L) {
+    paste0("; line 1 holds no User-agent, Allow, Disallow or Sitemap line, ",
+           "so nothing is lost now, but one put there would be.")
+  } else {
+    type <- parsed$type[[first[[1L]]]]
+    lost <- sprintf(", so for that tester the %s line is lost", labels[[type]])
+    if (identical(type, "user-agent")) {
+      # A User-agent line right after it (as Google reads the lines) keeps
+      # the group named; only line 1's crawler leaves it.
+      later <- which(parsed$line > 1L & parsed$has_directive)
+      stacked <- length(later) > 0L &&
+        identical(parsed$type[[later[[1L]]]], "user-agent")
+      paste0(lost, if (stacked) {
+        ": its group names only the crawlers of the User-agent lines after it."
+      } else {
+        ": its group names no crawler and its rules apply to none."
+      })
+    } else {
+      paste0(lost, ".")
+    }
+  }
+  paste0(lead, cost, " Save the file as UTF-8 without a byte-order mark.")
 }
 
 # Where a BOM starts a line's content, after the ASCII blanks the parser
