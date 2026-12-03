@@ -1387,7 +1387,8 @@ test_that("ROBO-yhkaugan: the line an Allow leaves open, on every backend", {
 
 test_that("ROBO-yhkaugan: Google's cut-token merge reads the Allow", {
   # `Foo/1.0` alone has no Allow; Google merges it with `Foo`, which has.
-  d <- ea_diag("User-agent: Foo/1.0\nDisallow: /x$\nUser-agent: Foo\nAllow: /x?\n")
+  d <- ea_diag(paste0("User-agent: Foo/1.0\nDisallow: /x$\n",
+                      "User-agent: Foo\nAllow: /x?\n"))
   expect_identical(d$message[d$code == ea_code], paste0(
     ea_one_message(2L, "/x", fix = NA), ea_fix_open("/x?", 4L, "/x?")
   ))
@@ -1453,8 +1454,8 @@ test_that("ROBO-yhkaugan: the pattern sentence names the rules kept open", {
   expect_identical(d$message, ea_list_message(
     paste0(ea_blocks(2L, paste0("/", substr(long, 1L, 35L), "...")), " and ",
            ea_blocks(3L, "/x")),
-    paste0(sub("[.]$", ", except for line 3, where an Allow keeps the query open.",
-               ea_fix_pattern),
+    paste0(sub("[.]$", paste0(", except for line 3, where an Allow keeps ",
+                              "the query open."), ea_fix_pattern),
            ea_fix_open("/x?", 4L, "/x?", " for line 3"))
   ))
 })
