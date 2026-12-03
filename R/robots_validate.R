@@ -1924,7 +1924,10 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   if (has_bom) {
     add_diagnostic(
       1L, "warning", "byte_order_mark", NA_character_,
-      byte_order_mark_message(parsed)
+      byte_order_mark_message(
+        raw_lines, bing_line_kinds(raw_lines),
+        line_count > 0L && misplaced_bom_offset(raw_lines[[1L]], TRUE) > 0L
+      )
     )
   }
   # ROBO-atkmqcov: only the BOM at byte 0 is skipped; one that starts a
@@ -10243,43 +10246,88 @@ validation_encoding_signature_message <- function(found) {
 # BOM costs. Google skips it (src/robots.cc utf_bom); Bing Webmaster Tools'
 # tester, given it as text (U+FEFF in pasted input, not a served file), read
 # it as part of line 1 (design/engine-disagreements.md, "A leading UTF-8
-# BOM"). What is lost follows from line 1 as Google's parser reads it
-# (`parsed`): a User-agent, Allow, Disallow or Sitemap line, or none. Yandex
-# is not named: its analyzer's served-file reading is under re-review.
-byte_order_mark_message <- function(parsed) {
-  labels <- c(
-    "user-agent" = "User-agent", allow = "Allow", disallow = "Disallow",
-    sitemap = "Sitemap"
-  )
-  directive <- parsed$has_directive & parsed$type %in% names(labels)
-  first <- which(parsed$line == 1L & directive)
+# BOM"), which makes that line malformed to it. The message says what that
+# tester did, so it reads Bing's line kinds (`bing`, bing_line_kinds() of
+# `raw_lines`), not Google's parse: the mark is blamed for a loss only when,
+# without it, Bing would read line 1 as a User-agent line naming a crawler,
+# a Sitemap line, or an Allow or Disallow line (which, first in the file,
+# applies to no crawler either way: rule_without_user_agent). What a lost
+# User-agent line costs follows design/robotstxtbing-v2-spec.md section 9.3:
+# blank, comment and malformed lines are transparent, a User-agent line
+# naming a crawler before any rule stacks into the group, and a Sitemap,
+# Crawl-delay or unknown field ends that stacked run (rule 2a). `second` is
+# TRUE when a second mark follows on line 1; the misplaced_byte_order_mark
+# row says what that line loses. Yandex is not named: its analyzer's
+# served-file reading is under re-review.
+byte_order_mark_message <- function(raw_lines, bing, second) {
   lead <- paste0(
     "A UTF-8 byte-order mark starts the file. Google's parser skips it, but ",
     "Bing Webmaster Tools' tester, given the mark as text, read it as part ",
     "of line 1"
   )
-  cost <- if (length(first) == 0L) {
-    paste0("; line 1 holds no User-agent, Allow, Disallow or Sitemap line, ",
-           "so nothing is lost now, but one put there would be.")
-  } else {
-    type <- parsed$type[[first[[1L]]]]
-    lost <- sprintf(", so for that tester the %s line is lost", labels[[type]])
-    if (identical(type, "user-agent")) {
-      # A User-agent line right after it (as Google reads the lines) keeps
-      # the group named; only line 1's crawler leaves it.
-      later <- which(parsed$line > 1L & parsed$has_directive)
-      stacked <- length(later) > 0L &&
-        identical(parsed$type[[later[[1L]]]], "user-agent")
-      paste0(lost, if (stacked) {
-        ": its group names only the crawlers of the User-agent lines after it."
-      } else {
-        ": its group names no crawler and its rules apply to none."
-      })
-    } else {
-      paste0(lost, ".")
-    }
+  advice <- " Save the file as UTF-8 without a byte-order mark."
+  # A line's name (lower-cased) and whether its value is nonempty, as Bing's
+  # lexer splits it: cut at `#`, name before the first colon, blanks
+  # trimmed.
+  blank <- as.raw(c(0x20, 0x09))
+  split_field <- function(b) {
+    b <- b[seq_len(match(as.raw(0x23), b, nomatch = length(b) + 1L) - 1L)]
+    colon <- match(as.raw(0x3a), b, nomatch = 0L)
+    name <- b[seq_len(max(colon - 1L, 0L))]
+    keep <- which(!name %in% blank)
+    name <- if (length(keep) == 0L) raw() else
+      name[keep[[1L]]:keep[[length(keep)]]]
+    list(name = ascii_lower_raw_v1(name),
+         named = colon > 0L && !all(b[-seq_len(colon)] %in% blank))
   }
-  paste0(lead, cost, " Save the file as UTF-8 without a byte-order mark.")
+  first <- if (length(raw_lines) > 0L) raw_lines[[1L]][-(1:3)] else raw()
+  kind <- bing_line_kinds(list(first))
+  line1 <- split_field(first)
+  cost <- if (second) {
+    paste0(", where a second byte-order mark follows it; the ",
+           "misplaced_byte_order_mark row says what that line loses.")
+  } else if (identical(kind, "agent") && line1$named) {
+    lost <- ", so for that tester the User-agent line is lost"
+    # What Bing reads next decides what the group it started keeps.
+    after <- "none"
+    ended <- FALSE
+    for (k in seq_along(bing)[-1L]) {
+      if (bing[[k]] == "rule") {
+        after <- "rule"
+        break
+      }
+      if (bing[[k]] == "agent" && split_field(raw_lines[[k]])$named) {
+        after <- if (ended) "none" else "agent"
+        break
+      }
+      ended <- ended || bing[[k]] == "end"
+    }
+    switch(after,
+      rule = paste0(lost, ": its group names no crawler and its rules apply ",
+                    "to none."),
+      agent = paste0(lost, ": its group names only the crawlers of the ",
+                     "User-agent lines after it."),
+      paste0(lost, ", but its group holds no rule there, so no rule ",
+             "changes.")
+    )
+  } else if (identical(kind, "end") &&
+               identical(line1$name, charToRaw("sitemap"))) {
+    ", so for that tester the Sitemap line is lost."
+  } else if (identical(kind, "rule")) {
+    label <- if (identical(line1$name, charToRaw("allow"))) "an Allow" else
+      "a Disallow"
+    sprintf(paste0(
+      "; line 1 holds %s line before any User-agent line, which applies ",
+      "to no crawler with or without the mark (rule_without_user_agent), so ",
+      "the mark loses nothing now, but a User-agent or Sitemap line put ",
+      "there would be lost."
+    ), label)
+  } else {
+    paste0("; even without the mark, that tester would read no crawler ",
+           "name, rule or sitemap on line 1, so nothing is lost now, but a ",
+           "User-agent or Sitemap line put there would be.")
+  }
+  paste0(lead, cost, advice)
 }
 
 # Where a BOM starts a line's content, after the ASCII blanks the parser

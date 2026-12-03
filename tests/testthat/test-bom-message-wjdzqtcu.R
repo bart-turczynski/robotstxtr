@@ -2,9 +2,11 @@
 # warning on line 1, once per file, only for the full three-byte mark. Its
 # message says what the mark costs: Google's parser skips it, while Bing
 # Webmaster Tools' tester, given the mark as text, read it as part of line 1
-# (design/engine-disagreements.md, "A leading UTF-8 BOM"), so what is lost
-# depends on what line 1 holds as Google reads it. Yandex is not named.
-# Fixtures are synthetic.
+# (design/engine-disagreements.md, "A leading UTF-8 BOM"). The message says
+# what that tester did, so what is lost is read from Bing's line kinds, and
+# each loss it names is checked here against the package's bing backend,
+# which reads the BOM as that tester did. Yandex is not named. Fixtures are
+# synthetic.
 
 wj_bom <- as.raw(c(0xef, 0xbb, 0xbf))
 
@@ -15,6 +17,13 @@ wj_body <- function(...) {
 wj_rows <- function(body, code = "byte_order_mark") {
   d <- robots_validate_text(body)$diagnostics
   d[d$code == code, , drop = FALSE]
+}
+
+# The bing backend's decision for bingbot on /p, with and without the BOM.
+wj_bing <- function(..., bom = TRUE) {
+  body <- paste0(if (bom) "\ufeff", paste(c(...), collapse = "\n"), "\n")
+  robots_evaluate_text_v1(body, "https://example.com/p", "bingbot", "bing",
+                          "bing")$results$url_decision
 }
 
 wj_lead <- paste0(
@@ -36,9 +45,25 @@ wj_stacked <- wj_lost(
   "User-agent",
   ": its group names only the crawlers of the User-agent lines after it."
 )
+wj_no_rule <- wj_lost(
+  "User-agent", ", but its group holds no rule there, so no rule changes."
+)
 wj_none <- paste0(
-  wj_lead, "; line 1 holds no User-agent, Allow, Disallow or Sitemap line, ",
-  "so nothing is lost now, but one put there would be.", wj_advice
+  wj_lead, "; even without the mark, that tester would read no crawler ",
+  "name, rule or sitemap on line 1, so nothing is lost now, but a ",
+  "User-agent or Sitemap line put there would be.", wj_advice
+)
+wj_orphan <- function(label) {
+  paste0(
+    wj_lead, "; line 1 holds ", label, " line before any User-agent line, ",
+    "which applies to no crawler with or without the mark ",
+    "(rule_without_user_agent), so the mark loses nothing now, but a ",
+    "User-agent or Sitemap line put there would be lost.", wj_advice
+  )
+}
+wj_second <- paste0(
+  wj_lead, ", where a second byte-order mark follows it; the ",
+  "misplaced_byte_order_mark row says what that line loses.", wj_advice
 )
 
 expect_bom_row <- function(body, message) {
@@ -51,11 +76,28 @@ expect_bom_row <- function(body, message) {
 }
 
 test_that("a BOM before a User-agent line says the tester lost its group", {
-  expect_bom_row(wj_body("User-agent: *", "Disallow: /private"),
-                 wj_user_agent)
-  # Google's reading of a key decides the case: a typo it accepts counts.
-  expect_bom_row(wj_body("Useragent: *", "Disallow: /private"),
-                 wj_user_agent)
+  lines <- c("User-agent: *", "Disallow: /p")
+  expect_bom_row(wj_body(lines), wj_user_agent)
+  expect_identical(wj_bing(lines, bom = FALSE), "disallow")
+  expect_identical(wj_bing(lines), "allow")
+  # The group's rules are lost too when the only User-agent line names
+  # bingbot itself.
+  lines <- c("User-agent: bingbot", "Disallow: /p")
+  expect_bom_row(wj_body(lines), wj_user_agent)
+  expect_identical(wj_bing(lines, bom = FALSE), "disallow")
+  expect_identical(wj_bing(lines), "allow")
+})
+
+test_that("line 1 Bing would not read as User-agent anyway loses nothing", {
+  # Google reads each of these as User-agent (a typo it accepts, a missing
+  # colon, an empty value); Bing reads none of them as naming a crawler,
+  # with or without the mark.
+  for (line1 in c("Useragent: *", "User-agent *", "User-agent:")) {
+    lines <- c(line1, "Disallow: /p")
+    expect_bom_row(wj_body(lines), wj_none)
+    expect_identical(wj_bing(lines, bom = FALSE), "allow")
+    expect_identical(wj_bing(lines), "allow")
+  }
 })
 
 test_that("a BOM before a comment line says nothing is lost now", {
@@ -68,10 +110,15 @@ test_that("a BOM before a Sitemap line names it", {
                  wj_lost("Sitemap"))
 })
 
-test_that("a BOM before an Allow or Disallow line names it", {
-  expect_bom_row(wj_body("Disallow: /p", "User-agent: *"),
-                 wj_lost("Disallow"))
-  expect_bom_row(wj_body("Allow: /p", "User-agent: *"), wj_lost("Allow"))
+test_that("a BOM before an Allow or Disallow line adds no loss to its row", {
+  for (case in list(c("Disallow", "a Disallow"), c("allow", "an Allow"))) {
+    body <- wj_body(paste0(case[[1L]], ": /p"), "User-agent: *")
+    expect_bom_row(body, wj_orphan(case[[2L]]))
+    orphan <- wj_rows(body, "rule_without_user_agent")
+    expect_identical(orphan$line, 1L)
+  }
+  expect_identical(wj_bing("Disallow: /p", "User-agent: *", bom = FALSE),
+                   "allow")
 })
 
 test_that("a BOM before an unknown or blank line says nothing is lost now", {
@@ -80,27 +127,57 @@ test_that("a BOM before an unknown or blank line says nothing is lost now", {
   expect_bom_row(wj_body("", "User-agent: *", "Disallow: /p"), wj_none)
 })
 
-test_that("a BOM before stacked User-agent lines keeps the later names", {
-  expect_bom_row(
-    wj_body("User-agent: *", "User-agent: bingbot", "Disallow: /p"),
-    wj_stacked
-  )
-  # A comment or blank line between them does not end the stack for Google.
-  expect_bom_row(
-    wj_body("User-agent: *", "# c", "", "User-agent: bingbot", "Disallow: /p"),
-    wj_stacked
-  )
-  # A rule after line 1 is what Google reads next: no later name.
+test_that("a later User-agent line Bing reads keeps the group named", {
+  for (lines in list(
+    c("User-agent: *", "User-agent: bingbot", "Disallow: /p"),
+    # Blank, comment and malformed lines do not end the stack for Bing.
+    c("User-agent: *", "# c", "", "User-agent: bingbot", "Disallow: /p"),
+    c("User-agent: *", "no colon here", "User-agent: bingbot", "Disallow: /p")
+  )) {
+    expect_bom_row(wj_body(lines), wj_stacked)
+    expect_identical(wj_bing(lines), "disallow")
+  }
+})
+
+test_that("a later line only Google reads as User-agent names nothing", {
+  # Bing reads a typo or a space as an unknown field and a missing colon as
+  # malformed: no User-agent line follows, so the rules apply to none.
+  for (line2 in c("Useragent: bingbot", "User agent: bingbot",
+                  "User-agent bingbot", "User-agent:")) {
+    lines <- c("User-agent: *", line2, "Disallow: /p")
+    expect_bom_row(wj_body(lines), wj_user_agent)
+    expect_identical(wj_bing(lines, bom = FALSE), "disallow")
+    expect_identical(wj_bing(lines), "allow")
+  }
+  # A rule after line 1 is what Bing reads next: no later name.
   expect_bom_row(
     wj_body("User-agent: *", "Disallow: /p", "User-agent: bingbot"),
     wj_user_agent
   )
 })
 
-test_that("a doubled BOM keeps one row and its misplaced row beside it", {
+test_that("a run Bing ends before any rule loses no rule with line 1", {
+  # Sitemap and Crawl-delay end the stacked run for Bing (rule 2a), so the
+  # group line 1 starts holds no rule; the next User-agent starts its own.
+  for (line2 in c("Sitemap: https://example.com/s.xml", "Crawl-delay: 5")) {
+    lines <- c("User-agent: *", line2, "User-agent: bingbot", "Disallow: /p")
+    expect_bom_row(wj_body(lines), wj_no_rule)
+    expect_identical(wj_bing(lines, bom = FALSE), "disallow")
+    expect_identical(wj_bing(lines), "disallow")
+  }
+  expect_bom_row(wj_body("User-agent: *"), wj_no_rule)
+  # A rule after the end line, before any User-agent line, is still the
+  # group's, and is lost with it.
+  lines <- c("User-agent: *", "Sitemap: https://example.com/s.xml",
+             "Disallow: /p")
+  expect_bom_row(wj_body(lines), wj_user_agent)
+  expect_identical(wj_bing(lines, bom = FALSE), "disallow")
+  expect_identical(wj_bing(lines), "allow")
+})
+
+test_that("a doubled BOM defers to the misplaced row beside it", {
   body <- c(wj_bom, wj_body("User-agent: *", "Disallow: /p"))
-  # Google reads line 1 as the misplaced row's hidden key, not as User-agent.
-  expect_bom_row(body, wj_none)
+  expect_bom_row(body, wj_second)
   misplaced <- wj_rows(body, "misplaced_byte_order_mark")
   expect_identical(nrow(misplaced), 1L)
   expect_identical(misplaced$line, 1L)
@@ -169,14 +246,19 @@ test_that("the BOM row and a Google-only prefix sentence sit side by side", {
   d <- robots_validate_text(
     wj_body("User-agent: *", "DisallowAITraining: /")
   )$diagnostics
-  expect_identical(d$message[d$code == "byte_order_mark"], wj_user_agent)
+  # Bing reads `DisallowAITraining` as an unknown field, not a rule: the
+  # group line 1 starts holds no rule there, while Google applies the
+  # prefix as `Disallow: /`.
+  expect_identical(d$message[d$code == "byte_order_mark"], wj_no_rule)
   prefix <- d$message[d$code == "accepted_directive_prefix"]
   expect_length(prefix, 1L)
   expect_match(prefix, "to the crawlers of its group: `*`.", fixed = TRUE)
 })
 
 test_that("the message is ASCII", {
-  for (message in c(wj_user_agent, wj_stacked, wj_none)) {
+  for (message in c(wj_user_agent, wj_stacked, wj_no_rule, wj_none,
+                     wj_orphan("a Disallow"), wj_second,
+                     wj_lost("Sitemap"))) {
     expect_true(all(charToRaw(message) < as.raw(0x80)))
   }
 })
