@@ -255,13 +255,12 @@ The alternatives:
   domains matter.
 - Capping rurl below its next release only delays the switch. Not recommended.
 
-The follow-up under the recommendation, not part of this note: pin `url_standard = "whatwg"`
-explicitly in each rurl call
-listed above; rewrite the tripwire test to pin the WHATWG readings; re-check ROBO-ujuviczh (empty
-authority) under it; check whether the rurl floor must move, since ADR 0002 §6 records that
-WHATWG encoding differs between rurl 3.0.1, 3.1.0 and its main branch; and update
-`robots_fetch()`'s "the URL itself is parsed as before", which agrees with this note while the
-legacy reading stands.
+The follow-up under the recommendation, not part of this note, is ROBO-bbnrfsky: pin
+`url_standard = "whatwg"` explicitly in each rurl call listed above; rewrite the tripwire test to
+pin the WHATWG readings; re-check ROBO-ujuviczh (empty authority) under it; check whether the rurl
+floor must move, since ADR 0002 §6 records that WHATWG encoding differs between rurl 3.0.1, 3.1.0
+and its main branch; and update `robots_fetch()`'s "the URL itself is parsed as before", which
+agrees with this note while the legacy reading stands.
 
 ## 8. Open points
 
