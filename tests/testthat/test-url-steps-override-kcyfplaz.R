@@ -258,3 +258,43 @@ test_that("the agent byte steps run under any reader", {
     )
   )
 })
+
+test_that("a URL whatwg cannot parse says only that step left it as given", {
+  # Later steps still change it, so the note must not say "evaluated as
+  # given" while matcher_url differs from the input.
+  urls <- c("https://example.com/r/caf\xe9", "http://[::1/é")
+  rows <- robots_evaluate_text_v1(
+    "User-agent: *\nDisallow: /r/caf%E9\n", urls, "Googlebot", "google",
+    "google", url_steps = c("whatwg_serialize", "escape_high_bytes")
+  )$results
+  expect_identical(
+    rows$matcher_url,
+    c("https://example.com/r/caf%E9", "http://[::1/%C3%A9")
+  )
+  expect_identical(
+    rows$url_preprocessing_note,
+    rep(paste0(
+      "not a valid WHATWG URL: whatwg_serialize left it as given; ",
+      "raw bytes at or above 0x80 escaped as upper-case %HH; ",
+      us_notice("whatwg_serialize, escape_high_bytes")
+    ), 2L)
+  )
+  expect_false(any(grepl("evaluated as given", rows$url_preprocessing_note,
+                         fixed = TRUE)))
+})
+
+test_that("a clause two steps both write appears once in the note", {
+  row <- robots_evaluate_text_v1(
+    "User-agent: *\n", "/r/café", "Googlebot", "google", "google",
+    url_steps = engine_url_steps_v1()
+  )$results
+  expect_identical(row$matcher_url, "/r/caf%C3%A9")
+  expect_identical(
+    row$url_preprocessing_note,
+    paste0(
+      "no authority: path read from the first /; ",
+      "WHATWG URL serialization changed the URL; ",
+      us_notice(toString(engine_url_steps_v1()))
+    )
+  )
+})

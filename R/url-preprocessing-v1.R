@@ -1087,7 +1087,10 @@ agent_matcher_url_v1 <- function(url, preset, steps) {
 # and its case (`%2F`, `%2f`, `%7E`) stay as given, and the scheme, the
 # authority (an IDN host stays raw), the bytes before the first "/" of a URL
 # with no authority (url_target_parts_v1()) and the fragment are never
-# touched. One pass over the bytes.
+# touched. The span follows RFC 3986: the authority ends at the first "/" or
+# "?", so a raw byte after a ";" inside it (where Google's GetPathParamsQuery
+# would start the path) stays raw, path and query only. One pass over the
+# bytes.
 escape_high_bytes_v1 <- function(bytes) {
   hash <- match(as.raw(0x23), bytes)
   end <- if (is.na(hash)) length(bytes) else hash - 1L
@@ -1099,9 +1102,6 @@ escape_high_bytes_v1 <- function(bytes) {
   from <- end - span + 1L
   code <- as.integer(bytes[from:end])
   high <- code >= 0x80L
-  if (!any(high)) {
-    return(bytes)
-  }
   width <- ifelse(high, 3L, 1L)
   at <- cumsum(width) - width + 1L
   out <- raw(sum(width))
@@ -1156,8 +1156,7 @@ validate_url_steps_v1 <- function(url_steps) {
     return(NULL)
   }
   steps <- engine_url_steps_v1()
-  if (!is.character(url_steps) || anyNA(url_steps) ||
-        !all(url_steps %in% steps)) {
+  if (!is.character(url_steps) || !all(url_steps %in% steps)) {
     robots_abort(
       sprintf(
         "`url_steps` must be NULL or a character vector of %s.",
@@ -1258,8 +1257,11 @@ url_byte_steps_v1 <- function(url, steps) {
 # One matcher URL and one note per row under a custom recipe: the reading
 # steps first (`whatwg_serialize`, then `remove_dot_segments`, each with its
 # own note, the validity note computed on the URL it reads), then the byte
-# steps, each changing step's label, then `notice`. NA and empty URLs pass
-# as they are, with no note.
+# steps, each changing step's label, then `notice`. A URL `whatwg_serialize`
+# cannot parse is passed on as given, and its note says only that step left
+# it so, since later steps may still change it. A clause two steps both
+# write (the "no authority" one) appears once. NA and empty URLs pass as
+# they are, with no note.
 custom_matcher_urls_v1 <- function(url, steps, notice) {
   out <- url
   note <- rep(NA_character_, length(url))
@@ -1267,6 +1269,8 @@ custom_matcher_urls_v1 <- function(url, steps, notice) {
     whatwg <- whatwg_matcher_urls_v1(url)
     out <- whatwg$url
     note <- whatwg$note
+    note[whatwg$failed] <-
+      "not a valid WHATWG URL: whatwg_serialize left it as given"
   }
   for (i in which(!is.na(url) & nzchar(url))) {
     parts <- note[[i]]
@@ -1277,7 +1281,8 @@ custom_matcher_urls_v1 <- function(url, steps, notice) {
     }
     stepped <- url_byte_steps_v1(out[[i]], steps)
     out[[i]] <- stepped$url
-    parts <- unique(c(parts[!is.na(parts)], stepped$changed, notice))
+    parts <- unlist(strsplit(parts[!is.na(parts)], "; ", fixed = TRUE))
+    parts <- unique(c(parts, stepped$changed, notice))
     note[[i]] <- paste(parts, collapse = "; ")
   }
   list(url = out, note = note)
