@@ -1221,7 +1221,7 @@ ea_pairs_of <- function(message) {
 }
 
 # `body` with each line in `fix` added once, after the first rule line it
-# serves.
+# serves; its "added" attribute holds the added lines' numbers.
 ea_add_lines <- function(body, fix) {
   fix <- fix[order(fix$line), , drop = FALSE]
   fix <- fix[!duplicated(fix$fix), , drop = FALSE]
@@ -1230,7 +1230,14 @@ ea_add_lines <- function(body, fix) {
     lines <- append(lines, paste0("Disallow: ", fix$fix[[k]]),
                     after = fix$line[[k]])
   }
-  paste0(paste(lines, collapse = "\n"), "\n")
+  structure(paste0(paste(lines, collapse = "\n"), "\n"),
+            added = fix$line + seq_along(fix$line))
+}
+
+# Lines `line` of a body ea_add_lines() returned, as `body`'s line numbers.
+ea_line_back <- function(line, after) {
+  added <- attr(after, "added")
+  line - vapply(line, function(l) sum(added < l), 0L)
 }
 
 # Whether Google's matcher matches each `url` with any of the patterns
@@ -1302,7 +1309,7 @@ test_that("ROBO-yhkaugan: each line added closes the gap and nothing else", {
       left <- ea_diag(after)
       left <- ea_pairs_of(paste(left$message[left$code == ea_code],
                                 collapse = " "))
-      expect_length(intersect(left$line, fix$line), 0L)
+      expect_length(intersect(ea_line_back(left$line, after), fix$line), 0L)
     }
     # The line an open-Allow sentence names, added, leaves the witness
     # allowed, as the sentence says.
@@ -1333,6 +1340,123 @@ test_that("ROBO-yhkaugan: past the cap, the pattern closes every gap", {
   changed <- attr(bad, "changed")
   expect_true(all(witness %in% changed$url[changed$token == "Foo"]))
   expect_false(ea_code %in% ea_codes(after))
+})
+
+# Review of 1cf24bc: each finding's input, pinned.
+ea_two_crawlers_allow <- paste0("User-agent: %s\nUser-agent: Bar\n",
+                                "Disallow: /x$\nUser-agent: Bar\n",
+                                "Allow: /x?\n")
+
+test_that("ROBO-yhkaugan: an Allow one crawler reads keeps the line", {
+  # Only 'Bar' reads the Allow: the line closes the gap for 'Foo'.
+  d <- ea_diag(sprintf(ea_two_crawlers_allow, "Foo"))
+  expect_identical(
+    d$message[d$code == ea_code],
+    paste0(ea_one_message(3L, "/x"),
+           sub("[.]$", " for 'Bar'.", ea_fix_open("/x?", 5L, "/x?")),
+           ea_note("'Foo' and 'Bar'"))
+  )
+})
+
+test_that("ROBO-yhkaugan: the line an Allow leaves open, on every backend", {
+  skip_on_cran()
+  body <- sprintf(ea_two_crawlers_allow, "Foo")
+  after <- sub("Disallow: /x$\n", "Disallow: /x$\nDisallow: /x?\n", body,
+               fixed = TRUE)
+  witness <- "https://example.com/x?x=1"
+  bad <- rewrite_oracle(
+    body, after, tokens = c("Foo", "Bar"),
+    urls = unique(c(rw_urls(body), rw_urls(after), witness)),
+    expect_change = function(engine, token, url) {
+      token == "Foo" & ea_matches("/x?", url)
+    }
+  )
+  expect_identical(nrow(bad), 0L)
+  changed <- attr(bad, "changed")
+  # 'Foo' gets the witness disallowed on Google, Bing and Yandex; 'Bar'
+  # keeps it allowed on Google's matcher.
+  foo <- changed[changed$token == "Foo" & changed$url == witness, ,
+                 drop = FALSE]
+  expect_setequal(foo$engine, c("google", "bing", "yandex"))
+  expect_true(all(foo$after == "disallow"))
+  expect_identical(
+    robots_evaluate_text_v1(after, witness, "Bar", "google", "google")$
+      results$url_decision, "allow"
+  )
+})
+
+test_that("ROBO-yhkaugan: Google's cut-token merge reads the Allow", {
+  # `Foo/1.0` alone has no Allow; Google merges it with `Foo`, which has.
+  d <- ea_diag("User-agent: Foo/1.0\nDisallow: /x$\nUser-agent: Foo\nAllow: /x?\n")
+  expect_identical(d$message[d$code == ea_code], paste0(
+    ea_one_message(2L, "/x", fix = NA), ea_fix_open("/x?", 4L, "/x?")
+  ))
+  # The merges' deciders differ: the whole-value merge's is named.
+  d <- ea_diag(paste0("User-agent: Foo/1.0\nDisallow: /x$\nAllow: /x?\n",
+                      "User-agent: Foo\nAllow: /x?x\n"))
+  expect_identical(d$message[d$code == ea_code], paste0(
+    ea_one_message(2L, "/x", fix = NA), ea_fix_open("/x?", 3L, "/x?")
+  ))
+})
+
+test_that("ROBO-yhkaugan: a NUL-cut rule's Allow is not read", {
+  d <- ea_diag(c(charToRaw("User-agent: *\nDisallow: /x$"), as.raw(0),
+                 charToRaw("zz\nAllow: /x?\n")))
+  expect_identical(d$message[d$code == ea_code],
+                   paste0(ea_one_message(2L, "/x", fix = NA), ea_nul))
+  # A NUL-cut `?$` rule gives no `?$` words to the pattern sentence.
+  d <- ea_diag(c(charToRaw("User-agent: *\nDisallow: /a?$"), as.raw(0),
+                 charToRaw("zz\nDisallow: /b$\n")))
+  expect_identical(d$message[d$code == ea_code], paste0(ea_list_message(
+    paste0(ea_blocks(2L, "/a?", "x=1"), " and ", ea_blocks(3L, "/b")),
+    ea_fix_pattern
+  ), ea_nul))
+})
+
+test_that("ROBO-yhkaugan: a long line an Allow keeps open is in words", {
+  long <- strrep("ab", 30L)
+  d <- ea_diag(sprintf("User-agent: *\nDisallow: /%s$\nAllow: /%s?\n", long,
+                       long))
+  shown <- paste0("/", substr(long, 1L, 35L), "...")
+  expect_identical(d$message, paste0(
+    ea_one_message(2L, shown, fix = NA),
+    sprintf(paste0(" 'Allow: %s' on line 3 keeps the query open, so the same ",
+                   "pattern with '?' in place of the final '$' would not ",
+                   "block it."), shown)
+  ))
+})
+
+test_that("ROBO-yhkaugan: `?$` on a path of `/` and `*` alone gets no row", {
+  for (value in c("*/*?$", "**/*?$", "*/?$")) {
+    expect_false(ea_code %in% ea_codes(sprintf(ea_one(value), "*")),
+                 label = value)
+  }
+  expect_identical(ea_diag(sprintf(ea_one("/?$"), "*"))$message,
+                   ea_empty_message(2L, "/?"))
+})
+
+test_that("ROBO-yhkaugan: the pattern sentence names the rules kept open", {
+  # Past the cap, the open rule is not listed: its line is named.
+  d <- ea_diag(paste0("User-agent: *\n",
+                      paste0("Disallow: /", letters[1:5], "$\n",
+                             collapse = ""),
+                      "Disallow: /x$\nAllow: /x?\n"))
+  expect_identical(d$message, ea_list_message(paste0(
+    ea_blocks(2L, "/a"), ", ", ea_blocks(3L, "/b"), ", ", ea_blocks(4L, "/c"),
+    ", ", ea_blocks(5L, "/d"), ", ", ea_blocks(6L, "/e"), " and 1 more"
+  ), sub("[.]$", ", except for line 7, where an Allow keeps the query open.",
+         ea_fix_pattern)))
+  # A long rule and an open one: the pattern, but not for the open one.
+  long <- strrep("ab", 30L)
+  d <- ea_diag(sprintf(paste0("User-agent: *\nDisallow: /%s$\n",
+                              "Disallow: /x$\nAllow: /x?\n"), long))
+  expect_identical(d$message, ea_list_message(
+    paste0(ea_blocks(2L, paste0("/", substr(long, 1L, 35L), "...")), " and ",
+           ea_blocks(3L, "/x")),
+    paste0(sub("[.]$", ", except for line 3, where an Allow keeps the query open.",
+               ea_fix_pattern),
+           ea_fix_open("/x?", 4L, "/x?", " for line 3"))
+  ))
 })
 
 # Sets LC_CTYPE and LC_COLLATE to `locale` until `env` exits, or skips.

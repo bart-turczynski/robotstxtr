@@ -1245,8 +1245,10 @@ is led by \code{/} or \code{*}, ends in its only \code{$} and holds no \verb{?},
 one \verb{?}, right before the \code{$} (\verb{/x?$}). A value
 ending in \verb{*$} is left out, since the \code{*} matches every ending, and so is
 one ending in \verb{?$} whose path is \code{/} or nothing followed only by \code{*}
-(\verb{/*?$}, \verb{*?$}, \verb{/**?$}), since the line that closes its gap would block
-every URL with a query on the site (\verb{/*/?$} is read), and so is
+(\verb{/*?$}, \verb{*?$}, \verb{/**?$}), or is led by \code{*} and holds only \code{/} and \code{*}
+(\verb{*/*?$}, \verb{*/?$}), since the line that closes its gap would block
+every URL with a query on the site, or nearly (\verb{/*/?$} and \verb{/?$} are
+read), and so is
 one whose path holds a \code{.} or \code{..} segment, written as is or as \verb{\%2E},
 also one the \verb{?} of \verb{?$} ends (\verb{/a/.?$}),
 since URL normalization would remove it, or a \verb{\%} that starts no
@@ -1293,8 +1295,12 @@ the NUL is unknown, and a row of such rules alone names none. A line is
 named only where Google's matcher, reading the rules of every crawler
 the group names with that line added, disallows the rule's query URL.
 Where an Allow at least as long keeps it allowed (\verb{Allow: /x?} with
-\verb{Disallow: /x$}), the row names that Allow and its line instead and
-says the line would not block the query. A list of rules that all end
+\verb{Disallow: /x$}), the row names that Allow and its line and says the
+line would not block the query: instead of the line, when that holds
+for every crawler the group names, or after it, naming the crawlers it
+holds for, when the line closes the gap for others. Where the row gives
+the pattern, it names the lines of the rules an Allow keeps open as
+left out. A list of rules that all end
 in \verb{?$} says that each blocks only the URL with an empty query. The
 package's tests add each line to the group and check on
 Google's matcher that every query URL the row shows becomes disallowed
