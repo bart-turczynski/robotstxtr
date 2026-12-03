@@ -53,10 +53,10 @@ validation_unsupported <- c(
 #' checks describe the Google-compatible parser; the package's Bing and Yandex
 #' matchers agree on both pattern effects (a pattern not led by `/` or `*`
 #' never matches, and `$` anchors only as the last character). The sitemap
-#' checks are syntax-only: no sitemap is fetched, which is the `sitemapr`
-#' package's job. `body_truncated` and the codes starting `acquisition_` or
-#' `redirect_` come only from [robots_validate_url()]; a `redirect_` row
-#' follows the body's own rows.
+#' checks read the value and its host only: no sitemap is fetched, which is
+#' the `sitemapr` package's job. `body_truncated`, `sitemap_cross_site` and
+#' the codes starting `acquisition_` or `redirect_` come only from
+#' [robots_validate_url()]; a `redirect_` row follows the body's own rows.
 #'
 #' \tabular{lll}{
 #'   \strong{Code} \tab \strong{Severity} \tab \strong{Meaning} \cr
@@ -417,6 +417,27 @@ validation_unsupported <- c(
 #'     A Sitemap value that is not a valid absolute URL. \cr
 #'   \code{unsupported_sitemap_scheme} \tab warning \tab
 #'     A Sitemap scheme other than \code{http}, \code{https} or \code{ftp}. \cr
+#'   \code{sitemap_internal_host} \tab warning \tab
+#'     A valid Sitemap URL whose host is probably an internal one left in
+#'     the file: a single-label host (not an IPv6 literal) or
+#'     \code{localhost} or a name under it, which the public cannot reach,
+#'     or an IPv4 literal of four decimal octets, any address, public ones
+#'     included (its message says only a private or loopback one cannot be
+#'     reached). Read on the host case-folded, its root dot dropped; other
+#'     names of two or more labels, such as under \code{.internal},
+#'     \code{.local} or \code{.lan}, are not flagged. A port alone never
+#'     raises it; the message names an internal host's port. \cr
+#'   \code{sitemap_cross_site} \tab info \tab
+#'     A valid Sitemap URL on another registrable domain than the robots.txt
+#'     URL as requested (the Public Suffix List, as for
+#'     \code{redirect_cross_site}); another host of the same site, the scheme
+#'     and the port are not compared. A host under no listed suffix is
+#'     compared whole, as redirects are (\code{www.shop.example} is another
+#'     site than \code{shop.example}). Hosting a sitemap elsewhere is
+#'     allowed, but Google documents that a robots.txt reference lets it
+#'     list only the referring site's URLs. Only from
+#'     [robots_validate_url()]: supplied text has no robots.txt URL. Not on a
+#'     line that has \code{sitemap_internal_host}. \cr
 #'   \code{wildcard_disallows_not_inherited} \tab warning or info \tab
 #'     A named User-agent group lacks \code{User-agent: *} Disallows that
 #'     block a path its own rules allow, so its crawlers may crawl it: the
@@ -1596,7 +1617,10 @@ validate_supplied_text <- function(robots_txt, source_id, budget = NULL) {
 #'
 #' Each validated body is also read for the info codes
 #' [robots_validate_text()] describes; their rows come before the redirect and
-#' `Content-Type` rows.
+#' `Content-Type` rows. One of them needs the robots.txt URL, so only this
+#' function reports it: `sitemap_cross_site`, a Sitemap URL on another
+#' registrable domain than the robots.txt URL as requested, before any
+#' redirect (a destination body is compared with its own robots.txt URL).
 #'
 #' @inheritParams robots_fetch
 #'
@@ -2062,12 +2086,14 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     groups
   )
   # The finding of each non-empty Sitemap value, by row of `parsed`: one URL
-  # parse for the document, not one per line (ROBO-qjynmmzw).
+  # parse for the document, not one per line (ROBO-qjynmmzw). Its host is
+  # compared with the robots.txt URL as requested, before any redirect
+  # (ROBO-xhoqzawz); supplied text has none.
   sitemap_found <- vector("list", nrow(parsed))
   is_sitemap <- which(parsed$has_directive & parsed$type == "sitemap" &
                         nzchar(parsed$value))
   sitemap_found[is_sitemap] <- sitemap_value_diagnostics(
-    parsed$value[is_sitemap]
+    parsed$value[is_sitemap], robots_url
   )
   unsupported <- logical(nrow(parsed))
   advisory_count <- 0L
@@ -2336,7 +2362,10 @@ validate_document_bytes <- function(bytes, source_id, source_type,
             identical(found$code, "rule_missing_leading_slash")) {
         message <- full_url
       }
-      add_diagnostic(line, "warning", found$code, type, message)
+      # A value finding is a warning unless it says otherwise, as the
+      # sitemap_cross_site note does (ROBO-xhoqzawz).
+      severity <- if (is.null(found$severity)) "warning" else found$severity
+      add_diagnostic(line, severity, found$code, type, message)
     }
     # Google upper-cases a rule's escapes but never the URL's, so a
     # lower-case one misses the path written (ROBO-kormmfyg). The parser's
@@ -11678,12 +11707,14 @@ sitemap_invalid_url <- function() {
   )
 }
 
-# A syntax-only check of a Sitemap value: an absolute http, https or ftp URL
-# with a host. Whether the sitemap exists is not checked (that is sitemapr's
-# job). Returns at most one finding, or NULL. One value, one rurl call: the
-# validator checks a document's values with sitemap_value_diagnostics(), and
-# this is its fallback and the tests' oracle (ROBO-qjynmmzw).
-sitemap_value_diagnostic <- function(value) {
+# A check of a Sitemap value: an absolute http, https or ftp URL with a host,
+# then that host's form and site (sitemap_host_findings()). Whether the
+# sitemap exists is not checked (that is sitemapr's job). Returns at most one
+# finding, or NULL; a finding may carry a `severity`, else it is a warning.
+# One value, one rurl call: the validator checks a document's values with
+# sitemap_value_diagnostics(), and this is its fallback and the tests' oracle
+# (ROBO-qjynmmzw). `robots` is sitemap_robots_site() of the robots.txt URL.
+sitemap_value_diagnostic <- function(value, robots = NULL) {
   pre <- sitemap_value_precheck(value)
   if (is.null(pre$scheme)) {
     return(pre$found)
@@ -11692,7 +11723,11 @@ sitemap_value_diagnostic <- function(value) {
     rurl::safe_parse_url(value, host_encoding = "idna"),
     error = function(e) NULL
   )
-  sitemap_parse_verdict(pre$scheme, parsed$scheme, parsed$host)
+  found <- sitemap_parse_verdict(pre$scheme, parsed$scheme, parsed$host)
+  if (!is.null(found)) {
+    return(found)
+  }
+  sitemap_host_findings(value, parsed$host, parsed$port, robots)[[1L]]
 }
 
 # The Sitemap findings of a document's non-empty values, as a list parallel
@@ -11700,18 +11735,21 @@ sitemap_value_diagnostic <- function(value) {
 # the values that pass them go to rurl in one call, deduplicated, and each
 # value reads its own parse back by match(). A value rurl throws on would
 # fail the whole call, so on an error every value takes the scalar path,
-# where an error invalidates only its own value (ROBO-qjynmmzw).
-sitemap_value_diagnostics <- function(values) {
+# where an error invalidates only its own value (ROBO-qjynmmzw). The host
+# checks read the hosts this call returned (ROBO-wcsehuey, ROBO-xhoqzawz).
+sitemap_value_diagnostics <- function(values, robots_url = NA_character_) {
   pre <- lapply(values, sitemap_value_precheck)
   out <- lapply(pre, `[[`, "found")
   parse <- which(!vapply(pre, function(p) is.null(p$scheme), logical(1L)))
   if (length(parse) == 0L) {
     return(out)
   }
+  robots <- sitemap_robots_site(robots_url)
   uniq <- unique(values[parse])
   cols <- tryCatch(sitemap_parse_batch(uniq), error = function(e) NULL)
   if (is.null(cols)) {
-    out[parse] <- lapply(values[parse], sitemap_value_diagnostic)
+    out[parse] <- lapply(values[parse], sitemap_value_diagnostic,
+                         robots = robots)
     return(out)
   }
   at <- match(values[parse], uniq)
@@ -11719,14 +11757,147 @@ sitemap_value_diagnostics <- function(values) {
     sitemap_parse_verdict(pre[[parse[[j]]]]$scheme, cols$scheme[at[[j]]],
                           cols$host[at[[j]]])
   })
+  valid <- parse[vapply(out[parse], is.null, logical(1L))]
+  if (length(valid) > 0L) {
+    rows <- at[match(valid, parse)]
+    out[valid] <- sitemap_host_findings(values[valid], cols$host[rows],
+                                        cols$port[rows], robots)
+  }
   out
 }
 
-# One rurl call over distinct Sitemap values: the scheme and host of each,
-# NA where rurl rejects it (the scalar call's NULL).
+# One rurl call over distinct Sitemap values: the scheme, host and port of
+# each, NA where rurl rejects it (the scalar call's NULL).
 sitemap_parse_batch <- function(values) {
   parsed <- rurl::safe_parse_urls(values, host_encoding = "idna")
-  list(scheme = parsed$scheme, host = parsed$host)
+  list(scheme = parsed$scheme, host = parsed$host, port = parsed$port)
+}
+
+# The robots.txt URL's folded host, or NULL when no URL is known (supplied
+# text) or it has no host. Its site key is read with the Sitemap hosts'.
+sitemap_robots_site <- function(robots_url) {
+  parts <- redirect_url_parts(robots_url)
+  if (is.null(parts)) {
+    return(NULL)
+  }
+  list(host = parts$host)
+}
+
+# The host findings of Sitemap values that parsed to a host, as a list
+# parallel to `values` (a finding or NULL each), from the host and port the
+# URL parse already returned. Each host is folded as redirect_url_parts()
+# folds it (sitemap_folded_hosts()), then:
+# - an internal form (sitemap_internal_host_form()) is
+#   `sitemap_internal_host`, a warning (ROBO-wcsehuey);
+# - otherwise, when the robots.txt URL is known, a host on another
+#   registrable domain than it (redirect_site_keys(), one rurl call with the
+#   robots.txt host) is `sitemap_cross_site`, info (ROBO-xhoqzawz). Scheme
+#   and port are not compared.
+# A line gets at most one of them: the internal host wins.
+sitemap_host_findings <- function(values, hosts, ports, robots) {
+  folded <- sitemap_folded_hosts(values, hosts)
+  form <- sitemap_internal_host_form(folded)
+  sites <- rep(NA_character_, length(folded))
+  robots_site <- NA_character_
+  public <- which(!is.na(folded) & is.na(form))
+  if (!is.null(robots) && length(public) > 0L) {
+    keys <- redirect_site_keys(c(robots$host, folded[public]))
+    robots_site <- keys[[1L]]
+    sites[public] <- keys[-1L]
+  }
+  lapply(seq_along(folded), function(k) {
+    if (!is.na(form[[k]])) {
+      sitemap_internal_host_finding(folded[[k]], ports[[k]], form[[k]])
+    } else if (!is.na(sites[[k]]) && !identical(sites[[k]], robots_site)) {
+      sitemap_cross_site_finding(folded[[k]], robots$host)
+    }
+  })
+}
+
+# Each Sitemap value's host as redirect_url_parts() folds it
+# (robots_host_fold(), root dot dropped), or NA. robots_host_fold() parses
+# its URL again when a `%` or non-ASCII byte could change the host; only one
+# in the host part as written can, so a value with neither there is
+# lower-cased as is, and the rest are folded once per distinct value
+# (ROBO-xhoqzawz). A value whose host part this does not find is folded.
+sitemap_folded_hosts <- function(values, hosts) {
+  out <- rep(NA_character_, length(values))
+  ok <- !is.na(hosts) & nzchar(hosts)
+  out[ok] <- ascii_lower(hosts[ok])
+  authority <- sub("^[A-Za-z][A-Za-z0-9+.-]*:[/\\\\]*([^/\\\\?#]*).*$", "\\1",
+                   values, useBytes = TRUE)
+  fold <- which(ok & grepl("[^\\x01-\\x7F]|%", authority, perl = TRUE,
+                           useBytes = TRUE))
+  if (length(fold) > 0L) {
+    uniq <- !duplicated(values[fold])
+    once <- vapply(fold[uniq], function(k) {
+      robots_host_fold(values[[k]], hosts[[k]])
+    }, character(1L))
+    out[fold] <- once[match(values[fold], values[fold][uniq])]
+  }
+  out <- sub("\\.$", "", out)
+  out[!is.na(out) & !nzchar(out)] <- NA_character_
+  out
+}
+
+# The internal form of each folded host, or NA (ROBO-wcsehuey):
+# - "localhost": `localhost` or a name under it (RFC 6761 section 6.3
+#   reserves the whole tree);
+# - "ipv4": four dot-separated decimal octets of 0 to 255, any address;
+# - "single_label": no `.`, and not a bracketed IPv6 literal (`[::1]`).
+# Any other name of two or more labels, such as one under `.internal`,
+# `.local` or `.lan`, and IPv6 literals, are not read as internal.
+sitemap_internal_host_form <- function(hosts) {
+  out <- rep(NA_character_, length(hosts))
+  ok <- !is.na(hosts) & !startsWith(hosts, "[")
+  octet <- "([0-9]{1,3})"
+  octets <- regmatches(hosts, regexec(
+    paste0("^", paste(rep(octet, 4L), collapse = "\\."), "$"), hosts
+  ))
+  ipv4 <- vapply(octets, function(m) {
+    length(m) == 5L && all(as.integer(m[-1L]) <= 255L)
+  }, logical(1L))
+  out[ok & !grepl(".", hosts, fixed = TRUE)] <- "single_label"
+  out[ok & ipv4] <- "ipv4"
+  out[ok & (hosts == "localhost" | endsWith(hosts, ".localhost"))] <-
+    "localhost"
+  out
+}
+
+sitemap_internal_host_finding <- function(host, port, form) {
+  # An IPv4 literal may be a public address, so its message claims no
+  # reachability for it, only for the private and loopback ones.
+  internal <- "it is probably an internal URL left in the file."
+  shown <- switch(form,
+    localhost = paste("is a `localhost` name, which the public cannot reach;",
+                      internal),
+    ipv4 = paste("is an IP address, not a host name; if it is a private or",
+                 "loopback address, crawlers cannot reach it and", internal),
+    paste("is a single-label host, which the public cannot reach;", internal)
+  )
+  at <- if (is.na(port)) "" else sprintf(" on port %s", port)
+  list(
+    code = "sitemap_internal_host",
+    message = sprintf("Sitemap URL host '%s'%s %s", host, at, shown)
+  )
+}
+
+sitemap_cross_site_finding <- function(host, robots_host) {
+  list(
+    code = "sitemap_cross_site",
+    severity = "info",
+    message = sprintf(
+      paste0(
+        "Sitemap URL host '%s' is on another site than this robots.txt's ",
+        "host '%s'. Hosting a sitemap there is allowed, but Google documents ",
+        "that a robots.txt reference lets a sitemap list only the referring ",
+        "site's URLs (\"Build and submit a sitemap\", cross-submission with ",
+        "robots.txt). Check the line is intended, not left from a staging or ",
+        "copied site."
+      ),
+      host, robots_host
+    )
+  )
 }
 
 # A parsed Sitemap value is valid when rurl read the same scheme and a host.
@@ -13153,6 +13324,22 @@ redirect_site_key <- function(host) {
     return(host)
   }
   ascii_lower(domain)
+}
+
+# redirect_site_key() of each host, from one rurl::get_domain() call over the
+# distinct hosts, not one per host (ROBO-xhoqzawz). When that call throws,
+# each distinct host is read on its own, so one bad host keys only itself.
+redirect_site_keys <- function(hosts) {
+  uniq <- unique(hosts)
+  domains <- tryCatch(rurl::get_domain(uniq), error = function(e) NULL)
+  if (is.null(domains)) {
+    keys <- vapply(uniq, redirect_site_key, character(1L), USE.NAMES = FALSE)
+  } else {
+    whole <- is.na(domains) | !nzchar(domains)
+    keys <- ascii_lower(domains)
+    keys[whole] <- uniq[whole]
+  }
+  keys[match(hosts, uniq)]
 }
 
 # Appends one diagnostic row to a validated document and recounts its row.
