@@ -775,8 +775,13 @@ ei_bare_raw <- function(x) {
   is.raw(x) && is.null(attributes(x))
 }
 
+# A sha256 digest as import-cc.R names a body: 64 lowercase hex digits.
+EI_DIGEST_RE <- "^[0-9a-f]{64}$"
+
 # Bodies of the snapshot directories, by digest: the body bytes and the
-# truncation flag of each robots.rds that holds them (one per snapshot).
+# truncation flag of each robots.rds that holds them (one per snapshot). A
+# subdirectory not named by a digest is listed as an unread body, and nothing
+# under it is read.
 ei_snapshot_bodies <- function(snapshots, digests) {
   dirs <- unlist(lapply(snapshots, list.dirs, full.names = FALSE,
                         recursive = FALSE))
@@ -784,6 +789,9 @@ ei_snapshot_bodies <- function(snapshots, digests) {
   stats::setNames(lapply(digests, function(sha) {
     body <- NULL
     flags <- logical()
+    if (!grepl(EI_DIGEST_RE, sha)) {
+      return(list(body = body, flags = flags))
+    }
     for (s in snapshots) {
       path <- file.path(s, sha, "robots.rds")
       if (!file.exists(path)) {
@@ -812,6 +820,13 @@ ei_read_snapshot <- function(snapshots) {
   }
   occ <- ei_read_occurrences(file.path(snapshots[[1L]], "occurrences.csv"))
   shas <- occ$sha256[!is.na(occ$sha256)]
+  # A sha256 names a directory to read: anything but a digest is refused, so
+  # no path outside the snapshot is ever read.
+  bad <- shas[!grepl(EI_DIGEST_RE, shas)]
+  if (length(bad)) {
+    harness_refuse(paste0("occurrences.csv holds a sha256 that is not a ",
+                          "digest: ", bad[[1L]]))
+  }
   list(occurrences = occ, bodies = ei_snapshot_bodies(snapshots, shas))
 }
 
@@ -834,7 +849,12 @@ ei_read_source <- function(source, bodies_path) {
     occ$scope <- as.character(src$host)
   }
   occ <- ei_occ_frame(occ)
-  shas <- sort(unique(occ$sha256[!is.na(occ$sha256)]), method = "radix")
+  # A body no source-list row names is listed too, with no occurrence, as
+  # snapshot mode lists a body directory that occurrences.csv lacks.
+  named <- names(raw_bodies)
+  named <- named[!is.na(named) & nzchar(named)]
+  shas <- sort(unique(c(occ$sha256[!is.na(occ$sha256)], named)),
+               method = "radix")
   bodies <- stats::setNames(lapply(shas, function(sha) {
     b <- raw_bodies[[sha]]
     list(body = if (ei_bare_raw(b)) b, flags = logical())
@@ -976,6 +996,25 @@ ei_parse_args <- function(args) {
   opts
 }
 
+# `path` made absolute, with its `.` and `..` segments removed lexically: a
+# `..` in a tail that does not exist yet would otherwise hide where the path
+# lands from the refusals below.
+ei_lexical <- function(path) {
+  p <- path.expand(path)
+  if (!startsWith(p, "/")) {
+    p <- file.path(getwd(), p)
+  }
+  keep <- character()
+  for (part in strsplit(p, "/", fixed = TRUE)[[1L]]) {
+    if (part == "..") {
+      keep <- keep[-length(keep)]
+    } else if (!part %in% c("", ".")) {
+      keep <- c(keep, part)
+    }
+  }
+  paste0("/", paste(keep, collapse = "/"))
+}
+
 # A path made absolute with its existing part resolved and its missing tail
 # kept as written, as import-cc.R's cc_resolved() does: the output does not
 # exist yet.
@@ -1015,11 +1054,33 @@ ei_check_out <- function(out, inputs) {
   }
 }
 
-# CSV copies drop the raw list columns; inventory.rds keeps them.
-ei_write <- function(out, inv) {
+# Creates --out, then checks its real path again, as harness.R's
+# create_run_dir() and import-cc.R's cc_create_outputs() do (ROBO-eppzsfql):
+# on a refusal, every directory just created is removed.
+ei_create_out <- function(out, inputs) {
+  top <- out
+  while (!file.exists(dirname(top)) && !identical(dirname(top), top)) {
+    top <- dirname(top)
+  }
   if (!suppressWarnings(dir.create(out, recursive = TRUE, mode = "0700"))) {
     harness_refuse(paste0("could not create the output directory: ", out))
   }
+  real <- normalizePath(out, winslash = "/", mustWork = TRUE)
+  root <- git_work_tree_root(real)
+  inside <- inputs[vapply(inputs, function(d) ei_inside(real, d), logical(1))]
+  if (!is.null(root) || length(inside)) {
+    unlink(top, recursive = TRUE)
+    harness_refuse(if (is.null(root)) {
+      paste0("output directory resolved into an input: ", inside[[1L]])
+    } else {
+      paste0("output directory resolved into the git work tree ", root)
+    })
+  }
+}
+
+# CSV copies drop the raw list columns; inventory.rds keeps them.
+ei_write <- function(out, inv, inputs = character()) {
+  ei_create_out(out, inputs)
   saveRDS(inv, file.path(out, "inventory.rds"))
   for (name in names(inv)) {
     tbl <- inv[[name]]
@@ -1031,6 +1092,7 @@ ei_write <- function(out, inv) {
 
 ei_main <- function(args) {
   opts <- ei_parse_args(args)
+  opts$out <- ei_lexical(opts$out)
   inputs <- if (length(opts$snapshots)) {
     opts$snapshots
   } else {
@@ -1043,7 +1105,7 @@ ei_main <- function(args) {
     ei_read_source(opts$source, opts$bodies)
   }
   inv <- ei_inventory(input)
-  ei_write(opts$out, inv)
+  ei_write(opts$out, inv, inputs)
   # Nothing is skipped silently: bodies whose bytes were not read and
   # occurrences with no sha256 (which name no body) are counted.
   message(sprintf(

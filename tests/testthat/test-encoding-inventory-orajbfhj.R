@@ -506,10 +506,145 @@ test_that("the command line writes private tables and refuses a git tree", {
   expect_identical(cand$value_hex[[1L]], "2f636166c3a9")
   expect_error(e$ei_main(c("--snapshot", snap$out, "--out", out)),
                "already exists", class = "corpus_harness_refusal")
-  inside <- file.path(testthat::test_path(), "never-written")
+  # A fake work tree in the temporary directory, as the jcyhdqbw tests build.
+  repo <- file.path(d, "repo")
+  dir.create(file.path(repo, ".git"), recursive = TRUE)
+  inside <- file.path(repo, "never-written")
   expect_error(e$ei_main(c("--snapshot", snap$out, "--out", inside)),
                "git work tree", class = "corpus_harness_refusal")
   expect_false(file.exists(inside))
+})
+
+# ROBO-eppzsfql: a `..` in the tail of --out that does not exist yet must not
+# carry it past a refusal.
+test_that("a .. in a missing --out tail is resolved before the refusals", {
+  env <- ei_load()
+  e <- env$inventory
+  d <- ei_tmp_dir()
+  snap <- ei_snapshot(env, d, list(
+    ei_row("a.example", "20220101000000", "robots/a.example/1.txt", PAIR_BODY)
+  ))
+  repo <- file.path(d, "repo")
+  dir.create(file.path(repo, ".git"), recursive = TRUE)
+  into_repo <- file.path(d, "missing2", "..", "repo", "inv")
+  expect_error(e$ei_main(c("--snapshot", snap$out, "--out", into_repo)),
+               "git work tree", class = "corpus_harness_refusal")
+  expect_false(file.exists(file.path(repo, "inv")))
+  expect_false(file.exists(file.path(d, "missing2")))
+  into_snap <- file.path(d, "missing1", "..", "snap", "out")
+  expect_error(e$ei_main(c("--snapshot", snap$out, "--out", into_snap)),
+               "inside an input", class = "corpus_harness_refusal")
+  expect_false(file.exists(file.path(snap$out, "out")))
+  expect_false(file.exists(file.path(d, "missing1")))
+  # A `..` that stays outside every refusal still writes, where it points.
+  ok <- file.path(d, "missing3", "..", "inv")
+  suppressMessages(e$ei_main(c("--snapshot", snap$out, "--out", ok)))
+  expect_true(file.exists(file.path(d, "inv", "inventory.rds")))
+  expect_false(file.exists(file.path(d, "missing3")))
+})
+
+test_that("the created --out is checked again on its real path", {
+  env <- ei_load()
+  e <- env$inventory
+  d <- ei_tmp_dir()
+  repo <- file.path(d, "repo")
+  dir.create(file.path(repo, ".git"), recursive = TRUE)
+  expect_error(e$ei_write(file.path(repo, "a", "inv"), list()),
+               "resolved into the git work tree",
+               class = "corpus_harness_refusal")
+  expect_identical(list.files(repo, all.files = TRUE, no.. = TRUE), ".git")
+  snap <- file.path(d, "snap")
+  dir.create(snap)
+  expect_error(e$ei_write(file.path(snap, "a", "inv"), list(), snap),
+               "resolved into an input", class = "corpus_harness_refusal")
+  expect_identical(list.files(snap), character())
+})
+
+test_that("a snapshot without occurrences.csv is refused", {
+  env <- ei_load()
+  e <- env$inventory
+  d <- ei_tmp_dir()
+  snap <- file.path(d, "snap")
+  dir.create(snap)
+  expect_error(e$ei_main(c("--snapshot", snap, "--out", file.path(d, "o"))),
+               "no occurrences.csv in", class = "corpus_harness_refusal")
+  expect_false(file.exists(file.path(d, "o")))
+})
+
+test_that("--out under the --source or the --bodies directory is refused", {
+  env <- ei_load()
+  e <- env$inventory
+  d <- ei_tmp_dir()
+  sha <- ei_sha(PAIR_BODY)
+  src <- file.path(d, "src")
+  bod <- file.path(d, "bod")
+  dir.create(src)
+  dir.create(bod)
+  saveRDS(data.frame(sha256 = sha), file.path(src, "s.rds"))
+  saveRDS(stats::setNames(list(PAIR_BODY), sha), file.path(bod, "b.rds"))
+  args <- c("--source", file.path(src, "s.rds"), "--bodies",
+            file.path(bod, "b.rds"), "--out")
+  for (dir in c(src, bod)) {
+    out <- file.path(dir, "inv")
+    expect_error(e$ei_main(c(args, out)), "inside an input",
+                 class = "corpus_harness_refusal")
+    expect_false(file.exists(out))
+  }
+})
+
+test_that("a body the source list does not name is listed, as in a snapshot", {
+  env <- ei_load()
+  e <- env$inventory
+  d <- ei_tmp_dir()
+  a <- ei_bytes("User-agent: *\nDisallow: /a\nDisallow: /%61\n")
+  b <- ei_bytes("User-agent: *\nDisallow: /b\nDisallow: /%62\n")
+  inp <- file.path(d, "in")
+  dir.create(inp)
+  saveRDS(data.frame(sha256 = ei_sha(a), host = "a.example"),
+          file.path(inp, "s.rds"))
+  saveRDS(stats::setNames(list(a, b), c(ei_sha(a), ei_sha(b))),
+          file.path(inp, "b.rds"))
+  expect_message(
+    inv <- e$ei_main(c("--source", file.path(inp, "s.rds"), "--bodies",
+                       file.path(inp, "b.rds"), "--out",
+                       file.path(d, "out"))),
+    "^2 bodies \\(0 unread\\)"
+  )
+  orphan <- inv$bodies[inv$bodies$sha256 == ei_sha(b), ]
+  expect_identical(nrow(orphan), 1L)
+  expect_true(orphan$read)
+  expect_identical(orphan$occurrences, 0L)
+  expect_identical(orphan$state, "unknown")
+  expect_identical(inv$candidates$scope[inv$candidates$sha256 == ei_sha(b)],
+                   c(NA_character_, NA_character_))
+})
+
+test_that("a snapshot sha256 or directory not a digest is never read", {
+  env <- ei_load()
+  e <- env$inventory
+  d <- ei_tmp_dir()
+  sha <- ei_sha(PAIR_BODY)
+  rec <- list(fetch_outcome = "ok", body = PAIR_BODY, body_truncated = FALSE)
+  # A sha256 that names a path outside the snapshot is refused.
+  outside <- file.path(d, "x")
+  dir.create(outside)
+  saveRDS(rec, file.path(outside, "robots.rds"))
+  bad <- ei_handmade(file.path(d, "bad"), stats::setNames(list(rec), sha),
+                     data.frame(seq = 1:2, sha256 = c(sha, "../x"),
+                                stringsAsFactors = FALSE))
+  expect_error(e$ei_read_snapshot(bad), "not a digest: \\.\\./x",
+               class = "corpus_harness_refusal")
+  # A stray subdirectory is listed as an unread body; its robots.rds is not
+  # read.
+  stray <- ei_handmade(file.path(d, "stray"),
+                       stats::setNames(list(rec, rec), c(sha, "notes")),
+                       data.frame(seq = 1L, sha256 = sha,
+                                  stringsAsFactors = FALSE))
+  inv <- e$ei_inventory(e$ei_read_snapshot(stray))
+  read <- stats::setNames(inv$bodies$read, inv$bodies$sha256)
+  expect_identical(read[c(sha, "notes")],
+                   stats::setNames(c(TRUE, FALSE), c(sha, "notes")))
+  expect_identical(unique(inv$candidates$sha256), sha)
 })
 
 test_that("occurrences are ordered by scope, then capture time", {

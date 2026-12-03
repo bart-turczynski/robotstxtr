@@ -295,11 +295,17 @@ Rscript dev/corpus/encoding-inventory.R --source <source-list.rds> \
 Under `--out`, which must not exist and must lie outside any git work tree
 and outside every input (a `--snapshot`, or the directory of `--source` or
 `--bodies`), in directory mode 0700: `inventory.rds` (the four tables, raw
-columns included) and a CSV of each table without its list columns. A
-`--snapshot` that is not a directory is refused. Nothing is skipped
-silently: the run message counts the bodies whose bytes were not read (a
-digest with no body, or a body that is not a bare raw vector) and the
-occurrences dropped for an empty `sha256`.
+columns included) and a CSV of each table without its list columns. The
+`.` and `..` segments of `--out` are removed before these checks, and the
+created directory is checked again on its real path; a refusal then removes
+what was created. A `--snapshot` that is not a directory, or that has no
+`occurrences.csv`, is refused, and so is an `occurrences.csv` `sha256` that
+is not 64 lowercase hex digits. Nothing is skipped silently: every body is
+listed, including one no occurrence names (a snapshot directory, or a
+`bodies.rds` entry missing from the source list), and the run message counts
+the bodies whose bytes were not read (a digest with no body, a body that is
+not a bare raw vector, or a snapshot subdirectory not named by a digest,
+which is never read) and the occurrences dropped for an empty `sha256`.
 
 - `bodies`: one row per digest: whether its bytes were read, its
   `rds_truncated` flags, its capture `state`, whether it starts with a UTF-8
