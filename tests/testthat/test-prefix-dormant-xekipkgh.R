@@ -191,3 +191,60 @@ test_that("a group naming no crawler states no effect", {
   body <- "User-agent: ExampleBotAllow: /\nDisallowAITraining: /x\n"
   xe_expect_row(xe_rows(body), 2L, xe_message())
 })
+
+test_that("a line past Google's 512,000 bytes is not said to apply", {
+  # Google reads only the first 512,000 bytes, so line 5203 is unread.
+  body <- xe_lines("User-agent: Other",
+                   rep(paste0("#", strrep("x", 98L)), 5200L),
+                   "User-agent: ExampleBot", "DisallowAITraining: /")
+  expect_gt(nchar(body, "bytes"), 512000L)
+  xe_expect_row(xe_rows(body), 5203L, xe_message(paste0(
+    "The file is over 512,000 bytes, past what Google reads, so what the ",
+    "line does on Google is not stated."
+  )))
+  r <- xe_google(body)
+  expect_identical(r$url_decision, "allow")
+  expect_identical(r$matched_line, NA_integer_)
+})
+
+test_that("a repeat of several earlier Disallows names them in general", {
+  body <- xe_lines("User-agent: ExampleBot", "Disallow: /", "Disallow: /",
+                   "DisallowAITraining: /")
+  xe_expect_row(xe_rows(body), 4L, xe_message(paste0(
+    "It has no effect now: line 2 already has the same Disallow for these ",
+    "crawlers; without line 2 and any other identical one it would block."
+  )))
+  # Without line 2, line 3 still blocks.
+  gone <- xe_lines("User-agent: ExampleBot", "Disallow: /",
+                   "DisallowAITraining: /")
+  expect_identical(xe_google(gone)$matched_line, 2L)
+})
+
+test_that("a tied line an earlier Disallow repeats names no removal", {
+  body <- xe_lines("User-agent: ExampleBot", "Disallow: /",
+                   "DisallowAITraining: /", "Allow: /")
+  xe_expect_row(xe_rows(body), 3L, xe_message(paste0(
+    "It has no effect now: the Allow on line 4 has the identical pattern ",
+    "and Allow wins ties."
+  )))
+  expect_identical(xe_rows(body, "disallow_tied_by_allow")$line, c(2L, 3L))
+  # Without the Allow, Google matches line 2, not line 3.
+  gone <- xe_lines("User-agent: ExampleBot", "Disallow: /",
+                   "DisallowAITraining: /")
+  expect_identical(xe_google(gone)$matched_line, 2L)
+})
+
+test_that("an applied line on a cut body says the rest was not read", {
+  # The cut drops `Allow: /`, which would tie the line.
+  body <- charToRaw(xe_lines("User-agent: *", "DisallowAITraining: /",
+                             "Allow: /"))
+  n <- length(body) - 9L
+  x <- validate_document_bytes(body[seq_len(n)], "s", "supplied",
+                               max_bytes = n, body_truncated = TRUE)
+  d <- x$diagnostics[x$diagnostics$code == "accepted_directive_prefix", ,
+                     drop = FALSE]
+  xe_expect_row(d, 2L, xe_message(paste(
+    xe_applied("/", "`*`"),
+    "The body was cut, and lines past the cut were not read."
+  )))
+})

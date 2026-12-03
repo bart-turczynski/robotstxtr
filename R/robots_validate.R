@@ -2158,8 +2158,10 @@ validate_document_bytes <- function(bytes, source_id, source_type,
                                   "user_agent_joined_across_directive"]
             )
           }
-          state <- prefix_rule_state_sentence(line, i, prefix_states,
-                                              near_neighbors)
+          state <- prefix_rule_state_sentence(
+            line, i, prefix_states, near_neighbors, body_truncated,
+            stored_size > 512000L
+          )
         }
         add_diagnostic(
           line, "warning", "accepted_directive_prefix", action,
@@ -12129,8 +12131,10 @@ validation_prefix_key_message <- function(key, type, note = NULL,
 # (ROBO-dbvmxcfw). `rule_at` indexes `groups$rules` (0 for a line holding no
 # rule of a group); `tied_allow` is the Allow line a tie names (NA for
 # none) and `tied_more` whether the file holds another Allow of the same
-# value; `dup_first` is the line a duplicate names (NA for none) and
-# `dup_cut` whether it is a repeat only through Google's cut (ROBO-qwfoyouo).
+# value; `dup_first` is the line a duplicate names (NA for none),
+# `dup_more` whether more than one earlier Disallow in the file has the same
+# value, and `dup_cut` whether it is a repeat only through Google's cut
+# (ROBO-qwfoyouo).
 prefix_rule_states <- function(groups, tied, duplicates, n_lines) {
   rules <- groups$rules
   rule_at <- integer(n_lines)
@@ -12148,10 +12152,22 @@ prefix_rule_states <- function(groups, tied, duplicates, n_lines) {
   ] > 1L
   dup_first <- rep(NA_integer_, n_lines)
   dup_first[duplicates$line] <- duplicates$first
+  # Each Disallow's place among the file's Disallows of its value, in one
+  # pass: the rules are in line order.
+  disallow <- which(rules$type == "disallow")
+  place <- integer(nrow(rules))
+  if (length(disallow) > 0L) {
+    by_value <- split(disallow, match(rules$value[disallow],
+                                      unique(rules$value[disallow])))
+    place[unlist(by_value)] <- unlist(lapply(by_value, seq_along))
+  }
+  dup_more <- logical(n_lines)
+  dup_more[duplicates$line] <- place[rule_at[duplicates$line]] > 2L
   dup_cut <- logical(n_lines)
   dup_cut[duplicates$line] <- duplicates$cut_only
   list(rules = rules, rule_at = rule_at, tied_allow = tied_allow,
-       tied_more = tied_more, dup_first = dup_first, dup_cut = dup_cut)
+       tied_more = tied_more, dup_first = dup_first, dup_more = dup_more,
+       dup_cut = dup_cut)
 }
 
 # The sentence a Disallow-type prefix key's row adds (ROBO-xekipkgh): what
@@ -12162,16 +12178,24 @@ prefix_rule_states <- function(groups, tied, duplicates, n_lines) {
 # first sentence already says Google reads it as a Disallow rule.
 # - An empty value blocks nothing; a value not led by `/` or `*` never
 #   matches.
+# - In a body over 512,000 bytes (`big`), past what Google reads, the line
+#   or the one that ties or repeats it may be unread, so what it does on
+#   Google is not stated, as near_miss_sentence() leaves it out.
 # - Tied by an identical Allow (disallow_tied_by_allow): dormant until that
 #   Allow goes. tied_disallow_diagnostics() names the smallest Allow line,
-#   so another identical Allow is named in general terms.
+#   so another identical Allow is named in general terms. A line an earlier
+#   identical Disallow also repeats stays dormant without the Allow, so
+#   then no removal is named.
 # - Repeated by an earlier identical Disallow (duplicate_rule): dormant
-#   until that line goes.
+#   until that line goes, and any other earlier identical one (`dup_more`).
 # - Otherwise Google applies it to the crawlers its group names, as
 #   near_miss_sentence() names them (each once in any case, five, then a
-#   count, backticks escaped, long names cut). Only Google's reading is
-#   stated: no AI reader is named.
+#   count, backticks escaped, long names cut). On a body cut at max_bytes
+#   (`truncated`) a line past the cut may tie it, so the sentence says the
+#   rest was not read. Only Google's reading is stated: no AI reader is
+#   named.
 prefix_rule_state_sentence <- function(line, i, states, neighbors,
+                                       truncated = FALSE, big = FALSE,
                                        cap = 5L) {
   k <- if (line <= length(states$rule_at)) states$rule_at[[line]] else 0L
   if (k == 0L) {
@@ -12185,26 +12209,38 @@ prefix_rule_state_sentence <- function(line, i, states, neighbors,
     return(paste("Its value does not start with `/` or `*`, so it matches",
                  "no path."))
   }
-  allow <- states$tied_allow[[line]]
-  if (!is.na(allow)) {
-    return(sprintf(paste0(
-      "It has no effect now: the Allow on line %d has the identical ",
-      "pattern and Allow wins ties; removing %s would make it block."
-    ), allow, if (states$tied_more[[line]]) {
-      "that Allow and any other identical one"
-    } else {
-      "that Allow"
-    }))
+  if (big) {
+    return(paste0("The file is over 512,000 bytes, past what Google reads, ",
+                  "so what the line does on Google is not stated."))
   }
+  allow <- states$tied_allow[[line]]
   first <- states$dup_first[[line]]
+  if (!is.na(allow)) {
+    tie <- sprintf(paste0("It has no effect now: the Allow on line %d has ",
+                          "the identical pattern and Allow wins ties"),
+                   allow)
+    if (!is.na(first)) {
+      return(paste0(tie, "."))
+    }
+    return(paste0(tie, sprintf("; removing %s would make it block.",
+                               if (states$tied_more[[line]]) {
+                                 "that Allow and any other identical one"
+                               } else {
+                                 "that Allow"
+                               })))
+  }
   if (!is.na(first)) {
     if (states$dup_cut[[line]]) {
       return(NULL)
     }
     return(sprintf(paste0(
       "It has no effect now: line %d already has the same Disallow for ",
-      "these crawlers; without line %d it would block."
-    ), first, first))
+      "these crawlers; without line %d%s it would block."
+    ), first, first, if (states$dup_more[[line]]) {
+      " and any other identical one"
+    } else {
+      ""
+    }))
   }
   group <- neighbors$group_of[[i]]
   first_row <- neighbors$first_row[[group]]
@@ -12216,9 +12252,12 @@ prefix_rule_state_sentence <- function(line, i, states, neighbors,
   named <- joined_and(sprintf("`%s`", neighbors$first_label[
     base + seq_len(min(distinct, cap))
   ]), max(0L, distinct - cap))
-  sprintf(paste0("Google applies it as `Disallow: %s` to the crawlers of ",
-                 "its group: %s."),
-          validation_prefix_key_shown(charToRaw(value)), named)
+  paste0(sprintf(paste0("Google applies it as `Disallow: %s` to the ",
+                        "crawlers of its group: %s."),
+                 validation_prefix_key_shown(charToRaw(value)), named),
+         if (truncated) {
+           " The body was cut, and lines past the cut were not read."
+         })
 }
 
 # The directive an unknown key is a near miss of (ROBO-klmjfsvd): "user-agent",
