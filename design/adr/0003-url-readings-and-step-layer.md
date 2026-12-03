@@ -1,0 +1,298 @@
+---
+status: proposed
+date: 2026-12-02
+tracking: ROBO-wutugtnc
+extends: ADR 0002
+---
+
+# ADR 0003: Which URL reading each stage uses, and the per-reader URL step layer
+
+Status: proposed, for the maintainer's review. It sets policy and builds nothing: no R code
+changes with this file. The implementation waits in ROBO-kcyfplaz, ROBO-omdhzehf,
+ROBO-polznjqh, ROBO-spssfbdo and ROBO-ujuviczh. Code claims were checked against origin/main
+c0910a3 and against the rurl source at 36c88e5 (3.1.0.9000, its main branch), with its v3.0.1
+and v3.1.0 tags where a version matters.
+
+It extends [ADR 0002](0002-evaluator-url-preprocessing.md), whose `url_normalization` modes and
+agent steps become the first entries of the step catalog in section 3.
+
+robotstxtr, ssrfr and rurl each read URLs, with different standards, and until now nothing
+written down explained the split. Section 2 states which reading each stage uses and why.
+Section 3 specifies the step layer the owner asked for on 2026-12-02.
+
+## 1. Decisions this note follows
+
+- **One step layer, in robotstxtr** (owner, 2026-12-02, ROBO-zbqwvoyb decision 2, widened). URL
+  handling before matching becomes one user-overridable step layer. A single catalog holds the
+  steps; each reader has a default step list that replicates the observed vendor surface, each
+  step labeled with its evidence and the surface it copies; a user may override the list for any
+  reader; and the result names each step that changed the URL. It is not in the sibling parser
+  libraries: robotstxtyandex and robotstxt-cpp-bing compare the URL as written and document that
+  the caller passes it already escaped, as Google's caller contract does (`src/robots.h`: "'url'
+  must be %-encoded according to RFC3986.").
+- **rurl first** (owner, 2026-12-02, binding on this draft). Every step and every reader default
+  is mapped first onto the closest `rurl` combination: a `url_profile()` bundle (`browser`,
+  `whatwg`, `rfc-syntax`, `seo`, alias `canonical`), its knobs, and `url_standard`. That
+  combination is used as is where it matches. A robotstxtr-side step is added only where none
+  exists, and each such gap is listed (section 6). Where a needed behavior fits neither rurl nor
+  robotstxtr, the note says where it lives. The gap list is long enough to propose a rurl
+  "replica" layer (section 6).
+- **Evidence labels** are those of
+  [design/target-encoding-matrix.md](../target-encoding-matrix.md), "Evidence labels" and
+  "Channel labels": OBSERVED qualified by channel (tester, submitted or served; edge log),
+  TESTED, INFERRED, and "not yet observed (crawler)". Nothing here is newly measured.
+
+## 2. The readings today, per stage
+
+| Stage | Functions | Reading | Why |
+|---|---|---|---|
+| Robots.txt origin key | `robots_origin()`, `destination_origin()`, `redirect_url_parts()` | `rurl::safe_parse_url(url, host_encoding = "idna")` with no `url_standard`, that is rurl's default reading, then `robots_host_fold()` | RFC 3986 §3.2.2 asks for an IDNA transform of a registered name before lookup; Google documents that "IDNs are equivalent to their punycode versions" |
+| Matcher path | `preprocess_matcher_url_v1()`, value set `engine_url_normalizations_v1()` | `"rfc3986"` (default; local `remove_dot_segments_v1()`), `"whatwg"` (`rurl::serialize_url(v, standard = "whatwg")` in `whatwg_serialize_v1()`) or `"none"` | RFC 9309 §2.2.2 and the ADR 0002 client survey; Google's `GetPathParamsQuery()` never parses the host, it takes the path from the URL string |
+| Agent reader steps | `agent_matcher_url_v1()`, steps from `agent_url_steps_v1()`, lists from `agent_preset_url_steps_v1()` | local byte operations, never through rurl (ADR 0002 §8) | the readers' own edge-log observations |
+| Redirect hops | `acquire_location_target()` | `rurl::resolve_url(location, base, url_standard = "whatwg", output = "serialized")`, for the hop log; ssrfr decides the hops | ssrfr is an SSRF guard and has to read URLs as browsers and HTTP clients do |
+| Validator: Sitemap values | `sitemap_parse_batch()` (`rurl::safe_parse_urls()`), `sitemap_value_diagnostic()` (`rurl::safe_parse_url()`), after the byte check `sitemap_value_precheck()` | rurl's default reading, `host_encoding = "idna"` | the origin key's parse, with no host fold; switches with it (section 7) |
+| Validator: full-URL rules | `rule_full_url_message()` | the local splitter `url_split_rfc3986_v1()`, then `destination_origin()` on the scheme and authority | the origin is normalized as the fetch's is, so a root dot is no other origin |
+| Validator: redirect site | `redirect_site_key()` | `rurl::get_domain()` (Public Suffix List) | one site per registrable domain |
+
+The origin key's host is folded in `robots_host_fold()` (ROBO-lpsmbnmp): a non-ASCII host is read
+again with `host_encoding = "keep"`, mapped with UTS #46 through punycoder `host_normalize()` with
+the WHATWG URL Standard's flags (no STD3 rules, no hyphen check, no DNS length check), and refused
+when the mapped host holds a WHATWG forbidden domain code point. Only the host is folded. Its
+comment says so: "the URL parse is rurl's default, with no `url_standard`, exactly as before".
+`robots_fetch()`'s documentation agrees: "ASCII hosts are only lower-cased, and the URL itself is
+parsed as before".
+
+The Sitemap host checks of ROBO-xhoqzawz and ROBO-wcsehuey use rurl directly, as the Sitemap rows
+above do. They are a validator reading of a host, not a matcher target, so the step layer of
+section 3 does not apply to them.
+
+### The known parse differential
+
+For `https://evil.com\@good.com/x`:
+
+| Reader | Host | Source |
+|---|---|---|
+| rurl's default (legacy) reading, as robotstxtr uses it today | `good.com` | pinned (see below) |
+| WHATWG (ssrfr, `"whatwg"`, browsers) | `evil.com`: `\` is a path separator for a special scheme | ADR 0002 §6; WHATWG URL Standard |
+| curl | `good.com` | claim from the ticket, not run here |
+| RFC 3986 (rurl `url_standard = "rfc3986"`) | refused: `\` is not allowed in a URI | claim from the ticket, not run here |
+
+The tripwire is the test "the URL parse stays rurl's default reading" in
+`tests/testthat/test-origin-case-fold-lpsmbnmp.R`. It pins `robots_origin()` of that URL to
+`https://good.com/robots.txt` and `redirect_url_parts()$host` to `good.com`, and pins
+`http://127.1/x` and `https:\\example.com\x` as `NA` (`robots_origin()`) and `NULL`
+(`redirect_url_parts()`).
+
+The differential does not reach a fetch: ssrfr refuses "a URL whose host the two URL parsers read
+differently" as `ssrf_blocked` (`robots_fetch()` documentation). It can still reach a key that is
+never fetched, such as an origin built by `robots_evaluate_text_v1()` grouping or a validator row.
+
+### Limits the maintainer accepts
+
+Robots.txt files are public, so localhost and internal-IP edge cases (`127.1`, a dotted metadata
+variant) rank low: ssrfr guards the fetch, and a wrong key on such a host costs little. Unicode
+domains matter: a non-ASCII host must key the same in every spelling that UTS #46 maps alike.
+
+## 3. The step catalog
+
+A step is a named, pure transform of the matcher URL's bytes, with a note label used when it
+changes the URL. The catalog fixes the order the steps run in. A reader's default is a list of
+catalog names. The first rows exist today, as the `url_normalization` modes and as
+`agent_url_steps_v1()`.
+
+The rurl mapping, rurl first: for each step, the closest rurl combination, used as is where it
+matches, and otherwise listed as a gap.
+
+| Step | Used by (default) | Closest rurl | Verdict |
+|---|---|---|---|
+| `whatwg_serialize` | `url_normalization = "whatwg"` | `serialize_url(standard = "whatwg")`, which resolves rurl's `whatwg` profile bundle | rurl as is (already used, in `whatwg_serialize_v1()`) |
+| `remove_dot_segments` (the `"rfc3986"` mode as it is today: split per RFC 3986 Appendix B, literal `.` and `..` segments removed, then rebuilt without userinfo and without the fragment, ADR 0002 §4) | `url_normalization = "rfc3986"`, the default; so `google`, `bing`, `yandex` and `rfc9309` | `url_standard = "rfc3986"` with `path_normalization = "dot_segments"` (`url_profile("rfc-syntax", path_normalization = "dot_segments")`) | gap: rurl's `rfc3986` reading also decodes an unreserved `%2E` and folds escape case, and rejects raw non-ASCII and other invalid input (ADR 0002 §2; rurl `RURL-pntbujzc`), so it fails rows robotstxtr evaluates; the local `remove_dot_segments_v1()` stays |
+| `uppercase_escapes` | `claude`, `chatgpt`; proposed for `yandex` (ROBO-polznjqh) | `url_standard = "rfc3986"`, `path_encoding = "keep"` uppercases escape hex but also decodes unreserved triplets; `query_handling = "keep"` re-encodes the whole query | gap: no knob changes hex case only |
+| `escape_high_bytes` (each byte at or above `0x80` as upper-case `%HH`, nothing else) | `google` opt-in (ROBO-kcyfplaz); proposed for `yandex` | `path_encoding = "encode"`: under `whatwg` it also escapes space, `"`, `<`, `>`, `` ` ``, `{` and `}`; under `rfc3986` every byte outside `pchar` | gap: a narrower set is needed; the closest is `encode` under `whatwg` |
+| `strip_trailing_slash` (one `/`, non-root path, only with no query or fragment) | `claude` | `trailing_slash_handling = "strip"`: shapes `clean_url` only, applies whatever the query, and `clean_url` drops the query by default (`query_handling = "drop"`) | gap: condition and output form differ |
+| `encode_query_slash` (`/` in the query as `%2F`) | `claude` | none: `query_handling` has no per-byte encoding | gap |
+| `collapse_slashes` | none today | `path_normalization = "collapse_slashes"` | rurl as is, if a reader ever needs it; not measured |
+
+Two more rows concern the origin key, not the matcher URL:
+
+| Behavior | Used by | Closest rurl | Verdict |
+|---|---|---|---|
+| Host fold (UTS #46 mapping, forbidden code points) | origin key | on rurl main, `url_standard = "whatwg"` with `host_encoding = "idna"` (the WHATWG host parser maps with UTS #46) | gap today, filled by punycoder in `robots_host_fold()`; closes if section 7's recommendation is taken |
+| Empty authority (`https:///h/p`) | origin key (ROBO-ujuviczh); Sitemap values | rurl reads the host from the path (as `sitemap_value_precheck()` notes) | gap: robotstxtr byte precheck |
+
+Every rurl knob and value named above is in rurl's `R/parse.R` on main (`.profile_knob_choices`
+and the `.opt_*` vectors), except `path_encoding`, which is a parse argument (`.opt_path_encoding`)
+and not a profile knob. The same knobs, values and four bundles exist at v3.0.1, robotstxtr's
+floor (`rurl (>= 3.0.1)`).
+
+### Order
+
+The catalog fixes the order, never the caller: `whatwg_serialize`, `remove_dot_segments`,
+`collapse_slashes`, `escape_high_bytes`, `uppercase_escapes`, `strip_trailing_slash`,
+`encode_query_slash`. The last three keep the order `agent_matcher_url_v1()` runs them in today.
+`remove_dot_segments` goes before any escaping, so no escape a later step writes is read as a
+dot; it removes literal segments only and leaves `%2e` as written. `whatwg_serialize` is
+different: it already removes dot segments, `%2e` ones included (target-encoding-matrix.md, d3:
+`/d/%2e%2e/k/x` gives `/k/x`; ADR 0002 §6), so `remove_dot_segments` after it changes nothing.
+
+Because `remove_dot_segments` rebuilds the URL, it also drops the fragment, and the fragment is
+one of the conditions `strip_trailing_slash` checks. With both in one list, `https://h/a/#f`
+would read as `https://h/a`. No reader combines the two today and the case is unmeasured.
+
+Each step keeps the invalid-input rules it has today: ADR 0002 §3 records why a URL is not a valid
+RFC 3986 URI and evaluates it anyway, §4's `//` guard leaves a URL as given rather than create an
+authority, and §6 evaluates a URL rurl cannot parse as given. No step other than
+`whatwg_serialize` reads an escaped byte as the character it encodes; that one reads a `%2e`
+segment as a dot, as the WHATWG URL Standard does.
+
+## 4. Per-reader defaults
+
+Each default replicates one surface. The table names the surface, its channel label and the
+record it rests on. Nothing here is new evidence.
+
+| Reader | Default steps | Surface copied | Evidence | Record |
+|---|---|---|---|---|
+| `google` | `remove_dot_segments` (today's `"rfc3986"` default); `escape_high_bytes` opt-in only | none: no Google crawler has been observed on a URL form | `remove_dot_segments`: client survey, not Google. `escape_high_bytes`: INFERRED from `MaybeEscapePattern` and the `src/robots.h` caller contract | ADR 0002 client survey; target-encoding-matrix.md "Proposal for the maintainer", Google bullet; ROBO-kcyfplaz; crawler: not yet observed (ROBO-oxfpgdrx) |
+| `bing` | `remove_dot_segments` (today's default) | Bing Webmaster robots.txt Tester | `remove_dot_segments`: inherited `"rfc3986"` default (client survey), untested on the tester (BING-mabpuxza). No added step: OBSERVED (tester, submitted) B3, no target escaping, no escape-case fold | target-encoding-matrix.md "Per-reader target handling" and "Proposal", Bing bullet; crawler: not yet observed |
+| `yandex` | `remove_dot_segments`, `escape_high_bytes`, `uppercase_escapes` (proposed; today `remove_dot_segments` only) | Yandex Webmaster robots.txt analysis | `remove_dot_segments`: inherited `"rfc3986"` default (client survey), untested on the tester (YDX-vakiowhn). `escape_high_bytes`: OBSERVED (tester, submitted) Y4, a raw target escaped in upper case. `uppercase_escapes`: OBSERVED (tester, submitted) Y7, the target's escapes upper-cased (r8 INFERRED from Y7) | target-encoding-matrix.md, "Divergences and where they go" item 3; ROBO-polznjqh, ROBO-spssfbdo; crawler: not yet observed |
+| `claude` | `uppercase_escapes`, `strip_trailing_slash`, `encode_query_slash` (today) | Claude-User on the Claude API `web_fetch` tool | OBSERVED (edge log, agent-view probe), 2026-11-26, each step | ADR 0002 §8; `agent_preset_behaviors_v1()`; target-encoding-matrix.md "The cases" |
+| `chatgpt` | `uppercase_escapes` (today) | ChatGPT-User on the OpenAI Responses API `web_search` tool | INFERRED, 2026-11-26, from one verdict; the request was not seen. Its query `/` is OBSERVED kept (edge log) | ADR 0002 §8; target-encoding-matrix.md "The cases" |
+| `rfc9309` | `remove_dot_segments` (today's `"rfc3986"` default; it reads `url_normalization` as given) | none: no matcher | inherited default only; no decision depends on it, since the backend is `capability_unavailable` in every mode | ADR 0002, Consequences; design/reader-token-model.md reader table |
+
+A tester reading is the tester's, not the crawler's (target-encoding-matrix.md, "Evidence
+labels"). A later version may change a default once crawler evidence arrives.
+
+The `yandex` row supersedes the Yandex bullet of target-encoding-matrix.md's "Proposal for the
+maintainer" ("target canonicalization in the backend, not the evaluator"). The owner decided on
+2026-12-02 that URL handling lives in robotstxtr and not in the sibling parser libraries, which
+compare the URL as written. ROBO-polznjqh's title ("upper-case the target's escapes and compare the
+rule as written") already reads that way: the evaluator canonicalizes the target, and the backend
+compares the rule as written.
+
+The `bing` row adds no step for the Live URL u-0080 reading (one cell, unreviewed;
+target-encoding-matrix.md "Divergences and where they go" item 1). Which Bing surface the reader
+models stays with ROBO-zbqwvoyb.
+
+## 5. The override API and `url_normalization`
+
+A draft, not built:
+
+- **`url_normalization` is sugar for a step list.** `"rfc3986"` is `remove_dot_segments`,
+  `"whatwg"` is `whatwg_serialize` and `"none"` is the empty list. The public argument, its three
+  values and its `"rfc3986"` default stay as they are. `engine_url_normalizations_v1()` keeps
+  publishing the value set.
+- **A reader's default is a step list.** `agent_preset_url_steps_v1()` becomes the reader-default
+  table for every reader, gaining a surface and an evidence column per step, from section 4.
+  The contract keeps the `url_steps` column of the reader table (design/reader-token-model.md),
+  but filling it for engine readers changes its documented meaning ("NA elsewhere, where
+  `url_normalization` applies"), so the column's schema entry is revised with it.
+- **Engine readers keep `url_normalization` exactly as today.** `google`, `bing`, `yandex` and
+  `rfc9309` read it as given (design/engine-contract-v1.md "Readers"); it selects their step list
+  through the sugar above. The refusal stays agent-only: `url_normalization` beside `claude` or
+  `chatgpt` is still refused (`robotstxtr_reader_conflict`, `reader_arguments_v1()`), and so is
+  `url_normalization` beside `url_steps`, on any reader. How the sugar combines with an engine
+  reader whose default has more than one step, such as the proposed three-step `yandex` default,
+  is open (section 8, point 6).
+- **`url_steps = c(...)` on the v1 facades** replaces the reader's default list. Each name is
+  validated against the catalog, an unknown name aborts, and the steps run in catalog order
+  whatever order the caller gives. `url_steps = character()` means the URL as given.
+- **The result names each step that changed the URL** in `url_preprocessing_note`, by its label,
+  as `agent_matcher_url_v1()` does today. `matcher_url` keeps the URL the matcher read.
+
+## 6. The gaps, and where each lives
+
+Five step gaps and two origin-key gaps, from section 3:
+
+| Gap | Kind | Lives now | Proposed home |
+|---|---|---|---|
+| `remove_dot_segments` on invalid input, without decoding `%2E` | standard-defined (RFC 3986 §5.2.4), tolerant input | robotstxtr, `remove_dot_segments_v1()` | rurl, if the replica layer gives a tolerant dot-only step; otherwise robotstxtr |
+| `uppercase_escapes` (hex case only) | vendor observation | robotstxtr catalog | robotstxtr catalog |
+| `escape_high_bytes` (bytes `>= 0x80` only) | vendor observation and Google's caller contract | not built (ROBO-kcyfplaz) | robotstxtr catalog |
+| `strip_trailing_slash` (conditional, in the matcher URL) | vendor observation | robotstxtr catalog | robotstxtr catalog |
+| `encode_query_slash` | vendor observation | robotstxtr catalog | robotstxtr catalog |
+| Host fold (UTS #46, forbidden code points) | standard-defined (WHATWG host parsing) | robotstxtr, punycoder in `robots_host_fold()` | rurl, through `url_standard = "whatwg"`, if section 7's recommendation is taken |
+| Empty authority (`https:///h/p`) | standard-defined (RFC 9110 §4.2: an http URI with an empty host is invalid) | robotstxtr byte precheck (`sitemap_value_precheck()`); ROBO-ujuviczh for the origin key | robotstxtr, re-checked under the reading section 7 settles on |
+
+The rule: a vendor-replica step lives in robotstxtr's catalog, because it is a vendor observation
+with an evidence label, not a standard. rurl hosts only standard-defined transforms, which is
+where rurl's own scope ends ("perfect implementations of official parsers").
+
+**Proposed: a rurl "replica" layer.** The list is long enough to propose a matcher-target profile
+family in rurl that reproduces a named parser byte for byte, tolerant of invalid input, with a
+label per step, so that a caller other than robotstxtr can read a URL as a named crawler does. It
+is a tentative idea, tracked in the parked rurl issue the owner filed on 2026-12-02 (its id is not
+in this repository's tracker). Until rurl takes it, the gaps stay as robotstxtr byte steps, and
+none of them blocks this note.
+
+## 7. The origin key once rurl's legacy reading goes
+
+At robotstxtr's floor (rurl 3.0.1) and at v3.1.0, `.url_standard_choices` is
+`c("rfc3986", "whatwg")`, and `url_standard = NULL` is the legacy reading, "frozen byte-for-byte
+by ADR 0007" (rurl v3.0.1, `R/parse.R`). It has no name, so it cannot be pinned explicitly. On
+rurl's main branch it is being removed, not just left unnamed. Its development NEWS says: "The
+default `url_standard` is now `"whatwg"`, and `NULL` means `"whatwg"`" (`RURL-mbhuhwzk`).
+
+On the next rurl release, every call that names no `url_standard` switches to WHATWG with no change
+here: `robots_origin()`, `robots_host_fold()`, `redirect_url_parts()`, `sitemap_parse_batch()` and
+`sitemap_value_diagnostic()`. `127.1` would then read as `127.0.0.1`, `\` would separate the path,
+hosts would be UTS #46 mapped, and the tripwire test "the URL parse stays rurl's default reading"
+would go red. The gate resolves dependencies afresh from CRAN, so this can turn the gate red on an
+untouched tree.
+
+**Status quo.** The ticket states the current policy: "The origin key follows RFC 3986 plus
+IDNA". The choice below is the owner's (section 8, point 7); nothing here decides it.
+
+**Recommended: the origin key reads WHATWG** (`url_standard = "whatwg"`). It agrees with ssrfr
+and the redirect-hop log, so the origin key and the fetch read one URL. UTS #46 mapping is then
+rurl's host parse, and `robots_host_fold()`'s punycoder step may become redundant, which closes
+the host-fold gap. `https://evil.com\@good.com/x` then keys as `evil.com`; ssrfr refuses that URL
+as a parse differential anyway.
+
+The alternatives:
+
+- `url_standard = "rfc3986"` keeps "RFC 3986 plus IDNA" by name, but rurl's main branch rejects
+  directly written non-ASCII under it (`RURL-pntbujzc`), so `bücher.example` fails, and Unicode
+  domains matter.
+- Capping rurl below its next release only delays the switch. Not recommended.
+
+The follow-up under the recommendation, not part of this note, is ROBO-bbnrfsky: pin
+`url_standard = "whatwg"` explicitly in each rurl call listed above; rewrite the tripwire test to
+pin the WHATWG readings; re-check ROBO-ujuviczh (empty authority) under it; check whether the rurl
+floor must move, since ADR 0002 §6 records that WHATWG encoding differs between rurl 3.0.1, 3.1.0
+and its main branch; and update `robots_fetch()`'s "the URL itself is parsed as before", which
+agrees with this note while the legacy reading stands.
+
+## 8. Open points
+
+Each with a recommendation:
+
+1. **The `google` default.** Recommended: keep `remove_dot_segments` (today's `"rfc3986"`) and no
+   vendor step, as target-encoding-matrix.md's proposal keeps every default until ROBO-oxfpgdrx
+   reports. `escape_high_bytes` stays opt-in.
+2. **Whether `escape_high_bytes` also escapes a raw space.** RFC 3986 requires it,
+   `MaybeEscapePattern` does not do it to rules, and w3 shows the decision moving
+   (target-encoding-matrix.md, "Proposal", decision 1). Recommended: bytes `>= 0x80` only, with a
+   raw space left to a separate step if evidence asks for one.
+3. **The disagreement flag (ADR 0002 §7) under a step list.** Recommended: computed only when the
+   list equals the `"rfc3986"` or `"whatwg"` sugar; any other list gets `NA` with a note, as an
+   agent reader does today.
+4. **The unmeasured note (`agent_unmeasured_v1()`) under an override.** Recommended: it belongs to
+   the reader's evidence, so it stays under the reader's default list and is dropped when the caller
+   overrides the list.
+5. **When the `yandex` default changes.** Recommended: with ROBO-polznjqh and ROBO-spssfbdo, not
+   before, and with a NEWS line then. That NEWS line also says that yandex rows'
+   `preprocessing_disagreement` becomes `NA` under the new default (point 3).
+6. **`url_normalization` on an engine reader with a multi-step default.** Today an engine reader's
+   default is the `"rfc3986"` sugar, so the two coincide; under the proposed `yandex` default they
+   would not. Recommended: an omitted `url_normalization` means the reader's default list, and an
+   explicit value replaces that list with the sugar's list, so `url_normalization = "rfc3986"`
+   on `yandex` gives `remove_dot_segments` alone. The argument's documented `"rfc3986"` default
+   then reads as "the reader's default", a change the v1 contract has to state.
+7. **The origin key's `url_standard` once rurl's legacy reading goes** (section 7). Status quo:
+   "RFC 3986 plus IDNA", through rurl's unnamed legacy reading. Recommended: `"whatwg"`, with the
+   follow-up section 7 lists. Alternatives: `"rfc3986"` (fails directly written Unicode hosts),
+   or a rurl cap (delays only).
+
+## 9. Maintainer decisions
+
+(Left for the owner.)
