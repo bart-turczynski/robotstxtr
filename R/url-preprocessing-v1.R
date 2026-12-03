@@ -516,18 +516,16 @@ url_encoded_dots_only_v1 <- function(input, whatwg) {
 # alone separate the two forms, else NA: the INPUT's path, with its query,
 # each byte at or above 0x80 escaped upper case (escape_high_bytes_v1()),
 # equals the whatwg path and query under the same lead, as
-# url_encoded_dots_only_v1() compares them. NA as well when the input's
-# path holds a literal dot segment (both forms remove it, RFC 3986 section
-# 5.2.4, but Python, Go and Java send it unchanged, so they send neither
-# form), or when its path or query is not valid UTF-8 or holds a combining
-# mark (Unicode category M): Java writes NFC there, which no step here
-# models.
+# url_encoded_dots_only_v1() compares them. The path's dot segments are
+# not removed: a literal "." or ".." segment, which both forms remove (RFC
+# 3986 section 5.2.4) but Python, Go and Java send unchanged, so they send
+# neither form, leaves the comparison unequal and the row neutral. NA as
+# well when the input's path or query is not valid UTF-8 or holds a
+# combining mark (Unicode category M): Java writes NFC there, which no step
+# here models.
 url_high_bytes_only_v1 <- function(input, whatwg) {
   r <- url_target_parts_v1(target_utf8_bytes_v1(input))
   path <- r$path
-  if (!identical(remove_dot_segments_v1(path), path)) {
-    return(NA_character_)
-  }
   text <- rawToChar(c(path, r$query))
   if (!validUTF8(text)) {
     return(NA_character_)
