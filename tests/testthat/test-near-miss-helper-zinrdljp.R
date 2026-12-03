@@ -61,6 +61,16 @@ test_that("fold_separators drops -, _, . and spaces from both sides", {
                          fold_separators = TRUE),
     "ChatGPT-User"
   )
+  expect_identical(
+    validation_near_miss("Chatgpt.user", "ChatGPT-User", budget = 0L,
+                         fold_separators = TRUE),
+    "ChatGPT-User"
+  )
+  expect_identical(
+    validation_near_miss("OAI SearchBot", "OAI-SearchBot", budget = 0L,
+                         fold_separators = TRUE),
+    "OAI-SearchBot"
+  )
   expect_null(validation_near_miss("Chatgpt_user", "ChatGPT-User",
                                    budget = 0L))
 })
@@ -82,6 +92,23 @@ test_that("an adjacent swap is one edit, so budget 1 takes it", {
   expect_null(validation_near_miss("Bingbto", "bingbot", budget = 0L))
 })
 
+test_that("a scalar budget applies to every target", {
+  expect_identical(
+    validation_near_miss("Alow", c("allow", "disallow", "user-agent"),
+                         budget = 1L),
+    "allow"
+  )
+})
+
+test_that("a first_char of an empty value or target never counts", {
+  expect_null(validation_near_miss("---", c("a", "bb2"),
+                                   fold_separators = TRUE, first_char = TRUE))
+  expect_null(validation_near_miss("", c("a", "bb2"), first_char = TRUE))
+  expect_null(validation_near_miss("a", "---", fold_separators = TRUE,
+                                   first_char = TRUE))
+})
+
+
 test_that("a value in range of two targets resembles neither", {
   targets <- c("allow", "disallow")
   expect_null(validation_near_miss("Dallow", targets, budget = c(1L, 2L)))
@@ -92,19 +119,20 @@ test_that("a value in range of two targets resembles neither", {
 })
 
 test_that("a value out of the length budget never reaches the distance", {
-  calls <- 0L
+  seen <- new.env()
+  seen$calls <- 0L
   local_mocked_bindings(
     validation_osa_distance = function(a, b) {
-      calls <<- calls + 1L
+      seen$calls <- seen$calls + 1L
       99L
     },
     .package = "robotstxtr"
   )
   # The mock is in effect: an in-range value reaches it once.
   expect_null(validation_near_miss("allow", "allow", budget = 1L))
-  expect_identical(calls, 1L)
+  expect_identical(seen$calls, 1L)
   targets <- c("allow", "disallow", "user-agent")
   expect_null(validation_near_miss(strrep("a", 10001L), targets,
                                    budget = c(1L, 2L, 2L)))
-  expect_identical(calls, 1L)
+  expect_identical(seen$calls, 1L)
 })
