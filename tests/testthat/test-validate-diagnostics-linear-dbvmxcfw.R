@@ -177,10 +177,13 @@ test_that("the frame of a body on every emission path is pinned", {
   # ROBO-xekipkgh: the three digests here moved only with the message of
   # accepted_directive_prefix@11, which now says Google applies it to `*`
   # and that no crawler operator documents the key.
-  # ROBO-wjdzqtcu: the three digests here moved only with the message of
+  # ROBO-wjdzqtcu: the three digests here moved with the message of
   # byte_order_mark@1, which now says what Bing Webmaster Tools' tester lost
-  # (the User-agent line on line 1); with the old message back, the frame is
-  # the one pinned before.
+  # (the User-agent line on line 1, with its group's rules). The check below
+  # puts the old message back and gets the first digest pinned before, which
+  # proves that row's message is the only change to the frame; the second
+  # and third digests are taken from that same frame, with rows dropped or a
+  # sentence trimmed that the change does not touch, so they moved with it.
   expect_identical(seam_digest(d, linear_frame_extra(d)),
                    "578158caa73516b89cb3de015e6f0282")
   bom <- d$code == "byte_order_mark"
@@ -202,8 +205,9 @@ test_that("the frame of a body on every emission path is pinned", {
     seam_digest(d, linear_frame_extra(d)),
     "d981b65395054dc434ff4a7fabe837e4"
   )
-  # Without that sentence the frame is the one pinned before: the two rows
-  # at 25 are the only change, and only their message changed.
+  # Without that sentence the frame is the one ROBO-zqyqbudf started from,
+  # but for the byte_order_mark@1 message (ROBO-wjdzqtcu): the two rows at
+  # 25 are the only change, and only their message changed.
   note <- paste0(" Google's matcher reads only a product token from ",
                  "`Foo.Bot` (line 25) and takes the agent to be that token; ",
                  "see the user_agent_cut row.")
