@@ -191,7 +191,10 @@ declared remote sitemaps exist.
 
 Each validated body is also read for the info codes
 \code{\link[=robots_validate_text]{robots_validate_text()}} describes; their rows come before the redirect and
-\code{Content-Type} rows.
+\code{Content-Type} rows. One of them needs the robots.txt URL, so only this
+function reports it: \code{sitemap_cross_site}, a Sitemap URL on another
+registrable domain than the robots.txt URL as requested, before any
+redirect (a destination body is compared with its own robots.txt URL).
 }
 \examples{
 # A refused origin is never fetched, so its document is not validated.

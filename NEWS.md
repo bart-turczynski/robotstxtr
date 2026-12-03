@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: new `sitemap_internal_host` warning for a Sitemap URL on a single-label host, `localhost` or an IPv4 literal (ROBO-wcsehuey).
+* `robots_validate_url()`: new `sitemap_cross_site` info note for a Sitemap URL on another registrable domain than the robots.txt URL requested (ROBO-xhoqzawz).
 * `chatgpt` reader: ChatGPT-User's group note and `measured` dates add the 2026-12-02 re-probe, which found `*` still not binding it (ROBO-kmhnnvuf).
 * Validator: stacked and joined `User-agent` warnings read lines as the package's Bing matcher does, so colon-less lines are untested and a line-1 byte-order mark hides that `User-agent` (ROBO-gkwhuxhz).
 * Validator: `user_agent_joined_across_directive` offers moving a line out only when that joins the whole group, and names no engine for a crawler an earlier break cuts off (ROBO-byybbdct).
