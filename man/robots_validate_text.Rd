@@ -646,10 +646,15 @@ linear in the file's rules, get no row, and
 A Disallow whose pattern ends in \code{$} and holds no \code{?}
 (\code{/x/edit$}) blocks its path but not the same path with a query
 added (\code{/x/edit?x=1}): the \code{$} ends the match at the end of
-the path and query together. Reported only when the rule decides the
+the path and query together. One that ends in \code{?$}
+(\code{/x?$}) blocks only the URL with an empty query (\code{/x?}).
+Reported only when the rule decides the
 path and the query URL comes out allowed under every rule the
 crawlers have. One row per group of crawlers, on its first User-agent
-line, listing five rules at most, then a count. Past a fixed amount
+line, listing five rules at most, then a count. The row's own text
+ends with the line to add (\code{Disallow: /x/edit?}, or
+\code{Disallow: /x?}), before any note on the crawlers or a NUL.
+Past a fixed amount
 of work, as for \code{rule_slash_split}, candidates get no row and
 \code{rule_check_stopped} says so. Not reported for a body cut at
 \code{max_bytes}. \cr
@@ -1234,15 +1239,20 @@ skipped, names the earliest skipped rule, and names
 preference, not crawl access.
 
 \code{rule_end_anchor_query} reads a non-empty Disallow whose canonical value
-is led by \code{/} or \code{*}, ends in its only \code{$} and holds no \verb{?}. A value
+is led by \code{/} or \code{*}, ends in its only \code{$} and holds no \verb{?}, or holds
+one \verb{?}, right before the \code{$} (\verb{/x?$}). A value
 ending in \verb{*$} is left out, since the \code{*} matches every ending, and so is
+one ending in \verb{?$} whose path is only \code{/} and \code{*} with a \code{*} (\verb{/*?$}),
+since the line that closes its gap would block every URL with a query
+on the site, and so is
 one whose path holds a \code{.} or \code{..} segment, written as is or as \verb{\%2E},
 since URL normalization would remove it, or a \verb{\%} that starts no
 two-hex-digit escape, which no correctly encoded URL carries, or a space,
 a tab, another control byte or DEL, which no URL a crawler sends carries.
 The path the rule blocks is the
 value without the \code{$}, each \code{*} written \code{x}, and the query URL is that
-path with \code{?x=1} added; where another rule matches those filler bytes,
+path with \code{?x=1} added (\code{x=1} after a path that ends in \verb{?}, so \verb{/x?$}
+gets \verb{/x?x=1}); where another rule matches those filler bytes,
 the check tries \code{y} with \code{?y=2}, then \code{z} with \code{?z=3}, and the row shows
 the pair it found. Google's matcher makes the decisions over every
 rule of the crawler's merged groups, so a second rule that blocks the
@@ -1260,6 +1270,23 @@ cut at \code{max_bytes} is not checked: a later Disallow could block the
 query URL. The check reads its candidates within a fixed amount of work,
 as the slash checks do, and a \verb{User-agent: __usage_ai-training} group
 gets no row.
+
+The fix is mechanical, so the row names it (ROBO-yhkaugan): keep the
+rule and add the same pattern with \verb{?} in place of the final \code{$}
+(\verb{Disallow: /*.pdf?} for \verb{/*.pdf$}), or, for a value ending in \verb{?$}, the
+pattern without its \code{$} (\verb{Disallow: /x?}). The added line blocks every
+query on the path and leaves the paths the \code{$} kept open (\verb{/x.pdf.bak})
+as they were. Its value is the rule's value as written, with the blanks
+and comment around it dropped, when that is printable ASCII, and the
+canonical value otherwise; it is cut past 40 bytes as the paths are, and
+its key is always \code{Disallow}. The sentence ends the check's own text,
+before the note on the group's crawlers and the NUL sentence. A row
+listing several rules names each one's line; past five rules, or where
+a listed rule has none, it gives the pattern once. A rule that gets
+\code{rule_cut_by_nul} gets no line, since what the file meant past the NUL
+is unknown. The package's tests add each line to the group and check on
+Google's matcher that every query URL the row shows becomes disallowed
+and that only URLs the added pattern matches change.
 
 \code{rule_query_parameter_valueless} reads a non-empty Disallow whose
 canonical value is led by \code{/} or \code{*} and ends in a parameter name

@@ -425,7 +425,8 @@ test_that("ROBO-roypaoox: a line with a pair and a split row", {
     paste0("The Disallow on line 3 blocks '/x' but not '/x?x=1'. A final ",
            "'$' ends the match at the end of the path and query together, ",
            "so the query shown takes the URL out of the rule. The ",
-           "site may serve the same page with a query.")
+           "site may serve the same page with a query. To block the path ",
+           "with every query, add 'Disallow: /x?' to the group.")
   ))
   expect_false(identical(d$message[[1L]], d$message[[2L]]))
 })
