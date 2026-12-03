@@ -1139,15 +1139,15 @@ pp_flag_urls <- c(
 )
 
 test_that("the families are named only when encoded dots alone differ", {
-  # Each URL has a literal dot segment and differs in something else too,
-  # so its disagreement is neutral.
-  cafe <- "https://example.com/café/a/../b"
+  # Each URL differs in something other than encoded dots, so its
+  # disagreement is neutral. A raw byte with a literal dot segment
+  # ("/café/a/../b") now names the escape families: see
+  # test-disagreement-escape-families-omdhzehf.R.
   rows <- list(
     list("https://example.com/./a\\b", "User-agent: *\nDisallow: /a/b\n"),
     list("https://example.com/./a/b c", "User-agent: *\nDisallow: /a/b%20c\n"),
     list("https://example.com/./p?a=b'c",
          "User-agent: *\nDisallow: /p?a=b%27c\n"),
-    list(cafe, "User-agent: *\nDisallow: /café/b\n"),
     list("https://example.com/a b", "User-agent: *\nDisallow: /a%20b\n")
   )
   for (row in rows) {
