@@ -19,11 +19,25 @@ wj_rows <- function(body, code = "byte_order_mark") {
   d[d$code == code, , drop = FALSE]
 }
 
-# The bing backend's decision for bingbot on /p, with and without the BOM.
-wj_bing <- function(..., bom = TRUE) {
+# The bing backend's decision for `ua` (bingbot by default) on `path`, with
+# and without the BOM.
+wj_bing <- function(..., bom = TRUE, ua = "bingbot", path = "/p") {
   body <- paste0(if (bom) "\ufeff", paste(c(...), collapse = "\n"), "\n")
-  robots_evaluate_text_v1(body, "https://example.com/p", "bingbot", "bing",
-                          "bing")$results$url_decision
+  robots_evaluate_text_v1(body, paste0("https://example.com", path), ua,
+                          "bing", "bing")$results$url_decision
+}
+
+# Both Bing profiles' decisions on `path`, without then with the BOM.
+expect_bing_both <- function(lines, bingbot, adidxbot, path = "/p") {
+  for (ua in c("bingbot", "adidxbot")) {
+    expected <- if (ua == "bingbot") bingbot else adidxbot
+    expect_identical(
+      c(wj_bing(lines, bom = FALSE, ua = ua, path = path),
+        wj_bing(lines, ua = ua, path = path)),
+      expected,
+      info = paste(ua, path)
+    )
+  }
 }
 
 wj_lead <- paste0(
@@ -62,6 +76,30 @@ wj_stacked_falls <- wj_lost(
 wj_no_rule_falls <- wj_lost(
   "User-agent",
   ": its group holds no rule there, but `bingbot` now falls to the `*` group."
+)
+# Line 1 named a crawler Bing's tester does not evaluate: no claim about it.
+wj_no_rule_other <- wj_lost(
+  "User-agent", ", but its group holds no rule there."
+)
+# Line 1 named `AdIdxBot` alone: Bing gives it no `*` fallback.
+wj_exact_only <- paste0(
+  ", and `AdIdxBot` takes no group's rules (Bing gives it no `*` ",
+  "fallback), so it is allowed everything."
+)
+wj_adidx_rule <- wj_lost(
+  "User-agent",
+  paste0(": its group names no crawler and its rules apply to none",
+         wj_exact_only)
+)
+wj_adidx_stacked <- wj_lost(
+  "User-agent",
+  paste0(": its group names only the crawlers of the User-agent lines after ",
+         "it", wj_exact_only)
+)
+wj_adidx_no_rule <- wj_lost(
+  "User-agent",
+  paste0(", but its group holds no rule there and Bing gives `AdIdxBot` no ",
+         "`*` fallback, so it stays allowed everything and no rule changes.")
 )
 wj_no_rule_alone <- wj_lost(
   "User-agent",
@@ -152,9 +190,11 @@ test_that("an empty Sitemap line on line 1 loses nothing", {
 })
 
 test_that("a BOM before an Allow or Disallow line adds no loss to its row", {
-  # The file's later group holds the opposite rule for /p, so had the
-  # orphan line on line 1 been read into it, bingbot's decision would
-  # change; it is not, with or without the mark.
+  # Had the orphan line on line 1 been read into the file's later `*` group,
+  # bingbot's decision on /p would change: in case 1 that group holds only
+  # `Allow: /q`, so the orphan Disallow would block /p; in case 2 it holds
+  # the opposite rule for /p, which the orphan Allow would override. It is
+  # not read into it, with or without the mark.
   for (case in list(c("Disallow", "a Disallow", "Allow: /q", "allow"),
                     c("allow", "an Allow", "Disallow: /p", "disallow"))) {
     lines <- c(paste0(case[[1L]], ": /p"), "User-agent: *", case[[3L]])
@@ -178,13 +218,13 @@ test_that("a comment after User-agent on line 1 leaves it naming nothing", {
 
 test_that("a crawler line 1 names alone falls to the `*` group", {
   # Its run ends before any rule, so its own group was empty: without the
-  # mark bingbot is allowed /p; with it, bingbot falls to `*`.
+  # mark bingbot is allowed /p; with it, bingbot falls to `*`. AdIdxBot,
+  # named by no group, has none either way.
   for (line2 in c("Sitemap: https://example.com/s.xml", "Crawl-delay: 5",
                   "Unknown: x")) {
     lines <- c("User-agent: bingbot", line2, "User-agent: *", "Disallow: /p")
     expect_bom_row(wj_body(lines), wj_no_rule_falls)
-    expect_identical(wj_bing(lines, bom = FALSE), "allow")
-    expect_identical(wj_bing(lines), "disallow")
+    expect_bing_both(lines, c("allow", "disallow"), c("allow", "allow"))
   }
   # Case and padding do not matter to Bing's comparison.
   lines <- c("User-agent: BingBot", "Sitemap: https://example.com/s.xml",
@@ -193,35 +233,34 @@ test_that("a crawler line 1 names alone falls to the `*` group", {
     wj_body(lines), sub("`bingbot`", "`BingBot`", wj_no_rule_falls,
                         fixed = TRUE)
   )
-  expect_identical(wj_bing(lines, bom = FALSE), "allow")
-  expect_identical(wj_bing(lines), "disallow")
+  expect_bing_both(lines, c("allow", "disallow"), c("allow", "allow"))
   # With its group's rules lost.
   lines <- c("User-agent: bingbot", "Disallow: p", "User-agent: *",
              "Disallow: /p")
   expect_bom_row(wj_body(lines), wj_user_agent_falls)
-  expect_identical(wj_bing(lines, bom = FALSE), "allow")
-  expect_identical(wj_bing(lines), "disallow")
+  expect_bing_both(lines, c("allow", "disallow"), c("allow", "allow"))
   # With a later crawler keeping the group.
   lines <- c("User-agent: bingbot", "User-agent: foo", "Disallow: /q",
              "User-agent: *", "Disallow: /p")
   expect_bom_row(wj_body(lines), wj_stacked_falls)
-  expect_identical(wj_bing(lines, bom = FALSE), "allow")
-  expect_identical(wj_bing(lines), "disallow")
+  expect_bing_both(lines, c("allow", "disallow"), c("allow", "allow"))
 })
 
 test_that("a crawler named again, or not a token, falls nowhere new", {
   for (lines in list(
     # Another group names bingbot, so it keeps that group's rules.
     c("User-agent: bingbot", "Sitemap: https://example.com/s.xml",
-      "User-agent: BINGBOT", "Allow: /p", "User-agent: *", "Disallow: /p"),
-    # `bingbot/2.0` is no product token, so Bing's whole-value comparison
-    # never matched bingbot to it.
-    c("User-agent: bingbot/2.0", "Sitemap: https://example.com/s.xml",
-      "User-agent: *", "Disallow: /p")
+      "User-agent: BINGBOT", "Allow: /p", "User-agent: *", "Disallow: /p")
   )) {
     expect_bom_row(wj_body(lines), wj_no_rule)
     expect_identical(wj_bing(lines, bom = FALSE), wj_bing(lines))
   }
+  # `bingbot/2.0` is no Bing profile name, so Bing's whole-value comparison
+  # never matched bingbot to it: the row makes no claim about it.
+  lines <- c("User-agent: bingbot/2.0", "Sitemap: https://example.com/s.xml",
+             "User-agent: *", "Disallow: /p")
+  expect_bom_row(wj_body(lines), wj_no_rule_other)
+  expect_bing_both(lines, c("disallow", "disallow"), c("allow", "allow"))
   # With no `*` group, bingbot is allowed everything either way; `* x` is
   # not `*` to Bing.
   for (star in c("User-agent: foo", "User-agent: * x")) {
@@ -230,6 +269,57 @@ test_that("a crawler named again, or not a token, falls nowhere new", {
     expect_bom_row(wj_body(lines), wj_no_rule_alone)
     expect_identical(wj_bing(lines, bom = FALSE), "allow")
     expect_identical(wj_bing(lines), "allow")
+  }
+})
+
+test_that("AdIdxBot, given no `*` fallback, takes no group's rules", {
+  # Bing's AdIdxBot profile is exact_only (bing_supported_profiles_v1()), so
+  # a lost group of its own leaves it no group at all: allowed everything.
+  # Its own group's rules on /q are the change; `*`'s rule on /p never
+  # reached it. bingbot, named by no group, takes `*` either way.
+  sitemap <- "Sitemap: https://example.com/s.xml"
+  for (lines in list(
+    c("User-agent: AdIdxBot", "Crawl-delay: 5", "User-agent: *",
+      "Disallow: /p"),
+    # With no `*` group at all.
+    c("User-agent: AdIdxBot", sitemap, "User-agent: foo", "Disallow: /p")
+  )) {
+    expect_bom_row(wj_body(lines), wj_adidx_no_rule)
+    star <- if (any(lines == "User-agent: *")) "disallow" else "allow"
+    expect_bing_both(lines, c(star, star), c("allow", "allow"))
+    expect_bing_both(lines, c("allow", "allow"), c("allow", "allow"),
+                     path = "/q")
+  }
+  lines <- c("User-agent: AdIdxBot", "Disallow: /q", "User-agent: *",
+             "Disallow: /p")
+  expect_bom_row(wj_body(lines), wj_adidx_rule)
+  expect_bing_both(lines, c("disallow", "disallow"), c("allow", "allow"))
+  expect_bing_both(lines, c("allow", "allow"), c("disallow", "allow"),
+                   path = "/q")
+  lines <- c("User-agent: AdIdxBot", "User-agent: foo", "Disallow: /q",
+             "User-agent: *", "Disallow: /p")
+  expect_bom_row(wj_body(lines), wj_adidx_stacked)
+  expect_bing_both(lines, c("disallow", "disallow"), c("allow", "allow"))
+  expect_bing_both(lines, c("allow", "allow"), c("disallow", "allow"),
+                   path = "/q")
+})
+
+test_that("a crawler Bing's tester does not evaluate gets no claim", {
+  # Googlebot is a product token, `bot2` one with a digit; neither is a Bing
+  # profile, so the row says nothing about it falling or its rules changing.
+  # Neither Bing profile's decision moves with the mark.
+  sitemap <- "Sitemap: https://example.com/s.xml"
+  for (name in c("Googlebot", "bot2")) {
+    lines <- c(paste("User-agent:", name), sitemap, "User-agent: *",
+               "Disallow: /p")
+    expect_bom_row(wj_body(lines), wj_no_rule_other)
+    expect_bing_both(lines, c("disallow", "disallow"), c("allow", "allow"))
+    lines <- c(paste("User-agent:", name), "Disallow: /q", "User-agent: *",
+               "Disallow: /p")
+    expect_bom_row(wj_body(lines), wj_user_agent)
+    expect_bing_both(lines, c("disallow", "disallow"), c("allow", "allow"))
+    expect_bing_both(lines, c("allow", "allow"), c("allow", "allow"),
+                     path = "/q")
   }
 })
 
@@ -398,7 +488,8 @@ test_that("the message is ASCII", {
                      wj_orphan("a Disallow"), wj_second,
                      wj_lost("Sitemap"), wj_user_agent_falls,
                      wj_stacked_falls, wj_no_rule_falls, wj_no_rule_alone,
-                     wj_hedged(wj_no_rule))) {
+                     wj_no_rule_other, wj_adidx_rule, wj_adidx_stacked,
+                     wj_adidx_no_rule, wj_hedged(wj_no_rule))) {
     expect_true(all(charToRaw(message) < as.raw(0x80)))
   }
 })

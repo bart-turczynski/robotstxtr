@@ -10257,12 +10257,16 @@ validation_encoding_signature_message <- function(found) {
 # lost User-agent line costs follows design/robotstxtbing-v2-spec.md section
 # 9.3: blank, comment and malformed lines are transparent, a User-agent line
 # naming a crawler before any rule stacks into the group, and a Sitemap,
-# Crawl-delay or unknown field ends that stacked run (rule 2a). The crawler
-# line 1 names, when it is a product token (RFC 9309 section 2.2.1's grammar)
-# that no later User-agent line names (Bing compares the whole value, ASCII
-# case folded), falls to the `*` group when the file has one (section 8,
-# exact_else_wildcard), which can change Bing's decision for it even when its
-# own group held no rule. On a body cut at max_bytes (`truncated`), a
+# Crawl-delay or unknown field ends that stacked run (rule 2a). What the lost
+# line costs the crawler it names is said only for a crawler Bing's tester
+# evaluates (bing_supported_profiles_v1(): bingbot, adidxbot; matched on the
+# whole value, ASCII case folded) that no later User-agent line names. Its
+# profile's group selection decides it (robotstxtbing src/selection.h):
+# bingbot (exact_else_wildcard) falls to the `*` group when the file has
+# one, which can change Bing's decision for it even when its own group held
+# no rule; adidxbot (exact_only) has no `*` fallback, so it is left with no
+# group and allowed everything. Any other crawler gets no such claim. On a
+# body cut at max_bytes (`truncated`), a
 # statement resting on what the lines read do not hold says the rest was not
 # read, as prefix_rule_state_sentence() does. `second` is TRUE when a second
 # mark follows on line 1; the misplaced_byte_order_mark row says what that
@@ -10320,17 +10324,27 @@ byte_order_mark_message <- function(raw_lines, bing, second,
     } else {
       "agent"
     }
-    token <- charToRaw(paste(c(LETTERS, letters, "-", "_"), collapse = ""))
-    specific <- all(line1$value %in% token)
     key <- ascii_lower_raw_v1(line1$value)
+    # The Bing profile line 1 names, matched as the backend matches it (the
+    # whole value, ASCII case folded), and its group selection mode; NA for
+    # `*` and for any crawler Bing's tester does not evaluate.
+    profiles <- bing_supported_profiles_v1()
+    hit <- vapply(profiles$accepted_token, function(t) {
+      identical(key, ascii_lower_raw_v1(charToRaw(t)))
+    }, NA)
+    mode <- if (any(hit)) profiles$group_selection[hit][[1L]] else NA
     elsewhere <- any(vapply(values, function(v) {
       identical(ascii_lower_raw_v1(v), key)
     }, NA))
     star <- any(vapply(values, identical, NA, as.raw(0x2a)))
-    alone <- specific && !elsewhere
+    alone <- !is.na(mode) && !elsewhere
+    fallback <- identical(mode, "exact_else_wildcard")
     crawler <- paste0("`", validation_prefix_key_shown(line1$value), "`")
-    falls <- if (alone && star) {
+    falls <- if (alone && fallback && star) {
       sprintf(", and %s now falls to the `*` group", crawler)
+    } else if (alone && !fallback) {
+      sprintf(paste0(", and %s takes no group's rules (Bing gives it no ",
+                     "`*` fallback), so it is allowed everything"), crawler)
     } else {
       ""
     }
@@ -10344,6 +10358,10 @@ byte_order_mark_message <- function(raw_lines, bing, second,
     } else if (after == "agent") {
       paste0(lost, ": its group names only the crawlers of the User-agent ",
              "lines after it", falls, ".")
+    } else if (alone && !fallback) {
+      sprintf(paste0("%s, but its group holds no rule there and Bing gives ",
+                     "%s no `*` fallback, so it stays allowed everything ",
+                     "and no rule changes."), lost, crawler)
     } else if (alone && star) {
       sprintf(paste0("%s: its group holds no rule there, but %s now falls ",
                      "to the `*` group."), lost, crawler)
@@ -10351,6 +10369,9 @@ byte_order_mark_message <- function(raw_lines, bing, second,
       sprintf(paste0("%s, but its group holds no rule there and the file ",
                      "has no `*` group, so %s stays allowed everything and ",
                      "no rule changes."), lost, crawler)
+    } else if (is.na(mode) && !identical(line1$value, as.raw(0x2a))) {
+      # A crawler Bing's tester does not evaluate: no claim about it.
+      paste0(lost, ", but its group holds no rule there.")
     } else {
       paste0(lost, ", but its group holds no rule there, so no rule ",
              "changes.")
