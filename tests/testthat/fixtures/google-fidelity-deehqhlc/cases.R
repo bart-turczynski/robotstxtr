@@ -632,6 +632,10 @@ gf_expected <- list(
             NA, NA, "input_unknown", "input_invalid"),
   gf_expect(4L, c("in-schemeless-url", "in-ftp-url"), gf_url_paths,
             NA, NA, "input_unknown", "input_invalid"),
+  # A raw ";" in the authority: the reference starts the target there, the
+  # host after "@" names another; the URL path refuses it (ROBO-bbnrfsky).
+  gf_expect(4L, "userinfo-semicolon", "url",
+            NA, NA, "input_unknown", "input_invalid"),
   # A caller token that is not an RFC 9309 identifier (a version, a space): the
   # v1 paths refuse it as input on the google backend under every ruleset
   # (ROBO-mtmkpwuf); the legacy paths read it as given and agree.
