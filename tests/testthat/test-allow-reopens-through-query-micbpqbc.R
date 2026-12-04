@@ -1620,6 +1620,53 @@ test_that("ROBO-vuippbam: the check's rows go in line order", {
   ))
 })
 
+test_that("ROBO-vuippbam: the first cut-only pair in line order is named", {
+  # `/bbbb/` and `/cccc/` both reopen `*/yyyyyy/` on Google's merge alone,
+  # and no pair holds on both: the row names the earlier, line 2, whether
+  # the pairs come in rounds of their own or all in one.
+  body <- paste0("User-agent: zzqbot\nDisallow: /bbbb/\nDisallow: /cccc/\n\n",
+                 "User-agent: zzqbot*\nAllow: */yyyyyy/\n")
+  row <- ar_one(6L, "*/yyyyyy/", "/bbbb/", "/yyyyyy/", 2L, ar_cut)
+  for (chunk in c(1, Inf)) {
+    d <- allow_reopens_diagnostics(ar_groups(body), chunk = chunk)
+    expect_identical(d$line, 5L, label = chunk)
+    expect_identical(d$message, row, label = chunk)
+  }
+})
+
+test_that("ROBO-vuippbam: a pair counts as read once both its reads are", {
+  # Both merges hold the pair, the whole-value merge through line 2 and
+  # Google's through line 6, so the removal read reads line 2 as one more
+  # candidate. At every budget, a pair the readings call done has the
+  # verdict it has with no budget: one whose extra candidate went unread is
+  # not done, rather than cut-only.
+  body <- paste0("User-agent: Foo extra\nDisallow: /my/\nAllow: */sss/\n\n",
+                 "User-agent: Foo\nDisallow: /my/*\n")
+  groups <- slash_groups(ar_groups(body))
+  shape <- reopen_shape(groups$rules)
+  pairs <- list(allow = 1L, at = 2L, control = "/my/", idx = 1L)
+  read <- function(budget) {
+    reopen_reads(groups, shape, shape, pairs, NULL, budget, first = Inf,
+                 prune = reopen_prunes(groups))
+  }
+  full <- read(Inf)
+  expect_true(full$done)
+  expect_true(full$ok)
+  expect_false(full$cut)
+  expect_identical(full$line, 6L)
+  verdict <- c("ok", "line", "cut")
+  done <- 0L
+  for (budget in 1:60) {
+    got <- read(budget)
+    if (got$done) {
+      done <- done + 1L
+      expect_identical(got[verdict], full[verdict], label = budget)
+    }
+  }
+  expect_gt(done, 0L)
+  expect_lt(done, 60L)
+})
+
 # Google's matcher on `body` for `token`: each path's decision and line.
 hr_google <- function(body, paths, token) {
   robots_evaluate_text_v1(body, paste0("https://example.com", paths), token,
