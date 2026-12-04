@@ -85,6 +85,8 @@
 "grp-googlebot-image-fallback","grouping","grp-googlebot-image-fallback.txt","/y","Googlebot-Image","disallow","disallow","wildcard_disallows_not_inherited@1","yes","ROBO-fbbmvbob: the binding ignores the documented parent token Googlebot"
 "grp-user-agent-with-space","grouping","grp-user-agent-with-space.txt","/x","Foo","disallow","unspecified","user_agent_cut@1","yes",""
 "grp-user-agent-with-space","grouping","grp-user-agent-with-space.txt","/x","FooBot","allow","unspecified","user_agent_cut@1","yes",""
+"grp-browser-user-agent","grouping","grp-browser-user-agent.txt","/x","Mozilla","disallow","unspecified","user_agent_cut@1","yes",""
+"grp-browser-user-agent","grouping","grp-browser-user-agent.txt","/x","Googlebot","allow","unspecified","user_agent_cut@1","yes",""
 "grp-star-prefixed-token","grouping","grp-star-prefixed-token.txt","/x","FooBot","allow","unspecified","user_agent_cut@1","yes",""
 "grp-sitemap-mid-group","grouping","grp-sitemap-mid-group.txt","/x","FooBot","disallow","disallow","","no",""
 "grp-sitemap-mid-group","grouping","grp-sitemap-mid-group.txt","/y","FooBot","disallow","disallow","","no",""

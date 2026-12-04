@@ -341,6 +341,7 @@ edge_covering_code <- c(
   "content-spam-html" = "html_body",
   "content-html-script-first" = "html_body",
   "grp-user-agent-with-space" = "user_agent_cut",
+  "grp-browser-user-agent" = "user_agent_cut",
   "grp-digit-in-token" = "user_agent_cut",
   "grp-star-prefixed-token" = "user_agent_cut"
 )

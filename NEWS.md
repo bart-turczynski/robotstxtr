@@ -1,5 +1,6 @@
 # robotstxtr (development version)
 
+* Validator: `user_agent_cut` names a browser-style value such as `Mozilla/5.0 (compatible; Googlebot/2.1)` and the crawler token it likely meant; a warning when that Google crawler misses the group (ROBO-cycexjvg).
 * v1 facades: `disagreement_clients` names the surveyed clients, per path and query, when raw non-ASCII bytes escaped upper case alone separate the two forms; literal dot segments stay neutral (ROBO-omdhzehf).
 * v1 facades: experimental `url_steps` replaces a reader's URL steps; `escape_high_bytes` reads raw non-ASCII paths as Google's escaped rules (ROBO-kcyfplaz).
 * Validator: `byte_order_mark` now says Bing Webmaster Tools' tester read the mark as part of line 1, and what that tester lost there (ROBO-wjdzqtcu).
