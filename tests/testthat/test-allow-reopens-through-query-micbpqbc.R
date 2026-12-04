@@ -324,6 +324,7 @@ test_that("ROBO-micbpqbc: one info row on the group's User-agent line", {
   expect_identical(d$raw_text, "User-agent: *")
   expect_identical(d$message, ar_sitemap())
   expect_identical(x$documents$validation_status, "valid")
+  expect_identical(x$documents$warning_count, 0L)
   # No security, error or indexing wording; "may" where the site decides.
   expect_false(grepl("secur|error|index|bypass|broken", d$message))
   expect_match(d$message, "You may not mean", fixed = TRUE)
@@ -1465,6 +1466,21 @@ test_that("ROBO-hrlvneaw: the seed-21 shape gives no row (ROBO-vuippbam)", {
   expect_identical(nrow(allow_reopens_diagnostics(ar_groups(hr_seed21))), 0L)
   expect_identical(nrow(allow_reopens_diagnostics(ar_groups(hr_seed21),
                                                   budget = Inf)), 0L)
+  groups <- ar_groups(hr_seed21)
+  at <- reopen_shape(groups$rules)
+  read <- function(key) {
+    witness_pair_reading(groups, at, groups$agents[[key]], "/my/",
+                         "/my/?q=/b/", "long")
+  }
+  # The whole-value merge reads `zzqbot*` alone, so `/my/` stays allowed;
+  # Google's reads it as `zzqbot`, whose line 5 blocks it.
+  expect_false(read("uncut")$ok)
+  expect_true(read("key")$ok)
+  expect_identical(read("key")$line, 5L)
+  expect_true(merge_differs(groups, groups$rules$group[at]))
+  # The Allow's list holds the Disallows of its whole-value classes only.
+  lists <- reopen_lists(groups, at, reopen_controls(groups$rules))
+  expect_identical(lists$gather(1L)$n, 0L)
 })
 
 # Google's matcher on `body` for `token`: each path's decision and line.
