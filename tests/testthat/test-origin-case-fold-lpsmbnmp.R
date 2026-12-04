@@ -272,6 +272,90 @@ test_that("the URL parse is the WHATWG URL Standard's", {
   expect_identical(robots_origin("https:\\\\example.com\\x"), NA_character_)
 })
 
+# The verdicts the WHATWG reading moved (ROBO-bbnrfsky; ADR 0003 §9). Each
+# value is the same on rurl 3.1.0 and on rurl's development version.
+test_that("a tab in the host or after `//` is stripped, not refused", {
+  for (url in c("http://exa\tmple.com/x", "http://\texample.com/x")) {
+    expect_identical(robots_origin(url), "http://example.com/robots.txt",
+                     label = encodeString(url))
+    expect_identical(redirect_url_parts(url)$host, "example.com")
+    expect_null(sitemap_value_diagnostic(url))
+  }
+})
+
+test_that("a numeric IPv4 host is the address it names", {
+  cases <- c(
+    "http://0x7f.1/x" = "127.0.0.1", "http://0177.0.0.1/x" = "127.0.0.1",
+    "http://2130706433/x" = "127.0.0.1", "http://0x7f000001/x" = "127.0.0.1",
+    "http://127.0.1/x" = "127.0.0.1", "http://10.1/x" = "10.0.0.1",
+    "http://0/x" = "0.0.0.0", "http://169.254.43518/x" = "169.254.169.254",
+    "http://0xa9fea9fe/x" = "169.254.169.254"
+  )
+  for (url in names(cases)) {
+    host <- cases[[url]]
+    expect_identical(robots_origin(url),
+                     paste0("http://", host, "/robots.txt"), label = url)
+    expect_identical(redirect_url_parts(url)$host, host, label = url)
+    expect_identical(sitemap_value_diagnostic(url)$code,
+                     "sitemap_internal_host", label = url)
+    expect_identical(sitemap_value_diagnostics(url)[[1L]]$code,
+                     "sitemap_internal_host", label = url)
+  }
+})
+
+test_that("the last `@` ends the userinfo", {
+  url <- "http://a@b@c.example/x"
+  expect_identical(robots_origin(url), "http://c.example/robots.txt")
+  expect_identical(redirect_url_parts(url)$host, "c.example")
+  expect_null(sitemap_value_diagnostic(url))
+})
+
+test_that("a numeric last label or a forbidden host code point is invalid", {
+  for (url in c("http://foo.0x10/x", "http://exa|mple.com/x",
+                "http://⒈.example/x")) {
+    label <- encodeString(url)
+    expect_identical(robots_origin(url), NA_character_, label = label)
+    expect_null(redirect_url_parts(url), label = label)
+    expect_identical(sitemap_value_diagnostic(url)$code,
+                     "invalid_sitemap_url", label = label)
+    expect_identical(sitemap_value_diagnostics(url)[[1L]]$code,
+                     "invalid_sitemap_url", label = label)
+  }
+})
+
+test_that("an IPv4-mapped IPv6 host keys in hex pieces", {
+  url <- "http://[::ffff:127.0.0.1]/x"
+  expect_identical(robots_origin(url), "http://[::ffff:7f00:1]/robots.txt")
+  expect_identical(redirect_url_parts(url)$host, "[::ffff:7f00:1]")
+})
+
+test_that("redirect_url_parts() reads a slashless or backslashed authority", {
+  # ROBO-ujuviczh settles empty authorities later; these are today's values.
+  # robots_origin() refuses each through its `://` guard, and the Sitemap
+  # check through its scheme precheck.
+  cases <- list(
+    "http:example.com/s.xml" = c("example.com", "/s.xml"),
+    "http:/example.com/s.xml" = c("example.com", "/s.xml"),
+    "http:\\\\localhost\\x" = c("localhost", "/x")
+  )
+  for (url in names(cases)) {
+    label <- encodeString(url)
+    parts <- redirect_url_parts(url)
+    expect_identical(c(parts$host, parts$path), cases[[url]], label = label)
+    expect_identical(robots_origin(url), NA_character_, label = label)
+    expect_identical(sitemap_value_diagnostic(url)$code,
+                     "invalid_sitemap_url", label = label)
+  }
+})
+
+test_that("dot segments are dropped from the path", {
+  expect_identical(
+    redirect_url_parts("https://example.com/s.xml\\..\\x")$path, "/x"
+  )
+  expect_identical(robots_url_key("https://example.com/a/../robots.txt"),
+                   "https://example.com/robots.txt")
+})
+
 test_that("edge input gets its pinned origin, host and Sitemap code", {
   # Each row: the origin key, redirect_url_parts()'s host (NA for NULL) and
   # the Sitemap check's code (NA for no row). Invalid input is NA, NULL and
