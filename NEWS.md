@@ -1,7 +1,7 @@
 # robotstxtr (development version)
 
-* `robots_fetch()`, `allowed_by_robots_url()`, the v1 facades and Sitemap checks read URLs by the WHATWG URL Standard: `\` ends the host, the last `@` ends userinfo; requires rurl >= 3.1.0 (ROBO-bbnrfsky).
-* `robots_fetch()`, `allowed_by_robots_url()` and the v1 facades treat a URL as invalid input when it holds a raw `\` before the query, a tab or newline, or an authority RFC 3986 reads differently (ROBO-bbnrfsky).
+* `robots_fetch()`, `allowed_by_robots_url()`, the v1 facades and Sitemap checks read URLs by the WHATWG URL Standard; in Sitemap checks and the redirect log `\` ends the host; requires rurl >= 3.1.0 (ROBO-bbnrfsky).
+* Origin keys refuse a URL holding a raw `\` before the query, a tab or newline, a `;` in the authority, or an authority RFC 3986 reads differently, as invalid input (ROBO-bbnrfsky).
 * Origin keys and Sitemap checks read a numeric IPv4 host (`127.1`, `0x7f.1`, `2130706433`) as its address (`sitemap_internal_host`) and refuse `foo.0x10` and `exa|mple.com`; Sitemap checks strip a tab (ROBO-bbnrfsky).
 * A space in an origin URL's or a Sitemap value's path is escaped as `%20`, not refused; an IPv4-mapped host keys as `[::ffff:7f00:1]` (ROBO-bbnrfsky).
 * With rurl 3.1.0 on R < 4.2, a bracketed IPv6 origin key carries zero-padded pieces (`[0064:ff9b::…]`) until the next rurl release (ROBO-bbnrfsky).

@@ -280,7 +280,9 @@ would inherit it.
   rurl 3.1.0, the CRAN release, zero-pads IPv6 pieces under R < 4.2, which
   ssrfr's floor leg hit. The 2026-10-30 run above did not meet it, because
   `robots_origin()` then parsed without `url_standard`. Since ROBO-bbnrfsky
-  every rurl parse in `R/` names `url_standard = "whatwg"`, so
+  every rurl parse in `R/` names its `url_standard`: `"whatwg"`, except
+  that `origin_reading_split()` also reads the raw authority with
+  `"rfc3986"` on purpose, to find a URL the two readings split. So
   `test-robots_origin-r5.R`'s bracketed IPv6 origins reach the padding code.
   rurl's main fixed it in c659973 ("serialize WHATWG IPv6 pieces without
   zero padding on R 4.1"), so `x-floor` installs rurl from `RURL_SHA`

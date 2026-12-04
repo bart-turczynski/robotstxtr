@@ -388,18 +388,27 @@ The owner, on ROBO-bbnrfsky: "accept". Built in ROBO-bbnrfsky.
   be asked for `/@good.com/x`. The owner's rule (2026-12-04, "A-narrow"):
   `robots_origin()` gives NA, invalid input, when the raw string
   (a) holds a `\` before the query, (b) holds a tab, LF or CR anywhere
-  (WHATWG strips them), or (c) has an authority whose strict RFC 3986 host
+  (WHATWG strips them), (c) has an authority whose strict RFC 3986 host
   (the raw authority split by `url_split_rfc3986_v1()` and read by rurl's
   `"rfc3986"` reading, then read again the WHATWG way, so `127.1` or an
   upper-case IDN letter is the same host) is not the WHATWG host, or that
-  RFC 3986 refuses, as for `a@b@c.example`. Differences in percent-encoding
-  and dot-segment removal only stay valid (`O'Brien` in a query, `/a/../b`,
-  `"<>{}^` in a path). `;` in the host or userinfo splits nothing: both
-  readings agree, so `https://exa;mple.com/x` keys as `exa;mple.com` and
-  `https://a;b@example.com/x` as `example.com`. An empty raw authority
-  (`https:///host/x`) is ROBO-ujuviczh's. Every caller keying an origin
-  (`robots_fetch()`, `allowed_by_robots_url()`, the v1 facades,
-  `destination_origin()`) reads the NA as invalid input. The Sitemap check
+  RFC 3986 refuses, as for `a@b@c.example` (and so for an RFC-invalid
+  userinfo such as `u x:p`), or (d) holds a `;` anywhere in the raw
+  authority (owner, option A, 2026-12-04). Arm d is there because
+  `GetPathParamsQuery()` starts the path at the first `/`, `?` or `;`
+  (src/robots.cc): `https://user;@good.com/private` keyed `good.com` while
+  the matcher read `/;@good.com/private` and allowed it against
+  `Disallow: /private`, and `https://good.com;@evil.com/x` keyed `evil.com`;
+  `https://exa;mple.com/x` and `https://a;b@example.com/x` are refused with
+  them. A `;` in the path or query splits nothing and stays valid.
+  Differences in percent-encoding and dot-segment removal only stay valid
+  (`O'Brien` in a query, `/a/../b`, `"<>{}^` in a path). An empty raw
+  authority (`https:///host/x`) is ROBO-ujuviczh's. Every caller keying an
+  origin (`robots_fetch()`, `allowed_by_robots_url()`, the v1 facades,
+  `destination_origin()`) reads the NA as invalid input, except that
+  `robots_evaluate_url_v1()` under the `"whatwg"` reading, whose matcher
+  reads the WHATWG serialization, keys that serialization instead, as
+  nothing splits there. The Sitemap check
   and `redirect_url_parts()` are unchanged. The reading is not a model of
   any crawler's URL parser; how crawlers read malformed Sitemap URLs is
   ROBO-vszgcrkb's question.

@@ -100,9 +100,10 @@ t2-locale:
 #   the CRAN list and drop this step and item (ROBO-eqmoyyho).
 # - TEMPORARY rurl pin, as in ssrfr's own x-floor. rurl 3.1.0, the CRAN
 #   release, zero-pads IPv6 pieces under R < 4.2 ([64:ff9b::5db8:d822]
-#   serializes as [0064:ff9b::...]), and every rurl parse here names the WHATWG reading
-#   (ROBO-bbnrfsky), so test-robots_origin-r5.R's bracketed IPv6 origins
-#   meet it. rurl's main has the fix (c659973, "serialize WHATWG IPv6 pieces
+#   serializes as [0064:ff9b::...]), and the origin key's rurl parses name
+#   the WHATWG reading (ROBO-bbnrfsky; origin_reading_split() also reads
+#   the raw authority with "rfc3986" on purpose, to find a reading split),
+#   so test-robots_origin-r5.R's bracketed IPv6 origins meet it. rurl's main has the fix (c659973, "serialize WHATWG IPv6 pieces
 #   without zero padding on R 4.1"), so this job installs rurl from
 #   RURL_SHA, a commit on that main holding it, in place of the CRAN release,
 #   without dependencies (punycoder, pslr and raddr come from CRAN above).
