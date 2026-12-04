@@ -280,8 +280,9 @@ whose views are byte-for-byte the same on a body share a `reader_view`
 value on it; claude gets its own wherever its limit cuts differently.
 Claude's limit is a refusal, not a window: over it the whole host is
 refused, so the claude view of such a body holds no rule (`view_status`
-`refused` in the inventory, ROBO-itlyjgav); at or under it, claude
-shares Google's view.
+`refused` in the inventory, ROBO-itlyjgav, whose four capability cells
+read `refused` too, and no inventory table holds a claude row); at or
+under it, claude shares Google's view.
 
 **`group_changes`**: per (pair, reader pair): groups added, removed, or
 with a changed agent set, keyed by `group_key`, and `returning` as for
@@ -376,7 +377,9 @@ Each unit is its own MR, gated as usual:
    over all distinct bodies (R/engine-contract-v1.R:3069), never a loop of
    `robots_evaluate_text_v1()`.
 4. **Rules and derived probes**: `rules`, `group_changes`,
-   `rule_changes`, `other_lines`, `probes` derivation. Needs ROBO-itlyjgav for bing, yandex and raw bytes.
+   `rule_changes`, `other_lines`, `probes` derivation. Raw bytes come
+   from the parse inventory's Google view (ROBO-itlyjgav, section 5); bing
+   and yandex wait on its held part (ROBO-jtsmzesl).
 5. **Diagnostics** (reserved): specified in its own amendment when a
    consumer asks.
 
@@ -398,7 +401,8 @@ Each unit is its own MR, gated as usual:
 - On a body longer than 512000 bytes, a rule past the limit is absent from
   google's reader view.
 - `matched_rule_value_raw` and `selected_group_lines` under google read
-  `not_available: ROBO-itlyjgav` until that ticket lands.
+  `not_available: ROBO-itlyjgav` until the comparator joins the parse
+  inventory (section 5).
 - The U+2028 control from the ticket: `User-agent: *<U+2028>\nDisallow:
   /private/<U+2028>\n` against the same text without U+2028 is reported as
   different under google.
