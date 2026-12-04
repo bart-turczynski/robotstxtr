@@ -13,10 +13,15 @@
 #
 # Source it after harness.R and encoding-inventory.R, each in an environment
 # whose parent holds the one before (the test's ex_load()): it calls
-# evaluated_text() and rule_values() from the harness, and ei_parse(),
-# ei_scan_body(), ei_occ_state(), ei_state() and ei_rds_flag() from the
-# inventory. It reimplements none of them. No corpus is read and nothing is
-# written: the functions return data frames.
+# evaluated_text() from the harness, and ei_parse(), ei_scan_body(),
+# ei_hex(), ei_occ_state(), ei_state() and ei_rds_flag() from the inventory.
+# Values come from ei_parse(), not from the harness's rule_values(); the
+# test pins that the two agree. One piece of harness logic is copied:
+# ex_witness_bytes() repeats rule_paths()'s `*` drop, final-`$` drop and
+# leading `/`, without its escaping (rule_paths() returns escaped paths,
+# which would erase the spelling a witness keeps); the test pins the copy
+# against rule_paths(). No corpus is read and nothing is written: the
+# functions return data frames.
 #
 # NUL path (a): the body evaluated is the body with every NUL removed, as the
 # harness evaluates it (evaluated_text()), and every span, mask and window
@@ -40,14 +45,15 @@ EX_FILLERS <- c("Z", "Q", "X", "J", "K", "V", "W", "Y")
 # ---------------------------------------------------------------------------
 # Bodies and witnesses
 
-# The bytes the contract evaluates: the body with every NUL removed.
+# The bytes the contract evaluates: the body with every NUL removed, as the
+# harness's evaluated_text() hands it to the evaluator.
 ex_evaluated <- function(body) {
-  body[body != as.raw(0L)]
+  charToRaw(evaluated_text(body))
 }
 
 # The bytes a value names as a target: `*` dropped, a final `$` dropped and a
-# leading `/` ensured, as the harness's rule_paths() does, but not escaped:
-# the target keeps the rule's own spelling.
+# leading `/` ensured, copied from the harness's rule_paths(), but not
+# escaped: the target keeps the rule's own spelling.
 ex_witness_bytes <- function(value) {
   value <- value[value != as.raw(0x2aL)]
   n <- length(value)
@@ -71,7 +77,8 @@ ex_url <- function(bytes) {
 
 # The witnesses of a body: one per candidate rule, named by its own value,
 # then the caller's controls (paths of no candidate rule). A target named
-# twice is kept once, by its first source.
+# twice is kept once, by its first source (`witness_rule`); every rule that
+# names it maps to it through ex_rule_witness().
 ex_witnesses <- function(rules, controls) {
   cand <- rules[rules$candidate, , drop = FALSE]
   bytes <- c(lapply(cand$value, ex_witness_bytes),
@@ -88,6 +95,15 @@ ex_witnesses <- function(rules, controls) {
     witness_rule = rule[keep],
     stringsAsFactors = FALSE
   )
+}
+
+# The witness each rule's value names, by target bytes: many rules (the same
+# value in two groups, or under Allow and Disallow) map to one witness. NA
+# for a rule whose target is no witness.
+ex_rule_witness <- function(rules, witnesses) {
+  hex <- vapply(rules$value, function(v) ei_hex(ex_witness_bytes(v)),
+                character(1))
+  witnesses$witness[match(hex, witnesses$target_hex)]
 }
 
 # ---------------------------------------------------------------------------
@@ -119,9 +135,6 @@ ex_failure_rows <- function(witnesses, mode, backends, reason) {
 ex_evaluate_mode <- function(evaluate, bytes, witnesses, mode, backends,
                              token) {
   n <- nrow(witnesses)
-  if (!n) {
-    return(ex_failure_rows(witnesses, mode, backends, character()))
-  }
   call <- function(w) {
     per_row <- rep(backends, each = nrow(w))
     evaluate(
@@ -142,8 +155,6 @@ ex_evaluate_mode <- function(evaluate, bytes, witnesses, mode, backends,
                        backends, token)
     })
     out <- do.call(rbind, parts)
-    out <- out[order(match(out$backend, backends), out$witness), ,
-               drop = FALSE]
     rownames(out) <- NULL
     return(out)
   }
@@ -199,27 +210,29 @@ ex_cells <- function(evaluate, bytes, witnesses, modes, backends, token,
 # Changes: spelling, target, decision
 
 # One row per candidate pair, mode and backend, on the original body:
-# `relation` and `kinds` (the spelling change, from the inventory), then
-# each side's target as the matcher read it and its decision. The three
-# change columns stay separate, and a pair whose decisions are equal is kept.
-ex_changes <- function(pairs, witnesses, cells) {
+# `relation` and `kinds` (from the inventory) and whether the two rules'
+# value bytes differ (the spelling change), then each side's target as the
+# matcher read it and its decision. The three change columns stay separate,
+# and a pair whose decisions are equal is kept. A rule maps to its witness
+# by target bytes (rules$witness), so a value repeated in another group
+# reads the same witness.
+ex_changes <- function(pairs, rules, cells) {
   if (!nrow(pairs) || is.null(cells)) {
     return(NULL)
   }
   orig <- cells[cells$experiment == "original", , drop = FALSE]
-  side <- function(rule) {
-    witnesses$witness[match(rule, witnesses$witness_rule)]
-  }
   rows <- list()
   for (p in seq_len(nrow(pairs))) {
-    wa <- side(pairs$rule_a[[p]])
-    wb <- side(pairs$rule_b[[p]])
+    ra <- rules[rules$rule == pairs$rule_a[[p]], , drop = FALSE]
+    rb <- rules[rules$rule == pairs$rule_b[[p]], , drop = FALSE]
     for (m in unique(orig$mode)) {
       for (b in unique(orig$backend)) {
         at <- orig$mode == m & orig$backend == b
-        ca <- orig[at & orig$witness %in% wa, , drop = FALSE]
-        cb <- orig[at & orig$witness %in% wb, , drop = FALSE]
-        rows[[length(rows) + 1L]] <- ex_change_row(pairs[p, ], ca, cb, m, b)
+        ca <- orig[at & orig$witness %in% ra$witness, , drop = FALSE]
+        cb <- orig[at & orig$witness %in% rb$witness, , drop = FALSE]
+        rows[[length(rows) + 1L]] <- ex_change_row(pairs[p, ], ca, cb, m, b,
+                                                   ra$value[[1L]],
+                                                   rb$value[[1L]])
       }
     }
   }
@@ -228,11 +241,23 @@ ex_changes <- function(pairs, witnesses, cells) {
   out
 }
 
-ex_change_row <- function(pair, ca, cb, mode, backend) {
+# Why one side of a pair has no usable cell, or NA when it has one.
+ex_side_reason <- function(rule, cell) {
+  if (!nrow(cell)) {
+    return(paste0("rule ", rule, ": no witness cell"))
+  }
+  if (cell$status[[1L]] != "ok") {
+    return(paste0("rule ", rule, ": ", cell$failure_reason[[1L]]))
+  }
+  NA_character_
+}
+
+ex_change_row <- function(pair, ca, cb, mode, backend, value_a, value_b) {
   pick <- function(cell, name, na) {
     if (nrow(cell)) cell[[name]][[1L]] else na
   }
-  ok <- nrow(ca) && nrow(cb) && ca$status == "ok" && cb$status == "ok"
+  why <- c(ex_side_reason(pair$rule_a, ca), ex_side_reason(pair$rule_b, cb))
+  ok <- all(is.na(why))
   ta <- pick(ca, "matcher_url", NA_character_)
   tb <- pick(cb, "matcher_url", NA_character_)
   da <- pick(ca, "decision", NA_character_)
@@ -242,12 +267,14 @@ ex_change_row <- function(pair, ca, cb, mode, backend) {
     mode = mode, backend = backend,
     relation = pair$relation, kinds = pair$kinds,
     uncertain = pair$uncertain,
-    spelling_change = TRUE,
+    spelling_change = !identical(as.raw(value_a), as.raw(value_b)),
     target_a = ta, target_b = tb,
     target_change = if (ok) !identical(ta, tb) else NA,
     decision_a = da, decision_b = db,
     decision_change = if (ok) !identical(da, db) else NA,
     status = if (ok) "ok" else "failed",
+    reason = if (ok) NA_character_ else paste(why[!is.na(why)],
+                                              collapse = "; "),
     stringsAsFactors = FALSE
   )
 }
@@ -272,8 +299,9 @@ ex_mask <- function(bytes, rule, witnesses) {
     return(list(body = NULL, mask = raw(),
                 reason = "value too short to mask"))
   }
-  held <- unlist(lapply(witnesses$target_hex, function(h) {
-    strtoi(substring(h, seq(1L, nchar(h), 2L), seq(2L, nchar(h), 2L)), 16L)
+  origin <- seq_len(nchar(EX_ORIGIN, type = "bytes"))
+  held <- unlist(lapply(witnesses$target, function(t) {
+    as.integer(charToRaw(t)[-origin])
   }))
   filler <- NA_integer_
   for (f in EX_FILLERS) {
@@ -327,10 +355,12 @@ ex_window <- function(cells, col) {
 # The mask is neutral there only when every cell was evaluated on both
 # bodies, the window columns (`matcher_input_bytes`,
 # `matcher_body_truncated`) are unchanged for every witness, no witness is
-# matched by the mask itself, and every witness outside the rule's family
-# keeps its decision and matched line. Otherwise the cell is "unsupported",
-# with the first check that failed; it is never read as a contribution.
-ex_contribution <- function(orig, masked, mask, family, witnesses, line) {
+# matched by the mask itself, and every witness whose target is not one of
+# the family's (`family`, witness numbers) keeps its decision and matched
+# line. Otherwise the cell is "unsupported", with the first check that
+# failed; it is never read as a contribution.
+ex_contribution <- function(orig, masked, mask, family, witnesses, line,
+                            backend) {
   verdict <- function(value, reason = NA_character_) {
     list(isolated_contribution = value, unsupported_reason = reason)
   }
@@ -344,16 +374,17 @@ ex_contribution <- function(orig, masked, mask, family, witnesses, line) {
                c("matcher_input_bytes", "matcher_body_truncated"))) {
     return(verdict("unsupported", "the mask changed the window"))
   }
-  # The google matcher reports no raw rule value, so the masked line counts
-  # too; reading a line number as the mask is the cautious direction.
+  # The google matcher reports no raw rule value, so there the masked line
+  # counts too; reading a line number as the mask is the cautious direction.
+  # Bing and yandex report the value, and do not end a line at a lone CR, so
+  # their line numbers need not be the inventory's.
   hit <- vapply(masked$matched_rule_value_raw, identical, logical(1),
                 mask$mask)
-  if (any(hit) || any(masked$matched_line %in% line)) {
+  on_line <- backend == "google" && any(masked$matched_line %in% line)
+  if (any(hit) || on_line) {
     return(verdict("unsupported", "the mask matched a witness"))
   }
-  outside <- witnesses$witness[
-    is.na(witnesses$witness_rule) | !witnesses$witness_rule %in% family
-  ]
+  outside <- setdiff(witnesses$witness, family)
   keep <- function(cells) cells[cells$witness %in% outside, , drop = FALSE]
   if (!ex_same(keep(orig), keep(masked), c("decision", "matched_line"))) {
     return(verdict("unsupported", "the mask changed an unrelated witness"))
@@ -373,17 +404,42 @@ ex_effect <- function(a, b, match_col) {
   }
 }
 
-# The effect of deleting one rule's line under one mode and backend, labeled
-# as a modified-body experiment: decisions and matched rule values compared
-# (line numbers shift), and whether the window columns moved.
-ex_deletion_effect <- function(orig, deleted) {
+# The rules (by number) one backend's cells read inside its window: those
+# whose line ends at or before `matcher_input_bytes`. NULL when the cells
+# give no single window.
+ex_read_rules <- function(rules, cells) {
+  window <- ex_window(cells, "matcher_input_bytes")
+  if (is.na(window)) {
+    return(NULL)
+  }
+  rules$rule[rules$line_end <= window]
+}
+
+# The effect of deleting rule `variant`'s line under one mode and backend,
+# labeled as a modified-body experiment: decisions and matched rule values
+# compared (line numbers shift). `window_changed` is cutoff exposure, not
+# size (every deletion shortens the body): TRUE only when
+# `matcher_body_truncated` differs, or when the other rules read inside the
+# window differ (`rules` and `deleted_rules` are the two bodies' rules; a
+# deleted body's rule k is the original's k, or k + 1 past the variant).
+ex_deletion_effect <- function(orig, deleted, rules, deleted_rules,
+                               variant) {
   if (any(orig$status != "ok") || any(deleted$status != "ok")) {
     return(list(deletion_effect = "failed", window_changed = NA))
   }
-  same_window <- ex_same(orig, deleted,
-                         c("matcher_input_bytes", "matcher_body_truncated"))
+  cut_o <- ex_window(orig, "matcher_body_truncated")
+  cut_d <- ex_window(deleted, "matcher_body_truncated")
+  read_o <- ex_read_rules(rules, orig)
+  read_d <- ex_read_rules(deleted_rules, deleted)
+  changed <- if (is.na(cut_o) || is.na(cut_d) || is.null(read_o) ||
+                   is.null(read_d)) {
+    NA
+  } else {
+    read_d <- read_d + (read_d >= variant)
+    !identical(cut_o, cut_d) || !setequal(setdiff(read_o, variant), read_d)
+  }
   list(deletion_effect = ex_effect(orig, deleted, "matched_rule_value"),
-       window_changed = !same_window)
+       window_changed = changed)
 }
 
 # ---------------------------------------------------------------------------
@@ -412,11 +468,13 @@ ex_capture_state <- function(capture) {
 # The experiment on one body. `controls` are extra witness paths (ASCII
 # strings) outside every candidate. `evaluate` is robots_evaluate_text_v1()
 # (the package's export by default). `variants` limits the masked and
-# deleted rules (rule indexes; default every candidate). `mask` builds the
-# neutral mask (ex_mask()). Returns:
+# deleted rules (rule indexes; default every candidate); an index that names
+# no rule stops before anything is evaluated. `mask` builds the neutral mask
+# (ex_mask()). Returns:
 # - meta: the run's settings, the NUL path, the body's capture state, its
 #   BOM and its evaluated and removed byte counts.
-# - rules: every rule with the inventory's columns, spans in evaluated bytes.
+# - rules: every rule with the inventory's columns, spans in evaluated bytes,
+#   and `witness`, the witness its value names (ex_rule_witness()).
 # - pairs: the inventory's candidate pairs.
 # - witnesses: one row per target.
 # - cells: one row per experiment, variant, witness, mode and backend.
@@ -436,7 +494,15 @@ ex_run <- function(body, controls = character(), evaluate = NULL,
   bytes <- ex_evaluated(body)
   scan <- ei_scan_body(bytes)
   rules <- scan$rules
+  if (!is.null(variants)) {
+    bad <- variants[is.na(variants) | !variants %in% rules$rule]
+    if (length(bad)) {
+      stop("variants ", toString(bad), " names no rule of ",
+           "the body (rules 1 to ", nrow(rules), ")", call. = FALSE)
+    }
+  }
   witnesses <- ex_witnesses(rules, controls)
+  rules$witness <- ex_rule_witness(rules, witnesses)
   state <- ex_capture_state(capture)
   meta <- list(
     nul_path = EX_NUL_PATH, url_steps = NULL, modes = modes,
@@ -457,9 +523,9 @@ ex_run <- function(body, controls = character(), evaluate = NULL,
     variants <- rules$rule[rules$candidate]
   }
   ctx <- list(evaluate = evaluate, bytes = bytes, witnesses = witnesses,
-              modes = modes, backends = backends, token = token,
-              pairs = scan$pairs, orig = orig, deletion = deletion,
-              mask = mask)
+              rules = rules, modes = modes, backends = backends,
+              token = token, pairs = scan$pairs, orig = orig,
+              deletion = deletion, mask = mask)
   runs <- lapply(variants, function(v) {
     ex_variant(ctx, rules[rules$rule == v, , drop = FALSE])
   })
@@ -476,7 +542,7 @@ ex_run <- function(body, controls = character(), evaluate = NULL,
   out$cells <- do.call(rbind, c(list(orig), lapply(runs, `[[`, "cells")))
   out$cells$capture_state <- state
   rownames(out$cells) <- NULL
-  out$changes <- ex_changes(scan$pairs, witnesses, out$cells)
+  out$changes <- ex_changes(scan$pairs, rules, out$cells)
   out$contributions <- bind("contributions")
   out$deletions <- bind("deletions")
   out$masks <- lapply(runs, `[[`, "mask")
@@ -489,15 +555,20 @@ ex_run <- function(body, controls = character(), evaluate = NULL,
 # built).
 ex_variant <- function(ctx, rule) {
   v <- rule$rule
-  family <- ex_family(ctx$pairs, v)
+  family <- ctx$rules$witness[ctx$rules$rule %in% ex_family(ctx$pairs, v)]
+  family <- unique(family[!is.na(family)])
   m <- ctx$mask(ctx$bytes, rule, ctx$witnesses)
   masked <- if (!is.null(m$body)) {
     ex_cells(ctx$evaluate, m$body, ctx$witnesses, ctx$modes, ctx$backends,
              ctx$token, "neutral_mask", v)
   }
-  deleted <- if (ctx$deletion) {
-    ex_cells(ctx$evaluate, ex_delete(ctx$bytes, rule), ctx$witnesses,
-             ctx$modes, ctx$backends, ctx$token, "literal_deletion", v)
+  if (ctx$deletion) {
+    cut <- ex_delete(ctx$bytes, rule)
+    cut_rules <- ei_parse(cut)$rules
+    deleted <- ex_cells(ctx$evaluate, cut, ctx$witnesses, ctx$modes,
+                        ctx$backends, ctx$token, "literal_deletion", v)
+  } else {
+    deleted <- NULL
   }
   grid <- expand.grid(backend = ctx$backends, mode = ctx$modes,
                       stringsAsFactors = FALSE)
@@ -511,7 +582,7 @@ ex_variant <- function(ctx, rule) {
   contributions <- lapply(seq_len(nrow(grid)), function(k) {
     o <- pick(ctx$orig, k)
     verdict <- ex_contribution(o, pick(masked, k), m, family, ctx$witnesses,
-                               rule$line)
+                               rule$line, grid$backend[[k]])
     window <- ex_window(o, "matcher_input_bytes")
     data.frame(
       variant = v, mode = grid$mode[[k]], backend = grid$backend[[k]],
@@ -527,7 +598,8 @@ ex_variant <- function(ctx, rule) {
   })
   deletions <- if (ctx$deletion) {
     lapply(seq_len(nrow(grid)), function(k) {
-      eff <- ex_deletion_effect(pick(ctx$orig, k), pick(deleted, k))
+      eff <- ex_deletion_effect(pick(ctx$orig, k), pick(deleted, k),
+                                ctx$rules, cut_rules, v)
       data.frame(
         variant = v, mode = grid$mode[[k]], backend = grid$backend[[k]],
         experiment = "literal_deletion", modified_body = TRUE,

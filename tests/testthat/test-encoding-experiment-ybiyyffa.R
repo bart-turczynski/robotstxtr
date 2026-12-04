@@ -167,6 +167,50 @@ test_that("spelling, target and decision changes stay separate", {
   expect_false(w$decision_change)
   expect_identical(w$target_a, w$target_b)
   expect_identical(sum(!ch$decision_change), 7L)
+  expect_true(all(is.na(ch$reason)))
+  # The spelling change is the two values' bytes: identical bytes are none.
+  x <- env$experiment
+  same <- x$ex_change_row(run$pairs[1L, ], data.frame(), data.frame(),
+                          "rfc3986", "google", charToRaw("/a"),
+                          charToRaw("/a"))
+  expect_false(same$spelling_change)
+  differ <- x$ex_change_row(run$pairs[1L, ], data.frame(), data.frame(),
+                            "rfc3986", "google", charToRaw("/a"),
+                            charToRaw("/%61"))
+  expect_true(differ$spelling_change)
+})
+
+# A value repeated across groups, or under Allow and Disallow in one group:
+# every rule maps to its target's witness, so no pair fails and no mask
+# reads the shared witness as unrelated.
+test_that("rules sharing a target share its witness", {
+  env <- ex_load()
+  x <- env$experiment
+  twins <- ex_bytes("Disallow: /r/", ex_cafe, "\nDisallow: /r/caf%C3%A9\n")
+  body <- c(ex_bytes("User-agent: Googlebot\n"), twins,
+            ex_bytes("User-agent: *\n"), twins)
+  run <- x$ex_run(body, controls = "/other",
+                  evaluate = robots_evaluate_text_v1, modes = "rfc3986",
+                  deletion = FALSE)
+  expect_identical(nrow(run$witnesses), 3L)
+  expect_identical(run$rules$witness, c(1L, 2L, 1L, 2L))
+  expect_identical(nrow(run$changes), 6L)
+  expect_true(all(run$changes$status == "ok"))
+  expect_false(anyNA(run$changes$decision_change))
+  expect_false(any(run$contributions$isolated_contribution ==
+                     "unsupported"))
+  # Bing and yandex read the `*` group: masking its raw twin changes them.
+  expect_identical(ex_verdict(run, 3L, "rfc3986", "bing"), "decision_change")
+  both <- ex_bytes("User-agent: *\nAllow: /r/", ex_cafe,
+                   "\nDisallow: /r/caf%C3%A9\nDisallow: /r/", ex_cafe, "\n")
+  run <- x$ex_run(both, controls = "/other",
+                  evaluate = robots_evaluate_text_v1, modes = "rfc3986",
+                  deletion = FALSE)
+  expect_identical(run$rules$witness, c(1L, 2L, 1L))
+  expect_identical(nrow(run$changes), 6L)
+  expect_true(all(run$changes$status == "ok"))
+  expect_false(any(run$contributions$isolated_contribution ==
+                     "unsupported"))
 })
 
 test_that("a neutral mask isolates each rule per backend", {
@@ -251,7 +295,8 @@ test_that("literal deletion is its own labeled experiment", {
   expect_identical(nrow(d), 2L * 3L)
   expect_identical(unique(d$experiment), "literal_deletion")
   expect_true(all(d$modified_body))
-  expect_true(all(d$window_changed))
+  # A small body: every deletion shortens it, but no cutoff moves.
+  expect_false(any(d$window_changed))
   expect_false("deletion_effect" %in% names(run$contributions))
   expect_false("isolated_contribution" %in% names(d))
   expect_setequal(unique(run$cells$experiment),
@@ -260,6 +305,19 @@ test_that("literal deletion is its own labeled experiment", {
     d$deletion_effect[d$variant == 1L & d$backend == "bing"],
     "decision_change"
   )
+})
+
+test_that("literal deletion removes the line and its terminator", {
+  env <- ex_load()
+  x <- env$experiment
+  body <- charToRaw(paste0("User-agent: *\nDisallow: /a\r\n",
+                           "Disallow: /b\nDisallow: /c"))
+  rules <- env$inventory$ei_parse(body)$rules
+  cut <- function(k) rawToChar(x$ex_delete(body, rules[k, ]))
+  # A CR LF line, an LF line, and the last line with no terminator.
+  expect_identical(cut(1L), "User-agent: *\nDisallow: /b\nDisallow: /c")
+  expect_identical(cut(2L), "User-agent: *\nDisallow: /a\r\nDisallow: /c")
+  expect_identical(cut(3L), "User-agent: *\nDisallow: /a\r\nDisallow: /b\n")
 })
 
 # A body whose variant line `Allow: /r/caf%C3%A9` ends at byte `end`
@@ -324,6 +382,36 @@ test_that("masking keeps cutoff exposure around Google's window", {
     expect_identical(ex_verdict(run, 2L, "rfc3986", "yandex"),
                      "match_change")
   }
+})
+
+test_that("a deletion that brings a cut line back changes the window", {
+  env <- ex_load()
+  # The variant line starts past the window; deleting the raw twin's line
+  # pulls it inside on google, and the body stays over the window.
+  run <- env$experiment$ex_run(ex_boundary_body(512019L), controls = "/tail",
+                               evaluate = robots_evaluate_text_v1,
+                               modes = "rfc3986", variants = 1L)
+  d <- run$deletions
+  cells <- run$cells[run$cells$backend == "google", ]
+  expect_true(all(cells$matcher_body_truncated))
+  expect_true(d$window_changed[d$backend == "google"])
+  expect_false(d$window_changed[d$backend == "bing"])
+  expect_false(d$window_changed[d$backend == "yandex"])
+  # Every rule inside the window, the body just over it in comments:
+  # deleting a rule only ends the truncation, and that alone counts.
+  head <- ex_twin_body()
+  need <- 512010L - length(head)
+  fill <- strrep(paste0(strrep("#", 99L), "\n"), need %/% 100L)
+  fill <- paste0(fill, strrep("#", need %% 100L))
+  run <- env$experiment$ex_run(c(head, charToRaw(fill)), controls = "/other",
+                               evaluate = robots_evaluate_text_v1,
+                               modes = "rfc3986", variants = 1L)
+  d <- run$deletions
+  o <- run$cells[run$cells$experiment == "original" &
+                   run$cells$backend == "google", ]
+  expect_true(all(o$matcher_body_truncated))
+  expect_true(d$window_changed[d$backend == "google"])
+  expect_false(d$window_changed[d$backend == "bing"])
 })
 
 test_that("a mask of another length is unsupported, not a contribution", {
@@ -471,6 +559,13 @@ test_that("a failing cell is a failure row with its reason", {
   expect_identical(nrow(ch), 3L)
   expect_identical(ch$status[ch$backend == "bing"], "failed")
   expect_identical(ch$decision_change[ch$backend == "bing"], NA)
+  expect_identical(ch$target_change[ch$backend == "bing"], NA)
+  # A failed pair row says why, naming the failing side.
+  why <- ch$reason[ch$backend == "bing"]
+  expect_true(nzchar(why))
+  expect_true(grepl("unsupported_profile", why, fixed = TRUE))
+  expect_true(startsWith(why, "rule 1: "))
+  expect_true(is.na(ch$reason[ch$backend == "google"]))
   k <- run$contributions
   expect_identical(unique(k$isolated_contribution[k$backend != "google"]),
                    "unsupported")
@@ -492,6 +587,68 @@ test_that("a failing cell is a failure row with its reason", {
   expect_true(all(grepl("refused /other", o$failure_reason[o$witness == 3L],
                         fixed = TRUE)))
   expect_true(all(o$status[o$witness != 3L] == "ok"))
+})
+
+test_that("cell helpers keep reasons, windows and byte marks honest", {
+  env <- ex_load()
+  x <- env$experiment
+  # An undecided row keeps the evaluator's reason, or says it gave none.
+  res <- list(
+    url_decision = c(NA_character_, NA_character_),
+    reason = c("invalid_url", NA), error_class = c(NA, "some_error"),
+    matched_line = c(NA, NA), matched_rule_value = c(NA, NA),
+    matched_rule_value_raw = list(NULL, NULL), matcher_url = c(NA, NA),
+    matcher_input_bytes = c(NA, NA), matcher_body_truncated = c(NA, NA)
+  )
+  rows <- x$ex_result_rows(res, data.frame(witness = 1:2), "rfc3986",
+                           "google")
+  expect_identical(rows$failure_reason,
+                   c("not decided: invalid_url",
+                     "not decided: no reason (some_error)"))
+  # The window of a mode and backend is NA when its cells disagree.
+  cells <- data.frame(status = c("ok", "ok", "failed"),
+                      matcher_input_bytes = c(5L, 6L, 7L))
+  expect_identical(x$ex_window(cells, "matcher_input_bytes"), NA_integer_)
+  cells$matcher_input_bytes[[2L]] <- 5L
+  expect_identical(x$ex_window(cells, "matcher_input_bytes"), 5L)
+  # A target that is not UTF-8 is marked "bytes", never UTF-8.
+  expect_identical(Encoding(x$ex_url(as.raw(c(0x2f, 0xe9)))), "bytes")
+  expect_identical(Encoding(x$ex_url(ex_bytes("/", ex_cafe))), "UTF-8")
+})
+
+test_that("a variant index that names no rule stops up front", {
+  env <- ex_load()
+  seen <- new.env()
+  seen$calls <- 0L
+  counting <- function(...) {
+    seen$calls <- seen$calls + 1L
+    robots_evaluate_text_v1(...)
+  }
+  expect_error(
+    env$experiment$ex_run(ex_twin_body(), evaluate = counting,
+                          modes = "rfc3986", variants = c(1L, 7L)),
+    "variants 7 names no rule of the body (rules 1 to 3)", fixed = TRUE
+  )
+  expect_identical(seen$calls, 0L)
+})
+
+test_that("witness bytes repeat rule_paths()'s steps, unescaped", {
+  env <- ex_load()
+  x <- env$experiment
+  h <- env$harness
+  values <- c("*s/x$", "/s*/a", paste0("/d/", ex_cafe, "$"), "a/b", "*",
+              "/x$y")
+  for (v in values) {
+    body <- ex_bytes("User-agent: *\nDisallow: ", v, "\n")
+    expect_identical(
+      h$encode_path_bytes(x$ex_witness_bytes(ex_bytes(v))),
+      h$rule_paths(body, 2L)[[1L]],
+      label = v
+    )
+  }
+  # Unescaped: the raw spelling stays.
+  expect_identical(x$ex_witness_bytes(ex_bytes("*", ex_cafe, "$")),
+                   ex_bytes("/", ex_cafe))
 })
 
 # One small body per family missing from the target-encoding matrix, each
@@ -519,6 +676,7 @@ ex_family_bodies <- function() {
 test_that("missing families: the inventory and the experiment agree", {
   env <- ex_load()
   x <- env$experiment
+  esc <- "caf%C3%A9"
   for (name in names(ex_family_bodies())) {
     f <- ex_family_bodies()[[name]]
     body <- ex_bytes("User-agent: *\nDisallow: ", f[[1L]], "\n",
@@ -541,6 +699,20 @@ test_that("missing families: the inventory and the experiment agree", {
       run$witnesses$role == "control"], ]
     expect_identical(nrow(ctl), 9L, label = name)
     expect_identical(unique(ctl$decision), "allow", label = name)
+    # The `*` and `$` twins name the literal path, `*` and the final `$`
+    # dropped, unescaped; google tells the twins apart, bing and yandex
+    # do not.
+    if (name %in% c("star", "dollar")) {
+      dir <- if (name == "star") "/s/" else "/d/"
+      expect_identical(run$witnesses$target[1:2],
+                       paste0("https://example.com",
+                              c(paste0(dir, ex_cafe), paste0(dir, esc))),
+                       label = name)
+      ch <- run$changes[run$changes$mode == "rfc3986", ]
+      expect_identical(ch$decision_a, c("allow", "disallow", "disallow"),
+                       label = name)
+      expect_identical(ch$decision_b, rep("disallow", 3L), label = name)
+    }
   }
 })
 
@@ -592,4 +764,18 @@ test_that("edge inputs run without dropping rows", {
   expect_identical(ex_cell(run, 2L, "rfc3986", "yandex")$reason,
                    "default_allow")
   expect_identical(ex_verdict(run, 1L, "rfc3986", "bing"), "none")
+  # Mixed CR and LF: bing and yandex join the raw twin's line with the next,
+  # so their line 3 is `Allow: /other`, not the inventory's line 3. Only
+  # google's line numbers say the mask was matched.
+  mixed <- ex_bytes("User-agent: *\nDisallow: /r/", ex_cafe,
+                    "\rDisallow: /r/caf%C3%A9\nAllow: /other\n")
+  run <- x$ex_run(mixed, controls = "/other",
+                  evaluate = robots_evaluate_text_v1, modes = "rfc3986",
+                  deletion = FALSE)
+  expect_identical(run$rules$line[[2L]], 3L)
+  expect_identical(ex_cell(run, 3L, "rfc3986", "bing")$matched_line, 3L)
+  expect_false(any(run$contributions$isolated_contribution ==
+                     "unsupported"))
+  expect_identical(ex_verdict(run, 2L, "rfc3986", "bing"), "none")
+  expect_identical(ex_verdict(run, 2L, "rfc3986", "yandex"), "none")
 })
