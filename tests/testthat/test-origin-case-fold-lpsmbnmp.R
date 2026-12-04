@@ -312,7 +312,7 @@ test_that("the last `@` ends the userinfo", {
 
 test_that("a numeric last label or a forbidden host code point is invalid", {
   for (url in c("http://foo.0x10/x", "http://exa|mple.com/x",
-                "http://⒈.example/x")) {
+                "http://\u2488.example/x")) {
     label <- encodeString(url)
     expect_identical(robots_origin(url), NA_character_, label = label)
     expect_null(redirect_url_parts(url), label = label)
@@ -352,6 +352,45 @@ test_that("dot segments are dropped from the path", {
   expect_identical(
     redirect_url_parts("https://example.com/s.xml\\..\\x")$path, "/x"
   )
+  expect_identical(robots_url_key("https://example.com/a/../robots.txt"),
+                   "https://example.com/robots.txt")
+})
+
+# ROBO-bbnrfsky, owner's rule A-narrow: robots_origin() refuses a URL whose
+# WHATWG reading and the raw string split apart, and only that. A URL that
+# differs between the two only in percent-encoding or dot segments keys as
+# before. `;` splits no authority: both readings put it in the same host or
+# userinfo, so those two URLs keep their keys.
+test_that("a URL both readings split alike keeps its origin key", {
+  cases <- c(
+    "https://example.com/x" = "https://example.com/robots.txt",
+    "https://example.com/a?b=c" = "https://example.com/robots.txt",
+    "https://example.com/search?name=O'Brien" =
+      "https://example.com/robots.txt",
+    "https://example.com/a/./b" = "https://example.com/robots.txt",
+    "https://example.com/a/../b" = "https://example.com/robots.txt",
+    "https://example.com/%2e%2e/x" = "https://example.com/robots.txt",
+    "https://example.com/a\"<>{}^b" = "https://example.com/robots.txt",
+    "https://example.com/a b" = "https://example.com/robots.txt",
+    "https://example.com/%7e" = "https://example.com/robots.txt",
+    "https://example.com/caf\u00e9?q=\u00e9" =
+      "https://example.com/robots.txt",
+    "https://b\u00fccher.example/x" =
+      "https://xn--bcher-kva.example/robots.txt",
+    "https://example.com:8080/x" = "https://example.com:8080/robots.txt",
+    "https://user:pw@example.com/x" = "https://example.com/robots.txt",
+    "https://a%40b@example.com/x" = "https://example.com/robots.txt",
+    "https://example.com/x?" = "https://example.com/robots.txt",
+    "https://example.com/x?a=b\\c" = "https://example.com/robots.txt",
+    "https://example.com/x#a\\b" = "https://example.com/robots.txt",
+    "https://\uff21.example/x" = "https://a.example/robots.txt",
+    "https://exa;mple.com/x" = "https://exa;mple.com/robots.txt",
+    "https://a;b@example.com/x" = "https://example.com/robots.txt"
+  )
+  for (url in names(cases)) {
+    expect_identical(robots_origin(url), cases[[url]],
+                     label = encodeString(url))
+  }
   expect_identical(robots_url_key("https://example.com/a/../robots.txt"),
                    "https://example.com/robots.txt")
 })
