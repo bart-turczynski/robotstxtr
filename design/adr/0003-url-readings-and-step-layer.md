@@ -83,8 +83,9 @@ For `https://evil.com\@good.com/x`:
 | RFC 3986 (rurl `url_standard = "rfc3986"`) | refused: `\` is not allowed in a URI | claim from the ticket, not run here |
 
 The tripwire is the test "the URL parse is the WHATWG URL Standard's" in
-`tests/testthat/test-origin-case-fold-lpsmbnmp.R`. It pins `robots_origin()` of that URL to
-`https://evil.com/robots.txt` and `redirect_url_parts()$host` to `evil.com`, `http://127.1/x` to
+`tests/testthat/test-origin-case-fold-lpsmbnmp.R`. It pins `robots_origin()` of that URL to NA
+(the raw `\` splits it from the matcher's path, section 9) and `redirect_url_parts()$host` to
+`evil.com`, `http://127.1/x` to
 `http://127.0.0.1/robots.txt` and `127.0.0.1`, and `redirect_url_parts()$host` of
 `https:\\example.com\x` to `example.com` (`robots_origin()` still refuses it at its `^https?://`
 guard). Each value is the same on rurl 3.1.0 and on rurl's main branch. The test after it, "every
@@ -260,8 +261,8 @@ IDNA". The choice below is the owner's (section 8, point 7); nothing here decide
 **Recommended: the origin key reads WHATWG** (`url_standard = "whatwg"`). It agrees with ssrfr
 and the redirect-hop log, so the origin key and the fetch read one URL. UTS #46 mapping is then
 rurl's host parse, and `robots_host_fold()`'s punycoder step may become redundant, which closes
-the host-fold gap. `https://evil.com\@good.com/x` then keys as `evil.com`; ssrfr refuses that URL
-as a parse differential anyway.
+the host-fold gap. `https://evil.com\@good.com/x` then reads as `evil.com`; ssrfr refuses that
+URL as a parse differential anyway, and so, since the owner's rule in section 9, does the origin key.
 
 The alternatives:
 
@@ -356,17 +357,20 @@ The owner, on ROBO-bbnrfsky: "accept". Built in ROBO-bbnrfsky.
 - Pins that moved: a Sitemap value `http://127.1/s.xml` is
   `sitemap_internal_host` (127.0.0.1), not `invalid_sitemap_url`, and
   `https://example.com/site map.xml` has no row, its space escaped as
-  `%20`; `robots_origin()` keys `https://evil.com\@good.com/x` as
-  `evil.com` and `http://127.1/x` as `127.0.0.1`.
+  `%20`; `redirect_url_parts()` reads `https://evil.com\@good.com/x` as
+  `evil.com` (`robots_origin()` refuses it, rule below), and
+  `robots_origin()` keys `http://127.1/x` as `127.0.0.1`.
 - Other verdicts that moved, each pinned in
   `test-origin-case-fold-lpsmbnmp.R` (the same on rurl 3.1.0 and main):
-  - A tab in the host or right after `//` is stripped:
-    `http://exa<TAB>mple.com/x` keys as `example.com`, no longer invalid.
+  - A tab in the host or right after `//` is stripped by the Sitemap check
+    and `redirect_url_parts()` (`http://exa<TAB>mple.com/x` reads as
+    `example.com`); the origin key refuses it (rule below, arm b).
   - A numeric IPv4 host is the address it names (`0x7f.1`, `0177.0.0.1`,
     `2130706433`, `0x7f000001`, `127.0.1`, `10.1`, `0`, `169.254.43518`,
     `0xa9fea9fe`): a Sitemap value on one is `sitemap_internal_host`.
-  - The last `@` ends the userinfo: `http://a@b@c.example/x` is valid, host
-    `c.example`.
+  - The last `@` ends the userinfo: `http://a@b@c.example/x` reads as host
+    `c.example` in the Sitemap check and `redirect_url_parts()`; the origin
+    key refuses it (rule below, arm c).
   - A numeric last label (`foo.0x10`), a forbidden host code point
     (`exa|mple.com`) and a host UTS #46 maps to one (`⒈.example`) are invalid.
   - An IPv4-mapped IPv6 host keys in hex pieces: `[::ffff:7f00:1]`.
@@ -379,12 +383,26 @@ The owner, on ROBO-bbnrfsky: "accept". Built in ROBO-bbnrfsky.
   checks, the redirect-hop log and ssrfr all parse with rurl's WHATWG
   reading. The Google matcher does not: it takes its path from the raw
   string, as Google's library does (`GetPathParamsQuery()`), so the two
-  readings can split one URL. For `https://evil.com\@good.com/x` the origin
-  is `evil.com` and the matcher's path `/x`, while `evil.com` would be asked
-  for `/@good.com/x`; a tab inside the path splits the same way. How
-  robotstxtr settles that split is open (ROBO-bbnrfsky review, finding F1).
-  The reading is not a model of any crawler's URL parser; how crawlers read
-  malformed Sitemap URLs is ROBO-vszgcrkb's question.
+  readings can split one URL. For `https://evil.com\@good.com/x` the WHATWG
+  origin is `evil.com` and the matcher's path `/x`, while `evil.com` would
+  be asked for `/@good.com/x`. The owner's rule (2026-12-04, "A-narrow"):
+  `robots_origin()` gives NA, invalid input, when the raw string
+  (a) holds a `\` before the query, (b) holds a tab, LF or CR anywhere
+  (WHATWG strips them), or (c) has an authority whose strict RFC 3986 host
+  (the raw authority split by `url_split_rfc3986_v1()` and read by rurl's
+  `"rfc3986"` reading, then read again the WHATWG way, so `127.1` or an
+  upper-case IDN letter is the same host) is not the WHATWG host, or that
+  RFC 3986 refuses, as for `a@b@c.example`. Differences in percent-encoding
+  and dot-segment removal only stay valid (`O'Brien` in a query, `/a/../b`,
+  `"<>{}^` in a path). `;` in the host or userinfo splits nothing: both
+  readings agree, so `https://exa;mple.com/x` keys as `exa;mple.com` and
+  `https://a;b@example.com/x` as `example.com`. An empty raw authority
+  (`https:///host/x`) is ROBO-ujuviczh's. Every caller keying an origin
+  (`robots_fetch()`, `allowed_by_robots_url()`, the v1 facades,
+  `destination_origin()`) reads the NA as invalid input. The Sitemap check
+  and `redirect_url_parts()` are unchanged. The reading is not a model of
+  any crawler's URL parser; how crawlers read malformed Sitemap URLs is
+  ROBO-vszgcrkb's question.
 - The rurl floor is 3.1.0, the latest release. Tests pin only values that
   are the same on rurl 3.1.0 and on rurl's main branch.
 - Before merging, the corpus Sitemap values are diffed under the legacy and
