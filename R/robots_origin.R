@@ -20,7 +20,8 @@
 #' (http 80, https 443) omitted, IPv6 literals bracketed, userinfo dropped, and
 #' path/params/query/fragment ignored in favor of exactly `/robots.txt`.
 #'
-#' Ineligible input (failing the scheme guard, rejected by `rurl` as
+#' Ineligible input (failing the scheme guard, with an empty authority such as
+#' `https:///example.com/` (`empty_authority()`), rejected by `rurl` as
 #' unparseable or host-less, or split apart by the WHATWG reading and the
 #' raw string the matcher reads, `origin_reading_split()`: a `\` before the
 #' query, a tab, LF or CR, a `;` in the authority, or an authority RFC 3986
@@ -41,6 +42,11 @@ robots_origin <- function(url) {
   # Validate eligibility only; do not mutate the string.
   if (length(url) != 1L || !is.character(url) || is.na(url) ||
         !grepl("^https?://", url, ignore.case = TRUE)) {
+    return(NA_character_)
+  }
+  # --- An empty authority names no host (RFC 9110 section 4.2.1), though the
+  # WHATWG parse below would read one from the path (ROBO-ujuviczh).
+  if (empty_authority(url)) {
     return(NA_character_)
   }
 
@@ -161,6 +167,29 @@ origin_reading_split <- function(url, host) {
   !identical(same_host, host)
 }
 
+# Whether `url` has an empty authority: its scheme's `//` is followed at once
+# by another `/`, a `?`, a `#` or the end (RFC 3986 section 3.2). An http or
+# https URI with an empty host is invalid (RFC 9110 section 4.2.1), and ftp
+# needs a host (RFC 1738 section 3.2). The WHATWG URL Standard instead skips
+# the extra slashes of a special URL and reads its host from the path, so
+# rurl reads `https:///example.com/page` as host `example.com`. This check
+# refuses that before the parse, in robots_origin(), redirect_url_parts() and
+# sitemap_value_precheck() (ROBO-ujuviczh).
+#
+# It reads the bytes as WHATWG does first: leading C0 controls and spaces are
+# stripped and every tab, LF and CR is removed (`https://<tab>/h` recovers
+# `h`), and `\` counts as `/` (`https://\h`), so `https:\\example.com\x`
+# opens a non-empty authority. Bytes, so invalid UTF-8 is no error.
+empty_authority <- function(url) {
+  if (!is.character(url) || length(url) != 1L || is.na(url)) {
+    return(FALSE)
+  }
+  url <- gsub("[\t\n\r]", "", url, useBytes = TRUE)
+  url <- sub("^[\001-\040]+", "", url, useBytes = TRUE)
+  grepl("^[A-Za-z][A-Za-z0-9+.-]*:[/\\\\]{2}([/\\\\?#]|$)", url,
+        useBytes = TRUE)
+}
+
 # The origin host of `url`, case-folded (ROBO-lpsmbnmp). `host` is the
 # idna host rurl's WHATWG parse gave for `url`, which robots_origin() and
 # redirect_url_parts() both make. rurl's legacy parse punycoded a non-ASCII
@@ -170,8 +199,9 @@ origin_reading_split <- function(url, host) {
 # - A URL holding no non-ASCII byte and no `%` anywhere has an ASCII host:
 #   it gets ascii_lower() of `host`, the treatment it had before this helper.
 #   The whole URL is tested, not a guessed authority: rurl reads the host of
-#   `https:///BÜCHER.example/x` after the extra slash, where a
-#   `//`-to-`/` match sees an empty authority.
+#   `https:\\BÜCHER.example\x` after a `\`, where a `//`-to-`/` match
+#   sees none. (An empty authority, `https:///BÜCHER.example/x`, never gets
+#   here: empty_authority() refuses it first, ROBO-ujuviczh.)
 # - Otherwise the host is read again as rurl gives it before punycode
 #   (`host_encoding = "keep"`, which also decodes a percent-encoded UTF-8
 #   host). A host still ASCII there is treated as above. A non-ASCII one goes

@@ -38,7 +38,9 @@ test_that("a sitemap value without a scheme is invalid_sitemap_url", {
 test_that("a sitemap value with an empty authority is invalid_sitemap_url", {
   for (line in c(
     "Sitemap: https:///s.xml", "Sitemap: http:///s.xml",
-    "Sitemap: ftp:///s.xml", "Sitemap: HTTPS:///S.xml"
+    "Sitemap: ftp:///s.xml", "Sitemap: HTTPS:///S.xml",
+    # WHATWG reads `\` as `/` (ROBO-ujuviczh).
+    "Sitemap: https://\\s.xml"
   )) {
     expect_value_codes(line, "invalid_sitemap_url", "sitemap")
   }

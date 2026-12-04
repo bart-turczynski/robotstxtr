@@ -12831,8 +12831,8 @@ sitemap_parse_verdict <- function(scheme, parsed_scheme, host) {
 # The byte checks of a Sitemap value that need no URL parse, as
 # list(found, scheme): `found` is the finding they settle, and `scheme` the
 # lower-case scheme of a value that passes them all and goes on to rurl. The
-# authority check is one of them: rurl takes the host of "https:///s.xml" from
-# the path.
+# authority check is one of them: rurl takes the host of "https:///s.xml" and
+# "https://\s.xml" from the path.
 sitemap_value_precheck <- function(value) {
   invalid <- list(found = sitemap_invalid_url(), scheme = NULL)
   if (!grepl("^[A-Za-z][A-Za-z0-9+.-]*:", value, useBytes = TRUE)) {
@@ -12865,14 +12865,13 @@ sitemap_value_precheck <- function(value) {
         !identical(bytes[colon + 1:2], charToRaw("//"))) {
     return(invalid)
   }
-  # The host is not empty: a '/' or '?' right after "//", or the end of the
-  # value, leaves the authority empty (RFC 3986 section 3.2). A recipient
-  # rejects an http or https URI with an empty host (RFC 9110 sections 4.2.1
-  # and 4.2.2), and ftp needs a host (RFC 1738 section 3.2). rurl reads the
-  # host of "https:///s.xml" from the path, so only this byte check flags it
-  # (ROBO-lrzrdsrx).
-  if (length(bytes) < colon + 3L ||
-        bytes[[colon + 3L]] %in% charToRaw("/?")) {
+  # The host is not empty: a '/', '\', '?' or '#' right after "//", or the
+  # end of the value, leaves the authority empty (RFC 3986 section 3.2). A
+  # recipient rejects an http or https URI with an empty host (RFC 9110
+  # sections 4.2.1 and 4.2.2), and ftp needs a host (RFC 1738 section 3.2).
+  # rurl reads the host of "https:///s.xml" and "https://\s.xml" from the
+  # path, so only this byte check flags them (ROBO-lrzrdsrx, ROBO-ujuviczh).
+  if (empty_authority(value)) {
     return(invalid)
   }
   list(found = NULL, scheme = scheme)
@@ -14380,9 +14379,11 @@ redirect_url_scheme <- function(url) {
 }
 
 # The case-folded idna host (robots_host_fold()) and the path of a URL, or
-# NULL when it does not parse to a host.
+# NULL when it does not parse to a host. An empty authority
+# (`https:///example.com/`) is no host, though the WHATWG parse reads one
+# from the path (empty_authority(), ROBO-ujuviczh).
 redirect_url_parts <- function(url) {
-  if (length(url) != 1L || is.na(url)) {
+  if (length(url) != 1L || is.na(url) || empty_authority(url)) {
     return(NULL)
   }
   parsed <- tryCatch(

@@ -137,10 +137,11 @@ in the authority (where Google's matcher starts the path), or an authority
 a strict RFC 3986 reading puts on another host or refuses
 (\verb{http://a@b@c.example/}).
 
-A URL whose fetch-origin cannot be constructed (missing, empty, malformed, or
-non-HTTP(S)) is invalid: it never triggers an HTTP request and appears in
-\code{map} with \code{fetch_outcome = "input_invalid"}, no \code{source_id}, and
-invalid-URL error metadata.
+A URL whose fetch-origin cannot be constructed (missing, empty, malformed,
+non-HTTP(S), or with an empty host, as in \verb{https:///x}) is invalid: it never
+triggers an HTTP request and appears in \code{map} with
+\code{fetch_outcome = "input_invalid"}, no \code{source_id}, and invalid-URL error
+metadata.
 
 The request policy is deterministic and intentionally conservative: HTTP
 \code{GET} over a new HTTP/1.1 connection; TLS verified with platform defaults;

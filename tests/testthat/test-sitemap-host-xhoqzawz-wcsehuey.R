@@ -394,7 +394,7 @@ test_that("ROBO-xhoqzawz: the batch fold is redirect_url_parts()'s", {
     "https://WWW.Example.COM./s.xml", "https://www.example.com/s%20x.xml",
     "https://bücher.example/s.xml", "https://b%C3%BCcher.example/s.xml",
     "https://example.com/bücher.xml", "http://user%40x@example.com/s",
-    "https:///BÜCHER.example/x", "http://local%68ost/s.xml",
+    "http://local%68ost/s.xml",
     "https://bücher.example/s.xml", "https://example.com/bücher.xml"
   )
   hosts <- rurl::safe_parse_urls(values, host_encoding = "idna",

@@ -106,14 +106,16 @@ test_that("an ASCII host is only lower-cased, as before", {
   )
 })
 
-test_that("a host after an extra slash is folded and checked too", {
-  # rurl reads the host of `https:///` after the extra slash, so the test for
-  # a second read covers the whole URL, not a guessed authority.
+test_that("a host after an extra slash is no host, folded or not", {
+  # rurl reads the host of `https:///` after the extra slash. That authority
+  # is empty, so the URL has no origin key whatever the host's case
+  # (ROBO-ujuviczh); the fold and the fullwidth `/` check of a host written
+  # in the authority are pinned above and below.
   expect_identical(
-    robots_origin("https:///B\u00dcCHER.example/x"), folded_origin
+    robots_origin("https:///B\u00dcCHER.example/x"), NA_character_
   )
   expect_identical(
-    robots_origin("https:///b\u00fccher.example/x"), folded_origin
+    robots_origin("https:///b\u00fccher.example/x"), NA_character_
   )
   expect_identical(
     robots_origin("https:///evil.com\uff0fgood.com/x"), NA_character_

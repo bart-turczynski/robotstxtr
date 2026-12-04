@@ -2,7 +2,7 @@
 status: accepted
 date: 2026-12-02
 accepted: 2026-12-03
-amended: 2026-12-03 (section 9, the owner's decisions; section 5 built, ROBO-kcyfplaz); 2026-12-03 (section 9, escape families in disagreement_clients, ROBO-omdhzehf)
+amended: 2026-12-03 (section 9, the owner's decisions; section 5 built, ROBO-kcyfplaz); 2026-12-03 (section 9, escape families in disagreement_clients, ROBO-omdhzehf); 2026-12-04 (section 9, an empty authority refused, ROBO-ujuviczh)
 tracking: ROBO-wutugtnc
 extends: ADR 0002
 ---
@@ -416,3 +416,23 @@ The owner, on ROBO-bbnrfsky: "accept". Built in ROBO-bbnrfsky.
   are the same on rurl 3.1.0 and on rurl's main branch.
 - Before merging, the corpus Sitemap values are diffed under the legacy and
   the WHATWG readings, and the counts of changed verdicts reported.
+
+The owner, on ROBO-ujuviczh: "accept". Built in ROBO-ujuviczh. This is the
+re-check of the empty authority that section 7 asked of the WHATWG reading;
+ROBO-bbnrfsky did not record it.
+
+- **The re-check:** pinning `url_standard = "whatwg"` did not close the gap.
+  WHATWG skips the extra slashes of a special URL, reads `\` as `/` and
+  removes a tab, LF or CR anywhere, so rurl reads `https:///example.com/`,
+  `https://\example.com/` and `https://<tab>/example.com/` as host
+  `example.com`.
+- **The rule:** an http or https URI with an empty host is invalid (RFC 9110
+  section 4.2.1), applied on top of the WHATWG parse. One byte check,
+  `empty_authority()`, refuses an authority that the scheme's two slashes
+  (`/` or `\`) leave empty: followed at once by `/`, `\`, `?`, `#` or the end,
+  after WHATWG's tab, newline and leading-blank removal. `robots_origin()` is
+  `NA` for it, `redirect_url_parts()` is `NULL`, and `sitemap_value_precheck()`
+  flags it as `invalid_sitemap_url`, which newly covers `https://\s.xml`.
+- `https:\\example.com\x` keeps host `example.com` in `redirect_url_parts()`:
+  its authority is not empty. `https:/host` and `https:host` are out of
+  scope; `robots_origin()`'s scheme guard already refuses them.

@@ -46,10 +46,11 @@
 #' a strict RFC 3986 reading puts on another host or refuses
 #' (`http://a@b@c.example/`).
 #'
-#' A URL whose fetch-origin cannot be constructed (missing, empty, malformed, or
-#' non-HTTP(S)) is invalid: it never triggers an HTTP request and appears in
-#' `map` with `fetch_outcome = "input_invalid"`, no `source_id`, and
-#' invalid-URL error metadata.
+#' A URL whose fetch-origin cannot be constructed (missing, empty, malformed,
+#' non-HTTP(S), or with an empty host, as in `https:///x`) is invalid: it never
+#' triggers an HTTP request and appears in `map` with
+#' `fetch_outcome = "input_invalid"`, no `source_id`, and invalid-URL error
+#' metadata.
 #'
 #' The request policy is deterministic and intentionally conservative: HTTP
 #' `GET` over a new HTTP/1.1 connection; TLS verified with platform defaults;
