@@ -418,7 +418,10 @@ rurl_reading_findings <- function(fns, readers) {
       as.character(e[[3L]]) %in% names(readers)
   }
   by_name <- c("do.call", "match.fun", "get", "getExportedValue", "get0")
-  out <- list(findings = character(), calls = 0L)
+  # An environment, so the recursive walk adds to it in place.
+  out <- new.env()
+  out$findings <- character()
+  out$calls <- 0L
   # Walk each part of `parts`, skipping an empty argument (`x[, 1]`), the
   # missing symbol, which cannot even be bound to a loop variable.
   walk_parts <- function(parts) {
@@ -432,24 +435,24 @@ rurl_reading_findings <- function(fns, readers) {
       args <- as.list(e)[-1L]
       direct <- if (rurl_ref(fn)) {
         as.character(fn[[3L]])
-      } else if (is.name(fn) &&
-                   as.character(fn) %in% c("safe_parse_url", "safe_parse_urls")) {
+      } else if (is.name(fn) && as.character(fn) %in%
+                   c("safe_parse_url", "safe_parse_urls")) {
         as.character(fn)
       } else {
         NA_character_
       }
       if (!is.na(direct)) {
-        out$calls <<- out$calls + 1L
+        out$calls <- out$calls + 1L
         if (!readers[[direct]] %in% names(args)) {
-          out$findings <<- c(out$findings, deparse1(e))
+          out$findings <- c(out$findings, deparse1(e))
         }
       } else if (rurl_ref(e)) {
-        out$findings <<- c(out$findings, deparse1(e))
+        out$findings <- c(out$findings, deparse1(e))
         return(invisible())
       } else if (is.name(fn) && as.character(fn) %in% by_name) {
         for (i in seq_along(args)) {
           if (is.character(args[[i]]) && any(args[[i]] %in% names(readers))) {
-            out$findings <<- c(out$findings, deparse1(e))
+            out$findings <- c(out$findings, deparse1(e))
             break
           }
         }
@@ -469,7 +472,7 @@ rurl_reading_findings <- function(fns, readers) {
     walk(formals(f))
     walk(body(f))
   }
-  out
+  list(findings = out$findings, calls = out$calls)
 }
 
 test_that("every rurl URL parse in R/ names its URL standard", {
