@@ -1,14 +1,16 @@
 # Crawler readings of malformed Sitemap URLs (ROBO-vszgcrkb)
 
 - Status: probe set and robotstxtr's own readings, 2026-12-04 (phase 1).
-  Every engine cell is `pending`.
-- Hosts: only the lab host `rl128.turczynski.pl` and `example.*` names. No
-  private-corpus host appears here.
+  Every engine cell is `pending`. The owner widened the scope on 2026-12-04
+  to the authority-ambiguity cases (last section).
+- Hosts: only the lab hosts `rl128.turczynski.pl` and `rl129.turczynski.pl`
+  and `example.*` names. No private-corpus host appears here.
 - Related: ADR 0003 (`design/adr/0003-url-readings-and-step-layer.md`), whose
   step catalog lists the empty authority as a robotstxtr byte-precheck gap;
   ROBO-lrzrdsrx (the Sitemap empty-authority check); ROBO-ujuviczh (the
   empty authority in the origin key); BING-xzrzvdrk in robotstxt-cpp-bing
-  (it shares the Bing hosts and the browser lease).
+  (it shares the Bing hosts and the browser lease); ROBO-bbnrfsky (rurl's
+  URL standard, and the refusal of a backslash before `@`).
 
 ## Why
 
@@ -224,3 +226,182 @@ the engine's verified crawler; n/o = not observable.
 
 The Sitemaps reports of the three engines are lead only and get no column;
 note anything they show beside the cell it supports.
+
+## Authority-ambiguity cases
+
+### Question
+
+Take a URL whose authority holds a backslash before `@`:
+`https://rl128.turczynski.pl\@rl129.turczynski.pl/x`. Which host's robots.txt
+does each crawler fetch, and which host and path does it then request?
+
+- **WHATWG reading.** `\` ends the authority like `/`. The host is rl128 and
+  the path is `/@rl129.turczynski.pl/x`.
+- **Legacy reading** (RFC 3986, where `\` is no delimiter). The authority runs
+  to the first `/`, `rl128.turczynski.pl\` is userinfo, the host is rl129 and
+  the path is `/x`. Google's open-source matcher extracts the same raw path
+  (`/x`): it takes everything from the first `/` after `//`.
+
+On 2026-12-04 the owner decided that robotstxtr refuses such URLs as invalid
+input (ROBO-bbnrfsky, option A). The result here decides whether a validator
+row can later name the crawler's reading beside that refusal. As with the
+Sitemap cases, any code change gets its own issue.
+
+### Cases
+
+Each case has a path token, and each discovery channel adds a suffix to it:
+`-h` for the HTML link, `-s` for the sitemap `<loc>`, `-t` for the tool
+check. One log line then names one case and one channel. Below, `<ch>`
+stands for that suffix, and `<TAB>` for one U+0009 byte, as above.
+
+| Case | Input | URL (before the channel suffix) | WHATWG reading | Legacy reading |
+|---|---|---|---|---|
+| A | Backslash before `@` | `https://rl128.turczynski.pl\@rl129.turczynski.pl/x-aa1-<ch>` | rl128, `/@rl129.turczynski.pl/x-aa1-<ch>` | rl129, `/x-aa1-<ch>` (blocked by rl129) |
+| B | Forward-slash control | `https://rl128.turczynski.pl/@rl129.turczynski.pl/x-bb2-<ch>` | rl128, `/@rl129.turczynski.pl/x-bb2-<ch>` | the same: no ambiguity |
+| C | Plain userinfo control | `https://u@rl129.turczynski.pl/x-cc3-<ch>` | rl129, `/x-cc3-<ch>`, userinfo dropped from the request | the same |
+| D | Tab in the path | `https://rl128.turczynski.pl/x-d<TAB>d4-<ch>` | rl128, `/x-dd4-<ch>` (WHATWG strips the tab) | rl128, `/x-d%09d4-<ch>` (tab kept, percent-encoded) |
+
+B proves that the engine follows the channel and fetches a `/@…` path on
+rl128. C proves that it reaches rl129 through the channel. D does not touch
+the authority. It tells a WHATWG-style reader (tab stripped) from a raw one
+(tab encoded) on the same channel, which helps attribute case A's result.
+
+### Hosts and robots.txt
+
+- **rl128 keeps the Sitemap probe body byte for byte** (SHA-256
+  `ab72c2c5…` above). Its only rule is `Disallow: /c/` for `User-agent: *`,
+  so every path of these cases, `/@…` and `/x-…`, is already allowed there. No
+  `Disallow: /@` line is added, and there is no second rl128 body.
+- **rl129 serves a new body**, UTF-8 with LF line ends and a final LF:
+
+  ```text
+  User-agent: *
+  Disallow: /x-aa
+  ```
+
+  It blocks only case A's legacy path. `/x-cc3-…` and the discovery files
+  under `/ap/` stay allowed. Pin its bytes and SHA-256 in cloudflare-edge's
+  `worker.test.mjs` when the route is written, and record the hash here.
+
+The design has no `Allow` line. Blocking is read on rl129 only, and an rl128
+fetch of `/@…` is read as WHATWG evidence.
+
+It gives up one thing: a crawler that takes the host from WHATWG
+(rl128) but matches the raw matcher path (`/x-aa1-…`) against rl128's rules
+looks the same as a pure WHATWG reader, because rl128 allows both paths.
+Seeing that mixed decision needs `Disallow: /x-aa` on rl128, which means a
+second rl128 body and a new hash. That is left for a later round, if the
+results call for it.
+
+### Reading table
+
+Count only lines from the engine's verified crawler (`cfVerified`), or from
+the named tool's user agent in the tool cells, made after its first fetch of
+the robots.txt in question. Match on the token (`aa1-`, `bb2-`, `cc3-`,
+`d4-`), not on the directory.
+
+| Case A evidence, per engine and channel | Reading |
+|---|---|
+| rl128 robots.txt fetched, then rl128 GET `/@rl129.turczynski.pl/x-aa1-<ch>` | WHATWG: host rl128, path kept |
+| rl128 GET `/x-aa1-<ch>` | mixed: host rl128, path cut after `@` |
+| rl129 robots.txt fetched, no GET of `x-aa1-<ch>` on either host by the cutoff, and B and C fetched on the same channel | legacy, blocked by rl129. Only the GSC live test's "blocked by robots.txt", naming rl129, confirms it; without that the cell reads "legacy or not followed" |
+| rl129 GET `/x-aa1-<ch>` | legacy, and rl129's `Disallow` ignored. Check whether rl129's robots.txt was fetched first; record it as an anomaly |
+| any other path holding `aa1-` (for example `/%5C@…` on rl128) | other: record the path verbatim |
+| nothing, and B or C not yet fetched on the same channel | inconclusive |
+
+The control cases read on their own: B at rl128 `/@rl129.turczynski.pl/x-bb2-<ch>`,
+C at rl129 `/x-cc3-<ch>`. D reads "tab stripped" at `/x-dd4-<ch>` and "tab
+encoded" at `/x-d%09d4-<ch>`.
+
+### Discovery channels
+
+Each channel is a separate cell, for Google, Bing and Yandex alike.
+
+- **HTML link.** A discovery page at `https://rl129.turczynski.pl/ap/` holds
+  one `<a>` per case with the exact bytes below, and link text that is not a
+  URL, so that no crawler extracts a URL from the text:
+
+  ```html
+  <a href="https://rl128.turczynski.pl\@rl129.turczynski.pl/x-aa1-h">aa1</a>
+  <a href="https://rl128.turczynski.pl/@rl129.turczynski.pl/x-bb2-h">bb2</a>
+  <a href="https://u@rl129.turczynski.pl/x-cc3-h">cc3</a>
+  <a href="https://rl128.turczynski.pl/x-d<TAB>d4-h">dd4</a>
+  ```
+
+  Googlebot renders with Chromium, which resolves `href` the WHATWG way. It
+  may also extract links from the raw HTML with its own parser. An rl128
+  `/@…` fetch from this cell may therefore come from either, so the HTML
+  cell may not separate the readings by itself. Bingbot renders with
+  Chromium-based Edge, so the same caveat applies to Bing.
+- **Sitemap `<loc>`.** `https://rl129.turczynski.pl/ap/sitemap.xml`, submitted
+  in each engine's Sitemaps tool (GSC on `sc-domain:turczynski.pl`, Bing
+  Webmaster Tools, Yandex Webmaster). It is not declared in rl129's
+  robots.txt, which keeps that body to its two lines. The values are
+  XML-escaped; none of these bytes needs an entity, and the tab is a literal
+  byte:
+
+  ```xml
+  <url><loc>https://rl128.turczynski.pl\@rl129.turczynski.pl/x-aa1-s</loc></url>
+  <url><loc>https://rl128.turczynski.pl/@rl129.turczynski.pl/x-bb2-s</loc></url>
+  <url><loc>https://u@rl129.turczynski.pl/x-cc3-s</loc></url>
+  <url><loc>https://rl128.turczynski.pl/x-d<TAB>d4-s</loc></url>
+  ```
+
+  No renderer is involved here, so this is the cleanest reading of the
+  engine's own URL parser. A sitemap on rl129 lists rl128 URLs. Google accepts
+  that under the domain property; Bing and Yandex may drop cross-host
+  entries, and such a drop reads as "not fetched", not as a reading.
+- **Same-day tool checks**, run on the day of the first nudge, with the `-t`
+  suffix:
+  - Google: GSC URL Inspection live test of each URL. It fetches as
+    Google-InspectionTool, not Googlebot, so its log lines are tool tier.
+    Record the URL as GSC shows it, the verdict ("blocked by robots.txt" and
+    which host's file it names), or a refusal of the input, which is itself
+    a result.
+  - Bing: an IndexNow submission of each URL to Bing's endpoint. Record the
+    HTTP status: a 422, "URL does not belong to the host", is a result. Then
+    read the log for a Bingbot fetch of the `-t` token.
+  - Yandex: the same IndexNow submission, to Yandex's endpoint. Yandex
+    Webmaster's server-response check can stand in for it if rl129 is
+    verified in the account.
+
+### Deploy needs (maintainer)
+
+Items 2 to 4 are cloudflare-edge changes and checks (`robots-lab.js`,
+`worker.test.mjs`), deployed manually.
+
+1. DNS: a dashboard record for `rl129.turczynski.pl`, as for rl128, created
+   after the deploy so that no crawler caches the unknown-host 404. Add its
+   row to cloudflare-edge's `docs/CLOUDFLARE_CONFIG.md`.
+2. Edge routes on rl129:
+   - `/robots.txt` with the two-line body above, byte-pinned.
+   - `/ap/`, the discovery page.
+   - `/ap/sitemap.xml`.
+   - The IndexNow key file and BingSiteAuth, as on the other crawler hosts.
+3. Logging: any unknown path on rl128 and rl129 answers 404 (or 200) and is
+   logged with host, raw path, query and user agent. Check that paths holding
+   `@`, `%5C` and `%09` reach the worker and are logged unaltered. If `%09`
+   paths do not, drop case D and note why.
+4. After the deploy, check rl128's live robots.txt against `ab72c2c5…`
+   (unchanged) and rl129's against its pinned hash, before any nudge.
+
+### Results
+
+Cells read as in the Sitemap results: the reading, the date and the tier, or
+`pending`. Tool rows: Google = GSC URL Inspection live test; Bing and Yandex
+= IndexNow, plus any Yandex server-response check.
+
+| Case | Channel | Google | Bing | Yandex |
+|---|---|---|---|---|
+| A | HTML link | pending | pending | pending |
+| A | sitemap `<loc>` | pending | pending | pending |
+| A | tool check | pending | pending | pending |
+| B | HTML link | pending | pending | pending |
+| B | sitemap `<loc>` | pending | pending | pending |
+| B | tool check | pending | pending | pending |
+| C | HTML link | pending | pending | pending |
+| C | sitemap `<loc>` | pending | pending | pending |
+| C | tool check | pending | pending | pending |
+| D | HTML link | pending | pending | pending |
+| D | sitemap `<loc>` | pending | pending | pending |
+| D | tool check | pending | pending | pending |
