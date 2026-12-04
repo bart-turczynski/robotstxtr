@@ -167,12 +167,12 @@ rurl 3.1.0.9000, through `robots_validate_text()` on one line per input,
 placed between `user-agent: *` and `allow: /`. The rows below are the
 findings on that line. Given the Sitemap line alone, a run also draws an
 info `no_rules` row ("Document has no Allow or Disallow rules, …"), which
-says nothing about the value. Every finding is a warning on the `sitemap` directive. `invalid_sitemap_url`
-reads "Sitemap value is not a valid absolute URL."; `sitemap_internal_host`
-reads "Sitemap URL host '127.0.0.1' is an IP address, not a host name; …";
-`empty_sitemap_value` is the empty control's code. The rurl parse behind the
-check reads the WHATWG URL Standard (`url_standard = "whatwg"`,
-ROBO-bbnrfsky).
+says nothing about the value. Every finding is a warning on the `sitemap`
+directive. `invalid_sitemap_url` reads "Sitemap value is not a valid
+absolute URL."; `sitemap_internal_host` reads "Sitemap URL host '127.0.0.1'
+is an IP address, not a host name; …"; `empty_sitemap_value` is the empty
+control's code. The rurl parse behind the check reads the WHATWG URL
+Standard (`url_standard = "whatwg"`, ROBO-bbnrfsky).
 
 | Case | robotstxtr finding | Where decided |
 |---|---|---|
@@ -199,11 +199,11 @@ Against the first reading (origin/main `1b0ee20`), two findings changed: 2b
 went from `invalid_sitemap_url` to clean, and 3 from `invalid_sitemap_url`
 to `sitemap_internal_host`, both because the parse now follows WHATWG. Four
 more cases keep their finding. 2c and 7 stay clean, with a new reading
-underneath: 2c's path is now `/sm/c2c.xml`, not `/sm\c2c.xml`, and 7's host
-is now `rl128.turczynski.pl`, not `xn--128-w86s3a.turczynski.pl`, so a
-host-based check compares the right host. 1 and 4b keep
-`invalid_sitemap_url` by a new mechanism: 1 is refused by
-`empty_authority()`, and 4b by the raw-blank precheck, not by a failed
+underneath: the path of 2c is now `/sm/c2c.xml`, not `/sm\c2c.xml`, and the
+host of 7 is now `rl128.turczynski.pl`, not
+`xn--128-w86s3a.turczynski.pl`, so a host-based check compares the right
+host. 1 and 4b keep `invalid_sitemap_url` by a new mechanism: 1 is refused
+by `empty_authority()`, and 4b by the raw-blank precheck, not by a failed
 parse.
 
 Where robotstxtr refuses and a WHATWG reader would recover a URL, it does so
@@ -267,10 +267,15 @@ does each crawler fetch, and which host and path does it then request?
 
 - **WHATWG reading.** `\` ends the authority like `/`. The host is rl128 and
   the path is `/@rl129.turczynski.pl/x`.
-- **Legacy reading** (RFC 3986, where `\` is no delimiter). The authority runs
-  to the first `/`, `rl128.turczynski.pl\` is userinfo, the host is rl129 and
-  the path is `/x`. Google's open-source matcher extracts the same raw path
+- **Legacy reading** (a lenient parser, where `\` is no delimiter). The
+  authority runs to the first `/`, everything before its last `@`
+  (`rl128.turczynski.pl\`) is taken as userinfo, the host is rl129 and the
+  path is `/x`. Google's open-source matcher extracts the same raw path
   (`/x`): it takes everything from the first `/` after `//`.
+- **Strict RFC 3986 reading.** RFC 3986 userinfo admits no `\` (§3.2.1), so
+  a strict parser refuses case A as no URI at all. A tool that refuses the
+  input (for example an IndexNow 400 or 422) reads "refused at input", which
+  is neither of the two readings above.
 
 On 2026-12-04 the owner decided that robotstxtr refuses such URLs as invalid
 input (ROBO-bbnrfsky, option A). The result here decides whether a validator
@@ -341,6 +346,12 @@ the robots.txt in question. Match on the token (`aa1-`, `bb2-`, `cc3-`,
 | rl129 GET `/x-aa1-<ch>` | legacy, and rl129's `Disallow` ignored. Check whether rl129's robots.txt was fetched first; record it as an anomaly |
 | any other path holding `aa1-` (for example `/%5C@…` on rl128) | other: record the path verbatim |
 | nothing, and B or C not yet fetched on the same channel | inconclusive |
+| the tool or channel refuses the input (an IndexNow 400 or 422, a sitemap "Invalid URL") | refused at input: what a strict RFC 3986 parser does; neither WHATWG nor legacy |
+
+The legacy row needs C fetched on the same channel. C was itself refused at
+input on two channels on 2026-12-04: the Google sitemap `<loc>` ("Invalid
+URL") and Yandex IndexNow (422). On those channels C can never be fetched,
+so the legacy reading of A stays inconclusive there.
 
 The control cases read on their own: B at rl128 `/@rl129.turczynski.pl/x-bb2-<ch>`,
 C at rl129 `/x-cc3-<ch>`. D reads "tab stripped" at `/x-dd4-<ch>` and "tab
@@ -349,10 +360,11 @@ encoded" at `/x-d%09d4-<ch>`. On the `-s` channel D may also arrive at
 collapse turns the tab into a space before any URL parse. That reads "tab
 collapsed to a space" (a schema reader), not as either reading above.
 
-Scope: an empty `-s` cell, no fetch of the `-s` token by the cutoff, reads
-"not fetched". The sitemap on rl129 lists rl128 URLs, and an engine may drop
-those as outside the sitemap's host. That is a scope decision, not a reading
-of the URL.
+Scope: an empty `-s` cell, no fetch of the `-s` token, reads `inconclusive`
+until that channel's controls (B and C) are fetched, and "not fetched" after
+that, as in checklist step 3. The sitemap on rl129 lists rl128 URLs, and an
+engine may drop those as outside the sitemap's host. That is a scope
+decision, not a reading of the URL.
 
 ### Discovery channels
 
@@ -446,11 +458,17 @@ when the edge log was read at about 15:35.
   | rl129 `/ap/` | 200 | 202 |
   | rl129 `/ap/sitemap.xml` | 200 | 200 |
 
-  Both engines then fetched the IndexNow key files; YandexBot and Bingbot
-  fetched rl128's robots.txt. Neither fetched a `-t` token by 15:35.
-- **GSC sitemap, about 15:30.** `https://rl129.turczynski.pl/ap/sitemap.xml`
-  submitted on `sc-domain:turczynski.pl`; Googlebot fetched rl129's
-  robots.txt and the sitemap at 15:26:51. The report read at once: "Sitemap
+  Both engines then fetched the IndexNow key files, and YandexBot fetched
+  rl128's robots.txt (15:27:25). Neither fetched a `-t` token by 15:35.
+  The Bingbot fetches of rl128's robots.txt (15:27:58, 15:28:25) and
+  `/BingSiteAuth.xml` (15:28:24) belong to the Bing Webmaster Tools add and
+  verify below, not to IndexNow.
+- **GSC sitemap.** `https://rl129.turczynski.pl/ap/sitemap.xml` submitted on
+  `sc-domain:turczynski.pl`. The edge log has Googlebot fetching rl129's
+  robots.txt and the sitemap at 15:26:51. The lead's note gives the
+  submission as "~15:30", which is approximate and conflicts with that
+  fetch time; the screenshots carry no clock, so the order is not settled
+  here. The report read at once: "Sitemap
   can be read, but has errors", 3 pages discovered, one "Invalid URL" error
   at line 5, the `<loc>` of case C (`https://u@rl129.turczynski.pl/x-cc3-s`).
   Google's sitemap reader accepted A (backslash before `@`), B and D (raw
@@ -459,8 +477,9 @@ when the edge log was read at about 15:35.
   - A: GSC shows the input as
     `https://rl128.turczynski.pl/\@rl129.turczynski.pl/x-aa1-t` (a `/`
     inserted after the host). Live test: "URL is available to Google".
-    Google-InspectionTool fetched rl128's robots.txt, then rl128
-    `//@rl129.turczynski.pl/x-aa1-t` at 15:27:37: host rl128, the inserted
+    Googlebot fetched rl128's robots.txt (15:27:37.692), then
+    Google-InspectionTool (desktop and mobile) fetched only rl128
+    `//@rl129.turczynski.pl/x-aa1-t` at 15:27:37-38: host rl128, the inserted
     `/` kept and `\` turned into `/`. That is the reading table's "other"
     row.
   - B: available; fetched rl128 `/@rl129.turczynski.pl/x-bb2-t` at 15:28:04,
@@ -469,8 +488,9 @@ when the edge log was read at about 15:35.
     crawl N/A, Request indexing disabled. No fetch on either host.
   - D: not entered. The inspection field takes no raw tab by typing (Tab
     moves focus).
-  - rl129 `/ap/`: Request indexing, answered "Indexing requested … added to
-    a priority crawl queue".
+- **GSC Request indexing, about 15:29.** URL Inspection of rl129 `/ap/`, then
+  Request indexing, answered "Indexing requested … added to a priority crawl
+  queue".
 - **Bing Webmaster Tools, 15:27 to 15:31.** rl128 added (15:27:57) and
   verified by XML file (15:28:23; inferred from the site list and the
   dashboard, the success message was not captured). rl129 added (15:30:31)
@@ -494,13 +514,13 @@ beside it.
 |---|---|---|---|---|
 | A | HTML link | pending | pending | pending |
 | A | sitemap `<loc>` | `<loc>` accepted, 2026-12-04, GSC sitemap report; fetch pending | pending | pending |
-| A | tool check | other: rl128 `//@rl129.turczynski.pl/x-aa1-t` (GSC shows `/\@…`), available, 2026-12-04, live test | refused: 400 "URL is not valid url.", 2026-12-04, IndexNow | refused: 422 "Invalid url", 2026-12-04, IndexNow |
+| A | tool check | other: rl128 `//@rl129.turczynski.pl/x-aa1-t` (GSC shows `/\@…`), available, 2026-12-04, live test | refused at input (the strict RFC 3986 reading): 400 "URL is not valid url.", 2026-12-04, IndexNow | refused at input: 422 "Invalid url", 2026-12-04, IndexNow; C refused too, so not specific to `\` |
 | B | HTML link | pending | pending | pending |
 | B | sitemap `<loc>` | `<loc>` accepted, 2026-12-04, GSC sitemap report; fetch pending | pending | pending |
 | B | tool check | rl128 `/@rl129.turczynski.pl/x-bb2-t`, available, 2026-12-04, live test | accepted: 202, 2026-12-04, IndexNow; fetch pending | accepted: 202, 2026-12-04, IndexNow; fetch pending |
 | C | HTML link | pending | pending | pending |
-| C | sitemap `<loc>` | refused: "Invalid URL", 2026-12-04, GSC sitemap report | pending | pending |
-| C | tool check | not fetched: "URL is unknown to Google", 2026-12-04, live test | accepted: 202, 2026-12-04, IndexNow; fetch pending | refused: 422 "Invalid url", 2026-12-04, IndexNow |
+| C | sitemap `<loc>` | refused at input: "Invalid URL", 2026-12-04, GSC sitemap report | pending | pending |
+| C | tool check | not fetched: "URL is unknown to Google", 2026-12-04, live test | accepted: 202, 2026-12-04, IndexNow; fetch pending | refused at input: 422 "Invalid url", 2026-12-04, IndexNow |
 | D | HTML link | pending | pending | pending |
 | D | sitemap `<loc>` | `<loc>` accepted, 2026-12-04, GSC sitemap report; fetch pending | pending | pending |
 | D | tool check | not testable: the field takes no raw tab, 2026-12-04, live test | accepted: 200, 2026-12-04, IndexNow; fetch pending | refused: 422 "Invalid url", 2026-12-04, IndexNow |
