@@ -85,6 +85,8 @@
 "grp-googlebot-image-fallback","/y","Googlebot-Image","0","1","1","1","1","0","0","0","0","0"
 "grp-user-agent-with-space","/x","Foo","0","0","1","1","0","1","0","1","1","1"
 "grp-user-agent-with-space","/x","FooBot","1","1","1","1","0","1","1","1","1","1"
+"grp-browser-user-agent","/x","Mozilla","0","0","1","1","1","1","0","0","1","1"
+"grp-browser-user-agent","/x","Googlebot","1","1","1","1","1","1","1","1","1","1"
 "grp-star-prefixed-token","/x","FooBot","1","1","1","1","1","1","1","1","1","1"
 "grp-sitemap-mid-group","/x","FooBot","0","0","0","0","0","0","0","0","0","0"
 "grp-sitemap-mid-group","/y","FooBot","0","0","0","0","0","0","0","0","0","0"

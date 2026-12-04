@@ -92,6 +92,8 @@
 "url:grp-googlebot-image-fallback.txt","ba85327d1a17b2e4f432aeb7d14ec3ab"
 "text:grp-user-agent-with-space.txt","53c891ba16d6cb2f89e2bb452886c894"
 "url:grp-user-agent-with-space.txt","4067753be42d868c8b78cc1f736b7c39"
+"text:grp-browser-user-agent.txt","8b670b02c698bc0743f9475bba4d914c"
+"url:grp-browser-user-agent.txt","f3666f55483d2a2585550e0731f9d0a3"
 "text:grp-star-prefixed-token.txt","8428cf13b72faceb5edcecfa3187d335"
 "url:grp-star-prefixed-token.txt","88cee1fa832b5fa52589b9865ebfa37d"
 "text:grp-sitemap-mid-group.txt","18a09deb5e1d79f0cbacc44636d47b86"
