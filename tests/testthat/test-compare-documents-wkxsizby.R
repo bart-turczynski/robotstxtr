@@ -64,18 +64,18 @@ cd_ok <- function(body) {
 ab <- "User-agent: *\nDisallow: /a\n"
 bb <- "User-agent: *\nDisallow: /b\n"
 
-# --- Pin: the contract of the new function -------------------------------------
+# --- Pin: the contract of the new function ------------------------------------
 
 test_that("two body rows with identical bytes share one body_label", {
   x <- cmp_bytes(body_docs(ab, ab))
   expect_s3_class(x, "robotstxtr_document_comparison")
   expect_identical(x$documents$body_label, c("body_1", "body_1"))
   expect_identical(x$documents$document_status, c("ok", "ok"))
-  expect_identical(x$pairs$bytes_equal, TRUE)
+  expect_true(x$pairs$bytes_equal)
   expect_identical(x$pairs$lexical_kinds, list(character()))
 })
 
-# --- Call-level input errors abort before any work -----------------------------
+# --- Call-level input errors abort before any work ----------------------------
 
 test_that("input errors abort before any file read or fetch", {
   local_mocked_bindings(
@@ -207,7 +207,7 @@ test_that("levels: bytes is always on, an unbuilt level aborts", {
   expect_identical(attr(x, "levels"), "bytes")
 })
 
-# --- Row faults never abort -----------------------------------------------------
+# --- Row faults never abort ---------------------------------------------------
 
 test_that("row faults are reported on their row and the rest compare", {
   missing_file <- tempfile(fileext = ".txt")
@@ -244,7 +244,7 @@ test_that("a non-2xx row stays ok with its body but has no body label", {
   expect_identical(x$pairs$lexical_kinds, list(NA_character_))
 })
 
-# --- URL rows -------------------------------------------------------------------
+# --- URL rows -----------------------------------------------------------------
 
 test_that("an offline call never reaches robots_compare_fetches()", {
   local_mocked_bindings(
@@ -269,7 +269,7 @@ test_that("an offline call never reaches robots_compare_fetches()", {
                     names(x$documents)))
 })
 
-test_that("URL rows never exceed max_requests; unreached rows are budget_exhausted", {
+test_that("URL rows stay in max_requests; the rest read budget_exhausted", {
   rec <- cd_recorder()
   local_fake_ssrfr(cd_router(list(
     "https://a.example/robots.txt" = cd_ok(ab),
@@ -303,7 +303,7 @@ test_that("URL rows never exceed max_requests; unreached rows are budget_exhaust
   expect_identical(y$documents$body_label, c("body_1", "body_1", "body_2"))
 })
 
-test_that("a bad fetch_user_agent marks its row and other URL rows still fetch", {
+test_that("a bad fetch_user_agent marks its row; other URL rows still fetch", {
   rec <- cd_recorder()
   local_fake_ssrfr(cd_router(list(
     "https://a.example/robots.txt" = cd_ok(ab)
@@ -354,9 +354,9 @@ test_that("URL rows past the plan cap go in batches under one budget", {
   )
 })
 
-# --- Labels, capture state, returning ---------------------------------------------
+# --- Labels, capture state, returning -----------------------------------------
 
-test_that("a truncated capture shares the label of the same bytes, not the verdict", {
+test_that("a truncated capture shares its label but not the verdict", {
   docs <- body_docs(ab, ab, ab)
   docs$capture_state <- c("complete", "truncated", "complete")
   x <- cmp_bytes(docs)
@@ -414,7 +414,7 @@ test_that("A -> B -> C -> A returns at the last version, by order not row", {
   expect_identical(x$pairs$to_document_id, c("d2", "d3", "d1"))
 })
 
-# --- Pairs ----------------------------------------------------------------------
+# --- Pairs --------------------------------------------------------------------
 
 test_that("default pairs run within each set and scope; ties abort", {
   expect_error(cmp_bytes(body_docs(ab, bb, order = c(1, 1))),
@@ -451,16 +451,16 @@ test_that("explicit pairs cross scopes and sets", {
     from_reader = c("google", "bing"), to_reader = c("bing", "bing")
   ))
   expect_identical(x$pairs$pair_id, "pair_1")
-  expect_identical(x$pairs$bytes_equal, TRUE)
+  expect_true(x$pairs$bytes_equal)
   expect_identical(x$documents$body_returning, c("FALSE", "FALSE"))
   plan <- cd_plan(1L, 2L, NA_character_, NA_character_, c("google", "bing"))
   expect_identical(plan$reader_pairs$from_reader, c("google", "bing"))
   expect_identical(plan$reader_pairs$to_reader, c("google", "bing"))
 })
 
-# --- Many documents -----------------------------------------------------------------
+# --- Many documents -----------------------------------------------------------
 
-test_that("a 2,000-document manifest reports its failing row and compares the rest", {
+test_that("a 2,000-row manifest reports one failing row, compares the rest", {
   calls <- new.env(parent = emptyenv())
   calls$n <- 0L
   real <- matcher_body_groups_v1
@@ -485,12 +485,12 @@ test_that("a 2,000-document manifest reports its failing row and compares the re
   expect_identical(calls$n, 1L)
   expect_identical(sum(x$documents$document_status == "read_error"), 1L)
   expect_identical(sum(x$documents$document_status == "ok"), n - 1L)
-  expect_identical(length(unique(na.omit(x$documents$body_label))), 7L)
+  expect_length(unique(na.omit(x$documents$body_label)), 7L)
   expect_identical(nrow(x$pairs), n - 3L)
   expect_identical(sum(is.na(x$pairs$bytes_equal)), 2L)
 })
 
-# --- Edge bodies and lexical kinds ------------------------------------------------
+# --- Edge bodies and lexical kinds --------------------------------------------
 
 test_that("edge bodies keep their exact bytes", {
   bom <- as.raw(c(0xef, 0xbb, 0xbf))
@@ -519,7 +519,7 @@ test_that("a latin1-marked text row has the bytes of its UTF-8 spelling", {
     document_id = c("t", "b"), text = c(latin, NA), order = 1:2,
     stringsAsFactors = FALSE
   )
-  docs$body <- I(list(NULL, charToRaw("Disallow: /café\n")))
+  docs$body <- I(list(NULL, charToRaw("Disallow: /caf\u00e9\n")))
   x <- cmp_bytes(docs)
   expect_identical(x$documents$body[[1]],
                    as.raw(c(charToRaw("Disallow: /caf"), 0xc3, 0xa9, 0x0a)))
@@ -567,7 +567,7 @@ test_that("each lexical kind is found on its own", {
   expect_identical(kinds_of("", "\n"), "blank_lines")
 })
 
-# --- Readers ------------------------------------------------------------------------
+# --- Readers ------------------------------------------------------------------
 
 test_that("the readers table has every capability column per reader", {
   x <- cmp_bytes(body_docs(ab), readers = engine_readers_ids_v1())
