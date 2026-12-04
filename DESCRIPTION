@@ -39,7 +39,7 @@ Depends:
     R (>= 4.1.0)
 Imports:
     punycoder (>= 1.3.0),
-    rurl (>= 3.0.1),
+    rurl (>= 3.1.0),
     ssrfr (>= 1.0.0.9001)
 LinkingTo:
     cpp11

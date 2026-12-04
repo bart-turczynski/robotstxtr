@@ -26,7 +26,7 @@ include:
 variables:
   # The template's t2-floor installs every dependency from one dated
   # snapshot, and robotstxtr's floor closure cannot come from one: rurl (>=
-  # 3.0.1) puts that snapshot in late 2026, whose curl (httr2's) wants
+  # 3.1.0) puts that snapshot in late 2026, whose curl (httr2's) wants
   # libcurl >= 7.73, while rocker/r-ver:4.1.3 has focal's 7.68 and no headers,
   # and the arm64 runner gets source packages only. So the floor leg is
   # x-floor, on .t2-job, in its place.
@@ -75,7 +75,7 @@ t2-locale:
 #   the former floor-check's date.
 # - The fleet packages postdate that snapshot, so they come after it from
 #   current CRAN: punycoder, pslr, raddr and rurl (DESCRIPTION wants >=
-#   3.0.1), as the former floor-check took punycoder, pslr and rurl. raddr
+#   3.1.0), as the former floor-check took punycoder, pslr and rurl. raddr
 #   needs rlang >= 1.1.7 and vctrs >= 0.7.0, newer than the snapshot's, so
 #   those two come from CRAN in the same call. All declare R >= 4.1 or lower.
 #   So does testthat, from CRAN in that call: DESCRIPTION wants >= 3.3.0
