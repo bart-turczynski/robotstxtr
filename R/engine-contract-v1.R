@@ -3985,19 +3985,21 @@ robots_evaluate_text_v1 <- function(robots_txt, url, robots_product_token,
 #'
 #' `url_normalization` decides the URL the matcher reads, as in
 #' [robots_evaluate_text_v1()]. The `/robots.txt` to fetch is built from the
-#' input URL, read as the WHATWG URL Standard reads it, so the mode never
-#' changes which origin is fetched. It decides one thing about the origin:
-#' a URL whose WHATWG reading and raw string split apart (a raw `\` before
-#' the query; a tab, LF or CR; a `;` in the authority; an authority RFC 3986
-#' reads apart or refuses) is invalid input (`reason = "input_invalid"`, no
+#' input URL, read as the WHATWG URL Standard reads it. The mode changes the
+#' origin only for a URL that reading refuses or folds: a URL whose WHATWG
+#' reading and raw string split apart (a raw `\` before the query; a tab,
+#' LF or CR; a `;` in the authority; an authority RFC 3986 reads apart or
+#' refuses), or one with an empty host such as `https:///@good.com/private`
+#' (RFC 9110 section 4.2.1), is invalid input (`reason = "input_invalid"`, no
 #' request) when the matcher reads the raw string, but under `"whatwg"` (or
 #' `url_steps = "whatwg_serialize"`) the matcher reads the WHATWG
-#' serialization, which splits nothing, so the row keys that serialization's
-#' origin and is fetched and matched. Every row carries
+#' serialization, which splits nothing and keeps the WHATWG slash folding, so
+#' the row keys that serialization's origin (`good.com` for the URL above)
+#' and is fetched and matched. Every row carries
 #' `preprocessing_disagreement` and `disagreement_clients`, as there. The
 #' experimental `url_steps` replaces the reader's URL steps as there (its
-#' section "Experimental URL steps"), and never changes what is fetched
-#' either.
+#' section "Experimental URL steps"); apart from `"whatwg_serialize"`, as
+#' above, it never changes what is fetched.
 #'
 #' `reader` reads the fetched file as in [robots_evaluate_text_v1()], and
 #' fetches with `fetch_user_agent`, never as the agent. How the agents read

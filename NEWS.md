@@ -1,6 +1,6 @@
 # robotstxtr (development version)
 
-* `robots_fetch()`, URL evaluation (except under `url_normalization = "whatwg"`) and Sitemap checks treat a URL with an empty host, such as `https:///example.com/`, as invalid (RFC 9110 §4.2.1) (ROBO-ujuviczh).
+* `robots_fetch()` and URL evaluation (but not `url_normalization = "whatwg"`) refuse an empty host, `https:///example.com/` (RFC 9110 §4.2.1); Sitemap checks newly refuse `https://\s.xml` and raw blanks or controls (ROBO-ujuviczh).
 * `robots_fetch()`, `allowed_by_robots_url()`, the v1 facades and Sitemap checks read URLs by the WHATWG URL Standard; in Sitemap checks and the redirect log `\` ends the host; requires rurl >= 3.1.0 (ROBO-bbnrfsky).
 * Origin keys refuse a URL holding a raw `\` before the query, a tab or newline, a `;` in the authority, or an authority RFC 3986 reads differently, as invalid input (ROBO-bbnrfsky).
 * Origin keys and Sitemap checks read a numeric IPv4 host (`127.1`, `0x7f.1`, `2130706433`) as its address (`sitemap_internal_host`) and refuse `foo.0x10` and `exa|mple.com` (ROBO-bbnrfsky).

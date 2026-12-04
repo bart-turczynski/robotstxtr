@@ -41,15 +41,16 @@
 #' `https://evil.com\@good.com/x` or `https://user;@good.com/private`,
 #' gives an `input_unknown` row and is never fetched.
 #'
-#' A missing (`NA`), empty (`""`), malformed, or non-HTTP(S) URL, or a missing
-#' or empty user-agent element, does not abort the call: that row yields a
-#' per-row `input_unknown` decision with `allowed = NA`. URL validity is checked
-#' before user-agent validity, so each invalid row has one deterministic primary
-#' error class. An invalid row is fully detached: it never causes an HTTP
-#' request and its `source_id`, `robots_url`, and `http_status` are `NA` with
-#' `fetch_outcome = "input_invalid"`. A row with a valid URL but invalid user
-#' agent stays detached even when a valid sibling row causes the same origin to
-#' be fetched.
+#' A missing (`NA`), empty (`""`), malformed, or non-HTTP(S) URL, a URL with
+#' an empty host such as `https:///example.com/` (RFC 9110 section 4.2.1), or
+#' a missing or empty user-agent element, does not abort the call: that row
+#' yields a per-row `input_unknown` decision with `allowed = NA`. URL validity
+#' is checked before user-agent validity, so each invalid row has one
+#' deterministic primary error class. An invalid row is fully detached: it
+#' never causes an HTTP request and its `source_id`, `robots_url`, and
+#' `http_status` are `NA` with `fetch_outcome = "input_invalid"`. A row with a
+#' valid URL but invalid user agent stays detached even when a valid sibling
+#' row causes the same origin to be fetched.
 #'
 #' Per-row decisions follow the fetch outcome: a `200`-class body is matched
 #' (`rule_disallow`/`rule_allow`/`default_allow`; an empty body is valid and

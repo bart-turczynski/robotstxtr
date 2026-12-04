@@ -141,15 +141,16 @@ that a strict RFC 3986 reading puts on another host or refuses, such as
 \verb{https://evil.com\\@good.com/x} or \verb{https://user;@good.com/private},
 gives an \code{input_unknown} row and is never fetched.
 
-A missing (\code{NA}), empty (\code{""}), malformed, or non-HTTP(S) URL, or a missing
-or empty user-agent element, does not abort the call: that row yields a
-per-row \code{input_unknown} decision with \code{allowed = NA}. URL validity is checked
-before user-agent validity, so each invalid row has one deterministic primary
-error class. An invalid row is fully detached: it never causes an HTTP
-request and its \code{source_id}, \code{robots_url}, and \code{http_status} are \code{NA} with
-\code{fetch_outcome = "input_invalid"}. A row with a valid URL but invalid user
-agent stays detached even when a valid sibling row causes the same origin to
-be fetched.
+A missing (\code{NA}), empty (\code{""}), malformed, or non-HTTP(S) URL, a URL with
+an empty host such as \verb{https:///example.com/} (RFC 9110 section 4.2.1), or
+a missing or empty user-agent element, does not abort the call: that row
+yields a per-row \code{input_unknown} decision with \code{allowed = NA}. URL validity
+is checked before user-agent validity, so each invalid row has one
+deterministic primary error class. An invalid row is fully detached: it
+never causes an HTTP request and its \code{source_id}, \code{robots_url}, and
+\code{http_status} are \code{NA} with \code{fetch_outcome = "input_invalid"}. A row with a
+valid URL but invalid user agent stays detached even when a valid sibling
+row causes the same origin to be fetched.
 
 Per-row decisions follow the fetch outcome: a \code{200}-class body is matched
 (\code{rule_disallow}/\code{rule_allow}/\code{default_allow}; an empty body is valid and
