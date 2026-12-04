@@ -154,24 +154,27 @@ per case.
 
 ## robotstxtr's reading today
 
-Read on 2026-12-04 with robotstxtr 0.3.1.9000 (origin/main `1b0ee20`) and
+Read on 2026-12-04 with robotstxtr 0.3.1.9000 (origin/main `4ffc2db`) and
 rurl 3.1.0.9000, through `robots_validate_text()` on one line per input.
 Every finding is a warning on the `sitemap` directive. `invalid_sitemap_url`
-reads "Sitemap value is not a valid absolute URL."; `empty_sitemap_value` is
-the empty control's code.
+reads "Sitemap value is not a valid absolute URL."; `sitemap_internal_host`
+reads "Sitemap URL host '127.0.0.1' is an IP address, not a host name; …";
+`empty_sitemap_value` is the empty control's code. The rurl parse behind the
+check reads the WHATWG URL Standard (`url_standard = "whatwg"`,
+ROBO-bbnrfsky).
 
 | Case | robotstxtr finding | Where decided |
 |---|---|---|
-| 1 | `invalid_sitemap_url` | byte precheck: empty authority (ROBO-lrzrdsrx) |
+| 1 | `invalid_sitemap_url` | byte precheck: empty authority (`empty_authority()`, ROBO-lrzrdsrx, ROBO-ujuviczh) |
 | 2a | `invalid_sitemap_url` | byte precheck: no `//` after the scheme |
-| 2b | `invalid_sitemap_url` | rurl gives no parse (no host ending at the backslash) |
-| 2c | none (clean) | rurl reads the path as `/sm\c2c.xml`, backslash kept, not rewritten to `/` |
-| 3 | `invalid_sitemap_url` | rurl gives no parse; not `sitemap_internal_host` |
-| 4a, 4a-t, 4a-s | none (clean) | the parser trims surrounding whitespace before the value check |
-| 4b | `invalid_sitemap_url` | rurl gives no parse |
+| 2b | none (clean) | rurl reads `\` as `/`: host `rl128.turczynski.pl`, path `/sm/c2b.xml` |
+| 2c | none (clean) | rurl reads `\` as `/`: path `/sm/c2c.xml` |
+| 3 | `sitemap_internal_host` | rurl reads the host as `127.0.0.1`, an IPv4 literal (ROBO-wcsehuey) |
+| 4a, 4a-t, 4a-s | none (clean) | the parser trims surrounding whitespace before the value check, so the raw-blank precheck sees none |
+| 4b | `invalid_sitemap_url` | byte precheck: raw space in the value (ROBO-ujuviczh); rurl alone would read `/sm/c4b%20x.xml` |
 | 5a, 5b | `invalid_sitemap_url` | byte precheck: no scheme |
 | 6a, 6b | `invalid_sitemap_url` | byte precheck: no scheme |
-| 7 | none (clean) | rurl IDNA-encodes the fullwidth label as `xn--128-w86s3a`, so the host is `xn--128-w86s3a.turczynski.pl`, not `rl128.turczynski.pl` |
+| 7 | none (clean) | rurl maps the fullwidth letters to ASCII (UTS #46): host `rl128.turczynski.pl` |
 | 8 | none (clean) | scheme and host folded to lower case |
 | control `Sitemap:` | `empty_sitemap_value` | |
 | control well-formed | none (clean) | |
@@ -181,17 +184,21 @@ Validated as one document, the probe body draws the same findings line by
 line, plus one unrelated `rule_slash_split` info row on the `Disallow: /c/`
 group.
 
-Two readings differ from what the scout expected:
+Against the first reading (origin/main `1b0ee20`), three findings changed
+and two cases are decided elsewhere. 2b went from `invalid_sitemap_url` to
+clean and 3 from `invalid_sitemap_url` to `sitemap_internal_host`, both
+because the parse now follows WHATWG. 2c stays clean, but its path now reads
+`/sm/c2c.xml`, not `/sm\c2c.xml`. 7 stays clean, but its host now reads
+`rl128.turczynski.pl`, not `xn--128-w86s3a.turczynski.pl`, so a host-based
+check compares the right host. 1 is now refused by `empty_authority()`, and
+4b by the raw-blank precheck, not by a failed parse.
 
-- **Backslashes (2b, 2c).** The expectation was that rurl's WHATWG default
-  rewrites `\` to `/`, which would leave both lines clean. It does not:
-  2b fails to parse (a warning), and 2c passes with the backslash kept in
-  the path. A crawler that follows WHATWG would fetch `/sm/c2b.xml` and
-  `/sm/c2c.xml`.
-- **Fullwidth host (7).** UTS #46 maps fullwidth letters to ASCII, so a
-  WHATWG reader gets `rl128.turczynski.pl`. robotstxtr's parse keeps them as
-  an IDN label (`xn--128-w86s3a`). The line is clean either way, but a
-  host-based check (cross-site, internal host) would compare the wrong host.
+Where robotstxtr refuses and a WHATWG reader would recover a URL, it does so
+on purpose: 1 (empty authority, RFC 9110 §4.2.1), 2a (no `//`), 4b (raw
+space, ROBO-ujuviczh) and 5a to 6b (no scheme). These are the cells where a
+crawler's recovery would matter for a validator note. Every case that is
+clean (2b, 2c, 4a, 4a-t, 4a-s, 7, 8) now reads the WHATWG recovered URL of
+the inputs table.
 
 ## Results
 
@@ -206,9 +213,9 @@ the engine's verified crawler; n/o = not observable.
 |---|---|---|---|---|---|---|---|---|
 | 1 | `invalid_sitemap_url` | pending | pending | pending | pending | pending | pending | pending |
 | 2a | `invalid_sitemap_url` | pending | pending | pending | pending | pending | pending | pending |
-| 2b | `invalid_sitemap_url` | pending | pending | pending | pending | pending | pending | pending |
+| 2b | clean | pending | pending | pending | pending | pending | pending | pending |
 | 2c | clean | pending | pending | pending | pending | pending | pending | pending |
-| 3 | `invalid_sitemap_url` | pending | n/o | pending | pending | n/o | pending | n/o |
+| 3 | `sitemap_internal_host` | pending | n/o | pending | pending | n/o | pending | n/o |
 | 4a | clean | pending | pending | pending | pending | pending | pending | pending |
 | 4a-t | clean | pending | pending | pending | pending | pending | pending | pending |
 | 4a-s | clean | pending | pending | pending | pending | pending | pending | pending |
