@@ -318,7 +318,9 @@ R7). The new group checks must stay linear in crawlers and groups
 The principle: a crawler that gets access the webmaster tried to close is a
 warning, and so is a reader that refuses what the webmaster allowed. Where a
 shape is common, the severity follows its measured frequency, so the
-validator does not flood a user.
+validator does not flood a user. One exception: `allow_reopens_through_query`
+is a warning by the maintainer's decision of 2026-12-02 (ROBO-vuippbam),
+whatever its measured frequency.
 
 - **O1: new codes.** R1, R2, R6 and R7 get narrow codes named for the shape
   of the risk, never for a vendor; the vendor is in the message, so new
