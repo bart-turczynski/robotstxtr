@@ -130,6 +130,17 @@ test_that("a Mozilla value naming no crawler is info with no suggestion", {
   expect_false(grepl("likely|probably", rows$message))
 })
 
+test_that("a Mozilla version with no comment is a browser value too", {
+  rows <- bua_one("Mozilla/5.0")
+  expect_identical(rows$severity, "info")
+  expect_identical(rows$message,
+                   paste(bua_read_as("Mozilla"), bua_no_star, bua_base))
+  rows <- bua_one("Mozilla/5.0 Googlebot/2.1")
+  expect_identical(rows$severity, "warning")
+  expect_true(endsWith(rows$message,
+                       bua_missed("Googlebot", "it gets no rules.")))
+})
+
 test_that("Googlebot/2.1 and its comment form keep their rows", {
   # The comment form is no browser value: the token read is listed.
   for (value in c("Googlebot/2.1",
