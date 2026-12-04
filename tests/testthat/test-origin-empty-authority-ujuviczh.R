@@ -22,6 +22,31 @@ test_that("an empty authority has no origin key", {
   }
 })
 
+test_that("an empty authority before a userinfo or host has no origin key", {
+  # WHATWG reads `https:///@good.com/private` as good.com with an empty
+  # userinfo; Google's matcher reads the raw path `/@good.com/private`. The
+  # empty authority is refused before either reading (ROBO-ujuviczh), and
+  # origin_reading_split() no longer carves it out (ROBO-bbnrfsky).
+  urls <- c("https:///@good.com/private", "https:///x@good.com/private",
+            "https:///example.com/x")
+  for (url in urls) {
+    expect_identical(robots_origin(url), NA_character_, info = url)
+    expect_identical(destination_origin(url), NA_character_, info = url)
+    expect_true(origin_reading_split(url, "good.com"), info = url)
+  }
+  local_mocked_bindings(
+    acquire_fetch = function(binding) stop("must not fetch: ", binding$url)
+  )
+  got <- allowed_by_robots_url(urls[[1L]], "Googlebot")$results
+  expect_identical(got$fetch_outcome, "input_invalid")
+  expect_identical(got$decision_source, "input_unknown")
+  expect_identical(got$error_class, "robots_invalid_url")
+  v1 <- robots_evaluate_url_v1(urls[[1L]], "Googlebot", "google",
+                               "google")$results
+  expect_identical(v1$reason, "input_invalid")
+  expect_identical(v1$error_class, "robots_invalid_url")
+})
+
 test_that("redirect_url_parts() reads no host from an empty authority", {
   for (url in ea_recovered) {
     expect_null(redirect_url_parts(url), info = url)

@@ -111,8 +111,10 @@ robots_origin <- function(url) {
 #     readings place apart, as in `http://a@b@c.example/x`. The RFC 3986
 #     host is read again the WHATWG way before the comparison, so a host
 #     the two only spell apart (`127.1`, an upper-case or fullwidth IDN
-#     letter, an IPv6 form) is the same host. An empty raw authority is
-#     left alone here (ROBO-ujuviczh settles empty authorities).
+#     letter, an IPv6 form) is the same host. An empty raw authority
+#     (`https:///host/x`) has no RFC 3986 host, so it is refused here too,
+#     though robots_origin() refuses it first (empty_authority(),
+#     ROBO-ujuviczh).
 # (d) a raw `;` anywhere in the authority: Google's GetPathParamsQuery()
 #     starts the path at the first `/`, `?` or `;` (src/robots.cc), so
 #     `https://user;@good.com/private` keys good.com while the matcher reads
@@ -138,11 +140,6 @@ origin_reading_split <- function(url, host) {
   }
   if (as.raw(0x3b) %in% parts$authority) {
     return(TRUE)
-  }
-  # An empty raw authority (`https:///host/x`) is ROBO-ujuviczh's to settle,
-  # not this guard's: WHATWG reads the host after the extra slash.
-  if (length(parts$authority) == 0L) {
-    return(FALSE)
   }
   scheme <- rawToChar(parts$scheme)
   authority <- string_with_mark_v1(parts$authority, "UTF-8")

@@ -277,14 +277,16 @@ test_that("the URL parse is the WHATWG URL Standard's", {
 
 # The verdicts the WHATWG reading moved (ROBO-bbnrfsky; ADR 0003 §9). Each
 # value is the same on rurl 3.1.0 and on rurl's development version.
-test_that("a tab in the host or after `//` is stripped, not refused", {
-  # The redirect log and the Sitemap check read it stripped; the origin key
-  # refuses any raw tab (origin_reading_split(), arm b).
+test_that("only the redirect log strips a tab in the host or after `//`", {
+  # The redirect log reads it stripped; the origin key refuses any raw tab
+  # (origin_reading_split(), arm b), and so does the Sitemap check's byte
+  # precheck (ROBO-ujuviczh, which reverses ROBO-bbnrfsky's stripped reading).
   for (url in c("http://exa\tmple.com/x", "http://\texample.com/x")) {
     expect_identical(robots_origin(url), NA_character_,
                      label = encodeString(url))
     expect_identical(redirect_url_parts(url)$host, "example.com")
-    expect_null(sitemap_value_diagnostic(url))
+    expect_identical(sitemap_value_diagnostic(url)$code, "invalid_sitemap_url",
+                     label = encodeString(url))
   }
 })
 
@@ -337,9 +339,9 @@ test_that("an IPv4-mapped IPv6 host keys in hex pieces", {
 })
 
 test_that("redirect_url_parts() reads a slashless or backslashed authority", {
-  # ROBO-ujuviczh settles empty authorities later; these are today's values.
-  # robots_origin() refuses each through its `://` guard, and the Sitemap
-  # check through its scheme precheck.
+  # None of these authorities is empty, so empty_authority() lets each through
+  # (ROBO-ujuviczh). robots_origin() refuses each through its `://` guard, and
+  # the Sitemap check through its scheme precheck.
   cases <- list(
     "http:example.com/s.xml" = c("example.com", "/s.xml"),
     "http:/example.com/s.xml" = c("example.com", "/s.xml"),
@@ -439,8 +441,9 @@ test_that("a URL the readings split apart has no origin key", {
   # accepts, so it is pinned against a WHATWG host that differs.
   expect_false(origin_reading_split("https://example.com/x", "example.com"))
   expect_true(origin_reading_split("https://example.com/x", "other.example"))
-  # An empty raw authority is left to ROBO-ujuviczh.
-  expect_false(origin_reading_split("https:///example.com/x", "example.com"))
+  # An empty raw authority has no RFC 3986 host, so arm c refuses it as well
+  # (ROBO-ujuviczh; robots_origin() refuses it before, by empty_authority()).
+  expect_true(origin_reading_split("https:///example.com/x", "example.com"))
 })
 
 test_that("a split URL is invalid input to every caller keying an origin", {

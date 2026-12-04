@@ -375,8 +375,8 @@ The owner, on ROBO-bbnrfsky: "accept". Built in ROBO-bbnrfsky.
     (`exa|mple.com`) and a host UTS #46 maps to one (`⒈.example`) are invalid.
   - An IPv4-mapped IPv6 host keys in hex pieces: `[::ffff:7f00:1]`.
   - `redirect_url_parts()` gives a host for `http:example.com/s.xml`,
-    `http:/example.com/s.xml` and `http:\\localhost\x` (ROBO-ujuviczh
-    settles empty authorities), and drops dot segments:
+    `http:/example.com/s.xml` and `http:\\localhost\x` (none is an empty
+    authority, which ROBO-ujuviczh refuses), and drops dot segments:
     `/s.xml\..\x` is `/x`, and `robots_url_key()` of `…/a/../robots.txt`
     is the robots.txt key.
 - This is robotstxtr's own reading of a URL: the origin key, the Sitemap
@@ -403,7 +403,8 @@ The owner, on ROBO-bbnrfsky: "accept". Built in ROBO-bbnrfsky.
   them. A `;` in the path or query splits nothing and stays valid.
   Differences in percent-encoding and dot-segment removal only stay valid
   (`O'Brien` in a query, `/a/../b`, `"<>{}^` in a path). An empty raw
-  authority (`https:///host/x`) is ROBO-ujuviczh's. Every caller keying an
+  authority (`https:///host/x`) is refused by the ROBO-ujuviczh rule below,
+  before this one. Every caller keying an
   origin (`robots_fetch()`, `allowed_by_robots_url()`, the v1 facades,
   `destination_origin()`) reads the NA as invalid input, except that
   `robots_evaluate_url_v1()` under the `"whatwg"` reading, whose matcher
@@ -433,6 +434,12 @@ ROBO-bbnrfsky did not record it.
   after WHATWG's tab, newline and leading-blank removal. `robots_origin()` is
   `NA` for it, `redirect_url_parts()` is `NULL`, and `sitemap_value_precheck()`
   flags it as `invalid_sitemap_url`, which newly covers `https://\s.xml`.
+  `robots_origin()` refuses it before the parse, so it never reaches
+  `origin_reading_split()`, whose arm c refuses it as well: an empty
+  authority has no RFC 3986 host. `https:///@good.com/private` and
+  `https:///x@good.com/private` are invalid input to every caller keying an
+  origin, as above, and ROBO-lpsmbnmp's pin that `https:///BÜCHER.example/x`
+  keys `bücher.example` no longer holds.
 - `https:\\example.com\x` keeps host `example.com` in `redirect_url_parts()`:
   its authority is not empty. `https:/host` and `https:host` are out of
   scope; `robots_origin()`'s scheme guard already refuses them.
@@ -442,4 +449,6 @@ ROBO-bbnrfsky did not record it.
   holds a space, tab, VT, FF, DEL or other control byte, the set a full-URL
   rule value may not hold, as `invalid_sitemap_url`. WHATWG would escape it
   as `%20` (or drop the tab) and pass the value. An escaped `%20` stays
-  valid.
+  valid. So the ROBO-bbnrfsky note above, that the Sitemap check strips a
+  tab in the host or right after `//`, no longer holds either: it is
+  `invalid_sitemap_url`. Only `redirect_url_parts()` still strips it.
