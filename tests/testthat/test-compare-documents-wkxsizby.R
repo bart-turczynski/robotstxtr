@@ -903,6 +903,7 @@ test_that("malformed document and pair frames abort", {
   bad(data.frame(document_id = "a", text = 1))
   bad(data.frame(document_id = "a", text = ab, port = "443"))
   bad(data.frame(document_id = "a", body = "x"))
+  bad(data.frame(document_id = "a", body = as.raw(1)))
   raw_bad <- data.frame(document_id = "a")
   raw_bad$body <- I(list("x"))
   bad(raw_bad)
