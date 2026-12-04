@@ -306,48 +306,134 @@ test_that("edge input gets its pinned origin, host and Sitemap code", {
   }
 })
 
-test_that("every rurl URL parse in R/ names its URL standard", {
-  # Walk every function of the package namespace: each safe_parse_url() or
-  # safe_parse_urls() call must pass `url_standard`, so a change to rurl's
-  # default reading cannot move robotstxtr's (ROBO-bbnrfsky).
-  ns <- asNamespace("robotstxtr")
-  # The safe_parse_url() and safe_parse_urls() calls in `e`, nested ones too.
-  parse_calls <- function(e) {
-    if (!is.call(e) && !is.pairlist(e)) {
-      return(list())
+# The rurl functions that take a URL reading, each with the argument that
+# names it: `url_standard`, or `standard` for serialize_url() and its kin.
+rurl_reading_args <- function() {
+  rurl_ns <- asNamespace("rurl")
+  out <- character()
+  for (name in getNamespaceExports("rurl")) {
+    f <- get(name, envir = rurl_ns)
+    if (is.function(f) && !is.primitive(f)) {
+      arg <- intersect(c("url_standard", "standard"), names(formals(f)))
+      if (length(arg)) out[[name]] <- arg[[1L]]
     }
-    found <- list()
+  }
+  out
+}
+
+# The findings of the source guard below in the functions `fns`: a direct
+# call to a reading function of `readers` that does not name its reading
+# argument, and any other reference to one (an alias, `do.call()`,
+# `lapply(x, rurl::...)`, a string handed to do.call() or match.fun()).
+# Bodies and formals are both walked. `calls` counts the direct calls seen.
+rurl_reading_findings <- function(fns, readers) {
+  colon <- list(as.name("::"), as.name(":::"))
+  rurl_ref <- function(e) {
+    is.call(e) && any(vapply(colon, identical, NA, e[[1L]])) &&
+      identical(e[[2L]], as.name("rurl")) &&
+      as.character(e[[3L]]) %in% names(readers)
+  }
+  by_name <- c("do.call", "match.fun", "get", "getExportedValue", "get0")
+  out <- list(findings = character(), calls = 0L)
+  # Walk each part of `parts`, skipping an empty argument (`x[, 1]`), the
+  # missing symbol, which cannot even be bound to a loop variable.
+  walk_parts <- function(parts) {
+    for (i in seq_along(parts)) {
+      if (!identical(parts[[i]], quote(expr = ))) walk(parts[[i]])
+    }
+  }
+  walk <- function(e) {
     if (is.call(e)) {
       fn <- e[[1L]]
-      name <- if (is.call(fn) && identical(fn[[1L]], as.name("::"))) {
+      args <- as.list(e)[-1L]
+      direct <- if (rurl_ref(fn)) {
         as.character(fn[[3L]])
-      } else if (is.name(fn)) {
+      } else if (is.name(fn) &&
+                   as.character(fn) %in% c("safe_parse_url", "safe_parse_urls")) {
         as.character(fn)
       } else {
-        ""
+        NA_character_
       }
-      if (name %in% c("safe_parse_url", "safe_parse_urls")) found <- list(e)
-    }
-    parts <- as.list(e)
-    for (i in seq_along(parts)) {
-      # An empty argument (`x[, 1]`) is the missing symbol: skip it.
-      if (!identical(parts[[i]], quote(expr = ))) {
-        found <- c(found, parse_calls(parts[[i]]))
+      if (!is.na(direct)) {
+        out$calls <<- out$calls + 1L
+        if (!readers[[direct]] %in% names(args)) {
+          out$findings <<- c(out$findings, deparse1(e))
+        }
+      } else if (rurl_ref(e)) {
+        out$findings <<- c(out$findings, deparse1(e))
+        return(invisible())
+      } else if (is.name(fn) && as.character(fn) %in% by_name) {
+        for (i in seq_along(args)) {
+          if (is.character(args[[i]]) && any(args[[i]] %in% names(readers))) {
+            out$findings <<- c(out$findings, deparse1(e))
+            break
+          }
+        }
+      }
+      if (!is.na(direct)) {
+        # The callee is fine; walk its arguments only.
+        walk_parts(args)
+        return(invisible())
       }
     }
-    found
+    if (is.call(e) || is.pairlist(e) || is.expression(e)) {
+      walk_parts(as.list(e))
+    }
+    invisible()
   }
-  calls <- list()
+  for (f in fns) {
+    walk(formals(f))
+    walk(body(f))
+  }
+  out
+}
+
+test_that("every rurl URL parse in R/ names its URL standard", {
+  # Walk every function of the package namespace, body and formals: each
+  # call to a rurl function that takes a URL reading must name it, and none
+  # may be reached another way, so a change to rurl's default reading cannot
+  # move robotstxtr's (ROBO-bbnrfsky).
+  readers <- rurl_reading_args()
+  expect_true(all(c("safe_parse_url", "safe_parse_urls", "resolve_url",
+                    "get_domain", "serialize_url") %in% names(readers)))
+  ns <- asNamespace("robotstxtr")
+  fns <- list()
   for (name in ls(ns, all.names = TRUE)) {
     f <- get(name, envir = ns)
-    if (is.function(f) && !is.primitive(f)) {
-      calls <- c(calls, parse_calls(body(f)))
-    }
+    if (is.function(f) && !is.primitive(f)) fns[[name]] <- f
   }
-  expect_gte(length(calls), 5L)
-  for (call in calls) {
-    expect_true("url_standard" %in% names(call), label = deparse1(call))
+  got <- rurl_reading_findings(fns, readers)
+  expect_gte(got$calls, 9L)
+  expect_identical(got$findings, character())
+})
+
+test_that("the source guard flags a reading reached any other way", {
+  readers <- rurl_reading_args()
+  flagged <- function(f) {
+    length(rurl_reading_findings(list(f), readers)$findings)
   }
+  expect_identical(flagged(function(u) {
+    rurl::safe_parse_url(u, url_standard = "whatwg")
+  }), 0L)
+  expect_identical(flagged(function(u) rurl::safe_parse_url(u)), 1L)
+  expect_identical(flagged(function(u) rurl::get_domain(u)), 1L)
+  expect_identical(flagged(function(u) {
+    rurl::serialize_url(u, url_standard = "whatwg")
+  }), 1L)
+  expect_identical(flagged(function(u) {
+    p <- rurl::safe_parse_url
+    p(u, url_standard = "whatwg")
+  }), 1L)
+  expect_identical(flagged(function(u) {
+    do.call(rurl::safe_parse_url, list(u, url_standard = "whatwg"))
+  }), 1L)
+  expect_identical(flagged(function(u) lapply(u, rurl::safe_parse_urls)), 1L)
+  expect_identical(flagged(function(u) {
+    do.call("resolve_url", list(u))
+  }), 1L)
+  expect_identical(flagged(function(u, parse = rurl::safe_parse_url) {
+    parse(u)
+  }), 1L)
 })
 
 test_that("fullwidth localhost and a dotted metadata variant are refused", {

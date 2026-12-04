@@ -14415,9 +14415,14 @@ redirect_url_parts <- function(url) {
 }
 
 # The registrable domain of a host, or the whole host when it has none (an IP
-# literal, a public suffix, or a name under no listed suffix).
+# literal, a public suffix, or a name under no listed suffix). get_domain()
+# reads its input as a URL, so it names the reading the host came from
+# (ROBO-bbnrfsky).
 redirect_site_key <- function(host) {
-  domain <- tryCatch(rurl::get_domain(host), error = function(e) NA_character_)
+  domain <- tryCatch(
+    rurl::get_domain(host, url_standard = "whatwg"),
+    error = function(e) NA_character_
+  )
   if (length(domain) != 1L || is.na(domain) || !nzchar(domain)) {
     return(host)
   }
@@ -14429,7 +14434,8 @@ redirect_site_key <- function(host) {
 # each distinct host is read on its own, so one bad host keys only itself.
 redirect_site_keys <- function(hosts) {
   uniq <- unique(hosts)
-  domains <- tryCatch(rurl::get_domain(uniq), error = function(e) NULL)
+  domains <- tryCatch(rurl::get_domain(uniq, url_standard = "whatwg"),
+                      error = function(e) NULL)
   if (is.null(domains)) {
     keys <- vapply(uniq, redirect_site_key, character(1L), USE.NAMES = FALSE)
   } else {
