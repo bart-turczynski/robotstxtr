@@ -40,10 +40,18 @@
 #'
 #' @return A list of class `robotstxtr_document_comparison` with `documents`,
 #'   `readers` and `pairs` (spec section 5). `body_returning` is character:
-#'   `"TRUE"` on a document whose `body_label` appeared earlier in its set and
-#'   scope while the labeled document just before it differs; `"uncertain"`
-#'   when that document or the label's latest earlier occurrence is not
-#'   `complete`; `"FALSE"` otherwise; `NA` without a label or a usable order.
+#'   `"TRUE"` on a `complete` document whose `body_label` appeared earlier,
+#'   `complete`, in its set and scope while the document just before it is a
+#'   `complete` different body; `"uncertain"` when a version between the
+#'   first occurrence and this one is not `complete` or its bytes are unknown
+#'   (`read_error`, a URL row not fetched), or this document or every earlier
+#'   occurrence is not `complete`; `"FALSE"` otherwise, and on a document
+#'   alone in its set and scope. `NA` without a label, and on every document
+#'   of a set and scope of several whose `order` is missing or tied (only
+#'   with explicit `pairs`; a warning of class
+#'   `robotstxtr_recurrence_unordered` names them). An `ok` document without
+#'   a label (a non-2xx status) is passed over. `http_status` and
+#'   `capture_state` read `NA` where the given value was rejected.
 #'   `lexical_kinds` labels the byte edit only, never its meaning: a kind is
 #'   a difference on lines otherwise equal, `content` what still differs once
 #'   BOM, line ends, blank lines, whitespace and comments are set aside.
@@ -460,7 +468,9 @@ cd_column <- function(docs, name, na) {
   if (is.null(x)) rep(na, docs$n) else x
 }
 
-# Per row: `invalid` (input_invalid) and `scope`, the scope key
+# Per row: `invalid` (input_invalid), `bad_http` and `bad_state` (the
+# rejected `http_status` and `capture_state` among them) and `scope`, the
+# scope key
 # `scheme://host:port` (lowercased, default port filled) or "none". A row
 # whose scope cannot be read gets a key of its own, so it pairs with nothing
 # by default.
@@ -477,7 +487,10 @@ cd_row_checks <- function(docs) {
   scope <- cd_scopes(docs)
   invalid <- bad_http | bad_state | bad_agent | is.na(scope)
   scope[is.na(scope)] <- sprintf("invalid:%d", which(is.na(scope)))
-  list(invalid = invalid, scope = scope, is_url = is_url)
+  list(
+    invalid = invalid, scope = scope, is_url = is_url, bad_http = bad_http,
+    bad_state = bad_state
+  )
 }
 
 cd_agent_valid <- function(agents) {
@@ -519,10 +532,11 @@ cd_scopes <- function(docs) {
 }
 
 cd_default_port <- function(scheme) {
-  ifelse(scheme == "https", 443, 80)
+  ifelse(scheme == "https", "443", "80")
 }
 
-# robots_origin()'s `scheme://host[:port]/robots.txt` as a scope key.
+# robots_origin()'s `scheme://host[:port]/robots.txt` as a scope key, the
+# default port filled in.
 cd_origin_scope <- function(origin) {
   out <- rep(NA_character_, length(origin))
   ok <- !is.na(origin)
@@ -532,27 +546,50 @@ cd_origin_scope <- function(origin) {
   has_port <- grepl(":[0-9]+$", authority) &
     !grepl("^\\[[^]]*\\]$", authority)
   port <- ifelse(
-    has_port, sub("^.*:", "", authority),
-    format(cd_default_port(scheme), scientific = FALSE)
+    has_port, sub("^.*:", "", authority), cd_default_port(scheme)
   )
   host <- ifelse(has_port, sub(":[0-9]+$", "", authority), authority)
   out[ok] <- paste0(scheme, "://", host, ":", port)
   out
 }
 
+# The scope key of given `scheme`, `host` and `port`: the URL they name goes
+# through robots_origin(), as a `url` row does, so one site keys alike either
+# way (punycode, case, IPv6 brackets). NA when a part is malformed.
 cd_given_scope <- function(scheme, host, port) {
-  scheme <- ascii_lower(scheme)
-  host <- ascii_lower(host)
-  ok <- !is.na(scheme) & scheme %in% c("http", "https") &
-    !is.na(host) & nzchar(host) &
-    (is.na(port) | (port >= 1 & port <= 65535 & port == trunc(port)))
-  port[is.na(port)] <- cd_default_port(scheme[is.na(port)])
   out <- rep(NA_character_, length(scheme))
-  out[ok] <- paste0(
-    scheme[ok], "://", host[ok], ":", format(port[ok], scientific = FALSE,
-                                              trim = TRUE)
-  )
+  for (i in seq_along(scheme)) {
+    url <- cd_scope_url(scheme[[i]], host[[i]], port[[i]])
+    if (!is.na(url)) {
+      out[[i]] <- cd_origin_scope(robots_origin(url))
+    }
+  }
   out
+}
+
+# `scheme://host[:port]/`, or NA for a scheme other than http or https, an
+# empty host, a host holding a URL delimiter, a space or a control byte, a
+# `:` outside an IPv6 literal, or a port outside 1-65535. A bare IPv6
+# literal is bracketed.
+cd_scope_url <- function(scheme, host, port) {
+  if (is.na(scheme) || !ascii_lower(scheme) %in% c("http", "https") ||
+        is.na(host) || !nzchar(host)) {
+    return(NA_character_)
+  }
+  if (!is.na(port) && (port < 1 || port > 65535 || port != trunc(port))) {
+    return(NA_character_)
+  }
+  v6_bracketed <- grepl("^\\[[0-9A-Fa-f:.]+\\]$", host)
+  v6_bare <- grepl("^[0-9A-Fa-f.]*:[0-9A-Fa-f:.]*$", host)
+  if (v6_bare) {
+    host <- paste0("[", host, "]")
+  } else if (!v6_bracketed &&
+               grepl("[\\x01-\\x20/?#@\\[\\]\\\\%;:\\x7F]", host,
+                     perl = TRUE, useBytes = TRUE)) {
+    return(NA_character_)
+  }
+  port_part <- if (is.na(port)) "" else sprintf(":%d", as.integer(port))
+  paste0(ascii_lower(scheme), "://", host, port_part, "/")
 }
 
 # --- Pairs --------------------------------------------------------------------
@@ -632,10 +669,9 @@ cd_explicit_pairs <- function(docs, pairs, readers) {
   if (!all(known[1:2] %in% names(pairs))) {
     cd_invalid_pairs("A document id column is missing.")
   }
-  from <- match(as.character(pairs$from_document_id),
-                as.character(docs$document_id))
-  to <- match(as.character(pairs$to_document_id),
-              as.character(docs$document_id))
+  ids <- cd_id_key(docs$document_id)
+  from <- match(cd_id_key(pairs$from_document_id), ids)
+  to <- match(cd_id_key(pairs$to_document_id), ids)
   if (anyNA(from) || anyNA(to)) {
     cd_invalid_pairs("A pair names a `document_id` not in `documents`.")
   }
@@ -656,6 +692,20 @@ cd_explicit_pairs <- function(docs, pairs, readers) {
   }
   cd_plan(from, to, reader_col("from_reader"), reader_col("to_reader"),
           readers)
+}
+
+# A document id as the string pairs are matched on: a number written out in
+# full (1e5 is "100000", never "1e+05"), anything else as.character().
+cd_id_key <- function(x) {
+  if (!is.numeric(x)) {
+    return(as.character(x))
+  }
+  vapply(x, function(v) {
+    if (is.na(v)) {
+      return(NA_character_)
+    }
+    format(v, scientific = FALSE, digits = 15L, trim = TRUE)
+  }, character(1L), USE.NAMES = FALSE)
 }
 
 # The plan from row-index pairs. A reader pair with both readers NA means
@@ -697,7 +747,8 @@ cd_plan <- function(from, to, from_reader, to_reader, readers) {
 cd_intake <- function(docs, rows, controls) {
   n <- docs$n
   kind <- docs$source_kind
-  status <- ifelse(rows$invalid, "input_invalid", "ok")
+  status <- rep("ok", n)
+  status[rows$invalid] <- "input_invalid"
   bodies <- vector("list", n)
   for (i in which(kind == "body")) {
     bodies[i] <- list(docs$body[[i]])
@@ -715,15 +766,17 @@ cd_intake <- function(docs, rows, controls) {
   }
   given_state <- cd_column(docs, "capture_state", NA_character_)
   # A file may be a cut capture; given bytes are the caller's own.
-  state <- c(file = "unknown", body = "complete", text = "complete",
-             url = NA_character_)[kind]
+  state <- unname(c(file = "unknown", body = "complete", text = "complete",
+                    url = NA_character_)[kind])
   state[!is.na(given_state)] <- given_state[!is.na(given_state)]
-  state <- unname(state)
-  http <- as.integer(cd_column(docs, "http_status", NA_real_))
+  # A rejected value is not echoed: the row is input_invalid.
+  state[rows$bad_state] <- NA_character_
+  http <- cd_column(docs, "http_status", NA_real_)
+  http[rows$bad_http | kind == "url"] <- NA_real_
+  http <- as.integer(http)
   fetch <- cd_fetch_frame(n)
   requests_made <- 0L
   url_rows <- which(kind == "url" & !rows$invalid)
-  http[kind == "url"] <- NA_integer_
   state[kind == "url"] <- NA_character_
   if (length(url_rows) > 0L) {
     fetched <- cd_fetch(
@@ -872,47 +925,102 @@ cd_body_labels <- function(intake) {
   index <- rep(NA_integer_, n)
   groups <- matcher_body_groups_v1(intake$bodies[labelable])
   index[labelable] <- groups$body_index
-  label <- ifelse(is.na(index), NA_character_, sprintf("body_%d", index))
+  label <- rep(NA_character_, n)
+  label[!is.na(index)] <- sprintf("body_%d", index[!is.na(index)])
   list(
     label = label, index = index, distinct_bodies = groups$distinct_bodies
   )
 }
 
 # `body_returning` (spec section 5) within each set and scope, walking the
-# labeled documents in `order`: "TRUE" where a label seen before returns
-# after a different one, "uncertain" when this document or the label's
-# latest earlier occurrence is not complete, "FALSE" otherwise. NA for a
-# document without a label, and for every document of a group whose order is
-# missing or tied.
-cd_body_returning <- function(docs, rows, labels, state) {
+# documents in `order`; see cd_returning_walk(). A document whose bytes are
+# not known (a status other than `ok`) is a version whose body is unknown, so
+# it stays in the walk; an `ok` document without a label (a non-2xx policy
+# outcome) is passed over, as the spec does not say whether its absence of
+# a body separates two occurrences. NA for a document without a label, and
+# for every document of a group whose order is missing or tied, which
+# signals `robotstxtr_recurrence_unordered` (spec section 4: recurrence is
+# found whatever the pairs are, so a group left out is said).
+cd_body_returning <- function(docs, rows, labels, state, status) {
   n <- docs$n
   out <- rep(NA_character_, n)
   group <- cd_groups(docs, rows)
   ord <- cd_column(docs, "order", NA_real_)
+  walked <- !is.na(labels) | status != "ok"
+  unordered <- integer()
   for (members in split(seq_len(n), group)) {
     if (length(members) > 1L &&
           (anyNA(ord[members]) || anyDuplicated(ord[members]) > 0L)) {
+      if (!all(is.na(labels[members]))) {
+        unordered <- c(unordered, members[[1L]])
+      }
       next
     }
     members <- members[order(ord[members])]
-    members <- members[!is.na(labels[members])]
-    last_at <- new.env(parent = emptyenv())
-    previous <- NA_character_
-    for (i in members) {
-      l <- labels[[i]]
-      earlier <- last_at[[l]]
-      if (!is.null(earlier) && !identical(previous, l)) {
-        complete <- identical(state[[i]], "complete") &&
-          identical(state[[earlier]], "complete")
-        out[[i]] <- if (complete) "TRUE" else "uncertain"
-      } else {
-        out[[i]] <- "FALSE"
-      }
-      last_at[[l]] <- i
-      previous <- l
+    members <- members[walked[members]]
+    out[members] <- cd_returning_walk(labels[members], state[members])
+  }
+  if (length(unordered) > 0L) {
+    cd_warn_unordered(docs, rows, unordered)
+  }
+  out
+}
+
+# One set and scope, in order. A document is sure when it has a label and is
+# `complete`. For a labeled document whose label appeared earlier:
+# - "FALSE" when the document just before is a sure one of the same label;
+# - "TRUE" when this document is sure, the one just before is a sure one of
+#   another label, and an earlier occurrence is sure;
+# - "uncertain" when some document between the first occurrence and this one
+#   is not a sure one of the same label: a different body may have sat
+#   there (spec section 3: a recurrence through a body that is not
+#   complete);
+# - "FALSE" otherwise. A label not seen before is "FALSE"; no label is NA.
+cd_returning_walk <- function(label, state) {
+  out <- rep(NA_character_, length(label))
+  sure <- !is.na(label) & !is.na(state) & state == "complete"
+  for (k in which(!is.na(label))) {
+    l <- label[[k]]
+    same <- label %in% l
+    seen <- which(same[seq_len(k - 1L)])
+    if (length(seen) == 0L) {
+      out[[k]] <- "FALSE"
+      next
+    }
+    p <- k - 1L
+    if (sure[[p]] && same[[p]]) {
+      out[[k]] <- "FALSE"
+    } else if (sure[[k]] && sure[[p]] && any(sure[seen])) {
+      out[[k]] <- "TRUE"
+    } else {
+      between <- seq_len(p)
+      between <- between[between > seen[[1L]]]
+      open <- !all(sure[between] & same[between])
+      out[[k]] <- if (open) "uncertain" else "FALSE"
     }
   }
   out
+}
+
+cd_warn_unordered <- function(docs, rows, first) {
+  set <- docs$comparison_set
+  set_name <- if (is.null(set)) {
+    rep("(the default set)", length(first))
+  } else {
+    as.character(set[first])
+  }
+  where <- sprintf("set %s, scope %s", set_name, rows$scope[first])
+  warning(structure(
+    class = c("robotstxtr_recurrence_unordered", "warning", "condition"),
+    list(
+      message = paste0(
+        "body_returning was not computed for ",
+        paste(where, collapse = "; "),
+        ": its documents have no usable order (a missing or tied `order`)."
+      ),
+      call = NULL
+    )
+  ))
 }
 
 # --- Tables -------------------------------------------------------------------
@@ -933,7 +1041,7 @@ cd_documents_table <- function(docs, rows, intake, labels) {
   out$body_size <- sizes
   out$body_label <- labels$label
   out$body_returning <- cd_body_returning(
-    docs, rows, labels$label, intake$capture_state
+    docs, rows, labels$label, intake$capture_state, intake$status
   )
   out$body <- bodies
   for (col in names(intake$fetch)) {
