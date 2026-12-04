@@ -149,7 +149,14 @@ test_that("ROBO-fuhcwaom: each positive shape names its example", {
 test_that("ROBO-fuhcwaom: the other shapes keep their codes", {
   for (type in c("Allow", "Disallow")) {
     for (value in names(qp_misses)) {
-      expect_identical(qp_one(type, value), qp_misses[[value]],
+      # ROBO-yhkaugan: a Disallow `?$` blocks only the empty query, so it
+      # draws rule_end_anchor_query; the check reads no Allow.
+      expected <- if (type == "Disallow" && value == "/v?$") {
+        "rule_end_anchor_query"
+      } else {
+        qp_misses[[value]]
+      }
+      expect_identical(qp_one(type, value), expected,
                        label = paste(type, value))
     }
   }
