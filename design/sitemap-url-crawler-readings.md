@@ -287,8 +287,11 @@ the authority. It tells a WHATWG-style reader (tab stripped) from a raw one
   ```
 
   It blocks only case A's legacy path. `/x-cc3-…` and the discovery files
-  under `/ap/` stay allowed. Pin its bytes and SHA-256 in cloudflare-edge's
-  `worker.test.mjs` when the route is written, and record the hash here.
+  under `/ap/` stay allowed. Its 30 bytes have SHA-256
+  `d2c03249bc071835478bc7b4d577bd5c712bb8b3d6e62fcc4cbaca52d88a504a`, pinned
+  in cloudflare-edge's `worker.test.mjs`. The live check of
+  2026-12-04T14:16:55Z read both served files, rl128 at `ab72c2c5…` and rl129
+  at `d2c03249…`, as `text/plain; charset=utf-8`.
 
 The design has no `Allow` line. Blocking is read on rl129 only, and an rl128
 fetch of `/@…` is read as WHATWG evidence.
@@ -318,7 +321,15 @@ the robots.txt in question. Match on the token (`aa1-`, `bb2-`, `cc3-`,
 
 The control cases read on their own: B at rl128 `/@rl129.turczynski.pl/x-bb2-<ch>`,
 C at rl129 `/x-cc3-<ch>`. D reads "tab stripped" at `/x-dd4-<ch>` and "tab
-encoded" at `/x-d%09d4-<ch>`.
+encoded" at `/x-d%09d4-<ch>`. On the `-s` channel D may also arrive at
+`/x-d%20d4-s`: the `<loc>` value is an `xs:anyURI`, whose whitespace
+collapse turns the tab into a space before any URL parse. That reads "tab
+collapsed to a space" (a schema reader), not as either reading above.
+
+Scope: an empty `-s` cell, no fetch of the `-s` token by the cutoff, reads
+"not fetched". The sitemap on rl129 lists rl128 URLs, and an engine may drop
+those as outside the sitemap's host. That is a scope decision, not a reading
+of the URL.
 
 ### Discovery channels
 
@@ -390,7 +401,8 @@ Items 2 to 4 are cloudflare-edge changes and checks (`robots-lab.js`,
    `@`, `%5C` and `%09` reach the worker and are logged unaltered. If `%09`
    paths do not, drop case D and note why.
 4. After the deploy, check rl128's live robots.txt against `ab72c2c5…`
-   (unchanged) and rl129's against its pinned hash, before any nudge.
+   (unchanged) and rl129's against `d2c03249…`, before any nudge. Done
+   2026-12-04T14:16:55Z: both match.
 
 ### Results
 
