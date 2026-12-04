@@ -20,8 +20,11 @@
 #' (http 80, https 443) omitted, IPv6 literals bracketed, userinfo dropped, and
 #' path/params/query/fragment ignored in favor of exactly `/robots.txt`.
 #'
-#' Ineligible input (failing the scheme guard, or rejected by `rurl` as
-#' unparseable or host-less) returns `NA_character_`. This is surfaced per row
+#' Ineligible input (failing the scheme guard, rejected by `rurl` as
+#' unparseable or host-less, or split apart by the WHATWG reading and the
+#' raw string the matcher reads, `origin_reading_split()`: a `\` before the
+#' query, a tab, LF or CR, a `;` in the authority, or an authority RFC 3986
+#' reads apart or refuses) returns `NA_character_`. This is surfaced per row
 #' by the caller as an `input_unknown`/`input_invalid` decision (§6.6); it never
 #' a whole-call error, and no error metadata is built here.
 #'
@@ -90,7 +93,7 @@ robots_origin <- function(url) {
 # so the origin key would name one site while the matcher, which takes its
 # path from the raw string as Google's library does, reads another URL
 # (ROBO-bbnrfsky, the owner's rule A-narrow; ADR 0003 §9). `host` is the
-# idna host robots_origin()'s WHATWG parse gave. Three arms:
+# idna host robots_origin()'s WHATWG parse gave. Four arms:
 #
 # (a) a raw `\` before the query: WHATWG reads it as `/`, so
 #     `https://evil.com\@good.com/x` is evil.com asked for `/@good.com/x`;
@@ -104,6 +107,12 @@ robots_origin <- function(url) {
 #     the two only spell apart (`127.1`, an upper-case or fullwidth IDN
 #     letter, an IPv6 form) is the same host. An empty raw authority is
 #     left alone here (ROBO-ujuviczh settles empty authorities).
+# (d) a raw `;` anywhere in the authority: Google's GetPathParamsQuery()
+#     starts the path at the first `/`, `?` or `;` (src/robots.cc), so
+#     `https://user;@good.com/private` keys good.com while the matcher reads
+#     the path `/;@good.com/private`, and `https://good.com;@evil.com/x`
+#     keys evil.com while the matcher reads `/;@evil.com/x` (owner, option A). A
+#     `;` in the path or query splits nothing.
 #
 # Percent-encoding and dot segments differ between the readings too, but
 # they move no host and split no authority, so they are not refused.
@@ -119,6 +128,9 @@ origin_reading_split <- function(url, host) {
   }
   parts <- url_split_rfc3986_v1(charToRaw(utf8))
   if (as.raw(0x5c) %in% c(parts$authority, parts$path)) {
+    return(TRUE)
+  }
+  if (as.raw(0x3b) %in% parts$authority) {
     return(TRUE)
   }
   # An empty raw authority (`https:///host/x`) is ROBO-ujuviczh's to settle,

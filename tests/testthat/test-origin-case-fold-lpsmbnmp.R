@@ -362,10 +362,13 @@ test_that("dot segments are dropped from the path", {
 })
 
 # ROBO-bbnrfsky, owner's rule A-narrow: robots_origin() refuses a URL whose
-# WHATWG reading and the raw string split apart, and only that. A URL that
-# differs between the two only in percent-encoding or dot segments keys as
-# before. `;` splits no authority: both readings put it in the same host or
-# userinfo, so those two URLs keep their keys.
+# WHATWG reading and the raw string the matcher reads split apart (the arms
+# of origin_reading_split(), pinned below). A URL that differs between the
+# two only in percent-encoding or dot segments keys as before. Arm c also
+# refuses an authority RFC 3986 refuses, so an RFC-invalid userinfo such as
+# `https://u x:p@good.com/x` has no key, though the WHATWG reading would only
+# have percent-encoded it. A `;` in the path or query keeps its key; one in
+# the authority does not (arm d).
 test_that("a URL both readings split alike keeps its origin key", {
   cases <- c(
     "https://example.com/x" = "https://example.com/robots.txt",
@@ -386,8 +389,7 @@ test_that("a URL both readings split alike keeps its origin key", {
     "https://example.com/x#a\\b" = "https://example.com/robots.txt",
     "https://example.com/a;b" = "https://example.com/robots.txt",
     "https://example.com/x?x=;" = "https://example.com/robots.txt",
-    "https://exa;mple.com/x" = "https://exa;mple.com/robots.txt",
-    "https://a;b@example.com/x" = "https://example.com/robots.txt"
+    "https://example.com/x#;" = "https://example.com/robots.txt"
   )
   for (url in names(cases)) {
     expect_identical(robots_origin(url), cases[[url]],
@@ -412,12 +414,18 @@ test_that("a URL both readings split alike keeps its origin key", {
 
 test_that("a URL the readings split apart has no origin key", {
   # One arm each of origin_reading_split(): (a) a raw `\` before the query,
-  # (b) a raw tab, LF or CR, (c) an authority RFC 3986 reads apart.
+  # (b) a raw tab, LF or CR, (c) an authority RFC 3986 reads apart or
+  # refuses, (d) a raw `;` in the authority, where Google's matcher starts
+  # the path.
   arms <- list(
     a = c("https://evil.com\\@good.com/x", "https://example.com/a\\b"),
     b = c("http://example.com/a\tb", "http://example.com/a\nb",
           "http://example.com/x?q=\r", "http://exa\tmple.com/x"),
-    c = c("http://a@b@c.example/x", "https://user:p@ss@example.com/x")
+    c = c("http://a@b@c.example/x", "https://user:p@ss@example.com/x",
+          "https://u x:p@good.com/x"),
+    d = c("https://user;@good.com/private", "https://good.com;@evil.com/x",
+          "https://exa;mple.com/x", "https://a;b@example.com/x",
+          "https://example.com;/x")
   )
   for (url in unlist(arms)) {
     label <- encodeString(url)
@@ -431,6 +439,19 @@ test_that("a URL the readings split apart has no origin key", {
   expect_true(origin_reading_split("https://example.com/x", "other.example"))
   # An empty raw authority is left to ROBO-ujuviczh.
   expect_false(origin_reading_split("https:///example.com/x", "example.com"))
+})
+
+test_that("a split URL is invalid input to every caller keying an origin", {
+  # No request is made: every row is refused before the fetch.
+  urls <- c("https://user;@good.com/private", "https://good.com;@evil.com/x",
+            "https://evil.com\\@good.com/x", "http://example.com/a\tb")
+  got <- allowed_by_robots_url(urls, "Googlebot")$results
+  expect_identical(got$fetch_outcome, rep("input_invalid", length(urls)))
+  expect_identical(got$decision_source, rep("input_unknown", length(urls)))
+  expect_identical(got$error_class, rep("robots_invalid_url", length(urls)))
+  v1 <- robots_evaluate_url_v1(urls, "Googlebot", "google", "google")$results
+  expect_identical(v1$reason, rep("input_invalid", length(urls)))
+  expect_identical(v1$error_class, rep("robots_invalid_url", length(urls)))
 })
 
 test_that("edge input gets its pinned origin, host and Sitemap code", {
