@@ -1360,27 +1360,28 @@ Disallow the same crawlers have that is led by \code{/} or \code{*} and holds no
 \code{*} written \code{x}, and the query URL is that path, \verb{?q=} and the path the
 Allow names, its inner \code{*} written \code{x}. A value with a dot segment, a \verb{\%}
 that starts no escape or a byte no URL carries is left out, as for
-\code{rule_end_anchor_query}. Google's matcher makes the decisions over every
-rule of the crawler's merged groups: the Allow must decide the query URL
-while the path stays disallowed, every crawler the group names agreeing
-on the line that blocks the path, on the whole-value merge and on
-Google's merge; read again with every Allow of this shape left out, that
-line must block the query URL too, so an Allow of another shape that
-opens it (\verb{Allow: /c?}) silences the row. The row names that line, which
-may be another Disallow (\verb{/c$}). A cut User-agent value is read by
-Google's token: where the two merges join other groups, the Disallows
-of either merge pair with the Allow, Google's merge decides, and a pair
-that holds there but not on the whole-value merge (\verb{User-agent: zzqbot*}
-with an Allow, a \code{User-agent: zzqbot} group with the Disallow) gets a
-row of its own, which says that Google and Bing merge these groups and
-readers that compare the whole value, such as Yandex, do not. One
-that holds on the whole-value merge only gets no row. The code is a
-warning because the maintainer decided so (ROBO-vuippbam), not by the
-measured frequency of its shape. The pairs of each Allow are read in
-line order up to the first that gives a row, within a fixed amount of
-work; an Allow shorter than a Disallow cannot win over it. The
-package's Yandex matcher gives a tie of pattern lengths to the
-Disallow, where Google gives it to the Allow. An Allow such as
+\code{rule_end_anchor_query}. Google's merge decides: Google's matcher, over
+every rule of the crawler's groups as Google merges them (a cut
+User-agent value read by its token), must find the Allow deciding the
+query URL while the path stays disallowed, every crawler the group names
+agreeing on the line that blocks the path; read again with every Allow
+of this shape left out, that line must block the query URL too, so an
+Allow of another shape that opens it (\verb{Allow: /c?}) silences the row.
+The row names that line, which may be another Disallow (\verb{/c$}). The
+Disallows of the whole-value merge pair with the Allow too. A pair that
+also holds on the whole-value merge, through that line or another, gets
+the plain row; one that holds on Google's merge alone
+(\verb{User-agent: zzqbot*} with an Allow, a \code{User-agent: zzqbot} group with
+the Disallow) gets a row of its own, which says that Google and Bing
+merge these groups and readers that compare the whole value, such as
+Yandex, do not; one that holds on the whole-value merge alone gets no
+row. The code is a warning because the maintainer decided so
+(ROBO-vuippbam), not by the measured frequency of its shape. The pairs
+of each Allow are read in line order up to the first that holds on both
+merges, or else the first that holds on Google's, within a fixed amount
+of work; an Allow shorter than a Disallow cannot win over it. The
+package's Yandex matcher gives a tie of pattern lengths to the Disallow,
+where Google gives it to the Allow. An Allow such as
 \verb{*/x?p=} can also get \code{rule_query_parameter_position}; both rows stand. A
 body cut at \code{max_bytes} is not checked, and a
 \verb{User-agent: __usage_ai-training} group gets no row.
