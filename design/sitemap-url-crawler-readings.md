@@ -1,8 +1,9 @@
 # Crawler readings of malformed Sitemap URLs (ROBO-vszgcrkb)
 
 - Status: probe set and robotstxtr's own readings, 2026-12-04 (phase 1).
-  Every engine cell is `pending`. The owner widened the scope on 2026-12-04
-  to the authority-ambiguity cases (last section).
+  The owner widened the scope on 2026-12-04 to the authority-ambiguity cases
+  (last section). Their tool-tier answers of 2026-12-04 are in; every
+  crawler-log cell, and every Sitemap-case engine cell, is `pending`.
 - Hosts: only the lab hosts `rl128.turczynski.pl` and `rl129.turczynski.pl`
   and `example.*` names. No private-corpus host appears here.
 - Related: ADR 0003 (`design/adr/0003-url-readings-and-step-layer.md`), whose
@@ -290,8 +291,8 @@ the authority. It tells a WHATWG-style reader (tab stripped) from a raw one
   under `/ap/` stay allowed. Its 30 bytes have SHA-256
   `d2c03249bc071835478bc7b4d577bd5c712bb8b3d6e62fcc4cbaca52d88a504a`, pinned
   in cloudflare-edge's `worker.test.mjs`. The live check of
-  2026-12-04T14:16:55Z read both served files, rl128 at `ab72c2c5…` and rl129
-  at `d2c03249…`, as `text/plain; charset=utf-8`.
+  2026-12-04T14:16:55Z read both served files, rl128 at `ab72c2c5…` and
+  rl129 at `d2c03249…`, as `text/plain; charset=utf-8`.
 
 The design has no `Allow` line. Blocking is read on rl129 only, and an rl128
 fetch of `/@…` is read as WHATWG evidence.
@@ -404,23 +405,80 @@ Items 2 to 4 are cloudflare-edge changes and checks (`robots-lab.js`,
    (unchanged) and rl129's against `d2c03249…`, before any nudge. Done
    2026-12-04T14:16:55Z: both match.
 
+### Discovery-nudge log, 2026-12-04
+
+Times are UTC. Every answer below is tool tier: what the tool said, and any
+tool fetch it made. No crawler-tier fetch of a case token had been logged
+when the edge log was read at about 15:35.
+
+- **IndexNow, 15:26.** Each `-t` URL and the two discovery URLs
+  (`/ap/`, `/ap/sitemap.xml`) went to Bing's and Yandex's endpoints, one
+  request each. Answers:
+
+  | URL | Bing | Yandex |
+  |---|---|---|
+  | A `-t` | 400 `InvalidRequestParameters`, "URL is not valid url." | 422 "Invalid url" |
+  | B `-t` | 202 | 202 |
+  | C `-t` | 202 | 422 "Invalid url" |
+  | D `-t` (raw tab) | 200 | 422 "Invalid url" |
+  | rl129 `/ap/` | 200 | 202 |
+  | rl129 `/ap/sitemap.xml` | 200 | 200 |
+
+  Both engines then fetched the IndexNow key files; YandexBot and Bingbot
+  fetched rl128's robots.txt. Neither fetched a `-t` token by 15:35.
+- **GSC sitemap, about 15:30.** `https://rl129.turczynski.pl/ap/sitemap.xml`
+  submitted on `sc-domain:turczynski.pl`; Googlebot fetched rl129's
+  robots.txt and the sitemap at 15:26:51. The report read at once: "Sitemap
+  can be read, but has errors", 3 pages discovered, one "Invalid URL" error
+  at line 5, the `<loc>` of case C (`https://u@rl129.turczynski.pl/x-cc3-s`).
+  Google's sitemap reader accepted A (backslash before `@`), B and D (raw
+  tab), and refused C (userinfo).
+- **GSC URL Inspection live tests, 15:27 to 15:28.**
+  - A: GSC shows the input as
+    `https://rl128.turczynski.pl/\@rl129.turczynski.pl/x-aa1-t` (a `/`
+    inserted after the host). Live test: "URL is available to Google".
+    Google-InspectionTool fetched rl128's robots.txt, then rl128
+    `//@rl129.turczynski.pl/x-aa1-t` at 15:27:37: host rl128, the inserted
+    `/` kept and `\` turned into `/`. That is the reading table's "other"
+    row.
+  - B: available; fetched rl128 `/@rl129.turczynski.pl/x-bb2-t` at 15:28:04,
+    as the control predicts.
+  - C: shown as typed; "URL is not on Google … URL is unknown to Google",
+    crawl N/A, Request indexing disabled. No fetch on either host.
+  - D: not entered. The inspection field takes no raw tab by typing (Tab
+    moves focus).
+  - rl129 `/ap/`: Request indexing, answered "Indexing requested … added to
+    a priority crawl queue".
+- **Bing Webmaster Tools, 15:27 to 15:31.** rl128 added (15:27:57) and
+  verified by XML file (15:28:23; inferred from the site list and the
+  dashboard, the success message was not captured). rl129 added (15:30:31)
+  and verified (15:30:43, "Site addition successful"). rl129
+  `/ap/sitemap.xml` submitted at 15:31:18: "successfully submitted for
+  processing", status "Processing", 0 URLs discovered. Nothing was
+  submitted for rl128.
+- **Yandex.** No analyzer check and no Webmaster sitemap submission: the
+  analyzer is not before 2026-12-05.
+
 ### Results
 
 Cells read as in the Sitemap results: the reading, the date and the tier, or
 `pending`. Tool rows: Google = GSC URL Inspection live test; Bing and Yandex
-= IndexNow, plus any Yandex server-response check.
+= IndexNow, plus any Yandex server-response check. A sitemap cell may hold
+the answer of the GSC sitemap report, which says whether Google's sitemap
+reader took the `<loc>`, not what Googlebot fetched; the fetch stays pending
+beside it.
 
 | Case | Channel | Google | Bing | Yandex |
 |---|---|---|---|---|
 | A | HTML link | pending | pending | pending |
-| A | sitemap `<loc>` | pending | pending | pending |
-| A | tool check | pending | pending | pending |
+| A | sitemap `<loc>` | `<loc>` accepted, 2026-12-04, GSC sitemap report; fetch pending | pending | pending |
+| A | tool check | other: rl128 `//@rl129.turczynski.pl/x-aa1-t` (GSC shows `/\@…`), available, 2026-12-04, live test | refused: 400 "URL is not valid url.", 2026-12-04, IndexNow | refused: 422 "Invalid url", 2026-12-04, IndexNow |
 | B | HTML link | pending | pending | pending |
-| B | sitemap `<loc>` | pending | pending | pending |
-| B | tool check | pending | pending | pending |
+| B | sitemap `<loc>` | `<loc>` accepted, 2026-12-04, GSC sitemap report; fetch pending | pending | pending |
+| B | tool check | rl128 `/@rl129.turczynski.pl/x-bb2-t`, available, 2026-12-04, live test | accepted: 202, 2026-12-04, IndexNow; fetch pending | accepted: 202, 2026-12-04, IndexNow; fetch pending |
 | C | HTML link | pending | pending | pending |
-| C | sitemap `<loc>` | pending | pending | pending |
-| C | tool check | pending | pending | pending |
+| C | sitemap `<loc>` | refused: "Invalid URL", 2026-12-04, GSC sitemap report | pending | pending |
+| C | tool check | not fetched: "URL is unknown to Google", 2026-12-04, live test | accepted: 202, 2026-12-04, IndexNow; fetch pending | refused: 422 "Invalid url", 2026-12-04, IndexNow |
 | D | HTML link | pending | pending | pending |
-| D | sitemap `<loc>` | pending | pending | pending |
-| D | tool check | pending | pending | pending |
+| D | sitemap `<loc>` | `<loc>` accepted, 2026-12-04, GSC sitemap report; fetch pending | pending | pending |
+| D | tool check | not testable: the field takes no raw tab, 2026-12-04, live test | accepted: 200, 2026-12-04, IndexNow; fetch pending | refused: 422 "Invalid url", 2026-12-04, IndexNow |
