@@ -1670,6 +1670,14 @@ test_that("ROBO-yhkaugan: reading the Allows is linear in crawlers + rules", {
   expect_lt(large, 8 * max(small, 0.05))
 })
 
+test_that("ROBO-yhkaugan: each body's rules are counted from its start", {
+  # Rows of 2, 0, 3, 0 and 1 rules: a row with none has no start.
+  expect_identical(end_anchor_body_rules(c(1L, NA, 3L, NA, 6L), 6L),
+                   c(2L, 0L, 3L, 0L, 1L))
+  expect_identical(end_anchor_body_rules(c(NA, NA), 0L), c(0L, 0L))
+  expect_identical(end_anchor_body_rules(integer(), 0L), integer())
+})
+
 # Sets LC_CTYPE and LC_COLLATE to `locale` until `env` exits, or skips.
 ea_local_locale <- function(locale, env = parent.frame()) {
   for (category in c("LC_CTYPE", "LC_COLLATE")) {

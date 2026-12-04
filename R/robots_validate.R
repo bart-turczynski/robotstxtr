@@ -8809,8 +8809,7 @@ end_anchor_open <- function(groups, at, pair, fix, written = NULL) {
                                    seq_along(o), witness[o])
     # The deciding rule: line 1 is the User-agent line, then the body's
     # rules, then the added line.
-    n_rules <- lengths(gregexpr("\n", body$bodies, fixed = TRUE,
-                                useBytes = TRUE)) - 1L
+    n_rules <- end_anchor_body_rules(body$start, length(body$rule))
     j <- got$line
     by_rule <- j >= 2L & j <= n_rules + 1L
     rule <- integer(length(o))
@@ -8844,6 +8843,20 @@ end_anchor_open <- function(groups, at, pair, fix, written = NULL) {
   every <- !some
   fix$state[k[every]] <- ifelse(by[every] > 0L, "open", "none")
   fix
+}
+
+# How many rules each body of slash_split_bodies() holds, from `start`
+# (each row's first position in its `rule`, NA for a row with none) and
+# `total`, the length of `rule`: the next row's start less its own. Counted
+# from the positions, not from the bodies' newlines, which gregexpr() finds
+# in time that grows with the square of a body's length.
+end_anchor_body_rules <- function(start, total) {
+  from <- c(ifelse(is.na(start), Inf, start), total + 1)
+  upto <- rev(cummin(rev(from)))[-1L]
+  out <- integer(length(start))
+  has <- !is.na(start)
+  out[has] <- as.integer(upto[has] - start[has])
+  out
 }
 
 # For each rule `owners` (indexes into `group`, the rules' groups), the
