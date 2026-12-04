@@ -653,9 +653,9 @@ path and the query URL comes out allowed under every rule the
 crawlers have. One row per group of crawlers, on its first User-agent
 line, listing five rules at most, then a count. The row's own text
 ends with the line to add (\code{Disallow: /x/edit?}, or
-\code{Disallow: /x?}), or with the Allow that keeps the query open
-where that line would not block it, before any note on the crawlers
-or a NUL.
+\code{Disallow: /x?}), after any Allow that keeps the query open for
+some crawlers, or with that Allow where the line would not block it
+for any, before any note on the crawlers or a NUL.
 Past a fixed amount
 of work, as for \code{rule_slash_split}, candidates get no row and
 \code{rule_check_stopped} says so. Not reported for a body cut at
@@ -1292,15 +1292,19 @@ listing several rules names each line once, with the rules it serves
 a listed rule has no line to show, it gives the pattern once. A rule
 that gets \code{rule_cut_by_nul} gets no line, since what the file meant past
 the NUL is unknown, and a row of such rules alone names none. A line is
-named only where Google's matcher, reading the rules of every crawler
-the group names with that line added, disallows the rule's query URL.
-Where an Allow at least as long keeps it allowed (\verb{Allow: /x?} with
-\verb{Disallow: /x$}), the row names that Allow and its line and says the
-line would not block the query: instead of the line, when that holds
-for every crawler the group names, or after it, naming the crawlers it
-holds for, when the line closes the gap for others. Where the row gives
-the pattern, it names the lines of the rules an Allow keeps open as
-left out. A list of rules that all end
+named where Google's matcher, reading the merged rules of a crawler the
+group names with that line added, disallows the rule's query URL for at
+least one of those crawlers. Where an Allow at least as long keeps it
+allowed (\verb{Allow: /x?} with \verb{Disallow: /x$}), the row names that Allow
+and its line and says the line would not block the query, before the
+line to add: instead of the line, when that holds for every crawler the
+group names, or, when the line closes the gap for others, alongside it,
+naming under each such Allow the crawlers it keeps open (a name that
+differs from another only in ASCII case once). Where the row gives the
+pattern, it names as left out the lines of the rules an Allow keeps open
+for every crawler; a rule an Allow keeps open for some crawlers only
+stays in the pattern and gets its sentence even when it is not listed,
+five such sentences at most, then a count. A list of rules that all end
 in \verb{?$} says that each blocks only the URL with an empty query. The
 package's tests add each line to the group and check on
 Google's matcher that every query URL the row shows becomes disallowed
