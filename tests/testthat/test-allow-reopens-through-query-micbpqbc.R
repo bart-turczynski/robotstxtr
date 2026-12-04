@@ -1548,6 +1548,47 @@ test_that("ROBO-vuippbam: plain and cut-only Allows get rows apart", {
   ))
 })
 
+test_that("ROBO-vuippbam: either reading alone makes a pair cut-only", {
+  # Both merges pass the first reading by line 2, but with the shape-A
+  # Allows left out, the whole-value merge's `/my/?` opens the witness,
+  # which Google's merge blocks by `Foo`'s longer `/my/?q`: the removal
+  # read holds on Google's merge alone.
+  second <- paste0("User-agent: Foo extra\nDisallow: /my/\nAllow: */sss/\n",
+                   "Allow: /my/?\n\nUser-agent: Foo\nDisallow: /my/?q\n")
+  d <- ar_diag(second)
+  d <- d[d$code == ar_code, , drop = FALSE]
+  expect_identical(d$line, 1L)
+  expect_identical(d$message, ar_one(3L, "*/sss/", "/my/", "/sss/", 2L,
+                                     ar_cut))
+  # Google's merge cuts `360Spider` to no token, so only the whole-value
+  # merge reads the second group's `/my/?q=`, which blocks the witness: the
+  # first reading holds on Google's merge alone. With the shape-A Allows
+  # left out, `/my/?q=` blocks the witness as line 3 blocks the control,
+  # so the removal read holds on both.
+  first <- paste0("User-agent: Foo\nUser-agent: 360Spider\nDisallow: /my/\n",
+                  "Allow: */s/\n\nUser-agent: 360Spider\nDisallow: /my/?q=\n")
+  d <- ar_diag(first)
+  d <- d[d$code == ar_code, , drop = FALSE]
+  expect_identical(d$line, 1L)
+  expect_identical(d$message, paste0(
+    ar_one(4L, "*/s/", "/my/", "/s/", 3L, ar_cut),
+    ar_note("'Foo' and '360Spider'")
+  ))
+})
+
+test_that("ROBO-vuippbam: the check's rows go in line order", {
+  # The cut-only row's set comes first in the file, the plain row's later:
+  # the rows go by line, not plain rows first.
+  body <- paste0(hr_seed21, "\nUser-agent: Other\nDisallow: /c/\n",
+                 "Allow: */d/\n")
+  d <- allow_reopens_diagnostics(ar_groups(body))
+  expect_identical(d$line, c(1L, 7L))
+  expect_identical(d$message, c(
+    ar_one(2L, "/*/b/", "/my/", "/b/", 5L, ar_cut),
+    ar_one(9L, "*/d/", "/c/", "/d/", 8L)
+  ))
+})
+
 # Google's matcher on `body` for `token`: each path's decision and line.
 hr_google <- function(body, paths, token) {
   robots_evaluate_text_v1(body, paste0("https://example.com", paths), token,
