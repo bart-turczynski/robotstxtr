@@ -415,17 +415,26 @@ them under `ROBOTSTXTR_CORPUS_OUT`, never in the repository.
 finds in one body (ROBO-ybiyyffa). It is a set of functions, not a command:
 source `harness.R`, then `encoding-inventory.R` in a child environment, then
 this file in a child of that (the test's `ex_load()`), and call
-`ex_run(body, controls)`. It reuses the harness's reader and the
-inventory's spans, NUL order and capture states, and reads no corpus. Its
-fixtures are synthetic bodies under
-`tests/testthat/test-encoding-experiment-ybiyyffa.R`; no replay harness or
+`ex_run(body, controls)`. It calls the harness's `evaluated_text()` for
+the NUL-free body, and the inventory's `ei_parse()`, `ei_scan_body()` and
+capture-state functions for spans, NUL order, candidates and capture
+states; it reads no corpus. It copies one piece of harness logic:
+`ex_witness_bytes()` repeats `rule_paths()`'s `*` drop, final-`$` drop and
+leading `/`, without the escaping, and the test pins the copy against
+`rule_paths()`. Values come from `ei_parse()`, and the test pins that they
+agree with the harness's `rule_values()`. Its fixtures are synthetic
+bodies under `tests/testthat/test-encoding-experiment-ybiyyffa.R`; no
+replay harness or
 manifest comes with it (ROBO-tnbhhzvk owns replay).
 
 ### The grid
 
 Witnesses are one target per candidate rule, spelled as the rule spells it
 (`*` and a final `$` dropped, a leading `/` ensured, nothing escaped), plus
-the caller's `controls`. Each witness is evaluated under every
+the caller's `controls`. A target is one witness however many rules name
+it (the same value in two groups, or under Allow and Disallow):
+`rules$witness` maps every rule to it by target bytes. Each witness is
+evaluated under every
 `url_normalization` (`rfc3986`, `whatwg`, `none`) on every backend
 (`google`, `bing`, `yandex`), each under its own ruleset and a token its
 matcher accepts (`Googlebot`, `bingbot`, `Yandex`), with `url_steps` left
@@ -438,14 +447,22 @@ NULL. A cell keeps the decision, the evaluator's reason, `matched_line`,
 `changes` has one row per candidate pair, mode and backend, on the
 original body:
 
-- the spelling change: the inventory's `relation` and `kinds`;
+- the spelling change: `spelling_change`, whether the two rules' value
+  bytes differ, beside the inventory's `relation` and `kinds`;
 - the target change: whether the two witnesses reach the matcher as
   different `matcher_url`s;
 - the decision change: whether their decisions differ.
 
-They are not merged, and rows whose decisions agree are kept. Under
-`whatwg` a raw non-ASCII target and its escape can reach the same target;
-the tests pin that as a relation, not as literal bytes.
+They are not merged, and rows whose decisions agree are kept. A pair
+with a side that has no evaluated cell is `failed`, with `reason` naming
+the rule and its cell's failure. Under `whatwg` a raw non-ASCII target
+and its escape can reach the same target; the tests pin that as a
+relation, not as literal bytes.
+
+Rows compare across backends only while every backend reads the same
+group. In a body with agent-specific groups (a `Googlebot` group beside
+`*`), each backend's token picks its own group, so a difference between
+backends mixes group selection into the comparison.
 
 ### Counterfactuals
 
@@ -455,9 +472,12 @@ in either case. The directive, line breaks and line count stay. No mask is
 assumed neutral. On each mode and backend the mask counts as neutral only
 when every cell was evaluated on both bodies, `matcher_input_bytes` and
 `matcher_body_truncated` are unchanged for every witness, no witness is
-matched by the masked line, and every witness outside the rule's pairs
-keeps its decision and matched line. Then `isolated_contribution` is
-`decision_change`, `match_change` or `none`. Otherwise it is `unsupported`,
+matched by the mask, and every witness whose target is not one of the
+rule's or its pairs' targets keeps its decision and matched line. A match
+by the mask is its value bytes in `matched_rule_value_raw`, or, on google,
+which reports no raw value, the masked line's number; bing and yandex end
+no line at a lone CR, so their line numbers are not read that way. Then
+`isolated_contribution` is `decision_change`, `match_change` or `none`. Otherwise it is `unsupported`,
 with `unsupported_reason`; a value of one byte has no mask and is
 `unsupported` too. `contributions` also gives the window (`window_bytes`,
 `window_truncated`) and whether the variant line ends inside it, so
@@ -467,7 +487,11 @@ exposure.
 Deleting the rule's line is a separate experiment on a modified body:
 `deletions`, `experiment = "literal_deletion"`, with its own
 `deletion_effect` and `window_changed`. It is never reported as an
-isolated contribution.
+isolated contribution. `window_changed` is cutoff exposure, not size
+(every deletion shortens the body): it is TRUE only when
+`matcher_body_truncated` differs, or when the other rules read inside the
+window (those whose line ends within `matcher_input_bytes`) differ, as when
+deleting a line pulls a cut line back inside Google's window.
 
 ### Failures and capture states
 
