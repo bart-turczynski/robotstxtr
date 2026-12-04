@@ -358,10 +358,33 @@ The owner, on ROBO-bbnrfsky: "accept". Built in ROBO-bbnrfsky.
   `https://example.com/site map.xml` has no row, its space escaped as
   `%20`; `robots_origin()` keys `https://evil.com\@good.com/x` as
   `evil.com` and `http://127.1/x` as `127.0.0.1`.
-- This is robotstxtr's own reading of a URL, chosen so the origin key, the
-  Sitemap checks, the redirect-hop log and ssrfr read one URL alike. It is
-  not a model of any crawler's URL parser; how crawlers read malformed
-  Sitemap URLs is ROBO-vszgcrkb's question.
+- Other verdicts that moved, each pinned in
+  `test-origin-case-fold-lpsmbnmp.R` (the same on rurl 3.1.0 and main):
+  - A tab in the host or right after `//` is stripped:
+    `http://exa<TAB>mple.com/x` keys as `example.com`, no longer invalid.
+  - A numeric IPv4 host is the address it names (`0x7f.1`, `0177.0.0.1`,
+    `2130706433`, `0x7f000001`, `127.0.1`, `10.1`, `0`, `169.254.43518`,
+    `0xa9fea9fe`): a Sitemap value on one is `sitemap_internal_host`.
+  - The last `@` ends the userinfo: `http://a@b@c.example/x` is valid, host
+    `c.example`.
+  - A numeric last label (`foo.0x10`), a forbidden host code point
+    (`exa|mple.com`) and a host UTS #46 maps to one (`⒈.example`) are invalid.
+  - An IPv4-mapped IPv6 host keys in hex pieces: `[::ffff:7f00:1]`.
+  - `redirect_url_parts()` gives a host for `http:example.com/s.xml`,
+    `http:/example.com/s.xml` and `http:\\localhost\x` (ROBO-ujuviczh
+    settles empty authorities), and drops dot segments:
+    `/s.xml\..\x` is `/x`, and `robots_url_key()` of `…/a/../robots.txt`
+    is the robots.txt key.
+- This is robotstxtr's own reading of a URL: the origin key, the Sitemap
+  checks, the redirect-hop log and ssrfr all parse with rurl's WHATWG
+  reading. The Google matcher does not: it takes its path from the raw
+  string, as Google's library does (`GetPathParamsQuery()`), so the two
+  readings can split one URL. For `https://evil.com\@good.com/x` the origin
+  is `evil.com` and the matcher's path `/x`, while `evil.com` would be asked
+  for `/@good.com/x`; a tab inside the path splits the same way. How
+  robotstxtr settles that split is open (ROBO-bbnrfsky review, finding F1).
+  The reading is not a model of any crawler's URL parser; how crawlers read
+  malformed Sitemap URLs is ROBO-vszgcrkb's question.
 - The rurl floor is 3.1.0, the latest release. Tests pin only values that
   are the same on rurl 3.1.0 and on rurl's main branch.
 - Before merging, the corpus Sitemap values are diffed under the legacy and
