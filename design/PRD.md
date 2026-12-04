@@ -85,6 +85,19 @@ outside this matcher, and the R fetch policy is intentionally conservative.
 - No multi-body vectorization in the local/body API.
 - No formal performance benchmark gate unless an obvious regression appears.
 
+**Amendment, 2026-12-04 (ROBO-wkxsizby; owner decision of 2026-12-02, item
+5.2).** Two of the non-goals above, "Not a parallel URL audit engine" and "No
+multi-body vectorization in the local/body API", were focus decisions for the
+first releases. The project has matured, and multi-file and batch work is now
+wanted: comparing many robots.txt documents, local or fetched, across versions,
+scopes and readers (`robots_compare_documents()`,
+design/document-comparison.md), with more batch surfaces to follow. Both
+non-goals are withdrawn as a change of stance, not as an exception for one
+function. One rule binds every new local or body batch surface: network
+access is opt-in and budgeted, with `max_requests` defaulting to 0, so a
+local or body call makes no request. `robots_compare_fetches()`, a fetching
+function, keeps its required positive budget.
+
 ## 4. Product Split
 
 ### Project 1: C++ Replica Library
