@@ -132,6 +132,11 @@ test_that("Google's window and Claude's refusal limit cut the views", {
   google <- inv$readers[inv$readers$reader == "google", , drop = FALSE]
   expect_identical(google$view_status, "window_cut")
   expect_lte(google$input_bytes, 512000L)
+  cut_note <- paste0("The body is over Google's window of 512,000 bytes: ",
+                     "lines past the window are not read.")
+  for (reader in c("google", "chatgpt")) {
+    expect_identical(inv$readers$note[inv$readers$reader == reader], cut_note)
+  }
   match <- match_google_v1(over, "https://example.com/late", "Googlebot")
   expect_identical(match$url_decision, "allow")
 
@@ -144,6 +149,12 @@ test_that("Google's window and Claude's refusal limit cut the views", {
   expect_identical(claude$reader_view, "claude")
   expect_identical(claude$view_status, "refused")
   expect_identical(claude$input_bytes, 0L)
+  for (cap in c("groups", "rules", "other_lines", "diagnostics")) {
+    expect_identical(claude[[cap]], "refused")
+    expect_false(any(inv[[cap]]$reader_view == "claude"))
+  }
+  # A complete view needs no note.
+  expect_true(is.na(inv$readers$note[inv$readers$reader == "chatgpt"]))
   expect_identical(claude$note, paste0(
     "The body is over Claude's refusal limit of 500,000 bytes: ",
     "the whole host is refused, so no rule applies."

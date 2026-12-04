@@ -35,7 +35,15 @@ parse_inventory_waiting_v1 <- function() {
 #   the body is over Claude's refusal limit, so no rule applies and the view
 #   is empty; `not_available`), `input_bytes` (the bytes the view reads), one
 #   cell per capability (`groups`, `rules`, `other_lines`, `diagnostics`:
-#   `available` or `not_available: <ticket>`) and `note`.
+#   `available`, `refused` for a refused view, which has no rows, or
+#   `not_available: <ticket>`) and `note` (why a view is cut, refused or
+#   not available; NA for a complete view).
+# `body` is the body the matchers read: for a stored body cut at the fetch
+# limit, the caller passes readable_body() (its complete_lines_prefix()).
+# This function takes no capture state, so it does not know a body was cut,
+# and the refusal claude_size_refused_v1() finds from a ceiling cut's stored
+# size is not computed here: Claude's view is refused only when `body`
+# itself is over its limit.
 # - `lines`: the shared line convention, one row per line of the whole body:
 #   `line`, `first_byte`, `last_byte` (counted from 1, the line ending left
 #   out; an empty line has `last_byte` one less than `first_byte`). Lines are
@@ -106,14 +114,20 @@ parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
   capability <- rep("available", n)
   note <- rep(NA_character_, n)
   on_google <- view == "google"
+  cut <- size > google_limit
   if (any(on_google)) {
-    view_status[on_google] <- if (size > google_limit) "window_cut" else
-      "complete"
+    view_status[on_google] <- if (cut) "window_cut" else "complete"
     input_bytes[on_google] <- google$input_bytes
   }
+  note[on_google & cut] <- paste0(
+    "The body is over Google's window of ",
+    format(google_limit, big.mark = ","),
+    " bytes: lines past the window are not read."
+  )
   on_claude <- view == "claude"
   view_status[on_claude] <- "refused"
   input_bytes[on_claude] <- 0L
+  capability[on_claude] <- "refused"
   note[on_claude] <- paste0(
     "The body is over Claude's refusal limit of ",
     format(claude_refusal_limit_v1(), big.mark = ","),
@@ -158,11 +172,7 @@ parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
 # split_validation_lines() splits them, with its byte range.
 parse_inventory_lines_v1 <- function(bytes) {
   n <- length(bytes)
-  if (n == 0L) {
-    return(data.frame(line = integer(), first_byte = integer(),
-                      last_byte = integer()))
-  }
-  cr <- bytes == as.raw(0x0d)
+  cr <-bytes == as.raw(0x0d)
   lf <- bytes == as.raw(0x0a)
   ending <- which(cr | (lf & !c(FALSE, cr[-n])))
   width <- 1L + (cr[ending] & c(lf[-1L], FALSE)[ending])
@@ -185,8 +195,6 @@ parse_inventory_google_v1 <- function(body, limit) {
   raw_lines <- split_validation_lines(window)
   parsed <- as.data.frame(robotstxtr_validation_parse_(window),
                           stringsAsFactors = FALSE)
-  # The parser emits one line past a final line ending; it holds nothing.
-  parsed <- parsed[parsed$line <= length(raw_lines), , drop = FALSE]
   ranges <- parse_inventory_lines_v1(window)
   missing_colon <- function(line) parsed$missing_colon[match(line, parsed$line)]
   value_bytes <- function(line) {
@@ -206,8 +214,9 @@ parse_inventory_google_v1 <- function(body, limit) {
     paste(sort(keys, method = "radix"), collapse = ",")
   }, character(1L))
   rules <- groups$rules
+  # In file order already: a User-agent line after a rule opens a new group.
   group_lines <- lapply(group_ids, function(g) {
-    sort(c(agents$line[agents$group == g], rules$line[rules$group == g]))
+    c(agents$line[agents$group == g], rules$line[rules$group == g])
   })
   at <- match(rules$group, group_ids)
 
