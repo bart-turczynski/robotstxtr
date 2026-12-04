@@ -661,7 +661,7 @@ Past a fixed amount
 of work, as for \code{rule_slash_split}, candidates get no row and
 \code{rule_check_stopped} says so. Not reported for a body cut at
 \code{max_bytes}. \cr
-\code{allow_reopens_through_query} \tab info \tab
+\code{allow_reopens_through_query} \tab warning \tab
 An Allow that opens with \code{*} or \code{/*} and then names a path
 (\code{*/x/}) also matches inside a query, so it allows
 \code{/c?q=/x/} while a Disallow blocks \code{/c}. Reported only when
@@ -670,7 +670,11 @@ with every such Allow left out the query URL would be blocked too,
 under every rule the crawlers have. One row per group of crawlers, on
 its first User-agent line: the first Allow with the URL it allows and
 the Disallow that blocks the path, then the lines of the other
-Allows, four at most, then a count.
+Allows, four at most, then a count. Where this holds only because
+Google and Bing cut a User-agent value such as \code{bot*} to its
+token and so merge its group with another, the Allows get a row of
+their own that says so. A warning, as it reopens access the file
+tried to close, whatever its frequency.
 Past a fixed amount of work, as for \code{rule_slash_split}, Allows
 get no row and \code{rule_check_stopped} says so. Not reported for a
 body cut at \code{max_bytes}. \cr
@@ -1363,7 +1367,16 @@ on the line that blocks the path, on the whole-value merge and on
 Google's merge; read again with every Allow of this shape left out, that
 line must block the query URL too, so an Allow of another shape that
 opens it (\verb{Allow: /c?}) silences the row. The row names that line, which
-may be another Disallow (\verb{/c$}). The pairs of each Allow are read in
+may be another Disallow (\verb{/c$}). A cut User-agent value is read by
+Google's token: where the two merges join other groups, the Disallows
+of either merge pair with the Allow, Google's merge decides, and a pair
+that holds there but not on the whole-value merge (\verb{User-agent: zzqbot*}
+with an Allow, a \code{User-agent: zzqbot} group with the Disallow) gets a
+row of its own, which says that Google and Bing merge these groups and
+readers that compare the whole value, such as Yandex, do not. One
+that holds on the whole-value merge only gets no row. The code is a
+warning because the maintainer decided so (ROBO-vuippbam), not by the
+measured frequency of its shape. The pairs of each Allow are read in
 line order up to the first that gives a row, within a fixed amount of
 work; an Allow shorter than a Disallow cannot win over it. The
 package's Yandex matcher gives a tie of pattern lengths to the
