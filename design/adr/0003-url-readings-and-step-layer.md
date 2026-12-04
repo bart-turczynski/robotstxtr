@@ -440,6 +440,9 @@ ROBO-bbnrfsky did not record it.
   `https:///x@good.com/private` are invalid input to every caller keying an
   origin, as above, and ROBO-lpsmbnmp's pin that `https:///BÜCHER.example/x`
   keys `bücher.example` no longer holds.
+  Under the `"whatwg"` reading the v1 facade keys the WHATWG serialization
+  (above), so it keeps WHATWG's slash folding: `https:///@good.com/private`
+  keys `good.com` and matches `/private`, one URL, not a split.
 - `https:\\example.com\x` keeps host `example.com` in `redirect_url_parts()`:
   its authority is not empty. `https:/host` and `https:host` are out of
   scope; `robots_origin()`'s scheme guard already refuses them.

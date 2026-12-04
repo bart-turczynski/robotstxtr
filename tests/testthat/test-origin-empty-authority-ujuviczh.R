@@ -47,6 +47,20 @@ test_that("an empty authority before a userinfo or host has no origin key", {
   expect_identical(v1$error_class, "robots_invalid_url")
 })
 
+test_that("the whatwg reading keeps WHATWG's slash folding", {
+  # Under url_normalization = "whatwg" the facade keys the serialization,
+  # https://good.com/private, which its matcher reads too: no split, so the
+  # empty authority is not refused there (lead decision, ROBO-ujuviczh).
+  local_mocked_bindings(
+    acquire_fetch = function(binding) stop("would fetch: ", binding$url)
+  )
+  expect_error(
+    robots_evaluate_url_v1("https:///@good.com/private", "Googlebot",
+                           "google", "google", url_normalization = "whatwg"),
+    "would fetch: https://good.com/robots.txt", fixed = TRUE
+  )
+})
+
 test_that("redirect_url_parts() reads no host from an empty authority", {
   for (url in ea_recovered) {
     expect_null(redirect_url_parts(url), info = url)
