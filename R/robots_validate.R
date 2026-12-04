@@ -12441,24 +12441,62 @@ validation_near_miss_key <- function(action) {
   if (identical(key, "deny")) {
     return("disallow")
   }
-  bound <- c(allow = 1L, disallow = 2L, "user-agent" = 2L)
   lower <- charToRaw(key)
   letter <- which(lower >= as.raw(0x61) & lower <= as.raw(0x7a))
   if (length(letter) > 0L && letter[[1L]] > 1L) {
     stripped <- rawToChar(lower[letter[[1L]]:length(lower)])
-    if (stripped %in% names(bound)) {
+    if (stripped %in% c("allow", "disallow", "user-agent")) {
       return(stripped)
     }
   }
-  # A key whose length is out of range is not compared, so a long key costs
-  # nothing.
-  near <- vapply(names(bound), function(target) {
-    if (abs(length(lower) - nchar(target)) > bound[[target]]) {
+  validation_near_miss(action, c("allow", "disallow", "user-agent"),
+                       budget = c(1L, 2L, 2L))
+}
+
+# The shared near-miss match (ROBO-zinrdljp): `value` against each of
+# `targets`, both compared as ASCII after ascii_lower(). A value holding a
+# byte over 0x7F is NULL before anything is folded, as chartr() and gsub()
+# would fail on invalid UTF-8; non-ASCII is left to the look-alike and
+# invisible-character notes. `targets` must be ASCII (the callers pass
+# constants). `budget` is the edit budget of each target, recycled to the
+# number of targets: a target is in range when validation_osa_distance() is
+# at most its budget, so an exact match (distance 0) is a hit. With
+# `fold_separators`, `-`, `_`, `.` and spaces are dropped from both sides
+# first, so targets that fold to the same string cancel each other: a caller
+# folds and dedupes its targets itself. With `first_char`, a target counts
+# only when its first byte is the value's, compared after the separator
+# folding; an empty value or target never counts then. Without `first_char`
+# the length check alone applies, so an empty value is compared by length.
+# Returns the one target in range, or NULL when none is, or when more than
+# one is: a value in range of two resembles neither.
+validation_near_miss <- function(value, targets, budget = 1L,
+                                 fold_separators = FALSE, first_char = FALSE) {
+  if (any(charToRaw(value) > as.raw(0x7f))) {
+    return(NULL)
+  }
+  fold <- function(x) {
+    x <- ascii_lower(x)
+    if (fold_separators) {
+      x <- gsub("[-_. ]", "", x)
+    }
+    x
+  }
+  lower <- charToRaw(fold(value))
+  budget <- rep_len(as.integer(budget), length(targets))
+  near <- vapply(seq_along(targets), function(i) {
+    target <- charToRaw(fold(targets[[i]]))
+    # A value whose length is out of range is not compared, so a long value
+    # costs nothing.
+    if (abs(length(lower) - length(target)) > budget[[i]]) {
       return(NA_integer_)
     }
-    validation_osa_distance(lower, charToRaw(target))
+    if (first_char && (length(lower) == 0L || length(target) == 0L ||
+                         lower[[1L]] != target[[1L]])) {
+      return(NA_integer_)
+    }
+    validation_osa_distance(lower, target)
   }, integer(1L))
-  hit <- names(near)[!is.na(near) & near <= bound]
+  hit <- targets[!is.na(near) & near <= budget]
   if (length(hit) != 1L) {
     return(NULL)
   }
