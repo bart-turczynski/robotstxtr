@@ -189,7 +189,7 @@ value holds a look-alike character (below), whatever the token, as
 no byte compare matches it; the token read is a documented Google
 crawler token the value did not mean (\code{Googlebot Image}, read
 as \code{Googlebot}); the value is led by \code{*} (below); or it is
-a browser-style value naming a Google token (below).
+a User-Agent header naming a Google token (below).
 Otherwise info: a version suffix
 (\code{Googlebot/2.1}) or a trailing \code{*}, as the token read is
 the crawler the value names, and any other token, as Google's
@@ -249,27 +249,31 @@ that no group names. It is a warning, but
 info when another line of the group is \code{User-agent: *} and the
 value is valid UTF-8 holding no character this row names
 (\code{*bot}).
-A value that looks like a browser-style User-Agent header, the token
-read being \code{Mozilla} in any ASCII case followed by \code{/} and
-a digit, or any other token but a listed one followed by \code{/}, a
-version and a parenthesized comment
-(\code{Foo/1.0 (compatible; bingbot/2.0)}; not
-\code{Googlebot/2.1 (+http://...)}), is said to be one in place of the
-effect sentence. When, after the token read, a whole run of ASCII
-letters, digits, \code{_} and \code{-} in it is a listed crawler
-token in any ASCII case, the first such token is named, as
-documented spelled, as the one likely meant, with the line to write
-instead (\code{User-agent: Googlebot}). The listed tokens are the
-documented Google tokens and the package's Bing (\code{bingbot},
+A value that looks like a User-Agent header, the token read being
+\code{Mozilla} in any ASCII case followed by \code{/} and a digit
+(a browser-style header), or any other token but a listed one
+followed by \code{/}, a version and a comment that opens with
+\code{(} (a full header: \code{Foo/1.0 (compatible; bingbot/2.0)};
+not \code{Googlebot/2.1 (+http://...)}), is said to be one. When a
+whole run of ASCII letters, digits, \code{_} and \code{-} in it,
+outside a URL (a part between \code{;} and blanks holding
+\code{://} or starting with \code{+http} or \code{www.}), is a
+listed crawler token in any ASCII case, the first such token is
+named, as documented spelled, as the one likely meant, with the line
+to write instead (\code{User-agent: Googlebot}), in place of the
+effect sentence; a value naming none keeps it. The listed tokens are
+the documented Google tokens and the package's Bing (\code{bingbot},
 \code{adidxbot}) and Yandex (\code{Yandex},
 \code{YandexAdditionalBot}) tokens only, so \code{YandexBot} and
 \code{GPTBot} are not named. A Google token is a warning, saying
 where Google's crawler goes instead (the group naming the token or
 its parent, else \code{User-agent: *}, else no rules), but info, saying
-only "probably", when another line of the group still reaches it; a
-Bing or Yandex token is info and says the package's matcher compares
-the whole value; a value naming none is info. No matcher reads the
-named token from the value.
+only "probably", when another line of the group still reaches it. In
+a file over Google's 512,000 bytes the row says where the crawler
+ends up is not stated, and only a line of the group naming the token
+itself makes it info. A Bing or Yandex token is info and says the
+package's matcher compares the whole value; a value naming none is
+info. No matcher reads the named token from the value.
 Latin letters with
 diacritics are not look-alikes. Every other code names the agent as
 written, and a code that names a cut value adds a sentence pointing

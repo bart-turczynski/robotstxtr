@@ -52,14 +52,25 @@ bua_names <- function(token) {
 
 bua_base <- paste0("The value looks like a browser-style User-Agent header, ",
                    "not a product token.")
+# A value led by any other token than `Mozilla` (rule (b)).
+bua_full <- paste0("The value looks like a full User-Agent header (a ",
+                   "product, a version and a comment), not a product token.")
+
+# A browser value naming no listed token keeps the plain row's effect
+# sentence (`effect`, FALSE where the value holds a Google token's name) and
+# adds the header sentence.
+bua_none <- function(token = "Mozilla", base = bua_base, effect = TRUE) {
+  paste(c(bua_read_as(token), bua_no_star, if (effect) bua_unknown, base),
+        collapse = " ")
+}
 
 # The browser sentence for a Google token whose crawler misses the group.
-bua_missed <- function(token, goes) {
+bua_missed <- function(token, goes, base = bua_base) {
   sprintf(paste0(
     "%s It names `%s`, likely the crawler token meant: write ",
     "`User-agent: %s` alone. Google's %s does not get this group through ",
     "this line; %s"
-  ), bua_base, token, token, token, goes)
+  ), base, token, token, token, goes)
 }
 
 # The weaker sentence where another line of the group reaches it.
@@ -71,12 +82,12 @@ bua_weak <- function(token) {
   ), bua_base, token, token, token)
 }
 
-bua_other <- function(token, engine) {
+bua_other <- function(token, engine, base = bua_base) {
   sprintf(paste0(
     "%s It names `%s`, likely the crawler token meant: write ",
     "`User-agent: %s` alone. The package's %s matcher compares the whole ",
     "value, so there `%s` does not get this group through this line."
-  ), bua_base, token, token, engine, token)
+  ), base, token, token, engine, token)
 }
 
 bua_google_ua <- paste0("Mozilla/5.0 (compatible; Googlebot/2.1; ",
@@ -125,16 +136,14 @@ test_that("with a `*` group Googlebot gets that group, still a warning", {
 test_that("a Mozilla value naming no crawler is info with no suggestion", {
   rows <- bua_one(bua_webkit_ua)
   expect_identical(rows$severity, "info")
-  expect_identical(rows$message,
-                   paste(bua_read_as("Mozilla"), bua_no_star, bua_base))
+  expect_identical(rows$message, bua_none())
   expect_false(grepl("likely|probably", rows$message))
 })
 
 test_that("a Mozilla version with no comment is a browser value too", {
   rows <- bua_one("Mozilla/5.0")
   expect_identical(rows$severity, "info")
-  expect_identical(rows$message,
-                   paste(bua_read_as("Mozilla"), bua_no_star, bua_base))
+  expect_identical(rows$message, bua_none())
   rows <- bua_one("Mozilla/5.0 Googlebot/2.1")
   expect_identical(rows$severity, "warning")
   expect_true(endsWith(rows$message,
@@ -172,7 +181,7 @@ test_that("a comment form naming bingbot is info naming the Bing matcher", {
   rows <- bua_one("Foo/1.0 (compatible; bingbot/2.0)")
   expect_identical(rows$severity, "info")
   expect_identical(rows$message, paste(
-    bua_read_as("Foo"), bua_no_star, bua_other("bingbot", "Bing")
+    bua_read_as("Foo"), bua_no_star, bua_other("bingbot", "Bing", bua_full)
   ))
 })
 
@@ -184,8 +193,7 @@ test_that("a Mozilla value naming Yandex is info naming the Yandex matcher", {
   ))
   # YandexBot is in no validator list, so it gets no suggestion.
   rows <- bua_one("Mozilla/5.0 (compatible; YandexBot/3.0)")
-  expect_identical(rows$message,
-                   paste(bua_read_as("Mozilla"), bua_no_star, bua_base))
+  expect_identical(rows$message, bua_none())
 })
 
 test_that("a Googlebot line in the same group makes the row info", {
@@ -252,20 +260,20 @@ test_that("a comment form led by an unlisted token names Googlebot", {
   rows <- bua_one("Foo/1.0 (compatible; Googlebot/2.1)")
   expect_identical(rows$severity, "warning")
   expect_true(endsWith(rows$message,
-                       bua_missed("Googlebot", "it gets no rules.")))
+                       bua_missed("Googlebot", "it gets no rules.", bua_full)))
 })
 
 test_that("only a whole run names a token", {
+  # Each holds a Google token's name, so the effect sentence is left out.
   for (value in c("Mozilla/5.0 (compatible; NotGooglebotX/1.0)",
                   "Mozilla/5.0 (compatible; Googlebot2)",
-                  "Mozilla/5.0 (compatible; Googlebot-Imagex/1.0)",
-                  "Mozilla/5.0 (+http://www.google.com/bot.html)")) {
+                  "Mozilla/5.0 (compatible; Googlebot-Imagex/1.0)")) {
     rows <- bua_one(value)
     expect_identical(rows$severity, "info", label = value)
-    expect_identical(rows$message,
-                     paste(bua_read_as("Mozilla"), bua_no_star, bua_base),
-                     label = value)
+    expect_identical(rows$message, bua_none(effect = FALSE), label = value)
   }
+  rows <- bua_one("Mozilla/5.0 (+http://www.google.com/bot.html)")
+  expect_identical(rows$message, bua_none())
   # A listed child token is named whole, not as its parent.
   rows <- bua_one("Mozilla/5.0 (compatible; Googlebot-Image/1.0)")
   expect_true(grepl("It names `Googlebot-Image`", rows$message, fixed = TRUE))
@@ -323,8 +331,7 @@ test_that("a NUL ends a browser value before the token it names", {
   rows <- d[d$code == "user_agent_cut", , drop = FALSE]
   expect_identical(nrow(rows), 1L)
   expect_identical(rows$severity, "info")
-  expect_identical(rows$message,
-                   paste(bua_read_as("Mozilla"), bua_no_star, bua_base))
+  expect_identical(rows$message, bua_none())
 })
 
 test_that("an empty value gets empty_user_agent and no cut row", {
@@ -357,8 +364,7 @@ test_that("a long browser value names a token only within the buffer", {
   rows <- d[d$code == "user_agent_cut", , drop = FALSE]
   expect_identical(nrow(rows), 1L)
   expect_identical(rows$severity, "info")
-  expect_identical(rows$message,
-                   paste(bua_read_as("Mozilla"), bua_no_star, bua_base))
+  expect_identical(rows$message, bua_none())
 })
 
 bua_best <- function(expr_fn) {
@@ -375,4 +381,116 @@ test_that("the browser facts stay linear in value length and line count", {
   small <- bua_best(function() user_agent_cut_facts(many(500L)))
   large <- bua_best(function() user_agent_cut_facts(many(2000L)))
   expect_lt(large, 8 * max(small, 0.05))
+})
+
+# Review round 1 (ROBO-cycexjvg).
+
+# Over Google's 512,000 bytes another group naming the token may lie past
+# what Google reads, so the row states no place the crawler ends up.
+bua_pad <- paste(rep(paste0("# ", strrep("p", 200)), 3000L), collapse = "\n")
+bua_unstated <- function(token) {
+  sprintf(paste0(" The file runs past Google's 512,000-byte window, so ",
+                 "where %s ends up is not stated."), token)
+}
+bua_over <- function(...) {
+  c(..., bua_pad)
+}
+
+test_that("over the window a Googlebot group first keeps the warning", {
+  lines <- bua_over("User-agent: Googlebot", "Allow: /", "",
+                    paste0("User-agent: ", bua_google_ua), "Disallow: /x", "",
+                    "User-agent: *", "Disallow: /")
+  rows <- do.call(bua_rows, as.list(lines))
+  expect_identical(nrow(rows), 1L)
+  expect_identical(rows$severity, "warning")
+  expect_identical(rows$message, paste0(
+    paste(bua_read_as("Mozilla"), bua_star, bua_base),
+    " It names `Googlebot`, likely the crawler token meant: write ",
+    "`User-agent: Googlebot` alone. Google's Googlebot does not get this ",
+    "group through this line.", bua_unstated("Googlebot")
+  ))
+  expect_false(grepl("it gets", rows$message, fixed = TRUE))
+  # Google gives Googlebot its own group, not the `*` group.
+  expect_identical(do.call(bua_google, as.list(c("Googlebot", lines))),
+                   "allow")
+})
+
+test_that("over the window a `*` line in the group does not make it info", {
+  lines <- bua_over("User-agent: Googlebot", "Allow: /", "",
+                    paste0("User-agent: ", bua_google_ua), "User-agent: *",
+                    "Disallow: /x")
+  rows <- do.call(bua_rows, as.list(lines))
+  expect_identical(rows$severity, "warning")
+  expect_true(endsWith(rows$message, paste0(
+    "Google's Googlebot does not get this group through this line.",
+    bua_unstated("Googlebot")
+  )))
+  expect_false(grepl("still reaches", rows$message, fixed = TRUE))
+  expect_identical(do.call(bua_google, as.list(c("Googlebot", lines))),
+                   "allow")
+})
+
+test_that("over the window a Googlebot line in the group keeps it info", {
+  lines <- bua_over(paste0("User-agent: ", bua_google_ua),
+                    "User-agent: Googlebot", "Disallow: /x")
+  rows <- do.call(bua_rows, as.list(lines))
+  expect_identical(rows$severity, "info")
+  expect_identical(rows$message, paste0(
+    paste(bua_read_as("Mozilla"), bua_no_star, bua_base),
+    " It names `Googlebot`, probably the crawler token meant: write ",
+    "`User-agent: Googlebot` alone. Google does not read this line so.",
+    bua_unstated("Googlebot")
+  ))
+  expect_identical(do.call(bua_google, as.list(c("Googlebot", lines))),
+                   "disallow")
+})
+
+test_that("a token with an empty version keeps today's plain row", {
+  # Rule (b) needs a version: `Foo/` then a blank is no header. The value
+  # holds `Googlebot`, so the effect sentence is left out, as before.
+  rows <- bua_one("Foo/ (compatible; Googlebot)")
+  expect_identical(rows$severity, "info")
+  expect_identical(rows$message, paste(bua_read_as("Foo"), bua_no_star))
+})
+
+test_that("a run inside a URL names no token", {
+  # `yandex.com` names no `Yandex`: Yandex's own crawlers would be widened.
+  rows <- bua_one(paste0("Mozilla/5.0 (compatible; YandexBot/3.0; ",
+                         "+http://yandex.com/bots)"))
+  expect_identical(rows$severity, "info")
+  expect_identical(rows$message, bua_none())
+  rows <- bua_one("YandexImages/3.0 (+http://yandex.com/bots)")
+  expect_identical(rows$severity, "info")
+  expect_identical(rows$message, bua_none("YandexImages", bua_full))
+  # A part starting with `www.` or `+http` is a URL too.
+  for (value in c("Mozilla/5.0 (compatible; www.yandex.com)",
+                  "Mozilla/5.0 (compatible; +http:/yandex.com)")) {
+    rows <- bua_one(value)
+    expect_identical(rows$message, bua_none(), label = value)
+  }
+  # The run outside the URL still names Googlebot.
+  rows <- bua_one(bua_google_ua)
+  expect_true(grepl("It names `Googlebot`", rows$message, fixed = TRUE))
+})
+
+test_that("Mozilla with a version that is no digit falls to rule (b)", {
+  for (value in c("Mozilla/beta (compatible; Googlebot/2.1)",
+                  "Foo/beta (compatible; Googlebot/2.1)")) {
+    rows <- bua_one(value)
+    expect_identical(rows$severity, "warning", label = value)
+    base <- if (startsWith(value, "Mozilla")) bua_base else bua_full
+    expect_true(endsWith(rows$message,
+                         bua_missed("Googlebot", "it gets no rules.", base)),
+                label = value)
+  }
+})
+
+test_that("a crawler's own header is a full header, not browser-style", {
+  for (value in c("MyBot/2 (contact)", "Foo/1.0 (+http://foo.example/bot)")) {
+    rows <- bua_one(value)
+    token <- sub("/.*$", "", value)
+    expect_identical(rows$severity, "info", label = value)
+    expect_identical(rows$message, bua_none(token, bua_full), label = value)
+    expect_false(grepl("browser", rows$message, fixed = TRUE), label = value)
+  }
 })
