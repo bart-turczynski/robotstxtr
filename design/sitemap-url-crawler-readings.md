@@ -137,7 +137,7 @@ per case.
 | Google Search Console robots.txt report | served file | all | after the deploy, about a day | the fetched version, and an issues list if any. Lead only: Google has no submitted-body tool, and whether the report marks a bad Sitemap line is unrecorded. |
 | GSC, Bing and Yandex Sitemaps reports | served file | all | after the deploy and a crawl, days | lead only. Google documents that its report lists submitted sitemaps, not robots.txt-declared ones (to verify); the Bing and Yandex listings are unrecorded. |
 | Edge access logs (`access_logs`: host, path, query, URL, user agent, `cfVerified`), read with `pnpm run logs:query -- --google\|--bing\|--yandex --host rl128.turczynski.pl --raw` in cloudflare-edge | served file, crawler fetch | every case but 3 | days to about two weeks after discovery | fetched as `/sm/<case>.xml` (recovered), fetched at another path (rewritten some other way), or not fetched |
-| Edge access logs | served file | 3 (`127.1`) | never | not observable: `127.1` is the crawler's own loopback, and the edge has no dedicated IP (Cloudflare anycast needs a Host), so no request can reach it. Case 3 is tester tier only. |
+| Edge access logs | served file | 3 (`127.1`) | never | not observable: `127.1` is the crawler's own loopback, and the edge has no dedicated IP (Cloudflare anycast needs a Host), so no request can reach it. Case 3 is tool tier only: no crawler fetch can reach `127.1`, so its edge-log cells read n/o, but the submitted-body tools and the served-file tools (YA site, GSC robots.txt report) can still mark the line. |
 | URL Inspection (GSC), Bing Live URL | none | none | not applicable | reads no Sitemap line. Bing Live URL applied no robots rule on 2026-12-04, so it is no evidence of anything. |
 
 ### Log-reading checklist (crawler tier)
@@ -228,7 +228,7 @@ the engine's verified crawler; n/o = not observable.
 | 2a | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
 | 2b | clean | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
 | 2c | clean | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
-| 3 | `sitemap_internal_host` | no marker, 2026-12-04, Tester | n/o | pending | n/o: case 3 is tester tier only | n/o | n/o: case 3 is tester tier only | n/o |
+| 3 | `sitemap_internal_host` | no marker, 2026-12-04, Tester | n/o | pending | pending | n/o | pending | n/o |
 | 4a | clean | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
 | 4a-t | clean | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
 | 4a-s | clean | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
