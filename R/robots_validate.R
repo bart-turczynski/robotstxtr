@@ -9471,10 +9471,11 @@ query_valueless_stop_intro <- function(stop) {
 # decisions are Google's matcher's, read by witness_pair_readings() within
 # `budget` (slash_budget() on the Allows). Each Allow's pairs are read in
 # Disallow line order and only up to the first that proves on both merges
-# (reopen_rounds()), so an Allow whose first pair proves costs one pair
-# however many Disallows its crawlers have; a cut-only proof is kept, and
-# reported only when no plain one follows within the budget. An Allow
-# counts as checked once
+# (reopen_rounds()), so an Allow whose first pair proves so costs one pair
+# however many Disallows its crawlers have; a cut-only proof is kept and
+# the reading goes on, so an Allow whose pairs prove only cut-only reads
+# its whole list, within the same budget, and is reported cut-only only
+# once the list is read through. An Allow counts as checked once
 # each pair up to its first reported one finished, in line order up to the
 # first unfinished Allow; that one and every later one get no row, and the
 # stop counts say so. One row per set of crawler classes, on the first
@@ -9665,14 +9666,15 @@ reopen_rounds <- function(groups, shape, allows, lists, written, budget,
     spent <- spent + take$spent + read$spent
     # Per Allow of the round, its first pair that did not finish or
     # proved on both merges: a proof ends it, and an unfinished pair is
-    # taken again. A cut-only proof before it is kept, if the Allow has
-    # none yet; the pairs of an Allow are one run, in list order.
+    # taken again. The first cut-only proof is kept, if the Allow has none
+    # yet; the pairs of an Allow are one run, in list order. One past an
+    # unfinished pair needs no care: the read that stopped there spent
+    # what the later rounds would need to finish it, so that Allow ends
+    # open, and an open Allow's kept pair is never reported.
     stops <- which(!read$done | (read$ok & !read$cut))
     owners <- unique(pairs$allow)
     first <- stops[match(owners, pairs$allow[stops])]
     spare <- which(read$done & read$ok & read$cut)
-    before <- first[match(pairs$allow[spare], owners)]
-    spare <- spare[is.na(before) | spare < before]
     spare <- spare[!duplicated(pairs$allow[spare]) &
                      is.na(line[pairs$allow[spare]])]
     control[pairs$allow[spare]] <- pairs$control[spare]
@@ -9836,7 +9838,8 @@ reopen_near <- function(groups, wanted) {
 # the line is Google's (reopen_read()). A pair is plain when the
 # whole-value merge holds too: its first reading names a line deciding
 # the control, perhaps another, and its removal read of that line holds;
-# the removal read reads it as one more candidate where it is another line.
+# where it is another line, the removal read reads it afterwards, on the
+# whole-value merge alone, with what is left of `budget`.
 # Returns list(done, ok, line, cut) per pair, with `spent`: `done` whether
 # its readings finished, `ok` whether it passed both, `line` the line
 # deciding its control, `cut` whether it holds on Google's merge alone
@@ -9863,26 +9866,36 @@ reopen_reads <- function(groups, shape, allows, pairs, written, budget,
     return(out)
   }
   whole <- first$whole$line[k]
-  plain <- first$whole$ok[k] & !is.na(whole)
+  plain <- !is.na(whole)
   extra <- which(plain & whole != first$line[k])
-  j <- c(k, k[extra])
-  m <- length(k)
   removed <- groups
   removed$rules$empty[shape] <- TRUE
   second <- reopen_read(
-    removed, match(c(first$line[k], whole[extra]), rules$line),
-    pairs$control[j], witness[j], "short", written, budget - first$spent,
-    differ = FALSE, group = rules$group[at[j]], prune = prune
+    removed, match(first$line[k], rules$line), pairs$control[k], witness[k],
+    "short", written, budget - first$spent, differ = FALSE,
+    group = rules$group[at[k]], prune = prune
   )
-  read <- seq_along(j) <= second$checked
-  done <- read[seq_len(m)]
-  done[extra] <- done[extra] & read[m + seq_along(extra)]
-  held <- second$whole$ok[seq_len(m)]
-  held[extra] <- second$whole$ok[m + seq_along(extra)]
-  out$done[k] <- done
-  out$ok[k] <- done & second$ok[seq_len(m)]
-  out$cut[k] <- !(plain & held)
   out$spent <- out$spent + second$spent
+  done <- seq_along(k) <= second$checked
+  held <- second$whole$ok
+  if (length(extra) > 0L) {
+    # Only the whole-value verdict of these is used: read them on that
+    # merge alone, Google's key set to the whole value.
+    whole_only <- removed
+    whole_only$agents$key <- whole_only$agents$uncut
+    j <- k[extra]
+    third <- reopen_read(
+      whole_only, match(whole[extra], rules$line), pairs$control[j],
+      witness[j], "short", written, budget - out$spent, differ = FALSE,
+      group = rules$group[at[j]], prune = prune
+    )
+    out$spent <- out$spent + third$spent
+    done[extra] <- done[extra] & seq_along(extra) <= third$checked
+    held[extra] <- third$ok
+  }
+  out$done[k] <- done
+  out$ok[k] <- done & second$ok
+  out$cut[k] <- !(plain & held)
   out
 }
 
@@ -9961,7 +9974,7 @@ reopen_runs_held <- function(x, paths, prefix) {
 # text says so (reopen_cut_text()), so that sentence never lands on an
 # Allow that holds on both merges (ROBO-vuippbam). The rows go in line
 # order, and where a set's plain and cut-only rows share a line, the plain
-# one first.
+# one first, as order() keeps ties in place.
 reopen_rows <- function(groups, at, control, decider,
                         cut = logical(length(at))) {
   line <- groups$rules$line[at]
@@ -9975,8 +9988,7 @@ reopen_rows <- function(groups, at, control, decider,
   plain <- rows(which(!cut), "")
   only <- rows(which(cut), reopen_cut_text())
   out <- rbind(plain, only)
-  out <- out[order(out$line, rep(0:1, c(nrow(plain), nrow(only)))), ,
-             drop = FALSE]
+  out <- out[order(out$line), , drop = FALSE]
   rownames(out) <- NULL
   out
 }
