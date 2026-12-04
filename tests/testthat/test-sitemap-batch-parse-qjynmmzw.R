@@ -77,7 +77,10 @@ test_that("the Sitemap rows of the edge body are pinned", {
     robots_validate_text(qj_body(qj_edge_values()))$diagnostics
   )
   # "https:///s.xml" (lines 9 and 48) has an empty authority, so the byte
-  # precheck flags it (ROBO-lrzrdsrx).
+  # precheck flags it (ROBO-lrzrdsrx). The WHATWG URL Standard would escape
+  # the space in "https://example.com/site map.xml" (lines 16 and 41), but
+  # the byte precheck refuses a raw space (ROBO-ujuviczh), as rurl's legacy
+  # reading did before ROBO-bbnrfsky.
   expect_identical(
     paste0(d$code, "@", d$line),
     c("nul_byte@26", "nul_byte@31", "invalid_utf8@25", "invalid_utf8@32",
@@ -101,7 +104,9 @@ test_that("the Sitemap rows of the edge body are pinned", {
   )
   # The digest moved with ROBO-xvbrlqln's Google-only NUL sentence, then
   # with the sitemap_internal_host rows of http://10.0.0.1 (ROBO-wcsehuey),
-  # then with their IP-address wording.
+  # then with their IP-address wording, then with the WHATWG reading of the
+  # space in a path (ROBO-bbnrfsky), and back with the raw-space refusal
+  # (ROBO-ujuviczh).
   expect_identical(seam_digest(d, qj_frame_extra(d)),
                    "97775720d6a88a6fc5669e43198602f4")
 })

@@ -128,12 +128,20 @@ rejects is invalid input, and so,
 as in the WHATWG URL Standard's forbidden-domain-code-point check, is a
 mapped host holding a URL delimiter, space or control character (a
 fullwidth \verb{／}, \verb{＠} or \verb{：} does not split the host). ASCII hosts are only
-lower-cased, and the URL itself is parsed as before.
+lower-cased. The URL itself is read as the WHATWG URL Standard reads it:
+a short or numeric IPv4 host such as \code{127.1} is the address it names
+(\verb{127.0.0.1}). A URL that reading and the raw string split apart is
+invalid input: one holding a raw \verb{\\} before the query (so
+\verb{https://evil.com\\@good.com/} is never fetched), a tab or newline, a \verb{;}
+in the authority (where Google's matcher starts the path), or an authority
+a strict RFC 3986 reading puts on another host or refuses
+(\verb{http://a@b@c.example/}).
 
-A URL whose fetch-origin cannot be constructed (missing, empty, malformed, or
-non-HTTP(S)) is invalid: it never triggers an HTTP request and appears in
-\code{map} with \code{fetch_outcome = "input_invalid"}, no \code{source_id}, and
-invalid-URL error metadata.
+A URL whose fetch-origin cannot be constructed (missing, empty, malformed,
+non-HTTP(S), or with an empty host, as in \verb{https:///x}) is invalid: it never
+triggers an HTTP request and appears in \code{map} with
+\code{fetch_outcome = "input_invalid"}, no \code{source_id}, and invalid-URL error
+metadata.
 
 The request policy is deterministic and intentionally conservative: HTTP
 \code{GET} over a new HTTP/1.1 connection; TLS verified with platform defaults;

@@ -451,7 +451,8 @@ again. One per rule line, naming up to ten. \cr
 \code{empty_sitemap_value} \tab warning \tab
 A Sitemap line with an empty value. \cr
 \code{invalid_sitemap_url} \tab warning \tab
-A Sitemap value that is not a valid absolute URL. \cr
+A Sitemap value that is not a valid absolute URL, or holds a space,
+tab or control byte. \cr
 \code{unsupported_sitemap_scheme} \tab warning \tab
 A Sitemap scheme other than \code{http}, \code{https} or \code{ftp}. \cr
 \code{sitemap_internal_host} \tab warning \tab
@@ -660,7 +661,7 @@ Past a fixed amount
 of work, as for \code{rule_slash_split}, candidates get no row and
 \code{rule_check_stopped} says so. Not reported for a body cut at
 \code{max_bytes}. \cr
-\code{allow_reopens_through_query} \tab info \tab
+\code{allow_reopens_through_query} \tab warning \tab
 An Allow that opens with \code{*} or \code{/*} and then names a path
 (\code{*/x/}) also matches inside a query, so it allows
 \code{/c?q=/x/} while a Disallow blocks \code{/c}. Reported only when
@@ -669,7 +670,11 @@ with every such Allow left out the query URL would be blocked too,
 under every rule the crawlers have. One row per group of crawlers, on
 its first User-agent line: the first Allow with the URL it allows and
 the Disallow that blocks the path, then the lines of the other
-Allows, four at most, then a count.
+Allows, four at most, then a count. Where this holds only because
+Google and Bing cut a User-agent value such as \code{bot*} to its
+token and so merge its group with another, the Allows get a row of
+their own that says so. A warning, as it reopens access the file
+tried to close, whatever its frequency.
 Past a fixed amount of work, as for \code{rule_slash_split}, Allows
 get no row and \code{rule_check_stopped} says so. Not reported for a
 body cut at \code{max_bytes}. \cr
@@ -1355,18 +1360,28 @@ Disallow the same crawlers have that is led by \code{/} or \code{*} and holds no
 \code{*} written \code{x}, and the query URL is that path, \verb{?q=} and the path the
 Allow names, its inner \code{*} written \code{x}. A value with a dot segment, a \verb{\%}
 that starts no escape or a byte no URL carries is left out, as for
-\code{rule_end_anchor_query}. Google's matcher makes the decisions over every
-rule of the crawler's merged groups: the Allow must decide the query URL
-while the path stays disallowed, every crawler the group names agreeing
-on the line that blocks the path, on the whole-value merge and on
-Google's merge; read again with every Allow of this shape left out, that
-line must block the query URL too, so an Allow of another shape that
-opens it (\verb{Allow: /c?}) silences the row. The row names that line, which
-may be another Disallow (\verb{/c$}). The pairs of each Allow are read in
-line order up to the first that gives a row, within a fixed amount of
-work; an Allow shorter than a Disallow cannot win over it. The
-package's Yandex matcher gives a tie of pattern lengths to the
-Disallow, where Google gives it to the Allow. An Allow such as
+\code{rule_end_anchor_query}. Google's merge decides: Google's matcher, over
+every rule of the crawler's groups as Google merges them (a cut
+User-agent value read by its token), must find the Allow deciding the
+query URL while the path stays disallowed, every crawler the group names
+agreeing on the line that blocks the path; read again with every Allow
+of this shape left out, that line must block the query URL too, so an
+Allow of another shape that opens it (\verb{Allow: /c?}) silences the row.
+The row names that line, which may be another Disallow (\verb{/c$}). The
+Disallows of the whole-value merge pair with the Allow too. A pair that
+also holds on the whole-value merge, through that line or another, gets
+the plain row; one that holds on Google's merge alone
+(\verb{User-agent: zzqbot*} with an Allow, a \code{User-agent: zzqbot} group with
+the Disallow) gets a row of its own, which says that Google and Bing
+merge these groups and readers that compare the whole value, such as
+Yandex, do not; one that holds on the whole-value merge alone gets no
+row. The code is a warning because the maintainer decided so
+(ROBO-vuippbam), not by the measured frequency of its shape. The pairs
+of each Allow are read in line order up to the first that holds on both
+merges, or else the first that holds on Google's, within a fixed amount
+of work; an Allow shorter than a Disallow cannot win over it. The
+package's Yandex matcher gives a tie of pattern lengths to the Disallow,
+where Google gives it to the Allow. An Allow such as
 \verb{*/x?p=} can also get \code{rule_query_parameter_position}; both rows stand. A
 body cut at \code{max_bytes} is not checked, and a
 \verb{User-agent: __usage_ai-training} group gets no row.

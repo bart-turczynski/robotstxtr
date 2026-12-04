@@ -233,7 +233,9 @@ test_that("each value type and each key is read", {
     paste0(dv_lead("Host:", 16L, "Host: example.com", apply = FALSE),
            dv_others)
   )
-  # The Sitemap value keeps invalid_sitemap_url.
+  # The Sitemap value keeps invalid_sitemap_url: the byte precheck refuses
+  # its raw spaces (ROBO-ujuviczh), which the WHATWG URL Standard would
+  # escape as `%20`. Both rows fire; the row above still names the key.
   expect_true("4 invalid_sitemap_url" %in% dv_codes(x))
 })
 

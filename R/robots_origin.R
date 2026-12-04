@@ -20,8 +20,12 @@
 #' (http 80, https 443) omitted, IPv6 literals bracketed, userinfo dropped, and
 #' path/params/query/fragment ignored in favor of exactly `/robots.txt`.
 #'
-#' Ineligible input (failing the scheme guard, or rejected by `rurl` as
-#' unparseable or host-less) returns `NA_character_`. This is surfaced per row
+#' Ineligible input (failing the scheme guard, with an empty authority such as
+#' `https:///example.com/` (`empty_authority()`), rejected by `rurl` as
+#' unparseable or host-less, or split apart by the WHATWG reading and the
+#' raw string the matcher reads, `origin_reading_split()`: a `\` before the
+#' query, a tab, LF or CR, a `;` in the authority, or an authority RFC 3986
+#' reads apart or refuses) returns `NA_character_`. This is surfaced per row
 #' by the caller as an `input_unknown`/`input_invalid` decision (§6.6); it never
 #' a whole-call error, and no error metadata is built here.
 #'
@@ -40,12 +44,21 @@ robots_origin <- function(url) {
         !grepl("^https?://", url, ignore.case = TRUE)) {
     return(NA_character_)
   }
+  # --- An empty authority names no host (RFC 9110 section 4.2.1), though the
+  # WHATWG parse below would read one from the path (ROBO-ujuviczh).
+  if (empty_authority(url)) {
+    return(NA_character_)
+  }
 
   # --- Eligible: decompose with rurl. `host_encoding = "idna"` yields the
   # ASCII/punycode host (subdomains preserved, IDN labels punycoded); the
   # default `case_handling = "lower_host"` lowercases the host and IPv6 literals
-  # keep their brackets. userinfo is not part of the host field.
-  parsed <- rurl::safe_parse_url(url, host_encoding = "idna")
+  # keep their brackets. userinfo is not part of the host field. The URL is
+  # read as the WHATWG URL Standard reads it, named rather than left to rurl's
+  # default (ROBO-bbnrfsky): `\` ends the host and `127.1` is `127.0.0.1`.
+  parsed <- rurl::safe_parse_url(
+    url, host_encoding = "idna", url_standard = "whatwg"
+  )
   scheme <- parsed$scheme
   host <- parsed$host
   port <- parsed$port
@@ -55,6 +68,10 @@ robots_origin <- function(url) {
   if (length(scheme) != 1L || is.na(scheme) ||
         !scheme %in% c("http", "https") ||
         is.null(host) || length(host) != 1L || is.na(host) || !nzchar(host)) {
+    return(NA_character_)
+  }
+
+  if (origin_reading_split(url, host)) {
     return(NA_character_)
   }
 
@@ -78,17 +95,110 @@ robots_origin <- function(url) {
   paste0(scheme, "://", host, port_part, "/robots.txt")
 }
 
+# TRUE when the WHATWG reading of `url` and the raw string split it apart,
+# so the origin key would name one site while the matcher, which takes its
+# path from the raw string as Google's library does, reads another URL
+# (ROBO-bbnrfsky, the owner's rule A-narrow; ADR 0003 §9). `host` is the
+# idna host robots_origin()'s WHATWG parse gave. Four arms:
+#
+# (a) a raw `\` before the query: WHATWG reads it as `/`, so
+#     `https://evil.com\@good.com/x` is evil.com asked for `/@good.com/x`;
+# (b) a raw tab, LF or CR anywhere: WHATWG strips them, the raw string
+#     keeps them;
+# (c) the host a strict RFC 3986 reading of the raw authority gives
+#     (url_split_rfc3986_v1(), then rurl's "rfc3986" reading of it) is not
+#     the WHATWG host, or RFC 3986 refuses that authority: an `@` the two
+#     readings place apart, as in `http://a@b@c.example/x`. The RFC 3986
+#     host is read again the WHATWG way before the comparison, so a host
+#     the two only spell apart (`127.1`, an upper-case or fullwidth IDN
+#     letter, an IPv6 form) is the same host. An empty raw authority
+#     (`https:///host/x`) has no RFC 3986 host, so it is refused here too,
+#     though robots_origin() refuses it first (empty_authority(),
+#     ROBO-ujuviczh).
+# (d) a raw `;` anywhere in the authority: Google's GetPathParamsQuery()
+#     starts the path at the first `/`, `?` or `;` (src/robots.cc), so
+#     `https://user;@good.com/private` keys good.com while the matcher reads
+#     the path `/;@good.com/private`, and `https://good.com;@evil.com/x`
+#     keys evil.com while the matcher reads `/;@evil.com/x` (owner, option A). A
+#     `;` in the path or query splits nothing.
+#
+# Percent-encoding and dot segments differ between the readings too, but
+# they move no host and split no authority, so they are not refused.
+# Input that is not valid UTF-8 is left to the WHATWG parse, which already
+# refuses it.
+origin_reading_split <- function(url, host) {
+  utf8 <- url_utf8_for_rurl_v1(url)
+  if (is.na(utf8)) {
+    return(FALSE)
+  }
+  if (grepl("[\t\n\r]", utf8, useBytes = TRUE)) {
+    return(TRUE)
+  }
+  parts <- url_split_rfc3986_v1(charToRaw(utf8))
+  if (as.raw(0x5c) %in% c(parts$authority, parts$path)) {
+    return(TRUE)
+  }
+  if (as.raw(0x3b) %in% parts$authority) {
+    return(TRUE)
+  }
+  scheme <- rawToChar(parts$scheme)
+  authority <- string_with_mark_v1(parts$authority, "UTF-8")
+  rfc_host <- tryCatch(
+    rurl::safe_parse_url(
+      paste0(scheme, "//", authority, "/"),
+      host_encoding = "keep", url_standard = "rfc3986"
+    )$host,
+    error = function(e) NULL
+  )
+  if (!is.character(rfc_host) || length(rfc_host) != 1L ||
+        is.na(rfc_host) || !nzchar(rfc_host)) {
+    return(TRUE)
+  }
+  same_host <- tryCatch(
+    rurl::safe_parse_url(
+      paste0(scheme, "//", rfc_host, "/"),
+      host_encoding = "idna", url_standard = "whatwg"
+    )$host,
+    error = function(e) NULL
+  )
+  !identical(same_host, host)
+}
+
+# Whether `url` has an empty authority: its scheme's `//` is followed at once
+# by another `/`, a `?`, a `#` or the end (RFC 3986 section 3.2). An http or
+# https URI with an empty host is invalid (RFC 9110 section 4.2.1), and ftp
+# needs a host (RFC 1738 section 3.2). The WHATWG URL Standard instead skips
+# the extra slashes of a special URL and reads its host from the path, so
+# rurl reads `https:///example.com/page` as host `example.com`. This check
+# refuses that before the parse, in robots_origin(), redirect_url_parts() and
+# sitemap_value_precheck() (ROBO-ujuviczh).
+#
+# It reads the bytes as WHATWG does first: leading C0 controls and spaces are
+# stripped and every tab, LF and CR is removed (`https://<tab>/h` recovers
+# `h`), and `\` counts as `/` (`https://\h`), so `https:\\example.com\x`
+# opens a non-empty authority. Bytes, so invalid UTF-8 is no error.
+empty_authority <- function(url) {
+  if (!is.character(url) || length(url) != 1L || is.na(url)) {
+    return(FALSE)
+  }
+  url <- gsub("[\t\n\r]", "", url, useBytes = TRUE)
+  url <- sub("^[\001-\040]+", "", url, useBytes = TRUE)
+  grepl("^[A-Za-z][A-Za-z0-9+.-]*:[/\\\\]{2}([/\\\\?#]|$)", url,
+        useBytes = TRUE)
+}
+
 # The origin host of `url`, case-folded (ROBO-lpsmbnmp). `host` is the
-# idna host rurl's default parse gave for `url`, which robots_origin() and
-# redirect_url_parts() both make. That parse punycodes a non-ASCII letter
-# as written, so `BÜCHER.example` and `bücher.example` would key
-# apart.
+# idna host rurl's WHATWG parse gave for `url`, which robots_origin() and
+# redirect_url_parts() both make. rurl's legacy parse punycoded a non-ASCII
+# letter as written, so `BÜCHER.example` and `bücher.example` keyed
+# apart; the fold keeps them together on every rurl version.
 #
 # - A URL holding no non-ASCII byte and no `%` anywhere has an ASCII host:
 #   it gets ascii_lower() of `host`, the treatment it had before this helper.
 #   The whole URL is tested, not a guessed authority: rurl reads the host of
-#   `https:///BÜCHER.example/x` after the extra slash, where a
-#   `//`-to-`/` match sees an empty authority.
+#   `https:\\BÜCHER.example\x` after a `\`, where a `//`-to-`/` match
+#   sees none. (An empty authority, `https:///BÜCHER.example/x`, never gets
+#   here: empty_authority() refuses it first, ROBO-ujuviczh.)
 # - Otherwise the host is read again as rurl gives it before punycode
 #   (`host_encoding = "keep"`, which also decodes a percent-encoded UTF-8
 #   host). A host still ASCII there is treated as above. A non-ASCII one goes
@@ -108,15 +218,17 @@ robots_origin <- function(url) {
 #   `evil.com/good.com`). A folded host holding a forbidden domain code point
 #   is NA, as the WHATWG URL Standard's host parser rejects it.
 #
-# Only the host is folded: the URL parse is rurl's default, with no
-# `url_standard`, exactly as before.
+# Only the host is folded. Both parses name `url_standard = "whatwg"`, the
+# reading robots_origin() and redirect_url_parts() use (ROBO-bbnrfsky).
 robots_host_fold <- function(url, host) {
   ascii_host <- ascii_lower(host)
   if (!grepl("[^\\x01-\\x7F]|%", url, perl = TRUE, useBytes = TRUE)) {
     return(ascii_host)
   }
   raw <- tryCatch(
-    rurl::safe_parse_url(url, host_encoding = "keep")$host,
+    rurl::safe_parse_url(
+      url, host_encoding = "keep", url_standard = "whatwg"
+    )$host,
     error = function(e) NULL
   )
   if (!is.character(raw) || length(raw) != 1L || is.na(raw) ||

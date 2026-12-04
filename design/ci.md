@@ -260,8 +260,8 @@ would inherit it.
   the incoming feasibility and URL checks, before a submission.
 - **The floor leg is `x-floor`, not the template's `t2-floor`.**
   `t2-floor` cannot build curl at the floor. It installs every dependency,
-  `Suggests` included, from one dated snapshot, and `rurl (>= 3.0.1)` puts
-  that snapshot in late 2026 (2026-10-28), whose curl, which httr2 needs,
+  `Suggests` included, from one dated snapshot, and `rurl (>= 3.1.0)` puts
+  that snapshot in late 2026 (2026-10-28 or later), whose curl, which httr2 needs,
   wants libcurl >= 7.73; `rocker/r-ver:4.1.3` has focal's libcurl 7.68 and
   no headers, and the arm64 runner gets source packages only, so the
   template's job, which installs no system library, cannot build it. So
@@ -269,25 +269,33 @@ would inherit it.
   `floor-check` as `x-floor` on `.t2-job` (sitemapr's and ssrfr's shape): it
   apt-installs the libcurl and OpenSSL headers, takes the third-party
   packages from the former 2025-07-15 snapshot (httr2 1.2.0, curl 6.4.0,
-  which builds against libcurl 7.68), then punycoder, pslr, raddr and rurl
-  from current CRAN, as the former job took punycoder, pslr and rurl, with
-  rlang and vctrs, which raddr needs newer than the snapshot's, and testthat,
-  which the tests need at >= 3.3.0 (ROBO-obxdzade). It runs
-  `--as-cran` with `_R_CHECK_CRAN_INCOMING_=false` and the template's
-  guard (a `Status:` line in `00check.log`, exit status 0, no ERROR or
-  WARNING). A cold run of its script in `rocker/r-ver:4.1.3` (arm64)
-  passed on 2026-10-30 with rurl 3.1.0: 4 NOTEs, no WARNING. rurl 3.1.0
-  zero-pads IPv6 pieces under R < 4.2, which ssrfr's floor leg hit; that
-  run did not meet it. `robots_origin()` calls `rurl::safe_parse_url()`
-  without setting `url_standard`, so `test-robots_origin-r5.R`'s bracketed
-  IPv6 origins are not shown to reach that path (only `R/ssrf.R`'s WHATWG
-  second look passes `url_standard = "whatwg"`). If `x-floor` ever fails on
-  an IPv6 host, pin rurl to a fixed commit as ssrfr's `x-floor` does, until
-  CRAN serves the fix.
+  which builds against libcurl 7.68), then punycoder, pslr and raddr from
+  current CRAN, with rlang and vctrs, which raddr needs newer than the
+  snapshot's, and testthat, which the tests need at >= 3.3.0
+  (ROBO-obxdzade). It runs `--as-cran` with `_R_CHECK_CRAN_INCOMING_=false`
+  and the template's guard (a `Status:` line in `00check.log`, exit status
+  0, no ERROR or WARNING). A cold run of its script in `rocker/r-ver:4.1.3`
+  (arm64) passed on 2026-10-30 with rurl 3.1.0: 4 NOTEs, no WARNING.
+- **`x-floor` takes rurl from a pinned commit, not from CRAN (temporary).**
+  rurl 3.1.0, the CRAN release, zero-pads IPv6 pieces under R < 4.2, which
+  ssrfr's floor leg hit. The 2026-10-30 run above did not meet it, because
+  `robots_origin()` then parsed without `url_standard`. Since ROBO-bbnrfsky
+  every rurl parse in `R/` names its `url_standard`: `"whatwg"`, except
+  that `origin_reading_split()` also reads the raw authority with
+  `"rfc3986"` on purpose, to find a URL the two readings split. So
+  `test-robots_origin-r5.R`'s bracketed IPv6 origins reach the padding code.
+  rurl's main fixed it in c659973 ("serialize WHATWG IPv6 pieces without
+  zero padding on R 4.1"), so `x-floor` installs rurl from `RURL_SHA`
+  (36c88e5, a commit on that main holding c659973), fetched with curl's
+  retries, as ssrfr's `x-floor` does. The other CI legs and the local gate
+  run R >= 4.2 and keep CRAN's rurl. Once CRAN serves the fixed rurl, put
+  rurl back in `x-floor`'s CRAN list and drop `RURL_SHA`. No run of the
+  pinned job is recorded yet.
 - **rurl comes from CRAN, not a git tag.** The former CI installed rurl from
   its `v3.0.1` git tag (`RURL_GIT`, ROBO-hzcnolhe) in every job; the template
-  resolves `Imports: rurl (>= 3.0.1)` from Posit Package Manager like any
+  resolves `Imports: rurl (>= 3.1.0)` from Posit Package Manager like any
   dependency, so CI tests the rurl CRAN serves, as a user installs it.
+  `x-floor` alone pins a commit for now (above).
 - **No hand-started pipeline on a branch.** The former `workflow:` admitted
   a web pipeline on any ref, running the full gate there, with the deep-check
   and audit jobs offered as manual. The template admits a web pipeline only

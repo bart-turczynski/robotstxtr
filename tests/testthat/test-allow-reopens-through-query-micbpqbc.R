@@ -1,7 +1,7 @@
 # ROBO-micbpqbc: an Allow that opens with `*` or `/*` and then names a path
 # (`*/x/`) also matches inside a URL's query, so it can allow a URL with a
 # query (`/c?q=/x/`) while a Disallow blocks the URL without it (`/c`)
-# (`allow_reopens_through_query`, info). Every fixture is synthetic, and
+# (`allow_reopens_through_query`, warning). Every fixture is synthetic, and
 # every control and witness is cross-checked on the Google, Bing and Yandex
 # backends.
 
@@ -311,19 +311,28 @@ ar_note <- function(names) {
 ar_nul <- paste0(" This is Google's reading, which ends each line at its ",
                  "first NUL.")
 
+# The sentence a cut-only row adds (ROBO-vuippbam).
+ar_cut <- paste0(" Google and Bing cut a User-agent value at its first ",
+                 "character that a crawler name cannot hold, so they merge ",
+                 "these groups; readers that compare the whole value, such ",
+                 "as Yandex, do not.")
+
 ar_sitemap <- function(line = 3L, decider = 2L, control = "/my/",
                        value = "*/sitemap_output/") {
   ar_one(line, value, control, "/sitemap_output/", decider)
 }
 
-test_that("ROBO-micbpqbc: one info row on the group's User-agent line", {
+test_that("ROBO-micbpqbc: one warning row on the group's User-agent line", {
   x <- robots_validate_text(ar_body("global"))
   d <- x$diagnostics[x$diagnostics$code == ar_code, , drop = FALSE]
-  expect_identical(d$severity, "info")
+  # A warning, by the maintainer's decision for the whole code
+  # (ROBO-vuippbam).
+  expect_identical(d$severity, "warning")
   expect_identical(d$directive, "user-agent")
   expect_identical(d$raw_text, "User-agent: *")
   expect_identical(d$message, ar_sitemap())
-  expect_identical(x$documents$validation_status, "valid")
+  expect_identical(x$documents$validation_status, "warning")
+  expect_identical(x$documents$warning_count, 1L)
   # No security, error or indexing wording; "may" where the site decides.
   expect_false(grepl("secur|error|index|bypass|broken", d$message))
   expect_match(d$message, "You may not mean", fixed = TRUE)
@@ -488,17 +497,31 @@ test_that("ROBO-micbpqbc: every class on both merges must agree", {
     expect_false(ar_code %in% ar_codes(body), label = rule)
   }
   # Google's merge reads `Foo web` and `Foo blog` as one crawler; the
-  # whole-value merge keeps them apart.
+  # whole-value merge keeps them apart. Where they differ, Google's merge
+  # decides (ROBO-vuippbam): a pair it denies gets no row, whatever the
+  # whole-value merge says.
   fails <- paste0("User-agent: Foo web\nDisallow: /my/\nAllow: */s/\n\n",
                   "User-agent: Foo blog\nDisallow: /my/?q=\n")
   expect_true(ar_ok(fails, "uncut"))
   expect_false(ar_ok(fails, "key"))
   expect_false(ar_code %in% ar_codes(fails))
+  # Both merges hold: the plain row, with no cut-only sentence.
   both <- paste0("User-agent: Foo web\nDisallow: /my/\nAllow: */s/\n\n",
                  "User-agent: Foo blog\nDisallow: /b\n")
   expect_true(ar_ok(both, "uncut"))
   expect_true(ar_ok(both, "key"))
-  expect_true(ar_code %in% ar_codes(both))
+  d <- ar_diag(both)
+  expect_identical(d$message[d$code == ar_code],
+                   ar_one(3L, "*/s/", "/my/", "/s/", 2L))
+  # Google's merge alone holds, as only `Foo blog` blocks `/my/`: the
+  # cut-only row.
+  cut <- paste0("User-agent: Foo web\nAllow: */s/\n\n",
+                "User-agent: Foo blog\nDisallow: /my/\n")
+  expect_false(ar_ok(cut, "uncut"))
+  expect_true(ar_ok(cut, "key"))
+  d <- ar_diag(cut)
+  expect_identical(d$message[d$code == ar_code],
+                   ar_one(2L, "*/s/", "/my/", "/s/", 5L, ar_cut))
   # Both classes pass the first reading, but a longer Disallow only B has
   # decides B's control: the classes name no one deciding line, so the row
   # could name none, and the pair gets none. Another control that both
@@ -1264,7 +1287,8 @@ test_that("ROBO-micbpqbc: robots_validate_url() gives the same rows", {
   d <- x$diagnostics
   expect_identical(d$code, c(ar_star, ar_split, ar_code))
   expect_identical(d$message, ar_diag(ar_body("global"))$message)
-  expect_identical(x$documents$validation_status, "valid")
+  # The row is a warning (ROBO-vuippbam).
+  expect_identical(x$documents$validation_status, "warning")
 })
 
 # ROBO-hrlvneaw: shapes where the budget ran out long before the work did.
@@ -1456,15 +1480,222 @@ test_that("ROBO-hrlvneaw: a take costs no more on a list of many groups", {
 
 # The fuzz seed-21 shape (ROBO-olmrrlgo): the Allow's crawler `zzqbot*` is
 # `zzqbot` on Google's merge, whose `/my/` blocks `/my/` while the Allow
-# opens `/my/?q=/b/`. The pairs are gathered on the whole-value merge only,
-# so no row; whether one is due is ROBO-vuippbam's question.
+# opens `/my/?q=/b/`. The whole-value merge keeps the groups apart, so the
+# row holds on Google's merge alone and says so (ROBO-vuippbam).
 hr_seed21 <- paste0("User-agent: zzqbot*\nAllow: /*/b/\n\n",
                     "User-agent: zzqbot\nDisallow: /my/\n")
 
-test_that("ROBO-hrlvneaw: the seed-21 shape gives no row (ROBO-vuippbam)", {
-  expect_identical(nrow(allow_reopens_diagnostics(ar_groups(hr_seed21))), 0L)
-  expect_identical(nrow(allow_reopens_diagnostics(ar_groups(hr_seed21),
-                                                  budget = Inf)), 0L)
+test_that("ROBO-vuippbam: the seed-21 shape gives a cut-only row", {
+  row <- ar_one(2L, "/*/b/", "/my/", "/b/", 5L, ar_cut)
+  for (budget in list(NULL, Inf)) {
+    d <- allow_reopens_diagnostics(ar_groups(hr_seed21), budget = budget)
+    expect_identical(d$line, 1L)
+    expect_identical(d$message, row)
+  }
+  x <- robots_validate_text(hr_seed21)
+  d <- x$diagnostics[x$diagnostics$code == ar_code, , drop = FALSE]
+  expect_identical(d$severity, "warning")
+  expect_identical(d$raw_text, "User-agent: zzqbot*")
+  expect_identical(d$message, row)
+  groups <- ar_groups(hr_seed21)
+  at <- reopen_shape(groups$rules)
+  read <- function(key) {
+    witness_pair_reading(groups, at, groups$agents[[key]], "/my/",
+                         "/my/?q=/b/", "long")
+  }
+  # The whole-value merge reads `zzqbot*` alone, so `/my/` stays allowed;
+  # Google's reads it as `zzqbot`, whose line 5 blocks it.
+  expect_false(read("uncut")$ok)
+  expect_true(read("key")$ok)
+  expect_identical(read("key")$line, 5L)
+  expect_true(merge_differs(groups, groups$rules$group[at]))
+  # The Allow's list holds the Disallows of its classes on both merges.
+  lists <- reopen_lists(groups, at, reopen_controls(groups$rules))
+  expect_identical(lists$gather(1L)$n, 1L)
+  # The relaxation is the reopen check's alone: the shared reading still
+  # wants both merges.
+  shared <- witness_pair_readings(groups, at, "/my/", "/my/?q=/b/", "long",
+                                  share = TRUE, split = "cost")
+  expect_false(shared$ok)
+  expect_null(shared$whole)
+  cut <- reopen_read(groups, at, "/my/", "/my/?q=/b/", "long", NULL, Inf)
+  expect_true(cut$ok)
+  expect_identical(cut$line, 5L)
+  expect_false(cut$whole$ok)
+})
+
+test_that("ROBO-vuippbam: plain and cut-only Allows get rows apart", {
+  # `*/yyyyyy/` pairs first, in line order, with `zzqbot`'s `/bbbb/`, which
+  # only Google's merge joins to `zzqbot*`, then with its own group's
+  # `/a/`, which holds on both merges: a pair that holds on both wins, so
+  # it shares `*/x/`'s plain row, as without the cut value.
+  body <- paste0("User-agent: zzqbot\nDisallow: /bbbb/\n\n",
+                 "User-agent: zzqbot*\nDisallow: /a/\nAllow: */x/\n",
+                 "Allow: */yyyyyy/\n")
+  plain <- ar_one(6L, "*/x/", "/a/", "/x/", 5L, ar_same("7", one = TRUE))
+  x <- robots_validate_text(body)
+  d <- x$diagnostics[x$diagnostics$code == ar_code, , drop = FALSE]
+  expect_identical(d$line, 4L)
+  expect_identical(d$severity, "warning")
+  expect_identical(d$message, plain)
+  d <- ar_diag(sub("zzqbot*", "zzqbot", body, fixed = TRUE))
+  expect_identical(d$message[d$code == ar_code], plain)
+  # `*/zzzzzz/`'s own group blocks its witness by `/a/?q=/zzz`, so only
+  # `/bbbb/` reopens it, on Google's merge alone: one set of crawlers, two
+  # rows on one line, the plain one first, the sentence on the cut-only
+  # one alone.
+  body <- paste0(body, "Allow: */zzzzzz/\nDisallow: /a/?q=/zzz\n")
+  d <- ar_diag(body)
+  d <- d[d$code == ar_code, , drop = FALSE]
+  expect_identical(d$line, c(4L, 4L))
+  expect_identical(d$severity, c("warning", "warning"))
+  expect_identical(d$message, c(
+    plain, ar_one(8L, "*/zzzzzz/", "/bbbb/", "/zzzzzz/", 2L, ar_cut)
+  ))
+  expect_identical(allow_reopens_diagnostics(ar_groups(body))$message,
+                   d$message)
+})
+
+test_that("ROBO-vuippbam: Google's line names the row both merges hold", {
+  # Both merges reopen the witness, the whole-value merge through line 2,
+  # Google's through `Foo`'s longer `/my/*` on line 6: Google's merge
+  # decides, so the row names line 6, and it is plain.
+  body <- paste0("User-agent: Foo extra\nDisallow: /my/\nAllow: */sss/\n\n",
+                 "User-agent: Foo\nDisallow: /my/*\n")
+  d <- ar_diag(body)
+  d <- d[d$code == ar_code, , drop = FALSE]
+  expect_identical(d$line, 1L)
+  expect_identical(d$severity, "warning")
+  expect_identical(d$message, ar_one(3L, "*/sss/", "/my/", "/sss/", 6L))
+  # The whole-value merge's removal read reads its own line 2, where
+  # `/my/?` opens the witness; on Google's merge `/my/*$`, no control
+  # itself, decides the control, and `/my/?q=` blocks the witness again,
+  # so line 7 holds there alone, and the row is cut-only.
+  body <- paste0("User-agent: Foo extra\nDisallow: /my/\n",
+                 "Allow: */ssssss/\nAllow: /my/?\n\n",
+                 "User-agent: Foo\nDisallow: /my/*$\nDisallow: /my/?q=\n")
+  d <- ar_diag(body)
+  expect_identical(d$message[d$code == ar_code],
+                   ar_one(3L, "*/ssssss/", "/my/", "/ssssss/", 7L, ar_cut))
+})
+
+test_that("ROBO-vuippbam: either reading alone makes a pair cut-only", {
+  # Both merges pass the first reading by line 2, but with the shape-A
+  # Allows left out, the whole-value merge's `/my/?` opens the witness,
+  # which Google's merge blocks by `Foo`'s longer `/my/?q`: the removal
+  # read holds on Google's merge alone.
+  second <- paste0("User-agent: Foo extra\nDisallow: /my/\nAllow: */sss/\n",
+                   "Allow: /my/?\n\nUser-agent: Foo\nDisallow: /my/?q\n")
+  d <- ar_diag(second)
+  d <- d[d$code == ar_code, , drop = FALSE]
+  expect_identical(d$line, 1L)
+  expect_identical(d$message, ar_one(3L, "*/sss/", "/my/", "/sss/", 2L,
+                                     ar_cut))
+  # Google's merge cuts `360Spider` to no token, so only the whole-value
+  # merge reads the second group's `/my/?q=`, which blocks the witness: the
+  # first reading holds on Google's merge alone. With the shape-A Allows
+  # left out, `/my/?q=` blocks the witness as line 3 blocks the control,
+  # so the removal read holds on both.
+  first <- paste0("User-agent: Foo\nUser-agent: 360Spider\nDisallow: /my/\n",
+                  "Allow: */s/\n\nUser-agent: 360Spider\nDisallow: /my/?q=\n")
+  d <- ar_diag(first)
+  d <- d[d$code == ar_code, , drop = FALSE]
+  expect_identical(d$line, 1L)
+  expect_identical(d$message, paste0(
+    ar_one(4L, "*/s/", "/my/", "/s/", 3L, ar_cut),
+    ar_note("'Foo' and '360Spider'")
+  ))
+})
+
+test_that("ROBO-vuippbam: the check's rows go in line order", {
+  # The cut-only row's set comes first in the file, the plain row's later:
+  # the rows go by line, not plain rows first.
+  body <- paste0(hr_seed21, "\nUser-agent: Other\nDisallow: /c/\n",
+                 "Allow: */d/\n")
+  d <- allow_reopens_diagnostics(ar_groups(body))
+  expect_identical(d$line, c(1L, 7L))
+  expect_identical(d$message, c(
+    ar_one(2L, "/*/b/", "/my/", "/b/", 5L, ar_cut),
+    ar_one(9L, "*/d/", "/c/", "/d/", 8L)
+  ))
+})
+
+test_that("ROBO-vuippbam: the first cut-only pair in line order is named", {
+  # `/bbbb/` and `/cccc/` both reopen `*/yyyyyy/` on Google's merge alone,
+  # and no pair holds on both: the row names the earlier, line 2, whether
+  # the pairs come in rounds of their own or all in one.
+  body <- paste0("User-agent: zzqbot\nDisallow: /bbbb/\nDisallow: /cccc/\n\n",
+                 "User-agent: zzqbot*\nAllow: */yyyyyy/\n")
+  row <- ar_one(6L, "*/yyyyyy/", "/bbbb/", "/yyyyyy/", 2L, ar_cut)
+  for (chunk in c(1, Inf)) {
+    d <- allow_reopens_diagnostics(ar_groups(body), chunk = chunk)
+    expect_identical(d$line, 5L, label = chunk)
+    expect_identical(d$message, row, label = chunk)
+  }
+})
+
+test_that("ROBO-vuippbam: a cut-only pair the budget left open gets no row", {
+  # `*/yyyyyy/` holds on Google's merge alone with `/bbbb/`, and on both
+  # with `/a/` on line 18, past six pairs that fail. A budget that stops
+  # the list before `/a/` leaves the Allow open: the stop row says so, and
+  # no cut-only row stands for the plain one the budget did not reach.
+  body <- paste0("User-agent: zzqbot\nDisallow: /bbbb/\n\n",
+                 "User-agent: zzqbot*\nAllow: */yyyyyy/\n",
+                 paste0("Disallow: /p", 1:6, "/\nAllow: /p", 1:6, "/?\n",
+                        collapse = ""),
+                 "Disallow: /a/\n")
+  groups <- ar_groups(body)
+  plain <- ar_one(5L, "*/yyyyyy/", "/a/", "/yyyyyy/", 18L)
+  d <- allow_reopens_diagnostics(groups)
+  expect_identical(d$line, 4L)
+  expect_identical(d$message, plain)
+  expect_null(attr(d, "stopped"))
+  stopped <- 0L
+  for (budget in 1:150) {
+    d <- allow_reopens_diagnostics(groups, budget = budget)
+    if (nrow(d) == 0L) {
+      stopped <- stopped + 1L
+      expect_identical(attr(d, "stopped"), ar_stopped(1L, 0L, "*/yyyyyy/"),
+                       label = budget)
+    } else {
+      expect_identical(d$message, plain, label = budget)
+    }
+  }
+  # The budgets up to 37 stop before `/bbbb/` is read, those to 108 after.
+  expect_gt(stopped, 100L)
+})
+
+test_that("ROBO-vuippbam: a pair counts as read once both its reads are", {
+  # Both merges hold the pair, the whole-value merge through line 2 and
+  # Google's through line 6, so the removal read reads line 2 as one more
+  # candidate. At every budget, a pair the readings call done has the
+  # verdict it has with no budget: one whose extra candidate went unread is
+  # not done, rather than cut-only.
+  body <- paste0("User-agent: Foo extra\nDisallow: /my/\nAllow: */sss/\n\n",
+                 "User-agent: Foo\nDisallow: /my/*\n")
+  groups <- slash_groups(ar_groups(body))
+  shape <- reopen_shape(groups$rules)
+  pairs <- list(allow = 1L, at = 2L, control = "/my/", idx = 1L)
+  read <- function(budget) {
+    reopen_reads(groups, shape, shape, pairs, NULL, budget, first = Inf,
+                 prune = reopen_prunes(groups))
+  }
+  full <- read(Inf)
+  expect_true(full$done)
+  expect_true(full$ok)
+  expect_false(full$cut)
+  expect_identical(full$line, 6L)
+  verdict <- c("ok", "line", "cut")
+  done <- 0L
+  for (budget in 1:60) {
+    got <- read(budget)
+    if (got$done) {
+      done <- done + 1L
+      expect_identical(got[verdict], full[verdict], label = budget)
+    }
+  }
+  expect_gt(done, 0L)
+  expect_lt(done, 60L)
 })
 
 # Google's matcher on `body` for `token`: each path's decision and line.
@@ -1496,12 +1727,16 @@ hr_merges <- function(body, groups, group) {
             token = token(name[match(own$uncut, whole)])))
 }
 
-# The rows of `body` that Google's matcher does not back, on either merge:
-# for each crawler, the row's Allow decides the witness, which comes out
-# allowed, the row's Disallow line decides the control, which comes out
-# disallowed, and with every shape-A Allow left out (a comment in its
-# place, so the lines stay put), that line decides the control and the
-# witness comes out disallowed.
+# The rows of `body` that Google's matcher does not back: for each crawler,
+# the row's Allow decides the witness, which comes out allowed, the row's
+# Disallow line decides the control, which comes out disallowed, and with
+# every shape-A Allow left out (a comment in its place, so the lines stay
+# put), that line decides the control and the witness comes out
+# disallowed. Google's merge must hold so. On the whole-value rewrite,
+# the Disallow line may be another, one line for every crawler, as the
+# row names Google's (ROBO-vuippbam): a plain row must hold so there too,
+# and a cut-only row fail, as its sentence says. `cut` counts the
+# cut-only rows.
 hr_false_rows <- function(body) {
   groups <- ar_groups(body)
   found <- allow_reopens_diagnostics(groups)
@@ -1513,6 +1748,7 @@ hr_false_rows <- function(body) {
                     "'([^']*)'\\. The Disallow on line ([0-9]+) blocks ",
                     "'([^']*)'\\.")
   bad <- 0L
+  cut <- 0L
   for (message in found$message) {
     part <- regmatches(message, regexec(pattern, message))[[1L]]
     allow <- as.integer(part[[2L]])
@@ -1521,19 +1757,28 @@ hr_false_rows <- function(body) {
     group <- rules$group[match(allow, rules$line)]
     with <- hr_merges(body, groups, group)
     without <- hr_merges(removed, groups, group)
+    cut_only <- grepl(ar_cut, message, fixed = TRUE)
+    cut <- cut + cut_only
     for (m in seq_along(with)) {
-      for (token in with[[m]]$token) {
+      line <- vapply(with[[m]]$token, function(token) {
         on <- hr_google(with[[m]]$body, paths, token)
         off <- hr_google(without[[m]]$body, paths, token)
-        ok <- identical(on$url_decision, c("disallow", "allow")) &&
-          identical(on$matched_line, c(decider, allow)) &&
+        at <- on$matched_line[[1L]]
+        held <- identical(on$url_decision, c("disallow", "allow")) &&
+          identical(on$matched_line[[2L]], allow) &&
           identical(off$url_decision, c("disallow", "disallow")) &&
-          identical(off$matched_line[[1L]], decider)
-        if (!ok) bad <- bad + 1L
+          identical(off$matched_line[[1L]], at)
+        if (held) at else NA_integer_
+      }, 0L)
+      if (m == 1L) {
+        bad <- bad + sum(is.na(line) | line != decider)
+      } else {
+        whole <- !anyNA(line) && length(unique(line)) == 1L
+        bad <- bad + (whole == cut_only)
       }
     }
   }
-  list(rows = nrow(found), bad = bad)
+  list(rows = nrow(found), bad = bad, cut = cut)
 }
 
 test_that("ROBO-hrlvneaw: seeded files give no row Google's matcher denies", {
@@ -1561,6 +1806,7 @@ test_that("ROBO-hrlvneaw: seeded files give no row Google's matcher denies", {
   }, "")
   pruned <- 0L
   rows <- 0L
+  cut <- 0L
   bad <- 0L
   for (i in seq_along(bodies)) {
     groups <- ar_groups(bodies[[i]])
@@ -1576,11 +1822,14 @@ test_that("ROBO-hrlvneaw: seeded files give no row Google's matcher denies", {
       })
     }
     rows <- rows + nrow(full)
+    cut <- cut + sum(grepl(ar_cut, full$message, fixed = TRUE))
     if (i <= 20L) {
       bad <- bad + hr_false_rows(bodies[[i]])$bad
     }
   }
   expect_gt(pruned, 40L)
   expect_gt(rows, 20L)
+  # Cut-only rows among them (ROBO-vuippbam), which the oracle reads too.
+  expect_gt(cut, 0L)
   expect_identical(bad, 0L)
 })

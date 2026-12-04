@@ -442,7 +442,8 @@ validation_unsupported <- c(
 #'   \code{empty_sitemap_value} \tab warning \tab
 #'     A Sitemap line with an empty value. \cr
 #'   \code{invalid_sitemap_url} \tab warning \tab
-#'     A Sitemap value that is not a valid absolute URL. \cr
+#'     A Sitemap value that is not a valid absolute URL, or holds a space,
+#'     tab or control byte. \cr
 #'   \code{unsupported_sitemap_scheme} \tab warning \tab
 #'     A Sitemap scheme other than \code{http}, \code{https} or \code{ftp}. \cr
 #'   \code{sitemap_internal_host} \tab warning \tab
@@ -651,7 +652,7 @@ validation_unsupported <- c(
 #'     of work, as for \code{rule_slash_split}, candidates get no row and
 #'     \code{rule_check_stopped} says so. Not reported for a body cut at
 #'     \code{max_bytes}. \cr
-#'   \code{allow_reopens_through_query} \tab info \tab
+#'   \code{allow_reopens_through_query} \tab warning \tab
 #'     An Allow that opens with \code{*} or \code{/*} and then names a path
 #'     (\code{*/x/}) also matches inside a query, so it allows
 #'     \code{/c?q=/x/} while a Disallow blocks \code{/c}. Reported only when
@@ -660,7 +661,11 @@ validation_unsupported <- c(
 #'     under every rule the crawlers have. One row per group of crawlers, on
 #'     its first User-agent line: the first Allow with the URL it allows and
 #'     the Disallow that blocks the path, then the lines of the other
-#'     Allows, four at most, then a count.
+#'     Allows, four at most, then a count. Where this holds only because
+#'     Google and Bing cut a User-agent value such as \code{bot*} to its
+#'     token and so merge its group with another, the Allows get a row of
+#'     their own that says so. A warning, as it reopens access the file
+#'     tried to close, whatever its frequency.
 #'     Past a fixed amount of work, as for \code{rule_slash_split}, Allows
 #'     get no row and \code{rule_check_stopped} says so. Not reported for a
 #'     body cut at \code{max_bytes}. \cr
@@ -1346,18 +1351,28 @@ validation_unsupported <- c(
 #' `*` written `x`, and the query URL is that path, `?q=` and the path the
 #' Allow names, its inner `*` written `x`. A value with a dot segment, a `%`
 #' that starts no escape or a byte no URL carries is left out, as for
-#' `rule_end_anchor_query`. Google's matcher makes the decisions over every
-#' rule of the crawler's merged groups: the Allow must decide the query URL
-#' while the path stays disallowed, every crawler the group names agreeing
-#' on the line that blocks the path, on the whole-value merge and on
-#' Google's merge; read again with every Allow of this shape left out, that
-#' line must block the query URL too, so an Allow of another shape that
-#' opens it (`Allow: /c?`) silences the row. The row names that line, which
-#' may be another Disallow (`/c$`). The pairs of each Allow are read in
-#' line order up to the first that gives a row, within a fixed amount of
-#' work; an Allow shorter than a Disallow cannot win over it. The
-#' package's Yandex matcher gives a tie of pattern lengths to the
-#' Disallow, where Google gives it to the Allow. An Allow such as
+#' `rule_end_anchor_query`. Google's merge decides: Google's matcher, over
+#' every rule of the crawler's groups as Google merges them (a cut
+#' User-agent value read by its token), must find the Allow deciding the
+#' query URL while the path stays disallowed, every crawler the group names
+#' agreeing on the line that blocks the path; read again with every Allow
+#' of this shape left out, that line must block the query URL too, so an
+#' Allow of another shape that opens it (`Allow: /c?`) silences the row.
+#' The row names that line, which may be another Disallow (`/c$`). The
+#' Disallows of the whole-value merge pair with the Allow too. A pair that
+#' also holds on the whole-value merge, through that line or another, gets
+#' the plain row; one that holds on Google's merge alone
+#' (`User-agent: zzqbot*` with an Allow, a `User-agent: zzqbot` group with
+#' the Disallow) gets a row of its own, which says that Google and Bing
+#' merge these groups and readers that compare the whole value, such as
+#' Yandex, do not; one that holds on the whole-value merge alone gets no
+#' row. The code is a warning because the maintainer decided so
+#' (ROBO-vuippbam), not by the measured frequency of its shape. The pairs
+#' of each Allow are read in line order up to the first that holds on both
+#' merges, or else the first that holds on Google's, within a fixed amount
+#' of work; an Allow shorter than a Disallow cannot win over it. The
+#' package's Yandex matcher gives a tie of pattern lengths to the Disallow,
+#' where Google gives it to the Allow. An Allow such as
 #' `*/x?p=` can also get `rule_query_parameter_position`; both rows stand. A
 #' body cut at `max_bytes` is not checked, and a
 #' `User-agent: __usage_ai-training` group gets no row.
@@ -2900,7 +2915,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
                                        budget = budget)
     if (nrow(found) > 0L) {
       add_chunk(
-        found$line, "info", "allow_reopens_through_query", found$directive,
+        found$line, "warning", "allow_reopens_through_query", found$directive,
         vapply(raw_lines[found$line], render_validation_line, "",
                USE.NAMES = FALSE),
         paste0(found$message, nul_reading)
@@ -7974,17 +7989,21 @@ slash_split_diagnostics <- function(groups, written = NULL, budget = NULL) {
 # `checked` the leading candidates every reading read, and `spent` the work
 # done. `differ` and `group` as witness_pair_reading() takes them. With
 # `share`, Google's merge rereads only where it differs
-# (witness_pair_shared(), the budget split as `split`).
+# (witness_pair_shared(), the budget split as `split`); with `by_google`
+# too (the reopen check's only), `ok` and `line` there are Google's
+# reading's, and the result gains `whole`, the whole-value reading's
+# list(ok, line).
 witness_pair_readings <- function(groups, at, short, long, decides,
                                   written = NULL, budget = Inf,
                                   differ = TRUE, group = NULL,
-                                  share = FALSE, split = "count") {
+                                  share = FALSE, split = "count",
+                                  by_google = FALSE) {
   agents <- groups$agents
   keys <- list(agents$uncut)
   if (!all(agents$uncut == agents$key)) {
     if (share) {
       return(witness_pair_shared(groups, at, short, long, decides, written,
-                                 budget, differ, group, split))
+                                 budget, differ, group, split, by_google))
     }
     keys <- c(keys, list(agents$key))
   }
@@ -8017,9 +8036,15 @@ witness_pair_readings <- function(groups, at, short, long, decides,
 # `budget` its candidates make of all the candidates both read (`split`
 # "count"), or its planned work of both merges' (`split` "cost",
 # slash_read_plan(); the reopen check's, ROBO-hrlvneaw), and Google's
-# what it leaves, so neither merge starves the other.
+# what it leaves, so neither merge starves the other. Where the merges
+# differ, a candidate holds when both readings hold, and its line is the
+# one both name. With `by_google` (the reopen check's only, ROBO-vuippbam),
+# Google's merge decides: there `ok` and `line` are Google's reading's,
+# whatever the whole-value reading says, and the result gains `whole`, the
+# whole-value reading's list(ok, line) for every candidate.
 witness_pair_shared <- function(groups, at, short, long, decides, written,
-                                budget, differ, group, split = "count") {
+                                budget, differ, group, split = "count",
+                                by_google = FALSE) {
   if (is.null(group)) {
     group <- groups$rules$group[at]
   }
@@ -8036,6 +8061,9 @@ witness_pair_shared <- function(groups, at, short, long, decides, written,
                                 decides, written, share, differ, group)
   out <- list(line = whole$line, ok = whole$ok, checked = whole$read,
               spent = whole$spent)
+  if (by_google) {
+    out$whole <- list(ok = whole$ok, line = whole$line)
+  }
   redo <- redo[redo <= whole$read]
   if (length(redo) == 0L) {
     return(out)
@@ -8044,10 +8072,16 @@ witness_pair_shared <- function(groups, at, short, long, decides, written,
                                  short[redo], long[redo], decides, written,
                                  budget - whole$spent, differ, group[redo])
   out$spent <- out$spent + google$spent
-  out$ok[redo] <- out$ok[redo] & google$ok
-  line <- out$line[redo]
-  line[is.na(google$line) | is.na(line) | line != google$line] <- NA_integer_
-  out$line[redo] <- line
+  if (by_google) {
+    out$ok[redo] <- google$ok
+    out$line[redo] <- google$line
+  } else {
+    out$ok[redo] <- out$ok[redo] & google$ok
+    line <- out$line[redo]
+    line[is.na(google$line) | is.na(line) | line != google$line] <-
+      NA_integer_
+    out$line[redo] <- line
+  }
   if (google$read < length(redo)) {
     out$checked <- min(out$checked, redo[[google$read + 1L]] - 1L)
   }
@@ -9423,18 +9457,25 @@ query_valueless_stop_intro <- function(stop) {
 # (reopen_shape(), url_safe_path() on its literal), the Disallow a control
 # (reopen_controls()) the same crawlers have. The control is the Disallow
 # as a path, and the witness the control, `?q=` and the Allow's literal
-# (reopen_literal()). A pair is reported when, for every crawler class the
-# Allow's group names, merged on the whole User-agent value and on Google's
-# token, the Allow decides the witness, which so comes out allowed, the
-# control is disallowed and every class names the same line deciding it,
-# and, with every shape-A Allow left out, that line decides the control
-# and the witness comes out disallowed too (reopen_reads()). The row names
-# that line, which may be another Disallow than the pair's (`/c$`). The
+# (reopen_literal()). Google's merge decides (ROBO-vuippbam): a pair is
+# reported when, for every crawler class the Allow's group names on
+# Google's merge (a cut User-agent value read by its token), the Allow
+# decides the witness, which so comes out allowed, the control is
+# disallowed and every class names the same line deciding it, and, with
+# every shape-A Allow left out, that line decides the control and the
+# witness comes out disallowed too (reopen_reads()). The row names that
+# line, which may be another Disallow than the pair's (`/c$`). A pair that
+# holds so on the whole-value merge too, through any one line, is plain;
+# one that holds on Google's merge alone is cut-only, and gets a row of its
+# own (reopen_rows()). The
 # decisions are Google's matcher's, read by witness_pair_readings() within
 # `budget` (slash_budget() on the Allows). Each Allow's pairs are read in
-# Disallow line order and only up to the first that proves
-# (reopen_rounds()), so an Allow whose first pair proves costs one pair
-# however many Disallows its crawlers have. An Allow counts as checked once
+# Disallow line order and only up to the first that proves on both merges
+# (reopen_rounds()), so an Allow whose first pair proves so costs one pair
+# however many Disallows its crawlers have; a cut-only proof is kept and
+# the reading goes on, so an Allow whose pairs prove only cut-only reads
+# its whole list, within the same budget, and is reported cut-only only
+# once the list is read through. An Allow counts as checked once
 # each pair up to its first reported one finished, in line order up to the
 # first unfinished Allow; that one and every later one get no row, and the
 # stop counts say so. One row per set of crawler classes, on the first
@@ -9470,7 +9511,7 @@ allow_reopens_diagnostics <- function(groups, written = NULL, budget = NULL,
   checked <- match(FALSE, finished, nomatch = length(allows) + 1L) - 1L
   hit <- which(state$status == "hit" & seq_along(allows) <= checked)
   out <- reopen_rows(groups, allows[hit], state$control[hit],
-                     state$line[hit])
+                     state$line[hit], state$cut[hit])
   attr(out, "stopped") <- slash_stop(rules, allows, checked)
   out
 }
@@ -9492,10 +9533,10 @@ reopen_prunes <- function(groups) {
 }
 
 # The Disallows each Allow may pair with, gathered lazily: `key`, per
-# Allow, its set of crawler classes on the whole-value merge
-# (reopen_near()), `gather(i)`, the Disallows the classes of Allow `i`
-# hold, in line order, and the sizes the length filter compares. A pair's
-# Disallow shares a crawler class with its Allow on the whole-value merge:
+# Allow, its set of crawler classes on both merges (reopen_near()),
+# `gather(i)`, the Disallows the classes of Allow `i` hold, in line order,
+# and the sizes the length filter compares. A pair's Disallow shares a
+# crawler class with its Allow on the whole-value merge or on Google's:
 # the row speaks for those crawlers, and a control from another crawler's
 # Disallow would say nothing about theirs. A group's rules are contiguous,
 # so its controls are one run of `controls`, and a list is held as the
@@ -9577,26 +9618,32 @@ reopen_take <- function(lists, i, pos, cursor, want, limit = Inf) {
 # 2^(r - 1) more pairs of each Allow still pending (reopen_take()), in
 # Allow order, and reads them (reopen_reads()). Each round has what is left
 # of `budget`: half for the lists, the takes and the first reading, the
-# rest for the removal read. An Allow's first proving pair ends it
-# ("hit"), as does a list read through with none ("none"; the next
-# round's take finds it so, at no cost). A pair the
+# rest for the removal read. An Allow's first pair that holds on both
+# merges ends it ("hit"), as does a list read through with none ("none";
+# the next round's take finds it so, at no cost). A pair that holds on
+# Google's merge alone (reopen_reads()' `cut`) is kept, the first in line
+# order, and the reading goes on: the Allow ends on it, cut-only, only
+# when its list is read through with no pair holding on both; one the
+# budget stops first is "open", as any other (ROBO-vuippbam). A pair the
 # round's share could not take or read is taken again in the next round,
 # with what the round left; a round that moves no Allow on and gathers no
 # list ends the reading, and the Allows still pending are "open". The
 # chunks double, and a round that runs out of its share leaves at most
 # half of what it had, so the rounds number at most about log2 of the
 # longest list plus log2 of `budget`. `prune` as reopen_reads() takes it.
-# Returns, per Allow, `status` and, for a hit, its pair's `control` and
-# `line`, the line deciding the control.
+# Returns, per Allow, `status` and, for a hit, its pair's `control`,
+# `line`, the line deciding the control, and `cut`, whether the pair holds
+# on Google's merge alone.
 reopen_rounds <- function(groups, shape, allows, lists, written, budget,
                           chunk = 1, prune = FALSE) {
   n <- length(allows)
   status <- rep("pending", n)
   control <- rep(NA_character_, n)
   line <- rep(NA_integer_, n)
+  cut <- logical(n)
   if (length(lists$d) == 0L) {
     status[] <- "none"
-    return(list(status = status, control = control, line = line))
+    return(list(status = status, control = control, line = line, cut = cut))
   }
   cursor <- integer(n)
   held <- list(lists = list(), paid = logical())
@@ -9618,16 +9665,28 @@ reopen_rounds <- function(groups, shape, allows, lists, written, budget,
                          left - take$spent, left / 2 - take$spent, prune)
     spent <- spent + take$spent + read$spent
     # Per Allow of the round, its first pair that did not finish or
-    # proved: a proof ends it, and an unfinished pair is taken again.
-    stops <- which(!read$done | read$ok)
+    # proved on both merges: a proof ends it, and an unfinished pair is
+    # taken again. The first cut-only proof is kept, if the Allow has none
+    # yet; the pairs of an Allow are one run, in list order. One past an
+    # unfinished pair needs no care: the read that stopped there spent
+    # what the later rounds would need to finish it, so that Allow ends
+    # open, and an open Allow's kept pair is never reported.
+    stops <- which(!read$done | (read$ok & !read$cut))
     owners <- unique(pairs$allow)
     first <- stops[match(owners, pairs$allow[stops])]
+    spare <- which(read$done & read$ok & read$cut)
+    spare <- spare[!duplicated(pairs$allow[spare]) &
+                     is.na(line[pairs$allow[spare]])]
+    control[pairs$allow[spare]] <- pairs$control[spare]
+    line[pairs$allow[spare]] <- read$line[spare]
+    cut[pairs$allow[spare]] <- TRUE
     found <- !is.na(first)
     proved <- found & read$ok[first]
     hit <- owners[proved]
     status[hit] <- "hit"
     control[hit] <- pairs$control[first[proved]]
     line[hit] <- read$line[first[proved]]
+    cut[hit] <- FALSE
     again <- found & !proved
     cursor[owners[again]] <- pairs$idx[first[again]] - 1L
     if (identical(list(status, cursor, names(held$lists)), was)) {
@@ -9636,7 +9695,10 @@ reopen_rounds <- function(groups, shape, allows, lists, written, budget,
     }
     want <- want * 2
   }
-  list(status = status, control = control, line = line)
+  # A kept cut-only pair is reported only where the list was read through:
+  # an "open" Allow may hold a plain pair past the budget, and stays open.
+  status[status == "none" & !is.na(line)] <- "hit"
+  list(status = status, control = control, line = line, cut = cut)
 }
 
 # One round's takes for the pending Allows `pending`, in order, within
@@ -9729,14 +9791,24 @@ reopen_controls <- function(rules) {
   list(at = at[safe], control = control[safe])
 }
 
-# The crawler classes of the groups `wanted` on the whole-value merge
-# (validation_token_expander()), as functions of group ids: `key`, one
+# The crawler classes of the groups `wanted` on the whole-value merge and,
+# where some value is cut, on Google's merge too (validation_token_expander(),
+# each merge's classes named apart), as functions of group ids: `key`, one
 # string per set of classes, and `groups`, for one group, every group
-# sharing a class with it, itself included. The work comes from the
+# sharing a class with it on either merge, itself included: a Disallow only
+# Google's merge joins to the Allow's crawlers (`zzqbot` for `zzqbot*`)
+# gives a cut-only row (ROBO-vuippbam). The work comes from the
 # (group, class) pairs, which grow with the User-agent lines.
 reopen_near <- function(groups, wanted) {
   wanted <- unique(wanted)
-  pairs <- validation_token_expander(groups, groups$agents$uncut)(wanted)
+  agents <- groups$agents
+  pairs <- validation_token_expander(groups, agents$uncut)(wanted)
+  pairs$class <- sprintf("u%s", pairs$class)
+  if (any(agents$uncut != agents$key)) {
+    google <- validation_token_expander(groups, agents$key)(wanted)
+    pairs <- list(owner = c(pairs$owner, google$owner),
+                  class = c(pairs$class, sprintf("g%s", google$class)))
+  }
   by_class <- split(wanted[pairs$owner], pairs$class)
   classes <- split(pairs$class, factor(pairs$owner, seq_along(wanted)))
   key <- vapply(classes, function(x) paste(sort(x), collapse = " "), "",
@@ -9762,9 +9834,16 @@ reopen_near <- function(groups, wanted) {
 # own group, which can name crawlers the Allow never covers): without such
 # Allows, the witness would be blocked. An
 # Allow of another shape that also opens the witness (`Allow: /c?`) fails
-# it. Returns list(done, ok, line) per pair, with `spent`: `done` whether
+# it. Where the merges differ, Google's merge decides both readings, and
+# the line is Google's (reopen_read()). A pair is plain when the
+# whole-value merge holds too: its first reading names a line deciding
+# the control, perhaps another, and its removal read of that line holds;
+# where it is another line, the removal read reads it afterwards, on the
+# whole-value merge alone, with what is left of `budget`.
+# Returns list(done, ok, line, cut) per pair, with `spent`: `done` whether
 # its readings finished, `ok` whether it passed both, `line` the line
-# deciding its control.
+# deciding its control, `cut` whether it holds on Google's merge alone
+# (ROBO-vuippbam).
 reopen_reads <- function(groups, shape, allows, pairs, written, budget,
                          first = budget / 2, prune = FALSE) {
   rules <- groups$rules
@@ -9772,7 +9851,7 @@ reopen_reads <- function(groups, shape, allows, pairs, written, budget,
   n <- length(at)
   witness <- paste0(pairs$control, "?q=", reopen_literal(rules$value[at]))
   out <- list(done = rep(TRUE, n), ok = logical(n),
-              line = rep(NA_integer_, n), spent = 0)
+              line = rep(NA_integer_, n), cut = logical(n), spent = 0)
   if (n == 0L) {
     return(out)
   }
@@ -9786,6 +9865,9 @@ reopen_reads <- function(groups, shape, allows, pairs, written, budget,
   if (length(k) == 0L) {
     return(out)
   }
+  whole <- first$whole$line[k]
+  plain <- !is.na(whole)
+  extra <- which(plain & whole != first$line[k])
   removed <- groups
   removed$rules$empty[shape] <- TRUE
   second <- reopen_read(
@@ -9793,10 +9875,27 @@ reopen_reads <- function(groups, shape, allows, pairs, written, budget,
     "short", written, budget - first$spent, differ = FALSE,
     group = rules$group[at[k]], prune = prune
   )
-  read <- seq_along(k) <= second$checked
-  out$done[k] <- read
-  out$ok[k] <- read & second$ok
   out$spent <- out$spent + second$spent
+  done <- seq_along(k) <= second$checked
+  held <- second$whole$ok
+  if (length(extra) > 0L) {
+    # Only the whole-value verdict of these is used: read them on that
+    # merge alone, Google's key set to the whole value.
+    whole_only <- removed
+    whole_only$agents$key <- whole_only$agents$uncut
+    j <- k[extra]
+    third <- reopen_read(
+      whole_only, match(whole[extra], rules$line), pairs$control[j],
+      witness[j], "short", written, budget - out$spent, differ = FALSE,
+      group = rules$group[at[j]], prune = prune
+    )
+    out$spent <- out$spent + third$spent
+    done[extra] <- done[extra] & seq_along(extra) <= third$checked
+    held[extra] <- third$ok
+  }
+  out$done[k] <- done
+  out$ok[k] <- done & second$ok
+  out$cut[k] <- !(plain & held)
   out
 }
 
@@ -9804,15 +9903,23 @@ reopen_reads <- function(groups, shape, allows, pairs, written, budget,
 # when `prune`, the rules no path in `long` can match left out first
 # (reopen_prune()), and, where the merges differ, Google's merge rereading
 # only where it differs, the budget split by the planned cost of each
-# merge (witness_pair_shared()).
+# merge (witness_pair_shared()). Google's merge decides: the check reads a
+# cut User-agent value by Google's token (ROBO-vuippbam), and `whole`
+# holds the whole-value reading's list(ok, line), which is the reading
+# itself where the merges agree.
 reopen_read <- function(groups, at, short, long, decides, written, budget,
                         differ = TRUE, group = NULL, prune = FALSE) {
   if (prune) {
     keep <- if (is.null(group)) groups$rules$group[at] else group
     groups <- reopen_prune(groups, at, long, keep)
   }
-  witness_pair_readings(groups, at, short, long, decides, written, budget,
-                        differ, group, share = TRUE, split = "cost")
+  out <- witness_pair_readings(groups, at, short, long, decides, written,
+                               budget, differ, group, share = TRUE,
+                               split = "cost", by_google = TRUE)
+  if (is.null(out$whole)) {
+    out$whole <- list(ok = out$ok, line = out$line)
+  }
+  out
 }
 
 # `groups` for a reading of the candidates `at` (indexes of its rules) on
@@ -9862,24 +9969,49 @@ reopen_runs_held <- function(x, paths, prefix) {
 
 # The rows for the reported Allows `at`, each with its pair's `control` and
 # `decider`, the line deciding it: one per set of crawler classes
-# (slash_open_rows()), naming four more Allows at most.
-reopen_rows <- function(groups, at, control, decider) {
+# (slash_open_rows()), naming four more Allows at most. The Allows whose
+# pair holds on Google's merge alone (`cut`) get rows of their own, whose
+# text says so (reopen_cut_text()), so that sentence never lands on an
+# Allow that holds on both merges (ROBO-vuippbam). The rows go in line
+# order, and where a set's plain and cut-only rows share a line, the plain
+# one first, as order() keeps ties in place.
+reopen_rows <- function(groups, at, control, decider,
+                        cut = logical(length(at))) {
   line <- groups$rules$line[at]
-  message <- function(value, lines, cap) {
-    k <- match(lines[[1L]], line)
-    reopen_message(value[[1L]], lines, cap, control[k], decider[k])
+  rows <- function(k, extra) {
+    message <- function(value, lines, cap) {
+      j <- match(lines[[1L]], line)
+      reopen_message(value[[1L]], lines, cap, control[j], decider[j], extra)
+    }
+    slash_open_rows(groups, at[k], cap = 4L, message = message)
   }
-  slash_open_rows(groups, at, cap = 4L, message = message)
+  plain <- rows(which(!cut), "")
+  only <- rows(which(cut), reopen_cut_text())
+  out <- rbind(plain, only)
+  out <- out[order(out$line), , drop = FALSE]
+  rownames(out) <- NULL
+  out
+}
+
+# The sentence a cut-only row adds: the pair holds where the User-agent
+# value is cut to its token, not where it is compared whole. Google and
+# Bing cut it (ROBO-vuippbam; robotstxt-cpp-bing DECISIONS 2026-11-16);
+# Yandex compares the whole value (YDX-uawkbqtk).
+reopen_cut_text <- function() {
+  paste0(" Google and Bing cut a User-agent value at its first character ",
+         "that a crawler name cannot hold, so they merge these groups; ",
+         "readers that compare the whole value, such as Yandex, do not.")
 }
 
 # One row's text, in short sentences: the Allow `value` on `line[1]`, its
 # control and the line `decider` deciding the control, then the lines of
-# the row's other Allows, `cap` at most, then a count. The witness shows as
+# the row's other Allows, `cap` at most, then a count, then `extra` (a
+# cut-only row's sentence). The witness shows as
 # the control, `?q=` and the Allow's literal, each elided past 40 bytes
 # (query_parameter_cap()), so the text is bounded whatever the file holds.
 # A value is printable ASCII (url_safe_path() leaves out control bytes, and
 # the canonical value escapes the rest), so it shows as is.
-reopen_message <- function(value, line, cap, control, decider) {
+reopen_message <- function(value, line, cap, control, decider, extra = "") {
   control <- query_parameter_cap(control, 40L)
   witness <- paste0(control, "?q=",
                     query_parameter_cap(reopen_literal(value), 40L))
@@ -9888,7 +10020,7 @@ reopen_message <- function(value, line, cap, control, decider) {
     "blocks '%s'. The '*' at the start of the Allow also matches text in ",
     "the query."
   ), line[[1L]], query_parameter_cap(value, 40L), witness, decider, control),
-  reopen_same_text(line[-1L], cap),
+  reopen_same_text(line[-1L], cap), extra,
   " You may not mean to allow URLs like this.")
 }
 
@@ -11261,6 +11393,15 @@ rule_value_diagnostics <- function(value, written = charToRaw(value)) {
 # end a line; DEL (0x7F) is allowed by the RFC's %x24-7F range.
 validation_control_bytes <- as.raw(c(0x01:0x08, 0x0e:0x1f))
 
+# The bytes no URL in a value may hold: those control bytes, space, tab, VT,
+# FF and DEL. A full-URL rule value holding one is no URL
+# (rule_full_url_bytes()), and a Sitemap value holding one is
+# invalid_sitemap_url (sitemap_value_precheck(), ROBO-ujuviczh), though the
+# WHATWG parse would escape it or drop the tab.
+url_blank_control_bytes <- c(
+  validation_control_bytes, as.raw(c(0x20, 0x09, 0x0b, 0x0c, 0x7f))
+)
+
 # At most one finding per rule line, naming up to ten distinct control bytes
 # as \xNN in ascending order (ROBO-rrzsktxc). `controls` holds raw bytes.
 rule_control_character_message <- function(controls) {
@@ -11598,8 +11739,7 @@ rule_full_url_bytes <- function(written) {
   if (!grepl("^[Hh][Tt][Tt][Pp][Ss]?://", head, useBytes = TRUE)) {
     return(NULL)
   }
-  bad <- c(validation_control_bytes, as.raw(c(0x20, 0x09, 0x0b, 0x0c, 0x7f)))
-  if (any(url %in% bad) || !validUTF8(rawToChar(url))) {
+  if (any(url %in% url_blank_control_bytes) || !validUTF8(rawToChar(url))) {
     return(NULL)
   }
   url
@@ -12635,7 +12775,8 @@ sitemap_value_diagnostic <- function(value, robots = NULL) {
     return(pre$found)
   }
   parsed <- tryCatch(
-    rurl::safe_parse_url(value, host_encoding = "idna"),
+    rurl::safe_parse_url(value, host_encoding = "idna",
+                         url_standard = "whatwg"),
     error = function(e) NULL
   )
   found <- sitemap_parse_verdict(pre$scheme, parsed$scheme, parsed$host)
@@ -12682,9 +12823,11 @@ sitemap_value_diagnostics <- function(values, robots_url = NA_character_) {
 }
 
 # One rurl call over distinct Sitemap values: the scheme, host and port of
-# each, NA where rurl rejects it (the scalar call's NULL).
+# each, NA where rurl rejects it (the scalar call's NULL). Both paths read
+# the WHATWG URL Standard (ROBO-bbnrfsky).
 sitemap_parse_batch <- function(values) {
-  parsed <- rurl::safe_parse_urls(values, host_encoding = "idna")
+  parsed <- rurl::safe_parse_urls(values, host_encoding = "idna",
+                                  url_standard = "whatwg")
   list(scheme = parsed$scheme, host = parsed$host, port = parsed$port)
 }
 
@@ -12828,8 +12971,8 @@ sitemap_parse_verdict <- function(scheme, parsed_scheme, host) {
 # The byte checks of a Sitemap value that need no URL parse, as
 # list(found, scheme): `found` is the finding they settle, and `scheme` the
 # lower-case scheme of a value that passes them all and goes on to rurl. The
-# authority check is one of them: rurl takes the host of "https:///s.xml" from
-# the path.
+# authority check is one of them: rurl takes the host of "https:///s.xml" and
+# "https://\s.xml" from the path.
 sitemap_value_precheck <- function(value) {
   invalid <- list(found = sitemap_invalid_url(), scheme = NULL)
   if (!grepl("^[A-Za-z][A-Za-z0-9+.-]*:", value, useBytes = TRUE)) {
@@ -12862,14 +13005,21 @@ sitemap_value_precheck <- function(value) {
         !identical(bytes[colon + 1:2], charToRaw("//"))) {
     return(invalid)
   }
-  # The host is not empty: a '/' or '?' right after "//", or the end of the
-  # value, leaves the authority empty (RFC 3986 section 3.2). A recipient
-  # rejects an http or https URI with an empty host (RFC 9110 sections 4.2.1
-  # and 4.2.2), and ftp needs a host (RFC 1738 section 3.2). rurl reads the
-  # host of "https:///s.xml" from the path, so only this byte check flags it
-  # (ROBO-lrzrdsrx).
-  if (length(bytes) < colon + 3L ||
-        bytes[[colon + 3L]] %in% charToRaw("/?")) {
+  # The host is not empty: a '/', '\', '?' or '#' right after "//", or the
+  # end of the value, leaves the authority empty (RFC 3986 section 3.2). A
+  # recipient rejects an http or https URI with an empty host (RFC 9110
+  # sections 4.2.1 and 4.2.2), and ftp needs a host (RFC 1738 section 3.2).
+  # rurl reads the host of "https:///s.xml" and "https://\s.xml" from the
+  # path, so only this byte check flags them (ROBO-lrzrdsrx, ROBO-ujuviczh).
+  if (empty_authority(value)) {
+    return(invalid)
+  }
+  # A raw space, tab, VT, FF, DEL or other control byte, after the parser's
+  # trim, makes no URL. The WHATWG parse would escape it as `%20` or the like,
+  # or drop a tab, and pass the value; the owner keeps it refused
+  # (ROBO-ujuviczh). It runs last, so a value with a blank and another
+  # scheme stays unsupported_sitemap_scheme.
+  if (any(bytes %in% url_blank_control_bytes)) {
     return(invalid)
   }
   list(found = NULL, scheme = scheme)
@@ -14377,13 +14527,16 @@ redirect_url_scheme <- function(url) {
 }
 
 # The case-folded idna host (robots_host_fold()) and the path of a URL, or
-# NULL when it does not parse to a host.
+# NULL when it does not parse to a host. An empty authority
+# (`https:///example.com/`) is no host, though the WHATWG parse reads one
+# from the path (empty_authority(), ROBO-ujuviczh).
 redirect_url_parts <- function(url) {
-  if (length(url) != 1L || is.na(url)) {
+  if (length(url) != 1L || is.na(url) || empty_authority(url)) {
     return(NULL)
   }
   parsed <- tryCatch(
-    rurl::safe_parse_url(url, host_encoding = "idna"),
+    rurl::safe_parse_url(url, host_encoding = "idna",
+                         url_standard = "whatwg"),
     error = function(e) NULL
   )
   host <- parsed$host
@@ -14411,9 +14564,14 @@ redirect_url_parts <- function(url) {
 }
 
 # The registrable domain of a host, or the whole host when it has none (an IP
-# literal, a public suffix, or a name under no listed suffix).
+# literal, a public suffix, or a name under no listed suffix). get_domain()
+# reads its input as a URL, so it names the reading the host came from
+# (ROBO-bbnrfsky).
 redirect_site_key <- function(host) {
-  domain <- tryCatch(rurl::get_domain(host), error = function(e) NA_character_)
+  domain <- tryCatch(
+    rurl::get_domain(host, url_standard = "whatwg"),
+    error = function(e) NA_character_
+  )
   if (length(domain) != 1L || is.na(domain) || !nzchar(domain)) {
     return(host)
   }
@@ -14425,7 +14583,8 @@ redirect_site_key <- function(host) {
 # each distinct host is read on its own, so one bad host keys only itself.
 redirect_site_keys <- function(hosts) {
   uniq <- unique(hosts)
-  domains <- tryCatch(rurl::get_domain(uniq), error = function(e) NULL)
+  domains <- tryCatch(rurl::get_domain(uniq, url_standard = "whatwg"),
+                      error = function(e) NULL)
   if (is.null(domains)) {
     keys <- vapply(uniq, redirect_site_key, character(1L), USE.NAMES = FALSE)
   } else {

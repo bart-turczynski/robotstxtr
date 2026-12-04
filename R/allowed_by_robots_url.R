@@ -33,15 +33,24 @@
 #' a `user_agent` length mismatch, or an invalid `timeout`, `max_bytes`, or
 #' `fetch_user_agent` are call-level errors.
 #'
-#' A missing (`NA`), empty (`""`), malformed, or non-HTTP(S) URL, or a missing
-#' or empty user-agent element, does not abort the call: that row yields a
-#' per-row `input_unknown` decision with `allowed = NA`. URL validity is checked
-#' before user-agent validity, so each invalid row has one deterministic primary
-#' error class. An invalid row is fully detached: it never causes an HTTP
-#' request and its `source_id`, `robots_url`, and `http_status` are `NA` with
-#' `fetch_outcome = "input_invalid"`. A row with a valid URL but invalid user
-#' agent stays detached even when a valid sibling row causes the same origin to
-#' be fetched.
+#' A URL the origin key and the matcher would read apart is invalid input
+#' too: the key reads it as the WHATWG URL Standard does, the matcher reads
+#' the raw string, so a raw `\` before the query, a tab, LF or CR, a `;` in
+#' the authority (where Google's matcher starts the path), or an authority
+#' that a strict RFC 3986 reading puts on another host or refuses, such as
+#' `https://evil.com\@good.com/x` or `https://user;@good.com/private`,
+#' gives an `input_unknown` row and is never fetched.
+#'
+#' A missing (`NA`), empty (`""`), malformed, or non-HTTP(S) URL, a URL with
+#' an empty host such as `https:///example.com/` (RFC 9110 section 4.2.1), or
+#' a missing or empty user-agent element, does not abort the call: that row
+#' yields a per-row `input_unknown` decision with `allowed = NA`. URL validity
+#' is checked before user-agent validity, so each invalid row has one
+#' deterministic primary error class. An invalid row is fully detached: it
+#' never causes an HTTP request and its `source_id`, `robots_url`, and
+#' `http_status` are `NA` with `fetch_outcome = "input_invalid"`. A row with a
+#' valid URL but invalid user agent stays detached even when a valid sibling
+#' row causes the same origin to be fetched.
 #'
 #' Per-row decisions follow the fetch outcome: a `200`-class body is matched
 #' (`rule_disallow`/`rule_allow`/`default_allow`; an empty body is valid and
@@ -158,8 +167,10 @@ allowed_by_robots_url <- function(url, user_agent, timeout = 10,
   )
 
   # --- Per-row eligibility (PRD 6.6). A URL is invalid when missing, empty,
-  # malformed, or non-HTTP(S): robots_origin() returns NA for exactly those (it
-  # encodes the scheme guard + rurl parse). URL validity is checked BEFORE
+  # malformed, non-HTTP(S), or split apart by the WHATWG reading the key uses
+  # and the raw string the matcher reads: robots_origin() returns NA for
+  # exactly those (it encodes the scheme guard, the rurl parse and
+  # origin_reading_split(), ROBO-bbnrfsky). URL validity is checked BEFORE
   # user-agent validity so each invalid row has one deterministic primary error
   # class. A row is fetch-eligible only when BOTH are valid; a valid-URL /
   # invalid-UA row is excluded and never triggers a request (detachment rule).

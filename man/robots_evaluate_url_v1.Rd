@@ -164,12 +164,22 @@ smaller google cut is \code{incomplete_evidence}, and other rulesets read a cut
 as \code{design/engine-profiles.md} section 7 sets out.
 
 \code{url_normalization} decides the URL the matcher reads, as in
-\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}; the \verb{/robots.txt} to fetch is built from the
-input URL, so the mode never changes what is fetched. Every row carries
+\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}. The \verb{/robots.txt} to fetch is built from the
+input URL, read as the WHATWG URL Standard reads it. The mode changes the
+origin only for a URL that reading refuses or folds: a URL whose WHATWG
+reading and raw string split apart (a raw \verb{\\} before the query; a tab,
+LF or CR; a \verb{;} in the authority; an authority RFC 3986 reads apart or
+refuses), or one with an empty host such as \verb{https:///@good.com/private}
+(RFC 9110 section 4.2.1), is invalid input (\code{reason = "input_invalid"}, no
+request) when the matcher reads the raw string, but under \code{"whatwg"} (or
+\code{url_steps = "whatwg_serialize"}) the matcher reads the WHATWG
+serialization, which splits nothing and keeps the WHATWG slash folding, so
+the row keys that serialization's origin (\code{good.com} for the URL above)
+and is fetched and matched. Every row carries
 \code{preprocessing_disagreement} and \code{disagreement_clients}, as there. The
 experimental \code{url_steps} replaces the reader's URL steps as there (its
-section "Experimental URL steps"), and never changes what is fetched
-either.
+section "Experimental URL steps"); apart from \code{"whatwg_serialize"}, as
+above, it never changes what is fetched.
 
 \code{reader} reads the fetched file as in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}, and
 fetches with \code{fetch_user_agent}, never as the agent. How the agents read
