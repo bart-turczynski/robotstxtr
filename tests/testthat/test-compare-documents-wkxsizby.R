@@ -319,15 +319,6 @@ test_that("a bad fetch_user_agent marks its row; other URL rows still fetch", {
   expect_identical(rec$urls, "https://a.example/robots.txt")
 })
 
-test_that("a refused URL row is fetch_failed", {
-  docs <- data.frame(
-    document_id = "lo", url = "http://127.0.0.1/", stringsAsFactors = FALSE
-  )
-  x <- cmp_bytes(docs, max_requests = 1)
-  expect_identical(x$documents$document_status, "fetch_failed")
-  expect_identical(attr(x, "requests_made"), 0L)
-})
-
 test_that("URL rows past the plan cap go in batches under one budget", {
   local_mocked_bindings(compare_max_observations = 2L)
   calls <- new.env(parent = emptyenv())
@@ -622,4 +613,310 @@ test_that("rfc9309 decisions follow the matcher registry", {
   expect_identical(r$decisions, "available")
   expect_identical(r$availability, "available")
   expect_identical(r$selected_group, "not_available: ROBO-tcgppljp")
+})
+
+# --- Review round 1 -----------------------------------------------------------
+
+test_that("an http URL row's scope key has no padded port", {
+  docs <- data.frame(
+    document_id = c("s", "u1", "u2"),
+    url = c(NA, "https://x.example/", "http://x.example/"),
+    text = c(ab, NA, NA), scheme = c("http", NA, NA),
+    host = c("x.example", NA, NA), order = 1:3, stringsAsFactors = FALSE
+  )
+  expect_identical(
+    cd_scopes(cd_documents_frame(docs)),
+    c("http://x.example:80", "https://x.example:443", "http://x.example:80")
+  )
+  x <- cmp_bytes(docs)
+  expect_identical(x$pairs$from_document_id, "s")
+  expect_identical(x$pairs$to_document_id, "u2")
+})
+
+test_that("a given scope is normalized as a URL row's scope is", {
+  scope_of <- function(...) {
+    cd_scopes(cd_documents_frame(data.frame(..., stringsAsFactors = FALSE)))
+  }
+  idn <- "bücher.example"
+  url_key <- scope_of(document_id = "u", url = paste0("https://", idn, "/"))
+  expect_identical(url_key, "https://xn--bcher-kva.example:443")
+  expect_identical(
+    scope_of(document_id = "t", text = ab, scheme = "https", host = idn),
+    url_key
+  )
+  expect_identical(
+    scope_of(document_id = "t", text = ab, scheme = "HTTPS",
+             host = "BÜCHER.example"),
+    url_key
+  )
+  v6 <- scope_of(document_id = "u", url = "https://[2001:DB8::1]:8443/x")
+  expect_identical(v6, "https://[2001:db8::1]:8443")
+  expect_identical(
+    scope_of(document_id = c("a", "b"), text = ab, scheme = "https",
+             host = c("[2001:db8::1]", "2001:DB8::1"), port = 8443),
+    c(v6, v6)
+  )
+  expect_identical(
+    scope_of(document_id = "u", url = "http://Example.COM:8080/a"),
+    "http://example.com:8080"
+  )
+})
+
+test_that("a malformed given scope is input_invalid", {
+  docs <- data.frame(
+    document_id = sprintf("d%d", 1:8), text = ab, order = 1:8,
+    scheme = c("https", "ftp", "https", "https", "https", "https", "https",
+               "https"),
+    host = c("example.com:8080/x y", "example.com", "example.com",
+             "example.com", "example.com", "a@example.com", "example.com",
+             "[::1"),
+    port = c(NA, NA, 0, 65536, 443.5, NA, 65535, NA),
+    stringsAsFactors = FALSE
+  )
+  x <- cmp_bytes(docs)
+  expect_identical(
+    x$documents$document_status,
+    c(rep("input_invalid", 6L), "ok", "input_invalid")
+  )
+})
+
+test_that("a recurrence through a body that is not complete is uncertain", {
+  cut <- substr(ab, 1L, 10L)
+  docs <- body_docs(ab, cut, ab)
+  docs$capture_state <- c("complete", "truncated", "complete")
+  x <- cmp_bytes(docs)
+  expect_identical(x$documents$body_label, c("body_1", "body_2", "body_1"))
+  expect_identical(x$documents$body_returning,
+                   c("FALSE", "FALSE", "uncertain"))
+
+  # The same bytes cut: the version in between may have been another body.
+  same <- body_docs(ab, ab, ab)
+  same$capture_state <- c("complete", "truncated", "complete")
+  expect_identical(cmp_bytes(same)$documents$body_returning,
+                   c("FALSE", "FALSE", "uncertain"))
+
+  # The current document cut: uncertain, though the earlier one is complete.
+  cur <- body_docs(ab, bb, ab)
+  cur$capture_state <- c("complete", "complete", "truncated")
+  expect_identical(cmp_bytes(cur)$documents$body_returning,
+                   c("FALSE", "FALSE", "uncertain"))
+
+  # A complete different body just before decides it, whatever lies earlier.
+  sure <- body_docs(ab, cut, bb, ab)
+  sure$capture_state <- c("complete", "truncated", "complete", "complete")
+  expect_identical(cmp_bytes(sure)$documents$body_returning,
+                   c("FALSE", "FALSE", "FALSE", "TRUE"))
+})
+
+test_that("a recurrence through a document of unknown bytes is uncertain", {
+  docs <- data.frame(
+    document_id = c("a", "f", "c"), order = 1:3,
+    file = c(NA, tempfile(fileext = ".txt"), NA), stringsAsFactors = FALSE
+  )
+  docs$body <- I(list(charToRaw(ab), NULL, charToRaw(ab)))
+  x <- cmp_bytes(docs)
+  expect_identical(x$documents$document_status,
+                   c("ok", "read_error", "ok"))
+  expect_identical(x$documents$body_returning, c("FALSE", NA, "uncertain"))
+
+  # An unfetched URL row of the same scope sits in between.
+  local_mocked_bindings(
+    robots_compare_fetches = function(...) stop("network reached")
+  )
+  u <- data.frame(
+    document_id = c("a", "u", "c"), order = 1:3,
+    url = c(NA, "https://a.example/", NA),
+    scheme = c("https", NA, "https"), host = c("a.example", NA, "a.example"),
+    stringsAsFactors = FALSE
+  )
+  u$body <- I(list(charToRaw(ab), NULL, charToRaw(ab)))
+  y <- cmp_bytes(u)
+  expect_identical(y$documents$document_status,
+                   c("ok", "not_requested", "ok"))
+  expect_identical(y$documents$body_returning, c("FALSE", NA, "uncertain"))
+
+  # A 404 in between is a policy outcome, not a body. Whether its absence
+  # makes the return TRUE is open in the spec (section 5 settles "then
+  # absent" for rules only); for now it is passed over.
+  n <- body_docs(ab, "not found", ab)
+  n$http_status <- c(200, 404, 200)
+  z <- cmp_bytes(n)
+  expect_identical(z$documents$body_label, c("body_1", NA, "body_1"))
+  expect_identical(z$documents$body_returning, c("FALSE", NA, "FALSE"))
+})
+
+test_that("explicit pairs over unordered documents warn on body_returning", {
+  docs <- body_docs(ab, bb, ab, order = c(NA, NA, NA))
+  docs$comparison_set <- "s1"
+  pairs <- data.frame(from_document_id = c("d1", "d2"),
+                      to_document_id = c("d2", "d3"))
+  expect_warning(
+    x <- cmp_bytes(docs, pairs = pairs),
+    "body_returning was not computed for set s1",
+    class = "robotstxtr_recurrence_unordered"
+  )
+  expect_identical(x$documents$body_returning, rep(NA_character_, 3L))
+  tied <- body_docs(ab, bb, order = c(1, 1))
+  expect_warning(
+    cmp_bytes(tied, pairs = data.frame(from_document_id = "d1",
+                                       to_document_id = "d2")),
+    class = "robotstxtr_recurrence_unordered"
+  )
+  # Lone documents need no order and raise nothing.
+  lone <- body_docs(ab, bb, order = c(NA, NA))
+  lone$comparison_set <- c("x", "y")
+  expect_no_warning(
+    cmp_bytes(lone, pairs = data.frame(from_document_id = "d1",
+                                       to_document_id = "d2"))
+  )
+})
+
+test_that("a fetched truncated body reads capture_state truncated", {
+  local_fake_ssrfr(cd_router(list(
+    "https://a.example/robots.txt" = cd_ok("abcdefgh"),
+    "https://b.example/robots.txt" = cd_ok("abc")
+  ), cd_recorder()))
+  docs <- data.frame(
+    document_id = c("a", "b"),
+    url = c("https://a.example/", "https://b.example/"),
+    stringsAsFactors = FALSE
+  )
+  x <- cmp_bytes(docs, max_requests = 2, max_bytes = 5)
+  expect_identical(x$documents$capture_state, c("truncated", "complete"))
+  expect_identical(x$documents$body[[1]], charToRaw("abcde"))
+})
+
+test_that("an acquisition failure is fetch_failed", {
+  local_fake_ssrfr(cd_router(list(
+    "https://a.example/robots.txt" = function(req) fake_failure("timeout")
+  ), cd_recorder()))
+  docs <- data.frame(document_id = "a", url = "https://a.example/",
+                     stringsAsFactors = FALSE)
+  x <- cmp_bytes(docs, max_requests = 1)
+  expect_identical(x$documents$document_status, "fetch_failed")
+})
+
+test_that("a refused URL row never reaches the handler", {
+  rec <- cd_recorder()
+  local_fake_ssrfr(function(req) {
+    rec$urls <- c(rec$urls, req$url)
+    fake_response(200L, req$url, body = charToRaw(ab))
+  })
+  docs <- data.frame(
+    document_id = "lo", url = "http://127.0.0.1/", stringsAsFactors = FALSE
+  )
+  x <- cmp_bytes(docs, max_requests = 1)
+  expect_identical(x$documents$document_status, "fetch_failed")
+  expect_identical(attr(x, "requests_made"), 0L)
+  expect_identical(rec$urls, character())
+})
+
+test_that("content is reported together with another kind", {
+  expect_identical(
+    kinds_of(ab, "User-agent: *\r\nDisallow: /b\r\n"),
+    c("line_endings", "content")
+  )
+})
+
+test_that("documents echoes the input key columns", {
+  docs <- data.frame(
+    document_id = c("a", "b"), text = c(ab, bb), comparison_set = "s",
+    order = c(2, 1), observed_at = c("2026-01-02", "2026-01-01"),
+    scheme = "https", host = "example.com", port = 443,
+    label = c("new", "old"), stringsAsFactors = FALSE
+  )
+  d <- cmp_bytes(docs)$documents
+  for (col in c("comparison_set", "order", "observed_at", "scheme", "host",
+                "port", "label")) {
+    expect_identical(d[[col]], docs[[col]], label = col)
+  }
+})
+
+test_that("URL rows ignore the scope, status and capture columns", {
+  local_mocked_bindings(
+    robots_compare_fetches = function(...) stop("network reached")
+  )
+  docs <- data.frame(
+    document_id = c("u1", "u2"),
+    url = c("https://a.example/", "https://a.example/x"),
+    scheme = "ftp", host = "bad host/", port = 0, http_status = 1e10,
+    capture_state = "partial", order = 1:2, stringsAsFactors = FALSE
+  )
+  x <- expect_no_warning(cmp_bytes(docs))
+  expect_identical(x$documents$document_status,
+                   c("not_requested", "not_requested"))
+  expect_identical(x$documents$http_status, c(NA_integer_, NA_integer_))
+  expect_identical(x$pairs$from_document_id, "u1")
+})
+
+test_that("http_status and capture_state outside their range echo NA", {
+  docs <- data.frame(
+    document_id = c("a", "b", "c"), text = ab, order = 1:3,
+    http_status = c(1e10, 200.5, 200), capture_state = c(NA, NA, "partial"),
+    stringsAsFactors = FALSE
+  )
+  x <- expect_no_warning(cmp_bytes(docs))
+  d <- x$documents
+  expect_identical(d$document_status, rep("input_invalid", 3L))
+  expect_identical(d$http_status, c(NA, NA, 200L))
+  expect_identical(d$capture_state, c("complete", "complete", NA))
+})
+
+test_that("zero documents give the declared column types", {
+  x <- cmp_bytes(data.frame(document_id = character(), text = character()))
+  d <- x$documents
+  expect_identical(nrow(d), 0L)
+  expect_identical(d$document_status, character())
+  expect_identical(d$body_label, character())
+  expect_identical(d$body_returning, character())
+  expect_identical(d$capture_state, character())
+  expect_identical(d$http_status, integer())
+  expect_identical(nrow(x$pairs), 0L)
+})
+
+test_that("numeric document ids match pairs without scientific notation", {
+  docs <- body_docs(ab, bb, ids = c(1e5, 2e5))
+  x <- cmp_bytes(docs, pairs = data.frame(from_document_id = "100000",
+                                          to_document_id = "200000"))
+  expect_identical(x$pairs$from_document_id, 1e5)
+  y <- cmp_bytes(docs, pairs = data.frame(from_document_id = 1e5,
+                                          to_document_id = 2e5))
+  expect_identical(y$pairs$to_document_id, 2e5)
+})
+
+test_that("an order of POSIXct sorts by time", {
+  docs <- body_docs(ab, bb, ab)
+  docs$order <- as.POSIXct(c("2026-01-03", "2026-01-02", "2026-01-01"),
+                           tz = "UTC")
+  x <- cmp_bytes(docs)
+  expect_identical(x$pairs$from_document_id, c("d3", "d2"))
+  expect_identical(x$pairs$to_document_id, c("d2", "d1"))
+})
+
+test_that("malformed document and pair frames abort", {
+  docs <- body_docs(ab, bb)
+  bad <- function(d, ...) {
+    expect_error(cmp_bytes(d, ...), class = "robotstxtr_invalid_documents")
+  }
+  bad(as.list(docs))
+  bad(data.frame(document_id = c("a", ""), text = c(ab, bb)))
+  bad(data.frame(document_id = "a", text = 1))
+  bad(data.frame(document_id = "a", text = ab, port = "443"))
+  bad(data.frame(document_id = "a", body = "x"))
+  raw_bad <- data.frame(document_id = "a")
+  raw_bad$body <- I(list("x"))
+  bad(raw_bad)
+  set_bad <- docs
+  set_bad$comparison_set <- I(list(1, 2))
+  bad(set_bad)
+  bad_pairs <- function(p) {
+    expect_error(cmp_bytes(docs, pairs = p),
+                 class = "robotstxtr_invalid_pairs")
+  }
+  bad_pairs(list(from_document_id = "d1", to_document_id = "d2"))
+  bad_pairs(data.frame(from_document_id = "d1", to_document_id = "d2",
+                       reader = "google"))
+  bad_pairs(data.frame(from_document_id = "d1"))
+  expect_error(cmp_bytes(docs, max_probes = "5"),
+               class = "robotstxtr_invalid_max_probes")
 })
