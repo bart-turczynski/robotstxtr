@@ -378,23 +378,31 @@ test_that("a URL both readings split alike keeps its origin key", {
     "https://example.com/a\"<>{}^b" = "https://example.com/robots.txt",
     "https://example.com/a b" = "https://example.com/robots.txt",
     "https://example.com/%7e" = "https://example.com/robots.txt",
-    "https://example.com/caf\u00e9?q=\u00e9" =
-      "https://example.com/robots.txt",
-    "https://b\u00fccher.example/x" =
-      "https://xn--bcher-kva.example/robots.txt",
     "https://example.com:8080/x" = "https://example.com:8080/robots.txt",
     "https://user:pw@example.com/x" = "https://example.com/robots.txt",
     "https://a%40b@example.com/x" = "https://example.com/robots.txt",
     "https://example.com/x?" = "https://example.com/robots.txt",
     "https://example.com/x?a=b\\c" = "https://example.com/robots.txt",
     "https://example.com/x#a\\b" = "https://example.com/robots.txt",
-    "https://\uff21.example/x" = "https://a.example/robots.txt",
     "https://exa;mple.com/x" = "https://exa;mple.com/robots.txt",
     "https://a;b@example.com/x" = "https://example.com/robots.txt"
   )
   for (url in names(cases)) {
     expect_identical(robots_origin(url), cases[[url]],
                      label = encodeString(url))
+  }
+  # Non-ASCII URLs stay out of the names above: R translates names to the
+  # native encoding, so a C locale would turn them into `<U+00FC>` text.
+  non_ascii <- list(
+    c("https://example.com/caf\u00e9?q=\u00e9",
+      "https://example.com/robots.txt"),
+    c("https://b\u00fccher.example/x",
+      "https://xn--bcher-kva.example/robots.txt"),
+    c("https://\uff21.example/x", "https://a.example/robots.txt")
+  )
+  for (case in non_ascii) {
+    expect_identical(robots_origin(case[[1L]]), case[[2L]],
+                     label = encodeString(case[[1L]]))
   }
   expect_identical(robots_url_key("https://example.com/a/../robots.txt"),
                    "https://example.com/robots.txt")
