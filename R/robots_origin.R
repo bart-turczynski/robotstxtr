@@ -62,6 +62,10 @@ robots_origin <- function(url) {
     return(NA_character_)
   }
 
+  if (origin_reading_split(url, host)) {
+    return(NA_character_)
+  }
+
   scheme <- ascii_lower(scheme)
   host <- robots_host_fold(url, host)
   if (is.na(host)) {
@@ -80,6 +84,69 @@ robots_origin <- function(url) {
 
   # --- Emit exactly `/robots.txt`; path, params, query, and fragment ignored.
   paste0(scheme, "://", host, port_part, "/robots.txt")
+}
+
+# TRUE when the WHATWG reading of `url` and the raw string split it apart,
+# so the origin key would name one site while the matcher, which takes its
+# path from the raw string as Google's library does, reads another URL
+# (ROBO-bbnrfsky, the owner's rule A-narrow; ADR 0003 §9). `host` is the
+# idna host robots_origin()'s WHATWG parse gave. Three arms:
+#
+# (a) a raw `\` before the query: WHATWG reads it as `/`, so
+#     `https://evil.com\@good.com/x` is evil.com asked for `/@good.com/x`;
+# (b) a raw tab, LF or CR anywhere: WHATWG strips them, the raw string
+#     keeps them;
+# (c) the host a strict RFC 3986 reading of the raw authority gives
+#     (url_split_rfc3986_v1(), then rurl's "rfc3986" reading of it) is not
+#     the WHATWG host, or RFC 3986 refuses that authority: an `@` the two
+#     readings place apart, as in `http://a@b@c.example/x`. The RFC 3986
+#     host is read again the WHATWG way before the comparison, so a host
+#     the two only spell apart (`127.1`, an upper-case or fullwidth IDN
+#     letter, an IPv6 form) is the same host. An empty raw authority is
+#     left alone here (ROBO-ujuviczh settles empty authorities).
+#
+# Percent-encoding and dot segments differ between the readings too, but
+# they move no host and split no authority, so they are not refused.
+# Input that is not valid UTF-8 is left to the WHATWG parse, which already
+# refuses it.
+origin_reading_split <- function(url, host) {
+  utf8 <- url_utf8_for_rurl_v1(url)
+  if (is.na(utf8)) {
+    return(FALSE)
+  }
+  if (grepl("[\t\n\r]", utf8, useBytes = TRUE)) {
+    return(TRUE)
+  }
+  parts <- url_split_rfc3986_v1(charToRaw(utf8))
+  if (as.raw(0x5c) %in% c(parts$authority, parts$path)) {
+    return(TRUE)
+  }
+  # An empty raw authority (`https:///host/x`) is ROBO-ujuviczh's to settle,
+  # not this guard's: WHATWG reads the host after the extra slash.
+  if (length(parts$authority) == 0L) {
+    return(FALSE)
+  }
+  scheme <- rawToChar(parts$scheme)
+  authority <- string_with_mark_v1(parts$authority, "UTF-8")
+  rfc_host <- tryCatch(
+    rurl::safe_parse_url(
+      paste0(scheme, "//", authority, "/"),
+      host_encoding = "keep", url_standard = "rfc3986"
+    )$host,
+    error = function(e) NULL
+  )
+  if (!is.character(rfc_host) || length(rfc_host) != 1L ||
+        is.na(rfc_host) || !nzchar(rfc_host)) {
+    return(TRUE)
+  }
+  same_host <- tryCatch(
+    rurl::safe_parse_url(
+      paste0(scheme, "//", rfc_host, "/"),
+      host_encoding = "idna", url_standard = "whatwg"
+    )$host,
+    error = function(e) NULL
+  )
+  !identical(same_host, host)
 }
 
 # The origin host of `url`, case-folded (ROBO-lpsmbnmp). `host` is the

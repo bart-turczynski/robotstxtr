@@ -252,11 +252,12 @@ test_that("a Turkish locale does not change the fold", {
 # Tripwires (ROBO-bbnrfsky): the URL parse is the WHATWG URL Standard's,
 # named in every rurl call rather than left to rurl's default. `\` ends the
 # host, so `evil.com\@good.com` is `evil.com`, and `127.1` is `127.0.0.1`.
-# Each value is the same on rurl 3.1.0 and on rurl's development version.
+# robots_origin() refuses `evil.com\@good.com` all the same: the raw `\`
+# splits it from the matcher's path (origin_reading_split()). Each value is
+# the same on rurl 3.1.0 and on rurl's development version.
 test_that("the URL parse is the WHATWG URL Standard's", {
   expect_identical(
-    robots_origin("https://evil.com\\@good.com/x"),
-    "https://evil.com/robots.txt"
+    robots_origin("https://evil.com\\@good.com/x"), NA_character_
   )
   expect_identical(
     redirect_url_parts("https://evil.com\\@good.com/x")$host, "evil.com"
@@ -275,8 +276,10 @@ test_that("the URL parse is the WHATWG URL Standard's", {
 # The verdicts the WHATWG reading moved (ROBO-bbnrfsky; ADR 0003 §9). Each
 # value is the same on rurl 3.1.0 and on rurl's development version.
 test_that("a tab in the host or after `//` is stripped, not refused", {
+  # The redirect log and the Sitemap check read it stripped; the origin key
+  # refuses any raw tab (origin_reading_split(), arm b).
   for (url in c("http://exa\tmple.com/x", "http://\texample.com/x")) {
-    expect_identical(robots_origin(url), "http://example.com/robots.txt",
+    expect_identical(robots_origin(url), NA_character_,
                      label = encodeString(url))
     expect_identical(redirect_url_parts(url)$host, "example.com")
     expect_null(sitemap_value_diagnostic(url))
@@ -304,8 +307,10 @@ test_that("a numeric IPv4 host is the address it names", {
 })
 
 test_that("the last `@` ends the userinfo", {
+  # The redirect log and the Sitemap check read host c.example; the origin
+  # key refuses it, as RFC 3986 refuses that authority (arm c).
   url <- "http://a@b@c.example/x"
-  expect_identical(robots_origin(url), "http://c.example/robots.txt")
+  expect_identical(robots_origin(url), NA_character_)
   expect_identical(redirect_url_parts(url)$host, "c.example")
   expect_null(sitemap_value_diagnostic(url))
 })
@@ -393,6 +398,29 @@ test_that("a URL both readings split alike keeps its origin key", {
   }
   expect_identical(robots_url_key("https://example.com/a/../robots.txt"),
                    "https://example.com/robots.txt")
+})
+
+test_that("a URL the readings split apart has no origin key", {
+  # One arm each of origin_reading_split(): (a) a raw `\` before the query,
+  # (b) a raw tab, LF or CR, (c) an authority RFC 3986 reads apart.
+  arms <- list(
+    a = c("https://evil.com\\@good.com/x", "https://example.com/a\\b"),
+    b = c("http://example.com/a\tb", "http://example.com/a\nb",
+          "http://example.com/x?q=\r", "http://exa\tmple.com/x"),
+    c = c("http://a@b@c.example/x", "https://user:p@ss@example.com/x")
+  )
+  for (url in unlist(arms)) {
+    label <- encodeString(url)
+    expect_identical(robots_origin(url), NA_character_, label = label)
+    expect_identical(destination_origin(url), NA_character_, label = label)
+  }
+  # Arm c's comparison, on its own: once the RFC 3986 host is read again the
+  # WHATWG way, no URL tried here reaches it with an authority RFC 3986
+  # accepts, so it is pinned against a WHATWG host that differs.
+  expect_false(origin_reading_split("https://example.com/x", "example.com"))
+  expect_true(origin_reading_split("https://example.com/x", "other.example"))
+  # An empty raw authority is left to ROBO-ujuviczh.
+  expect_false(origin_reading_split("https:///example.com/x", "example.com"))
 })
 
 test_that("edge input gets its pinned origin, host and Sitemap code", {

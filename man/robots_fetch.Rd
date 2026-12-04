@@ -129,9 +129,12 @@ as in the WHATWG URL Standard's forbidden-domain-code-point check, is a
 mapped host holding a URL delimiter, space or control character (a
 fullwidth \verb{／}, \verb{＠} or \verb{：} does not split the host). ASCII hosts are only
 lower-cased. The URL itself is read as the WHATWG URL Standard reads it:
-a \verb{\\} ends the host, so \verb{https://evil.com\\@good.com/} is fetched from
-\code{evil.com}, and a short or numeric IPv4 host such as \code{127.1} is the address
-it names (\verb{127.0.0.1}).
+a short or numeric IPv4 host such as \code{127.1} is the address it names
+(\verb{127.0.0.1}). A URL that reading and the raw string split apart is
+invalid input: one holding a raw \verb{\\} before the query (so
+\verb{https://evil.com\\@good.com/} is never fetched), a tab or newline, or an
+authority a strict RFC 3986 reading puts on another host or refuses
+(\verb{http://a@b@c.example/}).
 
 A URL whose fetch-origin cannot be constructed (missing, empty, malformed, or
 non-HTTP(S)) is invalid: it never triggers an HTTP request and appears in
