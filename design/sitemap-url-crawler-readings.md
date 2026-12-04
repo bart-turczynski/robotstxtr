@@ -2,8 +2,10 @@
 
 - Status: probe set and robotstxtr's own readings, 2026-12-04 (phase 1).
   The owner widened the scope on 2026-12-04 to the authority-ambiguity cases
-  (last section). Their tool-tier answers of 2026-12-04 are in; every
-  crawler-log cell, and every Sitemap-case engine cell, is `pending`.
+  (last section). Filled on 2026-12-04: the Sitemap cases' Bing Tester
+  column, and the authority-ambiguity cases' tool-tier cells. Every other
+  engine column (Bing, Yandex and Google logs, YA paste, YA site, GSC rep)
+  is `pending`, apart from the `n/o` cells.
 - Hosts: only the lab hosts `rl128.turczynski.pl` and `rl129.turczynski.pl`
   and `example.*` names. No private-corpus host appears here.
 - Related: ADR 0003 (`design/adr/0003-url-readings-and-step-layer.md`), whose
@@ -129,7 +131,7 @@ per case.
 
 | Tool | Tier | Cases | When observable | What it shows |
 |---|---|---|---|---|
-| Bing Webmaster Tools robots.txt Tester, analyzer marker | submitted body on a verified lab site (served file untouched) | all | now, under the exclusive browser lease | a marker on the line, or none. It never echoes the URL it read (robotstxt-cpp-bing DECISIONS, 2026-08-13), so it shows "flagged" and nothing about a rewrite. Lead-grade: screenshots, "tester submitted body, one date". |
+| Bing Webmaster Tools robots.txt Tester, analyzer marker | submitted body on the neutral property `turczynski.pl`, not a lab site (served file untouched) | all | now, under the exclusive browser lease | a marker on the line, or none. It never echoes the URL it read (robotstxt-cpp-bing DECISIONS, 2026-08-13), so it shows "flagged" and nothing about a rewrite. Lead-grade: screenshots, "tester submitted body, one date". |
 | Yandex Webmaster robots.txt analyzer, pasted text | submitted body, neutral site | all | from 2026-12-05; the budget is about 55 checks a day, shared with YDX batches | the line listed as an accepted Sitemap row, or an error or warning text |
 | Yandex analyzer, "Verify robots.txt from the site" on rl128 | served file | all | after the rl128 deploy and DNS; same budget | the served-file tier of the same reading |
 | Google Search Console robots.txt report | served file | all | after the deploy, about a day | the fetched version, and an issues list if any. Lead only: Google has no submitted-body tool, and whether the report marks a bad Sitemap line is unrecorded. |
@@ -143,9 +145,14 @@ per case.
 1. Before the first nudge, check the live `robots.txt` bytes of rl128 against
    the SHA-256 above.
 2. For each engine, find its first verified (`cfVerified`) fetch of
-   `rl128.turczynski.pl/robots.txt`. Only `/sm/` fetches after it count.
+   `rl128.turczynski.pl/robots.txt`. Only fetches after it count, matched by
+   the case's file name (`c<case>`) wherever the path lands, inside `/sm/`
+   or not (cases 2c and 5b may land outside it).
 3. Wait for that engine's verified fetch of `/sm/control.xml`. Until it comes,
-   every "not fetched" cell for the engine reads `inconclusive`.
+   every "not fetched" cell for the engine reads `inconclusive`; after it, a
+   case with no fetch by the cutoff reads "not fetched". The
+   authority-ambiguity cases apply the same rule per channel, with B and C
+   as that channel's controls.
 4. For each case, record the first verified fetch whose path holds the case's
    file name: its exact path and query, its date, and the user agent. A fetch
    at the likely recovered URL reads "recovered as …"; one at another path
@@ -156,8 +163,11 @@ per case.
 ## robotstxtr's reading today
 
 Read on 2026-12-04 with robotstxtr 0.3.1.9000 (origin/main `4ffc2db`) and
-rurl 3.1.0.9000, through `robots_validate_text()` on one line per input.
-Every finding is a warning on the `sitemap` directive. `invalid_sitemap_url`
+rurl 3.1.0.9000, through `robots_validate_text()` on one line per input,
+placed between `user-agent: *` and `allow: /`. The rows below are the
+findings on that line. Given the Sitemap line alone, a run also draws an
+info `no_rules` row ("Document has no Allow or Disallow rules, …"), which
+says nothing about the value. Every finding is a warning on the `sitemap` directive. `invalid_sitemap_url`
 reads "Sitemap value is not a valid absolute URL."; `sitemap_internal_host`
 reads "Sitemap URL host '127.0.0.1' is an IP address, not a host name; …";
 `empty_sitemap_value` is the empty control's code. The rurl parse behind the
@@ -185,14 +195,16 @@ Validated as one document, the probe body draws the same findings line by
 line, plus one unrelated `rule_slash_split` info row on the `Disallow: /c/`
 group.
 
-Against the first reading (origin/main `1b0ee20`), three findings changed
-and two cases are decided elsewhere. 2b went from `invalid_sitemap_url` to
-clean and 3 from `invalid_sitemap_url` to `sitemap_internal_host`, both
-because the parse now follows WHATWG. 2c stays clean, but its path now reads
-`/sm/c2c.xml`, not `/sm\c2c.xml`. 7 stays clean, but its host now reads
-`rl128.turczynski.pl`, not `xn--128-w86s3a.turczynski.pl`, so a host-based
-check compares the right host. 1 is now refused by `empty_authority()`, and
-4b by the raw-blank precheck, not by a failed parse.
+Against the first reading (origin/main `1b0ee20`), two findings changed: 2b
+went from `invalid_sitemap_url` to clean, and 3 from `invalid_sitemap_url`
+to `sitemap_internal_host`, both because the parse now follows WHATWG. Four
+more cases keep their finding. 2c and 7 stay clean, with a new reading
+underneath: 2c's path is now `/sm/c2c.xml`, not `/sm\c2c.xml`, and 7's host
+is now `rl128.turczynski.pl`, not `xn--128-w86s3a.turczynski.pl`, so a
+host-based check compares the right host. 1 and 4b keep
+`invalid_sitemap_url` by a new mechanism: 1 is refused by
+`empty_authority()`, and 4b by the raw-blank precheck, not by a failed
+parse.
 
 Where robotstxtr refuses and a WHATWG reader would recover a URL, it does so
 on purpose: 1 (empty authority, RFC 9110 §4.2.1), 2a (no `//`), 4b (raw
@@ -212,28 +224,38 @@ the engine's verified crawler; n/o = not observable.
 
 | Case | robotstxtr | Bing Tester | Bing log | Yandex YA paste | Yandex YA site | Yandex log | Google GSC rep | Google log |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `invalid_sitemap_url` | pending | pending | pending | pending | pending | pending | pending |
-| 2a | `invalid_sitemap_url` | pending | pending | pending | pending | pending | pending | pending |
-| 2b | clean | pending | pending | pending | pending | pending | pending | pending |
-| 2c | clean | pending | pending | pending | pending | pending | pending | pending |
-| 3 | `sitemap_internal_host` | pending | n/o | pending | pending | n/o | pending | n/o |
-| 4a | clean | pending | pending | pending | pending | pending | pending | pending |
-| 4a-t | clean | pending | pending | pending | pending | pending | pending | pending |
-| 4a-s | clean | pending | pending | pending | pending | pending | pending | pending |
-| 4b | `invalid_sitemap_url` | pending | pending | pending | pending | pending | pending | pending |
-| 5a | `invalid_sitemap_url` | pending | pending | pending | pending | pending | pending | pending |
-| 5b | `invalid_sitemap_url` | pending | pending | pending | pending | pending | pending | pending |
-| 6a | `invalid_sitemap_url` | pending | pending | pending | pending | pending | pending | pending |
-| 6b | `invalid_sitemap_url` | pending | pending | pending | pending | pending | pending | pending |
-| 7 | clean | pending | pending | pending | pending | pending | pending | pending |
-| 8 | clean | pending | pending | pending | pending | pending | pending | pending |
-| control well-formed | clean | pending | pending | pending | pending | pending | pending | pending |
-| control `Sitemap:` | `empty_sitemap_value` | pending | n/o | pending | pending | n/o | pending | n/o |
-| control `not a url` | `invalid_sitemap_url` | pending | pending | pending | pending | pending | pending | pending |
-| control `Disallow: /c/` at `/c/x` | disallowed | pending | n/a | pending | pending | n/a | n/a | n/a |
+| 1 | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
+| 2a | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
+| 2b | clean | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
+| 2c | clean | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
+| 3 | `sitemap_internal_host` | no marker, 2026-12-04, Tester | n/o | pending | n/o: case 3 is tester tier only | n/o | n/o: case 3 is tester tier only | n/o |
+| 4a | clean | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
+| 4a-t | clean | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
+| 4a-s | clean | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
+| 4b | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
+| 5a | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
+| 5b | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
+| 6a | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
+| 6b | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
+| 7 | clean | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
+| 8 | clean | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
+| control well-formed | clean | no marker, 2026-12-04, Tester | pending | pending | pending | pending | pending | pending |
+| control `Sitemap:` | `empty_sitemap_value` | marker "Add Sitemap" (error), 2026-12-04, Tester | n/o | pending | pending | n/o | pending | n/o |
+| control `not a url` | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | n/o: no `c<case>` token (look for `/not%20a%20url`) | pending | pending | n/o: no `c<case>` token (look for `/not%20a%20url`) | pending | n/o: no `c<case>` token (look for `/not%20a%20url`) |
+| control `Disallow: /c/` at `/c/x` | disallowed | disallowed ("Not allowed", cites line 2 `Disallow: /c/`), 2026-12-04, Tester | n/a | pending | pending | n/a | n/a | n/a |
 
 The Sitemaps reports of the three engines are lead only and get no column;
 note anything they show beside the cell it supports.
+
+The Bing Tester cells come from one session on 2026-12-04, 12:21 to 12:26
+UTC, on the neutral property `turczynski.pl`, with the 758-byte probe body
+pasted and read back at `ab72c2c5…`. The analyzer counted "1 errors, 0
+warnings": one marker, on the empty `Sitemap:` line, with the tooltip "Add
+Sitemap". No case line and neither of the other two Sitemap controls carries
+a marker. The rule control was tested as `https://turczynski.pl/c/x` for
+Bingbot ("Not allowed … Line: 2 Disallow: /c/"), and `/ok/` as "Allowed".
+The Tester never echoes the URL it read, so "no marker" says the line was
+not flagged, not how it was read.
 
 ## Authority-ambiguity cases
 
