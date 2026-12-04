@@ -51,21 +51,21 @@ Section 3 specifies the step layer the owner asked for on 2026-12-02.
 
 | Stage | Functions | Reading | Why |
 |---|---|---|---|
-| Robots.txt origin key | `robots_origin()`, `destination_origin()`, `redirect_url_parts()` | `rurl::safe_parse_url(url, host_encoding = "idna")` with no `url_standard`, that is rurl's default reading, then `robots_host_fold()` | RFC 3986 §3.2.2 asks for an IDNA transform of a registered name before lookup; Google documents that "IDNs are equivalent to their punycode versions" |
+| Robots.txt origin key | `robots_origin()`, `destination_origin()`, `redirect_url_parts()` | `rurl::safe_parse_url(url, host_encoding = "idna", url_standard = "whatwg")`, then `robots_host_fold()` (ROBO-bbnrfsky; section 9) | RFC 3986 §3.2.2 asks for an IDNA transform of a registered name before lookup; Google documents that "IDNs are equivalent to their punycode versions" |
 | Matcher path | `preprocess_matcher_url_v1()`, value set `engine_url_normalizations_v1()` | `"rfc3986"` (default; local `remove_dot_segments_v1()`), `"whatwg"` (`rurl::serialize_url(v, standard = "whatwg")` in `whatwg_serialize_v1()`) or `"none"` | RFC 9309 §2.2.2 and the ADR 0002 client survey; Google's `GetPathParamsQuery()` never parses the host, it takes the path from the URL string |
 | Agent reader steps | `agent_matcher_url_v1()`, steps from `agent_url_steps_v1()`, lists from `agent_preset_url_steps_v1()` | local byte operations, never through rurl (ADR 0002 §8) | the readers' own edge-log observations |
 | Redirect hops | `acquire_location_target()` | `rurl::resolve_url(location, base, url_standard = "whatwg", output = "serialized")`, for the hop log; ssrfr decides the hops | ssrfr is an SSRF guard and has to read URLs as browsers and HTTP clients do |
-| Validator: Sitemap values | `sitemap_parse_batch()` (`rurl::safe_parse_urls()`), `sitemap_value_diagnostic()` (`rurl::safe_parse_url()`), after the byte check `sitemap_value_precheck()` | rurl's default reading, `host_encoding = "idna"` | the origin key's parse, with no host fold; switches with it (section 7) |
+| Validator: Sitemap values | `sitemap_parse_batch()` (`rurl::safe_parse_urls()`), `sitemap_value_diagnostic()` (`rurl::safe_parse_url()`), after the byte check `sitemap_value_precheck()` | `url_standard = "whatwg"`, `host_encoding = "idna"`, on both paths | the origin key's parse, with no host fold; switched with it (section 7) |
 | Validator: full-URL rules | `rule_full_url_message()` | the local splitter `url_split_rfc3986_v1()`, then `destination_origin()` on the scheme and authority | the origin is normalized as the fetch's is, so a root dot is no other origin |
 | Validator: redirect site | `redirect_site_key()` | `rurl::get_domain()` (Public Suffix List) | one site per registrable domain |
 
 The origin key's host is folded in `robots_host_fold()` (ROBO-lpsmbnmp): a non-ASCII host is read
 again with `host_encoding = "keep"`, mapped with UTS #46 through punycoder `host_normalize()` with
 the WHATWG URL Standard's flags (no STD3 rules, no hyphen check, no DNS length check), and refused
-when the mapped host holds a WHATWG forbidden domain code point. Only the host is folded. Its
-comment says so: "the URL parse is rurl's default, with no `url_standard`, exactly as before".
-`robots_fetch()`'s documentation agrees: "ASCII hosts are only lower-cased, and the URL itself is
-parsed as before".
+when the mapped host holds a WHATWG forbidden domain code point. Only the host is folded, and its
+second parse names `url_standard = "whatwg"` too. `robots_fetch()`'s documentation says the URL
+itself "is read as the WHATWG URL Standard reads it". Until ROBO-bbnrfsky every call here named
+no `url_standard`, so it took rurl's unnamed legacy reading (section 7).
 
 The Sitemap host checks of ROBO-xhoqzawz and ROBO-wcsehuey use rurl directly, as the Sitemap rows
 above do. They are a validator reading of a host, not a matcher target, so the step layer of
@@ -77,20 +77,24 @@ For `https://evil.com\@good.com/x`:
 
 | Reader | Host | Source |
 |---|---|---|
-| rurl's default (legacy) reading, as robotstxtr uses it today | `good.com` | pinned (see below) |
-| WHATWG (ssrfr, `"whatwg"`, browsers) | `evil.com`: `\` is a path separator for a special scheme | ADR 0002 §6; WHATWG URL Standard |
+| rurl's legacy reading, as robotstxtr used it until ROBO-bbnrfsky | `good.com` | the former tripwire |
+| WHATWG (robotstxtr since ROBO-bbnrfsky, ssrfr, `"whatwg"`, browsers) | `evil.com`: `\` is a path separator for a special scheme | pinned (see below); ADR 0002 §6; WHATWG URL Standard |
 | curl | `good.com` | claim from the ticket, not run here |
 | RFC 3986 (rurl `url_standard = "rfc3986"`) | refused: `\` is not allowed in a URI | claim from the ticket, not run here |
 
-The tripwire is the test "the URL parse stays rurl's default reading" in
+The tripwire is the test "the URL parse is the WHATWG URL Standard's" in
 `tests/testthat/test-origin-case-fold-lpsmbnmp.R`. It pins `robots_origin()` of that URL to
-`https://good.com/robots.txt` and `redirect_url_parts()$host` to `good.com`, and pins
-`http://127.1/x` and `https:\\example.com\x` as `NA` (`robots_origin()`) and `NULL`
-(`redirect_url_parts()`).
+`https://evil.com/robots.txt` and `redirect_url_parts()$host` to `evil.com`, `http://127.1/x` to
+`http://127.0.0.1/robots.txt` and `127.0.0.1`, and `redirect_url_parts()$host` of
+`https:\\example.com\x` to `example.com` (`robots_origin()` still refuses it at its `^https?://`
+guard). Each value is the same on rurl 3.1.0 and on rurl's main branch. The test after it, "every
+rurl URL parse in R/ names its URL standard", walks the package's functions and fails on any
+`safe_parse_url()` or `safe_parse_urls()` call without `url_standard`, so a change to rurl's
+default cannot move these readings on any rurl version.
 
-The differential does not reach a fetch: ssrfr refuses "a URL whose host the two URL parsers read
-differently" as `ssrf_blocked` (`robots_fetch()` documentation). It can still reach a key that is
-never fetched, such as an origin built by `robots_evaluate_text_v1()` grouping or a validator row.
+Before ROBO-bbnrfsky the differential split the origin key from the fetch, and ssrfr refused such a
+URL as `ssrf_blocked` ("a URL whose host the two URL parsers read differently", `robots_fetch()`
+documentation). The origin key now reads the host as ssrfr's WHATWG parse does.
 
 ### Limits the maintainer accepts
 
@@ -233,7 +237,11 @@ none of them blocks this note.
 
 ## 7. The origin key once rurl's legacy reading goes
 
-At robotstxtr's floor (rurl 3.0.1) and at v3.1.0, `.url_standard_choices` is
+**Done (ROBO-bbnrfsky, section 9).** Every call below names `url_standard = "whatwg"`, the rurl
+floor is 3.1.0, and the tripwire pins the WHATWG readings (section 2). The text below is the
+analysis as it stood before.
+
+At robotstxtr's former floor (rurl 3.0.1) and at v3.1.0, `.url_standard_choices` is
 `c("rfc3986", "whatwg")`, and `url_standard = NULL` is the legacy reading, "frozen byte-for-byte
 by ADR 0007" (rurl v3.0.1, `R/parse.R`). It has no name, so it cannot be pinned explicitly. On
 rurl's main branch it is being removed, not just left unnamed. Its development NEWS says: "The
@@ -295,10 +303,10 @@ Each with a recommendation:
    explicit value replaces that list with the sugar's list, so `url_normalization = "rfc3986"`
    on `yandex` gives `remove_dot_segments` alone. The argument's documented `"rfc3986"` default
    then reads as "the reader's default", a change the v1 contract has to state.
-7. **The origin key's `url_standard` once rurl's legacy reading goes** (section 7). Status quo:
-   "RFC 3986 plus IDNA", through rurl's unnamed legacy reading. Recommended: `"whatwg"`, with the
-   follow-up section 7 lists. Alternatives: `"rfc3986"` (fails directly written Unicode hosts),
-   or a rurl cap (delays only).
+7. **The origin key's `url_standard` once rurl's legacy reading goes** (section 7). Status quo
+   then: "RFC 3986 plus IDNA", through rurl's unnamed legacy reading. Recommended: `"whatwg"`, with
+   the follow-up section 7 lists. Alternatives: `"rfc3986"` (fails directly written Unicode hosts),
+   or a rurl cap (delays only). Decided: `"whatwg"` (section 9).
 
 ## 9. Maintainer decisions
 
@@ -327,7 +335,7 @@ experimental").
 - No behavior changes when no recipe is given.
 
 Points 1 (the `google` default stays `remove_dot_segments`) and 5 stand as
-recommended; point 7 is not decided here.
+recommended. Point 7 is decided at the end of this section.
 
 Amendment (2026-12-03, ROBO-omdhzehf): `disagreement_clients` names client
 families for raw bytes too, described in this note's vocabulary: when the
@@ -337,3 +345,24 @@ surveyed clients per component (path or query), as ADR 0002 section 7
 records. It reads the input, not the `"rfc3986"` form, so a literal dot
 segment stays neutral. The flag's scope is unchanged (point 3): a recipe
 that contains `escape_high_bytes` is still `NA`, never named.
+
+The owner, on ROBO-bbnrfsky: "accept". Built in ROBO-bbnrfsky.
+
+- **Point 7:** every rurl URL parse names `url_standard = "whatwg"`: the
+  origin key (`robots_origin()`, `robots_host_fold()`,
+  `redirect_url_parts()`) and both Sitemap paths (`sitemap_parse_batch()`,
+  `sitemap_value_diagnostic()`). `robots_host_fold()` and its punycoder step
+  stay; dropping them is a later cleanup.
+- Pins that moved: a Sitemap value `http://127.1/s.xml` is
+  `sitemap_internal_host` (127.0.0.1), not `invalid_sitemap_url`, and
+  `https://example.com/site map.xml` has no row, its space escaped as
+  `%20`; `robots_origin()` keys `https://evil.com\@good.com/x` as
+  `evil.com` and `http://127.1/x` as `127.0.0.1`.
+- This is robotstxtr's own reading of a URL, chosen so the origin key, the
+  Sitemap checks, the redirect-hop log and ssrfr read one URL alike. It is
+  not a model of any crawler's URL parser; how crawlers read malformed
+  Sitemap URLs is ROBO-vszgcrkb's question.
+- The rurl floor is 3.1.0, the latest release. Tests pin only values that
+  are the same on rurl 3.1.0 and on rurl's main branch.
+- Before merging, the corpus Sitemap values are diffed under the legacy and
+  the WHATWG readings, and the counts of changed verdicts reported.
