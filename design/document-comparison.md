@@ -5,7 +5,8 @@ file is the approval the ticket's first acceptance criterion asks for; code
 lands after it, one MR per level (section 9). It binds the owner's API
 decision of 2026-12-02, the 2026-11-27 refinements, and the decisions of
 2026-12-04 taken after three independent design reviews (Codex, Gemini 4
-Neon, Claude; kept outside git). Code claims were checked against
+Neon, Claude; kept outside git, the Claude review as a summary on the
+ticket). Code claims were checked against
 origin/main 0ae47ed.
 
 MUST, MUST NOT and SHOULD carry their RFC 2119 meaning, as in
@@ -90,13 +91,20 @@ robots_compare_documents(
   documented placeholder origin `https://scope.invalid`, and its cells
   carry `scope_assumed = TRUE`.
 - `derive_probes`, `max_probes`: section 6.
-- `url_normalization`: passed per reader to the evaluator. `NULL` keeps each
-  reader's default. `"none"` (new, ROBO-ljqlocop) evaluates the probe bytes
-  as given, so a raw and an escaped witness stay distinct. It MUST be
-  refused for chatgpt and claude, whose URL steps replace it, as the
-  evaluator already refuses (R/engine-contract-v1.R:1188-1191).
+- `url_normalization`: passed per reader to the evaluator, one of
+  `engine_url_normalizations_v1()` (R/url-preprocessing-v1.R:58-60).
+  `NULL` means `"rfc3986"` for google, bing, yandex and rfc9309, the
+  public evaluator's default (R/engine-contract-v1.R:3898), not the
+  internal `evaluate_rows_v1()` default of `"none"` (:3072); for chatgpt
+  and claude it means their own URL steps. `"none"` evaluates the probe
+  bytes as given, so a raw and an escaped witness stay distinct
+  (ROBO-ljqlocop). Any non-NULL value with chatgpt or claude in `readers`
+  aborts the call, as the evaluator refuses it for them
+  (R/engine-contract-v1.R:1188-1191); those readers are never skipped
+  silently.
 - `levels`: which tables are computed. `"bytes"` is always on.
-  `"diagnostics"` is reserved (section 7).
+  `"diagnostics"` is reserved (section 7). `derive_probes = TRUE` needs
+  `"rules"`: without it, the call aborts unless `derive_probes = FALSE`.
 - `max_requests` and the fetch arguments: URL rows are fetched only through
   `robots_compare_fetches()`, and only when `max_requests > 0`. That
   function refuses a zero budget (`validate_max_requests()`,
@@ -105,8 +113,12 @@ robots_compare_documents(
 
 Input errors (a missing `document_id`, a duplicated one, a row naming no
 source or two, an unknown reader, a token outside the RFC 9309 grammar)
-abort before any work. A failure on one document (unreadable file, fetch
-failure) is reported on its row and never aborts the run.
+abort before any work. A failure on one document is reported on its row and
+never aborts the run: an unreadable file (`read_error`), a fetch failure
+(`fetch_failed`), a URL row left over when the request budget ran out
+(`budget_exhausted`), and a row whose own values are malformed though the
+frame is well formed, such as a `url` that does not parse or an
+`http_status` outside 100-599 (`input_invalid`).
 
 ## 3. `documents`
 
@@ -122,13 +134,23 @@ A data frame, one row per document.
 | `scheme`, `host`, `port` | no | the scope; derived from `url` rows. Scopes are never merged |
 | `capture_state` | no | `complete`, `truncated` or `unknown` |
 | `http_status` | no | for a stored capture; a 4xx or 5xx is a policy outcome, not a body |
-| `http_user_agent` | no | URL rows: passed to `robots_compare_fetches()` as the variant's header |
+| `fetch_user_agent` | no | URL rows: passed to `robots_compare_fetches()` as its `fetch_user_agent` input, the variant's HTTP `User-Agent` header |
 | `label` | no | free text, echoed |
 
-`capture_state`: a fetched row takes it from `body_truncated`; a local row
-without the column is `unknown`, never `complete`. The three states match
-`ei_occ_state()` (dev/corpus/encoding-inventory.R:704). A truncated or
-unknown body is never byte-equal to another body.
+`capture_state`: a fetched row takes it from `body_truncated`; a `body` or
+`text` row without the column is `complete`, since the caller handed over
+the bytes themselves; a `file` row without it is `unknown`, never
+`complete`, since a file may be a cut capture. The three states match
+`ei_occ_state()` (dev/corpus/encoding-inventory.R:704). The state never
+changes grouping: bodies are grouped and labeled by their exact bytes in
+every state (section 5, `body_label`). It changes only the verdicts: a pair
+with a truncated or unknown side reads `bytes_equal = NA`, and a recurrence
+through such a body reads `uncertain`.
+
+A row without `scheme`, `host` and `port` and without `url` has no scope.
+All such rows of one `comparison_set` share one scope key, `none`, and
+are paired with each other by `order`, never with a scoped row unless
+`pairs` says so.
 
 ## 4. Pairs
 
@@ -137,9 +159,10 @@ and optionally `from_reader`, `to_reader`. Default: within each
 `comparison_set` and scope, each document against the next by `order`,
 under each reader against itself. Ties or missing `order` within a set and
 scope abort ("ambiguous order"). Cross-scope and cross-reader comparisons
-need explicit rows. Recurrence labels (section 5) do not depend on
-adjacency: a body, rule or decision returning after several versions is
-found whatever the pairs are.
+need explicit rows. Recurrence (section 5) does not depend on adjacency: a
+body, a group, a rule or a decision returning after several versions is
+found whatever the pairs are, and the four are reported separately, as the
+2026-11-27 refinement asks.
 
 ## 5. Output
 
@@ -148,10 +171,13 @@ sparse; unchanged cells appear only in `cells`, once per distinct body.
 
 **`documents`**: the input row's keys, then `source_kind`,
 `document_status` (`ok`, `read_error`, `not_requested`, `fetch_failed`,
-`input_invalid`), `http_status`, `capture_state`, `body_size`,
-`body_label` (report-local: equal labels mean identical complete bytes,
-as `compare_body_labels()` assigns them, R/robots_compare_fetches.R:331)
-and `body` (exact bytes, list column). Fetch columns as
+`budget_exhausted`, `input_invalid`; section 2), `http_status`,
+`capture_state`, `body_size`, `body_label` (report-local: equal labels mean
+identical bytes, whatever the `capture_state`, as `compare_body_labels()`
+assigns them, R/robots_compare_fetches.R:331), `body_returning` (TRUE when
+the same `body_label` appeared earlier in the same set and scope, then a
+different one in between; `uncertain` when either occurrence is not
+`complete`) and `body` (exact bytes, list column). Fetch columns as
 `robots_compare_fetches()` reports them for URL rows.
 
 **`readers`**: one row per requested reader: `reader`, `backend`,
@@ -162,37 +188,90 @@ R/engine-contract-v1.R:1895), then one column per capability (`decisions`,
 `not_available: <ticket>`, and `fidelity_note`, the known gaps between
 this backend and the live engine.
 
-**`pairs`**: `pair_id`, `from_document_id`, `to_document_id`,
-`from_reader`, `to_reader`, `bytes_equal` (`NA` when either side is not
-complete), `lexical_kind` (`identical`, `line_endings`, `whitespace`,
-`comments`, `bom`, `content`; a label of the byte edit only, never of its
-meaning), `decision_changes`, `rule_changes`, `status`.
+**`pairs`**: two tables, so byte facts are not repeated per reader.
+`pairs` has one row per document pair: `pair_id`, `from_document_id`,
+`to_document_id`, `bytes_equal` (`NA` when either side is not complete),
+`lexical_kinds` (a set, list column, of `bom`, `line_endings`,
+`blank_lines`, `whitespace`, `comments`, `content`; empty when the bytes
+are identical; `NA` when `bytes_equal` is `NA`; a label of the byte edit
+only, never of its meaning). `pair_readers` has one row per (pair,
+`from_reader`, `to_reader`): `n_decision_changes`, `n_rule_changes`, and
+`status` (`compared`, `partial` when a side has a `not_available`
+column, `not_compared` when a side's document is not `ok`).
 
-**`cells`**: one row per (distinct body, reader, token, probe), joined to
-documents by `body_label`: `url`, `url_decision`, `matched_line`,
+**`cells`**: one row per (distinct body, reader, token, probe path), so
+documents of different scopes that serve identical bytes share their
+rows: `body_label`, `reader`, `token`, `probe_id`, `url_decision`,
+`reason` and `matcher_status` (the evaluator's decision source, so a
+default allowance stays apart from a matched Allow), `matched_line`,
 `matched_rule_type`, `matched_rule_value_raw`, `selected_group_lines`,
-`group_token`, `reader_status`, `scope_assumed`, and the evaluator's
-`group_selection` columns kept as it reports them. The selected group comes
-from the reader's own selection, never from `group_token` alone; a specific
-group whose rules miss the URL stays specific.
+`group_token`, `reader_status`, and the evaluator's `group_selection`
+columns kept as it reports them. A body evaluated under two scopes is
+evaluated once per scope only when a probe was given as an absolute URL
+whose origin differs between them; otherwise the probe path is evaluated
+under one origin, since a robots.txt match reads only the path and query
+(RFC 9309 §2.2.2) and no URL step reads the origin
+(R/url-preprocessing-v1.R:22-36). A future step that does MUST switch its
+reader to one evaluation per scope.
+`document_cells` joins each document to its cells: `document_id`,
+`body_label`, `probe_id`, the absolute `url` in that document's scope, and
+`scope_assumed`.
 
-**`decision_changes`**: one row per (pair, token, probe) whose decision,
-deciding line or selected group differs: both sides' cell columns, and
-`change` (`decision`, `deciding_line`, `selected_group`).
+Where each reader's columns come from:
+- `selected_group_lines`: the reader's own selected group, never derived
+  from `group_token` alone. For google, chatgpt and claude the evaluator
+  returns only a three-way category (`google_group_token_v1()`,
+  R/engine-contract-v1.R:2650: own token, parent token, `*`) and no lines,
+  so the column reads `not_available: ROBO-itlyjgav` until that ticket
+  exposes the lines. Joining the category to the parser view is not a
+  substitute. For bing and yandex it waits on U4 (ROBO-bqfdoimn) and
+  ROBO-itlyjgav. A specific group whose rules miss the URL stays specific.
+- `matched_rule_value_raw`: the google adapter returns it empty
+  (R/google-batch-v1.R:118), so for google, chatgpt and claude it reads
+  `not_available: ROBO-itlyjgav`. It MUST NOT be filled from
+  `matched_rule_value`, which is post-`MaybeEscapePattern` (principle 3).
+
+**`decision_changes`**: one row per (pair, reader pair, token, probe) whose
+decision, decision source, deciding line or selected group differs: both
+sides' cell columns, `change` (a set of `decision`, `reason`,
+`deciding_line`, `selected_group`), and `returning` (TRUE when the `to`
+side's decision, reason and deciding line equal those of an earlier
+version of the same set and scope that a different one followed;
+`uncertain` through a body that is not `complete`).
 
 **`rules`** (level `rules`): one row per (distinct body, reader view,
 rule): `body_label`, `reader_view`, `group_id`, `group_agents` (the raw
-User-agent values of the group, ordered), `type`, `value_raw` (exact bytes),
-`value_matched` (the reader's canonical value), `line`, `rule_id`
-(report-local: equal for the same (reader view, sorted agent keys, type,
-`value_raw`) in any body).
+User-agent values of the group, ordered), `group_key` (the group's agent
+keys, sorted, each normalized as that reader matches tokens: ASCII case
+folding and the product-token cut for google, chatgpt and claude, and the
+sibling core's own normalization for bing and yandex, ROBO-itlyjgav),
+`type`, `value_raw` (exact bytes), `value_matched` (the reader's canonical
+value), `line`, and two report-local keys: `rule_key`, equal for the same
+(reader view, type, `value_raw`) in any body and any group, and `rule_id`,
+equal for the same (`rule_key`, `group_key`).
 
-**`rule_changes`**: per pair: `change` (`added`, `removed`, `moved`, a rule
-whose agent set changed), `rule_id`, both sides' lines, and
-`returning` (TRUE when the `rule_id` was present in an earlier version of
-the same set and scope, then absent). Pure reordering within unchanged group
-membership is no change; a permutation that moves a rule to another group
-is `moved`.
+A reader view is the rules the reader actually applies: each reader's
+`body_limit_bytes` (R/engine-contract-v1.R:448-451; 512000 bytes for
+google and chatgpt, claude's refusal limit for claude) is applied before
+the inventory is taken, so a rule past the limit is never listed. Readers
+whose views are byte-for-byte the same on a body share a `reader_view`
+value on it; claude gets its own wherever its limit cuts differently.
+
+**`group_changes`**: per (pair, reader pair): groups added, removed, or
+with a changed agent set, keyed by `group_key`, and `returning` as for
+rules.
+
+**`rule_changes`**: per (pair, reader pair): `change` (`added`, `removed`,
+`moved`: the same `rule_key` in a different `group_key`, `agents_changed`:
+the same `rule_id` whose group's raw `group_agents` changed), `rule_key`,
+`rule_id` on each side, both sides' lines, and `returning` (TRUE when the
+`rule_id` was present in an earlier version of the same set and scope,
+then absent; `uncertain` through a body that is not `complete`). Pure
+reordering within unchanged group membership is no change. Across
+reader views, rules are matched on `rule_key` and `group_key` as each view
+computes them; a pair of views whose agent-key normalizations differ
+reports `group_key` differences as `moved`, which is the reader
+disagreement this table exists to show.
 
 **`other_lines`** (level `rules`): Sitemap, Crawl-delay, Clean-param, Host,
 Content-Signal and unknown lines per body and reader view, with changes per
@@ -204,21 +283,23 @@ number dropped by the cap.
 
 ## 6. Probes
 
-When `derive_probes = TRUE`, one union is derived from the rule values of
-BOTH sides of every pair and applied identically to every document and
-reader compared: the value itself; its slash forms (`/P`, `/P/`, `/P*`,
+When `derive_probes = TRUE`, one union is derived from the `value_raw` of
+every rule, in every available reader view, on BOTH sides of every pair,
+and applied identically to every document and reader compared: the value
+itself; its slash forms (`/P`, `/P/`, `/P*`,
 `/P/*`, `/P$`, `/P/$`, missing and extra leading slash); a child; a
 sibling-prefix (`/Px`); a query; and, for a value that moved, both the old
 and new location. `*` and `$` are expanded to concrete paths. Caller
-probes are kept. The list is deterministic (sorted, then capped at
-`max_probes`) and the cap and drop count are recorded. Equal cells on
+probes are always kept and never count against the cap: `max_probes`
+caps the derived probes only. The derived list is deterministic (sorted,
+then capped) and the cap and drop count are recorded. Equal cells on
 these probes are never a claim of equivalence (2026-11-27 refinement).
 
 ## 7. What each reader can supply, and what it waits on
 
 | Reader | bytes | decisions | selected group | rules and groups | other lines | diagnostics |
 |---|---|---|---|---|---|---|
-| google, chatgpt, claude | yes | yes, any token | yes | Google's parser view (`validation_groups()`, R/robots_validate.R:3600) plus raw bytes: ROBO-itlyjgav | Google view: ROBO-itlyjgav | reserved |
+| google, chatgpt, claude | yes | yes, any token; raw matched value `not_available` until ROBO-itlyjgav | group category only (own, parent, `*`); lines `not_available` until ROBO-itlyjgav | Google's parser view (`validation_groups()`, R/robots_validate.R:3600), cut at each reader's body limit, plus raw bytes: ROBO-itlyjgav | Google view: ROBO-itlyjgav | reserved |
 | bing | yes | `bingbot`, `adidxbot` only until ROBO-jtsmzesl and U4 (ROBO-bqfdoimn) | not reported today (R/engine-contract-v1.R:3247) | `not_available` until BING-wkcgovqr, ROBO-jtsmzesl, ROBO-itlyjgav | same | reserved |
 | yandex | yes | `Yandex`, `YandexAdditionalBot` only until ROBO-jtsmzesl and U4 | not reported today | `not_available` until YDX-erlregdy, ROBO-jtsmzesl, ROBO-itlyjgav | same | reserved |
 | rfc9309 | yes | `not_available` until ROBO-tcgppljp | same | same | same | reserved |
@@ -246,9 +327,9 @@ then `uncertain` (either capture truncated or unknown, a lookalike pair, or
 a reader result not available); then spelling migration (equal `ei_units()`,
 dev/corpus/encoding-inventory.R:393, and equal witness decisions under every
 reader evaluated); else policy change. This function supplies what it
-needs: `value_raw` and `rule_id` in `rules`; `capture_state` on both sides;
-`rule_changes` with removed and added rules of one agent set in the same
-pair, which the study relates with `ei_relate()` (:578); and witness URLs
+needs: `value_raw`, `rule_key` and `rule_id` in `rules`; `capture_state`
+on both sides; `rule_changes` with removed and added rules of one
+`group_key` in the same pair, which the study relates with `ei_relate()` (:578); and witness URLs
 in both spellings evaluated with `url_normalization = "none"`. The study's
 "spelling migration" is its bounded category, not equivalence.
 
@@ -258,16 +339,18 @@ Each unit is its own MR, gated as usual:
 
 1. **Spec**: this file and the PRD amendment (design/PRD.md §3).
 2. **Documents, bytes, capabilities**: the call, input checks, local and
-   URL rows, `documents`, `readers` with every capability column, `pairs`
-   with `bytes_equal` and `lexical_kind`, body labels by distinct-body
+   URL rows, `documents` with `body_returning`, `readers` with every
+   capability column, `pairs` with `bytes_equal` and `lexical_kinds`, body
+   labels by distinct-body
    grouping (`matcher_body_groups_v1()`, R/matcher-batch-v1.R:46), not the
    pairwise scan in `compare_body_match()` (R/robots_compare_fetches.R:359).
-3. **Decisions across readers**: `cells`, `decision_changes`, caller
-   probes, `url_normalization`. One `evaluate_rows_v1()` batch per reader
+3. **Decisions across readers**: `pair_readers`, `cells`,
+   `document_cells`, `decision_changes`, caller probes,
+   `url_normalization`. One `evaluate_rows_v1()` batch per reader
    over all distinct bodies (R/engine-contract-v1.R:3069), never a loop of
    `robots_evaluate_text_v1()`.
-4. **Rules and derived probes**: `rules`, `rule_changes`, `other_lines`,
-   `probes` derivation. Needs ROBO-itlyjgav for bing, yandex and raw bytes.
+4. **Rules and derived probes**: `rules`, `group_changes`,
+   `rule_changes`, `other_lines`, `probes` derivation. Needs ROBO-itlyjgav for bing, yandex and raw bytes.
 5. **Diagnostics** (reserved): specified in its own amendment when a
    consumer asks.
 
@@ -277,15 +360,27 @@ Each unit is its own MR, gated as usual:
   `max_requests`.
 - Each level has synthetic fixtures; a synthetic many-document manifest
   runs with one failing row reported and the rest compared.
-- Moving a rule to another group is a rule change; pure reordering within
-  unchanged membership is not.
+- Moving a rule to another group is one `moved` row in `rule_changes`, not
+  an added and a removed row; pure reordering within unchanged membership
+  is no change.
+- Two `body` rows with identical bytes share a `body_label`; a local
+  A→B→A reports `body_returning = TRUE`, and `uncertain` when the first A
+  is a `file` row without `capture_state`.
+- A default allowance and a matched Allow on the same probe are a
+  `reason` change in `decision_changes`.
+- Caller probes survive a `max_probes` smaller than the derived list.
+- On a body longer than 512000 bytes, a rule past the limit is absent from
+  google's reader view.
+- `matched_rule_value_raw` and `selected_group_lines` under google read
+  `not_available: ROBO-itlyjgav` until that ticket lands.
 - The U+2028 control from the ticket: `User-agent: *<U+2028>\nDisallow:
   /private/<U+2028>\n` against the same text without U+2028 is reported as
   different under google.
 - The 2026-11-27 cases: the slash-boundary set for Allow and Disallow, the
   relocation `/blocked/` to `/prefix/blocked/`, whole-body A→B→A and
   A→B→C→A, and a single rule reverting while other lines change, each with
-  its expected `rule_changes`, `returning` and `decision_changes`.
+  its expected `body_returning`, `group_changes`, `rule_changes`,
+  `decision_changes` and their `returning` columns.
 - A reader that cannot supply a column yields `not_available` with its
   ticket, never Google's value: a fixture where Yandex groups differently
   from Google shows it (once YDX-erlregdy lands; before, `not_available`).
