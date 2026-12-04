@@ -12635,7 +12635,8 @@ sitemap_value_diagnostic <- function(value, robots = NULL) {
     return(pre$found)
   }
   parsed <- tryCatch(
-    rurl::safe_parse_url(value, host_encoding = "idna"),
+    rurl::safe_parse_url(value, host_encoding = "idna",
+                         url_standard = "whatwg"),
     error = function(e) NULL
   )
   found <- sitemap_parse_verdict(pre$scheme, parsed$scheme, parsed$host)
@@ -12682,9 +12683,11 @@ sitemap_value_diagnostics <- function(values, robots_url = NA_character_) {
 }
 
 # One rurl call over distinct Sitemap values: the scheme, host and port of
-# each, NA where rurl rejects it (the scalar call's NULL).
+# each, NA where rurl rejects it (the scalar call's NULL). Both paths read
+# the WHATWG URL Standard (ROBO-bbnrfsky).
 sitemap_parse_batch <- function(values) {
-  parsed <- rurl::safe_parse_urls(values, host_encoding = "idna")
+  parsed <- rurl::safe_parse_urls(values, host_encoding = "idna",
+                                  url_standard = "whatwg")
   list(scheme = parsed$scheme, host = parsed$host, port = parsed$port)
 }
 
@@ -14383,7 +14386,8 @@ redirect_url_parts <- function(url) {
     return(NULL)
   }
   parsed <- tryCatch(
-    rurl::safe_parse_url(url, host_encoding = "idna"),
+    rurl::safe_parse_url(url, host_encoding = "idna",
+                         url_standard = "whatwg"),
     error = function(e) NULL
   )
   host <- parsed$host

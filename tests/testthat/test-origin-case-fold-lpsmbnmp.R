@@ -1,10 +1,11 @@
-# ROBO-lpsmbnmp: the origin key of an upper-case IDN host. rurl's default
-# (legacy) parse punycodes an upper-case non-ASCII letter as written, so
+# ROBO-lpsmbnmp: the origin key of an upper-case IDN host. rurl's legacy
+# parse punycoded an upper-case non-ASCII letter as written, so
 # `B\u00dcCHER.example` and `b\u00fccher.example` used to key as two origins.
 # robots_host_fold() maps a non-ASCII host with UTS #46 (the WHATWG flags:
 # no STD3 rules, no hyphen-position check, no DNS length check) before
 # punycode, in robots_origin(), destination_origin() and redirect_url_parts().
-# ASCII hosts are only lower-cased, and the URL parse is rurl's default.
+# ASCII hosts are only lower-cased. The URL parse names the WHATWG URL
+# Standard (ROBO-bbnrfsky), not rurl's default.
 #
 # Hosts are synthetic and every non-ASCII character is written as an escape.
 
@@ -248,20 +249,86 @@ test_that("a Turkish locale does not change the fold", {
   )
 })
 
-# Tripwires: rurl's default parse is kept. A change to rurl's default reading
-# (for example to the WHATWG one) turns these red.
-test_that("the URL parse stays rurl's default reading", {
+# Tripwires (ROBO-bbnrfsky): the URL parse is the WHATWG URL Standard's,
+# named in every rurl call rather than left to rurl's default. `\` ends the
+# host, so `evil.com\@good.com` is `evil.com`, and `127.1` is `127.0.0.1`.
+# Each value is the same on rurl 3.1.0 and on rurl's development version.
+test_that("the URL parse is the WHATWG URL Standard's", {
   expect_identical(
     robots_origin("https://evil.com\\@good.com/x"),
-    "https://good.com/robots.txt"
+    "https://evil.com/robots.txt"
   )
   expect_identical(
-    redirect_url_parts("https://evil.com\\@good.com/x")$host, "good.com"
+    redirect_url_parts("https://evil.com\\@good.com/x")$host, "evil.com"
   )
-  expect_identical(robots_origin("http://127.1/x"), NA_character_)
-  expect_null(redirect_url_parts("http://127.1/x"))
+  expect_identical(
+    robots_origin("http://127.1/x"), "http://127.0.0.1/robots.txt"
+  )
+  expect_identical(redirect_url_parts("http://127.1/x")$host, "127.0.0.1")
+  expect_identical(
+    redirect_url_parts("https:\\\\example.com\\x")$host, "example.com"
+  )
+  # robots_origin() still refuses it: its scheme guard wants `://`.
   expect_identical(robots_origin("https:\\\\example.com\\x"), NA_character_)
-  expect_null(redirect_url_parts("https:\\\\example.com\\x"))
+})
+
+test_that("input the WHATWG parse refuses is invalid input, not an error", {
+  invalid_utf8 <- "https://b\xffcher.example/x"
+  for (url in list(NA_character_, "", invalid_utf8, "https://exa mple.com/x",
+                   "https://exa<mple.com/x")) {
+    label <- encodeString(url)
+    expect_identical(suppressWarnings(robots_origin(url)), NA_character_,
+                     label = label)
+    expect_null(redirect_url_parts(url), label = label)
+  }
+  latin1 <- "https://B\xdcCHER.example/x"
+  Encoding(latin1) <- "latin1"
+  expect_no_error(robots_origin(latin1))
+  expect_no_error(redirect_url_parts(latin1))
+})
+
+test_that("every rurl URL parse in R/ names its URL standard", {
+  # Walk every function of the package namespace: each safe_parse_url() or
+  # safe_parse_urls() call must pass `url_standard`, so a change to rurl's
+  # default reading cannot move robotstxtr's (ROBO-bbnrfsky).
+  ns <- asNamespace("robotstxtr")
+  # The safe_parse_url() and safe_parse_urls() calls in `e`, nested ones too.
+  parse_calls <- function(e) {
+    if (!is.call(e) && !is.pairlist(e)) {
+      return(list())
+    }
+    found <- list()
+    if (is.call(e)) {
+      fn <- e[[1L]]
+      name <- if (is.call(fn) && identical(fn[[1L]], as.name("::"))) {
+        as.character(fn[[3L]])
+      } else if (is.name(fn)) {
+        as.character(fn)
+      } else {
+        ""
+      }
+      if (name %in% c("safe_parse_url", "safe_parse_urls")) found <- list(e)
+    }
+    parts <- as.list(e)
+    for (i in seq_along(parts)) {
+      # An empty argument (`x[, 1]`) is the missing symbol: skip it.
+      if (!identical(parts[[i]], quote(expr = ))) {
+        found <- c(found, parse_calls(parts[[i]]))
+      }
+    }
+    found
+  }
+  calls <- list()
+  for (name in ls(ns, all.names = TRUE)) {
+    f <- get(name, envir = ns)
+    if (is.function(f) && !is.primitive(f)) {
+      calls <- c(calls, parse_calls(body(f)))
+    }
+  }
+  expect_gte(length(calls), 5L)
+  for (call in calls) {
+    expect_true("url_standard" %in% names(call), label = deparse1(call))
+  }
 })
 
 test_that("fullwidth localhost and a dotted metadata variant are refused", {

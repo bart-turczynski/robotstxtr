@@ -54,6 +54,8 @@ sh_cases <- function() {
       "http://10.0.0.7/s.xml",
       "http://8.8.8.8/s.xml",
       "http://8.8.8.8:8080/s.xml",
+      # Read as the WHATWG URL Standard reads it, 127.0.0.1 (ROBO-bbnrfsky).
+      "http://127.1/s.xml",
       "https://example.com/s.xml",
       "https://www.example.com/s.xml",
       "https://cdn.example.com/s.xml",
@@ -64,24 +66,23 @@ sh_cases <- function() {
       "http://[::1]/s.xml",
       "https://foo.internal/s.xml",
       "localhost:8080/s.xml",
-      "http://127.1/s.xml",
       "https:///s.xml",
       "gopher://intranet/s.xml"
     ),
     text = c(
-      rep("sitemap_internal_host", 9L),
+      rep("sitemap_internal_host", 10L),
       "", "", "", "", "", "", "", "", "",
-      "invalid_sitemap_url", "invalid_sitemap_url", "invalid_sitemap_url",
+      "invalid_sitemap_url", "invalid_sitemap_url",
       "unsupported_sitemap_scheme"
     ),
     # The internal host wins over the cross-site note on its line. An IPv6
     # literal or a name under no listed suffix is its own site.
     fetched = c(
-      rep("sitemap_internal_host", 9L),
+      rep("sitemap_internal_host", 10L),
       "", "", "", "", "",
       "sitemap_cross_site", "sitemap_cross_site", "sitemap_cross_site",
       "sitemap_cross_site",
-      "invalid_sitemap_url", "invalid_sitemap_url", "invalid_sitemap_url",
+      "invalid_sitemap_url", "invalid_sitemap_url",
       "unsupported_sitemap_scheme"
     ),
     stringsAsFactors = FALSE
@@ -147,7 +148,8 @@ test_that("ROBO-wcsehuey: a pure-decimal host is never silent", {
   # returns it as a host: as written (a single label) or as the dotted
   # address it reads (127.0.0.1). Each reading has its own row.
   value <- "http://2130706433/s.xml"
-  host <- rurl::safe_parse_url(value, host_encoding = "idna")$host
+  host <- rurl::safe_parse_url(value, host_encoding = "idna",
+                               url_standard = "whatwg")$host
   expected <- if (is.null(host) || is.na(host) || !nzchar(host)) {
     "invalid_sitemap_url"
   } else {
@@ -286,7 +288,7 @@ test_that("ROBO-xhoqzawz: a destination body is compared with its own URL", {
 test_that("an empty, invalid or schemeless Sitemap value gets no host row", {
   values <- list(
     "", "https:///s.xml", "intranet/s.xml", "localhost:8080/s.xml",
-    "gopher://localhost/s.xml", "http://127.1/s.xml",
+    "gopher://localhost/s.xml",
     c(charToRaw("https://a"), as.raw(0xff), charToRaw("/s.xml"))
   )
   for (robots_url in c(NA, "https://example.com/robots.txt")) {
@@ -298,11 +300,13 @@ test_that("an empty, invalid or schemeless Sitemap value gets no host row", {
 })
 
 test_that("ROBO-bbnrfsky: both Sitemap paths read a short IPv4 host alike", {
+  # The WHATWG URL Standard reads `127.1` as 127.0.0.1, an internal host;
+  # rurl's legacy reading refused it as an invalid URL.
   value <- "http://127.1/s.xml"
   expect_identical(sitemap_value_diagnostic(value)$code,
-                   "invalid_sitemap_url")
+                   "sitemap_internal_host")
   expect_identical(sitemap_value_diagnostics(value)[[1L]]$code,
-                   "invalid_sitemap_url")
+                   "sitemap_internal_host")
 })
 
 test_that("a NUL after the host leaves the host row of the host before it", {
@@ -393,7 +397,8 @@ test_that("ROBO-xhoqzawz: the batch fold is redirect_url_parts()'s", {
     "https:///BÜCHER.example/x", "http://local%68ost/s.xml",
     "https://bücher.example/s.xml", "https://example.com/bücher.xml"
   )
-  hosts <- rurl::safe_parse_urls(values, host_encoding = "idna")$host
+  hosts <- rurl::safe_parse_urls(values, host_encoding = "idna",
+                                 url_standard = "whatwg")$host
   expect_identical(
     sitemap_folded_hosts(values, hosts),
     vapply(values, function(v) redirect_url_parts(v)$host, character(1L),

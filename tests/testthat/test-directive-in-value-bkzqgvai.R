@@ -233,8 +233,10 @@ test_that("each value type and each key is read", {
     paste0(dv_lead("Host:", 16L, "Host: example.com", apply = FALSE),
            dv_others)
   )
-  # The Sitemap value keeps invalid_sitemap_url.
-  expect_true("4 invalid_sitemap_url" %in% dv_codes(x))
+  # The WHATWG URL Standard escapes the spaces of the Sitemap value as `%20`,
+  # so it is a valid URL and has no invalid_sitemap_url row (ROBO-bbnrfsky);
+  # rurl's legacy reading refused it. The row above still names the key.
+  expect_false("4 invalid_sitemap_url" %in% dv_codes(x))
 })
 
 test_that("a spaced key in any case, a glued key in its usual spelling", {

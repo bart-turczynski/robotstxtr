@@ -44,8 +44,12 @@ robots_origin <- function(url) {
   # --- Eligible: decompose with rurl. `host_encoding = "idna"` yields the
   # ASCII/punycode host (subdomains preserved, IDN labels punycoded); the
   # default `case_handling = "lower_host"` lowercases the host and IPv6 literals
-  # keep their brackets. userinfo is not part of the host field.
-  parsed <- rurl::safe_parse_url(url, host_encoding = "idna")
+  # keep their brackets. userinfo is not part of the host field. The URL is
+  # read as the WHATWG URL Standard reads it, named rather than left to rurl's
+  # default (ROBO-bbnrfsky): `\` ends the host and `127.1` is `127.0.0.1`.
+  parsed <- rurl::safe_parse_url(
+    url, host_encoding = "idna", url_standard = "whatwg"
+  )
   scheme <- parsed$scheme
   host <- parsed$host
   port <- parsed$port
@@ -79,10 +83,10 @@ robots_origin <- function(url) {
 }
 
 # The origin host of `url`, case-folded (ROBO-lpsmbnmp). `host` is the
-# idna host rurl's default parse gave for `url`, which robots_origin() and
-# redirect_url_parts() both make. That parse punycodes a non-ASCII letter
-# as written, so `BÜCHER.example` and `bücher.example` would key
-# apart.
+# idna host rurl's WHATWG parse gave for `url`, which robots_origin() and
+# redirect_url_parts() both make. rurl's legacy parse punycoded a non-ASCII
+# letter as written, so `BÜCHER.example` and `bücher.example` keyed
+# apart; the fold keeps them together on every rurl version.
 #
 # - A URL holding no non-ASCII byte and no `%` anywhere has an ASCII host:
 #   it gets ascii_lower() of `host`, the treatment it had before this helper.
@@ -108,15 +112,17 @@ robots_origin <- function(url) {
 #   `evil.com/good.com`). A folded host holding a forbidden domain code point
 #   is NA, as the WHATWG URL Standard's host parser rejects it.
 #
-# Only the host is folded: the URL parse is rurl's default, with no
-# `url_standard`, exactly as before.
+# Only the host is folded. Both parses name `url_standard = "whatwg"`, the
+# reading robots_origin() and redirect_url_parts() use (ROBO-bbnrfsky).
 robots_host_fold <- function(url, host) {
   ascii_host <- ascii_lower(host)
   if (!grepl("[^\\x01-\\x7F]|%", url, perl = TRUE, useBytes = TRUE)) {
     return(ascii_host)
   }
   raw <- tryCatch(
-    rurl::safe_parse_url(url, host_encoding = "keep")$host,
+    rurl::safe_parse_url(
+      url, host_encoding = "keep", url_standard = "whatwg"
+    )$host,
     error = function(e) NULL
   )
   if (!is.character(raw) || length(raw) != 1L || is.na(raw) ||

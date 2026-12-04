@@ -37,7 +37,10 @@
 #' as in the WHATWG URL Standard's forbidden-domain-code-point check, is a
 #' mapped host holding a URL delimiter, space or control character (a
 #' fullwidth `／`, `＠` or `：` does not split the host). ASCII hosts are only
-#' lower-cased, and the URL itself is parsed as before.
+#' lower-cased. The URL itself is read as the WHATWG URL Standard reads it:
+#' a `\` ends the host, so `https://evil.com\@good.com/` is fetched from
+#' `evil.com`, and a short or numeric IPv4 host such as `127.1` is the address
+#' it names (`127.0.0.1`).
 #'
 #' A URL whose fetch-origin cannot be constructed (missing, empty, malformed, or
 #' non-HTTP(S)) is invalid: it never triggers an HTTP request and appears in
