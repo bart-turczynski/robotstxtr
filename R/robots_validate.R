@@ -175,11 +175,12 @@ validation_unsupported <- c(
 #'     read, or says it names no crawler (\code{*bot}), and states the
 #'     effect: there the written value does not match its own record, so a
 #'     crawler going by it gets another group naming it, else
-#'     \code{User-agent: *}, else no rules. A warning in three cases: the
+#'     \code{User-agent: *}, else no rules. A warning in four cases: the
 #'     value holds a look-alike character (below), whatever the token, as
 #'     no byte compare matches it; the token read is a documented Google
 #'     crawler token the value did not mean (\code{Googlebot Image}, read
-#'     as \code{Googlebot}); or the value is led by \code{*} (below).
+#'     as \code{Googlebot}); the value is led by \code{*} (below); or it is
+#'     a User-Agent header naming a Google token (below).
 #'     Otherwise info: a version suffix
 #'     (\code{Googlebot/2.1}) or a trailing \code{*}, as the token read is
 #'     the crawler the value names, and any other token, as Google's
@@ -239,6 +240,31 @@ validation_unsupported <- c(
 #'     info when another line of the group is \code{User-agent: *} and the
 #'     value is valid UTF-8 holding no character this row names
 #'     (\code{*bot}).
+#'     A value that looks like a User-Agent header, the token read being
+#'     \code{Mozilla} in any ASCII case followed by \code{/} and a digit
+#'     (a browser-style header), or any other token but a listed one
+#'     followed by \code{/}, a version and a comment that opens with
+#'     \code{(} (a full header: \code{Foo/1.0 (compatible; bingbot/2.0)};
+#'     not \code{Googlebot/2.1 (+http://...)}), is said to be one. When a
+#'     whole run of ASCII letters, digits, \code{_} and \code{-} in it,
+#'     outside a URL (a part between \code{;} and blanks holding
+#'     \code{://} or starting with \code{+http} or \code{www.}), is a
+#'     listed crawler token in any ASCII case, the first such token is
+#'     named, as documented spelled, as the one likely meant, with the line
+#'     to write instead (\code{User-agent: Googlebot}), in place of the
+#'     effect sentence; a value naming none keeps it. The listed tokens are
+#'     the documented Google tokens and the package's Bing (\code{bingbot},
+#'     \code{adidxbot}) and Yandex (\code{Yandex},
+#'     \code{YandexAdditionalBot}) tokens only, so \code{YandexBot} and
+#'     \code{GPTBot} are not named. A Google token is a warning, saying
+#'     where Google's crawler goes instead (the group naming the token or
+#'     its parent, else \code{User-agent: *}, else no rules), but info, saying
+#'     only "probably", when another line of the group still reaches it. In
+#'     a file over Google's 512,000 bytes the row says where the crawler
+#'     ends up is not stated, and only a line of the group naming the token
+#'     itself makes it info. A Bing or Yandex token is info and says the
+#'     package's matcher compares the whole value; a value naming none is
+#'     info. No matcher reads the named token from the value.
 #'     Latin letters with
 #'     diacritics are not look-alikes. Every other code names the agent as
 #'     written, and a code that names a cut value adds a sentence pointing
@@ -3721,8 +3747,16 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
     "names `User-agent: *`.", excepted[kept]
   )
   lookalike <- user_agent_lookalike_notes(agents$value)
+  # A browser-style value naming a Google token (ROBO-cycexjvg) warns where
+  # the group does not reach that crawler through another line. Over
+  # Google's 512,000 bytes another group naming the token may still be read,
+  # so only a line of the group reading the token itself counts there.
+  reach <- user_agent_cut_reach(facts$embedded, agents$group, kept,
+                                all_agents, over_window)
+  reached <- if (over_window) reach$in_group else reach$reached
   decided <- user_agent_cut_decide(facts, agents$key, kept, cut_effect$warn,
-                                   nzchar(lookalike))
+                                   nzchar(lookalike),
+                                   !is.na(reach$crawler) & !reached)
   case <- decided$case
   # "plain": today's sentences, but the effect sentence that Google's
   # crawlers keep the group only where the record proves it.
@@ -3789,6 +3823,25 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
            paste0(cut_effect$effect[is_meant], " "), ""),
     conditional[is_meant]
   )
+  # "browser" (`Mozilla/5.0 (compatible; Googlebot/2.1)`, ROBO-cycexjvg):
+  # where the value names a listed token, the browser sentence replaces the
+  # effect sentence, never both; where it names none, it follows the
+  # "plain" wording.
+  is_browser <- case == "browser"
+  header <- user_agent_cut_browser_sentence(
+    facts$embedded, ascii_lower(token) == "mozilla",
+    reach, reached, global_read, over_window
+  )
+  named_token <- is_browser & !is.na(facts$embedded)
+  message[named_token] <- paste(read_as[named_token], fallback[named_token],
+                                header[named_token])
+  no_token <- is_browser & is.na(facts$embedded)
+  message[no_token] <- paste(
+    ifelse(decided$kept_claim[no_token],
+           paste(read_as, fallback, cut_effect$effect)[no_token],
+           paste(read_as, fallback)[no_token]),
+    header[no_token]
+  )
   # A space or invisible character in the value (ROBO-jsecjjyo): Google's
   # reading is the one stated, and no recorded source says how Bing or
   # Yandex read it. Added here, not in user_agent_lookalike_notes(), as the
@@ -3853,9 +3906,19 @@ user_agent_cut_ignore_star <- function(group, all_agents,
 #                                                                   look-alike
 #   "meant"  repaired reading is a Google      conditional          warning
 #            token, not the token read         sentence
+#   "browser" `browser` (`Mozilla/5.0 (...)`)  read_as, fallback,   warning
+#                                              browser sentence     where
+#                                              naming `embedded`    browser_warn
 #   "plain"  otherwise                         read_as, fallback,   effect_warn
 #                                              effect               or a
 #                                                                   look-alike
+#
+# `browser_warn` (ROBO-cycexjvg): the value names a Google token
+# (`embedded`) whose crawler the group does not reach
+# (user_agent_cut_reach(); over Google's 512,000 bytes, only a line of the
+# group reading the token counts as reaching it). A Bing or Yandex token, a
+# Google crawler the group still reaches and no token named are info, or a
+# look-alike.
 #
 # "plain" covers every value with no listed character (repaired reading =
 # reading) and an unknown repaired reading (invalid UTF-8: the bytes are
@@ -3880,14 +3943,18 @@ user_agent_cut_ignore_star <- function(group, all_agents,
 #
 # A repaired reading that is `*` or a Google token never reaches "plain"
 # with a token read that is no Google token: "star" and "meant" take it.
-user_agent_cut_decide <- function(facts, key, kept, effect_warn, lookalike) {
+user_agent_cut_decide <- function(facts, key, kept, effect_warn, lookalike,
+                                  browser_warn = logical(nrow(facts))) {
   google <- ascii_lower(validation_google_tokens())
   repaired <- ascii_lower(facts$repaired)
   case <- rep("plain", nrow(facts))
+  case[facts$browser] <- "browser"
   case[!is.na(repaired) & repaired %in% google & repaired != key] <- "meant"
   case[facts$star_led] <- "star"
   warn <- effect_warn
   warn[case == "meant"] <- TRUE
+  browser <- case == "browser"
+  warn[browser] <- browser_warn[browser]
   star <- case == "star"
   warn[star] <- !kept[star] | is.na(repaired[star])
   kept_claim <- !facts$named & !facts$starred
@@ -3921,6 +3988,10 @@ user_agent_cut_decide <- function(facts, key, kept, effect_warn, lookalike) {
 # - `starred`: Google's matcher reads no token from the value as written,
 #   and a `*` byte is among its bytes (`"*"`), so the value may be meant as
 #   `User-agent: *` (ROBO-trjzmbky).
+# - `browser`: the value looks like a browser-style User-Agent header
+#   (user_agent_cut_browser(), ROBO-cycexjvg).
+# - `embedded`: for such a value, the crawler token it names outside a URL
+#   (user_agent_cut_embedded()), NA for none or another value.
 user_agent_cut_facts <- function(values) {
   table <- validation_lookalike_code_points
   spaces <- table$point[table$kind == "space"]
@@ -3969,11 +4040,95 @@ user_agent_cut_facts <- function(values) {
     holds_name(bytes[[k]]) ||
       (!is.null(note) && holds_name(charToRaw(note$spelled)))
   }, logical(1L))
-  starred <- !nzchar(validation_agent_readings(bytes)) &
+  reading <- validation_agent_readings(bytes)
+  starred <- !nzchar(reading) &
     vapply(bytes, function(value) any(value == as.raw(0x2A)), logical(1L))
+  listed <- user_agent_cut_crawler_tokens()
+  browser <- vapply(seq_along(bytes), function(k) {
+    user_agent_cut_browser(bytes[[k]], reading[[k]], listed)
+  }, logical(1L))
+  embedded <- rep(NA_character_, length(values))
+  embedded[browser] <- vapply(which(browser), function(k) {
+    user_agent_cut_embedded(bytes[[k]], listed)
+  }, "")
   data.frame(repaired_value = repaired_value,
              repaired = repaired, star_led = star_led, clean = clean,
-             named = named, starred = starred, stringsAsFactors = FALSE)
+             named = named, starred = starred, browser = browser,
+             embedded = embedded, stringsAsFactors = FALSE)
+}
+
+# The crawler tokens a browser-style value is searched for (ROBO-cycexjvg):
+# the validator's own lists only, Google's (validation_google_tokens()) and
+# the package's Bing and Yandex profiles, as documented spelled. No other
+# crawler (`GPTBot`, `YandexBot`) is listed.
+user_agent_cut_crawler_tokens <- function() {
+  unique(c(validation_google_tokens(),
+           bing_supported_profiles_v1()$accepted_token,
+           yandex_supported_profiles_v1()$accepted_token))
+}
+
+# TRUE when a User-agent value (`value`, raw bytes; `reading`, what Google's
+# matcher reads from it) looks like a browser-style User-Agent header
+# (ROBO-cycexjvg): the token read is `Mozilla` in any ASCII case, then `/`
+# and a digit; or it is any other token, not one of `listed`, then `/`, a
+# version (bytes up to an ASCII blank or `(`), optional blanks and `(`
+# (`Foo/1.0 (compatible; bingbot/2.0)`, `Mozilla/beta (...)`). A listed
+# crawler writing its own comment (`Googlebot/2.1 (+http://...)`) keeps the
+# plain row. A `*` reading is the "star" case, which the decision table
+# puts first, and the parser keeps no value ending in a blank.
+user_agent_cut_browser <- function(value, reading, listed) {
+  run <- nchar(reading, "bytes")
+  if (run == 0L || length(value) < run + 2L ||
+        value[[run + 1L]] != as.raw(0x2F)) {
+    return(FALSE)
+  }
+  lead <- ascii_lower(reading)
+  if (lead == "mozilla" && value[[run + 2L]] >= as.raw(0x30) &&
+        value[[run + 2L]] <= as.raw(0x39)) {
+    return(TRUE)
+  }
+  if (lead %in% ascii_lower(listed)) {
+    return(FALSE)
+  }
+  blanks <- as.raw(c(0x09, 0x20))
+  rest <- value[(run + 2L):length(value)]
+  end <- match(TRUE, rest %in% c(blanks, as.raw(0x28)))
+  if (is.na(end) || end == 1L) {
+    return(FALSE)
+  }
+  after <- rest[end:length(rest)]
+  open <- match(FALSE, after %in% blanks)
+  after[[open]] == as.raw(0x28)
+}
+
+# The first of `listed` that a browser-style value (`value`, raw bytes)
+# names, as documented spelled, NA for none (ROBO-cycexjvg). The token
+# Google reads is never listed (user_agent_cut_browser()), so it is searched
+# too. A segment of the value between `;` and ASCII blanks that holds `://`
+# or starts with `+http` or `www.` (any ASCII case) is a URL and is skipped:
+# `yandex.com` in `+http://yandex.com/bots` names no `Yandex`. The other
+# bytes split into maximal runs of ASCII [A-Za-z0-9_-], each compared whole
+# and ASCII case folded, so `NotGooglebotX` and `Googlebot2` name nothing
+# and `Googlebot-Image` names only itself. Other bytes, over 0x7F among
+# them, only split runs.
+user_agent_cut_embedded <- function(value, listed) {
+  upper <- value >= as.raw(0x41) & value <= as.raw(0x5A)
+  value[upper] <- as.raw(as.integer(value[upper]) + 32L)
+  value[value %in% as.raw(c(0x09, 0x3B))] <- as.raw(0x20)
+  # Bytes over 0x7F only split runs; made ASCII, the text is valid anywhere.
+  value[value >= as.raw(0x80)] <- as.raw(0x01)
+  segments <- strsplit(rawToChar(value), " ", fixed = TRUE)[[1L]]
+  url <- grepl("://", segments, fixed = TRUE, useBytes = TRUE) |
+    grepl("^(\\+http|www\\.)", segments, useBytes = TRUE)
+  rest <- charToRaw(paste(segments[!url], collapse = " "))
+  word <- (rest >= as.raw(0x61) & rest <= as.raw(0x7A)) |
+    (rest >= as.raw(0x30) & rest <= as.raw(0x39)) |
+    rest %in% as.raw(c(0x2D, 0x5F))
+  rest[!word] <- as.raw(0x20)
+  runs <- strsplit(rawToChar(rest), " ", fixed = TRUE)[[1L]]
+  folded <- ascii_lower(listed)
+  at <- match(TRUE, runs %in% folded)
+  if (is.na(at)) NA_character_ else listed[[match(runs[[at]], folded)]]
 }
 
 # The conditional sentence of a "meant" cut row (user_agent_cut_decide()):
@@ -3995,8 +4150,35 @@ user_agent_cut_facts <- function(values) {
 # (validation_google_tokens()), not in the value's case.
 user_agent_cut_meant_sentence <- function(repaired, group, kept, all_agents,
                                           over_window = FALSE) {
+  reach <- user_agent_cut_reach(repaired, group, kept, all_agents,
+                                over_window)
+  # Defensive: a "meant" row's `repaired` is always a Google token.
+  crawler <- ifelse(is.na(reach$crawler), repaired, reach$crawler)
+  ifelse(
+    reach$reached,
+    sprintf("If this line was meant as `%s`, Google does not read it so.",
+            repaired),
+    sprintf(paste0("If this line was meant as `%s`, Google's %s does not ",
+                   "get this group through it."), repaired, crawler)
+  )
+}
+
+# Whether each row's group (`group`; `kept`, it also has a `*` line) still
+# reaches Google's crawler of `token` (a Google token in any ASCII case, or
+# NA) through some other line, as user_agent_cut_meant_sentence() and the
+# "browser" row (ROBO-cycexjvg) say: a `*` line it follows, or a line of the
+# group (`all_agents`, every User-agent line) reading the token, or its
+# parent where no other group names the token. A list of `reached`,
+# `in_group` (a line of the group reads the token itself, which reaches the
+# crawler wherever the file ends), `crawler` (the token as documented, NA
+# for none), `parent` (its parent
+# token as documented, NA for none), `exact_only` (the crawler ignores
+# `*`), `elsewhere` and `parent_elsewhere` (another group names the token,
+# or its parent; never counted over Google's 512,000 bytes, `over_window`).
+user_agent_cut_reach <- function(token, group, kept, all_agents,
+                                 over_window = FALSE) {
   table <- google_crawler_tokens_v1()
-  folded <- ascii_lower(repaired)
+  folded <- ascii_lower(token)
   row <- match(folded, ascii_lower(table$crawler_token))
   parent <- ascii_lower(table$parent_token[row])
   exact_only <- !is.na(row) & table$group_selection[row] == "exact_only"
@@ -4009,24 +4191,94 @@ user_agent_cut_meant_sentence <- function(repaired, group, kept, all_agents,
         any(all_agents$key == token[[k]] & all_agents$group != group[[k]])
     }, logical(1L))
   }
+  token_elsewhere <- elsewhere(folded)
+  parent_elsewhere <- elsewhere(parent)
   # A line of the group reading the parent token reaches the crawler only
   # where no other group names the crawler's own token (ROBO-vcyuktrf):
   # Google gives it that group first.
-  reached <- (kept & !exact_only & !elsewhere(folded) & !elsewhere(parent)) |
-    paste(group, folded, sep = "\n") %in% named |
-    (!is.na(parent) & !elsewhere(folded) &
+  in_group <- paste(group, folded, sep = "\n") %in% named
+  reached <- (kept & !exact_only & !token_elsewhere & !parent_elsewhere) |
+    in_group |
+    (!is.na(parent) & !token_elsewhere &
        paste(group, parent, sep = "\n") %in% named)
   tokens <- validation_google_tokens()
-  crawler <- tokens[match(folded, ascii_lower(tokens))]
-  # Defensive: a "meant" row's `repaired` is always a Google token.
-  crawler <- ifelse(is.na(crawler), repaired, crawler)
-  ifelse(
-    reached,
-    sprintf("If this line was meant as `%s`, Google does not read it so.",
-            repaired),
-    sprintf(paste0("If this line was meant as `%s`, Google's %s does not ",
-                   "get this group through it."), repaired, crawler)
+  list(reached = reached, in_group = in_group,
+       crawler = tokens[match(folded, ascii_lower(tokens))],
+       parent = table$parent_token[row], exact_only = exact_only,
+       elsewhere = token_elsewhere, parent_elsewhere = parent_elsewhere)
+}
+
+# The sentence a "browser" cut row (user_agent_cut_decide(), ROBO-cycexjvg)
+# adds: the value looks like a browser-style User-Agent header (`mozilla`,
+# the token read is `Mozilla`) or else a full one (a product, a version and
+# a comment), and, where it names a listed crawler token (`embedded`), that
+# token as the one likely meant, with the line to write instead. No backend
+# reads that token from the value (design/rfc9309-matcher.md, `ua_value`),
+# so the row says where its crawler goes instead. A Google token (`reach`,
+# user_agent_cut_reach(); `reached`, the group reaches it through another
+# line): Google's crawler does not get the group through the line, and gets
+# the group naming the token or its parent, else the `*` group
+# (`global_read`) unless it ignores `*`, else no rules; where another line
+# of the group still reaches it, the row says only "probably" and that
+# Google does not read the line so. In a body over Google's 512,000 bytes
+# (`over_window`) another group may lie past what Google reads, so the row
+# says where the crawler ends up is not stated, in place of both claims. A
+# Bing or Yandex token: only that the package's matcher compares the whole
+# value, as the row stays info (owner's call, R4 framing of
+# design/ai-reader-validation-rules.md).
+user_agent_cut_browser_sentence <- function(embedded, mozilla, reach,
+                                            reached, global_read,
+                                            over_window = FALSE) {
+  base <- ifelse(
+    mozilla,
+    paste0("The value looks like a browser-style User-Agent header, not a ",
+           "product token."),
+    paste0("The value looks like a full User-Agent header (a product, a ",
+           "version and a comment), not a product token.")
   )
+  google <- !is.na(reach$crawler)
+  bing <- ascii_lower(embedded) %in%
+    ascii_lower(bing_supported_profiles_v1()$accepted_token)
+  sentence <- base
+  write <- sprintf("write `User-agent: %s` alone.", embedded)
+  missed <- google & !reached
+  goes <- rep("it gets no rules.", length(embedded))
+  star <- global_read & !reach$exact_only
+  goes[star] <- "it gets the `User-agent: *` group."
+  parent <- reach$parent_elsewhere
+  goes[parent] <- sprintf(
+    "it gets the group that names its parent token `%s`.", reach$parent[parent]
+  )
+  own <- reach$elsewhere
+  goes[own] <- sprintf("it gets the group that names `%s`.", embedded[own])
+  reaches <- sprintf(", though another line of the group still reaches %s.",
+                     reach$crawler)
+  if (over_window) {
+    unstated <- sprintf(paste0(
+      ". The file runs past Google's 512,000-byte window, so where %s ends ",
+      "up is not stated."
+    ), reach$crawler)
+    goes <- unstated
+    reaches <- unstated
+  } else {
+    goes <- paste0("; ", goes)
+  }
+  sentence[missed] <- sprintf(paste0(
+    "%s It names `%s`, likely the crawler token meant: %s Google's %s does ",
+    "not get this group through this line%s"
+  ), base, embedded, write, reach$crawler, goes)[missed]
+  weak <- google & reached
+  sentence[weak] <- sprintf(paste0(
+    "%s It names `%s`, probably the crawler token meant: %s Google does not ",
+    "read this line so%s"
+  ), base, embedded, write, reaches)[weak]
+  other <- !is.na(embedded) & !google
+  sentence[other] <- sprintf(paste0(
+    "%s It names `%s`, likely the crawler token meant: %s The package's %s ",
+    "matcher compares the whole value, so there `%s` does not get this ",
+    "group through this line."
+  ), base, embedded, write, ifelse(bing, "Bing", "Yandex"), embedded)[other]
+  sentence
 }
 
 # What a cut User-agent value does to Google's crawlers (ROBO-txnzyugl), for

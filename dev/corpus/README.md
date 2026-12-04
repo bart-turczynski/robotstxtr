@@ -408,3 +408,114 @@ whose value holds a malformed escape, paired or not.
 
 The outputs carry real digests and, through the scopes, real hosts. Keep
 them under `ROBOTSTXTR_CORPUS_OUT`, never in the repository.
+
+## Encoding-variant experiment contract
+
+`dev/corpus/encoding-experiment.R` evaluates the candidates the inventory
+finds in one body (ROBO-ybiyyffa). It is a set of functions, not a command:
+source `harness.R`, then `encoding-inventory.R` in a child environment, then
+this file in a child of that (the test's `ex_load()`), and call
+`ex_run(body, controls)`. It calls the harness's `evaluated_text()` for
+the NUL-free body, and the inventory's `ei_parse()`, `ei_scan_body()` and
+capture-state functions for spans, NUL order, candidates and capture
+states; it reads no corpus. It copies one piece of harness logic:
+`ex_witness_bytes()` repeats `rule_paths()`'s `*` drop, final-`$` drop and
+leading `/`, without the escaping, and the test pins the copy against
+`rule_paths()`. Values come from `ei_parse()`, and the test pins that they
+agree with the harness's `rule_values()`. Its fixtures are synthetic
+bodies under `tests/testthat/test-encoding-experiment-ybiyyffa.R`; no
+replay harness or
+manifest comes with it (ROBO-tnbhhzvk owns replay).
+
+### The grid
+
+Witnesses are one target per candidate rule, spelled as the rule spells it
+(`*` and a final `$` dropped, a leading `/` ensured, nothing escaped), plus
+the caller's `controls`. A target is one witness however many rules name
+it (the same value in two groups, or under Allow and Disallow):
+`rules$witness` maps every rule to it by target bytes. Each witness is
+evaluated under every
+`url_normalization` (`rfc3986`, `whatwg`, `none`) on every backend
+(`google`, `bing`, `yandex`), each under its own ruleset and a token its
+matcher accepts (`Googlebot`, `bingbot`, `Yandex`), with `url_steps` left
+NULL. A cell keeps the decision, the evaluator's reason, `matched_line`,
+`matched_rule_value` and its raw bytes (the google matcher reports none),
+`matcher_url`, `matcher_input_bytes` and `matcher_body_truncated`.
+
+### Three change columns
+
+`changes` has one row per candidate pair, mode and backend, on the
+original body:
+
+- the spelling change: `spelling_change`, whether the two rules' value
+  bytes differ, beside the inventory's `relation` and `kinds`;
+- the target change: whether the two witnesses reach the matcher as
+  different `matcher_url`s;
+- the decision change: whether their decisions differ.
+
+They are not merged, and rows whose decisions agree are kept. A pair
+with a side that has no evaluated cell is `failed`, with `reason` naming
+the rule and its cell's failure. Under `whatwg` a raw non-ASCII target
+and its escape can reach the same target; the tests pin that as a
+relation, not as literal bytes.
+
+Rows compare across backends only while every backend reads the same
+group. In a body with agent-specific groups (a `Googlebot` group beside
+`*`), each backend's token picks its own group, so a difference between
+backends mixes group selection into the comparison.
+
+### Counterfactuals
+
+Each candidate rule is masked in place: its value bytes, in the evaluated
+body, become as many ASCII bytes, a `/` and then a letter no witness holds
+in either case. The directive, line breaks and line count stay. No mask is
+assumed neutral. On each mode and backend the mask counts as neutral only
+when every cell was evaluated on both bodies, `matcher_input_bytes` and
+`matcher_body_truncated` are unchanged for every witness, no witness is
+matched by the mask, and every witness whose target is not one of the
+rule's or its pairs' targets keeps its decision and matched line. A match
+by the mask is its value bytes in `matched_rule_value_raw`, or, on google,
+which reports no raw value, the masked line's number; bing and yandex end
+no line at a lone CR, so their line numbers are not read that way. Then
+`isolated_contribution` is `decision_change`, `match_change` or `none`. Otherwise it is `unsupported`,
+with `unsupported_reason`; a value of one byte has no mask and is
+`unsupported` too. `contributions` also gives the window (`window_bytes`,
+`window_truncated`) and whether the variant line ends inside it, so
+boundary bodies around Google's 512,000-byte window show their cutoff
+exposure.
+
+Deleting the rule's line is a separate experiment on a modified body:
+`deletions`, `experiment = "literal_deletion"`, with its own
+`deletion_effect` and `window_changed`. It is never reported as an
+isolated contribution. `window_changed` is cutoff exposure, not size
+(every deletion shortens the body): it is TRUE only when
+`matcher_body_truncated` differs, or when the other rules read inside the
+window (those whose line ends within `matcher_input_bytes`) differ, as when
+deleting a line pulls a cut line back inside Google's window.
+
+### Failures and capture states
+
+A cell the evaluator does not decide (an unsupported token or profile, an
+invalid URL) is a `failed` row with the evaluator's reason. A call that
+stops is retried one witness at a time, so only the refused target's cells
+fail, with the condition as the reason. Nothing is dropped; a pair or a
+mask with a failed cell is `failed` or `unsupported`.
+
+`capture` takes the body's occurrence `truncated` flags and its
+`robots.rds`-like records, read with the inventory's `ei_occ_state()`,
+`ei_state()` and `ei_rds_flag()`. No metadata, an NA, all NA, or a mix of
+FALSE and NA is `unknown`, never `complete`, and every row carries that
+`capture_state` beside its window columns: a body the window read whole
+can still be `unknown`.
+
+### The NUL path
+
+The body evaluated is the body with every NUL removed (path a, as the
+harness's `evaluated_text()`), and spans, masks and windows count those
+bytes; `meta$nul_path` is `evaluated_text` and `meta$nul_removed` counts
+the NULs. Values are read with NULs removed before trimming, so
+`Disallow:<NUL> /a` is `/a`. The raw bytes are not evaluated: the Google
+matcher would end a line at its first NUL, so a raw body with a NUL can
+decide differently, and the tests pin one such case. Bing and yandex end
+no line at a lone CR, so a CR-only body reads as no rules there while the
+inventory and Google see its lines.
