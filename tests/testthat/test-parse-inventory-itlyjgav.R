@@ -116,6 +116,9 @@ test_that("only requested readers are listed, and readers are checked", {
                class = "robotstxtr_invalid_reader")
   expect_error(parse_inventory_v1("User-agent: *"),
                class = "robotstxtr_invalid_inventory_body")
+  inv <- parse_inventory_v1(body, readers = c("google", "google"))
+  expect_identical(inv$readers$reader, "google")
+  expect_identical(nrow(inv$rules), 1L)
 })
 
 test_that("Google's window and Claude's refusal limit cut the views", {
@@ -141,6 +144,10 @@ test_that("Google's window and Claude's refusal limit cut the views", {
   expect_identical(claude$reader_view, "claude")
   expect_identical(claude$view_status, "refused")
   expect_identical(claude$input_bytes, 0L)
+  expect_identical(claude$note, paste0(
+    "The body is over Claude's refusal limit of 500,000 bytes: ",
+    "the whole host is refused, so no rule applies."
+  ))
   expect_false(any(inv$rules$reader_view == "claude"))
   chatgpt <- inv$readers[inv$readers$reader == "chatgpt", , drop = FALSE]
   expect_identical(chatgpt$reader_view, "google")
@@ -150,6 +157,27 @@ test_that("Google's window and Claude's refusal limit cut the views", {
   at <- pi_padded(500000L, "Disallow: /late\n")
   readers <- parse_inventory_v1(at)$readers
   expect_identical(readers$reader_view[readers$reader == "claude"], "google")
+})
+
+test_that("Google's window ends at byte 512,000", {
+  # The rule's text ends at byte 512,000 and its LF is byte 512,001: the
+  # window keeps the text and drops the LF, as the matcher does.
+  edge <- pi_padded(512001L, "Disallow: /late\n")
+  inv <- parse_inventory_v1(edge, readers = "google")
+  expect_identical(inv$readers$view_status, "window_cut")
+  expect_identical(inv$readers$input_bytes, 512000L)
+  expect_identical(pi_google(inv, "rules")$value_matched, c("/head", "/late"))
+  match <- match_google_v1(edge, "https://example.com/late", "Googlebot")
+  expect_identical(match$url_decision, "disallow")
+
+  # The last complete line ends at byte 512,000 exactly.
+  exact <- c(pi_padded(512000L, "Disallow: /late\n"),
+             charToRaw("Disallow: /after\n"))
+  inv <- parse_inventory_v1(exact, readers = "google")
+  expect_identical(inv$readers$input_bytes, 512000L)
+  expect_identical(pi_google(inv, "rules")$value_matched, c("/head", "/late"))
+  match <- match_google_v1(exact, "https://example.com/after", "Googlebot")
+  expect_identical(match$url_decision, "allow")
 })
 
 test_that("lines split at LF, CR LF and a lone CR, with byte ranges", {
@@ -219,6 +247,26 @@ test_that("groups carry raw agents, a reader key and their lines", {
   expect_identical(diag$code[diag$line == 1L], "rule_outside_group")
 })
 
+test_that("a User-agent naming no token adds no key to its group", {
+  body <- charToRaw("User-agent: *\nUser-agent: 1bot\nDisallow: /y\n")
+  groups <- pi_google(parse_inventory_v1(body), "groups")
+  expect_identical(groups$group_key, "*")
+})
+
+test_that("group keys sort bytewise, whatever the collation", {
+  body <- charToRaw("User-agent: *\nUser-agent: -x\nDisallow: /\n")
+  old <- Sys.getlocale("LC_COLLATE")
+  set <- suppressWarnings(Sys.setlocale("LC_COLLATE", "en_US.UTF-8"))
+  key <- tryCatch({
+    # Under this collation the default sort puts `-x` before `*`.
+    skip_if_not(nzchar(set), "the en_US.UTF-8 locale is not installed")
+    skip_if_not(identical(sort(c("*", "-x")), c("-x", "*")),
+                "en_US.UTF-8 collates `*` before `-x` here")
+    pi_google(parse_inventory_v1(body), "groups")$group_key
+  }, finally = Sys.setlocale("LC_COLLATE", old))
+  expect_identical(key, "*,-x")
+})
+
 test_that("other lines keep their key and value bytes apart from rules", {
   body <- pi_bytes(
     "Sitemap: https://example.com/s.xml\n",
@@ -239,6 +287,101 @@ test_that("other lines keep their key and value bytes apart from rules", {
   expect_identical(other$value_raw, lapply(c(
     "https://example.com/s.xml", "5", "ref /x", "search=yes", "example.com"
   ), charToRaw))
+})
+
+test_that("other lines carry their own lines' byte ranges", {
+  body <- charToRaw(paste0(
+    "Sitemap: https://example.com/s.xml\n",
+    "User-agent: *\n",
+    "Crawl-delay: 5\n",
+    "Disallow: /x\n",
+    "Host: example.com"
+  ))
+  inv <- parse_inventory_v1(body)
+  other <- pi_google(inv, "other_lines")
+  expect_identical(other$line, c(1L, 3L, 5L))
+  expect_identical(other$first_byte, c(1L, 50L, 78L))
+  expect_identical(other$last_byte, c(34L, 63L, 94L))
+  expect_identical(other$first_byte, inv$lines$first_byte[other$line])
+  expect_identical(other$last_byte, inv$lines$last_byte[other$line])
+})
+
+test_that("a key's bytes: BOM, leading blanks and a missing colon", {
+  # The BOM on line 1 is not part of the key.
+  other <- pi_google(
+    parse_inventory_v1(pi_bytes(c(0xef, 0xbb, 0xbf), "Sitemap: x\n")),
+    "other_lines"
+  )
+  expect_identical(other$name_raw, list(charToRaw("Sitemap")))
+  expect_identical(other$value_raw, list(charToRaw("x")))
+
+  # Without a colon, the key ends at the first blank after the leading ones.
+  inv <- parse_inventory_v1(charToRaw(paste0(
+    "User-agent: *\n",
+    "Crawl-delay 5\n",
+    " \tClean-param ref\n",
+    "   Host: example.com\n"
+  )))
+  other <- pi_google(inv, "other_lines")
+  expect_identical(other$line, 2:4)
+  expect_identical(other$name_raw,
+                   lapply(c("Crawl-delay", "Clean-param", "Host"), charToRaw))
+  expect_identical(other$value_raw,
+                   lapply(c("5", "ref", "example.com"), charToRaw))
+  diag <- pi_google(inv, "diagnostics")
+  expect_identical(diag$line, 2:3)
+  expect_identical(diag$code, rep("missing_colon", 2L))
+})
+
+test_that("a NUL, a `#` or the line buffer before the colon leaves no key", {
+  # The parser cuts the line at a NUL, at its first `#` and at 16,663 bytes
+  # before it looks for the separator. A key cut that way loses its
+  # separator, so the line is no directive and has no other_lines row; a cut
+  # after the separator leaves the key whole.
+  inv <- parse_inventory_v1(pi_bytes(
+    "User-agent: *\n",
+    "Crawl", 0x00, "-delay: 5\n",
+    "Foo#bar: x\n",
+    strrep("a", 17000L), ": x\n",
+    "Crawl-delay: 5", 0x00, ": 6\n",
+    "Clean-param: ref # c: d\n"
+  ))
+  other <- pi_google(inv, "other_lines")
+  expect_identical(other$line, 5:6)
+  expect_identical(other$name_raw,
+                   lapply(c("Crawl-delay", "Clean-param"), charToRaw))
+  expect_identical(other$value_raw, lapply(c("5", "ref"), charToRaw))
+  diag <- pi_google(inv, "diagnostics")
+  expect_identical(diag$line, c(2L, 3L, 4L, 4L))
+  expect_identical(diag$code, c("no_directive", "no_directive",
+                                "line_too_long", "no_directive"))
+})
+
+test_that("the parser's blanks, VT, FF, CR and LF among them, are stripped", {
+  for (blank in c(0x0b, 0x0c)) {
+    body <- pi_bytes("User-agent: *\nDisallow: /x", blank, "\n")
+    rules <- pi_google(parse_inventory_v1(body), "rules")
+    expect_identical(rules$value_raw, list(charToRaw("/x")))
+    match <- match_google_v1(body, "https://example.com/x", "Googlebot")
+    expect_identical(match$matched_rule_value, "/x")
+    expect_identical(rawToChar(rules$value_raw[[1L]]),
+                     match$matched_rule_value)
+  }
+  # A CR or LF ends a line before the parser sees it, so only the helper
+  # meets them.
+  expect_identical(
+    parse_inventory_strip_v1(pi_bytes(c(0x0d, 0x0a, 0x0b), "/x",
+                                      c(0x0c, 0x0d, 0x0a, 0x20, 0x09))),
+    charToRaw("/x")
+  )
+  expect_identical(parse_inventory_strip_v1(as.raw(c(0x0d, 0x0a))), raw(0L))
+})
+
+test_that("blank and comment lines raise no diagnostic", {
+  inv <- parse_inventory_v1(charToRaw("User-agent: *\n\n# c\nDisallow: /y\n"))
+  diag <- pi_google(inv, "diagnostics")
+  expect_identical(nrow(diag), 0L)
+  expect_identical(pi_google(inv, "rules")$line, 4L)
 })
 
 test_that("missing colon, an overlong line and an empty body", {
