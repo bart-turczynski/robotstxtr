@@ -2323,6 +2323,30 @@ source_results_to_evidence_v1 <- function(results, source_ids, requested_url,
   out
 }
 
+# The URL robots_evaluate_url_v1() keys each row's origin from: the WHATWG
+# serialization the matcher reads when the rows are read the "whatwg" way
+# (url_normalization, or url_steps equal to that reading), else the URL as
+# given. The mode is chosen as evaluate_rows_v1() chooses it, an agent
+# reader's own steps included, which are never the "whatwg" reading. A URL
+# the WHATWG serializer refuses is evaluated as given, so it keeps its own
+# string here too.
+url_origin_input_v1 <- function(url, url_normalization, url_steps, reader) {
+  mode <- if (isTRUE(reader %in% agent_preset_ids_v1())) {
+    reader
+  } else {
+    url_normalization
+  }
+  # As preprocess_matcher_url_v1() picks the reading, without its other work.
+  if (!is.null(url_steps) &&
+        !identical(url_steps, url_steps_default_v1(mode))) {
+    mode <- url_steps_reading_v1(url_steps)
+  }
+  if (!identical(mode, "whatwg")) {
+    return(url)
+  }
+  whatwg_matcher_urls_v1(url)$url
+}
+
 fetch_evidence_v1 <- function(url, timeout, max_bytes, fetch_ua, ssrf_guard,
                               safety_level, fetch_allow_ranges = character()) {
   origin <- vapply(url, robots_origin, character(1L), USE.NAMES = FALSE)
@@ -3960,8 +3984,16 @@ robots_evaluate_text_v1 <- function(robots_txt, url, robots_product_token,
 #' as `design/engine-profiles.md` section 7 sets out.
 #'
 #' `url_normalization` decides the URL the matcher reads, as in
-#' [robots_evaluate_text_v1()]; the `/robots.txt` to fetch is built from the
-#' input URL, so the mode never changes what is fetched. Every row carries
+#' [robots_evaluate_text_v1()]. The `/robots.txt` to fetch is built from the
+#' input URL, read as the WHATWG URL Standard reads it, so the mode never
+#' changes which origin is fetched. It decides one thing about the origin:
+#' a URL whose WHATWG reading and raw string split apart (a raw `\` before
+#' the query; a tab, LF or CR; a `;` in the authority; an authority RFC 3986
+#' reads apart or refuses) is invalid input (`reason = "input_invalid"`, no
+#' request) when the matcher reads the raw string, but under `"whatwg"` (or
+#' `url_steps = "whatwg_serialize"`) the matcher reads the WHATWG
+#' serialization, which splits nothing, so the row keys that serialization's
+#' origin and is fetched and matched. Every row carries
 #' `preprocessing_disagreement` and `disagreement_clients`, as there. The
 #' experimental `url_steps` replaces the reader's URL steps as there (its
 #' section "Experimental URL steps"), and never changes what is fetched
@@ -4081,12 +4113,19 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
   } else {
     fetch_user_agent
   }
-  origin <- vapply(url, robots_origin, character(1L), USE.NAMES = FALSE)
+  # The URL the origin is keyed from. robots_origin() refuses a URL whose
+  # WHATWG reading and the raw string split apart (origin_reading_split(),
+  # ROBO-bbnrfsky), because the matcher reads the raw string. Under the
+  # "whatwg" reading the matcher reads the WHATWG serialization instead, so
+  # no split exists: the origin is keyed from that serialization, the URL
+  # the rows are matched on, as robots_evaluate_text_v1() matches it.
+  key_url <- url_origin_input_v1(url, url_normalization, url_steps, reader)
+  origin <- vapply(key_url, robots_origin, character(1L), USE.NAMES = FALSE)
   url_valid <- !is.na(origin)
   # Screened before the fetch, so a refused row costs no request
   # (ROBO-mtmkpwuf).
   token_valid <- product_token_valid_v1(token, backend)
-  fetch_input <- url
+  fetch_input <- key_url
   fetch_input[!token_valid] <- NA_character_
   fetched <- fetch_evidence_v1(
     fetch_input, timeout, max_bytes, fetch_ua, ssrf_guard, safety_level,

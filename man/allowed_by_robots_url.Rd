@@ -133,6 +133,14 @@ expands across every URL, and no other recycling is allowed. A wrong R type,
 a \code{user_agent} length mismatch, or an invalid \code{timeout}, \code{max_bytes}, or
 \code{fetch_user_agent} are call-level errors.
 
+A URL the origin key and the matcher would read apart is invalid input
+too: the key reads it as the WHATWG URL Standard does, the matcher reads
+the raw string, so a raw \verb{\\} before the query, a tab, LF or CR, a \verb{;} in
+the authority (where Google's matcher starts the path), or an authority
+that a strict RFC 3986 reading puts on another host or refuses, such as
+\verb{https://evil.com\\@good.com/x} or \verb{https://user;@good.com/private},
+gives an \code{input_unknown} row and is never fetched.
+
 A missing (\code{NA}), empty (\code{""}), malformed, or non-HTTP(S) URL, or a missing
 or empty user-agent element, does not abort the call: that row yields a
 per-row \code{input_unknown} decision with \code{allowed = NA}. URL validity is checked

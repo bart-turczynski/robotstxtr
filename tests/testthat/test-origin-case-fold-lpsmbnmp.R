@@ -454,6 +454,33 @@ test_that("a split URL is invalid input to every caller keying an origin", {
   expect_identical(v1$error_class, rep("robots_invalid_url", length(urls)))
 })
 
+test_that("under the whatwg reading the v1 facade keys the serialized URL", {
+  # The matcher reads the WHATWG serialization under "whatwg", so the raw
+  # string splits nothing there: the row keys the serialization's origin,
+  # as robots_evaluate_text_v1() matches it. A loopback host keeps every
+  # row offline: the SSRF guard refuses it before any request.
+  urls <- c("http://127.0.0.1/a\\b", "http://127.0.0.1/a\tb")
+  as_given <- robots_evaluate_url_v1(urls, "Googlebot", "google", "google",
+                                     url_normalization = "rfc3986")$results
+  expect_identical(as_given$reason, rep("input_invalid", 2L))
+  expect_identical(as_given$source_id, rep(NA_character_, 2L))
+  for (whatwg in list(list(url_normalization = "whatwg"),
+                      list(url_steps = "whatwg_serialize"))) {
+    rows <- do.call(robots_evaluate_url_v1, c(
+      list(urls, "Googlebot", "google", "google"), whatwg
+    ))$results
+    expect_identical(rows$matcher_url,
+                     c("http://127.0.0.1/a/b", "http://127.0.0.1/ab"))
+    expect_identical(rows$reason, rep("safety_refused", 2L))
+    expect_identical(rows$source_id, rep("robots_1", 2L))
+  }
+  text <- robots_evaluate_text_v1(
+    "User-agent: *\nDisallow: /a/b\n", urls, "Googlebot", "google",
+    "google", url_normalization = "whatwg"
+  )$results
+  expect_identical(text$reason, c("rule_disallow", "default_allow"))
+})
+
 test_that("edge input gets its pinned origin, host and Sitemap code", {
   # Each row: the origin key, redirect_url_parts()'s host (NA for NULL) and
   # the Sitemap check's code (NA for no row). Invalid input is NA, NULL and

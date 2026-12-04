@@ -41,8 +41,9 @@
 #' a short or numeric IPv4 host such as `127.1` is the address it names
 #' (`127.0.0.1`). A URL that reading and the raw string split apart is
 #' invalid input: one holding a raw `\` before the query (so
-#' `https://evil.com\@good.com/` is never fetched), a tab or newline, or an
-#' authority a strict RFC 3986 reading puts on another host or refuses
+#' `https://evil.com\@good.com/` is never fetched), a tab or newline, a `;`
+#' in the authority (where Google's matcher starts the path), or an authority
+#' a strict RFC 3986 reading puts on another host or refuses
 #' (`http://a@b@c.example/`).
 #'
 #' A URL whose fetch-origin cannot be constructed (missing, empty, malformed, or
