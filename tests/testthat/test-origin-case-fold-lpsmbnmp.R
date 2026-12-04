@@ -384,6 +384,8 @@ test_that("a URL both readings split alike keeps its origin key", {
     "https://example.com/x?" = "https://example.com/robots.txt",
     "https://example.com/x?a=b\\c" = "https://example.com/robots.txt",
     "https://example.com/x#a\\b" = "https://example.com/robots.txt",
+    "https://example.com/a;b" = "https://example.com/robots.txt",
+    "https://example.com/x?x=;" = "https://example.com/robots.txt",
     "https://exa;mple.com/x" = "https://exa;mple.com/robots.txt",
     "https://a;b@example.com/x" = "https://example.com/robots.txt"
   )
