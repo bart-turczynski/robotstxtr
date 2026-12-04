@@ -297,6 +297,14 @@ test_that("an empty, invalid or schemeless Sitemap value gets no host row", {
   }
 })
 
+test_that("ROBO-bbnrfsky: both Sitemap paths read a short IPv4 host alike", {
+  value <- "http://127.1/s.xml"
+  expect_identical(sitemap_value_diagnostic(value)$code,
+                   "invalid_sitemap_url")
+  expect_identical(sitemap_value_diagnostics(value)[[1L]]$code,
+                   "invalid_sitemap_url")
+})
+
 test_that("a NUL after the host leaves the host row of the host before it", {
   value <- c(charToRaw("http://localhost/s"), as.raw(0x00), charToRaw(".xml"))
   d <- expect_no_warning(sh_document(list(value)))
