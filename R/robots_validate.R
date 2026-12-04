@@ -9622,7 +9622,8 @@ reopen_take <- function(lists, i, pos, cursor, want, limit = Inf) {
 # the next round's take finds it so, at no cost). A pair that holds on
 # Google's merge alone (reopen_reads()' `cut`) is kept, the first in line
 # order, and the reading goes on: the Allow ends on it, cut-only, only
-# when no pair within `budget` holds on both (ROBO-vuippbam). A pair the
+# when its list is read through with no pair holding on both; one the
+# budget stops first is "open", as any other (ROBO-vuippbam). A pair the
 # round's share could not take or read is taken again in the next round,
 # with what the round left; a round that moves no Allow on and gathers no
 # list ends the reading, and the Allows still pending are "open". The
@@ -9692,7 +9693,9 @@ reopen_rounds <- function(groups, shape, allows, lists, written, budget,
     }
     want <- want * 2
   }
-  status[status %in% c("none", "open") & !is.na(line)] <- "hit"
+  # A kept cut-only pair is reported only where the list was read through:
+  # an "open" Allow may hold a plain pair past the budget, and stays open.
+  status[status == "none" & !is.na(line)] <- "hit"
   list(status = status, control = control, line = line, cut = cut)
 }
 

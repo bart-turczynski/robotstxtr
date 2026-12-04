@@ -1634,6 +1634,37 @@ test_that("ROBO-vuippbam: the first cut-only pair in line order is named", {
   }
 })
 
+test_that("ROBO-vuippbam: a cut-only pair the budget left open gets no row", {
+  # `*/yyyyyy/` holds on Google's merge alone with `/bbbb/`, and on both
+  # with `/a/` on line 18, past six pairs that fail. A budget that stops
+  # the list before `/a/` leaves the Allow open: the stop row says so, and
+  # no cut-only row stands for the plain one the budget did not reach.
+  body <- paste0("User-agent: zzqbot\nDisallow: /bbbb/\n\n",
+                 "User-agent: zzqbot*\nAllow: */yyyyyy/\n",
+                 paste0("Disallow: /p", 1:6, "/\nAllow: /p", 1:6, "/?\n",
+                        collapse = ""),
+                 "Disallow: /a/\n")
+  groups <- ar_groups(body)
+  plain <- ar_one(5L, "*/yyyyyy/", "/a/", "/yyyyyy/", 18L)
+  d <- allow_reopens_diagnostics(groups)
+  expect_identical(d$line, 4L)
+  expect_identical(d$message, plain)
+  expect_null(attr(d, "stopped"))
+  stopped <- 0L
+  for (budget in 1:150) {
+    d <- allow_reopens_diagnostics(groups, budget = budget)
+    if (nrow(d) == 0L) {
+      stopped <- stopped + 1L
+      expect_identical(attr(d, "stopped"), ar_stopped(1L, 0L, "*/yyyyyy/"),
+                       label = budget)
+    } else {
+      expect_identical(d$message, plain, label = budget)
+    }
+  }
+  # The budgets up to 37 stop before `/bbbb/` is read, those to 108 after.
+  expect_gt(stopped, 100L)
+})
+
 test_that("ROBO-vuippbam: a pair counts as read once both its reads are", {
   # Both merges hold the pair, the whole-value merge through line 2 and
   # Google's through line 6, so the removal read reads line 2 as one more
