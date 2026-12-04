@@ -1,6 +1,7 @@
 # robotstxtr (development version)
 
 * `robots_fetch()` and Sitemap checks read URLs by the WHATWG URL Standard: `\` ends the host, `127.1` is `127.0.0.1` (`sitemap_internal_host`), a path's space is escaped; requires rurl >= 3.1.0 (ROBO-bbnrfsky).
+* With rurl 3.1.0 on R < 4.2, a bracketed IPv6 origin key carries zero-padded pieces (`[0064:ff9b::…]`) until the next rurl release (ROBO-bbnrfsky).
 * Validator: `user_agent_cut` names a browser-style value such as `Mozilla/5.0 (compatible; Googlebot/2.1)` and the crawler token it likely meant; a warning when that Google crawler misses the group (ROBO-cycexjvg).
 * v1 facades: `disagreement_clients` names the surveyed clients, per path and query, when raw non-ASCII bytes escaped upper case alone separate the two forms; literal dot segments stay neutral (ROBO-omdhzehf).
 * Validator: `rule_end_anchor_query` now names the line that closes the gap (`Disallow: /x?` for `/x$`) and also reports `/x?$`, which blocks only the empty query (RFC 9309 §2.2.3) (ROBO-yhkaugan).

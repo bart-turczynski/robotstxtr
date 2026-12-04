@@ -74,8 +74,8 @@ t2-locale:
 #   source), with the libcurl and OpenSSL headers apt installs. 2025-07-15,
 #   the former floor-check's date.
 # - The fleet packages postdate that snapshot, so they come after it from
-#   current CRAN: punycoder, pslr, raddr and rurl (DESCRIPTION wants >=
-#   3.1.0), as the former floor-check took punycoder, pslr and rurl. raddr
+#   current CRAN: punycoder, pslr and raddr, as the former floor-check took
+#   punycoder, pslr and rurl (rurl now comes from a pinned commit, below). raddr
 #   needs rlang >= 1.1.7 and vctrs >= 0.7.0, newer than the snapshot's, so
 #   those two come from CRAN in the same call. All declare R >= 4.1 or lower.
 #   So does testthat, from CRAN in that call: DESCRIPTION wants >= 3.3.0
@@ -98,6 +98,18 @@ t2-locale:
 #   floor in DESCRIPTION's Imports, so a pin below it stops here with that
 #   message instead of in R CMD check. Once CRAN serves ssrfr, move it into
 #   the CRAN list and drop this step and item (ROBO-eqmoyyho).
+# - TEMPORARY rurl pin, as in ssrfr's own x-floor. rurl 3.1.0, the CRAN
+#   release, zero-pads IPv6 pieces under R < 4.2 ([64:ff9b::5db8:d822]
+#   serializes as [0064:ff9b::...]), and every rurl parse here names the WHATWG reading
+#   (ROBO-bbnrfsky), so test-robots_origin-r5.R's bracketed IPv6 origins
+#   meet it. rurl's main has the fix (c659973, "serialize WHATWG IPv6 pieces
+#   without zero padding on R 4.1"), so this job installs rurl from
+#   RURL_SHA, a commit on that main holding it, in place of the CRAN release,
+#   without dependencies (punycoder, pslr and raddr come from CRAN above).
+#   curl fetches the archive and retries the transient errors, a gitlab.com
+#   429 among them, seven times on its backoff; a 404, or a failure past the
+#   retries, fails the job there. Once CRAN serves the fixed rurl, put rurl
+#   back in the CRAN list and drop RURL_SHA, the fetch and this item.
 # - Only what the check needs is installed: the hard dependencies, the test
 #   and vignette Suggests, and rcmdcheck. rosv serves only the OSV audit,
 #   whose test skips without it, so _R_CHECK_FORCE_SUGGESTS_=false lets
@@ -119,6 +131,8 @@ x-floor:
   image: rocker/r-ver:4.1.3
   variables:
     FLOOR_SNAPSHOT: "https://packagemanager.posit.co/cran/2025-07-15"
+    # A commit on rurl's main carrying its R 4.1 IPv6 fix (comment above).
+    RURL_SHA: "36c88e592ecff91f25b78622bd1803d98078db4f"
     R_CRAN_SRC: "https://cloud.r-project.org"
     R_CRAN_WEB: "https://cloud.r-project.org"
     _R_CHECK_FORCE_SUGGESTS_: "false"
@@ -130,12 +144,21 @@ x-floor:
     ROBOTSTXTR_SLOW_TESTS: "false"
   script:
     - apt-get update -qq && apt-get install -y --no-install-recommends libcurl4-openssl-dev libssl-dev zlib1g-dev pkg-config curl
+    # rurl's archive at RURL_SHA, fetched with the curl installed above.
+    - |
+      rurl_tgz="$CI_PROJECT_DIR/.cache/R-floor-src/rurl-$RURL_SHA.tar.gz"
+      mkdir -p "$CI_PROJECT_DIR/.cache/R-floor-src"
+      if [ ! -s "$rurl_tgz" ]; then
+        curl -fsSL --retry 7 --retry-max-time 150 -o "$rurl_tgz" "https://gitlab.com/bart-turczynski/rurl/-/archive/$RURL_SHA/rurl-$RURL_SHA.tar.gz" || { echo "rurl archive $RURL_SHA could not be fetched from gitlab.com (see curl's status above)"; exit 1; }
+      fi
     - >
       Rscript -e 'install.packages(c("cpp11", "Rcpp", "stringi", "digest",
       "webfakes", "jsonlite", "knitr", "rmarkdown", "rcmdcheck"),
       repos = Sys.getenv("FLOOR_SNAPSHOT"), Ncpus = 4L);
-      install.packages(c("rlang", "vctrs", "punycoder", "pslr", "raddr", "rurl", "testthat"),
+      install.packages(c("rlang", "vctrs", "punycoder", "pslr", "raddr", "testthat"),
       repos = "https://cloud.r-project.org", Ncpus = 4L);
+      rurl_tgz <- file.path(Sys.getenv("CI_PROJECT_DIR"), ".cache", "R-floor-src", paste0("rurl-", Sys.getenv("RURL_SHA"), ".tar.gz"));
+      install.packages(rurl_tgz, repos = NULL, type = "source");
       install.packages(c("curl", "webfakes"), repos = "https://cloud.r-project.org",
       dependencies = FALSE, Ncpus = 4L);
       rem <- trimws(strsplit(read.dcf("DESCRIPTION", "Remotes")[1, 1], ",")[[1]]);
@@ -150,8 +173,9 @@ x-floor:
       install.packages(tgz, repos = NULL, type = "source");
       stopifnot(all(vapply(c("cpp11", "ssrfr", "rurl", "webfakes", "testthat", "rcmdcheck"), requireNamespace, NA, quietly = TRUE)));
       if (packageVersion("ssrfr") < flo) stop("ssrfr ", packageVersion("ssrfr"), " at Remotes ", sha, " is below the DESCRIPTION Imports floor ", flo, call. = FALSE);
-      stopifnot(packageVersion("curl") >= "7.0.0", packageVersion("testthat") >= "3.3.0");
-      print(R.version.string); print(curl::curl_version()$version)'
+      stopifnot(packageVersion("curl") >= "7.0.0", packageVersion("testthat") >= "3.3.0",
+      packageVersion("rurl") > "3.1.0");
+      print(R.version.string); print(curl::curl_version()$version); print(packageVersion("rurl"))'
     # The template's guard: rcmdcheck reads a check that halted partway as
     # 0/0/0 and returns normally, so the check must have written a Status
     # line, exited 0 and reported no ERROR or WARNING (SEOR-maavnxdm).
