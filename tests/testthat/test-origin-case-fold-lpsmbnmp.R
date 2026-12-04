@@ -272,19 +272,38 @@ test_that("the URL parse is the WHATWG URL Standard's", {
   expect_identical(robots_origin("https:\\\\example.com\\x"), NA_character_)
 })
 
-test_that("input the WHATWG parse refuses is invalid input, not an error", {
+test_that("edge input gets its pinned origin, host and Sitemap code", {
+  # Each row: the origin key, redirect_url_parts()'s host (NA for NULL) and
+  # the Sitemap check's code (NA for no row). Invalid input is NA, NULL and
+  # `invalid_sitemap_url`, never an error. A latin1-marked upper-case IDN
+  # host reads as its UTF-8 spelling and folds (rurl's legacy reading made
+  # it invalid input).
   invalid_utf8 <- "https://b\xffcher.example/x"
-  for (url in list(NA_character_, "", invalid_utf8, "https://exa mple.com/x",
-                   "https://exa<mple.com/x")) {
-    label <- encodeString(url)
-    expect_identical(suppressWarnings(robots_origin(url)), NA_character_,
-                     label = label)
-    expect_null(redirect_url_parts(url), label = label)
-  }
   latin1 <- "https://B\xdcCHER.example/x"
   Encoding(latin1) <- "latin1"
-  expect_no_error(robots_origin(latin1))
-  expect_no_error(redirect_url_parts(latin1))
+  cases <- list(
+    list(NA_character_, NA_character_, NA_character_, "invalid_sitemap_url"),
+    list("", NA_character_, NA_character_, "invalid_sitemap_url"),
+    list(invalid_utf8, NA_character_, NA_character_, "invalid_sitemap_url"),
+    list("https://exa mple.com/x", NA_character_, NA_character_,
+         "invalid_sitemap_url"),
+    list("https://exa<mple.com/x", NA_character_, NA_character_,
+         "invalid_sitemap_url"),
+    list(latin1, "https://xn--bcher-kva.example/robots.txt",
+         "xn--bcher-kva.example", NA_character_)
+  )
+  for (case in cases) {
+    url <- case[[1L]]
+    label <- encodeString(url)
+    got_origin <- expect_no_error(suppressWarnings(robots_origin(url)))
+    expect_identical(got_origin, case[[2L]], label = label)
+    parts <- expect_no_error(suppressWarnings(redirect_url_parts(url)))
+    host <- if (is.null(parts)) NA_character_ else parts$host
+    expect_identical(host, case[[3L]], label = label)
+    found <- expect_no_error(suppressWarnings(sitemap_value_diagnostic(url)))
+    code <- if (is.null(found)) NA_character_ else found$code
+    expect_identical(code, case[[4L]], label = label)
+  }
 })
 
 test_that("every rurl URL parse in R/ names its URL standard", {
