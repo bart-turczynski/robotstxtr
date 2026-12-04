@@ -442,7 +442,8 @@ validation_unsupported <- c(
 #'   \code{empty_sitemap_value} \tab warning \tab
 #'     A Sitemap line with an empty value. \cr
 #'   \code{invalid_sitemap_url} \tab warning \tab
-#'     A Sitemap value that is not a valid absolute URL. \cr
+#'     A Sitemap value that is not a valid absolute URL, or holds a space,
+#'     tab or control byte. \cr
 #'   \code{unsupported_sitemap_scheme} \tab warning \tab
 #'     A Sitemap scheme other than \code{http}, \code{https} or \code{ftp}. \cr
 #'   \code{sitemap_internal_host} \tab warning \tab
@@ -11261,6 +11262,15 @@ rule_value_diagnostics <- function(value, written = charToRaw(value)) {
 # end a line; DEL (0x7F) is allowed by the RFC's %x24-7F range.
 validation_control_bytes <- as.raw(c(0x01:0x08, 0x0e:0x1f))
 
+# The bytes no URL in a value may hold: those control bytes, space, tab, VT,
+# FF and DEL. A full-URL rule value holding one is no URL
+# (rule_full_url_bytes()), and a Sitemap value holding one is
+# invalid_sitemap_url (sitemap_value_precheck(), ROBO-ujuviczh), though the
+# WHATWG parse would escape it or drop the tab.
+url_blank_control_bytes <- c(
+  validation_control_bytes, as.raw(c(0x20, 0x09, 0x0b, 0x0c, 0x7f))
+)
+
 # At most one finding per rule line, naming up to ten distinct control bytes
 # as \xNN in ascending order (ROBO-rrzsktxc). `controls` holds raw bytes.
 rule_control_character_message <- function(controls) {
@@ -11598,8 +11608,7 @@ rule_full_url_bytes <- function(written) {
   if (!grepl("^[Hh][Tt][Tt][Pp][Ss]?://", head, useBytes = TRUE)) {
     return(NULL)
   }
-  bad <- c(validation_control_bytes, as.raw(c(0x20, 0x09, 0x0b, 0x0c, 0x7f)))
-  if (any(url %in% bad) || !validUTF8(rawToChar(url))) {
+  if (any(url %in% url_blank_control_bytes) || !validUTF8(rawToChar(url))) {
     return(NULL)
   }
   url
@@ -12872,6 +12881,14 @@ sitemap_value_precheck <- function(value) {
   # rurl reads the host of "https:///s.xml" and "https://\s.xml" from the
   # path, so only this byte check flags them (ROBO-lrzrdsrx, ROBO-ujuviczh).
   if (empty_authority(value)) {
+    return(invalid)
+  }
+  # A raw space, tab, VT, FF, DEL or other control byte, after the parser's
+  # trim, makes no URL. The WHATWG parse would escape it as `%20` or the like,
+  # or drop a tab, and pass the value; the owner keeps it refused
+  # (ROBO-ujuviczh). It runs last, so a value with a blank and another
+  # scheme stays unsupported_sitemap_scheme.
+  if (any(bytes %in% url_blank_control_bytes)) {
     return(invalid)
   }
   list(found = NULL, scheme = scheme)

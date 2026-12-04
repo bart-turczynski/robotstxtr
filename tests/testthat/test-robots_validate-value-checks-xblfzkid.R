@@ -244,6 +244,60 @@ test_that("a value trimmed or escaped to a clean pattern draws nothing", {
   }
 })
 
+# ROBO-ujuviczh: the WHATWG URL Standard escapes a raw space, VT, FF, DEL or
+# other control byte in a path and drops a tab, so rurl passes the value. The
+# byte precheck refuses them all, the set a full-URL rule value may not hold.
+sm_blank_values <- c(
+  "https://example.com/a b.xml", "https://example.com/site\tmap.xml",
+  "https://example.com/a\vb.xml", "https://example.com/a\fb.xml",
+  "https://example.com/a\x7fb.xml", "https://example.com/a\x01b.xml",
+  "https://example.com/a\x1fb.xml", "https://exa mple.com/s.xml",
+  "ftp://example.com/a b.xml"
+)
+
+test_that("a Sitemap value with a raw blank or control byte is invalid", {
+  for (line in c("Sitemap: https://example.com/site\tmap.xml",
+                 "Sitemap: https://example.com/a b.xml")) {
+    expect_value_codes(line, "invalid_sitemap_url", "sitemap")
+  }
+  batch <- sitemap_value_diagnostics(sm_blank_values)
+  for (i in seq_along(sm_blank_values)) {
+    v <- sm_blank_values[[i]]
+    expect_identical(sitemap_value_diagnostic(v)$code,
+                     "invalid_sitemap_url", info = v)
+    expect_identical(batch[[i]]$code, "invalid_sitemap_url", info = v)
+  }
+  # Another scheme is named first: the blank check runs last.
+  expect_identical(sitemap_value_diagnostic("mailto:a b@c.d")$code,
+                   "unsupported_sitemap_scheme")
+})
+
+test_that("a raw blank in a Sitemap value is refused whatever rurl accepts", {
+  local_mocked_bindings(
+    safe_parse_url = function(...) list(scheme = "https", host = "a.example"),
+    safe_parse_urls = function(url, ...) {
+      data.frame(scheme = rep("https", length(url)),
+                 host = rep("a.example", length(url)))
+    },
+    .package = "rurl"
+  )
+  expect_value_codes(
+    "Sitemap: https://a.example/a b.xml", "invalid_sitemap_url", "sitemap"
+  )
+  # The mock passes a well-formed URL, so the byte check is what rejects it.
+  x <- vc_validate("Sitemap: https://a.example/a")
+  expect_identical(nrow(x$diagnostics), 0L)
+})
+
+test_that("an escaped space or a trimmed blank in a Sitemap value is clean", {
+  for (line in c("Sitemap: https://example.com/s%20x.xml",
+                 "Sitemap: https://example.com/s.xml \t",
+                 "Sitemap: https://example.com/s.xml # c")) {
+    expect_identical(nrow(vc_validate(line)$diagnostics), 0L, label = line)
+  }
+  expect_null(sitemap_value_diagnostic("https://example.com/s%20x.xml"))
+})
+
 test_that("a User-agent or Sitemap value with a space is no rule", {
   for (line in c("User-agent: Foo Bot", "Sitemap: https://a.example/x y")) {
     x <- vc_validate(line)

@@ -436,3 +436,10 @@ ROBO-bbnrfsky did not record it.
 - `https:\\example.com\x` keeps host `example.com` in `redirect_url_parts()`:
   its authority is not empty. `https:/host` and `https:host` are out of
   scope; `robots_origin()`'s scheme guard already refuses them.
+- **Raw blanks in a Sitemap value:** the ROBO-bbnrfsky pin above, that
+  `https://example.com/site map.xml` has no row, no longer holds.
+  `sitemap_value_precheck()` refuses a value that, after the parser's trim,
+  holds a space, tab, VT, FF, DEL or other control byte, the set a full-URL
+  rule value may not hold, as `invalid_sitemap_url`. WHATWG would escape it
+  as `%20` (or drop the tab) and pass the value. An escaped `%20` stays
+  valid.

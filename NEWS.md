@@ -3,8 +3,8 @@
 * `robots_fetch()`, URL evaluation and Sitemap checks treat a URL with an empty host, such as `https:///example.com/`, as invalid (RFC 9110 §4.2.1) (ROBO-ujuviczh).
 * `robots_fetch()`, `allowed_by_robots_url()`, the v1 facades and Sitemap checks read URLs by the WHATWG URL Standard; in Sitemap checks and the redirect log `\` ends the host; requires rurl >= 3.1.0 (ROBO-bbnrfsky).
 * Origin keys refuse a URL holding a raw `\` before the query, a tab or newline, a `;` in the authority, or an authority RFC 3986 reads differently, as invalid input (ROBO-bbnrfsky).
-* Origin keys and Sitemap checks read a numeric IPv4 host (`127.1`, `0x7f.1`, `2130706433`) as its address (`sitemap_internal_host`) and refuse `foo.0x10` and `exa|mple.com`; Sitemap checks strip a tab (ROBO-bbnrfsky).
-* A space in an origin URL's or a Sitemap value's path is escaped as `%20`, not refused; an IPv4-mapped host keys as `[::ffff:7f00:1]` (ROBO-bbnrfsky).
+* Origin keys and Sitemap checks read a numeric IPv4 host (`127.1`, `0x7f.1`, `2130706433`) as its address (`sitemap_internal_host`) and refuse `foo.0x10` and `exa|mple.com` (ROBO-bbnrfsky).
+* A space in an origin URL's path is escaped as `%20`, not refused; an IPv4-mapped host keys as `[::ffff:7f00:1]` (ROBO-bbnrfsky).
 * With rurl 3.1.0 on R < 4.2, a bracketed IPv6 origin key carries zero-padded pieces (`[0064:ff9b::…]`) until the next rurl release (ROBO-bbnrfsky).
 * Validator: `user_agent_cut` names a browser-style value such as `Mozilla/5.0 (compatible; Googlebot/2.1)` and the crawler token it likely meant; a warning when that Google crawler misses the group (ROBO-cycexjvg).
 * v1 facades: `disagreement_clients` names the surveyed clients, per path and query, when raw non-ASCII bytes escaped upper case alone separate the two forms; literal dot segments stay neutral (ROBO-omdhzehf).

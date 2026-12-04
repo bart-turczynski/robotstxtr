@@ -77,15 +77,17 @@ test_that("the Sitemap rows of the edge body are pinned", {
     robots_validate_text(qj_body(qj_edge_values()))$diagnostics
   )
   # "https:///s.xml" (lines 9 and 48) has an empty authority, so the byte
-  # precheck flags it (ROBO-lrzrdsrx). The WHATWG URL Standard escapes the
-  # space in "https://example.com/site map.xml" (lines 16 and 41), so it has
-  # no row (ROBO-bbnrfsky); rurl's legacy reading refused it.
+  # precheck flags it (ROBO-lrzrdsrx). The WHATWG URL Standard would escape
+  # the space in "https://example.com/site map.xml" (lines 16 and 41), but
+  # the byte precheck refuses a raw space (ROBO-ujuviczh), as rurl's legacy
+  # reading did before ROBO-bbnrfsky.
   expect_identical(
     paste0(d$code, "@", d$line),
     c("nul_byte@26", "nul_byte@31", "invalid_utf8@25", "invalid_utf8@32",
       "accepted_missing_colon@3", "invalid_sitemap_url@3",
       "invalid_sitemap_url@9", "invalid_sitemap_url@10",
       "sitemap_internal_host@12", "invalid_sitemap_url@15",
+      "invalid_sitemap_url@16",
       "invalid_sitemap_url@18", "invalid_sitemap_url@19",
       "invalid_sitemap_url@20", "invalid_sitemap_url@21",
       "unsupported_sitemap_scheme@22", "unsupported_sitemap_scheme@23",
@@ -95,7 +97,7 @@ test_that("the Sitemap rows of the edge body are pinned", {
       "unsupported_sitemap_scheme@34", "unsupported_sitemap_scheme@35",
       "invalid_sitemap_url@36", "invalid_sitemap_url@37",
       "invalid_sitemap_url@38", "invalid_sitemap_url@39",
-      "invalid_sitemap_url@42",
+      "invalid_sitemap_url@41", "invalid_sitemap_url@42",
       "sitemap_internal_host@45", "invalid_sitemap_url@47",
       "invalid_sitemap_url@48",
       "rule_slash_split@1")
@@ -103,9 +105,10 @@ test_that("the Sitemap rows of the edge body are pinned", {
   # The digest moved with ROBO-xvbrlqln's Google-only NUL sentence, then
   # with the sitemap_internal_host rows of http://10.0.0.1 (ROBO-wcsehuey),
   # then with their IP-address wording, then with the WHATWG reading of the
-  # space in a path (ROBO-bbnrfsky).
+  # space in a path (ROBO-bbnrfsky), and back with the raw-space refusal
+  # (ROBO-ujuviczh).
   expect_identical(seam_digest(d, qj_frame_extra(d)),
-                   "eac53dc209822dc1877d7a8f2a85a525")
+                   "97775720d6a88a6fc5669e43198602f4")
 })
 
 test_that("each value keeps its own row in any order and with repeats", {

@@ -451,7 +451,8 @@ again. One per rule line, naming up to ten. \cr
 \code{empty_sitemap_value} \tab warning \tab
 A Sitemap line with an empty value. \cr
 \code{invalid_sitemap_url} \tab warning \tab
-A Sitemap value that is not a valid absolute URL. \cr
+A Sitemap value that is not a valid absolute URL, or holds a space,
+tab or control byte. \cr
 \code{unsupported_sitemap_scheme} \tab warning \tab
 A Sitemap scheme other than \code{http}, \code{https} or \code{ftp}. \cr
 \code{sitemap_internal_host} \tab warning \tab
