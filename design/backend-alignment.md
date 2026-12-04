@@ -42,7 +42,7 @@ are to be mirrored in the Bing tester.
 
 | Outcome | Tracker | Completion boundary |
 | --- | --- | --- |
-| Corrected backend integration | ROBO-xwzztzqh | Existing batched re-vendor and eight correction outcomes; remains part of ROBO-kgqlcpjn, the 0.4.0 release. |
+| Corrected backend integration | ROBO-xwzztzqh | Ten child outcomes, all required: the existing batched re-vendor ROBO-jtsmzesl; eight correction outcomes ROBO-kuxdvvpi, ROBO-mtjcdmjm, ROBO-ofsrftdt, ROBO-spssfbdo, ROBO-akmpmvht, ROBO-gwmdrbrv, ROBO-polznjqh and ROBO-xpzkfjbj; and ROBO-hegmdbon. Remains part of ROBO-kgqlcpjn, the 0.4.0 release. |
 | Reproducible comparison and study handoff | ROBO-idxyoxnv | Five child outcomes below; separate from the 0.4.0 release scope. |
 | Evidence, coverage and work routing | ROBO-lohuovpm | Versioned evidence inventory; source, local-library, tester and crawler claims separated; every remaining gap owned. Delivered as `design/backend-evidence-inventory.tsv` and the section below. |
 | Google source-audit conformance corpus | ROBO-zjkemhjf | Durable, reproducible selected cases from the 122-case source audit. The tracker shows it `todo` on 2026-11-23, while [the findings record](google-source-audit.md), titled for it and landed by ROBO-vxmeoqcr, calls itself the committed outcome. Which one stands is the owner's call. The record's two deferred items are routed to it in the inventory. |
@@ -134,9 +134,10 @@ centrally. They are not permission to modify frozen vendor payloads directly.
 | ROBO-hegmdbon: Yandex group selection | YDX-uawkbqtk -> YDX-vgomfspr |
 
 The first eight sit under ROBO-xwzztzqh and in ROBO-lrertets's dependencies.
-ROBO-hegmdbon depends on ROBO-jtsmzesl like them but is top-level and outside
-ROBO-lrertets's dependencies; whether it joins ROBO-xwzztzqh is an open tracker
-decision, not settled here.
+ROBO-hegmdbon depends on ROBO-jtsmzesl like them and is outside
+ROBO-lrertets's dependencies. The owner-approved 2026-11-27 composition
+amendment on ROBO-xwzztzqh added it to that parent, superseding the earlier
+exclusion; the parent is done when all ten child outcomes are done.
 
 Each correction retains corpus projection, adopted-backend regression,
 evidence-qualified verdict/tag documentation and backend-specific NEWS.
