@@ -8,11 +8,14 @@
 # permitted readings of the variant points whose triggers fire (section 2.4).
 #
 # Every reading reruns the whole chain from the body bytes up (2.2). The
-# evaluation below keeps a cache per body, shared by that body's rows, keyed
-# by the exact readings each stage depends on (the line stage by `encoding`,
-# `bom`, `nul` and `final_line`, and so on) and by the token and target of
-# the stages that read them, so a stage is computed once per distinct input
-# and never reused for an input that differs in anything that stage reads.
+# evaluation below keeps a cache per body, shared by that body's rows, for
+# the stages that read the body and the token alone, and a cache per row for
+# the stages that read the target, dropped when the row finishes. Entries are
+# keyed by the exact readings each stage depends on (the line stage by
+# `encoding`, `bom`, `nul` and `final_line`, and so on) and by the token and
+# target of the stages that read them, so a stage is computed once per
+# distinct input and never reused for an input that differs in anything that
+# stage reads.
 #
 # Two points are pending live probes (ROBO-yzkpvkfg) and each lives in one
 # helper, so that an amendment is a one-function change:
@@ -1048,15 +1051,15 @@ rfc9309_pattern_keys_v1 <- function(tokens, fold) {
 # Stage 3 under one reading: every selected rule's match against the
 # target, under both `path_case` readings, with its counts per
 # `specificity` reading, and the match-stage triggers. `memo(key, compute)`
-# caches a value under `key`; `target_key` names the row's target, so a
-# rule's match is computed once per body, target and reading of the points
-# it reads (rfc9309_rule_match_v1()).
+# caches a value under `key` in a cache of one row (one target), so a rule's
+# match is computed once per row and reading of the points it reads
+# (rfc9309_rule_match_v1()). The keys name no target: an environment's
+# names are symbols, which R never frees, so a key per target would grow
+# the session with every distinct URL.
 rfc9309_stage_matches_v1 <- function(rules, target_units, x,
-                                     memo = function(key, compute) compute(),
-                                     target_key = "") {
+                                     memo = function(key, compute) compute()) {
   target <- memo(
-    paste("target", target_key, x[["reserved_class"]], x[["other_ascii"]],
-          sep = "|"),
+    paste("target", x[["reserved_class"]], x[["other_ascii"]], sep = "|"),
     function() rfc9309_canonical_target_v1(target_units, x)
   )
   trig <- c(empty_pattern = FALSE, rule_decoding = FALSE,
@@ -1076,7 +1079,7 @@ rfc9309_stage_matches_v1 <- function(rules, target_units, x,
     trig[["reserved_class"]] <- TRUE
   }
   if (any(tcls == "other" | tk == 3L)) trig[["other_ascii"]] <- TRUE
-  rule_scope <- paste(c("rule", target_key,
+  rule_scope <- paste(c("rule",
                         x[c("inner_dollar", "other_ascii", "rule_decoding",
                             "reserved_class", "star_unit")], ""),
                       collapse = "|")
@@ -1286,8 +1289,10 @@ rfc9309_decide_v1 <- function(stage, x) {
 
 # A body's context: the body read under `p`'s limit and the stage cache
 # every row of that body shares. The line and group stages read the body
-# alone, so a body's rows compute each once per reading of the points they
-# read.
+# alone, and the select stage the body and the token, so a body's rows
+# compute each once per reading of the points they read (and per token).
+# Only these body-scoped stages live here: a stage that reads the target is
+# never reused by another row, so it lives in the row's own cache.
 rfc9309_body_context_v1 <- function(body) {
   shared <- new.env(parent = emptyenv())
   shared$body <- rfc9309_window_v1(body)
@@ -1296,9 +1301,13 @@ rfc9309_body_context_v1 <- function(body) {
   shared
 }
 
-# A per-row context: the body, the target, the token and the stage cache,
-# shared with the other rows of the same body when `shared` is given. The
-# stages that read the token or the target key their entries by them.
+# A per-row context: the body, the target, the token, the body's stage
+# cache (`cache`, shared with the other rows of the same body when `shared`
+# is given) and the row's own (`row_cache`: the whole evaluations, the
+# canonical target, the rule matches and the match stage), dropped with the
+# context when the row finishes. The select stage keys its body-cache
+# entries by the token; the row's cache holds one token and one target, so
+# its keys name neither (rfc9309_stage_matches_v1() says why they must not).
 rfc9309_context_v1 <- function(body, url, token,
                                shared = rfc9309_body_context_v1(body)) {
   ctx <- new.env(parent = emptyenv())
@@ -1306,10 +1315,9 @@ rfc9309_context_v1 <- function(body, url, token,
   ctx$over_limit <- shared$over_limit
   target <- rfc9309_request_target_v1(url)
   ctx$target_units <- rfc9309_units_v1(target)
-  ctx$target_key <- paste(as.integer(target), collapse = " ")
   ctx$token <- token
-  ctx$row_key <- paste(token, ctx$target_key, sep = "#")
   ctx$cache <- shared$cache
+  ctx$row_cache <- new.env(parent = emptyenv())
   ctx
 }
 
@@ -1325,38 +1333,40 @@ rfc9309_stage_keys_v1 <- function() {
 
 # A cache key short enough for an environment, whose names are limited to
 # 10,000 bytes: a longer key (a long target or pattern) is replaced by its
-# index in the cache's table of long keys.
-rfc9309_cache_key_v1 <- function(ctx, key) {
+# index in the cache's table of long keys. `cache` is the environment the
+# key is for (a body's cache or a row's).
+rfc9309_cache_key_v1 <- function(cache, key) {
   if (nchar(key, type = "bytes") <= 1000L) {
     return(key)
   }
-  long <- ctx$cache[[".long"]]
+  long <- cache[[".long"]]
   id <- match(key, long)
   if (is.na(id)) {
     long <- c(long, key)
     id <- length(long)
-    assign(".long", long, envir = ctx$cache)
+    assign(".long", long, envir = cache)
   }
   paste0("long:", id)
 }
 
-# A value of the cache under `key`, computed once.
-rfc9309_memo_v1 <- function(ctx, key, compute) {
-  key <- rfc9309_cache_key_v1(ctx, key)
-  hit <- ctx$cache[[key]]
+# A value of the cache environment `cache` under `key`, computed once.
+rfc9309_memo_v1 <- function(cache, key, compute) {
+  key <- rfc9309_cache_key_v1(cache, key)
+  hit <- cache[[key]]
   if (!is.null(hit)) {
     return(hit)
   }
   value <- compute()
-  assign(key, value, envir = ctx$cache)
+  assign(key, value, envir = cache)
   value
 }
 
-# A stage's value under the readings `x[keys]`; `scope` names the row
-# inputs beyond the body that the stage reads (the token, the target).
-rfc9309_cached_v1 <- function(ctx, stage, x, keys, compute, scope = "") {
+# A stage's value under the readings `x[keys]`, in the cache environment
+# `cache`; `scope` names the row input beyond the body that a body-cache
+# stage reads (the token).
+rfc9309_cached_v1 <- function(cache, stage, x, keys, compute, scope = "") {
   key <- paste0(stage, ":", scope, ":", paste(x[keys], collapse = "|"))
-  rfc9309_memo_v1(ctx, key, compute)
+  rfc9309_memo_v1(cache, key, compute)
 }
 
 # Evaluate one complete reading `x` (a named character vector over the
@@ -1365,35 +1375,41 @@ rfc9309_cached_v1 <- function(ctx, stage, x, keys, compute, scope = "") {
 rfc9309_evaluate_v1 <- function(ctx, x) {
   points <- rfc9309_enumerated_points_v1()
   # The whole evaluation is memoized too: the closure, and the self-tests,
-  # evaluate one combination many times.
+  # evaluate one combination many times. It reads the target, so it is the
+  # row's, as are the match stage and its target and rule memos; the line,
+  # group and select stages are the body's.
+  body_cache <- ctx$cache
+  row_cache <- ctx$row_cache
   full <- rfc9309_cache_key_v1(
-    ctx, paste0("eval:", ctx$row_key, ":", paste(x[points], collapse = "|"))
+    row_cache, paste0("eval:", paste(x[points], collapse = "|"))
   )
-  done <- ctx$cache[[full]]
+  done <- row_cache[[full]]
   if (!is.null(done)) {
     return(done)
   }
   keys <- rfc9309_stage_keys_v1()
-  lines <- rfc9309_cached_v1(ctx, "lines", x, keys$lines, function() {
+  lines <- rfc9309_cached_v1(body_cache, "lines", x, keys$lines, function() {
     rfc9309_stage_lines_v1(ctx$body, x)
   })
   # The reading-free parse of the lines, once per line-stage reading.
-  pre <- rfc9309_cached_v1(ctx, "pre", x, keys$lines, function() {
+  pre <- rfc9309_cached_v1(body_cache, "pre", x, keys$lines, function() {
     rfc9309_preparse_v1(lines$lines)
   })
-  groups <- rfc9309_cached_v1(ctx, "groups", x, keys$groups, function() {
+  groups <- rfc9309_cached_v1(body_cache, "groups", x, keys$groups,
+                              function() {
     rfc9309_stage_groups_v1(lines$lines, lines$malformed, x, pre)
   })
-  selected <- rfc9309_cached_v1(ctx, "select", x, keys$select, function() {
+  selected <- rfc9309_cached_v1(body_cache, "select", x, keys$select,
+                                function() {
     rfc9309_select_v1(groups, ctx$token, x)
   }, scope = ctx$token)
-  matches <- rfc9309_cached_v1(ctx, "matches", x, keys$matches, function() {
+  matches <- rfc9309_cached_v1(row_cache, "matches", x, keys$matches,
+                               function() {
     rfc9309_stage_matches_v1(
       selected$rules, ctx$target_units, x,
-      memo = function(key, compute) rfc9309_memo_v1(ctx, key, compute),
-      target_key = ctx$target_key
+      memo = function(key, compute) rfc9309_memo_v1(row_cache, key, compute)
     )
-  }, scope = ctx$row_key)
+  })
   decided <- rfc9309_decide_v1(matches, x)
   triggers <- c(lines$triggers, groups$triggers, selected$triggers,
                 matches$triggers, decided$triggers)
@@ -1402,7 +1418,7 @@ rfc9309_evaluate_v1 <- function(ctx, x) {
     match = decided$match, group_token = selected$group_token,
     triggers = triggers[points]
   )
-  assign(full, out, envir = ctx$cache)
+  assign(full, out, envir = row_cache)
   out
 }
 
