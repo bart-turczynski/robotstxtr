@@ -185,7 +185,7 @@ test_that("levels: bytes is always on, an unbuilt level aborts", {
   )
   expect_error(
     robots_compare_documents(docs, tokens = "Googlebot",
-                             levels = c("bytes", "decisions"),
+                             levels = c("bytes", "rules"),
                              derive_probes = FALSE),
     class = "robotstxtr_level_not_built"
   )
