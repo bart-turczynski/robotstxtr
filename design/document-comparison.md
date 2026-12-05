@@ -95,9 +95,13 @@ Each change in one line:
 25. §6 first paragraph rewritten to the recipe as built, so §6 has one
     recipe; §10's line on ROBO-itlyjgav now states the join
     (`cd_derive_probes()`, `cd_join_inventory()`).
-26. §6 derived probes are capped, evaluated and compared per connected
-    component of the pair plan, not once per call (`cd_components()`,
-    `cd_derive_probes()`, `cd_reader_cells()`; decision (a)).
+26. §6 derived probes are capped, reported and compared per connected
+    component of the pair plan, not once per call; they are also evaluated
+    on the component's walk peers, for the decision walk only, so a stored
+    version in no pair is never unknown there; under explicit `pairs` a
+    document in no pair has no derived-probe rows in `cells` or
+    `document_cells` (`cd_components()`, `cd_derive_probes()`,
+    `cd_eval_plan()`; decision (a)).
 27. §5 `body_returning` and every `returning`: an `ok` 2xx fetch that
     stored no body stays in every walk as a version of unknown bytes
     (`cd_bodyless_2xx()`; decision (c)).
@@ -110,9 +114,10 @@ The owner delegated these five choices to an agreement of three models
 - (a) **Derived-probe cap scope.** Decided: one cap per connected
   component of paired documents. The code derives, dedupes, sorts and
   cuts at `max_probes` per component (so the total grows up to components
-  × `max_probes`), evaluates and compares each derived probe only on its
-  component's documents, and reports each probe's `component` and each
-  component's cut in `dropped`.
+  × `max_probes`), reports and compares each derived probe only on its
+  component's documents (evaluating it on the component's walk peers too,
+  for the decision walk only), and reports each probe's `component` and
+  each component's cut in `dropped`.
 - (b) **"A, 404, A".** Decided: accepted as built. `body_returning` and
   rule and group `returning` pass over the 404, while
   `decision_changes$returning` walks its status cell as a complete version
@@ -338,14 +343,18 @@ this backend and the live engine.
 are identical; `NA` when `bytes_equal` is `NA`; a label of the byte edit
 only, never of its meaning). `pair_readers` has one row per (pair,
 `from_reader`, `to_reader`): `n_decision_changes`, `n_rule_changes`, and
-`status`, over the requested levels: `not_compared` when no level
-actually compared the pair (a side's document is not `ok` or has no view,
-no probe was evaluated, no cell was supplied by both sides, or a side's
-reader has no inventory, whose placeholder views compare nothing), with
-that level's count `NA`, since nothing is claimed equal; else `partial`
-when a side's reader has a `not_available` column (bing, yandex, rfc9309)
-or, under the decisions level alone, a compared cell is `not_available`;
-else `compared` (decision (e) of 2026-12-05, ROBO-jzwxwgjd).
+`status`, over the requested levels: `not_compared` when no requested
+level actually compared the pair, with each level's count `NA`, since
+nothing is claimed equal. The decisions level compares nothing when a
+side's document is not `ok`, no probe was evaluated, or no cell was
+supplied by both sides; the rules level compares nothing when a side's
+document has no view or a side's reader has no inventory (bing, yandex,
+rfc9309 today), whose placeholder views compare nothing. A missing
+inventory stops only the rules level: the decisions level can still
+compare such a pair, which then reads `partial`. Else `partial` when a
+side's reader has a `not_available` column (bing, yandex, rfc9309) or,
+under the decisions level alone, a compared cell is `not_available`; else
+`compared` (decision (e) of 2026-12-05, ROBO-jzwxwgjd).
 `n_decision_changes` is `NA` where no cell was supplied by both sides; 0
 is a comparison that found no change, as for two identical documents.
 `n_rule_changes` is `NA` where the rules level did not compare the pair
@@ -354,7 +363,10 @@ or a side's reader has no inventory.
 **`cells`**: one row per (evaluation key, reader, token, probe path), so
 documents of different scopes that serve identical bytes share their
 rows; a derived probe only for the keys of its component's documents
-(section 6). The evaluation key is (`body_label`, `capture_state`, `http_status`,
+(section 6), so under explicit `pairs` a document in no pair has no
+derived-probe rows here or in `document_cells`. The cells the decision
+walk reads for a component's walk peers (`decision_changes`) are not
+reported. The evaluation key is (`body_label`, `capture_state`, `http_status`,
 `termination_reason`, `terminal_redirect_reason`), not `body_label` alone
 (amendment of 2026-12-05): the same bytes evaluate differently under
 another status or cut (a google cut under 512000 bytes is
@@ -439,9 +451,14 @@ differ, decided before `"uncertain"`; else `"uncertain"` through a
 version that is not `complete`: a cut, a document that is not `ok`, a 2xx
 fetch that stored no body; `"FALSE"` otherwise). A status cell is a
 complete version in this walk unless its evidence is incomplete, as a 2xx
-fetch that stored no body is. Under explicit `pairs`, a version of the
-set and scope outside a derived probe's component has no cell for that
-probe (section 6), so the walk reads it as unknown.
+fetch that stored no body is. The walk reads each version's cell by
+(evaluation key, reader, token, probe URL): a derived probe is also
+evaluated on its component's walk peers, every document in the same set
+and scope as one of the component's documents, for this walk only
+(section 6). So under explicit `pairs` a stored version in no pair, or in
+another component of the set, is read from its bytes, never as unknown;
+only a cut, a document that is not `ok` or a 2xx fetch that stored no
+body is.
 
 **`rules`** (level `rules`): one row per (`body_label`, `capture_state`,
 reader view, rule): `body_label`, `capture_state` (the document's own, so
@@ -546,11 +563,13 @@ or `removed` on the exact (type, name, value), order-independent, with
 `source_document_id`, `source_line` and `source_reader_view` (a derived
 probe's first source in its component, in document order then line; `NA`
 for a caller probe), `component` (the connected component of pairs a
-derived probe was derived for and is evaluated on, numbered from 1 in the
+derived probe was derived for and is compared on, numbered from 1 in the
 order of each component's first document; `NA` for a caller probe, which
-applies to every pair), and the attributes `max_probes` and `dropped`,
-one count per component, in `component` order, of the derived probes its
-cap removed (decision (a)). It is returned with the `decisions` or the
+applies to every pair), and the attributes `max_probes` and `dropped`.
+`dropped` is an integer vector, one element per component in `component`
+order (length 0 when nothing is paired), each the count of the derived
+probes that component's cap removed, all 0 under `derive_probes = FALSE`
+(decision (a)); use `sum()` for the call's total. It is returned with the `decisions` or the
 `rules` level, so with `rules` alone too.
 
 ## 6. Probes
@@ -560,8 +579,14 @@ component of the pair plan (documents linked by any pair; decision (a) of
 2026-12-05): from the `value_raw` of every rule in each reader view that
 lists rules, today the Google view (google, chatgpt, claude), of the
 component's documents on BOTH sides of its pairs, and applied identically
-to every document of that component and every reader compared, never to
-another component's documents. A value that
+to every document of that component and every reader compared; `cells`,
+`document_cells` and `decision_changes` never carry it for another
+component's documents. The one exception is the decision walk
+(`decision_changes$returning`): each derived probe is also evaluated on
+its component's walk peers, every document in the same set and scope as
+one of the component's documents, and the walk reads those cells by
+probe URL, so a URL derived in another component of the set is reused.
+A value that
 moved sits on both sides, so its old and new locations are both covered
 with no extra step. Caller probes are always kept and never count against
 the cap: `max_probes` caps the derived probes only. The derived list is

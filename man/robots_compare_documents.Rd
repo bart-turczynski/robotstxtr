@@ -136,12 +136,14 @@ With the \code{decisions} level, or the \code{rules} level, or both:
 \code{source_document_id}, \code{source_line} and \code{source_reader_view} (a
 derived probe's first source in its component, in document order
 then line; \code{NA} for a caller probe) and \code{component} (the connected
-component of pairs a derived probe was derived for and is evaluated
+component of pairs a derived probe was derived for and is compared
 on, numbered from 1 in the order of each component's first
 document; \code{NA} for a caller probe, which applies to every pair),
-with the attributes \code{max_probes} and \code{dropped} (one count per
-component, in \code{component} order, of the derived probes its cap
-removed).
+with the attributes \code{max_probes} and \code{dropped}: an integer vector,
+one element per component in \code{component} order (length 0 when
+nothing is paired), each the count of derived probes that
+component's cap removed, all 0 under \code{derive_probes = FALSE}. Use
+\code{sum()} for the call's total.
 }
 
 With the \code{decisions} level:
@@ -276,13 +278,17 @@ a (pair, reader pair) whose two sides each have a view and read an
 inventory; each side is a set, so a duplicated line, or reordering
 within unchanged membership, is no change.
 
-\strong{\code{status}.} Over the requested levels: \code{"not_compared"} when no level
-actually compared the pair (a side's document is not \code{ok} or has no
-view, no probe was evaluated, no cell was supplied by both sides, or a
-side's reader has no inventory, whose placeholder views compare
-nothing), else \code{"partial"} when a side's reader has a \code{not_available}
-column (\code{bing}, \code{yandex}, \code{rfc9309}) or, under the decisions level
-alone, a compared cell is \code{not_available}, else \code{"compared"}.
+\strong{\code{status}.} Over the requested levels: \code{"not_compared"} when no
+requested level actually compared the pair. The decisions level
+compares nothing when a side's document is not \code{ok}, no probe was
+evaluated, or no cell was supplied by both sides; the rules level when
+a side has no view or a side's reader has no inventory (\code{bing},
+\code{yandex}, \code{rfc9309} today), whose placeholder views compare nothing. A
+missing inventory stops only the rules level: the decisions level can
+still compare such a pair, which then reads \code{"partial"}. Else
+\code{"partial"} when a side's reader has a \code{not_available} column (\code{bing},
+\code{yandex}, \code{rfc9309}) or, under the decisions level alone, a compared
+cell is \code{not_available}, else \code{"compared"}.
 \code{n_decision_changes} is \code{NA} where the decisions level was not
 requested or did not compare the pair, including a pair where no cell
 was supplied by both sides (as for a token outside \code{bing}'s or
@@ -311,9 +317,13 @@ document that is not \code{ok}, a 2xx fetch that stored no body); else
 every walk. Any other \code{ok} document without a label (a non-2xx status)
 is passed over by \code{body_returning} and the rules walk, while the
 decisions walk reads its status cell as a complete version; a declined
-document is its own state in the rules walk. Under explicit \code{pairs}, a
-version outside a derived probe's component has no cell for it, so the
-decisions walk reads it as unknown. \code{NA} without a label, and on every
+document is its own state in the rules walk. The decisions walk reads
+each version's cell by (evaluation key, reader, token, probe URL), and
+a derived probe is also evaluated, for this walk only, on every
+document in the same set and scope as one of its component's
+documents; so under explicit \code{pairs} a stored version in no pair, or
+in another component, is read from its bytes, never as unknown.
+\code{NA} without a label, and on every
 document of a set and scope of several whose \code{order} is missing or
 tied (only with explicit \code{pairs}; a warning of class
 \code{robotstxtr_recurrence_unordered} names them).
@@ -321,8 +331,10 @@ tied (only with explicit \code{pairs}; a warning of class
 \strong{Derived probes.} \code{derive_probes = TRUE} adds, per connected
 component of pairs (documents linked by any pair), the probes derived
 from the \code{value_raw} of every rule in each Google view of its documents
-on either side of a pair (a document in no pair derives none),
-evaluated and compared on that component's documents only: per
+on either side of a pair (a document in no pair derives none, and
+under explicit \code{pairs} has no derived-probe rows in \code{cells} or
+\code{document_cells}), reported and compared on that component's
+documents only (the decisions walk aside, see \code{returning}): per
 value, without one trailing \code{$} and then its trailing \code{*}, a leading
 \code{/} added when missing (a \verb{//} value also gives its single-slash form)
 and every inner \code{*} read once as "" and once as "x", the value itself

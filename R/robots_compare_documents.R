@@ -147,12 +147,14 @@
 #'     `source_document_id`, `source_line` and `source_reader_view` (a
 #'     derived probe's first source in its component, in document order
 #'     then line; `NA` for a caller probe) and `component` (the connected
-#'     component of pairs a derived probe was derived for and is evaluated
+#'     component of pairs a derived probe was derived for and is compared
 #'     on, numbered from 1 in the order of each component's first
 #'     document; `NA` for a caller probe, which applies to every pair),
-#'     with the attributes `max_probes` and `dropped` (one count per
-#'     component, in `component` order, of the derived probes its cap
-#'     removed).
+#'     with the attributes `max_probes` and `dropped`: an integer vector,
+#'     one element per component in `component` order (length 0 when
+#'     nothing is paired), each the count of derived probes that
+#'     component's cap removed, all 0 under `derive_probes = FALSE`. Use
+#'     `sum()` for the call's total.
 #'
 #'   With the `decisions` level:
 #'
@@ -285,13 +287,17 @@
 #'   inventory; each side is a set, so a duplicated line, or reordering
 #'   within unchanged membership, is no change.
 #'
-#'   **`status`.** Over the requested levels: `"not_compared"` when no level
-#'   actually compared the pair (a side's document is not `ok` or has no
-#'   view, no probe was evaluated, no cell was supplied by both sides, or a
-#'   side's reader has no inventory, whose placeholder views compare
-#'   nothing), else `"partial"` when a side's reader has a `not_available`
-#'   column (`bing`, `yandex`, `rfc9309`) or, under the decisions level
-#'   alone, a compared cell is `not_available`, else `"compared"`.
+#'   **`status`.** Over the requested levels: `"not_compared"` when no
+#'   requested level actually compared the pair. The decisions level
+#'   compares nothing when a side's document is not `ok`, no probe was
+#'   evaluated, or no cell was supplied by both sides; the rules level when
+#'   a side has no view or a side's reader has no inventory (`bing`,
+#'   `yandex`, `rfc9309` today), whose placeholder views compare nothing. A
+#'   missing inventory stops only the rules level: the decisions level can
+#'   still compare such a pair, which then reads `"partial"`. Else
+#'   `"partial"` when a side's reader has a `not_available` column (`bing`,
+#'   `yandex`, `rfc9309`) or, under the decisions level alone, a compared
+#'   cell is `not_available`, else `"compared"`.
 #'   `n_decision_changes` is `NA` where the decisions level was not
 #'   requested or did not compare the pair, including a pair where no cell
 #'   was supplied by both sides (as for a token outside `bing`'s or
@@ -320,9 +326,13 @@
 #'   every walk. Any other `ok` document without a label (a non-2xx status)
 #'   is passed over by `body_returning` and the rules walk, while the
 #'   decisions walk reads its status cell as a complete version; a declined
-#'   document is its own state in the rules walk. Under explicit `pairs`, a
-#'   version outside a derived probe's component has no cell for it, so the
-#'   decisions walk reads it as unknown. `NA` without a label, and on every
+#'   document is its own state in the rules walk. The decisions walk reads
+#'   each version's cell by (evaluation key, reader, token, probe URL), and
+#'   a derived probe is also evaluated, for this walk only, on every
+#'   document in the same set and scope as one of its component's
+#'   documents; so under explicit `pairs` a stored version in no pair, or
+#'   in another component, is read from its bytes, never as unknown.
+#'   `NA` without a label, and on every
 #'   document of a set and scope of several whose `order` is missing or
 #'   tied (only with explicit `pairs`; a warning of class
 #'   `robotstxtr_recurrence_unordered` names them).
@@ -330,8 +340,10 @@
 #'   **Derived probes.** `derive_probes = TRUE` adds, per connected
 #'   component of pairs (documents linked by any pair), the probes derived
 #'   from the `value_raw` of every rule in each Google view of its documents
-#'   on either side of a pair (a document in no pair derives none),
-#'   evaluated and compared on that component's documents only: per
+#'   on either side of a pair (a document in no pair derives none, and
+#'   under explicit `pairs` has no derived-probe rows in `cells` or
+#'   `document_cells`), reported and compared on that component's
+#'   documents only (the decisions walk aside, see `returning`): per
 #'   value, without one trailing `$` and then its trailing `*`, a leading
 #'   `/` added when missing (a `//` value also gives its single-slash form)
 #'   and every inner `*` read once as "" and once as "x", the value itself
@@ -2685,14 +2697,16 @@ cd_join_inventory <- function(views, key, label, state, matched_line,
 
 # Per connected component of the pair plan (cd_components()), the probes
 # derived from the `value_raw` of every rule in every available reader view
-# of its documents on either side of a pair (cd_probe_forms()), evaluated
-# for that component's documents only. Probes equal to a caller probe are
-# dropped, the rest of each component made unique, sorted bytewise and cut
-# at `max_probes` (decision (a) of 2026-12-05: one cap per component, so
-# the total grows up to components x `max_probes`); caller probes never
-# count against the cap. Rows run component by component; each derived
-# probe names its component and its first source there, in document
-# order, then line. The `dropped` attribute holds each component's cut.
+# of its documents on either side of a pair (cd_probe_forms()), reported
+# and compared for that component's documents only (cd_eval_plan() adds
+# its walk peers, for the decision walk alone). Probes equal to a caller
+# probe are dropped, the rest of each component made unique, sorted
+# bytewise and cut at `max_probes` (decision (a) of 2026-12-05: one cap
+# per component, so the total grows up to components x `max_probes`);
+# caller probes never count against the cap. Rows run component by
+# component; each derived probe names its component and its first source
+# there, in document order, then line. The `dropped` attribute holds each
+# component's cut.
 cd_derive_probes <- function(probes, docs, plan, views) {
   rp <- plan$reader_pairs
   at <- match(rp$pair_id, plan$pairs$pair_id)
