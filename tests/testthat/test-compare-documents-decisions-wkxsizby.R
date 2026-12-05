@@ -915,3 +915,140 @@ test_that("a tied order leaves the decision walk NA", {
   expect_identical(changes$to_reader, c("google", "bing", "yandex"))
   expect_identical(changes$returning, rep(NA_character_, 3L))
 })
+
+# --- Review round 2 -----------------------------------------------------------
+
+test_that("an input_invalid version is never a sure version in the walk", {
+  # a2's http_status 999 is rejected: the row is input_invalid with a
+  # capture_state of complete, yet its bytes were never evaluated.
+  docs <- walk_docs(c(d_block, d_none, d_block), status = c(NA, 999, NA))
+  x <- cmp_decisions(docs, urls = "/p", pairs = walk_pairs)
+  expect_identical(x$documents$document_status[[2L]], "input_invalid")
+  changes <- own_token(x$decision_changes, "to_reader")
+  expect_identical(changes$to_reader, c("google", "bing", "yandex"))
+  expect_identical(changes$returning, rep("uncertain", 3L))
+})
+
+test_that("a fetched 2xx that stored no body is not a sure version", {
+  # a2 is a URL row whose 200 body was refused at max_bytes: its evidence is
+  # incomplete, so a3 returning to a1's decision through it is uncertain.
+  mock_too_large(200L)
+  docs <- data.frame(
+    document_id = c("a1", "a2", "a3", "other"),
+    text = c(d_block, NA, d_block, d_none),
+    url = c(NA, "https://a.example/", NA, NA),
+    order = c(1, 2, 3, 1),
+    scheme = c("https", NA, "https", "https"),
+    host = c("a.example", NA, "a.example", "other.test"),
+    stringsAsFactors = FALSE
+  )
+  x <- cmp_decisions(docs, urls = "/p", pairs = walk_pairs, max_requests = 1)
+  expect_identical(x$documents$document_status, rep("ok", 4L))
+  changes <- own_token(x$decision_changes, "to_reader")
+  expect_identical(changes$to_reader, c("google", "bing", "yandex"))
+  expect_identical(changes$returning, rep("uncertain", 3L))
+})
+
+# A server whose every robots.txt answer is a 301: to the next URL
+# (`over_budget` after five hops), to itself (`loop`), or to nowhere
+# (`no_location`).
+redirect_server <- function(terminal) {
+  function(req) {
+    location <- switch(terminal,
+      over_budget = list(Location = paste0(req$url, "x")),
+      loop = list(Location = req$url),
+      no_location = list()
+    )
+    fake_response(status_code = 301L, url = req$url, headers = location)
+  }
+}
+
+test_that("a URL row ending in a redirect error is decided as live", {
+  docs <- data.frame(document_id = "a", url = "https://a.example/",
+                     stringsAsFactors = FALSE)
+  tokens <- c(dc_readers_tokens, rfc9309 = "ExampleBot")
+  cols <- c("url_decision", "reason", "matcher_status", "matched_line")
+  for (terminal in c("over_budget", "loop", "no_location")) {
+    for (reader in c("google", "bing", "yandex", "claude", "rfc9309")) {
+      local_fake_ssrfr(redirect_server(terminal))
+      x <- suppressWarnings(cmp_decisions(
+        docs, urls = "/p", tokens = tokens[[reader]], readers = reader,
+        max_requests = 10
+      ))
+      info <- paste(terminal, reader)
+      expect_identical(x$documents$document_status, "ok", info = info)
+      expect_identical(nrow(x$cells), 1L, info = info)
+      live <- suppressWarnings(robots_evaluate_url_v1(
+        "https://a.example/p", tokens[[reader]], reader = reader
+      ))$results
+      got <- x$cells[, cols]
+      rownames(got) <- NULL
+      expect_identical(got, live[, cols], info = info)
+      expect_identical(x$cells$http_status, 301L, info = info)
+      expect_identical(x$cells$terminal_redirect_reason, terminal,
+                       info = info)
+    }
+  }
+  # Live decides these: over_budget is google's allow_all, no_location a
+  # documentation gap.
+  local_fake_ssrfr(redirect_server("over_budget"))
+  x <- cmp_decisions(docs, urls = "/p", tokens = "ExampleBot",
+                     readers = "google", max_requests = 10)
+  expect_identical(x$cells$reason, "policy_allow_all")
+  local_fake_ssrfr(redirect_server("no_location"))
+  x <- cmp_decisions(docs, urls = "/p", tokens = "ExampleBot",
+                     readers = "google", max_requests = 10)
+  expect_identical(x$cells$reason, "policy_documentation_gap")
+})
+
+test_that("a URL over_budget 301 and a stored 301 land in two cells", {
+  local_fake_ssrfr(redirect_server("over_budget"))
+  docs <- data.frame(document_id = c("u", "s"), order = 1:2,
+                     url = c("https://a.example/", NA),
+                     http_status = c(NA, 301), stringsAsFactors = FALSE)
+  docs$body <- I(list(NULL, small_body))
+  for (reader in c("google", "bing", "yandex")) {
+    x <- cmp_decisions(docs, urls = "/p", tokens = dc_tokens[[reader]],
+                       readers = reader, max_requests = 10)
+    cells <- x$cells
+    expect_identical(nrow(cells), 2L, info = reader)
+    expect_identical(cells$body_label, rep("status_301", 2L), info = reader)
+    expect_identical(cells$terminal_redirect_reason,
+                     c("over_budget", "no_location"), info = reader)
+    expect_identical(x$document_cells$terminal_redirect_reason,
+                     c("over_budget", "no_location"), info = reader)
+    expect_identical(cells$reason[[2L]], "policy_documentation_gap",
+                     info = reader)
+  }
+})
+
+test_that("a stored 300 is a redirect without a usable target, as live", {
+  docs <- body_doc(small_body, http_status = 300)
+  for (reader in c("google", "bing", "yandex")) {
+    expect_identical(
+      cmp_cell(docs, reader),
+      live_fetched(NULL, reader, dc_tokens[[reader]], status = 300L,
+                   outcome = "redirect_error", terminal = "no_location"),
+      info = reader
+    )
+    expect_identical(cmp_cell(docs, reader)$reason,
+                     "policy_documentation_gap", info = reader)
+  }
+})
+
+test_that("rfc9309's unreported capabilities cite no ticket", {
+  caps <- cd_capabilities()
+  rfc <- caps[caps$reader == "rfc9309", ]
+  for (col in c("selected_group", "rules", "groups", "other_lines")) {
+    expect_identical(rfc[[col]], "not_available: reserved", info = col)
+  }
+  # A build without the rfc9309 matcher keeps the wording ticket-free.
+  real <- robots_engine_contract_v1
+  local_mocked_bindings(robots_engine_contract_v1 = function() {
+    contract <- real()
+    contract$matcher_availability[["rfc9309"]] <- "capability_unavailable"
+    contract
+  })
+  r <- cd_readers_table("rfc9309")
+  expect_identical(r$decisions, "not_available: reserved")
+})
