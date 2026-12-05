@@ -3231,8 +3231,11 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
   # the size the warning gives.
   refused_sources <- character()
   refused_other <- FALSE
+  # One match() for every row: matching inside the loop is quadratic when
+  # each row has a source of its own (ROBO-wkxsizby).
+  evidence_rows <- match(source_id, evidence$source_id)
   for (i in which(valid)) {
-    evidence_index <- match(source_id[[i]], evidence$source_id)
+    evidence_index <- evidence_rows[[i]]
     ev <- lapply(evidence, function(column) column[[evidence_index]])
     evidence_status[[i]] <- ev$evidence_status
     policy <- resolve_policy_v1(
