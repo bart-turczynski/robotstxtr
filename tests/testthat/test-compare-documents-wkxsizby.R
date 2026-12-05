@@ -179,16 +179,16 @@ test_that("input errors abort before any file read or fetch", {
 
 test_that("levels: bytes is always on, an unbuilt level aborts", {
   docs <- body_docs(ab, bb)
-  expect_error(
-    robots_compare_documents(docs, tokens = "Googlebot"),
-    class = "robotstxtr_level_not_built"
-  )
-  expect_error(
-    robots_compare_documents(docs, tokens = "Googlebot",
-                             levels = c("bytes", "rules"),
-                             derive_probes = FALSE),
-    class = "robotstxtr_level_not_built"
-  )
+  # The default call computes every level it names (unit 4).
+  default <- robots_compare_documents(docs, tokens = "Googlebot")
+  expect_identical(attr(default, "levels"), c("bytes", "decisions", "rules"))
+  expect_false(is.null(default$rules))
+  expect_false(is.null(default$probes))
+  rules_only <- robots_compare_documents(docs, tokens = "Googlebot",
+                                         levels = c("bytes", "rules"),
+                                         derive_probes = FALSE)
+  expect_identical(attr(rules_only, "levels"), c("bytes", "rules"))
+  # Only diagnostics stays reserved.
   expect_error(
     robots_compare_documents(docs, tokens = "Googlebot",
                              levels = "diagnostics", derive_probes = FALSE),
@@ -576,8 +576,14 @@ test_that("the readers table has every capability column per reader", {
   row <- function(id) r[r$reader == id, , drop = FALSE]
   # google, bing and yandex alike: each cell is the reader's own.
   expect_identical(row("google")$decisions, "available")
-  expect_identical(row("google")$selected_group, "limited")
-  expect_identical(row("google")$other_lines, "not_available: ROBO-itlyjgav")
+  # The parse inventory serves the google readers (ROBO-itlyjgav landed).
+  for (id in c("google", "chatgpt", "claude")) {
+    for (cap in c("selected_group", "rules", "groups", "other_lines")) {
+      expect_identical(row(id)[[cap]], "available", info = paste(id, cap))
+    }
+    expect_no_match(row(id)$note, "not_available until", fixed = TRUE)
+  }
+  expect_match(row("claude")$note, "refusal limit", fixed = TRUE)
   expect_identical(row("bing")$decisions, "limited")
   expect_identical(row("bing")$selected_group, "not_available: ROBO-bqfdoimn")
   # The sibling inventories wait on the re-vendor, as the parse inventory

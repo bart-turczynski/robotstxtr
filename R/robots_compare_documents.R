@@ -1,24 +1,26 @@
 # robots_compare_documents(): compare robots.txt documents the caller holds
 # or names (ROBO-wkxsizby, design/document-comparison.md). This file holds
-# the spec's delivery units 2 and 3 (section 9): the full call, its input
+# the spec's delivery units 2 to 4 (section 9): the full call, its input
 # checks, local and URL rows, the `documents`, `readers` and `pairs` tables,
 # body labels by distinct-body grouping and the byte-level `lexical_kinds`
-# (unit 2); and the `decisions` level, with `pair_readers`, `cells`,
-# `document_cells`, `decision_changes` and the caller's `probes` (unit 3).
-# The `rules` level is a later unit; asking for it aborts with
-# `robotstxtr_level_not_built`, so a requested table is never dropped
-# silently. The function stays internal until the default call works
-# (unit 4): no NAMESPACE entry, no man page.
+# (unit 2); the `decisions` level, with `pair_readers`, `cells`,
+# `document_cells`, `decision_changes` and the caller's `probes` (unit 3);
+# and the `rules` level, with `rules`, `group_changes`, `rule_changes`,
+# `other_lines`, `other_line_changes`, derived probes and the
+# parse-inventory joins (unit 4). `diagnostics` stays reserved; asking for
+# it aborts with `robotstxtr_level_not_built`, so a requested table is never
+# dropped silently. The function stays internal until its export (the
+# second part of unit 4): no NAMESPACE entry, no man page.
 #
-# Later units build on the intake helpers below (cd_intake(), cd_scopes(),
+# The levels build on the intake helpers below (cd_intake(), cd_scopes(),
 # cd_body_labels(), cd_pair_plan()); keep them separate from the tables.
 
 #' Compare robots.txt documents byte for byte and across readers
 #'
-#' Internal until the `rules` level lands (design/document-comparison.md
-#' section 9). Every argument of the final
-#' signature is validated now, so the signature never changes; a level this
-#' build does not compute aborts with `robotstxtr_level_not_built`.
+#' Internal until its export (design/document-comparison.md section 9,
+#' unit 4). Every argument of the final signature is validated, so the
+#' signature never changes; `levels = "diagnostics"`, reserved, aborts with
+#' `robotstxtr_level_not_built`.
 #'
 #' `documents` is a data frame with one row per document: `document_id`
 #' (unique, no `NA`) and exactly one source of `file` (a path), `body` (a
@@ -110,18 +112,24 @@
 #'   sibling backend's profiles, an unregistered matcher) and
 #'   `"not_evaluated"` where the evidence left it undecided (`reason` says
 #'   why). `matched_rule_value_raw` is a list column: the matched rule's
-#'   bytes as the bing, yandex and rfc9309 matchers return them, and the
-#'   string `"not_available: ROBO-itlyjgav"` for google, chatgpt and claude,
-#'   never `matched_rule_value`. `selected_group_lines` reads
-#'   `"not_available: <ticket>"` for every reader (`"not_available:
-#'   reserved"` for rfc9309, which no open ticket supplies).
+#'   bytes as the bing, yandex and rfc9309 matchers return them; for google,
+#'   chatgpt and claude the `value_raw` of the parse inventory's rule on the
+#'   cell's `matched_line` in the reader's view (`parse_inventory_v1()`,
+#'   spec section 5, ruling of 2026-12-04), never `matched_rule_value`;
+#'   `NULL` without a matched rule. `selected_group_lines` is a list column:
+#'   for the google readers the lines of every inventory group whose
+#'   `group_key` holds the ASCII-lowercased `group_token` (own, parent or
+#'   `*`), merged in line order, empty without a group (a status cell, a
+#'   claude cell refused for its size); `"not_available: ROBO-bqfdoimn"`
+#'   for bing and yandex and `"not_available: reserved"` for rfc9309, which
+#'   no open ticket supplies.
 #'
-#'   `pair_readers` has one row per (pair, `from_reader`, `to_reader`):
-#'   `status` is `not_compared` when a side's document is not `ok` or no
-#'   probe was evaluated (`n_decision_changes` `NA`: nothing is claimed
-#'   equal), `partial` when a side's reader has a `not_available`
-#'   `selected_group` capability or a compared cell is `not_available`, else
-#'   `compared`. `n_rule_changes` is `NA` until the `rules` level. A cell
+#'   `pair_readers` has one row per (pair, `from_reader`, `to_reader`).
+#'   Under the decisions level, `status` is `not_compared` when a side's
+#'   document is not `ok` or no probe was evaluated (`n_decision_changes`
+#'   `NA`: nothing is claimed equal), `partial` when a side's reader has a
+#'   `not_available` `selected_group` capability or a compared cell is
+#'   `not_available`, else `compared`. A cell
 #'   either side cannot supply is never compared, and never filled from the
 #'   other side. `decision_changes` has one row per (pair, reader pair,
 #'   token, probe) whose decision, decision source (`reason` or
@@ -134,6 +142,67 @@
 #'   through a version that is not `complete` (a cut, a document that is
 #'   not `ok`, a 2xx fetch that stored no body), `"FALSE"` otherwise. Equal
 #'   cells mean no difference found on these probes, never equivalence.
+#'
+#'   With the `rules` level the list adds `rules`, `group_changes`,
+#'   `rule_changes`, `other_lines` and `other_line_changes`, and `probes`
+#'   whether or not `decisions` is asked for. A reader view is keyed, as
+#'   `cells` are, on (`body_label`, `capture_state`): a cut capture is read
+#'   as its complete lines, so the same bytes cut and complete are two
+#'   views. The google readers read the parse inventory's Google view
+#'   (`parse_inventory_v1()`, Google's 512,000-byte window applied);
+#'   claude's view is refused, with no rule, where the inventory refuses the
+#'   bytes or where the evaluator refuses the document's evidence (a ceiling
+#'   cut that stored 500,000 bytes or more), and is Google's otherwise.
+#'   `rules` has one row per (`body_label`, `capture_state`, `reader_view`,
+#'   rule) with `status` `"available"`, the inventory's `group_id`,
+#'   `group_agents`, `group_key`, `type`, `value_raw`, `value_matched` and
+#'   `line`, and two report-local keys: `rule_key`, equal for the same
+#'   (reader view, `type`, `value_raw`), and `rule_id`, equal for the same
+#'   (`rule_key`, `group_key`). A reader with no inventory gets one row per
+#'   view whose `status` is its `"not_available: <ticket>"`
+#'   (`ROBO-jtsmzesl` for bing and yandex, `reserved` for rfc9309) and
+#'   whose other columns are `NA`. `other_lines` is shaped alike: the
+#'   inventory's `type` (`sitemap` or `unknown`), the exact `name_raw` and
+#'   `value_raw` bytes and `line`.
+#'
+#'   Per (pair, reader pair) whose two sides have a view each and read an
+#'   inventory: `rule_changes` (`change` `added`, `removed`, `moved` when a
+#'   removed and an added `rule_id` share a `rule_key`, paired one to one in
+#'   `group_key` order, or `agents_changed` when a `rule_id` on both sides
+#'   sits in a unit whose raw agents differ; `rule_key`, both sides'
+#'   `rule_id`, `group_key` and lines, `type`, `value_raw`, `returning`),
+#'   `group_changes` (units, the groups of one `group_key` taken together,
+#'   `added`, `removed` or `agents_changed`, with both sides' raw agents and
+#'   lines, and `returning`) and `other_line_changes` (`added` or `removed`
+#'   on the exact type, name and value, order-independent, no `returning`).
+#'   Each side is a set: a duplicated line, or reordering within unchanged
+#'   membership, is no change. `returning` is character: `"TRUE"` when the
+#'   `to` side's rule or unit, with the same raw agents, was in an earlier
+#'   version of its set and scope and then absent or different, under the
+#'   `to` reader; `"uncertain"` through a version that is not `complete`;
+#'   `"FALSE"` otherwise and on a `removed` row. `n_rule_changes` counts the
+#'   `rule_changes` rows of a compared reader pair; it is `NA` when a side
+#'   has no labeled body (not `ok`, or a non-2xx status: the rules level
+#'   reads `not_compared`) or a side's reader has no inventory (`partial`).
+#'   `status` is the levels' shared value, `partial` where the decisions and
+#'   rules levels disagree; with the rules level alone it is that level's,
+#'   with `n_decision_changes` `NA`.
+#'
+#'   `derive_probes = TRUE` adds one union of probes, derived from the
+#'   `value_raw` of every rule in each Google view on either side of any
+#'   pair (a document in no pair derives none): per value, without one
+#'   trailing `$` and then its trailing `*`, a leading `/` added when
+#'   missing (a `//` value also gives its single-slash form) and every
+#'   inner `*` read once as "" and once as "x", the value itself and, on its
+#'   path without one trailing `/` (S), `S`, `S/`, `S/x`, `Sx`, `S?q` and
+#'   `S/?q`; non-ASCII bytes are spelled as written and as uppercase `%XX`,
+#'   bytes that are not valid UTF-8 or hold an ASCII control escaped only;
+#'   an empty value derives none. Probes equal to a caller probe are
+#'   dropped, the rest made unique, sorted bytewise and cut at
+#'   `max_probes`; caller probes never count against it. `probes` adds
+#'   `source_document_id`, `source_line` and `source_reader_view` (the first
+#'   source, in document order then line; `NA` for a caller probe), and its
+#'   `dropped` attribute counts the derived probes the cap removed.
 #' @noRd
 robots_compare_documents <- function(documents, tokens,
                                      readers = c("google", "bing", "yandex"),
@@ -179,11 +248,33 @@ robots_compare_documents <- function(documents, tokens,
     readers = cd_readers_table(readers),
     pairs = cd_pairs_table(docs, plan, intake, labels)
   )
-  if ("decisions" %in% levels) {
+  decisions <- "decisions" %in% levels
+  rules <- "rules" %in% levels
+  if (decisions || rules) {
+    keys <- cd_cell_keys(docs, intake, labels)
+    evidence <- cd_evidence(keys, intake)
+    views <- cd_views(intake, labels, keys, evidence, readers)
+    probes <- cd_probes_table(urls, max_probes, docs$document_id)
+    if (derive_probes) {
+      probes <- cd_derive_probes(probes, docs, plan, views)
+    }
+  }
+  if (decisions) {
     out <- c(out, cd_decisions(
-      docs, rows, intake, labels, plan, readers, tokens,
-      cd_probes_table(urls, max_probes), url_normalization, out$readers
+      docs, rows, intake, labels, plan, readers, tokens, probes,
+      url_normalization, out$readers, keys, evidence, views
     ))
+  }
+  if (rules) {
+    level <- cd_rules_level(docs, rows, intake, labels, plan, views)
+    out$pair_readers <- cd_merge_pair_readers(
+      out$pair_readers, plan, level$status, level$n_rule_changes
+    )
+    out <- c(out, level[c("rules", "group_changes", "rule_changes",
+                          "other_lines", "other_line_changes")])
+    # The probes table is returned whenever probes were derived or given,
+    # with or without the decisions level (spec section 5).
+    out$probes <- probes
   }
   structure(
     out,
@@ -198,7 +289,7 @@ robots_compare_documents <- function(documents, tokens,
 # --- Vocabulary ---------------------------------------------------------------
 
 cd_levels <- c("bytes", "decisions", "rules", "diagnostics")
-cd_built_levels <- c("bytes", "decisions")
+cd_built_levels <- c("bytes", "decisions", "rules")
 cd_sources <- c("file", "body", "text", "url")
 cd_columns <- c(
   "document_id", cd_sources, "comparison_set", "order", "observed_at",
@@ -1312,7 +1403,6 @@ cd_lexical_kinds <- function(a, b) {
 
 # --- Readers ------------------------------------------------------------------
 
-cd_itlyjgav <- "not_available: ROBO-itlyjgav"
 # The Bing and Yandex inventories reach this package with the re-vendor
 # (spec section 7), as parse_inventory_waiting_v1() says.
 cd_jtsmzesl <- "not_available: ROBO-jtsmzesl"
@@ -1326,9 +1416,15 @@ cd_reserved <- "not_available: reserved"
 # no open ticket would supply are `not_available: reserved`.
 cd_capabilities <- function() {
   google_note <- paste(
-    "selected_group: the group category only (own token, parent token, *),",
-    "lines not_available until ROBO-itlyjgav; rules, groups: Google's parser",
-    "view, raw bytes not_available until ROBO-itlyjgav"
+    "selected_group: the evaluator's group category (own token, parent",
+    "token, *), its lines joined from the parse inventory; rules, groups,",
+    "other_lines: Google's parser view (parse_inventory_v1(), ROBO-itlyjgav),",
+    "read within Google's 512,000-byte window, raw bytes beside the",
+    "canonical value"
+  )
+  claude_note <- paste0(
+    google_note, "; over Claude's 500,000-byte refusal limit the view is",
+    " refused and empty"
   )
   sibling_note <- function(engine, tokens, inventory) {
     sprintf(
@@ -1342,14 +1438,14 @@ cd_capabilities <- function() {
     )
   }
   google_like <- c(
-    decisions = "available", selected_group = "limited", rules = "limited",
-    groups = "limited", other_lines = cd_itlyjgav
+    decisions = "available", selected_group = "available",
+    rules = "available", groups = "available", other_lines = "available"
   )
   sibling <- c(
     decisions = "limited", selected_group = "not_available: ROBO-bqfdoimn",
     rules = cd_jtsmzesl, groups = cd_jtsmzesl, other_lines = cd_jtsmzesl
   )
-  rfc <- rep("not_available: reserved", 5L)
+  rfc <- rep(cd_reserved, 5L)
   cells <- rbind(
     google = google_like, bing = sibling, yandex = sibling, rfc9309 = rfc,
     chatgpt = google_like, claude = google_like
@@ -1367,7 +1463,7 @@ cd_capabilities <- function() {
         "decisions: the rfc9309 matcher decides (ROBO-tcgppljp); its",
         "selected group, rules, groups and other lines are not reported"
       ),
-      google_note, google_note
+      google_note, claude_note
     ),
     fidelity_note = c(
       paste(
@@ -1437,14 +1533,20 @@ cd_is_absolute <- function(urls) {
         useBytes = TRUE)
 }
 
-# The caller's probes, each once, in the order given. None is derived in
-# this unit, so the cap drops nothing; both are recorded (spec section 5).
-cd_probes_table <- function(urls, max_probes) {
+# The caller's probes, each once, in the order given, with no source. The
+# cap and the number it dropped are recorded (spec section 5): none until
+# cd_derive_probes() adds the derived probes, which alone it caps.
+# `source_document_id` is typed as `ids`, the documents' ids.
+cd_probes_table <- function(urls, max_probes, ids) {
   urls <- unique(if (is.null(urls)) character() else unname(urls))
+  n <- length(urls)
   out <- data.frame(
-    probe_id = sprintf("probe_%d", seq_along(urls)),
+    probe_id = sprintf("probe_%d", seq_len(n)),
     url = urls,
-    origin = rep("given", length(urls)),
+    origin = rep("given", n),
+    source_document_id = ids[rep(NA_integer_, n)],
+    source_line = rep(NA_integer_, n),
+    source_reader_view = rep(NA_character_, n),
     stringsAsFactors = FALSE
   )
   attr(out, "max_probes") <- max_probes
@@ -1614,15 +1716,16 @@ cd_reader_status <- function(res) {
   out
 }
 
-# `selected_group_lines` per reader: no reader's evaluator returns the lines
-# of its selected group yet (spec section 5). No open ticket would supply
-# rfc9309's (spec section 7), so it is reserved.
+# `selected_group_lines` of a reader the parse inventory does not serve: the
+# sibling evaluators do not report their selected group yet (spec section
+# 5, ROBO-bqfdoimn), and no open ticket would supply rfc9309's (spec section
+# 7), so it is reserved. The google readers' lines are joined
+# (cd_join_inventory()).
 cd_group_lines <- function(reader) {
   unname(c(
-    google = cd_itlyjgav, chatgpt = cd_itlyjgav, claude = cd_itlyjgav,
     bing = "not_available: ROBO-bqfdoimn",
     yandex = "not_available: ROBO-bqfdoimn",
-    rfc9309 = "not_available: reserved"
+    rfc9309 = cd_reserved
   )[reader])
 }
 
@@ -1641,7 +1744,7 @@ cd_cell_columns <- c(
 # key, token and probe (spec section 9: never a loop of
 # robots_evaluate_text_v1()). Returns the cells and their keys.
 cd_reader_cells <- function(reader, evidence, key_table, tokens, probes,
-                            eval_urls, url_normalization) {
+                            eval_urls, url_normalization, views) {
   table <- engine_reader_table_v1()
   row <- table[table$reader == reader, , drop = FALSE]
   n_tokens <- length(tokens)
@@ -1693,13 +1796,16 @@ cd_reader_cells <- function(reader, evidence, key_table, tokens, probes,
                 "group_note", "rfc9309_basis", "rfc9309_basis_points")) {
     cells[[col]] <- res[[col]]
   }
-  cells$matched_rule_value_raw <- if (reader %in% c("bing", "yandex",
-                                                    "rfc9309")) {
-    res$matched_rule_value_raw
+  if (reader %in% cd_google_readers) {
+    joined <- cd_join_inventory(views, reader, key, key_table$label[at],
+                                key_table$state[at], cells$matched_line,
+                                cells$group_token)
+    cells$matched_rule_value_raw <- joined$value_raw
+    cells$selected_group_lines <- joined$lines
   } else {
-    rep(list(cd_itlyjgav), n)
+    cells$matched_rule_value_raw <- res$matched_rule_value_raw
+    cells$selected_group_lines <- rep(list(cd_group_lines(reader)), n)
   }
-  cells$selected_group_lines <- rep(cd_group_lines(reader), n)
   cells$reader_status <- cd_reader_status(res)
   list(cells = cells[cd_cell_columns], key = key)
 }
@@ -1796,9 +1902,8 @@ cd_change_vocabulary <- c(
 # probe), the documents joined to them, and per (pair, reader pair) the
 # cells that differ.
 cd_decisions <- function(docs, rows, intake, labels, plan, readers, tokens,
-                         probes, url_normalization, readers_table) {
-  keys <- cd_cell_keys(docs, intake, labels)
-  evidence <- cd_evidence(keys, intake)
+                         probes, url_normalization, readers_table, keys,
+                         evidence, views) {
   # Whether each document's evidence is incomplete (a cut, or a 2xx whose
   # body was not stored), which the recurrence walk reads.
   ev_status <- evidence$evidence_status[match(keys$key, evidence$source_id)]
@@ -1820,7 +1925,7 @@ cd_decisions <- function(docs, rows, intake, labels, plan, readers, tokens,
   parts <- lapply(readers, cd_reader_cells,
                   evidence = evidence, key_table = key_table,
                   tokens = tokens, probes = probes, eval_urls = eval_urls,
-                  url_normalization = url_normalization)
+                  url_normalization = url_normalization, views = views)
   cells <- do.call(rbind, lapply(parts, `[[`, "cells"))
   rownames(cells) <- NULL
   cell_keys <- unlist(lapply(parts, `[[`, "key"), use.names = FALSE)
@@ -1985,4 +2090,700 @@ cd_decision_returning <- function(docs, rows, intake, keys, cells, cell_id,
     out[rows_c] <- walk[match(doc[rows_c], m)]
   }
   out
+}
+
+# --- Reader views (spec section 5, `rules`) -----------------------------------
+
+# The readers the parse inventory's Google view serves (spec section 7), and
+# the readers whose inventory waits (parse_inventory_waiting_v1()).
+cd_google_readers <- c("google", "chatgpt", "claude")
+cd_waiting_readers <- c("bing", "yandex", "rfc9309")
+
+# A byte vector as report-local text usable as a key in any locale.
+cd_hex <- function(bytes) {
+  paste(as.character(bytes), collapse = "")
+}
+
+# A data frame from a list of equally long columns, list columns kept.
+cd_frame <- function(cols) {
+  structure(cols, class = "data.frame", row.names = seq_along(cols[[1L]]))
+}
+
+# The columns of `parts` (each a list of columns named as `proto`) joined
+# end to end; `proto`, the typed empty columns, when there are none.
+cd_bind_cols <- function(parts, proto) {
+  if (length(parts) == 0L) {
+    return(proto)
+  }
+  out <- lapply(names(proto), function(col) {
+    do.call(c, lapply(parts, `[[`, col))
+  })
+  names(out) <- names(proto)
+  out
+}
+
+# The reader views of every labeled document. A view is keyed on
+# (`body_label`, cut), as `cells` are (the evaluation-key deviation): a cut
+# capture is read as its complete lines (readable_body()), so the same bytes
+# cut and complete are two views. Google's view of each comes from the
+# parse inventory (parse_inventory_v1(), ROBO-itlyjgav), which applies the
+# 512,000-byte window. Claude's view is refused, and empty, where the
+# inventory refuses the bytes it reads or where claude_size_refused_v1()
+# refuses the document's evidence: a ceiling cut that stored 500,000 bytes
+# or more, which the inventory cannot see, since it takes no capture state.
+# Returns per document `vk` (the view key, NA without a label) and
+# `refused`, `refused_keys` (the evaluation keys claude refuses), the Google
+# view of each view key (`inventories`) with report-local `rule_key` and
+# `rule_id` on its rules, and the requested `readers`.
+cd_views <- function(intake, labels, keys, evidence, readers) {
+  n <- length(intake$bodies)
+  has <- !is.na(labels$label)
+  vk <- rep(NA_character_, n)
+  vk[has] <- paste(labels$label[has], keys$state[has], sep = "\r")
+  inventories <- list()
+  if (any(readers %in% cd_google_readers)) {
+    for (i in which(has & !duplicated(vk))) {
+      body <- readable_body(intake$bodies[[i]],
+                            identical(keys$state[[i]], "truncated"))
+      inventories[[vk[[i]]]] <- cd_google_view(body)
+    }
+  }
+  refused <- rep(FALSE, n)
+  if ("claude" %in% readers) {
+    ev <- match(keys$key, evidence$source_id)
+    for (i in which(has)) {
+      refused[[i]] <- inventories[[vk[[i]]]]$size >
+        claude_refusal_limit_v1() ||
+        claude_size_refused_v1(evidence[ev[[i]], , drop = FALSE], "claude")
+    }
+  }
+  list(
+    vk = vk, refused = refused, refused_keys = unique(keys$key[refused]),
+    inventories = cd_rule_keys(inventories), readers = readers
+  )
+}
+
+# Google's view of the bytes a reader reads: the inventory's rules and
+# non-access lines, and its groups merged by `group_key` into units (Google
+# reads every group naming a token as one), each with the raw User-agent
+# values of its groups, their multiset as a key, its lines in order and its
+# agent keys.
+cd_google_view <- function(body) {
+  inv <- parse_inventory_v1(body, "google")
+  groups <- inv$groups
+  keys <- unique(groups$group_key)
+  idx <- unname(split(seq_along(groups$group_key),
+                      factor(groups$group_key, levels = keys)))
+  agents <- lapply(idx, function(i) {
+    unlist(groups$group_agents[i], recursive = FALSE)
+  })
+  agents_key <- vapply(agents, function(a) {
+    paste(sort(vapply(a, cd_hex, character(1L)), method = "radix"),
+          collapse = ",")
+  }, character(1L))
+  units <- list(
+    group_key = keys, agents = agents, agents_key = agents_key,
+    lines = lapply(idx, function(i) {
+      sort(unique(as.integer(unlist(groups$lines[i]))))
+    }),
+    tokens = strsplit(keys, ",", fixed = TRUE)
+  )
+  list(size = length(body), rules = inv$rules, units = units,
+       other = inv$other_lines)
+}
+
+# The view a claude document is refused under: no rule, group or line.
+cd_empty_view <- function() {
+  list(
+    size = 0L,
+    rules = list(rule_id = character(), rule_key = character(),
+                 group_key = character(), type = character(),
+                 value_raw = list(), line = integer()),
+    units = list(group_key = character(), agents = list(),
+                 agents_key = character(), lines = list(), tokens = list()),
+    other = list(type = character(), name_raw = list(), value_raw = list(),
+                 line = integer())
+  )
+}
+
+# Report-local keys on every view's rules (spec section 5): `rule_key`
+# equal for the same (reader view, type, `value_raw`) in any body and any
+# group, `rule_id` equal for the same (`rule_key`, `group_key`). Every view
+# here is Google's, so the reader view is the same throughout. Numbered by
+# first appearance, view by view in document order, then by line.
+cd_rule_keys <- function(inventories) {
+  rk <- character()
+  ri <- character()
+  for (k in names(inventories)) {
+    r <- inventories[[k]]$rules
+    text <- paste(r$type, vapply(r$value_raw, cd_hex, character(1L)),
+                  sep = "\r")
+    rk <- union(rk, text)
+    r$rule_key <- sprintf("rule_%d", match(text, rk))
+    id <- paste(r$rule_key, r$group_key, sep = "\r")
+    ri <- union(ri, id)
+    r$rule_id <- sprintf("rule_id_%d", match(id, ri))
+    inventories[[k]]$rules <- r
+  }
+  inventories
+}
+
+# The view each document is read under by `reader`: "<view key>\r<reader
+# view>", the reader view being `google` for google and chatgpt, and for
+# claude unless it refuses the document (`claude`), the reader's own id for
+# a waiting reader. NA for a document without a label.
+cd_view_id <- function(views, doc, reader) {
+  reader <- rep_len(reader, length(doc))
+  view <- reader
+  view[reader %in% c("google", "chatgpt")] <- "google"
+  claude <- reader == "claude"
+  view[claude] <- ifelse(views$refused[doc[claude]], "claude", "google")
+  vk <- views$vk[doc]
+  out <- paste(vk, view, sep = "\r")
+  out[is.na(vk)] <- NA_character_
+  out
+}
+
+# The google readers' `matched_rule_value_raw` and `selected_group_lines`,
+# joined from the parse inventory (spec section 5, ruling of 2026-12-04):
+# the `value_raw` of the view's rule whose `line` is the cell's
+# `matched_line` (NULL without one), and the lines of every group whose
+# `group_key` holds the ASCII-lowercased `group_token` (own, parent or `*`),
+# merged in line order (empty without a group). Never `matched_rule_value`,
+# which is post-MaybeEscapePattern. A status cell has no view; a claude cell
+# refused for its size reads no rule.
+cd_join_inventory <- function(views, reader, key, label, state, matched_line,
+                              group_token) {
+  n <- length(key)
+  value_raw <- vector("list", n)
+  lines <- rep(list(integer()), n)
+  vk <- paste(label, state, sep = "\r")
+  use <- !is.na(state) &
+    !(reader == "claude" & key %in% views$refused_keys)
+  for (u in unique(vk[use])) {
+    view <- views$inventories[[u]]
+    idx <- which(use & vk == u)
+    at <- match(matched_line[idx], view$rules$line)
+    value_raw[idx[!is.na(at)]] <- view$rules$value_raw[at[!is.na(at)]]
+    token <- ascii_lower(group_token[idx])
+    for (t in unique(token[!is.na(token)])) {
+      hit <- vapply(view$units$tokens, function(k) t %in% k, logical(1L))
+      lines[idx[!is.na(token) & token == t]] <- list(
+        sort(unique(as.integer(unlist(view$units$lines[hit]))))
+      )
+    }
+  }
+  list(value_raw = value_raw, lines = lines)
+}
+
+# --- Derived probes (spec section 6) ------------------------------------------
+
+# One union of probes derived from the `value_raw` of every rule in every
+# available reader view on both sides of every pair, applied identically to
+# every document and reader (cd_probe_forms()). Probes equal to a caller
+# probe are dropped, the rest made unique, sorted bytewise and cut at
+# `max_probes`; caller probes never count against the cap. Each derived
+# probe names its first source, in document order, then line.
+cd_derive_probes <- function(probes, docs, plan, views) {
+  rp <- plan$reader_pairs
+  at <- match(rp$pair_id, plan$pairs$pair_id)
+  doc <- c(plan$pairs$from[at], plan$pairs$to[at])
+  reader <- c(rp$from_reader, rp$to_reader)
+  id <- cd_view_id(views, doc, reader)
+  google <- !is.na(id) & endsWith(id, "\rgoogle")
+  sources <- unique(data.frame(doc = doc[google], vk = views$vk[doc[google]],
+                               stringsAsFactors = FALSE))
+  sources <- sources[order(sources$doc), , drop = FALSE]
+  forms <- new.env(parent = emptyenv())
+  found <- lapply(seq_len(nrow(sources)), function(s) {
+    r <- views$inventories[[sources$vk[[s]]]]$rules
+    o <- order(r$line)
+    per_rule <- lapply(o, function(j) {
+      key <- paste0("v", cd_hex(r$value_raw[[j]]))
+      if (is.null(forms[[key]])) {
+        forms[[key]] <- cd_probe_forms(r$value_raw[[j]])
+      }
+      forms[[key]]
+    })
+    list(url = unlist(per_rule, use.names = FALSE),
+         line = rep(r$line[o], lengths(per_rule)))
+  })
+  url <- as.character(unlist(lapply(found, `[[`, "url"), use.names = FALSE))
+  line <- as.integer(unlist(lapply(found, `[[`, "line"), use.names = FALSE))
+  src <- rep(sources$doc, vapply(found, function(f) length(f$url),
+                                 integer(1L)))
+  keep <- !duplicated(url) & !url %in% probes$url
+  url <- url[keep]
+  line <- line[keep]
+  src <- src[keep]
+  o <- order(url, method = "radix")
+  max_probes <- attr(probes, "max_probes")
+  kept <- o[seq_len(min(length(o), max_probes))]
+  n_given <- nrow(probes)
+  out <- cd_frame(list(
+    probe_id = sprintf("probe_%d", seq_len(n_given + length(kept))),
+    url = c(probes$url, url[kept]),
+    origin = c(probes$origin, rep("derived", length(kept))),
+    source_document_id = c(probes$source_document_id,
+                           docs$document_id[src[kept]]),
+    source_line = c(probes$source_line, line[kept]),
+    source_reader_view = c(probes$source_reader_view,
+                           rep("google", length(kept)))
+  ))
+  attr(out, "max_probes") <- max_probes
+  attr(out, "dropped") <- length(o) - length(kept)
+  out
+}
+
+# The probes one rule value derives (spec section 6). Its base: the value
+# without one trailing `$`, then without its run of trailing `*`, with a
+# leading `/` added when it has none; a value starting `//` also gives its
+# single-slash form; an inner `*` is expanded to "" and to "x" (all at once,
+# two variants, so a value of many `*` derives no combinatorial list). On
+# each base: the base itself (its query kept as written), and on its path
+# part (before the first `?`) without one trailing `/`, S: `S`, `S/`, the
+# child `S/x`, the sibling prefix `Sx`, and the queries `S?q` and `S/?q`.
+# Only forms starting with `/` are probes. An empty value derives none.
+# Each form is spelled by cd_probe_spellings().
+cd_probe_forms <- function(bytes) {
+  if (length(bytes) == 0L) {
+    return(character())
+  }
+  slash <- as.raw(0x2f)
+  star <- as.raw(0x2a)
+  x <- as.raw(0x78)
+  q <- charToRaw("?q")
+  b <- bytes
+  if (b[[length(b)]] == as.raw(0x24)) {
+    b <- b[-length(b)]
+  }
+  while (length(b) > 0L && b[[length(b)]] == star) {
+    b <- b[-length(b)]
+  }
+  if (length(b) == 0L || b[[1L]] != slash) {
+    b <- c(slash, b)
+  }
+  bases <- list(b)
+  if (length(b) > 1L && b[[2L]] == slash) {
+    lead <- which(b != slash)
+    bases <- c(bases, list(
+      if (length(lead) == 0L) slash else c(slash, b[lead[[1L]]:length(b)])
+    ))
+  }
+  bases <- unlist(lapply(bases, function(v) {
+    inner <- v == star
+    if (any(inner)) list(v[!inner], replace(v, inner, x)) else list(v)
+  }), recursive = FALSE)
+  forms <- unlist(lapply(bases, function(v) {
+    query <- match(as.raw(0x3f), v)
+    path <- if (is.na(query)) v else v[seq_len(query - 1L)]
+    s <- path
+    if (length(s) > 0L && s[[length(s)]] == slash) {
+      s <- s[-length(s)]
+    }
+    list(v, s, c(s, slash), c(s, slash, x), c(s, x), c(s, q),
+         c(s, slash, q))
+  }), recursive = FALSE)
+  forms <- forms[vapply(forms, function(f) {
+    length(f) > 0L && f[[1L]] == slash
+  }, logical(1L))]
+  unique(unlist(lapply(forms, cd_probe_spellings), use.names = FALSE))
+}
+
+# A derived probe's spellings (spec section 8: witnesses in both): the
+# bytes as written, and with every byte outside printable ASCII, space
+# included, as an uppercase `%XX` escape. Bytes that are not valid UTF-8, or
+# hold an ASCII control, are spelled escaped only, since a probe is a
+# character string.
+cd_probe_spellings <- function(bytes) {
+  code <- as.integer(bytes)
+  escape <- code >= 0x80L | code <= 0x20L | code == 0x7fL
+  if (!any(escape)) {
+    return(rawToChar(bytes))
+  }
+  parts <- character(length(code))
+  parts[!escape] <- vapply(bytes[!escape], rawToChar, character(1L))
+  parts[escape] <- sprintf("%%%02X", code[escape])
+  escaped <- paste(parts, collapse = "")
+  if (any(code < 0x20L | code == 0x7fL)) {
+    return(escaped)
+  }
+  text <- rawToChar(bytes)
+  if (!validUTF8(text)) {
+    return(escaped)
+  }
+  Encoding(text) <- "UTF-8"
+  c(text, escaped)
+}
+
+# --- Rules level (spec section 9, unit 4) -------------------------------------
+
+# One view's rules, units and non-access lines as sets, as the change tables
+# compare them: each `rule_id` once (a duplicated line is no change), with
+# every line it sits on and its unit's agent multiset; each non-access line
+# once by its exact (type, name, value).
+cd_view_summary <- function(views, id) {
+  vk <- sub("\r[^\r]*$", "", id)
+  inv <- if (endsWith(id, "\rgoogle")) views$inventories[[vk]]
+  if (is.null(inv)) {
+    inv <- cd_empty_view()
+  }
+  r <- inv$rules
+  ids <- unique(r$rule_id)
+  first <- match(ids, r$rule_id)
+  units <- inv$units
+  rules <- list(
+    rule_id = ids, rule_key = r$rule_key[first],
+    group_key = r$group_key[first], type = r$type[first],
+    value_raw = r$value_raw[first],
+    lines = unname(split(as.integer(r$line), factor(r$rule_id, levels = ids)))
+  )
+  rules$agents_key <- units$agents_key[match(rules$group_key,
+                                             units$group_key)]
+  o <- inv$other
+  key <- paste(o$type, vapply(o$name_raw, cd_hex, character(1L)),
+               vapply(o$value_raw, cd_hex, character(1L)), sep = "\r")
+  keys <- unique(key)
+  at <- match(keys, key)
+  other <- list(
+    key = keys, type = o$type[at], name_raw = o$name_raw[at],
+    value_raw = o$value_raw[at],
+    lines = unname(split(as.integer(o$line), factor(key, levels = keys)))
+  )
+  list(rules = rules, units = units, other = other)
+}
+
+cd_rule_change_proto <- list(
+  change = character(), rule_key = character(), from_rule_id = character(),
+  to_rule_id = character(), type = character(), value_raw = list(),
+  from_group_key = character(), to_group_key = character(),
+  from_lines = list(), to_lines = list()
+)
+
+cd_group_change_proto <- list(
+  change = character(), group_key = character(), from_group_agents = list(),
+  to_group_agents = list(), from_lines = list(), to_lines = list()
+)
+
+cd_other_change_proto <- list(
+  change = character(), type = character(), name_raw = list(),
+  value_raw = list(), from_lines = list(), to_lines = list()
+)
+
+# Rank of each element among the equal ones before it, from 1.
+cd_rank_within <- function(x) {
+  if (length(x) == 0L) {
+    return(integer())
+  }
+  as.integer(stats::ave(seq_along(x), x, FUN = seq_along))
+}
+
+# The rule changes from view summary `a` to `b` (spec section 5): a
+# `rule_id` only on one side is `removed` or `added`; a removed and an added
+# `rule_id` of the same `rule_key` pair one-to-one, in `group_key` order, as
+# `moved`; a `rule_id` on both sides whose unit's raw agent multiset differs
+# is `agents_changed`. Reordering within unchanged membership changes no
+# `rule_id`, so it is no change.
+cd_rule_diff <- function(a, b) {
+  ra <- a$rules
+  rb <- b$rules
+  rem <- which(!ra$rule_id %in% rb$rule_id)
+  add <- which(!rb$rule_id %in% ra$rule_id)
+  rem <- rem[order(ra$rule_key[rem], ra$group_key[rem], method = "radix")]
+  add <- add[order(rb$rule_key[add], rb$group_key[add], method = "radix")]
+  hit <- match(
+    paste(ra$rule_key[rem], cd_rank_within(ra$rule_key[rem]), sep = "\r"),
+    paste(rb$rule_key[add], cd_rank_within(rb$rule_key[add]), sep = "\r")
+  )
+  moved_from <- rem[!is.na(hit)]
+  moved_to <- add[hit[!is.na(hit)]]
+  rem <- rem[is.na(hit)]
+  add <- setdiff(add, moved_to)
+  both <- intersect(ra$rule_id, rb$rule_id)
+  ia <- match(both, ra$rule_id)
+  ib <- match(both, rb$rule_id)
+  changed <- cd_differs(ra$agents_key[ia], rb$agents_key[ib])
+  ia <- ia[changed]
+  ib <- ib[changed]
+  none <- function(k) rep(NA_integer_, k)
+  fi <- c(rem, none(length(add)), moved_from, ia)
+  ti <- c(none(length(rem)), add, moved_to, ib)
+  from <- !is.na(fi)
+  pick <- function(col) ifelse(from, ra[[col]][fi], rb[[col]][ti])
+  value_raw <- rb$value_raw[ti]
+  value_raw[from] <- ra$value_raw[fi[from]]
+  list(
+    change = rep(c("removed", "added", "moved", "agents_changed"),
+                 c(length(rem), length(add), length(moved_from),
+                   length(ia))),
+    rule_key = pick("rule_key"),
+    from_rule_id = ra$rule_id[fi], to_rule_id = rb$rule_id[ti],
+    type = pick("type"), value_raw = value_raw,
+    from_group_key = ra$group_key[fi], to_group_key = rb$group_key[ti],
+    from_lines = ra$lines[fi], to_lines = rb$lines[ti]
+  )
+}
+
+# The group changes from `a` to `b`: units (groups merged by `group_key`)
+# added, removed, or with a changed raw agent multiset.
+cd_group_diff <- function(a, b) {
+  ua <- a$units
+  ub <- b$units
+  rem <- which(!ua$group_key %in% ub$group_key)
+  add <- which(!ub$group_key %in% ua$group_key)
+  both <- intersect(ua$group_key, ub$group_key)
+  ia <- match(both, ua$group_key)
+  ib <- match(both, ub$group_key)
+  changed <- ua$agents_key[ia] != ub$agents_key[ib]
+  ia <- ia[changed]
+  ib <- ib[changed]
+  fi <- c(rem, rep(NA_integer_, length(add)), ia)
+  ti <- c(rep(NA_integer_, length(rem)), add, ib)
+  list(
+    change = rep(c("removed", "added", "agents_changed"),
+                 c(length(rem), length(add), length(ia))),
+    group_key = ifelse(is.na(fi), ub$group_key[ti], ua$group_key[fi]),
+    from_group_agents = ua$agents[fi], to_group_agents = ub$agents[ti],
+    from_lines = ua$lines[fi], to_lines = ub$lines[ti]
+  )
+}
+
+# The non-access line changes from `a` to `b`: a line's exact (type, name,
+# value) on one side only, order-independent.
+cd_other_diff <- function(a, b) {
+  oa <- a$other
+  ob <- b$other
+  rem <- which(!oa$key %in% ob$key)
+  add <- which(!ob$key %in% oa$key)
+  fi <- c(rem, rep(NA_integer_, length(add)))
+  ti <- c(rep(NA_integer_, length(rem)), add)
+  from <- !is.na(fi)
+  name_raw <- ob$name_raw[ti]
+  name_raw[from] <- oa$name_raw[fi[from]]
+  value_raw <- ob$value_raw[ti]
+  value_raw[from] <- oa$value_raw[fi[from]]
+  list(
+    change = rep(c("removed", "added"), c(length(rem), length(add))),
+    type = ifelse(from, oa$type[fi], ob$type[ti]),
+    name_raw = name_raw, value_raw = value_raw,
+    from_lines = oa$lines[fi], to_lines = ob$lines[ti]
+  )
+}
+
+# The `rules` and `other_lines` tables: per view key, Google's rows where a
+# requested reader reads that view, then one placeholder row per waiting
+# reader, its `status` the reader's `not_available: <ticket>`. A refused
+# claude view has no row.
+cd_view_tables <- function(views, used) {
+  vks <- unique(views$vk[!is.na(views$vk)])
+  waiting <- intersect(views$readers, cd_waiting_readers)
+  cells <- parse_inventory_waiting_v1()[waiting]
+  w <- length(waiting)
+  rule_parts <- list()
+  other_parts <- list()
+  for (u in vks) {
+    label <- sub("\r.*$", "", u)
+    state <- sub("^.*\r", "", u)
+    lead <- function(k, view, status) {
+      list(body_label = rep(label, k), capture_state = rep(state, k),
+           reader_view = view, status = status)
+    }
+    if (paste(u, "google", sep = "\r") %in% used) {
+      r <- views$inventories[[u]]$rules
+      k <- length(r$line)
+      rule_parts[[length(rule_parts) + 1L]] <- c(
+        lead(k, rep("google", k), rep("available", k)),
+        list(group_id = r$group_id, group_agents = r$group_agents,
+             group_key = r$group_key, type = r$type,
+             value_raw = r$value_raw, value_matched = r$value_matched,
+             line = r$line, rule_key = r$rule_key, rule_id = r$rule_id)
+      )
+      o <- views$inventories[[u]]$other
+      k <- length(o$line)
+      other_parts[[length(other_parts) + 1L]] <- c(
+        lead(k, rep("google", k), rep("available", k)),
+        list(type = o$type, name_raw = o$name_raw, value_raw = o$value_raw,
+             line = o$line)
+      )
+    }
+    if (w > 0L) {
+      held <- lead(w, waiting, unname(cells))
+      rule_parts[[length(rule_parts) + 1L]] <- c(held, list(
+        group_id = rep(NA_integer_, w), group_agents = rep(list(NULL), w),
+        group_key = rep(NA_character_, w), type = rep(NA_character_, w),
+        value_raw = rep(list(NULL), w), value_matched = rep(NA_character_, w),
+        line = rep(NA_integer_, w), rule_key = rep(NA_character_, w),
+        rule_id = rep(NA_character_, w)
+      ))
+      other_parts[[length(other_parts) + 1L]] <- c(held, list(
+        type = rep(NA_character_, w), name_raw = rep(list(NULL), w),
+        value_raw = rep(list(NULL), w), line = rep(NA_integer_, w)
+      ))
+    }
+  }
+  lead_proto <- list(body_label = character(), capture_state = character(),
+                     reader_view = character(), status = character())
+  rule_proto <- c(lead_proto, list(
+    group_id = integer(), group_agents = list(), group_key = character(),
+    type = character(), value_raw = list(), value_matched = character(),
+    line = integer(), rule_key = character(), rule_id = character()
+  ))
+  other_proto <- c(lead_proto, list(
+    type = character(), name_raw = list(), value_raw = list(),
+    line = integer()
+  ))
+  list(rules = cd_frame(cd_bind_cols(rule_parts, rule_proto)),
+       other_lines = cd_frame(cd_bind_cols(other_parts, other_proto)))
+}
+
+# The rules level: `rules`, `group_changes`, `rule_changes`, `other_lines`
+# and `other_line_changes`, and per reader pair its rules `status` and
+# `n_rule_changes`. A reader pair is `not_compared` when a side's document
+# has no labeled body (not `ok`, or a non-2xx policy outcome), `partial`
+# when a side's reader has no inventory (`not_available`; its count `NA`),
+# `compared` otherwise. Pairs of the same two views share one computation.
+cd_rules_level <- function(docs, rows, intake, labels, plan, views) {
+  labeled <- which(!is.na(views$vk))
+  used <- unique(unlist(lapply(views$readers, function(r) {
+    cd_view_id(views, labeled, r)
+  })))
+  tables <- cd_view_tables(views, used)
+  rp <- plan$reader_pairs
+  at <- match(rp$pair_id, plan$pairs$pair_id)
+  from_doc <- plan$pairs$from[at]
+  to_doc <- plan$pairs$to[at]
+  vf <- cd_view_id(views, from_doc, rp$from_reader)
+  vt <- cd_view_id(views, to_doc, rp$to_reader)
+  waiting <- rp$from_reader %in% cd_waiting_readers |
+    rp$to_reader %in% cd_waiting_readers
+  status <- rep("compared", nrow(rp))
+  status[waiting] <- "partial"
+  status[is.na(vf) | is.na(vt)] <- "not_compared"
+  summaries <- new.env(parent = emptyenv())
+  summary_of <- function(id) {
+    if (is.null(summaries[[id]])) {
+      summaries[[id]] <- cd_view_summary(views, id)
+    }
+    summaries[[id]]
+  }
+  diffs <- new.env(parent = emptyenv())
+  compared <- which(status == "compared")
+  parts <- lapply(compared, function(k) {
+    pair <- paste(vf[[k]], vt[[k]], sep = "\n")
+    if (is.null(diffs[[pair]])) {
+      a <- summary_of(vf[[k]])
+      b <- summary_of(vt[[k]])
+      diffs[[pair]] <- list(rule = cd_rule_diff(a, b),
+                            group = cd_group_diff(a, b),
+                            other = cd_other_diff(a, b))
+    }
+    diffs[[pair]]
+  })
+  n_rule <- rep(NA_integer_, nrow(rp))
+  n_rule[compared] <- vapply(parts, function(p) length(p$rule$change),
+                             integer(1L))
+  frame <- function(name, proto) {
+    cols <- cd_bind_cols(lapply(parts, `[[`, name), proto)
+    sizes <- vapply(parts, function(p) length(p[[name]]$change), integer(1L))
+    k <- rep(compared, sizes)
+    c(list(pair_id = rp$pair_id[k],
+           from_document_id = docs$document_id[from_doc[k]],
+           to_document_id = docs$document_id[to_doc[k]],
+           from_reader = rp$from_reader[k], to_reader = rp$to_reader[k]),
+      cols, list(.k = k))
+  }
+  rule <- frame("rule", cd_rule_change_proto)
+  group <- frame("group", cd_group_change_proto)
+  other <- frame("other", cd_other_change_proto)
+  state_of <- function(table) {
+    function(id, unit) {
+      s <- summary_of(id)[[table]]
+      key <- if (table == "rules") s$rule_id else s$group_key
+      i <- match(unit, key)
+      if (is.na(i)) "absent" else paste0("present\r", s$agents_key[[i]])
+    }
+  }
+  # A removed rule or group is absent on the `to` side, so nothing of it
+  # returns there (spec section 5: present earlier, then absent, now back).
+  rule$returning <- cd_view_returning(
+    docs, rows, intake, labels, views, to_doc[rule$.k],
+    rp$to_reader[rule$.k], rule$to_rule_id, state_of("rules"),
+    rule$change == "removed"
+  )
+  group$returning <- cd_view_returning(
+    docs, rows, intake, labels, views, to_doc[group$.k],
+    rp$to_reader[group$.k], group$group_key, state_of("units"),
+    group$change == "removed"
+  )
+  drop_k <- function(x) cd_frame(x[names(x) != ".k"])
+  list(
+    rules = tables$rules, group_changes = drop_k(group),
+    rule_changes = drop_k(rule), other_lines = tables$other_lines,
+    other_line_changes = drop_k(other), status = status,
+    n_rule_changes = n_rule
+  )
+}
+
+# `returning` of each group or rule change row's `to` side (spec section 5):
+# within the `to` document's set and scope, in `order`, under its reader,
+# the walk cd_returning_walk() makes for `body_returning`, over the unit's
+# state in each version: "absent", or present with its unit's raw agent
+# multiset, so a unit present, then absent, then present again returns. A
+# version that is not `ok` stays in the walk with no state, and one that is
+# not `complete` makes a recurrence through it "uncertain"; an `ok` version
+# without a label (a non-2xx policy outcome) is passed over, as
+# `body_returning` passes it. A row whose unit is `gone` (removed: absent on
+# the `to` side) is "FALSE". NA for a set and scope whose order is missing
+# or tied. One walk per distinct (set and scope, reader, unit).
+cd_view_returning <- function(docs, rows, intake, labels, views, doc, reader,
+                              unit, state_of, gone) {
+  out <- rep(NA_character_, length(doc))
+  out[gone] <- "FALSE"
+  if (all(gone)) {
+    return(out)
+  }
+  group <- cd_groups(docs, rows)
+  ord <- cd_column(docs, "order", NA_real_)
+  walked <- !is.na(labels$label) | intake$status != "ok"
+  by_group <- split(seq_along(group), group)
+  live <- which(!gone)
+  combos <- split(live, paste(group[doc[live]], reader[live], unit[live],
+                              sep = "\r"))
+  for (rows_c in combos) {
+    i <- rows_c[[1L]]
+    m <- by_group[[as.character(group[doc[[i]]])]]
+    if (length(m) > 1L && (anyNA(ord[m]) || anyDuplicated(ord[m]) > 0L)) {
+      next
+    }
+    m <- m[order(ord[m])]
+    m <- m[walked[m]]
+    ids <- cd_view_id(views, m, reader[[i]])
+    state <- vapply(ids, function(v) {
+      if (is.na(v)) NA_character_ else state_of(v, unit[[i]])
+    }, character(1L), USE.NAMES = FALSE)
+    walk <- cd_returning_walk(state, intake$capture_state[m])
+    out[rows_c] <- walk[match(doc[rows_c], m)]
+  }
+  out
+}
+
+# `pair_readers` with the rules level: `n_rule_changes` filled, and
+# `status` the levels' agreement: the shared value where the decisions and
+# rules levels agree, `partial` where they differ (one compared, the other
+# not, or partial). Without the decisions level, the rules level's alone,
+# with `n_decision_changes` `NA`.
+cd_merge_pair_readers <- function(pair_readers, plan, status, n_rule) {
+  if (is.null(pair_readers)) {
+    rp <- plan$reader_pairs
+    return(data.frame(
+      pair_id = rp$pair_id, from_reader = rp$from_reader,
+      to_reader = rp$to_reader,
+      n_decision_changes = rep(NA_integer_, nrow(rp)),
+      n_rule_changes = n_rule, status = status, stringsAsFactors = FALSE
+    ))
+  }
+  pair_readers$n_rule_changes <- n_rule
+  pair_readers$status <- ifelse(pair_readers$status == status, status,
+                                "partial")
+  pair_readers
 }
