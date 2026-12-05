@@ -736,7 +736,7 @@ test_that("a body's shared cache holds its body stages only", {
   ctx <- rfc9309_context_v1(body, rfc_url("/cart/123?sort=a"), "FooBot")
   invisible(rfc9309_evaluate_v1(ctx, rfc9309_reading_p_v1()))
   own <- ls(ctx$row_cache, all.names = TRUE)
-  expect_true(length(own) > 0L)
+  expect_gt(length(own), 0L)
   expect_false(any(grepl("FooBot", own, fixed = TRUE)))
   target <- paste(as.integer(charToRaw("/cart/123?sort=a")), collapse = " ")
   expect_false(any(grepl(target, own, fixed = TRUE)))
