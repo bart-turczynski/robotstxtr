@@ -8,10 +8,11 @@
 # permitted readings of the variant points whose triggers fire (section 2.4).
 #
 # Every reading reruns the whole chain from the body bytes up (2.2). The
-# evaluation below keeps a per-row cache keyed by the exact readings each
-# stage depends on (the line stage by `encoding`, `bom`, `nul` and
-# `final_line`, and so on), so a stage is computed once per distinct input
-# and never reused for a reading that differs in any point that stage reads.
+# evaluation below keeps a cache per body, shared by that body's rows, keyed
+# by the exact readings each stage depends on (the line stage by `encoding`,
+# `bom`, `nul` and `final_line`, and so on) and by the token and target of
+# the stages that read them, so a stage is computed once per distinct input
+# and never reused for an input that differs in anything that stage reads.
 #
 # Two points are pending live probes (ROBO-yzkpvkfg) and each lives in one
 # helper, so that an amendment is a one-function change:
@@ -180,13 +181,17 @@ rfc9309_pct_v1 <- function(v) {
 }
 
 # The class of each octet value: "unreserved", "reserved", "nonascii" or
-# "other" (3.2, step 3). Vectorized.
+# "other" (3.2, step 3). Vectorized, through a table of the 256 octets built
+# once per session.
 rfc9309_octet_class_v1 <- function(v) {
-  out <- rep("other", length(v))
-  out[v %in% rfc9309_reserved_v1()] <- "reserved"
-  out[v %in% rfc9309_unreserved_v1()] <- "unreserved"
-  out[v >= 0x80L] <- "nonascii"
-  out
+  if (is.null(rfc9309_cache_v1$classes)) {
+    classes <- rep("other", 256L)
+    classes[rfc9309_reserved_v1() + 1L] <- "reserved"
+    classes[rfc9309_unreserved_v1() + 1L] <- "unreserved"
+    classes[0x81:0x100] <- "nonascii"
+    rfc9309_cache_v1$classes <- classes
+  }
+  rfc9309_cache_v1$classes[v + 1L]
 }
 
 # Pending ROBO-yzkpvkfg (Figure 6, 3.2): a raw `*` or `$` in the target,
@@ -433,18 +438,23 @@ rfc9309_split_lines_v1 <- function(b) {
   # A line ends at an LF, or at a CR not followed by an LF; a CRLF's CR
   # belongs to the line end that its LF closes.
   end_at <- which(lf | (cr & !next_lf))
-  crlf_cr <- which(cr & next_lf)
+  crlf_cr <- cr & next_lf
   starts <- c(1L, end_at + 1L)
   ends <- c(end_at, n + 1L)
+  # A line closed by a CRLF's LF stops before its CR.
+  lasts <- ends - 1L
+  closed_by_crlf <- c(lasts[seq_along(end_at)] >= 1L, FALSE)
+  closed_by_crlf[closed_by_crlf] <- crlf_cr[lasts[closed_by_crlf]]
+  lasts[closed_by_crlf] <- lasts[closed_by_crlf] - 1L
   lines <- vector("list", length(starts))
   for (k in seq_along(starts)) {
-    last <- ends[[k]] - 1L
-    if (k <= length(end_at) && (ends[[k]] - 1L) %in% crlf_cr) {
-      last <- last - 1L
+    lines[[k]] <- if (lasts[[k]] >= starts[[k]]) {
+      b[starts[[k]]:lasts[[k]]]
+    } else {
+      raw(0)
     }
-    lines[[k]] <- if (last >= starts[[k]]) b[starts[[k]]:last] else raw(0)
   }
-  terminated <- n %in% end_at
+  terminated <- lf[[n]] || cr[[n]]
   if (terminated) {
     lines <- lines[-length(lines)]
   }
@@ -697,8 +707,8 @@ rfc9309_rule_pattern_v1 <- function(value, x) {
 
 # Stage 2 under one reading: the groups, the rules outside any group, and
 # the group-stage triggers.
-rfc9309_stage_groups_v1 <- function(lines, malformed, x) {
-  pre <- rfc9309_preparse_v1(lines)
+rfc9309_stage_groups_v1 <- function(lines, malformed, x,
+                                    pre = rfc9309_preparse_v1(lines)) {
   trig <- c(
     misspelling = FALSE, ua_value = FALSE, pattern_ws = FALSE,
     del_octet = FALSE, slashless_star = FALSE, slashless_other = FALSE,
@@ -733,8 +743,10 @@ rfc9309_stage_groups_v1 <- function(lines, malformed, x) {
       if (rule$triggers[[t]]) trig[[t]] <- TRUE
     }
     if (is.null(rule$pattern)) next
+    # `key` names the pattern for the per-rule match cache.
     record <- list(type = key, line = k, value = p$value,
-                   pattern = rule$pattern)
+                   pattern = rule$pattern,
+                   key = paste(as.integer(rule$pattern), collapse = " "))
     if (current == 0L) {
       outside[[length(outside) + 1L]] <- record
       trig[["pre_group_rule"]] <- TRUE
@@ -1020,9 +1032,18 @@ rfc9309_pattern_keys_v1 <- function(tokens, fold) {
 
 # Stage 3 under one reading: every selected rule's match against the
 # target, under both `path_case` readings, with its counts per
-# `specificity` reading, and the match-stage triggers.
-rfc9309_stage_matches_v1 <- function(rules, target_units, x) {
-  target <- rfc9309_canonical_target_v1(target_units, x)
+# `specificity` reading, and the match-stage triggers. `memo(key, compute)`
+# caches a value under `key`; `target_key` names the row's target, so a
+# rule's match is computed once per body, target and reading of the points
+# it reads (rfc9309_rule_match_v1()).
+rfc9309_stage_matches_v1 <- function(rules, target_units, x,
+                                     memo = function(key, compute) compute(),
+                                     target_key = "") {
+  target <- memo(
+    paste("target", target_key, x[["reserved_class"]], x[["other_ascii"]],
+          sep = "|"),
+    function() rfc9309_canonical_target_v1(target_units, x)
+  )
   trig <- c(empty_pattern = FALSE, rule_decoding = FALSE,
             reserved_class = target$has_query, other_ascii = FALSE,
             star_unit = FALSE, path_case = FALSE)
@@ -1040,13 +1061,14 @@ rfc9309_stage_matches_v1 <- function(rules, target_units, x) {
     trig[["reserved_class"]] <- TRUE
   }
   if (any(tcls == "other" | tk == 3L)) trig[["other_ascii"]] <- TRUE
-  target_has_escape <- any(target$chars == "%")
-  hex_chars <- c(as.character(0:9), LETTERS[1:6], letters[1:6])
+  rule_scope <- paste(c("rule", target_key,
+                        x[c("inner_dollar", "other_ascii", "rule_decoding",
+                            "reserved_class", "star_unit")], ""),
+                      collapse = "|")
   out <- vector("list", length(rules))
   for (k in seq_along(rules)) {
     rule <- rules[[k]]
-    pattern <- rule$pattern
-    if (length(pattern) == 0L) {
+    if (length(rule$pattern) == 0L) {
       trig[["empty_pattern"]] <- TRUE
       if (x[["empty_pattern"]] == "all") {
         counts <- c(canonical_literal = 0, canonical_all = 0,
@@ -1058,55 +1080,74 @@ rfc9309_stage_matches_v1 <- function(rules, target_units, x) {
       }
       next
     }
-    units <- rfc9309_units_v1(pattern)
-    ucls <- rfc9309_octet_class_v1(units$value)
-    if (any(units$kind == 2L & ucls == "unreserved")) {
-      trig[["rule_decoding"]] <- TRUE
-    }
-    if (any(units$kind == 2L & ucls == "reserved") ||
-          any(units$kind == 1L & ucls == "reserved" &
-                !units$value %in% c(0x2FL, 0x2AL, 0x24L))) {
-      trig[["reserved_class"]] <- TRUE
-    }
-    if (any(ucls == "other" | units$kind == 3L)) {
-      trig[["other_ascii"]] <- TRUE
-    }
-    tokens <- rfc9309_rule_tokens_v1(pattern, x)
-    ops <- vapply(tokens, `[[`, character(1L), "op")
-    star_at <- which(ops == "star")
-    for (s in star_at) {
-      nxt <- s + 1L
-      while (nxt <= length(tokens) && ops[[nxt]] == "star") nxt <- nxt + 1L
-      if (nxt <= length(tokens) && ops[[nxt]] == "lit") {
-        first <- substr(tokens[[nxt]]$forms, 1L, 1L)
-        if (any(first %in% hex_chars) && target_has_escape) {
-          trig[["star_unit"]] <- TRUE
-        }
-      }
-    }
-    n_ops <- sum(ops != "lit")
-    n_lits <- sum(vapply(tokens[ops == "lit"], `[[`, integer(1L), "n"))
-    counts_for <- function(m) {
-      if (is.null(m)) {
-        return(NULL)
-      }
-      c(canonical_literal = m$literal, canonical_all = m$literal + n_ops,
-        represented = n_lits, as_written = length(pattern),
-        matched = m$consumed)
-    }
-    sensitive <- counts_for(rfc9309_match_v1(tokens, target, x, FALSE))
-    insensitive <- counts_for(rfc9309_match_v1(tokens, target, x, TRUE))
-    if (!identical(sensitive, insensitive)) trig[["path_case"]] <- TRUE
-    if (is.null(sensitive) && is.null(insensitive)) next
+    m <- memo(paste0(rule_scope, rule$key),
+              function() rfc9309_rule_match_v1(rule$pattern, target, x))
+    trig <- trig | m$triggers[names(trig)]
+    if (is.null(m$sensitive) && is.null(m$insensitive)) next
     out[[k]] <- list(
       type = rule$type, line = rule$line, rule = rule,
-      sensitive = sensitive, insensitive = insensitive,
-      keys_sensitive = rfc9309_pattern_keys_v1(tokens, FALSE),
-      keys_insensitive = rfc9309_pattern_keys_v1(tokens, TRUE)
+      sensitive = m$sensitive, insensitive = m$insensitive,
+      keys_sensitive = m$keys_sensitive, keys_insensitive = m$keys_insensitive
     )
   }
   out <- out[!vapply(out, is.null, logical(1L))]
   list(matches = out, target = target$string, triggers = trig)
+}
+
+# One non-empty rule's match against the canonical target: its counts under
+# each `path_case` reading (NULL where it does not match), its tie keys, and
+# the triggers it fires. It reads the pattern, the target and the points
+# `inner_dollar`, `other_ascii`, `rule_decoding`, `reserved_class` and
+# `star_unit`, and nothing else.
+rfc9309_rule_match_v1 <- function(pattern, target, x) {
+  trig <- c(empty_pattern = FALSE, rule_decoding = FALSE,
+            reserved_class = FALSE, other_ascii = FALSE, star_unit = FALSE,
+            path_case = FALSE)
+  units <- rfc9309_units_v1(pattern)
+  ucls <- rfc9309_octet_class_v1(units$value)
+  if (any(units$kind == 2L & ucls == "unreserved")) {
+    trig[["rule_decoding"]] <- TRUE
+  }
+  if (any(units$kind == 2L & ucls == "reserved") ||
+        any(units$kind == 1L & ucls == "reserved" &
+              !units$value %in% c(0x2FL, 0x2AL, 0x24L))) {
+    trig[["reserved_class"]] <- TRUE
+  }
+  if (any(ucls == "other" | units$kind == 3L)) {
+    trig[["other_ascii"]] <- TRUE
+  }
+  tokens <- rfc9309_rule_tokens_v1(pattern, x)
+  ops <- vapply(tokens, `[[`, character(1L), "op")
+  if (any(target$chars == "%")) {
+    hex_chars <- c(as.character(0:9), LETTERS[1:6], letters[1:6])
+    for (s in which(ops == "star")) {
+      nxt <- s + 1L
+      while (nxt <= length(tokens) && ops[[nxt]] == "star") nxt <- nxt + 1L
+      if (nxt <= length(tokens) && ops[[nxt]] == "lit") {
+        first <- substr(tokens[[nxt]]$forms, 1L, 1L)
+        if (any(first %in% hex_chars)) trig[["star_unit"]] <- TRUE
+      }
+    }
+  }
+  n_ops <- sum(ops != "lit")
+  n_lits <- sum(vapply(tokens[ops == "lit"], `[[`, integer(1L), "n"))
+  counts_for <- function(m) {
+    if (is.null(m)) {
+      return(NULL)
+    }
+    c(canonical_literal = m$literal, canonical_all = m$literal + n_ops,
+      represented = n_lits, as_written = length(pattern),
+      matched = m$consumed)
+  }
+  sensitive <- counts_for(rfc9309_match_v1(tokens, target, x, FALSE))
+  insensitive <- counts_for(rfc9309_match_v1(tokens, target, x, TRUE))
+  if (!identical(sensitive, insensitive)) trig[["path_case"]] <- TRUE
+  list(
+    sensitive = sensitive, insensitive = insensitive,
+    keys_sensitive = rfc9309_pattern_keys_v1(tokens, FALSE),
+    keys_insensitive = rfc9309_pattern_keys_v1(tokens, TRUE),
+    triggers = trig
+  )
 }
 
 # --- Stage 4: the decision (4.6) ---------------------------------------------
@@ -1197,14 +1238,32 @@ rfc9309_decide_v1 <- function(stage, x) {
 
 # --- One evaluation, and the basis (2.4) -------------------------------------
 
-# A per-row context: the body, the target and the stage caches.
-rfc9309_context_v1 <- function(body, url, token) {
+# A body's context: the body read under `p`'s limit and the stage cache
+# every row of that body shares. The line and group stages read the body
+# alone, so a body's rows compute each once per reading of the points they
+# read.
+rfc9309_body_context_v1 <- function(body) {
+  shared <- new.env(parent = emptyenv())
+  shared$body <- rfc9309_window_v1(body)
+  shared$over_limit <- length(body) > rfc9309_parse_limit_v1()
+  shared$cache <- new.env(parent = emptyenv())
+  shared
+}
+
+# A per-row context: the body, the target, the token and the stage cache,
+# shared with the other rows of the same body when `shared` is given. The
+# stages that read the token or the target key their entries by them.
+rfc9309_context_v1 <- function(body, url, token,
+                               shared = rfc9309_body_context_v1(body)) {
   ctx <- new.env(parent = emptyenv())
-  ctx$body <- rfc9309_window_v1(body)
-  ctx$over_limit <- length(body) > rfc9309_parse_limit_v1()
-  ctx$target_units <- rfc9309_units_v1(rfc9309_request_target_v1(url))
+  ctx$body <- shared$body
+  ctx$over_limit <- shared$over_limit
+  target <- rfc9309_request_target_v1(url)
+  ctx$target_units <- rfc9309_units_v1(target)
+  ctx$target_key <- paste(as.integer(target), collapse = " ")
   ctx$token <- token
-  ctx$cache <- new.env(parent = emptyenv())
+  ctx$row_key <- paste(token, ctx$target_key, sep = "#")
+  ctx$cache <- shared$cache
   ctx
 }
 
@@ -1218,8 +1277,26 @@ rfc9309_stage_keys_v1 <- function() {
   list(lines = lines, groups = groups, select = select, matches = matches)
 }
 
-rfc9309_cached_v1 <- function(ctx, stage, x, keys, compute) {
-  key <- paste(stage, paste(x[keys], collapse = "|"), sep = ":")
+# A cache key short enough for an environment, whose names are limited to
+# 10,000 bytes: a longer key (a long target or pattern) is replaced by its
+# index in the cache's table of long keys.
+rfc9309_cache_key_v1 <- function(ctx, key) {
+  if (nchar(key, type = "bytes") <= 1000L) {
+    return(key)
+  }
+  long <- ctx$cache[[".long"]]
+  id <- match(key, long)
+  if (is.na(id)) {
+    long <- c(long, key)
+    id <- length(long)
+    assign(".long", long, envir = ctx$cache)
+  }
+  paste0("long:", id)
+}
+
+# A value of the cache under `key`, computed once.
+rfc9309_memo_v1 <- function(ctx, key, compute) {
+  key <- rfc9309_cache_key_v1(ctx, key)
   hit <- ctx$cache[[key]]
   if (!is.null(hit)) {
     return(hit)
@@ -1229,6 +1306,13 @@ rfc9309_cached_v1 <- function(ctx, stage, x, keys, compute) {
   value
 }
 
+# A stage's value under the readings `x[keys]`; `scope` names the row
+# inputs beyond the body that the stage reads (the token, the target).
+rfc9309_cached_v1 <- function(ctx, stage, x, keys, compute, scope = "") {
+  key <- paste0(stage, ":", scope, ":", paste(x[keys], collapse = "|"))
+  rfc9309_memo_v1(ctx, key, compute)
+}
+
 # Evaluate one complete reading `x` (a named character vector over the
 # enumerated points) from the body bytes up. Returns the decision, the
 # deciding match, the group token and every point's trigger.
@@ -1236,7 +1320,9 @@ rfc9309_evaluate_v1 <- function(ctx, x) {
   points <- rfc9309_enumerated_points_v1()
   # The whole evaluation is memoized too: the closure, and the self-tests,
   # evaluate one combination many times.
-  full <- paste0("eval:", paste(x[points], collapse = "|"))
+  full <- rfc9309_cache_key_v1(
+    ctx, paste0("eval:", ctx$row_key, ":", paste(x[points], collapse = "|"))
+  )
   done <- ctx$cache[[full]]
   if (!is.null(done)) {
     return(done)
@@ -1245,15 +1331,23 @@ rfc9309_evaluate_v1 <- function(ctx, x) {
   lines <- rfc9309_cached_v1(ctx, "lines", x, keys$lines, function() {
     rfc9309_stage_lines_v1(ctx$body, x)
   })
+  # The reading-free parse of the lines, once per line-stage reading.
+  pre <- rfc9309_cached_v1(ctx, "pre", x, keys$lines, function() {
+    rfc9309_preparse_v1(lines$lines)
+  })
   groups <- rfc9309_cached_v1(ctx, "groups", x, keys$groups, function() {
-    rfc9309_stage_groups_v1(lines$lines, lines$malformed, x)
+    rfc9309_stage_groups_v1(lines$lines, lines$malformed, x, pre)
   })
   selected <- rfc9309_cached_v1(ctx, "select", x, keys$select, function() {
     rfc9309_select_v1(groups, ctx$token, x)
-  })
+  }, scope = ctx$token)
   matches <- rfc9309_cached_v1(ctx, "matches", x, keys$matches, function() {
-    rfc9309_stage_matches_v1(selected$rules, ctx$target_units, x)
-  })
+    rfc9309_stage_matches_v1(
+      selected$rules, ctx$target_units, x,
+      memo = function(key, compute) rfc9309_memo_v1(ctx, key, compute),
+      target_key = ctx$target_key
+    )
+  }, scope = ctx$row_key)
   decided <- rfc9309_decide_v1(matches, x)
   triggers <- c(lines$triggers, groups$triggers, selected$triggers,
                 matches$triggers, decided$triggers)
@@ -1337,8 +1431,9 @@ rfc9309_with_parse_limit_v1 <- function(points) {
 
 # The closure of 2.4 for one row: `p`'s evaluation, the closed trigger set,
 # and the basis with its points.
-rfc9309_row_v1 <- function(body, url, token) {
-  ctx <- rfc9309_context_v1(body, url, token)
+rfc9309_row_v1 <- function(body, url, token,
+                           shared = rfc9309_body_context_v1(body)) {
+  ctx <- rfc9309_context_v1(body, url, token, shared)
   p <- rfc9309_reading_p_v1()
   at_p <- rfc9309_evaluate_v1(ctx, p)
   closed <- names(at_p$triggers)[at_p$triggers]
@@ -1369,6 +1464,24 @@ rfc9309_row_v1 <- function(body, url, token) {
 
 # --- The adapter -------------------------------------------------------------
 
+# One body context per distinct body, as a list parallel to `bodies`: rows
+# whose bodies are identical share one.
+rfc9309_shared_contexts_v1 <- function(bodies) {
+  out <- vector("list", length(bodies))
+  sizes <- lengths(bodies)
+  for (k in seq_along(bodies)) {
+    same <- which(sizes[seq_len(k - 1L)] == sizes[[k]])
+    for (j in same) {
+      if (identical(bodies[[j]], bodies[[k]])) {
+        out[[k]] <- out[[j]]
+        break
+      }
+    }
+    if (is.null(out[[k]])) out[[k]] <- rfc9309_body_context_v1(bodies[[k]])
+  }
+  out
+}
+
 # A rule value's bytes as text, marked UTF-8 (under `p` a line with an
 # invalid UTF-8 sequence is skipped, so a deciding value is valid UTF-8).
 rfc9309_value_text_v1 <- function(value) {
@@ -1379,17 +1492,19 @@ rfc9309_value_text_v1 <- function(value) {
 
 # The rfc9309 matcher adapter, registered in engine_matcher_registry_v1().
 # One batch interface, `callable(bodies, urls, product_tokens)`, as every
-# adapter; each row is evaluated on its own (section 2.4), so a body shared
-# by several rows is parsed once per row. Every row is `evaluated`: the
-# reader always decides (section 7). The frame carries `group_token`,
-# `rfc9309_basis` and `rfc9309_basis_points`, which the evaluator copies
-# into the results.
+# adapter. Each row's basis is computed on its own (section 2.4), but the
+# rows of one body share its context (rfc9309_body_context_v1()), so its
+# lines and groups are parsed once per reading, not once per row. Every row
+# is `evaluated`: the reader always decides (section 7). The frame carries
+# `group_token`, `rfc9309_basis` and `rfc9309_basis_points`, which the
+# evaluator copies into the results.
 match_rfc9309_v1 <- function(bodies, urls, product_tokens) {
   n <- length(bodies)
   urls <- rep(urls, length.out = n)
   product_tokens <- rep(product_tokens, length.out = n)
+  shared <- rfc9309_shared_contexts_v1(bodies)
   rows <- lapply(seq_len(n), function(k) {
-    rfc9309_row_v1(bodies[[k]], urls[[k]], product_tokens[[k]])
+    rfc9309_row_v1(bodies[[k]], urls[[k]], product_tokens[[k]], shared[[k]])
   })
   field <- function(f, type) vapply(rows, f, type)
   decided_by <- function(r) r$p$match
