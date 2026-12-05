@@ -2472,10 +2472,11 @@ cd_other_change_proto <- list(
 
 # Rank of each element among the equal ones before it, from 1.
 cd_rank_within <- function(x) {
-  if (length(x) == 0L) {
-    return(integer())
+  out <- integer(length(x))
+  for (idx in split(seq_along(x), x)) {
+    out[idx] <- seq_along(idx)
   }
-  as.integer(stats::ave(seq_along(x), x, FUN = seq_along))
+  out
 }
 
 # The rule changes from view summary `a` to `b` (spec section 5): a

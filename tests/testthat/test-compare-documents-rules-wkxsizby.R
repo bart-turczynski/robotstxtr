@@ -158,6 +158,17 @@ test_that("a permutation that moves rules between agents is moved", {
   rl_expect_siblings_held(x)
 })
 
+test_that("moves of one rule_key pair one to one in group_key order", {
+  a <- "User-agent: b\nDisallow: /x\nUser-agent: a\nDisallow: /x\n"
+  b <- "User-agent: d\nDisallow: /x\nUser-agent: c\nDisallow: /x\n"
+  x <- rl_cmp(rl_docs(a, b))
+  rc <- rl_under(x$rule_changes)
+  expect_identical(rc$change, c("moved", "moved"))
+  expect_identical(paste(rc$from_group_key, rc$to_group_key),
+                   c("a c", "b d"))
+  rl_expect_siblings_held(x)
+})
+
 test_that("a duplicated identical line is no rule change", {
   x <- rl_cmp(rl_docs("User-agent: *\nDisallow: /d\nDisallow: /d\n",
                       "User-agent: *\nDisallow: /d\n"))
@@ -297,7 +308,8 @@ test_that("one rule reverting while other lines change returns alone", {
 
 test_that("a recurrence through a file row without a state is uncertain", {
   a <- "User-agent: *\nDisallow: /a\n"
-  path <- withr::local_tempfile()
+  path <- tempfile()
+  on.exit(unlink(path), add = TRUE)
   writeBin(charToRaw(a), path)
   docs <- data.frame(
     document_id = c("f", "t2", "t3"), file = c(path, NA, NA),
@@ -425,6 +437,11 @@ test_that("star, dollar, double-slash and non-ASCII values derive forms", {
   expect_true(all(startsWith(u, "/")))
   expect_true(all(validUTF8(u)))
   rl_expect_siblings_held(x)
+  # An empty value (`Disallow:`) derives nothing.
+  empty <- rl_cmp(rl_docs("User-agent: *\nDisallow:\n",
+                          "User-agent: *\nAllow:\n"))
+  expect_identical(nrow(empty$probes), 0L)
+  expect_identical(nrow(rl_google_rules(empty)), 2L)
 })
 
 test_that("with rules and no decisions the probes are still returned", {
@@ -477,6 +494,12 @@ test_that("google cells join the raw matched value and the group lines", {
   sib <- x$cells[x$cells$reader != "google", ]
   expect_true(all(vapply(sib$selected_group_lines, identical, logical(1L),
                          "not_available: ROBO-bqfdoimn")))
+  # A group naming the token among others is read too, merged in order.
+  shared <- paste0("User-agent: googlebot\nDisallow: /a\n\n",
+                   "User-agent: *\nUser-agent: googlebot\nDisallow: /b\n")
+  y <- rl_cmp(rl_docs(shared), readers = "google", tokens = "googlebot",
+              urls = "/b", derive_probes = FALSE)
+  expect_identical(y$cells$selected_group_lines, list(c(1L, 2L, 4L, 5L, 6L)))
 })
 
 test_that("claude's refused cells and status cells join no line", {
