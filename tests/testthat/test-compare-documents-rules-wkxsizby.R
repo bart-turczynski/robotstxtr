@@ -233,8 +233,10 @@ test_that("claude refuses a ceiling-sized cut the inventory cannot see", {
   docs$capture_state <- c("truncated", "complete")
   x <- suppressWarnings(rl_cmp(docs, readers = c("google", "claude"),
                                tokens = "ExampleBot"))
-  # Under google both views hold /head; claude's view of the cut is empty.
+  # Google declines a cut short of its window, so it compares nothing;
+  # claude refuses the host, so its view of the cut is empty.
   expect_identical(nrow(rl_under(x$rule_changes, "google")), 0L)
+  expect_identical(x$pair_readers$n_rule_changes, c(NA, 1L))
   claude <- rl_under(x$rule_changes, "claude")
   expect_identical(claude$change, "added")
   expect_identical(rl_text(claude$value_raw), "/head")
@@ -246,18 +248,24 @@ test_that("claude refuses a ceiling-sized cut the inventory cannot see", {
   rl_expect_siblings_held(rl_cmp(docs))
 })
 
-test_that("identical bytes cut and complete are separate views", {
+test_that("identical bytes cut and complete: the cut side is not compared", {
+  # A cut short of Google's window: its google cells read
+  # incomplete_evidence, so it has no rules view to compare (F1).
   body <- "User-agent: *\nDisallow: /a\nDisallow: /b"
   docs <- rl_docs(body, body)
   docs$capture_state <- c("complete", "truncated")
   x <- rl_cmp(docs)
   expect_identical(x$documents$body_label, c("body_1", "body_1"))
+  cut <- x$cells[x$cells$capture_state %in% "truncated" &
+                   x$cells$reader == "google", ]
+  expect_true(all(cut$reason == "incomplete_evidence"))
   r <- rl_google_rules(x)
-  expect_identical(r$capture_state, c("complete", "complete", "truncated"))
-  expect_identical(rl_text(r$value_raw), c("/a", "/b", "/a"))
-  rc <- rl_under(x$rule_changes)
-  expect_identical(rc$change, "removed")
-  expect_identical(rl_text(rc$value_raw), "/b")
+  expect_identical(r$capture_state, c("complete", "complete"))
+  expect_identical(rl_text(r$value_raw), c("/a", "/b"))
+  expect_identical(nrow(rl_under(x$rule_changes)), 0L)
+  expect_identical(x$pair_readers$n_rule_changes, rep(NA_integer_, 3L))
+  # The decisions level compared the pair, so it reads compared.
+  expect_identical(x$pair_readers$status, c("compared", "partial", "partial"))
   rl_expect_siblings_held(x)
 })
 
@@ -635,9 +643,266 @@ test_that("a non-2xx document has no rules and its pair is not compared", {
   expect_identical(unique(x$rules$body_label), "body_1")
   expect_identical(nrow(x$rule_changes), 0L)
   expect_identical(x$pair_readers$n_rule_changes, rep(NA_integer_, 3L))
-  # Decisions compared, rules not: the pair is partial.
-  expect_identical(x$pair_readers$status, rep("partial", 3L))
+  # Decisions compared, rules not: compared where no side waits (F2).
+  expect_identical(x$pair_readers$status, c("compared", "partial", "partial"))
   rules_only <- rl_cmp(docs, levels = c("bytes", "rules"))
   expect_identical(rules_only$pair_readers$status,
                    rep("not_compared", 3L))
+})
+
+# --- Review round 1: declined views (F1) --------------------------------------
+
+test_that("a cut short of the window is declined at the rules level", {
+  docs <- rl_docs("User-agent: *\nDisallow: /a\nDisallow: /b\n",
+                  "User-agent: *\nDisallow: /a\nDisa")
+  docs$capture_state <- c("complete", "truncated")
+  x <- rl_cmp(docs, readers = c("google", "claude"), tokens = "ExampleBot")
+  expect_true(all(x$cells$reason[x$cells$body_label == "body_2"] ==
+                    "incomplete_evidence"))
+  expect_false("body_2" %in% x$rules$body_label)
+  expect_false("body_2" %in% x$other_lines$body_label)
+  expect_identical(nrow(x$rule_changes), 0L)
+  expect_identical(nrow(x$group_changes), 0L)
+  expect_identical(x$pair_readers$n_rule_changes, c(NA_integer_, NA))
+  # No derived probe comes from the declined side's rules.
+  expect_false(any(x$probes$source_document_id %in% "d2"))
+  rl_expect_siblings_held(rl_cmp(docs))
+})
+
+test_that("a stored 206 is declined at the rules level", {
+  docs <- rl_docs("User-agent: *\nDisallow: /a\nDisallow: /b\n",
+                  "User-agent: *\nDisallow: /a\n")
+  docs$http_status <- c(200, 206)
+  x <- rl_cmp(docs, readers = c("google", "claude"), tokens = "ExampleBot",
+              levels = c("bytes", "rules"))
+  expect_false("body_2" %in% x$rules$body_label)
+  expect_identical(nrow(x$rule_changes), 0L)
+  expect_identical(x$pair_readers$status, rep("not_compared", 2L))
+  expect_identical(x$pair_readers$n_rule_changes, c(NA_integer_, NA))
+  rl_expect_siblings_held(rl_cmp(docs))
+})
+
+test_that("a 206 over Claude's limit is declined, not refused", {
+  # Claude's cells for a 206 read policy_documentation_gap, not the
+  # refusal, so its rules view follows them: none, rather than empty.
+  big <- rl_padded(500001L, "User-agent: *\nDisallow: /head\n")
+  docs <- rl_docs("User-agent: *\nDisallow: /head\n", big)
+  docs$http_status <- c(200, 206)
+  x <- rl_cmp(docs, readers = "claude", tokens = "ExampleBot",
+              urls = "/head", derive_probes = FALSE)
+  big_cells <- x$cells[x$cells$body_label == "body_2", ]
+  expect_identical(big_cells$reason, "policy_documentation_gap")
+  expect_identical(nrow(x$rule_changes), 0L)
+  expect_identical(x$pair_readers$n_rule_changes, NA_integer_)
+  expect_false("body_2" %in% x$rules$body_label)
+})
+
+test_that("returning passes over a declined version", {
+  docs <- rl_docs("User-agent: *\nDisallow: /x\n",
+                  "User-agent: *\nDisallow: /y\n",
+                  "User-agent: *\nDisallow: /x\nDisa",
+                  "User-agent: *\nDisallow: /x\n")
+  docs$capture_state <- c("complete", "complete", "truncated", "complete")
+  pairs <- data.frame(from_document_id = "d2", to_document_id = "d4",
+                      stringsAsFactors = FALSE)
+  x <- rl_cmp(docs, readers = "google", tokens = "ExampleBot", pairs = pairs)
+  rc <- x$rule_changes[x$rule_changes$change == "added", ]
+  expect_identical(rl_text(rc$value_raw), "/x")
+  expect_identical(rc$returning, "TRUE")
+})
+
+# --- Review round 1: pair_readers status (F2) ---------------------------------
+
+test_that("pair status is partial only where a side waits", {
+  docs <- rl_docs("User-agent: *\nDisallow: /a\n",
+                  "User-agent: *\nDisallow: /b\n")
+  # No probe: the decisions level compared nothing, the rules level did.
+  x <- rl_cmp(docs, readers = "google", tokens = "ExampleBot",
+              derive_probes = FALSE)
+  expect_identical(x$pair_readers$status, "compared")
+  expect_identical(x$pair_readers$n_decision_changes, NA_integer_)
+  expect_identical(x$pair_readers$n_rule_changes, 2L)
+  zero <- rl_cmp(docs, max_probes = 0)
+  expect_identical(nrow(zero$probes), 0L)
+  expect_identical(zero$pair_readers$status,
+                   c("compared", "partial", "partial"))
+  rl_expect_siblings_held(zero)
+})
+
+# --- Review round 1: returning is presence only (F3) --------------------------
+
+test_that("a rule_id back under other agents returns", {
+  x <- rl_cmp(rl_docs("User-agent: a\nDisallow: /x\n",
+                      "User-agent: a\nDisallow: /y\n",
+                      "User-agent: A\nDisallow: /x\n"))
+  rc <- rl_under(x$rule_changes)
+  back <- rc[rc$pair_id == "pair_2" & rc$change == "added", ]
+  expect_identical(back$to_rule_id, "rule_id_1")
+  expect_identical(back$returning, "TRUE")
+  rl_expect_siblings_held(x)
+})
+
+test_that("agents changing back is no return of a present rule", {
+  x <- rl_cmp(rl_docs("User-agent: a\nDisallow: /x\n",
+                      "User-agent: a\nUser-agent: A\nDisallow: /x\n",
+                      "User-agent: a\nDisallow: /x\n"))
+  rc <- rl_under(x$rule_changes)
+  back <- rc[rc$pair_id == "pair_2", ]
+  expect_identical(back$change, "agents_changed")
+  # Present in every version: the walk sees no absence.
+  expect_identical(back$returning, "FALSE")
+  gc <- rl_under(x$group_changes)
+  expect_identical(gc$returning[gc$pair_id == "pair_2"], "FALSE")
+  rl_expect_siblings_held(x)
+})
+
+# --- Review round 1: surviving mutations (F4) ---------------------------------
+
+test_that("selected_group_lines merge interleaved units in line order", {
+  body <- paste0("User-agent: googlebot\nDisallow: /a\n\n",
+                 "User-agent: *\nUser-agent: googlebot\nDisallow: /b\n\n",
+                 "User-agent: googlebot\nDisallow: /c\n")
+  x <- rl_cmp(rl_docs(body), readers = "google", tokens = "googlebot",
+              urls = "/b", derive_probes = FALSE)
+  expect_identical(x$cells$selected_group_lines,
+                   list(c(1L, 2L, 4L, 5L, 6L, 8L, 9L)))
+})
+
+test_that("a derived probe names its first source in document order", {
+  docs <- rl_docs("User-agent: *\nDisallow: /a\n",
+                  "User-agent: *\nDisallow: /a\nDisallow: /b\n")
+  pairs <- data.frame(from_document_id = "d2", to_document_id = "d1",
+                      stringsAsFactors = FALSE)
+  x <- rl_cmp(docs, readers = "google", tokens = "ExampleBot", pairs = pairs)
+  p <- x$probes
+  expect_identical(p$source_document_id[p$url == "/a"], "d1")
+  expect_identical(p$source_line[p$url == "/a"], 2L)
+})
+
+test_that("a refused claude view derives no probe", {
+  cut <- rl_padded(500001L, "User-agent: *\nDisallow: /head\n")
+  docs <- rl_docs(cut, "User-agent: *\nDisallow: /other\n")
+  docs$capture_state <- c("truncated", "complete")
+  x <- suppressWarnings(rl_cmp(docs, readers = "claude",
+                               tokens = "ExampleBot"))
+  expect_true("/other" %in% x$probes$url)
+  expect_false(any(startsWith(x$probes$url, "/head")))
+})
+
+test_that("a slashless value derives its slash form", {
+  x <- rl_cmp(rl_docs("User-agent: *\nDisallow: P\n",
+                      "User-agent: *\nDisallow: Q\n"))
+  expect_true(all(c("/P", "/P/x", "/Q") %in% x$probes$url))
+  rl_expect_siblings_held(x)
+})
+
+test_that("an inner space is spelled escaped too", {
+  x <- rl_cmp(rl_docs("User-agent: *\nDisallow: /a b\n",
+                      "User-agent: *\nDisallow: /c\n"))
+  expect_true(all(c("/a b", "/a%20b") %in% x$probes$url))
+  rl_expect_siblings_held(x)
+})
+
+test_that("returning passes over a non-2xx version", {
+  docs <- data.frame(
+    document_id = c("d1", "d2", "d3", "d4"),
+    text = c("User-agent: *\nDisallow: /x\n", "User-agent: *\nDisallow: /y\n",
+             "gone", "User-agent: *\nDisallow: /x\n"),
+    http_status = c(NA, NA, 404, NA), order = 1:4, stringsAsFactors = FALSE
+  )
+  pairs <- data.frame(from_document_id = "d2", to_document_id = "d4",
+                      stringsAsFactors = FALSE)
+  x <- rl_cmp(docs, readers = "google", tokens = "ExampleBot", pairs = pairs)
+  rc <- x$rule_changes[x$rule_changes$change == "added", ]
+  expect_identical(rc$returning, "TRUE")
+})
+
+test_that("returning is NA where the order is tied", {
+  docs <- rl_docs("User-agent: *\nDisallow: /x\n",
+                  "User-agent: *\nDisallow: /y\n")
+  docs$order <- c(1L, 1L)
+  pairs <- data.frame(from_document_id = "d1", to_document_id = "d2",
+                      stringsAsFactors = FALSE)
+  expect_warning(
+    x <- rl_cmp(docs, readers = "google", tokens = "ExampleBot",
+                pairs = pairs),
+    class = "robotstxtr_recurrence_unordered"
+  )
+  rc <- x$rule_changes
+  expect_identical(rc$change, c("removed", "added"))
+  expect_identical(rc$returning, c("FALSE", NA))
+})
+
+test_that("chatgpt reads Google's view", {
+  x <- rl_cmp(rl_docs("User-agent: *\nDisallow: /a\n",
+                      "User-agent: *\nDisallow: /b\n"),
+              readers = "chatgpt", tokens = "ExampleBot")
+  expect_identical(unique(x$rules$reader_view), "google")
+  expect_identical(x$rule_changes$change, c("removed", "added"))
+  expect_identical(x$pair_readers$status, "compared")
+})
+
+test_that("a duplicated non-access line is one set member", {
+  x <- rl_cmp(rl_docs("User-agent: *\nSitemap: /s\nSitemap: /s\n",
+                      "User-agent: *\n"))
+  oc <- rl_under(x$other_line_changes)
+  expect_identical(oc$change, "removed")
+  expect_identical(oc$from_lines, list(2:3))
+  rl_expect_siblings_held(x)
+})
+
+# --- Review round 1: minors (m1, m2, m3, n2) ----------------------------------
+
+test_that("empty change tables keep their column types", {
+  body <- "User-agent: *\nDisallow: /a\nSitemap: /s\n"
+  x <- rl_cmp(rl_docs(body, body))
+  for (name in c("rule_changes", "group_changes", "other_line_changes")) {
+    expect_identical(nrow(x[[name]]), 0L, info = name)
+  }
+  expect_type(x$rule_changes$rule_key, "character")
+  expect_type(x$rule_changes$type, "character")
+  expect_type(x$rule_changes$value_raw, "list")
+  expect_type(x$group_changes$group_key, "character")
+  expect_type(x$other_line_changes$type, "character")
+  expect_type(x$other_line_changes$name_raw, "list")
+  rl_expect_siblings_held(x)
+})
+
+test_that("rules and other_lines carry the documents' capture_state", {
+  path <- tempfile()
+  on.exit(unlink(path), add = TRUE)
+  writeBin(charToRaw("User-agent: *\nDisallow: /a\nSitemap: /s\n"), path)
+  docs <- data.frame(document_id = c("f", "t"), file = c(path, NA),
+                     text = c(NA, "User-agent: *\nDisallow: /a\nSitemap: /s\n"),
+                     capture_state = c(NA, "complete"), order = 1:2,
+                     stringsAsFactors = FALSE)
+  x <- rl_cmp(docs)
+  expect_identical(x$documents$capture_state, c("unknown", "complete"))
+  r <- rl_google_rules(x)
+  expect_identical(r$capture_state, c("unknown", "complete"))
+  o <- x$other_lines[x$other_lines$reader_view == "google", ]
+  expect_identical(o$capture_state, c("unknown", "complete"))
+  rl_expect_siblings_held(x)
+})
+
+test_that("a decisions-only call without probes reads no inventory", {
+  local_mocked_bindings(parse_inventory_v1 = function(...) {
+    stop("parse_inventory_v1() was called")
+  })
+  x <- rl_cmp(rl_docs("User-agent: *\nDisallow: /a\n",
+                      "User-agent: *\nDisallow: /b\n"),
+              levels = c("bytes", "decisions"), derive_probes = FALSE)
+  expect_identical(nrow(x$cells), 0L)
+  expect_null(x$rules)
+})
+
+test_that("an absolute caller probe dedupes its derived path", {
+  x <- rl_cmp(rl_docs("User-agent: *\nDisallow: /a\n",
+                      "User-agent: *\nDisallow: /b\n"),
+              urls = "https://e.com/a")
+  p <- x$probes
+  expect_identical(p$url[[1L]], "https://e.com/a")
+  expect_false("/a" %in% p$url[p$origin == "derived"])
+  expect_true("/b" %in% p$url)
+  rl_expect_siblings_held(x)
 })
