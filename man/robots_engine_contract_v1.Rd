@@ -20,7 +20,9 @@ Google's crawler documentation in \code{crawler_tokens}; for \code{google} and
 \code{rfc9309} since schema revision \code{2026-11-22.1}, and for every backend
 since \code{2026-11-28.3}, the token grammar the v1 facades screen in
 \code{product_token_grammar}, always \code{"rfc9309_identifier"}: one or more
-ASCII letters, \verb{_} or \code{-}),
+ASCII letters, \verb{_} or \code{-}; and for \code{rfc9309} alone, since schema revision
+\code{2026-12-04.1}, \code{variant_points}, the register of the points where RFC 9309
+permits more than one reading, which \code{rfc9309_basis} is computed over),
 the separately inspectable vendored-matcher identity fields
 (\code{matcher_identity}, e.g. library/payload/profile/corpus/evidence/
 profile-source for the Yandex backend), status-policy table, and supported
@@ -37,8 +39,9 @@ publishes the values those facades accept for \code{reader}
 (\code{design/reader-token-model.md}):
 \code{readers}, one row per reader with its ruleset, backend, default and
 measured token, URL steps, body limit and its source (\code{"google"},
-\code{"yandex"} or \code{"claude"}; the \code{"claude"} row's 500,000 bytes is a refusal
-limit over which the whole host is disallowed, and the \code{"chatgpt"} row
+\code{"yandex"}, \code{"rfc9309"} or \code{"claude"}; the \code{"claude"} row's 500,000 bytes
+is a refusal limit over which the whole host is disallowed, and the
+\code{"chatgpt"} row
 keeps Google's 512,000-byte window) and the API surface its complete
 probe matrix ran on;
 \code{group_selection}, one row per reader and recorded token, then one per

@@ -424,8 +424,8 @@ test_that("the contract publishes Claude's refusal limit as modeled", {
   contract <- robots_engine_contract_v1()
   # The presets are the chatgpt and claude readers since 2026-11-28.3
   # (ROBO-bqfdoimn).
-  expect_identical(contract$schema_revision, "2026-12-03.1")
-  expect_identical(robots_engine_contract_v2()$schema_revision, "2026-12-03.1")
+  expect_identical(contract$schema_revision, "2026-12-04.1")
+  expect_identical(robots_engine_contract_v2()$schema_revision, "2026-12-04.1")
   readers <- contract$readers$readers
   presets <- readers[readers$reader %in% c("chatgpt", "claude"), ]
   expect_identical(presets$body_limit_bytes, c(512000L, 500000L))

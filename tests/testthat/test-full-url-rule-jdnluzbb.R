@@ -369,8 +369,9 @@ test_that("ROBO-jdnluzbb: no full-URL value gets rule_dot_segment", {
 # --- Match check -------------------------------------------------------------
 # The pattern, written as a Disallow, matches the URL it came from on each
 # engine under the default url_normalization; the original line matches no
-# URL. rfc9309 is not testable: its backend is capability_unavailable, as
-# test-dot-segment-rnjfbhvn.R notes.
+# URL. rfc9309 is not in it: its backend was capability_unavailable until
+# ROBO-tcgppljp, so the shapes carry no rfc9309 URL;
+# test-rfc9309-matcher-tcgppljp.R tests that matcher.
 fu_engines <- list(google = "Googlebot", bing = "bingbot", yandex = "Yandex")
 
 fu_decision <- function(rule, url, backend) {

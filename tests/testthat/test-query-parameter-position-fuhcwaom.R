@@ -227,8 +227,10 @@ test_that("ROBO-fuhcwaom: the scan makes each exclusion", {
 # every mode decides the same): `?` is a literal byte and `*` any run. A
 # Disallow disallows the control and allows the example; an Allow under a
 # fixture-only `Disallow: /` does the reverse. No backend disagrees, so the
-# message names none. The rfc9309 backend is capability_unavailable (ADR
-# 0002), so it is not testable here.
+# message names none. The rfc9309 backend, capability_unavailable until
+# ROBO-tcgppljp, canonicalizes both sides as RFC 9309 says and reads an
+# escape's hex case as equal (RFC 3986 section 2.1), so it decides the
+# lower-case escapes otherwise; test-rfc9309-matcher-tcgppljp.R tests it.
 qp_engines <- list(google = "Googlebot", bing = "bingbot", yandex = "Yandex")
 
 qp_decide <- function(body, paths, backend) {

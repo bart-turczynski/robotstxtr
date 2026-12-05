@@ -64,7 +64,9 @@ test_that("a raw body equals its character form on every fixture and reader", {
 test_that("a NUL body reaches bing and yandex with its NUL", {
   stripped <- rawToChar(nul_body[nul_body != as.raw(0L)])
   url <- "https://example.com/ab"
-  for (reader in c("bing", "yandex")) {
+  # The rfc9309 matcher (ROBO-tcgppljp) reads a line holding a NUL as
+  # malformed under `p` (rfc9309-matcher.md 4.2, `nul`), so it allows too.
+  for (reader in c("bing", "yandex", "rfc9309")) {
     with_nul <- raw_evaluate(nul_body, url, reader)$results
     without <- raw_evaluate(stripped, url, reader)$results
     expect_identical(with_nul$matcher_status, "evaluated", label = reader)
@@ -110,7 +112,7 @@ test_that("a supplied raw body decides as the same bytes fetched", {
   )
   # The google ruleset uses a fetched 200's rules (the bing ruleset leaves a
   # 200 undecided), so each parser is compared under it.
-  for (backend in c("google", "bing", "yandex")) {
+  for (backend in c("google", "bing", "yandex", "rfc9309")) {
     token <- raw_reader_tokens[[backend]]
     fetched <- robots_evaluate_url_v1(
       "http://example.test/ab", token, "google", backend

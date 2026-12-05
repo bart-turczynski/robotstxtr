@@ -212,17 +212,52 @@ seam_cases <- function() {
 # schema revision, so there is none to hold. ROBO-bqfdoimn re-pinned the
 # two cases whose bing and yandex rows read the out-of-grammar token `Bot2`
 # (grp-digit-in-token.txt, text and url): those rows are refused as input
-# since the RFC 9309 screen runs on every backend.
+# since the RFC 9309 screen runs on every backend. The basis columns
+# 2026-12-04.1 added (ROBO-tcgppljp) are left out too. The digests predate
+# the rfc9309 matcher, so the pin tests compute them as it was absent
+# (local_pre_rfc9309_matcher()) and read each frame through
+# seam_pre_matcher_view().
 seam_new_columns <- c(
   "matcher_url", "url_preprocessing_note", "preprocessing_disagreement",
   "disagreement_clients", "policy_note", "reader", "group_selection",
-  "group_selection_provenance", "group_selection_source", "group_note"
+  "group_selection_provenance", "group_selection_source", "group_note",
+  "rfc9309_basis", "rfc9309_basis_points"
 )
+
+# The package as it was before ROBO-tcgppljp, until `env` exits: the
+# rfc9309 matcher unavailable, and a ceiling cut not read by the rfc9309
+# ruleset with the rfc9309 backend (rfc9309-matcher.md 4.3 made it
+# readable at 512,000 stored bytes).
+local_pre_rfc9309_matcher <- function(env = parent.frame()) {
+  local_matcher_registry(unavailable_matcher_registry("rfc9309"), env = env)
+  real <- ceiling_cut_readable_v1
+  testthat::local_mocked_bindings(
+    ceiling_cut_readable_v1 = function(evidence, ruleset,
+                                       matcher_backend = NA_character_) {
+      if (identical(ruleset, "rfc9309") &&
+            identical(matcher_backend, "rfc9309")) {
+        return(FALSE)
+      }
+      real(evidence, ruleset, matcher_backend)
+    },
+    .package = "robotstxtr", .env = env
+  )
+}
+
+# A frame as it read before ROBO-tcgppljp, for what no binding restores:
+# the rfc9309 ruleset's `policy_body_limit_bytes` became 512,000
+# (rfc9309-matcher.md D27), and was NA.
+seam_pre_matcher_view <- function(frame) {
+  rfc <- !is.na(frame$robots_policy_ruleset) &
+    frame$robots_policy_ruleset == "rfc9309"
+  frame$policy_body_limit_bytes[rfc] <- NA
+  frame
+}
 
 seam_pin_compute <- function() {
   cases <- seam_cases()
   digest_case <- function(f) {
-    frame <- f()
+    frame <- seam_pre_matcher_view(f())
     seam_digest(frame[setdiff(names(frame), seam_new_columns)])
   }
   data.frame(

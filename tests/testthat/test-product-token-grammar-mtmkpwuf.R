@@ -110,10 +110,11 @@ test_that("both screened backends refuse under all five rulesets", {
       pt_expect_refused(r, label = paste(backend, ruleset))
     }
   }
-  # An rfc9309-backend row was capability_unavailable; a valid one still is.
+  # An rfc9309-backend row was capability_unavailable; a valid one is
+  # evaluated since ROBO-tcgppljp.
   r <- pt_text(c("Googlebot/2.1", "Googlebot"), "rfc9309", "rfc9309")
   expect_identical(r$matcher_status,
-                   c("not_evaluated", "capability_unavailable"))
+                   c("not_evaluated", "evaluated"))
 })
 
 test_that("the bounded backends screen the grammar too (ROBO-bqfdoimn)", {
@@ -306,7 +307,7 @@ test_that("every backend publishes the grammar (ROBO-bqfdoimn)", {
     expect_identical(cap$rfc9309$product_token_grammar, "rfc9309_identifier")
     expect_identical(cap$yandex$product_token_grammar, "rfc9309_identifier")
     expect_identical(cap$bing$product_token_grammar, "rfc9309_identifier")
-    expect_identical(contract$schema_revision, "2026-12-03.1")
+    expect_identical(contract$schema_revision, "2026-12-04.1")
   }
   expect_identical(product_token_grammar_backends_v1(),
                    c("google", "yandex", "bing", "rfc9309"))

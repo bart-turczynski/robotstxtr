@@ -80,12 +80,20 @@ test_that("ROBO-mxermwed: the manifest and the fixture files agree", {
   expect_named(
     m,
     c("id", "family", "body_file", "path", "token", "google_decision",
-      "rfc9309_decision", "validator_codes", "surprise", "known_gap")
+      "rfc9309_decision", "rfc9309_basis", "rfc9309_clause",
+      "validator_codes", "surprise", "known_gap")
   )
   expect_true(all(m$google_decision %in% c("allow", "disallow")))
+  # Re-derived by the rfc9309 matcher (ROBO-tcgppljp, rfc9309-matcher.md
+  # 8.3): `unspecified` is gone; a row whose token is refused as input has
+  # neither a decision nor a basis, and every row names its clause or the
+  # points that moved it.
+  expect_true(all(m$rfc9309_decision %in% c("allow", "disallow", "")))
   expect_true(all(
-    m$rfc9309_decision %in% c("allow", "disallow", "unspecified")
+    m$rfc9309_basis %in% c("required", "recommended", "choice", "")
   ))
+  expect_identical(m$rfc9309_decision == "", m$rfc9309_basis == "")
+  expect_true(all(nzchar(m$rfc9309_clause)))
   expect_true(all(m$surprise %in% c("yes", "no")))
   expect_true(all(m$family %in% c(
     "encoding", "escaping", "blank", "comments-sitemaps", "grouping",

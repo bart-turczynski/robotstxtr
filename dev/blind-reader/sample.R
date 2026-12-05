@@ -246,17 +246,22 @@ probe_base <- function(h, value) {
 
 # ---------------------------------------------------------------------------
 # Anchors: synthetic catalog rows where RFC 9309 and Google differ (all of
-# them) and rows the RFC leaves unspecified (a seeded few).
+# them) and rows the RFC leaves open (a seeded few). Since the rfc9309
+# matcher re-derived the catalog (ROBO-tcgppljp), every row has a decision
+# and a basis: "differs" means a `required` decision Google does not share,
+# and "open" a basis other than `required`, which the reader's answer
+# `unspecified` matches. A row whose token is refused as input is neither.
 
 anchor_rows <- function(pkg, n_silent) {
   dir <- file.path(pkg, "tests", "testthat", "fixtures", "edge-cases")
   m <- utils::read.csv(file.path(dir, "manifest.csv"), colClasses = "character",
                        na.strings = character(), encoding = "UTF-8")
   m$row <- seq_len(nrow(m))
-  differ <- m[m$rfc9309_decision != "unspecified" &
+  differ <- m[m$rfc9309_basis == "required" &
                 m$rfc9309_decision != m$google_decision, ]
-  silent <- m[m$rfc9309_decision == "unspecified", ]
+  silent <- m[nzchar(m$rfc9309_basis) & m$rfc9309_basis != "required", ]
   silent <- silent[sort(br_pick(seq_len(nrow(silent)), n_silent)), ]
+  silent$rfc9309_decision <- rep("unspecified", nrow(silent))
   a <- rbind(differ, silent)
   a$anchor <- c(rep("rfc_differs", nrow(differ)),
                 rep("rfc_silent", nrow(silent)))

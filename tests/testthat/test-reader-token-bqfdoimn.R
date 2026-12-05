@@ -66,7 +66,7 @@ matrix_paths <- c(
 )
 
 # Today's supported tokens per backend, with a case variant of a recorded
-# one; the rfc9309 backend has no matcher, so any token.
+# one; the rfc9309 backend takes any token.
 pin_tokens <- list(
   google = c(
     "Googlebot", "Googlebot-Image", "AdsBot-Google", "RandomBot",
@@ -121,9 +121,9 @@ pin_url_frame <- function(tokens, ...) {
 }
 
 pin_digest <- function(frames) {
-  parts <- vapply(
-    frames, function(frame) seam_digest(frame[pin_columns]), character(1L)
-  )
+  parts <- vapply(frames, function(frame) {
+    seam_digest(seam_pre_matcher_view(frame)[pin_columns])
+  }, character(1L))
   seam_digest(data.frame(part = unname(parts), stringsAsFactors = FALSE))
 }
 
@@ -243,6 +243,9 @@ pin_expected_legacy <- c(
 )
 
 test_that("today's output on every (ruleset, backend) pair is pinned", {
+  # The pins predate the rfc9309 matcher (ROBO-tcgppljp): see
+  # seam_pre_matcher_view().
+  local_pre_rfc9309_matcher()
   for (backend in names(pin_tokens)) {
     for (ruleset in engine_rulesets_v1()) {
       key <- file.path(ruleset, backend)
@@ -255,6 +258,7 @@ test_that("today's output on every (ruleset, backend) pair is pinned", {
 })
 
 test_that("each engine reader keeps its pair's pinned output", {
+  local_pre_rfc9309_matcher()
   for (reader in c("google", "bing", "yandex", "rfc9309")) {
     key <- file.path(reader, reader)
     expect_identical(
@@ -307,7 +311,8 @@ spec_sources <- c(
   S9 = "agent-view-research:access-and-blocklists/claude-blocklist.md",
   S10 = "design/engine-profiles.md#agent-presets",
   S11 = "BING-qbleilcu",
-  S12 = "YDX-vmsxfcsc"
+  S12 = "YDX-vmsxfcsc",
+  S13 = "design/rfc9309-matcher.md#group-selection"
 )
 
 spec_notes <- list(
@@ -476,21 +481,35 @@ test_that("each reader x its tokens, another engine's and RandomBot", {
 })
 
 test_that("rfc9309 takes any token and routes no row to another matcher", {
+  # The rfc9309 matcher decides since ROBO-tcgppljp (capability_unavailable,
+  # with every selection column NA, before): RFC 9309 section 2.2.1's
+  # selection, labeled application_choice from S13.
   for (token in c("RandomBot", "Googlebot", "bingbot", "ClaudeBot")) {
     for (body in names(matrix_bodies)) {
+      info <- paste(token, body)
       r <- matrix_frame("rfc9309", token, body)
-      expect_identical(r$matcher_status, rep("capability_unavailable", 3L))
+      expect_identical(r$matcher_status, rep("evaluated", 3L), info = info)
       expect_identical(r$matcher_backend, rep("rfc9309", 3L))
       expect_identical(r$robots_policy_ruleset, rep("rfc9309", 3L))
-      expect_true(all(is.na(r$url_decision)))
-      expect_true(all(is.na(r$group_token)))
-      for (col in c("group_selection", "group_selection_provenance",
-                    "group_selection_source", "group_note")) {
-        expect_true(all(is.na(r[[col]])), info = col)
-      }
+      own <- body == "named" || (body == "parent" && token == "Googlebot")
+      expect_identical(r$group_token, rep(if (own) token else "*", 3L),
+                       info = info)
+      expect_identical(
+        r$url_decision,
+        if (own) c("disallow", "allow", "allow") else
+          c("allow", "disallow", "allow"),
+        info = info
+      )
+      expect_identical(r$group_selection, rep("exact_else_wildcard", 3L))
+      expect_identical(r$group_selection_provenance,
+                       rep("application_choice", 3L))
+      expect_identical(r$group_selection_source,
+                       rep(spec_sources[["S13"]], 3L))
+      expect_true(all(is.na(r$group_note)), info = info)
     }
   }
-  # A cell that decides before the matcher is not_needed, not routed.
+  # A cell that decides before the matcher is not_needed, not routed; its
+  # selection columns still say what the backend would apply.
   local_fake_ssrfr(function(req) fake_response(404L))
   r <- robots_evaluate_url_v1(
     "http://example.test/x", "RandomBot", reader = "rfc9309",
@@ -499,7 +518,8 @@ test_that("rfc9309 takes any token and routes no row to another matcher", {
   expect_identical(r$matcher_status, "not_needed")
   expect_identical(r$url_decision, "allow")
   expect_identical(r$policy_action, "allow_all")
-  expect_true(is.na(r$group_selection))
+  expect_identical(r$group_selection, "exact_else_wildcard")
+  expect_identical(r$rfc9309_basis, NA_character_)
 })
 
 test_that("a call without a reader on a reader's pair equals the reader's", {
@@ -679,7 +699,8 @@ test_that("the bing and yandex lines of the table in 2.4, under any ruleset", {
     )
     expect_selection(
       selection_of("RandomBot", ruleset, "rfc9309"),
-      NA_character_, NA_character_, NA_character_, info = ruleset
+      "exact_else_wildcard", "application_choice", spec_sources[["S13"]],
+      info = ruleset
     )
   }
 })
@@ -1652,8 +1673,9 @@ test_that("both accessors publish one `readers` object", {
       rep(NA, 4L), "uppercase_escapes",
       "uppercase_escapes, strip_trailing_slash, encode_query_slash"
     ),
-    body_limit_bytes = c(512000L, NA, 512000L, NA, 512000L, 500000L),
-    body_limit_source = c("google", NA, "yandex", NA, "google", "claude"),
+    body_limit_bytes = c(512000L, NA, 512000L, 512000L, 512000L, 500000L),
+    body_limit_source = c("google", NA, "yandex", "rfc9309", "google",
+                          "claude"),
     surface = c(rep(NA, 4L), "OpenAI Responses API web_search tool",
                 "Claude API web_fetch tool (web_fetch_20260309)"),
     stringsAsFactors = FALSE
@@ -1708,11 +1730,11 @@ test_that("`readers$group_selection` holds the 24 rows of section 7", {
     expect_identical(
       unrecorded$group_selection_provenance,
       c("documented", "project_behavior", "project_behavior",
-        "application_choice", "application_choice", NA)
+        "application_choice", "application_choice", "application_choice")
     )
     expect_identical(
       unrecorded$group_selection_source,
-      unname(c(spec_sources[c("S3", "S11", "S12", "S10", "S10")], NA))
+      unname(spec_sources[c("S3", "S11", "S12", "S10", "S10", "S13")])
     )
     parents <- gs$parent_token[gs$reader == "google" &
                                  gs$token_class == "recorded"]

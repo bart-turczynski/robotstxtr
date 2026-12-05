@@ -10,6 +10,22 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-12-04.1: the `rfc9309` backend has a matcher (ROBO-tcgppljp,
+# design/rfc9309-matcher.md): every row on it that reaches matching is
+# `evaluated`, `allow` or `disallow`, where it was
+# `capability_unavailable`. `results` gains `rfc9309_basis` (`required`,
+# `recommended` or `choice`: how firmly RFC 9309 settles the answer) and
+# `rfc9309_basis_points` (the variant points that moved it), after
+# `group_note`, NA on every row the rfc9309 matcher did not decide. A new
+# reason, `robots_txt_implicit_allow`, marks the target `/robots.txt`. The
+# rfc9309-backend rows select `exact_else_wildcard` /
+# `application_choice` / `design/rfc9309-matcher.md#group-selection`; the
+# rfc9309 reader's size cell and `policy_body_limit_bytes` are 512,000; a
+# cut of at least 512,000 bytes under the rfc9309 ruleset and backend is
+# read, with basis `choice`. `matcher_capability$rfc9309` publishes the
+# register (`variant_points`). The matcher revision moved; no policy
+# revision moved. Both facades share the results schema, so both moved.
+#
 # 2026-12-03.1: both facades take `url_steps`, experimental (NULL, the
 # default, changes nothing): a list of names from one step catalog, run in
 # the catalog's order, that replaces the reader's URL steps, and is refused
@@ -122,7 +138,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-03.1"
+  "2026-12-04.1"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -137,7 +153,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-03.1"
+  "2026-12-04.1"
 }
 
 engine_rulesets_v1 <- function() {
@@ -446,11 +462,11 @@ engine_reader_table_v1 <- function() {
     measured_token = measured,
     url_steps = steps,
     body_limit_bytes = c(
-      512000L, NA_integer_, 512000L, NA_integer_, 512000L,
+      512000L, NA_integer_, 512000L, rfc9309_parse_limit_v1(), 512000L,
       claude_refusal_limit_v1()
     ),
     body_limit_source = c(
-      "google", NA_character_, "yandex", NA_character_, "google", "claude"
+      "google", NA_character_, "yandex", "rfc9309", "google", "claude"
     ),
     surface = c(
       rep(NA_character_, 4L),
@@ -534,7 +550,8 @@ reader_selection_sources_v1 <- function() {
     S9 = "agent-view-research:access-and-blocklists/claude-blocklist.md",
     S10 = agent_preset_policy_source_v1(),
     S11 = "BING-qbleilcu",
-    S12 = "YDX-vmsxfcsc"
+    S12 = "YDX-vmsxfcsc",
+    S13 = "design/rfc9309-matcher.md#group-selection"
   )
 }
 
@@ -639,10 +656,10 @@ engine_reader_group_selection_v1 <- function() {
         c("observed", "assumed"), src[c("S8", "S9")],
         c("2026-11-12 to 2026-11-13", "2026-11-22")),
     row(c("google", "bing", "yandex", "chatgpt", "claude", "rfc9309"),
-        "unrecorded", na, na, na, c(rep("exact_else_wildcard", 5L), na),
+        "unrecorded", na, na, na, rep("exact_else_wildcard", 6L),
         c("documented", "project_behavior", "project_behavior",
-          "application_choice", "application_choice", na),
-        unname(c(src[c("S3", "S11", "S12", "S10", "S10")], na)), na)
+          "application_choice", "application_choice", "application_choice"),
+        unname(src[c("S3", "S11", "S12", "S10", "S10", "S13")]), na)
   )
   # rbind() keeps the row names of each piece; the published table counts
   # its rows 1 to n.
@@ -658,8 +675,10 @@ engine_reader_group_selection_v1 <- function() {
 # the matcher reads the caller's token and the google crawler layer).
 #
 # `valid` marks the rows a matcher could read (a valid URL and a token
-# passing the screen); every other row, and every rfc9309 row, has NA
-# selection columns. Without a reader the columns follow the backend's
+# passing the screen); every other row has NA selection columns. A valid
+# rfc9309-backend row selects as RFC 9309 section 2.2.1 says
+# (design/rfc9309-matcher.md section 5), under any ruleset, with or without
+# a reader. Without a reader the columns follow the backend's
 # matcher mode on the row's (ruleset, backend) pair, so a reader-less row
 # on a pair a reader matches equals that reader's. Tokens are compared
 # whole and ASCII case-insensitively; a token with a byte outside ASCII
@@ -745,6 +764,10 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
         (identical(b, "bing") & generic & is_token("msnbot"))
       flag[, "N6"] <- flag[, "N6"] | generic
     }
+    rfc <- valid & backend == "rfc9309"
+    mode[rfc] <- "exact_else_wildcard"
+    tier[rfc] <- "application_choice"
+    source[rfc] <- src[["S13"]]
   }
 
   note <- rep(NA_character_, n)
@@ -1428,6 +1451,7 @@ validate_backend_capability_v1 <- function(capability) {
       validate_crawler_tokens_v1(entry, backend)
     }
     validate_token_grammar_v1(entry, backend)
+    validate_variant_points_v1(entry, backend)
     if (!bounded) next
 
     profiles <- entry$supported_profiles
@@ -1545,6 +1569,45 @@ validate_token_grammar_v1 <- function(entry, backend) {
   invisible(entry)
 }
 
+# The published register (ROBO-tcgppljp): only the `rfc9309` backend
+# publishes `variant_points`, with the columns of
+# rfc9309_variant_points_table_v1(), each id once, every `p` among its
+# readings and in its R, and every R reading among the readings.
+validate_variant_points_v1 <- function(entry, backend) {
+  present <- "variant_points" %in% names(entry)
+  if (!identical(present, identical(backend, "rfc9309"))) {
+    capability_abort_v1(sprintf(
+      "backend %s must publish variant_points exactly when it is rfc9309.",
+      backend
+    ))
+  }
+  if (!present) {
+    return(invisible(entry))
+  }
+  table <- entry$variant_points
+  expected_cols <- c("id", "clause", "keyword", "readings", "readings_in_r",
+                     "p")
+  if (!is.data.frame(table) || !identical(names(table), expected_cols) ||
+        nrow(table) == 0L || anyNA(table) || anyDuplicated(table$id) > 0L) {
+    capability_abort_v1(sprintf(
+      "backend %s variant_points must be a frame with columns: %s, %s.",
+      backend, toString(expected_cols), "each id once and no NA"
+    ))
+  }
+  readings <- strsplit(table$readings, "; ", fixed = TRUE)
+  in_r <- strsplit(table$readings_in_r, "; ", fixed = TRUE)
+  ok <- vapply(seq_len(nrow(table)), function(k) {
+    all(in_r[[k]] %in% readings[[k]]) && table$p[[k]] %in% in_r[[k]]
+  }, logical(1L))
+  if (!all(ok)) {
+    capability_abort_v1(sprintf(
+      "backend %s variant_points rows with p outside R or R outside C: %s.",
+      backend, toString(table$id[!ok])
+    ))
+  }
+  invisible(entry)
+}
+
 capability_abort_v1 <- function(detail) {
   robots_abort(
     sprintf("Matcher capability invariant failed: %s", detail),
@@ -1577,8 +1640,10 @@ capability_abort_v1 <- function(detail) {
 # behavior. Backends whose `token_policy` is `arbitrary_valid` or `rfc9309`
 # publish none of the three: the set is not closed, so there is nothing to
 # enumerate. A `capability_unavailable` backend still publishes its capability
-# entry; `rfc9309` is unavailable AND unbounded, so it publishes no profile
-# table for the second reason, not the first.
+# entry. `rfc9309` is unbounded, so it publishes no profile table; it alone
+# publishes `variant_points`, the register of its matcher's variant points
+# (rfc9309_variant_points_table_v1(), ROBO-tcgppljp), so a consumer can read
+# what each id in `rfc9309_basis_points` means.
 #
 # Every backend publishes `product_token_grammar = "rfc9309_identifier"`
 # (ROBO-mtmkpwuf; on every backend since ROBO-bqfdoimn): the token must be
@@ -1639,9 +1704,14 @@ engine_backend_capability_v1 <- function() {
       matcher_semantics = "rfc9309",
       note = paste0(
         "RFC 9309 behavior is available only under the rfc9309 backend; ",
-        "no other backend may be relabeled as RFC 9309 semantics."
+        "no other backend may be relabeled as RFC 9309 semantics. Its ",
+        "matcher decides every row that reaches matching under one reading ",
+        "of the RFC, and `rfc9309_basis` says how firmly the RFC settles ",
+        "the answer over the variant points published in variant_points ",
+        "(design/rfc9309-matcher.md)."
       ),
-      product_token_grammar = "rfc9309_identifier"
+      product_token_grammar = "rfc9309_identifier",
+      variant_points = rfc9309_variant_points_table_v1()
     )
   )
 }
@@ -1802,7 +1872,9 @@ engine_policy_table_v1 <- function() {
 #' `rfc9309` since schema revision `2026-11-22.1`, and for every backend
 #' since `2026-11-28.3`, the token grammar the v1 facades screen in
 #' `product_token_grammar`, always `"rfc9309_identifier"`: one or more
-#' ASCII letters, `_` or `-`),
+#' ASCII letters, `_` or `-`; and for `rfc9309` alone, since schema revision
+#' `2026-12-04.1`, `variant_points`, the register of the points where RFC 9309
+#' permits more than one reading, which `rfc9309_basis` is computed over),
 #' the separately inspectable vendored-matcher identity fields
 #' (`matcher_identity`, e.g. library/payload/profile/corpus/evidence/
 #' profile-source for the Yandex backend), status-policy table, and supported
@@ -1819,8 +1891,9 @@ engine_policy_table_v1 <- function() {
 #' (`design/reader-token-model.md`):
 #' `readers`, one row per reader with its ruleset, backend, default and
 #' measured token, URL steps, body limit and its source (`"google"`,
-#' `"yandex"` or `"claude"`; the `"claude"` row's 500,000 bytes is a refusal
-#' limit over which the whole host is disallowed, and the `"chatgpt"` row
+#' `"yandex"`, `"rfc9309"` or `"claude"`; the `"claude"` row's 500,000 bytes
+#' is a refusal limit over which the whole host is disallowed, and the
+#' `"chatgpt"` row
 #' keeps Google's 512,000-byte window) and the API surface its complete
 #' probe matrix ran on;
 #' `group_selection`, one row per reader and recorded token, then one per
@@ -2455,10 +2528,14 @@ http_status_category_v1 <- function(status) {
 # reading is the google matcher's, so it needs `matcher_backend` "google":
 # another backend would match the cut prefix on its own terms. The yandex
 # reading resolves allow_all with no matcher, so it needs no backend.
-# A body_too_large row is not cut (`body_truncated` FALSE) and stays
-# incomplete. rfc9309, assumed_rfc9309 and bing keep a cut incomplete, as
-# do yandex short of its line, google below 512,000 stored bytes and google
-# with any other backend.
+# The rfc9309 matcher reads the first 512,000 bytes under its reading `p`
+# (design/rfc9309-matcher.md section 4.3, D30), so the rfc9309 ruleset with
+# the rfc9309 backend reads such a cut in the same way, and the evaluator
+# forces that row's basis to `choice`, since the bytes past the cut are
+# unknown. A body_too_large row is not cut (`body_truncated` FALSE) and
+# stays incomplete. assumed_rfc9309 and bing keep a cut incomplete, as do
+# yandex short of its line, google or rfc9309 below 512,000 stored bytes,
+# and google or rfc9309 with any other backend.
 ceiling_cut_readable_v1 <- function(evidence, ruleset,
                                     matcher_backend = NA_character_) {
   if (!isTRUE(evidence$body_truncated)) {
@@ -2469,6 +2546,9 @@ ceiling_cut_readable_v1 <- function(evidence, ruleset,
   }
   if (identical(ruleset, "google") && identical(matcher_backend, "google")) {
     return(evidence$stored_bytes >= 512000L)
+  }
+  if (identical(ruleset, "rfc9309") && identical(matcher_backend, "rfc9309")) {
+    return(evidence$stored_bytes >= rfc9309_parse_limit_v1())
   }
   FALSE
 }
@@ -2855,9 +2935,9 @@ engine_matcher_registry_v1 <- function() {
       callable = match_yandex_v1
     ),
     rfc9309 = list(
-      revision = "capability-unavailable-v1",
-      availability = "capability_unavailable",
-      callable = NULL
+      revision = rfc9309_matcher_revision_v1(),
+      availability = "available",
+      callable = match_rfc9309_v1
     ),
     bing = list(
       revision = bing_matcher_revision_v1(),
@@ -3046,6 +3126,9 @@ policy_limit_v1 <- function(ruleset) {
   out <- rep(NA_integer_, length(ruleset))
   out[ruleset == "google"] <- 512000L
   out[ruleset == "yandex"] <- 512000L
+  # The rfc9309 reader's window (ROBO-tcgppljp, D27); assumed_rfc9309 and
+  # bing state no limit of their own.
+  out[ruleset == "rfc9309"] <- rfc9309_parse_limit_v1()
   out
 }
 
@@ -3219,6 +3302,10 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
   # line collector reads a body with a matched row once more) dedupe inside.
   matched_rule_value_raw <- vector("list", n)
   group_token <- rep(NA_character_, n)
+  # The rfc9309 matcher's basis (ROBO-tcgppljp): NA on every row it did not
+  # decide.
+  rfc9309_basis <- rep(NA_character_, n)
+  rfc9309_basis_points <- rep(NA_character_, n)
   matcher_rows <- which(needs_matcher)
   matcher_sources <- source_of[matcher_rows]
   row_backends <- matcher_backend[matcher_rows]
@@ -3247,6 +3334,18 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     # Adapters that do not report a group leave `group_token` NA.
     if ("group_token" %in% names(decided)) {
       group_token[rows] <- decided$group_token
+    }
+    if ("rfc9309_basis" %in% names(decided)) {
+      rfc9309_basis[rows] <- decided$rfc9309_basis
+      rfc9309_basis_points[rows] <- decided$rfc9309_basis_points
+      # The adapter never sees a cut (design/rfc9309-matcher.md 4.3): the
+      # bytes past it are unknown, so a cut row's basis is `choice` with
+      # `parse_limit` among its points.
+      cut <- body_cut[rows]
+      rfc9309_basis[rows][cut] <- "choice"
+      rfc9309_basis_points[rows][cut] <- rfc9309_with_parse_limit_v1(
+        rfc9309_basis_points[rows][cut]
+      )
     }
     matcher_status[rows] <- decided$matcher_status
     url_decision[rows] <- decided$url_decision
@@ -3358,14 +3457,19 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     # The reader of the call, NA without one, and the group selection the
     # (reader or backend, token) pair is assigned, with its evidence tier,
     # its source and the notes that apply (ROBO-bqfdoimn,
-    # design/reader-token-model.md section 4.1); NA on an input-invalid row
-    # and on every rfc9309 row. What was actually used is `group_token`; a
-    # measured token's tier follows its deciding case (ROBO-wnctbqcu).
+    # design/reader-token-model.md section 4.1); NA on an input-invalid row.
+    # What was actually used is `group_token`; a measured token's tier
+    # follows its deciding case (ROBO-wnctbqcu).
     reader = rep(if (is.null(reader)) NA_character_ else reader, n),
     group_selection = selection$group_selection,
     group_selection_provenance = selection$group_selection_provenance,
     group_selection_source = selection$group_selection_source,
     group_note = selection$group_note,
+    # How firmly RFC 9309 settles an rfc9309 row's answer, and the variant
+    # points that moved it (ROBO-tcgppljp, design/rfc9309-matcher.md
+    # section 2); NA on every row the rfc9309 matcher did not decide.
+    rfc9309_basis = rfc9309_basis,
+    rfc9309_basis_points = rfc9309_basis_points,
     # The URL the matcher read and why it differs from `url`, if it does
     # (ROBO-bnvdmdjr, ADR 0002): `url` as given under "none".
     matcher_url = preprocessed$matcher_url,
@@ -3408,6 +3512,24 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' update of the vendored cores. A cell that allows all still decides such
 #' a row without the matcher, as before. This boundary is published
 #' as `robots_engine_contract_v1()$matcher_capability`.
+#'
+#' Since schema revision `2026-12-04.1` the `rfc9309` backend has a matcher
+#' (`design/rfc9309-matcher.md`). It decides every row that reaches
+#' matching, `allow` or `disallow`, under one reading of RFC 9309 that
+#' follows every SHOULD and makes one documented choice wherever the RFC is
+#' silent or gives a MAY. Two columns after `group_note` say how firmly the
+#' RFC settles the answer: `rfc9309_basis` is `"required"` when every
+#' permitted reading in the published model gives the same answer,
+#' `"recommended"` when only a reading that departs from a SHOULD changes
+#' it, and `"choice"` when a MAY or a silent point picks it; and
+#' `rfc9309_basis_points` names the variant points that moved it (ids of
+#' `matcher_capability$rfc9309$variant_points`, joined by `"; "`, `NA` when
+#' `"required"`). `"required"` means invariance over that published model,
+#' not a proof that every conforming implementation answers the same: the
+#' RFC does not close the set of recoveries from malformed input. Both
+#' columns are `NA` on every row the `rfc9309` matcher did not decide. The
+#' target `/robots.txt` is allowed with `reason = "robots_txt_implicit_allow"`
+#' (RFC 9309 section 2.2.2).
 #'
 #' Since schema revision `2026-11-22.1` on the `google` and `rfc9309`
 #' backends, and since `2026-11-28.3` on every backend, a row whose token is
@@ -3611,8 +3733,11 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `application_choice`, `project_behavior`, and since schema revision
 #' `2026-11-29.1` `inferred`); `group_selection_source`;
 #' and `group_note`, the notes that apply, joined by `"; "`. The three
-#' selection columns and `group_note` are `NA` on an input-invalid row and
-#' on every `rfc9309` row, which has no matcher. A token Google's crawler
+#' selection columns and `group_note` are `NA` on an input-invalid row.
+#' Since schema revision `2026-12-04.1` every valid `rfc9309`-backend row
+#' selects as RFC 9309 section 2.2.1 says: `"exact_else_wildcard"`,
+#' `application_choice`, source
+#' `"design/rfc9309-matcher.md#group-selection"`. A token Google's crawler
 #' table lists keeps its mode under the `google` ruleset with the `google`
 #' backend, and any other token on the google backend is Google's
 #' documented own group, else `*` (`documented`). On `bing` and `yandex`

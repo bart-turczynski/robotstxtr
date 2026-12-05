@@ -12,12 +12,13 @@
 # evaluate_rows_v1() also takes the registry as its internal
 # `matcher_registry` argument.
 
-# The production registry with the named adapters swapped in. A backend
-# named here becomes available; an unavailable backend gets a fake revision,
-# as the registry invariants require.
-fake_matcher_registry <- function(...) {
+# The production registry (or `.registry`) with the named adapters swapped
+# in. A backend named here becomes available; an unavailable backend gets a
+# fake revision, as the registry invariants require.
+fake_matcher_registry <- function(...,
+                                  .registry = engine_matcher_registry_v1()) {
   adapters <- list(...)
-  registry <- engine_matcher_registry_v1()
+  registry <- .registry
   for (backend in names(adapters)) {
     entry <- registry[[backend]]
     if (identical(entry$availability, "capability_unavailable")) {
@@ -26,6 +27,21 @@ fake_matcher_registry <- function(...) {
     }
     entry["callable"] <- list(adapters[[backend]])
     registry[[backend]] <- entry
+  }
+  registry
+}
+
+# The production registry with `backends` made capability_unavailable, the
+# shape the rfc9309 entry had until ROBO-tcgppljp: every backend is
+# available now, so a test of the unavailable path builds one.
+unavailable_matcher_registry <- function(backends = "rfc9309") {
+  registry <- engine_matcher_registry_v1()
+  for (backend in backends) {
+    registry[[backend]] <- list(
+      revision = "capability-unavailable-v1",
+      availability = "capability_unavailable",
+      callable = NULL
+    )
   }
   registry
 }
@@ -65,7 +81,8 @@ forbidden_matcher_registry <- function(calls) {
   fake_matcher_registry(
     google = forbidden_adapter(calls, "google"),
     yandex = forbidden_adapter(calls, "yandex"),
-    bing = forbidden_adapter(calls, "bing")
+    bing = forbidden_adapter(calls, "bing"),
+    rfc9309 = forbidden_adapter(calls, "rfc9309")
   )
 }
 

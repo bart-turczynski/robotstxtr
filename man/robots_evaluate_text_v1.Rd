@@ -110,6 +110,24 @@ update of the vendored cores. A cell that allows all still decides such
 a row without the matcher, as before. This boundary is published
 as \code{robots_engine_contract_v1()$matcher_capability}.
 
+Since schema revision \code{2026-12-04.1} the \code{rfc9309} backend has a matcher
+(\code{design/rfc9309-matcher.md}). It decides every row that reaches
+matching, \code{allow} or \code{disallow}, under one reading of RFC 9309 that
+follows every SHOULD and makes one documented choice wherever the RFC is
+silent or gives a MAY. Two columns after \code{group_note} say how firmly the
+RFC settles the answer: \code{rfc9309_basis} is \code{"required"} when every
+permitted reading in the published model gives the same answer,
+\code{"recommended"} when only a reading that departs from a SHOULD changes
+it, and \code{"choice"} when a MAY or a silent point picks it; and
+\code{rfc9309_basis_points} names the variant points that moved it (ids of
+\code{matcher_capability$rfc9309$variant_points}, joined by \code{"; "}, \code{NA} when
+\code{"required"}). \code{"required"} means invariance over that published model,
+not a proof that every conforming implementation answers the same: the
+RFC does not close the set of recoveries from malformed input. Both
+columns are \code{NA} on every row the \code{rfc9309} matcher did not decide. The
+target \verb{/robots.txt} is allowed with \code{reason = "robots_txt_implicit_allow"}
+(RFC 9309 section 2.2.2).
+
 Since schema revision \code{2026-11-22.1} on the \code{google} and \code{rfc9309}
 backends, and since \code{2026-11-28.3} on every backend, a row whose token is
 not one or more ASCII letters, \verb{_} or \code{-} (the \code{identifier} rule of
@@ -311,8 +329,11 @@ of \code{robots_engine_contract_v1()$readers$group_selection_provenances}
 \code{application_choice}, \code{project_behavior}, and since schema revision
 \code{2026-11-29.1} \code{inferred}); \code{group_selection_source};
 and \code{group_note}, the notes that apply, joined by \code{"; "}. The three
-selection columns and \code{group_note} are \code{NA} on an input-invalid row and
-on every \code{rfc9309} row, which has no matcher. A token Google's crawler
+selection columns and \code{group_note} are \code{NA} on an input-invalid row.
+Since schema revision \code{2026-12-04.1} every valid \code{rfc9309}-backend row
+selects as RFC 9309 section 2.2.1 says: \code{"exact_else_wildcard"},
+\code{application_choice}, source
+\code{"design/rfc9309-matcher.md#group-selection"}. A token Google's crawler
 table lists keeps its mode under the \code{google} ruleset with the \code{google}
 backend, and any other token on the google backend is Google's
 documented own group, else \code{*} (\code{documented}). On \code{bing} and \code{yandex}

@@ -37,7 +37,7 @@ test_that("contract metadata publishes revisions and sibling ranges", {
   contract <- robots_engine_contract_v1()
   expect_s3_class(contract, "robots_engine_contract_v1")
   expect_identical(contract$contract_id, "robotstxtr.engine-aware/v1")
-  expect_identical(contract$schema_revision, "2026-12-03.1")
+  expect_identical(contract$schema_revision, "2026-12-04.1")
   expect_match(contract$matcher_revisions[["google"]], "22b355ff")
   expect_identical(
     contract$matcher_availability[["google"]], "available"
@@ -58,7 +58,7 @@ test_that("contract metadata publishes revisions and sibling ranges", {
     robotstxtr:::bing_matcher_revision_v1()
   )
   expect_identical(
-    contract$matcher_availability[["rfc9309"]], "capability_unavailable"
+    contract$matcher_availability[["rfc9309"]], "available"
   )
   expect_named(
     contract$sibling_versions, c("sitemapr", "sitemap-validator")
@@ -120,28 +120,32 @@ test_that("policy ruleset and matcher backend remain independent", {
     c("rfc9309", "yandex", "bing")
   )
 
-  # RFC 9309 remains capability_unavailable; the active Yandex backend evaluates
-  # to a real decision; the active Bing backend rejects the non-Bing token
-  # "Yandex" with unsupported_profile (no decision, never a fallthrough). Policy
-  # still resolves independently of the backend on every row.
+  # The RFC 9309 matcher evaluates since ROBO-tcgppljp, the active Yandex
+  # backend evaluates to a real decision; the active Bing backend rejects the
+  # non-Bing token "Yandex" with unsupported_profile (no decision, never a
+  # fallthrough). Policy still resolves independently of the backend on every
+  # row.
   expect_identical(x$results$policy_status, rep("evaluated", 3L))
   expect_identical(x$results$policy_action, rep("use_rules", 3L))
   expect_identical(
     x$results$matcher_status,
-    c("capability_unavailable", "evaluated", "unsupported_profile")
+    c("evaluated", "evaluated", "unsupported_profile")
   )
   expect_identical(
-    x$results$matcher_availability,
-    c("capability_unavailable", "available", "available")
+    x$results$matcher_availability, rep("available", 3L)
   )
   expect_identical(
-    x$results$url_decision, c(NA_character_, "disallow", NA_character_)
+    x$results$url_decision, c("disallow", "disallow", NA_character_)
   )
   expect_identical(
     x$results$reason,
-    c("matcher_capability_unavailable", "rule_disallow",
-      "unsupported_profile")
+    c("rule_disallow", "rule_disallow", "unsupported_profile")
   )
+  # The body has no final line end, so `final_line` decides (a choice).
+  expect_identical(
+    x$results$rfc9309_basis, c("choice", NA_character_, NA_character_)
+  )
+  expect_identical(x$results$rfc9309_basis_points[[1L]], "final_line")
 })
 
 test_that("matcher dispatch uses only the explicitly selected backend", {
@@ -193,7 +197,9 @@ test_that("matcher dispatch uses only the explicitly selected backend", {
 })
 
 test_that("unknown or unavailable matcher dispatch never falls through", {
-  registry <- robotstxtr:::engine_matcher_registry_v1()
+  # rfc9309 has been available since ROBO-tcgppljp; a registry that makes
+  # it unavailable again keeps the unavailable path tested.
+  registry <- unavailable_matcher_registry("rfc9309")
   for (backend in c("unknown", "rfc9309")) {
     expect_error(
       robotstxtr:::dispatch_matcher_v1(
@@ -547,7 +553,8 @@ test_that("Google's window applies to the backend under any ruleset", {
   expect_identical(x$results$url_decision, "allow")
   expect_true(x$results$matcher_body_truncated)
   expect_identical(x$results$matcher_input_bytes, 512000L)
-  expect_true(is.na(x$results$policy_body_limit_bytes))
+  # The rfc9309 ruleset's own limit, 512,000 since ROBO-tcgppljp (NA before).
+  expect_identical(x$results$policy_body_limit_bytes, 512000L)
 })
 
 test_that("Google's window cuts raw bytes: UTF-8, NUL and empty bodies", {

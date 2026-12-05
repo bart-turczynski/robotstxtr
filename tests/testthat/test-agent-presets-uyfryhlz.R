@@ -477,8 +477,8 @@ test_that("the contract publishes the presets at the moved revision", {
   v2 <- robots_engine_contract_v2()
   # The presets are the chatgpt and claude readers since 2026-11-28.3
   # (ROBO-bqfdoimn).
-  expect_identical(v1$schema_revision, "2026-12-03.1")
-  expect_identical(v2$schema_revision, "2026-12-03.1")
+  expect_identical(v1$schema_revision, "2026-12-04.1")
+  expect_identical(v2$schema_revision, "2026-12-04.1")
   expect_identical(v1$readers, v2$readers)
   expect_identical(setdiff(names(v2), names(v1)), "matcher_status_set")
   readers <- v1$readers$readers
