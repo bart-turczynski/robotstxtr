@@ -29,7 +29,9 @@ rows. Columns:
 | `path` | the URL path checked, on `https://example.com` (UTF-8 where it holds a raw non-ASCII character) |
 | `token` | the product token passed to the matcher |
 | `google_decision` | `allow` or `disallow` from the vendored Google matcher today |
-| `rfc9309_decision` | what RFC 9309 requires, or `unspecified` where the RFC does not settle it (often because the line is not valid RFC syntax). A body that is not UTF-8 (UTF-16, a Latin-1 byte, any invalid UTF-8 sequence) breaks §2.3's "The file MUST be UTF-8 encoded", and the RFC leaves reading one to the implementor ("MAY bridge encoding mismatches", the close of §2.2.2), so every check on such a body is `unspecified`, whichever line holds the bad bytes |
+| `rfc9309_decision` | `allow` or `disallow`, the rfc9309 matcher's answer under its reading `p` ([rfc9309-matcher.md](rfc9309-matcher.md)); empty on a row whose token is refused as input (`Bot2`). Since 2026-12-04 (ROBO-tcgppljp, the spec's 8.3) the matcher re-derives it: until then it was hand-written, with `unspecified` where the RFC does not settle the answer, which `rfc9309_basis` now says |
+| `rfc9309_basis` | how firmly the RFC settles the decision: `required` (every permitted reading agrees), `recommended` (every reading that follows the SHOULDs agrees), `choice` (a MAY or a silent point picks it); empty with the decision. A body that is not UTF-8 (UTF-16, a Latin-1 byte, any invalid UTF-8 sequence) breaks §2.3's "The file MUST be UTF-8 encoded", and the RFC leaves reading one to the implementor ("MAY bridge encoding mismatches", the close of §2.2.2), so such a body's answers are `choice` wherever the reading changes them |
+| `rfc9309_clause` | on a `required` row, the RFC clause that settles it; on any other row, the variant points that moved the answer (`rfc9309_basis_points`); on the refused row, the clause that refuses the token |
 | `validator_codes` | `robots_validate_text()` diagnostics as `code@line`, in emitted order, `;`-separated; `NA` for a document-level code; empty when there are none |
 | `surprise` | `yes` when a site owner reading the file would likely expect another outcome |
 | `known_gap` | `ROBO-<id>: <phrase>`, the fp issue that tracks a gap in current behavior |
@@ -163,6 +165,17 @@ unless shown. "RFC" gives the RFC 9309 outcome or says why it is
 unspecified; "Google doc" is the documented behavior; "Matcher" is the
 vendored matcher's decision today; "Validator" lists the codes.
 
+The "RFC 9309" column is the hand reading the catalog started with. Since
+2026-12-04 the manifest's `rfc9309_decision`, `rfc9309_basis` and
+`rfc9309_clause` are the rfc9309 matcher's (ROBO-tcgppljp) and they decide
+where the two differ: a row the column calls unspecified carries a decision
+under `p` with a basis other than `required`, save four the matcher settles
+on a MUST (`enc-bom-mid-file`, `enc-bom-before-user-agent` `/a`,
+`esc-lower-hex-rule` `/a%3Cb` and `grp-unknown-between-agents` for FooBot;
+rfc9309-matcher.md 8.4), and `esc-pct7e-rule-tilde-url` is `choice`, not a
+MUST: §2.2.2 states the decoding for the URI, and whether a rule's `%7E` is
+decoded too is a silent point (`rule_decoding`).
+
 ### Encoding
 
 | id | RFC 9309 | Google doc | Matcher | Validator | Surprise |
@@ -190,7 +203,7 @@ catalog does not run the Yandex matcher.
 |---|---|---|---|---|---|
 | `esc-pct2f-rule-slash-url` — `Disallow: /a%2Fb` | `%2F` is reserved, stays encoded (§2.2.2): `/a/b` allow, `/a%2Fb` disallow | compared in encoded form | same | none | no |
 | `esc-slash-rule-pct2f-url` — `Disallow: /a/b`, URL `/a%2Fb` | allow | as above | allow | none | no |
-| `esc-pct7e-rule-tilde-url` — `Disallow: /%7Ejoe` | `~` is unreserved, so `%7E` is decoded: `/~joe` disallow (§2.2.2 states the decoding for the URI; its Figure 4 maps `/foo/bar/%62%61%7A` to `/foo/bar/baz`, which reads as the rule side too) | not documented for unreserved characters | `/~joe` **allow**, `/%7Ejoe` disallow | `rule_escaped_unreserved@2` | yes; covered by `rule_escaped_unreserved` |
+| `esc-pct7e-rule-tilde-url` — `Disallow: /%7Ejoe` | `~` is unreserved, so `%7E` is decoded: `/~joe` disallow (§2.2.2 states the decoding for the URI; its Figure 4 maps `/foo/bar/%62%61%7A` to `/foo/bar/baz`, which reads as the rule side too; the rfc9309 matcher reads that as a silent point, so its `/~joe` disallow is `choice`, `rule_decoding`) | not documented for unreserved characters | `/~joe` **allow**, `/%7Ejoe` disallow | `rule_escaped_unreserved@2` | yes; covered by `rule_escaped_unreserved` |
 | `esc-tilde-rule-pct7e-url` — `Disallow: /~joe`, URL `/%7Ejoe` or `/%7ejoe` | the URI's `%7E` MUST be decoded (§2.2.2): disallow | not documented | allow for both | none | yes, but not a validator gap: the file is correct RFC syntax and nothing in it could be flagged; the difference is the URL's form. `allowed_by_robots_text()` passes the URL to the matcher unchanged and leaves supplying an appropriately `%`-escaped URL to the caller ("R does not clean, decode, canonicalize, or reserialize the URL"), and the PRD's R-package rules say "do not normalize Unicode or percent escapes on the matcher side" (`design/PRD.md`) |
 | `esc-lower-hex-rule` — `Disallow: /a%3cb` | `<` is neither reserved nor unreserved, so `%3c` stays encoded on both sides (§2.2.2): `/a%3cb` matches octet for octet, disallow; `/a%3Cb` hinges on whether `%3c` equals `%3C`, which the RFC does not say: unspecified | not documented | `/a%3Cb` disallow (rule upper-cased), `/a%3cb` **allow** (URL not normalized): the exact path the owner wrote is not blocked | `rule_lowercase_escape@2` | yes; covered by `rule_lowercase_escape` |
 | `esc-path-letter-case` — `Disallow: /Private` | SHOULD be case-sensitive | case-sensitive | `/Private` disallow, `/private` allow | none | no |

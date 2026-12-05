@@ -45,7 +45,7 @@ cells, the size cell and the URL steps. There are six.
 | `google` | `google` | `google` | `url_normalization` as given (default `rfc3986`) | the google ruleset (`engine_policy_revisions_v1()["google"]`), 512,000-byte window | `match_google_batch_v1()` |
 | `bing` | `bing` | `bing` | `url_normalization` as given | the bing ruleset (`bing-documentation-gap-2026-07-17`) | `match_bing_v1()` |
 | `yandex` | `yandex` | `yandex` | `url_normalization` as given | the yandex ruleset (`yandex-robots-policy-2026-11-28`) | `match_yandex_v1()` |
-| `rfc9309` | `rfc9309` | `rfc9309` | `url_normalization` as given | the rfc9309 ruleset | none |
+| `rfc9309` | `rfc9309` | `rfc9309` | `url_normalization` as given | the rfc9309 ruleset; the matcher's 512,000-byte window | `match_rfc9309_v1()` |
 | `chatgpt` | `google` | `google` | fixed: `agent_preset_url_steps_v1()`'s ChatGPT steps | `agent_preset_policy_table_v1()`; Google's 512,000-byte window, labeled as Google's | `match_google_batch_v1()` |
 | `claude` | `google` | `google` | fixed: `agent_preset_url_steps_v1()`'s Claude steps | `agent_preset_policy_table_v1()`; the whole-host refusal over 500,000 bytes (`claude_size_refused_v1()`) | `match_google_batch_v1()` |
 
@@ -53,16 +53,18 @@ cells, the size cell and the URL steps. There are six.
 `chatgpt` and `claude_user` becomes `claude`. For their measured tokens,
 ChatGPT-User and Claude-User, their behavior does not change.
 
-**rfc9309 has no matcher.** `engine_matcher_registry_v1()` registers it as
-`capability_unavailable`, with no callable. Every row that reaches the
-matcher returns `matcher_status = "capability_unavailable"`. A row whose
-policy cell decides before the matcher does not reach it: under the rfc9309
-ruleset a 4xx, a 429 or a redirect over budget is `allow_all`, so that row
-is `matcher_status = "not_needed"`, `url_decision = "allow"`
-(`evaluate_rows_v1()`'s `allow_all` branch runs before the availability
-check). "Any token" holds for rfc9309 only vacuously: the token passes the
-grammar screen and no group is ever selected. An rfc9309 row MUST NOT be
-routed to another matcher.
+**rfc9309 has a matcher since 2026-12-04** (ROBO-tcgppljp; its
+specification is [rfc9309-matcher.md](rfc9309-matcher.md)).
+`engine_matcher_registry_v1()` registers `match_rfc9309_v1()`, and every
+row that reaches the matcher is `evaluated`, `allow` or `disallow`, with
+`rfc9309_basis` saying how firmly the RFC settles it. Until then it was
+`capability_unavailable`, with no callable. A row whose policy cell decides
+before the matcher does not reach it: under the rfc9309 ruleset a 4xx, a
+429 or a redirect over budget is `allow_all`, so that row is
+`matcher_status = "not_needed"`, `url_decision = "allow"`, with no basis.
+Any token passing the grammar screen selects its groups as RFC 9309
+section 2.2.1 says (2.3). An rfc9309 row MUST NOT be routed to another
+matcher.
 
 ## 2. Tokens and group selection
 
@@ -228,7 +230,12 @@ A token a reader has no record for selects as follows.
 - **chatgpt and claude:** `exact_else_wildcard`, labeled
   `application_choice`. No record binds the token on that surface, so this
   is robotstxtr's reading of Google's matcher for it.
-- **rfc9309:** no selection, since there is no matcher (1).
+- **rfc9309:** `exact_else_wildcard`, labeled `application_choice`, source
+  S13 (`design/rfc9309-matcher.md#group-selection`): the token's own groups
+  merged, else every `*` group merged (RFC 9309 section 2.2.1; merging
+  several `*` groups is the matcher's choice, `wildcard_groups`). RFC 9309
+  is no vendor's documentation, so not `documented` (rfc9309-matcher.md
+  section 5).
 
 **Until ROBO-jtsmzesl lands**, the bing and yandex cores still refuse an
 unrecorded token. Such a row MUST be a labeled refusal row, not an abort:
@@ -257,7 +264,8 @@ Without a reader, the facades still take any ruleset with any backend,
 including pairs no reader matches (ruleset ≠ backend) and the
 `assumed_rfc9309` ruleset, which no reader uses. The selection columns then
 follow the **backend's matcher mode**, which is what the matcher actually
-does on that pair. They are NA where no matcher exists, the rfc9309 backend.
+does on that pair. On the rfc9309 backend that is RFC 9309's selection
+under any ruleset (2.3).
 A row whose policy cell skips the matcher (an `allow_all` or
 `documentation_gap` cell) still carries the mode its backend would apply, as
 reader rows do (4.1).
@@ -289,7 +297,7 @@ every ruleset in `engine_rulesets_v1()`. Sources are the exact strings of
 | `yandex` or none | any | `yandex` | Yandex | `exact_else_wildcard` | `tester_observed` | S5 | — |
 | `yandex` or none | any | `yandex` | YandexAdditionalBot | `exact_only` | `tester_observed` | S5 | — |
 | `yandex` or none | any | `yandex` | any other passing 2.1 | `exact_else_wildcard` | `project_behavior` | S12 | N3 if a Yandex family token; N6 until ROBO-jtsmzesl |
-| `rfc9309` or none | any | `rfc9309` | any | NA | NA | NA | — |
+| `rfc9309` or none | any | `rfc9309` | any passing 2.1 | `exact_else_wildcard` | `application_choice` | S13 | — |
 | any or none | any | `google`, `bing`, `yandex` | a token 2.1 refuses | NA | NA | NA | — (the refused row of 3.3) |
 
 A `bing` reader row is the `bing` / `bing` line of the table; a reader-less
@@ -567,7 +575,7 @@ this order:
 | Column | Values | NA when |
 | --- | --- | --- |
 | `reader` | `google`, `bing`, `yandex`, `rfc9309`, `chatgpt`, `claude` | no `reader` was given |
-| `group_selection` | `exact_else_wildcard`, `exact_only`, `exact_else_parent_else_wildcard`, and from U4 the prefix mode ROBO-hegmdbon names | the backend is rfc9309, or the row is input-invalid (no valid URL, or a token refused by 2.1) |
+| `group_selection` | `exact_else_wildcard`, `exact_only`, `exact_else_parent_else_wildcard`, and from U4 the prefix mode ROBO-hegmdbon names | the row is input-invalid (no valid URL, or a token refused by 2.1) |
 | `group_selection_provenance` | one of `engine_group_selection_provenances_v1()` (6) | the same rows as `group_selection` |
 | `group_selection_source` | one of the strings of 4.2 | the same rows as `group_selection` |
 | `group_note` | the notes of 4.3, joined by `"; "` in their fixed order | no note applies, and on every row where `group_selection` is NA |
@@ -804,8 +812,8 @@ replaces `agent_presets_v1()`; the preset's `matcher_token` and
 | `default_product_token` | character | `ChatGPT-User`, `Claude-User`; NA elsewhere |
 | `measured_token` | character | `ChatGPT-User`, `Claude-User`; NA elsewhere |
 | `url_steps` | character | `toString(agent_preset_url_steps_v1(reader))` for chatgpt and claude; NA elsewhere, where `url_normalization` applies. The reader's own list: the facades' `url_steps` argument replaces it, and leaves this column as it is |
-| `body_limit_bytes` | integer | 512000 for google, yandex and chatgpt, 500000 for claude, NA for bing and rfc9309 (as `policy_limit_v1()` and `agent_presets_v1()` give them) |
-| `body_limit_source` | character | `google` for google and chatgpt, `yandex`, `claude`; NA where the limit is NA |
+| `body_limit_bytes` | integer | 512000 for google, yandex, rfc9309 (since ROBO-tcgppljp) and chatgpt, 500000 for claude, NA for bing (as `policy_limit_v1()` and `agent_presets_v1()` give them) |
+| `body_limit_source` | character | `google` for google and chatgpt, `yandex`, `rfc9309`, `claude`; NA where the limit is NA |
 | `surface` | character | the two API surfaces of `agent_presets_v1()`; NA elsewhere |
 
 **`readers$group_selection`**, one row per reader × recorded token, plus one
@@ -820,10 +828,10 @@ rfc9309 1).
 | `robots_product_token` | character | the recorded token; NA on an `unrecorded` row |
 | `matcher_token` | character | the token whose group is used: `OAI-SearchBot` for ChatGPT-User, the token itself on every other recorded row; NA on an `unrecorded` row, where it is the caller's token |
 | `parent_token` | character | the google parent token; NA elsewhere |
-| `group_selection` | character | 2.4; NA on the rfc9309 row |
-| `group_selection_provenance` | character | 2.4; NA on the rfc9309 row |
-| `group_selection_source` | character | 4.2; NA on the rfc9309 row |
-| `measured` | character | section 7's Date cell, in `agent_preset_behaviors_v1()$measured`'s form (`YYYY-MM-DD` or `YYYY-MM-DD to YYYY-MM-DD`): `2026-11-09` on the 11 google rows, `2026-07-23` on bingbot and adidxbot, `2026-07-17` on Yandex and YandexAdditionalBot, `2026-11-13 to 2026-11-16` on ChatGPT-User, `2026-11-12 to 2026-11-13` on Claude-User, `2026-11-22` on ClaudeBot; NA on every `unrecorded` row and the rfc9309 row |
+| `group_selection` | character | 2.4 |
+| `group_selection_provenance` | character | 2.4 |
+| `group_selection_source` | character | 4.2 |
+| `measured` | character | section 7's Date cell, in `agent_preset_behaviors_v1()$measured`'s form (`YYYY-MM-DD` or `YYYY-MM-DD to YYYY-MM-DD`): `2026-11-09` on the 11 google rows, `2026-07-23` on bingbot and adidxbot, `2026-07-17` on Yandex and YandexAdditionalBot, `2026-11-13 to 2026-11-16` on ChatGPT-User, `2026-11-12 to 2026-11-13` on Claude-User, `2026-11-22` on ClaudeBot; NA on every `unrecorded` row |
 
 **`readers$behaviors`** is `agent_preset_behaviors_v1()` with its `preset`
 column renamed `reader` and its values renamed. Its tiers stay those of the
@@ -890,7 +898,7 @@ and Date the exact `readers$group_selection$measured` value (section 6).
 | yandex × any other token | `exact_else_wildcard` (generic mode) | `project_behavior` | S12 | YandexImages and the other family robots (documented `Yandex` middle tier: N3), YandexBot until ROBO-hegmdbon, bingbot, Googlebot, RandomBot. Refusal row until ROBO-jtsmzesl (N6). |
 | chatgpt × any other token | `exact_else_wildcard` | `application_choice` | S10 | OAI-SearchBot as a caller token; GPTBot; RandomBot. URL steps and cells assumed (N5). |
 | claude × any other token | `exact_else_wildcard` | `application_choice` | S10 | Claude-SearchBot; RandomBot. URL steps and cells assumed (N5). |
-| rfc9309 × any | none: no matcher | NA | NA | `engine_matcher_registry_v1()`, `capability_unavailable` |
+| rfc9309 × any | `exact_else_wildcard` | `application_choice` | S13 | RFC 9309 section 2.2.1; `design/rfc9309-matcher.md` section 5 (ROBO-tcgppljp, 2026-12-04; until then no matcher). |
 
 Two records bear on rows labeled `application_choice` without making them
 recorded tokens, because neither was measured on the reader's surface:

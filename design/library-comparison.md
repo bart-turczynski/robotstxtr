@@ -259,7 +259,7 @@ literal). `py`, `go`, `rs`, `rtx`, `spb` disallow `/a`; `py`, `go`, `rs`,
 `Lib/urllib/robotparser.py` `RuleLine` collapses `$*` into a final `$`.
 
 Documented intent: none found. Verdict: library deviation; RFC 9309 leaves
-an inner `$` unspecified, and the validator flags it
+an inner `$` unspecified (`inner_dollar` in `design/rfc9309-matcher.md`: the rfc9309 matcher reads it as an end assertion, basis `choice`), and the validator flags it
 (`rule_inner_dollar`).
 
 ### 7. A `$` rule also blocks `%24` (`pro`)
@@ -291,7 +291,7 @@ length plus 1", the length of the path text the pattern matched.
 Verdict: library deviation from Google, which counts the octets of the
 pattern. RFC 9309 §2.2.2 ("the match that has the most octets") does not say
 whether the pattern or the matched text is counted, so `py`'s reading is not
-clearly an RFC break.
+clearly an RFC break (`specificity` in `design/rfc9309-matcher.md`, a silent point).
 
 ### 10. Allow on a tie, and a trailing `*`
 
@@ -304,7 +304,7 @@ allow on `/p` and `/px`; `go`, `rtx`, `spb` drop the trailing `*`, tie, and
 disallow. temoto/robotstxt v1.1.2 `parser.go`: "remove trailing "*""; its
 `findRule` keeps the first of two rules of one length.
 
-Verdict: library deviation; RFC 9309 §2.2.2 prefers Allow on a tie.
+Verdict: library deviation; RFC 9309 §2.2.2 prefers Allow when an allow and a disallow rule are "equivalent" (a SHOULD, `tie` in `design/rfc9309-matcher.md`): the identical rules of `tie-disallow-first` are `recommended` allow, while `esc-star-longer-pattern-wins`, whose rules are not identical, is `choice` allow.
 
 ### 11. A group named by a prefix of the token
 
@@ -335,7 +335,7 @@ Documented intent:
   takes a group whose name occurs anywhere in the agent's name token.
 
 Verdict: library deviation. RFC 9309 §2.2.1 matches the product token
-case-insensitively, whole.
+case-insensitively, whole (a fixed point of `design/rfc9309-matcher.md` 4.7).
 
 ### 12. Google cuts a file's `User-agent` value
 
@@ -382,7 +382,10 @@ and re-escapes both sides; robots-parser 3.0.1 `Robots.js`
 Verdict: library deviation. RFC 9309 §2.2.2 decodes an unreserved escape
 such as `%7E` and keeps a reserved one such as `%2F`. Every library in the
 table above that decodes `%7E` follows the RFC there; `py`, `rtx` and `spb`
-break it on `%2F`.
+break it on `%2F`. The MUST is stated for the URI; whether a rule's `%7E`
+is decoded too is silent (`rule_decoding` in `design/rfc9309-matcher.md`),
+so `esc-pct7e-rule-tilde-url` is `choice` disallow, while the `%2F` cases
+are `required`.
 `design/edge-case-catalog.md` records the Google side, and the validator
 warns on such a rule with `rule_escaped_unreserved` (ROBO-gaczsrgj).
 
@@ -426,7 +429,7 @@ Fixture `cr-only`: `User-agent: *` CR `Disallow: /x` CR, path `/x`; catalog
 as if a CR alone did not end a line and the rules ran into one line; on
 the LF-terminated lines of `blank-mixed-endings` they agree.
 This is the allow-leaning class with no path feature. Documented intent:
-none found. Verdict: library deviation; RFC 9309 §2.2 counts a CR as a
+none found. Verdict: library deviation; RFC 9309 §2.2 (a fixed point of `design/rfc9309-matcher.md` 4.7) counts a CR as a
 line end.
 
 ### 19. A rule before the first `User-agent`
@@ -538,7 +541,9 @@ the runner, which drops NUL bytes. robotstxtr disallowed
 `enc-utf16le-no-bom` for the same reason when the comparison ran; its
 Google backend now ends each line at its first NUL, as the reference does,
 and allows (ROBO-pvqrfvol, Result). Documented intent: none found. Verdict: library deviation (`jv`); runner adaptation (`rtx`,
-`spb`). RFC 9309 §2.3 requires UTF-8.
+`spb`). RFC 9309 §2.3 requires UTF-8; how a body that is not UTF-8 is read
+is a MAY (`encoding` in `design/rfc9309-matcher.md`), so the UTF-16 rows
+are `choice` allow.
 
 ### 25. A Latin-1 byte in a rule
 

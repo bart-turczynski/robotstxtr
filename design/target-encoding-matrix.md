@@ -646,8 +646,12 @@ default as it is until ROBO-oxfpgdrx reports.
   Superseded (owner, 2026-12-02): URL handling lives in robotstxtr, not in the sibling parser
   libraries, which compare the URL as written; see
   [ADR 0003](adr/0003-url-readings-and-step-layer.md), section 4.
-- **rfc9309 backend:** `capability_unavailable`; no proposal. No engine here follows RFC 9309
-  §2.2.2 on unreserved escapes (t2 to t4).
+- **rfc9309 backend:** no proposal needed. Since ROBO-tcgppljp (2026-12-04) its matcher
+  canonicalizes both the target and every rule inside the adapter, under every
+  `url_normalization` mode: non-ASCII octets encoded, unreserved escapes decoded (RFC 9309
+  §2.2.2's two MUSTs), hex case ignored ([rfc9309-matcher.md](rfc9309-matcher.md) section 3.2).
+  It is the one backend here that follows §2.2.2 on unreserved escapes (t2 to t4); the vendored
+  engines do not.
 - **Optional: client families in `disagreement_clients`.** When the `"rfc3986"` and `"whatwg"`
   forms differ only in how raw bytes are escaped, name the surveyed families (curl and libcurl:
   lower-case escapes; wget, Go, Java, Node, Chrome: upper case), as ADR 0002 §7 does for dot

@@ -668,12 +668,13 @@ not proof of the implementation.
 | `matcher_backend` | availability | token_policy |
 |---|---|---|
 | `google` | **available** — vendored `robotstxt-cpp` (Google's production parser; intentionally non-strict-RFC, `src/robots.h:23-25`; PRD forbids RFC-correcting it, `design/PRD.md:75-76,202`). | `arbitrary_valid` — accepts any valid Google robots product token for group selection; the result is Google parsing/matching semantics for that token. Under the `google` ruleset, the tokens in `crawler_tokens` also select their group as Google documents for those crawlers (§5a Decision; a crawler-aware layer, read from Google's documentation); for any other token or ruleset the result is not a prediction of the named crawler. |
-| `rfc9309` | **capability_unavailable** — no strict-RFC matcher built; `google/robotstxt` is NOT an RFC reference impl and cannot back it. | `rfc9309` — RFC 9309 behavior only, and only under this backend. |
+| `rfc9309` | **available** — since schema revision `2026-12-04.1` (ROBO-tcgppljp): robotstxtr's own R matcher, specified in `design/rfc9309-matcher.md`; `google/robotstxt` is NOT an RFC reference impl and does not back it. It decides every row that reaches matching under one reading `p` of RFC 9309 and reports `rfc9309_basis` (`required`, `recommended`, `choice`), with the register of variant points published as `matcher_capability$rfc9309$variant_points`. | `rfc9309` — RFC 9309 behavior only, and only under this backend. |
 | `yandex` | **available** — as of schema revision `2026-07-18.2`; vendored, SHA-pinned `robotstxtyandex` payload bounded to profile `yandex-0.1.0` (crawlers `Yandex` + `YandexAdditionalBot`). Independent, unofficial compatibility profile; no production-crawler parity claim. Yandex Allow/Disallow **precedence is equivalent to longest-match**, so the distinct matcher is justified by group-selection/parsing/Clean-param, not precedence. | `bounded_profiles` — bounded to supported Yandex vendor profiles (`yandex-0.1.0`) only; never generalized to arbitrary tokens or backed by Google matching. |
 | `bing` | **available** — since the atomic v2 activation (ROBO-qetsyvwv, `robots_engine_contract_v2()`); vendored, SHA-pinned `robotstxtbing` payload bounded to profiles `bingbot-2026-07-23.1` and `adidxbot-2026-07-23.1` (product tokens `bingbot` + `adidxbot`). Independent, unofficial compatibility profile, not affiliated with Microsoft; no production-crawler parity claim. | `bounded_profiles` — bounded to supported Bing vendor profiles only; never generalized to arbitrary tokens or backed by Google matching. |
 
-Requesting matching/group-selection for an unavailable backend → `matcher_status =
-capability_unavailable`; the §4 policy result still resolves independently (ADR-009 §2/§4).
+Every backend is available since schema revision `2026-12-04.1`. A backend the registry marks
+unavailable would give `matcher_status = capability_unavailable` for matching/group-selection
+requests; the §4 policy result still resolves independently (ADR-009 §2/§4).
 This token/semantics boundary is published as data on
 `robots_engine_contract_v1()$matcher_capability` (keyed per backend with
 `token_policy`, `matcher_semantics`, and a `note`).
@@ -702,7 +703,9 @@ These byte-level limits affect the current policy/matcher decision (not future-v
   - `allowed_by_robots_text()`: no window; the whole supplied body, as Google's open-source engine
     reads a body it is handed.
 - `rfc9309`: **≥500 KiB minimum parse capacity** — a floor, NOT a maximum or truncation mandate
-  `[documented]`.
+  `[documented]`. The rfc9309 matcher's reading `p` reads exactly that floor, 512,000 bytes, and
+  drops a line its limit cuts (`design/rfc9309-matcher.md` `parse_limit`); a body past it is
+  decided under `p` with basis `choice` (ROBO-tcgppljp).
 - `yandex`: three readings, each with its tier (ROBO-wjgpdpcv, owner decision 2026-11-28).
   - Documented: a **500 KB** file, the unit not stated `[documentation_gap]`; a file exceeding it
     fails the requirements → open fallback (allow_all) `[documented]` (Y1).
@@ -763,9 +766,13 @@ These byte-level limits affect the current policy/matcher decision (not future-v
   and `stored_bytes ≥ 512000` →
   the §4 cell of its uncut form, `use_rules` (`http_200_use_rules`, or `http_2xx_use_rules` for a non-200
   2xx) `[documented]` (the cut holds the whole window; ROBO-ptibdnvy), matched on the complete lines of
-  its first 512,000 bytes with `matcher_body_truncated = TRUE`; under sitemapr ADR-011 §2. `yandex` and
-  `google` below that size, `google` with any other matcher backend (the reading is the google
-  matcher's), `rfc9309`, `assumed_rfc9309`, `bing` → `policy_status = not_evaluated`
+  its first 512,000 bytes with `matcher_body_truncated = TRUE`; under sitemapr ADR-011 §2. `rfc9309`
+  with the `rfc9309` matcher backend and `stored_bytes ≥ 512000` reads the same way: the cut holds
+  the matcher's whole 512,000-byte window, and the row's `rfc9309_basis` is `choice`, with
+  `parse_limit` among its points, since the bytes past the cut are unknown (ROBO-tcgppljp,
+  `design/rfc9309-matcher.md` D30). `yandex`, `google` and `rfc9309` below that size, `google` or
+  `rfc9309` with any other matcher backend (the reading is that matcher's),
+  `assumed_rfc9309`, `bing` → `policy_status = not_evaluated`
   (`incomplete_evidence`; a smaller `yandex` cut cannot tell a file of at most 512,000 bytes, which
   reads its rules, from a larger one), except under `reader = "claude"`, where a 2xx cut that stored more
   than 500,000 bytes, or 500,000 at the ceiling, is `disallow_all` (the `claude` reader bullet above).

@@ -259,7 +259,10 @@ row. It is the caller's token as given when a group names it, the parent
 token as `crawler_tokens` spells it when the parent's group decided, `"*"`
 when no specific group was seen (the `*` rules, if any), and `NA` for an
 `exact_only` crawler with no group of its own, for every row of another
-backend and for every row no matcher decided. A Google row under another
+backend and for every row no matcher decided. Since schema revision
+`2026-12-04.1` an `rfc9309`-backend row carries it too: the caller's token
+when its groups decide, `"*"` when the `*` groups do, `NA` when none applies
+(`design/rfc9309-matcher.md` section 5). A Google row under another
 ruleset carries its own token or `"*"`, since no parent is consulted there.
 Under the `chatgpt` or `claude` reader ("Readers" below) a recorded token's
 group is its `matcher_token` as `readers$group_selection` spells it, not the
@@ -395,8 +398,10 @@ Under `"rfc3986"` the google, bing and yandex backends read the same
 rebuilt URL: `/latam/../account/x` is matched as `/account/x`,
 `/latam/%2e%2e/account/x` as given, and `https://u;v@example.com/x` as
 `https://example.com/x`, which Google no longer reads from its `;`
-(`GetPathParamsQuery()`). The rfc9309 backend is `capability_unavailable`
-whatever the mode. `robots_evaluate_url_v1()` fetches `/robots.txt` from the
+(`GetPathParamsQuery()`). The rfc9309 backend was `capability_unavailable`
+whatever the mode until schema revision `2026-12-04.1`; its matcher now reads
+`matcher_url` like any adapter and canonicalizes it for comparison inside the
+adapter (`design/rfc9309-matcher.md` section 3). `robots_evaluate_url_v1()` fetches `/robots.txt` from the
 input URL's origin in every mode. Schema revision `2026-11-21.1` (both
 facades) adds the argument and the first two columns, and `2026-11-21.2`
 the `"whatwg"` mode, `url_normalizations` and the flag columns; no policy
@@ -484,7 +489,10 @@ after `group_token`: `reader` (`NA` without one), `group_selection`,
 They describe the mode the (reader or backend, token) pair is assigned,
 also on a row whose cell never reaches the matcher; `group_token` stays the
 group that decided. The selection columns and `group_note` are `NA` on an
-input-invalid row and on every `rfc9309` row, which has no matcher.
+input-invalid row. Until schema revision `2026-12-04.1` they were `NA` on
+every `rfc9309` row too; since then a valid `rfc9309`-backend row is
+`exact_else_wildcard` / `application_choice` /
+`design/rfc9309-matcher.md#group-selection` (ROBO-tcgppljp).
 
 | Reader or backend | Token | `group_selection` | `group_selection_provenance` |
 | --- | --- | --- | --- |
@@ -759,8 +767,16 @@ and the publication; no policy revision moves. Schema revision
 `claude` `body_limit` behavior becomes `modeled`, still `observed`; no
 policy revision moves, since the google ruleset's own cells are unchanged.
 
-RFC 9309 matcher requests return `matcher_status = "capability_unavailable"`
-(reason `matcher_capability_unavailable`; the rfc9309 revision is
+RFC 9309 matcher requests are evaluated since schema revision `2026-12-04.1`
+(ROBO-tcgppljp, `design/rfc9309-matcher.md`): the matcher decides every row
+that reaches matching, `allow` or `disallow`, and `results` gains
+`rfc9309_basis` (`required`, `recommended`, `choice`) and
+`rfc9309_basis_points` after `group_note`, `NA` on every row it did not
+decide. `required` means the answer is invariant over the published reading
+model (`matcher_capability$rfc9309$variant_points`), not a proof that every
+conforming implementation gives it. Before that revision they returned
+`matcher_status = "capability_unavailable"` (reason
+`matcher_capability_unavailable`; the rfc9309 revision was
 `capability-unavailable-v1`). Bing matcher
 requests are available, bounded to its supported vendor profiles
 (`bounded_profiles`). The RFC 9309 and Bing policy tables still resolve
@@ -1201,7 +1217,7 @@ carrying `matcher_status`, `url_decision`, `reason`, `matched_line`,
 `matcher_body_truncated`, `error_stage`, `error_class`, `error_message` and
 the list column `matched_rule_value_raw` (`matcher_decision_columns_v1()`).
 Extra columns (`native_*`) and attributes (`n_parse_calls`) are allowed and
-ignored, save `group_token`, which the evaluator copies into the results
+ignored, save `group_token`, `rfc9309_basis` and `rfc9309_basis_points`, which the evaluator copies into the results
 (`NA` where the frame has none). An adapter may also take an optional
 fourth argument, `crawler_profiles`: a data frame with one row per input
 row, `parent_token` (`NA` for none) and `ignore_global`. The evaluator
@@ -1312,8 +1328,10 @@ token vector. The `exact_only` pattern is vendor-neutral: the Yandex
 
 A backend whose `token_policy` is `arbitrary_valid` (`google`) or `rfc9309`
 publishes none of the three fields — its accepted set is not closed, so there
-is nothing to enumerate. `rfc9309` is both `capability_unavailable` and
-unbounded; it publishes no profile table for the second reason, not the first.
+is nothing to enumerate. `rfc9309` is unbounded, so it publishes no profile
+table (until schema revision `2026-12-04.1` it was `capability_unavailable`
+too). It alone publishes `variant_points`, the register of its matcher's
+variant points (id, clause, keyword, readings, the readings in R, `p`).
 
 Its set is not closed, but it has a grammar. Since schema revision
 `2026-11-22.1` (ROBO-mtmkpwuf) both backends publish
@@ -1337,7 +1355,9 @@ decision. `robots_evaluate_url_v1()` screens before the fetch, so the row
 makes no request and an origin that would answer 404 does not turn it into
 `allow_all`; a valid row on the same origin is fetched as before. An
 `rfc9309`-backend row so refused moves from `capability_unavailable` to
-`input_invalid`. The reason is Google's matcher: it cuts each file
+`input_invalid` (a historical statement: since schema revision `2026-12-04.1`
+a valid `rfc9309`-backend row is `evaluated`, so the refusal now moves it from
+a decision to `input_invalid`). The reason is Google's matcher: it cuts each file
 `User-agent` value at its first character outside `[A-Za-z_-]`
 (`ExtractUserAgent`) and compares the cut value with the caller's token as
 given, so such a token (`Googlebot/2.1`, a full HTTP `User-Agent` string, a

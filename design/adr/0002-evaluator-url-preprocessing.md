@@ -128,8 +128,11 @@ the v1 result's.
   `url_normalization = "none"`.
 - The rule paths in the robots.txt are not normalized. A rule written with dot segments matches
   only a URL that keeps them, which `"rfc3986"` never hands over.
-- The symmetry check runs on google, bing and yandex (`/a/../b`, `/a/./b`, `%2e` kept, `u;v@host`);
-  the rfc9309 backend is `capability_unavailable` in every mode.
+- The symmetry check runs on google, bing and yandex (`/a/../b`, `/a/./b`, `%2e` kept, `u;v@host`),
+  and on rfc9309 since its matcher landed (ROBO-tcgppljp, 2026-12-04); until then the rfc9309
+  backend was `capability_unavailable` in every mode. Its matcher canonicalizes the target and the
+  rules for comparison inside the adapter (`design/rfc9309-matcher.md` section 3.2), which is not
+  URL normalization in this ADR's sense: `matcher_url` still shows the pre-stage's output.
 - `robots_evaluate_url_v1()` builds the `/robots.txt` origin from the input URL, so the mode never
   changes what is fetched.
 

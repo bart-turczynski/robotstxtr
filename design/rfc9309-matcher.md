@@ -1,7 +1,8 @@
 # The RFC 9309 matcher and its decision basis (ROBO-tcgppljp)
 
 Status: specification, 2026-11-29, for the maintainer's review, revised the same day after two
-reviews. No code implements it yet. One later code unit builds from it (section 9). Code claims
+reviews. Implemented 2026-12-04 by U-match (ROBO-tcgppljp, `R/match-rfc9309-v1.R`, schema
+revision `2026-12-04.1`), the code unit of section 9; its amendments are dated in 8.4. Code claims
 were checked against origin/main 1ec2c57. RFC 9309, RFC 3986, RFC 3629 and RFC 5234 are quoted
 from the RFC Editor's plain-text copies. Each quote joins the text's wrapped lines with one space,
 and a word the text file splits at a hyphen (`user-` / `agent`) is joined back. A quote from a
@@ -1119,6 +1120,33 @@ moved `enc-bom-start` `/a` from `recommended` back to `choice`, once `keep` join
 reserved-octet change (`reserved_class`) moves no manifest row: `esc-query-wildcard` and both
 `%2F` cases come out the same under all three readings. Its wider trigger fires on no further
 row: no manifest target path holds a raw reserved octet other than `/` and `$`.
+
+**Amendment (2026-12-04, U-match).** The code computed the manifest with 2.4's closure; the
+derivation is in `tests/testthat/fixtures/edge-cases/manifest.csv` and pinned by
+`tests/testthat/test-rfc9309-matcher-tcgppljp.R`. It agrees with the table above on every row
+but one, and the manifest has two rows the table does not list:
+
+- `grp-rule-before-user-agent` `/y` is `recommended`, not `required` (decision `disallow`
+  unchanged; points `pre_group_rule`, `wildcard_groups`). Under `pre_group_rule = global` the
+  rule before the first `User-agent` line forms a `*` group of its own, and under
+  `wildcard_groups = first` that group alone applies, so `/y` is allowed. `global` is in `R`
+  and `first` is not, so the answer holds over `R` and not over `C`. The hand evaluation missed
+  the combination. Reported, not adjusted.
+- `grp-browser-user-agent` (added to the manifest after this table was written), FooBot is not
+  its token: `/x` for `Mozilla` is `allow`, `choice` (`ua_value`, `pre_group_rule`), and `/x`
+  for `Googlebot` is `allow`, `recommended` (`ua_value`, `pre_group_rule`). Both were derived
+  by the enumerator, not by hand.
+
+The totals over the manifest's 109 rows are 77 `required`, 6 `recommended`, 25 `choice` and 1
+refused as input. No old `allow` or `disallow` changed its decision under `p`.
+
+**Pending ROBO-yzkpvkfg (2026-12-04).** Figure 6 (3.2: a raw `*` or `$` in the target compares
+as `%2A` or `%24`) and the lone `%` (`other_ascii`'s `p` writes it as `%25`) are built as this
+spec states, each in one helper of `R/match-rfc9309-v1.R` (`rfc9309_figure6_form_v1()`,
+`rfc9309_lone_percent_form_v1()`), and their pins carry "pending ROBO-yzkpvkfg". No backend
+reads either way ([reserved-escapes.md](reserved-escapes.md)); if that issue changes the
+reading, the change is those two helpers and their pins. `esc-dollar-then-star`'s `choice`
+basis is pinned as predicted, with the same cross-reference.
 
 ## 9. Units and the order of work
 
