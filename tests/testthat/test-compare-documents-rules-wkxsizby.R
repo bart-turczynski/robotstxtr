@@ -41,7 +41,8 @@ rl_under <- function(table, reader = "google") {
 }
 
 # Bing and Yandex: a placeholder row per view in `rules` and `other_lines`,
-# never Google's rows, no change row, and pairs `partial` with no count.
+# never Google's rows, no change row, no rule count, and pairs `partial`
+# (the decisions level compared something) or `not_compared` (nothing did).
 rl_expect_siblings_held <- function(x) {
   for (reader in c("bing", "yandex")) {
     for (name in c("rules", "other_lines")) {
@@ -750,7 +751,7 @@ test_that("the rules and decisions levels agree on returning", {
 
 # --- Review round 1: pair_readers status (F2) ---------------------------------
 
-test_that("pair status is partial only where a side waits", {
+test_that("a pair is compared where one level compared, else not_compared", {
   docs <- rl_docs("User-agent: *\nDisallow: /a\n",
                   "User-agent: *\nDisallow: /b\n")
   # No probe: the decisions level compared nothing, the rules level did.
@@ -997,8 +998,8 @@ test_that("(a) a component under the cap keeps all; the other is cut", {
   expect_identical(attr(given, "dropped"), c(0L, 4L))
   expect_false("/a" %in% given$url[given$origin == "derived"])
   # No cut, no drop; no derivation, no drop in either component.
-  expect_identical(attr(rl_cmp(rl_two_sets(c("/a", "/b"), c("/y", "/z")))$probes,
-                        "dropped"), c(0L, 0L))
+  cut_none <- rl_cmp(rl_two_sets(c("/a", "/b"), c("/y", "/z")))$probes
+  expect_identical(attr(cut_none, "dropped"), c(0L, 0L))
   none <- rl_cmp(rl_two_sets(c("/a", "/b"), c("/y", "/z")),
                  derive_probes = FALSE)$probes
   expect_identical(attr(none, "dropped"), c(0L, 0L))
@@ -1051,28 +1052,60 @@ test_that("(a) two sets of the same bytes share cells, not probes", {
   expect_identical(pr$n_decision_changes[[1L]], sum(dch$pair_id == "pair_1"))
 })
 
-test_that("(a) a version outside a derived probe's component is unknown", {
-  # Explicit pairs leave d2 in no pair: the probes d3's component derives
-  # are not evaluated on d2's bytes, so the decision walk cannot tell what
-  # d2 decided there and a return through it is uncertain. d1 shares d3's
-  # bytes, so its cells are known. A caller probe is evaluated everywhere.
-  docs <- rl_docs(rl_rule("/x"), rl_rule("/y"), rl_rule("/x"),
-                  "User-agent: b\nDisallow: /y\n")
+# Set s: d1 (/x, with a comment), d2 (/y), d3 (/x); d4 in another set. The
+# one explicit pair, d4 -> d3, leaves d1 and d2 in no pair.
+rl_peer_docs <- function() {
+  docs <- rl_docs(paste0(rl_rule("/x"), "# one\n"), rl_rule("/y"),
+                  rl_rule("/x"), "User-agent: b\nDisallow: /y\n")
   docs$comparison_set <- c("s", "s", "s", "other")
-  pairs <- data.frame(from_document_id = "d4", to_document_id = "d3",
-                      stringsAsFactors = FALSE)
-  x <- rl_cmp(docs, readers = "google", tokens = "ExampleBot",
-              urls = "/x", pairs = pairs)
-  p <- x$probes
+  docs
+}
+
+rl_peer_cmp <- function(docs, pairs) {
+  pairs <- data.frame(from_document_id = pairs[[1L]],
+                      to_document_id = pairs[[2L]], stringsAsFactors = FALSE)
+  rl_cmp(docs, readers = "google", tokens = "ExampleBot", pairs = pairs)
+}
+
+test_that("(a) the decision walk reads versions in no pair from their bytes", {
+  # d1 and d2 are in no pair, yet they are versions of d3's set and scope:
+  # the probes d3's component derives are evaluated on their keys for the
+  # walk, so d3 returns to d1's decisions.
+  x <- rl_peer_cmp(rl_peer_docs(), list("d4", "d3"))
   dch <- x$decision_changes
-  given <- dch$probe_id %in% p$probe_id[p$origin == "given"]
-  expect_identical(dch$returning[given], "TRUE")
-  expect_gt(sum(!given), 0L)
-  expect_true(all(dch$returning[!given] == "uncertain"))
-  expect_false("d2" %in% x$document_cells$document_id[
-    x$document_cells$probe_id %in% p$probe_id[p$origin == "derived"]
-  ])
+  expect_identical(dch$returning, rep("TRUE", 6L))
+  # Those cells feed the walk only: no row of `cells` or `document_cells`
+  # for a document in no pair under a derived probe.
+  expect_false(any(c("d1", "d2") %in% x$document_cells$document_id))
+  label <- x$documents$body_label
+  expect_false(any(label[1:2] %in% x$cells$body_label))
+  expect_identical(nrow(x$cells), nrow(x$document_cells))
+})
+
+test_that("(a) a version in no pair is known where it shares bytes", {
+  # d1 shares d3's bytes, so it has d3's cells; d2, in no pair, is still a
+  # stored version of known bytes, never "uncertain" for want of a cell.
+  docs <- rl_peer_docs()
+  docs$body[[1L]] <- docs$body[[3L]]
+  x <- rl_peer_cmp(docs, list("d4", "d3"))
+  expect_identical(x$decision_changes$returning, rep("TRUE", 6L))
   expect_identical(x$documents$body_returning[[3L]], "TRUE")
+})
+
+test_that("(a) the walk reuses a URL another component of the set derives", {
+  # One set: d1 (/a), d2 (/b), each with a comment, then d3 (/b), d4 (/a);
+  # pairs (d1, d2) and (d3, d4), two components deriving the same URLs
+  # under their own probe ids. d4 returns to d1's decisions.
+  docs <- rl_docs(paste0(rl_rule("/a"), "# c\n"),
+                  paste0(rl_rule("/b"), "# c\n"), rl_rule("/b"), rl_rule("/a"))
+  x <- rl_peer_cmp(docs, list(c("d1", "d3"), c("d2", "d4")))
+  dch <- x$decision_changes
+  expect_identical(dch$returning[dch$pair_id == "pair_2"], rep("TRUE", 12L))
+  expect_identical(dch$returning[dch$pair_id == "pair_1"], rep("FALSE", 12L))
+  # Each pair still compares only its own component's probes.
+  p <- x$probes
+  comp <- p$component[match(dch$probe_id, p$probe_id)]
+  expect_identical(comp, rep(1:2, each = 12L))
 })
 
 # --- MR 4b decision (c): an ok 2xx fetch that stored no body ------------------

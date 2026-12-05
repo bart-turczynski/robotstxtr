@@ -1979,31 +1979,106 @@ cd_cell_columns <- c(
   "rfc9309_basis", "rfc9309_basis_points"
 )
 
-# One reader's cells: one evaluate_rows_v1() batch over every evaluation
-# key, token and probe (spec section 9: never a loop of
-# robots_evaluate_text_v1()), a derived probe only on the keys of its
-# component (`key_component`, "<key>\r<component>"). Returns the cells and
-# their keys.
-cd_reader_cells <- function(reader, evidence, key_table, tokens, probes,
-                            eval_urls, url_normalization, views,
-                            key_component) {
-  n_tokens <- length(tokens)
-  n_probes <- nrow(probes)
-  key <- rep(evidence$source_id, each = n_tokens * n_probes)
-  token <- rep(rep(tokens, each = n_probes), nrow(evidence))
-  probe <- rep(seq_len(n_probes), nrow(evidence) * n_tokens)
-  component <- probes$component[probe]
-  use <- is.na(component) |
-    paste(key, component, sep = "\r") %in% key_component
-  key <- key[use]
-  token <- token[use]
-  probe <- probe[use]
+# Each (entity, probe applying to it): every caller probe, then the probes
+# derived for the entity's component `comp` (none where it is NA), in the
+# probes table's order; entity-major. Built from each component's own probe
+# list, never from the cross product of every entity and every probe, so
+# its size is the number of rows it returns. Returns `entity` and `probe`,
+# row indices into `comp` and `probes`.
+cd_probe_index <- function(comp, probes) {
+  pc <- probes$component
+  given <- which(is.na(pc))
+  derived <- which(!is.na(pc))
+  n_comp <- max(c(0L, comp, pc), na.rm = TRUE)
+  per <- split(derived, factor(pc[derived], levels = seq_len(n_comp)))
+  per <- c(list(given), lapply(unname(per), function(p) c(given, p)))
+  picked <- per[ifelse(is.na(comp), 1L, comp + 1L)]
+  list(entity = rep(seq_along(comp), lengths(picked)),
+       probe = as.integer(unlist(picked, use.names = FALSE)))
+}
+
+# What the decisions level evaluates, per reader the same (spec section 6).
+# Each evaluation key gets every caller probe; the key of a paired document
+# gets the probes derived for its component; and the key of each walk peer
+# of a component (a document in the same set and scope as any of the
+# component's documents) gets that component's derived probes too, for
+# the decision walk only (cd_decision_returning()). A set and scope whose
+# order is missing or tied has no walk, so its documents are no peers.
+# Evaluation runs once per (key, token, probe URL), so a URL two components
+# of one set derive is evaluated once. Returns `key`, `token` and `url`,
+# the evaluated rows, and `out_key`, `out_token`, `out_probe` and `out_at`
+# (the evaluated row each gives), the rows of `cells`: a key's caller
+# probes and its own components' derived probes, never a peer's, in
+# evidence key, token, then probe order.
+cd_eval_plan <- function(docs, rows, keys, plan, evidence, tokens, probes,
+                         eval_urls) {
+  keyed <- which(!is.na(keys$key))
+  comp <- plan$component
+  own_key <- keys$key[keyed]
+  # Every keyed document once with no component (caller probes), and once
+  # under its own component when it is paired.
+  paired <- keyed[!is.na(comp[keyed])]
+  out_key <- c(own_key, keys$key[paired])
+  out_comp <- c(rep(NA_integer_, length(own_key)), comp[paired])
+  # Walk peers: keyed documents of an orderable set and scope that holds a
+  # document of the component.
+  group <- cd_groups(docs, rows)
+  ord <- cd_column(docs, "order", NA_real_)
+  bad <- unique(group[duplicated(paste(group, ord)) | is.na(ord)])
+  bad <- bad[tabulate(group)[bad] > 1L]
+  in_comp <- which(!is.na(comp) & !group %in% bad)
+  gc <- unique(data.frame(group = group[in_comp], comp = comp[in_comp]))
+  by_group <- split(gc$comp, factor(gc$group,
+                                    levels = seq_len(max(c(0L, group)))))
+  peer_comp <- by_group[group[keyed]]
+  peer_key <- rep(own_key, lengths(peer_comp))
+  peer_comp <- as.integer(unlist(peer_comp, use.names = FALSE))
+  expand <- function(k, cmp) {
+    ek <- rep(k, each = length(tokens))
+    et <- rep(tokens, length(k))
+    idx <- cd_probe_index(rep(cmp, each = length(tokens)), probes)
+    list(key = ek[idx$entity], token = et[idx$entity], probe = idx$probe)
+  }
+  out <- expand(out_key, out_comp)
+  out_id <- paste(out$key, out$token, out$probe, sep = "\r")
+  keep <- !duplicated(out_id)
+  o <- order(match(out$key[keep], evidence$source_id),
+             match(out$token[keep], tokens), out$probe[keep])
+  out_key <- out$key[keep][o]
+  out_token <- out$token[keep][o]
+  out_probe <- out$probe[keep][o]
+  peer <- expand(peer_key, peer_comp)
+  key <- c(out_key, peer$key)
+  token <- c(out_token, peer$token)
+  url <- eval_urls[c(out_probe, peer$probe)]
+  ev_id <- paste(key, token, url, sep = "\r")
+  first <- !duplicated(ev_id)
+  out_at <- match(ev_id[seq_along(out_key)], ev_id[first])
+  list(
+    key = key[first], token = token[first], url = url[first],
+    shown = seq_len(sum(first)) %in% out_at,
+    out_key = out_key, out_token = out_token, out_probe = out_probe,
+    out_at = out_at
+  )
+}
+
+# One reader's evaluated rows: one evaluate_rows_v1() batch over the
+# (key, token, URL) rows cd_eval_plan() lists (spec section 9: never a loop
+# of robots_evaluate_text_v1()). The claude refusal warning names only the
+# documents of `shown` rows, those `cells` reports. Returns the cells, with
+# no `probe_id` yet.
+cd_reader_cells <- function(reader, evidence, key_table, key, token, url,
+                            shown, url_normalization, views) {
   n <- length(key)
-  url <- eval_urls[probe]
   ev <- cd_evaluate(reader, url, token, key, evidence, url_normalization)
   res <- ev$res
   if (ev$refused) {
-    cd_warn_claude_refused(res, key, token, evidence, key_table)
+    hit <- !is.na(res$policy_reason) &
+      res$policy_reason == "claude_file_over_500000_bytes"
+    if (any(hit & shown)) {
+      cd_warn_claude_refused(res[shown, , drop = FALSE], key[shown],
+                             token[shown], evidence, key_table)
+    }
   }
   at <- match(key, key_table$key)
   cells <- data.frame(
@@ -2014,7 +2089,7 @@ cd_reader_cells <- function(reader, evidence, key_table, tokens, probes,
     terminal_redirect_reason = key_table$redirect[at],
     reader = rep(reader, n),
     token = token,
-    probe_id = probes$probe_id[probe],
+    probe_id = rep(NA_character_, n),
     stringsAsFactors = FALSE
   )
   for (col in c("url_decision", "reason", "matcher_status", "matched_line",
@@ -2034,7 +2109,7 @@ cd_reader_cells <- function(reader, evidence, key_table, tokens, probes,
     cells$selected_group_lines <- rep(list(cd_group_lines(reader)), n)
   }
   cells$reader_status <- cd_reader_status(res)
-  list(cells = cells[cd_cell_columns], key = key)
+  cells[cd_cell_columns]
 }
 
 # One evaluate_rows_v1() batch of `reader` over (`url`, `token`, `key`), as
@@ -2116,13 +2191,9 @@ cd_scope_origin <- function(scope) {
 # nothing.
 cd_document_cells <- function(docs, rows, keys, probes, component) {
   d <- which(!is.na(keys$key))
-  n_probes <- nrow(probes)
-  doc <- rep(d, each = n_probes)
-  probe <- rep(seq_len(n_probes), length(d))
-  pc <- probes$component[probe]
-  use <- is.na(pc) | (!is.na(component[doc]) & pc == component[doc])
-  doc <- doc[use]
-  probe <- probe[use]
+  idx <- cd_probe_index(component[d], probes)
+  doc <- d[idx$entity]
+  probe <- idx$probe
   url <- probes$url[probe]
   path <- !cd_is_absolute(url)
   no_scope <- rows$scope[doc] == "none"
@@ -2187,24 +2258,33 @@ cd_decisions <- function(docs, rows, intake, labels, plan, readers, tokens,
     paste0("`", x, "`", collapse = ", ")
   }, character(1L), USE.NAMES = FALSE)
   eval_urls <- cd_probe_eval_urls(probes)
-  # Each (evaluation key, component) of a paired document: a derived probe
-  # is evaluated only for the keys of its own component's documents.
-  paired <- !is.na(keys$key) & !is.na(plan$component)
-  key_component <- unique(paste(keys$key, plan$component, sep = "\r")[paired])
+  ep <- cd_eval_plan(docs, rows, keys, plan, evidence, tokens, probes,
+                     eval_urls)
   # With no evidence or no probe each batch is empty and typed alike.
-  parts <- lapply(readers, cd_reader_cells,
-                  evidence = evidence, key_table = key_table,
-                  tokens = tokens, probes = probes, eval_urls = eval_urls,
-                  url_normalization = url_normalization, views = views,
-                  key_component = key_component)
-  cells <- do.call(rbind, lapply(parts, `[[`, "cells"))
+  evaluated <- lapply(readers, cd_reader_cells,
+                      evidence = evidence, key_table = key_table,
+                      key = ep$key, token = ep$token, url = ep$url,
+                      shown = ep$shown,
+                      url_normalization = url_normalization, views = views)
+  # `cells`: per reader, the rows cd_eval_plan() reports, each named by its
+  # probe.
+  cells <- do.call(rbind, lapply(seq_along(readers), function(r) {
+    out <- evaluated[[r]][ep$out_at, , drop = FALSE]
+    out$probe_id <- probes$probe_id[ep$out_probe]
+    out
+  }))
   rownames(cells) <- NULL
-  cell_keys <- unlist(lapply(parts, `[[`, "key"), use.names = FALSE)
-  cell_id <- paste(cell_keys, cells$reader, cells$token, cells$probe_id,
-                   sep = "\r")
+  n_readers <- length(readers)
+  cell_id <- paste(rep(ep$out_key, n_readers), cells$reader, cells$token,
+                   cells$probe_id, sep = "\r")
+  # The decision walk reads every evaluated row, peers included, by probe
+  # URL, so a URL derived in two components of one set is one cell.
+  walk <- do.call(rbind, evaluated)
+  walk_id <- paste(rep(ep$key, n_readers), walk$reader, walk$token,
+                   rep(ep$url, n_readers), sep = "\r")
   changes <- cd_decision_changes(
     docs, rows, intake, plan, keys, cells, cell_id, tokens, probes,
-    readers_table
+    readers_table, walk, walk_id, eval_urls
   )
   list(
     pair_readers = changes$pair_readers,
@@ -2223,7 +2303,8 @@ cd_decisions <- function(docs, rows, intake, labels, plan, readers, tokens,
 # otherwise. A cell is compared only when both sides can supply it; neither
 # side is ever filled from the other.
 cd_decision_changes <- function(docs, rows, intake, plan, keys, cells,
-                                cell_id, tokens, probes, readers_table) {
+                                cell_id, tokens, probes, readers_table,
+                                walk, walk_id, eval_urls) {
   rp <- plan$reader_pairs
   at <- match(rp$pair_id, plan$pairs$pair_id)
   from_doc <- plan$pairs$from[at]
@@ -2244,16 +2325,16 @@ cd_decision_changes <- function(docs, rows, intake, plan, keys, cells,
   n_changes <- ifelse(comparable, 0L, NA_integer_)
 
   # Every (comparable reader pair, token, probe applying to the pair: a
-  # caller probe, or one derived for the pair's component), vectorized.
-  n_tp <- length(tokens) * nrow(probes)
-  k <- rep(which(comparable), each = n_tp)
-  token <- rep(rep(tokens, each = nrow(probes)), sum(comparable))
-  probe <- rep(seq_len(nrow(probes)), length(tokens) * sum(comparable))
-  pc <- probes$component[probe]
-  use <- is.na(pc) | pc == plan$component[from_doc[k]]
-  k <- k[use]
-  token <- token[use]
-  probe_id <- probes$probe_id[probe[use]]
+  # caller probe, or one derived for the pair's component), built per
+  # component (cd_probe_index()).
+  ks <- which(comparable)
+  ek <- rep(ks, each = length(tokens))
+  et <- rep(tokens, length(ks))
+  idx <- cd_probe_index(plan$component[from_doc[ek]], probes)
+  k <- ek[idx$entity]
+  token <- et[idx$entity]
+  probe_id <- probes$probe_id[idx$probe]
+  probe_url <- eval_urls[idx$probe]
   side <- function(doc, reader) {
     match(paste(keys$key[doc[k]], reader[k], token, probe_id, sep = "\r"),
           cell_id)
@@ -2308,8 +2389,8 @@ cd_decision_changes <- function(docs, rows, intake, plan, keys, cells,
     cd_change_vocabulary[found[i, ]]
   })
   out$returning <- cd_decision_returning(
-    docs, rows, intake, keys, cells, cell_id, to_doc[kh],
-    rp$to_reader[kh], token[hit], probe_id[hit]
+    docs, rows, intake, keys, walk, walk_id, to_doc[kh],
+    rp$to_reader[kh], token[hit], probe_url[hit]
   )
   for (col in cd_change_columns) {
     out[[paste0("from_", col)]] <- fc[[col]][hit]
@@ -2319,19 +2400,23 @@ cd_decision_changes <- function(docs, rows, intake, plan, keys, cells,
 }
 
 # `returning` of each change row's `to` side: within the `to` document's set
-# and scope, in `order`, under its reader, token and probe, the walk
+# and scope, in `order`, under its reader, token and probe URL, the walk
 # cd_returning_walk() makes for `body_returning`, over the (decision,
-# reason, deciding line) of each version instead of its body label. A
-# version of unknown bytes (not `ok`) stays in the walk and is never sure;
-# a version that is not `complete` makes a recurrence through it
-# "uncertain". A status cell counts as complete (a 3xx, 4xx, 5xx or other
-# policy outcome) unless its evidence is incomplete (a 2xx that stored no
-# body). NA for a set and scope whose order is missing or
-# tied. One walk per distinct (set and scope, reader, token, probe); the
-# groups, the combinations and the cell lookups are each built once, so no
-# step scans every document or every cell per combination.
-cd_decision_returning <- function(docs, rows, intake, keys, cells, cell_id,
-                                  doc, reader, token, probe_id) {
+# reason, deciding line) of each version instead of its body label. Each
+# version's cell is looked up by (key, reader, token, probe URL) among the
+# evaluated rows `walk` (`walk_id`), which hold every walk peer's cells
+# (cd_eval_plan()), so a stored version is known even where it is in no
+# pair, or in another component. A version of unknown bytes (not `ok`)
+# stays in the walk and is never sure; a version that is not `complete`
+# makes a recurrence through it "uncertain". A status cell counts as
+# complete (a 3xx, 4xx, 5xx or other policy outcome) unless its evidence is
+# incomplete (a 2xx that stored no body). NA for a set and scope whose
+# order is missing or tied. One walk per distinct (set and scope, reader,
+# token, probe URL); the groups, the combinations and the cell lookups are
+# each built once, so no step scans every document or every cell per
+# combination.
+cd_decision_returning <- function(docs, rows, intake, keys, walk, walk_id,
+                                  doc, reader, token, probe_url) {
   out <- rep(NA_character_, length(doc))
   if (length(doc) == 0L) {
     return(out)
@@ -2345,7 +2430,7 @@ cd_decision_returning <- function(docs, rows, intake, keys, cells, cell_id,
   sure_state[status_cell & keys$incomplete] <- "incomplete"
   by_group <- split(seq_along(group), group)
   combos <- split(seq_along(doc),
-                  paste(group[doc], reader, token, probe_id, sep = "\r"))
+                  paste(group[doc], reader, token, probe_url, sep = "\r"))
   # The ordered, walked members of each combination's set and scope; NULL
   # where the order is missing or tied.
   members <- lapply(combos, function(rows_c) {
@@ -2361,17 +2446,19 @@ cd_decision_returning <- function(docs, rows, intake, keys, cells, cell_id,
   lookup <- rep(first, sizes)
   flat <- unlist(members, use.names = FALSE)
   at <- match(paste(keys$key[flat], reader[lookup], token[lookup],
-                    probe_id[lookup], sep = "\r"), cell_id)
-  # A version without cells (not `ok`) has no triple, so it is never sure;
-  # nor has one without a cell for the probe (a document outside the
-  # component a derived probe was evaluated for, only under explicit pairs).
-  triple <- paste(cells$url_decision[at], cells$reason[at],
-                  cells$matched_line[at], sep = "\r")
+                    probe_url[lookup], sep = "\r"), walk_id)
+  # A version without cells (not `ok`) has no triple, so it is never sure.
+  # Every stored version of a walk has its cell (cd_eval_plan()); a missing
+  # one would read as unknown, never as a decision.
+  triple <- paste(walk$url_decision[at], walk$reason[at],
+                  walk$matched_line[at], sep = "\r")
   triple[is.na(keys$key[flat]) | is.na(at)] <- NA_character_
-  triples <- split(triple, rep(seq_along(combos), sizes))
+  # By position, not name: a name lookup scans every combination.
+  triples <- split(triple, factor(rep(seq_along(combos), sizes),
+                                  levels = seq_along(combos)))
   for (j in which(sizes > 0L)) {
     m <- members[[j]]
-    walk <- cd_returning_walk(triples[[as.character(j)]], sure_state[m])
+    walk <- cd_returning_walk(triples[[j]], sure_state[m])
     rows_c <- combos[[j]]
     out[rows_c] <- walk[match(doc[rows_c], m)]
   }
