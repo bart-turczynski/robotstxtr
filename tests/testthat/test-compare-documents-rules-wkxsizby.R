@@ -1108,6 +1108,46 @@ test_that("(a) the walk reuses a URL another component of the set derives", {
   expect_identical(comp, rep(1:2, each = 12L))
 })
 
+test_that("(a) orders apart only past 15 digits are no tie for the walk", {
+  # Exact order values, as the walk itself reads them: these differ in the
+  # sixteenth significant digit, so set s is ordered and d3 returns to d1.
+  docs <- rl_peer_docs()
+  docs$order <- c(1733400000.123456, 1733400000.123457, 1733400000.123458, 1)
+  x <- rl_peer_cmp(docs, list("d4", "d3"))
+  expect_identical(x$decision_changes$returning, rep("TRUE", 6L))
+})
+
+# rl_peer_docs() with d1 over claude's 500,000-byte limit: d1 is in no
+# pair, so no row of `cells` is d1's.
+rl_big_peer_docs <- function() {
+  docs <- rl_peer_docs()
+  docs$body[[1L]] <- c(charToRaw(rl_rule("/x")),
+                       rep(charToRaw(paste0(strrep("#", 99L), "\n")), 6000L))
+  docs
+}
+
+test_that("(a) a refused peer the walk reads warns, one it never reads not", {
+  pairs <- data.frame(from_document_id = "d4", to_document_id = "d3",
+                      stringsAsFactors = FALSE)
+  expect_warning(
+    x <- rl_cmp(rl_big_peer_docs(), readers = c("claude", "google"),
+                tokens = "ClaudeBot", pairs = pairs),
+    "`d1` (600,027 bytes)", fixed = TRUE,
+    class = "robotstxtr_claude_host_refused"
+  )
+  expect_false("d1" %in% x$document_cells$document_id)
+  dch <- x$decision_changes
+  expect_identical(dch$returning[dch$to_reader == "claude"],
+                   rep("FALSE", 6L))
+  # d1 after d3: the walk to d3 stops at d3 and never reads d1.
+  docs <- rl_big_peer_docs()
+  docs$order <- c(3L, 1L, 2L, 1L)
+  expect_no_warning(
+    rl_cmp(docs, readers = c("claude", "google"), tokens = "ClaudeBot",
+           pairs = pairs)
+  )
+})
+
 # --- MR 4b decision (c): an ok 2xx fetch that stored no body ------------------
 
 # A fetch that refused a 200 body over max_bytes: nothing stored.

@@ -2009,88 +2009,58 @@ cd_probe_index <- function(comp, probes) {
        probe = as.integer(unlist(picked, use.names = FALSE)))
 }
 
-# What the decisions level evaluates, per reader the same (spec section 6).
-# Each evaluation key gets every caller probe; the key of a paired document
-# gets the probes derived for its component; and the key of each walk peer
-# of a component (a document in the same set and scope as any of the
-# component's documents) gets that component's derived probes too, for
-# the decision walk only (cd_decision_returning()). A set and scope whose
-# order is missing or tied has no walk, so its documents are no peers.
-# Evaluation runs once per (key, token, probe URL), so a URL two components
-# of one set derive is evaluated once. Returns `key`, `token` and `url`,
-# the evaluated rows, and `out_key`, `out_token`, `out_probe` and `out_at`
-# (the evaluated row each gives), the rows of `cells`: a key's caller
-# probes and its own components' derived probes, never a peer's, in
-# evidence key, token, then probe order.
-cd_eval_plan <- function(docs, rows, keys, plan, evidence, tokens, probes,
-                         eval_urls) {
+# What the decisions level evaluates for `cells`, per reader the same (spec
+# section 6). Each evaluation key gets every caller probe, and the key of a
+# paired document gets the probes derived for its component, expanded once
+# per distinct (key, component). The decision walk's other versions are
+# evaluated later, only where a change row needs them
+# (cd_decision_returning()). Evaluation runs once per (key, token, probe
+# URL). Returns `key`, `token` and `url`, the evaluated rows, and
+# `out_key`, `out_token`, `out_probe` and `out_at` (the evaluated row each
+# gives), the rows of `cells` in evidence key, token, then probe order.
+cd_eval_plan <- function(keys, plan, evidence, tokens, probes, eval_urls) {
   keyed <- which(!is.na(keys$key))
   comp <- plan$component
-  own_key <- keys$key[keyed]
-  # Every keyed document once with no component (caller probes), and once
-  # under its own component when it is paired.
   paired <- keyed[!is.na(comp[keyed])]
-  out_key <- c(own_key, keys$key[paired])
-  out_comp <- c(rep(NA_integer_, length(own_key)), comp[paired])
-  # Walk peers: keyed documents of an orderable set and scope that holds a
-  # document of the component.
-  group <- cd_groups(docs, rows)
-  ord <- cd_column(docs, "order", NA_real_)
-  bad <- unique(group[duplicated(paste(group, ord)) | is.na(ord)])
-  bad <- bad[tabulate(group)[bad] > 1L]
-  in_comp <- which(!is.na(comp) & !group %in% bad)
-  gc <- unique(data.frame(group = group[in_comp], comp = comp[in_comp]))
-  by_group <- split(gc$comp, factor(gc$group,
-                                    levels = seq_len(max(c(0L, group)))))
-  peer_comp <- by_group[group[keyed]]
-  peer_key <- rep(own_key, lengths(peer_comp))
-  peer_comp <- as.integer(unlist(peer_comp, use.names = FALSE))
-  expand <- function(k, cmp) {
-    ek <- rep(k, each = length(tokens))
-    et <- rep(tokens, length(k))
-    idx <- cd_probe_index(rep(cmp, each = length(tokens)), probes)
-    list(key = ek[idx$entity], token = et[idx$entity], probe = idx$probe)
-  }
-  out <- expand(out_key, out_comp)
-  out_id <- paste(out$key, out$token, out$probe, sep = "\r")
-  keep <- !duplicated(out_id)
-  o <- order(match(out$key[keep], evidence$source_id),
-             match(out$token[keep], tokens), out$probe[keep])
-  out_key <- out$key[keep][o]
-  out_token <- out$token[keep][o]
-  out_probe <- out$probe[keep][o]
-  peer <- expand(peer_key, peer_comp)
-  key <- c(out_key, peer$key)
-  token <- c(out_token, peer$token)
-  url <- eval_urls[c(out_probe, peer$probe)]
-  ev_id <- paste(key, token, url, sep = "\r")
+  kc_key <- c(keys$key[keyed], keys$key[paired])
+  kc_comp <- c(rep(NA_integer_, length(keyed)), comp[paired])
+  once <- !duplicated(paste(kc_key, kc_comp, sep = "\r"))
+  kc_key <- kc_key[once]
+  kc_comp <- kc_comp[once]
+  ek <- rep(kc_key, each = length(tokens))
+  et <- rep(tokens, length(kc_key))
+  idx <- cd_probe_index(rep(kc_comp, each = length(tokens)), probes)
+  key <- ek[idx$entity]
+  token <- et[idx$entity]
+  probe <- idx$probe
+  keep <- !duplicated(paste(key, token, probe, sep = "\r"))
+  o <- order(match(key[keep], evidence$source_id), match(token[keep], tokens),
+             probe[keep])
+  out_key <- key[keep][o]
+  out_token <- token[keep][o]
+  out_probe <- probe[keep][o]
+  url <- eval_urls[out_probe]
+  ev_id <- paste(out_key, out_token, url, sep = "\r")
   first <- !duplicated(ev_id)
-  out_at <- match(ev_id[seq_along(out_key)], ev_id[first])
   list(
-    key = key[first], token = token[first], url = url[first],
-    shown = seq_len(sum(first)) %in% out_at,
+    key = out_key[first], token = out_token[first], url = url[first],
     out_key = out_key, out_token = out_token, out_probe = out_probe,
-    out_at = out_at
+    out_at = match(ev_id, ev_id[first])
   )
 }
 
 # One reader's evaluated rows: one evaluate_rows_v1() batch over the
 # (key, token, URL) rows cd_eval_plan() lists (spec section 9: never a loop
-# of robots_evaluate_text_v1()). The claude refusal warning names only the
-# documents of `shown` rows, those `cells` reports. Returns the cells, with
-# no `probe_id` yet.
+# of robots_evaluate_text_v1()), each a row of `cells`, so the claude
+# refusal warning names their documents. Returns the `cells`, with no
+# `probe_id` yet, and `refused`, whether each row read the refusal.
 cd_reader_cells <- function(reader, evidence, key_table, key, token, url,
-                            shown, url_normalization, views) {
+                            url_normalization, views) {
   n <- length(key)
   ev <- cd_evaluate(reader, url, token, key, evidence, url_normalization)
   res <- ev$res
-  if (ev$refused) {
-    hit <- !is.na(res$policy_reason) &
-      res$policy_reason == "claude_file_over_500000_bytes"
-    if (any(hit & shown)) {
-      cd_warn_claude_refused(res[shown, , drop = FALSE], key[shown],
-                             token[shown], evidence, key_table)
-    }
+  if (any(ev$hit)) {
+    cd_warn_claude_refused(res, key, token, evidence, key_table)
   }
   at <- match(key, key_table$key)
   cells <- data.frame(
@@ -2121,15 +2091,16 @@ cd_reader_cells <- function(reader, evidence, key_table, key, token, url,
     cells$selected_group_lines <- rep(list(cd_group_lines(reader)), n)
   }
   cells$reader_status <- cd_reader_status(res)
-  cells[cd_cell_columns]
+  list(cells = cells[cd_cell_columns], refused = ev$hit)
 }
 
 # One evaluate_rows_v1() batch of `reader` over (`url`, `token`, `key`), as
 # the cells and the reader views (cd_view_outcomes()) both read it, so the
 # two levels decide each evaluation key through the same call. Returns the
-# result `res` and `refused`, whether the engine warned that claude refused
+# result `res`, `refused`, whether the engine warned that claude refused
 # a host (muffled: the engine names its internal source ids, so the caller
-# says the documents instead).
+# says the documents instead), and `hit`, whether each row read that
+# refusal.
 cd_evaluate <- function(reader, url, token, key, evidence, url_normalization) {
   table <- engine_reader_table_v1()
   row <- table[table$reader == reader, , drop = FALSE]
@@ -2154,7 +2125,10 @@ cd_evaluate <- function(reader, url, token, key, evidence, url_normalization) {
       invokeRestart("muffleWarning")
     }
   )
-  list(res = res, refused = isTRUE(refused$seen))
+  refused <- isTRUE(refused$seen)
+  hit <- refused & !is.na(res$policy_reason) &
+    res$policy_reason == "claude_file_over_500000_bytes"
+  list(res = res, refused = refused, hit = hit)
 }
 
 # The engine's `robotstxtr_claude_host_refused` warning, naming the
@@ -2270,18 +2244,16 @@ cd_decisions <- function(docs, rows, intake, labels, plan, readers, tokens,
     paste0("`", x, "`", collapse = ", ")
   }, character(1L), USE.NAMES = FALSE)
   eval_urls <- cd_probe_eval_urls(probes)
-  ep <- cd_eval_plan(docs, rows, keys, plan, evidence, tokens, probes,
-                     eval_urls)
+  ep <- cd_eval_plan(keys, plan, evidence, tokens, probes, eval_urls)
   # With no evidence or no probe each batch is empty and typed alike.
   evaluated <- lapply(readers, cd_reader_cells,
                       evidence = evidence, key_table = key_table,
                       key = ep$key, token = ep$token, url = ep$url,
-                      shown = ep$shown,
                       url_normalization = url_normalization, views = views)
   # `cells`: per reader, the rows cd_eval_plan() reports, each named by its
   # probe.
   cells <- do.call(rbind, lapply(seq_along(readers), function(r) {
-    out <- evaluated[[r]][ep$out_at, , drop = FALSE]
+    out <- evaluated[[r]]$cells[ep$out_at, , drop = FALSE]
     out$probe_id <- probes$probe_id[ep$out_probe]
     out
   }))
@@ -2289,15 +2261,14 @@ cd_decisions <- function(docs, rows, intake, labels, plan, readers, tokens,
   n_readers <- length(readers)
   cell_id <- paste(rep(ep$out_key, n_readers), cells$reader, cells$token,
                    cells$probe_id, sep = "\r")
-  # The decision walk reads every evaluated row, peers included, by probe
-  # URL, so a URL derived in two components of one set is one cell.
-  walk <- do.call(rbind, evaluated)
-  walk_id <- paste(rep(ep$key, n_readers), walk$reader, walk$token,
-                   rep(ep$url, n_readers), sep = "\r")
+  walk_cells <- cd_walk_cells(evaluated, ep, readers, evidence,
+                              url_normalization)
   changes <- cd_decision_changes(
     docs, rows, intake, plan, keys, cells, cell_id, tokens, probes,
-    readers_table, walk, walk_id, eval_urls
+    readers_table, walk_cells, eval_urls
   )
+  cd_warn_walk_refused(changes$refused, evaluated, ep, readers, evidence,
+                       key_table)
   list(
     pair_readers = changes$pair_readers,
     cells = cells,
@@ -2308,6 +2279,73 @@ cd_decisions <- function(docs, rows, intake, labels, plan, readers, tokens,
   )
 }
 
+# The decision walk's cell reader: a function of (key, reader, token, probe
+# URL) giving each version's `url_decision`, `reason`, `matched_line` and
+# `refused` (whether it read claude's refusal). A row `cells` evaluated is
+# read from it, by probe URL, so a URL derived in two components of one set
+# is one cell; any other is evaluated on demand, one batch per reader, so a
+# version in no pair, or in another component, is read from its bytes and
+# only the versions a change row's walk reads are ever evaluated.
+cd_walk_cells <- function(evaluated, ep, readers, evidence,
+                          url_normalization) {
+  known <- do.call(rbind, lapply(evaluated, `[[`, "cells"))
+  known_refused <- as.logical(unlist(lapply(evaluated, `[[`, "refused")))
+  known_id <- paste(rep(ep$key, length(readers)), known$reader, known$token,
+                    rep(ep$url, length(readers)), sep = "\r")
+  function(key, reader, token, url) {
+    id <- paste(key, reader, token, url, sep = "\r")
+    out <- data.frame(
+      url_decision = rep(NA_character_, length(id)),
+      reason = rep(NA_character_, length(id)),
+      matched_line = rep(NA_integer_, length(id)),
+      refused = rep(FALSE, length(id)),
+      stringsAsFactors = FALSE
+    )
+    at <- match(id, known_id)
+    got <- !is.na(at)
+    out$url_decision[got] <- known$url_decision[at[got]]
+    out$reason[got] <- known$reason[at[got]]
+    out$matched_line[got] <- known$matched_line[at[got]]
+    out$refused[got] <- known_refused[at[got]]
+    miss <- which(!got & !duplicated(id))
+    for (r in readers) {
+      i <- miss[reader[miss] == r]
+      if (length(i) == 0L) {
+        next
+      }
+      ev <- cd_evaluate(r, url[i], token[i], key[i], evidence,
+                        url_normalization)
+      to <- !got & id %in% id[i]
+      from <- match(id[to], id[i])
+      out$url_decision[to] <- ev$res$url_decision[from]
+      out$reason[to] <- ev$res$reason[from]
+      out$matched_line[to] <- ev$res$matched_line[from]
+      out$refused[to] <- ev$hit[from]
+    }
+    out
+  }
+}
+
+# The claude refusal warning for the versions the decision walk read that
+# `cells` does not report (cd_decision_returning()): a refused cell read by
+# a walk decides the `returning` it gives, so it is named as a reported
+# refused cell is; a key the reader's `cells` already named is not named
+# twice. One warning per reader, in `readers` order.
+cd_warn_walk_refused <- function(refused, evaluated, ep, readers, evidence,
+                                 key_table) {
+  for (r in seq_along(readers)) {
+    named <- unique(ep$key[evaluated[[r]]$refused])
+    w <- refused$reader == readers[[r]] & !refused$key %in% named
+    if (any(w)) {
+      cd_warn_claude_refused(
+        data.frame(policy_reason = rep("claude_file_over_500000_bytes",
+                                       sum(w))),
+        refused$key[w], refused$token[w], evidence, key_table
+      )
+    }
+  }
+}
+
 # `pair_readers` and `decision_changes` (spec section 5). A reader pair is
 # `not_compared`, its count NA, when a side's document has no cells (it is
 # not `ok`) or no cell was supplied by both sides; `partial` when a side's
@@ -2316,7 +2354,7 @@ cd_decisions <- function(docs, rows, intake, labels, plan, readers, tokens,
 # side is ever filled from the other.
 cd_decision_changes <- function(docs, rows, intake, plan, keys, cells,
                                 cell_id, tokens, probes, readers_table,
-                                walk, walk_id, eval_urls) {
+                                walk_cells, eval_urls) {
   rp <- plan$reader_pairs
   at <- match(rp$pair_id, plan$pairs$pair_id)
   from_doc <- plan$pairs$from[at]
@@ -2400,38 +2438,45 @@ cd_decision_changes <- function(docs, rows, intake, plan, keys, cells,
   out$change <- lapply(hit, function(i) {
     cd_change_vocabulary[found[i, ]]
   })
-  out$returning <- cd_decision_returning(
-    docs, rows, intake, keys, walk, walk_id, to_doc[kh],
+  walked <- cd_decision_returning(
+    docs, rows, intake, keys, walk_cells, to_doc[kh],
     rp$to_reader[kh], token[hit], probe_url[hit]
   )
+  out$returning <- walked$returning
   for (col in cd_change_columns) {
     out[[paste0("from_", col)]] <- fc[[col]][hit]
     out[[paste0("to_", col)]] <- tc[[col]][hit]
   }
-  list(pair_readers = pair_readers, decision_changes = out)
+  list(pair_readers = pair_readers, decision_changes = out,
+       refused = walked$refused)
 }
 
 # `returning` of each change row's `to` side: within the `to` document's set
 # and scope, in `order`, under its reader, token and probe URL, the walk
 # cd_returning_walk() makes for `body_returning`, over the (decision,
 # reason, deciding line) of each version instead of its body label. Each
-# version's cell is looked up by (key, reader, token, probe URL) among the
-# evaluated rows `walk` (`walk_id`), which hold every walk peer's cells
-# (cd_eval_plan()), so a stored version is known even where it is in no
+# version's cell comes from `walk_cells` (cd_walk_cells()) by (key, reader,
+# token, probe URL), so a stored version is known even where it is in no
 # pair, or in another component. A version of unknown bytes (not `ok`)
 # stays in the walk and is never sure; a version that is not `complete`
 # makes a recurrence through it "uncertain". A status cell counts as
 # complete (a 3xx, 4xx, 5xx or other policy outcome) unless its evidence is
 # incomplete (a 2xx that stored no body). NA for a set and scope whose
-# order is missing or tied. One walk per distinct (set and scope, reader,
-# token, probe URL); the groups, the combinations and the cell lookups are
-# each built once, so no step scans every document or every cell per
-# combination.
-cd_decision_returning <- function(docs, rows, intake, keys, walk, walk_id,
+# order is missing or tied (exactly: any missing or duplicated value). One
+# walk per distinct (set and scope, reader, token, probe URL) of a change
+# row, read up to its last `to` document: the walk is causal, so a later
+# version decides nothing and is never evaluated. The groups, the
+# combinations and the cell lookups are each built once, so no step scans
+# every document or every cell per combination. Returns `returning` and
+# `refused`, the (reader, key, token) of every version read whose cell
+# read claude's refusal.
+cd_decision_returning <- function(docs, rows, intake, keys, walk_cells,
                                   doc, reader, token, probe_url) {
   out <- rep(NA_character_, length(doc))
+  refused <- data.frame(reader = character(), key = character(),
+                        token = character(), stringsAsFactors = FALSE)
   if (length(doc) == 0L) {
-    return(out)
+    return(list(returning = out, refused = refused))
   }
   group <- cd_groups(docs, rows)
   ord <- cd_column(docs, "order", NA_real_)
@@ -2443,38 +2488,43 @@ cd_decision_returning <- function(docs, rows, intake, keys, walk, walk_id,
   by_group <- split(seq_along(group), group)
   combos <- split(seq_along(doc),
                   paste(group[doc], reader, token, probe_url, sep = "\r"))
-  # The ordered, walked members of each combination's set and scope; NULL
-  # where the order is missing or tied.
+  # The ordered, walked members of each combination's set and scope, up to
+  # its last `to` document; NULL where the order is missing or tied.
   members <- lapply(combos, function(rows_c) {
     m <- by_group[[as.character(group[doc[[rows_c[[1L]]]]])]]
     if (length(m) > 1L && (anyNA(ord[m]) || anyDuplicated(ord[m]) > 0L)) {
       return(NULL)
     }
     m <- m[order(ord[m])]
-    m[walked[m]]
+    m <- m[walked[m]]
+    m[seq_len(max(match(doc[rows_c], m)))]
   })
   first <- vapply(combos, `[[`, integer(1L), 1L)
   sizes <- lengths(members)
   lookup <- rep(first, sizes)
   flat <- unlist(members, use.names = FALSE)
-  at <- match(paste(keys$key[flat], reader[lookup], token[lookup],
-                    probe_url[lookup], sep = "\r"), walk_id)
   # A version without cells (not `ok`) has no triple, so it is never sure.
-  # Every stored version of a walk has its cell (cd_eval_plan()); a missing
-  # one would read as unknown, never as a decision.
-  triple <- paste(walk$url_decision[at], walk$reason[at],
-                  walk$matched_line[at], sep = "\r")
-  triple[is.na(keys$key[flat]) | is.na(at)] <- NA_character_
+  # Every other version's cell is read, evaluated where `cells` holds none:
+  # a missing cell would read as a version never seen.
+  stored <- which(!is.na(keys$key[flat]))
+  got <- walk_cells(keys$key[flat[stored]], reader[lookup[stored]],
+                    token[lookup[stored]], probe_url[lookup[stored]])
+  triple <- rep(NA_character_, length(flat))
+  triple[stored] <- paste(got$url_decision, got$reason, got$matched_line,
+                          sep = "\r")
+  hit <- stored[got$refused]
+  refused <- data.frame(reader = reader[lookup[hit]], key = keys$key[flat[hit]],
+                        token = token[lookup[hit]], stringsAsFactors = FALSE)
   # By position, not name: a name lookup scans every combination.
   triples <- split(triple, factor(rep(seq_along(combos), sizes),
                                   levels = seq_along(combos)))
   for (j in which(sizes > 0L)) {
     m <- members[[j]]
-    walk <- cd_returning_walk(triples[[j]], sure_state[m])
+    walk_j <- cd_returning_walk(triples[[j]], sure_state[m])
     rows_c <- combos[[j]]
-    out[rows_c] <- walk[match(doc[rows_c], m)]
+    out[rows_c] <- walk_j[match(doc[rows_c], m)]
   }
-  out
+  list(returning = out, refused = refused)
 }
 
 # --- Reader views (spec section 5, `rules`) -----------------------------------
