@@ -168,8 +168,8 @@ with exactly one element per result row: exact owning-rule bytes for a matched
 rule, `raw(0)` for an effective-empty Disallow, and `NULL` for an absent rule
 (evaluated `default_allow` and every non-evaluated outcome). `raw(0)` and
 `NULL` are semantically distinct and remain distinct through construction,
-subsetting, and serialization. The column is populated for Yandex-evaluated
-rows; Google and other rows keep `NULL`. The legacy adapter frame does not
+subsetting, and serialization. The column is populated for rows the Yandex,
+Bing and rfc9309 matchers evaluate; Google and other rows keep `NULL`. The legacy adapter frame does not
 carry this column.
 
 For an evaluated Yandex row the published `reason` is exactly one of

@@ -3527,7 +3527,11 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' it, and `"choice"` when a MAY or a silent point picks it; and
 #' `rfc9309_basis_points` names the variant points that moved it (ids of
 #' `matcher_capability$rfc9309$variant_points`, joined by `"; "`, `NA` when
-#' `"required"`). `"required"` means invariance over that published model,
+#' `"required"`). A row whose basis would need more than 512 evaluations
+#' stops early: it is `"choice"`, its points those found so far followed by
+#' the marker `closure_limit`, and there `"choice"` means the stronger basis
+#' was not established, not that readings disagree.
+#' `"required"` means invariance over that published model,
 #' not a proof that every conforming implementation answers the same: the
 #' RFC does not close the set of recoveries from malformed input. Both
 #' columns are `NA` on every row the `rfc9309` matcher did not decide. The

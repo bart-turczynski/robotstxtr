@@ -134,6 +134,28 @@ combinations that differ at that point alone give different answers. It is `NA` 
 Both columns are `NA` on every row the rfc9309 matcher did not decide: other backends, policy
 decided rows (`not_needed`), partial evidence and input-invalid rows.
 
+**Amendment (2026-12-05, review round 1): the evaluation ceiling.** Step 3 has no bound of its
+own: each point that joins `T` multiplies the combinations, and a body whose closure reaches a
+dozen points took minutes a row. The matcher caps the evaluations one row may make at a package
+constant `C` (`rfc9309_closure_ceiling_v1()`), counting `p`'s evaluation and every evaluation
+in every closure round and in the final classification; a combination already evaluated for the
+row is not counted again. Each round evaluates every combination over `T`, which holds every
+earlier round's, so after a round the row has made exactly the product, over the points in `T`,
+of their readings counts in `C`. Since `T` only grows, once that product passes `C` finishing is
+impossible, so the matcher checks it before each round and stops at once, without evaluating
+further. A stopped row keeps the decision `d` from `p`; its `rfc9309_basis` is `choice`, and
+its `rfc9309_basis_points` lists the points of `T` discovered so far, in section 4's order,
+followed by the marker `closure_limit`, always last (after `parse_limit` too). On such a row
+`choice` means "the stronger basis was not established", not "readings disagree": the answer
+may hold under every reading.
+
+`C` is 512. It was chosen after the closure's stages were cached per body, rule and target, by
+measurement on the development machine: a full grid of combinations costs about 1.6 ms an
+evaluation on a 110-line body (512 evaluations, 0.8 s) and 5 to 7 ms on a 420-line body when
+line-stage points vary (512 evaluations, about 3 s). 512 is the largest power of two from 512
+to 4,096 at which a row at the ceiling costs under about a second on the smaller body; no
+power of two in that range does on the larger. No manifest row reaches the ceiling.
+
 ## 3. The URL and the rules: canonicalization
 
 ### 3.1 The pre-stage stays as ADR 0002 defines it
@@ -997,6 +1019,12 @@ does not rely on the triggers; a row past the bound gets only B and C. B
 tests the contract the closure's proof needs. C reaches combinations the manifest lacks. A failure
 in any of them is a trigger bug, never a reason to weaken a pin.
 
+**Amendment (2026-12-05, review round 1).** The fast test tier (`ROBOTSTXTR_SLOW_TESTS=false`)
+samples: A in full, B over 24 of A's combinations a manifest row and 4 a generated body, and C
+over the first 100 of the 500 bodies. The slow tier is the full self-test above: A, B over every
+combination A evaluates, and C over 500 bodies. A row the evaluation ceiling stops (2.4's
+amendment) is checked to be `choice` with `closure_limit` last instead of against A's basis.
+
 ### 8.3 Re-deriving the manifest
 
 `tests/testthat/fixtures/edge-cases/manifest.csv` has 107 rows over 60 case ids. Its
@@ -1129,9 +1157,13 @@ but one, and the manifest has two rows the table does not list:
 - `grp-rule-before-user-agent` `/y` is `recommended`, not `required` (decision `disallow`
   unchanged; points `pre_group_rule`, `wildcard_groups`). Under `pre_group_rule = global` the
   rule before the first `User-agent` line forms a `*` group of its own, and under
-  `wildcard_groups = first` that group alone applies, so `/y` is allowed. `global` is in `R`
-  and `first` is not, so the answer holds over `R` and not over `C`. The hand evaluation missed
-  the combination. Reported, not adjusted.
+  `wildcard_groups = first` that group alone applies, so `/y` is allowed. `first` is in `R`
+  and `global` is not (`pre_group_rule`'s `R` is `ignore` alone), so the answer holds over `R`
+  and not over `C`. The hand evaluation missed the combination. Reported, not adjusted.
+- `grp-rule-before-user-agent` `/x` keeps the table's decision and basis (`allow`,
+  `recommended`), but its points are `pre_group_rule; wildcard_groups`, not `pre_group_rule`
+  alone: under `global` the same two `*` groups form, and `wildcard_groups` then decides which
+  of them applies.
 - `grp-browser-user-agent` (added to the manifest after this table was written), FooBot is not
   its token: `/x` for `Mozilla` is `allow`, `choice` (`ua_value`, `pre_group_rule`), and `/x`
   for `Googlebot` is `allow`, `recommended` (`ua_value`, `pre_group_rule`). Both were derived

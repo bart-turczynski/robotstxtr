@@ -169,10 +169,13 @@ The "RFC 9309" column is the hand reading the catalog started with. Since
 2026-12-04 the manifest's `rfc9309_decision`, `rfc9309_basis` and
 `rfc9309_clause` are the rfc9309 matcher's (ROBO-tcgppljp) and they decide
 where the two differ: a row the column calls unspecified carries a decision
-under `p` with a basis other than `required`, save four the matcher settles
-on a MUST (`enc-bom-mid-file`, `enc-bom-before-user-agent` `/a`,
-`esc-lower-hex-rule` `/a%3Cb` and `grp-unknown-between-agents` for FooBot;
-rfc9309-matcher.md 8.4), and `esc-pct7e-rule-tilde-url` is `choice`, not a
+under `p` with a basis other than `required`, save eight of its 32 that come
+out `required`: four the matcher settles on a MUST (`enc-bom-mid-file`,
+`enc-bom-before-user-agent` `/a`, `esc-lower-hex-rule` `/a%3Cb` and
+`grp-unknown-between-agents` for FooBot; rfc9309-matcher.md 8.4), and four
+on which every permitted reading agrees (`enc-bom-before-user-agent` `/b`,
+`enc-latin1-comment`, `esc-star-leading` `/x.html` and `esc-lone-dollar`
+`/a`). And `esc-pct7e-rule-tilde-url` is `choice`, not a
 MUST: §2.2.2 states the decoding for the URI, and whether a rule's `%7E` is
 decoded too is a silent point (`rule_decoding`).
 

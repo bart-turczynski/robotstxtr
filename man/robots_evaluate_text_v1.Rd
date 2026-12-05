@@ -121,7 +121,11 @@ permitted reading in the published model gives the same answer,
 it, and \code{"choice"} when a MAY or a silent point picks it; and
 \code{rfc9309_basis_points} names the variant points that moved it (ids of
 \code{matcher_capability$rfc9309$variant_points}, joined by \code{"; "}, \code{NA} when
-\code{"required"}). \code{"required"} means invariance over that published model,
+\code{"required"}). A row whose basis would need more than 512 evaluations
+stops early: it is \code{"choice"}, its points those found so far followed by
+the marker \code{closure_limit}, and there \code{"choice"} means the stronger basis
+was not established, not that readings disagree.
+\code{"required"} means invariance over that published model,
 not a proof that every conforming implementation answers the same: the
 RFC does not close the set of recoveries from malformed input. Both
 columns are \code{NA} on every row the \code{rfc9309} matcher did not decide. The
@@ -189,7 +193,8 @@ Yandex row reports \code{matcher_status = "not_evaluated"} with
 \code{error_stage = "input"}. The activation adds the public
 \code{matched_rule_value_raw} list column (one element per row: exact owning-rule
 bytes, \code{raw(0)} for an effective-empty Disallow, or \code{NULL} for an absent
-rule); it is populated for Yandex-evaluated rows and \code{NULL} elsewhere. The
+rule); it is populated for rows the Yandex, Bing and \code{rfc9309} matchers
+evaluate, and \code{NULL} elsewhere. The
 vendored-matcher identity is published as
 \code{robots_engine_contract_v1()$matcher_identity$yandex}.
 
@@ -207,7 +212,10 @@ documented 500 KiB limit) and matches their complete lines: a rule after
 byte 512,000, or a line that byte splits, is not read. It looks one byte
 past the window, so a line whose line break is byte 512,001 is kept. A
 row over the window has \code{matcher_body_truncated = TRUE}, and
-\code{matcher_input_bytes} counts the bytes matched. \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}}
+\code{matcher_input_bytes} counts the bytes matched. The \code{rfc9309} backend
+reads the complete lines of the same 512,000 bytes but looks no further,
+so a line whose line break is byte 512,001 is not read
+(\code{design/rfc9309-matcher.md} section 4.3). \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}}
 has no window and reads the whole body; \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} reads
 the complete lines of its \code{max_bytes} cut, 512,000 bytes by default
 (\code{design/engine-profiles.md} section 7).
@@ -452,7 +460,12 @@ only cut a fetch makes) that stored at least 512,000 bytes; a fetched 200
 of 512,000 bytes or fewer reads its rules, a smaller cut stays
 \code{incomplete_evidence} (the file may or may not be over the line), and a
 supplied body keeps its rules. The
-tester's rules still evaluated past the line are not modeled. ChatGPT-User:
+tester's rules still evaluated past the line are not modeled. RFC 9309
+(section 2.5) asks a crawler to parse at least 500 KiB: the \code{rfc9309}
+reader matches the complete lines of the first 512,000 bytes, with no
+look past them, and reads a cut that stored at least 512,000 bytes the
+same way; such a row's \code{rfc9309_basis} is \code{"choice"} with \code{parse_limit}
+among its points (\code{design/rfc9309-matcher.md} section 4.3). ChatGPT-User:
 unmeasured, so \code{"chatgpt"} applies Google's window, labeled as
 Google's (a probe is tracked in agent-view as \code{AGEN-rwvxvydy}).
 Claude-User: the whole host is refused over 500,000 bytes (observed for
