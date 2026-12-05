@@ -146,17 +146,19 @@
 #'   With the `rules` level the list adds `rules`, `group_changes`,
 #'   `rule_changes`, `other_lines` and `other_line_changes`, and `probes`
 #'   whether or not `decisions` is asked for. A reader view is keyed, as
-#'   `cells` are, on (`body_label`, `capture_state`): a cut capture is read
-#'   as its complete lines, so the same bytes cut and complete are two
-#'   views. The google readers read the parse inventory's Google view
-#'   (`parse_inventory_v1()`, Google's 512,000-byte window applied), but a
-#'   document has a view under a reader only where that reader's cells are
-#'   evaluated for it: where they read not_evaluated (a cut short of the
-#'   window, a stored 206, any other reason) it has no view, no row, no
-#'   comparison, and `returning` passes it over. Claude's view is refused,
-#'   with no rule, where the evaluator refuses the host for the document's
-#'   evidence (claude_size_refused_v1()). `rules` and `other_lines` carry
-#'   the documents' own `capture_state`.
+#'   `cells` are, on the `body_label` and whether the capture is cut
+#'   (`unknown` folds into `complete`): a cut capture is read as its
+#'   complete lines, so the same bytes cut and complete are two views,
+#'   while the rows of `rules` and `other_lines` carry their document's own
+#'   `capture_state`. The google readers read the parse inventory's Google
+#'   view (`parse_inventory_v1()`, Google's 512,000-byte window applied),
+#'   but a document has a view under a reader only where that reader's
+#'   cells are evaluated for it: where they read not_evaluated (a cut short
+#'   of the window, a stored 206, any other reason) it has no view, no row
+#'   and no comparison, and `returning` walks it as the decisions level
+#'   walks its not_evaluated cells. Claude's view is refused, with no rule,
+#'   where the evaluator refuses the host for the document's evidence
+#'   (claude_size_refused_v1()).
 #'   `rules` has one row per (`body_label`, `capture_state`, `reader_view`,
 #'   rule) with `status` `"available"`, the inventory's `group_id`,
 #'   `group_agents`, `group_key`, `type`, `value_raw`, `value_matched` and
@@ -1575,13 +1577,13 @@ cd_probe_eval_urls <- function(probes) {
 }
 
 # What a robots.txt match reads of each probe, its path and query (RFC 9309
-# section 2.2.2): an absolute probe without its scheme, authority and
-# fragment, an empty path read as `/`; a path probe as given. A derived
+# section 2.2.2): any probe without its fragment, an absolute one also
+# without its scheme and authority, an empty path read as `/`. A derived
 # probe equal to a caller probe's target is that probe again.
 cd_probe_target <- function(urls) {
   absolute <- cd_is_absolute(urls)
-  rest <- sub("#.*$", "", sub("^[A-Za-z]+://[^/?#]*", "", urls[absolute],
-                              perl = TRUE, useBytes = TRUE),
+  urls <- sub("#.*$", "", urls, perl = TRUE, useBytes = TRUE)
+  rest <- sub("^[A-Za-z]+://[^/?#]*", "", urls[absolute],
               perl = TRUE, useBytes = TRUE)
   urls[absolute] <- ifelse(startsWith(rest, "/"), rest, paste0("/", rest))
   urls
@@ -2812,10 +2814,14 @@ cd_rules_level <- function(docs, rows, intake, plan, views) {
 # state in each version, "present" or "absent", so a unit present, then
 # absent, then present again returns. A version that is not `ok` stays in
 # the walk with no state, and one that is not `complete` makes a
-# recurrence through it "uncertain". An `ok` version with no rules view
-# under the reader (a non-2xx policy outcome, or cells that read
-# not_evaluated) is passed over, as `body_returning` passes a non-2xx. A
-# row whose unit is `gone` (removed: absent on the `to` side) is "FALSE".
+# recurrence through it "uncertain". A labeled version whose cells read
+# not_evaluated under the reader (declined: no rules view) stays in the
+# walk as its own state, "declined", neither present nor absent, as the
+# decisions level walks its not_evaluated cells: through a cut it is
+# "uncertain", through a complete one (a stored 206) a different version.
+# An `ok` version without a label (a non-2xx policy outcome) is passed
+# over, as `body_returning` passes it. A row whose unit is `gone`
+# (removed: absent on the `to` side) is "FALSE".
 # NA for a set and scope whose order is missing or tied. One walk per
 # distinct (set and scope, reader, unit).
 cd_view_returning <- function(docs, rows, intake, views, doc, reader, unit,
@@ -2839,12 +2845,15 @@ cd_view_returning <- function(docs, rows, intake, views, doc, reader, unit,
     }
     m <- m[order(ord[m])]
     ids <- cd_view_id(views, m, reader[[i]])
-    walked <- !is.na(ids) | intake$status[m] != "ok"
+    declined <- is.na(ids) & !is.na(views$vk[m])
+    walked <- !is.na(ids) | declined | intake$status[m] != "ok"
     m <- m[walked]
     ids <- ids[walked]
+    declined <- declined[walked]
     state <- vapply(ids, function(v) {
       if (is.na(v)) NA_character_ else state_of(v, unit[[i]])
     }, character(1L), USE.NAMES = FALSE)
+    state[declined] <- "declined"
     walk <- cd_returning_walk(state, intake$capture_state[m])
     out[rows_c] <- walk[match(doc[rows_c], m)]
   }
