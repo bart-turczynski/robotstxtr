@@ -1465,7 +1465,8 @@ rfc9309_basis_points_v1 <- function(points, combos, decisions) {
 }
 
 # `rfc9309_basis_points` with `parse_limit` added, in register order (a cut
-# body, 4.3). Vectorized; NA reads as no points.
+# body, 4.3), the marker `closure_limit` kept last. Vectorized; NA reads as
+# no points.
 rfc9309_with_parse_limit_v1 <- function(points) {
   order <- names(rfc9309_variant_points_v1())
   vapply(points, function(p) {
@@ -1475,15 +1476,38 @@ rfc9309_with_parse_limit_v1 <- function(points) {
   }, character(1L), USE.NAMES = FALSE)
 }
 
+# The evaluation ceiling `C` (2.4, amendment of 2026-12-05): the most
+# distinct combinations one row's closure may evaluate, `p`'s among them.
+# Chosen by measurement within 512 to 4,096: a full grid of combinations
+# costs about 1.6 ms an evaluation on a 110-line body and 5 to 7 ms on a
+# 420-line one when line-stage points vary, so 512 (0.8 s on the first) is
+# the only power of two in the range near a second; the 420-line worst case
+# takes about 3 s at it.
+rfc9309_closure_ceiling_v1 <- function() {
+  512L
+}
+
 # The closure of 2.4 for one row: `p`'s evaluation, the closed trigger set,
-# and the basis with its points.
+# and the basis with its points. `ceiling` is `C`.
 rfc9309_row_v1 <- function(body, url, token,
-                           shared = rfc9309_body_context_v1(body)) {
+                           shared = rfc9309_body_context_v1(body),
+                           ceiling = rfc9309_closure_ceiling_v1()) {
   ctx <- rfc9309_context_v1(body, url, token, shared)
   p <- rfc9309_reading_p_v1()
   at_p <- rfc9309_evaluate_v1(ctx, p)
   closed <- names(at_p$triggers)[at_p$triggers]
+  sizes <- lengths(lapply(rfc9309_variant_points_v1(), `[[`, "readings"))
+  limited <- FALSE
   repeat {
+    # A round evaluates every combination over `T`, which holds every
+    # earlier round's (each new point at `p`), so after it the row has made
+    # exactly the product of the readings counts over `T` distinct
+    # evaluations. `T` only grows: once that product passes the ceiling the
+    # closure cannot finish within it, so stop before evaluating further.
+    if (prod(sizes[closed]) > ceiling) {
+      limited <- TRUE
+      break
+    }
     combos <- rfc9309_combinations_v1(closed)
     evaluated <- lapply(combos, function(x) rfc9309_evaluate_v1(ctx, x))
     fired <- Reduce(`|`, lapply(evaluated, `[[`, "triggers"))
@@ -1491,12 +1515,20 @@ rfc9309_row_v1 <- function(body, url, token,
     if (length(grown) == length(closed)) break
     closed <- grown
   }
-  decisions <- vapply(evaluated, `[[`, character(1L), "decision")
-  in_r <- vapply(combos, rfc9309_in_r_v1, logical(1L))
-  basis <- rfc9309_basis_from_v1(at_p$decision, decisions, in_r)
-  points <- paste(rfc9309_basis_points_v1(closed, combos, decisions),
-                  collapse = "; ")
-  if (identical(basis, "required")) points <- NA_character_
+  closed <- closed[order(match(closed, names(sizes)))]
+  if (limited) {
+    # The stronger basis was not established: `choice`, with the points
+    # found so far and the marker, always last.
+    basis <- "choice"
+    points <- paste(c(closed, "closure_limit"), collapse = "; ")
+  } else {
+    decisions <- vapply(evaluated, `[[`, character(1L), "decision")
+    in_r <- vapply(combos, rfc9309_in_r_v1, logical(1L))
+    basis <- rfc9309_basis_from_v1(at_p$decision, decisions, in_r)
+    points <- paste(rfc9309_basis_points_v1(closed, combos, decisions),
+                    collapse = "; ")
+    if (identical(basis, "required")) points <- NA_character_
+  }
   if (ctx$over_limit) {
     # Conservative parse_limit (4.3): a body past the limit is `choice`.
     basis <- "choice"

@@ -324,6 +324,42 @@ test_that("the closure catches path_case with specificity and tie (2.4)", {
   )
 })
 
+test_that("the evaluation ceiling stops the closure: choice, closure_limit", {
+  # 2.4's amendment: under p only path_case fires (2 evaluations); its
+  # round adds specificity and tie, 2 x 5 x 4 = 40 combinations, past a
+  # ceiling of 8, so the closure stops before evaluating them.
+  body <- rfc_bytes("User-agent: *\nAllow: /a\nDisallow: /A\n")
+  row <- rfc9309_row_v1(body, rfc_url("/a"), "FooBot", ceiling = 8)
+  expect_identical(row$p$decision, "allow")
+  expect_identical(row$basis, "choice")
+  expect_identical(row$basis_points,
+                   "path_case; specificity; tie; closure_limit")
+  # At the default ceiling the same row finishes: recommended.
+  expect_identical(rfc_row(body, "/a")$basis, "recommended")
+  # Past the ceiling from p's own triggers: nothing beyond p is evaluated.
+  row <- rfc9309_row_v1(body, rfc_url("/a"), "FooBot", ceiling = 1)
+  expect_identical(row$basis_points, "path_case; closure_limit")
+  # The marker stays last when a body past the limit adds parse_limit.
+  expect_identical(
+    rfc9309_with_parse_limit_v1("path_case; closure_limit"),
+    "parse_limit; path_case; closure_limit"
+  )
+})
+
+test_that("the WordPress default robots.txt evaluates in well under a second", {
+  # The review measured 1.5 to 4.5 s a URL before the ceiling and the
+  # shared caches; it now takes about 0.05 s through the facade.
+  body <- paste0("User-agent: *\nDisallow: /wp-admin/\n",
+                 "Allow: /wp-admin/admin-ajax.php\n\n",
+                 "Sitemap: https://example.com/wp-sitemap.xml\n")
+  urls <- c("https://example.com/wp-admin/admin-ajax.php",
+            "https://example.com/wp-admin/x?a=1")
+  times <- timing_best(eval = function() {
+    robots_evaluate_text_v1(body, urls, "FooBot", reader = "rfc9309")
+  }, runs = 3L)
+  expect_lt(times[["eval"]] / length(urls), 0.5)
+})
+
 test_that("path_case and tie together disallow what neither does alone", {
   body <- rfc_bytes("User-agent: *\nDisallow: /A*\nAllow: /a$\n")
   expect_identical(rfc_answer(body, "/a", c(path_case = "insensitive")),

@@ -3282,10 +3282,12 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
       next
     }
     # A cut body reaches here only under the google ruleset with the google
-    # backend (ceiling_cut_readable_v1()). Its partial last line is dropped
-    # before the window, so a cut of exactly 512,000 bytes is read like a
-    # longer one; uncut bodies pass through unchanged (ROBO-ptibdnvy). Each
-    # source's readable body is computed once, however many URLs share it.
+    # backend or the rfc9309 ruleset with the rfc9309 backend, once it
+    # stored 512,000 bytes (ceiling_cut_readable_v1()). Its partial last line
+    # is dropped before the window, so a cut of exactly 512,000 bytes is read
+    # like a longer one; uncut bodies pass through unchanged (ROBO-ptibdnvy).
+    # Each source's readable body is computed once, however many URLs share
+    # it.
     if (is.null(readable_bodies[[evidence_index]])) {
       readable_bodies[evidence_index] <- list(
         readable_body(ev$body, ev$body_truncated)
@@ -3338,14 +3340,6 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     if ("rfc9309_basis" %in% names(decided)) {
       rfc9309_basis[rows] <- decided$rfc9309_basis
       rfc9309_basis_points[rows] <- decided$rfc9309_basis_points
-      # The adapter never sees a cut (design/rfc9309-matcher.md 4.3): the
-      # bytes past it are unknown, so a cut row's basis is `choice` with
-      # `parse_limit` among its points.
-      cut <- body_cut[rows]
-      rfc9309_basis[rows][cut] <- "choice"
-      rfc9309_basis_points[rows][cut] <- rfc9309_with_parse_limit_v1(
-        rfc9309_basis_points[rows][cut]
-      )
     }
     matcher_status[rows] <- decided$matcher_status
     url_decision[rows] <- decided$url_decision
@@ -3364,6 +3358,15 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     error_message[rows] <- decided$error_message
     matched_rule_value_raw[rows] <- decided$matched_rule_value_raw
   }
+  # The rfc9309 adapter never sees a cut (design/rfc9309-matcher.md 4.3):
+  # the bytes past it are unknown, so a cut row it decided is `choice` with
+  # `parse_limit` among its points.
+  cut_rows <- matcher_rows[body_cut[matcher_rows] &
+                             !is.na(rfc9309_basis[matcher_rows])]
+  rfc9309_basis[cut_rows] <- "choice"
+  rfc9309_basis_points[cut_rows] <- rfc9309_with_parse_limit_v1(
+    rfc9309_basis_points[cut_rows]
+  )
 
   # The disagreement flag (ROBO-bnvdmdjr, ADR 0002): a second pass reads the
   # other mode's target, only on matcher rows whose two targets differ.
@@ -3592,7 +3595,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `error_stage = "input"`. The activation adds the public
 #' `matched_rule_value_raw` list column (one element per row: exact owning-rule
 #' bytes, `raw(0)` for an effective-empty Disallow, or `NULL` for an absent
-#' rule); it is populated for Yandex-evaluated rows and `NULL` elsewhere. The
+#' rule); it is populated for rows the Yandex, Bing and `rfc9309` matchers
+#' evaluate, and `NULL` elsewhere. The
 #' vendored-matcher identity is published as
 #' `robots_engine_contract_v1()$matcher_identity$yandex`.
 #'
@@ -3610,7 +3614,10 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' byte 512,000, or a line that byte splits, is not read. It looks one byte
 #' past the window, so a line whose line break is byte 512,001 is kept. A
 #' row over the window has `matcher_body_truncated = TRUE`, and
-#' `matcher_input_bytes` counts the bytes matched. [allowed_by_robots_text()]
+#' `matcher_input_bytes` counts the bytes matched. The `rfc9309` backend
+#' reads the complete lines of the same 512,000 bytes but looks no further,
+#' so a line whose line break is byte 512,001 is not read
+#' (`design/rfc9309-matcher.md` section 4.3). [allowed_by_robots_text()]
 #' has no window and reads the whole body; [allowed_by_robots_url()] reads
 #' the complete lines of its `max_bytes` cut, 512,000 bytes by default
 #' (`design/engine-profiles.md` section 7).
@@ -3863,7 +3870,12 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' of 512,000 bytes or fewer reads its rules, a smaller cut stays
 #' `incomplete_evidence` (the file may or may not be over the line), and a
 #' supplied body keeps its rules. The
-#' tester's rules still evaluated past the line are not modeled. ChatGPT-User:
+#' tester's rules still evaluated past the line are not modeled. RFC 9309
+#' (section 2.5) asks a crawler to parse at least 500 KiB: the `rfc9309`
+#' reader matches the complete lines of the first 512,000 bytes, with no
+#' look past them, and reads a cut that stored at least 512,000 bytes the
+#' same way; such a row's `rfc9309_basis` is `"choice"` with `parse_limit`
+#' among its points (`design/rfc9309-matcher.md` section 4.3). ChatGPT-User:
 #' unmeasured, so `"chatgpt"` applies Google's window, labeled as
 #' Google's (a probe is tracked in agent-view as `AGEN-rwvxvydy`).
 #' Claude-User: the whole host is refused over 500,000 bytes (observed for
