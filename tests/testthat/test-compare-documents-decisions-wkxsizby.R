@@ -214,9 +214,15 @@ test_that("rfc9309 cells carry the engine's basis columns as they come", {
   expect_identical(cells$rfc9309_basis_points, direct$rfc9309_basis_points)
   expect_identical(cells$matched_rule_value_raw,
                    direct$matched_rule_value_raw)
+  # No open ticket supplies rfc9309's group lines (spec section 7).
   expect_identical(cells$selected_group_lines,
-                   rep("not_available: ROBO-tcgppljp", 2L))
+                   rep("not_available: reserved", 2L))
   expect_identical(x$readers$decisions, "available")
+  # The matcher decides now (ROBO-tcgppljp landed): no note says otherwise.
+  expect_match(x$readers$note, "ROBO-tcgppljp", fixed = TRUE)
+  expect_match(x$readers$fidelity_note, "rfc9309 matcher", fixed = TRUE)
+  expect_no_match(x$readers$note, "no rfc9309 matcher", fixed = TRUE)
+  expect_no_match(x$readers$fidelity_note, "no matcher", fixed = TRUE)
 })
 
 test_that("reader_status maps what a reader cannot supply to its ticket", {
@@ -371,7 +377,10 @@ test_that("without probes the decision tables are empty and typed", {
   expect_named(x$cells, cd_cell_columns)
   expect_identical(nrow(x$document_cells), 0L)
   expect_identical(nrow(x$decision_changes), 0L)
-  expect_identical(x$pair_readers$n_decision_changes, rep(0L, 3L))
+  # Nothing was evaluated, so nothing is claimed equal (review M2).
+  expect_identical(x$pair_readers$status, rep("not_compared", 3L))
+  expect_identical(x$pair_readers$n_decision_changes, rep(NA_integer_, 3L))
+  expect_identical(x$pair_readers$n_rule_changes, rep(NA_integer_, 3L))
   bytes <- robots_compare_documents(
     text_docs(d_block), tokens = "ExampleBot", levels = "bytes",
     derive_probes = FALSE
@@ -479,4 +488,401 @@ test_that("a body over 512,000 bytes: Google's window, Claude's refusal", {
                    c("disallow", "allow"))
   expect_identical(cells$reason[cells$reader == "claude"],
                    rep("policy_disallow_all", 2L))
+})
+
+# --- Review round 1 (MR 3) ----------------------------------------------------
+#
+# Where the live engine decides a fetch, the comparator decides the same
+# bytes, status and cut the same way (owner principle, 2026-12-05).
+
+dc_readers_tokens <- c(dc_tokens, claude = "Claude-User")
+
+# The live engine's answer on a fetched evidence row, built as a fetch builds
+# it: source_evidence_status_v1() reads the termination reason, the outcome
+# and the status. `body = NULL` is a fetch that stored nothing.
+live_fetched <- function(body, reader, token, status = 200L,
+                         truncated = FALSE,
+                         termination = if (truncated) "ceiling" else "none",
+                         outcome = NULL, terminal = "none",
+                         url = "https://scope.invalid/p") {
+  if (is.null(outcome)) {
+    outcome <- if (status == 206L) {
+      "partial_response"
+    } else if (status >= 200L && status <= 299L) {
+      "fetched"
+    } else {
+      "http_error"
+    }
+  }
+  ev <- supplied_evidence_v1(if (is.null(body)) raw() else body, "f")
+  ev$source_kind <- "fetched"
+  ev$body_present <- !is.null(body)
+  ev$final_http_status <- status
+  ev$body_truncated <- truncated
+  ev$termination_reason <- termination
+  ev$evidence_status <- source_evidence_status_v1(list(
+    safety_block_reason = NA_character_, termination_reason = termination,
+    terminal_redirect_reason = terminal, fetch_outcome = outcome,
+    http_status = status
+  ))
+  table <- engine_reader_table_v1()
+  row <- table[table$reader == reader, , drop = FALSE]
+  res <- suppressWarnings(evaluate_rows_v1(
+    url, token, row$robots_policy_ruleset, row$matcher_backend, "f", ev,
+    TRUE, TRUE, NA_character_, NA_real_, NA_integer_, NA, NA_character_,
+    url_normalization = "rfc3986", reader = reader
+  ))
+  res[, c("url_decision", "reason", "matcher_status", "matched_line")]
+}
+
+# The comparator's one cell for a one-document frame under `reader`.
+cmp_cell <- function(docs, reader, ...) {
+  x <- suppressWarnings(cmp_decisions(
+    docs, urls = "/p", tokens = dc_readers_tokens[[reader]],
+    readers = reader, ...
+  ))
+  cells <- x$cells
+  expect_identical(nrow(cells), 1L)
+  rownames(cells) <- NULL
+  cells[, c("url_decision", "reason", "matcher_status", "matched_line")]
+}
+
+body_doc <- function(body, ...) {
+  docs <- data.frame(document_id = "a", order = 1, ...,
+                     stringsAsFactors = FALSE)
+  docs$body <- I(list(body))
+  docs
+}
+
+big_body <- charToRaw(paste0(
+  "User-agent: *\nDisallow: /p\n", strrep("# padding line\n", 36000L)
+))
+small_body <- charToRaw(d_block)
+
+test_that("a cut capture over 512,000 bytes is decided as a fetch decides it", {
+  expect_length(big_body, 540027L)
+  # No http_status, cut: a fetched 2xx body (status 200) whose cut has no
+  # known cause, which the engine reads as it reads a deadline cut.
+  docs <- body_doc(big_body, capture_state = "truncated")
+  for (reader in c("google", "bing", "yandex")) {
+    expect_identical(
+      cmp_cell(docs, reader),
+      live_fetched(big_body, reader, dc_tokens[[reader]], truncated = TRUE,
+                   termination = "deadline"),
+      info = reader
+    )
+  }
+  # Yandex ignores a file over 512,000 bytes; google reads its window.
+  expect_identical(cmp_cell(docs, "yandex")$reason, "policy_allow_all")
+  expect_identical(cmp_cell(docs, "google")$url_decision, "disallow")
+})
+
+test_that("a stored 200 over 512,000 bytes is decided as a fetch decides it", {
+  docs <- body_doc(big_body, http_status = 200)
+  for (reader in c("google", "bing", "yandex")) {
+    expect_identical(
+      cmp_cell(docs, reader),
+      live_fetched(big_body, reader, dc_tokens[[reader]]),
+      info = reader
+    )
+  }
+  expect_identical(cmp_cell(docs, "yandex")$reason, "policy_allow_all")
+  # A supplied body of the same bytes reads its rules (spec section 2).
+  supplied <- body_doc(big_body)
+  expect_identical(cmp_cell(supplied, "yandex")$reason, "rule_disallow")
+})
+
+test_that("a stored 206 and 204 go through each reader's status policy", {
+  for (status in c(206L, 204L)) {
+    docs <- body_doc(small_body, http_status = status)
+    for (reader in c("google", "bing", "yandex", "claude")) {
+      expect_identical(
+        cmp_cell(docs, reader),
+        live_fetched(small_body, reader, dc_readers_tokens[[reader]],
+                     status = status),
+        info = paste(status, reader)
+      )
+    }
+  }
+  no_content <- body_doc(small_body, http_status = 204)
+  expect_identical(cmp_cell(no_content, "yandex")$reason, "policy_allow_all")
+})
+
+test_that("a stored 3xx reads the policy table's protocol-error cell", {
+  docs <- body_doc(small_body, http_status = 301)
+  for (reader in c("google", "bing", "yandex")) {
+    # A 3xx that is not followed is a redirect without a usable target.
+    expect_identical(
+      cmp_cell(docs, reader),
+      live_fetched(NULL, reader, dc_tokens[[reader]], status = 301L,
+                   outcome = "redirect_error", terminal = "no_location"),
+      info = reader
+    )
+    expect_false(identical(cmp_cell(docs, reader)$reason,
+                           "evidence_not_applicable"))
+  }
+})
+
+test_that("a URL row over max_bytes no body stored is incomplete, as live", {
+  local_mocked_bindings(cd_fetch = function(urls, agents, controls) {
+    n <- length(urls)
+    frame <- cd_fetch_frame(n)
+    frame$fetch_outcome[] <- "body_too_large"
+    frame$terminal_redirect_reason[] <- "none"
+    frame$body_truncated[] <- FALSE
+    list(status = rep("ok", n), frame = frame, bodies = vector("list", n),
+         http_status = rep(200L, n), truncated = rep(FALSE, n),
+         requests_made = n)
+  })
+  docs <- data.frame(document_id = "a", url = "https://a.example/",
+                     stringsAsFactors = FALSE)
+  for (reader in c("google", "bing", "yandex")) {
+    expect_identical(
+      cmp_cell(docs, reader, max_requests = 1),
+      live_fetched(NULL, reader, dc_tokens[[reader]],
+                   outcome = "body_too_large", termination = "ceiling"),
+      info = reader
+    )
+    expect_identical(cmp_cell(docs, reader, max_requests = 1)$reason,
+                     "incomplete_evidence")
+  }
+})
+
+test_that("a URL row cut at the ceiling is decided as the live fetch", {
+  # Every request is a.example's robots.txt: one 200 over max_bytes.
+  serve_big <- function(req) {
+    stopifnot(identical(req$url, "https://a.example/robots.txt"))
+    fake_response(status_code = 200L, url = req$url, body = big_body)
+  }
+  docs <- data.frame(document_id = "a", url = "https://a.example/",
+                     stringsAsFactors = FALSE)
+  for (reader in c("google", "bing", "yandex")) {
+    local_fake_ssrfr(serve_big)
+    got <- cmp_cell(docs, reader, max_requests = 1)
+    live <- suppressWarnings(robots_evaluate_url_v1(
+      "https://a.example/p", dc_tokens[[reader]], reader = reader
+    ))$results
+    expect_identical(got$url_decision, live$url_decision, info = reader)
+    expect_identical(got$reason, live$reason, info = reader)
+    expect_identical(got$matcher_status, live$matcher_status, info = reader)
+  }
+  local_fake_ssrfr(serve_big)
+  x <- suppressWarnings(cmp_decisions(docs, urls = "/p", tokens = "Yandex",
+                                      readers = "yandex", max_requests = 1))
+  expect_identical(x$documents$capture_state, "truncated")
+  expect_identical(x$cells$termination_reason, "ceiling")
+  expect_identical(x$cells$reason, "policy_allow_all")
+})
+
+test_that("cells keep apart what their evidence keeps apart", {
+  docs <- data.frame(document_id = c("s", "f", "c"), order = 1:3,
+                     http_status = c(NA, 200, NA),
+                     capture_state = c("complete", "complete", "truncated"),
+                     stringsAsFactors = FALSE)
+  docs$body <- I(list(big_body, big_body, big_body))
+  x <- cmp_decisions(docs, urls = "/p", tokens = "Yandex", readers = "yandex")
+  cells <- x$cells
+  expect_identical(cells$body_label, rep("body_1", 3L))
+  expect_identical(cells$http_status, c(NA, 200L, 200L))
+  expect_identical(cells$termination_reason, c("none", "none", NA))
+  expect_identical(cells$reason,
+                   c("rule_disallow", "policy_allow_all", "policy_allow_all"))
+  dc <- x$document_cells
+  expect_identical(dc$http_status, c(NA, 200L, 200L))
+  expect_identical(dc$termination_reason, c("none", "none", NA))
+  changes <- x$decision_changes
+  expect_identical(changes$from_http_status, NA_integer_)
+  expect_identical(changes$to_http_status, 200L)
+  expect_identical(changes$to_termination_reason, "none")
+})
+
+test_that("the claude refusal warning names documents, not internal keys", {
+  docs <- data.frame(document_id = c("big_doc", "small_doc"), order = 1:2,
+                     stringsAsFactors = FALSE)
+  docs$body <- I(list(big_body, small_body))
+  seen <- new.env(parent = emptyenv())
+  x <- withCallingHandlers(
+    cmp_decisions(docs, urls = "/p", tokens = "Claude-User",
+                  readers = "claude"),
+    robotstxtr_claude_host_refused = function(cnd) {
+      seen$w <- cnd
+      invokeRestart("muffleWarning")
+    }
+  )
+  expect_s3_class(seen$w, "robotstxtr_claude_host_refused")
+  msg <- conditionMessage(seen$w)
+  expect_match(msg, "`big_doc`", fixed = TRUE)
+  expect_match(msg, "540,027 bytes", fixed = TRUE)
+  expect_no_match(msg, "small_doc", fixed = TRUE)
+  expect_no_match(msg, "body_", fixed = TRUE)
+  expect_no_match(msg, "policy_note", fixed = TRUE)
+  expect_identical(x$cells$reason, c("policy_disallow_all", "rule_disallow"))
+})
+
+# --- Review round 1: comparison lines no other test proves --------------------
+
+test_that("a change of selected group alone is a selected_group change", {
+  own <- paste0(
+    "User-agent: ExampleBot\nUser-agent: bingbot\nUser-agent: Yandex\n",
+    "Disallow: /x\n"
+  )
+  star <- "User-agent: *\nDisallow: /x\n"
+  x <- cmp_decisions(text_docs(own, star), urls = "/p")
+  changes <- x$decision_changes
+  # Only google reports its group; bing and yandex report none (their
+  # selected_group capability is not_available), so the same bytes give
+  # them no change row: not testable for them until ROBO-bqfdoimn.
+  expect_identical(unique(changes$from_reader), "google")
+  expect_identical(changes$change, rep(list("selected_group"), 3L))
+  expect_identical(changes$from_group_token, c("ExampleBot", "bingbot",
+                                               "Yandex"))
+  expect_identical(changes$to_group_token, rep("*", 3L))
+  expect_identical(x$pair_readers$n_decision_changes, c(3L, 0L, 0L))
+})
+
+test_that("a change of matcher_status alone is a reason change", {
+  real <- evaluate_rows_v1
+  local_mocked_bindings(evaluate_rows_v1 = function(url, product_token,
+                                                    ruleset, matcher_backend,
+                                                    source_id, ...) {
+    res <- real(url, product_token, ruleset, matcher_backend, source_id, ...)
+    second <- !is.na(res$source_id) & startsWith(res$source_id, "body_2")
+    res$matcher_status[second] <- "mocked_status"
+    res
+  })
+  x <- cmp_decisions(text_docs(d_block, paste0(d_block, "# note\n")),
+                     urls = "/p")
+  changes <- own_token(x$decision_changes, "to_reader")
+  expect_identical(changes$to_reader, c("google", "bing", "yandex"))
+  expect_identical(changes$change, rep(list("reason"), 3L))
+  expect_identical(changes$from_reason, changes$to_reason)
+})
+
+test_that("a reader-level gap alone makes a pair partial", {
+  # Each reader's own token only, so every cell is supplied: bing and
+  # yandex are partial for their selected_group capability alone.
+  for (reader in c("google", "bing", "yandex")) {
+    x <- cmp_decisions(text_docs(d_block, d_none), urls = "/p",
+                       tokens = dc_tokens[[reader]], readers = reader)
+    expect_true(all(x$cells$reader_status == "available"), info = reader)
+    expected <- if (reader == "google") "compared" else "partial"
+    expect_identical(x$pair_readers$status, expected, info = reader)
+    expect_identical(x$pair_readers$n_decision_changes, 1L, info = reader)
+  }
+})
+
+test_that("a cell-level gap alone makes a pair partial", {
+  # google's capabilities are never not_available, so only a cell it
+  # cannot supply makes its pair partial; no real input gives one, hence
+  # the mock. Not testable under bing or yandex: their selected_group
+  # capability already makes every pair partial.
+  real <- evaluate_rows_v1
+  local_mocked_bindings(evaluate_rows_v1 = function(...) {
+    res <- real(...)
+    res$matcher_status[2L] <- "capability_unavailable"
+    res$url_decision[2L] <- NA_character_
+    res
+  })
+  x <- cmp_decisions(text_docs(d_block, d_none), urls = c("/p", "/q"),
+                     tokens = "ExampleBot", readers = "google")
+  expect_identical(x$cells$reader_status[[2L]], "not_available: ROBO-tcgppljp")
+  expect_identical(x$pair_readers$status, "partial")
+  # The unsupplied (token, probe) is not compared; /p still is.
+  expect_identical(x$pair_readers$n_decision_changes, 1L)
+})
+
+test_that("a change row carries both sides' rule type, group and status", {
+  x <- cmp_decisions(text_docs(d_none, d_allow), urls = "/p",
+                     tokens = "ExampleBot", readers = "google")
+  changes <- x$decision_changes
+  expect_identical(changes$from_matched_rule_type, "none")
+  expect_identical(changes$to_matched_rule_type, "allow")
+  expect_identical(changes$from_group_token, "*")
+  expect_identical(changes$to_group_token, "*")
+  expect_identical(changes$from_reader_status, "available")
+  expect_identical(changes$to_reader_status, "available")
+  expect_identical(x$pair_readers$n_rule_changes, NA_integer_)
+})
+
+test_that("a document_cells URL leaves out an https default port", {
+  docs <- data.frame(
+    document_id = c("s", "h"), text = d_block, scheme = c("https", "http"),
+    host = "example.com", port = c(443, 80), stringsAsFactors = FALSE
+  )
+  x <- cmp_decisions(docs, urls = "/p", tokens = "ExampleBot",
+                     readers = "google")
+  expect_identical(x$document_cells$url,
+                   c("https://example.com/p", "http://example.com/p"))
+})
+
+test_that("an absolute probe is http or https and assumes no scope", {
+  for (bad in c("ftp://x/p", "localhost:80/p")) {
+    expect_error(cmp_decisions(text_docs(d_block), urls = bad),
+                 class = "robotstxtr_invalid_urls")
+  }
+  x <- cmp_decisions(text_docs(d_block), urls = c("HTTPS://Other.test/p", "/p"),
+                     tokens = "ExampleBot", readers = "google")
+  dc <- x$document_cells
+  expect_identical(dc$url, c("HTTPS://Other.test/p", "https://scope.invalid/p"))
+  expect_identical(dc$scope_assumed, c(FALSE, TRUE))
+})
+
+test_that("document_cells is typed with no row", {
+  docs <- data.frame(document_id = "a", file = tempfile(),
+                     stringsAsFactors = FALSE)
+  for (urls in list(NULL, "/p")) {
+    dc <- cmp_decisions(docs, urls = urls, tokens = "ExampleBot",
+                        readers = "google")$document_cells
+    expect_identical(nrow(dc), 0L)
+    expect_type(dc$url, "character")
+    expect_type(dc$scope_assumed, "logical")
+    expect_type(dc$http_status, "integer")
+  }
+})
+
+# --- Review round 1: the recurrence walk -------------------------------------
+
+# a1, a2, a3 share one set and scope; `other` sits in another scope and is
+# paired with a3 only, so a3's change row carries a3's `returning`.
+walk_docs <- function(texts, files = c(NA, NA, NA), status = c(NA, NA, NA),
+                      order = 1:3) {
+  docs <- data.frame(
+    document_id = c("a1", "a2", "a3", "other"),
+    text = c(texts, d_none), file = c(files, NA),
+    http_status = c(status, NA), order = c(order, 1),
+    scheme = c(NA, NA, NA, "https"), host = c(NA, NA, NA, "other.test"),
+    stringsAsFactors = FALSE
+  )
+  docs
+}
+walk_pairs <- data.frame(from_document_id = "other", to_document_id = "a3")
+
+test_that("a document that is not ok stays in the decision walk", {
+  docs <- walk_docs(c(d_block, NA, d_block), files = c(NA, tempfile(), NA))
+  x <- cmp_decisions(docs, urls = "/p", pairs = walk_pairs)
+  expect_identical(x$documents$document_status[[2L]], "read_error")
+  changes <- own_token(x$decision_changes, "to_reader")
+  expect_identical(changes$to_reader, c("google", "bing", "yandex"))
+  expect_identical(changes$returning, rep("uncertain", 3L))
+})
+
+test_that("a status cell is a complete version in the decision walk", {
+  docs <- walk_docs(c(d_block, "gone", d_block), status = c(NA, 404, NA))
+  x <- cmp_decisions(docs, urls = "/p", pairs = walk_pairs)
+  changes <- own_token(x$decision_changes, "to_reader")
+  # The 404 cell (allow_all, or bing's documentation gap) is a sure version
+  # unlike a1's, so a3 returning to a1's decision is TRUE, not uncertain.
+  expect_identical(changes$to_reader, c("google", "bing", "yandex"))
+  expect_identical(changes$returning, rep("TRUE", 3L))
+})
+
+test_that("a tied order leaves the decision walk NA", {
+  docs <- walk_docs(c(d_block, d_none, d_block), order = c(1, 1, 2))
+  expect_warning(
+    x <- cmp_decisions(docs, urls = "/p", pairs = walk_pairs),
+    class = "robotstxtr_recurrence_unordered"
+  )
+  changes <- own_token(x$decision_changes, "to_reader")
+  expect_identical(changes$to_reader, c("google", "bing", "yandex"))
+  expect_identical(changes$returning, rep(NA_character_, 3L))
 })
