@@ -699,7 +699,7 @@ test_that("a 206 over Claude's limit is declined, not refused", {
   expect_false("body_2" %in% x$rules$body_label)
 })
 
-test_that("returning passes over a declined version", {
+test_that("returning is uncertain through a declined cut version", {
   docs <- rl_docs("User-agent: *\nDisallow: /x\n",
                   "User-agent: *\nDisallow: /y\n",
                   "User-agent: *\nDisallow: /x\nDisa",
@@ -710,7 +710,41 @@ test_that("returning passes over a declined version", {
   x <- rl_cmp(docs, readers = "google", tokens = "ExampleBot", pairs = pairs)
   rc <- x$rule_changes[x$rule_changes$change == "added", ]
   expect_identical(rl_text(rc$value_raw), "/x")
-  expect_identical(rc$returning, "TRUE")
+  # The decisions level reads d3's not_evaluated cells as a version that
+  # is not complete, so a recurrence through it is uncertain there too.
+  expect_identical(rc$returning, "uncertain")
+})
+
+test_that("the rules and decisions levels agree on returning", {
+  # d3 declined either way: a cut short of Google's window (not complete)
+  # or a stored 206 (complete, its cells another decision than d2's).
+  cases <- list(
+    cut = list(body = "User-agent: *\nDisallow: /x\nDisa",
+               capture_state = "truncated", http_status = 200,
+               want = "uncertain"),
+    partial = list(body = "User-agent: *\nDisallow: /z\n",
+                   capture_state = "complete", http_status = 206,
+                   want = "TRUE")
+  )
+  for (name in names(cases)) {
+    k <- cases[[name]]
+    docs <- rl_docs("User-agent: *\nDisallow: /x\n",
+                    "User-agent: *\nDisallow: /y\n", k$body,
+                    "User-agent: *\nDisallow: /x\n")
+    docs$capture_state <- c("complete", "complete", k$capture_state,
+                            "complete")
+    docs$http_status <- c(200, 200, k$http_status, 200)
+    pairs <- data.frame(from_document_id = "d2", to_document_id = "d4",
+                        stringsAsFactors = FALSE)
+    x <- rl_cmp(docs, readers = "google", tokens = "ExampleBot",
+                urls = "/x", pairs = pairs)
+    given <- x$probes$probe_id[x$probes$url == "/x"]
+    back <- x$decision_changes[x$decision_changes$probe_id %in% given, ]
+    expect_gt(nrow(back), 0L)
+    expect_identical(unique(back$returning), k$want, info = name)
+    rc <- x$rule_changes[x$rule_changes$change == "added", ]
+    expect_identical(rc$returning, k$want, info = name)
+  }
 })
 
 # --- Review round 1: pair_readers status (F2) ---------------------------------
@@ -904,6 +938,19 @@ test_that("an absolute caller probe dedupes its derived path", {
               urls = "https://e.com/a")
   p <- x$probes
   expect_identical(p$url[[1L]], "https://e.com/a")
+  expect_false("/a" %in% p$url[p$origin == "derived"])
+  expect_true("/b" %in% p$url)
+  rl_expect_siblings_held(x)
+})
+
+test_that("a path caller probe dedupes its derived path past a fragment", {
+  # A match reads the path and query only (RFC 9309 section 2.2.2), so
+  # "/a#f" targets "/a", as an absolute probe's fragment is dropped.
+  x <- rl_cmp(rl_docs("User-agent: *\nDisallow: /a\n",
+                      "User-agent: *\nDisallow: /b\n"),
+              urls = "/a#f")
+  p <- x$probes
+  expect_identical(p$url[[1L]], "/a#f")
   expect_false("/a" %in% p$url[p$origin == "derived"])
   expect_true("/b" %in% p$url)
   rl_expect_siblings_held(x)
