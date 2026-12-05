@@ -1000,18 +1000,29 @@ rfc_manifest_body <- function(file) {
 }
 
 # One body through A (exhaustive within the 4,096 bound) and B (the
-# contract over A's combinations, or over the closure's past the bound,
-# `b_sample` of them at most, `p` first).
+# contract over A's combinations, or over the closure's past the bound;
+# `b_sample` of them at most, `p` first, or every one when it is Inf). A row
+# the evaluation ceiling stopped (2.4's amendment) must be `choice` with
+# `closure_limit` last; its basis is not compared with A's.
 rfc_selftest_one <- function(body, path, token, label, b_sample) {
   ctx <- rfc9309_context_v1(body, rfc_url(path), token)
   app <- rfc_selftest_applicable(body, path)
   row <- rfc9309_row_v1(body, rfc_url(path), token)
   expect_true(all(row$closed %in% names(app)[app]), label = label)
+  limited <- !is.na(row$basis_points) &&
+    endsWith(row$basis_points, "closure_limit")
+  if (limited) expect_identical(row$basis, "choice", label = label)
   within <- rfc_selftest_size(app) <= 4096
-  combos <- rfc9309_combinations_v1(row$closed)
+  # A stopped closure's grid can be far past the bound: B then starts from
+  # `p` alone.
+  combos <- if (limited) {
+    list(rfc9309_reading_p_v1())
+  } else {
+    rfc9309_combinations_v1(row$closed)
+  }
   if (within) {
     a <- rfc_selftest_basis(ctx, app)
-    expect_identical(row$basis, a$basis, label = label)
+    if (!limited) expect_identical(row$basis, a$basis, label = label)
     combos <- a$combos
   }
   if (length(combos) > b_sample) {
@@ -1022,36 +1033,37 @@ rfc_selftest_one <- function(body, path, token, label, b_sample) {
   within
 }
 
+# The slow tier (ROBOTSTXTR_SLOW_TESTS unset or anything but "false") runs
+# spec 8.2 in full: B over every combination A evaluates, C over 500
+# bodies. The fast tier samples: B over 24 combinations a manifest row and
+# 4 a generated body, C over the first 100 bodies (the same seed, so the
+# same first bodies).
+rfc_selftest_full <- function() {
+  !identical(Sys.getenv("ROBOTSTXTR_SLOW_TESTS"), "false")
+}
+
 test_that("self-tests A and B on every manifest row", {
-  skip_slow_tier()
   m <- rfc_manifest()
   past <- character()
+  b_sample <- if (rfc_selftest_full()) Inf else 24L
   set.seed(9309L)
   for (i in seq_len(nrow(m))) {
     if (!product_token_in_grammar_v1(m$token[[i]])) next
     label <- paste(m$id[[i]], substr(m$path[[i]], 1L, 30L), m$token[[i]])
     within <- rfc_selftest_one(rfc_manifest_body(m$body_file[[i]]),
-                               m$path[[i]], m$token[[i]], label, 24L)
+                               m$path[[i]], m$token[[i]], label, b_sample)
     if (!within) past <- c(past, label)
   }
   # The rows past the bound, named: they get B (above) and C (below).
   expect_identical(past, character())
 })
 
-# Spec 8.2 asks for 500 bodies. At about half a second a body, that is four
-# minutes, too long for the local gate, which runs the slow tier; so the
-# gate runs the first 100 (the same seed, so the same first bodies), and
-# ROBOTSTXTR_RFC9309_SELFTEST_C=full runs all 500.
 rfc_selftest_c_count <- function() {
-  if (identical(Sys.getenv("ROBOTSTXTR_RFC9309_SELFTEST_C"), "full")) {
-    500L
-  } else {
-    100L
-  }
+  if (rfc_selftest_full()) 500L else 100L
 }
 
 test_that("self-test C: generated bodies through A and B", {
-  skip_slow_tier()
+  b_sample <- if (rfc_selftest_full()) Inf else 4L
   pieces <- c(
     lapply(rfc_point_cases, function(case) list(case$body, case$path)),
     list(
@@ -1060,14 +1072,44 @@ test_that("self-test C: generated bodies through A and B", {
       list(rfc_bytes("User-agent: *\nAllow: /<**\nDisallow: /*a\n"), "/<ab")
     )
   )
+  # The bodies are drawn first, so B's sampling leaves them unchanged and
+  # the fast tier's 100 are the full tier's first 100.
   set.seed(9309L)
-  for (k in seq_len(rfc_selftest_c_count())) {
+  bodies <- lapply(seq_len(rfc_selftest_c_count()), function(k) {
     pick <- pieces[sample(length(pieces), sample(2:3, 1L))]
-    body <- unlist(lapply(pick, `[[`, 1L), use.names = FALSE)
-    path <- pick[[sample(length(pick), 1L)]][[2L]]
-    rfc_selftest_one(body, path, "FooBot", sprintf("generated body %d", k),
-                     4L)
+    list(body = unlist(lapply(pick, `[[`, 1L), use.names = FALSE),
+         path = pick[[sample(length(pick), 1L)]][[2L]])
+  })
+  for (k in seq_along(bodies)) {
+    rfc_selftest_one(bodies[[k]]$body, bodies[[k]]$path, "FooBot",
+                     sprintf("generated body %d", k), b_sample)
   }
+})
+
+# --- The real rfc9309 seam output --------------------------------------------
+
+# The ROBO-bukqpjli seam pin runs with the rfc9309 matcher mocked away
+# (local_pre_rfc9309_matcher()), so it leaves the matcher's own rows
+# unpinned. This pins them: every column of the rfc9309-backend rows of the
+# 127 seam cases, one digest a case, then one over the cases. A change
+# meant to move them re-pins the value here. Slow tier: about a minute.
+test_that("the rfc9309 rows of the seam cases are pinned", {
+  skip_slow_tier()
+  skip_if_not(
+    is.function(tryCatch(robotstxtr_checked_batch_, error = function(e) NULL)),
+    "native binding not built (pure-R install)"
+  )
+  cases <- seam_cases()
+  digests <- vapply(cases, function(f) {
+    frame <- f()
+    rfc <- !is.na(frame$matcher_backend) & frame$matcher_backend == "rfc9309"
+    seam_digest(frame[rfc, , drop = FALSE])
+  }, character(1L))
+  expect_length(digests, 127L)
+  expect_identical(
+    seam_digest(data.frame(case = names(cases), md5 = unname(digests))),
+    "ac40251ba8e9d39356b27fa8a231e60c"
+  )
 })
 
 # --- The re-derived manifest (8.3, 8.4) --------------------------------------
