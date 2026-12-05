@@ -318,11 +318,10 @@ every walk. Any other \code{ok} document without a label (a non-2xx status)
 is passed over by \code{body_returning} and the rules walk, while the
 decisions walk reads its status cell as a complete version; a declined
 document is its own state in the rules walk. The decisions walk reads
-each version's cell by (evaluation key, reader, token, probe URL), and
-a derived probe is also evaluated, for this walk only, on every
-document in the same set and scope as one of its component's
-documents; so under explicit \code{pairs} a stored version in no pair, or
-in another component, is read from its bytes, never as unknown.
+each version's cell by (evaluation key, reader, token, probe URL),
+evaluating it, for this walk only, where \code{cells} holds none; so under
+explicit \code{pairs} a stored version in no pair, or in another component,
+is read from its bytes, never as unknown.
 \code{NA} without a label, and on every
 document of a set and scope of several whose \code{order} is missing or
 tied (only with explicit \code{pairs}; a warning of class
@@ -332,8 +331,9 @@ tied (only with explicit \code{pairs}; a warning of class
 component of pairs (documents linked by any pair), the probes derived
 from the \code{value_raw} of every rule in each Google view of its documents
 on either side of a pair (a document in no pair derives none, and
-under explicit \code{pairs} has no derived-probe rows in \code{cells} or
-\code{document_cells}), reported and compared on that component's
+under explicit \code{pairs} has no derived-probe rows in \code{document_cells},
+nor in \code{cells} unless it shares its evaluation key with a paired
+document), reported and compared on that component's
 documents only (the decisions walk aside, see \code{returning}): per
 value, without one trailing \code{$} and then its trailing \code{*}, a leading
 \code{/} added when missing (a \verb{//} value also gives its single-slash form)

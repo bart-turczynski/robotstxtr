@@ -327,11 +327,10 @@
 #'   is passed over by `body_returning` and the rules walk, while the
 #'   decisions walk reads its status cell as a complete version; a declined
 #'   document is its own state in the rules walk. The decisions walk reads
-#'   each version's cell by (evaluation key, reader, token, probe URL), and
-#'   a derived probe is also evaluated, for this walk only, on every
-#'   document in the same set and scope as one of its component's
-#'   documents; so under explicit `pairs` a stored version in no pair, or
-#'   in another component, is read from its bytes, never as unknown.
+#'   each version's cell by (evaluation key, reader, token, probe URL),
+#'   evaluating it, for this walk only, where `cells` holds none; so under
+#'   explicit `pairs` a stored version in no pair, or in another component,
+#'   is read from its bytes, never as unknown.
 #'   `NA` without a label, and on every
 #'   document of a set and scope of several whose `order` is missing or
 #'   tied (only with explicit `pairs`; a warning of class
@@ -341,8 +340,9 @@
 #'   component of pairs (documents linked by any pair), the probes derived
 #'   from the `value_raw` of every rule in each Google view of its documents
 #'   on either side of a pair (a document in no pair derives none, and
-#'   under explicit `pairs` has no derived-probe rows in `cells` or
-#'   `document_cells`), reported and compared on that component's
+#'   under explicit `pairs` has no derived-probe rows in `document_cells`,
+#'   nor in `cells` unless it shares its evaluation key with a paired
+#'   document), reported and compared on that component's
 #'   documents only (the decisions walk aside, see `returning`): per
 #'   value, without one trailing `$` and then its trailing `*`, a leading
 #'   `/` added when missing (a `//` value also gives its single-slash form)
@@ -2748,8 +2748,9 @@ cd_join_inventory <- function(views, key, label, state, matched_line,
 # Per connected component of the pair plan (cd_components()), the probes
 # derived from the `value_raw` of every rule in every available reader view
 # of its documents on either side of a pair (cd_probe_forms()), reported
-# and compared for that component's documents only (cd_eval_plan() adds
-# its walk peers, for the decision walk alone). Probes equal to a caller
+# and compared for that component's documents only (cd_walk_cells()
+# evaluates the other versions a change row's decision walk reads, for
+# that walk alone). Probes equal to a caller
 # probe are dropped, the rest of each component made unique, sorted
 # bytewise and cut at `max_probes` (decision (a) of 2026-12-05: one cap
 # per component, so the total grows up to components x `max_probes`);
