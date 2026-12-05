@@ -80,7 +80,8 @@
 #'   rule value on either side of any pair (see Value). `TRUE` needs
 #'   `"rules"` in `levels`.
 #' @param max_probes A single whole number from 0 to `.Machine$integer.max`:
-#'   the cap on derived probes.
+#'   the cap on derived probes, applied to each connected component of
+#'   pairs.
 #' @param url_normalization `NULL`, each reader's own default (`"rfc3986"`
 #'   for `google`, `bing`, `yandex` and `rfc9309`; their own URL steps for
 #'   `chatgpt` and `claude`), or one URL normalization the evaluator
@@ -144,9 +145,14 @@
 #'     `n_rule_changes` and `status` (below).
 #'   * `probes`: `probe_id`, `url`, `origin` (`"given"` or `"derived"`),
 #'     `source_document_id`, `source_line` and `source_reader_view` (a
-#'     derived probe's first source, in document order then line; `NA` for
-#'     a caller probe), with the attributes `max_probes` and `dropped` (the
-#'     derived probes the cap removed).
+#'     derived probe's first source in its component, in document order
+#'     then line; `NA` for a caller probe) and `component` (the connected
+#'     component of pairs a derived probe was derived for and is evaluated
+#'     on, numbered from 1 in the order of each component's first
+#'     document; `NA` for a caller probe, which applies to every pair),
+#'     with the attributes `max_probes` and `dropped` (one count per
+#'     component, in `component` order, of the derived probes its cap
+#'     removed).
 #'
 #'   With the `decisions` level:
 #'
@@ -280,20 +286,21 @@
 #'   within unchanged membership, is no change.
 #'
 #'   **`status`.** Over the requested levels: `"not_compared"` when no level
-#'   compared the pair (a side's document is not `ok` or has no view, or no
-#'   probe was evaluated), else `"partial"` when a side's reader has a
-#'   `not_available` column (`bing`, `yandex`, `rfc9309`) or, under the
-#'   decisions level alone, a compared cell is `not_available`, else
-#'   `"compared"`. With the `rules` level, a pair under `bing`, `yandex` or
-#'   `rfc9309` whose sides both have a view reads `"partial"` even when no
-#'   probe and no rule was compared. `n_decision_changes` is `NA` where the
-#'   decisions level was not requested or did not compare the pair; a pair
-#'   where no cell was supplied by both sides reads 0 (a known defect,
-#'   `ROBO-jzwxwgjd`; `NA` is intended). `n_rule_changes` counts the pair's
-#'   `rule_changes` rows, `NA` where the rules level did not compare it (a
-#'   side with no view, or a reader with no inventory). A declined document
-#'   leaves only `n_rule_changes` `NA`: the status follows the decisions
-#'   level when it is requested, and is `"not_compared"` under `rules` alone.
+#'   actually compared the pair (a side's document is not `ok` or has no
+#'   view, no probe was evaluated, no cell was supplied by both sides, or a
+#'   side's reader has no inventory, whose placeholder views compare
+#'   nothing), else `"partial"` when a side's reader has a `not_available`
+#'   column (`bing`, `yandex`, `rfc9309`) or, under the decisions level
+#'   alone, a compared cell is `not_available`, else `"compared"`.
+#'   `n_decision_changes` is `NA` where the decisions level was not
+#'   requested or did not compare the pair, including a pair where no cell
+#'   was supplied by both sides (as for a token outside `bing`'s or
+#'   `yandex`'s profiles); 0 is a comparison that found no change.
+#'   `n_rule_changes` counts the pair's `rule_changes` rows, `NA` where the
+#'   rules level did not compare it (a side with no view, or a reader with
+#'   no inventory). A declined document leaves only `n_rule_changes` `NA`:
+#'   the status follows the decisions level when it is requested, and is
+#'   `"not_compared"` under `rules` alone.
 #'
 #'   **`returning`.** `body_returning` and every `returning` column are
 #'   character, from one walk over the versions of the document's set and
@@ -309,17 +316,22 @@
 #'   not a `complete` one with the same value (a cut, unknown bytes, a
 #'   document that is not `ok`, a 2xx fetch that stored no body); else
 #'   `"FALSE"`, as for a value not seen before and on a `removed` row. An
-#'   `ok` document without a label (a non-2xx status) is passed over by
-#'   `body_returning` and the rules walk, while the decisions walk reads its
-#'   status cell as a complete version; a declined document is its own
-#'   state in the rules walk. `NA` without a label, and on every document of
-#'   a set and scope of several whose `order` is missing or tied (only with
-#'   explicit `pairs`; a warning of class `robotstxtr_recurrence_unordered`
-#'   names them).
+#'   `ok` 2xx fetch that stored no body is a version of unknown bytes in
+#'   every walk. Any other `ok` document without a label (a non-2xx status)
+#'   is passed over by `body_returning` and the rules walk, while the
+#'   decisions walk reads its status cell as a complete version; a declined
+#'   document is its own state in the rules walk. Under explicit `pairs`, a
+#'   version outside a derived probe's component has no cell for it, so the
+#'   decisions walk reads it as unknown. `NA` without a label, and on every
+#'   document of a set and scope of several whose `order` is missing or
+#'   tied (only with explicit `pairs`; a warning of class
+#'   `robotstxtr_recurrence_unordered` names them).
 #'
-#'   **Derived probes.** `derive_probes = TRUE` adds one union of probes,
-#'   derived from the `value_raw` of every rule in each Google view on
-#'   either side of any pair (a document in no pair derives none): per
+#'   **Derived probes.** `derive_probes = TRUE` adds, per connected
+#'   component of pairs (documents linked by any pair), the probes derived
+#'   from the `value_raw` of every rule in each Google view of its documents
+#'   on either side of a pair (a document in no pair derives none),
+#'   evaluated and compared on that component's documents only: per
 #'   value, without one trailing `$` and then its trailing `*`, a leading
 #'   `/` added when missing (a `//` value also gives its single-slash form)
 #'   and every inner `*` read once as "" and once as "x", the value itself
@@ -328,8 +340,10 @@
 #'   as written and with them as uppercase `%XX`; one holding bytes that are
 #'   not valid UTF-8 or an ASCII control (DEL included) is escaped only. An
 #'   empty value derives none. Probes equal to a caller probe's path and
-#'   query are dropped, the rest made unique, sorted bytewise and cut at
-#'   `max_probes`, one cap per call; caller probes never count against it.
+#'   query are dropped, the rest of each component made unique, sorted
+#'   bytewise and cut at `max_probes`, one cap per component, so the total
+#'   grows up to the number of components times `max_probes`; caller
+#'   probes never count against it.
 #'
 #' @examples
 #' # Two versions of one file, held as text: no network request is made.

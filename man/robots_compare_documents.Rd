@@ -63,7 +63,8 @@ rule value on either side of any pair (see Value). \code{TRUE} needs
 \code{"rules"} in \code{levels}.}
 
 \item{max_probes}{A single whole number from 0 to \code{.Machine$integer.max}:
-the cap on derived probes.}
+the cap on derived probes, applied to each connected component of
+pairs.}
 
 \item{url_normalization}{\code{NULL}, each reader's own default (\code{"rfc3986"}
 for \code{google}, \code{bing}, \code{yandex} and \code{rfc9309}; their own URL steps for
@@ -133,9 +134,14 @@ With the \code{decisions} level, or the \code{rules} level, or both:
 \code{n_rule_changes} and \code{status} (below).
 \item \code{probes}: \code{probe_id}, \code{url}, \code{origin} (\code{"given"} or \code{"derived"}),
 \code{source_document_id}, \code{source_line} and \code{source_reader_view} (a
-derived probe's first source, in document order then line; \code{NA} for
-a caller probe), with the attributes \code{max_probes} and \code{dropped} (the
-derived probes the cap removed).
+derived probe's first source in its component, in document order
+then line; \code{NA} for a caller probe) and \code{component} (the connected
+component of pairs a derived probe was derived for and is evaluated
+on, numbered from 1 in the order of each component's first
+document; \code{NA} for a caller probe, which applies to every pair),
+with the attributes \code{max_probes} and \code{dropped} (one count per
+component, in \code{component} order, of the derived probes its cap
+removed).
 }
 
 With the \code{decisions} level:
@@ -271,20 +277,21 @@ inventory; each side is a set, so a duplicated line, or reordering
 within unchanged membership, is no change.
 
 \strong{\code{status}.} Over the requested levels: \code{"not_compared"} when no level
-compared the pair (a side's document is not \code{ok} or has no view, or no
-probe was evaluated), else \code{"partial"} when a side's reader has a
-\code{not_available} column (\code{bing}, \code{yandex}, \code{rfc9309}) or, under the
-decisions level alone, a compared cell is \code{not_available}, else
-\code{"compared"}. With the \code{rules} level, a pair under \code{bing}, \code{yandex} or
-\code{rfc9309} whose sides both have a view reads \code{"partial"} even when no
-probe and no rule was compared. \code{n_decision_changes} is \code{NA} where the
-decisions level was not requested or did not compare the pair; a pair
-where no cell was supplied by both sides reads 0 (a known defect,
-\code{ROBO-jzwxwgjd}; \code{NA} is intended). \code{n_rule_changes} counts the pair's
-\code{rule_changes} rows, \code{NA} where the rules level did not compare it (a
-side with no view, or a reader with no inventory). A declined document
-leaves only \code{n_rule_changes} \code{NA}: the status follows the decisions
-level when it is requested, and is \code{"not_compared"} under \code{rules} alone.
+actually compared the pair (a side's document is not \code{ok} or has no
+view, no probe was evaluated, no cell was supplied by both sides, or a
+side's reader has no inventory, whose placeholder views compare
+nothing), else \code{"partial"} when a side's reader has a \code{not_available}
+column (\code{bing}, \code{yandex}, \code{rfc9309}) or, under the decisions level
+alone, a compared cell is \code{not_available}, else \code{"compared"}.
+\code{n_decision_changes} is \code{NA} where the decisions level was not
+requested or did not compare the pair, including a pair where no cell
+was supplied by both sides (as for a token outside \code{bing}'s or
+\code{yandex}'s profiles); 0 is a comparison that found no change.
+\code{n_rule_changes} counts the pair's \code{rule_changes} rows, \code{NA} where the
+rules level did not compare it (a side with no view, or a reader with
+no inventory). A declined document leaves only \code{n_rule_changes} \code{NA}:
+the status follows the decisions level when it is requested, and is
+\code{"not_compared"} under \code{rules} alone.
 
 \strong{\code{returning}.} \code{body_returning} and every \code{returning} column are
 character, from one walk over the versions of the document's set and
@@ -300,17 +307,22 @@ between; \code{"uncertain"} when a version since the first occurrence is
 not a \code{complete} one with the same value (a cut, unknown bytes, a
 document that is not \code{ok}, a 2xx fetch that stored no body); else
 \code{"FALSE"}, as for a value not seen before and on a \code{removed} row. An
-\code{ok} document without a label (a non-2xx status) is passed over by
-\code{body_returning} and the rules walk, while the decisions walk reads its
-status cell as a complete version; a declined document is its own
-state in the rules walk. \code{NA} without a label, and on every document of
-a set and scope of several whose \code{order} is missing or tied (only with
-explicit \code{pairs}; a warning of class \code{robotstxtr_recurrence_unordered}
-names them).
+\code{ok} 2xx fetch that stored no body is a version of unknown bytes in
+every walk. Any other \code{ok} document without a label (a non-2xx status)
+is passed over by \code{body_returning} and the rules walk, while the
+decisions walk reads its status cell as a complete version; a declined
+document is its own state in the rules walk. Under explicit \code{pairs}, a
+version outside a derived probe's component has no cell for it, so the
+decisions walk reads it as unknown. \code{NA} without a label, and on every
+document of a set and scope of several whose \code{order} is missing or
+tied (only with explicit \code{pairs}; a warning of class
+\code{robotstxtr_recurrence_unordered} names them).
 
-\strong{Derived probes.} \code{derive_probes = TRUE} adds one union of probes,
-derived from the \code{value_raw} of every rule in each Google view on
-either side of any pair (a document in no pair derives none): per
+\strong{Derived probes.} \code{derive_probes = TRUE} adds, per connected
+component of pairs (documents linked by any pair), the probes derived
+from the \code{value_raw} of every rule in each Google view of its documents
+on either side of a pair (a document in no pair derives none),
+evaluated and compared on that component's documents only: per
 value, without one trailing \code{$} and then its trailing \code{*}, a leading
 \code{/} added when missing (a \verb{//} value also gives its single-slash form)
 and every inner \code{*} read once as "" and once as "x", the value itself
@@ -319,8 +331,10 @@ and, on its path without one trailing \code{/} (S), \code{S}, \verb{S/}, \code{S
 as written and with them as uppercase \verb{\%XX}; one holding bytes that are
 not valid UTF-8 or an ASCII control (DEL included) is escaped only. An
 empty value derives none. Probes equal to a caller probe's path and
-query are dropped, the rest made unique, sorted bytewise and cut at
-\code{max_probes}, one cap per call; caller probes never count against it.
+query are dropped, the rest of each component made unique, sorted
+bytewise and cut at \code{max_probes}, one cap per component, so the total
+grows up to the number of components times \code{max_probes}; caller
+probes never count against it.
 }
 \description{
 Compares robots.txt documents you hold (versions over time, \code{http} and
