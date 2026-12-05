@@ -2133,10 +2133,11 @@ cd_decisions <- function(docs, rows, intake, labels, plan, readers, tokens,
 }
 
 # `pair_readers` and `decision_changes` (spec section 5). A reader pair is
-# `not_compared` when a side's document has no cells (it is not `ok`),
-# `partial` when a side's reader cannot supply a compared column or a
-# compared cell, `compared` otherwise. A cell is compared only when both
-# sides can supply it; neither side is ever filled from the other.
+# `not_compared`, its count NA, when a side's document has no cells (it is
+# not `ok`) or no cell was supplied by both sides; `partial` when a side's
+# reader cannot supply a compared column or a compared cell, `compared`
+# otherwise. A cell is compared only when both sides can supply it; neither
+# side is ever filled from the other.
 cd_decision_changes <- function(docs, rows, intake, plan, keys, cells,
                                 cell_id, tokens, probes, readers_table) {
   rp <- plan$reader_pairs
@@ -2188,6 +2189,11 @@ cd_decision_changes <- function(docs, rows, intake, plan, keys, cells,
   hit <- which(supplied & rowSums(found) > 0L)
   counts <- tabulate(k[hit], nbins = nrow(rp))
   n_changes[comparable] <- counts[comparable]
+  # A reader pair with no cell supplied by both sides compared nothing: its
+  # count is NA, never a 0 that reads as "no change" (ROBO-jzwxwgjd).
+  none <- comparable & tabulate(k[supplied], nbins = nrow(rp)) == 0L
+  n_changes[none] <- NA_integer_
+  status[none] <- "not_compared"
   pair_readers <- data.frame(
     pair_id = rp$pair_id,
     from_reader = rp$from_reader,
@@ -2877,9 +2883,9 @@ cd_view_tables <- function(views) {
 # `n_rule_changes`. A reader pair is `not_compared` (its count `NA`) when a
 # side has no rules view under its reader: its document has no labeled body
 # (not `ok`, or a non-2xx policy outcome), or that reader's cells read
-# not_evaluated for it (cd_views()). Otherwise `partial` when a side's
-# reader has no inventory (`not_available`; its count `NA`), `compared`
-# otherwise. Pairs of the same two views share one computation.
+# not_evaluated for it (cd_views()), or a side's reader has no inventory
+# (the waiting readers: their placeholder views compare nothing).
+# Otherwise `compared`. Pairs of the same two views share one computation.
 cd_rules_level <- function(docs, rows, intake, plan, views) {
   tables <- cd_view_tables(views)
   rp <- plan$reader_pairs
@@ -2888,11 +2894,11 @@ cd_rules_level <- function(docs, rows, intake, plan, views) {
   to_doc <- plan$pairs$to[at]
   vf <- cd_view_id(views, from_doc, rp$from_reader)
   vt <- cd_view_id(views, to_doc, rp$to_reader)
+  # A waiting reader's placeholder views compare nothing (ROBO-jzwxwgjd).
   waiting <- rp$from_reader %in% cd_waiting_readers |
     rp$to_reader %in% cd_waiting_readers
   status <- rep("compared", nrow(rp))
-  status[waiting] <- "partial"
-  status[is.na(vf) | is.na(vt)] <- "not_compared"
+  status[waiting | is.na(vf) | is.na(vt)] <- "not_compared"
   summaries <- new.env(parent = emptyenv())
   summary_of <- function(id) {
     if (is.null(summaries[[id]])) {
@@ -3014,8 +3020,9 @@ cd_view_returning <- function(docs, rows, intake, views, doc, reader, unit,
 # the rules level did not compare the pair), `n_decision_changes` as the
 # decisions level left it (`NA` without it), and `status` as spec section
 # 5 defines it, over the levels requested: `not_compared` when no level
-# compared the pair, else `partial` when a side's reader has a
-# `not_available` column (the waiting readers), else `compared`.
+# compared the pair (a waiting reader's rules level never does), else
+# `partial` when a side's reader has a `not_available` column (the waiting
+# readers), else `compared`.
 cd_merge_pair_readers <- function(pair_readers, plan, status, n_rule) {
   rp <- plan$reader_pairs
   if (is.null(pair_readers)) {

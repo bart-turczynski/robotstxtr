@@ -951,24 +951,28 @@ pr_table <- function(docs, levels, tokens = "ExampleBot") {
 test_that("(e) counts and status over every reader and level set", {
   docs <- body_docs(ab, bb)
   na <- NA_integer_
+  # bing and yandex compare no cell, and a placeholder view compares
+  # nothing: NA and not_compared, never 0 or partial (ROBO-jzwxwgjd).
+  # rfc9309 decides ExampleBot, so its decisions alone are compared.
+  nc <- "not_compared"
   want <- list(
     decisions = list(
       levels = c("bytes", "decisions"),
-      n_decision = c(1L, 1L, 1L, 0L, 0L, 1L),
+      n_decision = c(1L, 1L, 1L, na, na, 1L),
       n_rule = rep(na, 6L),
-      status = c(rep("compared", 3L), rep("partial", 3L))
+      status = c(rep("compared", 3L), nc, nc, "partial")
     ),
     rules = list(
       levels = c("bytes", "rules"),
       n_decision = rep(na, 6L),
       n_rule = c(2L, 2L, 2L, na, na, na),
-      status = c(rep("compared", 3L), rep("partial", 3L))
+      status = c(rep("compared", 3L), nc, nc, nc)
     ),
     both = list(
       levels = c("bytes", "decisions", "rules"),
-      n_decision = c(1L, 1L, 1L, 0L, 0L, 1L),
+      n_decision = c(1L, 1L, 1L, na, na, 1L),
       n_rule = c(2L, 2L, 2L, na, na, na),
-      status = c(rep("compared", 3L), rep("partial", 3L))
+      status = c(rep("compared", 3L), nc, nc, "partial")
     )
   )
   for (name in names(want)) {

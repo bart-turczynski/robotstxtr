@@ -154,8 +154,10 @@ test_that("a cross-reader pair never fills a side from the other reader", {
   expect_true(all(is.na(sibling$url_decision)))
   expect_true(all(sibling$reader_status == "not_available: ROBO-bqfdoimn"))
   expect_identical(cells$url_decision[cells$reader == "google"], "disallow")
-  expect_identical(x$pair_readers$status, rep("partial", 3L))
-  expect_identical(x$pair_readers$n_decision_changes, rep(0L, 3L))
+  # No cell is supplied by both sides: nothing compared, so no count
+  # (ROBO-jzwxwgjd).
+  expect_identical(x$pair_readers$status, rep("not_compared", 3L))
+  expect_identical(x$pair_readers$n_decision_changes, rep(NA_integer_, 3L))
   expect_identical(nrow(x$decision_changes), 0L)
 })
 

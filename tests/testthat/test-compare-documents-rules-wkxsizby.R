@@ -462,8 +462,9 @@ test_that("with rules and no decisions the probes are still returned", {
   expect_gt(nrow(x$probes), 0L)
   expect_identical(x$pair_readers$n_decision_changes, rep(NA_integer_, 3L))
   expect_identical(x$pair_readers$n_rule_changes, c(2L, NA, NA))
+  # A waiting reader's placeholder views compare nothing (ROBO-jzwxwgjd).
   expect_identical(x$pair_readers$status,
-                   c("compared", "partial", "partial"))
+                   c("compared", "not_compared", "not_compared"))
   rl_expect_siblings_held(x)
 })
 
@@ -760,8 +761,9 @@ test_that("pair status is partial only where a side waits", {
   expect_identical(x$pair_readers$n_rule_changes, 2L)
   zero <- rl_cmp(docs, max_probes = 0)
   expect_identical(nrow(zero$probes), 0L)
+  # No probe and placeholder views: bing and yandex compared nothing.
   expect_identical(zero$pair_readers$status,
-                   c("compared", "partial", "partial"))
+                   c("compared", "not_compared", "not_compared"))
   rl_expect_siblings_held(zero)
 })
 
