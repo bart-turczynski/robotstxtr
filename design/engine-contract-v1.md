@@ -581,7 +581,7 @@ agent does, on the API surface agent-view's complete probe matrix ran on
 2026-11-12 to 2026-11-26 and 2026-12-02, each dated in the published
 `measured` column (the ChatGPT group binding 2026-11-13 to 16 and
 2026-12-02, the Claude size refusal
-2026-11-12, the URL steps and the matcher 2026-11-26). Neither preset covers
+2026-11-12, the URL steps and the matcher 2026-11-26). Neither reader covers
 ChatGPT Chat or claude.ai: both have earlier observations (the ChatGPT
 binding counts include Chat-mode asks on chatgpt.com, and the Claude size
 refusal was also seen on claude.ai) but no complete probe matrix
@@ -593,7 +593,7 @@ cells that reused the API's reads are in
 `access-and-blocklists/claude-blocklist.md` (lines 109-117 and 142-144). `claude` is not the ClaudeBot crawler:
 agent-view-research's `access-and-blocklists/robots-parser-ports.md` keeps
 ClaudeBot as a separate, passive watch with no matched port matrix. No
-preset is named for ClaudeBot, GPTBot or OAI-SearchBot as crawlers.
+reader is named for ClaudeBot, GPTBot or OAI-SearchBot as crawlers.
 
 A reader fixes the `google` ruleset and backend, the URL steps and the
 status and size cells. A caller may leave `robots_product_token` (it then
@@ -612,9 +612,9 @@ group names it; or `NA`.
 The group selection uses the contract's profile selection modes (the
 `exact_else_wildcard` / `exact_only` table under "Accepted matcher-profile
 selectors"), not
-the Google crawler modes: a preset has no parent token.
+the Google crawler modes: neither reader has a parent token.
 
-| Preset | Robots token | Matcher token | Group selection | URL steps |
+| Reader | Robots token | Matcher token | Group selection | URL steps |
 | --- | --- | --- | --- | --- |
 | `chatgpt` | `ChatGPT-User` | `OAI-SearchBot` | `exact_only` | uppercase `%HH` |
 | `claude` | `Claude-User` | `Claude-User` | own group, else `*` | uppercase `%HH`, strip a trailing `/`, query `/` to `%2F` |
@@ -625,7 +625,7 @@ the Google crawler modes: a preset has no parent token.
   OAI-SearchBot and `*` cases again on fresh hosts 2026-12-02,
   ROBO-kmhnnvuf); a separate
   ChatGPT-User group beside an OAI-SearchBot group is `inferred`, no probe
-  having covered it (ROBO-aqtwemee). The preset
+  having covered it (ROBO-aqtwemee). The reader
   matches with `OAI-SearchBot` and `*` ignored, so a file with no
   `OAI-SearchBot` group gives `default_allow` with `group_token` `NA`. The
   agents are not added to the Google crawler-token table, which is read
@@ -662,7 +662,7 @@ the Google crawler modes: a preset has no parent token.
   unmeasured for claude: raw space, backslash`). NA and empty URLs pass
   with no note. The note names the classes listed here, each with an
   `unmeasured` row in `behaviors`; a byte class not listed gets no note.
-- **No disagreement flag.** A decided preset row is
+- **No disagreement flag.** A decided `chatgpt` or `claude` row is
   `preprocessing_disagreement = NA` with `disagreement_clients`
   `not compared under the chatgpt or claude reader`, as under `"none"`.
 - **Status policy.** A supplied body reads as `supplied_body_use_rules`, and
@@ -675,14 +675,14 @@ the Google crawler modes: a preset has no parent token.
   (section 5i), since no probe measured how the agents read them.
   `as_legacy_robots_decisions_v1()` keeps such a row undecided
   (`allowed = NA`, `decision_source = "policy_documentation_gap"`), so a
-  preset 404 or 410 never becomes Google's `missing_allow`. The fetch is
+  `chatgpt` or `claude` 404 or 410 never becomes Google's `missing_allow`. The fetch is
   this call's, with `fetch_user_agent`:
   ChatGPT-User's verdict follows `OAI-SearchBot`'s stored copy, and nothing
   is checked before its first read (observed, 2026-11-15 to 16). The Claude
   API reused one robots.txt read for the next few minutes, and a refused
   host got no request for at least 8 minutes and was read again by 65
   (observed, 2026-11-12); the API and claude.ai seem to share that cached
-  refusal (inferred; `access-and-blocklists/claude-blocklist.md`). No preset
+  refusal (inferred; `access-and-blocklists/claude-blocklist.md`). Neither reader
   models a stored copy.
 - **Body size.** `chatgpt` reads Google's 512,000-byte window, labeled
   as Google's: ChatGPT's cap is unmeasured (no agent-view record; a probe is
@@ -742,7 +742,7 @@ the Google crawler modes: a preset has no parent token.
 `readers` and `group_selection` ("Readers" above), the table above with the body limit and the API surface of the
 complete matrix (`body_limit_bytes` 512,000 from `google` for
 `chatgpt`, Google's window; 500,000 from `claude` for `claude`, a
-refusal limit, not a window); `behaviors`, one row per preset behavior with `modeled`,
+refusal limit, not a window); `behaviors`, one row per reader behavior with `modeled`,
 `evidence_tier`, `source`, `measured` (the date or range the cited record
 gives for live observations of the row's own behavior: every observed or
 inferred row has one, and so does ChatGPT's unmeasured `trailing_slash`,
