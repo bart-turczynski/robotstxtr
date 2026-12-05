@@ -106,7 +106,7 @@ test_that("the default call returns the rules tables and the probes", {
   ))
   expect_named(x$probes, c(
     "probe_id", "url", "origin", "source_document_id", "source_line",
-    "source_reader_view"
+    "source_reader_view", "component"
   ))
   expect_identical(x$pair_readers$n_rule_changes, c(2L, NA, NA))
   expect_identical(x$pair_readers$status,
@@ -972,33 +972,107 @@ rl_two_sets <- function(one, two) {
   docs
 }
 
-test_that("(a) one global cut starves the set whose values sort last", {
+test_that("(a) each component keeps its own cut; none starves", {
   x <- rl_cmp(rl_two_sets(c("/a", "/b"), c("/y", "/z")), max_probes = 6)
   p <- x$probes
-  expect_identical(p$url, c("/a", "/a/", "/a/?q", "/a/x", "/a?q", "/ax"))
-  expect_identical(unique(p$source_document_id), "d1")
-  expect_identical(attr(p, "dropped"), 18L)
+  forms <- function(v) paste0(v, c("", "/", "/?q", "/x", "?q", "x"))
+  expect_identical(p$url, c(forms("/a"), forms("/y")))
+  expect_identical(p$component, rep(1:2, each = 6L))
+  expect_identical(p$source_document_id, rep(c("d1", "d3"), each = 6L))
+  # Each component's cut: the six forms of /b, and of /z.
+  expect_identical(attr(p, "dropped"), c(6L, 6L))
   rl_expect_siblings_held(x)
 })
 
-test_that("(a) a set under the cap shares the one cut", {
+test_that("(a) a component under the cap keeps all; the other is cut", {
   x <- rl_cmp(rl_two_sets(c("/a", "/a"), c("/y", "/z")), max_probes = 8)
   p <- x$probes
-  expect_identical(sum(p$source_document_id %in% c("d1", "d2")), 6L)
-  expect_identical(sum(p$source_document_id %in% c("d3", "d4")), 2L)
-  expect_identical(attr(p, "dropped"), 10L)
+  expect_identical(as.vector(table(p$component)), c(6L, 8L))
+  expect_identical(attr(p, "dropped"), c(0L, 4L))
+  # Caller probes carry no component, never count against a cap, and
+  # apply to every pair.
+  given <- rl_cmp(rl_two_sets(c("/a", "/a"), c("/y", "/z")),
+                  urls = c("/q", "/a"), max_probes = 8)$probes
+  expect_identical(given$component[1:2], c(NA_integer_, NA_integer_))
+  expect_identical(attr(given, "dropped"), c(0L, 4L))
+  expect_false("/a" %in% given$url[given$origin == "derived"])
+  # No cut, no drop; no derivation, no drop in either component.
+  expect_identical(attr(rl_cmp(rl_two_sets(c("/a", "/b"), c("/y", "/z")))$probes,
+                        "dropped"), c(0L, 0L))
+  none <- rl_cmp(rl_two_sets(c("/a", "/b"), c("/y", "/z")),
+                 derive_probes = FALSE)$probes
+  expect_identical(attr(none, "dropped"), c(0L, 0L))
+  expect_identical(nrow(none), 0L)
 })
 
-test_that("(a) a value two sets derive is one probe on every document", {
-  x <- rl_cmp(rl_two_sets(c("/a", "/b"), c("/a", "/c")),
+test_that("(a) a value two components derive is a probe of each", {
+  docs <- rl_two_sets(c("/a", "/b"), c("/a", "/c"))
+  docs$body[[3L]] <- charToRaw("User-agent: *\nDisallow: /a\n# set two\n")
+  x <- rl_cmp(docs, readers = "google", tokens = "ExampleBot")
+  p <- x$probes
+  # Ties: /a once per component, each naming its own first source.
+  expect_identical(p$component[p$url == "/a"], 1:2)
+  expect_identical(p$source_document_id[p$url == "/a"], c("d1", "d3"))
+  expect_identical(nrow(p), 24L)
+  expect_false(anyDuplicated(paste(p$component, p$url)) > 0L)
+  # A derived probe is evaluated and joined only within its component.
+  dc <- x$document_cells
+  comp <- p$component[match(dc$probe_id, p$probe_id)]
+  expect_identical(comp, rep(rep(1:2, each = 12L), each = 2L))
+  expect_identical(as.vector(table(dc$document_id)), rep(12L, 4L))
+  label <- x$documents$body_label
+  cells_comp <- p$component[match(x$cells$probe_id, p$probe_id)]
+  expect_true(all(cells_comp[x$cells$body_label %in% label[1:2]] == 1L))
+  expect_true(all(cells_comp[x$cells$body_label %in% label[3:4]] == 2L))
+  expect_identical(nrow(x$cells), 48L)
+  # Each pair compares its own component's probes.
+  dch <- x$decision_changes
+  expect_true(all(p$component[match(dch$probe_id[dch$pair_id == "pair_1"],
+                                    p$probe_id)] == 1L))
+  expect_true(all(p$component[match(dch$probe_id[dch$pair_id == "pair_2"],
+                                    p$probe_id)] == 2L))
+  expect_gt(sum(dch$pair_id == "pair_2"), 0L)
+})
+
+test_that("(a) two sets of the same bytes share cells, not probes", {
+  x <- rl_cmp(rl_two_sets(c("/a", "/b"), c("/a", "/b")),
               readers = "google", tokens = "ExampleBot")
   p <- x$probes
-  expect_identical(sum(p$url == "/a"), 1L)
-  expect_identical(p$source_document_id[p$url == "/a"], "d1")
-  expect_identical(nrow(p), 18L)
-  # Every probe is evaluated on every document, whatever its set.
-  dc <- x$document_cells
-  expect_identical(as.vector(table(dc$document_id)), rep(18L, 4L))
+  expect_identical(as.vector(table(p$component)), c(12L, 12L))
+  # One key per body, each evaluated on both components' probes.
+  expect_identical(nrow(x$cells), 48L)
+  dch <- x$decision_changes
+  comp <- p$component[match(dch$probe_id, p$probe_id)]
+  expect_identical(comp, rep(1:2, each = sum(dch$pair_id == "pair_1")))
+  expect_identical(comp[dch$pair_id == "pair_2"],
+                   rep(2L, sum(dch$pair_id == "pair_2")))
+  pr <- x$pair_readers
+  expect_identical(pr$n_decision_changes[[1L]], pr$n_decision_changes[[2L]])
+  expect_identical(pr$n_decision_changes[[1L]], sum(dch$pair_id == "pair_1"))
+})
+
+test_that("(a) a version outside a derived probe's component is unknown", {
+  # Explicit pairs leave d2 in no pair: the probes d3's component derives
+  # are not evaluated on d2's bytes, so the decision walk cannot tell what
+  # d2 decided there and a return through it is uncertain. d1 shares d3's
+  # bytes, so its cells are known. A caller probe is evaluated everywhere.
+  docs <- rl_docs(rl_rule("/x"), rl_rule("/y"), rl_rule("/x"),
+                  "User-agent: b\nDisallow: /y\n")
+  docs$comparison_set <- c("s", "s", "s", "other")
+  pairs <- data.frame(from_document_id = "d4", to_document_id = "d3",
+                      stringsAsFactors = FALSE)
+  x <- rl_cmp(docs, readers = "google", tokens = "ExampleBot",
+              urls = "/x", pairs = pairs)
+  p <- x$probes
+  dch <- x$decision_changes
+  given <- dch$probe_id %in% p$probe_id[p$origin == "given"]
+  expect_identical(dch$returning[given], "TRUE")
+  expect_gt(sum(!given), 0L)
+  expect_true(all(dch$returning[!given] == "uncertain"))
+  expect_false("d2" %in% x$document_cells$document_id[
+    x$document_cells$probe_id %in% p$probe_id[p$origin == "derived"]
+  ])
+  expect_identical(x$documents$body_returning[[3L]], "TRUE")
 })
 
 # --- MR 4b decision (c): an ok 2xx fetch that stored no body ------------------

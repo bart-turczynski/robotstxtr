@@ -352,7 +352,8 @@ test_that("a path probe is evaluated once per body, joined per scope", {
   expect_identical(dc$scope_assumed,
                    c(FALSE, FALSE, FALSE, FALSE, TRUE, FALSE))
   expect_identical(x$probes$origin, c("given", "given"))
-  expect_identical(attr(x$probes, "dropped"), 0L)
+  # Three scopes, so no pair and no component: no cut to report.
+  expect_identical(attr(x$probes, "dropped"), integer())
   expect_identical(attr(x$probes, "max_probes"), 256L)
 })
 

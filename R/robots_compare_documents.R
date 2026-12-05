@@ -395,6 +395,7 @@ robots_compare_documents <- function(documents, tokens,
   docs <- cd_documents_frame(documents)
   rows <- cd_row_checks(docs)
   plan <- cd_pair_plan(docs, rows, pairs, readers)
+  plan$component <- cd_components(docs$n, plan)
   cd_require_built(levels)
 
   intake <- cd_intake(docs, rows, controls)
@@ -409,7 +410,8 @@ robots_compare_documents <- function(documents, tokens,
   if (decisions || rules) {
     keys <- cd_cell_keys(docs, intake, labels)
     evidence <- cd_evidence(keys, intake)
-    probes <- cd_probes_table(urls, max_probes, docs$document_id)
+    probes <- cd_probes_table(urls, max_probes, docs$document_id,
+                              max(c(0L, plan$component), na.rm = TRUE))
     # The parse inventory is read only where a table needs it: the rules
     # level (and the probes it derives), or the google readers' joined
     # cell columns when there is a probe to evaluate.
@@ -1078,6 +1080,40 @@ cd_plan <- function(from, to, from_reader, to_reader, readers) {
   )
 }
 
+# The connected component of each of the `n` documents in the pair plan:
+# documents linked by any pair, numbered from 1 in the order of each
+# component's first document; NA for a document in no pair. The derived
+# probes are capped and evaluated per component (spec section 6, decision
+# (a) of 2026-12-05). Union-find, each root its component's lowest index.
+cd_components <- function(n, plan) {
+  root <- seq_len(n)
+  from <- plan$pairs$from
+  to <- plan$pairs$to
+  for (j in seq_along(from)) {
+    a <- from[[j]]
+    while (root[[a]] != a) {
+      root[[a]] <- root[[root[[a]]]]
+      a <- root[[a]]
+    }
+    b <- to[[j]]
+    while (root[[b]] != b) {
+      root[[b]] <- root[[root[[b]]]]
+      b <- root[[b]]
+    }
+    if (a != b) {
+      root[[max(a, b)]] <- min(a, b)
+    }
+  }
+  # A root never exceeds its index, so one pass in order resolves them.
+  for (i in seq_len(n)) {
+    root[[i]] <- root[[root[[i]]]]
+  }
+  paired <- seq_len(n) %in% c(from, to)
+  out <- rep(NA_integer_, n)
+  out[paired] <- match(root[paired], unique(root[paired]))
+  out
+}
+
 # --- Intake -------------------------------------------------------------------
 
 # Every row's bytes, status, HTTP status and capture state. Local rows are
@@ -1707,11 +1743,12 @@ cd_is_absolute <- function(urls) {
         useBytes = TRUE)
 }
 
-# The caller's probes, each once, in the order given, with no source. The
-# cap and the number it dropped are recorded (spec section 5): none until
-# cd_derive_probes() adds the derived probes, which alone it caps.
-# `source_document_id` is typed as `ids`, the documents' ids.
-cd_probes_table <- function(urls, max_probes, ids) {
+# The caller's probes, each once, in the order given, with no source and no
+# component (a caller probe applies to every pair). The cap and the number
+# it dropped in each of the `n_components` components are recorded (spec
+# section 5): none until cd_derive_probes() adds the derived probes, which
+# alone it caps. `source_document_id` is typed as `ids`, the documents' ids.
+cd_probes_table <- function(urls, max_probes, ids, n_components) {
   urls <- unique(if (is.null(urls)) character() else unname(urls))
   n <- length(urls)
   out <- data.frame(
@@ -1721,10 +1758,11 @@ cd_probes_table <- function(urls, max_probes, ids) {
     source_document_id = ids[rep(NA_integer_, n)],
     source_line = rep(NA_integer_, n),
     source_reader_view = rep(NA_character_, n),
+    component = rep(NA_integer_, n),
     stringsAsFactors = FALSE
   )
   attr(out, "max_probes") <- max_probes
-  attr(out, "dropped") <- 0L
+  attr(out, "dropped") <- integer(n_components)
   out
 }
 
@@ -1929,14 +1967,23 @@ cd_cell_columns <- c(
 
 # One reader's cells: one evaluate_rows_v1() batch over every evaluation
 # key, token and probe (spec section 9: never a loop of
-# robots_evaluate_text_v1()). Returns the cells and their keys.
+# robots_evaluate_text_v1()), a derived probe only on the keys of its
+# component (`key_component`, "<key>\r<component>"). Returns the cells and
+# their keys.
 cd_reader_cells <- function(reader, evidence, key_table, tokens, probes,
-                            eval_urls, url_normalization, views) {
+                            eval_urls, url_normalization, views,
+                            key_component) {
   n_tokens <- length(tokens)
   n_probes <- nrow(probes)
   key <- rep(evidence$source_id, each = n_tokens * n_probes)
   token <- rep(rep(tokens, each = n_probes), nrow(evidence))
   probe <- rep(seq_len(n_probes), nrow(evidence) * n_tokens)
+  component <- probes$component[probe]
+  use <- is.na(component) |
+    paste(key, component, sep = "\r") %in% key_component
+  key <- key[use]
+  token <- token[use]
+  probe <- probe[use]
   n <- length(key)
   url <- eval_urls[probe]
   ev <- cd_evaluate(reader, url, token, key, evidence, url_normalization)
@@ -2048,14 +2095,20 @@ cd_scope_origin <- function(scope) {
   sub("^(http://.*):80$", "\\1", out)
 }
 
-# One row per (document with cells, probe): a path probe joined to that
-# document's scope, or to the placeholder origin where it has none
-# (`scope_assumed`); an absolute probe as written, assuming nothing.
-cd_document_cells <- function(docs, rows, keys, probes) {
+# One row per (document with cells, probe applying to it: a caller probe,
+# or a probe derived for the document's own `component`): a path probe
+# joined to that document's scope, or to the placeholder origin where it
+# has none (`scope_assumed`); an absolute probe as written, assuming
+# nothing.
+cd_document_cells <- function(docs, rows, keys, probes, component) {
   d <- which(!is.na(keys$key))
   n_probes <- nrow(probes)
   doc <- rep(d, each = n_probes)
   probe <- rep(seq_len(n_probes), length(d))
+  pc <- probes$component[probe]
+  use <- is.na(pc) | (!is.na(component[doc]) & pc == component[doc])
+  doc <- doc[use]
+  probe <- probe[use]
   url <- probes$url[probe]
   path <- !cd_is_absolute(url)
   no_scope <- rows$scope[doc] == "none"
@@ -2120,11 +2173,16 @@ cd_decisions <- function(docs, rows, intake, labels, plan, readers, tokens,
     paste0("`", x, "`", collapse = ", ")
   }, character(1L), USE.NAMES = FALSE)
   eval_urls <- cd_probe_eval_urls(probes)
+  # Each (evaluation key, component) of a paired document: a derived probe
+  # is evaluated only for the keys of its own component's documents.
+  paired <- !is.na(keys$key) & !is.na(plan$component)
+  key_component <- unique(paste(keys$key, plan$component, sep = "\r")[paired])
   # With no evidence or no probe each batch is empty and typed alike.
   parts <- lapply(readers, cd_reader_cells,
                   evidence = evidence, key_table = key_table,
                   tokens = tokens, probes = probes, eval_urls = eval_urls,
-                  url_normalization = url_normalization, views = views)
+                  url_normalization = url_normalization, views = views,
+                  key_component = key_component)
   cells <- do.call(rbind, lapply(parts, `[[`, "cells"))
   rownames(cells) <- NULL
   cell_keys <- unlist(lapply(parts, `[[`, "key"), use.names = FALSE)
@@ -2137,7 +2195,8 @@ cd_decisions <- function(docs, rows, intake, labels, plan, readers, tokens,
   list(
     pair_readers = changes$pair_readers,
     cells = cells,
-    document_cells = cd_document_cells(docs, rows, keys, probes),
+    document_cells = cd_document_cells(docs, rows, keys, probes,
+                                       plan$component),
     decision_changes = changes$decision_changes,
     probes = probes
   )
@@ -2170,11 +2229,17 @@ cd_decision_changes <- function(docs, rows, intake, plan, keys, cells,
                          group_na(rp$to_reader))] <- "partial"
   n_changes <- ifelse(comparable, 0L, NA_integer_)
 
-  # Every (comparable reader pair, token, probe), vectorized.
+  # Every (comparable reader pair, token, probe applying to the pair: a
+  # caller probe, or one derived for the pair's component), vectorized.
   n_tp <- length(tokens) * nrow(probes)
   k <- rep(which(comparable), each = n_tp)
   token <- rep(rep(tokens, each = nrow(probes)), sum(comparable))
-  probe_id <- rep(probes$probe_id, length(tokens) * sum(comparable))
+  probe <- rep(seq_len(nrow(probes)), length(tokens) * sum(comparable))
+  pc <- probes$component[probe]
+  use <- is.na(pc) | pc == plan$component[from_doc[k]]
+  k <- k[use]
+  token <- token[use]
+  probe_id <- probes$probe_id[probe[use]]
   side <- function(doc, reader) {
     match(paste(keys$key[doc[k]], reader[k], token, probe_id, sep = "\r"),
           cell_id)
@@ -2283,10 +2348,12 @@ cd_decision_returning <- function(docs, rows, intake, keys, cells, cell_id,
   flat <- unlist(members, use.names = FALSE)
   at <- match(paste(keys$key[flat], reader[lookup], token[lookup],
                     probe_id[lookup], sep = "\r"), cell_id)
-  # A version without cells (not `ok`) has no triple, so it is never sure.
+  # A version without cells (not `ok`) has no triple, so it is never sure;
+  # nor has one without a cell for the probe (a document outside the
+  # component a derived probe was evaluated for, only under explicit pairs).
   triple <- paste(cells$url_decision[at], cells$reason[at],
                   cells$matched_line[at], sep = "\r")
-  triple[is.na(keys$key[flat])] <- NA_character_
+  triple[is.na(keys$key[flat]) | is.na(at)] <- NA_character_
   triples <- split(triple, rep(seq_along(combos), sizes))
   for (j in which(sizes > 0L)) {
     m <- members[[j]]
@@ -2515,12 +2582,16 @@ cd_join_inventory <- function(views, key, label, state, matched_line,
 
 # --- Derived probes (spec section 6) ------------------------------------------
 
-# One union of probes derived from the `value_raw` of every rule in every
-# available reader view on both sides of every pair, applied identically to
-# every document and reader (cd_probe_forms()). Probes equal to a caller
-# probe are dropped, the rest made unique, sorted bytewise and cut at
-# `max_probes`; caller probes never count against the cap. Each derived
-# probe names its first source, in document order, then line.
+# Per connected component of the pair plan (cd_components()), the probes
+# derived from the `value_raw` of every rule in every available reader view
+# of its documents on either side of a pair (cd_probe_forms()), evaluated
+# for that component's documents only. Probes equal to a caller probe are
+# dropped, the rest of each component made unique, sorted bytewise and cut
+# at `max_probes` (decision (a) of 2026-12-05: one cap per component, so
+# the total grows up to components x `max_probes`); caller probes never
+# count against the cap. Rows run component by component; each derived
+# probe names its component and its first source there, in document
+# order, then line. The `dropped` attribute holds each component's cut.
 cd_derive_probes <- function(probes, docs, plan, views) {
   rp <- plan$reader_pairs
   at <- match(rp$pair_id, plan$pairs$pair_id)
@@ -2549,13 +2620,19 @@ cd_derive_probes <- function(probes, docs, plan, views) {
   line <- as.integer(unlist(lapply(found, `[[`, "line"), use.names = FALSE))
   src <- rep(sources$doc, vapply(found, function(f) length(f$url),
                                  integer(1L)))
-  keep <- !duplicated(url) & !url %in% cd_probe_target(probes$url)
+  comp <- plan$component[src]
+  # A URL is unique within its component: the same URL derived in two
+  # components is a probe of each.
+  keep <- !duplicated(paste(comp, url, sep = "\r")) &
+    !url %in% cd_probe_target(probes$url)
   url <- url[keep]
   line <- line[keep]
   src <- src[keep]
-  o <- order(url, method = "radix")
+  comp <- comp[keep]
+  o <- order(comp, url, method = "radix")
   max_probes <- attr(probes, "max_probes")
-  kept <- o[seq_len(min(length(o), max_probes))]
+  rank <- sequence(rle(comp[o])$lengths)
+  kept <- o[rank <= max_probes]
   n_given <- nrow(probes)
   out <- cd_frame(list(
     probe_id = sprintf("probe_%d", seq_len(n_given + length(kept))),
@@ -2565,10 +2642,12 @@ cd_derive_probes <- function(probes, docs, plan, views) {
                            docs$document_id[src[kept]]),
     source_line = c(probes$source_line, line[kept]),
     source_reader_view = c(probes$source_reader_view,
-                           rep("google", length(kept)))
+                           rep("google", length(kept))),
+    component = c(probes$component, comp[kept])
   ))
   attr(out, "max_probes") <- max_probes
-  attr(out, "dropped") <- length(o) - length(kept)
+  attr(out, "dropped") <- tabulate(comp[o[rank > max_probes]],
+                                   nbins = length(attr(probes, "dropped")))
   out
 }
 
