@@ -62,6 +62,25 @@ test_that("a cut fetched body is choice on parse_limit, whatever it holds", {
   expect_identical(out$rfc9309_basis_points, rep("parse_limit", 2L))
 })
 
+test_that("a cut whose readable prefix fits the window is still choice", {
+  # The cut leaves exactly 512,000 readable bytes, so the adapter sees no
+  # body past its limit and computes `required`; only the evaluator's cut
+  # forcing makes it `choice` on parse_limit (4.3).
+  head <- "User-agent: *\nDisallow: /a\n"
+  filler <- paste0(strrep("#", 512000L - nchar(head) - 1L), "\n")
+  body <- paste0(head, filler, "Disallow: /b\n")
+  local_fake_ssrfr(function(req) fake_response(200L, body = body))
+  out <- robots_evaluate_url_v1(
+    c("http://example.test/a", "http://example.test/b"), "FooBot",
+    reader = "rfc9309", fetch_user_agent = "rfc9309-test/1.0",
+    max_bytes = 512005L
+  )$results
+  expect_identical(out$matcher_input_bytes, rep(512000L, 2L))
+  expect_identical(out$url_decision, c("disallow", "allow"))
+  expect_identical(out$rfc9309_basis, rep("choice", 2L))
+  expect_identical(out$rfc9309_basis_points, rep("parse_limit", 2L))
+})
+
 # --- Helpers -----------------------------------------------------------------
 
 rfc_bytes <- function(...) {
@@ -525,6 +544,108 @@ test_that("the matcher reads bytes the same in a C locale", {
   got <- rfc_row(body, "/caf%C3%A9")
   expect_identical(got$p$decision, want$p$decision)
   expect_identical(got$basis, want$basis)
+})
+
+# --- Targeted pins of the helpers --------------------------------------------
+# One assertion per helper branch that the tests above leave uncaught. Where
+# a branch gives the same answer on every real input (the uniqueness rule for
+# `near`, Figure 6 for a rule's data `$`, the wide byte-order marks, which are
+# invalid UTF-8 anyway), a mock pins the routing that an amendment relies on.
+
+test_that("misspelling: an adjacent swap of letters is one edit", {
+  body <- rfc_bytes("User-agent: *\nDsiallow: /a\n")
+  expect_identical(rfc_answer(body, "/a", c(misspelling = "one_edit")),
+                   "disallow")
+})
+
+test_that("misspelling: a key one edit from two defined keys names neither", {
+  local_mocked_bindings(rfc9309_defined_keys_v1 = function() {
+    c("allow", "alloy")
+  })
+  kind <- rfc9309_key_kind_v1("allox")
+  expect_identical(kind$near, NA_character_)
+  expect_true(kind$any_near)
+})
+
+test_that("the request target drops the fragment", {
+  body <- rfc_bytes("User-agent: *\nDisallow: /a$\n")
+  expect_identical(rfc_answer(body, "/a#frag"), "disallow")
+})
+
+test_that("reserved_class: the target's first raw `?` stays a delimiter", {
+  # Under figure4_data an escaped `?` in a rule is data, `%3F`, while the
+  # target's raw `?` separates path and query and stays `?`.
+  body <- rfc_bytes("User-agent: *\nDisallow: /a%3Fx\n")
+  expect_identical(
+    rfc_answer(body, "/a?x", c(reserved_class = "figure4_data")), "allow"
+  )
+})
+
+test_that("tie: allow_same_set compares the same-set normal form", {
+  # `/a*` and `/a` match the same targets; their spellings differ.
+  body <- rfc_bytes("User-agent: *\nDisallow: /a*\nAllow: /a\n")
+  expect_identical(rfc_answer(body, "/ab", c(tie = "allow_same_set")),
+                   "allow")
+  expect_identical(rfc_answer(body, "/ab", c(tie = "allow_identical")),
+                   "disallow")
+})
+
+test_that("pending ROBO-yzkpvkfg: a rule's data `$` goes through Figure 6", {
+  local_mocked_bindings(rfc9309_figure6_form_v1 = function(v) "<fig6>")
+  expect_identical(
+    rfc9309_unit_form_v1(4L, 0x24L, "rule", "path", rfc9309_reading_p_v1()),
+    "<fig6>"
+  )
+})
+
+test_that("inner_dollar: several `$`, the last one final, fire the trigger", {
+  body <- rfc_bytes("User-agent: *\nDisallow: /a$b$\n")
+  row <- rfc_row(body, "/a$b")
+  expect_identical(row$p$decision, "allow")
+  expect_identical(row$basis, "choice")
+  expect_true("inner_dollar" %in% rfc_points(row))
+})
+
+test_that("other_ascii: an other-ASCII octet in the target alone fires", {
+  ctx <- rfc9309_context_v1(rfc_bytes("User-agent: *\nDisallow: /a\n"),
+                            rfc_url("/a\\b"), "FooBot")
+  at_p <- rfc9309_evaluate_v1(ctx, rfc9309_reading_p_v1())
+  expect_true(at_p$triggers[["other_ascii"]])
+})
+
+test_that("encoding: a UTF-16 byte-order mark fires the trigger itself", {
+  local_mocked_bindings(rfc9309_utf8_invalid_v1 = function(b) {
+    logical(length(b))
+  })
+  body <- rfc_bytes(as.raw(c(0xFF, 0xFE)), "User-agent: *\n")
+  trig <- rfc9309_stage_lines_v1(body, rfc9309_reading_p_v1())$triggers
+  expect_true(trig[["encoding"]])
+})
+
+test_that("a `%` without two hex digits is a unit of its own kind", {
+  expect_identical(rfc9309_units_v1(charToRaw("/a%G1%41"))$kind,
+                   c(1L, 1L, 3L, 1L, 1L, 2L))
+})
+
+test_that("UTF-8 validity: surrogates and overlong E0 forms are invalid", {
+  expect_true(rfc9309_utf8_invalid_v1(as.raw(c(0xED, 0xA0, 0x80)))[[1L]])
+  expect_false(any(rfc9309_utf8_invalid_v1(as.raw(c(0xED, 0x9F, 0xBF)))))
+  expect_true(rfc9309_utf8_invalid_v1(as.raw(c(0xE0, 0x80, 0x80)))[[1L]])
+  expect_false(any(rfc9309_utf8_invalid_v1(as.raw(c(0xE0, 0xA0, 0x80)))))
+})
+
+test_that("the deciding rule's value is marked UTF-8", {
+  out <- match_rfc9309_v1(list(rfc_bytes("User-agent: *\nDisallow: /café\n")),
+                          rfc_url("/caf%C3%A9"), "FooBot")
+  expect_identical(Encoding(out$matched_rule_value), "UTF-8")
+})
+
+test_that("the published register is validated", {
+  entry <- robots_engine_contract_v1()$matcher_capability$rfc9309
+  entry$variant_points$p[entry$variant_points$id == "path_case"] <-
+    "insensitive"
+  expect_error(validate_variant_points_v1(entry, "rfc9309"),
+               class = "robotstxtr_matcher_capability_invariant")
 })
 
 # --- The invariance self-tests (8.2) ----------------------------------------
