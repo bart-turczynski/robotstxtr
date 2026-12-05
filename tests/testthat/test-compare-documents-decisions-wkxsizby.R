@@ -344,7 +344,9 @@ test_that("a path probe is evaluated once per body, joined per scope", {
     "https://example.com:8443/p", "https://other.test/p?q",
     "https://scope.invalid/p", "https://other.test/p?q"
   ))
-  expect_identical(dc$scope_assumed, rep(c(FALSE, FALSE, TRUE), each = 2L))
+  # An absolute probe uses no placeholder, so it assumes no scope.
+  expect_identical(dc$scope_assumed,
+                   c(FALSE, FALSE, FALSE, FALSE, TRUE, FALSE))
   expect_identical(x$probes$origin, c("given", "given"))
   expect_identical(attr(x$probes, "dropped"), 0L)
   expect_identical(attr(x$probes, "max_probes"), 256L)
@@ -623,7 +625,8 @@ test_that("a stored 3xx reads the policy table's protocol-error cell", {
   }
 })
 
-test_that("a URL row over max_bytes no body stored is incomplete, as live", {
+# A fetch that refused a body over max_bytes: nothing stored, the status kept.
+mock_too_large <- function(status, env = parent.frame()) {
   local_mocked_bindings(cd_fetch = function(urls, agents, controls) {
     n <- length(urls)
     frame <- cd_fetch_frame(n)
@@ -631,9 +634,13 @@ test_that("a URL row over max_bytes no body stored is incomplete, as live", {
     frame$terminal_redirect_reason[] <- "none"
     frame$body_truncated[] <- FALSE
     list(status = rep("ok", n), frame = frame, bodies = vector("list", n),
-         http_status = rep(200L, n), truncated = rep(FALSE, n),
+         http_status = rep(status, n), truncated = rep(FALSE, n),
          requests_made = n)
-  })
+  }, .env = env)
+}
+
+test_that("a URL row over max_bytes no body stored is incomplete, as live", {
+  mock_too_large(200L)
   docs <- data.frame(document_id = "a", url = "https://a.example/",
                      stringsAsFactors = FALSE)
   for (reader in c("google", "bing", "yandex")) {
@@ -645,6 +652,16 @@ test_that("a URL row over max_bytes no body stored is incomplete, as live", {
     )
     expect_identical(cmp_cell(docs, reader, max_requests = 1)$reason,
                      "incomplete_evidence")
+  }
+  x <- cmp_decisions(docs, urls = "/p", tokens = "ExampleBot",
+                     readers = "google", max_requests = 1)
+  expect_identical(x$cells$body_label, "status_200")
+  expect_identical(x$cells$termination_reason, "ceiling")
+  # A refused 3xx body is the fetch's own outcome, not a stored 3xx.
+  mock_too_large(301L)
+  for (reader in c("google", "bing", "yandex")) {
+    expect_identical(cmp_cell(docs, reader, max_requests = 1)$reason,
+                     "incomplete_evidence", info = reader)
   }
 })
 
@@ -716,7 +733,15 @@ test_that("the claude refusal warning names documents, not internal keys", {
   expect_no_match(msg, "small_doc", fixed = TRUE)
   expect_no_match(msg, "body_", fixed = TRUE)
   expect_no_match(msg, "policy_note", fixed = TRUE)
+  expect_no_match(msg, "assumed", fixed = TRUE)
   expect_identical(x$cells$reason, c("policy_disallow_all", "rule_disallow"))
+  # Measured on Claude-User only: for another token it is assumed.
+  expect_warning(
+    cmp_decisions(docs, urls = "/p", tokens = "ExampleBot",
+                  readers = "claude"),
+    "token other than Claude-User this is assumed",
+    class = "robotstxtr_claude_host_refused"
+  )
 })
 
 # --- Review round 1: comparison lines no other test proves --------------------
@@ -867,7 +892,11 @@ test_that("a document that is not ok stays in the decision walk", {
 })
 
 test_that("a status cell is a complete version in the decision walk", {
-  docs <- walk_docs(c(d_block, "gone", d_block), status = c(NA, 404, NA))
+  # A file row: its capture_state is unknown, yet a status cell is sure.
+  gone <- withr::local_tempfile()
+  writeBin(charToRaw("gone"), gone)
+  docs <- walk_docs(c(d_block, NA, d_block), files = c(NA, gone, NA),
+                    status = c(NA, 404, NA))
   x <- cmp_decisions(docs, urls = "/p", pairs = walk_pairs)
   changes <- own_token(x$decision_changes, "to_reader")
   # The 404 cell (allow_all, or bing's documentation gap) is a sure version
