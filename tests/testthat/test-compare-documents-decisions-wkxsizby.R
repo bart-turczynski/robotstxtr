@@ -416,7 +416,8 @@ test_that("A, A, A is not returning, though the pair differs", {
 })
 
 test_that("a recurrence through an unknown capture is uncertain", {
-  path <- withr::local_tempfile()
+  path <- tempfile()
+  on.exit(unlink(path), add = TRUE)
   writeBin(charToRaw(d_none), path)
   docs <- data.frame(
     document_id = c("d1", "d2", "d3"), text = c(d_block, NA, d_block),
@@ -434,7 +435,8 @@ test_that("a recurrence through an unknown capture is uncertain", {
 })
 
 test_that("a recurrence with an unknown first occurrence is uncertain", {
-  path <- withr::local_tempfile()
+  path <- tempfile()
+  on.exit(unlink(path), add = TRUE)
   writeBin(charToRaw(d_block), path)
   docs <- data.frame(
     document_id = c("d1", "d2", "d3"), text = c(NA, d_none, d_block),
@@ -893,7 +895,8 @@ test_that("a document that is not ok stays in the decision walk", {
 
 test_that("a status cell is a complete version in the decision walk", {
   # A file row: its capture_state is unknown, yet a status cell is sure.
-  gone <- withr::local_tempfile()
+  gone <- tempfile()
+  on.exit(unlink(gone), add = TRUE)
   writeBin(charToRaw("gone"), gone)
   docs <- walk_docs(c(d_block, NA, d_block), files = c(NA, gone, NA),
                     status = c(NA, 404, NA))
