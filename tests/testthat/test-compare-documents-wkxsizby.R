@@ -580,16 +580,23 @@ test_that("the readers table has every capability column per reader", {
   expect_identical(row("google")$other_lines, "not_available: ROBO-itlyjgav")
   expect_identical(row("bing")$decisions, "limited")
   expect_identical(row("bing")$selected_group, "not_available: ROBO-bqfdoimn")
-  expect_identical(row("bing")$rules, "not_available: ROBO-itlyjgav")
+  # The sibling inventories wait on the re-vendor, as the parse inventory
+  # says (spec section 7), never on ROBO-itlyjgav, which has landed.
+  for (id in c("bing", "yandex")) {
+    for (cap in c("rules", "groups", "other_lines")) {
+      expect_identical(row(id)[[cap]], "not_available: ROBO-jtsmzesl",
+                       info = paste(id, cap))
+    }
+    expect_no_match(row(id)$note, "ROBO-itlyjgav", fixed = TRUE)
+  }
   expect_identical(row("yandex")$decisions, "limited")
-  expect_identical(row("yandex")$groups, "not_available: ROBO-itlyjgav")
   expect_match(row("yandex")$fidelity_note, "class 1")
   expect_identical(r$diagnostics, rep("not_available: reserved", 6L))
   rfc_expected <- if (contract$matcher_availability[["rfc9309"]] ==
                         "available") {
     "available"
   } else {
-    "not_available: ROBO-tcgppljp"
+    "not_available: reserved"
   }
   expect_identical(row("rfc9309")$decisions, rfc_expected)
   # Never filled from Google's view.

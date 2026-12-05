@@ -1313,6 +1313,11 @@ cd_lexical_kinds <- function(a, b) {
 # --- Readers ------------------------------------------------------------------
 
 cd_itlyjgav <- "not_available: ROBO-itlyjgav"
+# The Bing and Yandex inventories reach this package with the re-vendor
+# (spec section 7), as parse_inventory_waiting_v1() says.
+cd_jtsmzesl <- "not_available: ROBO-jtsmzesl"
+# What no open ticket would supply (rfc9309's groups, rules and lines).
+cd_reserved <- "not_available: reserved"
 
 # What each reader can supply (spec section 7). One static table; only
 # rfc9309's `decisions` is derived, from the matcher registry: `available`
@@ -1329,9 +1334,9 @@ cd_capabilities <- function() {
     sprintf(
       paste(
         "decisions: %s profile tokens only (%s) until ROBO-jtsmzesl and",
-        "ROBO-bqfdoimn; selected_group: not reported until ROBO-bqfdoimn and",
-        "ROBO-itlyjgav; rules, groups, other_lines: no inventory until %s,",
-        "ROBO-jtsmzesl and ROBO-itlyjgav"
+        "ROBO-bqfdoimn; selected_group: not reported until ROBO-bqfdoimn;",
+        "rules, groups, other_lines: no inventory until %s is vendored",
+        "(ROBO-jtsmzesl); Google's view is not a substitute"
       ),
       engine, tokens, inventory
     )
@@ -1342,7 +1347,7 @@ cd_capabilities <- function() {
   )
   sibling <- c(
     decisions = "limited", selected_group = "not_available: ROBO-bqfdoimn",
-    rules = cd_itlyjgav, groups = cd_itlyjgav, other_lines = cd_itlyjgav
+    rules = cd_jtsmzesl, groups = cd_jtsmzesl, other_lines = cd_jtsmzesl
   )
   rfc <- rep("not_available: reserved", 5L)
   cells <- rbind(
@@ -1604,8 +1609,8 @@ cd_reader_status <- function(res) {
   out[res$matcher_status == "unsupported_profile" |
         res$reason == "unsupported_product_token"] <-
     "not_available: ROBO-bqfdoimn"
-  out[res$matcher_status == "capability_unavailable"] <-
-    "not_available: ROBO-tcgppljp"
+  # ROBO-tcgppljp landed: a matcher left unregistered waits on no ticket.
+  out[res$matcher_status == "capability_unavailable"] <- cd_reserved
   out
 }
 

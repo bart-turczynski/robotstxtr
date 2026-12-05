@@ -237,7 +237,7 @@ test_that("reader_status maps what a reader cannot supply to its ticket", {
   )
   expect_identical(cd_reader_status(res), c(
     "available", "not_available: ROBO-bqfdoimn",
-    "not_available: ROBO-bqfdoimn", "not_available: ROBO-tcgppljp",
+    "not_available: ROBO-bqfdoimn", "not_available: reserved",
     "not_evaluated"
   ))
 })
@@ -812,7 +812,7 @@ test_that("a cell-level gap alone makes a pair partial", {
   })
   x <- cmp_decisions(text_docs(d_block, d_none), urls = c("/p", "/q"),
                      tokens = "ExampleBot", readers = "google")
-  expect_identical(x$cells$reader_status[[2L]], "not_available: ROBO-tcgppljp")
+  expect_identical(x$cells$reader_status[[2L]], "not_available: reserved")
   expect_identical(x$pair_readers$status, "partial")
   # The unsupplied (token, probe) is not compared; /p still is.
   expect_identical(x$pair_readers$n_decision_changes, 1L)
