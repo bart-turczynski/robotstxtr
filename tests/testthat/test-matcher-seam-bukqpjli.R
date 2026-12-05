@@ -13,7 +13,10 @@ seam_text <- "User-agent: *\nDisallow: /private\n"
 
 test_that("ROBO-bukqpjli: a backend needs only a registry entry", {
   calls <- new.env(parent = emptyenv())
-  registry <- fake_matcher_registry(rfc9309 = recording_adapter(calls))
+  registry <- fake_matcher_registry(
+    rfc9309 = recording_adapter(calls),
+    .registry = unavailable_matcher_registry("rfc9309")
+  )
   url <- c(
     "https://example.com/private/a", "https://example.com/public",
     "https://example.com/private/b"
@@ -206,7 +209,9 @@ test_that("ROBO-bukqpjli: an adapter's own abort is not caught", {
 })
 
 test_that("ROBO-bukqpjli: no fallthrough for an unknown backend", {
-  registry <- engine_matcher_registry_v1()
+  # rfc9309 has been available since ROBO-tcgppljp; the unavailable path is
+  # tested on a registry that makes it unavailable again.
+  registry <- unavailable_matcher_registry("rfc9309")
   for (backend in c("unknown", "rfc9309", NA_character_)) {
     expect_error(
       dispatch_matcher_v1(
@@ -225,7 +230,12 @@ test_that("ROBO-bukqpjli: no fallthrough for an unknown backend", {
 
 test_that("ROBO-bukqpjli: a forbidden registry proves no row was matched", {
   calls <- new.env(parent = emptyenv())
-  local_matcher_registry(forbidden_matcher_registry(calls))
+  local_matcher_registry(fake_matcher_registry(
+    google = forbidden_adapter(calls, "google"),
+    yandex = forbidden_adapter(calls, "yandex"),
+    bing = forbidden_adapter(calls, "bing"),
+    .registry = unavailable_matcher_registry("rfc9309")
+  ))
   x <- robots_evaluate_text_v1(
     seam_text, "https://example.com/private", "FooBot", "rfc9309", "rfc9309"
   )

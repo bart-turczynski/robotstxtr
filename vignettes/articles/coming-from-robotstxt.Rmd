@@ -386,8 +386,11 @@ take two explicit choices instead:
 robots_engine_contract_v1()$matcher_availability
 ```
 
-The `rfc9309` matcher is not built yet, and says so instead of falling back
-to another matcher:
+The `rfc9309` matcher reads the rules as RFC 9309 states them, and says how
+firmly the RFC settles each answer: `rfc9309_basis` is `"required"` when
+every permitted reading agrees, `"recommended"` when only a reading that
+departs from a SHOULD would change it, and `"choice"` when a MAY or a point
+the RFC leaves open picks it:
 
 ```{r}
 robots_evaluate_text_v1(
@@ -396,7 +399,7 @@ robots_evaluate_text_v1(
   robots_product_token = "FooBot",
   robots_policy_ruleset = "rfc9309",
   matcher_backend = "rfc9309"
-)$results[c("matcher_status", "reason", "url_decision")]
+)$results[c("matcher_status", "url_decision", "rfc9309_basis")]
 ```
 
 The Yandex and Bing matchers accept only the tokens they model, listed by

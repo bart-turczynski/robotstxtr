@@ -529,8 +529,10 @@ test_that("ROBO-rswdwrnp: the check is linear in the value's length", {
 
 # The package's matchers on each class, under the v1 default
 # url_normalization = "rfc3986", on google, bing and yandex alike: the
-# evidence for each message. The rfc9309 backend is capability_unavailable in
-# every mode (ADR 0002), so it is not testable here.
+# evidence for each message. The rfc9309 backend, capability_unavailable
+# until ROBO-tcgppljp, reads an invalid escape as RFC 9309 says (a lone `%`
+# is `%25` under `p`, pending ROBO-yzkpvkfg), not as these backends do;
+# test-rfc9309-matcher-tcgppljp.R tests it.
 ip_engines <- list(google = "Googlebot", bing = "bingbot", yandex = "Yandex")
 
 ip_eval <- function(rule, paths, backend, mode = "rfc3986") {

@@ -265,11 +265,12 @@ test_that("rfc3986 leaves userinfo out, so Google no longer slices `u;v@`", {
   }
 })
 
-test_that("rfc3986 under rfc9309 is capability_unavailable, URL still noted", {
+test_that("rfc3986 under rfc9309 is evaluated, URL still noted", {
+  # capability_unavailable until ROBO-tcgppljp built the rfc9309 matcher.
   r <- pp_eval(
     "https://example.com/a/../b", "rfc9309", "FooBot", "rfc3986"
   )
-  expect_identical(r$matcher_status, "capability_unavailable")
+  expect_identical(r$matcher_status, "evaluated")
   expect_identical(r$matcher_url, "https://example.com/b")
   expect_identical(r$url_preprocessing_note, pp_dots)
 })
@@ -1264,7 +1265,10 @@ test_that("the flag works the other way round: whatwg allows", {
 })
 
 test_that("rows no matcher decides are never flagged", {
-  # The last row is one whatwg cannot parse, and one over the cap.
+  # The last row is one whatwg cannot parse, and one over the cap. The
+  # rfc9309 matcher decides since ROBO-tcgppljp, so the undecided rows come
+  # from a registry that makes it unavailable again.
+  local_matcher_registry(unavailable_matcher_registry("rfc9309"))
   urls <- c(pp_flag_urls, pp_sized(2049L))
   for (mode in engine_url_normalizations_v1()) {
     r <- pp_eval(urls, "rfc9309", "FooBot", mode)
@@ -1388,6 +1392,9 @@ test_that("targets that differ in nothing a matcher reads get no second pass", {
 test_that("the whatwg form is computed only for the rows compared", {
   seen <- new.env(parent = emptyenv())
   pp_count_rurl(seen)
+  # Row 3 stands for a backend with no matcher: rfc9309 had none until
+  # ROBO-tcgppljp, so a registry makes it unavailable again.
+  local_matcher_registry(unavailable_matcher_registry("rfc9309"))
   urls <- c(
     "https://example.com/decided/%2e%2e/a", "https://example.com/token",
     "https://example.com/rfc9309", "https://example.com/refused",

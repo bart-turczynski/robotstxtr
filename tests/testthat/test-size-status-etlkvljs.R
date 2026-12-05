@@ -179,11 +179,11 @@ ss_expect_rows <- function(r, want, label) {
 
 # design/engine-profiles.md section 7: yandex reads a ceiling cut of at
 # least 512,000 stored bytes as a file over its 512,000-byte line
-# (allow_all, whatever the backend); google with the google backend reads
-# it as its uncut form and matches the window; everything else, and both
-# below 512,000, stays incomplete. The body is the rule tail split at byte
-# 512,000, so the window holds no complete rule and google allows every
-# probe by default.
+# (allow_all, whatever the backend); google with the google backend, and
+# rfc9309 with the rfc9309 backend since ROBO-tcgppljp, read it as its
+# uncut form and match the window; everything else, and both below 512,000,
+# stays incomplete. The body is the rule tail split at byte 512,000, so the
+# window holds no complete rule and both allow every probe by default.
 ss_cut_expected <- function(ruleset, backend, stored, status) {
   incomplete <- list(
     evidence_status = "incomplete",
@@ -207,7 +207,19 @@ ss_cut_expected <- function(ruleset, backend, stored, status) {
       url_decision = "allow"
     ))
   }
-  if (identical(ruleset, "google") && identical(backend, "google")) {
+  rfc <- identical(ruleset, "rfc9309") && identical(backend, "rfc9309")
+  if (rfc && status != 200L) {
+    # The rfc9309 ruleset's cell for a 2xx other than 200, read on the
+    # uncut form: a documentation gap, unmatched.
+    return(list(
+      evidence_status = "incomplete",
+      policy_status = "documentation_gap", policy_action = NA_character_,
+      policy_reason = "policy_documentation_gap",
+      matcher_status = "not_evaluated", reason = "policy_documentation_gap",
+      url_decision = NA_character_
+    ))
+  }
+  if ((identical(ruleset, "google") && identical(backend, "google")) || rfc) {
     return(list(
       evidence_status = "incomplete",
       policy_status = "evaluated", policy_action = "use_rules",
@@ -263,12 +275,15 @@ test_that("ROBO-etlkvljs: a cut 200 or 203 at each size, ruleset x backend", {
 })
 
 test_that("ROBO-etlkvljs: the pairs read past 512,000 are named", {
-  # engine-profiles.md section 7: the yandex ruleset under every backend, and
-  # google with the google backend. A pair that starts to resolve here shows
-  # up as a new row of ss_readable_pairs(), and this fails by name.
+  # engine-profiles.md section 7: the yandex ruleset under every backend,
+  # google with the google backend, and rfc9309 with the rfc9309 backend
+  # (ROBO-tcgppljp). A pair that starts to resolve here shows up as a new
+  # row of ss_readable_pairs(), and this fails by name.
   named <- ss_grid[ss_grid$ruleset == "yandex" |
                      (ss_grid$ruleset == "google" &
-                        ss_grid$backend == "google"), ]
+                        ss_grid$backend == "google") |
+                     (ss_grid$ruleset == "rfc9309" &
+                        ss_grid$backend == "rfc9309"), ]
   for (size in c(512001L, 524288L)) {
     expect_identical(ss_readable_pairs(size), named, label = paste(size))
   }
@@ -331,8 +346,12 @@ test_that("ROBO-etlkvljs: a 3xx over max_bytes stays incomplete", {
 # A supplied body is `use_rules` under every ruleset (engine-profiles.md
 # section 2), so the yandex 512,000-byte branch, which reads fetched
 # evidence, never applies to it; only the google matcher's 512,000-byte
-# window does.
-ss_expect_supplied <- function(x, size, google_bytes, decisions) {
+# window does, and the rfc9309 matcher's: its `p` reads the lines whose line
+# end lies within the first 512,000 bytes (design/rfc9309-matcher.md 4.3,
+# `parse_limit`; capability_unavailable until ROBO-tcgppljp), and a body past
+# them is `choice`.
+ss_expect_supplied <- function(x, size, google_bytes, decisions,
+                               rfc_bytes = google_bytes) {
   r <- x$results
   expect_identical(x$evidence$stored_bytes, as.integer(size))
   expect_false(x$evidence$body_truncated)
@@ -341,30 +360,28 @@ ss_expect_supplied <- function(x, size, google_bytes, decisions) {
   label <- paste("supplied", size)
   rfc <- r$matcher_backend == "rfc9309"
   if (any(rfc)) {
-    ss_expect_rows(r[rfc, ], data.frame(
-      matcher_status = rep("capability_unavailable", sum(rfc)),
-      url_decision = rep(NA_character_, sum(rfc)), stringsAsFactors = FALSE
-    ), label)
+    expect_identical(
+      r$rfc9309_basis[rfc] == "choice", rep(size > ss_window, sum(rfc)),
+      label = label
+    )
   }
-  m <- r[!rfc, ]
-  if (nrow(m) == 0L) {
-    return(invisible())
-  }
-  want <- ss_want_rows(m, function(i) {
-    backend <- m$matcher_backend[[i]]
-    google <- identical(backend, "google")
+  if (is.null(decisions$rfc9309)) decisions$rfc9309 <- decisions$google
+  want <- ss_want_rows(r, function(i) {
+    backend <- r$matcher_backend[[i]]
+    windowed <- backend %in% c("google", "rfc9309")
+    bytes <- switch(backend, google = google_bytes, rfc9309 = rfc_bytes, size)
     list(
       matcher_status = "evaluated",
-      url_decision = decisions[[backend]][[m$url[[i]]]],
-      matcher_body_truncated = google && size > ss_window,
-      matcher_input_bytes = as.integer(if (google) google_bytes else size)
+      url_decision = decisions[[backend]][[r$url[[i]]]],
+      matcher_body_truncated = windowed && size > ss_window,
+      matcher_input_bytes = as.integer(bytes)
     )
   })
-  ss_expect_rows(m, want, label)
+  ss_expect_rows(r, want, label)
 }
 
-ss_decisions <- function(google, other) {
-  list(google = google, yandex = other, bing = other)
+ss_decisions <- function(google, other, rfc9309 = google) {
+  list(google = google, yandex = other, bing = other, rfc9309 = rfc9309)
 }
 
 test_that("ROBO-etlkvljs: a supplied body whose last line ends at the limits", {
@@ -395,7 +412,12 @@ test_that("ROBO-etlkvljs: a supplied body whose last line ends at the limits", {
     } else {
       min(size, ss_window)
     }
-    ss_expect_supplied(x, size, google_bytes, ss_decisions(google, read))
+    # The rfc9309 matcher drops the line from 512,001 bytes on: its LF lies
+    # past the window (rfc9309-matcher.md 4.3, `p`).
+    rfc <- if (size > ss_window) dropped else read
+    rfc_bytes <- if (size > ss_window) size - length(tail) else size
+    ss_expect_supplied(x, size, google_bytes,
+                       ss_decisions(google, read, rfc), rfc_bytes)
   }
 })
 
@@ -668,15 +690,11 @@ ss_status_want <- function(case, ruleset, backend) {
     want$url_decision <- "allow"
   } else if (identical(cell[[2L]], "use_rules") &&
                !identical(case$evidence, "partial")) {
-    # A partial body is not matched (section 2); a full one is, except by
-    # the rfc9309 backend, which engine-contract-v1.md calls
-    # capability_unavailable.
-    if (identical(backend, "rfc9309")) {
-      want$matcher_status <- "capability_unavailable"
-    } else {
-      want$matcher_status <- "evaluated"
-      want$url_decision <- case$decision
-    }
+    # A partial body is not matched (section 2); a full one is, by the
+    # rfc9309 backend too since ROBO-tcgppljp (capability_unavailable
+    # before).
+    want$matcher_status <- "evaluated"
+    want$url_decision <- case$decision
   }
   want
 }

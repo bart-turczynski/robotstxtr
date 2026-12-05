@@ -1104,6 +1104,19 @@ rewrite of the v1 contracts above.
 > `capability_unavailable`. See `design/engine-contract-v1.md` and
 > `design/yandex-integration-release-audit.md`.
 
+> **Update (2026-12-04):** the `rfc9309` `matcher_backend` is `available`
+> under schema revision `2026-12-04.1` (ROBO-tcgppljp,
+> `design/rfc9309-matcher.md`). It meets the ADR-009 §4 gate as that spec's
+> D33 reads it. The conformance corpus is the re-derived edge-case manifest
+> (`rfc9309_decision`, `rfc9309_basis`, `rfc9309_clause`) and the per-point
+> tests. The differential runs the matcher against the google, bing and
+> yandex backends over the manifest, reported per backend and not required to
+> agree; bing and yandex report every row unsupported until ROBO-bqfdoimn's
+> generic token mode. ABI and licensing do not apply to package-own R code
+> with no vendored core; provenance is the spec and the published register
+> (`matcher_capability$rfc9309$variant_points`). Every matcher backend is
+> now `available`.
+
 **Preserved unchanged (still binding):**
 
 - The pinned v1 public surface and result contract (§6, esp. §6.6). Existing

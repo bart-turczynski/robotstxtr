@@ -92,7 +92,7 @@ test_that("the contract publishes the catalog in its fixed order", {
   expect_identical(robots_engine_contract_v1()$url_steps, order)
   expect_identical(robots_engine_contract_v2()$url_steps, order)
   expect_identical(robots_engine_contract_v1()$schema_revision,
-                   "2026-12-03.1")
+                   "2026-12-04.1")
   # The public url_normalization value set is unchanged.
   expect_identical(robots_engine_contract_v1()$url_normalizations,
                    c("rfc3986", "whatwg", "none"))

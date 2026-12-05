@@ -83,7 +83,7 @@ test_that("the contract publishes the table and the moved revisions", {
     cap <- contract$matcher_capability
     expect_identical(cap$google$crawler_tokens, google_crawler_tokens_v1())
     expect_identical(cap$google$token_policy, "arbitrary_valid")
-    expect_identical(contract$schema_revision, "2026-12-03.1")
+    expect_identical(contract$schema_revision, "2026-12-04.1")
     expect_identical(
       contract$policy_revisions[["google"]], "google-robots-policy-2026-11-12"
     )
@@ -304,7 +304,7 @@ test_that("only the google ruleset with the google backend is layered", {
   }
 })
 
-test_that("rows no Google adapter decided carry group_token NA", {
+test_that("rows no group-reporting adapter decided carry group_token NA", {
   r <- ct_eval(ct_star_only, "https://x.com/page", "Yandex",
                ruleset = "yandex", backend = "yandex")
   expect_identical(r$matcher_status, "evaluated")
@@ -315,10 +315,10 @@ test_that("rows no Google adapter decided carry group_token NA", {
   expect_identical(r$group_token, NA_character_)
   r <- ct_eval(ct_star_only, c("", "https://x.com/page"), "Googlebot-Image",
                backend = "rfc9309")
-  expect_identical(
-    r$matcher_status, c("not_evaluated", "capability_unavailable")
-  )
-  expect_identical(r$group_token, c(NA_character_, NA_character_))
+  # The rfc9309 matcher reports its group too (ROBO-tcgppljp): the `*`
+  # group decides; the input-invalid row has none.
+  expect_identical(r$matcher_status, c("not_evaluated", "evaluated"))
+  expect_identical(r$group_token, c(NA_character_, "*"))
 })
 
 test_that("the legacy adapter carries the crawler answer, not group_token", {
@@ -344,20 +344,22 @@ test_that("group_token follows error_message, before the URL columns", {
   # group_token and matched_rule_value_raw, and 2026-11-21.2 the
   # disagreement flag and its clients after them (ROBO-bnvdmdjr);
   # 2026-11-28.3 the reader and the group selection columns right after
-  # group_token (ROBO-bqfdoimn).
+  # group_token (ROBO-bqfdoimn); 2026-12-04.1 the rfc9309 basis columns
+  # after group_note (ROBO-tcgppljp).
   r <- ct_eval(ct_star_only, "https://x.com/page", "Googlebot-Image")
   k <- match("group_token", names(r))
   expect_identical(names(r)[k - 1L], "error_message")
   expect_identical(
-    names(r)[k + 1:10],
+    names(r)[k + 1:12],
     c(
       "reader", "group_selection", "group_selection_provenance",
-      "group_selection_source", "group_note",
-      "matcher_url", "url_preprocessing_note", "preprocessing_disagreement",
-      "disagreement_clients", "matched_rule_value_raw"
+      "group_selection_source", "group_note", "rfc9309_basis",
+      "rfc9309_basis_points", "matcher_url", "url_preprocessing_note",
+      "preprocessing_disagreement", "disagreement_clients",
+      "matched_rule_value_raw"
     )
   )
-  expect_identical(k + 10L, ncol(r))
+  expect_identical(k + 12L, ncol(r))
 })
 
 test_that("the window applies before the layer", {

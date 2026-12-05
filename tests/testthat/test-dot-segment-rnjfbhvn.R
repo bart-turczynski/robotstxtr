@@ -190,11 +190,11 @@ test_that("ROBO-rnjfbhvn: the check is linear in the value's length", {
 })
 
 # The message's claim and the code table's ADR 0002 clause, on google, bing
-# and yandex alike: the matchers compare the dot segment as written, and the
-# v1 default `url_normalization = "rfc3986"` removes it from the URL. The
-# rfc9309 backend is capability_unavailable in every mode (ADR 0002), so it
-# is not testable here.
-ds_engines <- list(google = "Googlebot", bing = "bingbot", yandex = "Yandex")
+# and yandex alike, and on rfc9309 since ROBO-tcgppljp: the matchers compare
+# the dot segment as written, and the
+# v1 default `url_normalization = "rfc3986"` removes it from the URL.
+ds_engines <- list(google = "Googlebot", bing = "bingbot", yandex = "Yandex",
+                   rfc9309 = "FooBot")
 ds_urls <- c("https://example.com/a/./b", "https://example.com/a/b")
 
 test_that("ROBO-rnjfbhvn: a dot-segment rule matches only a raw URL", {
