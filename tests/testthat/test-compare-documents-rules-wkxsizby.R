@@ -256,8 +256,10 @@ test_that("identical bytes cut and complete: the cut side is not compared", {
   docs$capture_state <- c("complete", "truncated")
   x <- rl_cmp(docs)
   expect_identical(x$documents$body_label, c("body_1", "body_1"))
-  cut <- x$cells[x$cells$capture_state %in% "truncated" &
+  cut <- x$cells[!is.na(x$cells$capture_state) &
+                   x$cells$capture_state == "truncated" &
                    x$cells$reader == "google", ]
+  expect_gt(nrow(cut), 0L)
   expect_true(all(cut$reason == "incomplete_evidence"))
   r <- rl_google_rules(x)
   expect_identical(r$capture_state, c("complete", "complete"))
@@ -665,7 +667,7 @@ test_that("a cut short of the window is declined at the rules level", {
   expect_identical(nrow(x$group_changes), 0L)
   expect_identical(x$pair_readers$n_rule_changes, c(NA_integer_, NA))
   # No derived probe comes from the declined side's rules.
-  expect_false(any(x$probes$source_document_id %in% "d2"))
+  expect_false("d2" %in% x$probes$source_document_id)
   rl_expect_siblings_held(rl_cmp(docs))
 })
 
