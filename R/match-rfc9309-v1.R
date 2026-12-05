@@ -546,8 +546,10 @@ rfc9309_defined_keys_v1 <- function() {
   c("user-agent", "allow", "disallow")
 }
 
-# Whether two ASCII strings are one edit apart: one insertion, deletion,
-# substitution, or swap of adjacent letters.
+# Whether two ASCII strings are one ASCII-letter edit apart (4.2): one
+# insertion, deletion or substitution of a letter, or a swap of two adjacent
+# letters. An edit that adds, drops, replaces or moves any other octet (the
+# hyphen of `user-agent`) does not count.
 rfc9309_one_edit_v1 <- function(a, b) {
   x <- strsplit(a, "", fixed = TRUE)[[1L]]
   y <- strsplit(b, "", fixed = TRUE)[[1L]]
@@ -556,23 +558,26 @@ rfc9309_one_edit_v1 <- function(a, b) {
   if (abs(nx - ny) > 1L || identical(x, y)) {
     return(FALSE)
   }
+  letter <- function(ch) grepl("^[A-Za-z]$", ch)
   if (nx == ny) {
     diff <- which(x != y)
+    edited <- c(x[diff], y[diff])
     if (length(diff) == 1L) {
-      return(TRUE)
+      return(all(letter(edited)))
     }
     return(length(diff) == 2L && diff[[2L]] == diff[[1L]] + 1L &&
              x[[diff[[1L]]]] == y[[diff[[2L]]]] &&
-             x[[diff[[2L]]]] == y[[diff[[1L]]]])
+             x[[diff[[2L]]]] == y[[diff[[1L]]]] &&
+             all(letter(edited)))
   }
   if (nx > ny) {
     tmp <- x
     x <- y
     y <- tmp
   }
-  # y is one longer: deleting one of its octets gives x.
+  # y is one longer: deleting one of its letters gives x.
   for (k in seq_along(y)) {
-    if (identical(y[-k], x)) {
+    if (letter(y[[k]]) && identical(y[-k], x)) {
       return(TRUE)
     }
   }
@@ -684,6 +689,9 @@ rfc9309_rule_pattern_v1 <- function(value, x) {
     }
   }
   pv <- as.integer(pattern)
+  # The pattern's octets as written in the file, before `prefix_slash`
+  # adds a `/` (`specificity = as_written`, 4.6).
+  written <- length(pv)
   if (length(pv) > 0L) {
     if (pv[[1L]] == 0x2AL && x[["slashless_star"]] == "grammar") {
       return(list(pattern = NULL, triggers = trig))
@@ -702,7 +710,7 @@ rfc9309_rule_pattern_v1 <- function(value, x) {
       return(list(pattern = NULL, triggers = trig))
     }
   }
-  list(pattern = pattern, triggers = trig)
+  list(pattern = pattern, written = written, triggers = trig)
 }
 
 # Stage 2 under one reading: the groups, the rules outside any group, and
@@ -743,10 +751,12 @@ rfc9309_stage_groups_v1 <- function(lines, malformed, x,
       if (rule$triggers[[t]]) trig[[t]] <- TRUE
     }
     if (is.null(rule$pattern)) next
-    # `key` names the pattern for the per-rule match cache.
+    # `key` names the pattern, and its length as written, for the per-rule
+    # match cache.
     record <- list(type = key, line = k, value = p$value,
-                   pattern = rule$pattern,
-                   key = paste(as.integer(rule$pattern), collapse = " "))
+                   pattern = rule$pattern, written = rule$written,
+                   key = paste(c(rule$written, as.integer(rule$pattern)),
+                               collapse = " "))
     if (current == 0L) {
       outside[[length(outside) + 1L]] <- record
       trig[["pre_group_rule"]] <- TRUE
@@ -1006,7 +1016,7 @@ rfc9309_match_v1 <- function(tokens, target, x, fold) {
 # Two keys of a canonical pattern for the tie readings: `identical`, the
 # pattern's canonical spelling at path forms, and `same_set`, a normal form
 # of the set of targets it matches (runs of `*` joined, a final `*` without
-# `$` dropped, everything after a `$` cut).
+# `$` dropped, everything after a `$` cut, a final `*$` dropped).
 rfc9309_pattern_keys_v1 <- function(tokens, fold) {
   spell <- vapply(tokens, function(tok) {
     switch(tok$op, star = "\001", end = "\002", tok$forms[["path"]])
@@ -1026,6 +1036,11 @@ rfc9309_pattern_keys_v1 <- function(tokens, fold) {
   if (length(set) > 1L) {
     dup <- set[-1L] == "\001" & set[-length(set)] == "\001"
     set <- set[c(TRUE, !dup)]
+  }
+  # `X*$` matches what `X` matches.
+  last <- length(set)
+  if (last >= 2L && set[[last]] == "\002" && set[[last - 1L]] == "\001") {
+    set <- set[seq_len(last - 2L)]
   }
   list(identical = identical_key, same_set = paste(set, collapse = ""))
 }
@@ -1080,8 +1095,9 @@ rfc9309_stage_matches_v1 <- function(rules, target_units, x,
       }
       next
     }
-    m <- memo(paste0(rule_scope, rule$key),
-              function() rfc9309_rule_match_v1(rule$pattern, target, x))
+    m <- memo(paste0(rule_scope, rule$key), function() {
+      rfc9309_rule_match_v1(rule$pattern, rule$written, target, x)
+    })
     trig <- trig | m$triggers[names(trig)]
     if (is.null(m$sensitive) && is.null(m$insensitive)) next
     out[[k]] <- list(
@@ -1091,15 +1107,45 @@ rfc9309_stage_matches_v1 <- function(rules, target_units, x,
     )
   }
   out <- out[!vapply(out, is.null, logical(1L))]
+  if (rfc9309_fold_moves_ties_v1(out)) trig[["path_case"]] <- TRUE
   list(matches = out, target = target$string, triggers = trig)
+}
+
+# The rest of the `path_case` trigger (2.4's contract): whether folding
+# changes the tie keys as the decision reads them. A rule matched under one
+# `path_case` reading only has already fired the trigger by its counts; for
+# the rules matched under both, the decision reads the keys only by asking
+# whether an allow's key equals a disallow's, so the trigger fires when
+# folding changes any such equality.
+rfc9309_fold_moves_ties_v1 <- function(matches) {
+  both <- Filter(function(m) {
+    !is.null(m$sensitive) && !is.null(m$insensitive)
+  }, matches)
+  type <- vapply(both, `[[`, character(1L), "type")
+  if (!any(type == "allow") || !any(type == "disallow")) {
+    return(FALSE)
+  }
+  keys <- function(set, case, kind) {
+    vapply(set, function(m) m[[case]][[kind]], character(1L))
+  }
+  for (kind in c("identical", "same_set")) {
+    equal <- function(case) {
+      outer(keys(both[type == "allow"], case, kind),
+            keys(both[type == "disallow"], case, kind), `==`)
+    }
+    if (!identical(equal("keys_sensitive"), equal("keys_insensitive"))) {
+      return(TRUE)
+    }
+  }
+  FALSE
 }
 
 # One non-empty rule's match against the canonical target: its counts under
 # each `path_case` reading (NULL where it does not match), its tie keys, and
-# the triggers it fires. It reads the pattern, the target and the points
-# `inner_dollar`, `other_ascii`, `rule_decoding`, `reserved_class` and
-# `star_unit`, and nothing else.
-rfc9309_rule_match_v1 <- function(pattern, target, x) {
+# the triggers it fires. It reads the pattern, its length as written, the
+# target and the points `inner_dollar`, `other_ascii`, `rule_decoding`,
+# `reserved_class` and `star_unit`, and nothing else.
+rfc9309_rule_match_v1 <- function(pattern, written, target, x) {
   trig <- c(empty_pattern = FALSE, rule_decoding = FALSE,
             reserved_class = FALSE, other_ascii = FALSE, star_unit = FALSE,
             path_case = FALSE)
@@ -1136,7 +1182,7 @@ rfc9309_rule_match_v1 <- function(pattern, target, x) {
       return(NULL)
     }
     c(canonical_literal = m$literal, canonical_all = m$literal + n_ops,
-      represented = n_lits, as_written = length(pattern),
+      represented = n_lits, as_written = written,
       matched = m$consumed)
   }
   sensitive <- counts_for(rfc9309_match_v1(tokens, target, x, FALSE))

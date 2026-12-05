@@ -340,6 +340,22 @@ test_that("path_case and tie together disallow what neither does alone", {
   expect_true(all(c("path_case", "tie") %in% rfc_points(row)))
 })
 
+test_that("path_case fires when folding changes the tie keys (2.4)", {
+  # Both rules match /xX with the same counts under either case; folding
+  # makes their spellings identical, which allow_identical reads.
+  body <- rfc_bytes("User-agent: *\nAllow: /*x*\nDisallow: /*X*\n")
+  expect_identical(rfc_answer(body, "/xX", c(tie = "allow_identical")),
+                   "disallow")
+  expect_identical(
+    rfc_answer(body, "/xX",
+               c(tie = "allow_identical", path_case = "insensitive")),
+    "allow"
+  )
+  row <- rfc_row(body, "/xX")
+  expect_true("path_case" %in% row$closed)
+  expect_true("path_case" %in% rfc_points(row))
+})
+
 test_that("other_ascii moves specificity: `/<**` against `/*a`", {
   body <- rfc_bytes("User-agent: *\nAllow: /<**\nDisallow: /*a\n")
   expect_identical(rfc_answer(body, "/<ab"), "allow")
@@ -558,6 +574,30 @@ test_that("misspelling: an adjacent swap of letters is one edit", {
                    "disallow")
 })
 
+test_that("misspelling: only an edit of ASCII letters counts (4.2)", {
+  expect_false(rfc9309_one_edit_v1("useragent", "user-agent"))
+  expect_false(rfc9309_one_edit_v1("allow-", "allow"))
+  expect_false(rfc9309_one_edit_v1("user-agentx", "user-agent-"))
+  expect_true(rfc9309_one_edit_v1("user-agnet", "user-agent"))
+  # The hyphen stays put: `Useragent` names no key, so FooBot gets no group
+  # of its own and the `*` group's longer rule disallows.
+  body <- rfc_bytes("User-agent: *\nDisallow: /x\nUseragent: FooBot\n",
+                    "Allow: /\n")
+  expect_identical(rfc_answer(body, "/x", c(misspelling = "one_edit")),
+                   "disallow")
+  row <- rfc_row(body, "/x")
+  expect_identical(row$p$decision, "disallow")
+  expect_false("misspelling" %in% row$closed)
+  # `Allow-` is not `Allow`, and `User agent` is no key at all.
+  body <- rfc_bytes("User-agent: *\nAllow-: /x\nDisallow: /x\n")
+  expect_identical(rfc_answer(body, "/x", c(misspelling = "one_edit")),
+                   "disallow")
+  body <- rfc_bytes("User-agent: *\nDisallow: /x\nUser agent: FooBot\n",
+                    "Allow: /\n")
+  expect_identical(rfc_answer(body, "/x", c(misspelling = "one_edit")),
+                   "disallow")
+})
+
 test_that("misspelling: a key one edit from two defined keys names neither", {
   local_mocked_bindings(rfc9309_defined_keys_v1 = function() {
     c("allow", "alloy")
@@ -588,6 +628,23 @@ test_that("tie: allow_same_set compares the same-set normal form", {
                    "allow")
   expect_identical(rfc_answer(body, "/ab", c(tie = "allow_identical")),
                    "disallow")
+})
+
+test_that("tie: `X*$` is the same set as `X`", {
+  body <- rfc_bytes("User-agent: *\nAllow: /a*$\nDisallow: /a\n")
+  expect_identical(rfc_answer(body, "/ab", c(tie = "allow_same_set")),
+                   "allow")
+})
+
+test_that("specificity: as_written counts the octets the file holds", {
+  # `ab` is two octets as written; prefix_slash's `/` is not among them,
+  # so it ties with `/a` and the tie allows (4.6).
+  body <- rfc_bytes("User-agent: *\nDisallow: ab\nAllow: /a\n")
+  expect_identical(
+    rfc_answer(body, "/ab", c(slashless_other = "prefix_slash",
+                              specificity = "as_written")),
+    "allow"
+  )
 })
 
 test_that("pending ROBO-yzkpvkfg: a rule's data `$` goes through Figure 6", {
