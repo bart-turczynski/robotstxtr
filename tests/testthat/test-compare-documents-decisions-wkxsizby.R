@@ -1092,3 +1092,18 @@ test_that("rfc9309's unreported capabilities cite no ticket", {
   r <- cd_readers_table("rfc9309")
   expect_identical(r$decisions, "not_available: reserved")
 })
+
+# --- MR 4b decision (b): A, B, 404, A -----------------------------------------
+
+test_that("A, B, 404, A returns past the 404 at the decisions level", {
+  # The 404 is a complete version in the decision walk (RFC 9309 section
+  # 2.3.1.3: allow all), unlike B's decision and A's, so the last A
+  # returns to the first A's decision.
+  docs <- text_docs(d_block, d_none, "gone", d_block)
+  docs$http_status <- c(NA, NA, 404, NA)
+  pairs <- data.frame(from_document_id = "d2", to_document_id = "d4")
+  x <- cmp_decisions(docs, urls = "/p", pairs = pairs)
+  changes <- own_token(x$decision_changes, "to_reader")
+  expect_identical(changes$to_reader, c("google", "bing", "yandex"))
+  expect_identical(changes$returning, rep("TRUE", 3L))
+})

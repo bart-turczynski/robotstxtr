@@ -955,3 +955,119 @@ test_that("a path caller probe dedupes its derived path past a fragment", {
   expect_true("/b" %in% p$url)
   rl_expect_siblings_held(x)
 })
+
+# --- MR 4b decision (a): the derived-probe cap --------------------------------
+
+rl_rule <- function(value) paste0("User-agent: *\nDisallow: ", value, "\n")
+
+# Two comparison sets of two documents each, so two connected components of
+# the default pairs: d1 and d2, then d3 and d4. Each value derives six forms.
+rl_two_sets <- function(one, two) {
+  docs <- rl_docs(rl_rule(one[[1L]]), rl_rule(one[[2L]]),
+                  rl_rule(two[[1L]]), rl_rule(two[[2L]]))
+  docs$comparison_set <- c("one", "one", "two", "two")
+  docs$order <- c(1L, 2L, 1L, 2L)
+  docs
+}
+
+test_that("(a) one global cut starves the set whose values sort last", {
+  x <- rl_cmp(rl_two_sets(c("/a", "/b"), c("/y", "/z")), max_probes = 6)
+  p <- x$probes
+  expect_identical(p$url, c("/a", "/a/", "/a/?q", "/a/x", "/a?q", "/ax"))
+  expect_identical(unique(p$source_document_id), "d1")
+  expect_identical(attr(p, "dropped"), 18L)
+  rl_expect_siblings_held(x)
+})
+
+test_that("(a) a set under the cap shares the one cut", {
+  x <- rl_cmp(rl_two_sets(c("/a", "/a"), c("/y", "/z")), max_probes = 8)
+  p <- x$probes
+  expect_identical(sum(p$source_document_id %in% c("d1", "d2")), 6L)
+  expect_identical(sum(p$source_document_id %in% c("d3", "d4")), 2L)
+  expect_identical(attr(p, "dropped"), 10L)
+})
+
+test_that("(a) a value two sets derive is one probe on every document", {
+  x <- rl_cmp(rl_two_sets(c("/a", "/b"), c("/a", "/c")),
+              readers = "google", tokens = "ExampleBot")
+  p <- x$probes
+  expect_identical(sum(p$url == "/a"), 1L)
+  expect_identical(p$source_document_id[p$url == "/a"], "d1")
+  expect_identical(nrow(p), 18L)
+  # Every probe is evaluated on every document, whatever its set.
+  dc <- x$document_cells
+  expect_identical(as.vector(table(dc$document_id)), rep(18L, 4L))
+})
+
+# --- MR 4b decision (c): an ok 2xx fetch that stored no body ------------------
+
+# A fetch that refused a 200 body over max_bytes: nothing stored.
+rl_too_large <- function(env = parent.frame()) {
+  local_mocked_bindings(cd_fetch = function(urls, agents, controls) {
+    n <- length(urls)
+    frame <- cd_fetch_frame(n)
+    frame$fetch_outcome[] <- "body_too_large"
+    frame$terminal_redirect_reason[] <- "none"
+    frame$body_truncated[] <- FALSE
+    list(status = rep("ok", n), frame = frame, bodies = vector("list", n),
+         http_status = rep(200L, n), truncated = rep(FALSE, n),
+         requests_made = n)
+  }, .env = env)
+}
+
+rl_a <- "User-agent: *\nDisallow: /x\n"
+rl_b <- "User-agent: c\nDisallow: /y\n"
+
+# a1, a2, ... in one set and scope, `NA` marking the URL row whose 200
+# stored no body; `other`, in another scope, paired with the last one, so
+# the last one's change rows carry its `returning`.
+rl_walk <- function(texts) {
+  n <- length(texts)
+  url <- is.na(texts)
+  docs <- data.frame(
+    document_id = c(sprintf("a%d", seq_len(n)), "other"),
+    text = c(texts, "User-agent: b\nDisallow: /y\n"),
+    url = c(ifelse(url, "https://a.example/", NA), NA),
+    order = c(seq_len(n), 1L),
+    scheme = c(ifelse(url, NA, "https"), "https"),
+    host = c(ifelse(url, NA, "a.example"), "other.test"),
+    stringsAsFactors = FALSE
+  )
+  pairs <- data.frame(from_document_id = "other",
+                      to_document_id = sprintf("a%d", n),
+                      stringsAsFactors = FALSE)
+  x <- robots_compare_documents(
+    docs, tokens = "ExampleBot", readers = "google", urls = "/x",
+    pairs = pairs, derive_probes = FALSE, max_requests = 1
+  )
+  added <- function(table) table$returning[table$change == "added"]
+  list(
+    body = x$documents$body_returning[[n]],
+    rule = added(x$rule_changes),
+    group = added(x$group_changes),
+    decision = x$decision_changes$returning,
+    x = x
+  )
+}
+
+test_that("(c) the levels' returning through a bodyless 2xx", {
+  rl_too_large()
+  cases <- list(
+    `A, -, A` = list(texts = c(rl_a, NA, rl_a), body = "FALSE",
+                     rule = "FALSE", decision = "uncertain"),
+    `A, B, -, A` = list(texts = c(rl_a, rl_b, NA, rl_a), body = "TRUE",
+                        rule = "TRUE", decision = "uncertain"),
+    `A, -, B, A` = list(texts = c(rl_a, NA, rl_b, rl_a), body = "TRUE",
+                        rule = "TRUE", decision = "TRUE")
+  )
+  for (name in names(cases)) {
+    k <- cases[[name]]
+    got <- rl_walk(k$texts)
+    expect_identical(got$x$documents$document_status,
+                     rep("ok", length(k$texts) + 1L), info = name)
+    expect_identical(got$body, k$body, info = name)
+    expect_identical(got$rule, k$rule, info = name)
+    expect_identical(got$group, k$rule, info = name)
+    expect_identical(got$decision, k$decision, info = name)
+  }
+})
