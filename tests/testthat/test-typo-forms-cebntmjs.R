@@ -18,8 +18,9 @@ cbt_decision <- function(body, backend, token) {
 # Bing and Yandex compare the whole field name (design/engine-disagreements.md
 # class 13), so each Disallow typo or prefix is an unknown field there and its
 # rule applies to no crawler. These Bing answers flip when the re-vendor
-# brings BING-rmlmuqxr; Yandex's tester reads the same whole-name comparison
-# and is not expected to change.
+# brings BING-rmlmuqxr. Yandex's tester was observed ignoring these forms
+# (robotstxtyandex's field-name differentials, pinned there by YDX-urtluhij),
+# so the Yandex answers are not expected to change.
 cbt_disallow_typos <- c("Disalow", "Dissallow", "Dissalow", "Diasllow",
                         "Disallaw")
 cbt_disallow_prefixes <- c("Disallowed", "Disalowed", "Disallawx")
