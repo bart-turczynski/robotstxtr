@@ -346,6 +346,32 @@ test_that("the evaluation ceiling stops the closure: choice, closure_limit", {
   )
 })
 
+test_that("the ceiling: exactly C evaluations finish, C - 1 stop; C is 512", {
+  # The same row's closure is path_case x specificity x tie = 40
+  # combinations: a ceiling of 40 lets it finish, 39 does not.
+  body <- rfc_bytes("User-agent: *\nAllow: /a\nDisallow: /A\n")
+  row <- rfc9309_row_v1(body, rfc_url("/a"), "FooBot", ceiling = 40)
+  expect_identical(row$basis, "recommended")
+  expect_identical(row$basis_points, "path_case; tie")
+  row <- rfc9309_row_v1(body, rfc_url("/a"), "FooBot", ceiling = 39)
+  expect_identical(row$basis_points,
+                   "path_case; specificity; tie; closure_limit")
+  expect_identical(rfc9309_closure_ceiling_v1(), 512L)
+})
+
+test_that("a stopped row lists its points in register order", {
+  # Under p misspelling, specificity and tie fire; the first round's
+  # `one_edit` reads `User-agnet` as a second `*` group, so it discovers
+  # wildcard_groups, which the register lists before specificity. The next
+  # round (2 x 3 x 5 x 4 = 120) is past a ceiling of 40.
+  body <- rfc_bytes("User-agent: *\nDisallow: /a\nUser-agnet: *\nAllow: /a\n")
+  row <- rfc9309_row_v1(body, rfc_url("/a"), "FooBot", ceiling = 40)
+  expect_identical(
+    row$basis_points,
+    "misspelling; wildcard_groups; specificity; tie; closure_limit"
+  )
+})
+
 test_that("the WordPress default robots.txt evaluates in well under a second", {
   # The review measured 1.5 to 4.5 s a URL before the ceiling and the
   # shared caches; it now takes about 0.05 s through the facade.
@@ -390,6 +416,43 @@ test_that("path_case fires when folding changes the tie keys (2.4)", {
   row <- rfc_row(body, "/xX")
   expect_true("path_case" %in% row$closed)
   expect_true("path_case" %in% rfc_points(row))
+})
+
+test_that("path_case fires when folding changes only the same-set keys", {
+  # `/*x*` and `/*X` count the same under either case and their spellings
+  # differ under both; only their same-set forms (`/*x`, `/*X`) fold equal.
+  body <- rfc_bytes("User-agent: *\nAllow: /*x*\nDisallow: /*X\n")
+  ctx <- rfc9309_context_v1(body, rfc_url("/xX"), "FooBot")
+  expect_true(
+    rfc9309_evaluate_v1(ctx, rfc9309_reading_p_v1())$triggers[["path_case"]]
+  )
+  expect_identical(rfc_answer(body, "/xX", c(tie = "allow_same_set")),
+                   "disallow")
+  expect_identical(
+    rfc_answer(body, "/xX",
+               c(tie = "allow_same_set", path_case = "insensitive")),
+    "allow"
+  )
+  expect_true("path_case" %in% rfc_points(rfc_row(body, "/xX")))
+})
+
+test_that("path_case fires when folding changes only the identical keys", {
+  # No real pair of rules does this: keys that fold equal give same-set
+  # forms that fold equal, so the same-set forms must already be equal,
+  # which only a cut after an inner `$` does, and such a rule never matches.
+  # The loop is pinned on matches built by hand.
+  counts <- c(canonical_literal = 1)
+  match <- function(type, sensitive) {
+    list(type = type, sensitive = counts, insensitive = counts,
+         keys_sensitive = list(identical = sensitive, same_set = "s"),
+         keys_insensitive = list(identical = "a", same_set = "s"))
+  }
+  expect_true(rfc9309_fold_moves_ties_v1(
+    list(match("allow", "A"), match("disallow", "a"))
+  ))
+  expect_false(rfc9309_fold_moves_ties_v1(
+    list(match("allow", "a"), match("disallow", "a"))
+  ))
 })
 
 test_that("other_ascii moves specificity: `/<**` against `/*a`", {
@@ -608,6 +671,75 @@ test_that("misspelling: an adjacent swap of letters is one edit", {
   body <- rfc_bytes("User-agent: *\nDsiallow: /a\n")
   expect_identical(rfc_answer(body, "/a", c(misspelling = "one_edit")),
                    "disallow")
+})
+
+test_that("misspelling: a swap that moves the hyphen is no edit (4.2)", {
+  # `Usera-gent` swaps `a` and `-`: not two letters, so FooBot gets no
+  # group and the `*` group disallows.
+  body <- rfc_bytes("User-agent: *\nDisallow: /x\nUsera-gent: FooBot\n",
+                    "Allow: /\n")
+  expect_identical(rfc_answer(body, "/x", c(misspelling = "one_edit")),
+                   "disallow")
+})
+
+test_that("the select stage is cached per token", {
+  # One batch, one body context, two tokens: each gets its own group.
+  body <- rfc_bytes("User-agent: FooBot\nDisallow: /\n\n",
+                    "User-agent: *\nAllow: /\n")
+  out <- match_rfc9309_v1(list(body, body), rfc_url("/a"),
+                          c("FooBot", "BarBot"))
+  expect_identical(out$url_decision, c("disallow", "allow"))
+})
+
+test_that("the rule match cache keys the length as written", {
+  # `ab` under prefix_slash is the pattern `/ab`, as `Allow: /ab` is; as
+  # written it is 2 octets to the allow's 3, so the allow is longer and
+  # wins even under disallow_all.
+  body <- rfc_bytes("User-agent: *\nDisallow: ab\nAllow: /ab\n")
+  expect_identical(
+    rfc_answer(body, "/ab", c(slashless_other = "prefix_slash",
+                              specificity = "as_written",
+                              tie = "disallow_all")),
+    "allow"
+  )
+})
+
+test_that("a body's shared cache holds its body stages only", {
+  # The line, group and select stages are the body's; every stage that
+  # reads the target lives in the row's cache, dropped with the row. So the
+  # shared cache stops growing after the first row of a token.
+  body <- rfc_bytes(
+    "User-agent: *\nDisallow: /cart\nDisallow: /checkout\n",
+    "Disallow: /*?sort=\nAllow: /*?page=\nDisallow: /search\n",
+    "Disallow: /Account\nAllow: /account/login\n\n",
+    "User-agent: Googlebot\nDisallow: /tmp\n\n",
+    "User-agent: *\nDisallow: /private\n"
+  )
+  shared <- rfc9309_body_context_v1(body)
+  paths <- sprintf(c("/Search/%d", "/cart/%d?sort=a", "/p/%d?page=2",
+                     "/account/login%d", "/x%d"), rep(1:40, each = 5L))
+  first <- rfc9309_row_v1(body, rfc_url(paths[[1L]]), "FooBot", shared)
+  entries <- ls(shared$cache, all.names = TRUE)
+  rows <- lapply(paths[-1L], function(p) {
+    rfc9309_row_v1(body, rfc_url(p), "FooBot", shared)
+  })
+  expect_identical(ls(shared$cache, all.names = TRUE), entries)
+  expect_true(all(grepl("^(lines|pre|groups|select):", entries)))
+  # Rows sharing the cache decide as rows on their own.
+  alone <- rfc9309_row_v1(body, rfc_url(paths[[2L]]), "FooBot")
+  expect_identical(rows[[1L]]$p$decision, alone$p$decision)
+  expect_identical(rows[[1L]]$basis_points, alone$basis_points)
+  expect_identical(first$p$decision, "allow")
+  expect_identical(rows[[1L]]$p$decision, "disallow")
+  # The row's own keys name neither its token nor its target: an
+  # environment's names are symbols, which R never frees.
+  ctx <- rfc9309_context_v1(body, rfc_url("/cart/123?sort=a"), "FooBot")
+  invisible(rfc9309_evaluate_v1(ctx, rfc9309_reading_p_v1()))
+  own <- ls(ctx$row_cache, all.names = TRUE)
+  expect_true(length(own) > 0L)
+  expect_false(any(grepl("FooBot", own, fixed = TRUE)))
+  target <- paste(as.integer(charToRaw("/cart/123?sort=a")), collapse = " ")
+  expect_false(any(grepl(target, own, fixed = TRUE)))
 })
 
 test_that("misspelling: only an edit of ASCII letters counts (4.2)", {
