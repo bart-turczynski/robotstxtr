@@ -185,7 +185,7 @@ test_that("levels: bytes is always on, an unbuilt level aborts", {
   )
   expect_error(
     robots_compare_documents(docs, tokens = "Googlebot",
-                             levels = c("bytes", "decisions"),
+                             levels = c("bytes", "rules"),
                              derive_probes = FALSE),
     class = "robotstxtr_level_not_built"
   )
@@ -612,7 +612,7 @@ test_that("rfc9309 decisions follow the matcher registry", {
   r <- cmp_bytes(body_docs(ab), readers = "rfc9309")$readers
   expect_identical(r$decisions, "available")
   expect_identical(r$availability, "available")
-  expect_identical(r$selected_group, "not_available: ROBO-tcgppljp")
+  expect_identical(r$selected_group, "not_available: reserved")
 })
 
 # --- Review round 1 -----------------------------------------------------------
