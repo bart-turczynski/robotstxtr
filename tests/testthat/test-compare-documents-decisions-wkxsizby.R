@@ -1001,6 +1001,38 @@ test_that("a URL row ending in a redirect error is decided as live", {
   expect_identical(x$cells$reason, "policy_documentation_gap")
 })
 
+test_that("a redirect error's evidence carries what the live fetch's does", {
+  # No reader's policy reads the final status of a redirect error today, so
+  # the decision pins above cannot see it: compare the evidence itself.
+  cols <- c("legacy_fetch_outcome", "legacy_http_status", "final_http_status",
+            "terminal_redirect_reason", "redirect_count", "body_present",
+            "termination_reason", "evidence_status")
+  docs <- data.frame(document_id = "a", url = "https://a.example/",
+                     stringsAsFactors = FALSE)
+  seen <- new.env(parent = emptyenv())
+  real <- evaluate_rows_v1
+  local_mocked_bindings(evaluate_rows_v1 = function(url, product_token,
+                                                    ruleset, matcher_backend,
+                                                    source_id, evidence,
+                                                    ...) {
+    seen$evidence <- evidence
+    real(url, product_token, ruleset, matcher_backend, source_id, evidence,
+         ...)
+  })
+  for (terminal in c("over_budget", "loop", "no_location")) {
+    local_fake_ssrfr(redirect_server(terminal))
+    cmp_decisions(docs, urls = "/p", tokens = "ExampleBot",
+                  readers = "google", max_requests = 10)
+    got <- seen$evidence[, cols]
+    live <- robots_evaluate_url_v1("https://a.example/p", "ExampleBot",
+                                   reader = "google")$evidence
+    rownames(got) <- NULL
+    rownames(live) <- NULL
+    expect_identical(got, live[, cols], info = terminal)
+    expect_identical(got$final_http_status, 301L, info = terminal)
+  }
+})
+
 test_that("a URL over_budget 301 and a stored 301 land in two cells", {
   local_fake_ssrfr(redirect_server("over_budget"))
   docs <- data.frame(document_id = c("u", "s"), order = 1:2,
@@ -1034,6 +1066,9 @@ test_that("a stored 300 is a redirect without a usable target, as live", {
     expect_identical(cmp_cell(docs, reader)$reason,
                      "policy_documentation_gap", info = reader)
   }
+  x <- cmp_decisions(docs, urls = "/p", tokens = "ExampleBot",
+                     readers = "google")
+  expect_identical(x$cells$terminal_redirect_reason, "no_location")
 })
 
 test_that("rfc9309's unreported capabilities cite no ticket", {

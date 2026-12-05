@@ -90,14 +90,20 @@
 #'   google cut under 512,000 bytes is `incomplete_evidence`, a Yandex 200
 #'   over 512,000 bytes `allow_all` where the supplied bytes read their
 #'   rules), so `cells` and `document_cells` are keyed on (`body_label`,
-#'   `capture_state`, `http_status`, `termination_reason`): `capture_state`
-#'   `"truncated"` or `"complete"`, `http_status` the final status evaluated
-#'   (`NA` for supplied bytes), `termination_reason` the cut's cause
-#'   (`"none"` when not cut). A document whose `capture_state` is `unknown`
-#'   is evaluated as complete; its recurrences read `"uncertain"`. A
-#'   document with an `http_status` but no body label (not 2xx, or a fetch
-#'   that stored no body) has cells keyed `status_<code>` in `body_label`
-#'   with `capture_state` `NA`. A document that is not `ok` has no cells.
+#'   `capture_state`, `http_status`, `termination_reason`,
+#'   `terminal_redirect_reason`): `capture_state` `"truncated"` or
+#'   `"complete"`, `http_status` the final status evaluated (`NA` for
+#'   supplied bytes), `termination_reason` `"ceiling"` for a `url` row's
+#'   body cut or refused at `max_bytes`, `NA` for a stored cut, `"none"`
+#'   otherwise, and `terminal_redirect_reason` a `url` row's own
+#'   (`over_budget`, `loop`, `no_location` or `"none"`), `no_location` for a
+#'   stored 3xx, `"none"` otherwise. A document whose `capture_state` is
+#'   `unknown` is evaluated as complete; its recurrences read
+#'   `"uncertain"`. A document with an `http_status` but no body label (not
+#'   2xx, or a fetch that stored no body) has cells keyed `status_<code>` in
+#'   `body_label` with `capture_state` `NA`; so has a `url` row whose fetch
+#'   ended in a redirect error, under its last hop's status. A document that
+#'   is not `ok` has no cells.
 #'
 #'   `cells$reader_status` is `"available"` where the reader decided the
 #'   cell, `"not_available: <ticket>"` where it cannot (a token outside a
@@ -125,7 +131,8 @@
 #'   `body_returning`: `"TRUE"` when the `to` side's decision, reason and
 #'   deciding line under its reader equal those of an earlier version of its
 #'   set and scope and a different one came in between, `"uncertain"`
-#'   through a version that is not `complete`, `"FALSE"` otherwise. Equal
+#'   through a version that is not `complete` (a cut, a document that is
+#'   not `ok`, a 2xx fetch that stored no body), `"FALSE"` otherwise. Equal
 #'   cells mean no difference found on these probes, never equivalence.
 #' @noRd
 robots_compare_documents <- function(documents, tokens,
@@ -1308,9 +1315,10 @@ cd_lexical_kinds <- function(a, b) {
 cd_itlyjgav <- "not_available: ROBO-itlyjgav"
 
 # What each reader can supply (spec section 7). One static table; only
-# rfc9309's `decisions` is derived, from the matcher registry, so it reads
-# `available` once ROBO-tcgppljp registers a matcher. A cell no reader of
-# its own can fill is `not_available: <ticket>`, never Google's value.
+# rfc9309's `decisions` is derived, from the matcher registry: `available`
+# where the rfc9309 matcher is registered. A cell no reader of its own can
+# fill is `not_available: <ticket>`, never Google's value; rfc9309's cells
+# no open ticket would supply are `not_available: reserved`.
 cd_capabilities <- function() {
   google_note <- paste(
     "selected_group: the group category only (own token, parent token, *),",
@@ -1336,7 +1344,7 @@ cd_capabilities <- function() {
     decisions = "limited", selected_group = "not_available: ROBO-bqfdoimn",
     rules = cd_itlyjgav, groups = cd_itlyjgav, other_lines = cd_itlyjgav
   )
-  rfc <- rep("not_available: ROBO-tcgppljp", 5L)
+  rfc <- rep("not_available: reserved", 5L)
   cells <- rbind(
     google = google_like, bing = sibling, yandex = sibling, rfc9309 = rfc,
     chatgpt = google_like, claude = google_like
@@ -1452,24 +1460,37 @@ cd_probe_eval_urls <- function(probes) {
 # (owner principle: where the live engine decides a fetch, the comparator
 # decides the same bytes, status and cut the same way):
 # - `label`: its `body_label`, or `status_<code>` for a document with an
-#   HTTP status but no labeled body (a non-2xx status, or a fetch that
-#   stored no body);
+#   HTTP status but no labeled body (a non-2xx status, a fetch that stored
+#   no body, or a fetch that ended in a redirect error);
 # - `state`: "truncated", "complete" (`unknown` included), or NA without a
 #   body;
 # - `http`: the final status the evidence carries. NA marks supplied bytes:
 #   a `body`, `text` or `file` row with no `http_status` that is not cut
 #   (spec section 2, `tokens`). A row with an `http_status` (a stored
 #   capture) or a `url` row is fetched evidence; so is a cut row without
-#   one, since a cut capture is a fetched 2xx body: it is evaluated as 200;
+#   one, since a cut capture is a fetched 2xx body: it is evaluated as 200.
+#   A `url` row that ended in a redirect error has no `http_status`; its
+#   final status is its last hop's (cd_last_hop_status());
 # - `termination`: a `url` row's own fetch value ("ceiling" for a body cut
 #   or refused at `max_bytes`, the only cut a fetch makes, else "none");
-#   NA for a stored cut, whose cause is unknown; "none" otherwise.
+#   NA for a stored cut, whose cause is unknown; "none" otherwise;
+# - `redirect`: the terminal redirect reason of the evidence: a `url` row's
+#   own fetch value, "no_location" for a stored 3xx (cd_fetch_result()),
+#   "none" otherwise. So a fetch that ran out of redirects on a 301 and a
+#   stored 301 never share a key.
 # NA throughout for a document that is not `ok` or has neither a body nor
 # a status: it has no cells.
 cd_cell_keys <- function(docs, intake, labels) {
   n <- length(intake$bodies)
   url_row <- docs$source_kind == "url"
   http <- intake$http_status
+  outcome <- intake$fetch$fetch_outcome
+  redirect_error <- url_row & intake$status == "ok" & !is.na(outcome) &
+    outcome == "redirect_error"
+  http[redirect_error] <- vapply(
+    intake$fetch$redirect_hops[redirect_error], cd_last_hop_status,
+    integer(1L)
+  )
   has_label <- !is.na(labels$label)
   label <- rep(NA_character_, n)
   state <- rep(NA_character_, n)
@@ -1481,17 +1502,28 @@ cd_cell_keys <- function(docs, intake, labels) {
   label[status_row] <- sprintf("status_%d", http[status_row])
   http[cut & is.na(http)] <- 200L
   termination <- rep("none", n)
-  outcome <- intake$fetch$fetch_outcome
   refused <- url_row & !is.na(outcome) & outcome == "body_too_large"
   termination[url_row & (cut | refused)] <- "ceiling"
   termination[!url_row & cut] <- NA_character_
+  redirect <- rep("none", n)
+  redirect[url_row] <- intake$fetch$terminal_redirect_reason[url_row]
+  redirect[!url_row & !is.na(http) & http >= 300L & http <= 399L] <-
+    "no_location"
   keep <- !is.na(label)
-  http[!keep] <- NA_integer_
-  termination[!keep] <- NA_character_
   key <- rep(NA_character_, n)
-  key[keep] <- paste(label, state, http, termination, sep = "\r")[keep]
+  key[keep] <- paste(label, state, http, termination, redirect,
+                     sep = "\r")[keep]
   list(key = key, label = label, state = state, http = http,
-       termination = termination)
+       termination = termination, redirect = redirect)
+}
+
+# The status of a fetch's last redirect hop: the final status every
+# redirect error records (acquire_robots() logs the hop before it returns
+# `over_budget` or `loop`, acquire_no_location_result() logs it for
+# `no_location`). NA without one.
+cd_last_hop_status <- function(hops) {
+  status <- if (length(hops) > 0L) hops[[length(hops)]]$status
+  if (length(status) != 1L) NA_integer_ else as.integer(status)
 }
 
 # One evidence row per evaluation key. Supplied bytes are
@@ -1525,10 +1557,14 @@ cd_evidence <- function(keys, intake) {
 }
 
 # Document `i`'s fetched result, as make_source_result() assembles one. A
-# `url` row keeps its fetch's outcome, redirect reason and observed bytes.
-# A stored capture is the response a fetch would have ended on: its status
-# classified as classify_status() does, with its bytes (only a 2xx's are
-# read); a stored 3xx was not followed, so it is a redirect without a
+# `url` row keeps its fetch's outcome, status, redirect count and reason
+# and observed bytes; its final status is the key's, which for a
+# redirect error is the last hop's, as acquire_robots(),
+# acquire_loop_result() and acquire_no_location_result() record it (their
+# Location and message, which the observation does not keep, decide
+# nothing). A stored capture is the response a fetch would have ended on:
+# its status classified as classify_status() does, with its bytes (only a
+# 2xx's are read); a stored 3xx was not followed, so it is a redirect without a
 # usable target (acquire_no_location_result()), which the policy table
 # reads as a protocol error.
 cd_fetch_result <- function(keys, intake, i) {
@@ -1539,12 +1575,13 @@ cd_fetch_result <- function(keys, intake, i) {
   if (!is.na(fetch$fetch_outcome[[i]])) {
     observed <- fetch$observed_bytes[[i]]
     return(make_source_result(
-      fetch$fetch_outcome[[i]], http, NA_character_,
+      fetch$fetch_outcome[[i]], intake$http_status[[i]], NA_character_,
       fetch$redirect_count[[i]], body, NA_character_,
       terminal_redirect_reason = fetch$terminal_redirect_reason[[i]],
       observed_bytes = if (is.na(observed)) NULL else observed,
       body_truncated = cut,
-      termination_reason = keys$termination[[i]]
+      termination_reason = keys$termination[[i]],
+      final_http_status = http
     ))
   }
   if (http >= 300L && http <= 399L) {
@@ -1586,6 +1623,7 @@ cd_group_lines <- function(reader) {
 
 cd_cell_columns <- c(
   "body_label", "capture_state", "http_status", "termination_reason",
+  "terminal_redirect_reason",
   "reader", "token", "probe_id",
   "url_decision", "reason", "matcher_status", "matched_line",
   "matched_rule_type", "matched_rule_value_raw", "selected_group_lines",
@@ -1638,6 +1676,7 @@ cd_reader_cells <- function(reader, evidence, key_table, tokens, probes,
     capture_state = key_table$state[at],
     http_status = key_table$http[at],
     termination_reason = key_table$termination[at],
+    terminal_redirect_reason = key_table$redirect[at],
     reader = rep(reader, n),
     token = token,
     probe_id = probes$probe_id[probe],
@@ -1719,6 +1758,7 @@ cd_document_cells <- function(docs, rows, keys, probes) {
     capture_state = keys$state[doc],
     http_status = keys$http[doc],
     termination_reason = keys$termination[doc],
+    terminal_redirect_reason = keys$redirect[doc],
     probe_id = probes$probe_id[probe],
     url = url,
     scope_assumed = path & no_scope,
@@ -1738,6 +1778,7 @@ cd_not_available <- function(x) {
 # Both sides' cell columns `decision_changes` carries.
 cd_change_columns <- c(
   "body_label", "capture_state", "http_status", "termination_reason",
+  "terminal_redirect_reason",
   "url_decision", "reason", "matcher_status", "matched_line",
   "matched_rule_type", "group_token", "reader_status"
 )
@@ -1753,9 +1794,14 @@ cd_decisions <- function(docs, rows, intake, labels, plan, readers, tokens,
                          probes, url_normalization, readers_table) {
   keys <- cd_cell_keys(docs, intake, labels)
   evidence <- cd_evidence(keys, intake)
+  # Whether each document's evidence is incomplete (a cut, or a 2xx whose
+  # body was not stored), which the recurrence walk reads.
+  ev_status <- evidence$evidence_status[match(keys$key, evidence$source_id)]
+  keys$incomplete <- !is.na(ev_status) & ev_status == "incomplete"
   key_table <- data.frame(
     key = keys$key, label = keys$label, state = keys$state, http = keys$http,
-    termination = keys$termination, stringsAsFactors = FALSE
+    termination = keys$termination, redirect = keys$redirect,
+    stringsAsFactors = FALSE
   )
   key_table <- key_table[!is.na(key_table$key) &
                            !duplicated(key_table$key), , drop = FALSE]
@@ -1882,9 +1928,11 @@ cd_decision_changes <- function(docs, rows, intake, plan, keys, cells,
 # and scope, in `order`, under its reader, token and probe, the walk
 # cd_returning_walk() makes for `body_returning`, over the (decision,
 # reason, deciding line) of each version instead of its body label. A
-# version of unknown bytes (not `ok`) stays in the walk; a version that is
-# not `complete` (a status cell counts as complete) makes a recurrence
-# through it "uncertain". NA for a set and scope whose order is missing or
+# version of unknown bytes (not `ok`) stays in the walk and is never sure;
+# a version that is not `complete` makes a recurrence through it
+# "uncertain". A status cell counts as complete (a 3xx, 4xx, 5xx or other
+# policy outcome) unless its evidence is incomplete (a 2xx that stored no
+# body). NA for a set and scope whose order is missing or
 # tied. One walk per distinct (set and scope, reader, token, probe); the
 # groups, the combinations and the cell lookups are each built once, so no
 # step scans every document or every cell per combination.
@@ -1897,9 +1945,10 @@ cd_decision_returning <- function(docs, rows, intake, keys, cells, cell_id,
   group <- cd_groups(docs, rows)
   ord <- cd_column(docs, "order", NA_real_)
   walked <- !is.na(keys$key) | intake$status != "ok"
-  sure_state <- ifelse(
-    !is.na(keys$key) & is.na(keys$state), "complete", intake$capture_state
-  )
+  sure_state <- intake$capture_state
+  status_cell <- !is.na(keys$key) & is.na(keys$state)
+  sure_state[status_cell] <- "complete"
+  sure_state[status_cell & keys$incomplete] <- "incomplete"
   by_group <- split(seq_along(group), group)
   combos <- split(seq_along(doc),
                   paste(group[doc], reader, token, probe_id, sep = "\r"))
@@ -1919,10 +1968,10 @@ cd_decision_returning <- function(docs, rows, intake, keys, cells, cell_id,
   flat <- unlist(members, use.names = FALSE)
   at <- match(paste(keys$key[flat], reader[lookup], token[lookup],
                     probe_id[lookup], sep = "\r"), cell_id)
-  # A version without cells (not `ok`) reads "NA\rNA\rNA", which no cell
-  # equals (every cell has a reason), and it is never sure.
+  # A version without cells (not `ok`) has no triple, so it is never sure.
   triple <- paste(cells$url_decision[at], cells$reason[at],
                   cells$matched_line[at], sep = "\r")
+  triple[is.na(keys$key[flat])] <- NA_character_
   triples <- split(triple, rep(seq_along(combos), sizes))
   for (j in which(sizes > 0L)) {
     m <- members[[j]]
