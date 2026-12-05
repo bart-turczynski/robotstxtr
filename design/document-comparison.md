@@ -1,8 +1,9 @@
 # Document comparison: `robots_compare_documents()` (ROBO-wkxsizby)
 
-Status: specification, 2026-12-04, for the owner's sign-off. Merging this
-file is the approval the ticket's first acceptance criterion asks for; code
-lands after it, one MR per level (section 9). It binds the owner's API
+Status: specification of 2026-12-04, signed off and merged; amended
+2026-12-05 (below). Delivery units 2 to 4a have landed (section 9); unit
+4b, this amendment and the export, is held for the owner's sign-off. The
+original binds the owner's API
 decision of 2026-12-02, the 2026-11-27 refinements, and the decisions of
 2026-12-04 taken after three independent design reviews (Codex, Gemini 4
 Neon, Claude; kept outside git, the Claude review as a summary on the
@@ -32,11 +33,16 @@ Each change in one line:
 5. §5 `body_returning` and every `returning` are character: `"TRUE"`,
    `"FALSE"`, `"uncertain"` or `NA` (`cd_returning_walk()`).
 6. §5 `pair_readers`: `not_compared` with `NA` counts when no requested
-   level compared the pair, which takes precedence over `partial`
-   (`cd_merge_pair_readers()`).
+   level compared the pair, which takes precedence over `partial`; but the
+   rules level counts as comparing a waiting reader's pair (bing, yandex,
+   rfc9309) whenever both sides have a view, so with `rules` requested such
+   a pair reads `partial` even when nothing was compared
+   (`cd_rules_level()`, `cd_merge_pair_readers()`; open question (e)).
 7. §5 `pair_readers`: `partial` when a side's reader waits on a ticket
    (bing, yandex, rfc9309) or, under the decisions level alone, a compared
    cell is `not_available` (`cd_decisions()`, `cd_merge_pair_readers()`).
+   Known defect (ROBO-jzwxwgjd): a reader pair where no cell was supplied
+   by both sides reads `n_decision_changes` 0, not the intended `NA`.
 8. §5 result attributes `levels`, `max_requests`, `requests_made` and
    `package_version` (`robots_compare_documents()`).
 9. §5 `selected_group_lines` and `matched_rule_value_raw` under google,
@@ -51,8 +57,9 @@ Each change in one line:
     placeholder row per view (`cd_view_tables()`).
 12. §5 declined views: where a reader's cells read `not_evaluated` (a cut
     short of the window, a stored 206), the document has no rules view, no
-    row and no comparison; `returning` walks it as `"declined"`
-    (`cd_views()`, `cd_view_returning()`).
+    row and no rules comparison (only `n_rule_changes` is `NA`; the merged
+    status follows the decisions level); `returning` walks it as
+    `"declined"` (`cd_views()`, `cd_view_returning()`).
 13. §5 claude's refused view comes from the evaluator's refusal on the
     document's evidence (`claude_size_refused_v1()`), not from the body
     length alone (`cd_view_outcomes()`).
@@ -77,31 +84,57 @@ Each change in one line:
     `other_lines` read `available` (`cd_capabilities()`).
 22. §9 unit 4 landed in two MRs: 4a the rules level, 4b this amendment and
     the export.
+23. §1 principle 7, §5 lead: each evaluation key (§5 `cells`) is read once
+    per reader, in one batch per reader; the Google-view inventory once per
+    view key, shared by google, chatgpt and claude (`cd_decisions()`,
+    `cd_views()`).
+24. §5 `body_returning` and every `returning`: `"TRUE"` is decided before
+    `"uncertain"`, so a return whose version and the one just before it
+    are complete reads `"TRUE"` even through an earlier cut
+    (`cd_returning_walk()`).
+25. §6 first paragraph rewritten to the recipe as built, so §6 has one
+    recipe; §10's line on ROBO-itlyjgav now states the join
+    (`cd_derive_probes()`, `cd_join_inventory()`).
 
 ### Open questions for the owner
 
-Open, not decided. The code implements the answer given in brackets until
-the owner rules.
+Open, not decided. Each item says what the code does today ("Built"),
+which stands until the owner rules.
 
-- (a) **Derived-probe cap scope.** The cap is global per call, as
-  section 6 says [built]. On a corpus-scale call with many
-  `comparison_set`s, one sorted global cap keeps only the values that sort
-  first, so most sets get no derived probe. The alternative is one cap per
-  connected component of paired documents: every pair still sees one set
-  on both sides. The change is local to the deriver.
+- (a) **Derived-probe cap scope.** Whether `max_probes` caps the derived
+  probes once per call, as section 6 says and the code does, or once per
+  connected component of paired documents. On a corpus-scale call with
+  many `comparison_set`s, one sorted global cap keeps only the values that
+  sort first, so most sets get no derived probe; a cap per component keeps
+  every pair seeing one probe set on both sides. The change is local to
+  the deriver.
 - (b) **"A, 404, A".** Whether a non-2xx version between two identical
-  bodies makes the second a return. [Built: `body_returning` and rule and
-  group `returning` pass over the non-2xx version, so the second A reads
-  `"FALSE"` for its body and a rule that was absent only before the 404
-  returns past it; `decision_changes$returning` walks the 404's status cell
-  as a complete version, so a decision the 404 changed returns `"TRUE"`.]
-- (c) **An `ok` 2xx fetch that stored no body.** [Built: the rules walk
+  bodies makes the second A a return. Built: `body_returning` passes over
+  the 404, so the second A reads `"FALSE"`. Rule and group `returning` pass
+  over it too, so the second A follows the first directly: a rule in both
+  is no return, and in A, B, 404, A a rule of A that B dropped returns
+  `"TRUE"` past the 404. Under default pairs, A, 404, A gives no rule rows
+  at all, since neither pair has a rules view on its 404 side.
+  `decision_changes$returning`
+  instead walks the 404's status cell as a complete version, so a decision
+  the 404 changed and the second A changed back reads `"TRUE"`.
+- (c) **An `ok` 2xx fetch that stored no body.** Built: the rules walk
   passes over it, while the decisions level reads a recurrence through it
-  as `"uncertain"`.] Whether the two levels should agree, and on which.
+  as `"uncertain"`. Whether the two levels should agree, and on which.
 - (d) **bing and yandex placeholder rows** for a document their own cells
-  decline. [Built: `rules` and `other_lines` still give the waiting
-  reader's placeholder row; it reads `not_available` either way.] Whether
+  decline. Built: `rules` and `other_lines` still give the waiting
+  reader's placeholder row; it reads `not_available` either way. Whether
   such a document should have no row under that reader.
+- (e) **Counts and status where nothing was compared** (ROBO-jzwxwgjd),
+  to be fixed or accepted before the export merges. A reader pair where no
+  cell was supplied by both sides (every cell `not_available`, as for a
+  token outside bing's or yandex's profiles) reads `n_decision_changes` 0,
+  which reads as "no change"; the spec intends `NA`. And with the rules
+  level requested, a waiting reader's pair (bing, yandex, rfc9309) whose
+  sides both have a view reads `partial`, since the placeholder views
+  count as a comparison, even when no probe and no rule was compared;
+  under the decisions level alone, the same pair with no probe evaluated
+  reads `not_compared`. Whether it should read `not_compared` either way.
 
 ## Why
 
@@ -144,7 +177,8 @@ function:
    (for example class 1, a blank or comment line ending a Yandex stack), the
    `readers` table says so. Results are never presented as engine truth.
 6. **Offline by default.** `max_requests = 0` makes no network request.
-7. **Corpus scale.** Each distinct body is prepared once per reader; output
+7. **Corpus scale.** Each distinct evaluation key (section 5, `cells`) is
+   evaluated once per reader, in one batch per reader; output
    is sparse (changes, not matrices). No step is quadratic in documents.
 
 ## 2. Call
@@ -179,8 +213,9 @@ robots_compare_documents(
   the contract's term; "agent" collides with the HTTP `User-Agent`.
 - `urls`: caller probes, as absolute URLs or as paths. A path is joined to
   each document's scope (section 3); a document without a scope gets the
-  documented placeholder origin `https://scope.invalid`, and its cells
-  carry `scope_assumed = TRUE`.
+  documented placeholder origin `https://scope.invalid`, and its
+  `document_cells` rows carry `scope_assumed = TRUE` (`cells` has no such
+  column).
 - `derive_probes`, `max_probes`: section 6.
 - `url_normalization`: passed per reader to the evaluator, one of
   `engine_url_normalizations_v1()` (R/url-preprocessing-v1.R:58-60).
@@ -194,7 +229,8 @@ robots_compare_documents(
   (R/engine-contract-v1.R:1188-1191); those readers are never skipped
   silently.
 - `levels`: which tables are computed. `"bytes"` is always on.
-  `"diagnostics"` is reserved (section 7). `derive_probes = TRUE` needs
+  `"diagnostics"` is reserved (section 7): asking for it aborts with class
+  `robotstxtr_level_not_built`. `derive_probes = TRUE` needs
   `"rules"`: without it, the call aborts unless `derive_probes = FALSE`.
 - `max_requests` and the fetch arguments: URL rows are fetched only through
   `robots_compare_fetches()`, and only when `max_requests > 0`. That
@@ -258,7 +294,7 @@ found whatever the pairs are, and the four are reported separately, as the
 ## 5. Output
 
 A list of class `robotstxtr_document_comparison`. Every table is long and
-sparse; unchanged cells appear only in `cells`, once per distinct body.
+sparse; unchanged cells appear only in `cells`, once per evaluation key.
 
 **`documents`**: the input row's keys, then `source_kind`,
 `document_status` (`ok`, `read_error`, `not_requested`, `fetch_failed`,
@@ -267,12 +303,16 @@ sparse; unchanged cells appear only in `cells`, once per distinct body.
 identical bytes, whatever the `capture_state`, by the distinct-body
 grouping of section 9, `matcher_body_groups_v1()`; 2026-12-04,
 ROBO-itlyjgav: not `compare_body_labels()`, which gives every truncated
-body a fresh label), `body_returning` (character: `"TRUE"`
-when the same `body_label` appeared earlier in the same set and scope, then a
-different one in between; `"uncertain"` when either occurrence, or a
-version between them, is not `complete` or its bytes are unknown;
-`"FALSE"` otherwise; `NA` without a label or where the order is missing or
-tied; an `ok` document without a label, a non-2xx status, is passed over)
+body a fresh label), `body_returning` (character, decided in this order:
+`"FALSE"` when the version just before is a `complete` one of the same
+label; `"TRUE"` when this version and the one just before are `complete`,
+the one just before is a different body, and an earlier occurrence of the
+same `body_label` in the same set and scope is `complete`, whatever lies
+between; `"uncertain"` otherwise when a version since the first
+occurrence is not a `complete` one of the same label (a cut, unknown
+bytes); `"FALSE"` otherwise and for a label not seen before; `NA` without
+a label or where the order is missing or tied; an `ok` document without a
+label, a non-2xx status, is passed over)
 and `body` (exact bytes, list column). `http_status` and `capture_state`
 read `NA` where the given value was rejected. Fetch columns as
 `robots_compare_fetches()` reports them for URL rows.
@@ -301,8 +341,14 @@ the pair (a side's document is not `ok` or has no view, or no probe was
 evaluated), with that level's count `NA`, since nothing is claimed equal;
 else `partial` when a side's reader has a `not_available` column (bing,
 yandex, rfc9309) or, under the decisions level alone, a compared cell is
-`not_available`; else `compared`. `n_rule_changes` is `NA` where the rules
-level did not compare the pair or a side's reader has no inventory.
+`not_available`; else `compared`. As built, the rules level counts as
+comparing a waiting reader's pair whenever both sides have a view, so
+with `rules` requested that pair reads `partial` even when no probe and
+no rule was compared (open question (e)). `n_decision_changes` is `NA`
+where no cell was supplied by both sides, since nothing is claimed equal.
+Known defect (ROBO-jzwxwgjd): the built code reads 0. `n_rule_changes` is
+`NA` where the rules level did not compare the pair or a side's reader
+has no inventory.
 
 **`cells`**: one row per (evaluation key, reader, token, probe path), so
 documents of different scopes that serve identical bytes share their
@@ -382,13 +428,16 @@ held Bing CR case, ROBO-jtsmzesl) maps onto this one through the bytes.
 decision, decision source, deciding line or selected group differs: both
 sides' cell columns, `change` (a set of `decision`, `reason`,
 `deciding_line`, `selected_group`, the last only where both readers
-report a `group_token`), and `returning` (character, as `body_returning`:
-`"TRUE"` when the `to` side's decision, reason and deciding line equal
-those of an earlier version of the same set and scope that a different
-one followed; `"uncertain"` through a version that is not `complete`: a
-cut, a document that is not `ok`, a 2xx fetch that stored no body;
-`"FALSE"` otherwise). A status cell is a complete version in this walk
-unless its evidence is incomplete, as a 2xx fetch that stored no body is.
+report a `group_token`), and `returning` (character, the walk of
+`body_returning` over each version's decision, reason and deciding line
+under the `to` reader, token and probe: `"TRUE"` when the `to` side's
+triple equals that of an earlier `complete` version of the same set and
+scope, and this version and the one just before are `complete` and
+differ, decided before `"uncertain"`; else `"uncertain"` through a
+version that is not `complete`: a cut, a document that is not `ok`, a 2xx
+fetch that stored no body; `"FALSE"` otherwise). A status cell is a
+complete version in this walk unless its evidence is incomplete, as a 2xx
+fetch that stored no body is.
 
 **`rules`** (level `rules`): one row per (`body_label`, `capture_state`,
 reader view, rule): `body_label`, `capture_state` (the document's own, so
@@ -428,8 +477,14 @@ capture is cut (`unknown` folds into complete): a cut capture is read as
 its complete lines, so the same bytes cut and complete are two views. A
 document has a view under a reader only where that reader's cells are
 evaluated for it. Where they read `not_evaluated` (a cut short of
-Google's window, a stored 206) it has no view, no row and no comparison:
-its reader pairs read `not_compared`, and `returning` walks it as its own
+Google's window, a stored 206) it has no view, no row and no rules
+comparison: only the rules count, `n_rule_changes`, is `NA`. The merged
+`status` follows the other level: with `decisions` requested, the pair
+reads what the decisions level gives it (`compared` or `partial`, its
+cells compared as any others); under `rules` alone, `not_compared`. Only
+the google readers decline a view: a waiting reader keeps its placeholder
+view on every labeled document (open question (d)), so its pair reads
+`partial`. `returning` walks it as its own
 state, `declined`, as the decisions level walks its `not_evaluated` cells
 (`"uncertain"` through a cut, a different version through a complete
 one). An `ok` document without a labeled body (a non-2xx status) has no
@@ -452,11 +507,14 @@ as for rules, on the unit's `group_key`.
 to one in `group_key` order, `agents_changed`: a `rule_id` on both sides
 whose unit's raw agent multiset changed), `rule_key`, `from_rule_id` and
 `to_rule_id`, `type`, `value_raw`, both sides' `group_key` and lines, and
-`returning` (character: `"TRUE"` when the `to` side's `rule_id` was
-present in an earlier version of the same set and scope under the `to`
-reader, then absent, its agents playing no part; `"uncertain"` through a
-version that is not `complete`; `"FALSE"` otherwise and on a `removed`
-row). Pure reordering within unchanged group membership is no change. Across
+`returning` (character, the walk of `body_returning` over the `rule_id`'s
+presence in each version under the `to` reader, its agents playing no
+part: `"TRUE"` when it was present in an earlier `complete` version of
+the same set and scope and not present (absent or declined) in the
+`complete` version just before
+this `complete` one, decided before `"uncertain"`; else `"uncertain"`
+through a version that is not `complete`; `"FALSE"` otherwise and on a
+`removed` row). Pure reordering within unchanged group membership is no change. Across
 reader views, rules are matched on `rule_key` and `group_key` as each view
 computes them; a pair of views whose agent-key normalizations differ
 reports `group_key` differences as `moved`, which is the reader
@@ -484,21 +542,18 @@ the `rules` level, so with `rules` alone too.
 
 ## 6. Probes
 
-When `derive_probes = TRUE`, one union is derived from the `value_raw` of
-every rule, in every available reader view, on BOTH sides of every pair,
-and applied identically to every document and reader compared: the value
-itself; its slash forms (`/P`, `/P/`, `/P*`,
-`/P/*`, `/P$`, `/P/$`, missing and extra leading slash); a child; a
-sibling-prefix (`/Px`); a query; and, for a value that moved, both the old
-and new location. `*` and `$` are expanded to concrete paths. Caller
-probes are always kept and never count against the cap: `max_probes`
-caps the derived probes only. The derived list is deterministic (sorted,
-then capped) and the cap and drop count are recorded. Equal cells on
-these probes are never a claim of equivalence (2026-11-27 refinement).
-
-As built (amendment of 2026-12-05), per rule value, today from Google's
-view only (a claude view refused for its size adds none; a document in no
-pair derives none):
+When `derive_probes = TRUE`, one union of probes is derived from the
+`value_raw` of every rule in each reader view that lists rules, today the
+Google view (google, chatgpt, claude), on BOTH sides of every pair, and
+applied identically to every document and reader compared. A value that
+moved sits on both sides, so its old and new locations are both covered
+with no extra step. Caller probes are always kept and never count against
+the cap: `max_probes` caps the derived probes only. The derived list is
+deterministic and the cap and drop count are recorded (`probes`). Equal
+cells on these probes are never a claim of equivalence (2026-11-27
+refinement). The recipe, per rule value (amendment of 2026-12-05; a
+claude view refused for its size adds none; a document in no pair derives
+none):
 
 - **Base.** The value without one trailing `$`, then without its run of
   trailing `*`; a leading `/` added when it has none. A value written with
@@ -509,18 +564,16 @@ pair derives none):
   part (before the first `?`) without one trailing `/` (S): `S`, `S/`, the
   child `S/x`, the sibling prefix `Sx`, and the queries `S?q` and `S/?q`.
   Only forms starting with `/` are probes; an empty value derives none.
-- **Spellings.** Bytes outside printable ASCII, space included, are
-  spelled as written and as uppercase `%XX`; bytes that are not valid
-  UTF-8, or that hold an ASCII control, escaped only, since a probe is a
-  character string.
+- **Spellings.** A form holding bytes outside printable ASCII, space
+  included, is spelled as written and with those bytes as uppercase
+  `%XX`; a form whose bytes are not valid UTF-8, or hold an ASCII control
+  (DEL included), is spelled escaped only, since a probe is a character
+  string (`cd_probe_spellings()`).
 - **Cap.** A derived probe equal to a caller probe's path and query
   (scheme, authority and fragment dropped) is not added; the rest are made
   unique, sorted bytewise and cut at `max_probes`, one global cap per call
   (open question (a)). `max_probes = 0` derives none and counts them all
   as dropped.
-
-The old and new location of a moved value need no extra step: the union
-over both sides of every pair covers them.
 
 ## 7. What each reader can supply, and what it waits on
 
@@ -579,7 +632,7 @@ Each unit is its own MR, gated as usual:
 3. **Decisions across readers**: `pair_readers`, `cells`,
    `document_cells`, `decision_changes`, caller probes,
    `url_normalization`. One `evaluate_rows_v1()` batch per reader
-   over all distinct bodies (R/engine-contract-v1.R:3069), never a loop of
+   over all distinct evaluation keys (R/engine-contract-v1.R:3069), never a loop of
    `robots_evaluate_text_v1()`.
 4. **Rules and derived probes**: `rules`, `group_changes`,
    `rule_changes`, `other_lines`, `probes` derivation. Raw bytes come
@@ -608,9 +661,10 @@ Each unit is its own MR, gated as usual:
 - Caller probes survive a `max_probes` smaller than the derived list.
 - On a body longer than 512000 bytes, a rule past the limit is absent from
   google's reader view.
-- `matched_rule_value_raw` and `selected_group_lines` under google read
-  `not_available: ROBO-itlyjgav` until the comparator joins the parse
-  inventory (section 5).
+- `matched_rule_value_raw` and `selected_group_lines` under google,
+  chatgpt and claude are joined from the parse inventory (section 5,
+  ruling of 2026-12-04): the matched rule's `value_raw` as written, and
+  the lines of the selected groups.
 - The U+2028 control from the ticket: `User-agent: *<U+2028>\nDisallow:
   /private/<U+2028>\n` against the same text without U+2028 is reported as
   different under google.
