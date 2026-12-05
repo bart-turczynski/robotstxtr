@@ -356,6 +356,11 @@
 #'   bytewise and cut at `max_probes`, one cap per component, so the total
 #'   grows up to the number of components times `max_probes`; caller
 #'   probes never count against it.
+#'   Cost: default pairs give one component per set and stay linear;
+#'   explicit pairs that make many components inside one set make each
+#'   derived probe walk every earlier version of the set, so the work grows
+#'   with the square of the set's size (one set of 40 documents in disjoint
+#'   pairs took about 18 s).
 #'
 #' @examples
 #' # Two versions of one file, held as text: no network request is made.

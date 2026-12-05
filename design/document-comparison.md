@@ -589,6 +589,13 @@ of the `to` document's set and scope up to it by probe URL, evaluating
 the probe on any version `cells` holds no cell for, so a version in no
 pair is read from its bytes and a URL derived in another component of
 the set is reused.
+Cost (accepted 2026-12-05, same three-way agreement): default pairs keep
+one component per set, so the work stays linear. Explicit pairs that make
+many components inside one set make every derived probe a change row whose
+walk reads every earlier version, about n^2 x probes evaluations (one set
+of disjoint pairs: 10/20/40 documents took 1.5/4.6/18.4 s on the build
+machine). ROBO-uswkqmkk caches the evaluator's per-URL preprocessing, which
+cuts the constant, not the order.
 A value that
 moved sits on both sides, so its old and new locations are both covered
 with no extra step. Caller probes are always kept and never count against
