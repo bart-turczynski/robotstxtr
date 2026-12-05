@@ -152,15 +152,45 @@ test_that("ROBO-arrtietl: other rulesets keep a cut body incomplete", {
   ac_serve()
   calls <- ac_forbid_matchers()
   # google has its own reading of the cut (ROBO-ptibdnvy,
-  # test-google-cut-prefix-ptibdnvy.R).
+  # test-google-cut-prefix-ptibdnvy.R), and so has rfc9309 with its own
+  # backend (ROBO-tcgppljp, below).
   x <- robots_evaluate_url_v1(
-    rep(ac_url, 3L), "bot",
-    c("rfc9309", "assumed_rfc9309", "bing"),
-    c("rfc9309", "bing", "bing")
+    rep(ac_url, 2L), "bot",
+    c("assumed_rfc9309", "bing"),
+    c("bing", "bing")
   )
   expect_identical(x$evidence$evidence_status, "incomplete")
   expect_true(x$evidence$body_truncated)
   ac_expect_incomplete(x)
+  ac_expect_no_matcher(calls)
+  expect_identical(calls$rfc9309, 0L)
+})
+
+test_that("ROBO-arrtietl: rfc9309 matches a cut under p (ROBO-tcgppljp)", {
+  # design/rfc9309-matcher.md 4.3, "A cut fetched body": the readable body
+  # is decided under `p`, and the cut forces a `choice` basis on
+  # parse_limit. The real rfc9309 adapter runs; every other is forbidden.
+  ac_serve()
+  calls <- new.env(parent = emptyenv())
+  local_matcher_registry(fake_matcher_registry(
+    google = forbidden_adapter(calls, "google"),
+    yandex = forbidden_adapter(calls, "yandex"),
+    bing = forbidden_adapter(calls, "bing")
+  ))
+  x <- ac_eval("rfc9309")
+  ac_expect_cut_evidence(x, 524288L)
+  r <- x$results
+  expect_identical(r$policy_status, "evaluated")
+  expect_identical(r$policy_action, "use_rules")
+  expect_identical(r$matcher_status, "evaluated")
+  # `Disallow: /` on line 2; the run after the head has no line break, so
+  # it is never read.
+  expect_identical(r$url_decision, "disallow")
+  expect_identical(r$reason, "rule_disallow")
+  expect_identical(r$matched_line, 2L)
+  expect_identical(r$rfc9309_basis, "choice")
+  points <- strsplit(r$rfc9309_basis_points, "; ", fixed = TRUE)[[1L]]
+  expect_true("parse_limit" %in% points)
   ac_expect_no_matcher(calls)
 })
 

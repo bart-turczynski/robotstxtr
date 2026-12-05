@@ -3,10 +3,11 @@
 # fact); the google ruleset with the google matcher backend reads a cut that
 # stored at least 512,000 bytes, its whole parse window, as the table does an
 # uncut 2xx and matches the complete lines inside the window. A smaller cut,
-# a google cut with another backend, and a cut under rfc9309,
-# assumed_rfc9309 or bing stay incomplete; yandex resolves a cut of that
-# size allow_all with no matcher (ROBO-arrtietl). Responses are scripted at
-# the ssrfr boundary (helper-fake-ssrfr.R).
+# a google cut with another backend, and a cut under assumed_rfc9309 or
+# bing stay incomplete; rfc9309 with its own backend matches a cut of that
+# size under `p` (ROBO-tcgppljp); yandex resolves it allow_all with no
+# matcher (ROBO-arrtietl). Responses are scripted at the ssrfr boundary
+# (helper-fake-ssrfr.R).
 
 gc_url <- "http://example.test/private"
 
@@ -283,16 +284,47 @@ test_that("ROBO-ptibdnvy: a cut source's readable body is built once", {
   expect_identical(all$results[1L, "url_decision"], one$results$url_decision)
 })
 
-test_that("ROBO-ptibdnvy: rfc9309, assumed_rfc9309 and bing keep a cut", {
+test_that("ROBO-ptibdnvy: assumed_rfc9309 and bing keep a cut", {
   gc_serve()
   calls <- gc_forbid_matchers()
   x <- robots_evaluate_url_v1(
-    rep(gc_url, 3L), "bot",
-    c("rfc9309", "assumed_rfc9309", "bing"),
-    c("rfc9309", "bing", "bing")
+    rep(gc_url, 2L), "bot",
+    c("assumed_rfc9309", "bing"),
+    c("bing", "bing")
   )
   gc_expect_cut_evidence(x, 524288L)
   gc_expect_incomplete(x)
+  gc_expect_no_matcher(calls)
+  expect_identical(calls$rfc9309, 0L)
+})
+
+test_that("ROBO-ptibdnvy: rfc9309 matches a cut under p (ROBO-tcgppljp)", {
+  # design/rfc9309-matcher.md 4.3, "A cut fetched body": the readable body
+  # is decided under `p`, and the cut forces a `choice` basis on
+  # parse_limit. The real rfc9309 adapter runs; every other is forbidden.
+  gc_serve()
+  calls <- new.env(parent = emptyenv())
+  local_matcher_registry(fake_matcher_registry(
+    google = forbidden_adapter(calls, "google"),
+    yandex = forbidden_adapter(calls, "yandex"),
+    bing = forbidden_adapter(calls, "bing")
+  ))
+  x <- gc_eval(ruleset = "rfc9309")
+  gc_expect_cut_evidence(x, 524288L)
+  r <- x$results
+  expect_identical(r$evidence_status, "incomplete")
+  expect_identical(r$policy_status, "evaluated")
+  expect_identical(r$policy_action, "use_rules")
+  expect_identical(r$matcher_status, "evaluated")
+  # `Disallow: /` on line 2; the run after the head has no line break, so
+  # only the head is read.
+  expect_identical(r$url_decision, "disallow")
+  expect_identical(r$reason, "rule_disallow")
+  expect_identical(r$matched_line, 2L)
+  expect_identical(r$matcher_input_bytes, length(gc_head()))
+  expect_identical(r$rfc9309_basis, "choice")
+  points <- strsplit(r$rfc9309_basis_points, "; ", fixed = TRUE)[[1L]]
+  expect_true("parse_limit" %in% points)
   gc_expect_no_matcher(calls)
 })
 
