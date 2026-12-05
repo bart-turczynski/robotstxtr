@@ -21,7 +21,8 @@
 #' built) and says where they differ, and under which reader: by bytes, by
 #' the decisions each reader makes on a set of probe URLs, and by the rules
 #' each reader's parser reads. The output is sparse: it lists changes, not
-#' matrices, and each distinct body is read once per reader. Equal results
+#' matrices, and each evaluation key (see Value) is read once per reader, in
+#' one batch per reader. Equal results
 #' mean no difference found on these probes, never that two documents are
 #' equivalent. The full specification is `design/document-comparison.md` in
 #' the package sources.
@@ -97,181 +98,243 @@
 #'   for `url` rows, validated as [robots_fetch()] validates them and passed
 #'   to [robots_compare_fetches()] when `max_requests > 0`.
 #'
-#' @return A list of class `robotstxtr_document_comparison` with `documents`,
-#'   `readers` and `pairs` (spec section 5). `body_returning` is character:
-#'   `"TRUE"` on a `complete` document whose `body_label` appeared earlier,
-#'   `complete`, in its set and scope while the document just before it is a
-#'   `complete` different body; `"uncertain"` when a version between the
-#'   first occurrence and this one is not `complete` or its bytes are unknown
-#'   (`read_error`, a URL row not fetched), or this document or every earlier
-#'   occurrence is not `complete`; `"FALSE"` otherwise, and on a document
-#'   alone in its set and scope. `NA` without a label, and on every document
-#'   of a set and scope of several whose `order` is missing or tied (only
-#'   with explicit `pairs`; a warning of class
-#'   `robotstxtr_recurrence_unordered` names them). An `ok` document without
-#'   a label (a non-2xx status) is passed over. `http_status` and
-#'   `capture_state` read `NA` where the given value was rejected.
-#'   `lexical_kinds` labels the byte edit only, never its meaning: a kind is
-#'   a difference on lines otherwise equal, `content` what still differs once
-#'   BOM, line ends, blank lines, whitespace and comments are set aside.
+#' @return A list of class `robotstxtr_document_comparison`. Every table is
+#'   long and sparse (changes, not matrices); "list column" marks a column
+#'   of vectors. Equal results mean no difference found on these probes,
+#'   never equivalence.
 #'
-#'   With the `decisions` level the list adds `pair_readers`, `cells`,
-#'   `document_cells`, `decision_changes` and `probes` (spec section 5).
-#'   `urls` are the probes: an absolute `http://` or `https://` URL (ASCII
-#'   case-insensitive), or a path starting with `/`.
-#'   Each reader is evaluated in one `evaluate_rows_v1()` batch over every
-#'   distinct evidence, token and probe. A path probe is evaluated once per
-#'   body under the placeholder origin `https://scope.invalid`, since no URL
-#'   step reads the origin; an absolute probe is evaluated as given, its one
-#'   origin. `document_cells$url` is a path probe joined to the document's
-#'   scope, `scope_assumed` `TRUE` where the document has none and the
-#'   placeholder stands in; an absolute probe is kept as written, with
-#'   `scope_assumed` `FALSE`.
+#'   Always returned:
+#'
+#'   * `documents`, one row per input row: `document_id`; the input's
+#'     `file`, `url`, `comparison_set`, `order`, `observed_at`, `scheme`,
+#'     `host`, `port`, `fetch_user_agent` and `label` where given;
+#'     `source_kind` (`file`, `body`, `text`, `url`); `document_status`
+#'     (`ok`, `read_error`, `not_requested`, `fetch_failed`,
+#'     `budget_exhausted`, `input_invalid`); `http_status` and
+#'     `capture_state` (`NA` where the given value was rejected);
+#'     `body_size`; `body_label` (equal labels mean identical bytes,
+#'     whatever the `capture_state`); `body_returning` (below); `body` (raw,
+#'     list column); and the fetch columns of [robots_compare_fetches()],
+#'     filled on fetched `url` rows: `robots_url`, `http_user_agent`,
+#'     `fetched_at`, `fetch_outcome`, `effective_url`, `redirect_count`,
+#'     `terminal_redirect_reason`, `safety_block_reason`,
+#'     `transport_error_kind`, `error_message`, `body_truncated`,
+#'     `observed_bytes`, `content_type`, `content_flag`, `content_encoding`,
+#'     `cache_control`, `age`, `date`, `expires`, `etag`, `last_modified`,
+#'     `vary` and `redirect_hops`.
+#'   * `readers`, one row per reader: `reader`, `backend`, `revision`,
+#'     `availability`, the capabilities `decisions`, `selected_group`,
+#'     `rules`, `groups`, `other_lines` and `diagnostics` (each
+#'     `"available"`, `"limited"` or `"not_available: <ticket>"`), `note`
+#'     (why a capability is limited) and `fidelity_note` (known gaps
+#'     against the live engine).
+#'   * `pairs`, one row per document pair: `pair_id`, `from_document_id`,
+#'     `to_document_id`, `bytes_equal` (`NA` unless both sides have a label
+#'     and are `complete`) and `lexical_kinds` (list column of `bom`,
+#'     `line_endings`, `blank_lines`, `whitespace`, `comments`, `content`;
+#'     empty for identical bytes, `NA` where `bytes_equal` is). A kind
+#'     labels the byte edit only, never its meaning: a difference on lines
+#'     otherwise equal, `content` what still differs once BOM, line ends,
+#'     blank lines, whitespace and comments are set aside.
+#'
+#'   With the `decisions` level, or the `rules` level, or both:
+#'
+#'   * `pair_readers`, one row per (pair, `from_reader`, `to_reader`):
+#'     `pair_id`, `from_reader`, `to_reader`, `n_decision_changes`,
+#'     `n_rule_changes` and `status` (below).
+#'   * `probes`: `probe_id`, `url`, `origin` (`"given"` or `"derived"`),
+#'     `source_document_id`, `source_line` and `source_reader_view` (a
+#'     derived probe's first source, in document order then line; `NA` for
+#'     a caller probe), with the attributes `max_probes` and `dropped` (the
+#'     derived probes the cap removed).
+#'
+#'   With the `decisions` level:
+#'
+#'   * `cells`, one row per (evaluation key, reader, token, probe): the key
+#'     columns `body_label`, `capture_state`, `http_status`,
+#'     `termination_reason` and `terminal_redirect_reason` (below), then
+#'     `reader`, `token`, `probe_id`, `url_decision`, `reason`,
+#'     `matcher_status` (the decision source the evaluator reports),
+#'     `matched_line`, `matched_rule_type`, `matched_rule_value_raw` and
+#'     `selected_group_lines` (list columns), `group_token`,
+#'     `reader_status`, `group_selection`, `group_selection_provenance`,
+#'     `group_selection_source`, `group_note`, `rfc9309_basis` and
+#'     `rfc9309_basis_points`.
+#'   * `document_cells`, joining each document to its cells: `document_id`,
+#'     the five key columns, `probe_id`, `url` (a path probe joined to the
+#'     document's scope; an absolute probe as written) and `scope_assumed`
+#'     (`TRUE` where the document has no scope and `https://scope.invalid`
+#'     stands in).
+#'   * `decision_changes`, one row per (pair, reader pair, token, probe)
+#'     whose decision, decision source (`reason` or `matcher_status`),
+#'     deciding line or selected group (`group_token`, where both readers
+#'     report one) differs: `pair_id`, `from_document_id`,
+#'     `to_document_id`, `from_reader`, `to_reader`, `token`, `probe_id`,
+#'     `change` (list column of `decision`, `reason`, `deciding_line`,
+#'     `selected_group`), `returning`, and `from_` and `to_` columns for
+#'     `body_label`, `capture_state`, `http_status`, `termination_reason`,
+#'     `terminal_redirect_reason`, `url_decision`, `reason`,
+#'     `matcher_status`, `matched_line`, `matched_rule_type`, `group_token`
+#'     and `reader_status`.
+#'
+#'   With the `rules` level:
+#'
+#'   * `rules`, one row per (`body_label`, `capture_state`, reader view,
+#'     rule): `body_label`, `capture_state` (the document's own, so a
+#'     `file` row reads `unknown`), `reader_view`, `status`, `group_id`,
+#'     `group_agents`, `group_key`, `type`, `value_raw` (the bytes as
+#'     written), `value_matched` (the reader's canonical value), `line`,
+#'     and two report-local keys: `rule_key`, equal for the same (reader
+#'     view, `type`, `value_raw`), and `rule_id`, equal for the same
+#'     (`rule_key`, `group_key`).
+#'   * `group_changes`: `pair_id`, `from_document_id`, `to_document_id`,
+#'     `from_reader`, `to_reader`, `change` (`added`, `removed` or
+#'     `agents_changed`), `group_key`, `from_group_agents`,
+#'     `to_group_agents`, `from_lines`, `to_lines` and `returning`. A unit
+#'     is the groups of one `group_key` taken together.
+#'   * `rule_changes`: `pair_id`, `from_document_id`, `to_document_id`,
+#'     `from_reader`, `to_reader`, `change` (`added`, `removed`, `moved`
+#'     when a removed and an added `rule_id` share a `rule_key`, paired one
+#'     to one in `group_key` order, or `agents_changed` when a `rule_id` on
+#'     both sides sits in a unit whose raw agents differ), `rule_key`,
+#'     `from_rule_id`, `to_rule_id`, `type`, `value_raw`,
+#'     `from_group_key`, `to_group_key`, `from_lines`, `to_lines` and
+#'     `returning`.
+#'   * `other_lines`, the non-access lines, shaped as `rules`:
+#'     `body_label`, `capture_state`, `reader_view`, `status`, `type`
+#'     (`sitemap` or `unknown`), `name_raw`, `value_raw` and `line`.
+#'   * `other_line_changes`: `pair_id`, `from_document_id`,
+#'     `to_document_id`, `from_reader`, `to_reader`, `change` (`added` or
+#'     `removed` on the exact type, name and value), `type`, `name_raw`,
+#'     `value_raw`, `from_lines` and `to_lines`; no `returning`.
+#'
+#'   The list's attributes record the call: `levels`, `max_requests`,
+#'   `requests_made` and `package_version`.
+#'
+#'   **Evaluation keys.** The same bytes evaluate differently under another
+#'   status or cut (a google cut under 512,000 bytes is
+#'   `incomplete_evidence`, a Yandex 200 over 512,000 bytes `allow_all`
+#'   where the supplied bytes read their rules), so `cells` are keyed on
+#'   (`body_label`, `capture_state`, `http_status`, `termination_reason`,
+#'   `terminal_redirect_reason`) and each key is evaluated once per reader,
+#'   in one `evaluate_rows_v1()` batch per reader: `capture_state`
+#'   `"truncated"` or `"complete"` (`unknown` is evaluated as complete),
+#'   `http_status` the final status evaluated (`NA` for supplied bytes),
+#'   `termination_reason` `"ceiling"` for a `url` row's body cut or refused
+#'   at `max_bytes`, `NA` for a stored cut, `"none"` otherwise, and
+#'   `terminal_redirect_reason` a `url` row's own (`over_budget`, `loop`,
+#'   `no_location` or `"none"`), `no_location` for a stored 3xx, `"none"`
+#'   otherwise. A document with an `http_status` but no body label (not
+#'   2xx, a fetch that stored no body, or a `url` row whose fetch ended in
+#'   a redirect error, under its last hop's status) is keyed
+#'   `status_<code>` in `body_label`, with `capture_state` `NA`. A document
+#'   that is not `ok` has no cells. A path probe is evaluated under the
+#'   placeholder origin `https://scope.invalid`, since no URL step reads
+#'   the origin; an absolute probe as given.
 #'
 #'   A document is evaluated as the live engine decides the same bytes,
 #'   status and cut. A `body`, `text` or `file` row with no `http_status`
 #'   that is not `truncated` is supplied bytes, read by its rules as
-#'   `robots_evaluate_text_v1()` reads them (spec section 2, `tokens`). A row
-#'   with an `http_status` (a stored capture) or a `url` row is a fetched
-#'   response, built as the fetch path builds one, so the reader's status
-#'   policy and its size branches decide it: Yandex ignores a file over
-#'   512,000 bytes, a 206 reads the partial-response policy, a stored 3xx
-#'   (not followed) is a redirect without a usable target. A `truncated` row
-#'   without an `http_status` is a cut capture, so a fetched 2xx body: it is
-#'   evaluated as a 200. A `url` row's cut is its fetch's (`"ceiling"`, at
-#'   `max_bytes`); a stored cut's cause is unknown (`termination_reason`
-#'   `NA`).
+#'   [robots_evaluate_text_v1()] reads them. A row with an `http_status` (a
+#'   stored capture) or a `url` row is a fetched response, so the reader's
+#'   status policy and its size branches decide it: Yandex ignores a file
+#'   over 512,000 bytes, a 206 reads the partial-response policy, a stored
+#'   3xx (not followed) is a redirect without a usable target. A
+#'   `truncated` row without an `http_status` is a cut capture, evaluated
+#'   as a 200.
 #'
-#'   Deviation from section 5, which keys `cells` on `body_label` alone:
-#'   the same bytes evaluate differently under another status or cut (a
-#'   google cut under 512,000 bytes is `incomplete_evidence`, a Yandex 200
-#'   over 512,000 bytes `allow_all` where the supplied bytes read their
-#'   rules), so `cells` and `document_cells` are keyed on (`body_label`,
-#'   `capture_state`, `http_status`, `termination_reason`,
-#'   `terminal_redirect_reason`): `capture_state` `"truncated"` or
-#'   `"complete"`, `http_status` the final status evaluated (`NA` for
-#'   supplied bytes), `termination_reason` `"ceiling"` for a `url` row's
-#'   body cut or refused at `max_bytes`, `NA` for a stored cut, `"none"`
-#'   otherwise, and `terminal_redirect_reason` a `url` row's own
-#'   (`over_budget`, `loop`, `no_location` or `"none"`), `no_location` for a
-#'   stored 3xx, `"none"` otherwise. A document whose `capture_state` is
-#'   `unknown` is evaluated as complete; its recurrences read
-#'   `"uncertain"`. A document with an `http_status` but no body label (not
-#'   2xx, or a fetch that stored no body) has cells keyed `status_<code>` in
-#'   `body_label` with `capture_state` `NA`; so has a `url` row whose fetch
-#'   ended in a redirect error, under its last hop's status. A document that
-#'   is not `ok` has no cells.
-#'
-#'   `cells$reader_status` is `"available"` where the reader decided the
-#'   cell, `"not_available: <ticket>"` where it cannot (a token outside a
-#'   sibling backend's profiles, an unregistered matcher) and
+#'   **Cell columns.** `reader_status` is `"available"` where the reader
+#'   decided the cell, `"not_available: <ticket>"` where it cannot (a token
+#'   outside a sibling backend's profiles: `bing` and `yandex` decide only
+#'   their own profile tokens; an unregistered matcher) and
 #'   `"not_evaluated"` where the evidence left it undecided (`reason` says
-#'   why). `matched_rule_value_raw` is a list column: the matched rule's
-#'   bytes as the `bing`, `yandex` and `rfc9309` matchers return them; for
-#'   `google`, `chatgpt` and `claude` the `value_raw` of the parse
-#'   inventory's rule on the cell's `matched_line` in the reader's view
-#'   (`parse_inventory_v1()`, spec section 5, ruling of 2026-12-04), never
-#'   `matched_rule_value`;
-#'   `NULL` without a matched rule. `selected_group_lines` is a list column:
-#'   for the google readers the lines of every inventory group whose
-#'   `group_key` holds the ASCII-lowercased `group_token` (own, parent or
-#'   `*`), merged in line order, empty without a group (a status cell, a
-#'   `claude` cell refused for its size); `"not_available: ROBO-bqfdoimn"`
-#'   for `bing` and `yandex` and `"not_available: reserved"` for `rfc9309`,
-#'   which no open ticket supplies.
+#'   why). `matched_rule_value_raw` holds the matched rule's bytes as the
+#'   `bing`, `yandex` and `rfc9309` matchers return them; for `google`,
+#'   `chatgpt` and `claude` the `value_raw` of the parse inventory's rule on
+#'   the cell's `matched_line` in the reader's view, never
+#'   `matched_rule_value`; `NULL` without a matched rule.
+#'   `selected_group_lines` holds, for the google readers, the lines of
+#'   every inventory group whose `group_key` holds the ASCII-lowercased
+#'   `group_token` (own, parent or `*`), merged in line order, empty
+#'   without a group (a status cell, a `claude` cell refused for its size);
+#'   `"not_available: ROBO-bqfdoimn"` for `bing` and `yandex`, and
+#'   `"not_available: reserved"` for `rfc9309`. A cell either side cannot
+#'   supply is never compared, and never filled from the other side.
 #'
-#'   `pair_readers` has one row per (pair, `from_reader`, `to_reader`).
-#'   Under the decisions level, `status` is `not_compared` when a side's
-#'   document is not `ok` or no probe was evaluated (`n_decision_changes`
-#'   `NA`: nothing is claimed equal), `partial` when a side's reader has a
-#'   `not_available` `selected_group` capability or a compared cell is
-#'   `not_available`, else `compared`. A cell
-#'   either side cannot supply is never compared, and never filled from the
-#'   other side. `decision_changes` has one row per (pair, reader pair,
-#'   token, probe) whose decision, decision source (`reason` or
-#'   `matcher_status`), deciding line or selected group (`group_token`, where
-#'   both readers report one) differs: `change` (a list column), `returning`
-#'   and both sides' cell columns. `returning` is character, as
-#'   `body_returning`: `"TRUE"` when the `to` side's decision, reason and
-#'   deciding line under its reader equal those of an earlier version of its
-#'   set and scope and a different one came in between, `"uncertain"`
-#'   through a version that is not `complete` (a cut, a document that is
-#'   not `ok`, a 2xx fetch that stored no body), `"FALSE"` otherwise. Equal
-#'   cells mean no difference found on these probes, never equivalence.
+#'   **Reader views.** A view is keyed, as `cells` are, on the `body_label`
+#'   and whether the capture is cut (`unknown` folds into `complete`): a
+#'   cut capture is read as its complete lines, so the same bytes cut and
+#'   complete are two views. The google readers read the parse inventory's
+#'   Google view, taken once per view key with Google's 512,000-byte window
+#'   applied; the `claude` view is refused, with no rule, where the evaluator
+#'   refuses the host for the document's evidence. A google reader has a
+#'   view of a document only where its cells are evaluated: where they read
+#'   `"not_evaluated"` (a cut short of the window, a stored 206) the
+#'   document is declined, with no row and no rules comparison. A reader
+#'   with no inventory (`bing` and `yandex`, `"not_available:
+#'   ROBO-jtsmzesl"`; `rfc9309`, `"not_available: reserved"`) gets one row
+#'   per view in `rules` and `other_lines` whose `status` is that string
+#'   and whose other columns are `NA`. The change tables have rows only for
+#'   a (pair, reader pair) whose two sides each have a view and read an
+#'   inventory; each side is a set, so a duplicated line, or reordering
+#'   within unchanged membership, is no change.
 #'
-#'   With the `rules` level the list adds `rules`, `group_changes`,
-#'   `rule_changes`, `other_lines` and `other_line_changes`, and `probes`
-#'   whether or not `decisions` is asked for. A reader view is keyed, as
-#'   `cells` are, on the `body_label` and whether the capture is cut
-#'   (`unknown` folds into `complete`): a cut capture is read as its
-#'   complete lines, so the same bytes cut and complete are two views,
-#'   while the rows of `rules` and `other_lines` carry their document's own
-#'   `capture_state`. The google readers read the parse inventory's Google
-#'   view (`parse_inventory_v1()`, Google's 512,000-byte window applied),
-#'   but a document has a view under a reader only where that reader's
-#'   cells are evaluated for it: where they read not_evaluated (a cut short
-#'   of the window, a stored 206, any other reason) it has no view, no row
-#'   and no comparison, and `returning` walks it as the decisions level
-#'   walks its not_evaluated cells. Claude's view is refused, with no rule,
-#'   where the evaluator refuses the host for the document's evidence
-#'   (`claude_size_refused_v1()`).
-#'   `rules` has one row per (`body_label`, `capture_state`, `reader_view`,
-#'   rule) with `status` `"available"`, the inventory's `group_id`,
-#'   `group_agents`, `group_key`, `type`, `value_raw`, `value_matched` and
-#'   `line`, and two report-local keys: `rule_key`, equal for the same
-#'   (reader view, `type`, `value_raw`), and `rule_id`, equal for the same
-#'   (`rule_key`, `group_key`). A reader with no inventory gets one row per
-#'   view whose `status` is its `"not_available: <ticket>"`
-#'   (`ROBO-jtsmzesl` for `bing` and `yandex`, `reserved` for `rfc9309`) and
-#'   whose other columns are `NA`. `other_lines` is shaped alike: the
-#'   inventory's `type` (`sitemap` or `unknown`), the exact `name_raw` and
-#'   `value_raw` bytes and `line`.
+#'   **`status`.** Over the requested levels: `"not_compared"` when no level
+#'   compared the pair (a side's document is not `ok` or has no view, or no
+#'   probe was evaluated), else `"partial"` when a side's reader has a
+#'   `not_available` column (`bing`, `yandex`, `rfc9309`) or, under the
+#'   decisions level alone, a compared cell is `not_available`, else
+#'   `"compared"`. With the `rules` level, a pair under `bing`, `yandex` or
+#'   `rfc9309` whose sides both have a view reads `"partial"` even when no
+#'   probe and no rule was compared. `n_decision_changes` is `NA` where the
+#'   decisions level was not requested or did not compare the pair; a pair
+#'   where no cell was supplied by both sides reads 0 (a known defect,
+#'   `ROBO-jzwxwgjd`; `NA` is intended). `n_rule_changes` counts the pair's
+#'   `rule_changes` rows, `NA` where the rules level did not compare it (a
+#'   side with no view, or a reader with no inventory). A declined document
+#'   leaves only `n_rule_changes` `NA`: the status follows the decisions
+#'   level when it is requested, and is `"not_compared"` under `rules` alone.
 #'
-#'   Per (pair, reader pair) whose two sides have a view each and read an
-#'   inventory: `rule_changes` (`change` `added`, `removed`, `moved` when a
-#'   removed and an added `rule_id` share a `rule_key`, paired one to one in
-#'   `group_key` order, or `agents_changed` when a `rule_id` on both sides
-#'   sits in a unit whose raw agents differ; `rule_key`, both sides'
-#'   `rule_id`, `group_key` and lines, `type`, `value_raw`, `returning`),
-#'   `group_changes` (units, the groups of one `group_key` taken together,
-#'   `added`, `removed` or `agents_changed`, with both sides' raw agents and
-#'   lines, and `returning`) and `other_line_changes` (`added` or `removed`
-#'   on the exact type, name and value, order-independent, no `returning`).
-#'   Each side is a set: a duplicated line, or reordering within unchanged
-#'   membership, is no change. `returning` is character: `"TRUE"` when the
-#'   `to` side's `rule_id` (or unit's `group_key`) was present in an earlier
-#'   version of its set and scope and then absent, under the `to` reader
-#'   (agents play no part); `"uncertain"` through a version that is not
-#'   `complete`; `"FALSE"` otherwise and on a `removed` row.
-#'   `n_rule_changes` counts the `rule_changes` rows of a reader pair the
-#'   rules level compared; it is `NA` when a side has no view (not `ok`, a
-#'   non-2xx status, or cells that read not_evaluated) or a side's reader
-#'   has no inventory. `status` over the requested levels: `not_compared`
-#'   when no level compared the pair, else `partial` when a side's reader
-#'   has a `not_available` column (`bing`, `yandex`, `rfc9309`), else
-#'   `compared`.
+#'   **`returning`.** `body_returning` and every `returning` column are
+#'   character, from one walk over the versions of the document's set and
+#'   scope in `order`: of its `body_label`; of the `to` side's decision,
+#'   reason and deciding line under its reader, token and probe
+#'   (`decision_changes`); of the presence of the `to` side's `rule_id` or
+#'   unit's `group_key` under its reader, agents playing no part
+#'   (`rule_changes`, `group_changes`). Decided in this order: `"FALSE"`
+#'   when the version just before is a `complete` one with the same value;
+#'   `"TRUE"` when this version and the one just before are `complete` and
+#'   differ and an earlier `complete` version had the value, whatever lies
+#'   between; `"uncertain"` when a version since the first occurrence is
+#'   not a `complete` one with the same value (a cut, unknown bytes, a
+#'   document that is not `ok`, a 2xx fetch that stored no body); else
+#'   `"FALSE"`, as for a value not seen before and on a `removed` row. An
+#'   `ok` document without a label (a non-2xx status) is passed over by
+#'   `body_returning` and the rules walk, while the decisions walk reads its
+#'   status cell as a complete version; a declined document is its own
+#'   state in the rules walk. `NA` without a label, and on every document of
+#'   a set and scope of several whose `order` is missing or tied (only with
+#'   explicit `pairs`; a warning of class `robotstxtr_recurrence_unordered`
+#'   names them).
 #'
-#'   `derive_probes = TRUE` adds one union of probes, derived from the
-#'   `value_raw` of every rule in each Google view on either side of any
-#'   pair (a document in no pair derives none): per value, without one
-#'   trailing `$` and then its trailing `*`, a leading `/` added when
-#'   missing (a `//` value also gives its single-slash form) and every
-#'   inner `*` read once as "" and once as "x", the value itself and, on its
-#'   path without one trailing `/` (S), `S`, `S/`, `S/x`, `Sx`, `S?q` and
-#'   `S/?q`; non-ASCII bytes are spelled as written and as uppercase `%XX`,
-#'   bytes that are not valid UTF-8 or hold an ASCII control escaped only;
-#'   an empty value derives none. Probes equal to a caller probe's path
-#'   and query are dropped, the rest made unique, sorted bytewise and cut at
-#'   `max_probes`; caller probes never count against it. `probes` adds
-#'   `source_document_id`, `source_line` and `source_reader_view` (the first
-#'   source, in document order then line; `NA` for a caller probe), and its
-#'   `dropped` attribute counts the derived probes the cap removed.
-#'
-#'   The attributes `levels`, `max_requests`, `requests_made` and
-#'   `package_version` record the call.
+#'   **Derived probes.** `derive_probes = TRUE` adds one union of probes,
+#'   derived from the `value_raw` of every rule in each Google view on
+#'   either side of any pair (a document in no pair derives none): per
+#'   value, without one trailing `$` and then its trailing `*`, a leading
+#'   `/` added when missing (a `//` value also gives its single-slash form)
+#'   and every inner `*` read once as "" and once as "x", the value itself
+#'   and, on its path without one trailing `/` (S), `S`, `S/`, `S/x`, `Sx`,
+#'   `S?q` and `S/?q`. A form holding non-ASCII bytes or a space is spelled
+#'   as written and with them as uppercase `%XX`; one holding bytes that are
+#'   not valid UTF-8 or an ASCII control (DEL included) is escaped only. An
+#'   empty value derives none. Probes equal to a caller probe's path and
+#'   query are dropped, the rest made unique, sorted bytewise and cut at
+#'   `max_probes`, one cap per call; caller probes never count against it.
 #'
 #' @examples
 #' # Two versions of one file, held as text: no network request is made.
+#' # claude strips a trailing `/` from the URL before matching, so it also
+#' # sees /private/ change, which google does not.
 #' docs <- data.frame(
 #'   document_id = c("v1", "v2"),
 #'   text = c(
@@ -283,6 +346,7 @@
 #' cmp <- robots_compare_documents(
 #'   docs,
 #'   tokens = "ExampleBot",
+#'   readers = c("google", "claude"),
 #'   urls = "/private-notes",
 #'   max_requests = 0
 #' )

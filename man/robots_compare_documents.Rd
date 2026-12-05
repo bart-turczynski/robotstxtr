@@ -86,178 +86,241 @@ for \code{url} rows, validated as \code{\link[=robots_fetch]{robots_fetch()}} va
 to \code{\link[=robots_compare_fetches]{robots_compare_fetches()}} when \code{max_requests > 0}.}
 }
 \value{
-A list of class \code{robotstxtr_document_comparison} with \code{documents},
-\code{readers} and \code{pairs} (spec section 5). \code{body_returning} is character:
-\code{"TRUE"} on a \code{complete} document whose \code{body_label} appeared earlier,
-\code{complete}, in its set and scope while the document just before it is a
-\code{complete} different body; \code{"uncertain"} when a version between the
-first occurrence and this one is not \code{complete} or its bytes are unknown
-(\code{read_error}, a URL row not fetched), or this document or every earlier
-occurrence is not \code{complete}; \code{"FALSE"} otherwise, and on a document
-alone in its set and scope. \code{NA} without a label, and on every document
-of a set and scope of several whose \code{order} is missing or tied (only
-with explicit \code{pairs}; a warning of class
-\code{robotstxtr_recurrence_unordered} names them). An \code{ok} document without
-a label (a non-2xx status) is passed over. \code{http_status} and
-\code{capture_state} read \code{NA} where the given value was rejected.
-\code{lexical_kinds} labels the byte edit only, never its meaning: a kind is
-a difference on lines otherwise equal, \code{content} what still differs once
-BOM, line ends, blank lines, whitespace and comments are set aside.
+A list of class \code{robotstxtr_document_comparison}. Every table is
+long and sparse (changes, not matrices); "list column" marks a column
+of vectors. Equal results mean no difference found on these probes,
+never equivalence.
 
-With the \code{decisions} level the list adds \code{pair_readers}, \code{cells},
-\code{document_cells}, \code{decision_changes} and \code{probes} (spec section 5).
-\code{urls} are the probes: an absolute \verb{http://} or \verb{https://} URL (ASCII
-case-insensitive), or a path starting with \code{/}.
-Each reader is evaluated in one \code{evaluate_rows_v1()} batch over every
-distinct evidence, token and probe. A path probe is evaluated once per
-body under the placeholder origin \verb{https://scope.invalid}, since no URL
-step reads the origin; an absolute probe is evaluated as given, its one
-origin. \code{document_cells$url} is a path probe joined to the document's
-scope, \code{scope_assumed} \code{TRUE} where the document has none and the
-placeholder stands in; an absolute probe is kept as written, with
-\code{scope_assumed} \code{FALSE}.
+Always returned:
+\itemize{
+\item \code{documents}, one row per input row: \code{document_id}; the input's
+\code{file}, \code{url}, \code{comparison_set}, \code{order}, \code{observed_at}, \code{scheme},
+\code{host}, \code{port}, \code{fetch_user_agent} and \code{label} where given;
+\code{source_kind} (\code{file}, \code{body}, \code{text}, \code{url}); \code{document_status}
+(\code{ok}, \code{read_error}, \code{not_requested}, \code{fetch_failed},
+\code{budget_exhausted}, \code{input_invalid}); \code{http_status} and
+\code{capture_state} (\code{NA} where the given value was rejected);
+\code{body_size}; \code{body_label} (equal labels mean identical bytes,
+whatever the \code{capture_state}); \code{body_returning} (below); \code{body} (raw,
+list column); and the fetch columns of \code{\link[=robots_compare_fetches]{robots_compare_fetches()}},
+filled on fetched \code{url} rows: \code{robots_url}, \code{http_user_agent},
+\code{fetched_at}, \code{fetch_outcome}, \code{effective_url}, \code{redirect_count},
+\code{terminal_redirect_reason}, \code{safety_block_reason},
+\code{transport_error_kind}, \code{error_message}, \code{body_truncated},
+\code{observed_bytes}, \code{content_type}, \code{content_flag}, \code{content_encoding},
+\code{cache_control}, \code{age}, \code{date}, \code{expires}, \code{etag}, \code{last_modified},
+\code{vary} and \code{redirect_hops}.
+\item \code{readers}, one row per reader: \code{reader}, \code{backend}, \code{revision},
+\code{availability}, the capabilities \code{decisions}, \code{selected_group},
+\code{rules}, \code{groups}, \code{other_lines} and \code{diagnostics} (each
+\code{"available"}, \code{"limited"} or \code{"not_available: <ticket>"}), \code{note}
+(why a capability is limited) and \code{fidelity_note} (known gaps
+against the live engine).
+\item \code{pairs}, one row per document pair: \code{pair_id}, \code{from_document_id},
+\code{to_document_id}, \code{bytes_equal} (\code{NA} unless both sides have a label
+and are \code{complete}) and \code{lexical_kinds} (list column of \code{bom},
+\code{line_endings}, \code{blank_lines}, \code{whitespace}, \code{comments}, \code{content};
+empty for identical bytes, \code{NA} where \code{bytes_equal} is). A kind
+labels the byte edit only, never its meaning: a difference on lines
+otherwise equal, \code{content} what still differs once BOM, line ends,
+blank lines, whitespace and comments are set aside.
+}
+
+With the \code{decisions} level, or the \code{rules} level, or both:
+\itemize{
+\item \code{pair_readers}, one row per (pair, \code{from_reader}, \code{to_reader}):
+\code{pair_id}, \code{from_reader}, \code{to_reader}, \code{n_decision_changes},
+\code{n_rule_changes} and \code{status} (below).
+\item \code{probes}: \code{probe_id}, \code{url}, \code{origin} (\code{"given"} or \code{"derived"}),
+\code{source_document_id}, \code{source_line} and \code{source_reader_view} (a
+derived probe's first source, in document order then line; \code{NA} for
+a caller probe), with the attributes \code{max_probes} and \code{dropped} (the
+derived probes the cap removed).
+}
+
+With the \code{decisions} level:
+\itemize{
+\item \code{cells}, one row per (evaluation key, reader, token, probe): the key
+columns \code{body_label}, \code{capture_state}, \code{http_status},
+\code{termination_reason} and \code{terminal_redirect_reason} (below), then
+\code{reader}, \code{token}, \code{probe_id}, \code{url_decision}, \code{reason},
+\code{matcher_status} (the decision source the evaluator reports),
+\code{matched_line}, \code{matched_rule_type}, \code{matched_rule_value_raw} and
+\code{selected_group_lines} (list columns), \code{group_token},
+\code{reader_status}, \code{group_selection}, \code{group_selection_provenance},
+\code{group_selection_source}, \code{group_note}, \code{rfc9309_basis} and
+\code{rfc9309_basis_points}.
+\item \code{document_cells}, joining each document to its cells: \code{document_id},
+the five key columns, \code{probe_id}, \code{url} (a path probe joined to the
+document's scope; an absolute probe as written) and \code{scope_assumed}
+(\code{TRUE} where the document has no scope and \verb{https://scope.invalid}
+stands in).
+\item \code{decision_changes}, one row per (pair, reader pair, token, probe)
+whose decision, decision source (\code{reason} or \code{matcher_status}),
+deciding line or selected group (\code{group_token}, where both readers
+report one) differs: \code{pair_id}, \code{from_document_id},
+\code{to_document_id}, \code{from_reader}, \code{to_reader}, \code{token}, \code{probe_id},
+\code{change} (list column of \code{decision}, \code{reason}, \code{deciding_line},
+\code{selected_group}), \code{returning}, and \code{from_} and \code{to_} columns for
+\code{body_label}, \code{capture_state}, \code{http_status}, \code{termination_reason},
+\code{terminal_redirect_reason}, \code{url_decision}, \code{reason},
+\code{matcher_status}, \code{matched_line}, \code{matched_rule_type}, \code{group_token}
+and \code{reader_status}.
+}
+
+With the \code{rules} level:
+\itemize{
+\item \code{rules}, one row per (\code{body_label}, \code{capture_state}, reader view,
+rule): \code{body_label}, \code{capture_state} (the document's own, so a
+\code{file} row reads \code{unknown}), \code{reader_view}, \code{status}, \code{group_id},
+\code{group_agents}, \code{group_key}, \code{type}, \code{value_raw} (the bytes as
+written), \code{value_matched} (the reader's canonical value), \code{line},
+and two report-local keys: \code{rule_key}, equal for the same (reader
+view, \code{type}, \code{value_raw}), and \code{rule_id}, equal for the same
+(\code{rule_key}, \code{group_key}).
+\item \code{group_changes}: \code{pair_id}, \code{from_document_id}, \code{to_document_id},
+\code{from_reader}, \code{to_reader}, \code{change} (\code{added}, \code{removed} or
+\code{agents_changed}), \code{group_key}, \code{from_group_agents},
+\code{to_group_agents}, \code{from_lines}, \code{to_lines} and \code{returning}. A unit
+is the groups of one \code{group_key} taken together.
+\item \code{rule_changes}: \code{pair_id}, \code{from_document_id}, \code{to_document_id},
+\code{from_reader}, \code{to_reader}, \code{change} (\code{added}, \code{removed}, \code{moved}
+when a removed and an added \code{rule_id} share a \code{rule_key}, paired one
+to one in \code{group_key} order, or \code{agents_changed} when a \code{rule_id} on
+both sides sits in a unit whose raw agents differ), \code{rule_key},
+\code{from_rule_id}, \code{to_rule_id}, \code{type}, \code{value_raw},
+\code{from_group_key}, \code{to_group_key}, \code{from_lines}, \code{to_lines} and
+\code{returning}.
+\item \code{other_lines}, the non-access lines, shaped as \code{rules}:
+\code{body_label}, \code{capture_state}, \code{reader_view}, \code{status}, \code{type}
+(\code{sitemap} or \code{unknown}), \code{name_raw}, \code{value_raw} and \code{line}.
+\item \code{other_line_changes}: \code{pair_id}, \code{from_document_id},
+\code{to_document_id}, \code{from_reader}, \code{to_reader}, \code{change} (\code{added} or
+\code{removed} on the exact type, name and value), \code{type}, \code{name_raw},
+\code{value_raw}, \code{from_lines} and \code{to_lines}; no \code{returning}.
+}
+
+The list's attributes record the call: \code{levels}, \code{max_requests},
+\code{requests_made} and \code{package_version}.
+
+\strong{Evaluation keys.} The same bytes evaluate differently under another
+status or cut (a google cut under 512,000 bytes is
+\code{incomplete_evidence}, a Yandex 200 over 512,000 bytes \code{allow_all}
+where the supplied bytes read their rules), so \code{cells} are keyed on
+(\code{body_label}, \code{capture_state}, \code{http_status}, \code{termination_reason},
+\code{terminal_redirect_reason}) and each key is evaluated once per reader,
+in one \code{evaluate_rows_v1()} batch per reader: \code{capture_state}
+\code{"truncated"} or \code{"complete"} (\code{unknown} is evaluated as complete),
+\code{http_status} the final status evaluated (\code{NA} for supplied bytes),
+\code{termination_reason} \code{"ceiling"} for a \code{url} row's body cut or refused
+at \code{max_bytes}, \code{NA} for a stored cut, \code{"none"} otherwise, and
+\code{terminal_redirect_reason} a \code{url} row's own (\code{over_budget}, \code{loop},
+\code{no_location} or \code{"none"}), \code{no_location} for a stored 3xx, \code{"none"}
+otherwise. A document with an \code{http_status} but no body label (not
+2xx, a fetch that stored no body, or a \code{url} row whose fetch ended in
+a redirect error, under its last hop's status) is keyed
+\verb{status_<code>} in \code{body_label}, with \code{capture_state} \code{NA}. A document
+that is not \code{ok} has no cells. A path probe is evaluated under the
+placeholder origin \verb{https://scope.invalid}, since no URL step reads
+the origin; an absolute probe as given.
 
 A document is evaluated as the live engine decides the same bytes,
 status and cut. A \code{body}, \code{text} or \code{file} row with no \code{http_status}
 that is not \code{truncated} is supplied bytes, read by its rules as
-\code{robots_evaluate_text_v1()} reads them (spec section 2, \code{tokens}). A row
-with an \code{http_status} (a stored capture) or a \code{url} row is a fetched
-response, built as the fetch path builds one, so the reader's status
-policy and its size branches decide it: Yandex ignores a file over
-512,000 bytes, a 206 reads the partial-response policy, a stored 3xx
-(not followed) is a redirect without a usable target. A \code{truncated} row
-without an \code{http_status} is a cut capture, so a fetched 2xx body: it is
-evaluated as a 200. A \code{url} row's cut is its fetch's (\code{"ceiling"}, at
-\code{max_bytes}); a stored cut's cause is unknown (\code{termination_reason}
-\code{NA}).
+\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} reads them. A row with an \code{http_status} (a
+stored capture) or a \code{url} row is a fetched response, so the reader's
+status policy and its size branches decide it: Yandex ignores a file
+over 512,000 bytes, a 206 reads the partial-response policy, a stored
+3xx (not followed) is a redirect without a usable target. A
+\code{truncated} row without an \code{http_status} is a cut capture, evaluated
+as a 200.
 
-Deviation from section 5, which keys \code{cells} on \code{body_label} alone:
-the same bytes evaluate differently under another status or cut (a
-google cut under 512,000 bytes is \code{incomplete_evidence}, a Yandex 200
-over 512,000 bytes \code{allow_all} where the supplied bytes read their
-rules), so \code{cells} and \code{document_cells} are keyed on (\code{body_label},
-\code{capture_state}, \code{http_status}, \code{termination_reason},
-\code{terminal_redirect_reason}): \code{capture_state} \code{"truncated"} or
-\code{"complete"}, \code{http_status} the final status evaluated (\code{NA} for
-supplied bytes), \code{termination_reason} \code{"ceiling"} for a \code{url} row's
-body cut or refused at \code{max_bytes}, \code{NA} for a stored cut, \code{"none"}
-otherwise, and \code{terminal_redirect_reason} a \code{url} row's own
-(\code{over_budget}, \code{loop}, \code{no_location} or \code{"none"}), \code{no_location} for a
-stored 3xx, \code{"none"} otherwise. A document whose \code{capture_state} is
-\code{unknown} is evaluated as complete; its recurrences read
-\code{"uncertain"}. A document with an \code{http_status} but no body label (not
-2xx, or a fetch that stored no body) has cells keyed \verb{status_<code>} in
-\code{body_label} with \code{capture_state} \code{NA}; so has a \code{url} row whose fetch
-ended in a redirect error, under its last hop's status. A document that
-is not \code{ok} has no cells.
-
-\code{cells$reader_status} is \code{"available"} where the reader decided the
-cell, \code{"not_available: <ticket>"} where it cannot (a token outside a
-sibling backend's profiles, an unregistered matcher) and
+\strong{Cell columns.} \code{reader_status} is \code{"available"} where the reader
+decided the cell, \code{"not_available: <ticket>"} where it cannot (a token
+outside a sibling backend's profiles: \code{bing} and \code{yandex} decide only
+their own profile tokens; an unregistered matcher) and
 \code{"not_evaluated"} where the evidence left it undecided (\code{reason} says
-why). \code{matched_rule_value_raw} is a list column: the matched rule's
-bytes as the \code{bing}, \code{yandex} and \code{rfc9309} matchers return them; for
-\code{google}, \code{chatgpt} and \code{claude} the \code{value_raw} of the parse
-inventory's rule on the cell's \code{matched_line} in the reader's view
-(\code{parse_inventory_v1()}, spec section 5, ruling of 2026-12-04), never
-\code{matched_rule_value};
-\code{NULL} without a matched rule. \code{selected_group_lines} is a list column:
-for the google readers the lines of every inventory group whose
-\code{group_key} holds the ASCII-lowercased \code{group_token} (own, parent or
-\code{*}), merged in line order, empty without a group (a status cell, a
-\code{claude} cell refused for its size); \code{"not_available: ROBO-bqfdoimn"}
-for \code{bing} and \code{yandex} and \code{"not_available: reserved"} for \code{rfc9309},
-which no open ticket supplies.
+why). \code{matched_rule_value_raw} holds the matched rule's bytes as the
+\code{bing}, \code{yandex} and \code{rfc9309} matchers return them; for \code{google},
+\code{chatgpt} and \code{claude} the \code{value_raw} of the parse inventory's rule on
+the cell's \code{matched_line} in the reader's view, never
+\code{matched_rule_value}; \code{NULL} without a matched rule.
+\code{selected_group_lines} holds, for the google readers, the lines of
+every inventory group whose \code{group_key} holds the ASCII-lowercased
+\code{group_token} (own, parent or \code{*}), merged in line order, empty
+without a group (a status cell, a \code{claude} cell refused for its size);
+\code{"not_available: ROBO-bqfdoimn"} for \code{bing} and \code{yandex}, and
+\code{"not_available: reserved"} for \code{rfc9309}. A cell either side cannot
+supply is never compared, and never filled from the other side.
 
-\code{pair_readers} has one row per (pair, \code{from_reader}, \code{to_reader}).
-Under the decisions level, \code{status} is \code{not_compared} when a side's
-document is not \code{ok} or no probe was evaluated (\code{n_decision_changes}
-\code{NA}: nothing is claimed equal), \code{partial} when a side's reader has a
-\code{not_available} \code{selected_group} capability or a compared cell is
-\code{not_available}, else \code{compared}. A cell
-either side cannot supply is never compared, and never filled from the
-other side. \code{decision_changes} has one row per (pair, reader pair,
-token, probe) whose decision, decision source (\code{reason} or
-\code{matcher_status}), deciding line or selected group (\code{group_token}, where
-both readers report one) differs: \code{change} (a list column), \code{returning}
-and both sides' cell columns. \code{returning} is character, as
-\code{body_returning}: \code{"TRUE"} when the \code{to} side's decision, reason and
-deciding line under its reader equal those of an earlier version of its
-set and scope and a different one came in between, \code{"uncertain"}
-through a version that is not \code{complete} (a cut, a document that is
-not \code{ok}, a 2xx fetch that stored no body), \code{"FALSE"} otherwise. Equal
-cells mean no difference found on these probes, never equivalence.
+\strong{Reader views.} A view is keyed, as \code{cells} are, on the \code{body_label}
+and whether the capture is cut (\code{unknown} folds into \code{complete}): a
+cut capture is read as its complete lines, so the same bytes cut and
+complete are two views. The google readers read the parse inventory's
+Google view, taken once per view key with Google's 512,000-byte window
+applied; the \code{claude} view is refused, with no rule, where the evaluator
+refuses the host for the document's evidence. A google reader has a
+view of a document only where its cells are evaluated: where they read
+\code{"not_evaluated"} (a cut short of the window, a stored 206) the
+document is declined, with no row and no rules comparison. A reader
+with no inventory (\code{bing} and \code{yandex}, \code{"not_available: ROBO-jtsmzesl"}; \code{rfc9309}, \code{"not_available: reserved"}) gets one row
+per view in \code{rules} and \code{other_lines} whose \code{status} is that string
+and whose other columns are \code{NA}. The change tables have rows only for
+a (pair, reader pair) whose two sides each have a view and read an
+inventory; each side is a set, so a duplicated line, or reordering
+within unchanged membership, is no change.
 
-With the \code{rules} level the list adds \code{rules}, \code{group_changes},
-\code{rule_changes}, \code{other_lines} and \code{other_line_changes}, and \code{probes}
-whether or not \code{decisions} is asked for. A reader view is keyed, as
-\code{cells} are, on the \code{body_label} and whether the capture is cut
-(\code{unknown} folds into \code{complete}): a cut capture is read as its
-complete lines, so the same bytes cut and complete are two views,
-while the rows of \code{rules} and \code{other_lines} carry their document's own
-\code{capture_state}. The google readers read the parse inventory's Google
-view (\code{parse_inventory_v1()}, Google's 512,000-byte window applied),
-but a document has a view under a reader only where that reader's
-cells are evaluated for it: where they read not_evaluated (a cut short
-of the window, a stored 206, any other reason) it has no view, no row
-and no comparison, and \code{returning} walks it as the decisions level
-walks its not_evaluated cells. Claude's view is refused, with no rule,
-where the evaluator refuses the host for the document's evidence
-(\code{claude_size_refused_v1()}).
-\code{rules} has one row per (\code{body_label}, \code{capture_state}, \code{reader_view},
-rule) with \code{status} \code{"available"}, the inventory's \code{group_id},
-\code{group_agents}, \code{group_key}, \code{type}, \code{value_raw}, \code{value_matched} and
-\code{line}, and two report-local keys: \code{rule_key}, equal for the same
-(reader view, \code{type}, \code{value_raw}), and \code{rule_id}, equal for the same
-(\code{rule_key}, \code{group_key}). A reader with no inventory gets one row per
-view whose \code{status} is its \code{"not_available: <ticket>"}
-(\code{ROBO-jtsmzesl} for \code{bing} and \code{yandex}, \code{reserved} for \code{rfc9309}) and
-whose other columns are \code{NA}. \code{other_lines} is shaped alike: the
-inventory's \code{type} (\code{sitemap} or \code{unknown}), the exact \code{name_raw} and
-\code{value_raw} bytes and \code{line}.
+\strong{\code{status}.} Over the requested levels: \code{"not_compared"} when no level
+compared the pair (a side's document is not \code{ok} or has no view, or no
+probe was evaluated), else \code{"partial"} when a side's reader has a
+\code{not_available} column (\code{bing}, \code{yandex}, \code{rfc9309}) or, under the
+decisions level alone, a compared cell is \code{not_available}, else
+\code{"compared"}. With the \code{rules} level, a pair under \code{bing}, \code{yandex} or
+\code{rfc9309} whose sides both have a view reads \code{"partial"} even when no
+probe and no rule was compared. \code{n_decision_changes} is \code{NA} where the
+decisions level was not requested or did not compare the pair; a pair
+where no cell was supplied by both sides reads 0 (a known defect,
+\code{ROBO-jzwxwgjd}; \code{NA} is intended). \code{n_rule_changes} counts the pair's
+\code{rule_changes} rows, \code{NA} where the rules level did not compare it (a
+side with no view, or a reader with no inventory). A declined document
+leaves only \code{n_rule_changes} \code{NA}: the status follows the decisions
+level when it is requested, and is \code{"not_compared"} under \code{rules} alone.
 
-Per (pair, reader pair) whose two sides have a view each and read an
-inventory: \code{rule_changes} (\code{change} \code{added}, \code{removed}, \code{moved} when a
-removed and an added \code{rule_id} share a \code{rule_key}, paired one to one in
-\code{group_key} order, or \code{agents_changed} when a \code{rule_id} on both sides
-sits in a unit whose raw agents differ; \code{rule_key}, both sides'
-\code{rule_id}, \code{group_key} and lines, \code{type}, \code{value_raw}, \code{returning}),
-\code{group_changes} (units, the groups of one \code{group_key} taken together,
-\code{added}, \code{removed} or \code{agents_changed}, with both sides' raw agents and
-lines, and \code{returning}) and \code{other_line_changes} (\code{added} or \code{removed}
-on the exact type, name and value, order-independent, no \code{returning}).
-Each side is a set: a duplicated line, or reordering within unchanged
-membership, is no change. \code{returning} is character: \code{"TRUE"} when the
-\code{to} side's \code{rule_id} (or unit's \code{group_key}) was present in an earlier
-version of its set and scope and then absent, under the \code{to} reader
-(agents play no part); \code{"uncertain"} through a version that is not
-\code{complete}; \code{"FALSE"} otherwise and on a \code{removed} row.
-\code{n_rule_changes} counts the \code{rule_changes} rows of a reader pair the
-rules level compared; it is \code{NA} when a side has no view (not \code{ok}, a
-non-2xx status, or cells that read not_evaluated) or a side's reader
-has no inventory. \code{status} over the requested levels: \code{not_compared}
-when no level compared the pair, else \code{partial} when a side's reader
-has a \code{not_available} column (\code{bing}, \code{yandex}, \code{rfc9309}), else
-\code{compared}.
+\strong{\code{returning}.} \code{body_returning} and every \code{returning} column are
+character, from one walk over the versions of the document's set and
+scope in \code{order}: of its \code{body_label}; of the \code{to} side's decision,
+reason and deciding line under its reader, token and probe
+(\code{decision_changes}); of the presence of the \code{to} side's \code{rule_id} or
+unit's \code{group_key} under its reader, agents playing no part
+(\code{rule_changes}, \code{group_changes}). Decided in this order: \code{"FALSE"}
+when the version just before is a \code{complete} one with the same value;
+\code{"TRUE"} when this version and the one just before are \code{complete} and
+differ and an earlier \code{complete} version had the value, whatever lies
+between; \code{"uncertain"} when a version since the first occurrence is
+not a \code{complete} one with the same value (a cut, unknown bytes, a
+document that is not \code{ok}, a 2xx fetch that stored no body); else
+\code{"FALSE"}, as for a value not seen before and on a \code{removed} row. An
+\code{ok} document without a label (a non-2xx status) is passed over by
+\code{body_returning} and the rules walk, while the decisions walk reads its
+status cell as a complete version; a declined document is its own
+state in the rules walk. \code{NA} without a label, and on every document of
+a set and scope of several whose \code{order} is missing or tied (only with
+explicit \code{pairs}; a warning of class \code{robotstxtr_recurrence_unordered}
+names them).
 
-\code{derive_probes = TRUE} adds one union of probes, derived from the
-\code{value_raw} of every rule in each Google view on either side of any
-pair (a document in no pair derives none): per value, without one
-trailing \code{$} and then its trailing \code{*}, a leading \code{/} added when
-missing (a \verb{//} value also gives its single-slash form) and every
-inner \code{*} read once as "" and once as "x", the value itself and, on its
-path without one trailing \code{/} (S), \code{S}, \verb{S/}, \code{S/x}, \code{Sx}, \code{S?q} and
-\code{S/?q}; non-ASCII bytes are spelled as written and as uppercase \verb{\%XX},
-bytes that are not valid UTF-8 or hold an ASCII control escaped only;
-an empty value derives none. Probes equal to a caller probe's path
-and query are dropped, the rest made unique, sorted bytewise and cut at
-\code{max_probes}; caller probes never count against it. \code{probes} adds
-\code{source_document_id}, \code{source_line} and \code{source_reader_view} (the first
-source, in document order then line; \code{NA} for a caller probe), and its
-\code{dropped} attribute counts the derived probes the cap removed.
-
-The attributes \code{levels}, \code{max_requests}, \code{requests_made} and
-\code{package_version} record the call.
+\strong{Derived probes.} \code{derive_probes = TRUE} adds one union of probes,
+derived from the \code{value_raw} of every rule in each Google view on
+either side of any pair (a document in no pair derives none): per
+value, without one trailing \code{$} and then its trailing \code{*}, a leading
+\code{/} added when missing (a \verb{//} value also gives its single-slash form)
+and every inner \code{*} read once as "" and once as "x", the value itself
+and, on its path without one trailing \code{/} (S), \code{S}, \verb{S/}, \code{S/x}, \code{Sx},
+\code{S?q} and \code{S/?q}. A form holding non-ASCII bytes or a space is spelled
+as written and with them as uppercase \verb{\%XX}; one holding bytes that are
+not valid UTF-8 or an ASCII control (DEL included) is escaped only. An
+empty value derives none. Probes equal to a caller probe's path and
+query are dropped, the rest made unique, sorted bytewise and cut at
+\code{max_probes}, one cap per call; caller probes never count against it.
 }
 \description{
 Compares robots.txt documents you hold (versions over time, \code{http} and
@@ -265,7 +328,8 @@ Compares robots.txt documents you hold (versions over time, \code{http} and
 built) and says where they differ, and under which reader: by bytes, by
 the decisions each reader makes on a set of probe URLs, and by the rules
 each reader's parser reads. The output is sparse: it lists changes, not
-matrices, and each distinct body is read once per reader. Equal results
+matrices, and each evaluation key (see Value) is read once per reader, in
+one batch per reader. Equal results
 mean no difference found on these probes, never that two documents are
 equivalent. The full specification is \code{design/document-comparison.md} in
 the package sources.
@@ -291,6 +355,8 @@ touching it reads \code{bytes_equal = NA}.
 }
 \examples{
 # Two versions of one file, held as text: no network request is made.
+# claude strips a trailing `/` from the URL before matching, so it also
+# sees /private/ change, which google does not.
 docs <- data.frame(
   document_id = c("v1", "v2"),
   text = c(
@@ -302,6 +368,7 @@ docs <- data.frame(
 cmp <- robots_compare_documents(
   docs,
   tokens = "ExampleBot",
+  readers = c("google", "claude"),
   urls = "/private-notes",
   max_requests = 0
 )
