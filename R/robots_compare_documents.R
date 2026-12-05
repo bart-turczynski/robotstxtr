@@ -9,38 +9,93 @@
 # `other_lines`, `other_line_changes`, derived probes and the
 # parse-inventory joins (unit 4). `diagnostics` stays reserved; asking for
 # it aborts with `robotstxtr_level_not_built`, so a requested table is never
-# dropped silently. The function stays internal until its export (the
-# second part of unit 4): no NAMESPACE entry, no man page.
+# dropped silently.
 #
 # The levels build on the intake helpers below (cd_intake(), cd_scopes(),
 # cd_body_labels(), cd_pair_plan()); keep them separate from the tables.
 
 #' Compare robots.txt documents byte for byte and across readers
 #'
-#' Internal until its export (design/document-comparison.md section 9,
-#' unit 4). Every argument of the final signature is validated, so the
-#' signature never changes; `levels = "diagnostics"`, reserved, aborts with
-#' `robotstxtr_level_not_built`.
+#' Compares robots.txt documents you hold (versions over time, `http` and
+#' `https` scopes, a stored copy and what a URL serves now, a variant you
+#' built) and says where they differ, and under which reader: by bytes, by
+#' the decisions each reader makes on a set of probe URLs, and by the rules
+#' each reader's parser reads. The output is sparse: it lists changes, not
+#' matrices, and each distinct body is read once per reader. Equal results
+#' mean no difference found on these probes, never that two documents are
+#' equivalent. The full specification is `design/document-comparison.md` in
+#' the package sources.
 #'
-#' `documents` is a data frame with one row per document: `document_id`
-#' (unique, no `NA`) and exactly one source of `file` (a path), `body` (a
-#' list column of raw vectors), `text` (character) or `url` (fetched through
-#' [robots_compare_fetches()] only when `max_requests > 0`). Optional:
-#' `comparison_set`, `order` (numeric or `POSIXct`), `observed_at`, `scheme`,
-#' `host`, `port`, `capture_state` (`complete`, `truncated`, `unknown`),
-#' `http_status`, `fetch_user_agent` and `label`. Any other column is an
-#' error. On a `url` row the scope comes from the URL, `capture_state` from
-#' the fetch's `body_truncated` and `http_status` from the response, so those
-#' columns are not read there; `fetch_user_agent` is read on `url` rows only.
+#' Readers are this package's backends, not the live engines: the `readers`
+#' table's `fidelity_note` names each one's known gaps, and a column a
+#' reader cannot supply reads `"not_available: <ticket>"`, never
+#' another reader's value. Today the `bing` and `yandex` rules, groups and
+#' other lines read `"not_available: ROBO-jtsmzesl"`, and every `rfc9309`
+#' column but its decisions reads `"not_available: reserved"`.
 #'
 #' Row faults never abort: a file that cannot be read is `read_error`; a
 #' `url` that does not parse, a `fetch_user_agent` that is not a valid HTTP
 #' field value, an `http_status` outside 100-599, a `capture_state` outside
-#' its three values or a malformed scope is `input_invalid`.
+#' its three values or a malformed scope is `input_invalid`; a `url` row is
+#' `not_requested` in an offline call, `fetch_failed` or `budget_exhausted`
+#' otherwise.
 #'
 #' A row whose `http_status` is not 2xx is a policy outcome, not a body: it
 #' stays `ok` and keeps its `body`, but has no `body_label`, and every pair
 #' touching it reads `bytes_equal = NA`.
+#'
+#' @param documents A data frame with one row per document: `document_id`
+#'   (unique, no `NA`) and exactly one source of `file` (a path), `body` (a
+#'   list column of raw vectors), `text` (character) or `url` (fetched
+#'   through [robots_compare_fetches()] only when `max_requests > 0`).
+#'   Optional: `comparison_set` (documents are paired only within a set),
+#'   `order` (numeric or `POSIXct`, the version order within a set and
+#'   scope), `observed_at`, `scheme`, `host`, `port` (the scope),
+#'   `capture_state` (`complete`, `truncated`, `unknown`; a `file` row
+#'   without it is `unknown`, a `body` or `text` row `complete`),
+#'   `http_status` (for a stored capture), `fetch_user_agent` and `label`.
+#'   Any other column is an error. On a `url` row the scope comes from the
+#'   URL, `capture_state` from the fetch's `body_truncated` and `http_status`
+#'   from the response, so those columns are not read there;
+#'   `fetch_user_agent` is read on `url` rows only.
+#' @param tokens A non-empty character vector of RFC 9309 product tokens
+#'   (section 2.2.1: ASCII letters, `_` and `-`), the robots.txt
+#'   `User-agent:` group token each reader evaluates, not the HTTP
+#'   `User-Agent` string.
+#' @param readers Distinct reader ids among `"google"`, `"bing"`,
+#'   `"yandex"`, `"rfc9309"`, `"chatgpt"` and `"claude"`; `chatgpt` and
+#'   `claude` run on the Google backend under their own URL steps and body
+#'   limits.
+#' @param urls `NULL` or a character vector of caller probes: absolute
+#'   `http://` or `https://` URLs, or paths starting with `/`. A path is
+#'   joined to each document's scope in `document_cells`. Caller probes are
+#'   never capped.
+#' @param pairs `NULL` or a data frame of `from_document_id` and
+#'   `to_document_id`, with optional `from_reader` and `to_reader` (requested
+#'   readers or `NA`). `NULL` pairs each document with the next by `order`
+#'   within its comparison set and scope, under each reader against itself;
+#'   a missing or tied `order` there aborts.
+#' @param derive_probes A single `TRUE` or `FALSE`: derive probes from every
+#'   rule value on either side of any pair (see Value). `TRUE` needs
+#'   `"rules"` in `levels`.
+#' @param max_probes A single whole number from 0 to `.Machine$integer.max`:
+#'   the cap on derived probes.
+#' @param url_normalization `NULL`, each reader's own default (`"rfc3986"`
+#'   for `google`, `bing`, `yandex` and `rfc9309`; their own URL steps for
+#'   `chatgpt` and `claude`), or one URL normalization the evaluator
+#'   accepts, passed to every reader. `"none"` evaluates the probe bytes as
+#'   given. A non-`NULL` value with `chatgpt` or `claude` among `readers`
+#'   aborts.
+#' @param levels The tables to compute, among `"bytes"` (always on),
+#'   `"decisions"`, `"rules"` and `"diagnostics"` (reserved: asking for it
+#'   aborts with class `robotstxtr_level_not_built`).
+#' @param max_requests The request budget for `url` rows: `0`, the default,
+#'   makes no network request, and `url` rows read `not_requested`; any
+#'   other single whole number up to `.Machine$integer.max` is passed to
+#'   [robots_compare_fetches()] as its budget.
+#' @param timeout,max_bytes,safety_level,fetch_allow_ranges Fetch controls
+#'   for `url` rows, validated as [robots_fetch()] validates them and passed
+#'   to [robots_compare_fetches()] when `max_requests > 0`.
 #'
 #' @return A list of class `robotstxtr_document_comparison` with `documents`,
 #'   `readers` and `pairs` (spec section 5). `body_returning` is character:
@@ -112,17 +167,18 @@
 #'   sibling backend's profiles, an unregistered matcher) and
 #'   `"not_evaluated"` where the evidence left it undecided (`reason` says
 #'   why). `matched_rule_value_raw` is a list column: the matched rule's
-#'   bytes as the bing, yandex and rfc9309 matchers return them; for google,
-#'   chatgpt and claude the `value_raw` of the parse inventory's rule on the
-#'   cell's `matched_line` in the reader's view (`parse_inventory_v1()`,
-#'   spec section 5, ruling of 2026-12-04), never `matched_rule_value`;
+#'   bytes as the `bing`, `yandex` and `rfc9309` matchers return them; for
+#'   `google`, `chatgpt` and `claude` the `value_raw` of the parse
+#'   inventory's rule on the cell's `matched_line` in the reader's view
+#'   (`parse_inventory_v1()`, spec section 5, ruling of 2026-12-04), never
+#'   `matched_rule_value`;
 #'   `NULL` without a matched rule. `selected_group_lines` is a list column:
 #'   for the google readers the lines of every inventory group whose
 #'   `group_key` holds the ASCII-lowercased `group_token` (own, parent or
 #'   `*`), merged in line order, empty without a group (a status cell, a
-#'   claude cell refused for its size); `"not_available: ROBO-bqfdoimn"`
-#'   for bing and yandex and `"not_available: reserved"` for rfc9309, which
-#'   no open ticket supplies.
+#'   `claude` cell refused for its size); `"not_available: ROBO-bqfdoimn"`
+#'   for `bing` and `yandex` and `"not_available: reserved"` for `rfc9309`,
+#'   which no open ticket supplies.
 #'
 #'   `pair_readers` has one row per (pair, `from_reader`, `to_reader`).
 #'   Under the decisions level, `status` is `not_compared` when a side's
@@ -158,7 +214,7 @@
 #'   and no comparison, and `returning` walks it as the decisions level
 #'   walks its not_evaluated cells. Claude's view is refused, with no rule,
 #'   where the evaluator refuses the host for the document's evidence
-#'   (claude_size_refused_v1()).
+#'   (`claude_size_refused_v1()`).
 #'   `rules` has one row per (`body_label`, `capture_state`, `reader_view`,
 #'   rule) with `status` `"available"`, the inventory's `group_id`,
 #'   `group_agents`, `group_key`, `type`, `value_raw`, `value_matched` and
@@ -166,7 +222,7 @@
 #'   (reader view, `type`, `value_raw`), and `rule_id`, equal for the same
 #'   (`rule_key`, `group_key`). A reader with no inventory gets one row per
 #'   view whose `status` is its `"not_available: <ticket>"`
-#'   (`ROBO-jtsmzesl` for bing and yandex, `reserved` for rfc9309) and
+#'   (`ROBO-jtsmzesl` for `bing` and `yandex`, `reserved` for `rfc9309`) and
 #'   whose other columns are `NA`. `other_lines` is shaped alike: the
 #'   inventory's `type` (`sitemap` or `unknown`), the exact `name_raw` and
 #'   `value_raw` bytes and `line`.
@@ -192,7 +248,8 @@
 #'   non-2xx status, or cells that read not_evaluated) or a side's reader
 #'   has no inventory. `status` over the requested levels: `not_compared`
 #'   when no level compared the pair, else `partial` when a side's reader
-#'   has a `not_available` column (bing, yandex, rfc9309), else `compared`.
+#'   has a `not_available` column (`bing`, `yandex`, `rfc9309`), else
+#'   `compared`.
 #'
 #'   `derive_probes = TRUE` adds one union of probes, derived from the
 #'   `value_raw` of every rule in each Google view on either side of any
@@ -209,7 +266,36 @@
 #'   `source_document_id`, `source_line` and `source_reader_view` (the first
 #'   source, in document order then line; `NA` for a caller probe), and its
 #'   `dropped` attribute counts the derived probes the cap removed.
-#' @noRd
+#'
+#'   The attributes `levels`, `max_requests`, `requests_made` and
+#'   `package_version` record the call.
+#'
+#' @examples
+#' # Two versions of one file, held as text: no network request is made.
+#' docs <- data.frame(
+#'   document_id = c("v1", "v2"),
+#'   text = c(
+#'     "User-agent: *\nDisallow: /private/\n",
+#'     "User-agent: *\nDisallow: /private\n"
+#'   ),
+#'   order = 1:2
+#' )
+#' cmp <- robots_compare_documents(
+#'   docs,
+#'   tokens = "ExampleBot",
+#'   urls = "/private-notes",
+#'   max_requests = 0
+#' )
+#' cmp$pair_readers
+#' cmp$rule_changes[, c("change", "to_reader", "to_lines")]
+#' changes <- cmp$decision_changes
+#' changes[, c("to_reader", "probe_id", "from_url_decision", "to_url_decision")]
+#' cmp$probes[, c("probe_id", "url", "origin")]
+#'
+#' @seealso [robots_compare_fetches()] to compare live responses to chosen
+#'   fetch variants, [robots_evaluate_text_v1()] for one reader's decisions
+#'   on one document.
+#' @export
 robots_compare_documents <- function(documents, tokens,
                                      readers = c("google", "bing", "yandex"),
                                      urls = NULL, pairs = NULL,

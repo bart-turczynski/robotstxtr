@@ -7,6 +7,7 @@
 #' Google-matcher entry points: [allowed_by_robots_text()],
 #' [allowed_by_robots_url()].
 #' Acquisition evidence: [robots_fetch()], [robots_compare_fetches()].
+#' Document comparison: [robots_compare_documents()].
 #' Document validation: [robots_validate_text()], [robots_validate_url()],
 #' [robots_validate_full()].
 #' Result inspection: [robots_body()], [as_legacy_robots_decisions_v1()].
