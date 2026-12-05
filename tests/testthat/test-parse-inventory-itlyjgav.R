@@ -21,7 +21,9 @@ pi_google <- function(inv, name) {
 pi_waiting <- c(
   bing = "not_available: ROBO-jtsmzesl",
   yandex = "not_available: ROBO-jtsmzesl",
-  rfc9309 = "not_available: ROBO-tcgppljp"
+  # ROBO-tcgppljp landed, and its matcher reports no groups: no open ticket
+  # would supply them (ROBO-wkxsizby, MR 4a).
+  rfc9309 = "not_available: reserved"
 )
 
 # A body of `size` bytes: a group, then a comment run, then `tail` at the end.

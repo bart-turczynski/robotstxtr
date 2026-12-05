@@ -216,7 +216,7 @@ test_that("rfc9309 cells carry the engine's basis columns as they come", {
                    direct$matched_rule_value_raw)
   # No open ticket supplies rfc9309's group lines (spec section 7).
   expect_identical(cells$selected_group_lines,
-                   rep("not_available: reserved", 2L))
+                   rep(list("not_available: reserved"), 2L))
   expect_identical(x$readers$decisions, "available")
   # The matcher decides now (ROBO-tcgppljp landed): no note says otherwise.
   expect_match(x$readers$note, "ROBO-tcgppljp", fixed = TRUE)
@@ -237,7 +237,7 @@ test_that("reader_status maps what a reader cannot supply to its ticket", {
   )
   expect_identical(cd_reader_status(res), c(
     "available", "not_available: ROBO-bqfdoimn",
-    "not_available: ROBO-bqfdoimn", "not_available: ROBO-tcgppljp",
+    "not_available: ROBO-bqfdoimn", "not_available: reserved",
     "not_evaluated"
   ))
 })
@@ -248,15 +248,17 @@ test_that("raw rule value and group lines are never google's value", {
                                  "yandex"))
   cells <- x$cells
   google_like <- cells[cells$reader %in% c("google", "chatgpt", "claude"), ]
+  # Joined from the parse inventory (unit 4): the matched line's raw bytes
+  # and the selected `*` group's lines.
   expect_true(all(vapply(google_like$matched_rule_value_raw, identical,
-                         logical(1L), "not_available: ROBO-itlyjgav")))
-  expect_true(all(google_like$selected_group_lines ==
-                    "not_available: ROBO-itlyjgav"))
+                         logical(1L), charToRaw("/p"))))
+  expect_true(all(vapply(google_like$selected_group_lines, identical,
+                         logical(1L), 1:2)))
   sib <- own_token(cells[cells$reader %in% c("bing", "yandex"), ])
   expect_identical(sib$matched_rule_value_raw,
                    list(charToRaw("/p"), charToRaw("/p")))
-  expect_true(all(sib$selected_group_lines ==
-                    "not_available: ROBO-bqfdoimn"))
+  expect_identical(sib$selected_group_lines,
+                   rep(list("not_available: ROBO-bqfdoimn"), 2L))
 })
 
 # --- Capture state and status rows --------------------------------------------
@@ -367,10 +369,10 @@ test_that("derived probes need the rules level", {
                              levels = c("bytes", "decisions")),
     class = "robotstxtr_invalid_levels"
   )
-  expect_error(
-    robots_compare_documents(text_docs(d_block), tokens = "ExampleBot"),
-    class = "robotstxtr_level_not_built"
-  )
+  # With the rules level the default call derives them (unit 4).
+  x <- robots_compare_documents(text_docs(d_block, d_none),
+                                tokens = "ExampleBot")
+  expect_true("derived" %in% x$probes$origin)
 })
 
 test_that("without probes the decision tables are empty and typed", {
@@ -812,7 +814,7 @@ test_that("a cell-level gap alone makes a pair partial", {
   })
   x <- cmp_decisions(text_docs(d_block, d_none), urls = c("/p", "/q"),
                      tokens = "ExampleBot", readers = "google")
-  expect_identical(x$cells$reader_status[[2L]], "not_available: ROBO-tcgppljp")
+  expect_identical(x$cells$reader_status[[2L]], "not_available: reserved")
   expect_identical(x$pair_readers$status, "partial")
   # The unsupplied (token, probe) is not compared; /p still is.
   expect_identical(x$pair_readers$n_decision_changes, 1L)
