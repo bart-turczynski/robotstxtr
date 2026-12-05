@@ -173,8 +173,10 @@ sparse; unchanged cells appear only in `cells`, once per distinct body.
 `document_status` (`ok`, `read_error`, `not_requested`, `fetch_failed`,
 `budget_exhausted`, `input_invalid`; section 2), `http_status`,
 `capture_state`, `body_size`, `body_label` (report-local: equal labels mean
-identical bytes, whatever the `capture_state`, as `compare_body_labels()`
-assigns them, R/robots_compare_fetches.R:331), `body_returning` (TRUE when
+identical bytes, whatever the `capture_state`, by the distinct-body
+grouping of section 9, `matcher_body_groups_v1()`; 2026-12-04,
+ROBO-itlyjgav: not `compare_body_labels()`, which gives every truncated
+body a fresh label), `body_returning` (TRUE when
 the same `body_label` appeared earlier in the same set and scope, then a
 different one in between; `uncertain` when either occurrence is not
 `complete`) and `body` (exact bytes, list column). Fetch columns as
@@ -222,14 +224,32 @@ Where each reader's columns come from:
   from `group_token` alone. For google, chatgpt and claude the evaluator
   returns only a three-way category (`google_group_token_v1()`,
   R/engine-contract-v1.R:2650: own token, parent token, `*`) and no lines,
-  so the column reads `not_available: ROBO-itlyjgav` until that ticket
-  exposes the lines. Joining the category to the parser view is not a
+  so the column reads `not_available: ROBO-itlyjgav` until the comparator
+  joins the lines. Joining the category to the parser view is not a
   substitute. For bing and yandex it waits on U4 (ROBO-bqfdoimn) and
-  ROBO-itlyjgav. A specific group whose rules miss the URL stays specific.
+  ROBO-jtsmzesl. A specific group whose rules miss the URL stays specific.
 - `matched_rule_value_raw`: the google adapter returns it empty
   (R/google-batch-v1.R:118), so for google, chatgpt and claude it reads
-  `not_available: ROBO-itlyjgav`. It MUST NOT be filled from
-  `matched_rule_value`, which is post-`MaybeEscapePattern` (principle 3).
+  `not_available: ROBO-itlyjgav` until the comparator joins it. It MUST NOT
+  be filled from `matched_rule_value`, which is post-`MaybeEscapePattern`
+  (principle 3).
+
+Ruling of 2026-12-04 (ROBO-itlyjgav): ROBO-itlyjgav changes no evaluation
+result, so the evaluator's `matched_rule_value_raw` stays empty. Its parse
+inventory (`parse_inventory_v1()`, R/parse-inventory-v1.R, internal) is
+what the comparator joins: `matched_rule_value_raw` is the `value_raw` of
+the inventory rule whose `line` equals the cell's `matched_line` in the
+same reader view, and the inventory's `groups` table lists each group's
+User-agent, Allow and Disallow lines (`lines`), from which the comparator
+builds `selected_group_lines`.
+
+**Line numbers** (ROBO-itlyjgav): every inventory row's `line` counts lines
+as Google's parser and `split_validation_lines()` split them, LF, CR LF and
+a lone CR each ending a line, over the whole body; a BOM belongs to line 1.
+Each row also carries its line's byte range (`first_byte`, `last_byte`,
+from 1, the line ending left out), and the inventory's `lines` table gives
+the range of every line, so a reader whose own numbering differs (the
+held Bing CR case, ROBO-jtsmzesl) maps onto this one through the bytes.
 
 **`decision_changes`**: one row per (pair, reader pair, token, probe) whose
 decision, decision source, deciding line or selected group differs: both
@@ -245,7 +265,9 @@ User-agent values of the group, ordered), `group_key` (the group's agent
 keys, sorted, each normalized as that reader matches tokens: ASCII case
 folding and the product-token cut for google, chatgpt and claude, and the
 sibling core's own normalization for bing and yandex, ROBO-itlyjgav),
-`type`, `value_raw` (exact bytes), `value_matched` (the reader's canonical
+`type`, `value_raw` (exact bytes as the reader's parser reads them; for
+Google's view before `MaybeEscapePattern`, without the blanks the parser
+strips around the value), `value_matched` (the reader's canonical
 value), `line`, and two report-local keys: `rule_key`, equal for the same
 (reader view, type, `value_raw`) in any body and any group, and `rule_id`,
 equal for the same (`rule_key`, `group_key`).
@@ -256,6 +278,11 @@ google and chatgpt, claude's refusal limit for claude) is applied before
 the inventory is taken, so a rule past the limit is never listed. Readers
 whose views are byte-for-byte the same on a body share a `reader_view`
 value on it; claude gets its own wherever its limit cuts differently.
+Claude's limit is a refusal, not a window: over it the whole host is
+refused, so the claude view of such a body holds no rule (`view_status`
+`refused` in the inventory, ROBO-itlyjgav, whose four capability cells
+read `refused` too, and no inventory table holds a claude row); at or
+under it, claude shares Google's view.
 
 **`group_changes`**: per (pair, reader pair): groups added, removed, or
 with a changed agent set, keyed by `group_key`, and `returning` as for
@@ -299,9 +326,9 @@ these probes are never a claim of equivalence (2026-11-27 refinement).
 
 | Reader | bytes | decisions | selected group | rules and groups | other lines | diagnostics |
 |---|---|---|---|---|---|---|
-| google, chatgpt, claude | yes | yes, any token; raw matched value `not_available` until ROBO-itlyjgav | group category only (own, parent, `*`); lines `not_available` until ROBO-itlyjgav | Google's parser view (`validation_groups()`, R/robots_validate.R:3600), cut at each reader's body limit, plus raw bytes: ROBO-itlyjgav | Google view: ROBO-itlyjgav | reserved |
-| bing | yes | `bingbot`, `adidxbot` only until ROBO-jtsmzesl and U4 (ROBO-bqfdoimn) | not reported today (R/engine-contract-v1.R:3247) | `not_available` until BING-wkcgovqr, ROBO-jtsmzesl, ROBO-itlyjgav | same | reserved |
-| yandex | yes | `Yandex`, `YandexAdditionalBot` only until ROBO-jtsmzesl and U4 | not reported today | `not_available` until YDX-erlregdy, ROBO-jtsmzesl, ROBO-itlyjgav | same | reserved |
+| google, chatgpt, claude | yes | yes, any token; raw matched value: the comparator joins `matched_line` to the inventory's `value_raw` (section 5) | group category only (own, parent, `*`); lines: the comparator joins the inventory's group `lines` | Google's parser view (`parse_inventory_v1()`, R/parse-inventory-v1.R, over `validation_groups()`), cut at Google's window, empty for claude over its refusal limit, with raw bytes beside the canonical value: ROBO-itlyjgav, done | Google view: ROBO-itlyjgav, done | the parser's line facts in the inventory; comparison reserved |
+| bing | yes | `bingbot`, `adidxbot` only until ROBO-jtsmzesl and U4 (ROBO-bqfdoimn) | not reported today (R/engine-contract-v1.R:3247) | inventory reads `not_available: ROBO-jtsmzesl` until BING-wkcgovqr is vendored and bound (ROBO-itlyjgav, held part) | same | reserved |
+| yandex | yes | `Yandex`, `YandexAdditionalBot` only until ROBO-jtsmzesl and U4 | not reported today | inventory reads `not_available: ROBO-jtsmzesl` until YDX-erlregdy is vendored and bound (ROBO-itlyjgav, held part) | same | reserved |
 | rfc9309 | yes | `not_available` until ROBO-tcgppljp | same | same | same | reserved |
 
 The vendored Bing and Yandex cores expose `Parse`, `Evaluate`, sitemaps and
@@ -350,7 +377,9 @@ Each unit is its own MR, gated as usual:
    over all distinct bodies (R/engine-contract-v1.R:3069), never a loop of
    `robots_evaluate_text_v1()`.
 4. **Rules and derived probes**: `rules`, `group_changes`,
-   `rule_changes`, `other_lines`, `probes` derivation. Needs ROBO-itlyjgav for bing, yandex and raw bytes.
+   `rule_changes`, `other_lines`, `probes` derivation. Raw bytes come
+   from the parse inventory's Google view (ROBO-itlyjgav, section 5); bing
+   and yandex wait on its held part (ROBO-jtsmzesl).
 5. **Diagnostics** (reserved): specified in its own amendment when a
    consumer asks.
 
@@ -372,7 +401,8 @@ Each unit is its own MR, gated as usual:
 - On a body longer than 512000 bytes, a rule past the limit is absent from
   google's reader view.
 - `matched_rule_value_raw` and `selected_group_lines` under google read
-  `not_available: ROBO-itlyjgav` until that ticket lands.
+  `not_available: ROBO-itlyjgav` until the comparator joins the parse
+  inventory (section 5).
 - The U+2028 control from the ticket: `User-agent: *<U+2028>\nDisallow:
   /private/<U+2028>\n` against the same text without U+2028 is reported as
   different under google.
