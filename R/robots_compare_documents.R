@@ -1276,19 +1276,21 @@ cd_body_labels <- function(intake) {
 
 # `body_returning` (spec section 5) within each set and scope, walking the
 # documents in `order`; see cd_returning_walk(). A document whose bytes are
-# not known (a status other than `ok`) is a version whose body is unknown, so
-# it stays in the walk; an `ok` document without a label (a non-2xx policy
-# outcome) is passed over, as the spec does not say whether its absence of
-# a body separates two occurrences. NA for a document without a label, and
-# for every document of a group whose order is missing or tied, which
-# signals `robotstxtr_recurrence_unordered` (spec section 4: recurrence is
-# found whatever the pairs are, so a group left out is said).
-cd_body_returning <- function(docs, rows, labels, state, status) {
+# not known (a status other than `ok`, or an `ok` 2xx fetch that stored no
+# body) is a version whose body is unknown, so it stays in the walk; an
+# `ok` document without a label otherwise (a non-2xx policy outcome) is
+# passed over, as the spec does not say whether its absence of a body
+# separates two occurrences. NA for a document without a label, and for
+# every document of a group whose order is missing or tied, which signals
+# `robotstxtr_recurrence_unordered` (spec section 4: recurrence is found
+# whatever the pairs are, so a group left out is said).
+cd_body_returning <- function(docs, rows, labels, intake) {
   n <- docs$n
   out <- rep(NA_character_, n)
   group <- cd_groups(docs, rows)
   ord <- cd_column(docs, "order", NA_real_)
-  walked <- !is.na(labels) | status != "ok"
+  state <- intake$capture_state
+  walked <- !is.na(labels) | intake$status != "ok" | cd_bodyless_2xx(intake)
   unordered <- integer()
   for (members in split(seq_len(n), group)) {
     if (length(members) > 1L &&
@@ -1306,6 +1308,17 @@ cd_body_returning <- function(docs, rows, labels, state, status) {
     cd_warn_unordered(docs, rows, unordered)
   }
   out
+}
+
+# Whether each document is an `ok` 2xx fetch that stored no body (a `url`
+# row whose body was refused at `max_bytes`): a version whose bytes are
+# unknown, never passed over, so a recurrence through it is "uncertain" at
+# every level (decision (c) of 2026-12-05), as the decisions walk reads its
+# incomplete status cell.
+cd_bodyless_2xx <- function(intake) {
+  http <- intake$http_status
+  intake$status == "ok" & vapply(intake$bodies, is.null, logical(1L)) &
+    !is.na(http) & http >= 200L & http <= 299L
 }
 
 # One set and scope, in order. A document is sure when it has a label and is
@@ -1382,9 +1395,7 @@ cd_documents_table <- function(docs, rows, intake, labels) {
   out$capture_state <- intake$capture_state
   out$body_size <- sizes
   out$body_label <- labels$label
-  out$body_returning <- cd_body_returning(
-    docs, rows, labels$label, intake$capture_state, intake$status
-  )
+  out$body_returning <- cd_body_returning(docs, rows, labels$label, intake)
   out$body <- bodies
   for (col in names(intake$fetch)) {
     out[[col]] <- intake$fetch[[col]]
@@ -2975,8 +2986,10 @@ cd_rules_level <- function(docs, rows, intake, plan, views) {
 # walk as its own state, "declined", neither present nor absent, as the
 # decisions level walks its not_evaluated cells: through a cut it is
 # "uncertain", through a complete one (a stored 206) a different version.
-# An `ok` version without a label (a non-2xx policy outcome) is passed
-# over, as `body_returning` passes it. A row whose unit is `gone`
+# An `ok` 2xx fetch that stored no body stays in the walk with no state, as
+# the decisions walk keeps its incomplete status cell; any other `ok`
+# version without a label (a non-2xx policy outcome) is passed over, as
+# `body_returning` passes it. A row whose unit is `gone`
 # (removed: absent on the `to` side) is "FALSE".
 # NA for a set and scope whose order is missing or tied. One walk per
 # distinct (set and scope, reader, unit).
@@ -2989,6 +3002,7 @@ cd_view_returning <- function(docs, rows, intake, views, doc, reader, unit,
   }
   group <- cd_groups(docs, rows)
   ord <- cd_column(docs, "order", NA_real_)
+  bodyless <- cd_bodyless_2xx(intake)
   by_group <- split(seq_along(group), group)
   live <- which(!gone)
   combos <- split(live, paste(group[doc[live]], reader[live], unit[live],
@@ -3002,7 +3016,8 @@ cd_view_returning <- function(docs, rows, intake, views, doc, reader, unit,
     m <- m[order(ord[m])]
     ids <- cd_view_id(views, m, reader[[i]])
     declined <- is.na(ids) & !is.na(views$vk[m])
-    walked <- !is.na(ids) | declined | intake$status[m] != "ok"
+    walked <- !is.na(ids) | declined | intake$status[m] != "ok" |
+      bodyless[m]
     m <- m[walked]
     ids <- ids[walked]
     declined <- declined[walked]

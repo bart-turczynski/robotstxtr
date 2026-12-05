@@ -1052,15 +1052,22 @@ rl_walk <- function(texts) {
   )
 }
 
-test_that("(c) the levels' returning through a bodyless 2xx", {
+test_that("(c) every level's returning is uncertain through a bodyless 2xx", {
+  # The bodyless version is unknown bytes: uncertain wherever it lies
+  # between the versions a recurrence compares, at every level, as the
+  # decisions walk reads its incomplete status cell. Before the first
+  # occurrence, or before a complete version just before, it decides
+  # nothing.
   rl_too_large()
   cases <- list(
-    `A, -, A` = list(texts = c(rl_a, NA, rl_a), body = "FALSE",
-                     rule = "FALSE", decision = "uncertain"),
-    `A, B, -, A` = list(texts = c(rl_a, rl_b, NA, rl_a), body = "TRUE",
-                        rule = "TRUE", decision = "uncertain"),
+    `A, -, A` = list(texts = c(rl_a, NA, rl_a), body = "uncertain",
+                     rule = "uncertain", decision = "uncertain"),
+    `A, B, -, A` = list(texts = c(rl_a, rl_b, NA, rl_a), body = "uncertain",
+                        rule = "uncertain", decision = "uncertain"),
     `A, -, B, A` = list(texts = c(rl_a, NA, rl_b, rl_a), body = "TRUE",
-                        rule = "TRUE", decision = "TRUE")
+                        rule = "TRUE", decision = "TRUE"),
+    `-, A, A` = list(texts = c(NA, rl_a, rl_a), body = "FALSE",
+                     rule = "FALSE", decision = "FALSE")
   )
   for (name in names(cases)) {
     k <- cases[[name]]
@@ -1071,5 +1078,9 @@ test_that("(c) the levels' returning through a bodyless 2xx", {
     expect_identical(got$rule, k$rule, info = name)
     expect_identical(got$group, k$rule, info = name)
     expect_identical(got$decision, k$decision, info = name)
+    # The bodyless version itself has no label, so no body_returning.
+    bodyless <- which(is.na(k$texts))
+    expect_identical(got$x$documents$body_returning[bodyless], NA_character_,
+                     info = name)
   }
 })
