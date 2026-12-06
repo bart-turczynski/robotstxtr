@@ -198,7 +198,19 @@ Google token's name, even split by bytes Google does not read or
 spelled with a look-alike letter, so not for \code{"Googlebot"} or
 for \code{Googlebot} after or holding U+2028 or a Latin-1 byte, or
 with a Cyrillic o, and not for a value Google reads no token from
-that holds a \code{*}, such as \code{"*"}). The Bing and Yandex
+that holds a \code{*}, such as \code{"*"}); that effect sentence
+then adds that a reader holding to RFC 9309's product token
+(letters, \code{_} and \code{-}, section 2.2.1) ignores the line, as
+the package's \code{rfc9309} reader does. A versioned ClaudeBot value
+(\code{ClaudeBot/1.0}, \code{claudebot/2}: \code{/} and a version
+after the token) says instead that ClaudeBot compares the whole value,
+as its crawl showed (observed 2026-11-22), so the line does not give
+it the group, and which group it gets instead: the groups whose value
+is \code{ClaudeBot} whole, else \code{User-agent: *}, else no rules.
+That row is a warning where those allow a path the line's group
+disallows, as Google's matcher reads both, naming the path; info
+otherwise, and on a body cut at \code{max_bytes}, where it states no
+group. The Bing and Yandex
 matchers do not cut the value. A value that is valid UTF-8 and holds
 a look-alike character, from a closed list of common ones (Unicode
 hyphens and dashes such as U+2011, U+2212 and U+FF0D, U+FF3F
@@ -509,6 +521,38 @@ the merged named groups disallow \code{/} and hold no non-empty
 listed. Groups with the same remaining rules share one row, anchored
 on the earliest group's first User-agent line. Not reported for a body
 cut at \code{max_bytes}. \cr
+\code{named_group_not_obeyed} \tab warning \tab
+A group names a crawler token whose reader obeys another group: a
+group naming \code{ChatGPT-User} and not \code{OAI-SearchBot}, as
+ChatGPT's page fetches follow only a group naming
+\code{OAI-SearchBot} (observed). The message says how to restrict
+them, that the rules then also apply to OpenAI's search crawling, and
+that whatever a group naming \code{OAI-SearchBot} disallows is refused
+to ChatGPT's fetches too; beside a separate \code{OAI-SearchBot}
+group that last sentence is labeled inferred. Tokens are read as
+Google's matcher reads them, ignoring ASCII case. One per group, on
+its first \code{ChatGPT-User} line. Not reported for a body cut at
+\code{max_bytes}. \cr
+\code{wildcard_group_not_obeyed} \tab warning or info \tab
+The \code{User-agent: *} groups hold a non-empty Disallow and no group
+names \code{OAI-SearchBot}, so they do not stop ChatGPT's page
+fetches (\code{ChatGPT-User}), which follow only such a group. A
+warning when a \code{*} group has \code{Disallow: /}, info when it
+restricts only some paths. Labeled inferred when the file names a
+crawler other than \code{ChatGPT-User} and \code{GPTBot}, a shape no
+probe covered. One per file, on the \code{User-agent: *} line of the
+group holding the first such Disallow. Not reported for a body cut at
+\code{max_bytes}. \cr
+\code{agent_family_partial} \tab info \tab
+The file names some of one vendor's robots.txt tokens and not the
+others: Anthropic's \code{ClaudeBot}, \code{Claude-SearchBot} and
+\code{Claude-User}, OpenAI's \code{GPTBot}, \code{OAI-SearchBot} and
+\code{ChatGPT-User}, or Google's \code{Googlebot} and its control
+token \code{Google-Extended}. The message lists each token left out,
+its role (training, search, user-triggered or control) and what the
+evidence records it doing with groups, or "untested". One per vendor,
+on the first line naming one of its tokens. Not reported for a body
+cut at \code{max_bytes}. \cr
 \code{ai_training_preference} \tab info \tab
 A User-agent line names the AI-training policy token
 \code{__usage_ai-training}; the message lists its group's own rules.
@@ -631,14 +675,20 @@ without and with a trailing \code{/} (\code{/notes} and
 pattern matches, the bare URL and paths that go on without a
 \code{/}. Anchored on the later line; the message names the earlier
 one and calls neither redundant. \cr
-\code{rule_slash_split} \tab info \tab
+\code{rule_slash_split} \tab info or warning \tab
 A crawler gets a different decision for the bare URL \code{P} than
 for the slash URL \code{P/} of a literal rule \code{P/}, which a
 server redirect between them makes matter. An Allow that opens
 \code{P/} while \code{P} stays disallowed is anchored on the Allow
 line; Disallows that block \code{P/} while \code{P} stays allowed get
 one row per group of crawlers, on its first User-agent line, listing
-five rules at most, then a count. On a file whose rules and crawlers
+five rules at most, then a count. Once per file, the row listing the
+first such Disallow that applies to Claude-User (a group naming it,
+else \code{User-agent: *}) adds that Claude-User strips a trailing
+\code{/} from a path before matching (observed 2026-11-26), so it may
+fetch \code{P/}, with a count of the other Disallow lines it reads the
+same way; that row is a warning when a group names Claude-User, and
+stays info through \code{*}. On a file whose rules and crawlers
 would make the check costly, candidates past a fixed amount of work,
 linear in the file's rules, get no row, and
 \code{rule_check_stopped} says so. Not reported for a body cut at
