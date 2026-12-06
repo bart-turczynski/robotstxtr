@@ -2,6 +2,15 @@
 
 * The `bing` backend is now robotstxtbing 0.2.0 and the `yandex` backend robotstxtyandex 0.3.0 (profile `yandex-0.2.0`); `matcher_revision` names the new pins (ROBO-jtsmzesl).
 * The `bing` backend ends a stacked `User-agent` run at an unrecognized line without a colon (ROBO-jtsmzesl).
+* The `yandex` backend reads `YandexBot`, with `Yandex` as its alias, selecting the group naming the longest prefix of `YandexBot/3.0`: `group_selection` `prefix_else_wildcard` (ROBO-hegmdbon).
+* The `bing` backend reads `bingbot/2.0`, `bingbot 2.0` and `bingbot*` groups as bingbot's: `group_selection` `exact_or_suffix_else_wildcard` (ROBO-mtjcdmjm).
+* The `bing` and `yandex` backends end a line at a bare CR, so CR CR LF is two line ends (RFC 9309 §2.2) (ROBO-gwmdrbrv).
+* The `yandex` backend skips a leading byte-order mark (ROBO-kuxdvvpi).
+* The `yandex` backend trims spaces and tabs before a directive's colon (ROBO-ofsrftdt).
+* The `yandex` backend ends a stacked `User-agent` run at any other line, blank and comment lines included (ROBO-akmpmvht).
+* The `yandex` backend skips an empty `User-agent` value inside a stack and keeps the group (ROBO-xpzkfjbj).
+* The `yandex` backend upper-cases the target's escapes, so a rule with a lower-case escape never matches (ROBO-polznjqh).
+* Raw non-ASCII rules stop matching: the `yandex` backend escapes the target's non-ASCII bytes, and `bing` ignores rules with Latin-1 characters or listed combining marks (ROBO-spssfbdo).
 * New `robots_compare_documents()` compares robots.txt files, local or fetched under a budget, by bytes, rules and per-reader decisions; Bing and Yandex rules read `not_available`, and they decide only their profile tokens (ROBO-wkxsizby).
 * The `rfc9309` reader and matcher backend now decide every row they match, with new `rfc9309_basis` and `rfc9309_basis_points` columns saying whether RFC 9309 requires, recommends or leaves each answer open (ROBO-tcgppljp).
 * `robots_fetch()` and URL evaluation (but not `url_normalization = "whatwg"`) refuse an empty host, `https:///example.com/` (RFC 9110 §4.2.1); Sitemap checks newly refuse `https://\s.xml` and raw blanks or controls (ROBO-ujuviczh).

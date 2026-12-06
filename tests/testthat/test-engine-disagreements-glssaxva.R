@@ -5,7 +5,10 @@
 # goes through robots_evaluate_text_v1() under the google ruleset: a supplied
 # body is `use_rules` under every ruleset, so any difference is the backend's.
 # Class numbers, verdicts and sources: design/engine-disagreements.md. These
-# pin current behavior; no class here is a known bug of ours.
+# pin current behavior; no class here is a known bug of ours. Since the
+# re-vendor of robotstxtbing 0.2.0 and robotstxtyandex 0.3.0 (ROBO-jtsmzesl)
+# classes 1 (Yandex form), 2, 3, 4, 6, 7, 8, 11, 12 and 14 pin the new
+# backend answers, each from its own issue.
 
 dg_lines <- function(...) paste0(paste(c(...), collapse = "\n"), "\n")
 
@@ -38,7 +41,8 @@ dg_default <- "allow default_allow NA"
 test_that("class 1: a non-rule line ends bingbot's stacked group on bing", {
   # Google reads every line that is not a rule as transparent and merges the
   # next User-agent into bingbot's group; bing seals the group (BING-aosnpswm).
-  # yandex keeps stacking, as google does.
+  # yandex reads the bingbot token's run as google does: the `*` group decides
+  # for it either way.
   for (directive in c("Crawl-delay: 10", "Sitemap: https://example.com/s.xml",
                       "Host: example.com", "Clean-param: ref /x")) {
     for (gap in c("", "\n")) {
@@ -80,10 +84,11 @@ test_that("class 1: bing seals the run at Request-rate and Noindex too", {
   }
 })
 
-test_that("class 1: yandex keeps a stacked Yandex run across non-rule lines", {
-  # The Yandex token's own run: `Other` stacks onto `Yandex`, so line 4
-  # applies to Yandex. Foo is an unknown field to yandex, Host too; Crawl-delay,
-  # Clean-param and Sitemap are known fields that are not rules.
+test_that("class 1: yandex ends a stacked Yandex run at any non-User-agent line", {
+  # The Yandex token's own run: google stacks `Other` onto `Yandex`, so line 4
+  # applies to Yandex there. robotstxtyandex 0.3.0 (Y5, ROBO-akmpmvht) ends
+  # the run at any line that is not `User-agent`, a comment included, so the
+  # Yandex group holds no rule and `Other`'s Disallow is not Yandex's.
   for (directive in c("Crawl-delay: 5", "Clean-param: ref /x",
                       "Host: example.com", "Sitemap: https://example.com/s.xml",
                       "Foo: bar", "# note")) {
@@ -91,7 +96,7 @@ test_that("class 1: yandex keeps a stacked Yandex run across non-rule lines", {
                      "Disallow: /private")
     expect_identical(
       dg_outcome(body, "/private"),
-      dg_expect(dg_disallow(4), dg_disallow(4), dg_default, dg_default),
+      dg_expect(dg_disallow(4), dg_default, dg_default, dg_default),
       info = directive
     )
   }
@@ -120,31 +125,33 @@ test_that("class 1: a later bingbot group then decides bing's answer", {
 })
 
 test_that("class 1: an unknown field seals a `*` run before a policy token", {
-  # The aipref shape (ROBO-kzyfejcv): google and yandex stack
-  # `__usage_ai-training` onto `*`, so its Disallow reaches every crawler;
-  # bing seals `*` at Content-Signal, an unknown field.
+  # The aipref shape (ROBO-kzyfejcv): google stacks `__usage_ai-training`
+  # onto `*`, so its Disallow reaches every crawler; bing seals `*` at
+  # Content-Signal, an unknown field; yandex ends it at the first line that is
+  # not `User-agent` (Y5, ROBO-akmpmvht).
   tail <- c("", "", "User-agent: __usage_ai-training", "Disallow: /")
   body <- dg_lines("User-agent: *", "Content-Signal: ai-train=no",
                    "Sitemap: https://example.com/sitemap.xml", tail)
   expect_identical(
     dg_outcome(body, "/"),
-    dg_expect(dg_disallow(7), dg_disallow(7), dg_disallow(7), dg_default)
+    dg_expect(dg_disallow(7), dg_default, dg_disallow(7), dg_default)
   )
   # Content-Signal alone seals it on bing.
   body <- dg_lines("User-agent: *", "Content-Signal: ai-train=no", tail)
   expect_identical(
     dg_outcome(body, "/"),
-    dg_expect(dg_disallow(6), dg_disallow(6), dg_disallow(6), dg_default)
+    dg_expect(dg_disallow(6), dg_default, dg_disallow(6), dg_default)
   )
-  # The blank lines alone do not: all four rows stack.
+  # The blank lines alone: google and bing stack, yandex ends the run.
   body <- dg_lines("User-agent: *", tail)
   expect_identical(
     dg_outcome(body, "/"),
-    dg_expect(dg_disallow(5), dg_disallow(5), dg_disallow(5), dg_disallow(5))
+    dg_expect(dg_disallow(5), dg_default, dg_disallow(5), dg_disallow(5))
   )
 })
 
-test_that("class 2: a leading BOM hides line 1 from yandex and bing", {
+test_that("class 2: a leading BOM hides line 1 from bing only", {
+  # robotstxtyandex 0.3.0 skips the BOM (Y1, ROBO-kuxdvvpi); bing keeps it.
   # Marked "bytes", so the body reaches the matchers as these bytes under any
   # locale; an unmarked "\xef\xbb\xbf" would be re-encoded under LC_ALL=C.
   dg_bom <- function(body) {
@@ -155,7 +162,7 @@ test_that("class 2: a leading BOM hides line 1 from yandex and bing", {
   body <- dg_bom(dg_lines("User-agent: *", "Disallow: /private"))
   expect_identical(
     dg_outcome(body, "/private"),
-    dg_expect(dg_disallow(2), dg_default, dg_disallow(2), dg_default)
+    dg_expect(dg_disallow(2), dg_disallow(2), dg_disallow(2), dg_default)
   )
   # The BOM costs a line only: before a comment, nothing is lost.
   body <- dg_bom(dg_lines("# c", "User-agent: *", "Disallow: /private"))
@@ -165,7 +172,10 @@ test_that("class 2: a leading BOM hides line 1 from yandex and bing", {
   )
 })
 
-test_that("class 3: a User-agent value with a suffix matches on google only", {
+test_that("class 3: a User-agent value with a suffix matches on google and bing", {
+  # robotstxtbing 0.2.0 reads `bingbot` followed by `/`, a space or `*` as
+  # bingbot (B2, ROBO-mtjcdmjm); yandex still compares the whole value, and
+  # none of the three Yandex spellings is a prefix of `YandexBot/3.0`.
   for (suffix in c("/2.0", " 2.0", "*")) {
     body <- dg_lines(
       paste0("User-agent: bingbot", suffix),
@@ -174,7 +184,7 @@ test_that("class 3: a User-agent value with a suffix matches on google only", {
     )
     expect_identical(
       dg_outcome(body, "/private"),
-      dg_expect(dg_disallow(3), dg_default, dg_disallow(3), dg_default),
+      dg_expect(dg_disallow(3), dg_default, dg_disallow(3), dg_disallow(3)),
       info = suffix
     )
   }
@@ -186,32 +196,36 @@ test_that("class 3: a User-agent value with a suffix matches on google only", {
   )
 })
 
-test_that("class 4: whitespace before the colon voids the line on yandex", {
+test_that("class 4: whitespace before the colon is trimmed on every backend", {
+  # robotstxtyandex 0.3.0 trims it (Y3, ROBO-ofsrftdt).
   for (line in c("Disallow : /private", "Disallow\t: /private")) {
     body <- dg_lines("User-agent: *", line)
     expect_identical(
       dg_outcome(body, "/private"),
-      dg_expect(dg_disallow(2), dg_default, dg_disallow(2), dg_disallow(2)),
+      dg_expect(dg_disallow(2), dg_disallow(2), dg_disallow(2), dg_disallow(2)),
       info = line
     )
   }
   body <- dg_lines("User-agent : *", "Disallow: /private")
   expect_identical(
     dg_outcome(body, "/private"),
-    dg_expect(dg_disallow(2), dg_default, dg_disallow(2), dg_disallow(2))
+    dg_expect(dg_disallow(2), dg_disallow(2), dg_disallow(2), dg_disallow(2))
   )
 })
 
-test_that("class 6: a raw non-ASCII rule is escaped by google only", {
+test_that("class 6: a raw non-ASCII rule matches on google only, escaped", {
+  # google escapes the rule. robotstxtyandex 0.3.0 escapes the target and so
+  # never matches a raw rule (Y4), and robotstxtbing 0.2.0 makes a rule with a
+  # character in U+00A0-U+00FF inert (ROBO-spssfbdo).
   body <- dg_lines("User-agent: *", "Disallow: /café")
   expect_identical(
     dg_outcome(body, "/caf%C3%A9"),
     dg_expect(dg_disallow(2), dg_default, dg_disallow(2), dg_default)
   )
-  # The other way round with a raw URL, which google never escapes.
+  # A raw URL, which google never escapes: no backend matches.
   expect_identical(
     dg_outcome(body, "/café"),
-    dg_expect(dg_default, dg_disallow(2), dg_default, dg_disallow(2))
+    dg_expect(dg_default, dg_default, dg_default, dg_default)
   )
   # With an escaped Allow beside it, yandex and bing answer from the Allow.
   body <- dg_lines("User-agent: *", "Disallow: /café/",
@@ -223,29 +237,31 @@ test_that("class 6: a raw non-ASCII rule is escaped by google only", {
   )
 })
 
-test_that("class 7: CR CR LF keeps a CR in every line on yandex and bing", {
+test_that("class 7: CR CR LF is two line ends on every backend", {
+  # robotstxtbing 0.2.0 and robotstxtyandex 0.3.0 (Y6) end a line at CR
+  # (ROBO-gwmdrbrv).
   body <- "User-agent: *\r\r\nDisallow: /private\r\r\n"
   expect_identical(
     dg_outcome(body, "/private"),
-    dg_expect(dg_disallow(3), dg_default, dg_disallow(3), dg_default)
+    dg_expect(dg_disallow(3), dg_disallow(3), dg_disallow(3), dg_disallow(3))
   )
   body <- "User-agent: *\nDisallow: /private\r\r\n"
   expect_identical(
     dg_outcome(body, "/private"),
-    dg_expect(dg_disallow(2), dg_default, dg_disallow(2), dg_default)
+    dg_expect(dg_disallow(2), dg_disallow(2), dg_disallow(2), dg_disallow(2))
   )
 })
 
-test_that("class 8: lone CR line endings make one line on yandex and bing", {
+test_that("class 8: a lone CR ends a line on every backend", {
   body <- "User-agent: *\rDisallow: /private\r"
   expect_identical(
     dg_outcome(body, "/private"),
-    dg_expect(dg_disallow(2), dg_default, dg_disallow(2), dg_default)
+    dg_expect(dg_disallow(2), dg_disallow(2), dg_disallow(2), dg_disallow(2))
   )
   body <- "User-agent: *\rDisallow: /a\nDisallow: /private\n"
   expect_identical(
     dg_outcome(body, "/private"),
-    dg_expect(dg_disallow(3), dg_default, dg_disallow(3), dg_default)
+    dg_expect(dg_disallow(3), dg_disallow(3), dg_disallow(3), dg_disallow(3))
   )
 })
 
@@ -271,11 +287,13 @@ test_that("class 10: yandex does not count * or a final $ in rule length", {
   )
 })
 
-test_that("class 11: yandex keeps a lower-case escape in a rule as written", {
+test_that("class 11: yandex never matches a lower-case escape in a rule", {
+  # robotstxtyandex 0.3.0 upper-cases the target's escapes and compares the
+  # rule as written (Y7, ROBO-polznjqh), so the rule matches neither path.
   body <- dg_lines("User-agent: *", "Disallow: /a%3cb")
   expect_identical(
     dg_outcome(body, "/a%3cb"),
-    dg_expect(dg_default, dg_disallow(2), dg_default, dg_default)
+    dg_expect(dg_default, dg_default, dg_default, dg_default)
   )
   expect_identical(
     dg_outcome(body, "/a%3Cb"),
@@ -283,11 +301,12 @@ test_that("class 11: yandex keeps a lower-case escape in a rule as written", {
   )
 })
 
-test_that("class 12: an empty User-agent value ends the group on yandex", {
+test_that("class 12: an empty User-agent value keeps the group on every backend", {
+  # robotstxtyandex 0.3.0 skips it inside a stack (Y8, ROBO-xpzkfjbj).
   body <- dg_lines("User-agent: *", "User-agent:", "Disallow: /private")
   expect_identical(
     dg_outcome(body, "/private"),
-    dg_expect(dg_disallow(3), dg_default, dg_disallow(3), dg_disallow(3))
+    dg_expect(dg_disallow(3), dg_disallow(3), dg_disallow(3), dg_disallow(3))
   )
 })
 
@@ -327,7 +346,8 @@ test_that("class 14: google reads a user-agent-prefixed key as User-agent", {
 
 test_that("class 14: the prefixed key seals bingbot's stacked run on bing", {
   # An unknown field to bing, so rule 2a seals the run (class 1); google
-  # stacks it as a User-agent line, and yandex keeps the run across it.
+  # stacks it as a User-agent line; for the bingbot token yandex reads the
+  # `*` group either way.
   for (key in dg_ua_keys) {
     body <- dg_lines("User-agent: bingbot", paste0(key, ": x"),
                      "User-agent: *", "Disallow: /private")
@@ -354,14 +374,15 @@ test_that("class 14: after a rule the prefixed key starts a group on google", {
   }
 })
 
-test_that("class 14: the prefixed key in a stacked Yandex run agrees", {
-  # Refuted for the Yandex token: google stacks it, yandex keeps the run.
+test_that("class 14: the prefixed key ends a stacked Yandex run on yandex", {
+  # google stacks it as a User-agent line; yandex ends the run at it, as at
+  # any non-User-agent line (class 1, Y5, ROBO-akmpmvht).
   for (key in dg_ua_keys) {
     body <- dg_lines("User-agent: Yandex", paste0(key, ": x"),
                      "User-agent: Other", "Disallow: /private")
     expect_identical(
       dg_outcome(body, "/private"),
-      dg_expect(dg_disallow(4), dg_disallow(4), dg_default, dg_default),
+      dg_expect(dg_disallow(4), dg_default, dg_default, dg_default),
       info = key
     )
   }
@@ -370,7 +391,8 @@ test_that("class 14: the prefixed key in a stacked Yandex run agrees", {
 test_that("class 14 control: a key starting with sitemap reads as Sitemap", {
   # Refuted: KeyIsSitemap also matches by prefix (and `site-map`), but a
   # Sitemap line and an unknown field read alike on every backend, so each
-  # prefixed key answers as the exact `Sitemap` key does in class 1.
+  # prefixed key answers as the exact `Sitemap` key does in class 1: bing
+  # seals a bingbot run at it, and yandex ends a Yandex run at it (Y5).
   for (key in c("Sitemap", "Sitemapx", "Sitemaps", "Site-map")) {
     value <- paste0(key, ": https://example.com/s.xml")
     body <- dg_lines("User-agent: bingbot", value, "User-agent: *",
@@ -384,7 +406,7 @@ test_that("class 14 control: a key starting with sitemap reads as Sitemap", {
                      "Disallow: /private")
     expect_identical(
       dg_outcome(body, "/private"),
-      dg_expect(dg_disallow(4), dg_disallow(4), dg_default, dg_default),
+      dg_expect(dg_disallow(4), dg_default, dg_default, dg_default),
       info = key
     )
     body <- dg_lines("User-agent: *", value, "Disallow: /private")
