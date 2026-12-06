@@ -1,0 +1,3 @@
+User-agent: bingbot
+Disallow: /ci-page
+Crawl-delay: 1.5

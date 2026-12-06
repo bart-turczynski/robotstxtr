@@ -1,0 +1,4 @@
+User-agent: Yandex
+Crawl-delay: 5
+User-agent: HelperBot
+Disallow: /ck-page

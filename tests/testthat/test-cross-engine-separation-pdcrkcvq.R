@@ -14,7 +14,7 @@
 # that such a change breaks them. It deliberately does NOT re-assert coverage
 # owned by sibling suites (Google revision pin, legacy identity, empty-directive
 # Google behavior, engine-aware policy fixtures, the google-only counter, the
-# registry drift invariants, the full 140-case corpus conformance).
+# registry drift invariants, the full 442-case corpus conformance).
 #
 # Corpus-driven SEP cases exercise the native Yandex checked binding + the §9
 # request-target extractor, so they skip on a pure-R install with the same guard

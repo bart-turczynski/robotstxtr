@@ -1,0 +1,6 @@
+User-agent: Yandex
+Disallow: /x/
+User-agent: *
+Disallow: /y/
+
+Sitemap: https://rl68.turczynski.pl/sitemap.xml

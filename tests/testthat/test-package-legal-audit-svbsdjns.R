@@ -177,10 +177,10 @@ test_that("LEGAL-BING corpus provenance is installed and two-tier", {
 
   # The corpus provenance pins the release manifest and payload, records the
   # two-tier tester/golden disposition, and carries the independence disclaimer.
-  expect_true(grepl("CaseCount: 191", prov, fixed = TRUE))
-  expect_true(grepl("AcceptedExpectationCount: 57", prov, fixed = TRUE))
+  expect_true(grepl("CaseCount: 243", prov, fixed = TRUE))
+  expect_true(grepl("AcceptedExpectationCount: 83", prov, fixed = TRUE))
   expect_true(grepl(
-    "ReleaseManifestSha256: 5e79ee5", prov,
+    "ReleaseManifestSha256: 8a53e87d", prov,
     fixed = TRUE
   ))
   expect_true(grepl("tester_observed", prov, fixed = TRUE))

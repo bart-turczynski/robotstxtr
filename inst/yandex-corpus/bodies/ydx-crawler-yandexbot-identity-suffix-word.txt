@@ -1,0 +1,5 @@
+User-agent: YandexBot/3.0 extra
+Disallow: /crawler/yandexbot-identity-suffix-word/candidate
+
+User-agent: *
+Disallow: /crawler/yandexbot-identity-suffix-word/wildcard

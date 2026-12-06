@@ -1,0 +1,20 @@
+User-agent: Yandex
+Disallow: /y5/sentinel-before
+
+User-agent: Yandex
+Crawl-delay: 5
+User-agent: Other
+Disallow: /y5/cd
+
+User-agent: Yandex
+# note
+User-agent: Other
+Disallow: /y5/comment
+
+User-agent: Yandex
+
+User-agent: Other
+Disallow: /y5/blank
+
+User-agent: Yandex
+Disallow: /y5/sentinel-after

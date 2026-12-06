@@ -4,7 +4,7 @@
 # Explicit, high-signal assertions that adding and activating the Bing backend
 # left Google and Yandex byte- and behavior-UNCHANGED: their vendored trees
 # still match their frozen manifests, their matcher revisions and identities are
-# unchanged, only the NEW v2 accessor reports the v2 contract id, the 140-case
+# unchanged, only the NEW v2 accessor reports the v2 contract id, the 442-case
 # Yandex corpus still verifies clean, and a
 # Google/Yandex request neither loads nor invokes the Bing adapter.
 #
@@ -97,7 +97,7 @@ test_that("NR-V2 only the new v2 accessor reports the v2 contract", {
 })
 
 # ---------------------------------------------------------------------------
-# YANDEX CORPUS -- the 140-case Yandex projection is untouched by BI6.
+# YANDEX CORPUS -- the 442-case Yandex projection is untouched by BI6.
 # ---------------------------------------------------------------------------
 
 test_that("NR-CORPUS the Yandex corpus still verifies clean and complete", {
@@ -105,8 +105,8 @@ test_that("NR-CORPUS the Yandex corpus still verifies clean and complete", {
   nr_skip_if_no_sha256()
   res <- verify_yandex_corpus()
   expect_true(res$ok)
-  expect_equal(res$n_records, 140L)
-  expect_equal(res$n_bodies, 26L)
+  expect_equal(res$n_records, 442L)
+  expect_equal(res$n_bodies, 90L)
 })
 
 # ---------------------------------------------------------------------------

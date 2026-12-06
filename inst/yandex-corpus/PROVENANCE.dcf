@@ -1,28 +1,28 @@
 Manifest: robotstxtr projection of the accepted Yandex conformance corpus
 ManifestFormat: 1
 Unit: ROBO-novczgii (YI6a)
-ContractFile: design/robotstxtyandex-integration-v1-spec.md
+ContractFile: design/robotstxtyandex-integration-v2-spec.md
 Offline: true; byte-pinned; consumed with no sibling checkout or network at build, test, or install time.
 Frozen: true
-PayloadCommit: fdd60a7c3bc6825f3b3752562dc0d6ad9387a27e
-ProfileId: yandex-0.1.0
-AcceptedCorpusRevision: 337b9f3b886a92d6dc08c2fce84228d0cd6b801a
-ProfileSourceRevision: 337b9f3b886a92d6dc08c2fce84228d0cd6b801a
-EvidenceSnapshot: 9d69d361db81e7d236562dc056b41865da33d467d06f316e2c9a20988e007c96
-MatcherRevision: robotstxtyandex/0.2.0+payload.fdd60a7c3bc6825f3b3752562dc0d6ad9387a27e;profile=yandex-0.1.0;corpus=337b9f3b886a92d6dc08c2fce84228d0cd6b801a;evidence=9d69d361db81e7d236562dc056b41865da33d467d06f316e2c9a20988e007c96;profile-source=337b9f3b886a92d6dc08c2fce84228d0cd6b801a
+PayloadCommit: 607912afb59ce1c3f87f615d27bdefac2abeb203
+ProfileId: yandex-0.2.0
+AcceptedCorpusRevision: c6c942c1d82df592b0840afe047069bd0e47c646
+ProfileSourceRevision: c6c942c1d82df592b0840afe047069bd0e47c646
+EvidenceSnapshot: 049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3
+MatcherRevision: robotstxtyandex/0.3.0+payload.607912afb59ce1c3f87f615d27bdefac2abeb203;profile=yandex-0.2.0;corpus=c6c942c1d82df592b0840afe047069bd0e47c646;evidence=049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3;profile-source=c6c942c1d82df592b0840afe047069bd0e47c646
 SourceProject: robotstxtyandex (independent, unofficial standalone compatibility project; not affiliated with or endorsed by Yandex)
 MatcherAvailability: capability_unavailable (this unit adds test data and an offline validator only; it registers no matcher and changes no availability or schema revision).
-CaseCount: 140
-DistinctBodyCount: 26
-CrawlerBreakdown: Yandex=119, YandexAdditionalBot=21
-DecisionBreakdown: allow=74, disallow=66
-SourceBreakdown: default_allow=48, effective_empty_disallow=7, rule_allow=19, rule_disallow=66
+CaseCount: 442
+DistinctBodyCount: 90
+CrawlerBreakdown: Yandex=391, YandexAdditionalBot=51
+DecisionBreakdown: allow=269, disallow=173
+SourceBreakdown: default_allow=235, effective_empty_disallow=15, rule_allow=19, rule_disallow=173
 Generator: dev/gen-yandex-corpus.R
 VerifyCommandOffline: Rscript -e 'stopifnot(robotstxtr:::verify_yandex_corpus()$ok)'
 
 File: cases.json
-Sha256: 39c06deca1a107e204ac32c58e0fe4d0e8559643056e30033f06ab6f50858898
-Bytes: 97202
+Sha256: eea374e2259cf56064fdb74a0537734197b235112a190283730f172acc6633f6
+Bytes: 312330
 Category: cases
 
 File: bodies/ydx-01-ua-specificity.txt
@@ -75,6 +75,21 @@ Sha256: 1371936cce199b57df61a88e6b64304d830e8e8989a108dd25c5ce416ecd2a67
 Bytes: 127
 Category: body
 
+File: bodies/ydx-18-percent-equivalence.txt
+Sha256: 7908b207ce3fef0418ad33917a08d1aebd907fcb0c7e4ec0f515c2386fd6644c
+Bytes: 338
+Category: body
+
+File: bodies/ydx-20-literal-unicode-rules.txt
+Sha256: 114014515ebc38262e194cefcef47619c3cb2467128bd07956e37a414468a843
+Bytes: 182
+Category: body
+
+File: bodies/ydx-21-escaped-unicode-rules.txt
+Sha256: 5a4d2f3fa0c1b3257d8ec1bd4ccd9bfa57d1ba52654adc90f6f6af13eb9383f9
+Bytes: 202
+Category: body
+
 File: bodies/ydx-crawler-agent-case.txt
 Sha256: 900b2575b4cab4af924dc859330419cf82c7a62149a871668823c1252add3a8f
 Bytes: 166
@@ -88,6 +103,211 @@ Category: body
 File: bodies/ydx-crawler-stacked-agent.txt
 Sha256: 194db3ab22900ab5d9b4dfff749cb24d4c3c07ef9893b5f718547329a1c189c7
 Bytes: 219
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-additional-exact.txt
+Sha256: efeb1abb76fa091473a60658f6faabca676055c097a356c64c512c48ecd633bf
+Bytes: 158
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-additional-prefix-b.txt
+Sha256: d4dd46c127cac80614d1a5d3a3f907a35bd757d5bb2d5da9db25309d6f1c010d
+Bytes: 162
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-additional-prefix.txt
+Sha256: 51da734f14b917555542d0de737c39467a9c0b2db0e59e6da3d0271baafb20ab
+Bytes: 157
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-additional-version-1.txt
+Sha256: f43e30017181d77d2fde4d2d168a3a12474488029f6c2ee63d84d7fbe9673c80
+Bytes: 170
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-additional-version-3.txt
+Sha256: 814e32427a8d1870125602200888f3c63f7d893125a49563e283913c9d9c2f6c
+Bytes: 170
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-empty-group-reversed.txt
+Sha256: 727c08d6beae644e2cb39ebed028deda8027d8517ea41c1e1594fe25c8719ede
+Bytes: 275
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-empty-group.txt
+Sha256: 14450afcfde2821e8425688bcd18a414b4b488d7baf3869b0f2498553b403ff0
+Bytes: 248
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-exact.txt
+Sha256: 94d7f01ec0a4864da4131c12e7c314f3f740475c518c76c5a89ee903173acfa9
+Bytes: 126
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-full-user-agent.txt
+Sha256: 41200d7197abb0c412d12ea264a6de8c2284a75b9a59f88568e04752b561f063
+Bytes: 201
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-identity-extended.txt
+Sha256: c617599108022b50186eca15043b0a084f053e934cba40833c1b1f4730436824
+Bytes: 155
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-identity-suffix-word.txt
+Sha256: 895f2febccce0a6c42ea069dfda64caca77e6c1d01b2174e827d4e5b939e5068
+Bytes: 166
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-identity.txt
+Sha256: 6cd265369146ac5e76c7e7ffb7d2df5e7517b6490e1b229df626faee81e2767a
+Bytes: 136
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-longest-b-then-bot.txt
+Sha256: d581042c89b0b9cb4cc15e8c3a8975c23bcf8aed3204251b75582ef5800b71e4
+Bytes: 229
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-longest-b-then-yandex.txt
+Sha256: 852d8ffa82a45074f530327f8e096cd894c99eca5e47f6e05697cbc0832298b7
+Bytes: 232
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-longest-bot-then-b.txt
+Sha256: ddbc3759d9eddbdcc25587a7f2ef51679945772f3db7c937afc86e98e2836347
+Bytes: 229
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-longest-bot-then-identity.txt
+Sha256: 15c17d9b7dead4c8e23ff67b9be84dd42637ae147997ddd576c13253f56324ef
+Bytes: 257
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-longest-identity-then-bot.txt
+Sha256: ee598155cd2511a3caefc6244da4349d0b2be331902bb44d96cb096c7a3a4092
+Bytes: 257
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-longest-yandex-then-b.txt
+Sha256: f621ecfcd92324b2e44142a621061ebdfec7e630ee3f4d52f10f7bb86db08f48
+Bytes: 232
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-lowercase.txt
+Sha256: efec309974635683c6c9b8260d4ebced18d34b90cdbe81341248f26ba32d7845
+Bytes: 134
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-merge.txt
+Sha256: 286ce635e940dbf777feedca6c3d3259282ecee3eabf7b477ebf7455c7621f77
+Bytes: 202
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-other-robot.txt
+Sha256: 15214a65fae4f4e3e62d732052b9927478ebd5c572627b94bc72d7bce61f407e
+Bytes: 141
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-over-yandex-reversed.txt
+Sha256: 761345242f47fe871bfca50f8a014a3383862e728dc02e58e7aeb8e57e31229b
+Bytes: 233
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-over-yandex.txt
+Sha256: 35e81d374b90de9e806b72f0a4ba882d42f1ccb9e9a0ab017e6d45aec7979fe5
+Bytes: 206
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-prefix-b.txt
+Sha256: 77898f2042efa3692169bc62278f419b5a6521377f7c18737d84c349aa99f8f5
+Bytes: 130
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-prefix-bo.txt
+Sha256: 34e17ca3522aa372ed1ce13f72fcde3bda50faf6cfa6ec25846af6e16ad59e3e
+Bytes: 133
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-prefixed.txt
+Sha256: 8d8caa16131d7c5af32360f05e06ae735bc28f8d72fc0be102106f5914da20d3
+Bytes: 137
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-short-3.txt
+Sha256: 3bd4efb7be50ec2af3e498eb85624450b3177d86ab29b5855a1323d7596ea342
+Bytes: 124
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-short-5.txt
+Sha256: ad8a038ef514ca0b164810576ea36f138277cc27754fe4f0f1156e68bd837b01
+Bytes: 126
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-slash.txt
+Sha256: 2d235ac4749b5d3e5ae611b608c06245d07cc94be1ff297083790a1467a396f0
+Bytes: 127
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-space-version.txt
+Sha256: 4e26065b962e850130f7bfed12b823f685700c2079db24b591952034f4429586
+Bytes: 146
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-space-word.txt
+Sha256: b240d9e55f27bb28de3b214cec5cf01c200a36139937220f330a1e3ef1aeda65
+Bytes: 142
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-split-token.txt
+Sha256: 874e114d87ecca6ec3c3b3685f719df6fcfd5ca8691f88f4c2ceea84d4f38a92
+Bytes: 139
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-star.txt
+Sha256: f661fe66aab3ff9d928faf9b3d2434e1083ec9d5582b73ee0cc238158b0c4126
+Bytes: 125
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-suffixed.txt
+Sha256: 41ea44d49ee6bd07bef24e21c6d553b897d0d3a7716ac7a0f4c4ce00bb610ed1
+Bytes: 137
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-uppercase.txt
+Sha256: 37c7415355b3799c51c3cdfd8118cc4ab610a6404032328324837690c1cdf12a
+Bytes: 134
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-version-4.txt
+Sha256: 01e633df1258d7b8e5b0d0c23ac4fe749825f8d1bff6f32797f720747a85a5e0
+Bytes: 138
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-version-major.txt
+Sha256: 6aafc411a42eefaae2a40d64a7ac66543e11b17b519d788bd98731d0abd09119
+Bytes: 144
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-version-x.txt
+Sha256: c78c43aaa8da2162769c4c9195e4ab6be81ea6d691f2cfc6343a72371daed92c
+Bytes: 136
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-yandex-slash.txt
+Sha256: cf3640e5faea89af6d09021e18e97708d38c97fc1b1e9504c61e96b32a936972
+Bytes: 138
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-yandex-star.txt
+Sha256: d6cede151bae329549c41b29693b422a86ccc384e5ab8f3e05d8c6c0db4fed8c
+Bytes: 136
+Category: body
+
+File: bodies/ydx-crawler-yandexbot-yandex-version.txt
+Sha256: 8475b1811fa7712c6fdbe3d7441faaaa85068f08731fb0c9c5a541ca1655e5d5
+Bytes: 145
 Category: body
 
 File: bodies/ydx-parser-blank-after-agent.txt
@@ -130,6 +350,16 @@ Sha256: bbb48bc426e258afac3d69a94178b44850aca0dd1941698db636447cab6ad4d9
 Bytes: 226
 Category: body
 
+File: bodies/ydx-parser-precolon-space.txt
+Sha256: dea8f86d3cb020800f82e2dd5d3f4dc9ec587f78fb3bf9d80379db0798a6bb38
+Bytes: 232
+Category: body
+
+File: bodies/ydx-parser-precolon-tab.txt
+Sha256: 8f0fcd4fcf057f6ab1d2a5457735b56abab389d40776c6087b5243ca1cc505e4
+Bytes: 223
+Category: body
+
 File: bodies/ydx-parser-typo-disalow.txt
 Sha256: 35812ac701d3a9ecc49781f9c064c4a375af46121490b6bcd0027497e788e9ba
 Bytes: 221
@@ -150,7 +380,97 @@ Sha256: 534369f6847376f7ff4ba0b6d415c78f94fa0dc8dcb5a20209e0d2ae15768a08
 Bytes: 261
 Category: body
 
+File: bodies/ydx-served-rl64-bom-control.txt
+Sha256: 8657c02bc0d3eec213edafe74db8def15e248a5c810cfd0203f1c66d3d4e0270
+Bytes: 111
+Category: body
+
+File: bodies/ydx-served-rl64-bom.bin
+Sha256: 81bd88003ba92e8152472d70850cf22f2d9ae3827c60a4b574f2a6b7429e915c
+Bytes: 114
+Category: body
+
+File: bodies/ydx-served-rl66-cr-cr-lf-control.txt
+Sha256: 082415801d0abeb4f3039abf45a7cee6820b21f23d2ef4de778baaa6aba12030
+Bytes: 111
+Category: body
+
+File: bodies/ydx-served-rl66-cr-cr-lf.bin
+Sha256: a0c9f79fb7357e9077cdbae1f1ad3ad4a9f37fc2f7133e897de87535dfa57136
+Bytes: 115
+Category: body
+
+File: bodies/ydx-served-rl68-lone-cr-control.txt
+Sha256: 794c209b1f530ca57d6a9abc4d98d8a8758be3e1610b5e413b78ca80e2de2b08
+Bytes: 110
+Category: body
+
+File: bodies/ydx-served-rl68-lone-cr.bin
+Sha256: 46cfe505aea0a0d2f5c9673d418b91fdbec1e54ed432b05a04dfd435f2f80b1d
+Bytes: 111
+Category: body
+
+File: bodies/ydx-sgb-baseline-none.txt
+Sha256: 112aa062e8092f7eb6e7f764e145a0f9024e9bc7ac5f292fbedf7bcbfb405bc6
+Bytes: 60
+Category: body
+
+File: bodies/ydx-sgb-blank.txt
+Sha256: 351bc3da3b3ffcc387ceac9e2030ce390588321e631ec2a13023e5de0ae8aeba
+Bytes: 61
+Category: body
+
+File: bodies/ydx-sgb-comment.txt
+Sha256: 523db16dc4a063bb20152836f9247b68b935ac635773503b32f561f7ec345446
+Bytes: 67
+Category: body
+
+File: bodies/ydx-sgb-crawl-delay-valid.txt
+Sha256: 8ff25d3c68e247e636011f4367f0957b797df8ada276d1dcfebff1a000047b3e
+Bytes: 75
+Category: body
+
 File: bodies/ydx-wildcard-specificity-matrix-v1.txt
 Sha256: 9a6b2eb5056fd0fc8636cccec6e4292a5dc8a60a4bbfd930a97fc32c3b48545a
 Bytes: 316
+Category: body
+
+File: bodies/ydx-y3-precolon-space.txt
+Sha256: 99ec59eae160210bb9d5b6beac0da7c920fe84a7127ceeac9c2cf3bf863530ec
+Bytes: 174
+Category: body
+
+File: bodies/ydx-y3-precolon-tab.txt
+Sha256: 9b9702b9f405d228cdf0c30e1d8db1e140072e5e73901d2da1407c342816bcc8
+Bytes: 166
+Category: body
+
+File: bodies/ydx-y4-escaped-rule-control.txt
+Sha256: 6dcac83e51d5a7b0a75e7ccf1699d23113bfbfcec8f00a9596120a888f3efb20
+Bytes: 187
+Category: body
+
+File: bodies/ydx-y4-raw-non-ascii-rules.txt
+Sha256: 92ccb824212255f0984790e8397b3889844061f949956bada61bd58dfdd5a847
+Bytes: 155
+Category: body
+
+File: bodies/ydx-y5-stack-ended-by-non-agent-line.txt
+Sha256: 8ccea914c0341361f216f1ea4339658d64b9e0803dce3170185188fee6cc1141
+Bytes: 294
+Category: body
+
+File: bodies/ydx-y7-lowercase-escape-rule.txt
+Sha256: 0e62c8af45d76320aec7119e2e813786443e5a1a74176d0614692ebf04fac844
+Bytes: 39
+Category: body
+
+File: bodies/ydx-y7-uppercase-escape-rule-control.txt
+Sha256: 096d10affbe03f52a64cb114b1f842b4bb32f7ece2ca481002f2d5d1dd6b08fe
+Bytes: 39
+Category: body
+
+File: bodies/ydx-y8-empty-user-agent.txt
+Sha256: daf2628e55714e28a27122ab245a867a0ad407d16e40f52ba2ef4f88a2568dc3
+Bytes: 147
 Category: body

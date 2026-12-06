@@ -1,0 +1,4 @@
+User-agent: Yandex
+# note
+User-agent: HelperBot
+Disallow: /ck-page

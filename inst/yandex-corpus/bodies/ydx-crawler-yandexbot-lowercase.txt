@@ -1,0 +1,5 @@
+User-agent: yandexbot
+Disallow: /crawler/yandexbot-lowercase/candidate
+
+User-agent: *
+Disallow: /crawler/yandexbot-lowercase/wildcard

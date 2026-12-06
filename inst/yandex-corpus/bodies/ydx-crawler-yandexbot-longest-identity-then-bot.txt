@@ -1,0 +1,8 @@
+User-agent: YandexBot/3.0
+Disallow: /crawler/yandexbot-longest-identity-then-bot/identity
+
+User-agent: YandexBot
+Disallow: /crawler/yandexbot-longest-identity-then-bot/yandexbot
+
+User-agent: *
+Disallow: /crawler/yandexbot-longest-identity-then-bot/wildcard

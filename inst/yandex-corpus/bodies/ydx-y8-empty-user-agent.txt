@@ -1,0 +1,9 @@
+User-agent: Yandex
+Disallow: /y8-sentinel-before/
+
+User-agent: Yandex
+User-agent:
+Disallow: /y8/
+
+User-agent: Yandex
+Disallow: /y8-sentinel-after/

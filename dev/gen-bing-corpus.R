@@ -3,8 +3,8 @@
 #
 # Introduced by ROBO-onwulhga (BI6). Produces the shipped artifacts from a
 # read-only, byte-pinned view of a sibling robotstxtbing checkout:
-#   inst/bing-corpus/bodies/<body_ref>.txt   (95 body files, byte-for-byte)
-#   inst/bing-corpus/cases.json              (191 records, canonical JSON)
+#   inst/bing-corpus/bodies/<body_ref>.txt   (121 body files, byte-for-byte)
+#   inst/bing-corpus/cases.json              (243 records, canonical JSON)
 #   inst/bing-corpus/PROVENANCE.dcf          (pins + counts + SHA manifest)
 #
 # This script lives under dev/ (which is .Rbuildignore'd) and never ships. It
@@ -29,28 +29,31 @@
 # ---- Pins (verbatim from inst/vendor/robotstxtbing/MANIFEST.dcf) ------------
 BING_CORPUS_PINS <- list(
   sibling_default = "/Users/bartturczynski/Projects/robotstxt-cpp-bing",
-  payload_commit = "1f2431b9d47ba25dec313eec5a396e795f00b5b8",
-  payload_tag_object = "c82855d0756c748cc4770246a19282323cdfa331",
-  library_version = "0.1.0",
+  payload_commit = "dd5063b0093c5c800ceff69c7ad04a60b84a7132",
+  payload_tag_object = "22ba1b6fd1e6ba279b4866050c1114c9ad994bd1",
+  library_version = "0.2.0",
   sibling_contract_id = "robotstxtbing-v2",
-  contract_revision = "0.1.0",
-  parser_revision = "0.1.0",
-  bingbot_profile_revision = "bingbot-2026-07-23.1",
-  adidxbot_profile_revision = "adidxbot-2026-07-23.1",
-  spec_revision = "2026-07-23.1",
-  evidence_cutoff = "2026-07-23",
-  release_manifest_file = "releases/robotstxtbing-0.1.0.manifest",
+  contract_revision = "0.2.0",
+  parser_revision = "0.2.0",
+  bingbot_profile_revision = "bingbot-2026-12-05.1",
+  adidxbot_profile_revision = "adidxbot-2026-12-05.1",
+  spec_revision = "2026-12-05.1",
+  evidence_cutoff = "2026-11-26",
+  release_manifest_file = "releases/robotstxtbing-0.2.0.manifest",
   release_manifest_sha256 =
-    "5e79ee5dcb1a22b73b5fa0f86766be529cf111fd5530d07b53fe1d6b7050a858",
+    "8a53e87d8b9ad6944102e91954c75fb8e65103bd2ac46f4de883875d2a82ec02",
+  # Frozen shape the release manifest declares.
+  expectation_set_count = 18L,
+  accepted_counts = c(all = 83L, bingbot = 45L, adidxbot = 38L),
   matcher_revision = paste0(
-    "robotstxtbing/0.1.0",
-    "+payload.c82855d0756c748cc4770246a19282323cdfa331",
-    ";contract=robotstxtbing-v2;contract-rev=0.1.0;parser=0.1.0",
-    ";bingbot=bingbot-2026-07-23.1;adidxbot=adidxbot-2026-07-23.1",
+    "robotstxtbing/0.2.0",
+    "+payload.22ba1b6fd1e6ba279b4866050c1114c9ad994bd1",
+    ";contract=robotstxtbing-v2;contract-rev=0.2.0;parser=0.2.0",
+    ";bingbot=bingbot-2026-12-05.1;adidxbot=adidxbot-2026-12-05.1",
     ";manifest=",
-    "5e79ee5dcb1a22b73b5fa0f86766be529cf111fd5530d07b53fe1d6b7050a858"
+    "8a53e87d8b9ad6944102e91954c75fb8e65103bd2ac46f4de883875d2a82ec02"
   ),
-  contract_file = "design/robotstxtbing-integration-v2-spec.md",
+  contract_file = "design/robotstxtbing-integration-v3-spec.md",
   facade_host = "https://example.test"
 )
 
@@ -182,16 +185,17 @@ read_release_manifest <- function(sibling, rev) {
     sub(paste0("^", key, "="), "", m)
   }
   sets <- kv("expectation_set")
-  if (length(sets) != 14L) {
-    stop(sprintf("Expected 14 expectation_set entries, found %d.",
-                 length(sets)))
+  if (length(sets) != p$expectation_set_count) {
+    stop(sprintf("Expected %d expectation_set entries, found %d.",
+                 p$expectation_set_count, length(sets)))
   }
   # Verify the frozen accepted-expectation counts the manifest declares.
   exp_count <- as.integer(kv("accepted_expectation_count"))
   bing_count <- as.integer(kv("accepted_expectation_bingbot_count"))
   adidx_count <- as.integer(kv("accepted_expectation_adidxbot_count"))
-  stopifnot(identical(exp_count, 57L), identical(bing_count, 29L),
-            identical(adidx_count, 28L))
+  stopifnot(identical(exp_count, p$accepted_counts[["all"]]),
+            identical(bing_count, p$accepted_counts[["bingbot"]]),
+            identical(adidx_count, p$accepted_counts[["adidxbot"]]))
   list(sets = sets, exp_count = exp_count,
        bingbot = bing_count, adidxbot = adidx_count)
 }
@@ -422,7 +426,7 @@ generate_bing_corpus <- function(sibling = BING_CORPUS_PINS$sibling_default,
   require_sibling(sibling, rev)
   manifest <- read_release_manifest(sibling, rev)
 
-  # 1. Assemble every accepted observation-level case across the 14 sets.
+  # 1. Assemble every accepted observation-level case across the release manifest's expectation sets.
   raw_cases <- list()
   for (set_path in manifest$sets) {
     raw_cases <- c(raw_cases, assemble_unit_cases(sibling, rev, set_path))

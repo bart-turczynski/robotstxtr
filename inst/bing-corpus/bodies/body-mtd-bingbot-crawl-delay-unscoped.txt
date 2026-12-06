@@ -1,0 +1,3 @@
+Crawl-delay: 5
+User-agent: bingbot
+Disallow: /cu-page

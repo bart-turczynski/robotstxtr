@@ -1,0 +1,8 @@
+User-agent: YandexBot
+Disallow: /crawler/yandexbot-over-yandex/yandexbot
+
+User-agent: Yandex
+Disallow: /crawler/yandexbot-over-yandex/yandex
+
+User-agent: *
+Disallow: /crawler/yandexbot-over-yandex/wildcard

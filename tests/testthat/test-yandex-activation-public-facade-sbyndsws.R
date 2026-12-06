@@ -1,5 +1,5 @@
 # Public-facade conformance for the activated Yandex backend (ROBO-sbyndsws,
-# YI5). Drives ALL 140 accepted Yandex conformance cases (YI6a corpus,
+# YI5). Drives ALL 442 accepted Yandex conformance cases (YI6a corpus,
 # inst/yandex-corpus/) end-to-end through the PUBLIC facade
 # robots_evaluate_text_v1(matcher_backend = "yandex", robots_policy_ruleset =
 # "yandex"), asserting the published decision/reason/rule metadata and the new
@@ -8,7 +8,7 @@
 # Google+Yandex multi-row call keeps every row's decision correct with Google
 # unaffected.
 #
-# The facade takes a character robots_txt; the corpus bodies are raw. All 26
+# The facade takes a character robots_txt; the corpus bodies are raw. All 90
 # corpus bodies are NUL-free and valid UTF-8, so each round-trips byte-for-byte
 # when passed as a "bytes"-marked character scalar (text_body_bytes_v1 then
 # reproduces the exact bytes). The oracle is ported from the sibling adapter
@@ -50,12 +50,12 @@ sb_body_arg <- function(body) {
 sb_url <- function(rec) paste0("https://example.test", rec$request_target)
 
 # ---------------------------------------------------------------------------
-# 140-case public-facade conformance. One data-driven loop accumulates a
+# 442-case public-facade conformance. One data-driven loop accumulates a
 # structured mismatch per case and asserts none, so a single failing case names
-# itself (via its stable case_id) without dumping all 140.
+# itself (via its stable case_id) without dumping all 442.
 # ---------------------------------------------------------------------------
 
-test_that("all 140 accepted expectations match the public facade output", {
+test_that("all 442 accepted expectations match the public facade output", {
   acc <- new.env(parent = emptyenv())
   acc$mismatches <- character(0)
   note <- function(cid, field, expected, actual) {
