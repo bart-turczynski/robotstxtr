@@ -325,12 +325,22 @@ test_that("shipped manifest is well-formed and self-describing", {
 
   parsed <- read_yandex_vendor_manifest(manifest)
   expect_equal(parsed$vendor_root, "src/vendor/robotstxtyandex")
-  expect_equal(nrow(parsed$files), 21L)
+  expect_equal(nrow(parsed$files), 22L)
   expect_true(all(nchar(parsed$files$sha256) == 64L))
   expect_equal(
     parsed$header[["PayloadCommit"]],
-    "fdd60a7c3bc6825f3b3752562dc0d6ad9387a27e"
+    "607912afb59ce1c3f87f615d27bdefac2abeb203"
   )
-  expect_equal(parsed$header[["ProfileId"]], "yandex-0.1.0")
-  expect_equal(parsed$header[["LibraryVersion"]], "0.2.0")
+  expect_equal(
+    parsed$header[["PayloadTagObject"]],
+    "07b18756da4d892139043f8064ad69a38d4c9c27"
+  )
+  expect_equal(parsed$header[["ProfileId"]], "yandex-0.2.0")
+  expect_equal(parsed$header[["LibraryVersion"]], "0.3.0")
+  expect_equal(parsed$header[["ContractId"]], "robotstxtr.yandex-backend/v2")
+  expect_equal(
+    parsed$header[["ContractFile"]],
+    "design/robotstxtyandex-integration-v2-spec.md"
+  )
+  expect_equal(parsed$header[["AcceptedExpectationCount"]], "442")
 })

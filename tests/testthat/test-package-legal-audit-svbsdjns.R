@@ -110,7 +110,7 @@ test_that("LEGAL-YANDEX MIT manifest + provenance are installed", {
   # The manifest records the MIT license and the pinned payload identity.
   expect_true(grepl("License: MIT", manifest, fixed = TRUE))
   expect_true(grepl(
-    "PayloadCommit: fdd60a7c3bc6825f3b3752562dc0d6ad9387a27e",
+    "PayloadCommit: 607912afb59ce1c3f87f615d27bdefac2abeb203",
     manifest,
     fixed = TRUE
   ))
@@ -159,7 +159,7 @@ test_that("LEGAL-BING Apache-2.0 manifest + provenance are installed", {
   expect_true(grepl("License: Apache-2.0", manifest, fixed = TRUE))
   expect_true(grepl("LicenseDisposition: Apache-2.0", manifest, fixed = TRUE))
   expect_true(grepl(
-    "PayloadCommit: 1f2431b9d47ba25dec313eec5a396e795f00b5b8",
+    "PayloadCommit: dd5063b0093c5c800ceff69c7ad04a60b84a7132",
     manifest,
     fixed = TRUE
   ))

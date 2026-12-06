@@ -1678,7 +1678,7 @@ engine_backend_capability_v1 <- function() {
       matcher_semantics = "yandex",
       note = paste0(
         "Yandex backend is bounded to its supported Yandex vendor profiles ",
-        "only (profile yandex-0.1.0); it never generalizes to arbitrary ",
+        "only (profile yandex-0.2.0); it never generalizes to arbitrary ",
         "tokens and is not backed by Google matching."
       ),
       product_token_role = "matcher_profile_selector",
@@ -2841,21 +2841,22 @@ match_google_batch_v1 <- function(bodies, urls, product_tokens,
 # below byte-equals that manifest's MatcherRevision field.
 yandex_matcher_identity_v1 <- function() {
   list(
-    library_version = "0.2.0",
-    payload_commit = "fdd60a7c3bc6825f3b3752562dc0d6ad9387a27e",
-    profile_id = "yandex-0.1.0",
-    accepted_corpus_revision = "337b9f3b886a92d6dc08c2fce84228d0cd6b801a",
+    library_version = "0.3.0",
+    payload_commit = "607912afb59ce1c3f87f615d27bdefac2abeb203",
+    profile_id = "yandex-0.2.0",
+    accepted_corpus_revision = "c6c942c1d82df592b0840afe047069bd0e47c646",
     evidence_snapshot = paste0(
-      "9d69d361db81e7d236562dc056b41865",
-      "da33d467d06f316e2c9a20988e007c96"
+      "049f43f283e3f8bd9d339cfcdc4df7da",
+      "98d21e7be39a86e153073b610abff4b3"
     ),
-    profile_source_revision = "337b9f3b886a92d6dc08c2fce84228d0cd6b801a"
+    profile_source_revision = "c6c942c1d82df592b0840afe047069bd0e47c646"
   )
 }
 
 # Compose the frozen Yandex identity into the serialized MatcherRevision string.
-# The format is fixed by design/robotstxtyandex-integration-v1-spec.md and MUST
-# byte-equal inst/vendor/robotstxtyandex/MANIFEST.dcf's MatcherRevision field.
+# The format is fixed by design/robotstxtyandex-integration-v1-spec.md (kept by
+# design/robotstxtyandex-integration-v2-spec.md) and MUST byte-equal
+# inst/vendor/robotstxtyandex/MANIFEST.dcf's MatcherRevision field.
 yandex_matcher_revision_v1 <- function() {
   id <- yandex_matcher_identity_v1()
   paste0(
@@ -2868,36 +2869,36 @@ yandex_matcher_revision_v1 <- function() {
   )
 }
 
-# The frozen identity of the vendored robotstxtbing 0.1.0 payload (BI-V2-PIN /
-# BI-V2-IDENTITY). These eight fields single-source the Bing matcher revision
-# and the separately inspectable identity metadata published on the v2 contract
-# accessor. They MUST byte-equal the corresponding
-# inst/vendor/robotstxtbing/MANIFEST.dcf fields; the seven contract_info()
-# fields reconcile against the compiled ground truth
+# The frozen identity of the vendored robotstxtbing 0.2.0 payload (BI-V2-PIN /
+# BI-V2-IDENTITY, re-pinned by design/robotstxtbing-integration-v3-spec.md).
+# These eight fields single-source the Bing matcher revision and the separately
+# inspectable identity metadata published on the contract accessor. They MUST
+# byte-equal the corresponding inst/vendor/robotstxtbing/MANIFEST.dcf fields;
+# the seven contract_info() fields reconcile against the compiled ground truth
 # bing_native_contract_info(), and the composed MatcherRevision below
 # byte-equals the manifest's MatcherRevision. `payload_commit` is the
-# owner-approved pin: the annotated tag object for tag 0.1.0 (the value the
+# owner-approved pin: the annotated tag object for tag 0.2.0 (the value the
 # manifest's MatcherRevision embeds), not its target commit.
 bing_matcher_identity_v1 <- function() {
   list(
-    library_version = "0.1.0",
-    payload_commit = "c82855d0756c748cc4770246a19282323cdfa331",
+    library_version = "0.2.0",
+    payload_commit = "22ba1b6fd1e6ba279b4866050c1114c9ad994bd1",
     contract_id = "robotstxtbing-v2",
-    contract_revision = "0.1.0",
-    parser_revision = "0.1.0",
-    bingbot_profile_revision = "bingbot-2026-07-23.1",
-    adidxbot_profile_revision = "adidxbot-2026-07-23.1",
+    contract_revision = "0.2.0",
+    parser_revision = "0.2.0",
+    bingbot_profile_revision = "bingbot-2026-12-05.1",
+    adidxbot_profile_revision = "adidxbot-2026-12-05.1",
     release_manifest_sha256 = paste0(
-      "5e79ee5dcb1a22b73b5fa0f86766be529",
-      "cf111fd5530d07b53fe1d6b7050a858"
+      "8a53e87d8b9ad6944102e91954c75fb8",
+      "e65103bd2ac46f4de883875d2a82ec02"
     )
   )
 }
 
 # Compose the frozen Bing identity into the serialized MatcherRevision string.
-# The format is fixed by design/robotstxtbing-integration-v2-spec.md SS14 and
-# MUST byte-equal the MatcherRevision field in
-# inst/vendor/robotstxtbing/MANIFEST.dcf.
+# The format is fixed by design/robotstxtbing-integration-v2-spec.md SS14 (kept
+# by design/robotstxtbing-integration-v3-spec.md) and MUST byte-equal the
+# MatcherRevision field in inst/vendor/robotstxtbing/MANIFEST.dcf.
 bing_matcher_revision_v1 <- function() {
   id <- bing_matcher_identity_v1()
   paste0(

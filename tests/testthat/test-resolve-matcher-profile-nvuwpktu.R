@@ -26,7 +26,7 @@ test_that("RP1 an accepted selector resolves to its published profile row", {
   expect_identical(res$profile_id, "yandex")
   expect_identical(res$accepted_token, "Yandex")
   expect_identical(res$group_selection, "exact_else_wildcard")
-  expect_identical(res$profile_revision, "yandex-0.1.0")
+  expect_identical(res$profile_revision, "yandex-0.2.0")
 })
 
 test_that("RP2 resolution reports selection behavior, not just acceptance", {

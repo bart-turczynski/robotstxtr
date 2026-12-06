@@ -34,12 +34,12 @@ test_that("the composed Bing revision equals the frozen manifest form", {
   expect_identical(
     robotstxtr:::bing_matcher_revision_v1(),
     paste0(
-      "robotstxtbing/0.1.0+payload.",
-      "c82855d0756c748cc4770246a19282323cdfa331",
-      ";contract=robotstxtbing-v2;contract-rev=0.1.0;parser=0.1.0",
-      ";bingbot=bingbot-2026-07-23.1;adidxbot=adidxbot-2026-07-23.1",
+      "robotstxtbing/0.2.0+payload.",
+      "22ba1b6fd1e6ba279b4866050c1114c9ad994bd1",
+      ";contract=robotstxtbing-v2;contract-rev=0.2.0;parser=0.2.0",
+      ";bingbot=bingbot-2026-12-05.1;adidxbot=adidxbot-2026-12-05.1",
       ";manifest=",
-      "5e79ee5dcb1a22b73b5fa0f86766be529cf111fd5530d07b53fe1d6b7050a858"
+      "8a53e87d8b9ad6944102e91954c75fb8e65103bd2ac46f4de883875d2a82ec02"
     )
   )
 })

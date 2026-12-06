@@ -62,15 +62,15 @@ hi_identity_consistent <- function(manifest_path, provenance_path) {
 }
 
 # The exact frozen identity constants, composed so no line exceeds 80 chars.
-hi_payload_commit <- "fdd60a7c3bc6825f3b3752562dc0d6ad9387a27e"
-hi_library_version <- "0.2.0"
-hi_profile_id <- "yandex-0.1.0"
-hi_corpus_rev <- "337b9f3b886a92d6dc08c2fce84228d0cd6b801a"
-hi_profile_source_rev <- "337b9f3b886a92d6dc08c2fce84228d0cd6b801a"
+hi_payload_commit <- "607912afb59ce1c3f87f615d27bdefac2abeb203"
+hi_library_version <- "0.3.0"
+hi_profile_id <- "yandex-0.2.0"
+hi_corpus_rev <- "c6c942c1d82df592b0840afe047069bd0e47c646"
+hi_profile_source_rev <- "c6c942c1d82df592b0840afe047069bd0e47c646"
 hi_evidence <-
-  "9d69d361db81e7d236562dc056b41865da33d467d06f316e2c9a20988e007c96"
+  "049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3"
 hi_archive_sha <-
-  "366dd57e2319f572624bdddffc6ccc1e51f6358d1a011453aebb4541de24bd90"
+  "af521c7ad9b44404376b1da33dbdf8b6a384a3f975a83c7f8165158692da64b5"
 
 # Compose the expected MatcherRevision from its parts. Doubling as the
 # composition oracle: any drift in a component breaks this serialized string.
