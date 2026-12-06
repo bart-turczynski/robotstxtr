@@ -911,9 +911,9 @@ so the tie stays and Allow wins there.
 | Shape | Path | `google_*` | `yandex` | `bing` |
 |---|---|---|---|---|
 | `Allow: /é` (raw) / `Disallow: /%C3%A9` | `/%C3%A9` | Allow | Disallow | Disallow |
-| the same | raw `/é` | default | Allow | Allow |
+| the same | raw `/é` | default | Disallow | default |
 | `Allow: /a%3cb` / `Disallow: /a%3Cb` | `/a%3Cb` | Allow | Disallow | Allow |
-| the same | `/a%3cb` | default | Allow | default |
+| the same | `/a%3cb` | default | Disallow | default |
 | `Allow: /a*` / `Disallow: /ab` | `/ab` | Allow | Disallow | Allow |
 | `Allow: /*b$` / `Disallow: /xyb` | `/xyb` | Allow | Disallow | Allow |
 | `Allow: /a$` / `Disallow: /a*` | `/a` | Allow | Allow | Allow |
@@ -927,9 +927,11 @@ means neither rule matches.
 - **Normalization.** Google escapes a rule's non-ASCII bytes and upper-cases its
   escapes (`MaybeEscapePattern`), so `/é` and `/%C3%A9`, and `/a%3cb` and
   `/a%3Cb`, are one rule, and Allow wins. It never escapes the URL, so the raw
-  and lower-case paths match neither rule. Yandex compares both as written
-  (classes 6 and 11), so only one rule matches each path. Bing compares raw
-  bytes (class 6) but upper-cases a rule's escape (class 11), so it ties the
+  and lower-case paths match neither rule. Yandex compares the rule as written
+  but escapes the URL's non-ASCII bytes and upper-cases its escapes (classes 6
+  and 11, Y4 and Y7), so the raw `/é` and lower-case rules match nothing and
+  the escaped Disallow matches every path. Bing holds the raw `/é` rule inert
+  (class 6) but upper-cases a rule's escape (class 11), so it ties the
   escape-case pair as Google does.
 - **Wildcards.** Google and Bing count every byte of the rule, `*` and `$`
   included; Yandex counts neither `*` nor a final `$` (class 10). `/a*` against

@@ -43,7 +43,7 @@ keywords), and `normative prose` for a statement with neither word. Two more cel
 
 Every TESTED cell is pinned in `tests/testthat/test-reserved-escapes-nchzlupa.R`, and names the
 `test_that` block that holds it: **[grid]** "raw and escaped reserved octets never meet, in path
-or query"; **[hex]** "hex case: rule upper-cased on google and bing; target never";
+or query"; **[hex]** "hex case: google and bing upper-case the rule, yandex the target";
 **[meta]** "rule metacharacters and the fragment: `*`, `$`, `#`"; **[pct]** "`%` alone, malformed
 escapes and %00"; **[ctrl]** "controls: %2f against %2F, %41 against A, non-ASCII by an escape";
 **[pre]** "preprocessing: rfc3986 changes no reserved octet; whatwg one". A backend change that
@@ -111,11 +111,16 @@ INFERRED from source, then TESTED below.
   `matcher.h`). Rule side: a `%` followed by two hex digits has the digits upper-cased, "a
   triplet is NEVER decoded, and a `%` NOT followed by two hex digits stays a literal `%`"; every
   other octet, `%2A` included, is a literal; `*` is a wildcard and a last `$` an anchor. The `#`
-  comment is cut by the lexer (`directive_lexer.cpp`). URL side: the target is compared verbatim.
-  The vendored backend is built from tester observations, not from Bing's code.
-- **yandex** (`src/vendor/robotstxtyandex/src/access_matcher.cc`). Both sides as written: no
-  escape is upper-cased or decoded. `*` splits the pattern, and a last `$` anchors. The `#`
-  comment is cut by `directive_lexer.cc`.
+  comment is cut by the lexer (`directive_lexer.cpp`). Since robotstxtbing 0.2.0 a rule holding
+  a raw octet of its inert non-ASCII set, such as U+00E9, matches nothing. URL side: the target is
+  compared verbatim. The vendored backend is built from tester observations, not from Bing's code.
+- **yandex** (`src/vendor/robotstxtyandex/src/access_matcher.cc`). Rule side as written: no escape
+  is upper-cased or decoded, and a rule holding a raw non-ASCII octet matches nothing. URL side,
+  since robotstxtyandex 0.3.0 (Y4, Y7): the target's escapes are upper-cased, an escaped
+  unreserved octet is decoded, and a raw octet at or above 0x80 is written as upper-case `%HH`;
+  no reserved escape is decoded. `*` splits the pattern, and a last `$` anchors. The `#` comment
+  is cut by `directive_lexer.cc`. Moving that target normalization into the yandex reader's URL
+  steps is ROBO-oxllshcb.
 - **Request-target extraction**, in front of the bing and yandex matchers
   (`bing_extract_request_target()`, `yandex_extract_request_target()`): byte-transparent, with
   the fragment dropped and `%23` kept (`tests/testthat/test-fragment-convergence-irdjzbay.R`).
@@ -123,7 +128,8 @@ INFERRED from source, then TESTED below.
 ### The cases (TESTED, `url_normalization = "none"`)
 
 Run on 2026-12-03, R 4.6.2, on robotstxtr commit 14584c7 with the test file added; the backend
-revisions are those the package pins. Each case is a one-rule body, `User-agent: *` LF
+revisions are those the package pins. The bing and yandex cells were re-pinned on 2026-12-06 at
+robotstxtbing 0.2.0 and robotstxtyandex 0.3.0 (ROBO-jtsmzesl). Each case is a one-rule body, `User-agent: *` LF
 `Disallow: <rule>` LF, and the token `Googlebot`, `bingbot` or `Yandex`. A cell gives the three
 decisions in the order google, bing, yandex: `D` disallowed (the rule matched), `A` allowed. `c`
 is the reserved octet and `%XX` its upper-case escape; the path form is `/r/x<c>y`, the query form
@@ -137,9 +143,9 @@ is the reserved octet and `%XX` its upper-case escape; the path form is `/r/x<c>
 | Escaped rule, raw target, every `c`, path and query | `%XX` | `c` | A | A | A | [grid] |
 | Raw `*` rule, escaped target | `/r/x*y`; `/q?k=x*y`; `/e/x*y` | `/r/x%2Ay`; `/q?k=x%2Ay`; `/e/x%2Ay` | D (wildcard) | D (wildcard) | D (wildcard) | [grid] (the `/r/` and `/q?k=` pairs), [meta] (the `/e/` pair) |
 | Raw `#` rule, escaped target | `/r/x#y`; `/q?k=x#y` | `/r/x%23y`; `/q?k=x%23y` | D (rule is `/r/x`, `/q?k=x`) | D | D | [grid] |
-| Hex case: upper rule, lower target (`c` whose escape has a letter: `/ ? = : ; , + * [ ]`) | `%2F` | `%2f` | A | A | A | [hex] |
+| Hex case: upper rule, lower target (`c` whose escape has a letter: `/ ? = : ; , + * [ ]`) | `%2F` | `%2f` | A | A | D | [hex] |
 | Hex case: lower rule, upper target | `%2f` | `%2F` | D | D | A | [hex] |
-| Hex case: lower rule, lower target | `%2f` | `%2f` | A | A | D | [hex] |
+| Hex case: lower rule, lower target | `%2f` | `%2f` | A | A | A | [hex] |
 | Figure 6, row 1 | `/path/file-with-a-%2A.html` | `/path/file-with-a-*.html` | A | A | A | [meta] |
 | Figure 6, row 2 | `/path/foo-%24` | `/path/foo-$` | A | A | A | [meta] |
 | Last `$` anchors, escape is not `$` | `/e/x$` | `/e/x%24` | A | A | A | [meta] |
@@ -153,9 +159,9 @@ is the reserved octet and `%XX` its upper-case escape; the path form is `/r/x<c>
 | Malformed `%G1` | `/e/%G1` | `/e/%G1`; `/e/%25G1` | D; A | D; A | D; A | [pct] |
 | `%25G1` against `%G1` | `/e/%25G1` | `/e/%G1` | A | A | A | [pct] |
 | `%00` | `/e/%00` | `/e/%00` | D | D | D | [pct] |
-| Control: `%2f` and `%2F` | `/e/%2f`; `/e/%2F` | `/e/%2F`; `/e/%2f` | D; A | D; A | A; A | [ctrl] |
-| Control: `%41` and `A` | `/e/%41`; `/e/A`; `/e/%41` | `/e/A`; `/e/%41`; `/e/%41` | A; A; D | A; A; D | A; A; D | [ctrl] |
-| Raw `é` next to `%2f` in a rule | `/e/é%2f` | `/e/%C3%A9%2F`; `/e/é%2F`; `/e/é%2f` | D; A; A | A; D; A | A; A; D | [ctrl] |
+| Control: `%2f` and `%2F` | `/e/%2f`; `/e/%2F` | `/e/%2F`; `/e/%2f` | D; A | D; A | A; D | [ctrl] |
+| Control: `%41` and `A` | `/e/%41`; `/e/A`; `/e/%41` | `/e/A`; `/e/%41`; `/e/%41` | A; A; D | A; A; D | A; D; A | [ctrl] |
+| Raw `é` next to `%2f` in a rule | `/e/é%2f` | `/e/%C3%A9%2F`; `/e/é%2F`; `/e/é%2f` | D; A; A | A; A; A | A; A; A | [ctrl] |
 
 What the cases show, on all three backends, in the path and the query alike:
 
@@ -164,9 +170,10 @@ What the cases show, on all three backends, in the path and the query alike:
    wildcard; a comment that shortens the rule to a prefix), not an equivalence.
 2. Position does not matter. Every path cell equals its query cell; no backend classes an octet by
    whether it stands before or after the `?`.
-3. Hex case is significant on the target side everywhere. google and bing upper-case the rule's
-   escape only, so a lower-case target escape matches nothing; yandex compares both as written.
-   This is the matrix's h1 to h4 and s4 on the reserved set.
+3. Hex case is significant on one side of each backend. google and bing upper-case the rule's
+   escape only, so a lower-case target escape matches nothing; yandex upper-cases the target's
+   escape only, so a lower-case rule escape matches nothing. This is the matrix's h1 to h4 and s4
+   on the reserved set.
 4. No backend follows Figure 6: `%2A` misses a raw `*` and `%24` misses a raw `$`.
 5. A `%` with no two hex digits after it is a literal octet that never equals `%25`.
 
@@ -206,7 +213,7 @@ the unreserved control), h1 to h4 (hex case), and x6 to x8 (`/` in the query) in
 |---|---|---|---|---|
 | `google` | google | Google robots.txt specification: not checked (needs network) | TESTED (this file): as written; rule hex upper-cased | Googlebot: not tested. Google has no robots.txt tester; Search Console URL Inspection: not checked. |
 | `bing` | bing | Bing documentation: not checked (needs network) | TESTED (this file): as written; rule hex upper-cased | Bing Webmaster robots.txt Tester: not tested. URL Inspection: not tested. bingbot: not tested. |
-| `yandex` | yandex | Yandex documentation: not checked (needs network) | TESTED (this file): as written on both sides | Yandex robots.txt analyzer (editor): OBSERVED (tester, submitted) Y7, in the matrix: a `%2F` rule prohibits `%2F` and not `/` (s1, s2; agrees with the backend), and prohibits `%2f` (s4; the backend answers `A`). The two disagree on hex case: the analyzer upper-cases the target's escapes, the backend compares as written. Any reserved octet other than `/`, and the served file: not tested. YandexBot: not tested. |
+| `yandex` | yandex | Yandex documentation: not checked (needs network) | TESTED (this file): rule as written; target hex upper-cased, unreserved escapes decoded (robotstxtyandex 0.3.0) | Yandex robots.txt analyzer (editor): OBSERVED (tester, submitted) Y7, in the matrix: a `%2F` rule prohibits `%2F` and not `/` (s1, s2), and prohibits `%2f` (s4). Since robotstxtyandex 0.3.0 the backend agrees on all three: it upper-cases the target's escapes, as the analyzer does. Any reserved octet other than `/`, and the served file: not tested. YandexBot: not tested. |
 | `claude` | google | Anthropic documentation: not checked (needs network) | INFERRED for the reserved octets: as `google`, after `uppercase_escapes`, `strip_trailing_slash` and `encode_query_slash`. TESTED only in the matrix's rows: h1 to h4 and s4, x1 to x5, x6 to x8. This file's test does not run it. | ClaudeBot, Claude-User: not tested (agent-view fetch on a lab host). |
 | `chatgpt` | google | OpenAI documentation: not checked (needs network) | INFERRED for the reserved octets: as `google`, after `uppercase_escapes`. TESTED only in the matrix's rows: h1 to h4 and s4, x6 to x8. This file's test does not run it. | GPTBot, OAI-SearchBot, ChatGPT-User: not tested (agent-view fetch on a lab host). |
 | `rfc9309` | rfc9309 | RFC 9309, RFC 3986: quoted above | TESTED (`tests/testthat/test-rfc9309-matcher-tcgppljp.R`, since ROBO-tcgppljp, 2026-12-04): as written on both sides under `p` (`reserved_class = as_written`, [rfc9309-matcher.md](rfc9309-matcher.md), D5), hex case ignored; Figure 6 and the lone `%` as the spec says, pinned as pending ROBO-yzkpvkfg. A row they move is `choice` with `reserved_class` or `other_ascii` in `rfc9309_basis_points`. | n/a |
@@ -214,9 +221,9 @@ the unreserved control), h1 to h4 (hex case), and x6 to x8 (`/` in the query) in
 The tester readings on record are in the matrix's
 [per-reader cases](target-encoding-matrix.md#the-cases). Y7 (Yandex analyzer, submitted body) is
 the only one that touches a reserved octet, and only `/`: OBSERVED, a `%2F` rule prohibits `%2F`
-and not `/` (s1, s2), as the yandex backend answers, and prohibits `%2f` (s4), where the backend
-answers `A`. So on `/` against `%2F` the analyzer and the backend agree, and on the escape's hex
-case they disagree, as they do on h1 and h3; that disagreement is ROBO-polznjqh's. B3 (Bing,
+and not `/` (s1, s2), and prohibits `%2f` (s4). The yandex backend answered `A` on s4 until
+robotstxtyandex 0.3.0, which upper-cases the target's escapes (Y7, ROBO-polznjqh); it now agrees
+with the analyzer on all three, as this file's [ctrl] `%2F` against `%2f` cell shows. B3 (Bing,
 non-ASCII) touches no reserved octet. No tester reading covers a reserved octet other than `/`,
 or any reserved octet in the query.
 
