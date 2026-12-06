@@ -208,22 +208,25 @@ pin_legacy_digest <- function(...) {
 }
 
 # Recorded before any source change of ROBO-bqfdoimn, at origin/main 116de66.
+# The bing and yandex pairs were re-pinned by ROBO-jtsmzesl for the new
+# matcher_backend_revision (robotstxtbing 0.2.0, robotstxtyandex 0.3.0):
+# with the old revision strings put back, each frame gives its old digest.
 pin_expected_pairs <- c(
   `google/google` = "a20cb53980c806e41e5e0e198291a378",
   `yandex/google` = "84c1a988f03b8cceb5d0acaf380ebb97",
   `rfc9309/google` = "654a63b8eed73031db045802cef5cf63",
   `bing/google` = "2b8fcc10dda9d367bf93b21a64ae373c",
   `assumed_rfc9309/google` = "2ac96abdccb1fbc3d26bfa3dd1995a1d",
-  `google/bing` = "8754d09da6426fe05a051dbb7e6fc73b",
-  `yandex/bing` = "6bbbd9265d4f28cb9570b2e1c6a8e139",
-  `rfc9309/bing` = "d14c5d18ae3701f658b81b545381b683",
-  `bing/bing` = "ad9ca0a19b58fbf62b66ffd00c135600",
-  `assumed_rfc9309/bing` = "0da027452b08cd9486525f88becf14ef",
-  `google/yandex` = "7121340aa410eea10f9df3312a421b84",
-  `yandex/yandex` = "25e146f9f59a7c520aa0aad6b39bafc5",
-  `rfc9309/yandex` = "6dfdcbad81e5394f03e6b896afbe0223",
-  `bing/yandex` = "6cc5e51388e24965209d4826deeb3a3c",
-  `assumed_rfc9309/yandex` = "4323c97b675397731092842dc749f2fe",
+  `google/bing` = "eb62390544aa88b9bef7930a45f0ea56",
+  `yandex/bing` = "c3cead841a2dff6e80bca5bb057c6cd2",
+  `rfc9309/bing` = "c1ec17d24bd4b331135ce7b119cbcdac",
+  `bing/bing` = "ea07cc7432fe231d306a98ec675e15cc",
+  `assumed_rfc9309/bing` = "487dd3b24ee8d16ae1f0deef38e38d7c",
+  `google/yandex` = "06e039ac30eb7df3842be9416a2c3508",
+  `yandex/yandex` = "16de2023e5e7b1b525b17d057ec0d43a",
+  `rfc9309/yandex` = "e30df6ae1c582b1ffcd04dc999f92626",
+  `bing/yandex` = "c42cbfa8c18ae5ba58173227097f2b8c",
+  `assumed_rfc9309/yandex` = "bb5e36c0ba61f757ff45454f49130d0b",
   `google/rfc9309` = "067e367cf0456bcc56be1129367ae228",
   `yandex/rfc9309` = "1b6b9d5ec80c2a7a9e91b4d2e6a933d7",
   `rfc9309/rfc9309` = "29cb2db41ee38a018a0f25db40988fe1",
