@@ -270,6 +270,37 @@ test_that("R4: a crawler with no evidence stays info and cites RFC 9309", {
   expect_no_match(r$message, "RFC 9309", fixed = TRUE)
 })
 
+ar_unknown_bare <- "how the named crawler's own parser reads it is unknown."
+
+test_that("R4: RFC 9309's sentence is given once per file, with a count", {
+  body <- paste0("User-agent: Googlebot/2.1\nDisallow: /g\n\n",
+                 "User-agent: Foo/1.0\nUser-agent: Bar 2\nDisallow: /t\n\n",
+                 "User-agent: Baz/3\nDisallow: /u\n")
+  r <- ar_rows(body, "user_agent_cut")
+  expect_identical(r$line, c(1L, 4L, 5L, 8L))
+  rfc <- grepl("RFC 9309", r$message, fixed = TRUE)
+  expect_identical(rfc, c(FALSE, TRUE, FALSE, FALSE))
+  expect_true(endsWith(r$message[[2L]], paste0(
+    "how the named crawler's own parser reads it is unknown. RFC 9309's ",
+    "product token holds only letters, '_' and '-' (section 2.2.1), so a ",
+    "reader that holds to it ignores this line, as the package's `rfc9309` ",
+    "reader does, and 2 other cut User-agent lines of this file."
+  )))
+  expect_true(all(endsWith(r$message[3:4], ar_unknown_bare)))
+  # Two such lines: the singular.
+  r <- ar_rows("User-agent: Foo/1.0\nUser-agent: Bar 2\nDisallow: /t\n",
+               "user_agent_cut")
+  expect_true(endsWith(r$message[[1L]], paste0(
+    "reader does, and 1 other cut User-agent line of this file."
+  )))
+  # The ClaudeBot sentence stays on its own row; it takes no RFC count.
+  r <- ar_rows(paste0("User-agent: Foo/1.0\nDisallow: /t\n\n", ar_rl53),
+               "user_agent_cut")
+  expect_true(endsWith(r$message[[1L]], ar_unknown))
+  expect_match(r$message[[2L]], "ClaudeBot compares the whole value",
+               fixed = TRUE)
+})
+
 test_that("R4: edge inputs", {
   nul_before <- c(charToRaw("User-agent: "), as.raw(0L),
                   charToRaw("ClaudeBot/1.0\nDisallow: /t\n"))

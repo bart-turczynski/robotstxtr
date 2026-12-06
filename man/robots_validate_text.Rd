@@ -198,10 +198,11 @@ Google token's name, even split by bytes Google does not read or
 spelled with a look-alike letter, so not for \code{"Googlebot"} or
 for \code{Googlebot} after or holding U+2028 or a Latin-1 byte, or
 with a Cyrillic o, and not for a value Google reads no token from
-that holds a \code{*}, such as \code{"*"}); that effect sentence
-then adds that a reader holding to RFC 9309's product token
-(letters, \code{_} and \code{-}, section 2.2.1) ignores the line, as
-the package's \code{rfc9309} reader does. A versioned ClaudeBot value
+that holds a \code{*}, such as \code{"*"}); once per file, the first
+row with that sentence adds that a reader holding to RFC 9309's
+product token (letters, \code{_} and \code{-}, section 2.2.1) ignores
+the line, as the package's \code{rfc9309} reader does, with a count
+of the other cut lines it holds for. A versioned ClaudeBot value
 (\code{ClaudeBot/1.0}, \code{claudebot/2}: \code{/} and a version
 after the token) says instead that ClaudeBot compares the whole value,
 as its crawl showed (observed 2026-11-22), so the line does not give

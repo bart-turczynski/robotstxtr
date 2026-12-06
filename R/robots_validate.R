@@ -189,10 +189,11 @@ validation_unsupported <- c(
 #'     spelled with a look-alike letter, so not for \code{"Googlebot"} or
 #'     for \code{Googlebot} after or holding U+2028 or a Latin-1 byte, or
 #'     with a Cyrillic o, and not for a value Google reads no token from
-#'     that holds a \code{*}, such as \code{"*"}); that effect sentence
-#'     then adds that a reader holding to RFC 9309's product token
-#'     (letters, \code{_} and \code{-}, section 2.2.1) ignores the line, as
-#'     the package's \code{rfc9309} reader does. A versioned ClaudeBot value
+#'     that holds a \code{*}, such as \code{"*"}); once per file, the first
+#'     row with that sentence adds that a reader holding to RFC 9309's
+#'     product token (letters, \code{_} and \code{-}, section 2.2.1) ignores
+#'     the line, as the package's \code{rfc9309} reader does, with a count
+#'     of the other cut lines it holds for. A versioned ClaudeBot value
 #'     (\code{ClaudeBot/1.0}, \code{claudebot/2}: \code{/} and a version
 #'     after the token) says instead that ClaudeBot compares the whole value,
 #'     as its crawl showed (observed 2026-11-22), so the line does not give
@@ -4010,6 +4011,7 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
                               "read this value differently.")
   message[nzchar(lookalike)] <- paste(message[nzchar(lookalike)],
                                       lookalike[nzchar(lookalike)])
+  message <- user_agent_cut_rfc_once(message)
   ai_training_rows(agents$line, ifelse(decided$warn, "warning", "info"),
                    "user_agent_cut", "user-agent", message)
 }
@@ -4450,17 +4452,16 @@ user_agent_cut_browser_sentence <- function(embedded, mozilla, reach,
 # `Googlebot *`), or after a space or `/`, a version (`/2.1`, ` 1.0`), a
 # comment (` (+http://...)`) or nothing (`Googlebot/`), or TRUE in `meant`
 # (the caller read it on the repaired spelling, ROBO-jsecjjyo). A token that
-# is no Google token says its crawler's own reading is unknown and that a
-# reader holding to RFC 9309's product token ignores the line (owner's
-# decision 2026-12-02, ROBO-frmysrfv); user_agent_cut_rows() replaces that
-# for a versioned ClaudeBot value (claudebot_versioned_rows()).
+# is no Google token says its crawler's own reading is unknown;
+# user_agent_cut_rows() adds RFC 9309's sentence once per file
+# (user_agent_cut_rfc_once(), ROBO-frmysrfv) and replaces the clause for a
+# versioned ClaudeBot value (claudebot_versioned_rows()).
 user_agent_cut_effect <- function(token, key, rest, meant = FALSE) {
   google <- nzchar(token) & key %in% ascii_lower(validation_google_tokens())
   meant <- meant | user_agent_cut_meant(rest)
   warn <- google & !meant
-  effect <- rep(paste0(user_agent_cut_kept_sentence(), "; how the named ",
-                       "crawler's own parser reads it is unknown. ",
-                       user_agent_cut_rfc_sentence()), length(token))
+  effect <- rep(paste0(user_agent_cut_kept_sentence(),
+                       user_agent_cut_unknown_clause()), length(token))
   effect[google] <- sprintf(paste0("'%s' is the Google crawler token the ",
                                    "value names, so nothing changes for ",
                                    "that crawler."), token[google])
@@ -4482,16 +4483,42 @@ user_agent_cut_meant <- function(rest) {
 # The effect sentence of a cut row whose token is no Google token and whose
 # crawler has no recorded reading of its own (user_agent_cut_effect()), up
 # to its last clause; that clause says the named crawler's own reading is
-# unknown, and RFC 9309's sentence follows it (owner's decision 2026-12-02).
+# unknown.
 user_agent_cut_kept_sentence <- function() {
   paste0("Only Google's parser shortens the value, and Google's crawlers do ",
          "not go by it, so nothing changes for them")
 }
 
-user_agent_cut_rfc_sentence <- function() {
-  paste0("RFC 9309's product token holds only letters, '_' and '-' (section ",
-         "2.2.1), so a reader that holds to it ignores this line, as the ",
-         "package's `rfc9309` reader does.")
+user_agent_cut_unknown_clause <- function() {
+  "; how the named crawler's own parser reads it is unknown."
+}
+
+# RFC 9309's sentence (owner's decision 2026-12-02, ROBO-frmysrfv), once per
+# file: on the first of `message` (user_agent_cut rows in line order) that
+# carries the "unknown" clause, right after it, with a count of the other
+# rows that carry it, so a file of many cut lines does not repeat it.
+user_agent_cut_rfc_once <- function(message) {
+  clause <- user_agent_cut_unknown_clause()
+  holds <- which(grepl(clause, message, fixed = TRUE))
+  if (length(holds) == 0L) {
+    return(message)
+  }
+  others <- length(holds) - 1L
+  sentence <- paste0(
+    clause, " RFC 9309's product token holds only letters, '_' and '-' ",
+    "(section 2.2.1), so a reader that holds to it ignores this line, as ",
+    "the package's `rfc9309` reader does",
+    if (others == 1L) {
+      ", and 1 other cut User-agent line of this file."
+    } else if (others > 1L) {
+      sprintf(", and %d other cut User-agent lines of this file.", others)
+    } else {
+      "."
+    }
+  )
+  k <- holds[[1L]]
+  message[[k]] <- sub(clause, sentence, message[[k]], fixed = TRUE)
+  message
 }
 
 # A versioned ClaudeBot value (`ClaudeBot/1.0`, `ClaudeBot/2`,
