@@ -135,14 +135,18 @@ ROBO-pcixqizr, ROBO-wwdowbmn).
   (`tests/testthat/helper-timing-guard.R`) counts the rurl calls a small
   input and a large one make, and they must match. These run everywhere,
   the gate included, and go red on the regression whatever the load. The
-  Sitemap parse (ROBO-qjynmmzw) and the Sitemap site keys (ROBO-xhoqzawz)
-  are checked this way.
+  Sitemap parse (ROBO-qjynmmzw), the Sitemap site keys (ROBO-xhoqzawz) and
+  the WHATWG serialization of a repeated URL (ROBO-bnvdmdjr) are checked
+  this way; the two Sitemap paths keep a timing guard in the tier too, for
+  per-line work in robotstxtr's own code that no rurl count sees.
 - **The rest is opt-in.** Every other test that reads the clock calls
   `skip_timing_tier()` before its first timing assertion, after the checks
   it can make without a clock, and so skips unless `ROBOTSTXTR_TIMING` is
   exactly `1`; `timing_best()` skips too. `test-timing-tier-akiaxfqp.R`
   fails on a test that reads the clock (directly or through a helper its
-  file defines) without that call. The skip is in `.fleet-ci.yml`'s
+  file defines) unless a statement of its own body calls
+  `skip_timing_tier()` before the first comparison on the clock or on a
+  value timed earlier. The skip is in `.fleet-ci.yml`'s
   `allowed_skips`.
 - **Where it runs.** `x-macos` sets `ROBOTSTXTR_TIMING: "1"`: its own runner,
   no other leg beside it, weekly on the `deep-check` schedule. It costs

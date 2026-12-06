@@ -202,3 +202,27 @@ test_that("a thousand Sitemap lines cost one rurl parse", {
   expect_identical(few[["safe_parse_urls"]], 1L)
   expect_identical(counts(1000L), few)
 })
+
+# The cost of a Sitemap line next to one the prechecks reject before any URL
+# parse, in the timing tier: per-line work the rurl counts cannot see, such
+# as a quadratic readback. expect_small_share(), best of five, interleaved
+# (ROBO-twgjayea): absolute values measure about 1.5x the relative body on a
+# quiet machine, the per-value parse about 7x; the bound is 4x.
+test_that("a thousand Sitemap lines cost about as much as relative ones", {
+  skip_on_cran()
+  skip_timing_tier()
+  mk <- function(v) {
+    paste(c("User-agent: *", "Disallow: /private/", paste0("Sitemap: ", v)),
+          collapse = "\n")
+  }
+  n <- 1000L
+  valid <- mk(sprintf("https://www.example.com/sitemap/%d.xml", seq_len(n)))
+  relative <- mk(sprintf("/sitemap/%d.xml", seq_len(n)))
+  robots_validate_text(valid)
+  robots_validate_text(relative)
+  expect_small_share(
+    with = function() robots_validate_text(valid),
+    without = function() robots_validate_text(relative),
+    share = 4, floor = 0.02
+  )
+})

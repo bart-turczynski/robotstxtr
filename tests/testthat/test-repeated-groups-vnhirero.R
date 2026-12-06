@@ -326,7 +326,6 @@ test_that("the same-group wording reads every line it names", {
 })
 
 test_that("the full-block check stays linear in the groups", {
-  skip_timing_tier()
   make <- function(n) {
     names <- vapply(seq_len(n), function(i) {
       paste0("bot", chartr("0123456789", "abcdefghij", i))
@@ -342,5 +341,6 @@ test_that("the full-block check stays linear in the groups", {
   small <- time_of(make(1000L))
   large <- time_of(make(8000L))
   # Linear would be 8x; quadratic 64x. Room for a loaded runner.
+  skip_timing_tier()
   expect_lt(large, max(30 * small, 5))
 })

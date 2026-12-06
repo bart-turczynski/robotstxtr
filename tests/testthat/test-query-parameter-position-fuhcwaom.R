@@ -924,6 +924,9 @@ qp_time_value <- function(value) {
 
 test_that("ROBO-fuhcwaom: the check is linear in the value's length", {
   skip_on_cran()
+  long <- qp_parsed_groups(paste0("User-agent: *\nDisallow: ",
+                                  qp_value(4000L), "\n"))
+  expect_identical(nrow(query_parameter_position_diagnostics(long)), 1L)
   skip_timing_tier()
   short <- qp_time_value(qp_value(1000L))
   long <- qp_time_value(qp_value(4000L))

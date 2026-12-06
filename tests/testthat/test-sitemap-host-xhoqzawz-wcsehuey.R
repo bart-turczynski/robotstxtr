@@ -434,3 +434,26 @@ test_that("ROBO-xhoqzawz: distinct Sitemap hosts cost one site-key call", {
   expect_gte(few[["get_domain"]], 1L)
   expect_identical(counts(1000L), few)
 })
+
+# The same hosts next to relative lines the prechecks reject before any URL
+# parse, in the timing tier: per-host work in robotstxtr's own code, which
+# the rurl counts cannot see. expect_small_share(), best of five,
+# interleaved; the 2x bound of the guard it replaces (ROBO-wwdowbmn).
+test_that("ROBO-xhoqzawz: distinct Sitemap hosts cost about as much as none", {
+  skip_on_cran()
+  skip_timing_tier()
+  n <- 3000L
+  hosts <- sh_body(sprintf("https://h%d.example.com/s%%20%d.xml",
+                           seq_len(n), seq_len(n)))
+  relative <- sh_body(sprintf("/h%d/s%%20%d.xml", seq_len(n), seq_len(n)))
+  run <- function(body) {
+    validate_document_bytes(
+      body, "s", "url", robots_url = sh_robots_url,
+      effective_url = sh_robots_url, fetch_outcome = "success"
+    )$diagnostics
+  }
+  run(hosts)
+  run(relative)
+  expect_small_share(function() run(hosts), function() run(relative),
+                     share = 2, floor = 0.1)
+})

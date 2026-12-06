@@ -8,7 +8,8 @@
 # on demand (design/ci.md, "The timing tier"). A test calls
 # skip_timing_tier() before its first timing assertion, after any it can
 # check without a clock; test-timing-tier-akiaxfqp.R holds every test to
-# that. timing_best() skips too, so a guard cannot run outside the tier.
+# that, for clock reads in the test or in a function its own file defines.
+# timing_best() skips too, so a guard cannot run outside the tier.
 skip_timing_tier <- function() {
   if (!identical(Sys.getenv("ROBOTSTXTR_TIMING"), "1")) {
     testthat::skip("timing tier off (ROBOTSTXTR_TIMING is not 1)")

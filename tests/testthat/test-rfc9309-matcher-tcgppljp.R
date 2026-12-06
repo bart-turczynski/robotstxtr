@@ -373,7 +373,6 @@ test_that("a stopped row lists its points in register order", {
 })
 
 test_that("the WordPress default robots.txt evaluates in well under a second", {
-  skip_timing_tier()
   # The review measured 1.5 to 4.5 s a URL before the ceiling and the
   # shared caches; it now takes about 0.05 s through the facade.
   body <- paste0("User-agent: *\nDisallow: /wp-admin/\n",
@@ -381,6 +380,10 @@ test_that("the WordPress default robots.txt evaluates in well under a second", {
                  "Sitemap: https://example.com/wp-sitemap.xml\n")
   urls <- c("https://example.com/wp-admin/admin-ajax.php",
             "https://example.com/wp-admin/x?a=1")
+  results <- robots_evaluate_text_v1(body, urls, "FooBot",
+                                     reader = "rfc9309")$results
+  expect_identical(nrow(results), length(urls))
+  skip_timing_tier()
   times <- timing_best(eval = function() {
     robots_evaluate_text_v1(body, urls, "FooBot", reader = "rfc9309")
   }, runs = 3L)
