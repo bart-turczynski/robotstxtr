@@ -399,11 +399,14 @@ and Bing upper-case a name led by an escape, so \code{\%date\%} matches
 URL's escapes but not the pattern's. A name of only
 two hex digits, as in \code{\%A9\%}, is an escape and no placeholder. A
 \code{\%}, or \code{\%} and one hex digit, at the pattern's end or
-before a \code{*} matches any escape it begins, which may be meant,
-and gets its own message; the matchers compare the digit's case, so a
-lower-case digit matches only lower-case escapes, which RFC 3986
-section 2.1 advises against. When a NUL cuts the value, the message
-says that Google ends the rule there while the package's Bing and
+before a \code{*} matches any escape it begins on Google and Bing,
+which may be meant, and gets its own message. The package's Yandex
+matcher upper-cases the URL's escapes and decodes those of unreserved
+characters first, so there such a rule misses an escape like
+\code{\%7E}. Google and Bing compare the digit's case, so a lower-case
+digit matches only lower-case escapes there, which RFC 3986 section
+2.1 advises against, and none on Yandex. When a NUL cuts the value,
+the message says that Google ends the rule there while the package's Bing and
 Yandex matchers read the NUL as a byte of the rule. One per rule line,
 naming up to ten \code{\%} with the two bytes after each, quoted as
 written in the file; a control or non-ASCII byte, or a single quote,
@@ -1159,7 +1162,10 @@ only for \code{Yandex} or \code{YandexAdditionalBot}. When an earlier group with
 rule shares a whole value with the repeat's group, as \code{User-agent: Foo}
 beside \code{User-agent: Foo} and \verb{User-agent: 1bot} does, a matcher that
 compares the whole value merges them too, and the row keeps the plain
-message.
+message. A value the package's Bing matcher reads as bingbot (rule B2:
+the token followed by \code{/}, a space or \code{*}, as in \code{bingbot/2.0}) shares
+bingbot's whole value here, so \code{bingbot} beside \code{bingbot/2.0} also keeps
+the plain message.
 
 For \code{rule_query_parameter_position}, the scan reads the canonical value:
 led by \code{/} or \code{*}, not ending in \code{$}, with its first \verb{?} followed by a
@@ -1187,9 +1193,9 @@ suggests no rewrite.
 Groups merge here on the whole User-agent value, folded to ASCII lower
 case, so a twin only Google's cut merge supplies keeps the row, as a
 matcher that compares the whole value, such as the package's Yandex
-matcher, misses the URL; Bing's merge of a \code{bingbot/1.0} group into
-bingbot's (rule B2) is not modeled, so the row stays even where Bing reads
-the twin. \code{*}
+matcher, misses the URL. A value Bing reads as bingbot (rule B2: the
+token followed by \code{/}, a space or \code{*}, as in \code{bingbot/1.0}) merges with
+bingbot's groups, as the package's Bing matcher merges them. \code{*}
 and named crawlers are kept apart. A group no crawler reads, as under an
 empty \verb{User-agent:} line, gets no row, as a rule before any User-agent
 line gets none. The example path writes each \code{*} as \code{x} and adds \verb{a=1&}

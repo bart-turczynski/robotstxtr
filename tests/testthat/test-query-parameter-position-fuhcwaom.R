@@ -571,6 +571,27 @@ test_that("ROBO-fuhcwaom: a twin only Google's cut supplies keeps the row", {
     expect_identical(qp_decide(body, paths, backend), expected,
                      label = backend)
   }
+  # A bingbot value Bing reads through rule B2 merges with bingbot's group
+  # in the validator too, so the twin covers it and there is no row. A `.`
+  # is no B2 suffix: Bing keeps `bingbot.1` apart and the row stays.
+  for (agent in c("bingbot/1.0", "bingbot spider", "bingbot*")) {
+    expect_identical(
+      qp_lines(paste0("User-agent: ", agent, "\nDisallow: /*?q=\n\n",
+                      "User-agent: bingbot\nDisallow: /*&q=\n")),
+      integer(0), label = agent
+    )
+  }
+  expect_identical(
+    qp_lines(paste0("User-agent: bingbot.1\nDisallow: /*?q=\n\n",
+                    "User-agent: bingbot\nDisallow: /*&q=\n")),
+    2L
+  )
+  expect_identical(
+    qp_decide(paste0("User-agent: bingbot.1\nDisallow: /*?q=\n\n",
+                     "User-agent: bingbot\nDisallow: /*&q=\n"),
+              paths, "bing"),
+    c("allow", "disallow")
+  )
 })
 
 test_that("ROBO-fuhcwaom: a lower-case-escape twin line gets no row", {

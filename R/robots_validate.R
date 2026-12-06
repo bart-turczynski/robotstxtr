@@ -390,11 +390,14 @@ validation_unsupported <- c(
 #'     URL's escapes but not the pattern's. A name of only
 #'     two hex digits, as in \code{\%A9\%}, is an escape and no placeholder. A
 #'     \code{\%}, or \code{\%} and one hex digit, at the pattern's end or
-#'     before a \code{*} matches any escape it begins, which may be meant,
-#'     and gets its own message; the matchers compare the digit's case, so a
-#'     lower-case digit matches only lower-case escapes, which RFC 3986
-#'     section 2.1 advises against. When a NUL cuts the value, the message
-#'     says that Google ends the rule there while the package's Bing and
+#'     before a \code{*} matches any escape it begins on Google and Bing,
+#'     which may be meant, and gets its own message. The package's Yandex
+#'     matcher upper-cases the URL's escapes and decodes those of unreserved
+#'     characters first, so there such a rule misses an escape like
+#'     \code{\%7E}. Google and Bing compare the digit's case, so a lower-case
+#'     digit matches only lower-case escapes there, which RFC 3986 section
+#'     2.1 advises against, and none on Yandex. When a NUL cuts the value,
+#'     the message says that Google ends the rule there while the package's Bing and
 #'     Yandex matchers read the NUL as a byte of the rule. One per rule line,
 #'     naming up to ten \code{\%} with the two bytes after each, quoted as
 #'     written in the file; a control or non-ASCII byte, or a single quote,
@@ -1150,7 +1153,10 @@ validation_unsupported <- c(
 #' rule shares a whole value with the repeat's group, as `User-agent: Foo`
 #' beside `User-agent: Foo` and `User-agent: 1bot` does, a matcher that
 #' compares the whole value merges them too, and the row keeps the plain
-#' message.
+#' message. A value the package's Bing matcher reads as bingbot (rule B2:
+#' the token followed by `/`, a space or `*`, as in `bingbot/2.0`) shares
+#' bingbot's whole value here, so `bingbot` beside `bingbot/2.0` also keeps
+#' the plain message.
 #'
 #' For `rule_query_parameter_position`, the scan reads the canonical value:
 #' led by `/` or `*`, not ending in `$`, with its first `?` followed by a
@@ -1178,9 +1184,9 @@ validation_unsupported <- c(
 #' Groups merge here on the whole User-agent value, folded to ASCII lower
 #' case, so a twin only Google's cut merge supplies keeps the row, as a
 #' matcher that compares the whole value, such as the package's Yandex
-#' matcher, misses the URL; Bing's merge of a `bingbot/1.0` group into
-#' bingbot's (rule B2) is not modeled, so the row stays even where Bing reads
-#' the twin. `*`
+#' matcher, misses the URL. A value Bing reads as bingbot (rule B2: the
+#' token followed by `/`, a space or `*`, as in `bingbot/1.0`) merges with
+#' bingbot's groups, as the package's Bing matcher merges them. `*`
 #' and named crawlers are kept apart. A group no crawler reads, as under an
 #' empty `User-agent:` line, gets no row, as a rule before any User-agent
 #' line gets none. The example path writes each `*` as `x` and adds `a=1&`
@@ -7039,19 +7045,43 @@ duplicate_rule_repeats <- function(rules, expand) {
   list(owner = owner[keep], first = first[keep])
 }
 
+# The whole-value merge key of each User-agent line (`agents$uncut`) with
+# Bing's rule B2 applied: a value the package's Bing matcher reads as a
+# crawler it matches by token and suffix, the token followed by `/`, a space
+# or `*` (`bingbot/2.0`, `bingbot spider`, `bingbot*`; robotstxtbing 0.2.0,
+# ROBO-mtjcdmjm), keys as that token, so its groups merge with the token's.
+validation_whole_value_keys <- function(agents) {
+  uncut <- agents$uncut
+  profiles <- bing_supported_profiles_v1()
+  suffixed <- profiles$accepted_token[
+    profiles$group_selection == "exact_or_suffix_else_wildcard"
+  ]
+  for (token in ascii_lower(suffixed)) {
+    # A cut key is `#` and the lower-cased value's hex bytes.
+    lead <- paste0("#", paste(as.character(charToRaw(token)), collapse = ""))
+    hit <- Reduce(`|`, lapply(paste0(lead, c("2f", "20", "2a")), function(p) {
+      startsWith(uncut, p)
+    }))
+    uncut[hit] <- token
+  }
+  uncut
+}
+
 # Which repeats in `owner` (indexes of `rules`) are repeats only for Google's
 # matcher. A matcher that compares the whole value merges two groups for a
 # crawler whose value both name, so the repeat is Google's only when no
 # earlier line holding the same rule sits in a group sharing a whole value
-# (`agents$uncut`, `*` for a global line) with the repeat's group. Where one
-# does, a crawler going by that value gets the rule twice there too, and the
-# row keeps the plain text.
+# (validation_whole_value_keys(), with Bing's B2 suffix merge; `*` for a
+# global line) with the repeat's group. Where one does, a crawler going by
+# that value gets the rule twice there too, and the row keeps the plain text.
 duplicate_rule_cut_only <- function(groups, rules, owner) {
   agents <- groups$agents
   if (length(owner) == 0L || all(agents$uncut == agents$key)) {
     return(logical(length(owner)))
   }
-  by_rule <- validation_token_expander(groups, agents$uncut)(rules$group)
+  by_rule <- validation_token_expander(
+    groups, validation_whole_value_keys(agents)
+  )(rules$group)
   held <- by_rule$owner
   key <- paste(by_rule$class, rules$type[held], rules$value[held],
                sep = "\n")
@@ -7214,11 +7244,11 @@ duplicate_rule_cut_pointer <- function(hidden) {
 # URL where the parameter follows another one (ROBO-fuhcwaom). A candidate
 # (query_parameter_candidates()) is silent when, for every crawler class its
 # group names, the merged rules hold a twin that covers the later position
-# (query_parameter_kept()). Groups merge on the whole User-agent
-# value (`agents$uncut`), so a twin only Google's cut merge supplies keeps
-# the row (a whole-value matcher misses the URL; Bing's B2 merge of a
-# `bingbot/1.0` group into bingbot's is not modeled, so the row stays even
-# where Bing reads the twin), and a group no crawler class reads gets none
+# (query_parameter_kept()). Groups merge on the whole User-agent value
+# (validation_whole_value_keys(), which merges a `bingbot/1.0` group into
+# bingbot's as Bing's rule B2 does), so a twin only Google's cut merge
+# supplies keeps the row (a whole-value matcher misses the URL), and a group
+# no crawler class reads gets none
 # (query_parameter_kept()). The message shows the example path
 # of query_parameter_paths(). Lines in `skip` (lower-case-escape twins,
 # ROBO-nvzzjubl) get no row, and lines in `nul_cut` (rule_cut_by_nul) are
@@ -7269,7 +7299,8 @@ query_parameter_candidates <- function(rules, skip) {
 
 # For each candidate in `at` (indexes of `groups$rules`), whether it keeps
 # its row: some crawler class its group names (whole-value merge,
-# validation_token_expander() on `agents$uncut`) lacks a twin, a rule of
+# validation_token_expander() on validation_whole_value_keys()) lacks a
+# twin, a rule of
 # the same type that covers the later position. A twin is the candidate's
 # canonical value with its first `?` written `*&` (`/search*&page=`), or
 # written `&` when a `*` already stands right before that `?` (`/*&sort=`
@@ -7284,7 +7315,9 @@ query_parameter_kept <- function(groups, at, nul_cut = integer()) {
   if (length(at) == 0L) {
     return(logical(0))
   }
-  expand <- validation_token_expander(groups, groups$agents$uncut)
+  expand <- validation_token_expander(
+    groups, validation_whole_value_keys(groups$agents)
+  )
   type <- rules$type[at]
   group <- rules$group[at]
   value <- rules$value[at]
@@ -11946,15 +11979,23 @@ rule_invalid_percent_escape_message <- function(bytes, stray, open, nul_cut) {
   }
   placeholder <- rule_written_placeholder(bytes)
   if (open && is.null(placeholder)) {
-    # The matchers compare a cut-short escape's digit case by case.
-    # A final `%` reads itself here, which is no hex digit.
+    # Google and Bing compare a cut-short escape's digit case by case; the
+    # yandex backend upper-cases the URL's escapes (Y7), so a lower-case
+    # digit there matches none. A final `%` reads itself here, which is no
+    # hex digit.
     lower <- any(bytes[pmin(stray + 1L, n)] %in% charToRaw("abcdef"))
     return(paste0(
       "Pattern holds ", listed, ": '%' cut short by a '*' or by the ",
       "pattern's end.", rule_percent_open_sentence(nul_cut),
-      if (lower) {
+      if (lower && nul_cut) {
+        paste0(" On Google's reading, a lower-case hex digit there matches ",
+               "only lower-case escapes, which RFC 3986 section 2.1 advises ",
+               "against.")
+      } else if (lower) {
         paste0(" A lower-case hex digit there matches only lower-case ",
-               "escapes, which RFC 3986 section 2.1 advises against.")
+               "escapes on Google and Bing, which RFC 3986 section 2.1 ",
+               "advises against, and none on Yandex, which upper-cases the ",
+               "URL's escapes.")
       },
       " This may be meant; to match only a literal '%', write '%25'."
     ))
@@ -11987,7 +12028,9 @@ rule_percent_nul_sentence <- paste0(
 
 # What the matchers do with a cut-short escape. A NUL that cuts the value
 # ends the rule only on Google's reading, so then only Google is said to
-# match any escape there.
+# match any escape there. Otherwise Google and Bing match any escape there,
+# and the yandex backend misses an unreserved character's escape, which it
+# decodes in the URL (Y4).
 rule_percent_open_sentence <- function(nul_cut) {
   if (nul_cut) {
     return(paste0(
@@ -11998,9 +12041,12 @@ rule_percent_open_sentence <- function(nul_cut) {
     ))
   }
   paste0(
-    " The package's Google, Bing and Yandex matchers compare the pattern as ",
+    " The package's Google and Bing matchers compare the pattern as ",
     "written, so the rule matches any URL with a percent-escape that begins ",
-    "there, as a final '%' matches '%20' and '%25' alike."
+    "there, as a final '%' matches '%20' and '%25' alike. The package's ",
+    "Yandex matcher first upper-cases the URL's escapes and decodes those of ",
+    "unreserved characters, so there the rule misses such an escape, as ",
+    "'%7E' for '~'."
   )
 }
 

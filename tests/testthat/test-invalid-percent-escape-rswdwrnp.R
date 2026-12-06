@@ -61,14 +61,22 @@ ip_b <- function(listed, lower = FALSE, nul = FALSE) {
       )
     } else {
       paste0(
-        " The package's Google, Bing and Yandex matchers compare the pattern ",
+        " The package's Google and Bing matchers compare the pattern ",
         "as written, so the rule matches any URL with a percent-escape that ",
-        "begins there, as a final '%' matches '%20' and '%25' alike."
+        "begins there, as a final '%' matches '%20' and '%25' alike. The ",
+        "package's Yandex matcher first upper-cases the URL's escapes and ",
+        "decodes those of unreserved characters, so there the rule misses ",
+        "such an escape, as '%7E' for '~'."
       )
     },
-    if (lower) {
-      paste0(" A lower-case hex digit there matches only lower-case escapes, ",
-             "which RFC 3986 section 2.1 advises against.")
+    if (lower && nul) {
+      paste0(" On Google's reading, a lower-case hex digit there matches ",
+             "only lower-case escapes, which RFC 3986 section 2.1 advises ",
+             "against.")
+    } else if (lower) {
+      paste0(" A lower-case hex digit there matches only lower-case escapes ",
+             "on Google and Bing, which RFC 3986 section 2.1 advises against, ",
+             "and none on Yandex, which upper-cases the URL's escapes.")
     },
     " This may be meant; to match only a literal '%', write '%25'."
   )
@@ -630,6 +638,11 @@ test_that("ROBO-rswdwrnp: a class (b) `%` matches every escape it begins", {
     # `/a%*` reads as `/a%`. Yandex decodes the target's `%41` to `A`
     # first, so there `/a%*` and `/a%4` miss it (Yandex Y4, ROBO-oxllshcb).
     yandex <- backend == "yandex"
+    # The message's example: Yandex decodes `%7E` (either case) to `~`.
+    r <- ip_eval("/a%", c("/a%7E", "/a%7e"), backend)
+    expect_identical(r$url_decision,
+                     rep(if (yandex) "allow" else "disallow", 2L),
+                     label = paste(backend, "/a% on %7E"))
     r <- ip_eval("/a%*", c("/a%41", "/a%25", "/ab"), backend)
     expect_identical(r$url_decision,
                      if (yandex) {
