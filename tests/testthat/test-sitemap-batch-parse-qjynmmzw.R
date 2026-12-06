@@ -186,8 +186,14 @@ test_that("a batch that throws falls back to the per-value checks", {
 })
 
 # The cost of a Sitemap line next to one the prechecks reject before any URL
-# parse: the same body with relative values. Best of five, interleaved, so a
-# loaded machine slows both sides alike.
+# parse: the same body with relative values. The guard is
+# expect_small_share() (helper-timing-guard.R), best of five, interleaved
+# (ROBO-twgjayea). Absolute values measure about 1.5x the relative body on a
+# quiet machine and up to 2.4x under gate load; the per-value parse this
+# guards against (ROBO-qjynmmzw) measures about 7x, so a 4x bound keeps both
+# margins; a partial regression under 4x gets through. The 0.02 s floor is
+# small next to the relative body (0.1 s here), so that a faster runner still
+# gets about a 4x bound.
 test_that("a thousand Sitemap lines cost about as much as relative ones", {
   skip_on_cran()
   mk <- function(v) {
@@ -199,13 +205,9 @@ test_that("a thousand Sitemap lines cost about as much as relative ones", {
   relative <- mk(sprintf("/sitemap/%d.xml", seq_len(n)))
   robots_validate_text(valid)
   robots_validate_text(relative)
-  times <- matrix(NA_real_, 5L, 2L)
-  for (k in 1:5) {
-    times[k, 1L] <- system.time(robots_validate_text(valid))[["elapsed"]]
-    times[k, 2L] <- system.time(robots_validate_text(relative))[["elapsed"]]
-  }
-  best <- apply(times, 2L, min)
-  expect_lte(best[[1L]], 2 * best[[2L]] + 0.05,
-             label = sprintf("valid %.3f s against relative %.3f s",
-                             best[[1L]], best[[2L]]))
+  expect_small_share(
+    with = function() robots_validate_text(valid),
+    without = function() robots_validate_text(relative),
+    share = 4, floor = 0.02
+  )
 })
