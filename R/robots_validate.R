@@ -4499,7 +4499,7 @@ user_agent_cut_unknown_clause <- function() {
 # rows that carry it, so a file of many cut lines does not repeat it.
 user_agent_cut_rfc_once <- function(message) {
   clause <- user_agent_cut_unknown_clause()
-  holds <- which(grepl(clause, message, fixed = TRUE))
+  holds <- grep(clause, message, fixed = TRUE)
   if (length(holds) == 0L) {
     return(message)
   }
