@@ -301,9 +301,16 @@ test_that("Bing or Yandex is named only for a crawler its backend evaluates", {
       x <- robots_evaluate_text_v1(body(rule), "http://e.com/a", case[[1L]],
                                    case[[3L]], case[[3L]])$results
       expect_identical(x$matcher_status, "evaluated", label = case[[2L]])
-      expect_identical(x$matched_line,
-                       if (rule == "Disallow: /a") 2L else NA_integer_,
-                       label = case[[2L]])
+      # Bing reads `bingbot/2.0` as bingbot's group (rule B2,
+      # ROBO-mtjcdmjm), so its /a reaches bingbot at line 6.
+      want <- if (rule == "Disallow: /a") {
+        2L
+      } else if (case[[2L]] == "bingbot/2.0") {
+        6L
+      } else {
+        NA_integer_
+      }
+      expect_identical(x$matched_line, want, label = case[[2L]])
     }
   }
   # Both engines, when the cut merges a token of each.
@@ -396,11 +403,14 @@ test_that("Google's matcher merges groups whose values cut to one token", {
   expect_identical(x$results$matched_line, 2L)
 })
 
-test_that("the Bing and Yandex matchers keep those groups apart", {
+test_that("Yandex keeps those groups apart; Bing merges a bingbot suffix", {
+  # `bingbot` then `/`, a space or `*` selects bingbot's group (rule B2,
+  # ROBO-mtjcdmjm), so Bing merges these and disallows /y too.
   for (second in c("bingbot/2.0", "bingbot spider", "bingbot*")) {
     x <- dc_probe("bingbot", second, "bingbot", "bing")
-    expect_identical(x$url_decision, c("disallow", "allow"), label = second)
-    expect_identical(x$matched_line, c(2L, NA), label = second)
+    expect_identical(x$url_decision, c("disallow", "disallow"),
+                     label = second)
+    expect_identical(x$matched_line, c(2L, 5L), label = second)
   }
   for (second in c("Yandex 2.0", "Yandex/2.0", "Yandex spider")) {
     x <- dc_probe("Yandex", second, "Yandex", "yandex")
