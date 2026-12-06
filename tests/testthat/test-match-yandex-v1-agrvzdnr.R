@@ -248,21 +248,23 @@ test_that("raw(0) and NULL stay distinct through adapter operations", {
 # A matched rule VALUE that is itself invalid UTF-8 is unreachable through this
 # URL-shaped adapter: the YI4a extractor only ever yields UTF-8 target bytes, so
 # no ASCII/Unicode URL can match a rule value that holds a lone invalid byte.
-# That native property (exact raw bytes + NA text for non-UTF-8 values) is
-# covered directly at the binding layer (test-yandex-native-binding-jbhtvilo.R).
-# Here we prove the adapter passes multibyte-UTF-8 values through byte-exactly
-# and parses invalid/NUL-bearing BODIES without truncation.
+# Since the target's non-ASCII bytes are written %HH before matching, the
+# binding cannot match one either (test-yandex-native-binding-jbhtvilo.R,
+# ROBO-spssfbdo).
+# Here we prove a raw multibyte rule value no longer matches, and the adapter
+# parses invalid/NUL-bearing BODIES without truncation.
 
-test_that("a multibyte UTF-8 rule value survives byte-exactly", {
+test_that("a raw multibyte UTF-8 rule value never matches", {
+  # The target's é is written %C3%A9 before matching, and the rule is
+  # compared as written (ROBO-spssfbdo).
   out <- match_yandex_v1(
     bodies = list(raw_body("User-agent: Yandex\nDisallow: /café")),
     urls = "https://example.test/café/x",
     product_tokens = "Yandex"
   )
-  expect_identical(out$reason, "rule_disallow")
-  expect_identical(out$matched_rule_value, enc2utf8("/café"))
-  expect_identical(out$matched_rule_value_raw[[1]],
-                   charToRaw(enc2utf8("/café")))
+  expect_identical(out$reason, "default_allow")
+  expect_identical(out$matched_rule_value, NA_character_)
+  expect_identical(out$matched_rule_value_raw[[1]], NULL)
 })
 
 test_that("embedded NUL/invalid-UTF-8 bodies are parsed, not truncated", {

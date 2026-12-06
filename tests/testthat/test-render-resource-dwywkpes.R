@@ -1213,12 +1213,13 @@ rr_edge <- function() {
 
 test_that("ROBO-dwywkpes: edge inputs in the session's locale", {
   rr_edge()
-  # Google's matcher compares the escaped witness; the package's Bing and
-  # Yandex matchers compare the byte as written.
+  # Google's matcher compares the escaped witness. Bing holds a rule with
+  # U+00E9 inert, and Yandex never matches a raw non-ASCII rule
+  # (ROBO-spssfbdo).
   body <- "User-agent: %s\nDisallow: /caf\u00e9/*.js\n"
   expect_identical(rr_decide(body, "/caf%C3%A9/x.js", "google"), "disallow")
   for (backend in c("bing", "yandex")) {
-    expect_identical(rr_decide(body, "/caf\u00e9/x.js", backend), "disallow",
+    expect_identical(rr_decide(body, "/caf\u00e9/x.js", backend), "allow",
                      label = backend)
   }
   expect_identical(rr_codes(""), "no_rules")

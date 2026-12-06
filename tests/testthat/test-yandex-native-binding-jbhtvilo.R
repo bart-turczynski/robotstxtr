@@ -147,16 +147,17 @@ test_that("unsupported_crawler takes precedence over invalid_request_target", {
 # Byte-preserving bodies and rule values (spec sections 8, 11)
 # ---------------------------------------------------------------------------
 
-test_that("a non-UTF-8 rule value keeps exact bytes but NA text", {
-  # Disallow value with a lone 0xFF (invalid UTF-8). matched against the same
-  # bytes so the rule is the winner.
+test_that("a non-UTF-8 rule value never matches its own bytes", {
+  # Disallow value with a lone 0xFF (invalid UTF-8), against the same bytes:
+  # the target's 0xFF is written %FF before matching and the rule is
+  # compared as written, so no rule wins (ROBO-spssfbdo).
   body <- c(charToRaw("User-agent: Yandex\nDisallow: /"), as.raw(0xFF))
   target <- c(charToRaw("/"), as.raw(0xFF))
   r <- eval_one(body, "Yandex", target)
   expect_identical(r$native_evaluation_status, "evaluated")
-  expect_identical(r$decision_source, "rule_disallow")
-  expect_identical(r$matched_rule_value, NA_character_)  # not valid UTF-8
-  expect_identical(r$matched_rule_value_raw, c(charToRaw("/"), as.raw(0xFF)))
+  expect_identical(r$decision_source, "default_allow")
+  expect_identical(r$matched_rule_value, NA_character_)
+  expect_identical(r$matched_rule_value_raw, NULL)
 })
 
 test_that("embedded NUL and invalid UTF-8 bodies are parsed, not truncated", {

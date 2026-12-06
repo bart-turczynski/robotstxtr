@@ -98,10 +98,16 @@ test_that("literal dots removed on both sides keep the neutral text", {
   # survey table), so they send neither form: raw-byte escaping does not
   # fully explain the difference. The first row is the one
   # test-url-preprocessing-bnvdmdjr.R pinned neutral before.
+  # The third element names the backends on which both forms now agree, so
+  # there is nothing to explain: Yandex writes the target's raw bytes as
+  # %HH before matching, and Bing and Yandex never match the raw /café/b
+  # rule (ROBO-spssfbdo).
   rows <- list(
-    list("https://example.com/café/a/../b", ef_rule("/café/b")),
-    list("https://example.com/a/../p?q=café", ef_rule("/p?q=caf%C3%A9")),
-    list("https://example.com/./café", ef_rule("/caf%C3%A9"))
+    list("https://example.com/café/a/../b", ef_rule("/café/b"),
+         c("bing", "yandex")),
+    list("https://example.com/a/../p?q=café", ef_rule("/p?q=caf%C3%A9"),
+         "yandex"),
+    list("https://example.com/./café", ef_rule("/caf%C3%A9"), "yandex")
   )
   token <- c(google = "Googlebot", bing = "bingbot", yandex = "Yandex")
   for (row in rows) {
@@ -109,6 +115,12 @@ test_that("literal dots removed on both sides keep the neutral text", {
       for (mode in c("rfc3986", "whatwg")) {
         r <- ef_eval(row[[1]], row[[2]], mode, backend, token[[backend]])
         label <- paste(row[[1]], backend, mode)
+        if (backend %in% row[[3]]) {
+          expect_false(r$preprocessing_disagreement, label = label)
+          expect_identical(r$disagreement_clients, NA_character_,
+                           label = label)
+          next
+        }
         expect_true(r$preprocessing_disagreement, label = label)
         sides <- c(r$url_decision,
                    setdiff(c("allow", "disallow"), r$url_decision))

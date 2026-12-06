@@ -547,15 +547,15 @@ test_that("ROBO-nzcvlsvk: every backend decides the control and witness", {
 
 test_that("ROBO-nzcvlsvk: a non-ASCII control on each backend", {
   # Google's matcher compares the pattern with each non-ASCII byte escaped,
-  # as the canonical value writes it; the package's Bing and Yandex matchers
-  # compare the byte as written, so they block the raw path instead. On
-  # each, the query escapes the `$`.
+  # as the canonical value writes it; the query escapes the `$`. Bing holds
+  # a rule with U+00E9 inert and Yandex never matches a raw non-ASCII rule
+  # (ROBO-spssfbdo), so neither blocks the raw path.
   body <- "User-agent: %s\nDisallow: /caf\u00e9$\n"
   expect_identical(ea_decide(body, c("/caf%C3%A9", "/caf%C3%A9?x=1"),
                              "google"), ea_blocked)
   for (backend in c("bing", "yandex")) {
     expect_identical(ea_decide(body, c("/caf\u00e9", "/caf\u00e9?x=1"),
-                               backend), ea_blocked, label = backend)
+                               backend), c("allow", "allow"), label = backend)
   }
 })
 

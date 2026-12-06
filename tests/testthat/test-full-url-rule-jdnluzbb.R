@@ -83,7 +83,8 @@ fu_shapes <- list(
   query = fu_shape("https://e.example/a?b=1&c=2", "/a?b=1&c=2"),
   # Google and Bing upper-case the rule's escape and not the URL's
   # (rule_lowercase_escape, which the line also gets); Yandex compares the
-  # escape as written.
+  # rule's escape as written and upper-cases the URL's, so there the pattern
+  # never matches (ROBO-polznjqh).
   lower_escape = fu_shape(
     "https://e.example/a?b=C%2f", "/a?b=C%2f",
     codes = c(fu_slash, "rule_lowercase_escape"),
@@ -149,7 +150,9 @@ fu_shapes <- list(
     "https://e.example/a/./b*c", "/a/b*c", scope = "", notes = fu_dots,
     url = "https://e.example/a/./bxc"
   ),
-  # An escaped dot is no dot segment, as in rule_dot_segment.
+  # An escaped dot is no dot segment, as in rule_dot_segment. Yandex decodes
+  # the URL's %2E and compares the rule as written, so there the pattern
+  # never matches (Yandex Y4, ROBO-oxllshcb).
   escaped_dot = fu_shape(
     "https://e.example/a/%2E/b", "/a/%2E/b",
     codes = c(fu_slash, "rule_escaped_unreserved")
@@ -163,6 +166,7 @@ fu_shapes <- list(
     "https://e.example/a%zz", "/a%zz",
     codes = c(fu_slash, "rule_invalid_percent_escape")
   ),
+  # As lower_escape: the pattern never matches on Yandex (ROBO-polznjqh).
   lower_path = fu_shape(
     "https://e.example/a%2f", "/a%2f",
     codes = c(fu_slash, "rule_lowercase_escape"),
@@ -400,6 +404,11 @@ fu_suggested <- function(value) {
   hit[[2L]]
 }
 
+# Shapes whose pattern Yandex never matches: a lower-case escape, or an
+# escaped unreserved character the URL side decodes (ROBO-polznjqh;
+# Yandex Y4, ROBO-oxllshcb).
+fu_yandex_never <- c("lower_escape", "escaped_dot", "lower_path")
+
 test_that("ROBO-jdnluzbb: the pattern matches the URL on every engine", {
   for (name in names(fu_shapes)) {
     shape <- fu_shapes[[name]]
@@ -407,7 +416,12 @@ test_that("ROBO-jdnluzbb: the pattern matches the URL on every engine", {
     expect_identical(pattern, shape$pattern, label = name)
     for (backend in names(fu_engines)) {
       url <- trimws(fu_url(shape, backend))
-      expect_identical(fu_decision(pattern, url, backend), "disallow",
+      want <- if (backend == "yandex" && name %in% fu_yandex_never) {
+        "allow"
+      } else {
+        "disallow"
+      }
+      expect_identical(fu_decision(pattern, url, backend), want,
                        label = paste(name, backend))
       expect_identical(fu_decision(shape$value, url, backend), "allow",
                        label = paste(name, backend))

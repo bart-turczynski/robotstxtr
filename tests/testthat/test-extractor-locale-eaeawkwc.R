@@ -58,12 +58,14 @@ test_that("the reproduction URL is unmarked", {
   expect_identical(Encoding(el_url()), "unknown")
 })
 
+# Bing holds the café rule inert and Yandex never matches a raw non-ASCII
+# rule (ROBO-spssfbdo), so both allow the path whatever the locale.
 test_that("a UTF-8 locale hands both extractors the URL's bytes", {
   el_with_ctype(el_utf8_locales, {
     expect_identical(el_bing(el_url()), el_target)
     expect_identical(el_yandex(el_url()), el_target)
-    expect_identical(el_decision("bing"), "disallow")
-    expect_identical(el_decision("yandex"), "disallow")
+    expect_identical(el_decision("bing"), "allow")
+    expect_identical(el_decision("yandex"), "allow")
   })
 })
 
@@ -79,10 +81,10 @@ test_that("under C the Yandex extractor sees the URL's bytes", {
   })
 })
 
-test_that("under C Bing and Yandex disallow the path, as in UTF-8", {
+test_that("under C Bing and Yandex allow the path, as in UTF-8", {
   el_with_ctype("C", {
-    expect_identical(el_decision("bing"), "disallow")
-    expect_identical(el_decision("yandex"), "disallow")
+    expect_identical(el_decision("bing"), "allow")
+    expect_identical(el_decision("yandex"), "allow")
   })
 })
 
@@ -94,7 +96,7 @@ test_that("match_yandex_v1() reads an unmarked URL's bytes under C", {
     el_utf8_locales,
     match_yandex_v1(list(charToRaw(el_body())), el_url(), "Yandex")
   )
-  expect_identical(in_c$url_decision, "disallow")
+  expect_identical(in_c$url_decision, "allow")
   expect_identical(in_c, in_utf8)
 })
 

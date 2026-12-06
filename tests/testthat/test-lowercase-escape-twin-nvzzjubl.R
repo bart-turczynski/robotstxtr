@@ -5,7 +5,9 @@
 # has the rule in upper case gets the info code rule_lowercase_escape_twin,
 # naming that line, instead of the rule_lowercase_escape warning, and
 # neither line of the pair gets a duplicate_rule row. The package's Yandex
-# matcher compares the pattern as written (ROBO-kormmfyg).
+# matcher compares the pattern as written (ROBO-kormmfyg) and upper-cases
+# the URL's escapes, so there the `%2B` line matches both URL spellings and
+# the `%2b` line matches nothing (ROBO-polznjqh).
 
 tw_codes <- function(x) {
   d <- x$diagnostics
@@ -26,7 +28,7 @@ tw_message <- function(escape, twin) {
   ), twin, escape, twin, escape, escape, twin)
 }
 
-test_that("the matchers read the twin as the message says", {
+test_that("the matchers read the twin; on Yandex `%2b` matches nothing", {
   urls <- c("https://example.com/c/a%2Bb", "https://example.com/c/a%2bb",
             "https://example.com/c/a+b")
   decide <- function(value, backend, token, ruleset) {
@@ -46,9 +48,9 @@ test_that("the matchers read the twin as the message says", {
     )
   }
   expect_identical(decide("/c/*%2B*", "yandex", "Yandex", "assumed_rfc9309"),
-                   same)
+                   c("disallow", "disallow", "allow"))
   expect_identical(decide("/c/*%2b*", "yandex", "Yandex", "assumed_rfc9309"),
-                   c("allow", "disallow", "allow"))
+                   c("allow", "allow", "allow"))
 })
 
 test_that("a lower-case twin after the upper-case rule is one info row", {

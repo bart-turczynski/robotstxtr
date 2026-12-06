@@ -66,9 +66,9 @@ ss_body <- function(tail, at, size = 600000L) {
 # `probes` are paths and the decision each gets from the google backend when
 # the line is read whole; `raw_probes`, where set, are the paths and
 # decisions the yandex and bing backends give the whole line. The utf8 line
-# is probed there with the raw "é" path. That pin is of current backend
-# behavior and is UNEVIDENCED in design/engine-disagreements.md section 6:
-# not documented engine behavior.
+# is probed there with the raw "é" path, which neither now matches: Bing
+# holds a rule with U+00E9 inert and Yandex never matches a raw non-ASCII
+# rule (ROBO-spssfbdo).
 ss_tails <- list(
   rule = list(
     bytes = charToRaw("Disallow: /private-drafts/\n"), keep = 11L,
@@ -84,7 +84,7 @@ ss_tails <- list(
     keep = 15L,
     probes = c("/caf%C3%A9" = "disallow", "/cafe" = "allow"),
     raw_probes = stats::setNames(
-      c("disallow", "allow"), c("/caf\u00e9", "/cafe")
+      c("allow", "allow"), c("/caf\u00e9", "/cafe")
     )
   )
 )

@@ -81,11 +81,13 @@ test_that("today's inventory and evaluator read the twin body (pin)", {
     )$results
   }
   rfc <- run("rfc3986")
-  # google, raw then escaped; bing; yandex.
+  # google, raw then escaped; bing; yandex. Bing holds the raw rule inert;
+  # yandex writes the raw target as %C3%A9, so its escaped rule decides
+  # both (ROBO-spssfbdo).
   expect_identical(rfc$url_decision,
-                   c("allow", "disallow", "disallow", "disallow",
+                   c("allow", "disallow", "allow", "disallow",
                      "disallow", "disallow"))
-  expect_identical(rfc$matched_line, c(NA, 2L, 2L, 3L, 2L, 3L))
+  expect_identical(rfc$matched_line, c(NA, 2L, NA, 3L, 3L, 3L))
   expect_null(rfc$matched_rule_value_raw[[1L]])
   expect_identical(rfc$matched_rule_value_raw[[4L]],
                    charToRaw("/r/caf%C3%A9"))
@@ -136,10 +138,10 @@ test_that("the twin body runs the full grid with provenance", {
   g <- ex_cell(run, 1L, "rfc3986", "google")
   expect_identical(g$decision, "allow")
   expect_identical(g$matched_line, NA_integer_)
+  # Bing holds the raw rule inert (ROBO-spssfbdo).
   b <- ex_cell(run, 1L, "rfc3986", "bing")
-  expect_identical(b$matched_line, 2L)
-  expect_identical(b$matched_rule_value_raw[[1L]],
-                   ex_bytes("/r/", ex_cafe))
+  expect_identical(b$matched_line, NA_integer_)
+  expect_identical(b$matched_rule_value_raw[[1L]], NULL)
   esc <- ex_cell(run, 2L, "rfc3986", "yandex")
   expect_identical(esc$matcher_url, "https://example.com/r/caf%C3%A9")
 })
@@ -158,15 +160,19 @@ test_that("spelling, target and decision changes stay separate", {
   # Target changed, decision changed (google, rfc3986).
   expect_true(row("rfc3986", "google")$target_change)
   expect_true(row("rfc3986", "google")$decision_change)
-  # Target changed, decision equal (bing, rfc3986): kept.
+  # Target changed, decision changed (bing, rfc3986): bing holds the raw
+  # rule inert (ROBO-spssfbdo).
   expect_true(row("rfc3986", "bing")$target_change)
-  expect_false(row("rfc3986", "bing")$decision_change)
+  expect_true(row("rfc3986", "bing")$decision_change)
+  # Target changed, decision equal (yandex, rfc3986): kept.
+  expect_true(row("rfc3986", "yandex")$target_change)
+  expect_false(row("rfc3986", "yandex")$decision_change)
   # Spelling differs, target equal (whatwg), decision equal: kept.
   w <- row("whatwg", "google")
   expect_false(w$target_change)
   expect_false(w$decision_change)
   expect_identical(w$target_a, w$target_b)
-  expect_identical(sum(!ch$decision_change), 7L)
+  expect_identical(sum(!ch$decision_change), 5L)
   expect_true(all(is.na(ch$reason)))
   # The spelling change is the two values' bytes: identical bytes are none.
   x <- env$experiment
@@ -199,8 +205,9 @@ test_that("rules sharing a target share its witness", {
   expect_false(anyNA(run$changes$decision_change))
   expect_false(any(run$contributions$isolated_contribution ==
                      "unsupported"))
-  # Bing and yandex read the `*` group: masking its raw twin changes them.
-  expect_identical(ex_verdict(run, 3L, "rfc3986", "bing"), "decision_change")
+  # Bing and yandex read the `*` group, but neither matches its raw twin
+  # (ROBO-spssfbdo): masking it changes nothing there.
+  expect_identical(ex_verdict(run, 3L, "rfc3986", "bing"), "none")
   both <- ex_bytes("User-agent: *\nAllow: /r/", ex_cafe,
                    "\nDisallow: /r/caf%C3%A9\nDisallow: /r/", ex_cafe, "\n")
   run <- x$ex_run(both, controls = "/other",
@@ -222,7 +229,8 @@ test_that("a neutral mask isolates each rule per backend", {
   expect_identical(nrow(k), 2L * 9L)
   expect_identical(k$mask_bytes, k$value_bytes)
   expect_identical(unique(k$experiment), "neutral_mask")
-  expect_identical(ex_verdict(run, 1L, "rfc3986", "bing"), "decision_change")
+  # Bing holds the raw rule inert (ROBO-spssfbdo): masking it changes nothing.
+  expect_identical(ex_verdict(run, 1L, "rfc3986", "bing"), "none")
   expect_identical(ex_verdict(run, 1L, "rfc3986", "google"), "match_change")
   expect_identical(ex_verdict(run, 2L, "rfc3986", "google"), "none")
   expect_identical(ex_verdict(run, 1L, "whatwg", "bing"), "none")
@@ -301,9 +309,10 @@ test_that("literal deletion is its own labeled experiment", {
   expect_false("isolated_contribution" %in% names(d))
   expect_setequal(unique(run$cells$experiment),
                   c("original", "neutral_mask", "literal_deletion"))
+  # Bing holds the deleted raw rule inert (ROBO-spssfbdo).
   expect_identical(
     d$deletion_effect[d$variant == 1L & d$backend == "bing"],
-    "decision_change"
+    "none"
   )
 })
 
@@ -700,8 +709,8 @@ test_that("missing families: the inventory and the experiment agree", {
     expect_identical(nrow(ctl), 9L, label = name)
     expect_identical(unique(ctl$decision), "allow", label = name)
     # The `*` and `$` twins name the literal path, `*` and the final `$`
-    # dropped, unescaped; google tells the twins apart, bing and yandex
-    # do not.
+    # dropped, unescaped; google and bing tell the twins apart (bing holds
+    # the raw one inert), yandex does not (ROBO-spssfbdo).
     if (name %in% c("star", "dollar")) {
       dir <- if (name == "star") "/s/" else "/d/"
       expect_identical(run$witnesses$target[1:2],
@@ -709,7 +718,7 @@ test_that("missing families: the inventory and the experiment agree", {
                               c(paste0(dir, ex_cafe), paste0(dir, esc))),
                        label = name)
       ch <- run$changes[run$changes$mode == "rfc3986", ]
-      expect_identical(ch$decision_a, c("allow", "disallow", "disallow"),
+      expect_identical(ch$decision_a, c("allow", "allow", "disallow"),
                        label = name)
       expect_identical(ch$decision_b, rep("disallow", 3L), label = name)
     }
@@ -757,25 +766,26 @@ test_that("edge inputs run without dropping rows", {
   expect_identical(ex_cell(run, 2L, "rfc3986", "google")$matched_line, 2L)
   expect_identical(ex_verdict(run, 1L, "rfc3986", "google"),
                    "match_change")
-  # Bing and yandex do not end a line at a lone CR: the rules are not read
-  # there, and the experiment reports that, not the inventory's lines.
+  # Bing and yandex end a line at a lone CR too (ROBO-gwmdrbrv): the
+  # escaped twin decides there.
   expect_identical(ex_cell(run, 2L, "rfc3986", "bing")$reason,
-                   "default_allow")
+                   "rule_disallow")
   expect_identical(ex_cell(run, 2L, "rfc3986", "yandex")$reason,
-                   "default_allow")
+                   "rule_disallow")
   expect_identical(ex_verdict(run, 1L, "rfc3986", "bing"), "none")
-  # Mixed CR and LF: bing and yandex join the raw twin's line with the next,
-  # so their line 3 is `Allow: /other`, not the inventory's line 3. Only
-  # google's line numbers say the mask was matched.
+  # Mixed CR and LF: bing and yandex count the lines as the inventory does,
+  # so `Allow: /other` is line 4, and masking the escaped twin changes
+  # their decision.
   mixed <- ex_bytes("User-agent: *\nDisallow: /r/", ex_cafe,
                     "\rDisallow: /r/caf%C3%A9\nAllow: /other\n")
   run <- x$ex_run(mixed, controls = "/other",
                   evaluate = robots_evaluate_text_v1, modes = "rfc3986",
                   deletion = FALSE)
   expect_identical(run$rules$line[[2L]], 3L)
-  expect_identical(ex_cell(run, 3L, "rfc3986", "bing")$matched_line, 3L)
+  expect_identical(ex_cell(run, 3L, "rfc3986", "bing")$matched_line, 4L)
   expect_false(any(run$contributions$isolated_contribution ==
                      "unsupported"))
-  expect_identical(ex_verdict(run, 2L, "rfc3986", "bing"), "none")
-  expect_identical(ex_verdict(run, 2L, "rfc3986", "yandex"), "none")
+  expect_identical(ex_verdict(run, 2L, "rfc3986", "bing"), "decision_change")
+  expect_identical(ex_verdict(run, 2L, "rfc3986", "yandex"),
+                   "decision_change")
 })

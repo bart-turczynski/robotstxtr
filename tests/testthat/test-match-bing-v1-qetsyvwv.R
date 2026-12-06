@@ -296,16 +296,18 @@ test_that("matched rule bytes stay distinct from the absent NULL element", {
   expect_null(restored$matched_rule_value_raw[[2]])
 })
 
-test_that("a multibyte UTF-8 rule value survives byte-exactly", {
+test_that("a rule value holding U+00E9 is inert on Bing", {
+  # Bing never matches a rule with a character in U+00A0-U+00FF
+  # (ROBO-spssfbdo). test-batch-module-iwmtdutk.R pins byte-exact multibyte
+  # values that do match.
   out <- match_bing_v1(
     bodies = list(raw_body("User-agent: bingbot\nDisallow: /café")),
     urls = "https://example.test/café/x",
     product_tokens = "bingbot"
   )
-  expect_identical(out$reason, "rule_disallow")
-  expect_identical(out$matched_rule_value, enc2utf8("/café"))
-  expect_identical(out$matched_rule_value_raw[[1]],
-                   charToRaw(enc2utf8("/café")))
+  expect_identical(out$reason, "default_allow")
+  expect_identical(out$matched_rule_value, NA_character_)
+  expect_identical(out$matched_rule_value_raw[[1]], NULL)
 })
 
 test_that("embedded NUL/invalid-UTF-8 bodies are parsed, not truncated", {

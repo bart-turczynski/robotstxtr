@@ -1239,6 +1239,18 @@ test_that("the flag works the other way round: whatwg allows", {
     token <- pp_engines[[backend]]
     rfc <- pp_eval(url, backend, token, "rfc3986", body)
     ww <- pp_eval(url, backend, token, "whatwg", body)
+    if (backend == "yandex") {
+      # Yandex decodes the target's %2E and compares the rule as written, so
+      # the rule matches under neither mode (Yandex Y4, ROBO-oxllshcb).
+      expect_identical(
+        c(rfc$url_decision, ww$url_decision), c("allow", "allow"),
+        label = backend
+      )
+      expect_false(rfc$preprocessing_disagreement)
+      expect_identical(rfc$disagreement_clients, NA_character_)
+      expect_identical(ww$disagreement_clients, rfc$disagreement_clients)
+      next
+    }
     expect_identical(
       c(rfc$url_decision, ww$url_decision), c("disallow", "allow"),
       label = backend
