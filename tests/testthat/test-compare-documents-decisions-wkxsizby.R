@@ -154,8 +154,10 @@ test_that("a cross-reader pair never fills a side from the other reader", {
   expect_true(all(is.na(sibling$url_decision)))
   expect_true(all(sibling$reader_status == "not_available: ROBO-bqfdoimn"))
   expect_identical(cells$url_decision[cells$reader == "google"], "disallow")
-  expect_identical(x$pair_readers$status, rep("partial", 3L))
-  expect_identical(x$pair_readers$n_decision_changes, rep(0L, 3L))
+  # No cell is supplied by both sides: nothing compared, so no count
+  # (ROBO-jzwxwgjd).
+  expect_identical(x$pair_readers$status, rep("not_compared", 3L))
+  expect_identical(x$pair_readers$n_decision_changes, rep(NA_integer_, 3L))
   expect_identical(nrow(x$decision_changes), 0L)
 })
 
@@ -350,7 +352,8 @@ test_that("a path probe is evaluated once per body, joined per scope", {
   expect_identical(dc$scope_assumed,
                    c(FALSE, FALSE, FALSE, FALSE, TRUE, FALSE))
   expect_identical(x$probes$origin, c("given", "given"))
-  expect_identical(attr(x$probes, "dropped"), 0L)
+  # Three scopes, so no pair and no component: no cut to report.
+  expect_identical(attr(x$probes, "dropped"), integer())
   expect_identical(attr(x$probes, "max_probes"), 256L)
 })
 
@@ -1091,4 +1094,19 @@ test_that("rfc9309's unreported capabilities cite no ticket", {
   })
   r <- cd_readers_table("rfc9309")
   expect_identical(r$decisions, "not_available: reserved")
+})
+
+# --- MR 4b decision (b): A, B, 404, A -----------------------------------------
+
+test_that("A, B, 404, A returns past the 404 at the decisions level", {
+  # The 404 is a complete version in the decision walk (RFC 9309 section
+  # 2.3.1.3: allow all), unlike B's decision and A's, so the last A
+  # returns to the first A's decision.
+  docs <- text_docs(d_block, d_none, "gone", d_block)
+  docs$http_status <- c(NA, NA, 404, NA)
+  pairs <- data.frame(from_document_id = "d2", to_document_id = "d4")
+  x <- cmp_decisions(docs, urls = "/p", pairs = pairs)
+  changes <- own_token(x$decision_changes, "to_reader")
+  expect_identical(changes$to_reader, c("google", "bing", "yandex"))
+  expect_identical(changes$returning, rep("TRUE", 3L))
 })

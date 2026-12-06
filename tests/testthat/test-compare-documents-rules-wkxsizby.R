@@ -41,7 +41,8 @@ rl_under <- function(table, reader = "google") {
 }
 
 # Bing and Yandex: a placeholder row per view in `rules` and `other_lines`,
-# never Google's rows, no change row, and pairs `partial` with no count.
+# never Google's rows, no change row, no rule count, and pairs `partial`
+# (the decisions level compared something) or `not_compared` (nothing did).
 rl_expect_siblings_held <- function(x) {
   for (reader in c("bing", "yandex")) {
     for (name in c("rules", "other_lines")) {
@@ -106,7 +107,7 @@ test_that("the default call returns the rules tables and the probes", {
   ))
   expect_named(x$probes, c(
     "probe_id", "url", "origin", "source_document_id", "source_line",
-    "source_reader_view"
+    "source_reader_view", "component"
   ))
   expect_identical(x$pair_readers$n_rule_changes, c(2L, NA, NA))
   expect_identical(x$pair_readers$status,
@@ -462,8 +463,9 @@ test_that("with rules and no decisions the probes are still returned", {
   expect_gt(nrow(x$probes), 0L)
   expect_identical(x$pair_readers$n_decision_changes, rep(NA_integer_, 3L))
   expect_identical(x$pair_readers$n_rule_changes, c(2L, NA, NA))
+  # A waiting reader's placeholder views compare nothing (ROBO-jzwxwgjd).
   expect_identical(x$pair_readers$status,
-                   c("compared", "partial", "partial"))
+                   c("compared", "not_compared", "not_compared"))
   rl_expect_siblings_held(x)
 })
 
@@ -749,7 +751,7 @@ test_that("the rules and decisions levels agree on returning", {
 
 # --- Review round 1: pair_readers status (F2) ---------------------------------
 
-test_that("pair status is partial only where a side waits", {
+test_that("a pair is compared where one level compared, else not_compared", {
   docs <- rl_docs("User-agent: *\nDisallow: /a\n",
                   "User-agent: *\nDisallow: /b\n")
   # No probe: the decisions level compared nothing, the rules level did.
@@ -760,8 +762,9 @@ test_that("pair status is partial only where a side waits", {
   expect_identical(x$pair_readers$n_rule_changes, 2L)
   zero <- rl_cmp(docs, max_probes = 0)
   expect_identical(nrow(zero$probes), 0L)
+  # No probe and placeholder views: bing and yandex compared nothing.
   expect_identical(zero$pair_readers$status,
-                   c("compared", "partial", "partial"))
+                   c("compared", "not_compared", "not_compared"))
   rl_expect_siblings_held(zero)
 })
 
@@ -954,4 +957,277 @@ test_that("a path caller probe dedupes its derived path past a fragment", {
   expect_false("/a" %in% p$url[p$origin == "derived"])
   expect_true("/b" %in% p$url)
   rl_expect_siblings_held(x)
+})
+
+# --- MR 4b decision (a): the derived-probe cap --------------------------------
+
+rl_rule <- function(value) paste0("User-agent: *\nDisallow: ", value, "\n")
+
+# Two comparison sets of two documents each, so two connected components of
+# the default pairs: d1 and d2, then d3 and d4. Each value derives six forms.
+rl_two_sets <- function(one, two) {
+  docs <- rl_docs(rl_rule(one[[1L]]), rl_rule(one[[2L]]),
+                  rl_rule(two[[1L]]), rl_rule(two[[2L]]))
+  docs$comparison_set <- c("one", "one", "two", "two")
+  docs$order <- c(1L, 2L, 1L, 2L)
+  docs
+}
+
+test_that("(a) each component keeps its own cut; none starves", {
+  x <- rl_cmp(rl_two_sets(c("/a", "/b"), c("/y", "/z")), max_probes = 6)
+  p <- x$probes
+  forms <- function(v) paste0(v, c("", "/", "/?q", "/x", "?q", "x"))
+  expect_identical(p$url, c(forms("/a"), forms("/y")))
+  expect_identical(p$component, rep(1:2, each = 6L))
+  expect_identical(p$source_document_id, rep(c("d1", "d3"), each = 6L))
+  # Each component's cut: the six forms of /b, and of /z.
+  expect_identical(attr(p, "dropped"), c(6L, 6L))
+  rl_expect_siblings_held(x)
+})
+
+test_that("(a) a component under the cap keeps all; the other is cut", {
+  x <- rl_cmp(rl_two_sets(c("/a", "/a"), c("/y", "/z")), max_probes = 8)
+  p <- x$probes
+  expect_identical(as.vector(table(p$component)), c(6L, 8L))
+  expect_identical(attr(p, "dropped"), c(0L, 4L))
+  # Caller probes carry no component, never count against a cap, and
+  # apply to every pair.
+  given <- rl_cmp(rl_two_sets(c("/a", "/a"), c("/y", "/z")),
+                  urls = c("/q", "/a"), max_probes = 8)$probes
+  expect_identical(given$component[1:2], c(NA_integer_, NA_integer_))
+  expect_identical(attr(given, "dropped"), c(0L, 4L))
+  expect_false("/a" %in% given$url[given$origin == "derived"])
+  # No cut, no drop; no derivation, no drop in either component.
+  cut_none <- rl_cmp(rl_two_sets(c("/a", "/b"), c("/y", "/z")))$probes
+  expect_identical(attr(cut_none, "dropped"), c(0L, 0L))
+  none <- rl_cmp(rl_two_sets(c("/a", "/b"), c("/y", "/z")),
+                 derive_probes = FALSE)$probes
+  expect_identical(attr(none, "dropped"), c(0L, 0L))
+  expect_identical(nrow(none), 0L)
+})
+
+test_that("(a) a value two components derive is a probe of each", {
+  docs <- rl_two_sets(c("/a", "/b"), c("/a", "/c"))
+  docs$body[[3L]] <- charToRaw("User-agent: *\nDisallow: /a\n# set two\n")
+  x <- rl_cmp(docs, readers = "google", tokens = "ExampleBot")
+  p <- x$probes
+  # Ties: /a once per component, each naming its own first source.
+  expect_identical(p$component[p$url == "/a"], 1:2)
+  expect_identical(p$source_document_id[p$url == "/a"], c("d1", "d3"))
+  expect_identical(nrow(p), 24L)
+  expect_false(anyDuplicated(paste(p$component, p$url)) > 0L)
+  # A derived probe is evaluated and joined only within its component.
+  dc <- x$document_cells
+  comp <- p$component[match(dc$probe_id, p$probe_id)]
+  expect_identical(comp, rep(rep(1:2, each = 12L), each = 2L))
+  expect_identical(as.vector(table(dc$document_id)), rep(12L, 4L))
+  label <- x$documents$body_label
+  cells_comp <- p$component[match(x$cells$probe_id, p$probe_id)]
+  expect_true(all(cells_comp[x$cells$body_label %in% label[1:2]] == 1L))
+  expect_true(all(cells_comp[x$cells$body_label %in% label[3:4]] == 2L))
+  expect_identical(nrow(x$cells), 48L)
+  # Each pair compares its own component's probes.
+  dch <- x$decision_changes
+  expect_true(all(p$component[match(dch$probe_id[dch$pair_id == "pair_1"],
+                                    p$probe_id)] == 1L))
+  expect_true(all(p$component[match(dch$probe_id[dch$pair_id == "pair_2"],
+                                    p$probe_id)] == 2L))
+  expect_gt(sum(dch$pair_id == "pair_2"), 0L)
+})
+
+test_that("(a) two sets of the same bytes share cells, not probes", {
+  x <- rl_cmp(rl_two_sets(c("/a", "/b"), c("/a", "/b")),
+              readers = "google", tokens = "ExampleBot")
+  p <- x$probes
+  expect_identical(as.vector(table(p$component)), c(12L, 12L))
+  # One key per body, each evaluated on both components' probes.
+  expect_identical(nrow(x$cells), 48L)
+  dch <- x$decision_changes
+  comp <- p$component[match(dch$probe_id, p$probe_id)]
+  expect_identical(comp, rep(1:2, each = sum(dch$pair_id == "pair_1")))
+  expect_identical(comp[dch$pair_id == "pair_2"],
+                   rep(2L, sum(dch$pair_id == "pair_2")))
+  pr <- x$pair_readers
+  expect_identical(pr$n_decision_changes[[1L]], pr$n_decision_changes[[2L]])
+  expect_identical(pr$n_decision_changes[[1L]], sum(dch$pair_id == "pair_1"))
+})
+
+# Set s: d1 (/x, with a comment), d2 (/y), d3 (/x); d4 in another set. The
+# one explicit pair, d4 -> d3, leaves d1 and d2 in no pair.
+rl_peer_docs <- function() {
+  docs <- rl_docs(paste0(rl_rule("/x"), "# one\n"), rl_rule("/y"),
+                  rl_rule("/x"), "User-agent: b\nDisallow: /y\n")
+  docs$comparison_set <- c("s", "s", "s", "other")
+  docs
+}
+
+rl_peer_cmp <- function(docs, pairs) {
+  pairs <- data.frame(from_document_id = pairs[[1L]],
+                      to_document_id = pairs[[2L]], stringsAsFactors = FALSE)
+  rl_cmp(docs, readers = "google", tokens = "ExampleBot", pairs = pairs)
+}
+
+test_that("(a) the decision walk reads versions in no pair from their bytes", {
+  # d1 and d2 are in no pair, yet they are versions of d3's set and scope:
+  # the probes d3's component derives are evaluated on their keys for the
+  # walk, so d3 returns to d1's decisions.
+  x <- rl_peer_cmp(rl_peer_docs(), list("d4", "d3"))
+  dch <- x$decision_changes
+  expect_identical(dch$returning, rep("TRUE", 6L))
+  # Those cells feed the walk only: no row of `cells` or `document_cells`
+  # for a document in no pair under a derived probe.
+  expect_false(any(c("d1", "d2") %in% x$document_cells$document_id))
+  label <- x$documents$body_label
+  expect_false(any(label[1:2] %in% x$cells$body_label))
+  expect_identical(nrow(x$cells), nrow(x$document_cells))
+})
+
+test_that("(a) a version in no pair is known where it shares bytes", {
+  # d1 shares d3's bytes, so it has d3's cells; d2, in no pair, is still a
+  # stored version of known bytes, never "uncertain" for want of a cell.
+  docs <- rl_peer_docs()
+  docs$body[[1L]] <- docs$body[[3L]]
+  x <- rl_peer_cmp(docs, list("d4", "d3"))
+  expect_identical(x$decision_changes$returning, rep("TRUE", 6L))
+  expect_identical(x$documents$body_returning[[3L]], "TRUE")
+})
+
+test_that("(a) the walk reuses a URL another component of the set derives", {
+  # One set: d1 (/a), d2 (/b), each with a comment, then d3 (/b), d4 (/a);
+  # pairs (d1, d2) and (d3, d4), two components deriving the same URLs
+  # under their own probe ids. d4 returns to d1's decisions.
+  docs <- rl_docs(paste0(rl_rule("/a"), "# c\n"),
+                  paste0(rl_rule("/b"), "# c\n"), rl_rule("/b"), rl_rule("/a"))
+  x <- rl_peer_cmp(docs, list(c("d1", "d3"), c("d2", "d4")))
+  dch <- x$decision_changes
+  expect_identical(dch$returning[dch$pair_id == "pair_2"], rep("TRUE", 12L))
+  expect_identical(dch$returning[dch$pair_id == "pair_1"], rep("FALSE", 12L))
+  # Each pair still compares only its own component's probes.
+  p <- x$probes
+  comp <- p$component[match(dch$probe_id, p$probe_id)]
+  expect_identical(comp, rep(1:2, each = 12L))
+})
+
+test_that("(a) orders apart only past 15 digits are no tie for the walk", {
+  # Exact order values, as the walk itself reads them: these differ in the
+  # sixteenth significant digit, so set s is ordered and d3 returns to d1.
+  docs <- rl_peer_docs()
+  docs$order <- c(1733400000.123456, 1733400000.123457, 1733400000.123458, 1)
+  x <- rl_peer_cmp(docs, list("d4", "d3"))
+  expect_identical(x$decision_changes$returning, rep("TRUE", 6L))
+})
+
+# rl_peer_docs() with d1 over claude's 500,000-byte limit: d1 is in no
+# pair, so no row of `cells` is d1's.
+rl_big_peer_docs <- function() {
+  docs <- rl_peer_docs()
+  docs$body[[1L]] <- c(charToRaw(rl_rule("/x")),
+                       rep(charToRaw(paste0(strrep("#", 99L), "\n")), 6000L))
+  docs
+}
+
+test_that("(a) a refused peer the walk reads warns, one it never reads not", {
+  pairs <- data.frame(from_document_id = "d4", to_document_id = "d3",
+                      stringsAsFactors = FALSE)
+  expect_warning(
+    x <- rl_cmp(rl_big_peer_docs(), readers = c("claude", "google"),
+                tokens = "ClaudeBot", pairs = pairs),
+    "`d1` (600,027 bytes)", fixed = TRUE,
+    class = "robotstxtr_claude_host_refused"
+  )
+  expect_false("d1" %in% x$document_cells$document_id)
+  dch <- x$decision_changes
+  expect_identical(dch$returning[dch$to_reader == "claude"],
+                   rep("FALSE", 6L))
+  # d1 after d3: the walk to d3 stops at d3 and never reads d1.
+  docs <- rl_big_peer_docs()
+  docs$order <- c(3L, 1L, 2L, 1L)
+  expect_no_warning(
+    rl_cmp(docs, readers = c("claude", "google"), tokens = "ClaudeBot",
+           pairs = pairs)
+  )
+})
+
+# --- MR 4b decision (c): an ok 2xx fetch that stored no body ------------------
+
+# A fetch that refused a 200 body over max_bytes: nothing stored.
+rl_too_large <- function(env = parent.frame()) {
+  local_mocked_bindings(cd_fetch = function(urls, agents, controls) {
+    n <- length(urls)
+    frame <- cd_fetch_frame(n)
+    frame$fetch_outcome[] <- "body_too_large"
+    frame$terminal_redirect_reason[] <- "none"
+    frame$body_truncated[] <- FALSE
+    list(status = rep("ok", n), frame = frame, bodies = vector("list", n),
+         http_status = rep(200L, n), truncated = rep(FALSE, n),
+         requests_made = n)
+  }, .env = env)
+}
+
+rl_a <- "User-agent: *\nDisallow: /x\n"
+rl_b <- "User-agent: c\nDisallow: /y\n"
+
+# a1, a2, ... in one set and scope, `NA` marking the URL row whose 200
+# stored no body; `other`, in another scope, paired with the last one, so
+# the last one's change rows carry its `returning`.
+rl_walk <- function(texts) {
+  n <- length(texts)
+  url <- is.na(texts)
+  docs <- data.frame(
+    document_id = c(sprintf("a%d", seq_len(n)), "other"),
+    text = c(texts, "User-agent: b\nDisallow: /y\n"),
+    url = c(ifelse(url, "https://a.example/", NA), NA),
+    order = c(seq_len(n), 1L),
+    scheme = c(ifelse(url, NA, "https"), "https"),
+    host = c(ifelse(url, NA, "a.example"), "other.test"),
+    stringsAsFactors = FALSE
+  )
+  pairs <- data.frame(from_document_id = "other",
+                      to_document_id = sprintf("a%d", n),
+                      stringsAsFactors = FALSE)
+  x <- robots_compare_documents(
+    docs, tokens = "ExampleBot", readers = "google", urls = "/x",
+    pairs = pairs, derive_probes = FALSE, max_requests = 1
+  )
+  added <- function(table) table$returning[table$change == "added"]
+  list(
+    body = x$documents$body_returning[[n]],
+    rule = added(x$rule_changes),
+    group = added(x$group_changes),
+    decision = x$decision_changes$returning,
+    x = x
+  )
+}
+
+test_that("(c) every level's returning is uncertain through a bodyless 2xx", {
+  # The bodyless version is unknown bytes: uncertain wherever it lies
+  # between the versions a recurrence compares, at every level, as the
+  # decisions walk reads its incomplete status cell. Before the first
+  # occurrence, or before a complete version just before, it decides
+  # nothing.
+  rl_too_large()
+  cases <- list(
+    `A, -, A` = list(texts = c(rl_a, NA, rl_a), body = "uncertain",
+                     rule = "uncertain", decision = "uncertain"),
+    `A, B, -, A` = list(texts = c(rl_a, rl_b, NA, rl_a), body = "uncertain",
+                        rule = "uncertain", decision = "uncertain"),
+    `A, -, B, A` = list(texts = c(rl_a, NA, rl_b, rl_a), body = "TRUE",
+                        rule = "TRUE", decision = "TRUE"),
+    `-, A, A` = list(texts = c(NA, rl_a, rl_a), body = "FALSE",
+                     rule = "FALSE", decision = "FALSE")
+  )
+  for (name in names(cases)) {
+    k <- cases[[name]]
+    got <- rl_walk(k$texts)
+    expect_identical(got$x$documents$document_status,
+                     rep("ok", length(k$texts) + 1L), info = name)
+    expect_identical(got$body, k$body, info = name)
+    expect_identical(got$rule, k$rule, info = name)
+    expect_identical(got$group, k$rule, info = name)
+    expect_identical(got$decision, k$decision, info = name)
+    # The bodyless version itself has no label, so no body_returning.
+    bodyless <- which(is.na(k$texts))
+    expect_identical(got$x$documents$body_returning[bodyless], NA_character_,
+                     info = name)
+  }
 })

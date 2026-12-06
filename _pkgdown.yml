@@ -56,6 +56,14 @@ reference:
       - robots_compare_fetches
       - robots_body
 
+  - title: "Document comparison"
+    desc: >
+      Compare robots.txt documents you hold or name, by bytes, by each
+      reader's decisions on probe URLs, and by the rules each reader's parser
+      reads.
+    contents:
+      - robots_compare_documents
+
   - title: "Document validation"
     desc: >
       Validate supplied or fetched robots.txt documents under the explicit

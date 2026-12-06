@@ -1,5 +1,6 @@
 # robotstxtr (development version)
 
+* New `robots_compare_documents()` compares robots.txt files, local or fetched under a budget, by bytes, rules and per-reader decisions; Bing and Yandex rules read `not_available`, and they decide only their profile tokens (ROBO-wkxsizby).
 * The `rfc9309` reader and matcher backend now decide every row they match, with new `rfc9309_basis` and `rfc9309_basis_points` columns saying whether RFC 9309 requires, recommends or leaves each answer open (ROBO-tcgppljp).
 * `robots_fetch()` and URL evaluation (but not `url_normalization = "whatwg"`) refuse an empty host, `https:///example.com/` (RFC 9110 §4.2.1); Sitemap checks newly refuse `https://\s.xml` and raw blanks or controls (ROBO-ujuviczh).
 * `robots_fetch()`, `allowed_by_robots_url()`, the v1 facades and Sitemap checks read URLs by the WHATWG URL Standard; in Sitemap checks and the redirect log `\` ends the host; requires rurl >= 3.1.0 (ROBO-bbnrfsky).

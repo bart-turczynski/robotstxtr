@@ -9,207 +9,388 @@
 # `other_lines`, `other_line_changes`, derived probes and the
 # parse-inventory joins (unit 4). `diagnostics` stays reserved; asking for
 # it aborts with `robotstxtr_level_not_built`, so a requested table is never
-# dropped silently. The function stays internal until its export (the
-# second part of unit 4): no NAMESPACE entry, no man page.
+# dropped silently.
 #
 # The levels build on the intake helpers below (cd_intake(), cd_scopes(),
 # cd_body_labels(), cd_pair_plan()); keep them separate from the tables.
 
 #' Compare robots.txt documents byte for byte and across readers
 #'
-#' Internal until its export (design/document-comparison.md section 9,
-#' unit 4). Every argument of the final signature is validated, so the
-#' signature never changes; `levels = "diagnostics"`, reserved, aborts with
-#' `robotstxtr_level_not_built`.
+#' Compares robots.txt documents you hold (versions over time, `http` and
+#' `https` scopes, a stored copy and what a URL serves now, a variant you
+#' built) and says where they differ, and under which reader: by bytes, by
+#' the decisions each reader makes on a set of probe URLs, and by the rules
+#' each reader's parser reads. The output is sparse: it lists changes, not
+#' matrices, and each evaluation key (see Value) is read once per reader, in
+#' one batch per reader. Equal results
+#' mean no difference found on these probes, never that two documents are
+#' equivalent. The full specification is `design/document-comparison.md` in
+#' the package sources.
 #'
-#' `documents` is a data frame with one row per document: `document_id`
-#' (unique, no `NA`) and exactly one source of `file` (a path), `body` (a
-#' list column of raw vectors), `text` (character) or `url` (fetched through
-#' [robots_compare_fetches()] only when `max_requests > 0`). Optional:
-#' `comparison_set`, `order` (numeric or `POSIXct`), `observed_at`, `scheme`,
-#' `host`, `port`, `capture_state` (`complete`, `truncated`, `unknown`),
-#' `http_status`, `fetch_user_agent` and `label`. Any other column is an
-#' error. On a `url` row the scope comes from the URL, `capture_state` from
-#' the fetch's `body_truncated` and `http_status` from the response, so those
-#' columns are not read there; `fetch_user_agent` is read on `url` rows only.
+#' Readers are this package's backends, not the live engines: the `readers`
+#' table's `fidelity_note` names each one's known gaps, and a column a
+#' reader cannot supply reads `"not_available: <ticket>"`, never
+#' another reader's value. Today the `bing` and `yandex` rules, groups and
+#' other lines read `"not_available: ROBO-jtsmzesl"`, and every `rfc9309`
+#' column but its decisions reads `"not_available: reserved"`.
 #'
 #' Row faults never abort: a file that cannot be read is `read_error`; a
 #' `url` that does not parse, a `fetch_user_agent` that is not a valid HTTP
 #' field value, an `http_status` outside 100-599, a `capture_state` outside
-#' its three values or a malformed scope is `input_invalid`.
+#' its three values or a malformed scope is `input_invalid`; a `url` row is
+#' `not_requested` in an offline call, `fetch_failed` or `budget_exhausted`
+#' otherwise.
 #'
 #' A row whose `http_status` is not 2xx is a policy outcome, not a body: it
 #' stays `ok` and keeps its `body`, but has no `body_label`, and every pair
 #' touching it reads `bytes_equal = NA`.
 #'
-#' @return A list of class `robotstxtr_document_comparison` with `documents`,
-#'   `readers` and `pairs` (spec section 5). `body_returning` is character:
-#'   `"TRUE"` on a `complete` document whose `body_label` appeared earlier,
-#'   `complete`, in its set and scope while the document just before it is a
-#'   `complete` different body; `"uncertain"` when a version between the
-#'   first occurrence and this one is not `complete` or its bytes are unknown
-#'   (`read_error`, a URL row not fetched), or this document or every earlier
-#'   occurrence is not `complete`; `"FALSE"` otherwise, and on a document
-#'   alone in its set and scope. `NA` without a label, and on every document
-#'   of a set and scope of several whose `order` is missing or tied (only
-#'   with explicit `pairs`; a warning of class
-#'   `robotstxtr_recurrence_unordered` names them). An `ok` document without
-#'   a label (a non-2xx status) is passed over. `http_status` and
-#'   `capture_state` read `NA` where the given value was rejected.
-#'   `lexical_kinds` labels the byte edit only, never its meaning: a kind is
-#'   a difference on lines otherwise equal, `content` what still differs once
-#'   BOM, line ends, blank lines, whitespace and comments are set aside.
+#' @param documents A data frame with one row per document: `document_id`
+#'   (unique, no `NA`) and exactly one source of `file` (a path), `body` (a
+#'   list column of raw vectors), `text` (character) or `url` (fetched
+#'   through [robots_compare_fetches()] only when `max_requests > 0`).
+#'   Optional: `comparison_set` (documents are paired only within a set),
+#'   `order` (numeric or `POSIXct`, the version order within a set and
+#'   scope), `observed_at`, `scheme`, `host`, `port` (the scope),
+#'   `capture_state` (`complete`, `truncated`, `unknown`; a `file` row
+#'   without it is `unknown`, a `body` or `text` row `complete`),
+#'   `http_status` (for a stored capture), `fetch_user_agent` and `label`.
+#'   Any other column is an error. On a `url` row the scope comes from the
+#'   URL, `capture_state` from the fetch's `body_truncated` and `http_status`
+#'   from the response, so those columns are not read there;
+#'   `fetch_user_agent` is read on `url` rows only.
+#' @param tokens A non-empty character vector of RFC 9309 product tokens
+#'   (section 2.2.1: ASCII letters, `_` and `-`), the robots.txt
+#'   `User-agent:` group token each reader evaluates, not the HTTP
+#'   `User-Agent` string.
+#' @param readers Distinct reader ids among `"google"`, `"bing"`,
+#'   `"yandex"`, `"rfc9309"`, `"chatgpt"` and `"claude"`; `chatgpt` and
+#'   `claude` run on the Google backend under their own URL steps and body
+#'   limits.
+#' @param urls `NULL` or a character vector of caller probes: absolute
+#'   `http://` or `https://` URLs, or paths starting with `/`. A path is
+#'   joined to each document's scope in `document_cells`. Caller probes are
+#'   never capped.
+#' @param pairs `NULL` or a data frame of `from_document_id` and
+#'   `to_document_id`, with optional `from_reader` and `to_reader` (requested
+#'   readers or `NA`). `NULL` pairs each document with the next by `order`
+#'   within its comparison set and scope, under each reader against itself;
+#'   a missing or tied `order` there aborts.
+#' @param derive_probes A single `TRUE` or `FALSE`: derive probes from every
+#'   rule value on either side of any pair (see Value). `TRUE` needs
+#'   `"rules"` in `levels`.
+#' @param max_probes A single whole number from 0 to `.Machine$integer.max`:
+#'   the cap on derived probes, applied to each connected component of
+#'   pairs.
+#' @param url_normalization `NULL`, each reader's own default (`"rfc3986"`
+#'   for `google`, `bing`, `yandex` and `rfc9309`; their own URL steps for
+#'   `chatgpt` and `claude`), or one URL normalization the evaluator
+#'   accepts, passed to every reader. `"none"` evaluates the probe bytes as
+#'   given. A non-`NULL` value with `chatgpt` or `claude` among `readers`
+#'   aborts.
+#' @param levels The tables to compute, among `"bytes"` (always on),
+#'   `"decisions"`, `"rules"` and `"diagnostics"` (reserved: asking for it
+#'   aborts with class `robotstxtr_level_not_built`).
+#' @param max_requests The request budget for `url` rows: `0`, the default,
+#'   makes no network request, and `url` rows read `not_requested`; any
+#'   other single whole number up to `.Machine$integer.max` is passed to
+#'   [robots_compare_fetches()] as its budget.
+#' @param timeout,max_bytes,safety_level,fetch_allow_ranges Fetch controls
+#'   for `url` rows, validated as [robots_fetch()] validates them and passed
+#'   to [robots_compare_fetches()] when `max_requests > 0`.
 #'
-#'   With the `decisions` level the list adds `pair_readers`, `cells`,
-#'   `document_cells`, `decision_changes` and `probes` (spec section 5).
-#'   `urls` are the probes: an absolute `http://` or `https://` URL (ASCII
-#'   case-insensitive), or a path starting with `/`.
-#'   Each reader is evaluated in one `evaluate_rows_v1()` batch over every
-#'   distinct evidence, token and probe. A path probe is evaluated once per
-#'   body under the placeholder origin `https://scope.invalid`, since no URL
-#'   step reads the origin; an absolute probe is evaluated as given, its one
-#'   origin. `document_cells$url` is a path probe joined to the document's
-#'   scope, `scope_assumed` `TRUE` where the document has none and the
-#'   placeholder stands in; an absolute probe is kept as written, with
-#'   `scope_assumed` `FALSE`.
+#' @return A list of class `robotstxtr_document_comparison`. Every table is
+#'   long and sparse (changes, not matrices); "list column" marks a column
+#'   of vectors. Equal results mean no difference found on these probes,
+#'   never equivalence.
+#'
+#'   Always returned:
+#'
+#'   * `documents`, one row per input row: `document_id`; the input's
+#'     `file`, `url`, `comparison_set`, `order`, `observed_at`, `scheme`,
+#'     `host`, `port`, `fetch_user_agent` and `label` where given;
+#'     `source_kind` (`file`, `body`, `text`, `url`); `document_status`
+#'     (`ok`, `read_error`, `not_requested`, `fetch_failed`,
+#'     `budget_exhausted`, `input_invalid`); `http_status` and
+#'     `capture_state` (`NA` where the given value was rejected);
+#'     `body_size`; `body_label` (equal labels mean identical bytes,
+#'     whatever the `capture_state`); `body_returning` (below); `body` (raw,
+#'     list column); and the fetch columns of [robots_compare_fetches()],
+#'     filled on fetched `url` rows: `robots_url`, `http_user_agent`,
+#'     `fetched_at`, `fetch_outcome`, `effective_url`, `redirect_count`,
+#'     `terminal_redirect_reason`, `safety_block_reason`,
+#'     `transport_error_kind`, `error_message`, `body_truncated`,
+#'     `observed_bytes`, `content_type`, `content_flag`, `content_encoding`,
+#'     `cache_control`, `age`, `date`, `expires`, `etag`, `last_modified`,
+#'     `vary` and `redirect_hops`.
+#'   * `readers`, one row per reader: `reader`, `backend`, `revision`,
+#'     `availability`, the capabilities `decisions`, `selected_group`,
+#'     `rules`, `groups`, `other_lines` and `diagnostics` (each
+#'     `"available"`, `"limited"` or `"not_available: <ticket>"`), `note`
+#'     (why a capability is limited) and `fidelity_note` (known gaps
+#'     against the live engine).
+#'   * `pairs`, one row per document pair: `pair_id`, `from_document_id`,
+#'     `to_document_id`, `bytes_equal` (`NA` unless both sides have a label
+#'     and are `complete`) and `lexical_kinds` (list column of `bom`,
+#'     `line_endings`, `blank_lines`, `whitespace`, `comments`, `content`;
+#'     empty for identical bytes, `NA` where `bytes_equal` is). A kind
+#'     labels the byte edit only, never its meaning: a difference on lines
+#'     otherwise equal, `content` what still differs once BOM, line ends,
+#'     blank lines, whitespace and comments are set aside.
+#'
+#'   With the `decisions` level, or the `rules` level, or both:
+#'
+#'   * `pair_readers`, one row per (pair, `from_reader`, `to_reader`):
+#'     `pair_id`, `from_reader`, `to_reader`, `n_decision_changes`,
+#'     `n_rule_changes` and `status` (below).
+#'   * `probes`: `probe_id`, `url`, `origin` (`"given"` or `"derived"`),
+#'     `source_document_id`, `source_line` and `source_reader_view` (a
+#'     derived probe's first source in its component, in document order
+#'     then line; `NA` for a caller probe) and `component` (the connected
+#'     component of pairs a derived probe was derived for and is compared
+#'     on, numbered from 1 in the order of each component's first
+#'     document; `NA` for a caller probe, which applies to every pair),
+#'     with the attributes `max_probes` and `dropped`: an integer vector,
+#'     one element per component in `component` order (length 0 when
+#'     nothing is paired), each the count of derived probes that
+#'     component's cap removed, all 0 under `derive_probes = FALSE`. Use
+#'     `sum()` for the call's total.
+#'
+#'   With the `decisions` level:
+#'
+#'   * `cells`, one row per (evaluation key, reader, token, probe): the key
+#'     columns `body_label`, `capture_state`, `http_status`,
+#'     `termination_reason` and `terminal_redirect_reason` (below), then
+#'     `reader`, `token`, `probe_id`, `url_decision`, `reason`,
+#'     `matcher_status` (the decision source the evaluator reports),
+#'     `matched_line`, `matched_rule_type`, `matched_rule_value_raw` and
+#'     `selected_group_lines` (list columns), `group_token`,
+#'     `reader_status`, `group_selection`, `group_selection_provenance`,
+#'     `group_selection_source`, `group_note`, `rfc9309_basis` and
+#'     `rfc9309_basis_points`.
+#'   * `document_cells`, joining each document to its cells: `document_id`,
+#'     the five key columns, `probe_id`, `url` (a path probe joined to the
+#'     document's scope; an absolute probe as written) and `scope_assumed`
+#'     (`TRUE` where the document has no scope and `https://scope.invalid`
+#'     stands in).
+#'   * `decision_changes`, one row per (pair, reader pair, token, probe)
+#'     whose decision, decision source (`reason` or `matcher_status`),
+#'     deciding line or selected group (`group_token`, where both readers
+#'     report one) differs: `pair_id`, `from_document_id`,
+#'     `to_document_id`, `from_reader`, `to_reader`, `token`, `probe_id`,
+#'     `change` (list column of `decision`, `reason`, `deciding_line`,
+#'     `selected_group`), `returning`, and `from_` and `to_` columns for
+#'     `body_label`, `capture_state`, `http_status`, `termination_reason`,
+#'     `terminal_redirect_reason`, `url_decision`, `reason`,
+#'     `matcher_status`, `matched_line`, `matched_rule_type`, `group_token`
+#'     and `reader_status`.
+#'
+#'   With the `rules` level:
+#'
+#'   * `rules`, one row per (`body_label`, `capture_state`, reader view,
+#'     rule): `body_label`, `capture_state` (the document's own, so a
+#'     `file` row reads `unknown`), `reader_view`, `status`, `group_id`,
+#'     `group_agents`, `group_key`, `type`, `value_raw` (the bytes as
+#'     written), `value_matched` (the reader's canonical value), `line`,
+#'     and two report-local keys: `rule_key`, equal for the same (reader
+#'     view, `type`, `value_raw`), and `rule_id`, equal for the same
+#'     (`rule_key`, `group_key`).
+#'   * `group_changes`: `pair_id`, `from_document_id`, `to_document_id`,
+#'     `from_reader`, `to_reader`, `change` (`added`, `removed` or
+#'     `agents_changed`), `group_key`, `from_group_agents`,
+#'     `to_group_agents`, `from_lines`, `to_lines` and `returning`. A unit
+#'     is the groups of one `group_key` taken together.
+#'   * `rule_changes`: `pair_id`, `from_document_id`, `to_document_id`,
+#'     `from_reader`, `to_reader`, `change` (`added`, `removed`, `moved`
+#'     when a removed and an added `rule_id` share a `rule_key`, paired one
+#'     to one in `group_key` order, or `agents_changed` when a `rule_id` on
+#'     both sides sits in a unit whose raw agents differ), `rule_key`,
+#'     `from_rule_id`, `to_rule_id`, `type`, `value_raw`,
+#'     `from_group_key`, `to_group_key`, `from_lines`, `to_lines` and
+#'     `returning`.
+#'   * `other_lines`, the non-access lines, shaped as `rules`:
+#'     `body_label`, `capture_state`, `reader_view`, `status`, `type`
+#'     (`sitemap` or `unknown`), `name_raw`, `value_raw` and `line`.
+#'   * `other_line_changes`: `pair_id`, `from_document_id`,
+#'     `to_document_id`, `from_reader`, `to_reader`, `change` (`added` or
+#'     `removed` on the exact type, name and value), `type`, `name_raw`,
+#'     `value_raw`, `from_lines` and `to_lines`; no `returning`.
+#'
+#'   The list's attributes record the call: `levels`, `max_requests`,
+#'   `requests_made` and `package_version`.
+#'
+#'   **Evaluation keys.** The same bytes evaluate differently under another
+#'   status or cut (a google cut under 512,000 bytes is
+#'   `incomplete_evidence`, a Yandex 200 over 512,000 bytes `allow_all`
+#'   where the supplied bytes read their rules), so `cells` are keyed on
+#'   (`body_label`, `capture_state`, `http_status`, `termination_reason`,
+#'   `terminal_redirect_reason`) and each key is evaluated once per reader,
+#'   in one `evaluate_rows_v1()` batch per reader: `capture_state`
+#'   `"truncated"` or `"complete"` (`unknown` is evaluated as complete),
+#'   `http_status` the final status evaluated (`NA` for supplied bytes),
+#'   `termination_reason` `"ceiling"` for a `url` row's body cut or refused
+#'   at `max_bytes`, `NA` for a stored cut, `"none"` otherwise, and
+#'   `terminal_redirect_reason` a `url` row's own (`over_budget`, `loop`,
+#'   `no_location` or `"none"`), `no_location` for a stored 3xx, `"none"`
+#'   otherwise. A document with an `http_status` but no body label (not
+#'   2xx, a fetch that stored no body, or a `url` row whose fetch ended in
+#'   a redirect error, under its last hop's status) is keyed
+#'   `status_<code>` in `body_label`, with `capture_state` `NA`. A document
+#'   that is not `ok` has no cells. A path probe is evaluated under the
+#'   placeholder origin `https://scope.invalid`, since no URL step reads
+#'   the origin; an absolute probe as given.
 #'
 #'   A document is evaluated as the live engine decides the same bytes,
 #'   status and cut. A `body`, `text` or `file` row with no `http_status`
 #'   that is not `truncated` is supplied bytes, read by its rules as
-#'   `robots_evaluate_text_v1()` reads them (spec section 2, `tokens`). A row
-#'   with an `http_status` (a stored capture) or a `url` row is a fetched
-#'   response, built as the fetch path builds one, so the reader's status
-#'   policy and its size branches decide it: Yandex ignores a file over
-#'   512,000 bytes, a 206 reads the partial-response policy, a stored 3xx
-#'   (not followed) is a redirect without a usable target. A `truncated` row
-#'   without an `http_status` is a cut capture, so a fetched 2xx body: it is
-#'   evaluated as a 200. A `url` row's cut is its fetch's (`"ceiling"`, at
-#'   `max_bytes`); a stored cut's cause is unknown (`termination_reason`
-#'   `NA`).
+#'   [robots_evaluate_text_v1()] reads them. A row with an `http_status` (a
+#'   stored capture) or a `url` row is a fetched response, so the reader's
+#'   status policy and its size branches decide it: Yandex ignores a file
+#'   over 512,000 bytes, a 206 reads the partial-response policy, a stored
+#'   3xx (not followed) is a redirect without a usable target. A
+#'   `truncated` row without an `http_status` is a cut capture, evaluated
+#'   as a 200.
 #'
-#'   Deviation from section 5, which keys `cells` on `body_label` alone:
-#'   the same bytes evaluate differently under another status or cut (a
-#'   google cut under 512,000 bytes is `incomplete_evidence`, a Yandex 200
-#'   over 512,000 bytes `allow_all` where the supplied bytes read their
-#'   rules), so `cells` and `document_cells` are keyed on (`body_label`,
-#'   `capture_state`, `http_status`, `termination_reason`,
-#'   `terminal_redirect_reason`): `capture_state` `"truncated"` or
-#'   `"complete"`, `http_status` the final status evaluated (`NA` for
-#'   supplied bytes), `termination_reason` `"ceiling"` for a `url` row's
-#'   body cut or refused at `max_bytes`, `NA` for a stored cut, `"none"`
-#'   otherwise, and `terminal_redirect_reason` a `url` row's own
-#'   (`over_budget`, `loop`, `no_location` or `"none"`), `no_location` for a
-#'   stored 3xx, `"none"` otherwise. A document whose `capture_state` is
-#'   `unknown` is evaluated as complete; its recurrences read
-#'   `"uncertain"`. A document with an `http_status` but no body label (not
-#'   2xx, or a fetch that stored no body) has cells keyed `status_<code>` in
-#'   `body_label` with `capture_state` `NA`; so has a `url` row whose fetch
-#'   ended in a redirect error, under its last hop's status. A document that
-#'   is not `ok` has no cells.
-#'
-#'   `cells$reader_status` is `"available"` where the reader decided the
-#'   cell, `"not_available: <ticket>"` where it cannot (a token outside a
-#'   sibling backend's profiles, an unregistered matcher) and
+#'   **Cell columns.** `reader_status` is `"available"` where the reader
+#'   decided the cell, `"not_available: <ticket>"` where it cannot (a token
+#'   outside a sibling backend's profiles: `bing` and `yandex` decide only
+#'   their own profile tokens; an unregistered matcher) and
 #'   `"not_evaluated"` where the evidence left it undecided (`reason` says
-#'   why). `matched_rule_value_raw` is a list column: the matched rule's
-#'   bytes as the bing, yandex and rfc9309 matchers return them; for google,
-#'   chatgpt and claude the `value_raw` of the parse inventory's rule on the
-#'   cell's `matched_line` in the reader's view (`parse_inventory_v1()`,
-#'   spec section 5, ruling of 2026-12-04), never `matched_rule_value`;
-#'   `NULL` without a matched rule. `selected_group_lines` is a list column:
-#'   for the google readers the lines of every inventory group whose
-#'   `group_key` holds the ASCII-lowercased `group_token` (own, parent or
-#'   `*`), merged in line order, empty without a group (a status cell, a
-#'   claude cell refused for its size); `"not_available: ROBO-bqfdoimn"`
-#'   for bing and yandex and `"not_available: reserved"` for rfc9309, which
-#'   no open ticket supplies.
+#'   why). `matched_rule_value_raw` holds the matched rule's bytes as the
+#'   `bing`, `yandex` and `rfc9309` matchers return them; for `google`,
+#'   `chatgpt` and `claude` the `value_raw` of the parse inventory's rule on
+#'   the cell's `matched_line` in the reader's view, never
+#'   `matched_rule_value`; `NULL` without a matched rule.
+#'   `selected_group_lines` holds, for the google readers, the lines of
+#'   every inventory group whose `group_key` holds the ASCII-lowercased
+#'   `group_token` (own, parent or `*`), merged in line order, empty
+#'   without a group (a status cell, a `claude` cell refused for its size);
+#'   `"not_available: ROBO-bqfdoimn"` for `bing` and `yandex`, and
+#'   `"not_available: reserved"` for `rfc9309`. A cell either side cannot
+#'   supply is never compared, and never filled from the other side.
 #'
-#'   `pair_readers` has one row per (pair, `from_reader`, `to_reader`).
-#'   Under the decisions level, `status` is `not_compared` when a side's
-#'   document is not `ok` or no probe was evaluated (`n_decision_changes`
-#'   `NA`: nothing is claimed equal), `partial` when a side's reader has a
-#'   `not_available` `selected_group` capability or a compared cell is
-#'   `not_available`, else `compared`. A cell
-#'   either side cannot supply is never compared, and never filled from the
-#'   other side. `decision_changes` has one row per (pair, reader pair,
-#'   token, probe) whose decision, decision source (`reason` or
-#'   `matcher_status`), deciding line or selected group (`group_token`, where
-#'   both readers report one) differs: `change` (a list column), `returning`
-#'   and both sides' cell columns. `returning` is character, as
-#'   `body_returning`: `"TRUE"` when the `to` side's decision, reason and
-#'   deciding line under its reader equal those of an earlier version of its
-#'   set and scope and a different one came in between, `"uncertain"`
-#'   through a version that is not `complete` (a cut, a document that is
-#'   not `ok`, a 2xx fetch that stored no body), `"FALSE"` otherwise. Equal
-#'   cells mean no difference found on these probes, never equivalence.
+#'   **Reader views.** A view is keyed, as `cells` are, on the `body_label`
+#'   and whether the capture is cut (`unknown` folds into `complete`): a
+#'   cut capture is read as its complete lines, so the same bytes cut and
+#'   complete are two views. The google readers read the parse inventory's
+#'   Google view, taken once per view key with Google's 512,000-byte window
+#'   applied; the `claude` view is refused, with no rule, where the evaluator
+#'   refuses the host for the document's evidence. A google reader has a
+#'   view of a document only where its cells are evaluated: where they read
+#'   `"not_evaluated"` (a cut short of the window, a stored 206) the
+#'   document is declined, with no row and no rules comparison. A reader
+#'   with no inventory (`bing` and `yandex`, `"not_available:
+#'   ROBO-jtsmzesl"`; `rfc9309`, `"not_available: reserved"`) gets one row
+#'   per view in `rules` and `other_lines` whose `status` is that string
+#'   and whose other columns are `NA`. The change tables have rows only for
+#'   a (pair, reader pair) whose two sides each have a view and read an
+#'   inventory; each side is a set, so a duplicated line, or reordering
+#'   within unchanged membership, is no change.
 #'
-#'   With the `rules` level the list adds `rules`, `group_changes`,
-#'   `rule_changes`, `other_lines` and `other_line_changes`, and `probes`
-#'   whether or not `decisions` is asked for. A reader view is keyed, as
-#'   `cells` are, on the `body_label` and whether the capture is cut
-#'   (`unknown` folds into `complete`): a cut capture is read as its
-#'   complete lines, so the same bytes cut and complete are two views,
-#'   while the rows of `rules` and `other_lines` carry their document's own
-#'   `capture_state`. The google readers read the parse inventory's Google
-#'   view (`parse_inventory_v1()`, Google's 512,000-byte window applied),
-#'   but a document has a view under a reader only where that reader's
-#'   cells are evaluated for it: where they read not_evaluated (a cut short
-#'   of the window, a stored 206, any other reason) it has no view, no row
-#'   and no comparison, and `returning` walks it as the decisions level
-#'   walks its not_evaluated cells. Claude's view is refused, with no rule,
-#'   where the evaluator refuses the host for the document's evidence
-#'   (claude_size_refused_v1()).
-#'   `rules` has one row per (`body_label`, `capture_state`, `reader_view`,
-#'   rule) with `status` `"available"`, the inventory's `group_id`,
-#'   `group_agents`, `group_key`, `type`, `value_raw`, `value_matched` and
-#'   `line`, and two report-local keys: `rule_key`, equal for the same
-#'   (reader view, `type`, `value_raw`), and `rule_id`, equal for the same
-#'   (`rule_key`, `group_key`). A reader with no inventory gets one row per
-#'   view whose `status` is its `"not_available: <ticket>"`
-#'   (`ROBO-jtsmzesl` for bing and yandex, `reserved` for rfc9309) and
-#'   whose other columns are `NA`. `other_lines` is shaped alike: the
-#'   inventory's `type` (`sitemap` or `unknown`), the exact `name_raw` and
-#'   `value_raw` bytes and `line`.
+#'   **`status`.** Over the requested levels: `"not_compared"` when no
+#'   requested level actually compared the pair. The decisions level
+#'   compares nothing when a side's document is not `ok`, no probe was
+#'   evaluated, or no cell was supplied by both sides; the rules level when
+#'   a side has no view or a side's reader has no inventory (`bing`,
+#'   `yandex`, `rfc9309` today), whose placeholder views compare nothing. A
+#'   missing inventory stops only the rules level: the decisions level can
+#'   still compare such a pair, which then reads `"partial"`. Else
+#'   `"partial"` when a side's reader has a `not_available` column (`bing`,
+#'   `yandex`, `rfc9309`) or, under the decisions level alone, a compared
+#'   cell is `not_available`, else `"compared"`.
+#'   `n_decision_changes` is `NA` where the decisions level was not
+#'   requested or did not compare the pair, including a pair where no cell
+#'   was supplied by both sides (as for a token outside `bing`'s or
+#'   `yandex`'s profiles); 0 is a comparison that found no change.
+#'   `n_rule_changes` counts the pair's `rule_changes` rows, `NA` where the
+#'   rules level did not compare it (a side with no view, or a reader with
+#'   no inventory). A declined document leaves only `n_rule_changes` `NA`:
+#'   the status follows the decisions level when it is requested, and is
+#'   `"not_compared"` under `rules` alone.
 #'
-#'   Per (pair, reader pair) whose two sides have a view each and read an
-#'   inventory: `rule_changes` (`change` `added`, `removed`, `moved` when a
-#'   removed and an added `rule_id` share a `rule_key`, paired one to one in
-#'   `group_key` order, or `agents_changed` when a `rule_id` on both sides
-#'   sits in a unit whose raw agents differ; `rule_key`, both sides'
-#'   `rule_id`, `group_key` and lines, `type`, `value_raw`, `returning`),
-#'   `group_changes` (units, the groups of one `group_key` taken together,
-#'   `added`, `removed` or `agents_changed`, with both sides' raw agents and
-#'   lines, and `returning`) and `other_line_changes` (`added` or `removed`
-#'   on the exact type, name and value, order-independent, no `returning`).
-#'   Each side is a set: a duplicated line, or reordering within unchanged
-#'   membership, is no change. `returning` is character: `"TRUE"` when the
-#'   `to` side's `rule_id` (or unit's `group_key`) was present in an earlier
-#'   version of its set and scope and then absent, under the `to` reader
-#'   (agents play no part); `"uncertain"` through a version that is not
-#'   `complete`; `"FALSE"` otherwise and on a `removed` row.
-#'   `n_rule_changes` counts the `rule_changes` rows of a reader pair the
-#'   rules level compared; it is `NA` when a side has no view (not `ok`, a
-#'   non-2xx status, or cells that read not_evaluated) or a side's reader
-#'   has no inventory. `status` over the requested levels: `not_compared`
-#'   when no level compared the pair, else `partial` when a side's reader
-#'   has a `not_available` column (bing, yandex, rfc9309), else `compared`.
+#'   **`returning`.** `body_returning` and every `returning` column are
+#'   character, from one walk over the versions of the document's set and
+#'   scope in `order`: of its `body_label`; of the `to` side's decision,
+#'   reason and deciding line under its reader, token and probe
+#'   (`decision_changes`); of the presence of the `to` side's `rule_id` or
+#'   unit's `group_key` under its reader, agents playing no part
+#'   (`rule_changes`, `group_changes`). Decided in this order: `"FALSE"`
+#'   when the version just before is a `complete` one with the same value;
+#'   `"TRUE"` when this version and the one just before are `complete` and
+#'   differ and an earlier `complete` version had the value, whatever lies
+#'   between; `"uncertain"` when a version since the first occurrence is
+#'   not a `complete` one with the same value (a cut, unknown bytes, a
+#'   document that is not `ok`, a 2xx fetch that stored no body); else
+#'   `"FALSE"`, as for a value not seen before and on a `removed` row. An
+#'   `ok` 2xx fetch that stored no body is a version of unknown bytes in
+#'   every walk. Any other `ok` document without a label (a non-2xx status)
+#'   is passed over by `body_returning` and the rules walk, while the
+#'   decisions walk reads its status cell as a complete version; a declined
+#'   document is its own state in the rules walk. The decisions walk reads
+#'   each version's cell by (evaluation key, reader, token, probe URL),
+#'   evaluating it, for this walk only, where `cells` holds none; so under
+#'   explicit `pairs` a stored version in no pair, or in another component,
+#'   is read from its bytes, never as unknown.
+#'   `NA` without a label, and on every
+#'   document of a set and scope of several whose `order` is missing or
+#'   tied (only with explicit `pairs`; a warning of class
+#'   `robotstxtr_recurrence_unordered` names them).
 #'
-#'   `derive_probes = TRUE` adds one union of probes, derived from the
-#'   `value_raw` of every rule in each Google view on either side of any
-#'   pair (a document in no pair derives none): per value, without one
-#'   trailing `$` and then its trailing `*`, a leading `/` added when
-#'   missing (a `//` value also gives its single-slash form) and every
-#'   inner `*` read once as "" and once as "x", the value itself and, on its
-#'   path without one trailing `/` (S), `S`, `S/`, `S/x`, `Sx`, `S?q` and
-#'   `S/?q`; non-ASCII bytes are spelled as written and as uppercase `%XX`,
-#'   bytes that are not valid UTF-8 or hold an ASCII control escaped only;
-#'   an empty value derives none. Probes equal to a caller probe's path
-#'   and query are dropped, the rest made unique, sorted bytewise and cut at
-#'   `max_probes`; caller probes never count against it. `probes` adds
-#'   `source_document_id`, `source_line` and `source_reader_view` (the first
-#'   source, in document order then line; `NA` for a caller probe), and its
-#'   `dropped` attribute counts the derived probes the cap removed.
-#' @noRd
+#'   **Derived probes.** `derive_probes = TRUE` adds, per connected
+#'   component of pairs (documents linked by any pair), the probes derived
+#'   from the `value_raw` of every rule in each Google view of its documents
+#'   on either side of a pair (a document in no pair derives none, and
+#'   under explicit `pairs` has no derived-probe rows in `document_cells`,
+#'   nor in `cells` unless it shares its evaluation key with a paired
+#'   document), reported and compared on that component's
+#'   documents only (the decisions walk aside, see `returning`): per
+#'   value, without one trailing `$` and then its trailing `*`, a leading
+#'   `/` added when missing (a `//` value also gives its single-slash form)
+#'   and every inner `*` read once as "" and once as "x", the value itself
+#'   and, on its path without one trailing `/` (S), `S`, `S/`, `S/x`, `Sx`,
+#'   `S?q` and `S/?q`. A form holding non-ASCII bytes or a space is spelled
+#'   as written and with them as uppercase `%XX`; one holding bytes that are
+#'   not valid UTF-8 or an ASCII control (DEL included) is escaped only. An
+#'   empty value derives none. Probes equal to a caller probe's path and
+#'   query are dropped, the rest of each component made unique, sorted
+#'   bytewise and cut at `max_probes`, one cap per component, so the total
+#'   grows up to the number of components times `max_probes`; caller
+#'   probes never count against it.
+#'   Cost: default pairs give one component per set and stay linear;
+#'   explicit pairs that make many components inside one set make each
+#'   derived probe walk every earlier version of the set, so the work grows
+#'   with the square of the set's size (one set of 40 documents in disjoint
+#'   pairs took about 18 s).
+#'
+#' @examples
+#' # Two versions of one file, held as text: no network request is made.
+#' # claude strips a trailing `/` from the URL before matching, so it also
+#' # sees /private/ change, which google does not.
+#' docs <- data.frame(
+#'   document_id = c("v1", "v2"),
+#'   text = c(
+#'     "User-agent: *\nDisallow: /private/\n",
+#'     "User-agent: *\nDisallow: /private\n"
+#'   ),
+#'   order = 1:2
+#' )
+#' cmp <- robots_compare_documents(
+#'   docs,
+#'   tokens = "ExampleBot",
+#'   readers = c("google", "claude"),
+#'   urls = "/private-notes",
+#'   max_requests = 0
+#' )
+#' cmp$pair_readers
+#' cmp$rule_changes[, c("change", "to_reader", "to_lines")]
+#' changes <- cmp$decision_changes
+#' changes[, c("to_reader", "probe_id", "from_url_decision", "to_url_decision")]
+#' cmp$probes[, c("probe_id", "url", "origin")]
+#'
+#' @seealso [robots_compare_fetches()] to compare live responses to chosen
+#'   fetch variants, [robots_evaluate_text_v1()] for one reader's decisions
+#'   on one document.
+#' @export
 robots_compare_documents <- function(documents, tokens,
                                      readers = c("google", "bing", "yandex"),
                                      urls = NULL, pairs = NULL,
@@ -245,6 +426,7 @@ robots_compare_documents <- function(documents, tokens,
   docs <- cd_documents_frame(documents)
   rows <- cd_row_checks(docs)
   plan <- cd_pair_plan(docs, rows, pairs, readers)
+  plan$component <- cd_components(docs$n, plan)
   cd_require_built(levels)
 
   intake <- cd_intake(docs, rows, controls)
@@ -259,7 +441,8 @@ robots_compare_documents <- function(documents, tokens,
   if (decisions || rules) {
     keys <- cd_cell_keys(docs, intake, labels)
     evidence <- cd_evidence(keys, intake)
-    probes <- cd_probes_table(urls, max_probes, docs$document_id)
+    probes <- cd_probes_table(urls, max_probes, docs$document_id,
+                              max(c(0L, plan$component), na.rm = TRUE))
     # The parse inventory is read only where a table needs it: the rules
     # level (and the probes it derives), or the google readers' joined
     # cell columns when there is a probe to evaluate.
@@ -928,6 +1111,40 @@ cd_plan <- function(from, to, from_reader, to_reader, readers) {
   )
 }
 
+# The connected component of each of the `n` documents in the pair plan:
+# documents linked by any pair, numbered from 1 in the order of each
+# component's first document; NA for a document in no pair. The derived
+# probes are capped and evaluated per component (spec section 6, decision
+# (a) of 2026-12-05). Union-find, each root its component's lowest index.
+cd_components <- function(n, plan) {
+  root <- seq_len(n)
+  from <- plan$pairs$from
+  to <- plan$pairs$to
+  for (j in seq_along(from)) {
+    a <- from[[j]]
+    while (root[[a]] != a) {
+      root[[a]] <- root[[root[[a]]]]
+      a <- root[[a]]
+    }
+    b <- to[[j]]
+    while (root[[b]] != b) {
+      root[[b]] <- root[[root[[b]]]]
+      b <- root[[b]]
+    }
+    if (a != b) {
+      root[[max(a, b)]] <- min(a, b)
+    }
+  }
+  # A root never exceeds its index, so one pass in order resolves them.
+  for (i in seq_len(n)) {
+    root[[i]] <- root[[root[[i]]]]
+  }
+  paired <- seq_len(n) %in% c(from, to)
+  out <- rep(NA_integer_, n)
+  out[paired] <- match(root[paired], unique(root[paired]))
+  out
+}
+
 # --- Intake -------------------------------------------------------------------
 
 # Every row's bytes, status, HTTP status and capture state. Local rows are
@@ -1126,19 +1343,21 @@ cd_body_labels <- function(intake) {
 
 # `body_returning` (spec section 5) within each set and scope, walking the
 # documents in `order`; see cd_returning_walk(). A document whose bytes are
-# not known (a status other than `ok`) is a version whose body is unknown, so
-# it stays in the walk; an `ok` document without a label (a non-2xx policy
-# outcome) is passed over, as the spec does not say whether its absence of
-# a body separates two occurrences. NA for a document without a label, and
-# for every document of a group whose order is missing or tied, which
-# signals `robotstxtr_recurrence_unordered` (spec section 4: recurrence is
-# found whatever the pairs are, so a group left out is said).
-cd_body_returning <- function(docs, rows, labels, state, status) {
+# not known (a status other than `ok`, or an `ok` 2xx fetch that stored no
+# body) is a version whose body is unknown, so it stays in the walk; an
+# `ok` document without a label otherwise (a non-2xx policy outcome) is
+# passed over, as the spec does not say whether its absence of a body
+# separates two occurrences. NA for a document without a label, and for
+# every document of a group whose order is missing or tied, which signals
+# `robotstxtr_recurrence_unordered` (spec section 4: recurrence is found
+# whatever the pairs are, so a group left out is said).
+cd_body_returning <- function(docs, rows, labels, intake) {
   n <- docs$n
   out <- rep(NA_character_, n)
   group <- cd_groups(docs, rows)
   ord <- cd_column(docs, "order", NA_real_)
-  walked <- !is.na(labels) | status != "ok"
+  state <- intake$capture_state
+  walked <- !is.na(labels) | intake$status != "ok" | cd_bodyless_2xx(intake)
   unordered <- integer()
   for (members in split(seq_len(n), group)) {
     if (length(members) > 1L &&
@@ -1156,6 +1375,17 @@ cd_body_returning <- function(docs, rows, labels, state, status) {
     cd_warn_unordered(docs, rows, unordered)
   }
   out
+}
+
+# Whether each document is an `ok` 2xx fetch that stored no body (a `url`
+# row whose body was refused at `max_bytes`): a version whose bytes are
+# unknown, never passed over, so a recurrence through it is "uncertain" at
+# every level (decision (c) of 2026-12-05), as the decisions walk reads its
+# incomplete status cell.
+cd_bodyless_2xx <- function(intake) {
+  http <- intake$http_status
+  intake$status == "ok" & vapply(intake$bodies, is.null, logical(1L)) &
+    !is.na(http) & http >= 200L & http <= 299L
 }
 
 # One set and scope, in order. A document is sure when it has a label and is
@@ -1232,9 +1462,7 @@ cd_documents_table <- function(docs, rows, intake, labels) {
   out$capture_state <- intake$capture_state
   out$body_size <- sizes
   out$body_label <- labels$label
-  out$body_returning <- cd_body_returning(
-    docs, rows, labels$label, intake$capture_state, intake$status
-  )
+  out$body_returning <- cd_body_returning(docs, rows, labels$label, intake)
   out$body <- bodies
   for (col in names(intake$fetch)) {
     out[[col]] <- intake$fetch[[col]]
@@ -1546,11 +1774,12 @@ cd_is_absolute <- function(urls) {
         useBytes = TRUE)
 }
 
-# The caller's probes, each once, in the order given, with no source. The
-# cap and the number it dropped are recorded (spec section 5): none until
-# cd_derive_probes() adds the derived probes, which alone it caps.
-# `source_document_id` is typed as `ids`, the documents' ids.
-cd_probes_table <- function(urls, max_probes, ids) {
+# The caller's probes, each once, in the order given, with no source and no
+# component (a caller probe applies to every pair). The cap and the number
+# it dropped in each of the `n_components` components are recorded (spec
+# section 5): none until cd_derive_probes() adds the derived probes, which
+# alone it caps. `source_document_id` is typed as `ids`, the documents' ids.
+cd_probes_table <- function(urls, max_probes, ids, n_components) {
   urls <- unique(if (is.null(urls)) character() else unname(urls))
   n <- length(urls)
   out <- data.frame(
@@ -1560,10 +1789,11 @@ cd_probes_table <- function(urls, max_probes, ids) {
     source_document_id = ids[rep(NA_integer_, n)],
     source_line = rep(NA_integer_, n),
     source_reader_view = rep(NA_character_, n),
+    component = rep(NA_integer_, n),
     stringsAsFactors = FALSE
   )
   attr(out, "max_probes") <- max_probes
-  attr(out, "dropped") <- 0L
+  attr(out, "dropped") <- integer(n_components)
   out
 }
 
@@ -1766,21 +1996,75 @@ cd_cell_columns <- c(
   "rfc9309_basis", "rfc9309_basis_points"
 )
 
-# One reader's cells: one evaluate_rows_v1() batch over every evaluation
-# key, token and probe (spec section 9: never a loop of
-# robots_evaluate_text_v1()). Returns the cells and their keys.
-cd_reader_cells <- function(reader, evidence, key_table, tokens, probes,
-                            eval_urls, url_normalization, views) {
-  n_tokens <- length(tokens)
-  n_probes <- nrow(probes)
-  key <- rep(evidence$source_id, each = n_tokens * n_probes)
-  token <- rep(rep(tokens, each = n_probes), nrow(evidence))
-  probe <- rep(seq_len(n_probes), nrow(evidence) * n_tokens)
+# Each (entity, probe applying to it): every caller probe, then the probes
+# derived for the entity's component `comp` (none where it is NA), in the
+# probes table's order; entity-major. Built from each component's own probe
+# list, never from the cross product of every entity and every probe, so
+# its size is the number of rows it returns. Returns `entity` and `probe`,
+# row indices into `comp` and `probes`.
+cd_probe_index <- function(comp, probes) {
+  pc <- probes$component
+  given <- which(is.na(pc))
+  derived <- which(!is.na(pc))
+  n_comp <- max(c(0L, comp, pc), na.rm = TRUE)
+  per <- split(derived, factor(pc[derived], levels = seq_len(n_comp)))
+  per <- c(list(given), lapply(unname(per), function(p) c(given, p)))
+  picked <- per[ifelse(is.na(comp), 1L, comp + 1L)]
+  list(entity = rep(seq_along(comp), lengths(picked)),
+       probe = as.integer(unlist(picked, use.names = FALSE)))
+}
+
+# What the decisions level evaluates for `cells`, per reader the same (spec
+# section 6). Each evaluation key gets every caller probe, and the key of a
+# paired document gets the probes derived for its component, expanded once
+# per distinct (key, component). The decision walk's other versions are
+# evaluated later, only where a change row needs them
+# (cd_decision_returning()). Evaluation runs once per (key, token, probe
+# URL). Returns `key`, `token` and `url`, the evaluated rows, and
+# `out_key`, `out_token`, `out_probe` and `out_at` (the evaluated row each
+# gives), the rows of `cells` in evidence key, token, then probe order.
+cd_eval_plan <- function(keys, plan, evidence, tokens, probes, eval_urls) {
+  keyed <- which(!is.na(keys$key))
+  comp <- plan$component
+  paired <- keyed[!is.na(comp[keyed])]
+  kc_key <- c(keys$key[keyed], keys$key[paired])
+  kc_comp <- c(rep(NA_integer_, length(keyed)), comp[paired])
+  once <- !duplicated(paste(kc_key, kc_comp, sep = "\r"))
+  kc_key <- kc_key[once]
+  kc_comp <- kc_comp[once]
+  ek <- rep(kc_key, each = length(tokens))
+  et <- rep(tokens, length(kc_key))
+  idx <- cd_probe_index(rep(kc_comp, each = length(tokens)), probes)
+  key <- ek[idx$entity]
+  token <- et[idx$entity]
+  probe <- idx$probe
+  keep <- !duplicated(paste(key, token, probe, sep = "\r"))
+  o <- order(match(key[keep], evidence$source_id), match(token[keep], tokens),
+             probe[keep])
+  out_key <- key[keep][o]
+  out_token <- token[keep][o]
+  out_probe <- probe[keep][o]
+  url <- eval_urls[out_probe]
+  ev_id <- paste(out_key, out_token, url, sep = "\r")
+  first <- !duplicated(ev_id)
+  list(
+    key = out_key[first], token = out_token[first], url = url[first],
+    out_key = out_key, out_token = out_token, out_probe = out_probe,
+    out_at = match(ev_id, ev_id[first])
+  )
+}
+
+# One reader's evaluated rows: one evaluate_rows_v1() batch over the
+# (key, token, URL) rows cd_eval_plan() lists (spec section 9: never a loop
+# of robots_evaluate_text_v1()), each a row of `cells`, so the claude
+# refusal warning names their documents. Returns the `cells`, with no
+# `probe_id` yet, and `refused`, whether each row read the refusal.
+cd_reader_cells <- function(reader, evidence, key_table, key, token, url,
+                            url_normalization, views) {
   n <- length(key)
-  url <- eval_urls[probe]
   ev <- cd_evaluate(reader, url, token, key, evidence, url_normalization)
   res <- ev$res
-  if (ev$refused) {
+  if (any(ev$hit)) {
     cd_warn_claude_refused(res, key, token, evidence, key_table)
   }
   at <- match(key, key_table$key)
@@ -1792,7 +2076,7 @@ cd_reader_cells <- function(reader, evidence, key_table, tokens, probes,
     terminal_redirect_reason = key_table$redirect[at],
     reader = rep(reader, n),
     token = token,
-    probe_id = probes$probe_id[probe],
+    probe_id = rep(NA_character_, n),
     stringsAsFactors = FALSE
   )
   for (col in c("url_decision", "reason", "matcher_status", "matched_line",
@@ -1812,15 +2096,16 @@ cd_reader_cells <- function(reader, evidence, key_table, tokens, probes,
     cells$selected_group_lines <- rep(list(cd_group_lines(reader)), n)
   }
   cells$reader_status <- cd_reader_status(res)
-  list(cells = cells[cd_cell_columns], key = key)
+  list(cells = cells[cd_cell_columns], refused = ev$hit)
 }
 
 # One evaluate_rows_v1() batch of `reader` over (`url`, `token`, `key`), as
 # the cells and the reader views (cd_view_outcomes()) both read it, so the
 # two levels decide each evaluation key through the same call. Returns the
-# result `res` and `refused`, whether the engine warned that claude refused
+# result `res`, `refused`, whether the engine warned that claude refused
 # a host (muffled: the engine names its internal source ids, so the caller
-# says the documents instead).
+# says the documents instead), and `hit`, whether each row read that
+# refusal.
 cd_evaluate <- function(reader, url, token, key, evidence, url_normalization) {
   table <- engine_reader_table_v1()
   row <- table[table$reader == reader, , drop = FALSE]
@@ -1845,7 +2130,10 @@ cd_evaluate <- function(reader, url, token, key, evidence, url_normalization) {
       invokeRestart("muffleWarning")
     }
   )
-  list(res = res, refused = isTRUE(refused$seen))
+  refused <- isTRUE(refused$seen)
+  hit <- refused & !is.na(res$policy_reason) &
+    res$policy_reason == "claude_file_over_500000_bytes"
+  list(res = res, refused = refused, hit = hit)
 }
 
 # The engine's `robotstxtr_claude_host_refused` warning, naming the
@@ -1887,14 +2175,16 @@ cd_scope_origin <- function(scope) {
   sub("^(http://.*):80$", "\\1", out)
 }
 
-# One row per (document with cells, probe): a path probe joined to that
-# document's scope, or to the placeholder origin where it has none
-# (`scope_assumed`); an absolute probe as written, assuming nothing.
-cd_document_cells <- function(docs, rows, keys, probes) {
+# One row per (document with cells, probe applying to it: a caller probe,
+# or a probe derived for the document's own `component`): a path probe
+# joined to that document's scope, or to the placeholder origin where it
+# has none (`scope_assumed`); an absolute probe as written, assuming
+# nothing.
+cd_document_cells <- function(docs, rows, keys, probes, component) {
   d <- which(!is.na(keys$key))
-  n_probes <- nrow(probes)
-  doc <- rep(d, each = n_probes)
-  probe <- rep(seq_len(n_probes), length(d))
+  idx <- cd_probe_index(component[d], probes)
+  doc <- d[idx$entity]
+  probe <- idx$probe
   url <- probes$url[probe]
   path <- !cd_is_absolute(url)
   no_scope <- rows$scope[doc] == "none"
@@ -1959,36 +2249,117 @@ cd_decisions <- function(docs, rows, intake, labels, plan, readers, tokens,
     paste0("`", x, "`", collapse = ", ")
   }, character(1L), USE.NAMES = FALSE)
   eval_urls <- cd_probe_eval_urls(probes)
+  ep <- cd_eval_plan(keys, plan, evidence, tokens, probes, eval_urls)
   # With no evidence or no probe each batch is empty and typed alike.
-  parts <- lapply(readers, cd_reader_cells,
-                  evidence = evidence, key_table = key_table,
-                  tokens = tokens, probes = probes, eval_urls = eval_urls,
-                  url_normalization = url_normalization, views = views)
-  cells <- do.call(rbind, lapply(parts, `[[`, "cells"))
+  evaluated <- lapply(readers, cd_reader_cells,
+                      evidence = evidence, key_table = key_table,
+                      key = ep$key, token = ep$token, url = ep$url,
+                      url_normalization = url_normalization, views = views)
+  # `cells`: per reader, the rows cd_eval_plan() reports, each named by its
+  # probe.
+  cells <- do.call(rbind, lapply(seq_along(readers), function(r) {
+    out <- evaluated[[r]]$cells[ep$out_at, , drop = FALSE]
+    out$probe_id <- probes$probe_id[ep$out_probe]
+    out
+  }))
   rownames(cells) <- NULL
-  cell_keys <- unlist(lapply(parts, `[[`, "key"), use.names = FALSE)
-  cell_id <- paste(cell_keys, cells$reader, cells$token, cells$probe_id,
-                   sep = "\r")
+  n_readers <- length(readers)
+  cell_id <- paste(rep(ep$out_key, n_readers), cells$reader, cells$token,
+                   cells$probe_id, sep = "\r")
+  walk_cells <- cd_walk_cells(evaluated, ep, readers, evidence,
+                              url_normalization)
   changes <- cd_decision_changes(
     docs, rows, intake, plan, keys, cells, cell_id, tokens, probes,
-    readers_table
+    readers_table, walk_cells, eval_urls
   )
+  cd_warn_walk_refused(changes$refused, evaluated, ep, readers, evidence,
+                       key_table)
   list(
     pair_readers = changes$pair_readers,
     cells = cells,
-    document_cells = cd_document_cells(docs, rows, keys, probes),
+    document_cells = cd_document_cells(docs, rows, keys, probes,
+                                       plan$component),
     decision_changes = changes$decision_changes,
     probes = probes
   )
 }
 
+# The decision walk's cell reader: a function of (key, reader, token, probe
+# URL) giving each version's `url_decision`, `reason`, `matched_line` and
+# `refused` (whether it read claude's refusal). A row `cells` evaluated is
+# read from it, by probe URL, so a URL derived in two components of one set
+# is one cell; any other is evaluated on demand, one batch per reader, so a
+# version in no pair, or in another component, is read from its bytes and
+# only the versions a change row's walk reads are ever evaluated.
+cd_walk_cells <- function(evaluated, ep, readers, evidence,
+                          url_normalization) {
+  known <- do.call(rbind, lapply(evaluated, `[[`, "cells"))
+  known_refused <- as.logical(unlist(lapply(evaluated, `[[`, "refused")))
+  known_id <- paste(rep(ep$key, length(readers)), known$reader, known$token,
+                    rep(ep$url, length(readers)), sep = "\r")
+  function(key, reader, token, url) {
+    id <- paste(key, reader, token, url, sep = "\r")
+    out <- data.frame(
+      url_decision = rep(NA_character_, length(id)),
+      reason = rep(NA_character_, length(id)),
+      matched_line = rep(NA_integer_, length(id)),
+      refused = rep(FALSE, length(id)),
+      stringsAsFactors = FALSE
+    )
+    at <- match(id, known_id)
+    got <- !is.na(at)
+    out$url_decision[got] <- known$url_decision[at[got]]
+    out$reason[got] <- known$reason[at[got]]
+    out$matched_line[got] <- known$matched_line[at[got]]
+    out$refused[got] <- known_refused[at[got]]
+    miss <- which(!got & !duplicated(id))
+    for (r in readers) {
+      i <- miss[reader[miss] == r]
+      if (length(i) == 0L) {
+        next
+      }
+      ev <- cd_evaluate(r, url[i], token[i], key[i], evidence,
+                        url_normalization)
+      to <- !got & id %in% id[i]
+      from <- match(id[to], id[i])
+      out$url_decision[to] <- ev$res$url_decision[from]
+      out$reason[to] <- ev$res$reason[from]
+      out$matched_line[to] <- ev$res$matched_line[from]
+      out$refused[to] <- ev$hit[from]
+    }
+    out
+  }
+}
+
+# The claude refusal warning for the versions the decision walk read that
+# `cells` does not report (cd_decision_returning()): a refused cell read by
+# a walk decides the `returning` it gives, so it is named as a reported
+# refused cell is; a key the reader's `cells` already named is not named
+# twice. One warning per reader, in `readers` order.
+cd_warn_walk_refused <- function(refused, evaluated, ep, readers, evidence,
+                                 key_table) {
+  for (r in seq_along(readers)) {
+    named <- unique(ep$key[evaluated[[r]]$refused])
+    w <- refused$reader == readers[[r]] & !refused$key %in% named
+    if (any(w)) {
+      cd_warn_claude_refused(
+        data.frame(policy_reason = rep("claude_file_over_500000_bytes",
+                                       sum(w))),
+        refused$key[w], refused$token[w], evidence, key_table
+      )
+    }
+  }
+}
+
 # `pair_readers` and `decision_changes` (spec section 5). A reader pair is
-# `not_compared` when a side's document has no cells (it is not `ok`),
-# `partial` when a side's reader cannot supply a compared column or a
-# compared cell, `compared` otherwise. A cell is compared only when both
-# sides can supply it; neither side is ever filled from the other.
+# `not_compared`, its count NA, when a side's document has no cells (it is
+# not `ok`) or no cell was supplied by both sides; `partial` when a side's
+# reader cannot supply a compared column or a compared cell, `compared`
+# otherwise. A cell is compared only when both sides can supply it; neither
+# side is ever filled from the other.
 cd_decision_changes <- function(docs, rows, intake, plan, keys, cells,
-                                cell_id, tokens, probes, readers_table) {
+                                cell_id, tokens, probes, readers_table,
+                                walk_cells, eval_urls) {
   rp <- plan$reader_pairs
   at <- match(rp$pair_id, plan$pairs$pair_id)
   from_doc <- plan$pairs$from[at]
@@ -2008,11 +2379,17 @@ cd_decision_changes <- function(docs, rows, intake, plan, keys, cells,
                          group_na(rp$to_reader))] <- "partial"
   n_changes <- ifelse(comparable, 0L, NA_integer_)
 
-  # Every (comparable reader pair, token, probe), vectorized.
-  n_tp <- length(tokens) * nrow(probes)
-  k <- rep(which(comparable), each = n_tp)
-  token <- rep(rep(tokens, each = nrow(probes)), sum(comparable))
-  probe_id <- rep(probes$probe_id, length(tokens) * sum(comparable))
+  # Every (comparable reader pair, token, probe applying to the pair: a
+  # caller probe, or one derived for the pair's component), built per
+  # component (cd_probe_index()).
+  ks <- which(comparable)
+  ek <- rep(ks, each = length(tokens))
+  et <- rep(tokens, length(ks))
+  idx <- cd_probe_index(plan$component[from_doc[ek]], probes)
+  k <- ek[idx$entity]
+  token <- et[idx$entity]
+  probe_id <- probes$probe_id[idx$probe]
+  probe_url <- eval_urls[idx$probe]
   side <- function(doc, reader) {
     match(paste(keys$key[doc[k]], reader[k], token, probe_id, sep = "\r"),
           cell_id)
@@ -2038,6 +2415,11 @@ cd_decision_changes <- function(docs, rows, intake, plan, keys, cells,
   hit <- which(supplied & rowSums(found) > 0L)
   counts <- tabulate(k[hit], nbins = nrow(rp))
   n_changes[comparable] <- counts[comparable]
+  # A reader pair with no cell supplied by both sides compared nothing: its
+  # count is NA, never a 0 that reads as "no change" (ROBO-jzwxwgjd).
+  none <- comparable & tabulate(k[supplied], nbins = nrow(rp)) == 0L
+  n_changes[none] <- NA_integer_
+  status[none] <- "not_compared"
   pair_readers <- data.frame(
     pair_id = rp$pair_id,
     from_reader = rp$from_reader,
@@ -2061,34 +2443,45 @@ cd_decision_changes <- function(docs, rows, intake, plan, keys, cells,
   out$change <- lapply(hit, function(i) {
     cd_change_vocabulary[found[i, ]]
   })
-  out$returning <- cd_decision_returning(
-    docs, rows, intake, keys, cells, cell_id, to_doc[kh],
-    rp$to_reader[kh], token[hit], probe_id[hit]
+  walked <- cd_decision_returning(
+    docs, rows, intake, keys, walk_cells, to_doc[kh],
+    rp$to_reader[kh], token[hit], probe_url[hit]
   )
+  out$returning <- walked$returning
   for (col in cd_change_columns) {
     out[[paste0("from_", col)]] <- fc[[col]][hit]
     out[[paste0("to_", col)]] <- tc[[col]][hit]
   }
-  list(pair_readers = pair_readers, decision_changes = out)
+  list(pair_readers = pair_readers, decision_changes = out,
+       refused = walked$refused)
 }
 
 # `returning` of each change row's `to` side: within the `to` document's set
-# and scope, in `order`, under its reader, token and probe, the walk
+# and scope, in `order`, under its reader, token and probe URL, the walk
 # cd_returning_walk() makes for `body_returning`, over the (decision,
-# reason, deciding line) of each version instead of its body label. A
-# version of unknown bytes (not `ok`) stays in the walk and is never sure;
-# a version that is not `complete` makes a recurrence through it
-# "uncertain". A status cell counts as complete (a 3xx, 4xx, 5xx or other
-# policy outcome) unless its evidence is incomplete (a 2xx that stored no
-# body). NA for a set and scope whose order is missing or
-# tied. One walk per distinct (set and scope, reader, token, probe); the
-# groups, the combinations and the cell lookups are each built once, so no
-# step scans every document or every cell per combination.
-cd_decision_returning <- function(docs, rows, intake, keys, cells, cell_id,
-                                  doc, reader, token, probe_id) {
+# reason, deciding line) of each version instead of its body label. Each
+# version's cell comes from `walk_cells` (cd_walk_cells()) by (key, reader,
+# token, probe URL), so a stored version is known even where it is in no
+# pair, or in another component. A version of unknown bytes (not `ok`)
+# stays in the walk and is never sure; a version that is not `complete`
+# makes a recurrence through it "uncertain". A status cell counts as
+# complete (a 3xx, 4xx, 5xx or other policy outcome) unless its evidence is
+# incomplete (a 2xx that stored no body). NA for a set and scope whose
+# order is missing or tied (exactly: any missing or duplicated value). One
+# walk per distinct (set and scope, reader, token, probe URL) of a change
+# row, read up to its last `to` document: the walk is causal, so a later
+# version decides nothing and is never evaluated. The groups, the
+# combinations and the cell lookups are each built once, so no step scans
+# every document or every cell per combination. Returns `returning` and
+# `refused`, the (reader, key, token) of every version read whose cell
+# read claude's refusal.
+cd_decision_returning <- function(docs, rows, intake, keys, walk_cells,
+                                  doc, reader, token, probe_url) {
   out <- rep(NA_character_, length(doc))
+  refused <- data.frame(reader = character(), key = character(),
+                        token = character(), stringsAsFactors = FALSE)
   if (length(doc) == 0L) {
-    return(out)
+    return(list(returning = out, refused = refused))
   }
   group <- cd_groups(docs, rows)
   ord <- cd_column(docs, "order", NA_real_)
@@ -2099,35 +2492,44 @@ cd_decision_returning <- function(docs, rows, intake, keys, cells, cell_id,
   sure_state[status_cell & keys$incomplete] <- "incomplete"
   by_group <- split(seq_along(group), group)
   combos <- split(seq_along(doc),
-                  paste(group[doc], reader, token, probe_id, sep = "\r"))
-  # The ordered, walked members of each combination's set and scope; NULL
-  # where the order is missing or tied.
+                  paste(group[doc], reader, token, probe_url, sep = "\r"))
+  # The ordered, walked members of each combination's set and scope, up to
+  # its last `to` document; NULL where the order is missing or tied.
   members <- lapply(combos, function(rows_c) {
     m <- by_group[[as.character(group[doc[[rows_c[[1L]]]]])]]
     if (length(m) > 1L && (anyNA(ord[m]) || anyDuplicated(ord[m]) > 0L)) {
       return(NULL)
     }
     m <- m[order(ord[m])]
-    m[walked[m]]
+    m <- m[walked[m]]
+    m[seq_len(max(match(doc[rows_c], m)))]
   })
   first <- vapply(combos, `[[`, integer(1L), 1L)
   sizes <- lengths(members)
   lookup <- rep(first, sizes)
   flat <- unlist(members, use.names = FALSE)
-  at <- match(paste(keys$key[flat], reader[lookup], token[lookup],
-                    probe_id[lookup], sep = "\r"), cell_id)
   # A version without cells (not `ok`) has no triple, so it is never sure.
-  triple <- paste(cells$url_decision[at], cells$reason[at],
-                  cells$matched_line[at], sep = "\r")
-  triple[is.na(keys$key[flat])] <- NA_character_
-  triples <- split(triple, rep(seq_along(combos), sizes))
+  # Every other version's cell is read, evaluated where `cells` holds none:
+  # a missing cell would read as a version never seen.
+  stored <- which(!is.na(keys$key[flat]))
+  got <- walk_cells(keys$key[flat[stored]], reader[lookup[stored]],
+                    token[lookup[stored]], probe_url[lookup[stored]])
+  triple <- rep(NA_character_, length(flat))
+  triple[stored] <- paste(got$url_decision, got$reason, got$matched_line,
+                          sep = "\r")
+  hit <- stored[got$refused]
+  refused <- data.frame(reader = reader[lookup[hit]], key = keys$key[flat[hit]],
+                        token = token[lookup[hit]], stringsAsFactors = FALSE)
+  # By position, not name: a name lookup scans every combination.
+  triples <- split(triple, factor(rep(seq_along(combos), sizes),
+                                  levels = seq_along(combos)))
   for (j in which(sizes > 0L)) {
     m <- members[[j]]
-    walk <- cd_returning_walk(triples[[as.character(j)]], sure_state[m])
+    walk_j <- cd_returning_walk(triples[[j]], sure_state[m])
     rows_c <- combos[[j]]
-    out[rows_c] <- walk[match(doc[rows_c], m)]
+    out[rows_c] <- walk_j[match(doc[rows_c], m)]
   }
-  out
+  list(returning = out, refused = refused)
 }
 
 # --- Reader views (spec section 5, `rules`) -----------------------------------
@@ -2348,12 +2750,19 @@ cd_join_inventory <- function(views, key, label, state, matched_line,
 
 # --- Derived probes (spec section 6) ------------------------------------------
 
-# One union of probes derived from the `value_raw` of every rule in every
-# available reader view on both sides of every pair, applied identically to
-# every document and reader (cd_probe_forms()). Probes equal to a caller
-# probe are dropped, the rest made unique, sorted bytewise and cut at
-# `max_probes`; caller probes never count against the cap. Each derived
-# probe names its first source, in document order, then line.
+# Per connected component of the pair plan (cd_components()), the probes
+# derived from the `value_raw` of every rule in every available reader view
+# of its documents on either side of a pair (cd_probe_forms()), reported
+# and compared for that component's documents only (cd_walk_cells()
+# evaluates the other versions a change row's decision walk reads, for
+# that walk alone). Probes equal to a caller
+# probe are dropped, the rest of each component made unique, sorted
+# bytewise and cut at `max_probes` (decision (a) of 2026-12-05: one cap
+# per component, so the total grows up to components x `max_probes`);
+# caller probes never count against the cap. Rows run component by
+# component; each derived probe names its component and its first source
+# there, in document order, then line. The `dropped` attribute holds each
+# component's cut.
 cd_derive_probes <- function(probes, docs, plan, views) {
   rp <- plan$reader_pairs
   at <- match(rp$pair_id, plan$pairs$pair_id)
@@ -2382,13 +2791,19 @@ cd_derive_probes <- function(probes, docs, plan, views) {
   line <- as.integer(unlist(lapply(found, `[[`, "line"), use.names = FALSE))
   src <- rep(sources$doc, vapply(found, function(f) length(f$url),
                                  integer(1L)))
-  keep <- !duplicated(url) & !url %in% cd_probe_target(probes$url)
+  comp <- plan$component[src]
+  # A URL is unique within its component: the same URL derived in two
+  # components is a probe of each.
+  keep <- !duplicated(paste(comp, url, sep = "\r")) &
+    !url %in% cd_probe_target(probes$url)
   url <- url[keep]
   line <- line[keep]
   src <- src[keep]
-  o <- order(url, method = "radix")
+  comp <- comp[keep]
+  o <- order(comp, url, method = "radix")
   max_probes <- attr(probes, "max_probes")
-  kept <- o[seq_len(min(length(o), max_probes))]
+  rank <- sequence(rle(comp[o])$lengths)
+  kept <- o[rank <= max_probes]
   n_given <- nrow(probes)
   out <- cd_frame(list(
     probe_id = sprintf("probe_%d", seq_len(n_given + length(kept))),
@@ -2398,10 +2813,12 @@ cd_derive_probes <- function(probes, docs, plan, views) {
                            docs$document_id[src[kept]]),
     source_line = c(probes$source_line, line[kept]),
     source_reader_view = c(probes$source_reader_view,
-                           rep("google", length(kept)))
+                           rep("google", length(kept))),
+    component = c(probes$component, comp[kept])
   ))
   attr(out, "max_probes") <- max_probes
-  attr(out, "dropped") <- length(o) - length(kept)
+  attr(out, "dropped") <- tabulate(comp[o[rank > max_probes]],
+                                   nbins = length(attr(probes, "dropped")))
   out
 }
 
@@ -2727,9 +3144,9 @@ cd_view_tables <- function(views) {
 # `n_rule_changes`. A reader pair is `not_compared` (its count `NA`) when a
 # side has no rules view under its reader: its document has no labeled body
 # (not `ok`, or a non-2xx policy outcome), or that reader's cells read
-# not_evaluated for it (cd_views()). Otherwise `partial` when a side's
-# reader has no inventory (`not_available`; its count `NA`), `compared`
-# otherwise. Pairs of the same two views share one computation.
+# not_evaluated for it (cd_views()), or a side's reader has no inventory
+# (the waiting readers: their placeholder views compare nothing).
+# Otherwise `compared`. Pairs of the same two views share one computation.
 cd_rules_level <- function(docs, rows, intake, plan, views) {
   tables <- cd_view_tables(views)
   rp <- plan$reader_pairs
@@ -2738,11 +3155,11 @@ cd_rules_level <- function(docs, rows, intake, plan, views) {
   to_doc <- plan$pairs$to[at]
   vf <- cd_view_id(views, from_doc, rp$from_reader)
   vt <- cd_view_id(views, to_doc, rp$to_reader)
+  # A waiting reader's placeholder views compare nothing (ROBO-jzwxwgjd).
   waiting <- rp$from_reader %in% cd_waiting_readers |
     rp$to_reader %in% cd_waiting_readers
   status <- rep("compared", nrow(rp))
-  status[waiting] <- "partial"
-  status[is.na(vf) | is.na(vt)] <- "not_compared"
+  status[waiting | is.na(vf) | is.na(vt)] <- "not_compared"
   summaries <- new.env(parent = emptyenv())
   summary_of <- function(id) {
     if (is.null(summaries[[id]])) {
@@ -2819,8 +3236,10 @@ cd_rules_level <- function(docs, rows, intake, plan, views) {
 # walk as its own state, "declined", neither present nor absent, as the
 # decisions level walks its not_evaluated cells: through a cut it is
 # "uncertain", through a complete one (a stored 206) a different version.
-# An `ok` version without a label (a non-2xx policy outcome) is passed
-# over, as `body_returning` passes it. A row whose unit is `gone`
+# An `ok` 2xx fetch that stored no body stays in the walk with no state, as
+# the decisions walk keeps its incomplete status cell; any other `ok`
+# version without a label (a non-2xx policy outcome) is passed over, as
+# `body_returning` passes it. A row whose unit is `gone`
 # (removed: absent on the `to` side) is "FALSE".
 # NA for a set and scope whose order is missing or tied. One walk per
 # distinct (set and scope, reader, unit).
@@ -2833,6 +3252,7 @@ cd_view_returning <- function(docs, rows, intake, views, doc, reader, unit,
   }
   group <- cd_groups(docs, rows)
   ord <- cd_column(docs, "order", NA_real_)
+  bodyless <- cd_bodyless_2xx(intake)
   by_group <- split(seq_along(group), group)
   live <- which(!gone)
   combos <- split(live, paste(group[doc[live]], reader[live], unit[live],
@@ -2846,7 +3266,8 @@ cd_view_returning <- function(docs, rows, intake, views, doc, reader, unit,
     m <- m[order(ord[m])]
     ids <- cd_view_id(views, m, reader[[i]])
     declined <- is.na(ids) & !is.na(views$vk[m])
-    walked <- !is.na(ids) | declined | intake$status[m] != "ok"
+    walked <- !is.na(ids) | declined | intake$status[m] != "ok" |
+      bodyless[m]
     m <- m[walked]
     ids <- ids[walked]
     declined <- declined[walked]
@@ -2864,8 +3285,9 @@ cd_view_returning <- function(docs, rows, intake, views, doc, reader, unit,
 # the rules level did not compare the pair), `n_decision_changes` as the
 # decisions level left it (`NA` without it), and `status` as spec section
 # 5 defines it, over the levels requested: `not_compared` when no level
-# compared the pair, else `partial` when a side's reader has a
-# `not_available` column (the waiting readers), else `compared`.
+# compared the pair (a waiting reader's rules level never does), else
+# `partial` when a side's reader has a `not_available` column (the waiting
+# readers), else `compared`.
 cd_merge_pair_readers <- function(pair_readers, plan, status, n_rule) {
   rp <- plan$reader_pairs
   if (is.null(pair_readers)) {

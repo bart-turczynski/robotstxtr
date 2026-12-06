@@ -934,3 +934,72 @@ test_that("malformed document and pair frames abort", {
   expect_error(cmp_bytes(docs, max_probes = "5"),
                class = "robotstxtr_invalid_max_probes")
 })
+
+# --- MR 4b decision (e): counts and status where nothing was compared ---------
+
+# Every reader, one token. bing and yandex decide no cell for ExampleBot
+# (`not_available: ROBO-bqfdoimn`), and no waiting reader has an inventory.
+pr_readers <- c("google", "chatgpt", "claude", "bing", "yandex", "rfc9309")
+
+pr_table <- function(docs, levels, tokens = "ExampleBot") {
+  robots_compare_documents(
+    docs, tokens = tokens, readers = pr_readers, urls = "/a",
+    levels = levels, derive_probes = FALSE
+  )$pair_readers
+}
+
+test_that("(e) counts and status over every reader and level set", {
+  docs <- body_docs(ab, bb)
+  na <- NA_integer_
+  # bing and yandex compare no cell, and a placeholder view compares
+  # nothing: NA and not_compared, never 0 or partial (ROBO-jzwxwgjd).
+  # rfc9309 decides ExampleBot, so its decisions alone are compared.
+  nc <- "not_compared"
+  want <- list(
+    decisions = list(
+      levels = c("bytes", "decisions"),
+      n_decision = c(1L, 1L, 1L, na, na, 1L),
+      n_rule = rep(na, 6L),
+      status = c(rep("compared", 3L), nc, nc, "partial")
+    ),
+    rules = list(
+      levels = c("bytes", "rules"),
+      n_decision = rep(na, 6L),
+      n_rule = c(2L, 2L, 2L, na, na, na),
+      status = c(rep("compared", 3L), nc, nc, nc)
+    ),
+    both = list(
+      levels = c("bytes", "decisions", "rules"),
+      n_decision = c(1L, 1L, 1L, na, na, 1L),
+      n_rule = c(2L, 2L, 2L, na, na, na),
+      status = c(rep("compared", 3L), nc, nc, "partial")
+    )
+  )
+  for (name in names(want)) {
+    w <- want[[name]]
+    pr <- pr_table(docs, w$levels)
+    expect_identical(pr$from_reader, pr_readers, info = name)
+    expect_identical(pr$n_decision_changes, w$n_decision, info = name)
+    expect_identical(pr$n_rule_changes, w$n_rule, info = name)
+    expect_identical(pr$status, w$status, info = name)
+  }
+})
+
+test_that("(e) a real comparison keeps its 0 and partial its count", {
+  # Identical documents, each reader with a token it decides: 0 is a
+  # comparison that found nothing, never "not compared".
+  tokens <- c("ExampleBot", "bingbot", "Yandex")
+  for (body in list(ab, "")) {
+    pr <- pr_table(body_docs(body, body), c("bytes", "decisions", "rules"),
+                   tokens = tokens)
+    expect_identical(pr$n_decision_changes, rep(0L, 6L))
+    expect_identical(pr$n_rule_changes, c(0L, 0L, 0L, NA, NA, NA))
+    expect_identical(pr$status,
+                     c(rep("compared", 3L), rep("partial", 3L)))
+  }
+  # Some cells compared, others not_available: partial, with the count.
+  pr <- pr_table(body_docs(ab, bb), c("bytes", "decisions"),
+                 tokens = tokens)
+  expect_identical(pr$n_decision_changes[4:5], c(1L, 1L))
+  expect_identical(pr$status[4:5], c("partial", "partial"))
+})
