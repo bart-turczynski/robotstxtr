@@ -149,11 +149,15 @@ ROBO-pcixqizr, ROBO-wwdowbmn).
   value timed earlier. The skip is in `.fleet-ci.yml`'s
   `allowed_skips`.
 - **Where it runs.** `x-macos` sets `ROBOTSTXTR_TIMING: "1"`: its own runner,
-  no other leg beside it, weekly on the `deep-check` schedule. It costs
-  that job TIMING_COST, well inside its hour, and adds nothing to the
-  `mac-docker` legs whose one-hour limit ROBO-vtckabwd met. `x-macos` is
-  allowed to fail, so a timing regression shows as a failed `x-macos` to
-  read, not as a red pipeline.
+  no other leg beside it, weekly on the `deep-check` schedule. The tier
+  measured about 620 s of test time on this Mac on 2026-12-06 (803 s for 24 of
+  its 25 files with it on, 184 s off, load average 4 to 6; the 25th holds
+  one check of under a second). `x-macos` ran
+  those tests before the tier existed, since it sets `NOT_CRAN=true`, so its
+  hour is no tighter than it was; the `mac-docker` legs, whose one-hour
+  limit ROBO-vtckabwd met, now skip them, and each local gate leg runs
+  about ten minutes less. `x-macos` is allowed to fail, so a timing
+  regression shows as a failed `x-macos` to read, not as a red pipeline.
 - **On demand.** Before merging a change that could alter how a check
   scales, run the tier locally on a quiet machine:
   `ROBOTSTXTR_TIMING=1 Rscript -e 'devtools::test()'`, or one file with
