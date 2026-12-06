@@ -272,6 +272,16 @@ test_that("a body with no diagnostics gives the empty frame", {
   expect_identical(d, empty_validation_diagnostics())
 })
 
+test_that("the former clean body gives one wildcard_group_not_obeyed info", {
+  # `User-agent: *` with a Disallow of some paths (ROBO-frmysrfv R2).
+  d <- robots_validate_text(
+    charToRaw("User-agent: *\nDisallow: /private\n")
+  )$diagnostics
+  expect_identical(linear_rows(d), "wildcard_group_not_obeyed@1")
+  expect_identical(d$severity, "info")
+  expect_identical(d$line, 1L)
+})
+
 test_that("an empty body's no_rules row is pinned", {
   d <- robots_validate_text(raw())$diagnostics
   expect_identical(linear_rows(d), "no_rules@NA")

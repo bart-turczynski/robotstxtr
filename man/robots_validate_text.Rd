@@ -204,14 +204,16 @@ product token (letters, \code{_} and \code{-}, section 2.2.1) ignores
 the line, as the package's \code{rfc9309} reader does, with a count
 of the other cut lines it holds for. A versioned ClaudeBot value
 (\code{ClaudeBot/1.0}, \code{claudebot/2}: \code{/} and a version
-after the token) says instead that ClaudeBot compares the whole value,
-as its crawl showed (observed 2026-11-22), so the line does not give
-it the group, and which group it gets instead: the groups whose value
-is \code{ClaudeBot} whole, else \code{User-agent: *}, else no rules.
-That row is a warning where those allow a path the line's group
-disallows, as Google's matcher reads both, naming the path; info
-otherwise, and on a body cut at \code{max_bytes}, where it states no
-group. The Bing and Yandex
+after the token) is a warning, and says instead that ClaudeBot
+compares the whole value, as its crawl showed (observed 2026-11-22),
+so the line does not name it, and which group it gets: the groups
+whose value is \code{ClaudeBot} whole, else \code{User-agent: *},
+else no rules, counting in a body over Google's 512,000 bytes only
+the lines that end inside them. That may be the line's own group,
+through another of its lines. Where those groups allow a path the
+line's group disallows, as Google's matcher reads both, the row names
+the path; on a body cut at \code{max_bytes} it states no group. The
+Bing and Yandex
 matchers do not cut the value. A value that is valid UTF-8 and holds
 a look-alike character, from a closed list of common ones (Unicode
 hyphens and dashes such as U+2011, U+2212 and U+FF0D, U+FF3F
@@ -531,8 +533,10 @@ them, that the rules then also apply to OpenAI's search crawling, and
 that whatever a group naming \code{OAI-SearchBot} disallows is refused
 to ChatGPT's fetches too; beside a separate \code{OAI-SearchBot}
 group that last sentence is labeled inferred. Tokens are read as
-Google's matcher reads them, ignoring ASCII case. One per group, on
-its first \code{ChatGPT-User} line. Not reported for a body cut at
+Google's matcher reads them, ignoring ASCII case; a User-agent line
+that ends past Google's 512,000 bytes is not counted. One per file,
+on the first such group's first \code{ChatGPT-User} line, with a
+count of the other such groups. Not reported for a body cut at
 \code{max_bytes}. \cr
 \code{wildcard_group_not_obeyed} \tab warning or info \tab
 The \code{User-agent: *} groups hold a non-empty Disallow and no group
@@ -541,9 +545,10 @@ fetches (\code{ChatGPT-User}), which follow only such a group. A
 warning when a \code{*} group has \code{Disallow: /}, info when it
 restricts only some paths. Labeled inferred when the file names a
 crawler other than \code{ChatGPT-User} and \code{GPTBot}, a shape no
-probe covered. One per file, on the \code{User-agent: *} line of the
-group holding the first such Disallow. Not reported for a body cut at
-\code{max_bytes}. \cr
+probe covered. A User-agent line that ends past Google's 512,000
+bytes is not counted. One per file, on the \code{User-agent: *} line
+of the group holding the first such Disallow. Not reported for a body
+cut at \code{max_bytes}. \cr
 \code{agent_family_partial} \tab info \tab
 The file names some of one vendor's robots.txt tokens and not the
 others: Anthropic's \code{ClaudeBot}, \code{Claude-SearchBot} and
@@ -551,9 +556,10 @@ others: Anthropic's \code{ClaudeBot}, \code{Claude-SearchBot} and
 \code{ChatGPT-User}, or Google's \code{Googlebot} and its control
 token \code{Google-Extended}. The message lists each token left out,
 its role (training, search, user-triggered or control) and what the
-evidence records it doing with groups, or "untested". One per vendor,
-on the first line naming one of its tokens. Not reported for a body
-cut at \code{max_bytes}. \cr
+evidence records it doing with groups, or "untested". A User-agent
+line that ends past Google's 512,000 bytes is not counted. One per
+vendor, on the first line naming one of its tokens. Not reported for a
+body cut at \code{max_bytes}. \cr
 \code{ai_training_preference} \tab info \tab
 A User-agent line names the AI-training policy token
 \code{__usage_ai-training}; the message lists its group's own rules.

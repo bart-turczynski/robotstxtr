@@ -20,6 +20,12 @@ ar_cut <- function(text) {
                           body_truncated = TRUE)$diagnostics
 }
 
+# About 530,000 bytes of comment lines, past Google's 512,000-byte window,
+# built in one call.
+ar_pad <- function() {
+  paste0(paste(rep(strrep("#", 99), 5300L), collapse = "\n"), "\n")
+}
+
 ar_r1 <- paste0(
   "ChatGPT does not obey a `User-agent: ChatGPT-User` group: its page ",
   "fetches follow only a group naming `OAI-SearchBot`. To restrict them, ",
@@ -83,12 +89,32 @@ test_that("R1: tokens match case-insensitively", {
   )), 0L)
 })
 
-test_that("R1: one row per group, on its first ChatGPT-User line", {
+test_that("R1: one row per file, on the first group's first line, counted", {
   body <- paste0(
     "User-agent: Foo\nUser-agent: ChatGPT-User\nUser-agent: CHATGPT-USER\n",
     "Disallow: /a\n\nUser-agent: ChatGPT-User\nDisallow: /b\n"
   )
-  expect_identical(ar_rows(body, "named_group_not_obeyed")$line, c(2L, 6L))
+  r <- ar_rows(body, "named_group_not_obeyed")
+  expect_identical(r$line, 2L)
+  expect_identical(r$message, paste0(
+    ar_r1_observed, " This holds for 1 other group of this file that names ",
+    "`ChatGPT-User` and not `OAI-SearchBot`."
+  ))
+  body <- paste0(body, "\nUser-agent: chatgpt-user\nDisallow: /c\n")
+  r <- ar_rows(body, "named_group_not_obeyed")
+  expect_identical(r$line, 2L)
+  expect_identical(r$message, paste0(
+    ar_r1_observed, " This holds for 2 other groups of this file that name ",
+    "`ChatGPT-User` and not `OAI-SearchBot`."
+  ))
+  # A group naming OAI-SearchBot too is not counted.
+  body <- paste0(body, "\nUser-agent: ChatGPT-User\n",
+                 "User-agent: OAI-SearchBot\nDisallow: /d\n")
+  r <- ar_rows(body, "named_group_not_obeyed")
+  expect_identical(r$message, paste0(
+    ar_r1_inferred, " This holds for 2 other groups of this file that name ",
+    "`ChatGPT-User` and not `OAI-SearchBot`."
+  ))
 })
 
 test_that("R1: beside an OAI-SearchBot group the last sentence is inferred", {
@@ -185,6 +211,36 @@ test_that("R2: edge inputs", {
                  ar_cut("User-agent: *\nDisallow: /\n")$code)
 })
 
+test_that("R1, R2, R6: a User-agent line past 512,000 bytes is not counted", {
+  pad <- ar_pad()
+  lead <- paste0("User-agent: ChatGPT-User\nDisallow: /p\n\n",
+                 "User-agent: *\nDisallow: /\n\n")
+  body <- paste0(lead, pad, "User-agent: OAI-SearchBot\nAllow: /\n")
+  expect_gt(nchar(body, "bytes"), 512000L)
+  d <- ar_diag(body)
+  r <- d[d$code == "wildcard_group_not_obeyed", , drop = FALSE]
+  expect_identical(r$line, 4L)
+  expect_identical(r$severity, "warning")
+  expect_identical(r$message, ar_r2)
+  # Google reads no OAI-SearchBot group, so R1's last sentence is observed.
+  r <- d[d$code == "named_group_not_obeyed", , drop = FALSE]
+  expect_identical(r$line, 1L)
+  expect_identical(r$message, ar_r1_observed)
+  # R6 lists OAI-SearchBot as left out.
+  r <- d[d$code == "agent_family_partial", , drop = FALSE]
+  expect_match(r$message, paste0(
+    "This file names `ChatGPT-User` and not `GPTBot` or `OAI-SearchBot`, the ",
+    "other robots.txt tokens of OpenAI."
+  ), fixed = TRUE)
+  # The control: the same line inside the window.
+  d <- ar_diag(paste0(lead, "User-agent: OAI-SearchBot\nAllow: /\n", pad))
+  expect_false("wildcard_group_not_obeyed" %in% d$code)
+  # A `*` line past the window is no `*` group either.
+  d <- ar_diag(paste0("User-agent: GPTBot\nAllow: /\n\n", pad,
+                      "User-agent: *\nDisallow: /\n"))
+  expect_false("wildcard_group_not_obeyed" %in% d$code)
+})
+
 ar_rl53 <- paste0("User-agent: ClaudeBot/1.0\nDisallow: /t/\nDisallow: /dc/\n",
                   "\nUser-agent: *\nDisallow: /dc/\n")
 
@@ -228,23 +284,76 @@ test_that("R4: lower case and other versions are read the same way", {
   }
 })
 
-test_that("R4: no more access stays info", {
-  # Stacked with `ClaudeBot`: the group still reaches ClaudeBot.
+ar_claude_shared <- paste0(
+  "Only Google's parser shortens the value, and Google's crawlers do not go ",
+  "by it, so nothing changes for them. ClaudeBot compares the whole value, ",
+  "so this line does not name it: its crawl did not take a `ClaudeBot/1.0` ",
+  "group as its own and followed `User-agent: *` (observed 2026-11-22), and ",
+  "RFC 9309's product token holds only letters, '_' and '-' (section 2.2.1)."
+)
+
+test_that("R4: a versioned value warns with no more access too", {
+  # The owner's decision of 2026-12-02: a warning whichever way the access
+  # moves; the sentence claims more access only where it finds a path.
+  # Stacked with `ClaudeBot`: the group still reaches ClaudeBot, through
+  # that line, and the row says so.
   r <- ar_rows(paste0("User-agent: ClaudeBot/1.0\nUser-agent: ClaudeBot\n",
                       "Disallow: /t\n"), "user_agent_cut")
-  expect_identical(r$severity, "info")
+  expect_identical(r$severity, "warning")
   expect_true(endsWith(r$message, paste0(
-    ar_claude_base, " ClaudeBot gets the group naming `ClaudeBot` at line 2 ",
-    "instead; no path this group disallows was found open to it there."
+    ar_claude_shared, " ClaudeBot still gets this group, through line 2, ",
+    "which names `ClaudeBot`; its access is the same as if this line named it."
   )))
-  # `*` disallows everything the group does.
+  # Stacked with `*` and no group naming ClaudeBot: the same.
+  r <- ar_rows("User-agent: ClaudeBot/1.0\nUser-agent: *\nDisallow: /t\n",
+               "user_agent_cut")
+  expect_identical(r$severity, "warning")
+  expect_true(endsWith(r$message, paste0(
+    ar_claude_shared, " ClaudeBot still gets this group, through its ",
+    "`User-agent: *` line; its access is the same as if this line named it."
+  )))
+  # Stacked with `ClaudeBot` beside another `ClaudeBot` group: merged.
+  r <- ar_rows(paste0("User-agent: ClaudeBot/1.0\nUser-agent: ClaudeBot\n",
+                      "Disallow: /t\n\nUser-agent: ClaudeBot\nAllow: /t\n"),
+               "user_agent_cut")
+  expect_identical(r$severity, "warning")
+  expect_true(endsWith(r$message, paste0(
+    ar_claude_shared, " ClaudeBot still gets this group, through line 2, ",
+    "which names `ClaudeBot`, merged with the other groups naming ",
+    "`ClaudeBot`; together they allow '/t' that this group disallows."
+  )))
+  # `*` disallows everything the group does: less access, no path named.
   r <- ar_rows(paste0("User-agent: ClaudeBot/1.0\nDisallow: /t/\n\n",
                       "User-agent: *\nDisallow: /\n"), "user_agent_cut")
-  expect_identical(r$severity, "info")
+  expect_identical(r$severity, "warning")
+  expect_true(endsWith(r$message, paste0(
+    ar_claude_base, " ClaudeBot gets the `User-agent: *` group instead; no ",
+    "path this group disallows was found open to it there."
+  )))
   # A group that disallows nothing.
   r <- ar_rows("User-agent: ClaudeBot/1.0\nAllow: /\n", "user_agent_cut")
-  expect_identical(r$severity, "info")
+  expect_identical(r$severity, "warning")
   expect_true(endsWith(r$message, "this group disallows nothing."))
+  r <- ar_rows(paste0("User-agent: ClaudeBot/1.0\nAllow: /\n\n",
+                      "User-agent: *\nDisallow: /\n"), "user_agent_cut")
+  expect_identical(r$severity, "warning")
+  expect_true(endsWith(r$message, paste0(
+    ar_claude_base, " ClaudeBot gets the `User-agent: *` group instead; this ",
+    "group disallows nothing."
+  )))
+})
+
+test_that("R4: a `ClaudeBot` line past Google's 512,000 bytes is not counted", {
+  body <- paste0("User-agent: ClaudeBot/1.0\nDisallow: /t\n\n", ar_pad(),
+                 "User-agent: ClaudeBot\nDisallow: /\n")
+  r <- ar_rows(body, "user_agent_cut")
+  expect_identical(r$line, 1L)
+  expect_identical(r$severity, "warning")
+  expect_true(endsWith(r$message, paste0(
+    ar_claude_base, " ClaudeBot gets no rules instead, as no group in the ",
+    "first 512,000 bytes, all Google reads, names it or is `User-agent: *`, ",
+    "which allows '/t' that this group disallows."
+  )))
 })
 
 ar_unknown <- paste0(
@@ -312,13 +421,22 @@ test_that("R4: edge inputs", {
   r <- ar_rows(bad, "user_agent_cut")
   expect_identical(r$severity, "info")
   expect_no_match(r$message, "ClaudeBot compares", fixed = TRUE)
-  # A cut body: the reading is stated, the access is not.
+  # A cut body: the reading is stated, the access is not; still a warning.
   r <- ar_cut(ar_rl53)
   r <- r[r$code == "user_agent_cut", , drop = FALSE]
-  expect_identical(r$severity, "info")
+  expect_identical(r$severity, "warning")
   expect_true(endsWith(r$message, paste0(
-    "The body was cut at max_bytes, so which group ClaudeBot gets instead ",
-    "is not stated."
+    ar_claude_base, " The body was cut at max_bytes, so which group ClaudeBot ",
+    "gets instead is not stated."
+  )))
+  # Stacked with `ClaudeBot` on a cut body: the line does not name it.
+  r <- ar_cut(paste0("User-agent: ClaudeBot/1.0\nUser-agent: ClaudeBot\n",
+                     "Disallow: /t\n"))
+  r <- r[r$code == "user_agent_cut", , drop = FALSE]
+  expect_identical(r$severity, "warning")
+  expect_true(endsWith(r$message, paste0(
+    ar_claude_shared, " The body was cut at max_bytes, so which group ",
+    "ClaudeBot gets is not stated."
   )))
 })
 
@@ -516,7 +634,11 @@ test_that("the group checks stay linear in crawlers and groups", {
     ))
   }
   found <- ai_reader_group_diagnostics(groups_of(shape(2000L)))
-  expect_identical(sum(found$code == "named_group_not_obeyed"), 2000L)
+  # One row per file, however many groups (no flood).
+  r1 <- found[found$code == "named_group_not_obeyed", , drop = FALSE]
+  expect_identical(nrow(r1), 1L)
+  expect_match(r1$message, "This holds for 1999 other groups of this file",
+               fixed = TRUE)
   skip_timing_tier()
   small <- groups_of(shape(20000L))
   large <- groups_of(shape(160000L))
