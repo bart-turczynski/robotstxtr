@@ -161,6 +161,7 @@ test_that("the frame of a body on every emission path is pinned", {
       "wildcard_disallows_not_inherited@31",
       "wildcard_disallows_not_inherited@34",
       "wildcard_disallows_not_inherited@38",
+      "wildcard_group_not_obeyed@1",
       "disallow_tied_by_allow@29",
       "duplicate_rule@27",
       "duplicate_rule@28",
@@ -184,15 +185,19 @@ test_that("the frame of a body on every emission path is pinned", {
   # proves that row's message is the only change to the frame; the second
   # and third digests are taken from that same frame, with rows dropped or a
   # sentence trimmed that the change does not touch, so they moved with it.
+  # Then with ROBO-frmysrfv: the four digests here moved only with its
+  # wildcard_group_not_obeyed@1 row and the sentence user_agent_cut@25
+  # gains on RFC 9309's product token; without them each frame gives the
+  # digest pinned before.
   expect_identical(seam_digest(d, linear_frame_extra(d)),
-                   "578158caa73516b89cb3de015e6f0282")
+                   "4bd35edcb12586bea8c47bfac125af4f")
   bom <- d$code == "byte_order_mark"
   expect_identical(linear_rows(d)[bom], "byte_order_mark@1")
   before <- d
   before$message[bom] <- paste0("A UTF-8 byte-order mark is present; the ",
                                 "Google-compatible parser skips it.")
   expect_identical(seam_digest(before, linear_frame_extra(before)),
-                   "84097115797d9398537c5c6807245965")
+                   "d5e12afbe301521c1e5c42fe9a5bfe1a")
   d <- d[d$code != "rule_prefix_sibling", , drop = FALSE]
   rownames(d) <- NULL
   expect_identical(
@@ -203,7 +208,7 @@ test_that("the frame of a body on every emission path is pinned", {
     # ROBO-zqyqbudf: both rows at 25 name the cut `Foo.Bot`, and only they
     # gain a sentence on Google's reading of it.
     seam_digest(d, linear_frame_extra(d)),
-    "d981b65395054dc434ff4a7fabe837e4"
+    "9a56bb7908878298c054b91b00805525"
   )
   # Without that sentence the frame is the one ROBO-zqyqbudf started from,
   # but for the byte_order_mark@1 message (ROBO-wjdzqtcu): the two rows at
@@ -220,7 +225,7 @@ test_that("the frame of a body on every emission path is pinned", {
                                nchar(old$message[noted]) - nchar(note))
   expect_identical(
     seam_digest(old, linear_frame_extra(old)),
-    "2a4842047739f9d80a5ff8272cd333b0"
+    "33ea618a1ee94cdd2e5accc5422730f6"
   )
 })
 
@@ -279,11 +284,14 @@ test_that("a fetch through a redirect keeps its redirect row in place", {
   d <- robots_validate_url("http://example.com/page")$diagnostics
   expect_identical(
     linear_rows(d),
-    c("rule_missing_leading_slash@2", "redirect_cross_site@NA")
+    c("rule_missing_leading_slash@2", "wildcard_group_not_obeyed@1",
+      "redirect_cross_site@NA")
   )
+  # Then with ROBO-frmysrfv's wildcard_group_not_obeyed@1 row; without it
+  # the digest is the one pinned before.
   expect_identical(
     seam_digest(d, linear_frame_extra(d)),
-    "b1e0c1214cbe05efa668d3abed1ddf65"
+    "a088b3f9f2137bb14370912b94c6cb23"
   )
 })
 
@@ -297,10 +305,11 @@ test_that("a 2xx body cut at max_bytes keeps its document-level row", {
       "rule_missing_leading_slash@4", "body_truncated@NA")
   )
   # ROBO-aswiwvuu: body_truncated names one more skipped check; only its
-  # message moved.
+  # message moved. ROBO-frmysrfv: it names three more (the AI-reader group
+  # checks); again only its message moved.
   expect_identical(
     seam_digest(d, linear_frame_extra(d)),
-    "c2b1944231d41d30c77d82b852552542"
+    "24237149502c95df79155161f77366df"
   )
 })
 
@@ -311,11 +320,14 @@ test_that("a 203 robots.txt keeps its info row beside its rules", {
   d <- robots_validate_url("http://example.com/page")$diagnostics
   expect_identical(
     linear_rows(d),
-    c("rule_missing_leading_slash@2", "acquisition_http_other_2xx@NA")
+    c("rule_missing_leading_slash@2", "wildcard_group_not_obeyed@1",
+      "acquisition_http_other_2xx@NA")
   )
+  # Then with ROBO-frmysrfv's wildcard_group_not_obeyed@1 row; without it
+  # the digest is the one pinned before.
   expect_identical(
     seam_digest(d, linear_frame_extra(d)),
-    "e9e6e8c5bd82e28745f2f861b9c1742d"
+    "93445194de02c11da0b5c70eb73a44eb"
   )
 })
 
@@ -355,17 +367,21 @@ test_that("the frame is built once, however many warnings there are", {
   rules <- paste0("Disallow: x", seq_len(n), collapse = "\n")
   d <- robots_validate_text(charToRaw(paste0("User-agent: *\n", rules, "\n")))
   expect_identical(calls$n, 1L)
-  expect_identical(nrow(d$diagnostics), n)
-  expect_identical(d$diagnostics$code, rep("rule_missing_leading_slash", n))
-  expect_identical(d$diagnostics$line, seq.int(2L, n + 1L))
+  # The last row is ROBO-frmysrfv's wildcard_group_not_obeyed, on line 1.
+  expect_identical(nrow(d$diagnostics), n + 1L)
+  expect_identical(d$diagnostics$code,
+                   c(rep("rule_missing_leading_slash", n),
+                     "wildcard_group_not_obeyed"))
+  expect_identical(d$diagnostics$line, c(seq.int(2L, n + 1L), 1L))
 })
 
 test_that("the batches and document-level rows share that one build", {
   calls <- linear_count_builds()
   d <- robots_validate_text(linear_body_main())$diagnostics
   expect_identical(calls$n, 1L)
-  # 45 with ROBO-otomgbge's rule_prefix_sibling row.
-  expect_identical(nrow(d), 45L)
+  # 45 with ROBO-otomgbge's rule_prefix_sibling row, 46 with
+  # ROBO-frmysrfv's wildcard_group_not_obeyed row.
+  expect_identical(nrow(d), 46L)
 })
 
 # ROBO-aswiwvuu: the valueless-key check's worst case. `n` `?name=`

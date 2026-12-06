@@ -69,20 +69,30 @@ test_that("a named group dropping the * Disallows gets one warning", {
   expect_identical(x$documents$warning_count, 1L)
   expect_identical(x$documents$error_count, 0L)
   # The group's `Disallow: /blog/search/` also gets the bare-allowed
-  # rule_slash_split info on the same line (ROBO-roypaoox).
+  # rule_slash_split info on the same line (ROBO-roypaoox). The
+  # `User-agent: *` group gets the wildcard_group_not_obeyed info
+  # (ROBO-frmysrfv).
   expect_identical(x$diagnostics$code,
-                   c("wildcard_disallows_not_inherited", "rule_slash_split"))
-  expect_identical(x$diagnostics$severity, c("warning", "info"))
-  expect_identical(x$diagnostics$line, c(8L, 8L))
-  expect_identical(x$diagnostics$directive, c("user-agent", "user-agent"))
+                   c("wildcard_disallows_not_inherited",
+                     "wildcard_group_not_obeyed", "rule_slash_split"))
+  expect_identical(x$diagnostics$severity, c("warning", "info", "info"))
+  expect_identical(x$diagnostics$line, c(8L, 1L, 8L))
+  expect_identical(x$diagnostics$directive, rep("user-agent", 3L))
   expect_identical(x$diagnostics$raw_text,
-                   c("User-agent: Bingbot", "User-agent: Bingbot"))
+                   c("User-agent: Bingbot", "User-agent: *",
+                     "User-agent: Bingbot"))
   expect_identical(x$diagnostics$message, c(paste0(
     "Bingbot obeys only this group, so these `User-agent: *` Disallows ",
     "do not apply to it: Disallow: /wp-admin/* (line 2), ",
     "Disallow: /tickets/satisfaction/* (line 3), ",
     "Disallow: /conversations/satisfaction/* (line 4), ",
     "Disallow: /a/* (line 5), Disallow: /b/* (line 6).", wi_warn_tail()
+  ), paste0(
+    "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+    "they follow only a group naming `OAI-SearchBot`, and this file has ",
+    "none. This is inferred for this file: ChatGPT-User was probed beside ",
+    "groups naming `ChatGPT-User`, `GPTBot` and `*`, not beside a group ",
+    "naming another crawler."
   ), paste0(
     "The Disallow on line 9 blocks the URL '/blog/search/', but ",
     "'/blog/search' stays allowed. A server redirect between the two URLs ",
@@ -241,11 +251,12 @@ test_that("rule values in the message show control bytes escaped", {
   rows <- robots_validate_text(body)$diagnostics
   # The tab is inside the value, so rule_inner_whitespace (ROBO-dlgeqluf)
   # flags the line too, ahead of the group check. The 0x01 and 0x1B bytes add
-  # rule_control_character (ROBO-rrzsktxc) on the same line.
+  # rule_control_character (ROBO-rrzsktxc) on the same line. The
+  # `User-agent: *` group gets wildcard_group_not_obeyed (ROBO-frmysrfv).
   expect_identical(
     rows$code,
     c("rule_inner_whitespace", "rule_control_character",
-      "wildcard_disallows_not_inherited")
+      "wildcard_disallows_not_inherited", "wildcard_group_not_obeyed")
   )
   expect_match(rows$message, "^[ -~]*$")
   wildcard <- rows[rows$code == "wildcard_disallows_not_inherited", ,
@@ -270,8 +281,12 @@ test_that("case folds under ascii_lower and a non-ASCII token is skipped", {
   body <- c(charToRaw("User-agent: *\nDisallow: /a\nUser-agent: Bot"),
             as.raw(0xff), charToRaw("\nDisallow: /x\n"))
   expect_no_warning(x <- robots_validate_text(body))
-  rows <- x$diagnostics[startsWith(x$diagnostics$code, "wildcard_"), ,
-                        drop = FALSE]
+  # The inheritance row, not the `User-agent: *` group's
+  # wildcard_group_not_obeyed row (ROBO-frmysrfv).
+  rows <- x$diagnostics[x$diagnostics$code %in% c(
+    "wildcard_rules_not_inherited", "wildcard_disallows_not_inherited"
+  ), , drop = FALSE]
+  expect_identical(rows$code, "wildcard_disallows_not_inherited")
   # Named as written, ASCII-safe (ROBO-txnzyugl).
   expect_match(rows$message, "^Bot\\\\xFF obeys only this group")
 })
@@ -410,7 +425,8 @@ test_that("a body cut at max_bytes is not checked", {
 
 test_that("the check sits beside no_rules without overlapping it", {
   x <- robots_validate_text("User-agent: *\nDisallow: /x\nUser-agent: b\n")
-  expect_identical(x$diagnostics$code, "wildcard_disallows_not_inherited")
+  expect_identical(x$diagnostics$code, c("wildcard_disallows_not_inherited",
+                                         "wildcard_group_not_obeyed"))
   x <- robots_validate_text("User-agent: Bingbot\n\nUser-agent: *\n")
   expect_identical(x$diagnostics$code, "no_rules")
   for (body in list(raw(), "# only a comment\n")) {
@@ -428,7 +444,8 @@ test_that("a NUL inside a * rule lists Google's reading of it", {
   d <- robots_validate_text(body)$diagnostics
   expect_identical(paste0(d$code, "@", d$line),
                    c("nul_byte@2", "rule_cut_by_nul@2",
-                     "wildcard_disallows_not_inherited@3"))
+                     "wildcard_disallows_not_inherited@3",
+                     "wildcard_group_not_obeyed@1"))
   expect_match(d$message[[3L]], "/a", fixed = TRUE)
   expect_match(d$message[[3L]], "This is Google's reading", fixed = TRUE)
 })

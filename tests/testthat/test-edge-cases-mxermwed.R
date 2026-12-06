@@ -210,8 +210,10 @@ test_that("ROBO-mxermwed: a BOM inside the file is named on its line", {
   )
   expect_identical(edge_decision(bytes, "/a", "FooBot"), "allow")
   bytes <- edge_case("enc-bom-before-user-agent")
-  expect_identical(edge_codes(bytes),
-                   "misplaced_byte_order_mark@4;unknown_directive@4")
+  expect_identical(edge_codes(bytes), paste0(
+    "misplaced_byte_order_mark@4;unknown_directive@4;",
+    "wildcard_group_not_obeyed@1"
+  ))
   x <- robots_validate_text(bytes)$diagnostics
   expect_match(x$message[x$code == "misplaced_byte_order_mark"],
                "User-agent line is not read")
@@ -232,11 +234,13 @@ test_that("ROBO-mxermwed: UTF-16 without a BOM names the rules it holds", {
 
 test_that("ROBO-mxermwed: a Latin-1 byte in a comment is a line warning", {
   # Fixed by ROBO-sniltuap: only a comment holds the byte and the decision is
-  # unchanged, so the row is the invalid_utf8_comment warning on line 1
+  # unchanged, so the row is the invalid_utf8_comment warning on line 1;
+  # the `*` group on line 2 adds ROBO-frmysrfv's wildcard_group_not_obeyed
   x <- robots_validate_text(edge_case("enc-latin1-comment"))
-  expect_identical(x$diagnostics$code, "invalid_utf8_comment")
-  expect_identical(x$diagnostics$line, 1L)
-  expect_identical(x$diagnostics$raw_text, "# caf\\xE9")
+  expect_identical(x$diagnostics$code,
+                   c("invalid_utf8_comment", "wildcard_group_not_obeyed"))
+  expect_identical(x$diagnostics$line, c(1L, 2L))
+  expect_identical(x$diagnostics$raw_text, c("# caf\\xE9", "User-agent: *"))
   expect_identical(x$documents$validation_status, "warning")
 })
 
@@ -245,7 +249,8 @@ test_that("ROBO-mxermwed: an escaped unreserved character is flagged", {
   # Google (RFC 9309 section 2.2.2 would decode %7E), and
   # rule_escaped_unreserved now says so
   bytes <- edge_case("esc-pct7e-rule-tilde-url")
-  expect_identical(edge_codes(bytes), "rule_escaped_unreserved@2")
+  expect_identical(edge_codes(bytes),
+                   "rule_escaped_unreserved@2;wildcard_group_not_obeyed@1")
   expect_identical(edge_decision(bytes, "/~joe", "FooBot"), "allow")
 })
 
@@ -253,7 +258,8 @@ test_that("ROBO-mxermwed: a raw space in a rule is rule_inner_whitespace", {
   # Fixed (ROBO-dlgeqluf): Disallow: /a b matches no percent-encoded URL, and
   # rule_inner_whitespace now says so; the matcher's decisions are unchanged
   bytes <- edge_case("esc-space-in-rule")
-  expect_identical(edge_codes(bytes), "rule_inner_whitespace@2")
+  expect_identical(edge_codes(bytes),
+                   "rule_inner_whitespace@2;wildcard_group_not_obeyed@1")
   expect_identical(edge_decision(bytes, "/a%20b", "FooBot"), "allow")
   expect_identical(edge_decision(bytes, "/a", "FooBot"), "allow")
 })
@@ -262,7 +268,8 @@ test_that("ROBO-mxermwed: a # inside a rule widens it, flagged", {
   # fixed (ROBO-gjhpykcj): Disallow: /a#b is still read as Disallow: /a and
   # blocks /abc, and rule_cut_by_comment now says so
   bytes <- edge_case("cmt-hash-in-rule")
-  expect_identical(edge_codes(bytes), "rule_cut_by_comment@2")
+  expect_identical(edge_codes(bytes),
+                   "rule_cut_by_comment@2;wildcard_group_not_obeyed@1")
   expect_identical(edge_decision(bytes, "/abc", "FooBot"), "disallow")
 })
 
@@ -302,7 +309,8 @@ test_that("ROBO-mxermwed: a lower-case escape in a rule is flagged", {
   # path the owner wrote, /a%3cb, is allowed (RFC 9309 section 2.2.2 keeps %3c
   # encoded and matches it octet for octet); rule_lowercase_escape now says so
   bytes <- edge_case("esc-lower-hex-rule")
-  expect_identical(edge_codes(bytes), "rule_lowercase_escape@2")
+  expect_identical(edge_codes(bytes),
+                   "rule_lowercase_escape@2;wildcard_group_not_obeyed@1")
   expect_identical(edge_decision(bytes, "/a%3cb", "FooBot"), "allow")
   expect_identical(edge_decision(bytes, "/a%3Cb", "FooBot"), "disallow")
 })

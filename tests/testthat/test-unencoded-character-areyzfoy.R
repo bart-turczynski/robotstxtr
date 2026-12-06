@@ -16,12 +16,15 @@ uc_body <- function(...) {
   unlist(lapply(parts, function(p) if (is.raw(p)) p else charToRaw(p)))
 }
 
+# The `*` group's own info row (ROBO-frmysrfv); the rule line draws none.
+uc_wild <- "wildcard_group_not_obeyed"
+
 test_that("ROBO-areyzfoy: an encoded brace or bar is silent", {
   for (value in c("/a%7Bb", "/a%7Db", "/a%7Cb")) {
-    expect_identical(uc_rows(value)$code, character(0), label = value)
+    expect_identical(uc_rows(value)$code, uc_wild, label = value)
   }
-  expect_identical(uc_rows("/a%7cb")$code, "rule_lowercase_escape")
-  expect_identical(uc_rows("/a")$code, character(0))
+  expect_identical(uc_rows("/a%7cb")$code, c("rule_lowercase_escape", uc_wild))
+  expect_identical(uc_rows("/a")$code, uc_wild)
 })
 
 test_that("ROBO-areyzfoy: a brace outside a rule value is silent", {
@@ -34,16 +37,16 @@ test_that("ROBO-areyzfoy: a brace outside a rule value is silent", {
     robots_validate_text(
       "Sitemap: https://example.com/{x}.xml\nUser-agent: *\nDisallow: /\n"
     )$diagnostics$code,
-    character(0)
+    uc_wild
   )
-  expect_identical(uc_rows("/a # {x}")$code, character(0))
-  expect_identical(uc_rows("/a#{x}")$code, "rule_cut_by_comment")
+  expect_identical(uc_rows("/a # {x}")$code, uc_wild)
+  expect_identical(uc_rows("/a#{x}")$code, c("rule_cut_by_comment", uc_wild))
   # A NUL cuts the value before the brace, so the brace is never read.
   expect_identical(
     robots_validate_text(uc_body(
       "User-agent: *\nDisallow: /a", as.raw(0), "{\n"
     ))$diagnostics$code,
-    c("nul_byte", "rule_cut_by_nul")
+    c("nul_byte", "rule_cut_by_nul", uc_wild)
   )
 })
 
@@ -211,7 +214,8 @@ test_that("ROBO-areyzfoy: a bracket placeholder gets no raw-character row", {
   # `[% name %]` holds no raw character; rule_invalid_percent_escape names it
   # (test-invalid-percent-escape-rswdwrnp.R).
   expect_identical(uc_rows("/[% name %]")$code,
-                   c("rule_inner_whitespace", "rule_invalid_percent_escape"))
+                   c("rule_inner_whitespace", "rule_invalid_percent_escape",
+                     uc_wild))
   expect_false("rule_unencoded_character" %in%
                  uc_rows("/[% name %]")$code)
 })
@@ -220,8 +224,8 @@ test_that("ROBO-areyzfoy: a full-URL value gets its missing-slash row alone", {
   # Such a rule matches no URL path, so a raw byte adds no row to it.
   for (value in c("https://e.example/a{b", "https://e.example/a?q=\"x\"{y}",
                   "HTTP://e.example/a|b")) {
-    expect_identical(uc_rows(value)$code, "rule_missing_leading_slash",
-                     label = value)
+    expect_identical(uc_rows(value)$code,
+                     c("rule_missing_leading_slash", uc_wild), label = value)
   }
 })
 

@@ -44,6 +44,10 @@ bua_unknown <- paste0("Only Google's parser shortens the value, and Google's ",
                       "crawlers do not go by it, so nothing changes for ",
                       "them; how the named crawler's own parser reads it is ",
                       "unknown.")
+# Follows bua_unknown on the file's only such row (ROBO-frmysrfv).
+bua_rfc <- paste0("RFC 9309's product token holds only letters, '_' and '-' ",
+                  "(section 2.2.1), so a reader that holds to it ignores this ",
+                  "line, as the package's `rfc9309` reader does.")
 
 bua_names <- function(token) {
   sprintf(paste0("'%s' is the Google crawler token the value names, so ",
@@ -60,7 +64,8 @@ bua_full <- paste0("The value looks like a full User-Agent header (a ",
 # sentence (`effect`, FALSE where the value holds a Google token's name) and
 # adds the header sentence.
 bua_none <- function(token = "Mozilla", base = bua_base, effect = TRUE) {
-  paste(c(bua_read_as(token), bua_no_star, if (effect) bua_unknown, base),
+  paste(c(bua_read_as(token), bua_no_star,
+          if (effect) c(bua_unknown, bua_rfc), base),
         collapse = " ")
 }
 
@@ -169,7 +174,8 @@ test_that("Foo Bot, Foo/1.0 and Mozilla with no version keep their rows", {
     token <- sub("[^A-Za-z].*$", "", value)
     expect_identical(rows$severity, "info", label = value)
     expect_identical(rows$message,
-                     paste(bua_read_as(token), bua_no_star, bua_unknown),
+                     paste(bua_read_as(token), bua_no_star, bua_unknown,
+                           bua_rfc),
                      label = value)
   }
 })

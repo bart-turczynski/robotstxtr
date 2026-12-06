@@ -9,6 +9,9 @@
 
 ua_lines <- function(...) paste0(paste(c(...), collapse = "\n"), "\n")
 
+# A `*` group also gets wildcard_group_not_obeyed (ROBO-frmysrfv).
+ua_wild <- "wildcard_group_not_obeyed"
+
 ua_codes <- function(body) robots_validate_text(body)$diagnostics$code
 
 ua_rows <- function(body) {
@@ -67,7 +70,7 @@ test_that("the ticket's example warns once on line 1", {
   ua_expect_no_claim(d$message)
   # The slash-split row on the same line is unrelated and stays.
   expect_identical(ua_codes(ua_ticket),
-                   c("accepted_directive_prefix", "rule_slash_split"))
+                   c("accepted_directive_prefix", ua_wild, "rule_slash_split"))
 })
 
 test_that("Google reads the ticket's key as User-agent", {
@@ -76,14 +79,15 @@ test_that("Google reads the ticket's key as User-agent", {
 
 test_that("class 14's three shapes warn on the key line", {
   for (key in ua_keys) {
-    for (shape in list(list(ua_bare(key), 1L), list(ua_stacked(key), 2L),
-                       list(ua_after_rule(key), 4L))) {
+    prefix <- "accepted_directive_prefix"
+    for (shape in list(list(ua_bare(key), 1L, c(prefix, ua_wild)),
+                       list(ua_stacked(key), 2L, c(prefix, ua_wild)),
+                       list(ua_after_rule(key), 4L, prefix))) {
       d <- ua_rows(shape[[1L]])
       expect_identical(d$line, shape[[2L]], info = key)
       expect_identical(d$directive, "user-agent", info = key)
       expect_identical(d$message, ua_message(key), info = key)
-      expect_identical(ua_codes(shape[[1L]]), "accepted_directive_prefix",
-                       info = key)
+      expect_identical(ua_codes(shape[[1L]]), shape[[3L]], info = key)
     }
   }
 })
@@ -113,11 +117,11 @@ test_that("exact User-agent keys and the typo forms draw no prefix row", {
                  label = key)
   }
   expect_identical(ua_codes(ua_lines("User-agent *", "Disallow: /private")),
-                   "accepted_missing_colon")
+                   c("accepted_missing_colon", ua_wild))
   for (key in c("Useragent", "Useragents", "User agent", "User agents",
                 "USERAGENTS")) {
-    expect_identical(ua_codes(ua_bare(key)), "accepted_directive_typo",
-                     label = key)
+    expect_identical(ua_codes(ua_bare(key)),
+                     c("accepted_directive_typo", ua_wild), label = key)
   }
 })
 
@@ -129,7 +133,8 @@ test_that("a padded prefix key is trimmed to the key", {
 test_that("a prefix key without a colon warns after accepted_missing_colon", {
   body <- ua_lines("User-agents *", "Disallow: /private")
   expect_identical(ua_codes(body),
-                   c("accepted_missing_colon", "accepted_directive_prefix"))
+                   c("accepted_missing_colon", "accepted_directive_prefix",
+                     ua_wild))
   expect_identical(ua_rows(body)$message, ua_message("User-agents"))
 })
 
@@ -137,8 +142,9 @@ test_that("a prefix key hiding a directive draws both rows", {
   body <- ua_lines("User-agents: * Disallow: /x", "Disallow: /y")
   d <- robots_validate_text(body)$diagnostics
   expect_identical(d$code,
-                   c("accepted_directive_prefix", "directive_in_value"))
-  expect_identical(d$line, c(1L, 1L))
+                   c("accepted_directive_prefix", "directive_in_value",
+                     ua_wild))
+  expect_identical(d$line, c(1L, 1L, 1L))
   expect_identical(d$message[[1L]], ua_message("User-agents"))
   # Each row holds one generic clause and no other Bing or Yandex text.
   ua_expect_no_claim(d$message[[1L]])
@@ -161,11 +167,11 @@ test_that("edge inputs around a prefix key keep the row", {
   # Line 1's BOM is skipped before the key; a plain key after it is silent.
   body <- c(bom, charToRaw("User-agents: *\nDisallow: /private\n"))
   expect_identical(ua_codes(body),
-                   c("byte_order_mark", "accepted_directive_prefix"))
+                   c("byte_order_mark", "accepted_directive_prefix", ua_wild))
   expect_identical(ua_rows(body)$message, ua_message("User-agents"))
   expect_identical(
     ua_codes(c(bom, charToRaw("User-agent: *\nDisallow: /private\n"))),
-    "byte_order_mark"
+    c("byte_order_mark", ua_wild)
   )
   # A NUL after the key: the key is found before it.
   body <- c(charToRaw("User-agents: x"), as.raw(0),
@@ -208,8 +214,8 @@ for (locale in readLines(test_path("fixtures", "case-folding-locales.txt"))) {
     set <- suppressWarnings(Sys.setlocale("LC_CTYPE", locale))
     skip_if_not(identical(set, locale), paste(locale, "is not available"))
     expect_identical(ua_codes(ua_bare("USER-AGENTS")),
-                     "accepted_directive_prefix")
-    expect_identical(ua_codes(ua_bare("USER-AGENT")), character())
-    expect_identical(ua_codes(ua_bare("user-agent")), character())
+                     c("accepted_directive_prefix", ua_wild))
+    expect_identical(ua_codes(ua_bare("USER-AGENT")), ua_wild)
+    expect_identical(ua_codes(ua_bare("user-agent")), ua_wild)
   })
 }

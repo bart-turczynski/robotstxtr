@@ -259,8 +259,10 @@ test_that("ROBO-ybhwztid: the destination is validated as a document", {
   expect_identical(doc$source_type, "redirect_destination")
   expect_identical(doc$validation_status, "valid")
   expect_named(v$destination_diagnostics, names(v$diagnostics))
-  # Its `Disallow: /private/` gets the bare-allowed info (ROBO-roypaoox).
-  expect_identical(v$destination_diagnostics$code, "rule_slash_split")
+  # Its `Disallow: /private/` gets the bare-allowed info (ROBO-roypaoox),
+  # and its `User-agent: *` group the not-obeyed row (ROBO-frmysrfv).
+  expect_identical(v$destination_diagnostics$code,
+                   c("wildcard_group_not_obeyed", "rule_slash_split"))
   expect_identical(v$destination_map$destination_source_id, "destination_1")
 })
 

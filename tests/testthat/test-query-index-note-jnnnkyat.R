@@ -16,7 +16,9 @@ qi_diag <- function(body) {
 qi_code <- "rule_query_crawl_not_index"
 
 # Each fixture: a body, `today`, the codes it got before ROBO-jnnnkyat,
-# and `note`, the lines the new row names (none: no row).
+# and `note`, the lines the new row names (none: no row). A `*` group with
+# a Disallow also draws wildcard_group_not_obeyed (ROBO-frmysrfv).
+qi_wg <- "wildcard_group_not_obeyed"
 qi_fixtures <- list(
   # The shop shapes: a sort parameter, a parameter after a run of `*`, a
   # filter pair joined by `&`, a repeated parameter, and parameter-like
@@ -27,12 +29,12 @@ qi_fixtures <- list(
       "Disallow: /collections/*filter*&*filter*\n",
       "Disallow: /*?*ls=*&ls=*\nDisallow: /collections/*sort_by*\n"
     ),
-    today = "rule_query_parameter_position",
+    today = c(qi_wg, "rule_query_parameter_position"),
     note = 2:5
   ),
   no_delimiter = list(
     body = "User-agent: *\nDisallow: /collections/*sort_by*\n",
-    today = character(),
+    today = qi_wg,
     note = integer()
   ),
   allow_only = list(
@@ -42,12 +44,12 @@ qi_fixtures <- list(
   ),
   full_url = list(
     body = "User-agent: *\nDisallow: https://ex.example/*?a=\n",
-    today = "rule_missing_leading_slash",
+    today = c("rule_missing_leading_slash", qi_wg),
     note = integer()
   ),
   comment = list(
     body = "User-agent: *\nDisallow: /a#?b\n",
-    today = "rule_cut_by_comment",
+    today = c("rule_cut_by_comment", qi_wg),
     note = integer()
   ),
   empty = list(
@@ -57,7 +59,7 @@ qi_fixtures <- list(
   ),
   tied = list(
     body = "User-agent: *\nDisallow: /*?x\nAllow: /*?x\n",
-    today = "disallow_tied_by_allow",
+    today = c(qi_wg, "disallow_tied_by_allow"),
     note = integer()
   ),
   ai_training = list(
@@ -67,7 +69,7 @@ qi_fixtures <- list(
   ),
   before_agent = list(
     body = "Disallow: /*?x=\nUser-agent: *\nDisallow: /p\n",
-    today = "rule_without_user_agent",
+    today = c("rule_without_user_agent", qi_wg),
     note = integer()
   ),
   repeated = list(
@@ -83,30 +85,31 @@ qi_fixtures <- list(
   seven = list(
     body = paste0("User-agent: *\n",
                   paste0("Disallow: /p", 1:7, "?a=\n", collapse = "")),
-    today = rep("rule_query_parameter_position", 7L),
+    today = c(qi_wg, rep("rule_query_parameter_position", 7L)),
     note = 2:8
   ),
   coexist = list(
     body = "User-agent: *\nDisallow: /items/*?sort=\n",
-    today = "rule_query_parameter_position",
+    today = c(qi_wg, "rule_query_parameter_position"),
     note = 2L
   ),
   # `=` alone and `&` alone each make a candidate.
   equals = list(
     body = "User-agent: *\nDisallow: /*sessionid=*\n",
-    today = character(),
+    today = qi_wg,
     note = 2L
   ),
   ampersand = list(
     body = "User-agent: *\nDisallow: /collections/*filter*&*filter*\n",
-    today = character(),
+    today = qi_wg,
     note = 2L
   ),
   # Tied for Foo only: `*` still reads the Disallow.
   partial_tie = list(
     body = paste0("User-agent: *\nDisallow: /*?x\n\nUser-agent: Foo\n",
                   "Disallow: /*?x\nAllow: /*?x\n"),
-    today = c("allow_reopens_wildcard_disallow", "disallow_tied_by_allow"),
+    today = c("allow_reopens_wildcard_disallow", qi_wg,
+              "disallow_tied_by_allow"),
     note = 2L
   ),
   # The AI-training token beside a crawler: Foo reads the rule.
@@ -126,7 +129,8 @@ qi_fixtures <- list(
   # A lower-case-escape twin has its own row and is not named again.
   escape_twin = list(
     body = "User-agent: *\nDisallow: /p?q=%2B\nDisallow: /p?q=%2b\n",
-    today = c("rule_lowercase_escape_twin", "rule_query_parameter_position"),
+    today = c("rule_lowercase_escape_twin", qi_wg,
+              "rule_query_parameter_position"),
     note = 2L
   )
 )
@@ -308,7 +312,8 @@ test_that("ROBO-jnnnkyat: robots_validate_url() gives the same row", {
   # The valueless-key row (ROBO-aswiwvuu) is left out, as qi_diag() does.
   d <- x$diagnostics
   d <- d[d$code != "rule_query_parameter_valueless", , drop = FALSE]
-  expect_identical(d$code, c("rule_query_parameter_position", qi_code))
+  expect_identical(d$code,
+                   c(qi_wg, "rule_query_parameter_position", qi_code))
   expect_identical(d$message, qi_diag(body)$message)
   expect_identical(x$documents$validation_status, "valid")
 })

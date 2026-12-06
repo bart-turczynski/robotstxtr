@@ -14,13 +14,17 @@ ps_codes <- function(body) {
 
 ps_code <- "rule_prefix_sibling"
 
-# Each fixture: a body and `today`, the codes it got before ROBO-otomgbge.
+# The row a `User-agent: *` group gets since ROBO-frmysrfv.
+ps_wg <- "wildcard_group_not_obeyed"
+
+# Each fixture: a body and `today`, the codes it got before ROBO-otomgbge,
+# with the row ROBO-frmysrfv adds to a `User-agent: *` group.
 ps_fixtures <- list(
   one = list(body = "User-agent: *\nDisallow: /feed\nDisallow: /feeds\n",
-             today = character(0)),
+             today = ps_wg),
   login = list(
     body = "User-agent: *\nDisallow: /login\nDisallow: /login.php\n",
-    today = character(0)
+    today = ps_wg
   ),
   allow_pair = list(body = "User-agent: Foo\nAllow: /about\nAllow: /aboutx\n",
                     today = character(0)),
@@ -40,44 +44,44 @@ ps_fixtures <- list(
   allow_beside = list(
     body = paste0("User-agent: *\nDisallow: /feed\nDisallow: /feeds\n",
                   "Allow: /feeds\n"),
-    today = "disallow_tied_by_allow"
+    today = c(ps_wg, "disallow_tied_by_allow")
   ),
   # With line 3 left out, the wildcard Allow on line 4 decides `/feedsx`.
   allow_takes_over = list(
     body = paste0("User-agent: *\nDisallow: /feed\nDisallow: /feedsx\n",
                   "Allow: /fe*sx\n"),
-    today = character(0)
+    today = ps_wg
   ),
   opposite = list(body = "User-agent: *\nDisallow: /search\nAllow: /searchx\n",
-                  today = character(0)),
+                  today = ps_wg),
   sub_path = list(
     body = "User-agent: *\nDisallow: /feed\nDisallow: /feed/rss\n",
-    today = character(0)
+    today = ps_wg
   ),
   query = list(body = "User-agent: *\nDisallow: /feed\nDisallow: /feed?x\n",
-               today = "rule_query_crawl_not_index"),
+               today = c(ps_wg, "rule_query_crawl_not_index")),
   star = list(body = "User-agent: *\nDisallow: /feed\nDisallow: /feeds*\n",
-              today = character(0)),
+              today = ps_wg),
   dollar = list(body = "User-agent: *\nDisallow: /feed\nDisallow: /feeds$\n",
-                today = character(0)),
+                today = ps_wg),
   percent = list(body = "User-agent: *\nDisallow: /a\nDisallow: /a%2F\n",
-                 today = character(0)),
+                 today = ps_wg),
   stem_slash = list(body = "User-agent: *\nDisallow: /x/\nDisallow: /x/y\n",
-                    today = "rule_slash_split"),
+                    today = c(ps_wg, "rule_slash_split")),
   stem_dollar = list(body = "User-agent: *\nDisallow: /x$\nDisallow: /xy\n",
-                     today = "rule_end_anchor_query"),
+                     today = c(ps_wg, "rule_end_anchor_query")),
   stem_star = list(body = "User-agent: *\nDisallow: /x*\nDisallow: /xy\n",
-                   today = character(0)),
+                   today = ps_wg),
   stem_query = list(body = "User-agent: *\nDisallow: /a?b\nDisallow: /a?bc\n",
-                    today = "rule_query_crawl_not_index"),
+                    today = c(ps_wg, "rule_query_crawl_not_index")),
   root = list(body = "User-agent: *\nDisallow: /\nDisallow: /x\n",
-              today = character(0)),
+              today = ps_wg),
   empty = list(body = "User-agent: *\nDisallow:\nDisallow: /x\n",
-               today = "allow_all_disallow"),
+               today = c("allow_all_disallow", ps_wg)),
   # The comment cut leaves `/feed`, which pairs with `/feeds`.
   comment = list(
     body = "User-agent: *\nDisallow: /feed#x\nDisallow: /feeds\n",
-    today = "rule_cut_by_comment"
+    today = c("rule_cut_by_comment", ps_wg)
   ),
   ai = list(
     body = paste0("User-agent: __usage_ai-training\nDisallow: /feed\n",
@@ -92,12 +96,12 @@ ps_fixtures <- list(
   ),
   # An `=` draws the crawl-not-index note (ROBO-jnnnkyat) as well.
   equals = list(body = "User-agent: *\nDisallow: /a=b\nDisallow: /a=bc\n",
-                today = "rule_query_crawl_not_index"),
+                today = c(ps_wg, "rule_query_crawl_not_index")),
   seven = list(
     body = paste0("User-agent: *\nDisallow: /feed\n",
                   paste0("Disallow: /feed", letters[1:7], "\n",
                          collapse = "")),
-    today = character(0)
+    today = ps_wg
   )
 )
 
@@ -199,7 +203,7 @@ test_that("ROBO-otomgbge: one row per group, pairs across rules", {
   ))
   # A repeat of the sibling is not named; duplicate_rule reports it.
   dup <- "User-agent: *\nDisallow: /feed\nDisallow: /feeds\nDisallow: /feeds\n"
-  expect_identical(ps_codes(dup), c("duplicate_rule", ps_code))
+  expect_identical(ps_codes(dup), c(ps_wg, "duplicate_rule", ps_code))
   expect_identical(ps_message(dup), ps_one(2L, "/feed", "'/feeds' (line 3)"))
 })
 
@@ -361,8 +365,8 @@ test_that("ROBO-otomgbge: a cut body is skipped, a NUL body is Google's", {
   cut <- c(charToRaw("User-agent: *\nDisallow: /feed"), as.raw(0),
            charToRaw("zz\nDisallow: /feeds\n"))
   d <- ps_diag(cut)
-  expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", ps_code))
-  expect_identical(d$message[[3L]], paste0(
+  expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", ps_wg, ps_code))
+  expect_identical(d$message[[4L]], paste0(
     ps_one(2L, "/feed", "'/feeds' (line 3)"),
     " This is Google's reading, which ends each line at its first NUL."
   ))
@@ -375,7 +379,7 @@ test_that("ROBO-otomgbge: a cut body is skipped, a NUL body is Google's", {
 test_that("ROBO-otomgbge: info only, a valid file stays valid", {
   x <- robots_validate_text(ps_fixtures$one$body)
   expect_identical(x$documents$validation_status, "valid")
-  expect_identical(x$diagnostics$severity, "info")
+  expect_identical(x$diagnostics$severity, c("info", "info"))
 })
 
 # The counts a check that stopped hands out, as slash_stop() builds them.

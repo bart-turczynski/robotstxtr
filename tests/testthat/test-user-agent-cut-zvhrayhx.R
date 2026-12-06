@@ -42,6 +42,22 @@ uac_none <- paste(
   uac_no_star, uac_other
 )
 
+# The first row ending in `uac_other` adds RFC 9309's reading
+# (ROBO-frmysrfv), counting the other rows that would carry it.
+uac_rfc <- function(others = 0L) {
+  paste0(
+    " RFC 9309's product token holds only letters, '_' and '-' (section ",
+    "2.2.1), so a reader that holds to it ignores this line, as the ",
+    "package's `rfc9309` reader does",
+    if (others == 1L) {
+      ", and 1 other cut User-agent line of this file"
+    } else if (others > 1L) {
+      sprintf(", and %d other cut User-agent lines of this file", others)
+    },
+    "."
+  )
+}
+
 # A value led by `*` is not `*` on Google either (ROBO-jsecjjyo).
 uac_star <- paste0(
   "User-agent value names no crawler for Google's matcher, which reads a ",
@@ -61,11 +77,12 @@ test_that("a value cut at a space is one info row naming the token read", {
   expect_identical(d$line, 1L)
   expect_identical(d$directive, "user-agent")
   expect_identical(d$raw_text, "User-agent: Foo Bot")
-  expect_identical(d$message, uac_read_as("Foo"))
+  expect_identical(d$message, paste0(uac_read_as("Foo"), uac_rfc()))
 })
 
 test_that("each cut names the token the matcher reads", {
-  expect_identical(uac_rows(uac_body("Bot2"))$message, uac_read_as("Bot"))
+  expect_identical(uac_rows(uac_body("Bot2"))$message,
+                   paste0(uac_read_as("Bot"), uac_rfc()))
   expect_identical(
     uac_rows(uac_body("Googlebot/2.1"))$message,
     uac_read_as("Googlebot", paste0(
@@ -74,7 +91,8 @@ test_that("each cut names the token the matcher reads", {
     ))
   )
   expect_identical(uac_rows(uac_body("*bot"))$message, uac_star)
-  expect_identical(uac_rows(uac_body("2bot"))$message, uac_none)
+  expect_identical(uac_rows(uac_body("2bot"))$message,
+                   paste0(uac_none, uac_rfc()))
 })
 
 test_that("a value the matcher reads whole, or as global, is not flagged", {
@@ -91,7 +109,8 @@ test_that("two cut lines in one group give a row each, at its own line", {
   d <- uac_rows(uac_lines("User-agent: Foo Bot", "User-agent: Bot2",
                           "User-agent: Baz", "Disallow: /x"))
   expect_identical(d$line, c(1L, 2L))
-  expect_identical(d$message, c(uac_read_as("Foo"), uac_read_as("Bot")))
+  expect_identical(d$message, c(paste0(uac_read_as("Foo"), uac_rfc(1L)),
+                                uac_read_as("Bot")))
 })
 
 test_that("a non-UTF-8 byte cuts the value without an R error", {
@@ -100,11 +119,11 @@ test_that("a non-UTF-8 byte cuts the value without an R error", {
   x <- robots_validate_text(body)
   expect_true("invalid_utf8" %in% x$diagnostics$code)
   d <- uac_rows(body)
-  expect_identical(d$message, uac_read_as("B"))
+  expect_identical(d$message, paste0(uac_read_as("B"), uac_rfc()))
   expect_true(validUTF8(d$message))
   led <- as.raw(c(charToRaw("User-agent: "), 0xe4,
                   charToRaw("r\nDisallow: /x\n")))
-  expect_identical(uac_rows(led)$message, uac_none)
+  expect_identical(uac_rows(led)$message, paste0(uac_none, uac_rfc()))
 })
 
 test_that("a NUL in the line leaves only nul_byte", {
@@ -131,7 +150,7 @@ test_that("a body cut at max_bytes is still checked on the lines read", {
 
 test_that("a value past the line buffer still names the token read", {
   d <- uac_rows(uac_body(paste0("Foo ", strrep("a", 17000L))))
-  expect_identical(d$message, uac_read_as("Foo"))
+  expect_identical(d$message, paste0(uac_read_as("Foo"), uac_rfc()))
 })
 
 test_that("a cut line still forms its group for the matcher", {

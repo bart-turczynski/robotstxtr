@@ -17,6 +17,14 @@ ea_codes <- function(body) {
 
 ea_code <- "rule_end_anchor_query"
 
+# A `User-agent: *` group with a Disallow gets wildcard_group_not_obeyed,
+# ahead of this check's row (ROBO-frmysrfv).
+ea_wild <- "wildcard_group_not_obeyed"
+ea_wild_message <- paste0(
+  "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+  "they follow only a group naming `OAI-SearchBot`, and this file has none."
+)
+
 # One rule line under the crawler token `%s`.
 ea_one <- function(value) {
   paste0("User-agent: %s\nDisallow: ", value, "\n")
@@ -137,7 +145,7 @@ ea_fixtures <- list(
   ),
   two_sets = list(
     body = "User-agent: *\nDisallow: /a$\n\nUser-agent: %s\nDisallow: /b$\n",
-    today = "wildcard_disallows_not_inherited"
+    today = c("wildcard_disallows_not_inherited", ea_wild)
   ),
   class_disagree = list(
     body = paste0("User-agent: A\nUser-agent: B\nDisallow: /a$\n\n",
@@ -418,15 +426,16 @@ test_that("ROBO-nzcvlsvk: a cut body is skipped, a NUL body is Google's", {
   expect_identical(x$diagnostics$code, "body_truncated")
   # The same bytes, not marked cut, get the row.
   x <- validate_document_bytes(body, "s", "supplied")
-  expect_identical(x$diagnostics$code, ea_code)
-  expect_identical(x$diagnostics$message, ea_one_message(2L, "/a"))
+  expect_identical(x$diagnostics$code, c(ea_wild, ea_code))
+  expect_identical(x$diagnostics$message,
+                   c(ea_wild_message, ea_one_message(2L, "/a")))
   # Not testable on Bing and Yandex: the NUL sentence is about the reading,
   # and the rule the row names holds no NUL.
   nul <- c(charToRaw("User-agent: *\nDisallow: /a"), as.raw(0),
            charToRaw("zz\nDisallow: /b$\n"))
   d <- ea_diag(nul)
-  expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", ea_code))
-  expect_identical(d$message[[3L]], paste0(ea_one_message(3L, "/b"), ea_nul))
+  expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", ea_wild, ea_code))
+  expect_identical(d$message[[4L]], paste0(ea_one_message(3L, "/b"), ea_nul))
 })
 
 test_that("ROBO-nzcvlsvk: edge inputs", {
@@ -459,11 +468,11 @@ test_that("ROBO-nzcvlsvk: edge inputs", {
   long <- strrep("a", 16653L)
   d <- ea_diag(sprintf("User-agent: *\ndisalow:/%s$\n", long))
   shown <- paste0("/", strrep("a", 35L), "...")
-  expect_identical(d$code, c("accepted_directive_typo", ea_code))
+  expect_identical(d$code, c("accepted_directive_typo", ea_wild, ea_code))
   # A line to add past 40 bytes would be cut: the pattern in words.
-  expect_identical(d$message[[2L]], paste0(ea_one_message(2L, shown, fix = NA),
+  expect_identical(d$message[[3L]], paste0(ea_one_message(2L, shown, fix = NA),
                                            ea_fix_pattern_one))
-  expect_lt(nchar(d$message[[2L]]), 500L)
+  expect_lt(nchar(d$message[[3L]]), 500L)
 })
 
 test_that("ROBO-nzcvlsvk: robots_validate_url() gives the same rows", {
@@ -741,9 +750,10 @@ ea_odd_body <- function(byte) {
   c(charToRaw("User-agent: *\nDisallow: /a"), byte, charToRaw("b$\n"))
 }
 
-ea_odd_today <- list(space = "rule_inner_whitespace",
-                     tab = "rule_inner_whitespace",
-                     control = "rule_control_character", del = character(0))
+ea_odd_today <- list(space = c("rule_inner_whitespace", ea_wild),
+                     tab = c("rule_inner_whitespace", ea_wild),
+                     control = c("rule_control_character", ea_wild),
+                     del = ea_wild)
 
 test_that("ROBO-nzcvlsvk: a value no URL carries gets no row", {
   for (name in names(ea_odd_bytes)) {
@@ -759,15 +769,16 @@ ea_long_utf8 <- function(n) {
 }
 
 test_that("ROBO-nzcvlsvk: a value escaped past the buffer keeps its row", {
-  expect_identical(ea_codes(ea_long_utf8(10L)), ea_code)
+  expect_identical(ea_codes(ea_long_utf8(10L)), c(ea_wild, ea_code))
   # The witness line copies the written bytes, so it stays inside the
   # buffer as its source line does.
   d <- ea_diag(ea_long_utf8(3000L))
-  expect_identical(d$code, ea_code)
+  expect_identical(d$code, c(ea_wild, ea_code))
   # Elided with each escape whole (query_parameter_cap()).
   shown <- paste0("/", strrep("%C3%A9", 5L), "%C3...")
-  expect_identical(d$message, paste0(ea_one_message(2L, shown, fix = NA),
-                                     ea_fix_pattern_one))
+  expect_identical(d$message, c(ea_wild_message, paste0(
+    ea_one_message(2L, shown, fix = NA), ea_fix_pattern_one
+  )))
 })
 
 # The witness line Google's parser reads as it reads the file line: the key
@@ -828,11 +839,12 @@ test_that("ROBO-nzcvlsvk: a NUL-cut rule takes part as Google cuts it", {
   # cut at the NUL. The package's Bing and Yandex matchers are checked on
   # the body Google reads, cut at the NUL, since the evaluator takes a
   # string, which cannot hold it.
-  expect_identical(ea_codes(ea_nul_twin), c("nul_byte", "rule_cut_by_nul"))
+  expect_identical(ea_codes(ea_nul_twin),
+                   c("nul_byte", "rule_cut_by_nul", ea_wild))
   # `Allow: /a$` ties the candidate for `/a`, and the Allow wins.
   tie <- c(charToRaw("User-agent: *\nDisallow: /a$\nAllow: /a$"), as.raw(0),
            charToRaw("zz\n"))
-  expect_identical(ea_codes(tie), c("nul_byte", "rule_cut_by_nul",
+  expect_identical(ea_codes(tie), c("nul_byte", "rule_cut_by_nul", ea_wild,
                                     "disallow_tied_by_allow"))
   for (backend in names(ea_engines)) {
     expect_identical(
@@ -845,10 +857,10 @@ test_that("ROBO-nzcvlsvk: a NUL-cut rule takes part as Google cuts it", {
   # row, which says it is Google's reading.
   d <- ea_diag(c(charToRaw("User-agent: *\nDisallow: /a$"), as.raw(0),
                  charToRaw("zz\n")))
-  expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", ea_code))
+  expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", ea_wild, ea_code))
   # What the file meant past the NUL is unknown, so the row names no line
   # to add (ROBO-yhkaugan).
-  expect_identical(d$message[[3L]],
+  expect_identical(d$message[[4L]],
                    paste0(ea_one_message(2L, "/a", fix = NA), ea_nul))
 })
 
@@ -878,22 +890,22 @@ test_that("ROBO-nzcvlsvk: a rule matching the filler gets the next pair", {
   expect_identical(
     ea_diag("User-agent: *\nDisallow: /a$\nDisallow: /*x=\nDisallow: /*y=\n")$
       message,
-    ea_one_message(2L, "/a", "?z=3")
+    c(ea_wild_message, ea_one_message(2L, "/a", "?z=3"))
   )
   expect_identical(
-    ea_codes("User-agent: *\nDisallow: /a$\nDisallow: /*=\n"), character(0)
+    ea_codes("User-agent: *\nDisallow: /a$\nDisallow: /*=\n"), ea_wild
   )
   # A list shows each rule with its own pair.
   d <- ea_diag("User-agent: *\nDisallow: /a$\nDisallow: /b$\nDisallow: /a?x\n")
-  expect_identical(d$message, ea_list_message(paste0(
+  expect_identical(d$message, c(ea_wild_message, ea_list_message(paste0(
     ea_blocks(2L, "/a", "?y=2"), " and ", ea_blocks(3L, "/b")
-  ), ea_fix_list(c("/a?", "/b?"), 2:3)))
+  ), ea_fix_list(c("/a?", "/b?"), 2:3))))
   # Each control writes its own filler for `*`.
   d <- ea_diag(paste0("User-agent: *\nDisallow: /*/a$\nDisallow: /*/b$\n",
                       "Disallow: /x/a\n"))
-  expect_identical(d$message, ea_list_message(paste0(
+  expect_identical(d$message, c(ea_wild_message, ea_list_message(paste0(
     ea_blocks(2L, "/y/a", "?y=2"), " and ", ea_blocks(3L, "/x/b")
-  ), ea_fix_list(c("/*/a?", "/*/b?"), 2:3)))
+  ), ea_fix_list(c("/*/a?", "/*/b?"), 2:3))))
   expect_identical(end_anchor_controls(c("/*/a$", "*b$"), c("y", "z")),
                    c("/y/a", "/zb"))
   # Every backend decides each pair as the row says.
@@ -984,22 +996,22 @@ test_that("ROBO-yhkaugan: a `?$` rule gets the row, its witness one `?`", {
   # The next filler pair drops its `?` too.
   expect_identical(
     ea_diag("User-agent: *\nDisallow: /a?$\nDisallow: /*x=\n")$message,
-    ea_empty_message(2L, "/a?", "y=2")
+    c(ea_wild_message, ea_empty_message(2L, "/a?", "y=2"))
   )
   # Listed with a `$` rule, each with its own line to add.
   d <- ea_diag("User-agent: *\nDisallow: /a$\nDisallow: /b?$\n")
-  expect_identical(d$message, ea_list_message(
+  expect_identical(d$message, c(ea_wild_message, ea_list_message(
     paste0(ea_blocks(2L, "/a"), " and ", ea_blocks(3L, "/b?", "x=1")),
     ea_fix_list(c("/a?", "/b?"), 2:3)
-  ))
+  )))
   # Past the cap, the pattern once, with the `?$` case.
   d <- ea_diag(paste0("User-agent: *\n",
                       paste0("Disallow: /", letters[1:6], "$\n",
                              collapse = ""), "Disallow: /g?$\n"))
-  expect_identical(d$message, ea_list_message(paste0(
+  expect_identical(d$message, c(ea_wild_message, ea_list_message(paste0(
     ea_blocks(2L, "/a"), ", ", ea_blocks(3L, "/b"), ", ", ea_blocks(4L, "/c"),
     ", ", ea_blocks(5L, "/d"), ", ", ea_blocks(6L, "/e"), " and 2 more"
-  ), ea_fix_either))
+  ), ea_fix_either)))
   # The stop row's value shows the `?$` witness.
   stop <- ea_stopped(1L, 0L, "/x?$")
   expect_match(slash_stop_message("end_anchor", stop),
@@ -1013,7 +1025,7 @@ test_that("ROBO-yhkaugan: the line to add is the value as written", {
   d <- d[d$code == ea_code, , drop = FALSE]
   expect_identical(d$message, ea_one_message(2L, "/c%2F", fix = "/c%2f?"))
   d <- ea_diag("User-agent: *\nDisallow: /a$ \t# note\n")
-  expect_identical(d$message, ea_one_message(2L, "/a"))
+  expect_identical(d$message, c(ea_wild_message, ea_one_message(2L, "/a")))
   # A value led by `*` is written as it is.
   expect_match(ea_diag(ea_body("star_led"))$message[[2L]],
                "add 'Disallow: */edit?' to the group.", fixed = TRUE)
@@ -1033,21 +1045,22 @@ test_that("ROBO-yhkaugan: the line to add is the value as written", {
   long <- strrep("ab", 30L)
   d <- ea_diag(sprintf("User-agent: *\nDisallow: /%s$\n", long))
   shown <- paste0("/", substr(long, 1L, 35L), "...")
-  expect_identical(d$message, paste0(ea_one_message(2L, shown, fix = NA),
-                                     ea_fix_pattern_one))
+  expect_identical(d$message, c(ea_wild_message, paste0(
+    ea_one_message(2L, shown, fix = NA), ea_fix_pattern_one
+  )))
   # At 40 bytes, the line is whole.
   d <- ea_diag(sprintf("User-agent: *\nDisallow: /%s$\n", strrep("a", 38L)))
-  expect_identical(d$message,
-                   ea_one_message(2L, paste0("/", strrep("a", 38L))))
+  expect_identical(d$message, c(ea_wild_message,
+                   ea_one_message(2L, paste0("/", strrep("a", 38L)))))
   # A `?$` rule past 40 bytes: the pattern without its `$`, and the witness
   # keeps its `?` in view.
   d <- ea_diag(paste0("User-agent: *\nDisallow: /", strrep("a", 50L), "?$\n"))
   shown <- paste0("/", strrep("a", 35L), "...")
-  expect_identical(d$message, paste0(
+  expect_identical(d$message, c(ea_wild_message, paste0(
     ea_empty_message(2L, shown, "?x=1", fix = NA),
     " To block the path with every query, add the same pattern without the ",
     "final '$' to the group."
-  ))
+  )))
   # Called without the written lines, the canonical value, which writes the
   # escape upper-case.
   groups <- ea_groups("User-agent: *\nDisallow: /c%2f$\n")
@@ -1066,12 +1079,12 @@ test_that("ROBO-yhkaugan: the line ends the check's text, before the notes", {
   nul <- c(charToRaw("User-agent: *\nDisallow: /a"), as.raw(0),
            charToRaw("zz\nDisallow: /b$\n"))
   d <- ea_diag(nul)
-  expect_identical(d$message[[3L]], paste0(ea_one_message(3L, "/b"), ea_nul))
+  expect_identical(d$message[[4L]], paste0(ea_one_message(3L, "/b"), ea_nul))
   # A NUL-cut rule in a list: the pattern once.
   nul <- c(charToRaw("User-agent: *\nDisallow: /a$"), as.raw(0),
            charToRaw("zz\nDisallow: /b$\n"))
   d <- ea_diag(nul)
-  expect_identical(d$message[[3L]], paste0(ea_list_message(
+  expect_identical(d$message[[4L]], paste0(ea_list_message(
     paste0(ea_blocks(2L, "/a"), " and ", ea_blocks(3L, "/b")), ea_fix_pattern
   ), ea_nul))
   # Every listed rule NUL-cut: no line at all.
@@ -1098,16 +1111,16 @@ test_that("ROBO-yhkaugan: an Allow that keeps the query open is named", {
   # Listed with a rule the line closes: the Allow, then that one's line,
   # which ends the text.
   d <- ea_diag("User-agent: *\nDisallow: /a$\nDisallow: /x$\nAllow: /x?\n")
-  expect_identical(d$message, ea_list_message(
+  expect_identical(d$message, c(ea_wild_message, ea_list_message(
     paste0(ea_blocks(2L, "/a"), " and ", ea_blocks(3L, "/x")),
     paste0(ea_fix_open("/x?", 4L, "/x?", " for line 3"),
            " To block each path with every query, add 'Disallow: /a?' for ",
            "line 2 to the group.")
-  ))
+  )))
   # A shorter Allow loses to the line: the line is offered.
   expect_identical(
     ea_diag("User-agent: *\nDisallow: /x$\nAllow: /x\n")$message,
-    ea_one_message(2L, "/x")
+    c(ea_wild_message, ea_one_message(2L, "/x"))
   )
   # On Google's matcher, `Disallow: /x?` leaves the witness allowed under
   # each of the three groups.
@@ -1163,27 +1176,29 @@ test_that("ROBO-yhkaugan: `/*/?$` is read, its line blocks `/x/` queries", {
 
 test_that("ROBO-yhkaugan: a line serving several rules is named once", {
   d <- ea_diag("User-agent: *\nDisallow: /a$\nDisallow: /a?$\n")
-  expect_identical(d$message, ea_list_message(
+  expect_identical(d$message, c(ea_wild_message, ea_list_message(
     paste0(ea_blocks(2L, "/a"), " and ", ea_blocks(3L, "/a?", "x=1")),
     paste0(" To block each path with every query, add 'Disallow: /a?' for ",
            "lines 2 and 3 to the group.")
-  ))
+  )))
   d <- ea_diag(paste0("User-agent: *\nDisallow: /a$\nDisallow: /b$\n",
                       "Disallow: /a?$\n"))
-  expect_match(d$message, paste0("add 'Disallow: /a?' for lines 2 and 4 and ",
-                                 "'Disallow: /b?' for line 3 to the group."),
+  expect_identical(d$code, c(ea_wild, ea_code))
+  expect_match(d$message[[2L]],
+               paste0("add 'Disallow: /a?' for lines 2 and 4 and ",
+                      "'Disallow: /b?' for line 3 to the group."),
                fixed = TRUE)
 })
 
 test_that("ROBO-yhkaugan: a list of `?$` rules only says the empty query", {
   d <- ea_diag("User-agent: *\nDisallow: /a?$\nDisallow: /b?$\n")
-  expect_identical(d$message, paste0(
+  expect_identical(d$message, c(ea_wild_message, paste0(
     "These Disallows block only the URL with an empty query: ",
     ea_blocks(2L, "/a?", "x=1"), " and ", ea_blocks(3L, "/b?", "x=1"), ".",
     " A '?' right before the final '$' matches only an empty query, so a ",
     "query with a value takes the URL out of each rule. The site may serve ",
     "the same page with a query.", ea_fix_list(c("/a?", "/b?"), 2:3)
-  ))
+  )))
 })
 
 # Each line to add and the rule lines it serves, read off a row's text: the
@@ -1430,12 +1445,12 @@ test_that("ROBO-yhkaugan: a long line an Allow keeps open is in words", {
   d <- ea_diag(sprintf("User-agent: *\nDisallow: /%s$\nAllow: /%s?\n", long,
                        long))
   shown <- paste0("/", substr(long, 1L, 35L), "...")
-  expect_identical(d$message, paste0(
+  expect_identical(d$message, c(ea_wild_message, paste0(
     ea_one_message(2L, shown, fix = NA),
     sprintf(paste0(" 'Allow: %s' on line 3 keeps the query open, so the same ",
                    "pattern with '?' in place of the final '$' would not ",
                    "block it."), shown)
-  ))
+  )))
 })
 
 test_that("ROBO-yhkaugan: `?$` on a path of `/` and `*` alone gets no row", {
@@ -1444,7 +1459,7 @@ test_that("ROBO-yhkaugan: `?$` on a path of `/` and `*` alone gets no row", {
                  label = value)
   }
   expect_identical(ea_diag(sprintf(ea_one("/?$"), "*"))$message,
-                   ea_empty_message(2L, "/?"))
+                   c(ea_wild_message, ea_empty_message(2L, "/?")))
 })
 
 test_that("ROBO-yhkaugan: the pattern sentence names the rules kept open", {
@@ -1453,22 +1468,22 @@ test_that("ROBO-yhkaugan: the pattern sentence names the rules kept open", {
                       paste0("Disallow: /", letters[1:5], "$\n",
                              collapse = ""),
                       "Disallow: /x$\nAllow: /x?\n"))
-  expect_identical(d$message, ea_list_message(paste0(
+  expect_identical(d$message, c(ea_wild_message, ea_list_message(paste0(
     ea_blocks(2L, "/a"), ", ", ea_blocks(3L, "/b"), ", ", ea_blocks(4L, "/c"),
     ", ", ea_blocks(5L, "/d"), ", ", ea_blocks(6L, "/e"), " and 1 more"
   ), sub("[.]$", ", except for line 7, where an Allow keeps the query open.",
-         ea_fix_pattern)))
+         ea_fix_pattern))))
   # A long rule and an open one: the pattern, but not for the open one.
   long <- strrep("ab", 30L)
   d <- ea_diag(sprintf(paste0("User-agent: *\nDisallow: /%s$\n",
                               "Disallow: /x$\nAllow: /x?\n"), long))
-  expect_identical(d$message, ea_list_message(
+  expect_identical(d$message, c(ea_wild_message, ea_list_message(
     paste0(ea_blocks(2L, paste0("/", substr(long, 1L, 35L), "...")), " and ",
            ea_blocks(3L, "/x")),
     paste0(ea_fix_open("/x?", 4L, "/x?", " for line 3"),
            sub("[.]$", paste0(", except for line 3, where an Allow keeps ",
                               "the query open."), ea_fix_pattern))
-  ))
+  )))
 })
 
 # Review of ad288fc: each finding's input, pinned.
@@ -1646,7 +1661,7 @@ test_that("ROBO-yhkaugan: past five open lines, the pattern counts the rest", {
                              collapse = ""),
                       "Disallow: /z$\n",
                       paste0("Allow: /", letters[1:7], "?\n", collapse = "")))
-  expect_identical(d$message, ea_list_message(
+  expect_identical(d$message, c(ea_wild_message, ea_list_message(
     ea_listed_letters(2L, 3L),
     paste0(paste(vapply(2:6, function(l) {
       f <- paste0("/", letters[[l - 1L]], "?")
@@ -1654,7 +1669,7 @@ test_that("ROBO-yhkaugan: past five open lines, the pattern counts the rest", {
     }, ""), collapse = ""),
     sub("[.]$", paste0(", except for lines 2, 3, 4, 5, 6 and 2 more, where ",
                        "an Allow keeps the query open."), ea_fix_pattern))
-  ))
+  )))
 })
 
 # One group of `n` crawlers and `n` rules, each kept open by its Allow.
@@ -1699,9 +1714,9 @@ for (locale in c("C", "tr_TR.UTF-8")) {
     ea_local_locale(locale)
     # A dotted or dotless I keeps its case in the line to add.
     expect_identical(ea_diag("User-agent: *\nDisallow: /I$\n")$message,
-                     ea_one_message(2L, "/I"))
+                     c(ea_wild_message, ea_one_message(2L, "/I")))
     expect_identical(ea_diag("User-agent: *\nDisallow: /i?$\n")$message,
-                     ea_empty_message(2L, "/i?"))
+                     c(ea_wild_message, ea_empty_message(2L, "/i?")))
     d <- ea_diag(c(charToRaw("User-agent: *\nDisallow: /İ"),
                    as.raw(0xe9), charToRaw("?$\n")))
     expect_identical(d$message[d$code == ea_code],

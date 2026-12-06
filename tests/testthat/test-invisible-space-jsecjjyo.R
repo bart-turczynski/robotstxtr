@@ -392,7 +392,9 @@ test_that("a cut value led by `*` is not `*` on Google", {
   }
   ascii <- iv_lines("User-agent: *   # all", "Disallow: /x")
   expect_identical(iv_google(ascii, "Googlebot", "/x"), "disallow 2")
-  expect_identical(nrow(robots_validate_text(ascii)$diagnostics), 0L)
+  # Only ROBO-frmysrfv's row for the `*` group itself.
+  expect_identical(robots_validate_text(ascii)$diagnostics$code,
+                   "wildcard_group_not_obeyed")
   row <- star_row(body)
   expect_identical(row$severity, "warning")
   expect_true(startsWith(row$message, paste0(no_rules, " The value holds ",
@@ -1499,7 +1501,11 @@ test_that("over the window the plain fallback needs a `*` line Google reads", {
       "is 'Zz' matches it instead. Unless another group names it, a crawler ",
       "going by the full value ", fallback, " Only Google's parser shortens ",
       "the value, and Google's crawlers do not go by it, so nothing changes ",
-      "for them; how the named crawler's own parser reads it is unknown."
+      "for them; how the named crawler's own parser reads it is unknown.",
+      # RFC 9309's reading (ROBO-frmysrfv).
+      " RFC 9309's product token holds only letters, '_' and '-' (section ",
+      "2.2.1), so a reader that holds to it ignores this line, as the ",
+      "package's `rfc9309` reader does."
     )
   }
   none <- plain(paste0("gets no rules from Google's matcher: no ",
