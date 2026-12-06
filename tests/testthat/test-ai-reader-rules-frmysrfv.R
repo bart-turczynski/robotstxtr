@@ -648,3 +648,16 @@ test_that("the group checks stay linear in crawlers and groups", {
     "ai_reader_group_diagnostics", floor = 0.005
   )
 })
+
+test_that("R2: a Disallow tied by an identical `*` Allow restricts nothing", {
+  codes <- function(body) robots_validate_text(body)$diagnostics$code
+  tied <- "User-agent: *\nAllow: /\nDisallow: /\n"
+  expect_false("wildcard_group_not_obeyed" %in% codes(tied))
+  d <- robots_validate_text(
+    "User-agent: *\nAllow: /\nDisallow: /\nDisallow: /p\n"
+  )$diagnostics
+  d <- d[d$code == "wildcard_group_not_obeyed", , drop = FALSE]
+  expect_identical(nrow(d), 1L)
+  expect_identical(d$severity, "info")
+  expect_identical(d$line, 1L)
+})

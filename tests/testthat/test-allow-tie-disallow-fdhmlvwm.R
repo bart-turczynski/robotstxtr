@@ -34,15 +34,14 @@ at_wild_message <- paste0(
 test_that("a block-all file with Allow: / warns on the Disallow", {
   x <- robots_validate_text(at_block_all)
   expect_identical(x$documents$validation_status, "warning")
-  expect_identical(x$documents$warning_count, 2L)
+  expect_identical(x$documents$warning_count, 1L)
   d <- x$diagnostics
-  expect_identical(d$code, c("wildcard_group_not_obeyed", "disallow_tied_by_allow"))
-  expect_identical(d$severity, c("warning", "warning"))
-  expect_identical(d$line, c(1L, 3L))
-  expect_identical(d$directive, c("user-agent", "disallow"))
-  expect_identical(d$raw_text, c("User-agent: *", "Disallow: /"))
-  expect_identical(d$message,
-                   c(at_wild_message, at_message(2L, root = TRUE)))
+  expect_identical(d$code, "disallow_tied_by_allow")
+  expect_identical(d$severity, "warning")
+  expect_identical(d$line, 3L)
+  expect_identical(d$directive, "disallow")
+  expect_identical(d$raw_text, "Disallow: /")
+  expect_identical(d$message, at_message(2L, root = TRUE))
   expect_no_match(d$message, "crawlable", fixed = TRUE)
 })
 
@@ -132,9 +131,8 @@ test_that("values compare in the parser's canonical form", {
   )
   x <- robots_validate_text(latin1)
   expect_identical(x$diagnostics$code,
-                   c("invalid_utf8", "invalid_utf8", "wildcard_group_not_obeyed",
-                     "disallow_tied_by_allow"))
-  expect_identical(x$diagnostics$line, c(2L, 3L, 1L, 3L))
+                   c("invalid_utf8", "invalid_utf8", "disallow_tied_by_allow"))
+  expect_identical(x$diagnostics$line, c(2L, 3L, 3L))
 })
 
 test_that("no stripping beyond the parser's canonical form", {
@@ -216,7 +214,7 @@ test_that("a pattern that never matches is left to its own warning", {
     "User-agent: *", "Allow: private", "Disallow: private"
   ))
   expect_identical(x$diagnostics$code,
-                   c(rep("rule_missing_leading_slash", 2L), "wildcard_group_not_obeyed"))
+                   rep("rule_missing_leading_slash", 2L))
 })
 
 test_that("a tie on an inner-dollar pattern keeps both warnings", {

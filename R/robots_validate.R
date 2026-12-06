@@ -4729,7 +4729,8 @@ ai_reader_tokens <- function() {
 #   such groups is not flooded. Where another group names OAI-SearchBot, its
 #   second sentence is labeled inferred (note N8).
 # - wildcard_group_not_obeyed: one per file whose `*` groups hold a
-#   non-empty Disallow while no group names OAI-SearchBot, on the first
+#   non-empty Disallow no `*` Allow ties while no group names
+#   OAI-SearchBot, on the first
 #   `User-agent: *` line of the group holding the first such Disallow; a
 #   warning when a `*` group has `Disallow: /`, else info. Labeled inferred
 #   where the file names a crawler other than ChatGPT-User and GPTBot
@@ -4804,8 +4805,12 @@ ai_reader_group_diagnostics <- function(groups, read = NULL) {
   if (!all(read)) {
     global <- global[global %in% all_agents$group[all_agents$global & read]]
   }
+  # A Disallow that a byte-identical Allow in the `*` groups ties
+  # restricts nothing: the Allow wins the tie (disallow_tied_by_allow).
+  allowed <- rules$value[rules$type == "allow" & !rules$empty &
+                           rules$group %in% global]
   restrict <- which(rules$type == "disallow" & !rules$empty &
-                      rules$group %in% global)
+                      rules$group %in% global & !rules$value %in% allowed)
   if (length(restrict) > 0L && length(search_groups) == 0L) {
     first_group <- rules$group[restrict[[1L]]]
     anchor <- all_agents$line[all_agents$group == first_group &
