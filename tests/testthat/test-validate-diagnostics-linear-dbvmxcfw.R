@@ -76,8 +76,10 @@ linear_body_html <- function() {
   charToRaw("<!DOCTYPE html>\nDisallow: /x\n")
 }
 
+# A Disallow under `*` draws wildcard_group_not_obeyed (ROBO-frmysrfv), so
+# the clean body allows everything.
 linear_body_clean <- function() {
-  charToRaw("User-agent: *\nDisallow: /private\n")
+  charToRaw("User-agent: *\nAllow: /\n")
 }
 
 # The frame's row names and attribute names, as seam_digest()'s extra lines.
