@@ -223,8 +223,7 @@ test_that("a tie on an inner-dollar pattern keeps both warnings", {
   ))
   expect_identical(
     x$diagnostics$code,
-    c("rule_inner_dollar", "rule_inner_dollar", "wildcard_group_not_obeyed",
-      "disallow_tied_by_allow")
+    c("rule_inner_dollar", "rule_inner_dollar", "disallow_tied_by_allow")
   )
 })
 
@@ -248,19 +247,16 @@ test_that("a NUL leaves the tie check on Google's reading of each line", {
   cases <- list(
     # A NUL after the Disallow's path: Google reads `Disallow: /`.
     list(at_nul("User-agent: *\nAllow: /\nDisallow: /", "x\n"),
-         c("nul_byte@3", "rule_cut_by_nul@3", "wildcard_group_not_obeyed@1",
-           "disallow_tied_by_allow@3")),
+         c("nul_byte@3", "rule_cut_by_nul@3", "disallow_tied_by_allow@3")),
     list(at_nul("User-agent: *\nAllow: /", "x\nDisallow: /\n"),
-         c("nul_byte@2", "rule_cut_by_nul@2", "wildcard_group_not_obeyed@1",
-           "disallow_tied_by_allow@3")),
+         c("nul_byte@2", "rule_cut_by_nul@2", "disallow_tied_by_allow@3")),
     # The NUL starts line 5, an empty line for Google: no Disallow to tie.
     list(at_nul("User-agent: bot\nAllow: /x\n\nUser-agent: bot", "x\n",
                 "Disallow: /x\n"),
          c("nul_byte@4", "nul_byte@5", "rules_after_nul_removal@NA")),
     # The issue's case: Google reads `Disallow: /a`, which Allow: /a ties.
     list(at_nul("User-agent: *\nAllow: /a\nDisallow: /a", "b\n"),
-         c("nul_byte@3", "rule_cut_by_nul@3", "wildcard_group_not_obeyed@1",
-           "disallow_tied_by_allow@3"))
+         c("nul_byte@3", "rule_cut_by_nul@3", "disallow_tied_by_allow@3"))
   )
   for (case in cases) {
     x <- robots_validate_text(case[[1L]])
@@ -310,9 +306,9 @@ test_that("edge inputs compare without error", {
     paste("Disallow:", long)
   ))
   expect_identical(x$diagnostics$code[x$diagnostics$code != "line_too_long"],
-                   c("wildcard_group_not_obeyed", "disallow_tied_by_allow"))
+                   "disallow_tied_by_allow")
   expect_identical(x$diagnostics$line[x$diagnostics$code != "line_too_long"],
-                   c(1L, 3L))
+                   3L)
   # Cut at different lengths, they do not.
   long <- paste0("/", strrep("a", 17000L))
   x <- robots_validate_text(at_lines(
@@ -325,8 +321,7 @@ test_that("edge inputs compare without error", {
             as.raw(0xff), charToRaw("\n"))
   x <- robots_validate_text(body)
   expect_identical(x$diagnostics$code,
-                   c("invalid_utf8_comment", "wildcard_group_not_obeyed",
-                     "disallow_tied_by_allow"))
+                   c("invalid_utf8_comment", "disallow_tied_by_allow"))
 })
 
 test_that("a body cut at max_bytes is still checked", {
@@ -347,9 +342,8 @@ test_that("the tie warning sits beside wildcard_rules_not_inherited", {
     "User-agent: Bingbot", "Disallow: /x"
   ))
   expect_identical(x$diagnostics$code,
-                   c("wildcard_rules_not_inherited", "wildcard_group_not_obeyed",
-                     "disallow_tied_by_allow"))
-  expect_identical(x$diagnostics$line, c(4L, 1L, 3L))
+                   c("wildcard_rules_not_inherited", "disallow_tied_by_allow"))
+  expect_identical(x$diagnostics$line, c(4L, 3L))
   expect_identical(x$documents$validation_status, "warning")
 })
 

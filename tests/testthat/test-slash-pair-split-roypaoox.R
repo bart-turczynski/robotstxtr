@@ -126,8 +126,8 @@ sp_fixtures <- list(
   ),
   tie = list(
     body = "User-agent: *\nAllow: /x/\nDisallow: /x/\n",
-    today = c(sp_obey, "disallow_tied_by_allow"),
-    codes = c(sp_obey, "disallow_tied_by_allow"), lines = c(1L, 3L)
+    today = "disallow_tied_by_allow",
+    codes = "disallow_tied_by_allow", lines = 3L
   ),
   across_crawlers = list(
     body = "User-agent: *\nDisallow: /x\n\nUser-agent: %s\nDisallow: /x/\n",
@@ -608,12 +608,13 @@ test_that("ROBO-roypaoox: a row needs the whole-value merge too", {
 })
 
 # Values that are no candidate, alone and as an Allow under `Disallow: /`,
-# with the codes each gets; each `*` group draws sp_obey (ROBO-frmysrfv).
+# with the codes each gets; each `*` group draws sp_obey unless an identical
+# Allow ties its every Disallow (ROBO-frmysrfv).
 sp_misses <- list(
   "/x$" = list(c(sp_obey, sp_end), sp_obey),
   "/x*" = list(sp_obey, sp_obey),
   "/a*b/" = list(sp_obey, sp_obey),
-  "/" = list(sp_obey, c(sp_obey, "disallow_tied_by_allow")),
+  "/" = list(sp_obey, "disallow_tied_by_allow"),
   # The `?` Disallow draws the crawl-not-index note (ROBO-jnnnkyat).
   "/x?y/" = list(c(sp_obey, "rule_query_crawl_not_index"), sp_obey),
   "/%41/" = list(c("rule_escaped_unreserved", sp_obey),

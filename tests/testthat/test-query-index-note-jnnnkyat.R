@@ -59,7 +59,7 @@ qi_fixtures <- list(
   ),
   tied = list(
     body = "User-agent: *\nDisallow: /*?x\nAllow: /*?x\n",
-    today = c(qi_wg, "disallow_tied_by_allow"),
+    today = "disallow_tied_by_allow",
     note = integer()
   ),
   ai_training = list(

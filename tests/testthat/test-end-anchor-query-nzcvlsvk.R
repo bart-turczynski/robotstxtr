@@ -844,7 +844,7 @@ test_that("ROBO-nzcvlsvk: a NUL-cut rule takes part as Google cuts it", {
   # `Allow: /a$` ties the candidate for `/a`, and the Allow wins.
   tie <- c(charToRaw("User-agent: *\nDisallow: /a$\nAllow: /a$"), as.raw(0),
            charToRaw("zz\n"))
-  expect_identical(ea_codes(tie), c("nul_byte", "rule_cut_by_nul", ea_wild,
+  expect_identical(ea_codes(tie), c("nul_byte", "rule_cut_by_nul",
                                     "disallow_tied_by_allow"))
   for (backend in names(ea_engines)) {
     expect_identical(

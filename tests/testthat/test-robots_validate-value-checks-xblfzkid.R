@@ -336,8 +336,8 @@ test_that("well-formed patterns stay clean of the value checks", {
   }
   # The fixture's own `allow: /` ties `Disallow: /` (ROBO-fdhmlvwm).
   x <- vc_validate("Disallow: /")
-  expect_identical(x$diagnostics$code, c(vc_wild, "disallow_tied_by_allow"))
-  expect_identical(x$diagnostics$line, c(1L, 2L))
+  expect_identical(x$diagnostics$code, "disallow_tied_by_allow")
+  expect_identical(x$diagnostics$line, 2L)
   # An empty Disallow is the allow-all info code since ROBO-vyystald.
   x <- vc_validate("Disallow:")
   expect_identical(x$diagnostics$code, "allow_all_disallow")

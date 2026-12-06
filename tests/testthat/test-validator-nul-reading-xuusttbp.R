@@ -30,15 +30,15 @@ xn_message <- function(bytes, code) {
 xn_reading <- paste0(" This is Google's reading, which ends each line at its ",
                      "first NUL.")
 
-# Every body here with a non-empty Disallow in its `*` group also draws
-# wildcard_group_not_obeyed on that group's User-agent line (ROBO-frmysrfv).
+# Every body here with a non-empty Disallow in its `*` group that no identical
+# Allow ties also draws wildcard_group_not_obeyed on that group's User-agent
+# line (ROBO-frmysrfv).
 
 test_that("a NUL-shortened Disallow tied by an Allow is reported", {
   body <- xn_bytes("User-agent: *\nDisallow: /a", xn_nul, "b\nAllow: /a\n")
   expect_identical(
     xn_codes(body),
-    c("nul_byte@2", "rule_cut_by_nul@2", "wildcard_group_not_obeyed@1",
-      "disallow_tied_by_allow@2")
+    c("nul_byte@2", "rule_cut_by_nul@2", "disallow_tied_by_allow@2")
   )
   tie <- xn_message(body, "disallow_tied_by_allow")
   expect_match(tie, "Allow on line 3", fixed = TRUE)
@@ -152,8 +152,7 @@ test_that("a NUL only in comments adds no engine note", {
   body <- xn_bytes("User-agent: *\nDisallow: /a\nAllow: /a\n# x", xn_nul,
                    "\n")
   d <- robots_validate_text(body)$diagnostics
-  expect_identical(d$code, c("nul_byte", "wildcard_group_not_obeyed",
-                            "disallow_tied_by_allow"))
+  expect_identical(d$code, c("nul_byte", "disallow_tied_by_allow"))
   expect_false(any(grepl("Google's reading", d$message, fixed = TRUE)))
 })
 
@@ -221,7 +220,6 @@ test_that("a body with no NUL names no engine in its group findings", {
   d <- robots_validate_text(
     "User-agent: *\nDisallow: /a\nAllow: /a\nAllow: /a\n"
   )$diagnostics
-  expect_identical(d$code, c("wildcard_group_not_obeyed", "disallow_tied_by_allow",
-                            "duplicate_rule"))
+  expect_identical(d$code, c("disallow_tied_by_allow", "duplicate_rule"))
   expect_false(any(grepl("Google's reading", d$message, fixed = TRUE)))
 })

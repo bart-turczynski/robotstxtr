@@ -238,20 +238,18 @@ test_that("the info sits beside disallow_tied_by_allow", {
   d <- x$diagnostics
   expect_identical(
     d$code,
-    c("wildcard_group_not_obeyed", "disallow_tied_by_allow",
-      "disallow_tied_by_allow", "duplicate_rule")
+    c("disallow_tied_by_allow", "disallow_tied_by_allow", "duplicate_rule")
   )
-  expect_identical(d$line, c(1L, 3L, 4L, 4L))
-  expect_identical(d$message[[4L]], dr_message(3L))
+  expect_identical(d$line, c(3L, 4L, 4L))
+  expect_identical(d$message[[3L]], dr_message(3L))
   expect_identical(x$documents$validation_status, "warning")
   x <- robots_validate_text(dr_lines(
     "User-agent: *", "Disallow: /x", "Allow: /x", "Allow: /x"
   ))
   d <- x$diagnostics
-  expect_identical(d$code, c("wildcard_group_not_obeyed",
-                             "disallow_tied_by_allow", "duplicate_rule"))
-  expect_identical(d$line, c(1L, 2L, 4L))
-  expect_identical(d$message[[3L]], dr_message(3L, "Allow"))
+  expect_identical(d$code, c("disallow_tied_by_allow", "duplicate_rule"))
+  expect_identical(d$line, c(2L, 4L))
+  expect_identical(d$message[[2L]], dr_message(3L, "Allow"))
   expect_identical(x$documents$warning_count, 1L)
 })
 
