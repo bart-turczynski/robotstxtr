@@ -1,43 +1,49 @@
 Manifest: robotstxtr vendored robotstxtyandex payload
 ManifestFormat: 1
-SchemaRevision: 2026-07-18.2
-ContractId: robotstxtr.yandex-backend/v1
-ContractRevision: 2026-07-18.2
-ContractFile: design/robotstxtyandex-integration-v1-spec.md
+SchemaRevision: 2026-12-04.1
+ContractId: robotstxtr.yandex-backend/v2
+ContractRevision: 2026-12-06.1
+ContractFile: design/robotstxtyandex-integration-v2-spec.md
 Frozen: true
-LibraryVersion: 0.2.0
-PayloadCommit: fdd60a7c3bc6825f3b3752562dc0d6ad9387a27e
-PayloadCommitShort: fdd60a7
-PayloadNote: The later administrative commit c886b7f is NOT the payload identity.
-ArchiveSha256: 366dd57e2319f572624bdddffc6ccc1e51f6358d1a011453aebb4541de24bd90
-ProfileId: yandex-0.1.0
-AcceptedCorpusRevision: 337b9f3b886a92d6dc08c2fce84228d0cd6b801a
-EvidenceSnapshot: 9d69d361db81e7d236562dc056b41865da33d467d06f316e2c9a20988e007c96
-ProfileSourceRevision: 337b9f3b886a92d6dc08c2fce84228d0cd6b801a
-MatcherRevision: robotstxtyandex/0.2.0+payload.fdd60a7c3bc6825f3b3752562dc0d6ad9387a27e;profile=yandex-0.1.0;corpus=337b9f3b886a92d6dc08c2fce84228d0cd6b801a;evidence=9d69d361db81e7d236562dc056b41865da33d467d06f316e2c9a20988e007c96;profile-source=337b9f3b886a92d6dc08c2fce84228d0cd6b801a
+LibraryVersion: 0.3.0
+PayloadTag: 0.3.0
+PayloadTagObject: 07b18756da4d892139043f8064ad69a38d4c9c27
+PayloadCommit: 607912afb59ce1c3f87f615d27bdefac2abeb203
+PayloadCommitShort: 607912a
+PayloadNote: The owner approved this pin on 2026-12-06 (ROBO-jtsmzesl, explicit consent in the robotstxtr session): robotstxtyandex 0.3.0, the commit 607912a that the annotated tag 0.3.0 (tag object 07b18756, "robotstxtyandex 0.3.0 -- profile yandex-0.2.0", YDX-mqgrsyls) targets, released with docs/RELEASE_0_3_0.md. The payload identity is the commit; the tag object is recorded so the pin resolves deterministically. The profile-source and accepted-corpus revision c6c942c is the earlier main-line merge at which the yandex-0.2.0 behavior and corpus were complete; the release commit changes no behavior. ArchiveSha256 is the Unix SHA-256 of `git archive --format=tar.gz --prefix=robotstxtyandex-0.3.0/ 607912a`, the recipe of the 0.2.0 handoff, computed for this import (robotstxtyandex publishes no digest for the 0.3.0 payload archive). It replaces the 0.2.0 pin fdd60a7 (profile yandex-0.1.0).
+ArchiveSha256: af521c7ad9b44404376b1da33dbdf8b6a384a3f975a83c7f8165158692da64b5
+ProfileId: yandex-0.2.0
+AcceptedCorpusRevision: c6c942c1d82df592b0840afe047069bd0e47c646
+EvidenceSnapshot: 049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3
+ProfileSourceRevision: c6c942c1d82df592b0840afe047069bd0e47c646
+AcceptedExpectationCount: 442
+AcceptedExpectationOracleObservedCount: 414
+AcceptedExpectationDocumentedCount: 28
+CandidateExpectationCount: 6
+MatcherRevision: robotstxtyandex/0.3.0+payload.607912afb59ce1c3f87f615d27bdefac2abeb203;profile=yandex-0.2.0;corpus=c6c942c1d82df592b0840afe047069bd0e47c646;evidence=049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3;profile-source=c6c942c1d82df592b0840afe047069bd0e47c646
 LanguageBaseline: C++17
 License: MIT
 LicenseDisposition: MIT retained, with vendored LICENSE and NOTICE installed alongside the payload under the vendor root; distinct from the package MIT and from the Google Apache-2.0 material.
 SourceProject: robotstxtyandex (independent, unofficial standalone compatibility project; not affiliated with or endorsed by Yandex)
 VendorRoot: src/vendor/robotstxtyandex
-ImportDate: 2026-07-19
-ImportedBy: ROBO-zfhakxcn (YI2)
-BehaviorImported: none
-BehaviorImportedNote: Manifest-only unit. No production C++ payload is vendored into src/ here; the byte-for-byte import into the VendorRoot is performed by a later unit (YI3a). Yandex remains capability_unavailable until every activation gate passes.
+ImportDate: 2026-12-06
+ImportedBy: ROBO-jtsmzesl
+BehaviorImported: robotstxtyandex 0.3.0 production payload
+BehaviorImportedNote: Re-vendor unit. The 22-file production payload of commit 607912a replaces the 0.2.0 payload byte for byte in the VendorRoot in the same unit as this manifest. The behavior the payload adds over 0.2.0 is listed in design/robotstxtyandex-integration-v2-spec.md.
 Vendored: true, SHA-pinned; not fetched or downloaded at configure, build, test, or install time.
-StandaloneVerification: Payload tree fdd60a7 reproduced read-only from the standalone repository. All five compatibility-profile identity fields returned by src/version.cc (library_version, profile_id, accepted_corpus_revision, evidence_snapshot, profile_source_revision) match the approved contract. Per-file SHA-256 for the 21-file production set recorded below.
+StandaloneVerification: Payload tree 607912a transcribed read-only from the standalone repository with git show <commit>:<path>, each file's git blob id checked against the tree. All five compatibility-profile identity fields returned by src/version.cc (library_version, profile_id, accepted_corpus_revision, evidence_snapshot, profile_source_revision) match docs/RELEASE_0_3_0.md, and the evidence snapshot was reproduced from c6c942c with the recipe given there. Expectation counts are those RELEASE_0_3_0.md states for c6c942c, re-counted from that revision's corpus/expectations (448 records, 442 with review_state accepted, 28 documented). Per-file SHA-256 for the 22-file production set recorded below.
 FileCountPublicHeaders: 5
 FileCountProductionCc: 8
-FileCountPrivateHeaders: 6
+FileCountPrivateHeaders: 7
 FileCountLegal: 2
-FileCountTotal: 21
-FidelityCommandPerFile: git -C <robotstxtyandex-checkout> show fdd60a7c3bc6825f3b3752562dc0d6ad9387a27e:<Source> | shasum -a 256
+FileCountTotal: 22
+FidelityCommandPerFile: git -C <robotstxtyandex-checkout> show 607912afb59ce1c3f87f615d27bdefac2abeb203:<Source> | shasum -a 256
 FidelityCommandOffline: Rscript -e 'stopifnot(robotstxtr:::verify_yandex_vendor_tree("src/vendor/robotstxtyandex")$ok)'
 
 File: src/vendor/robotstxtyandex/include/robotstxtyandex/diagnostic.h
 Source: include/robotstxtyandex/diagnostic.h
-Sha256: 434cee8a312b0680f8f16d178e28bb3d2556de49f8d5181cefb6f6fc712c874c
-Bytes: 705
+Sha256: e70617f0f17ff11f724bd8a5b32787d982494fa8670752a7699a6ba81f11a472
+Bytes: 1489
 Category: public-header
 
 File: src/vendor/robotstxtyandex/include/robotstxtyandex/metadata.h
@@ -48,14 +54,14 @@ Category: public-header
 
 File: src/vendor/robotstxtyandex/include/robotstxtyandex/policy.h
 Source: include/robotstxtyandex/policy.h
-Sha256: 6275b30c51ef7c3dc1e9a105b691edca22571be364f4d50d7957338d7dacad54
-Bytes: 1172
+Sha256: d8ba0c0613c7dac0c472846140ebf123117ba2de68b94da382640cfa1d5884a6
+Bytes: 2957
 Category: public-header
 
 File: src/vendor/robotstxtyandex/include/robotstxtyandex/result.h
 Source: include/robotstxtyandex/result.h
-Sha256: c80a2019649f6a8ed18e52c1f2e507f2a2b79a757b3d7e6b237543bdf28db58e
-Bytes: 918
+Sha256: 82e4e6caa350cca31dfd344d63870255eebb6be3fe68d666e1025b126d1bc70a
+Bytes: 2563
 Category: public-header
 
 File: src/vendor/robotstxtyandex/include/robotstxtyandex/version.h
@@ -66,68 +72,74 @@ Category: public-header
 
 File: src/vendor/robotstxtyandex/src/access_matcher.cc
 Source: src/access_matcher.cc
-Sha256: 2f26f9aeca374da91fece52081f5bc291807c07b4ce35f80c94290e08310f3a0
-Bytes: 6038
+Sha256: 5c0f2a88a669c024a3b72d9b60e43b5663887cf71b0a5e9d49e428ca4fafff82
+Bytes: 11340
 Category: production-source
 
 File: src/vendor/robotstxtyandex/src/crawler_selector.cc
 Source: src/crawler_selector.cc
-Sha256: 59eb0cf79e385e11acbe63a2b600b8e2acf622f566bc8f49b2994a1b8c704353
-Bytes: 2070
+Sha256: 1cd575e609779e4ea3a6fd76fdc4ff051775cc2bec92706177290352617605a8
+Bytes: 4529
 Category: production-source
 
 File: src/vendor/robotstxtyandex/src/directive_lexer.cc
 Source: src/directive_lexer.cc
-Sha256: 552eef93d4dcd205e849ba91ef29d7f4bce5175b1beea954d749638fbdf7814e
-Bytes: 4335
+Sha256: d1cfac7cd18c1e45d8f6784a69d32872a01aa7a83133adc8402129f5c49f3f22
+Bytes: 3443
 Category: production-source
 
 File: src/vendor/robotstxtyandex/src/parser_ir.cc
 Source: src/parser_ir.cc
-Sha256: ae8cc442e2709358256fbd5bdb6f9afeb4954ba75c89a0cdc315b120fc50367e
-Bytes: 6622
+Sha256: 5d099846464013153b38ec517af8608d31f90fef193d2babf80591939351c1f0
+Bytes: 8796
 Category: production-source
 
 File: src/vendor/robotstxtyandex/src/physical_line_scanner.cc
 Source: src/physical_line_scanner.cc
-Sha256: a3a0d081f6f9f4a4aa8722761045cd261ecf18f7c89b832cec8af01547d03f15
-Bytes: 860
+Sha256: cada2728b7786f6addaf462cb3d54a08a8a4dbd857789650f805e0cfc2a3bc32
+Bytes: 1585
 Category: production-source
 
 File: src/vendor/robotstxtyandex/src/policy_engine.cc
 Source: src/policy_engine.cc
-Sha256: c953e73aaf61b6cf1715549cf2fea4b69a046cd0a5623f919272e150d059d582
-Bytes: 1256
+Sha256: 37d3009e83d52a91a0d464f7323b99f3ffc12353d65a11a981071eabd9de47aa
+Bytes: 3077
 Category: production-source
 
 File: src/vendor/robotstxtyandex/src/policy.cc
 Source: src/policy.cc
-Sha256: 0411820d27ab556cd0c135e2a021e8b345827640142a82f1f5b91315495ed14f
-Bytes: 1763
+Sha256: c1149abbe227abe7e6a0431ad7354ce4ac0623715e6c9f9bda80ce0681522eb0
+Bytes: 2012
 Category: production-source
 
 File: src/vendor/robotstxtyandex/src/version.cc
 Source: src/version.cc
-Sha256: 9d4810332d36c03310e7176cfed13462fc1a9d7489adfcb133bfb23cfc01013b
+Sha256: f4faa5adf21786d22981acbfae8acd7f313924060f769607c893832626c8acef
 Bytes: 496
 Category: production-source
 
 File: src/vendor/robotstxtyandex/src/access_matcher.h
 Source: src/access_matcher.h
-Sha256: 99f4c611f336ec8f40b6e14324e8072f629e8840980695a887981d3ada0f860d
-Bytes: 1464
+Sha256: 683fc563a23b8bce74ed9ecb2b4827b7d53bd639ad8fca3a2fe888c9f14dac93
+Bytes: 3026
+Category: private-header
+
+File: src/vendor/robotstxtyandex/src/ascii.h
+Source: src/ascii.h
+Sha256: 54694d281e4c38aa6db223d061a149485da8a64617404b711c305259d0157e39
+Bytes: 1205
 Category: private-header
 
 File: src/vendor/robotstxtyandex/src/crawler_selector.h
 Source: src/crawler_selector.h
-Sha256: 257d5088385dceae06ef77844984ea30b439a72c82c1e8ce0f0eb1c2445dbaef
-Bytes: 957
+Sha256: 557f718cb379ce2363083131e5d3f91780fd6848b3ff89f2f79bc909ab99ae3c
+Bytes: 2927
 Category: private-header
 
 File: src/vendor/robotstxtyandex/src/directive_lexer.h
 Source: src/directive_lexer.h
-Sha256: aa66a9973a85b192cea879ba7683a191fd6783210e16ffb53f2dda94951f9229
-Bytes: 1260
+Sha256: 3cd6ce8852b206e50de9d197ec2134ecc4b68450f0171506969eafac77d284e9
+Bytes: 3070
 Category: private-header
 
 File: src/vendor/robotstxtyandex/src/parser_ir.h
@@ -138,24 +150,24 @@ Category: private-header
 
 File: src/vendor/robotstxtyandex/src/physical_line_scanner.h
 Source: src/physical_line_scanner.h
-Sha256: c596cffd429d9e7950fb2537c09e30c391e692ccbd4a1d7d1f2d16554714477c
-Bytes: 1027
+Sha256: 4d77e9390d2b0ca1b54b602771d6b4adbe49693da57272e4e839583e49352a9b
+Bytes: 1033
 Category: private-header
 
 File: src/vendor/robotstxtyandex/src/policy_engine.h
 Source: src/policy_engine.h
-Sha256: 3d81e18f2995d7dfbdcbc22c90acd334fbb632f3d7e3606071d189e6ba070466
-Bytes: 977
+Sha256: 835f37061f4f52248cce4b3215a80e90c6b7feb861e5f6f7663397a5d1f63b03
+Bytes: 1563
 Category: private-header
 
 File: src/vendor/robotstxtyandex/LICENSE
 Source: LICENSE
-Sha256: d23cc5470f6caf482f3b8a41d9fa34e110bd7a70d6f4a881a7467993856668c0
-Bytes: 1073
+Sha256: c20781ad16f13e68a7cc17a95433c2f6663f10655c53d078b3fb7440b7e3f4e4
+Bytes: 1072
 Category: legal
 
 File: src/vendor/robotstxtyandex/NOTICE
 Source: NOTICE
-Sha256: 360038c562efe2468316907229d55c1866a1ac0989a2ce59447b37336aad8bbf
-Bytes: 458
+Sha256: a40968877a9e6f21781111d0a21aa9daea3039d951e21e060df14dbc0ff5b735
+Bytes: 457
 Category: legal

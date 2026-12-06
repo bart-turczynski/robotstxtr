@@ -3,6 +3,8 @@
 #include <array>
 #include <string_view>
 
+#include "ascii.h"
+
 namespace robotstxtyandex::detail {
 namespace {
 
@@ -19,31 +21,6 @@ constexpr std::array<KnownField, 6> kKnownFields{{
     {"Clean-param", DirectiveType::clean_param},
     {"Crawl-delay", DirectiveType::crawl_delay},
 }};
-
-bool IsSyntaxWhitespace(char byte) {
-  return byte == ' ' || byte == '\t';
-}
-
-unsigned char FoldAscii(unsigned char byte) {
-  if (byte >= static_cast<unsigned char>('A') &&
-      byte <= static_cast<unsigned char>('Z')) {
-    return static_cast<unsigned char>(byte + ('a' - 'A'));
-  }
-  return byte;
-}
-
-bool AsciiCaseEqual(std::string_view left, std::string_view right) {
-  if (left.size() != right.size()) {
-    return false;
-  }
-  for (std::size_t index = 0; index < left.size(); ++index) {
-    if (FoldAscii(static_cast<unsigned char>(left[index])) !=
-        FoldAscii(static_cast<unsigned char>(right[index]))) {
-      return false;
-    }
-  }
-  return true;
-}
 
 std::optional<DirectiveType> ClassifyField(std::string_view field) {
   for (const KnownField& known : kKnownFields) {
@@ -76,15 +53,7 @@ DirectiveLex::DirectiveLex(const PhysicalLineScan& scan) {
             ? std::optional<std::size_t>{comment_offset + 1}
             : std::nullopt;
     if (content_end == 0) {
-      lines_.push_back({physical.number,
-                        has_comment ? LexedLineKind::comment
-                                    : LexedLineKind::blank,
-                        std::nullopt,
-                        0,
-                        0,
-                        comment_column,
-                        {},
-                        {}});
+      lines_.push_back(LexedLine::Empty(physical.number, comment_column));
       continue;
     }
 
@@ -97,18 +66,20 @@ DirectiveLex::DirectiveLex(const PhysicalLineScan& scan) {
         payload.substr(content_begin, content_end - content_begin);
     const std::size_t colon = content.find(':');
     if (colon == std::string_view::npos || colon == 0) {
-      lines_.push_back({physical.number,
-                        LexedLineKind::malformed,
-                        std::nullopt,
-                        content_begin + 1,
-                        0,
-                        comment_column,
-                        std::string(content),
-                        {}});
+      lines_.push_back(LexedLine::Malformed(physical.number, content_begin + 1,
+                                            comment_column,
+                                            std::string(content)));
       continue;
     }
 
-    const std::string_view field = content.substr(0, colon);
+    // SP and HTAB between the field name and the colon are padding, as Yandex
+    // reads `Disallow :` and `Disallow\t:` (Y3; ydx-y3-precolon-* and
+    // ydx-parser-precolon-*). The name keeps every other byte.
+    std::size_t field_end = colon;
+    while (field_end > 0 && IsSyntaxWhitespace(content[field_end - 1])) {
+      --field_end;
+    }
+    const std::string_view field = content.substr(0, field_end);
     std::size_t value_start_in_content = colon + 1;
     while (value_start_in_content < content.size() &&
            IsSyntaxWhitespace(content[value_start_in_content])) {
@@ -116,15 +87,10 @@ DirectiveLex::DirectiveLex(const PhysicalLineScan& scan) {
     }
     const std::size_t value_start = content_begin + value_start_in_content;
     const std::optional<DirectiveType> directive = ClassifyField(field);
-    lines_.push_back({physical.number,
-                      directive ? LexedLineKind::directive
-                                : LexedLineKind::unknown_field,
-                      directive,
-                      content_begin + 1,
-                      value_start + 1,
-                      comment_column,
-                      std::string(field),
-                      std::string(content.substr(value_start_in_content))});
+    lines_.push_back(LexedLine::Field(
+        physical.number, directive, content_begin + 1, value_start + 1,
+        comment_column, std::string(field),
+        std::string(content.substr(value_start_in_content))));
   }
 }
 

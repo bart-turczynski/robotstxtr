@@ -1,35 +1,34 @@
 #include "crawler_selector.h"
 
+#include <cstddef>
+#include <cstdlib>
 #include <string_view>
+#include <utility>
 #include <vector>
+
+#include "ascii.h"
 
 namespace robotstxtyandex::detail {
 namespace {
 
-char FoldAscii(char byte) noexcept {
-  return byte >= 'A' && byte <= 'Z' ? static_cast<char>(byte + ('a' - 'A'))
-                                    : byte;
-}
+// The identity of Yandex's main indexing robot. Its selection is modelled as
+// prefixes of this string, at least `Yandex` long (SPEC.md section 8,
+// YDX-uawkbqtk).
+constexpr std::string_view kYandexBotIdentity = "YandexBot/3.0";
+constexpr std::size_t kYandexBotMinPrefixLength = 6;  // `Yandex`
+constexpr std::string_view kYandexAdditionalBotToken = "YandexAdditionalBot";
 
-bool AsciiEqual(std::string_view left, std::string_view right) noexcept {
-  if (left.size() != right.size()) {
-    return false;
+// The length by which `value` selects under `selector`, or 0 when it does not.
+std::size_t SelectingLength(std::string_view value,
+                            const ProfileSelector& selector) noexcept {
+  if (value.size() < selector.min_prefix_length ||
+      value.size() > selector.identity.size()) {
+    return 0;
   }
-  for (std::size_t index = 0; index < left.size(); ++index) {
-    if (FoldAscii(left[index]) != FoldAscii(right[index])) {
-      return false;
-    }
+  if (!AsciiCaseEqual(value, selector.identity.substr(0, value.size()))) {
+    return 0;
   }
-  return true;
-}
-
-bool HasToken(const Group& group, std::string_view token) noexcept {
-  for (const CrawlerToken& crawler : group.crawlers) {
-    if (AsciiEqual(crawler.value, token)) {
-      return true;
-    }
-  }
-  return false;
+  return value.size();
 }
 
 void AppendRules(const Group& group, std::vector<AccessRuleView>* rules) {
@@ -42,39 +41,105 @@ void AppendRules(const Group& group, std::vector<AccessRuleView>* rules) {
 
 std::optional<CrawlerProfile> ParseCrawlerProfile(
     std::string_view crawler) noexcept {
-  if (AsciiEqual(crawler, "Yandex")) {
+  if (AsciiCaseEqual(crawler, "YandexBot") ||
+      AsciiCaseEqual(crawler, "Yandex")) {
     return CrawlerProfile::yandex;
   }
-  if (AsciiEqual(crawler, "YandexAdditionalBot")) {
+  if (AsciiCaseEqual(crawler, kYandexAdditionalBotToken)) {
     return CrawlerProfile::yandex_additional_bot;
   }
   return std::nullopt;
 }
 
+ProfileSelector SelectorFor(CrawlerProfile profile) noexcept {
+  switch (profile) {
+    case CrawlerProfile::yandex:
+      return {SelectionProfile::yandex_profile, kYandexBotIdentity,
+              kYandexBotMinPrefixLength, true};
+    case CrawlerProfile::yandex_additional_bot:
+      return {SelectionProfile::yandex_additional_bot_profile,
+              kYandexAdditionalBotToken, kYandexAdditionalBotToken.size(),
+              false};
+  }
+  // Unreachable: every enumerator returns above.
+  std::abort();
+}
+
+ProfileSelector GenericSelector(std::string_view token) noexcept {
+  return {SelectionProfile::generic_token, token, token.size(), true};
+}
+
 std::vector<AccessRuleView> SelectAccessRules(
     const std::vector<Group>& groups, CrawlerProfile profile) {
-  const std::string_view exact_token =
-      profile == CrawlerProfile::yandex ? "Yandex" : "YandexAdditionalBot";
+  return SelectTokenAccessRules(groups, SelectorFor(profile)).rules;
+}
 
-  bool has_exact_group = false;
+bool IsProductTokenIdentifier(std::string_view token) noexcept {
+  if (token.empty()) {
+    return false;
+  }
+  for (const char byte : token) {
+    const bool identifier = (byte >= 'A' && byte <= 'Z') ||
+                            (byte >= 'a' && byte <= 'z') || byte == '-' ||
+                            byte == '_';
+    if (!identifier) {
+      return false;
+    }
+  }
+  return true;
+}
+
+TokenRuleSelection SelectTokenAccessRules(const std::vector<Group>& groups,
+                                          const ProfileSelector& selector) {
+  TokenRuleSelection selection{{}, SelectionTier::none, {}};
+
+  // A selector with an empty identity selects nothing by name: the length 0
+  // stands for "does not select".
+  std::size_t best = 0;
   for (const Group& group : groups) {
-    if (HasToken(group, exact_token)) {
-      has_exact_group = true;
-      break;
+    for (const CrawlerToken& crawler : group.crawlers) {
+      const std::size_t length = SelectingLength(crawler.value, selector);
+      if (length > best) {
+        best = length;
+      }
     }
   }
 
-  std::vector<AccessRuleView> rules;
-  for (const Group& group : groups) {
-    const bool selected =
-        HasToken(group, exact_token) ||
-        (profile == CrawlerProfile::yandex && !has_exact_group &&
-         HasToken(group, "*"));
-    if (selected) {
-      AppendRules(group, &rules);
+  bool has_wildcard = false;
+  if (best == 0 && selector.wildcard_fallback) {
+    for (const Group& group : groups) {
+      for (const CrawlerToken& crawler : group.crawlers) {
+        if (crawler.value == "*") {
+          has_wildcard = true;
+        }
+      }
     }
   }
-  return rules;
+  if (best > 0) {
+    selection.tier = SelectionTier::named;
+  } else if (has_wildcard) {
+    selection.tier = SelectionTier::wildcard;
+  } else {
+    return selection;
+  }
+
+  for (const Group& group : groups) {
+    SelectedGroup selected{group.location.line, {}};
+    for (const CrawlerToken& crawler : group.crawlers) {
+      const bool qualifies =
+          selection.tier == SelectionTier::named
+              ? SelectingLength(crawler.value, selector) == best
+              : crawler.value == "*";
+      if (qualifies) {
+        selected.qualifying_user_agent_lines.push_back(crawler.location.line);
+      }
+    }
+    if (!selected.qualifying_user_agent_lines.empty()) {
+      AppendRules(group, &selection.rules);
+      selection.groups.push_back(std::move(selected));
+    }
+  }
+  return selection;
 }
 
 }  // namespace robotstxtyandex::detail
