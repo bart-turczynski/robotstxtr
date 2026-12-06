@@ -22,10 +22,9 @@ tw_message <- function(escape, twin) {
     "Line %d has this rule with the escape in upper case. Google and Bing ",
     "upper-case the escape '%s' in a pattern, so there this line is the ",
     "same rule as line %d, and a URL written with '%s' matches neither. The ",
-    "package's Yandex matcher compares the pattern as written, so there ",
-    "this line ",
-    "matches URLs written with '%s', which line %d does not."
-  ), twin, escape, twin, escape, escape, twin)
+    "package's Yandex matcher compares the pattern as written but ",
+    "upper-cases the escapes in the URL, so there this line matches no URL."
+  ), twin, escape, twin, escape)
 }
 
 test_that("the matchers read the twin; on Yandex `%2b` matches nothing", {
@@ -81,9 +80,8 @@ test_that("a mixed %3d/%3f line names both escapes", {
     "upper-case the escapes '%3d', '%3f' in a pattern, so there this line ",
     "is the same rule as line 2, and a URL written with these lower-case ",
     "escapes matches neither. The package's Yandex matcher compares the ",
-    "pattern as written, so there this line matches URLs written with them, ",
-    "which ",
-    "line 2 does not."
+    "pattern as written but upper-cases the escapes in the URL, so there ",
+    "this line matches no URL."
   ))
 })
 

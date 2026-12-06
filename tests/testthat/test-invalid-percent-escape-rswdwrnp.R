@@ -104,7 +104,8 @@ ip_ph_upper <- function(listed, name, esc, upper) {
     ip_lead_a(listed), ip_ph_named(name),
     " Google's and Bing's matchers upper-case its '", esc, "' as an escape, ",
     "so they match '", upper, "' and not the placeholder as written; the ",
-    "package's Yandex matcher compares it as written. Write '%25' for a ",
+    "package's Yandex matcher compares it as written but upper-cases the ",
+    "escapes in the URL, so there it matches no URL. Write '%25' for a ",
     "literal '%'."
   )
 }

@@ -177,7 +177,7 @@ cn_stacked_today <- paste(
   "`User-agent: __usage_ai-training` shares a group with `User-agent: Foo",
   "Bar` (line 1): Google's parser joins User-agent lines that no Allow or",
   "Disallow line separates, so this group's rules also apply to Foo Bar.",
-  "Bing's parser ends the group at the directive line between the two, and",
+  "Bing's parser ends the group at a line between the two, and",
   "Yandex's at line 2. Give the policy token a separate group, after a group",
   "that ends in an Allow or Disallow line."
 )

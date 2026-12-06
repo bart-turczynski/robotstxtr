@@ -386,7 +386,8 @@ validation_unsupported <- c(
 #'     the file, gets that message with the placeholder named, whatever the
 #'     hex digits: Google
 #'     and Bing upper-case a name led by an escape, so \code{\%date\%} matches
-#'     \code{\%DAte\%} there and \code{\%date\%} on Yandex. A name of only
+#'     \code{\%DAte\%} there, and nothing on Yandex, which upper-cases the
+#'     URL's escapes but not the pattern's. A name of only
 #'     two hex digits, as in \code{\%A9\%}, is an escape and no placeholder. A
 #'     \code{\%}, or \code{\%} and one hex digit, at the pattern's end or
 #'     before a \code{*} matches any escape it begins, which may be meant,
@@ -402,7 +403,8 @@ validation_unsupported <- c(
 #'     A pattern holds a lower-case percent-escape, such as \code{\%3c}.
 #'     Google upper-cases the escape in a pattern but not in the URL, so a URL
 #'     written with it never matches the rule; Bing upper-cases it too, and
-#'     the package's Yandex matcher compares the pattern as written. One per
+#'     the package's Yandex matcher compares the pattern as written but
+#'     upper-cases the URL's escapes, so there the rule matches no URL. One per
 #'     rule line. A line whose group already has the rule in upper case gets
 #'     \code{rule_lowercase_escape_twin} instead. \cr
 #'   \code{rule_lowercase_escape_twin} \tab info \tab
@@ -411,7 +413,8 @@ validation_unsupported <- c(
 #'     \code{\%2b} beside \code{\%2B}. Google and Bing upper-case the escape,
 #'     so the line repeats that rule and a URL written with the lower-case
 #'     escape matches neither; the package's Yandex matcher compares the
-#'     pattern as written. The message names the twin's line, and the line
+#'     pattern as written but upper-cases the URL's escapes, so there the line
+#'     matches no URL. The message names the twin's line, and the line
 #'     gets no \code{duplicate_rule} row. Not reported for a line holding a
 #'     NUL byte. \cr
 #'   \code{rule_replacement_character} \tab info \tab
@@ -1173,7 +1176,11 @@ validation_unsupported <- c(
 #' The message says only what the rule may miss, with its example, and
 #' suggests no rewrite.
 #' Groups merge here on the whole User-agent value, folded to ASCII lower
-#' case, so a twin only Google's cut merge supplies keeps the row, and `*`
+#' case, so a twin only Google's cut merge supplies keeps the row, as a
+#' matcher that compares the whole value, such as the package's Yandex
+#' matcher, misses the URL; Bing's merge of a `bingbot/1.0` group into
+#' bingbot's (rule B2) is not modeled, so the row stays even where Bing reads
+#' the twin. `*`
 #' and named crawlers are kept apart. A group no crawler reads, as under an
 #' empty `User-agent:` line, gets no row, as a rule before any User-agent
 #' line gets none. The example path writes each `*` as `x` and adds `a=1&`
@@ -4657,9 +4664,10 @@ ai_training_stacked_engines <- function(agents, parsed, token_rows, other,
   yandex[by] <- sprintf("by line %d (its reading of line %d is untested)",
                         end[by], unread[by])
   # Bing ends the run at a line it reads as a field other than User-agent,
-  # Allow or Disallow (a Google `User-agent` typo with a colon among them);
-  # one it reads as malformed coming first, such as a line Google reads as
-  # no field at all, is untested there (stack_break_lines(); ROBO-ndiuemji,
+  # Allow or Disallow (a Google `User-agent` typo with a colon among them),
+  # or at a line with no colon led by a word that names no field (rule 2a);
+  # one it reads as malformed coming first, such as a line with no colon led
+  # by a field name, is untested there (stack_break_lines(); ROBO-ndiuemji,
   # ROBO-gkwhuxhz).
   bing_end <- between(breaks$bing_end)
   bing_unread <- between(breaks$bing_unread)
@@ -4667,8 +4675,8 @@ ai_training_stacked_engines <- function(agents, parsed, token_rows, other,
                 bing_unread > bing_end] <- NA_integer_
   joined <- is.na(bing_end) & is.na(bing_unread)
   bing_untested <- !joined & is.na(bing_end)
-  bing <- rep(paste("Bing's parser ends the group at the directive line",
-                    "between the two"), length(lo))
+  bing <- rep(paste("Bing's parser ends the group at a line between the",
+                    "two"), length(lo))
   bing_by <- !joined & !is.na(bing_end) & !is.na(bing_unread)
   bing[bing_by] <- sprintf(paste("Bing's parser ends the group by line %d",
                                  "(its reading of line %d is untested)"),
@@ -7208,7 +7216,9 @@ duplicate_rule_cut_pointer <- function(hidden) {
 # group names, the merged rules hold a twin that covers the later position
 # (query_parameter_kept()). Groups merge on the whole User-agent
 # value (`agents$uncut`), so a twin only Google's cut merge supplies keeps
-# the row, and a group no crawler class reads gets none
+# the row (a whole-value matcher misses the URL; Bing's B2 merge of a
+# `bingbot/1.0` group into bingbot's is not modeled, so the row stays even
+# where Bing reads the twin), and a group no crawler class reads gets none
 # (query_parameter_kept()). The message shows the example path
 # of query_parameter_paths(). Lines in `skip` (lower-case-escape twins,
 # ROBO-nvzzjubl) get no row, and lines in `nul_cut` (rule_cut_by_nul) are
@@ -11870,7 +11880,8 @@ rule_written_placeholder <- function(written) {
 # The placeholder sentences, for `name` as rule_written_placeholder() quotes
 # it. A name led by two hex digits with a lower-case one, as in `%date%`,
 # starts an escape the Google and Bing matchers upper-case (`%DAte%`); the
-# package's Yandex matcher compares it as written. Otherwise all three compare
+# package's Yandex matcher compares it as written but upper-cases the URL's
+# escapes, so there it matches no URL (Y7). Otherwise all three compare
 # the placeholder as written. A bracket placeholder, `[%date%]`, is read the
 # same way on its inner `%...%`, and its upper-case form keeps the brackets
 # (ROBO-areyzfoy).
@@ -11892,7 +11903,8 @@ rule_placeholder_sentences <- function(name) {
     return(paste0(
       lead, " Google's and Bing's matchers upper-case its '", esc, "' as an ",
       "escape, so they match '", upper, "' and not the placeholder as ",
-      "written; the package's Yandex matcher compares it as written."
+      "written; the package's Yandex matcher compares it as written but ",
+      "upper-cases the escapes in the URL, so there it matches no URL."
     ))
   }
   paste0(
@@ -12149,7 +12161,9 @@ rule_lowercase_escape_twins <- function(rules, escapes, raw_lines,
 # The info row of a lower-case-escape line whose upper-case twin is `twin`
 # (ROBO-nvzzjubl): Google and Bing upper-case the escape, so the line repeats
 # the twin there and a URL written with the escape matches neither; the
-# package's Yandex matcher compares the pattern as written (ROBO-kormmfyg).
+# package's Yandex matcher compares the pattern as written but upper-cases
+# the URL's escapes, so there the line matches no URL (robotstxtyandex 0.3.0,
+# Y7; ROBO-kormmfyg).
 rule_lowercase_escape_twin_message <- function(escapes, twin) {
   cap <- 10L
   k <- length(escapes)
@@ -12163,13 +12177,11 @@ rule_lowercase_escape_twin_message <- function(escapes, twin) {
       "Line %d has this rule with the %s in upper case. Google and Bing ",
       "upper-case the %s %s in a pattern, so there this line is the same ",
       "rule as line %d, and a URL written with %s matches neither. The ",
-      "package's Yandex matcher compares the pattern as written, so there ",
-      "this line ",
-      "matches URLs written with %s, which line %d does not."
+      "package's Yandex matcher compares the pattern as written but ",
+      "upper-cases the escapes in the URL, so there this line matches no URL."
     ),
     twin, if (one) "escape" else "escapes", if (one) "escape" else "escapes",
-    listed, twin, if (one) listed else "these lower-case escapes",
-    if (one) listed else "them", twin
+    listed, twin, if (one) listed else "these lower-case escapes"
   )
 }
 

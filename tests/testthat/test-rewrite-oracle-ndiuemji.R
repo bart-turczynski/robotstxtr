@@ -883,7 +883,7 @@ test_that("ROBO-ndiuemji: a stacked token's line Bing reads as malformed", {
   body <- nd_lines("User-agent: GPTBot", "Foo bar", sitemap,
                    "User-agent: __usage_ai-training", "Disallow: /x")
   expect_match(nd_rows(body, ai_code)$message, paste0(
-    "Bing's parser ends the group at the directive line between the two, ",
+    "Bing's parser ends the group at a line between the two, ",
     "and Yandex's by line 3 (its reading of line 2 is untested)."
   ), fixed = TRUE)
   expect_identical(nd_read(body, "bing", "GPTBot", "https://example.com/x"),
@@ -899,13 +899,13 @@ test_that("ROBO-ndiuemji: a stacked token's Bing end and untested lines", {
   body <- nd_lines("User-agent: GPTBot", sitemap, "Foo bar",
                    "User-agent: __usage_ai-training", "Disallow: /x")
   expect_match(nd_rows(body, ai_code)$message, paste(
-    "Bing's parser ends the group at the directive line between the two,",
+    "Bing's parser ends the group at a line between the two,",
     "and Yandex's at line 2."
   ), fixed = TRUE)
   body <- nd_lines("User-agent: A", "garbage", "Foo bar",
                    "User-agent: __usage_ai-training", "Disallow: /x")
   expect_match(nd_rows(body, ai_code)$message, paste(
-    "Bing's parser ends the group at the directive line between the two;",
+    "Bing's parser ends the group at a line between the two;",
     "Yandex's reading of line 2 is untested."
   ), fixed = TRUE)
 })
@@ -919,7 +919,7 @@ test_that("ROBO-ndiuemji: a User-agent typo between `*` and the token", {
   body <- nd_lines("User-agent: *", "Useragent: X",
                    "User-agent: __usage_ai-training", "Disallow: /")
   expect_match(nd_rows(body, ai_code)$message, paste(
-    "Bing's parser ends the group at the directive line between the two,",
+    "Bing's parser ends the group at a line between the two,",
     "and Yandex's at line 2."
   ), fixed = TRUE)
   url <- "https://example.com/x"

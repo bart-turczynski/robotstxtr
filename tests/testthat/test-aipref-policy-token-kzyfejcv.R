@@ -310,8 +310,8 @@ test_that("the issue's stacked shape warns on the token line", {
     "`User-agent: __usage_ai-training` shares a group with ",
     "`User-agent: *` (line 1): Google's parser joins User-agent lines that ",
     "no Allow or Disallow line separates, so this group's rules also apply ",
-    "to every crawler no group names. Bing's parser ends the group at the ",
-    "directive line between the two, and Yandex's at line 2. Give the ",
+    "to every crawler no group names. Bing's parser ends the group at a ",
+    "line between the two, and Yandex's at line 2. Give the ",
     "policy token a separate group, after a group that ends in an Allow or ",
     "Disallow line."
   ))
@@ -339,7 +339,7 @@ test_that("the stacked warning names Yandex as joining only an unbroken run", {
                    "group at line 2.")
   shapes <- list(
     list("Crawl-delay: 5", paste0(
-      "Bing's parser ends the group at the directive line between the two, ",
+      "Bing's parser ends the group at a line between the two, ",
       "and Yandex's at line 2.")),
     list("", splits),
     list(c("", "# c"), splits),
@@ -348,9 +348,9 @@ test_that("the stacked warning names Yandex as joining only an unbroken run", {
     # on Bing since robotstxtbing 0.2.0 (rule 2a); Yandex's tester was not
     # seen on one (ROBO-gkwhuxhz).
     list(c("Foobar", "Crawl-delay: 5"), paste0(
-      "Bing's parser ends the group at the directive line between the two, ",
+      "Bing's parser ends the group at a line between the two, ",
       "and Yandex's by line 3 (its reading of line 2 is untested).")),
-    list("Foobar", paste0("Bing's parser ends the group at the directive ",
+    list("Foobar", paste0("Bing's parser ends the group at a ",
                           "line between the two; Yandex's reading of line 2 ",
                           "is untested.")),
     list(character(), "Bing's and Yandex's parsers join them too.")
@@ -380,7 +380,7 @@ test_that("the stacked warning names Yandex as joining only an unbroken run", {
                         "User-agent: GPTBot", "Disallow: /"),
                "ai_training_token_stacked")
   expect_match(d$message, paste0(
-    "Bing's parser ends the group at the directive line between the two, ",
+    "Bing's parser ends the group at a line between the two, ",
     "and Yandex's at line 2."
   ), fixed = TRUE)
   d <- ai_rows(ai_lines("User-agent: *", "Host: example.com",
@@ -400,15 +400,15 @@ test_that("the stacked warning names Yandex as joining only an unbroken run", {
 # (design/robotstxtbing-v2-spec.md section 9.3, rule 2a), or, with no
 # colon, as malformed and untested (ROBO-ndiuemji).
 test_that("a User-agent line Yandex does not read ends or leaves its run", {
-  ends <- paste("Bing's parser ends the group at the directive line between",
+  ends <- paste("Bing's parser ends the group at a line between",
                 "the two, and Yandex's at line 2.")
   shapes <- list(
     list("Useragent: foo", ends),
     list("User agent: foo", ends),
     list("User-agent foo: bar", ends),
     # No colon, and `Useragent` names no Bing field: rule 2a ends the run.
-    list("Useragent foo", paste("Bing's parser ends the group at the",
-                                "directive line between the two; Yandex's",
+    list("Useragent foo", paste("Bing's parser ends the group at a",
+                                "line between the two; Yandex's",
                                 "reading of line 2 is untested.")),
     list("User-agent : foo", "Bing's and Yandex's parsers join them too."),
     list("USER-AGENT:\tfoo", "Bing's and Yandex's parsers join them too.")
@@ -506,7 +506,7 @@ test_that("a named crawler with a directive between it and the token warns", {
       "shares a group with `User-agent: GPTBot` (line 1)"
     ), fixed = TRUE, info = between)
     expect_match(d$message, paste0(
-      "also apply to GPTBot. Bing's parser ends the group at the directive ",
+      "also apply to GPTBot. Bing's parser ends the group at a ",
       "line between the two, and Yandex's at line 2."
     ), fixed = TRUE, info = between)
   }

@@ -395,7 +395,8 @@ only URLs that carry the raw \code{\%}. A value holding a
 the file, gets that message with the placeholder named, whatever the
 hex digits: Google
 and Bing upper-case a name led by an escape, so \code{\%date\%} matches
-\code{\%DAte\%} there and \code{\%date\%} on Yandex. A name of only
+\code{\%DAte\%} there, and nothing on Yandex, which upper-cases the
+URL's escapes but not the pattern's. A name of only
 two hex digits, as in \code{\%A9\%}, is an escape and no placeholder. A
 \code{\%}, or \code{\%} and one hex digit, at the pattern's end or
 before a \code{*} matches any escape it begins, which may be meant,
@@ -411,7 +412,8 @@ is shown by its hex code. \cr
 A pattern holds a lower-case percent-escape, such as \code{\%3c}.
 Google upper-cases the escape in a pattern but not in the URL, so a URL
 written with it never matches the rule; Bing upper-cases it too, and
-the package's Yandex matcher compares the pattern as written. One per
+the package's Yandex matcher compares the pattern as written but
+upper-cases the URL's escapes, so there the rule matches no URL. One per
 rule line. A line whose group already has the rule in upper case gets
 \code{rule_lowercase_escape_twin} instead. \cr
 \code{rule_lowercase_escape_twin} \tab info \tab
@@ -420,7 +422,8 @@ same rule with the escape in upper case, as Shopify's default writes
 \code{\%2b} beside \code{\%2B}. Google and Bing upper-case the escape,
 so the line repeats that rule and a URL written with the lower-case
 escape matches neither; the package's Yandex matcher compares the
-pattern as written. The message names the twin's line, and the line
+pattern as written but upper-cases the URL's escapes, so there the line
+matches no URL. The message names the twin's line, and the line
 gets no \code{duplicate_rule} row. Not reported for a line holding a
 NUL byte. \cr
 \code{rule_replacement_character} \tab info \tab
@@ -1182,7 +1185,11 @@ rule the package's Bing and Yandex matchers read still misses the URL.
 The message says only what the rule may miss, with its example, and
 suggests no rewrite.
 Groups merge here on the whole User-agent value, folded to ASCII lower
-case, so a twin only Google's cut merge supplies keeps the row, and \code{*}
+case, so a twin only Google's cut merge supplies keeps the row, as a
+matcher that compares the whole value, such as the package's Yandex
+matcher, misses the URL; Bing's merge of a \code{bingbot/1.0} group into
+bingbot's (rule B2) is not modeled, so the row stays even where Bing reads
+the twin. \code{*}
 and named crawlers are kept apart. A group no crawler reads, as under an
 empty \verb{User-agent:} line, gets no row, as a rule before any User-agent
 line gets none. The example path writes each \code{*} as \code{x} and adds \verb{a=1&}

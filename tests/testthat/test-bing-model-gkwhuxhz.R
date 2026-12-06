@@ -44,7 +44,7 @@ test_that("a colon-less line Google reads as no field ends a run on Bing", {
   body <- bm_lines("User-agent: *", "garbage",
                    "User-agent: __usage_ai-training", "Disallow: /")
   expect_match(bm_message(body, stacked), paste(
-    "Bing's parser ends the group at the directive line between the two;",
+    "Bing's parser ends the group at a line between the two;",
     "Yandex's reading of line 2 is untested."
   ), fixed = TRUE)
   expect_identical(bm_bing(body, "OtherBot"), "allow")
@@ -68,7 +68,7 @@ test_that("an empty name is malformed and a spaced one ends a run on Bing", {
   body <- bm_lines("User-agent: *", "Crawl delay: 5",
                    "User-agent: __usage_ai-training", "Disallow: /")
   expect_match(bm_message(body, stacked),
-               "Bing's parser ends the group at the directive line between",
+               "Bing's parser ends the group at a line between",
                fixed = TRUE)
   expect_identical(bm_bing(body, "OtherBot"), "allow")
 })
