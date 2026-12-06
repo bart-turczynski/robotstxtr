@@ -1,3 +1,21 @@
+# The timing tier (ROBO-akiaxfqp): every wall-clock assertion in the suite
+# runs only when ROBOTSTXTR_TIMING is exactly "1". The merge gate runs the
+# suite twice on a laptop that other jobs load, and about fifty timing
+# bounds there lost one now and then, each loss a full gate rerun. A claim
+# about operations ("one call, not one per host") is asserted as a call
+# count instead and stays in the gate; what only a clock can show (a check
+# linear in the file) runs in x-macos on the weekly deep-check schedule and
+# on demand (design/ci.md, "The timing tier"). A test calls
+# skip_timing_tier() before its first timing assertion, after any it can
+# check without a clock; test-timing-tier-akiaxfqp.R holds every test to
+# that, for clock reads in the test or in a function its own file defines.
+# timing_best() skips too, so a guard cannot run outside the tier.
+skip_timing_tier <- function() {
+  if (!identical(Sys.getenv("ROBOTSTXTR_TIMING"), "1")) {
+    testthat::skip("timing tier off (ROBOTSTXTR_TIMING is not 1)")
+  }
+}
+
 # Load-robust timing guards (ROBO-huaptwht), for tests that keep a check
 # linear in the file (ROBO-dbvmxcfw). A guard compares two timings, so both
 # are taken in one loop, interleaved, and each is the best of `runs`: load
@@ -38,6 +56,7 @@
 # at the sizes the guards use.
 
 timing_best <- function(..., runs = 5L) {
+  skip_timing_tier()
   thunks <- list(...)
   stopifnot(length(thunks) > 0L, !is.null(names(thunks)),
             all(nzchar(names(thunks))), runs >= 1L)
@@ -79,4 +98,27 @@ expect_small_share <- function(with, without, share = 3, floor = 0.05,
                              times[["without"]], floor)
   )
   invisible(times)
+}
+
+# rurl_call_counts(run, fns): how many times each named rurl function is
+# called while `run()` runs, named as given: the counting form of a claim
+# about operations (ROBO-akiaxfqp). "One call per document, not one per
+# line" holds when a small input and a large one make the same counts; a
+# regression to a call per line or per host shows on any machine, loaded or
+# not, so these stay in the merge gate.
+rurl_call_counts <- function(run, fns) {
+  counts <- new.env(parent = emptyenv())
+  ns <- asNamespace("rurl")
+  mocks <- lapply(fns, function(fn) {
+    real <- get(fn, envir = ns)
+    assign(fn, 0L, envir = counts)
+    function(...) {
+      assign(fn, get(fn, envir = counts) + 1L, envir = counts)
+      real(...)
+    }
+  })
+  names(mocks) <- fns
+  testthat::local_mocked_bindings(!!!mocks, .package = "rurl")
+  run()
+  vapply(fns, get, integer(1L), envir = counts)
 }

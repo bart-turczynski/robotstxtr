@@ -218,6 +218,7 @@ test_that("the escape is one pass over the bytes", {
   small <- path(25000L)
   large <- path(200000L)
   expect_length(escape_high_bytes_v1(small), length(small) + 4L * 25000L)
+  skip_timing_tier()
   expect_linear_time(
     function() escape_high_bytes_v1(small),
     function() escape_high_bytes_v1(large),

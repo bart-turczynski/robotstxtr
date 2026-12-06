@@ -399,6 +399,7 @@ test_that("the valueless-key check stays linear across many classes", {
   stop <- d$message[d$code == "rule_check_stopped"]
   expect_length(grep("query parameter name and '='", stop, fixed = TRUE), 1L)
   expect_false("rule_query_parameter_valueless" %in% d$code)
+  skip_timing_tier()
   # The check alone: the whole validator also runs other checks on this
   # shape.
   small_groups <- linear_groups(linear_valueless(1000L))

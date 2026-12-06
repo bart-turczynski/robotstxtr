@@ -158,6 +158,7 @@ ds_rules <- function(n) {
 
 test_that("ROBO-rnjfbhvn: the check stays linear (ROBO-dbvmxcfw)", {
   skip_on_cran()
+  skip_timing_tier()
   small <- ds_time(ds_rules(1000L))
   large <- ds_time(ds_rules(4000L))
   expect_lt(large, 8 * max(small, 0.05))
@@ -183,6 +184,7 @@ ds_time_value <- function(value) {
 
 test_that("ROBO-rnjfbhvn: the check is linear in the value's length", {
   skip_on_cran()
+  skip_timing_tier()
   # About 4,000 and 16,000 bytes of `/..a`, inside the 16,663-byte buffer.
   short <- ds_time_value(strrep("/..a", 1000L))
   long <- ds_time_value(strrep("/..a", 4000L))

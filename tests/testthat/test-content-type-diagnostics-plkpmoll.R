@@ -353,9 +353,12 @@ test_that("ROBO-plkpmoll: a long quoted parameter parses in linear time", {
   elapsed <- system.time(parsed <- content_type_parse(value))[["elapsed"]]
   expect_identical(parsed$reason, NA_character_)
   expect_identical(parsed$media_type, "text/plain")
-  expect_lt(elapsed, 1)
   pairs <- paste0("text/plain; charset=\"", strrep("\\a", 32768L), "\"")
-  elapsed <- system.time(parsed <- content_type_parse(pairs))[["elapsed"]]
+  elapsed[[2L]] <- system.time(
+    parsed <- content_type_parse(pairs)
+  )[["elapsed"]]
   expect_identical(parsed$charsets, strrep("a", 32768L))
-  expect_lt(elapsed, 1)
+  skip_timing_tier()
+  expect_lt(elapsed[[1L]], 1)
+  expect_lt(elapsed[[2L]], 1)
 })

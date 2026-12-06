@@ -373,6 +373,7 @@ bua_best <- function(expr_fn) {
 
 test_that("the browser facts stay linear in value length and line count", {
   skip_on_cran()
+  skip_timing_tier()
   long <- function(n) paste0("Mozilla/5.0 (", strrep("x; ", n), "Googlebot)")
   small <- bua_best(function() user_agent_cut_facts(long(8000L)))
   large <- bua_best(function() user_agent_cut_facts(long(32000L)))

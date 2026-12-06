@@ -499,6 +499,7 @@ test_that("rfc3986 stays linear when the output stack grows", {
   })[["elapsed"]]
   expect_identical(deep_out$url, "https://h/x")
   expect_identical(flat_out$url, flat)
+  skip_timing_tier()
   # Quadratic code took about six seconds here; linear code takes well
   # under one.
   expect_lt(elapsed, 2)
@@ -1518,8 +1519,29 @@ test_that("20,000 dot-segment pairs under the default stay fast", {
   )[["elapsed"]]
   expect_identical(r$matcher_url, "https://example.com/a/b")
   expect_identical(r$preprocessing_disagreement, NA)
+  skip_timing_tier()
   # rurl's whatwg serializer took about 53 seconds on this URL.
   expect_lt(elapsed, 10)
+})
+
+# rurl serializes a URL once however many rows repeat it: counted, not
+# timed (ROBO-akiaxfqp), as the values rurl::serialize_url() is handed.
+test_that("rurl serializes a repeated URL once", {
+  url <- paste0("https://example.com", strrep("/s/..", 403L), "/x")
+  handed <- function(n) {
+    seen <- new.env(parent = emptyenv())
+    seen$values <- character()
+    real <- rurl::serialize_url
+    local_mocked_bindings(serialize_url = function(url, ...) {
+      seen$values <- c(seen$values, url)
+      real(url, ...)
+    }, .package = "rurl")
+    robots_evaluate_text_v1(pp_body, rep(url, n), "Googlebot", "google",
+                            "google")
+    seen$values
+  }
+  expect_length(handed(5L), 1L)
+  expect_length(handed(50L), 1L)
 })
 
 test_that("dot-heavy URLs just under the cap stay quick", {
@@ -1533,6 +1555,7 @@ test_that("dot-heavy URLs just under the cap stay quick", {
     )$results
   )[["elapsed"]]
   expect_identical(r$preprocessing_disagreement, rep(FALSE, 5L))
+  skip_timing_tier()
   # rurl sees the URL once, however many rows repeat it.
   expect_lt(elapsed, 3)
 })

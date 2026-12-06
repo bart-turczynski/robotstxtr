@@ -915,6 +915,7 @@ test_that("ROBO-roypaoox: the checks are linear in the rules (ROBO-dbvmxcfw)", {
   groups <- sp_groups(sp_rules(1000L))
   expect_identical(nrow(slash_pair_diagnostics(groups)), 250L)
   expect_identical(nrow(slash_split_diagnostics(groups)), 2L)
+  skip_timing_tier()
   small <- sp_time_check(sp_rules(1000L), 2L)
   large <- sp_time_check(sp_rules(4000L), 2L)
   expect_lt(large, 8 * max(small, 0.05))
@@ -939,6 +940,7 @@ test_that("ROBO-roypaoox: the split is linear beside wildcard rules", {
   skip_on_cran()
   groups <- sp_groups(sp_wild(250L))
   expect_identical(nrow(slash_split_diagnostics(groups)), 1L)
+  skip_timing_tier()
   small <- sp_time_check(sp_wild(250L), 2L)
   large <- sp_time_check(sp_wild(1000L), 2L)
   expect_lt(large, 8 * max(small, 0.05))
@@ -1118,6 +1120,7 @@ test_that("ROBO-roypaoox: a file too large for the checks gets the rows", {
 
 test_that("ROBO-roypaoox: the checks stay linear on costly shapes", {
   skip_on_cran()
+  skip_timing_tier()
   for (shape in c("gram", "locale", "classes")) {
     n <- if (shape == "classes") 250L else 500L
     small <- sp_time_check(sp_shape(shape, n), 1L)
@@ -1139,6 +1142,7 @@ test_that("ROBO-roypaoox: the checks are linear in the value's length", {
   d <- sp_diag(sp_value(10L))
   expect_identical(d$code, c(sp_pair, sp_split))
   expect_identical(d$line, c(5L, 1L))
+  skip_timing_tier()
   short <- sp_time_check(sp_value(1000L), 20L)
   long <- sp_time_check(sp_value(4000L), 20L)
   expect_lt(long, 8 * max(short, 0.05))

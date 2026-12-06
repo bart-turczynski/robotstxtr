@@ -504,6 +504,7 @@ for (shape in names(dc_shapes)) {
       rows <- x$check(dc_groups(x$body(20L)))
       expect_true(x$code %in% vapply(rows, `[[`, "", "code"))
     }
+    skip_timing_tier()
     # Eight times the crawlers: linear is about eight times the time,
     # quadratic sixty-four. 14x and a 0.05 s floor leave room for load.
     # Best of five on each side; the large side stops at its first run

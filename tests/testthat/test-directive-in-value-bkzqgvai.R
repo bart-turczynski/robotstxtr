@@ -538,6 +538,7 @@ dv_time_messages <- function(rules, hidden = 2000L) {
 
 test_that("the row stays linear (ROBO-dbvmxcfw)", {
   skip_on_cran()
+  skip_timing_tier()
   # Stacked hidden User-agent lines, all one group on Google.
   stacked <- function(key) {
     paste0(paste0("User-agent: a", 1:6000, " ", key, ": /x\n",
@@ -821,6 +822,7 @@ dv_time_padded <- function(pad) {
 
 test_that("a row's cost does not grow with the body (ROBO-dbvmxcfw)", {
   skip_on_cran()
+  skip_timing_tier()
   expect_lt(dv_time_padded(200000L), 2.5 * max(dv_time_padded(1L), 0.05))
 })
 

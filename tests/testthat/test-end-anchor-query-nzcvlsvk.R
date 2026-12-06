@@ -702,6 +702,7 @@ test_that("ROBO-nzcvlsvk: the check stays linear on costly shapes", {
       ea_shape(shape, 100L)
     ))), 1L, label = shape)
   }
+  skip_timing_tier()
   for (shape in names(ea_sizes)) {
     n <- ea_sizes[[shape]]
     small <- ea_time_check(ea_shape(shape, n), 2L)
@@ -724,6 +725,7 @@ test_that("ROBO-nzcvlsvk: the check is linear in the value's length", {
   skip_on_cran()
   expect_identical(nrow(end_anchor_diagnostics(ea_groups(ea_value(10L)))),
                    1L)
+  skip_timing_tier()
   short <- ea_time_check(ea_value(1000L), 20L)
   long <- ea_time_check(ea_value(4000L), 20L)
   expect_lt(long, 8 * max(short, 0.05))
@@ -1665,6 +1667,7 @@ ea_wide <- function(n) {
 test_that("ROBO-yhkaugan: reading the Allows is linear in crawlers + rules", {
   skip_on_cran()
   expect_identical(nrow(end_anchor_diagnostics(ea_groups(ea_wide(20L)))), 1L)
+  skip_timing_tier()
   small <- ea_time_check(ea_wide(150L))
   large <- ea_time_check(ea_wide(600L))
   expect_lt(large, 8 * max(small, 0.05))

@@ -693,6 +693,7 @@ test_that("a group of thousands of agents is checked in one pass", {
   expect_identical(
     ai_new_codes(d), c("ai_training_token_stacked", "ai_training_preference")
   )
+  skip_timing_tier()
   expect_lt(elapsed, 30)
 })
 
@@ -710,6 +711,7 @@ test_that("the stacked check is linear: 4000 crawlers and 4000 tokens", {
   expect_identical(stacked$line, 4002:8001)
   expect_match(stacked$message[[1L]], "`User-agent: Bot-",
                fixed = TRUE)
+  skip_timing_tier()
   expect_lt(elapsed, 30)
 })
 

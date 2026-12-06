@@ -380,6 +380,10 @@ test_that("the WordPress default robots.txt evaluates in well under a second", {
                  "Sitemap: https://example.com/wp-sitemap.xml\n")
   urls <- c("https://example.com/wp-admin/admin-ajax.php",
             "https://example.com/wp-admin/x?a=1")
+  results <- robots_evaluate_text_v1(body, urls, "FooBot",
+                                     reader = "rfc9309")$results
+  expect_identical(nrow(results), length(urls))
+  skip_timing_tier()
   times <- timing_best(eval = function() {
     robots_evaluate_text_v1(body, urls, "FooBot", reader = "rfc9309")
   }, runs = 3L)

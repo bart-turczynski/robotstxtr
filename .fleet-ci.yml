@@ -103,6 +103,8 @@ allowed_skips:
     why: NR-VENDOR reads src/vendor/robotstxtyandex, absent from an installed check; the cheap gate dev/verify-yandex-vendor.R checks that tree against its manifest
   - reason: corpus harness dev/ not present (built package)
     why: test-corpus-harness-qbxsydcf.R sources dev/corpus/, which .Rbuildignore keeps out of the tarball; it runs from the source tree (ROBO-qbxsydcf)
+  - reason: timing tier off (ROBOTSTXTR_TIMING is not 1)
+    why: every wall-clock assertion is opt-in (ROBO-akiaxfqp), since a loaded laptop failed a timing bound now and then and each loss cost a full gate rerun; claims about operations are call counts and still run here; x-macos runs the timing tier weekly (design/ci.md, "The timing tier")
   - reason: no 8-bit native locale installed
     why: the fleet image has no ISO-8859 locale; test-text-encoding-tipzbglv.R checks the native-encoding predicate on stand-ins everywhere and runs the entry points in a real 8-bit locale where one exists (ROBO-tipzbglv)
 

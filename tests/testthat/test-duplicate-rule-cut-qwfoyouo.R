@@ -479,6 +479,7 @@ dc_shapes <- list(
 for (shape in names(dc_shapes)) {
   test_that(paste("cut-only rows cost time linear in the file:", shape), {
     skip_on_cran()
+    skip_timing_tier()
     # Eight times the file, timed interleaved, best of five: linear is about
     # 8x the time and quadratic 64x; the bound is 8^1.3, about 14.9x.
     x <- dc_shapes[[shape]]
