@@ -498,9 +498,9 @@ every `rfc9309` row too; since then a valid `rfc9309`-backend row is
 | --- | --- | --- | --- |
 | google (google ruleset) | a `crawler_tokens` row | the row's mode | `documented` |
 | google | any other token, or another ruleset | `exact_else_wildcard` | `documented` |
-| bing | `bingbot` / `adidxbot` | `exact_else_wildcard` / `exact_only` | `tester_observed` |
-| yandex | `Yandex` / `YandexAdditionalBot` | `exact_else_wildcard` / `exact_only` | `tester_observed` |
-| bing, yandex | any other token | `exact_else_wildcard` (the cores' generic mode, refused by the core until ROBO-jtsmzesl) | `project_behavior` |
+| bing | `bingbot` / `adidxbot` | `exact_or_suffix_else_wildcard` / `exact_only` | `tester_observed` |
+| yandex | `YandexBot` and its alias `Yandex` / `YandexAdditionalBot` | `prefix_else_wildcard` / `exact_only` | `tester_observed` |
+| bing, yandex | any other token | `exact_else_wildcard` (the cores' generic mode, which the vendored backends still refuse) | `project_behavior` |
 | chatgpt | `ChatGPT-User` | `exact_only` on `OAI-SearchBot` (a redirect) | `observed`, or `inferred` by its deciding case (below) |
 | claude | `Claude-User` / `ClaudeBot` | `exact_else_wildcard` | `observed`, or `inferred` by its deciding case (below) / `assumed` |
 | chatgpt, claude | any other token | `exact_else_wildcard` | `application_choice` |
@@ -1305,26 +1305,35 @@ Each such backend's `matcher_capability` entry carries three additional fields:
 - `supported_profiles` — a data frame with columns `profile_id`,
   `accepted_token`, `group_label`, `group_selection`, `profile_revision`.
 
-`group_selection` is normative and takes one of two values:
+`group_selection` is normative. Schema revision `2026-12-06.1` (ROBO-jtsmzesl,
+at robotstxtbing 0.2.0 and robotstxtyandex 0.3.0) adds two values to the two it
+had:
 
 | value | meaning |
 |---|---|
 | `exact_else_wildcard` | Merge every group naming this token exactly. Only if no such group exists, merge the `User-agent: *` groups. |
 | `exact_only` | Merge every group naming this token exactly, and never fall back to a wildcard group. A robots.txt containing only `User-agent: *` constrains this profile not at all. |
+| `exact_or_suffix_else_wildcard` | Merge every group whose value is the token, or the token followed by `/`, a space or `*` (`bingbot/2.0`, `bingbot 2.0`, `bingbot*`). Only if no such group exists, merge the `User-agent: *` groups (Bing rule B2, ROBO-mtjcdmjm). |
+| `prefix_else_wildcard` | Merge the groups whose value is the longest ASCII case-insensitive prefix of the robot's full name (`YandexBot/3.0`) at least `Yandex` long, so `Yandex`, `YandexB` and `YandexBot/3` groups select and a longer one wins. Only if no such group exists, merge the `User-agent: *` groups (ROBO-hegmdbon). |
 
 The published sets:
 
-| backend | `accepted_token` | `group_selection` |
-|---|---|---|
-| `yandex` | `Yandex` | `exact_else_wildcard` |
-| `yandex` | `YandexAdditionalBot` | `exact_only` |
-| `bing` | `bingbot` | `exact_else_wildcard` |
-| `bing` | `adidxbot` | `exact_only` |
+| backend | `profile_id` | `accepted_token` | `group_selection` |
+|---|---|---|---|
+| `yandex` | `yandex` | `YandexBot` | `prefix_else_wildcard` |
+| `yandex` | `yandex` | `Yandex` | `prefix_else_wildcard` |
+| `yandex` | `yandex_additional_bot` | `YandexAdditionalBot` | `exact_only` |
+| `bing` | `bingbot` | `bingbot` | `exact_or_suffix_else_wildcard` |
+| `bing` | `adidxbot` | `adidxbot` | `exact_only` |
 
-The two accepted tokens within a backend are therefore **not
-interchangeable**, which is why the contract publishes rows rather than a bare
-token vector. The `exact_only` pattern is vendor-neutral: the Yandex
-"Additional" family and Bing's AdIdxBot both behave this way.
+`YandexBot` is the yandex profile's robot name and `Yandex` its alias: both
+select the same profile and answer alike. Up to schema revision `2026-12-04.1`
+the yandex profile accepted only `Yandex`, read as `exact_else_wildcard`, and
+bingbot was `exact_else_wildcard`. The profiles within a backend are
+**not interchangeable**, which is why the contract publishes rows rather than a
+bare token vector. The `exact_only` pattern is vendor-neutral: the Yandex
+"Additional" family and Bing's AdIdxBot both behave this way, and
+YandexAdditionalBot keeps exact matching by owner decision (2026-12-06).
 
 A backend whose `token_policy` is `arbitrary_valid` (`google`) or `rfc9309`
 publishes none of the three fields — its accepted set is not closed, so there

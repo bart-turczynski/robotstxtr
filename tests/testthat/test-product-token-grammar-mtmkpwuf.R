@@ -128,10 +128,14 @@ test_that("the bounded backends screen the grammar too (ROBO-bqfdoimn)", {
     r <- pt_text(c("Bingbot/2.0", "123"), ruleset, "bing")
     pt_expect_refused(r, label = paste("bing", ruleset))
   }
-  # An in-grammar unaccepted token keeps the core's refusal until
-  # ROBO-jtsmzesl.
-  r <- pt_text("YandexBot", "yandex", "yandex")
+  # An in-grammar unaccepted token keeps the core's refusal: robotstxtr
+  # binds no generic token mode. `YandexBot` is accepted since
+  # robotstxtyandex 0.3.0 (ROBO-hegmdbon); no group in pt_body names it,
+  # and its `*` group does not block the target.
+  r <- pt_text("YandexImages", "yandex", "yandex")
   expect_identical(r$reason, "unsupported_product_token")
+  r <- pt_text("YandexBot", "yandex", "yandex")
+  expect_identical(r$reason, "default_allow")
   r <- pt_text("msnbot", "bing", "bing")
   expect_identical(r$reason, "unsupported_profile")
 })
@@ -307,7 +311,7 @@ test_that("every backend publishes the grammar (ROBO-bqfdoimn)", {
     expect_identical(cap$rfc9309$product_token_grammar, "rfc9309_identifier")
     expect_identical(cap$yandex$product_token_grammar, "rfc9309_identifier")
     expect_identical(cap$bing$product_token_grammar, "rfc9309_identifier")
-    expect_identical(contract$schema_revision, "2026-12-04.1")
+    expect_identical(contract$schema_revision, "2026-12-06.1")
   }
   expect_identical(product_token_grammar_backends_v1(),
                    c("google", "yandex", "bing", "rfc9309"))

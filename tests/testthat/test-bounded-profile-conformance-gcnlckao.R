@@ -83,12 +83,13 @@ bp_unsupported <- list(
 # rows the google and rfc9309 backends refuse as not RFC 9309 identifiers
 # before any fetch (ROBO-mtmkpwuf).
 # The near misses inside the RFC 9309 identifier grammar reach the core,
-# which refuses them until ROBO-jtsmzesl. Those outside it are refused as
-# input before any core since ROBO-bqfdoimn (design/reader-token-model.md
-# sections 2.1 and 5).
+# which refuses them (robotstxtr binds no generic token mode). Those outside
+# it are refused as input before any core since ROBO-bqfdoimn
+# (design/reader-token-model.md sections 2.1 and 5). `YandexBot` left this
+# list with robotstxtyandex 0.3.0, which accepts it (ROBO-hegmdbon).
 bp_near_misses <- list(
   yandex = c(
-    "YandexBot", "YandexImages", "YandexMobileBot", "YandexAccessibilityBot",
+    "YandexImages", "YandexMobileBot", "YandexAccessibilityBot",
     "YandexComBot", "YandexAdditional"
   ),
   bing = c("msnbot", "BingPreview", "bing", "adidx")
@@ -115,8 +116,10 @@ test_that("BP1 the published profile tables are exactly the frozen sets", {
   expect_identical(
     bp_profiles("yandex")[, c("accepted_token", "group_selection")],
     data.frame(
-      accepted_token = c("Yandex", "YandexAdditionalBot"),
-      group_selection = c("exact_else_wildcard", "exact_only"),
+      accepted_token = c("YandexBot", "Yandex", "YandexAdditionalBot"),
+      group_selection = c(
+        "prefix_else_wildcard", "prefix_else_wildcard", "exact_only"
+      ),
       stringsAsFactors = FALSE
     )
   )
@@ -124,14 +127,18 @@ test_that("BP1 the published profile tables are exactly the frozen sets", {
     bp_profiles("bing")[, c("accepted_token", "group_selection")],
     data.frame(
       accepted_token = c("bingbot", "adidxbot"),
-      group_selection = c("exact_else_wildcard", "exact_only"),
+      group_selection = c("exact_or_suffix_else_wildcard", "exact_only"),
       stringsAsFactors = FALSE
     )
   )
 
-  # A crawler identity must never appear as a published selector. `Yandex` is a
-  # robots.txt group label that no crawler sends; `YandexBot` is the reverse.
-  expect_false("YandexBot" %in% bp_profiles("yandex")$accepted_token)
+  # `YandexBot` is the main indexing robot's canonical name and `Yandex` its
+  # alias: both name one profile (ROBO-hegmdbon). A robot no profile models
+  # never appears as a published selector.
+  expect_identical(
+    bp_profiles("yandex")$profile_id[1:2], c("yandex", "yandex")
+  )
+  expect_false("YandexImages" %in% bp_profiles("yandex")$accepted_token)
   expect_false("msnbot" %in% bp_profiles("bing")$accepted_token)
 })
 
@@ -182,7 +189,10 @@ test_that("BP3 each published selector is selected by its own exact group", {
 test_that("BP4 a sibling profile's group never selects another profile", {
   for (backend in bp_backends) {
     skip_if_not(bp_available(backend), sprintf("%s unavailable", backend))
-    tokens <- bp_profiles(backend)$accepted_token
+    # One selector per profile: an alias (`Yandex` for `YandexBot`) names the
+    # same profile, so it is not a sibling.
+    profiles <- bp_profiles(backend)
+    tokens <- profiles$accepted_token[!duplicated(profiles$profile_id)]
     expect_length(tokens, 2L)
 
     # Each token addressed by the OTHER token's group only. With no group of its
@@ -212,7 +222,8 @@ test_that("BP5 wildcard fallback follows the published group_selection", {
       res <- bp_eval_matched(backend, wildcard_body, token)
 
       expect_identical(res$matcher_status, "evaluated", info = token)
-      if (identical(mode, "exact_else_wildcard")) {
+      if (mode %in% c("exact_else_wildcard", "exact_or_suffix_else_wildcard",
+                      "prefix_else_wildcard")) {
         # No group names it, so the wildcard group applies.
         expect_identical(res$url_decision, "disallow", info = token)
         expect_identical(res$reason, "rule_disallow", info = token)
@@ -344,7 +355,7 @@ test_that("BP9 the two backends do not share a rejection vocabulary", {
   # Guards against a well-meaning future normalization of the two shapes. If
   # they are ever deliberately unified, this test is the place that records the
   # decision -- it must not be deleted silently.
-  y <- bp_eval("yandex", "User-agent: *\nDisallow: /private", "YandexBot")
+  y <- bp_eval("yandex", "User-agent: *\nDisallow: /private", "YandexImages")
   b <- bp_eval("bing", "User-agent: *\nDisallow: /private", "msnbot")
 
   expect_false(identical(y$matcher_status, b$matcher_status))
@@ -385,6 +396,6 @@ test_that("BP11 a published selector is not accepted by the other backend", {
   )
   crossed <- bp_eval("bing", body, bp_profiles("yandex")$accepted_token)
   expect_identical(
-    crossed$matcher_status, rep("unsupported_profile", 2L)
+    crossed$matcher_status, rep("unsupported_profile", 3L)
   )
 })

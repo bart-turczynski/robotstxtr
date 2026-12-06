@@ -101,34 +101,33 @@ the adapter: the package-owned extractor (v1 §9) already removes the fragment.
 Parse diagnostics stay out of access semantics (v1 §8), so item 5 is not
 surfaced.
 
-## 5. Host behavior left for later slices
+## 5. Host behavior brought up to the pin
 
-The re-vendor changes no R adapter code. These host surfaces still describe
-0.2.0 behavior and belong to the correction outcomes under ROBO-xwzztzqh:
+The re-vendor changes no R adapter code. The host surfaces that described
+0.2.0 behavior were brought up to this pin in the second phase of
+ROBO-jtsmzesl (2026-12-06):
 
-- the accepted product tokens (`Yandex`, `YandexAdditionalBot`) and the
-  published `group_selection` metadata (`exact_else_wildcard`): `YandexBot` as
-  the default and alias is ROBO-hegmdbon, and the prefix rule of item 9 is not
-  yet described;
+- the accepted product tokens and the published `group_selection` metadata:
+  `YandexBot` and its alias `Yandex` on profile `yandex` in
+  `prefix_else_wildcard` (item 9, ROBO-hegmdbon), and `YandexAdditionalBot`
+  in `exact_only`, at schema revision `2026-12-06.1`;
 - the compact Yandex corpus (`inst/yandex-corpus`,
-  `dev/gen-yandex-corpus.R`), still projected at `fdd60a7`/`yandex-0.1.0`;
+  `dev/gen-yandex-corpus.R`), projected at `c6c942c`/`yandex-0.2.0`;
 - the validator's Yandex line model for stacked groups (Y5, Y8); and
 - `design/engine-disagreements.md` verdicts and `design/engine-profiles.md`
   tags for the classes these behaviors decide.
 
-## 6. Open points
+## 6. Recorded decisions
 
 - **Target normalization against the URL-step decision.** On 2026-12-02 the
   owner decided (ROBO-polznjqh, ROBO-spssfbdo, ROBO-wutugtnc) that target
   escaping belongs in a robotstxtr URL-step layer, not in a backend. Items 3
-  and 4 put it inside the library. This contract adopts the payload as
-  shipped, as the pin approval requires; reconciling the two, by moving the
-  steps out of the library in a later release or by recording the library
-  as the owner of these two steps, is an owner decision before ROBO-polznjqh
-  and ROBO-spssfbdo close.
-- **YandexAdditionalBot.** The release notes leave its selection open. The
-  adapter keeps accepting it as a token; what group it selects is the
-  library's answer, not the adapter's.
+  and 4 put it inside the library. Owner decision 2026-12-06: accept
+  library-side target normalization (Y4/Y7) for now; moving it into the
+  yandex reader's URL steps is ROBO-oxllshcb.
+- **YandexAdditionalBot.** The release notes leave its selection open. Owner
+  decision 2026-12-06: it keeps exact matching, selected by neither the
+  YandexBot prefix rule nor `*`; the adapter keeps accepting it as a token.
 
 ## 7. Gates
 

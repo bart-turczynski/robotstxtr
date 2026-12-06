@@ -10,6 +10,16 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-12-06.1: the bounded backends' `group_selection` set gains
+# `exact_or_suffix_else_wildcard` (bingbot: Bing's B2 boundary,
+# robotstxtbing 0.2.0, ROBO-mtjcdmjm) and `prefix_else_wildcard`
+# (YandexBot: the longest prefix of `YandexBot/3.0`, robotstxtyandex 0.3.0,
+# ROBO-hegmdbon). The yandex `supported_profiles` gain `YandexBot`, the
+# canonical name, with `Yandex` its alias on the same profile;
+# `YandexAdditionalBot` stays `exact_only`. The yandex and bing matcher
+# revisions moved with the re-vendor (ROBO-jtsmzesl); no policy revision
+# moved. Both facades share the results schema, so both moved.
+#
 # 2026-12-04.1: the `rfc9309` backend has a matcher (ROBO-tcgppljp,
 # design/rfc9309-matcher.md): every row on it that reaches matching is
 # `evaluated`, `allow` or `disallow`, where it was
@@ -138,7 +148,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-04.1"
+  "2026-12-06.1"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -153,7 +163,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-04.1"
+  "2026-12-06.1"
 }
 
 engine_rulesets_v1 <- function() {
@@ -235,20 +245,37 @@ engine_matcher_availability_v1 <- function() {
 #
 #   exact_else_wildcard  Merge every group naming this token exactly; only if
 #                        no such group exists, merge the `User-agent: *`
-#                        groups. (`Yandex`, `bingbot`)
+#                        groups. (No bounded profile since robotstxtbing 0.2.0
+#                        and robotstxtyandex 0.3.0; kept for every other row.)
 #   exact_only           Merge every group naming this token exactly, and never
 #                        fall back to a wildcard group. A robots.txt with only
 #                        `User-agent: *` therefore constrains this profile not
 #                        at all. (`YandexAdditionalBot`, `adidxbot`)
+#   exact_or_suffix_else_wildcard
+#                        As `exact_else_wildcard`, but a group also names the
+#                        profile when its value is the token followed by `/`,
+#                        a space or `*` and anything after it (`bingbot/2.0`,
+#                        `bingbot 2.0`, `bingbot*`: Bing's B2 boundary,
+#                        robotstxtbing 0.2.0). (`bingbot`)
+#   prefix_else_wildcard Merge the groups whose value is the longest ASCII
+#                        case-insensitive prefix of the robot's identity
+#                        (`YandexBot/3.0`), at least `Yandex` long; only if
+#                        none exists, merge the `User-agent: *` groups
+#                        (robotstxtyandex 0.3.0, YDX-uawkbqtk). (`YandexBot`
+#                        and its alias `Yandex`)
 #
-# The pattern is vendor-neutral rather than a Yandex quirk: the Yandex
-# "Additional" family and Bing's AdIdxBot both behave this way, in the vendored
-# cores (robotstxtyandex crawler_selector.cc, robotstxtbing selection.h) as in
-# vendor documentation.
+# The `exact_only` pattern is vendor-neutral rather than a Yandex quirk: the
+# Yandex "Additional" family and Bing's AdIdxBot both behave this way, in the
+# vendored cores (robotstxtyandex crawler_selector.cc, robotstxtbing
+# selection.h) as in vendor documentation. `YandexAdditionalBot` keeps exact
+# matching: the `YandexBot` prefix rule does not select it.
 #
-# `accepted_token` is the canonical spelling. Comparison is ASCII
-# case-insensitive and exact -- no trimming, prefix or suffix matching, and no
-# aliases -- as published by `product_token_comparison`.
+# `accepted_token` is a spelling the backend accepts. The caller's token is
+# compared with it ASCII case-insensitively and whole -- no trimming, prefix
+# or suffix matching -- as published by `product_token_comparison`; the
+# prefix and suffix rules above apply to the robots.txt `User-agent` values,
+# not to the caller's token. `profile_id` names the profile a token selects,
+# so an alias (`Yandex`) shares its canonical token's (`YandexBot`).
 supported_profiles_row_v1 <- function(profile_id, accepted_token,
                                       group_selection, profile_revision) {
   data.frame(
@@ -263,20 +290,28 @@ supported_profiles_row_v1 <- function(profile_id, accepted_token,
 
 # The published selection modes. Any row outside this set is a build error.
 supported_profile_selection_modes_v1 <- function() {
-  c("exact_else_wildcard", "exact_only")
+  c(
+    "exact_else_wildcard", "exact_only", "exact_or_suffix_else_wildcard",
+    "prefix_else_wildcard"
+  )
 }
 
-# Yandex accepts exactly the umbrella group label and the Additional crawler.
-# Both come from the single vendored profile library, so both rows carry that
-# library's profile id as their revision -- read from the frozen identity, never
-# restated as a literal here.
+# Yandex accepts its main indexing robot, `YandexBot` (the canonical name and
+# the first row, the default a consumer should pass), with the
+# group label `Yandex` as its alias, and the Additional crawler (robotstxtyandex
+# 0.3.0 crawler_selector.cc ParseCrawlerProfile; ROBO-hegmdbon). All rows come
+# from the single vendored profile library, so they carry that library's
+# profile id as their revision -- read from the frozen identity, never restated
+# as a literal here.
 yandex_supported_profiles_v1 <- function() {
   revision <- yandex_matcher_identity_v1()$profile_id
   supported_profiles_row_v1(
-    profile_id = c("yandex", "yandex_additional_bot"),
-    accepted_token = c("Yandex", "YandexAdditionalBot"),
-    group_selection = c("exact_else_wildcard", "exact_only"),
-    profile_revision = c(revision, revision)
+    profile_id = c("yandex", "yandex", "yandex_additional_bot"),
+    accepted_token = c("YandexBot", "Yandex", "YandexAdditionalBot"),
+    group_selection = c(
+      "prefix_else_wildcard", "prefix_else_wildcard", "exact_only"
+    ),
+    profile_revision = c(revision, revision, revision)
   )
 }
 
@@ -287,7 +322,7 @@ bing_supported_profiles_v1 <- function() {
   supported_profiles_row_v1(
     profile_id = c("bingbot", "adidxbot"),
     accepted_token = c("bingbot", "adidxbot"),
-    group_selection = c("exact_else_wildcard", "exact_only"),
+    group_selection = c("exact_or_suffix_else_wildcard", "exact_only"),
     profile_revision = c(
       id$bingbot_profile_revision, id$adidxbot_profile_revision
     )
@@ -643,11 +678,15 @@ engine_reader_group_selection_v1 <- function() {
     row("google", "recorded", google$crawler_token, google$crawler_token,
         google$parent_token, google$group_selection, "documented",
         google$source, "2026-11-09"),
+    # bingbot's B2 suffix spellings (robotstxtbing 0.2.0) and YandexBot's
+    # prefix rule (robotstxtyandex 0.3.0) carry their later observations.
     row("bing", "recorded", bing$accepted_token, bing$accepted_token, na,
-        bing$group_selection, "tester_observed", src[["S4"]], "2026-07-23"),
+        bing$group_selection, "tester_observed", src[["S4"]],
+        c("2026-07-23 and 2026-11-16 to 2026-11-26", "2026-07-23")),
     row("yandex", "recorded", yandex$accepted_token, yandex$accepted_token,
         na, yandex$group_selection, "tester_observed", src[["S5"]],
-        "2026-07-17"),
+        c("2026-11-30 and 2026-12-04", "2026-11-30 and 2026-12-04",
+          "2026-07-17")),
     row("chatgpt", "recorded", "ChatGPT-User", "OAI-SearchBot", na,
         "exact_only", "observed", src[["S7"]],
         "2026-11-13 to 2026-11-16 and 2026-12-02"),
@@ -1936,8 +1975,8 @@ engine_policy_table_v1 <- function() {
 #' contract$matcher_capability$yandex$token_policy
 #'
 #' # Which selectors a bounded backend accepts, and how each one selects a
-#' # group. `Yandex` falls back to `User-agent: *`; `YandexAdditionalBot`
-#' # never does, so the two are not interchangeable.
+#' # group. `YandexBot` (alias `Yandex`) falls back to `User-agent: *`;
+#' # `YandexAdditionalBot` never does, so the two are not interchangeable.
 #' contract$matcher_capability$yandex$supported_profiles
 #'
 #' # The Google crawler tokens the google ruleset follows: a parent token's
@@ -3511,14 +3550,20 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `rfc9309` backend. The Google backend additionally accepts any valid Google
 #' robots product token and returns Google parsing/matching semantics for it.
 #' The Yandex and Bing backends decide only their recorded vendor profiles
-#' (`Yandex` and `YandexAdditionalBot`; `bingbot` and `adidxbot`): any other
-#' token passing the grammar below is, on a `use_rules` cell, a labeled
-#' refusal row (the core's refusal, with `group_selection =
-#' "exact_else_wildcard"`, provenance `project_behavior` and a
-#' `group_note`) until their generic token mode arrives with the next
-#' update of the vendored cores. A cell that allows all still decides such
-#' a row without the matcher, as before. This boundary is published
-#' as `robots_engine_contract_v1()$matcher_capability`.
+#' (`YandexBot`, with its alias `Yandex`, and `YandexAdditionalBot`;
+#' `bingbot` and `adidxbot`): any other token passing the grammar below is,
+#' on a `use_rules` cell, a labeled refusal row (the core's refusal, with
+#' `group_selection = "exact_else_wildcard"`, provenance `project_behavior`
+#' and a `group_note`), since robotstxtr does not bind the cores' generic
+#' token mode. A cell that allows all still decides such a row without the
+#' matcher, as before. This boundary is published as
+#' `robots_engine_contract_v1()$matcher_capability`. Since schema revision
+#' `2026-12-06.1` `YandexBot` and `Yandex` select the groups whose value is
+#' the longest ASCII case-insensitive prefix of `YandexBot/3.0`, at least
+#' `Yandex` long (`group_selection = "prefix_else_wildcard"`), and `bingbot`
+#' also the groups naming `bingbot` followed by `/`, a space or `*`
+#' (`"exact_or_suffix_else_wildcard"`); `YandexAdditionalBot` keeps exact
+#' matching.
 #'
 #' Since schema revision `2026-12-04.1` the `rfc9309` backend has a matcher
 #' (`design/rfc9309-matcher.md`). It decides every row that reaches
@@ -3741,8 +3786,11 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' above. Each row reports the group selection it is assigned, also when
 #' its status cell never reaches the matcher, in five columns after
 #' `group_token`: `reader` (`NA` without one); `group_selection`
-#' (`"exact_else_wildcard"`, `"exact_only"` or
-#' `"exact_else_parent_else_wildcard"`); `group_selection_provenance`, one
+#' (`"exact_else_wildcard"`, `"exact_only"`,
+#' `"exact_else_parent_else_wildcard"`, and since schema revision
+#' `2026-12-06.1` `"exact_or_suffix_else_wildcard"` for `bingbot` and
+#' `"prefix_else_wildcard"` for `YandexBot` and `Yandex`);
+#' `group_selection_provenance`, one
 #' of `robots_engine_contract_v1()$readers$group_selection_provenances`
 #' (`documented`, `tester_observed`, `observed`, `assumed`,
 #' `application_choice`, `project_behavior`, and since schema revision

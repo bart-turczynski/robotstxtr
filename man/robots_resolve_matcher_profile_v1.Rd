@@ -25,10 +25,14 @@ unchanged. This holds for a \code{google} or \code{rfc9309} token outside the
 RFC 9309 identifier rule too, although \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}
 and \code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} refuse such a token on those backends.
 
-\code{group_selection} is \code{"exact_else_wildcard"} when the profile falls back to
-\verb{User-agent: *} groups if no group names it, and \code{"exact_only"} when it
-never does. Two accepted selectors on one backend are therefore not
-interchangeable.
+\code{group_selection} says which groups the profile reads:
+\code{"exact_only"}, the groups naming it and never \verb{User-agent: *}
+(\code{YandexAdditionalBot}, \code{adidxbot}); \code{"exact_or_suffix_else_wildcard"},
+the groups naming it whole or followed by \code{/}, a space or \code{*}
+(\code{bingbot/2.0}), else \code{*} (\code{bingbot}); and \code{"prefix_else_wildcard"}, the
+groups whose value is the longest prefix of \code{YandexBot/3.0}, at least
+\code{Yandex} long, else \code{*} (\code{YandexBot} and \code{Yandex}). Two accepted
+selectors on one backend are therefore not always interchangeable.
 }
 \description{
 Checks, at configuration-construction time, that a product token is one the
@@ -50,24 +54,25 @@ ever consulting the profile.
 
 The \code{robots_product_token} is a robots.txt \verb{User-agent:} group selector, not
 an HTTP \code{User-Agent} crawler identity. The distinction is easy to miss
-because RFC 9309 treats them as one namespace, and vendors do not: Yandex's
-\code{"Yandex"} is an umbrella group label that no crawler ever sends, while
-\code{"YandexBot"} — a real crawler — is not an accepted selector at all.
+because RFC 9309 treats them as one namespace, and vendors do not. On the
+\code{yandex} backend \code{"YandexBot"}, Yandex's main indexing robot, is the
+canonical selector, and \code{"Yandex"} its alias; a full identity such as
+\code{"YandexBot/3.0"} is not a selector.
 }
 \examples{
-# The umbrella group label and the Additional crawler are both accepted, but
-# they select groups differently.
+# YandexBot and its alias Yandex select the same profile; the Additional
+# crawler selects groups differently.
 robots_resolve_matcher_profile_v1(
-  "yandex", c("Yandex", "YandexAdditionalBot")
+  "yandex", c("YandexBot", "Yandex", "YandexAdditionalBot")
 )
 
 # Selectors are compared ASCII case-insensitively; the canonical spelling
 # comes back in `accepted_token`.
 robots_resolve_matcher_profile_v1("bing", "BINGBOT")
 
-# A real crawler identity is not a selector. This is the mistake the
+# A robot no profile models is not a selector. This is the mistake the
 # function exists to catch, so it errors rather than returning a row.
-try(robots_resolve_matcher_profile_v1("yandex", "YandexBot"))
+try(robots_resolve_matcher_profile_v1("yandex", "YandexImages"))
 
 # An unbounded backend has no closed set to resolve against.
 robots_resolve_matcher_profile_v1("google", "Googlebot")

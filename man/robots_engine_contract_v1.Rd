@@ -82,8 +82,8 @@ contract$matcher_availability
 contract$matcher_capability$yandex$token_policy
 
 # Which selectors a bounded backend accepts, and how each one selects a
-# group. `Yandex` falls back to `User-agent: *`; `YandexAdditionalBot`
-# never does, so the two are not interchangeable.
+# group. `YandexBot` (alias `Yandex`) falls back to `User-agent: *`;
+# `YandexAdditionalBot` never does, so the two are not interchangeable.
 contract$matcher_capability$yandex$supported_profiles
 
 # The Google crawler tokens the google ruleset follows: a parent token's

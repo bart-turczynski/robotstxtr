@@ -72,9 +72,10 @@ resolve_profile_looks_like_crawler <- function(token, accepted) {
 #'
 #' The `robots_product_token` is a robots.txt `User-agent:` group selector, not
 #' an HTTP `User-Agent` crawler identity. The distinction is easy to miss
-#' because RFC 9309 treats them as one namespace, and vendors do not: Yandex's
-#' `"Yandex"` is an umbrella group label that no crawler ever sends, while
-#' `"YandexBot"` — a real crawler — is not an accepted selector at all.
+#' because RFC 9309 treats them as one namespace, and vendors do not. On the
+#' `yandex` backend `"YandexBot"`, Yandex's main indexing robot, is the
+#' canonical selector, and `"Yandex"` its alias; a full identity such as
+#' `"YandexBot/3.0"` is not a selector.
 #'
 #' @param matcher_backend A character vector of matcher backends, length one or
 #'   `length(robots_product_token)`: `"google"`, `"yandex"`, `"rfc9309"`, or
@@ -92,27 +93,31 @@ resolve_profile_looks_like_crawler <- function(token, accepted) {
 #'   RFC 9309 identifier rule too, although [robots_evaluate_text_v1()]
 #'   and [robots_evaluate_url_v1()] refuse such a token on those backends.
 #'
-#'   `group_selection` is `"exact_else_wildcard"` when the profile falls back to
-#'   `User-agent: *` groups if no group names it, and `"exact_only"` when it
-#'   never does. Two accepted selectors on one backend are therefore not
-#'   interchangeable.
+#'   `group_selection` says which groups the profile reads:
+#'   `"exact_only"`, the groups naming it and never `User-agent: *`
+#'   (`YandexAdditionalBot`, `adidxbot`); `"exact_or_suffix_else_wildcard"`,
+#'   the groups naming it whole or followed by `/`, a space or `*`
+#'   (`bingbot/2.0`), else `*` (`bingbot`); and `"prefix_else_wildcard"`, the
+#'   groups whose value is the longest prefix of `YandexBot/3.0`, at least
+#'   `Yandex` long, else `*` (`YandexBot` and `Yandex`). Two accepted
+#'   selectors on one backend are therefore not always interchangeable.
 #'
 #' @seealso [robots_engine_contract_v1()], whose `matcher_capability` publishes
 #'   the same data as a table.
 #' @examples
-#' # The umbrella group label and the Additional crawler are both accepted, but
-#' # they select groups differently.
+#' # YandexBot and its alias Yandex select the same profile; the Additional
+#' # crawler selects groups differently.
 #' robots_resolve_matcher_profile_v1(
-#'   "yandex", c("Yandex", "YandexAdditionalBot")
+#'   "yandex", c("YandexBot", "Yandex", "YandexAdditionalBot")
 #' )
 #'
 #' # Selectors are compared ASCII case-insensitively; the canonical spelling
 #' # comes back in `accepted_token`.
 #' robots_resolve_matcher_profile_v1("bing", "BINGBOT")
 #'
-#' # A real crawler identity is not a selector. This is the mistake the
+#' # A robot no profile models is not a selector. This is the mistake the
 #' # function exists to catch, so it errors rather than returning a row.
-#' try(robots_resolve_matcher_profile_v1("yandex", "YandexBot"))
+#' try(robots_resolve_matcher_profile_v1("yandex", "YandexImages"))
 #'
 #' # An unbounded backend has no closed set to resolve against.
 #' robots_resolve_matcher_profile_v1("google", "Googlebot")
