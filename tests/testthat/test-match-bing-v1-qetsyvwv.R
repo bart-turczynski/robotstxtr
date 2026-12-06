@@ -307,7 +307,7 @@ test_that("a rule value holding U+00E9 is inert on Bing", {
   )
   expect_identical(out$reason, "default_allow")
   expect_identical(out$matched_rule_value, NA_character_)
-  expect_identical(out$matched_rule_value_raw[[1]], NULL)
+  expect_null(out$matched_rule_value_raw[[1]])
 })
 
 test_that("a matching multibyte UTF-8 rule value survives byte-exactly", {

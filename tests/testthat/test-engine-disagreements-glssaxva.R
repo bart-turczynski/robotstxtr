@@ -84,7 +84,7 @@ test_that("class 1: bing seals the run at Request-rate and Noindex too", {
   }
 })
 
-test_that("class 1: yandex ends a stacked Yandex run at any non-User-agent line", {
+test_that("class 1: yandex ends a Yandex stack at any non-User-agent line", {
   # The Yandex token's own run: google stacks `Other` onto `Yandex`, so line 4
   # applies to Yandex there. robotstxtyandex 0.3.0 (Y5, ROBO-akmpmvht) ends
   # the run at any line that is not `User-agent`, a comment included, so the
@@ -172,7 +172,7 @@ test_that("class 2: a leading BOM hides line 1 from bing only", {
   )
 })
 
-test_that("class 3: a User-agent value with a suffix matches on google and bing", {
+test_that("class 3: a User-agent suffix matches on google and bing", {
   # robotstxtbing 0.2.0 reads `bingbot` followed by `/`, a space or `*` as
   # bingbot (B2, ROBO-mtjcdmjm); yandex still compares the whole value, and
   # none of the three Yandex spellings is a prefix of `YandexBot/3.0`.
@@ -301,7 +301,7 @@ test_that("class 11: yandex never matches a lower-case escape in a rule", {
   )
 })
 
-test_that("class 12: an empty User-agent value keeps the group on every backend", {
+test_that("class 12: an empty User-agent keeps the group on every backend", {
   # robotstxtyandex 0.3.0 skips it inside a stack (Y8, ROBO-xpzkfjbj).
   body <- dg_lines("User-agent: *", "User-agent:", "Disallow: /private")
   expect_identical(

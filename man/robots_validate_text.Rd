@@ -406,9 +406,10 @@ characters first, so there such a rule misses an escape like
 \code{\%7E}. Google and Bing compare the digit's case, so a lower-case
 digit matches only lower-case escapes there, which RFC 3986 section
 2.1 advises against, and none on Yandex. When a NUL cuts the value,
-the message says that Google ends the rule there while the package's Bing and
-Yandex matchers read the NUL as a byte of the rule. One per rule line,
-naming up to ten \code{\%} with the two bytes after each, quoted as
+the message says that Google ends the rule there while the package's
+Bing and Yandex matchers read the NUL as a byte of the rule. One per
+rule line, naming up to ten \code{\%} with the two bytes after each,
+quoted as
 written in the file; a control or non-ASCII byte, or a single quote,
 is shown by its hex code. \cr
 \code{rule_lowercase_escape} \tab warning \tab

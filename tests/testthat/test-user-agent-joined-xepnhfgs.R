@@ -175,7 +175,7 @@ test_that("Host, Clean-param and an unknown field name both engines", {
 # Yandex end at it. Bing reads it as malformed, which its tester was not
 # probed on in that place (design/robotstxtbing-v2-spec.md section 9.3, rule
 # 2a), so the message names no Bing end at it either (ROBO-ndiuemji).
-test_that("a directive with no colon ends the group on Bing, untested on Yandex", {
+test_that("a colon-less directive ends the group on Bing, untested on Yandex", {
   # `Foo` names no Bing field, so rule 2a ends the run there (robotstxtbing
   # 0.2.0); Yandex's tester was not seen on such a line.
   r <- uaj_rows(uaj_lines(

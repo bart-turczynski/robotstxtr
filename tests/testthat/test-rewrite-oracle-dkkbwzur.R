@@ -118,7 +118,7 @@ dup_bom <- paste0("\xef\xbb\xbf", ro_lines("User-agent: Acme-Bot",
                                            "User-agent: acme-bot",
                                            "Disallow: /a"))
 
-test_that("ROBO-dkkbwzur: known gap on bing, a repeat behind a byte-order mark", {
+test_that("ROBO-dkkbwzur: known gap on bing, a repeat behind a BOM", {
   found <- dup_oracle(dup_bom)
   expect_length(found, 1L)
   bad <- found[[1L]]

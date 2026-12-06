@@ -546,7 +546,7 @@ test_that("ROBO-ndiuemji: a line Bing reads as malformed is untested there", {
 # `Foo bar` (design/robotstxtbing-v2-spec.md section 9.3, rule 2a), so line
 # 2 is named as Bing's end; Yandex's reading of it is untested
 # (ROBO-gkwhuxhz).
-test_that("ROBO-ndiuemji: a line Google reads as no field ends the run on Bing", {
+test_that("ROBO-ndiuemji: a line Google reads as no field ends Bing's run", {
   body <- nd_lines("User-agent: A", "garbage", "Foo bar", "User-agent: B",
                    "Disallow: /x")
   expect_match(nd_rows(body, dr_code)$message, paste0(

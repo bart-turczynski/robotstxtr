@@ -1520,7 +1520,8 @@ test_that("a token outside the grammar is refused on every backend", {
 
 test_that("case variants of recorded tokens keep their recorded mode", {
   cases <- list(
-    list("BINGBOT", "bing", "exact_or_suffix_else_wildcard", "tester_observed", NULL),
+    list("BINGBOT", "bing", "exact_or_suffix_else_wildcard", "tester_observed",
+         NULL),
     list("ADIDXBOT", "bing", "exact_only", "tester_observed", NULL),
     list("yandexadditionalbot", "yandex", "exact_only", "tester_observed",
          NULL),
@@ -1882,7 +1883,8 @@ test_that("the resolver keeps aborting on bing and yandex, naming the mode", {
     )
     expect_identical(conditionMessage(err),
                      product_token_error_message_v1(case[[2L]]))
-    expect_false(grepl("generic token mode", conditionMessage(err), fixed = TRUE))
+    expect_false(grepl("generic token mode", conditionMessage(err),
+                       fixed = TRUE))
     expect_false(inherits(err, "robots_invalid_product_token"))
   }
   # The grammar guard runs before the lookup, so an invalid-UTF-8 token

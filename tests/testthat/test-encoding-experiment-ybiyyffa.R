@@ -141,7 +141,7 @@ test_that("the twin body runs the full grid with provenance", {
   # Bing holds the raw rule inert (ROBO-spssfbdo).
   b <- ex_cell(run, 1L, "rfc3986", "bing")
   expect_identical(b$matched_line, NA_integer_)
-  expect_identical(b$matched_rule_value_raw[[1L]], NULL)
+  expect_null(b$matched_rule_value_raw[[1L]])
   esc <- ex_cell(run, 2L, "rfc3986", "yandex")
   expect_identical(esc$matcher_url, "https://example.com/r/caf%C3%A9")
 })

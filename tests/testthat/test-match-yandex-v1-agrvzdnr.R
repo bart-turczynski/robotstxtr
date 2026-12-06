@@ -264,7 +264,7 @@ test_that("a raw multibyte UTF-8 rule value never matches", {
   )
   expect_identical(out$reason, "default_allow")
   expect_identical(out$matched_rule_value, NA_character_)
-  expect_identical(out$matched_rule_value_raw[[1]], NULL)
+  expect_null(out$matched_rule_value_raw[[1]])
 })
 
 test_that("embedded NUL/invalid-UTF-8 bodies are parsed, not truncated", {

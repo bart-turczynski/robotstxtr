@@ -157,7 +157,7 @@ test_that("a non-UTF-8 rule value never matches its own bytes", {
   expect_identical(r$native_evaluation_status, "evaluated")
   expect_identical(r$decision_source, "default_allow")
   expect_identical(r$matched_rule_value, NA_character_)
-  expect_identical(r$matched_rule_value_raw, NULL)
+  expect_null(r$matched_rule_value_raw)
 })
 
 test_that("embedded NUL and invalid UTF-8 bodies are parsed, not truncated", {
