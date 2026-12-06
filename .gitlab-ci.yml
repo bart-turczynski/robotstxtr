@@ -230,6 +230,12 @@ x-floor:
 #   are on the Mac), and x-floor's guard (a Status line, exit 0, no ERROR or
 #   WARNING). The template's LC_ALL is C.UTF-8, so the script sets
 #   en_US.UTF-8, which macOS has; the case-folding legs stay with t2-locale.
+# - The timing tier: ROBOTSTXTR_TIMING=1 turns on the wall-clock tests
+#   (skip_timing_tier(), tests/testthat/helper-timing-guard.R) that every
+#   other job and the local gate skip (ROBO-akiaxfqp). This job is the one
+#   that runs them: its own runner, alone, weekly. A timing failure here is
+#   a finding to read, like any other x-macos result (design/ci.md, "The
+#   timing tier").
 x-macos:
   extends: .schedule-job
   stage: report
@@ -241,6 +247,7 @@ x-macos:
   variables:
     FLEET_JOB_SCHEDULE: "deep-check"
     NOT_CRAN: "true"
+    ROBOTSTXTR_TIMING: "1"
     _R_CHECK_CRAN_INCOMING_: "false"
     _R_CHECK_CRAN_INCOMING_REMOTE_: "false"
   script:

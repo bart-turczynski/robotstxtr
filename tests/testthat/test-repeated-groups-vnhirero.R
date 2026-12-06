@@ -326,6 +326,7 @@ test_that("the same-group wording reads every line it names", {
 })
 
 test_that("the full-block check stays linear in the groups", {
+  skip_timing_tier()
   make <- function(n) {
     names <- vapply(seq_len(n), function(i) {
       paste0("bot", chartr("0123456789", "abcdefghij", i))

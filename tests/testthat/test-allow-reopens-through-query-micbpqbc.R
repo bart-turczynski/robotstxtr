@@ -1133,6 +1133,7 @@ test_that("ROBO-micbpqbc: the check stays linear on costly shapes", {
   }
   found <- allow_reopens_diagnostics(ar_groups(ar_shape("classes", 400L)))
   expect_null(attr(found, "stopped"))
+  skip_timing_tier()
   for (shape in c(shapes, "classes")) {
     ar_ratio_ok(ar_check_fn(ar_shape(shape, 100L)),
                 ar_check_fn(ar_shape(shape, 400L)), shape)
@@ -1468,6 +1469,7 @@ hr_runs <- function(n) {
 
 test_that("ROBO-hrlvneaw: a take costs no more on a list of many groups", {
   skip_on_cran()
+  skip_timing_tier()
   # A take found its entries by summing every run of the list, so the
   # check grew with Allows times groups: 20x at 8x the file, against 9x
   # with the runs' offsets built once per list.

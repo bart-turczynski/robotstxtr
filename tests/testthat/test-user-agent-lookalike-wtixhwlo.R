@@ -500,6 +500,7 @@ la_values <- function(n) {
 
 test_that("the look-alike notes grow linearly with the cut lines", {
   skip_on_cran()
+  skip_timing_tier()
   small <- la_values(1000L)
   large <- la_values(4000L)
   t_small <- la_best(function() user_agent_lookalike_notes(small))
@@ -509,6 +510,7 @@ test_that("the look-alike notes grow linearly with the cut lines", {
 
 test_that("one look-alike value's note grows linearly with its length", {
   skip_on_cran()
+  skip_timing_tier()
   small <- strrep("a\u2011\u0430", 4000L)
   large <- strrep("a\u2011\u0430", 16000L)
   t_small <- la_best(function() lookalike_note(small, "value"))
@@ -518,6 +520,7 @@ test_that("one look-alike value's note grows linearly with its length", {
 
 test_that("the look-alike notes are a small share of the validator", {
   skip_on_cran()
+  skip_timing_tier()
   body <- paste0(paste0("User-agent: ", la_values(2000L), "\nDisallow: /x",
                         collapse = "\n"), "\n")
   runs <- vapply(1:5, function(i) {

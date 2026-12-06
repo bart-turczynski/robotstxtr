@@ -613,6 +613,7 @@ fu_time <- function(written) {
 
 test_that("ROBO-jdnluzbb: the helper is linear in the value's length", {
   skip_on_cran()
+  skip_timing_tier()
   # 4,000 and 16,000 bytes of path, inside the 16,663-byte buffer: dot
   # segments to remove, then non-ASCII bytes to escape.
   short <- fu_time(fu_body("https://e.example", strrep("/a/./b/../", 400L)))

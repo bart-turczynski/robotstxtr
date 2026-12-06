@@ -608,6 +608,7 @@ test_that("the spelling and it/them follow what the sentence names", {
 
 test_that("listed characters keep validation linear in lines", {
   skip_on_cran()
+  skip_timing_tier()
   # `n` groups whose value is cut by a no-break space and whose rule and
   # second User-agent line hide behind a zero-width space. Eight times the
   # groups, timed interleaved, best of five (helper-timing-guard.R,

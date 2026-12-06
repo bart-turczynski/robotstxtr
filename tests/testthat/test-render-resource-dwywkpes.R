@@ -1091,6 +1091,7 @@ test_that("ROBO-dwywkpes: the work stays linear in the file", {
 
 test_that("ROBO-dwywkpes: the validator stays linear on costly shapes", {
   skip_on_cran()
+  skip_timing_tier()
   for (shape in c("wide", "crawlers")) {
     rr_ratio_ok(function() robots_validate_text(rr_shape(shape, 100L)),
                 function() robots_validate_text(rr_shape(shape, 400L)),
@@ -1151,6 +1152,7 @@ test_that("ROBO-dwywkpes: the naming's rows stay linear in the crawlers", {
 
 test_that("ROBO-dwywkpes: the naming's bodies stay linear in the pairs", {
   skip_on_cran()
+  skip_timing_tier()
   # `n / 2` folders' `/dK/*.js`, then `n / 2` repeats of `/*.js` that each
   # block every folder's file by itself: the naming builds one body per
   # pair, each taken from the pairs once, so 4 times the lines take about

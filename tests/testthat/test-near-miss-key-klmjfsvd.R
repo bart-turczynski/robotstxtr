@@ -502,6 +502,7 @@ nm_time_sentences <- function(rules, near = 2000L) {
 
 test_that("the near-miss sentence stays linear (ROBO-dbvmxcfw)", {
   skip_on_cran()
+  skip_timing_tier()
   # Stacked User-agent and near-miss pairs, all one group on Google.
   stacked <- function(key) {
     paste0(paste0("User-agent: a", 1:6000, "\n", key, ": x\n",

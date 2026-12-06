@@ -373,6 +373,7 @@ test_that("a stopped row lists its points in register order", {
 })
 
 test_that("the WordPress default robots.txt evaluates in well under a second", {
+  skip_timing_tier()
   # The review measured 1.5 to 4.5 s a URL before the ceiling and the
   # shared caches; it now takes about 0.05 s through the facade.
   body <- paste0("User-agent: *\nDisallow: /wp-admin/\n",

@@ -185,29 +185,20 @@ test_that("a batch that throws falls back to the per-value checks", {
   expect_identical(d, clean)
 })
 
-# The cost of a Sitemap line next to one the prechecks reject before any URL
-# parse: the same body with relative values. The guard is
-# expect_small_share() (helper-timing-guard.R), best of five, interleaved
-# (ROBO-twgjayea). Absolute values measure about 1.5x the relative body on a
-# quiet machine and up to 2.4x under gate load; the per-value parse this
-# guards against (ROBO-qjynmmzw) measures about 7x, so a 4x bound keeps both
-# margins; a partial regression under 4x gets through. The 0.02 s floor is
-# small next to the relative body (0.1 s here), so that a faster runner still
-# gets about a 4x bound.
-test_that("a thousand Sitemap lines cost about as much as relative ones", {
-  skip_on_cran()
-  mk <- function(v) {
-    paste(c("User-agent: *", "Disallow: /private/", paste0("Sitemap: ", v)),
-          collapse = "\n")
+# A document's Sitemap URLs cost one rurl parse, not one per line
+# (ROBO-qjynmmzw). Counted, not timed (ROBO-akiaxfqp): ten lines and a
+# thousand make the same rurl calls, and none goes to the per-value parse.
+test_that("a thousand Sitemap lines cost one rurl parse", {
+  counts <- function(n) {
+    body <- paste(c("User-agent: *", "Disallow: /private/",
+                    sprintf("Sitemap: https://www.example.com/sitemap/%d.xml",
+                            seq_len(n))),
+                  collapse = "\n")
+    rurl_call_counts(function() robots_validate_text(body),
+                     c("safe_parse_url", "safe_parse_urls"))
   }
-  n <- 1000L
-  valid <- mk(sprintf("https://www.example.com/sitemap/%d.xml", seq_len(n)))
-  relative <- mk(sprintf("/sitemap/%d.xml", seq_len(n)))
-  robots_validate_text(valid)
-  robots_validate_text(relative)
-  expect_small_share(
-    with = function() robots_validate_text(valid),
-    without = function() robots_validate_text(relative),
-    share = 4, floor = 0.02
-  )
+  few <- counts(10L)
+  expect_identical(few[["safe_parse_url"]], 0L)
+  expect_identical(few[["safe_parse_urls"]], 1L)
+  expect_identical(counts(1000L), few)
 })

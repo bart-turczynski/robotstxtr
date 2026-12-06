@@ -555,6 +555,7 @@ test_that("a 10000-observation plan stops observing once the budget is spent", {
     x$observations$observation_status,
     c("response", rep("not_requested", 9999L))
   )
+  skip_timing_tier()
   expect_lt(elapsed, 20)
 })
 

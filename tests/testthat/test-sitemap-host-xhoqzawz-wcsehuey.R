@@ -413,34 +413,24 @@ test_that("ROBO-xhoqzawz: a path's `%` or non-ASCII byte costs no parse", {
   expect_identical(sitemap_folded_hosts(values, hosts), hosts)
 })
 
-# The cost of distinct Sitemap hosts read against a robots.txt URL, next to
-# the same lines the prechecks reject before any URL parse (as the
-# ROBO-qjynmmzw timing test compares). Every host is on the robots.txt URL's
-# site and every path holds a `%`, so neither a row nor a second parse of the
-# value is added. Best of three, interleaved.
+# Distinct Sitemap hosts read against a robots.txt URL cost one site-key
+# call, rurl::get_domain() over the distinct hosts, not one per host.
+# Counted, not timed (ROBO-akiaxfqp): ten hosts and a thousand make the
+# same rurl calls. Every host is on the robots.txt URL's site and every path
+# holds a `%`, so no row is added and no host is folded again.
 test_that("ROBO-xhoqzawz: distinct Sitemap hosts cost one site-key call", {
-  skip_on_cran()
-  n <- 3000L
-  mk <- function(v) {
-    sh_body(sprintf(v, seq_len(n), seq_len(n)))
+  counts <- function(n) {
+    body <- sh_body(sprintf("https://h%d.example.com/s%%20%d.xml",
+                            seq_len(n), seq_len(n)))
+    rurl_call_counts(function() {
+      d <- validate_document_bytes(
+        body, "s", "url", robots_url = sh_robots_url,
+        effective_url = sh_robots_url, fetch_outcome = "success"
+      )$diagnostics
+      expect_false(any(d$code %in% sh_codes))
+    }, c("get_domain", "safe_parse_url", "safe_parse_urls"))
   }
-  hosts <- mk("https://h%d.example.com/s%%20%d.xml")
-  relative <- mk("/h%d/s%%20%d.xml")
-  run <- function(body) {
-    validate_document_bytes(
-      body, "s", "url", robots_url = sh_robots_url,
-      effective_url = sh_robots_url, fetch_outcome = "success"
-    )$diagnostics
-  }
-  expect_false(any(run(hosts)$code %in% sh_codes))
-  run(relative)
-  times <- matrix(NA_real_, 3L, 2L)
-  for (k in 1:3) {
-    times[k, 1L] <- system.time(run(hosts))[["elapsed"]]
-    times[k, 2L] <- system.time(run(relative))[["elapsed"]]
-  }
-  best <- apply(times, 2L, min)
-  expect_lte(best[[1L]], 2 * best[[2L]] + 0.1,
-             label = sprintf("hosts %.3f s against relative %.3f s",
-                             best[[1L]], best[[2L]]))
+  few <- counts(10L)
+  expect_gte(few[["get_domain"]], 1L)
+  expect_identical(counts(1000L), few)
 })

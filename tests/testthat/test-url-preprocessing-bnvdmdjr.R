@@ -499,6 +499,7 @@ test_that("rfc3986 stays linear when the output stack grows", {
   })[["elapsed"]]
   expect_identical(deep_out$url, "https://h/x")
   expect_identical(flat_out$url, flat)
+  skip_timing_tier()
   # Quadratic code took about six seconds here; linear code takes well
   # under one.
   expect_lt(elapsed, 2)
@@ -1518,6 +1519,7 @@ test_that("20,000 dot-segment pairs under the default stay fast", {
   )[["elapsed"]]
   expect_identical(r$matcher_url, "https://example.com/a/b")
   expect_identical(r$preprocessing_disagreement, NA)
+  skip_timing_tier()
   # rurl's whatwg serializer took about 53 seconds on this URL.
   expect_lt(elapsed, 10)
 })
@@ -1533,6 +1535,7 @@ test_that("dot-heavy URLs just under the cap stay quick", {
     )$results
   )[["elapsed"]]
   expect_identical(r$preprocessing_disagreement, rep(FALSE, 5L))
+  skip_timing_tier()
   # rurl sees the URL once, however many rows repeat it.
   expect_lt(elapsed, 3)
 })

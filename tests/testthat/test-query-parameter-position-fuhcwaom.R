@@ -738,6 +738,7 @@ test_that("ROBO-fuhcwaom: the check is linear in the rules (ROBO-dbvmxcfw)", {
     )),
     1000L
   )
+  skip_timing_tier()
   small <- qp_time_check(qp_rules(1000L))
   large <- qp_time_check(qp_rules(4000L))
   expect_lt(large, 8 * max(small, 0.05))
@@ -811,12 +812,17 @@ test_that("ROBO-jblqcvra: the check is linear in the crawler classes", {
   # (ROBO-rmlnkayd).
   shapes <- c("none", "same", "starsame", "other", "own", "ownall", "pairs")
   for (twins in shapes) {
-    small <- qp_parsed_groups(qp_crawlers(small_n, twins))
-    large <- qp_parsed_groups(qp_crawlers(8L * small_n, twins))
     expect_identical(
-      nrow(query_parameter_position_diagnostics(small)),
+      nrow(query_parameter_position_diagnostics(
+        qp_parsed_groups(qp_crawlers(small_n, twins))
+      )),
       if (twins %in% c("none", "own", "ownall", "pairs")) small_n else 0L
     )
+  }
+  skip_timing_tier()
+  for (twins in shapes) {
+    small <- qp_parsed_groups(qp_crawlers(small_n, twins))
+    large <- qp_parsed_groups(qp_crawlers(8L * small_n, twins))
     # 100 calls a run, 20 on the costlier last two, so the small run clears
     # the timing floor.
     calls <- if (twins %in% c("ownall", "pairs")) 20L else 100L
@@ -918,6 +924,7 @@ qp_time_value <- function(value) {
 
 test_that("ROBO-fuhcwaom: the check is linear in the value's length", {
   skip_on_cran()
+  skip_timing_tier()
   short <- qp_time_value(qp_value(1000L))
   long <- qp_time_value(qp_value(4000L))
   expect_lt(long, 8 * max(short, 0.05))

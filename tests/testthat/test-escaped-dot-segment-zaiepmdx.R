@@ -168,6 +168,7 @@ ez_time_value <- function(value) {
 
 test_that("ROBO-zaiepmdx: the scan is linear in the value's length", {
   skip_on_cran()
+  skip_timing_tier()
   # Near misses at every `/`: an escape with a letter after it, so the scan
   # reads the whole value.
   short <- ez_time_value(strrep("/%2Ea", 1000L))
