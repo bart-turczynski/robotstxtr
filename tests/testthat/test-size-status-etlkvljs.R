@@ -58,17 +58,20 @@ ss_body <- function(tail, at, size = 600000L) {
   body[seq_len(size)]
 }
 
-# Three rule lines and where each is split: `keep` is the number of the
+# Four rule lines and where each is split: `keep` is the number of the
 # line's bytes left before the split.
 # - rule: "Disallow: /" is all that is left of a longer rule.
 # - escape: the split falls between "%" and "2F".
 # - utf8: the split falls between the two bytes of "é" (C3 A9).
+# - utf8_comment: the same split, in a comment after the rule `/private`.
 # `probes` are paths and the decision each gets from the google backend when
 # the line is read whole; `raw_probes`, where set, are the paths and
 # decisions the yandex and bing backends give the whole line. The utf8 line
 # is probed there with the raw "é" path, which neither now matches: Bing
 # holds a rule with U+00E9 inert and Yandex never matches a raw non-ASCII
-# rule (ROBO-spssfbdo).
+# rule (ROBO-spssfbdo). So utf8_comment splits the "é" of a comment after an
+# ASCII rule, which every backend matches: on yandex and bing it shows that
+# the line split inside a UTF-8 character is read whole.
 ss_tails <- list(
   rule = list(
     bytes = charToRaw("Disallow: /private-drafts/\n"), keep = 11L,
@@ -86,6 +89,12 @@ ss_tails <- list(
     raw_probes = stats::setNames(
       c("allow", "allow"), c("/caf\u00e9", "/cafe")
     )
+  ),
+  utf8_comment = list(
+    bytes = c(charToRaw("Disallow: /private # caf"), as.raw(c(0xc3, 0xa9)),
+              charToRaw("\n")),
+    keep = 25L,
+    probes = c("/private" = "disallow", "/public" = "allow")
   )
 )
 
