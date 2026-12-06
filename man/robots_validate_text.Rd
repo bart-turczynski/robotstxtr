@@ -968,9 +968,11 @@ every crawler, and \code{ai_training_token_stacked} says so, naming which
 parsers join the lines and the line where Yandex ends the group. A line
 of a kind the Yandex tester was not seen on, such as one with no colon,
 is named as untested on Yandex instead, and one the package's Bing
-matcher reads as malformed (no colon, an empty name, or a name outside
-ASCII, a byte-order mark leading line 1 among them;
-\code{design/robotstxtbing-v2-spec.md} section 9.2) as untested on Bing. A
+matcher reads as malformed (an empty name, a name outside ASCII, or no
+colon after a recognized field name; a byte-order mark leading line 1
+among them; \code{design/robotstxtbing-v2-spec.md} section 9.2) as untested on
+Bing. A line with no colon led by any other word ends the group on Bing
+(rule 2a, robotstxtbing 0.2.0). A
 User-agent line Bing or Yandex does not read as one is said to be so.
 Another
 policy token or crawler a directive line
@@ -998,8 +1000,10 @@ the later line: a warning when a directive (\code{Sitemap}, \code{Crawl-delay},
 since the package's Bing matcher ends the group at any field with a
 colon and an ASCII name but User-agent, Allow and Disallow, a
 \code{User-agent} typo among them (\code{design/engine-disagreements.md} class 1; a
-line it reads as malformed, with no colon, an empty name or a name outside
-ASCII, is named as untested on Bing instead, and a crawler on a line Bing
+line it reads as malformed, an empty name, a name outside ASCII or no
+colon after a recognized field name, is named as untested on Bing instead,
+a line with no colon led by any other word ends the group there (rule
+2a), and a crawler on a line Bing
 or Yandex does not read as User-agent gets nothing there, while one
 whose break is followed by no line it reads as User-agent before the
 rules still gets them); an info when only blank or comment lines do,

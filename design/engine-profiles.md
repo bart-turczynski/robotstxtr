@@ -482,10 +482,12 @@ disagree have this shape, such as `User-agent: *` / `Sitemap: …` / blank /
 unknown field with a colon, and joins across blank and comment lines; the package's Bing matcher
 reads any other ASCII name as such a field, a `User-agent` typo among them, which no Bing probe
 has covered (`design/engine-disagreements.md` class 1;
-`design/robotstxtbing-v2-spec.md` section 9.3, rule 2a); a line it reads as malformed, with no
-colon, an empty name or a name outside ASCII (section 9.2; a byte-order mark leading line 1 among
-them, since Bing never strips one), is untested in that place, and the package's bing backend
-reads through it (ROBO-ndiuemji, ROBO-gkwhuxhz). Yandex Webmaster's
+`design/robotstxtbing-v2-spec.md` section 9.3, rule 2a). Since robotstxtbing 0.2.0 a line with no
+colon whose first word names no field Bing knows ends the run too (rule 2a, from the vendored
+source). A line it reads as malformed, with an empty name, a name outside ASCII or no colon after
+a known field name (section 9.2; a byte-order mark leading line 1 among them, since Bing never
+strips one), is untested in that place, and the package's bing backend reads through it
+(ROBO-ndiuemji, ROBO-gkwhuxhz). Yandex Webmaster's
 robots.txt analysis ends it at a blank, comment or `Crawl-delay` line: question Y5
 (`design/engine-disagreements.md`) allowed `/y5/cd/x`, `/y5/comment/x` and `/y5/blank/x`, observed
 2026-11-13 and recorded in the ROBO-bpywsjwv tester comments, and finalized on two dates since.
@@ -496,7 +498,7 @@ messages name Yandex there; a line with no colon is untested on Yandex, and they
 
 | Code | Severity | When |
 |---|---|---|
-| `user_agent_joined_across_directive` | warning | A `User-agent` line of a group follows a directive (`Sitemap`, `Crawl-delay`, `Host`, `Clean-param`, `Content-Signal`, any unknown field) that sits after the group's previous `User-agent` line. The message names the line the group opened on, the directive lines (three at most), the group's rule lines (a range and count past five), the agents that gain them (five at most), a full block (`Disallow: /` with no non-empty `Allow`), where Bing ends the group (at the first directive with a colon and an ASCII name; one it reads as malformed coming first is named as untested on Bing), and where Yandex does: at the first blank or comment line, or line with a colon that is not `User-agent` to it, between; when a line with no colon comes first, by the next such line if there is one, naming that line's reading on Yandex as untested. For agents not meant to get the rules, the fix ends their group with an empty `Disallow:` (or deletes a lone earlier `User-agent` line that only holds a file-level line); for agents meant to share them, it moves a file-level line (`Sitemap`, `Host`, `Clean-param`) out of the run, so Bing joins too. Moving a line out never helps the first case: it makes the `User-agent` lines adjacent, and every engine then joins them. |
+| `user_agent_joined_across_directive` | warning | A `User-agent` line of a group follows a directive (`Sitemap`, `Crawl-delay`, `Host`, `Clean-param`, `Content-Signal`, any unknown field) that sits after the group's previous `User-agent` line. The message names the line the group opened on, the directive lines (three at most), the group's rule lines (a range and count past five), the agents that gain them (five at most), a full block (`Disallow: /` with no non-empty `Allow`), where Bing ends the group (at the first directive with a colon and an ASCII name, or, since robotstxtbing 0.2.0, a line with no colon led by a word that names no field it knows, rule 2a; one it reads as malformed coming first, such as `Crawl-delay 5` or a name outside ASCII, is named as untested on Bing), and where Yandex does: at the first blank or comment line, or line with a colon that is not `User-agent` to it, between; when a line with no colon comes first, by the next such line if there is one, naming that line's reading on Yandex as untested. For agents not meant to get the rules, the fix ends their group with an empty `Disallow:` (or deletes a lone earlier `User-agent` line that only holds a file-level line); for agents meant to share them, it moves a file-level line (`Sitemap`, `Host`, `Clean-param`) out of the run, so Bing joins too. Moving a line out never helps the first case: it makes the `User-agent` lines adjacent, and every engine then joins them. |
 | `user_agent_joined_across_blank` | info | Only blank or comment lines sit between the two `User-agent` lines. Google and Bing read one group; Yandex ends it at the first such line. The message names only the agents since the group's last directive break, whose warning names the agents before it and says where Bing ends the group, or that its reading there is untested. Not reported when a directive follows later in the run, before the group's first rule: that line's warning names these agents. |
 
 Each code is anchored on the later `User-agent` line, one report per break. Consecutive

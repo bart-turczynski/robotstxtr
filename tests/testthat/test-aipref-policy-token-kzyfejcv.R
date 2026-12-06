@@ -344,13 +344,15 @@ test_that("the stacked warning names Yandex as joining only an unbroken run", {
     list("", splits),
     list(c("", "# c"), splits),
     list("# c", splits),
-    # A line with no colon is malformed to Bing too, which reads through
-    # it, untested in that place (ROBO-gkwhuxhz).
+    # A line with no colon led by a word that names no field ends the run
+    # on Bing since robotstxtbing 0.2.0 (rule 2a); Yandex's tester was not
+    # seen on one (ROBO-gkwhuxhz).
     list(c("Foobar", "Crawl-delay: 5"), paste0(
-      "Bing's and Yandex's parsers end the group by line 3 (their readings ",
-      "of line 2 are untested).")),
-    list("Foobar", paste0("Bing's and Yandex's readings of line 2 are ",
-                          "untested.")),
+      "Bing's parser ends the group at the directive line between the two, ",
+      "and Yandex's by line 3 (its reading of line 2 is untested).")),
+    list("Foobar", paste0("Bing's parser ends the group at the directive ",
+                          "line between the two; Yandex's reading of line 2 ",
+                          "is untested.")),
     list(character(), "Bing's and Yandex's parsers join them too.")
   )
   for (shape in shapes) {
@@ -404,8 +406,10 @@ test_that("a User-agent line Yandex does not read ends or leaves its run", {
     list("Useragent: foo", ends),
     list("User agent: foo", ends),
     list("User-agent foo: bar", ends),
-    list("Useragent foo",
-         "Bing's and Yandex's readings of line 2 are untested."),
+    # No colon, and `Useragent` names no Bing field: rule 2a ends the run.
+    list("Useragent foo", paste("Bing's parser ends the group at the",
+                                "directive line between the two; Yandex's",
+                                "reading of line 2 is untested.")),
     list("User-agent : foo", "Bing's and Yandex's parsers join them too."),
     list("USER-AGENT:\tfoo", "Bing's and Yandex's parsers join them too.")
   )

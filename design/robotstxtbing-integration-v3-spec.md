@@ -86,19 +86,21 @@ The adapter keeps calling `Policy::Parse` and `Policy::Evaluate` (v2 §6) and
 binds none of the additions; the `EvaluationStatus` and `ParseStatus` sets are
 unchanged, so the v2 status mapping holds without change.
 
-## 5. Host behavior left for later slices
+## 5. Host behavior brought up to the pin
 
-The re-vendor changes no R adapter code. These host surfaces still describe
-0.1.0 behavior and belong to the correction outcomes under ROBO-xwzztzqh:
+The re-vendor changed no R adapter code. ROBO-jtsmzesl phase 2 brought the
+host surfaces that described 0.1.0 behavior up to the pin:
 
-- the published `group_selection` metadata for `bingbot`
-  (`exact_else_wildcard`) does not mention the B2 suffix rule;
-- the validator's Bing line model (stacked and joined `User-agent` warnings)
-  still calls a colon-less line untested and does not know rule 2a or B2;
+- the published `group_selection` metadata for `bingbot` is now
+  `exact_or_suffix_else_wildcard` (B2; ROBO-mtjcdmjm);
+- the validator's Bing line model ends a stacked run at a colon-less line led
+  by a word that names no field (rule 2a), and keeps calling one led by a
+  known field name untested; its byte-order-mark message matches bingbot by
+  B2;
 - the Bing compact corpus (`inst/bing-corpus`, `dev/gen-bing-corpus.R`) is
-  still projected at the 0.1.0 accepted set; and
+  projected at the 0.2.0 accepted set; and
 - `design/engine-disagreements.md` verdicts and `design/engine-profiles.md`
-  tags for the classes these behaviors decide.
+  tags record the classes these behaviors decide.
 
 ## 6. Open points
 

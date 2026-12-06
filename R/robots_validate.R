@@ -959,9 +959,11 @@ validation_unsupported <- c(
 #' parsers join the lines and the line where Yandex ends the group. A line
 #' of a kind the Yandex tester was not seen on, such as one with no colon,
 #' is named as untested on Yandex instead, and one the package's Bing
-#' matcher reads as malformed (no colon, an empty name, or a name outside
-#' ASCII, a byte-order mark leading line 1 among them;
-#' `design/robotstxtbing-v2-spec.md` section 9.2) as untested on Bing. A
+#' matcher reads as malformed (an empty name, a name outside ASCII, or no
+#' colon after a recognized field name; a byte-order mark leading line 1
+#' among them; `design/robotstxtbing-v2-spec.md` section 9.2) as untested on
+#' Bing. A line with no colon led by any other word ends the group on Bing
+#' (rule 2a, robotstxtbing 0.2.0). A
 #' User-agent line Bing or Yandex does not read as one is said to be so.
 #' Another
 #' policy token or crawler a directive line
@@ -989,8 +991,10 @@ validation_unsupported <- c(
 #' since the package's Bing matcher ends the group at any field with a
 #' colon and an ASCII name but User-agent, Allow and Disallow, a
 #' `User-agent` typo among them (`design/engine-disagreements.md` class 1; a
-#' line it reads as malformed, with no colon, an empty name or a name outside
-#' ASCII, is named as untested on Bing instead, and a crawler on a line Bing
+#' line it reads as malformed, an empty name, a name outside ASCII or no
+#' colon after a recognized field name, is named as untested on Bing instead,
+#' a line with no colon led by any other word ends the group there (rule
+#' 2a), and a crawler on a line Bing
 #' or Yandex does not read as User-agent gets nothing there, while one
 #' whose break is followed by no line it reads as User-agent before the
 #' rules still gets them); an info when only blank or comment lines do,
@@ -4830,13 +4834,15 @@ ai_training_preference_rows <- function(groups, exact, truncated,
 # - `bing_agent`, `bing_end`, `bing_unread`: a line the package's Bing
 #   matcher reads as User-agent; one it ends a run at (any other field with
 #   a colon and an ASCII name, such as Sitemap, Crawl-delay, a Google
-#   `User-agent` typo or `Crawl delay`; design/robotstxtbing-v2-spec.md
-#   section 9.3, rule 2a); and one it reads as malformed (no colon, an empty
-#   name or a name outside ASCII, a byte-order mark on line 1 among them;
-#   section 9.2), which it reads through, though Bing's own reading of one
-#   in that place is unprobed (rule 2a), so a caller calls it untested
-#   (ROBO-ndiuemji, ROBO-gkwhuxhz). `bing` is bing_line_kinds(); without
-#   it, the kinds are read from `parsed` (bing_parsed_kinds()).
+#   `User-agent` typo or `Crawl delay`, and, since robotstxtbing 0.2.0, a
+#   line with no colon whose first word is no field name it knows;
+#   design/robotstxtbing-v2-spec.md section 9.3, rule 2a); and one it reads
+#   as malformed (an empty name, a name outside ASCII, a byte-order mark on
+#   line 1 among them, or no colon after a known field name; section 9.2),
+#   which it reads through, though Bing's own reading of one in that place
+#   is unprobed, so a caller calls it untested (ROBO-ndiuemji,
+#   ROBO-gkwhuxhz). `bing` is bing_line_kinds(); without it, the kinds are
+#   read from `parsed` (bing_parsed_kinds()).
 # - `yandex_agent`: a line Yandex reads as User-agent (`agents$yandex_agent`,
 #   yandex_user_agent_lines()).
 # - `yandex_end`: a line of a kind Yandex's tester was seen to end a run
@@ -4875,14 +4881,16 @@ stack_break_lines <- function(parsed, last_line, agents, bing = NULL) {
 }
 
 # How the package's Bing matcher reads each line of `raw_lines` (Google's
-# lines; a lone CR, which ends a line for Google only, is a known gap,
-# ROBO-akmpmvht), as its lexer classifies it (directive_lexer.cpp,
+# lines; since robotstxtbing 0.2.0 a lone CR ends a line there too,
+# ROBO-gwmdrbrv), as its lexer classifies it (directive_lexer.cpp,
 # design/robotstxtbing-v2-spec.md section 9.2): "blank" (nothing but spaces
-# and tabs before the first `#`), "malformed" (no colon, an empty name, or
-# a byte outside ASCII in the name; a byte-order mark is never stripped,
-# section 9.1, so one leading line 1 makes it malformed), "agent"
-# (User-agent), "rule" (Allow or Disallow) or "end" (any other name:
-# Sitemap, Crawl-delay or an unknown field, which ends a stacked run).
+# and tabs before the first `#`), "malformed" (an empty name, or a byte
+# outside ASCII in the name; a byte-order mark is never stripped, section
+# 9.1, so one leading line 1 makes it malformed), "agent" (User-agent),
+# "rule" (Allow or Disallow) or "end" (any other name: Sitemap, Crawl-delay
+# or an unknown field, which ends a stacked run; and, since robotstxtbing
+# 0.2.0, a line with no colon, which ends one too: rule 2a,
+# design/robotstxtbing-integration-v3-spec.md section 4).
 bing_line_kinds <- function(raw_lines) {
   ows <- as.raw(c(0x20, 0x09))
   trim <- function(b) {
@@ -4896,8 +4904,22 @@ bing_line_kinds <- function(raw_lines) {
       return("blank")
     }
     colon <- match(as.raw(0x3a), b, nomatch = 0L)
-    name <- trim(b[seq_len(max(colon - 1L, 0L))])
-    if (colon == 0L || length(name) == 0L || any(name >= as.raw(0x80))) {
+    if (colon == 0L) {
+      # Rule 2a: the first token, up to a space or tab, names a recognized
+      # field or the line is read through as malformed; otherwise it ends
+      # a stacked run. A token led by a non-ASCII byte or a BOM ends one.
+      cut <- match(ows, b, nomatch = 0L)
+      cut <- if (any(cut > 0L)) min(cut[cut > 0L]) - 1L else length(b)
+      token <- b[seq_len(cut)]
+      if (all(token < as.raw(0x80) & token != as.raw(0L)) &&
+          rawToChar(ascii_lower_raw_v1(token)) %in%
+            c("user-agent", "allow", "disallow", "sitemap", "crawl-delay")) {
+        return("malformed")
+      }
+      return("end")
+    }
+    name <- trim(b[seq_len(colon - 1L)])
+    if (length(name) == 0L || any(name >= as.raw(0x80))) {
       return("malformed")
     }
     if (any(name == as.raw(0L))) {
@@ -4910,7 +4932,10 @@ bing_line_kinds <- function(raw_lines) {
 
 # bing_line_kinds() read from Google's parsed rows alone, for a caller with
 # no line bytes: a Google `User-agent` typo and a byte-order mark are not
-# seen, so such a line reads as User-agent.
+# seen, so such a line reads as User-agent. Without the bytes, a line with
+# no colon cannot be told from one rule 2a seals at (its first token
+# unrecognized), so it stays malformed, as does a line Google reads as no
+# field.
 bing_parsed_kinds <- function(parsed, last_line) {
   kind <- rep("blank", last_line)
   rows <- !parsed$is_empty & !parsed$is_comment & parsed$line <= last_line
@@ -11177,20 +11202,38 @@ byte_order_mark_message <- function(raw_lines, bing, second,
     }
     key <- ascii_lower_raw_v1(line1$value)
     # The Bing profile line 1 names, matched as the backend matches it (the
-    # whole value, ASCII case folded), and its group selection mode; NA for
-    # `*` and for any crawler Bing's tester does not evaluate.
+    # whole value, ASCII case folded, and for bingbot also the token followed
+    # by `/`, a space or `*`: rule B2, robotstxtbing 0.2.0, ROBO-mtjcdmjm),
+    # and its group selection mode; NA for `*` and for any crawler Bing's
+    # tester does not evaluate.
     profiles <- bing_supported_profiles_v1()
-    hit <- vapply(profiles$accepted_token, function(t) {
-      identical(key, ascii_lower_raw_v1(charToRaw(t)))
+    names_profile <- function(value, k) {
+      v <- ascii_lower_raw_v1(value)
+      t <- ascii_lower_raw_v1(charToRaw(profiles$accepted_token[[k]]))
+      n <- length(t)
+      identical(v, t) ||
+        (profiles$group_selection[[k]] == "exact_or_suffix_else_wildcard" &&
+           length(v) > n && identical(v[seq_len(n)], t) &&
+           v[[n + 1L]] %in% charToRaw("/ *"))
+    }
+    hit <- vapply(seq_len(nrow(profiles)), function(k) {
+      names_profile(line1$value, k)
     }, NA)
     mode <- if (any(hit)) profiles$group_selection[hit][[1L]] else NA
-    elsewhere <- any(vapply(values, function(v) {
-      identical(ascii_lower_raw_v1(v), key)
+    elsewhere <- any(hit) && any(vapply(values, function(v) {
+      names_profile(v, which(hit)[[1L]])
     }, NA))
     star <- any(vapply(values, identical, NA, as.raw(0x2a)))
     alone <- !is.na(mode) && !elsewhere
-    fallback <- identical(mode, "exact_else_wildcard")
-    crawler <- paste0("`", validation_prefix_key_shown(line1$value), "`")
+    fallback <- isTRUE(mode %in% c("exact_else_wildcard",
+                                     "exact_or_suffix_else_wildcard"))
+    # A suffixed value (`bingbot/2.0`) is named by the profile's token.
+    shown <- line1$value
+    if (any(hit)) {
+      token <- charToRaw(profiles$accepted_token[hit][[1L]])
+      if (!identical(key, ascii_lower_raw_v1(token))) shown <- token
+    }
+    crawler <- paste0("`", validation_prefix_key_shown(shown), "`")
     falls <- if (alone && fallback && star) {
       sprintf(", and %s now falls to the `*` group", crawler)
     } else if (alone && !fallback) {

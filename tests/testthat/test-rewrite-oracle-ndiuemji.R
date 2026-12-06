@@ -4,12 +4,12 @@
 # package's google, bing and yandex backends must be the ones the advice
 # states, and no other: `expect_change` names those that may change, and the
 # "changed" attribute must hold the ones that must. Agreement shows
-# consistency with this package's backends only. The yandex backend still
-# keeps a stacked User-agent run across every non-rule line
-# (design/engine-profiles.md), where Yandex's tester ends it at a blank,
-# comment or directive line with a colon (Y5 and the ydx-sgb captures,
-# design/engine-disagreements.md class 1); the yandex leg pins that reading
-# as a known gap (ROBO-akmpmvht). Every body is synthetic.
+# consistency with this package's backends only. Since robotstxtyandex
+# 0.3.0 the yandex backend ends a stacked User-agent run at any line that is
+# not User-agent, as Yandex's tester ends it at a blank, comment or directive
+# line with a colon (Y5 and the ydx-sgb captures,
+# design/engine-disagreements.md class 1; ROBO-akmpmvht), so the yandex leg
+# now reads what the messages say Yandex does. Every body is synthetic.
 
 skip_slow_tier() # ROBO-vtckabwd: helper-slow-tier.R
 
@@ -147,8 +147,8 @@ nd_int <- function(message, pattern) {
 # lines keeps every decision there; giving the earlier crawlers their own
 # rules changes their decisions only. The message's Yandex sentence
 # (Y5: Yandex ends the group at the blank or comment line) says removing the
-# lines hands those crawlers the rules on Yandex; the yandex backend joins
-# across them, so it reads no change: known gap, ROBO-akmpmvht.
+# lines hands those crawlers the rules on Yandex, and the yandex backend
+# reads that change (ROBO-akmpmvht).
 
 bl_code <- "user_agent_joined_across_blank"
 
@@ -194,11 +194,15 @@ test_that("ROBO-ndiuemji: removing the blank lines keeps google and bing", {
     rows <- nd_rows(body, bl_code)
     expect_gt(nrow(rows), 0L, label = name)
     for (msg in rows$message) {
-      found <- rewrite_oracle(body, function(b) bl_share(b, msg))
+      gainers <- nd_covered(body, bl_parts(msg)$names)
+      found <- rewrite_oracle(body, function(b) bl_share(b, msg),
+                              expect_change = nd_only(gainers, "yandex"))
       expect_identical(nrow(found), 0L, label = name)
-      # Known gap (ROBO-akmpmvht): the yandex backend reads no change either,
-      # where Y5 has Yandex hand the earlier crawlers the rules.
-      expect_identical(nrow(nd_changed(found)), 0L, label = name)
+      # Y5: the yandex backend hands the earlier crawlers the rules, as the
+      # message says Yandex does (ROBO-akmpmvht); nothing else changes.
+      expect_setequal(nd_changed_on(found, "yandex"), gainers)
+      expect_identical(unique(nd_changed(found)$engine), "yandex",
+                       label = name)
     }
   }
 })
@@ -215,16 +219,17 @@ test_that("ROBO-ndiuemji: own rules for earlier crawlers change only them", {
       for (engine in c("google", "bing")) {
         expect_setequal(nd_changed_on(found, engine), gainers)
       }
-      # The yandex backend reads the earlier crawlers into Bar's group too,
-      # so it changes as Google does (ROBO-akmpmvht).
+      # The yandex backend ends the earlier crawlers' run at the blank or
+      # comment line, and the new rule joins their own group: they change
+      # there too (ROBO-akmpmvht).
       expect_setequal(nd_changed_on(found, "yandex"), gainers)
     }
   }
 })
 
-# The message says Yandex gives the earlier crawler no rules (Y5); the yandex
-# backend gives it the joined group's rules. Known gap, ROBO-akmpmvht.
-test_that("ROBO-ndiuemji: known gap, the yandex backend joins across a blank", {
+# The message says Yandex gives the earlier crawler no rules (Y5), and so
+# does the yandex backend since robotstxtyandex 0.3.0 (ROBO-akmpmvht).
+test_that("ROBO-ndiuemji: the yandex backend ends the group at a blank", {
   body <- bl_fixtures$blank
   expect_match(nd_rows(body, bl_code)$message,
                paste("Yandex ends a group at every blank or comment line, as",
@@ -233,7 +238,7 @@ test_that("ROBO-ndiuemji: known gap, the yandex backend joins across a blank", {
   url <- "https://example.com/x"
   expect_identical(nd_read(body, "google", "Foo", url), "disallow")
   expect_identical(nd_read(body, "bing", "Foo", url), "disallow")
-  expect_identical(nd_read(body, "yandex", "Foo", url), "disallow")
+  expect_identical(nd_read(body, "yandex", "Foo", url), "allow")
 })
 
 # ---------------------------------------------------------------------------
@@ -248,11 +253,11 @@ test_that("ROBO-ndiuemji: known gap, the yandex backend joins across a blank", {
 #   group too": Google reads no change, and Bing then reads as Google does.
 # The message names a Yandex end at each line with a colon that is no
 # User-agent line to Yandex (Crawl-delay, Sitemap, Host, Clean-param, an
-# unknown field, a Google typo); the yandex backend keeps the run, so on the
-# yandex leg the first branch changes what Yandex's tester would not, and
-# the third changes nothing where the tester would: known gap, ROBO-akmpmvht.
-# A line with no colon is untested on Yandex, and no Yandex leg is pinned
-# for it.
+# unknown field, a Google typo), and since robotstxtyandex 0.3.0 the yandex
+# backend ends the run there too (ROBO-akmpmvht): the first two branches
+# change nothing on the yandex leg, and the third joins Yandex as well when
+# no other line that is not User-agent stays between. A line with no colon
+# is untested on Yandex's tester, and no Yandex leg is pinned for it.
 
 dr_code <- "user_agent_joined_across_directive"
 
@@ -341,15 +346,12 @@ test_that("ROBO-ndiuemji: an empty Disallow ends the group on Google only", {
       gainers <- dr_gainers(body, msg)
       expect_gt(length(gainers), 0L, label = name)
       found <- rewrite_oracle(body, function(b) dr_empty(b, msg),
-                              expect_change = nd_only(gainers,
-                                                      c("google", "yandex")))
+                              expect_change = nd_only(gainers, "google"))
       expect_identical(nrow(found), 0L, label = name)
       expect_setequal(nd_changed_on(found, "google"), gainers)
-      # Known gap (ROBO-akmpmvht): the message has Yandex end the group at
-      # the colon line, so this is no change there; the yandex backend keeps
-      # the run and changes as Google does.
-      expect_setequal(nd_changed_on(found, "yandex"),
-                      dr_yandex_gainers(body, gainers))
+      # The message has Yandex end the group at the colon line, and so does
+      # the yandex backend (ROBO-akmpmvht): no change there.
+      expect_length(nd_changed_on(found, "yandex"), 0L)
     }
   }
 })
@@ -365,13 +367,18 @@ test_that("ROBO-ndiuemji: moving a file-level line out joins Bing to Google", {
       after <- dr_move(body, msg)
       found <- rewrite_oracle(body, after,
                               expect_change = nd_only(dr_gainers(body, msg),
-                                                      "bing"))
+                                                      c("bing", "yandex")))
       expect_identical(nrow(found), 0L, label = name)
       expect_setequal(nd_changed_on(found, "bing"), dr_gainers(body, msg))
-      # Known gap (ROBO-akmpmvht): Yandex's tester ends the run at the line,
-      # so moving it out would change Yandex too; the backend reads one
-      # group already.
-      expect_length(nd_changed_on(found, "yandex"), 0L)
+      # Yandex ends the run at the line too (Y5, ROBO-akmpmvht), so moving it
+      # out joins Yandex as well, unless a blank line or a Crawl-delay stays
+      # between (sitemap_blank, several).
+      yandex <- if (name %in% c("sitemap", "host", "clean_param", "crlf")) {
+        dr_yandex_gainers(body, dr_gainers(body, msg))
+      } else {
+        character()
+      }
+      expect_setequal(nd_changed_on(found, "yandex"), yandex)
       tokens <- unique(c(rw_tokens(body), rw_tokens(after)))
       urls <- unique(c(rw_urls(body), rw_urls(after)))
       expect_identical(nd_read(after, "bing", tokens, urls),
@@ -390,24 +397,22 @@ test_that("ROBO-ndiuemji: deleting a `*` line that holds a Sitemap", {
       deleted <- deleted + 1L
       gainers <- dr_gainers(body, msg)
       found <- rewrite_oracle(body, function(b) dr_delete(b, msg),
-                              expect_change = nd_only(gainers,
-                                                      c("google", "yandex")))
+                              expect_change = nd_only(gainers, "google"))
       expect_identical(nrow(found), 0L, label = name)
       expect_setequal(nd_changed_on(found, "google"), gainers)
-      # Known gap, as for the empty Disallow (ROBO-akmpmvht).
-      expect_setequal(nd_changed_on(found, "yandex"), gainers)
+      # As for the empty Disallow: no change on yandex (ROBO-akmpmvht).
+      expect_length(nd_changed_on(found, "yandex"), 0L)
     }
   }
   expect_gt(deleted, 1L)
 })
 
-# Known gap, a lone CR (ROBO-gwmdrbrv): Google ends line 1 at the CR, so the
-# Crawl-delay is line 2 and the empty Disallow ends Foo's group. The bing
-# and yandex backends end a line at LF only: to them line 1's value runs on
-# past the CR and names no crawler they match, so Foo has no group there
-# before or after, and neither reads a change (the yandex leg changes on
-# the LF form above).
-test_that("ROBO-ndiuemji: known gap, a directive ended by a lone CR", {
+# A lone CR: Google ends line 1 at the CR, so the Crawl-delay is line 2 and
+# the empty Disallow ends Foo's group. Since robotstxtbing 0.2.0 and
+# robotstxtyandex 0.3.0 the bing and yandex backends end a line at the CR
+# too (ROBO-gwmdrbrv), and both end Foo's run at the Crawl-delay, so neither
+# reads a change, as on the LF form above.
+test_that("ROBO-ndiuemji: a directive ended by a lone CR", {
   body <- "User-agent: Foo\rCrawl-delay: 1\nUser-agent: Bar\nDisallow: /x\n"
   msg <- nd_rows(body, dr_code)$message
   expect_length(msg, 1L)
@@ -417,10 +422,12 @@ test_that("ROBO-ndiuemji: known gap, a directive ended by a lone CR", {
   expect_identical(unique(nd_changed(found)$engine), "google")
 })
 
-# A byte-order mark (design/engine-disagreements.md class 2): the bing and
-# yandex backends read no User-agent line behind it on line 1, so `*` names
-# no group for them, before or after the deletion; Google skips the mark.
-# Deleting line 1 keeps the mark at byte 0.
+# A byte-order mark (design/engine-disagreements.md class 2): the bing
+# backend reads no User-agent line behind it on line 1, so `*` names no
+# group there, before or after the deletion; Google skips the mark, and so
+# does the yandex backend since robotstxtyandex 0.3.0 (ROBO-kuxdvvpi), which
+# ends `*`'s run at the Sitemap, so it reads no change either. Deleting line
+# 1 keeps the mark at byte 0.
 test_that("ROBO-ndiuemji: deleting a `*` line behind a byte-order mark", {
   body <- paste0("\xef\xbb\xbf", nd_lines("User-agent: *", sitemap,
                                           "User-agent: Bar", "Disallow: /x"))
@@ -476,12 +483,14 @@ test_that("ROBO-ndiuemji: deleting a named opener is not offered", {
 # Bing's end at a line Bing reads as malformed (ROBO-ndiuemji). Bing's tester
 # ends a stacked run at Crawl-delay, Sitemap and an unknown field
 # (design/robotstxtbing-v2-spec.md section 9.3 rule 2a, stacked-ctl-v1); a
-# line with no colon, or with a name outside ASCII, is malformed to Bing and
-# "not yet probed" there, and the bing backend keeps the run across it. The
-# message named a Bing end at such a line all the same; it now says Bing's
-# reading of the line is untested, and the bing leg pins only the backend's
-# reading.
-dr_malformed <- c("Foo bar", "Crawl-delay 5", "Café: x")
+# line with a name outside ASCII, or with no colon after a field name Bing
+# knows, is malformed to Bing and "not yet probed" there, and the bing
+# backend keeps the run across it. The message named a Bing end at such a
+# line all the same; it now says Bing's reading of the line is untested,
+# and the bing leg pins only the backend's reading. Since robotstxtbing
+# 0.2.0 a colon-less line led by any other word (`Foo bar`) ends the run
+# (rule 2a), and the message names that end.
+dr_malformed <- c("Crawl-delay 5", "Café: x")
 
 test_that("ROBO-ndiuemji: a line Bing reads as malformed is untested there", {
   for (between in dr_malformed) {
@@ -500,12 +509,30 @@ test_that("ROBO-ndiuemji: a line Bing reads as malformed is untested there", {
     expect_identical(unique(found$engine), "bing", label = between)
     expect_identical(unique(found$token), "Foo", label = between)
   }
-  body <- nd_lines("User-agent: A", "Foo bar", sitemap, "User-agent: B",
+  body <- nd_lines("User-agent: A", "Crawl-delay 5", sitemap, "User-agent: B",
                    "Disallow: /x")
   expect_match(nd_rows(body, dr_code)$message, paste0(
     "Bing and Yandex end the group by line 3 (their readings of line 2 are ",
     "untested), so neither gives these rules to A."
   ), fixed = TRUE)
+  # `Foo bar`: Bing ends the group at it (rule 2a), and the bing backend
+  # reads no change from the empty Disallow.
+  body <- nd_lines("User-agent: A", "Foo bar", sitemap, "User-agent: B",
+                   "Disallow: /x")
+  expect_match(nd_rows(body, dr_code)$message, paste0(
+    "Bing ends the group at line 2, and Yandex by line 3 (its reading of ",
+    "line 2 is untested), so neither gives these rules to A."
+  ), fixed = TRUE)
+  body <- nd_lines("User-agent: Foo", "Foo bar", "User-agent: Bar",
+                   "Disallow: /x")
+  msg <- nd_rows(body, dr_code)$message
+  expect_match(msg, "Bing ends the group at line 2, so it does not give",
+               fixed = TRUE)
+  found <- rewrite_oracle(body, function(b) dr_empty(b, msg),
+                          engines = c("google", "bing"),
+                          expect_change = nd_only("Foo", "google"))
+  expect_identical(nrow(found), 0L)
+  expect_length(nd_changed_on(found, "bing"), 0L)
   body <- nd_lines("User-agent: A", "Café: x", sitemap, "User-agent: B",
                    "Disallow: /x")
   expect_match(nd_rows(body, dr_code)$message, paste0(
@@ -515,15 +542,16 @@ test_that("ROBO-ndiuemji: a line Bing reads as malformed is untested there", {
 })
 
 # Two lines between, both with no colon: `garbage` is no directive to
-# Google, but Bing reads it as malformed as it does `Foo bar`, untested in
-# that place (design/robotstxtbing-v2-spec.md section 9.3, rule 2a), so line
-# 2 is named on both (ROBO-gkwhuxhz; the message named line 3 for Bing).
-test_that("ROBO-ndiuemji: a line Google reads as no field, untested on Bing", {
+# Google, and since robotstxtbing 0.2.0 Bing ends the run at it as at
+# `Foo bar` (design/robotstxtbing-v2-spec.md section 9.3, rule 2a), so line
+# 2 is named as Bing's end; Yandex's reading of it is untested
+# (ROBO-gkwhuxhz).
+test_that("ROBO-ndiuemji: a line Google reads as no field ends the run on Bing", {
   body <- nd_lines("User-agent: A", "garbage", "Foo bar", "User-agent: B",
                    "Disallow: /x")
   expect_match(nd_rows(body, dr_code)$message, paste0(
-    "Bing's and Yandex's readings of line 2 are untested, so either may ",
-    "give these rules to A."
+    "Yandex's reading of line 2 is untested; Bing ends the group at line 2, ",
+    "so it does not give these rules to A."
   ), fixed = TRUE)
 })
 
@@ -542,10 +570,10 @@ test_that("ROBO-ndiuemji: a line Google reads as no field, untested on Bing", {
 # Applies each branch the message offers and checks that it changes only
 # what it says. The empty Disallow and the deletion change no crawler but
 # the earlier ones on Google and nothing on Bing (or, where Bing's reading
-# is untested, only what Google changes), and the yandex backend,
-# which keeps the run (known gap, ROBO-akmpmvht), changes no decision Google
-# keeps; the move-out changes no crawler but the earlier ones, on Bing only.
-# Returns the branches applied.
+# is untested, only what Google changes), and the yandex backend, which
+# ends the run at the line (ROBO-akmpmvht), changes no decision Google
+# keeps; the move-out changes no crawler but the earlier ones, on Bing, and
+# on Yandex only as Bing does. Returns the branches applied.
 dr_neutral <- function(body, msg, label = "") {
   gainers <- dr_gainers(body, msg)
   key <- function(ch, engine) {
@@ -575,9 +603,11 @@ dr_neutral <- function(body, msg, label = "") {
   }
   if (length(dr_move_lines(msg)) > 0L) {
     found <- rewrite_oracle(body, dr_move(body, msg),
-                            expect_change = nd_only(gainers, "bing"))
+                            expect_change = nd_only(gainers,
+                                                    c("bing", "yandex")))
     expect_identical(nrow(found), 0L, label = label)
-    expect_length(nd_changed_on(found, "yandex"), 0L)
+    ch <- nd_changed(found)
+    expect_true(all(key(ch, "yandex") %in% key(ch, "bing")), label = label)
     applied <- c(applied, "move")
   }
   applied
@@ -715,8 +745,10 @@ test_that("ROBO-ndiuemji: moving an untested line claims no Bing split", {
 })
 
 # A blank or comment line between as well (review 2 m1): Yandex still ends
-# the group there once the line is moved out, so the advice names only
-# Google and Bing as reading one group.
+# the group there once the line is moved out, so the advice does not name
+# Yandex as reading one group. `Host example.com` has no colon and `Host`
+# is no Bing field, so since robotstxtbing 0.2.0 Bing ends the group at it
+# (rule 2a), and the move joins Bing.
 test_that("ROBO-ndiuemji: a move-out across a blank line names no Yandex", {
   body <- nd_lines("User-agent: *", "", "Host example.com", "User-agent: Bar",
                    "Disallow: /x")
@@ -724,7 +756,7 @@ test_that("ROBO-ndiuemji: a move-out across a blank line names no Yandex", {
   expect_length(msg, 1L)
   expect_no_match(msg, "every parser", fixed = TRUE)
   expect_match(msg, paste("move line 3 out from between the `User-agent`",
-                          "lines, so Google and Bing read one group."),
+                          "lines, so Bing reads one group too."),
                fixed = TRUE)
   expect_true("move" %in% dr_neutral(body, msg))
   # The blank line still splits the group for the yandex note.
@@ -796,32 +828,40 @@ test_that("ROBO-ndiuemji: a separate group changes the policy token only", {
       urls <- unique(c(rw_urls(body), rw_urls(after)))
       google <- nd_read(body, "google", others, urls)
       for (engine in c("bing", "yandex")) {
-        expect_identical(nd_read(after, engine, others, urls), google,
+        # star_after: the blank line still ends GPTBot's run on yandex (Y5,
+        # ROBO-akmpmvht), so the other crawlers keep their yandex reading.
+        want <- if (engine == "yandex" && name == "star_after") {
+          nd_read(body, "yandex", others, urls)
+        } else {
+          google
+        }
+        expect_identical(nd_read(after, engine, others, urls), want,
                          label = paste(name, engine))
       }
     }
   }
 })
 
-# The message names a Yandex end at a colon line between the two; the yandex
-# backend joins the run there. Known gap, ROBO-akmpmvht.
-test_that("ROBO-ndiuemji: known gap, the yandex backend joins the token run", {
+# The message names a Yandex end at a colon line between the two, and the
+# yandex backend ends the run there (ROBO-akmpmvht).
+test_that("ROBO-ndiuemji: the yandex backend ends the token run", {
   body <- ai_fixtures$host
   expect_match(nd_rows(body, ai_code)$message, "and Yandex's at line 2.",
                fixed = TRUE)
   url <- "https://example.com/x"
   expect_identical(nd_read(body, "google", "GPTBot", url), "disallow")
   expect_identical(nd_read(body, "bing", "GPTBot", url), "allow")
-  expect_identical(nd_read(body, "yandex", "GPTBot", url), "disallow")
+  expect_identical(nd_read(body, "yandex", "GPTBot", url), "allow")
 })
 
-# As in section 2: a line between that Bing reads as malformed (no colon, a
-# name outside ASCII) has no Bing record, and the bing backend joins the run
-# across it. The message named Bing's end there; it now says Bing's reading
-# of the line is untested.
+# As in section 2: a line between that Bing reads as malformed (no colon
+# after a field name it knows, a name outside ASCII) has no Bing record, and
+# the bing backend joins the run across it. The message named Bing's end
+# there; it now says Bing's reading of the line is untested. A colon-less
+# line led by any other word ends the run on Bing (rule 2a, robotstxtbing
+# 0.2.0), and the message names that end.
 test_that("ROBO-ndiuemji: a stacked token's line Bing reads as malformed", {
   want <- c("Bing's and Yandex's readings of line 2 are untested.",
-            "Bing's and Yandex's readings of line 2 are untested.",
             paste("Bing's reading of line 2 is untested, and Yandex's parser",
                   "ends the group at line 2."))
   for (k in seq_along(dr_malformed)) {
@@ -834,18 +874,27 @@ test_that("ROBO-ndiuemji: a stacked token's line Bing reads as malformed", {
     expect_identical(nd_read(body, "bing", "GPTBot", "https://example.com/x"),
                      "disallow", label = dr_malformed[[k]])
   }
-  body <- nd_lines("User-agent: GPTBot", "Foo bar", sitemap,
+  body <- nd_lines("User-agent: GPTBot", "Crawl-delay 5", sitemap,
                    "User-agent: __usage_ai-training", "Disallow: /x")
   expect_match(nd_rows(body, ai_code)$message, paste0(
     "Bing's and Yandex's parsers end the group by line 3 (their readings ",
     "of line 2 are untested)."
   ), fixed = TRUE)
+  body <- nd_lines("User-agent: GPTBot", "Foo bar", sitemap,
+                   "User-agent: __usage_ai-training", "Disallow: /x")
+  expect_match(nd_rows(body, ai_code)$message, paste0(
+    "Bing's parser ends the group at the directive line between the two, ",
+    "and Yandex's by line 3 (its reading of line 2 is untested)."
+  ), fixed = TRUE)
+  expect_identical(nd_read(body, "bing", "GPTBot", "https://example.com/x"),
+                   "allow")
 })
 
 # The branches of ai_training_stacked_engines() that name Bing's lines
 # (review M2). A Sitemap first, then a no-colon line: Bing ends the group at
 # the Sitemap, so the later line's reading is not named for Bing. Two
-# no-colon lines: the first is untested on both (ROBO-gkwhuxhz).
+# no-colon lines: Bing ends the group at the first (rule 2a, robotstxtbing
+# 0.2.0), and Yandex's reading of it is untested (ROBO-gkwhuxhz).
 test_that("ROBO-ndiuemji: a stacked token's Bing end and untested lines", {
   body <- nd_lines("User-agent: GPTBot", sitemap, "Foo bar",
                    "User-agent: __usage_ai-training", "Disallow: /x")
@@ -855,9 +904,10 @@ test_that("ROBO-ndiuemji: a stacked token's Bing end and untested lines", {
   ), fixed = TRUE)
   body <- nd_lines("User-agent: A", "garbage", "Foo bar",
                    "User-agent: __usage_ai-training", "Disallow: /x")
-  expect_match(nd_rows(body, ai_code)$message,
-               "Bing's and Yandex's readings of line 2 are untested.",
-               fixed = TRUE)
+  expect_match(nd_rows(body, ai_code)$message, paste(
+    "Bing's parser ends the group at the directive line between the two;",
+    "Yandex's reading of line 2 is untested."
+  ), fixed = TRUE)
 })
 
 # A Google-accepted User-agent typo between `*` and the token (review m2):

@@ -155,16 +155,17 @@ test_that("Host, Clean-param and an unknown field name both engines", {
     "Bing's reading of line 2 is untested; Yandex ends the group at line 2, ",
     "so it does not give these rules to Yandex."
   ), fixed = TRUE)
-  # A line of no captured kind before the directive: both end the group by
-  # the directive, the line untested on each (Bing reads a line with no
-  # colon as malformed; ROBO-gkwhuxhz).
+  # A line of no captured kind before the directive: Bing ends the group at
+  # it (a colon-less line led by no field name, rule 2a, robotstxtbing
+  # 0.2.0), and Yandex by the directive, the line untested there
+  # (ROBO-gkwhuxhz).
   r <- uaj_rows(uaj_lines(
     "User-agent: Yandex", "Foobar", "Host: example.com",
     "User-agent: HelperBot", "Disallow: /ck-page"
   ), "user_agent_joined_across_directive")
   expect_match(r$message, paste0(
-    "Bing and Yandex end the group by line 3 (their readings of line 2 are ",
-    "untested), so neither gives these rules to Yandex."
+    "Bing ends the group at line 2, and Yandex by line 3 (its reading of ",
+    "line 2 is untested), so neither gives these rules to Yandex."
   ), fixed = TRUE)
 })
 
@@ -174,24 +175,35 @@ test_that("Host, Clean-param and an unknown field name both engines", {
 # Yandex end at it. Bing reads it as malformed, which its tester was not
 # probed on in that place (design/robotstxtbing-v2-spec.md section 9.3, rule
 # 2a), so the message names no Bing end at it either (ROBO-ndiuemji).
-test_that("a directive with no colon is untested on Bing and Yandex", {
+test_that("a directive with no colon ends the group on Bing, untested on Yandex", {
+  # `Foo` names no Bing field, so rule 2a ends the run there (robotstxtbing
+  # 0.2.0); Yandex's tester was not seen on such a line.
   r <- uaj_rows(uaj_lines(
     "User-agent: A", "Foo bar", "User-agent: B", "Disallow: /x"
   ), "user_agent_joined_across_directive")
   expect_identical(r$line, 3L)
   expect_match(r$message, paste0(
-    "So the rules on line 4 apply to A as well as to B. Bing's and Yandex's ",
-    "readings of line 2 are untested, so either may give these rules to A. If"
+    "So the rules on line 4 apply to A as well as to B. Yandex's reading of ",
+    "line 2 is untested; Bing ends the group at line 2, so it does not give ",
+    "these rules to A. If"
   ), fixed = TRUE)
   expect_no_match(r$message, "Bing and Yandex", fixed = TRUE)
-  # A captured line after it: both end the group by that line.
+  # A captured line after it: Yandex ends the group by that line.
   r <- uaj_rows(uaj_lines(
     "User-agent: A", "Foo bar", "Sitemap: https://example.com/s.xml",
     "User-agent: B", "Disallow: /x"
   ), "user_agent_joined_across_directive")
   expect_match(r$message, paste0(
-    "Bing and Yandex end the group by line 3 (their readings of line 2 are ",
-    "untested), so neither gives these rules to A."
+    "Bing ends the group at line 2, and Yandex by line 3 (its reading of ",
+    "line 2 is untested), so neither gives these rules to A."
+  ), fixed = TRUE)
+  # A known field name with no colon stays malformed to Bing, untested.
+  r <- uaj_rows(uaj_lines(
+    "User-agent: A", "Crawl-delay 5", "User-agent: B", "Disallow: /x"
+  ), "user_agent_joined_across_directive")
+  expect_match(r$message, paste0(
+    "Bing's and Yandex's readings of line 2 are untested, so either may ",
+    "give these rules to A."
   ), fixed = TRUE)
 })
 
