@@ -189,7 +189,8 @@ test_that("empty values and rules outside any group are skipped", {
     "Allow: /", "Disallow: /", "User-agent: *", "Disallow: /x"
   ))
   expect_identical(
-    x$diagnostics$code, c(rep("rule_without_user_agent", 2L), "wildcard_group_not_obeyed")
+    x$diagnostics$code,
+    c(rep("rule_without_user_agent", 2L), "wildcard_group_not_obeyed")
   )
   x <- robots_validate_text(at_lines("Allow: /", "Disallow: /"))
   expect_identical(
@@ -280,8 +281,10 @@ test_that("a NUL in a User-agent leaves Google's group name", {
     "User-agent: *\nDisallow: /a\n\nUser-agent: botx\nAllow: /b\n"
   )
   # An allow-only group loses the * Disallow: a warning (ROBO-pbwijkdq).
-  expect_identical(plain$diagnostics$code,
-                   c("wildcard_disallows_not_inherited", "wildcard_group_not_obeyed"))
+  expect_identical(
+    plain$diagnostics$code,
+    c("wildcard_disallows_not_inherited", "wildcard_group_not_obeyed")
+  )
   expect_no_match(plain$diagnostics$message, "Google's reading", fixed = TRUE)
   x <- robots_validate_text(at_nul(
     "User-agent: *\nDisallow: /a\n\nUser-agent: bot", "x\nAllow: /b\n"
