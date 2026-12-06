@@ -241,8 +241,10 @@ A token a reader has no record for selects as follows.
   is no vendor's documentation, so not `documented` (rfc9309-matcher.md
   section 5).
 
-**Until ROBO-jtsmzesl lands**, the bing and yandex cores still refuse an
-unrecorded token. Such a row MUST be a labeled refusal row, not an abort:
+**Until U4 binds the generic mode**, the bing and yandex backends still
+refuse an unrecorded token: the cores vendored by ROBO-jtsmzesl carry the
+mode, but the adapters call only the profile entry points. Such a row MUST
+be a labeled refusal row, not an abort:
 - its matcher outcome stays what the core returns today: bing
   `unsupported_profile` / `robots_unsupported_profile`, yandex
   `not_evaluated` / `unsupported_product_token` /
@@ -297,10 +299,10 @@ every ruleset in `engine_rulesets_v1()`. Sources are the exact strings of
 | `claude` | `google` | `google` | any other passing 2.1 | `exact_else_wildcard` | `application_choice` | S10 | N5 |
 | `bing` or none | any | `bing` | bingbot | `exact_or_suffix_else_wildcard` | `tester_observed` | S4 | — |
 | `bing` or none | any | `bing` | adidxbot | `exact_only` | `tester_observed` | S4 | — |
-| `bing` or none | any | `bing` | any other passing 2.1 | `exact_else_wildcard` | `project_behavior` | S11 | N4 if msnbot; N6 until ROBO-jtsmzesl |
+| `bing` or none | any | `bing` | any other passing 2.1 | `exact_else_wildcard` | `project_behavior` | S11 | N4 if msnbot; N6 until U4 |
 | `yandex` or none | any | `yandex` | YandexBot, Yandex | `prefix_else_wildcard` | `tester_observed` | S5 | — |
 | `yandex` or none | any | `yandex` | YandexAdditionalBot | `exact_only` | `tester_observed` | S5 | — |
-| `yandex` or none | any | `yandex` | any other passing 2.1 | `exact_else_wildcard` | `project_behavior` | S12 | N3 if a Yandex family token; N6 until ROBO-jtsmzesl |
+| `yandex` or none | any | `yandex` | any other passing 2.1 | `exact_else_wildcard` | `project_behavior` | S12 | N3 if a Yandex family token; N6 until U4 |
 | `rfc9309` or none | any | `rfc9309` | any passing 2.1 | `exact_else_wildcard` | `application_choice` | S13 | — |
 | any or none | any | `google`, `bing`, `yandex` | a token 2.1 refuses | NA | NA | NA | — (the refused row of 3.3) |
 
@@ -501,7 +503,8 @@ The message stays one line.
 `bounded_profiles` backend (`resolve_one_matcher_profile_v1()`). While the
 cores refuse unrecorded tokens (U2), it MUST keep aborting, since a row
 for that token would come back undecided. Its message SHOULD add that the
-generic mode arrives with ROBO-jtsmzesl.
+generic mode is vendored but not yet bound (ROBO-bqfdoimn); the cores
+carry it since ROBO-jtsmzesl, and U4 binds it.
 
 Today it returns eight columns: `matcher_backend`, `robots_product_token`,
 `token_policy`, `profile_id`, `accepted_token`, `group_label`,
@@ -660,7 +663,7 @@ given.
 | N3 | the yandex backend, an unrecorded token that starts with `yandex` (ASCII case-insensitive) | ``"Yandex documents a `Yandex` group between a Yandex robot's own group and `*`, which this mode does not model"`` |
 | N4 | the bing backend, token msnbot | ``"msnbot is not a recorded Bing token: the 2012 tier in which bingbot falls back to a `msnbot` group is contradicted (robotstxtr backend-evidence-inventory row nc-msnbot), so this row reads msnbot as any other token"`` |
 | N5 | `chatgpt` or `claude`, a token other than the reader's measured one | `sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)`, with `reader` `"chatgpt"` or `"claude"` and `measured_token` `"ChatGPT-User"` or `"Claude-User"` |
-| N6 | the bing or yandex backend, an unrecorded token, until ROBO-jtsmzesl | `sprintf("The %s core's generic token mode arrives with ROBO-jtsmzesl, and until then it refuses this token", backend)`, with `backend` `"bing"` or `"yandex"` |
+| N6 | the bing or yandex backend, an unrecorded token, until U4 (section 8) | `sprintf("The %s core's generic token mode is vendored but not yet bound (ROBO-bqfdoimn), and until then it refuses this token", backend)`, with `backend` `"bing"` or `"yandex"` |
 | N7 | `claude`, token Claude-User, an `inferred` row (section 10) | ``"Claude-User was observed obeying its own group (2026-10-31 and 2026-11-08) and `*` in a file naming no other crawler (2026-11-16), not that a group naming only another crawler leaves it to `*` or that its own group overrides `*`: Google's rules, inferred until AGEN-olwbyctv measures them"`` |
 | N8 | `chatgpt`, token ChatGPT-User, an `inferred` row (section 10) | ``"ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16), not with a group naming another crawler, nor with a ChatGPT-User group that names no OAI-SearchBot beside an OAI-SearchBot group: that such a group does not bind it is inferred"`` |
 
@@ -898,8 +901,8 @@ and Date the exact `readers$group_selection$measured` value (section 6).
 | Reader × token | Mode | Tier | Source | Examples, and what the record says |
 | --- | --- | --- | --- | --- |
 | google × any unlisted token | `exact_else_wildcard` | `documented` | S3 | Google robots.txt spec, "Order of precedence for user agents"; e.g. bingbot, Yandex, RandomBot, ClaudeBot. Not a prediction of that crawler. |
-| bing × any other token | `exact_else_wildcard` (generic mode) | `project_behavior` | S11 | msnbot (Bing's 2012 middle tier, contradicted, evidence-inventory row `nc-msnbot`: N4), BingPreview, Googlebot, Yandex, RandomBot. Refusal row until ROBO-jtsmzesl (N6). |
-| yandex × any other token | `exact_else_wildcard` (generic mode) | `project_behavior` | S12 | YandexImages and the other family robots (documented `Yandex` middle tier: N3), bingbot, Googlebot, RandomBot. Refusal row until ROBO-jtsmzesl (N6). |
+| bing × any other token | `exact_else_wildcard` (generic mode) | `project_behavior` | S11 | msnbot (Bing's 2012 middle tier, contradicted, evidence-inventory row `nc-msnbot`: N4), BingPreview, Googlebot, Yandex, RandomBot. Refusal row until U4 (N6). |
+| yandex × any other token | `exact_else_wildcard` (generic mode) | `project_behavior` | S12 | YandexImages and the other family robots (documented `Yandex` middle tier: N3), bingbot, Googlebot, RandomBot. Refusal row until U4 (N6). |
 | chatgpt × any other token | `exact_else_wildcard` | `application_choice` | S10 | OAI-SearchBot as a caller token; GPTBot; RandomBot. URL steps and cells assumed (N5). |
 | claude × any other token | `exact_else_wildcard` | `application_choice` | S10 | Claude-SearchBot; RandomBot. URL steps and cells assumed (N5). |
 | rfc9309 × any | `exact_else_wildcard` | `application_choice` | S13 | RFC 9309 section 2.2.1; `design/rfc9309-matcher.md` section 5 (ROBO-tcgppljp, 2026-12-04; until then no matcher). |

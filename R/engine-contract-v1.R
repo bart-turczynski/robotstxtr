@@ -628,8 +628,8 @@ reader_group_note_v1 <- function(id, value = NULL) {
     ),
     N6 = sprintf(
       paste(
-        "The %s core's generic token mode arrives with ROBO-jtsmzesl, and",
-        "until then it refuses this token"
+        "The %s core's generic token mode is vendored but not yet bound",
+        "(ROBO-bqfdoimn), and until then it refuses this token"
       ),
       value
     ),
@@ -3974,7 +3974,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'   `matcher_capability$<backend>$supported_profiles` and checkable up front
 #'   with [robots_resolve_matcher_profile_v1()]; any other token gets a
 #'   labeled refusal row on a `use_rules` cell rather than raising, until
-#'   the cores' generic token mode arrives. Under
+#'   the package binds the cores' generic token mode. Under
 #'   `reader = "chatgpt"` or `"claude"` it may be left out.
 #' @param robots_policy_ruleset An explicit ruleset, length one or
 #'   `length(url)`: `"google"`, `"yandex"`, `"rfc9309"`, `"bing"`, or

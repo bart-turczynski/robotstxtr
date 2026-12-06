@@ -526,7 +526,7 @@ every ChatGPT-User row, whether or not the file has an `OAI-SearchBot`
 group; ClaudeBot's recorded divergence from Google's parser; the Yandex
 middle tier the generic mode does not model; `msnbot`'s contradicted Bing
 tier; the agent readers' assumed cells on another token; until
-ROBO-jtsmzesl, the bing or yandex core's refusal of an unrecorded token;
+ROBO-bqfdoimn binds the generic mode, the bing or yandex refusal of an unrecorded token;
 and, on an `inferred` Claude-User or ChatGPT-User row, what was and was
 not measured.
 The print method shows each distinct note once as `Group note: <text>`.

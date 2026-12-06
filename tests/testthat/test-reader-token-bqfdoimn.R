@@ -327,7 +327,7 @@ spec_notes <- list(
     sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)
   },
   N6 = function(backend) {
-    sprintf("The %s core's generic token mode arrives with ROBO-jtsmzesl, and until then it refuses this token", backend)
+    sprintf("The %s core's generic token mode is vendored but not yet bound (ROBO-bqfdoimn), and until then it refuses this token", backend)
   },
   N7 = "Claude-User was observed obeying its own group (2026-10-31 and 2026-11-08) and `*` in a file naming no other crawler (2026-11-16), not that a group naming only another crawler leaves it to `*` or that its own group overrides `*`: Google's rules, inferred until AGEN-olwbyctv measures them",
   N8 = "ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16), not with a group naming another crawler, nor with a ChatGPT-User group that names no OAI-SearchBot beside an OAI-SearchBot group: that such a group does not bind it is inferred"
@@ -1863,7 +1863,7 @@ test_that("the URL facade fills, agrees or aborts as the text one does", {
 
 test_that("the resolver keeps aborting on bing and yandex, naming the mode", {
   promise <- paste("The core's generic token mode for unrecorded tokens",
-                   "arrives with ROBO-jtsmzesl.")
+                   "is vendored but not yet bound (ROBO-bqfdoimn).")
   for (case in list(c("yandex", "YandexImages"), c("bing", "RandomBot"))) {
     err <- expect_error(
       robots_resolve_matcher_profile_v1(case[[1L]], case[[2L]]),
@@ -1882,7 +1882,7 @@ test_that("the resolver keeps aborting on bing and yandex, naming the mode", {
     )
     expect_identical(conditionMessage(err),
                      product_token_error_message_v1(case[[2L]]))
-    expect_false(grepl("ROBO-jtsmzesl", conditionMessage(err), fixed = TRUE))
+    expect_false(grepl("generic token mode", conditionMessage(err), fixed = TRUE))
     expect_false(inherits(err, "robots_invalid_product_token"))
   }
   # The grammar guard runs before the lookup, so an invalid-UTF-8 token
