@@ -190,8 +190,10 @@ test_that("a batch that throws falls back to the per-value checks", {
 # expect_small_share() (helper-timing-guard.R), best of five, interleaved
 # (ROBO-twgjayea). Absolute values measure about 1.5x the relative body on a
 # quiet machine and up to 2.4x under gate load; the per-value parse this
-# guards against (ROBO-qjynmmzw) measures about 7x, so a 4x bound plus
-# 0.05 s keeps both margins.
+# guards against (ROBO-qjynmmzw) measures about 7x, so a 4x bound keeps both
+# margins; a partial regression under 4x gets through. The 0.02 s floor is
+# small next to the relative body (0.1 s here), so that a faster runner still
+# gets about a 4x bound.
 test_that("a thousand Sitemap lines cost about as much as relative ones", {
   skip_on_cran()
   mk <- function(v) {
@@ -206,6 +208,6 @@ test_that("a thousand Sitemap lines cost about as much as relative ones", {
   expect_small_share(
     with = function() robots_validate_text(valid),
     without = function() robots_validate_text(relative),
-    share = 4, floor = 0.05
+    share = 4, floor = 0.02
   )
 })
