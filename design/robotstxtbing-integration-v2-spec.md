@@ -1,6 +1,6 @@
 # `robotstxtbing` backend integration contract v2 — DRAFT
 
-- Status: **APPROVED 2026-07-24 (owner: bartek@turczynski.pl). Implementation-authorizing upon merge of this document.**
+- Status: **superseded by [`robotstxtbing-integration-v3-spec.md`](robotstxtbing-integration-v3-spec.md) on 2026-12-06 (ROBO-jtsmzesl); kept as the record of the 0.1.0 adoption. Was: APPROVED 2026-07-24 (owner: bartek@turczynski.pl), implementation-authorizing upon merge.**
 - Draft date: **2026-07-24**
 - Contract ID (host facade): `robotstxtr.engine-aware/v2` (new; supersedes `robotstxtr.engine-aware/v1` for Bing activation)
 - Activation schema revision: `2026-07-24.1` (APPROVED)

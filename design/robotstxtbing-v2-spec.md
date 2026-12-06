@@ -1,30 +1,31 @@
 # robotstxtbing compatibility contract v2
 
-> **robotstxtr copy, pinned to robotstxt-cpp-bing commit `18057df`**
-> (`18057dfbdf7f5cbe01b6a4e5abb3a5ea0844e555`, 2026-11-29). Apart from this
-> note, the file is byte-identical to `design/robotstxtbing-v2-spec.md` at that
-> commit (ROBO-wlhiavfz). The draft revision and evidence cutoff below are
+> **robotstxtr copy, pinned to robotstxt-cpp-bing commit `dd5063b`**
+> (`dd5063b0093c5c800ceff69c7ad04a60b84a7132`, the target of tag `0.2.0`).
+> Apart from this note, the file is byte-identical to
+> `design/robotstxtbing-v2-spec.md` at that commit (ROBO-wlhiavfz; resynced by
+> ROBO-jtsmzesl). The draft revision and evidence cutoff below are
 > upstream's; for the vendored payload, `inst/vendor/robotstxtbing/MANIFEST.dcf`
-> (`SiblingEvidenceCutoff: 2026-07-23`) is the release authority.
+> (`SiblingSpecRevision: 2026-12-05.1`, `SiblingEvidenceCutoff: 2026-11-26`)
+> is the release authority.
 >
-> robotstxtr vendors `robotstxtbing` 0.1.0 (commit `1f2431b`, the manifest's
-> `PayloadCommit`). That payload implements none of the 2026-11-29 amendments
-> recorded here: `Policy::EvaluateToken` and its token evaluation result
-> (sections 6.2 and 6.3.1), the generic token mode (sections 2, 8 and 13;
-> BING-qbleilcu), the BING-ysvasgla renames, and value-preserving `Policy`
-> moves (section 6.2; BING-vqhmiddi).
+> robotstxtr vendors `robotstxtbing` 0.2.0 (tag object `22ba1b6f`, commit
+> `dd5063b`, the manifest's `PayloadCommit`), so the payload is the release
+> this revision describes. The robotstxtr integration contract for it is
+> `design/robotstxtbing-integration-v3-spec.md`.
 
 - Status: **architecture approved; compatibility semantics remain
   evidence-gated**
 - Contract ID: `robotstxtbing.compatibility/v2`
-- Draft revision: `2026-07-23.1`
-- Evidence cutoff: 2026-07-17
+- Draft revision: `2026-12-05.1`
+- Evidence cutoff: 2026-11-26
 - Supersedes: `robotstxtbing-v1-spec.md` from the pre-migration project history
 - Product-boundary decision: FP `BING-rvnkadzd`
 - Specification review and owner approval: FP `BING-jeeycsyh`
 - Standalone migration source: robotstxtr commit `e1a8b4edca67b769490e199275401c37b188a69c`
 - Migrated source SHA-256: `7878546ad241733240865b62130121957e865855ad1750acbacdbdfd09dc9130`
-- Intended first release: `robotstxtbing` 0.1.0
+- Releases (note dated 2026-12-05): `robotstxtbing` 0.1.0 shipped spec
+  revision `2026-07-23.1`; 0.2.0 ships `2026-12-05.1`
 
 This document replaces the v1 draft as the approved architecture contract.
 V1 correctly protected the evidence boundary, but left engineering
@@ -257,6 +258,7 @@ revision. A new corpus observation alone changes neither.
 
 ```cpp
 #include <robotstxtbing/diagnostic.h>
+#include <robotstxtbing/inventory.h>  // added 2026-12-04 (BING-wkcgovqr), section 6.2
 #include <robotstxtbing/limits.h>
 #include <robotstxtbing/metadata.h>
 #include <robotstxtbing/policy.h>
@@ -301,6 +303,9 @@ class Policy {
 
   const std::vector<SitemapEntry>& sitemaps() const noexcept;
   const std::vector<CrawlDelayEntry>& crawl_delays() const noexcept;
+
+  // Added 2026-12-04 (BING-wkcgovqr); see the amendment below.
+  const ParseInventory& inventory() const noexcept;
 };
 
 struct ParseResult {
@@ -333,6 +338,94 @@ assigned.
 > invalidate the references its metadata accessors returned. The move
 > operations stay `noexcept`; a move costs a shared reference-count increment,
 > and the source keeps that storage alive until it is destroyed or assigned.
+
+> **Amendment 2026-12-04 (BING-wkcgovqr): the parse inventory.**
+> `Policy::inventory()` returns this library's own parse of the body, read off
+> the access-grouping IR the policy already retains (section 9.3), so it
+> groups exactly as selection does and adds no parse. `robotstxtbing/inventory.h`
+> defines it:
+>
+> ```cpp
+> enum class InventoryRuleStatus { matchable, empty, inert_member, missing_leading_slash };
+> enum class OtherLineKind { user_agent, sitemap, crawl_delay, unknown };  // unknown: any other line
+>
+> struct InventoryAgent { std::string value_raw; std::size_t line; };
+> struct InventoryGroup {
+>   std::size_t id;                      // 0-based position in groups
+>   std::vector<InventoryAgent> agents;  // physical order, duplicates kept
+>   std::vector<std::string> key;        // folded agent values, bytewise sorted, unique
+>   std::size_t start_line;              // = SelectedGroup::start_line
+> };
+> struct InventoryRule {
+>   std::optional<std::size_t> group_id;  // absent iff orphan
+>   RuleType type;
+>   std::string value_raw;
+>   std::size_t value_offset;  // 0-based byte offset in the body
+>   std::size_t value_length;
+>   std::size_t line;
+>   InventoryRuleStatus status;
+>   bool orphan;
+> };
+> struct InventoryOtherLine {
+>   OtherLineKind kind;
+>   std::string name_raw;
+>   std::string value_raw;
+>   std::size_t line;
+> };
+> struct ParseInventory {
+>   std::vector<InventoryGroup> groups;
+>   std::vector<InventoryRule> rules;
+>   std::vector<InventoryOtherLine> other_lines;
+> };
+> ```
+>
+> Each list is in physical order. Lines and offsets follow section 9.1 with
+> its 2026-12-03 amendment. Every value is copied raw bytes: OWS-trimmed and
+> cut before the first `#`, never decoded. A group's `key` holds each agent
+> value with ASCII A-Z folded and every other byte kept (`*` stays `*`), in
+> bytewise order, the comparison section 8 selection makes: a token names the
+> group in the named tier iff its folded spelling equals one key, and a `*`
+> key makes the group a wildcard-tier fallback, which applies only when no
+> group is named and only to a profile with that fallback (adidxbot has none).
+> Every `Allow` and `Disallow` line is a rule: orphan, empty and inert ones are
+> listed, never dropped. The status is the first that applies of `empty`,
+> `inert_member` (section 10's measured inert set), `missing_leading_slash`,
+> `matchable`; a rule is a match candidate iff its status is `matchable` or
+> `missing_leading_slash` and it is not an orphan. The evaluator compiles a
+> candidate's `value_raw` as a section 10 pattern (`*` wildcard, final `$`
+> anchor); `missing_leading_slash` implies no leading `/`. `RuleMatch::value`
+> equals the matched rule's `value_raw`, so line, type and value join an
+> evaluation to its row. `other_lines` holds every other non-blank,
+> non-comment line: Sitemap, Crawl-delay and an empty-valued `User-agent`
+> (which starts no group) by kind, and as `unknown` every unknown field name
+> and every line the lexer does not read as a directive (no colon, an empty
+> name, a non-ASCII name such as a BOM-prefixed `User-agent`). Its `name_raw`
+> and `value_raw` are the lexer's split, both OWS-trimmed; a colon-less line
+> has its whole trimmed line as `name_raw` and an empty `value_raw`. So every
+> line that ends a stacked `User-agent` run (section 9.3) is in some list;
+> only blank and comment-only lines are in none. Section 12's diagnostics
+> still report the irregular lines. The inventory does not copy
+> `ParseResult::diagnostics`, `sitemaps()` or `crawl_delays()`. Its reference
+> stays valid as the metadata accessors' do, and concurrent reads are
+> data-race free. A body with any limit status has no policy and so no
+> inventory. The inventory is `project_behavior` and changes no evaluation
+> result. It is a new public result shape, so under section 5 the next release
+> carries a new contract revision; this amendment makes no bump.
+
+> **Amendment 2026-12-05 (`BING-yhfmjkuj`, B2): named-tier membership and hex
+> case.** Two sentences of the amendment above are narrowed. First, "a token
+> names the group in the named tier iff its folded spelling equals one key"
+> now holds for `adidxbot` and the generic token mode only. Under section 8's
+> amendment of 2026-12-05 the Bingbot profile also names a group whose key is
+> `bingbot` followed by `/`, SP or `*` and any bytes after it. The key is
+> unchanged: a `bingbot/2.0` group keeps the key `bingbot/2.0`. Whether a
+> profile selects a group is that profile's selection, not a property of the
+> group, so a caller takes membership per token from `EvaluateToken`
+> (`TokenSelection::groups`), as the 2026-12-04 entry in `docs/DECISIONS.md`
+> foresaw. Second, "never decoded" stays true, but the evaluator does rewrite
+> one thing when it compiles a pattern: the two hex digits of each `%HH` are
+> upper-cased (section 10). `value_raw` keeps the raw bytes either way. The
+> inventory's shape does not change.
 
 ### 6.3 Evaluation result
 
@@ -437,16 +530,22 @@ enumerator. The only valid shapes are:
 `groups` lists the groups in physical order, merged groups and zero-rule groups
 included. `start_line` is the 1-based line of the group's first `User-agent`
 line, and `qualifying_user_agent_lines` the 1-based lines of every `User-agent`
-line that qualified the group at the deciding tier (the token's, or the `*`
-ones), in physical order.
+line that qualified the group at the deciding tier (those naming the token,
+for `bingbot_profile` a B2-suffixed `bingbot/…`, `bingbot …` or `bingbot*`
+line included (§8 amendment of 2026-12-05), or the `*` ones), in physical
+order.
 For a recorded token, `status` and `decision` MUST equal what `Evaluate` returns
 for the same inputs. `EvaluateToken` copies its output and retains neither input
 view, as `Evaluate` does.
 
 The library reports no provenance label. Its callers map the profile as follows:
-`bingbot_profile` is `tester_observed` and `exact_else_wildcard`,
-`adidxbot_profile` is `tester_observed` and `exact_only`, and `generic_token` is
-`project_behavior` and `exact_else_wildcard`.
+`bingbot_profile` is `tester_observed` and `exact_else_wildcard` plus the B2
+suffix boundary (§8 amendment of 2026-12-05): its three observed spellings
+`bingbot/2.0`, `bingbot 2.0` and `bingbot*` are `tester_observed`, and the
+generalization (any bytes after the boundary byte, a bare `bingbot/`, ASCII
+case folding of the suffixed form) is `inferred`. `adidxbot_profile` is
+`tester_observed` and `exact_only`, and `generic_token` is `project_behavior`
+and `exact_else_wildcard`.
 
 ## 7. Fixed safety and complexity limits
 
@@ -462,10 +561,12 @@ maximum matcher work units:      67,108,864
 ```
 
 `limits.h` exposes these as `inline constexpr std::size_t` values. A physical
-line limit counts payload bytes excluding LF or CRLF. Classified records are
-recognized, unknown, and malformed nonblank/noncomment lines. Access-rule
-count includes retained empty, malformed-known, and orphan access records even
-though an orphan can never become a matching candidate.
+line limit counts payload bytes excluding its terminator (CR, LF or CR LF);
+the 0.1.0 wording, "excluding LF or CRLF", was amended on 2026-12-03 by §9.1
+(`BING-yhfmjkuj`). Classified records are recognized, unknown, and malformed
+nonblank/noncomment lines. Access-rule count includes retained empty,
+malformed-known, and orphan access records even though an orphan can never
+become a matching candidate.
 
 Limits are checked before committing the item that exceeds them. Parse checks
 the body limit before scanning, the physical-line limit while scanning, and
@@ -551,6 +652,42 @@ other strings return `unsupported_profile`. In particular, `msnbot` and
 > fallback: `msnbot` there selects only a group naming `msnbot`, never the
 > Bingbot profile's groups.
 
+> **Amendment 2026-12-05 (owner ruling of 2026-12-05; `BING-yhfmjkuj`, B2):
+> the Bingbot suffix boundary.** The Bingbot table's token comparison rule is
+> no longer "exact complete token". A `User-agent` value names the Bingbot
+> profile when either:
+>
+> - the whole value equals `bingbot` under ASCII case folding, as before; or
+> - its first seven bytes equal `bingbot` under ASCII case folding and the
+>   eighth byte is `/` (0x2F), SP (0x20) or `*` (0x2A). Whatever follows that
+>   byte is not read, and it may be nothing (`bingbot/`).
+>
+> No other byte is a boundary: HTAB, NUL, `-`, `_`, a letter, a digit and every
+> non-ASCII or invalid UTF-8 byte are not. So `bingbotx`, `bingbot-mobile`,
+> `bingbot2` and `bingbot` HTAB `2.0` name nothing, and nor does a value with
+> anything before `bingbot` (`xbingbot/2.0`). The lexer has already trimmed
+> OWS from both ends, so `bingbot` followed only by spaces is plain `bingbot`.
+> A group named this way is a named group like any other: it merges with
+> other named groups in document order, a stacked suffixed line shares the
+> following records, and `*` is then not consulted. The routing is unchanged:
+> `Evaluate` and `EvaluateToken` reach this table only for the token `bingbot`
+> (any ASCII case).
+>
+> The AdIdxBot table and the generic token mode keep whole-value comparison.
+> `adidxbot/2.0` does not name AdIdxBot, and in the generic mode `foo/1.0` does
+> not name `foo`. The rule in the 2026-11-29 amendment above, that the generic
+> mode MUST NOT apply "any widening a future profile revision adds", is the
+> rule this amendment relies on.
+>
+> Labels. The three spellings the Tester read (`bingbot/2.0`, `bingbot 2.0`,
+> `bingbot*`, the B2 bodies rl86 to rl88, served and submitted, two dates) are
+> `tester_observed`. The generalization is `inferred`: any bytes after the
+> boundary byte, the boundary byte with nothing after it, and ASCII case
+> folding of the prefix. No cell measured AdIdxBot with a suffix. This changes
+> `Policy::Evaluate`'s results for the Bingbot profile, so under section 5 the
+> next release carries a new `bingbot` profile revision; this amendment makes
+> no bump.
+
 The canonical profile spelling is for API and reporting; the `AdIdxbot` UI
 label is mapped in evidence records to public profile `AdIdxBot`. That mapping
 does not assert that the label is a robots product token.
@@ -566,7 +703,10 @@ table with exactly:
 - the outcome when no tier is present.
 
 No generic “most specific token” algorithm, substring matching, or implicit
-cross-profile fallback exists. The exact two tables are release evidence slots
+cross-profile fallback exists. (The Bingbot suffix boundary of the 2026-12-05
+amendment above is a fixed prefix-and-boundary-byte rule in one profile's
+table, evidenced for that profile. It is not substring matching, and no other
+table shares it.) The exact two tables are release evidence slots
 in section 17. Parser structure supports multiple groups and stacked agents,
 but the tables alone determine which retained access records are candidates.
 
@@ -597,7 +737,8 @@ The body is an opaque, length-aware byte sequence:
 - terminator bytes are excluded from line payload;
 - bare CR, NUL, a UTF-8 BOM, invalid UTF-8, and every other byte remain payload;
 - the parser never decodes, validates, replaces, or normalizes Unicode and
-  never strips a BOM;
+  never strips a BOM (the §10 amendment of 2026-12-03, `BING-yhfmjkuj`,
+  keeps this: it drops rules by raw byte pairs, without decoding);
 - an empty body has zero lines;
 - a terminal line ending creates no synthetic extra line;
 - consecutive endings create intervening empty lines; and
@@ -606,6 +747,38 @@ The body is an opaque, length-aware byte sequence:
 Lines, byte columns, and absolute byte offsets are one-based, one-based, and
 zero-based respectively. These rules are project behavior because the tester
 editor cannot establish arbitrary byte identity.
+
+**Amendment, 2026-12-03 (`BING-yhfmjkuj`): CR ends a line.** The owner's
+ruling of 2026-11-27, recorded in `docs/DECISIONS.md` on 2026-12-02
+(`BING-mabpuxza`), replaces the first bullet above, the words "bare CR" in
+the fourth, and §7's "excluding LF or CRLF" in the physical-line limit (now
+"excluding its terminator (CR, LF or CR LF)"). The list above is kept as the
+0.1.0 reading. From this amendment:
+
+- scanning searches for CR (`0D`) and LF (`0A`);
+- a lone CR, a lone LF, and a CR immediately followed by LF each form one
+  terminator, so CR CR LF is two line ends with an empty line between them;
+- NUL, a UTF-8 BOM, invalid UTF-8, and every byte other than CR and LF remain
+  payload; and
+- the other bullets stand, a final CR counting as a terminal line ending.
+
+Each form carries its evidence label, and no expectation or grade is written
+for it (§4.1 has no tier for these labels):
+
+| Form | Label |
+| --- | --- |
+| CR CR LF, Bingbot | observed, crawler tier, reviewed (rl65; the limit is in the 2026-12-02 entry) |
+| lone CR, Bingbot | RFC 9309 default (RFC 9309 §2.2: EOL is CR, LF or CR LF) |
+| either form, AdIdxBot | inferred from Bingbot |
+
+Each is revised if crawler evidence disagrees. This changes the grammar
+contract and `Policy::Evaluate`'s results, so under §5 the next release
+carries a new contract revision and new `bingbot` and `adidxbot` profile
+revisions; this amendment makes neither bump.
+
+`Policy::inventory()` (section 6.2, amendment of 2026-12-04, BING-wkcgovqr)
+reports lines and byte offsets under these rules, as the evaluator's
+`RuleMatch::line`, `SelectedGroup` lines and diagnostics do.
 
 ### 9.2 Lexical grammar
 
@@ -623,7 +796,10 @@ Field names use locale-independent ASCII case folding and must exactly equal
 empty field name, unknown field, or non-ASCII name is classified and diagnosed
 but has no access or metadata effect in contract v2. Evidence that Bing accepts
 one of these forms may justify a later parser revision; it does not mutate this
-grammar implicitly.
+grammar implicitly. The one exception is a grouping effect, adopted explicitly
+by the owner's ruling of 2026-12-03 (`BING-kjkthrqi`): a colon-less line whose
+first token is not a recognized directive name ends a stacked User-agent run
+(§9.3 rule 2a); the line still has no access or metadata effect of its own.
 
 This project grammar deliberately does not accept arbitrary Unicode space,
 vertical whitespace, prefix/suffix field-name matching, multiple fields per
@@ -850,8 +1026,9 @@ stays undecided until an adjudication cites itself against it.
 ### 9.3 Access grouping
 
 Grouping starts, merges, and splits access groups on recognized User-agent,
-Allow, and Disallow records. Blank, comment-only, and malformed records never
-affect grouping. Recognized Sitemap and Crawl-delay records and unknown fields
+Allow, and Disallow records. Blank and comment-only records never affect
+grouping, and malformed records affect it only through the colon-less case of
+rule 2a. Recognized Sitemap and Crawl-delay records and unknown fields
 cannot start, merge, or split a group, and cannot end a group that already holds
 a retained access record — but a Sitemap, Crawl-delay, or unknown record
 appearing between stacked User-agent records (after a User-agent, before this
@@ -860,8 +1037,9 @@ rule 2a. This group-ending exception is the `BING-aosnpswm` resolution (Narrow
 Option A, 2026-07-23; `docs/DECISIONS.md`): it aligns the contract with the
 observed Bing tester and the RFC 9309 §2.2.1 literal reading, and is corroborated
 cross-engine by Yandex. Blank and comment lines stay grouping-transparent (rule
-5); malformed lines in this position are not yet probed and remain transparent
-pending evidence.
+5). Of the malformed lines, only a colon-less one whose first token is not a
+recognized directive name ends the run (rule 2a, `BING-kjkthrqi`, owner ruling
+2026-12-03); every other malformed line stays transparent.
 
 The state machine is:
 
@@ -873,8 +1051,19 @@ The state machine is:
    after one or more User-agent records but before the group's first retained
    access record, ends the stacked User-agent run: the group is sealed with the
    agents accumulated so far, and the next recognized User-agent starts a new
-   group. Malformed lines are not yet probed in this position and remain
-   transparent.
+   group. A colon-less, nonblank, noncomment line whose first token is not a
+   recognized directive name ends the run the same way (`Foobar baz`). The
+   first token ends at the first OWS byte (space or tab, §9.2) and at nothing
+   else, so `Disallow/x` and `Disallow<VT>/x` (a vertical tab) have
+   unrecognized first tokens and end the run, while `Disallow<TAB>/x` does not.
+   "Recognized directive name" is the lexer's own key table, the one a
+   `Name: value` line is classified by: an exact ASCII case-folded match on the
+   token (`User-agent`, `Allow`, `Disallow`, `Sitemap`, `Crawl-delay`). Every
+   other malformed line stays transparent: a colon-less line led by a
+   recognized name (`Disallow /x`, `Crawl-delay 5`), an empty-name line
+   (`: baz`), and a non-ASCII-name line in the `Name: value` form. A colon-less
+   line led by a non-ASCII token or a BOM has an unrecognized first token and
+   ends the run.
 3. Once a retained Allow or Disallow record has occurred, the next recognized
    User-agent starts a new group.
 4. A recognized access record with no open nonempty User-agent group is orphan
@@ -903,9 +1092,7 @@ causation control isolates the cause: with no intervening line the agents stack
 (`disallow`), while an intervening `Crawl-delay`, `Sitemap`, or unknown field
 each ends the run (`allow`), and an intervening blank or comment stays
 transparent (`disallow`, consistent with rule 5 and the RFC) —
-`corpus/observations/{bingbot,adidxbot}-stacked-ctl-v1/`. A `malformed` line in
-that position is not yet probed, which is why rule 2a scopes the exception to
-Sitemap/Crawl-delay/unknown and leaves malformed transparent. The split is
+`corpus/observations/{bingbot,adidxbot}-stacked-ctl-v1/`. The split is
 corroborated cross-engine: Yandex ends the stack on the same directives (and,
 stricter still, on blank/comment) — strictness ordering Google < Bing < Yandex
 (`docs/PROPOSAL_STACKED_CRAWL_DELAY_GROUPING_2026-07-22.md`,
@@ -918,6 +1105,24 @@ expectation is promoted — a group-formation observation is not a metadata
 noninterference expectation. Full analysis and the A/B/C options record:
 `docs/PROPOSAL_STACKED_CRAWL_DELAY_GROUPING_2026-07-22.md`.
 
+**Malformed lines between stacked agents (rule 2a — `BING-kjkthrqi`, owner
+ruling 2026-12-03).** Two deferred cells put a malformed line between
+`User-agent: <profile>` and `User-agent: examplebot`, ahead of
+`Disallow: /<cell>-page` on line 4. `stack-no-colon` (`Foobar baz`) renders
+`allow`: the run ended, so the Disallow binds only `examplebot`.
+`stack-empty-name` (`: baz`) renders `disallow` citing line 4: the line stayed
+transparent. Both cells are `tester_observed`, on two dates (2026-11-30 and
+2026-12-02) and for both profiles —
+`corpus/observations/{bingbot,adidxbot}-deferred-cells-v1/` and
+`{bingbot,adidxbot}-deferred-cells-rep-v1/`. The general boundary, "a colon-less
+line ends the run when its first token is not a recognized directive name", is
+an inferred implementation policy, not an observation: the captured shape is
+equally consistent with "every colon-less line ends the run" and with "the
+tester reads `Foobar` as an unknown field". The discriminating cell, a
+colon-less recognized-name line between stacked agents (`Disallow /x`), is
+pending `BING-mqqvdacp`; until it is captured, a colon-less line led by a
+recognized name stays transparent.
+
 An access value beginning with `/` is canonical. Empty values and nonempty
 values without leading `/` are retained as classified records so evidence can
 define their exact profile effect. Until accepted, they are inert
@@ -929,6 +1134,14 @@ records are not eligible for later semantic reinterpretation in 0.1.
 The matcher is byte-oriented, iterative, and nonrecursive. It MUST NOT use
 `std::regex`, locale collation, URL libraries, Unicode libraries, percent
 decoding, or a backtracking matcher.
+
+**Amendment, 2026-12-05 (`BING-yhfmjkuj`): `%HH` hex case.** When a pattern
+is compiled, the two hex digits of each `%HH` triplet in the pattern are
+upper-cased before the bytewise compare; the request target's triplets are
+left as given, and nothing is decoded. So `Disallow: /%2e` matches `/%2E` and
+not `/%2e`. This states the behavior the accepted `exp-spc-*-percent-hexcase-upper`
+and `exp-sr2-*-percent-hexcase-indifferent` cells already bind; no result
+changes.
 
 For the literal/`*`/terminal-`$` language, the matcher places each literal
 segment after a `*` at its leftmost occurrence at or after the current
@@ -968,6 +1181,59 @@ primitive or noncanonical record class not active in the selected profile is
 inert for that evaluation; it is not reinterpreted as a literal or another
 rule. Inert rules are dropped from the candidate list before matching, so they
 are never matched and charge nothing to the work budget.
+
+**Amendment, 2026-12-03 (`BING-yhfmjkuj`): the measured inert set.** The
+owner's ruling of 2026-12-03, recorded in `docs/DECISIONS.md` the same day,
+replaces the narrow rule of 2026-11-15 and the 2026-08-08 "No matcher change"
+adjudication. A retained `Allow` or `Disallow` record is inert, in both
+profiles and in the generic token mode, when its value contains anywhere the
+UTF-8 encoding of a member of this set:
+
+- C1: U+0081, U+008D, U+008F, U+0090, U+009D;
+- U+00A0 through U+00FF; and
+- combining marks: U+0301, U+0304, U+0305, U+0308, U+030A, U+0327.
+
+The test reads raw bytes. A value is inert when it holds one of the byte pairs
+`C2 81`, `C2 8D`, `C2 8F`, `C2 90`, `C2 9D`, `C2 A0`-`C2 BF`, `C3 80`-`C3 BF`,
+`CC 81`, `CC 84`, `CC 85`, `CC 88`, `CC 8A` or `CC A7`. `C2`, `C3` and `CC`
+are never UTF-8 continuation bytes, so such a pair is exactly a well-formed
+encoding of a member. Nothing is decoded, and §9.1 and the first paragraph of
+this section still hold. Malformed UTF-8 is ordinary bytes: a lone `E9` or
+`A0`, `C3 28`, a trailing `C3`, and the overlong forms `C1 A9` and
+`E0 82 A9` match as written. A well-formed member after a stray byte
+(`E0 C2 A9`) still makes the value inert. U+0080 and every other code point,
+U+0100 and above included, match as ordinary bytes. The set applies to
+`Allow` and `Disallow` values only; `User-agent`, `Sitemap` and `Crawl-delay`
+values are read as before. A dropped member rule emits no diagnostic, unlike
+an empty value, which emits `empty_access_rule`: the Tester reported 0 errors
+and 0 warnings for these rules, and no `DiagnosticCode` is added. Like every
+inert rule, these are dropped before matching and charge nothing to the work
+budget. As an empty value does, a dropped member rule still ends a stacked
+`User-agent` run and keeps its group selected, so `*` is not consulted
+(inferred from empty-value semantics: no Tester cell separates a dropped rule
+from an absent one).
+
+Each form carries its evidence label, and no expectation or grade is written
+for it (§4.1 has no tier for these labels):
+
+| Form | Label |
+| --- | --- |
+| `Disallow`, literal member: the 5 C1, 8 of U+00A0-U+00FF and 6 combining members sampled, and the 5 inert mid-rule units, both profiles | observed, Tester, two dates |
+| `Disallow`, literal member: the other 88 of U+00A0-U+00FF, both profiles | observed, Tester, single date (owner exception under §4.2, below) |
+| U+0080 binds, both profiles | observed, Tester, two dates; URL Inspection's Live URL read it as not blocked (a finding, `docs/DECISIONS.md`) |
+| `Allow` with a member; a member in a rule with `*` or a terminal `$` | inferred (for `$`: the p20 cells `/p20/nfc/é$` and `/p20/nfd/é$` of `unicode-v1` and its replication, both profiles, agree) |
+| generic token mode | inferred |
+| a dropped member rule ends a stacked `User-agent` run and keeps its group selected | inferred from empty-value semantics (no Tester cell separates a dropped rule from an absent one) |
+
+The 88 single-date members are an owner-approved exception under §4.2. Weaker
+basis: one reviewed Tester date per profile. Rationale: the 51-unit sample of
+each profile was re-captured on a later date and agreed 102 of 102. The
+Tester reading binds U+0080; Live URL, which percent-encodes the target as a
+crawler must, read it as not blocked, so a crawler's behavior may differ for
+every non-ASCII rule. Each label is revised if crawler evidence disagrees.
+This changes `Policy::Evaluate`'s results, so under §5 the next release
+carries new `bingbot` and `adidxbot` profile revisions; this amendment makes
+no bump.
 
 After semantic comparison identifies multiple completely equivalent winners
 with the same rule type, parsed value, specificity, and access outcome, the
@@ -1117,6 +1383,10 @@ retained and the single terminal limit diagnostic is last.
 For a missing token there is a zero-length location at the byte position where
 it was expected. A whole-body limit diagnostic starts at line 1, column 1,
 offset 0 and spans zero bytes. Exact location vectors are release-gating.
+
+The parse inventory (section 6.2, amendment of 2026-12-04, BING-wkcgovqr)
+carries no diagnostics: they stay in `ParseResult::diagnostics`, whose lines
+use the same numbering as the inventory's.
 
 ## 13. Request-target contract
 
