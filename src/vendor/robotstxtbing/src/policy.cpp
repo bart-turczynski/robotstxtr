@@ -1,5 +1,6 @@
 #include "robotstxtbing/policy.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -8,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "robotstxtbing/inventory.h"
 #include "robotstxtbing/limits.h"
 #include "robotstxtbing/metadata.h"
 #include "robotstxtbing/result.h"
@@ -69,9 +71,32 @@ bool ascii_case_equals(std::string_view token, std::string_view lowercase_ref) {
 // Version 0.1 supports exactly the complete tokens `bingbot` and `adidxbot`;
 // anything else -- empty, affixed, historical, partial, or whitespace-bearing
 // -- is unsupported. No aliases are recognized.
+// This still holds for Policy::Evaluate. Since 2026-11-29 (maintainer decision
+// A, 2026-11-28; BING-qbleilcu) Policy::EvaluateToken also accepts every other
+// RFC 9309 product token, in the generic mode (is_rfc9309_product_token below);
+// that mode is neither an alias nor a cross-profile fallback.
 bool is_supported_profile_token(std::string_view product_token) {
   return ascii_case_equals(product_token, "bingbot") ||
          ascii_case_equals(product_token, "adidxbot");
+}
+
+// RFC 9309 section 2.2.1's product-token grammar, 1*(ALPHA / "-" / "_"):
+// non-empty, and every byte an ASCII letter, `-` or `_` (BING-qbleilcu). Any
+// other byte -- a digit, `/`, `*`, a space, NUL, a non-ASCII or invalid UTF-8
+// byte -- fails. Byte-pure and locale-free.
+bool is_rfc9309_product_token(std::string_view product_token) {
+  if (product_token.empty()) {
+    return false;
+  }
+  for (const char raw : product_token) {
+    const unsigned char byte = static_cast<unsigned char>(raw);
+    const bool alpha =
+        (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z');
+    if (!alpha && byte != '-' && byte != '_') {
+      return false;
+    }
+  }
+  return true;
 }
 
 // Validates request-target shape (spec 13): valid iff nonempty, first byte is
@@ -85,12 +110,218 @@ bool is_valid_request_target_shape(std::string_view request_target) {
   return request_target.find('#') == std::string_view::npos;
 }
 
+// The status a request target gets before any matching (spec 13 steps 2-3),
+// or nothing when it is valid: shape first, then size.
+std::optional<EvaluationStatus> request_target_refusal(
+    std::string_view request_target) {
+  // 2. Request target must be shaped as a valid origin-form target.
+  if (!is_valid_request_target_shape(request_target)) {
+    return EvaluationStatus::invalid_request_target;
+  }
+  // 3. A shape-valid target must still be within the size limit.
+  if (request_target.size() > kMaxRequestTargetBytes) {
+    return EvaluationStatus::request_target_limit_exceeded;
+  }
+  return std::nullopt;
+}
+
+// Step 4, shared by Evaluate and EvaluateToken so the two cannot drift: take
+// the profile's candidate access records, drop the inert ones with U5, and run
+// the U4 winner against the request target under a fresh per-call work budget.
+// `selection` receives the selection that fed the winner.
+EvaluationResult decide_with_profile(const detail::AccessGroupingIr& ir,
+                                     const detail::GroupSelectionProfile& profile,
+                                     std::string_view request_target,
+                                     detail::CandidateSelection& selection) {
+  selection = detail::select_candidate_group(profile, ir);
+  const std::vector<detail::MatchableRule> rules =
+      detail::build_matchable_rules(ir, selection.records);
+  detail::WorkBudget budget(kMaxMatcherWorkUnits);
+  const detail::WinnerOutcome outcome =
+      detail::decide_winner(rules, request_target, budget);
+  if (outcome.status == detail::WinnerStatus::work_limit_exceeded) {
+    return EvaluationResult{EvaluationStatus::work_limit_exceeded,
+                            std::nullopt};
+  }
+  return EvaluationResult{EvaluationStatus::evaluated, outcome.decision};
+}
+
+SelectionTier public_tier(detail::CandidateTier tier) noexcept {
+  switch (tier) {
+    case detail::CandidateTier::exact:
+      return SelectionTier::named;
+    case detail::CandidateTier::wildcard:
+      return SelectionTier::wildcard;
+    case detail::CandidateTier::none:
+      return SelectionTier::none;
+  }
+  return SelectionTier::none;
+}
+
+// Maps the internal selection onto the public one: record and group indices
+// become 1-based physical lines.
+TokenSelection public_selection(const detail::AccessGroupingIr& ir,
+                                SelectionProfile profile,
+                                const detail::CandidateSelection& selection) {
+  TokenSelection out{profile, public_tier(selection.tier), {}};
+  out.groups.reserve(selection.groups.size());
+  for (const detail::CandidateGroup& group : selection.groups) {
+    const detail::AccessGroup& source = ir.groups[group.group_index];
+    SelectedGroup selected{
+        ir.records[source.agent_record_indices.front()].source.line, {}};
+    selected.qualifying_user_agent_lines.reserve(
+        group.qualifying_agent_record_indices.size());
+    for (const std::size_t record_index :
+         group.qualifying_agent_record_indices) {
+      selected.qualifying_user_agent_lines.push_back(
+          ir.records[record_index].source.line);
+    }
+    out.groups.push_back(std::move(selected));
+  }
+  return out;
+}
+
+// The parse inventory (BING-wkcgovqr), read off the retained IR: no new parse
+// and no grouping decision of its own, so it groups exactly as selection does.
+// Every value is copied into owned storage.
+
+// A selection key: the whole value, ASCII A-Z folded, every other byte kept.
+void fold_agent_key(std::string_view value, std::string& key) {
+  key.assign(value.data(), value.size());
+  for (char& byte : key) {
+    const unsigned char value_byte = static_cast<unsigned char>(byte);
+    if (value_byte >= 'A' && value_byte <= 'Z') {
+      byte = static_cast<char>(value_byte - 'A' + 'a');
+    }
+  }
+}
+
+InventoryRuleStatus inventory_rule_status(
+    const detail::AccessRecordReference& access,
+    const detail::ClassifiedRecord& record) noexcept {
+  if (access.value_status == detail::AccessValueStatus::empty) {
+    return InventoryRuleStatus::empty;
+  }
+  if (detail::is_inert_access_record(record)) {
+    return InventoryRuleStatus::inert_member;
+  }
+  if (access.value_status == detail::AccessValueStatus::missing_leading_slash) {
+    return InventoryRuleStatus::missing_leading_slash;
+  }
+  return InventoryRuleStatus::matchable;
+}
+
+// The kind of a non-blank record that is neither a group's User-agent line
+// nor an access rule, or nothing for a record the inventory lists elsewhere
+// (or not at all: a blank or comment-only line). A line the lexer does not
+// classify as a directive -- no colon, an empty name, a non-ASCII name -- is
+// `unknown`.
+std::optional<OtherLineKind> other_line_kind(
+    const detail::ClassifiedRecord& record) noexcept {
+  switch (record.status) {
+    case detail::LexicalStatus::blank:
+      return std::nullopt;
+    case detail::LexicalStatus::missing_colon:
+    case detail::LexicalStatus::empty_name:
+    case detail::LexicalStatus::non_ascii_name:
+      return OtherLineKind::unknown;
+    case detail::LexicalStatus::directive:
+      break;
+  }
+  switch (record.directive) {
+    case detail::DirectiveName::user_agent:
+      // A nonempty one is a group's agent; an empty one starts no group.
+      if (record.value.empty()) {
+        return OtherLineKind::user_agent;
+      }
+      return std::nullopt;
+    case detail::DirectiveName::sitemap:
+      return OtherLineKind::sitemap;
+    case detail::DirectiveName::crawl_delay:
+      return OtherLineKind::crawl_delay;
+    case detail::DirectiveName::unknown:
+      return OtherLineKind::unknown;
+    case detail::DirectiveName::none:
+    case detail::DirectiveName::allow:
+    case detail::DirectiveName::disallow:
+      return std::nullopt;
+  }
+  return std::nullopt;
+}
+
+// Built on every Parse, so it writes each element in place: every list is
+// sized once and no element is built and then moved.
+ParseInventory build_inventory(const detail::AccessGroupingIr& ir) {
+  ParseInventory inventory;
+
+  inventory.groups.resize(ir.groups.size());
+  for (std::size_t g = 0; g < ir.groups.size(); ++g) {
+    const detail::AccessGroup& group = ir.groups[g];
+    InventoryGroup& out = inventory.groups[g];
+    out.id = group.group_index;
+    const std::size_t agent_count = group.agent_record_indices.size();
+    out.agents.resize(agent_count);
+    out.key.resize(agent_count);
+    for (std::size_t a = 0; a < agent_count; ++a) {
+      const detail::ClassifiedRecord& record =
+          ir.records[group.agent_record_indices[a]];
+      out.agents[a].value_raw.assign(record.value.data(), record.value.size());
+      out.agents[a].line = record.source.line;
+      fold_agent_key(record.value, out.key[a]);
+    }
+    if (agent_count > 1) {
+      std::sort(out.key.begin(), out.key.end());
+      out.key.erase(std::unique(out.key.begin(), out.key.end()), out.key.end());
+    }
+    // The grouping IR opens a group only on a nonempty User-agent record.
+    out.start_line = out.agents.front().line;
+  }
+
+  inventory.rules.resize(ir.access_records.size());
+  for (std::size_t r = 0; r < ir.access_records.size(); ++r) {
+    const detail::AccessRecordReference& access = ir.access_records[r];
+    const detail::ClassifiedRecord& record = ir.records[access.record_index];
+    InventoryRule& out = inventory.rules[r];
+    out.group_id = access.group_index;
+    out.type = record.directive == detail::DirectiveName::allow
+                   ? RuleType::allow
+                   : RuleType::disallow;
+    out.value_raw.assign(record.value.data(), record.value.size());
+    out.value_offset = record.value_span.begin.byte_offset;
+    out.value_length = record.value_span.byte_length;
+    out.line = record.source.line;
+    out.status = inventory_rule_status(access, record);
+    out.orphan = access.attachment == detail::AccessAttachment::orphan;
+  }
+
+  std::size_t other_count = 0;
+  for (const detail::ClassifiedRecord& record : ir.records) {
+    if (other_line_kind(record).has_value()) {
+      ++other_count;
+    }
+  }
+  inventory.other_lines.resize(other_count);
+  std::size_t o = 0;
+  for (const detail::ClassifiedRecord& record : ir.records) {
+    if (const std::optional<OtherLineKind> kind = other_line_kind(record)) {
+      InventoryOtherLine& out = inventory.other_lines[o++];
+      out.kind = *kind;
+      // A colon-less line's lexer name is the whole trimmed line; its value
+      // is empty.
+      out.name_raw.assign(record.name.data(), record.name.size());
+      out.value_raw.assign(record.value.data(), record.value.size());
+      out.line = record.source.line;
+    }
+  }
+  return inventory;
+}
+
 }  // namespace
 
 // Immutable owned storage. Populated once for a parsed body and never mutated
 // afterward, so every copy shares a single const instance and the references
-// returned by the metadata accessors stay valid until the owning Policy is
-// destroyed or assigned (spec 6.2).
+// returned by the metadata and inventory accessors stay valid until the owning
+// Policy is destroyed or assigned (spec 6.2).
 //
 // `body` is an OWNED copy of the parsed bytes and `ir` is the retained
 // access-grouping IR built over THAT owned copy. Every ClassifiedRecord in `ir`
@@ -99,22 +330,29 @@ bool is_valid_request_target_shape(std::string_view request_target) {
 // Because Impl is held by shared_ptr<const Impl> and never mutated after
 // construction, its address -- and thus the inline bytes of a small-string-
 // optimized `body` -- stays stable for the Policy's lifetime, keeping every
-// retained view valid (spec 6.2). Evaluate reads `ir` const-only, seeding a
-// fresh local WorkBudget per call, so concurrent Evaluate is data-race free.
+// retained view valid (spec 6.2). Evaluate and EvaluateToken read `ir`
+// const-only, seeding a fresh local WorkBudget per call, so concurrent calls to
+// either, in any mix, are data-race free.
 struct Policy::Impl {
   std::string body;
   detail::AccessGroupingIr ir;
   std::vector<SitemapEntry> sitemaps;
   std::vector<CrawlDelayEntry> crawl_delays;
+  ParseInventory inventory;
 };
 
 Policy::Policy(std::shared_ptr<const Impl> impl) noexcept
     : impl_(std::move(impl)) {}
 
 Policy::Policy(const Policy&) noexcept = default;
-Policy::Policy(Policy&&) noexcept = default;
+// Moves copy the shared handle, so a moved-from Policy keeps its value and
+// stays fully usable (spec 6.2 amendment, BING-vqhmiddi).
+Policy::Policy(Policy&& other) noexcept : impl_(other.impl_) {}
 Policy& Policy::operator=(const Policy&) noexcept = default;
-Policy& Policy::operator=(Policy&&) noexcept = default;
+Policy& Policy::operator=(Policy&& other) noexcept {
+  impl_ = other.impl_;
+  return *this;
+}
 Policy::~Policy() = default;
 
 ParseResult Policy::Parse(std::string_view body) {
@@ -144,6 +382,7 @@ ParseResult Policy::Parse(std::string_view body) {
     impl->ir = std::move(*parsed.ir);
     impl->sitemaps = detail::extract_sitemaps(impl->ir);
     impl->crawl_delays = detail::extract_crawl_delays(impl->ir);
+    impl->inventory = build_inventory(impl->ir);
     result.policy = Policy(std::move(impl));
   }
 
@@ -165,16 +404,10 @@ EvaluationResult Policy::Evaluate(std::string_view product_token,
                             std::nullopt};
   }
 
-  // 2. Request target must be shaped as a valid origin-form target.
-  if (!is_valid_request_target_shape(request_target)) {
-    return EvaluationResult{EvaluationStatus::invalid_request_target,
-                            std::nullopt};
-  }
-
-  // 3. A shape-valid target must still be within the size limit.
-  if (request_target.size() > kMaxRequestTargetBytes) {
-    return EvaluationResult{EvaluationStatus::request_target_limit_exceeded,
-                            std::nullopt};
+  // 2-3. Request target shape, then size.
+  if (const std::optional<EvaluationStatus> refusal =
+          request_target_refusal(request_target)) {
+    return EvaluationResult{*refusal, std::nullopt};
   }
 
   // 4. All inputs valid: compute the real decision by composing the accepted
@@ -188,18 +421,52 @@ EvaluationResult Policy::Evaluate(std::string_view product_token,
       ascii_case_equals(product_token, "bingbot")
           ? detail::bingbot_group_selection_profile()
           : detail::adidxbot_group_selection_profile();
-  const std::vector<std::size_t> selected =
-      detail::select_candidate_access_records(profile, impl_->ir);
-  const std::vector<detail::MatchableRule> rules =
-      detail::build_matchable_rules(impl_->ir, selected);
-  detail::WorkBudget budget(kMaxMatcherWorkUnits);
-  const detail::WinnerOutcome outcome =
-      detail::decide_winner(rules, request_target, budget);
-  if (outcome.status == detail::WinnerStatus::work_limit_exceeded) {
-    return EvaluationResult{EvaluationStatus::work_limit_exceeded,
-                            std::nullopt};
+  detail::CandidateSelection selection;
+  return decide_with_profile(impl_->ir, profile, request_target, selection);
+}
+
+TokenEvaluationResult Policy::EvaluateToken(
+    std::string_view product_token, std::string_view request_target) const {
+  // The generic token mode (BING-qbleilcu; maintainer decision A, 2026-11-28).
+  // Evaluate's fixed precedence (spec 13), with a wider step 1: a token outside
+  // RFC 9309's grammar is refused; a recorded token (bingbot, adidxbot, ASCII
+  // case-folded) resolves to its frozen profile and gets exactly Evaluate's
+  // result; any other in-grammar token resolves to the generic profile,
+  // exact_else_wildcard on the whole folded token (project_behavior). Every
+  // non-evaluated status carries neither a decision nor a selection.
+
+  // 1. Product token: the grammar screen, then the profile.
+  if (!is_rfc9309_product_token(product_token)) {
+    return TokenEvaluationResult{EvaluationStatus::unsupported_profile,
+                                 std::nullopt, std::nullopt};
   }
-  return EvaluationResult{EvaluationStatus::evaluated, outcome.decision};
+  SelectionProfile profile = SelectionProfile::generic_token;
+  detail::GroupSelectionProfile group_profile =
+      detail::generic_group_selection_profile(product_token);
+  if (ascii_case_equals(product_token, "bingbot")) {
+    profile = SelectionProfile::bingbot_profile;
+    group_profile = detail::bingbot_group_selection_profile();
+  } else if (ascii_case_equals(product_token, "adidxbot")) {
+    profile = SelectionProfile::adidxbot_profile;
+    group_profile = detail::adidxbot_group_selection_profile();
+  }
+
+  // 2-3. Request target shape, then size.
+  if (const std::optional<EvaluationStatus> refusal =
+          request_target_refusal(request_target)) {
+    return TokenEvaluationResult{*refusal, std::nullopt, std::nullopt};
+  }
+
+  // 4. The shared selection, inert drop and winner.
+  detail::CandidateSelection selection;
+  const EvaluationResult evaluation =
+      decide_with_profile(impl_->ir, group_profile, request_target, selection);
+  if (evaluation.status != EvaluationStatus::evaluated) {
+    return TokenEvaluationResult{evaluation.status, std::nullopt, std::nullopt};
+  }
+  return TokenEvaluationResult{
+      evaluation.status, evaluation.decision,
+      public_selection(impl_->ir, profile, selection)};
 }
 
 const std::vector<SitemapEntry>& Policy::sitemaps() const noexcept {
@@ -208,6 +475,10 @@ const std::vector<SitemapEntry>& Policy::sitemaps() const noexcept {
 
 const std::vector<CrawlDelayEntry>& Policy::crawl_delays() const noexcept {
   return impl_->crawl_delays;
+}
+
+const ParseInventory& Policy::inventory() const noexcept {
+  return impl_->inventory;
 }
 
 }  // namespace robotstxtbing

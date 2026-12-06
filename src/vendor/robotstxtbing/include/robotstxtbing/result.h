@@ -48,6 +48,55 @@ struct EvaluationResult {
   std::optional<Decision> decision;
 };
 
+// The generic token mode (BING-qbleilcu; maintainer decision A, 2026-11-28).
+// Policy::EvaluateToken reports, beside the decision, which selection profile
+// and tier decided and which groups it used. The library reports no provenance
+// label: docs/CLAIMS.md maps `generic_token` to project_behavior /
+// exact_else_wildcard, and each recorded profile to its tester_observed grade
+// and frozen mode. For bingbot_profile that mode includes the B2 suffix
+// boundary (spec §8 amendment of 2026-12-05): a value of `bingbot` then `/`,
+// SP or `*` names the token too. Its three observed spellings are
+// tester_observed; the generalization (any bytes after the boundary byte, a
+// bare `bingbot/`, the case fold) is inferred.
+
+// Which selection algorithm the token resolved to.
+enum class SelectionProfile {
+  bingbot_profile,   // the Bingbot table (exact_else_wildcard + B2 boundary)
+  adidxbot_profile,  // the frozen AdIdxBot table (exact_only)
+  generic_token,     // any other RFC 9309 product token (exact_else_wildcard)
+};
+
+// Whose groups decided: the groups naming the token (`named`), the `*` group(s)
+// (`wildcard`), or none (nothing applies, so the default allow decides).
+enum class SelectionTier { named, wildcard, none };
+
+// One group the selection used. `start_line` is the 1-based line of the group's
+// first User-agent line; `qualifying_user_agent_lines` are the 1-based lines of
+// every User-agent line that qualified the group at the deciding tier (those
+// naming the token for `named`, a B2-suffixed bingbot line included; `*` for
+// `wildcard`), in physical order.
+struct SelectedGroup {
+  std::size_t start_line;
+  std::vector<std::size_t> qualifying_user_agent_lines;
+};
+
+// `groups` lists every group used, in physical order, including merged groups
+// and groups with zero rules. It is empty iff `tier` is `none`.
+struct TokenSelection {
+  SelectionProfile profile;
+  SelectionTier tier;
+  std::vector<SelectedGroup> groups;
+};
+
+// `status` and `decision` are exactly what Policy::Evaluate gives for a
+// recorded token, with the same shapes (spec 6.3). `selection` is present iff
+// `status` is `evaluated`.
+struct TokenEvaluationResult {
+  EvaluationStatus status;
+  std::optional<Decision> decision;
+  std::optional<TokenSelection> selection;
+};
+
 struct ParseResult {
   ParseStatus status;
   std::optional<Policy> policy;

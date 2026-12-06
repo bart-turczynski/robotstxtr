@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -17,6 +18,27 @@ bool is_recognized(const ClassifiedRecord& record,
 bool is_access_record(const ClassifiedRecord& record) noexcept {
   return is_recognized(record, DirectiveName::allow) ||
          is_recognized(record, DirectiveName::disallow);
+}
+
+// §9.3 rule 2a (BING-kjkthrqi, owner ruling 2026-12-03): a colon-less line
+// whose first OWS-delimited token is not a recognized directive name. The
+// token ends at the first OWS byte (space or tab, §9.2) only, so
+// `Disallow/x` and `Disallow\v/x` have unrecognized first tokens. The test
+// uses the lexer's own recognized-key table (ASCII case-folded, whole
+// token), so `Disallow /x` or `crawl-delay 5` is not one; `Foobar baz` is,
+// and so is a token led by a non-ASCII byte or a BOM.
+bool is_colon_less_unrecognized(const ClassifiedRecord& record) noexcept {
+  if (record.status != LexicalStatus::missing_colon) {
+    return false;
+  }
+  const std::string_view name = record.name;
+  std::size_t token_end = 0;
+  while (token_end < name.size() && name[token_end] != ' ' &&
+         name[token_end] != '\t') {
+    ++token_end;
+  }
+  return classify_directive_name(name.substr(0, token_end)) ==
+         DirectiveName::unknown;
 }
 
 AccessValueStatus access_value_status(
@@ -37,10 +59,11 @@ AccessGroupingIr build_access_grouping_ir(
   AccessGroupingIr result{std::move(records), {}, {}, {}, 0};
   std::optional<std::size_t> open_group;
   bool open_group_has_access = false;
-  // §9.3 rule 2a: a recognized Sitemap or Crawl-delay record, or an unknown
-  // field, appearing between stacked User-agent records (after a User-agent,
-  // before this group's first retained access record) ends the stacked run.
-  // The next recognized User-agent then starts a new group.
+  // §9.3 rule 2a: a recognized Sitemap or Crawl-delay record, an unknown
+  // field, or a colon-less line whose first token is not a recognized
+  // directive name, appearing between stacked User-agent records (after a
+  // User-agent, before this group's first retained access record) ends the
+  // stacked run. The next recognized User-agent then starts a new group.
   bool stacked_run_sealed = false;
 
   for (std::size_t record_index = 0; record_index < result.records.size();
@@ -80,9 +103,12 @@ AccessGroupingIr build_access_grouping_ir(
       continue;
     }
 
-    // §9.3 rule 2a: a recognized Sitemap or Crawl-delay record, or an unknown
-    // field, seals an open stacked User-agent run that has not yet retained an
-    // access record. Malformed, blank, and comment records never seal.
+    // §9.3 rule 2a: a recognized Sitemap or Crawl-delay record, an unknown
+    // field, or a colon-less line led by an unrecognized name seals an open
+    // stacked User-agent run that has not yet retained an access record.
+    // Blank and comment records, empty-name and non-ASCII-name `Name: value`
+    // lines, and a colon-less line led by a recognized name never seal; a
+    // colon-less line led by a non-ASCII token or a BOM does seal.
     const bool seals_stacked_run =
         open_group.has_value() && !open_group_has_access;
 
@@ -105,7 +131,8 @@ AccessGroupingIr build_access_grouping_ir(
       continue;
     }
 
-    if (is_recognized(record, DirectiveName::unknown)) {
+    if (is_recognized(record, DirectiveName::unknown) ||
+        is_colon_less_unrecognized(record)) {
       if (seals_stacked_run) {
         stacked_run_sealed = true;
       }

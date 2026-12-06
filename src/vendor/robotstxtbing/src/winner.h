@@ -36,11 +36,20 @@ namespace robotstxtbing::detail {
 //   * If NO candidate rule matches: default-allow (DecisionSource::default_allow,
 //     AccessDecision::allow, matched_rule == nullopt).
 //
-// KNOWN GAP — the `*` / `$` × specificity interaction is UNPROBED (deferred to
-// winner-r2). The winner-v1 cells were captured with ordinary values; the
-// uniform raw-value-length key is the least-invented rule reproducing them. It
-// also applies to special-pattern values, but that is a DEFAULT, not an accepted
-// claim — no special-case precedence for `*` / `$` is added here.
+// KNOWN GAP (narrowed, BING-kjkthrqi) — the `*` / `$` × specificity
+// interaction is probed in ONE direction only. The winner-v1 cells were
+// captured with ordinary values. The deferred cells
+// (corpus/observations/{bingbot,adidxbot}-deferred-cells-v1 and -rep-v1, two
+// dates, both profiles) add three where a special-pattern rule whose raw value
+// is LONGER than a competing ordinary rule's wins: star-in-disallow
+// (`/s2a/*b*` over `/s2a/ab`), star-in-allow (`/s2b/*b*` over `/s2b/ab`) and
+// dollar-in-disallow (`/s2c/x$` over `/s2c/x`). The raw-value-length key
+// reproduces all three; a key that ignored `*` / `$` bytes would not. Still
+// UNPROBED: a special-pattern rule that is shorter than, or equal in raw length
+// to, a matching ordinary rule. The cells are reviewed observations, not
+// accepted expectations, so the key's application to special-pattern values
+// remains a DEFAULT, not an accepted claim — no special-case precedence for
+// `*` / `$` is added here.
 //
 // WORK BUDGET: the shared WorkBudget is passed through to every match attempt. If
 // ANY attempt returns MatchStatus::work_limit_exceeded, the winner stops and
