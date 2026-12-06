@@ -25,7 +25,8 @@ test_that("an HTML marker that does not start a line draws no html_body", {
 test_that("ROBO-isbpzgqn: a comment-led robots.txt draws no html_body", {
   # A markup comment opens the file; its rules after it are still read, and a
   # marker in a rule or the comment does not make the body a page. The comment
-  # line keeps its own malformed_line row; no html_body is drawn.
+  # line keeps its own malformed_line row; no html_body is drawn. The `*`
+  # group's Disallow also draws wildcard_group_not_obeyed (ROBO-frmysrfv).
   bodies <- list(
     generated = "<!-- generated -->\nUser-agent: *\nDisallow: /*<script\n",
     commented = "<!-- <script> -->\nUser-agent: *\nDisallow: /\n"
@@ -34,7 +35,8 @@ test_that("ROBO-isbpzgqn: a comment-led robots.txt draws no html_body", {
     x <- robots_validate_text(bodies[[label]])
     expect_false("html_body" %in% x$diagnostics$code, label = label)
     expect_identical(
-      paste0(x$diagnostics$code, "@", x$diagnostics$line), "malformed_line@1",
+      paste0(x$diagnostics$code, "@", x$diagnostics$line),
+      c("malformed_line@1", "wildcard_group_not_obeyed@2"),
       label = label
     )
   }

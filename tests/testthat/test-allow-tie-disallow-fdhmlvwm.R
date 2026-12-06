@@ -23,17 +23,26 @@ at_message <- function(allow_line, root = FALSE) {
   message
 }
 
+# A `*` group with a non-empty Disallow draws wildcard_group_not_obeyed on
+# its User-agent line: a warning with `Disallow: /`, else info
+# (ROBO-frmysrfv).
+at_wild_message <- paste0(
+  "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+  "they follow only a group naming `OAI-SearchBot`, and this file has none."
+)
+
 test_that("a block-all file with Allow: / warns on the Disallow", {
   x <- robots_validate_text(at_block_all)
   expect_identical(x$documents$validation_status, "warning")
-  expect_identical(x$documents$warning_count, 1L)
+  expect_identical(x$documents$warning_count, 2L)
   d <- x$diagnostics
-  expect_identical(d$code, "disallow_tied_by_allow")
-  expect_identical(d$severity, "warning")
-  expect_identical(d$line, 3L)
-  expect_identical(d$directive, "disallow")
-  expect_identical(d$raw_text, "Disallow: /")
-  expect_identical(d$message, at_message(2L, root = TRUE))
+  expect_identical(d$code, c("wildcard_group_not_obeyed", "disallow_tied_by_allow"))
+  expect_identical(d$severity, c("warning", "warning"))
+  expect_identical(d$line, c(1L, 3L))
+  expect_identical(d$directive, c("user-agent", "disallow"))
+  expect_identical(d$raw_text, c("User-agent: *", "Disallow: /"))
+  expect_identical(d$message,
+                   c(at_wild_message, at_message(2L, root = TRUE)))
   expect_no_match(d$message, "crawlable", fixed = TRUE)
 })
 
@@ -50,9 +59,11 @@ test_that("a deeper identical pair warns without the / sentence", {
   x <- robots_validate_text(at_lines(
     "User-agent: *", "Allow: /x/", "Disallow: /private", "Disallow: /x/"
   ))
-  expect_identical(x$diagnostics$code, "disallow_tied_by_allow")
-  expect_identical(x$diagnostics$line, 4L)
-  expect_identical(x$diagnostics$message, at_message(2L))
+  expect_identical(x$diagnostics$code,
+                   c("wildcard_group_not_obeyed", "disallow_tied_by_allow"))
+  expect_identical(x$diagnostics$line, c(1L, 4L))
+  expect_identical(x$diagnostics$message,
+                   c(at_wild_message, at_message(2L)))
 })
 
 test_that("an Allow under a different agent cancels nothing", {
@@ -121,8 +132,9 @@ test_that("values compare in the parser's canonical form", {
   )
   x <- robots_validate_text(latin1)
   expect_identical(x$diagnostics$code,
-                   c("invalid_utf8", "invalid_utf8", "disallow_tied_by_allow"))
-  expect_identical(x$diagnostics$line, c(2L, 3L, 3L))
+                   c("invalid_utf8", "invalid_utf8", "wildcard_group_not_obeyed",
+                     "disallow_tied_by_allow"))
+  expect_identical(x$diagnostics$line, c(2L, 3L, 1L, 3L))
 })
 
 test_that("no stripping beyond the parser's canonical form", {
@@ -179,7 +191,7 @@ test_that("empty values and rules outside any group are skipped", {
     "Allow: /", "Disallow: /", "User-agent: *", "Disallow: /x"
   ))
   expect_identical(
-    x$diagnostics$code, rep("rule_without_user_agent", 2L)
+    x$diagnostics$code, c(rep("rule_without_user_agent", 2L), "wildcard_group_not_obeyed")
   )
   x <- robots_validate_text(at_lines("Allow: /", "Disallow: /"))
   expect_identical(
@@ -204,7 +216,7 @@ test_that("a pattern that never matches is left to its own warning", {
     "User-agent: *", "Allow: private", "Disallow: private"
   ))
   expect_identical(x$diagnostics$code,
-                   rep("rule_missing_leading_slash", 2L))
+                   c(rep("rule_missing_leading_slash", 2L), "wildcard_group_not_obeyed"))
 })
 
 test_that("a tie on an inner-dollar pattern keeps both warnings", {
@@ -213,7 +225,8 @@ test_that("a tie on an inner-dollar pattern keeps both warnings", {
   ))
   expect_identical(
     x$diagnostics$code,
-    c("rule_inner_dollar", "rule_inner_dollar", "disallow_tied_by_allow")
+    c("rule_inner_dollar", "rule_inner_dollar", "wildcard_group_not_obeyed",
+      "disallow_tied_by_allow")
   )
 })
 
@@ -237,16 +250,19 @@ test_that("a NUL leaves the tie check on Google's reading of each line", {
   cases <- list(
     # A NUL after the Disallow's path: Google reads `Disallow: /`.
     list(at_nul("User-agent: *\nAllow: /\nDisallow: /", "x\n"),
-         c("nul_byte@3", "rule_cut_by_nul@3", "disallow_tied_by_allow@3")),
+         c("nul_byte@3", "rule_cut_by_nul@3", "wildcard_group_not_obeyed@1",
+           "disallow_tied_by_allow@3")),
     list(at_nul("User-agent: *\nAllow: /", "x\nDisallow: /\n"),
-         c("nul_byte@2", "rule_cut_by_nul@2", "disallow_tied_by_allow@3")),
+         c("nul_byte@2", "rule_cut_by_nul@2", "wildcard_group_not_obeyed@1",
+           "disallow_tied_by_allow@3")),
     # The NUL starts line 5, an empty line for Google: no Disallow to tie.
     list(at_nul("User-agent: bot\nAllow: /x\n\nUser-agent: bot", "x\n",
                 "Disallow: /x\n"),
          c("nul_byte@4", "nul_byte@5", "rules_after_nul_removal@NA")),
     # The issue's case: Google reads `Disallow: /a`, which Allow: /a ties.
     list(at_nul("User-agent: *\nAllow: /a\nDisallow: /a", "b\n"),
-         c("nul_byte@3", "rule_cut_by_nul@3", "disallow_tied_by_allow@3"))
+         c("nul_byte@3", "rule_cut_by_nul@3", "wildcard_group_not_obeyed@1",
+           "disallow_tied_by_allow@3"))
   )
   for (case in cases) {
     x <- robots_validate_text(case[[1L]])
@@ -270,14 +286,15 @@ test_that("a NUL in a User-agent leaves Google's group name", {
     "User-agent: *\nDisallow: /a\n\nUser-agent: botx\nAllow: /b\n"
   )
   # An allow-only group loses the * Disallow: a warning (ROBO-pbwijkdq).
-  expect_identical(plain$diagnostics$code, "wildcard_disallows_not_inherited")
+  expect_identical(plain$diagnostics$code,
+                   c("wildcard_disallows_not_inherited", "wildcard_group_not_obeyed"))
   expect_no_match(plain$diagnostics$message, "Google's reading", fixed = TRUE)
   x <- robots_validate_text(at_nul(
     "User-agent: *\nDisallow: /a\n\nUser-agent: bot", "x\nAllow: /b\n"
   ))
   expect_identical(at_codes(x), c(
     "nul_byte@4", "wildcard_disallows_not_inherited@4",
-    "rules_after_nul_removal@NA"
+    "wildcard_group_not_obeyed@1", "rules_after_nul_removal@NA"
   ))
   inherited <- x$diagnostics$message[[2L]]
   expect_match(inherited, "^bot obeys only this group")
@@ -295,9 +312,9 @@ test_that("edge inputs compare without error", {
     paste("Disallow:", long)
   ))
   expect_identical(x$diagnostics$code[x$diagnostics$code != "line_too_long"],
-                   "disallow_tied_by_allow")
+                   c("wildcard_group_not_obeyed", "disallow_tied_by_allow"))
   expect_identical(x$diagnostics$line[x$diagnostics$code != "line_too_long"],
-                   3L)
+                   c(1L, 3L))
   # Cut at different lengths, they do not.
   long <- paste0("/", strrep("a", 17000L))
   x <- robots_validate_text(at_lines(
@@ -310,7 +327,8 @@ test_that("edge inputs compare without error", {
             as.raw(0xff), charToRaw("\n"))
   x <- robots_validate_text(body)
   expect_identical(x$diagnostics$code,
-                   c("invalid_utf8_comment", "disallow_tied_by_allow"))
+                   c("invalid_utf8_comment", "wildcard_group_not_obeyed",
+                     "disallow_tied_by_allow"))
 })
 
 test_that("a body cut at max_bytes is still checked", {
@@ -331,8 +349,9 @@ test_that("the tie warning sits beside wildcard_rules_not_inherited", {
     "User-agent: Bingbot", "Disallow: /x"
   ))
   expect_identical(x$diagnostics$code,
-                   c("wildcard_rules_not_inherited", "disallow_tied_by_allow"))
-  expect_identical(x$diagnostics$line, c(4L, 3L))
+                   c("wildcard_rules_not_inherited", "wildcard_group_not_obeyed",
+                     "disallow_tied_by_allow"))
+  expect_identical(x$diagnostics$line, c(4L, 1L, 3L))
   expect_identical(x$documents$validation_status, "warning")
 })
 

@@ -23,6 +23,10 @@ cc_rule <- function(parts) {
   )
 }
 
+# A Disallow in the `*` group draws wildcard_group_not_obeyed on line 1,
+# after the rule's own rows (ROBO-frmysrfv).
+cc_wild <- "wildcard_group_not_obeyed"
+
 cc_rows <- function(x) {
   x$diagnostics[x$diagnostics$code == "rule_control_character", , drop = FALSE]
 }
@@ -32,7 +36,7 @@ test_that("ROBO-rrzsktxc: a control byte in a rule value is one warning row", {
     "User-agent: *\nDisallow: /private", as.raw(1), "\n"
   ))
   rows <- cc_rows(x)
-  expect_identical(x$diagnostics$code, "rule_control_character")
+  expect_identical(x$diagnostics$code, c("rule_control_character", cc_wild))
   expect_identical(rows$line, 2L)
   expect_identical(rows$severity, "warning")
   expect_identical(rows$directive, "disallow")
@@ -54,19 +58,25 @@ test_that("ROBO-rrzsktxc: each byte is flagged at any position in a value", {
         end = list(paste0(type, ": /a"), byte),
         after_slash = list(paste0(type, ": /"), byte, "a")
       )
+      # A Disallow adds the `*` group's own row (ROBO-frmysrfv).
+      wild <- if (type == "Disallow") cc_wild else character()
       for (shape in names(shapes)) {
         x <- cc_rule(shapes[[shape]])
-        expect_identical(x$diagnostics$code, "rule_control_character",
+        expect_identical(x$diagnostics$code,
+                         c("rule_control_character", wild),
                          label = paste(label, shape))
-        expect_identical(x$diagnostics$line, 2L, label = paste(label, shape))
-        expect_identical(x$diagnostics$directive, directive,
+        expect_identical(x$diagnostics$line,
+                         c(2L, if (length(wild) > 0L) 1L),
+                         label = paste(label, shape))
+        expect_identical(x$diagnostics$directive,
+                         c(directive, if (length(wild) > 0L) "user-agent"),
                          label = paste(label, shape))
       }
       # A byte that also leads the value keeps rule_missing_leading_slash.
       x <- cc_rule(list(paste0(type, ": "), byte, "/a"))
       expect_identical(
         x$diagnostics$code,
-        c("rule_missing_leading_slash", "rule_control_character"),
+        c("rule_missing_leading_slash", "rule_control_character", wild),
         label = paste(label, "leading")
       )
     }
@@ -118,26 +128,33 @@ test_that("ROBO-rrzsktxc: each rule line gets its own row", {
 
 test_that("ROBO-rrzsktxc: tab, VT, FF, NUL and DEL get no control row", {
   tab <- cc_rule(list("Disallow: /a", as.raw(0x09), "b"))
-  expect_identical(tab$diagnostics$code, "rule_inner_whitespace")
+  expect_identical(tab$diagnostics$code, c("rule_inner_whitespace", cc_wild))
   vt <- cc_rule(list("Disallow: /a", as.raw(0x0b), "b"))
-  expect_identical(vt$diagnostics$code, "rule_inner_whitespace")
+  expect_identical(vt$diagnostics$code, c("rule_inner_whitespace", cc_wild))
   ff <- cc_rule(list("Disallow: /a", as.raw(0x0c), "b"))
-  expect_identical(ff$diagnostics$code, "rule_inner_whitespace")
+  expect_identical(ff$diagnostics$code, c("rule_inner_whitespace", cc_wild))
   nul <- cc_rule(list("Disallow: /a", as.raw(0x00), "b"))
-  expect_identical(nul$diagnostics$code, c("nul_byte", "rule_cut_by_nul"))
+  expect_identical(nul$diagnostics$code,
+                   c("nul_byte", "rule_cut_by_nul", cc_wild))
   del <- cc_rule(list("Disallow: /a", as.raw(0x7f), "b"))
-  expect_identical(nrow(del$diagnostics), 0L)
+  # The one row is the `*` group's own (ROBO-frmysrfv).
+  expect_identical(nrow(del$diagnostics), 1L)
+  expect_identical(del$diagnostics$code, cc_wild)
 })
 
 test_that("ROBO-rrzsktxc: bytes the parser never reads are not flagged", {
+  # Each body's one other row is the `*` group's own (ROBO-frmysrfv).
   after_nul <- cc_rule(list("Disallow: /a", as.raw(0x00), as.raw(0x01)))
-  expect_identical(after_nul$diagnostics$code, c("nul_byte", "rule_cut_by_nul"))
+  expect_identical(after_nul$diagnostics$code,
+                   c("nul_byte", "rule_cut_by_nul", cc_wild))
   in_comment <- cc_rule(list("Disallow: /a #", as.raw(0x01)))
-  expect_identical(nrow(in_comment$diagnostics), 0L)
+  expect_identical(nrow(in_comment$diagnostics), 1L)
+  expect_identical(in_comment$diagnostics$code, cc_wild)
   glued <- cc_rule(list("Disallow: /a#", as.raw(0x01)))
-  expect_identical(glued$diagnostics$code, "rule_cut_by_comment")
+  expect_identical(glued$diagnostics$code, c("rule_cut_by_comment", cc_wild))
   escaped <- cc_rule(list("Disallow: /a%01b"))
-  expect_identical(nrow(escaped$diagnostics), 0L)
+  expect_identical(nrow(escaped$diagnostics), 1L)
+  expect_identical(escaped$diagnostics$code, cc_wild)
 })
 
 test_that("ROBO-rrzsktxc: the 16,663-byte line buffer bounds the check", {
@@ -147,15 +164,15 @@ test_that("ROBO-rrzsktxc: the 16,663-byte line buffer bounds the check", {
     as.raw(1), "\n"
   )
   x <- robots_validate_text(kept)
-  expect_identical(x$diagnostics$code, "rule_control_character")
-  expect_identical(x$diagnostics$line, 2L)
+  expect_identical(x$diagnostics$code, c("rule_control_character", cc_wild))
+  expect_identical(x$diagnostics$line, c(2L, 1L))
 
   dropped <- cc_body(
     "User-agent: *\n", pre, strrep("x", 16664L - nchar(pre) - 1L),
     as.raw(1), "\n"
   )
   y <- robots_validate_text(dropped)
-  expect_identical(y$diagnostics$code, "line_too_long")
+  expect_identical(y$diagnostics$code, c("line_too_long", cc_wild))
 })
 
 test_that("ROBO-rrzsktxc: a leading byte with other findings keeps them", {
@@ -163,7 +180,7 @@ test_that("ROBO-rrzsktxc: a leading byte with other findings keeps them", {
   expect_identical(
     x$diagnostics$code,
     c("rule_missing_leading_slash", "rule_inner_whitespace",
-      "rule_control_character")
+      "rule_control_character", cc_wild)
   )
 })
 
@@ -218,7 +235,9 @@ test_that("ROBO-rrzsktxc: clean rules, CRLF ends and empty values get no row", {
   x <- robots_validate_text(cc_body(
     "User-agent: *\r\nDisallow: /a\r\nAllow: /b%01c\r\n"
   ))
-  expect_identical(nrow(x$diagnostics), 0L)
+  # No control row; the one row is the `*` group's own (ROBO-frmysrfv).
+  expect_identical(nrow(x$diagnostics), 1L)
+  expect_identical(x$diagnostics$code, cc_wild)
   # An empty Disallow is the allow-all info code since ROBO-vyystald.
   y <- robots_validate_text("User-agent: *\nDisallow:\n")
   expect_identical(y$diagnostics$code, "allow_all_disallow")

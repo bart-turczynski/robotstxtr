@@ -73,7 +73,9 @@ test_that("an empty or typo'd rule line still counts as a rule", {
 
   x <- robots_validate_text("User-agent: *\nDisalow: /x\n")
   expect_identical(x$documents$disallow_directives, 1L)
-  expect_identical(x$diagnostics$code, "accepted_directive_typo")
+  # wildcard_group_not_obeyed: the `*` group restricts /x (ROBO-frmysrfv).
+  expect_identical(x$diagnostics$code,
+                   c("accepted_directive_typo", "wildcard_group_not_obeyed"))
   expect_false("no_rules" %in% x$diagnostics$code)
 })
 

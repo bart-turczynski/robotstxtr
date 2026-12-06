@@ -213,9 +213,11 @@ test_that("ROBO-plkpmoll: the header rows come after the redirect rows", {
     }
   })
   v <- robots_validate_url("http://example.com/")
+  # The body's `*` group draws its own row first (ROBO-frmysrfv).
   expect_identical(
     v$diagnostics$code,
-    c("redirect_cross_site", "content_type_not_text_plain")
+    c("wildcard_group_not_obeyed", "redirect_cross_site",
+      "content_type_not_text_plain")
   )
 })
 

@@ -30,11 +30,15 @@ xn_message <- function(bytes, code) {
 xn_reading <- paste0(" This is Google's reading, which ends each line at its ",
                      "first NUL.")
 
+# Every body here with a non-empty Disallow in its `*` group also draws
+# wildcard_group_not_obeyed on that group's User-agent line (ROBO-frmysrfv).
+
 test_that("a NUL-shortened Disallow tied by an Allow is reported", {
   body <- xn_bytes("User-agent: *\nDisallow: /a", xn_nul, "b\nAllow: /a\n")
   expect_identical(
     xn_codes(body),
-    c("nul_byte@2", "rule_cut_by_nul@2", "disallow_tied_by_allow@2")
+    c("nul_byte@2", "rule_cut_by_nul@2", "wildcard_group_not_obeyed@1",
+      "disallow_tied_by_allow@2")
   )
   tie <- xn_message(body, "disallow_tied_by_allow")
   expect_match(tie, "Allow on line 3", fixed = TRUE)
@@ -76,7 +80,8 @@ test_that("every NUL position before a # gives the one sentence", {
 
 test_that("a NUL that cuts a rule value widens it, on Google's reading", {
   body <- xn_bytes("User-agent: *\nDisallow: /private", xn_nul, "-drafts/\n")
-  expect_identical(xn_codes(body), c("nul_byte@2", "rule_cut_by_nul@2"))
+  expect_identical(xn_codes(body), c("nul_byte@2", "rule_cut_by_nul@2",
+                                     "wildcard_group_not_obeyed@1"))
   cut <- robots_validate_text(body)$diagnostics[2L, ]
   expect_identical(cut$severity, "warning")
   expect_identical(cut$directive, "disallow")
@@ -99,14 +104,15 @@ test_that("a NUL that cuts a rule value widens it, on Google's reading", {
                    "allow")
   # An Allow is cut the same way.
   allow <- xn_bytes("User-agent: *\nDisallow: /\nAllow: /pub", xn_nul, "x\n")
-  expect_identical(xn_codes(allow), c("nul_byte@3", "rule_cut_by_nul@3"))
+  expect_identical(xn_codes(allow), c("nul_byte@3", "rule_cut_by_nul@3",
+                                      "wildcard_group_not_obeyed@1"))
 })
 
 test_that("a NUL that leaves the value whole is no rule_cut_by_nul", {
   # In a comment the parser already cut away.
   expect_identical(
     xn_codes(xn_bytes("User-agent: *\nDisallow: /a #x", xn_nul, "y\n")),
-    "nul_byte@2"
+    c("nul_byte@2", "wildcard_group_not_obeyed@1")
   )
   # Right after the colon: the value is empty, which empty_rule_value says.
   expect_identical(
@@ -132,7 +138,8 @@ test_that("a NUL at the value's end splits the engines too", {
     xn_bytes("User-agent: *\nDisallow: /a ", xn_nul, "  \n"),
     xn_bytes("User-agent: *\nDisallow: /a ", xn_nul, "#x\n")
   )) {
-    expect_identical(xn_codes(body), c("nul_byte@2", "rule_cut_by_nul@2"))
+    expect_identical(xn_codes(body), c("nul_byte@2", "rule_cut_by_nul@2",
+                                       "wildcard_group_not_obeyed@1"))
     url <- "https://example.com/a/x"
     expect_identical(match_google_v1(body, url, "FooBot")$url_decision,
                      "disallow")
@@ -145,13 +152,15 @@ test_that("a NUL only in comments adds no engine note", {
   body <- xn_bytes("User-agent: *\nDisallow: /a\nAllow: /a\n# x", xn_nul,
                    "\n")
   d <- robots_validate_text(body)$diagnostics
-  expect_identical(d$code, c("nul_byte", "disallow_tied_by_allow"))
+  expect_identical(d$code, c("nul_byte", "wildcard_group_not_obeyed",
+                            "disallow_tied_by_allow"))
   expect_false(any(grepl("Google's reading", d$message, fixed = TRUE)))
 })
 
 test_that("a NUL before a glued # cuts at the NUL, not the #", {
   body <- xn_bytes("User-agent: *\nDisallow: /a", xn_nul, "b#c\n")
-  expect_identical(xn_codes(body), c("nul_byte@2", "rule_cut_by_nul@2"))
+  expect_identical(xn_codes(body), c("nul_byte@2", "rule_cut_by_nul@2",
+                                     "wildcard_group_not_obeyed@1"))
 })
 
 test_that("a NUL splitting a UTF-8 sequence is invalid UTF-8", {
@@ -159,7 +168,8 @@ test_that("a NUL splitting a UTF-8 sequence is invalid UTF-8", {
   x <- robots_validate_text(body)
   expect_identical(
     paste0(x$diagnostics$code, "@", x$diagnostics$line),
-    c("nul_byte@2", "invalid_utf8@2", "rule_cut_by_nul@2")
+    c("nul_byte@2", "invalid_utf8@2", "rule_cut_by_nul@2",
+      "wildcard_group_not_obeyed@1")
   )
   expect_identical(x$documents$encoding, "invalid-utf-8")
 })
@@ -168,8 +178,9 @@ test_that("invalid UTF-8 after a NUL and a # stays a comment warning", {
   body <- xn_bytes("User-agent: *\nDisallow: /a", xn_nul, "# ", 0xff, "\n")
   x <- robots_validate_text(body)$diagnostics
   expect_identical(x$code,
-                   c("nul_byte", "invalid_utf8_comment", "rule_cut_by_nul"))
-  expect_identical(x$severity, c("error", "warning", "warning"))
+                   c("nul_byte", "invalid_utf8_comment", "rule_cut_by_nul",
+                     "wildcard_group_not_obeyed"))
+  expect_identical(x$severity, c("error", "warning", "warning", "info"))
   expect_identical(x$message[[2L]], paste0(
     "Only bytes after the line's first NUL are not well-formed UTF-8, in a ",
     "comment as the package's Bing and Yandex matchers read the line; ",
@@ -190,7 +201,8 @@ test_that("invalid UTF-8 after a NUL and a # stays a comment warning", {
 test_that("a # before the NUL is a comment Google reads too", {
   body <- xn_bytes("User-agent: *\nDisallow: /a #c", xn_nul, 0xff, "\n")
   d <- robots_validate_text(body)$diagnostics
-  expect_identical(d$code, c("nul_byte", "invalid_utf8_comment"))
+  expect_identical(d$code, c("nul_byte", "invalid_utf8_comment",
+                            "wildcard_group_not_obeyed"))
   expect_identical(d$message[[2L]], paste0(
     "Only a comment holds bytes that are not well-formed UTF-8; ",
     "no rule changes."
@@ -209,6 +221,7 @@ test_that("a body with no NUL names no engine in its group findings", {
   d <- robots_validate_text(
     "User-agent: *\nDisallow: /a\nAllow: /a\nAllow: /a\n"
   )$diagnostics
-  expect_identical(d$code, c("disallow_tied_by_allow", "duplicate_rule"))
+  expect_identical(d$code, c("wildcard_group_not_obeyed", "disallow_tied_by_allow",
+                            "duplicate_rule"))
   expect_false(any(grepl("Google's reading", d$message, fixed = TRUE)))
 })

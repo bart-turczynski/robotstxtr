@@ -10,6 +10,10 @@ iu_bytes <- function(...) {
   }), use.names = FALSE)
 }
 
+# Each body's `User-agent: *` group holds a Disallow, so the group's own
+# wildcard_group_not_obeyed info row comes last (ROBO-frmysrfv).
+iu_wild <- "wildcard_group_not_obeyed"
+
 iu_rows <- function(bytes) {
   robots_validate_text(bytes)$diagnostics
 }
@@ -17,10 +21,10 @@ iu_rows <- function(bytes) {
 test_that("a Latin-1 byte in a full-line comment is a line warning", {
   x <- robots_validate_text(iu_bytes("# caf", 0xe9, "\nUser-agent: *\n",
                                      "Disallow: /a\n"))
-  expect_identical(x$diagnostics$code, "invalid_utf8_comment")
-  expect_identical(x$diagnostics$line, 1L)
-  expect_identical(x$diagnostics$severity, "warning")
-  expect_identical(x$diagnostics$raw_text, "# caf\\xE9")
+  expect_identical(x$diagnostics$code, c("invalid_utf8_comment", iu_wild))
+  expect_identical(x$diagnostics$line, c(1L, 2L))
+  expect_identical(x$diagnostics$severity, c("warning", "info"))
+  expect_identical(x$diagnostics$raw_text, c("# caf\\xE9", "User-agent: *"))
   expect_identical(x$documents$validation_status, "warning")
   expect_identical(x$documents$encoding, "invalid-utf-8")
 })
@@ -28,10 +32,11 @@ test_that("a Latin-1 byte in a full-line comment is a line warning", {
 test_that("a Latin-1 byte in a rule value is a line error", {
   x <- robots_validate_text(iu_bytes("User-agent: *\nDisallow: /caf", 0xe9,
                                      "\n"))
-  expect_identical(x$diagnostics$code, "invalid_utf8")
-  expect_identical(x$diagnostics$line, 2L)
-  expect_identical(x$diagnostics$severity, "error")
-  expect_identical(x$diagnostics$raw_text, "Disallow: /caf\\xE9")
+  expect_identical(x$diagnostics$code, c("invalid_utf8", iu_wild))
+  expect_identical(x$diagnostics$line, c(2L, 1L))
+  expect_identical(x$diagnostics$severity, c("error", "info"))
+  expect_identical(x$diagnostics$raw_text,
+                   c("Disallow: /caf\\xE9", "User-agent: *"))
   expect_identical(x$documents$validation_status, "error")
   expect_identical(x$documents$encoding, "invalid-utf-8")
 })
@@ -46,20 +51,20 @@ test_that("a Latin-1 byte in a key is a line error", {
 
 test_that("a trailing comment is found by its #, not by is_comment", {
   d <- iu_rows(iu_bytes("User-agent: *\nDisallow: /a # caf", 0xe9, "\n"))
-  expect_identical(d$code, "invalid_utf8_comment")
-  expect_identical(d$line, 2L)
+  expect_identical(d$code, c("invalid_utf8_comment", iu_wild))
+  expect_identical(d$line, c(2L, 1L))
 })
 
 test_that("bad bytes before the # make the line an error", {
   d <- iu_rows(iu_bytes("User-agent: *\nDisallow: /caf", 0xe9, " # caf",
                         0xe9, "\n"))
-  expect_identical(d$code, "invalid_utf8")
-  expect_identical(d$line, 2L)
+  expect_identical(d$code, c("invalid_utf8", iu_wild))
+  expect_identical(d$line, c(2L, 1L))
   # A truncated lead byte right before the #. The glued # also cuts the
   # rule (rule_cut_by_comment, ROBO-gjhpykcj).
   d <- iu_rows(iu_bytes("User-agent: *\nDisallow: /a", 0xc3, "#\n"))
-  expect_identical(d$code, c("invalid_utf8", "rule_cut_by_comment"))
-  expect_identical(d$line, c(2L, 2L))
+  expect_identical(d$code, c("invalid_utf8", "rule_cut_by_comment", iu_wild))
+  expect_identical(d$line, c(2L, 2L, 1L))
 })
 
 test_that("a line with NUL bytes is checked as written", {
@@ -67,8 +72,9 @@ test_that("a line with NUL bytes is checked as written", {
   # (ROBO-xuusttbp). Google ends the line at its first NUL, reading the rule
   # `/x`; the package's Bing and Yandex matchers read the bad byte after it.
   d <- iu_rows(iu_bytes("User-agent: *\nDisallow: /x", 0x00, 0xff, "\n"))
-  expect_identical(d$code, c("nul_byte", "invalid_utf8", "rule_cut_by_nul"))
-  expect_identical(d$line, c(2L, 2L, 2L))
+  expect_identical(d$code,
+                   c("nul_byte", "invalid_utf8", "rule_cut_by_nul", iu_wild))
+  expect_identical(d$line, c(2L, 2L, 2L, 1L))
   expect_identical(d$message[[2L]], paste0(
     "Bytes after the line's first NUL are not well-formed UTF-8: Google's ",
     "matcher ends the line at the NUL and never reads them; the package's ",
@@ -79,8 +85,9 @@ test_that("a line with NUL bytes is checked as written", {
   # line is not UTF-8, and Google reads the rule `/` plus a lone lead byte.
   d <- iu_rows(iu_bytes("User-agent: *\nDisallow: /", 0xc3, 0x00, 0xa9,
                         "\n"))
-  expect_identical(d$code, c("nul_byte", "invalid_utf8", "rule_cut_by_nul"))
-  expect_identical(d$severity, c("error", "error", "warning"))
+  expect_identical(d$code,
+                   c("nul_byte", "invalid_utf8", "rule_cut_by_nul", iu_wild))
+  expect_identical(d$severity, c("error", "error", "warning", "info"))
   expect_identical(d$message[[2L]], "Line bytes are not well-formed UTF-8.")
   # A NUL before the #: Google never reads the comment, and the parser cuts
   # no rule (no rule_cut_by_comment, ROBO-gjhpykcj); the package's Bing and
@@ -90,7 +97,8 @@ test_that("a line with NUL bytes is checked as written", {
   d <- iu_rows(iu_bytes("User-agent: *\nDisallow: /a", 0x00, "# ", 0xff,
                         "\n"))
   expect_identical(d$code,
-                   c("nul_byte", "invalid_utf8_comment", "rule_cut_by_nul"))
+                   c("nul_byte", "invalid_utf8_comment", "rule_cut_by_nul",
+                     iu_wild))
   expect_match(d$message[[2L]], "Google's matcher ends the line at the NUL",
                fixed = TRUE)
   expect_match(d$message[[2L]],
@@ -99,17 +107,20 @@ test_that("a line with NUL bytes is checked as written", {
   expect_no_match(d$message[[2L]], "Bing and Yandex read", fixed = TRUE)
   # Bad bytes before the first NUL keep the plain message.
   d <- iu_rows(iu_bytes("User-agent: *\nDisallow: /", 0xff, 0x00, "b\n"))
-  expect_identical(d$code, c("nul_byte", "invalid_utf8", "rule_cut_by_nul"))
+  expect_identical(d$code,
+                   c("nul_byte", "invalid_utf8", "rule_cut_by_nul", iu_wild))
   expect_identical(d$message[[2L]], "Line bytes are not well-formed UTF-8.")
 })
 
 test_that("several bad lines get one row each, in line order", {
   d <- iu_rows(iu_bytes("# ", 0xff, "\nUser-agent: *\nDisallow: /", 0xe9,
                         "\n# ok\nAllow: /", 0xfe, " # ", 0xfe, "\n"))
+  # The `*` group's row on line 2 comes after the encoding rows.
   expect_identical(d$code,
-                   c("invalid_utf8_comment", "invalid_utf8", "invalid_utf8"))
-  expect_identical(d$line, c(1L, 3L, 5L))
-  expect_identical(d$severity, c("warning", "error", "error"))
+                   c("invalid_utf8_comment", "invalid_utf8", "invalid_utf8",
+                     iu_wild))
+  expect_identical(d$line, c(1L, 3L, 5L, 2L))
+  expect_identical(d$severity, c("warning", "error", "error", "info"))
 })
 
 test_that("thousands of bad lines give one row each, in line order", {
@@ -133,9 +144,10 @@ test_that("line numbers follow CR, CRLF and LF separators alike", {
     body <- iu_bytes("User-agent: *", sep, "Disallow: /a", sep, "# ", 0xe9,
                      sep, "Disallow: /", 0xe9, sep)
     d <- iu_rows(body)
-    expect_identical(d$code, c("invalid_utf8_comment", "invalid_utf8"),
+    expect_identical(d$code,
+                     c("invalid_utf8_comment", "invalid_utf8", iu_wild),
                      label = sep)
-    expect_identical(d$line, c(3L, 4L), label = sep)
+    expect_identical(d$line, c(3L, 4L, 1L), label = sep)
   }
 })
 
@@ -149,14 +161,16 @@ test_that("a UTF-16 byte-order mark lands on line 1", {
 test_that("a bad byte past the parser's line buffer is still reported", {
   long <- strrep("a", 17000L)
   d <- iu_rows(iu_bytes("User-agent: *\nDisallow: /", long, 0xe9, "\n"))
-  expect_identical(d$code, c("invalid_utf8", "line_too_long"))
-  expect_identical(d$line, c(2L, 2L))
+  expect_identical(d$code, c("invalid_utf8", "line_too_long", iu_wild))
+  expect_identical(d$line, c(2L, 2L, 1L))
 })
 
 test_that("well-formed and empty bodies get no encoding row", {
   x <- robots_validate_text(iu_bytes("User-agent: *\nDisallow: /caf", 0xc3,
                                      0xa9, " # caf", 0xc3, 0xa9, "\n"))
-  expect_identical(nrow(x$diagnostics), 0L)
+  # No encoding row; the one row is the `*` group's own (ROBO-frmysrfv).
+  expect_identical(nrow(x$diagnostics), 1L)
+  expect_identical(x$diagnostics$code, iu_wild)
   expect_identical(x$documents$encoding, "utf-8")
   x <- robots_validate_text(raw())
   expect_false(any(c("invalid_utf8", "invalid_utf8_comment") %in%

@@ -187,18 +187,22 @@ qv_nul_sibling <- c(charToRaw("User-agent: *\nDisallow: /*?s=\nDisallow: /*?s"),
 qv_nul_candidate <- c(charToRaw("User-agent: *\nDisallow: /*?s="), as.raw(0),
                       charToRaw("zz\n"))
 
+# The `*` group's own row (ROBO-frmysrfv); a cut body skips it.
+qv_wild <- "wildcard_group_not_obeyed"
+
 test_that("ROBO-aswiwvuu: today's codes on cut, NUL and odd-byte bodies", {
   expect_identical(qv_cut()$diagnostics$code,
                    c("rule_query_crawl_not_index", "body_truncated"))
   codes <- qv_codes(qv_nul_sibling)
   expect_identical(codes[codes != qv_code],
-                   c("nul_byte", "rule_cut_by_nul", qv_position))
+                   c("nul_byte", "rule_cut_by_nul", qv_wild, qv_position))
   codes <- qv_codes(qv_nul_candidate)
   expect_identical(codes[codes != qv_code],
-                   c("nul_byte", "rule_cut_by_nul", qv_position))
+                   c("nul_byte", "rule_cut_by_nul", qv_wild, qv_position))
   # A latin1 byte is invalid UTF-8; a UTF-8 character is not.
   odd <- list(latin1 = as.raw(0xe9), utf8 = as.raw(c(0xc3, 0xa9)))
-  today <- list(latin1 = c("invalid_utf8", qv_position), utf8 = qv_position)
+  today <- list(latin1 = c("invalid_utf8", qv_wild, qv_position),
+                utf8 = c(qv_wild, qv_position))
   for (name in names(odd)) {
     body <- c(charToRaw("User-agent: *\nDisallow: /caf"), odd[[name]],
               charToRaw("*?s=\n"))

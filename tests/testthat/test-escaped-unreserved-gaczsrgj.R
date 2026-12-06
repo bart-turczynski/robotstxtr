@@ -24,6 +24,13 @@ eu_clean <- c(
   "/*.pdf$"
 )
 
+# Every eu_validate() body's `*` group holds a non-empty Disallow, so it
+# draws this wildcard_group_not_obeyed info on line 1 (ROBO-frmysrfv).
+eu_wild_message <- paste0(
+  "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+  "they follow only a group naming `OAI-SearchBot`, and this file has none."
+)
+
 test_that("an escaped unreserved character is one rule_escaped_unreserved", {
   for (value in eu_flagged) {
     for (directive in c("disallow", "allow")) {
@@ -53,11 +60,11 @@ test_that("the message names the escape, the character and the RFC", {
   x <- eu_validate("Disallow: /%7Ejoe")
   expect_identical(
     x$diagnostics$message,
-    paste0(
+    c(paste0(
       "'%7E' escapes the unreserved character '~'. Google matches it only ",
       "against '%7E' in the URL, never against '~', though RFC 9309 ",
       "section 2.2.2 decodes it."
-    )
+    ), eu_wild_message)
   )
   # A repeated escape is named once.
   expect_identical(
@@ -68,12 +75,12 @@ test_that("the message names the escape, the character and the RFC", {
   expect_identical(nrow(eu_found(y)), 1L)
   expect_identical(
     y$diagnostics$message,
-    paste0(
+    c(paste0(
       "These escapes stand for unreserved characters: '%7E' for '~', '%41' ",
       "for 'A'. Google matches each only against the same escape in the URL, ",
       "never against the character, though RFC 9309 section 2.2.2 decodes ",
       "them."
-    )
+    ), eu_wild_message)
   )
 })
 
@@ -81,8 +88,11 @@ test_that("more than ten distinct escapes are capped in the message", {
   value <- "/%41%42%43%44%45%46%47%48%49%4A%4B%4C"
   x <- eu_validate(paste0("Disallow: ", value))
   expect_identical(nrow(eu_found(x)), 1L)
-  expect_match(x$diagnostics$message, "'%4A' for 'J', and 2 more.",
+  expect_identical(x$diagnostics$code,
+                   c("rule_escaped_unreserved", "wildcard_group_not_obeyed"))
+  expect_match(x$diagnostics$message[[1L]], "'%4A' for 'J', and 2 more.",
                fixed = TRUE)
+  expect_identical(x$diagnostics$message[[2L]], eu_wild_message)
   expect_no_match(x$diagnostics$message, "'%4B'", fixed = TRUE)
 })
 
@@ -91,11 +101,12 @@ test_that("unescaped, reserved and non-escape values stay clean", {
     line <- paste0("Disallow: ", value)
     x <- eu_validate(line)
     # A `$`-anchored Disallow a query escapes gets its own info row
-    # (ROBO-nzcvlsvk), no escape finding.
+    # (ROBO-nzcvlsvk), no escape finding. Each draws the `*` group's
+    # wildcard_group_not_obeyed (ROBO-frmysrfv).
     expected <- if (line == "Disallow: /*.pdf$") {
-      "rule_end_anchor_query"
+      c("wildcard_group_not_obeyed", "rule_end_anchor_query")
     } else {
-      character(0)
+      "wildcard_group_not_obeyed"
     }
     expect_identical(x$diagnostics$code, expected, label = line)
   }
@@ -109,9 +120,10 @@ test_that("a slashless pattern gets the slash finding first", {
   x <- eu_validate("Disallow: private%7E")
   expect_identical(
     x$diagnostics$code,
-    c("rule_missing_leading_slash", "rule_escaped_unreserved")
+    c("rule_missing_leading_slash", "rule_escaped_unreserved",
+      "wildcard_group_not_obeyed")
   )
-  expect_identical(x$diagnostics$line, c(2L, 2L))
+  expect_identical(x$diagnostics$line, c(2L, 2L, 1L))
 })
 
 test_that("malformed bytes beside the escape raise no R error", {

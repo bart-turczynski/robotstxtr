@@ -11,6 +11,14 @@ yv_readings <- paste(
   "Google: reads the body's rules as for a 200;",
   "Yandex: places no restrictions on crawling; Bing: not documented"
 )
+# yv_body's `User-agent: *` group has `Disallow: /`, so an uncut body draws
+# a wildcard_group_not_obeyed warning on line 1 (ROBO-frmysrfv), and the
+# document is a warning; a cut body skips that check.
+yv_wild <- "wildcard_group_not_obeyed"
+yv_wild_message <- paste0(
+  "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+  "they follow only a group naming `OAI-SearchBot`, and this file has none."
+)
 
 yv_fetch <- function(status, body = yv_body, max_bytes = 524288L) {
   local_fake_ssrfr(function(req) fake_response(status, body = body))
@@ -37,17 +45,18 @@ test_that("ROBO-yvhqvthd: a 203 or 204 body is validated, with its code", {
     d <- x$diagnostics
     expect_identical(x$documents$http_status, status, label = label)
     expect_identical(x$documents$fetch_outcome, "fetched", label = label)
-    expect_identical(x$documents$validation_status, "valid", label = label)
+    expect_identical(x$documents$validation_status, "warning", label = label)
     expect_identical(x$documents$disallow_directives, 1L, label = label)
-    expect_identical(x$documents$diagnostic_count, 1L, label = label)
-    expect_identical(x$documents$warning_count, 0L, label = label)
-    expect_identical(d$code, yv_code, label = label)
-    expect_identical(d$severity, "info", label = label)
-    expect_identical(d$line, NA_integer_, label = label)
+    expect_identical(x$documents$diagnostic_count, 2L, label = label)
+    expect_identical(x$documents$warning_count, 1L, label = label)
+    expect_identical(d$code, c(yv_wild, yv_code), label = label)
+    expect_identical(d$severity, c("warning", "info"), label = label)
+    expect_identical(d$line, c(1L, NA_integer_), label = label)
     expect_identical(
       d$message,
-      paste0("HTTP ", status, ": ", yv_readings,
-             ". See robots_engine_contract_v1()."),
+      c(yv_wild_message,
+        paste0("HTTP ", status, ": ", yv_readings,
+               ". See robots_engine_contract_v1().")),
       label = label
     )
   }
@@ -61,8 +70,8 @@ test_that("ROBO-yvhqvthd: a 204 with no body gets no_rules, then the code", {
 
 test_that("ROBO-yvhqvthd: a 200 body gets no status code", {
   x <- yv_fetch(200L)
-  expect_identical(x$documents$validation_status, "valid")
-  expect_identical(x$diagnostics$code, character())
+  expect_identical(x$documents$validation_status, "warning")
+  expect_identical(x$diagnostics$code, yv_wild)
 })
 
 test_that("ROBO-yvhqvthd: a 206 keeps its partial-response code", {
@@ -84,10 +93,11 @@ test_that("ROBO-yvhqvthd: a 203 reached through a redirect is keyed on 203", {
   })
   x <- robots_validate_url("http://example.com/")
   expect_identical(x$documents$http_status, 203L)
-  expect_identical(x$documents$validation_status, "valid")
+  expect_identical(x$documents$validation_status, "warning")
   # The redirect to /final also draws redirect_other_path (ROBO-gokbvzcb).
-  expect_identical(x$diagnostics$code, c(yv_code, "redirect_other_path"))
-  expect_true(startsWith(x$diagnostics$message[[1L]], "HTTP 203: "))
+  expect_identical(x$diagnostics$code,
+                   c(yv_wild, yv_code, "redirect_other_path"))
+  expect_true(startsWith(x$diagnostics$message[[2L]], "HTTP 203: "))
 })
 
 test_that("ROBO-yvhqvthd: a cut 203 gets body_truncated and the code", {
@@ -105,14 +115,16 @@ test_that("ROBO-yvhqvthd: a 203 with a NUL byte gets nul_byte and the code", {
   expect_identical(x$documents$validation_status, "error")
   # The trailing NUL also splits the rule's reading (ROBO-xuusttbp).
   expect_identical(x$diagnostics$code,
-                   c("nul_byte", "rule_cut_by_nul", yv_code))
+                   c("nul_byte", "rule_cut_by_nul", yv_wild, yv_code))
 })
 
 test_that("ROBO-yvhqvthd: validate_document_bytes() fires on a fetched 2xx", {
   for (status in c(203L, 204L, 299L)) {
     d <- yv_document(http_status = status)
-    expect_identical(d$code, yv_code, label = paste("fetched", status))
-    expect_identical(d$severity, "info", label = paste("fetched", status))
+    expect_identical(d$code, c(yv_wild, yv_code),
+                     label = paste("fetched", status))
+    expect_identical(d$severity, c("warning", "info"),
+                     label = paste("fetched", status))
   }
   d <- yv_document(http_status = 203L, body_truncated = TRUE,
                    bytes = charToRaw(yv_cut_body))
@@ -121,23 +133,23 @@ test_that("ROBO-yvhqvthd: validate_document_bytes() fires on a fetched 2xx", {
 
 test_that("ROBO-yvhqvthd: validate_document_bytes() gates on the fetched 2xx", {
   # Not 2xx other than 200 (200, 404, 429, 500, 102, 600, a missing status),
-  # and a row that was not fetched: no code.
+  # and a row that was not fetched: no code, only yv_wild.
   for (status in c(200L, 404L, 429L, 500L, 102L, 600L, NA_integer_)) {
     expect_identical(
-      yv_document(http_status = status)$code, character(),
+      yv_document(http_status = status)$code, yv_wild,
       label = paste("fetched", status)
     )
   }
   expect_identical(
     yv_document(http_status = 203L, fetch_outcome = "partial_response")$code,
-    character()
+    yv_wild
   )
 })
 
 test_that("ROBO-yvhqvthd: robots_validate_text() has no status code", {
   x <- robots_validate_text(yv_body)
   expect_identical(x$documents$http_status, NA_integer_)
-  expect_identical(x$diagnostics$code, character())
+  expect_identical(x$diagnostics$code, yv_wild)
 })
 
 test_that("ROBO-yvhqvthd: the readings come from the status table", {
