@@ -751,7 +751,7 @@ the provenance.
 |---|---|---|---|---|
 | B1 (class 2) | `/b1/x` allowed: the BOM spoils line 1 | agrees | lead | `ed-02-bing` |
 | B2 (class 3) | the `/`, space and `*` suffix paths disallowed: each form selects Bingbot | agrees | approved, one date; accepted in robotstxtbing 0.2.0 | `ed-03-bing` |
-| B3 (class 6) | a raw non-ASCII rule matches no target | agrees | lead; Latin-1 literals replicated | `ed-06-bing` |
+| B3 (class 6) | a rule with a listed Latin-1, C1 or combining character matches no target | agrees | lead; Latin-1 literals replicated | `ed-06-bing` |
 | B4 (classes 7, 8) | `/b4/x` disallowed for both bodies: CR ends a line | agrees | crawl log | `ed-07-08-bing` |
 | B5, B6, B7 (ties) | as ours | agrees | lead | `ed-bing-ties` |
 | Y1 (class 2) | `/y1/x` prohibited: a leading BOM is skipped | agrees | submitted: lead; served (rl64): finalized, two dates | `ed-02-yandex` |
