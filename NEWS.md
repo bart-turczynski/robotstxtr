@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* The `bing` backend is now robotstxtbing 0.2.0 and the `yandex` backend robotstxtyandex 0.3.0 (profile `yandex-0.2.0`); `matcher_revision` names the new pins (ROBO-jtsmzesl).
+* The `bing` backend ends a stacked `User-agent` run at an unrecognized line without a colon (ROBO-jtsmzesl).
 * New `robots_compare_documents()` compares robots.txt files, local or fetched under a budget, by bytes, rules and per-reader decisions; Bing and Yandex rules read `not_available`, and they decide only their profile tokens (ROBO-wkxsizby).
 * The `rfc9309` reader and matcher backend now decide every row they match, with new `rfc9309_basis` and `rfc9309_basis_points` columns saying whether RFC 9309 requires, recommends or leaves each answer open (ROBO-tcgppljp).
 * `robots_fetch()` and URL evaluation (but not `url_normalization = "whatwg"`) refuse an empty host, `https:///example.com/` (RFC 9110 §4.2.1); Sitemap checks newly refuse `https://\s.xml` and raw blanks or controls (ROBO-ujuviczh).
