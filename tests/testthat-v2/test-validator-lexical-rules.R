@@ -1,0 +1,273 @@
+# Lexical validator codes: what robots_validate_text() reports about the
+# bytes, lines and directive keys of a document, before groups and rules
+# are read. Each code has one minimal canonical fixture, its expected rows
+# (line, severity) written by hand from the fixture bytes and the code's
+# documented meaning (the "Diagnostic codes" section of
+# ?robots_validate_text), one snapshot of its message, and property checks.
+# Parser behavior is Google's robots.txt parser (google/robotstxt,
+# robots.cc), which the package vendors; RFC 9309 where it decides.
+
+lex_bytes <- function(...) {
+  parts <- lapply(list(...), function(p) if (is.raw(p)) p else charToRaw(p))
+  unlist(parts, use.names = FALSE)
+}
+
+lex_head <- "User-agent: examplebot\n"
+lex_bom <- as.raw(c(0xef, 0xbb, 0xbf))
+lex_utf16le <- function(text) {
+  c(as.raw(c(0xff, 0xfe)), as.vector(rbind(charToRaw(text), as.raw(0))))
+}
+lex_utf16be <- function(text) {
+  c(as.raw(c(0xfe, 0xff)), as.vector(rbind(as.raw(0), charToRaw(text))))
+}
+
+# One case per code: `body` (raw), `rows` the expected rows of that code
+# (line, severity), `raw` a substring the row's raw_text holds (line-level
+# codes), `token` a substring the message must hold when the message names
+# what it found, and `twin` a body differing in that token, whose message
+# must differ.
+lex_case <- function(body, line, severity, raw = NULL, token = NULL,
+                     twin = NULL) {
+  list(body = body,
+       rows = data.frame(line = as.integer(line), severity = severity,
+                         stringsAsFactors = FALSE),
+       raw = raw, token = token, twin = twin)
+}
+
+lex_cases <- list(
+  # gzip magic 1f 8b (RFC 1952 section 2.3.1); Zstandard 28 b5 2f fd
+  # (RFC 8878 section 3.1.1). A whole-document row, so no line.
+  compressed_body = lex_case(
+    as.raw(c(0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00)), NA, "error",
+    token = "gzip",
+    twin = as.raw(c(0x28, 0xb5, 0x2f, 0xfd, 0x00, 0x00, 0x00))
+  ),
+  # A leading UTF-8 BOM: Google's parser skips it, Bing's tester does not
+  # (divergence family 3); the message names the line-1 directive lost.
+  byte_order_mark = lex_case(
+    lex_bytes(lex_bom, lex_head, "Disallow: /a\n"), 1L, "warning",
+    raw = "User-agent: examplebot", token = "User-agent",
+    twin = lex_bytes(lex_bom, "Sitemap: https://example.com/s.xml\n",
+                     lex_head, "Disallow: /a\n")
+  ),
+  # A BOM after byte 0 is part of the key, so the line is not read.
+  misplaced_byte_order_mark = lex_case(
+    lex_bytes(lex_head, lex_bom, "Disallow: /a\n"), 2L, "warning",
+    raw = "Disallow: /a", token = "Disallow",
+    twin = lex_bytes(lex_head, lex_bom, "Allow: /a\n")
+  ),
+  # Google's parser ends a line at its first NUL (divergence family 9).
+  nul_byte = lex_case(
+    lex_bytes(lex_head, "Disallow: /a", as.raw(0), "b\n"), 2L, "error",
+    raw = "Disallow: /a", token = "1 NUL",
+    twin = lex_bytes(lex_head, "Disallow: /a", as.raw(c(0, 0)), "b\n")
+  ),
+  # 0xE9 alone is not well-formed UTF-8 (RFC 3629 section 4); RFC 9309
+  # section 2.3 requires UTF-8. The twin puts the bad byte past a NUL,
+  # which the message tells apart.
+  invalid_utf8 = lex_case(
+    lex_bytes(lex_head, "Disallow: /caf", as.raw(0xe9), "\n"), 2L, "error",
+    raw = "Disallow: /caf",
+    twin = lex_bytes(lex_head, "Disallow: /a", as.raw(0), "caf",
+                     as.raw(0xe9), "\n")
+  ),
+  invalid_utf8_comment = lex_case(
+    lex_bytes(lex_head, "Disallow: /a # caf", as.raw(0xe9), "\n"), 2L,
+    "warning", raw = "# caf",
+    twin = lex_bytes(lex_head, "Disallow: /a", as.raw(0), "x # caf",
+                     as.raw(0xe9), "\n")
+  ),
+  # Google's parser takes whitespace for a missing colon only between
+  # exactly two runs of non-whitespace (robots.cc GetKeyAndValueFrom), so
+  # three words are no key-value line.
+  malformed_line = lex_case(
+    lex_bytes(lex_head, "Disallow: /a\njust some words\n"), 3L, "error",
+    raw = "just some words"
+  ),
+  # Google's line buffer holds 16,663 bytes of a line (robots.cc
+  # kMaxLineLen, 2083 * 8 bytes less its terminator).
+  line_too_long = lex_case(
+    lex_bytes(lex_head, "Disallow: /", strrep("a", 17000L), "\n"), 2L,
+    "error", raw = "Disallow: /aaaa"
+  ),
+  accepted_missing_colon = lex_case(
+    lex_bytes(lex_head, "Disallow /a\n"), 2L, "warning", raw = "Disallow /a"
+  ),
+  # "disalow" is one of the typo spellings Google's parser accepts
+  # (robots.cc KeyIsDisallow, kAllowFrequentTypos).
+  accepted_directive_typo = lex_case(
+    lex_bytes(lex_head, "Disalow: /a\n"), 2L, "warning", raw = "Disalow"
+  ),
+  # Google's parser matches directive keys by prefix (divergence family 12).
+  accepted_directive_prefix = lex_case(
+    lex_bytes(lex_head, "DisallowAITraining: /a\n"), 2L, "warning",
+    raw = "DisallowAITraining", token = "DisallowAITraining",
+    twin = lex_bytes(lex_head, "DisallowFoo: /a\n")
+  ),
+  # Crawl-delay is a known directive the Google profile ignores.
+  unsupported_directive = lex_case(
+    lex_bytes(lex_head, "Disallow: /a\nCrawl-delay: 5\n"), 3L, "warning",
+    raw = "Crawl-delay"
+  ),
+  unknown_directive = lex_case(
+    lex_bytes(lex_head, "Disallow: /a\nFoo: bar\n"), 3L, "warning",
+    raw = "Foo: bar"
+  ),
+  # A lost line break: Google reads the second key as part of the value.
+  directive_in_value = lex_case(
+    lex_bytes("User-agent: examplebot Disallow: /private/\n"), 1L,
+    "warning", raw = "Disallow: /private/", token = "`Disallow:`",
+    twin = lex_bytes("User-agent: examplebot Allow: /private/\n")
+  ),
+  html_body = lex_case(
+    lex_bytes("<!DOCTYPE html>\n<html><body>x</body></html>\n"), NA,
+    "warning"
+  ),
+  xml_body = lex_case(
+    lex_bytes("<?xml version=\"1.0\"?>\n<urlset></urlset>\n"), NA, "warning"
+  ),
+  json_body = lex_case(
+    lex_bytes("{\"error\": \"not found\"}\n"), NA, "warning"
+  ),
+  # The UTF-16 byte-order marks FF FE and FE FF (Unicode section 23.8);
+  # RFC 9309 section 2.3 requires UTF-8.
+  utf16_or_utf32_encoding = lex_case(
+    lex_utf16le("User-agent: examplebot\nDisallow: /a\n"), NA, "warning",
+    token = "UTF-16LE",
+    twin = lex_utf16be("User-agent: examplebot\nDisallow: /a\n")
+  ),
+  # A NUL that leads line 3 ends it at once for Google, hiding its rule.
+  rules_after_nul_removal = lex_case(
+    lex_bytes(lex_head, "Disallow: /a\n", as.raw(0), "Disallow: /b\n"), NA,
+    "warning", token = "1 Allow or Disallow",
+    twin = lex_bytes(lex_head, "Disallow: /a\n", as.raw(0), "Disallow: /b\n",
+                     as.raw(0), "Disallow: /c\n")
+  )
+)
+
+lex_diagnostics <- function(body) robots_validate_text(body)$diagnostics
+
+lex_rows <- function(d, code) {
+  out <- d[d$code == code, c("line", "severity"), drop = FALSE]
+  rownames(out) <- NULL
+  out
+}
+
+# The message as the snapshot stores it: ASCII, non-ASCII as <U+XXXX>, so
+# the snapshot reads the same in every locale.
+lex_show <- function(d, code) {
+  row <- d[d$code == code, , drop = FALSE][1L, ]
+  cat(sprintf("%s (%s, line %s)\n", row$code, row$severity, row$line))
+  cat(iconv(row$message, "UTF-8", "ASCII", sub = "Unicode"), "\n", sep = "")
+}
+
+lex_props <- function(d, label) {
+  for (i in seq_len(nrow(d))) {
+    what <- sprintf("%s: %s row %d", label, d$code[[i]], i)
+    msg <- d$message[[i]]
+    expect_type(msg, "character")
+    expect_false(is.na(msg), label = what)
+    expect_true(nzchar(msg), label = what)
+    expect_true(validUTF8(msg), label = what)
+    # No unformatted sprintf() conversion and no NA pasted into the text.
+    expect_false(grepl("%[sdif]\\b|\\bNA\\b", msg, perl = TRUE),
+                 label = what)
+  }
+}
+
+test_that("each lexical code is drawn by its fixture at its lines", {
+  for (code in names(lex_cases)) {
+    case <- lex_cases[[code]]
+    d <- lex_diagnostics(case$body)
+    expect_identical(lex_rows(d, code), case$rows, label = code)
+    if (!is.null(case$raw)) {
+      raws <- d$raw_text[d$code == code]
+      expect_true(all(grepl(case$raw, raws, fixed = TRUE)), label = code)
+    }
+  }
+})
+
+test_that("each lexical message names what it found", {
+  for (code in names(lex_cases)) {
+    case <- lex_cases[[code]]
+    if (is.null(case$token)) next
+    msg <- lex_diagnostics(case$body)$message
+    msg <- msg[lex_diagnostics(case$body)$code == code]
+    expect_true(all(grepl(case$token, msg, fixed = TRUE)), label = code)
+  }
+})
+
+test_that("a lexical code's twin input draws the code with another message", {
+  for (code in names(lex_cases)) {
+    case <- lex_cases[[code]]
+    if (is.null(case$twin)) next
+    one <- lex_diagnostics(case$body)
+    two <- lex_diagnostics(case$twin)
+    expect_true(code %in% two$code, label = code)
+    expect_false(
+      any(one$message[one$code == code] %in% two$message[two$code == code]),
+      label = code
+    )
+  }
+})
+
+test_that("every row of every lexical fixture has a well-formed message", {
+  for (code in names(lex_cases)) {
+    case <- lex_cases[[code]]
+    lex_props(lex_diagnostics(case$body), code)
+    if (!is.null(case$twin)) {
+      lex_props(lex_diagnostics(case$twin), paste(code, "twin"))
+    }
+  }
+})
+
+for (code in names(lex_cases)) {
+  test_that(paste("canonical message:", code), {
+    expect_snapshot(lex_show(lex_diagnostics(lex_cases[[code]]$body), code))
+  })
+}
+
+test_that("a multi-rule lexical fixture draws exactly its rows", {
+  # Each line breaks one lexical rule; the expected set is this fixture's
+  # alone, sorted by code then line.
+  body <- lex_bytes(
+    lex_head,                         # 1
+    "Disalow: /a\n",                  # 2 accepted typo
+    "Disallow /b\n",                  # 3 missing colon
+    "Crawl-delay: 5\n",               # 4 known, unsupported
+    "Foo: bar\n",                     # 5 unknown key
+    "just some words\n",              # 6 not key-value
+    "Disallow: /c # caf", as.raw(0xe9), "\n" # 7 bad byte in comment
+  )
+  d <- lex_diagnostics(body)
+  got <- d[order(d$code, d$line, method = "radix"), c("code", "line")]
+  rownames(got) <- NULL
+  want <- data.frame(
+    code = c("accepted_directive_typo", "accepted_missing_colon",
+             "invalid_utf8_comment", "malformed_line", "unknown_directive",
+             "unsupported_directive"),
+    line = c(2L, 3L, 7L, 6L, 5L, 4L),
+    stringsAsFactors = FALSE
+  )
+  expect_identical(got, want)
+  lex_props(d, "multi-rule")
+})
+
+test_that("a binary or compressed body draws no line rows", {
+  # compressed_body replaces every line, group and rule check, no_rules
+  # included.
+  d <- lex_diagnostics(lex_cases$compressed_body$body)
+  expect_identical(d$code, "compressed_body")
+})
+
+test_that("markup and JSON sniffing reports at most one body kind", {
+  # html_body, xml_body and json_body: at most one per document, in that
+  # order of precedence; a markup comment opens no xml_body.
+  kinds <- c("html_body", "xml_body", "json_body")
+  for (code in kinds) {
+    d <- lex_diagnostics(lex_cases[[code]]$body)
+    expect_identical(intersect(kinds, d$code), code, label = code)
+  }
+  d <- lex_diagnostics(lex_bytes("<!-- note -->\n", lex_head, "Disallow: /a\n"))
+  expect_false(any(kinds %in% d$code))
+})
