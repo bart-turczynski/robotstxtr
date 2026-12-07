@@ -66,8 +66,8 @@ cells.
 
 | # | File shape that triggers it | Agent | Observed behavior (tier, date, record) | Proposed row | Severity | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| R1 | A group names `ChatGPT-User` and does not also name `OAI-SearchBot` | ChatGPT-User | ChatGPT-User obeys only a group naming `OAI-SearchBot`, which also binds when the group names both tokens. A `ChatGPT-User` group (26/26), `*` (49/49) and a `GPTBot` group (5/5) never bound (observed, 2026-11-13 to 2026-11-16 and 2026-12-02; `chatgpt / group_binding`, note N1; AGEN-anxylhbt, ROBO-kmhnnvuf) | No existing row fires (O1). Sentence: "ChatGPT does not obey a `User-agent: ChatGPT-User` group: its page fetches follow only a group naming `OAI-SearchBot`. To restrict them, name `OAI-SearchBot` in this group; its rules then also apply to OAI-SearchBot's search crawling, so with `Disallow: /` the site drops out of ChatGPT search. The same holds the other way: whatever a group naming `OAI-SearchBot` disallows, ChatGPT's page fetches are refused too, so robots.txt cannot give the two different rules." The last sentence was added by ROBO-rjxfsrlg (§3.1). Its tier depends on the file: where no group names `OAI-SearchBot` (§3.1, C6, C9) it states the observed binding (43/43); where a separate `OAI-SearchBot` group sits beside the `ChatGPT-User` group (C2, C4, C5, C7) it is inferred, since no probe covered that shape (note N8, ROBO-aqtwemee; the reader returns `inferred` on all four), and R1's unit labels the sentence inferred there | warning | implemented (ROBO-frmysrfv) |
-| R2 | The file restricts something under `*` (a `*` group with a non-empty Disallow), and no group names `OAI-SearchBot` | ChatGPT-User | ChatGPT-User ignores `*` even where Google would apply `*` to OAI-SearchBot. On own hosts, rl80 and rl1 (AGEN-anxylhbt). On news sites, 0 of 11 hosts refused where only `*` disallowed OAI-SearchBot, against 34 of 83 refused, plus 7 first contacts, where a group named it (NEWS-ibpwqzlk, outside this repository) (observed, 2026-11-13 to 2026-11-16 and 2026-11-29; `chatgpt / group_binding`). Re-probe: ROBO-kmhnnvuf; cell split: NEWS-jfdthkef | No existing row fires (O1). Sentence: "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): they follow only a group naming `OAI-SearchBot`, and this file has none." It makes no claim about OAI-SearchBot's own crawl, which was inconclusive (AGEN-vfguzdnf) | info | implemented (ROBO-frmysrfv) |
+| R1 | A group names `ChatGPT-User` and does not also name `OAI-SearchBot` | ChatGPT-User | ChatGPT-User obeys only a group naming `OAI-SearchBot`, which also binds when the group names both tokens. A `ChatGPT-User` group (26/26), `*` (49/49) and a `GPTBot` group (5/5) never bound (observed, 2026-11-13 to 2026-11-16 and 2026-12-02; `chatgpt / group_binding`, note N1; AGEN-anxylhbt, ROBO-kmhnnvuf) | No existing row fires (O1). Sentence: "ChatGPT does not obey a `User-agent: ChatGPT-User` group: its page fetches follow only a group naming `OAI-SearchBot`. To restrict them, name `OAI-SearchBot` in this group; its rules then also apply to OAI-SearchBot's search crawling, so with `Disallow: /` the site drops out of ChatGPT search. The same holds the other way: whatever a group naming `OAI-SearchBot` disallows, ChatGPT's page fetches are refused too, so robots.txt cannot give the two different rules." The last sentence was added by ROBO-rjxfsrlg (§3.1). It is observed in every file: where no group names `OAI-SearchBot` (§3.1, C6, C9) it states the observed binding (43/43), and beside a separate `OAI-SearchBot` group AGEN-ypakknxh observed on 2026-12-07 that the `ChatGPT-User` group neither adds nor lifts a block (rl130 to rl133: C2 and C5 were served, C4 and C7 were not, and the sentence holds for them under every reading the probe separated). Until then R1 labeled it inferred there (note N8, ROBO-aqtwemee); ROBO-ljqhrlgx dropped that variant | warning | implemented (ROBO-frmysrfv) |
+| R2 | The file restricts something under `*` (a `*` group with a non-empty Disallow), and no group names `OAI-SearchBot` | ChatGPT-User | ChatGPT-User ignores `*` even where Google would apply `*` to OAI-SearchBot. On own hosts, rl80 and rl1 (AGEN-anxylhbt). On news sites, 0 of 11 hosts refused where only `*` disallowed OAI-SearchBot, against 34 of 83 refused, plus 7 first contacts, where a group named it (NEWS-ibpwqzlk, outside this repository) (observed, 2026-11-13 to 2026-11-16 and 2026-11-29; `chatgpt / group_binding`). Re-probe: ROBO-kmhnnvuf; cell split: NEWS-jfdthkef | No existing row fires (O1). Sentence: "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): they follow only a group naming `OAI-SearchBot`, and this file has none." It makes no claim about OAI-SearchBot's own crawl, which was inconclusive (AGEN-vfguzdnf). Where the file names a crawler other than `ChatGPT-User`, `GPTBot`, `ChatGPT`, `OpenAI` and `OAI`, a sentence labels the row inferred; the last three joined on 2026-12-07 (AGEN-hpjulvuu, on the counted reading; ROBO-ljqhrlgx), so the validator and the `chatgpt` reader read the same tokens as measured | info | implemented (ROBO-frmysrfv) |
 | R3 | A `Crawl-delay` line between stacked `User-agent` lines, with `ClaudeBot` named before it, where the lines after it carry the rules | ClaudeBot | ClaudeBot ended the group at the `Crawl-delay` line, as Bing does, so the rules after it did not reach it (observed on ClaudeBot's crawl, single burst, not replicated; rl51, 2026-11-22; note N2; AGEN-sutozgdb) | `user_agent_joined_across_directive` + a sentence after its Bing/Yandex sentence: "ClaudeBot's own crawl also ended the group at line N, so ClaudeBot does not get these rules either (observed 2026-11-22)." Only when ClaudeBot is among the agents before the directive. A ClaudeBot line after it gets its own rules, so it gets no sentence | warning (the existing row's severity) | proposed |
 | R4 | `User-agent: ClaudeBot/<version>`, such as `ClaudeBot/1.0` | ClaudeBot | One cell, rl53 (2026-11-22 crawl burst; AGEN-sutozgdb). The file served was `User-agent: ClaudeBot/1.0`, `Disallow: /t/`, `Disallow: /dc/`, then `User-agent: *`, `Disallow: /dc/`. Verified ClaudeBot read /robots.txt at 23:08:38.230Z and fetched /t/ 0.35 s later (200). It also fetched /ok/ and skipped /dc/. That fits a fallback to `*`, and does not fit stripping `/1.0`. Tier: observed (single burst, not replicated). Replication probe: AGEN-uhwdtrsy | `user_agent_cut`. Today it is info, ending "how the named crawler's own parser reads it is unknown" | info now; see the framing below | implemented (ROBO-frmysrfv) |
 | R5 | `DisallowAITraining:` in a group naming `ClaudeBot`. The other `accepted_directive_prefix` keys Google reads as Disallow are untested on ClaudeBot and get no sentence | ClaudeBot | rl59 served `User-agent: ClaudeBot`, `DisallowAITraining: /t/`, `Disallow: /dc/`. ClaudeBot did not read `DisallowAITraining: /t/` as `Disallow: /t/`, and crawled /t/ (observed on ClaudeBot's crawl, single burst, not replicated; rl59, 2026-11-22; note N2; AGEN-sutozgdb). There is no evidence that it understands training semantics (ticket comment of 2026-11-27) | `accepted_directive_prefix` + a sentence: "ClaudeBot's own crawl did not read `DisallowAITraining` as Disallow (observed 2026-11-22), so this line does not stop ClaudeBot." Only for that key under a ClaudeBot group. Under any other group the row is unchanged | warning (the existing row's severity; ticket comment of 2026-11-27) | proposed |
@@ -96,12 +96,12 @@ not `OAI-SearchBot`.
 | Cell | OAI-SearchBot / ChatGPT-User (body) | ChatGPT-User's answer | Tier and record | Row |
 | --- | --- | --- | --- | --- |
 | C1 | blocks / not named (`User-agent: OAI-SearchBot`, `Disallow: /p`, with no other group, with `User-agent: *`, `Allow: /`, or with `User-agent: *`, `Disallow: /`) | refused; `OAI-SearchBot`; observed | observed: an `OAI-SearchBot` group binds, 43/43 (`chatgpt / group_binding`; AGEN-anxylhbt, ROBO-kmhnnvuf) | X1 (new, proposed): warning with the allowing `*` group, info with no other group or a `*` group refusing `/p` |
-| C2 | blocks / allows, separate groups (`User-agent: OAI-SearchBot`, `Disallow: /p`; `User-agent: ChatGPT-User`, `Allow: /p`) | refused; `OAI-SearchBot`; inferred | inferred: no probe covered a separate `ChatGPT-User` group beside an `OAI-SearchBot` group (note N8, ROBO-aqtwemee). The `Allow` cells wait on AGEN-ypakknxh (inheritance versus activation) | R1, and X1 labeled inferred or waiting (O4); how the two read together is below |
+| C2 | blocks / allows, separate groups (`User-agent: OAI-SearchBot`, `Disallow: /p`; `User-agent: ChatGPT-User`, `Allow: /p`) | refused; `OAI-SearchBot`; observed (`inferred` until 2026-12-07) | observed: the `ChatGPT-User` group's `Allow` does not lift the block (rl133, API 3/3 and chat 1/1; AGEN-ypakknxh, 2026-12-07, ROBO-ljqhrlgx) | R1, and X1 (O4); how the two read together is below |
 | C3 | blocks / blocks, one group naming both | refused; `OAI-SearchBot`; observed | observed: a group naming both binds (`chatgpt / group_binding`) | none: consistent |
-| C4 | blocks / blocks, separate groups | refused; `OAI-SearchBot`; inferred | inferred (note N8, ROBO-aqtwemee) | R1. X1 does not fire: the `ChatGPT-User` group refuses `/p` too |
-| C5 | allows / blocks, separate groups (`User-agent: OAI-SearchBot`, `Allow: /`; `User-agent: ChatGPT-User`, `Disallow: /p`) | allowed; `OAI-SearchBot`; inferred | inferred (note N8, ROBO-aqtwemee); AGEN-ypakknxh | R1; its unit labels this shape inferred |
+| C4 | blocks / blocks, separate groups | refused; `OAI-SearchBot`; observed (`inferred` until 2026-12-07) | this layout was not served. The deciding case was (rl130 to rl133, AGEN-ypakknxh), and the answer agrees under every reading the probe separated: only the `OAI-SearchBot` group's rules apply. The reader reports the deciding case's tier, `observed` (maintainer's option (a), ROBO-ljqhrlgx); ROBO-djfbrpkq, parked, would serve it | R1. X1 does not fire: the `ChatGPT-User` group refuses `/p` too |
+| C5 | allows / blocks, separate groups (`User-agent: OAI-SearchBot`, `Allow: /`; `User-agent: ChatGPT-User`, `Disallow: /p`) | allowed; `OAI-SearchBot`; observed (`inferred` until 2026-12-07) | observed: the `ChatGPT-User` group adds no block (rl132 `/u/`, and rl130 and rl131 `/u/` beside a refusing `OAI-SearchBot` group; AGEN-ypakknxh, 2026-12-07) | R1 |
 | C6 | not named / blocks (`User-agent: ChatGPT-User`, `Disallow: /p`, with or without `User-agent: *`, `Disallow: /p`) | allowed; `NA`; observed | observed: a `ChatGPT-User` group (26/26) and `*` (49/49) never bind (`chatgpt / group_binding`) | R1; with the restricting `*` group, R2 too |
-| C7 | allows / allows, separate groups | allowed; `OAI-SearchBot`; inferred | inferred (note N8) | R1, though the answer matches the file's intent (O4) |
+| C7 | allows / allows, separate groups | allowed; `OAI-SearchBot`; observed (`inferred` until 2026-12-07) | this layout was not served; as C4, the reader reports the observed deciding case (AGEN-ypakknxh; option (a), ROBO-ljqhrlgx; ROBO-djfbrpkq, parked) | R1, though the answer matches the file's intent (O4) |
 | C8 | allows / not named (`User-agent: OAI-SearchBot`, `Allow: /`, with or without `User-agent: *`, `Disallow: /p`) | allowed; `OAI-SearchBot`; observed | observed (`chatgpt / group_binding`) | `agent_family_partial` only (§8). R2 does not fire, since a group names `OAI-SearchBot`, and X1 does not, since that group disallows nothing |
 | C9 | not named / allows (`User-agent: ChatGPT-User`, `Allow: /`, with or without `User-agent: *`, `Disallow: /p`) | allowed; `NA`; observed | observed (`chatgpt / group_binding`) | R1 and `agent_family_partial` (§8); with the restricting `*` group, R2 too |
 | C10 | not named / not named: only `*`, or no group at all | allowed; `NA`; observed | observed: `*` never binds (49/49). Beside a group naming another crawler (`User-agent: Googlebot`) the answer is inferred (note N8) | R2 when `*` restricts |
@@ -112,15 +112,16 @@ What the cells say about a publisher's intent:
 - **Opt out of search, lose the user fetches (C1, C2).** A publisher who
   disallows paths to `OAI-SearchBot` to leave ChatGPT search also refuses
   ChatGPT-User those paths, the fetches a user asks ChatGPT to make. With a
-  separate `ChatGPT-User` group that allows them (C2) the answer is the same
-  under the reader, but inferred: an `Allow` there is not read.
+  separate `ChatGPT-User` group that allows them (C2) the answer is the same,
+  observed since 2026-12-07 (rl133): an `Allow` there is not read.
 - **Restrict the user fetches alone (C5, C6).** A `ChatGPT-User` group does
   not bind, whether or not an `OAI-SearchBot` group sits beside it. R1 covers
   both shapes.
 - **Search blocked and user fetches allowed, or the reverse**, cannot be
   written in robots.txt under this reading: ChatGPT-User reads the
-  `OAI-SearchBot` group. That holds for the observed cells; for the separate
-  group cells it holds as far as note N8's inference does.
+  `OAI-SearchBot` group. That holds for the observed cells, the separate
+  group cells C2 and C5 included since 2026-12-07 (AGEN-ypakknxh, in either
+  group order); C4 and C7 were not served.
 - **Both blocked, one token not named (C1, C6).** These are the inconsistent
   cells, not the consistent ones. In C1 the file names only `OAI-SearchBot`,
   and ChatGPT-User is refused with it (X1). In C6 the file names only
@@ -176,9 +177,9 @@ Proposed row X1, for the owner (O4):
   the `OAI-SearchBot` group, X1 names the path that group refuses. X1's
   second sentence repeats R1's point about the `ChatGPT-User` group; whether
   X1 drops it when R1 fires on the same file is in O4.
-- **Tier.** C1 rests on an observed cell. C2 rests on note N8's inference,
-  so the row there carries the `inferred` label (ROBO-wnctbqcu's convention)
-  or waits for AGEN-ypakknxh.
+- **Tier.** C1 rests on an observed cell, and since 2026-12-07 so does C2
+  (rl133, AGEN-ypakknxh). Until then C2 rested on note N8's inference and
+  waited for that probe.
 
 ### R4 framing (`ClaudeBot/<version>`)
 
@@ -232,8 +233,8 @@ this run, so the change is sequenced after it, or handed to it.
   as a warning when the group Google's reading would apply to ChatGPT-User
   (a group naming it, else `*`) exists and does not refuse the witness, and
   info otherwise, including a file with neither group (C1 without `*`),
-  pending a frequency count (§8); whether C2 fires now with the `inferred`
-  label or waits for AGEN-ypakknxh; the witness, proposed as the first
+  pending a frequency count (§8) (C2's tier is settled: AGEN-ypakknxh
+  observed it on 2026-12-07); the witness, proposed as the first
   non-empty `Disallow` path of the `OAI-SearchBot` group that the groups
   naming `ChatGPT-User` do not refuse, by matching; whether X1 drops its
   second sentence when R1 fires on the same file (C2); and R1's added
@@ -256,7 +257,7 @@ this run, so the change is sequenced after it, or handed to it.
 | The 500,000-byte limit for ClaudeBot | ClaudeBot | measured on Claude-User only; R7 says so | none recorded |
 | ChatGPT's body-size limit | ChatGPT-User | unmeasured (`chatgpt / body_limit`) | AGEN-rwvxvydy |
 | OAI-SearchBot's own crawl | OAI-SearchBot | 93/93 cells inconclusive (AGEN-vfguzdnf) | none recorded |
-| The first-fetch gate: ChatGPT-User's first fetch of a host goes through, triggers OAI-SearchBot's read, and the gate turns on some 2.5 to 6 minutes later (rl95, 2026-11-26, incidental) | ChatGPT-User | a property of timing, not of the file. R1 and R2 could mention it once it is measured | AGEN-hnmjzaco |
+| The first-fetch gate: ChatGPT-User's first fetch of a host goes through and triggers OAI-SearchBot's read; the refusal starts between 5 and 67 s after that read on five API hosts, and one host (rl164) was still fetched at 240 s, so no fixed wait is safe. On the strict reading, which drops the API refusals of unconfirmed wording, the API onset has no upper bound; the fetch times stand. Chat mode, one host (rl168): under 344 s | ChatGPT-User | a property of timing, not of the file, with no single delay to state | measured: AGEN-hnmjzaco, 2026-12-07 (converters/openai.md, "The refusal starts some time after the read"; ROBO-ljqhrlgx) |
 | Raw non-ASCII, raw space, dot segments and the other unmeasured URL cells | both | unmeasured (`readers$behaviors`) | AGEN-hdmtqpwx, AGEN-hsvkltop |
 
 ## 6. Where no rule is needed
@@ -305,8 +306,8 @@ Each unit pins its rule on a minimal synthetic body with a negative control:
   only `Allow`; the same group also naming `ChatGPT-User` (C3); a separate
   `ChatGPT-User` group disallowing `/private` (C4), and one disallowing `/`
   beside `OAI-SearchBot` `Disallow: /private` (a match, not the same
-  string). A separate `ChatGPT-User` group allowing it (C2) gives the row
-  labeled inferred, or none, as O4 decides.
+  string). A separate `ChatGPT-User` group allowing it (C2) gives the row,
+  observed since 2026-12-07 (AGEN-ypakknxh).
 
 It matches tokens case-insensitively
 (RFC 9309 §2.2.1), so it also pins `chatgpt-user`, `oai-searchbot` and `claudebot`. Each pin is

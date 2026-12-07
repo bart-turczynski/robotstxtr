@@ -374,11 +374,10 @@ saying what was measured; narrowed in \code{2026-12-07.1}) for \code{*} deciding
 a Claude-User row beside a group naming another token, unless the file
 has no \code{*} group and names only tokens whose groups were measured not to
 bind it (\code{Claude-SearchBot}, \code{ClaudeBot}, \code{anthropic-ai}, \code{claude-web},
-\code{Claude}, \code{Anthropic}, \verb{Claude-} and \code{OAI-SearchBot}), ChatGPT-User
+\code{Claude}, \code{Anthropic}, \verb{Claude-} and \code{OAI-SearchBot}), and ChatGPT-User
 with no \code{OAI-SearchBot} group beside a group naming a token other than
-ChatGPT-User or GPTBot, and ChatGPT-User decided by an \code{OAI-SearchBot}
-group beside a group naming ChatGPT-User and no \code{OAI-SearchBot}. Every
-other row keeps its pair's tier.
+ChatGPT-User, GPTBot, \code{ChatGPT}, \code{OpenAI} or \code{OAI}. Every other row keeps
+its pair's tier.
 This \code{inferred} is not the \code{inferred} \code{evidence_tier} of the \code{behaviors}
 table: that one labels a behavior deduced from verdicts, this one a row
 whose deciding case no probe covered.

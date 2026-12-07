@@ -335,7 +335,7 @@ spec_notes <- list(
     sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)
   },
   N7 = "Claude-User was observed obeying its own group, also over a `*` group (2026-10-31, 2026-11-08 and 2026-12-07), and `*` in a file naming no other crawler (2026-11-16), and not obeying a group naming only Claude-SearchBot, ClaudeBot, anthropic-ai, claude-web, Claude, Anthropic, Claude- or OAI-SearchBot in a file with no `*` group (2026-12-02 and 2026-12-07), not with a group naming another crawler, nor with one of those beside a `*` group: that such a group does not bind it is Google's rule, inferred",
-  N8 = "ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16), not with a group naming another crawler, nor with a ChatGPT-User group that names no OAI-SearchBot beside an OAI-SearchBot group: that such a group does not bind it is inferred"
+  N8 = "ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16, and AGEN-ypakknxh, 2026-12-07) and ChatGPT, OpenAI and OAI (AGEN-hpjulvuu, 2026-12-07, counting API refusals of unconfirmed wording, without which one chat ask about 80 min after the read supports it), not with a group naming another crawler: that such a group does not bind it is inferred"
 )
 
 spec_note <- function(ids, value = NULL) {
@@ -391,14 +391,13 @@ matrix_check_paths <- c("/named", "/private", "/oai")
 
 # The measured tokens' rows whose deciding case no probe covered
 # (ROBO-wnctbqcu), per check path; every other row keeps the tier above.
-# On the named body the OAI-SearchBot group decides beside a group naming
-# ChatGPT-User and no OAI-SearchBot (ROBO-aqtwemee); Claude-User's own group
-# there is observed, also where it allows beside `*` (ROBO-gcurzngy). On
-# the parent body `*` or no group decides beside groups naming other
-# crawlers.
+# On the named body both measured tokens' rows are observed: Claude-User's
+# own group, also where it allows beside `*` (ROBO-gcurzngy), and the
+# OAI-SearchBot group beside a group naming ChatGPT-User and no
+# OAI-SearchBot (ROBO-ljqhrlgx). On the parent body `*` or no group decides
+# beside groups naming other crawlers.
 matrix_inferred <- list(
   `claude Claude-User parent` = rep(TRUE, 3L),
-  `chatgpt ChatGPT-User named` = rep(TRUE, 3L),
   `chatgpt ChatGPT-User parent` = rep(TRUE, 3L)
 )
 
@@ -669,11 +668,11 @@ test_that("the google backend's lines of the table in 2.4", {
 
 test_that("the agent readers' lines of the table in 2.4", {
   # The named body's own ChatGPT-User group is separate from its
-  # OAI-SearchBot group: the deciding case no probe covered (ROBO-aqtwemee).
+  # OAI-SearchBot group, a deciding case observed on 2026-12-07
+  # (ROBO-ljqhrlgx).
   expect_selection(
     selection_of("ChatGPT-User", reader = "chatgpt"),
-    "exact_only", "inferred", spec_sources[["S7"]],
-    spec_note(c("N1", "N8"))
+    "exact_only", "observed", spec_sources[["S7"]], spec_note("N1")
   )
   expect_selection(
     selection_of("GPTBot", reader = "chatgpt"),
@@ -826,10 +825,10 @@ test_that("N1 keys on the caller's token, with or without an OAI group", {
   r <- robots_evaluate_text_v1(three, urls, reader = "chatgpt")$results
   expect_identical(r$group_token, rep("OAI-SearchBot", 3L))
   expect_identical(r$url_decision, c("disallow", "allow", "allow"))
-  # The ChatGPT-User group beside the OAI-SearchBot group is the case no
-  # probe covered (ROBO-aqtwemee): every row is inferred.
-  expect_identical(r$group_note, rep(spec_note(c("N1", "N8")), 3L))
-  expect_identical(r$group_selection_provenance, rep("inferred", 3L))
+  # The ChatGPT-User group beside the OAI-SearchBot group neither adds nor
+  # lifts a block (AGEN-ypakknxh, ROBO-ljqhrlgx): every row is observed.
+  expect_identical(r$group_note, rep(spec_note("N1"), 3L))
+  expect_identical(r$group_selection_provenance, rep("observed", 3L))
   expect_identical(r$group_selection_source, rep(spec_sources[["S7"]], 3L))
   # No OAI-SearchBot group: allowed, no group, and the note still says why.
   none <- robots_evaluate_text_v1(
@@ -852,7 +851,7 @@ test_that("N1 keys on the caller's token, with or without an OAI group", {
     three, urls[[1L]], "chatgpt-user", reader = "chatgpt"
   )$results
   expect_identical(lower$group_token, "OAI-SearchBot")
-  expect_identical(lower$group_note, spec_note(c("N1", "N8")))
+  expect_identical(lower$group_note, spec_note("N1"))
   # No N1 without the chatgpt reader, nor on another backend.
   plain <- robots_evaluate_text_v1(
     three, urls, "ChatGPT-User", "google", "google"
@@ -932,8 +931,8 @@ deciding_bodies <- list(
     "User-agent: OAI-AdsBot\nDisallow: /\n"
   ),
   # A ChatGPT-User group that names no OAI-SearchBot, beside an OAI-SearchBot
-  # group (ROBO-aqtwemee): the OAI-SearchBot group decides, and the
-  # separate group is the case no probe covered.
+  # group (ROBO-aqtwemee): the OAI-SearchBot group decides, observed on
+  # 2026-12-07 (AGEN-ypakknxh, ROBO-ljqhrlgx).
   oai_sep = paste0(
     "User-agent: OAI-SearchBot\nDisallow: /a\n\n",
     "User-agent: ChatGPT-User\nDisallow: /b\n"
@@ -960,6 +959,15 @@ deciding_bodies <- list(
   ),
   ads = "User-agent: OAI-AdsBot\nDisallow: /\n",
   agent = "User-agent: ChatGPT-Agent\nDisallow: /\n",
+  # The root tokens measured not to bind ChatGPT-User (AGEN-hpjulvuu), and
+  # one beside an unmeasured token.
+  chatgpt_root = "User-agent: ChatGPT\nDisallow: /\n",
+  openai = "User-agent: OpenAI\nDisallow: /\n",
+  oai_root = "User-agent: OAI\nDisallow: /\n",
+  chatgpt_ads = paste0(
+    "User-agent: ChatGPT\nDisallow: /\n\n",
+    "User-agent: OAI-AdsBot\nDisallow: /\n"
+  ),
   window = paste0(
     "User-agent: *\nDisallow: /a\n", strrep("# pad\n", 100000L),
     "User-agent: OAI-AdsBot\nDisallow: /\n"
@@ -1001,10 +1009,10 @@ deciding_cases <- utils::read.csv(text = paste(
   "chatgpt,,oai_star,/x,allow,OAI-SearchBot,observed",
   "chatgpt,,oai_gptbot,/x,allow,OAI-SearchBot,observed",
   "chatgpt,,oai_ads,/x,allow,OAI-SearchBot,observed",
-  "chatgpt,,oai_sep,/a,disallow,OAI-SearchBot,inferred",
-  "chatgpt,,oai_sep,/x,allow,OAI-SearchBot,inferred",
-  "chatgpt,,oai_sep_lower,/a,disallow,OAI-SearchBot,inferred",
-  "chatgpt,,oai_sep_gptbot,/a,disallow,OAI-SearchBot,inferred",
+  "chatgpt,,oai_sep,/a,disallow,OAI-SearchBot,observed",
+  "chatgpt,,oai_sep,/x,allow,OAI-SearchBot,observed",
+  "chatgpt,,oai_sep_lower,/a,disallow,OAI-SearchBot,observed",
+  "chatgpt,,oai_sep_gptbot,/a,disallow,OAI-SearchBot,observed",
   "chatgpt,,oai_sep_window,/x,allow,OAI-SearchBot,observed",
   "chatgpt,,chatgpt_own,/x,allow,NA,observed",
   "chatgpt,,star_all,/x,allow,NA,observed",
@@ -1014,6 +1022,10 @@ deciding_cases <- utils::read.csv(text = paste(
   "chatgpt,,window,/x,allow,NA,observed",
   "chatgpt,,ads,/x,allow,NA,inferred",
   "chatgpt,,agent,/x,allow,NA,inferred",
+  "chatgpt,,chatgpt_root,/x,allow,NA,observed",
+  "chatgpt,,openai,/x,allow,NA,observed",
+  "chatgpt,,oai_root,/x,allow,NA,observed",
+  "chatgpt,,chatgpt_ads,/x,allow,NA,inferred",
   "chatgpt,chatgpt-user,ads,/x,allow,NA,inferred",
   "chatgpt,GPTBot,ads,/x,allow,*,application_choice",
   "google,Claude-User,sibling,/x,allow,*,documented",
@@ -1107,7 +1119,8 @@ test_that("the tier of a NUL or invalid UTF-8 group line follows the parse", {
 
 test_that("a ChatGPT-User value cut at its NUL names ChatGPT-User", {
   # The group line is cut at its NUL, so the separate group names
-  # ChatGPT-User and no OAI-SearchBot, as the parse reads it (ROBO-aqtwemee).
+  # ChatGPT-User and no OAI-SearchBot, as the parse reads it (ROBO-aqtwemee),
+  # a case observed since 2026-12-07 (ROBO-ljqhrlgx).
   body <- c(
     charToRaw("User-agent: OAI-SearchBot\nDisallow: /a\n\n"),
     charToRaw("User-agent: ChatGPT-User"), as.raw(0L),
@@ -1119,8 +1132,8 @@ test_that("a ChatGPT-User value cut at its NUL names ChatGPT-User", {
   )$results
   expect_identical(r$url_decision, c("disallow", "allow"))
   expect_identical(r$group_token, c("OAI-SearchBot", "OAI-SearchBot"))
-  expect_identical(r$group_selection_provenance, c("inferred", "inferred"))
-  expect_identical(r$group_note, rep(spec_note(c("N1", "N8")), 2L))
+  expect_identical(r$group_selection_provenance, c("observed", "observed"))
+  expect_identical(r$group_note, rep(spec_note("N1"), 2L))
 })
 
 test_that("the structural scan reads Google's `*` rule and parses once", {
@@ -1609,7 +1622,7 @@ test_that("case variants of recorded tokens keep their recorded mode", {
     list("googlebot-image", "google", "exact_else_parent_else_wildcard",
          "documented", NULL),
     list("ADSBOT-GOOGLE", "google", "exact_only", "documented", NULL),
-    list("CHATGPT-USER", "chatgpt", "exact_only", "inferred", c("N1", "N8")),
+    list("CHATGPT-USER", "chatgpt", "exact_only", "observed", "N1"),
     list("claudebot", "claude", "exact_else_wildcard", "assumed",
          c("N2", "N5")),
     list("CLAUDE-USER", "claude", "exact_else_wildcard", "observed", NULL)
@@ -1801,7 +1814,7 @@ test_that("`readers$group_selection` holds the 25 rows of section 7", {
       recorded$measured,
       c(rep("2026-11-09", 11L), "2026-07-23 and 2026-11-16 to 2026-11-26",
         "2026-07-23", rep("2026-11-30 and 2026-12-04", 2L), "2026-07-17",
-        "2026-11-13 to 2026-11-16 and 2026-12-02",
+        "2026-11-13 to 2026-11-16, 2026-12-02 and 2026-12-07",
         "2026-11-12 to 2026-11-13 and 2026-12-07", "2026-11-22")
     )
     chatgpt <- recorded[recorded$reader == "chatgpt", ]

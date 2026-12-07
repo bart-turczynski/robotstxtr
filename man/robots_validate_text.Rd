@@ -544,8 +544,8 @@ ChatGPT's page fetches follow only a group naming
 \code{OAI-SearchBot} (observed). The message says how to restrict
 them, that the rules then also apply to OpenAI's search crawling, and
 that whatever a group naming \code{OAI-SearchBot} disallows is refused
-to ChatGPT's fetches too; beside a separate \code{OAI-SearchBot}
-group that last sentence is labeled inferred. Tokens are read as
+to ChatGPT's fetches too (observed, also beside a separate
+\code{OAI-SearchBot} group). Tokens are read as
 Google's matcher reads them, ignoring ASCII case; a User-agent line
 that ends past Google's 512,000 bytes is not counted. One per file,
 on the first such group's first \code{ChatGPT-User} line, with a
@@ -557,8 +557,9 @@ names \code{OAI-SearchBot}, so they do not stop ChatGPT's page
 fetches (\code{ChatGPT-User}), which follow only such a group. A
 warning when a \code{*} group has \code{Disallow: /}, info when it
 restricts only some paths. Labeled inferred when the file names a
-crawler other than \code{ChatGPT-User} and \code{GPTBot}, a shape no
-probe covered. A User-agent line that ends past Google's 512,000
+crawler other than \code{ChatGPT-User}, \code{GPTBot},
+\code{ChatGPT}, \code{OpenAI} and \code{OAI}, a shape no probe
+covered. A User-agent line that ends past Google's 512,000
 bytes is not counted. One per file, on the \code{User-agent: *} line
 of the group holding the first such Disallow. Not reported for a body
 cut at \code{max_bytes}. \cr

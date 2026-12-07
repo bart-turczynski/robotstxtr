@@ -538,11 +538,11 @@ test_that("every preset behavior carries a tier and a source", {
   expect_true(all(grepl("^agent-view(-research)?:", behaviors$source[!none])))
   expect_true(all(behaviors$evidence_tier[none] == "unmeasured"))
   # An observed or inferred row carries the dates its record gives: a date
-  # or range, plus a later separate run where the record has one.
+  # or range, plus the later separate runs where the record has them.
   dated <- behaviors$evidence_tier != "unmeasured"
   day <- "2026-1[0-2]-[0-9]{2}"
   expect_true(all(grepl(
-    paste0("^", day, "( to ", day, ")?( and ", day, ")?$"),
+    paste0("^", day, "( to ", day, ")?(, ", day, ")*( and ", day, ")?$"),
     behaviors$measured[dated]
   )))
   expect_true(all(is.na(behaviors$measured[none])))
@@ -562,7 +562,7 @@ test_that("every preset behavior carries a tier and a source", {
   expect_identical(pick("claude", "shared_copy")$evidence_tier,
                    "inferred")
   expect_identical(pick("chatgpt", "group_binding")$measured,
-                   "2026-11-13 to 2026-11-16 and 2026-12-02")
+                   "2026-11-13 to 2026-11-16, 2026-12-02 and 2026-12-07")
   expect_identical(pick("claude", "body_limit")$measured, "2026-11-12")
   # Claude's group selection is dated by its claude-blocklist.md probes
   # (2026-11-12 to 13) and the 2026-12-07 group probes, and says which

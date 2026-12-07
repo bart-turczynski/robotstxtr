@@ -535,8 +535,8 @@ validation_unsupported <- c(
 #'     \code{OAI-SearchBot} (observed). The message says how to restrict
 #'     them, that the rules then also apply to OpenAI's search crawling, and
 #'     that whatever a group naming \code{OAI-SearchBot} disallows is refused
-#'     to ChatGPT's fetches too; beside a separate \code{OAI-SearchBot}
-#'     group that last sentence is labeled inferred. Tokens are read as
+#'     to ChatGPT's fetches too (observed, also beside a separate
+#'     \code{OAI-SearchBot} group). Tokens are read as
 #'     Google's matcher reads them, ignoring ASCII case; a User-agent line
 #'     that ends past Google's 512,000 bytes is not counted. One per file,
 #'     on the first such group's first \code{ChatGPT-User} line, with a
@@ -548,8 +548,9 @@ validation_unsupported <- c(
 #'     fetches (\code{ChatGPT-User}), which follow only such a group. A
 #'     warning when a \code{*} group has \code{Disallow: /}, info when it
 #'     restricts only some paths. Labeled inferred when the file names a
-#'     crawler other than \code{ChatGPT-User} and \code{GPTBot}, a shape no
-#'     probe covered. A User-agent line that ends past Google's 512,000
+#'     crawler other than \code{ChatGPT-User}, \code{GPTBot},
+#'     \code{ChatGPT}, \code{OpenAI} and \code{OAI}, a shape no probe
+#'     covered. A User-agent line that ends past Google's 512,000
 #'     bytes is not counted. One per file, on the \code{User-agent: *} line
 #'     of the group holding the first such Disallow. Not reported for a body
 #'     cut at \code{max_bytes}. \cr
@@ -4807,14 +4808,14 @@ ai_reader_tokens <- function() {
 # - named_group_not_obeyed (warning): one per file, on the first
 #   ChatGPT-User line of the first group naming ChatGPT-User and not
 #   OAI-SearchBot, with a count of the other such groups, so a file of many
-#   such groups is not flooded. Where another group names OAI-SearchBot, its
-#   second sentence is labeled inferred (note N8).
+#   such groups is not flooded. Its second sentence is observed beside a
+#   separate OAI-SearchBot group too (AGEN-ypakknxh, ROBO-ljqhrlgx).
 # - wildcard_group_not_obeyed: one per file whose `*` groups hold a
 #   non-empty Disallow no `*` Allow ties while no group names
 #   OAI-SearchBot, on the first
 #   `User-agent: *` line of the group holding the first such Disallow; a
 #   warning when a `*` group has `Disallow: /`, else info. Labeled inferred
-#   where the file names a crawler other than ChatGPT-User and GPTBot
+#   where the file names a crawler outside chatgpt_unbinding_tokens_v1()
 #   (design/reader-token-model.md section 10).
 # - agent_family_partial (info): one per vendor of ai_reader_tokens() whose
 #   tokens the file names some of and not all, on the first line naming
@@ -4837,21 +4838,13 @@ ai_reader_group_diagnostics <- function(groups, read = NULL) {
   chatgpt <- chatgpt[!duplicated(agents$group[chatgpt]) &
                        !agents$group[chatgpt] %in% search_groups]
   if (length(chatgpt) > 0L) {
-    other_way <- if (length(search_groups) > 0L) {
-      paste0(
-        "The same holds the other way, inferred here, as no probe covered a ",
-        "separate `OAI-SearchBot` group beside a `ChatGPT-User` group: ",
-        "whatever a group naming `OAI-SearchBot` disallows, ChatGPT's page ",
-        "fetches are refused too, so robots.txt cannot give the two ",
-        "different rules."
-      )
-    } else {
-      paste0(
-        "The same holds the other way: whatever a group naming ",
-        "`OAI-SearchBot` disallows, ChatGPT's page fetches are refused too, ",
-        "so robots.txt cannot give the two different rules."
-      )
-    }
+    # Observed beside a separate OAI-SearchBot group too (AGEN-ypakknxh,
+    # 2026-12-07, ROBO-ljqhrlgx).
+    other_way <- paste0(
+      "The same holds the other way: whatever a group naming ",
+      "`OAI-SearchBot` disallows, ChatGPT's page fetches are refused too, ",
+      "so robots.txt cannot give the two different rules."
+    )
     # One row per file, with a count of the other such groups.
     more <- length(chatgpt) - 1L
     count <- if (more == 1L) {
@@ -4897,7 +4890,8 @@ ai_reader_group_diagnostics <- function(groups, read = NULL) {
     anchor <- all_agents$line[all_agents$group == first_group &
                                 all_agents$global][[1L]]
     full <- any(rules$key[restrict] == "disallow /")
-    others <- setdiff(agents$key, c("chatgpt-user", "gptbot",
+    # The tokens the chatgpt reader reads as measured (ROBO-ljqhrlgx).
+    others <- setdiff(agents$key, c(chatgpt_unbinding_tokens_v1(),
                                     ai_training_token))
     message <- paste0(
       "`User-agent: *` does not stop ChatGPT's page fetches ",
@@ -4907,8 +4901,8 @@ ai_reader_group_diagnostics <- function(groups, read = NULL) {
     if (length(others) > 0L) {
       message <- paste0(
         message, " This is inferred for this file: ChatGPT-User was ",
-        "probed beside groups naming `ChatGPT-User`, `GPTBot` and `*`, not ",
-        "beside a group naming another crawler."
+        "probed beside groups naming `ChatGPT-User`, `GPTBot`, `ChatGPT`, ",
+        "`OpenAI`, `OAI` and `*`, not beside a group naming another crawler."
       )
     }
     found <- c(found, list(ai_training_rows(

@@ -520,12 +520,14 @@ unless the file has no `*` group of its own and names only Claude-SearchBot,
 ClaudeBot, anthropic-ai, claude-web, Claude, Anthropic, Claude- or
 OAI-SearchBot (measured 2026-12-02 and 2026-12-07, ROBO-gcurzngy, in
 `2026-12-07.1`; its own group over `*`, `inferred` until then, is
-`observed` since), ChatGPT-User with no `OAI-SearchBot`
-group beside a group naming a token other than ChatGPT-User or GPTBot, and
-ChatGPT-User decided by an `OAI-SearchBot` group beside a group naming
-ChatGPT-User and no `OAI-SearchBot` (ROBO-aqtwemee) are `inferred`, with a
-note saying what was measured. Every other row keeps its pair's tier, and
-no decision moves.
+`observed` since), and ChatGPT-User with no `OAI-SearchBot` group beside a
+group naming a token other than ChatGPT-User, GPTBot, `ChatGPT`, `OpenAI`
+or `OAI` are `inferred`, with a note saying what was measured. ChatGPT-User
+decided by an `OAI-SearchBot` group beside a group naming ChatGPT-User and
+no `OAI-SearchBot` was `inferred` from `2026-11-29.1` (ROBO-aqtwemee) and is
+`observed` in `2026-12-07.1` (ROBO-ljqhrlgx); `ChatGPT`, `OpenAI` and `OAI`
+joined the measured tokens then too. Every other row keeps its pair's tier,
+and no decision moves.
 
 `group_note` carries the fixed notes of `design/reader-token-model.md`
 section 4.3, joined by `"; "` in the order of their ids: the redirect on
@@ -631,9 +633,10 @@ the Google crawler modes: neither reader has a parent token.
   also a group naming both), never a `User-agent: ChatGPT-User` group
   (26/26), `*` (49/49) or a GPTBot group (5/5) (AGEN-anxylhbt; the
   OAI-SearchBot and `*` cases again on fresh hosts 2026-12-02,
-  ROBO-kmhnnvuf); a separate
-  ChatGPT-User group beside an OAI-SearchBot group is `inferred`, no probe
-  having covered it (ROBO-aqtwemee). The reader
+  ROBO-kmhnnvuf); a separate ChatGPT-User group beside an OAI-SearchBot
+  group neither adds nor lifts a block, and a `ChatGPT`, `OpenAI` or `OAI`
+  group does not bind it (2026-12-07, AGEN-ypakknxh and AGEN-hpjulvuu, the
+  latter on the counted reading; ROBO-ljqhrlgx). The reader
   matches with `OAI-SearchBot` and `*` ignored, so a file with no
   `OAI-SearchBot` group gives `default_allow` with `group_token` `NA`. The
   agents are not added to the Google crawler-token table, which is read

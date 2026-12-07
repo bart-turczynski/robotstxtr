@@ -91,8 +91,8 @@ test_that("a named group dropping the * Disallows gets one warning", {
     "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
     "they follow only a group naming `OAI-SearchBot`, and this file has ",
     "none. This is inferred for this file: ChatGPT-User was probed beside ",
-    "groups naming `ChatGPT-User`, `GPTBot` and `*`, not beside a group ",
-    "naming another crawler."
+    "groups naming `ChatGPT-User`, `GPTBot`, `ChatGPT`, `OpenAI`, `OAI` and ",
+    "`*`, not beside a group naming another crawler."
   ), paste0(
     "The Disallow on line 9 blocks the URL '/blog/search/', but ",
     "'/blog/search' stays allowed. A server redirect between the two URLs ",
