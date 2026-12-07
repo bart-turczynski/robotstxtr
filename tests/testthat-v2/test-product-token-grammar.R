@@ -198,28 +198,38 @@ pt_expect_locale_screen <- function(label) {
   expect_identical(ok$matcher_status, rep("evaluated", 4L), label = label)
 }
 
+# Run the screen under `categories` when this machine has that locale;
+# TRUE when it ran. The previous locale is restored on exit, even after a
+# failed expectation or a category that would not set.
+pt_screen_in_locale <- function(categories) {
+  old <- vapply(names(categories), Sys.getlocale, character(1L))
+  on.exit(for (category in names(old)) {
+    Sys.setlocale(category, old[[category]])
+  }, add = TRUE)
+  set <- vapply(names(categories), function(category) {
+    suppressWarnings(Sys.setlocale(category, categories[[category]]))
+  }, character(1L))
+  if (!all(nzchar(set))) {
+    return(FALSE)
+  }
+  pt_expect_locale_screen(toString(categories))
+  TRUE
+}
+
 test_that("the grammar does not widen with the locale", {
-  # The current locale always; then each other locale this machine has
-  # (the gate's container has only C and C.UTF-8). The whole file also runs
-  # under LC_ALL=C and LC_ALL=tr_TR.UTF-8.
+  # The current locale always; then each other locale this machine has. A
+  # leg whose locale is missing does not run: no gate leg runs this suite
+  # under tr_TR (the gate's container has only C and C.UTF-8), so the
+  # Turkish leg runs only where tr_TR.UTF-8 is installed. The C leg exists
+  # everywhere and must run.
   pt_expect_locale_screen(Sys.getlocale("LC_CTYPE"))
   candidates <- list(
-    c(LC_COLLATE = "en_US.UTF-8"),
-    c(LC_CTYPE = "C", LC_COLLATE = "C"),
-    c(LC_CTYPE = "tr_TR.UTF-8", LC_COLLATE = "tr_TR.UTF-8")
+    en_us = c(LC_COLLATE = "en_US.UTF-8"),
+    c = c(LC_CTYPE = "C", LC_COLLATE = "C"),
+    tr_tr = c(LC_CTYPE = "tr_TR.UTF-8", LC_COLLATE = "tr_TR.UTF-8")
   )
-  for (categories in candidates) {
-    old <- vapply(names(categories), Sys.getlocale, character(1L))
-    set <- vapply(names(categories), function(category) {
-      suppressWarnings(Sys.setlocale(category, categories[[category]]))
-    }, character(1L))
-    if (all(nzchar(set))) {
-      pt_expect_locale_screen(toString(categories))
-    }
-    for (category in names(old)) {
-      Sys.setlocale(category, old[[category]])
-    }
-  }
+  ran <- vapply(candidates, pt_screen_in_locale, logical(1L))
+  expect_true(ran[["c"]], label = "the C locale leg ran")
 })
 
 test_that("an oversized token is screened in one linear pass", {

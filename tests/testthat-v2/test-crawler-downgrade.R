@@ -96,15 +96,36 @@ test_that("a downgrade spends the five-redirect budget like any hop", {
       function(req) fake_response(301L, headers = list(Location = next_url))
     })
   }
+  #
+  # The budget asserted here is production's own count, not the fake's.
+  # Production hands ssrfr `max_redirects` one over the budget (six), so
+  # the fake's "redirect-limit" refusal could fire only on a seventh hop,
+  # which this chain never reaches: the sixth 3xx ends the chain in
+  # production's loop, with its Location recorded. Each hop's policy is
+  # captured to show the fake's limit stays out of reach.
   router <- fake_router(routes)
   local_fake_ssrfr(router$handler)
+  policies <- new.env(parent = emptyenv())
+  policies$max_redirects <- integer()
+  testthat::local_mocked_bindings(
+    acquire_prepare_hop = function(url, policy, request = NULL, from = NULL) {
+      policies$max_redirects <- c(policies$max_redirects,
+                                  as.integer(policy$max_redirects))
+      fake_prepare_hop(url, policy, from)
+    },
+    .package = "robotstxtr"
+  )
   e <- robots_evaluate_url_v1(
     "https://a/x", "Googlebot", "google", "google", safety_level = "crawler"
   )$evidence
+  expect_identical(policies$max_redirects, rep(6L, 6L))
   expect_identical(e$evidence_status, "redirect_over_budget")
   expect_identical(e$terminal_redirect_reason, "over_budget")
   expect_identical(e$redirect_count, 5L)
   expect_length(router$seen$urls, 6L)
+  hops <- e$redirect_hops[[1L]]
+  expect_length(hops, 6L)
+  expect_identical(hops[[6L]]$location_target, "http://a/6")
 })
 
 test_that("crawler still refuses a loopback target, as unreachable_local", {

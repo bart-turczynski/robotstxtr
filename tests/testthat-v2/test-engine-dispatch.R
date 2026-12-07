@@ -38,7 +38,11 @@ test_that("a leading BOM separates bing from google and yandex", {
   # 2): Google skips one leading UTF-8 BOM (src/robots.cc), and so does the
   # Yandex analyzer (served-file probes of 2026-11-27 and 2026-11-28); Bing
   # keeps it in line 1, which hides the `User-agent` line, so the rules
-  # have no group (robotstxtbing v2 spec section 9.1).
+  # have no group (robotstxtbing v2 spec section 9.1). The yandex
+  # "disallow" follows the dated served-file probes of
+  # design/engine-disagreements.md (row Y1), not catalog row 3 of
+  # design/test-refactor-spec.md, which still says Yandex keeps the BOM and
+  # is stale on this point.
   body <- c(as.raw(c(0xef, 0xbb, 0xbf)),
             charToRaw("User-agent: *\nDisallow: /\n"))
   backends <- c("bing", "google", "yandex")
@@ -125,7 +129,9 @@ test_that("each row carries its own axes' revisions", {
 test_that("the matcher follows the backend, never the ruleset", {
   # The BOM body under crossed axes: the decision is the backend's reading
   # whatever the ruleset (a supplied body is a 200 for every ruleset that
-  # documents one).
+  # documents one). The yandex backend skips the BOM per the served-file
+  # probes (design/engine-disagreements.md row Y1), against the stale
+  # catalog row 3 of design/test-refactor-spec.md.
   body <- c(as.raw(c(0xef, 0xbb, 0xbf)),
             charToRaw("User-agent: *\nDisallow: /\n"))
   r <- ed_eval(body, "https://example.com/x", "bot",

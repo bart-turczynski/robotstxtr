@@ -99,31 +99,56 @@ test_that("literal dots removed on both sides keep the neutral text", {
   # which both forms agree, so there is nothing to explain: Yandex writes
   # the target's raw bytes as %HH before matching, and Bing and Yandex never
   # match the raw /café/b rule.
+  #
+  # Each row writes out, per backend, the decision under each mode: the
+  # rfc3986 form misses the rule and the whatwg form matches it wherever the
+  # forms disagree. These decisions are a characterization (read from the
+  # code, which agrees with the escape families above); a backend whose two
+  # decisions agree has no disagreement text.
+  split <- c(rfc3986 = "allow", whatwg = "disallow")
   rows <- list(
-    list("https://example.com/café/a/../b", ef_rule("/café/b"),
-         c("bing", "yandex")),
-    list("https://example.com/a/../p?q=café",
-         ef_rule("/p?q=caf%C3%A9"), "yandex"),
-    list("https://example.com/./café", ef_rule("/caf%C3%A9"), "yandex")
+    list(
+      url = "https://example.com/café/a/../b", body = ef_rule("/café/b"),
+      decisions = list(
+        google = split,
+        bing = c(rfc3986 = "allow", whatwg = "allow"),
+        yandex = c(rfc3986 = "allow", whatwg = "allow")
+      )
+    ),
+    list(
+      url = "https://example.com/a/../p?q=café",
+      body = ef_rule("/p?q=caf%C3%A9"),
+      decisions = list(
+        google = split, bing = split,
+        yandex = c(rfc3986 = "disallow", whatwg = "disallow")
+      )
+    ),
+    list(
+      url = "https://example.com/./café", body = ef_rule("/caf%C3%A9"),
+      decisions = list(
+        google = split, bing = split,
+        yandex = c(rfc3986 = "disallow", whatwg = "disallow")
+      )
+    )
   )
   token <- c(google = "Googlebot", bing = "bingbot", yandex = "Yandex")
   for (row in rows) {
     for (backend in names(token)) {
+      decided <- row$decisions[[backend]]
       for (mode in c("rfc3986", "whatwg")) {
-        r <- ef_eval(row[[1]], row[[2]], mode, backend, token[[backend]])
-        label <- paste(row[[1]], backend, mode)
-        if (backend %in% row[[3]]) {
+        r <- ef_eval(row$url, row$body, mode, backend, token[[backend]])
+        label <- paste(row$url, backend, mode)
+        expect_identical(r$url_decision, decided[[mode]], label = label)
+        if (identical(decided[["rfc3986"]], decided[["whatwg"]])) {
           expect_false(r$preprocessing_disagreement, label = label)
           expect_identical(r$disagreement_clients, NA_character_,
                            label = label)
           next
         }
         expect_true(r$preprocessing_disagreement, label = label)
-        sides <- c(r$url_decision,
-                   setdiff(c("allow", "disallow"), r$url_decision))
-        if (mode == "whatwg") sides <- rev(sides)
         expect_identical(
-          r$disagreement_clients, ef_neutral(sides[[1]], sides[[2]]),
+          r$disagreement_clients,
+          ef_neutral(decided[["rfc3986"]], decided[["whatwg"]]),
           label = label
         )
       }
@@ -180,9 +205,12 @@ test_that("edge inputs are never named", {
     r$disagreement_clients,
     "rfc3986 allow; whatwg cannot parse the URL; no client survey covers this"
   )
-  # A lone combining mark is never named either.
+  # A lone combining mark is never named either: it keeps the neutral text.
+  # The disagreement and its decisions are a characterization (read from
+  # the code); the survey only says a combining mark is never named.
   r <- ef_eval("https://example.com/́", ef_rule("/%CC%81"))
-  expect_false(grepl("as in:", r$disagreement_clients, fixed = TRUE))
+  expect_true(r$preprocessing_disagreement)
+  expect_identical(r$disagreement_clients, ef_neutral("allow", "disallow"))
   r <- ef_eval(c(NA_character_, ""), ef_rule("/"))
   expect_identical(r$preprocessing_disagreement, c(FALSE, FALSE))
   expect_identical(r$disagreement_clients, rep(NA_character_, 2L))

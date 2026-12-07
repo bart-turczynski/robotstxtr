@@ -222,17 +222,19 @@ test_that("invalid rows are detached, in input order, URL error first", {
   expect_identical(r$allowed, c(FALSE, NA, NA, NA, NA))
   expect_identical(r$decision_source,
                    c("rule_disallow", rep("input_unknown", 4L)))
+  # Stage and class follow the error metadata mapping of design/PRD.md
+  # (invalid URL: origin; invalid user agent: input).
   expect_identical(r$error_stage, c(NA, "origin", "origin", "input", "origin"))
   expect_identical(
     r$error_class,
     c(NA, "robots_invalid_url", "robots_invalid_url",
       "robots_invalid_user_agent", "robots_invalid_url")
   )
-  expect_identical(
-    r$error_message,
-    c(NA, "URL is missing or empty.", "URL is missing or empty.",
-      "User agent is missing or empty.", "URL is missing or empty.")
-  )
+  # The PRD calls error_message diagnostic text, not a stable value: only
+  # its presence is asserted.
+  expect_true(is.na(r$error_message[[1L]]))
+  expect_true(all(nzchar(r$error_message[-1L])))
+  expect_false(anyNA(r$error_message[-1L]))
   expect_identical(r$source_id, c("supplied", NA, NA, NA, NA))
   expect_identical(r$fetch_outcome, c("supplied", rep("input_invalid", 4L)))
 })

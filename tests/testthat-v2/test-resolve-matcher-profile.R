@@ -224,7 +224,13 @@ test_that("resolution predicts what evaluation actually does", {
       res$group_selection != "exact_only", "disallow", "allow"
     )
     expect_identical(evaluated$url_decision, expected, info = backend)
+    expect_true(all(is.na(evaluated$error_class)), info = backend)
     expect_identical(evaluated$group_selection, res$group_selection,
+                     info = backend)
+    # An unrecorded token is decided by the `*` group, not left
+    # unsupported: written out literally, not through the resolver.
+    images <- res$robots_product_token == "YandexImages"
+    expect_identical(evaluated$url_decision[images], "disallow",
                      info = backend)
   }
 })
