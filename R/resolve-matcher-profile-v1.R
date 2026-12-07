@@ -85,7 +85,10 @@ resolve_profile_looks_like_crawler <- function(token, accepted) {
 #'
 #' @return A data frame with one row per resolved selector and the columns
 #'   `matcher_backend`, `robots_product_token` (the value as supplied),
-#'   `token_policy`, `profile_id`, `accepted_token` (the canonical spelling),
+#'   `token_policy`, `profile_id`, `accepted_token` (the published selector
+#'   the token matched ASCII case-insensitively, as the backend spells it:
+#'   `"BINGBOT"` gives `bingbot`, and the alias `"Yandex"` gives `Yandex`,
+#'   not `YandexBot`; `profile_id` says which profile it selects),
 #'   `group_label`, `group_selection`, and `profile_revision`. For a backend
 #'   whose `token_policy` is not `"bounded_profiles"` there is no closed set to
 #'   resolve against, so the profile columns are `NA` and the token is returned
@@ -111,13 +114,13 @@ resolve_profile_looks_like_crawler <- function(token, accepted) {
 #'   "yandex", c("YandexBot", "Yandex", "YandexAdditionalBot")
 #' )
 #'
-#' # Selectors are compared ASCII case-insensitively; the canonical spelling
+#' # Selectors are compared ASCII case-insensitively; the published spelling
 #' # comes back in `accepted_token`.
 #' robots_resolve_matcher_profile_v1("bing", "BINGBOT")
 #'
 #' # A robot no profile models is not a selector. This is the mistake the
 #' # function exists to catch, so it errors rather than returning a row.
-#' try(robots_resolve_matcher_profile_v1("yandex", "YandexImages"))
+#' try(robots_resolve_matcher_profile_v1("bing", "BingPreview"))
 #'
 #' # An unbounded backend has no closed set to resolve against.
 #' robots_resolve_matcher_profile_v1("google", "Googlebot")
