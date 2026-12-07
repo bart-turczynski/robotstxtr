@@ -111,6 +111,12 @@ test_that("ROBO-rnjfbhvn: other dots keep their codes", {
       if (type == "Disallow" && value %in% c("/a./b?x", "/?q=/../z")) {
         expected <- c(expected, "rule_query_crawl_not_index")
       }
+      # A `*` Disallow with `/` in its query, which Claude-User reads as
+      # `%2F` (ROBO-zhoqyxnx).
+      if (type == "Disallow" && value == "/?q=/../z") {
+        expected <- append(expected, "query_slash_encoded",
+                           after = match(ds_wild, expected))
+      }
       expect_identical(
         ds_codes(type, value), expected,
         label = paste(type, value)

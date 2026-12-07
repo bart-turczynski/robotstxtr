@@ -318,10 +318,11 @@ test_that("a 2xx body cut at max_bytes keeps its document-level row", {
   )
   # ROBO-aswiwvuu: body_truncated names one more skipped check; only its
   # message moved. ROBO-frmysrfv: it names three more (the AI-reader group
-  # checks); again only its message moved.
+  # checks); again only its message moved. ROBO-zhoqyxnx: it names
+  # query_slash_encoded; only its message moved.
   expect_identical(
     seam_digest(d, linear_frame_extra(d)),
-    "24237149502c95df79155161f77366df"
+    "186ea5abb02425f417c1782c5d40f54d"
   )
 })
 
