@@ -642,11 +642,13 @@ test_that("the group checks stay linear in crawlers and groups", {
   skip_timing_tier()
   small <- groups_of(shape(20000L))
   large <- groups_of(shape(160000L))
-  expect_linear_time(
-    function() ai_reader_group_diagnostics(small),
-    function() ai_reader_group_diagnostics(large),
-    "ai_reader_group_diagnostics", floor = 0.005
-  )
+  # One call on the small input took 0.006 s on a quiet machine, under the
+  # guard's floor, so each timed run makes five calls; the ratio is unchanged.
+  five <- function(groups) {
+    function() for (i in 1:5) ai_reader_group_diagnostics(groups)
+  }
+  expect_linear_time(five(small), five(large),
+                     "ai_reader_group_diagnostics", floor = 0.005)
 })
 
 test_that("R2: a Disallow tied by an identical `*` Allow restricts nothing", {
