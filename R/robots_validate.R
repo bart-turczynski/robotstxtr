@@ -406,7 +406,9 @@ validation_unsupported <- c(
 #'     hex digits: Google
 #'     and Bing upper-case a name led by an escape, so \code{\%date\%} matches
 #'     \code{\%DAte\%} there, and nothing on Yandex, which upper-cases the
-#'     URL's escapes but not the pattern's. A name of only
+#'     URL's escapes but not the pattern's. A name led by an upper-case
+#'     escape of an unreserved character (\code{[\%41bc\%]}) matches nothing
+#'     on Yandex either, which decodes that escape in the URL. A name of only
 #'     two hex digits, as in \code{\%A9\%}, is an escape and no placeholder. A
 #'     \code{\%}, or \code{\%} and one hex digit, at the pattern's end or
 #'     before a \code{*} matches any escape it begins on Google and Bing,
@@ -1344,10 +1346,13 @@ validation_unsupported <- c(
 #' the path, silences the row. A row is reported only where every crawler
 #' the group names agrees, on the whole-value merge and on Google's merge.
 #' The paths are built from the canonical value, so a non-ASCII byte shows
-#' as its upper-case `%XX` escape, the form Google's matcher compares; the
-#' package's Bing and Yandex matchers compare such a byte as written. Bing
-#' upper-cases a lower-case escape as Google does, while the package's
-#' Yandex matcher compares it as written, and also lets an Allow `/x` win
+#' as its upper-case `%XX` escape, the form Google's matcher compares. The
+#' package's Bing matcher compares a non-ASCII byte as written, and makes a
+#' rule holding a listed Latin-1, C1 or combining character inert; it
+#' upper-cases a lower-case escape as Google does. The package's Yandex
+#' matcher writes the URL's bytes over 0x7F as upper-case `%XX` escapes and
+#' upper-cases the URL's escapes, so a rule holding a raw non-ASCII byte or a
+#' lower-case escape matches no URL there; it also lets an Allow `/x` win
 #' over a Disallow `/x$` for `/x`. A rule that gets `rule_cut_by_nul` takes
 #' part with its value cut at the NUL, as Google's parser reads it. A body
 #' cut at `max_bytes` is not checked: a later Disallow could block the
@@ -12516,8 +12521,12 @@ rule_written_placeholder <- function(written) {
 # it. A name led by two hex digits with a lower-case one, as in `%date%`,
 # starts an escape the Google and Bing matchers upper-case (`%DAte%`); the
 # package's Yandex matcher compares it as written but upper-cases the URL's
-# escapes, so there it matches no URL (Y7). Otherwise all three compare
-# the placeholder as written. A bracket placeholder, `[%date%]`, is read the
+# escapes, so there it matches no URL (Y7). A name led by an upper-case
+# escape of an unreserved character, as in `[%41bc%]`, is compared as
+# written by the Google and Bing matchers, while the package's Yandex matcher
+# decodes that escape in the URL, so there it matches no URL (Y4). Otherwise
+# all three compare the placeholder as written. A bracket placeholder,
+# `[%date%]`, is read the
 # same way on its inner `%...%`, and its upper-case form keeps the brackets
 # (ROBO-areyzfoy).
 rule_placeholder_sentences <- function(name) {
@@ -12540,6 +12549,17 @@ rule_placeholder_sentences <- function(name) {
       "escape, so they match '", upper, "' and not the placeholder as ",
       "written; the package's Yandex matcher compares it as written but ",
       "upper-cases the escapes in the URL, so there it matches no URL."
+    ))
+  }
+  unreserved <- utf8ToInt(paste0("ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+                                 "abcdefghijklmnopqrstuvwxyz0123456789-._~"))
+  if (grepl("^%[0-9A-F]{2}", inner) &&
+        strtoi(substr(esc, 2L, 3L), 16L) %in% unreserved) {
+    return(paste0(
+      lead, " The package's Google and Bing matchers compare it as written, ",
+      "so the rule matches only a URL that carries the raw placeholder; the ",
+      "package's Yandex matcher decodes the URL's '", esc, "', an escape of ",
+      "an unreserved character, so there it matches no URL."
     ))
   }
   paste0(

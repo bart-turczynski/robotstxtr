@@ -383,6 +383,33 @@ test_that("ROBO-rswdwrnp: the placeholder wording", {
   expect_identical(ip_message(ip_rows("/[%41%]")), ip_a("'%]'"))
 })
 
+test_that("a placeholder led by an unreserved escape misses on Yandex", {
+  # robotstxtyandex 0.3.0 decodes the URL's `%41` to `A` (Y4), so a rule
+  # holding `%41` as written matches no URL there; Google and Bing match the
+  # raw placeholder.
+  expect_identical(ip_message(ip_rows("/[%41bc%]")), paste0(
+    ip_lead_a("'%]'"), ip_ph_named("[%41bc%]"),
+    " The package's Google and Bing matchers compare it as written, so the ",
+    "rule matches only a URL that carries the raw placeholder; the package's ",
+    "Yandex matcher decodes the URL's '%41', an escape of an unreserved ",
+    "character, so there it matches no URL. Write '%25' for a literal '%'."
+  ))
+  body <- "User-agent: *\nDisallow: /[%41bc%]\n"
+  urls <- c("http://e.com/[%41bc%]", "http://e.com/[Abc%]")
+  for (e in list(c("google", "Googlebot"), c("bing", "bingbot"),
+                 c("yandex", "YandexBot"))) {
+    x <- robots_evaluate_text_v1(body, urls, e[[2L]], e[[1L]],
+                                 e[[1L]])$results
+    expect_identical(x$url_decision,
+                     if (e[[1L]] == "yandex") c("allow", "allow") else
+                       c("disallow", "allow"),
+                     label = e[[1L]])
+  }
+  # An escape of a byte over 0x7F is not decoded: all three compare it as
+  # written.
+  expect_identical(ip_message(ip_rows("/x?d=%DAte%")), ip_ph("'%'", "%DAte%"))
+})
+
 test_that("ROBO-areyzfoy: a bracket placeholder's non-ASCII bytes are hex", {
   # A latin1 byte, then a UTF-8 e-acute, in `[% caf %]`. The message quotes the
   # placeholder as written, but with each such byte written as its hex code, so
