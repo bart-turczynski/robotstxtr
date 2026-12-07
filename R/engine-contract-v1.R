@@ -1115,10 +1115,11 @@ agent_preset_behaviors_v1 <- function() {
     ),
     row(
       "chatgpt", "uppercase_escapes", TRUE, "inferred", openai,
-      "2026-11-26",
+      "2026-11-26 and 2026-12-07",
       paste(
-        "inferred from one verdict (r103-esc1-lo, the one raw miss of",
-        "37/38); the request was not seen"
+        "uppercase in the request observed 2026-12-07 (AGEN-bazlvbok, one",
+        "host); before matching, inferred from one verdict (r103-esc1-lo,",
+        "the one raw miss of 37/38)"
       )
     ),
     row(
@@ -3933,8 +3934,9 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `User-agent: ChatGPT-User` group or `*`, so a file with no
 #' `OAI-SearchBot` group allows it, with `group_token` `NA`, and every
 #' ChatGPT-User row says so in `group_note`; it puts the
-#' hex digits of every `%HH` escape in the URL in upper case, which is
-#' inferred from one verdict rather than seen; and it keeps a `/` in the
+#' hex digits of every `%HH` escape in the URL in upper case, which was
+#' seen in the request but, before matching, is inferred from one verdict;
+#' and it keeps a `/` in the
 #' query, which one case saw sent raw. `"claude"` is Claude-User
 #' behind the Claude API `web_fetch` tool (`web_fetch_20260309`), not the
 #' ClaudeBot crawler: it selects its own group, else `*`, and, as edge logs

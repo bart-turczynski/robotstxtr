@@ -765,7 +765,9 @@ The tiers follow the owner's rule
 on ROBO-kgqlcpjn that each behavior is labeled with the evidence it rests on:
 `observed` (the request bytes in edge logs, or the agent's verdicts across a
 probe matrix), `inferred` (deduced from verdicts; ChatGPT-User's uppercasing
-rests on one verdict, `r103-esc1-lo`, the one raw miss of 37/38) and
+before matching rests on one verdict, `r103-esc1-lo`, the one raw miss of
+37/38, although the request was seen upper case on 2026-12-07,
+AGEN-bazlvbok, ROBO-tfvxuyke) and
 `unmeasured` (never modeled). A `source` is a path in agent-view-research
 (`converters/openai.md`, `access-and-blocklists/claude-blocklist.md`,
 `access-and-blocklists/robots-parser-ports.md`), the agent-view probe that

@@ -268,7 +268,17 @@ this run, so the change is sequenced after it, or handed to it.
 - **Claude-User and ChatGPT-User's matcher** reproduced Google's robots.cc
   fingerprints (74/74 and 68/68 on the normalized URL, 2026-11-26;
   `claude / matcher`, `chatgpt / matcher`). The existing Google-parser rows
-  hold for them. What differs: Claude-User's URL steps (R8) and its
+  hold for them, with one exception recorded for one day: on 2026-12-07
+  (API only; claude.ai agreed but is not independent; AGEN-jigjrqep)
+  Claude-User behaved as if invalid UTF-8 in the file became U+FFFD before
+  matching, unlike Google's C++, while ChatGPT-User's results fit the
+  original bytes. The `claude` reader still matches the original bytes;
+  ROBO-gjhhpmaf decides after the second day. The same day neither fetcher
+  forgave a typographic or invisible character in a block, as Google's
+  parser predicts (AGEN-vrzmzusa), and the case of `%7B` did not matter to
+  either in the rule or the URL (AGEN-bazlvbok); both readings are
+  inconclusive for OpenAI's API on the strict reading. What differs:
+  Claude-User's URL steps (R8) and its
   500,000-byte host refusal (R7), and ChatGPT-User's group binding (R1, R2).
   Claude-User binds like Google, its own group else `*`
   (`claude / group_selection`). On 2026-12-07 a group naming only

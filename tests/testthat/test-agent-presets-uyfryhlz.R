@@ -592,6 +592,13 @@ test_that("every preset behavior carries a tier and a source", {
     }
   }
   expect_identical(tier("chatgpt", "uppercase_escapes"), "inferred")
+  # The request was seen upper case on 2026-12-07; the case before matching
+  # still rests on one verdict, so the tier stays (ROBO-tfvxuyke).
+  escapes <- pick("chatgpt", "uppercase_escapes")
+  expect_identical(escapes$measured, "2026-11-26 and 2026-12-07")
+  expect_match(escapes$note, "uppercase in the request observed 2026-12-07",
+               fixed = TRUE)
+  expect_false(grepl("not seen", escapes$note, fixed = TRUE))
   expect_identical(tier("claude", "uppercase_escapes"), "observed")
   expect_identical(tier("claude", "strip_trailing_slash"), "observed")
   expect_identical(tier("claude", "encode_query_slash"), "observed")

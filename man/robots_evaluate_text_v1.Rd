@@ -404,8 +404,9 @@ naming \code{OAI-SearchBot} (\code{group_token} \code{"OAI-SearchBot"}), never a
 \code{User-agent: ChatGPT-User} group or \code{*}, so a file with no
 \code{OAI-SearchBot} group allows it, with \code{group_token} \code{NA}, and every
 ChatGPT-User row says so in \code{group_note}; it puts the
-hex digits of every \verb{\%HH} escape in the URL in upper case, which is
-inferred from one verdict rather than seen; and it keeps a \code{/} in the
+hex digits of every \verb{\%HH} escape in the URL in upper case, which was
+seen in the request but, before matching, is inferred from one verdict;
+and it keeps a \code{/} in the
 query, which one case saw sent raw. \code{"claude"} is Claude-User
 behind the Claude API \code{web_fetch} tool (\code{web_fetch_20260309}), not the
 ClaudeBot crawler: it selects its own group, else \code{*}, and, as edge logs
