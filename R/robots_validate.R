@@ -558,6 +558,9 @@ validation_unsupported <- c(
 #'     else \code{User-agent: *}. Claude-User checks a URL's query with each
 #'     \code{/} written as \code{\%2F} (observed 2026-11-26), so the rule
 #'     does not stop it; ChatGPT-User keeps \code{/} (observed, one case).
+#'     When another of those Disallows already matches every URL the rule is
+#'     written for (\code{Disallow: /a} beside \code{/a?b=/c}), the message
+#'     names its line.
 #'     A \code{/} only before the \code{?}, a \code{*} that could span the
 #'     URL's \code{?} (\code{/a*/c}), a value not led by \code{/} or
 #'     \code{*}, an empty Disallow, an Allow and a Disallow an identical
@@ -4924,6 +4927,9 @@ ai_reader_group_diagnostics <- function(groups, read = NULL) {
 #   Claude-User line past them leaves Claude-User to `*`.
 # One warning per file, on the first such Disallow, with a count of the
 # other lines, so a file of many is not flooded. Linear in the lines.
+# - When another of those groups' Disallows already matches every URL the
+#   first line is written for, the message names its line (ROBO-gsidvwio):
+#   query_slash_cover().
 query_slash_diagnostics <- function(groups, read = NULL, rule_read = NULL,
                                     skip = integer()) {
   agents <- groups$agents
@@ -4951,6 +4957,12 @@ query_slash_diagnostics <- function(groups, read = NULL, rule_read = NULL,
     return(ai_training_rows())
   }
   others <- length(hit) - 1L
+  cover <- query_slash_cover(
+    value[[hit[[1L]]]],
+    which(rules$type == "disallow" & !rules$empty & rule_read &
+            rules$group %in% applies & !rules$line %in% skip),
+    rules
+  )
   ai_training_rows(
     rules$line[[hit[[1L]]]], "warning", "query_slash_encoded", "disallow",
     paste0(
@@ -4963,6 +4975,11 @@ query_slash_diagnostics <- function(groups, read = NULL, rule_read = NULL,
       " checks a URL's query with each '/' written as '%2F' (observed ",
       "2026-11-26), so this Disallow, whose query holds '/', does not stop ",
       "Claude-User. ChatGPT-User keeps '/' in the query (observed, one case).",
+      if (!is.na(cover)) {
+        sprintf(paste0(" The Disallow on line %d already matches every URL ",
+                       "this rule is written for, so Claude-User stays out ",
+                       "of them unless an Allow lets it in."), cover)
+      },
       if (others == 1L) {
         " It reads 1 other Disallow line of this file the same way."
       } else if (others > 1L) {
@@ -4971,6 +4988,34 @@ query_slash_diagnostics <- function(groups, read = NULL, rule_read = NULL,
       }
     )
   )
+}
+
+# The line of the first Disallow among `rows` (rows of `rules`) that
+# already matches every URL the Disallow `value` is written for, or NA
+# (ROBO-gsidvwio). Those URLs all begin with `value` up to its first `?` or
+# `*`, and Claude-User's `%2F` changes only the query after it, so a
+# Disallow matching a prefix of that stem on Google's reading (`*` as any
+# run of bytes) matches them all, rewritten or not. A Disallow ending in
+# `$`, or not led by `/` or `*`, is left out. One pass over `rows`.
+query_slash_cover <- function(value, rows, rules) {
+  stem <- sub("[?*].*$", "", value, useBytes = TRUE)
+  cand <- rules$value[rows]
+  ok <- (startsWith(cand, "/") | startsWith(cand, "*")) &
+    !endsWith(cand, "$")
+  star <- grepl("*", cand, fixed = TRUE)
+  match <- ok & !star & startsWith(stem, cand)
+  for (i in which(ok & star)) {
+    parts <- strsplit(cand[[i]], "*", fixed = TRUE)[[1L]]
+    parts <- gsub("([][{}()+?.\\\\^$|])", "\\\\\\1", parts,
+                  useBytes = TRUE)
+    match[[i]] <- grepl(paste0("^", paste(parts, collapse = ".*")), stem,
+                        perl = TRUE, useBytes = TRUE)
+  }
+  first <- which(match)
+  if (length(first) == 0L) {
+    return(NA_integer_)
+  }
+  rules$line[[rows[[first[[1L]]]]]]
 }
 
 # One key per grouped Allow or Disallow of a parsed document (ROBO-ctdkqawi):

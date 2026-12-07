@@ -168,3 +168,48 @@ test_that("many matching lines give one row, linear in the rules", {
     "query_slash_diagnostics", floor = 0.005
   )
 })
+
+test_that("a Disallow already matching the URLs is named (ROBO-gsidvwio)", {
+  clause <- function(line) {
+    sprintf(paste0(" The Disallow on line %d already matches every URL ",
+                   "this rule is written for, so Claude-User stays out of ",
+                   "them unless an Allow lets it in."), line)
+  }
+  # A plain prefix, before or after the rule.
+  r <- qs_rows("User-agent: *\nDisallow: /search\nDisallow: /search?q=/x\n")
+  expect_identical(r$line, 3L)
+  expect_identical(r$message, paste0(qs_star, clause(2L)))
+  r <- qs_rows("User-agent: *\nDisallow: /search?q=/x\nDisallow: /sea*\n")
+  expect_identical(r$message, paste0(qs_star, clause(3L)))
+  # `Disallow: /` covers a rule led by `*`.
+  expect_identical(
+    qs_rows("User-agent: *\nDisallow: /*?q=/x\nDisallow: /\n")$message,
+    paste0(qs_star, clause(3L))
+  )
+  # Before the count sentence, and for the first line only.
+  r <- qs_rows(paste0("User-agent: *\nDisallow: /s?q=/x\n",
+                      "Disallow: /t?q=/y\nDisallow: /s\n"))
+  expect_identical(
+    r$message,
+    paste0(qs_star, clause(4L),
+           " It reads 1 other Disallow line of this file the same way.")
+  )
+  # The negative controls: a `$` rule, a longer rule, another pattern, `.`
+  # matched as itself, a rule Claude-User does not read.
+  for (other in c("/search$", "/searchx", "/*.php")) {
+    r <- qs_rows(paste0("User-agent: *\nDisallow: /search?q=/x\n",
+                        "Disallow: ", other, "\n"))
+    expect_identical(r$message, qs_star, label = other)
+  }
+  expect_identical(
+    qs_rows("User-agent: *\nDisallow: /axb?q=/x\nDisallow: /a.b*\n")$message,
+    qs_star
+  )
+  body <- paste0("User-agent: Foo\nDisallow: /search\n\n",
+                 "User-agent: *\nDisallow: /search?q=/x\n")
+  expect_identical(qs_rows(body)$message, qs_star)
+  # An Allow-tied Disallow restricts nothing, so it covers nothing.
+  body <- paste0("User-agent: *\nAllow: /search\nDisallow: /search\n",
+                 "Disallow: /search?q=/x\n")
+  expect_identical(qs_rows(body)$message, qs_star)
+})

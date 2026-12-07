@@ -1,5 +1,6 @@
 # robotstxtr (development version)
 
+* Validator: `query_slash_encoded` names a `Disallow` that already matches the same URLs (ROBO-gsidvwio).
 * Validator: new `query_slash_encoded` warning on a `Disallow` whose query holds `/`, which Claude-User checks as `%2F` (ROBO-zhoqyxnx).
 * Validator: new `named_group_not_obeyed`, `wildcard_group_not_obeyed` and `agent_family_partial` for AI crawler groups; `user_agent_cut` warns on `ClaudeBot/1.0`, `rule_slash_split` on a Claude-User trailing `/` (ROBO-frmysrfv).
 * New `robots_compare_documents()` compares robots.txt files, local or fetched under a budget, by bytes, rules and per-reader decisions; Bing and Yandex rules read `not_available`, and they decide only their profile tokens (ROBO-wkxsizby).
