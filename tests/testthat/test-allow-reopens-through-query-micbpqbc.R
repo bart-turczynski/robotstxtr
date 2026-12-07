@@ -20,9 +20,11 @@ ar_code <- "allow_reopens_through_query"
 # rule_query_crawl_not_index, added later by ROBO-jnnnkyat, and
 # rule_star_led_pattern, the note on a `*`-led rule added by ROBO-ktmnbirm).
 # A bare `Disallow: /my/` also gets rule_slash_split: it blocks `/my/` and
-# leaves `/my` allowed.
+# leaves `/my` allowed. A `User-agent: *` group gets
+# wildcard_group_not_obeyed (ROBO-frmysrfv).
 ar_split <- "rule_slash_split"
 ar_star <- "rule_star_led_pattern"
+ar_wild <- "wildcard_group_not_obeyed"
 ar_fixtures <- list(
   positive = list(
     body = "User-agent: %s\nDisallow: /my/\nAllow: */sitemap_output/\n",
@@ -30,7 +32,7 @@ ar_fixtures <- list(
   ),
   global = list(
     body = "User-agent: *\nDisallow: /my/\nAllow: */sitemap_output/\n",
-    today = c(ar_star, ar_split)
+    today = c(ar_wild, ar_star, ar_split)
   ),
   slash_led = list(
     body = "User-agent: %s\nDisallow: /my/\nAllow: /*/sitemap_output/\n",
@@ -100,7 +102,7 @@ ar_fixtures <- list(
   star_group = list(
     body = paste0("User-agent: *\nDisallow: /my/\n\n",
                   "User-agent: %s\nAllow: */sitemap_output/\n"),
-    today = c("wildcard_disallows_not_inherited", ar_star, ar_split)
+    today = c("wildcard_disallows_not_inherited", ar_wild, ar_star, ar_split)
   ),
   prefixed = list(body = "User-agent: %s\nDisallow: /my/\nAllow: /my/*x\n",
                   today = ar_split),
@@ -152,7 +154,8 @@ ar_fixtures <- list(
   adsbot = list(
     body = paste0("User-agent: *\nDisallow: /my/\nAllow: */s/\n\n",
                   "User-agent: AdsBot-Google\nDisallow: /my/\n"),
-    today = c("wildcard_rules_not_inherited", ar_star, ar_split, ar_split)
+    today = c("wildcard_rules_not_inherited", ar_wild, ar_star, ar_split,
+              ar_split)
   ),
   repeated = list(
     body = paste0("User-agent: %s\nDisallow: /my/\nAllow: */a/\n\n",
@@ -645,9 +648,9 @@ test_that("ROBO-micbpqbc: a cut body is skipped, a NUL body is Google's", {
   allow <- c(charToRaw("User-agent: *\nDisallow: /my/\nAllow: */s/"),
              as.raw(0), charToRaw("zz\n"))
   d <- ar_diag(allow)
-  expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", ar_star, ar_split,
-                             ar_code))
-  expect_identical(d$message[[5L]],
+  expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", ar_wild, ar_star,
+                             ar_split, ar_code))
+  expect_identical(d$message[[6L]],
                    paste0(ar_one(3L, "*/s/", "/my/", "/s/", 2L), ar_nul))
   disallow <- c(charToRaw("User-agent: *\nDisallow: /my/"), as.raw(0),
                 charToRaw("zz\nAllow: */s/\n"))
@@ -1287,7 +1290,7 @@ test_that("ROBO-micbpqbc: robots_validate_url() gives the same rows", {
   })
   x <- robots_validate_url("https://e.example/page")
   d <- x$diagnostics
-  expect_identical(d$code, c(ar_star, ar_split, ar_code))
+  expect_identical(d$code, c(ar_wild, ar_star, ar_split, ar_code))
   expect_identical(d$message, ar_diag(ar_body("global"))$message)
   # The row is a warning (ROBO-vuippbam).
   expect_identical(x$documents$validation_status, "warning")

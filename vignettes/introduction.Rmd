@@ -235,7 +235,18 @@ indexed, and a page-level noindex is read only on a page the crawler may
 fetch. An info, `rule_slash_pair`, notes a literal pattern
 written both as `/notes` and `/notes/` for the same crawlers, and an info,
 `rule_slash_split`, notes a crawler that gets one decision for `/gallery` and
-another for `/gallery/`, which a server redirect between them makes matter. An
+another for `/gallery/`, which a server redirect between them makes matter;
+once per file it adds that Claude-User strips the trailing `/` before
+matching, a warning when a group names Claude-User. A
+warning, `named_group_not_obeyed`, flags a `ChatGPT-User` group that names no
+`OAI-SearchBot`, since ChatGPT's page fetches follow only a group naming
+`OAI-SearchBot`; `wildcard_group_not_obeyed` says the same of a restricting
+`User-agent: *` group in a file with no such group (a warning for
+`Disallow: /`, else info). An info, `agent_family_partial`, notes a file that
+names some of a vendor's AI tokens, such as `GPTBot`, and not the others, with
+what each one left out was observed to do. A versioned `ClaudeBot/1.0` makes
+`user_agent_cut` a warning where ClaudeBot, which compares the whole value,
+gets more access from the group it falls back to. An
 info, `rule_end_anchor_query`, notes a Disallow such as `/x/edit$` that blocks
 `/x/edit` but not `/x/edit?x=1`, since the final `$` ends the match at the end
 of the path and query together. A warning, `allow_reopens_through_query`, says

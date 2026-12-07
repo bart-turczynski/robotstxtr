@@ -27,6 +27,14 @@ tw_message <- function(escape, twin) {
   ), twin, escape, twin, escape)
 }
 
+# A `User-agent: *` group with a Disallow draws its own info row on line 1
+# (ROBO-frmysrfv).
+tw_wild <- "wildcard_group_not_obeyed@1"
+tw_wild_message <- paste0(
+  "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+  "they follow only a group naming `OAI-SearchBot`, and this file has none."
+)
+
 test_that("the matchers read the twin; on Yandex `%2b` matches nothing", {
   urls <- c("https://example.com/c/a%2Bb", "https://example.com/c/a%2bb",
             "https://example.com/c/a+b")
@@ -54,11 +62,12 @@ test_that("the matchers read the twin; on Yandex `%2b` matches nothing", {
 
 test_that("a lower-case twin after the upper-case rule is one info row", {
   x <- tw_text("User-agent: *", "Disallow: /c/*%2B*", "Disallow: /c/*%2b*")
-  expect_identical(tw_codes(x), "rule_lowercase_escape_twin@3")
+  # One twin row; the `*` group's own info row follows (ROBO-frmysrfv).
+  expect_identical(tw_codes(x), c("rule_lowercase_escape_twin@3", tw_wild))
   d <- x$diagnostics
-  expect_identical(d$severity, "info")
-  expect_identical(d$directive, "disallow")
-  expect_identical(d$message, tw_message("%2b", 2L))
+  expect_identical(d$severity, c("info", "info"))
+  expect_identical(d$directive, c("disallow", "user-agent"))
+  expect_identical(d$message, c(tw_message("%2b", 2L), tw_wild_message))
   expect_identical(x$documents$validation_status, "valid")
 })
 
@@ -73,7 +82,7 @@ test_that("a mixed %3d/%3f line names both escapes", {
   x <- tw_text("User-agent: *", "Disallow: /*?*ls%3D*%3Fls%3D*",
                "Disallow: /*?*ls%3d*%3fls%3d*")
   # The `?` also draws the crawl-not-index note (ROBO-jnnnkyat).
-  expect_identical(tw_codes(x), c("rule_lowercase_escape_twin@3",
+  expect_identical(tw_codes(x), c("rule_lowercase_escape_twin@3", tw_wild,
                                   "rule_query_crawl_not_index@2"))
   expect_identical(x$diagnostics$message[[1L]], paste0(
     "Line 2 has this rule with the escapes in upper case. Google and Bing ",
@@ -90,14 +99,14 @@ test_that("a twin only partly upper-case is no twin", {
   x <- tw_text("User-agent: *", "Disallow: /*%3D*%3f", "Disallow: /*%3d*%3F")
   expect_identical(
     tw_codes(x),
-    c("rule_lowercase_escape@2", "rule_lowercase_escape@3",
+    c("rule_lowercase_escape@2", "rule_lowercase_escape@3", tw_wild,
       "duplicate_rule@3")
   )
 })
 
 test_that("a lone lower-case rule keeps the warning", {
   x <- tw_text("User-agent: *", "Disallow: /c/*%2b*")
-  expect_identical(tw_codes(x), "rule_lowercase_escape@2")
+  expect_identical(tw_codes(x), c("rule_lowercase_escape@2", tw_wild))
   expect_identical(x$documents$validation_status, "warning")
 })
 
@@ -116,7 +125,7 @@ test_that("a different type or value is no twin", {
   x <- tw_text("User-agent: *", "Allow: /c/*%2B*", "Disallow: /c/*%2b*")
   expect_true("rule_lowercase_escape@3" %in% tw_codes(x))
   x <- tw_text("User-agent: *", "Disallow: /c/*%2B", "Disallow: /c/*%2b*")
-  expect_identical(tw_codes(x), "rule_lowercase_escape@3")
+  expect_identical(tw_codes(x), c("rule_lowercase_escape@3", tw_wild))
 })
 
 test_that("duplicate_rule keeps its other rows", {
@@ -125,13 +134,14 @@ test_that("duplicate_rule keeps its other rows", {
   x <- tw_text("User-agent: *", "Disallow: /c/*%2B*", "Disallow: /c/*%2B*",
                "Disallow: /c/*%2b*")
   expect_identical(tw_codes(x),
-                   c("rule_lowercase_escape_twin@4", "duplicate_rule@3"))
+                   c("rule_lowercase_escape_twin@4", tw_wild,
+                     "duplicate_rule@3"))
   expect_identical(x$diagnostics$message[[1L]], tw_message("%2b", 2L))
   # Two identical lower-case lines are a lower-case rule written twice.
   y <- tw_text("User-agent: *", "Disallow: /c/*%2b*", "Disallow: /c/*%2b*")
   expect_identical(
     tw_codes(y),
-    c("rule_lowercase_escape@2", "rule_lowercase_escape@3",
+    c("rule_lowercase_escape@2", "rule_lowercase_escape@3", tw_wild,
       "duplicate_rule@3")
   )
 })
@@ -162,7 +172,7 @@ test_that("the Shopify shape draws no lower-case warning", {
   # (ROBO-aswiwvuu).
   expect_identical(
     tw_codes(x),
-    c(paste0("rule_lowercase_escape_twin@", c(6L, 9L, 13L, 16L)),
+    c(paste0("rule_lowercase_escape_twin@", c(6L, 9L, 13L, 16L)), tw_wild,
       "rule_query_crawl_not_index@10", "rule_query_parameter_valueless@1")
   )
   expect_identical(x$documents$validation_status, "valid")
@@ -184,8 +194,11 @@ test_that("a twin is neither a duplicate nor the rule a duplicate repeats", {
   y <- tw_text("User-agent: *", "Disallow: /%2b", "Disallow: /%2B",
                "Disallow: /%2B")
   expect_identical(tw_codes(y),
-                   c("rule_lowercase_escape_twin@2", "duplicate_rule@4"))
-  expect_identical(y$diagnostics$message[[2L]],
+                   c("rule_lowercase_escape_twin@2", tw_wild,
+                     "duplicate_rule@4"))
+  # The `*` group's row comes second, so the duplicate is the third row.
+  expect_identical(y$diagnostics$message[[2L]], tw_wild_message)
+  expect_identical(y$diagnostics$message[[3L]],
                    "Rule has no effect: line 3 already has the same Disallow.")
 })
 

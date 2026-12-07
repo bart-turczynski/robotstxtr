@@ -125,10 +125,14 @@ test_that("ROBO-zaiepmdx: the scan reads either case and each shape", {
   }
 })
 
+# The `*` group's own info row, last (ROBO-frmysrfv).
+ez_wild <- "wildcard_group_not_obeyed"
+
 test_that("ROBO-zaiepmdx: a literal dot beside an escaped one gets both rows", {
   x <- robots_validate_text("User-agent: *\nDisallow: /a/./%2E/b\n")
   expect_identical(
-    x$diagnostics$code, c("rule_escaped_unreserved", "rule_dot_segment")
+    x$diagnostics$code,
+    c("rule_escaped_unreserved", "rule_dot_segment", ez_wild)
   )
   expect_identical(
     x$diagnostics$message[1L], paste(ez_single("%2E", "."), ez_sentence)
@@ -147,13 +151,13 @@ ez_cut <- function(fill) {
 test_that("ROBO-zaiepmdx: the line buffer bounds the check", {
   bounded <- ez_cut(16647L)
   expect_identical(bounded$diagnostics$code,
-                   c("line_too_long", "rule_escaped_unreserved"))
+                   c("line_too_long", "rule_escaped_unreserved", ez_wild))
   expect_identical(
     bounded$diagnostics$message[2L], paste(ez_single("%2E", "."), ez_sentence)
   )
   unbounded <- ez_cut(16648L)
   expect_identical(unbounded$diagnostics$code,
-                   c("line_too_long", "rule_escaped_unreserved"))
+                   c("line_too_long", "rule_escaped_unreserved", ez_wild))
   expect_identical(
     unbounded$diagnostics$message[2L], ez_single("%2E", ".")
   )
@@ -183,7 +187,7 @@ test_that("ROBO-zaiepmdx: a NUL cuts the value before the check", {
   ))
   expect_identical(
     after$diagnostics$code,
-    c("nul_byte", "rule_cut_by_nul", "rule_escaped_unreserved")
+    c("nul_byte", "rule_cut_by_nul", "rule_escaped_unreserved", ez_wild)
   )
   expect_identical(
     after$diagnostics$message[3L], ez_single("%2E", ".")
@@ -194,7 +198,7 @@ test_that("ROBO-zaiepmdx: a NUL cuts the value before the check", {
   ))
   expect_identical(
     inside$diagnostics$code,
-    c("nul_byte", "rule_cut_by_nul", "rule_escaped_unreserved")
+    c("nul_byte", "rule_cut_by_nul", "rule_escaped_unreserved", ez_wild)
   )
   expect_identical(
     inside$diagnostics$message[3L], paste(ez_single("%2E", "."), ez_sentence)
@@ -207,7 +211,7 @@ test_that("ROBO-zaiepmdx: a raw byte the parser escapes leaves the check", {
   ))
   x <- robots_validate_text(before)
   expect_identical(x$diagnostics$code,
-                   c("invalid_utf8", "rule_escaped_unreserved"))
+                   c("invalid_utf8", "rule_escaped_unreserved", ez_wild))
   expect_identical(
     x$diagnostics$message[2L], paste(ez_single("%2E", "."), ez_sentence)
   )
@@ -216,6 +220,6 @@ test_that("ROBO-zaiepmdx: a raw byte the parser escapes leaves the check", {
   ))
   y <- robots_validate_text(inside)
   expect_identical(y$diagnostics$code,
-                   c("invalid_utf8", "rule_escaped_unreserved"))
+                   c("invalid_utf8", "rule_escaped_unreserved", ez_wild))
   expect_identical(y$diagnostics$message[2L], ez_single("%2E", "."))
 })

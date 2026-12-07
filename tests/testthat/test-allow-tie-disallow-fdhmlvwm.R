@@ -23,6 +23,14 @@ at_message <- function(allow_line, root = FALSE) {
   message
 }
 
+# A `*` group with a non-empty Disallow draws wildcard_group_not_obeyed on
+# its User-agent line: a warning with `Disallow: /`, else info
+# (ROBO-frmysrfv).
+at_wild_message <- paste0(
+  "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+  "they follow only a group naming `OAI-SearchBot`, and this file has none."
+)
+
 test_that("a block-all file with Allow: / warns on the Disallow", {
   x <- robots_validate_text(at_block_all)
   expect_identical(x$documents$validation_status, "warning")
@@ -50,9 +58,11 @@ test_that("a deeper identical pair warns without the / sentence", {
   x <- robots_validate_text(at_lines(
     "User-agent: *", "Allow: /x/", "Disallow: /private", "Disallow: /x/"
   ))
-  expect_identical(x$diagnostics$code, "disallow_tied_by_allow")
-  expect_identical(x$diagnostics$line, 4L)
-  expect_identical(x$diagnostics$message, at_message(2L))
+  expect_identical(x$diagnostics$code,
+                   c("wildcard_group_not_obeyed", "disallow_tied_by_allow"))
+  expect_identical(x$diagnostics$line, c(1L, 4L))
+  expect_identical(x$diagnostics$message,
+                   c(at_wild_message, at_message(2L)))
 })
 
 test_that("an Allow under a different agent cancels nothing", {
@@ -179,7 +189,8 @@ test_that("empty values and rules outside any group are skipped", {
     "Allow: /", "Disallow: /", "User-agent: *", "Disallow: /x"
   ))
   expect_identical(
-    x$diagnostics$code, rep("rule_without_user_agent", 2L)
+    x$diagnostics$code,
+    c(rep("rule_without_user_agent", 2L), "wildcard_group_not_obeyed")
   )
   x <- robots_validate_text(at_lines("Allow: /", "Disallow: /"))
   expect_identical(
@@ -270,14 +281,17 @@ test_that("a NUL in a User-agent leaves Google's group name", {
     "User-agent: *\nDisallow: /a\n\nUser-agent: botx\nAllow: /b\n"
   )
   # An allow-only group loses the * Disallow: a warning (ROBO-pbwijkdq).
-  expect_identical(plain$diagnostics$code, "wildcard_disallows_not_inherited")
+  expect_identical(
+    plain$diagnostics$code,
+    c("wildcard_disallows_not_inherited", "wildcard_group_not_obeyed")
+  )
   expect_no_match(plain$diagnostics$message, "Google's reading", fixed = TRUE)
   x <- robots_validate_text(at_nul(
     "User-agent: *\nDisallow: /a\n\nUser-agent: bot", "x\nAllow: /b\n"
   ))
   expect_identical(at_codes(x), c(
     "nul_byte@4", "wildcard_disallows_not_inherited@4",
-    "rules_after_nul_removal@NA"
+    "wildcard_group_not_obeyed@1", "rules_after_nul_removal@NA"
   ))
   inherited <- x$diagnostics$message[[2L]]
   expect_match(inherited, "^bot obeys only this group")

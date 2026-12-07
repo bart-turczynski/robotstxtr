@@ -113,7 +113,7 @@ test_that("consistency with the package's backend", {
 
 test_that("the ticket's examples get one row on the line", {
   expect_identical(dv_codes(robots_validate_text(dv_ex1)),
-                   "1 directive_in_value")
+                   c("1 directive_in_value", "1 wildcard_group_not_obeyed"))
   # no_rules stays.
   expect_identical(dv_codes(dv_text("User-agent: * Disallow: /")),
                    c("1 directive_in_value", "NA no_rules"))
@@ -121,12 +121,13 @@ test_that("the ticket's examples get one row on the line", {
   expect_identical(dv_codes(dv_text("User-agent: ExampleBot Disallow: /")),
                    c("1 directive_in_value", "NA no_rules"))
   expect_identical(dv_codes(robots_validate_text(dv_a)),
-                   "4 directive_in_value")
+                   c("4 directive_in_value", "1 wildcard_group_not_obeyed"))
   expect_identical(dv_codes(robots_validate_text(dv_b)),
                    c("1 directive_in_value", "NA no_rules"))
   # rule_inner_whitespace stays.
   expect_identical(dv_codes(robots_validate_text(dv_c)),
-                   c("2 rule_inner_whitespace", "2 directive_in_value"))
+                   c("2 rule_inner_whitespace", "2 directive_in_value",
+                     "1 wildcard_group_not_obeyed"))
   row <- dv_rows(robots_validate_text(dv_ex1))
   expect_identical(row$severity, "warning")
   expect_identical(row$directive, "user-agent")
@@ -291,9 +292,14 @@ test_that("a pointer to the line's cut names directive_in_value", {
 })
 
 test_that("rows naming agents leave a hidden User-agent line out", {
-  # A group whose only agent line hides a key draws no wildcard row.
-  expect_false(any(grepl("^wildcard|^allow_reopens_wildcard",
-                         robots_validate_text(dv_a)$diagnostics$code)))
+  # A group whose only agent line hides a key draws no wildcard row; the
+  # one wildcard-named row is wildcard_group_not_obeyed on the `*` group
+  # (ROBO-frmysrfv).
+  d <- robots_validate_text(dv_a)$diagnostics
+  expect_identical(
+    paste(d$line, d$code)[grepl("^wildcard|^allow_reopens_wildcard", d$code)],
+    "1 wildcard_group_not_obeyed"
+  )
   # In a mixed group the glued name is dropped.
   x <- dv_text("User-agent: *", "Disallow: /", "", "User-agent: GoodBot",
                "User-agent: ExampleBotAllow: /", "Disallow: /tmp")
@@ -304,11 +310,13 @@ test_that("rows naming agents leave a hidden User-agent line out", {
   # A repeated `*` group: the hidden line is owned.
   x <- dv_text("User-agent: *", "Disallow: /a",
                "User-agent: * Disallow: /b", "Disallow: /c")
-  expect_identical(dv_codes(x), "3 directive_in_value")
+  expect_identical(dv_codes(x),
+                   c("3 directive_in_value", "1 wildcard_group_not_obeyed"))
   # The same with a plain `*` line draws the repeat.
   x <- dv_text("User-agent: *", "Disallow: /a", "User-agent: *",
                "Disallow: /c")
-  expect_identical(dv_codes(x), "3 user_agent_repeated_group")
+  expect_identical(dv_codes(x), c("3 user_agent_repeated_group",
+                                  "1 wildcard_group_not_obeyed"))
   # A duplicate in one group.
   x <- dv_text("User-agent: Foo", "User-agent: Foo Allow: /", "Disallow: /")
   expect_identical(dv_codes(x), "2 directive_in_value")
@@ -608,7 +616,8 @@ test_that("Google's reading of the other fallback variants", {
 test_that("a hidden line is not the name it looks like in the group checks", {
   # Not a duplicate: no advice to delete the only clean `*` line.
   x <- dv_text("User-agent: * Disallow: /a", "User-agent: *", "Disallow: /b")
-  expect_identical(dv_codes(x), "1 directive_in_value")
+  expect_identical(dv_codes(x),
+                   c("1 directive_in_value", "1 wildcard_group_not_obeyed"))
   # A `*` line joined to a `*` group adds no crawler.
   expect_identical(dv_rows(x)$message, paste0(
     dv_lead("Disallow:", 15L, "Disallow: /a"), dv_star,
@@ -742,7 +751,7 @@ test_that("a spaced key keeps the wildcard row of the crawler meant", {
   expect_identical(
     dv_codes(robots_validate_text(sub("Foo Disallow", "FooDisallow", body,
                                       fixed = TRUE))),
-    "4 directive_in_value"
+    c("4 directive_in_value", "1 wildcard_group_not_obeyed")
   )
 })
 
@@ -907,7 +916,8 @@ test_that("a hyphen in the token before a glued key", {
   body <- dv_lines("User-agent: *", "Disallow: /", "",
                    "User-agent: Example-BotAllow: /", "Allow: /a")
   x <- robots_validate_text(body)
-  expect_identical(dv_codes(x), "4 directive_in_value")
+  expect_identical(dv_codes(x),
+                   c("4 directive_in_value", "1 wildcard_group_not_obeyed"))
   expect_match(dv_rows(x)$message, paste0(
     "as `Example-BotAllow`, not as `Example-Bot`, the text before `Allow:`. ",
     "Unless another group names it, a crawler going by `Example-Bot` gets ",

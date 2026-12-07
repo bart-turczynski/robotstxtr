@@ -60,6 +60,14 @@ ua_body <- function(...) {
   enc2utf8(paste0("User-agent: *\n", ..., "\n"))
 }
 
+# A Disallow in the `*` group draws wildcard_group_not_obeyed on line 1,
+# after the value's rows (ROBO-frmysrfv).
+ua_wild <- "wildcard_group_not_obeyed"
+ua_wild_message <- paste0(
+  "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+  "they follow only a group naming `OAI-SearchBot`, and this file has none."
+)
+
 ua_rows <- function(x) {
   x$diagnostics[x$diagnostics$code %in% ua_codes, , drop = FALSE]
 }
@@ -71,13 +79,15 @@ ua_expect_silent <- function(input, label) {
 
 test_that("ROBO-qxcwxtbm: U+200B and U+FFFD give info rows, still valid", {
   x <- robots_validate_text(ua_body("Disallow: /a", ua_chr(0x200b), "b"))
-  expect_identical(x$diagnostics$code, "rule_invisible_character")
-  expect_identical(x$diagnostics$line, 2L)
-  expect_identical(x$diagnostics$severity, "info")
-  expect_identical(x$diagnostics$directive, "disallow")
-  expect_identical(x$diagnostics$raw_text, "Disallow: /a\\xE2\\x80\\x8Bb")
+  expect_identical(x$diagnostics$code, c("rule_invisible_character", ua_wild))
+  expect_identical(x$diagnostics$line, c(2L, 1L))
+  expect_identical(x$diagnostics$severity, c("info", "info"))
+  expect_identical(x$diagnostics$directive, c("disallow", "user-agent"))
+  expect_identical(x$diagnostics$raw_text,
+                   c("Disallow: /a\\xE2\\x80\\x8Bb", "User-agent: *"))
   expect_identical(
-    x$diagnostics$message, ua_invisible_message("U+200B first at byte 3")
+    x$diagnostics$message,
+    c(ua_invisible_message("U+200B first at byte 3"), ua_wild_message)
   )
   expect_identical(x$documents$validation_status, "valid")
   expect_identical(x$documents$warning_count, 0L)
@@ -108,7 +118,9 @@ test_that("ROBO-qxcwxtbm: the API has no flag and the checks always run", {
     c("names", "class", "package_version", "validation_profile")
   )
   expect_identical(attr(x, "validation_profile"), "google-parser-compatible")
-  expect_identical(nrow(x$diagnostics), 0L)
+  # The one row is the `*` group's own (ROBO-frmysrfv).
+  expect_identical(nrow(x$diagnostics), 1L)
+  expect_identical(x$diagnostics$code, ua_wild)
 })
 
 test_that("ROBO-qxcwxtbm: each invisible or formatting family is reported", {
@@ -117,11 +129,12 @@ test_that("ROBO-qxcwxtbm: each invisible or formatting family is reported", {
   for (point in points) {
     label <- sprintf("U+%04X", point)
     x <- robots_validate_text(ua_body("Disallow: /a", ua_chr(point), "b"))
-    expect_identical(x$diagnostics$code, "rule_invisible_character",
-                     label = label)
+    expect_identical(x$diagnostics$code,
+                     c("rule_invisible_character", ua_wild), label = label)
     expect_identical(
       x$diagnostics$message,
-      ua_invisible_message(paste(label, "first at byte 3")),
+      c(ua_invisible_message(paste(label, "first at byte 3")),
+        ua_wild_message),
       label = label
     )
   }
@@ -138,13 +151,13 @@ test_that("ROBO-qxcwxtbm: two mojibake sequences in a value are reported", {
   x <- robots_validate_text(
     ua_body("Disallow: /r", ua_chr(0xc3, 0xa9), "sum", ua_chr(0xc3, 0xa9))
   )
-  expect_identical(x$diagnostics$code, "rule_possible_mojibake")
-  expect_identical(x$diagnostics$severity, "info")
-  expect_identical(x$diagnostics$directive, "disallow")
+  expect_identical(x$diagnostics$code, c("rule_possible_mojibake", ua_wild))
+  expect_identical(x$diagnostics$severity, c("info", "info"))
+  expect_identical(x$diagnostics$directive, c("disallow", "user-agent"))
   expect_identical(
     x$diagnostics$message,
-    ua_mojibake_message(c("U+00C3 U+00A9 at byte 3",
-                          "U+00C3 U+00A9 at byte 10"))
+    c(ua_mojibake_message(c("U+00C3 U+00A9 at byte 3",
+                            "U+00C3 U+00A9 at byte 10")), ua_wild_message)
   )
   # A three-byte original: U+2019 (E2 80 99) read as Latin-1 is U+00E2
   # U+0080 U+0099, whose C1 controls are invisible characters too.
@@ -154,7 +167,7 @@ test_that("ROBO-qxcwxtbm: two mojibake sequences in a value are reported", {
   )
   expect_identical(
     x$diagnostics$code,
-    c("rule_invisible_character", "rule_possible_mojibake")
+    c("rule_invisible_character", "rule_possible_mojibake", ua_wild)
   )
   expect_identical(
     x$diagnostics$message[[1L]],
@@ -226,7 +239,7 @@ test_that("ROBO-qxcwxtbm: invalid UTF-8 keeps invalid_utf8 and no advisory", {
             charToRaw(ua_chr(0x200b, 0xfffd)), charToRaw("\n"))
   ua_expect_silent(body, "invalid")
   x <- robots_validate_text(body)
-  expect_identical(x$diagnostics$code, "invalid_utf8")
+  expect_identical(x$diagnostics$code, c("invalid_utf8", ua_wild))
 })
 
 test_that("ROBO-qxcwxtbm: the advisory rows change no status or error count", {
@@ -240,7 +253,8 @@ test_that("ROBO-qxcwxtbm: the advisory rows change no status or error count", {
   # A leading U+200B or U+FEFF is left to the slash row alone.
   for (point in c(0x200b, 0xfeff)) {
     x <- robots_validate_text(ua_body("Disallow: ", ua_chr(point), "/a"))
-    expect_identical(x$diagnostics$code, "rule_missing_leading_slash",
+    expect_identical(x$diagnostics$code,
+                     c("rule_missing_leading_slash", ua_wild),
                      label = sprintf("U+%04X", point))
   }
 })
@@ -255,7 +269,7 @@ test_that("ROBO-qxcwxtbm: raw and character input give the same rows", {
   expect_identical(
     from_text$diagnostics$code,
     c("rule_replacement_character", "rule_invisible_character",
-      "rule_possible_mojibake")
+      "rule_possible_mojibake", ua_wild)
   )
   expect_identical(from_raw$diagnostics, from_text$diagnostics)
 })
@@ -273,7 +287,7 @@ test_that("ROBO-qxcwxtbm: a fetched body gives the same rows", {
     c(supplied$diagnostics$code, "content_type_not_text_plain")
   )
   expect_identical(
-    on$diagnostics$message[seq_len(2L)], supplied$diagnostics$message
+    on$diagnostics$message[seq_len(3L)], supplied$diagnostics$message
   )
   expect_identical(on$documents$validation_status, "warning")
 })
@@ -286,15 +300,15 @@ test_that("ROBO-qxcwxtbm: a leading U+200B or U+FEFF is the slash row's", {
     lead <- ua_chr(point)
     label <- sprintf("U+%04X", point)
     x <- robots_validate_text(ua_body("Disallow: ", lead, "/a"))
-    expect_identical(x$diagnostics$code, "rule_missing_leading_slash",
-                     label = label)
+    expect_identical(x$diagnostics$code,
+                     c("rule_missing_leading_slash", ua_wild), label = label)
     expect_match(slash(x), paste0("invisible character (", label, ")"),
                  fixed = TRUE)
     # A second one later in the value is still reported.
     x <- robots_validate_text(ua_body("Disallow: ", lead, "/a", lead, "b"))
     expect_identical(
       x$diagnostics$code,
-      c("rule_missing_leading_slash", "rule_invisible_character"),
+      c("rule_missing_leading_slash", "rule_invisible_character", ua_wild),
       label = label
     )
     expect_identical(
@@ -307,7 +321,7 @@ test_that("ROBO-qxcwxtbm: a leading U+200B or U+FEFF is the slash row's", {
   x <- robots_validate_text(ua_body("Disallow: ", ua_chr(0x2066), "/a"))
   expect_identical(
     x$diagnostics$code,
-    c("rule_missing_leading_slash", "rule_invisible_character")
+    c("rule_missing_leading_slash", "rule_invisible_character", ua_wild)
   )
   expect_identical(
     x$diagnostics$message[[2L]],
@@ -323,18 +337,18 @@ test_that("ROBO-qxcwxtbm: one row lists ten code points and counts the rest", {
   value <- paste0(paste0("/", intToUtf8(points, multiple = TRUE),
                          collapse = ""), "/")
   x <- robots_validate_text(ua_body("Disallow: ", value))
-  expect_identical(x$diagnostics$code, "rule_invisible_character")
+  expect_identical(x$diagnostics$code, c("rule_invisible_character", ua_wild))
   # Each "/" is one byte; U+00AD is two bytes, the others three.
   at <- c("U+00AD" = 6L, "U+200B" = 9L, "U+200C" = 13L, "U+200D" = 17L,
           "U+200E" = 21L, "U+200F" = 25L, "U+202A" = 29L, "U+202B" = 33L,
           "U+202C" = 37L, "U+202D" = 41L)
   expect_identical(
     x$diagnostics$message,
-    sub(
+    c(sub(
       "U+202D first at byte 41", "U+202D first at byte 41, and 2 more",
       ua_invisible_message(paste(names(at), "first at byte", at)),
       fixed = TRUE
-    )
+    ), ua_wild_message)
   )
 })
 
@@ -401,7 +415,8 @@ test_that("ROBO-qxcwxtbm: only the rule value must be valid UTF-8", {
             charToRaw("\n"))
   x <- robots_validate_text(body)
   expect_identical(
-    x$diagnostics$code, c("invalid_utf8_comment", "rule_invisible_character")
+    x$diagnostics$code,
+    c("invalid_utf8_comment", "rule_invisible_character", ua_wild)
   )
   expect_identical(
     x$diagnostics$message[[2L]],
@@ -417,10 +432,10 @@ test_that("ROBO-qxcwxtbm: the mojibake heuristic flags some intended text", {
   x <- robots_validate_text(
     ua_body("Disallow: /2", ua_chr(0xd7, 0xbd), "-cup/3", ua_chr(0xd7, 0xbc))
   )
-  expect_identical(x$diagnostics$code, "rule_possible_mojibake")
+  expect_identical(x$diagnostics$code, c("rule_possible_mojibake", ua_wild))
   expect_identical(
     x$diagnostics$message,
-    ua_mojibake_message(c("U+00D7 U+00BD at byte 3",
-                          "U+00D7 U+00BC at byte 13"))
+    c(ua_mojibake_message(c("U+00D7 U+00BD at byte 3",
+                            "U+00D7 U+00BC at byte 13")), ua_wild_message)
   )
 })

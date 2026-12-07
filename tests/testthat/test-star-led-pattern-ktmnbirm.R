@@ -8,6 +8,14 @@ sl_ua <- "User-agent: *\n"
 
 sl_diag <- function(body) robots_validate_text(body)$diagnostics
 
+# A `User-agent: *` group with a Disallow also gets
+# wildcard_group_not_obeyed, on line 1 (ROBO-frmysrfv).
+sl_wild <- "wildcard_group_not_obeyed"
+sl_wild_message <- paste0(
+  "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+  "they follow only a group naming `OAI-SearchBot`, and this file has none."
+)
+
 # Google's reading, one sentence for every value.
 sl_google <- paste0(
   "Google's matcher lets a '*' match any run of bytes, none included, from ",
@@ -38,41 +46,41 @@ sl_many <- function(listed, shown) {
 # Each body, with the codes it draws besides the new one, the line the new
 # row stands on, and the pattern it shows.
 sl_cases <- list(
-  list(body = paste0(sl_ua, "Disallow: *.pdf\n"), codes = character(),
+  list(body = paste0(sl_ua, "Disallow: *.pdf\n"), codes = sl_wild,
        shown = "*.pdf", directive = "disallow"),
   list(body = paste0(sl_ua, "Disallow: *?\n"),
-       codes = "rule_query_crawl_not_index", shown = "*?",
+       codes = c(sl_wild, "rule_query_crawl_not_index"), shown = "*?",
        directive = "disallow"),
-  list(body = paste0(sl_ua, "Disallow: *\n"), codes = character(),
+  list(body = paste0(sl_ua, "Disallow: *\n"), codes = sl_wild,
        shown = "*", directive = "disallow"),
   list(body = paste0(sl_ua, "Allow: *\n"), codes = character(),
        shown = "*", directive = "allow"),
-  list(body = paste0(sl_ua, "Disallow: **x\n"), codes = character(),
+  list(body = paste0(sl_ua, "Disallow: **x\n"), codes = sl_wild,
        shown = "**x", directive = "disallow"),
   list(body = paste0(sl_ua, "Allow: *.pdf\n"), codes = character(),
        shown = "*.pdf", directive = "allow"),
   list(body = paste0(sl_ua, "Disallow: \t  *.pdf   # note\n"),
-       codes = character(), shown = "*.pdf", directive = "disallow"),
-  list(body = "User-agent: *\r\nDisallow: *.pdf\r\n", codes = character(),
+       codes = sl_wild, shown = "*.pdf", directive = "disallow"),
+  list(body = "User-agent: *\r\nDisallow: *.pdf\r\n", codes = sl_wild,
        shown = "*.pdf", directive = "disallow"),
-  list(body = "User-agent: *\rDisallow: *.pdf\r", codes = character(),
+  list(body = "User-agent: *\rDisallow: *.pdf\r", codes = sl_wild,
        shown = "*.pdf", directive = "disallow"),
   list(body = "User-agent: *\nAllow: /\nDisallow: *.pdf\n",
-       codes = character(), shown = "*.pdf", line = 3L,
+       codes = sl_wild, shown = "*.pdf", line = 3L,
        directive = "disallow")
 )
 
 # Bodies that draw no new row: `/`-led, empty, a `*` inside the value or
 # only in a comment, and a `*` only on User-agent lines.
 sl_silent <- list(
-  list(body = paste0(sl_ua, "Disallow: /*.pdf\n"), codes = character()),
+  list(body = paste0(sl_ua, "Disallow: /*.pdf\n"), codes = sl_wild),
   list(body = paste0(sl_ua, "Disallow:\n"), codes = "allow_all_disallow"),
-  list(body = paste0(sl_ua, "Disallow: /\n"), codes = character()),
-  list(body = paste0(sl_ua, "Disallow: /a*b\n"), codes = character()),
+  list(body = paste0(sl_ua, "Disallow: /\n"), codes = sl_wild),
+  list(body = paste0(sl_ua, "Disallow: /a*b\n"), codes = sl_wild),
   list(body = paste0(sl_ua, "Disallow: /a # *x\n# Disallow: *.y\n"),
-       codes = character()),
+       codes = sl_wild),
   list(body = "User-agent: *\nUser-agent: *bot\nDisallow: /x\n",
-       codes = "user_agent_cut"),
+       codes = c("user_agent_cut", sl_wild)),
   # A rule before any User-agent line is in no group: Google reads none.
   list(body = "Disallow: *.pdf\nUser-agent: *\nAllow: /\n",
        codes = "rule_without_user_agent")
@@ -148,15 +156,15 @@ test_that("ROBO-ktmnbirm: a `*/X` rule also matches the paths `/X` matches", {
 
 test_that("ROBO-ktmnbirm: every value takes the same Google sentence", {
   d <- sl_diag(paste0(sl_ua, "Disallow: */feed/\n"))
-  expect_identical(d$code, sl_code)
-  expect_identical(d$message, sl_one(2L, "*/feed/"))
+  expect_identical(d$code, c(sl_wild, sl_code))
+  expect_identical(d$message, c(sl_wild_message, sl_one(2L, "*/feed/")))
   # A run of `*` and a later `*/` line take it too.
   d <- sl_diag(paste0(sl_ua, "Disallow: **/a\nAllow: *.css\n"))
-  expect_identical(d$message, sl_many("2 and 3", "**/a"))
+  expect_identical(d$message, c(sl_wild_message, sl_many("2 and 3", "**/a")))
   d <- sl_diag(paste0(sl_ua, "Allow: *.css\nDisallow: */a\n"))
-  expect_identical(d$code, sl_code)
-  expect_identical(d$line, 2L)
-  expect_identical(d$message, sl_many("2 and 3", "*.css"))
+  expect_identical(d$code, c(sl_wild, sl_code))
+  expect_identical(d$line, c(1L, 2L))
+  expect_identical(d$message, c(sl_wild_message, sl_many("2 and 3", "*.css")))
 })
 
 test_that("ROBO-ktmnbirm: a `*` lead ranks one byte below a `/*` lead", {
@@ -180,18 +188,20 @@ test_that("ROBO-ktmnbirm: one row per file, five lines then a count", {
   three <- paste0(sl_ua, "Disallow: *.pdf\nAllow: /a\nDisallow: *.doc\n",
                   "Allow: *.txt\n")
   d <- sl_diag(three)
-  expect_identical(d$code, sl_code)
-  expect_identical(d$line, 2L)
-  expect_identical(d$message, sl_many("2, 4 and 5", "*.pdf"))
+  expect_identical(d$code, c(sl_wild, sl_code))
+  expect_identical(d$line, c(1L, 2L))
+  expect_identical(d$message, c(sl_wild_message,
+                                sl_many("2, 4 and 5", "*.pdf")))
   seven <- paste0(sl_ua, paste0("Disallow: *.e", 1:7, "\n", collapse = ""))
   d <- sl_diag(seven)
-  expect_identical(d$code, sl_code)
-  expect_identical(d$line, 2L)
-  expect_identical(d$message, sl_many("2, 3, 4, 5, 6 and 2 more", "*.e1"))
+  expect_identical(d$code, c(sl_wild, sl_code))
+  expect_identical(d$line, c(1L, 2L))
+  expect_identical(d$message, c(sl_wild_message,
+                                sl_many("2, 3, 4, 5, 6 and 2 more", "*.e1")))
   # Five lines exactly are all listed.
   five <- paste0(sl_ua, paste0("Disallow: *.e", 1:5, "\n", collapse = ""))
   expect_identical(sl_diag(five)$message,
-                   sl_many("2, 3, 4, 5 and 6", "*.e1"))
+                   c(sl_wild_message, sl_many("2, 3, 4, 5 and 6", "*.e1")))
 })
 
 test_that("ROBO-ktmnbirm: rules under an empty User-agent stay silent", {
@@ -229,7 +239,7 @@ test_that("ROBO-ktmnbirm: a long pattern is shown elided", {
 
 test_that("ROBO-ktmnbirm: a `*?name=` rule draws the valueless note too", {
   d <- sl_diag(paste0(sl_ua, "Disallow: *?s=\n"))
-  expect_identical(d$code, c("rule_query_parameter_position",
+  expect_identical(d$code, c(sl_wild, "rule_query_parameter_position",
                              "rule_query_crawl_not_index",
                              sl_code,
                              "rule_query_parameter_valueless"))
@@ -243,16 +253,17 @@ test_that("ROBO-ktmnbirm: NUL, malformed bytes and long lines", {
   expect_identical(sl_diag(nul)$code, c("nul_byte", "empty_rule_value"))
   nul_after <- c(charToRaw(paste0(sl_ua, "Disallow: /a")), as.raw(0),
                  charToRaw("*.pdf\n"))
-  expect_identical(sl_diag(nul_after)$code, c("nul_byte", "rule_cut_by_nul"))
+  expect_identical(sl_diag(nul_after)$code,
+                   c("nul_byte", "rule_cut_by_nul", sl_wild))
   # Only the first byte is read, so bytes after the `*` do not matter.
   bad <- c(charToRaw(paste0(sl_ua, "Disallow: *")), as.raw(0xe9),
            charToRaw(".pdf\n"))
   d <- sl_diag(bad)
-  expect_identical(d$code, c("invalid_utf8", sl_code))
-  expect_identical(d$message[[2L]], sl_one(2L, "*%E9.pdf"))
+  expect_identical(d$code, c("invalid_utf8", sl_wild, sl_code))
+  expect_identical(d$message[[3L]], sl_one(2L, "*%E9.pdf"))
   latin1 <- c(charToRaw(paste0(sl_ua, "Disallow: *caf")), as.raw(0xe9),
               charToRaw("\n"))
-  expect_identical(sl_diag(latin1)$code, c("invalid_utf8", sl_code))
+  expect_identical(sl_diag(latin1)$code, c("invalid_utf8", sl_wild, sl_code))
   # A control byte is shown escaped, not raw.
   ctl <- c(charToRaw(paste0(sl_ua, "Disallow: *")), as.raw(1),
            charToRaw("x\n"))
@@ -260,8 +271,8 @@ test_that("ROBO-ktmnbirm: NUL, malformed bytes and long lines", {
   expect_identical(d$message[d$code == sl_code], sl_one(2L, "*\\x01x"))
   long <- paste0(sl_ua, "Disallow: *", strrep("x", 17000L), "\n")
   d <- sl_diag(long)
-  expect_identical(d$code, c("line_too_long", sl_code))
-  expect_identical(d$line, c(2L, 2L))
+  expect_identical(d$code, c("line_too_long", sl_wild, sl_code))
+  expect_identical(d$line, c(2L, 1L, 2L))
 })
 
 test_that("ROBO-ktmnbirm: a cut body still gets the row", {

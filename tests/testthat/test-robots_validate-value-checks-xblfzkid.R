@@ -9,6 +9,14 @@ vc_validate <- function(line) {
   robots_validate_text(paste0("user-agent: *\n", line, "\nallow: /\n"))
 }
 
+# A Disallow in the fixture's `*` group draws wildcard_group_not_obeyed on
+# line 1 (ROBO-frmysrfv).
+vc_wild <- "wildcard_group_not_obeyed"
+vc_wild_message <- paste0(
+  "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+  "they follow only a group naming `OAI-SearchBot`, and this file has none."
+)
+
 # The value-check findings of one line: exactly `codes`, each a line-2
 # warning on `directive`.
 expect_value_codes <- function(line, codes, directive) {
@@ -142,10 +150,10 @@ test_that("a pattern not led by '/' or '*' is rule_missing_leading_slash", {
                           "disallow")
   expect_identical(
     x$diagnostics$message,
-    paste0(
+    c(paste0(
       "Pattern does not start with '/' or '*'; URL paths always start ",
       "with '/', so this rule never matches."
-    )
+    ), vc_wild_message)
   )
 })
 
@@ -169,11 +177,11 @@ test_that("a space, tab, VT or FF inside a rule is rule_inner_whitespace", {
   x <- vc_validate("Disallow: /a b")
   expect_identical(
     x$diagnostics$message,
-    paste0(
+    c(paste0(
       "Pattern holds a raw space or other whitespace; crawlers request it ",
       "percent-encoded (a space is %20), so this rule matches no URL they ",
       "send."
-    )
+    ), vc_wild_message)
   )
 })
 
@@ -218,7 +226,8 @@ test_that("a raw space in a line past the parser's buffer is still checked", {
   long <- sprintf("user-agent: *\ndisallow: /a b%s\n", strrep("x", 17000L))
   y <- expect_no_error(robots_validate_text(long))
   expect_identical(
-    y$diagnostics$code, c("line_too_long", "rule_inner_whitespace")
+    y$diagnostics$code,
+    c("line_too_long", "rule_inner_whitespace", vc_wild)
   )
 })
 
@@ -240,7 +249,9 @@ test_that("a value trimmed or escaped to a clean pattern draws nothing", {
     "Disallow:  /a", "Disallow: /a\t", "Disallow: /a\v", "Disallow: /a\f"
   )) {
     x <- vc_validate(line)
-    expect_identical(nrow(x$diagnostics), 0L, label = line)
+    # The one row left is the `*` group's own (ROBO-frmysrfv).
+    expect_identical(nrow(x$diagnostics), 1L, label = line)
+    expect_identical(x$diagnostics$code, vc_wild, label = line)
   }
 })
 
@@ -313,10 +324,11 @@ test_that("well-formed patterns stay clean of the value checks", {
     # A `$`-anchored Disallow a query escapes gets its own info row
     # (ROBO-nzcvlsvk), no value-check finding; a `*`-led pattern gets the
     # info note that it is outside RFC 9309's grammar (ROBO-ktmnbirm).
+    # A Disallow also draws the `*` group's row first (ROBO-frmysrfv).
     expected <- if (line == "Disallow: /*.pdf$") {
-      "rule_end_anchor_query"
+      c(vc_wild, "rule_end_anchor_query")
     } else if (line == "Disallow: *.pdf") {
-      "rule_star_led_pattern"
+      c(vc_wild, "rule_star_led_pattern")
     } else {
       character(0)
     }
@@ -334,12 +346,19 @@ test_that("well-formed patterns stay clean of the value checks", {
 test_that("an invisible leading character is named in the message", {
   x <- expect_value_codes("Disallow: \u200b/imgres",
                           "rule_missing_leading_slash", "disallow")
+  # The second row is the `*` group's own (ROBO-frmysrfv).
+  expect_identical(x$diagnostics$code,
+                   c("rule_missing_leading_slash", vc_wild))
+  expect_identical(x$diagnostics$message[2L], vc_wild_message)
   expect_match(
-    x$diagnostics$message,
+    x$diagnostics$message[1L],
     "It starts with an invisible character (U+200B).", fixed = TRUE
   )
   x <- vc_validate("Disallow: \ufeff/imgres")
-  expect_match(x$diagnostics$message, "(U+FEFF).", fixed = TRUE)
+  expect_identical(x$diagnostics$code,
+                   c("rule_missing_leading_slash", vc_wild))
+  expect_identical(x$diagnostics$message[2L], vc_wild_message)
+  expect_match(x$diagnostics$message[1L], "(U+FEFF).", fixed = TRUE)
   x <- vc_validate("Disallow: private")
   expect_no_match(x$diagnostics$message, "invisible", fixed = TRUE)
 })

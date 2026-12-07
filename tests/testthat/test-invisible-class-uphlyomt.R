@@ -35,6 +35,12 @@ ic_google <- function(body, path, token = "ExampleBot") {
 ic_table <- validation_lookalike_code_points
 ic_class <- ic_table[ic_table$kind %in% c("space", "invisible"), ]
 ic_value_clause <- " Bing and Yandex may read this value differently."
+# A `User-agent: *` group's wildcard_group_not_obeyed row (ROBO-frmysrfv).
+ic_wild <- "1 info wildcard_group_not_obeyed"
+ic_wild_message <- paste0(
+  "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+  "they follow only a group naming `OAI-SearchBot`, and this file has none."
+)
 ic_rule_clause <- " Bing and Yandex may read this rule differently."
 
 # One point of each property class the ticket lists, none of them in the
@@ -249,8 +255,9 @@ test_that("a trailing class character in a rule value is one warning", {
   # Two trailing characters: both named, the escape spans them.
   x <- ic_text("User-agent: *",
                ic_rule("Disallow", ic_chr(0x200E, 0x00A0)))
-  expect_identical(ic_codes(x), "2 warning rule_trailing_invisible_character")
-  expect_identical(x$diagnostics$message, paste0(
+  expect_identical(ic_codes(x), c("2 warning rule_trailing_invisible_character",
+                                  ic_wild))
+  expect_identical(x$diagnostics$message, c(paste0(
     "Pattern ends in invisible, space or separator characters: ",
     ic_named(0x200E, 10L), ", ", ic_named(0x00A0, 13L), ". Google's parser ",
     "trims only ASCII whitespace from a value, so it keeps them and ",
@@ -258,39 +265,41 @@ test_that("a trailing class character in a rule value is one warning", {
     "URLs with %E2%80%8E%C2%A0 at that point, so it does not block the ",
     "URLs '/private/' matches, or any other URL, without them there.",
     ic_rule_clause
-  ))
+  ), ic_wild_message))
   # U+00AD, a look-alike row, and an unassigned point count too.
   for (point in c(0x00AD, 0xE0080, 0x0085)) {
     x <- ic_text("User-agent: *", ic_rule("Disallow", ic_chr(point)))
     expect_identical(ic_codes(x),
-                     "2 warning rule_trailing_invisible_character",
+                     c("2 warning rule_trailing_invisible_character", ic_wild),
                      label = sprintf("U+%04X", point))
-    expect_true(grepl(ic_named(point, 10L), x$diagnostics$message,
+    expect_true(grepl(ic_named(point, 10L), x$diagnostics$message[[1L]],
                       fixed = TRUE), label = sprintf("U+%04X", point))
   }
   # No message advises a rewrite.
-  expect_false(grepl("remove|delete|write ", x$diagnostics$message,
-                     ignore.case = TRUE))
+  expect_false(any(grepl("remove|delete|write ", x$diagnostics$message,
+                         ignore.case = TRUE)))
 })
 
 test_that("the trailing warning names each point once and stays bounded", {
   nbsp <- ic_chr(0x00A0)
   # Three U+00A0: named once, at its first byte; the escape spans all three.
   x <- ic_text("User-agent: *", paste0("Disallow: /x", strrep(nbsp, 3L)))
-  expect_identical(ic_codes(x), "2 warning rule_trailing_invisible_character")
-  expect_identical(x$diagnostics$message, paste0(
+  expect_identical(ic_codes(x), c("2 warning rule_trailing_invisible_character",
+                                  ic_wild))
+  expect_identical(x$diagnostics$message, c(paste0(
     "Pattern ends in invisible, space or separator characters: U+00A0 ",
     "NO-BREAK SPACE first at byte 3. Google's parser trims only ASCII ",
     "whitespace from a value, so it keeps them and percent-encodes them as ",
     "%C2%A0%C2%A0%C2%A0: this Disallow matches only URLs with ",
     "%C2%A0%C2%A0%C2%A0 at that point, so it does not block the URLs '/x' ",
     "matches, or any other URL, without them there.", ic_rule_clause
-  ))
+  ), ic_wild_message))
   # 3,000 U+200B: one name and a cut escape.
   x <- ic_text("User-agent: *",
                paste0("Disallow: /x", strrep(ic_chr(0x200B), 3000L)))
-  message <- x$diagnostics$message
-  expect_identical(x$diagnostics$code, "rule_trailing_invisible_character")
+  message <- ic_rows(x, "rule_trailing_invisible_character")$message
+  expect_identical(x$diagnostics$code, c("rule_trailing_invisible_character",
+                                         "wildcard_group_not_obeyed"))
   expect_lt(nchar(message), 1000L)
   expect_true(grepl(paste0(
     "characters: U+200B ZERO WIDTH SPACE first at byte 3. Google's parser"
@@ -301,7 +310,7 @@ test_that("the trailing warning names each point once and stays bounded", {
   # Twelve distinct points: ten named, then a count.
   points <- c(0x00A0, 0x1680, 0x2000:0x2009)
   x <- ic_text("User-agent: *", paste0("Disallow: /x", ic_chr(points)))
-  message <- x$diagnostics$message
+  message <- ic_rows(x, "rule_trailing_invisible_character")$message
   widths <- vapply(points, function(p) nchar(ic_chr(p), "bytes"), 1L)
   offsets <- 3L + cumsum(c(0L, widths[-12L]))
   named <- vapply(1:10, function(k) ic_named(points[[k]], offsets[[k]]), "")
@@ -311,9 +320,10 @@ test_that("the trailing warning names each point once and stays bounded", {
   # The pattern before the run is cut past 64 bytes.
   x <- ic_text("User-agent: *",
                paste0("Disallow: /", strrep("a", 300L), nbsp))
+  message <- ic_rows(x, "rule_trailing_invisible_character")$message
   expect_true(grepl(paste0("block the URLs '/", strrep("a", 59L), "...' ",
-                           "matches,"), x$diagnostics$message, fixed = TRUE))
-  expect_lt(nchar(x$diagnostics$message), 500L)
+                           "matches,"), message, fixed = TRUE))
+  expect_lt(nchar(message), 500L)
 })
 
 test_that("a trailing point after a pattern is worded on Google's reading", {
@@ -323,7 +333,8 @@ test_that("a trailing point after a pattern is worded on Google's reading", {
   expect_identical(ic_google(body, "/a/x"), "allow")
   expect_identical(ic_google(body, "/a/x%C2%A0"), "disallow")
   expect_true(grepl("does not block the URLs '/a*' matches, or any other",
-                    robots_validate_text(body)$diagnostics$message,
+                    ic_rows(robots_validate_text(body),
+                            "rule_trailing_invisible_character")$message,
                     fixed = TRUE))
   # Allow /a, U+00A0, $ under Disallow: /: the Allow does not apply to /a.
   body <- ic_lines("User-agent: *", "Disallow: /",
@@ -331,7 +342,8 @@ test_that("a trailing point after a pattern is worded on Google's reading", {
   expect_identical(ic_google(body, "/a"), "disallow")
   expect_identical(ic_google(body, "/a%C2%A0"), "allow")
   expect_true(grepl("does not apply to the URLs '/a' matches, or any other",
-                    robots_validate_text(body)$diagnostics$message,
+                    ic_rows(robots_validate_text(body),
+                            "rule_trailing_invisible_character")$message,
                     fixed = TRUE))
 })
 
@@ -339,7 +351,7 @@ test_that("a C1 control with no name is called a C1 control character", {
   x <- ic_text("User-agent: *", paste0("Disallow: /a", ic_chr(0x0080)))
   expect_true(grepl(
     "character: U+0080, a C1 control character, at byte 3. Google's parser",
-    x$diagnostics$message, fixed = TRUE
+    ic_rows(x, "rule_trailing_invisible_character")$message, fixed = TRUE
   ))
   expect_identical(
     lookalike_note(ic_chr(0x61, 0x0099, 0x62), "value")$sentence,
@@ -366,10 +378,14 @@ test_that("the prepended concatenation marks are outside the class", {
     "going by the full value gets no rules from Google's matcher: the file ",
     "has no `User-agent: *` group. Only Google's parser shortens the value, ",
     "and Google's crawlers do not go by it, so nothing changes for them; how ",
-    "the named crawler's own parser reads it is unknown."
+    "the named crawler's own parser reads it is unknown. RFC 9309's product ",
+    "token holds only letters, '_' and '-' (section 2.2.1), so a reader ",
+    "that holds to it ignores this line, as the package's `rfc9309` reader ",
+    "does."
   ))
+  # Only the `*` group's row (ROBO-frmysrfv).
   x <- ic_text("User-agent: *", paste0("Disallow: /x", ic_chr(0x0600)))
-  expect_identical(nrow(x$diagnostics), 0L)
+  expect_identical(x$diagnostics$code, "wildcard_group_not_obeyed")
   expect_identical(x$documents$validation_status, "valid")
 })
 
@@ -377,17 +393,18 @@ test_that("an interior class character keeps today's rows", {
   # Interior U+00A0 stays silent, interior U+200E stays info.
   x <- ic_text("User-agent: *",
                ic_rule("Disallow", paste0(ic_chr(0x00A0), "x")))
-  expect_identical(nrow(x$diagnostics), 0L)
+  # Only the `*` group's row (ROBO-frmysrfv).
+  expect_identical(x$diagnostics$code, "wildcard_group_not_obeyed")
   x <- ic_text("User-agent: *",
                ic_rule("Disallow", paste0(ic_chr(0x200E), "x")))
-  expect_identical(ic_codes(x), "2 info rule_invisible_character")
+  expect_identical(ic_codes(x), c("2 info rule_invisible_character", ic_wild))
   expect_identical(x$documents$validation_status, "valid")
   # The same character inside and at the end: the info row names the
   # inside one, the warning the trailing one.
   x <- ic_text("User-agent: *",
                paste0("Disallow: /a", ic_chr(0x200E), "b/", ic_chr(0x200E)))
   expect_identical(ic_codes(x), c("2 warning rule_trailing_invisible_character",
-                                  "2 info rule_invisible_character"))
+                                  "2 info rule_invisible_character", ic_wild))
   expect_true(grepl("U+200E first at byte 3", x$diagnostics$message[[2L]],
                     fixed = TRUE))
   expect_true(grepl(ic_named(0x200E, 8L), x$diagnostics$message[[1L]],
@@ -420,7 +437,8 @@ test_that("edge inputs draw no trailing row", {
   # start with `/`: rule_missing_leading_slash).
   silent(paste0(ua, "Disallow:\n"), "empty")
   x <- ic_text("User-agent: *", paste0("Disallow: ", ic_chr(0x00A0)))
-  expect_identical(ic_codes(x), "2 warning rule_missing_leading_slash")
+  expect_identical(ic_codes(x), c("2 warning rule_missing_leading_slash",
+                                  ic_wild))
   # A character split by the line buffer, and one that ends the buffer with
   # the line going on past it: the value's end is not the line's.
   head <- "Disallow: /"

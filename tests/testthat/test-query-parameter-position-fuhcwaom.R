@@ -6,6 +6,14 @@
 
 qp_code <- "rule_query_parameter_position"
 
+# A `User-agent: *` group with a non-empty Disallow also draws this info on
+# its User-agent line (ROBO-frmysrfv); an Allow-only group does not.
+qp_wild <- "wildcard_group_not_obeyed"
+qp_wild_message <- paste0(
+  "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+  "they follow only a group naming `OAI-SearchBot`, and this file has none."
+)
+
 qp_diag <- function(body) {
   d <- robots_validate_text(body)$diagnostics
   # The crawl-not-index note (ROBO-jnnnkyat) and the valueless-key row
@@ -90,6 +98,34 @@ qp_misses <- list(
   "/p/%2e/x?q=" = c("rule_escaped_unreserved", "rule_lowercase_escape")
 )
 
+# The same values as a Disallow, which adds qp_wild (ROBO-frmysrfv), in the
+# order the validator emits it.
+qp_misses_disallow <- list(
+  "/*?*sort=" = qp_wild,
+  "/items?x*?sort=" = qp_wild,
+  "/items*?" = qp_wild,
+  "/v?$" = c(qp_wild, "rule_end_anchor_query"),
+  "/v?page=2$" = qp_wild,
+  "/items/*?sort=*$" = qp_wild,
+  "/p?" = qp_wild,
+  "/p?=1" = qp_wild,
+  "/p?q" = qp_wild,
+  "/p&q=" = qp_wild,
+  "/p?%C3%A9=1" = qp_wild,
+  "p?q=" = c("rule_missing_leading_slash", qp_wild),
+  "/a/./p?q=" = c("rule_dot_segment", qp_wild),
+  "/*/../p?q=" = qp_wild,
+  "*/../p?q=" = c(qp_wild, "rule_star_led_pattern"),
+  "/*/./p?q=" = qp_wild,
+  "/a/*/../p?q=" = qp_wild,
+  "/a/*/..?q=" = qp_wild,
+  "/p/%2e%2e/x?q=" = c("rule_escaped_unreserved", "rule_lowercase_escape",
+                       qp_wild),
+  "/p/.%2E/x?q=" = c("rule_escaped_unreserved", qp_wild),
+  "/p/%2e/x?q=" = c("rule_escaped_unreserved", "rule_lowercase_escape",
+                    qp_wild)
+)
+
 # Why those are skipped: under the v1 default `url_normalization =
 # "rfc3986"` the control path loses its dot segment before matching, so the
 # rule does not match it on at least one backend. Yandex no longer matches
@@ -108,7 +144,7 @@ test_that("ROBO-fuhcwaom: a query-parameter rule is one info row", {
   # A Disallow also draws the crawl-not-index note (ROBO-jnnnkyat), and
   # this one the valueless-key row (ROBO-aswiwvuu): both rows stand.
   expect_identical(x$diagnostics$code,
-                   c(qp_code, "rule_query_crawl_not_index",
+                   c(qp_wild, qp_code, "rule_query_crawl_not_index",
                      "rule_query_parameter_valueless"))
   d <- x$diagnostics[x$diagnostics$code == qp_code, , drop = FALSE]
   expect_identical(d$line, 2L)
@@ -130,13 +166,15 @@ test_that("ROBO-fuhcwaom: each positive shape names its example", {
     for (value in names(qp_hits)) {
       hit <- qp_hits[[value]]
       d <- qp_diag(paste0("User-agent: *\n", type, ": ", value, "\n"))
-      # A `*`-led value also draws the grammar note (ROBO-ktmnbirm).
+      # A `*`-led value also draws the grammar note (ROBO-ktmnbirm). A
+      # Disallow also draws qp_wild (ROBO-frmysrfv).
+      wild <- if (type == "Disallow") qp_wild else character(0)
       expected <- if (value == "/p?q=%") {
-        c("rule_invalid_percent_escape", qp_code)
+        c("rule_invalid_percent_escape", wild, qp_code)
       } else if (value == "*?q=") {
-        c(qp_code, "rule_star_led_pattern")
+        c(wild, qp_code, "rule_star_led_pattern")
       } else {
-        qp_code
+        c(wild, qp_code)
       }
       expect_identical(d$code, expected, label = paste(type, value))
       expect_identical(
@@ -153,8 +191,9 @@ test_that("ROBO-fuhcwaom: the other shapes keep their codes", {
     for (value in names(qp_misses)) {
       # ROBO-yhkaugan: a Disallow `?$` blocks only the empty query, so it
       # draws rule_end_anchor_query; the check reads no Allow.
-      expected <- if (type == "Disallow" && value == "/v?$") {
-        "rule_end_anchor_query"
+      # As a Disallow each also draws qp_wild (qp_misses_disallow).
+      expected <- if (type == "Disallow") {
+        qp_misses_disallow[[value]]
       } else {
         qp_misses[[value]]
       }
@@ -294,9 +333,9 @@ test_that("ROBO-fuhcwaom: a lower-case escape splits the backends", {
   for (value in names(qp_lower)) {
     paths <- qp_lower[[value]]
     d <- qp_diag(paste0("User-agent: *\nDisallow: ", value, "\n"))
-    expect_identical(d$code, c("rule_lowercase_escape", qp_code),
+    expect_identical(d$code, c("rule_lowercase_escape", qp_wild, qp_code),
                      label = value)
-    expect_identical(d$message[[2L]], qp_message("q", paths[[2L]]),
+    expect_identical(d$message[[3L]], qp_message("q", paths[[2L]]),
                      label = value)
     for (backend in names(qp_engines)) {
       label <- paste(backend, value)
@@ -329,7 +368,7 @@ test_that("ROBO-fuhcwaom: a dot segment before `?` loses the control", {
 test_that("ROBO-fuhcwaom: the `&` twin in the merged rules silences the row", {
   expect_identical(
     qp_codes("User-agent: *\nDisallow: /*?page=\nDisallow: /*&page=\n"),
-    character(0)
+    qp_wild
   )
   # The twin may come first, and Allow twins Allow.
   expect_identical(
@@ -379,16 +418,17 @@ test_that("ROBO-fuhcwaom: a twin with no `*` before it keeps the row", {
     )
   }
   d <- qp_diag(plain)
-  expect_identical(d$code, qp_code)
-  expect_identical(d$line, 2L)
+  expect_identical(d$code, c(qp_wild, qp_code))
+  expect_identical(d$line, c(1L, 2L))
   # The row says only what the rule misses, and suggests no rewrite.
-  expect_identical(d$message, qp_message("page", "/search?a=1&page="))
+  expect_identical(d$message, c(qp_wild_message,
+                                qp_message("page", "/search?a=1&page=")))
   d <- qp_diag("User-agent: *\nAllow: /p/a?q=x*\nAllow: /p/a&q=x*\n")
   expect_identical(d$message, qp_message("q", "/p/a?a=1&q=xx", "allow"))
   # A `*` right before the `?` makes the twin reach: silent, led by `*` too.
   # The `*` lead draws only the grammar note (ROBO-ktmnbirm).
   expect_identical(qp_codes("User-agent: *\nDisallow: *?q=\nDisallow: *&q=\n"),
-                   "rule_star_led_pattern")
+                   c(qp_wild, "rule_star_led_pattern"))
   expect_identical(
     qp_lines("User-agent: *\nDisallow: /a*?q=\nDisallow: /a*&q=\n"),
     integer(0)
@@ -471,9 +511,9 @@ test_that("ROBO-fuhcwaom: a twin cut by a NUL keeps the row", {
   body <- c(charToRaw("User-agent: *\nDisallow: /*?q=\nDisallow: /*&q="),
             as.raw(0), charToRaw("z\n"))
   d <- qp_diag(body)
-  expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", qp_code))
-  expect_identical(d$line, c(3L, 3L, 2L))
-  expect_identical(d$message[[3L]], paste0(
+  expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", qp_wild, qp_code))
+  expect_identical(d$line, c(3L, 3L, 1L, 2L))
+  expect_identical(d$message[[4L]], paste0(
     qp_message("q", "/x?a=1&q="),
     " This is Google's reading, which ends each line at its first NUL."
   ))
@@ -596,26 +636,26 @@ test_that("ROBO-fuhcwaom: a twin only Google's cut supplies keeps the row", {
 
 test_that("ROBO-fuhcwaom: a lower-case-escape twin line gets no row", {
   d <- qp_diag("User-agent: *\nDisallow: /p?q=%2b\nDisallow: /p?q=%2B\n")
-  expect_identical(d$code, c("rule_lowercase_escape_twin", qp_code))
-  expect_identical(d$line, 2:3)
-  expect_identical(d$message[[2L]], qp_message("q", "/p?a=1&q=%2B"))
+  expect_identical(d$code, c("rule_lowercase_escape_twin", qp_wild, qp_code))
+  expect_identical(d$line, c(2L, 1L, 3L))
+  expect_identical(d$message[[3L]], qp_message("q", "/p?a=1&q=%2B"))
   # Its canonical value is upper-cased, so an `&` twin written in upper case
   # silences it.
   expect_identical(
     qp_codes("User-agent: *\nDisallow: /p*?q=%2b\nDisallow: /p*&q=%2B\n"),
-    "rule_lowercase_escape"
+    c("rule_lowercase_escape", qp_wild)
   )
   # Alone, the line keeps the row, and the example shows the escape in
   # upper case.
   d <- qp_diag("User-agent: *\nDisallow: /p?q=%2b\n")
-  expect_identical(d$code, c("rule_lowercase_escape", qp_code))
-  expect_identical(d$message[[2L]], qp_message("q", "/p?a=1&q=%2B"))
+  expect_identical(d$code, c("rule_lowercase_escape", qp_wild, qp_code))
+  expect_identical(d$message[[3L]], qp_message("q", "/p?a=1&q=%2B"))
 })
 
 test_that("ROBO-fuhcwaom: the row coexists with duplicate_rule", {
   d <- qp_diag("User-agent: *\nDisallow: /*?q=\nDisallow: /*?q=\n")
-  expect_identical(d$code, c("duplicate_rule", qp_code, qp_code))
-  expect_identical(d$line, c(3L, 2L, 3L))
+  expect_identical(d$code, c(qp_wild, "duplicate_rule", qp_code, qp_code))
+  expect_identical(d$line, c(1L, 3L, 2L, 3L))
   expect_false(anyDuplicated(paste(d$line, d$message)) > 0L)
 })
 
@@ -624,21 +664,21 @@ test_that("ROBO-fuhcwaom: edge inputs", {
   body <- c(charToRaw("User-agent: *\nDisallow: /a"), as.raw(0),
             charToRaw("b\nDisallow: /search?page=\n"))
   d <- qp_diag(body)
-  expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", qp_code))
-  expect_identical(d$message[[3L]], paste0(
+  expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", qp_wild, qp_code))
+  expect_identical(d$message[[4L]], paste0(
     qp_message("page", "/search?a=1&page="),
     " This is Google's reading, which ends each line at its first NUL."
   ))
   # A non-ASCII parameter name is escaped, so it is outside the name class.
   body <- c(charToRaw("User-agent: *\nDisallow: /p?"), as.raw(c(0xc3, 0xa9)),
             charToRaw("=1\n"))
-  expect_identical(qp_codes(body), character(0))
+  expect_identical(qp_codes(body), qp_wild)
   # A control byte in the suffix is shown escaped, as raw_text is.
   body <- c(charToRaw("User-agent: *\nDisallow: /p?q="), as.raw(1),
             charToRaw("\n"))
   d <- qp_diag(body)
-  expect_identical(d$code, c("rule_control_character", qp_code))
-  expect_identical(d$message[[2L]], qp_message("q", "/p?a=1&q=\\x01"))
+  expect_identical(d$code, c("rule_control_character", qp_wild, qp_code))
+  expect_identical(d$message[[3L]], qp_message("q", "/p?a=1&q=\\x01"))
   # Rules before any User-agent belong to no group, and a group under an
   # empty User-agent line names no crawler class: neither gets a row.
   expect_identical(qp_codes("Disallow: /search?page=\n"),
@@ -678,18 +718,19 @@ test_that("ROBO-fuhcwaom: the quoted example is capped", {
   long <- paste0("/", strrep("a", 8000L), "?q=", strrep("b", 8996L))
   expect_identical(nchar(long), 17000L)
   d <- qp_diag(paste0("User-agent: *\nDisallow: ", long, "\n"))
-  expect_identical(d$code, c("line_too_long", qp_code))
+  expect_identical(d$code, c("line_too_long", qp_wild, qp_code))
   example <- paste0("/", strrep("a", 35L), "...?a=1&q=", strrep("b", 36L),
                     "...")
-  expect_identical(d$message[[2L]], qp_message("q", example))
-  expect_lt(nchar(d$message[[2L]]), 300L)
+  expect_identical(d$message[[3L]], qp_message("q", example))
+  expect_lt(nchar(d$message[[3L]]), 300L)
   # A long name is elided too, in the `?name=` run as in the example.
   name <- strrep("n", 9000L)
   d <- qp_diag(paste0("User-agent: *\nDisallow: /p?", name, "=1\n"))
   shown <- paste0(strrep("n", 36L), "...")
-  expect_identical(d$code, qp_code)
+  expect_identical(d$code, c(qp_wild, qp_code))
   expect_identical(d$message,
-                   qp_message(shown, paste0("/p?a=1&", shown, "=1")))
+                   c(qp_wild_message,
+                     qp_message(shown, paste0("/p?a=1&", shown, "=1"))))
   # The cut never splits an escape: a `%` at the 36th or 35th byte goes
   # with its escape; one at the 34th keeps it whole.
   expect_identical(
@@ -702,9 +743,9 @@ test_that("ROBO-fuhcwaom: the quoted example is capped", {
                    strrep("a", 40L))
   part <- paste0(strrep("a", 34L), "%2F", strrep("b", 10L))
   d <- qp_diag(paste0("User-agent: *\nDisallow: /", part, "?q=", part, "\n"))
-  expect_identical(d$message, qp_message("q", paste0(
+  expect_identical(d$message, c(qp_wild_message, qp_message("q", paste0(
     "/", strrep("a", 34L), "...?a=1&q=", strrep("a", 34L), "..."
-  )))
+  ))))
 })
 
 test_that("ROBO-fuhcwaom: a body cut at max_bytes is not checked", {

@@ -14,38 +14,46 @@ nc_bytes <- function(...) {
 nc_rows <- function(bytes) robots_validate_text(bytes)$diagnostics
 
 # Bodies that reach every message making a claim past a NUL, and the edges
-# that make none. Each carries the rows it gives, as code:severity.
+# that make none. Each carries the rows it gives, as code:severity. Every
+# body but nul_after_colon (an empty Disallow) gives the `*` group's
+# wildcard_group_not_obeyed info on line 1 (ROBO-frmysrfv); the other rows
+# are on line 2.
 nc_cases <- list(
   cut = list(
     nc_bytes("User-agent: *\nDisallow: /private", 0, "-drafts/\n"),
-    c("nul_byte:error", "rule_cut_by_nul:warning")
+    c("nul_byte:error", "rule_cut_by_nul:warning",
+      "wildcard_group_not_obeyed:info")
   ),
   utf8_past_nul = list(
     nc_bytes("User-agent: *\nDisallow: /x", 0, 0xff, "\n"),
-    c("nul_byte:error", "invalid_utf8:error", "rule_cut_by_nul:warning")
+    c("nul_byte:error", "invalid_utf8:error", "rule_cut_by_nul:warning",
+      "wildcard_group_not_obeyed:info")
   ),
   utf8_comment_past_nul = list(
     nc_bytes("User-agent: *\nDisallow: /a", 0, "# ", 0xff, "\n"),
     c("nul_byte:error", "invalid_utf8_comment:warning",
-      "rule_cut_by_nul:warning")
+      "rule_cut_by_nul:warning", "wildcard_group_not_obeyed:info")
   ),
   percent_cut = list(
     nc_bytes("User-agent: *\nDisallow: /a%zz", 0, "b\n"),
     c("nul_byte:error", "rule_cut_by_nul:warning",
-      "rule_invalid_percent_escape:warning")
+      "rule_invalid_percent_escape:warning",
+      "wildcard_group_not_obeyed:info")
   ),
   percent_open_cut = list(
     nc_bytes("User-agent: *\nDisallow: /a%", 0, "b\n"),
     c("nul_byte:error", "rule_cut_by_nul:warning",
-      "rule_invalid_percent_escape:warning")
+      "rule_invalid_percent_escape:warning",
+      "wildcard_group_not_obeyed:info")
   ),
   nul_at_value_end = list(
     nc_bytes("User-agent: *\nDisallow: /a", 0, "\n"),
-    c("nul_byte:error", "rule_cut_by_nul:warning")
+    c("nul_byte:error", "rule_cut_by_nul:warning",
+      "wildcard_group_not_obeyed:info")
   ),
   nul_in_comment = list(
     nc_bytes("User-agent: *\nDisallow: /a #x", 0, "y\n"),
-    "nul_byte:error"
+    c("nul_byte:error", "wildcard_group_not_obeyed:info")
   ),
   nul_after_colon = list(
     nc_bytes("User-agent: *\nDisallow:", 0, "/a\n"),
@@ -53,11 +61,13 @@ nc_cases <- list(
   ),
   nul_splits_sequence = list(
     nc_bytes("User-agent: *\nDisallow: /", 0xc3, 0, 0xa9, "\n"),
-    c("nul_byte:error", "invalid_utf8:error", "rule_cut_by_nul:warning")
+    c("nul_byte:error", "invalid_utf8:error", "rule_cut_by_nul:warning",
+      "wildcard_group_not_obeyed:info")
   ),
   nul_past_buffer = list(
     nc_bytes("User-agent: *\nDisallow: /", strrep("a", 17000L), 0, "zz\n"),
-    c("nul_byte:error", "line_too_long:error")
+    c("nul_byte:error", "line_too_long:error",
+      "wildcard_group_not_obeyed:info")
   )
 )
 
@@ -66,7 +76,8 @@ test_that("each NUL body gives the same codes and severities", {
     d <- nc_rows(nc_cases[[name]][[1L]])
     expect_identical(paste0(d$code, ":", d$severity), nc_cases[[name]][[2L]],
                      label = name)
-    expect_true(all(d$line == 2L), label = name)
+    wild <- d$code == "wildcard_group_not_obeyed"
+    expect_identical(d$line, ifelse(wild, 1L, 2L), label = name)
   }
 })
 

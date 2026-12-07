@@ -31,6 +31,23 @@ ip_body <- function(...) {
 
 ip_new <- "rule_invalid_percent_escape"
 
+# A `User-agent: *` group with a Disallow draws this info on line 1
+# (ROBO-frmysrfv). In a rule line's codes it comes before
+# rule_query_parameter_position or rule_star_led_pattern, else last.
+ip_wild <- "wildcard_group_not_obeyed"
+ip_wild_message <- paste0(
+  "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+  "they follow only a group naming `OAI-SearchBot`, and this file has none."
+)
+ip_with_wild <- function(codes) {
+  at <- which(codes %in% c("rule_query_parameter_position",
+                           "rule_star_led_pattern"))
+  if (length(at) == 0L) {
+    return(c(codes, ip_wild))
+  }
+  append(codes, ip_wild, after = at[[1L]] - 1L)
+}
+
 ip_a <- function(listed, nul = FALSE) {
   paste0(
     "Pattern holds ", listed, ": '%' that starts no two-hex-digit escape. ",
@@ -193,7 +210,7 @@ test_that("ROBO-rswdwrnp: the unfilled placeholder is one warning row", {
   )
   # The `=` also draws the crawl-not-index note (ROBO-jnnnkyat).
   expect_identical(x$diagnostics$code,
-                   c(ip_new, "rule_query_crawl_not_index"))
+                   c(ip_new, ip_wild, "rule_query_crawl_not_index"))
   d <- x$diagnostics[x$diagnostics$code == ip_new, , drop = FALSE]
   expect_identical(d$line, 2L)
   expect_identical(d$severity, "warning")
@@ -212,7 +229,11 @@ test_that("ROBO-rswdwrnp: each stray shape gets its class's message", {
     for (value in names(ip_stray)) {
       label <- paste(type, value)
       x <- ip_rows(value, type)
-      expect_identical(x$code, ip_stray[[value]][[1L]], label = label)
+      expected <- ip_stray[[value]][[1L]]
+      if (type == "Disallow") {
+        expected <- ip_with_wild(expected)
+      }
+      expect_identical(x$code, expected, label = label)
       expect_identical(ip_message(x), ip_stray[[value]][[2L]], label = label)
     }
   }
@@ -229,8 +250,12 @@ test_that("ROBO-rswdwrnp: a class (b) message never claims no URL matches", {
 test_that("ROBO-rswdwrnp: valid escapes keep their codes", {
   for (type in c("Allow", "Disallow")) {
     for (value in names(ip_valid)) {
+      expected <- ip_valid[[value]]
+      if (type == "Disallow") {
+        expected <- ip_with_wild(expected)
+      }
       expect_identical(
-        ip_codes(value, type), ip_valid[[value]],
+        ip_codes(value, type), expected,
         label = paste(type, value)
       )
     }
@@ -245,28 +270,28 @@ test_that("ROBO-rswdwrnp: raw non-ASCII bytes are quoted as written", {
   expect_identical(
     robots_validate_text(ip_body("User-agent: *\nDisallow: /", e_acute,
                                  "\n"))$diagnostics$code,
-    character(0)
+    ip_wild
   )
   x <- robots_validate_text(ip_body("User-agent: *\nDisallow: /a%", e_acute,
                                     "\n"))$diagnostics
-  expect_identical(x$code, ip_new)
-  expect_identical(x$message, ip_a("'%\\xC3\\xA9'"))
+  expect_identical(x$code, c(ip_new, ip_wild))
+  expect_identical(x$message, c(ip_a("'%\\xC3\\xA9'"), ip_wild_message))
   # Invalid UTF-8: a lone 0xE9 after a valid escape.
   expect_identical(
     robots_validate_text(ip_body("User-agent: *\nDisallow: /a%2F",
                                  as.raw(0xe9), "\n"))$diagnostics$code,
-    "invalid_utf8"
+    c("invalid_utf8", ip_wild)
   )
   latin <- "User-agent: *\nDisallow: /a%\xe9\n"
   Encoding(latin) <- "latin1"
   # A latin1-marked body is read as UTF-8.
   x <- robots_validate_text(latin)$diagnostics
-  expect_identical(x$code, ip_new)
-  expect_identical(x$message, ip_a("'%\\xC3\\xA9'"))
+  expect_identical(x$code, c(ip_new, ip_wild))
+  expect_identical(x$message, c(ip_a("'%\\xC3\\xA9'"), ip_wild_message))
   # Invalid UTF-8 after a stray `%`.
   x <- robots_validate_text(ip_body("User-agent: *\nDisallow: /a%",
                                     as.raw(0xe9), "\n"))$diagnostics
-  expect_identical(x$code, c("invalid_utf8", ip_new))
+  expect_identical(x$code, c("invalid_utf8", ip_new, ip_wild))
   expect_identical(ip_message(x), ip_a("'%\\xE9'"))
   # The placeholder is read as written: a raw e-acute before it, which the
   # parser writes `%C3%A9`, leaves it named, and `/a%b` before a raw e-acute
@@ -285,7 +310,7 @@ test_that("ROBO-rswdwrnp: a control byte after a `%` is written \\xNN", {
   x <- robots_validate_text(ip_body(
     "User-agent: *\nDisallow: /a%", as.raw(1), "b\n"
   ))$diagnostics
-  expect_identical(x$code, c("rule_control_character", ip_new))
+  expect_identical(x$code, c("rule_control_character", ip_new, ip_wild))
   expect_identical(ip_message(x), ip_a("'%\\x01b'"))
   # A `'` would end the quoted item, so it is written \x27 too.
   expect_identical(ip_message(ip_rows("/a%'b")), ip_a("'%\\x27b'"))
@@ -384,14 +409,14 @@ test_that("ROBO-rswdwrnp: a `%` the parser never reads as a rule is silent", {
     robots_validate_text(ip_body(
       "User-agent: *\nDisallow: /a", as.raw(0), "%zz\n"
     ))$diagnostics$code,
-    c("nul_byte", "rule_cut_by_nul")
+    c("nul_byte", "rule_cut_by_nul", ip_wild)
   )
-  expect_identical(ip_codes("/a#%zz"), "rule_cut_by_comment")
+  expect_identical(ip_codes("/a#%zz"), c("rule_cut_by_comment", ip_wild))
   expect_identical(
     robots_validate_text(
       "Sitemap: https://example.com/a%zz.xml\nUser-agent: *\nDisallow: /\n"
     )$diagnostics$code,
-    character(0)
+    ip_wild
   )
   expect_identical(
     robots_validate_text("User-agent: bot%zz\nDisallow: /\n")$diagnostics$code,
@@ -444,7 +469,7 @@ test_that("ROBO-rswdwrnp: a NUL that cuts the value splits the engines", {
   # Class (b) on Google's reading only: the message says so.
   body <- ip_nul_body("/a%", "zz")
   x <- robots_validate_text(body)$diagnostics
-  expect_identical(x$code, c("nul_byte", "rule_cut_by_nul", ip_new))
+  expect_identical(x$code, c("nul_byte", "rule_cut_by_nul", ip_new, ip_wild))
   expect_identical(ip_message(x), ip_b("'%'", nul = TRUE))
   paths <- c("/a%20b", "/a%25", "/a%", "/b")
   expect_identical(ip_nul_decisions(body, paths), list(
@@ -478,7 +503,7 @@ ip_cut <- function() {
 
 test_that("ROBO-rswdwrnp: a `%` at the line buffer's end is class (b)", {
   x <- ip_cut()
-  expect_identical(x$code, c("line_too_long", ip_new))
+  expect_identical(x$code, c("line_too_long", ip_new, ip_wild))
   expect_identical(ip_message(x), ip_b("'%'"))
 })
 

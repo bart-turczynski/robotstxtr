@@ -874,7 +874,9 @@ test_that("ROBO-etlkvljs: a non-200 2xx body is validated, with its code", {
     expect_identical(d$fetch_outcome, "fetched")
     expect_identical(d$validation_status, "valid", label = status_label)
     expect_identical(d$disallow_directives, 1L, label = status_label)
-    expect_identical(x$diagnostics$code, "acquisition_http_other_2xx",
+    expect_identical(x$diagnostics$code,
+                     c("wildcard_group_not_obeyed",
+                       "acquisition_http_other_2xx"),
                      label = status_label)
   }
 })

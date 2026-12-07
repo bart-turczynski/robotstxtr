@@ -33,20 +33,26 @@ ai_stacked <- ai_lines(
 test_that("a token group draws the info and no wildcard info", {
   x <- robots_validate_text(ai_exempt)
   d <- x$diagnostics
-  expect_identical(d$code, "ai_training_preference")
-  expect_identical(d$severity, "info")
-  expect_identical(d$line, 4L)
-  expect_identical(d$directive, "user-agent")
-  expect_identical(d$raw_text, "User-agent: __usage_ai-training")
+  # The `*` group's wildcard_group_not_obeyed info is ROBO-frmysrfv's.
+  expect_identical(d$code,
+                   c("ai_training_preference", "wildcard_group_not_obeyed"))
+  expect_identical(d$severity, c("info", "info"))
+  expect_identical(d$line, c(4L, 1L))
+  expect_identical(d$directive, c("user-agent", "user-agent"))
+  expect_identical(d$raw_text,
+                   c("User-agent: __usage_ai-training", "User-agent: *"))
   expect_identical(x$documents$validation_status, "valid")
-  expect_identical(d$message, paste0(
+  expect_identical(d$message, c(paste0(
     "`User-agent: __usage_ai-training` states an AI-training preference ",
     "(draft-kelley-aipref-training-preference-signal-00, an Internet-Draft): ",
     "a disallowed path is a preference against training on it, an allowed ",
     "one a preference for it. This group's rules: Disallow: / (line 5), ",
     "Allow: /press-kit/ (line 6). `User-agent: *` rules never apply to the ",
     "token."
-  ))
+  ), paste0(
+    "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+    "they follow only a group naming `OAI-SearchBot`, and this file has none."
+  )))
 })
 
 test_that("a named crawler beside the token keeps only its lost * Allow", {
@@ -56,15 +62,18 @@ test_that("a named crawler beside the token keeps only its lost * Allow", {
     "User-agent: *", "Disallow: /private", "",
     "User-agent: GPTBot", "User-agent: __usage_ai-training", "Disallow: /"
   ))
-  expect_identical(d$code, "ai_training_preference")
+  expect_identical(d$code, c("ai_training_preference",
+                             "wildcard_group_not_obeyed",
+                             "agent_family_partial"))
   # An Allow the `*` group keeps is still lost to GPTBot.
   d <- ai_diags(ai_lines(
     "User-agent: *", "Disallow: /private", "Allow: /press/", "",
     "User-agent: GPTBot", "User-agent: __usage_ai-training", "Disallow: /"
   ))
   expect_identical(d$code,
-                   c("ai_training_preference", "wildcard_rules_not_inherited"))
-  expect_identical(d$line, c(6L, 5L))
+                   c("ai_training_preference", "wildcard_rules_not_inherited",
+                     "wildcard_group_not_obeyed", "agent_family_partial"))
+  expect_identical(d$line, c(6L, 5L, 1L, 5L))
   expect_match(d$message[[2L]], "^GPTBot obeys only this group")
   expect_match(d$message[[2L]], "Allow: /press/ (line 3)", fixed = TRUE)
   expect_no_match(d$message[[2L]], "/private", fixed = TRUE)
@@ -118,7 +127,9 @@ test_that("the token is matched apart from ASCII case only", {
   for (value in c("__USAGE_AI-TRAINING", "__Usage_AI-Training")) {
     d <- ai_diags(ai_lines("User-agent: *", "Disallow: /private",
                            paste("User-agent:", value), "Disallow: /"))
-    expect_identical(d$code, "ai_training_preference", info = value)
+    expect_identical(d$code,
+                     c("ai_training_preference", "wildcard_group_not_obeyed"),
+                     info = value)
   }
 })
 
@@ -130,7 +141,8 @@ for (locale in readLines(test_path("fixtures", "case-folding-locales.txt"))) {
     skip_if_not(identical(set, locale), paste(locale, "is not available"))
     d <- ai_diags(ai_lines("User-agent: *", "Disallow: /private",
                            "User-agent: __USAGE_AI-TRAINING", "Disallow: /"))
-    expect_identical(d$code, "ai_training_preference")
+    expect_identical(d$code,
+                     c("ai_training_preference", "wildcard_group_not_obeyed"))
   })
 }
 
@@ -168,9 +180,10 @@ test_that("a token with a suffix is a near miss that Google still reads", {
     d <- ai_diags(ai_lines("User-agent: *", "Disallow: /private",
                            paste("User-agent:", value), "Disallow: /"))
     expect_identical(d$code,
-                     c("user_agent_cut", "ai_training_token_near_miss"),
+                     c("user_agent_cut", "ai_training_token_near_miss",
+                       "wildcard_group_not_obeyed"),
                      info = value)
-    expect_identical(d$line, c(3L, 3L), info = value)
+    expect_identical(d$line, c(3L, 3L, 1L), info = value)
     expect_match(d$message[[2L]],
                  "Google's matcher still reads it as `__usage_ai-training`.",
                  fixed = TRUE, info = value)
@@ -302,9 +315,9 @@ test_that("the issue's stacked shape warns on the token line", {
   expect_identical(
     d$code,
     c("content_signal_directive", "ai_training_token_stacked",
-      "ai_training_preference")
+      "ai_training_preference", "wildcard_group_not_obeyed")
   )
-  expect_identical(d$line, c(2L, 3L, 3L))
+  expect_identical(d$line, c(2L, 3L, 3L, 1L))
   expect_identical(x$documents$validation_status, "warning")
   expect_identical(d$message[[2L]], paste0(
     "`User-agent: __usage_ai-training` shares a group with ",
@@ -573,7 +586,8 @@ test_that("the stacked warning is keyed on the __usage_ prefix", {
   d <- ai_diags(ai_lines("User-agent: *", "User-agent: __usage_ai_training",
                          "Disallow: /"))
   expect_identical(
-    d$code, c("ai_training_token_near_miss", "ai_training_token_stacked")
+    d$code, c("ai_training_token_near_miss", "ai_training_token_stacked",
+              "wildcard_group_not_obeyed")
   )
   d <- ai_rows(ai_lines("User-agent: *", "User-agent: __usage_search",
                         "Disallow: /"), "ai_training_token_stacked")

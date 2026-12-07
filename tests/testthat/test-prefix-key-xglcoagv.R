@@ -35,17 +35,26 @@ pk_disallow_message <- function(key, value = "/") {
   )
 }
 
+# A Disallow in a `User-agent: *` group draws wildcard_group_not_obeyed on
+# the group's line, a warning where it is `Disallow: /` (ROBO-frmysrfv).
+pk_wild <- "wildcard_group_not_obeyed"
+pk_wild_message <- paste0(
+  "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+  "they follow only a group naming `OAI-SearchBot`, and this file has none."
+)
+
 test_that("a DisallowAITraining key warns and names the training token", {
   body <- pk_lines("User-agent: *", "DisallowAITraining: /")
   x <- robots_validate_text(body)
   expect_identical(x$documents$validation_status, "warning")
   d <- x$diagnostics
-  expect_identical(d$code, "accepted_directive_prefix")
-  expect_identical(d$severity, "warning")
-  expect_identical(d$line, 2L)
-  expect_identical(d$directive, "disallow")
-  expect_identical(d$raw_text, "DisallowAITraining: /")
-  expect_identical(d$message, pk_disallow_message("DisallowAITraining"))
+  expect_identical(d$code, c("accepted_directive_prefix", pk_wild))
+  expect_identical(d$severity, c("warning", "warning"))
+  expect_identical(d$line, c(2L, 1L))
+  expect_identical(d$directive, c("disallow", "user-agent"))
+  expect_identical(d$raw_text, c("DisallowAITraining: /", "User-agent: *"))
+  expect_identical(d$message, c(pk_disallow_message("DisallowAITraining"),
+                                pk_wild_message))
   # Google does read the line as Disallow: /.
   r <- allowed_by_robots_text(body, "https://example.com/a",
                               "Googlebot")$results
@@ -96,7 +105,7 @@ test_that("exact allow and disallow keys never warn", {
 test_that("a prefix key without a colon warns after accepted_missing_colon", {
   expect_identical(
     pk_codes(pk_lines("User-agent: *", "DisallowX /")),
-    c("accepted_missing_colon", "accepted_directive_prefix")
+    c("accepted_missing_colon", "accepted_directive_prefix", pk_wild)
   )
   expect_identical(pk_rows(pk_lines("User-agent: *", "DisallowX /"))$message,
                    pk_disallow_message("DisallowX"))
@@ -114,7 +123,7 @@ test_that("an accepted typo is reported as a typo only", {
   for (rule in c("Dissallow: /", "Dissallowfoo: /", "disalowAI: /")) {
     expect_identical(
       pk_codes(pk_lines("User-agent: *", rule)),
-      "accepted_directive_typo",
+      c("accepted_directive_typo", pk_wild),
       label = rule
     )
   }
@@ -146,7 +155,7 @@ test_that("invalid UTF-8 in the key is escaped in a valid UTF-8 message", {
             charToRaw(": /\n"))
   x <- robots_validate_text(body)
   expect_identical(x$diagnostics$code,
-                   c("invalid_utf8", "accepted_directive_prefix"))
+                   c("invalid_utf8", "accepted_directive_prefix", pk_wild))
   d <- pk_rows(body)
   expect_identical(d$message, pk_disallow_message("Disallow\\xFF"))
   expect_true(validUTF8(d$message))
@@ -167,7 +176,7 @@ test_that("a NUL on the line leaves the key and the warning unchanged", {
   # The NUL also cuts the value to `/a` (ROBO-xuusttbp).
   expect_identical(robots_validate_text(body)$diagnostics$code,
                    c("nul_byte", "accepted_directive_prefix",
-                     "rule_cut_by_nul"))
+                     "rule_cut_by_nul", pk_wild))
   body <- c(charToRaw("User-agent: *\nDisallow-x"), as.raw(0),
             charToRaw(": /\n"))
   # The line ends at its first NUL, for Google's matcher too, so the rule it
@@ -179,7 +188,7 @@ test_that("a NUL on the line leaves the key and the warning unchanged", {
   body <- c(charToRaw("User-agent: *\nDisallow: /a"), as.raw(0),
             charToRaw("x: y\n"))
   expect_identical(robots_validate_text(body)$diagnostics$code,
-                   c("nul_byte", "rule_cut_by_nul"))
+                   c("nul_byte", "rule_cut_by_nul", pk_wild))
 })
 
 test_that("an oversized prefix line warns as well as line_too_long", {
@@ -200,11 +209,12 @@ for (locale in readLines(test_path("fixtures", "case-folding-locales.txt"))) {
     skip_if_not(identical(set, locale), paste(locale, "is not available"))
     expect_identical(
       pk_codes(pk_lines("USER-AGENT: *", "DISALLOWAITRAINING: /")),
-      "accepted_directive_prefix"
+      c("accepted_directive_prefix", pk_wild)
     )
+    # No prefix row; the `*` group's own row only (ROBO-frmysrfv).
     expect_identical(
       pk_codes(pk_lines("USER-AGENT: *", "DISALLOW: /", "ALLOW: /I")),
-      character()
+      pk_wild
     )
   })
 }
@@ -214,7 +224,8 @@ test_that("robots_validate_url reports the prefix key too", {
     fake_response(200L, body = "User-agent: *\nDisallowAITraining: /\n")
   })
   x <- robots_validate_url("http://a/")
-  expect_identical(x$diagnostics$code, "accepted_directive_prefix")
+  expect_identical(x$diagnostics$code, c("accepted_directive_prefix", pk_wild))
   expect_identical(x$diagnostics$message,
-                   pk_disallow_message("DisallowAITraining"))
+                   c(pk_disallow_message("DisallowAITraining"),
+                     pk_wild_message))
 })

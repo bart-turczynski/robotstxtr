@@ -32,7 +32,12 @@ test_that("a valid document returns stable typed evidence", {
   expect_identical(x$documents$encoding, "utf-8")
   expect_false(x$documents$has_bom)
   expect_true(x$documents$final_newline)
-  expect_identical(nrow(x$diagnostics), 0L)
+  # The `*` group's Disallow draws one wildcard_group_not_obeyed info
+  # (ROBO-frmysrfv); the document stays valid.
+  expect_identical(nrow(x$diagnostics), 1L)
+  expect_identical(x$diagnostics$code, "wildcard_group_not_obeyed")
+  expect_identical(x$diagnostics$severity, "info")
+  expect_identical(x$diagnostics$line, 3L)
 
   expect_type(x$documents$byte_size, "integer")
   expect_type(x$documents$has_bom, "logical")
@@ -49,7 +54,12 @@ test_that("comments and blank lines are ignored, not diagnosed", {
   expect_identical(x$documents$line_count, 4L)
   expect_identical(x$documents$active_line_count, 2L)
   expect_identical(x$documents$recognized_directives, 2L)
-  expect_identical(nrow(x$diagnostics), 0L)
+  # Comments and blank lines draw nothing; the only row is the `*` group's
+  # wildcard_group_not_obeyed info on its User-agent line (ROBO-frmysrfv).
+  expect_identical(nrow(x$diagnostics), 1L)
+  expect_identical(x$diagnostics$code, "wildcard_group_not_obeyed")
+  expect_identical(x$diagnostics$severity, "info")
+  expect_identical(x$diagnostics$line, 3L)
 })
 
 test_that("malformed, unknown, and unsupported active lines are distinct", {
@@ -110,7 +120,8 @@ test_that("accepted Google parser variants are explicit warnings", {
   expect_identical(x$documents$validation_status, "warning")
   expect_setequal(
     x$diagnostics$code,
-    c("accepted_directive_typo", "accepted_missing_colon")
+    c("accepted_directive_typo", "accepted_missing_colon",
+      "wildcard_group_not_obeyed")
   )
   expect_identical(x$documents$recognized_directives, 2L)
 })

@@ -169,7 +169,10 @@ test_that("ROBO-cvpkzckn: a mark after the start of the file is not read", {
 
 test_that("ROBO-cvpkzckn: a UTF-8 mark keeps byte_order_mark only", {
   x <- robots_validate_text(c(as.raw(c(0xef, 0xbb, 0xbf)), charToRaw(enc_text)))
-  expect_identical(x$diagnostics$code, "byte_order_mark")
+  # No encoding row; the `*` group's Disallow also draws
+  # wildcard_group_not_obeyed (ROBO-frmysrfv).
+  expect_identical(x$diagnostics$code,
+                   c("byte_order_mark", "wildcard_group_not_obeyed"))
   expect_true(x$documents$has_bom)
   expect_identical(x$documents$encoding, "utf-8")
   expect_identical(x$documents$encoding_signature, "utf-8-bom")
@@ -224,12 +227,14 @@ test_that("ROBO-cvpkzckn: NUL-cut rule files are not named", {
   cut <- robots_validate_text(c(
     charToRaw("User-agent: *\nDisallow: /a"), as.raw(0), charToRaw("b\n")
   ))
-  expect_identical(cut$diagnostics$code, c("nul_byte", "rule_cut_by_nul"))
+  expect_identical(cut$diagnostics$code, c("nul_byte", "rule_cut_by_nul",
+                                           "wildcard_group_not_obeyed"))
   expect_identical(cut$documents$encoding_signature, NA_character_)
   ctrl <- robots_validate_text(c(
     charToRaw("User-agent: *\nDisallow: /a"), as.raw(c(0, 1)), charToRaw("\n")
   ))
-  expect_identical(ctrl$diagnostics$code, c("nul_byte", "rule_cut_by_nul"))
+  expect_identical(ctrl$diagnostics$code, c("nul_byte", "rule_cut_by_nul",
+                                            "wildcard_group_not_obeyed"))
   expect_identical(ctrl$documents$encoding_signature, NA_character_)
   hidden <- c(charToRaw("User-agent: *"), as.raw(0),
               charToRaw("\nDisallow: /\n"))
@@ -312,7 +317,8 @@ test_that("ROBO-cvpkzckn: character input names no encoding", {
   bom8 <- robots_validate_text(paste0("\ufeff", enc_text))
   expect_true(bom8$documents$has_bom)
   expect_identical(bom8$documents$encoding_signature, NA_character_)
-  expect_identical(bom8$diagnostics$code, "byte_order_mark")
+  expect_identical(bom8$diagnostics$code,
+                   c("byte_order_mark", "wildcard_group_not_obeyed"))
 })
 
 test_that("ROBO-cvpkzckn: a fetched body is named as a raw one is", {

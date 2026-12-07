@@ -100,15 +100,16 @@ test_that("the Sitemap rows of the edge body are pinned", {
       "invalid_sitemap_url@41", "invalid_sitemap_url@42",
       "sitemap_internal_host@45", "invalid_sitemap_url@47",
       "invalid_sitemap_url@48",
-      "rule_slash_split@1")
+      "wildcard_group_not_obeyed@1", "rule_slash_split@1")
   )
   # The digest moved with ROBO-xvbrlqln's Google-only NUL sentence, then
   # with the sitemap_internal_host rows of http://10.0.0.1 (ROBO-wcsehuey),
   # then with their IP-address wording, then with the WHATWG reading of the
   # space in a path (ROBO-bbnrfsky), and back with the raw-space refusal
-  # (ROBO-ujuviczh).
+  # (ROBO-ujuviczh), then with the wildcard_group_not_obeyed row and the
+  # Claude-User sentence on rule_slash_split (ROBO-frmysrfv).
   expect_identical(seam_digest(d, qj_frame_extra(d)),
-                   "97775720d6a88a6fc5669e43198602f4")
+                   "e48db066a01895510f0dddc2cb354cce")
 })
 
 test_that("each value keeps its own row in any order and with repeats", {

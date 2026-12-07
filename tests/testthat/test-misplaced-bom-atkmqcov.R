@@ -28,6 +28,10 @@ bom_hits <- function(bytes) {
   d[d$code == "misplaced_byte_order_mark", , drop = FALSE]
 }
 
+# A `User-agent: *` group with a Disallow adds its own row, last
+# (ROBO-frmysrfv).
+bom_wild <- "wildcard_group_not_obeyed@1"
+
 test_that("ROBO-atkmqcov: the catalog fixtures name the misplaced BOM", {
   expect_identical(
     bom_codes(bom_fixture("enc-bom-mid-file")),
@@ -35,7 +39,7 @@ test_that("ROBO-atkmqcov: the catalog fixtures name the misplaced BOM", {
   )
   expect_identical(
     bom_codes(bom_fixture("enc-bom-before-user-agent")),
-    "misplaced_byte_order_mark@4;unknown_directive@4"
+    paste0("misplaced_byte_order_mark@4;unknown_directive@4;", bom_wild)
   )
   expect_identical(
     bom_codes(bom_fixture("enc-bom-doubled")),
@@ -45,7 +49,7 @@ test_that("ROBO-atkmqcov: the catalog fixtures name the misplaced BOM", {
   )
   # The one BOM at byte 0 is the parser's to skip, not misplaced.
   expect_identical(bom_codes(bom_fixture("enc-bom-start")),
-                   "byte_order_mark@1")
+                   paste0("byte_order_mark@1;", bom_wild))
 })
 
 test_that("ROBO-atkmqcov: the message names the directive the BOM hides", {
@@ -118,18 +122,18 @@ test_that("ROBO-atkmqcov: the hidden directive is read past the BOM only", {
 test_that("ROBO-atkmqcov: a BOM after leading blanks or on a CRLF line", {
   expect_identical(
     bom_codes(c(ua_star, charToRaw("  \t"), bom, charToRaw("Allow: /a\n"))),
-    "misplaced_byte_order_mark@3;unknown_directive@3"
+    paste0("misplaced_byte_order_mark@3;unknown_directive@3;", bom_wild)
   )
   # VT and FF are blanks the parser strips too (AsciiIsSpace in robots.cc).
   expect_identical(
     bom_codes(c(ua_star, as.raw(c(0x0b, 0x0c)), bom,
                 charToRaw("Allow: /a\n"))),
-    "misplaced_byte_order_mark@3;unknown_directive@3"
+    paste0("misplaced_byte_order_mark@3;unknown_directive@3;", bom_wild)
   )
   expect_identical(
     bom_codes(c(charToRaw("User-agent: *\r\nDisallow: /x\r\n"), bom,
                 charToRaw("Allow: /a\r\n"))),
-    "misplaced_byte_order_mark@3;unknown_directive@3"
+    paste0("misplaced_byte_order_mark@3;unknown_directive@3;", bom_wild)
   )
 })
 
@@ -140,7 +144,7 @@ test_that("ROBO-atkmqcov: a BOM on a comment or an empty line is reported", {
   expect_match(hit$message, "comment line is read as an active line")
   expect_identical(
     bom_codes(c(ua_star, bom, charToRaw("\n"))),
-    "misplaced_byte_order_mark@3;malformed_line@3"
+    paste0("misplaced_byte_order_mark@3;malformed_line@3;", bom_wild)
   )
 })
 
@@ -149,13 +153,13 @@ test_that("ROBO-atkmqcov: a BOM that does not start the key is not counted", {
   # one that ends the value is a trailing one (ROBO-uphlyomt).
   expect_identical(bom_codes(c(ua_star, charToRaw("Allow: /a"), bom,
                                charToRaw("\n"))),
-                   "rule_trailing_invisible_character@3")
+                   paste0("rule_trailing_invisible_character@3;", bom_wild))
   expect_identical(bom_codes(c(ua_star, charToRaw("Allow: /a"), bom,
                                charToRaw("b\n"))),
-                   "rule_invisible_character@3")
+                   paste0("rule_invisible_character@3;", bom_wild))
   expect_identical(bom_codes(c(ua_star, charToRaw("Al"), bom,
                                charToRaw("low: /a\n"))),
-                   "unknown_directive@3")
+                   paste0("unknown_directive@3;", bom_wild))
   # Two BOM bytes at a line's end are not a BOM.
   expect_false("misplaced_byte_order_mark" %in% robots_validate_text(
     c(ua_star, bom[1:2])
