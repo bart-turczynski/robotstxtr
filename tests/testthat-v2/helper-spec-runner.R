@@ -303,15 +303,19 @@ spec_engine_args <- function(case, engine) {
 }
 
 # The decision a row publishes: `url_decision` when it has one, else the
-# no-decision state it stands in, which stays what it is.
+# no-decision state it stands in, which stays what it is. Columns are read
+# exactly, so a renamed or missing one comes back NULL, which the
+# comparison reports as a mismatch.
 spec_row_decision <- function(row) {
-  if (!is.na(row$url_decision)) {
-    return(row$url_decision)
+  decision <- row[["url_decision"]]
+  if (length(decision) != 1L || !is.na(decision)) {
+    return(decision)
   }
-  if (!identical(row$policy_status, "evaluated")) {
-    return(row$policy_status)
+  status <- row[["policy_status"]]
+  if (!identical(status, "evaluated")) {
+    return(status)
   }
-  row$matcher_status
+  row[["matcher_status"]]
 }
 
 # Muffles only Claude-User's whole-host refusal warning, which a size case
@@ -339,14 +343,57 @@ spec_evaluate <- function(case, engine, server = NULL) {
     args <- c(list(robots_txt = body, url = target), args)
     out <- spec_quiet_refusal(do.call(robots_evaluate_text_v1, args))
   }
+  spec_outcome(out)
+}
+
+# What the comparison reads from one facade result: the first row's
+# decision and basis, and the URL its evidence row requested.
+spec_outcome <- function(out) {
   row <- out$results[1L, , drop = FALSE]
   # A refused URL has no evidence row: nothing was requested.
-  evidence <- match(row$source_id, out$evidence$source_id)
+  evidence <- match(row[["source_id"]], out$evidence[["source_id"]])
   list(
     decision = spec_row_decision(row),
-    basis = row$reason,
-    requested_url = out$evidence$requested_url[evidence]
+    basis = row[["reason"]],
+    requested_url = out$evidence[["requested_url"]][evidence]
   )
+}
+
+# A value as one string for a message. sprintf() drops a whole message when
+# an argument has length zero, so anything but one value is named instead.
+spec_show <- function(x) {
+  if (length(x) != 1L) {
+    return(sprintf("<length %d>", length(x)))
+  }
+  as.character(x)
+}
+
+# The mismatches between one engine's expectation and what it returned.
+# A value of any length but one is a mismatch.
+spec_expectation_mismatches <- function(tag, want, got) {
+  out <- character()
+  if (!is.null(want$allowed)) {
+    if (length(got$decision) != 1L ||
+          !got$decision %in% unlist(want$allowed)) {
+      out <- c(out, sprintf(
+        "%s decision %s is not one of %s", tag, spec_show(got$decision),
+        toString(unlist(want$allowed))
+      ))
+    }
+    return(out)
+  }
+  if (!identical(got$decision, want$decision)) {
+    out <- c(out, sprintf(
+      "%s decision: expected %s, got %s", tag, want$decision,
+      spec_show(got$decision)
+    ))
+  }
+  if (!identical(got$basis, want$basis)) {
+    out <- c(out, sprintf(
+      "%s basis: expected %s, got %s", tag, want$basis, spec_show(got$basis)
+    ))
+  }
+  out
 }
 
 # Every mismatch between the case and the live engines, as strings naming
@@ -360,33 +407,14 @@ spec_case_mismatches <- function(case, server = NULL) {
     }
     got <- spec_evaluate(case, engine, server)
     tag <- sprintf("[%s/%s]", case$id, engine)
-    if (!is.null(want$allowed)) {
-      if (!got$decision %in% unlist(want$allowed)) {
-        out <- c(out, sprintf(
-          "%s decision %s is not one of %s", tag, got$decision,
-          toString(unlist(want$allowed))
-        ))
-      }
-    } else {
-      if (!identical(got$decision, want$decision)) {
-        out <- c(out, sprintf(
-          "%s decision: expected %s, got %s", tag, want$decision,
-          got$decision
-        ))
-      }
-      if (!identical(got$basis, want$basis)) {
-        out <- c(out, sprintf(
-          "%s basis: expected %s, got %s", tag, want$basis, got$basis
-        ))
-      }
-    }
+    out <- c(out, spec_expectation_mismatches(tag, want, got))
     if ("requested_url" %in% names(case)) {
       want_url <- spec_fill_loopback(case$requested_url, server)
       want_url <- if (is.null(want_url)) NA_character_ else want_url
       if (!identical(got$requested_url, want_url)) {
         out <- c(out, sprintf(
           "%s requested_url: expected %s, got %s", tag, want_url,
-          got$requested_url
+          spec_show(got$requested_url)
         ))
       }
     }

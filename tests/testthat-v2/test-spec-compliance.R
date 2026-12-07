@@ -3,7 +3,6 @@
 # each case names (design/test-refactor-spec.md section 4, Layer 1).
 
 skip_if_not_installed("jsonlite")
-skip_if_not_installed("webfakes")
 
 spec_schema <- spec_read_json(file.path(spec_dir(), "schema.json"))
 spec_cases <- spec_read_cases()
@@ -108,7 +107,37 @@ test_that("every supplied case matches every engine it names", {
   expect_identical(mismatches, character())
 })
 
+test_that("a missing or renamed result column is a mismatch", {
+  out <- robots_evaluate_text_v1(
+    charToRaw("User-agent: *\nDisallow: /private\n"),
+    "https://example.com/private",
+    reader = "rfc9309", robots_product_token = "examplebot"
+  )
+  pinned <- list(decision = "disallow", basis = "rule_disallow")
+  either <- list(allowed = list("allow", "disallow"))
+  expect_identical(
+    spec_expectation_mismatches("[t]", pinned, spec_outcome(out)),
+    character()
+  )
+
+  renamed <- out
+  names(renamed$results)[names(renamed$results) == "reason"] <- "why"
+  expect_identical(
+    spec_expectation_mismatches("[t]", pinned, spec_outcome(renamed)),
+    "[t] basis: expected rule_disallow, got <length 0>"
+  )
+
+  dropped <- out
+  dropped$results$url_decision <- NULL
+  dropped$results$policy_status <- NULL
+  expect_identical(
+    spec_expectation_mismatches("[t]", either, spec_outcome(dropped)),
+    "[t] decision <length 0> is not one of allow, disallow"
+  )
+})
+
 test_that("every fetched case matches every engine it names", {
+  skip_if_not_installed("webfakes")
   server <- spec_local_server()
   fetched <- Filter(spec_is_fetched, spec_cases)
   mismatches <- unlist(lapply(fetched, spec_case_mismatches, server = server))
