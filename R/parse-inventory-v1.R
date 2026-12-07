@@ -3,13 +3,14 @@
 # One shape for every reader's groups, rules, non-access lines and parser
 # diagnostics, for the document comparator (ROBO-wkxsizby,
 # design/document-comparison.md sections 5 and 7) and the validator to share.
-# Google's view is filled now, from the same parse the validator reads
+# Google's view is filled from the same parse the validator reads
 # (robotstxtr_validation_parse_(), validation_groups()), with each rule's raw
-# value bytes beside the canonical value the matcher uses. Bing and Yandex
-# wait on their cores' own inventories: Bing's (BING-wkcgovqr) is vendored
-# but not yet bound, and Yandex's (YDX-erlregdy) is not vendored yet; both
-# are bound by ROBO-clmquwuo, and until then their rows read
-# `not_available: ROBO-clmquwuo`. rfc9309's matcher (ROBO-tcgppljp)
+# value bytes beside the canonical value the matcher uses. Bing's view is the
+# vendored core's own parse inventory (robotstxtbing's Policy::inventory(),
+# BING-wkcgovqr; bound by ROBO-clmquwuo through bing_parse_inventory()),
+# grouped by Bing's rules, not Google's. Yandex waits on its core's
+# inventory (YDX-erlregdy, not vendored yet; bound by ROBO-yvcpayax), so its
+# rows read `not_available: ROBO-yvcpayax`. rfc9309's matcher (ROBO-tcgppljp)
 # reports no groups, and no open ticket would add them, so its rows read
 # `not_available: reserved`. They are never filled from Google's view, nor
 # from the validator's own R readings of Bing and Yandex (bing_line_kinds(),
@@ -22,8 +23,7 @@
 # The capability cell of a reader whose inventory is not in the package yet.
 parse_inventory_waiting_v1 <- function() {
   c(
-    bing = "not_available: ROBO-clmquwuo",
-    yandex = "not_available: ROBO-clmquwuo",
+    yandex = "not_available: ROBO-yvcpayax",
     rfc9309 = "not_available: reserved"
   )
 }
@@ -35,11 +35,13 @@ parse_inventory_waiting_v1 <- function() {
 #   `window_cut`, the body is over the reader's window and only its complete
 #   lines inside the window are read, as the matcher reads them; `refused`,
 #   the body is over Claude's refusal limit, so no rule applies and the view
-#   is empty; `not_available`), `input_bytes` (the bytes the view reads), one
-#   cell per capability (`groups`, `rules`, `other_lines`, `diagnostics`:
-#   `available`, `refused` for a refused view, which has no rows, or
-#   `not_available: <ticket>`) and `note` (why a view is cut, refused or
-#   not available; NA for a complete view).
+#   is empty; `not_parsed`, Bing's parser refuses the body at a parse limit,
+#   so it has no inventory; `not_available`), `input_bytes` (the bytes the
+#   view reads: none for a refused or unparsed view), one cell per capability
+#   (`groups`, `rules`, `other_lines`, `diagnostics`: `available`, `refused`
+#   or `not_parsed` for a view with no rows, or `not_available: <ticket>`)
+#   and `note` (why a view is cut, refused, unparsed or not available, an
+#   unparsed one naming the native ParseStatus; NA for a complete view).
 # `body` is the body the matchers read: for a stored body cut at the fetch
 # limit, the caller passes readable_body() (its complete_lines_prefix()).
 # This function takes no capture state, so it does not know a body was cut,
@@ -56,31 +58,49 @@ parse_inventory_waiting_v1 <- function() {
 #   reader view, each with `reader_view` and `status` (`available`, or the
 #   reader's `not_available: <ticket>` on the one placeholder row a waiting
 #   reader gets in every table, all its other cells NA or NULL).
-#   `groups`: `group_id`, `group_agents` (list column: the raw User-agent
-#   values of the group in file order, each a raw vector), `group_key` (the
-#   group's agent keys as the reader matches them, unique, sorted bytewise and
-#   joined by ","; for Google's view each key is the ASCII-lowercased product
-#   token, `*` for a global line, a line naming no token adds none), `line`
+#   `groups`: `group_id` (from 1, in file order), `group_agents` (list
+#   column: the raw User-agent values of the group in file order, each a raw
+#   vector, duplicates kept), `group_key` (the group's agent keys as the
+#   reader matches them, unique, sorted bytewise and joined by ","; for
+#   Google's view each key is the ASCII-lowercased product token, `*` for a
+#   global line, a line naming no token adds none; for Bing's, the sibling
+#   core's own key, each whole User-agent value with ASCII A-Z folded to a-z
+#   and every other byte kept, written with `%`, `,`, every ASCII control
+#   and every byte from 0x80 as an upper-case `%XX`, so the column stays
+#   UTF-8 and splits at ","; the raw bytes are in `group_agents`), `line`
 #   (the first User-agent line) and `lines` (list column: every User-agent,
 #   Allow and Disallow line of the group, for the comparator's
 #   `selected_group_lines`).
 #   `rules`: `group_id`, `group_agents`, `group_key`, `type` (`allow` or
 #   `disallow`), `value_raw` (list column: the value's exact bytes as the
-#   parser reads them before MaybeEscapePattern), `value_matched` (the
-#   canonical value the matcher uses), `line`, `first_byte`, `last_byte`. A
-#   rule before the first User-agent line is in no group and not listed, as
-#   validation_groups() drops it.
-#   `other_lines`: Sitemap and unknown-key lines, Crawl-delay, Clean-param,
-#   Host and Content-Signal among them: `type` (`sitemap` or `unknown`),
-#   `name_raw` and `value_raw` (list columns, exact bytes), `line`,
-#   `first_byte`, `last_byte`.
-#   `diagnostics`: the parser's own line facts: `line` and `code`
-#   (`line_too_long`, `missing_colon`, `accepted_typo`, `no_directive`, and
-#   `rule_outside_group` for a dropped rule).
+#   parser reads them, for Google's before MaybeEscapePattern),
+#   `value_matched` (the value the matcher compares: Google's canonical
+#   value; for Bing's, `value_raw` as UTF-8 with the two hex digits of each
+#   `%HH` upper-cased, its only rewrite, on a match candidate, NA on an
+#   empty, inert or orphan rule and where the bytes are not UTF-8 or hold a
+#   NUL), `line`, `first_byte`, `last_byte` (the line's), `rule_status`
+#   (Bing's InventoryRuleStatus: `matchable`, `empty`, `inert_member`,
+#   `missing_leading_slash`; NA for Google's view, whose parser has no such
+#   vocabulary), `value_first_byte` and `value_last_byte` (the value's own
+#   bytes in the body, from 1, an empty value with last one less than first;
+#   NA for Google's view). A rule before the first User-agent line is in no
+#   group: Google's view does not list it, as validation_groups() drops it;
+#   Bing's lists it, its `group_id`, `group_agents` and `group_key` NA.
+#   `other_lines`: the non-access lines: `type` (Google's `sitemap` or
+#   `unknown`, Crawl-delay, Clean-param, Host and Content-Signal among the
+#   unknown; Bing's `user_agent` for an empty-valued User-agent line, which
+#   starts no group, `sitemap`, `crawl_delay` or `unknown`), `name_raw` and
+#   `value_raw` (list columns, exact bytes), `line`, `first_byte`,
+#   `last_byte`.
+#   `diagnostics`: the parser's own line facts: `line` and `code`, each
+#   reader's own vocabulary: Google's `line_too_long`, `missing_colon`,
+#   `accepted_typo`, `no_directive`, and `rule_outside_group` for a dropped
+#   rule; Bing's the core's DiagnosticCode names verbatim.
 # Readers whose views are byte-for-byte the same on the body share a
 # `reader_view`: google and chatgpt always read Google's 512,000-byte window
 # (`google`); claude reads it too, unless the body is over its refusal limit
-# (claude_refusal_limit_v1()), where its view is `claude` and empty.
+# (claude_refusal_limit_v1()), where its view is `claude` and empty. bing's
+# view is `bing`, the whole body, which its core has no window over.
 parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
   if (!is.raw(body)) {
     robots_abort("`body` must be a raw vector.",
@@ -108,6 +128,7 @@ parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
   google <- if ("google" %in% view) {
     parse_inventory_google_v1(body, google_limit)
   }
+  bing <- if ("bing" %in% view) parse_inventory_bing_v1(body)
 
   row <- match(readers, table$reader)
   n <- length(readers)
@@ -135,6 +156,21 @@ parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
     format(claude_refusal_limit_v1(), big.mark = ","),
     " bytes: the whole host is refused, so no rule applies."
   )
+  on_bing <- view == "bing"
+  if (any(on_bing)) {
+    if (bing$parsed) {
+      view_status[on_bing] <- "complete"
+      input_bytes[on_bing] <- bing$input_bytes
+    } else {
+      view_status[on_bing] <- "not_parsed"
+      input_bytes[on_bing] <- 0L
+      capability[on_bing] <- "not_parsed"
+      note[on_bing] <- paste0(
+        "Bing's parser refuses the body (", bing$parse_status,
+        "), so it has no inventory; Google's view is not a substitute."
+      )
+    }
+  }
   on_wait <- readers %in% names(waiting)
   capability[on_wait] <- waiting[readers[on_wait]]
   note[on_wait] <- paste0(
@@ -158,14 +194,112 @@ parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
   )
 
   placeholders <- readers[on_wait]
+  views <- list(google = google)
+  if (isTRUE(bing$parsed)) {
+    views$bing <- bing
+  }
   out <- list(
     readers = reader_rows,
     lines = parse_inventory_lines_v1(body)
   )
   for (name in c("groups", "rules", "other_lines", "diagnostics")) {
     out[[name]] <- parse_inventory_table_v1(
-      google[[name]], placeholders, waiting[placeholders], name
+      lapply(views, `[[`, name), placeholders, waiting[placeholders], name
     )
+  }
+  out
+}
+
+# Bing's view of `body`: the vendored core's own parse inventory
+# (Policy::inventory(), parsed once by bing_parse_inventory()), with the
+# shared line convention's byte ranges beside each row. `parsed` is FALSE,
+# with the native `parse_status`, where the core refuses the body at a parse
+# limit, which leaves no inventory. With `tokens`, `selected` holds per token
+# the start lines of the groups Policy::EvaluateToken selects (the
+# comparator's `selected_group_lines`).
+parse_inventory_bing_v1 <- function(body, tokens = character()) {
+  native <- bing_parse_inventory(list(body), tokens)[[1L]]
+  if (is.null(native$groups)) {
+    return(list(parsed = FALSE, parse_status = native$parse_status))
+  }
+  ranges <- parse_inventory_lines_v1(body)
+  g <- native$groups
+  r <- native$rules
+  o <- native$other_lines
+  grouped <- !is.na(r$group_id)
+  group_lines <- lapply(seq_along(g$group_id), function(k) {
+    sort(c(g$agent_lines[[k]], r$line[grouped & r$group_id == g$group_id[[k]]]))
+  })
+  at <- match(r$group_id, g$group_id)
+  list(
+    parsed = TRUE,
+    parse_status = native$parse_status,
+    input_bytes = length(body),
+    groups = list(
+      group_id = g$group_id,
+      group_agents = g$group_agents,
+      group_key = g$group_key,
+      line = g$line,
+      lines = group_lines
+    ),
+    rules = list(
+      group_id = r$group_id,
+      group_agents = g$group_agents[at],
+      group_key = g$group_key[at],
+      type = r$type,
+      value_raw = r$value_raw,
+      value_matched = parse_inventory_bing_matched_v1(
+        r$value_raw, r$rule_status, grouped
+      ),
+      line = r$line,
+      first_byte = ranges$first_byte[r$line],
+      last_byte = ranges$last_byte[r$line],
+      rule_status = r$rule_status,
+      value_first_byte = r$value_offset + 1L,
+      value_last_byte = r$value_offset + r$value_length
+    ),
+    other_lines = list(
+      type = o$type,
+      name_raw = o$name_raw,
+      value_raw = o$value_raw,
+      line = o$line,
+      first_byte = ranges$first_byte[o$line],
+      last_byte = ranges$last_byte[o$line]
+    ),
+    diagnostics = native$diagnostics,
+    selected = native$selected
+  )
+}
+
+# The value Bing's matcher compares for each rule (robotstxtbing
+# inventory.h): `value_raw` with the two hex digits of each `%HH` upper-cased,
+# nothing decoded, as UTF-8 text, on a match candidate (`matchable` or
+# `missing_leading_slash`, in a group); NA on any other rule, and where the
+# bytes are not valid UTF-8 or hold a NUL, which a character value cannot
+# carry.
+parse_inventory_bing_matched_v1 <- function(value_raw, rule_status, grouped) {
+  out <- rep(NA_character_, length(value_raw))
+  candidate <- grouped &
+    rule_status %in% c("matchable", "missing_leading_slash")
+  hex <- as.raw(c(0x30:0x39, 0x41:0x46, 0x61:0x66))
+  lower <- as.raw(0x61:0x66)
+  for (k in which(candidate)) {
+    v <- value_raw[[k]]
+    if (any(v == as.raw(0x00))) {
+      next
+    }
+    for (i in which(v == as.raw(0x25))) {
+      pair <- i + 1:2
+      if (i + 2L <= length(v) && all(v[pair] %in% hex)) {
+        low <- v[pair] %in% lower
+        v[pair][low] <- as.raw(as.integer(v[pair][low]) - 0x20L)
+      }
+    }
+    text <- rawToChar(v)
+    if (validUTF8(text)) {
+      Encoding(text) <- "UTF-8"
+      out[[k]] <- text
+    }
   }
   out
 }
@@ -346,7 +480,9 @@ parse_inventory_columns_v1 <- function(name) {
                  group_key = NA_character_, type = NA_character_,
                  value_raw = list(NULL), value_matched = NA_character_,
                  line = NA_integer_, first_byte = NA_integer_,
-                 last_byte = NA_integer_),
+                 last_byte = NA_integer_, rule_status = NA_character_,
+                 value_first_byte = NA_integer_,
+                 value_last_byte = NA_integer_),
     other_lines = list(type = NA_character_, name_raw = list(NULL),
                        value_raw = list(NULL), line = NA_integer_,
                        first_byte = NA_integer_, last_byte = NA_integer_),
@@ -354,20 +490,30 @@ parse_inventory_columns_v1 <- function(name) {
   )
 }
 
-# One table: Google's rows (`google`, a list of columns, or NULL when no
-# reader reads Google's view), then one placeholder row per waiting reader.
-parse_inventory_table_v1 <- function(google, placeholders, cells, name) {
+# One table: each view's rows (`views`, a list named by reader view of lists
+# of columns, an element NULL when no reader reads that view), in `views`
+# order, then one placeholder row per waiting reader. A column a view does
+# not report (Google's `rule_status` and value ranges) is NA on its rows.
+parse_inventory_table_v1 <- function(views, placeholders, cells, name) {
   empty <- parse_inventory_columns_v1(name)
-  n_google <- if (is.null(google)) 0L else length(google[[1L]])
+  views <- views[!vapply(views, is.null, logical(1L))]
+  n_view <- vapply(views, function(v) length(v[[1L]]), integer(1L))
   n_wait <- length(placeholders)
   cols <- list(
-    reader_view = c(rep("google", n_google), placeholders),
-    status = c(rep("available", n_google), unname(cells))
+    reader_view = c(rep(names(views), n_view), placeholders),
+    status = c(rep("available", sum(n_view)), unname(cells))
   )
   for (col in names(empty)) {
-    head <- if (n_google > 0L) google[[col]] else empty[[col]][0L]
-    cols[[col]] <- c(head, rep(empty[[col]], n_wait))
+    parts <- lapply(seq_along(views), function(k) {
+      if (is.null(views[[k]][[col]])) {
+        rep(empty[[col]], n_view[[k]])
+      } else {
+        views[[k]][[col]]
+      }
+    })
+    cols[[col]] <- do.call(c, c(list(empty[[col]][0L]), parts,
+                                list(rep(empty[[col]], n_wait))))
   }
   structure(cols, class = "data.frame",
-            row.names = seq_len(n_google + n_wait))
+            row.names = seq_len(sum(n_view) + n_wait))
 }

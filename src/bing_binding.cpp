@@ -13,11 +13,12 @@
 // no parser/matcher/URL-normalizer with them. It shares only the byte transport
 // in binding_bytes.h (ROBO-iwmtdutk).
 //
-// The three registered routines are Bing-named (there is no "no bing native
+// The four registered routines are Bing-named (there is no "no bing native
 // entry point" grep invariant; the Yandex one existed only because Yandex reused
 // a single engine-neutral routine name). They are not user-exported; the Bing
-// matcher adapter (match_bing_v1(), R/match-bing-v1.R) calls them through
-// R/bing-native.R.
+// matcher adapter (match_bing_v1(), R/match-bing-v1.R) and the parse inventory
+// (parse_inventory_v1(), R/parse-inventory-v1.R; Policy::inventory(),
+// ROBO-clmquwuo) call them through R/bing-native.R.
 //
 // Lifetime & batching (spec section 8): the robots body is accepted as a
 // length-bearing RAW value so embedded NUL and invalid UTF-8 reach
@@ -50,6 +51,8 @@
 
 #include <cpp11.hpp>
 
+#include "robotstxtbing/diagnostic.h"
+#include "robotstxtbing/inventory.h"
 #include "robotstxtbing/policy.h"
 #include "robotstxtbing/result.h"
 #include "robotstxtbing/version.h"
@@ -368,6 +371,250 @@ cpp11::writable::strings robotstxtr_bing_extract_request_target_(
   // the exact byte length to preserve literal Unicode without re-encoding.
   out[0] = cpp11::r_string(Rf_mkCharLenCE(
       target.data(), static_cast<int>(target.size()), CE_UTF8));
+  return out;
+}
+
+namespace {
+
+const char* rule_status_name(robotstxtbing::InventoryRuleStatus status) {
+  switch (status) {
+    case robotstxtbing::InventoryRuleStatus::matchable:
+      return "matchable";
+    case robotstxtbing::InventoryRuleStatus::empty:
+      return "empty";
+    case robotstxtbing::InventoryRuleStatus::inert_member:
+      return "inert_member";
+    case robotstxtbing::InventoryRuleStatus::missing_leading_slash:
+      return "missing_leading_slash";
+  }
+  return "matchable";  // unreachable; all enumerators handled above.
+}
+
+const char* other_kind_name(robotstxtbing::OtherLineKind kind) {
+  switch (kind) {
+    case robotstxtbing::OtherLineKind::user_agent:
+      return "user_agent";
+    case robotstxtbing::OtherLineKind::sitemap:
+      return "sitemap";
+    case robotstxtbing::OtherLineKind::crawl_delay:
+      return "crawl_delay";
+    case robotstxtbing::OtherLineKind::unknown:
+      return "unknown";
+  }
+  return "unknown";  // unreachable; all enumerators handled above.
+}
+
+const char* diagnostic_code_name(robotstxtbing::DiagnosticCode code) {
+  using robotstxtbing::DiagnosticCode;
+  switch (code) {
+    case DiagnosticCode::unknown_directive:
+      return "unknown_directive";
+    case DiagnosticCode::missing_colon:
+      return "missing_colon";
+    case DiagnosticCode::empty_field_name:
+      return "empty_field_name";
+    case DiagnosticCode::non_ascii_field_name:
+      return "non_ascii_field_name";
+    case DiagnosticCode::empty_user_agent:
+      return "empty_user_agent";
+    case DiagnosticCode::orphan_access_rule:
+      return "orphan_access_rule";
+    case DiagnosticCode::empty_access_rule:
+      return "empty_access_rule";
+    case DiagnosticCode::access_value_missing_slash:
+      return "access_value_missing_slash";
+    case DiagnosticCode::empty_sitemap:
+      return "empty_sitemap";
+    case DiagnosticCode::empty_crawl_delay:
+      return "empty_crawl_delay";
+    case DiagnosticCode::invalid_crawl_delay:
+      return "invalid_crawl_delay";
+    case DiagnosticCode::crawl_delay_overflow:
+      return "crawl_delay_overflow";
+    case DiagnosticCode::body_limit_exceeded:
+      return "body_limit_exceeded";
+    case DiagnosticCode::line_length_limit_exceeded:
+      return "line_length_limit_exceeded";
+    case DiagnosticCode::record_limit_exceeded:
+      return "record_limit_exceeded";
+    case DiagnosticCode::rule_limit_exceeded:
+      return "rule_limit_exceeded";
+  }
+  return "unknown_directive";  // unreachable; all enumerators handled above.
+}
+
+// A group's keys as one ASCII string: each key (a whole folded User-agent
+// value, any bytes) with `%`, `,`, every ASCII control (DEL included) and
+// every byte from 0x80 written as an upper-case `%XX`, then joined by ",".
+// The column stays valid UTF-8 and splits back into its keys at ",".
+std::string escaped_key(const std::vector<std::string>& keys) {
+  static const char hex[] = "0123456789ABCDEF";
+  std::string out;
+  for (std::size_t k = 0; k < keys.size(); ++k) {
+    if (k > 0) {
+      out.push_back(',');
+    }
+    for (const char raw : keys[k]) {
+      const unsigned char byte = static_cast<unsigned char>(raw);
+      if (byte == '%' || byte == ',' || byte < 0x20 || byte >= 0x7f) {
+        out.push_back('%');
+        out.push_back(hex[byte >> 4]);
+        out.push_back(hex[byte & 0x0f]);
+      } else {
+        out.push_back(raw);
+      }
+    }
+  }
+  return out;
+}
+
+int as_int(std::size_t x) { return static_cast<int>(x); }
+
+// One parsed body's inventory, diagnostics and per-token selection, as owning
+// R vectors.
+cpp11::writable::list inventory_of(const robotstxtbing::ParseResult& parsed,
+                                   const cpp11::strings& tokens) {
+  using namespace cpp11::literals;
+  cpp11::writable::strings status({parse_status_name(parsed.status)});
+  if (!parsed.policy.has_value()) {
+    return cpp11::writable::list({"parse_status"_nm = status});
+  }
+  const robotstxtbing::Policy& policy = *parsed.policy;
+  const robotstxtbing::ParseInventory& inv = policy.inventory();
+
+  const R_xlen_t n_groups = static_cast<R_xlen_t>(inv.groups.size());
+  cpp11::writable::integers group_id(n_groups);
+  cpp11::writable::integers group_line(n_groups);
+  cpp11::writable::strings group_key(n_groups);
+  cpp11::writable::list group_agents(n_groups);
+  cpp11::writable::list agent_lines(n_groups);
+  for (R_xlen_t g = 0; g < n_groups; ++g) {
+    const robotstxtbing::InventoryGroup& group = inv.groups[g];
+    group_id[g] = as_int(group.id) + 1;
+    group_line[g] = as_int(group.start_line);
+    const std::string key = escaped_key(group.key);
+    group_key[g] = cpp11::r_string(Rf_mkCharLenCE(
+        key.data(), static_cast<int>(key.size()), CE_UTF8));
+    const R_xlen_t n_agents = static_cast<R_xlen_t>(group.agents.size());
+    cpp11::writable::list values(n_agents);
+    cpp11::writable::integers lines(n_agents);
+    for (R_xlen_t a = 0; a < n_agents; ++a) {
+      values[a] = bytes_to_raws(group.agents[a].value_raw);
+      lines[a] = as_int(group.agents[a].line);
+    }
+    group_agents[g] = values;
+    agent_lines[g] = lines;
+  }
+
+  const R_xlen_t n_rules = static_cast<R_xlen_t>(inv.rules.size());
+  cpp11::writable::integers rule_group(n_rules);
+  cpp11::writable::strings rule_type(n_rules);
+  cpp11::writable::list rule_value(n_rules);
+  cpp11::writable::integers rule_offset(n_rules);
+  cpp11::writable::integers rule_length(n_rules);
+  cpp11::writable::integers rule_line(n_rules);
+  cpp11::writable::strings rule_status(n_rules);
+  for (R_xlen_t r = 0; r < n_rules; ++r) {
+    const robotstxtbing::InventoryRule& rule = inv.rules[r];
+    rule_group[r] =
+        rule.group_id.has_value() ? as_int(*rule.group_id) + 1 : NA_INTEGER;
+    rule_type[r] =
+        (rule.type == robotstxtbing::RuleType::allow) ? "allow" : "disallow";
+    rule_value[r] = bytes_to_raws(rule.value_raw);
+    rule_offset[r] = as_int(rule.value_offset);
+    rule_length[r] = as_int(rule.value_length);
+    rule_line[r] = as_int(rule.line);
+    rule_status[r] = rule_status_name(rule.status);
+  }
+
+  const R_xlen_t n_other = static_cast<R_xlen_t>(inv.other_lines.size());
+  cpp11::writable::strings other_kind(n_other);
+  cpp11::writable::list other_name(n_other);
+  cpp11::writable::list other_value(n_other);
+  cpp11::writable::integers other_line(n_other);
+  for (R_xlen_t o = 0; o < n_other; ++o) {
+    const robotstxtbing::InventoryOtherLine& other = inv.other_lines[o];
+    other_kind[o] = other_kind_name(other.kind);
+    other_name[o] = bytes_to_raws(other.name_raw);
+    other_value[o] = bytes_to_raws(other.value_raw);
+    other_line[o] = as_int(other.line);
+  }
+
+  const R_xlen_t n_diag = static_cast<R_xlen_t>(parsed.diagnostics.size());
+  cpp11::writable::integers diag_line(n_diag);
+  cpp11::writable::strings diag_code(n_diag);
+  for (R_xlen_t d = 0; d < n_diag; ++d) {
+    diag_line[d] = as_int(parsed.diagnostics[d].location.line);
+    diag_code[d] = diagnostic_code_name(parsed.diagnostics[d].code);
+  }
+
+  // The groups each token's selection uses, by start line, as
+  // EvaluateToken reports them (never re-derived from `key`). Selection
+  // reads the token and the groups only, so the request target `/` stands
+  // in. NULL where the token is not evaluated (outside the grammar).
+  const R_xlen_t n_tokens = tokens.size();
+  cpp11::writable::list selected(n_tokens);
+  for (R_xlen_t t = 0; t < n_tokens; ++t) {
+    const std::string token(tokens[t]);
+    const robotstxtbing::TokenEvaluationResult result =
+        policy.EvaluateToken(std::string_view(token), std::string_view("/"));
+    if (!result.selection.has_value()) {
+      continue;
+    }
+    const R_xlen_t n_used =
+        static_cast<R_xlen_t>(result.selection->groups.size());
+    cpp11::writable::integers used(n_used);
+    for (R_xlen_t u = 0; u < n_used; ++u) {
+      used[u] = as_int(result.selection->groups[u].start_line);
+    }
+    selected[t] = used;
+  }
+
+  return cpp11::writable::list({
+      "parse_status"_nm = status,
+      "groups"_nm = cpp11::writable::list({
+          "group_id"_nm = group_id, "line"_nm = group_line,
+          "group_key"_nm = group_key, "group_agents"_nm = group_agents,
+          "agent_lines"_nm = agent_lines}),
+      "rules"_nm = cpp11::writable::list({
+          "group_id"_nm = rule_group, "type"_nm = rule_type,
+          "value_raw"_nm = rule_value, "value_offset"_nm = rule_offset,
+          "value_length"_nm = rule_length, "line"_nm = rule_line,
+          "rule_status"_nm = rule_status}),
+      "other_lines"_nm = cpp11::writable::list({
+          "type"_nm = other_kind, "name_raw"_nm = other_name,
+          "value_raw"_nm = other_value, "line"_nm = other_line}),
+      "diagnostics"_nm = cpp11::writable::list({
+          "line"_nm = diag_line, "code"_nm = diag_code}),
+      "selected"_nm = selected,
+  });
+}
+
+}  // namespace
+
+// The parse inventory (robotstxtbing/inventory.h, Policy::inventory()) of each
+// DISTINCT body, parsed exactly once (ROBO-clmquwuo). Per body: the native
+// `parse_status`; and, when the body parsed, its `groups` (1-based
+// `group_id`, `line` = start line, the escaped `group_key`, the raw
+// `group_agents` and their `agent_lines`), `rules` (1-based `group_id`, NA
+// for an orphan; raw `value_raw` with its 0-based `value_offset` and
+// `value_length`; `line`; `rule_status`), `other_lines` (`type` = the line's
+// kind, raw `name_raw` and `value_raw`, `line`), the parse `diagnostics`
+// (`line`, `code`, the DiagnosticCode names) and, per token in `tokens`, the
+// start lines of the groups EvaluateToken's selection uses (`selected`).
+// A body over a parse limit has no Policy, so only `parse_status`. It changes
+// no evaluation: robotstxtr_bing_eval_batch_() is untouched.
+[[cpp11::register]]
+cpp11::list robotstxtr_bing_inventory_(cpp11::list bodies,
+                                       cpp11::strings tokens) {
+  const R_xlen_t n_bodies = bodies.size();
+  cpp11::writable::list out(n_bodies);
+  for (R_xlen_t b = 0; b < n_bodies; ++b) {
+    const std::string bytes = raw_sexp_to_bytes(bodies[b]);
+    const robotstxtbing::ParseResult parsed =
+        robotstxtbing::Policy::Parse(std::string_view(bytes));
+    out[b] = inventory_of(parsed, tokens);
+  }
   return out;
 }
 

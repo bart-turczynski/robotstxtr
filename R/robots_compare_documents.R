@@ -30,9 +30,9 @@
 #' Readers are this package's backends, not the live engines: the `readers`
 #' table's `fidelity_note` names each one's known gaps, and a column a
 #' reader cannot supply reads `"not_available: <ticket>"`, never
-#' another reader's value. Today the `bing` and `yandex` rules, groups and
-#' other lines read `"not_available: ROBO-clmquwuo"`, and every `rfc9309`
-#' column but its decisions reads `"not_available: reserved"`.
+#' another reader's value. Today the `yandex` rules, groups and other lines
+#' read `"not_available: ROBO-yvcpayax"`, and every `rfc9309` column but its
+#' decisions reads `"not_available: reserved"`.
 #'
 #' Row faults never abort: a file that cannot be read is `read_error`; a
 #' `url` that does not parse, a `fetch_user_agent` that is not a valid HTTP
@@ -210,7 +210,9 @@
 #'     `returning`.
 #'   * `other_lines`, the non-access lines, shaped as `rules`:
 #'     `body_label`, `capture_state`, `reader_view`, `status`, `type`
-#'     (`sitemap` or `unknown`), `name_raw`, `value_raw` and `line`.
+#'     (`sitemap` or `unknown`; in Bing's view also `crawl_delay`, and
+#'     `user_agent` for an empty-valued line, which starts no group),
+#'     `name_raw`, `value_raw` and `line`.
 #'   * `other_line_changes`: `pair_id`, `from_document_id`,
 #'     `to_document_id`, `from_reader`, `to_reader`, `change` (`added` or
 #'     `removed` on the exact type, name and value), `type`, `name_raw`,
@@ -267,11 +269,14 @@
 #'   every inventory group whose `group_key` holds the ASCII-lowercased
 #'   `group_token` (own, parent or `*`), merged in line order, empty
 #'   without a group (a status cell, a `claude` cell refused for its size);
-#'   `"not_available: ROBO-clmquwuo"` for `bing` and
-#'   `"not_available: ROBO-yvcpayax"` for `yandex`, whose `group_token` says
-#'   whose group decided but whose lines wait on a parse inventory, and
-#'   `"not_available: reserved"` for `rfc9309`. A cell either side cannot
-#'   supply is never compared, and never filled from the other side.
+#'   for `bing`, the lines of every group of its parse inventory that its
+#'   core's selection used for the token (as `Policy::EvaluateToken` reports
+#'   it, never re-derived from `group_key`), merged in line order, empty
+#'   without a group; `"not_available: ROBO-yvcpayax"` for `yandex`, whose
+#'   `group_token` says whose group decided but whose lines wait on a parse
+#'   inventory, and `"not_available: reserved"` for `rfc9309`. A cell either
+#'   side cannot supply is never compared, and never filled from the other
+#'   side.
 #'
 #'   **Reader views.** A view is keyed, as `cells` are, on the `body_label`
 #'   and whether the capture is cut (`unknown` folds into `complete`): a
@@ -282,9 +287,16 @@
 #'   refuses the host for the document's evidence. A google reader has a
 #'   view of a document only where its cells are evaluated: where they read
 #'   `"not_evaluated"` (a cut short of the window, a stored 206) the
-#'   document is declined, with no row and no rules comparison. A reader
-#'   with no inventory (`bing` and `yandex`, `"not_available:
-#'   ROBO-clmquwuo"`; `rfc9309`, `"not_available: reserved"`) gets one row
+#'   document is declined, with no row and no rules comparison. The `bing`
+#'   reader reads its core's own parse inventory (`reader_view` `"bing"`),
+#'   taken once per view key over the whole body and grouped by Bing's
+#'   rules, not Google's: a rule before the first group is listed with
+#'   `group_id` and `group_key` `NA`, and `value_matched` is the value with
+#'   each `%HH`'s hex digits upper-cased (`NA` on a rule the matcher never
+#'   tries). It too has a view only where its cells are evaluated, so a body
+#'   its parser refuses at a parse limit is declined. A reader with no
+#'   inventory (`yandex`, `"not_available: ROBO-yvcpayax"`; `rfc9309`,
+#'   `"not_available: reserved"`) gets one row
 #'   per view in `rules` and `other_lines` whose `status` is that string
 #'   and whose other columns are `NA`. The change tables have rows only for
 #'   a (pair, reader pair) whose two sides each have a view and read an
@@ -295,12 +307,12 @@
 #'   requested level actually compared the pair. The decisions level
 #'   compares nothing when a side's document is not `ok`, no probe was
 #'   evaluated, or no cell was supplied by both sides; the rules level when
-#'   a side has no view or a side's reader has no inventory (`bing`,
-#'   `yandex`, `rfc9309` today), whose placeholder views compare nothing. A
+#'   a side has no view or a side's reader has no inventory (`yandex`,
+#'   `rfc9309` today), whose placeholder views compare nothing. A
 #'   missing inventory stops only the rules level: the decisions level can
 #'   still compare such a pair, which then reads `"partial"`. Else
-#'   `"partial"` when a side's reader has a `not_available` column (`bing`,
-#'   `yandex`, `rfc9309`) or, under the decisions level alone, a compared
+#'   `"partial"` when a side's reader has a `not_available` column
+#'   (`yandex`, `rfc9309`) or, under the decisions level alone, a compared
 #'   cell is `not_available`, else `"compared"`.
 #'   `n_decision_changes` is `NA` where the decisions level was not
 #'   requested or did not compare the pair, including a pair where no cell
@@ -448,12 +460,13 @@ robots_compare_documents <- function(documents, tokens,
     probes <- cd_probes_table(urls, max_probes, docs$document_id,
                               max(c(0L, plan$component), na.rm = TRUE))
     # The parse inventory is read only where a table needs it: the rules
-    # level (and the probes it derives), or the google readers' joined
-    # cell columns when there is a probe to evaluate.
+    # level (and the probes it derives), or the joined cell columns of the
+    # readers with an inventory when there is a probe to evaluate.
     views <- NULL
     if (rules || (nrow(probes) > 0L &&
-                    any(readers %in% cd_google_readers))) {
-      views <- cd_views(intake, labels, keys, evidence, readers, rules)
+                    any(readers %in% cd_view_readers))) {
+      views <- cd_views(intake, labels, keys, evidence, readers, rules,
+                        tokens)
     }
     if (derive_probes) {
       probes <- cd_derive_probes(probes, docs, plan, views)
@@ -1648,10 +1661,10 @@ cd_lexical_kinds <- function(a, b) {
 
 # --- Readers ------------------------------------------------------------------
 
-# The Bing and Yandex inventories wait on their binding (spec section 7), as
-# parse_inventory_waiting_v1() says: Bing's is vendored but not yet bound,
-# Yandex's is not vendored yet.
-cd_clmquwuo <- "not_available: ROBO-clmquwuo"
+# The Yandex inventory waits on its binding (spec section 7), as
+# parse_inventory_waiting_v1() says: it is not vendored yet (YDX-erlregdy).
+# Bing's is bound (ROBO-clmquwuo).
+cd_yvcpayax <- "not_available: ROBO-yvcpayax"
 # What no open ticket would supply (rfc9309's groups, rules and lines).
 cd_reserved <- "not_available: reserved"
 
@@ -1672,36 +1685,49 @@ cd_capabilities <- function() {
     google_note, "; over Claude's 500,000-byte refusal limit the view is",
     " refused and empty"
   )
-  sibling_note <- function(engine, tokens, group_ticket, inventory) {
+  decisions_note <- function(engine, tokens) {
     sprintf(
       paste(
         "decisions: %s recorded profile tokens (%s) as observed, any other",
-        "token by the core's generic mode, project behavior (ROBO-bqfdoimn);",
-        "selected_group: its lines wait on the parse inventory (%s); rules,",
-        "groups, other_lines: no inventory (%s: %s); Google's view is not a",
-        "substitute"
+        "token by the core's generic mode, project behavior (ROBO-bqfdoimn)"
       ),
-      engine, tokens, group_ticket, engine, inventory
+      engine, tokens
     )
   }
+  bing_note <- paste0(
+    decisions_note("Bing",
+                   toString(bing_supported_profiles_v1()$accepted_token)),
+    paste(
+      "; selected_group: the groups the core's selection used",
+      "(EvaluateToken), their lines joined from its parse inventory; rules,",
+      "groups, other_lines: the core's own parse inventory",
+      "(Policy::inventory(), ROBO-clmquwuo), grouped by Bing's rules over",
+      "the whole body; Google's view is not a substitute"
+    )
+  )
+  yandex_note <- paste0(
+    decisions_note("Yandex",
+                   toString(yandex_supported_profiles_v1()$accepted_token)),
+    paste(
+      "; selected_group: its lines wait on the parse inventory",
+      "(ROBO-yvcpayax); rules, groups, other_lines: no inventory (Yandex:",
+      "not vendored yet (YDX-erlregdy, then ROBO-yvcpayax)); Google's view",
+      "is not a substitute"
+    )
+  )
   google_like <- c(
     decisions = "available", selected_group = "available",
     rules = "available", groups = "available", other_lines = "available"
   )
-  # Every in-grammar token is decided since ROBO-bqfdoimn; the selected
-  # group's lines need each backend's parse inventory.
-  sibling <- function(group_ticket) {
-    c(
-      decisions = "available",
-      selected_group = paste0("not_available: ", group_ticket),
-      rules = cd_clmquwuo, groups = cd_clmquwuo, other_lines = cd_clmquwuo
-    )
-  }
+  # Every in-grammar token is decided since ROBO-bqfdoimn; Yandex's
+  # selected group's lines need its parse inventory.
+  yandex <- c(decisions = "available", selected_group = cd_yvcpayax,
+              rules = cd_yvcpayax, groups = cd_yvcpayax,
+              other_lines = cd_yvcpayax)
   rfc <- rep(cd_reserved, 5L)
   cells <- rbind(
-    google = google_like, bing = sibling("ROBO-clmquwuo"),
-    yandex = sibling("ROBO-yvcpayax"), rfc9309 = rfc,
-    chatgpt = google_like, claude = google_like
+    google = google_like, bing = google_like, yandex = yandex,
+    rfc9309 = rfc, chatgpt = google_like, claude = google_like
   )
   colnames(cells) <- names(google_like)
   data.frame(
@@ -1710,14 +1736,8 @@ cd_capabilities <- function() {
     diagnostics = "not_available: reserved",
     note = c(
       google_note,
-      sibling_note("Bing",
-                   toString(bing_supported_profiles_v1()$accepted_token),
-                   "ROBO-clmquwuo",
-                   "vendored but not yet bound (ROBO-clmquwuo)"),
-      sibling_note("Yandex",
-                   toString(yandex_supported_profiles_v1()$accepted_token),
-                   "ROBO-yvcpayax",
-                   "not vendored yet (YDX-erlregdy, then ROBO-clmquwuo)"),
+      bing_note,
+      yandex_note,
       paste(
         "decisions: the rfc9309 matcher decides (ROBO-tcgppljp); its",
         "selected group, rules, groups and other lines are not reported"
@@ -1990,16 +2010,15 @@ cd_reader_status <- function(res) {
   out
 }
 
-# `selected_group_lines` of a reader the parse inventory does not serve: the
-# sibling evaluators report their selected group's tier in `group_token`
-# since ROBO-bqfdoimn, but its lines wait on each backend's parse inventory
-# (bing ROBO-clmquwuo, yandex ROBO-yvcpayax), and no open ticket would
-# supply rfc9309's (spec section 7), so it is reserved. The google readers'
-# lines are joined (cd_join_inventory()).
+# `selected_group_lines` of a reader the parse inventory does not serve:
+# yandex reports its selected group's tier in `group_token` since
+# ROBO-bqfdoimn, but its lines wait on its parse inventory (ROBO-yvcpayax),
+# and no open ticket would supply rfc9309's (spec section 7), so it is
+# reserved. The google readers' lines are joined (cd_join_inventory()),
+# bing's from its own selection (cd_join_bing()).
 cd_group_lines <- function(reader) {
   unname(c(
-    bing = "not_available: ROBO-clmquwuo",
-    yandex = "not_available: ROBO-yvcpayax",
+    yandex = cd_yvcpayax,
     rfc9309 = cd_reserved
   )[reader])
 }
@@ -2110,6 +2129,12 @@ cd_reader_cells <- function(reader, evidence, key_table, key, token, url,
                                 cells$group_token)
     cells$matched_rule_value_raw <- joined$value_raw
     cells$selected_group_lines <- joined$lines
+  } else if (reader == "bing") {
+    cells$matched_rule_value_raw <- res$matched_rule_value_raw
+    cells$selected_group_lines <- cd_join_bing(
+      views, key_table$label[at], key_table$state[at], token,
+      cells$group_token
+    )
   } else {
     cells$matched_rule_value_raw <- res$matched_rule_value_raw
     cells$selected_group_lines <- rep(list(cd_group_lines(reader)), n)
@@ -2553,10 +2578,12 @@ cd_decision_returning <- function(docs, rows, intake, keys, walk_cells,
 
 # --- Reader views (spec section 5, `rules`) -----------------------------------
 
-# The readers the parse inventory's Google view serves (spec section 7), and
+# The readers the parse inventory's Google view serves (spec section 7), the
+# readers with an inventory view of their own (bing's, ROBO-clmquwuo), and
 # the readers whose inventory waits (parse_inventory_waiting_v1()).
 cd_google_readers <- c("google", "chatgpt", "claude")
-cd_waiting_readers <- c("bing", "yandex", "rfc9309")
+cd_view_readers <- c(cd_google_readers, "bing")
+cd_waiting_readers <- c("yandex", "rfc9309")
 
 # A byte vector as report-local text usable as a key in any locale.
 cd_hex <- function(bytes) {
@@ -2588,53 +2615,65 @@ cd_bind_cols <- function(parts, proto) {
 # parse inventory (parse_inventory_v1(), ROBO-itlyjgav), which applies the
 # 512,000-byte window.
 #
-# With `outcomes`, which view each google reader reads each document under
-# (`view`, per reader): its cells decide (cd_view_outcomes()), so the rules
-# level never compares what the evaluator declines (owner principle,
-# 2026-12-05). "google" where the reader's cells are evaluated from the
-# rules; "claude", refused and empty, where claude refuses the host
-# (claude_size_refused_v1() on the same evidence); NA where the cells read
-# not_evaluated (a cut short of the window, a 206, any other reason), and
-# for a document without a label.
+# With `outcomes`, which view each reader with an inventory reads each
+# document under (`view`, per reader): its cells decide (cd_view_outcomes()),
+# so the rules level never compares what the evaluator declines (owner
+# principle, 2026-12-05). "google" (bing: "bing") where the reader's cells
+# are evaluated from the rules; "claude", refused and empty, where claude
+# refuses the host (claude_size_refused_v1() on the same evidence); NA where
+# the cells read not_evaluated (a cut short of the window, a 206, a body
+# Bing's parser refuses, any other reason), and for a document without a
+# label.
 #
 # Returns per document `vk` (the view key, NA without a label) and
 # `capture_state`, `view`, the Google view of each view key
-# (`inventories`) with report-local `rule_key` and `rule_id` on its rules,
-# and the requested `readers`.
-cd_views <- function(intake, labels, keys, evidence, readers, outcomes) {
+# (`inventories`) and Bing's (`bing`, NULL for a body its parser refuses,
+# with each of `tokens`' selected group start lines) with report-local
+# `rule_key` and `rule_id` on their rules, and the requested `readers`.
+cd_views <- function(intake, labels, keys, evidence, readers, outcomes,
+                     tokens = character()) {
   n <- length(intake$bodies)
   has <- !is.na(labels$label)
   vk <- rep(NA_character_, n)
   vk[has] <- paste(labels$label[has], keys$state[has], sep = "\r")
   inventories <- list()
+  bing <- list()
   view <- list()
   google <- intersect(readers, cd_google_readers)
-  if (length(google) > 0L) {
-    for (i in which(has & !duplicated(vk))) {
-      body <- readable_body(intake$bodies[[i]],
-                            identical(keys$state[[i]], "truncated"))
+  for (i in which(has & !duplicated(vk))) {
+    if (length(google) == 0L && !"bing" %in% readers) {
+      break
+    }
+    body <- readable_body(intake$bodies[[i]],
+                          identical(keys$state[[i]], "truncated"))
+    if (length(google) > 0L) {
       inventories[[vk[[i]]]] <- cd_google_view(body)
+    }
+    if ("bing" %in% readers) {
+      bing[vk[[i]]] <- list(cd_bing_view(body, tokens))
     }
   }
   if (outcomes) {
-    for (r in google) {
+    for (r in intersect(readers, cd_view_readers)) {
       out <- cd_view_outcomes(r, evidence)
       at <- match(keys$key, out$key)
       v <- rep(NA_character_, n)
-      v[has & out$evaluated[at]] <- "google"
+      v[has & out$evaluated[at]] <- if (r == "bing") "bing" else "google"
       v[has & out$refused[at]] <- "claude"
       view[[r]] <- v
     }
   }
+  keyed <- cd_rule_keys(list(google = inventories, bing = bing))
   list(
     vk = vk, capture_state = intake$capture_state, view = view,
-    inventories = cd_rule_keys(inventories), readers = readers
+    inventories = keyed$google, bing = keyed$bing, readers = readers
   )
 }
 
 # What `reader`'s cells say of each evaluation key, from one cell per key
 # through the cells' own evaluation (cd_evaluate()), at the probe `/` and a
-# token every backend accepts: the policy that declines or refuses a key
+# token every backend accepts (bing and yandex decide every in-grammar token
+# since ROBO-bqfdoimn): the policy that declines or refuses a key
 # reads its evidence, never the probe or the token. `evaluated` where the
 # cell is decided (`reader_status` "available") and `refused` where claude
 # refused the host; NA keys have neither.
@@ -2657,7 +2696,32 @@ cd_view_outcomes <- function(reader, evidence) {
 # agent keys.
 cd_google_view <- function(body) {
   inv <- parse_inventory_v1(body, "google")
-  groups <- inv$groups
+  list(size = length(body), rules = inv$rules, units = cd_units(inv$groups),
+       other = inv$other_lines)
+}
+
+# Bing's view of the bytes it reads: its core's own parse inventory
+# (parse_inventory_bing_v1(), ROBO-clmquwuo), shaped as Google's view, with
+# its `groups` and, per token in `tokens`, the start lines of the groups its
+# selection uses (`selected`, named by token). Bing reads every group naming
+# a token as one, so its groups merge by `group_key` into units too. NULL
+# for a body its parser refuses at a parse limit: there is no inventory,
+# and its cells read not_evaluated.
+cd_bing_view <- function(body, tokens) {
+  inv <- parse_inventory_bing_v1(body, tokens)
+  if (!inv$parsed) {
+    return(NULL)
+  }
+  selected <- inv$selected
+  names(selected) <- tokens
+  list(size = length(body), rules = inv$rules, units = cd_units(inv$groups),
+       other = inv$other_lines, groups = inv$groups, selected = selected)
+}
+
+# A view's groups merged by `group_key` into units, each with the raw
+# User-agent values of its groups, their multiset as a key, its lines in
+# order and its agent keys.
+cd_units <- function(groups) {
   keys <- unique(groups$group_key)
   idx <- unname(split(seq_along(groups$group_key),
                       factor(groups$group_key, levels = keys)))
@@ -2668,15 +2732,13 @@ cd_google_view <- function(body) {
     paste(sort(vapply(a, cd_hex, character(1L)), method = "radix"),
           collapse = ",")
   }, character(1L))
-  units <- list(
+  list(
     group_key = keys, agents = agents, agents_key = agents_key,
     lines = lapply(idx, function(i) {
       sort(unique(as.integer(unlist(groups$lines[i]))))
     }),
     tokens = strsplit(keys, ",", fixed = TRUE)
   )
-  list(size = length(body), rules = inv$rules, units = units,
-       other = inv$other_lines)
 }
 
 # The view a claude document is refused under: no rule, group or line.
@@ -2695,36 +2757,45 @@ cd_empty_view <- function() {
 
 # Report-local keys on every view's rules (spec section 5): `rule_key`
 # equal for the same (reader view, type, `value_raw`) in any body and any
-# group, `rule_id` equal for the same (`rule_key`, `group_key`). Every view
-# here is Google's, so the reader view is the same throughout. Numbered by
-# first appearance, view by view in document order, then by line.
-cd_rule_keys <- function(inventories) {
+# group, `rule_id` equal for the same (`rule_key`, `group_key`; a Bing rule
+# before the first group has `group_key` NA, its own key). `sets` holds the
+# views of each reader view by view key (`google`, then `bing`); the reader
+# view is part of the key, so a Google and a Bing rule never share one.
+# Numbered by first appearance, reader view by reader view, view by view
+# in document order, then by line, so Google's numbers do not depend on
+# whether bing is read.
+cd_rule_keys <- function(sets) {
   rk <- character()
   ri <- character()
-  for (k in names(inventories)) {
-    r <- inventories[[k]]$rules
-    text <- paste(r$type, vapply(r$value_raw, cd_hex, character(1L)),
-                  sep = "\r")
-    rk <- union(rk, text)
-    r$rule_key <- sprintf("rule_%d", match(text, rk))
-    id <- paste(r$rule_key, r$group_key, sep = "\r")
-    ri <- union(ri, id)
-    r$rule_id <- sprintf("rule_id_%d", match(id, ri))
-    inventories[[k]]$rules <- r
+  for (s in names(sets)) {
+    for (k in names(sets[[s]])) {
+      if (is.null(sets[[s]][[k]])) {
+        next
+      }
+      r <- sets[[s]][[k]]$rules
+      text <- paste(rep(s, length(r$type)), r$type,
+                    vapply(r$value_raw, cd_hex, character(1L)), sep = "\r")
+      rk <- union(rk, text)
+      r$rule_key <- sprintf("rule_%d", match(text, rk))
+      id <- paste(r$rule_key, r$group_key, sep = "\r")
+      ri <- union(ri, id)
+      r$rule_id <- sprintf("rule_id_%d", match(id, ri))
+      sets[[s]][[k]]$rules <- r
+    }
   }
-  inventories
+  sets
 }
 
 # The view each document is read under by `reader`: "<view key>\r<reader
-# view>", the reader view being the google reader's own (cd_views():
-# `google`, or `claude` where claude refuses the host), the reader's own id
+# view>", the reader view being the reader's own (cd_views(): `google`, or
+# `claude` where claude refuses the host; `bing`), the reader's own id
 # for a waiting reader. NA for a document without a label, and where the
-# google reader's cells read not_evaluated: such a document has no rules
-# view under that reader.
+# reader's cells read not_evaluated: such a document has no rules view
+# under that reader.
 cd_view_id <- function(views, doc, reader) {
   reader <- rep_len(reader, length(doc))
   view <- reader
-  for (r in intersect(unique(reader), cd_google_readers)) {
+  for (r in intersect(unique(reader), cd_view_readers)) {
     at <- reader == r
     view[at] <- views$view[[r]][doc[at]]
   }
@@ -2765,6 +2836,34 @@ cd_join_inventory <- function(views, key, label, state, matched_line,
     }
   }
   list(value_raw = value_raw, lines = lines)
+}
+
+# bing's `selected_group_lines` (ROBO-clmquwuo): the lines of every group of
+# its parse inventory whose start line the core's selection for the cell's
+# token names (Policy::EvaluateToken's TokenSelection::groups, as
+# cd_bing_view() keeps them), merged in line order; membership is taken
+# from the core, never re-derived from `group_key`. Empty for a cell with
+# no `group_token` (a status cell, a declined one, or a selection with no
+# group), and where the body has no inventory.
+cd_join_bing <- function(views, label, state, token, group_token) {
+  n <- length(token)
+  lines <- rep(list(integer()), n)
+  vk <- paste(label, state, sep = "\r")
+  use <- !is.na(state) & !is.na(group_token)
+  for (u in unique(vk[use])) {
+    view <- views$bing[[u]]
+    if (is.null(view)) {
+      next
+    }
+    idx <- which(use & vk == u)
+    for (t in unique(token[idx])) {
+      hit <- view$groups$line %in% view$selected[[t]]
+      lines[idx[token[idx] == t]] <- list(
+        sort(as.integer(unlist(view$groups$lines[hit])))
+      )
+    }
+  }
+  lines
 }
 
 # --- Derived probes (spec section 6) ------------------------------------------
@@ -2930,7 +3029,11 @@ cd_probe_spellings <- function(bytes) {
 # once by its exact (type, name, value).
 cd_view_summary <- function(views, id) {
   vk <- sub("\r[^\r]*$", "", id)
-  inv <- if (endsWith(id, "\rgoogle")) views$inventories[[vk]]
+  inv <- if (endsWith(id, "\rgoogle")) {
+    views$inventories[[vk]]
+  } else if (endsWith(id, "\rbing")) {
+    views$bing[[vk]]
+  }
   if (is.null(inv)) {
     inv <- cd_empty_view()
   }
@@ -3082,9 +3185,10 @@ cd_other_diff <- function(a, b) {
 
 # The `rules` and `other_lines` tables, per distinct (view key, document
 # `capture_state`) in document order: Google's rows where a requested
-# reader reads that view for one of its documents, then one placeholder row
-# per waiting reader, its `status` the reader's `not_available: <ticket>`.
-# A refused claude view and a view no reader evaluates have no row.
+# reader reads that view for one of its documents, then Bing's where bing
+# does, then one placeholder row per waiting reader, its `status` the
+# reader's `not_available: <ticket>`. A refused claude view and a view no
+# reader evaluates have no row.
 # `capture_state` is the documents' own (spec section 5), so a `file` row
 # reads "unknown" as `documents` does; the view key folds it into
 # "complete" as the cells' key does.
@@ -3094,6 +3198,10 @@ cd_view_tables <- function(views) {
   read <- rep(FALSE, length(views$vk))
   for (r in google) {
     read <- read | (!is.na(views$view[[r]]) & views$view[[r]] == "google")
+  }
+  read_bing <- rep(FALSE, length(views$vk))
+  if ("bing" %in% views$readers) {
+    read_bing <- !is.na(views$view$bing)
   }
   row_key <- paste(views$vk, views$capture_state, sep = "\r")
   first <- labeled[!duplicated(row_key[labeled])]
@@ -3110,20 +3218,26 @@ cd_view_tables <- function(views) {
       list(body_label = rep(label, k), capture_state = rep(state, k),
            reader_view = view, status = status)
     }
-    if (any(read[row_key == row_key[[i]]])) {
-      r <- views$inventories[[u]]$rules
+    same <- row_key == row_key[[i]]
+    shown <- list(google = if (any(read[same])) views$inventories[[u]],
+                  bing = if (any(read_bing[same])) views$bing[[u]])
+    for (v in names(shown)) {
+      if (is.null(shown[[v]])) {
+        next
+      }
+      r <- shown[[v]]$rules
       k <- length(r$line)
       rule_parts[[length(rule_parts) + 1L]] <- c(
-        lead(k, rep("google", k), rep("available", k)),
+        lead(k, rep(v, k), rep("available", k)),
         list(group_id = r$group_id, group_agents = r$group_agents,
              group_key = r$group_key, type = r$type,
              value_raw = r$value_raw, value_matched = r$value_matched,
              line = r$line, rule_key = r$rule_key, rule_id = r$rule_id)
       )
-      o <- views$inventories[[u]]$other
+      o <- shown[[v]]$other
       k <- length(o$line)
       other_parts[[length(other_parts) + 1L]] <- c(
-        lead(k, rep("google", k), rep("available", k)),
+        lead(k, rep(v, k), rep("available", k)),
         list(type = o$type, name_raw = o$name_raw, value_raw = o$value_raw,
              line = o$line)
       )

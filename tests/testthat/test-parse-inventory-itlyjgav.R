@@ -3,9 +3,10 @@
 #
 # Google's view keeps each rule's value bytes exactly as the parser reads
 # them (rule_raw_value(), blanks stripped as the parser strips them) beside
-# the canonical, post-MaybeEscapePattern value the matcher uses. Bing,
-# Yandex and rfc9309 report `not_available: <ticket>` and never Google's
-# value. Lines follow Google's split (LF, CR LF, lone CR) with byte ranges.
+# the canonical, post-MaybeEscapePattern value the matcher uses. Yandex and
+# rfc9309 report `not_available: <ticket>` and never Google's value; Bing's
+# own view is pinned in test-parse-inventory-bing-clmquwuo.R. Lines follow
+# Google's split (LF, CR LF, lone CR) with byte ranges.
 
 pi_bytes <- function(...) {
   unlist(lapply(list(...), function(p) {
@@ -19,10 +20,9 @@ pi_google <- function(inv, name) {
 }
 
 pi_waiting <- c(
-  # Bing's inventory is vendored but not yet bound, Yandex's not vendored
-  # yet; ROBO-clmquwuo binds both.
-  bing = "not_available: ROBO-clmquwuo",
-  yandex = "not_available: ROBO-clmquwuo",
+  # Yandex's inventory is not vendored yet (YDX-erlregdy); ROBO-yvcpayax
+  # binds it. Bing's is bound (ROBO-clmquwuo).
+  yandex = "not_available: ROBO-yvcpayax",
   # ROBO-tcgppljp landed, and its matcher reports no groups: no open ticket
   # would supply them (ROBO-wkxsizby, MR 4a).
   rfc9309 = "not_available: reserved"
@@ -77,7 +77,7 @@ test_that("escapes, `$`, invalid UTF-8, latin1 and NUL keep their bytes", {
   expect_identical(rules$line, 2:7)
 })
 
-test_that("bing, yandex and rfc9309 read not_available, never Google's", {
+test_that("yandex and rfc9309 read not_available, never Google's", {
   body <- charToRaw("User-agent: *\nDisallow: /x\nSitemap: https://e.x/s\n")
   inv <- parse_inventory_v1(body)
   readers <- inv$readers
@@ -114,8 +114,10 @@ test_that("only requested readers are listed, and readers are checked", {
   expect_identical(inv$readers$reader, "chatgpt")
   expect_identical(inv$readers$reader_view, "google")
   expect_identical(unique(inv$rules$reader_view), "google")
+  inv <- parse_inventory_v1(body, readers = "yandex")
+  expect_identical(inv$rules$status, pi_waiting[["yandex"]])
   inv <- parse_inventory_v1(body, readers = "bing")
-  expect_identical(inv$rules$status, pi_waiting[["bing"]])
+  expect_identical(unique(inv$rules$reader_view), "bing")
   expect_error(parse_inventory_v1(body, readers = "msnbot"),
                class = "robotstxtr_invalid_reader")
   expect_error(parse_inventory_v1("User-agent: *"),
@@ -427,7 +429,7 @@ test_that("missing colon, an overlong line and an empty body", {
   for (name in c("groups", "rules", "other_lines", "diagnostics")) {
     expect_identical(nrow(pi_google(empty, name)), 0L)
     expect_identical(sum(empty[[name]]$reader_view %in% names(pi_waiting)),
-                     3L)
+                     2L)
   }
   expect_identical(
     empty$readers$view_status[empty$readers$reader == "google"], "complete"

@@ -412,11 +412,15 @@ Where each reader's columns come from:
   so the comparator joins the lines (the ruling below): the lines of every
   inventory group whose `group_key` holds the ASCII-lowercased
   `group_token`, merged in line order, empty without a group (a status
-  cell, a claude cell refused for its size). For bing it reads
-  `not_available: ROBO-clmquwuo` and for yandex
-  `not_available: ROBO-yvcpayax` (since 2026-12-07, ROBO-bqfdoimn: the
-  evaluators report `group_token`, but the lines wait on each backend's
-  parse inventory; `not_available: ROBO-bqfdoimn` before it); for rfc9309
+  cell, a claude cell refused for its size). For bing (ROBO-clmquwuo,
+  2026-12-07) the comparator joins the lines of every group of Bing's own
+  inventory whose start line the core's selection for the token names
+  (`Policy::EvaluateToken`'s `TokenSelection::groups`, read once per body
+  and token beside the inventory; membership is never re-derived from
+  `group_key`), merged in line order, empty without a group. For yandex it
+  reads `not_available: ROBO-yvcpayax` (since 2026-12-07, ROBO-bqfdoimn:
+  the evaluator reports `group_token`, but the lines wait on its parse
+  inventory; `not_available: ROBO-bqfdoimn` before it); for rfc9309
   `not_available: reserved`,
   which no open ticket supplies. A specific group whose rules miss the URL
   stays specific.
@@ -443,6 +447,12 @@ Each row also carries its line's byte range (`first_byte`, `last_byte`,
 from 1, the line ending left out), and the inventory's `lines` table gives
 the range of every line, so a reader whose own numbering differs (the
 held Bing CR case, ROBO-jtsmzesl) maps onto this one through the bytes.
+Bing's inventory numbers lines the same way (robotstxtbing `inventory.h`:
+lone CR, LF and CR LF each end a line, CR CR LF is two, a BOM stays in
+line 1), so its rows map 1:1 onto this table; ROBO-clmquwuo pins it. Its
+rules also carry the value's own byte range (`value_first_byte`,
+`value_last_byte`, from 1, an empty value with last one less than first),
+`NA` in Google's view.
 
 **`decision_changes`**: one row per (pair, reader pair, token, probe) whose
 decision, decision source, deciding line or selected group differs: both
@@ -480,9 +490,33 @@ strips around the value), `value_matched` (the reader's canonical
 value), `line`, and two report-local keys: `rule_key`, equal for the same
 (reader view, type, `value_raw`) in any body and any group, and `rule_id`,
 equal for the same (`rule_key`, `group_key`). A reader with no inventory
-(bing and yandex, `not_available: ROBO-clmquwuo`; rfc9309,
+(yandex, `not_available: ROBO-yvcpayax`; rfc9309,
 `not_available: reserved`) gets one placeholder row per view whose
 `status` is that string and whose other columns are `NA`.
+
+Bing's view (ROBO-clmquwuo, 2026-12-07) is its core's own parse inventory
+(robotstxtbing `Policy::inventory()`), over the whole body (the core has
+no window; a body over a parse limit has no inventory: `view_status`
+`not_parsed` in the inventory, its cells not evaluated, so the comparator
+declines it), grouped by Bing's rules, not Google's (rule 2a's sealed
+runs, a Crawl-delay ending a stacked run, an empty User-agent starting no
+group). `group_id` counts from 1. Each `group_key` key is a whole
+User-agent value folded as the core folds it (ASCII A-Z to a-z, every
+other byte kept), written with `%`, `,`, every ASCII control and every
+byte from 0x80 as an upper-case `%XX` before the keys are joined by `,`,
+so the column stays UTF-8 and splits back into its keys; the raw bytes
+stay in `group_agents`. A rule before the first group (an orphan) is
+listed, with `group_id`, `group_agents` and `group_key` `NA`; it is keyed
+on its own `group_key` `NA`. `value_matched` is `value_raw` with the two
+hex digits of each `%HH` upper-cased (the core's only rewrite), as UTF-8,
+on a match candidate, and `NA` on an empty, inert or orphan rule and where
+the bytes are not UTF-8 or hold a NUL; it is never Google's canonical
+form. The inventory (not the comparator's `rules`) also gives each rule
+its `rule_status` (the core's `matchable`, `empty`, `inert_member`,
+`missing_leading_slash`; `NA` in Google's view), its non-access lines the
+types `user_agent`, `sitemap`, `crawl_delay` and `unknown`, and its
+diagnostics the core's `DiagnosticCode` names, a vocabulary apart from
+Google's. Derived probes still come from Google's views only.
 
 A reader view is the rules the reader actually applies: each reader's
 `body_limit_bytes` (R/engine-contract-v1.R:448-451; 512000 bytes for
@@ -637,8 +671,8 @@ none):
 | Reader | bytes | decisions | selected group | rules and groups | other lines | diagnostics |
 |---|---|---|---|---|---|---|
 | google, chatgpt, claude | yes | yes, any token; raw matched value: the comparator joins `matched_line` to the inventory's `value_raw` (section 5) | `available`: the evaluator's group category (own, parent, `*`), its lines joined from the inventory's group `lines` | Google's parser view (`parse_inventory_v1()`, R/parse-inventory-v1.R, over `validation_groups()`), cut at Google's window, empty for claude over its refusal limit, with raw bytes beside the canonical value: ROBO-itlyjgav, done | Google view: ROBO-itlyjgav, done | the parser's line facts in the inventory; comparison reserved |
-| bing | yes | `available` since U4 (ROBO-bqfdoimn, 2026-12-07): `bingbot` and `adidxbot` as recorded, any other in-grammar token by the generic mode (`project_behavior`); `bingbot`, `adidxbot` only before it | `not_available: ROBO-clmquwuo`: `group_token` reports the tier since U4, its lines wait on the inventory | inventory reads `not_available: ROBO-clmquwuo`: BING-wkcgovqr is vendored but not yet bound (ROBO-clmquwuo) | same | reserved |
-| yandex | yes | `available` since U4 (2026-12-07): `YandexBot`, `Yandex`, `YandexAdditionalBot` as recorded, any other in-grammar token by the generic mode; those three only before it | `not_available: ROBO-yvcpayax`: `group_token` reports the tier since U4, its lines wait on the inventory | inventory reads `not_available: ROBO-clmquwuo`: YDX-erlregdy is not vendored yet (YDX-erlregdy, then ROBO-clmquwuo) | same | reserved |
+| bing | yes | `available` since U4 (ROBO-bqfdoimn, 2026-12-07): `bingbot` and `adidxbot` as recorded, any other in-grammar token by the generic mode (`project_behavior`); `bingbot`, `adidxbot` only before it | `available` since ROBO-clmquwuo (2026-12-07): the groups `EvaluateToken` selected, their lines joined from Bing's inventory | Bing's own view (`Policy::inventory()`, BING-wkcgovqr, bound by ROBO-clmquwuo, done), over the whole body, grouped by Bing's rules (section 5) | Bing view: ROBO-clmquwuo, done | the core's `DiagnosticCode` facts in the inventory; comparison reserved |
+| yandex | yes | `available` since U4 (2026-12-07): `YandexBot`, `Yandex`, `YandexAdditionalBot` as recorded, any other in-grammar token by the generic mode; those three only before it | `not_available: ROBO-yvcpayax`: `group_token` reports the tier since U4, its lines wait on the inventory | inventory reads `not_available: ROBO-yvcpayax`: YDX-erlregdy is not vendored yet (YDX-erlregdy, then ROBO-yvcpayax) | same | reserved |
 | rfc9309 | yes | the rfc9309 matcher (ROBO-tcgppljp, done): `available` where it is registered, else `not_available: reserved` | `not_available: reserved` | `not_available: reserved` | `not_available: reserved` | reserved |
 
 Every rfc9309 column but `decisions` reads `not_available: reserved`, in
@@ -654,7 +688,13 @@ token mode and the selected group (`EvaluateToken`, `SelectedGroup`) are on
 both siblings' main, unreleased (ROBO-bqfdoimn, comment of 2026-11-29).
 Amended 2026-12-07: both shipped in the vendored cores (ROBO-jtsmzesl), and
 U4 binds `EvaluateToken` (ROBO-bqfdoimn); the adapters report its tier as
-`group_token`, not its `SelectedGroup` lines.
+`group_token`, not its `SelectedGroup` lines. Amended again 2026-12-07
+(ROBO-clmquwuo): robotstxtbing 0.2.0 ships the group and rule inventory
+(`Policy::inventory()`, `inventory.h`), now bound, so Bing's rules, groups,
+other lines and selected group's lines are filled; the evaluation batch
+(`robotstxtr_bing_eval_batch_()`) is unchanged, and a separate routine
+reads the inventory and each token's selected groups. Yandex's core still
+has no inventory.
 The owner's 2026-12-04 decision puts the inventories into the same sibling
 releases (BING-wkcgovqr under robotstxtbing 0.2.0, YDX-erlregdy under
 robotstxtyandex 0.3.0), so robotstxtr 0.4.0 can ship every column above

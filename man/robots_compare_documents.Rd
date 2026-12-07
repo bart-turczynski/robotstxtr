@@ -201,7 +201,9 @@ both sides sits in a unit whose raw agents differ), \code{rule_key},
 \code{returning}.
 \item \code{other_lines}, the non-access lines, shaped as \code{rules}:
 \code{body_label}, \code{capture_state}, \code{reader_view}, \code{status}, \code{type}
-(\code{sitemap} or \code{unknown}), \code{name_raw}, \code{value_raw} and \code{line}.
+(\code{sitemap} or \code{unknown}; in Bing's view also \code{crawl_delay}, and
+\code{user_agent} for an empty-valued line, which starts no group),
+\code{name_raw}, \code{value_raw} and \code{line}.
 \item \code{other_line_changes}: \code{pair_id}, \code{from_document_id},
 \code{to_document_id}, \code{from_reader}, \code{to_reader}, \code{change} (\code{added} or
 \code{removed} on the exact type, name and value), \code{type}, \code{name_raw},
@@ -259,11 +261,14 @@ the cell's \code{matched_line} in the reader's view, never
 every inventory group whose \code{group_key} holds the ASCII-lowercased
 \code{group_token} (own, parent or \code{*}), merged in line order, empty
 without a group (a status cell, a \code{claude} cell refused for its size);
-\code{"not_available: ROBO-clmquwuo"} for \code{bing} and
-\code{"not_available: ROBO-yvcpayax"} for \code{yandex}, whose \code{group_token} says
-whose group decided but whose lines wait on a parse inventory, and
-\code{"not_available: reserved"} for \code{rfc9309}. A cell either side cannot
-supply is never compared, and never filled from the other side.
+for \code{bing}, the lines of every group of its parse inventory that its
+core's selection used for the token (as \code{Policy::EvaluateToken} reports
+it, never re-derived from \code{group_key}), merged in line order, empty
+without a group; \code{"not_available: ROBO-yvcpayax"} for \code{yandex}, whose
+\code{group_token} says whose group decided but whose lines wait on a parse
+inventory, and \code{"not_available: reserved"} for \code{rfc9309}. A cell either
+side cannot supply is never compared, and never filled from the other
+side.
 
 \strong{Reader views.} A view is keyed, as \code{cells} are, on the \code{body_label}
 and whether the capture is cut (\code{unknown} folds into \code{complete}): a
@@ -274,8 +279,16 @@ applied; the \code{claude} view is refused, with no rule, where the evaluator
 refuses the host for the document's evidence. A google reader has a
 view of a document only where its cells are evaluated: where they read
 \code{"not_evaluated"} (a cut short of the window, a stored 206) the
-document is declined, with no row and no rules comparison. A reader
-with no inventory (\code{bing} and \code{yandex}, \code{"not_available: ROBO-clmquwuo"}; \code{rfc9309}, \code{"not_available: reserved"}) gets one row
+document is declined, with no row and no rules comparison. The \code{bing}
+reader reads its core's own parse inventory (\code{reader_view} \code{"bing"}),
+taken once per view key over the whole body and grouped by Bing's
+rules, not Google's: a rule before the first group is listed with
+\code{group_id} and \code{group_key} \code{NA}, and \code{value_matched} is the value with
+each \verb{\%HH}'s hex digits upper-cased (\code{NA} on a rule the matcher never
+tries). It too has a view only where its cells are evaluated, so a body
+its parser refuses at a parse limit is declined. A reader with no
+inventory (\code{yandex}, \code{"not_available: ROBO-yvcpayax"}; \code{rfc9309},
+\code{"not_available: reserved"}) gets one row
 per view in \code{rules} and \code{other_lines} whose \code{status} is that string
 and whose other columns are \code{NA}. The change tables have rows only for
 a (pair, reader pair) whose two sides each have a view and read an
@@ -286,12 +299,12 @@ within unchanged membership, is no change.
 requested level actually compared the pair. The decisions level
 compares nothing when a side's document is not \code{ok}, no probe was
 evaluated, or no cell was supplied by both sides; the rules level when
-a side has no view or a side's reader has no inventory (\code{bing},
-\code{yandex}, \code{rfc9309} today), whose placeholder views compare nothing. A
+a side has no view or a side's reader has no inventory (\code{yandex},
+\code{rfc9309} today), whose placeholder views compare nothing. A
 missing inventory stops only the rules level: the decisions level can
 still compare such a pair, which then reads \code{"partial"}. Else
-\code{"partial"} when a side's reader has a \code{not_available} column (\code{bing},
-\code{yandex}, \code{rfc9309}) or, under the decisions level alone, a compared
+\code{"partial"} when a side's reader has a \code{not_available} column
+(\code{yandex}, \code{rfc9309}) or, under the decisions level alone, a compared
 cell is \code{not_available}, else \code{"compared"}.
 \code{n_decision_changes} is \code{NA} where the decisions level was not
 requested or did not compare the pair, including a pair where no cell
@@ -373,9 +386,9 @@ the package sources.
 Readers are this package's backends, not the live engines: the \code{readers}
 table's \code{fidelity_note} names each one's known gaps, and a column a
 reader cannot supply reads \code{"not_available: <ticket>"}, never
-another reader's value. Today the \code{bing} and \code{yandex} rules, groups and
-other lines read \code{"not_available: ROBO-clmquwuo"}, and every \code{rfc9309}
-column but its decisions reads \code{"not_available: reserved"}.
+another reader's value. Today the \code{yandex} rules, groups and other lines
+read \code{"not_available: ROBO-yvcpayax"}, and every \code{rfc9309} column but its
+decisions reads \code{"not_available: reserved"}.
 
 Row faults never abort: a file that cannot be read is \code{read_error}; a
 \code{url} that does not parse, a \code{fetch_user_agent} that is not a valid HTTP

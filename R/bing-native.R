@@ -28,6 +28,18 @@ bing_evaluate_batch <- function(bodies, body_index, product_tokens, targets) {
   native
 }
 
+# The parse inventory of each body in `bodies` (a list of raw vectors, each
+# parsed once), read through robotstxtbing's Policy::inventory()
+# (ROBO-clmquwuo): per body a list with `parse_status` and, when the body
+# parsed, `groups`, `rules`, `other_lines`, `diagnostics` and `selected`,
+# the start lines of the groups Policy::EvaluateToken selects for each of
+# `product_tokens` (NULL for a token it does not evaluate). See the TU
+# header of robotstxtr_bing_inventory_() for each column.
+bing_parse_inventory <- function(bodies, product_tokens = character()) {
+  robotstxtr_bing_inventory_(bodies = bodies,
+                             tokens = as.character(product_tokens))
+}
+
 # Convert one absolute HTTP(S) URL to its origin-form request target using
 # Bing's own byte-preserving lexical extractor, or NA_character_ on failure
 # (spec section 9). Vectorized over `url` for convenience in tests. An
