@@ -278,17 +278,21 @@ named, as documented spelled, as the one likely meant, with the line
 to write instead (\code{User-agent: Googlebot}), in place of the
 effect sentence; a value naming none keeps it. The listed tokens are
 the documented Google tokens and the package's Bing (\code{bingbot},
-\code{adidxbot}) and Yandex (\code{Yandex},
-\code{YandexAdditionalBot}) tokens only, so \code{YandexBot} and
-\code{GPTBot} are not named. A Google token is a warning, saying
+\code{adidxbot}) and Yandex (\code{YandexBot}, \code{Yandex},
+\code{YandexAdditionalBot}) tokens only, so \code{GPTBot} is not
+named. A Google token is a warning, saying
 where Google's crawler goes instead (the group naming the token or
 its parent, else \code{User-agent: *}, else no rules), but info, saying
 only "probably", when another line of the group still reaches it. In
 a file over Google's 512,000 bytes the row says where the crawler
 ends up is not stated, and only a line of the group naming the token
-itself makes it info. A Bing or Yandex token is info and says the
-package's matcher compares the whole value; a value naming none is
-info. No matcher reads the named token from the value.
+itself makes it info. A Bing or Yandex token is info and says how
+the package's matcher selects the group: Bing and
+\code{YandexAdditionalBot} compare the whole value, and
+\code{YandexBot} (alias \code{Yandex}) takes a group only when its
+value is a prefix of \code{YandexBot/3.0}, which such a value is
+not; a value naming none is info. No matcher reads the named token
+from the value.
 Latin letters with
 diacritics are not look-alikes. Every other code names the agent as
 written, and a code that names a cut value adds a sentence pointing
@@ -1216,7 +1220,10 @@ then a count), says a matcher comparing the whole
 value keeps the groups apart, and points to the \code{user_agent_cut} rows.
 It names the package's Bing matcher only when the token is a crawler the
 Bing backend evaluates (\code{bingbot}, \code{adidxbot}), and its Yandex matcher
-only for \code{Yandex} or \code{YandexAdditionalBot}. When an earlier group with the
+only for \code{YandexBot}, \code{Yandex} or \code{YandexAdditionalBot}, saying it merges
+only groups with the same whole value: it takes the groups naming the
+token whole, or for \code{YandexBot} and \code{Yandex} those whose value is the
+longest prefix of \code{YandexBot/3.0}. When an earlier group with the
 rule shares a whole value with the repeat's group, as \code{User-agent: Foo}
 beside \code{User-agent: Foo} and \verb{User-agent: 1bot} does, a matcher that
 compares the whole value merges them too, and the row keeps the plain

@@ -36,10 +36,11 @@ dc_apart <- c(
                "the groups apart"),
   bing = paste("The package's Bing matcher compares the whole value and",
                "keeps the groups apart"),
-  yandex = paste("The package's Yandex matcher compares the whole value and",
-                 "keeps the groups apart"),
-  both = paste("The package's Bing and Yandex matchers compare the whole",
-               "value and keep the groups apart")
+  yandex = paste("The package's Yandex matcher merges only groups with the",
+                 "same whole value and keeps the groups apart"),
+  both = paste("The package's Bing matcher compares the whole value, and its",
+               "Yandex matcher merges only groups with the same whole value;",
+               "both keep the groups apart")
 )
 
 dc_cut <- function(first_line, read_as, type = "Disallow", apart = "none") {
@@ -286,6 +287,7 @@ test_that("Bing or Yandex is named only for a crawler its backend evaluates", {
   for (case in list(c("bingbot", "bingbot.2", "bing"),
                     c("AdIdxBot", "adidxbot 1.0", "bing"),
                     c("Yandex", "Yandex 2.0", "yandex"),
+                    c("YandexBot", "YandexBot 2.0", "yandex"),
                     c("YandexAdditionalBot", "YandexAdditionalBot/1",
                       "yandex"))) {
     body <- function(first_rule) {
@@ -307,6 +309,20 @@ test_that("Bing or Yandex is named only for a crawler its backend evaluates", {
                        label = case[[2L]])
     }
   }
+  # Yandex takes only the groups whose value is the longest prefix of
+  # `YandexBot/3.0`: `YandexBot/3` here, so line 2's group is not merged in.
+  body <- dc_lines("User-agent: YandexBot", "Disallow: /a", "Disallow: /z",
+                   "", "User-agent: YandexBot/3", "Disallow: /a",
+                   "Disallow: /q")
+  d <- dc_rows(body)
+  expect_identical(d$line, 6L)
+  expect_identical(d$message, dc_cut(2L, paste(
+    "'YandexBot' and 'YandexBot/3' as one token, 'YandexBot',"
+  ), apart = "yandex"))
+  x <- robots_evaluate_text_v1(body, c("http://e.com/a", "http://e.com/z"),
+                               "YandexBot", "yandex", "yandex")$results
+  expect_identical(x$url_decision, c("disallow", "allow"))
+  expect_identical(x$matched_line, c(6L, NA_integer_))
   # Both engines, when the cut merges a token of each.
   d <- dc_rows(dc_lines(
     "User-agent: bingbot", "User-agent: Yandex", "Disallow: /a",
