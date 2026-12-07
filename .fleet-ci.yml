@@ -14,20 +14,22 @@ variant: fleet-r
 # a pre-commit pre-push hook, so it runs on every push whatever the tier;
 # _pkgdown.yml is excluded anyway, as the migration contract asks for every
 # allowlisted path a script or hook reads. scripts/check-policy-anchors.R reads
-# design/engine-profiles.md, so that file is excluded too: a docs-only edit
-# that drops an anchor gets the full tier. No other script under scripts/,
+# design/engine-profiles.md and design/rfc9309-matcher.md, so both are
+# excluded too: a docs-only edit that drops an anchor gets the full tier. No
+# other script under scripts/,
 # dev/, tests/ or data-raw/ reads design/**/*.md: the corpus generators and
 # PROVENANCE files only name a design/ spec as a string.
 docs_exclude:
   - _pkgdown.yml
   - design/engine-profiles.md
+  - design/rfc9309-matcher.md
 
 # Top-level Markdown the docs tier takes, though the classifier's allowlist
 # does not (fleet-ci v1.4.0): each is docs only while .Rbuildignore keeps it
-# out of the package. No gate outside the docs tier reads them:
-# scripts/check-bugreports.py reads CONTRIBUTING.md, but it is a pre-commit
-# pre-push hook, so it runs on every push whatever the tier. Never list a file
-# a cheap gate or a test reads.
+# out of the package. Only pre-commit pre-push hooks read them
+# (scripts/check-bugreports.py reads CONTRIBUTING.md, and codespell all
+# three), and those run on every push whatever the tier. Never list a file a
+# cheap gate or a test reads.
 docs_include:
   - AGENTS.md
   - CLAUDE.md
