@@ -188,8 +188,10 @@ group beside a separate ChatGPT-User group, which no probe covered
 
 - `Claude-User` in `exact_else_wildcard`, `observed`
   (access-and-blocklists/claude-blocklist.md; probes of 2026-11-12 to 13;
-  `design/engine-profiles.md` §5i). Since 2026-11-29 a row whose deciding
-  case no probe covered is `inferred` instead (section 10);
+  `design/engine-profiles.md` §5i; its own group over `*` and the sibling
+  tokens' groups not binding it, 2026-12-07, converters/claude-server.md).
+  Since 2026-11-29 a row whose deciding case no probe covered is `inferred`
+  instead (section 10);
 - `ClaudeBot` in `exact_else_wildcard`, `assumed` (maintainer decision B).
   The mode matches what ClaudeBot was seen to do: it applies its own
   `User-agent: ClaudeBot` group, and `*` binds it where the file does not
@@ -664,7 +666,7 @@ given.
 | N4 | the bing backend, token msnbot | ``"msnbot is not a recorded Bing token: the 2012 tier in which bingbot falls back to a `msnbot` group is contradicted (robotstxtr backend-evidence-inventory row nc-msnbot), so this row reads msnbot as any other token"`` |
 | N5 | `chatgpt` or `claude`, a token other than the reader's measured one | `sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)`, with `reader` `"chatgpt"` or `"claude"` and `measured_token` `"ChatGPT-User"` or `"Claude-User"` |
 | N6 | the bing or yandex backend, an unrecorded token, until U4 (section 8) | `sprintf("The %s core's generic token mode is vendored but not yet bound (ROBO-bqfdoimn), and until then it refuses this token", backend)`, with `backend` `"bing"` or `"yandex"` |
-| N7 | `claude`, token Claude-User, an `inferred` row (section 10) | ``"Claude-User was observed obeying its own group (2026-10-31 and 2026-11-08) and `*` in a file naming no other crawler (2026-11-16), not that a group naming only another crawler leaves it to `*` or that its own group overrides `*`: Google's rules, inferred until AGEN-olwbyctv measures them"`` |
+| N7 | `claude`, token Claude-User, an `inferred` row (section 10) | ``"Claude-User was observed obeying its own group, also over a `*` group (2026-10-31, 2026-11-08 and 2026-12-07), and `*` in a file naming no other crawler (2026-11-16), and not obeying a group naming only Claude-SearchBot, ClaudeBot, anthropic-ai, claude-web, Claude, Anthropic, Claude- or OAI-SearchBot in a file with no `*` group (2026-12-02 and 2026-12-07), not with a group naming another crawler, nor with one of those beside a `*` group: that such a group does not bind it is Google's rule, inferred"`` (reworded 2026-12-07, ROBO-gcurzngy) |
 | N8 | `chatgpt`, token ChatGPT-User, an `inferred` row (section 10) | ``"ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16), not with a group naming another crawler, nor with a ChatGPT-User group that names no OAI-SearchBot beside an OAI-SearchBot group: that such a group does not bind it is inferred"`` |
 
 Tokens are compared ASCII case-insensitively throughout. A ClaudeBot row
@@ -893,7 +895,7 @@ and Date the exact `readers$group_selection$measured` value (section 6).
 | yandex × YandexBot, Yandex | `prefix_else_wildcard` | `tester_observed` | S5 | profile `yandex-0.2.0`; corpus cases `ydx-crawler-yandexbot-*` (ROBO-hegmdbon, YDX-uawkbqtk); `Yandex` is the alias of the same profile | 2026-11-30 and 2026-12-04 |
 | yandex × YandexAdditionalBot | `exact_only` | `tester_observed` | S5 | the same profile; 51 of 442 corpus cases; exact matching kept by owner decision, 2026-12-06 | 2026-07-17 |
 | chatgpt × ChatGPT-User → OAI-SearchBot | `exact_only` on `OAI-SearchBot` (a redirect) | `observed`; a result row's own tier is its deciding case's (section 10) | S7 | converters/openai.md, AGEN-anxylhbt: an OAI-SearchBot group binds, alone, stacked with ChatGPT-User or beside a stricter `*`; a ChatGPT-User, GPTBot or `*` group alone does not; the `*` and OAI-SearchBot cases held again on fresh hosts 2026-12-02 (ROBO-kmhnnvuf). A group naming any other token is untested | 2026-11-13 to 2026-11-16 and 2026-12-02 |
-| claude × Claude-User | `exact_else_wildcard` | `observed`; a result row's own tier is its deciding case's (section 10) | S8 | claude-blocklist.md; engine-profiles.md §5i; converters/claude-server.md "robots.txt": its own group binds (2026-10-31; 2026-11-08 on the `cl-rb2` paths its own group disallowed, in a file whose `*` group disallowed other paths), `*` binds in a file naming no group (2026-11-16). Its own group over `*`, and a group naming only another crawler, are untested (AGEN-olwbyctv) | 2026-11-12 to 13 |
+| claude × Claude-User | `exact_else_wildcard` | `observed`; a result row's own tier is its deciding case's (section 10) | S8 | claude-blocklist.md; engine-profiles.md §5i; converters/claude-server.md "robots.txt": its own group binds (2026-10-31; 2026-11-08 on the `cl-rb2` paths its own group disallowed, in a file whose `*` group disallowed other paths), `*` binds in a file naming no group (2026-11-16); its own group overrides `*`, not merged with it, and a group naming only Claude-SearchBot, ClaudeBot, anthropic-ai or claude-web (AGEN-olwbyctv), `Claude`, `Anthropic` or `Claude-` (AGEN-hpjulvuu) does not bind it (2026-12-07, "Which groups bind Claude-User" and "Root tokens and letter case"), nor one naming only OAI-SearchBot (ROBO-kmhnnvuf K4, 2026-12-02). A sibling's group beside a `*` group, and any other token's group, are untested | 2026-11-12 to 13 and 2026-12-07 |
 | claude × ClaudeBot | `exact_else_wildcard` | `assumed` | S9 | maintainer decision B, 2026-11-28; divergence: claude-blocklist.md "How ClaudeBot reads robots.txt", AGEN-sutozgdb, the crawl of that date | 2026-11-22 |
 
 **Unrecorded tokens**, one row per reader:
@@ -1023,7 +1025,8 @@ The `claude` reader labeled every Claude-User row `observed`, and the
 `chatgpt` reader every ChatGPT-User row, whatever group decided the row.
 Two of `exact_else_wildcard`'s answers were never observed for Claude-User:
 a group naming only another crawler leaving it to `*`, and its own group
-taking precedence over `*`. Both are Google's parser rules. For
+taking precedence over `*`. Both are Google's parser rules. (Both were
+measured on 2026-12-07 for the scope the table gives; see the Errata.) For
 ChatGPT-User a group naming a token outside the ones AGEN-anxylhbt probed
 was never observed either, nor a ChatGPT-User group that names no
 OAI-SearchBot beside an OAI-SearchBot group (ROBO-aqtwemee). No row may
@@ -1058,9 +1061,10 @@ matcher files the group's rules under Claude-User, so nothing overrides `*`.
 | --- | --- | --- | --- |
 | claude × Claude-User | `group_token` Claude-User, `disallow` | `observed` | claude-server.md, 2026-10-31 and 2026-11-08 |
 | claude × Claude-User | `group_token` Claude-User, `allow`, no `*` group of its own | `observed` | the same: its own group binds |
-| claude × Claude-User | `group_token` Claude-User, `allow`, a `*` group of its own present | `inferred`, N7 | its own group over `*`: Google's rule (conservative: the `*` group may allow the path too) |
+| claude × Claude-User | `group_token` Claude-User, `allow`, a `*` group of its own present | `observed` (was `inferred`, N7, to 2026-12-07) | its own group over `*`, not merged with it: claude-server.md "Which groups bind Claude-User", AGEN-olwbyctv, 2026-12-07 (rl144 API 3/3, rl147 claude.ai 1/1: `/s/`, which only `*` disallowed, fetched). Each group order ran on one surface only |
 | claude × Claude-User | `group_token` `*`, no group names another token | `observed` | claude-server.md, 2026-11-16 (a file with one `*` group and no named group) |
-| claude × Claude-User | `group_token` `*`, a group names another token | `inferred`, N7 | a sibling's group not binding it: Google's rule |
+| claude × Claude-User | `group_token` `*`, no `*` group of its own, every other named token in {Claude-SearchBot, ClaudeBot, anthropic-ai, claude-web, Claude, Anthropic, Claude-, OAI-SearchBot} | `observed` (was `inferred`, N7, to 2026-12-07) | none of those groups binds it: AGEN-olwbyctv (the four siblings, rl140-rl143 API 3/3 each, rl146 claude.ai 1/1), AGEN-hpjulvuu (`Claude`, `Anthropic`, `Claude-`, rl152-rl154 API 2/2 each), ROBO-kmhnnvuf K4 (OAI-SearchBot, 2026-12-02, 3/3). Tokens as Google's leading-run parse reads them, ASCII case-insensitive |
+| claude × Claude-User | `group_token` `*`, a group names another token, and either a `*` group of its own is present or a named token is outside that set | `inferred`, N7 | no file paired a sibling's group with a `*` group, and no other token was probed: Google's rule |
 | chatgpt × ChatGPT-User | `group_token` OAI-SearchBot, no group naming ChatGPT-User without OAI-SearchBot | `observed` | AGEN-anxylhbt (rl62, rl81, rl82, rl84 stacked) |
 | chatgpt × ChatGPT-User | `group_token` OAI-SearchBot, a group naming ChatGPT-User and no OAI-SearchBot beside it | `inferred`, N8 | no probe covered a separate ChatGPT-User group beside an OAI-SearchBot group: Google's rule (ROBO-aqtwemee) |
 | chatgpt × ChatGPT-User | no group, every named token in {ChatGPT-User, GPTBot} | `observed` | AGEN-anxylhbt (rl61, rl79, rl1, rl80, rl83) |
@@ -1070,9 +1074,10 @@ matcher files the group's rules under Claude-User, so nothing overrides `*`.
 are unchanged. The schema revision moves to `2026-11-29.1` in both facades
 (section 5's rule: a value joins a published column's set and existing rows
 change tier). That revision is unreleased, so ROBO-aqtwemee's chatgpt row
-joined it without a further bump. When AGEN-olwbyctv or ROBO-kmhnnvuf
-measures a case, its row moves back to `observed`, or the decision changes
-in a separate ticket.
+joined it without a further bump. When a probe measures a case, its row
+moves back to `observed`, or the decision changes in a separate ticket.
+AGEN-olwbyctv and AGEN-hpjulvuu did so on 2026-12-07 (ROBO-gcurzngy): their
+rows joined the unreleased `2026-12-07.1`, with no new revision id.
 
 ## Errata
 
@@ -1085,3 +1090,4 @@ in a separate ticket.
 - 2026-12-07 (U4): §4.1's `group_token` on bing and yandex reads the reported tier: the caller's token as given on `named` (as `google_group_token_v1()` reads the own group), `*` on `wildcard`, NA on `none` and on every row the core did not evaluate. It names the caller's token even where the group's value is wider: under `bingbot` a `bingbot/2.0` group (B2), and under `YandexBot` a `Yandex` group (the prefix rule). It is filled on recorded rows too, so the bing and yandex pins moved only in `group_token` (`test-reader-token-bqfdoimn.R` checks the recorded digests with it reset to NA).
 - 2026-12-07 (U4): the comparator's bing and yandex `decisions` capability is `available`; `selected_group` waits on each backend's parse inventory, `not_available: ROBO-clmquwuo` (bing) and `not_available: ROBO-yvcpayax` (yandex), since `selected_group_lines` is joined from an inventory. N6 is retired, not reused. §9's pointers carry the date of this spec and say they are in force since U4.
 - 2026-12-07 (U4 review): §3.5's `note` is not "today's crawler-identity hint" verbatim. That hint said the token was "not a matcher-profile selector", but such a token now resolves, so the note says it is not a recorded profile and that the generic mode decides it, `exact_else_wildcard` as `project_behavior`; on yandex it ends with N3's caveat (4.3), the `Yandex` middle tier the generic mode skips.
+- 2026-12-07 (ROBO-gcurzngy): AGEN-olwbyctv and AGEN-hpjulvuu measured two of section 10's `inferred` Claude-User cases. Its own group allowing beside a `*` group is `observed`, and so is `*` (no group) in a file with no `*` group of its own whose other groups name only Claude-SearchBot, ClaudeBot, anthropic-ai, claude-web, Claude, Anthropic, Claude- or OAI-SearchBot (K4, 2026-12-02). A sibling's group beside a real `*` group stays `inferred`: no file paired them. N7 (§4.3), §2.2, §7 and section 10's table are updated in place; the change joins the unreleased `2026-12-07.1`. No decision moved.

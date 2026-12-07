@@ -370,9 +370,11 @@ ChatGPT-User row under \code{"chatgpt"} or a Claude-User row under \code{"claude
 that the matcher decided carries the tier of the case that decided it,
 read from Google's parse of the body: \code{observed} where agent-view's
 probes covered that case, and \code{inferred} (Google's rule, with a note
-saying what was measured) for Claude-User's own group allowing beside a
-\code{*} group of its own (a \code{*} stacked in Claude-User's group does not
-count), \code{*} deciding beside a group naming another token, ChatGPT-User
+saying what was measured; narrowed in \code{2026-12-07.1}) for \code{*} deciding
+a Claude-User row beside a group naming another token, unless the file
+has no \code{*} group and names only tokens whose groups were measured not to
+bind it (\code{Claude-SearchBot}, \code{ClaudeBot}, \code{anthropic-ai}, \code{claude-web},
+\code{Claude}, \code{Anthropic}, \verb{Claude-} and \code{OAI-SearchBot}), ChatGPT-User
 with no \code{OAI-SearchBot} group beside a group naming a token other than
 ChatGPT-User or GPTBot, and ChatGPT-User decided by an \code{OAI-SearchBot}
 group beside a group naming ChatGPT-User and no \code{OAI-SearchBot}. Every

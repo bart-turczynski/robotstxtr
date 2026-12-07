@@ -250,8 +250,7 @@ this run, so the change is sequenced after it, or handed to it.
 
 | Case | Agent | Why no row | Probe |
 | --- | --- | --- | --- |
-| A `Claude-SearchBot`-only, `ClaudeBot`-only or legacy-token-only group | Claude-User | untested; the reader will label these answers inferred once ROBO-wnctbqcu lands (on 1ec2c57, `claude / group_selection` is `observed`) | AGEN-olwbyctv; ROBO-wnctbqcu |
-| A `Claude-User` group beside a stricter `*` | Claude-User | untested | AGEN-olwbyctv; ROBO-wnctbqcu |
+| A sibling token's group (`Claude-SearchBot`, `ClaudeBot`, `anthropic-ai`, `claude-web`) beside a `*` group | Claude-User | untested: no file paired them (2026-12-07); the reader labels the row `inferred` | none recorded |
 | A ClaudeBot-only group where a `*` group exists | Claude-SearchBot | whether it obeys `*` is untested (reader-token-model §7) | none recorded |
 | robots.txt 4xx, 5xx, 429, a timeout, a long redirect chain | both vendors | untested (`status_policy` unmeasured in both readers) | AGEN-euhyoelj |
 | The 500,000-byte limit for ClaudeBot | ClaudeBot | measured on Claude-User only; R7 says so | none recorded |
@@ -271,7 +270,11 @@ this run, so the change is sequenced after it, or handed to it.
   hold for them. What differs: Claude-User's URL steps (R8) and its
   500,000-byte host refusal (R7), and ChatGPT-User's group binding (R1, R2).
   Claude-User binds like Google, its own group else `*`
-  (`claude / group_selection`).
+  (`claude / group_selection`). On 2026-12-07 a group naming only
+  `Claude-SearchBot`, `ClaudeBot`, `anthropic-ai`, `claude-web`
+  (AGEN-olwbyctv), `Claude`, `Anthropic` or `Claude-` (AGEN-hpjulvuu) did
+  not bind it, and its own group overrode a stricter `*` without merging
+  (AGEN-olwbyctv); both cases left section 5 then (ROBO-gcurzngy).
 - **ClaudeBot on the 82 cells where parsers agree** obeyed robots.txt on all
   of them (2026-11-22; AGEN-sutozgdb).
 

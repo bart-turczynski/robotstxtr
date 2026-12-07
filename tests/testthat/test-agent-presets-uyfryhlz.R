@@ -565,10 +565,15 @@ test_that("every preset behavior carries a tier and a source", {
                    "2026-11-13 to 2026-11-16 and 2026-12-02")
   expect_identical(pick("claude", "body_limit")$measured, "2026-11-12")
   # Claude's group selection is dated by its claude-blocklist.md probes
-  # (2026-11-12 to 13) and says which half is inferred (ROBO-wnctbqcu).
+  # (2026-11-12 to 13) and the 2026-12-07 group probes, and says which
+  # cases are inferred (ROBO-wnctbqcu, ROBO-gcurzngy).
   selection <- pick("claude", "group_selection")
-  expect_identical(selection$measured, "2026-11-12 to 2026-11-13")
-  expect_match(selection$note, "are inferred (AGEN-olwbyctv)", fixed = TRUE)
+  expect_identical(selection$measured,
+                   "2026-11-12 to 2026-11-13 and 2026-12-07")
+  expect_match(selection$note, "are observed (AGEN-olwbyctv, AGEN-hpjulvuu)",
+               fixed = TRUE)
+  expect_match(selection$note, "beside `*` not binding it is inferred",
+               fixed = TRUE)
   for (preset in agent_preset_ids_v1()) {
     other <- pick(preset, "other_access_paths")
     expect_match(other$note, "no complete probe matrix", fixed = TRUE)

@@ -334,7 +334,7 @@ spec_notes <- list(
   N5 = function(reader, measured_token) {
     sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)
   },
-  N7 = "Claude-User was observed obeying its own group (2026-10-31 and 2026-11-08) and `*` in a file naming no other crawler (2026-11-16), not that a group naming only another crawler leaves it to `*` or that its own group overrides `*`: Google's rules, inferred until AGEN-olwbyctv measures them",
+  N7 = "Claude-User was observed obeying its own group, also over a `*` group (2026-10-31, 2026-11-08 and 2026-12-07), and `*` in a file naming no other crawler (2026-11-16), and not obeying a group naming only Claude-SearchBot, ClaudeBot, anthropic-ai, claude-web, Claude, Anthropic, Claude- or OAI-SearchBot in a file with no `*` group (2026-12-02 and 2026-12-07), not with a group naming another crawler, nor with one of those beside a `*` group: that such a group does not bind it is Google's rule, inferred",
   N8 = "ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16), not with a group naming another crawler, nor with a ChatGPT-User group that names no OAI-SearchBot beside an OAI-SearchBot group: that such a group does not bind it is inferred"
 )
 
@@ -391,12 +391,12 @@ matrix_check_paths <- c("/named", "/private", "/oai")
 
 # The measured tokens' rows whose deciding case no probe covered
 # (ROBO-wnctbqcu), per check path; every other row keeps the tier above.
-# On the named body Claude-User's own group allows /private and /oai
-# beside a `*` group, and the OAI-SearchBot group decides beside a group
-# naming ChatGPT-User and no OAI-SearchBot (ROBO-aqtwemee); on the parent
-# body `*` or no group decides beside groups naming other crawlers.
+# On the named body the OAI-SearchBot group decides beside a group naming
+# ChatGPT-User and no OAI-SearchBot (ROBO-aqtwemee); Claude-User's own group
+# there is observed, also where it allows beside `*` (ROBO-gcurzngy). On
+# the parent body `*` or no group decides beside groups naming other
+# crawlers.
 matrix_inferred <- list(
-  `claude Claude-User named` = c(FALSE, TRUE, TRUE),
   `claude Claude-User parent` = rep(TRUE, 3L),
   `chatgpt ChatGPT-User named` = rep(TRUE, 3L),
   `chatgpt ChatGPT-User parent` = rep(TRUE, 3L)
@@ -681,11 +681,11 @@ test_that("the agent readers' lines of the table in 2.4", {
     spec_note("N5", "chatgpt")
   )
   # On the named body Claude-User's own group allows /x beside a `*` group,
-  # a case no probe covered (ROBO-wnctbqcu); the deciding-case tests below
-  # pin the observed ones.
+  # observed on 2026-12-07 (ROBO-gcurzngy); the deciding-case tests below
+  # pin the inferred ones.
   expect_selection(
     selection_of("Claude-User", reader = "claude"),
-    "exact_else_wildcard", "inferred", spec_sources[["S8"]], spec_note("N7")
+    "exact_else_wildcard", "observed", spec_sources[["S8"]]
   )
   expect_selection(
     selection_of("ClaudeBot", reader = "claude"),
@@ -892,6 +892,27 @@ deciding_bodies <- list(
     "User-agent: Claude-User\nDisallow: /a\n\n",
     "User-agent: ClaudeBot\nUser-agent: *\nDisallow: /b\n"
   ),
+  # The tokens whose group alone was measured not to bind Claude-User
+  # (ROBO-gcurzngy): the other three siblings, and the root tokens.
+  siblings = paste0(
+    "User-agent: Claude-SearchBot\nDisallow: /\n\n",
+    "User-agent: anthropic-ai\nDisallow: /\n\n",
+    "User-agent: claude-web\nDisallow: /\n"
+  ),
+  roots = paste0(
+    "User-agent: Claude\nDisallow: /\n\nUser-agent: Anthropic\n",
+    "Disallow: /\n\nUser-agent: Claude-\nDisallow: /\n"
+  ),
+  # A sibling's group beside a real `*` group, which no file paired, and
+  # a measured sibling beside an unmeasured token.
+  sibling_star = paste0(
+    "User-agent: ClaudeBot\nDisallow: /\n\n",
+    "User-agent: *\nDisallow: /b\n"
+  ),
+  sibling_google = paste0(
+    "User-agent: ClaudeBot\nDisallow: /\n\n",
+    "User-agent: Googlebot\nDisallow: /\n"
+  ),
   empty = "",
   bom = "\xef\xbb\xbfUser-agent: ClaudeBot\nDisallow: /\n",
   oai = "User-agent: OAI-SearchBot\nDisallow: /\n",
@@ -951,18 +972,26 @@ Encoding(deciding_bodies$bom) <- "UTF-8"
 # nolint start: line_length_linter.
 deciding_cases <- utils::read.csv(text = paste(
   "reader,token,body,path,decision,group,tier",
-  "claude,,sibling,/x,allow,*,inferred",
-  "claude,,own_star,/b,allow,Claude-User,inferred",
+  "claude,,sibling,/x,allow,*,observed",
+  "claude,,siblings,/x,allow,*,observed",
+  "claude,,roots,/x,allow,*,observed",
+  "claude,,oai,/x,allow,*,observed",
+  "claude,,sibling_star,/x,allow,*,inferred",
+  "claude,,sibling_star,/b,disallow,*,inferred",
+  "claude,,sibling_google,/x,allow,*,inferred",
+  "claude,,gptbot,/x,allow,*,inferred",
+  "claude,,own_star,/b,allow,Claude-User,observed",
   "claude,,own_star,/a,disallow,Claude-User,observed",
   "claude,,star,/b,disallow,*,observed",
   "claude,,own,/c,allow,Claude-User,observed",
   "claude,,own,/a,disallow,Claude-User,observed",
   "claude,,own_stacked_star,/x,allow,Claude-User,observed",
   "claude,,own_stacked_star,/a,disallow,Claude-User,observed",
-  "claude,,own_sibling_star,/x,allow,Claude-User,inferred",
+  "claude,,own_sibling_star,/x,allow,Claude-User,observed",
   "claude,,empty,/x,allow,*,observed",
-  "claude,,bom,/x,allow,*,inferred",
-  "claude,claude-user,sibling,/x,allow,*,inferred",
+  "claude,,bom,/x,allow,*,observed",
+  "claude,claude-user,sibling,/x,allow,*,observed",
+  "claude,claude-user,sibling_star,/x,allow,*,inferred",
   "claude,ClaudeBot,sibling,/x,disallow,ClaudeBot,assumed",
   "claude,ClaudeBot,own_star,/b,disallow,*,assumed",
   "claude,RandomBot,sibling,/x,allow,*,application_choice",
@@ -1046,7 +1075,8 @@ test_that("each deciding case of a measured token carries its own tier", {
 test_that("the tier of a NUL or invalid UTF-8 group line follows the parse", {
   # The line is cut at its NUL (ClaudeBot) or names its leading run before
   # the invalid byte (Claude): either way another token, as the matcher
-  # reads it.
+  # reads it, and one whose group was measured not to bind Claude-User
+  # (ROBO-gcurzngy).
   nul <- c(charToRaw("User-agent: ClaudeBot"), as.raw(0L),
            charToRaw("x\nDisallow: /\n"))
   bad <- c(charToRaw("User-agent: Claude"), as.raw(0xffL),
@@ -1056,9 +1086,16 @@ test_that("the tier of a NUL or invalid UTF-8 group line follows the parse", {
                                  reader = "claude")$results
     expect_identical(r$url_decision, "allow")
     expect_identical(r$group_token, "*")
-    expect_identical(r$group_selection_provenance, "inferred")
-    expect_identical(r$group_note, spec_note("N7"))
+    expect_identical(r$group_selection_provenance, "observed")
+    expect_true(is.na(r$group_note))
   }
+  # Cut at its NUL, an unmeasured token stays one.
+  google <- c(charToRaw("User-agent: Googlebot"), as.raw(0L),
+              charToRaw("x\nDisallow: /\n"))
+  r <- robots_evaluate_text_v1(google, "https://example.com/x",
+                               reader = "claude")$results
+  expect_identical(r$group_selection_provenance, "inferred")
+  expect_identical(r$group_note, spec_note("N7"))
   # A value with no leading token character names nothing.
   none <- robots_evaluate_text_v1(
     "User-agent: /x\nDisallow: /\n\nUser-agent: *bot\nDisallow: /\n",
@@ -1575,7 +1612,7 @@ test_that("case variants of recorded tokens keep their recorded mode", {
     list("CHATGPT-USER", "chatgpt", "exact_only", "inferred", c("N1", "N8")),
     list("claudebot", "claude", "exact_else_wildcard", "assumed",
          c("N2", "N5")),
-    list("CLAUDE-USER", "claude", "exact_else_wildcard", "inferred", "N7")
+    list("CLAUDE-USER", "claude", "exact_else_wildcard", "observed", NULL)
   )
   for (case in cases) {
     got <- selection_of(case[[1L]], reader = case[[2L]])
@@ -1765,7 +1802,7 @@ test_that("`readers$group_selection` holds the 25 rows of section 7", {
       c(rep("2026-11-09", 11L), "2026-07-23 and 2026-11-16 to 2026-11-26",
         "2026-07-23", rep("2026-11-30 and 2026-12-04", 2L), "2026-07-17",
         "2026-11-13 to 2026-11-16 and 2026-12-02",
-        "2026-11-12 to 2026-11-13", "2026-11-22")
+        "2026-11-12 to 2026-11-13 and 2026-12-07", "2026-11-22")
     )
     chatgpt <- recorded[recorded$reader == "chatgpt", ]
     expect_identical(chatgpt$matcher_token, "OAI-SearchBot")

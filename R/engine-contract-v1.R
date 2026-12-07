@@ -28,6 +28,14 @@ engine_contract_id_v1 <- function() {
 # revision moved, and no recorded token's decision. Both facades share the
 # results schema, so both moved.
 #
+# The same unreleased revision also narrows `inferred` on the `claude`
+# reader (ROBO-gcurzngy, the 2026-12-07 probes AGEN-olwbyctv and
+# AGEN-hpjulvuu): a Claude-User row its own group decided is `observed`
+# beside a `*` group too, and so is a row `*` decided in a file with no `*`
+# group whose other groups name only Claude-SearchBot, ClaudeBot,
+# anthropic-ai, claude-web, Claude, Anthropic, Claude- or OAI-SearchBot.
+# N7 is reworded to match. No decision moved, and no new revision id.
+#
 # 2026-12-06.1: the bounded backends' `group_selection` set gains
 # `exact_or_suffix_else_wildcard` (bingbot: Bing's B2 boundary,
 # robotstxtbing 0.2.0, ROBO-mtjcdmjm) and `prefix_else_wildcard`
@@ -650,11 +658,14 @@ reader_group_note_v1 <- function(id, value = NULL) {
       value, agent_preset_measured_token_v1(value)
     ),
     N7 = paste(
-      "Claude-User was observed obeying its own group (2026-10-31 and",
-      "2026-11-08) and `*` in a file naming no other crawler (2026-11-16),",
-      "not that a group naming only another crawler leaves it to `*` or that",
-      "its own group overrides `*`: Google's rules, inferred until",
-      "AGEN-olwbyctv measures them"
+      "Claude-User was observed obeying its own group, also over a `*`",
+      "group (2026-10-31, 2026-11-08 and 2026-12-07), and `*` in a file",
+      "naming no other crawler (2026-11-16), and not obeying a group naming",
+      "only Claude-SearchBot, ClaudeBot, anthropic-ai, claude-web, Claude,",
+      "Anthropic, Claude- or OAI-SearchBot in a file with no `*` group",
+      "(2026-12-02 and 2026-12-07), not with a group naming another crawler,",
+      "nor with one of those beside a `*` group: that such a group does not",
+      "bind it is Google's rule, inferred"
     ),
     N8 = paste(
       "ChatGPT-User was observed with groups naming OAI-SearchBot,",
@@ -709,7 +720,7 @@ engine_reader_group_selection_v1 <- function() {
     row("claude", "recorded", c("Claude-User", "ClaudeBot"),
         c("Claude-User", "ClaudeBot"), na, "exact_else_wildcard",
         c("observed", "assumed"), src[c("S8", "S9")],
-        c("2026-11-12 to 2026-11-13", "2026-11-22")),
+        c("2026-11-12 to 2026-11-13 and 2026-12-07", "2026-11-22")),
     row(c("google", "bing", "yandex", "chatgpt", "claude", "rfc9309"),
         "unrecorded", na, na, na, rep("exact_else_wildcard", 6L),
         c("documented", "project_behavior", "project_behavior",
@@ -883,6 +894,16 @@ google_body_agents_v1 <- function(body, own = character()) {
   )
 }
 
+# The tokens whose group, alone in a file with no `*` group, was measured
+# not to bind Claude-User, as google_body_agents_v1() reads them (the
+# leading run, lower-cased): the four Anthropic siblings (AGEN-olwbyctv,
+# 2026-12-07), `Claude`, `Anthropic` and `Claude-` (AGEN-hpjulvuu,
+# 2026-12-07) and OAI-SearchBot (ROBO-kmhnnvuf K4, 2026-12-02).
+claude_unbinding_tokens_v1 <- function() {
+  c("claude-searchbot", "claudebot", "anthropic-ai", "claude-web",
+    "claude", "anthropic", "claude-", "oai-searchbot")
+}
+
 # The deciding case's tier on the measured token's rows (ROBO-wnctbqcu,
 # design/reader-token-model.md section 4.1): under `chatgpt` or `claude`, a
 # row of the reader's measured token that the matcher decided is `observed`
@@ -891,12 +912,14 @@ google_body_agents_v1 <- function(body, own = character()) {
 # its pair's tier. `rows` are the matcher rows, `bodies` and `body_ids` the
 # body each read and its evidence index, so each body is parsed once.
 #
-#   claude, Claude-User: its own group disallowing, or allowing in a file
-#   with no `*` group, and `*` in a file naming no other token are observed
-#   (2026-10-31, 2026-11-08, 2026-11-16). Its own group allowing beside a
-#   `*` group (its own group overrides `*`; a `*` stacked in its own group
-#   opens no `*` group) and `*` beside a group naming another token (that
-#   group does not bind it) are inferred.
+#   claude, Claude-User: its own group, also over a `*` group (not merged
+#   with it), and `*` in a file naming no other token are observed
+#   (2026-10-31, 2026-11-08, 2026-11-16, 2026-12-07). In a file with no `*`
+#   group, no group applying beside groups naming only the tokens of
+#   claude_unbinding_tokens_v1() is observed too (AGEN-olwbyctv,
+#   AGEN-hpjulvuu, ROBO-kmhnnvuf K4); `group_token` is `*` there. `*`
+#   beside a group naming any other token, and a real `*` group beside a
+#   group naming any other token, are inferred: no file paired them.
 #
 #   chatgpt, ChatGPT-User: an OAI-SearchBot group, and no such group in a
 #   file naming only ChatGPT-User, GPTBot or `*`, are observed
@@ -936,9 +959,11 @@ reader_deciding_case_v1 <- function(selection, reader, tokens, rows,
   }
   group <- ascii_lower(group_token[rows])
   inferred <- if (identical(reader, "claude")) {
-    own <- !is.na(group) & group == measured
-    (own & url_decision[rows] == "allow" & has_star) |
-      (!is.na(group) & group == "*" & names_other(measured))
+    # Under a real `*` group only a file naming no other token was measured;
+    # with none, groups naming only the measured siblings were.
+    star <- !is.na(group) & group == "*"
+    star & ifelse(has_star, names_other(measured),
+                  names_other(c(measured, claude_unbinding_tokens_v1())))
   } else if (identical(reader, "chatgpt")) {
     # Per body, not per row: `facts` has one entry per body. A chatgpt row's
     # group is the OAI-SearchBot group the matcher reports, or NA.
@@ -1123,18 +1148,20 @@ agent_preset_behaviors_v1 <- function() {
       )
     ),
     common("chatgpt"),
-    # The halves measured are converters/claude-server.md's robots.txt
-    # sections (2026-10-31, 2026-11-08, 2026-11-16) and the S8 probes
-    # (2026-11-12 to 13); the rest is Google's rule (ROBO-wnctbqcu).
+    # The cases measured are converters/claude-server.md's robots.txt
+    # sections (2026-10-31, 2026-11-08, 2026-11-16, and AGEN-olwbyctv and
+    # AGEN-hpjulvuu on 2026-12-07) and the S8 probes (2026-11-12 to 13); the
+    # rest is Google's rule (ROBO-wnctbqcu, ROBO-gcurzngy).
     row(
       "claude", "group_selection", TRUE, "observed", claude,
-      "2026-11-12 to 2026-11-13",
+      "2026-11-12 to 2026-11-13 and 2026-12-07",
       paste(
-        "its own group, else `*`: its own group binding and `*` binding in",
-        "a file naming no other crawler are observed, a group naming only",
-        "another crawler not binding it and its own group overriding `*`",
-        "are inferred (AGEN-olwbyctv), and each row's",
-        "`group_selection_provenance` says which"
+        "its own group, else `*`: its own group binding, also over `*`, `*`",
+        "binding in a file naming no other crawler, and a group naming only",
+        "a measured sibling token not binding it in a file with no `*` group",
+        "are observed (AGEN-olwbyctv, AGEN-hpjulvuu), any other group or a",
+        "sibling's group beside `*` not binding it is inferred, and each",
+        "row's `group_selection_provenance` says which"
       )
     ),
     row(
@@ -3857,9 +3884,11 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' that the matcher decided carries the tier of the case that decided it,
 #' read from Google's parse of the body: `observed` where agent-view's
 #' probes covered that case, and `inferred` (Google's rule, with a note
-#' saying what was measured) for Claude-User's own group allowing beside a
-#' `*` group of its own (a `*` stacked in Claude-User's group does not
-#' count), `*` deciding beside a group naming another token, ChatGPT-User
+#' saying what was measured; narrowed in `2026-12-07.1`) for `*` deciding
+#' a Claude-User row beside a group naming another token, unless the file
+#' has no `*` group and names only tokens whose groups were measured not to
+#' bind it (`Claude-SearchBot`, `ClaudeBot`, `anthropic-ai`, `claude-web`,
+#' `Claude`, `Anthropic`, `Claude-` and `OAI-SearchBot`), ChatGPT-User
 #' with no `OAI-SearchBot` group beside a group naming a token other than
 #' ChatGPT-User or GPTBot, and ChatGPT-User decided by an `OAI-SearchBot`
 #' group beside a group naming ChatGPT-User and no `OAI-SearchBot`. Every

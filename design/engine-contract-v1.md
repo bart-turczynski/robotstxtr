@@ -515,9 +515,12 @@ section 10), a ChatGPT-User row under `chatgpt` or a Claude-User row under
 `claude` that the matcher decided carries the tier of the case that decided
 it, read from Google's parse of the body the matcher read: `observed` where
 agent-view's probes covered the case, `inferred` (Google's rule) where none
-did. Claude-User's own group allowing beside a `*` group of its own (a
-`*` stacked in Claude-User's group does not count), `*` deciding
-beside a group naming another token, ChatGPT-User with no `OAI-SearchBot`
+did. `*` deciding a Claude-User row beside a group naming another token,
+unless the file has no `*` group of its own and names only Claude-SearchBot,
+ClaudeBot, anthropic-ai, claude-web, Claude, Anthropic, Claude- or
+OAI-SearchBot (measured 2026-12-02 and 2026-12-07, ROBO-gcurzngy, in
+`2026-12-07.1`; its own group over `*`, `inferred` until then, is
+`observed` since), ChatGPT-User with no `OAI-SearchBot`
 group beside a group naming a token other than ChatGPT-User or GPTBot, and
 ChatGPT-User decided by an `OAI-SearchBot` group beside a group naming
 ChatGPT-User and no `OAI-SearchBot` (ROBO-aqtwemee) are `inferred`, with a

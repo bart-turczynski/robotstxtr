@@ -3,6 +3,7 @@
 * `robots_compare_documents()` fills Bing's rules, groups, other lines and `selected_group_lines` from its core's own parse inventory (ROBO-clmquwuo).
 * The `bing` and `yandex` backends decide any RFC 9309 identifier token, unrecorded ones `exact_else_wildcard` as `project_behavior`, filling `group_token`; `robots_resolve_matcher_profile_v1()` returns their row with `group_selection_provenance` and `note`, else aborts `robots_invalid_product_token` (ROBO-bqfdoimn).
 * `token_policy` reads `recorded_profiles`, not `bounded_profiles`, for `bing` and `yandex` in `matcher_capability` and `robots_resolve_matcher_profile_v1()` (ROBO-bqfdoimn).
+* `claude` reader: Claude-User's own group over `*`, and no group beside only a sibling Anthropic or OAI-SearchBot group, are `observed` (2026-12-07 probes) (ROBO-gcurzngy).
 * The `bing` backend is now robotstxtbing 0.2.0 and the `yandex` backend robotstxtyandex 0.3.1 (profile `yandex-0.2.0`); `matcher_revision` names the new pins (ROBO-jtsmzesl).
 * The `bing` backend ends a stacked `User-agent` run at an unrecognized line without a colon (ROBO-jtsmzesl).
 * The `yandex` backend reads `YandexBot`, with `Yandex` as its alias, selecting the group naming the longest prefix of `YandexBot/3.0`: `group_selection` `prefix_else_wildcard` (ROBO-hegmdbon).
