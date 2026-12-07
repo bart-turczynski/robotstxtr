@@ -97,10 +97,13 @@ iw_digest <- function(frame) {
 # ROBO-bqfdoimn (U4): each frame gains the `group_token` native column, and
 # the FooBot rows, refused by the core before, are decided by its generic
 # token mode (`*` where a `*` group applies); the recorded tokens' rows move
-# only in `group_token` (test-reader-token-bqfdoimn.R pins that).
+# only in `group_token` (test-reader-token-bqfdoimn.R pins that). Then the
+# refusal message for a token outside the identifier grammar was reworded
+# (no accepted selectors, no resolver hint): only the `error_message` of the
+# empty-token rows the core refuses moves.
 iw_pinned <- c(
-  yandex = "7a53033576112340377eb3606c0ee94a",
-  bing = "aef58f88b6341a460359f2e726f3e1c4"
+  yandex = "12c80e5030d464f357fff3cdf4e38d36",
+  bing = "cd39bede95f55d99049b5d9e49da0c12"
 )
 
 test_that("each adapter's full frame on the synthesized batch is unchanged", {
