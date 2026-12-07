@@ -530,8 +530,8 @@ test_that("ROBO-rdxgnqhw: robots_validate_url() gives the same row", {
 # member, or of the last, then a blank line, and the other members go. The
 # message's line numbers are Google's, so the body is split as Google splits it:
 # at LF, CR LF and a lone CR. Each engine still reads the body as written its
-# own way (the package's bing and yandex backends end a line at LF only), so a
-# row whose stacking a lone CR upsets shows up as changed decisions.
+# own way (the package's bing and yandex backends end a line at a lone CR too),
+# so a row whose stacking a lone CR upsets shows up as changed decisions.
 
 sr_unescape <- function(x) {
   bytes <- charToRaw(x)
@@ -735,14 +735,14 @@ for (shape in names(sr_shapes)) {
   }
 }
 
-# Review 4's bodies. A CR not directly before an LF: Google ends a line
-# there, the package's Bing and Yandex backends end a line at LF only,
-# though both engines end one at CR (design/engine-disagreements.md classes
-# 7 and 8), so the check skips the body. A VT or FF after a User-agent
-# value: Google trims it, the package's bing and yandex backends do not. A
-# tab-only User-agent value as a next group's first line: no group starts
-# there.
-sr_withheld <- list(
+# Review 4's bodies. A CR not directly before an LF ends a line on Google
+# and on the package's Bing and Yandex backends alike (robotstxtbing 0.2.0,
+# robotstxtyandex 0.3.0; ROBO-gwmdrbrv), so those bodies get the row, and
+# the oracle below checks its stacking on every engine. A VT or FF after a
+# User-agent value: Google trims it, the package's bing and yandex backends
+# do not. A tab-only User-agent value as a next group's first line: no
+# group starts there.
+sr_cr <- list(
   cr_comment = paste0("User-agent: Yandex\nDisallow: /x\n# c\rUser-agent: ",
                       "Foo\nDisallow: /y\n\nUser-agent: bingbot\n",
                       "Disallow: /x\n"),
@@ -756,7 +756,9 @@ sr_withheld <- list(
   crcr_agent_yandex = sr_j(sr_g("User-agent: Yandex\r\r", "Disallow: /x"),
                            sr_g("User-agent: bingbot", "Disallow: /x")),
   all_cr = paste0("User-agent: bingbot\rDisallow: /x\r\rUser-agent: ",
-                  "Yandex\rDisallow: /x\r"),
+                  "Yandex\rDisallow: /x\r")
+)
+sr_withheld <- list(
   ua_vt_bing = sr_j(sr_g("User-agent: bingbot\v", "Disallow: /x"),
                     sr_g("User-agent: Yandex", "Disallow: /x")),
   ua_ff_yandex = sr_j(sr_g("User-agent: Yandex\f", "Disallow: /x"),
@@ -772,7 +774,7 @@ sr_spaced <- list(
   tab_line = sr_j(sr_g("User-agent: Yandex", "\t \t", "Disallow: /x"),
                   sr_g("User-agent: bingbot", "Disallow: /x"))
 )
-sr_probes <- c(sr_probes, sr_withheld, sr_spaced)
+sr_probes <- c(sr_probes, sr_cr, sr_withheld, sr_spaced)
 
 test_that("ROBO-rdxgnqhw: line ends and controls other engines read keep out", {
   for (name in names(sr_withheld)) {
@@ -780,6 +782,18 @@ test_that("ROBO-rdxgnqhw: line ends and controls other engines read keep out", {
   }
   # A plain CR LF body still gives its row.
   expect_identical(sr_codes(sr_probes$crlf), sr_code)
+  # So does a body with a lone CR: every engine ends a line there.
+  for (name in names(sr_cr)) {
+    expect_identical(sr_codes(sr_cr[[name]]), sr_code, label = name)
+  }
+  # A body whose every line ends at a lone CR: the row is on line 1 and
+  # names the second group's first line, 4.
+  d <- sr_diag(sr_cr$all_cr)
+  expect_identical(d$line, 1L)
+  expect_match(d$message, paste0(
+    "The group at line 1 and the group at line 4 give their crawlers the ",
+    "same rules, as written."
+  ), fixed = TRUE)
   # A whitespace-only line inside a group is blank: the row stays.
   for (name in names(sr_spaced)) {
     expect_identical(sr_codes(sr_spaced[[name]]), sr_code, label = name)

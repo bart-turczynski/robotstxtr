@@ -345,12 +345,10 @@ test_that("a lone CR body: Google's lines, Google's reading", {
     "User-agent: *\rDisallow: /a\rUser-agnet: x\rDisallow: /\r"
   )
   expect_identical(nm_rows(x)$message, nm_agent(nm_stay("line 4", "`*`")))
-  # A rule near miss speaks for Google only there.
+  # A rule near miss keeps the wording for every engine: the package's Bing
+  # and Yandex backends end a line at a lone CR too (ROBO-gwmdrbrv).
   x <- robots_validate_text("User-agent: *\rDeny: /\r")
-  expect_identical(nm_rows(x)$message, paste0(
-    nm_lead("Deny", "disallow", "Google does not read"),
-    ", so Google does not apply this rule."
-  ))
+  expect_identical(nm_rows(x)$message, nm_rule("Deny", "disallow"))
 })
 
 test_that("a CRLF body keeps the wording for every engine", {
@@ -494,8 +492,7 @@ nm_time_sentences <- function(rules, near = 2000L) {
   rows <- which(parsed$type == "unknown")
   min(vapply(1:5, function(k) {
     system.time(for (i in rows) {
-      near_miss_sentence("user-agent", i, parsed, neighbors, FALSE, FALSE,
-                         FALSE)
+      near_miss_sentence("user-agent", i, parsed, neighbors, FALSE, FALSE)
     })[["elapsed"]]
   }, 0))
 }

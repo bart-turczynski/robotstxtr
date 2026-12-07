@@ -1165,11 +1165,12 @@ validation_unsupported <- c(
 #' stacked group (five of each, then a count). A byte outside printable
 #' ASCII is shown as an escape, and a name or rule over 64 bytes is
 #' shortened, so the stacked group in the message is a guide, not a
-#' byte-exact copy. The check is skipped for a body cut at `max_bytes`, a
-#' body with a lone CR (a CR not directly before an LF: the package's Bing
-#' and Yandex backends end a line at LF only, though both engines end one at
-#' CR), and a body over 512,000 bytes (the package's `yandex` ruleset reads
-#' a fetched file over 512,000 bytes as allow-all, where Yandex documents
+#' byte-exact copy. Google and the package's Bing and Yandex backends all
+#' end a line at LF, CR LF or a lone CR, so a body with CR line ends is
+#' checked like any other. The check is skipped for a body cut at
+#' `max_bytes` and a body over 512,000 bytes (the package's `yandex`
+#' ruleset reads a fetched file over 512,000 bytes as allow-all, where
+#' Yandex documents
 #' 500 KB, and Google reads only its first 512,000).
 #'
 #' For `disallow_tied_by_allow`, an Allow and a Disallow with the same
@@ -2222,12 +2223,10 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     hidden$line[hidden$misnamed]
   by_token <- groups$agents$hidden & nzchar(groups$agents$token)
   groups$agents$crawler[by_token] <- groups$agents$token[by_token]
-  # The User-agent lines Google joins to the open group (ROBO-xepnhfgs), and
-  # whether a CR ends a line without an LF: read here for the near-miss
-  # sentence (ROBO-klmjfsvd), and below for their own rows.
+  # The User-agent lines Google joins to the open group (ROBO-xepnhfgs):
+  # read here for the near-miss sentence (ROBO-klmjfsvd), and below for
+  # their own rows.
   joined_found <- joined_user_agent_diagnostics(groups, parsed)
-  lone_cr <- any(bytes == as.raw(0x0d) &
-                   c(bytes[-1L], as.raw(0x00)) != as.raw(0x0a))
   near_neighbors <- NULL
   near_cache <- new.env(hash = TRUE, parent = emptyenv())
   # By ASCII key: the directive a key led by a space or invisible character
@@ -2404,7 +2403,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
               )
             }
             near_miss_sentence(
-              "user-agent", i, parsed, near_neighbors, lone_cr,
+              "user-agent", i, parsed, near_neighbors,
               body_truncated, stored_size > 512000L, lead = lead
             )
           } else if (hidden_key$type %in% c("allow", "disallow")) {
@@ -2442,7 +2441,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
             )
           }
           near_note <- near_miss_sentence(
-            near, i, parsed, near_neighbors, lone_cr, body_truncated,
+            near, i, parsed, near_neighbors, body_truncated,
             stored_size > 512000L
           )
         }
@@ -2776,12 +2775,11 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # cut body is skipped. A joined or cut User-agent line, and a line a NUL
   # cuts on Google's reading only, keep their group out. The rules as
   # written are read here once; the trailing-slash checks below reuse them.
-  # The whole check is skipped for a body with a CR not directly before an
-  # LF: these lines are Google's, which ends a line at a lone CR too, while
-  # the package's Bing and Yandex backends end one at LF only, though both
-  # engines end one at CR (design/engine-disagreements.md classes 7 and 8,
-  # local-fidelity gaps), so the backends' groups may run differently. It is
-  # skipped too for a body over 512,000 bytes, the engine window: the
+  # These lines are Google's, and Google and the package's Bing and Yandex
+  # backends all end a line at a lone CR too (robotstxtbing 0.2.0,
+  # robotstxtyandex 0.3.0; ROBO-gwmdrbrv), so a body with CR line ends
+  # runs. The whole check is skipped for a body over 512,000 bytes, the
+  # engine window: the
   # package's `yandex` ruleset reads a fetched file over 512,000 bytes as
   # allow-all (ROBO-wjgpdpcv; Yandex documents 500 KB,
   # design/engine-profiles.md section 7, [documented]), and Google reads only
@@ -2797,7 +2795,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     parsed$missing_colon[match(rule_line, parsed$line)], groups$rules$empty
   )
   if (cut_runs("user_agent_groups_same_rules", body_truncated)) {
-    found <- if (lone_cr || stored_size > 512000L) {
+    found <- if (stored_size > 512000L) {
       ai_training_rows()
     } else {
       same_rules_group_diagnostics(
@@ -14167,9 +14165,9 @@ near_miss_neighbors <- function(parsed, groups, joined) {
 # A rule near miss: no engine reads the key as Allow or Disallow. Bing's
 # tester honors no field name outside Google's register (robotstxt-cpp-bing
 # docs/DECISIONS.md, 2026-11-23), and Yandex's flags typos as unknown
-# directives (robotstxtyandex field-name typo closure, 2026-08-05). In a body
-# with a lone CR it speaks for Google only, as Google's lines are the ones
-# read here.
+# directives (robotstxtyandex field-name typo closure, 2026-08-05). The
+# lines read here are Google's, and all three end a line at a lone CR too
+# (ROBO-gwmdrbrv), so a body with CR line ends changes nothing.
 # A User-agent near miss: only Google's reading is stated (where the rules
 # after it go, and to which crawlers), then that Bing and Yandex may read
 # the following lines differently. It names no rewrite: a typo fixed
@@ -14179,8 +14177,8 @@ near_miss_neighbors <- function(parsed, groups, joined) {
 # `lead`, when given, replaces the first clause (a User-agent key hidden
 # behind a space or invisible character, ROBO-jsecjjyo); the rest is the
 # same Google reading.
-near_miss_sentence <- function(target, i, parsed, neighbors, lone_cr,
-                               truncated, big, cap = 5L, lead = NULL) {
+near_miss_sentence <- function(target, i, parsed, neighbors, truncated, big,
+                               cap = 5L, lead = NULL) {
   label <- c("user-agent" = "User-agent", allow = "Allow",
              disallow = "Disallow")[[target]]
   if (is.null(lead)) {
@@ -14190,15 +14188,14 @@ near_miss_sentence <- function(target, i, parsed, neighbors, lone_cr,
       parsed$action[[i]]
     )), fixed = TRUE)
     lead <- sprintf("The key `%s` resembles `%s`, but %s it as %s", key,
-                    label, if (lone_cr || identical(target, "user-agent")) {
+                    label, if (identical(target, "user-agent")) {
                       "Google does not read"
                     } else {
                       "no engine reads"
                     }, label)
   }
   if (!identical(target, "user-agent")) {
-    return(paste0(lead, ", so ", if (lone_cr) "Google does not apply" else
-      "no engine applies", " this rule."))
+    return(paste0(lead, ", so no engine applies this rule."))
   }
   out <- paste0(lead, ", so on Google it starts no group.")
   others <- " Bing and Yandex may read the following lines differently."
