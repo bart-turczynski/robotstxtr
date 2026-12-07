@@ -1,6 +1,6 @@
 # The coverage baseline (ROBO-ackuvkaa): per-function line coverage of R/
 # and of the C++ glue in src/, which the v2 suite must match or beat before
-# the cutover (_scratch/test-refactor-spec.md rev 2, section 6, Phase 4).
+# the cutover (design/test-refactor-spec.md rev 2, section 6, Phase 4).
 #
 #   ROBOTSTXTR_TEST_SUITE=legacy \
 #     Rscript dev/test-audit/coverage-baseline.R <output directory> [filter]
@@ -31,26 +31,27 @@ local({
   sys.source(file.path(here, "audit-common.R"), envir = globalenv())
 })
 
+# covr's own line table, as covr::percent_coverage() counts it: each
+# expression covers every line from its first to its last, and a line counts
+# as covered only when every expression on it ran (the minimum), blank lines
+# excluded. The rows below partition that table, so their `lines` and
+# `covered` add up to the header's overall figure.
 per_function <- function(cov) {
-  df <- as.data.frame(cov)
-  df$functions[is.na(df$functions)] <- ""
-  # A line is covered when any expression on it ran.
-  line_key <- paste(df$filename, df$functions, df$first_line, sep = "\r")
-  covered <- tapply(df$value > 0, line_key, any)
-  lines <- unique(df[, c("filename", "functions", "first_line")])
-  lines$covered <- unname(covered[paste(lines$filename, lines$functions,
-                                        lines$first_line, sep = "\r")])
+  lines <- covr::tally_coverage(cov, by = "line")
+  lines$functions <- as.character(lines$functions)
+  lines$functions[is.na(lines$functions)] <- ""
   unit <- ifelse(nzchar(lines$functions),
                  paste(lines$filename, lines$functions, sep = "\r"),
-                 paste(lines$filename, lines$first_line, sep = "\r"))
+                 paste(lines$filename, lines$line, sep = "\r"))
   out <- do.call(rbind, lapply(split(lines, unit), function(u) {
+    covered <- sum(u$value > 0)
     data.frame(
       file = u$filename[[1L]],
       function_name = u$functions[[1L]],
-      first_line = min(u$first_line),
+      first_line = min(u$line),
       lines = nrow(u),
-      covered = sum(u$covered),
-      percent = sprintf("%.2f", 100 * sum(u$covered) / nrow(u)),
+      covered = covered,
+      percent = sprintf("%.2f", 100 * covered / nrow(u)),
       stringsAsFactors = FALSE
     )
   }))
@@ -68,7 +69,8 @@ main <- function(args) {
   if (!requireNamespace("covr", quietly = TRUE)) {
     stop("covr is not installed", call. = FALSE)
   }
-  if (identical(Sys.getenv("NOT_CRAN"), "true")) {
+  # testthat's skip_on_cran() reads NOT_CRAN the same way.
+  if (isTRUE(as.logical(Sys.getenv("NOT_CRAN")))) {
     stop("unset NOT_CRAN, as the T2 coverage job has it", call. = FALSE)
   }
   if (!nzchar(Sys.getenv("ROBOTSTXTR_TEST_SUITE"))) {
@@ -88,6 +90,12 @@ main <- function(args) {
   saveRDS(cov, file.path(outdir, "coverage-baseline.rds"))
 
   rows <- per_function(cov)
+  overall <- covr::percent_coverage(cov)
+  if (!isTRUE(all.equal(100 * sum(rows$covered) / sum(rows$lines),
+                        overall))) {
+    stop("the per-function rows do not add up to covr's overall figure",
+         call. = FALSE)
+  }
   header <- audit_header(
     root, "coverage-baseline.csv", packages = c("covr", "testthat"),
     extra = c(
@@ -96,8 +104,9 @@ main <- function(args) {
       } else {
         paste0("tests/testthat/, filter ", filter)
       }),
-      paste0("overall line coverage: ",
-             sprintf("%.2f", covr::percent_coverage(cov)), "%"),
+      paste0("overall line coverage: ", sprintf("%.2f", overall), "% (",
+             sum(rows$covered), " of ", sum(rows$lines),
+             " lines; the rows add up to it)"),
       "exclusions: .covrignore and covr's defaults (src/cpp11.cpp, R/cpp11.R)",
       "src/ rows without a gcov function name are per line"
     )

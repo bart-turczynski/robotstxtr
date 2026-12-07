@@ -1,6 +1,6 @@
 # The test-migration ledger (ROBO-ackuvkaa): one row per test_that() call in
 # the legacy suite (tests/testthat/), seeded with its fate under the test
-# refactor spec (_scratch/test-refactor-spec.md rev 2, section 5), plus the
+# refactor spec (design/test-refactor-spec.md rev 2, section 5), plus the
 # per-file dispositions and the export ownership table (section 4).
 #
 #   Rscript dev/test-audit/migration-ledger.R <output directory>
@@ -260,7 +260,7 @@ main <- function(args) {
   extra <- c(
     paste0("source: tests/testthat/ (", length(paths), " R files, ",
            nrow(ledger), " test_that calls)"),
-    "seed: _scratch/test-refactor-spec.md rev 2, sections 4 and 5"
+    "seed: design/test-refactor-spec.md rev 2, sections 4 and 5"
   )
   write_audit_csv(ledger, file.path(outdir, "migration-ledger.csv"),
                   audit_header(root, "migration-ledger.csv", extra = extra))

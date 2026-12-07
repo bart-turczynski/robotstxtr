@@ -40,14 +40,23 @@ audit_git <- function(root, ...) {
   if (length(out)) out else ""
 }
 
+# The paths whose untracked files change what a generator measures: a new
+# test file or helper runs, a new R/ or src/ file is built.
+audit_input_paths <- c("tests", "R", "src", "inst", "DESCRIPTION", "NAMESPACE")
+
 # One line per fact, each starting with `# `: the commit (with `+dirty` when
-# the tree differs from it, tests/ included), R and the named package
-# versions, and the environment variables that decide which tests run. No
-# timestamp, so a rerun at the same commit writes the same bytes.
+# the tree differs from it: a tracked change anywhere, or an untracked file
+# under audit_input_paths), R and the named package versions, and the
+# environment variables that decide which tests run. No timestamp, so a
+# rerun at the same commit writes the same bytes.
 audit_header <- function(root, artifact, packages = character(),
                          extra = character()) {
   sha <- audit_git(root, "rev-parse", "HEAD")
-  dirty <- audit_git(root, "status", "--porcelain", "--untracked-files=no")
+  dirty <- c(
+    audit_git(root, "status", "--porcelain", "--untracked-files=no"),
+    audit_git(root, "status", "--porcelain", "--untracked-files=all", "--",
+              audit_input_paths)
+  )
   if (any(nzchar(dirty))) {
     sha <- paste0(sha, "+dirty")
   }
