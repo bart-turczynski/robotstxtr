@@ -130,7 +130,7 @@ test_that("ROBO-yuqtnqbj: the retried pattern is end-anchored", {
 
 test_that("ROBO-yuqtnqbj: Bing and Yandex have no index.htm fallback", {
   # Local-backend predictions, not vendor observations: robotstxtbing 0.2.0
-  # (payload 22ba1b6f) and robotstxtyandex 0.3.0 (payload 607912a), as
+  # (payload 22ba1b6f) and robotstxtyandex 0.3.1 (payload 3d04ea3), as
   # inst/vendor/*/MANIFEST.dcf pin them. Where Google opens the directory by
   # the fallback, both keep the longest Disallow (line 2). ROBO-traxexwm
   # holds the webmaster-tool checks that may revise this.

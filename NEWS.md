@@ -1,6 +1,6 @@
 # robotstxtr (development version)
 
-* The `bing` backend is now robotstxtbing 0.2.0 and the `yandex` backend robotstxtyandex 0.3.0 (profile `yandex-0.2.0`); `matcher_revision` names the new pins (ROBO-jtsmzesl).
+* The `bing` backend is now robotstxtbing 0.2.0 and the `yandex` backend robotstxtyandex 0.3.1 (profile `yandex-0.2.0`); `matcher_revision` names the new pins (ROBO-jtsmzesl).
 * The `bing` backend ends a stacked `User-agent` run at an unrecognized line without a colon (ROBO-jtsmzesl).
 * The `yandex` backend reads `YandexBot`, with `Yandex` as its alias, selecting the group naming the longest prefix of `YandexBot/3.0`: `group_selection` `prefix_else_wildcard` (ROBO-hegmdbon).
 * The `bing` backend reads `bingbot/2.0`, `bingbot 2.0` and `bingbot*` groups as bingbot's: `group_selection` `exact_or_suffix_else_wildcard` (ROBO-mtjcdmjm).

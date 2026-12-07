@@ -5,13 +5,13 @@ ContractId: robotstxtr.yandex-backend/v2
 ContractRevision: 2026-12-06.1
 ContractFile: design/robotstxtyandex-integration-v2-spec.md
 Frozen: true
-LibraryVersion: 0.3.0
-PayloadTag: 0.3.0
-PayloadTagObject: 07b18756da4d892139043f8064ad69a38d4c9c27
-PayloadCommit: 607912afb59ce1c3f87f615d27bdefac2abeb203
-PayloadCommitShort: 607912a
-PayloadNote: The owner approved this pin on 2026-12-06 (ROBO-jtsmzesl, explicit consent in the robotstxtr session): robotstxtyandex 0.3.0, the commit 607912a that the annotated tag 0.3.0 (tag object 07b18756, "robotstxtyandex 0.3.0 -- profile yandex-0.2.0", YDX-mqgrsyls) targets, released with docs/RELEASE_0_3_0.md. The payload identity is the commit; the tag object is recorded so the pin resolves deterministically. The profile-source and accepted-corpus revision c6c942c is the earlier main-line merge at which the yandex-0.2.0 behavior and corpus were complete; the release commit changes no behavior. ArchiveSha256 is the Unix SHA-256 of `git archive --format=tar.gz --prefix=robotstxtyandex-0.3.0/ 607912a`, the recipe of the 0.2.0 handoff, computed for this import (robotstxtyandex publishes no digest for the 0.3.0 payload archive). It replaces the 0.2.0 pin fdd60a7 (profile yandex-0.1.0).
-ArchiveSha256: af521c7ad9b44404376b1da33dbdf8b6a384a3f975a83c7f8165158692da64b5
+LibraryVersion: 0.3.1
+PayloadTag: 0.3.1
+PayloadTagObject: 0712132181a2780af08a961d62d216c404e3d2f1
+PayloadCommit: 3d04ea35abb88044b07ac23f72884877a715328e
+PayloadCommitShort: 3d04ea3
+PayloadNote: The owner approved this pin on 2026-12-07 (ROBO-jtsmzesl, explicit consent in the robotstxtr session): robotstxtyandex 0.3.1, the commit 3d04ea3 that the annotated tag 0.3.1 (tag object 0712132, "robotstxtyandex 0.3.1 -- profile yandex-0.2.0: drop std::abort from SelectorFor", YDX-kguojnrj) targets, released with docs/RELEASE_0_3_1.md. 0.3.1 is a patch release of 0.3.0 (commit 607912a, tag object 07b18756, YDX-mqgrsyls) whose only change is that SelectorFor no longer references std::abort, which R CMD check reports in compiled code; no decision, status or diagnostic changes, and the profile identity is that of 0.3.0 except library_version. The payload identity is the commit; the tag object is recorded so the pin resolves deterministically. The profile-source and accepted-corpus revision c6c942c is the earlier main-line merge at which the yandex-0.2.0 behavior and corpus were complete. ArchiveSha256 is the Unix SHA-256 of `git archive --format=tar.gz --prefix=robotstxtyandex-0.3.1/ 3d04ea3`, the recipe of the 0.2.0 handoff (it reproduces the 0.3.0 digest af521c7a), computed for this import (robotstxtyandex publishes no digest for the payload archive). It replaces the 0.2.0 pin fdd60a7 (profile yandex-0.1.0); the 0.3.0 pin 607912a never reached main.
+ArchiveSha256: b6ea5e6febb413c2a8e4e116bdca486efaad9eca7950357c6b528427dda83e86
 ProfileId: yandex-0.2.0
 AcceptedCorpusRevision: c6c942c1d82df592b0840afe047069bd0e47c646
 EvidenceSnapshot: 049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3
@@ -20,24 +20,24 @@ AcceptedExpectationCount: 442
 AcceptedExpectationOracleObservedCount: 414
 AcceptedExpectationDocumentedCount: 28
 CandidateExpectationCount: 6
-MatcherRevision: robotstxtyandex/0.3.0+payload.607912afb59ce1c3f87f615d27bdefac2abeb203;profile=yandex-0.2.0;corpus=c6c942c1d82df592b0840afe047069bd0e47c646;evidence=049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3;profile-source=c6c942c1d82df592b0840afe047069bd0e47c646
+MatcherRevision: robotstxtyandex/0.3.1+payload.3d04ea35abb88044b07ac23f72884877a715328e;profile=yandex-0.2.0;corpus=c6c942c1d82df592b0840afe047069bd0e47c646;evidence=049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3;profile-source=c6c942c1d82df592b0840afe047069bd0e47c646
 LanguageBaseline: C++17
 License: MIT
 LicenseDisposition: MIT retained, with vendored LICENSE and NOTICE installed alongside the payload under the vendor root; distinct from the package MIT and from the Google Apache-2.0 material.
 SourceProject: robotstxtyandex (independent, unofficial standalone compatibility project; not affiliated with or endorsed by Yandex)
 VendorRoot: src/vendor/robotstxtyandex
-ImportDate: 2026-12-06
+ImportDate: 2026-12-07
 ImportedBy: ROBO-jtsmzesl
-BehaviorImported: robotstxtyandex 0.3.0 production payload
-BehaviorImportedNote: Re-vendor unit. The 22-file production payload of commit 607912a replaces the 0.2.0 payload byte for byte in the VendorRoot in the same unit as this manifest. The behavior the payload adds over 0.2.0 is listed in design/robotstxtyandex-integration-v2-spec.md.
+BehaviorImported: robotstxtyandex 0.3.1 production payload
+BehaviorImportedNote: Re-vendor unit. The 22-file production payload of commit 3d04ea3 replaces the 0.2.0 payload byte for byte in the VendorRoot in the same unit as this manifest. The behavior the payload adds over 0.2.0 is listed in design/robotstxtyandex-integration-v2-spec.md; 0.3.1 adds none over 0.3.0.
 Vendored: true, SHA-pinned; not fetched or downloaded at configure, build, test, or install time.
-StandaloneVerification: Payload tree 607912a transcribed read-only from the standalone repository with git show <commit>:<path>, each file's git blob id checked against the tree. All five compatibility-profile identity fields returned by src/version.cc (library_version, profile_id, accepted_corpus_revision, evidence_snapshot, profile_source_revision) match docs/RELEASE_0_3_0.md, and the evidence snapshot was reproduced from c6c942c with the recipe given there. Expectation counts are those RELEASE_0_3_0.md states for c6c942c, re-counted from that revision's corpus/expectations (448 records, 442 with review_state accepted, 28 documented). Per-file SHA-256 for the 22-file production set recorded below.
+StandaloneVerification: Payload tree 3d04ea3 transcribed read-only from the standalone repository with git show <commit>:<path>, each file's git blob id checked against the tree. All five compatibility-profile identity fields returned by src/version.cc (library_version, profile_id, accepted_corpus_revision, evidence_snapshot, profile_source_revision) match docs/RELEASE_0_3_1.md (library_version 0.3.1; the other four as docs/RELEASE_0_3_0.md records), and the evidence snapshot was reproduced from c6c942c with the recipe given there. Expectation counts are those RELEASE_0_3_0.md states for c6c942c, re-counted from that revision's corpus/expectations (448 records, 442 with review_state accepted, 28 documented). Per-file SHA-256 for the 22-file production set recorded below.
 FileCountPublicHeaders: 5
 FileCountProductionCc: 8
 FileCountPrivateHeaders: 7
 FileCountLegal: 2
 FileCountTotal: 22
-FidelityCommandPerFile: git -C <robotstxtyandex-checkout> show 607912afb59ce1c3f87f615d27bdefac2abeb203:<Source> | shasum -a 256
+FidelityCommandPerFile: git -C <robotstxtyandex-checkout> show 3d04ea35abb88044b07ac23f72884877a715328e:<Source> | shasum -a 256
 FidelityCommandOffline: Rscript -e 'stopifnot(robotstxtr:::verify_yandex_vendor_tree("src/vendor/robotstxtyandex")$ok)'
 
 File: src/vendor/robotstxtyandex/include/robotstxtyandex/diagnostic.h
@@ -78,8 +78,8 @@ Category: production-source
 
 File: src/vendor/robotstxtyandex/src/crawler_selector.cc
 Source: src/crawler_selector.cc
-Sha256: 1cd575e609779e4ea3a6fd76fdc4ff051775cc2bec92706177290352617605a8
-Bytes: 4529
+Sha256: ed237317f4e93227a238e98ae0addc670151c4942433d627e9b1412f4a54682c
+Bytes: 4639
 Category: production-source
 
 File: src/vendor/robotstxtyandex/src/directive_lexer.cc
@@ -114,7 +114,7 @@ Category: production-source
 
 File: src/vendor/robotstxtyandex/src/version.cc
 Source: src/version.cc
-Sha256: f4faa5adf21786d22981acbfae8acd7f313924060f769607c893832626c8acef
+Sha256: f5ad0eb3d8125276952b62da2ff97240d230151142d504cba801f32160133288
 Bytes: 496
 Category: production-source
 

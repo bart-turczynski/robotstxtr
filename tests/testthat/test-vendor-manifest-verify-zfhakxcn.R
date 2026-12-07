@@ -329,14 +329,14 @@ test_that("shipped manifest is well-formed and self-describing", {
   expect_true(all(nchar(parsed$files$sha256) == 64L))
   expect_equal(
     parsed$header[["PayloadCommit"]],
-    "607912afb59ce1c3f87f615d27bdefac2abeb203"
+    "3d04ea35abb88044b07ac23f72884877a715328e"
   )
   expect_equal(
     parsed$header[["PayloadTagObject"]],
-    "07b18756da4d892139043f8064ad69a38d4c9c27"
+    "0712132181a2780af08a961d62d216c404e3d2f1"
   )
   expect_equal(parsed$header[["ProfileId"]], "yandex-0.2.0")
-  expect_equal(parsed$header[["LibraryVersion"]], "0.3.0")
+  expect_equal(parsed$header[["LibraryVersion"]], "0.3.1")
   expect_equal(parsed$header[["ContractId"]], "robotstxtr.yandex-backend/v2")
   expect_equal(
     parsed$header[["ContractFile"]],

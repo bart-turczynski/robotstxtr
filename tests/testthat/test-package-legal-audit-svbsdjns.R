@@ -110,7 +110,7 @@ test_that("LEGAL-YANDEX MIT manifest + provenance are installed", {
   # The manifest records the MIT license and the pinned payload identity.
   expect_true(grepl("License: MIT", manifest, fixed = TRUE))
   expect_true(grepl(
-    "PayloadCommit: 607912afb59ce1c3f87f615d27bdefac2abeb203",
+    "PayloadCommit: 3d04ea35abb88044b07ac23f72884877a715328e",
     manifest,
     fixed = TRUE
   ))

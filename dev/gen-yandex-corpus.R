@@ -21,7 +21,7 @@
 YANDEX_CORPUS_PINS <- list(
   sibling_default = "/Users/bartturczynski/Projects/robotstxtyandex",
   corpus_rev = "c6c942c1d82df592b0840afe047069bd0e47c646",
-  payload_commit = "607912afb59ce1c3f87f615d27bdefac2abeb203",
+  payload_commit = "3d04ea35abb88044b07ac23f72884877a715328e",
   profile_id = "yandex-0.2.0",
   accepted_corpus_revision = "c6c942c1d82df592b0840afe047069bd0e47c646",
   profile_source_revision = "c6c942c1d82df592b0840afe047069bd0e47c646",
@@ -30,8 +30,8 @@ YANDEX_CORPUS_PINS <- list(
     "39a86e153073b610abff4b3"
   ),
   matcher_revision = paste0(
-    "robotstxtyandex/0.3.0",
-    "+payload.607912afb59ce1c3f87f615d27bdefac2abeb203",
+    "robotstxtyandex/0.3.1",
+    "+payload.3d04ea35abb88044b07ac23f72884877a715328e",
     ";profile=yandex-0.2.0",
     ";corpus=c6c942c1d82df592b0840afe047069bd0e47c646",
     ";evidence=049f43f283e3f8bd9d339cfcdc4df7da98d21e7be",

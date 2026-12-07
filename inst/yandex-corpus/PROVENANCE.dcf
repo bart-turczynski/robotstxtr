@@ -4,12 +4,12 @@ Unit: ROBO-novczgii (YI6a)
 ContractFile: design/robotstxtyandex-integration-v2-spec.md
 Offline: true; byte-pinned; consumed with no sibling checkout or network at build, test, or install time.
 Frozen: true
-PayloadCommit: 607912afb59ce1c3f87f615d27bdefac2abeb203
+PayloadCommit: 3d04ea35abb88044b07ac23f72884877a715328e
 ProfileId: yandex-0.2.0
 AcceptedCorpusRevision: c6c942c1d82df592b0840afe047069bd0e47c646
 ProfileSourceRevision: c6c942c1d82df592b0840afe047069bd0e47c646
 EvidenceSnapshot: 049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3
-MatcherRevision: robotstxtyandex/0.3.0+payload.607912afb59ce1c3f87f615d27bdefac2abeb203;profile=yandex-0.2.0;corpus=c6c942c1d82df592b0840afe047069bd0e47c646;evidence=049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3;profile-source=c6c942c1d82df592b0840afe047069bd0e47c646
+MatcherRevision: robotstxtyandex/0.3.1+payload.3d04ea35abb88044b07ac23f72884877a715328e;profile=yandex-0.2.0;corpus=c6c942c1d82df592b0840afe047069bd0e47c646;evidence=049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3;profile-source=c6c942c1d82df592b0840afe047069bd0e47c646
 SourceProject: robotstxtyandex (independent, unofficial standalone compatibility project; not affiliated with or endorsed by Yandex)
 MatcherAvailability: capability_unavailable (this unit adds test data and an offline validator only; it registers no matcher and changes no availability or schema revision).
 CaseCount: 442

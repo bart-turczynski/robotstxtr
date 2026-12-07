@@ -1,18 +1,18 @@
 # `robotstxtyandex` backend integration contract v2
 
-- Status: **owner-approved pin of 2026-12-06 (ROBO-jtsmzesl); implementation-authorizing for the re-vendor**
+- Status: **owner-approved pin of 2026-12-07 (ROBO-jtsmzesl; 0.3.0 approved 2026-12-06, re-pinned to 0.3.1); implementation-authorizing for the re-vendor**
 - Contract ID: `robotstxtr.yandex-backend/v2`
 - Contract revision: `2026-12-06.1`
 - Supersedes: [`robotstxtyandex-integration-v1-spec.md`](robotstxtyandex-integration-v1-spec.md) (`robotstxtr.yandex-backend/v1`, revision `2026-07-18.2`)
 - Host facade: `robotstxtr.engine-aware/v1` and `/v2` (unchanged)
 - Manifest schema revision: `2026-12-04.1` (unchanged)
-- Standalone engine: `robotstxtyandex` **0.3.0**
+- Standalone engine: `robotstxtyandex` **0.3.1**
 - Behavioral profile: `yandex-0.2.0`
 
 This is a delta contract. It replaces the payload pin, identity and vendored
 file set of contract v1 and records the behavior the new payload brings. Every
 clause of v1 that this document does not replace still binds, with "0.2.0"
-read as "0.3.0", `yandex-0.1.0` as `yandex-0.2.0` and the v1 pin as the pin
+read as "0.3.1", `yandex-0.1.0` as `yandex-0.2.0` and the v1 pin as the pin
 below: the axes, the supported tokens (§5), the standalone API (§6), dispatch
 (§7), native input and lifetime (§8), the request-target extractor (§9), the
 result mapping and exact-byte representation (§10–§11), policy and size limits
@@ -21,29 +21,33 @@ key words keep their v1 meaning.
 
 ## 1. Approved immutable pin
 
-Owner approval of 2026-12-06:
+Owner approval of 2026-12-07, replacing the 0.3.0 pin approved on 2026-12-06:
 
 | Field | Value |
 | --- | --- |
-| Library version | `0.3.0` |
-| Tag | `0.3.0` |
-| Tag object | `07b18756da4d892139043f8064ad69a38d4c9c27` |
-| Payload commit (the pin) | `607912afb59ce1c3f87f615d27bdefac2abeb203` |
+| Library version | `0.3.1` |
+| Tag | `0.3.1` |
+| Tag object | `0712132181a2780af08a961d62d216c404e3d2f1` |
+| Payload commit (the pin) | `3d04ea35abb88044b07ac23f72884877a715328e` |
 | Profile | `yandex-0.2.0` |
 | Accepted corpus revision | `c6c942c1d82df592b0840afe047069bd0e47c646` |
 | Profile source revision | `c6c942c1d82df592b0840afe047069bd0e47c646` |
 | Evidence snapshot | `049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3` |
-| Payload archive SHA-256 | `af521c7ad9b44404376b1da33dbdf8b6a384a3f975a83c7f8165158692da64b5` |
+| Payload archive SHA-256 | `b6ea5e6febb413c2a8e4e116bdca486efaad9eca7950357c6b528427dda83e86` |
 | Accepted expectations | 442: 414 oracle-observed, 28 documented; 6 candidates |
 
 As in v1, the payload identity is the commit; the tag object is recorded so
 the pin resolves deterministically. `c6c942c` is the main-line merge at which
 the `yandex-0.2.0` behavior and corpus were complete; the release commit
-changes no behavior. The evidence snapshot reproduces from `c6c942c` with
+changes no behavior. 0.3.1 is a patch release of 0.3.0 (payload `607912a`,
+tag object `07b18756`): `SelectorFor` no longer references `std::abort`,
+which `R CMD check` reports in compiled code. It changes no decision, status
+or diagnostic, and only `library_version` moves in the identity
+(robotstxtyandex `docs/RELEASE_0_3_1.md`, YDX-kguojnrj). The evidence snapshot reproduces from `c6c942c` with
 `git archive --format=tar.gz --prefix=robotstxtyandex-yandex-0.2.0/`. The
 archive digest is the v1 handoff recipe
-(`git archive --format=tar.gz --prefix=robotstxtyandex-0.3.0/ 607912a`),
-computed at import, since robotstxtyandex publishes none for 0.3.0.
+(`git archive --format=tar.gz --prefix=robotstxtyandex-0.3.1/ 3d04ea3`),
+computed at import, since robotstxtyandex publishes none for 0.3.1.
 
 ## 2. Identity
 
@@ -53,7 +57,7 @@ robotstxtr.yandex-backend/v2`, `ContractRevision: 2026-12-06.1` and
 `MatcherRevision` format is unchanged; its values are:
 
 ```text
-robotstxtyandex/0.3.0+payload.607912afb59ce1c3f87f615d27bdefac2abeb203;profile=yandex-0.2.0;corpus=c6c942c1d82df592b0840afe047069bd0e47c646;evidence=049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3;profile-source=c6c942c1d82df592b0840afe047069bd0e47c646
+robotstxtyandex/0.3.1+payload.3d04ea35abb88044b07ac23f72884877a715328e;profile=yandex-0.2.0;corpus=c6c942c1d82df592b0840afe047069bd0e47c646;evidence=049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3;profile-source=c6c942c1d82df592b0840afe047069bd0e47c646
 ```
 
 It is single-sourced in `yandex_matcher_identity_v1()`
@@ -70,7 +74,7 @@ The object list in `src/Makevars` is unchanged and the MIT disposition and
 
 ## 4. Behavior the payload brings
 
-From `docs/RELEASE_0_3_0.md`, adopted as shipped. Each item's evidence is in
+From `docs/RELEASE_0_3_0.md`, adopted as shipped; 0.3.1 adds no behavior. Each item's evidence is in
 the standalone corpus at `c6c942c`.
 
 1. **Y1.** A leading byte-order mark is skipped.

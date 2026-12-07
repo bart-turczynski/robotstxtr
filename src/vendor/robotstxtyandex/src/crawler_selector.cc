@@ -1,7 +1,6 @@
 #include "crawler_selector.h"
 
 #include <cstddef>
-#include <cstdlib>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -53,16 +52,18 @@ std::optional<CrawlerProfile> ParseCrawlerProfile(
 
 ProfileSelector SelectorFor(CrawlerProfile profile) noexcept {
   switch (profile) {
-    case CrawlerProfile::yandex:
-      return {SelectionProfile::yandex_profile, kYandexBotIdentity,
-              kYandexBotMinPrefixLength, true};
     case CrawlerProfile::yandex_additional_bot:
       return {SelectionProfile::yandex_additional_bot_profile,
               kYandexAdditionalBotToken, kYandexAdditionalBotToken.size(),
               false};
+    case CrawlerProfile::yandex:
+      break;
   }
-  // Unreachable: every enumerator returns above.
-  std::abort();
+  // `yandex` lands here. No std::abort() for an out-of-range value: an R
+  // package that vendors this library fails `R CMD check` on any object that
+  // references abort (YDX-kguojnrj).
+  return {SelectionProfile::yandex_profile, kYandexBotIdentity,
+          kYandexBotMinPrefixLength, true};
 }
 
 ProfileSelector GenericSelector(std::string_view token) noexcept {
