@@ -4,43 +4,53 @@
 WHY THIS EXISTS. The legacy suite under tests/testthat/ grew one file per
 tracker ticket, pinned help-page and design-doc prose, and reached into the
 package's internals with `:::`. The v2 suite under tests/testthat-v2/ and
-tests/spec/ replaces it (_scratch test-refactor spec, sections 2 and 6), and
-this keeps those habits out of it from the first file (ROBO-ackuvkaa).
+tests/spec/ replaces it (design/test-refactor-spec.md, sections 2 and 6),
+and this keeps those habits out of it from the first file (ROBO-ackuvkaa).
 
-WHAT IT REFUSES under tests/testthat-v2/ (blocking, exit 1):
+WHAT IT REFUSES under tests/testthat-v2/ and tests/spec/ (blocking, exit 1):
 
-1. [fp-id-filename] An R file whose name ends in a tracker-style suffix:
-   `-<eight lowercase letters>.R` unless the word is in the [words]
-   allowlist (test-engine-dispatch.R passes, test-foo-ndiuemji.R does not),
-   or a milestone suffix `-r<digits>.R`.
-2. [fp-id-text] A tracker ID (`ROBO-abcdefgh`, any upper-case prefix, since
-   the fleet's trackers use many) anywhere in the file text, comments and
-   strings included, unless the eight letters are an English word in the
-   [words] allowlist (`URL-boundary`, `AI-specific`). Every v2 test cites its
-   normative source (an RFC clause, vendor documentation, a dated probe)
-   instead. This rule also covers every text file under tests/spec/.
+1. [fp-id-filename] A file, of any type, whose name holds a tracker-style
+   segment: any `-` or `_` separated part of the name (extension excluded)
+   that is eight lowercase letters, unless the word is in the [words]
+   allowlist (test-engine-dispatch.R passes; test-foo-ndiuemji.R and
+   test-ndiuemji-matcher.R do not), or a milestone suffix `-r<digits>`.
+2. [fp-id-text] A tracker ID anywhere in the file text, comments and
+   strings included: an upper-case prefix (`ROBO-abcdefgh`, any prefix,
+   since the fleet's trackers use many) or this tracker's own prefix in any
+   case (`robo-abcdefgh`), unless the eight letters are an English word in
+   the [words] allowlist (`URL-boundary`, `AI-specific`). Every v2 test
+   cites its normative source (an RFC clause, vendor documentation, a dated
+   probe) instead. Non-R files get this rule and rule 1 only.
 3. [rd-read] A call that renders or parses help pages: Rd2txt, Rd2HTML,
    Rd2latex, parse_Rd, Rd_db.
 4. [doc-read] A read call (readLines, readRDS, readChar, readBin, scan,
    file, fread, read.*, read_*) whose arguments hold a string naming a
    `design/` or `man/` path, or a variable assigned such a string in the
-   same file. A string that only names a design doc, such as an expected
+   same file (the assignment may span lines). A string that only names a
+   design doc, such as an expected
    `policy_source = "design/engine-profiles.md#status-policy"` value, and a
    comment mentioning one, are not reads and pass.
-5. [namespace] A `pkg:::name` call not in the [namespace] allowlist, a
-   getFromNamespace() call (allowed when its literal name and package form
-   an allowlisted pkg:::name), and any asNamespace() call.
+5. [namespace] A `pkg:::name` call not in the [namespace] allowlist (the
+   package name may be backticked), a getFromNamespace() call (allowed when
+   its literal name and package form an allowlisted pkg:::name), and any
+   asNamespace() or getNamespace() call.
 
-Known gap: test_dir(package =) runs each test in an environment whose parent
-is the package namespace, so a v2 test can still call an internal by its bare
-name. Only the explicit routes above are caught.
+Known gaps: test_dir(package =) runs each test in an environment whose
+parent is the package namespace, so a v2 test can still call an internal by
+its bare name. A path that reaches a read through two variables
+(`d <- "design"; p <- file.path(d, "x.md"); readLines(p)`) is not followed.
+Only the explicit routes above are caught.
 
-The same rules run over tests/testthat/ as warnings: counts are printed
-beside the [legacy-baseline] counts and never change the exit status.
+The same rules run over the R files of tests/testthat/ as warnings: counts
+are printed beside the [legacy-baseline] counts and never change the exit
+status. A missing tests/testthat/ is reported and is not an error (the v2
+cutover retires it); a missing tests/testthat-v2/ or tests/spec/ is, since a
+ratchet over nothing would pass anything.
 
 Comments and string contents are masked before the call rules run, so a call
 named inside a comment or a string is not a call. R raw strings
-(r"(...)") are understood. CRLF files read the same as LF files.
+(r"(...)") and backticked names are understood. CRLF and lone-CR files read
+the same as LF files.
 
     python3 scripts/check-test-ratchet.py              # from the repo root
     python3 scripts/check-test-ratchet.py --root DIR   # another checkout
@@ -48,8 +58,8 @@ named inside a comment or a string is not a call. R raw strings
     python3 scripts/check-test-ratchet.py --self-test  # positive/negative cases
 
 Exit status: 0 when tests/testthat-v2/ and tests/spec/ are clean, 1 on any
-finding there (or a failed self-test), 2 when the allowlist cannot be read or
-the arguments are wrong. Stdlib only.
+finding there (or a failed self-test), 2 when the allowlist cannot be read,
+a blocking directory is missing or the arguments are wrong. Stdlib only.
 """
 
 from __future__ import annotations
@@ -67,18 +77,20 @@ LEGACY_DIR = Path("tests/testthat")
 
 RULES = ("fp-id-filename", "fp-id-text", "rd-read", "doc-read", "namespace")
 
-SUFFIX_RE = re.compile(r"-([a-z]{8})\.[Rr]$")
-MILESTONE_RE = re.compile(r"-r[0-9]+\.[Rr]$")
-FP_ID_RE = re.compile(r"\b[A-Z][A-Z0-9]+-([a-z]{8})\b")
+SEGMENT_SPLIT_RE = re.compile(r"[-_]")
+FP_SEGMENT_RE = re.compile(r"[a-z]{8}")
+MILESTONE_RE = re.compile(r"-r[0-9]+$")
+FP_ID_RE = re.compile(r"\b(?:[A-Z][A-Z0-9]+|[Rr][Oo][Bb][Oo])-([a-z]{8})\b")
 RD_RE = re.compile(r"(?<![\w.])(Rd2txt|Rd2HTML|Rd2latex|parse_Rd|Rd_db)\s*\(")
 READ_RE = re.compile(
     r"(?<![\w.])(readLines|readRDS|readChar|readBin|scan|file|fread"
     r"|read\.[\w.]+|read_\w+)\s*\("
 )
 DOC_PATH_RE = re.compile(r"(?:^|[/\\])(?:design|man)(?:[/\\]|$)")
-TRIPLE_COLON_RE = re.compile(r"(?<![\w.])([A-Za-z][\w.]*):::(`[^`]+`|[\w.]+)")
+TRIPLE_COLON_RE = re.compile(
+    r"(?<![\w.`])(`[^`\n]+`|[A-Za-z][\w.]*):::(`[^`\n]+`|[\w.]+)")
 GET_NS_RE = re.compile(r"(?<![\w.])getFromNamespace\s*\(")
-AS_NS_RE = re.compile(r"(?<![\w.])asNamespace\s*\(")
+AS_NS_RE = re.compile(r"(?<![\w.])(asNamespace|getNamespace)\s*\(")
 ASSIGN_RE = re.compile(
     r"(?<![\w.])([A-Za-z.][\w.]*)\s*(?:<<-|<-|=(?!=))"
 )
@@ -198,7 +210,7 @@ def line_of(src: str, offset: int) -> int:
 
 
 def literals_in(literals: list[Literal], start: int, end: int) -> list[Literal]:
-    return [lit for lit in literals if lit.start >= start and lit.end <= end + 1]
+    return [lit for lit in literals if lit.start >= start and lit.end <= end]
 
 
 def statement_end(code: str, start: int) -> int:
@@ -260,7 +272,7 @@ def check_r_text(rel: str, src: str, allow: Allow) -> list[Finding]:
         found.append(Finding(rel, line_of(src, m.start()), "doc-read", detail))
 
     for m in TRIPLE_COLON_RE.finditer(code):
-        key = f"{m.group(1)}:::{m.group(2).strip('`')}"
+        key = f"{m.group(1).strip('`')}:::{m.group(2).strip('`')}"
         if key not in allow.namespace:
             found.append(Finding(rel, line_of(src, m.start()), "namespace",
                                  f"{key} is not allowlisted"))
@@ -274,19 +286,19 @@ def check_r_text(rel: str, src: str, allow: Allow) -> list[Finding]:
                                  f"getFromNamespace: {key} is not allowlisted"))
     for m in AS_NS_RE.finditer(code):
         found.append(Finding(rel, line_of(src, m.start()), "namespace",
-                             "asNamespace() reaches package internals"))
+                             f"{m.group(1)}() reaches package internals"))
     return found
 
 
 def check_name(rel: str, allow: Allow) -> list[Finding]:
-    name = Path(rel).name
-    m = SUFFIX_RE.search(name)
-    if m and m.group(1) not in allow.words:
-        return [Finding(rel, 0, "fp-id-filename",
-                        f"suffix -{m.group(1)} reads as a tracker ID")]
-    if MILESTONE_RE.search(name):
-        return [Finding(rel, 0, "fp-id-filename", "milestone suffix")]
-    return []
+    stem = Path(rel).name.split(".", 1)[0]
+    found = [Finding(rel, 0, "fp-id-filename",
+                     f"segment {seg} reads as a tracker ID")
+             for seg in SEGMENT_SPLIT_RE.split(stem)
+             if FP_SEGMENT_RE.fullmatch(seg) and seg not in allow.words]
+    if MILESTONE_RE.search(stem):
+        found.append(Finding(rel, 0, "fp-id-filename", "milestone suffix"))
+    return found
 
 
 def is_r(path: Path) -> bool:
@@ -299,25 +311,23 @@ def read_text(path: Path) -> str:
 
 def scan_tree(root: Path, rel_dir: Path, allow: Allow,
               r_only: bool) -> list[Finding]:
+    """Findings for every file under root/rel_dir; the caller checks that
+    the directory exists. With r_only, non-R files are skipped entirely."""
     found: list[Finding] = []
     base = root / rel_dir
-    if not base.is_dir():
-        return found
     for path in sorted(p for p in base.rglob("*") if p.is_file()):
         rel = path.relative_to(root).as_posix()
         if is_r(path):
             found += check_name(rel, allow)
             found += check_r_text(rel, read_text(path), allow)
         elif not r_only:
+            found += check_name(rel, allow)
             found += id_findings(rel, read_text(path), allow)
     return found
 
 
-def run(root: Path, allow: Allow, verbose: bool, out=sys.stdout) -> int:
-    blocking = (scan_tree(root, V2_DIR, allow, r_only=False)
-                + scan_tree(root, SPEC_DIR, allow, r_only=False))
-    legacy = scan_tree(root, LEGACY_DIR, allow, r_only=True)
-
+def report_legacy(legacy: list[Finding], allow: Allow, verbose: bool,
+                  out) -> None:
     counts = {rule: 0 for rule in RULES}
     for f in legacy:
         counts[f.rule] += 1
@@ -331,6 +341,23 @@ def run(root: Path, allow: Allow, verbose: bool, out=sys.stdout) -> int:
     if verbose:
         for f in legacy:
             print(f"  warning: {f.text()}", file=out)
+
+
+def run(root: Path, allow: Allow, verbose: bool, out=sys.stdout) -> int:
+    missing = [d for d in (V2_DIR, SPEC_DIR) if not (root / d).is_dir()]
+    if missing:
+        for d in missing:
+            print(f"test-ratchet: {d}/ is missing; the ratchet guards "
+                  "nothing there", file=out)
+        return 2
+    blocking = (scan_tree(root, V2_DIR, allow, r_only=False)
+                + scan_tree(root, SPEC_DIR, allow, r_only=False))
+    if (root / LEGACY_DIR).is_dir():
+        report_legacy(scan_tree(root, LEGACY_DIR, allow, r_only=True),
+                      allow, verbose, out)
+    else:
+        print(f"test-ratchet: legacy {LEGACY_DIR}/ absent (warn only)",
+              file=out)
 
     for f in blocking:
         print(f.text(), file=out)
@@ -359,14 +386,21 @@ namespace 3
 CASES: list[tuple[str, str, list[str]]] = [
     # must fail
     ("test-foo-ndiuemji.R", "x <- 1\n", ["fp-id-filename"]),
+    ("test-ndiuemji-matcher.R", "x <- 1\n", ["fp-id-filename"]),
+    ("test_ndiuemji_x.R", "x <- 1\n", ["fp-id-filename"]),
     ("test-matcher-r9.R", "x <- 1\n", ["fp-id-filename"]),
     ("test-title.R", 'test_that("ROBO-abcdefgh holds", {})\n', ["fp-id-text"]),
+    ("test-lower-id.R", 'test_that("robo-ndiuemji holds", {})\n',
+     ["fp-id-text"]),
     ("test-comment-id.R", "# see SEOR-abcdefgh\n", ["fp-id-text"]),
     ("test-rd.R", "tools::Rd2txt(rd, out = tf)\n", ["rd-read"]),
     ("test-doc.R", 'readLines("design/engine-profiles.md")\n', ["doc-read"]),
     ("test-doc-path.R",
      'p <- file.path("..", "..", "design", "x.md")\n'
      "body <- paste(readLines(p), collapse = \"\\n\")\n", ["doc-read"]),
+    ("test-doc-multiline.R",
+     'p <- file.path(\n  "..",\n  "design", "x.md"\n)\nx <- readLines(p)\n',
+     ["doc-read"]),
     ("test-man.R", 'x <- brio::read_lines("man/robots_fetch.Rd")\n',
      ["doc-read"]),
     ("test-int.R", "robotstxtr:::some_internal()\n", ["namespace"]),
@@ -376,7 +410,14 @@ CASES: list[tuple[str, str, list[str]]] = [
      ["namespace"]),
     ("test-asns.R", 'f <- get("x", envir = asNamespace("robotstxtr"))\n',
      ["namespace"]),
+    ("test-getns.R", 'f <- get("x", envir = getNamespace("robotstxtr"))\n',
+     ["namespace"]),
+    ("test-tick-pkg.R", "`robotstxtr`:::h()\n", ["namespace"]),
+    # a backticked name holding `#` or a quote neither comments nor quotes
+    ("test-tick-hash.R", "`a#b` <- robotstxtr:::h()\n", ["namespace"]),
+    ("test-tick-quote.R", '`a"b` <- 1\nrobotstxtr:::h()\n', ["namespace"]),
     ("test-crlf.R", "x <- 1\r\nrobotstxtr:::hidden()\r\n", ["namespace"]),
+    ("test-cr.R", "# a comment\rrobotstxtr:::hidden()\r", ["namespace"]),
     ("test-raw.R", 'x <- r"-(a )" b)-"\nrobotstxtr:::hidden()\n',
      ["namespace"]),
     # must pass
@@ -394,6 +435,7 @@ CASES: list[tuple[str, str, list[str]]] = [
     ("test-comment-call.R", "# robotstxtr:::hidden() and Rd2txt(x)\n", []),
     ("test-string-call.R", 'x <- "robotstxtr:::hidden() Rd2txt("\n', []),
     ("test-allowed.R", "robotstxtr:::verify_bing_corpus(dir)\n", []),
+    ("test-allowed-tick.R", "`robotstxtr`:::verify_bing_corpus(dir)\n", []),
     ("test-allowed-gfn.R",
      'f <- getFromNamespace("verify_bing_corpus", "robotstxtr")\n', []),
     ("test-readlines-ok.R", 'x <- readLines(test_path("fixtures", "a.txt"))\n',
@@ -433,41 +475,78 @@ def self_test() -> None:
                 failures.append(f"{name}: expected {sorted(want)}, got {got}")
             path.unlink()
 
-        # line numbers count LF and CRLF alike
-        crlf = check_r_text("t.R", "a <- 1\r\n\r\nrobotstxtr:::h()\r\n", allow)
-        if [f.line for f in crlf] != [3]:
-            failures.append(f"CRLF line number: expected [3], got {crlf}")
+        # an allowlist entry outside a known section is refused
+        stray = root / "stray-allow.txt"
+        stray.write_text("robotstxtr:::x\n", encoding="utf-8")
+        try:
+            read_allow(stray)
+            failures.append("allowlist entry outside a section: no error")
+        except ValueError:
+            pass
 
-        # a non-R file under tests/spec/ is checked for tracker IDs only
+        # line numbers count LF, CRLF and lone CR alike
+        for label, text in (("CRLF", "a <- 1\r\n\r\nrobotstxtr:::h()\r\n"),
+                            ("CR", "a <- 1\r\rrobotstxtr:::h()\r")):
+            got = [f.line for f in check_r_text("t.R", text, allow)]
+            if got != [3]:
+                failures.append(f"{label} line number: expected [3], got {got}")
+
+        # a missing blocking directory is an error, not a clean pass
+        sink = _Sink()
+        if run(root, allow, verbose=False, out=sink) != 2 or \
+                "tests/spec/ is missing" not in sink.text:
+            failures.append(f"missing tests/spec: expected exit 2: {sink.text}")
+
+        # a non-R file under tests/spec/ is checked for tracker IDs and
+        # tracker-style names only
         spec = root / SPEC_DIR
         spec.mkdir(parents=True)
-        (spec / "cases.jsonl").write_text('{"id": "ROBO-abcdefgh"}\n',
-                                          encoding="utf-8")
-        sink = _Sink()
-        if run(root, allow, verbose=False, out=sink) != 1:
-            failures.append("tests/spec tracker ID: expected exit 1")
-        (spec / "cases.jsonl").unlink()
+        for name, content in (("cases.jsonl", '{"id": "ROBO-abcdefgh"}\n'),
+                              ("cases-ndiuemji.jsonl", "{}\n")):
+            (spec / name).write_text(content, encoding="utf-8")
+            sink = _Sink()
+            if run(root, allow, verbose=False, out=sink) != 1:
+                failures.append(f"tests/spec/{name}: expected exit 1")
+            (spec / name).unlink()
+        (spec / "README.md").write_text("Normative cases.\n", encoding="utf-8")
 
-        # the clean tree exits 0
+        # the clean tree exits 0, and an absent legacy tree is reported
         (v2 / "test-engine-dispatch.R").write_text("x <- 1\n", encoding="utf-8")
         sink = _Sink()
-        if run(root, allow, verbose=False, out=sink) != 0:
+        if run(root, allow, verbose=False, out=sink) != 0 or \
+                "absent" not in sink.text:
             failures.append(f"clean v2 tree: expected exit 0: {sink.text}")
 
-        # the same violations under tests/testthat/ warn and exit 0
+        # the same violations under tests/testthat/ warn and exit 0; a
+        # non-R legacy file is not read at all
         legacy = root / LEGACY_DIR
         legacy.mkdir(parents=True)
-        bad = [(n, c) for n, c, w in CASES if w]
-        for name, content in bad:
+        want_counts = {rule: 0 for rule in RULES}
+        n_bad = 0
+        for name, content, want in CASES:
+            if not want:
+                continue
             (legacy / name).write_bytes(content.encode("utf-8"))
+            for f in check_name(name, allow) + check_r_text(name, content,
+                                                            allow):
+                want_counts[f.rule] += 1
+                n_bad += 1
+        (legacy / "notes-ndiuemji.txt").write_text("ROBO-abcdefgh\n",
+                                                  encoding="utf-8")
         sink = _Sink()
         status = run(root, allow, verbose=True, out=sink)
         if status != 0:
             failures.append(f"legacy violations: expected exit 0, got {status}")
-        if "namespace 6 (baseline 3)" not in sink.text:
-            failures.append(f"legacy counts: {sink.text.splitlines()[0]}")
-        if sink.text.count("  warning: ") != len(bad):
-            failures.append("legacy --verbose: expected one warning per case")
+        want_line = ", ".join(
+            f"{rule} {want_counts[rule]}"
+            + (" (baseline 3)" if rule == "namespace" else "")
+            for rule in RULES)
+        if want_line not in sink.text:
+            failures.append(f"legacy counts: expected {want_line!r}, got "
+                            f"{sink.text.splitlines()[0]!r}")
+        if sink.text.count("  warning: ") != n_bad:
+            failures.append("legacy --verbose: expected one warning per "
+                            "finding")
 
     if failures:
         for f in failures:

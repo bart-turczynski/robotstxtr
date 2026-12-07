@@ -10,9 +10,11 @@ robotstxtr:::verify_bing_corpus
 robotstxtr:::verify_yandex_corpus
 
 [words]
-# Eight-letter lowercase English words, which a v2 file name may end in
-# (`-dispatch.R`) and v2 text may put after an upper-case prefix
-# (`URL-boundary`). Any other eight letters there read as a tracker ID.
+# Eight-letter lowercase English words, which a v2 file name may hold as a
+# `-`/`_` separated part (`test-engine-dispatch.R`) and v2 text may put after
+# an upper-case prefix (`URL-boundary`). Any other eight letters there read
+# as a tracker ID. The words after the blank line are the English parts of
+# the legacy file names, which v2 files covering the same ground will reuse.
 boundary
 contract
 decision
@@ -32,11 +34,33 @@ targeted
 tolerant
 training
 
+crawlers
+disallow
+distinct
+encoding
+fallback
+fidelity
+fragment
+identity
+manifest
+matrices
+override
+position
+redirect
+registry
+repeated
+reserved
+resource
+security
+upstream
+validate
+wildcard
+
 [legacy-baseline]
 # Informational: the warn-only finding counts under tests/testthat/ at
 # 0b6b4bc, which the script prints beside the current counts. Legacy
 # findings never fail; the legacy suite is retired at the v2 cutover.
-fp-id-filename 187
+fp-id-filename 186
 fp-id-text 1870
 rd-read 3
 doc-read 0
