@@ -85,4 +85,4 @@ and why `.lintr` holds the linters it does in
 [`design/linter-set.md`](https://gitlab.com/bart-turczynski/robotstxtr/-/blob/main/design/linter-set.md).
 `docs/` is the generated pkgdown site, not design docs.
 
-Keep local-only planning state in `_scratch/`. Do not commit `_scratch/`, `.fp/`, secrets, dependency folders, build outputs, or generated caches.
+Keep local-only planning notes in `_scratch/`, and run output (logs, check output, build trees) in `tmp/`. Do not commit `_scratch/`, `tmp/`, `.fp/`, secrets, dependency folders, build outputs, or generated caches.

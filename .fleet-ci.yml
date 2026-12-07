@@ -22,6 +22,17 @@ docs_exclude:
   - _pkgdown.yml
   - design/engine-profiles.md
 
+# Top-level Markdown the docs tier takes, though the classifier's allowlist
+# does not (fleet-ci v1.4.0): each is docs only while .Rbuildignore keeps it
+# out of the package. No gate outside the docs tier reads them:
+# scripts/check-bugreports.py reads CONTRIBUTING.md, but it is a pre-commit
+# pre-push hook, so it runs on every push whatever the tier. Never list a file
+# a cheap gate or a test reads.
+docs_include:
+  - AGENTS.md
+  - CLAUDE.md
+  - CONTRIBUTING.md
+
 # T0, and the start of T1: the former dev/gates.R `spelling` gate, over
 # DESCRIPTION, man/, vignettes, README and NEWS against `Language: en-US`.
 # Genuine terms go in inst/WORDLIST.

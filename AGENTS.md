@@ -1,8 +1,8 @@
 # Agent Instructions
 
-Use committed docs for durable project knowledge. Keep raw planning notes, temporary context, and generated scratch work in `_scratch/`.
+Use committed docs for durable project knowledge. `_scratch/` is the notes layer: planning notes, drafts and findings worth consulting later, kept local. Run output (logs, gate and check output, build trees, worker copies, probe results) goes in `tmp/`, never in `_scratch/` and never in the system temp folder, which a crash or reboot can wipe. Anything an fp issue depends on goes into the issue, not a path under `_scratch/`.
 
-Do not commit `_scratch/`, `.fp/`, secrets, dependencies, build outputs, or local caches.
+Do not commit `_scratch/`, `tmp/`, `.fp/`, secrets, dependencies, build outputs, or local caches.
 
 ## Verification
 
