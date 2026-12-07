@@ -45,7 +45,7 @@ repos:
       # spec at a pinned commit, byte-identical to it apart from the pin note
       # (ROBO-wlhiavfz); resync it from upstream rather than editing it.
       - id: end-of-file-fixer
-        exclude: &fixer-excludes '^(\.fleet-ci/|src/vendor/|inst/yandex-corpus/|tests/testthat/_snaps/|design/robotstxtbing-v2-spec\.md$)'
+        exclude: &fixer-excludes '^(\.fleet-ci/|src/vendor/|inst/yandex-corpus/|tests/testthat/_snaps/|tests/testthat-v2/_snaps/|design/robotstxtbing-v2-spec\.md$)'
       - id: trailing-whitespace
         exclude: *fixer-excludes
       - id: check-merge-conflict
