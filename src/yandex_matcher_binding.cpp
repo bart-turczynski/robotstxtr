@@ -2,10 +2,14 @@
 //
 // This file is NOT part of the vendored upstream snapshot; it is the R package's
 // own glue and carries no Google/Apache/Yandex header. It binds the vendored
-// robotstxtyandex public API (Policy::Parse + Policy::EvaluateChecked) declared
+// robotstxtyandex public API (Policy::Parse + Policy::EvaluateToken) declared
 // under vendor/robotstxtyandex/include (reached via the -Ivendor/... path in
-// src/Makevars). It NEVER calls the legacy Policy::Evaluate(), and it NEVER
-// calls the Google engine (googlebot / robots.cc) -- this path is engine-pure.
+// src/Makevars). EvaluateToken gives the recorded tokens (YandexBot, its alias
+// Yandex, YandexAdditionalBot) exactly EvaluateChecked's status and match, and
+// any other in-grammar token the core's generic mode (ROBO-bqfdoimn,
+// robotstxtyandex 0.3.0). It NEVER calls the legacy Policy::Evaluate(), and it
+// NEVER calls the Google engine (googlebot / robots.cc) -- this path is
+// engine-pure.
 // It shares only the byte transport in binding_bytes.h (ROBO-iwmtdutk).
 //
 // Naming (deliberate): the registered native routine is named ENGINE-NEUTRALLY
@@ -33,7 +37,9 @@
 // valid UTF-8 or contain an embedded NUL). raw(0) (present, empty value) and
 // NULL (absent rule) are kept semantically distinct. matcher_input_bytes is the
 // complete supplied body byte length; matcher_body_truncated maps from the
-// standalone implementation_limit diagnostic.
+// standalone implementation_limit diagnostic. An evaluated row also carries the
+// selection EvaluateToken reports: its profile and its tier (named, wildcard,
+// none), NA on every other row.
 
 #include <cstddef>
 #include <cstdint>
@@ -99,11 +105,36 @@ bool has_implementation_limit(
   return false;
 }
 
+const char* selection_profile_name(
+    robotstxtyandex::SelectionProfile profile) {
+  switch (profile) {
+    case robotstxtyandex::SelectionProfile::yandex_profile:
+      return "yandex_profile";
+    case robotstxtyandex::SelectionProfile::yandex_additional_bot_profile:
+      return "yandex_additional_bot_profile";
+    case robotstxtyandex::SelectionProfile::generic_token:
+      return "generic_token";
+  }
+  return "generic_token";  // unreachable; all enumerators handled above.
+}
+
+const char* selection_tier_name(robotstxtyandex::SelectionTier tier) {
+  switch (tier) {
+    case robotstxtyandex::SelectionTier::named:
+      return "named";
+    case robotstxtyandex::SelectionTier::wildcard:
+      return "wildcard";
+    case robotstxtyandex::SelectionTier::none:
+      return "none";
+  }
+  return "none";  // unreachable; all enumerators handled above.
+}
+
 }  // namespace
 
 // Evaluate a batch of (crawler, request-target) rows against a set of distinct
-// robots bodies using the checked robotstxtyandex API, parsing each distinct
-// body exactly once.
+// robots bodies using the checked robotstxtyandex token API
+// (Policy::EvaluateToken), parsing each distinct body exactly once.
 //
 // The routine is deliberately terse-named (see the header note) and is normally
 // reached through the internal R wrapper yandex_evaluate_checked_batch(); the
@@ -115,7 +146,7 @@ bool has_implementation_limit(
 //   ids      integer, one per row, 1-based index into `bodies` (row->body group).
 //   agents   character, one per row -- the product token (crawler) to evaluate.
 //   targets  list of raw vectors, one per row -- the exact request-target bytes
-//            passed to EvaluateChecked (byte-preserving).
+//            passed to EvaluateToken (byte-preserving).
 //
 // Returns a named list of equal-length per-row columns plus a scalar
 // `n_parse_calls` (== number of distinct bodies parsed, an observable proof of
@@ -160,6 +191,8 @@ cpp11::list robotstxtr_checked_batch_(cpp11::list bodies, cpp11::integers ids,
   cpp11::writable::integers matcher_input_bytes(n_rows);
   cpp11::writable::logicals matcher_body_truncated(n_rows);
   cpp11::writable::list matcher_request_target_raw(n_rows);
+  cpp11::writable::strings selection_profile(n_rows);
+  cpp11::writable::strings selection_tier(n_rows);
 
   for (R_xlen_t r = 0; r < n_rows; ++r) {
     const int idx1 = ids[r];
@@ -177,16 +210,23 @@ cpp11::list robotstxtr_checked_batch_(cpp11::list bodies, cpp11::integers ids,
         body_truncated[b] ? cpp11::r_bool(TRUE) : cpp11::r_bool(FALSE);
     matcher_request_target_raw[r] = bytes_to_raws(target);
 
-    const robotstxtyandex::CheckedEvaluationResult result =
-        parsed[b].policy.EvaluateChecked(std::string_view(crawler),
-                                         std::string_view(target));
+    const robotstxtyandex::TokenEvaluationResult result =
+        parsed[b].policy.EvaluateToken(std::string_view(crawler),
+                                       std::string_view(target));
 
     native_evaluation_status[r] = status_name(result.status);
+    selection_profile[r] = cpp11::r_string(NA_STRING);
+    selection_tier[r] = cpp11::r_string(NA_STRING);
+    if (result.selection.has_value()) {
+      selection_profile[r] = selection_profile_name(result.selection->profile);
+      selection_tier[r] = selection_tier_name(result.selection->tier);
+    }
 
     if (result.status != robotstxtyandex::EvaluationStatus::evaluated) {
-      // Non-evaluated (unsupported_crawler / invalid_request_target). The
-      // standalone precedence -- unsupported over invalid -- is decided inside
-      // EvaluateChecked; the adapter does NOT re-prevalidate.
+      // Non-evaluated (unsupported_crawler, a token outside the grammar /
+      // invalid_request_target). The standalone precedence -- unsupported over
+      // invalid -- is decided inside EvaluateToken; the adapter does NOT
+      // re-prevalidate.
       url_decision[r] = cpp11::na<cpp11::r_bool>();
       decision_source[r] = cpp11::r_string(NA_STRING);
       matched_line[r] = NA_INTEGER;
@@ -235,6 +275,8 @@ cpp11::list robotstxtr_checked_batch_(cpp11::list bodies, cpp11::integers ids,
       "matcher_input_bytes"_nm = matcher_input_bytes,
       "matcher_body_truncated"_nm = matcher_body_truncated,
       "matcher_request_target_raw"_nm = matcher_request_target_raw,
+      "selection_profile"_nm = selection_profile,
+      "selection_tier"_nm = selection_tier,
       "n_parse_calls"_nm = cpp11::writable::integers({static_cast<int>(n_bodies)}),
   });
 }

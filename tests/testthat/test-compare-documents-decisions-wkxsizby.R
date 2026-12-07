@@ -147,17 +147,21 @@ test_that("a cross-reader pair never fills a side from the other reader", {
     to_reader = c("bing", "yandex", "yandex"),
     stringsAsFactors = FALSE
   )
+  # Since ROBO-bqfdoimn the siblings decide Googlebot by their generic token
+  # mode, from their own matcher: each side is its own reader's cell.
   x <- cmp_decisions(docs, urls = "/p", tokens = "Googlebot",
                      pairs = pairs)
   cells <- x$cells
   sibling <- cells[cells$reader != "google", ]
-  expect_true(all(is.na(sibling$url_decision)))
-  expect_true(all(sibling$reader_status == "not_available: ROBO-bqfdoimn"))
+  expect_true(all(sibling$url_decision == "disallow"))
+  expect_true(all(sibling$reader_status == "available"))
+  expect_true(all(sibling$group_selection_provenance == "project_behavior"))
+  expect_true(all(sibling$group_token == "*"))
   expect_identical(cells$url_decision[cells$reader == "google"], "disallow")
-  # No cell is supplied by both sides: nothing compared, so no count
-  # (ROBO-jzwxwgjd).
-  expect_identical(x$pair_readers$status, rep("not_compared", 3L))
-  expect_identical(x$pair_readers$n_decision_changes, rep(NA_integer_, 3L))
+  # The selected group's lines are never filled from google's.
+  expect_true(all(vapply(sibling$selected_group_lines, is.character,
+                         logical(1L))))
+  expect_identical(x$pair_readers$n_decision_changes, rep(0L, 3L))
   expect_identical(nrow(x$decision_changes), 0L)
 })
 
@@ -173,8 +177,8 @@ test_that("a cross-reader pair compares both readers' own cells", {
                      pairs = pairs)
   pr <- x$pair_readers
   expect_identical(pr$status, c("partial", "partial"))
-  # Only the token each sibling decides is compared: bingbot against bing,
-  # Yandex against yandex; both agree with google here.
+  # Since ROBO-bqfdoimn each sibling decides both tokens (the other one by
+  # its generic mode); all agree with google here.
   expect_identical(pr$n_decision_changes, c(0L, 0L))
 })
 
@@ -259,8 +263,10 @@ test_that("raw rule value and group lines are never google's value", {
   sib <- own_token(cells[cells$reader %in% c("bing", "yandex"), ])
   expect_identical(sib$matched_rule_value_raw,
                    list(charToRaw("/p"), charToRaw("/p")))
+  # The selected group's lines wait on each sibling's parse inventory.
   expect_identical(sib$selected_group_lines,
-                   rep(list("not_available: ROBO-bqfdoimn"), 2L))
+                   list("not_available: ROBO-clmquwuo",
+                        "not_available: ROBO-yvcpayax"))
 })
 
 # --- Capture state and status rows --------------------------------------------

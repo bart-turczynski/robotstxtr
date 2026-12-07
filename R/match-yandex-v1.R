@@ -90,11 +90,16 @@ yandex_extract_request_target <- function(url) {
 #'   single value recycled).
 #' @param product_tokens A character vector of robots product tokens, one per
 #'   row (or a single value recycled). Passed through to the engine's
-#'   EvaluateChecked; the supported-token boundary is the engine's behavior, not
-#'   an adapter allowlist.
+#'   `Policy::EvaluateToken` (ROBO-bqfdoimn): the recorded profiles decide as
+#'   EvaluateChecked does, any other token in RFC 9309's identifier grammar
+#'   gets the core's generic mode, and a token outside it is
+#'   `unsupported_crawler`. That boundary is the engine's behavior, not an
+#'   adapter allowlist.
 #'
 #' @return A data.frame with one row per input carrying
-#'   `native_evaluation_status`, `matcher_status`, `url_decision`, `reason`,
+#'   `native_evaluation_status`, `group_token` (the caller's token where groups
+#'   naming it decided, `"*"` where the `*` groups did, else NA),
+#'   `matcher_status`, `url_decision`, `reason`,
 #'   `matched_line`, `matched_rule_type`, `matched_rule_value`, the
 #'   `matched_rule_value_raw` list column (exact bytes / `raw(0)` / `NULL`),
 #'   `matcher_input_bytes`, `matcher_body_truncated`, and `error_stage` /
@@ -109,6 +114,6 @@ match_yandex_v1 <- function(bodies, urls, product_tokens) {
     extract_target = yandex_extract_request_target,
     native_eval = yandex_evaluate_checked_batch,
     map_status = yandex_map_native_v1,
-    native_columns = "native_evaluation_status"
+    native_columns = c("native_evaluation_status", "group_token")
   )
 }

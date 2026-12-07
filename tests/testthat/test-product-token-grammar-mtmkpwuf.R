@@ -128,16 +128,18 @@ test_that("the bounded backends screen the grammar too (ROBO-bqfdoimn)", {
     r <- pt_text(c("Bingbot/2.0", "123"), ruleset, "bing")
     pt_expect_refused(r, label = paste("bing", ruleset))
   }
-  # An in-grammar unaccepted token keeps the core's refusal: robotstxtr
-  # binds no generic token mode. `YandexBot` is accepted since
-  # robotstxtyandex 0.3.0 (ROBO-hegmdbon); no group in pt_body names it,
-  # and its `*` group does not block the target.
+  # An in-grammar unrecorded token reaches the core, which decides it by its
+  # generic token mode since ROBO-bqfdoimn (U4). `YandexBot` is recorded
+  # since robotstxtyandex 0.3.0 (ROBO-hegmdbon); no group in pt_body names
+  # any of the three, and its `*` group does not block the target.
   r <- pt_text("YandexImages", "yandex", "yandex")
-  expect_identical(r$reason, "unsupported_product_token")
+  expect_identical(r$reason, "default_allow")
+  expect_identical(r$group_selection_provenance, "project_behavior")
   r <- pt_text("YandexBot", "yandex", "yandex")
   expect_identical(r$reason, "default_allow")
   r <- pt_text("msnbot", "bing", "bing")
-  expect_identical(r$reason, "unsupported_profile")
+  expect_identical(r$reason, "default_allow")
+  expect_identical(r$group_selection_provenance, "project_behavior")
 })
 
 test_that("the legacy functions read Googlebot/2.1 as before", {
@@ -311,7 +313,7 @@ test_that("every backend publishes the grammar (ROBO-bqfdoimn)", {
     expect_identical(cap$rfc9309$product_token_grammar, "rfc9309_identifier")
     expect_identical(cap$yandex$product_token_grammar, "rfc9309_identifier")
     expect_identical(cap$bing$product_token_grammar, "rfc9309_identifier")
-    expect_identical(contract$schema_revision, "2026-12-06.1")
+    expect_identical(contract$schema_revision, "2026-12-07.1")
   }
   expect_identical(product_token_grammar_backends_v1(),
                    c("google", "yandex", "bing", "rfc9309"))

@@ -13,8 +13,11 @@ A named list of contract metadata with class
 \description{
 Returns the stable identifiers, value sets, backend capability states,
 the matcher token/semantics capability boundary (\code{matcher_capability},
-which for a \code{bounded_profiles} backend also publishes the accepted
-matcher-profile selectors in \code{supported_profiles}, and for \code{google} the
+which for a \code{recorded_profiles} backend (\code{bing}, \code{yandex}; since schema
+revision \code{2026-12-07.1}, \code{bounded_profiles} before it) also publishes the
+recorded matcher-profile selectors in \code{supported_profiles}, every other
+in-grammar token getting the core's generic token mode as project
+behavior, and for \code{google} the
 crawler tokens whose group selection the \code{google} ruleset takes from
 Google's crawler documentation in \code{crawler_tokens}; for \code{google} and
 \code{rfc9309} since schema revision \code{2026-11-22.1}, and for every backend

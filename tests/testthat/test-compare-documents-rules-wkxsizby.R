@@ -505,8 +505,15 @@ test_that("google cells join the raw matched value and the group lines", {
   expect_null(miss$matched_rule_value_raw[[1L]])
   expect_identical(miss$selected_group_lines, list(4:5))
   sib <- x$cells[x$cells$reader != "google", ]
-  expect_true(all(vapply(sib$selected_group_lines, identical, logical(1L),
-                         "not_available: ROBO-bqfdoimn")))
+  expect_true(all(vapply(
+    seq_len(nrow(sib)),
+    function(k) identical(
+      sib$selected_group_lines[[k]],
+      c(bing = "not_available: ROBO-clmquwuo",
+        yandex = "not_available: ROBO-yvcpayax")[[sib$reader[[k]]]]
+    ),
+    logical(1L)
+  )))
   # A group naming the token among others is read too, merged in order.
   shared <- paste0("User-agent: googlebot\nDisallow: /a\n\n",
                    "User-agent: *\nUser-agent: googlebot\nDisallow: /b\n")

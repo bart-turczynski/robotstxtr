@@ -129,7 +129,9 @@ test_that("invalid_request_target yields no decision", {
 })
 
 test_that("unsupported_crawler yields no decision", {
-  r <- eval_one("User-agent: Yandex\nDisallow: /", "Googlebot", "/x")
+  # Since ROBO-bqfdoimn the binding calls Policy::EvaluateToken, which
+  # refuses only a token outside RFC 9309's identifier grammar.
+  r <- eval_one("User-agent: Yandex\nDisallow: /", "Googlebot/2.1", "/x")
   expect_identical(r$native_evaluation_status, "unsupported_crawler")
   expect_identical(r$url_decision, NA)
   expect_identical(r$decision_source, NA_character_)
@@ -139,8 +141,20 @@ test_that("unsupported_crawler yields no decision", {
 
 test_that("unsupported_crawler takes precedence over invalid_request_target", {
   # Both inputs invalid: unsupported product token AND a non-slash target.
-  r <- eval_one("User-agent: Yandex\nDisallow: /", "Googlebot", "bad-target")
+  r <- eval_one("User-agent: Yandex\nDisallow: /", "Googlebot/2.1",
+                "bad-target")
   expect_identical(r$native_evaluation_status, "unsupported_crawler")
+})
+
+test_that("an unrecorded in-grammar token gets the generic mode's tier", {
+  body <- paste0("User-agent: Googlebot\nDisallow: /g\n\n",
+                 "User-agent: *\nDisallow: /s\n")
+  r <- eval_one(body, "Googlebot", "/g")
+  expect_identical(r$native_evaluation_status, "evaluated")
+  expect_identical(r$selection_profile, "generic_token")
+  expect_identical(r$selection_tier, "named")
+  r <- eval_one(body, "RandomBot", "/s")
+  expect_identical(r$selection_tier, "wildcard")
 })
 
 # ---------------------------------------------------------------------------

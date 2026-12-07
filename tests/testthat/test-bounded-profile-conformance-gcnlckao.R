@@ -1,10 +1,12 @@
 # Conformance gate for the published bounded-profile selectors (ROBO-gcnlckao,
 # PT2; parent ROBO-pkpnvfzp).
 #
-# The contract publishes, per `bounded_profiles` backend, which selectors are
-# accepted AND how each one selects a user-agent group. Both halves have to be
-# true of the matcher, so this suite asserts SELECTION BEHAVIOR rather than
-# `matcher_status` alone.
+# The contract publishes, per `recorded_profiles` backend (`bounded_profiles`
+# until ROBO-bqfdoimn), which selectors are recorded AND how each one selects
+# a user-agent group. Since ROBO-bqfdoimn every other in-grammar token gets
+# the core's generic mode, `exact_else_wildcard`, which BP8 and BP11 pin.
+# Both halves have to be true of the matcher, so this suite asserts
+# SELECTION BEHAVIOR rather than `matcher_status` alone.
 #
 # Why status alone is not enough: a suite that only checks "every published
 # token evaluates" proves the table has no false POSITIVES and nothing else. It
@@ -60,9 +62,12 @@ bp_available <- function(backend) {
   identical(engine_matcher_availability_v1()[[backend]], "available")
 }
 
-# The per-backend vocabulary for an unaccepted selector. The two backends do NOT
-# report it identically and are deliberately not normalized: Yandex folds it
-# into the generic not_evaluated status, Bing raises a v2 status of its own.
+# The per-backend vocabulary for a selector the core refuses. The two backends
+# do NOT report it identically and are deliberately not normalized: Yandex
+# folds it into the generic not_evaluated status, Bing raises a v2 status of
+# its own. Since ROBO-bqfdoimn the cores refuse only a token outside RFC
+# 9309's identifier grammar, which the facades refuse first, so only a direct
+# adapter call (BP9) reaches this vocabulary.
 bp_unsupported <- list(
   yandex = list(
     matcher_status = "not_evaluated",
@@ -83,8 +88,9 @@ bp_unsupported <- list(
 # rows the google and rfc9309 backends refuse as not RFC 9309 identifiers
 # before any fetch (ROBO-mtmkpwuf).
 # The near misses inside the RFC 9309 identifier grammar reach the core,
-# which refuses them (robotstxtr binds no generic token mode). Those outside
-# it are refused as input before any core since ROBO-bqfdoimn
+# which decides them by its generic token mode since ROBO-bqfdoimn (U4):
+# the groups naming the token whole, else `*`, never the recorded profile
+# they resemble. Those outside it are refused as input before any core
 # (design/reader-token-model.md sections 2.1 and 5). `YandexBot` left this
 # list with robotstxtyandex 0.3.0, which accepts it (ROBO-hegmdbon).
 bp_near_misses <- list(
@@ -142,14 +148,14 @@ test_that("BP1 the published profile tables are exactly the frozen sets", {
   expect_false("msnbot" %in% bp_profiles("bing")$accepted_token)
 })
 
-test_that("BP2 only bounded backends publish selector data", {
+test_that("BP2 only recorded-profile backends publish selector data", {
   cap <- robots_engine_contract_v1()$matcher_capability
   fields <- c(
     "product_token_role", "product_token_comparison", "supported_profiles"
   )
 
   for (backend in bp_backends) {
-    expect_identical(cap[[backend]]$token_policy, "bounded_profiles")
+    expect_identical(cap[[backend]]$token_policy, "recorded_profiles")
     expect_true(all(fields %in% names(cap[[backend]])))
     expect_identical(
       cap[[backend]]$product_token_role, "matcher_profile_selector"
@@ -288,26 +294,44 @@ test_that("BP7 selectors resolve ASCII case-insensitively and identically", {
 # Rejection, with each backend's own vocabulary
 # ---------------------------------------------------------------------------
 
-test_that("BP8 near misses stay unsupported in the backend's own vocabulary", {
+test_that("BP8 in-grammar near misses get the generic mode, not a profile", {
+  # Each backend's body names its recorded profile, then `*`. A near miss
+  # never reads the recorded group (no prefix, suffix or alias widening): it
+  # reads `*`, as project behavior.
+  bodies <- c(
+    yandex = paste0("User-agent: Yandex\nAllow: /\n\n",
+                    "User-agent: *\nDisallow: /private"),
+    bing = paste0("User-agent: bingbot\nAllow: /\n\n",
+                  "User-agent: *\nDisallow: /private")
+  )
   for (backend in bp_backends) {
     skip_if_not(bp_available(backend), sprintf("%s unavailable", backend))
     tokens <- bp_near_misses[[backend]]
-    expected <- bp_unsupported[[backend]]
+    n <- length(tokens)
 
-    res <- bp_eval(backend, "User-agent: *\nDisallow: /private", tokens)
+    res <- bp_eval_matched(backend, bodies[[backend]], tokens)
 
-    expect_identical(
-      res$matcher_status, rep(expected$matcher_status, length(tokens)),
-      info = backend
-    )
-    expect_identical(
-      res$reason, rep(expected$reason, length(tokens)), info = backend
-    )
-    expect_identical(
-      res$error_class, rep(expected$error_class, length(tokens)), info = backend
-    )
-    # Nothing was decided for any of them.
-    expect_true(all(is.na(res$url_decision)))
+    expect_identical(res$matcher_status, rep("evaluated", n), info = backend)
+    expect_identical(res$url_decision, rep("disallow", n), info = backend)
+    expect_identical(res$reason, rep("rule_disallow", n), info = backend)
+    expect_identical(res$group_token, rep("*", n), info = backend)
+    expect_true(all(is.na(res$error_class)), info = backend)
+    expect_identical(res$group_selection, rep("exact_else_wildcard", n),
+                     info = backend)
+    expect_identical(res$group_selection_provenance,
+                     rep("project_behavior", n), info = backend)
+
+    # Its own group, named whole, decides it.
+    for (token in tokens) {
+      own <- bp_eval_matched(
+        backend,
+        sprintf("User-agent: %s\nDisallow: /private\n\nUser-agent: *\nAllow: /",
+                token),
+        token
+      )
+      expect_identical(own$url_decision, "disallow", info = token)
+      expect_identical(own$group_token, token, info = token)
+    }
   }
 })
 
@@ -354,14 +378,25 @@ test_that("BP9 the two backends do not share a rejection vocabulary", {
 
   # Guards against a well-meaning future normalization of the two shapes. If
   # they are ever deliberately unified, this test is the place that records the
-  # decision -- it must not be deleted silently.
-  y <- bp_eval("yandex", "User-agent: *\nDisallow: /private", "YandexImages")
-  b <- bp_eval("bing", "User-agent: *\nDisallow: /private", "msnbot")
+  # decision -- it must not be deleted silently. Since ROBO-bqfdoimn only a
+  # token outside the grammar reaches a core's refusal, and the facades refuse
+  # such a token first, so the adapters are called directly.
+  body <- list(charToRaw("User-agent: *\nDisallow: /private"))
+  y <- match_yandex_v1(body, bp_target, "Yandex/1.0")
+  b <- match_bing_v1(body, bp_target, "Bingbot/2.0")
 
   expect_false(identical(y$matcher_status, b$matcher_status))
   expect_false(identical(y$error_class, b$error_class))
-  expect_identical(y$matcher_status, "not_evaluated")
-  expect_identical(b$matcher_status, "unsupported_profile")
+  for (backend in bp_backends) {
+    got <- if (backend == "yandex") y else b
+    expected <- bp_unsupported[[backend]]
+    expect_identical(got$matcher_status, expected$matcher_status,
+                     info = backend)
+    expect_identical(got$reason, expected$reason, info = backend)
+    expect_identical(got$error_class, expected$error_class, info = backend)
+    expect_true(is.na(got$url_decision), info = backend)
+    expect_true(is.na(got$group_token), info = backend)
+  }
 })
 
 # ---------------------------------------------------------------------------
@@ -384,18 +419,35 @@ test_that("BP10 every published selector is accepted by its own backend", {
   }
 })
 
-test_that("BP11 a published selector is not accepted by the other backend", {
+test_that("BP11 a published selector gets no profile on the other backend", {
   skip_if_not(bp_available("yandex"), "yandex unavailable")
   skip_if_not(bp_available("bing"), "bing unavailable")
 
-  # Bounded means bounded: the sets do not leak across vendors.
+  # The recorded sets do not leak across vendors: on the other backend a
+  # recorded token is any other token, decided by the generic mode. On a
+  # `*`-only body that reads `*`, so `adidxbot` and `YandexAdditionalBot`
+  # lose their exact_only profile there.
   body <- "User-agent: *\nDisallow: /private"
-  crossed <- bp_eval("yandex", body, bp_profiles("bing")$accepted_token)
-  expect_identical(
-    crossed$matcher_status, rep("not_evaluated", 2L)
+  crossed <- list(
+    yandex = bp_eval("yandex", body, bp_profiles("bing")$accepted_token),
+    bing = bp_eval("bing", body, bp_profiles("yandex")$accepted_token)
   )
-  crossed <- bp_eval("bing", body, bp_profiles("yandex")$accepted_token)
-  expect_identical(
-    crossed$matcher_status, rep("unsupported_profile", 3L)
-  )
+  for (backend in bp_backends) {
+    got <- crossed[[backend]]
+    n <- nrow(got)
+    expect_identical(got$matcher_status, rep("evaluated", n), info = backend)
+    expect_identical(got$url_decision, rep("disallow", n), info = backend)
+    expect_identical(got$group_token, rep("*", n), info = backend)
+    expect_identical(got$group_selection_provenance,
+                     rep("project_behavior", n), info = backend)
+  }
+  # Nor do the recorded widenings: on yandex, bingbot reads no `bingbot/2.0`
+  # group (B2), and on bing, YandexBot reads no `Yandex` group (the prefix
+  # rule).
+  b2 <- "User-agent: bingbot/2.0\nDisallow: /private\n\nUser-agent: *\nAllow: /"
+  expect_identical(bp_eval("yandex", b2, "bingbot")$url_decision, "allow")
+  expect_identical(bp_eval("bing", b2, "bingbot")$url_decision, "disallow")
+  yx <- "User-agent: Yandex\nDisallow: /private\n\nUser-agent: *\nAllow: /"
+  expect_identical(bp_eval("bing", yx, "YandexBot")$url_decision, "allow")
+  expect_identical(bp_eval("yandex", yx, "YandexBot")$url_decision, "disallow")
 })

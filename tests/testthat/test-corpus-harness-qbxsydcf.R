@@ -167,6 +167,12 @@ test_that("the combos leave out tokens the backend's grammar refuses", {
   # Since ROBO-bqfdoimn the bounded backends publish the grammar too, so
   # `grammar_ok` follows it there as well.
   expect_false(any(star$grammar_ok[star$backend %in% c("yandex", "bing")]))
+  # Since ROBO-bqfdoimn (U4) every in-grammar token resolves on bing and
+  # yandex, an unrecorded one to the generic token mode; only a token
+  # outside the grammar is dropped there, by both checks.
+  sib <- out$pairs[out$pairs$backend %in% c("yandex", "bing"), , drop = FALSE]
+  expect_identical(sib$resolves, sib$grammar_ok)
+  expect_true("Googlebot" %in% out$combos$token[out$combos$backend == "bing"])
   # The grid follows the published field, not a list of backend names.
   without <- contract
   without$matcher_capability$google$product_token_grammar <- NULL

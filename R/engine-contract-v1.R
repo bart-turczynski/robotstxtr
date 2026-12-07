@@ -10,6 +10,24 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-12-07.1: the bing and yandex adapters bind the cores' generic token
+# mode (`Policy::EvaluateToken`, robotstxtbing 0.2.0 and robotstxtyandex
+# 0.3.0; ROBO-bqfdoimn, design/reader-token-model.md section 8, U4). A token
+# in RFC 9309's identifier grammar that neither core records (RandomBot,
+# msnbot, YandexImages, Googlebot) is `evaluated` with `exact_else_wildcard`
+# / `project_behavior`, where it was the core's refusal
+# (`unsupported_profile`, or yandex `not_evaluated` /
+# `unsupported_product_token`); note N6, which said so, is dropped, and its
+# rows carry N3 or N4 alone. `group_token` is filled on every evaluated bing
+# and yandex row: the caller's token where groups naming it decided, `*`
+# where the `*` groups did, NA where none applied. The bing and yandex
+# `matcher_capability` entries and the resolver's `token_policy` read
+# `recorded_profiles` in place of `bounded_profiles`, and the resolver
+# returns a row for every in-grammar token on those backends, with two new
+# columns, `group_selection_provenance` and `note`. No policy or matcher
+# revision moved, and no recorded token's decision. Both facades share the
+# results schema, so both moved.
+#
 # 2026-12-06.1: the bounded backends' `group_selection` set gains
 # `exact_or_suffix_else_wildcard` (bingbot: Bing's B2 boundary,
 # robotstxtbing 0.2.0, ROBO-mtjcdmjm) and `prefix_else_wildcard`
@@ -148,7 +166,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-06.1"
+  "2026-12-07.1"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -163,7 +181,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-06.1"
+  "2026-12-07.1"
 }
 
 engine_rulesets_v1 <- function() {
@@ -235,13 +253,15 @@ engine_matcher_availability_v1 <- function() {
   matcher_registry_field_v1(validated_matcher_registry_v1(), "availability")
 }
 
-# The accepted matcher-profile selectors for one `bounded_profiles` backend.
+# The recorded matcher-profile selectors for one `recorded_profiles` backend.
 #
-# A `bounded_profiles` backend accepts a closed, tiny set of tokens and rejects
-# everything else. Publishing only the membership of that set would be
-# misleading, because the accepted tokens within one backend do NOT behave
-# alike: each row's `group_selection` says whether the profile falls back to a
-# wildcard group when no group names it.
+# A `recorded_profiles` backend publishes a closed, tiny set of recorded
+# tokens, whose group selection the vendor was observed to use; every other
+# in-grammar token gets the core's generic mode, `exact_else_wildcard`, as
+# project behavior (ROBO-bqfdoimn). Publishing only the membership of that
+# set would be misleading, because the recorded tokens within one backend do
+# NOT behave alike: each row's `group_selection` says whether the profile
+# falls back to a wildcard group when no group names it.
 #
 #   exact_else_wildcard  Merge every group naming this token exactly; only if
 #                        no such group exists, merge the `User-agent: *`
@@ -592,8 +612,11 @@ reader_selection_sources_v1 <- function() {
 
 # The group notes (design/reader-token-model.md section 4.3), each a fixed
 # string with no final period and no `;`, joined by "; " in the order of
-# their ids. Only N5 and N6 take a value. N7 and N8 are set after the match,
-# on the measured token's `inferred` rows (reader_deciding_case_v1()).
+# their ids. Only N5 takes a value. N7 and N8 are set after the match, on the
+# measured token's `inferred` rows (reader_deciding_case_v1()). N6, the
+# refusal note for an unrecorded bing or yandex token, was retired when the
+# adapters bound the cores' generic token mode (ROBO-bqfdoimn, U4); its id
+# is not reused.
 reader_group_note_v1 <- function(id, value = NULL) {
   switch(
     id,
@@ -625,13 +648,6 @@ reader_group_note_v1 <- function(id, value = NULL) {
         "on %s and are assumed for this token"
       ),
       value, agent_preset_measured_token_v1(value)
-    ),
-    N6 = sprintf(
-      paste(
-        "The %s core's generic token mode is vendored but not yet bound",
-        "(ROBO-bqfdoimn), and until then it refuses this token"
-      ),
-      value
     ),
     N7 = paste(
       "Claude-User was observed obeying its own group (2026-10-31 and",
@@ -729,7 +745,7 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
   tier <- rep(NA_character_, n)
   source <- rep(NA_character_, n)
   # Which notes apply to each row, one column per id in their join order.
-  ids <- sprintf("N%d", 1:6)
+  ids <- sprintf("N%d", 1:5)
   flag <- matrix(FALSE, n, length(ids), dimnames = list(NULL, ids))
   src <- reader_selection_sources_v1()
   lower <- rep(NA_character_, n)
@@ -801,7 +817,6 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
       flag[, "N3"] <- flag[, "N3"] | (identical(b, "yandex") & family)
       flag[, "N4"] <- flag[, "N4"] |
         (identical(b, "bing") & generic & is_token("msnbot"))
-      flag[, "N6"] <- flag[, "N6"] | generic
     }
     rfc <- valid & backend == "rfc9309"
     mode[rfc] <- "exact_else_wildcard"
@@ -815,11 +830,6 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
     if (!any(rows)) next
     text <- if (id == "N5") {
       reader_group_note_v1(id, reader)
-    } else if (id == "N6") {
-      unname(c(
-        bing = reader_group_note_v1(id, "bing"),
-        yandex = reader_group_note_v1(id, "yandex")
-      )[backend[rows]])
     } else {
       reader_group_note_v1(id)
     }
@@ -1471,18 +1481,18 @@ validate_backend_capability_v1 <- function(capability) {
 
   for (backend in names(capability)) {
     entry <- capability[[backend]]
-    bounded <- identical(entry$token_policy, "bounded_profiles")
+    bounded <- identical(entry$token_policy, "recorded_profiles")
     present <- profile_fields %in% names(entry)
 
     if (bounded && !all(present)) {
       capability_abort_v1(sprintf(
-        "backend %s is bounded_profiles but omits: %s.",
+        "backend %s is recorded_profiles but omits: %s.",
         backend, toString(profile_fields[!present])
       ))
     }
     if (!bounded && any(present)) {
       capability_abort_v1(sprintf(
-        "backend %s is not bounded_profiles but publishes: %s.",
+        "backend %s is not recorded_profiles but publishes: %s.",
         backend, toString(profile_fields[present])
       ))
     }
@@ -1658,8 +1668,11 @@ capability_abort_v1 <- function(detail) {
 # the robots product TOKEN used for user-agent group selection. Keyed like
 # engine_matcher_registry_v1(). This is descriptive metadata only: it changes no
 # matching behavior. `token_policy` is `"arbitrary_valid"` for Google (accepts
-# any valid Google robots product token), `"bounded_profiles"` for the
-# vendor-bounded backends, and `"rfc9309"` for the RFC backend.
+# any valid Google robots product token), `"recorded_profiles"` for the
+# bing and yandex backends (a published set of recorded tokens with the
+# core's generic token mode as fallback; `"bounded_profiles"` until
+# ROBO-bqfdoimn, when the cores refused every other token), and `"rfc9309"`
+# for the RFC backend.
 # `matcher_semantics` names the sole vendor/semantics a backend owns; a Google
 # decision on any token reflects Google parsing/matching. Google alone also
 # publishes `crawler_tokens` (google_crawler_tokens_v1(), ROBO-fbbmvbob): the
@@ -1668,11 +1681,11 @@ capability_abort_v1 <- function(detail) {
 # that layer a Google decision is not a prediction of the crawler the token
 # names.
 #
-# The two `bounded_profiles` backends additionally publish which selectors they
-# accept, because passing an unaccepted one is not an error a caller can miss
-# cheaply: on `yandex` it yields matcher_status `not_evaluated` with reason
-# `unsupported_product_token`, which reads like a transport failure rather than
-# a configuration mistake. `product_token_role` names what the token IS -- a
+# The two `recorded_profiles` backends additionally publish their recorded
+# tokens, because those alone carry the vendor's observed group selection:
+# any other token is decided by the core's generic mode, labeled
+# `project_behavior`, which a caller should not read as the vendor's.
+# `product_token_role` names what the token IS -- a
 # robots.txt group selector, not an HTTP User-Agent crawler identity --
 # `product_token_comparison` fixes how it is compared, and
 # `supported_profiles` carries the accepted rows with their group-selection
@@ -1692,7 +1705,7 @@ capability_abort_v1 <- function(detail) {
 # any fetch, so it never reaches a core: Google cuts each file `User-agent`
 # value at its first other character and compares the cut value with the
 # token as given, so such a token can never name a group, and the bing and
-# yandex cores would refuse it as an unsupported profile.
+# yandex cores refuse it as an unsupported profile.
 engine_backend_capability_v1 <- function() {
   list(
     google = list(
@@ -1713,12 +1726,15 @@ engine_backend_capability_v1 <- function() {
       product_token_grammar = "rfc9309_identifier"
     ),
     yandex = list(
-      token_policy = "bounded_profiles",
+      token_policy = "recorded_profiles",
       matcher_semantics = "yandex",
       note = paste0(
-        "Yandex backend is bounded to its supported Yandex vendor profiles ",
-        "only (profile yandex-0.2.0); it never generalizes to arbitrary ",
-        "tokens and is not backed by Google matching."
+        "Yandex backend selects groups for its recorded Yandex vendor ",
+        "profiles (supported_profiles, profile yandex-0.2.0) as Yandex was ",
+        "observed to; any other token in RFC 9309's identifier grammar gets ",
+        "the core's generic token mode (exact_else_wildcard), project ",
+        "behavior rather than observed Yandex behavior. It is not backed by ",
+        "Google matching."
       ),
       product_token_role = "matcher_profile_selector",
       product_token_comparison = "ascii_case_insensitive_exact",
@@ -1726,12 +1742,14 @@ engine_backend_capability_v1 <- function() {
       product_token_grammar = "rfc9309_identifier"
     ),
     bing = list(
-      token_policy = "bounded_profiles",
+      token_policy = "recorded_profiles",
       matcher_semantics = "bing",
       note = paste0(
-        "Bing backend is bounded to its supported Bing vendor profiles only; ",
-        "it never generalizes to arbitrary tokens and is not backed by Google ",
-        "matching."
+        "Bing backend selects groups for its recorded Bing vendor profiles ",
+        "(supported_profiles) as Bing was observed to; any other token in ",
+        "RFC 9309's identifier grammar gets the core's generic token mode ",
+        "(exact_else_wildcard), project behavior rather than observed Bing ",
+        "behavior. It is not backed by Google matching."
       ),
       product_token_role = "matcher_profile_selector",
       product_token_comparison = "ascii_case_insensitive_exact",
@@ -1904,8 +1922,11 @@ engine_policy_table_v1 <- function() {
 #'
 #' Returns the stable identifiers, value sets, backend capability states,
 #' the matcher token/semantics capability boundary (`matcher_capability`,
-#' which for a `bounded_profiles` backend also publishes the accepted
-#' matcher-profile selectors in `supported_profiles`, and for `google` the
+#' which for a `recorded_profiles` backend (`bing`, `yandex`; since schema
+#' revision `2026-12-07.1`, `bounded_profiles` before it) also publishes the
+#' recorded matcher-profile selectors in `supported_profiles`, every other
+#' in-grammar token getting the core's generic token mode as project
+#' behavior, and for `google` the
 #' crawler tokens whose group selection the `google` ruleset takes from
 #' Google's crawler documentation in `crawler_tokens`; for `google` and
 #' `rfc9309` since schema revision `2026-11-22.1`, and for every backend
@@ -2776,6 +2797,23 @@ google_group_token_v1 <- function(group, product_tokens, parents) {
   out
 }
 
+# The selection tier the bing and yandex cores report from
+# `Policy::EvaluateToken` (`named`, `wildcard`, `none`; NA on a row the core
+# did not evaluate) as `group_token` (ROBO-bqfdoimn): the caller's token
+# where groups naming it decided, as google_group_token_v1() reads the own
+# group, `"*"` where the `*` groups decided, NA otherwise. The named tier
+# keeps the caller's spelling even where the group's value is wider: under
+# `bingbot` a `bingbot/2.0` group (Bing's B2 boundary) and under `YandexBot`
+# a `Yandex` group (the prefix rule) both give the caller's token.
+# Vectorized.
+selection_group_token_v1 <- function(tier, product_tokens) {
+  out <- rep(NA_character_, length(tier))
+  named <- !is.na(tier) & tier == "named"
+  out[named] <- rep_len(as.character(product_tokens), length(tier))[named]
+  out[!is.na(tier) & tier == "wildcard"] <- "*"
+  out
+}
+
 # Rows with no crawler profile: no parent token, `*` read as usual.
 google_no_crawler_profiles_v1 <- function(n) {
   google_crawler_profiles_v1(rep(NA_character_, n), rep(FALSE, n))
@@ -3549,14 +3587,17 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `yandex` for Yandex, `bing` for Bing, and RFC 9309 behavior only under the
 #' `rfc9309` backend. The Google backend additionally accepts any valid Google
 #' robots product token and returns Google parsing/matching semantics for it.
-#' The Yandex and Bing backends decide only their recorded vendor profiles
+#' The Yandex and Bing backends decide their recorded vendor profiles
 #' (`YandexBot`, with its alias `Yandex`, and `YandexAdditionalBot`;
-#' `bingbot` and `adidxbot`): any other token passing the grammar below is,
-#' on a `use_rules` cell, a labeled refusal row (the core's refusal, with
-#' `group_selection = "exact_else_wildcard"`, provenance `project_behavior`
-#' and a `group_note`), since robotstxtr does not bind the cores' generic
-#' token mode. A cell that allows all still decides such a row without the
-#' matcher, as before. This boundary is published as
+#' `bingbot` and `adidxbot`) as the vendors were observed to select groups.
+#' Since schema revision `2026-12-07.1` they decide any other token passing
+#' the grammar below too, by the cores' generic token mode: the groups
+#' naming the token whole, else `*`, labeled
+#' `group_selection = "exact_else_wildcard"` and provenance
+#' `project_behavior`, not as the named crawler's behavior. Before it such a
+#' row was the core's refusal. On both, `group_token` is the token as given
+#' when a group names it, `"*"` when the `*` groups decided, and `NA` when
+#' no group applies. This boundary is published as
 #' `robots_engine_contract_v1()$matcher_capability`. Since schema revision
 #' `2026-12-06.1` `YandexBot` and `Yandex` select the groups whose value is
 #' the longest ASCII case-insensitive prefix of `YandexBot/3.0`, at least
@@ -3642,8 +3683,9 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `rule_allow`, `rule_disallow`, or `effective_empty_disallow`; a non-evaluated
 #' Yandex row reports `matcher_status = "not_evaluated"` with
 #' `reason = "unsupported_product_token"`
-#' (`error_class = "robots_unsupported_product_token"`) or
-#' `reason = "invalid_request_target"`
+#' (`error_class = "robots_unsupported_product_token"`; since schema
+#' revision `2026-12-07.1` only a token the facades already refuse reaches
+#' it) or `reason = "invalid_request_target"`
 #' (`error_class = "robots_invalid_request_target"`) at
 #' `error_stage = "input"`. The activation adds the public
 #' `matched_rule_value_raw` list column (one element per row: exact owning-rule
@@ -3969,12 +4011,12 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'   `matcher_capability$google$crawler_tokens` also selects its group as
 #'   Google documents for that crawler (see Details); any other token, or any
 #'   other ruleset, is not a prediction of the named crawler. The
-#'   `"yandex"` and `"bing"` backends decide only their recorded profiles,
+#'   `"yandex"` and `"bing"` backends decide their recorded profiles,
 #'   published on the engine contract as
-#'   `matcher_capability$<backend>$supported_profiles` and checkable up front
-#'   with [robots_resolve_matcher_profile_v1()]; any other token gets a
-#'   labeled refusal row on a `use_rules` cell rather than raising, until
-#'   the package binds the cores' generic token mode. Under
+#'   `matcher_capability$<backend>$supported_profiles`, as recorded, and any
+#'   other token by the cores' generic token mode, labeled
+#'   `project_behavior`; [robots_resolve_matcher_profile_v1()] says which
+#'   up front. Under
 #'   `reader = "chatgpt"` or `"claude"` it may be left out.
 #' @param robots_policy_ruleset An explicit ruleset, length one or
 #'   `length(url)`: `"google"`, `"yandex"`, `"rfc9309"`, `"bing"`, or

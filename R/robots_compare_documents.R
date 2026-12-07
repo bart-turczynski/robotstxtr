@@ -252,11 +252,13 @@
 #'   as a 200.
 #'
 #'   **Cell columns.** `reader_status` is `"available"` where the reader
-#'   decided the cell, `"not_available: <ticket>"` where it cannot (a token
-#'   outside a sibling backend's profiles: `bing` and `yandex` decide only
-#'   their own profile tokens; an unregistered matcher) and
-#'   `"not_evaluated"` where the evidence left it undecided (`reason` says
-#'   why). `matched_rule_value_raw` holds the matched rule's bytes as the
+#'   decided the cell, `"not_available: <ticket>"` where it cannot (an
+#'   unregistered matcher) and `"not_evaluated"` where the evidence left it
+#'   undecided (`reason` says why). `bing` and `yandex` decide every token
+#'   in RFC 9309's identifier grammar: their recorded profile tokens as
+#'   observed, any other by the core's generic mode, labeled
+#'   `project_behavior` in `group_selection_provenance`.
+#'   `matched_rule_value_raw` holds the matched rule's bytes as the
 #'   `bing`, `yandex` and `rfc9309` matchers return them; for `google`,
 #'   `chatgpt` and `claude` the `value_raw` of the parse inventory's rule on
 #'   the cell's `matched_line` in the reader's view, never
@@ -265,7 +267,9 @@
 #'   every inventory group whose `group_key` holds the ASCII-lowercased
 #'   `group_token` (own, parent or `*`), merged in line order, empty
 #'   without a group (a status cell, a `claude` cell refused for its size);
-#'   `"not_available: ROBO-bqfdoimn"` for `bing` and `yandex`, and
+#'   `"not_available: ROBO-clmquwuo"` for `bing` and
+#'   `"not_available: ROBO-yvcpayax"` for `yandex`, whose `group_token` says
+#'   whose group decided but whose lines wait on a parse inventory, and
 #'   `"not_available: reserved"` for `rfc9309`. A cell either side cannot
 #'   supply is never compared, and never filled from the other side.
 #'
@@ -1668,28 +1672,35 @@ cd_capabilities <- function() {
     google_note, "; over Claude's 500,000-byte refusal limit the view is",
     " refused and empty"
   )
-  sibling_note <- function(engine, tokens, inventory) {
+  sibling_note <- function(engine, tokens, group_ticket, inventory) {
     sprintf(
       paste(
-        "decisions: %s profile tokens only (%s) until ROBO-bqfdoimn;",
-        "selected_group: not reported until ROBO-bqfdoimn; rules, groups,",
-        "other_lines: no inventory (%s: %s); Google's view is not a",
+        "decisions: %s recorded profile tokens (%s) as observed, any other",
+        "token by the core's generic mode, project behavior (ROBO-bqfdoimn);",
+        "selected_group: its lines wait on the parse inventory (%s); rules,",
+        "groups, other_lines: no inventory (%s: %s); Google's view is not a",
         "substitute"
       ),
-      engine, tokens, engine, inventory
+      engine, tokens, group_ticket, engine, inventory
     )
   }
   google_like <- c(
     decisions = "available", selected_group = "available",
     rules = "available", groups = "available", other_lines = "available"
   )
-  sibling <- c(
-    decisions = "limited", selected_group = "not_available: ROBO-bqfdoimn",
-    rules = cd_clmquwuo, groups = cd_clmquwuo, other_lines = cd_clmquwuo
-  )
+  # Every in-grammar token is decided since ROBO-bqfdoimn; the selected
+  # group's lines need each backend's parse inventory.
+  sibling <- function(group_ticket) {
+    c(
+      decisions = "available",
+      selected_group = paste0("not_available: ", group_ticket),
+      rules = cd_clmquwuo, groups = cd_clmquwuo, other_lines = cd_clmquwuo
+    )
+  }
   rfc <- rep(cd_reserved, 5L)
   cells <- rbind(
-    google = google_like, bing = sibling, yandex = sibling, rfc9309 = rfc,
+    google = google_like, bing = sibling("ROBO-clmquwuo"),
+    yandex = sibling("ROBO-yvcpayax"), rfc9309 = rfc,
     chatgpt = google_like, claude = google_like
   )
   colnames(cells) <- names(google_like)
@@ -1701,9 +1712,11 @@ cd_capabilities <- function() {
       google_note,
       sibling_note("Bing",
                    toString(bing_supported_profiles_v1()$accepted_token),
+                   "ROBO-clmquwuo",
                    "vendored but not yet bound (ROBO-clmquwuo)"),
       sibling_note("Yandex",
                    toString(yandex_supported_profiles_v1()$accepted_token),
+                   "ROBO-yvcpayax",
                    "not vendored yet (YDX-erlregdy, then ROBO-clmquwuo)"),
       paste(
         "decisions: the rfc9309 matcher decides (ROBO-tcgppljp); its",
@@ -1960,10 +1973,12 @@ cd_fetch_result <- function(keys, intake, i) {
 }
 
 # Whether a reader can say this cell: "available" when it decided it,
-# "not_available: <ticket>" when it cannot (a token outside a sibling
-# backend's profiles waits on its generic token mode, ROBO-bqfdoimn; a
-# backend without a registered matcher), "not_evaluated" when the evidence
-# left it undecided.
+# "not_available: <ticket>" when it cannot (a backend without a registered
+# matcher), "not_evaluated" when the evidence left it undecided. A sibling
+# core's refusal (`unsupported_profile`, `unsupported_product_token`) kept
+# its ROBO-bqfdoimn label; since that ticket bound the generic token mode it
+# is reached only by a token outside the grammar, which the facades refuse
+# as input first, so no row carries it.
 cd_reader_status <- function(res) {
   out <- rep("not_evaluated", nrow(res))
   out[!is.na(res$url_decision)] <- "available"
@@ -1976,14 +1991,15 @@ cd_reader_status <- function(res) {
 }
 
 # `selected_group_lines` of a reader the parse inventory does not serve: the
-# sibling evaluators do not report their selected group yet (spec section
-# 5, ROBO-bqfdoimn), and no open ticket would supply rfc9309's (spec section
-# 7), so it is reserved. The google readers' lines are joined
-# (cd_join_inventory()).
+# sibling evaluators report their selected group's tier in `group_token`
+# since ROBO-bqfdoimn, but its lines wait on each backend's parse inventory
+# (bing ROBO-clmquwuo, yandex ROBO-yvcpayax), and no open ticket would
+# supply rfc9309's (spec section 7), so it is reserved. The google readers'
+# lines are joined (cd_join_inventory()).
 cd_group_lines <- function(reader) {
   unname(c(
-    bing = "not_available: ROBO-bqfdoimn",
-    yandex = "not_available: ROBO-bqfdoimn",
+    bing = "not_available: ROBO-clmquwuo",
+    yandex = "not_available: ROBO-yvcpayax",
     rfc9309 = cd_reserved
   )[reader])
 }

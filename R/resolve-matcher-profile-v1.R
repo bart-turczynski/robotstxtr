@@ -1,18 +1,23 @@
 # Construction-time resolution of a matcher-profile selector (ROBO-nvuwpktu,
 # PT3; parent ROBO-pkpnvfzp).
 #
-# The engine contract publishes which selectors a `bounded_profiles` backend
-# accepts, but publication only helps a consumer who remembers to read it.
-# sitemapr did not: its `yandex` preset carried "YandexBot" from the day it was
-# written, and every URL of every sitemap came back indeterminate.
+# The engine contract publishes which selectors a `recorded_profiles` backend
+# records (`bounded_profiles` until ROBO-bqfdoimn), but publication only helps
+# a consumer who remembers to read it. sitemapr did not: its `yandex` preset
+# carried "YandexBot" from the day it was written, and every URL of every
+# sitemap came back indeterminate.
 #
 # Inspecting results cannot be the guard. Profile support is a property of the
 # MATCHER, and a row need never reach the matcher: an allow_all policy returns a
 # decision for a nonsensical selector without ever consulting the profile. So
 # the check belongs where the configuration is built, before anything is
-# fetched or evaluated -- which is what this function is for.
+# fetched or evaluated -- which is what this function is for. Since the
+# adapters bound the cores' generic token mode (ROBO-bqfdoimn), every token in
+# RFC 9309's identifier grammar resolves, and the function says which mode it
+# gets and on what evidence; only a token outside the grammar aborts.
 
-# The condition class raised for an unaccepted selector on a bounded backend.
+# The condition class raised for a selector outside the grammar on a
+# recorded-profiles backend, after 2.1's `robots_invalid_product_token`.
 # Distinct from the per-row `error_class` values, which stay as they are: those
 # describe a row that was evaluated and could not be decided, this describes a
 # configuration that should never have been constructed.
@@ -54,16 +59,25 @@ resolve_profile_looks_like_crawler <- function(token, accepted) {
 
 #' Resolve a matcher-profile selector before evaluating anything
 #'
-#' Checks, at configuration-construction time, that a product token is one the
-#' named matcher backend will actually accept — and reports what it will DO,
-#' not merely that it is accepted. Performs no fetch and no matching.
+#' Checks, at configuration-construction time, what the named matcher backend
+#' will DO with a product token, and on what evidence, not merely that it is
+#' accepted. Performs no fetch and no matching.
 #'
-#' A `bounded_profiles` backend (`"yandex"`, `"bing"`) accepts a closed set of
-#' selectors. Passing an unaccepted one is not an error during evaluation: the
-#' affected rows come back undecided, with `url_decision` `NA`, which reads like
-#' a transport failure rather than a configuration mistake. This function turns
-#' that quiet outcome into a loud one at the point where the mistake is
-#' actually made.
+#' A `recorded_profiles` backend (`"yandex"`, `"bing"`) publishes a closed set
+#' of recorded selectors, whose group selection the vendor was observed to
+#' use. Since schema revision `2026-12-07.1` every other token in RFC 9309's
+#' identifier grammar (one or more ASCII letters, `_` or `-`) gets the
+#' vendored core's generic token mode, `"exact_else_wildcard"`, labeled
+#' `project_behavior`: the core's reading of a token no vendor crawls as, not
+#' the vendor's behavior (ROBO-bqfdoimn). Before it, the backends were
+#' `bounded_profiles` and such a token aborted here.
+#'
+#' A token outside that grammar, such as `"YandexBot/3.0"`, `"Bingbot/2.0"`,
+#' `"*"` or `"123"`, is refused by [robots_evaluate_text_v1()] and
+#' [robots_evaluate_url_v1()] before any core sees it, so no mode is reported
+#' for it: on `"yandex"` and `"bing"` the function aborts, with the facades'
+#' input message and the classes `robots_invalid_product_token` and
+#' `robotstxtr_unresolvable_matcher_profile`.
 #'
 #' Checking the evaluation results instead is not equivalent. Profile support
 #' is a property of the matcher, and a row need not reach the matcher at all —
@@ -89,21 +103,35 @@ resolve_profile_looks_like_crawler <- function(token, accepted) {
 #'   the token matched ASCII case-insensitively, as the backend spells it:
 #'   `"BINGBOT"` gives `bingbot`, and the alias `"Yandex"` gives `Yandex`,
 #'   not `YandexBot`; `profile_id` says which profile it selects),
-#'   `group_label`, `group_selection`, and `profile_revision`. For a backend
-#'   whose `token_policy` is not `"bounded_profiles"` there is no closed set to
-#'   resolve against, so the profile columns are `NA` and the token is returned
-#'   unchanged. This holds for a `google` or `rfc9309` token outside the
-#'   RFC 9309 identifier rule too, although [robots_evaluate_text_v1()]
-#'   and [robots_evaluate_url_v1()] refuse such a token on those backends.
+#'   `group_label`, `group_selection`, `profile_revision`, and, since schema
+#'   revision `2026-12-07.1`, `group_selection_provenance` and `note`.
+#'
+#'   On `"yandex"` and `"bing"` a recorded token fills the profile columns,
+#'   with `group_selection_provenance` `"tester_observed"` and `note` `NA`. An
+#'   unrecorded in-grammar token leaves `profile_id`, `accepted_token`,
+#'   `group_label` and `profile_revision` `NA`, with `group_selection`
+#'   `"exact_else_wildcard"` and `group_selection_provenance`
+#'   `"project_behavior"`; its `note` says when the token looks like a crawler
+#'   identity built on a recorded selector (`"bingbotx"`, `"YandexImages"`),
+#'   else it is `NA`.
+#'
+#'   For a backend whose `token_policy` is not `"recorded_profiles"`
+#'   (`"google"`, `"rfc9309"`) there is no set to resolve against, so every
+#'   column after `token_policy` is `NA` and the token is returned unchanged.
+#'   This holds for a `google` or `rfc9309` token outside the RFC 9309
+#'   identifier rule too, although [robots_evaluate_text_v1()] and
+#'   [robots_evaluate_url_v1()] refuse such a token on those backends.
 #'
 #'   `group_selection` says which groups the profile reads:
 #'   `"exact_only"`, the groups naming it and never `User-agent: *`
 #'   (`YandexAdditionalBot`, `adidxbot`); `"exact_or_suffix_else_wildcard"`,
 #'   the groups naming it whole or followed by `/`, a space or `*`
-#'   (`bingbot/2.0`), else `*` (`bingbot`); and `"prefix_else_wildcard"`, the
+#'   (`bingbot/2.0`), else `*` (`bingbot`); `"prefix_else_wildcard"`, the
 #'   groups whose value is the longest prefix of `YandexBot/3.0`, at least
-#'   `Yandex` long, else `*` (`YandexBot` and `Yandex`). Two accepted
-#'   selectors on one backend are therefore not always interchangeable.
+#'   `Yandex` long, else `*` (`YandexBot` and `Yandex`); and
+#'   `"exact_else_wildcard"`, the groups naming the token whole, else `*`
+#'   (every unrecorded token). Two selectors on one backend are therefore not
+#'   always interchangeable.
 #'
 #' @seealso [robots_engine_contract_v1()], whose `matcher_capability` publishes
 #'   the same data as a table.
@@ -118,11 +146,15 @@ resolve_profile_looks_like_crawler <- function(token, accepted) {
 #' # comes back in `accepted_token`.
 #' robots_resolve_matcher_profile_v1("bing", "BINGBOT")
 #'
-#' # A robot no profile models is not a selector. This is the mistake the
-#' # function exists to catch, so it errors rather than returning a row.
-#' try(robots_resolve_matcher_profile_v1("bing", "BingPreview"))
+#' # A robot no profile records gets the core's generic token mode, labeled
+#' # project behavior.
+#' robots_resolve_matcher_profile_v1("bing", c("BingPreview", "RandomBot"))
 #'
-#' # An unbounded backend has no closed set to resolve against.
+#' # A full crawler identity is not a selector: it errors rather than
+#' # returning a row.
+#' try(robots_resolve_matcher_profile_v1("yandex", "YandexBot/3.0"))
+#'
+#' # A backend without recorded profiles has no set to resolve against.
 #' robots_resolve_matcher_profile_v1("google", "Googlebot")
 #' @export
 robots_resolve_matcher_profile_v1 <- function(matcher_backend,
@@ -177,75 +209,68 @@ robots_resolve_matcher_profile_v1 <- function(matcher_backend,
 
 # Resolve one (backend, token) pair against one published capability entry.
 resolve_one_matcher_profile_v1 <- function(backend, token, entry) {
-  unbounded <- data.frame(
-    matcher_backend = backend,
-    robots_product_token = token,
-    token_policy = entry$token_policy,
-    profile_id = NA_character_,
-    accepted_token = NA_character_,
-    group_label = NA_character_,
-    group_selection = NA_character_,
-    profile_revision = NA_character_,
-    stringsAsFactors = FALSE
-  )
+  profiles <- entry$supported_profiles
+  row <- function(hit = NA_integer_, mode = NA_character_,
+                  provenance = NA_character_, note = NA_character_) {
+    profile <- function(col) {
+      if (is.na(hit)) NA_character_ else profiles[[col]][hit]
+    }
+    data.frame(
+      matcher_backend = backend,
+      robots_product_token = token,
+      token_policy = entry$token_policy,
+      profile_id = profile("profile_id"),
+      accepted_token = profile("accepted_token"),
+      group_label = profile("group_label"),
+      group_selection = if (is.na(hit)) mode else profile("group_selection"),
+      profile_revision = profile("profile_revision"),
+      group_selection_provenance = provenance,
+      note = note,
+      stringsAsFactors = FALSE
+    )
+  }
 
-  # An unbounded backend has no closed set of selectors to resolve against.
-  # Its token grammar (`product_token_grammar`, ROBO-mtmkpwuf) is screened by
-  # the v1 facades, per row; this function keeps returning the row as given
-  # rather than turning that screen into an error here.
-  if (!identical(entry$token_policy, "bounded_profiles")) {
-    return(unbounded)
+  # A backend without recorded profiles has no set of selectors to resolve
+  # against. Its token grammar (`product_token_grammar`, ROBO-mtmkpwuf) is
+  # screened by the v1 facades, per row; this function keeps returning the
+  # row as given, claiming no mode, rather than turning that screen into an
+  # error here.
+  if (!identical(entry$token_policy, "recorded_profiles")) {
+    return(row())
   }
 
   # A token outside the grammar (design/reader-token-model.md 2.1) is refused
-  # before the core and never gets the generic mode, so its message is the
-  # facades' input message, not a promise of that mode (3.5). Its class stays
-  # the unresolvable one alone until the generic mode lands, which adds 2.1's.
-  # Every accepted selector is in the grammar, so such a token has no hit;
-  # the guard runs before the lookup so an invalid-UTF-8 token aborts here.
+  # before the core and never gets the generic mode, so the resolver reports
+  # no mode for it: it aborts with the facades' input message and 2.1's
+  # class, ahead of the unresolvable class dev/corpus/harness.R catches
+  # (3.5). Every recorded selector is in the grammar, so such a token has no
+  # hit; the guard runs before the lookup so an invalid-UTF-8 token aborts
+  # here.
   if (!product_token_in_grammar_v1(token)) {
     robots_abort(
       product_token_error_message_v1(token),
-      robots_unresolvable_profile_class()
+      c("robots_invalid_product_token", robots_unresolvable_profile_class())
     )
   }
 
-  profiles <- entry$supported_profiles
   hit <- match(ascii_lower(token), ascii_lower(profiles$accepted_token))
-
-  if (is.na(hit)) {
-    accepted <- profiles$accepted_token
-    detail <- if (resolve_profile_looks_like_crawler(token, accepted)) {
-      paste0(
-        " \"", token, "\" is a crawler identity, not a matcher-profile ",
-        "selector: a robots.txt `User-agent:` group label is a different ",
-        "namespace from an HTTP `User-Agent` header value."
-      )
-    } else {
-      ""
-    }
-    robots_abort(
-      sprintf(
-        paste0(
-          "Matcher backend \"%s\" does not accept the product token \"%s\". ",
-          "Accepted selectors: %s.%s The core's generic token mode for ",
-          "unrecorded tokens is vendored but not yet bound (ROBO-bqfdoimn)."
-        ),
-        backend, token, toString(sprintf("\"%s\"", accepted)), detail
-      ),
-      robots_unresolvable_profile_class()
-    )
+  if (!is.na(hit)) {
+    return(row(hit = hit, provenance = "tester_observed"))
   }
 
-  data.frame(
-    matcher_backend = backend,
-    robots_product_token = token,
-    token_policy = entry$token_policy,
-    profile_id = profiles$profile_id[hit],
-    accepted_token = profiles$accepted_token[hit],
-    group_label = profiles$group_label[hit],
-    group_selection = profiles$group_selection[hit],
-    profile_revision = profiles$profile_revision[hit],
-    stringsAsFactors = FALSE
-  )
+  # An unrecorded in-grammar token gets the core's generic token mode
+  # (ROBO-bqfdoimn): project behavior, not the vendor's. A token that
+  # extends a recorded one keeps the crawler-identity hint, as its note.
+  accepted <- profiles$accepted_token
+  note <- NA_character_
+  if (resolve_profile_looks_like_crawler(token, accepted)) {
+    note <- paste0(
+      "\"", token, "\" is a crawler identity, not a matcher-profile ",
+      "selector: a robots.txt `User-agent:` group label is a different ",
+      "namespace from an HTTP `User-Agent` header value. Recorded ",
+      "selectors: ", toString(sprintf("\"%s\"", accepted)), "."
+    )
+  }
+  row(mode = "exact_else_wildcard", provenance = "project_behavior",
+      note = note)
 }

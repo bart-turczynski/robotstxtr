@@ -3,9 +3,12 @@
 //
 // This file is NOT part of the vendored upstream snapshot; it is the R package's
 // own glue and carries no Bing/Apache header. It binds the vendored
-// robotstxtbing public API (Policy::Parse + Policy::Evaluate + contract_info)
-// declared under vendor/robotstxtbing/include (reached via the -Ivendor/... path
-// in src/Makevars). It is engine-pure: it never calls the Google engine
+// robotstxtbing public API (Policy::Parse + Policy::EvaluateToken +
+// contract_info) declared under vendor/robotstxtbing/include (reached via the
+// -Ivendor/... path in src/Makevars). EvaluateToken gives a recorded token
+// (bingbot, adidxbot) exactly Policy::Evaluate's status and decision, and any
+// other in-grammar token the core's generic mode (ROBO-bqfdoimn, robotstxtbing
+// 0.2.0). It is engine-pure: it never calls the Google engine
 // (robots.cc), the robotstxtyandex engine, or their URL behavior, and it shares
 // no parser/matcher/URL-normalizer with them. It shares only the byte transport
 // in binding_bytes.h (ROBO-iwmtdutk).
@@ -35,6 +38,8 @@
 // value) and NULL (absent rule) are kept semantically distinct. The reason and
 // matcher_status mapping is a FACADE concern (BI5); this binding carries only the
 // faithful native fields and never converts an absent decision to allow/disallow.
+// It also carries the selection EvaluateToken reports on an evaluated row: its
+// profile and its tier (named, wildcard, none), NA on every other row.
 
 #include <cstddef>
 #include <cstdint>
@@ -101,11 +106,35 @@ const char* decision_source_name(robotstxtbing::DecisionSource source) {
   return "default_allow";  // unreachable; all enumerators handled above.
 }
 
+const char* selection_profile_name(robotstxtbing::SelectionProfile profile) {
+  switch (profile) {
+    case robotstxtbing::SelectionProfile::bingbot_profile:
+      return "bingbot_profile";
+    case robotstxtbing::SelectionProfile::adidxbot_profile:
+      return "adidxbot_profile";
+    case robotstxtbing::SelectionProfile::generic_token:
+      return "generic_token";
+  }
+  return "generic_token";  // unreachable; all enumerators handled above.
+}
+
+const char* selection_tier_name(robotstxtbing::SelectionTier tier) {
+  switch (tier) {
+    case robotstxtbing::SelectionTier::named:
+      return "named";
+    case robotstxtbing::SelectionTier::wildcard:
+      return "wildcard";
+    case robotstxtbing::SelectionTier::none:
+      return "none";
+  }
+  return "none";  // unreachable; all enumerators handled above.
+}
+
 }  // namespace
 
 // Evaluate a batch of (product_token, request-target) rows against a set of
-// distinct robots bodies using the robotstxtbing public API, parsing each
-// distinct body exactly once.
+// distinct robots bodies using the robotstxtbing public API
+// (Policy::EvaluateToken), parsing each distinct body exactly once.
 //
 // The argument names here are short only to keep the generated cpp11 glue within
 // the project 80-column lint budget; the readable signature is the internal R
@@ -116,7 +145,7 @@ const char* decision_source_name(robotstxtbing::DecisionSource source) {
 //   ids      integer, one per row, 1-based index into `bodies` (row->body group).
 //   agents   character, one per row -- the product token to evaluate.
 //   targets  list of raw vectors, one per row -- the exact request-target bytes
-//            passed to Evaluate (byte-preserving).
+//            passed to EvaluateToken (byte-preserving).
 //
 // Returns a named list of equal-length per-row columns plus a scalar
 // `n_parse_calls` (== number of distinct bodies parsed, an observable proof of
@@ -160,6 +189,8 @@ cpp11::list robotstxtr_bing_eval_batch_(cpp11::list bodies,
   cpp11::writable::integers matcher_input_bytes(n_rows);
   cpp11::writable::logicals matcher_body_truncated(n_rows);
   cpp11::writable::list matcher_request_target_raw(n_rows);
+  cpp11::writable::strings selection_profile(n_rows);
+  cpp11::writable::strings selection_tier(n_rows);
 
   for (R_xlen_t r = 0; r < n_rows; ++r) {
     const int idx1 = ids[r];
@@ -178,6 +209,8 @@ cpp11::list robotstxtr_bing_eval_batch_(cpp11::list bodies,
     matcher_body_truncated[r] = cpp11::r_bool(FALSE);
     matcher_request_target_raw[r] = bytes_to_raws(target);
     native_parse_status[r] = parse_status_name(parsed[b].status);
+    selection_profile[r] = cpp11::r_string(NA_STRING);
+    selection_tier[r] = cpp11::r_string(NA_STRING);
 
     if (!parsed[b].policy.has_value()) {
       // A parse ceiling was hit: there is no Policy to evaluate. Every row on
@@ -192,14 +225,19 @@ cpp11::list robotstxtr_bing_eval_batch_(cpp11::list bodies,
       continue;
     }
 
-    const robotstxtbing::EvaluationResult result =
-        parsed[b].policy->Evaluate(std::string_view(product_token),
-                                   std::string_view(target));
+    const robotstxtbing::TokenEvaluationResult result =
+        parsed[b].policy->EvaluateToken(std::string_view(product_token),
+                                        std::string_view(target));
     native_evaluation_status[r] = evaluation_status_name(result.status);
+    if (result.selection.has_value()) {
+      selection_profile[r] = selection_profile_name(result.selection->profile);
+      selection_tier[r] = selection_tier_name(result.selection->tier);
+    }
 
     if (result.status != robotstxtbing::EvaluationStatus::evaluated) {
-      // unsupported_profile / invalid_request_target /
-      // request_target_limit_exceeded / work_limit_exceeded: no decision. The
+      // unsupported_profile (a token outside the grammar) /
+      // invalid_request_target / request_target_limit_exceeded /
+      // work_limit_exceeded: no decision and no selection. The
       // precedence among these is decided inside the core; the adapter does not
       // re-prevalidate.
       url_decision[r] = cpp11::na<cpp11::r_bool>();
@@ -253,6 +291,8 @@ cpp11::list robotstxtr_bing_eval_batch_(cpp11::list bodies,
       "matcher_input_bytes"_nm = matcher_input_bytes,
       "matcher_body_truncated"_nm = matcher_body_truncated,
       "matcher_request_target_raw"_nm = matcher_request_target_raw,
+      "selection_profile"_nm = selection_profile,
+      "selection_tier"_nm = selection_tier,
       "n_parse_calls"_nm =
           cpp11::writable::integers({static_cast<int>(n_bodies)}),
   });

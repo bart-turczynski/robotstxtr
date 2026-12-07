@@ -549,17 +549,19 @@ test_that("unknown completeness never reads as complete", {
 test_that("a failing cell is a failure row with its reason", {
   env <- ex_load()
   x <- env$experiment
-  # An unsupported token on bing, no token at all on yandex.
+  # A token outside RFC 9309's identifier grammar on bing (an in-grammar
+  # one is decided by the generic token mode since ROBO-bqfdoimn), no token
+  # at all on yandex.
   run <- x$ex_run(ex_twin_body(), controls = "/other",
                   evaluate = robots_evaluate_text_v1, modes = "rfc3986",
-                  token = c(google = "Googlebot", bing = "examplebot"),
+                  token = c(google = "Googlebot", bing = "example/bot"),
                   deletion = FALSE)
   o <- run$cells[run$cells$experiment == "original", ]
   expect_identical(nrow(o), 9L)
   expect_true(all(o$status[o$backend == "google"] == "ok"))
   bing <- o[o$backend == "bing", ]
   expect_true(all(bing$status == "failed"))
-  expect_true(all(grepl("unsupported_profile", bing$failure_reason,
+  expect_true(all(grepl("robots_invalid_product_token", bing$failure_reason,
                         fixed = TRUE)))
   yandex <- o[o$backend == "yandex", ]
   expect_true(all(yandex$status == "failed"))
@@ -572,7 +574,7 @@ test_that("a failing cell is a failure row with its reason", {
   # A failed pair row says why, naming the failing side.
   why <- ch$reason[ch$backend == "bing"]
   expect_true(nzchar(why))
-  expect_true(grepl("unsupported_profile", why, fixed = TRUE))
+  expect_true(grepl("robots_invalid_product_token", why, fixed = TRUE))
   expect_true(startsWith(why, "rule 1: "))
   expect_true(is.na(ch$reason[ch$backend == "google"]))
   k <- run$contributions

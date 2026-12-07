@@ -17,7 +17,7 @@ test_that("the v2 contract publishes the activation identity and status set", {
   v2 <- robots_engine_contract_v2()
   expect_s3_class(v2, "robots_engine_contract_v2")
   expect_identical(v2$contract_id, "robotstxtr.engine-aware/v2")
-  expect_identical(v2$schema_revision, "2026-12-06.1")
+  expect_identical(v2$schema_revision, "2026-12-07.1")
   expect_identical(
     v2$matcher_status_set, robotstxtr:::engine_matcher_status_set_v2()
   )
@@ -49,7 +49,7 @@ test_that("v1 accessor identity and schema stay byte-unchanged (SS16.5)", {
   # nor the Google/Yandex identities the v1 accessor publishes.
   v1 <- robots_engine_contract_v1()
   expect_identical(v1$contract_id, "robotstxtr.engine-aware/v1")
-  expect_identical(v1$schema_revision, "2026-12-06.1")
+  expect_identical(v1$schema_revision, "2026-12-07.1")
   expect_match(v1$matcher_revisions[["google"]], "22b355ff")
   expect_identical(
     v1$matcher_revisions[["yandex"]],
@@ -168,15 +168,26 @@ test_that("a fetched 200 body is evaluated through the Bing matcher", {
 # ---------------------------------------------------------------------------
 
 test_that("an unsupported token maps to unsupported_profile with no decision", {
-  x <- bing_text(
+  # Since ROBO-bqfdoimn the core refuses only a token outside RFC 9309's
+  # identifier grammar, which the facade refuses as input first, so the
+  # adapter is called directly; an in-grammar unrecorded token is decided.
+  x <- match_bing_v1(
+    list(charToRaw("User-agent: bingbot\nDisallow: /")),
+    "https://example.test/x", "Googlebot/2.1"
+  )
+  expect_identical(x$matcher_status, "unsupported_profile")
+  expect_identical(x$url_decision, NA_character_)
+  expect_identical(x$reason, "unsupported_profile")
+  expect_identical(x$error_stage, "input")
+  expect_identical(x$error_class, "robots_unsupported_profile")
+  expect_null(x$matched_rule_value_raw[[1L]])
+  y <- bing_text(
     "User-agent: bingbot\nDisallow: /", "https://example.test/x", "Googlebot"
   )
-  expect_identical(x$results$matcher_status, "unsupported_profile")
-  expect_identical(x$results$url_decision, NA_character_)
-  expect_identical(x$results$reason, "unsupported_profile")
-  expect_identical(x$results$error_stage, "input")
-  expect_identical(x$results$error_class, "robots_unsupported_profile")
-  expect_null(x$results$matched_rule_value_raw[[1L]])
+  expect_identical(y$results$matcher_status, "evaluated")
+  expect_identical(y$results$url_decision, "allow")
+  expect_identical(y$results$reason, "default_allow")
+  expect_identical(y$results$group_selection_provenance, "project_behavior")
 })
 
 test_that("a non-extractable URL maps to invalid_request_target", {
@@ -219,9 +230,10 @@ test_that("every emitted Bing matcher_status is a member of the v2 set", {
   expect_true(all(
     x$results$matcher_status %in% robotstxtr:::engine_matcher_status_set_v2()
   ))
+  # Googlebot is decided by the generic token mode since ROBO-bqfdoimn.
   expect_identical(
     x$results$matcher_status,
-    c("evaluated", "unsupported_profile", "invalid_request_target")
+    c("evaluated", "evaluated", "invalid_request_target")
   )
 })
 

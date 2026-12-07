@@ -123,13 +123,17 @@ bing_map_native_v1 <- function(native, url_decision) {
 #' @param urls A character vector of absolute HTTP(S) URLs, one per row (or a
 #'   single value recycled).
 #' @param product_tokens A character vector of robots product tokens, one per
-#'   row (or a single value recycled). Passed through to `Policy::Evaluate`; the
-#'   bounded-profile boundary (bingbot/adidxbot) is engine behavior, not an
-#'   adapter allowlist -- every other non-empty token returns the native
-#'   `unsupported_profile` outcome.
+#'   row (or a single value recycled). Passed through to
+#'   `Policy::EvaluateToken` (ROBO-bqfdoimn): the recorded profiles (bingbot,
+#'   adidxbot) decide as `Policy::Evaluate` does, any other token in RFC 9309's
+#'   identifier grammar gets the core's generic mode, and a token outside it
+#'   returns the native `unsupported_profile` outcome. That boundary is engine
+#'   behavior, not an adapter allowlist.
 #'
 #' @return A data.frame with one row per input carrying `native_parse_status`,
-#'   `native_evaluation_status`, `matcher_status`, `url_decision`, `reason`,
+#'   `native_evaluation_status`, `group_token` (the caller's token where groups
+#'   naming it decided, `"*"` where the `*` groups did, else NA),
+#'   `matcher_status`, `url_decision`, `reason`,
 #'   `matched_line`, `matched_rule_type`, `matched_rule_value`, the
 #'   `matched_rule_value_raw` list column (exact bytes / `raw(0)` / `NULL`),
 #'   `matcher_input_bytes`, `matcher_body_truncated`, and
@@ -144,6 +148,8 @@ match_bing_v1 <- function(bodies, urls, product_tokens) {
     extract_target = bing_extract_request_target,
     native_eval = bing_evaluate_batch,
     map_status = bing_map_native_v1,
-    native_columns = c("native_parse_status", "native_evaluation_status")
+    native_columns = c(
+      "native_parse_status", "native_evaluation_status", "group_token"
+    )
   )
 }

@@ -15,9 +15,10 @@ test_that("matcher_capability publishes the token/semantics boundary", {
 
   expect_identical(cap$google$token_policy, "arbitrary_valid")
   expect_identical(cap$google$matcher_semantics, "google")
-  expect_identical(cap$yandex$token_policy, "bounded_profiles")
+  # `recorded_profiles` since ROBO-bqfdoimn (U4), `bounded_profiles` before.
+  expect_identical(cap$yandex$token_policy, "recorded_profiles")
   expect_identical(cap$yandex$matcher_semantics, "yandex")
-  expect_identical(cap$bing$token_policy, "bounded_profiles")
+  expect_identical(cap$bing$token_policy, "recorded_profiles")
   expect_identical(cap$bing$matcher_semantics, "bing")
   expect_identical(cap$rfc9309$token_policy, "rfc9309")
   expect_identical(cap$rfc9309$matcher_semantics, "rfc9309")
@@ -38,9 +39,17 @@ test_that("matcher_capability publishes the token/semantics boundary", {
     cap$google$note, "Elsewhere.*not a prediction of the crawler", perl = TRUE
   )
   expect_identical(cap$google$crawler_tokens, google_crawler_tokens_v1())
-  # Yandex/Bing notes are explicit that they are bounded to vendor profiles.
-  expect_match(cap$yandex$note, "bounded", ignore.case = TRUE)
-  expect_match(cap$bing$note, "bounded", ignore.case = TRUE)
+  # Yandex/Bing notes name the recorded vendor profiles and the generic
+  # mode as project behavior, and no longer claim the backend never
+  # generalizes (design/reader-token-model.md section 3.6).
+  for (backend in c("yandex", "bing")) {
+    note <- cap[[backend]]$note
+    expect_match(note, "recorded", fixed = TRUE, info = backend)
+    expect_match(note, "generic token mode", fixed = TRUE, info = backend)
+    expect_match(note, "project behavior", fixed = TRUE, info = backend)
+    expect_false(grepl("never generalizes", note, fixed = TRUE),
+                 info = backend)
+  }
 })
 
 test_that("boundary is executable: non-Google token yields Google semantics", {
@@ -80,5 +89,5 @@ test_that("Yandex is active: available, registered, schema bumped", {
   # Google backend is untouched and the schema revision is the activation one.
   expect_identical(registry$google$availability, "available")
   expect_type(registry$google$callable, "closure")
-  expect_identical(engine_schema_revision_v1(), "2026-12-06.1")
+  expect_identical(engine_schema_revision_v1(), "2026-12-07.1")
 })

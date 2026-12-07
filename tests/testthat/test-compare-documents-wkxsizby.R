@@ -584,8 +584,12 @@ test_that("the readers table has every capability column per reader", {
     expect_no_match(row(id)$note, "not_available until", fixed = TRUE)
   }
   expect_match(row("claude")$note, "refusal limit", fixed = TRUE)
-  expect_identical(row("bing")$decisions, "limited")
-  expect_identical(row("bing")$selected_group, "not_available: ROBO-bqfdoimn")
+  # Every in-grammar token is decided since ROBO-bqfdoimn; the selected
+  # group's lines wait on each backend's parse inventory.
+  expect_identical(row("bing")$decisions, "available")
+  expect_identical(row("bing")$selected_group, "not_available: ROBO-clmquwuo")
+  expect_identical(row("yandex")$selected_group,
+                   "not_available: ROBO-yvcpayax")
   # The sibling inventories wait on their binding, as the parse inventory
   # says (spec section 7), never on ROBO-itlyjgav, which has landed.
   for (id in c("bing", "yandex")) {
@@ -595,22 +599,25 @@ test_that("the readers table has every capability column per reader", {
     }
     expect_no_match(row(id)$note, "ROBO-itlyjgav|ROBO-jtsmzesl")
   }
-  sibling <- function(engine, tokens, inventory) {
+  sibling <- function(engine, tokens, group_ticket, inventory) {
     paste0(
-      "decisions: ", engine, " profile tokens only (", tokens, ") until ",
-      "ROBO-bqfdoimn; selected_group: not reported until ROBO-bqfdoimn; ",
-      "rules, groups, other_lines: no inventory (", engine, ": ", inventory,
+      "decisions: ", engine, " recorded profile tokens (", tokens, ") as ",
+      "observed, any other token by the core's generic mode, project ",
+      "behavior (ROBO-bqfdoimn); selected_group: its lines wait on the ",
+      "parse inventory (", group_ticket, "); rules, groups, other_lines: ",
+      "no inventory (", engine, ": ", inventory,
       "); Google's view is not a substitute"
     )
   }
   expect_identical(row("bing")$note, sibling(
-    "Bing", "bingbot, adidxbot", "vendored but not yet bound (ROBO-clmquwuo)"
+    "Bing", "bingbot, adidxbot", "ROBO-clmquwuo",
+    "vendored but not yet bound (ROBO-clmquwuo)"
   ))
   expect_identical(row("yandex")$note, sibling(
-    "Yandex", "YandexBot, Yandex, YandexAdditionalBot",
+    "Yandex", "YandexBot, Yandex, YandexAdditionalBot", "ROBO-yvcpayax",
     "not vendored yet (YDX-erlregdy, then ROBO-clmquwuo)"
   ))
-  expect_identical(row("yandex")$decisions, "limited")
+  expect_identical(row("yandex")$decisions, "available")
   # Y5 (ROBO-akmpmvht) is fixed: the note no longer claims that gap.
   expect_identical(row("yandex")$fidelity_note, paste(
     "this package's Yandex backend, not the live engine; known gaps in",
@@ -964,8 +971,9 @@ test_that("malformed document and pair frames abort", {
 
 # --- MR 4b decision (e): counts and status where nothing was compared ---------
 
-# Every reader, one token. bing and yandex decide no cell for ExampleBot
-# (`not_available: ROBO-bqfdoimn`), and no waiting reader has an inventory.
+# Every reader, one token. bing and yandex decide ExampleBot by their
+# generic token mode since ROBO-bqfdoimn, and no waiting reader has an
+# inventory.
 pr_readers <- c("google", "chatgpt", "claude", "bing", "yandex", "rfc9309")
 
 pr_table <- function(docs, levels, tokens = "ExampleBot") {
@@ -978,16 +986,17 @@ pr_table <- function(docs, levels, tokens = "ExampleBot") {
 test_that("(e) counts and status over every reader and level set", {
   docs <- body_docs(ab, bb)
   na <- NA_integer_
-  # bing and yandex compare no cell, and a placeholder view compares
-  # nothing: NA and not_compared, never 0 or partial (ROBO-jzwxwgjd).
-  # rfc9309 decides ExampleBot, so its decisions alone are compared.
+  # A placeholder view compares nothing: NA and not_compared, never 0 or
+  # partial (ROBO-jzwxwgjd). bing, yandex and rfc9309 decide ExampleBot, so
+  # their decisions alone are compared: partial, their selected group's
+  # lines not being reported.
   nc <- "not_compared"
   want <- list(
     decisions = list(
       levels = c("bytes", "decisions"),
-      n_decision = c(1L, 1L, 1L, na, na, 1L),
+      n_decision = rep(1L, 6L),
       n_rule = rep(na, 6L),
-      status = c(rep("compared", 3L), nc, nc, "partial")
+      status = c(rep("compared", 3L), rep("partial", 3L))
     ),
     rules = list(
       levels = c("bytes", "rules"),
@@ -997,9 +1006,9 @@ test_that("(e) counts and status over every reader and level set", {
     ),
     both = list(
       levels = c("bytes", "decisions", "rules"),
-      n_decision = c(1L, 1L, 1L, na, na, 1L),
+      n_decision = rep(1L, 6L),
       n_rule = c(2L, 2L, 2L, na, na, na),
-      status = c(rep("compared", 3L), nc, nc, "partial")
+      status = c(rep("compared", 3L), rep("partial", 3L))
     )
   )
   for (name in names(want)) {
@@ -1025,8 +1034,9 @@ test_that("(e) a real comparison keeps its 0 and partial its count", {
                      c(rep("compared", 3L), rep("partial", 3L)))
   }
   # Some cells compared, others not_available: partial, with the count.
+  # Since ROBO-bqfdoimn bing and yandex decide all three tokens.
   pr <- pr_table(body_docs(ab, bb), c("bytes", "decisions"),
                  tokens = tokens)
-  expect_identical(pr$n_decision_changes[4:5], c(1L, 1L))
+  expect_identical(pr$n_decision_changes[4:5], c(3L, 3L))
   expect_identical(pr$status[4:5], c("partial", "partial"))
 })

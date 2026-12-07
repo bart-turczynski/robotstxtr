@@ -12,14 +12,20 @@
 # one per row.
 #
 # Returns the native per-row result columns unchanged (see the TU header for the
-# full surface), plus the scalar `n_parse_calls`.
+# full surface), plus the scalar `n_parse_calls`, and `group_token`, the
+# selection tier `Policy::EvaluateToken` reports read as the group that
+# decided (selection_group_token_v1(), ROBO-bqfdoimn).
 bing_evaluate_batch <- function(bodies, body_index, product_tokens, targets) {
-  robotstxtr_bing_eval_batch_(
+  native <- robotstxtr_bing_eval_batch_(
     bodies = bodies,
     ids = as.integer(body_index),
     agents = as.character(product_tokens),
     targets = targets
   )
+  native$group_token <- selection_group_token_v1(
+    native$selection_tier, product_tokens
+  )
+  native
 }
 
 # Convert one absolute HTTP(S) URL to its origin-form request target using

@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* The `bing` and `yandex` backends decide any RFC 9309 identifier token, unrecorded ones `exact_else_wildcard` as `project_behavior`, and fill `group_token`; `robots_resolve_matcher_profile_v1()` returns their row (ROBO-bqfdoimn).
+* `token_policy` reads `recorded_profiles`, not `bounded_profiles`, for `bing` and `yandex` in `matcher_capability` and `robots_resolve_matcher_profile_v1()` (ROBO-bqfdoimn).
 * The `bing` backend is now robotstxtbing 0.2.0 and the `yandex` backend robotstxtyandex 0.3.1 (profile `yandex-0.2.0`); `matcher_revision` names the new pins (ROBO-jtsmzesl).
 * The `bing` backend ends a stacked `User-agent` run at an unrecognized line without a colon (ROBO-jtsmzesl).
 * The `yandex` backend reads `YandexBot`, with `Yandex` as its alias, selecting the group naming the longest prefix of `YandexBot/3.0`: `group_selection` `prefix_else_wildcard` (ROBO-hegmdbon).
@@ -14,7 +16,7 @@
 * Validator: `query_slash_encoded` names a `Disallow` that already matches the same URLs (ROBO-gsidvwio).
 * Validator: new `query_slash_encoded` warning on a `Disallow` whose query holds `/`, which Claude-User checks as `%2F` (ROBO-zhoqyxnx).
 * Validator: new `named_group_not_obeyed`, `wildcard_group_not_obeyed` and `agent_family_partial` for AI crawler groups; `user_agent_cut` warns on `ClaudeBot/1.0`, `rule_slash_split` on a Claude-User trailing `/` (ROBO-frmysrfv).
-* New `robots_compare_documents()` compares robots.txt files, local or fetched under a budget, by bytes, rules and per-reader decisions; Bing and Yandex rules read `not_available`, and they decide only their profile tokens (ROBO-wkxsizby).
+* New `robots_compare_documents()` compares robots.txt files, local or fetched under a budget, by bytes, rules and per-reader decisions; Bing and Yandex rules read `not_available` (ROBO-wkxsizby).
 * The `rfc9309` reader and matcher backend now decide every row they match, with new `rfc9309_basis` and `rfc9309_basis_points` columns saying whether RFC 9309 requires, recommends or leaves each answer open (ROBO-tcgppljp).
 * `robots_fetch()` and URL evaluation (but not `url_normalization = "whatwg"`) refuse an empty host, `https:///example.com/` (RFC 9110 §4.2.1); Sitemap checks newly refuse `https://\s.xml` and raw blanks or controls (ROBO-ujuviczh).
 * `robots_fetch()`, `allowed_by_robots_url()`, the v1 facades and Sitemap checks read URLs by the WHATWG URL Standard; in Sitemap checks and the redirect log `\` ends the host; requires rurl >= 3.1.0 (ROBO-bbnrfsky).

@@ -244,11 +244,13 @@ over 512,000 bytes, a 206 reads the partial-response policy, a stored
 as a 200.
 
 \strong{Cell columns.} \code{reader_status} is \code{"available"} where the reader
-decided the cell, \code{"not_available: <ticket>"} where it cannot (a token
-outside a sibling backend's profiles: \code{bing} and \code{yandex} decide only
-their own profile tokens; an unregistered matcher) and
-\code{"not_evaluated"} where the evidence left it undecided (\code{reason} says
-why). \code{matched_rule_value_raw} holds the matched rule's bytes as the
+decided the cell, \code{"not_available: <ticket>"} where it cannot (an
+unregistered matcher) and \code{"not_evaluated"} where the evidence left it
+undecided (\code{reason} says why). \code{bing} and \code{yandex} decide every token
+in RFC 9309's identifier grammar: their recorded profile tokens as
+observed, any other by the core's generic mode, labeled
+\code{project_behavior} in \code{group_selection_provenance}.
+\code{matched_rule_value_raw} holds the matched rule's bytes as the
 \code{bing}, \code{yandex} and \code{rfc9309} matchers return them; for \code{google},
 \code{chatgpt} and \code{claude} the \code{value_raw} of the parse inventory's rule on
 the cell's \code{matched_line} in the reader's view, never
@@ -257,7 +259,9 @@ the cell's \code{matched_line} in the reader's view, never
 every inventory group whose \code{group_key} holds the ASCII-lowercased
 \code{group_token} (own, parent or \code{*}), merged in line order, empty
 without a group (a status cell, a \code{claude} cell refused for its size);
-\code{"not_available: ROBO-bqfdoimn"} for \code{bing} and \code{yandex}, and
+\code{"not_available: ROBO-clmquwuo"} for \code{bing} and
+\code{"not_available: ROBO-yvcpayax"} for \code{yandex}, whose \code{group_token} says
+whose group decided but whose lines wait on a parse inventory, and
 \code{"not_available: reserved"} for \code{rfc9309}. A cell either side cannot
 supply is never compared, and never filled from the other side.
 

@@ -43,12 +43,12 @@ Under the \code{"google"} ruleset, a token in
 \code{matcher_capability$google$crawler_tokens} also selects its group as
 Google documents for that crawler (see Details); any other token, or any
 other ruleset, is not a prediction of the named crawler. The
-\code{"yandex"} and \code{"bing"} backends decide only their recorded profiles,
+\code{"yandex"} and \code{"bing"} backends decide their recorded profiles,
 published on the engine contract as
-\verb{matcher_capability$<backend>$supported_profiles} and checkable up front
-with \code{\link[=robots_resolve_matcher_profile_v1]{robots_resolve_matcher_profile_v1()}}; any other token gets a
-labeled refusal row on a \code{use_rules} cell rather than raising, until
-the package binds the cores' generic token mode. Under
+\verb{matcher_capability$<backend>$supported_profiles}, as recorded, and any
+other token by the cores' generic token mode, labeled
+\code{project_behavior}; \code{\link[=robots_resolve_matcher_profile_v1]{robots_resolve_matcher_profile_v1()}} says which
+up front. Under
 \code{reader = "chatgpt"} or \code{"claude"} it may be left out.}
 
 \item{robots_policy_ruleset}{An explicit ruleset, length one or
@@ -101,14 +101,17 @@ authoritative only for its own vendor semantics: \code{google} for Google,
 \code{yandex} for Yandex, \code{bing} for Bing, and RFC 9309 behavior only under the
 \code{rfc9309} backend. The Google backend additionally accepts any valid Google
 robots product token and returns Google parsing/matching semantics for it.
-The Yandex and Bing backends decide only their recorded vendor profiles
+The Yandex and Bing backends decide their recorded vendor profiles
 (\code{YandexBot}, with its alias \code{Yandex}, and \code{YandexAdditionalBot};
-\code{bingbot} and \code{adidxbot}): any other token passing the grammar below is,
-on a \code{use_rules} cell, a labeled refusal row (the core's refusal, with
-\code{group_selection = "exact_else_wildcard"}, provenance \code{project_behavior}
-and a \code{group_note}), since robotstxtr does not bind the cores' generic
-token mode. A cell that allows all still decides such a row without the
-matcher, as before. This boundary is published as
+\code{bingbot} and \code{adidxbot}) as the vendors were observed to select groups.
+Since schema revision \code{2026-12-07.1} they decide any other token passing
+the grammar below too, by the cores' generic token mode: the groups
+naming the token whole, else \code{*}, labeled
+\code{group_selection = "exact_else_wildcard"} and provenance
+\code{project_behavior}, not as the named crawler's behavior. Before it such a
+row was the core's refusal. On both, \code{group_token} is the token as given
+when a group names it, \code{"*"} when the \code{*} groups decided, and \code{NA} when
+no group applies. This boundary is published as
 \code{robots_engine_contract_v1()$matcher_capability}. Since schema revision
 \code{2026-12-06.1} \code{YandexBot} and \code{Yandex} select the groups whose value is
 the longest ASCII case-insensitive prefix of \code{YandexBot/3.0}, at least
@@ -194,8 +197,9 @@ evaluated Yandex row publishes \code{reason} as one of \code{default_allow},
 \code{rule_allow}, \code{rule_disallow}, or \code{effective_empty_disallow}; a non-evaluated
 Yandex row reports \code{matcher_status = "not_evaluated"} with
 \code{reason = "unsupported_product_token"}
-(\code{error_class = "robots_unsupported_product_token"}) or
-\code{reason = "invalid_request_target"}
+(\code{error_class = "robots_unsupported_product_token"}; since schema
+revision \code{2026-12-07.1} only a token the facades already refuse reaches
+it) or \code{reason = "invalid_request_target"}
 (\code{error_class = "robots_invalid_request_target"}) at
 \code{error_stage = "input"}. The activation adds the public
 \code{matched_rule_value_raw} list column (one element per row: exact owning-rule
