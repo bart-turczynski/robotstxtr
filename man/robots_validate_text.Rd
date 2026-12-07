@@ -560,6 +560,20 @@ evidence records it doing with groups, or "untested". A User-agent
 line that ends past Google's 512,000 bytes is not counted. One per
 vendor, on the first line naming one of its tokens. Not reported for a
 body cut at \code{max_bytes}. \cr
+\code{query_slash_encoded} \tab warning \tab
+A Disallow whose query, the pattern text after its first written
+\code{?}, holds \code{/} (\code{/a?b=/c}, \code{/*?*/c}), in a group
+that applies to Claude-User: a group naming it when any group does,
+else \code{User-agent: *}. Claude-User checks a URL's query with each
+\code{/} written as \code{\%2F} (observed 2026-11-26), so the rule
+does not stop it; ChatGPT-User keeps \code{/} (observed, one case).
+A \code{/} only before the \code{?}, a \code{*} that could span the
+URL's \code{?} (\code{/a*/c}), a value not led by \code{/} or
+\code{*}, an empty Disallow, an Allow and a Disallow an identical
+Allow ties draw none. A User-agent or rule line
+that ends past Google's 512,000 bytes is not counted. One per file,
+on the first such Disallow, with a count of the other such lines. Not
+reported for a body cut at \code{max_bytes}. \cr
 \code{ai_training_preference} \tab info \tab
 A User-agent line names the AI-training policy token
 \code{__usage_ai-training}; the message lists its group's own rules.

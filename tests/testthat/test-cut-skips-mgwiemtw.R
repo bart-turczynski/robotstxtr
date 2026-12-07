@@ -22,6 +22,8 @@ cs_fixtures <- list(
   named_group_not_obeyed = "User-agent: ChatGPT-User\nDisallow: /\n",
   wildcard_group_not_obeyed = "User-agent: *\nDisallow: /\n",
   agent_family_partial = "User-agent: GPTBot\nDisallow: /\n",
+  # ROBO-zhoqyxnx: a line past the cut could name Claude-User.
+  query_slash_encoded = "User-agent: *\nDisallow: /a?b=/c\n",
   rule_query_parameter_position = "User-agent: *\nDisallow: /search?page=\n",
   rule_slash_split = "User-agent: *\nDisallow: /a/\n",
   rule_end_anchor_query = "User-agent: *\nDisallow: /a$\n",
@@ -84,7 +86,8 @@ test_that("ROBO-mgwiemtw: the body_truncated message of a cut body", {
     "named group does not inherit; groups that could share one set of ",
     "rules; an empty Disallow beside a full block; a named group its ",
     "crawler does not obey; a `User-agent: *` group a crawler ignores; a ",
-    "vendor's robots.txt tokens named in part; a query parameter rule ",
+    "vendor's robots.txt tokens named in part; a Disallow whose query ",
+    "holds a `/` Claude-User reads as `%2F`; a query parameter rule ",
     "that misses the parameter in a later position; a path whose bare and ",
     "slash forms get different decisions; a `$` rule that the same path ",
     "with a query added gets past; a query parameter rule that the ",

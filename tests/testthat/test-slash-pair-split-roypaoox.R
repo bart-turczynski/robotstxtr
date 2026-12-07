@@ -615,8 +615,10 @@ sp_misses <- list(
   "/x*" = list(sp_obey, sp_obey),
   "/a*b/" = list(sp_obey, sp_obey),
   "/" = list(sp_obey, "disallow_tied_by_allow"),
-  # The `?` Disallow draws the crawl-not-index note (ROBO-jnnnkyat).
-  "/x?y/" = list(c(sp_obey, "rule_query_crawl_not_index"), sp_obey),
+  # The `?` Disallow draws the crawl-not-index note (ROBO-jnnnkyat), and
+  # the `/` in its query query_slash_encoded (ROBO-zhoqyxnx).
+  "/x?y/" = list(c(sp_obey, "query_slash_encoded",
+                   "rule_query_crawl_not_index"), sp_obey),
   "/%41/" = list(c("rule_escaped_unreserved", sp_obey),
                  c("rule_escaped_unreserved", sp_obey)),
   "/a/./" = list(c("rule_dot_segment", sp_obey),
