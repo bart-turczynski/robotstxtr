@@ -233,16 +233,28 @@ test_that("study file D: a repeat of the same agent is silent", {
                fixed = TRUE)
 })
 
+# The agent_family_partial row a file naming Googlebot alone draws
+# (ROBO-frmysrfv).
+uaj_google_family <- paste0(
+  "This file names `Googlebot` and not `Google-Extended`, the other ",
+  "robots.txt token of Google. What the evidence records for each one left ",
+  "out: `Google-Extended` (control): is a control token with no crawler of ",
+  "its own (documented by Google)."
+)
+
 test_that("a blank-line stack draws the info, naming Yandex's split", {
   x <- robots_validate_text(uaj_lines(
     "User-agent: Googlebot", "", "User-agent: Bingbot", "Disallow: /private"
   ))
   d <- x$diagnostics
-  expect_identical(d$code, "user_agent_joined_across_blank")
-  expect_identical(d$severity, "info")
-  expect_identical(d$line, 3L)
+  # Naming Googlebot without Google-Extended adds agent_family_partial on
+  # line 1 (ROBO-frmysrfv).
+  expect_identical(d$code,
+                   c("user_agent_joined_across_blank", "agent_family_partial"))
+  expect_identical(d$severity, c("info", "info"))
+  expect_identical(d$line, c(3L, 1L))
   expect_identical(x$documents$validation_status, "valid")
-  expect_identical(d$message, paste0(
+  expect_identical(d$message, c(paste0(
     "`User-agent: Bingbot` (line 3) shares a group with ",
     "`User-agent: Googlebot` (line 1): only blank or comment lines come ",
     "between them, and a `User-agent` line starts a new group only after an ",
@@ -251,7 +263,7 @@ test_that("a blank-line stack draws the info, naming Yandex's split", {
     "line, as at line 2, and gives Googlebot no rules. If both are meant to ",
     "share these rules, remove the blank or comment lines; if not, give ",
     "Googlebot its own rules before line 3."
-  ))
+  ), uaj_google_family))
 })
 
 test_that("a comment line alone draws the info too", {
@@ -269,7 +281,11 @@ test_that("consecutive User-agent lines stay silent", {
   d <- robots_validate_text(uaj_lines(
     "User-agent: Googlebot", "User-agent: Bingbot", "Disallow: /private"
   ))$diagnostics
-  expect_identical(nrow(d), 0L)
+  # Silent on the join; the one row is agent_family_partial for Googlebot
+  # (ROBO-frmysrfv).
+  expect_identical(nrow(d), 1L)
+  expect_identical(d$code, "agent_family_partial")
+  expect_identical(d$message, uaj_google_family)
 })
 
 test_that("a run with no rules is silent", {

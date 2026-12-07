@@ -25,6 +25,13 @@ cs_fixture <- cs_lines(
   "Disallow: /private"
 )
 
+# A `User-agent: *` group with a Disallow adds its own info row on line 1,
+# after the others (ROBO-frmysrfv).
+cs_wild_message <- paste0(
+  "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+  "they follow only a group naming `OAI-SearchBot`, and this file has none."
+)
+
 cs_rows <- function(body) {
   d <- robots_validate_text(body)$diagnostics
   d[d$code == "content_signal_directive", , drop = FALSE]
@@ -34,16 +41,19 @@ test_that("a Content-Signal line gets its own warning", {
   x <- robots_validate_text(cs_fixture)
   expect_identical(x$documents$validation_status, "warning")
   d <- x$diagnostics
-  expect_identical(d$code, "content_signal_directive")
-  expect_identical(d$severity, "warning")
-  expect_identical(d$line, 2L)
-  expect_identical(d$directive, "content-signal")
-  expect_identical(d$message, cs_message)
-  expect_match(d$message, "expired Internet-Draft", fixed = TRUE)
-  expect_match(d$message, "no crawler operator documents", fixed = TRUE)
-  expect_match(d$message, "separate `User-agent: __usage_ai-training` group",
+  expect_identical(d$code,
+                   c("content_signal_directive", "wildcard_group_not_obeyed"))
+  expect_identical(d$severity, c("warning", "info"))
+  expect_identical(d$line, c(2L, 1L))
+  expect_identical(d$directive, c("content-signal", "user-agent"))
+  expect_identical(d$message, c(cs_message, cs_wild_message))
+  # The Content-Signal row's message, pinned whole above.
+  expect_match(d$message[1L], "expired Internet-Draft", fixed = TRUE)
+  expect_match(d$message[1L], "no crawler operator documents", fixed = TRUE)
+  expect_match(d$message[1L],
+               "separate `User-agent: __usage_ai-training` group",
                fixed = TRUE)
-  expect_match(d$message, "not stacked under another User-agent line",
+  expect_match(d$message[1L], "not stacked under another User-agent line",
                fixed = TRUE)
 })
 
@@ -77,15 +87,16 @@ test_that("Content-Usage, Crawl-delay and an unknown key keep their codes", {
     "User-agent: *", "Content-Usage: train-ai=n", "Crawl-delay: 5",
     "unicorn: x", "Content-Signal: ai-train=no", "Disallow: /private"
   ))$diagnostics
-  expect_identical(d$line, 2:5)
+  expect_identical(d$line, c(2:5, 1L))
   expect_identical(
     d$code,
     c("unsupported_directive", "unsupported_directive", "unknown_directive",
-      "content_signal_directive")
+      "content_signal_directive", "wildcard_group_not_obeyed")
   )
   expect_identical(
     d$directive,
-    c("content-usage", "crawl-delay", "unicorn", "content-signal")
+    c("content-usage", "crawl-delay", "unicorn", "content-signal",
+      "user-agent")
   )
   expect_identical(d$message[1:2], c(cs_generic, cs_generic))
 })
@@ -95,7 +106,8 @@ test_that("a key that only contains content-signal is not matched", {
     "User-agent: *", "Content-Signals: ai-train=no", "X-Content-Signal: x",
     "Disallow: /private"
   ))$diagnostics
-  expect_identical(d$code, c("unknown_directive", "unknown_directive"))
+  expect_identical(d$code, c("unknown_directive", "unknown_directive",
+                             "wildcard_group_not_obeyed"))
 })
 
 test_that("an empty or non-ASCII value still gets the code", {

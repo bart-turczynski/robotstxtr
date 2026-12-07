@@ -45,16 +45,22 @@ test_that("a License line gets its own info, counted as unsupported", {
     "License: https://example.com/license.xml"
   ))
   d <- x$diagnostics
-  expect_identical(d$code, "rsl_license_directive")
-  expect_identical(d$severity, "info")
-  expect_identical(d$line, 3L)
-  expect_identical(d$directive, "license")
-  expect_identical(d$message, paste(
+  # The `*` group's Disallow also draws wildcard_group_not_obeyed
+  # (ROBO-frmysrfv).
+  expect_identical(d$code,
+                   c("rsl_license_directive", "wildcard_group_not_obeyed"))
+  expect_identical(d$severity, c("info", "info"))
+  expect_identical(d$line, c(3L, 1L))
+  expect_identical(d$directive, c("license", "user-agent"))
+  expect_identical(d$message, c(paste(
     rsl_valid_lead, rsl_common,
     paste0("Under RSL it applies only to the crawlers that select the group ",
            "on line 1 (*)."),
     rsl_no_global
-  ))
+  ), paste0(
+    "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+    "they follow only a group naming `OAI-SearchBot`, and this file has none."
+  )))
   expect_identical(x$documents$validation_status, "valid")
   expect_identical(x$documents$unknown_directives, 0L)
   expect_identical(x$documents$unsupported_directives, 1L)
@@ -383,7 +389,8 @@ test_that("a key that only contains license is not matched", {
   d <- rsl_diag(rsl_lines("User-agent: *", "License-URL: https://example.com/l",
                           "Licenses: https://example.com/l",
                           "Disallow: /private"))
-  expect_identical(d$code, c("unknown_directive", "unknown_directive"))
+  expect_identical(d$code, c("unknown_directive", "unknown_directive",
+                             "wildcard_group_not_obeyed"))
 })
 
 test_that("the License line does not change the google decision", {
@@ -403,8 +410,8 @@ test_that("X-RSL is an unknown directive and draws no License code", {
     "User-agent: *", "Disallow: /private", "X-RSL: https://example.com/l.xml"
   ))
   d <- x$diagnostics
-  expect_identical(d$code, "unknown_directive")
-  expect_identical(d$directive, "x-rsl")
+  expect_identical(d$code, c("unknown_directive", "wildcard_group_not_obeyed"))
+  expect_identical(d$directive, c("x-rsl", "user-agent"))
   expect_identical(x$documents$unknown_directives, 1L)
 })
 
@@ -413,8 +420,9 @@ test_that("Content-Signal and an unknown key keep their codes", {
     "User-agent: *", "Content-Signal: ai-train=no", "Foo: bar",
     "Disallow: /private"
   ))
-  expect_identical(d$code, c("content_signal_directive", "unknown_directive"))
-  expect_identical(d$directive, c("content-signal", "foo"))
+  expect_identical(d$code, c("content_signal_directive", "unknown_directive",
+                             "wildcard_group_not_obeyed"))
+  expect_identical(d$directive, c("content-signal", "foo", "user-agent"))
 })
 
 test_that("a License line in a training-preference group still warns", {
@@ -431,8 +439,8 @@ test_that("License then a space and a URL is cut at the URL's colon", {
   # is `License https` and no missing colon is reported: not a License line.
   d <- rsl_diag(rsl_lines("User-agent: *", "Disallow: /",
                           "License https://example.com/l.xml"))
-  expect_identical(d$code, "unknown_directive")
-  expect_identical(d$directive, "license https")
+  expect_identical(d$code, c("unknown_directive", "wildcard_group_not_obeyed"))
+  expect_identical(d$directive, c("license https", "user-agent"))
 })
 
 test_that("a bytes-encoded key is not read as License", {

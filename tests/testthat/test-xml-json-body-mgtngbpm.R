@@ -100,7 +100,8 @@ test_that("ROBO-mgtngbpm: a rule line in an XML or JSON body is still read", {
   x <- robots_validate_text(xml_rule)
   expect_identical(
     row_keys(x),
-    c("accepted_missing_colon@1", "unknown_directive@1", "xml_body@NA")
+    c("accepted_missing_colon@1", "unknown_directive@1",
+      "wildcard_group_not_obeyed@2", "xml_body@NA")
   )
   expect_identical(x$documents$disallow_directives, 1L)
   json_rule <- '["a",\nUser-agent: *\nDisallow: /x\n]\n'
@@ -116,11 +117,16 @@ test_that("ROBO-mgtngbpm: markup in a comment or a rule is no body kind", {
     comment_json = '# {"a":1}\nUser-agent: *\nDisallow: /\n',
     rule = "User-agent: *\nDisallow: /<x>\n"
   )
+  # No body-kind row; the only row is the `*` group's
+  # wildcard_group_not_obeyed on its User-agent line (ROBO-frmysrfv).
+  wild <- list(comment_xml = "wildcard_group_not_obeyed@2",
+               comment_json = "wildcard_group_not_obeyed@2",
+               rule = "wildcard_group_not_obeyed@1")
   for (label in names(bodies)) {
     expect_true(is.na(robots_content_flag(charToRaw(bodies[[label]]))),
                 label = label)
     expect_identical(row_keys(robots_validate_text(bodies[[label]])),
-                     character(), label = label)
+                     wild[[label]], label = label)
   }
   expect_true(is.na(robots_content_flag(charToRaw("   \n\n"))))
   expect_identical(row_keys(robots_validate_text("   \n\n")), "no_rules@NA")
@@ -262,7 +268,7 @@ test_that("ROBO-mgtngbpm: a comment-led body draws no xml_body", {
   }
   expect_identical(
     row_keys(robots_validate_text(bodies$generated)),
-    "malformed_line@1"
+    c("malformed_line@1", "wildcard_group_not_obeyed@2")
   )
   expect_identical(
     row_keys(robots_validate_text(bodies$element)),

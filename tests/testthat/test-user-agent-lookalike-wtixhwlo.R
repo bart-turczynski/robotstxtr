@@ -20,7 +20,11 @@ la_star <- paste0("Unless another group names it, a crawler going by the ",
                   "matcher.")
 la_other <- paste0("Only Google's parser shortens the value, and Google's ",
                    "crawlers do not go by it, so nothing changes for them; ",
-                   "how the named crawler's own parser reads it is unknown.")
+                   "how the named crawler's own parser reads it is unknown. ",
+                   "RFC 9309's product token holds only letters, '_' and ",
+                   "'-' (section 2.2.1), so a reader that holds to it ",
+                   "ignores this line, as the package's `rfc9309` reader ",
+                   "does.")
 
 # Today's user_agent_cut text for a value read as `token`.
 la_read_as <- function(token, fallback = la_no_star, tail = la_other) {

@@ -189,7 +189,22 @@ validation_unsupported <- c(
 #'     spelled with a look-alike letter, so not for \code{"Googlebot"} or
 #'     for \code{Googlebot} after or holding U+2028 or a Latin-1 byte, or
 #'     with a Cyrillic o, and not for a value Google reads no token from
-#'     that holds a \code{*}, such as \code{"*"}). The Bing and Yandex
+#'     that holds a \code{*}, such as \code{"*"}); once per file, the first
+#'     row with that sentence adds that a reader holding to RFC 9309's
+#'     product token (letters, \code{_} and \code{-}, section 2.2.1) ignores
+#'     the line, as the package's \code{rfc9309} reader does, with a count
+#'     of the other cut lines it holds for. A versioned ClaudeBot value
+#'     (\code{ClaudeBot/1.0}, \code{claudebot/2}: \code{/} and a version
+#'     after the token) is a warning, and says instead that ClaudeBot
+#'     compares the whole value, as its crawl showed (observed 2026-11-22),
+#'     so the line does not name it, and which group it gets: the groups
+#'     whose value is \code{ClaudeBot} whole, else \code{User-agent: *},
+#'     else no rules, counting in a body over Google's 512,000 bytes only
+#'     the lines that end inside them. That may be the line's own group,
+#'     through another of its lines. Where those groups allow a path the
+#'     line's group disallows, as Google's matcher reads both, the row names
+#'     the path; on a body cut at \code{max_bytes} it states no group. The
+#'     Bing and Yandex
 #'     matchers do not cut the value. A value that is valid UTF-8 and holds
 #'     a look-alike character, from a closed list of common ones (Unicode
 #'     hyphens and dashes such as U+2011, U+2212 and U+FF0D, U+FF3F
@@ -500,6 +515,42 @@ validation_unsupported <- c(
 #'     listed. Groups with the same remaining rules share one row, anchored
 #'     on the earliest group's first User-agent line. Not reported for a body
 #'     cut at \code{max_bytes}. \cr
+#'   \code{named_group_not_obeyed} \tab warning \tab
+#'     A group names a crawler token whose reader obeys another group: a
+#'     group naming \code{ChatGPT-User} and not \code{OAI-SearchBot}, as
+#'     ChatGPT's page fetches follow only a group naming
+#'     \code{OAI-SearchBot} (observed). The message says how to restrict
+#'     them, that the rules then also apply to OpenAI's search crawling, and
+#'     that whatever a group naming \code{OAI-SearchBot} disallows is refused
+#'     to ChatGPT's fetches too; beside a separate \code{OAI-SearchBot}
+#'     group that last sentence is labeled inferred. Tokens are read as
+#'     Google's matcher reads them, ignoring ASCII case; a User-agent line
+#'     that ends past Google's 512,000 bytes is not counted. One per file,
+#'     on the first such group's first \code{ChatGPT-User} line, with a
+#'     count of the other such groups. Not reported for a body cut at
+#'     \code{max_bytes}. \cr
+#'   \code{wildcard_group_not_obeyed} \tab warning or info \tab
+#'     The \code{User-agent: *} groups hold a non-empty Disallow and no group
+#'     names \code{OAI-SearchBot}, so they do not stop ChatGPT's page
+#'     fetches (\code{ChatGPT-User}), which follow only such a group. A
+#'     warning when a \code{*} group has \code{Disallow: /}, info when it
+#'     restricts only some paths. Labeled inferred when the file names a
+#'     crawler other than \code{ChatGPT-User} and \code{GPTBot}, a shape no
+#'     probe covered. A User-agent line that ends past Google's 512,000
+#'     bytes is not counted. One per file, on the \code{User-agent: *} line
+#'     of the group holding the first such Disallow. Not reported for a body
+#'     cut at \code{max_bytes}. \cr
+#'   \code{agent_family_partial} \tab info \tab
+#'     The file names some of one vendor's robots.txt tokens and not the
+#'     others: Anthropic's \code{ClaudeBot}, \code{Claude-SearchBot} and
+#'     \code{Claude-User}, OpenAI's \code{GPTBot}, \code{OAI-SearchBot} and
+#'     \code{ChatGPT-User}, or Google's \code{Googlebot} and its control
+#'     token \code{Google-Extended}. The message lists each token left out,
+#'     its role (training, search, user-triggered or control) and what the
+#'     evidence records it doing with groups, or "untested". A User-agent
+#'     line that ends past Google's 512,000 bytes is not counted. One per
+#'     vendor, on the first line naming one of its tokens. Not reported for a
+#'     body cut at \code{max_bytes}. \cr
 #'   \code{ai_training_preference} \tab info \tab
 #'     A User-agent line names the AI-training policy token
 #'     \code{__usage_ai-training}; the message lists its group's own rules.
@@ -622,14 +673,20 @@ validation_unsupported <- c(
 #'     pattern matches, the bare URL and paths that go on without a
 #'     \code{/}. Anchored on the later line; the message names the earlier
 #'     one and calls neither redundant. \cr
-#'   \code{rule_slash_split} \tab info \tab
+#'   \code{rule_slash_split} \tab info or warning \tab
 #'     A crawler gets a different decision for the bare URL \code{P} than
 #'     for the slash URL \code{P/} of a literal rule \code{P/}, which a
 #'     server redirect between them makes matter. An Allow that opens
 #'     \code{P/} while \code{P} stays disallowed is anchored on the Allow
 #'     line; Disallows that block \code{P/} while \code{P} stays allowed get
 #'     one row per group of crawlers, on its first User-agent line, listing
-#'     five rules at most, then a count. On a file whose rules and crawlers
+#'     five rules at most, then a count. Once per file, the row listing the
+#'     first such Disallow that applies to Claude-User (a group naming it,
+#'     else \code{User-agent: *}) adds that Claude-User strips a trailing
+#'     \code{/} from a path before matching (observed 2026-11-26), so it may
+#'     fetch \code{P/}, with a count of the other Disallow lines it reads the
+#'     same way; that row is a warning when a group names Claude-User, and
+#'     stays info through \code{*}. On a file whose rules and crawlers
 #'     would make the check costly, candidates past a fixed amount of work,
 #'     linear in the file's rules, get no row, and
 #'     \code{rule_check_stopped} says so. Not reported for a body cut at
@@ -2587,14 +2644,24 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # A `*` group Google reads (ROBO-vcyuktrf): in a body over its 512,000
   # bytes, only one whose `User-agent: *` line ends inside them, for the
   # rows' sentences on where a crawler no group names goes.
-  global_read <- has_global_group &&
-    (stored_size <= 512000L ||
-       any(validation_line_last_byte(bytes, agents$line[agents$global]) <=
-             512000L))
+  # `agent_read`: each User-agent line ends inside them, for the AI-reader
+  # rows, which count only those lines (ROBO-frmysrfv).
+  agent_read <- if (stored_size > 512000L) {
+    validation_line_last_byte(bytes, agents$line) <= 512000L
+  } else {
+    rep(TRUE, nrow(agents))
+  }
+  global_read <- has_global_group && any(agent_read[agents$global])
+  # A versioned ClaudeBot value is a warning: ClaudeBot reads the whole
+  # value, so the line does not name it (ROBO-frmysrfv).
   found <- user_agent_cut_rows(agents, has_global_group,
                                groups$groups$group[groups$groups$global],
                                stored_size > 512000L,
-                               global_read = global_read)
+                               global_read = global_read,
+                               whole_value = claudebot_versioned_rows(
+                                 groups, truncated = body_truncated,
+                                 read = agent_read
+                               ))
   if (nrow(found) > 0L) {
     add_chunk(
       found$line, found$severity, found$code, found$directive,
@@ -2742,6 +2809,22 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       paste0(found$message, nul_reading)
     )
   }
+  # Groups an AI reader does not obey, and a vendor's tokens named in part
+  # (ROBO-frmysrfv). A line past a cut could name the missing token, so a
+  # cut body is skipped; the three codes come from one pass.
+  if (cut_runs("named_group_not_obeyed", body_truncated) &&
+        cut_runs("wildcard_group_not_obeyed", body_truncated) &&
+        cut_runs("agent_family_partial", body_truncated)) {
+    found <- ai_reader_group_diagnostics(groups, read = agent_read)
+    if (nrow(found) > 0L) {
+      add_chunk(
+        found$line, found$severity, found$code, found$directive,
+        vapply(raw_lines[found$line], render_validation_line, "",
+               USE.NAMES = FALSE),
+        paste0(found$message, nul_reading)
+      )
+    }
+  }
   # A Disallow an identical Allow ties never applies (ROBO-fdhmlvwm).
   # Lines past a cut can only add Allows or groups, which cannot revive
   # it, so a cut body is checked too. `tied` was found before the directive
@@ -2840,9 +2923,11 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   if (cut_runs("rule_slash_split", body_truncated)) {
     found <- slash_split_diagnostics(groups, written = written,
                                      budget = budget)
+    # A warning where a group naming Claude-User drops a Disallow for it
+    # (ROBO-frmysrfv, slash_claude_user()).
     if (nrow(found) > 0L) {
       add_chunk(
-        found$line, "info", "rule_slash_split", found$directive,
+        found$line, found$severity, "rule_slash_split", found$directive,
         vapply(raw_lines[found$line], render_validation_line, "",
                USE.NAMES = FALSE),
         paste0(found$message, nul_reading)
@@ -3170,6 +3255,9 @@ validation_cut_skips <- c(
     "`User-agent: *` rules a named group does not inherit",
   user_agent_groups_same_rules = "groups that could share one set of rules",
   empty_disallow_with_full_block = "an empty Disallow beside a full block",
+  named_group_not_obeyed = "a named group its crawler does not obey",
+  wildcard_group_not_obeyed = "a `User-agent: *` group a crawler ignores",
+  agent_family_partial = "a vendor's robots.txt tokens named in part",
   rule_query_parameter_position =
     "a query parameter rule that misses the parameter in a later position",
   rule_slash_split =
@@ -3742,10 +3830,13 @@ validation_google_tokens <- function() {
 # rows then count no other line as reaching or taking a crawler.
 # `global_read`: a `User-agent: *` line ends inside what Google reads, so the
 # fallback and the `*`-led tail may send a crawler no group names to the `*`
-# group.
+# group. `whole_value`: claudebot_versioned_rows() for the file; a line it
+# lists takes its sentence in place of the "unknown" clause and RFC 9309's
+# sentence, and is a warning where its `warn` holds (ROBO-frmysrfv).
 user_agent_cut_rows <- function(agents, has_global, global_groups,
                                 over_window = FALSE,
-                                global_read = has_global) {
+                                global_read = has_global,
+                                whole_value = NULL) {
   all_agents <- agents
   agents <- agents[agents$cut & !agents$hidden, , drop = FALSE]
   if (nrow(agents) == 0L) {
@@ -3767,6 +3858,15 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
     ascii_lower(facts$repaired) == agents$key &
     (!nzchar(repaired_rest) | user_agent_cut_meant(repaired_rest))
   cut_effect <- user_agent_cut_effect(token, agents$key, rest, meant = meant)
+  # A versioned ClaudeBot value: ClaudeBot's own reading is recorded.
+  claude_at <- if (is.null(whole_value)) {
+    rep(NA_integer_, nrow(agents))
+  } else {
+    match(agents$line, whole_value$line)
+  }
+  claude <- !is.na(claude_at)
+  cut_effect$effect[claude] <- paste0(user_agent_cut_kept_sentence(), ". ",
+                                      whole_value$sentence[claude_at[claude]])
   read_as <- ifelse(
     nzchar(token),
     sprintf(paste0(
@@ -3826,6 +3926,8 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
   decided <- user_agent_cut_decide(facts, agents$key, kept, cut_effect$warn,
                                    nzchar(lookalike),
                                    !is.na(reach$crawler) & !reached)
+  decided$warn[claude] <- decided$warn[claude] |
+    whole_value$warn[claude_at[claude]]
   case <- decided$case
   # "plain": today's sentences, but the effect sentence that Google's
   # crawlers keep the group only where the record proves it.
@@ -3920,6 +4022,7 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
                               "read this value differently.")
   message[nzchar(lookalike)] <- paste(message[nzchar(lookalike)],
                                       lookalike[nzchar(lookalike)])
+  message <- user_agent_cut_rfc_once(message)
   ai_training_rows(agents$line, ifelse(decided$warn, "warning", "info"),
                    "user_agent_cut", "user-agent", message)
 }
@@ -4359,15 +4462,17 @@ user_agent_cut_browser_sentence <- function(embedded, mozilla, reach,
 # group (`Googlebot Image`). Meant is a run of `*` (`Mediapartners-Google*`,
 # `Googlebot *`), or after a space or `/`, a version (`/2.1`, ` 1.0`), a
 # comment (` (+http://...)`) or nothing (`Googlebot/`), or TRUE in `meant`
-# (the caller read it on the repaired spelling, ROBO-jsecjjyo).
+# (the caller read it on the repaired spelling, ROBO-jsecjjyo). A token that
+# is no Google token says its crawler's own reading is unknown;
+# user_agent_cut_rows() adds RFC 9309's sentence once per file
+# (user_agent_cut_rfc_once(), ROBO-frmysrfv) and replaces the clause for a
+# versioned ClaudeBot value (claudebot_versioned_rows()).
 user_agent_cut_effect <- function(token, key, rest, meant = FALSE) {
   google <- nzchar(token) & key %in% ascii_lower(validation_google_tokens())
   meant <- meant | user_agent_cut_meant(rest)
   warn <- google & !meant
-  effect <- rep(paste0("Only Google's parser shortens the value, and ",
-                       "Google's crawlers do not go by it, so nothing ",
-                       "changes for them; how the named crawler's own ",
-                       "parser reads it is unknown."), length(token))
+  effect <- rep(paste0(user_agent_cut_kept_sentence(),
+                       user_agent_cut_unknown_clause()), length(token))
   effect[google] <- sprintf(paste0("'%s' is the Google crawler token the ",
                                    "value names, so nothing changes for ",
                                    "that crawler."), token[google])
@@ -4384,6 +4489,380 @@ user_agent_cut_meant <- function(rest) {
   grepl("^([ /]|\\\\t)*\\*+$", rest) |
     grepl("^([ /]|\\\\t)+([vV]?[0-9]+(\\.[0-9]+)*($|[^A-Za-z0-9])|\\(|$)",
           rest)
+}
+
+# The effect sentence of a cut row whose token is no Google token and whose
+# crawler has no recorded reading of its own (user_agent_cut_effect()), up
+# to its last clause; that clause says the named crawler's own reading is
+# unknown.
+user_agent_cut_kept_sentence <- function() {
+  paste0("Only Google's parser shortens the value, and Google's crawlers do ",
+         "not go by it, so nothing changes for them")
+}
+
+user_agent_cut_unknown_clause <- function() {
+  "; how the named crawler's own parser reads it is unknown."
+}
+
+# RFC 9309's sentence (owner's decision 2026-12-02, ROBO-frmysrfv), once per
+# file: on the first of `message` (user_agent_cut rows in line order) that
+# carries the "unknown" clause, right after it, with a count of the other
+# rows that carry it, so a file of many cut lines does not repeat it.
+user_agent_cut_rfc_once <- function(message) {
+  clause <- user_agent_cut_unknown_clause()
+  holds <- grep(clause, message, fixed = TRUE)
+  if (length(holds) == 0L) {
+    return(message)
+  }
+  others <- length(holds) - 1L
+  sentence <- paste0(
+    clause, " RFC 9309's product token holds only letters, '_' and '-' ",
+    "(section 2.2.1), so a reader that holds to it ignores this line, as ",
+    "the package's `rfc9309` reader does",
+    if (others == 1L) {
+      ", and 1 other cut User-agent line of this file."
+    } else if (others > 1L) {
+      sprintf(", and %d other cut User-agent lines of this file.", others)
+    } else {
+      "."
+    }
+  )
+  k <- holds[[1L]]
+  message[[k]] <- sub(clause, sentence, message[[k]], fixed = TRUE)
+  message
+}
+
+# A versioned ClaudeBot value (`ClaudeBot/1.0`, `ClaudeBot/2`,
+# `claudebot/1.0`; ROBO-frmysrfv, design/ai-reader-validation-rules.md §8
+# R4, and the owner's decision of 2026-12-02 on user_agent_cut): ClaudeBot
+# compares the whole value, so the line does not name it (rl53,
+# 2026-11-22), and RFC 9309's product token excludes the suffix. ClaudeBot
+# then gets the groups whose value is `ClaudeBot` whole (ASCII
+# case-insensitive), merged, else the `*` groups, else no rules; `read`
+# (one per User-agent line, TRUE where the line ends inside Google's
+# 512,000 bytes) keeps a line past them from counting. Every row is a
+# warning (owner's decision of 2026-12-02), whichever way the access moves.
+# The sentence names the group ClaudeBot gets, which may be the line's own
+# group through another of its lines, and where that gives ClaudeBot more
+# access than the cut line's group gave it, a witness path
+# (wildcard_witness_paths(), no suffixes) of one of the group's non-empty
+# Disallows that the group's own rules disallow and ClaudeBot's groups
+# allow, both read by Google's matcher, as the `claude` reader reads
+# ClaudeBot. A value after the token that is not `/` and a version
+# (`ClaudeBot 1.0`, `ClaudeBot/1.0 (+https://...)`, invalid UTF-8) keeps the
+# row as it was. Returns one row per versioned line: `line`, `warn` and
+# `sentence`, the ClaudeBot sentence that replaces the row's "unknown". Each
+# group is read once, and ClaudeBot's groups once for all of them, so the
+# reads stay linear in the rules. On a body cut at max_bytes (`truncated`) a
+# group past the cut could name ClaudeBot, so the row states the reading and
+# no access.
+claudebot_versioned_rows <- function(groups, truncated = FALSE, read = NULL) {
+  agents <- groups$agents
+  rules <- groups$rules
+  if (is.null(read)) {
+    read <- rep(TRUE, nrow(agents))
+  }
+  rest <- substring(agents$name, nchar(agents$token, "bytes") + 1L)
+  versioned <- agents$cut & !agents$hidden & agents$key == "claudebot" &
+    grepl("^/[vV]?[0-9]+(\\.[0-9]+)*$", rest)
+  rows <- function(line = integer(), warn = logical(),
+                   sentence = character()) {
+    data.frame(line = as.integer(line), warn = warn, sentence = sentence,
+               stringsAsFactors = FALSE)
+  }
+  if (!any(versioned)) {
+    return(rows())
+  }
+  reading <- paste0(
+    "its crawl did not take a `ClaudeBot/1.0` group as its own ",
+    "and followed `User-agent: *` (observed 2026-11-22), and RFC 9309's ",
+    "product token holds only letters, '_' and '-' (section 2.2.1)."
+  )
+  # A line whose own group also names `ClaudeBot` or `*` still leaves
+  # ClaudeBot in that group, so its sentence says the line does not name it.
+  base <- paste0("ClaudeBot compares the whole value, so this line does not ",
+                 "give it this group: ", reading)
+  base_shared <- paste0("ClaudeBot compares the whole value, so this line ",
+                        "does not name it: ", reading)
+  lines <- agents$line[versioned]
+  own <- !agents$cut & agents$key == "claudebot" & !agents$misnamed & read
+  global <- groups$groups$group[groups$groups$global]
+  if (!all(read)) {
+    global <- global[global %in% agents$group[agents$global & read]]
+  }
+  if (truncated) {
+    shared <- agents$group[versioned] %in% c(agents$group[own], global)
+    return(rows(lines, TRUE, ifelse(
+      shared,
+      paste(base_shared, "The body was cut at max_bytes, so which group",
+            "ClaudeBot gets is not stated."),
+      paste(base, "The body was cut at max_bytes, so which group ClaudeBot",
+            "gets instead is not stated.")
+    )))
+  }
+  cut_groups <- unique(agents$group[versioned])
+  if (any(own)) {
+    taken <- unique(agents$group[own])
+    where <- sprintf(paste0("ClaudeBot gets the group naming `ClaudeBot` at ",
+                            "line %d instead"), agents$line[own][[1L]])
+    via <- agents$line[own][match(cut_groups, agents$group[own])]
+    where_shared <- sprintf(paste0("ClaudeBot still gets this group, through ",
+                                   "line %d, which names `ClaudeBot`"), via)
+    merged <- ", merged with the other groups naming `ClaudeBot`"
+  } else if (length(global) > 0L) {
+    taken <- global
+    where <- "ClaudeBot gets the `User-agent: *` group instead"
+    where_shared <- paste0("ClaudeBot still gets this group, through its ",
+                           "`User-agent: *` line")
+    merged <- ", merged with the other `User-agent: *` groups"
+  } else {
+    taken <- integer()
+    where <- if (all(read)) {
+      paste0("ClaudeBot gets no rules instead, as no group names it ",
+             "and the file has no `User-agent: *` group")
+    } else {
+      paste0("ClaudeBot gets no rules instead, as no group in the first ",
+             "512,000 bytes, all Google reads, names it or is ",
+             "`User-agent: *`")
+    }
+    where_shared <- where
+    merged <- ""
+  }
+  shared <- cut_groups %in% taken
+  alone <- shared & length(taken) == 1L
+  where <- rep(where, length(cut_groups))
+  where[shared] <- paste0(rep_len(where_shared, length(cut_groups))[shared],
+                          if (length(taken) > 1L) merged else "")
+  live <- which(!rules$empty)
+  by_group <- split(live, factor(rules$group[live]))
+  disallow <- live[rules$type[live] == "disallow" &
+                     rules$group[live] %in% cut_groups]
+  paths <- lapply(rules$value[disallow], wildcard_witness_paths,
+                  suffixes = FALSE)
+  owner <- rep(rules$group[disallow], lengths(paths))
+  flat <- as.character(unlist(paths, use.names = FALSE))
+  bodies <- c(
+    wildcard_witness_body(rules, live[rules$group[live] %in% taken]),
+    vapply(as.character(cut_groups), function(g) {
+      wildcard_witness_body(rules, by_group[[g]])
+    }, "", USE.NAMES = FALSE)
+  )
+  own_open <- wildcard_witness_eval(bodies, match(owner, cut_groups) + 1L,
+                                    flat)
+  taken_open <- wildcard_witness_eval(bodies, rep(1L, length(flat)), flat)
+  hit <- !own_open & taken_open
+  witness <- flat[hit][match(cut_groups, owner[hit])]
+  lead <- ifelse(shared, base_shared, base)
+  sentence <- sprintf("%s %s; this group disallows nothing.", lead, where)
+  has <- cut_groups %in% owner
+  sentence[has] <- sprintf(paste0(
+    "%s %s; no path this group disallows was found open to it there."
+  ), lead[has], where[has])
+  open <- !is.na(witness) & !shared
+  sentence[open] <- sprintf(
+    "%s %s, which allows '%s' that this group disallows.", lead[open],
+    where[open], query_parameter_cap(witness[open], 40L)
+  )
+  open <- !is.na(witness) & shared
+  sentence[open] <- sprintf(
+    "%s %s; together they allow '%s' that this group disallows.", lead[open],
+    where[open], query_parameter_cap(witness[open], 40L)
+  )
+  sentence[alone] <- sprintf(
+    "%s %s; its access is the same as if this line named it.", lead[alone],
+    where[alone]
+  )
+  at <- match(agents$group[versioned], cut_groups)
+  rows(lines, rep(TRUE, length(lines)), sentence[at])
+}
+
+# The AI vendors' robots.txt tokens the AI-reader rows read (ROBO-frmysrfv;
+# design/ai-reader-validation-rules.md §3, §6 and §8,
+# design/reader-token-model.md §2.2 and §7, design/engine-profiles.md §5 for
+# Google), one row per token: `vendor` as the messages name it, `token` as
+# documented spelled, `role` (training, search, user-triggered or control)
+# and `behavior`, what that evidence records the token's crawler doing with
+# robots.txt groups, with its tier, or NA where it records nothing (the row
+# then says "untested"). Kept as data: new evidence edits or adds a row, and
+# the checks read only this table.
+ai_reader_tokens <- function() {
+  data.frame(
+    vendor = rep(c("Anthropic", "OpenAI", "Google"), c(3L, 3L, 2L)),
+    token = c("ClaudeBot", "Claude-SearchBot", "Claude-User",
+              "GPTBot", "OAI-SearchBot", "ChatGPT-User",
+              "Googlebot", "Google-Extended"),
+    role = c("training", "search", "user-triggered",
+             "training", "search", "user-triggered",
+             "search", "control"),
+    behavior = c(
+      paste0("obeys its own group, else `*`, but read three file shapes ",
+             "otherwise than Google, each time towards fetching (observed ",
+             "on its crawl, 2026-11-22)"),
+      paste0("did not follow a `User-agent: ClaudeBot` group (observed ",
+             "2026-11-23); whether it obeys `*` or its own group is ",
+             "untested"),
+      "obeys its own group, else `*` (observed)",
+      "obeys its own group, else `*` (observed on its crawl, 2026-11-16)",
+      NA_character_,
+      paste0("obeys only a group naming `OAI-SearchBot`, never its own or ",
+             "`*` (observed)"),
+      "obeys its own group, else `*` (documented by Google)",
+      paste0("is a control token with no crawler of its own (documented by ",
+             "Google)")
+    ),
+    stringsAsFactors = FALSE
+  )
+}
+
+# The AI-reader group rows (ROBO-frmysrfv), read on Google's reading of the
+# User-agent lines, the one the package's `chatgpt` and `claude` readers
+# use: a line names a token when Google's matcher reads that token from the
+# value (`agents$key`, ASCII case-insensitive, RFC 9309 section 2.2.1), so
+# `chatgpt-user` and `ChatGPT-User/1.0` name ChatGPT-User. A line whose token
+# runs on into a glued directive key (`misnamed`) names no crawler.
+# `read` (one per User-agent line, TRUE where the line ends inside Google's
+# 512,000 bytes) keeps a line past them out of all three checks: Google does
+# not read it.
+# - named_group_not_obeyed (warning): one per file, on the first
+#   ChatGPT-User line of the first group naming ChatGPT-User and not
+#   OAI-SearchBot, with a count of the other such groups, so a file of many
+#   such groups is not flooded. Where another group names OAI-SearchBot, its
+#   second sentence is labeled inferred (note N8).
+# - wildcard_group_not_obeyed: one per file whose `*` groups hold a
+#   non-empty Disallow no `*` Allow ties while no group names
+#   OAI-SearchBot, on the first
+#   `User-agent: *` line of the group holding the first such Disallow; a
+#   warning when a `*` group has `Disallow: /`, else info. Labeled inferred
+#   where the file names a crawler other than ChatGPT-User and GPTBot
+#   (design/reader-token-model.md section 10).
+# - agent_family_partial (info): one per vendor of ai_reader_tokens() whose
+#   tokens the file names some of and not all, on the first line naming
+#   one, listing each one left out with its recorded behavior.
+# Each is a pass over the lines and rules, so linear in both. A cut body is
+# skipped by the caller: a line past the cut could name the missing token.
+ai_reader_group_diagnostics <- function(groups, read = NULL) {
+  all_agents <- groups$agents
+  if (is.null(read)) {
+    read <- rep(TRUE, nrow(all_agents))
+  }
+  agents <- all_agents[nzchar(all_agents$key) & !all_agents$misnamed & read, ,
+                       drop = FALSE]
+  rules <- groups$rules
+  found <- list(ai_training_rows())
+  search_groups <- unique(agents$group[agents$key == "oai-searchbot"])
+  # R1: a ChatGPT-User group, the first line of each, beside no
+  # OAI-SearchBot line.
+  chatgpt <- which(agents$key == "chatgpt-user")
+  chatgpt <- chatgpt[!duplicated(agents$group[chatgpt]) &
+                       !agents$group[chatgpt] %in% search_groups]
+  if (length(chatgpt) > 0L) {
+    other_way <- if (length(search_groups) > 0L) {
+      paste0(
+        "The same holds the other way, inferred here, as no probe covered a ",
+        "separate `OAI-SearchBot` group beside a `ChatGPT-User` group: ",
+        "whatever a group naming `OAI-SearchBot` disallows, ChatGPT's page ",
+        "fetches are refused too, so robots.txt cannot give the two ",
+        "different rules."
+      )
+    } else {
+      paste0(
+        "The same holds the other way: whatever a group naming ",
+        "`OAI-SearchBot` disallows, ChatGPT's page fetches are refused too, ",
+        "so robots.txt cannot give the two different rules."
+      )
+    }
+    # One row per file, with a count of the other such groups.
+    more <- length(chatgpt) - 1L
+    count <- if (more == 1L) {
+      paste0(" This holds for 1 other group of this file that names ",
+             "`ChatGPT-User` and not `OAI-SearchBot`.")
+    } else if (more > 1L) {
+      sprintf(paste0(" This holds for %d other groups of this file that ",
+                     "name `ChatGPT-User` and not `OAI-SearchBot`."), more)
+    } else {
+      ""
+    }
+    found <- c(found, list(ai_training_rows(
+      agents$line[chatgpt[[1L]]], "warning", "named_group_not_obeyed",
+      "user-agent",
+      paste0(
+        paste(
+          paste0(
+            "ChatGPT does not obey a `User-agent: ChatGPT-User` group: its ",
+            "page fetches follow only a group naming `OAI-SearchBot`. To ",
+            "restrict them, name `OAI-SearchBot` in this group; its rules ",
+            "then also apply to OAI-SearchBot's search crawling, so with ",
+            "`Disallow: /` the site drops out of ChatGPT search."
+          ),
+          other_way
+        ),
+        count
+      )
+    )))
+  }
+  # R2: the `*` groups restrict something and no group names OAI-SearchBot.
+  global <- groups$groups$group[groups$groups$global]
+  if (!all(read)) {
+    global <- global[global %in% all_agents$group[all_agents$global & read]]
+  }
+  # A Disallow that a byte-identical Allow in the `*` groups ties
+  # restricts nothing: the Allow wins the tie (disallow_tied_by_allow).
+  allowed <- rules$value[rules$type == "allow" & !rules$empty &
+                           rules$group %in% global]
+  restrict <- which(rules$type == "disallow" & !rules$empty &
+                      rules$group %in% global & !rules$value %in% allowed)
+  if (length(restrict) > 0L && length(search_groups) == 0L) {
+    first_group <- rules$group[restrict[[1L]]]
+    anchor <- all_agents$line[all_agents$group == first_group &
+                                all_agents$global][[1L]]
+    full <- any(rules$key[restrict] == "disallow /")
+    others <- setdiff(agents$key, c("chatgpt-user", "gptbot",
+                                    ai_training_token))
+    message <- paste0(
+      "`User-agent: *` does not stop ChatGPT's page fetches ",
+      "(ChatGPT-User): they follow only a group naming `OAI-SearchBot`, ",
+      "and this file has none."
+    )
+    if (length(others) > 0L) {
+      message <- paste0(
+        message, " This is inferred for this file: ChatGPT-User was ",
+        "probed beside groups naming `ChatGPT-User`, `GPTBot` and `*`, not ",
+        "beside a group naming another crawler."
+      )
+    }
+    found <- c(found, list(ai_training_rows(
+      anchor, if (full) "warning" else "info", "wildcard_group_not_obeyed",
+      "user-agent", message
+    )))
+  }
+  # R6: a vendor's tokens named in part.
+  tokens <- ai_reader_tokens()
+  hit <- match(agents$key, ascii_lower(tokens$token))
+  named <- !is.na(hit)
+  for (vendor in unique(tokens$vendor[hit[named]])) {
+    mine <- named & tokens$vendor[hit] %in% vendor
+    family <- which(tokens$vendor == vendor)
+    have <- family[family %in% hit[mine]]
+    left <- setdiff(family, have)
+    if (length(left) == 0L) {
+      next
+    }
+    behavior <- ifelse(is.na(tokens$behavior[left]), "untested",
+                       tokens$behavior[left])
+    found <- c(found, list(ai_training_rows(
+      min(agents$line[mine]), "info", "agent_family_partial", "user-agent",
+      sprintf(paste0(
+        "This file names %s and not %s, the other robots.txt %s of %s. ",
+        "What the evidence records for each one left out: %s."
+      ), joined_and(sprintf("`%s`", tokens$token[have]), 0L),
+      joined_or(sprintf("`%s`", tokens$token[left])),
+      if (length(left) == 1L) "token" else "tokens", vendor,
+      paste(sprintf("`%s` (%s): %s", tokens$token[left], tokens$role[left],
+                    behavior), collapse = "; "))
+    )))
+  }
+  found <- do.call(rbind, found)
+  found[order(found$line), , drop = FALSE]
 }
 
 # One key per grouped Allow or Disallow of a parsed document (ROBO-ctdkqawi):
@@ -7977,9 +8456,75 @@ slash_split_diagnostics <- function(groups, written = NULL, budget = NULL) {
   read <- witness_pair_readings(groups, at, slash_partner(value), value,
                                 "long", written, budget)
   found <- !is.na(read$line)
-  out <- slash_split_rows(groups, at[found], read$line[found])
+  out <- slash_claude_user(groups,
+                           slash_split_rows(groups, at[found],
+                                            read$line[found]))
   attr(out, "stopped") <- slash_stop(rules, at, read$checked)
   out
+}
+
+# Which of the Disallows `at` apply to Claude-User (ROBO-frmysrfv), on
+# Google's reading of the User-agent lines, as the `claude` reader reads
+# them: those of a group naming it when any group does, else those of a `*`
+# group (`claude / group_selection`).
+slash_claude_applies <- function(groups, at) {
+  agents <- groups$agents
+  named <- agents$key == "claude-user" & !agents$misnamed
+  group <- groups$rules$group[at]
+  if (any(named)) {
+    group %in% agents$group[named]
+  } else {
+    group %in% groups$groups$group[groups$groups$global]
+  }
+}
+
+# The Claude-User sentence of rule_slash_split (ROBO-frmysrfv, §8 O3 of
+# design/ai-reader-validation-rules.md): Claude-User strips a trailing `/`
+# from a non-root path before matching (`claude / strip_trailing_slash`,
+# observed 2026-11-26), so it checks `P/` as `P`, which a Disallow `P/`
+# does not match. The sentence goes once per file on the row listing the
+# first such Disallow that applies to Claude-User
+# (slash_claude_applies()), with a count of the others; that row is a
+# warning where a group names Claude-User, info where Claude-User gets the
+# rule through `*`. `found` is slash_split_rows()'s frame, whose
+# `mark_line` and `mark_count` columns it drops; it gains `severity`.
+slash_claude_user <- function(groups, found) {
+  found$severity <- rep("info", nrow(found))
+  marked <- which(!is.na(found$mark_line))
+  if (length(marked) > 0L) {
+    k <- marked[[which.min(found$mark_line[marked])]]
+    line <- found$mark_line[[k]]
+    shown <- slash_shown(groups$rules$value[match(line, groups$rules$line)])
+    others <- sum(found$mark_count) - 1L
+    named <- any(groups$agents$key == "claude-user" &
+                   !groups$agents$misnamed)
+    found$message[[k]] <- paste0(
+      found$message[[k]],
+      if (named) {
+        " This group names Claude-User, Anthropic's fetcher, which"
+      } else {
+        paste0(" Claude-User, Anthropic's fetcher, gets this rule through ",
+               "`User-agent: *` and")
+      },
+      sprintf(paste0(
+        " strips a trailing '/' from a path before matching (observed ",
+        "2026-11-26): it checks '%s' as '%s', which the Disallow on line %d ",
+        "does not match, so Claude-User may fetch '%s'."
+      ), shown$slash, shown$bare, line, shown$slash),
+      if (others == 1L) {
+        " It reads 1 other Disallow line of this file the same way."
+      } else if (others > 1L) {
+        sprintf(" It reads %d other Disallow lines of this file the same way.",
+                others)
+      }
+    )
+    if (named) {
+      found$severity[[k]] <- "warning"
+    }
+  }
+  found$mark_line <- NULL
+  found$mark_count <- NULL
+  found
 }
 
 # witness_pair_reading() on the whole-value merge (`agents$uncut`) and, when
@@ -8530,7 +9075,13 @@ slash_split_rows <- function(groups, at, bare_line) {
       slash_crawler_note(groups$agents, rules$group[opened])
     )
   )
-  found <- rbind(blocked, slash_open_rows(groups, at[!allow]))
+  # Each row's first Disallow that applies to Claude-User, and their count,
+  # for slash_claude_user() (ROBO-frmysrfv).
+  blocked$mark_line <- rep(NA_integer_, nrow(blocked))
+  blocked$mark_count <- integer(nrow(blocked))
+  found <- rbind(blocked, slash_open_rows(
+    groups, at[!allow], mark = slash_claude_applies(groups, at[!allow])
+  ))
   found <- found[order(found$line), , drop = FALSE]
   rownames(found) <- NULL
   found
@@ -8544,12 +9095,19 @@ slash_redirect <- function() {
 # One row per set of crawler classes for Disallows `at` that block `P/` and
 # leave `P` allowed, on the first User-agent line of the group holding the
 # earliest one. `message` builds each row's text from the set's values and
-# lines (rule_end_anchor_query passes its own).
+# lines (rule_end_anchor_query passes its own). With `mark`, a logical per
+# `at`, the rows gain `mark_line`, the line of each set's first marked
+# Disallow (NA for none), and `mark_count`, how many are marked.
 slash_open_rows <- function(groups, at, cap = 5L,
-                            message = slash_open_message) {
+                            message = slash_open_message, mark = NULL) {
   rules <- groups$rules
   if (length(at) == 0L) {
-    return(slash_rows(character()))
+    out <- slash_rows(character())
+    if (!is.null(mark)) {
+      out$mark_line <- integer()
+      out$mark_count <- integer()
+    }
+    return(out)
   }
   group <- rules$group[at]
   signature <- slash_open_sets(groups, group)
@@ -8561,11 +9119,20 @@ slash_open_rows <- function(groups, at, cap = 5L,
   text <- vapply(sets, function(k) {
     message(rules$value[at[k]], rules$line[at[k]], cap)
   }, "", USE.NAMES = FALSE)
-  slash_rows(
+  out <- slash_rows(
     rep("disallow", length(sets)), anchor,
     paste0(text, slash_crawler_note(groups$agents, group[first])),
     directive = "user-agent"
   )
+  if (!is.null(mark)) {
+    out$mark_line <- vapply(sets, function(k) {
+      hit <- k[mark[k]]
+      if (length(hit) == 0L) NA_integer_ else rules$line[at[hit[[1L]]]]
+    }, 0L, USE.NAMES = FALSE)
+    out$mark_count <- vapply(sets, function(k) sum(mark[k]), 0L,
+                             USE.NAMES = FALSE)
+  }
+  out
 }
 
 # The set of crawler classes (whole-value merge) of each of `group`, as a

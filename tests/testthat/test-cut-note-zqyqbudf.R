@@ -333,7 +333,10 @@ test_that("a value naming no token draws no wildcard row to annotate", {
   body <- cn_lines("User-agent: *", "Disallow: /a", "", "User-agent: *bot",
                    "Disallow: /b")
   d <- robots_validate_text(body)$diagnostics
-  expect_false(any(grepl("^wildcard_", d$code)))
+  # The `*` group's own wildcard_group_not_obeyed row (ROBO-frmysrfv) is the
+  # only wildcard row.
+  expect_identical(grep("^wildcard_", d$code, value = TRUE),
+                   "wildcard_group_not_obeyed")
   expect_false(any(grepl("product token from", d$message, fixed = TRUE)))
 })
 

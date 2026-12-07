@@ -16,6 +16,13 @@ sp_pair <- "rule_slash_pair"
 sp_split <- "rule_slash_split"
 # A `$`-anchored Disallow a query escapes (ROBO-nzcvlsvk).
 sp_end <- "rule_end_anchor_query"
+# A `User-agent: *` group with a Disallow draws this info on its first line
+# (ROBO-frmysrfv).
+sp_obey <- "wildcard_group_not_obeyed"
+sp_obey_message <- paste0(
+  "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+  "they follow only a group naming `OAI-SearchBot`, and this file has none."
+)
 
 # The rows of one code.
 sp_rows <- function(body, code) {
@@ -58,14 +65,31 @@ sp_open_list <- function(listed) {
          "without it stays allowed: ", listed, ".", sp_redirect)
 }
 
+# The Claude-User sentence a `*` group's bare-allowed split row ends with
+# (ROBO-frmysrfv), with the count of the group's other such Disallow lines.
+sp_claude <- function(slash, bare, line, others = 0L) {
+  paste0(
+    sprintf(paste0(
+      " Claude-User, Anthropic's fetcher, gets this rule through ",
+      "`User-agent: *` and strips a trailing '/' from a path before matching ",
+      "(observed 2026-11-26): it checks '%s' as '%s', which the Disallow on ",
+      "line %d does not match, so Claude-User may fetch '%s'."
+    ), slash, bare, line, slash),
+    if (others > 0L) {
+      sprintf(" It reads %d other Disallow line%s of this file the same way.",
+              others, if (others == 1L) "" else "s")
+    }
+  )
+}
+
 # Each fixture: a body (`%s` stands for the crawler token, so the backends
 # can read it), the codes it gets and their lines. `today` is what it got
-# before ROBO-roypaoox.
+# before ROBO-roypaoox, with wildcard_group_not_obeyed since ROBO-frmysrfv.
 sp_fixtures <- list(
   pair = list(
     body = "User-agent: *\nDisallow: /notes/\nDisallow: /notes\n",
-    today = character(0),
-    codes = sp_pair, lines = 3L
+    today = sp_obey,
+    codes = c(sp_obey, sp_pair), lines = c(1L, 3L)
   ),
   bare_blocked = list(
     body = "User-agent: %s\nDisallow: /\nAllow: /gallery/\n",
@@ -74,14 +98,14 @@ sp_fixtures <- list(
   ),
   bare_allowed = list(
     body = "User-agent: *\nDisallow: /notes/\n",
-    today = character(0),
-    codes = sp_split, lines = 1L
+    today = sp_obey,
+    codes = c(sp_obey, sp_split), lines = c(1L, 1L)
   ),
   seven = list(
     body = paste0("User-agent: *\n",
                   paste0("Disallow: /", letters[1:7], "/\n", collapse = "")),
-    today = character(0),
-    codes = sp_split, lines = 1L
+    today = sp_obey,
+    codes = c(sp_obey, sp_split), lines = c(1L, 1L)
   ),
   dollar_silences = list(
     body = paste0("User-agent: %s\nDisallow: /\nAllow: /gallery/\n",
@@ -97,8 +121,8 @@ sp_fixtures <- list(
   ),
   deeper = list(
     body = "User-agent: *\nDisallow: /x/\nAllow: /x/y\n",
-    today = character(0),
-    codes = sp_split, lines = 1L
+    today = sp_obey,
+    codes = c(sp_obey, sp_split), lines = c(1L, 1L)
   ),
   tie = list(
     body = "User-agent: *\nAllow: /x/\nDisallow: /x/\n",
@@ -107,9 +131,9 @@ sp_fixtures <- list(
   ),
   across_crawlers = list(
     body = "User-agent: *\nDisallow: /x\n\nUser-agent: %s\nDisallow: /x/\n",
-    today = "wildcard_disallows_not_inherited",
-    codes = c("wildcard_disallows_not_inherited", sp_split),
-    lines = c(4L, 4L)
+    today = c("wildcard_disallows_not_inherited", sp_obey),
+    codes = c("wildcard_disallows_not_inherited", sp_obey, sp_split),
+    lines = c(4L, 1L, 4L)
   ),
   repeated_group = list(
     body = "User-agent: %s\nDisallow: /x/\n\nUser-agent: %s\nDisallow: /x\n",
@@ -149,8 +173,8 @@ sp_fixtures <- list(
   ),
   triple = list(
     body = "User-agent: *\nDisallow: /x/\nDisallow: /x\nDisallow: /x\n",
-    today = "duplicate_rule",
-    codes = c("duplicate_rule", sp_pair), lines = c(4L, 3L)
+    today = c(sp_obey, "duplicate_rule"),
+    codes = c(sp_obey, "duplicate_rule", sp_pair), lines = c(1L, 4L, 3L)
   ),
   pair_and_split = list(
     body = paste0("User-agent: %s\nDisallow: /\nDisallow: /x$\nAllow: /x\n",
@@ -160,8 +184,8 @@ sp_fixtures <- list(
   ),
   star_key = list(
     body = "User-agent: *\nDisallow: /x*\nDisallow: /x/\n",
-    today = character(0),
-    codes = character(0), lines = integer(0)
+    today = sp_obey,
+    codes = sp_obey, lines = 1L
   ),
   no_google_token = list(
     body = "User-agent: 1bot\nDisallow: /x/\nDisallow: /x\n",
@@ -251,14 +275,17 @@ test_that("ROBO-roypaoox: the new rows are all the change", {
 
 test_that("ROBO-roypaoox: a pair is one info row on the later line", {
   x <- robots_validate_text(sp_body("pair"))
-  expect_identical(x$diagnostics$severity, "info")
-  expect_identical(x$diagnostics$directive, "disallow")
-  expect_identical(x$diagnostics$raw_text, "Disallow: /notes")
-  expect_identical(x$diagnostics$message,
-                   sp_pair_message("Disallow", 2L, "/notes/", "/notes"))
+  expect_identical(x$diagnostics$severity, c("info", "info"))
+  expect_identical(x$diagnostics$directive, c("user-agent", "disallow"))
+  expect_identical(x$diagnostics$raw_text,
+                   c("User-agent: *", "Disallow: /notes"))
+  expect_identical(x$diagnostics$message, c(
+    sp_obey_message, sp_pair_message("Disallow", 2L, "/notes/", "/notes")
+  ))
   expect_identical(x$documents$validation_status, "valid")
   # Calls neither line redundant.
-  expect_false(grepl("redundant|no effect", x$diagnostics$message))
+  expect_identical(grepl("redundant|no effect", x$diagnostics$message),
+                   c(FALSE, FALSE))
   # The later line may be the slash form; Allow pairs Allow.
   d <- sp_rows(sp_body("bare_silences"), sp_pair)
   expect_identical(d$directive, "allow")
@@ -289,27 +316,31 @@ test_that("ROBO-roypaoox: a bare-blocked split is one row per Allow", {
 
 test_that("ROBO-roypaoox: bare-allowed splits are one row per group", {
   x <- robots_validate_text(sp_body("bare_allowed"))
-  expect_identical(x$diagnostics$directive, "user-agent")
-  expect_identical(x$diagnostics$raw_text, "User-agent: *")
-  expect_identical(x$diagnostics$message,
-                   sp_open_message(2L, "/notes/", "/notes"))
+  expect_identical(x$diagnostics$directive, c("user-agent", "user-agent"))
+  expect_identical(x$diagnostics$raw_text, c("User-agent: *", "User-agent: *"))
+  expect_identical(x$diagnostics$message, c(
+    sp_obey_message,
+    paste0(sp_open_message(2L, "/notes/", "/notes"),
+           sp_claude("/notes/", "/notes", 2L))
+  ))
   d <- sp_rows(sp_body("seven"), sp_split)
-  expect_identical(d$message, sp_open_list(paste0(
+  expect_identical(d$message, paste0(sp_open_list(paste0(
     "'/a/' (line 2), '/b/' (line 3), '/c/' (line 4), '/d/' (line 5), ",
     "'/e/' (line 6) and 2 more"
-  )))
+  )), sp_claude("/a/", "/a", 2L, 6L)))
   # Five list without a count.
   d <- sp_rows(paste0("User-agent: *\n", paste0("Disallow: /", letters[1:5],
                                                  "/\n", collapse = "")),
                sp_split)
-  expect_identical(d$message, sp_open_list(paste0(
+  expect_identical(d$message, paste0(sp_open_list(paste0(
     "'/a/' (line 2), '/b/' (line 3), '/c/' (line 4), '/d/' (line 5) and ",
     "'/e/' (line 6)"
-  )))
+  )), sp_claude("/a/", "/a", 2L, 4L)))
   # A deeper override changes `/x/y`, not the two URLs, and the row never
   # speaks of children.
   d <- sp_rows(sp_body("deeper"), sp_split)
-  expect_identical(d$message, sp_open_message(2L, "/x/", "/x"))
+  expect_identical(d$message, paste0(sp_open_message(2L, "/x/", "/x"),
+                                     sp_claude("/x/", "/x", 2L)))
   expect_false(grepl("child", d$message, fixed = TRUE))
   # Groups naming the same crawler share one row, anchored on the group of
   # the earliest listed rule, which need not be the crawler's first group.
@@ -325,7 +356,8 @@ test_that("ROBO-roypaoox: bare-allowed splits are one row per group", {
                sp_split)
   expect_identical(d$line, c(1L, 4L))
   expect_identical(d$message,
-                   c(sp_open_list("'/a/' (line 2) and '/c/' (line 8)"),
+                   c(paste0(sp_open_list("'/a/' (line 2) and '/c/' (line 8)"),
+                            sp_claude("/a/", "/a", 2L, 1L)),
                      sp_open_message(5L, "/b/", "/b")))
 })
 
@@ -405,7 +437,8 @@ test_that("ROBO-roypaoox: rows come in line order, empties stay out", {
   d <- sp_rows("User-agent: *\nDisallow: /a\nAllow: /a/b/\nDisallow: /c/\n",
                sp_split)
   expect_identical(d$line, c(1L, 3L))
-  expect_identical(d$message, c(sp_open_message(4L, "/c/", "/c"),
+  expect_identical(d$message, c(paste0(sp_open_message(4L, "/c/", "/c"),
+                                       sp_claude("/c/", "/c", 4L)),
                                 sp_blocked_message("/a/b/", "/a/b", 2L)))
   # An empty Disallow decides nothing: `B`'s bare URL is allowed by no rule,
   # as `A`'s is, so the two classes agree.
@@ -439,7 +472,8 @@ test_that("ROBO-roypaoox: only the first line of a type and value is read", {
   expect_identical(d$message[d$code == sp_split],
                    sp_blocked_message("/g/", "/g", 2L))
   d <- sp_rows("User-agent: *\nDisallow: /x/\nDisallow: /x/\n", sp_split)
-  expect_identical(d$message, sp_open_message(2L, "/x/", "/x"))
+  expect_identical(d$message, paste0(sp_open_message(2L, "/x/", "/x"),
+                                     sp_claude("/x/", "/x", 2L)))
   # Each class has the other form on its own line: both are named.
   d <- sp_rows(paste0("User-agent: A\nDisallow: /x\n\nUser-agent: B\n",
                       "Disallow: /x\n\nUser-agent: A\nUser-agent: B\n",
@@ -574,19 +608,23 @@ test_that("ROBO-roypaoox: a row needs the whole-value merge too", {
 })
 
 # Values that are no candidate, alone and as an Allow under `Disallow: /`,
-# with the codes each gets.
+# with the codes each gets; each `*` group draws sp_obey unless an identical
+# Allow ties its every Disallow (ROBO-frmysrfv).
 sp_misses <- list(
-  "/x$" = list(sp_end, character(0)),
-  "/x*" = list(character(0), character(0)),
-  "/a*b/" = list(character(0), character(0)),
-  "/" = list(character(0), "disallow_tied_by_allow"),
+  "/x$" = list(c(sp_obey, sp_end), sp_obey),
+  "/x*" = list(sp_obey, sp_obey),
+  "/a*b/" = list(sp_obey, sp_obey),
+  "/" = list(sp_obey, "disallow_tied_by_allow"),
   # The `?` Disallow draws the crawl-not-index note (ROBO-jnnnkyat).
-  "/x?y/" = list("rule_query_crawl_not_index", character(0)),
-  "/%41/" = list("rule_escaped_unreserved", "rule_escaped_unreserved"),
-  "/a/./" = list("rule_dot_segment", "rule_dot_segment"),
-  "/a/." = list(character(0), character(0)),
-  "/a%2f/" = list("rule_lowercase_escape", "rule_lowercase_escape"),
-  "/x//" = list(character(0), character(0))
+  "/x?y/" = list(c(sp_obey, "rule_query_crawl_not_index"), sp_obey),
+  "/%41/" = list(c("rule_escaped_unreserved", sp_obey),
+                 c("rule_escaped_unreserved", sp_obey)),
+  "/a/./" = list(c("rule_dot_segment", sp_obey),
+                 c("rule_dot_segment", sp_obey)),
+  "/a/." = list(sp_obey, sp_obey),
+  "/a%2f/" = list(c("rule_lowercase_escape", sp_obey),
+                  c("rule_lowercase_escape", sp_obey)),
+  "/x//" = list(sp_obey, sp_obey)
 )
 
 test_that("ROBO-roypaoox: the shapes that are no candidate", {
@@ -621,7 +659,7 @@ test_that("ROBO-roypaoox: the scan makes each exclusion", {
   # Only a value ending in `/` is a split candidate: `/x` decides `/x` and
   # `Allow: /*/` opens `/x/`, which is no split of `/x`'s.
   expect_identical(sp_codes("User-agent: *\nDisallow: /x\nAllow: /*/\n"),
-                   character(0))
+                   sp_obey)
   # Each miss, beside its other form or under `Disallow: /`, draws no row.
   for (value in misses[-length(misses)]) {
     for (body in c(sprintf("User-agent: *\nDisallow: %s\nDisallow: %s/\n",
@@ -642,8 +680,8 @@ test_that("ROBO-roypaoox: edge inputs", {
   body <- c(charToRaw("User-agent: *\nDisallow: /x\nDisallow: /x/"),
             as.raw(0), charToRaw("zz\n"))
   d <- sp_diag(body)
-  expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", sp_pair))
-  expect_identical(d$message[[3L]], paste0(
+  expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", sp_obey, sp_pair))
+  expect_identical(d$message[[4L]], paste0(
     sp_pair_message("Disallow", 2L, "/x", "/x/"),
     " This is Google's reading, which ends each line at its first NUL."
   ))
@@ -651,9 +689,10 @@ test_that("ROBO-roypaoox: edge inputs", {
   body <- c(charToRaw("User-agent: *\nDisallow: /a"), as.raw(0),
             charToRaw("zz\nDisallow: /notes/\n"))
   d <- sp_diag(body)
-  expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", sp_split))
-  expect_identical(d$message[[3L]], paste0(
+  expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", sp_obey, sp_split))
+  expect_identical(d$message[[4L]], paste0(
     sp_open_message(3L, "/notes/", "/notes"),
+    sp_claude("/notes/", "/notes", 3L),
     " This is Google's reading, which ends each line at its first NUL."
   ))
   # A latin1 byte and a lone UTF-8 lead byte are escaped in the canonical
@@ -661,7 +700,8 @@ test_that("ROBO-roypaoox: edge inputs", {
   for (byte in as.raw(c(0xe9, 0xc3))) {
     body <- c(charToRaw("User-agent: *\nDisallow: /"), byte,
               charToRaw("/\nDisallow: /"), byte, charToRaw("\n"))
-    expect_identical(sp_codes(body), c("invalid_utf8", "invalid_utf8"))
+    expect_identical(sp_codes(body),
+                     c("invalid_utf8", "invalid_utf8", sp_obey))
   }
   # Rules before any User-agent and under an empty User-agent line belong
   # to no crawler.
@@ -698,9 +738,10 @@ test_that("ROBO-roypaoox: a body cut at max_bytes gets the pair, no split", {
   # The same bytes, not marked cut, get the split too.
   x <- validate_document_bytes(body, "s", "supplied")
   expect_identical(x$diagnostics$code,
-                   c("malformed_line", sp_pair, sp_split))
-  expect_identical(x$diagnostics$message[[3L]],
-                   sp_open_message(4L, "/b/", "/b"))
+                   c("malformed_line", sp_obey, sp_pair, sp_split))
+  expect_identical(x$diagnostics$message[[4L]],
+                   paste0(sp_open_message(4L, "/b/", "/b"),
+                          sp_claude("/b/", "/b", 4L)))
 })
 
 test_that("ROBO-roypaoox: a rule written at the line buffer still splits", {
@@ -722,7 +763,10 @@ test_that("ROBO-roypaoox: a witness line keeps the key as written", {
   shown <- paste0("/", strrep("a", 35L), "...")
   d <- sp_rows(paste0("User-agent: *\ndisalow:", p, "\n"), sp_split)
   expect_identical(d$line, 1L)
-  expect_identical(d$message, sp_open_message(2L, paste0(shown, "/"), shown))
+  expect_identical(d$message, paste0(
+    sp_open_message(2L, paste0(shown, "/"), shown),
+    sp_claude(paste0(shown, "/"), shown, 2L)
+  ))
   # A typo line the witness would cut otherwise: its `z` is kept, so it does
   # not match the bare URL, and line 2 blocks it.
   body <- paste0("User-agent: *\nDisallow: /\ndisalow:", bare, "z\nAllow:/",
@@ -742,22 +786,31 @@ test_that("ROBO-roypaoox: long values are elided in the message", {
   long <- paste0("/", strrep("a", 8000L))
   d <- sp_diag(paste0("User-agent: *\nDisallow: ", long, "/\nDisallow: ",
                       long, "\n"))
-  expect_identical(d$code, sp_pair)
+  expect_identical(d$code, c(sp_obey, sp_pair))
   # The bare form is elided, and the slash form is the same text with its
   # `/` kept, so the two stay apart.
   shown <- paste0("/", strrep("a", 35L), "...")
-  expect_identical(d$message,
-                   sp_pair_message("Disallow", 2L, paste0(shown, "/"), shown))
-  expect_lt(nchar(d$message), 400L)
+  expect_identical(d$message, c(
+    sp_obey_message,
+    sp_pair_message("Disallow", 2L, paste0(shown, "/"), shown)
+  ))
+  expect_lt(nchar(d$message[[2L]]), 400L)
   d <- sp_diag(paste0("User-agent: *\nDisallow: /\nAllow: ", long, "/\n"))
-  expect_identical(d$message,
-                   sp_blocked_message(paste0(shown, "/"), shown, 2L))
+  expect_identical(d$message, c(
+    sp_obey_message, sp_blocked_message(paste0(shown, "/"), shown, 2L)
+  ))
   d <- sp_diag(paste0("User-agent: *\nDisallow: ", long, "/\n"))
-  expect_identical(d$message, sp_open_message(2L, paste0(shown, "/"), shown))
+  expect_identical(d$message, c(
+    sp_obey_message,
+    paste0(sp_open_message(2L, paste0(shown, "/"), shown),
+           sp_claude(paste0(shown, "/"), shown, 2L))
+  ))
   d <- sp_diag(paste0("User-agent: *\nDisallow: ", long, "/\nDisallow: /b/\n"))
-  expect_identical(d$message, sp_open_list(sprintf(
-    "'%s/' (line 2) and '/b/' (line 3)", shown
-  )))
+  expect_identical(d$message, c(
+    sp_obey_message,
+    paste0(sp_open_list(sprintf("'%s/' (line 2) and '/b/' (line 3)", shown)),
+           sp_claude(paste0(shown, "/"), shown, 2L, 1L))
+  ))
 })
 
 # The crossing check: how each backend decides the bare and the slash URL.
@@ -1140,8 +1193,8 @@ sp_value <- function(n) {
 test_that("ROBO-roypaoox: the checks are linear in the value's length", {
   skip_on_cran()
   d <- sp_diag(sp_value(10L))
-  expect_identical(d$code, c(sp_pair, sp_split))
-  expect_identical(d$line, c(5L, 1L))
+  expect_identical(d$code, c(sp_obey, sp_pair, sp_split))
+  expect_identical(d$line, c(1L, 5L, 1L))
   skip_timing_tier()
   short <- sp_time_check(sp_value(1000L), 20L)
   long <- sp_time_check(sp_value(4000L), 20L)

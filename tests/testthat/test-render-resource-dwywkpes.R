@@ -22,8 +22,12 @@ rr_codes <- function(body) {
 
 rr_code <- "rule_render_resource_blocked"
 
+# The row a `User-agent: *` group gets since ROBO-frmysrfv.
+rr_wg <- "wildcard_group_not_obeyed"
+
 # Each fixture: a body (`%s` stands for the crawler token, so the backends
-# can read it) and `today`, the codes it got before ROBO-dwywkpes.
+# can read it) and `today`, the codes it got before ROBO-dwywkpes, with
+# the rows ROBO-frmysrfv adds.
 rr_fixtures <- list(
   # Three rules in `*`, one in a group of a crawler that ignores `*`, and
   # a named group with no such rule.
@@ -35,12 +39,13 @@ rr_fixtures <- list(
       "Disallow: /private\n"
     ),
     today = c("wildcard_rules_not_inherited",
-              "wildcard_disallows_not_inherited")
+              "wildcard_disallows_not_inherited", rr_wg,
+              "agent_family_partial")
   ),
   one = list(body = "User-agent: %s\nDisallow: /*.js\n",
              today = character(0)),
   global = list(body = "User-agent: *\nDisallow: /*.css\n",
-                today = character(0)),
+                today = rr_wg),
   # The witness `/x.js` lies outside `/assets/`.
   allow_outside = list(
     body = "User-agent: %s\nDisallow: /*.js\nAllow: /assets/*.js\n",
@@ -839,8 +844,8 @@ test_that("ROBO-dwywkpes: a cut body is skipped, a NUL body is Google's", {
   cut <- c(charToRaw("User-agent: *\nDisallow: /*.js"), as.raw(0),
            charToRaw("zz\n"))
   d <- rr_diag(cut)
-  expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", rr_code))
-  expect_identical(d$message[[3L]], paste0(rr_one(2L, "/*.js", "/x.js"),
+  expect_identical(d$code, c("nul_byte", "rule_cut_by_nul", rr_wg, rr_code))
+  expect_identical(d$message[[4L]], paste0(rr_one(2L, "/*.js", "/x.js"),
                                            rr_nul))
   # A NUL elsewhere: the row is still Google's reading.
   other <- c(charToRaw("User-agent: *\nDisallow: /*.css\nDisallow: /b"),
@@ -1307,7 +1312,7 @@ test_that("ROBO-dwywkpes: robots_validate_url() gives the same rows", {
   })
   x <- robots_validate_url("https://e.example/page")
   d <- x$diagnostics
-  expect_identical(d$code, rr_code)
+  expect_identical(d$code, c(rr_wg, rr_code))
   expect_identical(d$message, rr_diag(rr_body("global"))$message)
   expect_identical(x$documents$validation_status, "valid")
 })

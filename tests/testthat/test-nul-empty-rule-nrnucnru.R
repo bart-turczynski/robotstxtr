@@ -108,7 +108,9 @@ test_that("a NUL in the middle of a path is not hidden", {
   bytes <- c(charToRaw("User-agent: *\nDisallow: /a"), nr_nul,
              charToRaw("b\n"))
   x <- robots_validate_text(bytes)
-  expect_identical(nr_codes(x), c("nul_byte@2", "rule_cut_by_nul@2"))
+  # The `*` group's own row follows (ROBO-frmysrfv).
+  expect_identical(nr_codes(x), c("nul_byte@2", "rule_cut_by_nul@2",
+                                  "wildcard_group_not_obeyed@1"))
   expect_false(any(x$diagnostics$code == "empty_rule_value"))
 })
 

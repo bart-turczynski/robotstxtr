@@ -254,7 +254,7 @@ test_that("an ASCII prefix key keeps its message", {
             charToRaw("b\n"))
   expect_identical(xc_codes(body),
                    c("nul_byte", "accepted_directive_prefix",
-                     "rule_cut_by_nul"))
+                     "rule_cut_by_nul", "wildcard_group_not_obeyed"))
   expect_identical(xc_rows(body)$message,
                    xc_message("Disallow-x", "disallow", value = "/a"))
 })
@@ -263,7 +263,8 @@ test_that("a Latin-1 byte before the colon keeps its message", {
   body <- c(charToRaw("User-agent: *\nDisallow"), as.raw(0xa0),
             charToRaw(": /x\n"))
   expect_identical(xc_codes(body),
-                   c("invalid_utf8", "accepted_directive_prefix"))
+                   c("invalid_utf8", "accepted_directive_prefix",
+                     "wildcard_group_not_obeyed"))
   expect_identical(xc_rows(body)$message,
                    xc_message("Disallow\\xA0", "disallow"))
 })

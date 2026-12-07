@@ -65,7 +65,9 @@ expect_hidden_rules <- function(x, n, label = NULL) {
 test_that("a NUL at line start behind a parsed rule is reported", {
   expect_true(ch_allowed(ch_line_start, "/"))
   x <- robots_validate_text(ch_line_start)
-  expect_identical(ch_rows(x), c("nul_byte@3", "rules_after_nul_removal@NA"))
+  # The `*` group's Disallow draws wildcard_group_not_obeyed (ROBO-frmysrfv).
+  expect_identical(ch_rows(x), c("nul_byte@3", "wildcard_group_not_obeyed@1",
+                                 "rules_after_nul_removal@NA"))
   expect_hidden_rules(x, 1L)
 })
 
@@ -142,16 +144,17 @@ test_that("a raw-rule-free body keeps today's count, grouped or not", {
 
 test_that("NUL lines that hide no rule stay silent", {
   # A value the NUL only shortens hides no rule; rule_cut_by_nul reports
-  # the cut (ROBO-xuusttbp).
+  # the cut (ROBO-xuusttbp). The `*` group's Disallow still draws
+  # wildcard_group_not_obeyed (ROBO-frmysrfv).
   cases <- list(
     "NUL in a comment" = list(
       c(charToRaw("User-agent: *\nDisallow: /a # x"), ch_nul,
         charToRaw("y\n")),
-      "nul_byte@2"
+      c("nul_byte@2", "wildcard_group_not_obeyed@1")
     ),
     "NUL mid-value" = list(
       c(charToRaw("User-agent: *\nDisallow: /a"), ch_nul, charToRaw("b\n")),
-      c("nul_byte@2", "rule_cut_by_nul@2")
+      c("nul_byte@2", "rule_cut_by_nul@2", "wildcard_group_not_obeyed@1")
     )
   )
   for (case in names(cases)) {
@@ -179,14 +182,17 @@ test_that("a NUL between CR and LF does not renumber later lines", {
   # later line would move up by one.
   bytes <- ch_join("User-agent: *\r\nDisallow: /a\r",
                    "\nDisallow: /b\r\nDisallow: /c\r\nAllow: /d\r\n")
-  expect_identical(ch_rows(robots_validate_text(bytes)), "nul_byte@3")
+  # The `*` group's Disallow draws wildcard_group_not_obeyed (ROBO-frmysrfv).
+  expect_identical(ch_rows(robots_validate_text(bytes)),
+                   c("nul_byte@3", "wildcard_group_not_obeyed@1"))
 
   many <- c(ch_join("User-agent: *\r\nDisallow: /a\r", "\n"),
             charToRaw(paste0("Disallow: /p", seq_len(100L), "\r\n",
                              collapse = "")))
   # `/p1` also matches `/p10` and the like (ROBO-otomgbge).
   expect_identical(ch_rows(robots_validate_text(many)),
-                   c("nul_byte@3", "rule_prefix_sibling@4"))
+                   c("nul_byte@3", "wildcard_group_not_obeyed@1",
+                     "rule_prefix_sibling@4"))
 })
 
 test_that("a CR-NUL-LF body that hides a rule counts it alone", {
@@ -194,7 +200,8 @@ test_that("a CR-NUL-LF body that hides a rule counts it alone", {
                    "\nDisallow: /b\r\n", "Allow: /x\r\n")
   x <- robots_validate_text(bytes)
   expect_identical(ch_rows(x),
-                   c("nul_byte@3", "nul_byte@5", "rules_after_nul_removal@NA"))
+                   c("nul_byte@3", "nul_byte@5", "wildcard_group_not_obeyed@1",
+                     "rules_after_nul_removal@NA"))
   expect_hidden_rules(x, 1L, "CR-NUL-LF")
 })
 
@@ -203,12 +210,15 @@ test_that("a lone-CR body keeps its line numbers", {
                    "Allow: /x\r")
   x <- robots_validate_text(bytes)
   expect_identical(ch_rows(x),
-                   c("nul_byte@3", "nul_byte@5", "rules_after_nul_removal@NA"))
+                   c("nul_byte@3", "nul_byte@5", "wildcard_group_not_obeyed@1",
+                     "rules_after_nul_removal@NA"))
   expect_hidden_rules(x, 1L, "lone CR")
 })
 
 test_that("a hidden rule outside any group is not counted", {
   # Google's matcher ignores a rule before the first User-agent too.
   bytes <- ch_join("", "Disallow: /x\nUser-agent: *\nDisallow: /y\n")
-  expect_identical(ch_rows(robots_validate_text(bytes)), "nul_byte@1")
+  # The `*` group on line 2 draws wildcard_group_not_obeyed (ROBO-frmysrfv).
+  expect_identical(ch_rows(robots_validate_text(bytes)),
+                   c("nul_byte@1", "wildcard_group_not_obeyed@2"))
 })

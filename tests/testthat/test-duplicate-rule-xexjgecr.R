@@ -21,17 +21,23 @@ dr_message <- function(first_line, type = "Disallow") {
           first_line, type)
 }
 
+# The `*` group's wildcard_group_not_obeyed info (ROBO-frmysrfv).
+dr_wild_message <- paste0(
+  "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+  "they follow only a group naming `OAI-SearchBot`, and this file has none."
+)
+
 test_that("an exact duplicate Disallow is one info on the repeat", {
   x <- robots_validate_text(dr_duplicate)
   expect_identical(x$documents$validation_status, "valid")
   expect_identical(x$documents$warning_count, 0L)
   d <- x$diagnostics
-  expect_identical(d$code, "duplicate_rule")
-  expect_identical(d$severity, "info")
-  expect_identical(d$line, 3L)
-  expect_identical(d$directive, "disallow")
-  expect_identical(d$raw_text, "Disallow: /x")
-  expect_identical(d$message, dr_message(2L))
+  expect_identical(d$code, c("wildcard_group_not_obeyed", "duplicate_rule"))
+  expect_identical(d$severity, c("info", "info"))
+  expect_identical(d$line, c(1L, 3L))
+  expect_identical(d$directive, c("user-agent", "disallow"))
+  expect_identical(d$raw_text, c("User-agent: *", "Disallow: /x"))
+  expect_identical(d$message, c(dr_wild_message, dr_message(2L)))
   expect_no_match(d$message, "probably|meant|intend")
   expect_match(d$message, "^[ -~]*$")
 })
@@ -64,8 +70,9 @@ test_that("values compare in the parser's canonical form", {
   # rule_lowercase_escape_twin on the lower-case line (ROBO-nvzzjubl).
   x <- robots_validate_text(dr_lines("User-agent: *", "Disallow: /%aa",
                                      "Disallow: /%AA"))
-  expect_identical(x$diagnostics$code, "rule_lowercase_escape_twin")
-  expect_identical(x$diagnostics$line, 2L)
+  expect_identical(x$diagnostics$code,
+                   c("rule_lowercase_escape_twin", "wildcard_group_not_obeyed"))
+  expect_identical(x$diagnostics$line, c(2L, 1L))
   d <- dr_rows(dr_lines("User-agent: *", "Disallow: /%AA", "Disallow: /%AA"))
   expect_identical(d$line, 3L)
   d <- dr_rows(dr_lines(
@@ -78,8 +85,9 @@ test_that("values compare in the parser's canonical form", {
   )
   x <- robots_validate_text(latin1)
   expect_identical(x$diagnostics$code,
-                   c("invalid_utf8", "invalid_utf8", "duplicate_rule"))
-  expect_identical(x$diagnostics$line, c(2L, 3L, 3L))
+                   c("invalid_utf8", "invalid_utf8",
+                     "wildcard_group_not_obeyed", "duplicate_rule"))
+  expect_identical(x$diagnostics$line, c(2L, 3L, 1L, 3L))
 })
 
 test_that("no stripping beyond the parser's canonical form", {
@@ -255,7 +263,8 @@ test_that("empty values, never-matching patterns and stray rules are skipped", {
     "User-agent: *", "Disallow: private", "Disallow: private"
   ))
   expect_identical(x$diagnostics$code,
-                   rep("rule_missing_leading_slash", 2L))
+                   c(rep("rule_missing_leading_slash", 2L),
+                     "wildcard_group_not_obeyed"))
   x <- robots_validate_text(dr_lines("Disallow: /x", "Disallow: /x"))
   expect_identical(
     x$diagnostics$code,
@@ -288,15 +297,17 @@ test_that("a NUL leaves the duplicate check on Google's reading", {
   # names Google (ROBO-xuusttbp).
   cases <- list(
     list(dr_nul("User-agent: *\nDisallow: /x\nDisallow: /x", "y\n"),
-         c("nul_byte@3", "rule_cut_by_nul@3", "duplicate_rule@3")),
+         c("nul_byte@3", "rule_cut_by_nul@3", "wildcard_group_not_obeyed@1",
+           "duplicate_rule@3")),
     list(dr_nul("User-agent: *\nDisallow: /x", "y\nDisallow: /x\n"),
-         c("nul_byte@2", "rule_cut_by_nul@2", "duplicate_rule@3")),
+         c("nul_byte@2", "rule_cut_by_nul@2", "wildcard_group_not_obeyed@1",
+           "duplicate_rule@3")),
     # Line 5 starts with the NUL: an empty line, so no second rule.
     list(dr_nul("User-agent: bot\nDisallow: /x\n\nUser-agent: bot", "x\n",
                 "Disallow: /x\n"),
          c("nul_byte@4", "nul_byte@5", "rules_after_nul_removal@NA")),
     list(dr_nul("# a", "\nUser-agent: *\nDisallow: /x\nDisallow: /x\n"),
-         c("nul_byte@1", "duplicate_rule@4"))
+         c("nul_byte@1", "wildcard_group_not_obeyed@2", "duplicate_rule@4"))
   )
   for (case in cases) {
     d <- robots_validate_text(case[[1L]])$diagnostics

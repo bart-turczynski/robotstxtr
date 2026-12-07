@@ -57,7 +57,11 @@ cx_same <- function(token) {
 
 cx_other <- paste0("Only Google's parser shortens the value, and Google's ",
                    "crawlers do not go by it, so nothing changes for them; ",
-                   "how the named crawler's own parser reads it is unknown.")
+                   "how the named crawler's own parser reads it is unknown. ",
+                   "RFC 9309's product token holds only letters, '_' and ",
+                   "'-' (section 2.2.1), so a reader that holds to it ",
+                   "ignores this line, as the package's `rfc9309` reader ",
+                   "does.")
 
 cx_decide <- function(body, url, token, ruleset = "google") {
   robots_evaluate_text_v1(

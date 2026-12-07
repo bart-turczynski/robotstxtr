@@ -41,6 +41,16 @@ ds_misses <- list(
   "a/../b" = "rule_missing_leading_slash"
 )
 
+# A `User-agent: *` group with a Disallow draws wildcard_group_not_obeyed on
+# line 1 (ROBO-frmysrfv). It follows these values' own codes and precedes
+# every other value's.
+ds_wild <- "wildcard_group_not_obeyed"
+ds_wild_after <- c("/a/..$x", "/a/%2e/b", "/a/%2E%2E/b", "a/../b")
+ds_wild_message <- paste0(
+  "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
+  "they follow only a group naming `OAI-SearchBot`, and this file has none."
+)
+
 ds_message <- paste0(
   "Pattern holds a '.' or '..' path segment. Some URL parsers remove dot ",
   "segments before requesting (RFC 3986 section 5.2.4), so this rule may ",
@@ -49,12 +59,13 @@ ds_message <- paste0(
 
 test_that("ROBO-rnjfbhvn: a dot segment in a rule value is one warning row", {
   x <- robots_validate_text("User-agent: *\nDisallow: /a/./b\n")
-  expect_identical(x$diagnostics$code, "rule_dot_segment")
-  expect_identical(x$diagnostics$line, 2L)
-  expect_identical(x$diagnostics$severity, "warning")
-  expect_identical(x$diagnostics$directive, "disallow")
-  expect_identical(x$diagnostics$raw_text, "Disallow: /a/./b")
-  expect_identical(x$diagnostics$message, ds_message)
+  expect_identical(x$diagnostics$code, c("rule_dot_segment", ds_wild))
+  expect_identical(x$diagnostics$line, c(2L, 1L))
+  expect_identical(x$diagnostics$severity, c("warning", "info"))
+  expect_identical(x$diagnostics$directive, c("disallow", "user-agent"))
+  expect_identical(x$diagnostics$raw_text,
+                   c("Disallow: /a/./b", "User-agent: *"))
+  expect_identical(x$diagnostics$message, c(ds_message, ds_wild_message))
   expect_identical(x$documents$validation_status, "warning")
 })
 
@@ -62,6 +73,9 @@ test_that("ROBO-rnjfbhvn: a bounded dot segment is flagged", {
   for (type in c("Allow", "Disallow")) {
     for (value in ds_hits) {
       expected <- "rule_dot_segment"
+      if (type == "Disallow") {
+        expected <- c(expected, ds_wild)
+      }
       # A Disallow holding `?` also gets the crawl-not-index note
       # (ROBO-jnnnkyat).
       if (type == "Disallow" && value == "/a/..?q=x") {
@@ -79,6 +93,10 @@ test_that("ROBO-rnjfbhvn: other dots keep their codes", {
   for (type in c("Allow", "Disallow")) {
     for (value in names(ds_misses)) {
       expected <- ds_misses[[value]]
+      if (type == "Disallow") {
+        expected <- if (value %in% ds_wild_after) c(expected, ds_wild) else
+          c(ds_wild, expected)
+      }
       # A Disallow `P/` alone blocks `P/` and leaves `P` allowed
       # (ROBO-roypaoox).
       if (type == "Disallow" && value %in% c("/a..b/", "/.well-known/")) {
@@ -102,7 +120,8 @@ test_that("ROBO-rnjfbhvn: other dots keep their codes", {
 })
 
 test_that("ROBO-rnjfbhvn: several dot segments on one line are one row", {
-  expect_identical(ds_codes("Disallow", "/a/./b/../c"), "rule_dot_segment")
+  expect_identical(ds_codes("Disallow", "/a/./b/../c"),
+                   c("rule_dot_segment", ds_wild))
 })
 
 test_that("ROBO-rnjfbhvn: a NUL or a `#` cuts the value before the check", {
@@ -112,9 +131,10 @@ test_that("ROBO-rnjfbhvn: a NUL or a `#` cuts the value before the check", {
   )
   expect_identical(
     robots_validate_text(nul)$diagnostics$code,
-    c("nul_byte", "rule_cut_by_nul", "rule_slash_split")
+    c("nul_byte", "rule_cut_by_nul", ds_wild, "rule_slash_split")
   )
-  expect_identical(ds_codes("Disallow", "/a#/./b"), "rule_cut_by_comment")
+  expect_identical(ds_codes("Disallow", "/a#/./b"),
+                   c("rule_cut_by_comment", ds_wild))
 })
 
 # The parser keeps 16,663 bytes of a line, so a value cut right after `/.`
@@ -128,8 +148,8 @@ ds_cut <- function(tail_bytes) {
 }
 
 test_that("ROBO-rnjfbhvn: the line buffer bounds the check", {
-  expect_identical(ds_cut(2L), "line_too_long")
-  expect_identical(ds_cut(3L), c("line_too_long", "rule_dot_segment"))
+  expect_identical(ds_cut(2L), c("line_too_long", ds_wild))
+  expect_identical(ds_cut(3L), c("line_too_long", "rule_dot_segment", ds_wild))
 })
 
 test_that("ROBO-rnjfbhvn: a byte the parser escapes leaves the check intact", {
@@ -137,7 +157,7 @@ test_that("ROBO-rnjfbhvn: a byte the parser escapes leaves the check intact", {
             charToRaw("\n"))
   expect_identical(
     robots_validate_text(body)$diagnostics$code,
-    c("invalid_utf8", "rule_dot_segment")
+    c("invalid_utf8", "rule_dot_segment", ds_wild)
   )
 })
 

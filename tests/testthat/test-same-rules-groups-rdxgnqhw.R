@@ -46,15 +46,18 @@ sr_split <- function(k) rep("rule_slash_split", k)
 # Each fixture: a body and `today`, the codes it got before ROBO-rdxgnqhw.
 sr_fixtures <- list(
   # `europarchive.org` is cut to `europarchive` by Google's matcher.
+  # agent_family_partial and wildcard_group_not_obeyed are ROBO-frmysrfv's.
   owner = list(body = sr_owner(),
-               today = c("user_agent_cut", sr_split(8L))),
+               today = c("user_agent_cut", "agent_family_partial",
+                         sr_split(8L))),
   owner_uncut = list(body = sr_owner(c("DataForSeoBot", "Bytespider")),
-                     today = sr_split(8L)),
+                     today = c("agent_family_partial", sr_split(8L))),
   # Beside a `*` group each named group drops its rules.
   owner_star = list(
     body = paste(sr_group("*", "Disallow: /private/"),
                  sr_owner(c("DataForSeoBot", "Bytespider")), sep = "\n"),
-    today = c("wildcard_rules_not_inherited", sr_split(9L))
+    today = c("wildcard_rules_not_inherited", "wildcard_group_not_obeyed",
+              "agent_family_partial", sr_split(9L))
   ),
   distinct = list(body = sr_two("Disallow: /x", "Disallow: /y"),
                   today = character(0)),
@@ -131,7 +134,7 @@ sr_fixtures <- list(
   star_equal = list(
     body = paste(sr_group("*", "Disallow: /x"),
                  sr_group("Foo", "Disallow: /x"), sep = "\n"),
-    today = character(0)
+    today = "wildcard_group_not_obeyed" # ROBO-frmysrfv
   ),
   joined_blank = list(
     body = paste0("User-agent: Foo\n\nUser-agent: Bar\nDisallow: /x\n\n",
@@ -325,9 +328,10 @@ sr_fixtures <- list(
 # The fixtures that gain the row, with their codes now; every other one
 # keeps `today`. The row comes right after the repeated-group rows.
 sr_want <- list(
-  owner = c("user_agent_cut", sr_code, sr_split(8L)),
-  owner_uncut = c(sr_code, sr_code, sr_split(8L)),
+  owner = c("user_agent_cut", sr_code, "agent_family_partial", sr_split(8L)),
+  owner_uncut = c(sr_code, sr_code, "agent_family_partial", sr_split(8L)),
   owner_star = c(sr_code, sr_code, "wildcard_rules_not_inherited",
+                 "wildcard_group_not_obeyed", "agent_family_partial",
                  sr_split(9L)),
   order = sr_code,
   repeat_in_group = c(sr_code, "duplicate_rule"),
@@ -796,12 +800,14 @@ test_that("ROBO-rdxgnqhw: a body over 512,000 bytes is skipped", {
   }
   # 499,965 and 500,065 bytes: the row.
   expect_identical(nchar(at(4999L), type = "bytes"), 499965L)
-  expect_identical(sr_codes(at(4999L)), sr_code)
+  # agent_family_partial is ROBO-frmysrfv's.
+  with_row <- c(sr_code, "agent_family_partial")
+  expect_identical(sr_codes(at(4999L)), with_row)
   expect_identical(nchar(at(5000L), type = "bytes"), 500065L)
-  expect_identical(sr_codes(at(5000L)), sr_code)
+  expect_identical(sr_codes(at(5000L)), with_row)
   # 512,000 bytes: the row; 512,001: none.
   expect_identical(nchar(at(5119L, 34L), type = "bytes"), 512000L)
-  expect_identical(sr_codes(at(5119L, 34L)), sr_code)
+  expect_identical(sr_codes(at(5119L, 34L)), with_row)
   expect_identical(nchar(at(5119L, 35L), type = "bytes"), 512001L)
   expect_false(sr_code %in% sr_codes(at(5119L, 35L)))
   # 520,065 bytes (Googlebot's group past Google's window): none.

@@ -41,7 +41,8 @@ test_that("a named group's empty Disallow says it leaves `*`", {
   # X lifts the `*` Disallow: an explicit grant, so an info row too
   # (ROBO-pbwijkdq).
   expect_identical(av_codes(x), c("allow_all_disallow@2",
-                                  "wildcard_disallows_not_inherited@1"))
+                                  "wildcard_disallows_not_inherited@1",
+                                  "wildcard_group_not_obeyed@4"))
   expect_identical(x$documents$validation_status, "valid")
   expect_identical(av_row(x, 2L)$message, av_named)
 })
@@ -78,7 +79,8 @@ test_that("the next group starts unnamed again", {
 
 test_that("an empty Allow keeps the empty_rule_value warning", {
   x <- av_text("User-agent: *", "Allow:", "Disallow: /p")
-  expect_identical(av_codes(x), "empty_rule_value@2")
+  expect_identical(av_codes(x), c("empty_rule_value@2",
+                                  "wildcard_group_not_obeyed@1"))
   expect_identical(x$documents$validation_status, "warning")
   # The empty Allow still ends the User-agent run: X gets its own group.
   y <- av_text("User-agent: X", "Allow:", "User-agent: *", "Disallow: /p")
@@ -113,7 +115,8 @@ test_that("blank and comment-only values are empty Disallows too", {
 
 test_that("next to a non-empty Disallow, no other report changes", {
   x <- av_text("User-agent: *", "Disallow:", "Disallow: /p")
-  expect_identical(av_codes(x), "allow_all_disallow@2")
+  expect_identical(av_codes(x), c("allow_all_disallow@2",
+                                  "wildcard_group_not_obeyed@1"))
   x <- av_text("User-agent: *", "Disallow:", "Disallow:")
   expect_identical(av_codes(x),
                    c("allow_all_disallow@2", "allow_all_disallow@3"))
@@ -138,7 +141,8 @@ test_that("a Mediapartners-Google allow-all group draws no warning", {
   # and Blogger's default: AdSense's crawler gets full access.
   x <- av_text("User-agent: *", "Disallow: /sendarticle", "",
                "User-agent: Mediapartners-Google", "Disallow:")
-  expect_identical(av_codes(x), "allow_all_disallow@5")
+  expect_identical(av_codes(x), c("allow_all_disallow@5",
+                                  "wildcard_group_not_obeyed@1"))
   expect_identical(x$documents$validation_status, "valid")
   expect_identical(av_row(x, 5L)$message, av_named)
 })
@@ -146,7 +150,8 @@ test_that("a Mediapartners-Google allow-all group draws no warning", {
 test_that("an empty Disallow outside any group keeps the warning", {
   x <- av_text("Disallow:", "User-agent: *", "Disallow: /p")
   expect_identical(
-    av_codes(x), c("rule_without_user_agent@1", "empty_rule_value@1")
+    av_codes(x), c("rule_without_user_agent@1", "empty_rule_value@1",
+                   "wildcard_group_not_obeyed@2")
   )
   # After a rule, an empty User-agent opens no group either.
   y <- av_text("User-agent: *", "Disallow: /p", "User-agent:", "Disallow:")
