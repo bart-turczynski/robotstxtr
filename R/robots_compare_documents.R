@@ -77,8 +77,8 @@
 #'   within its comparison set and scope, under each reader against itself;
 #'   a missing or tied `order` there aborts.
 #' @param derive_probes A single `TRUE` or `FALSE`: derive probes from every
-#'   rule value on either side of any pair (see Value). `TRUE` needs
-#'   `"rules"` in `levels`.
+#'   rule value in the Google views on either side of any pair (see Value).
+#'   `TRUE` needs `"rules"` in `levels`.
 #' @param max_probes A single whole number from 0 to `.Machine$integer.max`:
 #'   the cap on derived probes, applied to each connected component of
 #'   pairs.
@@ -192,8 +192,8 @@
 #'     `file` row reads `unknown`), `reader_view`, `status`, `group_id`,
 #'     `group_agents`, `group_key`, `type`, `value_raw` (the bytes as
 #'     written), `value_matched` (the reader's canonical value), `line`,
-#'     and two report-local keys: `rule_key`, equal for the same (reader
-#'     view, `type`, `value_raw`), and `rule_id`, equal for the same
+#'     and two report-local keys: `rule_key`, equal for the same (`type`,
+#'     `value_raw`) in any reader view, and `rule_id`, equal for the same
 #'     (`rule_key`, `group_key`).
 #'   * `group_changes`: `pair_id`, `from_document_id`, `to_document_id`,
 #'     `from_reader`, `to_reader`, `change` (`added`, `removed` or
@@ -2641,6 +2641,7 @@ cd_views <- function(intake, labels, keys, evidence, readers, outcomes,
   view <- list()
   google <- intersect(readers, cd_google_readers)
   for (i in which(has & !duplicated(vk))) {
+    # No reader with a view of its own: read no body.
     if (length(google) == 0L && !"bing" %in% readers) {
       break
     }
@@ -2756,14 +2757,15 @@ cd_empty_view <- function() {
 }
 
 # Report-local keys on every view's rules (spec section 5): `rule_key`
-# equal for the same (reader view, type, `value_raw`) in any body and any
-# group, `rule_id` equal for the same (`rule_key`, `group_key`; a Bing rule
-# before the first group has `group_key` NA, its own key). `sets` holds the
-# views of each reader view by view key (`google`, then `bing`); the reader
-# view is part of the key, so a Google and a Bing rule never share one.
-# Numbered by first appearance, reader view by reader view, view by view
-# in document order, then by line, so Google's numbers do not depend on
-# whether bing is read.
+# equal for the same (type, `value_raw`) in any body, any group and any
+# reader view, `rule_id` equal for the same (`rule_key`, `group_key`; a Bing
+# rule before the first group has `group_key` NA, its own key). `sets`
+# holds the views of each reader view by view key (`google`, then `bing`).
+# The reader view is not part of either key, so a pair across readers
+# matches a rule on what each view computes, and a regrouping reads as
+# `moved` (spec section 5, `rule_changes`). Numbered by first appearance,
+# reader view by reader view, view by view in document order, then by
+# line, so Google's numbers do not depend on whether bing is read.
 cd_rule_keys <- function(sets) {
   rk <- character()
   ri <- character()
@@ -2773,8 +2775,8 @@ cd_rule_keys <- function(sets) {
         next
       }
       r <- sets[[s]][[k]]$rules
-      text <- paste(rep(s, length(r$type)), r$type,
-                    vapply(r$value_raw, cd_hex, character(1L)), sep = "\r")
+      text <- paste(r$type, vapply(r$value_raw, cd_hex, character(1L)),
+                    sep = "\r")
       rk <- union(rk, text)
       r$rule_key <- sprintf("rule_%d", match(text, rk))
       id <- paste(r$rule_key, r$group_key, sep = "\r")
@@ -2844,7 +2846,8 @@ cd_join_inventory <- function(views, key, label, state, matched_line,
 # cd_bing_view() keeps them), merged in line order; membership is taken
 # from the core, never re-derived from `group_key`. Empty for a cell with
 # no `group_token` (a status cell, a declined one, or a selection with no
-# group), and where the body has no inventory.
+# group). A body with no inventory has no `group_token` either: its cells
+# read not_evaluated.
 cd_join_bing <- function(views, label, state, token, group_token) {
   n <- length(token)
   lines <- rep(list(integer()), n)
@@ -2852,9 +2855,6 @@ cd_join_bing <- function(views, label, state, token, group_token) {
   use <- !is.na(state) & !is.na(group_token)
   for (u in unique(vk[use])) {
     view <- views$bing[[u]]
-    if (is.null(view)) {
-      next
-    }
     idx <- which(use & vk == u)
     for (t in unique(token[idx])) {
       hit <- view$groups$line %in% view$selected[[t]]
@@ -2869,12 +2869,12 @@ cd_join_bing <- function(views, label, state, token, group_token) {
 # --- Derived probes (spec section 6) ------------------------------------------
 
 # Per connected component of the pair plan (cd_components()), the probes
-# derived from the `value_raw` of every rule in every available reader view
-# of its documents on either side of a pair (cd_probe_forms()), reported
-# and compared for that component's documents only (cd_walk_cells()
-# evaluates the other versions a change row's decision walk reads, for
-# that walk alone). Probes equal to a caller
-# probe are dropped, the rest of each component made unique, sorted
+# derived from the `value_raw` of every rule in every Google view (not
+# Bing's) of its documents on either side of a pair (cd_probe_forms()),
+# reported and compared for that component's documents only
+# (cd_walk_cells() evaluates the other versions a change row's decision
+# walk reads, for that walk alone). Probes equal to a caller probe are
+# dropped, the rest of each component made unique, sorted
 # bytewise and cut at `max_probes` (decision (a) of 2026-12-05: one cap
 # per component, so the total grows up to components x `max_probes`);
 # caller probes never count against the cap. Rows run component by

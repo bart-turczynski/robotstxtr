@@ -59,8 +59,8 @@ within its comparison set and scope, under each reader against itself;
 a missing or tied \code{order} there aborts.}
 
 \item{derive_probes}{A single \code{TRUE} or \code{FALSE}: derive probes from every
-rule value on either side of any pair (see Value). \code{TRUE} needs
-\code{"rules"} in \code{levels}.}
+rule value in the Google views on either side of any pair (see Value).
+\code{TRUE} needs \code{"rules"} in \code{levels}.}
 
 \item{max_probes}{A single whole number from 0 to \code{.Machine$integer.max}:
 the cap on derived probes, applied to each connected component of
@@ -183,8 +183,8 @@ rule): \code{body_label}, \code{capture_state} (the document's own, so a
 \code{file} row reads \code{unknown}), \code{reader_view}, \code{status}, \code{group_id},
 \code{group_agents}, \code{group_key}, \code{type}, \code{value_raw} (the bytes as
 written), \code{value_matched} (the reader's canonical value), \code{line},
-and two report-local keys: \code{rule_key}, equal for the same (reader
-view, \code{type}, \code{value_raw}), and \code{rule_id}, equal for the same
+and two report-local keys: \code{rule_key}, equal for the same (\code{type},
+\code{value_raw}) in any reader view, and \code{rule_id}, equal for the same
 (\code{rule_key}, \code{group_key}).
 \item \code{group_changes}: \code{pair_id}, \code{from_document_id}, \code{to_document_id},
 \code{from_reader}, \code{to_reader}, \code{change} (\code{added}, \code{removed} or

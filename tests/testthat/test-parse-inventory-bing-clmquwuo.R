@@ -296,12 +296,43 @@ test_that("a Bing-only regrouping is a Bing rule change, not a Google one", {
   expect_setequal(gc$group_key, c("a,b", "a", "b"))
   expect_identical(nrow(x$group_changes[x$group_changes$to_reader ==
                                           "google", ]), 0L)
-  # Bing's rows in `rules` are its own view, with rule keys apart from
-  # Google's.
+  # Bing's rows in `rules` are its own view, grouped its own way, but a rule
+  # of one type and value has one `rule_key` in every reader view, so a
+  # pair across readers matches it.
   rules <- x$rules[x$rules$reader_view == "bing", ]
   expect_identical(rules$group_key, c("a,b", "b"))
-  expect_false(any(rules$rule_key %in%
-                     x$rules$rule_key[x$rules$reader_view == "google"]))
+  google <- x$rules[x$rules$reader_view == "google", ]
+  expect_identical(rules$rule_key, google$rule_key)
+  expect_identical(rules$rule_id[[1L]], google$rule_id[[1L]])
+  expect_false(rules$rule_id[[2L]] == google$rule_id[[2L]])
+})
+
+bi_cross <- function(body) {
+  robots_compare_documents(
+    data.frame(document_id = c("d1", "d2"), text = c(body, body),
+               order = 1:2),
+    tokens = "bingbot", readers = c("google", "bing"), levels = "rules",
+    pairs = data.frame(from_document_id = "d1", to_document_id = "d2",
+                       from_reader = "google", to_reader = "bing"),
+    derive_probes = FALSE, max_requests = 0
+  )
+}
+
+test_that("google against bing on one document is no rule change", {
+  x <- bi_cross("User-agent: a\nUser-agent: b\nDisallow: /x\nAllow: /y\n")
+  expect_identical(x$pair_readers$n_rule_changes, 0L)
+  expect_identical(nrow(x$rule_changes), 0L)
+})
+
+test_that("google against bing on a Bing regrouping is one moved rule", {
+  x <- bi_cross("User-agent: a\nCrawl-delay: 1\nUser-agent: b\nDisallow: /x\n")
+  expect_identical(x$pair_readers$n_rule_changes, 1L)
+  rc <- x$rule_changes
+  expect_identical(rc$change, "moved")
+  expect_identical(rc$from_reader, "google")
+  expect_identical(rc$to_reader, "bing")
+  expect_identical(rc$from_group_key, "a,b")
+  expect_identical(rc$to_group_key, "b")
 })
 
 test_that("a Google-only rule change is no Bing rule change", {

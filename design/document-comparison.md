@@ -488,8 +488,10 @@ sibling core's own normalization for bing and yandex, ROBO-itlyjgav),
 Google's view before `MaybeEscapePattern`, without the blanks the parser
 strips around the value), `value_matched` (the reader's canonical
 value), `line`, and two report-local keys: `rule_key`, equal for the same
-(reader view, type, `value_raw`) in any body and any group, and `rule_id`,
-equal for the same (`rule_key`, `group_key`). A reader with no inventory
+(type, `value_raw`) in any body, any group and any reader view, and
+`rule_id`, equal for the same (`rule_key`, `group_key`), so a pair across
+readers matches rules as `rule_changes` says (amended 2026-12-07,
+ROBO-clmquwuo: the reader view is not part of either key). A reader with no inventory
 (yandex, `not_available: ROBO-yvcpayax`; rfc9309,
 `not_available: reserved`) gets one placeholder row per view whose
 `status` is that string and whose other columns are `NA`.
