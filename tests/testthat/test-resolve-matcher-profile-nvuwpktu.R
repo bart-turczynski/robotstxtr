@@ -78,10 +78,16 @@ test_that("RP4 a robot no profile records gets the generic mode, with a hint", {
     expect_true(is.na(res[[col]]), info = col)
   }
   # The note names the recorded set and the actual confusion, which is the
-  # namespace, not a typo.
+  # namespace, not a typo. The token resolves, so the note says to what: no
+  # recorded profile, the generic mode; and on yandex, the N3 caveat.
   expect_match(res$note, "YandexAdditionalBot", fixed = TRUE)
   expect_match(res$note, "crawler identity", fixed = TRUE)
+  expect_match(res$note, "not a recorded profile", fixed = TRUE)
+  expect_match(res$note, "the generic mode decides it", fixed = TRUE)
+  expect_false(grepl("not a matcher-profile selector", res$note,
+                     fixed = TRUE))
   expect_match(res$note, "User-agent", fixed = TRUE)
+  expect_match(res$note, reader_group_note_v1("N3"), fixed = TRUE)
 })
 
 test_that("RP5 an unrelated unrecorded selector gets no crawler hint", {
@@ -101,6 +107,10 @@ test_that("RP6 every backend's hint names that backend's own set", {
   expect_false(grepl("bingbot", y, fixed = TRUE))
   expect_match(b, "adidxbot", fixed = TRUE)
   expect_false(grepl("YandexAdditionalBot", b, fixed = TRUE))
+  # The yandex family caveat (N3) is yandex's alone.
+  expect_match(y, reader_group_note_v1("N3"), fixed = TRUE)
+  expect_false(grepl("Yandex documents", b, fixed = TRUE))
+  expect_match(b, "not a recorded profile", fixed = TRUE)
   # Another engine's token is any other token on these backends.
   expect_true(is.na(rp_resolve("yandex", "msnbot")$note))
   expect_true(is.na(rp_resolve("bing", "Yandex")$note))

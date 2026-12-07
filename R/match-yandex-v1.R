@@ -41,13 +41,12 @@ yandex_map_native_v1 <- function(native, url_decision) {
   error_stage[unsupported | invalid_target] <- "input"
   error_class[unsupported] <- "robots_unsupported_product_token"
   error_class[invalid_target] <- "robots_invalid_request_target"
-  error_message[unsupported] <- sprintf(
-    paste0(
-      "Robots product token is not supported by the Yandex matcher backend. ",
-      "Accepted selectors: %s. Resolve the token before evaluating with ",
-      "robots_resolve_matcher_profile_v1()."
-    ),
-    accepted_selectors_phrase_v1("yandex")
+  # Since ROBO-bqfdoimn the core decides every token in RFC 9309's
+  # identifier grammar, so only a token outside it, or NA, reaches this
+  # status; robots_resolve_matcher_profile_v1() aborts on such a token.
+  error_message[unsupported] <- paste0(
+    "Robots product token is outside RFC 9309's identifier grammar (ASCII ",
+    "letters, `_` or `-`), so the Yandex matcher does not evaluate it."
   )
   error_message[invalid_target] <-
     "A request target could not be derived from the URL."
@@ -109,7 +108,7 @@ yandex_extract_request_target <- function(url) {
 #' @noRd
 match_yandex_v1 <- function(bodies, urls, product_tokens) {
   run_batch_matcher_v1(
-    bodies, urls, product_tokens,
+    bodies, urls, matcher_token_na_as_refused_v1(product_tokens),
     bodies_class = "robotstxtr_invalid_yandex_bodies",
     extract_target = yandex_extract_request_target,
     native_eval = yandex_evaluate_checked_batch,

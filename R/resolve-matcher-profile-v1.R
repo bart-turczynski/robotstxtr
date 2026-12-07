@@ -25,14 +25,6 @@ robots_unresolvable_profile_class <- function() {
   "robotstxtr_unresolvable_matcher_profile"
 }
 
-# The accepted selectors for a bounded backend, rendered for an error message.
-# Single-sourced from the published table so a message can never name a set the
-# contract does not publish.
-accepted_selectors_phrase_v1 <- function(backend) {
-  entry <- engine_backend_capability_v1()[[backend]]
-  toString(sprintf("\"%s\"", entry$supported_profiles$accepted_token))
-}
-
 # Recycle a length-1 vector to `n`, or pass a length-n vector through.
 resolve_profile_recycle <- function(x, n, arg) {
   if (length(x) == 1L) {
@@ -112,8 +104,10 @@ resolve_profile_looks_like_crawler <- function(token, accepted) {
 #'   `group_label` and `profile_revision` `NA`, with `group_selection`
 #'   `"exact_else_wildcard"` and `group_selection_provenance`
 #'   `"project_behavior"`; its `note` says when the token looks like a crawler
-#'   identity built on a recorded selector (`"bingbotx"`, `"YandexImages"`),
-#'   else it is `NA`.
+#'   identity built on a recorded selector (`"bingbotx"`, `"YandexImages"`)
+#'   that no recorded profile covers, else it is `NA`. On `"yandex"` that note
+#'   adds that the generic mode skips the `Yandex` group Yandex documents
+#'   between a robot's own group and `*`.
 #'
 #'   For a backend whose `token_policy` is not `"recorded_profiles"`
 #'   (`"google"`, `"rfc9309"`) there is no set to resolve against, so every
@@ -260,16 +254,22 @@ resolve_one_matcher_profile_v1 <- function(backend, token, entry) {
 
   # An unrecorded in-grammar token gets the core's generic token mode
   # (ROBO-bqfdoimn): project behavior, not the vendor's. A token that
-  # extends a recorded one keeps the crawler-identity hint, as its note.
+  # extends a recorded one keeps a crawler-identity hint, as its note: it
+  # resolves, but to no recorded profile. On yandex such a token is a Yandex
+  # family robot, so the note carries the facades' N3 caveat too.
   accepted <- profiles$accepted_token
   note <- NA_character_
   if (resolve_profile_looks_like_crawler(token, accepted)) {
     note <- paste0(
-      "\"", token, "\" is a crawler identity, not a matcher-profile ",
-      "selector: a robots.txt `User-agent:` group label is a different ",
-      "namespace from an HTTP `User-Agent` header value. Recorded ",
+      "\"", token, "\" looks like a crawler identity but is not a recorded ",
+      "profile: the generic mode decides it, `exact_else_wildcard` as ",
+      "`project_behavior`. A robots.txt `User-agent:` group label is a ",
+      "different namespace from an HTTP `User-Agent` header value. Recorded ",
       "selectors: ", toString(sprintf("\"%s\"", accepted)), "."
     )
+    if (identical(backend, "yandex")) {
+      note <- paste0(note, " ", reader_group_note_v1("N3"), ".")
+    }
   }
   row(mode = "exact_else_wildcard", provenance = "project_behavior",
       note = note)

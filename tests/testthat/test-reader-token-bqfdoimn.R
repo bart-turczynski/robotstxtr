@@ -1920,11 +1920,17 @@ test_that("the resolver gives every in-grammar bing or yandex token a row", {
     expect_true(is.na(res$group_label), info = info)
     expect_true(is.na(res$profile_revision), info = info)
   }
-  # The crawler-identity hint is the note where it applies, else NA.
-  expect_match(
-    robots_resolve_matcher_profile_v1("yandex", "YandexImages")$note,
-    "\"YandexImages\" is a crawler identity", fixed = TRUE
-  )
+  # The crawler-identity hint is the note where it applies, else NA. It
+  # says the token resolves to no recorded profile, and on yandex carries
+  # the facades' N3 caveat.
+  yi <- robots_resolve_matcher_profile_v1("yandex", "YandexImages")$note
+  expect_match(yi, "\"YandexImages\" looks like a crawler identity but is ",
+               fixed = TRUE)
+  expect_match(yi, "not a recorded profile", fixed = TRUE)
+  expect_match(yi, reader_group_note_v1("N3"), fixed = TRUE)
+  bx <- robots_resolve_matcher_profile_v1("bing", "bingbotx")$note
+  expect_match(bx, "not a recorded profile", fixed = TRUE)
+  expect_false(grepl(reader_group_note_v1("N3"), bx, fixed = TRUE))
   rb <- robots_resolve_matcher_profile_v1("bing", "RandomBot")
   expect_true(is.na(rb$note))
   # A token outside the grammar never gets the generic mode (3.5): its
@@ -1963,4 +1969,30 @@ test_that("the resolver gives every in-grammar bing or yandex token a row", {
   expect_identical(bingbot$profile_id, "bingbot")
   expect_identical(bingbot$group_selection_provenance, "tester_observed")
   expect_true(is.na(bingbot$note))
+})
+
+test_that("an NA token is not evaluated by the bing or yandex adapter", {
+  # The binding would read NA as the string "NA", an in-grammar token the
+  # generic mode decides; the adapters map it to the not-evaluated status.
+  body <- list(charToRaw("User-agent: *\nDisallow: /\n"))
+  url <- "https://example.com/"
+  b <- match_bing_v1(body, url, NA_character_)
+  expect_identical(b$native_evaluation_status, "unsupported_profile")
+  expect_identical(b$matcher_status, "unsupported_profile")
+  expect_identical(b$error_class, "robots_unsupported_profile")
+  expect_true(is.na(b$url_decision))
+  expect_true(is.na(b$group_token))
+  y <- match_yandex_v1(body, url, NA_character_)
+  expect_identical(y$native_evaluation_status, "unsupported_crawler")
+  expect_identical(y$matcher_status, "not_evaluated")
+  expect_identical(y$error_class, "robots_unsupported_product_token")
+  expect_true(is.na(y$url_decision))
+  expect_true(is.na(y$group_token))
+  # The out-of-grammar message no longer lists selectors to resolve against.
+  expect_false(grepl("Accepted selectors", b$error_message, fixed = TRUE))
+  expect_false(grepl("Accepted selectors", y$error_message, fixed = TRUE))
+  # The token spelled "NA" is in the grammar and is decided.
+  expect_identical(match_bing_v1(body, url, "NA")$url_decision, "disallow")
+  expect_identical(match_yandex_v1(body, url, "NA")$url_decision,
+                   "disallow")
 })

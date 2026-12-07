@@ -30,8 +30,10 @@ unrecorded in-grammar token leaves \code{profile_id}, \code{accepted_token},
 \code{group_label} and \code{profile_revision} \code{NA}, with \code{group_selection}
 \code{"exact_else_wildcard"} and \code{group_selection_provenance}
 \code{"project_behavior"}; its \code{note} says when the token looks like a crawler
-identity built on a recorded selector (\code{"bingbotx"}, \code{"YandexImages"}),
-else it is \code{NA}.
+identity built on a recorded selector (\code{"bingbotx"}, \code{"YandexImages"})
+that no recorded profile covers, else it is \code{NA}. On \code{"yandex"} that note
+adds that the generic mode skips the \code{Yandex} group Yandex documents
+between a robot's own group and \code{*}.
 
 For a backend whose \code{token_policy} is not \code{"recorded_profiles"}
 (\code{"google"}, \code{"rfc9309"}) there is no set to resolve against, so every
