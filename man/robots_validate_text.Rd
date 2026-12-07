@@ -580,6 +580,9 @@ that applies to Claude-User: a group naming it when any group does,
 else \code{User-agent: *}. Claude-User checks a URL's query with each
 \code{/} written as \code{\%2F} (observed 2026-11-26), so the rule
 does not stop it; ChatGPT-User keeps \code{/} (observed, one case).
+When another of those Disallows already matches every URL the rule is
+written for (\code{Disallow: /a} beside \code{/a?b=/c}), the message
+names its line.
 A \code{/} only before the \code{?}, a \code{*} that could span the
 URL's \code{?} (\code{/a*/c}), a value not led by \code{/} or
 \code{*}, an empty Disallow, an Allow and a Disallow an identical
