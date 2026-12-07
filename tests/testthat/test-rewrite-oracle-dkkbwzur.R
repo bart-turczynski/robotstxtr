@@ -105,42 +105,38 @@ test_that("ROBO-dkkbwzur: deleting a repeated name keeps every decision", {
   expect_identical(nrow(ro_rows(cut, dup_code)), 0L)
 })
 
-# Known gap (design/engine-disagreements.md class 2): the package's bing and
-# yandex backends keep a byte-order mark as part of line 1, so they read no
-# User-agent line there, and the repeat on line 2 is the only name they
-# read. Deleting it changes their decisions; Google skips the mark and keeps
-# its own. The tester records (ROBO-bpywsjwv, design/tracker-snapshot.md)
-# split: by B1, Bing's tester lets a leading mark spoil line 1, as the bing
-# backend does, so on B1's reading "the line can be deleted" is wrong for
-# Bing on a body like this one (follow-up ROBO-dmoucgpb); by Y1, Yandex's
-# analyzer skips the mark, which the yandex backend does not yet
-# (ROBO-kuxdvvpi). The note is not changed here.
+# Known gap on bing only (design/engine-disagreements.md class 2): the
+# package's bing backend keeps a byte-order mark as part of line 1, so it
+# reads no User-agent line there, and the repeat on line 2 is the only name
+# it reads. Deleting it changes its decisions; Google skips the mark and
+# keeps its own, and so does the yandex backend since robotstxtyandex 0.3.0
+# (Y1, ROBO-kuxdvvpi). By B1 (ROBO-bpywsjwv, design/tracker-snapshot.md),
+# Bing's tester lets a leading mark spoil line 1, as the bing backend does,
+# so on B1's reading "the line can be deleted" is wrong for Bing on a body
+# like this one (follow-up ROBO-dmoucgpb). The note is not changed here.
 dup_bom <- paste0("\xef\xbb\xbf", ro_lines("User-agent: Acme-Bot",
                                            "User-agent: acme-bot",
                                            "Disallow: /a"))
 
-test_that("ROBO-dkkbwzur: known gap, a repeat behind a byte-order mark", {
+test_that("ROBO-dkkbwzur: known gap on bing, a repeat behind a BOM", {
   found <- dup_oracle(dup_bom)
   expect_length(found, 1L)
   bad <- found[[1L]]
   expect_gt(nrow(bad), 0L)
-  expect_setequal(unique(bad$engine), c("bing", "yandex"))
+  expect_setequal(unique(bad$engine), "bing")
 })
 
-# Known gap: a repeat that ends at a lone CR. Google ends line 2 there, so
-# the Disallow is line 3 and deleting line 2 keeps its decisions. The
-# package's bing and yandex backends end a line at LF only, so to them the
-# Disallow sits inside the repeated User-agent line, and deleting that line
-# hands the crawler the rule. B4 and Y6 (ROBO-bpywsjwv) record both testers
-# ending a line at a lone CR; the backends' fix is ROBO-gwmdrbrv.
+# A repeat that ends at a lone CR. Google ends line 2 there, so the Disallow
+# is line 3 and deleting line 2 keeps its decisions. Since robotstxtbing
+# 0.2.0 and robotstxtyandex 0.3.0 the bing and yandex backends end a line at
+# a lone CR too, as B4 and Y6 (ROBO-bpywsjwv) record both testers doing
+# (ROBO-gwmdrbrv), so the deletion keeps every decision there as well.
 dup_cr_mid <- "User-agent: Acme-Bot\nUser-agent: acme-bot\rDisallow: /a\n"
 
-test_that("ROBO-dkkbwzur: known gap, a repeat ended by a lone CR", {
+test_that("ROBO-dkkbwzur: a repeat ended by a lone CR deletes cleanly", {
   found <- dup_oracle(dup_cr_mid)
   expect_length(found, 1L)
-  bad <- found[[1L]]
-  expect_gt(nrow(bad), 0L)
-  expect_setequal(unique(bad$engine), c("bing", "yandex"))
+  expect_identical(nrow(found[[1L]]), 0L)
 })
 
 # The oracle's own control: the bing leg reads Foo under bingbot, so a body
@@ -322,35 +318,35 @@ test_that("ROBO-dkkbwzur: one group per repeated crawler keeps decisions", {
   expect_identical(nrow(ro_rows(cut, rep_code)), 0L)
 })
 
-# Known gap, the same class 2 as dup_bom: the bing and yandex backends read
-# no group behind line 1's byte-order mark, so moving that group's rules
-# into the later group gives the crawler rules those backends never read
-# for it. The merged group at line 1 stays behind the mark: no change. By
-# B1 (ROBO-bpywsjwv, design/tracker-snapshot.md), Bing's tester also lets a
-# leading mark spoil line 1, so on B1's reading the last placement is wrong
-# for Bing on a body like this one (follow-up ROBO-dmoucgpb); by Y1,
-# Yandex's analyzer skips the mark, which the yandex backend does not yet
-# (ROBO-kuxdvvpi).
+# Known gap on bing only, the same class 2 as dup_bom: the bing backend
+# reads no group behind line 1's byte-order mark, so moving that group's
+# rules into the later group gives the crawler rules it never read for it.
+# The merged group at line 1 stays behind the mark: no change. The yandex
+# backend skips the mark since robotstxtyandex 0.3.0 (Y1, ROBO-kuxdvvpi),
+# as Google does. By B1 (ROBO-bpywsjwv, design/tracker-snapshot.md), Bing's
+# tester also lets a leading mark spoil line 1, so on B1's reading the last
+# placement is wrong for Bing on a body like this one (follow-up
+# ROBO-dmoucgpb).
 rep_bom <- paste0("\xef\xbb\xbf", ro_lines("User-agent: Foo", "Disallow: /x",
                                            "", "User-agent: Foo",
                                            "Allow: /x/y"))
 
-test_that("ROBO-dkkbwzur: known gap, a first group behind a byte-order mark", {
+test_that("ROBO-dkkbwzur: known gap on bing, a first group behind a BOM", {
   found <- rep_oracle(rep_bom)
   expect_identical(nrow(found$first[[1L]]), 0L)
   bad <- found$last[[1L]]
   expect_gt(nrow(bad), 0L)
-  expect_setequal(unique(bad$engine), c("bing", "yandex"))
+  expect_setequal(unique(bad$engine), "bing")
 })
 
 # ---------------------------------------------------------------------------
 # 3. rule_lowercase_escape: "write it as '%XX'". Google upper-cases a
 # pattern's escape (MaybeEscapePattern, src/robots.cc), and so does the
 # package's bing backend: identity on both. The package's yandex backend
-# compares a pattern's escape as written, so there the rewrite may change
-# the decisions of URLs that hold the escape, in either case, and no other.
-# That is the yandex backend's reading, not a recorded Yandex answer, and
-# the note says nothing about Yandex.
+# compares a pattern's escape as written against a target whose escapes it
+# upper-cases (Y7, robotstxtyandex 0.3.0, ROBO-polznjqh), so there the
+# rewrite may change the decisions of URLs that hold the escape, in either
+# case, and no other. The note says nothing about Yandex.
 
 lc_code <- "rule_lowercase_escape"
 

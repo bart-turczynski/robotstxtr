@@ -36,22 +36,22 @@ test_that("the committed corpus verifies clean and offline", {
   skip_if_no_sha256()
   res <- verify_yandex_corpus(corpus_dir())
   expect_true(res$ok)
-  expect_equal(res$n_records, 140L)
-  expect_equal(res$n_bodies, 26L)
+  expect_equal(res$n_records, 442L)
+  expect_equal(res$n_bodies, 90L)
   expect_length(res$errors, 0L)
 })
 
 test_that("corpus content matches the recorded invariants", {
   records <- read_yandex_corpus(corpus_dir())
-  expect_length(records, 140L)
+  expect_length(records, 442L)
 
   crawlers <- vapply(records, function(r) r$crawler, character(1))
   expect_setequal(unique(crawlers), c("Yandex", "YandexAdditionalBot"))
-  expect_equal(sum(crawlers == "Yandex"), 119L)
-  expect_equal(sum(crawlers == "YandexAdditionalBot"), 21L)
+  expect_equal(sum(crawlers == "Yandex"), 391L)
+  expect_equal(sum(crawlers == "YandexAdditionalBot"), 51L)
 
   body_ids <- vapply(records, function(r) r$body_id, character(1))
-  expect_length(unique(body_ids), 26L)
+  expect_length(unique(body_ids), 90L)
 
   case_ids <- vapply(records, function(r) r$case_id, character(1))
   expect_false(anyDuplicated(case_ids) > 0L)
@@ -115,11 +115,11 @@ test_that("dropping a case fails verification", {
     file.path(dir, "cases.json")
   )
   expect_corpus_rejects(
-    verify_yandex_corpus(dir), "Expected exactly 140 records, found 139."
+    verify_yandex_corpus(dir), "Expected exactly 442 records, found 441."
   )
 })
 
-test_that("adding a 141st case fails verification", {
+test_that("adding a 443rd case fails verification", {
   skip_if_no_sha256()
   dir <- copy_corpus()
   on.exit(unlink(dir, recursive = TRUE))
@@ -131,7 +131,7 @@ test_that("adding a 141st case fails verification", {
     file.path(dir, "cases.json")
   )
   expect_corpus_rejects(
-    verify_yandex_corpus(dir), "Expected exactly 140 records, found 141."
+    verify_yandex_corpus(dir), "Expected exactly 442 records, found 443."
   )
 })
 
@@ -385,5 +385,5 @@ test_that("Yandex is available and the schema revision is the activation one", {
   registry <- engine_matcher_registry_v1()
   expect_identical(registry$yandex$availability, "available")
   expect_type(registry$yandex$callable, "closure")
-  expect_identical(engine_schema_revision_v1(), "2026-12-04.1")
+  expect_identical(engine_schema_revision_v1(), "2026-12-06.1")
 })

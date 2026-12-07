@@ -476,7 +476,7 @@ strips around the value), `value_matched` (the reader's canonical
 value), `line`, and two report-local keys: `rule_key`, equal for the same
 (reader view, type, `value_raw`) in any body and any group, and `rule_id`,
 equal for the same (`rule_key`, `group_key`). A reader with no inventory
-(bing and yandex, `not_available: ROBO-jtsmzesl`; rfc9309,
+(bing and yandex, `not_available: ROBO-clmquwuo`; rfc9309,
 `not_available: reserved`) gets one placeholder row per view whose
 `status` is that string and whose other columns are `NA`.
 
@@ -633,8 +633,8 @@ none):
 | Reader | bytes | decisions | selected group | rules and groups | other lines | diagnostics |
 |---|---|---|---|---|---|---|
 | google, chatgpt, claude | yes | yes, any token; raw matched value: the comparator joins `matched_line` to the inventory's `value_raw` (section 5) | `available`: the evaluator's group category (own, parent, `*`), its lines joined from the inventory's group `lines` | Google's parser view (`parse_inventory_v1()`, R/parse-inventory-v1.R, over `validation_groups()`), cut at Google's window, empty for claude over its refusal limit, with raw bytes beside the canonical value: ROBO-itlyjgav, done | Google view: ROBO-itlyjgav, done | the parser's line facts in the inventory; comparison reserved |
-| bing | yes | `bingbot`, `adidxbot` only until ROBO-jtsmzesl and U4 (ROBO-bqfdoimn) | not reported today (R/engine-contract-v1.R:3247) | inventory reads `not_available: ROBO-jtsmzesl` until BING-wkcgovqr is vendored and bound (ROBO-itlyjgav, held part) | same | reserved |
-| yandex | yes | `Yandex`, `YandexAdditionalBot` only until ROBO-jtsmzesl and U4 | not reported today | inventory reads `not_available: ROBO-jtsmzesl` until YDX-erlregdy is vendored and bound (ROBO-itlyjgav, held part) | same | reserved |
+| bing | yes | `bingbot`, `adidxbot` only until U4 (ROBO-bqfdoimn) | not reported today (R/engine-contract-v1.R:3247) | inventory reads `not_available: ROBO-clmquwuo`: BING-wkcgovqr is vendored but not yet bound (ROBO-clmquwuo) | same | reserved |
+| yandex | yes | `YandexBot`, `Yandex`, `YandexAdditionalBot` only until U4 | not reported today | inventory reads `not_available: ROBO-clmquwuo`: YDX-erlregdy is not vendored yet (YDX-erlregdy, then ROBO-clmquwuo) | same | reserved |
 | rfc9309 | yes | the rfc9309 matcher (ROBO-tcgppljp, done): `available` where it is registered, else `not_available: reserved` | `not_available: reserved` | `not_available: reserved` | `not_available: reserved` | reserved |
 
 Every rfc9309 column but `decisions` reads `not_available: reserved`, in

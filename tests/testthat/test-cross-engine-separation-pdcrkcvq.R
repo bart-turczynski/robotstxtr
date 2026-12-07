@@ -14,7 +14,7 @@
 # that such a change breaks them. It deliberately does NOT re-assert coverage
 # owned by sibling suites (Google revision pin, legacy identity, empty-directive
 # Google behavior, engine-aware policy fixtures, the google-only counter, the
-# registry drift invariants, the full 140-case corpus conformance).
+# registry drift invariants, the full 442-case corpus conformance).
 #
 # Corpus-driven SEP cases exercise the native Yandex checked binding + the §9
 # request-target extractor, so they skip on a pure-R install with the same guard
@@ -313,7 +313,7 @@ test_that("M1 matcher revisions and schema stay pinned", {
   expect_identical(
     registry$yandex$revision, robotstxtr:::yandex_matcher_revision_v1()
   )
-  expect_identical(engine_schema_revision_v1(), "2026-12-04.1")
+  expect_identical(engine_schema_revision_v1(), "2026-12-06.1")
 })
 
 test_that("M2 PROVENANCE and NOTICE pin the Google commits", {
@@ -366,7 +366,7 @@ test_that("DATA-ONLY Yandex active, schema bumped, Google live", {
     engine_matcher_availability_v1()[["yandex"]],
     "available"
   )
-  expect_identical(engine_schema_revision_v1(), "2026-12-04.1")
+  expect_identical(engine_schema_revision_v1(), "2026-12-06.1")
 
   registry <- engine_matcher_registry_v1()
   expect_identical(registry$google$availability, "available")

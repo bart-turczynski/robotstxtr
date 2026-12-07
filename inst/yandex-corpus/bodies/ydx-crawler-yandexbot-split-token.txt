@@ -1,0 +1,5 @@
+User-agent: Yandex Bot
+Disallow: /crawler/yandexbot-split-token/candidate
+
+User-agent: *
+Disallow: /crawler/yandexbot-split-token/wildcard

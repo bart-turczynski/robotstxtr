@@ -1235,14 +1235,15 @@ ar_edge <- function() {
 
 test_that("ROBO-micbpqbc: edge inputs in the session's locale", {
   ar_edge()
-  # Google's matcher compares the escaped witness; the package's Bing and
-  # Yandex matchers compare the byte as written.
+  # Google's matcher compares the escaped witness. Bing holds a rule with
+  # U+00E9 inert, and Yandex never matches a raw non-ASCII rule, so neither
+  # reopens (ROBO-spssfbdo).
   body <- "User-agent: %s\nDisallow: /my/\nAllow: */caf\u00e9/\n"
   expect_identical(ar_decide(body, c("/my/", "/my/?q=/caf%C3%A9/"), "google"),
                    ar_opened)
   for (backend in c("bing", "yandex")) {
     expect_identical(ar_decide(body, c("/my/", "/my/?q=/caf\u00e9/"),
-                               backend), ar_opened, label = backend)
+                               backend), ar_closed, label = backend)
   }
   # Empty values give no pair.
   expect_false(ar_code %in% ar_codes(ar_body("empty_allow")))

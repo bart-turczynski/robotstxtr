@@ -285,8 +285,29 @@ test_that("Bing or Yandex is named only for its own crawler", {
   ))
   row <- la_rows(la_text("User-agent: Yande\u0445", "Disallow: /x"))
   expect_true(endsWith(row$message, paste0(
+    "The package's Yandex matcher takes a group only when its value, as ",
+    "written, is a prefix of `YandexBot/3.0`, so there 'Yandex' does not ",
+    "match this line either."
+  )))
+  row <- la_rows(la_text("User-agent: YandexBоt", "Disallow: /x"))
+  expect_true(endsWith(row$message, paste0(
+    "The package's Yandex matcher takes a group only when its value, as ",
+    "written, is a prefix of `YandexBot/3.0`, so there 'YandexBot' does not ",
+    "match this line either."
+  )))
+  for (token in c("Yandex", "YandexBot")) {
+    x <- robots_evaluate_text_v1(
+      paste0(c("User-agent: Yandeх", "User-agent: YandexBоt",
+               "Disallow: /x"), "\n", collapse = ""),
+      "http://e.com/x", token, "yandex", "yandex"
+    )$results
+    expect_identical(x$url_decision, "allow", label = token)
+  }
+  row <- la_rows(la_text("User-agent: YandexAdditionalBоt",
+                         "Disallow: /x"))
+  expect_true(endsWith(row$message, paste0(
     "The package's Yandex matcher compares the whole value as written, so ",
-    "there 'Yandex' does not match this line either."
+    "there 'YandexAdditionalBot' does not match this line either."
   )))
   expect_false(grepl("Bing", row$message, fixed = TRUE))
   # A spelling that is not exactly a selector names no engine.

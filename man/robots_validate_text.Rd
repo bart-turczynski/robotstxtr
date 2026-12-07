@@ -278,17 +278,21 @@ named, as documented spelled, as the one likely meant, with the line
 to write instead (\code{User-agent: Googlebot}), in place of the
 effect sentence; a value naming none keeps it. The listed tokens are
 the documented Google tokens and the package's Bing (\code{bingbot},
-\code{adidxbot}) and Yandex (\code{Yandex},
-\code{YandexAdditionalBot}) tokens only, so \code{YandexBot} and
-\code{GPTBot} are not named. A Google token is a warning, saying
+\code{adidxbot}) and Yandex (\code{YandexBot}, \code{Yandex},
+\code{YandexAdditionalBot}) tokens only, so \code{GPTBot} is not
+named. A Google token is a warning, saying
 where Google's crawler goes instead (the group naming the token or
 its parent, else \code{User-agent: *}, else no rules), but info, saying
 only "probably", when another line of the group still reaches it. In
 a file over Google's 512,000 bytes the row says where the crawler
 ends up is not stated, and only a line of the group naming the token
-itself makes it info. A Bing or Yandex token is info and says the
-package's matcher compares the whole value; a value naming none is
-info. No matcher reads the named token from the value.
+itself makes it info. A Bing or Yandex token is info and says how
+the package's matcher selects the group: Bing and
+\code{YandexAdditionalBot} compare the whole value, and
+\code{YandexBot} (alias \code{Yandex}) takes a group only when its
+value is a prefix of \code{YandexBot/3.0}, which such a value is
+not; a value naming none is info. No matcher reads the named token
+from the value.
 Latin letters with
 diacritics are not look-alikes. Every other code names the agent as
 written, and a code that names a cut value adds a sentence pointing
@@ -410,23 +414,31 @@ only URLs that carry the raw \code{\%}. A value holding a
 the file, gets that message with the placeholder named, whatever the
 hex digits: Google
 and Bing upper-case a name led by an escape, so \code{\%date\%} matches
-\code{\%DAte\%} there and \code{\%date\%} on Yandex. A name of only
+\code{\%DAte\%} there, and nothing on Yandex, which upper-cases the
+URL's escapes but not the pattern's. A name led by an upper-case
+escape of an unreserved character (\code{[\%41bc\%]}) matches nothing
+on Yandex either, which decodes that escape in the URL. A name of only
 two hex digits, as in \code{\%A9\%}, is an escape and no placeholder. A
 \code{\%}, or \code{\%} and one hex digit, at the pattern's end or
-before a \code{*} matches any escape it begins, which may be meant,
-and gets its own message; the matchers compare the digit's case, so a
-lower-case digit matches only lower-case escapes, which RFC 3986
-section 2.1 advises against. When a NUL cuts the value, the message
-says that Google ends the rule there while the package's Bing and
-Yandex matchers read the NUL as a byte of the rule. One per rule line,
-naming up to ten \code{\%} with the two bytes after each, quoted as
+before a \code{*} matches any escape it begins on Google and Bing,
+which may be meant, and gets its own message. The package's Yandex
+matcher upper-cases the URL's escapes and decodes those of unreserved
+characters first, so there such a rule misses an escape like
+\code{\%7E}. Google and Bing compare the digit's case, so a lower-case
+digit matches only lower-case escapes there, which RFC 3986 section
+2.1 advises against, and none on Yandex. When a NUL cuts the value,
+the message says that Google ends the rule there while the package's
+Bing and Yandex matchers read the NUL as a byte of the rule. One per
+rule line, naming up to ten \code{\%} with the two bytes after each,
+quoted as
 written in the file; a control or non-ASCII byte, or a single quote,
 is shown by its hex code. \cr
 \code{rule_lowercase_escape} \tab warning \tab
 A pattern holds a lower-case percent-escape, such as \code{\%3c}.
 Google upper-cases the escape in a pattern but not in the URL, so a URL
 written with it never matches the rule; Bing upper-cases it too, and
-the package's Yandex matcher compares the pattern as written. One per
+the package's Yandex matcher compares the pattern as written but
+upper-cases the URL's escapes, so there the rule matches no URL. One per
 rule line. A line whose group already has the rule in upper case gets
 \code{rule_lowercase_escape_twin} instead. \cr
 \code{rule_lowercase_escape_twin} \tab info \tab
@@ -435,7 +447,8 @@ same rule with the escape in upper case, as Shopify's default writes
 \code{\%2b} beside \code{\%2B}. Google and Bing upper-case the escape,
 so the line repeats that rule and a URL written with the lower-case
 escape matches neither; the package's Yandex matcher compares the
-pattern as written. The message names the twin's line, and the line
+pattern as written but upper-cases the URL's escapes, so there the line
+matches no URL. The message names the twin's line, and the line
 gets no \code{duplicate_rule} row. Not reported for a line holding a
 NUL byte. \cr
 \code{rule_replacement_character} \tab info \tab
@@ -1042,9 +1055,11 @@ every crawler, and \code{ai_training_token_stacked} says so, naming which
 parsers join the lines and the line where Yandex ends the group. A line
 of a kind the Yandex tester was not seen on, such as one with no colon,
 is named as untested on Yandex instead, and one the package's Bing
-matcher reads as malformed (no colon, an empty name, or a name outside
-ASCII, a byte-order mark leading line 1 among them;
-\code{design/robotstxtbing-v2-spec.md} section 9.2) as untested on Bing. A
+matcher reads as malformed (an empty name, a name outside ASCII, or no
+colon after a recognized field name; a byte-order mark leading line 1
+among them; \code{design/robotstxtbing-v2-spec.md} section 9.2) as untested on
+Bing. A line with no colon led by any other word ends the group on Bing
+(rule 2a, robotstxtbing 0.2.0). A
 User-agent line Bing or Yandex does not read as one is said to be so.
 Another
 policy token or crawler a directive line
@@ -1072,8 +1087,10 @@ the later line: a warning when a directive (\code{Sitemap}, \code{Crawl-delay},
 since the package's Bing matcher ends the group at any field with a
 colon and an ASCII name but User-agent, Allow and Disallow, a
 \code{User-agent} typo among them (\code{design/engine-disagreements.md} class 1; a
-line it reads as malformed, with no colon, an empty name or a name outside
-ASCII, is named as untested on Bing instead, and a crawler on a line Bing
+line it reads as malformed, an empty name, a name outside ASCII or no
+colon after a recognized field name, is named as untested on Bing instead,
+a line with no colon led by any other word ends the group there (rule
+2a), and a crawler on a line Bing
 or Yandex does not read as User-agent gets nothing there, while one
 whose break is followed by no line it reads as User-agent before the
 rules still gets them); an info when only blank or comment lines do,
@@ -1176,11 +1193,12 @@ first group's first line, naming the other groups' first lines and the
 stacked group (five of each, then a count). A byte outside printable
 ASCII is shown as an escape, and a name or rule over 64 bytes is
 shortened, so the stacked group in the message is a guide, not a
-byte-exact copy. The check is skipped for a body cut at \code{max_bytes}, a
-body with a lone CR (a CR not directly before an LF: the package's Bing
-and Yandex backends end a line at LF only, though both engines end one at
-CR), and a body over 512,000 bytes (the package's \code{yandex} ruleset reads
-a fetched file over 512,000 bytes as allow-all, where Yandex documents
+byte-exact copy. Google and the package's Bing and Yandex backends all
+end a line at LF, CR LF or a lone CR, so a body with CR line ends is
+checked like any other. The check is skipped for a body cut at
+\code{max_bytes} and a body over 512,000 bytes (the package's \code{yandex}
+ruleset reads a fetched file over 512,000 bytes as allow-all, where
+Yandex documents
 500 KB, and Google reads only its first 512,000).
 
 For \code{disallow_tied_by_allow}, an Allow and a Disallow with the same
@@ -1222,11 +1240,17 @@ then a count), says a matcher comparing the whole
 value keeps the groups apart, and points to the \code{user_agent_cut} rows.
 It names the package's Bing matcher only when the token is a crawler the
 Bing backend evaluates (\code{bingbot}, \code{adidxbot}), and its Yandex matcher
-only for \code{Yandex} or \code{YandexAdditionalBot}. When an earlier group with the
+only for \code{YandexBot}, \code{Yandex} or \code{YandexAdditionalBot}, saying it merges
+only groups with the same whole value: it takes the groups naming the
+token whole, or for \code{YandexBot} and \code{Yandex} those whose value is the
+longest prefix of \code{YandexBot/3.0}. When an earlier group with the
 rule shares a whole value with the repeat's group, as \code{User-agent: Foo}
 beside \code{User-agent: Foo} and \verb{User-agent: 1bot} does, a matcher that
 compares the whole value merges them too, and the row keeps the plain
-message.
+message. A value the package's Bing matcher reads as bingbot (rule B2:
+the token followed by \code{/}, a space or \code{*}, as in \code{bingbot/2.0}) shares
+bingbot's whole value here, so \code{bingbot} beside \code{bingbot/2.0} also keeps
+the plain message.
 
 For \code{rule_query_parameter_position}, the scan reads the canonical value:
 led by \code{/} or \code{*}, not ending in \code{$}, with its first \verb{?} followed by a
@@ -1252,7 +1276,11 @@ rule the package's Bing and Yandex matchers read still misses the URL.
 The message says only what the rule may miss, with its example, and
 suggests no rewrite.
 Groups merge here on the whole User-agent value, folded to ASCII lower
-case, so a twin only Google's cut merge supplies keeps the row, and \code{*}
+case, so a twin only Google's cut merge supplies keeps the row, as a
+matcher that compares the whole value, such as the package's Yandex
+matcher, misses the URL. A value Bing reads as bingbot (rule B2: the
+token followed by \code{/}, a space or \code{*}, as in \code{bingbot/1.0}) merges with
+bingbot's groups, as the package's Bing matcher merges them. \code{*}
 and named crawlers are kept apart. A group no crawler reads, as under an
 empty \verb{User-agent:} line, gets no row, as a rule before any User-agent
 line gets none. The example path writes each \code{*} as \code{x} and adds \verb{a=1&}
@@ -1305,8 +1333,10 @@ the rule \verb{P/} must itself decide \verb{P/}, and only the two URLs \code{P} 
 are compared, so a deeper rule (\verb{Allow: /x/y}) changes nothing. Groups
 merge as the matchers merge them, every row keeps the original line
 numbers, and a row is reported only where every crawler the group names
-agrees. \code{rule_slash_pair} merges on the whole User-agent value, so a pair
-only Google's cut merge forms gets no row; \code{rule_slash_split} is
+agrees. \code{rule_slash_pair} merges on the whole User-agent value, a value
+the package's Bing matcher reads as bingbot (rule B2, as in
+\code{bingbot/2.0}) merging with \code{bingbot}, so a pair only Google's cut merge
+forms gets no row; \code{rule_slash_split} is
 reported only where the whole-value merge and Google's merge give the
 same decisions and deciding lines. A body cut at \code{max_bytes} gets
 \code{rule_slash_pair}, which a later line cannot undo, but not
@@ -1344,10 +1374,13 @@ query URL (\verb{Disallow: /x/edit?}, \verb{Disallow: /*?}), or an Allow that wi
 the path, silences the row. A row is reported only where every crawler
 the group names agrees, on the whole-value merge and on Google's merge.
 The paths are built from the canonical value, so a non-ASCII byte shows
-as its upper-case \verb{\%XX} escape, the form Google's matcher compares; the
-package's Bing and Yandex matchers compare such a byte as written. Bing
-upper-cases a lower-case escape as Google does, while the package's
-Yandex matcher compares it as written, and also lets an Allow \verb{/x} win
+as its upper-case \verb{\%XX} escape, the form Google's matcher compares. The
+package's Bing matcher compares a non-ASCII byte as written, and makes a
+rule holding a listed Latin-1, C1 or combining character inert; it
+upper-cases a lower-case escape as Google does. The package's Yandex
+matcher writes the URL's bytes over 0x7F as upper-case \verb{\%XX} escapes and
+upper-cases the URL's escapes, so a rule holding a raw non-ASCII byte or a
+lower-case escape matches no URL there; it also lets an Allow \verb{/x} win
 over a Disallow \verb{/x$} for \verb{/x}. A rule that gets \code{rule_cut_by_nul} takes
 part with its value cut at the NUL, as Google's parser reads it. A body
 cut at \code{max_bytes} is not checked: a later Disallow could block the

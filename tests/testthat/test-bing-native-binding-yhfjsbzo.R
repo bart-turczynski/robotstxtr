@@ -299,15 +299,15 @@ test_that("a URL with no scheme boundary is a lexical failure (NA)", {
 
 test_that("the compiled contract identity carries the frozen release values", {
   ci <- bing_native_contract_info()
-  expect_identical(ci[["library_version"]], "0.1.0")
+  expect_identical(ci[["library_version"]], "0.2.0")
   expect_identical(ci[["contract_id"]], "robotstxtbing-v2")
-  expect_identical(ci[["contract_revision"]], "0.1.0")
-  expect_identical(ci[["parser_revision"]], "0.1.0")
-  expect_identical(ci[["bingbot_profile_revision"]], "bingbot-2026-07-23.1")
-  expect_identical(ci[["adidxbot_profile_revision"]], "adidxbot-2026-07-23.1")
+  expect_identical(ci[["contract_revision"]], "0.2.0")
+  expect_identical(ci[["parser_revision"]], "0.2.0")
+  expect_identical(ci[["bingbot_profile_revision"]], "bingbot-2026-12-05.1")
+  expect_identical(ci[["adidxbot_profile_revision"]], "adidxbot-2026-12-05.1")
   expect_identical(
     ci[["release_manifest_sha256"]],
-    "5e79ee5dcb1a22b73b5fa0f86766be529cf111fd5530d07b53fe1d6b7050a858"
+    "8a53e87d8b9ad6944102e91954c75fb8e65103bd2ac46f4de883875d2a82ec02"
   )
 })
 

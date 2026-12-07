@@ -36,10 +36,11 @@ dc_apart <- c(
                "the groups apart"),
   bing = paste("The package's Bing matcher compares the whole value and",
                "keeps the groups apart"),
-  yandex = paste("The package's Yandex matcher compares the whole value and",
-                 "keeps the groups apart"),
-  both = paste("The package's Bing and Yandex matchers compare the whole",
-               "value and keep the groups apart")
+  yandex = paste("The package's Yandex matcher merges only groups with the",
+                 "same whole value and keeps the groups apart"),
+  both = paste("The package's Bing matcher compares the whole value, and its",
+               "Yandex matcher merges only groups with the same whole value;",
+               "both keep the groups apart")
 )
 
 dc_cut <- function(first_line, read_as, type = "Disallow", apart = "none") {
@@ -282,9 +283,11 @@ test_that("a rule an uncut group already gives is a real duplicate", {
 test_that("Bing or Yandex is named only for a crawler its backend evaluates", {
   # The message's engine claim is checked on the backend it names: with line
   # 2's rule changed, the later group's rule does not reach that crawler.
-  for (case in list(c("bingbot", "bingbot/2.0", "bing"),
+  # Bing reads `bingbot.2` whole: a `.` is no B2 suffix.
+  for (case in list(c("bingbot", "bingbot.2", "bing"),
                     c("AdIdxBot", "adidxbot 1.0", "bing"),
                     c("Yandex", "Yandex 2.0", "yandex"),
+                    c("YandexBot", "YandexBot 2.0", "yandex"),
                     c("YandexAdditionalBot", "YandexAdditionalBot/1",
                       "yandex"))) {
     body <- function(first_rule) {
@@ -306,14 +309,28 @@ test_that("Bing or Yandex is named only for a crawler its backend evaluates", {
                        label = case[[2L]])
     }
   }
+  # Yandex takes only the groups whose value is the longest prefix of
+  # `YandexBot/3.0`: `YandexBot/3` here, so line 2's group is not merged in.
+  body <- dc_lines("User-agent: YandexBot", "Disallow: /a", "Disallow: /z",
+                   "", "User-agent: YandexBot/3", "Disallow: /a",
+                   "Disallow: /q")
+  d <- dc_rows(body)
+  expect_identical(d$line, 6L)
+  expect_identical(d$message, dc_cut(2L, paste(
+    "'YandexBot' and 'YandexBot/3' as one token, 'YandexBot',"
+  ), apart = "yandex"))
+  x <- robots_evaluate_text_v1(body, c("http://e.com/a", "http://e.com/z"),
+                               "YandexBot", "yandex", "yandex")$results
+  expect_identical(x$url_decision, c("disallow", "allow"))
+  expect_identical(x$matched_line, c(6L, NA_integer_))
   # Both engines, when the cut merges a token of each.
   d <- dc_rows(dc_lines(
     "User-agent: bingbot", "User-agent: Yandex", "Disallow: /a",
-    "Disallow: /z", "", "User-agent: bingbot/2.0", "User-agent: Yandex 2.0",
+    "Disallow: /z", "", "User-agent: bingbot.2", "User-agent: Yandex 2.0",
     "Disallow: /a"
   ))
   expect_identical(d$message, dc_cut(3L, paste(
-    "'bingbot', 'Yandex', 'bingbot/2.0' and 'Yandex 2.0' as the tokens",
+    "'bingbot', 'Yandex', 'bingbot.2' and 'Yandex 2.0' as the tokens",
     "'bingbot' and 'Yandex',"
   ), apart = "both"))
   # A crawler neither backend evaluates gets the engine-neutral sentence.
@@ -352,6 +369,36 @@ test_that("a group sharing a whole value merges for every matcher", {
                        label = case[[3L]])
     }
   }
+})
+
+test_that("a bingbot value Bing reads through rule B2 merges for Bing too", {
+  # `bingbot` then `/`, a space or `*` selects bingbot's group on Bing (rule
+  # B2, ROBO-mtjcdmjm), so Google and Bing both merge the groups and line 6
+  # repeats line 2 on each: the plain text, and no Google-only claim. With
+  # line 2's rule changed, Bing reaches line 6's rule.
+  for (second in c("bingbot/2.0", "bingbot spider", "bingbot*")) {
+    body <- function(first_rule) {
+      dc_lines("User-agent: bingbot", first_rule, "Disallow: /z", "",
+               paste("User-agent:", second), "Disallow: /a", "Disallow: /q")
+    }
+    d <- dc_rows(body("Disallow: /a"))
+    expect_identical(d$line, 6L, label = second)
+    expect_identical(d$message, dc_plain(2L), label = second)
+    expect_no_match(d$message, "only for Google", label = second)
+    for (rule in c("Disallow: /a", "Disallow: /zz")) {
+      x <- robots_evaluate_text_v1(body(rule), "http://e.com/a", "bingbot",
+                                   "bing", "bing")$results
+      expect_identical(x$matched_line,
+                       if (rule == "Disallow: /a") 2L else 6L,
+                       label = second)
+    }
+  }
+  # Two B2 values merge with each other as well.
+  d <- dc_rows(dc_lines(
+    "User-agent: bingbot/1.0", "Disallow: /a", "Disallow: /z", "",
+    "User-agent: BingBot spider", "Disallow: /a"
+  ))
+  expect_identical(d$message, dc_plain(2L))
 })
 
 test_that("a cut value Google reads no token from is a whole value", {
@@ -396,11 +443,14 @@ test_that("Google's matcher merges groups whose values cut to one token", {
   expect_identical(x$results$matched_line, 2L)
 })
 
-test_that("the Bing and Yandex matchers keep those groups apart", {
+test_that("Yandex keeps those groups apart; Bing merges a bingbot suffix", {
+  # `bingbot` then `/`, a space or `*` selects bingbot's group (rule B2,
+  # ROBO-mtjcdmjm), so Bing merges these and disallows /y too.
   for (second in c("bingbot/2.0", "bingbot spider", "bingbot*")) {
     x <- dc_probe("bingbot", second, "bingbot", "bing")
-    expect_identical(x$url_decision, c("disallow", "allow"), label = second)
-    expect_identical(x$matched_line, c(2L, NA), label = second)
+    expect_identical(x$url_decision, c("disallow", "disallow"),
+                     label = second)
+    expect_identical(x$matched_line, c(2L, 5L), label = second)
   }
   for (second in c("Yandex 2.0", "Yandex/2.0", "Yandex spider")) {
     x <- dc_probe("Yandex", second, "Yandex", "yandex")

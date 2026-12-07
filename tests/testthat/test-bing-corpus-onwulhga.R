@@ -6,7 +6,7 @@
 #      tester<->golden decision link, per-file SHA-256, and byte-identical
 #      canonical re-serialization. Mutation tests operate on a fresh copy so the
 #      committed fixtures are never touched.
-#   2. PUBLIC v2 facade replay: every one of the 191 accepted observation-level
+#   2. PUBLIC v2 facade replay: every one of the 243 accepted observation-level
 #      cases is driven end-to-end through robots_evaluate_text_v1 (backend
 #      "bing", robots_policy_ruleset = "assumed_rfc9309"), asserting the
 #      published status/decision/reason/matched-rule line/type/value and the
@@ -44,24 +44,24 @@ test_that("the committed corpus verifies clean and offline", {
   skip_if_no_sha256()
   res <- verify_bing_corpus(corpus_dir())
   expect_true(res$ok)
-  expect_equal(res$n_records, 191L)
-  expect_equal(res$n_bodies, 95L)
-  expect_equal(res$n_bingbot, 95L)
-  expect_equal(res$n_adidxbot, 96L)
+  expect_equal(res$n_records, 243L)
+  expect_equal(res$n_bodies, 121L)
+  expect_equal(res$n_bingbot, 127L)
+  expect_equal(res$n_adidxbot, 116L)
   expect_length(res$errors, 0L)
 })
 
 test_that("corpus content matches the recorded invariants", {
   records <- read_bing_corpus(corpus_dir())
-  expect_length(records, 191L)
+  expect_length(records, 243L)
 
   profiles <- vapply(records, function(r) r$profile, character(1))
   expect_setequal(unique(profiles), c("bingbot", "adidxbot"))
-  expect_equal(sum(profiles == "bingbot"), 95L)
-  expect_equal(sum(profiles == "adidxbot"), 96L)
+  expect_equal(sum(profiles == "bingbot"), 127L)
+  expect_equal(sum(profiles == "adidxbot"), 116L)
 
   body_ids <- vapply(records, function(r) r$body_ref, character(1))
-  expect_length(unique(body_ids), 95L)
+  expect_length(unique(body_ids), 121L)
 
   case_ids <- vapply(records, function(r) r$case_id, character(1))
   expect_false(anyDuplicated(case_ids) > 0L)
@@ -128,11 +128,11 @@ test_that("dropping a case fails verification", {
     file.path(dir, "cases.json")
   )
   expect_corpus_rejects(
-    verify_bing_corpus(dir), "Expected exactly 191 records, found 190."
+    verify_bing_corpus(dir), "Expected exactly 243 records, found 242."
   )
 })
 
-test_that("adding a 192nd case fails verification", {
+test_that("adding a 244th case fails verification", {
   skip_if_no_sha256()
   dir <- copy_corpus()
   on.exit(unlink(dir, recursive = TRUE))
@@ -144,7 +144,7 @@ test_that("adding a 192nd case fails verification", {
     file.path(dir, "cases.json")
   )
   expect_corpus_rejects(
-    verify_bing_corpus(dir), "Expected exactly 191 records, found 192."
+    verify_bing_corpus(dir), "Expected exactly 243 records, found 244."
   )
 })
 
@@ -446,11 +446,11 @@ test_that("a duplicate case_id is rejected", {
 
 test_that("a drifted distinct-body count is rejected", {
   res <- bc_tampered(function(records) {
-    # Record 2 shares record 1's body, so re-pointing it adds a 96th body_ref.
+    # Record 2 shares record 1's body, so re-pointing it adds a 122nd body_ref.
     records[[2L]]$body_ref <- "zzz-synthetic-body-ref"
     records
   })
-  expect_corpus_rejects(res, "Expected 95 distinct bodies, found 96.")
+  expect_corpus_rejects(res, "Expected 121 distinct bodies, found 122.")
 })
 
 test_that("a drifted profile split is rejected", {
@@ -537,7 +537,7 @@ bc_hex2raw <- function(h) {
                 16L))
 }
 
-test_that("all 191 accepted Bing cases match the public v2 facade output", {
+test_that("all 243 accepted Bing cases match the public v2 facade output", {
   acc <- new.env(parent = emptyenv())
   acc$mismatches <- character(0)
   note <- function(cid, field, expected, actual) {

@@ -48,7 +48,7 @@ published on the engine contract as
 \verb{matcher_capability$<backend>$supported_profiles} and checkable up front
 with \code{\link[=robots_resolve_matcher_profile_v1]{robots_resolve_matcher_profile_v1()}}; any other token gets a
 labeled refusal row on a \code{use_rules} cell rather than raising, until
-the cores' generic token mode arrives. Under
+the package binds the cores' generic token mode. Under
 \code{reader = "chatgpt"} or \code{"claude"} it may be left out.}
 
 \item{robots_policy_ruleset}{An explicit ruleset, length one or
@@ -102,13 +102,20 @@ authoritative only for its own vendor semantics: \code{google} for Google,
 \code{rfc9309} backend. The Google backend additionally accepts any valid Google
 robots product token and returns Google parsing/matching semantics for it.
 The Yandex and Bing backends decide only their recorded vendor profiles
-(\code{Yandex} and \code{YandexAdditionalBot}; \code{bingbot} and \code{adidxbot}): any other
-token passing the grammar below is, on a \code{use_rules} cell, a labeled
-refusal row (the core's refusal, with \code{group_selection = "exact_else_wildcard"}, provenance \code{project_behavior} and a
-\code{group_note}) until their generic token mode arrives with the next
-update of the vendored cores. A cell that allows all still decides such
-a row without the matcher, as before. This boundary is published
-as \code{robots_engine_contract_v1()$matcher_capability}.
+(\code{YandexBot}, with its alias \code{Yandex}, and \code{YandexAdditionalBot};
+\code{bingbot} and \code{adidxbot}): any other token passing the grammar below is,
+on a \code{use_rules} cell, a labeled refusal row (the core's refusal, with
+\code{group_selection = "exact_else_wildcard"}, provenance \code{project_behavior}
+and a \code{group_note}), since robotstxtr does not bind the cores' generic
+token mode. A cell that allows all still decides such a row without the
+matcher, as before. This boundary is published as
+\code{robots_engine_contract_v1()$matcher_capability}. Since schema revision
+\code{2026-12-06.1} \code{YandexBot} and \code{Yandex} select the groups whose value is
+the longest ASCII case-insensitive prefix of \code{YandexBot/3.0}, at least
+\code{Yandex} long (\code{group_selection = "prefix_else_wildcard"}), and \code{bingbot}
+also the groups naming \code{bingbot} followed by \code{/}, a space or \code{*}
+(\code{"exact_or_suffix_else_wildcard"}); \code{YandexAdditionalBot} keeps exact
+matching.
 
 Since schema revision \code{2026-12-04.1} the \code{rfc9309} backend has a matcher
 (\code{design/rfc9309-matcher.md}). It decides every row that reaches
@@ -330,8 +337,11 @@ from \code{reader}. Every reader takes any token that passes the grammar
 above. Each row reports the group selection it is assigned, also when
 its status cell never reaches the matcher, in five columns after
 \code{group_token}: \code{reader} (\code{NA} without one); \code{group_selection}
-(\code{"exact_else_wildcard"}, \code{"exact_only"} or
-\code{"exact_else_parent_else_wildcard"}); \code{group_selection_provenance}, one
+(\code{"exact_else_wildcard"}, \code{"exact_only"},
+\code{"exact_else_parent_else_wildcard"}, and since schema revision
+\code{2026-12-06.1} \code{"exact_or_suffix_else_wildcard"} for \code{bingbot} and
+\code{"prefix_else_wildcard"} for \code{YandexBot} and \code{Yandex});
+\code{group_selection_provenance}, one
 of \code{robots_engine_contract_v1()$readers$group_selection_provenances}
 (\code{documented}, \code{tester_observed}, \code{observed}, \code{assumed},
 \code{application_choice}, \code{project_behavior}, and since schema revision

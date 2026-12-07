@@ -1,0 +1,6 @@
+User-agent: Yandex
+Disallow: /y3/space/control-before
+Disallow : /y3/space/candidate
+Disallow: /y3/space/control-after
+User-agent: Yandex
+Disallow: /y3/space/control-restart

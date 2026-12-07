@@ -19,12 +19,24 @@ namespace robotstxtbing::detail {
 // happen. Dropping here — rather than at match time — guarantees an inert record
 // can neither block a target nor override a real rule beside it.
 //
-// The single filtering rule this unit adds is: an access record whose VALUE is
-// EMPTY is inert and contributes NO candidate rule. Only empty. This reproduces
-// the accepted empty-disallow-inert / empty-allow-inert cells
-// (corpus/observations/{bingbot,adidxbot}-empty-access-v1). Byte-transparent:
-// inertness is decided on the raw value bytes being empty, never on any
-// normalization.
+// The filtering rule this unit adds is: an access record is inert and
+// contributes NO candidate rule when its VALUE is
+//   * EMPTY, which reproduces the accepted empty-disallow-inert /
+//     empty-allow-inert cells
+//     (corpus/observations/{bingbot,adidxbot}-empty-access-v1); or
+//   * contains, anywhere, the UTF-8 encoding of a member of the measured inert
+//     set: U+0081, U+008D, U+008F, U+0090, U+009D; U+00A0-U+00FF; U+0301,
+//     U+0304, U+0305, U+0308, U+030A, U+0327 (spec §10 amendment of 2026-12-03,
+//     owner ruling, BING-yhfmjkuj; evidence labels in docs/DECISIONS.md).
+// Byte-transparent: inertness is decided on the raw value bytes, by byte pairs
+// (C2 xx, C3 xx, CC xx), never by decoding or normalization. Malformed UTF-8 is
+// ordinary bytes; every other non-ASCII byte, U+0080 included, matches as is.
+// Allow and Disallow values alike, in every profile and the generic token mode.
+// Unlike an empty value (which the parser reports as empty_access_rule), a
+// dropped member rule emits NO diagnostic: the Tester reports 0 errors and 0
+// warnings for these rules. Like an empty value, the dropped record was still
+// grouped upstream, so it ends a stacked User-agent run and keeps its group
+// selected (inferred from empty-value semantics).
 //
 // The other three accepted §17 cells in this unit's scope are ALREADY handled
 // upstream and are NOT re-decided here:
@@ -48,13 +60,14 @@ struct MatchableRule {
 };
 
 // Whether a selected access record is INERT (contributes no candidate rule).
-// True iff its value bytes are empty (AccessValueStatus::empty). A
+// True iff its value bytes are empty (AccessValueStatus::empty) or contain the
+// UTF-8 encoding of a member of the measured inert set (see above). A
 // missing-leading-slash or canonical value is NOT inert.
 bool is_inert_access_record(const ClassifiedRecord& record) noexcept;
 
 // Build the ordered matchable candidate rule list for a profile from the U1
 // selection. For each selected record index (already grouped/non-orphan and an
-// allow/disallow access record), skip it if inert (empty value); otherwise emit
+// allow/disallow access record), skip it if inert; otherwise emit
 // a MatchableRule carrying its RuleType, verbatim value view, and source line, in
 // document order.
 std::vector<MatchableRule> build_matchable_rules(

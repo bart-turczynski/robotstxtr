@@ -1,0 +1,2 @@
+User-agent: Yandex
+Disallow: /y7/a%3cb

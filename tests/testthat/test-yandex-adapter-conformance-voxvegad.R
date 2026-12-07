@@ -2,7 +2,7 @@
 # (ROBO-voxvegad, YI6b).
 #
 # Drives match_yandex_v1() end-to-end -- INCLUDING the §9 request-target
-# extractor -- against ALL 140 accepted Yandex conformance expectations shipped
+# extractor -- against ALL 442 accepted Yandex conformance expectations shipped
 # offline by YI6a (inst/yandex-corpus/). The adapter stays hidden: this unit
 # only reads the committed corpus and asserts adapter output equals the pinned
 # expectations. It edits no engine/adapter/binding/extractor/fixture and never
@@ -12,7 +12,7 @@
 # The corpus stores request_target (slash-prefixed ASCII); the adapter takes
 # URLs. Per §9 the extractor strips scheme+authority without changing later
 # bytes, so "https://example.test" + request_target round-trips back to exactly
-# request_target for these 140 verified targets. That round-trip is asserted
+# request_target for these 442 verified targets. That round-trip is asserted
 # directly as a sub-check that the URL synthesis is faithful.
 #
 # jsonlite parses the corpus; the extractor and checked batch binding are
@@ -71,11 +71,11 @@ test_that("the synthesized URL round-trips to the stored request-target", {
 # ---------------------------------------------------------------------------
 # Per-case conformance. One data-driven loop accumulates a structured mismatch
 # record per case and asserts none, so a single failing case names itself
-# (via its stable case_id) without dumping all 140.
+# (via its stable case_id) without dumping all 442.
 # ---------------------------------------------------------------------------
 
-test_that("all 140 accepted expectations match the adapter output", {
-  expect_identical(nrow(result), 140L)
+test_that("all 442 accepted expectations match the adapter output", {
+  expect_identical(nrow(result), 442L)
 
   acc <- new.env(parent = emptyenv())
   acc$mismatches <- character(0)
@@ -192,20 +192,20 @@ test_that("all 140 accepted expectations match the adapter output", {
 })
 
 # ---------------------------------------------------------------------------
-# Stable identity of the run: 140 rows, unique case_ids, 26 distinct bodies,
+# Stable identity of the run: 442 rows, unique case_ids, 90 distinct bodies,
 # parse-once (n_parse_calls == distinct bodies).
 # ---------------------------------------------------------------------------
 
-test_that("the run covers 140 unique cases across 26 parse-once bodies", {
-  expect_identical(nrow(result), 140L)
+test_that("the run covers 442 unique cases across 90 parse-once bodies", {
+  expect_identical(nrow(result), 442L)
 
   case_ids <- vapply(records, function(r) r$case_id, character(1L))
-  expect_length(unique(case_ids), 140L)
+  expect_length(unique(case_ids), 442L)
 
   body_ids <- vapply(records, function(r) r$body_id, character(1L))
-  expect_length(unique(body_ids), 26L)
+  expect_length(unique(body_ids), 90L)
 
-  expect_identical(attr(result, "n_parse_calls"), 26L)
+  expect_identical(attr(result, "n_parse_calls"), 90L)
 })
 
 # ---------------------------------------------------------------------------
@@ -219,7 +219,7 @@ test_that("Yandex is active with the activation schema", {
     engine_matcher_availability_v1()[["yandex"]],
     "available"
   )
-  expect_identical(engine_schema_revision_v1(), "2026-12-04.1")
+  expect_identical(engine_schema_revision_v1(), "2026-12-06.1")
 
   registry <- engine_matcher_registry_v1()
   expect_identical(registry$yandex$availability, "available")

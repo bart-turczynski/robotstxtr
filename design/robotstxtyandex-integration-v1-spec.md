@@ -1,6 +1,6 @@
 # `robotstxtyandex` backend integration contract v1
 
-- Status: **approved on 2026-07-18; implementation-authorizing**
+- Status: **superseded by [`robotstxtyandex-integration-v2-spec.md`](robotstxtyandex-integration-v2-spec.md) on 2026-12-06 (ROBO-jtsmzesl); kept as the record of the 0.2.0 adoption. Was: approved on 2026-07-18, implementation-authorizing.**
 - Contract ID: `robotstxtr.yandex-backend/v1`
 - Contract revision: `2026-07-18.2`
 - Owner decision: exact immutable pin and all fifteen section 19 decisions approved as written

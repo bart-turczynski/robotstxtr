@@ -8,7 +8,8 @@
 # these pin what that frame does not show: each adapter's full frame (the
 # native_* columns and the n_parse_calls attribute included) on bodies and
 # targets with invalid UTF-8 and NUL bytes, the empty input, length-1
-# recycling, and the UTF-8 check at every boundary through each binding.
+# recycling, and the UTF-8 check at every boundary through the Bing binding
+# (Yandex no longer matches a raw non-ASCII rule: ROBO-spssfbdo).
 # All bodies and URLs are synthesized.
 
 iw_bytes <- function(...) {
@@ -88,9 +89,13 @@ iw_digest <- function(frame) {
 # Computed with the R adapters of the base before the refactor (232b92d)
 # sourced over the refactored native bindings, since the grid gained
 # `plain_twin` (993091e). Without the twin, the current code still gives the
-# digests the base itself gave.
+# digests the base itself gave. The yandex digest was re-pinned for
+# robotstxtyandex 0.3.0: against the old frame, only the bad_utf8 row for
+# /a<FF> and Yandex moves (disallow to default_allow, as the target's 0xFF
+# is now %FF; ROBO-spssfbdo), and the unsupported-token message now names
+# YandexBot among the accepted selectors.
 iw_pinned <- c(
-  yandex = "5ac927dc412f247270973dc70b83f04e",
+  yandex = "80ba415ab4932d06e6a8b59a8115ca76",
   bing = "bd3e1b4caa6d74d34f20bdf5b40b332f"
 )
 
@@ -220,7 +225,10 @@ iw_utf8_cases <- list(
   list(bytes = 0xffL, valid = FALSE)
 )
 
-test_that("Yandex and Bing surface a rule value as UTF-8 only when it is", {
+test_that(paste(
+  "Bing surfaces a rule value as UTF-8 only when it is;",
+  "Yandex never matches a raw non-ASCII rule"
+), {
   for (case in iw_utf8_cases) {
     value <- iw_bytes("/a", case$bytes)
     body <- iw_bytes("User-agent: *\nDisallow: ", value, "\n")
@@ -230,6 +238,16 @@ test_that("Yandex and Bing surface a rule value as UTF-8 only when it is", {
       frame <- iw_adapters[[backend]](
         list(body), url, iw_tokens[[backend]][[1L]]
       )
+      if (backend == "yandex" && any(case$bytes >= 0x80L)) {
+        # Yandex writes the target's non-ASCII bytes as %HH, so a raw
+        # non-ASCII rule never matches (ROBO-spssfbdo).
+        expect_identical(frame$url_decision, "allow", label = label)
+        expect_identical(frame$matched_rule_value_raw, list(NULL),
+                         label = label)
+        expect_identical(frame$matched_rule_value, NA_character_,
+                         label = label)
+        next
+      }
       expect_identical(frame$url_decision, "disallow", label = label)
       expect_identical(frame$matched_rule_value_raw, list(value), label = label)
       if (case$valid) {

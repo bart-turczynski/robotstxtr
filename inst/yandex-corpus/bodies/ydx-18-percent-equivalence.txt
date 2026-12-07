@@ -1,0 +1,11 @@
+User-agent: Yandex
+Disallow: /p18/control-before$
+Disallow: /p18/path-tilde/%7E$
+Disallow: /p18/path-b/%62$
+Disallow: /p18/path-slash/%2F$
+Disallow: /p18/path-double/%252F$
+Disallow: /p18/query-tilde?v=%7E$
+Disallow: /p18/query-b?v=%62$
+Disallow: /p18/query-slash?v=%2F$
+Disallow: /p18/query-double?v=%252F$
+Disallow: /p18/control-after$

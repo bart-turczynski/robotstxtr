@@ -1,0 +1,3 @@
+Sitemap: https://example.com/sb-sitemap.xml
+User-agent: bingbot
+Disallow: /sb-page

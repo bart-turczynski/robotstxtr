@@ -25,8 +25,8 @@ test_that("RP1 an accepted selector resolves to its published profile row", {
   expect_identical(res$token_policy, "bounded_profiles")
   expect_identical(res$profile_id, "yandex")
   expect_identical(res$accepted_token, "Yandex")
-  expect_identical(res$group_selection, "exact_else_wildcard")
-  expect_identical(res$profile_revision, "yandex-0.1.0")
+  expect_identical(res$group_selection, "prefix_else_wildcard")
+  expect_identical(res$profile_revision, "yandex-0.2.0")
 })
 
 test_that("RP2 resolution reports selection behavior, not just acceptance", {
@@ -36,7 +36,7 @@ test_that("RP2 resolution reports selection behavior, not just acceptance", {
 
   expect_identical(nrow(res), 2L)
   expect_identical(
-    res$group_selection, c("exact_else_wildcard", "exact_only")
+    res$group_selection, c("prefix_else_wildcard", "exact_only")
   )
   expect_false(res$group_selection[1] == res$group_selection[2])
 })
@@ -48,13 +48,20 @@ test_that("RP3 selectors resolve ASCII case-insensitively to canonical form", {
     expect_identical(res$robots_product_token, spelling)
     expect_identical(res$accepted_token, "Yandex")
   }
+  # YandexBot is the canonical name, Yandex its alias on the same profile
+  # (ROBO-hegmdbon).
+  for (spelling in c("YandexBot", "yandexbot", "YANDEXBOT")) {
+    res <- rp_resolve("yandex", spelling)
+    expect_identical(res$accepted_token, "YandexBot")
+    expect_identical(res$profile_id, "yandex")
+  }
   for (spelling in c("bingbot", "BINGBOT", "BingBot")) {
     expect_identical(rp_resolve("bing", spelling)$accepted_token, "bingbot")
   }
 })
 
-test_that("RP4 a crawler identity errors and the message says why", {
-  err <- tryCatch(rp_resolve("yandex", "YandexBot"), error = function(e) e)
+test_that("RP4 a robot no profile models errors and the message says why", {
+  err <- tryCatch(rp_resolve("yandex", "YandexImages"), error = function(e) e)
 
   expect_s3_class(err, "robotstxtr_unresolvable_matcher_profile")
   expect_s3_class(err, "robotstxtr_error")
@@ -111,7 +118,7 @@ test_that("RP8 the call is vectorized and recycles either argument", {
   res <- rp_resolve(c("yandex", "bing"), c("Yandex", "adidxbot"))
   expect_identical(nrow(res), 2L)
   expect_identical(res$matcher_backend, c("yandex", "bing"))
-  expect_identical(res$group_selection, c("exact_else_wildcard", "exact_only"))
+  expect_identical(res$group_selection, c("prefix_else_wildcard", "exact_only"))
 
   # Backend recycled across many tokens.
   res <- rp_resolve("bing", c("bingbot", "adidxbot"))
@@ -125,7 +132,7 @@ test_that("RP8 the call is vectorized and recycles either argument", {
   # One bad selector in a batch fails the whole call: a configuration is valid
   # or it is not, and a partially resolved preset is not useful.
   expect_error(
-    rp_resolve("yandex", c("Yandex", "YandexBot")),
+    rp_resolve("yandex", c("Yandex", "YandexImages")),
     class = "robotstxtr_unresolvable_matcher_profile"
   )
 })
@@ -201,7 +208,7 @@ test_that("RP11 resolution predicts what evaluation actually does", {
     expect_identical(evaluated$matcher_status, rep("evaluated", n))
     # And group_selection predicts the wildcard outcome exactly.
     expected <- ifelse(
-      res$group_selection == "exact_else_wildcard", "disallow", "allow"
+      res$group_selection != "exact_only", "disallow", "allow"
     )
     expect_identical(evaluated$url_decision, expected)
   }
@@ -217,7 +224,7 @@ test_that("RP12 the unsupported-row message points at the resolver", {
   res <- robots_evaluate_text_v1(
     robots_txt = "User-agent: *\nDisallow: /private",
     url = "https://example.test/private",
-    robots_product_token = "YandexBot",
+    robots_product_token = "YandexImages",
     robots_policy_ruleset = "yandex",
     matcher_backend = "yandex"
   )$results

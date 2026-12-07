@@ -39,7 +39,7 @@ published on the engine contract as
 \verb{matcher_capability$<backend>$supported_profiles} and checkable up front
 with \code{\link[=robots_resolve_matcher_profile_v1]{robots_resolve_matcher_profile_v1()}}; any other token gets a
 labeled refusal row on a \code{use_rules} cell rather than raising, until
-the cores' generic token mode arrives. Under
+the package binds the cores' generic token mode. Under
 \code{reader = "chatgpt"} or \code{"claude"} it may be left out.}
 
 \item{robots_policy_ruleset}{An explicit ruleset, length one or

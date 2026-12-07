@@ -88,6 +88,10 @@ ClassifiedRecord base_record(PhysicalLine line, std::string_view syntax,
 
 }  // namespace
 
+DirectiveName classify_directive_name(std::string_view name) noexcept {
+  return classify_name(name);
+}
+
 ClassifiedRecord classify_directive(PhysicalLine line) noexcept {
   const std::size_t hash = line.payload.find('#');
   const std::size_t syntax_end =

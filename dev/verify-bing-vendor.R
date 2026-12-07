@@ -20,7 +20,7 @@
 #      v2 facade and each result must equal the recorded golden snapshot AND the
 #      independently observed tester decision. When the package cannot be loaded
 #      (a base-R CI runner), phase D is delegated to the compiled check job's
-#      tests/testthat/test-bing-corpus-onwulhga.R, which runs the full 191-case
+#      tests/testthat/test-bing-corpus-onwulhga.R, which runs the full 243-case
 #      equivalence, and this script reports the delegation rather than skipping
 #      silently.
 #

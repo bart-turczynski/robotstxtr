@@ -6,9 +6,10 @@
 # Google's view is filled now, from the same parse the validator reads
 # (robotstxtr_validation_parse_(), validation_groups()), with each rule's raw
 # value bytes beside the canonical value the matcher uses. Bing and Yandex
-# wait on their cores' own inventories (BING-wkcgovqr, YDX-erlregdy), which
-# reach this package through the re-vendor ROBO-jtsmzesl; until then their
-# rows read `not_available: <ticket>`. rfc9309's matcher (ROBO-tcgppljp)
+# wait on their cores' own inventories: Bing's (BING-wkcgovqr) is vendored
+# but not yet bound, and Yandex's (YDX-erlregdy) is not vendored yet; both
+# are bound by ROBO-clmquwuo, and until then their rows read
+# `not_available: ROBO-clmquwuo`. rfc9309's matcher (ROBO-tcgppljp)
 # reports no groups, and no open ticket would add them, so its rows read
 # `not_available: reserved`. They are never filled from Google's view, nor
 # from the validator's own R readings of Bing and Yandex (bing_line_kinds(),
@@ -21,8 +22,8 @@
 # The capability cell of a reader whose inventory is not in the package yet.
 parse_inventory_waiting_v1 <- function() {
   c(
-    bing = "not_available: ROBO-jtsmzesl",
-    yandex = "not_available: ROBO-jtsmzesl",
+    bing = "not_available: ROBO-clmquwuo",
+    yandex = "not_available: ROBO-clmquwuo",
     rfc9309 = "not_available: reserved"
   )
 }

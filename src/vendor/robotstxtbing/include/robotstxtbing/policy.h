@@ -12,9 +12,13 @@ namespace robotstxtbing {
 
 struct ParseResult;
 struct EvaluationResult;
+struct TokenEvaluationResult;
+struct ParseInventory;
 
 class ROBOTSTXTBING_EXPORT Policy {
  public:
+  // Moves are value-preserving (BING-vqhmiddi): a moved-from Policy keeps its
+  // value and behaves as a copy.
   Policy(const Policy&) noexcept;
   Policy(Policy&&) noexcept;
   Policy& operator=(const Policy&) noexcept;
@@ -26,8 +30,22 @@ class ROBOTSTXTBING_EXPORT Policy {
   EvaluationResult Evaluate(std::string_view product_token,
                             std::string_view request_target) const;
 
+  // The generic token mode (BING-qbleilcu): any RFC 9309 product token. A
+  // recorded token (bingbot, adidxbot) gives exactly Evaluate's result; any other
+  // token selects exact_else_wildcard as project_behavior. A token outside
+  // 1*(ALPHA / "-" / "_") returns unsupported_profile.
+  TokenEvaluationResult EvaluateToken(std::string_view product_token,
+                                      std::string_view request_target) const;
+
   const std::vector<SitemapEntry>& sitemaps() const noexcept;
   const std::vector<CrawlDelayEntry>& crawl_delays() const noexcept;
+
+  // The parse inventory (BING-wkcgovqr): this library's groups, rules (raw
+  // value bytes, line, status) and non-access lines, in file order. Defined in
+  // robotstxtbing/inventory.h, which states the line numbering. Built once by
+  // Parse; the reference stays valid like the metadata accessors'. A body over
+  // a parse limit gets no Policy, and so no inventory.
+  const ParseInventory& inventory() const noexcept;
 
  private:
   struct Impl;

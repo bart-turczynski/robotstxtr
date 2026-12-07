@@ -7,8 +7,9 @@
 #
 # Symmetry rule (design/backend-alignment.md, "Symmetric edge-case checks"):
 # every rules fixture runs under google, bing and yandex. Bing and Yandex
-# rules are not testable until the re-vendor (ROBO-jtsmzesl): each fixture
-# pins them to `not_available: ROBO-jtsmzesl` (rl_expect_siblings_held()).
+# rules are not testable until their inventories are bound (ROBO-clmquwuo):
+# each fixture pins them to `not_available: ROBO-clmquwuo`
+# (rl_expect_siblings_held()).
 
 # --- Helpers ------------------------------------------------------------------
 
@@ -48,7 +49,7 @@ rl_expect_siblings_held <- function(x) {
     for (name in c("rules", "other_lines")) {
       held <- x[[name]][x[[name]]$reader_view == reader, , drop = FALSE]
       expect_gt(nrow(held), 0L)
-      expect_true(all(held$status == "not_available: ROBO-jtsmzesl"),
+      expect_true(all(held$status == "not_available: ROBO-clmquwuo"),
                   info = paste(reader, name))
       expect_true(all(is.na(held$line)), info = paste(reader, name))
     }

@@ -1,0 +1,6 @@
+User-agent: Yandex
+Disallow: /y4/control-before
+Disallow: /y4/%D0%BA%D0%B0%D1%82%D0%B0%D0%BB%D0%BE%D0%B3
+Disallow: /y4/control-between
+Disallow: /y4/caf%C3%A9
+Disallow: /y4/control-after

@@ -5,7 +5,9 @@
 # has the rule in upper case gets the info code rule_lowercase_escape_twin,
 # naming that line, instead of the rule_lowercase_escape warning, and
 # neither line of the pair gets a duplicate_rule row. The package's Yandex
-# matcher compares the pattern as written (ROBO-kormmfyg).
+# matcher compares the pattern as written (ROBO-kormmfyg) and upper-cases
+# the URL's escapes, so there the `%2B` line matches both URL spellings and
+# the `%2b` line matches nothing (ROBO-polznjqh).
 
 tw_codes <- function(x) {
   d <- x$diagnostics
@@ -20,10 +22,9 @@ tw_message <- function(escape, twin) {
     "Line %d has this rule with the escape in upper case. Google and Bing ",
     "upper-case the escape '%s' in a pattern, so there this line is the ",
     "same rule as line %d, and a URL written with '%s' matches neither. The ",
-    "package's Yandex matcher compares the pattern as written, so there ",
-    "this line ",
-    "matches URLs written with '%s', which line %d does not."
-  ), twin, escape, twin, escape, escape, twin)
+    "package's Yandex matcher compares the pattern as written but ",
+    "upper-cases the escapes in the URL, so there this line matches no URL."
+  ), twin, escape, twin, escape)
 }
 
 # A `User-agent: *` group with a Disallow draws its own info row on line 1
@@ -34,7 +35,7 @@ tw_wild_message <- paste0(
   "they follow only a group naming `OAI-SearchBot`, and this file has none."
 )
 
-test_that("the matchers read the twin as the message says", {
+test_that("the matchers read the twin; on Yandex `%2b` matches nothing", {
   urls <- c("https://example.com/c/a%2Bb", "https://example.com/c/a%2bb",
             "https://example.com/c/a+b")
   decide <- function(value, backend, token, ruleset) {
@@ -54,9 +55,9 @@ test_that("the matchers read the twin as the message says", {
     )
   }
   expect_identical(decide("/c/*%2B*", "yandex", "Yandex", "assumed_rfc9309"),
-                   same)
+                   c("disallow", "disallow", "allow"))
   expect_identical(decide("/c/*%2b*", "yandex", "Yandex", "assumed_rfc9309"),
-                   c("allow", "disallow", "allow"))
+                   c("allow", "allow", "allow"))
 })
 
 test_that("a lower-case twin after the upper-case rule is one info row", {
@@ -88,9 +89,8 @@ test_that("a mixed %3d/%3f line names both escapes", {
     "upper-case the escapes '%3d', '%3f' in a pattern, so there this line ",
     "is the same rule as line 2, and a URL written with these lower-case ",
     "escapes matches neither. The package's Yandex matcher compares the ",
-    "pattern as written, so there this line matches URLs written with them, ",
-    "which ",
-    "line 2 does not."
+    "pattern as written but upper-cases the escapes in the URL, so there ",
+    "this line matches no URL."
   ))
 })
 

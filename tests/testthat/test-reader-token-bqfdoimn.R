@@ -208,22 +208,25 @@ pin_legacy_digest <- function(...) {
 }
 
 # Recorded before any source change of ROBO-bqfdoimn, at origin/main 116de66.
+# The bing and yandex pairs were re-pinned by ROBO-jtsmzesl for the new
+# matcher_backend_revision (robotstxtbing 0.2.0, robotstxtyandex 0.3.1):
+# with the old revision strings put back, each frame gives its old digest.
 pin_expected_pairs <- c(
   `google/google` = "a20cb53980c806e41e5e0e198291a378",
   `yandex/google` = "84c1a988f03b8cceb5d0acaf380ebb97",
   `rfc9309/google` = "654a63b8eed73031db045802cef5cf63",
   `bing/google` = "2b8fcc10dda9d367bf93b21a64ae373c",
   `assumed_rfc9309/google` = "2ac96abdccb1fbc3d26bfa3dd1995a1d",
-  `google/bing` = "8754d09da6426fe05a051dbb7e6fc73b",
-  `yandex/bing` = "6bbbd9265d4f28cb9570b2e1c6a8e139",
-  `rfc9309/bing` = "d14c5d18ae3701f658b81b545381b683",
-  `bing/bing` = "ad9ca0a19b58fbf62b66ffd00c135600",
-  `assumed_rfc9309/bing` = "0da027452b08cd9486525f88becf14ef",
-  `google/yandex` = "7121340aa410eea10f9df3312a421b84",
-  `yandex/yandex` = "25e146f9f59a7c520aa0aad6b39bafc5",
-  `rfc9309/yandex` = "6dfdcbad81e5394f03e6b896afbe0223",
-  `bing/yandex` = "6cc5e51388e24965209d4826deeb3a3c",
-  `assumed_rfc9309/yandex` = "4323c97b675397731092842dc749f2fe",
+  `google/bing` = "eb62390544aa88b9bef7930a45f0ea56",
+  `yandex/bing` = "c3cead841a2dff6e80bca5bb057c6cd2",
+  `rfc9309/bing` = "c1ec17d24bd4b331135ce7b119cbcdac",
+  `bing/bing` = "ea07cc7432fe231d306a98ec675e15cc",
+  `assumed_rfc9309/bing` = "487dd3b24ee8d16ae1f0deef38e38d7c",
+  `google/yandex` = "9e91bb25afe9e6650acd04ab083d2d54",
+  `yandex/yandex` = "bbf67988d0fb9a67ccd6c1440fc2493b",
+  `rfc9309/yandex` = "141be35ac3bdee713a5200ddc53e814c",
+  `bing/yandex` = "6d328afe056ee05ad7546974b1242e68",
+  `assumed_rfc9309/yandex` = "ec7eab5d917476709d49627b1e7c7906",
   `google/rfc9309` = "067e367cf0456bcc56be1129367ae228",
   `yandex/rfc9309` = "1b6b9d5ec80c2a7a9e91b4d2e6a933d7",
   `rfc9309/rfc9309` = "29cb2db41ee38a018a0f25db40988fe1",
@@ -324,7 +327,7 @@ spec_notes <- list(
     sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)
   },
   N6 = function(backend) {
-    sprintf("The %s core's generic token mode arrives with ROBO-jtsmzesl, and until then it refuses this token", backend)
+    sprintf("The %s core's generic token mode is vendored but not yet bound (ROBO-bqfdoimn), and until then it refuses this token", backend)
   },
   N7 = "Claude-User was observed obeying its own group (2026-10-31 and 2026-11-08) and `*` in a file naming no other crawler (2026-11-16), not that a group naming only another crawler leaves it to `*` or that its own group overrides `*`: Google's rules, inferred until AGEN-olwbyctv measures them",
   N8 = "ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16), not with a group naming another crawler, nor with a ChatGPT-User group that names no OAI-SearchBot beside an OAI-SearchBot group: that such a group does not bind it is inferred"
@@ -352,12 +355,12 @@ matrix_expectations <- utils::read.csv(text = paste(
   "google,AdsBot-Google,exact_only,documented,S2,,NA,NA,NA",
   "google,bingbot,exact_else_wildcard,documented,S3,,*,bingbot,*",
   "google,RandomBot,exact_else_wildcard,documented,S3,,*,RandomBot,*",
-  "bing,bingbot,exact_else_wildcard,tester_observed,S4,,star,own,star",
+  "bing,bingbot,exact_or_suffix_else_wildcard,tester_observed,S4,,star,own,star",
   "bing,adidxbot,exact_only,tester_observed,S4,,none,own,none",
   "bing,Yandex,exact_else_wildcard,project_behavior,S11,N6,refused,refused,refused",
   "bing,RandomBot,exact_else_wildcard,project_behavior,S11,N6,refused,refused,refused",
   "bing,msnbot,exact_else_wildcard,project_behavior,S11,N4 N6,refused,refused,refused",
-  "yandex,Yandex,exact_else_wildcard,tester_observed,S5,,star,own,star",
+  "yandex,Yandex,prefix_else_wildcard,tester_observed,S5,,star,own,star",
   "yandex,YandexAdditionalBot,exact_only,tester_observed,S5,,none,own,none",
   "yandex,bingbot,exact_else_wildcard,project_behavior,S12,N6,refused,refused,refused",
   "yandex,RandomBot,exact_else_wildcard,project_behavior,S12,N6,refused,refused,refused",
@@ -648,7 +651,7 @@ test_that("the bing and yandex lines of the table in 2.4, under any ruleset", {
   for (ruleset in engine_rulesets_v1()) {
     expect_selection(
       selection_of("bingbot", ruleset, "bing"),
-      "exact_else_wildcard", "tester_observed", spec_sources[["S4"]],
+      "exact_or_suffix_else_wildcard", "tester_observed", spec_sources[["S4"]],
       info = ruleset
     )
     expect_selection(
@@ -665,11 +668,14 @@ test_that("the bing and yandex lines of the table in 2.4, under any ruleset", {
       "exact_else_wildcard", "project_behavior", spec_sources[["S11"]],
       spec_note(c("N4", "N6"), "bing"), info = ruleset
     )
-    expect_selection(
-      selection_of("Yandex", ruleset, "yandex"),
-      "exact_else_wildcard", "tester_observed", spec_sources[["S5"]],
-      info = ruleset
-    )
+    # YandexBot and its alias Yandex (ROBO-hegmdbon).
+    for (token in c("YandexBot", "yandexbot", "Yandex")) {
+      expect_selection(
+        selection_of(token, ruleset, "yandex"),
+        "prefix_else_wildcard", "tester_observed", spec_sources[["S5"]],
+        info = paste(ruleset, token)
+      )
+    }
     expect_selection(
       selection_of("YandexAdditionalBot", ruleset, "yandex"),
       "exact_only", "tester_observed", spec_sources[["S5"]], info = ruleset
@@ -679,7 +685,7 @@ test_that("the bing and yandex lines of the table in 2.4, under any ruleset", {
       "exact_else_wildcard", "project_behavior", spec_sources[["S12"]],
       spec_note("N6", "yandex"), info = ruleset
     )
-    for (token in c("YandexImages", "yandexbot", "YANDEXMOBILEBOT")) {
+    for (token in c("YandexImages", "YANDEXMOBILEBOT")) {
       expect_selection(
         selection_of(token, ruleset, "yandex"),
         "exact_else_wildcard", "project_behavior", spec_sources[["S12"]],
@@ -738,7 +744,7 @@ test_that("the selection columns are set when the policy skips the matcher", {
   )$results
   expect_identical(r$policy_status, "documentation_gap")
   expect_identical(r$matcher_status, "not_evaluated")
-  expect_identical(r$group_selection, "exact_else_wildcard")
+  expect_identical(r$group_selection, "exact_or_suffix_else_wildcard")
   expect_identical(r$group_selection_provenance, "tester_observed")
   y <- robots_evaluate_url_v1(
     "http://missing.test/x", "YandexAdditionalBot", reader = "yandex",
@@ -1514,11 +1520,12 @@ test_that("a token outside the grammar is refused on every backend", {
 
 test_that("case variants of recorded tokens keep their recorded mode", {
   cases <- list(
-    list("BINGBOT", "bing", "exact_else_wildcard", "tester_observed", NULL),
+    list("BINGBOT", "bing", "exact_or_suffix_else_wildcard", "tester_observed",
+         NULL),
     list("ADIDXBOT", "bing", "exact_only", "tester_observed", NULL),
     list("yandexadditionalbot", "yandex", "exact_only", "tester_observed",
          NULL),
-    list("YANDEX", "yandex", "exact_else_wildcard", "tester_observed", NULL),
+    list("YANDEX", "yandex", "prefix_else_wildcard", "tester_observed", NULL),
     list("googlebot-image", "google", "exact_else_parent_else_wildcard",
          "documented", NULL),
     list("ADSBOT-GOOGLE", "google", "exact_only", "documented", NULL),
@@ -1682,7 +1689,8 @@ test_that("both accessors publish one `readers` object", {
   ))
 })
 
-test_that("`readers$group_selection` holds the 24 rows of section 7", {
+test_that("`readers$group_selection` holds the 25 rows of section 7", {
+  # 25 since YandexBot joined the yandex rows (ROBO-hegmdbon).
   for (contract in list(robots_engine_contract_v1(),
                         robots_engine_contract_v2())) {
     gs <- contract$readers$group_selection
@@ -1691,28 +1699,29 @@ test_that("`readers$group_selection` holds the 24 rows of section 7", {
       "parent_token", "group_selection", "group_selection_provenance",
       "group_selection_source", "measured"
     ))
-    expect_identical(nrow(gs), 24L)
+    expect_identical(nrow(gs), 25L)
     # Rows are counted 1 to n, never named by a source id.
-    expect_identical(rownames(gs), as.character(seq_len(24L)))
-    expect_identical(.row_names_info(gs), -24L)
+    expect_identical(rownames(gs), as.character(seq_len(25L)))
+    expect_identical(.row_names_info(gs), -25L)
     prov <- gs$group_selection_provenance
     expect_true(all(prov[!is.na(prov)] %in%
                       engine_group_selection_provenances_v1()))
     counts <- table(factor(gs$reader, engine_readers_ids_v1()))
     expect_identical(
-      as.vector(counts), c(12L, 3L, 3L, 1L, 2L, 3L)
+      as.vector(counts), c(12L, 3L, 4L, 1L, 2L, 3L)
     )
     recorded <- gs[gs$token_class == "recorded", ]
     expect_identical(
       recorded$robots_product_token,
       c(google_crawler_tokens_v1()$crawler_token, "bingbot", "adidxbot",
-        "Yandex", "YandexAdditionalBot", "ChatGPT-User", "Claude-User",
-        "ClaudeBot")
+        "YandexBot", "Yandex", "YandexAdditionalBot", "ChatGPT-User",
+        "Claude-User", "ClaudeBot")
     )
     expect_identical(
       recorded$measured,
-      c(rep("2026-11-09", 11L), rep("2026-07-23", 2L),
-        rep("2026-07-17", 2L), "2026-11-13 to 2026-11-16 and 2026-12-02",
+      c(rep("2026-11-09", 11L), "2026-07-23 and 2026-11-16 to 2026-11-26",
+        "2026-07-23", rep("2026-11-30 and 2026-12-04", 2L), "2026-07-17",
+        "2026-11-13 to 2026-11-16 and 2026-12-02",
         "2026-11-12 to 2026-11-13", "2026-11-22")
     )
     chatgpt <- recorded[recorded$reader == "chatgpt", ]
@@ -1855,8 +1864,8 @@ test_that("the URL facade fills, agrees or aborts as the text one does", {
 
 test_that("the resolver keeps aborting on bing and yandex, naming the mode", {
   promise <- paste("The core's generic token mode for unrecorded tokens",
-                   "arrives with ROBO-jtsmzesl.")
-  for (case in list(c("yandex", "YandexBot"), c("bing", "RandomBot"))) {
+                   "is vendored but not yet bound (ROBO-bqfdoimn).")
+  for (case in list(c("yandex", "YandexImages"), c("bing", "RandomBot"))) {
     err <- expect_error(
       robots_resolve_matcher_profile_v1(case[[1L]], case[[2L]]),
       class = "robotstxtr_unresolvable_matcher_profile"
@@ -1874,7 +1883,8 @@ test_that("the resolver keeps aborting on bing and yandex, naming the mode", {
     )
     expect_identical(conditionMessage(err),
                      product_token_error_message_v1(case[[2L]]))
-    expect_false(grepl("ROBO-jtsmzesl", conditionMessage(err), fixed = TRUE))
+    expect_false(grepl("generic token mode", conditionMessage(err),
+                       fixed = TRUE))
     expect_false(inherits(err, "robots_invalid_product_token"))
   }
   # The grammar guard runs before the lookup, so an invalid-UTF-8 token

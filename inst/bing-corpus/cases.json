@@ -592,6 +592,1026 @@
     }
   },
   {
+    "case_id": "obs-mtd-adidxbot-crawl-delay-invalid-negative",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-crawl-delay-invalid"],
+    "probe_case_id": "pc-mtd-adidxbot-crawl-delay-invalid-negative",
+    "body_ref": "body-mtd-adidxbot-crawl-delay-invalid",
+    "body_file": "bodies/body-mtd-adidxbot-crawl-delay-invalid.txt",
+    "body_sha256": "50b1681c8b8e8db5dd3275065beb61a27226b12f4e11e5307f09b481d23edb68",
+    "byte_size": 57,
+    "request_target": "/ci-other/item?probe=crawl-delay-invalid-negative",
+    "request_target_sha256": "5b9d7967d6efc1e4c986f2d676b6d12a8bc9172d20fcdc90c4092c76135985e5",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-crawl-delay-invalid-positive",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-crawl-delay-invalid"],
+    "probe_case_id": "pc-mtd-adidxbot-crawl-delay-invalid-positive",
+    "body_ref": "body-mtd-adidxbot-crawl-delay-invalid",
+    "body_file": "bodies/body-mtd-adidxbot-crawl-delay-invalid.txt",
+    "body_sha256": "50b1681c8b8e8db5dd3275065beb61a27226b12f4e11e5307f09b481d23edb68",
+    "byte_size": 57,
+    "request_target": "/ci-page/item?probe=crawl-delay-invalid-positive",
+    "request_target_sha256": "ab57fe6daf8a81a8ba94b37f522a3d7910d9baf40b4e033276e96cdf5f7a7272",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/ci-page",
+        "value_raw_hex": "2f63692d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-crawl-delay-out-of-range-negative",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-crawl-delay-out-of-range"],
+    "probe_case_id": "pc-mtd-adidxbot-crawl-delay-out-of-range-negative",
+    "body_ref": "body-mtd-adidxbot-crawl-delay-out-of-range",
+    "body_file": "bodies/body-mtd-adidxbot-crawl-delay-out-of-range.txt",
+    "body_sha256": "4050ef8e17c68b52da89301a7221c7d9dfe47df1fa3c7855f60d89b21d6d8ed2",
+    "byte_size": 58,
+    "request_target": "/co-other/item?probe=crawl-delay-out-of-range-negative",
+    "request_target_sha256": "abe8c56788df8eed611a2324d6b4d23c0abe9bffac8695cb9f76826670b9583c",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-crawl-delay-out-of-range-positive",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-crawl-delay-out-of-range"],
+    "probe_case_id": "pc-mtd-adidxbot-crawl-delay-out-of-range-positive",
+    "body_ref": "body-mtd-adidxbot-crawl-delay-out-of-range",
+    "body_file": "bodies/body-mtd-adidxbot-crawl-delay-out-of-range.txt",
+    "body_sha256": "4050ef8e17c68b52da89301a7221c7d9dfe47df1fa3c7855f60d89b21d6d8ed2",
+    "byte_size": 58,
+    "request_target": "/co-page/item?probe=crawl-delay-out-of-range-positive",
+    "request_target_sha256": "1ec9d14807e9eaef24be0d988fa6789d001321bbfc194511eceeca26e0dcff3e",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/co-page",
+        "value_raw_hex": "2f636f2d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-crawl-delay-scoped-negative",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-crawl-delay-scoped"],
+    "probe_case_id": "pc-mtd-adidxbot-crawl-delay-scoped-negative",
+    "body_ref": "body-mtd-adidxbot-crawl-delay-scoped",
+    "body_file": "bodies/body-mtd-adidxbot-crawl-delay-scoped.txt",
+    "body_sha256": "d0fa268a65e167f385dbadbda68fc9fe41898637438581db4924b4cbb462b681",
+    "byte_size": 55,
+    "request_target": "/cs-other/item?probe=crawl-delay-scoped-negative",
+    "request_target_sha256": "06e5cf13fc7fed082e81b521b5c964b0194c9cdadb09d3937d3330bbe5bee233",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-crawl-delay-scoped-positive",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-crawl-delay-scoped"],
+    "probe_case_id": "pc-mtd-adidxbot-crawl-delay-scoped-positive",
+    "body_ref": "body-mtd-adidxbot-crawl-delay-scoped",
+    "body_file": "bodies/body-mtd-adidxbot-crawl-delay-scoped.txt",
+    "body_sha256": "d0fa268a65e167f385dbadbda68fc9fe41898637438581db4924b4cbb462b681",
+    "byte_size": 55,
+    "request_target": "/cs-page/item?probe=crawl-delay-scoped-positive",
+    "request_target_sha256": "2ff252cdfe3bf8ec47b4d34808b18e4c703755768d053c219c9621df1034faca",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/cs-page",
+        "value_raw_hex": "2f63732d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-crawl-delay-unscoped-negative",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-crawl-delay-unscoped"],
+    "probe_case_id": "pc-mtd-adidxbot-crawl-delay-unscoped-negative",
+    "body_ref": "body-mtd-adidxbot-crawl-delay-unscoped",
+    "body_file": "bodies/body-mtd-adidxbot-crawl-delay-unscoped.txt",
+    "body_sha256": "68f597b02f5a2750f29081fd2d40ec8e973dc483d3b6499af8919521c4293b91",
+    "byte_size": 55,
+    "request_target": "/cu-other/item?probe=crawl-delay-unscoped-negative",
+    "request_target_sha256": "ca534e60e18ec7784cdc20e5de17bd48f69709d2fd532d81ba6aa20af241a966",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-crawl-delay-unscoped-positive",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-crawl-delay-unscoped"],
+    "probe_case_id": "pc-mtd-adidxbot-crawl-delay-unscoped-positive",
+    "body_ref": "body-mtd-adidxbot-crawl-delay-unscoped",
+    "body_file": "bodies/body-mtd-adidxbot-crawl-delay-unscoped.txt",
+    "body_sha256": "68f597b02f5a2750f29081fd2d40ec8e973dc483d3b6499af8919521c4293b91",
+    "byte_size": 55,
+    "request_target": "/cu-page/item?probe=crawl-delay-unscoped-positive",
+    "request_target_sha256": "3db4058c8746ec5a5fe3937d720642158e1e7f56df1c1f3ced0ad0e609eede7f",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 3,
+        "type": "disallow",
+        "value": "/cu-page",
+        "value_raw_hex": "2f63752d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-sitemap-after-group-negative",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-sitemap-after-group"],
+    "probe_case_id": "pc-mtd-adidxbot-sitemap-after-group-negative",
+    "body_ref": "body-mtd-adidxbot-sitemap-after-group",
+    "body_file": "bodies/body-mtd-adidxbot-sitemap-after-group.txt",
+    "body_sha256": "983225d5d48a69d6b9b9dfc79ed68674ef77463d3b1bbc0fc9d97eba39ee03c2",
+    "byte_size": 85,
+    "request_target": "/sa-other/item?probe=sitemap-after-group-negative",
+    "request_target_sha256": "70ceb22da2d42dfb1b12fbe2215e00196476566be45f81ca8fe636b8b3832daa",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-sitemap-after-group-positive",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-sitemap-after-group"],
+    "probe_case_id": "pc-mtd-adidxbot-sitemap-after-group-positive",
+    "body_ref": "body-mtd-adidxbot-sitemap-after-group",
+    "body_file": "bodies/body-mtd-adidxbot-sitemap-after-group.txt",
+    "body_sha256": "983225d5d48a69d6b9b9dfc79ed68674ef77463d3b1bbc0fc9d97eba39ee03c2",
+    "byte_size": 85,
+    "request_target": "/sa-page/item?probe=sitemap-after-group-positive",
+    "request_target_sha256": "48e2cc8c525042158cf0d69b9ad23bc5ea416518747096667161b9a42eea4161",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/sa-page",
+        "value_raw_hex": "2f73612d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-sitemap-before-group-negative",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-sitemap-before-group"],
+    "probe_case_id": "pc-mtd-adidxbot-sitemap-before-group-negative",
+    "body_ref": "body-mtd-adidxbot-sitemap-before-group",
+    "body_file": "bodies/body-mtd-adidxbot-sitemap-before-group.txt",
+    "body_sha256": "b94c4a2b2afbc0cd732a7ef520fb8fd4fdc354cab62ad2b4d0ca81ba03f4b1c8",
+    "byte_size": 84,
+    "request_target": "/sb-other/item?probe=sitemap-before-group-negative",
+    "request_target_sha256": "da1f4a7353c967da357b9f2deac6d96297f16a62150f70229bdad2a6c137acb5",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-sitemap-before-group-positive",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-sitemap-before-group"],
+    "probe_case_id": "pc-mtd-adidxbot-sitemap-before-group-positive",
+    "body_ref": "body-mtd-adidxbot-sitemap-before-group",
+    "body_file": "bodies/body-mtd-adidxbot-sitemap-before-group.txt",
+    "body_sha256": "b94c4a2b2afbc0cd732a7ef520fb8fd4fdc354cab62ad2b4d0ca81ba03f4b1c8",
+    "byte_size": 84,
+    "request_target": "/sb-page/item?probe=sitemap-before-group-positive",
+    "request_target_sha256": "5569211fb1e23a7e59a9d933f801a7285aab48c9c260086814aa9f079ccb8892",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 3,
+        "type": "disallow",
+        "value": "/sb-page",
+        "value_raw_hex": "2f73622d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-sitemap-duplicate-negative",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-sitemap-duplicate"],
+    "probe_case_id": "pc-mtd-adidxbot-sitemap-duplicate-negative",
+    "body_ref": "body-mtd-adidxbot-sitemap-duplicate",
+    "body_file": "bodies/body-mtd-adidxbot-sitemap-duplicate.txt",
+    "body_sha256": "0f3692e3357d9d3944bd0b25a890babe9b39588833d33709b1775c4ab6b857ba",
+    "byte_size": 160,
+    "request_target": "/sd-other/item?probe=sitemap-duplicate-negative",
+    "request_target_sha256": "9cd85ca519a2dff64d8edd3a05db4cbca57eff03301dd17b4ec06cb6c113d58e",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-sitemap-duplicate-positive",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-sitemap-duplicate"],
+    "probe_case_id": "pc-mtd-adidxbot-sitemap-duplicate-positive",
+    "body_ref": "body-mtd-adidxbot-sitemap-duplicate",
+    "body_file": "bodies/body-mtd-adidxbot-sitemap-duplicate.txt",
+    "body_sha256": "0f3692e3357d9d3944bd0b25a890babe9b39588833d33709b1775c4ab6b857ba",
+    "byte_size": 160,
+    "request_target": "/sd-page/item?probe=sitemap-duplicate-positive",
+    "request_target_sha256": "51dff5dac3c5162da827a2c66da684121b8647853f0637ebb27019ed13015268",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/sd-page",
+        "value_raw_hex": "2f73642d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-sitemap-empty-negative",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-sitemap-empty"],
+    "probe_case_id": "pc-mtd-adidxbot-sitemap-empty-negative",
+    "body_ref": "body-mtd-adidxbot-sitemap-empty",
+    "body_file": "bodies/body-mtd-adidxbot-sitemap-empty.txt",
+    "body_sha256": "af099c2ff0c3206701e71bcd135262f1e2a3efc384a02ff293f57d2b066501e3",
+    "byte_size": 49,
+    "request_target": "/se-other/item?probe=sitemap-empty-negative",
+    "request_target_sha256": "1cc9ef87fd87494adb901af90d8d2b07f43f2622139e96c8e8f30a811081944a",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-sitemap-empty-positive",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-sitemap-empty"],
+    "probe_case_id": "pc-mtd-adidxbot-sitemap-empty-positive",
+    "body_ref": "body-mtd-adidxbot-sitemap-empty",
+    "body_file": "bodies/body-mtd-adidxbot-sitemap-empty.txt",
+    "body_sha256": "af099c2ff0c3206701e71bcd135262f1e2a3efc384a02ff293f57d2b066501e3",
+    "byte_size": 49,
+    "request_target": "/se-page/item?probe=sitemap-empty-positive",
+    "request_target_sha256": "f3cfff12c2042f1e937e0f723f2b704b2620d812b3bf253bba5ec57d01e99850",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/se-page",
+        "value_raw_hex": "2f73652d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-sitemap-inside-group-negative",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-sitemap-inside-group"],
+    "probe_case_id": "pc-mtd-adidxbot-sitemap-inside-group-negative",
+    "body_ref": "body-mtd-adidxbot-sitemap-inside-group",
+    "body_file": "bodies/body-mtd-adidxbot-sitemap-inside-group.txt",
+    "body_sha256": "afd5a082f8178b3d5e033ffb294dd5a06ff3d320ce39eac4722d62b72b0ed434",
+    "byte_size": 84,
+    "request_target": "/sg-other/item?probe=sitemap-inside-group-negative",
+    "request_target_sha256": "1d34adc73b71c13a5cffc961ab03d0b4910806fa2229a743e396a29a87d5b285",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-sitemap-inside-group-positive",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-sitemap-inside-group"],
+    "probe_case_id": "pc-mtd-adidxbot-sitemap-inside-group-positive",
+    "body_ref": "body-mtd-adidxbot-sitemap-inside-group",
+    "body_file": "bodies/body-mtd-adidxbot-sitemap-inside-group.txt",
+    "body_sha256": "afd5a082f8178b3d5e033ffb294dd5a06ff3d320ce39eac4722d62b72b0ed434",
+    "byte_size": 84,
+    "request_target": "/sg-page/item?probe=sitemap-inside-group-positive",
+    "request_target_sha256": "745ac9818a98d37be95547ba746482265b5fddaca43bc3f9e98bf2233746237b",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 3,
+        "type": "disallow",
+        "value": "/sg-page",
+        "value_raw_hex": "2f73672d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-unknown-field-negative",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-unknown-field"],
+    "probe_case_id": "pc-mtd-adidxbot-unknown-field-negative",
+    "body_ref": "body-mtd-adidxbot-unknown-field",
+    "body_file": "bodies/body-mtd-adidxbot-unknown-field.txt",
+    "body_sha256": "6078df2d8f40261fdacad83b21849005b5127a7b7d77553d9c308b7b1f30454e",
+    "byte_size": 52,
+    "request_target": "/uf-other/item?probe=unknown-field-negative",
+    "request_target_sha256": "ff73d094f3502af23d535527082d46908cfc3e743b6783ef9e0d87bb00c61e8e",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-adidxbot-unknown-field-positive",
+    "profile": "adidxbot",
+    "unit": "adidxbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-adidxbot-unknown-field"],
+    "probe_case_id": "pc-mtd-adidxbot-unknown-field-positive",
+    "body_ref": "body-mtd-adidxbot-unknown-field",
+    "body_file": "bodies/body-mtd-adidxbot-unknown-field.txt",
+    "body_sha256": "6078df2d8f40261fdacad83b21849005b5127a7b7d77553d9c308b7b1f30454e",
+    "byte_size": 52,
+    "request_target": "/uf-page/item?probe=unknown-field-positive",
+    "request_target_sha256": "f1fae449a26fe5ca2c6106656015cf1fb4dc4219add29c772608af8af32eadda",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/uf-page",
+        "value_raw_hex": "2f75662d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-crawl-delay-invalid-negative",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-crawl-delay-invalid"],
+    "probe_case_id": "pc-mtd-bingbot-crawl-delay-invalid-negative",
+    "body_ref": "body-mtd-bingbot-crawl-delay-invalid",
+    "body_file": "bodies/body-mtd-bingbot-crawl-delay-invalid.txt",
+    "body_sha256": "6566d2950ab67c2b16e387d747fd106fa72c4ebdd1dae7258b0876e3c77d1cd6",
+    "byte_size": 56,
+    "request_target": "/ci-other/item?probe=crawl-delay-invalid-negative",
+    "request_target_sha256": "5b9d7967d6efc1e4c986f2d676b6d12a8bc9172d20fcdc90c4092c76135985e5",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-crawl-delay-invalid-positive",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-crawl-delay-invalid"],
+    "probe_case_id": "pc-mtd-bingbot-crawl-delay-invalid-positive",
+    "body_ref": "body-mtd-bingbot-crawl-delay-invalid",
+    "body_file": "bodies/body-mtd-bingbot-crawl-delay-invalid.txt",
+    "body_sha256": "6566d2950ab67c2b16e387d747fd106fa72c4ebdd1dae7258b0876e3c77d1cd6",
+    "byte_size": 56,
+    "request_target": "/ci-page/item?probe=crawl-delay-invalid-positive",
+    "request_target_sha256": "ab57fe6daf8a81a8ba94b37f522a3d7910d9baf40b4e033276e96cdf5f7a7272",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/ci-page",
+        "value_raw_hex": "2f63692d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-crawl-delay-out-of-range-negative",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-crawl-delay-out-of-range"],
+    "probe_case_id": "pc-mtd-bingbot-crawl-delay-out-of-range-negative",
+    "body_ref": "body-mtd-bingbot-crawl-delay-out-of-range",
+    "body_file": "bodies/body-mtd-bingbot-crawl-delay-out-of-range.txt",
+    "body_sha256": "4e92cbc8d2cf4e3768195a6ef460ffa224dcf64fd90ed24642522e8d053ed43a",
+    "byte_size": 57,
+    "request_target": "/co-other/item?probe=crawl-delay-out-of-range-negative",
+    "request_target_sha256": "abe8c56788df8eed611a2324d6b4d23c0abe9bffac8695cb9f76826670b9583c",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-crawl-delay-out-of-range-positive",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-crawl-delay-out-of-range"],
+    "probe_case_id": "pc-mtd-bingbot-crawl-delay-out-of-range-positive",
+    "body_ref": "body-mtd-bingbot-crawl-delay-out-of-range",
+    "body_file": "bodies/body-mtd-bingbot-crawl-delay-out-of-range.txt",
+    "body_sha256": "4e92cbc8d2cf4e3768195a6ef460ffa224dcf64fd90ed24642522e8d053ed43a",
+    "byte_size": 57,
+    "request_target": "/co-page/item?probe=crawl-delay-out-of-range-positive",
+    "request_target_sha256": "1ec9d14807e9eaef24be0d988fa6789d001321bbfc194511eceeca26e0dcff3e",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/co-page",
+        "value_raw_hex": "2f636f2d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-crawl-delay-scoped-negative",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-crawl-delay-scoped"],
+    "probe_case_id": "pc-mtd-bingbot-crawl-delay-scoped-negative",
+    "body_ref": "body-mtd-bingbot-crawl-delay-scoped",
+    "body_file": "bodies/body-mtd-bingbot-crawl-delay-scoped.txt",
+    "body_sha256": "e3510bc51ee2236017fa07af6c33331152dc0f4dcf2f63726dfc035019d9ee9d",
+    "byte_size": 54,
+    "request_target": "/cs-other/item?probe=crawl-delay-scoped-negative",
+    "request_target_sha256": "06e5cf13fc7fed082e81b521b5c964b0194c9cdadb09d3937d3330bbe5bee233",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-crawl-delay-scoped-positive",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-crawl-delay-scoped"],
+    "probe_case_id": "pc-mtd-bingbot-crawl-delay-scoped-positive",
+    "body_ref": "body-mtd-bingbot-crawl-delay-scoped",
+    "body_file": "bodies/body-mtd-bingbot-crawl-delay-scoped.txt",
+    "body_sha256": "e3510bc51ee2236017fa07af6c33331152dc0f4dcf2f63726dfc035019d9ee9d",
+    "byte_size": 54,
+    "request_target": "/cs-page/item?probe=crawl-delay-scoped-positive",
+    "request_target_sha256": "2ff252cdfe3bf8ec47b4d34808b18e4c703755768d053c219c9621df1034faca",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/cs-page",
+        "value_raw_hex": "2f63732d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-crawl-delay-unscoped-negative",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-crawl-delay-unscoped"],
+    "probe_case_id": "pc-mtd-bingbot-crawl-delay-unscoped-negative",
+    "body_ref": "body-mtd-bingbot-crawl-delay-unscoped",
+    "body_file": "bodies/body-mtd-bingbot-crawl-delay-unscoped.txt",
+    "body_sha256": "6050307ba4654d90259bde3288c5cefb7e35c963142f41c1a15eea29383d8e5e",
+    "byte_size": 54,
+    "request_target": "/cu-other/item?probe=crawl-delay-unscoped-negative",
+    "request_target_sha256": "ca534e60e18ec7784cdc20e5de17bd48f69709d2fd532d81ba6aa20af241a966",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-crawl-delay-unscoped-positive",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-crawl-delay-unscoped"],
+    "probe_case_id": "pc-mtd-bingbot-crawl-delay-unscoped-positive",
+    "body_ref": "body-mtd-bingbot-crawl-delay-unscoped",
+    "body_file": "bodies/body-mtd-bingbot-crawl-delay-unscoped.txt",
+    "body_sha256": "6050307ba4654d90259bde3288c5cefb7e35c963142f41c1a15eea29383d8e5e",
+    "byte_size": 54,
+    "request_target": "/cu-page/item?probe=crawl-delay-unscoped-positive",
+    "request_target_sha256": "3db4058c8746ec5a5fe3937d720642158e1e7f56df1c1f3ced0ad0e609eede7f",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 3,
+        "type": "disallow",
+        "value": "/cu-page",
+        "value_raw_hex": "2f63752d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-sitemap-after-group-negative",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-sitemap-after-group"],
+    "probe_case_id": "pc-mtd-bingbot-sitemap-after-group-negative",
+    "body_ref": "body-mtd-bingbot-sitemap-after-group",
+    "body_file": "bodies/body-mtd-bingbot-sitemap-after-group.txt",
+    "body_sha256": "781e035f77df1c98aaf26139ba676a68897c2104feacaffc6bd276ffd870dfa9",
+    "byte_size": 84,
+    "request_target": "/sa-other/item?probe=sitemap-after-group-negative",
+    "request_target_sha256": "70ceb22da2d42dfb1b12fbe2215e00196476566be45f81ca8fe636b8b3832daa",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-sitemap-after-group-positive",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-sitemap-after-group"],
+    "probe_case_id": "pc-mtd-bingbot-sitemap-after-group-positive",
+    "body_ref": "body-mtd-bingbot-sitemap-after-group",
+    "body_file": "bodies/body-mtd-bingbot-sitemap-after-group.txt",
+    "body_sha256": "781e035f77df1c98aaf26139ba676a68897c2104feacaffc6bd276ffd870dfa9",
+    "byte_size": 84,
+    "request_target": "/sa-page/item?probe=sitemap-after-group-positive",
+    "request_target_sha256": "48e2cc8c525042158cf0d69b9ad23bc5ea416518747096667161b9a42eea4161",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/sa-page",
+        "value_raw_hex": "2f73612d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-sitemap-before-group-negative",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-sitemap-before-group"],
+    "probe_case_id": "pc-mtd-bingbot-sitemap-before-group-negative",
+    "body_ref": "body-mtd-bingbot-sitemap-before-group",
+    "body_file": "bodies/body-mtd-bingbot-sitemap-before-group.txt",
+    "body_sha256": "2bc4fba54cafc02a06428f73c99880df2546ef48793e4f39f33040bf801013b4",
+    "byte_size": 83,
+    "request_target": "/sb-other/item?probe=sitemap-before-group-negative",
+    "request_target_sha256": "da1f4a7353c967da357b9f2deac6d96297f16a62150f70229bdad2a6c137acb5",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-sitemap-before-group-positive",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-sitemap-before-group"],
+    "probe_case_id": "pc-mtd-bingbot-sitemap-before-group-positive",
+    "body_ref": "body-mtd-bingbot-sitemap-before-group",
+    "body_file": "bodies/body-mtd-bingbot-sitemap-before-group.txt",
+    "body_sha256": "2bc4fba54cafc02a06428f73c99880df2546ef48793e4f39f33040bf801013b4",
+    "byte_size": 83,
+    "request_target": "/sb-page/item?probe=sitemap-before-group-positive",
+    "request_target_sha256": "5569211fb1e23a7e59a9d933f801a7285aab48c9c260086814aa9f079ccb8892",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 3,
+        "type": "disallow",
+        "value": "/sb-page",
+        "value_raw_hex": "2f73622d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-sitemap-duplicate-negative",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-sitemap-duplicate"],
+    "probe_case_id": "pc-mtd-bingbot-sitemap-duplicate-negative",
+    "body_ref": "body-mtd-bingbot-sitemap-duplicate",
+    "body_file": "bodies/body-mtd-bingbot-sitemap-duplicate.txt",
+    "body_sha256": "53ea65b48dc772948453d0966b6075461c2e7d8fca1ee3738d9cc3092b420063",
+    "byte_size": 159,
+    "request_target": "/sd-other/item?probe=sitemap-duplicate-negative",
+    "request_target_sha256": "9cd85ca519a2dff64d8edd3a05db4cbca57eff03301dd17b4ec06cb6c113d58e",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-sitemap-duplicate-positive",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-sitemap-duplicate"],
+    "probe_case_id": "pc-mtd-bingbot-sitemap-duplicate-positive",
+    "body_ref": "body-mtd-bingbot-sitemap-duplicate",
+    "body_file": "bodies/body-mtd-bingbot-sitemap-duplicate.txt",
+    "body_sha256": "53ea65b48dc772948453d0966b6075461c2e7d8fca1ee3738d9cc3092b420063",
+    "byte_size": 159,
+    "request_target": "/sd-page/item?probe=sitemap-duplicate-positive",
+    "request_target_sha256": "51dff5dac3c5162da827a2c66da684121b8647853f0637ebb27019ed13015268",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/sd-page",
+        "value_raw_hex": "2f73642d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-sitemap-empty-negative",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-sitemap-empty"],
+    "probe_case_id": "pc-mtd-bingbot-sitemap-empty-negative",
+    "body_ref": "body-mtd-bingbot-sitemap-empty",
+    "body_file": "bodies/body-mtd-bingbot-sitemap-empty.txt",
+    "body_sha256": "3a96dcba9d413c34a6170ad53dc3c885c7819db05fc9cd8a340bd8a8d1ab2217",
+    "byte_size": 48,
+    "request_target": "/se-other/item?probe=sitemap-empty-negative",
+    "request_target_sha256": "1cc9ef87fd87494adb901af90d8d2b07f43f2622139e96c8e8f30a811081944a",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-sitemap-empty-positive",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-sitemap-empty"],
+    "probe_case_id": "pc-mtd-bingbot-sitemap-empty-positive",
+    "body_ref": "body-mtd-bingbot-sitemap-empty",
+    "body_file": "bodies/body-mtd-bingbot-sitemap-empty.txt",
+    "body_sha256": "3a96dcba9d413c34a6170ad53dc3c885c7819db05fc9cd8a340bd8a8d1ab2217",
+    "byte_size": 48,
+    "request_target": "/se-page/item?probe=sitemap-empty-positive",
+    "request_target_sha256": "f3cfff12c2042f1e937e0f723f2b704b2620d812b3bf253bba5ec57d01e99850",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/se-page",
+        "value_raw_hex": "2f73652d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-sitemap-inside-group-negative",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-sitemap-inside-group"],
+    "probe_case_id": "pc-mtd-bingbot-sitemap-inside-group-negative",
+    "body_ref": "body-mtd-bingbot-sitemap-inside-group",
+    "body_file": "bodies/body-mtd-bingbot-sitemap-inside-group.txt",
+    "body_sha256": "9804615f776546eadea13204478d679c0fcc9b606e04b099ff6e0ea669eb6cfe",
+    "byte_size": 83,
+    "request_target": "/sg-other/item?probe=sitemap-inside-group-negative",
+    "request_target_sha256": "1d34adc73b71c13a5cffc961ab03d0b4910806fa2229a743e396a29a87d5b285",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-sitemap-inside-group-positive",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-sitemap-inside-group"],
+    "probe_case_id": "pc-mtd-bingbot-sitemap-inside-group-positive",
+    "body_ref": "body-mtd-bingbot-sitemap-inside-group",
+    "body_file": "bodies/body-mtd-bingbot-sitemap-inside-group.txt",
+    "body_sha256": "9804615f776546eadea13204478d679c0fcc9b606e04b099ff6e0ea669eb6cfe",
+    "byte_size": 83,
+    "request_target": "/sg-page/item?probe=sitemap-inside-group-positive",
+    "request_target_sha256": "745ac9818a98d37be95547ba746482265b5fddaca43bc3f9e98bf2233746237b",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 3,
+        "type": "disallow",
+        "value": "/sg-page",
+        "value_raw_hex": "2f73672d70616765"
+      }
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-unknown-field-negative",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-unknown-field"],
+    "probe_case_id": "pc-mtd-bingbot-unknown-field-negative",
+    "body_ref": "body-mtd-bingbot-unknown-field",
+    "body_file": "bodies/body-mtd-bingbot-unknown-field.txt",
+    "body_sha256": "2577a1076ebcb5d814397a0ec235dda31690bfd4947184add2872d8f7ce8706f",
+    "byte_size": 51,
+    "request_target": "/uf-other/item?probe=unknown-field-negative",
+    "request_target_sha256": "ff73d094f3502af23d535527082d46908cfc3e743b6783ef9e0d87bb00c61e8e",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-mtd-bingbot-unknown-field-positive",
+    "profile": "bingbot",
+    "unit": "bingbot-metadata-v1",
+    "expectation_ids": ["exp-mtd-bingbot-unknown-field"],
+    "probe_case_id": "pc-mtd-bingbot-unknown-field-positive",
+    "body_ref": "body-mtd-bingbot-unknown-field",
+    "body_file": "bodies/body-mtd-bingbot-unknown-field.txt",
+    "body_sha256": "2577a1076ebcb5d814397a0ec235dda31690bfd4947184add2872d8f7ce8706f",
+    "byte_size": 51,
+    "request_target": "/uf-page/item?probe=unknown-field-positive",
+    "request_target_sha256": "f1fae449a26fe5ca2c6106656015cf1fb4dc4219add29c772608af8af32eadda",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/uf-page",
+        "value_raw_hex": "2f75662d70616765"
+      }
+    }
+  },
+  {
     "case_id": "obs-ord-adidxbot-implicit-suffix-negative",
     "profile": "adidxbot",
     "unit": "adidxbot-ordinary-v1",
@@ -4121,6 +5141,312 @@
         "value": "/hu-a%2Fb",
         "value_raw_hex": "2f68752d6125324662"
       }
+    }
+  },
+  {
+    "case_id": "obs-uasrv-bingbot-rl86-x",
+    "profile": "bingbot",
+    "unit": "bingbot-ua-suffix-served-v1",
+    "expectation_ids": ["exp-uasrv-bingbot-rl86"],
+    "probe_case_id": "pc-uasrv-bingbot-rl86-x",
+    "body_ref": "body-uasrv-bingbot-rl86",
+    "body_file": "bodies/body-uasrv-bingbot-rl86.txt",
+    "body_sha256": "e4579ab6609deab09669aa7aa105a013b69caec9cfcad7e1a0b92160a7173e73",
+    "byte_size": 67,
+    "request_target": "/x/abcdef/",
+    "request_target_sha256": "1e59f5f520c61ef489f011cceec3297a041a2d1d237d3e37f3a37e6adf7ef708",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/x/",
+        "value_raw_hex": "2f782f"
+      }
+    }
+  },
+  {
+    "case_id": "obs-uasrv-bingbot-rl86-y",
+    "profile": "bingbot",
+    "unit": "bingbot-ua-suffix-served-v1",
+    "expectation_ids": ["exp-uasrv-bingbot-rl86"],
+    "probe_case_id": "pc-uasrv-bingbot-rl86-y",
+    "body_ref": "body-uasrv-bingbot-rl86",
+    "body_file": "bodies/body-uasrv-bingbot-rl86.txt",
+    "body_sha256": "e4579ab6609deab09669aa7aa105a013b69caec9cfcad7e1a0b92160a7173e73",
+    "byte_size": 67,
+    "request_target": "/y/abcdef/",
+    "request_target_sha256": "daedc7455ecd5a288b3e122adefadcc7d3b28b9e9d12f543198e8f4be5b717f4",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-uasrv-bingbot-rl87-x",
+    "profile": "bingbot",
+    "unit": "bingbot-ua-suffix-served-v1",
+    "expectation_ids": ["exp-uasrv-bingbot-rl87"],
+    "probe_case_id": "pc-uasrv-bingbot-rl87-x",
+    "body_ref": "body-uasrv-bingbot-rl87",
+    "body_file": "bodies/body-uasrv-bingbot-rl87.txt",
+    "body_sha256": "80c6e7b7b2a58c01355029803370d4a2318693e34b3cf05011821cf977916534",
+    "byte_size": 67,
+    "request_target": "/x/abcdef/",
+    "request_target_sha256": "1e59f5f520c61ef489f011cceec3297a041a2d1d237d3e37f3a37e6adf7ef708",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/x/",
+        "value_raw_hex": "2f782f"
+      }
+    }
+  },
+  {
+    "case_id": "obs-uasrv-bingbot-rl87-y",
+    "profile": "bingbot",
+    "unit": "bingbot-ua-suffix-served-v1",
+    "expectation_ids": ["exp-uasrv-bingbot-rl87"],
+    "probe_case_id": "pc-uasrv-bingbot-rl87-y",
+    "body_ref": "body-uasrv-bingbot-rl87",
+    "body_file": "bodies/body-uasrv-bingbot-rl87.txt",
+    "body_sha256": "80c6e7b7b2a58c01355029803370d4a2318693e34b3cf05011821cf977916534",
+    "byte_size": 67,
+    "request_target": "/y/abcdef/",
+    "request_target_sha256": "daedc7455ecd5a288b3e122adefadcc7d3b28b9e9d12f543198e8f4be5b717f4",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-uasrv-bingbot-rl88-x",
+    "profile": "bingbot",
+    "unit": "bingbot-ua-suffix-served-v1",
+    "expectation_ids": ["exp-uasrv-bingbot-rl88"],
+    "probe_case_id": "pc-uasrv-bingbot-rl88-x",
+    "body_ref": "body-uasrv-bingbot-rl88",
+    "body_file": "bodies/body-uasrv-bingbot-rl88.txt",
+    "body_sha256": "df50990b5ede4e6d28f81e5df75f9fdb55e25ccd35a2f13a95410b298859f82a",
+    "byte_size": 64,
+    "request_target": "/x/abcdef/",
+    "request_target_sha256": "1e59f5f520c61ef489f011cceec3297a041a2d1d237d3e37f3a37e6adf7ef708",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/x/",
+        "value_raw_hex": "2f782f"
+      }
+    }
+  },
+  {
+    "case_id": "obs-uasrv-bingbot-rl88-y",
+    "profile": "bingbot",
+    "unit": "bingbot-ua-suffix-served-v1",
+    "expectation_ids": ["exp-uasrv-bingbot-rl88"],
+    "probe_case_id": "pc-uasrv-bingbot-rl88-y",
+    "body_ref": "body-uasrv-bingbot-rl88",
+    "body_file": "bodies/body-uasrv-bingbot-rl88.txt",
+    "body_sha256": "df50990b5ede4e6d28f81e5df75f9fdb55e25ccd35a2f13a95410b298859f82a",
+    "byte_size": 64,
+    "request_target": "/y/abcdef/",
+    "request_target_sha256": "daedc7455ecd5a288b3e122adefadcc7d3b28b9e9d12f543198e8f4be5b717f4",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-uasub-bingbot-rl86-x",
+    "profile": "bingbot",
+    "unit": "bingbot-ua-suffix-submitted-v1",
+    "expectation_ids": ["exp-uasub-bingbot-rl86"],
+    "probe_case_id": "pc-uasub-bingbot-rl86-x",
+    "body_ref": "body-uasub-bingbot-rl86",
+    "body_file": "bodies/body-uasub-bingbot-rl86.txt",
+    "body_sha256": "e4579ab6609deab09669aa7aa105a013b69caec9cfcad7e1a0b92160a7173e73",
+    "byte_size": 67,
+    "request_target": "/x/abcdef/",
+    "request_target_sha256": "1e59f5f520c61ef489f011cceec3297a041a2d1d237d3e37f3a37e6adf7ef708",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/x/",
+        "value_raw_hex": "2f782f"
+      }
+    }
+  },
+  {
+    "case_id": "obs-uasub-bingbot-rl86-y",
+    "profile": "bingbot",
+    "unit": "bingbot-ua-suffix-submitted-v1",
+    "expectation_ids": ["exp-uasub-bingbot-rl86"],
+    "probe_case_id": "pc-uasub-bingbot-rl86-y",
+    "body_ref": "body-uasub-bingbot-rl86",
+    "body_file": "bodies/body-uasub-bingbot-rl86.txt",
+    "body_sha256": "e4579ab6609deab09669aa7aa105a013b69caec9cfcad7e1a0b92160a7173e73",
+    "byte_size": 67,
+    "request_target": "/y/abcdef/",
+    "request_target_sha256": "daedc7455ecd5a288b3e122adefadcc7d3b28b9e9d12f543198e8f4be5b717f4",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-uasub-bingbot-rl87-x",
+    "profile": "bingbot",
+    "unit": "bingbot-ua-suffix-submitted-v1",
+    "expectation_ids": ["exp-uasub-bingbot-rl87"],
+    "probe_case_id": "pc-uasub-bingbot-rl87-x",
+    "body_ref": "body-uasub-bingbot-rl87",
+    "body_file": "bodies/body-uasub-bingbot-rl87.txt",
+    "body_sha256": "80c6e7b7b2a58c01355029803370d4a2318693e34b3cf05011821cf977916534",
+    "byte_size": 67,
+    "request_target": "/x/abcdef/",
+    "request_target_sha256": "1e59f5f520c61ef489f011cceec3297a041a2d1d237d3e37f3a37e6adf7ef708",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/x/",
+        "value_raw_hex": "2f782f"
+      }
+    }
+  },
+  {
+    "case_id": "obs-uasub-bingbot-rl87-y",
+    "profile": "bingbot",
+    "unit": "bingbot-ua-suffix-submitted-v1",
+    "expectation_ids": ["exp-uasub-bingbot-rl87"],
+    "probe_case_id": "pc-uasub-bingbot-rl87-y",
+    "body_ref": "body-uasub-bingbot-rl87",
+    "body_file": "bodies/body-uasub-bingbot-rl87.txt",
+    "body_sha256": "80c6e7b7b2a58c01355029803370d4a2318693e34b3cf05011821cf977916534",
+    "byte_size": 67,
+    "request_target": "/y/abcdef/",
+    "request_target_sha256": "daedc7455ecd5a288b3e122adefadcc7d3b28b9e9d12f543198e8f4be5b717f4",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
+    }
+  },
+  {
+    "case_id": "obs-uasub-bingbot-rl88-x",
+    "profile": "bingbot",
+    "unit": "bingbot-ua-suffix-submitted-v1",
+    "expectation_ids": ["exp-uasub-bingbot-rl88"],
+    "probe_case_id": "pc-uasub-bingbot-rl88-x",
+    "body_ref": "body-uasub-bingbot-rl88",
+    "body_file": "bodies/body-uasub-bingbot-rl88.txt",
+    "body_sha256": "df50990b5ede4e6d28f81e5df75f9fdb55e25ccd35a2f13a95410b298859f82a",
+    "byte_size": 64,
+    "request_target": "/x/abcdef/",
+    "request_target_sha256": "1e59f5f520c61ef489f011cceec3297a041a2d1d237d3e37f3a37e6adf7ef708",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "disallow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "disallow",
+      "reason": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/x/",
+        "value_raw_hex": "2f782f"
+      }
+    }
+  },
+  {
+    "case_id": "obs-uasub-bingbot-rl88-y",
+    "profile": "bingbot",
+    "unit": "bingbot-ua-suffix-submitted-v1",
+    "expectation_ids": ["exp-uasub-bingbot-rl88"],
+    "probe_case_id": "pc-uasub-bingbot-rl88-y",
+    "body_ref": "body-uasub-bingbot-rl88",
+    "body_file": "bodies/body-uasub-bingbot-rl88.txt",
+    "body_sha256": "df50990b5ede4e6d28f81e5df75f9fdb55e25ccd35a2f13a95410b298859f82a",
+    "byte_size": 64,
+    "request_target": "/y/abcdef/",
+    "request_target_sha256": "daedc7455ecd5a288b3e122adefadcc7d3b28b9e9d12f543198e8f4be5b717f4",
+    "tester_observed": {
+      "terminal_outcome": "evaluated",
+      "decision": "allow"
+    },
+    "matcher_expected": {
+      "matcher_status": "evaluated",
+      "url_decision": "allow",
+      "reason": "default_allow",
+      "matched_rule": null
     }
   },
   {

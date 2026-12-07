@@ -1,8 +1,10 @@
 # ROBO-gkwhuxhz: the stacked and joined User-agent checks read each line as
 # the package's Bing matcher does (bing_line_kinds(), after its lexer,
 # design/robotstxtbing-v2-spec.md section 9.2): a field other than
-# User-agent, Allow or Disallow ends a stacked run (section 9.3, rule 2a); a
-# line with no colon, an empty name or a name outside ASCII is malformed,
+# User-agent, Allow or Disallow ends a stacked run (section 9.3, rule 2a), and
+# since robotstxtbing 0.2.0 so does a line with no colon led by a word that
+# names no field; one with no colon after a known field name, an empty name
+# or a name outside ASCII is malformed,
 # which the matcher reads through and Bing's tester has not been probed on
 # in that place, so the rows call it untested; a byte-order mark is never
 # stripped (section 9.1). Every body is synthetic.
@@ -35,18 +37,22 @@ test_that("a User-agent typo with a name outside ASCII is untested on Bing", {
   expect_identical(bm_bing(body, "OtherBot"), "disallow")
 })
 
-test_that("a line Google reads as no field is untested on Bing", {
+test_that("a colon-less line Google reads as no field ends a run on Bing", {
+  # Since robotstxtbing 0.2.0 a line with no colon whose first word is no
+  # field name Bing knows ends a stacked run (rule 2a); its reading on
+  # Yandex's tester is still untested.
   body <- bm_lines("User-agent: *", "garbage",
                    "User-agent: __usage_ai-training", "Disallow: /")
-  expect_match(bm_message(body, stacked),
-               "Bing's and Yandex's readings of line 2 are untested.",
-               fixed = TRUE)
-  expect_identical(bm_bing(body, "OtherBot"), "disallow")
+  expect_match(bm_message(body, stacked), paste(
+    "Bing's parser ends the group at a line between the two;",
+    "Yandex's reading of line 2 is untested."
+  ), fixed = TRUE)
+  expect_identical(bm_bing(body, "OtherBot"), "allow")
   body <- bm_lines("User-agent: A", "garbage", "Sitemap: https://e.com/s",
                    "User-agent: B", "Disallow: /x")
   expect_match(bm_message(body, joined), paste(
-    "Bing and Yandex end the group by line 3 (their readings of line 2 are",
-    "untested), so neither gives these rules to A."
+    "Bing ends the group at line 2, and Yandex by line 3 (its reading of",
+    "line 2 is untested), so neither gives these rules to A."
   ), fixed = TRUE)
 })
 
@@ -62,7 +68,7 @@ test_that("an empty name is malformed and a spaced one ends a run on Bing", {
   body <- bm_lines("User-agent: *", "Crawl delay: 5",
                    "User-agent: __usage_ai-training", "Disallow: /")
   expect_match(bm_message(body, stacked),
-               "Bing's parser ends the group at the directive line between",
+               "Bing's parser ends the group at a line between",
                fixed = TRUE)
   expect_identical(bm_bing(body, "OtherBot"), "allow")
 })

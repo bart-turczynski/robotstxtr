@@ -58,12 +58,14 @@ test_that("the reproduction URL is unmarked", {
   expect_identical(Encoding(el_url()), "unknown")
 })
 
+# Bing holds the café rule inert and Yandex never matches a raw non-ASCII
+# rule (ROBO-spssfbdo), so both allow the path whatever the locale.
 test_that("a UTF-8 locale hands both extractors the URL's bytes", {
   el_with_ctype(el_utf8_locales, {
     expect_identical(el_bing(el_url()), el_target)
     expect_identical(el_yandex(el_url()), el_target)
-    expect_identical(el_decision("bing"), "disallow")
-    expect_identical(el_decision("yandex"), "disallow")
+    expect_identical(el_decision("bing"), "allow")
+    expect_identical(el_decision("yandex"), "allow")
   })
 })
 
@@ -79,11 +81,51 @@ test_that("under C the Yandex extractor sees the URL's bytes", {
   })
 })
 
-test_that("under C Bing and Yandex disallow the path, as in UTF-8", {
+test_that("under C Bing and Yandex allow the path, as in UTF-8", {
   el_with_ctype("C", {
-    expect_identical(el_decision("bing"), "disallow")
-    expect_identical(el_decision("yandex"), "disallow")
+    expect_identical(el_decision("bing"), "allow")
+    expect_identical(el_decision("yandex"), "allow")
   })
+})
+
+# A decision that a "<xx>" target would change on both backends: the path
+# ends in U+4E2D (E4 B8 AD), outside Bing's inert set, so Bing matches the
+# raw rule on line 2; Yandex writes the target's bytes as `%E4%B8%AD` and
+# matches the escaped rule on line 3. The target "/caf<e4><b8><ad>" matches
+# neither.
+el_mb <- as.raw(c(0xe4, 0xb8, 0xad))
+el_mb_url <- function() {
+  rawToChar(c(charToRaw("https://example.com/caf"), el_mb))
+}
+el_mb_decision <- function(backend, url = el_mb_url()) {
+  body <- rawToChar(c(
+    charToRaw("User-agent: *\nDisallow: /caf"), el_mb,
+    charToRaw("\nDisallow: /caf%E4%B8%AD\n")
+  ))
+  token <- switch(backend, bing = "bingbot", yandex = "Yandex")
+  ruleset <- switch(backend, bing = "assumed_rfc9309", yandex = "yandex")
+  r <- robots_evaluate_text_v1(body, url, token, ruleset, backend)$results
+  c(r$url_decision, as.character(r$matched_line))
+}
+
+test_that("Bing and Yandex match a multibyte path in every locale", {
+  expect_identical(Encoding(el_mb_url()), "unknown")
+  want <- list(bing = c("disallow", "2"), yandex = c("disallow", "3"))
+  for (locales in list("C", el_utf8_locales)) {
+    el_with_ctype(locales, {
+      for (backend in names(want)) {
+        expect_identical(el_mb_decision(backend), want[[backend]],
+                         label = paste(backend, locales[[1L]]))
+      }
+    })
+  }
+  # The escaped text a locale bug would hand the cores matches neither rule.
+  for (backend in names(want)) {
+    expect_identical(
+      el_mb_decision(backend, "https://example.com/caf<e4><b8><ad>"),
+      c("allow", NA_character_), label = backend
+    )
+  }
 })
 
 test_that("match_yandex_v1() reads an unmarked URL's bytes under C", {
@@ -94,7 +136,7 @@ test_that("match_yandex_v1() reads an unmarked URL's bytes under C", {
     el_utf8_locales,
     match_yandex_v1(list(charToRaw(el_body())), el_url(), "Yandex")
   )
-  expect_identical(in_c$url_decision, "disallow")
+  expect_identical(in_c$url_decision, "allow")
   expect_identical(in_c, in_utf8)
 })
 

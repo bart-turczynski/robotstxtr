@@ -1,0 +1,3 @@
+User-agent: adidxbot
+Disallow: /uf-page
+Foobar: baz

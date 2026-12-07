@@ -62,15 +62,15 @@ hi_identity_consistent <- function(manifest_path, provenance_path) {
 }
 
 # The exact frozen identity constants, composed so no line exceeds 80 chars.
-hi_payload_commit <- "fdd60a7c3bc6825f3b3752562dc0d6ad9387a27e"
-hi_library_version <- "0.2.0"
-hi_profile_id <- "yandex-0.1.0"
-hi_corpus_rev <- "337b9f3b886a92d6dc08c2fce84228d0cd6b801a"
-hi_profile_source_rev <- "337b9f3b886a92d6dc08c2fce84228d0cd6b801a"
+hi_payload_commit <- "3d04ea35abb88044b07ac23f72884877a715328e"
+hi_library_version <- "0.3.1"
+hi_profile_id <- "yandex-0.2.0"
+hi_corpus_rev <- "c6c942c1d82df592b0840afe047069bd0e47c646"
+hi_profile_source_rev <- "c6c942c1d82df592b0840afe047069bd0e47c646"
 hi_evidence <-
-  "9d69d361db81e7d236562dc056b41865da33d467d06f316e2c9a20988e007c96"
+  "049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3"
 hi_archive_sha <-
-  "366dd57e2319f572624bdddffc6ccc1e51f6358d1a011453aebb4541de24bd90"
+  "b6ea5e6febb413c2a8e4e116bdca486efaad9eca7950357c6b528427dda83e86"
 
 # Compose the expected MatcherRevision from its parts. Doubling as the
 # composition oracle: any drift in a component breaks this serialized string.
@@ -214,5 +214,5 @@ test_that("Yandex is available and the schema is the activation revision", {
   expect_identical(
     engine_matcher_availability_v1()[["yandex"]], "available"
   )
-  expect_identical(engine_schema_revision_v1(), "2026-12-04.1")
+  expect_identical(engine_schema_revision_v1(), "2026-12-06.1")
 })

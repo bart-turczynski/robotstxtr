@@ -53,8 +53,8 @@ pt_e_acute <- "/\u00e9"
 
 test_that("scope 1: a raw e-acute Allow ties an escaped Disallow on google", {
   # Google escapes the rule's non-ASCII bytes (MaybeEscapePattern), so both
-  # rules are /%C3%A9 and Allow wins. Yandex and bing compare raw bytes
-  # (class 6): only the escaped Disallow matches the escaped path.
+  # rules are /%C3%A9 and Allow wins. Yandex and bing never match the raw
+  # Allow (ROBO-spssfbdo): only the escaped Disallow matches the escaped path.
   allow_raw <- paste0("Allow: ", pt_e_acute)
   body <- pt_lines(pt_ua, allow_raw, "Disallow: /%C3%A9")
   expect_identical(
@@ -66,11 +66,12 @@ test_that("scope 1: a raw e-acute Allow ties an escaped Disallow on google", {
     pt_outcome(body, "/%C3%A9"),
     pt_expect(pt_allow(3), pt_disallow(2), pt_allow(3), pt_disallow(2))
   )
-  # A raw path: google never escapes the URL, so neither rule matches; on
-  # yandex and bing only the raw Allow does.
+  # A raw path: google never escapes the URL, so neither rule matches; nor
+  # does either on bing. Yandex writes the path's bytes as %C3%A9, so the
+  # escaped Disallow matches (ROBO-spssfbdo).
   expect_identical(
     pt_outcome(body, pt_e_acute),
-    pt_expect(pt_default, pt_allow(3), pt_default, pt_allow(3))
+    pt_expect(pt_default, pt_disallow(2), pt_default, pt_default)
   )
   # Control: a Disallow one byte longer wins on the google rows; on yandex
   # and bing it wins because the raw Allow does not match the escaped path.
@@ -81,7 +82,8 @@ test_that("scope 1: a raw e-acute Allow ties an escaped Disallow on google", {
 test_that("scope 1: escapes differing in case tie on google and bing", {
   # Google and bing upper-case a rule's escape, so /a%3cb and /a%3Cb are one
   # rule and Allow wins; yandex keeps the lower-case rule as written
-  # (class 11), so it does not match /a%3Cb.
+  # (class 11) and upper-cases the target's escape, so the lower-case rule
+  # never matches (ROBO-polznjqh).
   body <- pt_lines(pt_ua, "Allow: /a%3cb", "Disallow: /a%3Cb")
   expect_identical(
     pt_outcome(body, "/a%3Cb"),
@@ -93,23 +95,25 @@ test_that("scope 1: escapes differing in case tie on google and bing", {
     pt_expect(pt_allow(3), pt_disallow(2), pt_allow(3), pt_allow(3))
   )
   # A lower-case path: google and bing compare it as given and match
-  # neither rule; yandex matches its lower-case Allow.
+  # neither rule; yandex reads it as /a%3Cb and matches the upper-case
+  # Disallow.
   expect_identical(
     pt_outcome(body, "/a%3cb"),
-    pt_expect(pt_default, pt_allow(3), pt_default, pt_default)
+    pt_expect(pt_default, pt_disallow(2), pt_default, pt_default)
   )
-  # The case on the other side: yandex then disallows the lower-case path.
+  # The case on the other side: yandex then allows the lower-case path by
+  # the upper-case Allow.
   body <- pt_lines(pt_ua, "Allow: /a%3Cb", "Disallow: /a%3cb")
   expect_identical(pt_outcome(body, "/a%3Cb"), pt_all(pt_allow(2)))
   expect_identical(
     pt_outcome(body, "/a%3cb"),
-    pt_expect(pt_default, pt_disallow(3), pt_default, pt_default)
+    pt_expect(pt_default, pt_allow(2), pt_default, pt_default)
   )
   body <- pt_lines(pt_ua, "Disallow: /a%3cb", "Allow: /a%3Cb")
   expect_identical(pt_outcome(body, "/a%3Cb"), pt_all(pt_allow(3)))
   expect_identical(
     pt_outcome(body, "/a%3cb"),
-    pt_expect(pt_default, pt_disallow(2), pt_default, pt_default)
+    pt_expect(pt_default, pt_allow(3), pt_default, pt_default)
   )
   # Control: one byte longer on google and bing; on yandex the lower-case
   # Allow does not match /a%3Cbx, so the Disallow wins by default.

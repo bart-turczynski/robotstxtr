@@ -1,0 +1,6 @@
+User-agent: Yandex
+Disallow: /y3/tab/control-before
+Disallow	: /y3/tab/candidate
+Disallow: /y3/tab/control-after
+User-agent: Yandex
+Disallow: /y3/tab/control-restart

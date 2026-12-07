@@ -54,6 +54,10 @@ struct ClassifiedRecord {
 
 ClassifiedRecord classify_directive(PhysicalLine line) noexcept;
 
+// The recognized-key table a `Name: value` line is classified by: an exact
+// ASCII case-folded match on the whole name, `unknown` otherwise.
+DirectiveName classify_directive_name(std::string_view name) noexcept;
+
 }  // namespace robotstxtbing::detail
 
 #endif  // ROBOTSTXTBING_SRC_DIRECTIVE_LEXER_H_

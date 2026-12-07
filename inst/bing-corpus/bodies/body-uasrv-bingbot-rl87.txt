@@ -1,0 +1,5 @@
+User-agent: bingbot 2.0
+Disallow: /x/
+
+User-agent: *
+Disallow: /y/

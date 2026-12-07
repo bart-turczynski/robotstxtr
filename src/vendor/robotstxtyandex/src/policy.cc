@@ -46,6 +46,12 @@ CheckedEvaluationResult Policy::EvaluateChecked(
                                        request_target);
 }
 
+TokenEvaluationResult Policy::EvaluateToken(
+    std::string_view product_token, std::string_view request_target) const {
+  return detail::EvaluateAccessToken(impl_->parser_ir, product_token,
+                                     request_target);
+}
+
 const std::vector<SitemapEntry>& Policy::sitemaps() const noexcept {
   return impl_->parser_ir.sitemaps();
 }

@@ -1,0 +1,7 @@
+User-agent: Yandex
+Disallow: /p20/control-before$
+Disallow: /p20/cyrillic/п$
+Disallow: /p20/nfc/é$
+Disallow: /p20/nfd/é$
+Disallow: /p20/emoji/😀$
+Disallow: /p20/control-after$

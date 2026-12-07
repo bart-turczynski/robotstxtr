@@ -19,8 +19,10 @@ pi_google <- function(inv, name) {
 }
 
 pi_waiting <- c(
-  bing = "not_available: ROBO-jtsmzesl",
-  yandex = "not_available: ROBO-jtsmzesl",
+  # Bing's inventory is vendored but not yet bound, Yandex's not vendored
+  # yet; ROBO-clmquwuo binds both.
+  bing = "not_available: ROBO-clmquwuo",
+  yandex = "not_available: ROBO-clmquwuo",
   # ROBO-tcgppljp landed, and its matcher reports no groups: no open ticket
   # would supply them (ROBO-wkxsizby, MR 4a).
   rfc9309 = "not_available: reserved"

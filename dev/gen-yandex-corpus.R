@@ -3,8 +3,8 @@
 #
 # Introduced by ROBO-novczgii (YI6a). Produces the three shipped artifacts from
 # a read-only, byte-pinned view of a sibling robotstxtyandex checkout:
-#   inst/yandex-corpus/bodies/<basename>.txt   (26 body files, byte-for-byte)
-#   inst/yandex-corpus/cases.json              (140 records, canonical JSON)
+#   inst/yandex-corpus/bodies/<basename>.txt (90 body files, byte-for-byte)
+#   inst/yandex-corpus/cases.json              (442 records, canonical JSON)
 #   inst/yandex-corpus/PROVENANCE.dcf          (pins + counts + SHA manifest)
 #
 # This script lives under dev/ (which is .Rbuildignore'd) and never ships. It
@@ -20,25 +20,25 @@
 # ---- Pins (verbatim from inst/vendor/robotstxtyandex/MANIFEST.dcf) ----------
 YANDEX_CORPUS_PINS <- list(
   sibling_default = "/Users/bartturczynski/Projects/robotstxtyandex",
-  corpus_rev = "337b9f3b886a92d6dc08c2fce84228d0cd6b801a",
-  payload_commit = "fdd60a7c3bc6825f3b3752562dc0d6ad9387a27e",
-  profile_id = "yandex-0.1.0",
-  accepted_corpus_revision = "337b9f3b886a92d6dc08c2fce84228d0cd6b801a",
-  profile_source_revision = "337b9f3b886a92d6dc08c2fce84228d0cd6b801a",
+  corpus_rev = "c6c942c1d82df592b0840afe047069bd0e47c646",
+  payload_commit = "3d04ea35abb88044b07ac23f72884877a715328e",
+  profile_id = "yandex-0.2.0",
+  accepted_corpus_revision = "c6c942c1d82df592b0840afe047069bd0e47c646",
+  profile_source_revision = "c6c942c1d82df592b0840afe047069bd0e47c646",
   evidence_snapshot = paste0(
-    "9d69d361db81e7d236562dc056b41865da33d467d",
-    "06f316e2c9a20988e007c96"
+    "049f43f283e3f8bd9d339cfcdc4df7da98d21e7be",
+    "39a86e153073b610abff4b3"
   ),
   matcher_revision = paste0(
-    "robotstxtyandex/0.2.0",
-    "+payload.fdd60a7c3bc6825f3b3752562dc0d6ad9387a27e",
-    ";profile=yandex-0.1.0",
-    ";corpus=337b9f3b886a92d6dc08c2fce84228d0cd6b801a",
-    ";evidence=9d69d361db81e7d236562dc056b41865da33d467d",
-    "06f316e2c9a20988e007c96",
-    ";profile-source=337b9f3b886a92d6dc08c2fce84228d0cd6b801a"
+    "robotstxtyandex/0.3.1",
+    "+payload.3d04ea35abb88044b07ac23f72884877a715328e",
+    ";profile=yandex-0.2.0",
+    ";corpus=c6c942c1d82df592b0840afe047069bd0e47c646",
+    ";evidence=049f43f283e3f8bd9d339cfcdc4df7da98d21e7be",
+    "39a86e153073b610abff4b3",
+    ";profile-source=c6c942c1d82df592b0840afe047069bd0e47c646"
   ),
-  contract_file = "design/robotstxtyandex-integration-v1-spec.md"
+  contract_file = "design/robotstxtyandex-integration-v2-spec.md"
 )
 
 # ---- Locate the package root and load the shared serializer -----------------
@@ -147,23 +147,27 @@ generate_yandex_corpus <- function(sibling = YANDEX_CORPUS_PINS$sibling_default,
   require_sibling(sibling, rev)
 
   # 1. Read and validate all expectation files.
+  # Only accepted expectations are projected; candidates stay upstream.
+  counts <- yandex_corpus_expected_counts()
   exp_paths <- git_list_expectations(sibling, rev)
-  if (length(exp_paths) != 140L) {
-    stop(sprintf(
-      "Expected exactly 140 expectation files, found %d.", length(exp_paths)
-    ))
-  }
   expectations <- lapply(exp_paths, function(p) {
     obj <- jsonlite::fromJSON(git_show_text(sibling, rev, p), simplifyVector = FALSE)
     if (!identical(obj[["schema_version"]], 1L) &&
           !identical(as.integer(obj[["schema_version"]]), 1L)) {
       stop(sprintf("%s: schema_version must be 1.", p))
     }
-    if (!identical(as.character(obj[["review_state"]]), "accepted")) {
-      stop(sprintf("%s: review_state must be 'accepted'.", p))
-    }
     obj
   })
+  accepted <- vapply(expectations, function(e) {
+    identical(as.character(e[["review_state"]]), "accepted")
+  }, logical(1))
+  expectations <- expectations[accepted]
+  if (length(expectations) != counts$cases) {
+    stop(sprintf(
+      "Expected exactly %d accepted expectations, found %d.",
+      counts$cases, length(expectations)
+    ))
+  }
 
   # 2. Read the body index and map by body_id.
   index <- jsonlite::fromJSON(
@@ -180,10 +184,10 @@ generate_yandex_corpus <- function(sibling = YANDEX_CORPUS_PINS$sibling_default,
     expectations, function(e) as.character(e[["body_id"]]), character(1)
   ))
   ref_body_ids <- sort(ref_body_ids, method = "radix")
-  if (length(ref_body_ids) != 26L) {
+  if (length(ref_body_ids) != counts$bodies) {
     stop(sprintf(
-      "Expected exactly 26 distinct referenced bodies, found %d.",
-      length(ref_body_ids)
+      "Expected exactly %d distinct referenced bodies, found %d.",
+      counts$bodies, length(ref_body_ids)
     ))
   }
 
@@ -203,11 +207,16 @@ generate_yandex_corpus <- function(sibling = YANDEX_CORPUS_PINS$sibling_default,
       stop(sprintf("Referenced body_id '%s' is absent from index.json.", bid))
     }
     src_path <- as.character(b[["path"]])
-    if (!grepl("\\.txt$", src_path)) {
-      stop(sprintf("Body '%s' path is not a .txt file: %s", bid, src_path))
-    }
-    if (!identical(as.character(b[["encoding"]]), "utf-8")) {
-      stop(sprintf("Body '%s' encoding is not utf-8.", bid))
+    # Served-file bodies (a BOM, bare CRs) are stored as .bin with encoding
+    # "binary"; they are copied byte for byte like the .txt ones.
+    enc <- as.character(b[["encoding"]])
+    ok_shape <- (grepl("\\.txt$", src_path) && identical(enc, "utf-8")) ||
+      (grepl("\\.bin$", src_path) && identical(enc, "binary"))
+    if (!ok_shape) {
+      stop(sprintf(
+        "Body '%s' is neither a utf-8 .txt nor a binary .bin file: %s (%s)",
+        bid, src_path, enc
+      ))
     }
     basename_txt <- basename(src_path)
     bytes <- git_show_raw(sibling, rev, src_path)
@@ -337,7 +346,7 @@ write_provenance <- function(out_dir, cases_path, body_meta, ref_body_ids,
     "VerifyCommandOffline: Rscript -e 'stopifnot(robotstxtr:::verify_yandex_corpus()$ok)'"
   )
 
-  # Per-file SHA-256 manifest: cases.json first, then the 26 body files in a
+  # Per-file SHA-256 manifest: cases.json first, then the body files in a
   # deterministic (radix-sorted by relative path) order.
   file_records <- list()
   file_records[[1]] <- c(

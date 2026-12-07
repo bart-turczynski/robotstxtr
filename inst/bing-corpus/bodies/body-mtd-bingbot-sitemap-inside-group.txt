@@ -1,0 +1,3 @@
+User-agent: bingbot
+Sitemap: https://example.com/sg-sitemap.xml
+Disallow: /sg-page

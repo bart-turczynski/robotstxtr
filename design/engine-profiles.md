@@ -206,23 +206,28 @@ under the google ruleset cites this section.
   v1 `google` ruleset with the `google` backend follows that listing, and the `*` exemption of
   the AdsBot family, from a published token table; the legacy functions and the other rulesets
   read the caller's one token only (§5a, ROBO-fbbmvbob).
-- <a id="group-selection-yandex"></a>`yandex` — specific Yandex robot entry > `Yandex` > `*`. (Yandex,
-  User-agent) The v1 `yandex` backend decides two recorded profiles, both `tester_observed` in
-  profile `yandex-0.1.0` (`design/yandex-integration-release-audit.md` §3; conformance corpus, 119
-  and 21 of 140 cases): `Yandex`, its own groups else `*` (`exact_else_wildcard`), and
-  `YandexAdditionalBot`, its own groups only (`exact_only`). No other Yandex robot has a profile, so
-  the middle `Yandex` tier of a family robot such as `YandexImages` is not modeled; any other token
-  is assigned the core's generic mode (`project_behavior`, YDX-vmsxfcsc), refused by the core until
-  ROBO-jtsmzesl.
-- <a id="group-selection-bing"></a>`bing` — `bingbot` > `msnbot` > `*`, discarding others. (Bing,
-  "To crawl or not to crawl", 2012) The v1 `bing` backend decides two recorded profiles, both
-  `tester_observed` in the robotstxtbing 0.1.0 release manifest
-  (`design/bing-integration-release-audit.md`; 29 and 28 of 57 accepted tester cells): `bingbot`
-  (profile `bingbot-2026-07-23.1`), its own groups else `*` (`exact_else_wildcard`), and `adidxbot`
-  (profile `adidxbot-2026-07-23.1`), its own groups only (`exact_only`). The `msnbot` middle tier
-  is contradicted (robotstxtr backend-evidence-inventory row `nc-msnbot`), so `msnbot` is not a
-  recorded profile; any other token is assigned the core's generic mode (`project_behavior`,
-  BING-qbleilcu), refused by the core until ROBO-jtsmzesl.
+- <a id="group-selection-yandex"></a>`yandex` — the groups whose `User-agent` value is the longest
+  ASCII case-insensitive prefix of `YandexBot/3.0`, at least `Yandex` long, else `*`
+  (`prefix_else_wildcard`), `tester_observed` (Yandex robots.txt tester, 2026-11-30 and
+  2026-12-04; robotstxtyandex 0.3.0, YDX-uawkbqtk; yandex-corpus `ydx-crawler-yandexbot-*`;
+  ROBO-hegmdbon). So `YandexB`, `YandexBot/3` and `Yandex` groups bind YandexBot, a YandexBot group
+  beats a Yandex group, and `YandexBot/4.0`, `Yandex/1.0` and `YandexBot 3.0` do not bind. The v1
+  `yandex` backend, profile `yandex-0.2.0`, accepts `YandexBot` and its alias `Yandex` on that
+  rule, and `YandexAdditionalBot`, its own groups only, matched exactly (`exact_only`; owner
+  decision 2026-12-06). No other Yandex robot has a profile; any other token is assigned the core's
+  generic mode (`project_behavior`, YDX-vmsxfcsc), which the backend refuses.
+- <a id="group-selection-bing"></a>`bing` — `bingbot`'s own groups, else `*`, discarding others. A
+  `User-agent` value of `bingbot` followed by `/`, a space or `*` (`bingbot/2.0`, `bingbot 2.0`,
+  `bingbot*`) is a bingbot group (`exact_or_suffix_else_wildcard`), `tester_observed` (Bing
+  Webmaster robots.txt tester, 2026-11-16 to 2026-11-26; robotstxtbing 0.2.0, rule B2; bing-corpus
+  `bingbot-ua-suffix-served-v1` and `-submitted-v1`; ROBO-mtjcdmjm). `adidxbot` reads its own
+  groups only (`exact_only`). Both are recorded profiles of the robotstxtbing 0.2.0 release
+  manifest (`bingbot-2026-12-05.1`, `adidxbot-2026-12-05.1`; 45 and 38 of 83 accepted tester
+  cells). Bing's 2012 post ("To crawl or not to crawl") puts `msnbot` between `bingbot` and `*`;
+  that tier is contradicted (robotstxtr backend-evidence-inventory row `nc-msnbot`) and is
+  historical guidance at most, so `msnbot` is not a recorded profile and a `msnbot` group never binds
+  bingbot. Any other token is assigned the core's generic mode (`project_behavior`, BING-qbleilcu),
+  which the backend refuses.
 
 Where the backends' group selection, parsing, matching or rule precedence make the same body
 answer differently, the classes, fixtures, verdicts and sources are in
@@ -426,10 +431,12 @@ token says nothing about crawling (§4.4). Which crawler operators read it, and 
 dated vendor record in §7a; this section repeats none of it.
 
 No matcher or decision changes here. A token group stacked onto `*` gives its rules to every
-crawler on every row of `design/engine-disagreements.md` class 1b when only blank lines come
-between. With a directive between (`Crawl-delay`, `Sitemap` or an unknown field such as
-`Content-Signal`, class 1), the `google_yandex`, `yandex` and `google_bingbot` rows still stack
-and the `bing` row ends the run there. The validator (`robots_validate_text()`,
+crawler on the `google_yandex`, `google_bingbot` and `bing` rows of
+`design/engine-disagreements.md` class 1b when only blank lines come between; the `yandex` row
+ends the run at the first blank line (Y5, ROBO-akmpmvht). With a directive between
+(`Crawl-delay`, `Sitemap` or an unknown field such as `Content-Signal`, class 1), the
+`google_yandex` and `google_bingbot` rows still stack and the `bing` and `yandex` rows end the
+run there. The validator (`robots_validate_text()`,
 `robots_validate_url()`) reads the draft as follows:
 
 | Code | Severity | When |
@@ -475,21 +482,23 @@ disagree have this shape, such as `User-agent: *` / `Sitemap: …` / blank /
 unknown field with a colon, and joins across blank and comment lines; the package's Bing matcher
 reads any other ASCII name as such a field, a `User-agent` typo among them, which no Bing probe
 has covered (`design/engine-disagreements.md` class 1;
-`design/robotstxtbing-v2-spec.md` section 9.3, rule 2a); a line it reads as malformed, with no
-colon, an empty name or a name outside ASCII (section 9.2; a byte-order mark leading line 1 among
-them, since Bing never strips one), is untested in that place, and the package's bing backend
-reads through it (ROBO-ndiuemji, ROBO-gkwhuxhz). Yandex Webmaster's
+`design/robotstxtbing-v2-spec.md` section 9.3, rule 2a). Since robotstxtbing 0.2.0 a line with no
+colon whose first word names no field Bing knows ends the run too (rule 2a, from the vendored
+source). A line it reads as malformed, with an empty name, a name outside ASCII or no colon after
+a known field name (section 9.2; a byte-order mark leading line 1 among them, since Bing never
+strips one), is untested in that place, and the package's bing backend reads through it
+(ROBO-ndiuemji, ROBO-gkwhuxhz). Yandex Webmaster's
 robots.txt analysis ends it at a blank, comment or `Crawl-delay` line: question Y5
 (`design/engine-disagreements.md`) allowed `/y5/cd/x`, `/y5/comment/x` and `/y5/blank/x`, observed
-2026-11-13 and recorded in the ROBO-bpywsjwv tester comments. Class 1's "Yandex form refuted"
-verdict predates that result and describes this package's Yandex backend, which keeps the run
-until ROBO-akmpmvht and the re-vendor (ROBO-jtsmzesl) land. Yandex ends the run at `Sitemap`,
+2026-11-13 and recorded in the ROBO-bpywsjwv tester comments, and finalized on two dates since.
+The package's Yandex backend does the same since robotstxtyandex 0.3.0, which ends the run at any
+line that is not `User-agent` (ROBO-akmpmvht, ROBO-jtsmzesl). Yandex ends the run at `Sitemap`,
 `Host`, `Clean-param` and unknown fields too (robotstxtyandex `ydx-sgb-*`, 2026-07-23), so the
 messages name Yandex there; a line with no colon is untested on Yandex, and they say so (ROBO-qezwufjc).
 
 | Code | Severity | When |
 |---|---|---|
-| `user_agent_joined_across_directive` | warning | A `User-agent` line of a group follows a directive (`Sitemap`, `Crawl-delay`, `Host`, `Clean-param`, `Content-Signal`, any unknown field) that sits after the group's previous `User-agent` line. The message names the line the group opened on, the directive lines (three at most), the group's rule lines (a range and count past five), the agents that gain them (five at most), a full block (`Disallow: /` with no non-empty `Allow`), where Bing ends the group (at the first directive with a colon and an ASCII name; one it reads as malformed coming first is named as untested on Bing), and where Yandex does: at the first blank or comment line, or line with a colon that is not `User-agent` to it, between; when a line with no colon comes first, by the next such line if there is one, naming that line's reading on Yandex as untested. For agents not meant to get the rules, the fix ends their group with an empty `Disallow:` (or deletes a lone earlier `User-agent` line that only holds a file-level line); for agents meant to share them, it moves a file-level line (`Sitemap`, `Host`, `Clean-param`) out of the run, so Bing joins too. Moving a line out never helps the first case: it makes the `User-agent` lines adjacent, and every engine then joins them. |
+| `user_agent_joined_across_directive` | warning | A `User-agent` line of a group follows a directive (`Sitemap`, `Crawl-delay`, `Host`, `Clean-param`, `Content-Signal`, any unknown field) that sits after the group's previous `User-agent` line. The message names the line the group opened on, the directive lines (three at most), the group's rule lines (a range and count past five), the agents that gain them (five at most), a full block (`Disallow: /` with no non-empty `Allow`), where Bing ends the group (at the first directive with a colon and an ASCII name, or, since robotstxtbing 0.2.0, a line with no colon led by a word that names no field it knows, rule 2a; one it reads as malformed coming first, such as `Crawl-delay 5` or a name outside ASCII, is named as untested on Bing), and where Yandex does: at the first blank or comment line, or line with a colon that is not `User-agent` to it, between; when a line with no colon comes first, by the next such line if there is one, naming that line's reading on Yandex as untested. For agents not meant to get the rules, the fix ends their group with an empty `Disallow:` (or deletes a lone earlier `User-agent` line that only holds a file-level line); for agents meant to share them, it moves a file-level line (`Sitemap`, `Host`, `Clean-param`) out of the run, so Bing joins too. Moving a line out never helps the first case: it makes the `User-agent` lines adjacent, and every engine then joins them. |
 | `user_agent_joined_across_blank` | info | Only blank or comment lines sit between the two `User-agent` lines. Google and Bing read one group; Yandex ends it at the first such line. The message names only the agents since the group's last directive break, whose warning names the agents before it and says where Bing ends the group, or that its reading there is untested. Not reported when a directive follows later in the run, before the group's first rule: that line's warning names these agents. |
 
 Each code is anchored on the later `User-agent` line, one report per break. Consecutive

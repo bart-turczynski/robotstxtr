@@ -5,7 +5,8 @@
 #     by self-consistent synthetic fixtures in a temp dir; no sibling checkout,
 #     no network, no real vendored tree (none exists until BI3).
 #  2. The SHIPPED manifest (inst/vendor/robotstxtbing/MANIFEST.dcf) parses and
-#     carries the exact frozen 0.1.0 identity approved in the v2 spec (PIN/D1).
+#     carries the exact frozen identity: 0.1.0 under the v2 spec (PIN/D1),
+#     re-pinned to 0.2.0 by the v3 spec (ROBO-jtsmzesl).
 
 skip_if_no_sha256 <- function() {
   skip_if_not(
@@ -284,7 +285,7 @@ test_that("shipped manifest parses to one header + the 35-file frozen set", {
   dcf <- read.dcf(path)
   is_file <- !is.na(dcf[, "File"])
   expect_identical(sum(!is_file), 1L)
-  expect_identical(sum(is_file), 35L)
+  expect_identical(sum(is_file), 36L)
   expect_true(all(startsWith(
     dcf[is_file, "File"], "src/vendor/robotstxtbing/"
   )))
@@ -292,51 +293,63 @@ test_that("shipped manifest parses to one header + the 35-file frozen set", {
   expect_identical(anyDuplicated(dcf[is_file, "File"]), 0L)
 })
 
-test_that("shipped manifest carries the frozen 0.1.0 pin identity", {
+test_that("shipped manifest carries the frozen 0.2.0 pin identity", {
   path <- system.file(
     "vendor", "robotstxtbing", "MANIFEST.dcf", package = "robotstxtr"
   )
   skip_if(identical(path, ""), "installed Bing manifest absent")
   h <- read.dcf(path)[1, ]
 
-  expect_identical(h[["LibraryVersion"]], "0.1.0")
+  expect_identical(h[["ContractId"]], "robotstxtr.bing-backend/v3")
+  expect_identical(
+    h[["ContractFile"]], "design/robotstxtbing-integration-v3-spec.md"
+  )
+  expect_identical(h[["LibraryVersion"]], "0.2.0")
   # D1: the pinned sibling contract_id is the shipped literal, not spec prose.
   expect_identical(h[["SiblingContractId"]], "robotstxtbing-v2")
-  expect_identical(h[["BingbotProfileRevision"]], "bingbot-2026-07-23.1")
-  expect_identical(h[["AdidxbotProfileRevision"]], "adidxbot-2026-07-23.1")
+  expect_identical(h[["SiblingContractRevision"]], "0.2.0")
+  expect_identical(h[["SiblingParserRevision"]], "0.2.0")
+  expect_identical(h[["BingbotProfileRevision"]], "bingbot-2026-12-05.1")
+  expect_identical(h[["AdidxbotProfileRevision"]], "adidxbot-2026-12-05.1")
+  expect_identical(h[["AcceptedExpectationCount"]], "83")
+  expect_identical(h[["AcceptedExpectationBingbotCount"]], "45")
+  expect_identical(h[["AcceptedExpectationAdidxbotCount"]], "38")
   # Owner-approved payload pin (the annotated tag object) + its target commit.
   expect_identical(
-    h[["PayloadTagObject"]], "c82855d0756c748cc4770246a19282323cdfa331"
+    h[["PayloadTagObject"]], "22ba1b6fd1e6ba279b4866050c1114c9ad994bd1"
   )
   expect_identical(
-    h[["PayloadCommit"]], "1f2431b9d47ba25dec313eec5a396e795f00b5b8"
+    h[["PayloadCommit"]], "dd5063b0093c5c800ceff69c7ad04a60b84a7132"
   )
   expect_identical(
-    h[["AuditedCommit"]], "8fc55919bacc297f40411f83c9fe819dece69c84"
+    h[["AuditedCommit"]], "0ea2f57a55f339a48c554f8a576005fe71405f0f"
   )
   # Full digests transcribed verbatim from the shipped release audit.
   expect_identical(
     h[["ReleaseManifestSha256"]],
-    "5e79ee5dcb1a22b73b5fa0f86766be529cf111fd5530d07b53fe1d6b7050a858"
+    "8a53e87d8b9ad6944102e91954c75fb8e65103bd2ac46f4de883875d2a82ec02"
   )
   expect_identical(
     h[["StaticArchiveSha256"]],
-    "d1552e1f146e5155b75f8ef30e8e8cbab3e96fa46de1455b3511cbea738aeed6"
+    "c306dc68a1a4acaa8632dbbfe42f27023fe94b2a622573168224338e505c7da7"
   )
   expect_identical(
     h[["SharedArchiveSha256"]],
-    "91aa203f8d35f41df5783709501c379f169e7b90bb7045d4a88e887e9c56aa7f"
+    "87266a0116dc55ac70b7d4918ac12ad479de2e092503cd730be22d577228fdde"
   )
   expect_identical(h[["License"]], "Apache-2.0")
-  expect_identical(h[["BehaviorImported"]], "none")
+  expect_identical(
+    h[["BehaviorImported"]], "robotstxtbing 0.2.0 production payload"
+  )
   # The composed matcher revision embeds the pin, literal contract, both
   # profiles, and the full manifest digest (single-sourced in R at BI5).
   mr <- h[["MatcherRevision"]]
-  expect_match(mr, "^robotstxtbing/0\\.1\\.0\\+payload\\.c82855d0")
+  expect_match(mr, "^robotstxtbing/0\\.2\\.0\\+payload\\.22ba1b6f")
   expect_match(mr, "contract=robotstxtbing-v2", fixed = TRUE)
   expect_match(
     mr,
-    "manifest=5e79ee5dcb1a22b73b5fa0f86766be529cf111fd5530d07b53fe1d6b7050a858",
+    "manifest=8a53e87d8b9ad6944102e91954c75fb8e65103bd2ac46f4de883875d2a82ec02",
     fixed = TRUE
   )
+  expect_identical(mr, robotstxtr:::bing_matcher_revision_v1())
 })

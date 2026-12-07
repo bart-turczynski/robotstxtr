@@ -1,41 +1,41 @@
 Manifest: robotstxtr projection of the accepted Bing conformance corpus
 ManifestFormat: 1
 Unit: ROBO-onwulhga (BI6)
-ContractFile: design/robotstxtbing-integration-v2-spec.md
+ContractFile: design/robotstxtbing-integration-v3-spec.md
 Offline: true; byte-pinned; consumed with no sibling checkout or network at build, test, or install time.
 Frozen: true
-PayloadCommit: 1f2431b9d47ba25dec313eec5a396e795f00b5b8
-PayloadTagObject: c82855d0756c748cc4770246a19282323cdfa331
-LibraryVersion: 0.1.0
+PayloadCommit: dd5063b0093c5c800ceff69c7ad04a60b84a7132
+PayloadTagObject: 22ba1b6fd1e6ba279b4866050c1114c9ad994bd1
+LibraryVersion: 0.2.0
 SiblingContractId: robotstxtbing-v2
-ContractRevision: 0.1.0
-ParserRevision: 0.1.0
-BingbotProfileRevision: bingbot-2026-07-23.1
-AdidxbotProfileRevision: adidxbot-2026-07-23.1
-SpecRevision: 2026-07-23.1
-EvidenceCutoff: 2026-07-23
-ReleaseManifestFile: releases/robotstxtbing-0.1.0.manifest
-ReleaseManifestSha256: 5e79ee5dcb1a22b73b5fa0f86766be529cf111fd5530d07b53fe1d6b7050a858
-MatcherRevision: robotstxtbing/0.1.0+payload.c82855d0756c748cc4770246a19282323cdfa331;contract=robotstxtbing-v2;contract-rev=0.1.0;parser=0.1.0;bingbot=bingbot-2026-07-23.1;adidxbot=adidxbot-2026-07-23.1;manifest=5e79ee5dcb1a22b73b5fa0f86766be529cf111fd5530d07b53fe1d6b7050a858
+ContractRevision: 0.2.0
+ParserRevision: 0.2.0
+BingbotProfileRevision: bingbot-2026-12-05.1
+AdidxbotProfileRevision: adidxbot-2026-12-05.1
+SpecRevision: 2026-12-05.1
+EvidenceCutoff: 2026-11-26
+ReleaseManifestFile: releases/robotstxtbing-0.2.0.manifest
+ReleaseManifestSha256: 8a53e87d8b9ad6944102e91954c75fb8e65103bd2ac46f4de883875d2a82ec02
+MatcherRevision: robotstxtbing/0.2.0+payload.22ba1b6fd1e6ba279b4866050c1114c9ad994bd1;contract=robotstxtbing-v2;contract-rev=0.2.0;parser=0.2.0;bingbot=bingbot-2026-12-05.1;adidxbot=adidxbot-2026-12-05.1;manifest=8a53e87d8b9ad6944102e91954c75fb8e65103bd2ac46f4de883875d2a82ec02
 SourceProject: robotstxtbing (independent, unofficial standalone Bing-compatibility project; not affiliated with, endorsed by, or maintained by Microsoft, Bing, Bingbot, or AdIdxBot).
 MatcherAvailability: available (this projection consumes the activated Bing backend to record a golden snapshot; it registers nothing and changes no availability or schema revision).
 Provenance: two-tier. tester_observed.decision is the standalone tester's independently observed outcome, imported byte-faithfully and never rewritten (spec SS16.3). matcher_expected is a golden snapshot of the vendored engine's public v2 facade output; the generator asserts engine decision == tester decision for every case.
 AcceptedExpectationGrade: tester_observed
-AcceptedExpectationCount: 57
-AcceptedExpectationBingbotCount: 29
-AcceptedExpectationAdidxbotCount: 28
-CaseCount: 191
-DistinctBodyCount: 95
-ProfileBreakdown: adidxbot=96, bingbot=95
-DecisionBreakdown: allow=110, disallow=81
-ReasonBreakdown: default_allow=102, rule_allow=8, rule_disallow=81
-UnitBreakdown: adidxbot-empty-access-v1=12, adidxbot-ordinary-v1=10, adidxbot-parser-recovery-v1=16, adidxbot-selection-v1=12, adidxbot-special-r2-v1=12, adidxbot-special-v1=20, adidxbot-winner-v1=14, bingbot-empty-access-v1=12, bingbot-ordinary-v1=10, bingbot-parser-recovery-v1=16, bingbot-selection-v1=11, bingbot-special-r2-v1=12, bingbot-special-v1=20, bingbot-winner-v1=14
+AcceptedExpectationCount: 83
+AcceptedExpectationBingbotCount: 45
+AcceptedExpectationAdidxbotCount: 38
+CaseCount: 243
+DistinctBodyCount: 121
+ProfileBreakdown: adidxbot=116, bingbot=127
+DecisionBreakdown: allow=136, disallow=107
+ReasonBreakdown: default_allow=128, rule_allow=8, rule_disallow=107
+UnitBreakdown: adidxbot-empty-access-v1=12, adidxbot-metadata-v1=20, adidxbot-ordinary-v1=10, adidxbot-parser-recovery-v1=16, adidxbot-selection-v1=12, adidxbot-special-r2-v1=12, adidxbot-special-v1=20, adidxbot-winner-v1=14, bingbot-empty-access-v1=12, bingbot-metadata-v1=20, bingbot-ordinary-v1=10, bingbot-parser-recovery-v1=16, bingbot-selection-v1=11, bingbot-special-r2-v1=12, bingbot-special-v1=20, bingbot-ua-suffix-served-v1=6, bingbot-ua-suffix-submitted-v1=6, bingbot-winner-v1=14
 Generator: dev/gen-bing-corpus.R
 VerifyCommandOffline: Rscript -e 'stopifnot(robotstxtr:::verify_bing_corpus()$ok)'
 
 File: cases.json
-Sha256: db6489428a3a4dc02629a3bcc60b9c464d7fcb04e0fd17778edba13540161c8f
-Bytes: 183300
+Sha256: 64bd5adcc019c4f8f1e97c2eee02f2ebc46b5e27c1baf940726e8931ee183423
+Bytes: 233422
 Category: cases
 
 File: bodies/body-ea-adidxbot-empty-allow-before-disallow.txt
@@ -96,6 +96,106 @@ Category: body
 File: bodies/body-ea-bingbot-empty-disallow-only.txt
 Sha256: 0d0d132d75e54087cefad21d638f7f509774cee6deb052af7c3ac8f469408f52
 Bytes: 30
+Category: body
+
+File: bodies/body-mtd-adidxbot-crawl-delay-invalid.txt
+Sha256: 50b1681c8b8e8db5dd3275065beb61a27226b12f4e11e5307f09b481d23edb68
+Bytes: 57
+Category: body
+
+File: bodies/body-mtd-adidxbot-crawl-delay-out-of-range.txt
+Sha256: 4050ef8e17c68b52da89301a7221c7d9dfe47df1fa3c7855f60d89b21d6d8ed2
+Bytes: 58
+Category: body
+
+File: bodies/body-mtd-adidxbot-crawl-delay-scoped.txt
+Sha256: d0fa268a65e167f385dbadbda68fc9fe41898637438581db4924b4cbb462b681
+Bytes: 55
+Category: body
+
+File: bodies/body-mtd-adidxbot-crawl-delay-unscoped.txt
+Sha256: 68f597b02f5a2750f29081fd2d40ec8e973dc483d3b6499af8919521c4293b91
+Bytes: 55
+Category: body
+
+File: bodies/body-mtd-adidxbot-sitemap-after-group.txt
+Sha256: 983225d5d48a69d6b9b9dfc79ed68674ef77463d3b1bbc0fc9d97eba39ee03c2
+Bytes: 85
+Category: body
+
+File: bodies/body-mtd-adidxbot-sitemap-before-group.txt
+Sha256: b94c4a2b2afbc0cd732a7ef520fb8fd4fdc354cab62ad2b4d0ca81ba03f4b1c8
+Bytes: 84
+Category: body
+
+File: bodies/body-mtd-adidxbot-sitemap-duplicate.txt
+Sha256: 0f3692e3357d9d3944bd0b25a890babe9b39588833d33709b1775c4ab6b857ba
+Bytes: 160
+Category: body
+
+File: bodies/body-mtd-adidxbot-sitemap-empty.txt
+Sha256: af099c2ff0c3206701e71bcd135262f1e2a3efc384a02ff293f57d2b066501e3
+Bytes: 49
+Category: body
+
+File: bodies/body-mtd-adidxbot-sitemap-inside-group.txt
+Sha256: afd5a082f8178b3d5e033ffb294dd5a06ff3d320ce39eac4722d62b72b0ed434
+Bytes: 84
+Category: body
+
+File: bodies/body-mtd-adidxbot-unknown-field.txt
+Sha256: 6078df2d8f40261fdacad83b21849005b5127a7b7d77553d9c308b7b1f30454e
+Bytes: 52
+Category: body
+
+File: bodies/body-mtd-bingbot-crawl-delay-invalid.txt
+Sha256: 6566d2950ab67c2b16e387d747fd106fa72c4ebdd1dae7258b0876e3c77d1cd6
+Bytes: 56
+Category: body
+
+File: bodies/body-mtd-bingbot-crawl-delay-out-of-range.txt
+Sha256: 4e92cbc8d2cf4e3768195a6ef460ffa224dcf64fd90ed24642522e8d053ed43a
+Bytes: 57
+Category: body
+
+File: bodies/body-mtd-bingbot-crawl-delay-scoped.txt
+Sha256: e3510bc51ee2236017fa07af6c33331152dc0f4dcf2f63726dfc035019d9ee9d
+Bytes: 54
+Category: body
+
+File: bodies/body-mtd-bingbot-crawl-delay-unscoped.txt
+Sha256: 6050307ba4654d90259bde3288c5cefb7e35c963142f41c1a15eea29383d8e5e
+Bytes: 54
+Category: body
+
+File: bodies/body-mtd-bingbot-sitemap-after-group.txt
+Sha256: 781e035f77df1c98aaf26139ba676a68897c2104feacaffc6bd276ffd870dfa9
+Bytes: 84
+Category: body
+
+File: bodies/body-mtd-bingbot-sitemap-before-group.txt
+Sha256: 2bc4fba54cafc02a06428f73c99880df2546ef48793e4f39f33040bf801013b4
+Bytes: 83
+Category: body
+
+File: bodies/body-mtd-bingbot-sitemap-duplicate.txt
+Sha256: 53ea65b48dc772948453d0966b6075461c2e7d8fca1ee3738d9cc3092b420063
+Bytes: 159
+Category: body
+
+File: bodies/body-mtd-bingbot-sitemap-empty.txt
+Sha256: 3a96dcba9d413c34a6170ad53dc3c885c7819db05fc9cd8a340bd8a8d1ab2217
+Bytes: 48
+Category: body
+
+File: bodies/body-mtd-bingbot-sitemap-inside-group.txt
+Sha256: 9804615f776546eadea13204478d679c0fcc9b606e04b099ff6e0ea669eb6cfe
+Bytes: 83
+Category: body
+
+File: bodies/body-mtd-bingbot-unknown-field.txt
+Sha256: 2577a1076ebcb5d814397a0ec235dda31690bfd4947184add2872d8f7ce8706f
+Bytes: 51
 Category: body
 
 File: bodies/body-ord-adidxbot-implicit-suffix.txt
@@ -441,6 +541,36 @@ Category: body
 File: bodies/body-sr2-bingbot-hexcase-unanchored.txt
 Sha256: 17d217413ebc90f7a672f69aefa88256070d8e95070ac9d2532378ad3d41e84e
 Bytes: 40
+Category: body
+
+File: bodies/body-uasrv-bingbot-rl86.txt
+Sha256: e4579ab6609deab09669aa7aa105a013b69caec9cfcad7e1a0b92160a7173e73
+Bytes: 67
+Category: body
+
+File: bodies/body-uasrv-bingbot-rl87.txt
+Sha256: 80c6e7b7b2a58c01355029803370d4a2318693e34b3cf05011821cf977916534
+Bytes: 67
+Category: body
+
+File: bodies/body-uasrv-bingbot-rl88.txt
+Sha256: df50990b5ede4e6d28f81e5df75f9fdb55e25ccd35a2f13a95410b298859f82a
+Bytes: 64
+Category: body
+
+File: bodies/body-uasub-bingbot-rl86.txt
+Sha256: e4579ab6609deab09669aa7aa105a013b69caec9cfcad7e1a0b92160a7173e73
+Bytes: 67
+Category: body
+
+File: bodies/body-uasub-bingbot-rl87.txt
+Sha256: 80c6e7b7b2a58c01355029803370d4a2318693e34b3cf05011821cf977916534
+Bytes: 67
+Category: body
+
+File: bodies/body-uasub-bingbot-rl88.txt
+Sha256: df50990b5ede4e6d28f81e5df75f9fdb55e25ccd35a2f13a95410b298859f82a
+Bytes: 64
 Category: body
 
 File: bodies/body-win-adidxbot-chain-longest.txt

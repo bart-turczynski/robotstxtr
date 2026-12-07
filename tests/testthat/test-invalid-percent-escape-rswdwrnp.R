@@ -78,14 +78,22 @@ ip_b <- function(listed, lower = FALSE, nul = FALSE) {
       )
     } else {
       paste0(
-        " The package's Google, Bing and Yandex matchers compare the pattern ",
+        " The package's Google and Bing matchers compare the pattern ",
         "as written, so the rule matches any URL with a percent-escape that ",
-        "begins there, as a final '%' matches '%20' and '%25' alike."
+        "begins there, as a final '%' matches '%20' and '%25' alike. The ",
+        "package's Yandex matcher first upper-cases the URL's escapes and ",
+        "decodes those of unreserved characters, so there the rule misses ",
+        "such an escape, as '%7E' for '~'."
       )
     },
-    if (lower) {
-      paste0(" A lower-case hex digit there matches only lower-case escapes, ",
-             "which RFC 3986 section 2.1 advises against.")
+    if (lower && nul) {
+      paste0(" On Google's reading, a lower-case hex digit there matches ",
+             "only lower-case escapes, which RFC 3986 section 2.1 advises ",
+             "against.")
+    } else if (lower) {
+      paste0(" A lower-case hex digit there matches only lower-case escapes ",
+             "on Google and Bing, which RFC 3986 section 2.1 advises against, ",
+             "and none on Yandex, which upper-cases the URL's escapes.")
     },
     " This may be meant; to match only a literal '%', write '%25'."
   )
@@ -121,7 +129,8 @@ ip_ph_upper <- function(listed, name, esc, upper) {
     ip_lead_a(listed), ip_ph_named(name),
     " Google's and Bing's matchers upper-case its '", esc, "' as an escape, ",
     "so they match '", upper, "' and not the placeholder as written; the ",
-    "package's Yandex matcher compares it as written. Write '%25' for a ",
+    "package's Yandex matcher compares it as written but upper-cases the ",
+    "escapes in the URL, so there it matches no URL. Write '%25' for a ",
     "literal '%'."
   )
 }
@@ -374,6 +383,33 @@ test_that("ROBO-rswdwrnp: the placeholder wording", {
   expect_identical(ip_message(ip_rows("/[%41%]")), ip_a("'%]'"))
 })
 
+test_that("a placeholder led by an unreserved escape misses on Yandex", {
+  # robotstxtyandex 0.3.0 decodes the URL's `%41` to `A` (Y4), so a rule
+  # holding `%41` as written matches no URL there; Google and Bing match the
+  # raw placeholder.
+  expect_identical(ip_message(ip_rows("/[%41bc%]")), paste0(
+    ip_lead_a("'%]'"), ip_ph_named("[%41bc%]"),
+    " The package's Google and Bing matchers compare it as written, so the ",
+    "rule matches only a URL that carries the raw placeholder; the package's ",
+    "Yandex matcher decodes the URL's '%41', an escape of an unreserved ",
+    "character, so there it matches no URL. Write '%25' for a literal '%'."
+  ))
+  body <- "User-agent: *\nDisallow: /[%41bc%]\n"
+  urls <- c("http://e.com/[%41bc%]", "http://e.com/[Abc%]")
+  for (e in list(c("google", "Googlebot"), c("bing", "bingbot"),
+                 c("yandex", "YandexBot"))) {
+    x <- robots_evaluate_text_v1(body, urls, e[[2L]], e[[1L]],
+                                 e[[1L]])$results
+    expect_identical(x$url_decision,
+                     if (e[[1L]] == "yandex") c("allow", "allow") else
+                       c("disallow", "allow"),
+                     label = e[[1L]])
+  }
+  # An escape of a byte over 0x7F is not decoded: all three compare it as
+  # written.
+  expect_identical(ip_message(ip_rows("/x?d=%DAte%")), ip_ph("'%'", "%DAte%"))
+})
+
 test_that("ROBO-areyzfoy: a bracket placeholder's non-ASCII bytes are hex", {
   # A latin1 byte, then a UTF-8 e-acute, in `[% caf %]`. The message quotes the
   # placeholder as written, but with each such byte written as its hex code, so
@@ -598,26 +634,32 @@ test_that("ROBO-rswdwrnp: a class (a) `%` matches only the raw `%`", {
 })
 
 test_that("ROBO-rswdwrnp: a cut-short escape's digit keeps its case", {
+  # Yandex upper-cases the target's escape, so `/a%f` matches neither and
+  # `/a%F` both (ROBO-polznjqh).
   for (backend in names(ip_engines)) {
+    yandex <- backend == "yandex"
     expect_identical(
       ip_eval("/a%f", c("/a%F0", "/a%f0"), backend)$url_decision,
-      c("allow", "disallow"), label = paste(backend, "/a%f")
+      if (yandex) c("allow", "allow") else c("allow", "disallow"),
+      label = paste(backend, "/a%f")
     )
     expect_identical(
       ip_eval("/a%F", c("/a%F0", "/a%f0"), backend)$url_decision,
-      c("disallow", "allow"), label = paste(backend, "/a%F")
+      if (yandex) c("disallow", "disallow") else c("disallow", "allow"),
+      label = paste(backend, "/a%F")
     )
   }
 })
 
 test_that("ROBO-rswdwrnp: a hex-led placeholder on each matcher", {
   paths <- c("/x?d=%date%", "/x?d=%DAte%20", "/x?d=%25date%25", "/x?d=abc")
-  # Google and Bing upper-case `%da`; Yandex compares it as written. None
-  # matches a filled-in value or the placeholder written with `%25`.
+  # Google and Bing upper-case `%da`; Yandex compares it as written and
+  # upper-cases the target's, so its rule matches nothing (ROBO-polznjqh).
+  # None matches a filled-in value or the placeholder written with `%25`.
   want <- list(
     google = c("allow", "disallow", "allow", "allow"),
     bing = c("allow", "disallow", "allow", "allow"),
-    yandex = c("disallow", "allow", "allow", "allow")
+    yandex = c("allow", "allow", "allow", "allow")
   )
   for (backend in names(ip_engines)) {
     expect_identical(ip_eval("/x?d=%date%", paths, backend)$url_decision,
@@ -645,14 +687,26 @@ test_that("ROBO-rswdwrnp: a class (b) `%` matches every escape it begins", {
     expect_identical(r$url_decision,
                      c("disallow", "disallow", "disallow", "allow"),
                      label = paste(backend, "/a%"))
-    # `/a%*` reads as `/a%`.
+    # `/a%*` reads as `/a%`. Yandex decodes the target's `%41` to `A`
+    # first, so there `/a%*` and `/a%4` miss it (Yandex Y4, ROBO-oxllshcb).
+    yandex <- backend == "yandex"
+    # The message's example: Yandex decodes `%7E` (either case) to `~`.
+    r <- ip_eval("/a%", c("/a%7E", "/a%7e"), backend)
+    expect_identical(r$url_decision,
+                     rep(if (yandex) "allow" else "disallow", 2L),
+                     label = paste(backend, "/a% on %7E"))
     r <- ip_eval("/a%*", c("/a%41", "/a%25", "/ab"), backend)
-    expect_identical(r$url_decision, c("disallow", "disallow", "allow"),
+    expect_identical(r$url_decision,
+                     if (yandex) {
+                       c("allow", "disallow", "allow")
+                     } else {
+                       c("disallow", "disallow", "allow")
+                     },
                      label = paste(backend, "/a%*"))
     # A final `%4` matches `%41`, not a literal `%` (`%254`).
     r <- ip_eval("/a%4", c("/a%41", "/a%254"), backend)
-    expect_identical(r$url_decision, c("disallow", "allow"),
-                     label = paste(backend, "/a%4"))
+    want <- if (yandex) c("allow", "allow") else c("disallow", "allow")
+    expect_identical(r$url_decision, want, label = paste(backend, "/a%4"))
     # design/engine-disagreements.md class 9: `*%*` matches any escape.
     r <- ip_eval("*%*", c("/%24", "/x"), backend)
     expect_identical(r$url_decision, c("disallow", "allow"),

@@ -1,0 +1,4 @@
+User-agent: adidxbot
+Disallow: /sa-page
+
+Sitemap: https://example.com/sa-sitemap.xml

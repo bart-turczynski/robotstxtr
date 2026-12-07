@@ -117,7 +117,7 @@ test_that("raw and escaped reserved octets never meet, in path or query", {
   }
 })
 
-test_that("hex case: rule upper-cased on google and bing; target never", {
+test_that("hex case: google and bing upper-case the rule, yandex the target", {
   re_skip_if_no_native_engines()
   # Only the octets whose escape holds a hex letter: /?=:;,+*[]
   letters_hex <- c("/", "?", "=", ":", ";", ",", "+", "*", "[", "]")
@@ -125,20 +125,22 @@ test_that("hex case: rule upper-cased on google and bing; target never", {
     pre <- re_prefix(pos)
     for (ch in letters_hex) {
       info <- paste(pos, ch)
-      # Rule upper, target lower: no backend matches.
+      # Rule upper, target lower: yandex upper-cases the target's escape
+      # (ROBO-polznjqh).
       expect_identical(
         re_cell(paste0(pre, re_upper(ch), "y"), paste0(pre, re_lower(ch), "y")),
-        "AAA", info = paste(info, "upper rule, lower target")
+        "AAD", info = paste(info, "upper rule, lower target")
       )
       # Rule lower, target upper: google and bing upper-case the rule.
       expect_identical(
         re_cell(paste0(pre, re_lower(ch), "y"), paste0(pre, re_upper(ch), "y")),
         "DDA", info = paste(info, "lower rule, upper target")
       )
-      # Rule lower, target lower: compared as written.
+      # Rule lower, target lower: google and bing upper-case the rule and
+      # yandex the target, so none matches (ROBO-polznjqh).
       expect_identical(
         re_cell(paste0(pre, re_lower(ch), "y"), paste0(pre, re_lower(ch), "y")),
-        "AAD", info = paste(info, "lower rule, lower target")
+        "AAA", info = paste(info, "lower rule, lower target")
       )
     }
   }
@@ -179,17 +181,21 @@ test_that("`%` alone, malformed escapes and %00", {
 test_that("controls: %2f against %2F, %41 against A, non-ASCII by an escape", {
   re_skip_if_no_native_engines()
   expect_identical(re_cell("/e/%2f", "/e/%2F"), "DDA")
-  expect_identical(re_cell("/e/%2F", "/e/%2f"), "AAA")
-  # An escaped unreserved octet is not decoded on either side.
+  # Yandex upper-cases the target's escape (ROBO-polznjqh).
+  expect_identical(re_cell("/e/%2F", "/e/%2f"), "AAD")
+  # Google and bing decode an escaped unreserved octet on neither side;
+  # yandex decodes the target's and compares the rule as written (Yandex Y4,
+  # ROBO-oxllshcb).
   expect_identical(re_cell("/e/%41", "/e/A"), "AAA")
-  expect_identical(re_cell("/e/A", "/e/%41"), "AAA")
-  expect_identical(re_cell("/e/%41", "/e/%41"), "DDD")
+  expect_identical(re_cell("/e/A", "/e/%41"), "AAD")
+  expect_identical(re_cell("/e/%41", "/e/%41"), "DDA")
   # Google escapes the rule's raw non-ASCII and upper-cases its %2f; bing
-  # upper-cases the %2f only; yandex changes neither.
+  # holds a rule with U+00E9 inert, and yandex never matches a raw
+  # non-ASCII rule (ROBO-spssfbdo).
   rule <- "/e/é%2f"
   expect_identical(re_cell(rule, "/e/%C3%A9%2F"), "DAA")
-  expect_identical(re_cell(rule, "/e/é%2F"), "ADA")
-  expect_identical(re_cell(rule, "/e/é%2f"), "AAD")
+  expect_identical(re_cell(rule, "/e/é%2F"), "AAA")
+  expect_identical(re_cell(rule, "/e/é%2f"), "AAA")
 })
 
 test_that("preprocessing: rfc3986 changes no reserved octet; whatwg one", {

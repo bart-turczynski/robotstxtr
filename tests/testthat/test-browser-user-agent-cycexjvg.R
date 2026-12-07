@@ -88,11 +88,24 @@ bua_weak <- function(token) {
 }
 
 bua_other <- function(token, engine, base = bua_base) {
+  how <- if (engine == "Yandex" && token %in% c("Yandex", "YandexBot")) {
+    paste0("Yandex matcher selects a group only when its value is a prefix ",
+           "of `YandexBot/3.0`, which this value is not")
+  } else {
+    paste(engine, "matcher compares the whole value")
+  }
   sprintf(paste0(
     "%s It names `%s`, likely the crawler token meant: write ",
-    "`User-agent: %s` alone. The package's %s matcher compares the whole ",
-    "value, so there `%s` does not get this group through this line."
-  ), base, token, token, engine, token)
+    "`User-agent: %s` alone. The package's %s, so there `%s` does not get ",
+    "this group through this line."
+  ), base, token, token, how, token)
+}
+
+# The package's Yandex decision on /x for `token`.
+bua_yandex <- function(token, ...) {
+  body <- paste0(paste(c(...), collapse = "\n"), "\n")
+  robots_evaluate_text_v1(body, "https://example.com/x", token, "yandex",
+                          "yandex")$results$url_decision
 }
 
 bua_google_ua <- paste0("Mozilla/5.0 (compatible; Googlebot/2.1; ",
@@ -197,9 +210,28 @@ test_that("a Mozilla value naming Yandex is info naming the Yandex matcher", {
   expect_identical(rows$message, paste(
     bua_read_as("Mozilla"), bua_no_star, bua_other("Yandex", "Yandex")
   ))
-  # YandexBot is in no validator list, so it gets no suggestion.
-  rows <- bua_one("Mozilla/5.0 (compatible; YandexBot/3.0)")
-  expect_identical(rows$message, bua_none())
+  # YandexBot is a Yandex selector since robotstxtyandex 0.3.0, and the value
+  # is no prefix of `YandexBot/3.0`, so Yandex ignores the group.
+  value <- "Mozilla/5.0 (compatible; YandexBot/3.0)"
+  rows <- bua_one(value)
+  expect_identical(rows$severity, "info")
+  expect_identical(rows$message, paste(
+    bua_read_as("Mozilla"), bua_no_star, bua_other("YandexBot", "Yandex")
+  ))
+  for (token in c("YandexBot", "Yandex")) {
+    expect_identical(bua_yandex(token, paste0("User-agent: ", value),
+                                "Disallow: /x"),
+                     "allow", label = token)
+    expect_identical(bua_yandex(token, "User-agent: YandexBot",
+                                "Disallow: /x"),
+                     "disallow", label = token)
+  }
+  # YandexAdditionalBot is matched whole.
+  rows <- bua_one("Mozilla/5.0 (compatible; YandexAdditionalBot/3.0)")
+  expect_identical(rows$message, paste(
+    bua_read_as("Mozilla"), bua_no_star,
+    bua_other("YandexAdditionalBot", "Yandex")
+  ))
 })
 
 test_that("a Googlebot line in the same group makes the row info", {
@@ -462,9 +494,14 @@ test_that("a token with an empty version keeps today's plain row", {
 
 test_that("a run inside a URL names no token", {
   # `yandex.com` names no `Yandex`: Yandex's own crawlers would be widened.
+  # The run `YandexBot` outside the URL is the token named.
   rows <- bua_one(paste0("Mozilla/5.0 (compatible; YandexBot/3.0; ",
                          "+http://yandex.com/bots)"))
   expect_identical(rows$severity, "info")
+  expect_identical(rows$message, paste(
+    bua_read_as("Mozilla"), bua_no_star, bua_other("YandexBot", "Yandex")
+  ))
+  rows <- bua_one("Mozilla/5.0 (compatible; +http://yandex.com/bots)")
   expect_identical(rows$message, bua_none())
   rows <- bua_one("YandexImages/3.0 (+http://yandex.com/bots)")
   expect_identical(rows$severity, "info")

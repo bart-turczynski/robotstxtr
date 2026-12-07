@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "directive_lexer.h"
@@ -34,28 +35,54 @@ bool ascii_equal_fold(std::string_view lhs, std::string_view rhs) noexcept {
   return true;
 }
 
-// Whether any of a group's User-agent tokens equals `token` (ASCII case-fold).
-bool group_names_token(const AccessGroupingIr& ir, const AccessGroup& group,
-                       std::string_view token) noexcept {
-  for (const std::size_t agent_index : group.agent_record_indices) {
-    if (ascii_equal_fold(ir.records[agent_index].value, token)) {
-      return true;
-    }
-  }
-  return false;
+// A byte that may follow the token under the bingbot suffix boundary (spec §8
+// amendment of 2026-12-05; BING-yhfmjkuj): `/`, SP or `*`, and nothing else
+// (not HTAB, NUL, `-`, a letter, a digit or a non-ASCII byte).
+bool is_suffix_boundary_byte(char byte) noexcept {
+  return byte == '/' || byte == ' ' || byte == '*';
 }
 
-// Whether any of a group's User-agent tokens is the literal `*`. This is a
-// case-sensitive byte compare (a wildcard token has no letters); a `*` group is
-// exactly the OWS-trimmed User-agent value "*".
-bool group_is_wildcard(const AccessGroupingIr& ir,
-                       const AccessGroup& group) noexcept {
+// Whether a User-agent value names the profile token: the whole value equals
+// the token (ASCII case-fold), or, for a profile with the suffix boundary, the
+// value starts with the token (ASCII case-fold) and the next byte is a
+// boundary byte. Whatever follows that byte is not read.
+bool value_names_token(std::string_view value,
+                       const GroupSelectionProfile& profile) noexcept {
+  if (ascii_equal_fold(value, profile.token)) {
+    return true;
+  }
+  return profile.suffix_boundary && value.size() > profile.token.size() &&
+         is_suffix_boundary_byte(value[profile.token.size()]) &&
+         ascii_equal_fold(value.substr(0, profile.token.size()), profile.token);
+}
+
+// The User-agent records of `group` whose value names the profile token, in
+// physical order. Non-empty iff the group names the token.
+std::vector<std::size_t> agents_naming_token(
+    const AccessGroupingIr& ir, const AccessGroup& group,
+    const GroupSelectionProfile& profile) {
+  std::vector<std::size_t> agents;
   for (const std::size_t agent_index : group.agent_record_indices) {
-    if (ir.records[agent_index].value == std::string_view("*")) {
-      return true;
+    if (value_names_token(ir.records[agent_index].value, profile)) {
+      agents.push_back(agent_index);
     }
   }
-  return false;
+  return agents;
+}
+
+// The User-agent records of `group` whose value is the literal `*`, in
+// physical order. This is a case-sensitive byte compare (a wildcard token has no
+// letters); a `*` group is exactly the OWS-trimmed User-agent value "*".
+// Non-empty iff the group is a wildcard group.
+std::vector<std::size_t> wildcard_agents(const AccessGroupingIr& ir,
+                                         const AccessGroup& group) {
+  std::vector<std::size_t> agents;
+  for (const std::size_t agent_index : group.agent_record_indices) {
+    if (ir.records[agent_index].value == std::string_view("*")) {
+      agents.push_back(agent_index);
+    }
+  }
+  return agents;
 }
 
 // Append a group's access record indices (already in document order) onto the
@@ -70,43 +97,65 @@ void append_group_access(const AccessGroup& group,
 
 GroupSelectionProfile bingbot_group_selection_profile() noexcept {
   return GroupSelectionProfile{/*token=*/"bingbot",
-                               /*has_wildcard_fallback=*/true};
+                               /*has_wildcard_fallback=*/true,
+                               /*suffix_boundary=*/true};
 }
 
 GroupSelectionProfile adidxbot_group_selection_profile() noexcept {
   return GroupSelectionProfile{/*token=*/"adidxbot",
-                               /*has_wildcard_fallback=*/false};
+                               /*has_wildcard_fallback=*/false,
+                               /*suffix_boundary=*/false};
 }
 
-std::vector<std::size_t> select_candidate_access_records(
-    const GroupSelectionProfile& profile, const AccessGroupingIr& ir) {
-  std::vector<std::size_t> selection;
+GroupSelectionProfile generic_group_selection_profile(
+    std::string_view token) noexcept {
+  return GroupSelectionProfile{/*token=*/token,
+                               /*has_wildcard_fallback=*/true,
+                               /*suffix_boundary=*/false};
+}
+
+CandidateSelection select_candidate_group(const GroupSelectionProfile& profile,
+                                          const AccessGroupingIr& ir) {
+  CandidateSelection selection{{}, CandidateTier::none, {}};
 
   // (1) Exactly-named tier: union of every group naming the profile token, in
   // document order (repeated same-token groups merge). If any named group is
-  // present, the `*` group is NOT additionally applied.
-  bool named_present = false;
+  // present -- even one with zero access records -- the `*` group is NOT
+  // additionally applied.
   for (const AccessGroup& group : ir.groups) {
-    if (group_names_token(ir, group, profile.token)) {
-      named_present = true;
-      append_group_access(group, selection);
+    std::vector<std::size_t> agents =
+        agents_naming_token(ir, group, profile);
+    if (!agents.empty()) {
+      append_group_access(group, selection.records);
+      selection.groups.push_back({group.group_index, std::move(agents)});
     }
   }
-  if (named_present) {
+  if (!selection.groups.empty()) {
+    selection.tier = CandidateTier::exact;
     return selection;
   }
 
   // (2) Wildcard fallback tier: only when the profile has a `*` fallback.
   if (profile.has_wildcard_fallback) {
     for (const AccessGroup& group : ir.groups) {
-      if (group_is_wildcard(ir, group)) {
-        append_group_access(group, selection);
+      std::vector<std::size_t> agents = wildcard_agents(ir, group);
+      if (!agents.empty()) {
+        append_group_access(group, selection.records);
+        selection.groups.push_back({group.group_index, std::move(agents)});
       }
+    }
+    if (!selection.groups.empty()) {
+      selection.tier = CandidateTier::wildcard;
     }
   }
 
   // (3) Otherwise empty => default-allow downstream (decided by U4/U6).
   return selection;
+}
+
+std::vector<std::size_t> select_candidate_access_records(
+    const GroupSelectionProfile& profile, const AccessGroupingIr& ir) {
+  return select_candidate_group(profile, ir).records;
 }
 
 }  // namespace robotstxtbing::detail

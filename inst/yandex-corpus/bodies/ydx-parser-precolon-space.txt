@@ -1,0 +1,7 @@
+User-agent: Yandex
+Disallow: /parser/precolon-space/control-before$
+Disallow  : /parser/precolon-space/candidate$
+Disallow: /parser/precolon-space/control-after$
+User-agent: Yandex
+Disallow: /parser/precolon-space/control-restart$
+

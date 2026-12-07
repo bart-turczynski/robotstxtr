@@ -1,0 +1,11 @@
+User-agent: Yandex
+Disallow: /crawler/yandexbot-empty-group-reversed/yandex
+
+User-agent: YandexBot
+Disallow:
+
+User-agent: YandexAdditionalBot
+Disallow: /crawler/yandexbot-empty-group-reversed/sentinel
+
+User-agent: *
+Disallow: /crawler/yandexbot-empty-group-reversed/wildcard

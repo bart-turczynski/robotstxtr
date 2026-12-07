@@ -255,12 +255,13 @@ test_that("a crawler named again, or not a token, falls nowhere new", {
     expect_bom_row(wj_body(lines), wj_no_rule)
     expect_identical(wj_bing(lines, bom = FALSE), wj_bing(lines))
   }
-  # `bingbot/2.0` is no Bing profile name, so Bing's whole-value comparison
-  # never matched bingbot to it: the row makes no claim about it.
+  # `bingbot/2.0` names bingbot since robotstxtbing 0.2.0 (rule B2,
+  # ROBO-mtjcdmjm), so losing line 1 hands bingbot the `*` group, as for
+  # `bingbot` itself; adidxbot compares its token whole.
   lines <- c("User-agent: bingbot/2.0", "Sitemap: https://example.com/s.xml",
              "User-agent: *", "Disallow: /p")
-  expect_bom_row(wj_body(lines), wj_no_rule_other)
-  expect_bing_both(lines, c("disallow", "disallow"), c("allow", "allow"))
+  expect_bom_row(wj_body(lines), wj_no_rule_falls)
+  expect_bing_both(lines, c("allow", "disallow"), c("allow", "allow"))
   # With no `*` group, bingbot is allowed everything either way; `* x` is
   # not `*` to Bing.
   for (star in c("User-agent: foo", "User-agent: * x")) {
@@ -334,11 +335,17 @@ test_that("a later User-agent line Bing reads keeps the group named", {
     c("User-agent: *", "User-agent: bingbot", "Disallow: /p"),
     # Blank, comment and malformed lines do not end the stack for Bing.
     c("User-agent: *", "# c", "", "User-agent: bingbot", "Disallow: /p"),
-    c("User-agent: *", "no colon here", "User-agent: bingbot", "Disallow: /p")
+    c("User-agent: *", "Crawl-delay 5", "User-agent: bingbot", "Disallow: /p")
   )) {
     expect_bom_row(wj_body(lines), wj_stacked)
     expect_identical(wj_bing(lines), "disallow")
   }
+  # A colon-less line led by a word that names no field ends the stack for
+  # Bing since robotstxtbing 0.2.0 (rule 2a): line 1's group holds no rule.
+  lines <- c("User-agent: *", "no colon here", "User-agent: bingbot",
+             "Disallow: /p")
+  expect_bom_row(wj_body(lines), wj_no_rule)
+  expect_identical(wj_bing(lines), "disallow")
 })
 
 test_that("a later line only Google reads as User-agent names nothing", {

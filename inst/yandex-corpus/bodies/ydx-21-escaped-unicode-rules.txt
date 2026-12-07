@@ -1,0 +1,7 @@
+User-agent: Yandex
+Disallow: /p21/control-before$
+Disallow: /p21/cyrillic/%D0%BF$
+Disallow: /p21/nfc/%C3%A9$
+Disallow: /p21/nfd/e%CC%81$
+Disallow: /p21/emoji/%F0%9F%98%80$
+Disallow: /p21/control-after$

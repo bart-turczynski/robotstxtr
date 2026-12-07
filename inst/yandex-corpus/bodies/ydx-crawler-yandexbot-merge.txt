@@ -1,0 +1,8 @@
+User-agent: YandexBot
+Disallow: /crawler/yandexbot-merge/yandexbot-one
+
+User-agent: YandexBot
+Disallow: /crawler/yandexbot-merge/yandexbot-two
+
+User-agent: *
+Disallow: /crawler/yandexbot-merge/wildcard

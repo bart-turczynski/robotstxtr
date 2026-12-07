@@ -128,13 +128,15 @@ qp_misses_disallow <- list(
 
 # Why those are skipped: under the v1 default `url_normalization =
 # "rfc3986"` the control path loses its dot segment before matching, so the
-# rule does not match it on at least one backend.
+# rule does not match it on at least one backend. Yandex no longer matches
+# `/p/%2e%2e/x?q=` either: it decodes the target's %2E and never matches a
+# lower-case escape (ROBO-polznjqh).
 qp_dot_controls <- list(
   "/*/../p?q=" = c("allow", "allow", "allow"),
   "*/../p?q=" = c("allow", "allow", "allow"),
   "/*/./p?q=" = c("allow", "allow", "allow"),
   "/a/*/../p?q=" = c("allow", "allow", "allow"),
-  "/p/%2e%2e/x?q=" = c("allow", "allow", "disallow")
+  "/p/%2e%2e/x?q=" = c("allow", "allow", "allow")
 )
 
 test_that("ROBO-fuhcwaom: a query-parameter rule is one info row", {
@@ -592,14 +594,16 @@ test_that("ROBO-fuhcwaom: a twin only Google's cut supplies keeps the row", {
     integer(0)
   )
   # The split on the backends, for a crawler each evaluates: Google merges
-  # the groups and disallows both paths; Bing and Yandex read the plain
-  # group alone, so its `&` rule disallows only the later position.
+  # the groups and disallows both paths, and so does Bing, where
+  # `bingbot/1.0` selects bingbot's group (rule B2, ROBO-mtjcdmjm); Yandex
+  # reads the plain group alone, so its `&` rule disallows only the later
+  # position.
   paths <- c("/x?q=1", "/x?b=2&q=1")
   for (backend in names(qp_engines)) {
     token <- qp_engines[[backend]]
     body <- sprintf(paste0("User-agent: %s/1.0\nDisallow: /*?q=\n\n",
                            "User-agent: %s\nDisallow: /*&q=\n"), token, token)
-    expected <- if (backend == "google") {
+    expected <- if (backend %in% c("google", "bing")) {
       c("disallow", "disallow")
     } else {
       c("allow", "disallow")
@@ -607,6 +611,27 @@ test_that("ROBO-fuhcwaom: a twin only Google's cut supplies keeps the row", {
     expect_identical(qp_decide(body, paths, backend), expected,
                      label = backend)
   }
+  # A bingbot value Bing reads through rule B2 merges with bingbot's group
+  # in the validator too, so the twin covers it and there is no row. A `.`
+  # is no B2 suffix: Bing keeps `bingbot.1` apart and the row stays.
+  for (agent in c("bingbot/1.0", "bingbot spider", "bingbot*")) {
+    expect_identical(
+      qp_lines(paste0("User-agent: ", agent, "\nDisallow: /*?q=\n\n",
+                      "User-agent: bingbot\nDisallow: /*&q=\n")),
+      integer(0), label = agent
+    )
+  }
+  expect_identical(
+    qp_lines(paste0("User-agent: bingbot.1\nDisallow: /*?q=\n\n",
+                    "User-agent: bingbot\nDisallow: /*&q=\n")),
+    2L
+  )
+  expect_identical(
+    qp_decide(paste0("User-agent: bingbot.1\nDisallow: /*?q=\n\n",
+                     "User-agent: bingbot\nDisallow: /*&q=\n"),
+              paths, "bing"),
+    c("allow", "disallow")
+  )
 })
 
 test_that("ROBO-fuhcwaom: a lower-case-escape twin line gets no row", {

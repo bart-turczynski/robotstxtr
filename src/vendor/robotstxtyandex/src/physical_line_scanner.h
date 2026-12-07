@@ -12,6 +12,7 @@ enum class PhysicalLineTerminator {
   none,
   lf,
   crlf,
+  cr,
 };
 
 struct PhysicalLine {

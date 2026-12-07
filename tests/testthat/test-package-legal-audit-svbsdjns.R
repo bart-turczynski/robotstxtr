@@ -110,7 +110,7 @@ test_that("LEGAL-YANDEX MIT manifest + provenance are installed", {
   # The manifest records the MIT license and the pinned payload identity.
   expect_true(grepl("License: MIT", manifest, fixed = TRUE))
   expect_true(grepl(
-    "PayloadCommit: fdd60a7c3bc6825f3b3752562dc0d6ad9387a27e",
+    "PayloadCommit: 3d04ea35abb88044b07ac23f72884877a715328e",
     manifest,
     fixed = TRUE
   ))
@@ -159,7 +159,7 @@ test_that("LEGAL-BING Apache-2.0 manifest + provenance are installed", {
   expect_true(grepl("License: Apache-2.0", manifest, fixed = TRUE))
   expect_true(grepl("LicenseDisposition: Apache-2.0", manifest, fixed = TRUE))
   expect_true(grepl(
-    "PayloadCommit: 1f2431b9d47ba25dec313eec5a396e795f00b5b8",
+    "PayloadCommit: dd5063b0093c5c800ceff69c7ad04a60b84a7132",
     manifest,
     fixed = TRUE
   ))
@@ -177,10 +177,10 @@ test_that("LEGAL-BING corpus provenance is installed and two-tier", {
 
   # The corpus provenance pins the release manifest and payload, records the
   # two-tier tester/golden disposition, and carries the independence disclaimer.
-  expect_true(grepl("CaseCount: 191", prov, fixed = TRUE))
-  expect_true(grepl("AcceptedExpectationCount: 57", prov, fixed = TRUE))
+  expect_true(grepl("CaseCount: 243", prov, fixed = TRUE))
+  expect_true(grepl("AcceptedExpectationCount: 83", prov, fixed = TRUE))
   expect_true(grepl(
-    "ReleaseManifestSha256: 5e79ee5", prov,
+    "ReleaseManifestSha256: 8a53e87d", prov,
     fixed = TRUE
   ))
   expect_true(grepl("tester_observed", prov, fixed = TRUE))
@@ -304,5 +304,5 @@ test_that("DATA-ONLY Yandex available, schema bumped", {
     engine_matcher_availability_v1()[["yandex"]],
     "available"
   )
-  expect_identical(engine_schema_revision_v1(), "2026-12-04.1")
+  expect_identical(engine_schema_revision_v1(), "2026-12-06.1")
 })

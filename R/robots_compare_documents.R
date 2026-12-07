@@ -31,7 +31,7 @@
 #' table's `fidelity_note` names each one's known gaps, and a column a
 #' reader cannot supply reads `"not_available: <ticket>"`, never
 #' another reader's value. Today the `bing` and `yandex` rules, groups and
-#' other lines read `"not_available: ROBO-jtsmzesl"`, and every `rfc9309`
+#' other lines read `"not_available: ROBO-clmquwuo"`, and every `rfc9309`
 #' column but its decisions reads `"not_available: reserved"`.
 #'
 #' Row faults never abort: a file that cannot be read is `read_error`; a
@@ -280,7 +280,7 @@
 #'   `"not_evaluated"` (a cut short of the window, a stored 206) the
 #'   document is declined, with no row and no rules comparison. A reader
 #'   with no inventory (`bing` and `yandex`, `"not_available:
-#'   ROBO-jtsmzesl"`; `rfc9309`, `"not_available: reserved"`) gets one row
+#'   ROBO-clmquwuo"`; `rfc9309`, `"not_available: reserved"`) gets one row
 #'   per view in `rules` and `other_lines` whose `status` is that string
 #'   and whose other columns are `NA`. The change tables have rows only for
 #'   a (pair, reader pair) whose two sides each have a view and read an
@@ -1644,9 +1644,10 @@ cd_lexical_kinds <- function(a, b) {
 
 # --- Readers ------------------------------------------------------------------
 
-# The Bing and Yandex inventories reach this package with the re-vendor
-# (spec section 7), as parse_inventory_waiting_v1() says.
-cd_jtsmzesl <- "not_available: ROBO-jtsmzesl"
+# The Bing and Yandex inventories wait on their binding (spec section 7), as
+# parse_inventory_waiting_v1() says: Bing's is vendored but not yet bound,
+# Yandex's is not vendored yet.
+cd_clmquwuo <- "not_available: ROBO-clmquwuo"
 # What no open ticket would supply (rfc9309's groups, rules and lines).
 cd_reserved <- "not_available: reserved"
 
@@ -1670,12 +1671,12 @@ cd_capabilities <- function() {
   sibling_note <- function(engine, tokens, inventory) {
     sprintf(
       paste(
-        "decisions: %s profile tokens only (%s) until ROBO-jtsmzesl and",
-        "ROBO-bqfdoimn; selected_group: not reported until ROBO-bqfdoimn;",
-        "rules, groups, other_lines: no inventory until %s is vendored",
-        "(ROBO-jtsmzesl); Google's view is not a substitute"
+        "decisions: %s profile tokens only (%s) until ROBO-bqfdoimn;",
+        "selected_group: not reported until ROBO-bqfdoimn; rules, groups,",
+        "other_lines: no inventory (%s: %s); Google's view is not a",
+        "substitute"
       ),
-      engine, tokens, inventory
+      engine, tokens, engine, inventory
     )
   }
   google_like <- c(
@@ -1684,7 +1685,7 @@ cd_capabilities <- function() {
   )
   sibling <- c(
     decisions = "limited", selected_group = "not_available: ROBO-bqfdoimn",
-    rules = cd_jtsmzesl, groups = cd_jtsmzesl, other_lines = cd_jtsmzesl
+    rules = cd_clmquwuo, groups = cd_clmquwuo, other_lines = cd_clmquwuo
   )
   rfc <- rep(cd_reserved, 5L)
   cells <- rbind(
@@ -1698,8 +1699,12 @@ cd_capabilities <- function() {
     diagnostics = "not_available: reserved",
     note = c(
       google_note,
-      sibling_note("Bing", "bingbot, adidxbot", "BING-wkcgovqr"),
-      sibling_note("Yandex", "Yandex, YandexAdditionalBot", "YDX-erlregdy"),
+      sibling_note("Bing",
+                   toString(bing_supported_profiles_v1()$accepted_token),
+                   "vendored but not yet bound (ROBO-clmquwuo)"),
+      sibling_note("Yandex",
+                   toString(yandex_supported_profiles_v1()$accepted_token),
+                   "not vendored yet (YDX-erlregdy, then ROBO-clmquwuo)"),
       paste(
         "decisions: the rfc9309 matcher decides (ROBO-tcgppljp); its",
         "selected group, rules, groups and other lines are not reported"
@@ -1716,10 +1721,8 @@ cd_capabilities <- function() {
         "design/engine-disagreements.md"
       ),
       paste(
-        "this package's Yandex backend, not the live engine: the live engine",
-        "ends a stacked User-agent run at a Crawl-delay, comment or blank",
-        "line, this backend does not (class 1, ROBO-akmpmvht); further gaps",
-        "in design/engine-disagreements.md"
+        "this package's Yandex backend, not the live engine; known gaps in",
+        "design/engine-disagreements.md"
       ),
       paste(
         "this package's rfc9309 matcher (ROBO-tcgppljp): one reading of",

@@ -2,9 +2,9 @@
 #
 # Introduced by ROBO-onwulhga (BI6). This unit ships a compact, byte-pinned,
 # provenance-recorded projection of the released Bing accepted expectations
-# under inst/bing-corpus/, plus a fail-closed offline validator. The 57 accepted
-# `tester_observed` cells (29 bingbot / 28 adidxbot), frozen by the standalone
-# release manifest, expand to 191 concrete observation-level cases (one per
+# under inst/bing-corpus/, plus a fail-closed offline validator. The 83 accepted
+# `tester_observed` cells (45 bingbot / 38 adidxbot), frozen by the standalone
+# release manifest, expand to 243 concrete observation-level cases (one per
 # distinct accepted observation): each carries the robots body, the exact
 # request target, and the tester-observed allow/disallow decision.
 #
@@ -53,10 +53,10 @@ bing_corpus_rule_types <- function() {
 # these exact counts so a dropped, added, or reclassified case fails.
 bing_corpus_expected_counts <- function() {
   list(
-    cases = 191L,
-    bingbot = 95L,
-    adidxbot = 96L,
-    bodies = 95L
+    cases = 243L,
+    bingbot = 127L,
+    adidxbot = 116L,
+    bodies = 121L
   )
 }
 
@@ -208,7 +208,7 @@ read_bing_corpus <- function(dir = bing_corpus_dir()) {
 #'
 #' Verifies the installed corpus without any sibling checkout, network access,
 #' or the native matcher. Returns `ok = FALSE` (never errors) on any violation,
-#' except when jsonlite is genuinely unavailable. Checks: exactly 191 records
+#' except when jsonlite is genuinely unavailable. Checks: exactly 243 records
 #' with the frozen per-profile split; unique case_ids; every profile, reason,
 #' decision, and rule type in the allowed set; `matched_rule` is null if and
 #' only if `reason == "default_allow"` (and `matched_rule_type == "none"` at the

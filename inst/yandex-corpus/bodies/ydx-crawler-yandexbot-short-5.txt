@@ -1,0 +1,5 @@
+User-agent: Yande
+Disallow: /crawler/yandexbot-short-5/candidate
+
+User-agent: *
+Disallow: /crawler/yandexbot-short-5/wildcard

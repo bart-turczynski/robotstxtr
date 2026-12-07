@@ -1,0 +1,5 @@
+User-agent: bingbot
+Disallow: /sd-page
+Sitemap: https://example.com/sd-one.xml
+Sitemap: https://example.com/sd-one.xml
+Sitemap: https://example.com/sd-two.xml
