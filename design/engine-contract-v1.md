@@ -162,6 +162,10 @@ string, byte-equal to `inst/vendor/robotstxtyandex/MANIFEST.dcf`'s
 `MatcherRevision`. The separately inspectable library/payload/profile/corpus/
 evidence/profile-source fields are published as
 `robots_engine_contract_v1()$matcher_identity$yandex`.
+Since schema revision `2026-12-07.1` (ROBO-bqfdoimn) it no longer stops at
+its profiles: any other token in RFC 9309's identifier grammar gets the
+core's generic token mode, labeled `project_behavior` ("Accepted
+matcher-profile selectors" below). It still never falls back to Google.
 
 The activation schema adds one public list column, `matched_rule_value_raw`,
 with exactly one element per result row: exact owning-rule bytes for a matched
@@ -525,10 +529,11 @@ section 4.3, joined by `"; "` in the order of their ids: the redirect on
 every ChatGPT-User row, whether or not the file has an `OAI-SearchBot`
 group; ClaudeBot's recorded divergence from Google's parser; the Yandex
 middle tier the generic mode does not model; `msnbot`'s contradicted Bing
-tier; the agent readers' assumed cells on another token; until
-ROBO-bqfdoimn binds the generic mode, the bing or yandex refusal of an unrecorded token;
-and, on an `inferred` Claude-User or ChatGPT-User row, what was and was
-not measured.
+tier; the agent readers' assumed cells on another token; and, on an
+`inferred` Claude-User or ChatGPT-User row, what was and was not measured.
+Until schema revision `2026-12-07.1` a sixth note, N6, marked the bing or
+yandex refusal of an unrecorded token; ROBO-bqfdoimn bound the generic mode
+and retired it.
 The print method shows each distinct note once as `Group note: <text>`.
 Under `claude`, the size refusal applies to every token, and its note and
 warning say it is assumed on a token other than Claude-User.
@@ -778,8 +783,9 @@ conforming implementation gives it. Before that revision they returned
 `matcher_status = "capability_unavailable"` (reason
 `matcher_capability_unavailable`; the rfc9309 revision was
 `capability-unavailable-v1`). Bing matcher
-requests are available, bounded to its supported vendor profiles
-(`bounded_profiles`). The RFC 9309 and Bing policy tables still resolve
+requests are available, for its recorded vendor profiles and, since schema
+revision `2026-12-07.1`, any other in-grammar token by the core's generic
+mode (`recorded_profiles`; `bounded_profiles` before it). The RFC 9309 and Bing policy tables still resolve
 independently where the accepted design has evidence. Bing fetch/status policy
 remains a `documentation_gap`; `assumed_rfc9309` is a separately named
 application policy and is never reported as Bing.
@@ -1272,8 +1278,11 @@ as RFC, Yandex, or Bing behavior.
 
 A new backend must also declare its **token policy**: whether it accepts any
 valid token as its own semantics (`arbitrary_valid`, as Google does for
-group selection) or is bounded to a fixed set of supported vendor profiles
-(`bounded_profiles`, as Yandex and Bing are; RFC 9309 uses `rfc9309`). This
+group selection) or publishes a fixed set of recorded vendor profiles with
+the core's generic token mode for every other token (`recorded_profiles`,
+as Yandex and Bing are since schema revision `2026-12-07.1`; they were
+`bounded_profiles`, refusing every other token, before it; RFC 9309 uses
+`rfc9309`). This
 boundary is published as data on the contract object as
 `robots_engine_contract_v1()$matcher_capability`, keyed per backend with
 `token_policy`, `matcher_semantics`, and a human-readable `note`. Google
@@ -1286,6 +1295,21 @@ result is never a claim of compatibility with — or a prediction of — the
 crawler the token names.
 
 ## Accepted matcher-profile selectors
+
+Amended 2026-12-07 (ROBO-bqfdoimn, schema revision `2026-12-07.1`,
+`design/reader-token-model.md` sections 3.5 and 3.6): `bounded_profiles` is
+now `recorded_profiles`. The published set is the backend's recorded
+tokens, whose group selection the vendor was observed to use, and every
+other token in RFC 9309's identifier grammar is decided by the vendored
+core's generic token mode (`Policy::EvaluateToken`): the groups naming the
+token whole, ASCII case-insensitively, else the `*` groups, else none,
+`exact_else_wildcard` labeled `project_behavior`. The refusals this section
+describes below are reached only by a token outside that grammar, which
+the facades refuse as input first; `robots_resolve_matcher_profile_v1()`
+returns a row for every in-grammar token, with `group_selection_provenance`
+and `note`, and aborts on a token outside it with
+`robots_invalid_product_token` and `robotstxtr_unresolvable_matcher_profile`.
+The text below is kept as the record of the bounded contract.
 
 A backend whose `token_policy` is `bounded_profiles` accepts a closed set of
 selectors and rejects everything else. As of schema revision `2026-08-25.1`

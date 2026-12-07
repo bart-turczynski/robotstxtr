@@ -86,6 +86,13 @@ The adapter keeps calling `Policy::Parse` and `Policy::Evaluate` (v2 §6) and
 binds none of the additions; the `EvaluationStatus` and `ParseStatus` sets are
 unchanged, so the v2 status mapping holds without change.
 
+> **Amendment (2026-12-07, ROBO-bqfdoimn, U4).** The adapter now binds
+> `Policy::EvaluateToken` in place of `Policy::Evaluate`: same status and
+> decision for `bingbot` and `adidxbot`, the generic mode for any other
+> in-grammar token, and the selection tier reported as `group_token`. The
+> status sets, and so the v2 mapping, are unchanged; `Policy::inventory()`
+> stays unbound (ROBO-clmquwuo). See [design/reader-token-model.md](reader-token-model.md) sections 8 and 9.
+
 ## 5. Host behavior brought up to the pin
 
 The re-vendor changed no R adapter code. ROBO-jtsmzesl phase 2 brought the

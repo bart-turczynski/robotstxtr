@@ -412,8 +412,12 @@ Where each reader's columns come from:
   so the comparator joins the lines (the ruling below): the lines of every
   inventory group whose `group_key` holds the ASCII-lowercased
   `group_token`, merged in line order, empty without a group (a status
-  cell, a claude cell refused for its size). For bing and yandex it reads
-  `not_available: ROBO-bqfdoimn`; for rfc9309 `not_available: reserved`,
+  cell, a claude cell refused for its size). For bing it reads
+  `not_available: ROBO-clmquwuo` and for yandex
+  `not_available: ROBO-yvcpayax` (since 2026-12-07, ROBO-bqfdoimn: the
+  evaluators report `group_token`, but the lines wait on each backend's
+  parse inventory; `not_available: ROBO-bqfdoimn` before it); for rfc9309
+  `not_available: reserved`,
   which no open ticket supplies. A specific group whose rules miss the URL
   stays specific.
 - `matched_rule_value_raw`: the google adapter returns it empty
@@ -633,8 +637,8 @@ none):
 | Reader | bytes | decisions | selected group | rules and groups | other lines | diagnostics |
 |---|---|---|---|---|---|---|
 | google, chatgpt, claude | yes | yes, any token; raw matched value: the comparator joins `matched_line` to the inventory's `value_raw` (section 5) | `available`: the evaluator's group category (own, parent, `*`), its lines joined from the inventory's group `lines` | Google's parser view (`parse_inventory_v1()`, R/parse-inventory-v1.R, over `validation_groups()`), cut at Google's window, empty for claude over its refusal limit, with raw bytes beside the canonical value: ROBO-itlyjgav, done | Google view: ROBO-itlyjgav, done | the parser's line facts in the inventory; comparison reserved |
-| bing | yes | `bingbot`, `adidxbot` only until U4 (ROBO-bqfdoimn) | not reported today (R/engine-contract-v1.R:3247) | inventory reads `not_available: ROBO-clmquwuo`: BING-wkcgovqr is vendored but not yet bound (ROBO-clmquwuo) | same | reserved |
-| yandex | yes | `YandexBot`, `Yandex`, `YandexAdditionalBot` only until U4 | not reported today | inventory reads `not_available: ROBO-clmquwuo`: YDX-erlregdy is not vendored yet (YDX-erlregdy, then ROBO-clmquwuo) | same | reserved |
+| bing | yes | `available` since U4 (ROBO-bqfdoimn, 2026-12-07): `bingbot` and `adidxbot` as recorded, any other in-grammar token by the generic mode (`project_behavior`); `bingbot`, `adidxbot` only before it | `not_available: ROBO-clmquwuo`: `group_token` reports the tier since U4, its lines wait on the inventory | inventory reads `not_available: ROBO-clmquwuo`: BING-wkcgovqr is vendored but not yet bound (ROBO-clmquwuo) | same | reserved |
+| yandex | yes | `available` since U4 (2026-12-07): `YandexBot`, `Yandex`, `YandexAdditionalBot` as recorded, any other in-grammar token by the generic mode; those three only before it | `not_available: ROBO-yvcpayax`: `group_token` reports the tier since U4, its lines wait on the inventory | inventory reads `not_available: ROBO-clmquwuo`: YDX-erlregdy is not vendored yet (YDX-erlregdy, then ROBO-clmquwuo) | same | reserved |
 | rfc9309 | yes | the rfc9309 matcher (ROBO-tcgppljp, done): `available` where it is registered, else `not_available: reserved` | `not_available: reserved` | `not_available: reserved` | `not_available: reserved` | reserved |
 
 Every rfc9309 column but `decisions` reads `not_available: reserved`, in
@@ -648,6 +652,9 @@ src/vendor/robotstxtyandex/include/robotstxtyandex/policy.h:24-33) and parse
 diagnostics (`ParseResult`), but no group or rule inventory. The generic
 token mode and the selected group (`EvaluateToken`, `SelectedGroup`) are on
 both siblings' main, unreleased (ROBO-bqfdoimn, comment of 2026-11-29).
+Amended 2026-12-07: both shipped in the vendored cores (ROBO-jtsmzesl), and
+U4 binds `EvaluateToken` (ROBO-bqfdoimn); the adapters report its tier as
+`group_token`, not its `SelectedGroup` lines.
 The owner's 2026-12-04 decision puts the inventories into the same sibling
 releases (BING-wkcgovqr under robotstxtbing 0.2.0, YDX-erlregdy under
 robotstxtyandex 0.3.0), so robotstxtr 0.4.0 can ship every column above

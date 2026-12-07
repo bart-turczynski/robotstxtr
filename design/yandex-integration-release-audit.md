@@ -71,6 +71,15 @@ profile-source fields are published as
   equivalence, support for other Yandex crawler identities, or semantics beyond
   the accepted `yandex-0.1.0` profile (spec §18 completion caveat).
 
+These bullets describe the shipped 0.2.0 payload and stay true of it. The
+current backend differs (2026-12-07, ROBO-bqfdoimn,
+[design/reader-token-model.md](reader-token-model.md) section 9): it
+records `YandexBot`, `Yandex` and `YandexAdditionalBot` (profile
+`yandex-0.2.0`), and decides every other token in RFC 9309's identifier
+grammar by the core's generic token mode, labeled `project_behavior`, not
+as a Yandex crawler identity; only a token outside the grammar is refused,
+as input, before the core.
+
 ## 4. R version floor
 
 The declared floor `R (>= 4.1.0)` (`DESCRIPTION`) is **correct for the package
