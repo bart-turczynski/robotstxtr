@@ -320,13 +320,19 @@ test_that("a document that is not ok has no cells and is not compared", {
 
 # --- URL normalization and probes ---------------------------------------------
 
-test_that("url_normalization none keeps a raw and an escaped probe apart", {
+test_that(paste("url_normalization none keeps a raw and an escaped probe",
+                "apart, but the yandex library normalizes the target"), {
   docs <- text_docs("User-agent: *\nDisallow: /caf%C3%A9\n")
   x <- cmp_decisions(docs, urls = c("/caf%C3%A9", "/caf\u00e9"),
                      url_normalization = "none")
   cells <- own_token(x$cells)
   expect_identical(cells$reader, rep(c("google", "bing", "yandex"), each = 2L))
-  expect_identical(cells$url_decision, rep(c("disallow", "allow"), 3L))
+  # robotstxtyandex 0.3.0 writes the raw probe's bytes >= 0x80 as %HH inside
+  # the library (Y4/Y7), so the raw probe matches the escaped rule there; the
+  # package's url_normalization does not reach that step (ROBO-oxllshcb).
+  expect_identical(cells$url_decision, c("disallow", "allow",
+                                         "disallow", "allow",
+                                         "disallow", "disallow"))
 })
 
 test_that("a path probe is evaluated once per body, joined per scope", {
