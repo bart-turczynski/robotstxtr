@@ -586,17 +586,44 @@ test_that("the readers table has every capability column per reader", {
   expect_match(row("claude")$note, "refusal limit", fixed = TRUE)
   expect_identical(row("bing")$decisions, "limited")
   expect_identical(row("bing")$selected_group, "not_available: ROBO-bqfdoimn")
-  # The sibling inventories wait on the re-vendor, as the parse inventory
+  # The sibling inventories wait on their binding, as the parse inventory
   # says (spec section 7), never on ROBO-itlyjgav, which has landed.
   for (id in c("bing", "yandex")) {
     for (cap in c("rules", "groups", "other_lines")) {
-      expect_identical(row(id)[[cap]], "not_available: ROBO-jtsmzesl",
+      expect_identical(row(id)[[cap]], "not_available: ROBO-clmquwuo",
                        info = paste(id, cap))
     }
-    expect_no_match(row(id)$note, "ROBO-itlyjgav", fixed = TRUE)
+    expect_no_match(row(id)$note, "ROBO-itlyjgav|ROBO-jtsmzesl")
   }
+  sibling <- function(engine, tokens, inventory) {
+    paste0(
+      "decisions: ", engine, " profile tokens only (", tokens, ") until ",
+      "ROBO-bqfdoimn; selected_group: not reported until ROBO-bqfdoimn; ",
+      "rules, groups, other_lines: no inventory (", engine, ": ", inventory,
+      "); Google's view is not a substitute"
+    )
+  }
+  expect_identical(row("bing")$note, sibling(
+    "Bing", "bingbot, adidxbot", "vendored but not yet bound (ROBO-clmquwuo)"
+  ))
+  expect_identical(row("yandex")$note, sibling(
+    "Yandex", "YandexBot, Yandex, YandexAdditionalBot",
+    "not vendored yet (YDX-erlregdy, then ROBO-clmquwuo)"
+  ))
   expect_identical(row("yandex")$decisions, "limited")
-  expect_match(row("yandex")$fidelity_note, "class 1")
+  # Y5 (ROBO-akmpmvht) is fixed: the note no longer claims that gap.
+  expect_identical(row("yandex")$fidelity_note, paste(
+    "this package's Yandex backend, not the live engine; known gaps in",
+    "design/engine-disagreements.md"
+  ))
+  for (body in c("User-agent: Yandex\n# c\nUser-agent: Foo\nDisallow: /x\n",
+                 "User-agent: Yandex\n\nUser-agent: Foo\nDisallow: /x\n",
+                 paste0("User-agent: Yandex\nCrawl-delay: 1\n",
+                        "User-agent: Foo\nDisallow: /x\n"))) {
+    expect_identical(robots_evaluate_text_v1(
+      body, "http://e.com/x", "Yandex", "yandex", "yandex"
+    )$results$url_decision, "allow")
+  }
   expect_identical(r$diagnostics, rep("not_available: reserved", 6L))
   rfc_expected <- if (contract$matcher_availability[["rfc9309"]] ==
                         "available") {

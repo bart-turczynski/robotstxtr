@@ -271,7 +271,7 @@ refuses the host for the document's evidence. A google reader has a
 view of a document only where its cells are evaluated: where they read
 \code{"not_evaluated"} (a cut short of the window, a stored 206) the
 document is declined, with no row and no rules comparison. A reader
-with no inventory (\code{bing} and \code{yandex}, \code{"not_available: ROBO-jtsmzesl"}; \code{rfc9309}, \code{"not_available: reserved"}) gets one row
+with no inventory (\code{bing} and \code{yandex}, \code{"not_available: ROBO-clmquwuo"}; \code{rfc9309}, \code{"not_available: reserved"}) gets one row
 per view in \code{rules} and \code{other_lines} whose \code{status} is that string
 and whose other columns are \code{NA}. The change tables have rows only for
 a (pair, reader pair) whose two sides each have a view and read an
@@ -370,7 +370,7 @@ Readers are this package's backends, not the live engines: the \code{readers}
 table's \code{fidelity_note} names each one's known gaps, and a column a
 reader cannot supply reads \code{"not_available: <ticket>"}, never
 another reader's value. Today the \code{bing} and \code{yandex} rules, groups and
-other lines read \code{"not_available: ROBO-jtsmzesl"}, and every \code{rfc9309}
+other lines read \code{"not_available: ROBO-clmquwuo"}, and every \code{rfc9309}
 column but its decisions reads \code{"not_available: reserved"}.
 
 Row faults never abort: a file that cannot be read is \code{read_error}; a
