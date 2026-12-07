@@ -171,9 +171,9 @@ test_that("many matching lines give one row, linear in the rules", {
 
 test_that("a Disallow already matching the URLs is named (ROBO-gsidvwio)", {
   clause <- function(line) {
-    sprintf(paste0(" The Disallow on line %d already matches every URL ",
-                   "this rule is written for, so Claude-User stays out of ",
-                   "them unless an Allow lets it in."), line)
+    sprintf(paste0(" Still, the Disallow on line %d already matches every ",
+                   "URL this rule is written for, and no Allow lets ",
+                   "Claude-User back in, so it stays out of them."), line)
   }
   # A plain prefix, before or after the rule.
   r <- qs_rows("User-agent: *\nDisallow: /search\nDisallow: /search?q=/x\n")
@@ -181,11 +181,39 @@ test_that("a Disallow already matching the URLs is named (ROBO-gsidvwio)", {
   expect_identical(r$message, paste0(qs_star, clause(2L)))
   r <- qs_rows("User-agent: *\nDisallow: /search?q=/x\nDisallow: /sea*\n")
   expect_identical(r$message, paste0(qs_star, clause(3L)))
-  # `Disallow: /` covers a rule led by `*`.
+  # `Disallow: /` covers a rule whose stem is `/`, or that is led by `*`.
+  for (rule in c("/*?q=/x", "*?q=/x")) {
+    expect_identical(
+      qs_rows(sprintf("User-agent: *\nDisallow: %s\nDisallow: /\n",
+                      rule))$message,
+      paste0(qs_star, clause(3L)),
+      label = rule
+    )
+  }
+  # A `*` cover, its pieces found left to right.
   expect_identical(
-    qs_rows("User-agent: *\nDisallow: /*?q=/x\nDisallow: /\n")$message,
+    qs_rows("User-agent: *\nDisallow: /a/b/c?q=/x\nDisallow: /*b*c\n")$message,
     paste0(qs_star, clause(3L))
   )
+  # An Allow at least as long as the cover that can reach those URLs wins
+  # them back on the longest match; a shorter one, or one off the stem, does
+  # not.
+  for (allow in c("/search", "/sear", "/search?q=", "/*q=x")) {
+    body <- paste0("User-agent: *\nAllow: ", allow, "\nDisallow: /sear\n",
+                   "Disallow: /search?q=/x\n")
+    expect_identical(qs_rows(body)$message, qs_star, label = allow)
+  }
+  for (allow in c("/sea", "/other/long/path")) {
+    body <- paste0("User-agent: *\nAllow: ", allow, "\nDisallow: /sear\n",
+                   "Disallow: /search?q=/x\n")
+    expect_identical(qs_rows(body)$message, paste0(qs_star, clause(3L)),
+                     label = allow)
+  }
+  # A pattern that would make a backtracking regex give up raises nothing.
+  body <- paste0("User-agent: *\nDisallow: /", strrep("a", 5000L),
+                 "?q=/x\nDisallow: /*a*a*a*a*a*a*a*a*a*b\n")
+  expect_no_warning(r <- qs_rows(body))
+  expect_identical(r$message, qs_star)
   # Before the count sentence, and for the first line only.
   r <- qs_rows(paste0("User-agent: *\nDisallow: /s?q=/x\n",
                       "Disallow: /t?q=/y\nDisallow: /s\n"))

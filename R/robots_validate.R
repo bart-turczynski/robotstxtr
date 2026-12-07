@@ -4957,10 +4957,11 @@ query_slash_diagnostics <- function(groups, read = NULL, rule_read = NULL,
     return(ai_training_rows())
   }
   others <- length(hit) - 1L
+  mine <- !rules$empty & rule_read & rules$group %in% applies
   cover <- query_slash_cover(
     value[[hit[[1L]]]],
-    which(rules$type == "disallow" & !rules$empty & rule_read &
-            rules$group %in% applies & !rules$line %in% skip),
+    which(rules$type == "disallow" & mine & !rules$line %in% skip),
+    which(rules$type == "allow" & mine),
     rules
   )
   ai_training_rows(
@@ -4976,9 +4977,10 @@ query_slash_diagnostics <- function(groups, read = NULL, rule_read = NULL,
       "2026-11-26), so this Disallow, whose query holds '/', does not stop ",
       "Claude-User. ChatGPT-User keeps '/' in the query (observed, one case).",
       if (!is.na(cover)) {
-        sprintf(paste0(" The Disallow on line %d already matches every URL ",
-                       "this rule is written for, so Claude-User stays out ",
-                       "of them unless an Allow lets it in."), cover)
+        sprintf(paste0(" Still, the Disallow on line %d already matches ",
+                       "every URL this rule is written for, and no Allow ",
+                       "lets Claude-User back in, so it stays out of them."),
+                cover)
       },
       if (others == 1L) {
         " It reads 1 other Disallow line of this file the same way."
@@ -4991,31 +4993,73 @@ query_slash_diagnostics <- function(groups, read = NULL, rule_read = NULL,
 }
 
 # The line of the first Disallow among `rows` (rows of `rules`) that
-# already matches every URL the Disallow `value` is written for, or NA
-# (ROBO-gsidvwio). Those URLs all begin with `value` up to its first `?` or
-# `*`, and Claude-User's `%2F` changes only the query after it, so a
-# Disallow matching a prefix of that stem on Google's reading (`*` as any
-# run of bytes) matches them all, rewritten or not. A Disallow ending in
-# `$`, or not led by `/` or `*`, is left out. One pass over `rows`.
-query_slash_cover <- function(value, rows, rules) {
+# already matches every URL the Disallow `value` is written for, with no
+# Allow among `allows` able to win any of them back, or NA (ROBO-gsidvwio).
+# - Those URLs all begin with the stem, `value` up to its first `?` or `*`
+#   (`/` for a value led by `*`), and Claude-User's `%2F` changes only the
+#   query after it. A Disallow matching a prefix of the stem on Google's
+#   reading (`*` as any run of bytes) matches them all, rewritten or not.
+#   One ending in `$`, or not led by `/` or `*`, is left out. A `*` past the
+#   stem is not followed, so `Disallow: /a*b` is not found for `/a*b?c=/`.
+# - An Allow can match one of those URLs only when its text before its
+#   first `*` or `$` and the stem are prefixes of one another. Such an Allow
+#   at least as long as the Disallow wins that URL on Google's longest-match
+#   rule (an Allow wins a tie), so any one of them drops the cover.
+# - Cost: one pass over the rules, plus the stem's length for each `*` rule;
+#   the 512,000-byte window bounds both.
+query_slash_cover <- function(value, rows, allows, rules) {
   stem <- sub("[?*].*$", "", value, useBytes = TRUE)
+  if (!nzchar(stem)) {
+    stem <- "/"
+  }
   cand <- rules$value[rows]
   ok <- (startsWith(cand, "/") | startsWith(cand, "*")) &
     !endsWith(cand, "$")
   star <- grepl("*", cand, fixed = TRUE)
   match <- ok & !star & startsWith(stem, cand)
   for (i in which(ok & star)) {
-    parts <- strsplit(cand[[i]], "*", fixed = TRUE)[[1L]]
-    parts <- gsub("([][{}()+?.\\\\^$|])", "\\\\\\1", parts,
-                  useBytes = TRUE)
-    match[[i]] <- grepl(paste0("^", paste(parts, collapse = ".*")), stem,
-                        perl = TRUE, useBytes = TRUE)
+    match[[i]] <- query_slash_glob_prefix(cand[[i]], stem)
   }
   first <- which(match)
   if (length(first) == 0L) {
     return(NA_integer_)
   }
-  rules$line[[rows[[first[[1L]]]]]]
+  allow <- rules$value[allows]
+  lead <- sub("[*$].*$", "", allow, useBytes = TRUE)
+  reach <- startsWith(stem, lead) | startsWith(lead, stem)
+  allow_len <- nchar(allow[reach], type = "bytes")
+  for (i in first) {
+    if (!any(allow_len >= nchar(cand[[i]], type = "bytes"))) {
+      return(rules$line[[rows[[i]]]])
+    }
+  }
+  NA_integer_
+}
+
+# Whether the `*` pattern `pattern` matches a prefix of `text`: its pieces
+# between `*`s found left to right, each at its first place after the last,
+# which is how far a prefix match can get. Fixed-string search, so no
+# backtracking.
+query_slash_glob_prefix <- function(pattern, text) {
+  Encoding(pattern) <- "bytes"
+  Encoding(text) <- "bytes"
+  parts <- strsplit(pattern, "*", fixed = TRUE)[[1L]]
+  if (!startsWith(text, parts[[1L]])) {
+    return(FALSE)
+  }
+  at <- nchar(parts[[1L]], type = "bytes")
+  for (piece in parts[-1L]) {
+    if (!nzchar(piece)) {
+      next
+    }
+    rest <- substr(text, at + 1L, nchar(text, type = "bytes"))
+    found <- regexpr(piece, rest, fixed = TRUE, useBytes = TRUE)
+    if (found < 0L) {
+      return(FALSE)
+    }
+    at <- at + found + nchar(piece, type = "bytes") - 1L
+  }
+  TRUE
 }
 
 # One key per grouped Allow or Disallow of a parsed document (ROBO-ctdkqawi):
