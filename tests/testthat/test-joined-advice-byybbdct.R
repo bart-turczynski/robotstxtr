@@ -59,8 +59,9 @@ test_that("a line left in the group that splits it for Bing drops the move", {
 })
 
 test_that("an earlier break that cuts a crawler off names no engine for it", {
-  # Line 2 ends A's run on Bing and Yandex, as the row on line 3 says; line
-  # 4's reading is untested on both, so only B may get the rules there.
+  # Line 2 ends A's run on Bing and Yandex, as the row on line 3 says; Bing
+  # ends B's run at the colon-less line 4 (rule 2a), and Yandex's reading of
+  # it is untested.
   body <- ja_lines("User-agent: A", "Sitemap: https://example.com/s.xml",
                    "User-agent: B", "foo bar", "User-agent: C",
                    "Disallow: /x")
@@ -68,22 +69,23 @@ test_that("an earlier break that cuts a crawler off names no engine for it", {
                "so neither gives these rules to A.", fixed = TRUE)
   msg <- ja_message(body, 5L)
   expect_match(msg, paste0(
-    "Bing's and Yandex's readings of line 4 are untested, so either may ",
-    "give these rules to B. Bing and Yandex end the group at line 2, so ",
-    "neither gives them to A."
+    "Yandex's reading of line 4 is untested; Bing ends the group at line 4, ",
+    "so it does not give these rules to B. Bing and Yandex end the group at ",
+    "line 2, so neither gives them to A."
   ), fixed = TRUE)
   expect_no_match(msg, "may give these rules to A", fixed = TRUE)
 })
 
-test_that("a blank line cuts a crawler off on Yandex only", {
-  # Yandex ends A's run at the blank line 2; Bing reads across it.
+test_that("a blank line cuts a crawler off on Yandex, a later line on Bing", {
+  # Yandex ends A's run at the blank line 2; Bing reads across it and ends
+  # the run at the colon-less line 4 (rule 2a).
   body <- ja_lines("User-agent: A", "", "User-agent: B", "foo bar",
                    "User-agent: C", "Disallow: /x")
   msg <- ja_message(body, 5L)
   expect_match(msg, paste0(
-    "Bing's and Yandex's readings of line 4 are untested, so either may ",
-    "give these rules to B. Bing's reading of line 4 is untested; Yandex ",
-    "ends the group at line 2, so it does not give them to A."
+    "Yandex's reading of line 4 is untested; Bing ends the group at line 4, ",
+    "so it does not give these rules to B. Bing ends the group at line 4, ",
+    "and Yandex at line 2, so neither gives them to A."
   ), fixed = TRUE)
 })
 
@@ -103,12 +105,16 @@ test_that("a joined line whose neighbor names no crawler reads each one", {
 # it wrong.
 
 test_that("a crawler named again is read from its last line", {
-  # Line 3 names A again after line 2's break, and line 4 is untested.
+  # Line 3 names A again after line 2's break, so line 4 decides: Bing ends
+  # the run there (rule 2a), and Yandex's reading of it is untested.
   body <- ja_lines("User-agent: A", "Sitemap: https://example.com/s.xml",
                    "User-agent: A", "foo bar", "User-agent: C",
                    "Disallow: /x")
   msg <- ja_message(body, 5L)
-  expect_match(msg, "so either may give these rules to A.", fixed = TRUE)
+  expect_match(msg, paste0(
+    "Yandex's reading of line 4 is untested; Bing ends the group at line 4, ",
+    "so it does not give these rules to A."
+  ), fixed = TRUE)
   expect_no_match(msg, "neither gives", fixed = TRUE)
 })
 
@@ -126,8 +132,9 @@ test_that("crawlers counted but not named get no claim a break belies", {
   body <- ja_lines(sprintf("User-agent: Bot%s", letters[1:7]), "foo bar",
                    "User-agent: Cbot", "Disallow: /x")
   expect_match(ja_message(body, 9L),
-               paste("may give these rules to Bota, Botb, Botc, Botd, Bote",
-                     "and 2 more."), fixed = TRUE)
+               paste("Bing ends the group at line 8, so it does not give",
+                     "these rules to Bota, Botb, Botc, Botd, Bote and 2",
+                     "more."), fixed = TRUE)
 })
 
 test_that("a User-agent typo is a break on Bing", {
