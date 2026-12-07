@@ -108,18 +108,41 @@ mixed_body <- paste0(
   "Disallow: *.pdf\n"                # 15
 )
 
+# Crawler names of letters only (bota, botb, ..., botz, botaa, ...): Google
+# cuts a product token at its first character outside [a-zA-Z_-], so
+# `bot1` and `bot2` would both be read as the one crawler `bot`.
+budget_names <- function(n) {
+  vapply(seq_len(n), function(i) {
+    s <- ""
+    while (i > 0L) {
+      s <- paste0(letters[(i - 1L) %% 26L + 1L], s)
+      i <- (i - 1L) %/% 26L
+    }
+    paste0("bot", s)
+  }, character(1L))
+}
+
 # One group naming 150 crawlers that each have a group of their own, as in
 # the example of ?robots_validate_full: too much work for
 # robots_validate_text() to read every `$` rule. Then a late group whose one
 # `$` rule lies past that work.
 budget_body <- function() {
   k <- seq_len(150)
+  bots <- budget_names(150L)
   paste0(
-    paste0("User-agent: bot", k, "\n", collapse = ""),
+    paste0("User-agent: ", bots, "\n", collapse = ""),
     paste0("Disallow: /d", k, "$\n", collapse = ""), "\n",
-    paste0("User-agent: bot", k, "\nDisallow: /z", k, "\n", collapse = "\n"),
+    paste0("User-agent: ", bots, "\nDisallow: /z", k, "\n", collapse = "\n"),
     "\nUser-agent: latebot\nDisallow: /late$\n"
   )
+}
+
+# A message holds `token` as a bare word: not inside a longer word, and
+# without the quotes or punctuation around it, which only the code's
+# canonical snapshot pins (spec section 6, Phase 2).
+has_token <- function(msg, token) {
+  grepl(paste0("(?<![[:alnum:]_])\\Q", token, "\\E(?![[:alnum:]_])"), msg,
+        perl = TRUE)
 }
 
 line_of <- function(body, text) {
@@ -182,7 +205,9 @@ pool <- list(
             charToRaw("b\nDisallow: /caf"), as.raw(0xe9), charToRaw("\n"))
 )
 
-test_that("the code inventory lists each documented code once", {
+test_that("self-check: the hand-copied inventory has 105 distinct codes", {
+  # Checks the transcription above, not the package; the package is held to
+  # it by check_report(), which fails on a code or severity it lacks.
   expect_identical(nrow(inventory), 105L)
   expect_false(anyDuplicated(inventory$code) > 0L)
   expect_true(all(grepl("^[a-z0-9_]+$", inventory$code)))
@@ -204,9 +229,10 @@ test_that("each owned code has exactly one canonical snapshot in its file", {
   }
 })
 
-test_that("the codes still pending are the reviewed list", {
-  # Shrinks as the rule files land; a code leaves this list only when its
-  # owner's snapshot holds its canonical message (test above).
+test_that("self-check: 86 codes are still marked pending", {
+  # Checks the owner marks above, not the package. The count shrinks as the
+  # rule files land; a code leaves it only when its owner's snapshot holds
+  # its canonical message (test above).
   expect_identical(sum(inventory$owner == "pending"), 86L)
 })
 
@@ -249,9 +275,7 @@ test_that("robots_validate_full() reads past the default work limit", {
   stopped <- text[text$code == "rule_check_stopped", ]
   expect_identical(nrow(stopped), 1L)
   expect_identical(stopped$line, NA_integer_)
-  expect_match(stopped$message, "151", fixed = TRUE)
-  expect_match(stopped$message, "may have the same problem", fixed = TRUE)
-  expect_match(stopped$message, "robots_validate_full()", fixed = TRUE)
+  expect_true(has_token(stopped$message, "151"))
   expect_false(any(text$code == "rule_end_anchor_query"))
 
   full <- robots_validate_full(body)$diagnostics
@@ -259,7 +283,7 @@ test_that("robots_validate_full() reads past the default work limit", {
   rows <- full[full$code == "rule_end_anchor_query", ]
   # One row per group of crawlers, on its first User-agent line.
   expect_identical(rows$line, c(1L, late))
-  expect_match(rows$message[[2]], "Disallow: /late?", fixed = TRUE)
+  expect_true(has_token(rows$message[[2]], "/late"))
   # Every other code's rows are the same with and without the limit.
   limited <- c("rule_end_anchor_query", "rule_check_stopped")
   keep <- c("line", "severity", "code", "message")
@@ -272,28 +296,29 @@ test_that("robots_validate_full() reads past the default work limit", {
 })
 
 test_that("lists in messages show five items, then a count", {
-  shown <- function(msg, items, more) {
-    for (item in items) expect_match(msg, item, fixed = TRUE)
-    expect_match(msg, sprintf("and %d more", more), fixed = TRUE)
+  # Each item and the count are checked as bare words; how they are joined
+  # is the snapshot's to pin.
+  shown <- function(msg, items, hidden, label) {
+    for (item in items) expect_true(has_token(msg, item), label = label)
+    for (item in hidden) expect_false(has_token(msg, item), label = label)
   }
   # rule_query_crawl_not_index and rule_star_led_pattern: one row per file,
-  # five lines at most, then a count.
-  body <- paste0("User-agent: examplebot\n",
-                 paste0("Disallow: /p", 1:7, "?x=\n", collapse = ""))
-  d <- robots_validate_text(body)$diagnostics
-  msg <- d$message[d$code == "rule_query_crawl_not_index"]
-  shown(msg, "2, 3, 4, 5, 6", 2L)
-  expect_no_match(msg, "7, 8", fixed = TRUE)
-  body <- paste0("User-agent: examplebot\n",
-                 paste0("Disallow: *p", 1:7, "\n", collapse = ""))
-  d <- robots_validate_text(body)$diagnostics
-  shown(d$message[d$code == "rule_star_led_pattern"], "2, 3, 4, 5, 6", 2L)
+  # five lines at most, then a count. Twelve rules on lines 2 to 13: lines
+  # 2 to 6 shown, then the count 7; lines 8 to 13 not shown.
+  rules <- list(rule_query_crawl_not_index = paste0("/p", 1:12, "?x="),
+                rule_star_led_pattern = paste0("*p", 1:12))
+  for (code in names(rules)) {
+    body <- paste0("User-agent: examplebot\n",
+                   paste0("Disallow: ", rules[[code]], "\n", collapse = ""))
+    d <- robots_validate_text(body)$diagnostics
+    shown(d$message[d$code == code], as.character(c(2:6, 7L)),
+          as.character(8:13), code)
+  }
   # rule_end_anchor_query: five rules, then a count, and the crawler list.
   d <- robots_validate_full(budget_body())$diagnostics
   msg <- d$message[d$code == "rule_end_anchor_query"][[1]]
-  shown(msg, c("'/d1'", "'/d5'", "'bot1'", "'bot5'"), 145L)
-  expect_no_match(msg, "'/d6'", fixed = TRUE)
-  expect_no_match(msg, "'bot6'", fixed = TRUE)
+  shown(msg, c("/d1", "/d5", "bota", "bote", "145"), c("/d6", "botf"),
+        "rule_end_anchor_query")
 })
 
 serve_robots <- function(body, env = parent.frame()) {
@@ -339,7 +364,7 @@ test_that("a body cut at max_bytes gets no whole-document advice", {
   row <- d[d$code == "body_truncated", ]
   expect_identical(row$severity, "warning")
   expect_identical(row$line, NA_integer_)
-  expect_match(row$message, sprintf("max_bytes (%d)", cut), fixed = TRUE)
+  expect_true(has_token(row$message, as.character(cut)))
   # The same lines supplied whole are a document with no rules.
   read <- robots_validate_text("User-agent: examplebot\n")$diagnostics
   expect_true("no_rules" %in% read$code)

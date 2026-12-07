@@ -31,7 +31,8 @@ repos:
       # byte-exact fixture (bodies carry deliberate trailing spaces, CRLF and
       # missing final newlines; cases.json is canonically serialized), so it is
       # excluded for the same reason. testthat snapshots under
-      # tests/testthat/_snaps/ are the third case: testthat owns those files
+      # tests/testthat/_snaps/ and tests/testthat-v2/_snaps/ are the third
+      # case: testthat owns those files
       # byte-for-byte and rewrites them on every run, so a whitespace hook that
       # strips the trailing newline just loses a race with the next test run --
       # leaving the tree perpetually dirty and the snapshot perpetually

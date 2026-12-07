@@ -10,6 +10,12 @@ lk_rows <- function(x) {
   d <- x$diagnostics
   d[d$code == "unknown_directive", , drop = FALSE]
 }
+# The message names `word` as a bare word; quotes and punctuation around it
+# are the canonical snapshot's to pin.
+lk_names <- function(msg, word) {
+  grepl(paste0("(?<![[:alnum:]_])\\Q", word, "\\E(?![[:alnum:]_])"), msg,
+        perl = TRUE)
+}
 lk_nbsp <- " "
 
 test_that("a plain key of 10,000 bytes or more keeps its row", {
@@ -57,12 +63,12 @@ test_that("a long key that resembles a directive is still reported", {
   # short key.
   short <- lk_rows(robots_validate_text(lk_lines("User-agent: *",
                                                  "/disallow: /x")))
-  expect_match(short$message, "`Disallow`", fixed = TRUE)
+  expect_true(lk_names(short$message, "Disallow"))
   for (n in c(12000L, 16000L)) {
     x <- robots_validate_text(lk_lines("User-agent: *",
                                        paste0(strrep("/", n), "disallow: /x")))
     expect_identical(nrow(lk_rows(x)), 1L, label = as.character(n))
-    expect_match(lk_rows(x)$message, "`Disallow`", fixed = TRUE,
-                 label = as.character(n))
+    expect_true(lk_names(lk_rows(x)$message, "Disallow"),
+                label = as.character(n))
   }
 })

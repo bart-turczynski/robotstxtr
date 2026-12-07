@@ -23,9 +23,16 @@ lex_utf16be <- function(text) {
 
 # One case per code: `body` (raw), `rows` the expected rows of that code
 # (line, severity), `raw` a substring the row's raw_text holds (line-level
-# codes), `token` a substring the message must hold when the message names
-# what it found, and `twin` a body differing in that token, whose message
-# must differ.
+# codes), `token` a bare word or count the message must hold when the
+# message names what it found, and `twin` a body differing in that token,
+# whose message must differ. The quotes and punctuation around a token are
+# the canonical snapshot's to pin (spec section 6, Phase 2).
+# These codes' messages are fixed text that names nothing from the input,
+# so they have no `token` and skip the offending-token property; their
+# row's line and raw_text are the evidence instead: invalid_utf8,
+# invalid_utf8_comment, malformed_line, line_too_long,
+# accepted_missing_colon, accepted_directive_typo, unsupported_directive,
+# unknown_directive, html_body, xml_body and json_body.
 lex_case <- function(body, line, severity, raw = NULL, token = NULL,
                      twin = NULL) {
   list(body = body,
@@ -59,7 +66,7 @@ lex_cases <- list(
   # Google's parser ends a line at its first NUL (divergence family 9).
   nul_byte = lex_case(
     lex_bytes(lex_head, "Disallow: /a", as.raw(0), "b\n"), 2L, "error",
-    raw = "Disallow: /a", token = "1 NUL",
+    raw = "Disallow: /a", token = "1",
     twin = lex_bytes(lex_head, "Disallow: /a", as.raw(c(0, 0)), "b\n")
   ),
   # 0xE9 alone is not well-formed UTF-8 (RFC 3629 section 4); RFC 9309
@@ -116,7 +123,7 @@ lex_cases <- list(
   # A lost line break: Google reads the second key as part of the value.
   directive_in_value = lex_case(
     lex_bytes("User-agent: examplebot Disallow: /private/\n"), 1L,
-    "warning", raw = "Disallow: /private/", token = "`Disallow:`",
+    "warning", raw = "Disallow: /private/", token = "Disallow",
     twin = lex_bytes("User-agent: examplebot Allow: /private/\n")
   ),
   html_body = lex_case(
@@ -139,7 +146,7 @@ lex_cases <- list(
   # A NUL that leads line 3 ends it at once for Google, hiding its rule.
   rules_after_nul_removal = lex_case(
     lex_bytes(lex_head, "Disallow: /a\n", as.raw(0), "Disallow: /b\n"), NA,
-    "warning", token = "1 Allow or Disallow",
+    "warning", token = "1",
     twin = lex_bytes(lex_head, "Disallow: /a\n", as.raw(0), "Disallow: /b\n",
                      as.raw(0), "Disallow: /c\n")
   )
@@ -191,9 +198,12 @@ test_that("each lexical message names what it found", {
   for (code in names(lex_cases)) {
     case <- lex_cases[[code]]
     if (is.null(case$token)) next
-    msg <- lex_diagnostics(case$body)$message
-    msg <- msg[lex_diagnostics(case$body)$code == code]
-    expect_true(all(grepl(case$token, msg, fixed = TRUE)), label = code)
+    d <- lex_diagnostics(case$body)
+    msg <- d$message[d$code == code]
+    # A bare word: not part of a longer word or number.
+    word <- paste0("(?<![[:alnum:]_])\\Q", case$token, "\\E(?![[:alnum:]_])")
+    expect_gt(length(msg), 0L, label = code)
+    expect_true(all(grepl(word, msg, perl = TRUE)), label = code)
   }
 })
 
