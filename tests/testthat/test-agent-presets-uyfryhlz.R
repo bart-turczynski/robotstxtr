@@ -563,15 +563,22 @@ test_that("every preset behavior carries a tier and a source", {
                    "inferred")
   expect_identical(pick("chatgpt", "group_binding")$measured,
                    "2026-11-13 to 2026-11-16, 2026-12-02 and 2026-12-07")
+  # AGEN-ypakknxh's refused cells carry the strict-reading caveat
+  # (ROBO-ljqhrlgx).
+  expect_match(pick("chatgpt", "group_binding")$note,
+               "(AGEN-ypakknxh; on the strict reading", fixed = TRUE)
   expect_identical(pick("claude", "body_limit")$measured, "2026-11-12")
   # Claude's group selection is dated by its claude-blocklist.md probes
-  # (2026-11-12 to 13) and the 2026-12-07 group probes, and says which
-  # cases are inferred (ROBO-wnctbqcu, ROBO-gcurzngy).
+  # (2026-11-12 to 13), K4 and K5 (2026-12-02) and the 2026-12-07 group
+  # probes, and says which cases are inferred (ROBO-wnctbqcu, ROBO-gcurzngy).
   selection <- pick("claude", "group_selection")
   expect_identical(selection$measured,
-                   "2026-11-12 to 2026-11-13 and 2026-12-07")
-  expect_match(selection$note, "are observed (AGEN-olwbyctv, AGEN-hpjulvuu)",
-               fixed = TRUE)
+                   "2026-11-12 to 2026-11-13, 2026-12-02 and 2026-12-07")
+  expect_match(selection$note, paste(
+    "a measured sibling token or OAI-SearchBot not binding it in a file",
+    "with no `*` group are observed (AGEN-olwbyctv, AGEN-hpjulvuu,",
+    "ROBO-kmhnnvuf)"
+  ), fixed = TRUE)
   expect_match(selection$note, "beside `*` not binding it is inferred",
                fixed = TRUE)
   for (preset in agent_preset_ids_v1()) {

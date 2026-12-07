@@ -334,7 +334,7 @@ spec_notes <- list(
   N5 = function(reader, measured_token) {
     sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)
   },
-  N7 = "Claude-User was observed obeying its own group, also over a `*` group (2026-10-31, 2026-11-08 and 2026-12-07), and `*` in a file naming no other crawler (2026-11-16), and not obeying a group naming only Claude-SearchBot, ClaudeBot, anthropic-ai, claude-web, Claude, Anthropic, Claude- or OAI-SearchBot in a file with no `*` group (2026-12-02 and 2026-12-07), not with a group naming another crawler, nor with one of those beside a `*` group: that such a group does not bind it is Google's rule, inferred",
+  N7 = "Claude-User was observed obeying its own group, also over a `*` group (2026-10-31, 2026-11-08, 2026-12-02 and 2026-12-07), and `*` in a file naming no other crawler (2026-11-16), and not obeying a group naming only Claude-SearchBot, ClaudeBot, anthropic-ai, claude-web, Claude, Anthropic, Claude- or OAI-SearchBot in a file with no `*` group (2026-12-02 and 2026-12-07), and was not observed with a group naming another crawler, nor with one of those beside a `*` group: that such a group does not bind it is Google's rule, inferred",
   N8 = "ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16, and AGEN-ypakknxh, 2026-12-07) and ChatGPT, OpenAI and OAI (AGEN-hpjulvuu, 2026-12-07, counting API refusals of unconfirmed wording, without which one chat ask about 80 min after the read supports it), not with a group naming another crawler: that such a group does not bind it is inferred"
 )
 
@@ -1815,7 +1815,7 @@ test_that("`readers$group_selection` holds the 25 rows of section 7", {
       c(rep("2026-11-09", 11L), "2026-07-23 and 2026-11-16 to 2026-11-26",
         "2026-07-23", rep("2026-11-30 and 2026-12-04", 2L), "2026-07-17",
         "2026-11-13 to 2026-11-16, 2026-12-02 and 2026-12-07",
-        "2026-11-12 to 2026-11-13 and 2026-12-07", "2026-11-22")
+        "2026-11-12 to 2026-11-13, 2026-12-02 and 2026-12-07", "2026-11-22")
     )
     chatgpt <- recorded[recorded$reader == "chatgpt", ]
     expect_identical(chatgpt$matcher_token, "OAI-SearchBot")

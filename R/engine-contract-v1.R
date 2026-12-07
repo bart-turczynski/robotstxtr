@@ -664,13 +664,13 @@ reader_group_note_v1 <- function(id, value = NULL) {
     ),
     N7 = paste(
       "Claude-User was observed obeying its own group, also over a `*`",
-      "group (2026-10-31, 2026-11-08 and 2026-12-07), and `*` in a file",
-      "naming no other crawler (2026-11-16), and not obeying a group naming",
-      "only Claude-SearchBot, ClaudeBot, anthropic-ai, claude-web, Claude,",
-      "Anthropic, Claude- or OAI-SearchBot in a file with no `*` group",
-      "(2026-12-02 and 2026-12-07), not with a group naming another crawler,",
-      "nor with one of those beside a `*` group: that such a group does not",
-      "bind it is Google's rule, inferred"
+      "group (2026-10-31, 2026-11-08, 2026-12-02 and 2026-12-07), and `*`",
+      "in a file naming no other crawler (2026-11-16), and not obeying a",
+      "group naming only Claude-SearchBot, ClaudeBot, anthropic-ai,",
+      "claude-web, Claude, Anthropic, Claude- or OAI-SearchBot in a file with",
+      "no `*` group (2026-12-02 and 2026-12-07), and was not observed with a",
+      "group naming another crawler, nor with one of those beside a `*`",
+      "group: that such a group does not bind it is Google's rule, inferred"
     ),
     N8 = paste(
       "ChatGPT-User was observed with groups naming OAI-SearchBot,",
@@ -727,7 +727,8 @@ engine_reader_group_selection_v1 <- function() {
     row("claude", "recorded", c("Claude-User", "ClaudeBot"),
         c("Claude-User", "ClaudeBot"), na, "exact_else_wildcard",
         c("observed", "assumed"), src[c("S8", "S9")],
-        c("2026-11-12 to 2026-11-13 and 2026-12-07", "2026-11-22")),
+        c("2026-11-12 to 2026-11-13, 2026-12-02 and 2026-12-07",
+          "2026-11-22")),
     row(c("google", "bing", "yandex", "chatgpt", "claude", "rfc9309"),
         "unrecorded", na, na, na, rep("exact_else_wildcard", 6L),
         c("documented", "project_behavior", "project_behavior",
@@ -931,12 +932,14 @@ chatgpt_unbinding_tokens_v1 <- function() {
 #
 #   claude, Claude-User: its own group, also over a `*` group (not merged
 #   with it), and `*` in a file naming no other token are observed
-#   (2026-10-31, 2026-11-08, 2026-11-16, 2026-12-07). In a file with no `*`
-#   group, no group applying beside groups naming only the tokens of
-#   claude_unbinding_tokens_v1() is observed too (AGEN-olwbyctv,
-#   AGEN-hpjulvuu, ROBO-kmhnnvuf K4); `group_token` is `*` there. `*`
-#   beside a group naming any other token, and a real `*` group beside a
-#   group naming any other token, are inferred: no file paired them.
+#   (2026-10-31, 2026-11-08, 2026-11-16, ROBO-kmhnnvuf K5 on 2026-12-02,
+#   2026-12-07). In a file with no `*` group, no group applying beside
+#   groups naming only the tokens of claude_unbinding_tokens_v1() is
+#   observed too (AGEN-olwbyctv, AGEN-hpjulvuu, ROBO-kmhnnvuf K4); `group_token`
+#   is `*` there. `*` deciding beside a group naming a token outside that
+#   set is inferred, as no probe named one, and so is a real `*` group
+#   deciding beside a group naming any other token, that set's included,
+#   as no file paired a `*` group with one of them.
 #
 #   chatgpt, ChatGPT-User: an OAI-SearchBot group is observed, also beside
 #   a separate group naming ChatGPT-User (AGEN-anxylhbt; AGEN-ypakknxh,
@@ -979,7 +982,7 @@ reader_deciding_case_v1 <- function(selection, reader, tokens, rows,
   group <- ascii_lower(group_token[rows])
   inferred <- if (identical(reader, "claude")) {
     # Under a real `*` group only a file naming no other token was measured;
-    # with none, groups naming only the measured siblings were.
+    # with none, groups naming only claude_unbinding_tokens_v1() were.
     star <- !is.na(group) & group == "*"
     star & ifelse(has_star, names_other(measured),
                   names_other(c(measured, claude_unbinding_tokens_v1())))
@@ -1099,7 +1102,10 @@ agent_preset_behaviors_v1 <- function() {
         "ChatGPT-User group (26/26), `*` (49/49) and a GPTBot group (5/5)",
         "never do (AGEN-anxylhbt, ROBO-kmhnnvuf), nor does a separate",
         "ChatGPT-User group or `*` beside an OAI-SearchBot group",
-        "(AGEN-ypakknxh), nor a `ChatGPT`, `OpenAI` or `OAI` group",
+        "(AGEN-ypakknxh; on the strict reading, which drops the API refusals",
+        "of unconfirmed wording, each refused cell rests on one chat ask,",
+        "which supports but does not decide it), nor a `ChatGPT`, `OpenAI`",
+        "or `OAI` group",
         "(AGEN-hpjulvuu, counting API refusals of unconfirmed wording);",
         "asked in Chat mode on chatgpt.com and through the Responses API"
       )
@@ -1166,18 +1172,20 @@ agent_preset_behaviors_v1 <- function() {
     common("chatgpt"),
     # The cases measured are converters/claude-server.md's robots.txt
     # sections (2026-10-31, 2026-11-08, 2026-11-16, and AGEN-olwbyctv and
-    # AGEN-hpjulvuu on 2026-12-07) and the S8 probes (2026-11-12 to 13); the
-    # rest is Google's rule (ROBO-wnctbqcu, ROBO-gcurzngy).
+    # AGEN-hpjulvuu on 2026-12-07), the S8 probes (2026-11-12 to 13) and
+    # ROBO-kmhnnvuf's K4 and K5 (2026-12-02); the rest is Google's rule
+    # (ROBO-wnctbqcu, ROBO-gcurzngy).
     row(
       "claude", "group_selection", TRUE, "observed", claude,
-      "2026-11-12 to 2026-11-13 and 2026-12-07",
+      "2026-11-12 to 2026-11-13, 2026-12-02 and 2026-12-07",
       paste(
         "its own group, else `*`: its own group binding, also over `*`, `*`",
         "binding in a file naming no other crawler, and a group naming only",
-        "a measured sibling token not binding it in a file with no `*` group",
-        "are observed (AGEN-olwbyctv, AGEN-hpjulvuu), any other group or a",
-        "sibling's group beside `*` not binding it is inferred, and each",
-        "row's `group_selection_provenance` says which"
+        "a measured sibling token or OAI-SearchBot not binding it in a file",
+        "with no `*` group are observed (AGEN-olwbyctv, AGEN-hpjulvuu,",
+        "ROBO-kmhnnvuf), any other group or such a group beside `*` not",
+        "binding it is inferred, and each row's `group_selection_provenance`",
+        "says which"
       )
     ),
     row(
