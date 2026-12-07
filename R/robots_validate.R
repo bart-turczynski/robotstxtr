@@ -551,6 +551,20 @@ validation_unsupported <- c(
 #'     line that ends past Google's 512,000 bytes is not counted. One per
 #'     vendor, on the first line naming one of its tokens. Not reported for a
 #'     body cut at \code{max_bytes}. \cr
+#'   \code{query_slash_encoded} \tab warning \tab
+#'     A Disallow whose query, the pattern text after its first written
+#'     \code{?}, holds \code{/} (\code{/a?b=/c}, \code{/*?*/c}), in a group
+#'     that applies to Claude-User: a group naming it when any group does,
+#'     else \code{User-agent: *}. Claude-User checks a URL's query with each
+#'     \code{/} written as \code{\%2F} (observed 2026-11-26), so the rule
+#'     does not stop it; ChatGPT-User keeps \code{/} (observed, one case).
+#'     A \code{/} only before the \code{?}, a \code{*} that could span the
+#'     URL's \code{?} (\code{/a*/c}), a value not led by \code{/} or
+#'     \code{*}, an empty Disallow, an Allow and a Disallow an identical
+#'     Allow ties draw none. A User-agent or rule line
+#'     that ends past Google's 512,000 bytes is not counted. One per file,
+#'     on the first such Disallow, with a count of the other such lines. Not
+#'     reported for a body cut at \code{max_bytes}. \cr
 #'   \code{ai_training_preference} \tab info \tab
 #'     A User-agent line names the AI-training policy token
 #'     \code{__usage_ai-training}; the message lists its group's own rules.
@@ -2825,6 +2839,29 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       )
     }
   }
+  # A Disallow query holding `/`, which Claude-User reads as `%2F`
+  # (ROBO-zhoqyxnx). A line past a cut could name Claude-User and take its
+  # rules from `*`, so a cut body is skipped. A rule line past Google's
+  # 512,000 bytes does not count, nor a Disallow an identical Allow ties.
+  if (cut_runs("query_slash_encoded", body_truncated)) {
+    rule_read <- if (stored_size > 512000L) {
+      validation_line_last_byte(bytes, groups$rules$line) <= 512000L
+    } else {
+      rep(TRUE, nrow(groups$rules))
+    }
+    found <- query_slash_diagnostics(
+      groups, read = agent_read, rule_read = rule_read,
+      skip = vapply(tied, `[[`, integer(1L), "line")
+    )
+    if (nrow(found) > 0L) {
+      add_chunk(
+        found$line, found$severity, found$code, found$directive,
+        vapply(raw_lines[found$line], render_validation_line, "",
+               USE.NAMES = FALSE),
+        paste0(found$message, nul_reading)
+      )
+    }
+  }
   # A Disallow an identical Allow ties never applies (ROBO-fdhmlvwm).
   # Lines past a cut can only add Allows or groups, which cannot revive
   # it, so a cut body is checked too. `tied` was found before the directive
@@ -3258,6 +3295,8 @@ validation_cut_skips <- c(
   named_group_not_obeyed = "a named group its crawler does not obey",
   wildcard_group_not_obeyed = "a `User-agent: *` group a crawler ignores",
   agent_family_partial = "a vendor's robots.txt tokens named in part",
+  query_slash_encoded =
+    "a Disallow whose query holds a `/` Claude-User reads as `%2F`",
   rule_query_parameter_position =
     "a query parameter rule that misses the parameter in a later position",
   rule_slash_split =
@@ -4863,6 +4902,75 @@ ai_reader_group_diagnostics <- function(groups, read = NULL) {
   }
   found <- do.call(rbind, found)
   found[order(found$line), , drop = FALSE]
+}
+
+# The query_slash_encoded row (ROBO-zhoqyxnx; R8 and O3 of
+# design/ai-reader-validation-rules.md): Claude-User writes each `/` of a
+# URL's query as `%2F` before matching (`claude / encode_query_slash`,
+# observed 2026-11-26), so a Disallow whose query holds `/` does not stop
+# it; ChatGPT-User keeps the `/` (`chatgpt / query_slash`, one case).
+# - The query is the pattern text after its first written `?`, as Google's
+#   parser reads the value; a `*` that could span the URL's `?` makes no
+#   query, so `Disallow: /a*/b` draws none, while `/*?*/b` and `/a?b=/` do.
+#   A `/` only before the `?` (`/a/b?c`) and an empty Disallow draw none,
+#   nor does a value not led by `/` or `*` (`https://e.example/a?b=/`),
+#   which never matches (rule_missing_leading_slash).
+# - Only Disallows count: an Allow never does. Those `skip` names (a
+#   Disallow an identical Allow ties, which restricts nothing) are left out.
+# - The groups are Claude-User's, as slash_claude_applies() picks them:
+#   those naming it when any group does, else the `*` groups. `read` (one
+#   per User-agent line) and `rule_read` (one per rule) are FALSE for a line
+#   ending past Google's 512,000 bytes, which then does not count: a
+#   Claude-User line past them leaves Claude-User to `*`.
+# One warning per file, on the first such Disallow, with a count of the
+# other lines, so a file of many is not flooded. Linear in the lines.
+query_slash_diagnostics <- function(groups, read = NULL, rule_read = NULL,
+                                    skip = integer()) {
+  agents <- groups$agents
+  rules <- groups$rules
+  if (is.null(read)) {
+    read <- rep(TRUE, nrow(agents))
+  }
+  if (is.null(rule_read)) {
+    rule_read <- rep(TRUE, nrow(rules))
+  }
+  named <- agents$key == "claude-user" & !agents$misnamed & read
+  applies <- if (any(named)) {
+    unique(agents$group[named])
+  } else {
+    unique(agents$group[agents$global & read])
+  }
+  value <- rules$value
+  query <- sub("^[^?]*[?]", "", value, useBytes = TRUE)
+  hit <- which(rules$type == "disallow" & !rules$empty & rule_read &
+                 rules$group %in% applies & !rules$line %in% skip &
+                 (startsWith(value, "/") | startsWith(value, "*")) &
+                 grepl("?", value, fixed = TRUE) &
+                 grepl("/", query, fixed = TRUE))
+  if (length(hit) == 0L) {
+    return(ai_training_rows())
+  }
+  others <- length(hit) - 1L
+  ai_training_rows(
+    rules$line[[hit[[1L]]]], "warning", "query_slash_encoded", "disallow",
+    paste0(
+      if (any(named)) {
+        "This group names Claude-User, Anthropic's fetcher, which"
+      } else {
+        paste0("Claude-User, Anthropic's fetcher, gets this rule through ",
+               "`User-agent: *` and")
+      },
+      " checks a URL's query with each '/' written as '%2F' (observed ",
+      "2026-11-26), so this Disallow, whose query holds '/', does not stop ",
+      "Claude-User. ChatGPT-User keeps '/' in the query (observed, one case).",
+      if (others == 1L) {
+        " It reads 1 other Disallow line of this file the same way."
+      } else if (others > 1L) {
+        sprintf(" It reads %d other Disallow lines of this file the same way.",
+                others)
+      }
+    )
+  )
 }
 
 # One key per grouped Allow or Disallow of a parsed document (ROBO-ctdkqawi):
