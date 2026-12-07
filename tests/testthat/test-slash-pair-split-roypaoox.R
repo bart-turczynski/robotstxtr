@@ -607,6 +607,33 @@ test_that("ROBO-roypaoox: a row needs the whole-value merge too", {
   )
 })
 
+test_that("a bingbot value Bing reads through rule B2 forms a slash pair", {
+  # `bingbot/2.0` selects bingbot's group on Bing (B2, robotstxtbing 0.2.0),
+  # as Google's cut does, so the pair is real on both and gets its row.
+  body <- paste0("User-agent: bingbot\nDisallow: /x\n\n",
+                 "User-agent: bingbot/2.0\nDisallow: /x/\n")
+  d <- sp_rows(body, sp_pair)
+  expect_identical(d$line, 5L)
+  expect_identical(d$message,
+                   sp_pair_message("Disallow", 2L, "/x", "/x/"))
+  for (e in list(c("google", "Googlebot"), c("bing", "bingbot"))) {
+    x <- robots_evaluate_text_v1(
+      body, c("http://e.com/x", "http://e.com/x/"), "bingbot", e[[1L]],
+      e[[1L]]
+    )$results
+    expect_identical(x$url_decision, c("disallow", "disallow"),
+                     label = e[[1L]])
+    # Line 5, the longer match, decides `/x/`: both groups are bingbot's.
+    expect_identical(x$matched_line, c(2L, 5L), label = e[[1L]])
+  }
+  # A value no B2 suffix reads (`bingbot.2`) keeps the groups apart on Bing.
+  expect_identical(
+    sp_rows(sub("bingbot/2.0", "bingbot.2", body, fixed = TRUE),
+            sp_pair)$line,
+    integer(0)
+  )
+})
+
 # Values that are no candidate, alone and as an Allow under `Disallow: /`,
 # with the codes each gets; each `*` group draws sp_obey unless an identical
 # Allow ties its every Disallow (ROBO-frmysrfv).

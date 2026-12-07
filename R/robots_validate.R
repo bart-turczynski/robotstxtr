@@ -1307,8 +1307,10 @@ validation_unsupported <- c(
 #' are compared, so a deeper rule (`Allow: /x/y`) changes nothing. Groups
 #' merge as the matchers merge them, every row keeps the original line
 #' numbers, and a row is reported only where every crawler the group names
-#' agrees. `rule_slash_pair` merges on the whole User-agent value, so a pair
-#' only Google's cut merge forms gets no row; `rule_slash_split` is
+#' agrees. `rule_slash_pair` merges on the whole User-agent value, a value
+#' the package's Bing matcher reads as bingbot (rule B2, as in
+#' `bingbot/2.0`) merging with `bingbot`, so a pair only Google's cut merge
+#' forms gets no row; `rule_slash_split` is
 #' reported only where the whole-value merge and Google's merge give the
 #' same decisions and deciding lines. A body cut at `max_bytes` gets
 #' `rule_slash_pair`, which a later line cannot undo, but not
@@ -8409,8 +8411,10 @@ slash_every <- function(owner, ok) {
 # of the other form (every distinct one, slash_pair_lead()); it is reported
 # only when, for every crawler class its group names, the line is the first
 # of its type and value and the other form sits on an earlier line. Groups
-# merge on the whole User-agent value (`agents$uncut`), so a pair that only
-# Google's cut merge forms gets no row (its user_agent_cut rows cover it).
+# merge on the whole User-agent value, with Bing's B2 suffix merge
+# (validation_whole_value_keys(): `bingbot/2.0` merges with `bingbot`), so a
+# pair that only Google's cut merge forms gets no row (its user_agent_cut
+# rows cover it).
 # Later lines cannot undo a pair, so a cut body is checked too. Candidates
 # are read in line order, one (candidate, class) row each, while the rows
 # fit `budget` (slash_budget()); later ones get no row: their other form
@@ -8427,7 +8431,9 @@ slash_pair_diagnostics <- function(groups, budget = NULL) {
   if (is.null(budget)) {
     budget <- slash_budget(rules, at)
   }
-  expand <- validation_token_expander(groups, groups$agents$uncut)
+  expand <- validation_token_expander(
+    groups, validation_whole_value_keys(groups$agents)
+  )
   read <- slash_within(slash_class_counts(expand, rules$group[at]), budget)
   stop <- slash_stop(rules, at, sum(read))
   at <- at[read]

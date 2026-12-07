@@ -1316,8 +1316,10 @@ the rule \verb{P/} must itself decide \verb{P/}, and only the two URLs \code{P} 
 are compared, so a deeper rule (\verb{Allow: /x/y}) changes nothing. Groups
 merge as the matchers merge them, every row keeps the original line
 numbers, and a row is reported only where every crawler the group names
-agrees. \code{rule_slash_pair} merges on the whole User-agent value, so a pair
-only Google's cut merge forms gets no row; \code{rule_slash_split} is
+agrees. \code{rule_slash_pair} merges on the whole User-agent value, a value
+the package's Bing matcher reads as bingbot (rule B2, as in
+\code{bingbot/2.0}) merging with \code{bingbot}, so a pair only Google's cut merge
+forms gets no row; \code{rule_slash_split} is
 reported only where the whole-value merge and Google's merge give the
 same decisions and deciding lines. A body cut at \code{max_bytes} gets
 \code{rule_slash_pair}, which a later line cannot undo, but not
