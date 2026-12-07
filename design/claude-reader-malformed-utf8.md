@@ -34,7 +34,7 @@ run on these bytes.
 - agent-view-research `robots-parser-ports.md`, "Malformed bytes in the file": the C++ parser and
   the port differ on these cases because the port decodes first.
 - [ai-reader-validation-rules.md](ai-reader-validation-rules.md) R7: whether Claude's 500,000-byte
-  count "is taken before or after content decoding" is untested.
+  count "is taken before or after content decoding" (HTTP content encoding) is untested.
 
 ## The cases
 
@@ -150,8 +150,8 @@ A `claude` decoding step would have to reach all of these, and only under `claud
    adds or removes a line feed.
 4. **The 500,000-byte Claude size cell.** `claude_size_refused_v1()` counts the stored body's
    bytes, after any HTTP content decoding and before any charset decoding. U+FFFD can triple an
-   invalid byte, so a body under the limit could be over it once decoded. Which count Claude
-   takes is unknown (R7): the step must choose one and record it as unmeasured.
+   invalid byte, so a body under the limit could be over it once decoded. Whether Claude counts
+   before or after charset decoding is unmeasured: the step must choose one and record it so.
 5. **The validator.** `robots_validate()` keeps Google's byte reading (`invalid_utf8`,
    `invalid_utf8_comment`); the `chatgpt` reader and the google, bing, yandex and rfc9309
    backends keep it too. A `claude` row in the validator that explains a decision would have to
@@ -205,6 +205,7 @@ Pinned at today's output in the test, with no live evidence (unmeasured):
   malformed byte. The decoder model leaves them byte-identical, and their decisions must survive
   any later decoding step unchanged.
 
-A `claude` decoding step, if day two supports one, flips the `claude` rows of "today's reading"
-for the `/t/` cells and the `claude` edge-input pins, on purpose; the `chatgpt` and google rows
-and the valid controls stay as they are.
+A `claude` decoding step, if day two supports one, may turn any `claude` assertion on a malformed
+body red on purpose: decisions, `matcher_input_bytes`, matched line and value, deciding group,
+the edge-input pins and today's side of the separating cell. The `chatgpt` and google rows and
+the valid controls stay as they are.
