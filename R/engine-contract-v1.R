@@ -41,6 +41,15 @@ engine_contract_id_v1 <- function() {
 # groups name only ChatGPT-User, GPTBot, ChatGPT, OpenAI or OAI; N8 is
 # reworded to match. No decision moved, and no new revision id.
 #
+# The same unreleased revision also gives the `claude` reader replacement
+# decoding (ROBO-gjhhpmaf, AGEN-jigjrqep, 2026-12-07 and 2026-12-08): each
+# invalid UTF-8 sequence in the body reads as U+FFFD before parsing and
+# matching (reader_body_v1()), and `readers$behaviors` gains
+# `replacement_decoding`. Decisions, `matched_rule_value` and
+# `matcher_input_bytes` move on a `claude` row whose body is not valid
+# UTF-8, and only there; the size refusal still counts the served bytes.
+# No policy or matcher revision moved, and no new revision id.
+#
 # 2026-12-06.1: the bounded backends' `group_selection` set gains
 # `exact_or_suffix_else_wildcard` (bingbot: Bing's B2 boundary,
 # robotstxtbing 0.2.0, ROBO-mtjcdmjm) and `prefix_else_wildcard`
@@ -1193,7 +1202,26 @@ agent_preset_behaviors_v1 <- function() {
       paste(
         "Google's robots.cc fingerprints and index.htm shortcut match, 74/74",
         "on the normalized URL, 64/74 raw: Google-compatible lineage, not",
-        "proof of the implementation"
+        "proof of the implementation; on invalid UTF-8 it matches the",
+        "replacement-decoded body (`replacement_decoding`), not the bytes"
+      )
+    ),
+    row(
+      "claude", "replacement_decoding", TRUE, "observed", ports,
+      "2026-12-07 and 2026-12-08",
+      paste(
+        "each invalid UTF-8 sequence in robots.txt acts as U+FFFD before",
+        "matching: a partial byte-order mark cost line 1, and a rule ending",
+        "in a raw `\\xFF` or `\\xC3` refused the `%EF%BF%BD` page and let",
+        "the byte's own escape through (AGEN-jigjrqep, 4 of 4 files, both",
+        "days; Claude API web_fetch_20250910, not the web_fetch_20260309 of",
+        "the other rows; crawlers and other surfaces not tested; no claim",
+        "about the parser's language); only `EF`, `EF BB`, `FF` and a",
+        "truncated `C3` were measured, all served as `charset=utf-8`.",
+        "Unmeasured, this package's choices: one U+FFFD per maximal subpart",
+        "(WHATWG TextDecoder) for a multi-byte invalid run, decoding as",
+        "UTF-8 under a declared non-UTF-8 charset, and Google's",
+        "512,000-byte window over the decoded bytes"
       )
     ),
     row(
@@ -1219,7 +1247,8 @@ agent_preset_behaviors_v1 <- function() {
         "that stored more than 500,000 bytes, or 500,000 when cut at the",
         "ceiling; untested: an HTML robots.txt at the line, a file reached",
         "through a cross-host redirect, and whether the count is before or",
-        "after content decoding (the reader counts the stored, decoded body)"
+        "after content decoding (the reader counts the stored body after",
+        "content decoding and before `replacement_decoding`)"
       )
     ),
     row(
@@ -3419,11 +3448,14 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     # is dropped before the window, so a cut of exactly 512,000 bytes is read
     # like a longer one; uncut bodies pass through unchanged (ROBO-ptibdnvy).
     # Each source's readable body is computed once, however many URLs share
-    # it.
+    # it. Under `claude` each invalid UTF-8 sequence in it then reads as
+    # U+FFFD (reader_body_v1(), ROBO-gjhhpmaf), so the matcher, its
+    # `matcher_input_bytes` and the deciding-case parse below all read the
+    # decoded bytes; the size refusal above counted the stored ones.
     if (is.null(readable_bodies[[evidence_index]])) {
-      readable_bodies[evidence_index] <- list(
-        readable_body(ev$body, ev$body_truncated)
-      )
+      readable_bodies[evidence_index] <- list(reader_body_v1(
+        readable_body(ev$body, ev$body_truncated), agent
+      ))
     }
     needs_matcher[[i]] <- TRUE
     source_of[[i]] <- evidence_index
@@ -3760,7 +3792,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' byte 512,000, or a line that byte splits, is not read. It looks one byte
 #' past the window, so a line whose line break is byte 512,001 is kept. A
 #' row over the window has `matcher_body_truncated = TRUE`, and
-#' `matcher_input_bytes` counts the bytes matched. The `rfc9309` backend
+#' `matcher_input_bytes` counts the bytes matched (under `"claude"`, after
+#' its replacement decoding, below). The `rfc9309` backend
 #' reads the complete lines of the same 512,000 bytes but looks no further,
 #' so a line whose line break is byte 512,001 is not read
 #' (`design/rfc9309-matcher.md` section 4.3). [allowed_by_robots_text()]
@@ -3952,9 +3985,9 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `%2F`, and strips one trailing `/` from a path other than `/` when the
 #' URL has no query or fragment, so `Allow: /dir/index.html` with
 #' `Disallow: /` disallows `/dir/` for Claude-User and allows it for
-#' ChatGPT-User. Nothing is decoded, and a `%` without two hex digits is
-#' left as it is. No other byte is changed: a raw space or byte outside
-#' ASCII, a tab or other control byte, a backslash, a character RFC 3986
+#' ChatGPT-User. Nothing in the URL is decoded, and a `%` without two hex
+#' digits is left as it is. No other byte is changed: a raw space or byte
+#' outside ASCII, a tab or other control byte, a backslash, a character RFC 3986
 #' excludes (`"<>^{|}` and the backquote), a `[` or `]` outside the host, a
 #' second `#`, a `%` without two hex digits, an encoded `/` in the path
 #' (`%2f`, `%2e%2e%2f`, `..%2f`; only its hex digits change case), a
@@ -4000,9 +4033,30 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' two-byte character counts
 #' twice. Untested on the agent: an HTML robots.txt at the line, and
 #' whether Claude counts before or after content decoding (robotstxtr
-#' counts the decoded body). `policy_note` is `NA` on every other row and
-#' under every other reader; `policy_body_limit_bytes` is 500,000 on
-#' `"claude"` rows and the limit of the ruleset elsewhere.
+#' counts the content-decoded body). `policy_note` is `NA` on every other
+#' row and under every other reader; `policy_body_limit_bytes` is 500,000
+#' on `"claude"` rows and the limit of the ruleset elsewhere.
+#'
+#' Since schema revision `2026-12-07.1` (ROBO-gjhhpmaf), `"claude"` reads
+#' a body that is not valid UTF-8 as
+#' Claude-User did: each invalid sequence becomes U+FFFD (`EF BF BD`)
+#' before parsing and matching, one per maximal subpart as the WHATWG
+#' `TextDecoder` counts them (`readers$behaviors`, `replacement_decoding`).
+#' So a partial byte-order mark (`EF`, `EF BB`) costs line 1, and
+#' `Disallow: /t/` followed by a raw `\xFF` disallows `/t/%EF%BF%BD` and
+#' allows `/t/%FF`. agent-view measured this through the Claude API
+#' `web_fetch_20250910` tool (`claude-haiku-5-5`) on 2026-12-07 and
+#' 2026-12-08 UTC, 4 of 4 files served as `charset=utf-8`: `EF`, `EF BB`,
+#' `FF` and a truncated `C3`. The crawlers and other surfaces were not
+#' tested. Unmeasured, and this package's choices: the count for a
+#' multi-byte invalid run, decoding as UTF-8 when the server declares
+#' another charset, and Google's 512,000-byte window applied to the
+#' decoded bytes. A valid UTF-8 body, a
+#' leading byte-order mark included, is read byte for byte as before.
+#' `matcher_input_bytes`, `matched_rule_value` and the deciding-case tier
+#' read the decoded body; the 500,000-byte refusal counts the served
+#' bytes, before this decoding. Every other reader, and a call without one,
+#' still reads the bytes as Google's C++ does.
 #'
 #' What a robots.txt over the limit does, per reader, with its evidence
 #' (`design/engine-profiles.md` section 7): Google ignores content after

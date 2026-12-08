@@ -612,11 +612,14 @@ test_that("R8: edge inputs", {
   nul_before <- c(charToRaw("User-agent: "), as.raw(0L),
                   charToRaw("Claude-User\nDisallow: /private/\n"))
   expect_false("rule_slash_split" %in% ar_diag(nul_before)$code)
-  # Invalid UTF-8 after the token: Google still reads Claude-User.
+  # Invalid UTF-8 after the token: Google still reads Claude-User, but
+  # Claude-User reads a body that is not valid UTF-8 decoded, so the row
+  # makes no Claude-User statement and stays info (ROBO-gjhhpmaf).
   bad <- c(charToRaw("User-agent: Claude-User"), as.raw(0xff),
            charToRaw("\nDisallow: /private/\n"))
   r <- ar_rows(bad, "rule_slash_split")
-  expect_identical(r$severity, "warning")
+  expect_identical(r$severity, "info")
+  expect_false(grepl("Anthropic's fetcher", r$message, fixed = TRUE))
   expect_true(validUTF8(r$message))
   # A cut body: rule_slash_split is not run.
   expect_false("rule_slash_split" %in%

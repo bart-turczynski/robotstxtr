@@ -742,12 +742,32 @@ the Google crawler modes: neither reader has a parent token.
   (`text_body_bytes_v1()`), a fetched one after content decoding. Untested
   on the agent: an HTML robots.txt at the line, a file reached through a
   cross-host redirect, and whether Claude counts before or after content
-  decoding.
+  decoding. The count is taken before the replacement decoding below, so
+  invalid UTF-8 that decodes past 500,000 bytes does not refuse a file
+  that was served at or under the limit.
 - **The matcher.** Both agents match Google's `robots.cc` fingerprints,
   index.htm shortcut included: 68/68 for ChatGPT-User and 74/74 for
   Claude-User on the normalized URL, 67/68 and 64/74 raw
   (`access-and-blocklists/robots-parser-ports.md`). That is
-  Google-compatible lineage, not proof of the implementation.
+  Google-compatible lineage, not proof of the implementation. One
+  exception, for Claude-User only: on a robots.txt that is not valid UTF-8
+  it behaved as if each invalid sequence had first become U+FFFD, unlike
+  Google's C++, which reads the bytes (AGEN-jigjrqep, "Malformed bytes in
+  the file": Claude API `web_fetch_20250910`, `claude-haiku-5-5`,
+  2026-12-07 and 2026-12-08 UTC, 4 of 4 files, a new robots.txt read
+  before the second day; the reader is otherwise documented against
+  `web_fetch_20260309`; crawlers and other surfaces not tested; no claim
+  about the parser's language). Since ROBO-gjhhpmaf `claude` does the
+  same before parsing and matching (`behaviors` row `replacement_decoding`,
+  `observed`): one U+FFFD per maximal subpart, as the WHATWG `TextDecoder`
+  counts them. Only `EF`, `EF BB`, `FF` and a truncated `C3` were measured,
+  so the count for a longer invalid run is this package's choice. A valid
+  UTF-8 body, a leading byte-order mark included, is read byte for byte.
+  `matcher_input_bytes`, `matched_rule_value` and the deciding-case tier
+  read the decoded body. ChatGPT-User's results fit the original bytes,
+  but not decisively (the OpenAI API's second day did not confirm the
+  first), so `chatgpt` keeps Google's byte reading with no tier claimed
+  for it, as every other reader does.
 
 `robots_engine_contract_v1()$readers` (and the v2 accessor's) publishes
 `readers` and `group_selection` ("Readers" above), the table above with the body limit and the API surface of the

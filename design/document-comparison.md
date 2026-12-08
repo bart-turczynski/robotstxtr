@@ -427,7 +427,9 @@ Where each reader's columns come from:
 - `matched_rule_value_raw`: the google adapter returns it empty
   (R/google-batch-v1.R:118), so for google, chatgpt and claude the
   comparator joins it (the ruling below); for bing, yandex and rfc9309 it
-  holds the matcher's bytes; `NULL` without a matched rule. It MUST NOT be
+  holds the matcher's bytes; `NULL` without a matched rule. Under claude, on
+  a body that is not valid UTF-8, the join reads claude's decoded view
+  (below), so the value holds the `EF BF BD` the matcher read. It MUST NOT be
   filled from `matched_rule_value`, which is post-`MaybeEscapePattern`
   (principle 3).
 
@@ -486,7 +488,8 @@ folding and the product-token cut for google, chatgpt and claude, and the
 sibling core's own normalization for bing and yandex, ROBO-itlyjgav),
 `type`, `value_raw` (exact bytes as the reader's parser reads them; for
 Google's view before `MaybeEscapePattern`, without the blanks the parser
-strips around the value), `value_matched` (the reader's canonical
+strips around the value; for claude's decoded view, the decoded bytes, each
+invalid UTF-8 sequence as `EF BF BD`), `value_matched` (the reader's canonical
 value), `line`, and two report-local keys: `rule_key`, equal for the same
 (type, `value_raw`) in any body, any group and any reader view, and
 `rule_id`, equal for the same (`rule_key`, `group_key`), so a pair across
@@ -518,7 +521,8 @@ its `rule_status` (the core's `matchable`, `empty`, `inert_member`,
 `missing_leading_slash`; `NA` in Google's view), its non-access lines the
 types `user_agent`, `sitemap`, `crawl_delay` and `unknown`, and its
 diagnostics the core's `DiagnosticCode` names, a vocabulary apart from
-Google's. Derived probes still come from Google's views only.
+Google's. Derived probes come from Google's views and claude's decoded
+views (section 6), never from Bing's.
 
 A reader view is the rules the reader actually applies: each reader's
 `body_limit_bytes` (R/engine-contract-v1.R:448-451; 512000 bytes for
@@ -530,7 +534,13 @@ Claude's limit is a refusal, not a window: over it the whole host is
 refused, so the claude view of such a body holds no rule (`view_status`
 `refused` in the inventory, ROBO-itlyjgav, whose four capability cells
 read `refused` too, and no inventory table holds a claude row); at or
-under it, claude shares Google's view. The refusal is the evaluator's, on
+under it, claude shares Google's view, unless the body is not valid UTF-8
+(ROBO-gjhhpmaf). Claude-User reads each invalid sequence as U+FFFD, so
+there claude's view is its own (`reader_view` `claude`): Google's view of
+the replacement-decoded bytes, each line keeping its number and the served
+body's byte range, Google's window applied to the decoded bytes. Its rule
+keys are numbered after Google's and Bing's, so theirs do not depend on
+whether claude is read. A refused body is not decoded. The refusal is the evaluator's, on
 the document's evidence (`claude_size_refused_v1()`), so a ceiling cut of
 500000 bytes or more is refused although the bytes kept are fewer; the
 inventory alone, which sees no capture state, would not refuse it.
@@ -619,7 +629,9 @@ probes that component's cap removed, all 0 under `derive_probes = FALSE`
 When `derive_probes = TRUE`, the probes are derived per connected
 component of the pair plan (documents linked by any pair; decision (a) of
 2026-12-05): from the `value_raw` of every rule in each reader view that
-lists rules, today the Google view (google, chatgpt, claude), of the
+lists rules, today the Google view (google, chatgpt, claude) and claude's
+decoded view of a body that is not valid UTF-8 (`source_reader_view`
+`claude`, its values the decoded bytes), of the
 component's documents on BOTH sides of its pairs, and applied identically
 to every document of that component and every reader compared; `cells`,
 `document_cells` and `decision_changes` never carry it for another
@@ -642,9 +654,10 @@ with no extra step. Caller probes are always kept and never count against
 the cap: `max_probes` caps the derived probes only. The derived list is
 deterministic and the cap and drop count are recorded (`probes`). Equal
 cells on these probes are never a claim of equivalence (2026-11-27
-refinement). The recipe, per rule value (amendment of 2026-12-05; a
-claude view refused for its size adds none; a document in no pair derives
-none):
+refinement). A probe's source is its first in document order, a
+document's Google view before its decoded claude view, then line. The
+recipe, per rule value (amendment of 2026-12-05; a claude view refused for
+its size adds none; a document in no pair derives none):
 
 - **Base.** The value without one trailing `$`, then without its run of
   trailing `*`; a leading `/` added when it has none. A value written with
@@ -672,7 +685,7 @@ none):
 
 | Reader | bytes | decisions | selected group | rules and groups | other lines | diagnostics |
 |---|---|---|---|---|---|---|
-| google, chatgpt, claude | yes | yes, any token; raw matched value: the comparator joins `matched_line` to the inventory's `value_raw` (section 5) | `available`: the evaluator's group category (own, parent, `*`), its lines joined from the inventory's group `lines` | Google's parser view (`parse_inventory_v1()`, R/parse-inventory-v1.R, over `validation_groups()`), cut at Google's window, empty for claude over its refusal limit, with raw bytes beside the canonical value: ROBO-itlyjgav, done | Google view: ROBO-itlyjgav, done | the parser's line facts in the inventory; comparison reserved |
+| google, chatgpt, claude | yes | yes, any token; raw matched value: the comparator joins `matched_line` to the inventory's `value_raw` (section 5) | `available`: the evaluator's group category (own, parent, `*`), its lines joined from the inventory's group `lines` | Google's parser view (`parse_inventory_v1()`, R/parse-inventory-v1.R, over `validation_groups()`), cut at Google's window, empty for claude over its refusal limit, claude's own view of the decoded bytes on a body that is not valid UTF-8, with raw bytes beside the canonical value: ROBO-itlyjgav, done | Google view: ROBO-itlyjgav, done | the parser's line facts in the inventory; comparison reserved |
 | bing | yes | `available` since U4 (ROBO-bqfdoimn, 2026-12-07): `bingbot` and `adidxbot` as recorded, any other in-grammar token by the generic mode (`project_behavior`); `bingbot`, `adidxbot` only before it | `available` since ROBO-clmquwuo (2026-12-07): the groups `EvaluateToken` selected, their lines joined from Bing's inventory | Bing's own view (`Policy::inventory()`, BING-wkcgovqr, bound by ROBO-clmquwuo, done), over the whole body, grouped by Bing's rules (section 5) | Bing view: ROBO-clmquwuo, done | the core's `DiagnosticCode` facts in the inventory; comparison reserved |
 | yandex | yes | `available` since U4 (2026-12-07): `YandexBot`, `Yandex`, `YandexAdditionalBot` as recorded, any other in-grammar token by the generic mode; those three only before it | `not_available: ROBO-yvcpayax`: `group_token` reports the tier since U4, its lines wait on the inventory | inventory reads `not_available: ROBO-yvcpayax`: YDX-erlregdy is not vendored yet (YDX-erlregdy, then ROBO-yvcpayax) | same | reserved |
 | rfc9309 | yes | the rfc9309 matcher (ROBO-tcgppljp, done): `available` where it is registered, else `not_available: reserved` | `not_available: reserved` | `not_available: reserved` | `not_available: reserved` | reserved |

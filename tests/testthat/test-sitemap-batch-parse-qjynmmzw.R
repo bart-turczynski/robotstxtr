@@ -107,9 +107,14 @@ test_that("the Sitemap rows of the edge body are pinned", {
   # then with their IP-address wording, then with the WHATWG reading of the
   # space in a path (ROBO-bbnrfsky), and back with the raw-space refusal
   # (ROBO-ujuviczh), then with the wildcard_group_not_obeyed row and the
-  # Claude-User sentence on rule_slash_split (ROBO-frmysrfv).
+  # Claude-User sentence on rule_slash_split (ROBO-frmysrfv), and back
+  # without that sentence, as info, since the body is not valid UTF-8 and
+  # Claude-User reads it decoded (ROBO-gjhhpmaf).
+  rs <- d[d$code == "rule_slash_split", ]
+  expect_identical(rs$severity, "info")
+  expect_false(grepl("Anthropic's fetcher", rs$message, fixed = TRUE))
   expect_identical(seam_digest(d, qj_frame_extra(d)),
-                   "e48db066a01895510f0dddc2cb354cce")
+                   "4ca9a187d725d1e5ee01815daf327930")
 })
 
 test_that("each value keeps its own row in any order and with repeats", {

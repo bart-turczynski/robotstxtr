@@ -527,7 +527,9 @@ validation_unsupported <- c(
 #'     \code{Allow}, only the lost \code{User-agent: *} Allow rules are
 #'     listed. Groups with the same remaining rules share one row, anchored
 #'     on the earliest group's first User-agent line. Not reported for a body
-#'     cut at \code{max_bytes}. \cr
+#'     cut at \code{max_bytes}. On a body that is not valid UTF-8, which
+#'     Claude-User reads with each invalid sequence as U+FFFD, none of these
+#'     three codes names Claude-User. \cr
 #'   \code{named_group_not_obeyed} \tab warning \tab
 #'     A group names a crawler token whose reader obeys another group: a
 #'     group naming \code{ChatGPT-User} and not \code{OAI-SearchBot}, as
@@ -581,7 +583,10 @@ validation_unsupported <- c(
 #'     Allow ties draw none. A User-agent or rule line
 #'     that ends past Google's 512,000 bytes is not counted. One per file,
 #'     on the first such Disallow, with a count of the other such lines. Not
-#'     reported for a body cut at \code{max_bytes}. \cr
+#'     reported for a body cut at \code{max_bytes}, nor for a body that is
+#'     not valid UTF-8, which Claude-User reads with each invalid sequence
+#'     as U+FFFD (\code{reader = "claude"} of
+#'     [robots_evaluate_text_v1()]). \cr
 #'   \code{ai_training_preference} \tab info \tab
 #'     A User-agent line names the AI-training policy token
 #'     \code{__usage_ai-training}; the message lists its group's own rules.
@@ -622,7 +627,10 @@ validation_unsupported <- c(
 #'     its own group, which changes nothing (RFC 9309 section 2.2.1). Anchored
 #'     on the repeated line; the message names the first line naming it. Blank,
 #'     comment, Crawl-delay and unknown-field lines between the two names were
-#'     checked against the Bing and Yandex testers (2026-11-21). \cr
+#'     checked against the Bing and Yandex testers (2026-11-21). On a body
+#'     that is not valid UTF-8, which Claude-User reads with each invalid
+#'     sequence as U+FFFD and so may read a line fewer, neither this code nor
+#'     \code{user_agent_repeated_group} reports a line naming Claude-User. \cr
 #'   \code{user_agent_groups_same_rules} \tab info \tab
 #'     Separate groups written in plain User-agent, Allow and Disallow lines
 #'     give their crawlers the same rules, as written, so their User-agent
@@ -717,7 +725,9 @@ validation_unsupported <- c(
 #'     \code{/} from a path before matching (observed 2026-11-26), so it may
 #'     fetch \code{P/}, with a count of the other Disallow lines it reads the
 #'     same way; that row is a warning when a group names Claude-User, and
-#'     stays info through \code{*}. On a file whose rules and crawlers
+#'     stays info through \code{*}. A body that is not valid UTF-8, which
+#'     Claude-User reads with each invalid sequence as U+FFFD, gets no such
+#'     sentence. On a file whose rules and crawlers
 #'     would make the check costly, candidates past a fixed amount of work,
 #'     linear in the file's rules, get no row, and
 #'     \code{rule_check_stopped} says so. Not reported for a body cut at
@@ -2764,18 +2774,26 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # a cut body a group's rules may lie past the cut, so it is skipped. Its
   # rows are added below; its lines are known here for the repeat check.
   # Every check a cut body skips asks cut_runs() (validation_cut_skips).
+  # Claude-User reads a body that is not valid UTF-8 otherwise than these
+  # checks do, so its statements are left out there (claude_reads_bytes()).
+  claude_user <- claude_reads_bytes(bytes)
   inheritance <- if (cut_runs("wildcard_disallows_not_inherited",
                               body_truncated)) {
-    wildcard_inheritance_diagnostics(groups)
+    wildcard_inheritance_diagnostics(groups, claude_user = claude_user)
   } else {
     list()
+  }
+  inheritance_owned <- attr(inheritance, "owned")
+  if (is.null(inheritance_owned)) {
+    inheritance_owned <- unlist(lapply(inheritance, `[[`, "owned"))
   }
   # A crawler named again in a later group (ROBO-vnhirero); a line a join,
   # cut, hidden-directive or inheritance report owns is skipped (one line,
   # one report).
   owned_lines <- c(joined_lines, agents$line[agents$cut | agents$hidden],
-                   unlist(lapply(inheritance, `[[`, "owned")))
-  found <- repeated_group_diagnostics(groups, skip = owned_lines)
+                   inheritance_owned)
+  found <- repeated_group_diagnostics(groups, skip = owned_lines,
+                                      claude_user = claude_user)
   if (nrow(found) > 0L) {
     add_chunk(
       found$line, found$severity, found$code, found$directive,
@@ -2786,7 +2804,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   }
   # A name repeated within one group (ROBO-wnuttuit), skipping the same lines.
   found <- user_agent_duplicate_in_group_diagnostics(groups,
-                                                     skip = owned_lines)
+                                                     skip = owned_lines,
+                                                     claude_user = claude_user)
   if (nrow(found) > 0L) {
     add_chunk(
       found$line, found$severity, found$code, found$directive,
@@ -2877,7 +2896,9 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # (ROBO-zhoqyxnx). A line past a cut could name Claude-User and take its
   # rules from `*`, so a cut body is skipped. A rule line past Google's
   # 512,000 bytes does not count, nor a Disallow an identical Allow ties.
-  if (cut_runs("query_slash_encoded", body_truncated)) {
+  # The row is Claude-User's alone, so a body Claude-User reads decoded
+  # draws none (claude_reads_bytes()).
+  if (cut_runs("query_slash_encoded", body_truncated) && claude_user) {
     rule_read <- if (stored_size > 512000L) {
       validation_line_last_byte(bytes, groups$rules$line) <= 512000L
     } else {
@@ -2993,9 +3014,11 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # so a cut body is skipped. `written` is the rules as written, read above.
   if (cut_runs("rule_slash_split", body_truncated)) {
     found <- slash_split_diagnostics(groups, written = written,
-                                     budget = budget)
+                                     budget = budget,
+                                     claude_user = claude_user)
     # A warning where a group naming Claude-User drops a Disallow for it
-    # (ROBO-frmysrfv, slash_claude_user()).
+    # (ROBO-frmysrfv, slash_claude_user()); not on a body Claude-User reads
+    # decoded (claude_reads_bytes()).
     if (nrow(found) > 0L) {
       add_chunk(
         found$line, found$severity, "rule_slash_split", found$directive,
@@ -5948,8 +5971,11 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
 # cut or inheritance report already owns) draws nothing but still counts for
 # later groups: one line, one report. A line whose value holds a second
 # directive key (`agents$hidden`, ROBO-bkzqgvai) is not the name it looks
-# like, so it neither draws a row nor counts.
-repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L) {
+# like, so it neither draws a row nor counts. `claude_user = FALSE` (a body
+# that is not valid UTF-8, claude_reads_bytes()) draws no row naming
+# Claude-User, which may read a line fewer; its lines still count.
+repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
+                                       claude_user = TRUE) {
   agents <- groups$agents
   if (nrow(agents) < 2L) {
     return(ai_training_rows())
@@ -5974,6 +6000,9 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L) {
   # group with no rule line adds no rules, so it is not reported.
   rank <- stats::ave(seq_along(id), id, FUN = seq_along)
   later <- which(rank > 1L & !line %in% skip & group %in% groups$rules$group)
+  if (!claude_user) {
+    later <- later[id[later] != "claude-user"]
+  }
   if (length(later) == 0L) {
     return(ai_training_rows())
   }
@@ -6024,9 +6053,11 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L) {
 # name; a line whose value holds a second directive key (`agents$hidden`,
 # ROBO-bkzqgvai) does neither. A group with no rule line draws nothing, as
 # in repeated_group_diagnostics(). One info per repeated line, naming the
-# first line of its group with the same name.
+# first line of its group with the same name. `claude_user = FALSE` draws no
+# row for a Claude-User line, as there.
 user_agent_duplicate_in_group_diagnostics <- function(groups,
-                                                      skip = integer()) {
+                                                      skip = integer(),
+                                                      claude_user = TRUE) {
   agents <- groups$agents
   family <- ai_training_kind(agents)$family
   keep <- (agents$global | nzchar(agents$key)) & !family & !agents$hidden
@@ -6037,6 +6068,9 @@ user_agent_duplicate_in_group_diagnostics <- function(groups,
   repeated <- which(first < seq_along(pair))
   repeated <- repeated[!agents$line[repeated] %in% skip &
                          agents$group[repeated] %in% groups$rules$group]
+  if (!claude_user) {
+    repeated <- repeated[agents$key[repeated] != "claude-user"]
+  }
   if (length(repeated) == 0L) {
     return(ai_training_rows())
   }
@@ -6877,8 +6911,11 @@ joined_engines_sentence <- function(bing, bing_unread, yandex, unread,
 # is a named agent whose merged groups disallow `/` (rule key `disallow /`,
 # so a `$`-anchored value is not one) and hold no non-empty Allow; an empty
 # Allow does not cancel it. Its lost `*` Disallows add nothing, so only its
-# lost `*` Allows are listed.
-wildcard_inheritance_diagnostics <- function(groups) {
+# lost `*` Allows are listed. `claude_user = FALSE` (a body that is not
+# valid UTF-8, claude_reads_bytes()) leaves Claude-User out of every row,
+# and the "owned" attribute then holds every row's owned lines, its own
+# included.
+wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE) {
   rules <- groups$rules
   # An empty key (a global line, or one led by a byte outside [A-Za-z_-])
   # names no crawler. The AI-training policy token is no crawler either, and
@@ -6958,16 +6995,27 @@ wildcard_inheritance_diagnostics <- function(groups) {
   lost <- wildcard_lost_disallows(losers, rules, global, groups)
   reopened <- wildcard_reopened_disallows(losers, lost, rules, global, groups)
   reported <- Map(function(a, b) union(a, b$global), lost, reopened)
-  rows <- c(
-    wildcard_disallow_rows(losers, lost, global, groups),
-    wildcard_reopen_rows(losers, reopened, groups),
-    wildcard_inheritance_rows(losers, reported, global, groups)
-  )
-  code <- vapply(rows, `[[`, "", "code")
-  rows[order(vapply(rows, `[[`, 0L, "line"),
-             match(code, c("wildcard_disallows_not_inherited",
-                           "allow_reopens_wildcard_disallow",
-                           "wildcard_rules_not_inherited")))]
+  build <- function(k) {
+    rows <- c(
+      wildcard_disallow_rows(losers[k], lost[k], global, groups),
+      wildcard_reopen_rows(losers[k], reopened[k], groups),
+      wildcard_inheritance_rows(losers[k], reported[k], global, groups)
+    )
+    code <- vapply(rows, `[[`, "", "code")
+    rows[order(vapply(rows, `[[`, 0L, "line"),
+               match(code, c("wildcard_disallows_not_inherited",
+                             "allow_reopens_wildcard_disallow",
+                             "wildcard_rules_not_inherited")))]
+  }
+  rows <- build(seq_along(losers))
+  if (!claude_user && "claude-user" %in% keys) {
+    # Claude-User's rows are left out, and the lines they owned stay owned,
+    # so no other check reports them instead.
+    owned <- unlist(lapply(rows, `[[`, "owned"))
+    rows <- build(which(keys != "claude-user"))
+    attr(rows, "owned") <- owned
+  }
+  rows
 }
 
 # The `*` Disallows each crawler of wildcard_inheritance_diagnostics() loses
@@ -8746,7 +8794,8 @@ slash_crawler_note <- function(agents, group) {
 # witness body lines fit what is left, and a candidate past it gets no row.
 # Returns slash_rows() with a `directive` column; when the budget cut
 # candidates, its "stopped" attribute holds slash_stop()'s counts.
-slash_split_diagnostics <- function(groups, written = NULL, budget = NULL) {
+slash_split_diagnostics <- function(groups, written = NULL, budget = NULL,
+                                    claude_user = TRUE) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- slash_candidates(rules)
@@ -8763,9 +8812,23 @@ slash_split_diagnostics <- function(groups, written = NULL, budget = NULL) {
   found <- !is.na(read$line)
   out <- slash_claude_user(groups,
                            slash_split_rows(groups, at[found],
-                                            read$line[found]))
+                                            read$line[found]),
+                           claude_user = claude_user)
   attr(out, "stopped") <- slash_stop(rules, at, read$checked)
   out
+}
+
+# Whether Claude-User reads `bytes` as the validator's checks do: only when
+# they are valid UTF-8 (a NUL included). The `claude` reader reads each
+# invalid sequence as U+FFFD first (reader_body_v1(), ROBO-gjhhpmaf), which
+# can lose a line or change a rule for it, so on such a body the statements
+# about Claude-User are left out: its wildcard inheritance rows,
+# query_slash_encoded, the Claude-User sentence of rule_slash_split, and
+# the user_agent_repeated_group and user_agent_duplicate_in_group rows on
+# a line naming it.
+# Every other crawler's statements read the bytes, as before.
+claude_reads_bytes <- function(bytes) {
+  utf8_body_valid_v1(bytes)
 }
 
 # Which of the Disallows `at` apply to Claude-User (ROBO-frmysrfv), on
@@ -8793,9 +8856,11 @@ slash_claude_applies <- function(groups, at) {
 # warning where a group names Claude-User, info where Claude-User gets the
 # rule through `*`. `found` is slash_split_rows()'s frame, whose
 # `mark_line` and `mark_count` columns it drops; it gains `severity`.
-slash_claude_user <- function(groups, found) {
+# `claude_user = FALSE` (a body that is not valid UTF-8,
+# claude_reads_bytes()) gives no sentence, so every row stays info.
+slash_claude_user <- function(groups, found, claude_user = TRUE) {
   found$severity <- rep("info", nrow(found))
-  marked <- which(!is.na(found$mark_line))
+  marked <- if (claude_user) which(!is.na(found$mark_line)) else integer()
   if (length(marked) > 0L) {
     k <- marked[[which.min(found$mark_line[marked])]]
     line <- found$mark_line[[k]]

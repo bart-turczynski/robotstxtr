@@ -223,7 +223,8 @@ documented 500 KiB limit) and matches their complete lines: a rule after
 byte 512,000, or a line that byte splits, is not read. It looks one byte
 past the window, so a line whose line break is byte 512,001 is kept. A
 row over the window has \code{matcher_body_truncated = TRUE}, and
-\code{matcher_input_bytes} counts the bytes matched. The \code{rfc9309} backend
+\code{matcher_input_bytes} counts the bytes matched (under \code{"claude"}, after
+its replacement decoding, below). The \code{rfc9309} backend
 reads the complete lines of the same 512,000 bytes but looks no further,
 so a line whose line break is byte 512,001 is not read
 (\code{design/rfc9309-matcher.md} section 4.3). \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}}
@@ -414,9 +415,9 @@ show, puts \verb{\%HH} hex digits in upper case, encodes each \code{/} in the qu
 \verb{\%2F}, and strips one trailing \code{/} from a path other than \code{/} when the
 URL has no query or fragment, so \verb{Allow: /dir/index.html} with
 \verb{Disallow: /} disallows \verb{/dir/} for Claude-User and allows it for
-ChatGPT-User. Nothing is decoded, and a \verb{\%} without two hex digits is
-left as it is. No other byte is changed: a raw space or byte outside
-ASCII, a tab or other control byte, a backslash, a character RFC 3986
+ChatGPT-User. Nothing in the URL is decoded, and a \verb{\%} without two hex
+digits is left as it is. No other byte is changed: a raw space or byte
+outside ASCII, a tab or other control byte, a backslash, a character RFC 3986
 excludes (\verb{"<>^\{|\}} and the backquote), a \code{[} or \verb{]} outside the host, a
 second \verb{#}, a \verb{\%} without two hex digits, an encoded \code{/} in the path
 (\verb{\%2f}, \verb{\%2e\%2e\%2f}, \verb{..\%2f}; only its hex digits change case), a
@@ -455,9 +456,30 @@ The size is the body's bytes after the text encoding above, so a
 two-byte character counts
 twice. Untested on the agent: an HTML robots.txt at the line, and
 whether Claude counts before or after content decoding (robotstxtr
-counts the decoded body). \code{policy_note} is \code{NA} on every other row and
-under every other reader; \code{policy_body_limit_bytes} is 500,000 on
-\code{"claude"} rows and the limit of the ruleset elsewhere.
+counts the content-decoded body). \code{policy_note} is \code{NA} on every other
+row and under every other reader; \code{policy_body_limit_bytes} is 500,000
+on \code{"claude"} rows and the limit of the ruleset elsewhere.
+
+Since schema revision \code{2026-12-07.1} (ROBO-gjhhpmaf), \code{"claude"} reads
+a body that is not valid UTF-8 as
+Claude-User did: each invalid sequence becomes U+FFFD (\verb{EF BF BD})
+before parsing and matching, one per maximal subpart as the WHATWG
+\code{TextDecoder} counts them (\code{readers$behaviors}, \code{replacement_decoding}).
+So a partial byte-order mark (\code{EF}, \verb{EF BB}) costs line 1, and
+\verb{Disallow: /t/} followed by a raw \verb{\\xFF} disallows \verb{/t/\%EF\%BF\%BD} and
+allows \verb{/t/\%FF}. agent-view measured this through the Claude API
+\code{web_fetch_20250910} tool (\code{claude-haiku-5-5}) on 2026-12-07 and
+2026-12-08 UTC, 4 of 4 files served as \code{charset=utf-8}: \code{EF}, \verb{EF BB},
+\code{FF} and a truncated \code{C3}. The crawlers and other surfaces were not
+tested. Unmeasured, and this package's choices: the count for a
+multi-byte invalid run, decoding as UTF-8 when the server declares
+another charset, and Google's 512,000-byte window applied to the
+decoded bytes. A valid UTF-8 body, a
+leading byte-order mark included, is read byte for byte as before.
+\code{matcher_input_bytes}, \code{matched_rule_value} and the deciding-case tier
+read the decoded body; the 500,000-byte refusal counts the served
+bytes, before this decoding. Every other reader, and a call without one,
+still reads the bytes as Google's C++ does.
 
 What a robots.txt over the limit does, per reader, with its evidence
 (\code{design/engine-profiles.md} section 7): Google ignores content after

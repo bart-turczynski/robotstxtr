@@ -40,8 +40,9 @@ parse_inventory_waiting_v1 <- function() {
 #   view reads: none for a refused or unparsed view), one cell per capability
 #   (`groups`, `rules`, `other_lines`, `diagnostics`: `available`, `refused`
 #   or `not_parsed` for a view with no rows, or `not_available: <ticket>`)
-#   and `note` (why a view is cut, refused, unparsed or not available, an
-#   unparsed one naming the native ParseStatus; NA for a complete view).
+#   and `note` (why a view is cut, refused, unparsed, decoded or not
+#   available, an unparsed one naming the native ParseStatus; NA for a
+#   complete view of the served bytes).
 # `body` is the body the matchers read: for a stored body cut at the fetch
 # limit, the caller passes readable_body() (its complete_lines_prefix()).
 # This function takes no capture state, so it does not know a body was cut,
@@ -99,8 +100,12 @@ parse_inventory_waiting_v1 <- function() {
 # Readers whose views are byte-for-byte the same on the body share a
 # `reader_view`: google and chatgpt always read Google's 512,000-byte window
 # (`google`); claude reads it too, unless the body is over its refusal limit
-# (claude_refusal_limit_v1()), where its view is `claude` and empty. bing's
-# view is `bing`, the whole body, which its core has no window over.
+# (claude_refusal_limit_v1()), where its view is `claude` and empty, or is
+# not valid UTF-8, where its view is `claude` and parses the body after its
+# replacement decoding (reader_body_v1(), ROBO-gjhhpmaf: each invalid
+# sequence as U+FFFD), with each line's byte range the served body's and
+# `input_bytes` the decoded bytes read. The refusal counts the served bytes.
+# bing's view is `bing`, the whole body, which its core has no window over.
 parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
   if (!is.raw(body)) {
     robots_abort("`body` must be a raw vector.",
@@ -121,14 +126,32 @@ parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
   google_limit <- table$body_limit_bytes[table$reader == "google"]
   refused <- size > claude_refusal_limit_v1()
 
+  # Claude-User reads each invalid UTF-8 sequence as U+FFFD (reader_body_v1(),
+  # ROBO-gjhhpmaf): on a body that is not valid UTF-8 its view is its own.
+  # The refusal counts the served bytes, so it is decided first.
+  decoded <- NULL
+  if ("claude" %in% readers && !refused) {
+    decoded <- reader_body_v1(body, "claude")
+    if (identical(decoded, body)) {
+      decoded <- NULL
+    }
+  }
+
   view <- readers
   view[readers %in% c("google", "chatgpt")] <- "google"
-  view[readers == "claude"] <- if (refused) "claude" else "google"
+  view[readers == "claude"] <- if (refused || !is.null(decoded)) {
+    "claude"
+  } else {
+    "google"
+  }
 
   google <- if ("google" %in% view) {
     parse_inventory_google_v1(body, google_limit)
   }
   bing <- if ("bing" %in% view) parse_inventory_bing_v1(body)
+  claude <- if (!is.null(decoded)) {
+    parse_inventory_decoded_v1(decoded, body, google_limit)
+  }
 
   row <- match(readers, table$reader)
   n <- length(readers)
@@ -148,14 +171,30 @@ parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
     " bytes: lines past the window are not read."
   )
   on_claude <- view == "claude"
-  view_status[on_claude] <- "refused"
-  input_bytes[on_claude] <- 0L
-  capability[on_claude] <- "refused"
-  note[on_claude] <- paste0(
-    "The body is over Claude's refusal limit of ",
-    format(claude_refusal_limit_v1(), big.mark = ","),
-    " bytes: the whole host is refused, so no rule applies."
-  )
+  if (refused) {
+    view_status[on_claude] <- "refused"
+    input_bytes[on_claude] <- 0L
+    capability[on_claude] <- "refused"
+    note[on_claude] <- paste0(
+      "The body is over Claude's refusal limit of ",
+      format(claude_refusal_limit_v1(), big.mark = ","),
+      " bytes: the whole host is refused, so no rule applies."
+    )
+  } else if (!is.null(claude)) {
+    claude_cut <- length(decoded) > google_limit
+    view_status[on_claude] <- if (claude_cut) "window_cut" else "complete"
+    input_bytes[on_claude] <- claude$input_bytes
+    note[on_claude] <- paste0(
+      "The body is not valid UTF-8: Claude-User reads each invalid ",
+      "sequence as U+FFFD, so this view parses the decoded bytes; byte ",
+      "ranges are the served body's.",
+      if (claude_cut) {
+        paste0(" The decoded body is over Google's window of ",
+               format(google_limit, big.mark = ","),
+               " bytes: lines past the window are not read.")
+      }
+    )
+  }
   on_bing <- view == "bing"
   if (any(on_bing)) {
     if (bing$parsed) {
@@ -198,6 +237,7 @@ parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
   if (isTRUE(bing$parsed)) {
     views$bing <- bing
   }
+  views$claude <- claude
   out <- list(
     readers = reader_rows,
     lines = parse_inventory_lines_v1(body)
@@ -393,6 +433,22 @@ parse_inventory_google_v1 <- function(body, limit) {
     ),
     diagnostics = parse_inventory_diagnostics_v1(parsed, dropped)
   )
+}
+
+# Claude's view of a body that is not valid UTF-8: Google's view of the
+# replacement-decoded bytes `decoded` (reader_body_v1()), its values and
+# keys read from them. Decoding neither adds nor removes a line ending, so
+# each line keeps its number, and the byte ranges are those of the same
+# line in the served `body`, as the shared line convention counts them.
+parse_inventory_decoded_v1 <- function(decoded, body, limit) {
+  view <- parse_inventory_google_v1(decoded, limit)
+  ranges <- parse_inventory_lines_v1(body)
+  for (table in c("rules", "other_lines")) {
+    line <- view[[table]]$line
+    view[[table]]$first_byte <- ranges$first_byte[line]
+    view[[table]]$last_byte <- ranges$last_byte[line]
+  }
+  view
 }
 
 # The parser's own facts about each line, one row per (line, code).

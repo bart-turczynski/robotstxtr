@@ -536,7 +536,9 @@ the merged named groups disallow \code{/} and hold no non-empty
 \code{Allow}, only the lost \code{User-agent: *} Allow rules are
 listed. Groups with the same remaining rules share one row, anchored
 on the earliest group's first User-agent line. Not reported for a body
-cut at \code{max_bytes}. \cr
+cut at \code{max_bytes}. On a body that is not valid UTF-8, which
+Claude-User reads with each invalid sequence as U+FFFD, none of these
+three codes names Claude-User. \cr
 \code{named_group_not_obeyed} \tab warning \tab
 A group names a crawler token whose reader obeys another group: a
 group naming \code{ChatGPT-User} and not \code{OAI-SearchBot}, as
@@ -590,7 +592,10 @@ URL's \code{?} (\code{/a*/c}), a value not led by \code{/} or
 Allow ties draw none. A User-agent or rule line
 that ends past Google's 512,000 bytes is not counted. One per file,
 on the first such Disallow, with a count of the other such lines. Not
-reported for a body cut at \code{max_bytes}. \cr
+reported for a body cut at \code{max_bytes}, nor for a body that is
+not valid UTF-8, which Claude-User reads with each invalid sequence
+as U+FFFD (\code{reader = "claude"} of
+\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}). \cr
 \code{ai_training_preference} \tab info \tab
 A User-agent line names the AI-training policy token
 \code{__usage_ai-training}; the message lists its group's own rules.
@@ -631,7 +636,10 @@ A User-agent line repeats a name, in any case or \code{*}, already in
 its own group, which changes nothing (RFC 9309 section 2.2.1). Anchored
 on the repeated line; the message names the first line naming it. Blank,
 comment, Crawl-delay and unknown-field lines between the two names were
-checked against the Bing and Yandex testers (2026-11-21). \cr
+checked against the Bing and Yandex testers (2026-11-21). On a body
+that is not valid UTF-8, which Claude-User reads with each invalid
+sequence as U+FFFD and so may read a line fewer, neither this code nor
+\code{user_agent_repeated_group} reports a line naming Claude-User. \cr
 \code{user_agent_groups_same_rules} \tab info \tab
 Separate groups written in plain User-agent, Allow and Disallow lines
 give their crawlers the same rules, as written, so their User-agent
@@ -726,7 +734,9 @@ else \code{User-agent: *}) adds that Claude-User strips a trailing
 \code{/} from a path before matching (observed 2026-11-26), so it may
 fetch \code{P/}, with a count of the other Disallow lines it reads the
 same way; that row is a warning when a group names Claude-User, and
-stays info through \code{*}. On a file whose rules and crawlers
+stays info through \code{*}. A body that is not valid UTF-8, which
+Claude-User reads with each invalid sequence as U+FFFD, gets no such
+sentence. On a file whose rules and crawlers
 would make the check costly, candidates past a fixed amount of work,
 linear in the file's rules, get no row, and
 \code{rule_check_stopped} says so. Not reported for a body cut at
