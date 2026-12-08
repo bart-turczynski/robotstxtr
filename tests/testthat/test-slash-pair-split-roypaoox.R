@@ -1229,3 +1229,20 @@ test_that("ROBO-roypaoox: the checks are linear in the value's length", {
   long <- sp_time_check(sp_value(4000L), 20L)
   expect_lt(long, 8 * max(short, 0.05))
 })
+
+test_that("ROBO-eubkokjk: sorted search works without R 4.5's arguments", {
+  # R before 4.5.0: findInterval() has neither checkSorted nor checkNA, so a
+  # call that passes one is an error. The gate runs a newer R only.
+  old <- function(x, vec, rightmost.closed = FALSE,
+                  all.inside = FALSE, left.open = FALSE) {
+    base::findInterval(x, vec, rightmost.closed, all.inside, left.open)
+  }
+  search <- find_sorted_interval
+  environment(search) <- list2env(
+    list(findInterval = old), parent = environment(find_sorted_interval)
+  )
+  for (run in list(search, find_sorted_interval)) {
+    expect_identical(run(c(0, 1, 2, 9), c(1, 2, 2, 5)), c(0L, 1L, 3L, 4L))
+    expect_identical(run(3L, c(1L, 4L)), 1L)
+  }
+})
