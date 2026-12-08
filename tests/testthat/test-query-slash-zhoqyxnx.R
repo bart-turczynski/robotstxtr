@@ -128,12 +128,12 @@ test_that("edge inputs", {
                   charToRaw("Claude-User\nDisallow: /a?b=/c\n"))
   expect_false("query_slash_encoded" %in%
                  robots_validate_text(nul_before)$diagnostics$code)
-  # Invalid UTF-8 in the rule: the row stays valid UTF-8.
+  # Invalid UTF-8 in the rule: Claude-User reads a body that is not valid
+  # UTF-8 decoded, so the row, a statement about it, is left out
+  # (ROBO-gjhhpmaf).
   bad <- c(charToRaw("User-agent: *\nDisallow: /a?b=/"), as.raw(0xff),
            charToRaw("\n"))
-  r <- qs_rows(bad)
-  expect_identical(r$line, 2L)
-  expect_true(validUTF8(r$message))
+  expect_identical(nrow(qs_rows(bad)), 0L)
   # A cut body: a line past the cut could name Claude-User.
   body <- charToRaw("User-agent: *\nDisallow: /a?b=/c\n")
   cut <- validate_document_bytes(body, "s", "supplied",

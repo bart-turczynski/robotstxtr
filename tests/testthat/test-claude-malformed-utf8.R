@@ -681,6 +681,18 @@ test_that("the validator leaves Claude-User out on a malformed body", {
   }
   expect_identical(keep(bad), keep(valid))
   expect_identical(sum(bad$code == "invalid_utf8"), 1L)
+  # Line 4 repeats Bar and opens Claude-User's only group, whose row owns
+  # it: the repeat is not reported there, with or without that row.
+  owned <- paste0(
+    "User-agent: Bar\nDisallow: /b/\n\nUser-agent: Bar\n",
+    "User-agent: Claude-User\nDisallow: /c/\n\nUser-agent: *\nDisallow: /x\n"
+  )
+  valid <- robots_validate_text(charToRaw(owned))$diagnostics
+  bad <- robots_validate_text(c(as.raw(0xef), charToRaw(owned)))$diagnostics
+  expect_true(any(says(valid) & valid$line == 4L))
+  expect_false(any(says(bad)))
+  expect_false("user_agent_repeated_group" %in% valid$code)
+  expect_identical(keep(bad), keep(valid))
   # A malformed byte that touches no line Claude-User reads still drops
   # the statements: the validator does not decode.
   tail <- c(charToRaw(text), charToRaw("# "), as.raw(0xff), as.raw(0x0a))
