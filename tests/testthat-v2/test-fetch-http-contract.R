@@ -307,6 +307,37 @@ hc_robots_types <- c(
   safety_block_reason = "character", redirect_hops = "list", body = "list"
 )
 
+hc_evidence_types <- c(
+  source_id = "character", source_kind = "character",
+  requested_url = "character", effective_url = "character",
+  redirect_count = "integer", terminal_redirect_reason = "character",
+  final_http_status = "integer", location_header = "character",
+  body_present = "logical", observed_bytes = "integer",
+  stored_bytes = "integer", body_truncated = "logical",
+  transport_error_kind = "character", safety_block_reason = "character",
+  termination_reason = "character", evidence_status = "character",
+  http_user_agent = "character", acquisition_timeout_seconds = "double",
+  acquisition_max_bytes = "integer", redirect_limit = "integer",
+  ssrf_guard = "logical", safety_level = "character",
+  https_downgrade_guard = "logical", legacy_fetch_outcome = "character",
+  legacy_http_status = "integer", error_stage = "character",
+  error_class = "character", error_message = "character",
+  fetch_allow_ranges = "list", redirect_hops = "list", body = "list"
+)
+
+test_that("the v1 evidence has one schema, fetched, failed or empty", {
+  local_fake_ssrfr(fake_router(list(
+    "http://a/robots.txt" = fake_page(),
+    "http://b/robots.txt" = function(req) fake_failure("timeout")
+  ))$handler)
+  for (url in list("http://a/", "http://b/", "http://127.0.0.1/",
+                   "not-a-url")) {
+    e <- hc_evaluate(url)$evidence
+    expect_identical(vapply(e, typeof, character(1L)), hc_evidence_types,
+                     info = url)
+  }
+})
+
 test_that("every robots frame has one schema, whatever the outcome", {
   types <- function(frame) vapply(frame, typeof, character(1L))
   local_fake_ssrfr(fake_router(list(
@@ -408,6 +439,9 @@ test_that("the chain's policy carries the caller's controls", {
                    "my-crawler/9 (+https://example.com)")
   expect_equal(seen$policy$max_header_bytes, 65536)
   expect_equal(seen$policy$max_header_fields, 256)
+  robots_fetch("http://a/")
+  expect_equal(seen$policy$total_timeout, 10)
+  expect_equal(seen$policy$connect_timeout, 3)
   robots_fetch("http://a/", timeout = 0.2)
   expect_equal(seen$policy$total_timeout, 1)
   expect_equal(seen$policy$connect_timeout, 1)

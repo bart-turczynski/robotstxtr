@@ -53,6 +53,12 @@ sp_entries <- list(
   }
 )
 
+# The fetch outcomes of any entry point's result.
+sp_outcome <- function(x) {
+  frame <- if (is.null(x$robots)) x$documents else x$robots
+  if (is.null(frame)) x$evidence$legacy_fetch_outcome else frame$fetch_outcome
+}
+
 # --- The two levels -----------------------------------------------------------
 
 # ADR 0001 section 3, by hand. An address code says the target is internal. A
@@ -208,16 +214,12 @@ test_that("a listed range is fetched, and only that range", {
 
 test_that("every entry point passes the ranges to the fetch", {
   local_fake_ssrfr(fake_page())
-  outcome <- function(x) {
-    frame <- if (is.null(x$robots)) x$documents else x$robots
-    if (is.null(frame)) x$evidence$legacy_fetch_outcome else frame$fetch_outcome
-  }
   for (name in names(sp_entries)) {
     x <- sp_entries[[name]]("http://10.1.2.3/x",
                             fetch_allow_ranges = "10.0.0.0/8")
-    expect_identical(outcome(x), "fetched", info = name)
+    expect_identical(sp_outcome(x), "fetched", info = name)
     x <- sp_entries[[name]]("http://10.1.2.3/x")
-    expect_identical(outcome(x), "ssrf_blocked", info = name)
+    expect_identical(sp_outcome(x), "ssrf_blocked", info = name)
   }
 })
 
@@ -311,7 +313,9 @@ test_that("a value that is no list of ranges is an error at every entry", {
 
 test_that("ssrf_guard = FALSE reopens internal addresses, with warnings", {
   local_fake_ssrfr(fake_page())
-  url <- c("http://10.1.2.3/x", "http://127.0.0.1/y", "http://[fd00::1]/z")
+  # The metadata host names too, but not the providers' addresses (below).
+  url <- c("http://10.1.2.3/x", "http://127.0.0.1/y", "http://[fd00::1]/z",
+           "http://metadata.google.internal/")
   warned <- list(
     strict = "robotstxtr_deprecated_ssrf_guard",
     crawler = c("robotstxtr_deprecated_ssrf_guard",
@@ -323,10 +327,12 @@ test_that("ssrf_guard = FALSE reopens internal addresses, with warnings", {
       w <- sp_warnings(sp_entries[[name]](url, ssrf_guard = FALSE,
                                           safety_level = level))
       expect_identical(w$classes, warned[[level]], info = paste(name, level))
+      expect_identical(sp_outcome(w$value), rep("fetched", 4L),
+                       info = paste(name, level))
     }
     e <- w$value$evidence
-    expect_identical(e$evidence_status, rep("usable_body", 3L), info = level)
-    expect_identical(e$ssrf_guard, rep(FALSE, 3L), info = level)
+    expect_identical(e$evidence_status, rep("usable_body", 4L), info = level)
+    expect_identical(e$ssrf_guard, rep(FALSE, 4L), info = level)
   }
   # The warning names its replacement.
   expect_warning(robots_fetch(url, ssrf_guard = FALSE), "fetch_allow_ranges",

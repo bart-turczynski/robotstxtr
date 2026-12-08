@@ -137,6 +137,9 @@ ds_chains <- list(
     fake_moved("http://example.net/"), fake_page(status = 500L),
     fake_page(ds_rules)
   ), c(ds_com, "http://example.net/", ds_net)),
+  "ends on a host with a root dot" = list(ds_net, list(
+    fake_moved("http://example.net./home"), ds_page, fake_page(ds_rules)
+  ), c(ds_com, "http://example.net./home", ds_net)),
   "passes robots.txt with a query" = list(ds_net, list(
     fake_moved("http://example.net/robots.txt?x=1"), fake_moved("/home"),
     ds_page, fake_page(ds_rules)
@@ -169,6 +172,19 @@ test_that("only another site reached away from its robots.txt is read", {
                      info = name)
     expect_named(dest, names(run$opted$robots))
   }
+})
+
+test_that("a redirect over max_bytes still names its destination", {
+  # It is not followed, but it is the other site's answer.
+  routes <- ds_routes()
+  routes[["http://example.net/"]] <- function(req) {
+    fake_response(302L, headers = list(Location = "/elsewhere"),
+                  body = strrep("x", 100L))
+  }
+  run <- ds_run(routes, max_bytes = 50L)
+  expect_identical(run$opted$robots$fetch_outcome, "body_too_large")
+  expect_identical(run$urls, ds_three)
+  expect_identical(run$opted$destinations$robots_url, ds_net)
 })
 
 test_that("a robots.txt the chain only passed through is read again", {
@@ -307,6 +323,7 @@ test_that("real servers: the follow-up is one more plain GET", {
                 fixed = TRUE)
   x <- allowed_by_robots_url(
     origin, "examplebot", timeout = 5, destination_robots = TRUE,
+    fetch_user_agent = "audit-bot/1",
     fetch_allow_ranges = c(wire_ranges, "::1/128")
   )
   expect_identical(x$robots$fetch_outcome, "fetched")
@@ -317,6 +334,7 @@ test_that("real servers: the follow-up is one more plain GET", {
                    c("/home", "/robots.txt"))
   for (request in c(srv$requests(), sent)) {
     expect_identical(request$method, "get")
+    expect_identical(request$headers[["user-agent"]], "audit-bot/1")
     expect_false(any(c("authorization", "cookie", "referer") %in%
                        names(request$headers)), info = request$path)
   }

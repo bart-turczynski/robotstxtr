@@ -118,7 +118,7 @@ test_that("a text has no response, so every field is NA", {
 # With no Date, against the fixed clock: Thu, 05 Nov 2026 12:00:00 GMT.
 cr_delays <- list(
   # delay-seconds is digits only, with no upper bound.
-  "120" = 120, "0" = 0, "99999999999" = 99999999999,
+  "120" = 120, " \t0 " = 0, "99999999999" = 99999999999,
   # HTTP-date, RFC 9110 section 5.6.7: the fixed form and the two old ones.
   "Thu, 05 Nov 2026 12:02:00 GMT" = 120,
   "Thursday, 05-Nov-26 12:02:00 GMT" = 120,

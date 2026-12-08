@@ -95,8 +95,17 @@ test_that("a second fetch is not conditional", {
 })
 
 test_that("a redirect target the guard refuses is never requested", {
-  # Both targets are this very server under an address `fetch_allow_ranges`
-  # does not list or a spelling ssrfr refuses, so a request would be logged.
+  # An address `fetch_allow_ranges` does not list, and a spelling ssrfr
+  # refuses. The server listens on 127.0.0.1 only, so its log would miss a
+  # request to ::1: what is handed to the real ssrfr is recorded as well.
+  dialed <- new.env(parent = emptyenv())
+  testthat::local_mocked_bindings(
+    acquire_fetch = function(binding) {
+      dialed$urls <- c(dialed$urls, binding$url)
+      ssrfr::ssrf_fetch(binding)
+    },
+    .package = "robotstxtr"
+  )
   srv <- local_wire_server(list("/robots.txt" = list(body = "unused")))
   port <- sub("^.*:", "", srv$authority)
   targets <- c(loopback = sprintf("http://[::1]:%s/x", port),
@@ -105,7 +114,9 @@ test_that("a redirect target the guard refuses is never requested", {
     from <- local_wire_server(list("/robots.txt" = list(
       status = 301L, headers = list(Location = targets[[reason]])
     )))
+    dialed$urls <- character()
     x <- wr_fetch(from$url("/"))
+    expect_identical(dialed$urls, from$url("/robots.txt"), info = reason)
     expect_identical(x$fetch_outcome, "ssrf_blocked", info = reason)
     expect_identical(x$safety_block_reason, reason, info = reason)
     expect_length(from$requests(), 1L)

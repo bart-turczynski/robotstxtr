@@ -246,7 +246,16 @@ local_wire_server <- function(routes, env = parent.frame()) {
     }
     res$send(if (is.null(route$body)) "" else route$body)
   })
-  process <- webfakes::local_app_process(app, .local_envir = env)
+  # A busy machine can miss the few seconds the server's R session gets to
+  # start, so a failed start is tried again, twice.
+  process <- NULL
+  for (attempt in 1:3) {
+    process <- tryCatch(
+      webfakes::local_app_process(app, .local_envir = env),
+      error = function(e) if (attempt == 3L) stop(e) else NULL
+    )
+    if (!is.null(process)) break
+  }
   list(
     url = function(path) process$url(path),
     authority = sprintf("127.0.0.1:%d", as.integer(process$get_port())),

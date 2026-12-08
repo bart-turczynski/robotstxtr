@@ -40,7 +40,19 @@ ty_flags <- list(
     # Minified: the marker is in the middle of a line.
     "<script>var a=1;</script><html></html>",
     "<div><script src=\"/a.js\"></script></div>",
-    "<DIV><STYLE>p{}</STYLE></DIV>"
+    "<DIV><STYLE>p{}</STYLE></DIV>",
+    # What may stand before the root element: a declaration, a stray end tag,
+    # another doctype with or without a subset, a section, and a comment that
+    # HTML closes early or with `--!>`.
+    "<?xml version=\"1.0\"?>\n<div><script>a()</script></div>",
+    "</div><p><script>a()</script></p>",
+    "<!DOCTYPE foo><div><script>",
+    "<!DOCTYPE x [<!ELEMENT div ANY>]><div><style>",
+    "<![CDATA[x]]><div><script>",
+    "<!--><div><style>", "<!-- a --!><div><style>",
+    # A custom element, and a root with a namespace prefix.
+    "<app-root></app-root><script src=\"a.js\"></script>",
+    "<h:html xmlns:h=\"http://www.w3.org/1999/xhtml\"><style/></h:html>"
   ),
   xml = list(
     "<?xml version=\"1.0\"?>\n<Error/>",
@@ -53,6 +65,13 @@ ty_flags <- list(
     "<svg><style>p{}</style></svg>",
     "<!DOCTYPE svg><svg><style/></svg>",
     "<rss><channel><description><![CDATA[<script>]]></description></channel>",
+    "<s:svg xmlns:s=\"http://www.w3.org/2000/svg\"><style/></s:svg>",
+    # Hyphenated SVG and MathML names are no custom elements (WHATWG HTML,
+    # "valid custom element name").
+    "<font-face><style/></font-face>", "<annotation-xml><style/>",
+    # A comment that never closes, and a long run of ones that close early.
+    "<!-- x <script>a()</script>",
+    paste0(strrep("<!-->\n", 22L), "<svg><style/>"),
     # A robots.txt behind a markup comment.
     "<!-- generated -->\nUser-agent: *\nDisallow: /*<script\n"
   ),
@@ -61,16 +80,22 @@ ty_flags <- list(
   binary = list(
     as.raw(0), ty_bytes("user-agent: *", 0),
     ty_bytes(strrep("a", 4095L), 0),
-    # Mostly bytes that are no UTF-8.
-    as.raw(rep(0xff, 20L))
+    ty_bytes("<html>", 0),
+    # At least 8 bytes, and over a tenth of them all, are no UTF-8.
+    ty_bytes(rep(0xff, 8L), strrep("a", 12L)),
+    ty_bytes(rep(0xff, 11L), strrep("a", 89L))
   ),
   none = list(
     ty_rules, "",
     "# Questions? <webmaster@a.example>\nUser-agent: *\nDisallow: /<script>\n",
     "User-agent: *\n# <!DOCTYPE html>\nDisallow: /x <html>\n",
     "x <script></script>\n",
-    # Seven stray Latin-1 bytes are text; so is a BOM.
-    ty_bytes("# ", rep(0xe9, 7L), "\n"), ty_bytes(ty_bom, ty_rules),
+    # A bracket that opens no JSON value.
+    "[section]\nuser-agent: *\n", "{x}\nuser-agent: *\n",
+    # Just under each of the two thresholds above, and valid UTF-8.
+    ty_bytes(rep(0xff, 7L), strrep("a", 13L)),
+    ty_bytes(rep(0xff, 10L), strrep("a", 90L)),
+    ty_bytes(rep(c(0xc3, 0xa9), 50L)), ty_bytes(ty_bom, ty_rules),
     # Only the first 4096 bytes are looked at.
     ty_bytes(strrep("a", 4096L), 0)
   )
@@ -232,9 +257,10 @@ test_that("control and non-ASCII bytes in a header are shown escaped", {
   expect_identical(d$raw_text, "text/plain; charset=\"\\xE9\"")
 })
 
-test_that("us-ascii, by any registered name, over other bytes is a conflict", {
+test_that("us-ascii, by any of its names, over other bytes is a conflict", {
   utf8 <- ty_bytes("User-agent: *\nDisallow: /caf", c(0xc3, 0xa9), "\n")
-  # RFC 20's charset and its IANA aliases.
+  # The IANA registry's names for it, in any letter case, and plain "ASCII",
+  # which is not registered but can mean nothing else.
   names <- c("us-ascii", "US-ASCII", "ASCII", "us", "ANSI_X3.4-1968",
              "iso-ir-6", "ANSI_X3.4-1986", "\"ISO_646.irv:1991\"",
              "ISO646-US", "IBM367", "cp367", "csASCII")
