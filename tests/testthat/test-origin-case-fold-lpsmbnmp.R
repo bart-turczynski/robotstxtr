@@ -474,6 +474,7 @@ test_that("a non-ASCII authority keys alike when rurl's rfc3986 is strict", {
       "https://xn--bcher-kva.example:8443/robots.txt"),
     c("https://\u00fc@example.com/x", "https://example.com/robots.txt"),
     c("https://b\u00fccher\u3002example/x", folded_origin),
+    c("https://example.com\u3002/x", "https://example.com./robots.txt"),
     # rurl 3.1.0 refused this one as written, though not without the port.
     c("https://\ufeffh.example:8080/x", "https://h.example:8080/robots.txt")
   )
@@ -494,6 +495,16 @@ test_that("a non-ASCII authority keys alike when rurl's rfc3986 is strict", {
     expect_identical(robots_origin(url), NA_character_,
                      label = encodeString(url))
   }
+})
+
+test_that("only a host's escaped non-ASCII octets are decoded", {
+  expect_identical(decode_high_octets("example.com"), "example.com")
+  expect_identical(decode_high_octets("b%C3%BCcher.example%e3%80%82"),
+                   "b\u00fccher.example\u3002")
+  # An escaped delimiter or percent sign stays escaped.
+  expect_identical(decode_high_octets("%C3%BC%2F%40%25C3"), "\u00fc%2F%40%25C3")
+  # Not UTF-8 once decoded: left as it was.
+  expect_identical(decode_high_octets("b%FCcher.example"), "b%FCcher.example")
 })
 
 test_that("a split URL is invalid input to every caller keying an origin", {

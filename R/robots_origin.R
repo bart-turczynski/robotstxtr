@@ -113,7 +113,8 @@ robots_origin <- function(url) {
 #     the two only spell apart (`127.1`, an upper-case or fullwidth IDN
 #     letter, an IPv6 form) is the same host. The authority's non-ASCII
 #     octets are percent-encoded for that reading (RFC 3986 section 2.5):
-#     rurl after 3.1.0 refuses them as written (ROBO-srbvuidu). An empty
+#     rurl after 3.1.0 refuses them as written (ROBO-srbvuidu). The WHATWG
+#     re-read gets them decoded again (decode_high_octets()). An empty
 #     raw authority (`https:///host/x`) has no RFC 3986 host, so it is
 #     refused here too, though robots_origin() refuses it first
 #     (empty_authority(), ROBO-ujuviczh).
@@ -161,12 +162,29 @@ origin_reading_split <- function(url, host) {
   }
   same_host <- tryCatch(
     rurl::safe_parse_url(
-      paste0(scheme, "//", rfc_host, "/"),
+      paste0(scheme, "//", decode_high_octets(rfc_host), "/"),
       host_encoding = "idna", url_standard = "whatwg"
     )$host,
     error = function(e) NULL
   )
   !identical(same_host, host)
+}
+
+# The ASCII string `host` with its escapes of non-ASCII octets (`%80` to
+# `%FF`) decoded, marked UTF-8; `host` itself when that is not valid UTF-8.
+# Escapes of ASCII octets stay, so no delimiter appears. rurl 3.1.0 with CRAN
+# punycoder 1.3.0 reads `example.com` U+3002 but refuses the same host with
+# that full stop percent-encoded.
+decode_high_octets <- function(host) {
+  at <- gregexpr("%[89A-Fa-f][0-9A-Fa-f]", host, useBytes = TRUE)[[1L]]
+  if (at[[1L]] == -1L) {
+    return(host)
+  }
+  at <- as.integer(at)
+  bytes <- charToRaw(host)
+  bytes[at] <- as.raw(strtoi(substring(host, at + 1L, at + 2L), 16L))
+  out <- string_with_mark_v1(bytes[-c(at + 1L, at + 2L)], "UTF-8")
+  if (validUTF8(out)) out else host
 }
 
 # Whether `url` has an empty authority: its scheme's `//` is followed at once
