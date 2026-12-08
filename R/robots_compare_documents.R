@@ -2955,18 +2955,22 @@ cd_derive_probes <- function(probes, docs, plan, views) {
   ))
   sources <- sources[order(sources$doc, sources$set == "claude"), ,
                      drop = FALSE]
-  forms <- new.env(parent = emptyenv())
   # The inventory lists each view's rules in line order.
-  found <- lapply(seq_len(nrow(sources)), function(s) {
+  rules <- lapply(seq_len(nrow(sources)), function(s) {
     set <- if (sources$set[[s]] == "claude") "claude" else "inventories"
-    r <- views[[set]][[sources$vk[[s]]]]$rules
-    per_rule <- lapply(r$value_raw, function(v) {
-      key <- paste0("v", cd_hex(v))
-      if (is.null(forms[[key]])) {
-        forms[[key]] <- cd_probe_forms(v)
-      }
-      forms[[key]]
-    })
+    views[[set]][[sources$vk[[s]]]]$rules
+  })
+  # Each distinct value is spelled once. The values are matched as strings,
+  # never as environment names, which R limits to 10,000 bytes.
+  values <- unlist(lapply(rules, `[[`, "value_raw"), recursive = FALSE)
+  key <- vapply(values, cd_hex, character(1L))
+  forms <- lapply(values[!duplicated(key)], cd_probe_forms)
+  forms <- forms[match(key, unique(key))]
+  of <- rep(seq_along(rules),
+            vapply(rules, function(r) length(r$value_raw), integer(1L)))
+  found <- lapply(seq_along(rules), function(s) {
+    r <- rules[[s]]
+    per_rule <- forms[of == s]
     list(url = unlist(per_rule, use.names = FALSE),
          line = rep(r$line, lengths(per_rule)))
   })
