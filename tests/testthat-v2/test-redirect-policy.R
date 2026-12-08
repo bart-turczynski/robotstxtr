@@ -1,0 +1,324 @@
+# Redirects of a robots.txt fetch: which are followed, how a chain ends, and
+# what the validator says about where it ended. RFC 9309 section 2.3.1.2 asks
+# for at least five consecutive redirects, across authorities. Scripted at the
+# ssrfr boundary; the https to http cases are in test-crawler-downgrade.R and
+# refused targets in test-ssrf-guard.R.
+
+rd_evidence <- function(routes, url = "http://a/x", ...) {
+  router <- fake_router(routes)
+  local_fake_ssrfr(router$handler)
+  e <- robots_evaluate_url_v1(url, "Googlebot", "google", "google",
+                              ...)$evidence
+  list(e = e, urls = router$seen$urls)
+}
+
+# http://a/robots.txt -> http://a/1 -> ... with `n` redirects, then a 200.
+rd_chain <- function(n) {
+  from <- c("http://a/robots.txt", sprintf("http://a/%d", seq_len(n)))
+  routes <- lapply(sprintf("/%d", seq_len(n)), fake_moved)
+  stats::setNames(c(routes, list(fake_page())), from)
+}
+
+# --- Following ----------------------------------------------------------------
+
+test_that("the five redirect statuses are followed, other 3xx are not", {
+  # RFC 9110 section 15.4: 300 offers a choice, 304 answers a condition the
+  # fetch never sets, 305 and 306 are obsolete.
+  for (status in c(301L, 302L, 303L, 307L, 308L)) {
+    run <- rd_evidence(list(
+      "http://a/robots.txt" = fake_moved("http://b/rules", status),
+      "http://b/rules" = fake_page()
+    ))
+    expect_identical(run$e$evidence_status, "usable_body", info = status)
+    expect_identical(run$e$effective_url, "http://b/rules", info = status)
+    expect_identical(run$e$requested_url, "http://a/robots.txt", info = status)
+    expect_identical(run$e$redirect_count, 1L, info = status)
+    expect_identical(run$e$redirect_hops[[1L]], list(list(
+      from_url = "http://a/robots.txt", status = status,
+      location_target = "http://b/rules"
+    )), info = status)
+  }
+  for (status in c(300L, 304L, 305L, 306L)) {
+    run <- rd_evidence(list(
+      "http://a/robots.txt" = fake_moved("http://b/rules", status)
+    ))
+    expect_identical(run$urls, "http://a/robots.txt", info = status)
+    expect_identical(run$e$terminal_redirect_reason, "no_location",
+                     info = status)
+    expect_identical(run$e$legacy_fetch_outcome, "redirect_error",
+                     info = status)
+    expect_identical(run$e$final_http_status, status, info = status)
+  }
+})
+
+test_that("a Location is resolved against the URL that sent it", {
+  # RFC 3986 section 5.2, from http://a/robots.txt by way of http://b/d/e.
+  want <- c("f" = "http://b/d/f", "/f" = "http://b/f", "../f" = "http://b/f",
+            "?q" = "http://b/d/e?q", "//c/f" = "http://c/f")
+  for (location in names(want)) {
+    routes <- list("http://a/robots.txt" = fake_moved("http://b/d/e"),
+                   "http://b/d/e" = fake_moved(location))
+    routes[[want[[location]]]] <- fake_page()
+    run <- rd_evidence(routes)
+    expect_identical(run$e$effective_url, want[[location]], info = location)
+    expect_identical(run$e$redirect_count, 2L, info = location)
+  }
+})
+
+test_that("five redirects are followed and the sixth is not", {
+  run <- rd_evidence(rd_chain(5L))
+  expect_identical(run$e$evidence_status, "usable_body")
+  expect_identical(run$e$redirect_count, 5L)
+  expect_length(run$urls, 6L)
+
+  run <- rd_evidence(rd_chain(6L))
+  expect_identical(run$e$evidence_status, "redirect_over_budget")
+  expect_identical(run$e$terminal_redirect_reason, "over_budget")
+  expect_identical(run$e$redirect_count, 5L)
+  expect_length(run$e$redirect_hops[[1L]], 6L)
+  expect_identical(run$e$location_header, "/6")
+  expect_identical(run$e$final_http_status, 301L)
+  # http://a/6 is never requested.
+  expect_identical(run$urls[[6L]], "http://a/5")
+  expect_length(run$urls, 6L)
+})
+
+test_that("ssrfr's own redirect limit would read as over budget too", {
+  # Its limit is one past the package's, so a real chain never reaches it.
+  run <- rd_evidence(list(
+    "http://a/robots.txt" = function(req) fake_refusal("redirect-limit")
+  ))
+  expect_identical(run$e$terminal_redirect_reason, "over_budget")
+  expect_identical(run$e$evidence_status, "redirect_over_budget")
+})
+
+# --- Chains with no final response --------------------------------------------
+
+test_that("a target that fails counts as a redirect followed", {
+  run <- rd_evidence(list(
+    "http://a/robots.txt" = fake_moved("http://b/"),
+    "http://b/" = function(req) fake_failure("timeout")
+  ))
+  expect_identical(run$e$evidence_status, "transport_fail")
+  expect_identical(run$e$redirect_count, 1L)
+  expect_identical(run$e$final_http_status, NA_integer_)
+})
+
+test_that("a redirect with no Location is a protocol error", {
+  # An empty one would resolve to the URL itself, and is no loop.
+  for (moved in list(function(req) fake_response(301L), fake_moved(""))) {
+    run <- rd_evidence(list("http://a/robots.txt" = moved))
+    expect_identical(run$e$terminal_redirect_reason, "no_location")
+    expect_identical(run$e$evidence_status, "http_protocol_error")
+    expect_identical(run$e$legacy_fetch_outcome, "redirect_error")
+    expect_identical(run$e$location_header, NA_character_)
+  }
+})
+
+test_that("a chain that returns to a URL it left is a loop", {
+  loops <- list(
+    self = list("http://a/robots.txt" = fake_moved("http://a/robots.txt")),
+    # A fragment is not part of what is requested (RFC 9110 section 7.1).
+    fragment = list("http://a/robots.txt" = fake_moved("/robots.txt#top")),
+    pair = list("http://a/robots.txt" = fake_moved("/b"),
+                "http://a/b" = fake_moved("/robots.txt"))
+  )
+  locations <- c(self = "http://a/robots.txt", fragment = "/robots.txt#top",
+                 pair = "/robots.txt")
+  for (name in names(loops)) {
+    run <- rd_evidence(loops[[name]])
+    expect_identical(run$e$terminal_redirect_reason, "loop", info = name)
+    expect_identical(run$e$location_header, locations[[name]], info = name)
+    expect_identical(run$e$evidence_status, "http_protocol_error", info = name)
+    expect_identical(run$e$final_http_status, 301L, info = name)
+    # Each URL of the loop is requested once.
+    expect_identical(run$urls, names(loops[[name]]), info = name)
+  }
+})
+
+test_that("strict reads an http, https, http cycle as a downgrade", {
+  # Both are true of it; the refusal is the one that protects the caller.
+  run <- rd_evidence(list("http://a/robots.txt" = fake_moved("https://a/r"),
+                          "https://a/r" = fake_moved("http://a/robots.txt")))
+  expect_identical(run$e$terminal_redirect_reason, "downgrade")
+  expect_identical(run$e$safety_block_reason, "https_downgrade")
+  expect_identical(run$e$location_header, "http://a/robots.txt")
+})
+
+test_that("a redirect to another scheme is refused", {
+  for (target in c("ftp://a/robots.txt", "file:///etc/passwd",
+                   "gopher://a/")) {
+    run <- rd_evidence(list("http://a/robots.txt" = fake_moved(target)))
+    expect_identical(run$e$terminal_redirect_reason, "non_http_target",
+                     info = target)
+    expect_identical(run$e$safety_block_reason, "scheme", info = target)
+    expect_identical(run$e$location_header, target, info = target)
+    expect_identical(run$e$legacy_fetch_outcome, "redirect_error",
+                     info = target)
+    expect_identical(run$urls, "http://a/robots.txt", info = target)
+  }
+})
+
+test_that("each ending has its own validator code, as an error", {
+  endings <- list(
+    acquisition_redirect_over_budget = rd_chain(6L),
+    acquisition_redirect_no_location =
+      list("http://a/robots.txt" = function(req) fake_response(301L)),
+    acquisition_redirect_loop =
+      list("http://a/robots.txt" = fake_moved("/robots.txt")),
+    acquisition_redirect_non_http =
+      list("http://a/robots.txt" = fake_moved("ftp://a/robots.txt")),
+    acquisition_transport_failed =
+      list("http://a/robots.txt" = fake_moved("http://b/"),
+           "http://b/" = function(req) fake_failure("timeout")),
+    acquisition_safety_refused =
+      list("http://a/robots.txt" = fake_moved("http://10.0.0.1/"))
+  )
+  for (code in names(endings)) {
+    local_fake_ssrfr(fake_router(endings[[code]])$handler)
+    # Two URLs on one origin: one document, one row.
+    v <- robots_validate_url(c("http://a/x", "http://a/y"))
+    expect_identical(v$diagnostics$code, code)
+    expect_identical(v$diagnostics$severity, "error", info = code)
+    expect_identical(v$documents$validation_status, "not_validated",
+                     info = code)
+    expect_identical(v$map$validation_status, rep("not_validated", 2L),
+                     info = code)
+  }
+})
+
+# --- Where a followed chain ended ---------------------------------------------
+
+rd_html <- "<!DOCTYPE html>\n<html><body>Welcome</body></html>\n"
+
+# The redirect rows of `from`/robots.txt moving to `to`.
+rd_landing <- function(from, to, body = "user-agent: *\nallow: /\n") {
+  origin <- paste0(from, "/robots.txt") # nolint: paste_linter.
+  routes <- stats::setNames(list(fake_moved(to), fake_page(body)),
+                            c(origin, to))
+  local_fake_ssrfr(fake_router(routes)$handler)
+  d <- robots_validate_url(origin)$diagnostics
+  d[startsWith(d$code, "redirect_"), , drop = FALSE]
+}
+
+# The site is the registrable domain under the Public Suffix List: co.uk is a
+# suffix, so two names sharing only that are two sites. An IP address, or a
+# name under no listed suffix, is a site of its own.
+rd_landings <- data.frame(
+  from = c("http://example.com", "http://example.com",
+           "http://www.example.com", "http://shop.example.com",
+           "http://a.example.co.uk", "http://a.example.co.uk",
+           "http://example.com", "http://example.com", "http://a.example",
+           "http://example.com", "http://example.com.",
+           "http://xn--bcher-kva.example.com", "http://example.com"),
+  to = c("http://example.net/robots.txt", "http://www.example.com/robots.txt",
+         "https://example.com/robots.txt",
+         "http://static.example.com/robots.txt",
+         "http://b.example.co.uk/robots.txt",
+         "http://a.example-other.co.uk/robots.txt",
+         "http://example.com/robots-old.txt", "http://8.8.8.8/robots.txt",
+         "http://b.example/robots.txt", "https://example.com/robots.txt",
+         "https://example.com/robots.txt",
+         "https://xn--bcher-kva.example.com/robots.txt",
+         "http://example.com:8080/robots.txt"),
+  code = c("redirect_cross_site", "redirect_same_site", "redirect_same_site",
+           "redirect_same_site", "redirect_same_site", "redirect_cross_site",
+           "redirect_other_path", "redirect_cross_site",
+           "redirect_cross_site", NA, NA, NA, NA),
+  stringsAsFactors = FALSE
+)
+
+test_that("the landing is compared with the origin by site", {
+  for (i in seq_len(nrow(rd_landings))) {
+    case <- rd_landings[i, ]
+    d <- rd_landing(case$from, case$to)
+    info <- paste(case$from, "->", case$to)
+    if (is.na(case$code)) {
+      # The same host's own robots.txt: nothing to report.
+      expect_identical(nrow(d), 0L, info = info)
+    } else {
+      expect_identical(d$code, case$code, info = info)
+      expect_identical(
+        d$severity,
+        if (case$code == "redirect_cross_site") "warning" else "info",
+        info = info
+      )
+      expect_match(d$message, case$to, fixed = TRUE, info = info)
+    }
+  }
+})
+
+test_that("letter case and a root dot in a Location change no host", {
+  for (host in c("EXAMPLE.com", "example.COM.")) {
+    router <- fake_router(list(
+      "http://example.com/robots.txt" =
+        fake_moved(sprintf("https://%s/robots.txt", host)),
+      "https://example.com/robots.txt" = fake_page(),
+      "https://example.com./robots.txt" = fake_page()
+    ))
+    local_fake_ssrfr(router$handler)
+    d <- robots_validate_url("http://example.com/")$diagnostics
+    expect_length(router$seen$urls, 2L)
+    expect_false(any(startsWith(d$code, "redirect_")), info = host)
+  }
+})
+
+test_that("a landing on an HTML page is a warning on any site", {
+  for (to in c(redirect_other_path = "http://example.com/",
+               redirect_same_site = "http://www.example.com/",
+               redirect_cross_site = "http://example.net/")) {
+    d <- rd_landing("http://example.com", to, rd_html)
+    expect_identical(d$severity, "warning", info = to)
+  }
+})
+
+test_that("a cross-site landing with an empty body is still reported", {
+  d <- rd_landing("http://example.com", "http://example.net/robots.txt", raw())
+  expect_identical(d$code, "redirect_cross_site")
+  expect_identical(d$severity, "warning")
+})
+
+test_that("a chain that ends with no body has no landing row", {
+  local_fake_ssrfr(fake_router(list(
+    "http://example.com/robots.txt" = fake_moved("http://example.net/"),
+    "http://example.net/" = fake_page(status = 404L)
+  ))$handler)
+  d <- robots_validate_url("http://example.com/")$diagnostics
+  expect_identical(d$code, "acquisition_missing")
+})
+
+# --- A followed https to http redirect ----------------------------------------
+
+test_that("crawler reports each https to http hop it followed, in one row", {
+  local_fake_ssrfr(fake_router(list(
+    "https://a/robots.txt" = fake_moved("http://a/r2"),
+    "http://a/r2" = fake_moved("https://a/r3"),
+    "https://a/r3" = fake_moved("http://a/r4"),
+    "http://a/r4" = fake_page()
+  ))$handler)
+  d <- robots_validate_url("https://a/x", safety_level = "crawler")$diagnostics
+  d <- d[d$code == "redirect_downgrade_followed", , drop = FALSE]
+  expect_identical(d$severity, "info")
+  expect_match(d$message, "https://a/robots.txt -> http://a/r2", fixed = TRUE)
+  expect_match(d$message, "https://a/r3 -> http://a/r4", fixed = TRUE)
+  expect_no_match(d$message, "http://a/r2 -> https://a/r3", fixed = TRUE)
+})
+
+test_that("an http to https redirect is no such row", {
+  # A chain that stops at a downgrade it did not follow has no body, so it
+  # gets its acquisition code instead and never this row.
+  local_fake_ssrfr(fake_router(list(
+    "http://a/robots.txt" = fake_moved("https://a/robots.txt"),
+    "https://a/robots.txt" = fake_page()
+  ))$handler)
+  v <- robots_validate_url("http://a/x", safety_level = "crawler")
+  expect_identical(v$documents$fetch_outcome, "fetched")
+  expect_false("redirect_downgrade_followed" %in% v$diagnostics$code)
+
+  local_fake_ssrfr(fake_router(list(
+    "http://a/robots.txt" = fake_moved("https://a/r2"),
+    "https://a/r2" = fake_moved("http://a/robots.txt")
+  ))$handler)
+  v <- robots_validate_url("http://a/x", safety_level = "crawler")
+  expect_identical(v$diagnostics$code, "acquisition_redirect_loop")
+})

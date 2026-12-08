@@ -177,3 +177,95 @@ fake_router <- function(routes) {
   }
   list(handler = handler, seen = seen)
 }
+
+# Handlers for fake_router(): a redirect, and a response.
+fake_moved <- function(to, status = 301L, ...) {
+  headers <- list(Location = to, ...)
+  force(status)
+  function(req) fake_response(status, headers = headers)
+}
+
+fake_page <- function(body = "user-agent: *\ndisallow: /private\n",
+                      status = 200L, headers = list()) {
+  force(body)
+  force(status)
+  force(headers)
+  function(req) fake_response(status, headers = headers, body = body)
+}
+
+# Replace the fetch half of the boundary with one that fails the test, while
+# ssrfr itself still prepares (and so judges) every hop: for targets refused
+# before any connection.
+local_no_fetch <- function(env = parent.frame()) {
+  testthat::local_mocked_bindings(
+    acquire_fetch = function(binding) stop("must not fetch: ", binding$url),
+    .package = "robotstxtr", .env = env
+  )
+}
+
+# The whole boundary closed: not even a hop may be prepared, which is where
+# ssrfr would resolve a name.
+local_no_hop <- function(env = parent.frame()) {
+  testthat::local_mocked_bindings(
+    acquire_prepare_hop = function(url, ...) stop("must not prepare: ", url),
+    .package = "robotstxtr", .env = env
+  )
+  local_no_fetch(env = env)
+}
+
+# A real server on 127.0.0.1, fetched through the real ssrfr. A test opens it
+# with the public `fetch_allow_ranges = wire_ranges`; nothing is mocked.
+# `routes` is keyed by path: each a list of `status`, `headers` (a name may
+# repeat) and `body` (a string or raw bytes). Any other path answers 404.
+# `requests()` gives what the server received, in order: each a list of
+# `method`, `path`, `query` and `headers` (names in lower case).
+wire_ranges <- "127.0.0.0/8"
+
+local_wire_server <- function(routes, env = parent.frame()) {
+  testthat::skip_if_not_installed("webfakes")
+  log_dir <- tempfile("wire-log-")
+  dir.create(log_dir)
+  app <- webfakes::new_app()
+  app$locals$routes <- routes
+  app$locals$log_dir <- log_dir
+  app$all(webfakes::new_regexp("^/"), function(req, res) {
+    locals <- req$app$locals
+    seen <- length(list.files(locals$log_dir))
+    saveRDS(
+      list(method = req$method, path = req$path,
+           query = req$query_string, headers = req$headers),
+      file.path(locals$log_dir, sprintf("%05d.rds", seen + 1L))
+    )
+    route <- locals$routes[[req$path]]
+    if (is.null(route)) {
+      return(res$set_status(404L)$send("no such route"))
+    }
+    res$set_status(if (is.null(route$status)) 200L else route$status)
+    for (i in seq_along(route$headers)) {
+      res$add_header(names(route$headers)[[i]], route$headers[[i]])
+    }
+    res$send(if (is.null(route$body)) "" else route$body)
+  })
+  # A busy machine can miss the few seconds the server's R session gets to
+  # start, so a failed start is tried again, twice.
+  process <- NULL
+  for (attempt in 1:3) {
+    process <- tryCatch(
+      webfakes::local_app_process(app, .local_envir = env),
+      error = function(e) if (attempt == 3L) stop(e) else NULL
+    )
+    if (!is.null(process)) break
+  }
+  list(
+    url = function(path) process$url(path),
+    authority = sprintf("127.0.0.1:%d", as.integer(process$get_port())),
+    requests = function() {
+      files <- sort(list.files(log_dir, full.names = TRUE), method = "radix")
+      lapply(files, function(file) {
+        req <- readRDS(file)
+        names(req$headers) <- fake_ascii_lower(names(req$headers))
+        req
+      })
+    }
+  )
+}
