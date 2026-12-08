@@ -9309,6 +9309,17 @@ slash_rows_within <- function(near, far, owner, budget) {
   list(rows = e, spent = cost(e))
 }
 
+# findInterval() without its checks, for a sorted `vec` and no NA in either:
+# they read all of `vec` on every call, which a repeated search cannot
+# afford. R 4.1, the declared floor, has no arguments to turn them off, so
+# there the checks run and the answer is the same. do.call(), because the
+# byte compiler and R CMD check on that R reject a call that names them.
+find_sorted_interval <- function(x, vec) {
+  unchecked <- list(checkSorted = FALSE, checkNA = FALSE)
+  known <- names(unchecked) %in% names(formals(findInterval))
+  do.call(findInterval, c(list(x, vec), unchecked[known]))
+}
+
 # For the fragment hits `far`, a function of a row `e`: how many of all the
 # rules' postings are rows up to `e`. Rules sharing a (class, gram) share
 # its posting, which is counted once and weighted by those rules: the
@@ -9328,7 +9339,7 @@ slash_postings_upto <- function(far) {
   rows <- rows[o]
   total <- c(0, cumsum(each[o]))
   function(e) {
-    total[[findInterval(e, rows, checkSorted = FALSE, checkNA = FALSE) + 1L]]
+    total[[find_sorted_interval(e, rows) + 1L]]
   }
 }
 
@@ -9342,7 +9353,7 @@ slash_posting_lengths <- function(far, last) {
   }
   used <- unique(far$id[hit])
   upto <- vapply(far$index[used], function(p) {
-    findInterval(last, p, checkSorted = FALSE, checkNA = FALSE)
+    find_sorted_interval(last, p)
   }, 0L)
   lens[hit] <- upto[match(far$id[hit], used)]
   lens
@@ -10561,7 +10572,7 @@ reopen_list_at <- function(list, idx) {
   if (length(idx) == 0L) {
     return(integer())
   }
-  run <- findInterval(idx - 1, list$off, checkSorted = FALSE)
+  run <- find_sorted_interval(idx - 1, list$off)
   as.integer(list$start[run] + idx - 1 - list$off[run])
 }
 
