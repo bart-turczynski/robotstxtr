@@ -276,7 +276,13 @@ cut capture is read as its complete lines, so the same bytes cut and
 complete are two views. The google readers read the parse inventory's
 Google view, taken once per view key with Google's 512,000-byte window
 applied; the \code{claude} view is refused, with no rule, where the evaluator
-refuses the host for the document's evidence. A google reader has a
+refuses the host for the document's evidence. On a body that is not
+valid UTF-8, \code{claude} reads a view of its own (\code{reader_view}
+\code{"claude"}): Google's view of the body after each invalid sequence
+becomes U+FFFD, as Claude-User read it (see \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}),
+so its \code{value_raw} and \code{matched_rule_value_raw} hold the replacement
+bytes, and a derived probe from it has \code{source_reader_view}
+\code{"claude"}. A google reader has a
 view of a document only where its cells are evaluated: where they read
 \code{"not_evaluated"} (a cut short of the window, a stored 206) the
 document is declined, with no row and no rules comparison. The \code{bing}
