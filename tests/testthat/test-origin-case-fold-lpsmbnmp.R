@@ -470,26 +470,26 @@ test_that("a non-ASCII authority keys alike when rurl's rfc3986 is strict", {
     c(upper_url, folded_origin),
     c(percent_url, folded_origin),
     c(iconv(lower_url, "UTF-8", "latin1"), folded_origin),
-    c("https://ü:é@bücher.example:8443/x",
+    c("https://\u00fc:\u00e9@b\u00fccher.example:8443/x",
       "https://xn--bcher-kva.example:8443/robots.txt"),
-    c("https://ü@example.com/x", "https://example.com/robots.txt"),
-    c("https://bücher。example/x", folded_origin),
+    c("https://\u00fc@example.com/x", "https://example.com/robots.txt"),
+    c("https://b\u00fccher\u3002example/x", folded_origin),
     # rurl 3.1.0 refused this one as written, though not without the port.
-    c("https://﻿h.example:8080/x", "https://h.example:8080/robots.txt")
+    c("https://\ufeffh.example:8080/x", "https://h.example:8080/robots.txt")
   )
   for (case in kept) {
     expect_identical(robots_origin(case[[1L]]), case[[2L]],
                      label = encodeString(case[[1L]]))
   }
   expect_identical(seen$strict, length(kept))
-  split <- c("https://bücher.example\\@good.com/x",
-             "https://bücher.example;@good.com/x",
-             "https://ü;@good.com/x",
-             "https://ü@b@good.com/x",
-             "https://a@b@bücher.example/x",
-             "https://ü x@good.com/x",
-             "https://evil.com／good.com/x",
-             "https://evil.com＠good.com/x")
+  split <- c("https://b\u00fccher.example\\@good.com/x",
+             "https://b\u00fccher.example;@good.com/x",
+             "https://\u00fc;@good.com/x",
+             "https://\u00fc@b@good.com/x",
+             "https://a@b@b\u00fccher.example/x",
+             "https://\u00fc x@good.com/x",
+             "https://evil.com\uff0fgood.com/x",
+             "https://evil.com\uff20good.com/x")
   for (url in split) {
     expect_identical(robots_origin(url), NA_character_,
                      label = encodeString(url))
