@@ -9310,10 +9310,11 @@ slash_rows_within <- function(near, far, owner, budget) {
 }
 
 # findInterval() without its checks, for a sorted `vec` and no NA in either:
-# they read all of `vec` on every call, which a repeated search cannot
-# afford. R 4.1, the declared floor, has no arguments to turn them off, so
-# there the checks run and the answer is the same. do.call(), because the
-# byte compiler and R CMD check on that R reject a call that names them.
+# they read all of `vec` on every call (an integer `vec` is still copied to
+# double). R before 4.5.0 has no arguments to turn them off, and the declared
+# floor is 4.1, so there the checks run and the answer is the same. do.call(),
+# because the byte compiler and R CMD check on an older R reject a call that
+# names them.
 find_sorted_interval <- function(x, vec) {
   unchecked <- list(checkSorted = FALSE, checkNA = FALSE)
   known <- names(unchecked) %in% names(formals(findInterval))
