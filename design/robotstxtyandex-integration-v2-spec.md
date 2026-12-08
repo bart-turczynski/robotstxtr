@@ -105,6 +105,13 @@ the adapter: the package-owned extractor (v1 §9) already removes the fragment.
 Parse diagnostics stay out of access semantics (v1 §8), so item 5 is not
 surfaced.
 
+> **Amendment (2026-12-07, ROBO-bqfdoimn, U4).** The adapter now binds
+> `Policy::EvaluateToken` (item 11) in place of `Policy::EvaluateChecked`:
+> same status and match for `YandexBot`, `Yandex` and `YandexAdditionalBot`,
+> the generic mode for any other in-grammar token, and the selection tier
+> reported as `group_token`. The `EvaluationStatus` set, and so the v1
+> mapping, is unchanged. See [design/reader-token-model.md](reader-token-model.md) sections 8 and 9.
+
 ## 5. Host behavior brought up to the pin
 
 The re-vendor changes no R adapter code. The host surfaces that described

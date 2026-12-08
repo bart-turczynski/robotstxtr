@@ -38,20 +38,14 @@ ar_r1_observed <- paste(ar_r1, paste0(
   "disallows, ChatGPT's page fetches are refused too, so robots.txt cannot ",
   "give the two different rules."
 ))
-ar_r1_inferred <- paste(ar_r1, paste0(
-  "The same holds the other way, inferred here, as no probe covered a ",
-  "separate `OAI-SearchBot` group beside a `ChatGPT-User` group: whatever a ",
-  "group naming `OAI-SearchBot` disallows, ChatGPT's page fetches are ",
-  "refused too, so robots.txt cannot give the two different rules."
-))
 ar_r2 <- paste0(
   "`User-agent: *` does not stop ChatGPT's page fetches (ChatGPT-User): ",
   "they follow only a group naming `OAI-SearchBot`, and this file has none."
 )
 ar_r2_inferred <- paste0(
   " This is inferred for this file: ChatGPT-User was probed beside groups ",
-  "naming `ChatGPT-User`, `GPTBot` and `*`, not beside a group naming ",
-  "another crawler."
+  "naming `ChatGPT-User`, `GPTBot`, `ChatGPT`, `OpenAI`, `OAI` and `*`, ",
+  "not beside a group naming another crawler."
 )
 
 test_that("R1: a ChatGPT-User group without OAI-SearchBot is a warning", {
@@ -112,18 +106,19 @@ test_that("R1: one row per file, on the first group's first line, counted", {
                  "User-agent: OAI-SearchBot\nDisallow: /d\n")
   r <- ar_rows(body, "named_group_not_obeyed")
   expect_identical(r$message, paste0(
-    ar_r1_inferred, " This holds for 2 other groups of this file that name ",
+    ar_r1_observed, " This holds for 2 other groups of this file that name ",
     "`ChatGPT-User` and not `OAI-SearchBot`."
   ))
 })
 
-test_that("R1: beside an OAI-SearchBot group the last sentence is inferred", {
-  # C2 (note N8): no probe covered this shape.
+test_that("R1: beside an OAI-SearchBot group the last sentence is observed", {
+  # C2 (rl133, AGEN-ypakknxh, 2026-12-07): the ChatGPT-User group's Allow
+  # does not lift the OAI-SearchBot group's Disallow (ROBO-ljqhrlgx).
   body <- paste0("User-agent: OAI-SearchBot\nDisallow: /p\n\n",
                  "User-agent: ChatGPT-User\nAllow: /p\n")
   r <- ar_rows(body, "named_group_not_obeyed")
   expect_identical(r$line, 4L)
-  expect_identical(r$message, ar_r1_inferred)
+  expect_identical(r$message, ar_r1_observed)
 })
 
 test_that("R1: edge inputs", {
@@ -197,6 +192,16 @@ test_that("R2: beside a group naming another crawler the row is inferred", {
                       "Allow: /\n"),
                "wildcard_group_not_obeyed")
   expect_identical(r$message, ar_r2)
+  # So were ChatGPT, OpenAI and OAI (AGEN-hpjulvuu, ROBO-ljqhrlgx), as the
+  # chatgpt reader reads them; another crawler beside them still is not.
+  roots <- paste0("User-agent: *\nDisallow: /x\n\n",
+                  "User-agent: OpenAI\nUser-agent: ChatGPT\n",
+                  "User-agent: oai\nAllow: /\n")
+  r <- ar_rows(roots, "wildcard_group_not_obeyed")
+  expect_identical(r$message, ar_r2)
+  r <- ar_rows(paste0(roots, "\nUser-agent: Googlebot\nAllow: /\n"),
+               "wildcard_group_not_obeyed")
+  expect_identical(r$message, paste0(ar_r2, ar_r2_inferred))
 })
 
 test_that("R2: edge inputs", {

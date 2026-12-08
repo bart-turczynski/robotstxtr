@@ -889,9 +889,12 @@ grammar_admits <- function(entry, token) {
 # publishes for it (a bounded backend's profiles). A token must pass the
 # backend's published `product_token_grammar` (grammar_admits()), which the
 # v1 facades screen before anything is matched, and
-# robots_resolve_matcher_profile_v1() decides which selectors a bounded
-# backend accepts. Unavailable backends, tokens outside the grammar and
-# unresolvable tokens are listed apart in `pairs`.
+# robots_resolve_matcher_profile_v1() must resolve it. Since ROBO-bqfdoimn
+# that resolver returns a row for every in-grammar token on bing and yandex
+# too (their cores' generic token mode), so `resolves` is FALSE only for a
+# token outside the grammar, which aborts with
+# `robotstxtr_unresolvable_matcher_profile`. Unavailable backends, tokens
+# outside the grammar and unresolvable tokens are listed apart in `pairs`.
 evaluation_combos <- function(contract, resolve) {
   rulesets <- contract$robots_policy_rulesets
   backends <- contract$matcher_backends

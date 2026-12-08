@@ -171,3 +171,24 @@ repos:
         pass_filenames: false
         files: ^scripts/check-news\.py$
         stages: [pre-push]
+      # The test-suite ratchet (ROBO-ackuvkaa): no tracker IDs in file names
+      # or text, no help-page or design-doc reads, no unallowlisted `:::`.
+      # It blocks under tests/testthat-v2/ and tests/spec/ and only counts
+      # under the legacy tests/testthat/ (verbose, so the counts show).
+      # Stdlib Python and offline; its self-test runs when the script or
+      # its allowlist changes.
+      - id: test-ratchet
+        name: test-suite ratchet (v2 blocks, legacy warns)
+        entry: python3 scripts/check-test-ratchet.py
+        language: system
+        pass_filenames: false
+        files: ^(tests/|scripts/check-test-ratchet)
+        verbose: true
+        stages: [pre-push]
+      - id: test-ratchet-self-test
+        name: check-test-ratchet self-test
+        entry: python3 scripts/check-test-ratchet.py --self-test
+        language: system
+        pass_filenames: false
+        files: ^scripts/check-test-ratchet(\.py|-allow\.txt)$
+        stages: [pre-push]

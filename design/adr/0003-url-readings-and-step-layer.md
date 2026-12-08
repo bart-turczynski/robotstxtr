@@ -2,7 +2,7 @@
 status: accepted
 date: 2026-12-02
 accepted: 2026-12-03
-amended: 2026-12-03 (section 9, the owner's decisions; section 5 built, ROBO-kcyfplaz); 2026-12-03 (section 9, escape families in disagreement_clients, ROBO-omdhzehf); 2026-12-04 (section 9, an empty authority refused, ROBO-ujuviczh)
+amended: 2026-12-03 (section 9, the owner's decisions; section 5 built, ROBO-kcyfplaz); 2026-12-03 (section 9, escape families in disagreement_clients, ROBO-omdhzehf); 2026-12-04 (section 9, an empty authority refused, ROBO-ujuviczh); 2026-12-07 (section 9, ChatGPT-User escape case observed in the request, ROBO-tfvxuyke)
 tracking: ROBO-wutugtnc
 extends: ADR 0002
 ---
@@ -455,3 +455,16 @@ ROBO-bbnrfsky did not record it.
   valid. So the ROBO-bbnrfsky note above, that the Sitemap check strips a
   tab in the host or right after `//`, no longer holds either: it is
   `invalid_sitemap_url`. Only `redirect_url_parts()` still strips it.
+
+Amendment (2026-12-07, ROBO-tfvxuyke): section 4's `chatgpt` row says the
+request was not seen. It now is: on 2026-12-07 ChatGPT-User's lower-case
+`%7b` and `%2b` arrived at the edge as `%7B` and `%2B` (AGEN-bazlvbok, one
+host, one day; agent-view-research
+access-and-blocklists/robots-parser-ports.md, "Hex case of `%7B` and
+`%2B`"). On OpenAI's side that happens after the model's call, and whether
+it comes before or after the robots.txt check is unknown, so
+`uppercase_escapes` before matching stays INFERRED from the one verdict of
+2026-11-26. The case of `%7B` did not matter in the rule or the URL
+(observed; inconclusive for OpenAI's API on the strict reading, which
+drops refusals of unconfirmed wording), and `%2B` is inconclusive. No step
+and no default changes.

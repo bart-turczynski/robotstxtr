@@ -313,7 +313,7 @@ test_that("M1 matcher revisions and schema stay pinned", {
   expect_identical(
     registry$yandex$revision, robotstxtr:::yandex_matcher_revision_v1()
   )
-  expect_identical(engine_schema_revision_v1(), "2026-12-06.1")
+  expect_identical(engine_schema_revision_v1(), "2026-12-07.1")
 })
 
 test_that("M2 PROVENANCE and NOTICE pin the Google commits", {
@@ -366,7 +366,7 @@ test_that("DATA-ONLY Yandex active, schema bumped, Google live", {
     engine_matcher_availability_v1()[["yandex"]],
     "available"
   )
-  expect_identical(engine_schema_revision_v1(), "2026-12-06.1")
+  expect_identical(engine_schema_revision_v1(), "2026-12-07.1")
 
   registry <- engine_matcher_registry_v1()
   expect_identical(registry$google$availability, "available")
@@ -478,22 +478,25 @@ test_that("BSEP2 limit outcome: Bing rejects an over-limit request target", {
   expect_false(identical(b$matcher_status[[1L]], y$matcher_status[[1L]]))
 })
 
-test_that("BSEP3 unsupported profile: Bing rejects a token Google owns", {
+test_that("BSEP3 a token Google owns: Bing's generic mode, not Google's", {
   bxe_skip_if_no_bing_native()
-  body <- "User-agent: *\nDisallow: /a"
+  # Since ROBO-bqfdoimn Bing decides an unrecorded token by its core's
+  # generic mode, which names a group by its whole value. Google cuts the
+  # value at `/` and reads `googlebot/2.1` as googlebot's group.
+  body <- "User-agent: googlebot/2.1\nDisallow: /a\n\nUser-agent: *\nAllow: /"
   b <- bxe_bing(body, "/a", token = "googlebot")
   g <- bxe_google(body, "/a", token = "googlebot")
 
-  # Bing's bounded profile: a non-bingbot/adidxbot token yields no decision.
-  expect_identical(b$matcher_status[[1L]], "unsupported_profile")
-  expect_true(is.na(b$url_decision[[1L]]))
-  expect_identical(b$error_class[[1L]], "robots_unsupported_profile")
+  expect_identical(b$matcher_status[[1L]], "evaluated")
+  expect_identical(b$url_decision[[1L]], "allow")
+  expect_identical(b$group_token[[1L]], "*")
+  expect_identical(b$group_selection_provenance[[1L]], "project_behavior")
 
-  # Google group-selects on any token and evaluates: a Bing->Google swap would
-  # turn this no-decision into a disallow.
+  # A Bing->Google swap would turn this allow into a disallow.
   expect_identical(g$matcher_status[[1L]], "evaluated")
   expect_identical(g$url_decision[[1L]], "disallow")
-  expect_false(identical(b$matcher_status[[1L]], g$matcher_status[[1L]]))
+  expect_identical(g$group_token[[1L]], "googlebot")
+  expect_false(identical(b$url_decision[[1L]], g$url_decision[[1L]]))
 })
 
 test_that("BSEP4 winner selection: Bing owns its rule metadata (control)", {

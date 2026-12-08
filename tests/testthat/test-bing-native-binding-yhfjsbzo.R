@@ -124,15 +124,43 @@ test_that("the adidxbot profile is supported and evaluates its own rules", {
 # ---------------------------------------------------------------------------
 
 test_that("an unsupported product token yields unsupported_profile", {
-  r <- eval_one("User-agent: bingbot\nDisallow: /", "Googlebot", "/x")
+  # Since ROBO-bqfdoimn the binding calls Policy::EvaluateToken, which
+  # refuses only a token outside RFC 9309's identifier grammar.
+  r <- eval_one("User-agent: bingbot\nDisallow: /", "Googlebot/2.1", "/x")
   expect_identical(r$native_parse_status, "parsed")
   expect_identical(r$native_evaluation_status, "unsupported_profile")
+  expect_identical(r$selection_profile, NA_character_)
+  expect_identical(r$selection_tier, NA_character_)
+  expect_identical(r$group_token, NA_character_)
   expect_identical(r$url_decision, NA)
   expect_identical(r$decision_source, NA_character_)
   expect_identical(r$matched_line, NA_integer_)
   expect_identical(r$matched_rule_type, "unknown")
   expect_identical(r$matched_rule_value, NA_character_)
   expect_null(r$matched_rule_value_raw)
+})
+
+test_that("EvaluateToken reports the profile and tier of every evaluated row", {
+  body <- paste0(
+    "User-agent: bingbot/2.0\nDisallow: /b\n\n",
+    "User-agent: Googlebot\nDisallow: /g\n\nUser-agent: *\nDisallow: /s\n"
+  )
+  cases <- list(
+    # token, target, profile, tier, group_token, decision
+    list("bingbot", "/b", "bingbot_profile", "named", "bingbot", FALSE),
+    list("adidxbot", "/s", "adidxbot_profile", "none", NA_character_, TRUE),
+    list("Googlebot", "/g", "generic_token", "named", "Googlebot", FALSE),
+    list("RandomBot", "/s", "generic_token", "wildcard", "*", FALSE),
+    list("bingbotx", "/b", "generic_token", "wildcard", "*", TRUE)
+  )
+  for (case in cases) {
+    r <- eval_one(body, case[[1L]], case[[2L]])
+    expect_identical(r$native_evaluation_status, "evaluated", info = case[[1L]])
+    expect_identical(r$selection_profile, case[[3L]], info = case[[1L]])
+    expect_identical(r$selection_tier, case[[4L]], info = case[[1L]])
+    expect_identical(r$group_token, case[[5L]], info = case[[1L]])
+    expect_identical(r$url_decision, case[[6L]], info = case[[1L]])
+  }
 })
 
 test_that("a non-slash request target yields invalid_request_target", {

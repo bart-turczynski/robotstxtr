@@ -48,10 +48,10 @@ test_that("the same body with a key outside the register allows on Google", {
   }
 })
 
-# Bing and Yandex answer only for their own crawler tokens; FooBot is not a
-# profile on either, so each refuses it with an error reason rather than a
-# decision. With their own token the typo line starts no group, so its rule
-# applies to no crawler there.
+# Bing and Yandex decide FooBot, which neither records, by their cores'
+# generic token mode since ROBO-bqfdoimn. On both, with FooBot or their own
+# token, the typo line starts no group, so its rule applies to no crawler
+# there.
 test_that("each User-agent typo selects FooBot's group on Google only", {
   for (key in c("Useragent", "User agent")) {
     body <- cbt_lines(paste0(key, ": FooBot"), "Disallow: /t")
@@ -60,9 +60,9 @@ test_that("each User-agent typo selects FooBot's group on Google only", {
     expect_identical(cbt_decision(body, "google", "Otherbot"),
                      "allow default_allow NA", info = key)
     expect_identical(cbt_decision(body, "bing", "FooBot"),
-                     "NA unsupported_profile NA", info = key)
+                     "allow default_allow NA", info = key)
     expect_identical(cbt_decision(body, "yandex", "FooBot"),
-                     "NA unsupported_product_token NA", info = key)
+                     "allow default_allow NA", info = key)
     expect_identical(cbt_decision(body, "bing", "bingbot"),
                      "allow default_allow NA", info = key)
     expect_identical(cbt_decision(body, "yandex", "Yandex"),

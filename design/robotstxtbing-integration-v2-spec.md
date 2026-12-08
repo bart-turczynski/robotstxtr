@@ -75,6 +75,13 @@ The integration MUST NOT:
   status; or
 - add a submodule, `FetchContent`, runtime loader, or sibling-path dependency.
 
+> **Amendment (2026-11-28, ROBO-bqfdoimn; in force since U4, 2026-12-07).** "Widen the supported Bing profiles beyond
+> `bingbot`/`adidxbot`" no longer binds: the recorded profiles are still those
+> two, and every other token in RFC 9309's identifier grammar gets the core's
+> generic token mode (robotstxtbing 0.2.0, BING-qbleilcu), labeled
+> `project_behavior`, not Bing behavior. See
+> [design/reader-token-model.md](reader-token-model.md) sections 2.3, 3.3 and 9.
+
 ## 2. Proposed immutable baseline (PIN — APPROVED)
 
 The owner-approved immutable standalone payload is:
@@ -192,12 +199,25 @@ return the native `EvaluationStatus::unsupported_profile`, which the adapter map
 to matcher status `unsupported_profile` **without a decision**. It MUST NOT
 become a genuine allow or acquire wildcard/general-Bing behavior.
 
+> **Amendment (2026-11-28, ROBO-bqfdoimn; in force since U4, 2026-12-07).** Superseded: a token outside RFC 9309's identifier
+> grammar is refused as input before any core (U2), and an in-grammar
+> unrecorded token reaches `Policy::EvaluateToken` and is decided by the core's
+> generic mode, `exact_else_wildcard`, labeled `project_behavior` (U4). It is
+> the core's reading, not Bing's. See
+> [design/reader-token-model.md](reader-token-model.md) sections 2.3 and 3.3.
+
 `robotstxtr` MUST keep publishing capability metadata (`matcher_capability`)
 that distinguishes bounded Bing semantics on the two supported profiles from
 Google semantics applied to an arbitrary Google-valid token. Evaluating a
 Bing-named token through the Google backend remains possible only as an explicit
 request for Google parsing/matching semantics and MUST NOT be described as
 predicting Bing crawler behavior.
+
+> **Amendment (2026-11-28, ROBO-bqfdoimn; in force since U4, 2026-12-07).** The metadata still distinguishes Bing from Google
+> semantics, but Bing's `token_policy` is `recorded_profiles`, not
+> `bounded_profiles`: the two recorded profiles plus the generic mode for
+> every other in-grammar token. See
+> [design/reader-token-model.md](reader-token-model.md) section 3.6.
 
 ## 6. Standalone API used by the adapter (API)
 
@@ -223,6 +243,13 @@ and `contract_info()`. It MUST read matcher identity from `contract_info()`
 during deterministic tests, or expose equivalent compiled constants; runtime
 matcher-revision metadata MUST be derived from the approved engine identity, not
 from a Git worktree or filesystem.
+
+> **Amendment (2026-11-28, ROBO-bqfdoimn; in force since U4, 2026-12-07).** The adapter binds `Policy::EvaluateToken` in place of
+> `Policy::Evaluate`. It is declared in the public header
+> `robotstxtbing/policy.h`, so "public headers only" holds, and for a recorded
+> token it gives exactly `Evaluate`'s status and decision; it adds the
+> selection the adapter reports as `group_token`. See
+> [design/reader-token-model.md](reader-token-model.md) sections 8 and 9.
 
 No persistent external-pointer API is required for v2. For one distinct source
 body, one native batch call SHOULD construct one owning `Policy` and evaluate all
@@ -647,6 +674,14 @@ and the remaining twelve signed off by the owner on 2026-07-24 ("approve").
 | `BI-V2-PORTABILITY` | Claim only toolchain lanes actually run by the combined R package gate (incl. the Windows `Makevars.win` lane). | Honest portability scope; matches Yandex. | APPROVED |
 | `BI-V2-RELEASE` | Integration completion does not itself authorize tagging, publication, or downstream adoption. | Each requires separate owner authorization. | APPROVED |
 | `BI-V2-GO` | Adopt `robotstxtbing` 0.1.0 as an explicit Bing matcher backend. | Owner-fixed GO decision. | **APPROVED** |
+
+Note on `BI-V2-TOKENS` and `BI-V2-API` (2026-11-28, ROBO-bqfdoimn; in force since U4,
+2026-12-07): every other non-empty token no longer returns `unsupported_profile`. An in-grammar
+one is decided by the core's generic mode, `project_behavior`, and one outside RFC 9309's
+identifier grammar is refused as input before the core. The adapter calls `Policy::EvaluateToken`,
+a public-header entry point. The sibling's "other tokens unsupported" (robotstxt-cpp-bing
+docs/CLAIMS.md) was amended upstream by BING-qbleilcu. See
+[design/reader-token-model.md](reader-token-model.md) section 9.
 
 Note on `BI-V2-TARGET` (2026-11-21, ROBO-bnvdmdjr): it still holds at the extractor boundary.
 `bing_extract_request_target()` stays byte-transparent and keeps dot segments. Since schema

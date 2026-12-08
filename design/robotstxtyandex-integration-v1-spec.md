@@ -68,6 +68,14 @@ The integration MUST NOT:
 - expose standalone private headers or private ABI as an R package API; or
 - add a submodule, `FetchContent`, runtime loader, or sibling-path dependency.
 
+> **Amendment (2026-11-28, ROBO-bqfdoimn; in force since U4, 2026-12-07).** "Widen the supported Yandex crawler profiles beyond the
+> standalone contract" no longer binds: the recorded profiles are those of the
+> vendored core (`YandexBot`, its alias `Yandex`, `YandexAdditionalBot`), and
+> every other token in RFC 9309's identifier grammar gets the core's generic
+> token mode (robotstxtyandex 0.3.0, YDX-vmsxfcsc), labeled
+> `project_behavior`, not Yandex behavior. See [design/reader-token-model.md](reader-token-model.md) sections 2.3,
+> 3.3 and 9.
+
 ## 2. Approved immutable baseline
 
 The approved immutable standalone payload is:
@@ -161,6 +169,13 @@ reach `EvaluateChecked()` and return `unsupported_crawler` without a decision.
 It MUST NOT become a genuine `default_allow` or acquire wildcard/general-Yandex
 behavior.
 
+> **Amendment (2026-11-28, ROBO-bqfdoimn; in force since U4, 2026-12-07).** Superseded: a token outside RFC 9309's identifier
+> grammar is refused as input before any core (U2), and an in-grammar
+> unrecorded token reaches `Policy::EvaluateToken()` and is decided by the
+> core's generic mode, `exact_else_wildcard`, labeled `project_behavior` (U4).
+> It is the core's reading, not Yandex's. See [design/reader-token-model.md](reader-token-model.md) sections 2.3
+> and 3.3.
+
 `robotstxtr` MUST publish capability metadata that distinguishes:
 
 - Google semantics applied to an arbitrary Google-valid product token; from
@@ -169,6 +184,11 @@ behavior.
 Evaluating `Yandex` through the Google backend remains possible only as an
 explicit request for Google parsing/matching semantics. It MUST NOT be
 described as predicting Yandex crawler behavior.
+
+> **Amendment (2026-11-28, ROBO-bqfdoimn; in force since U4, 2026-12-07).** The metadata still distinguishes Yandex from Google
+> semantics, but Yandex's `token_policy` is `recorded_profiles`, not
+> `bounded_profiles`: the recorded profiles plus the generic mode for every
+> other in-grammar token. See [design/reader-token-model.md](reader-token-model.md) section 3.6.
 
 The empty/missing facade check is common input validation. The supported-token
 check is backend-specific capability. Implementing the latter MUST NOT narrow
@@ -189,6 +209,14 @@ const auto checked = parsed.policy.EvaluateChecked(
 
 The integration MUST use `EvaluateChecked()`, not adapter-side duplication of
 the crawler/target preconditions and not legacy `Evaluate()`.
+
+> **Amendment (2026-11-28, ROBO-bqfdoimn; in force since U4, 2026-12-07).** The binding calls `Policy::EvaluateToken()` in place
+> of `EvaluateChecked()`. It is declared in the public header
+> `include/robotstxtyandex/policy.h` (YDX-vmsxfcsc), so "public installed
+> headers and public namespace only" holds; for a recorded token it gives
+> exactly `EvaluateChecked()`'s status and match, still checks the
+> preconditions in the core, and never calls legacy `Evaluate()`. See
+> [design/reader-token-model.md](reader-token-model.md) sections 8 and 9.
 
 The binding MAY read `compatibility_profile_identity()` during deterministic
 package tests or expose equivalent compiled constants. Runtime matcher
@@ -697,6 +725,13 @@ On 2026-07-18, the owner approved all fifteen decisions exactly as written:
 | `YI-V1-LIMITS` | Do not add parser-limit semantics beyond the selected profile. |
 | `YI-V1-PORTABILITY` | Claim only toolchain lanes actually run by the combined R package gate. |
 | `YI-V1-RELEASE` | Integration completion does not itself authorize tagging or publication. |
+
+Note on `YI-V1-API` and `YI-V1-TOKENS` (2026-11-28, ROBO-bqfdoimn; in force since U4,
+2026-12-07): the binding calls the public `Policy::EvaluateToken()`, and every other non-empty
+token is no longer `unsupported_crawler`. An in-grammar one is decided by the core's generic mode,
+`project_behavior`, and one outside RFC 9309's identifier grammar is refused as input before the
+core. The sibling's "other tokens unsupported" (robotstxtyandex docs/API.md and its 2026-07-17
+audits) was amended upstream by YDX-vmsxfcsc. See [design/reader-token-model.md](reader-token-model.md) section 9.
 
 ## 20. Deferred work
 

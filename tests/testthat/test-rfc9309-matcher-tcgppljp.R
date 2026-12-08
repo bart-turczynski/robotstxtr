@@ -1287,10 +1287,13 @@ test_that("every manifest row decides as the manifest records", {
 })
 
 # D33: the matcher against the google, bing and yandex backends over the
-# manifest, reported per backend, not required to agree. bing and yandex take
-# only their profile tokens until ROBO-bqfdoimn's generic token mode, so their
-# rows are reported unsupported, never dropped. The disagreements are pinned
-# by row so that a change in either matcher shows here by name.
+# manifest, reported per backend, not required to agree. A row a backend
+# cannot take is reported unsupported, never dropped. Since ROBO-bqfdoimn's
+# generic token mode bing and yandex decide every in-grammar token, so none
+# of their rows is unsupported any more; every one of them moved from
+# unsupported to agree or disagree, and the rfc9309 and google rows did not
+# move. The disagreements are pinned by row so that a change in any matcher
+# shows here by name.
 test_that("D33: the differential against the other backends", {
   m <- rfc_manifest()
   status <- list()
@@ -1319,8 +1322,21 @@ test_that("D33: the differential against the other backends", {
     table(factor(s, c("agree", "disagree", "unsupported", "refused")))
   })
   expect_identical(as.vector(counts$google), c(91L, 17L, 0L, 1L))
-  expect_identical(as.vector(counts$bing), c(0L, 0L, 108L, 1L))
-  expect_identical(as.vector(counts$yandex), c(0L, 0L, 108L, 1L))
+  expect_identical(as.vector(counts$bing), c(96L, 12L, 0L, 1L))
+  expect_identical(as.vector(counts$yandex), c(97L, 11L, 0L, 1L))
+  expect_identical(
+    unique(m$id[status$bing == "disagree"]),
+    c("enc-bom-start", "enc-nonascii-rule-raw-url",
+      "enc-escaped-rule-raw-url", "esc-pct7e-rule-tilde-url",
+      "esc-tilde-rule-pct7e-url", "esc-lower-hex-rule",
+      "esc-dollar-then-star", "grp-unknown-between-agents")
+  )
+  expect_identical(
+    unique(m$id[status$yandex == "disagree"]),
+    c("enc-nonascii-rule-raw-url", "esc-pct7e-rule-tilde-url",
+      "esc-lower-hex-rule", "esc-dollar-then-star",
+      "grp-blank-line-between-agents", "grp-unknown-between-agents")
+  )
   differ <- status$google == "disagree"
   expect_identical(
     unique(m$id[differ]),

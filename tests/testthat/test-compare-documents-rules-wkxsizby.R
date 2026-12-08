@@ -6,10 +6,12 @@
 # document is a `body`, `text` or `file` row.
 #
 # Symmetry rule (design/backend-alignment.md, "Symmetric edge-case checks"):
-# every rules fixture runs under google, bing and yandex. Bing and Yandex
-# rules are not testable until their inventories are bound (ROBO-clmquwuo):
-# each fixture pins them to `not_available: ROBO-clmquwuo`
-# (rl_expect_siblings_held()).
+# every rules fixture runs under google, bing and yandex. Bing reads its
+# core's own inventory since ROBO-clmquwuo: each fixture checks its rows are
+# its own and its counts agree with its change rows; Bing-specific grouping
+# is pinned in test-parse-inventory-bing-clmquwuo.R. Yandex rules are not
+# testable until its inventory is bound (ROBO-yvcpayax): each fixture pins
+# them to `not_available: ROBO-yvcpayax` (rl_expect_siblings_held()).
 
 # --- Helpers ------------------------------------------------------------------
 
@@ -41,27 +43,40 @@ rl_under <- function(table, reader = "google") {
         drop = FALSE]
 }
 
-# Bing and Yandex: a placeholder row per view in `rules` and `other_lines`,
-# never Google's rows, no change row, no rule count, and pairs `partial`
-# (the decisions level compared something) or `not_compared` (nothing did).
+# Yandex: a placeholder row per view in `rules` and `other_lines`, never
+# Google's rows, no change row, no rule count, and pairs `partial` (the
+# decisions level compared something) or `not_compared` (nothing did).
+# Bing: its own available rows only (never a placeholder, never Google's
+# reader view), and each compared pair's count equal to its change rows.
 rl_expect_siblings_held <- function(x) {
-  for (reader in c("bing", "yandex")) {
-    for (name in c("rules", "other_lines")) {
-      held <- x[[name]][x[[name]]$reader_view == reader, , drop = FALSE]
-      expect_gt(nrow(held), 0L)
-      expect_true(all(held$status == "not_available: ROBO-clmquwuo"),
-                  info = paste(reader, name))
-      expect_true(all(is.na(held$line)), info = paste(reader, name))
-    }
-    for (name in c("rule_changes", "group_changes", "other_line_changes")) {
-      expect_identical(nrow(rl_under(x[[name]], reader)), 0L,
-                       info = paste(reader, name))
-    }
-    pr <- x$pair_readers[x$pair_readers$from_reader == reader, ]
-    expect_true(all(is.na(pr$n_rule_changes)), info = reader)
-    expect_true(all(pr$status %in% c("partial", "not_compared")),
-                info = reader)
+  for (name in c("rules", "other_lines")) {
+    held <- x[[name]][x[[name]]$reader_view == "yandex", , drop = FALSE]
+    expect_gt(nrow(held), 0L)
+    expect_true(all(held$status == "not_available: ROBO-yvcpayax"),
+                info = paste("yandex", name))
+    expect_true(all(is.na(held$line)), info = paste("yandex", name))
+    own <- x[[name]][x[[name]]$reader_view == "bing", , drop = FALSE]
+    expect_true(all(own$status == "available"), info = paste("bing", name))
+    expect_false(anyNA(own$line), info = paste("bing", name))
   }
+  for (name in c("rule_changes", "group_changes", "other_line_changes")) {
+    expect_identical(nrow(rl_under(x[[name]], "yandex")), 0L,
+                     info = paste("yandex", name))
+  }
+  pr <- x$pair_readers[x$pair_readers$from_reader == "yandex", ]
+  expect_true(all(is.na(pr$n_rule_changes)), info = "yandex")
+  expect_true(all(pr$status %in% c("partial", "not_compared")),
+              info = "yandex")
+  pr <- x$pair_readers[x$pair_readers$from_reader == "bing", ]
+  rc <- rl_under(x$rule_changes, "bing")
+  counted <- !is.na(pr$n_rule_changes)
+  expect_identical(
+    pr$n_rule_changes[counted],
+    vapply(pr$pair_id[counted], function(p) sum(rc$pair_id == p),
+           integer(1L), USE.NAMES = FALSE),
+    info = "bing"
+  )
+  expect_false(any(pr$status == "partial"), info = "bing")
 }
 
 rl_google_rules <- function(x, label = NULL) {
@@ -110,9 +125,10 @@ test_that("the default call returns the rules tables and the probes", {
     "probe_id", "url", "origin", "source_document_id", "source_line",
     "source_reader_view", "component"
   ))
-  expect_identical(x$pair_readers$n_rule_changes, c(2L, NA, NA))
+  # Bing reads its own inventory (ROBO-clmquwuo): the same two changes.
+  expect_identical(x$pair_readers$n_rule_changes, c(2L, 2L, NA))
   expect_identical(x$pair_readers$status,
-                   c("compared", "partial", "partial"))
+                   c("compared", "compared", "partial"))
   rl_expect_siblings_held(x)
 })
 
@@ -246,7 +262,7 @@ test_that("claude refuses a ceiling-sized cut the inventory cannot see", {
                                   tokens = "ExampleBot"))
   expect_false("body_1" %in% only$rules$body_label)
   expect_true("body_2" %in% only$rules$body_label)
-  # Symmetry: bing and yandex read no inventory at all.
+  # Symmetry: yandex reads no inventory at all; bing declines the cut.
   rl_expect_siblings_held(rl_cmp(docs))
 })
 
@@ -269,7 +285,7 @@ test_that("identical bytes cut and complete: the cut side is not compared", {
   expect_identical(nrow(rl_under(x$rule_changes)), 0L)
   expect_identical(x$pair_readers$n_rule_changes, rep(NA_integer_, 3L))
   # The decisions level compared the pair, so it reads compared.
-  expect_identical(x$pair_readers$status, c("compared", "partial", "partial"))
+  expect_identical(x$pair_readers$status, c("compared", "compared", "partial"))
   rl_expect_siblings_held(x)
 })
 
@@ -463,10 +479,10 @@ test_that("with rules and no decisions the probes are still returned", {
   expect_null(x$cells)
   expect_gt(nrow(x$probes), 0L)
   expect_identical(x$pair_readers$n_decision_changes, rep(NA_integer_, 3L))
-  expect_identical(x$pair_readers$n_rule_changes, c(2L, NA, NA))
+  expect_identical(x$pair_readers$n_rule_changes, c(2L, 2L, NA))
   # A waiting reader's placeholder views compare nothing (ROBO-jzwxwgjd).
   expect_identical(x$pair_readers$status,
-                   c("compared", "not_compared", "not_compared"))
+                   c("compared", "compared", "not_compared"))
   rl_expect_siblings_held(x)
 })
 
@@ -504,9 +520,21 @@ test_that("google cells join the raw matched value and the group lines", {
   miss <- at("ExampleBot", "probe_1")
   expect_null(miss$matched_rule_value_raw[[1L]])
   expect_identical(miss$selected_group_lines, list(4:5))
-  sib <- x$cells[x$cells$reader != "google", ]
+  sib <- x$cells[x$cells$reader == "yandex", ]
   expect_true(all(vapply(sib$selected_group_lines, identical, logical(1L),
-                         "not_available: ROBO-bqfdoimn")))
+                         "not_available: ROBO-yvcpayax")))
+  # bing joins the groups its own selection used (ROBO-clmquwuo): the
+  # generic mode names no group for Googlebot-News, which reads `*`.
+  bing <- x$cells[x$cells$reader == "bing", ]
+  want <- list(`Googlebot-News` = 4:5, googlebot = c(1L, 2L, 7L, 8L),
+               ExampleBot = 4:5)
+  for (k in seq_len(nrow(bing))) {
+    expect_identical(bing$selected_group_lines[[k]],
+                     want[[bing$token[[k]]]], info = bing$token[[k]])
+  }
+  expect_identical(bing$matched_rule_value_raw[
+    bing$token == "googlebot" & bing$probe_id == "probe_1"
+  ], list(charToRaw("/g")))
   # A group naming the token among others is read too, merged in order.
   shared <- paste0("User-agent: googlebot\nDisallow: /a\n\n",
                    "User-agent: *\nUser-agent: googlebot\nDisallow: /b\n")
@@ -608,7 +636,7 @@ test_that("an empty body has no rules and derives no probe", {
   x <- rl_cmp(rl_docs(raw(0), ""))
   expect_identical(nrow(rl_google_rules(x)), 0L)
   expect_identical(nrow(x$probes), 0L)
-  expect_identical(x$pair_readers$n_rule_changes, c(0L, NA, NA))
+  expect_identical(x$pair_readers$n_rule_changes, c(0L, 0L, NA))
   rl_expect_siblings_held(x)
 })
 
@@ -649,7 +677,7 @@ test_that("a non-2xx document has no rules and its pair is not compared", {
   expect_identical(nrow(x$rule_changes), 0L)
   expect_identical(x$pair_readers$n_rule_changes, rep(NA_integer_, 3L))
   # Decisions compared, rules not: compared where no side waits (F2).
-  expect_identical(x$pair_readers$status, c("compared", "partial", "partial"))
+  expect_identical(x$pair_readers$status, c("compared", "compared", "partial"))
   rules_only <- rl_cmp(docs, levels = c("bytes", "rules"))
   expect_identical(rules_only$pair_readers$status,
                    rep("not_compared", 3L))
@@ -763,9 +791,10 @@ test_that("a pair is compared where one level compared, else not_compared", {
   expect_identical(x$pair_readers$n_rule_changes, 2L)
   zero <- rl_cmp(docs, max_probes = 0)
   expect_identical(nrow(zero$probes), 0L)
-  # No probe and placeholder views: bing and yandex compared nothing.
+  # No probe: bing's rules level compared (ROBO-clmquwuo); yandex's
+  # placeholder views compared nothing.
   expect_identical(zero$pair_readers$status,
-                   c("compared", "not_compared", "not_compared"))
+                   c("compared", "compared", "not_compared"))
   rl_expect_siblings_held(zero)
 })
 

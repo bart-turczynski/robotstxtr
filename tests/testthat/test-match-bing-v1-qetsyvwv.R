@@ -97,11 +97,14 @@ test_that("the adidxbot profile evaluates its own rules", {
 # ---------------------------------------------------------------------------
 
 test_that("unsupported_profile maps with its stable reason/error", {
+  # Since ROBO-bqfdoimn the core refuses only a token outside RFC 9309's
+  # identifier grammar (Policy::EvaluateToken).
   out <- match_bing_v1(
     bodies = list(raw_body("User-agent: bingbot\nDisallow: /")),
     urls = "https://example.test/x",
-    product_tokens = "Googlebot"
+    product_tokens = "Googlebot/2.1"
   )
+  expect_identical(out$group_token, NA_character_)
   expect_identical(out$native_evaluation_status, "unsupported_profile")
   expect_identical(out$matcher_status, "unsupported_profile")
   expect_identical(out$url_decision, NA_character_)
@@ -114,6 +117,29 @@ test_that("unsupported_profile maps with its stable reason/error", {
   expect_identical(out$matched_rule_value, NA_character_)
   expect_null(out$matched_rule_value_raw[[1]])
   expect_false(out$matcher_body_truncated)
+})
+
+test_that("an unrecorded in-grammar token is decided by the generic mode", {
+  # ROBO-bqfdoimn: Policy::EvaluateToken's generic mode, the groups naming
+  # the token whole, else `*`; `group_token` says which.
+  body <- raw_body(paste0(
+    "User-agent: Googlebot\nDisallow: /g\n\nUser-agent: *\nDisallow: /s\n"
+  ))
+  out <- match_bing_v1(
+    bodies = list(body, body, raw_body("User-agent: bingbot\nDisallow: /")),
+    urls = c("https://example.test/g", "https://example.test/s",
+             "https://example.test/x"),
+    product_tokens = c("Googlebot", "RandomBot", "RandomBot")
+  )
+  expect_identical(out$native_evaluation_status, rep("evaluated", 3L))
+  expect_identical(out$matcher_status, rep("evaluated", 3L))
+  expect_identical(out$url_decision, c("disallow", "disallow", "allow"))
+  expect_identical(out$reason, c("rule_disallow", "rule_disallow",
+                                 "default_allow"))
+  expect_identical(out$group_token, c("Googlebot", "*", NA_character_))
+  expect_true(all(is.na(out$error_class)))
+  # The two parses are one per distinct body.
+  expect_identical(attr(out, "n_parse_calls"), 2L)
 })
 
 test_that("invalid_request_target maps with its stable reason/error", {
@@ -190,7 +216,7 @@ test_that("unsupported_profile precedes invalid_request_target", {
   out <- match_bing_v1(
     bodies = list(raw_body("User-agent: bingbot\nDisallow: /")),
     urls = "not-a-url",
-    product_tokens = "Googlebot"
+    product_tokens = "Googlebot/2.1"
   )
   expect_identical(out$matcher_status, "unsupported_profile")
   expect_identical(out$reason, "unsupported_profile")
@@ -373,6 +399,9 @@ test_that("work_limit_exceeded maps to its own status and reason", {
       matcher_input_bytes = 12L,
       matcher_body_truncated = FALSE,
       matcher_request_target_raw = list(raw(0)),
+      selection_profile = NA_character_,
+      selection_tier = NA_character_,
+      group_token = NA_character_,
       n_parse_calls = 1L
     )
   }

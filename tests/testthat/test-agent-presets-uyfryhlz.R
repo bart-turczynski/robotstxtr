@@ -477,8 +477,8 @@ test_that("the contract publishes the presets at the moved revision", {
   v2 <- robots_engine_contract_v2()
   # The presets are the chatgpt and claude readers since 2026-11-28.3
   # (ROBO-bqfdoimn).
-  expect_identical(v1$schema_revision, "2026-12-06.1")
-  expect_identical(v2$schema_revision, "2026-12-06.1")
+  expect_identical(v1$schema_revision, "2026-12-07.1")
+  expect_identical(v2$schema_revision, "2026-12-07.1")
   expect_identical(v1$readers, v2$readers)
   expect_identical(setdiff(names(v2), names(v1)), "matcher_status_set")
   readers <- v1$readers$readers
@@ -538,11 +538,11 @@ test_that("every preset behavior carries a tier and a source", {
   expect_true(all(grepl("^agent-view(-research)?:", behaviors$source[!none])))
   expect_true(all(behaviors$evidence_tier[none] == "unmeasured"))
   # An observed or inferred row carries the dates its record gives: a date
-  # or range, plus a later separate run where the record has one.
+  # or range, plus the later separate runs where the record has them.
   dated <- behaviors$evidence_tier != "unmeasured"
   day <- "2026-1[0-2]-[0-9]{2}"
   expect_true(all(grepl(
-    paste0("^", day, "( to ", day, ")?( and ", day, ")?$"),
+    paste0("^", day, "( to ", day, ")?(, ", day, ")*( and ", day, ")?$"),
     behaviors$measured[dated]
   )))
   expect_true(all(is.na(behaviors$measured[none])))
@@ -562,13 +562,25 @@ test_that("every preset behavior carries a tier and a source", {
   expect_identical(pick("claude", "shared_copy")$evidence_tier,
                    "inferred")
   expect_identical(pick("chatgpt", "group_binding")$measured,
-                   "2026-11-13 to 2026-11-16 and 2026-12-02")
+                   "2026-11-13 to 2026-11-16, 2026-12-02 and 2026-12-07")
+  # AGEN-ypakknxh's refused cells carry the strict-reading caveat
+  # (ROBO-ljqhrlgx).
+  expect_match(pick("chatgpt", "group_binding")$note,
+               "(AGEN-ypakknxh; on the strict reading", fixed = TRUE)
   expect_identical(pick("claude", "body_limit")$measured, "2026-11-12")
   # Claude's group selection is dated by its claude-blocklist.md probes
-  # (2026-11-12 to 13) and says which half is inferred (ROBO-wnctbqcu).
+  # (2026-11-12 to 13), K4 and K5 (2026-12-02) and the 2026-12-07 group
+  # probes, and says which cases are inferred (ROBO-wnctbqcu, ROBO-gcurzngy).
   selection <- pick("claude", "group_selection")
-  expect_identical(selection$measured, "2026-11-12 to 2026-11-13")
-  expect_match(selection$note, "are inferred (AGEN-olwbyctv)", fixed = TRUE)
+  expect_identical(selection$measured,
+                   "2026-11-12 to 2026-11-13, 2026-12-02 and 2026-12-07")
+  expect_match(selection$note, paste(
+    "a measured sibling token or OAI-SearchBot not binding it in a file",
+    "with no `*` group are observed (AGEN-olwbyctv, AGEN-hpjulvuu,",
+    "ROBO-kmhnnvuf)"
+  ), fixed = TRUE)
+  expect_match(selection$note, "beside `*` not binding it is inferred",
+               fixed = TRUE)
   for (preset in agent_preset_ids_v1()) {
     other <- pick(preset, "other_access_paths")
     expect_match(other$note, "no complete probe matrix", fixed = TRUE)
@@ -587,6 +599,13 @@ test_that("every preset behavior carries a tier and a source", {
     }
   }
   expect_identical(tier("chatgpt", "uppercase_escapes"), "inferred")
+  # The request was seen upper case on 2026-12-07; the case before matching
+  # still rests on one verdict, so the tier stays (ROBO-tfvxuyke).
+  escapes <- pick("chatgpt", "uppercase_escapes")
+  expect_identical(escapes$measured, "2026-11-26 and 2026-12-07")
+  expect_match(escapes$note, "uppercase in the request observed 2026-12-07",
+               fixed = TRUE)
+  expect_false(grepl("not seen", escapes$note, fixed = TRUE))
   expect_identical(tier("claude", "uppercase_escapes"), "observed")
   expect_identical(tier("claude", "strip_trailing_slash"), "observed")
   expect_identical(tier("claude", "encode_query_slash"), "observed")

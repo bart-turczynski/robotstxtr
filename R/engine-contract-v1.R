@@ -10,6 +10,37 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-12-07.1: the bing and yandex adapters bind the cores' generic token
+# mode (`Policy::EvaluateToken`, robotstxtbing 0.2.0 and robotstxtyandex
+# 0.3.0; ROBO-bqfdoimn, design/reader-token-model.md section 8, U4). A token
+# in RFC 9309's identifier grammar that neither core records (RandomBot,
+# msnbot, YandexImages, Googlebot) is `evaluated` with `exact_else_wildcard`
+# / `project_behavior`, where it was the core's refusal
+# (`unsupported_profile`, or yandex `not_evaluated` /
+# `unsupported_product_token`); note N6, which said so, is dropped, and its
+# rows carry N3 or N4 alone. `group_token` is filled on every evaluated bing
+# and yandex row: the caller's token where groups naming it decided, `*`
+# where the `*` groups did, NA where none applied. The bing and yandex
+# `matcher_capability` entries and the resolver's `token_policy` read
+# `recorded_profiles` in place of `bounded_profiles`, and the resolver
+# returns a row for every in-grammar token on those backends, with two new
+# columns, `group_selection_provenance` and `note`. No policy or matcher
+# revision moved, and no recorded token's decision. Both facades share the
+# results schema, so both moved.
+#
+# The same unreleased revision also narrows `inferred` on the `claude`
+# reader (ROBO-gcurzngy, the 2026-12-07 probes AGEN-olwbyctv and
+# AGEN-hpjulvuu): a Claude-User row its own group decided is `observed`
+# beside a `*` group too, and so is a row `*` decided in a file with no `*`
+# group whose other groups name only Claude-SearchBot, ClaudeBot,
+# anthropic-ai, claude-web, Claude, Anthropic, Claude- or OAI-SearchBot.
+# N7 is reworded to match. On the `chatgpt` reader (ROBO-ljqhrlgx,
+# AGEN-ypakknxh and AGEN-hpjulvuu, 2026-12-07) a ChatGPT-User row an
+# OAI-SearchBot group decided is `observed` beside a separate group naming
+# ChatGPT-User too, and so is a row with no group in a file whose other
+# groups name only ChatGPT-User, GPTBot, ChatGPT, OpenAI or OAI; N8 is
+# reworded to match. No decision moved, and no new revision id.
+#
 # 2026-12-06.1: the bounded backends' `group_selection` set gains
 # `exact_or_suffix_else_wildcard` (bingbot: Bing's B2 boundary,
 # robotstxtbing 0.2.0, ROBO-mtjcdmjm) and `prefix_else_wildcard`
@@ -148,7 +179,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-06.1"
+  "2026-12-07.1"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -163,7 +194,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-06.1"
+  "2026-12-07.1"
 }
 
 engine_rulesets_v1 <- function() {
@@ -235,13 +266,15 @@ engine_matcher_availability_v1 <- function() {
   matcher_registry_field_v1(validated_matcher_registry_v1(), "availability")
 }
 
-# The accepted matcher-profile selectors for one `bounded_profiles` backend.
+# The recorded matcher-profile selectors for one `recorded_profiles` backend.
 #
-# A `bounded_profiles` backend accepts a closed, tiny set of tokens and rejects
-# everything else. Publishing only the membership of that set would be
-# misleading, because the accepted tokens within one backend do NOT behave
-# alike: each row's `group_selection` says whether the profile falls back to a
-# wildcard group when no group names it.
+# A `recorded_profiles` backend publishes a closed, tiny set of recorded
+# tokens, whose group selection the vendor was observed to use; every other
+# in-grammar token gets the core's generic mode, `exact_else_wildcard`, as
+# project behavior (ROBO-bqfdoimn). Publishing only the membership of that
+# set would be misleading, because the recorded tokens within one backend do
+# NOT behave alike: each row's `group_selection` says whether the profile
+# falls back to a wildcard group when no group names it.
 #
 #   exact_else_wildcard  Merge every group naming this token exactly; only if
 #                        no such group exists, merge the `User-agent: *`
@@ -592,8 +625,11 @@ reader_selection_sources_v1 <- function() {
 
 # The group notes (design/reader-token-model.md section 4.3), each a fixed
 # string with no final period and no `;`, joined by "; " in the order of
-# their ids. Only N5 and N6 take a value. N7 and N8 are set after the match,
-# on the measured token's `inferred` rows (reader_deciding_case_v1()).
+# their ids. Only N5 takes a value. N7 and N8 are set after the match, on the
+# measured token's `inferred` rows (reader_deciding_case_v1()). N6, the
+# refusal note for an unrecorded bing or yandex token, was retired when the
+# adapters bound the cores' generic token mode (ROBO-bqfdoimn, U4); its id
+# is not reused.
 reader_group_note_v1 <- function(id, value = NULL) {
   switch(
     id,
@@ -626,26 +662,24 @@ reader_group_note_v1 <- function(id, value = NULL) {
       ),
       value, agent_preset_measured_token_v1(value)
     ),
-    N6 = sprintf(
-      paste(
-        "The %s core's generic token mode is vendored but not yet bound",
-        "(ROBO-bqfdoimn), and until then it refuses this token"
-      ),
-      value
-    ),
     N7 = paste(
-      "Claude-User was observed obeying its own group (2026-10-31 and",
-      "2026-11-08) and `*` in a file naming no other crawler (2026-11-16),",
-      "not that a group naming only another crawler leaves it to `*` or that",
-      "its own group overrides `*`: Google's rules, inferred until",
-      "AGEN-olwbyctv measures them"
+      "Claude-User was observed obeying its own group, also over a `*`",
+      "group (2026-10-31, 2026-11-08, 2026-12-02 and 2026-12-07), and `*`",
+      "in a file naming no other crawler (2026-11-16), and not obeying a",
+      "group naming only Claude-SearchBot, ClaudeBot, anthropic-ai,",
+      "claude-web, Claude, Anthropic, Claude- or OAI-SearchBot in a file with",
+      "no `*` group (2026-12-02 and 2026-12-07), and was not observed with a",
+      "group naming another crawler, nor with one of those beside a `*`",
+      "group: that such a group does not bind it is Google's rule, inferred"
     ),
     N8 = paste(
       "ChatGPT-User was observed with groups naming OAI-SearchBot,",
-      "ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16), not",
-      "with a group naming another crawler, nor with a ChatGPT-User group",
-      "that names no OAI-SearchBot beside an OAI-SearchBot group: that such",
-      "a group does not bind it is inferred"
+      "ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16, and",
+      "AGEN-ypakknxh, 2026-12-07) and ChatGPT, OpenAI and OAI (AGEN-hpjulvuu,",
+      "2026-12-07, counting API refusals of unconfirmed wording, without",
+      "which one chat ask about 80 min after the read supports it), not with",
+      "a group naming another crawler: that such a group does not bind it is",
+      "inferred"
     )
   )
 }
@@ -689,11 +723,12 @@ engine_reader_group_selection_v1 <- function() {
           "2026-07-17")),
     row("chatgpt", "recorded", "ChatGPT-User", "OAI-SearchBot", na,
         "exact_only", "observed", src[["S7"]],
-        "2026-11-13 to 2026-11-16 and 2026-12-02"),
+        "2026-11-13 to 2026-11-16, 2026-12-02 and 2026-12-07"),
     row("claude", "recorded", c("Claude-User", "ClaudeBot"),
         c("Claude-User", "ClaudeBot"), na, "exact_else_wildcard",
         c("observed", "assumed"), src[c("S8", "S9")],
-        c("2026-11-12 to 2026-11-13", "2026-11-22")),
+        c("2026-11-12 to 2026-11-13, 2026-12-02 and 2026-12-07",
+          "2026-11-22")),
     row(c("google", "bing", "yandex", "chatgpt", "claude", "rfc9309"),
         "unrecorded", na, na, na, rep("exact_else_wildcard", 6L),
         c("documented", "project_behavior", "project_behavior",
@@ -729,7 +764,7 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
   tier <- rep(NA_character_, n)
   source <- rep(NA_character_, n)
   # Which notes apply to each row, one column per id in their join order.
-  ids <- sprintf("N%d", 1:6)
+  ids <- sprintf("N%d", 1:5)
   flag <- matrix(FALSE, n, length(ids), dimnames = list(NULL, ids))
   src <- reader_selection_sources_v1()
   lower <- rep(NA_character_, n)
@@ -801,7 +836,6 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
       flag[, "N3"] <- flag[, "N3"] | (identical(b, "yandex") & family)
       flag[, "N4"] <- flag[, "N4"] |
         (identical(b, "bing") & generic & is_token("msnbot"))
-      flag[, "N6"] <- flag[, "N6"] | generic
     }
     rfc <- valid & backend == "rfc9309"
     mode[rfc] <- "exact_else_wildcard"
@@ -815,11 +849,6 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
     if (!any(rows)) next
     text <- if (id == "N5") {
       reader_group_note_v1(id, reader)
-    } else if (id == "N6") {
-      unname(c(
-        bing = reader_group_note_v1(id, "bing"),
-        yandex = reader_group_note_v1(id, "yandex")
-      )[backend[rows]])
     } else {
       reader_group_note_v1(id)
     }
@@ -873,6 +902,26 @@ google_body_agents_v1 <- function(body, own = character()) {
   )
 }
 
+# The tokens whose group, alone in a file with no `*` group, was measured
+# not to bind Claude-User, as google_body_agents_v1() reads them (the
+# leading run, lower-cased): the four Anthropic siblings (AGEN-olwbyctv,
+# 2026-12-07), `Claude`, `Anthropic` and `Claude-` (AGEN-hpjulvuu,
+# 2026-12-07) and OAI-SearchBot (ROBO-kmhnnvuf K4, 2026-12-02).
+claude_unbinding_tokens_v1 <- function() {
+  c("claude-searchbot", "claudebot", "anthropic-ai", "claude-web",
+    "claude", "anthropic", "claude-", "oai-searchbot")
+}
+
+# The tokens whose group was measured not to bind ChatGPT-User, read the
+# same way: its own and GPTBot (AGEN-anxylhbt, 2026-11-13 to 16), and
+# `ChatGPT`, `OpenAI` and `OAI` (AGEN-hpjulvuu, 2026-12-07, on its counted
+# reading: with the API refusals of unconfirmed wording left out, that run
+# is inconclusive, and one chat ask about 80 min after the read supports
+# it).
+chatgpt_unbinding_tokens_v1 <- function() {
+  c("chatgpt-user", "gptbot", "chatgpt", "openai", "oai")
+}
+
 # The deciding case's tier on the measured token's rows (ROBO-wnctbqcu,
 # design/reader-token-model.md section 4.1): under `chatgpt` or `claude`, a
 # row of the reader's measured token that the matcher decided is `observed`
@@ -881,19 +930,25 @@ google_body_agents_v1 <- function(body, own = character()) {
 # its pair's tier. `rows` are the matcher rows, `bodies` and `body_ids` the
 # body each read and its evidence index, so each body is parsed once.
 #
-#   claude, Claude-User: its own group disallowing, or allowing in a file
-#   with no `*` group, and `*` in a file naming no other token are observed
-#   (2026-10-31, 2026-11-08, 2026-11-16). Its own group allowing beside a
-#   `*` group (its own group overrides `*`; a `*` stacked in its own group
-#   opens no `*` group) and `*` beside a group naming another token (that
-#   group does not bind it) are inferred.
+#   claude, Claude-User: its own group, also over a `*` group (not merged
+#   with it), and `*` in a file naming no other token are observed
+#   (2026-10-31, 2026-11-08, 2026-11-16, ROBO-kmhnnvuf K5 on 2026-12-02,
+#   2026-12-07). In a file with no `*` group, no group applying beside
+#   groups naming only the tokens of claude_unbinding_tokens_v1() is
+#   observed too (AGEN-olwbyctv, AGEN-hpjulvuu, ROBO-kmhnnvuf K4); `group_token`
+#   is `*` there. `*` deciding beside a group naming a token outside that
+#   set is inferred, as no probe named one, and so is a real `*` group
+#   deciding beside a group naming any other token, that set's included,
+#   as no file paired a `*` group with one of them.
 #
-#   chatgpt, ChatGPT-User: an OAI-SearchBot group, and no such group in a
-#   file naming only ChatGPT-User, GPTBot or `*`, are observed
-#   (AGEN-anxylhbt), except an OAI-SearchBot group beside a group that names
-#   ChatGPT-User and no OAI-SearchBot: that separate group is a case no
-#   probe covered, so the row is inferred (ROBO-aqtwemee). No OAI-SearchBot
-#   group, beside a group naming any other token, is inferred.
+#   chatgpt, ChatGPT-User: an OAI-SearchBot group is observed, also beside
+#   a separate group naming ChatGPT-User (AGEN-anxylhbt; AGEN-ypakknxh,
+#   2026-12-07, ROBO-ljqhrlgx: only the OAI-SearchBot group's rules apply,
+#   whichever shape the separate group's rules take; C4 and C7 were not
+#   served, and the tier is the deciding case's, not the file shape's). No
+#   such group in a file naming only the tokens of
+#   chatgpt_unbinding_tokens_v1() or `*` is observed; beside a group naming
+#   any other token it is inferred.
 #
 #   Any other agent reader keeps its pair's tier until its own cases are
 #   spelled out here.
@@ -926,20 +981,15 @@ reader_deciding_case_v1 <- function(selection, reader, tokens, rows,
   }
   group <- ascii_lower(group_token[rows])
   inferred <- if (identical(reader, "claude")) {
-    own <- !is.na(group) & group == measured
-    (own & url_decision[rows] == "allow" & has_star) |
-      (!is.na(group) & group == "*" & names_other(measured))
+    # Under a real `*` group only a file naming no other token was measured;
+    # with none, groups naming only claude_unbinding_tokens_v1() were.
+    star <- !is.na(group) & group == "*"
+    star & ifelse(has_star, names_other(measured),
+                  names_other(c(measured, claude_unbinding_tokens_v1())))
   } else if (identical(reader, "chatgpt")) {
-    # Per body, not per row: `facts` has one entry per body. A chatgpt row's
-    # group is the OAI-SearchBot group the matcher reports, or NA.
-    separate_body <- vapply(facts, function(x) {
-      any(vapply(x$groups, function(g) {
-        ("chatgpt-user" %in% g) && !("oai-searchbot" %in% g)
-      }, logical(1L)))
-    }, logical(1L))
-    separate <- separate_body[as.character(body_ids)]
-    (is.na(group) & names_other(c("chatgpt-user", "gptbot"))) |
-      (!is.na(group) & separate)
+    # A chatgpt row's group is the OAI-SearchBot group the matcher reports,
+    # or NA; only the NA rows can name an unmeasured token.
+    is.na(group) & names_other(chatgpt_unbinding_tokens_v1())
   } else {
     rep(FALSE, length(rows))
   }
@@ -1046,12 +1096,18 @@ agent_preset_behaviors_v1 <- function() {
   rbind(
     row(
       "chatgpt", "group_binding", TRUE, "observed", openai,
-      "2026-11-13 to 2026-11-16 and 2026-12-02",
+      "2026-11-13 to 2026-11-16, 2026-12-02 and 2026-12-07",
       paste(
         "an OAI-SearchBot group binds (43/43), also one naming both; a",
         "ChatGPT-User group (26/26), `*` (49/49) and a GPTBot group (5/5)",
-        "never do (AGEN-anxylhbt, ROBO-kmhnnvuf); asked in Chat mode on",
-        "chatgpt.com and through the Responses API"
+        "never do (AGEN-anxylhbt, ROBO-kmhnnvuf), nor does a separate",
+        "ChatGPT-User group or `*` beside an OAI-SearchBot group",
+        "(AGEN-ypakknxh; on the strict reading, which drops the API refusals",
+        "of unconfirmed wording, each refused cell rests on one chat ask,",
+        "which supports but does not decide it), nor a `ChatGPT`, `OpenAI`",
+        "or `OAI` group",
+        "(AGEN-hpjulvuu, counting API refusals of unconfirmed wording);",
+        "asked in Chat mode on chatgpt.com and through the Responses API"
       )
     ),
     row(
@@ -1065,10 +1121,11 @@ agent_preset_behaviors_v1 <- function() {
     ),
     row(
       "chatgpt", "uppercase_escapes", TRUE, "inferred", openai,
-      "2026-11-26",
+      "2026-11-26 and 2026-12-07",
       paste(
-        "inferred from one verdict (r103-esc1-lo, the one raw miss of",
-        "37/38); the request was not seen"
+        "uppercase in the request observed 2026-12-07 (AGEN-bazlvbok, one",
+        "host); before matching, inferred from one verdict (r103-esc1-lo,",
+        "the one raw miss of 37/38)"
       )
     ),
     row(
@@ -1113,18 +1170,22 @@ agent_preset_behaviors_v1 <- function() {
       )
     ),
     common("chatgpt"),
-    # The halves measured are converters/claude-server.md's robots.txt
-    # sections (2026-10-31, 2026-11-08, 2026-11-16) and the S8 probes
-    # (2026-11-12 to 13); the rest is Google's rule (ROBO-wnctbqcu).
+    # The cases measured are converters/claude-server.md's robots.txt
+    # sections (2026-10-31, 2026-11-08, 2026-11-16, and AGEN-olwbyctv and
+    # AGEN-hpjulvuu on 2026-12-07), the S8 probes (2026-11-12 to 13) and
+    # ROBO-kmhnnvuf's K4 and K5 (2026-12-02); the rest is Google's rule
+    # (ROBO-wnctbqcu, ROBO-gcurzngy).
     row(
       "claude", "group_selection", TRUE, "observed", claude,
-      "2026-11-12 to 2026-11-13",
+      "2026-11-12 to 2026-11-13, 2026-12-02 and 2026-12-07",
       paste(
-        "its own group, else `*`: its own group binding and `*` binding in",
-        "a file naming no other crawler are observed, a group naming only",
-        "another crawler not binding it and its own group overriding `*`",
-        "are inferred (AGEN-olwbyctv), and each row's",
-        "`group_selection_provenance` says which"
+        "its own group, else `*`: its own group binding, also over `*`, `*`",
+        "binding in a file naming no other crawler, and a group naming only",
+        "a measured sibling token or OAI-SearchBot not binding it in a file",
+        "with no `*` group are observed (AGEN-olwbyctv, AGEN-hpjulvuu,",
+        "ROBO-kmhnnvuf), any other group or such a group beside `*` not",
+        "binding it is inferred, and each row's `group_selection_provenance`",
+        "says which"
       )
     ),
     row(
@@ -1471,18 +1532,18 @@ validate_backend_capability_v1 <- function(capability) {
 
   for (backend in names(capability)) {
     entry <- capability[[backend]]
-    bounded <- identical(entry$token_policy, "bounded_profiles")
+    bounded <- identical(entry$token_policy, "recorded_profiles")
     present <- profile_fields %in% names(entry)
 
     if (bounded && !all(present)) {
       capability_abort_v1(sprintf(
-        "backend %s is bounded_profiles but omits: %s.",
+        "backend %s is recorded_profiles but omits: %s.",
         backend, toString(profile_fields[!present])
       ))
     }
     if (!bounded && any(present)) {
       capability_abort_v1(sprintf(
-        "backend %s is not bounded_profiles but publishes: %s.",
+        "backend %s is not recorded_profiles but publishes: %s.",
         backend, toString(profile_fields[present])
       ))
     }
@@ -1658,8 +1719,11 @@ capability_abort_v1 <- function(detail) {
 # the robots product TOKEN used for user-agent group selection. Keyed like
 # engine_matcher_registry_v1(). This is descriptive metadata only: it changes no
 # matching behavior. `token_policy` is `"arbitrary_valid"` for Google (accepts
-# any valid Google robots product token), `"bounded_profiles"` for the
-# vendor-bounded backends, and `"rfc9309"` for the RFC backend.
+# any valid Google robots product token), `"recorded_profiles"` for the
+# bing and yandex backends (a published set of recorded tokens with the
+# core's generic token mode as fallback; `"bounded_profiles"` until
+# ROBO-bqfdoimn, when the cores refused every other token), and `"rfc9309"`
+# for the RFC backend.
 # `matcher_semantics` names the sole vendor/semantics a backend owns; a Google
 # decision on any token reflects Google parsing/matching. Google alone also
 # publishes `crawler_tokens` (google_crawler_tokens_v1(), ROBO-fbbmvbob): the
@@ -1668,11 +1732,11 @@ capability_abort_v1 <- function(detail) {
 # that layer a Google decision is not a prediction of the crawler the token
 # names.
 #
-# The two `bounded_profiles` backends additionally publish which selectors they
-# accept, because passing an unaccepted one is not an error a caller can miss
-# cheaply: on `yandex` it yields matcher_status `not_evaluated` with reason
-# `unsupported_product_token`, which reads like a transport failure rather than
-# a configuration mistake. `product_token_role` names what the token IS -- a
+# The two `recorded_profiles` backends additionally publish their recorded
+# tokens, because those alone carry the vendor's observed group selection:
+# any other token is decided by the core's generic mode, labeled
+# `project_behavior`, which a caller should not read as the vendor's.
+# `product_token_role` names what the token IS -- a
 # robots.txt group selector, not an HTTP User-Agent crawler identity --
 # `product_token_comparison` fixes how it is compared, and
 # `supported_profiles` carries the accepted rows with their group-selection
@@ -1692,7 +1756,7 @@ capability_abort_v1 <- function(detail) {
 # any fetch, so it never reaches a core: Google cuts each file `User-agent`
 # value at its first other character and compares the cut value with the
 # token as given, so such a token can never name a group, and the bing and
-# yandex cores would refuse it as an unsupported profile.
+# yandex cores refuse it as an unsupported profile.
 engine_backend_capability_v1 <- function() {
   list(
     google = list(
@@ -1713,12 +1777,15 @@ engine_backend_capability_v1 <- function() {
       product_token_grammar = "rfc9309_identifier"
     ),
     yandex = list(
-      token_policy = "bounded_profiles",
+      token_policy = "recorded_profiles",
       matcher_semantics = "yandex",
       note = paste0(
-        "Yandex backend is bounded to its supported Yandex vendor profiles ",
-        "only (profile yandex-0.2.0); it never generalizes to arbitrary ",
-        "tokens and is not backed by Google matching."
+        "Yandex backend selects groups for its recorded Yandex vendor ",
+        "profiles (supported_profiles, profile yandex-0.2.0) as Yandex was ",
+        "observed to; any other token in RFC 9309's identifier grammar gets ",
+        "the core's generic token mode (exact_else_wildcard), project ",
+        "behavior rather than observed Yandex behavior. It is not backed by ",
+        "Google matching."
       ),
       product_token_role = "matcher_profile_selector",
       product_token_comparison = "ascii_case_insensitive_exact",
@@ -1726,12 +1793,14 @@ engine_backend_capability_v1 <- function() {
       product_token_grammar = "rfc9309_identifier"
     ),
     bing = list(
-      token_policy = "bounded_profiles",
+      token_policy = "recorded_profiles",
       matcher_semantics = "bing",
       note = paste0(
-        "Bing backend is bounded to its supported Bing vendor profiles only; ",
-        "it never generalizes to arbitrary tokens and is not backed by Google ",
-        "matching."
+        "Bing backend selects groups for its recorded Bing vendor profiles ",
+        "(supported_profiles) as Bing was observed to; any other token in ",
+        "RFC 9309's identifier grammar gets the core's generic token mode ",
+        "(exact_else_wildcard), project behavior rather than observed Bing ",
+        "behavior. It is not backed by Google matching."
       ),
       product_token_role = "matcher_profile_selector",
       product_token_comparison = "ascii_case_insensitive_exact",
@@ -1904,8 +1973,11 @@ engine_policy_table_v1 <- function() {
 #'
 #' Returns the stable identifiers, value sets, backend capability states,
 #' the matcher token/semantics capability boundary (`matcher_capability`,
-#' which for a `bounded_profiles` backend also publishes the accepted
-#' matcher-profile selectors in `supported_profiles`, and for `google` the
+#' which for a `recorded_profiles` backend (`bing`, `yandex`; since schema
+#' revision `2026-12-07.1`, `bounded_profiles` before it) also publishes the
+#' recorded matcher-profile selectors in `supported_profiles`, every other
+#' in-grammar token getting the core's generic token mode as project
+#' behavior, and for `google` the
 #' crawler tokens whose group selection the `google` ruleset takes from
 #' Google's crawler documentation in `crawler_tokens`; for `google` and
 #' `rfc9309` since schema revision `2026-11-22.1`, and for every backend
@@ -2776,6 +2848,23 @@ google_group_token_v1 <- function(group, product_tokens, parents) {
   out
 }
 
+# The selection tier the bing and yandex cores report from
+# `Policy::EvaluateToken` (`named`, `wildcard`, `none`; NA on a row the core
+# did not evaluate) as `group_token` (ROBO-bqfdoimn): the caller's token
+# where groups naming it decided, as google_group_token_v1() reads the own
+# group, `"*"` where the `*` groups decided, NA otherwise. The named tier
+# keeps the caller's spelling even where the group's value is wider: under
+# `bingbot` a `bingbot/2.0` group (Bing's B2 boundary) and under `YandexBot`
+# a `Yandex` group (the prefix rule) both give the caller's token.
+# Vectorized.
+selection_group_token_v1 <- function(tier, product_tokens) {
+  out <- rep(NA_character_, length(tier))
+  named <- !is.na(tier) & tier == "named"
+  out[named] <- rep_len(as.character(product_tokens), length(tier))[named]
+  out[!is.na(tier) & tier == "wildcard"] <- "*"
+  out
+}
+
 # Rows with no crawler profile: no parent token, `*` read as usual.
 google_no_crawler_profiles_v1 <- function(n) {
   google_crawler_profiles_v1(rep(NA_character_, n), rep(FALSE, n))
@@ -3549,14 +3638,17 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `yandex` for Yandex, `bing` for Bing, and RFC 9309 behavior only under the
 #' `rfc9309` backend. The Google backend additionally accepts any valid Google
 #' robots product token and returns Google parsing/matching semantics for it.
-#' The Yandex and Bing backends decide only their recorded vendor profiles
+#' The Yandex and Bing backends decide their recorded vendor profiles
 #' (`YandexBot`, with its alias `Yandex`, and `YandexAdditionalBot`;
-#' `bingbot` and `adidxbot`): any other token passing the grammar below is,
-#' on a `use_rules` cell, a labeled refusal row (the core's refusal, with
-#' `group_selection = "exact_else_wildcard"`, provenance `project_behavior`
-#' and a `group_note`), since robotstxtr does not bind the cores' generic
-#' token mode. A cell that allows all still decides such a row without the
-#' matcher, as before. This boundary is published as
+#' `bingbot` and `adidxbot`) as the vendors were observed to select groups.
+#' Since schema revision `2026-12-07.1` they decide any other token passing
+#' the grammar below too, by the cores' generic token mode: the groups
+#' naming the token whole, else `*`, labeled
+#' `group_selection = "exact_else_wildcard"` and provenance
+#' `project_behavior`, not as the named crawler's behavior. Before it such a
+#' row was the core's refusal. On both, `group_token` is the token as given
+#' when a group names it, `"*"` when the `*` groups decided, and `NA` when
+#' no group applies. This boundary is published as
 #' `robots_engine_contract_v1()$matcher_capability`. Since schema revision
 #' `2026-12-06.1` `YandexBot` and `Yandex` select the groups whose value is
 #' the longest ASCII case-insensitive prefix of `YandexBot/3.0`, at least
@@ -3642,8 +3734,9 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `rule_allow`, `rule_disallow`, or `effective_empty_disallow`; a non-evaluated
 #' Yandex row reports `matcher_status = "not_evaluated"` with
 #' `reason = "unsupported_product_token"`
-#' (`error_class = "robots_unsupported_product_token"`) or
-#' `reason = "invalid_request_target"`
+#' (`error_class = "robots_unsupported_product_token"`; since schema
+#' revision `2026-12-07.1` only a token the facades already refuse reaches
+#' it) or `reason = "invalid_request_target"`
 #' (`error_class = "robots_invalid_request_target"`) at
 #' `error_stage = "input"`. The activation adds the public
 #' `matched_rule_value_raw` list column (one element per row: exact owning-rule
@@ -3815,13 +3908,14 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' that the matcher decided carries the tier of the case that decided it,
 #' read from Google's parse of the body: `observed` where agent-view's
 #' probes covered that case, and `inferred` (Google's rule, with a note
-#' saying what was measured) for Claude-User's own group allowing beside a
-#' `*` group of its own (a `*` stacked in Claude-User's group does not
-#' count), `*` deciding beside a group naming another token, ChatGPT-User
+#' saying what was measured; narrowed in `2026-12-07.1`) for `*` deciding
+#' a Claude-User row beside a group naming another token, unless the file
+#' has no `*` group and names only tokens whose groups were measured not to
+#' bind it (`Claude-SearchBot`, `ClaudeBot`, `anthropic-ai`, `claude-web`,
+#' `Claude`, `Anthropic`, `Claude-` and `OAI-SearchBot`), and ChatGPT-User
 #' with no `OAI-SearchBot` group beside a group naming a token other than
-#' ChatGPT-User or GPTBot, and ChatGPT-User decided by an `OAI-SearchBot`
-#' group beside a group naming ChatGPT-User and no `OAI-SearchBot`. Every
-#' other row keeps its pair's tier.
+#' ChatGPT-User, GPTBot, `ChatGPT`, `OpenAI` or `OAI`. Every other row keeps
+#' its pair's tier.
 #' This `inferred` is not the `inferred` `evidence_tier` of the `behaviors`
 #' table: that one labels a behavior deduced from verdicts, this one a row
 #' whose deciding case no probe covered.
@@ -3848,8 +3942,9 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `User-agent: ChatGPT-User` group or `*`, so a file with no
 #' `OAI-SearchBot` group allows it, with `group_token` `NA`, and every
 #' ChatGPT-User row says so in `group_note`; it puts the
-#' hex digits of every `%HH` escape in the URL in upper case, which is
-#' inferred from one verdict rather than seen; and it keeps a `/` in the
+#' hex digits of every `%HH` escape in the URL in upper case, which was
+#' seen in the request but, before matching, is inferred from one verdict;
+#' and it keeps a `/` in the
 #' query, which one case saw sent raw. `"claude"` is Claude-User
 #' behind the Claude API `web_fetch` tool (`web_fetch_20260309`), not the
 #' ClaudeBot crawler: it selects its own group, else `*`, and, as edge logs
@@ -3969,12 +4064,12 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'   `matcher_capability$google$crawler_tokens` also selects its group as
 #'   Google documents for that crawler (see Details); any other token, or any
 #'   other ruleset, is not a prediction of the named crawler. The
-#'   `"yandex"` and `"bing"` backends decide only their recorded profiles,
+#'   `"yandex"` and `"bing"` backends decide their recorded profiles,
 #'   published on the engine contract as
-#'   `matcher_capability$<backend>$supported_profiles` and checkable up front
-#'   with [robots_resolve_matcher_profile_v1()]; any other token gets a
-#'   labeled refusal row on a `use_rules` cell rather than raising, until
-#'   the package binds the cores' generic token mode. Under
+#'   `matcher_capability$<backend>$supported_profiles`, as recorded, and any
+#'   other token by the cores' generic token mode, labeled
+#'   `project_behavior`; [robots_resolve_matcher_profile_v1()] says which
+#'   up front. Under
 #'   `reader = "chatgpt"` or `"claude"` it may be left out.
 #' @param robots_policy_ruleset An explicit ruleset, length one or
 #'   `length(url)`: `"google"`, `"yandex"`, `"rfc9309"`, `"bing"`, or

@@ -191,7 +191,20 @@ test_that("the frame of a body on every emission path is pinned", {
   # wildcard_group_not_obeyed@1 row and the sentence user_agent_cut@25
   # gains on RFC 9309's product token; without them each frame gives the
   # digest pinned before.
+  # ROBO-ljqhrlgx: the four digests here moved only with the message of
+  # wildcard_group_not_obeyed@1, whose inferred sentence now lists the
+  # `ChatGPT`, `OpenAI` and `OAI` groups probed on 2026-12-07; with the old
+  # sentence put back the frame gives the digest pinned before.
   expect_identical(seam_digest(d, linear_frame_extra(d)),
+                   "94c77efad28a677ee43721fe73283b67")
+  star <- d$code == "wildcard_group_not_obeyed"
+  expect_identical(linear_rows(d)[star], "wildcard_group_not_obeyed@1")
+  probed <- paste0("`ChatGPT-User`, `GPTBot`, `ChatGPT`, `OpenAI`, `OAI` ",
+                   "and `*`")
+  unprobed <- d
+  unprobed$message[star] <- sub(probed, "`ChatGPT-User`, `GPTBot` and `*`",
+                                d$message[star], fixed = TRUE)
+  expect_identical(seam_digest(unprobed, linear_frame_extra(unprobed)),
                    "4bd35edcb12586bea8c47bfac125af4f")
   bom <- d$code == "byte_order_mark"
   expect_identical(linear_rows(d)[bom], "byte_order_mark@1")
@@ -199,7 +212,7 @@ test_that("the frame of a body on every emission path is pinned", {
   before$message[bom] <- paste0("A UTF-8 byte-order mark is present; the ",
                                 "Google-compatible parser skips it.")
   expect_identical(seam_digest(before, linear_frame_extra(before)),
-                   "d5e12afbe301521c1e5c42fe9a5bfe1a")
+                   "c5e31e8a01caf0cb8f79bc8d5eb076da")
   d <- d[d$code != "rule_prefix_sibling", , drop = FALSE]
   rownames(d) <- NULL
   expect_identical(
@@ -210,10 +223,11 @@ test_that("the frame of a body on every emission path is pinned", {
     # ROBO-zqyqbudf: both rows at 25 name the cut `Foo.Bot`, and only they
     # gain a sentence on Google's reading of it.
     seam_digest(d, linear_frame_extra(d)),
-    "9a56bb7908878298c054b91b00805525"
+    "219463a0e5463c904022ae9b9371a194"
   )
   # Without that sentence the frame is the one ROBO-zqyqbudf started from,
-  # but for the byte_order_mark@1 message (ROBO-wjdzqtcu): the two rows at
+  # but for the byte_order_mark@1 message (ROBO-wjdzqtcu) and the
+  # wildcard_group_not_obeyed@1 message (ROBO-ljqhrlgx): the two rows at
   # 25 are the only change, and only their message changed.
   note <- paste0(" Google's matcher reads only a product token from ",
                  "`Foo.Bot` (line 25) and takes the agent to be that token; ",
@@ -227,7 +241,7 @@ test_that("the frame of a body on every emission path is pinned", {
                                nchar(old$message[noted]) - nchar(note))
   expect_identical(
     seam_digest(old, linear_frame_extra(old)),
-    "33ea618a1ee94cdd2e5accc5422730f6"
+    "e178daf1d667fcdb4aa5d3dc956b0f2e"
   )
 })
 

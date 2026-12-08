@@ -91,11 +91,14 @@ test_that("effective_empty_disallow is not rewritten and keeps raw(0)", {
 # ---------------------------------------------------------------------------
 
 test_that("unsupported_crawler maps to the checked non-evaluated contract", {
+  # Since ROBO-bqfdoimn the core refuses only a token outside RFC 9309's
+  # identifier grammar (Policy::EvaluateToken).
   out <- match_yandex_v1(
     bodies = list(raw_body("User-agent: Yandex\nDisallow: /")),
     urls = "https://example.test/x",
-    product_tokens = "Googlebot"
+    product_tokens = "Googlebot/2.1"
   )
+  expect_identical(out$group_token, NA_character_)
   expect_identical(out$native_evaluation_status, "unsupported_crawler")
   expect_identical(out$matcher_status, "not_evaluated")
   expect_identical(out$url_decision, NA_character_)
@@ -108,6 +111,28 @@ test_that("unsupported_crawler maps to the checked non-evaluated contract", {
   expect_identical(out$matched_rule_value, NA_character_)
   expect_null(out$matched_rule_value_raw[[1]])
   expect_false(out$matcher_body_truncated)
+})
+
+test_that("an unrecorded in-grammar token is decided by the generic mode", {
+  # ROBO-bqfdoimn: Policy::EvaluateToken's generic mode, the groups naming
+  # the token whole (no `Yandex` prefix widening), else `*`.
+  body <- raw_body(paste0(
+    "User-agent: Yandex\nDisallow: /y\n\n",
+    "User-agent: Googlebot\nDisallow: /g\n\nUser-agent: *\nDisallow: /s\n"
+  ))
+  out <- match_yandex_v1(
+    bodies = list(body, body, body),
+    urls = c("https://example.test/g", "https://example.test/s",
+             "https://example.test/y"),
+    product_tokens = c("Googlebot", "YandexImages", "YandexBot")
+  )
+  expect_identical(out$native_evaluation_status, rep("evaluated", 3L))
+  expect_identical(out$matcher_status, rep("evaluated", 3L))
+  expect_identical(out$url_decision, rep("disallow", 3L))
+  expect_identical(out$reason, rep("rule_disallow", 3L))
+  # YandexBot reads the `Yandex` group by its recorded prefix rule.
+  expect_identical(out$group_token, c("Googlebot", "*", "YandexBot"))
+  expect_identical(attr(out, "n_parse_calls"), 1L)
 })
 
 test_that("invalid_request_target maps to the checked non-evaluated contract", {
@@ -136,7 +161,7 @@ test_that("unsupported_crawler precedes invalid_request_target", {
   out <- match_yandex_v1(
     bodies = list(raw_body("User-agent: Yandex\nDisallow: /")),
     urls = "not-a-url",
-    product_tokens = "Googlebot"
+    product_tokens = "Googlebot/2.1"
   )
   expect_identical(out$native_evaluation_status, "unsupported_crawler")
   expect_identical(out$reason, "unsupported_product_token")
@@ -291,7 +316,7 @@ test_that("the adapter is active -- availability flipped and schema bumped", {
     engine_matcher_availability_v1()[["yandex"]],
     "available"
   )
-  expect_identical(engine_schema_revision_v1(), "2026-12-06.1")
+  expect_identical(engine_schema_revision_v1(), "2026-12-07.1")
   # The registry now carries the batch-shaped Yandex callable.
   registry <- engine_matcher_registry_v1()
   expect_type(registry$yandex$callable, "closure")

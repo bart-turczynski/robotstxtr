@@ -86,6 +86,22 @@ The adapter keeps calling `Policy::Parse` and `Policy::Evaluate` (v2 §6) and
 binds none of the additions; the `EvaluationStatus` and `ParseStatus` sets are
 unchanged, so the v2 status mapping holds without change.
 
+> **Amendment (2026-12-07, ROBO-bqfdoimn, U4).** The adapter now binds
+> `Policy::EvaluateToken` in place of `Policy::Evaluate`: same status and
+> decision for `bingbot` and `adidxbot`, the generic mode for any other
+> in-grammar token, and the selection tier reported as `group_token`. The
+> status sets, and so the v2 mapping, are unchanged; `Policy::inventory()`
+> stays unbound (ROBO-clmquwuo). See [design/reader-token-model.md](reader-token-model.md) sections 8 and 9.
+
+> **Amendment (2026-12-07, ROBO-clmquwuo).** The binding now reads
+> `Policy::inventory()` and `ParseResult::diagnostics` through a separate
+> routine, `robotstxtr_bing_inventory_()` (src/bing_binding.cpp), which
+> parses each body once and also reports, per token, the start lines of the
+> groups `EvaluateToken`'s selection uses. The evaluation batch,
+> `robotstxtr_bing_eval_batch_()`, is unchanged, so no decision moves. The
+> parse inventory's Bing view and the document comparator read it; see
+> [design/document-comparison.md](document-comparison.md) sections 5 and 7.
+
 ## 5. Host behavior brought up to the pin
 
 The re-vendor changed no R adapter code. ROBO-jtsmzesl phase 2 brought the

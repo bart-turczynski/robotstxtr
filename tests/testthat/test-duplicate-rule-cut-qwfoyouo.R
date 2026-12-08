@@ -333,11 +333,18 @@ test_that("Bing or Yandex is named only for a crawler its backend evaluates", {
     "'bingbot', 'Yandex', 'bingbot.2' and 'Yandex 2.0' as the tokens",
     "'bingbot' and 'Yandex',"
   ), apart = "both"))
-  # A crawler neither backend evaluates gets the engine-neutral sentence.
+  # A crawler neither backend records gets the engine-neutral sentence.
+  # Since ROBO-bqfdoimn both decide it by the core's generic mode, which
+  # compares whole values as that sentence says: no group is `Foo` whole,
+  # so none applies.
   for (backend in c("bing", "yandex")) {
     x <- robots_evaluate_text_v1(dc_cut_shape, "http://e.com/a", "Foo",
                                  backend, backend)$results
-    expect_false(identical(x$matcher_status, "evaluated"), label = backend)
+    expect_identical(x$matcher_status, "evaluated", label = backend)
+    expect_identical(x$reason, "default_allow", label = backend)
+    expect_identical(x$group_token, NA_character_, label = backend)
+    expect_identical(x$group_selection_provenance, "project_behavior",
+                     label = backend)
   }
   expect_true(all(endsWith(dc_rows(dc_cut_shape)$message, paste0(
     dc_apart[["none"]], ", so there it is not a repeat; see the ",
@@ -420,8 +427,8 @@ test_that("a cut value Google reads no token from is a whole value", {
 # The matchers, unchanged by this ticket. Each probe file has a second group
 # whose value Google cuts to the first group's token and a rule only that
 # group holds: `/y` is disallowed where the groups merge. The probed crawler
-# token is letters only, as the Bing and Yandex backends accept only their
-# own crawlers' tokens and refuse a value such as `bingbot/2.0`.
+# token is letters only, as every backend refuses a value outside RFC 9309's
+# identifier grammar, such as `bingbot/2.0`, as input.
 dc_probe <- function(first, second, token, backend) {
   body <- dc_lines(paste("User-agent:", first), "Disallow: /x", "",
                    paste("User-agent:", second), "Disallow: /y")

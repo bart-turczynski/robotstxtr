@@ -1414,15 +1414,16 @@ test_that("the whatwg form is computed only for the rows compared", {
     "https://example.com/long?q=", "https://example.com/decided2"
   )
   urls[[5]] <- paste0(urls[[5]], strrep("a", 2100L))
+  # Row 4's token is outside RFC 9309's identifier grammar: since
+  # ROBO-bqfdoimn an in-grammar unrecorded yandex token is decided.
   r <- robots_evaluate_text_v1(
-    pp_body, urls, c("Googlebot", "", "Googlebot", "NotAYandexBot",
+    pp_body, urls, c("Googlebot", "", "Googlebot", "NotAYandexBot/1.0",
                      "Googlebot", "Googlebot"),
     "google", c("google", "google", "rfc9309", "yandex", "google", "google")
   )$results
   expect_identical(
     r$reason[2:4],
-    c("input_invalid", "matcher_capability_unavailable",
-      "unsupported_product_token")
+    c("input_invalid", "matcher_capability_unavailable", "input_invalid")
   )
   # Rows 2 to 4 were not decided, and row 5 is over the cap.
   expect_identical(seen$rurl, urls[c(1L, 6L)])

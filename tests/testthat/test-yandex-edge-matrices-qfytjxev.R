@@ -80,7 +80,7 @@ yc_expect_active <- function() {
   expect_identical(
     engine_matcher_availability_v1()[["yandex"]], "available"
   )
-  expect_identical(engine_schema_revision_v1(), "2026-12-06.1")
+  expect_identical(engine_schema_revision_v1(), "2026-12-07.1")
   expect_type(engine_matcher_registry_v1()$yandex$callable, "closure")
 }
 
@@ -227,7 +227,9 @@ test_that("C1 a shared body maps mixed statuses and parses once", {
     urls = c(
       "https://example.test/private/x", "https://example.test/y", "not-a-url"
     ),
-    product_tokens = c("Yandex", "Googlebot", "Yandex")
+    # Since ROBO-bqfdoimn the core refuses only a token outside RFC 9309's
+    # identifier grammar.
+    product_tokens = c("Yandex", "Googlebot/2.1", "Yandex")
   )
   expect_identical(
     out$native_evaluation_status,

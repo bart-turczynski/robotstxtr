@@ -120,8 +120,16 @@ pin_url_frame <- function(tokens, ...) {
   )
 }
 
+# Since U4 the bing and yandex adapters report `group_token`, which was NA
+# on every bing and yandex row when the digests were recorded. Resetting it
+# to NA on those rows alone must give the recorded digest: every other
+# column of a recorded token's row, its decision included, is unchanged
+# (design/reader-token-model.md section 8, U4). The matrix below checks the
+# values `group_token` now takes.
 pin_digest <- function(frames) {
   parts <- vapply(frames, function(frame) {
+    bounded <- frame$matcher_backend %in% c("bing", "yandex")
+    frame$group_token[bounded] <- NA_character_
     seam_digest(seam_pre_matcher_view(frame)[pin_columns])
   }, character(1L))
   seam_digest(data.frame(part = unname(parts), stringsAsFactors = FALSE))
@@ -326,20 +334,15 @@ spec_notes <- list(
   N5 = function(reader, measured_token) {
     sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)
   },
-  N6 = function(backend) {
-    sprintf("The %s core's generic token mode is vendored but not yet bound (ROBO-bqfdoimn), and until then it refuses this token", backend)
-  },
-  N7 = "Claude-User was observed obeying its own group (2026-10-31 and 2026-11-08) and `*` in a file naming no other crawler (2026-11-16), not that a group naming only another crawler leaves it to `*` or that its own group overrides `*`: Google's rules, inferred until AGEN-olwbyctv measures them",
-  N8 = "ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16), not with a group naming another crawler, nor with a ChatGPT-User group that names no OAI-SearchBot beside an OAI-SearchBot group: that such a group does not bind it is inferred"
+  N7 = "Claude-User was observed obeying its own group, also over a `*` group (2026-10-31, 2026-11-08, 2026-12-02 and 2026-12-07), and `*` in a file naming no other crawler (2026-11-16), and not obeying a group naming only Claude-SearchBot, ClaudeBot, anthropic-ai, claude-web, Claude, Anthropic, Claude- or OAI-SearchBot in a file with no `*` group (2026-12-02 and 2026-12-07), and was not observed with a group naming another crawler, nor with one of those beside a `*` group: that such a group does not bind it is Google's rule, inferred",
+  N8 = "ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16, and AGEN-ypakknxh, 2026-12-07) and ChatGPT, OpenAI and OAI (AGEN-hpjulvuu, 2026-12-07, counting API refusals of unconfirmed wording, without which one chat ask about 80 min after the read supports it), not with a group naming another crawler: that such a group does not bind it is inferred"
 )
 
 spec_note <- function(ids, value = NULL) {
   measured <- c(chatgpt = "ChatGPT-User", claude = "Claude-User")
   out <- vapply(ids, function(id) {
     note <- spec_notes[[id]]
-    if (id == "N5") note(value, measured[[value]])
-    else if (id == "N6") note(value)
-    else note
+    if (id == "N5") note(value, measured[[value]]) else note
   }, character(1L))
   if (length(out) == 0L) NA_character_ else paste(out, collapse = "; ")
 }
@@ -347,7 +350,11 @@ spec_note <- function(ids, value = NULL) {
 # One row per (reader, token): its mode, tier, source id and notes, and,
 # per body (star, named, parent), the group that decides: for a google
 # backend row the `group_token` ("NA" for none); for bing and yandex
-# "own", "star" or "none", or "refused" for the core's refusal.
+# "own", "star" or "none", whose `group_token` is the caller's token, "*"
+# or NA. Since U4 an unrecorded bing or yandex token is decided by the
+# core's generic mode, which names a group by its whole value only: msnbot
+# and YandexImages read `*` on the named body (its `Yandex` group does not
+# widen to YandexImages).
 matrix_expectations <- utils::read.csv(text = paste(
   "reader,token,mode,tier,src,notes,star,named,parent",
   "google,Googlebot,exact_else_wildcard,documented,S3,,*,Googlebot,Googlebot",
@@ -357,14 +364,16 @@ matrix_expectations <- utils::read.csv(text = paste(
   "google,RandomBot,exact_else_wildcard,documented,S3,,*,RandomBot,*",
   "bing,bingbot,exact_or_suffix_else_wildcard,tester_observed,S4,,star,own,star",
   "bing,adidxbot,exact_only,tester_observed,S4,,none,own,none",
-  "bing,Yandex,exact_else_wildcard,project_behavior,S11,N6,refused,refused,refused",
-  "bing,RandomBot,exact_else_wildcard,project_behavior,S11,N6,refused,refused,refused",
-  "bing,msnbot,exact_else_wildcard,project_behavior,S11,N4 N6,refused,refused,refused",
+  "bing,Yandex,exact_else_wildcard,project_behavior,S11,,star,own,star",
+  "bing,Googlebot,exact_else_wildcard,project_behavior,S11,,star,own,own",
+  "bing,RandomBot,exact_else_wildcard,project_behavior,S11,,star,own,star",
+  "bing,msnbot,exact_else_wildcard,project_behavior,S11,N4,star,star,star",
   "yandex,Yandex,prefix_else_wildcard,tester_observed,S5,,star,own,star",
   "yandex,YandexAdditionalBot,exact_only,tester_observed,S5,,none,own,none",
-  "yandex,bingbot,exact_else_wildcard,project_behavior,S12,N6,refused,refused,refused",
-  "yandex,RandomBot,exact_else_wildcard,project_behavior,S12,N6,refused,refused,refused",
-  "yandex,YandexImages,exact_else_wildcard,project_behavior,S12,N3 N6,refused,refused,refused",
+  "yandex,bingbot,exact_else_wildcard,project_behavior,S12,,star,own,star",
+  "yandex,Googlebot,exact_else_wildcard,project_behavior,S12,,star,own,own",
+  "yandex,RandomBot,exact_else_wildcard,project_behavior,S12,,star,own,star",
+  "yandex,YandexImages,exact_else_wildcard,project_behavior,S12,N3,star,star,star",
   "chatgpt,ChatGPT-User,exact_only,observed,S7,N1,NA,OAI-SearchBot,NA",
   "chatgpt,OAI-SearchBot,exact_else_wildcard,application_choice,S10,N5,*,OAI-SearchBot,*",
   "chatgpt,Googlebot,exact_else_wildcard,application_choice,S10,N5,*,Googlebot,Googlebot",
@@ -382,14 +391,13 @@ matrix_check_paths <- c("/named", "/private", "/oai")
 
 # The measured tokens' rows whose deciding case no probe covered
 # (ROBO-wnctbqcu), per check path; every other row keeps the tier above.
-# On the named body Claude-User's own group allows /private and /oai
-# beside a `*` group, and the OAI-SearchBot group decides beside a group
-# naming ChatGPT-User and no OAI-SearchBot (ROBO-aqtwemee); on the parent
-# body `*` or no group decides beside groups naming other crawlers.
+# On the named body both measured tokens' rows are observed: Claude-User's
+# own group, also where it allows beside `*` (ROBO-gcurzngy), and the
+# OAI-SearchBot group beside a group naming ChatGPT-User and no
+# OAI-SearchBot (ROBO-ljqhrlgx). On the parent body `*` or no group decides
+# beside groups naming other crawlers.
 matrix_inferred <- list(
-  `claude Claude-User named` = c(FALSE, TRUE, TRUE),
   `claude Claude-User parent` = rep(TRUE, 3L),
-  `chatgpt ChatGPT-User named` = rep(TRUE, 3L),
   `chatgpt ChatGPT-User parent` = rep(TRUE, 3L)
 )
 
@@ -447,23 +455,13 @@ test_that("each reader x its tokens, another engine's and RandomBot", {
       expect_identical(r$group_note, tiers$note, info = info)
       group <- e[[body]]
       if (e$reader %in% c("bing", "yandex")) {
-        expect_true(all(is.na(r$group_token)), info = info)
-        if (group == "refused") {
-          expect_true(all(is.na(r$url_decision)), info = info)
-          expect_identical(
-            r$matcher_status,
-            rep(if (e$reader == "bing") "unsupported_profile" else
-              "not_evaluated", 3L),
-            info = info
-          )
-          expect_identical(
-            r$error_class,
-            rep(if (e$reader == "bing") "robots_unsupported_profile" else
-              "robots_unsupported_product_token", 3L),
-            info = info
-          )
-          next
-        }
+        expect_identical(
+          r$group_token,
+          rep(switch(group, own = e$token, star = "*", none = NA_character_),
+              3L),
+          info = info
+        )
+        expect_true(all(is.na(r$error_class)), info = info)
         disallowed <- bounded_disallowed(group)
       } else {
         expect_identical(
@@ -480,6 +478,59 @@ test_that("each reader x its tokens, another engine's and RandomBot", {
         info = info
       )
     }
+  }
+})
+
+# U4's discriminators (design/reader-token-model.md section 8, item 4): the
+# recorded tokens keep their own profile, and the generic mode widens
+# nothing. `/a` is disallowed by the named group and `/` by `*`.
+u4_decide <- function(body, token, backend) {
+  r <- robots_evaluate_text_v1(
+    body, "https://example.com/a", token, reader = backend
+  )$results
+  c(r$matcher_status, r$url_decision, r$group_token)
+}
+
+test_that("exact_only recorded tokens never read `*` under EvaluateToken", {
+  star <- "User-agent: *\nDisallow: /\n"
+  cases <- list(c("bing", "adidxbot"), c("yandex", "YandexAdditionalBot"))
+  for (case in cases) {
+    expect_identical(
+      u4_decide(star, case[[2L]], case[[1L]]),
+      c("evaluated", "allow", NA_character_), info = case[[2L]]
+    )
+  }
+  # An unrecorded token on the same body reads `*`.
+  for (backend in c("bing", "yandex")) {
+    expect_identical(u4_decide(star, "RandomBot", backend),
+                     c("evaluated", "disallow", "*"), info = backend)
+  }
+})
+
+test_that("B2 and the prefix rule stay recorded; the generic mode is exact", {
+  b2 <- "User-agent: bingbot/2.0\nDisallow: /a\n\nUser-agent: *\nAllow: /\n"
+  yx <- "User-agent: Yandex\nDisallow: /a\n\nUser-agent: *\nAllow: /\n"
+  # The named tier reports the caller's token, not the group's value.
+  expect_identical(u4_decide(b2, "bingbot", "bing"),
+                   c("evaluated", "disallow", "bingbot"))
+  expect_identical(u4_decide(yx, "YandexBot", "yandex"),
+                   c("evaluated", "disallow", "YandexBot"))
+  # A generic token has no suffix or prefix widening: `*` decides.
+  expect_identical(u4_decide(b2, "bingbotx", "bing"),
+                   c("evaluated", "allow", "*"))
+  expect_identical(u4_decide(yx, "YandexImages", "yandex"),
+                   c("evaluated", "allow", "*"))
+  # The generic mode compares the whole value ASCII case-insensitively.
+  named <- "User-agent: RANDOMBOT\nDisallow: /a\n\nUser-agent: *\nAllow: /\n"
+  for (backend in c("bing", "yandex")) {
+    expect_identical(u4_decide(named, "randombot", backend),
+                     c("evaluated", "disallow", "randombot"), info = backend)
+  }
+  # A body with no group for the token and no `*` decides by default.
+  other <- "User-agent: Googlebot\nDisallow: /\n"
+  for (backend in c("bing", "yandex")) {
+    expect_identical(u4_decide(other, "RandomBot", backend),
+                     c("evaluated", "allow", NA_character_), info = backend)
   }
 })
 
@@ -617,11 +668,11 @@ test_that("the google backend's lines of the table in 2.4", {
 
 test_that("the agent readers' lines of the table in 2.4", {
   # The named body's own ChatGPT-User group is separate from its
-  # OAI-SearchBot group: the deciding case no probe covered (ROBO-aqtwemee).
+  # OAI-SearchBot group, a deciding case observed on 2026-12-07
+  # (ROBO-ljqhrlgx).
   expect_selection(
     selection_of("ChatGPT-User", reader = "chatgpt"),
-    "exact_only", "inferred", spec_sources[["S7"]],
-    spec_note(c("N1", "N8"))
+    "exact_only", "observed", spec_sources[["S7"]], spec_note("N1")
   )
   expect_selection(
     selection_of("GPTBot", reader = "chatgpt"),
@@ -629,11 +680,11 @@ test_that("the agent readers' lines of the table in 2.4", {
     spec_note("N5", "chatgpt")
   )
   # On the named body Claude-User's own group allows /x beside a `*` group,
-  # a case no probe covered (ROBO-wnctbqcu); the deciding-case tests below
-  # pin the observed ones.
+  # observed on 2026-12-07 (ROBO-gcurzngy); the deciding-case tests below
+  # pin the inferred ones.
   expect_selection(
     selection_of("Claude-User", reader = "claude"),
-    "exact_else_wildcard", "inferred", spec_sources[["S8"]], spec_note("N7")
+    "exact_else_wildcard", "observed", spec_sources[["S8"]]
   )
   expect_selection(
     selection_of("ClaudeBot", reader = "claude"),
@@ -661,12 +712,12 @@ test_that("the bing and yandex lines of the table in 2.4, under any ruleset", {
     expect_selection(
       selection_of("RandomBot", ruleset, "bing"),
       "exact_else_wildcard", "project_behavior", spec_sources[["S11"]],
-      spec_note("N6", "bing"), info = ruleset
+      info = ruleset
     )
     expect_selection(
       selection_of("msnbot", ruleset, "bing"),
       "exact_else_wildcard", "project_behavior", spec_sources[["S11"]],
-      spec_note(c("N4", "N6"), "bing"), info = ruleset
+      spec_note("N4"), info = ruleset
     )
     # YandexBot and its alias Yandex (ROBO-hegmdbon).
     for (token in c("YandexBot", "yandexbot", "Yandex")) {
@@ -683,25 +734,25 @@ test_that("the bing and yandex lines of the table in 2.4, under any ruleset", {
     expect_selection(
       selection_of("RandomBot", ruleset, "yandex"),
       "exact_else_wildcard", "project_behavior", spec_sources[["S12"]],
-      spec_note("N6", "yandex"), info = ruleset
+      info = ruleset
     )
     for (token in c("YandexImages", "YANDEXMOBILEBOT")) {
       expect_selection(
         selection_of(token, ruleset, "yandex"),
         "exact_else_wildcard", "project_behavior", spec_sources[["S12"]],
-        spec_note(c("N3", "N6"), "yandex"), info = paste(ruleset, token)
+        spec_note("N3"), info = paste(ruleset, token)
       )
     }
     # N3 and N4 key on their own backend only.
     expect_selection(
       selection_of("msnbot", ruleset, "yandex"),
       "exact_else_wildcard", "project_behavior", spec_sources[["S12"]],
-      spec_note("N6", "yandex"), info = ruleset
+      info = ruleset
     )
     expect_selection(
       selection_of("YandexImages", ruleset, "bing"),
       "exact_else_wildcard", "project_behavior", spec_sources[["S11"]],
-      spec_note("N6", "bing"), info = ruleset
+      info = ruleset
     )
     expect_selection(
       selection_of("RandomBot", ruleset, "rfc9309"),
@@ -774,10 +825,10 @@ test_that("N1 keys on the caller's token, with or without an OAI group", {
   r <- robots_evaluate_text_v1(three, urls, reader = "chatgpt")$results
   expect_identical(r$group_token, rep("OAI-SearchBot", 3L))
   expect_identical(r$url_decision, c("disallow", "allow", "allow"))
-  # The ChatGPT-User group beside the OAI-SearchBot group is the case no
-  # probe covered (ROBO-aqtwemee): every row is inferred.
-  expect_identical(r$group_note, rep(spec_note(c("N1", "N8")), 3L))
-  expect_identical(r$group_selection_provenance, rep("inferred", 3L))
+  # The ChatGPT-User group beside the OAI-SearchBot group neither adds nor
+  # lifts a block (AGEN-ypakknxh, ROBO-ljqhrlgx): every row is observed.
+  expect_identical(r$group_note, rep(spec_note("N1"), 3L))
+  expect_identical(r$group_selection_provenance, rep("observed", 3L))
   expect_identical(r$group_selection_source, rep(spec_sources[["S7"]], 3L))
   # No OAI-SearchBot group: allowed, no group, and the note still says why.
   none <- robots_evaluate_text_v1(
@@ -800,7 +851,7 @@ test_that("N1 keys on the caller's token, with or without an OAI group", {
     three, urls[[1L]], "chatgpt-user", reader = "chatgpt"
   )$results
   expect_identical(lower$group_token, "OAI-SearchBot")
-  expect_identical(lower$group_note, spec_note(c("N1", "N8")))
+  expect_identical(lower$group_note, spec_note("N1"))
   # No N1 without the chatgpt reader, nor on another backend.
   plain <- robots_evaluate_text_v1(
     three, urls, "ChatGPT-User", "google", "google"
@@ -840,6 +891,27 @@ deciding_bodies <- list(
     "User-agent: Claude-User\nDisallow: /a\n\n",
     "User-agent: ClaudeBot\nUser-agent: *\nDisallow: /b\n"
   ),
+  # The tokens whose group alone was measured not to bind Claude-User
+  # (ROBO-gcurzngy): the other three siblings, and the root tokens.
+  siblings = paste0(
+    "User-agent: Claude-SearchBot\nDisallow: /\n\n",
+    "User-agent: anthropic-ai\nDisallow: /\n\n",
+    "User-agent: claude-web\nDisallow: /\n"
+  ),
+  roots = paste0(
+    "User-agent: Claude\nDisallow: /\n\nUser-agent: Anthropic\n",
+    "Disallow: /\n\nUser-agent: Claude-\nDisallow: /\n"
+  ),
+  # A sibling's group beside a real `*` group, which no file paired, and
+  # a measured sibling beside an unmeasured token.
+  sibling_star = paste0(
+    "User-agent: ClaudeBot\nDisallow: /\n\n",
+    "User-agent: *\nDisallow: /b\n"
+  ),
+  sibling_google = paste0(
+    "User-agent: ClaudeBot\nDisallow: /\n\n",
+    "User-agent: Googlebot\nDisallow: /\n"
+  ),
   empty = "",
   bom = "\xef\xbb\xbfUser-agent: ClaudeBot\nDisallow: /\n",
   oai = "User-agent: OAI-SearchBot\nDisallow: /\n",
@@ -859,8 +931,8 @@ deciding_bodies <- list(
     "User-agent: OAI-AdsBot\nDisallow: /\n"
   ),
   # A ChatGPT-User group that names no OAI-SearchBot, beside an OAI-SearchBot
-  # group (ROBO-aqtwemee): the OAI-SearchBot group decides, and the
-  # separate group is the case no probe covered.
+  # group (ROBO-aqtwemee): the OAI-SearchBot group decides, observed on
+  # 2026-12-07 (AGEN-ypakknxh, ROBO-ljqhrlgx).
   oai_sep = paste0(
     "User-agent: OAI-SearchBot\nDisallow: /a\n\n",
     "User-agent: ChatGPT-User\nDisallow: /b\n"
@@ -887,6 +959,15 @@ deciding_bodies <- list(
   ),
   ads = "User-agent: OAI-AdsBot\nDisallow: /\n",
   agent = "User-agent: ChatGPT-Agent\nDisallow: /\n",
+  # The root tokens measured not to bind ChatGPT-User (AGEN-hpjulvuu), and
+  # one beside an unmeasured token.
+  chatgpt_root = "User-agent: ChatGPT\nDisallow: /\n",
+  openai = "User-agent: OpenAI\nDisallow: /\n",
+  oai_root = "User-agent: OAI\nDisallow: /\n",
+  chatgpt_ads = paste0(
+    "User-agent: ChatGPT\nDisallow: /\n\n",
+    "User-agent: OAI-AdsBot\nDisallow: /\n"
+  ),
   window = paste0(
     "User-agent: *\nDisallow: /a\n", strrep("# pad\n", 100000L),
     "User-agent: OAI-AdsBot\nDisallow: /\n"
@@ -899,18 +980,26 @@ Encoding(deciding_bodies$bom) <- "UTF-8"
 # nolint start: line_length_linter.
 deciding_cases <- utils::read.csv(text = paste(
   "reader,token,body,path,decision,group,tier",
-  "claude,,sibling,/x,allow,*,inferred",
-  "claude,,own_star,/b,allow,Claude-User,inferred",
+  "claude,,sibling,/x,allow,*,observed",
+  "claude,,siblings,/x,allow,*,observed",
+  "claude,,roots,/x,allow,*,observed",
+  "claude,,oai,/x,allow,*,observed",
+  "claude,,sibling_star,/x,allow,*,inferred",
+  "claude,,sibling_star,/b,disallow,*,inferred",
+  "claude,,sibling_google,/x,allow,*,inferred",
+  "claude,,gptbot,/x,allow,*,inferred",
+  "claude,,own_star,/b,allow,Claude-User,observed",
   "claude,,own_star,/a,disallow,Claude-User,observed",
   "claude,,star,/b,disallow,*,observed",
   "claude,,own,/c,allow,Claude-User,observed",
   "claude,,own,/a,disallow,Claude-User,observed",
   "claude,,own_stacked_star,/x,allow,Claude-User,observed",
   "claude,,own_stacked_star,/a,disallow,Claude-User,observed",
-  "claude,,own_sibling_star,/x,allow,Claude-User,inferred",
+  "claude,,own_sibling_star,/x,allow,Claude-User,observed",
   "claude,,empty,/x,allow,*,observed",
-  "claude,,bom,/x,allow,*,inferred",
-  "claude,claude-user,sibling,/x,allow,*,inferred",
+  "claude,,bom,/x,allow,*,observed",
+  "claude,claude-user,sibling,/x,allow,*,observed",
+  "claude,claude-user,sibling_star,/x,allow,*,inferred",
   "claude,ClaudeBot,sibling,/x,disallow,ClaudeBot,assumed",
   "claude,ClaudeBot,own_star,/b,disallow,*,assumed",
   "claude,RandomBot,sibling,/x,allow,*,application_choice",
@@ -920,10 +1009,10 @@ deciding_cases <- utils::read.csv(text = paste(
   "chatgpt,,oai_star,/x,allow,OAI-SearchBot,observed",
   "chatgpt,,oai_gptbot,/x,allow,OAI-SearchBot,observed",
   "chatgpt,,oai_ads,/x,allow,OAI-SearchBot,observed",
-  "chatgpt,,oai_sep,/a,disallow,OAI-SearchBot,inferred",
-  "chatgpt,,oai_sep,/x,allow,OAI-SearchBot,inferred",
-  "chatgpt,,oai_sep_lower,/a,disallow,OAI-SearchBot,inferred",
-  "chatgpt,,oai_sep_gptbot,/a,disallow,OAI-SearchBot,inferred",
+  "chatgpt,,oai_sep,/a,disallow,OAI-SearchBot,observed",
+  "chatgpt,,oai_sep,/x,allow,OAI-SearchBot,observed",
+  "chatgpt,,oai_sep_lower,/a,disallow,OAI-SearchBot,observed",
+  "chatgpt,,oai_sep_gptbot,/a,disallow,OAI-SearchBot,observed",
   "chatgpt,,oai_sep_window,/x,allow,OAI-SearchBot,observed",
   "chatgpt,,chatgpt_own,/x,allow,NA,observed",
   "chatgpt,,star_all,/x,allow,NA,observed",
@@ -933,6 +1022,10 @@ deciding_cases <- utils::read.csv(text = paste(
   "chatgpt,,window,/x,allow,NA,observed",
   "chatgpt,,ads,/x,allow,NA,inferred",
   "chatgpt,,agent,/x,allow,NA,inferred",
+  "chatgpt,,chatgpt_root,/x,allow,NA,observed",
+  "chatgpt,,openai,/x,allow,NA,observed",
+  "chatgpt,,oai_root,/x,allow,NA,observed",
+  "chatgpt,,chatgpt_ads,/x,allow,NA,inferred",
   "chatgpt,chatgpt-user,ads,/x,allow,NA,inferred",
   "chatgpt,GPTBot,ads,/x,allow,*,application_choice",
   "google,Claude-User,sibling,/x,allow,*,documented",
@@ -994,7 +1087,8 @@ test_that("each deciding case of a measured token carries its own tier", {
 test_that("the tier of a NUL or invalid UTF-8 group line follows the parse", {
   # The line is cut at its NUL (ClaudeBot) or names its leading run before
   # the invalid byte (Claude): either way another token, as the matcher
-  # reads it.
+  # reads it, and one whose group was measured not to bind Claude-User
+  # (ROBO-gcurzngy).
   nul <- c(charToRaw("User-agent: ClaudeBot"), as.raw(0L),
            charToRaw("x\nDisallow: /\n"))
   bad <- c(charToRaw("User-agent: Claude"), as.raw(0xffL),
@@ -1004,9 +1098,16 @@ test_that("the tier of a NUL or invalid UTF-8 group line follows the parse", {
                                  reader = "claude")$results
     expect_identical(r$url_decision, "allow")
     expect_identical(r$group_token, "*")
-    expect_identical(r$group_selection_provenance, "inferred")
-    expect_identical(r$group_note, spec_note("N7"))
+    expect_identical(r$group_selection_provenance, "observed")
+    expect_true(is.na(r$group_note))
   }
+  # Cut at its NUL, an unmeasured token stays one.
+  google <- c(charToRaw("User-agent: Googlebot"), as.raw(0L),
+              charToRaw("x\nDisallow: /\n"))
+  r <- robots_evaluate_text_v1(google, "https://example.com/x",
+                               reader = "claude")$results
+  expect_identical(r$group_selection_provenance, "inferred")
+  expect_identical(r$group_note, spec_note("N7"))
   # A value with no leading token character names nothing.
   none <- robots_evaluate_text_v1(
     "User-agent: /x\nDisallow: /\n\nUser-agent: *bot\nDisallow: /\n",
@@ -1018,7 +1119,8 @@ test_that("the tier of a NUL or invalid UTF-8 group line follows the parse", {
 
 test_that("a ChatGPT-User value cut at its NUL names ChatGPT-User", {
   # The group line is cut at its NUL, so the separate group names
-  # ChatGPT-User and no OAI-SearchBot, as the parse reads it (ROBO-aqtwemee).
+  # ChatGPT-User and no OAI-SearchBot, as the parse reads it (ROBO-aqtwemee),
+  # a case observed since 2026-12-07 (ROBO-ljqhrlgx).
   body <- c(
     charToRaw("User-agent: OAI-SearchBot\nDisallow: /a\n\n"),
     charToRaw("User-agent: ChatGPT-User"), as.raw(0L),
@@ -1030,8 +1132,8 @@ test_that("a ChatGPT-User value cut at its NUL names ChatGPT-User", {
   )$results
   expect_identical(r$url_decision, c("disallow", "allow"))
   expect_identical(r$group_token, c("OAI-SearchBot", "OAI-SearchBot"))
-  expect_identical(r$group_selection_provenance, c("inferred", "inferred"))
-  expect_identical(r$group_note, rep(spec_note(c("N1", "N8")), 2L))
+  expect_identical(r$group_selection_provenance, c("observed", "observed"))
+  expect_identical(r$group_note, rep(spec_note("N1"), 2L))
 })
 
 test_that("the structural scan reads Google's `*` rule and parses once", {
@@ -1143,38 +1245,29 @@ test_that("each note is its exact string and splits back on \"; \"", {
     reader_group_note_v1("N5", "claude"),
     spec_notes$N5("claude", "Claude-User")
   )
-  expect_identical(
-    reader_group_note_v1("N6", "bing"), spec_notes$N6("bing")
-  )
-  expect_identical(
-    reader_group_note_v1("N6", "yandex"), spec_notes$N6("yandex")
-  )
+  # N6, the refusal note of an unrecorded bing or yandex token, was
+  # retired by U4, when the generic mode was bound; its id is not reused.
+  expect_null(reader_group_note_v1("N6", "bing"))
   all_notes <- c(
     vapply(ids, reader_group_note_v1, character(1L)),
-    reader_group_note_v1("N5", "chatgpt"), reader_group_note_v1("N5", "claude"),
-    reader_group_note_v1("N6", "bing"), reader_group_note_v1("N6", "yandex")
+    reader_group_note_v1("N5", "chatgpt"), reader_group_note_v1("N5", "claude")
   )
   expect_false(any(grepl(";", all_notes, fixed = TRUE)))
   expect_false(any(grepl("[.]$", all_notes)))
   joined <- paste(all_notes, collapse = "; ")
   expect_identical(strsplit(joined, "; ", fixed = TRUE)[[1L]],
                    unname(all_notes))
-  # The join order on the rows: N2 before N5, N3 and N4 before N6.
+  # The join order on the rows: N2 before N5; N3 and N4 stand alone since
+  # U4 (section 4.3: "After U4 they carry N3 or N4 alone").
   claudebot <- selection_of("ClaudeBot", reader = "claude")[["group_note"]]
   expect_identical(
     strsplit(claudebot, "; ", fixed = TRUE)[[1L]],
     c(spec_notes$N2, spec_notes$N5("claude", "Claude-User"))
   )
   family <- selection_of("YandexImages", "yandex", "yandex")[["group_note"]]
-  expect_identical(
-    strsplit(family, "; ", fixed = TRUE)[[1L]],
-    c(spec_notes$N3, spec_notes$N6("yandex"))
-  )
+  expect_identical(family, spec_notes$N3)
   msnbot <- selection_of("msnbot", "bing", "bing")[["group_note"]]
-  expect_identical(
-    strsplit(msnbot, "; ", fixed = TRUE)[[1L]],
-    c(spec_notes$N4, spec_notes$N6("bing"))
-  )
+  expect_identical(msnbot, spec_notes$N4)
   # N8 joins after N1 on an inferred ChatGPT-User row.
   ads <- robots_evaluate_text_v1(
     deciding_bodies$ads, "https://example.com/x", reader = "chatgpt"
@@ -1529,10 +1622,10 @@ test_that("case variants of recorded tokens keep their recorded mode", {
     list("googlebot-image", "google", "exact_else_parent_else_wildcard",
          "documented", NULL),
     list("ADSBOT-GOOGLE", "google", "exact_only", "documented", NULL),
-    list("CHATGPT-USER", "chatgpt", "exact_only", "inferred", c("N1", "N8")),
+    list("CHATGPT-USER", "chatgpt", "exact_only", "observed", "N1"),
     list("claudebot", "claude", "exact_else_wildcard", "assumed",
          c("N2", "N5")),
-    list("CLAUDE-USER", "claude", "exact_else_wildcard", "inferred", "N7")
+    list("CLAUDE-USER", "claude", "exact_else_wildcard", "observed", NULL)
   )
   for (case in cases) {
     got <- selection_of(case[[1L]], reader = case[[2L]])
@@ -1721,8 +1814,8 @@ test_that("`readers$group_selection` holds the 25 rows of section 7", {
       recorded$measured,
       c(rep("2026-11-09", 11L), "2026-07-23 and 2026-11-16 to 2026-11-26",
         "2026-07-23", rep("2026-11-30 and 2026-12-04", 2L), "2026-07-17",
-        "2026-11-13 to 2026-11-16 and 2026-12-02",
-        "2026-11-12 to 2026-11-13", "2026-11-22")
+        "2026-11-13 to 2026-11-16, 2026-12-02 and 2026-12-07",
+        "2026-11-12 to 2026-11-13, 2026-12-02 and 2026-12-07", "2026-11-22")
     )
     chatgpt <- recorded[recorded$reader == "chatgpt", ]
     expect_identical(chatgpt$matcher_token, "OAI-SearchBot")
@@ -1862,19 +1955,36 @@ test_that("the URL facade fills, agrees or aborts as the text one does", {
   )
 })
 
-test_that("the resolver keeps aborting on bing and yandex, naming the mode", {
-  promise <- paste("The core's generic token mode for unrecorded tokens",
-                   "is vendored but not yet bound (ROBO-bqfdoimn).")
-  for (case in list(c("yandex", "YandexImages"), c("bing", "RandomBot"))) {
-    err <- expect_error(
-      robots_resolve_matcher_profile_v1(case[[1L]], case[[2L]]),
-      class = "robotstxtr_unresolvable_matcher_profile"
-    )
-    expect_true(endsWith(conditionMessage(err), promise))
+test_that("the resolver gives every in-grammar bing or yandex token a row", {
+  # Section 3.5, from U4: an unrecorded token gets the generic mode's row.
+  for (case in list(c("yandex", "YandexImages"), c("bing", "RandomBot"),
+                    c("yandex", "RandomBot"), c("bing", "msnbot"))) {
+    res <- robots_resolve_matcher_profile_v1(case[[1L]], case[[2L]])
+    info <- paste(case, collapse = " ")
+    expect_identical(res$token_policy, "recorded_profiles", info = info)
+    expect_identical(res$group_selection, "exact_else_wildcard", info = info)
+    expect_identical(res$group_selection_provenance, "project_behavior",
+                     info = info)
+    expect_true(is.na(res$profile_id), info = info)
+    expect_true(is.na(res$accepted_token), info = info)
+    expect_true(is.na(res$group_label), info = info)
+    expect_true(is.na(res$profile_revision), info = info)
   }
+  # The crawler-identity hint is the note where it applies, else NA. It
+  # says the token resolves to no recorded profile, and on yandex carries
+  # the facades' N3 caveat.
+  yi <- robots_resolve_matcher_profile_v1("yandex", "YandexImages")$note
+  expect_match(yi, "\"YandexImages\" looks like a crawler identity but is ",
+               fixed = TRUE)
+  expect_match(yi, "not a recorded profile", fixed = TRUE)
+  expect_match(yi, reader_group_note_v1("N3"), fixed = TRUE)
+  bx <- robots_resolve_matcher_profile_v1("bing", "bingbotx")$note
+  expect_match(bx, "not a recorded profile", fixed = TRUE)
+  expect_false(grepl(reader_group_note_v1("N3"), bx, fixed = TRUE))
+  rb <- robots_resolve_matcher_profile_v1("bing", "RandomBot")
+  expect_true(is.na(rb$note))
   # A token outside the grammar never gets the generic mode (3.5): its
-  # abort carries the input message and no promise, under the one class
-  # until the generic mode lands.
+  # abort carries the input message under both classes.
   for (case in list(c("yandex", "YandexBot/3.0"), c("bing", "Bingbot/2.0"),
                     c("bing", "*"), c("yandex", "123"))) {
     err <- expect_error(
@@ -1883,9 +1993,12 @@ test_that("the resolver keeps aborting on bing and yandex, naming the mode", {
     )
     expect_identical(conditionMessage(err),
                      product_token_error_message_v1(case[[2L]]))
-    expect_false(grepl("generic token mode", conditionMessage(err),
-                       fixed = TRUE))
-    expect_false(inherits(err, "robots_invalid_product_token"))
+    expect_s3_class(err, "robots_invalid_product_token")
+    expect_identical(
+      class(err)[1:2],
+      c("robots_invalid_product_token",
+        "robotstxtr_unresolvable_matcher_profile")
+    )
   }
   # The grammar guard runs before the lookup, so an invalid-UTF-8 token
   # gets the same classed abort instead of an encoding error.
@@ -1894,7 +2007,7 @@ test_that("the resolver keeps aborting on bing and yandex, naming the mode", {
   for (backend in c("bing", "yandex")) {
     expect_error(
       robots_resolve_matcher_profile_v1(backend, bad),
-      class = "robotstxtr_unresolvable_matcher_profile"
+      class = "robots_invalid_product_token"
     )
   }
   err <- expect_error(
@@ -1902,7 +2015,34 @@ test_that("the resolver keeps aborting on bing and yandex, naming the mode", {
   )
   expect_match(conditionMessage(err),
                "Its leading valid part is \"YandexBot\"", fixed = TRUE)
-  expect_identical(
-    robots_resolve_matcher_profile_v1("bing", "bingbot")$profile_id, "bingbot"
-  )
+  bingbot <- robots_resolve_matcher_profile_v1("bing", "bingbot")
+  expect_identical(bingbot$profile_id, "bingbot")
+  expect_identical(bingbot$group_selection_provenance, "tester_observed")
+  expect_true(is.na(bingbot$note))
+})
+
+test_that("an NA token is not evaluated by the bing or yandex adapter", {
+  # The binding would read NA as the string "NA", an in-grammar token the
+  # generic mode decides; the adapters map it to the not-evaluated status.
+  body <- list(charToRaw("User-agent: *\nDisallow: /\n"))
+  url <- "https://example.com/"
+  b <- match_bing_v1(body, url, NA_character_)
+  expect_identical(b$native_evaluation_status, "unsupported_profile")
+  expect_identical(b$matcher_status, "unsupported_profile")
+  expect_identical(b$error_class, "robots_unsupported_profile")
+  expect_true(is.na(b$url_decision))
+  expect_true(is.na(b$group_token))
+  y <- match_yandex_v1(body, url, NA_character_)
+  expect_identical(y$native_evaluation_status, "unsupported_crawler")
+  expect_identical(y$matcher_status, "not_evaluated")
+  expect_identical(y$error_class, "robots_unsupported_product_token")
+  expect_true(is.na(y$url_decision))
+  expect_true(is.na(y$group_token))
+  # The out-of-grammar message no longer lists selectors to resolve against.
+  expect_false(grepl("Accepted selectors", b$error_message, fixed = TRUE))
+  expect_false(grepl("Accepted selectors", y$error_message, fixed = TRUE))
+  # The token spelled "NA" is in the grammar and is decided.
+  expect_identical(match_bing_v1(body, url, "NA")$url_decision, "disallow")
+  expect_identical(match_yandex_v1(body, url, "NA")$url_decision,
+                   "disallow")
 })

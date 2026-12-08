@@ -83,7 +83,7 @@ test_that("the contract publishes the table and the moved revisions", {
     cap <- contract$matcher_capability
     expect_identical(cap$google$crawler_tokens, google_crawler_tokens_v1())
     expect_identical(cap$google$token_policy, "arbitrary_valid")
-    expect_identical(contract$schema_revision, "2026-12-06.1")
+    expect_identical(contract$schema_revision, "2026-12-07.1")
     expect_identical(
       contract$policy_revisions[["google"]], "google-robots-policy-2026-11-12"
     )
@@ -304,15 +304,17 @@ test_that("only the google ruleset with the google backend is layered", {
   }
 })
 
-test_that("rows no group-reporting adapter decided carry group_token NA", {
+test_that("every group-reporting adapter names the group that decided", {
+  # The bing and yandex adapters report the core's tier since ROBO-bqfdoimn
+  # (U4): the `*` group decides here.
   r <- ct_eval(ct_star_only, "https://x.com/page", "Yandex",
                ruleset = "yandex", backend = "yandex")
   expect_identical(r$matcher_status, "evaluated")
-  expect_identical(r$group_token, NA_character_)
+  expect_identical(r$group_token, "*")
   r <- ct_eval(ct_star_only, "https://x.com/page", "bingbot",
                ruleset = "bing", backend = "bing")
   expect_identical(r$matcher_status, "evaluated")
-  expect_identical(r$group_token, NA_character_)
+  expect_identical(r$group_token, "*")
   r <- ct_eval(ct_star_only, c("", "https://x.com/page"), "Googlebot-Image",
                backend = "rfc9309")
   # The rfc9309 matcher reports its group too (ROBO-tcgppljp): the `*`

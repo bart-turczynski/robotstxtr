@@ -21,34 +21,59 @@ A data frame with one row per resolved selector and the columns
 the token matched ASCII case-insensitively, as the backend spells it:
 \code{"BINGBOT"} gives \code{bingbot}, and the alias \code{"Yandex"} gives \code{Yandex},
 not \code{YandexBot}; \code{profile_id} says which profile it selects),
-\code{group_label}, \code{group_selection}, and \code{profile_revision}. For a backend
-whose \code{token_policy} is not \code{"bounded_profiles"} there is no closed set to
-resolve against, so the profile columns are \code{NA} and the token is returned
-unchanged. This holds for a \code{google} or \code{rfc9309} token outside the
-RFC 9309 identifier rule too, although \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}
-and \code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} refuse such a token on those backends.
+\code{group_label}, \code{group_selection}, \code{profile_revision}, and, since schema
+revision \code{2026-12-07.1}, \code{group_selection_provenance} and \code{note}.
+
+On \code{"yandex"} and \code{"bing"} a recorded token fills the profile columns,
+with \code{group_selection_provenance} \code{"tester_observed"} and \code{note} \code{NA}. An
+unrecorded in-grammar token leaves \code{profile_id}, \code{accepted_token},
+\code{group_label} and \code{profile_revision} \code{NA}, with \code{group_selection}
+\code{"exact_else_wildcard"} and \code{group_selection_provenance}
+\code{"project_behavior"}; its \code{note} says when the token looks like a crawler
+identity built on a recorded selector (\code{"bingbotx"}, \code{"YandexImages"})
+that no recorded profile covers, else it is \code{NA}. On \code{"yandex"} that note
+adds that the generic mode skips the \code{Yandex} group Yandex documents
+between a robot's own group and \code{*}.
+
+For a backend whose \code{token_policy} is not \code{"recorded_profiles"}
+(\code{"google"}, \code{"rfc9309"}) there is no set to resolve against, so every
+column after \code{token_policy} is \code{NA} and the token is returned unchanged.
+This holds for a \code{google} or \code{rfc9309} token outside the RFC 9309
+identifier rule too, although \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} and
+\code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} refuse such a token on those backends.
 
 \code{group_selection} says which groups the profile reads:
 \code{"exact_only"}, the groups naming it and never \verb{User-agent: *}
 (\code{YandexAdditionalBot}, \code{adidxbot}); \code{"exact_or_suffix_else_wildcard"},
 the groups naming it whole or followed by \code{/}, a space or \code{*}
-(\code{bingbot/2.0}), else \code{*} (\code{bingbot}); and \code{"prefix_else_wildcard"}, the
+(\code{bingbot/2.0}), else \code{*} (\code{bingbot}); \code{"prefix_else_wildcard"}, the
 groups whose value is the longest prefix of \code{YandexBot/3.0}, at least
-\code{Yandex} long, else \code{*} (\code{YandexBot} and \code{Yandex}). Two accepted
-selectors on one backend are therefore not always interchangeable.
+\code{Yandex} long, else \code{*} (\code{YandexBot} and \code{Yandex}); and
+\code{"exact_else_wildcard"}, the groups naming the token whole, else \code{*}
+(every unrecorded token). Two selectors on one backend are therefore not
+always interchangeable.
 }
 \description{
-Checks, at configuration-construction time, that a product token is one the
-named matcher backend will actually accept — and reports what it will DO,
-not merely that it is accepted. Performs no fetch and no matching.
+Checks, at configuration-construction time, what the named matcher backend
+will DO with a product token, and on what evidence, not merely that it is
+accepted. Performs no fetch and no matching.
 }
 \details{
-A \code{bounded_profiles} backend (\code{"yandex"}, \code{"bing"}) accepts a closed set of
-selectors. Passing an unaccepted one is not an error during evaluation: the
-affected rows come back undecided, with \code{url_decision} \code{NA}, which reads like
-a transport failure rather than a configuration mistake. This function turns
-that quiet outcome into a loud one at the point where the mistake is
-actually made.
+A \code{recorded_profiles} backend (\code{"yandex"}, \code{"bing"}) publishes a closed set
+of recorded selectors, whose group selection the vendor was observed to
+use. Since schema revision \code{2026-12-07.1} every other token in RFC 9309's
+identifier grammar (one or more ASCII letters, \verb{_} or \code{-}) gets the
+vendored core's generic token mode, \code{"exact_else_wildcard"}, labeled
+\code{project_behavior}: the core's reading of a token no vendor crawls as, not
+the vendor's behavior (ROBO-bqfdoimn). Before it, the backends were
+\code{bounded_profiles} and such a token aborted here.
+
+A token outside that grammar, such as \code{"YandexBot/3.0"}, \code{"Bingbot/2.0"},
+\code{"*"} or \code{"123"}, is refused by \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} and
+\code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} before any core sees it, so no mode is reported
+for it: on \code{"yandex"} and \code{"bing"} the function aborts, with the facades'
+input message and the classes \code{robots_invalid_product_token} and
+\code{robotstxtr_unresolvable_matcher_profile}.
 
 Checking the evaluation results instead is not equivalent. Profile support
 is a property of the matcher, and a row need not reach the matcher at all —
@@ -73,11 +98,15 @@ robots_resolve_matcher_profile_v1(
 # comes back in `accepted_token`.
 robots_resolve_matcher_profile_v1("bing", "BINGBOT")
 
-# A robot no profile models is not a selector. This is the mistake the
-# function exists to catch, so it errors rather than returning a row.
-try(robots_resolve_matcher_profile_v1("bing", "BingPreview"))
+# A robot no profile records gets the core's generic token mode, labeled
+# project behavior.
+robots_resolve_matcher_profile_v1("bing", c("BingPreview", "RandomBot"))
 
-# An unbounded backend has no closed set to resolve against.
+# A full crawler identity is not a selector: it errors rather than
+# returning a row.
+try(robots_resolve_matcher_profile_v1("yandex", "YandexBot/3.0"))
+
+# A backend without recorded profiles has no set to resolve against.
 robots_resolve_matcher_profile_v1("google", "Googlebot")
 }
 \seealso{

@@ -133,8 +133,10 @@ test_that("equal decisions give no decision_changes row", {
                      urls = c("/p", "/q"))
   expect_identical(nrow(x$decision_changes), 0L)
   expect_identical(x$pair_readers$n_decision_changes, rep(0L, 3L))
+  # bing supplies every capability since ROBO-clmquwuo; yandex's selected
+  # group still waits (ROBO-yvcpayax).
   expect_identical(x$pair_readers$status,
-                   c("compared", "partial", "partial"))
+                   c("compared", "compared", "partial"))
 })
 
 # --- Readers ------------------------------------------------------------------
@@ -147,17 +149,26 @@ test_that("a cross-reader pair never fills a side from the other reader", {
     to_reader = c("bing", "yandex", "yandex"),
     stringsAsFactors = FALSE
   )
+  # Since ROBO-bqfdoimn the siblings decide Googlebot by their generic token
+  # mode, from their own matcher: each side is its own reader's cell.
   x <- cmp_decisions(docs, urls = "/p", tokens = "Googlebot",
                      pairs = pairs)
   cells <- x$cells
   sibling <- cells[cells$reader != "google", ]
-  expect_true(all(is.na(sibling$url_decision)))
-  expect_true(all(sibling$reader_status == "not_available: ROBO-bqfdoimn"))
+  expect_true(all(sibling$url_decision == "disallow"))
+  expect_true(all(sibling$reader_status == "available"))
+  expect_true(all(sibling$group_selection_provenance == "project_behavior"))
+  expect_true(all(sibling$group_token == "*"))
   expect_identical(cells$url_decision[cells$reader == "google"], "disallow")
-  # No cell is supplied by both sides: nothing compared, so no count
-  # (ROBO-jzwxwgjd).
-  expect_identical(x$pair_readers$status, rep("not_compared", 3L))
-  expect_identical(x$pair_readers$n_decision_changes, rep(NA_integer_, 3L))
+  # The selected group's lines are never filled from google's: yandex's
+  # wait, bing's come from its own selection and inventory.
+  yandex <- sibling[sibling$reader == "yandex", ]
+  expect_true(all(vapply(yandex$selected_group_lines, is.character,
+                         logical(1L))))
+  bing <- sibling[sibling$reader == "bing", ]
+  expect_true(all(vapply(bing$selected_group_lines, identical, logical(1L),
+                         1:2)))
+  expect_identical(x$pair_readers$n_decision_changes, rep(0L, 3L))
   expect_identical(nrow(x$decision_changes), 0L)
 })
 
@@ -172,9 +183,11 @@ test_that("a cross-reader pair compares both readers' own cells", {
   x <- cmp_decisions(docs, urls = "/p", tokens = c("bingbot", "Yandex"),
                      pairs = pairs)
   pr <- x$pair_readers
-  expect_identical(pr$status, c("partial", "partial"))
-  # Only the token each sibling decides is compared: bingbot against bing,
-  # Yandex against yandex; both agree with google here.
+  # google against bing is compared since ROBO-clmquwuo; yandex's selected
+  # group still waits.
+  expect_identical(pr$status, c("compared", "partial"))
+  # Since ROBO-bqfdoimn each sibling decides both tokens (the other one by
+  # its generic mode); all agree with google here.
   expect_identical(pr$n_decision_changes, c(0L, 0L))
 })
 
@@ -259,8 +272,10 @@ test_that("raw rule value and group lines are never google's value", {
   sib <- own_token(cells[cells$reader %in% c("bing", "yandex"), ])
   expect_identical(sib$matched_rule_value_raw,
                    list(charToRaw("/p"), charToRaw("/p")))
+  # bing joins its own selected group's lines (ROBO-clmquwuo); yandex's
+  # wait on its parse inventory.
   expect_identical(sib$selected_group_lines,
-                   rep(list("not_available: ROBO-bqfdoimn"), 2L))
+                   list(1:2, "not_available: ROBO-yvcpayax"))
 })
 
 # --- Capture state and status rows --------------------------------------------
@@ -767,15 +782,15 @@ test_that("a change of selected group alone is a selected_group change", {
   star <- "User-agent: *\nDisallow: /x\n"
   x <- cmp_decisions(text_docs(own, star), urls = "/p")
   changes <- x$decision_changes
-  # Only google reports its group; bing and yandex report none (their
-  # selected_group capability is not_available), so the same bytes give
-  # them no change row: not testable for them until ROBO-bqfdoimn.
-  expect_identical(unique(changes$from_reader), "google")
-  expect_identical(changes$change, rep(list("selected_group"), 3L))
-  expect_identical(changes$from_group_token, c("ExampleBot", "bingbot",
-                                               "Yandex"))
-  expect_identical(changes$to_group_token, rep("*", 3L))
-  expect_identical(x$pair_readers$n_decision_changes, c(3L, 0L, 0L))
+  # google and bing (since ROBO-clmquwuo) report their group; yandex's
+  # selected_group capability is not_available (ROBO-yvcpayax), so the same
+  # bytes give it no change row.
+  expect_identical(unique(changes$from_reader), c("google", "bing"))
+  expect_identical(changes$change, rep(list("selected_group"), 6L))
+  expect_identical(changes$from_group_token,
+                   rep(c("ExampleBot", "bingbot", "Yandex"), 2L))
+  expect_identical(changes$to_group_token, rep("*", 6L))
+  expect_identical(x$pair_readers$n_decision_changes, c(3L, 3L, 0L))
 })
 
 test_that("a change of matcher_status alone is a reason change", {
@@ -797,13 +812,14 @@ test_that("a change of matcher_status alone is a reason change", {
 })
 
 test_that("a reader-level gap alone makes a pair partial", {
-  # Each reader's own token only, so every cell is supplied: bing and
-  # yandex are partial for their selected_group capability alone.
+  # Each reader's own token only, so every cell is supplied: yandex is
+  # partial for its selected_group capability alone; bing supplies it
+  # since ROBO-clmquwuo.
   for (reader in c("google", "bing", "yandex")) {
     x <- cmp_decisions(text_docs(d_block, d_none), urls = "/p",
                        tokens = dc_tokens[[reader]], readers = reader)
     expect_true(all(x$cells$reader_status == "available"), info = reader)
-    expected <- if (reader == "google") "compared" else "partial"
+    expected <- if (reader == "yandex") "partial" else "compared"
     expect_identical(x$pair_readers$status, expected, info = reader)
     expect_identical(x$pair_readers$n_decision_changes, 1L, info = reader)
   }
@@ -812,8 +828,8 @@ test_that("a reader-level gap alone makes a pair partial", {
 test_that("a cell-level gap alone makes a pair partial", {
   # google's capabilities are never not_available, so only a cell it
   # cannot supply makes its pair partial; no real input gives one, hence
-  # the mock. Not testable under bing or yandex: their selected_group
-  # capability already makes every pair partial.
+  # the mock. Not testable under yandex: its selected_group capability
+  # already makes every pair partial.
   real <- evaluate_rows_v1
   local_mocked_bindings(evaluate_rows_v1 = function(...) {
     res <- real(...)

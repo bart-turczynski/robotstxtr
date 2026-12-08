@@ -37,7 +37,7 @@ test_that("contract metadata publishes revisions and sibling ranges", {
   contract <- robots_engine_contract_v1()
   expect_s3_class(contract, "robots_engine_contract_v1")
   expect_identical(contract$contract_id, "robotstxtr.engine-aware/v1")
-  expect_identical(contract$schema_revision, "2026-12-06.1")
+  expect_identical(contract$schema_revision, "2026-12-07.1")
   expect_match(contract$matcher_revisions[["google"]], "22b355ff")
   expect_identical(
     contract$matcher_availability[["google"]], "available"
@@ -121,25 +121,21 @@ test_that("policy ruleset and matcher backend remain independent", {
   )
 
   # The RFC 9309 matcher evaluates since ROBO-tcgppljp, the active Yandex
-  # backend evaluates to a real decision; the active Bing backend rejects the
-  # non-Bing token "Yandex" with unsupported_profile (no decision, never a
-  # fallthrough). Policy still resolves independently of the backend on every
-  # row.
+  # backend evaluates to a real decision, and the active Bing backend decides
+  # the non-Bing token "Yandex" by its core's generic token mode since
+  # ROBO-bqfdoimn, as project behavior (never a fallthrough). Policy still
+  # resolves independently of the backend on every row.
   expect_identical(x$results$policy_status, rep("evaluated", 3L))
   expect_identical(x$results$policy_action, rep("use_rules", 3L))
-  expect_identical(
-    x$results$matcher_status,
-    c("evaluated", "evaluated", "unsupported_profile")
-  )
+  expect_identical(x$results$matcher_status, rep("evaluated", 3L))
   expect_identical(
     x$results$matcher_availability, rep("available", 3L)
   )
+  expect_identical(x$results$url_decision, rep("disallow", 3L))
+  expect_identical(x$results$reason, rep("rule_disallow", 3L))
   expect_identical(
-    x$results$url_decision, c("disallow", "disallow", NA_character_)
-  )
-  expect_identical(
-    x$results$reason,
-    c("rule_disallow", "rule_disallow", "unsupported_profile")
+    x$results$group_selection_provenance,
+    c("application_choice", "tester_observed", "project_behavior")
   )
   # The body has no final line end, so `final_line` decides (a choice).
   expect_identical(
@@ -183,17 +179,13 @@ test_that("matcher dispatch uses only the explicitly selected backend", {
   )
 
   # Only the Google row hits the (mocked) Google matcher; the Yandex row is
-  # routed to the active Yandex adapter, which -- token "bot" being unsupported
-  # -- emits its own not_evaluated reason Google never produces. No fallthrough.
+  # routed to the active Yandex adapter, which decides the unrecorded token
+  # "bot" by its generic mode (ROBO-bqfdoimn) and reports the `*` group the
+  # mocked Google matcher never reports. No fallthrough.
   expect_identical(calls$google, 1L)
-  expect_identical(
-    x$results$matcher_status, c("evaluated", "not_evaluated")
-  )
-  expect_identical(x$results$url_decision, c("disallow", NA_character_))
-  expect_identical(
-    x$results$reason,
-    c("rule_disallow", "unsupported_product_token")
-  )
+  expect_identical(x$results$matcher_status, c("evaluated", "evaluated"))
+  expect_identical(x$results$url_decision, c("disallow", "disallow"))
+  expect_identical(x$results$group_token, c(NA_character_, "*"))
 })
 
 test_that("unknown or unavailable matcher dispatch never falls through", {

@@ -1,0 +1,38 @@
+# The public surface every v2 test file is built around. Each name below has
+# an owning v2 test file; adding or removing an export or a print method
+# fails here, so the ownership map is updated in the same change.
+
+test_that("the namespace exports exactly the fifteen public functions", {
+  expected <- c(
+    "allowed_by_robots_text",
+    "allowed_by_robots_url",
+    "as_legacy_robots_decisions_v1",
+    "robots_body",
+    "robots_compare_documents",
+    "robots_compare_fetches",
+    "robots_engine_contract_v1",
+    "robots_engine_contract_v2",
+    "robots_evaluate_text_v1",
+    "robots_evaluate_url_v1",
+    "robots_fetch",
+    "robots_resolve_matcher_profile_v1",
+    "robots_validate_full",
+    "robots_validate_text",
+    "robots_validate_url"
+  )
+  exports <- getNamespaceExports("robotstxtr")
+  expect_identical(sort(exports, method = "radix"), expected)
+})
+
+test_that("the five print methods are registered, and no other S3 method", {
+  expected <- c(
+    "print.robots_decisions",
+    "print.robots_engine_decisions_v1",
+    "print.robots_fetch_comparison",
+    "print.robots_fetches",
+    "print.robots_validations"
+  )
+  methods <- getNamespaceInfo("robotstxtr", "S3methods")
+  registered <- paste(methods[, 1L], methods[, 2L], sep = ".")
+  expect_identical(sort(registered, method = "radix"), expected)
+})

@@ -162,6 +162,10 @@ string, byte-equal to `inst/vendor/robotstxtyandex/MANIFEST.dcf`'s
 `MatcherRevision`. The separately inspectable library/payload/profile/corpus/
 evidence/profile-source fields are published as
 `robots_engine_contract_v1()$matcher_identity$yandex`.
+Since schema revision `2026-12-07.1` (ROBO-bqfdoimn) it no longer stops at
+its profiles: any other token in RFC 9309's identifier grammar gets the
+core's generic token mode, labeled `project_behavior` ("Accepted
+matcher-profile selectors" below). It still never falls back to Google.
 
 The activation schema adds one public list column, `matched_rule_value_raw`,
 with exactly one element per result row: exact owning-rule bytes for a matched
@@ -511,24 +515,30 @@ section 10), a ChatGPT-User row under `chatgpt` or a Claude-User row under
 `claude` that the matcher decided carries the tier of the case that decided
 it, read from Google's parse of the body the matcher read: `observed` where
 agent-view's probes covered the case, `inferred` (Google's rule) where none
-did. Claude-User's own group allowing beside a `*` group of its own (a
-`*` stacked in Claude-User's group does not count), `*` deciding
-beside a group naming another token, ChatGPT-User with no `OAI-SearchBot`
-group beside a group naming a token other than ChatGPT-User or GPTBot, and
-ChatGPT-User decided by an `OAI-SearchBot` group beside a group naming
-ChatGPT-User and no `OAI-SearchBot` (ROBO-aqtwemee) are `inferred`, with a
-note saying what was measured. Every other row keeps its pair's tier, and
-no decision moves.
+did. `*` deciding a Claude-User row beside a group naming another token,
+unless the file has no `*` group of its own and names only Claude-SearchBot,
+ClaudeBot, anthropic-ai, claude-web, Claude, Anthropic, Claude- or
+OAI-SearchBot (measured 2026-12-02 and 2026-12-07, ROBO-gcurzngy, in
+`2026-12-07.1`; its own group over `*`, `inferred` until then, is
+`observed` since), and ChatGPT-User with no `OAI-SearchBot` group beside a
+group naming a token other than ChatGPT-User, GPTBot, `ChatGPT`, `OpenAI`
+or `OAI` are `inferred`, with a note saying what was measured. ChatGPT-User
+decided by an `OAI-SearchBot` group beside a group naming ChatGPT-User and
+no `OAI-SearchBot` was `inferred` from `2026-11-29.1` (ROBO-aqtwemee) and is
+`observed` in `2026-12-07.1` (ROBO-ljqhrlgx); `ChatGPT`, `OpenAI` and `OAI`
+joined the measured tokens then too. Every other row keeps its pair's tier,
+and no decision moves.
 
 `group_note` carries the fixed notes of `design/reader-token-model.md`
 section 4.3, joined by `"; "` in the order of their ids: the redirect on
 every ChatGPT-User row, whether or not the file has an `OAI-SearchBot`
 group; ClaudeBot's recorded divergence from Google's parser; the Yandex
 middle tier the generic mode does not model; `msnbot`'s contradicted Bing
-tier; the agent readers' assumed cells on another token; until
-ROBO-bqfdoimn binds the generic mode, the bing or yandex refusal of an unrecorded token;
-and, on an `inferred` Claude-User or ChatGPT-User row, what was and was
-not measured.
+tier; the agent readers' assumed cells on another token; and, on an
+`inferred` Claude-User or ChatGPT-User row, what was and was not measured.
+Until schema revision `2026-12-07.1` a sixth note, N6, marked the bing or
+yandex refusal of an unrecorded token; ROBO-bqfdoimn bound the generic mode
+and retired it.
 The print method shows each distinct note once as `Group note: <text>`.
 Under `claude`, the size refusal applies to every token, and its note and
 warning say it is assumed on a token other than Claude-User.
@@ -623,9 +633,10 @@ the Google crawler modes: neither reader has a parent token.
   also a group naming both), never a `User-agent: ChatGPT-User` group
   (26/26), `*` (49/49) or a GPTBot group (5/5) (AGEN-anxylhbt; the
   OAI-SearchBot and `*` cases again on fresh hosts 2026-12-02,
-  ROBO-kmhnnvuf); a separate
-  ChatGPT-User group beside an OAI-SearchBot group is `inferred`, no probe
-  having covered it (ROBO-aqtwemee). The reader
+  ROBO-kmhnnvuf); a separate ChatGPT-User group beside an OAI-SearchBot
+  group neither adds nor lifts a block, and a `ChatGPT`, `OpenAI` or `OAI`
+  group does not bind it (2026-12-07, AGEN-ypakknxh and AGEN-hpjulvuu, the
+  latter on the counted reading; ROBO-ljqhrlgx). The reader
   matches with `OAI-SearchBot` and `*` ignored, so a file with no
   `OAI-SearchBot` group gives `default_allow` with `group_token` `NA`. The
   agents are not added to the Google crawler-token table, which is read
@@ -754,7 +765,9 @@ The tiers follow the owner's rule
 on ROBO-kgqlcpjn that each behavior is labeled with the evidence it rests on:
 `observed` (the request bytes in edge logs, or the agent's verdicts across a
 probe matrix), `inferred` (deduced from verdicts; ChatGPT-User's uppercasing
-rests on one verdict, `r103-esc1-lo`, the one raw miss of 37/38) and
+before matching rests on one verdict, `r103-esc1-lo`, the one raw miss of
+37/38, although the request was seen upper case on 2026-12-07,
+AGEN-bazlvbok, ROBO-tfvxuyke) and
 `unmeasured` (never modeled). A `source` is a path in agent-view-research
 (`converters/openai.md`, `access-and-blocklists/claude-blocklist.md`,
 `access-and-blocklists/robots-parser-ports.md`), the agent-view probe that
@@ -778,8 +791,9 @@ conforming implementation gives it. Before that revision they returned
 `matcher_status = "capability_unavailable"` (reason
 `matcher_capability_unavailable`; the rfc9309 revision was
 `capability-unavailable-v1`). Bing matcher
-requests are available, bounded to its supported vendor profiles
-(`bounded_profiles`). The RFC 9309 and Bing policy tables still resolve
+requests are available, for its recorded vendor profiles and, since schema
+revision `2026-12-07.1`, any other in-grammar token by the core's generic
+mode (`recorded_profiles`; `bounded_profiles` before it). The RFC 9309 and Bing policy tables still resolve
 independently where the accepted design has evidence. Bing fetch/status policy
 remains a `documentation_gap`; `assumed_rfc9309` is a separately named
 application policy and is never reported as Bing.
@@ -1272,8 +1286,11 @@ as RFC, Yandex, or Bing behavior.
 
 A new backend must also declare its **token policy**: whether it accepts any
 valid token as its own semantics (`arbitrary_valid`, as Google does for
-group selection) or is bounded to a fixed set of supported vendor profiles
-(`bounded_profiles`, as Yandex and Bing are; RFC 9309 uses `rfc9309`). This
+group selection) or publishes a fixed set of recorded vendor profiles with
+the core's generic token mode for every other token (`recorded_profiles`,
+as Yandex and Bing are since schema revision `2026-12-07.1`; they were
+`bounded_profiles`, refusing every other token, before it; RFC 9309 uses
+`rfc9309`). This
 boundary is published as data on the contract object as
 `robots_engine_contract_v1()$matcher_capability`, keyed per backend with
 `token_policy`, `matcher_semantics`, and a human-readable `note`. Google
@@ -1286,6 +1303,21 @@ result is never a claim of compatibility with — or a prediction of — the
 crawler the token names.
 
 ## Accepted matcher-profile selectors
+
+Amended 2026-12-07 (ROBO-bqfdoimn, schema revision `2026-12-07.1`,
+`design/reader-token-model.md` sections 3.5 and 3.6): `bounded_profiles` is
+now `recorded_profiles`. The published set is the backend's recorded
+tokens, whose group selection the vendor was observed to use, and every
+other token in RFC 9309's identifier grammar is decided by the vendored
+core's generic token mode (`Policy::EvaluateToken`): the groups naming the
+token whole, ASCII case-insensitively, else the `*` groups, else none,
+`exact_else_wildcard` labeled `project_behavior`. The refusals this section
+describes below are reached only by a token outside that grammar, which
+the facades refuse as input first; `robots_resolve_matcher_profile_v1()`
+returns a row for every in-grammar token, with `group_selection_provenance`
+and `note`, and aborts on a token outside it with
+`robots_invalid_product_token` and `robotstxtr_unresolvable_matcher_profile`.
+The text below is kept as the record of the bounded contract.
 
 A backend whose `token_policy` is `bounded_profiles` accepts a closed set of
 selectors and rejects everything else. As of schema revision `2026-08-25.1`

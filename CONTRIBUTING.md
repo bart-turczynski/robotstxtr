@@ -41,8 +41,8 @@ gate by hand on `HEAD`:
 ```
 
 The gate checks the committed tree, never uncommitted edits, so commit a fix
-before you push it. A diff that is docs-only (`design/**/*.md` and the like)
-gets the docs tier: spelling and `pkgdown::check_pkgdown()`. Any other diff
+before you push it. A diff that is docs-only (`design/**/*.md` and the like,
+plus `AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING.md`) gets the docs tier: spelling and `pkgdown::check_pkgdown()`. Any other diff
 gets the full tier: spelling, `pkgdown::check_pkgdown()`, the `NEWS.md`
 heading against `DESCRIPTION`'s Version, `codemeta.json` against
 `DESCRIPTION`, docs drift, lintr, `README.md` against a fresh knit of
@@ -85,4 +85,4 @@ and why `.lintr` holds the linters it does in
 [`design/linter-set.md`](https://gitlab.com/bart-turczynski/robotstxtr/-/blob/main/design/linter-set.md).
 `docs/` is the generated pkgdown site, not design docs.
 
-Keep local-only planning state in `_scratch/`. Do not commit `_scratch/`, `.fp/`, secrets, dependency folders, build outputs, or generated caches.
+Keep local-only planning notes in `_scratch/`, and run output (logs, check output, build trees) in `tmp/`. Do not commit `_scratch/`, `tmp/`, `.fp/`, secrets, dependency folders, build outputs, or generated caches.

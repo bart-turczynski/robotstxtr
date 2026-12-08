@@ -93,10 +93,17 @@ iw_digest <- function(frame) {
 # robotstxtyandex 0.3.0: against the old frame, only the bad_utf8 row for
 # /a<FF> and Yandex moves (disallow to default_allow, as the target's 0xFF
 # is now %FF; ROBO-spssfbdo), and the unsupported-token message now names
-# YandexBot among the accepted selectors.
+# YandexBot among the accepted selectors. Both were re-pinned for
+# ROBO-bqfdoimn (U4): each frame gains the `group_token` native column, and
+# the FooBot rows, refused by the core before, are decided by its generic
+# token mode (`*` where a `*` group applies); the recorded tokens' rows move
+# only in `group_token` (test-reader-token-bqfdoimn.R pins that). Then the
+# refusal message for a token outside the identifier grammar was reworded
+# (no accepted selectors, no resolver hint): only the `error_message` of the
+# empty-token rows the core refuses moves.
 iw_pinned <- c(
-  yandex = "80ba415ab4932d06e6a8b59a8115ca76",
-  bing = "bd3e1b4caa6d74d34f20bdf5b40b332f"
+  yandex = "12c80e5030d464f357fff3cdf4e38d36",
+  bing = "cd39bede95f55d99049b5d9e49da0c12"
 )
 
 test_that("each adapter's full frame on the synthesized batch is unchanged", {
@@ -132,9 +139,17 @@ test_that("an empty batch returns the empty frame of each adapter", {
     attr(out, "n_parse_calls") <- 0L
     out
   }
+  # `group_token` follows the native status columns (ROBO-bqfdoimn).
+  with_token <- function(cols) {
+    at <- match("native_evaluation_status", names(cols))
+    c(cols[seq_len(at)], list(group_token = character()),
+      cols[-seq_len(at)])
+  }
   expected <- list(
-    yandex = empty_frame(columns),
-    bing = empty_frame(c(list(native_parse_status = character()), columns))
+    yandex = empty_frame(with_token(columns)),
+    bing = empty_frame(with_token(
+      c(list(native_parse_status = character()), columns)
+    ))
   )
   for (backend in names(iw_adapters)) {
     for (args in list(

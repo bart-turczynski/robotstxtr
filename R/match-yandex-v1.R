@@ -41,13 +41,12 @@ yandex_map_native_v1 <- function(native, url_decision) {
   error_stage[unsupported | invalid_target] <- "input"
   error_class[unsupported] <- "robots_unsupported_product_token"
   error_class[invalid_target] <- "robots_invalid_request_target"
-  error_message[unsupported] <- sprintf(
-    paste0(
-      "Robots product token is not supported by the Yandex matcher backend. ",
-      "Accepted selectors: %s. Resolve the token before evaluating with ",
-      "robots_resolve_matcher_profile_v1()."
-    ),
-    accepted_selectors_phrase_v1("yandex")
+  # Since ROBO-bqfdoimn the core decides every token in RFC 9309's
+  # identifier grammar, so only a token outside it, or NA, reaches this
+  # status; robots_resolve_matcher_profile_v1() aborts on such a token.
+  error_message[unsupported] <- paste0(
+    "Robots product token is outside RFC 9309's identifier grammar (ASCII ",
+    "letters, `_` or `-`), so the Yandex matcher does not evaluate it."
   )
   error_message[invalid_target] <-
     "A request target could not be derived from the URL."
@@ -90,11 +89,16 @@ yandex_extract_request_target <- function(url) {
 #'   single value recycled).
 #' @param product_tokens A character vector of robots product tokens, one per
 #'   row (or a single value recycled). Passed through to the engine's
-#'   EvaluateChecked; the supported-token boundary is the engine's behavior, not
-#'   an adapter allowlist.
+#'   `Policy::EvaluateToken` (ROBO-bqfdoimn): the recorded profiles decide as
+#'   EvaluateChecked does, any other token in RFC 9309's identifier grammar
+#'   gets the core's generic mode, and a token outside it is
+#'   `unsupported_crawler`. That boundary is the engine's behavior, not an
+#'   adapter allowlist.
 #'
 #' @return A data.frame with one row per input carrying
-#'   `native_evaluation_status`, `matcher_status`, `url_decision`, `reason`,
+#'   `native_evaluation_status`, `group_token` (the caller's token where groups
+#'   naming it decided, `"*"` where the `*` groups did, else NA),
+#'   `matcher_status`, `url_decision`, `reason`,
 #'   `matched_line`, `matched_rule_type`, `matched_rule_value`, the
 #'   `matched_rule_value_raw` list column (exact bytes / `raw(0)` / `NULL`),
 #'   `matcher_input_bytes`, `matcher_body_truncated`, and `error_stage` /
@@ -104,11 +108,11 @@ yandex_extract_request_target <- function(url) {
 #' @noRd
 match_yandex_v1 <- function(bodies, urls, product_tokens) {
   run_batch_matcher_v1(
-    bodies, urls, product_tokens,
+    bodies, urls, matcher_token_na_as_refused_v1(product_tokens),
     bodies_class = "robotstxtr_invalid_yandex_bodies",
     extract_target = yandex_extract_request_target,
     native_eval = yandex_evaluate_checked_batch,
     map_status = yandex_map_native_v1,
-    native_columns = "native_evaluation_status"
+    native_columns = c("native_evaluation_status", "group_token")
   )
 }

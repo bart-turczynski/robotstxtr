@@ -23,6 +23,17 @@
 # Bing's own; its request-target extractor and native call live in
 # R/bing-native.R.
 
+# An NA product token crosses the cpp11 boundary as the string "NA", which is
+# in RFC 9309's identifier grammar, so EvaluateToken would decide it. Send the
+# empty string instead, which is outside the grammar: the core returns its
+# not-evaluated status (bing `unsupported_profile`, yandex
+# `unsupported_crawler`). Shared by match_bing_v1() and match_yandex_v1().
+matcher_token_na_as_refused_v1 <- function(product_tokens) {
+  product_tokens <- as.character(product_tokens)
+  product_tokens[is.na(product_tokens)] <- ""
+  product_tokens
+}
+
 # Map the native Bing columns onto SS10 matcher_status, reason and the error
 # columns.
 bing_map_native_v1 <- function(native, url_decision) {
@@ -83,13 +94,12 @@ bing_map_native_v1 <- function(native, url_decision) {
   error_class[invalid_target] <- "robots_invalid_request_target"
   error_class[input_limit] <- "robots_matcher_input_limit_exceeded"
   error_class[work_limit] <- "robots_matcher_work_limit_exceeded"
-  error_message[unsupported] <- sprintf(
-    paste0(
-      "Robots product token is not a supported Bing profile. Accepted ",
-      "selectors: %s. Resolve the token before evaluating with ",
-      "robots_resolve_matcher_profile_v1()."
-    ),
-    accepted_selectors_phrase_v1("bing")
+  # Since ROBO-bqfdoimn the core decides every token in RFC 9309's
+  # identifier grammar, so only a token outside it, or NA, reaches this
+  # status; robots_resolve_matcher_profile_v1() aborts on such a token.
+  error_message[unsupported] <- paste0(
+    "Robots product token is outside RFC 9309's identifier grammar (ASCII ",
+    "letters, `_` or `-`), so the Bing matcher does not evaluate it."
   )
   error_message[invalid_target] <-
     "A request target could not be derived from the URL."
@@ -123,13 +133,17 @@ bing_map_native_v1 <- function(native, url_decision) {
 #' @param urls A character vector of absolute HTTP(S) URLs, one per row (or a
 #'   single value recycled).
 #' @param product_tokens A character vector of robots product tokens, one per
-#'   row (or a single value recycled). Passed through to `Policy::Evaluate`; the
-#'   bounded-profile boundary (bingbot/adidxbot) is engine behavior, not an
-#'   adapter allowlist -- every other non-empty token returns the native
-#'   `unsupported_profile` outcome.
+#'   row (or a single value recycled). Passed through to
+#'   `Policy::EvaluateToken` (ROBO-bqfdoimn): the recorded profiles (bingbot,
+#'   adidxbot) decide as `Policy::Evaluate` does, any other token in RFC 9309's
+#'   identifier grammar gets the core's generic mode, and a token outside it
+#'   returns the native `unsupported_profile` outcome. That boundary is engine
+#'   behavior, not an adapter allowlist.
 #'
 #' @return A data.frame with one row per input carrying `native_parse_status`,
-#'   `native_evaluation_status`, `matcher_status`, `url_decision`, `reason`,
+#'   `native_evaluation_status`, `group_token` (the caller's token where groups
+#'   naming it decided, `"*"` where the `*` groups did, else NA),
+#'   `matcher_status`, `url_decision`, `reason`,
 #'   `matched_line`, `matched_rule_type`, `matched_rule_value`, the
 #'   `matched_rule_value_raw` list column (exact bytes / `raw(0)` / `NULL`),
 #'   `matcher_input_bytes`, `matcher_body_truncated`, and
@@ -139,11 +153,13 @@ bing_map_native_v1 <- function(native, url_decision) {
 #' @noRd
 match_bing_v1 <- function(bodies, urls, product_tokens) {
   run_batch_matcher_v1(
-    bodies, urls, product_tokens,
+    bodies, urls, matcher_token_na_as_refused_v1(product_tokens),
     bodies_class = "robotstxtr_invalid_bing_bodies",
     extract_target = bing_extract_request_target,
     native_eval = bing_evaluate_batch,
     map_status = bing_map_native_v1,
-    native_columns = c("native_parse_status", "native_evaluation_status")
+    native_columns = c(
+      "native_parse_status", "native_evaluation_status", "group_token"
+    )
   )
 }
