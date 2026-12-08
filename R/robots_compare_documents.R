@@ -77,7 +77,8 @@
 #'   within its comparison set and scope, under each reader against itself;
 #'   a missing or tied `order` there aborts.
 #' @param derive_probes A single `TRUE` or `FALSE`: derive probes from every
-#'   rule value in the Google views on either side of any pair (see Value).
+#'   rule value in the Google views, and in `claude`'s decoded views, on
+#'   either side of any pair (see Value).
 #'   `TRUE` needs `"rules"` in `levels`.
 #' @param max_probes A single whole number from 0 to `.Machine$integer.max`:
 #'   the cap on derived probes, applied to each connected component of
@@ -191,7 +192,9 @@
 #'     rule): `body_label`, `capture_state` (the document's own, so a
 #'     `file` row reads `unknown`), `reader_view`, `status`, `group_id`,
 #'     `group_agents`, `group_key`, `type`, `value_raw` (the bytes as
-#'     written), `value_matched` (the reader's canonical value), `line`,
+#'     written; in `claude`'s decoded view, as decoded, with each invalid
+#'     UTF-8 sequence as `EF BF BD`), `value_matched` (the reader's
+#'     canonical value), `line`,
 #'     and two report-local keys: `rule_key`, equal for the same (`type`,
 #'     `value_raw`) in any reader view, and `rule_id`, equal for the same
 #'     (`rule_key`, `group_key`).
@@ -360,8 +363,11 @@
 #'
 #'   **Derived probes.** `derive_probes = TRUE` adds, per connected
 #'   component of pairs (documents linked by any pair), the probes derived
-#'   from the `value_raw` of every rule in each Google view of its documents
-#'   on either side of a pair (a document in no pair derives none, and
+#'   from the `value_raw` of every rule in each Google view of its documents,
+#'   and in each `claude` decoded view (a body that is not valid UTF-8; a
+#'   view refused for its size adds none), on either side of a pair, a
+#'   document's Google view before its decoded one (a document in no pair
+#'   derives none, and
 #'   under explicit `pairs` has no derived-probe rows in `document_cells`,
 #'   nor in `cells` unless it shares its evaluation key with a paired
 #'   document), reported and compared on that component's
@@ -2653,6 +2659,21 @@ cd_views <- function(intake, labels, keys, evidence, readers, outcomes,
   claude <- list()
   view <- list()
   google <- intersect(readers, cd_google_readers)
+  outs <- list()
+  if (outcomes) {
+    for (r in intersect(readers, cd_view_readers)) {
+      outs[[r]] <- cd_view_outcomes(r, evidence)
+    }
+  }
+  # A view claude refuses is empty, whatever its bytes decode to, so it is
+  # not decoded: the evaluator's refusal, on the document's evidence.
+  refused_vk <- character()
+  if ("claude" %in% readers && nrow(evidence) > 0L) {
+    refused <- vapply(seq_len(nrow(evidence)), function(k) {
+      claude_size_refused_v1(evidence[k, , drop = FALSE], "claude")
+    }, logical(1L))
+    refused_vk <- unique(vk[has & keys$key %in% evidence$source_id[refused]])
+  }
   for (i in which(has & !duplicated(vk))) {
     # No reader with a view of its own: read no body.
     if (length(google) == 0L && !"bing" %in% readers) {
@@ -2668,27 +2689,23 @@ cd_views <- function(intake, labels, keys, evidence, readers, outcomes,
     }
     # Claude-User reads a body that is not valid UTF-8 after replacement
     # decoding (reader_body_v1(), ROBO-gjhhpmaf): a view of its own.
-    if ("claude" %in% readers) {
+    if ("claude" %in% readers && !vk[[i]] %in% refused_vk) {
       decoded <- reader_body_v1(body, "claude")
       if (!identical(decoded, body)) {
         claude[[vk[[i]]]] <- cd_google_view(decoded)
       }
     }
   }
-  if (outcomes) {
-    for (r in intersect(readers, cd_view_readers)) {
-      out <- cd_view_outcomes(r, evidence)
-      at <- match(keys$key, out$key)
-      v <- rep(NA_character_, n)
-      v[has & out$evaluated[at]] <- if (r == "bing") "bing" else "google"
-      if (r == "claude") {
-        v[has & out$evaluated[at] & vk %in% names(claude)] <- "claude"
-      }
-      v[has & out$refused[at]] <- "claude"
-      # A refused view is empty, whatever its bytes decode to.
-      claude[unique(vk[has & out$refused[at]])] <- NULL
-      view[[r]] <- v
+  for (r in names(outs)) {
+    out <- outs[[r]]
+    at <- match(keys$key, out$key)
+    v <- rep(NA_character_, n)
+    v[has & out$evaluated[at]] <- if (r == "bing") "bing" else "google"
+    if (r == "claude") {
+      v[has & out$evaluated[at] & vk %in% names(claude)] <- "claude"
     }
+    v[has & out$refused[at]] <- "claude"
+    view[[r]] <- v
   }
   # Claude's decoded views are numbered last, so Google's and Bing's
   # numbers do not depend on whether claude is read.
@@ -2790,12 +2807,13 @@ cd_empty_view <- function() {
 # equal for the same (type, `value_raw`) in any body, any group and any
 # reader view, `rule_id` equal for the same (`rule_key`, `group_key`; a Bing
 # rule before the first group has `group_key` NA, its own key). `sets`
-# holds the views of each reader view by view key (`google`, then `bing`).
-# The reader view is not part of either key, so a pair across readers
-# matches a rule on what each view computes, and a regrouping reads as
-# `moved` (spec section 5, `rule_changes`). Numbered by first appearance,
-# reader view by reader view, view by view in document order, then by
-# line, so Google's numbers do not depend on whether bing is read.
+# holds the views of each reader view by view key (`google`, `bing`, then
+# `claude`, Claude's decoded views). The reader view is not part of either
+# key, so a pair across readers matches a rule on what each view computes,
+# and a regrouping reads as `moved` (spec section 5, `rule_changes`).
+# Numbered by first appearance, reader view by reader view, view by view
+# in document order, then by line, so Google's numbers do not depend on
+# whether bing or claude is read, nor Bing's on whether claude is.
 cd_rule_keys <- function(sets) {
   rk <- character()
   ri <- character()

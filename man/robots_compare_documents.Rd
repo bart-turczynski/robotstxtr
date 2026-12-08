@@ -59,7 +59,8 @@ within its comparison set and scope, under each reader against itself;
 a missing or tied \code{order} there aborts.}
 
 \item{derive_probes}{A single \code{TRUE} or \code{FALSE}: derive probes from every
-rule value in the Google views on either side of any pair (see Value).
+rule value in the Google views, and in \code{claude}'s decoded views, on
+either side of any pair (see Value).
 \code{TRUE} needs \code{"rules"} in \code{levels}.}
 
 \item{max_probes}{A single whole number from 0 to \code{.Machine$integer.max}:
@@ -182,7 +183,9 @@ With the \code{rules} level:
 rule): \code{body_label}, \code{capture_state} (the document's own, so a
 \code{file} row reads \code{unknown}), \code{reader_view}, \code{status}, \code{group_id},
 \code{group_agents}, \code{group_key}, \code{type}, \code{value_raw} (the bytes as
-written), \code{value_matched} (the reader's canonical value), \code{line},
+written; in \code{claude}'s decoded view, as decoded, with each invalid
+UTF-8 sequence as \verb{EF BF BD}), \code{value_matched} (the reader's
+canonical value), \code{line},
 and two report-local keys: \code{rule_key}, equal for the same (\code{type},
 \code{value_raw}) in any reader view, and \code{rule_id}, equal for the same
 (\code{rule_key}, \code{group_key}).
@@ -352,8 +355,11 @@ tied (only with explicit \code{pairs}; a warning of class
 
 \strong{Derived probes.} \code{derive_probes = TRUE} adds, per connected
 component of pairs (documents linked by any pair), the probes derived
-from the \code{value_raw} of every rule in each Google view of its documents
-on either side of a pair (a document in no pair derives none, and
+from the \code{value_raw} of every rule in each Google view of its documents,
+and in each \code{claude} decoded view (a body that is not valid UTF-8; a
+view refused for its size adds none), on either side of a pair, a
+document's Google view before its decoded one (a document in no pair
+derives none, and
 under explicit \code{pairs} has no derived-probe rows in \code{document_cells},
 nor in \code{cells} unless it shares its evaluation key with a paired
 document), reported and compared on that component's

@@ -1217,8 +1217,11 @@ agent_preset_behaviors_v1 <- function() {
         "days; Claude API web_fetch_20250910, not the web_fetch_20260309 of",
         "the other rows; crawlers and other surfaces not tested; no claim",
         "about the parser's language); only `EF`, `EF BB`, `FF` and a",
-        "truncated `C3` were measured, and one U+FFFD per maximal subpart",
-        "(WHATWG TextDecoder) for a longer run is this package's choice"
+        "truncated `C3` were measured, all served as `charset=utf-8`.",
+        "Unmeasured, this package's choices: one U+FFFD per maximal subpart",
+        "(WHATWG TextDecoder) for a multi-byte invalid run, decoding as",
+        "UTF-8 under a declared non-UTF-8 charset, and Google's",
+        "512,000-byte window over the decoded bytes"
       )
     ),
     row(
@@ -4043,9 +4046,12 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `Disallow: /t/` followed by a raw `\xFF` disallows `/t/%EF%BF%BD` and
 #' allows `/t/%FF`. agent-view measured this through the Claude API
 #' `web_fetch_20250910` tool (`claude-haiku-5-5`) on 2026-12-07 and
-#' 2026-12-08 UTC, 4 of 4 files: `EF`, `EF BB`, `FF` and a truncated `C3`;
-#' the count for a longer invalid run is this package's choice, and the
-#' crawlers and other surfaces were not tested. A valid UTF-8 body, a
+#' 2026-12-08 UTC, 4 of 4 files served as `charset=utf-8`: `EF`, `EF BB`,
+#' `FF` and a truncated `C3`. The crawlers and other surfaces were not
+#' tested. Unmeasured, and this package's choices: the count for a
+#' multi-byte invalid run, decoding as UTF-8 when the server declares
+#' another charset, and Google's 512,000-byte window applied to the
+#' decoded bytes. A valid UTF-8 body, a
 #' leading byte-order mark included, is read byte for byte as before.
 #' `matcher_input_bytes`, `matched_rule_value` and the deciding-case tier
 #' read the decoded body; the 500,000-byte refusal counts the served

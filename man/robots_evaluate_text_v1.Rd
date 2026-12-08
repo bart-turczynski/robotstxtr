@@ -469,9 +469,12 @@ So a partial byte-order mark (\code{EF}, \verb{EF BB}) costs line 1, and
 \verb{Disallow: /t/} followed by a raw \verb{\\xFF} disallows \verb{/t/\%EF\%BF\%BD} and
 allows \verb{/t/\%FF}. agent-view measured this through the Claude API
 \code{web_fetch_20250910} tool (\code{claude-haiku-5-5}) on 2026-12-07 and
-2026-12-08 UTC, 4 of 4 files: \code{EF}, \verb{EF BB}, \code{FF} and a truncated \code{C3};
-the count for a longer invalid run is this package's choice, and the
-crawlers and other surfaces were not tested. A valid UTF-8 body, a
+2026-12-08 UTC, 4 of 4 files served as \code{charset=utf-8}: \code{EF}, \verb{EF BB},
+\code{FF} and a truncated \code{C3}. The crawlers and other surfaces were not
+tested. Unmeasured, and this package's choices: the count for a
+multi-byte invalid run, decoding as UTF-8 when the server declares
+another charset, and Google's 512,000-byte window applied to the
+decoded bytes. A valid UTF-8 body, a
 leading byte-order mark included, is read byte for byte as before.
 \code{matcher_input_bytes}, \code{matched_rule_value} and the deciding-case tier
 read the decoded body; the 500,000-byte refusal counts the served

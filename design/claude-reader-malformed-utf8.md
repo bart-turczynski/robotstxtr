@@ -176,7 +176,8 @@ valid UTF-8 and stays; a line feed or carriage return is never part of a replace
 line keeps its number. The step reaches:
 
 1. **The matcher input.** The decoded body is what the C++ matches, Google's 512,000-byte window
-   included: the window applies to the decoded bytes.
+   included: the window applies to the decoded bytes. Where Claude-User's own window falls on a
+   decoded body is unmeasured; this is robotstxtr's choice.
 2. **The deciding-case parse.** `google_body_agents_v1()`, through
    `robotstxtr_validation_parse_()`, reads the same decoded body, so `group_token`,
    `group_selection_provenance` and the group notes describe the group the matcher used: on
@@ -192,7 +193,7 @@ line keeps its number. The step reaches:
    U+FFFD can triple an invalid byte, so a file served at 500,000 bytes can decode past the
    limit and is still read, and a file served at 500,001 is refused whatever it decodes to.
    Whether Claude counts before or after its own decoding is unmeasured; this is robotstxtr's
-   choice, and the test pins it.
+   choice, and the test pins it. A body refused for its size is never decoded.
 5. **The parse inventory and the document comparator.** `parse_inventory_v1()` gives `claude` a
    view of its own (`reader_view` `"claude"`) on a body that is not valid UTF-8: Google's view
    of the decoded bytes, with each line's byte range the served body's and `input_bytes` the
@@ -200,10 +201,25 @@ line keeps its number. The step reaches:
    `robots_compare_documents()` reads that view for `claude`'s rules, `other_lines`,
    `matched_rule_value_raw`, `selected_group_lines` and derived probes (`source_reader_view`
    `"claude"`); its decoded rule keys are numbered after Google's and Bing's.
-6. **The validator.** `robots_validate()` keeps Google's byte reading (`invalid_utf8`,
-   `invalid_utf8_comment`), and its messages describe Google's matcher and the package's Bing and
-   Yandex matchers, not Claude-User, so nothing there changed. The `chatgpt` reader and the
-   google, bing, yandex and rfc9309 backends keep the bytes too.
+6. **The validator.** `robots_validate_text()` and the other validators keep Google's byte
+   reading (`invalid_utf8`, `invalid_utf8_comment`) and read every check from the bytes. Three
+   checks make statements about Claude-User: the wildcard inheritance codes
+   (`wildcard_disallows_not_inherited`, `allow_reopens_wildcard_disallow`,
+   `wildcard_rules_not_inherited`, which say which crawlers obey only a group),
+   `query_slash_encoded`, and the Claude-User sentence of `rule_slash_split`. On a body that is
+   not valid UTF-8 they could contradict the `claude` reader: a partial byte-order mark before
+   `User-agent: Claude-User` costs Claude-User that line, so it takes the `*` group the
+   validator said it ignores. On such a body (`claude_reads_bytes()`) those statements are left
+   out: no row names Claude-User under those codes (a row naming another crawler too keeps that
+   crawler), `query_slash_encoded` gives no row, and `rule_slash_split` gives no Claude-User
+   sentence, so that row stays info. A line Claude-User's inheritance row would have anchored
+   still counts as reported, so no other check picks it up. Deriving the statements from the
+   decoded body instead would need a second parse of it threaded through each check's group
+   selection, rule values and rendered lines; leaving them out is the narrower change, and the
+   `invalid_utf8` row still marks the file. Every other crawler's statement, and every
+   diagnostic on a valid UTF-8 body, is unchanged: over the corpora below, 819 valid bodies gave
+   byte-identical frames, and on 1,365 malformed variants only Claude-User's rows changed. The
+   `chatgpt` reader and the google, bing, yandex and rfc9309 backends keep the bytes too.
 
 ## Replacement policies
 
@@ -217,7 +233,12 @@ The probe cannot tell them apart. Each case holds one invalid sequence that is e
 byte (`\xEF`, `\xFF`, `\xC3`) or, on rl203 and rl205, a line-1 prefix whose key is lost either
 way; the test shows both policies give the same decisions on all six bodies. The `claude` reader
 takes one per maximal subpart, the WHATWG decoder's count: that is robotstxtr's choice, not a
-measurement.
+measurement, and so is the count for any multi-byte invalid run.
+
+The probe served every file as `text/plain; charset=utf-8`. A body served with a declared
+non-UTF-8 charset (`Content-Type: text/plain; charset=iso-8859-1`) is still decoded as UTF-8
+under `claude`, its charset ignored: whether Claude-User honors a declared charset is unmeasured,
+and this too is robotstxtr's choice.
 
 A cell that would separate them (unmeasured; a candidate for a later agent-view plan, not
 requested here, since this ticket runs no probes):
@@ -264,8 +285,16 @@ Pinned in the test, with no live evidence (unmeasured):
 - **The size cell:** a body served at 500,000 bytes that decodes to about 1.5 MB is read, not
   refused; one byte more is refused.
 - **The parse inventory and comparator:** `claude`'s own decoded view on rl206 and rl204, the
-  shared Google view on a valid body, and the comparator's rules, cells and derived probes on a
-  malformed body.
+  shared Google view on a valid body, the decoded view cut at Google's window when only its
+  decoded bytes pass it, and the comparator's rules, cells and derived probes on a malformed
+  body: claude's rules compared from the decoded view, a derived probe's first source in
+  document order, Google's rule keys unchanged by reading claude, and no decoded rules for a
+  body claude refuses.
+- **The behaviors row:** `replacement_decoding` with its tier, dates, surface and unmeasured
+  choices.
+- **The validator:** on a malformed body no wildcard inheritance row names Claude-User, no
+  `query_slash_encoded` row and no Claude-User sentence in `rule_slash_split`; the valid body
+  is the control, and every other row is the same on both.
 
 Every `claude` pin on a malformed body was checked to go red with the decoding step removed, the
 inventory and comparator pins with their own step removed, and the size pin with the refusal

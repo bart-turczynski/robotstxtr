@@ -519,3 +519,171 @@ test_that("the comparator reads claude's decoded view", {
   # Probes derived from the decoded view name it.
   expect_true("claude" %in% x$probes$source_reader_view)
 })
+
+test_that("the behaviors table records the decoding and its limits", {
+  behaviors <- robots_engine_contract_v1()$readers$behaviors
+  row <- behaviors[behaviors$reader == "claude" &
+                     behaviors$behavior == "replacement_decoding", ]
+  expect_identical(nrow(row), 1L)
+  expect_true(row$modeled)
+  expect_identical(row$evidence_tier, "observed")
+  expect_identical(row$measured, "2026-12-07 and 2026-12-08")
+  for (part in c("AGEN-jigjrqep, 4 of 4 files", "web_fetch_20250910",
+                 "crawlers and other surfaces not tested",
+                 "multi-byte invalid run", "declared non-UTF-8 charset",
+                 "512,000-byte window over the decoded bytes")) {
+    expect_match(row$note, part, fixed = TRUE)
+  }
+  # chatgpt models no decoding.
+  expect_false(any(behaviors$reader == "chatgpt" &
+                     behaviors$behavior == "replacement_decoding"))
+})
+
+test_that("claude's decoded view is cut at Google's window on its bytes", {
+  # Served under the refusal limit, decoded past Google's window: claude's
+  # own view is window_cut, Google's complete.
+  head <- charToRaw("User-agent: Claude-User\nDisallow: /p/\n# ")
+  body <- c(head, rep(as.raw(0xff), 200000L))
+  inv <- parse_inventory_v1(body, c("google", "claude"))
+  rd <- inv$readers
+  expect_identical(rd$reader_view, c("google", "claude"))
+  expect_identical(rd$view_status, c("complete", "window_cut"))
+  expect_identical(rd$input_bytes, c(length(body), 38L))
+  expect_match(rd$note[[2L]], "not valid UTF-8", fixed = TRUE)
+  expect_match(rd$note[[2L]], "The decoded body is over Google's window of ",
+               fixed = TRUE)
+  # Under the window, the decoded view is complete and its note says
+  # nothing of a window.
+  small <- c(head, rep(as.raw(0xff), 1000L))
+  rd <- parse_inventory_v1(small, c("google", "claude"))$readers
+  expect_identical(rd$view_status, c("complete", "complete"))
+  expect_false(grepl("window", rd$note[[2L]], fixed = TRUE))
+})
+
+mu_docs <- function(...) {
+  bodies <- list(...)
+  docs <- data.frame(document_id = paste0("d", seq_along(bodies)),
+                     stringsAsFactors = FALSE)
+  docs$body <- I(bodies)
+  docs$order <- seq_along(bodies)
+  docs
+}
+
+test_that("the comparator compares claude's decoded rules", {
+  # d1's `/t/\xFF` reads as `/t/` U+FFFD under claude; d2 writes that
+  # character validly. Claude's rules therefore do not change; Google's do.
+  docs <- mu_docs(mu_bodies$rl206, mu_both(mu_fffd))
+  x <- robots_compare_documents(docs, tokens = "Claude-User",
+                                readers = "claude", urls = "/x",
+                                derive_probes = FALSE)
+  expect_identical(x$pair_readers$n_rule_changes, 0L)
+  g <- robots_compare_documents(docs, tokens = "Claude-User",
+                                readers = "chatgpt", urls = "/x",
+                                derive_probes = FALSE)
+  expect_identical(g$pair_readers$n_rule_changes, 2L)
+})
+
+test_that("a derived probe names its first source in document order", {
+  # The same probe comes from d1's decoded view and d2's Google view; d1
+  # comes first, so it is the probe's source.
+  docs <- mu_docs(mu_bodies$rl206, mu_both(mu_fffd))
+  x <- robots_compare_documents(docs, tokens = "Claude-User",
+                                readers = "claude", urls = "/x")
+  p <- x$probes[x$probes$url == "/t/%EF%BF%BD", ]
+  expect_identical(p$source_document_id, "d1")
+  expect_identical(p$source_reader_view, "claude")
+  expect_identical(p$source_line, 4L)
+})
+
+test_that("claude's decoded rule keys leave Google's numbers alone", {
+  docs <- mu_docs(mu_bodies$rl206, mu_both(c(0xc3, 0xa9)))
+  keys <- function(readers) {
+    x <- robots_compare_documents(docs, tokens = "Claude-User",
+                                  readers = readers, urls = "/x")
+    r <- x$rules[x$rules$reader_view == "google",
+                 c("body_label", "line", "rule_key", "rule_id")]
+    rownames(r) <- NULL
+    list(rules = r, all = x$rules)
+  }
+  alone <- keys("chatgpt")
+  both <- keys(c("chatgpt", "claude"))
+  expect_identical(both$rules, alone$rules)
+  # The decoded rule that Google's views lack takes the next number.
+  n <- length(unique(alone$all$rule_key))
+  cl <- both$all[both$all$reader_view == "claude", ]
+  fresh <- setdiff(cl$rule_key, alone$all$rule_key)
+  expect_identical(fresh, sprintf("rule_%d", n + 1L))
+})
+
+test_that("a body claude refuses has no decoded rules in the comparator", {
+  # Served over 500,000 bytes and not valid UTF-8: refused, so its claude
+  # view is empty, whatever its bytes decode to.
+  head <- charToRaw("User-agent: Claude-User\nDisallow: /p/\n# ")
+  big <- c(head, rep(as.raw(0xff), 500001L - length(head)), as.raw(0x0a))
+  docs <- mu_docs(big, mu_bodies$rl206)
+  x <- suppressWarnings(robots_compare_documents(
+    docs, tokens = "Claude-User", readers = "claude", urls = "/x"
+  ))
+  claude_rules <- x$rules[x$rules$reader_view == "claude", ]
+  label <- x$documents$body_label[x$documents$document_id == "d1"]
+  expect_false(label %in% claude_rules$body_label)
+  expect_gt(nrow(claude_rules), 0L)
+  derived <- x$probes[x$probes$origin == "derived", ]
+  expect_false("d1" %in% derived$source_document_id)
+})
+
+test_that("the validator leaves Claude-User out on a malformed body", {
+  # Line 1 is Claude-User's own group read as bytes; read as Claude-User
+  # reads it, the leading EF costs line 1 and `*` applies. A statement
+  # either way would be false for one reading, so none is made.
+  text <- paste0(
+    "User-agent: Claude-User\nDisallow: /private/\nDisallow: /a?b/c\n\n",
+    "User-agent: Foo\nUser-agent: Claude-User\nDisallow: /f/\n\n",
+    "User-agent: *\nDisallow: /x\nAllow: /y\n"
+  )
+  valid <- robots_validate_text(charToRaw(text))$diagnostics
+  bad <- robots_validate_text(c(as.raw(0xef), charToRaw(text)))$diagnostics
+  claude_codes <- c("wildcard_disallows_not_inherited",
+                    "allow_reopens_wildcard_disallow",
+                    "wildcard_rules_not_inherited", "query_slash_encoded",
+                    "rule_slash_split")
+  # The wildcard rows name the crawlers that obey only a group; the other
+  # two codes speak of Anthropic's fetcher.
+  says <- function(d) {
+    (d$code %in% claude_codes[1:3] &
+       grepl("Claude-User", d$message, fixed = TRUE)) |
+      (d$code %in% claude_codes[4:5] &
+         grepl("Anthropic's fetcher", d$message, fixed = TRUE))
+  }
+  # The control: the valid file makes each statement.
+  expect_true(all(c("wildcard_disallows_not_inherited",
+                    "wildcard_rules_not_inherited", "query_slash_encoded",
+                    "rule_slash_split") %in% valid$code[says(valid)]))
+  expect_false(any(says(bad)))
+  expect_false("query_slash_encoded" %in% bad$code)
+  # Foo keeps its statement, worded for itself alone.
+  wd <- bad[bad$code == "wildcard_disallows_not_inherited", ]
+  expect_identical(wd$line, 5L)
+  expect_match(wd$message, "^Foo obeys only this group")
+  # The rule_slash_split row stays, without the sentence, as info.
+  split <- bad[bad$code == "rule_slash_split" & bad$line == 1L, ]
+  expect_identical(split$severity, "info")
+  vsplit <- valid[valid$code == "rule_slash_split" & valid$line == 1L, ]
+  expect_identical(vsplit$severity, "warning")
+  expect_true(startsWith(vsplit$message, split$message))
+  # Every other row is the same, the repeated Claude-User line included:
+  # a line its inheritance row owned stays owned.
+  keep <- function(d) {
+    d <- d[!d$code %in% c(claude_codes, "invalid_utf8"),
+           c("line", "code", "severity", "message")]
+    rownames(d) <- NULL
+    d
+  }
+  expect_identical(keep(bad), keep(valid))
+  expect_identical(sum(bad$code == "invalid_utf8"), 1L)
+  # A malformed byte that touches no line Claude-User reads still drops
+  # the statements: the validator does not decode.
+  tail <- c(charToRaw(text), charToRaw("# "), as.raw(0xff), as.raw(0x0a))
+  late <- robots_validate_text(tail)$diagnostics
+  expect_false(any(says(late)))
+})
