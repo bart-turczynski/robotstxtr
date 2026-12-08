@@ -111,10 +111,12 @@ robots_origin <- function(url) {
 #     readings place apart, as in `http://a@b@c.example/x`. The RFC 3986
 #     host is read again the WHATWG way before the comparison, so a host
 #     the two only spell apart (`127.1`, an upper-case or fullwidth IDN
-#     letter, an IPv6 form) is the same host. An empty raw authority
-#     (`https:///host/x`) has no RFC 3986 host, so it is refused here too,
-#     though robots_origin() refuses it first (empty_authority(),
-#     ROBO-ujuviczh).
+#     letter, an IPv6 form) is the same host. The authority's non-ASCII
+#     octets are percent-encoded for that reading (RFC 3986 section 2.5):
+#     rurl after 3.1.0 refuses them as written (ROBO-srbvuidu). An empty
+#     raw authority (`https:///host/x`) has no RFC 3986 host, so it is
+#     refused here too, though robots_origin() refuses it first
+#     (empty_authority(), ROBO-ujuviczh).
 # (d) a raw `;` anywhere in the authority: Google's GetPathParamsQuery()
 #     starts the path at the first `/`, `?` or `;` (src/robots.cc), so
 #     `https://user;@good.com/private` keys good.com while the matcher reads
@@ -142,7 +144,10 @@ origin_reading_split <- function(url, host) {
     return(TRUE)
   }
   scheme <- rawToChar(parts$scheme)
-  authority <- string_with_mark_v1(parts$authority, "UTF-8")
+  octets <- rawToChar(parts$authority, multiple = TRUE)
+  high <- parts$authority >= as.raw(0x80)
+  octets[high] <- sprintf("%%%02X", as.integer(parts$authority[high]))
+  authority <- paste(octets, collapse = "")
   rfc_host <- tryCatch(
     rurl::safe_parse_url(
       paste0(scheme, "//", authority, "/"),
@@ -201,7 +206,8 @@ empty_authority <- function(url) {
 #   here: empty_authority() refuses it first, ROBO-ujuviczh.)
 # - Otherwise the host is read again as rurl gives it before punycode
 #   (`host_encoding = "keep"`, which also decodes a percent-encoded UTF-8
-#   host). A host still ASCII there is treated as above. A non-ASCII one goes
+#   host). A host still ASCII there is treated as above; rurl after 3.1.0
+#   always gives that, having run UTS #46 itself. A non-ASCII one goes
 #   through UTS #46 with the WHATWG URL Standard's flags (no STD3 rules, no
 #   hyphen-position check, no DNS length check), so `bucher_x` and
 #   `r3---sn-` style labels keep working.

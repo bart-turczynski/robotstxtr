@@ -446,6 +446,56 @@ test_that("a URL the readings split apart has no origin key", {
   expect_true(origin_reading_split("https:///example.com/x", "example.com"))
 })
 
+test_that("a non-ASCII authority keys alike when rurl's rfc3986 is strict", {
+  # rurl after 3.1.0 refuses a non-ASCII character as written under
+  # "rfc3986" (RFC 3986 section 2). The mock does so on 3.1.0 too, so the
+  # gate holds the encoding step whichever rurl it installs (ROBO-srbvuidu).
+  real <- rurl::safe_parse_url
+  seen <- new.env()
+  seen$strict <- 0L
+  local_mocked_bindings(
+    safe_parse_url = function(url, ..., url_standard) {
+      if (identical(url_standard, "rfc3986")) {
+        seen$strict <- seen$strict + 1L
+        if (grepl("[^\\x01-\\x7F]", url, perl = TRUE, useBytes = TRUE)) {
+          return(NULL)
+        }
+      }
+      real(url, ..., url_standard = url_standard)
+    },
+    .package = "rurl"
+  )
+  kept <- list(
+    c(lower_url, folded_origin),
+    c(upper_url, folded_origin),
+    c(percent_url, folded_origin),
+    c(iconv(lower_url, "UTF-8", "latin1"), folded_origin),
+    c("https://ü:é@bücher.example:8443/x",
+      "https://xn--bcher-kva.example:8443/robots.txt"),
+    c("https://ü@example.com/x", "https://example.com/robots.txt"),
+    c("https://bücher。example/x", folded_origin),
+    # rurl 3.1.0 refused this one as written, though not without the port.
+    c("https://﻿h.example:8080/x", "https://h.example:8080/robots.txt")
+  )
+  for (case in kept) {
+    expect_identical(robots_origin(case[[1L]]), case[[2L]],
+                     label = encodeString(case[[1L]]))
+  }
+  expect_identical(seen$strict, length(kept))
+  split <- c("https://bücher.example\\@good.com/x",
+             "https://bücher.example;@good.com/x",
+             "https://ü;@good.com/x",
+             "https://ü@b@good.com/x",
+             "https://a@b@bücher.example/x",
+             "https://ü x@good.com/x",
+             "https://evil.com／good.com/x",
+             "https://evil.com＠good.com/x")
+  for (url in split) {
+    expect_identical(robots_origin(url), NA_character_,
+                     label = encodeString(url))
+  }
+})
+
 test_that("a split URL is invalid input to every caller keying an origin", {
   # No request is made: every row is refused before the fetch.
   urls <- c("https://user;@good.com/private", "https://good.com;@evil.com/x",
