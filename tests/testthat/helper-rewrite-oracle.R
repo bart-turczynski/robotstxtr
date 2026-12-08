@@ -12,7 +12,8 @@
 # yandex backends read each crawler under their own token (rw_rename()).
 
 rw_lines <- function(body) {
-  strsplit(body, "\r\n|\r|\n", useBytes = TRUE)[[1L]]
+  # perl: R 4.1's default engine stops splitting at a byte that is no UTF-8.
+  strsplit(body, "\r\n|\r|\n", perl = TRUE, useBytes = TRUE)[[1L]]
 }
 
 # The body's lines as Google ends them, each with its own line end, so that
