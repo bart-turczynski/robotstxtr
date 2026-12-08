@@ -184,11 +184,17 @@ spec_case_shape_errors <- function(case) {
   }
   bytes <- spec_body(case)
   input <- if (is.null(case$input)) "supplied" else case$input
-  if (identical(input, "cut") && length(bytes) <= spec_default_max_bytes()) {
+  if (!is.null(case$max_bytes) && !input %in% c("fetched", "cut")) {
+    errors <- c(errors, "`max_bytes` is set only on fetched or cut cases")
+  }
+  if (!is.null(case$http_status) && !identical(input, "fetched")) {
+    errors <- c(errors, "`http_status` is set only on fetched cases")
+  }
+  ceiling <- spec_max_bytes(case)
+  if (identical(input, "cut") && length(bytes) <= ceiling) {
     errors <- c(errors, "a cut body must exceed the fetch ceiling")
   }
-  if (identical(input, "fetched") &&
-        length(bytes) > spec_default_max_bytes()) {
+  if (identical(input, "fetched") && length(bytes) > ceiling) {
     errors <- c(errors, "a fetched body must fit the fetch ceiling")
   }
   if (input %in% c("fetched", "cut") &&
@@ -206,6 +212,23 @@ spec_case_shape_errors <- function(case) {
 # The fetch ceiling of robots_evaluate_url_v1(), robots_fetch() and
 # robots_validate_url() (design/engine-profiles.md section 7).
 spec_default_max_bytes <- function() 524288L
+
+# The ceiling a case is fetched with: its `max_bytes`, else the default.
+spec_max_bytes <- function(case) {
+  if (is.null(case$max_bytes)) {
+    return(spec_default_max_bytes())
+  }
+  as.integer(case$max_bytes)
+}
+
+# The status the loopback server answers a case with: its `http_status`,
+# else 200.
+spec_http_status <- function(case) {
+  if (is.null(case$http_status)) {
+    return(200L)
+  }
+  as.integer(case$http_status)
+}
 
 spec_hex_to_raw <- function(hex) {
   if (!nzchar(hex)) {
@@ -268,22 +291,39 @@ spec_fill_loopback <- function(x, server) {
   sub("{loopback}", server$authority, x, fixed = TRUE)
 }
 
-# One loopback server per test file. It serves whatever bytes were last
-# written to its body file as a 200 text/plain `/robots.txt`.
+# One loopback server per test file. It answers `/robots.txt` with the
+# status last written to its status file and, outside 3xx, the bytes last
+# written to its body file as text/plain. A 3xx sends `/robots.txt` to
+# `/hop/1`, `/hop/1` to `/hop/2` and so on, so the chain never ends.
 spec_local_server <- function(env = parent.frame()) {
   body_file <- tempfile("spec-body-")
+  status_file <- tempfile("spec-status-")
   writeBin(raw(0), body_file)
+  writeLines("200", status_file)
   app <- webfakes::new_app()
   app$locals$body_file <- body_file
-  app$get("/robots.txt", function(req, res) {
-    path <- req$app$locals$body_file
+  app$locals$status_file <- status_file
+  serve <- function(req, res) {
+    locals <- req$app$locals
+    status <- as.integer(readLines(locals$status_file, warn = FALSE)[[1L]])
+    res$set_status(status)
+    if (status >= 300L && status <= 399L) {
+      hop <- suppressWarnings(as.integer(sub("^/hop/", "", req$path)))
+      hop <- if (is.na(hop)) 1L else hop + 1L
+      res$set_header("Location", sprintf("/hop/%d", hop))
+      return(res$send(""))
+    }
     res$set_type("text/plain")
-    res$send(readBin(path, "raw", n = file.size(path)))
-  })
+    res$send(readBin(locals$body_file, "raw",
+                     n = file.size(locals$body_file)))
+  }
+  app$get("/robots.txt", serve)
+  app$get(webfakes::new_regexp("^/hop/[0-9]+$"), serve)
   process <- webfakes::local_app_process(app, .local_envir = env)
   url <- process$url()
   list(
     body_file = body_file,
+    status_file = status_file,
     authority = sub("/$", "", sub("^http://", "", url))
   )
 }
@@ -333,9 +373,10 @@ spec_evaluate <- function(case, engine, server = NULL) {
   if (spec_is_fetched(case)) {
     if (!is.null(server)) {
       writeBin(body, server$body_file)
+      writeLines(as.character(spec_http_status(case)), server$status_file)
     }
     args <- c(list(
-      url = target, timeout = 30,
+      url = target, timeout = 30, max_bytes = spec_max_bytes(case),
       fetch_allow_ranges = "127.0.0.0/8"
     ), args)
     out <- spec_quiet_refusal(do.call(robots_evaluate_url_v1, args))
