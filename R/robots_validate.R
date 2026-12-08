@@ -627,7 +627,10 @@ validation_unsupported <- c(
 #'     its own group, which changes nothing (RFC 9309 section 2.2.1). Anchored
 #'     on the repeated line; the message names the first line naming it. Blank,
 #'     comment, Crawl-delay and unknown-field lines between the two names were
-#'     checked against the Bing and Yandex testers (2026-11-21). \cr
+#'     checked against the Bing and Yandex testers (2026-11-21). On a body
+#'     that is not valid UTF-8, which Claude-User reads with each invalid
+#'     sequence as U+FFFD and so may read a line fewer, neither this code nor
+#'     \code{user_agent_repeated_group} reports a line naming Claude-User. \cr
 #'   \code{user_agent_groups_same_rules} \tab info \tab
 #'     Separate groups written in plain User-agent, Allow and Disallow lines
 #'     give their crawlers the same rules, as written, so their User-agent
@@ -2789,7 +2792,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # one report).
   owned_lines <- c(joined_lines, agents$line[agents$cut | agents$hidden],
                    inheritance_owned)
-  found <- repeated_group_diagnostics(groups, skip = owned_lines)
+  found <- repeated_group_diagnostics(groups, skip = owned_lines,
+                                      claude_user = claude_user)
   if (nrow(found) > 0L) {
     add_chunk(
       found$line, found$severity, found$code, found$directive,
@@ -2800,7 +2804,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   }
   # A name repeated within one group (ROBO-wnuttuit), skipping the same lines.
   found <- user_agent_duplicate_in_group_diagnostics(groups,
-                                                     skip = owned_lines)
+                                                     skip = owned_lines,
+                                                     claude_user = claude_user)
   if (nrow(found) > 0L) {
     add_chunk(
       found$line, found$severity, found$code, found$directive,
@@ -5966,8 +5971,11 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
 # cut or inheritance report already owns) draws nothing but still counts for
 # later groups: one line, one report. A line whose value holds a second
 # directive key (`agents$hidden`, ROBO-bkzqgvai) is not the name it looks
-# like, so it neither draws a row nor counts.
-repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L) {
+# like, so it neither draws a row nor counts. `claude_user = FALSE` (a body
+# that is not valid UTF-8, claude_reads_bytes()) draws no row naming
+# Claude-User, which may read a line fewer; its lines still count.
+repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
+                                       claude_user = TRUE) {
   agents <- groups$agents
   if (nrow(agents) < 2L) {
     return(ai_training_rows())
@@ -5992,6 +6000,9 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L) {
   # group with no rule line adds no rules, so it is not reported.
   rank <- stats::ave(seq_along(id), id, FUN = seq_along)
   later <- which(rank > 1L & !line %in% skip & group %in% groups$rules$group)
+  if (!claude_user) {
+    later <- later[id[later] != "claude-user"]
+  }
   if (length(later) == 0L) {
     return(ai_training_rows())
   }
@@ -6042,9 +6053,11 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L) {
 # name; a line whose value holds a second directive key (`agents$hidden`,
 # ROBO-bkzqgvai) does neither. A group with no rule line draws nothing, as
 # in repeated_group_diagnostics(). One info per repeated line, naming the
-# first line of its group with the same name.
+# first line of its group with the same name. `claude_user = FALSE` draws no
+# row for a Claude-User line, as there.
 user_agent_duplicate_in_group_diagnostics <- function(groups,
-                                                      skip = integer()) {
+                                                      skip = integer(),
+                                                      claude_user = TRUE) {
   agents <- groups$agents
   family <- ai_training_kind(agents)$family
   keep <- (agents$global | nzchar(agents$key)) & !family & !agents$hidden
@@ -6055,6 +6068,9 @@ user_agent_duplicate_in_group_diagnostics <- function(groups,
   repeated <- which(first < seq_along(pair))
   repeated <- repeated[!agents$line[repeated] %in% skip &
                          agents$group[repeated] %in% groups$rules$group]
+  if (!claude_user) {
+    repeated <- repeated[agents$key[repeated] != "claude-user"]
+  }
   if (length(repeated) == 0L) {
     return(ai_training_rows())
   }
@@ -8807,7 +8823,9 @@ slash_split_diagnostics <- function(groups, written = NULL, budget = NULL,
 # invalid sequence as U+FFFD first (reader_body_v1(), ROBO-gjhhpmaf), which
 # can lose a line or change a rule for it, so on such a body the statements
 # about Claude-User are left out: its wildcard inheritance rows,
-# query_slash_encoded, and the Claude-User sentence of rule_slash_split.
+# query_slash_encoded, the Claude-User sentence of rule_slash_split, and
+# the user_agent_repeated_group and user_agent_duplicate_in_group rows on
+# a line naming it.
 # Every other crawler's statements read the bytes, as before.
 claude_reads_bytes <- function(bytes) {
   utf8_body_valid_v1(bytes)

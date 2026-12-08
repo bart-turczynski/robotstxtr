@@ -671,10 +671,15 @@ test_that("the validator leaves Claude-User out on a malformed body", {
   vsplit <- valid[valid$code == "rule_slash_split" & valid$line == 1L, ]
   expect_identical(vsplit$severity, "warning")
   expect_true(startsWith(vsplit$message, split$message))
-  # Every other row is the same, the repeated Claude-User line included:
-  # a line its inheritance row owned stays owned.
+  # Line 6 names Claude-User again: the valid file says it follows both
+  # groups, which the malformed one does not say.
+  repeated <- function(d) d$line[d$code == "user_agent_repeated_group"]
+  expect_identical(repeated(valid), 6L)
+  expect_identical(repeated(bad), integer())
+  # Every other row is the same.
   keep <- function(d) {
-    d <- d[!d$code %in% c(claude_codes, "invalid_utf8"),
+    d <- d[!d$code %in% c(claude_codes, "invalid_utf8",
+                          "user_agent_repeated_group"),
            c("line", "code", "severity", "message")]
     rownames(d) <- NULL
     d
@@ -698,4 +703,32 @@ test_that("the validator leaves Claude-User out on a malformed body", {
   tail <- c(charToRaw(text), charToRaw("# "), as.raw(0xff), as.raw(0x0a))
   late <- robots_validate_text(tail)$diagnostics
   expect_false(any(says(late)))
+})
+
+test_that("no repeated-name row speaks for Claude-User on a malformed body", {
+  # Read as bytes, line 4 names Claude-User again and line 2 repeats line
+  # 1; read as Claude-User reads them, the leading EF costs line 1, so
+  # Claude-User does not follow both groups and line 2 is not redundant.
+  # Foo's rows are the control.
+  text <- paste0(
+    "User-agent: Claude-User\nUser-agent: claude-user\nDisallow: /a/\n\n",
+    "User-agent: Claude-User\nDisallow: /b/\n\n",
+    "User-agent: Foo\nUser-agent: foo\nDisallow: /c/\n\n",
+    "User-agent: Foo\nDisallow: /d/\n"
+  )
+  codes <- c("user_agent_repeated_group", "user_agent_duplicate_in_group")
+  rows <- function(body) {
+    d <- robots_validate_text(body)$diagnostics
+    d <- d[d$code %in% codes, c("line", "code", "message")]
+    rownames(d) <- NULL
+    d
+  }
+  valid <- rows(charToRaw(text))
+  bad <- rows(c(as.raw(0xef), charToRaw(text)))
+  # Repeated groups first, then repeats within a group.
+  expect_identical(valid$line, c(5L, 12L, 2L, 9L))
+  claude <- c(1L, 3L)
+  expect_true(all(grepl("Claude-User", valid$message[claude], fixed = TRUE)))
+  expect_identical(bad, valid[-claude, , drop = FALSE], ignore_attr = TRUE)
+  expect_false(any(grepl("Claude-User", bad$message, fixed = TRUE)))
 })

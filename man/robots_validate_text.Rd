@@ -636,7 +636,10 @@ A User-agent line repeats a name, in any case or \code{*}, already in
 its own group, which changes nothing (RFC 9309 section 2.2.1). Anchored
 on the repeated line; the message names the first line naming it. Blank,
 comment, Crawl-delay and unknown-field lines between the two names were
-checked against the Bing and Yandex testers (2026-11-21). \cr
+checked against the Bing and Yandex testers (2026-11-21). On a body
+that is not valid UTF-8, which Claude-User reads with each invalid
+sequence as U+FFFD and so may read a line fewer, neither this code nor
+\code{user_agent_repeated_group} reports a line naming Claude-User. \cr
 \code{user_agent_groups_same_rules} \tab info \tab
 Separate groups written in plain User-agent, Allow and Disallow lines
 give their crawlers the same rules, as written, so their User-agent

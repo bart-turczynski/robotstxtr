@@ -202,18 +202,21 @@ line keeps its number. The step reaches:
    `matched_rule_value_raw`, `selected_group_lines` and derived probes (`source_reader_view`
    `"claude"`); its decoded rule keys are numbered after Google's and Bing's.
 6. **The validator.** `robots_validate_text()` and the other validators keep Google's byte
-   reading (`invalid_utf8`, `invalid_utf8_comment`) and read every check from the bytes. Three
+   reading (`invalid_utf8`, `invalid_utf8_comment`) and read every check from the bytes. Five
    checks make statements about Claude-User: the wildcard inheritance codes
    (`wildcard_disallows_not_inherited`, `allow_reopens_wildcard_disallow`,
    `wildcard_rules_not_inherited`, which say which crawlers obey only a group),
-   `query_slash_encoded`, and the Claude-User sentence of `rule_slash_split`. On a body that is
+   `query_slash_encoded`, the Claude-User sentence of `rule_slash_split`, and, on a line naming
+   Claude-User, `user_agent_repeated_group` (it follows the rules of both groups) and
+   `user_agent_duplicate_in_group` (the group names it without the line). On a body that is
    not valid UTF-8 they could contradict the `claude` reader: a partial byte-order mark before
    `User-agent: Claude-User` costs Claude-User that line, so it takes the `*` group the
-   validator said it ignores. On such a body (`claude_reads_bytes()`) those statements are left
-   out: no row names Claude-User under those codes (a row naming another crawler too keeps that
-   crawler), `query_slash_encoded` gives no row, and `rule_slash_split` gives no Claude-User
-   sentence, so that row stays info. A line Claude-User's inheritance row would have anchored
-   still counts as reported, so no other check picks it up. Deriving the statements from the
+   validator said it ignores, or follows only the later group. On such a body
+   (`claude_reads_bytes()`) those statements are left out: no row names Claude-User under those
+   codes (a wildcard inheritance row naming another crawler too keeps that crawler),
+   `query_slash_encoded` gives no row, and `rule_slash_split` gives no Claude-User sentence, so
+   that row stays info. A `*` repeated-group row stays: it names no crawler. A line
+   Claude-User's inheritance row would have anchored still counts as reported, so no other check picks it up. Deriving the statements from the
    decoded body instead would need a second parse of it threaded through each check's group
    selection, rule values and rendered lines; leaving them out is the narrower change, and the
    `invalid_utf8` row still marks the file. Every other crawler's statement, and every
@@ -293,8 +296,9 @@ Pinned in the test, with no live evidence (unmeasured):
 - **The behaviors row:** `replacement_decoding` with its tier, dates, surface and unmeasured
   choices.
 - **The validator:** on a malformed body no wildcard inheritance row names Claude-User, no
-  `query_slash_encoded` row and no Claude-User sentence in `rule_slash_split`; the valid body
-  is the control, and every other row is the same on both.
+  `query_slash_encoded` row, no Claude-User sentence in `rule_slash_split`, and no
+  `user_agent_repeated_group` or `user_agent_duplicate_in_group` row on a line naming
+  Claude-User; the valid body is the control, and every other row is the same on both.
 
 Every `claude` pin on a malformed body was checked to go red with the decoding step removed, the
 inventory and comparator pins with their own step removed, and the size pin with the refusal
