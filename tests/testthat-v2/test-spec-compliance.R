@@ -54,6 +54,56 @@ test_that("the validator rejects malformed cases", {
   bad_family <- good
   bad_family$families <- list(16L)
   expect_match(spec_validate(bad_family, spec_schema), "above maximum")
+
+  bad_status <- good
+  bad_status$http_status <- 99L
+  expect_match(spec_validate(bad_status, spec_schema), "below minimum")
+})
+
+test_that("max_bytes and http_status are refused where they mean nothing", {
+  find_case <- function(id) {
+    Filter(function(case) identical(case$id, id), spec_cases)[[1L]]
+  }
+  supplied <- find_case("google-window-lf-at-512001-supplied")
+  fetched <- find_case("yandex-at-512000-fetched")
+  cut <- find_case("ceiling-cut-fetched-yandex")
+  origin <- find_case("origin-dot-segments-loopback")
+  for (case in list(supplied, fetched, cut, origin)) {
+    expect_identical(spec_case_shape_errors(case), character())
+  }
+  shape <- function(case, field, value) {
+    case[[field]] <- value
+    spec_case_shape_errors(case)
+  }
+
+  expect_match(shape(supplied, "max_bytes", 512000L),
+               "`max_bytes` is set only on fetched or cut cases")
+  expect_match(shape(origin, "max_bytes", 512000L),
+               "`max_bytes` is set only on fetched or cut cases")
+  expect_match(shape(supplied, "http_status", 404L),
+               "`http_status` is set only on fetched cases")
+  expect_match(shape(cut, "http_status", 404L),
+               "`http_status` is set only on fetched cases")
+  expect_match(shape(origin, "http_status", 404L),
+               "`http_status` is set only on fetched cases")
+  expect_identical(shape(fetched, "http_status", 404L), character())
+  expect_match(shape(fetched, "http_status", 304L),
+               "a 3xx `http_status` is one the fetcher follows")
+  # A bad value is a shape error, not an R error in the size checks.
+  bad <- fetched
+  bad$max_bytes <- "big"
+  bad$http_status <- 1e10
+  expect_identical(spec_case_shape_errors(bad), paste0(fetched$id, ": ", c(
+    "`max_bytes` is a whole number from 1 to 2097152",
+    "`http_status` is a whole number from 200 to 599"
+  )))
+
+  # max_bytes moves the ceiling the cut and fetched checks read.
+  expect_match(shape(fetched, "max_bytes", 511999L),
+               "a fetched body must fit the fetch ceiling")
+  expect_identical(shape(fetched, "max_bytes", 512000L), character())
+  expect_match(shape(cut, "max_bytes", 600000L),
+               "a cut body must exceed the fetch ceiling")
 })
 
 test_that("a schema keyword the validator does not implement is an error", {
@@ -95,6 +145,10 @@ test_that("every kind and every input surface has a case", {
   ))
   inputs <- unlist(lapply(spec_cases, function(case) case$input))
   expect_setequal(unique(inputs), c("supplied", "fetched", "cut"))
+  statuses <- unlist(lapply(spec_cases, function(case) case$http_status))
+  expect_true(all(c(206L, 301L, 404L, 429L, 503L) %in% statuses))
+  ceilings <- unlist(lapply(spec_cases, function(case) case$max_bytes))
+  expect_true(512000L %in% ceilings)
   engines <- unique(unlist(lapply(spec_cases, function(case) {
     names(case$expect)
   })))
