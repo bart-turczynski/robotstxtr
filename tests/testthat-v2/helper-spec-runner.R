@@ -190,11 +190,28 @@ spec_case_shape_errors <- function(case) {
   if (!is.null(case$http_status) && !identical(input, "fetched")) {
     errors <- c(errors, "`http_status` is set only on fetched cases")
   }
-  ceiling <- spec_max_bytes(case)
-  if (identical(input, "cut") && length(bytes) <= ceiling) {
+  # Checked here as well as by the schema, so a bad value is a shape error
+  # rather than an R error in the size checks below.
+  ceiling_ok <- is.null(case$max_bytes) ||
+    spec_is_whole_in(case$max_bytes, 1L, 2097152L)
+  if (!ceiling_ok) {
+    errors <- c(errors, "`max_bytes` is a whole number from 1 to 2097152")
+  }
+  status <- case$http_status
+  if (!is.null(status) && !spec_is_whole_in(status, 200L, 599L)) {
+    errors <- c(errors, "`http_status` is a whole number from 200 to 599")
+  } else if (!is.null(status) && status >= 300 && status <= 399 &&
+               !status %in% spec_followed_redirects()) {
+    errors <- c(errors, paste(
+      "a 3xx `http_status` is one the fetcher follows:",
+      toString(spec_followed_redirects())
+    ))
+  }
+  ceiling <- if (ceiling_ok) spec_max_bytes(case) else NA_integer_
+  if (identical(input, "cut") && isTRUE(length(bytes) <= ceiling)) {
     errors <- c(errors, "a cut body must exceed the fetch ceiling")
   }
-  if (identical(input, "fetched") && length(bytes) > ceiling) {
+  if (identical(input, "fetched") && isTRUE(length(bytes) > ceiling)) {
     errors <- c(errors, "a fetched body must fit the fetch ceiling")
   }
   if (input %in% c("fetched", "cut") &&
@@ -206,6 +223,17 @@ spec_case_shape_errors <- function(case) {
   }
   errors
 }
+
+# One number with no fraction, from `lo` to `hi`.
+spec_is_whole_in <- function(x, lo, hi) {
+  is.numeric(x) && length(x) == 1L && !is.na(x) && x == trunc(x) &&
+    x >= lo && x <= hi
+}
+
+# The 3xx statuses the fetcher follows (acquire_followable() in
+# R/acquire.R). It follows no other 3xx, so a case serving one would not
+# reach the redirect budget the loopback server's 3xx chain is built for.
+spec_followed_redirects <- function() c(301L, 302L, 303L, 307L, 308L)
 
 # ---- Bodies ------------------------------------------------------------
 

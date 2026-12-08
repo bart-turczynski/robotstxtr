@@ -87,6 +87,16 @@ test_that("max_bytes and http_status are refused where they mean nothing", {
   expect_match(shape(origin, "http_status", 404L),
                "`http_status` is set only on fetched cases")
   expect_identical(shape(fetched, "http_status", 404L), character())
+  expect_match(shape(fetched, "http_status", 304L),
+               "a 3xx `http_status` is one the fetcher follows")
+  # A bad value is a shape error, not an R error in the size checks.
+  bad <- fetched
+  bad$max_bytes <- "big"
+  bad$http_status <- 1e10
+  expect_identical(spec_case_shape_errors(bad), paste0(fetched$id, ": ", c(
+    "`max_bytes` is a whole number from 1 to 2097152",
+    "`http_status` is a whole number from 200 to 599"
+  )))
 
   # max_bytes moves the ceiling the cut and fetched checks read.
   expect_match(shape(fetched, "max_bytes", 511999L),

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "robotstxtr/tests/spec/schema.json",
   "title": "robotstxtr Layer 1 compliance case",
-  "description": "One line of compliance.jsonl, spec_version 1.0. A case is a robots.txt body, a target URL and a product token, with the decision each engine is expected to publish and the normative source of that expectation. The four engine readers (rfc9309, google, bing, yandex) run with user_agent as the product token and normalization as the URL reading; the two agent readers (chatgpt, claude) fix both and run with their measured token (ChatGPT-User, Claude-User). A size_status case with input fetched or cut, and every origin_key case, is fetched from a loopback server that serves the body as a text/plain /robots.txt, with status http_status (200 when absent): the string {loopback} in target and requested_url stands for that server's host and port. The fetch ceiling is max_bytes, else the 524,288 bytes of robots_evaluate_url_v1(); a cut body is longer than it, a fetched one fits it.",
+  "description": "One line of compliance.jsonl, spec_version 1.0. A case is a robots.txt body, a target URL and a product token, with the decision each engine is expected to publish and the normative source of that expectation. The four engine readers (rfc9309, google, bing, yandex) run with user_agent as the product token and normalization as the URL reading; the two agent readers (chatgpt, claude) fix both and run with their measured token (ChatGPT-User, Claude-User). A size_status case with input fetched or cut, and every origin_key case, runs through robots_evaluate_url_v1(). A size_status case is fetched from a loopback server that serves the body as a text/plain /robots.txt, with status http_status (200 when absent). An origin_key case reaches that server, with status 200, only when its target holds {loopback}; another target is refused before any fetch or names an address nothing listens on. The string {loopback} in target and requested_url stands for that server's host and port. The fetch ceiling is max_bytes, else robots_evaluate_url_v1()'s default of 524,288 bytes; a cut body is longer than it, a fetched one fits it.",
   "$comment": "spec_version 1.0",
   "type": "object",
   "required": ["id", "kind", "families", "target", "user_agent", "expect"],
@@ -60,13 +60,13 @@
       "enum": ["supplied", "fetched", "cut"]
     },
     "max_bytes": {
-      "description": "fetched and cut cases only: the fetch ceiling, robots_evaluate_url_v1()'s max_bytes; 524288 when absent. 512000 is allowed_by_robots_url()'s default.",
+      "description": "fetched and cut cases only: the max_bytes robots_evaluate_url_v1() is fetched with; its default, 524288, when absent. A case at 512000 still runs robots_evaluate_url_v1(), not allowed_by_robots_url(), whose own 512,000-byte window stays a Layer 2 test.",
       "type": "integer",
       "minimum": 1,
       "maximum": 2097152
     },
     "http_status": {
-      "description": "fetched cases only: the status the loopback server answers /robots.txt with; 200 when absent. A 3xx answers every request with a Location to a new path, so the chain never ends and the fetch stops at its redirect budget.",
+      "description": "fetched cases only: the status the loopback server answers /robots.txt with; 200 when absent. A 3xx answers every request with a Location to a new path, so the chain never ends and the fetch stops at its redirect budget. The only 3xx values allowed are the ones the fetcher follows, 301, 302, 303, 307 and 308; the runner's shape check refuses any other.",
       "type": "integer",
       "minimum": 200,
       "maximum": 599
