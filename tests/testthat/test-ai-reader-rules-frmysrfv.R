@@ -690,6 +690,12 @@ test_that("rule_slash_split claims nothing false about Claude-User", {
   star <- messages("User-agent: *\nDisallow: /a\nAllow: /a/\n")
   expect_no_match(star, "Claude-User", fixed = TRUE)
 
+  spellings <- "User-agent: Claude-User\nUser-agent: Claude-User/1.0\n"
+  for (rules in c("Disallow: /a\nAllow: /a/\n", "Disallow: /a/\n")) {
+    expect_no_match(messages(paste0(spellings, rules)),
+                    "every crawler the group names", fixed = TRUE)
+  }
+
   other <- messages(paste0(
     "User-agent: Bar\nUser-agent: Foo\nDisallow: /a\nAllow: /a/\n"
   ))

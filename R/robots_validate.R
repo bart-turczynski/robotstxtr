@@ -8777,6 +8777,10 @@ slash_crawler_note <- function(agents, group,
     }
     if (excepted[[i]]) {
       at <- at[agents$key[at] != "claude-user"]
+      # Every name was a spelling of Claude-User (`Claude-User/1.0`).
+      if (length(at) == 0L) {
+        return("")
+      }
     }
     names <- agents$crawler[at]
     shown <- sprintf("'%s'", ai_training_name(utils::head(names, 5L)))
