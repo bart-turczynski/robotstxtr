@@ -1132,3 +1132,16 @@ test_that("A, B, 404, A returns past the 404 at the decisions level", {
   expect_identical(changes$to_reader, c("google", "bing", "yandex"))
   expect_identical(changes$returning, rep("TRUE", 3L))
 })
+
+test_that("derived probes handle a rule value too long for a variable name", {
+  long <- paste0("/", strrep("a", 6000))
+  docs <- data.frame(
+    document_id = c("old", "new"), order = 1:2,
+    text = c(paste0("User-agent: *\nDisallow: ", long, "\n"),
+             "User-agent: *\nDisallow: /b\n")
+  )
+  x <- robots_compare_documents(docs, tokens = "ExampleBot",
+                                readers = "google")
+  expect_true(any(endsWith(x$probes$url, long)))
+  expect_true(any(endsWith(x$probes$url, "/b")))
+})

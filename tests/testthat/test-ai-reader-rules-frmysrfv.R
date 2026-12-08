@@ -671,3 +671,34 @@ test_that("R2: a Disallow tied by an identical `*` Allow restricts nothing", {
   expect_identical(d$severity, "info")
   expect_identical(d$line, 1L)
 })
+
+test_that("rule_slash_split claims nothing false about Claude-User", {
+  messages <- function(text) {
+    ar_rows(text, "rule_slash_split")$message
+  }
+  except <- "every crawler the group names except Claude-User: 'Foo'."
+  opens <- "so this Allow does not open '/a/' for it."
+  agents <- "User-agent: Claude-User\nUser-agent: Foo\n"
+
+  allow <- messages(paste0(agents, "Disallow: /a\nAllow: /a/\n"))
+  expect_match(allow, except, fixed = TRUE)
+  expect_match(allow, opens, fixed = TRUE)
+
+  block <- messages(paste0(agents, "Disallow: /a/\n"))
+  expect_match(block, except, fixed = TRUE)
+
+  star <- messages("User-agent: *\nDisallow: /a\nAllow: /a/\n")
+  expect_no_match(star, "Claude-User", fixed = TRUE)
+
+  spellings <- "User-agent: Claude-User\nUser-agent: Claude-User/1.0\n"
+  for (rules in c("Disallow: /a\nAllow: /a/\n", "Disallow: /a/\n")) {
+    expect_no_match(messages(paste0(spellings, rules)),
+                    "every crawler the group names", fixed = TRUE)
+  }
+
+  other <- messages(paste0(
+    "User-agent: Bar\nUser-agent: Foo\nDisallow: /a\nAllow: /a/\n"
+  ))
+  expect_match(other, "the group names: 'Bar' and 'Foo'.", fixed = TRUE)
+  expect_no_match(other, "Claude-User", fixed = TRUE)
+})
