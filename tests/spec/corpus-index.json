@@ -1,0 +1,18 @@
+{
+  "spec_version": "1.0",
+  "description": "The vendored conformance corpora, kept in their upstream schemas under inst/. Each entry pins the SHA-256 of cases.json and its record count; the runner checks both before it replays the corpus once through robots_evaluate_text_v1().",
+  "corpora": [
+    {
+      "engine": "bing",
+      "path": "inst/bing-corpus/cases.json",
+      "sha256": "64bd5adcc019c4f8f1e97c2eee02f2ebc46b5e27c1baf940726e8931ee183423",
+      "case_count": 243
+    },
+    {
+      "engine": "yandex",
+      "path": "inst/yandex-corpus/cases.json",
+      "sha256": "eea374e2259cf56064fdb74a0537734197b235112a190283730f172acc6633f6",
+      "case_count": 442
+    }
+  ]
+}

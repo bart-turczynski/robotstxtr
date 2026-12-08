@@ -46,7 +46,7 @@ The audit across all 7 domain buckets found that **~80% of this code is technica
 4. **Tautological, Circular & Migration-Scaffolding Tests (~6,500+ lines)**
    - Pre-refactor MD5 digest locks (`dest_digest`, `iw_digest`, `seam_digest`, `reader-token` 40-col SHA pin, `local_pre_rfc9309_matcher()`), `2,069L` of `skip_slow_tier()` prose-scraping rewrite oracles, 68 mutation self-tests of `verify_bing_corpus`/`verify_yandex_corpus`, `Rd2txt()` help-page prose scraping (`test-nul-claims`), `formals()`/`.row_names_info()` pins, and `70` `robotstxtr:::` calls in 9 files (seed the ratchet's legacy allowlist from a live count, not from this figure).
 5. **3-Layer Vendored C++ Redundancy (Bing & Yandex, ~2,500 lines)**
-   - `robotstxt-cpp-bing` (17kL C++ tests) and `robotstxtyandex` (5.2kL C++ + 7kL Python tests) already own C++ parser internals; `robotstxtr` repeats identical checks across native-binding, adapter, and public-facade files and replays the 140-case Yandex corpus twice.
+   - `robotstxt-cpp-bing` (17kL C++ tests) and `robotstxtyandex` (5.2kL C++ + 7kL Python tests) already own C++ parser internals; `robotstxtr` repeats identical checks across native-binding, adapter, and public-facade files and replays the 442-case Yandex corpus twice.
 6. **Doc, Help-Page & Metadata Policing**
    - `Rd2txt()` scraping (`test-nul-claims`), `design/engine-profiles.md#...` path pins (`test-engine-contract-v1`), `PROVENANCE`/`NOTICE` file reads inside matcher tests, `.txt` pre-commit hook checks inside edge-case tests.
 7. **Wall-Clock Timing Ratios & Cartesian Sweep Bloat**
@@ -123,11 +123,11 @@ Instead of mixing CSV, TSV, JSON, and raw `.txt` files (which invite R `read.csv
   - `target`, `user_agent`, `normalization` (`"none" | "rfc3986" | "whatwg"`), plus optional `requested_url` for `origin_key` cases (so key derivation and actual fetch target are verified together)
   - `input` (`size_status` cases only): `"supplied" | "fetched" | "cut"`, the input surface the expectation applies to
   - `expect`: object keyed by engine **`{rfc9309, google, bing, yandex, chatgpt, claude}`**. Each engine entry carries its own `{decision, basis, provenance}` (or `"allowed": [...]` where RFC 9309 permits multiple interpretations, or `"unverified"` for known live-tester gaps; absent key = not applicable, never a guess).
-- **`tests/spec/corpus-index.json`** — references `inst/bing-corpus/cases.json` (191 cases) and `inst/yandex-corpus/cases.json` (140 cases) in their upstream vendor schemas, pinning each file's `sha256` and `case_count` as a data-integrity guard.
+- **`tests/spec/corpus-index.json`** — references `inst/bing-corpus/cases.json` (243 cases) and `inst/yandex-corpus/cases.json` (442 cases) in their upstream vendor schemas, pinning each file's `sha256` and `case_count` as a data-integrity guard.
 - **Generated lookalike table** (`kind: "ua_lookalike"` in `compliance.jsonl` or `tests/spec/ua-lookalikes.jsonl`): covers every Unicode lookalike/truncation class systematically, replacing the 736L single-test cartesian sweep without losing class coverage.
 - **2 thin R spec runners** (~450L total):
   - `test-spec-compliance.R`: validates `compliance.jsonl` against `schema.json`, runs all 6 `kind`s across all 6 engines, and runs the **divergence-family meta-test** asserting every family `1..15` has ≥1 case with genuine cross-engine disagreement.
-  - `test-spec-vendor-corpora.R`: verifies `corpus-index.json` `sha256` + `case_count`, then replays Bing (191) and Yandex (140) **once** each through the public facade.
+  - `test-spec-vendor-corpora.R`: verifies `corpus-index.json` `sha256` + `case_count`, then replays Bing (243) and Yandex (442) **once** each through the public facade.
 
 ### Layer 2: Thin R-Layer Behavioral & Binding Contracts (~35 files, ~11,500–12,500L total)
 

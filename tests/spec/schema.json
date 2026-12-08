@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "robotstxtr/tests/spec/schema.json",
+  "title": "robotstxtr Layer 1 compliance case",
+  "description": "One line of compliance.jsonl, spec_version 1.0. A case is a robots.txt body, a target URL and a product token, with the decision each engine is expected to publish and the normative source of that expectation. The four engine readers (rfc9309, google, bing, yandex) run with user_agent as the product token and normalization as the URL reading; the two agent readers (chatgpt, claude) fix both and run with their measured token (ChatGPT-User, Claude-User). A size_status case with input fetched or cut, and every origin_key case, is fetched from a loopback server that serves the body as a 200 text/plain /robots.txt: the string {loopback} in target and requested_url stands for that server's host and port. A cut body is longer than the 524,288-byte fetch ceiling of robots_evaluate_url_v1().",
+  "$comment": "spec_version 1.0",
+  "type": "object",
+  "required": ["id", "kind", "families", "target", "user_agent", "expect"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "description": "Stable normative slug, lower case words joined by hyphens.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["match", "url_escape", "lexical", "size_status", "origin_key", "ua_lookalike"]
+    },
+    "families": {
+      "description": "The protected cross-parser divergence families (design/test-refactor-spec.md section 3) the case belongs to; empty for a baseline case.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "integer", "minimum": 1, "maximum": 15}
+    },
+    "body_hex": {
+      "description": "The body bytes, lower-case hex.",
+      "type": "string",
+      "pattern": "^([0-9a-f]{2})*$"
+    },
+    "body_gen": {
+      "description": "A generated body of exactly pad_to bytes: head, then comment lines of '#' each ended by LF, then tail, so tail ends at byte pad_to.",
+      "type": "object",
+      "required": ["pad_to"],
+      "additionalProperties": false,
+      "properties": {
+        "head": {"type": "string"},
+        "tail": {"type": "string"},
+        "pad_to": {"type": "integer", "minimum": 1, "maximum": 2097152}
+      }
+    },
+    "target": {"type": "string", "minLength": 1},
+    "user_agent": {
+      "description": "The product token the four engine readers are run with.",
+      "type": "string",
+      "minLength": 1
+    },
+    "normalization": {
+      "description": "url_normalization for the four engine readers; rfc3986 when absent.",
+      "type": "string",
+      "enum": ["none", "rfc3986", "whatwg"]
+    },
+    "requested_url": {
+      "description": "origin_key cases only: the robots.txt URL the fetch requests, or null when no request is made.",
+      "type": ["string", "null"]
+    },
+    "input": {
+      "description": "size_status cases only: the input surface the expectation applies to.",
+      "type": "string",
+      "enum": ["supplied", "fetched", "cut"]
+    },
+    "expect": {
+      "description": "Keyed by engine. An absent key means not applicable, never a guess.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rfc9309": {"$ref": "#/$defs/engine_expectation"},
+        "google": {"$ref": "#/$defs/engine_expectation"},
+        "bing": {"$ref": "#/$defs/engine_expectation"},
+        "yandex": {"$ref": "#/$defs/engine_expectation"},
+        "chatgpt": {"$ref": "#/$defs/engine_expectation"},
+        "claude": {"$ref": "#/$defs/engine_expectation"}
+      }
+    }
+  },
+  "oneOf": [
+    {"required": ["body_hex"]},
+    {"required": ["body_gen"]}
+  ],
+  "$defs": {
+    "decision": {
+      "description": "url_decision when the row has one; otherwise the no-decision state it publishes (policy_status, else matcher_status).",
+      "type": "string",
+      "enum": [
+        "allow", "disallow", "not_evaluated", "context_required",
+        "documentation_gap", "capability_unavailable"
+      ]
+    },
+    "engine_expectation": {
+      "oneOf": [
+        {"type": "string", "const": "unverified"},
+        {
+          "description": "A single expected decision and the published reason behind it (the reason column).",
+          "type": "object",
+          "required": ["decision", "basis", "provenance"],
+          "additionalProperties": false,
+          "properties": {
+            "decision": {"$ref": "#/$defs/decision"},
+            "basis": {"type": "string", "pattern": "^[a-z0-9_]+$"},
+            "provenance": {"type": "string", "minLength": 1}
+          }
+        },
+        {
+          "description": "RFC 9309 permits several readings: any decision listed.",
+          "type": "object",
+          "required": ["allowed", "provenance"],
+          "additionalProperties": false,
+          "properties": {
+            "allowed": {
+              "type": "array",
+              "minItems": 2,
+              "uniqueItems": true,
+              "items": {"$ref": "#/$defs/decision"}
+            },
+            "provenance": {"type": "string", "minLength": 1}
+          }
+        }
+      ]
+    }
+  }
+}
