@@ -734,9 +734,12 @@ else \code{User-agent: *}) adds that Claude-User strips a trailing
 \code{/} from a path before matching (observed 2026-11-26), so it may
 fetch \code{P/}, with a count of the other Disallow lines it reads the
 same way; that row is a warning when a group names Claude-User, and
-stays info through \code{*}. A body that is not valid UTF-8, which
-Claude-User reads with each invalid sequence as U+FFFD, gets no such
-sentence. On a file whose rules and crawlers
+stays info through \code{*}. An Allow row in a group naming
+Claude-User says the Allow does not open \code{P/} for it. A body
+that is not valid UTF-8, which Claude-User reads with each invalid
+sequence as U+FFFD, gets neither sentence. Where a row of a group
+naming Claude-User lists the crawlers it holds for, it excepts
+Claude-User. On a file whose rules and crawlers
 would make the check costly, candidates past a fixed amount of work,
 linear in the file's rules, get no row, and
 \code{rule_check_stopped} says so. Not reported for a body cut at

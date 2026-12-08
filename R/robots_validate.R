@@ -725,9 +725,12 @@ validation_unsupported <- c(
 #'     \code{/} from a path before matching (observed 2026-11-26), so it may
 #'     fetch \code{P/}, with a count of the other Disallow lines it reads the
 #'     same way; that row is a warning when a group names Claude-User, and
-#'     stays info through \code{*}. A body that is not valid UTF-8, which
-#'     Claude-User reads with each invalid sequence as U+FFFD, gets no such
-#'     sentence. On a file whose rules and crawlers
+#'     stays info through \code{*}. An Allow row in a group naming
+#'     Claude-User says the Allow does not open \code{P/} for it. A body
+#'     that is not valid UTF-8, which Claude-User reads with each invalid
+#'     sequence as U+FFFD, gets neither sentence. Where a row of a group
+#'     naming Claude-User lists the crawlers it holds for, it excepts
+#'     Claude-User. On a file whose rules and crawlers
 #'     would make the check costly, candidates past a fixed amount of work,
 #'     linear in the file's rules, get no row, and
 #'     \code{rule_check_stopped} says so. Not reported for a body cut at
@@ -8748,8 +8751,12 @@ slash_pair_message <- function(value, lead) {
 
 # " This holds for every crawler the group names: ..." for a group naming
 # more than one crawler (its written values, five at most, then a count),
-# else "". Built once per group: the names come from one split.
-slash_crawler_note <- function(agents, group) {
+# else "". Built once per group: the names come from one split. `claude`,
+# a logical per `group`, marks the groups naming Claude-User where the
+# finding does not hold for it (slash_claude_named()): their note excepts it
+# and does not list it (ROBO-sixcrrvz).
+slash_crawler_note <- function(agents, group,
+                               claude = logical(length(group))) {
   # A line whose token runs on into a hidden directive key names no crawler
   # anyone meant, and one hiding a spaced key is named by its token
   # (ROBO-bkzqgvai).
@@ -8759,17 +8766,24 @@ slash_crawler_note <- function(agents, group) {
   id <- paste(agents$group, ifelse(agents$global, "*", agents$uncut),
               sep = "\n")
   named <- named & !duplicated(id)
-  by_group <- split(agents$crawler[named], agents$group[named])
+  by_group <- split(which(named), agents$group[named])
   wanted <- unique(group)
-  note <- vapply(by_group[as.character(wanted)], function(names) {
-    names <- unique(names)
-    if (length(names) < 2L) {
+  excepted <- wanted %in% group[claude]
+  note <- vapply(seq_along(wanted), function(i) {
+    at <- by_group[[as.character(wanted[[i]])]]
+    at <- at[!duplicated(agents$crawler[at])]
+    if (length(at) < 2L) {
       return("")
     }
+    if (excepted[[i]]) {
+      at <- at[agents$key[at] != "claude-user"]
+    }
+    names <- agents$crawler[at]
     shown <- sprintf("'%s'", ai_training_name(utils::head(names, 5L)))
-    sprintf(" This holds for every crawler the group names: %s.",
+    sprintf(" This holds for every crawler the group names%s: %s.",
+            if (excepted[[i]]) " except Claude-User" else "",
             joined_and(shown, length(names) - length(shown)))
-  }, "", USE.NAMES = FALSE)
+  }, "")
   note[match(group, wanted)]
 }
 
@@ -8812,7 +8826,8 @@ slash_split_diagnostics <- function(groups, written = NULL, budget = NULL,
   found <- !is.na(read$line)
   out <- slash_claude_user(groups,
                            slash_split_rows(groups, at[found],
-                                            read$line[found]),
+                                            read$line[found],
+                                            claude_user = claude_user),
                            claude_user = claude_user)
   attr(out, "stopped") <- slash_stop(rules, at, read$checked)
   out
@@ -8844,6 +8859,13 @@ slash_claude_applies <- function(groups, at) {
   } else {
     group %in% groups$groups$group[groups$groups$global]
   }
+}
+
+# Which of `group` name Claude-User. rule_slash_split does not hold for it,
+# as it checks `P/` as `P` (`claude / strip_trailing_slash`).
+slash_claude_named <- function(groups, group) {
+  agents <- groups$agents
+  group %in% agents$group[agents$key == "claude-user" & !agents$misnamed]
 }
 
 # The Claude-User sentence of rule_slash_split (ROBO-frmysrfv, §8 O3 of
@@ -9429,12 +9451,22 @@ slash_gram_index <- function(paths, class, sizes) {
 
 # The split rows: one per Allow (the bare URL stays disallowed by
 # `bare_line`), and one per set of crawler classes (whole-value merge) for
-# the Disallows (the bare URL stays allowed), in line order.
-slash_split_rows <- function(groups, at, bare_line) {
+# the Disallows (the bare URL stays allowed), in line order. An Allow in a
+# group naming Claude-User opens nothing for it (slash_claude_named()), and
+# its row says so unless `claude_user` is FALSE (claude_reads_bytes()); the
+# Disallows get slash_claude_user()'s sentence.
+slash_split_rows <- function(groups, at, bare_line, claude_user = TRUE) {
   rules <- groups$rules
   allow <- rules$type[at] == "allow"
   opened <- at[allow]
   shown <- slash_shown(rules$value[opened])
+  claude <- slash_claude_named(groups, rules$group[opened])
+  stripped <- sprintf(paste0(
+    " Claude-User, Anthropic's fetcher, strips a trailing '/' from a path ",
+    "before matching (observed 2026-11-26): it checks '%s' as '%s', so ",
+    "this Allow does not open '%s' for it."
+  ), shown$slash, shown$bare, shown$slash)
+  stripped[!(claude & claude_user)] <- ""
   blocked <- slash_rows(
     rules$type[opened], rules$line[opened],
     paste0(
@@ -9442,7 +9474,8 @@ slash_split_rows <- function(groups, at, bare_line) {
         "This Allow opens the URL '%s', but '%s' stays disallowed by line ",
         "%d.%s"
       ), shown$slash, shown$bare, bare_line[allow], slash_redirect()),
-      slash_crawler_note(groups$agents, rules$group[opened])
+      slash_crawler_note(groups$agents, rules$group[opened], claude),
+      stripped
     )
   )
   # Each row's first Disallow that applies to Claude-User, and their count,
@@ -9491,7 +9524,10 @@ slash_open_rows <- function(groups, at, cap = 5L,
   }, "", USE.NAMES = FALSE)
   out <- slash_rows(
     rep("disallow", length(sets)), anchor,
-    paste0(text, slash_crawler_note(groups$agents, group[first])),
+    paste0(text, slash_crawler_note(
+      groups$agents, group[first],
+      !is.null(mark) & slash_claude_named(groups, group[first])
+    )),
     directive = "user-agent"
   )
   if (!is.null(mark)) {

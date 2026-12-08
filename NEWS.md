@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* `robots_compare_documents()` no longer aborts when deriving probes from a rule value of 5,000 bytes or more (ROBO-kjkxxote).
+* Validator: `rule_slash_split` no longer says it holds for Claude-User, and its `Allow` rows say what Claude-User does instead (ROBO-sixcrrvz).
 * `robots_compare_documents()` fills Bing's rules, groups, other lines and `selected_group_lines` from its core's own parse inventory (ROBO-clmquwuo).
 * The `bing` and `yandex` backends decide any RFC 9309 identifier token, unrecorded ones `exact_else_wildcard` as `project_behavior`, filling `group_token`; `robots_resolve_matcher_profile_v1()` returns their row with `group_selection_provenance` and `note`, else aborts `robots_invalid_product_token` (ROBO-bqfdoimn).
 * `token_policy` reads `recorded_profiles`, not `bounded_profiles`, for `bing` and `yandex` in `matcher_capability` and `robots_resolve_matcher_profile_v1()` (ROBO-bqfdoimn).
