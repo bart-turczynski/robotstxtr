@@ -387,14 +387,20 @@ test_that("the validator names Google-Extended's binding of Gemini", {
   expect_false("GoogleAgent-URLContext" %in% tokens$token)
   ge <- tokens[tokens$token == "Google-Extended", ]
   expect_identical(ge$role, "control")
+  # The group that binds is named outright, and the rule is inferred from
+  # observed cases: a group naming the fetcher was measured not to bind it.
+  expect_false(grepl("group naming it", ge$behavior, fixed = TRUE))
+  expect_false(grepl("(observed", ge$behavior, fixed = TRUE))
+  expect_false(grepl("naming GoogleAgent-URLContext", ge$behavior,
+                     fixed = TRUE))
   d <- robots_validate_text("User-agent: Googlebot\nDisallow: /x\n")$diagnostics
   r <- d[d$code == "agent_family_partial", ]
   expect_identical(nrow(r), 1L)
   expect_match(r$message, paste0(
     "`Google-Extended` (control): is a control token with no crawler of its ",
     "own (documented by Google); Gemini's user fetcher, ",
-    "GoogleAgent-URLContext, obeys a group naming it, else `*` (observed ",
-    "2026-12-08 and 2026-12-09)."
+    "GoogleAgent-URLContext, obeys a `Google-Extended` group, else `*` ",
+    "(inferred from cases observed 2026-11-20, 2026-12-08 and 2026-12-09)."
   ), fixed = TRUE)
   expect_false(grepl("`GoogleAgent-URLContext` (", r$message, fixed = TRUE))
   # Naming both Google tokens draws none.

@@ -252,8 +252,8 @@ uaj_google_family <- paste0(
   "robots.txt token of Google. What the evidence records for each one left ",
   "out: `Google-Extended` (control): is a control token with no crawler of ",
   "its own (documented by Google); Gemini's user fetcher, ",
-  "GoogleAgent-URLContext, obeys a group naming it, else `*` (observed ",
-  "2026-12-08 and 2026-12-09)."
+  "GoogleAgent-URLContext, obeys a `Google-Extended` group, else `*` ",
+  "(inferred from cases observed 2026-11-20, 2026-12-08 and 2026-12-09)."
 )
 
 test_that("a blank-line stack draws the info, naming Yandex's split", {

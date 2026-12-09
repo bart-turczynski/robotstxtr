@@ -351,9 +351,9 @@ whatever its measured frequency.
     it leaves out and that sibling's observed behavior, or "untested". This
     is the validator half of ROBO-temlykwj. Since ROBO-vawdllds the
     `Google-Extended` sibling's behavior also says that Gemini's user
-    fetcher, GoogleAgent-URLContext, obeys a group naming it, else `*`
-    (observed 2026-12-08 and 2026-12-09, agent-view-research
-    rendering/google.md). GoogleAgent-URLContext gets no row of its own: a
+    fetcher, GoogleAgent-URLContext, obeys a `Google-Extended` group, else
+    `*` (the rule inferred from cases observed 2026-11-20, 2026-12-08 and
+    2026-12-09, agent-view-research rendering/google.md). GoogleAgent-URLContext gets no row of its own: a
     group naming it was measured not to bind it, so asking a file that names
     Googlebot and Google-Extended to name it too would mislead.
   - R7, `body_over_reader_limit`: warning, not info.

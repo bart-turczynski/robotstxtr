@@ -4820,16 +4820,16 @@ ai_reader_tokens <- function() {
       # was measured not to bind it (ROBO-vawdllds, rendering/google.md).
       paste0("is a control token with no crawler of its own (documented by ",
              "Google); Gemini's user fetcher, GoogleAgent-URLContext, obeys ",
-             "a group naming it, else `*` (observed 2026-12-08 and ",
-             "2026-12-09)")
+             "a `Google-Extended` group, else `*` (inferred from cases ",
+             "observed 2026-11-20, 2026-12-08 and 2026-12-09)")
     ),
     stringsAsFactors = FALSE
   )
 }
 
 # The AI-reader group rows (ROBO-frmysrfv), read on Google's reading of the
-# User-agent lines, the one the package's `chatgpt` and `claude` readers
-# use: a line names a token when Google's matcher reads that token from the
+# User-agent lines, the one the package's `chatgpt`, `claude` and `gemini`
+# readers use: a line names a token when Google's matcher reads that token from the
 # value (`agents$key`, ASCII case-insensitive, RFC 9309 section 2.2.1), so
 # `chatgpt-user` and `ChatGPT-User/1.0` name ChatGPT-User. A line whose token
 # runs on into a glued directive key (`misnamed`) names no crawler.
