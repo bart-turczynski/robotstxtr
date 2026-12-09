@@ -1158,6 +1158,48 @@ agent_preset_behaviors_v1 <- function() {
         "body it is given"
       )
     ),
+    # converters/openai.md, "Index gate" (agent-view-research 61b3d9f).
+    row(
+      "chatgpt", "html_body", TRUE, "observed", openai, "2026-11-29",
+      paste(
+        "a robots.txt served as `text/html` (PHP warnings above a block in",
+        "`<p>`) whose OAI-SearchBot record starts its own lines binds it:",
+        "`/d/` refused 2 of 2, `/ok/` fetched 2 of 2 (AGEN-ubefccfc, rl115;",
+        "one Responses API session, not a probe matrix; not run on",
+        "chatgpt.com, where rl115 no longer resolved): modeled, its rule",
+        "lines are read as Google's parser reads them and the `html` content",
+        "flag changes no decision"
+      )
+    ),
+    row(
+      "chatgpt", "cross_host_redirect", TRUE, "observed", openai,
+      "2026-11-29 and 2026-12-06",
+      paste(
+        "a same-site cross-host robots.txt 301 is followed and the rules",
+        "come from the body it lands on: a 301 to a rule-free homepage left",
+        "`/p/` fetched, one to a robots.txt denying OAI-SearchBot `/p/` had",
+        "it refused (AGEN-ubefccfc, Responses API, 2 of 2 per cell;",
+        "chatgpt.com the same, n=1 per cell, AGEN-jnntsdaw); OAI-SearchBot",
+        "made the hops and ChatGPT-User requested no robots.txt; a",
+        "cross-site redirect is untested: modeled, followed within the",
+        "5-hop budget (chain length: ROBO-gkrjmhel)"
+      )
+    ),
+    row(
+      "chatgpt", "refusal_onset", FALSE, "observed", openai,
+      "2026-12-07 and 2026-12-09",
+      paste(
+        "after OAI-SearchBot's first read of a new host the refusal starts",
+        "some time later, at a delay that differs by host (AGEN-hnmjzaco:",
+        "six API hosts, still fetched 5 to 240 s after the read, one never",
+        "refused; inconclusive on the strict reading, which drops the API",
+        "refusals of unconfirmed wording; Chat mode on one host); on a known",
+        "host a changed file takes effect within about 2 minutes of the next",
+        "read, with old and new copies both in use for a few minutes",
+        "(AGEN-pyrcvxmv, six API hosts): not modeled, the reader reads the",
+        "body it is given"
+      )
+    ),
     unmeasured(
       "chatgpt", "trailing_slash", openai,
       paste(

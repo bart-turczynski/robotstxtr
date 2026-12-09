@@ -529,7 +529,7 @@ test_that("every preset behavior carries a tier and a source", {
   # (ROBO-bqfdoimn).
   expect_false(any(grepl("preset", behaviors$note, fixed = TRUE)))
   expect_identical(
-    sum(grepl("the reader (reads|counts) the", behaviors$note)), 3L
+    sum(grepl("the reader (reads|counts) the", behaviors$note)), 4L
   )
   expect_false(anyDuplicated(behaviors[c("reader", "behavior")]) > 0L)
   # A source is an agent-view record, or "none" for an unmeasured row
@@ -671,7 +671,8 @@ test_that("the chatgpt behavior ids are pinned", {
     behaviors$behavior[behaviors$reader == "chatgpt"],
     c(
       "group_binding", "matcher", "uppercase_escapes", "query_slash",
-      "body_limit", "stored_copy", "trailing_slash", "other_access_paths",
+      "body_limit", "stored_copy", "html_body", "cross_host_redirect",
+      "refusal_onset", "trailing_slash", "other_access_paths",
       "raw_non_ascii", "raw_space", "control_bytes", "backslash",
       "rfc3986_excluded", "brackets_outside_host", "second_hash",
       "stray_percent", "encoded_slash_in_path", "dot_segments",
@@ -679,6 +680,43 @@ test_that("the chatgpt behavior ids are pinned", {
       "status_policy"
     )
   )
+})
+
+test_that("chatgpt records its HTML body, cross-host 301 and refusal onset", {
+  openai <- "agent-view-research:converters/openai.md"
+  html <- ap_behavior("chatgpt", "html_body")
+  expect_true(html$modeled)
+  expect_identical(html$evidence_tier, "observed")
+  expect_identical(html$source, openai)
+  expect_identical(html$measured, "2026-11-29")
+  expect_match(html$note, "(AGEN-ubefccfc, rl115;", fixed = TRUE)
+  expect_match(html$note, "one Responses API session, not a probe matrix",
+               fixed = TRUE)
+  expect_match(html$note, "not run on chatgpt.com", fixed = TRUE)
+  expect_match(html$note, "the `html` content flag changes no decision",
+               fixed = TRUE)
+  redirect <- ap_behavior("chatgpt", "cross_host_redirect")
+  expect_true(redirect$modeled)
+  expect_identical(redirect$evidence_tier, "observed")
+  expect_identical(redirect$source, openai)
+  expect_identical(redirect$measured, "2026-11-29 and 2026-12-06")
+  expect_match(redirect$note, "a same-site cross-host robots.txt 301",
+               fixed = TRUE)
+  expect_match(redirect$note, "n=1 per cell, AGEN-jnntsdaw", fixed = TRUE)
+  expect_match(redirect$note, "a cross-site redirect is untested",
+               fixed = TRUE)
+  onset <- ap_behavior("chatgpt", "refusal_onset")
+  expect_false(onset$modeled)
+  expect_identical(onset$evidence_tier, "observed")
+  expect_identical(onset$source, openai)
+  expect_identical(onset$measured, "2026-12-07 and 2026-12-09")
+  expect_match(onset$note, "a delay that differs by host (AGEN-hnmjzaco:",
+               fixed = TRUE)
+  expect_match(onset$note, "inconclusive on the strict reading", fixed = TRUE)
+  expect_match(onset$note, "within about 2 minutes of the next", fixed = TRUE)
+  expect_match(onset$note, "(AGEN-pyrcvxmv, six API hosts)", fixed = TRUE)
+  expect_match(onset$note, "not modeled, the reader reads the body it is given",
+               fixed = TRUE)
 })
 
 test_that("chatgpt's stored_copy, body_limit and status_policy rows hold", {
@@ -757,9 +795,9 @@ test_that("chatgpt follows a cross-host robots.txt 301 (fake ssrfr)", {
   expect_identical(a$policy_reason, rep("http_200_use_rules", 2L))
   expect_identical(a$policy_action, rep("use_rules", 2L))
   expect_identical(a$group_token, rep("OAI-SearchBot", 2L))
-  c <- robots_evaluate_url_v1("http://c.example/p/1", reader = "chatgpt")
-  expect_identical(c$results$url_decision, "allow")
-  expect_identical(c$results$policy_reason, "http_200_use_rules")
+  home <- robots_evaluate_url_v1("http://c.example/p/1", reader = "chatgpt")
+  expect_identical(home$results$url_decision, "allow")
+  expect_identical(home$results$policy_reason, "http_200_use_rules")
   # A 301 to a 404 reads the 404 cell (ROBO-gkrjmhel's), never the rules.
   d <- robots_evaluate_url_v1("http://d.example/p/1", reader = "chatgpt")
   expect_false(identical(d$results$policy_action, "use_rules"))
