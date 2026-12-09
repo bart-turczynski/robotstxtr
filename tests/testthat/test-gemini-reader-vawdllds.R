@@ -391,6 +391,11 @@ test_that("robots_compare_documents reads the gemini reader", {
   expect_identical(x$readers$backend, "google")
   expect_identical(x$readers$selected_group, "available")
   expect_match(x$readers$fidelity_note, "Google-Extended", fixed = TRUE)
+  # The cells join Google's parse inventory, as the google reader's do.
+  expect_setequal(x$cells$group_token, c("*", "Google-Extended"))
+  expect_identical(x$cells$selected_group_lines, list(1:2, 1:2))
+  cell <- x$cells[x$cells$group_token == "Google-Extended", , drop = FALSE]
+  expect_identical(cell$matched_rule_value_raw[[1L]], charToRaw("/dc/"))
   inv <- parse_inventory_v1(charToRaw(gm_shapes$a), readers = "gemini")
   expect_identical(inv$readers$reader_view, "google")
 })
