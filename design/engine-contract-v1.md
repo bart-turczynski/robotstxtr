@@ -529,7 +529,8 @@ decided by an `OAI-SearchBot` group beside a group naming ChatGPT-User and
 no `OAI-SearchBot` was `inferred` from `2026-11-29.1` (ROBO-aqtwemee) and is
 `observed` in `2026-12-07.1` (ROBO-ljqhrlgx); `ChatGPT`, `OpenAI` and `OAI`
 joined the measured tokens then too. Under `gemini` (ROBO-vawdllds) a
-GoogleAgent-URLContext row is `inferred`, with N9, where `*` decides beside
+GoogleAgent-URLContext row is `inferred`, with N9, where a `Google-Extended`
+group decides beside a `*` group, where `*` decides beside
 a group naming any token, or where no group applies beside a group naming
 a token other than GoogleAgent-URLContext, Google-Agent, Google,
 OAI-SearchBot and Claude-User. Every other row keeps its pair's tier,

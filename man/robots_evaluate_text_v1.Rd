@@ -382,7 +382,8 @@ bind it (\code{Claude-SearchBot}, \code{ClaudeBot}, \code{anthropic-ai}, \code{c
 \code{Claude}, \code{Anthropic}, \verb{Claude-} and \code{OAI-SearchBot}), and ChatGPT-User
 with no \code{OAI-SearchBot} group beside a group naming a token other than
 ChatGPT-User, GPTBot, \code{ChatGPT}, \code{OpenAI} or \code{OAI}. Under \code{"gemini"} a
-GoogleAgent-URLContext row is \code{inferred} (note N9) where \code{*} decides
+GoogleAgent-URLContext row is \code{inferred} (note N9) where a
+\code{Google-Extended} group decides beside a \code{*} group, where \code{*} decides
 beside a group naming any token, or where no group applies beside a
 group naming a token other than \code{GoogleAgent-URLContext},
 \code{Google-Agent}, \code{Google}, \code{OAI-SearchBot} and \code{Claude-User}. Every other

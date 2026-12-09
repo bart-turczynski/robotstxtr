@@ -62,8 +62,10 @@ gm_n9 <- paste(
   "OAI-SearchBot and Claude-User, or a lone GoogleAgent-URLContext,",
   "Google-Agent or Google group (the Gemini API only), in a file with no",
   "`*` group (2026-11-20, 2026-12-08 and 2026-12-09), and was not",
-  "observed with a group naming another crawler, nor with one of those",
-  "beside a `*` group: that such a group does not bind it is inferred"
+  "observed with a group naming another crawler, nor with one of those or",
+  "a `Google-Extended` group beside a `*` group: that such a group does",
+  "not bind it, and that a `Google-Extended` group binds it over a `*`",
+  "group, are inferred"
 )
 
 gm_source <- "agent-view-research:rendering/google.md"
@@ -134,13 +136,37 @@ test_that("an unmeasured deciding case is inferred, with N9", {
   expect_identical(reader_group_note_v1("N9"), gm_n9)
   expect_false(grepl(";", gm_n9, fixed = TRUE))
   expect_false(grepl("[.]$", gm_n9))
-  # Measured, beside `*` or not: a Google-Extended group decides.
-  beside <- gm_gemini(paste0("User-agent: Googlebot\nDisallow: /x\n\n",
-                             "User-agent: *\nAllow: /\n\n",
-                             "User-agent: Google-Extended\nDisallow: /dc/\n"),
-                      gm_url[[1L]])
-  expect_identical(beside$url_decision, "disallow")
-  expect_identical(beside$group_selection_provenance, "observed")
+  # A Google-Extended group beside a `*` group was never probed (rl266 has
+  # no `*` group): inferred, with N9, whatever else the file names.
+  for (body in c(
+    paste0("User-agent: Googlebot\nDisallow: /x\n\n",
+           "User-agent: *\nAllow: /\n\n",
+           "User-agent: Google-Extended\nDisallow: /dc/\n"),
+    paste0("User-agent: *\nAllow: /\n\n",
+           "User-agent: Google-Extended\nDisallow: /dc/\n")
+  )) {
+    beside <- gm_gemini(body, gm_url[[1L]])
+    expect_identical(beside$url_decision, "disallow", info = body)
+    expect_identical(beside$group_token, "Google-Extended", info = body)
+    expect_identical(beside$group_selection_provenance, "inferred",
+                     info = body)
+    expect_identical(beside$group_note, gm_n9, info = body)
+  }
+  # Measured: a Google-Extended group alone, or beside groups naming only
+  # unbinding tokens (rl96's OAI-SearchBot and Claude-User), with no `*`.
+  for (body in c(
+    gm_shapes$a,
+    paste0(gm_shapes$h, "\n", gm_shapes$a),
+    paste0("User-agent: OAI-SearchBot\nDisallow: /x\n\n",
+           "User-agent: Claude-User\nDisallow: /x\n\n", gm_shapes$a)
+  )) {
+    alone <- gm_gemini(body, gm_url[[1L]])
+    expect_identical(alone$url_decision, "disallow", info = body)
+    expect_identical(alone$group_token, "Google-Extended", info = body)
+    expect_identical(alone$group_selection_provenance, "observed",
+                     info = body)
+    expect_identical(alone$group_note, NA_character_, info = body)
+  }
   # A `*` stacked with a Google-Extended line opens no `*` group of its own.
   stacked <- gm_gemini(
     "User-agent: *\nUser-agent: Google-Extended\nDisallow: /dc/\n",

@@ -723,8 +723,10 @@ reader_group_note_v1 <- function(id, value = NULL) {
       "OAI-SearchBot and Claude-User, or a lone GoogleAgent-URLContext,",
       "Google-Agent or Google group (the Gemini API only), in a file with no",
       "`*` group (2026-11-20, 2026-12-08 and 2026-12-09), and was not",
-      "observed with a group naming another crawler, nor with one of those",
-      "beside a `*` group: that such a group does not bind it is inferred"
+      "observed with a group naming another crawler, nor with one of those or",
+      "a `Google-Extended` group beside a `*` group: that such a group does",
+      "not bind it, and that a `Google-Extended` group binds it over a `*`",
+      "group, are inferred"
     )
   )
 }
@@ -1020,14 +1022,15 @@ gemini_unbinding_tokens_v1 <- function() {
 #   any other token it is inferred.
 #
 #   gemini, GoogleAgent-URLContext: a `Google-Extended` group, in any case,
-#   is observed, also beside a group naming GoogleAgent-URLContext
-#   (rendering/google.md: rl266 on the app, the web and the API, rl282, and
-#   news-ai-access's own-site file of 2026-11-20), and so is `*` in a file
-#   naming no other token (rl124). In a file with no `*` group, no group
-#   applying beside groups naming only the tokens of
+#   in a file with no `*` group is observed, also beside a group naming
+#   GoogleAgent-URLContext (rendering/google.md: rl266 on the app, the web
+#   and the API, rl282, and news-ai-access's own-site file of 2026-11-20),
+#   and so is `*` in a file naming no other token (rl124). In a file with
+#   no `*` group, no group applying beside groups naming only the tokens of
 #   gemini_unbinding_tokens_v1() is observed too (rl96, rl279 to rl281);
-#   `group_token` is `*` there. `*` deciding beside a group naming any
-#   token, and no group applying beside one naming a token outside that
+#   `group_token` is `*` there. A `Google-Extended` group deciding beside a
+#   `*` group (no probe paired them), `*` deciding beside a group naming
+#   any token, and no group applying beside one naming a token outside that
 #   set, are inferred.
 reader_deciding_case_v1 <- function(selection, reader, tokens, rows,
                                     url_decision, group_token, bodies,
@@ -1071,12 +1074,15 @@ reader_deciding_case_v1 <- function(selection, reader, tokens, rows,
     # or NA; only the NA rows can name an unmeasured token.
     is.na(group) & names_other(chatgpt_unbinding_tokens_v1())
   } else {
-    # gemini: a Google-Extended group is observed wherever it decides.
-    # Under a real `*` group only a file naming no token was measured; with
-    # none, groups naming only gemini_unbinding_tokens_v1() were.
+    # gemini: a Google-Extended group was measured only in files with no
+    # `*` group (rl266, rl282). Under a real `*` group only a file naming
+    # no token was measured; with none, groups naming only
+    # gemini_unbinding_tokens_v1() were.
     star <- !is.na(group) & group == "*"
-    star & ifelse(has_star, names_other(character()),
-                  names_other(gemini_unbinding_tokens_v1()))
+    extended <- !is.na(group) & group == "google-extended"
+    (extended & has_star) |
+      (star & ifelse(has_star, names_other(character()),
+                     names_other(gemini_unbinding_tokens_v1())))
   }
   rows <- rows[inferred]
   if (length(rows) == 0L) {
@@ -4171,7 +4177,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `Claude`, `Anthropic`, `Claude-` and `OAI-SearchBot`), and ChatGPT-User
 #' with no `OAI-SearchBot` group beside a group naming a token other than
 #' ChatGPT-User, GPTBot, `ChatGPT`, `OpenAI` or `OAI`. Under `"gemini"` a
-#' GoogleAgent-URLContext row is `inferred` (note N9) where `*` decides
+#' GoogleAgent-URLContext row is `inferred` (note N9) where a
+#' `Google-Extended` group decides beside a `*` group, where `*` decides
 #' beside a group naming any token, or where no group applies beside a
 #' group naming a token other than `GoogleAgent-URLContext`,
 #' `Google-Agent`, `Google`, `OAI-SearchBot` and `Claude-User`. Every other
