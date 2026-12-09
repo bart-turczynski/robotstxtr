@@ -466,19 +466,20 @@ matcher revision moves, and no row without `url_steps` changes.
 ### Readers (ROBO-bqfdoimn)
 
 Both facades take `reader = NULL | "google" | "bing" | "yandex" | "rfc9309" |
-"chatgpt" | "claude"`, one value per call, compared exactly
+"chatgpt" | "claude" | "gemini"`, one value per call, compared exactly
 (`design/reader-token-model.md`). A reader names a parser together with its
 policy cells: the status cells, the size cell and the URL steps. `google`,
 `bing`, `yandex` and `rfc9309` are that engine's own ruleset and backend and
 read `url_normalization` as given; `chatgpt` and `claude` are the agent
-presets renamed ("Agent presets" below). A reader fills the ruleset and
+presets renamed, and `gemini` (ROBO-vawdllds, in the unreleased
+`2026-12-07.1`) is the third agent reader ("Agent presets" below). A reader fills the ruleset and
 backend the caller left out, and one given must agree with it, each of
 length one or `length(url)` and compared ASCII case-insensitively; anything
 else aborts with `robotstxtr_reader_conflict`, and any other `reader` value
 (`NA`, `"chatgpt_user"` and `"claude_user"` included) with
 `robotstxtr_invalid_reader`. The engine readers need `robots_product_token`,
-as a call without a reader does; `chatgpt` and `claude` default it to
-`ChatGPT-User` and `Claude-User`. With `reader = NULL` the ruleset and
+as a call without a reader does; `chatgpt`, `claude` and `gemini` default it
+to `ChatGPT-User`, `Claude-User` and `GoogleAgent-URLContext`. With `reader = NULL` the ruleset and
 backend stay required and independent, and no reader is inferred; a call on
 a pair a reader matches returns that reader's rows apart from `reader`, and
 `google` / `google` without a reader is the `google` reader.
@@ -507,7 +508,8 @@ every `rfc9309` row too; since then a valid `rfc9309`-backend row is
 | bing, yandex | any other token | `exact_else_wildcard` (the cores' generic mode, which the vendored backends still refuse) | `project_behavior` |
 | chatgpt | `ChatGPT-User` | `exact_only` on `OAI-SearchBot` (a redirect) | `observed`, or `inferred` by its deciding case (below) |
 | claude | `Claude-User` / `ClaudeBot` | `exact_else_wildcard` | `observed`, or `inferred` by its deciding case (below) / `assumed` |
-| chatgpt, claude | any other token | `exact_else_wildcard` | `application_choice` |
+| gemini | `GoogleAgent-URLContext` | `exact_else_wildcard` on `Google-Extended` (a redirect) | `observed`, or `inferred` by its deciding case (below) |
+| chatgpt, claude, gemini | any other token | `exact_else_wildcard` | `application_choice` |
 | rfc9309 | any | `NA` | `NA` |
 
 Since schema revision `2026-11-29.1` (ROBO-wnctbqcu, reader-token-model
@@ -526,7 +528,11 @@ or `OAI` are `inferred`, with a note saying what was measured. ChatGPT-User
 decided by an `OAI-SearchBot` group beside a group naming ChatGPT-User and
 no `OAI-SearchBot` was `inferred` from `2026-11-29.1` (ROBO-aqtwemee) and is
 `observed` in `2026-12-07.1` (ROBO-ljqhrlgx); `ChatGPT`, `OpenAI` and `OAI`
-joined the measured tokens then too. Every other row keeps its pair's tier,
+joined the measured tokens then too. Under `gemini` (ROBO-vawdllds) a
+GoogleAgent-URLContext row is `inferred`, with N9, where `*` decides beside
+a group naming any token, or where no group applies beside a group naming
+a token other than GoogleAgent-URLContext, Google-Agent, Google,
+OAI-SearchBot and Claude-User. Every other row keeps its pair's tier,
 and no decision moves.
 
 `group_note` carries the fixed notes of `design/reader-token-model.md`
@@ -534,8 +540,10 @@ section 4.3, joined by `"; "` in the order of their ids: the redirect on
 every ChatGPT-User row, whether or not the file has an `OAI-SearchBot`
 group; ClaudeBot's recorded divergence from Google's parser; the Yandex
 middle tier the generic mode does not model; `msnbot`'s contradicted Bing
-tier; the agent readers' assumed cells on another token; and, on an
-`inferred` Claude-User or ChatGPT-User row, what was and was not measured.
+tier; the `chatgpt` and `claude` readers' assumed cells on another token
+(not under `gemini`, whose cells were not measured on its token either);
+and, on an `inferred` Claude-User, ChatGPT-User or GoogleAgent-URLContext
+row, what was and was not measured.
 Until schema revision `2026-12-07.1` a sixth note, N6, marked the bing or
 yandex refusal of an unrecorded token; ROBO-bqfdoimn bound the generic mode
 and retired it.
@@ -544,7 +552,8 @@ Under `claude`, the size refusal applies to every token, and its note and
 warning say it is assumed on a token other than Claude-User.
 
 The contract publishes `readers` in place of `agent_presets`, one object for
-both accessors: `readers` (the reader table), `group_selection` (24 rows:
+both accessors: `readers` (the reader table), `group_selection` (27 rows
+since `gemini` joined:
 each reader's recorded tokens, then one row per reader for its unrecorded
 tokens), `behaviors`, `evidence_tiers` and `group_selection_provenances`
 (`documented`, `tester_observed`, `observed`, `assumed`,
@@ -554,8 +563,10 @@ tokens), `behaviors`, `evidence_tiers` and `group_selection_provenances`
 not the `evidence_tiers` value of the same name: it marks a results row
 whose deciding case no probe covered, not a behavior deduced from
 verdicts. The `group_selection`
-table keeps `observed` on Claude-User and ChatGPT-User, the tier of the
-measured record.
+table keeps `observed` on Claude-User, ChatGPT-User and
+GoogleAgent-URLContext, the tier of the measured record; for
+GoogleAgent-URLContext the rule itself is inferred from its cases, which
+`behaviors`' `group_binding` row says.
 
 The validator (ROBO-frmysrfv) keys its per-engine checks on these reader
 names. It still keeps Claude-User and ClaudeBot distinct; only the `claude`
@@ -628,6 +639,31 @@ the Google crawler modes: neither reader has a parent token.
 | --- | --- | --- | --- | --- |
 | `chatgpt` | `ChatGPT-User` | `OAI-SearchBot` | `exact_only` | uppercase `%HH` |
 | `claude` | `Claude-User` | `Claude-User` | own group, else `*` | uppercase `%HH`, strip a trailing `/`, query `/` to `%2F` |
+| `gemini` | `GoogleAgent-URLContext` | `Google-Extended` | `exact_else_wildcard` | none (the URL as given) |
+
+- **Gemini's user fetcher** (ROBO-vawdllds; schema `2026-12-07.1`, joined
+  with no new id). `gemini` is GoogleAgent-URLContext behind the Gemini API
+  `url_context` tool (surface `"Gemini API url_context tool"`). Its record
+  is agent-view-research `rendering/google.md`, "Which robots.txt group
+  binds Gemini's fetcher" (source S14), with the cells by surface in
+  `access-and-blocklists/robots-bindings/bindings.tsv`: a `Google-Extended`
+  group binds it, and `*` does in a file with none (the app, the web and
+  the API, 2026-12-08 and 2026-12-09); groups naming only OAI-SearchBot and
+  Claude-User do not; on the API only, a lone `GoogleAgent-URLContext`,
+  `Google-Agent` or `Google` group does not and a lower-case
+  `google-extended` group does (2026-12-09, two rounds); a
+  `GoogleAgent-URLContext` group beside a `Google-Extended` group does not
+  (news-ai-access, API, 2026-11-20). The rule is inferred from those cases
+  (`behaviors` `group_binding`, `inferred`); each result row carries its
+  deciding case's tier. Nothing else was measured: it has no URL steps, and
+  `url_preprocessing_note` also names a lower-case `%HH` escape, a trailing
+  `/` on a path other than `/` and a `/` in the query; `encoded_slash_in_path`
+  is left as given, hex case included; its size cell is Google's window,
+  labeled as Google's; its status cells are the presets' (below). Another
+  token under it carries no N5 note (reader-token-model.md 4.3). It requests
+  the page before refusing, and its verdict comes from a stored copy or a
+  later check (inferred); neither is modeled. Its disagreement note is
+  `not compared under the gemini reader`.
 
 - **ChatGPT-User's group.** It obeys a group naming `OAI-SearchBot` (43/43,
   also a group naming both), never a `User-agent: ChatGPT-User` group
@@ -772,14 +808,14 @@ the Google crawler modes: neither reader has a parent token.
 `robots_engine_contract_v1()$readers` (and the v2 accessor's) publishes
 `readers` and `group_selection` ("Readers" above), the table above with the body limit and the API surface of the
 complete matrix (`body_limit_bytes` 512,000 from `google` for
-`chatgpt`, Google's window; 500,000 from `claude` for `claude`, a
-refusal limit, not a window); `behaviors`, one row per reader behavior with `modeled`,
+`chatgpt` and `gemini`, Google's window; 500,000 from `claude` for `claude`, a
+refusal limit, not a window; `url_steps` `""` for `gemini`, which has none); `behaviors`, one row per reader behavior with `modeled`,
 `evidence_tier`, `source`, `measured` (the date or range the cited record
 gives for live observations of the row's own behavior: every observed or
 inferred row has one, and so does ChatGPT's unmeasured `trailing_slash`,
 seen only against an index.html Allow; `NA` where the record dates none,
 which is a `none` source, a probe that has not run, Claude's trailing `/`
-before a query or fragment and both `other_access_paths` rows) and `note`;
+before a query or fragment and every `other_access_paths` row) and `note`;
 and `evidence_tiers`.
 The tiers follow the owner's rule
 on ROBO-kgqlcpjn that each behavior is labeled with the evidence it rests on:

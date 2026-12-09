@@ -64,9 +64,9 @@
 #'   `User-agent:` group token each reader evaluates, not the HTTP
 #'   `User-Agent` string.
 #' @param readers Distinct reader ids among `"google"`, `"bing"`,
-#'   `"yandex"`, `"rfc9309"`, `"chatgpt"` and `"claude"`; `chatgpt` and
-#'   `claude` run on the Google backend under their own URL steps and body
-#'   limits.
+#'   `"yandex"`, `"rfc9309"`, `"chatgpt"`, `"claude"` and `"gemini"`;
+#'   `chatgpt`, `claude` and `gemini` run on the Google backend under their
+#'   own URL steps and body limits (`gemini`: none, and Google's window).
 #' @param urls `NULL` or a character vector of caller probes: absolute
 #'   `http://` or `https://` URLs, or paths starting with `/`. A path is
 #'   joined to each document's scope in `document_cells`. Caller probes are
@@ -1740,7 +1740,8 @@ cd_capabilities <- function() {
   rfc <- rep(cd_reserved, 5L)
   cells <- rbind(
     google = google_like, bing = google_like, yandex = yandex,
-    rfc9309 = rfc, chatgpt = google_like, claude = google_like
+    rfc9309 = rfc, chatgpt = google_like, claude = google_like,
+    gemini = google_like
   )
   colnames(cells) <- names(google_like)
   data.frame(
@@ -1755,7 +1756,7 @@ cd_capabilities <- function() {
         "decisions: the rfc9309 matcher decides (ROBO-tcgppljp); its",
         "selected group, rules, groups and other lines are not reported"
       ),
-      google_note, claude_note
+      google_note, claude_note, google_note
     ),
     fidelity_note = c(
       paste(
@@ -1781,6 +1782,11 @@ cd_capabilities <- function() {
       paste(
         "the Google backend under Claude's measured URL steps and refusal",
         "limit, not the live agent"
+      ),
+      paste(
+        "the Google backend under Gemini's measured group binding (the",
+        "`Google-Extended` group, else `*`), the URL as given and Google's",
+        "window, not the live agent"
       )
     ),
     stringsAsFactors = FALSE,
@@ -2594,7 +2600,7 @@ cd_decision_returning <- function(docs, rows, intake, keys, walk_cells,
 # The readers the parse inventory's Google view serves (spec section 7), the
 # readers with an inventory view of their own (bing's, ROBO-clmquwuo), and
 # the readers whose inventory waits (parse_inventory_waiting_v1()).
-cd_google_readers <- c("google", "chatgpt", "claude")
+cd_google_readers <- c("google", "chatgpt", "claude", "gemini")
 cd_view_readers <- c(cd_google_readers, "bing")
 cd_waiting_readers <- c("yandex", "rfc9309")
 

@@ -38,7 +38,9 @@ what does reader X say for token Y.
 ## 1. Readers
 
 A **reader** names a parser together with its policy cells: the status
-cells, the size cell and the URL steps. There are six.
+cells, the size cell and the URL steps. There are seven: `gemini` joined
+the six on 2026-12-09 (ROBO-vawdllds), in the unreleased revision
+`2026-12-07.1`.
 
 | Reader | `robots_policy_ruleset` | `matcher_backend` | URL steps | Status and size cells | Matcher |
 | --- | --- | --- | --- | --- | --- |
@@ -48,6 +50,7 @@ cells, the size cell and the URL steps. There are six.
 | `rfc9309` | `rfc9309` | `rfc9309` | `url_normalization` as given | the rfc9309 ruleset; the matcher's 512,000-byte window | `match_rfc9309_v1()` |
 | `chatgpt` | `google` | `google` | fixed: `agent_preset_url_steps_v1()`'s ChatGPT steps | `agent_preset_policy_table_v1()`; Google's 512,000-byte window, labeled as Google's | `match_google_batch_v1()` |
 | `claude` | `google` | `google` | fixed: `agent_preset_url_steps_v1()`'s Claude steps | `agent_preset_policy_table_v1()`; the whole-host refusal over 500,000 bytes (`claude_size_refused_v1()`) | `match_google_batch_v1()` |
+| `gemini` | `google` | `google` | fixed: none (`character()`), the URL as given; its handling is unmeasured | `agent_preset_policy_table_v1()`; Google's 512,000-byte window, labeled as Google's | `match_google_batch_v1()` |
 
 `chatgpt` and `claude` are today's presets renamed: `chatgpt_user` becomes
 `chatgpt` and `claude_user` becomes `claude`. For their measured tokens,
@@ -208,11 +211,26 @@ ROBO-ljqhrlgx).
   A `ClaudeBot` row under `claude` MUST carry a `group_note` naming these
   three classes (4.3, note N2). That settles decision 7.
 
+**gemini.** `GoogleAgent-URLContext`, Gemini's user fetcher, obeys the
+`Google-Extended` group, else `*`: `exact_else_wildcard` on the matcher token
+`Google-Extended`, compared whole and ASCII case-insensitively, `observed`,
+source S14 (agent-view-research rendering/google.md, "Which robots.txt group
+binds Gemini's fetcher"; measured 2026-11-20, 2026-12-08 and 2026-12-09). Like
+ChatGPT-User's, this is a redirect: a group naming `GoogleAgent-URLContext`
+itself was measured not to bind it (rl279, and beside a `Google-Extended`
+group on 2026-11-20). The recorded row's `observed` is the tier of the
+measured cases, as Claude-User's is; the rule itself, "a `Google-Extended`
+group, else `*`", is inferred from them (bindings.tsv scores it I on every
+surface, and `readers$behaviors`' `group_binding` row says so), and a row
+whose deciding case no probe covered is `inferred` with N9 (section 10).
+
 **The matcher token.** Under `chatgpt`, a row whose token is ChatGPT-User
 (ASCII case-insensitive) matches with `OAI-SearchBot` and `ignore_global =
 TRUE`; every other row matches with its own token and `ignore_global =
-FALSE`. Under `claude`, every row matches with its own token and
-`ignore_global = FALSE`. Neither reader sets a parent. This replaces
+FALSE`. Under `gemini`, a row whose token is GoogleAgent-URLContext matches
+with `Google-Extended` and `ignore_global = FALSE`; every other row with its
+own token. Under `claude`, every row matches with its own token and
+`ignore_global = FALSE`. No agent reader sets a parent. This replaces
 `agent_preset_matcher_v1()`'s one token for every row, since the token is
 now free per row (3.1).
 
@@ -632,8 +650,10 @@ an issue id, or a `design/engine-profiles.md#anchor`.
 | S10 | chatgpt or claude, an unrecorded token | `design/engine-profiles.md#agent-presets` |
 | S11 | bing, an unrecorded token | `BING-qbleilcu` |
 | S12 | yandex, an unrecorded token | `YDX-vmsxfcsc` |
+| S14 | gemini × GoogleAgent-URLContext (ROBO-vawdllds) | `agent-view-research:rendering/google.md` |
 
-(There is no S6.) S9 names the same file as S8 because ClaudeBot's mode and
+S10 also serves `gemini`'s unrecorded tokens, and S13 is the rfc9309
+backend's (section 2.3). (There is no S6.) S9 names the same file as S8 because ClaudeBot's mode and
 its recorded divergence are both there; its tier comes from decision B, and
 note N2 says so.
 
@@ -654,8 +674,8 @@ R/ names them:
 Each note is a fixed string with no final period. A row carries the notes
 that apply to it, joined by `"; "` in the order of their ids (N1 first).
 No note contains `"; "` or `";"`, so a joined `group_note` splits back into
-its notes on `"; "`; U2's test MUST assert that of N1 to N6, and since
-2026-11-29 of N7 and N8 (section 10).
+its notes on `"; "`; U2's test MUST assert that of N1 to N6, since
+2026-11-29 of N7 and N8 (section 10), and since 2026-12-09 of N9.
 Backticks in these strings are literal characters in the R value, as in the
 google capability note. Only N5 and N6 take a value: `%s` is filled as
 given.
@@ -666,10 +686,19 @@ given.
 | N2 | `claude`, token ClaudeBot | ``"ClaudeBot's own crawl left Google's parser on three recorded classes: a `Crawl-delay` line ending stacked `User-agent` lines (rl51), a group named `ClaudeBot/1.0` (rl53) and `DisallowAITraining` not read as `Disallow` (rl59) (observed 2026-11-22, AGEN-sutozgdb), and this reader applies Claude-User's parser to it (assumed)"`` |
 | N3 | the yandex backend, an unrecorded token that starts with `yandex` (ASCII case-insensitive) | ``"Yandex documents a `Yandex` group between a Yandex robot's own group and `*`, which this mode does not model"`` |
 | N4 | the bing backend, token msnbot | ``"msnbot is not a recorded Bing token: the 2012 tier in which bingbot falls back to a `msnbot` group is contradicted (robotstxtr backend-evidence-inventory row nc-msnbot), so this row reads msnbot as any other token"`` |
-| N5 | `chatgpt` or `claude`, a token other than the reader's measured one | `sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)`, with `reader` `"chatgpt"` or `"claude"` and `measured_token` `"ChatGPT-User"` or `"Claude-User"` |
+| N5 | `chatgpt` or `claude` (never `gemini`, below), a token other than the reader's measured one | `sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)`, with `reader` `"chatgpt"` or `"claude"` and `measured_token` `"ChatGPT-User"` or `"Claude-User"` |
 | N6 | the bing or yandex backend, an unrecorded token, until U4 (section 8) | `sprintf("The %s core's generic token mode is vendored but not yet bound (ROBO-bqfdoimn), and until then it refuses this token", backend)`, with `backend` `"bing"` or `"yandex"` |
 | N7 | `claude`, token Claude-User, an `inferred` row (section 10) | ``"Claude-User was observed obeying its own group, also over a `*` group (2026-10-31, 2026-11-08, 2026-12-02 and 2026-12-07), and `*` in a file naming no other crawler (2026-11-16), and not obeying a group naming only Claude-SearchBot, ClaudeBot, anthropic-ai, claude-web, Claude, Anthropic, Claude- or OAI-SearchBot in a file with no `*` group (2026-12-02 and 2026-12-07), and was not observed with a group naming another crawler, nor with one of those beside a `*` group: that such a group does not bind it is Google's rule, inferred"`` (reworded 2026-12-07, ROBO-gcurzngy) |
 | N8 | `chatgpt`, token ChatGPT-User, an `inferred` row (section 10) | ``"ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16, and AGEN-ypakknxh, 2026-12-07) and ChatGPT, OpenAI and OAI (AGEN-hpjulvuu, 2026-12-07, counting API refusals of unconfirmed wording, without which one chat ask about 80 min after the read supports it), not with a group naming another crawler: that such a group does not bind it is inferred"`` (reworded 2026-12-07, ROBO-ljqhrlgx) |
+| N9 | `gemini`, token GoogleAgent-URLContext, an `inferred` row (section 10) | ``"GoogleAgent-URLContext was observed obeying a `Google-Extended` group (in any case, and beside a group naming itself) and `*` in a file naming no other crawler, and not obeying a group naming only OAI-SearchBot and Claude-User, or a lone GoogleAgent-URLContext, Google-Agent or Google group (the Gemini API only), in a file with no `*` group (2026-11-20, 2026-12-08 and 2026-12-09), and was not observed with a group naming another crawler, nor with one of those beside a `*` group: that such a group does not bind it is inferred"`` (ROBO-vawdllds) |
+
+**N5 is not set under `gemini`** (ROBO-vawdllds). N5 says the reader's URL
+steps and status and size cells were measured on its token and are assumed
+for another. Under `gemini` nothing but the group binding was measured on
+GoogleAgent-URLContext: it has no URL steps, and its status and size cells
+are Google's or `documentation_gap`. The note would claim a measurement that
+does not exist, so another token under `gemini` carries no note; its
+`application_choice` tier and S10 source say what it is.
 
 Tokens are compared ASCII case-insensitively throughout. A ClaudeBot row
 under `claude` carries N2 then N5. A Yandex family row under U2 carries N3
@@ -899,6 +928,7 @@ and Date the exact `readers$group_selection$measured` value (section 6).
 | chatgpt × ChatGPT-User → OAI-SearchBot | `exact_only` on `OAI-SearchBot` (a redirect) | `observed`; a result row's own tier is its deciding case's (section 10) | S7 | converters/openai.md, AGEN-anxylhbt: an OAI-SearchBot group binds, alone, stacked with ChatGPT-User or beside a stricter `*`; a ChatGPT-User, GPTBot or `*` group alone does not; the `*` and OAI-SearchBot cases held again on fresh hosts 2026-12-02 (ROBO-kmhnnvuf); beside an OAI-SearchBot group, a separate ChatGPT-User group neither adds nor lifts a block and `*` supplies no rules (AGEN-ypakknxh, 2026-12-07; on the strict reading, which drops the 8 API refusals of unconfirmed wording, each refused cell rests on one chat ask, which supports but does not decide it), and a `ChatGPT`, `OpenAI` or `OAI` group does not bind it (AGEN-hpjulvuu, 2026-12-07; inconclusive on the strict reading, which drops API refusals of unconfirmed wording). A group naming any other token is untested | 2026-11-13 to 2026-11-16, 2026-12-02 and 2026-12-07 |
 | claude × Claude-User | `exact_else_wildcard` | `observed`; a result row's own tier is its deciding case's (section 10) | S8 | claude-blocklist.md; engine-profiles.md §5i; converters/claude-server.md "robots.txt": its own group binds (2026-10-31; 2026-11-08 on the `cl-rb2` paths its own group disallowed, in a file whose `*` group disallowed other paths), `*` binds in a file naming no group (2026-11-16); its own group overrides `*`, not merged with it, and a group naming only Claude-SearchBot, ClaudeBot, anthropic-ai or claude-web (AGEN-olwbyctv), `Claude`, `Anthropic` or `Claude-` (AGEN-hpjulvuu) does not bind it (2026-12-07, "Which groups bind Claude-User" and "Root tokens and letter case"), nor one naming only OAI-SearchBot (ROBO-kmhnnvuf K4, 2026-12-02). A sibling's group beside a `*` group, and any other token's group, are untested | 2026-11-12 to 13, 2026-12-02 and 2026-12-07 |
 | claude × ClaudeBot | `exact_else_wildcard` | `assumed` | S9 | maintainer decision B, 2026-11-28; divergence: claude-blocklist.md "How ClaudeBot reads robots.txt", AGEN-sutozgdb, the crawl of that date | 2026-11-22 |
+| gemini × GoogleAgent-URLContext → Google-Extended | `exact_else_wildcard` on `Google-Extended` (a redirect) | `observed`, the measured cases' tier; the rule is inferred, and a result row's own tier is its deciding case's (section 10) | S14 | rendering/google.md, "Which robots.txt group binds Gemini's fetcher" (cells by surface in robots-bindings/bindings.tsv): a `Google-Extended` group (rl266) and a `*`-only file (rl124) bind it on the Gemini app, gemini.google.com and the API (AGEN-hbazqviz), and groups naming only OAI-SearchBot and Claude-User (rl96) do not; on the API only, a lone `GoogleAgent-URLContext`, `Google-Agent` or `Google` group does not and a lower-case `google-extended` group does (rl279 to rl282, two rounds, AGEN-aukjnski); a `GoogleAgent-URLContext` group beside a `Google-Extended` group does not (news-ai-access NEWS-gdvcehug, API, 2026-11-20). A `Google-Extended` group beside a `*` group, and `*` beside groups naming other tokens, are untested | 2026-11-20, 2026-12-08 and 2026-12-09 |
 
 **Unrecorded tokens**, one row per reader:
 
@@ -910,6 +940,7 @@ and Date the exact `readers$group_selection$measured` value (section 6).
 | chatgpt × any other token | `exact_else_wildcard` | `application_choice` | S10 | OAI-SearchBot as a caller token; GPTBot; RandomBot. URL steps and cells assumed (N5). |
 | claude × any other token | `exact_else_wildcard` | `application_choice` | S10 | Claude-SearchBot; RandomBot. URL steps and cells assumed (N5). |
 | rfc9309 × any | `exact_else_wildcard` | `application_choice` | S13 | RFC 9309 section 2.2.1; `design/rfc9309-matcher.md` section 5 (ROBO-tcgppljp, 2026-12-04; until then no matcher). |
+| gemini × any other token | `exact_else_wildcard` | `application_choice` | S10 | Google-Extended as a caller token; Googlebot; RandomBot. No N5: only the group binding was measured on GoogleAgent-URLContext (4.3). |
 
 Two records bear on rows labeled `application_choice` without making them
 recorded tokens, because neither was measured on the reader's surface:
@@ -1044,7 +1075,8 @@ the behaviors' `inferred` evidence tier (`readers$evidence_tiers`): that one
 labels a behavior deduced from verdicts, this one a results row whose
 deciding case no probe covered.
 
-**The rows.** The rule applies under `chatgpt` and `claude`, only to the
+**The rows.** The rule applies under `chatgpt`, `claude` and, since
+2026-12-09, `gemini`, only to the
 reader's measured token (ASCII case-insensitive), and only on a row the
 matcher evaluated. ClaudeBot stays `assumed`, every other token
 `application_choice`, and a row whose policy skips the matcher (a status
@@ -1073,6 +1105,17 @@ matcher files the group's rules under Claude-User, so nothing overrides `*`.
 | chatgpt × ChatGPT-User | `group_token` OAI-SearchBot, a group naming ChatGPT-User and no OAI-SearchBot beside it | `observed` (was `inferred`, N8, to 2026-12-07) | converters/openai.md, AGEN-ypakknxh, 2026-12-07: only the OAI-SearchBot group's rules apply; the ChatGPT-User group neither adds a block (rl130, rl131, rl132) nor lifts one (rl133), in either order; on the strict reading, which drops the 8 API refusals of unconfirmed wording, each refused cell (rl130 and rl131 `/s/`, rl133) rests on one chat ask, which supports but does not decide it, while the fetched cells stand either way. The validation rules' C2 (rl133) and C5 (rl132, rl130) were served; C4 and C7 were not, and the reader reports `observed` on them too: the tier is the deciding case's, not the file shape's, and telling C4 and C7 from C2 and C5 would need a second matcher pass (ROBO-ljqhrlgx; follow-up ROBO-djfbrpkq) |
 | chatgpt × ChatGPT-User | no group, every named token in {ChatGPT-User, GPTBot, ChatGPT, OpenAI, OAI} | `observed` | AGEN-anxylhbt (rl61, rl79, rl1, rl80, rl83); `ChatGPT`, `OpenAI` and `OAI` since 2026-12-07 (AGEN-hpjulvuu, rl148-rl150 API 2/2 each, rl156 API and chat 1/1 each), on the counted reading: the strict reading drops the 6 API refusals of unconfirmed wording and leaves the OpenAI side inconclusive, and then only rl156's one chat ask, about 80 min after the read, supports it |
 | chatgpt × ChatGPT-User | no group, another token named | `inferred`, N8 | e.g. OAI-AdsBot or ChatGPT-Agent alone: untested |
+| gemini × GoogleAgent-URLContext | `group_token` Google-Extended, in any case, beside any other group | `observed` | rendering/google.md: rl266 on the app, the web and the API, rl282 (lower case, API), and a `GoogleAgent-URLContext` group beside it (news-ai-access, API, 2026-11-20). A `*` stacked with a `Google-Extended` line opens no `*` group, as for Claude-User |
+| gemini × GoogleAgent-URLContext | `group_token` `*`, a `*` group of its own, no group names any token | `observed` | rl124 on the app, the web and the API |
+| gemini × GoogleAgent-URLContext | `group_token` `*`, no `*` group of its own, every named token in {GoogleAgent-URLContext, Google-Agent, Google, OAI-SearchBot, Claude-User} | `observed` | rl96 (OAI-SearchBot and Claude-User, all three surfaces) and rl279 to rl281 (one group each, the API only, two rounds, 2026-12-09); `gemini_unbinding_tokens_v1()` |
+| gemini × GoogleAgent-URLContext | `group_token` `*`, a `*` group of its own beside a group naming any token, or no `*` group and a named token outside that set | `inferred`, N9 | e.g. `*` beside a Googlebot group, or a GPTBot group alone: untested |
+
+Under `gemini` (ROBO-vawdllds, 2026-12-09) the token whose group stacks a `*`
+line is `Google-Extended`, the matcher token, not the measured one. Its
+recorded `readers$group_selection` row is `observed`, the tier of the cases
+above, while the rule they support is inferred: results report the deciding
+case's tier, which is what bindings.tsv scores per cell. The row joined the
+unreleased `2026-12-07.1`, with no new revision id.
 
 `group_selection`, `group_selection_source` and `readers$group_selection`
 are unchanged. The schema revision moves to `2026-11-29.1` in both facades

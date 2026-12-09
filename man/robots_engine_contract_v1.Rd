@@ -44,15 +44,17 @@ publishes the values those facades accept for \code{reader}
 measured token, URL steps, body limit and its source (\code{"google"},
 \code{"yandex"}, \code{"rfc9309"} or \code{"claude"}; the \code{"claude"} row's 500,000 bytes
 is a refusal limit over which the whole host is disallowed, and the
-\code{"chatgpt"} row
-keeps Google's 512,000-byte window) and the API surface its complete
-probe matrix ran on;
+\code{"chatgpt"} and \code{"gemini"} rows
+keep Google's 512,000-byte window; \code{"gemini"}'s \code{url_steps} is \code{""}, the
+URL as given) and the API surface its probes ran on;
 \code{group_selection}, one row per reader and recorded token, then one per
 reader for its unrecorded tokens, with the token whose group is used
-(\code{matcher_token}: \code{OAI-SearchBot} for ChatGPT-User), the parent token,
+(\code{matcher_token}: \code{OAI-SearchBot} for ChatGPT-User, \code{Google-Extended}
+for GoogleAgent-URLContext), the parent token,
 the mode, its provenance and source, and the date of the record behind
 it (\code{measured});
-\code{behaviors}, one row per \code{"chatgpt"} or \code{"claude"} behavior with whether
+\code{behaviors}, one row per \code{"chatgpt"}, \code{"claude"} or \code{"gemini"} behavior
+with whether
 the reader models it, its \code{evidence_tier} (for the measured token), the
 agent-view-research record it rests on (\code{source}; \code{"none"} where no
 record measures it) and the dates that record gives for live

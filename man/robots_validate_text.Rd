@@ -570,7 +570,8 @@ The file names some of one vendor's robots.txt tokens and not the
 others: Anthropic's \code{ClaudeBot}, \code{Claude-SearchBot} and
 \code{Claude-User}, OpenAI's \code{GPTBot}, \code{OAI-SearchBot} and
 \code{ChatGPT-User}, or Google's \code{Googlebot} and its control
-token \code{Google-Extended}. The message lists each token left out,
+token \code{Google-Extended}, whose group also binds Gemini's user
+fetcher. The message lists each token left out,
 its role (training, search, user-triggered or control) and what the
 evidence records it doing with groups, or "untested". A User-agent
 line that ends past Google's 512,000 bytes is not counted. One per

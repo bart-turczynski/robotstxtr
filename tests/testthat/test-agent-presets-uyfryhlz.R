@@ -529,7 +529,7 @@ test_that("every preset behavior carries a tier and a source", {
   # (ROBO-bqfdoimn).
   expect_false(any(grepl("preset", behaviors$note, fixed = TRUE)))
   expect_identical(
-    sum(grepl("the reader (reads|counts) the", behaviors$note)), 4L
+    sum(grepl("the reader (reads|counts) the", behaviors$note)), 6L
   )
   expect_false(anyDuplicated(behaviors[c("reader", "behavior")]) > 0L)
   # A source is an agent-view record, or "none" for an unmeasured row
@@ -642,7 +642,8 @@ test_that("every preset behavior carries a tier and a source", {
                                          fixed = TRUE)
     ],
     "claude:trailing_slash_before_query",
-    "chatgpt:other_access_paths", "claude:other_access_paths"
+    "chatgpt:other_access_paths", "claude:other_access_paths",
+    "gemini:other_access_paths"
   )
   key <- paste0(behaviors$reader, ":", behaviors$behavior)
   expect_setequal(key[is.na(behaviors$measured)], undated)
@@ -653,6 +654,25 @@ test_that("every preset behavior carries a tier and a source", {
                "Codex are not covered (converters/openai.md", fixed = TRUE)
   expect_match(pick("claude", "other_access_paths")$note,
                "access-and-blocklists/claude-blocklist.md", fixed = TRUE)
+})
+
+# Gemini's user fetcher (ROBO-vawdllds; rendering/google.md): only its group
+# binding was measured, so most of its rows are unmeasured.
+test_that("the gemini behavior ids are pinned", {
+  behaviors <- robots_engine_contract_v1()$readers$behaviors
+  expect_setequal(
+    behaviors$behavior[behaviors$reader == "gemini"],
+    c(
+      "group_binding", "matcher", "fetch_before_refusal", "stored_copy",
+      "refusal_onset", "body_limit", "uppercase_escapes", "trailing_slash",
+      "query_slash", "other_access_paths",
+      "raw_non_ascii", "raw_space", "control_bytes", "backslash",
+      "rfc3986_excluded", "brackets_outside_host", "second_hash",
+      "stray_percent", "encoded_slash_in_path", "dot_segments",
+      "encoded_dot_segments", "empty_path_segments", "userinfo",
+      "status_policy"
+    )
+  )
 })
 
 # ---- ChatGPT's HTML body, cross-host redirect and refusal onset --------------

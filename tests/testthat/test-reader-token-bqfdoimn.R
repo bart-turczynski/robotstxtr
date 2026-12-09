@@ -323,7 +323,8 @@ spec_sources <- c(
   S10 = "design/engine-profiles.md#agent-presets",
   S11 = "BING-qbleilcu",
   S12 = "YDX-vmsxfcsc",
-  S13 = "design/rfc9309-matcher.md#group-selection"
+  S13 = "design/rfc9309-matcher.md#group-selection",
+  S14 = "agent-view-research:rendering/google.md"
 )
 
 spec_notes <- list(
@@ -335,7 +336,8 @@ spec_notes <- list(
     sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)
   },
   N7 = "Claude-User was observed obeying its own group, also over a `*` group (2026-10-31, 2026-11-08, 2026-12-02 and 2026-12-07), and `*` in a file naming no other crawler (2026-11-16), and not obeying a group naming only Claude-SearchBot, ClaudeBot, anthropic-ai, claude-web, Claude, Anthropic, Claude- or OAI-SearchBot in a file with no `*` group (2026-12-02 and 2026-12-07), and was not observed with a group naming another crawler, nor with one of those beside a `*` group: that such a group does not bind it is Google's rule, inferred",
-  N8 = "ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16, and AGEN-ypakknxh, 2026-12-07) and ChatGPT, OpenAI and OAI (AGEN-hpjulvuu, 2026-12-07, counting API refusals of unconfirmed wording, without which one chat ask about 80 min after the read supports it), not with a group naming another crawler: that such a group does not bind it is inferred"
+  N8 = "ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16, and AGEN-ypakknxh, 2026-12-07) and ChatGPT, OpenAI and OAI (AGEN-hpjulvuu, 2026-12-07, counting API refusals of unconfirmed wording, without which one chat ask about 80 min after the read supports it), not with a group naming another crawler: that such a group does not bind it is inferred",
+  N9 = "GoogleAgent-URLContext was observed obeying a `Google-Extended` group (in any case, and beside a group naming itself) and `*` in a file naming no other crawler, and not obeying a group naming only OAI-SearchBot and Claude-User, or a lone GoogleAgent-URLContext, Google-Agent or Google group (the Gemini API only), in a file with no `*` group (2026-11-20, 2026-12-08 and 2026-12-09), and was not observed with a group naming another crawler, nor with one of those beside a `*` group: that such a group does not bind it is inferred"
 )
 
 spec_note <- function(ids, value = NULL) {
@@ -1233,7 +1235,7 @@ test_that("a claude size refusal keeps the pair's tier", {
 # ---- The notes: exact strings and join order (4.3) --------------------------
 
 test_that("each note is its exact string and splits back on \"; \"", {
-  ids <- c("N1", "N2", "N3", "N4", "N7", "N8")
+  ids <- c("N1", "N2", "N3", "N4", "N7", "N8", "N9")
   for (id in ids) {
     expect_identical(reader_group_note_v1(id), spec_notes[[id]], info = id)
   }
@@ -1396,14 +1398,16 @@ test_that("`preset` is gone and the old ids are not readers", {
       class = "robotstxtr_invalid_reader"
     )
   }
-  expect_identical(agent_preset_ids_v1(), c("chatgpt", "claude"))
+  # gemini joined in the unreleased 2026-12-07.1 (ROBO-vawdllds).
+  expect_identical(agent_preset_ids_v1(), c("chatgpt", "claude", "gemini"))
   expect_identical(agent_preset_url_steps_v1("chatgpt"), "uppercase_escapes")
   expect_identical(
     agent_preset_url_steps_v1("claude"),
     c("uppercase_escapes", "strip_trailing_slash", "encode_query_slash")
   )
+  expect_identical(agent_preset_url_steps_v1("gemini"), character())
   behaviors <- robots_engine_contract_v1()$readers$behaviors
-  expect_identical(unique(behaviors$reader), c("chatgpt", "claude"))
+  expect_identical(unique(behaviors$reader), c("chatgpt", "claude", "gemini"))
   expect_null(behaviors$preset)
   # The renamed strings of 3.4.
   r <- robots_evaluate_text_v1(
@@ -1433,7 +1437,7 @@ test_that("`reader` takes one exact reader id or NULL", {
     expect_match(
       conditionMessage(err),
       paste0("`reader` must be NULL or one of \"google\", \"bing\", ",
-             "\"yandex\", \"rfc9309\", \"chatgpt\", \"claude\"."),
+             "\"yandex\", \"rfc9309\", \"chatgpt\", \"claude\", \"gemini\"."),
       fixed = TRUE
     )
     expect_error(
@@ -1762,28 +1766,34 @@ test_that("both accessors publish one `readers` object", {
       "application_choice", "project_behavior", "inferred")
   )
   expect_identical(readers$readers, data.frame(
-    reader = c("google", "bing", "yandex", "rfc9309", "chatgpt", "claude"),
+    reader = c("google", "bing", "yandex", "rfc9309", "chatgpt", "claude",
+               "gemini"),
     robots_policy_ruleset = c("google", "bing", "yandex", "rfc9309",
-                              "google", "google"),
+                              "google", "google", "google"),
     matcher_backend = c("google", "bing", "yandex", "rfc9309", "google",
-                        "google"),
-    default_product_token = c(rep(NA, 4L), "ChatGPT-User", "Claude-User"),
-    measured_token = c(rep(NA, 4L), "ChatGPT-User", "Claude-User"),
+                        "google", "google"),
+    default_product_token = c(rep(NA, 4L), "ChatGPT-User", "Claude-User",
+                              "GoogleAgent-URLContext"),
+    measured_token = c(rep(NA, 4L), "ChatGPT-User", "Claude-User",
+                       "GoogleAgent-URLContext"),
     url_steps = c(
       rep(NA, 4L), "uppercase_escapes",
-      "uppercase_escapes, strip_trailing_slash, encode_query_slash"
+      "uppercase_escapes, strip_trailing_slash, encode_query_slash", ""
     ),
-    body_limit_bytes = c(512000L, NA, 512000L, 512000L, 512000L, 500000L),
+    body_limit_bytes = c(512000L, NA, 512000L, 512000L, 512000L, 500000L,
+                         512000L),
     body_limit_source = c("google", NA, "yandex", "rfc9309", "google",
-                          "claude"),
+                          "claude", "google"),
     surface = c(rep(NA, 4L), "OpenAI Responses API web_search tool",
-                "Claude API web_fetch tool (web_fetch_20260309)"),
+                "Claude API web_fetch tool (web_fetch_20260309)",
+                "Gemini API url_context tool"),
     stringsAsFactors = FALSE
   ))
 })
 
-test_that("`readers$group_selection` holds the 25 rows of section 7", {
-  # 25 since YandexBot joined the yandex rows (ROBO-hegmdbon).
+test_that("`readers$group_selection` holds the 27 rows of section 7", {
+  # 25 since YandexBot joined the yandex rows (ROBO-hegmdbon), 27 since the
+  # gemini reader's recorded and unrecorded rows (ROBO-vawdllds).
   for (contract in list(robots_engine_contract_v1(),
                         robots_engine_contract_v2())) {
     gs <- contract$readers$group_selection
@@ -1792,51 +1802,59 @@ test_that("`readers$group_selection` holds the 25 rows of section 7", {
       "parent_token", "group_selection", "group_selection_provenance",
       "group_selection_source", "measured"
     ))
-    expect_identical(nrow(gs), 25L)
+    expect_identical(nrow(gs), 27L)
     # Rows are counted 1 to n, never named by a source id.
-    expect_identical(rownames(gs), as.character(seq_len(25L)))
-    expect_identical(.row_names_info(gs), -25L)
+    expect_identical(rownames(gs), as.character(seq_len(27L)))
+    expect_identical(.row_names_info(gs), -27L)
     prov <- gs$group_selection_provenance
     expect_true(all(prov[!is.na(prov)] %in%
                       engine_group_selection_provenances_v1()))
     counts <- table(factor(gs$reader, engine_readers_ids_v1()))
     expect_identical(
-      as.vector(counts), c(12L, 3L, 4L, 1L, 2L, 3L)
+      as.vector(counts), c(12L, 3L, 4L, 1L, 2L, 3L, 2L)
     )
     recorded <- gs[gs$token_class == "recorded", ]
     expect_identical(
       recorded$robots_product_token,
       c(google_crawler_tokens_v1()$crawler_token, "bingbot", "adidxbot",
         "YandexBot", "Yandex", "YandexAdditionalBot", "ChatGPT-User",
-        "Claude-User", "ClaudeBot")
+        "Claude-User", "ClaudeBot", "GoogleAgent-URLContext")
     )
     expect_identical(
       recorded$measured,
       c(rep("2026-11-09", 11L), "2026-07-23 and 2026-11-16 to 2026-11-26",
         "2026-07-23", rep("2026-11-30 and 2026-12-04", 2L), "2026-07-17",
         "2026-11-13 to 2026-11-16, 2026-12-02 and 2026-12-07",
-        "2026-11-12 to 2026-11-13, 2026-12-02 and 2026-12-07", "2026-11-22")
+        "2026-11-12 to 2026-11-13, 2026-12-02 and 2026-12-07", "2026-11-22",
+        "2026-11-20, 2026-12-08 and 2026-12-09")
     )
     chatgpt <- recorded[recorded$reader == "chatgpt", ]
     expect_identical(chatgpt$matcher_token, "OAI-SearchBot")
     expect_identical(chatgpt$group_selection, "exact_only")
+    gemini <- recorded[recorded$reader == "gemini", ]
+    expect_identical(gemini$matcher_token, "Google-Extended")
+    expect_identical(gemini$group_selection, "exact_else_wildcard")
+    expect_identical(gemini$group_selection_provenance, "observed")
+    expect_identical(gemini$group_selection_source, spec_sources[["S14"]])
     claudebot <- recorded[recorded$robots_product_token == "ClaudeBot", ]
     expect_identical(claudebot$group_selection_provenance, "assumed")
     expect_identical(claudebot$group_selection_source, spec_sources[["S9"]])
     unrecorded <- gs[gs$token_class == "unrecorded", ]
     expect_identical(unrecorded$reader, c("google", "bing", "yandex",
-                                          "chatgpt", "claude", "rfc9309"))
+                                          "chatgpt", "claude", "rfc9309",
+                                          "gemini"))
     expect_true(all(is.na(unrecorded$robots_product_token)))
     expect_true(all(is.na(unrecorded$matcher_token)))
     expect_true(all(is.na(unrecorded$measured)))
     expect_identical(
       unrecorded$group_selection_provenance,
       c("documented", "project_behavior", "project_behavior",
-        "application_choice", "application_choice", "application_choice")
+        "application_choice", "application_choice", "application_choice",
+        "application_choice")
     )
     expect_identical(
       unrecorded$group_selection_source,
-      unname(spec_sources[c("S3", "S11", "S12", "S10", "S10", "S13")])
+      unname(spec_sources[c("S3", "S11", "S12", "S10", "S10", "S13", "S10")])
     )
     parents <- gs$parent_token[gs$reader == "google" &
                                  gs$token_class == "recorded"]

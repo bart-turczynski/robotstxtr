@@ -43,9 +43,9 @@ from the response, so those columns are not read there;
 \code{User-Agent} string.}
 
 \item{readers}{Distinct reader ids among \code{"google"}, \code{"bing"},
-\code{"yandex"}, \code{"rfc9309"}, \code{"chatgpt"} and \code{"claude"}; \code{chatgpt} and
-\code{claude} run on the Google backend under their own URL steps and body
-limits.}
+\code{"yandex"}, \code{"rfc9309"}, \code{"chatgpt"}, \code{"claude"} and \code{"gemini"};
+\code{chatgpt}, \code{claude} and \code{gemini} run on the Google backend under their
+own URL steps and body limits (\code{gemini}: none, and Google's window).}
 
 \item{urls}{\code{NULL} or a character vector of caller probes: absolute
 \verb{http://} or \verb{https://} URLs, or paths starting with \code{/}. A path is
