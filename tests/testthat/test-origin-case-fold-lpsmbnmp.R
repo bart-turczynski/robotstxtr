@@ -446,6 +446,67 @@ test_that("a URL the readings split apart has no origin key", {
   expect_true(origin_reading_split("https:///example.com/x", "example.com"))
 })
 
+test_that("a non-ASCII authority keys alike when rurl's rfc3986 is strict", {
+  # rurl after 3.1.0 refuses a non-ASCII character as written under
+  # "rfc3986" (RFC 3986 section 2). The mock does so on 3.1.0 too, so the
+  # gate holds the encoding step whichever rurl it installs (ROBO-srbvuidu).
+  real <- rurl::safe_parse_url
+  seen <- new.env()
+  seen$strict <- 0L
+  local_mocked_bindings(
+    safe_parse_url = function(url, ..., url_standard) {
+      if (identical(url_standard, "rfc3986")) {
+        seen$strict <- seen$strict + 1L
+        if (grepl("[^\\x01-\\x7F]", url, perl = TRUE, useBytes = TRUE)) {
+          return(NULL)
+        }
+      }
+      real(url, ..., url_standard = url_standard)
+    },
+    .package = "rurl"
+  )
+  kept <- list(
+    c(lower_url, folded_origin),
+    c(upper_url, folded_origin),
+    c(percent_url, folded_origin),
+    c(iconv(lower_url, "UTF-8", "latin1"), folded_origin),
+    c("https://\u00fc:\u00e9@b\u00fccher.example:8443/x",
+      "https://xn--bcher-kva.example:8443/robots.txt"),
+    c("https://\u00fc@example.com/x", "https://example.com/robots.txt"),
+    c("https://b\u00fccher\u3002example/x", folded_origin),
+    c("https://example.com\u3002/x", "https://example.com./robots.txt"),
+    # rurl 3.1.0 refused this one as written, though not without the port.
+    c("https://\ufeffh.example:8080/x", "https://h.example:8080/robots.txt")
+  )
+  for (case in kept) {
+    expect_identical(robots_origin(case[[1L]]), case[[2L]],
+                     label = encodeString(case[[1L]]))
+  }
+  expect_identical(seen$strict, length(kept))
+  split <- c("https://b\u00fccher.example\\@good.com/x",
+             "https://b\u00fccher.example;@good.com/x",
+             "https://\u00fc;@good.com/x",
+             "https://\u00fc@b@good.com/x",
+             "https://a@b@b\u00fccher.example/x",
+             "https://\u00fc x@good.com/x",
+             "https://evil.com\uff0fgood.com/x",
+             "https://evil.com\uff20good.com/x")
+  for (url in split) {
+    expect_identical(robots_origin(url), NA_character_,
+                     label = encodeString(url))
+  }
+})
+
+test_that("only a host's escaped non-ASCII octets are decoded", {
+  expect_identical(decode_high_octets("example.com"), "example.com")
+  expect_identical(decode_high_octets("b%C3%BCcher.example%e3%80%82"),
+                   "b\u00fccher.example\u3002")
+  # An escaped delimiter or percent sign stays escaped.
+  expect_identical(decode_high_octets("%C3%BC%2F%40%25C3"), "\u00fc%2F%40%25C3")
+  # Not UTF-8 once decoded: left as it was.
+  expect_identical(decode_high_octets("b%FCcher.example"), "b%FCcher.example")
+})
+
 test_that("a split URL is invalid input to every caller keying an origin", {
   # No request is made: every row is refused before the fetch.
   urls <- c("https://user;@good.com/private", "https://good.com;@evil.com/x",

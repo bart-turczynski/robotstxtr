@@ -389,8 +389,9 @@ The owner, on ROBO-bbnrfsky: "accept". Built in ROBO-bbnrfsky.
   `robots_origin()` gives NA, invalid input, when the raw string
   (a) holds a `\` before the query, (b) holds a tab, LF or CR anywhere
   (WHATWG strips them), (c) has an authority whose strict RFC 3986 host
-  (the raw authority split by `url_split_rfc3986_v1()` and read by rurl's
-  `"rfc3986"` reading, then read again the WHATWG way, so `127.1` or an
+  (the raw authority split by `url_split_rfc3986_v1()`, its non-ASCII
+  octets percent-encoded as RFC 3986 section 2.5 writes them, and read by
+  rurl's `"rfc3986"` reading, then read again the WHATWG way, so `127.1` or an
   upper-case IDN letter is the same host) is not the WHATWG host, or that
   RFC 3986 refuses, as for `a@b@c.example` (and so for an RFC-invalid
   userinfo such as `u x:p`), or (d) holds a `;` anywhere in the raw
