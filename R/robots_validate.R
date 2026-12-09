@@ -4829,10 +4829,10 @@ ai_reader_tokens <- function() {
 
 # The AI-reader group rows (ROBO-frmysrfv), read on Google's reading of the
 # User-agent lines, the one the package's `chatgpt`, `claude` and `gemini`
-# readers use: a line names a token when Google's matcher reads that token from the
-# value (`agents$key`, ASCII case-insensitive, RFC 9309 section 2.2.1), so
-# `chatgpt-user` and `ChatGPT-User/1.0` name ChatGPT-User. A line whose token
-# runs on into a glued directive key (`misnamed`) names no crawler.
+# readers use: a line names a token when Google's matcher reads that token
+# from the value (`agents$key`, ASCII case-insensitive, RFC 9309 section
+# 2.2.1), so `chatgpt-user` and `ChatGPT-User/1.0` name ChatGPT-User. A line
+# whose token runs on into a glued directive key (`misnamed`) names no crawler.
 # `read` (one per User-agent line, TRUE where the line ends inside Google's
 # 512,000 bytes) keeps a line past them out of all three checks: Google does
 # not read it.

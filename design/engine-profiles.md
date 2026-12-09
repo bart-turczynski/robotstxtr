@@ -280,7 +280,7 @@ one crawler token for a rule to apply."
 | Google Favicon (retired) | `Googlebot-Image`, `Googlebot` | `[documented]` (historical) | special-case crawlers |
 | AdsBot-Google-Mobile-Apps (retired) | `AdsBot-Google-Mobile-Apps`; "obeyed AdsBot-Google robots rules, but ignored the global user agent (`*`)" | `[documented]` (historical) | special-case crawlers |
 | AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google, APIs-Google | own token; "The global user agent (`*`) is ignored." | `[documented]` | special-case crawlers |
-| user-triggered fetchers | no robots token; they "generally ignore robots.txt rules". One that the page does not list, Gemini's `GoogleAgent-URLContext`, obeys a `Google-Extended` group, else `*`, and not a group naming itself (§5j) | `[documented]`; Gemini's binding `[observed]` | user-triggered fetchers; agent-view-research rendering/google.md |
+| user-triggered fetchers | no robots token; they "generally ignore robots.txt rules". One that the page does not list, Gemini's `GoogleAgent-URLContext`, obeys a `Google-Extended` group, else `*`, and not a group naming itself (§5j) | `[documented]`; Gemini's binding `[inferred]`, from its cases `[observed]` 2026-11-20, 2026-12-08 and 2026-12-09 | user-triggered fetchers; agent-view-research rendering/google.md |
 
 So current guidance means a `Googlebot` group applies to Googlebot Image, Video and News,
 Google-InspectionTool and Google-CloudVertexBot, and a `GoogleOther` group to GoogleOther-Image and

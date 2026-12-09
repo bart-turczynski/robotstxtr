@@ -85,10 +85,10 @@
 #'   pairs.
 #' @param url_normalization `NULL`, each reader's own default (`"rfc3986"`
 #'   for `google`, `bing`, `yandex` and `rfc9309`; their own URL steps for
-#'   `chatgpt` and `claude`), or one URL normalization the evaluator
-#'   accepts, passed to every reader. `"none"` evaluates the probe bytes as
-#'   given. A non-`NULL` value with `chatgpt` or `claude` among `readers`
-#'   aborts.
+#'   `chatgpt` and `claude`, and none, the URL as given, for `gemini`), or
+#'   one URL normalization the evaluator accepts, passed to every reader.
+#'   `"none"` evaluates the probe bytes as given. A non-`NULL` value with
+#'   `chatgpt`, `claude` or `gemini` among `readers` aborts.
 #' @param levels The tables to compute, among `"bytes"` (always on),
 #'   `"decisions"`, `"rules"` and `"diagnostics"` (reserved: asking for it
 #'   aborts with class `robotstxtr_level_not_built`).
@@ -265,8 +265,8 @@
 #'   `project_behavior` in `group_selection_provenance`.
 #'   `matched_rule_value_raw` holds the matched rule's bytes as the
 #'   `bing`, `yandex` and `rfc9309` matchers return them; for `google`,
-#'   `chatgpt` and `claude` the `value_raw` of the parse inventory's rule on
-#'   the cell's `matched_line` in the reader's view, never
+#'   `chatgpt`, `claude` and `gemini` the `value_raw` of the parse
+#'   inventory's rule on the cell's `matched_line` in the reader's view, never
 #'   `matched_rule_value`; `NULL` without a matched rule.
 #'   `selected_group_lines` holds, for the google readers, the lines of
 #'   every inventory group whose `group_key` holds the ASCII-lowercased
@@ -618,9 +618,9 @@ cd_validate_max_probes <- function(max_probes) {
   as.integer(max_probes)
 }
 
-# NULL keeps each reader's own default. A value with chatgpt or claude among
-# the readers aborts, as reader_arguments_v1() refuses it for them: those
-# readers are never skipped silently.
+# NULL keeps each reader's own default. A value with chatgpt, claude or
+# gemini among the readers aborts, as reader_arguments_v1() refuses it for
+# them: those readers are never skipped silently.
 cd_validate_url_normalization <- function(url_normalization, readers) {
   if (is.null(url_normalization)) {
     return(NULL)

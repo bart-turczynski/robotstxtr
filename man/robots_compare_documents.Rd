@@ -69,10 +69,10 @@ pairs.}
 
 \item{url_normalization}{\code{NULL}, each reader's own default (\code{"rfc3986"}
 for \code{google}, \code{bing}, \code{yandex} and \code{rfc9309}; their own URL steps for
-\code{chatgpt} and \code{claude}), or one URL normalization the evaluator
-accepts, passed to every reader. \code{"none"} evaluates the probe bytes as
-given. A non-\code{NULL} value with \code{chatgpt} or \code{claude} among \code{readers}
-aborts.}
+\code{chatgpt} and \code{claude}, and none, the URL as given, for \code{gemini}), or
+one URL normalization the evaluator accepts, passed to every reader.
+\code{"none"} evaluates the probe bytes as given. A non-\code{NULL} value with
+\code{chatgpt}, \code{claude} or \code{gemini} among \code{readers} aborts.}
 
 \item{levels}{The tables to compute, among \code{"bytes"} (always on),
 \code{"decisions"}, \code{"rules"} and \code{"diagnostics"} (reserved: asking for it
@@ -257,8 +257,8 @@ observed, any other by the core's generic mode, labeled
 \code{project_behavior} in \code{group_selection_provenance}.
 \code{matched_rule_value_raw} holds the matched rule's bytes as the
 \code{bing}, \code{yandex} and \code{rfc9309} matchers return them; for \code{google},
-\code{chatgpt} and \code{claude} the \code{value_raw} of the parse inventory's rule on
-the cell's \code{matched_line} in the reader's view, never
+\code{chatgpt}, \code{claude} and \code{gemini} the \code{value_raw} of the parse
+inventory's rule on the cell's \code{matched_line} in the reader's view, never
 \code{matched_rule_value}; \code{NULL} without a matched rule.
 \code{selected_group_lines} holds, for the google readers, the lines of
 every inventory group whose \code{group_key} holds the ASCII-lowercased

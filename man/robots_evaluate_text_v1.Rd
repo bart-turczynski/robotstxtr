@@ -495,9 +495,12 @@ Gemini's user fetcher, GoogleAgent-URLContext, behind the Gemini API
 \code{url_context} tool. Only its group binding was measured (agent-view's
 probes of 2026-12-08 and 2026-12-09 on the Gemini app,
 \code{gemini.google.com} and the API, and \code{news-ai-access}'s own-site test of
-2026-11-20 on the API): it obeys a \code{Google-Extended} group, matched
-whole and ASCII case-insensitively, else \code{*}, and not a group naming
-itself, \code{Google-Agent}, \code{Google} or other vendors' agents. So a
+2026-11-20 on the API): it obeys a \code{Google-Extended} group, else \code{*},
+and not a group naming only other vendors' agents (OAI-SearchBot and
+Claude-User). On the API only, the \code{Google-Extended} token matched whole
+and ASCII case-insensitively, and a lone group naming itself,
+\code{Google-Agent} or \code{Google} did not bind it; the app and the web were not
+asked those cells. So a
 GoogleAgent-URLContext row selects with \code{Google-Extended}
 (\code{group_token} \code{"Google-Extended"} where that group decided),
 \code{"exact_else_wildcard"}, \code{observed}, source
@@ -512,8 +515,9 @@ Google's 512,000-byte window, labeled as Google's, and only the google
 2xx status cells. Another token under it is read with its own group,
 else \code{*} (\code{application_choice}), with no note: N5 would say the URL
 steps and cells were measured on GoogleAgent-URLContext, and they were
-not. The fetcher requests the page before refusing it, and reads a
-stored copy; neither is modeled.
+not. The fetcher requests the page before refusing it, and its verdict
+comes from a stored copy or a later check (inferred: no robots.txt read
+came near the asks); neither is modeled.
 
 What a robots.txt over the limit does, per reader, with its evidence
 (\code{design/engine-profiles.md} section 7): Google ignores content after

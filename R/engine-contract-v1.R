@@ -799,8 +799,9 @@ engine_reader_group_selection_v1 <- function() {
 
 # The group each row selects (design/reader-token-model.md sections 2.2 to
 # 2.4): `group_selection`, `group_selection_provenance`,
-# `group_selection_source` and `group_note` per row, and, under `chatgpt` or
-# `claude`, the token the matcher selects with and its crawler profile
+# `group_selection_source` and `group_note` per row, and, under `chatgpt`,
+# `claude` or `gemini`, the token the matcher selects with and its crawler
+# profile
 # (`matcher_token`, `profiles`; NULL under any other reader or none, where
 # the matcher reads the caller's token and the google crawler layer).
 #
@@ -1559,11 +1560,12 @@ reader_conflict_v1 <- function(reader, detail) {
 
 # The facade arguments a reader fills (design/reader-token-model.md section
 # 3.1). An argument the caller left out (NULL here) takes the reader's
-# value: the ruleset and backend of the reader table, and under `chatgpt`
-# and `claude` the measured token. One the caller gave must agree with it:
-# the ruleset and backend, each of length one or `n`, every element
-# compared ASCII case-insensitively. Under `chatgpt` and `claude`
-# `url_normalization` must be left out, since their URL steps replace it.
+# value: the ruleset and backend of the reader table, and under `chatgpt`,
+# `claude` and `gemini` the measured token. One the caller gave must agree
+# with it: the ruleset and backend, each of length one or `n`, every element
+# compared ASCII case-insensitively. Under `chatgpt`, `claude` and `gemini`
+# `url_normalization` must be left out, since their fixed URL steps (none
+# under `gemini`, the URL as given) replace it.
 # Anything else aborts, so a reader is never silently combined with a
 # reading it does not model. The token is free: any token is read, and
 # under `google`, `bing`, `yandex` and `rfc9309` a missing one stays
@@ -4297,9 +4299,12 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `url_context` tool. Only its group binding was measured (agent-view's
 #' probes of 2026-12-08 and 2026-12-09 on the Gemini app,
 #' `gemini.google.com` and the API, and `news-ai-access`'s own-site test of
-#' 2026-11-20 on the API): it obeys a `Google-Extended` group, matched
-#' whole and ASCII case-insensitively, else `*`, and not a group naming
-#' itself, `Google-Agent`, `Google` or other vendors' agents. So a
+#' 2026-11-20 on the API): it obeys a `Google-Extended` group, else `*`,
+#' and not a group naming only other vendors' agents (OAI-SearchBot and
+#' Claude-User). On the API only, the `Google-Extended` token matched whole
+#' and ASCII case-insensitively, and a lone group naming itself,
+#' `Google-Agent` or `Google` did not bind it; the app and the web were not
+#' asked those cells. So a
 #' GoogleAgent-URLContext row selects with `Google-Extended`
 #' (`group_token` `"Google-Extended"` where that group decided),
 #' `"exact_else_wildcard"`, `observed`, source
@@ -4314,8 +4319,9 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' 2xx status cells. Another token under it is read with its own group,
 #' else `*` (`application_choice`), with no note: N5 would say the URL
 #' steps and cells were measured on GoogleAgent-URLContext, and they were
-#' not. The fetcher requests the page before refusing it, and reads a
-#' stored copy; neither is modeled.
+#' not. The fetcher requests the page before refusing it, and its verdict
+#' comes from a stored copy or a later check (inferred: no robots.txt read
+#' came near the asks); neither is modeled.
 #'
 #' What a robots.txt over the limit does, per reader, with its evidence
 #' (`design/engine-profiles.md` section 7): Google ignores content after
