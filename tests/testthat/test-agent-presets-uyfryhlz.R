@@ -759,7 +759,7 @@ test_that("chatgpt reads the rule lines of an HTML-served body", {
   )
   urls <- c("https://e.com/d/x", "https://e.com/ok/")
   for (body in list(html, gsub("\n", "\r\n", html, fixed = TRUE),
-                    paste0("﻿", html))) {
+                    paste0("\ufeff", html))) {
     row <- ap_preset(body, urls, "chatgpt")
     expect_identical(row$url_decision, c("disallow", "allow"))
     expect_identical(row$group_token, rep("OAI-SearchBot", 2L))
@@ -774,32 +774,35 @@ test_that("chatgpt reads the rule lines of an HTML-served body", {
 })
 
 test_that("chatgpt follows a cross-host robots.txt 301 (fake ssrfr)", {
-  # rl111 to rl113 (AGEN-ubefccfc): a.example's robots.txt answers 301 to
-  # b.example's, c.example's to b.example's rule-free homepage.
+  # rl111 to rl113 (AGEN-ubefccfc): a.example.com's robots.txt answers 301 to
+  # b.example.com's, c.example.com's to b.example.com's rule-free homepage.
   local_fake_ssrfr(function(req) {
     moved <- function(to) fake_response(301L, headers = list(Location = to))
     switch(req$url,
-      "http://a.example/robots.txt" = moved("http://b.example/robots.txt"),
-      "http://b.example/robots.txt" = fake_response(
+      "http://a.example.com/robots.txt" =
+        moved("http://b.example.com/robots.txt"),
+      "http://b.example.com/robots.txt" = fake_response(
         200L, body = "User-agent: OAI-SearchBot\nDisallow: /p/\n"
       ),
-      "http://c.example/robots.txt" = moved("http://b.example/"),
-      "http://b.example/" = fake_response(200L, body = "<html>home</html>"),
-      "http://d.example/robots.txt" = moved("http://b.example/gone"),
+      "http://c.example.com/robots.txt" = moved("http://b.example.com/"),
+      "http://b.example.com/" = fake_response(200L, body = "<html>home</html>"),
+      "http://d.example.com/robots.txt" = moved("http://b.example.com/gone"),
       fake_response(404L, body = "x")
     )
   })
-  a <- robots_evaluate_url_v1(c("http://a.example/p/1", "http://a.example/ok/"),
-                              reader = "chatgpt")$results
+  a <- robots_evaluate_url_v1(
+    c("http://a.example.com/p/1", "http://a.example.com/ok/"),
+    reader = "chatgpt"
+  )$results
   expect_identical(a$url_decision, c("disallow", "allow"))
   expect_identical(a$policy_reason, rep("http_200_use_rules", 2L))
   expect_identical(a$policy_action, rep("use_rules", 2L))
   expect_identical(a$group_token, rep("OAI-SearchBot", 2L))
-  home <- robots_evaluate_url_v1("http://c.example/p/1", reader = "chatgpt")
+  home <- robots_evaluate_url_v1("http://c.example.com/p/1", reader = "chatgpt")
   expect_identical(home$results$url_decision, "allow")
   expect_identical(home$results$policy_reason, "http_200_use_rules")
   # A 301 to a 404 reads the 404 cell (ROBO-gkrjmhel's), never the rules.
-  d <- robots_evaluate_url_v1("http://d.example/p/1", reader = "chatgpt")
+  d <- robots_evaluate_url_v1("http://d.example.com/p/1", reader = "chatgpt")
   expect_false(identical(d$results$policy_action, "use_rules"))
   expect_identical(d$results$url_decision, NA_character_)
 })

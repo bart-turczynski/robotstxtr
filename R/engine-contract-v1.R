@@ -1196,8 +1196,8 @@ agent_preset_behaviors_v1 <- function() {
         "refusals of unconfirmed wording; Chat mode on one host); on a known",
         "host a changed file takes effect within about 2 minutes of the next",
         "read, with old and new copies both in use for a few minutes",
-        "(AGEN-pyrcvxmv, six API hosts): not modeled, the reader reads the",
-        "body it is given"
+        "(inferred) (AGEN-pyrcvxmv, six API hosts): not modeled, the reader",
+        "reads the body it is given"
       )
     ),
     unmeasured(
