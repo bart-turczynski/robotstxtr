@@ -655,6 +655,117 @@ test_that("every preset behavior carries a tier and a source", {
                "access-and-blocklists/claude-blocklist.md", fixed = TRUE)
 })
 
+# ---- ChatGPT's HTML body, cross-host redirect and refusal onset --------------
+# (ROBO-ztdpzujc; converters/openai.md, "Index gate")
+
+ap_behavior <- function(preset, behavior) {
+  behaviors <- robots_engine_contract_v1()$readers$behaviors
+  row <- behaviors[behaviors$reader == preset &
+                     behaviors$behavior == behavior, ]
+  as.list(row)
+}
+
+test_that("the chatgpt behavior ids are pinned", {
+  behaviors <- robots_engine_contract_v1()$readers$behaviors
+  expect_setequal(
+    behaviors$behavior[behaviors$reader == "chatgpt"],
+    c(
+      "group_binding", "matcher", "uppercase_escapes", "query_slash",
+      "body_limit", "stored_copy", "trailing_slash", "other_access_paths",
+      "raw_non_ascii", "raw_space", "control_bytes", "backslash",
+      "rfc3986_excluded", "brackets_outside_host", "second_hash",
+      "stray_percent", "encoded_slash_in_path", "dot_segments",
+      "encoded_dot_segments", "empty_path_segments", "userinfo",
+      "status_policy"
+    )
+  )
+})
+
+test_that("chatgpt's stored_copy, body_limit and status_policy rows hold", {
+  expect_identical(ap_behavior("chatgpt", "stored_copy"), list(
+    reader = "chatgpt", behavior = "stored_copy", modeled = FALSE,
+    evidence_tier = "observed",
+    source = "agent-view-research:converters/openai.md",
+    measured = "2026-11-15 to 2026-11-16",
+    note = paste(
+      "the verdict follows OAI-SearchBot's stored copy and nothing is",
+      "checked before its first read: not modeled, the reader reads the",
+      "body it is given"
+    )
+  ))
+  expect_identical(ap_behavior("chatgpt", "body_limit"), list(
+    reader = "chatgpt", behavior = "body_limit", modeled = FALSE,
+    evidence_tier = "unmeasured", source = "none", measured = NA_character_,
+    note = paste(
+      "ChatGPT's own cap is unmeasured; Google's 512,000-byte window applies"
+    )
+  ))
+  expect_identical(ap_behavior("chatgpt", "status_policy"), list(
+    reader = "chatgpt", behavior = "status_policy", modeled = FALSE,
+    evidence_tier = "unmeasured", source = "none", measured = NA_character_,
+    note = paste(
+      "no record measures how the agent reads a robots.txt status:",
+      "only a 200 or another 2xx other than 206 is read (use_rules);",
+      "206, every other status, redirect and transport cell is",
+      "documentation_gap"
+    )
+  ))
+})
+
+test_that("chatgpt reads the rule lines of an HTML-served body", {
+  # rl115's shape (AGEN-ubefccfc): PHP warnings above a block in `<p>`, one
+  # record stacking OAI-SearchBot, Claude-User and `*`.
+  html <- paste0(
+    "<html><body><p>PHP Warning: x\nUser-agent: OAI-SearchBot\n",
+    "User-agent: Claude-User\nUser-agent: *\nDisallow: /d/\n</p></body></html>"
+  )
+  urls <- c("https://e.com/d/x", "https://e.com/ok/")
+  for (body in list(html, gsub("\n", "\r\n", html, fixed = TRUE),
+                    paste0("﻿", html))) {
+    row <- ap_preset(body, urls, "chatgpt")
+    expect_identical(row$url_decision, c("disallow", "allow"))
+    expect_identical(row$group_token, rep("OAI-SearchBot", 2L))
+    expect_identical(row$policy_reason, rep("supplied_body_use_rules", 2L))
+  }
+  # A `User-agent` line glued to a tag does not start a line, so it opens
+  # no group, as in Google's parser; the record does not say rl115 did this.
+  glued <- "<p>User-agent: OAI-SearchBot\nDisallow: /d/\n</p>"
+  row <- ap_preset(glued, urls, "chatgpt")
+  expect_identical(row$url_decision, c("allow", "allow"))
+  expect_identical(row$group_token, rep(NA_character_, 2L))
+})
+
+test_that("chatgpt follows a cross-host robots.txt 301 (fake ssrfr)", {
+  # rl111 to rl113 (AGEN-ubefccfc): a.example's robots.txt answers 301 to
+  # b.example's, c.example's to b.example's rule-free homepage.
+  local_fake_ssrfr(function(req) {
+    moved <- function(to) fake_response(301L, headers = list(Location = to))
+    switch(req$url,
+      "http://a.example/robots.txt" = moved("http://b.example/robots.txt"),
+      "http://b.example/robots.txt" = fake_response(
+        200L, body = "User-agent: OAI-SearchBot\nDisallow: /p/\n"
+      ),
+      "http://c.example/robots.txt" = moved("http://b.example/"),
+      "http://b.example/" = fake_response(200L, body = "<html>home</html>"),
+      "http://d.example/robots.txt" = moved("http://b.example/gone"),
+      fake_response(404L, body = "x")
+    )
+  })
+  a <- robots_evaluate_url_v1(c("http://a.example/p/1", "http://a.example/ok/"),
+                              reader = "chatgpt")$results
+  expect_identical(a$url_decision, c("disallow", "allow"))
+  expect_identical(a$policy_reason, rep("http_200_use_rules", 2L))
+  expect_identical(a$policy_action, rep("use_rules", 2L))
+  expect_identical(a$group_token, rep("OAI-SearchBot", 2L))
+  c <- robots_evaluate_url_v1("http://c.example/p/1", reader = "chatgpt")
+  expect_identical(c$results$url_decision, "allow")
+  expect_identical(c$results$policy_reason, "http_200_use_rules")
+  # A 301 to a 404 reads the 404 cell (ROBO-gkrjmhel's), never the rules.
+  d <- robots_evaluate_url_v1("http://d.example/p/1", reader = "chatgpt")
+  expect_false(identical(d$results$policy_action, "use_rules"))
+  expect_identical(d$results$url_decision, NA_character_)
+})
+
 test_that("a named preset value reads as the plain one (review round 2, M1)", {
   body <- "User-agent: Claude-User\nDisallow: /x\n"
   for (url in c("https://e.com/a/?q=1", "https://e.com/d/")) {
