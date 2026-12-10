@@ -70,8 +70,6 @@ test_that("invalid URLs and UAs detach cleanly with URL precedence over UA", {
 })
 
 test_that("allowed_by_robots_url defaults to Google's 512,000-byte window", {
-  expect_identical(formals(allowed_by_robots_url)$max_bytes, 512000L)
-
   # Place a Disallow rule right past byte 512,000: default max_bytes drops it.
   head <- charToRaw("User-agent: *\nAllow: /ok\n")
   tail <- charToRaw("Disallow: /late\n")

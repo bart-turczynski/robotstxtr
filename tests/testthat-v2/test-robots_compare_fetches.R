@@ -145,7 +145,8 @@ test_that("per-variant User-Agent and raw cache headers are preserved", {
   cmp <- robots_compare_fetches(variants, max_requests = 4L)
   obs <- cmp$observations
   expect_identical(state$uas[[1L]], "BotA/1.0")
-  expect_true(nzchar(state$uas[[2L]]))
+  expect_false(is.na(state$uas[[2L]]))
+  expect_true(nzchar(state$uas[[2L]], keepNA = TRUE))
   expect_false(identical(obs$body_label[[1L]], obs$body_label[[2L]]))
   expect_identical(obs$cache_control, c("max-age=600", "max-age=600"))
   expect_identical(obs$etag, c("\"v1\"", "\"v1\""))

@@ -3,9 +3,12 @@
 
 test_that("chatgpt binds OAI-SearchBot only and keeps index.html & query /", {
   # ChatGPT-User ignores * and its own group when OAI-SearchBot is absent.
-  star_only <- "User-agent: *\nDisallow: /\n"
+  no_oai <- paste0(
+    "User-agent: ChatGPT-User\nDisallow: /\n\n",
+    "User-agent: *\nDisallow: /\n"
+  )
   r_star <- robots_evaluate_text_v1(
-    star_only, "https://example.com/a", reader = "chatgpt"
+    no_oai, "https://example.com/a", reader = "chatgpt"
   )$results
   expect_identical(r_star$url_decision, "allow")
   expect_identical(r_star$reason, "default_allow")
