@@ -166,6 +166,18 @@ ec_doc_policy <- list(
     c("status_200", "status_other_2xx", "status_206", "status_4xx",
       "status_429", "status_5xx", "transport", "unreachable_local",
       "redirect_over_budget", "protocol_error")
+  ),
+  assumed_rfc9309 = c(
+    status_200 = "use_rules application_choice",
+    status_other_2xx = "gap",
+    status_206 = "gap",
+    status_4xx = "allow_all application_choice",
+    status_429 = "allow_all application_choice",
+    status_5xx = "context application_choice",
+    transport = "context application_choice",
+    unreachable_local = "context application_choice",
+    redirect_over_budget = "allow_all application_choice",
+    protocol_error = "gap"
   )
 )
 
@@ -183,6 +195,7 @@ ec_cell <- function(row) {
 
 test_that("the policy table is the design document's table, cell by cell", {
   table <- ec_v1$policy_table
+  expect_setequal(names(ec_doc_policy), ec_v1$robots_policy_rulesets)
   for (ruleset in names(ec_doc_policy)) {
     doc <- ec_doc_policy[[ruleset]]
     rows <- table[table$ruleset == ruleset, ]
