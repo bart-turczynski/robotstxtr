@@ -303,3 +303,31 @@ test_that("a clause two steps both write appears once in the note", {
     )
   )
 })
+
+# --- 2048-byte URL length cap for disagreement comparison --------------------
+
+test_that("URLs over 2048 bytes skip rfc3986-vs-whatwg disagreement check", {
+  base <- "https://example.com/"
+  at_cap <- paste0(base, strrep("a", 2048L - nchar(base)))
+  over_cap <- paste0(base, strrep("a", 2049L - nchar(base)))
+  expect_identical(nchar(at_cap, type = "bytes"), 2048L)
+  expect_identical(nchar(over_cap, type = "bytes"), 2049L)
+
+  res <- robots_evaluate_text_v1(
+    "User-agent: *\nDisallow: /no\n", c(at_cap, over_cap),
+    "FooBot", "google", "google"
+  )$results
+  expect_identical(res$preprocessing_disagreement, c(FALSE, NA))
+  expect_identical(
+    res$disagreement_clients[[2L]],
+    "not compared: URL longer than 2048 bytes"
+  )
+
+  # Under explicit url_normalization = "whatwg", every length is serialized.
+  w <- robots_evaluate_text_v1(
+    "User-agent: *\nDisallow: /no\n", over_cap,
+    "FooBot", "google", "google", url_normalization = "whatwg"
+  )$results
+  expect_identical(w$matcher_url, over_cap)
+  expect_identical(w$url_decision, "allow")
+})

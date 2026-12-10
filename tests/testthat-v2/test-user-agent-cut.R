@@ -1,0 +1,100 @@
+# User-agent truncation (user_agent_cut) and browser-UA validator rules.
+# Google cuts a User-agent value at the first byte outside [a-zA-Z_-]; the
+# validator flags cut tokens and browser UAs (Mozilla/5.0 ... Googlebot) with
+# severity reflecting whether a crawler actually reads the intended group.
+
+uac_rows <- function(body, code = NULL) {
+  d <- robots_validate_text(body)$diagnostics
+  if (is.null(code)) d else d[d$code == code, , drop = FALSE]
+}
+
+test_that("values cut at space or slash emit user_agent_cut with cut token", {
+  d <- uac_rows("User-agent: Foo Bot\nDisallow: /x\n", "user_agent_cut")
+  expect_identical(nrow(d), 1L)
+  expect_identical(d$line, 1L)
+  expect_identical(d$severity, "info")
+  expect_match(d$message, "Foo", fixed = TRUE)
+
+  # Two cut lines in one group produce one row each at its own line.
+  d2 <- uac_rows(
+    "User-agent: Bot/1.0\nUser-agent: Other/2.0\nDisallow: /x\n",
+    "user_agent_cut"
+  )
+  expect_identical(d2$line, c(1L, 2L))
+  expect_match(d2$message[[1L]], "Bot", fixed = TRUE)
+  expect_match(d2$message[[2L]], "Other", fixed = TRUE)
+
+  # Plain valid tokens and * draw no user_agent_cut.
+  expect_identical(
+    nrow(uac_rows("User-agent: *\nUser-agent: Foo_Bot-1\nDisallow: /\n",
+                  "user_agent_cut")),
+    1L
+  )
+  expect_identical(
+    nrow(uac_rows("User-agent: *\nUser-agent: Foo_Bot\nDisallow: /\n",
+                  "user_agent_cut")),
+    0L
+  )
+})
+
+test_that("cut line still forms its group for the Google matcher", {
+  body <- "User-agent: FooBot/2.0\nDisallow: /priv\n\nUser-agent: *\nAllow: /\n"
+  r <- robots_evaluate_text_v1(
+    body, "https://example.com/priv", "FooBot", "google", "google"
+  )$results
+  expect_identical(r$url_decision, "disallow")
+  expect_identical(r$group_token, "FooBot")
+})
+
+test_that("non-UTF-8 byte cuts cleanly without error; NUL leaves nul_byte", {
+  bad_utf8 <- c(charToRaw("User-agent: Foo"), as.raw(0xff),
+                charToRaw("Bot\nDisallow: /x\n"))
+  d <- uac_rows(bad_utf8, "user_agent_cut")
+  expect_identical(nrow(d), 1L)
+  expect_match(d$message, "Foo", fixed = TRUE)
+
+  nul_ua <- c(charToRaw("User-agent: Foo"), as.raw(0x00),
+              charToRaw("Bot\nDisallow: /x\n"))
+  codes <- robots_validate_text(nul_ua)$diagnostics$code
+  expect_true("nul_byte" %in% codes)
+  expect_false("user_agent_cut" %in% codes)
+})
+
+test_that("Mozilla browser UA naming Googlebot is a warning unless covered", {
+  moz <- paste0(
+    "User-agent: Mozilla/5.0 (compatible; Googlebot/2.1; ",
+    "+http://www.google.com/bot.html)\nDisallow: /priv\n"
+  )
+  d <- uac_rows(moz, "user_agent_cut")
+  expect_identical(nrow(d), 1L)
+  expect_identical(d$severity, "warning")
+  expect_match(d$message, "Googlebot", fixed = TRUE)
+
+  # Adding User-agent: Googlebot in the same group downgrades to info.
+  covered <- paste0("User-agent: Googlebot\n", moz)
+  d_cov <- uac_rows(covered, "user_agent_cut")
+  expect_identical(nrow(d_cov), 1L)
+  expect_identical(d_cov$severity, "info")
+
+  # A Mozilla value naming no crawler is info, not warning.
+  plain_moz <- "User-agent: Mozilla/5.0 (X11; Linux x86_64)\nDisallow: /x\n"
+  d_plain <- uac_rows(plain_moz, "user_agent_cut")
+  expect_identical(nrow(d_plain), 1L)
+  expect_identical(d_plain$severity, "info")
+})
+
+test_that("browser UA naming bingbot or Yandex mentions that engine", {
+  bing_moz <- paste0(
+    "User-agent: Mozilla/5.0 (compatible; bingbot/2.0)\nDisallow: /x\n"
+  )
+  d_b <- uac_rows(bing_moz, "user_agent_cut")
+  expect_identical(nrow(d_b), 1L)
+  expect_match(d_b$message, "Bing", fixed = TRUE)
+
+  ydx_moz <- paste0(
+    "User-agent: Mozilla/5.0 (compatible; YandexBot/3.0)\nDisallow: /x\n"
+  )
+  d_y <- uac_rows(ydx_moz, "user_agent_cut")
+  expect_identical(nrow(d_y), 1L)
+  expect_match(d_y$message, "Yandex", fixed = TRUE)
+})
