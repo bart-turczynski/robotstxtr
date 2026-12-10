@@ -10,7 +10,12 @@ rel_with_ctype <- function(locales, code, skip_msg = NULL) {
       return(force(code))
     }
   }
-  skip(if (is.null(skip_msg)) paste("none of", toString(locales), "is available") else skip_msg)
+  msg <- if (is.null(skip_msg)) {
+    paste("none of", toString(locales), "is available")
+  } else {
+    skip_msg
+  }
+  skip(msg)
 }
 
 rel_utf8_locales <- c("C.UTF-8", "en_US.UTF-8")
@@ -36,7 +41,7 @@ rel_stored <- function(body) {
 
 # --- edge_hex_bytes() self-checks -------------------------------------------
 
-test_that("edge_hex_bytes decodes lowercase hex with whitespace and refuses bad input", {
+test_that("edge_hex_bytes decodes lowercase hex and refuses bad input", {
   expect_identical(
     edge_hex_bytes(c("ef bb bf", "55736572 00 0a")),
     as.raw(c(0xef, 0xbb, 0xbf, 0x55, 0x73, 0x65, 0x72, 0x00, 0x0a))
@@ -48,11 +53,15 @@ test_that("edge_hex_bytes decodes lowercase hex with whitespace and refuses bad 
 
 # --- Unmarked UTF-8 strings under LC_CTYPE=C vs UTF-8 -----------------------
 
-test_that("unmarked UTF-8 bodies keep identical bytes under C and UTF-8 locales", {
+test_that("unmarked UTF-8 bodies keep identical bytes under C and UTF-8", {
   bodies <- list(
     cafe = rel_cafe_raw,
-    bom = c(edge_hex_bytes("ef bb bf"), charToRaw("User-agent: *\nDisallow: /x\n")),
-    invalid = c(charToRaw("User-agent: *\nDisallow: /a"), as.raw(0xff), charToRaw("\n")),
+    bom = c(
+      edge_hex_bytes("ef bb bf"), charToRaw("User-agent: *\nDisallow: /x\n")
+    ),
+    invalid = c(
+      charToRaw("User-agent: *\nDisallow: /a"), as.raw(0xff), charToRaw("\n")
+    ),
     empty = raw(0)
   )
   for (nm in names(bodies)) {
@@ -80,7 +89,7 @@ test_that("unmarked UTF-8 bodies keep identical bytes under C and UTF-8 locales"
   })
 })
 
-test_that("UTF-8 and bytes-marked bodies keep bytes under C; latin1 converts to UTF-8", {
+test_that("UTF-8/bytes bodies keep bytes under C; latin1 converts to UTF-8", {
   m_utf8 <- rawToChar(rel_cafe_raw)
   Encoding(m_utf8) <- "UTF-8"
   m_bytes <- rawToChar(rel_cafe_raw)
@@ -109,7 +118,9 @@ test_that("native_text_as_written accepts UTF-8 and ASCII codesets only", {
     expect_false(native_text_as_written(list(`UTF-8` = FALSE, codeset = cs)))
   }
   expect_false(native_text_as_written(list(`UTF-8` = FALSE)))
-  expect_false(native_text_as_written(list(`UTF-8` = FALSE, codeset = character())))
+  expect_false(
+    native_text_as_written(list(`UTF-8` = FALSE, codeset = character()))
+  )
 })
 
 test_that("an unmarked body in an 8-bit native locale converts to UTF-8", {
@@ -117,10 +128,14 @@ test_that("an unmarked body in an 8-bit native locale converts to UTF-8", {
     c("en_US.ISO8859-1", "en_US.ISO-8859-1", "en_US.iso88591"),
     {
       body <- rawToChar(c(
-        charToRaw("User-agent: *\nDisallow: /caf"), as.raw(0xe9), charToRaw("\n")
+        charToRaw("User-agent: *\nDisallow: /caf"),
+        as.raw(0xe9),
+        charToRaw("\n")
       ))
       expect_identical(Encoding(body), "unknown")
-      ev <- robots_evaluate_text_v1(body, rel_cafe_url, "bot", "google", "google")
+      ev <- robots_evaluate_text_v1(
+        body, rel_cafe_url, "bot", "google", "google"
+      )
       expect_identical(ev$evidence$body[[1L]], rel_cafe_raw)
       expect_identical(ev$results$url_decision, "disallow")
       va <- robots_validate_text(body)
@@ -132,7 +147,7 @@ test_that("an unmarked body in an 8-bit native locale converts to UTF-8", {
 
 # --- ASCII case folding (locale independence) -------------------------------
 
-test_that("ascii_lower folds A-Z only and protocol tokens stay locale-invariant", {
+test_that("ascii_lower folds A-Z only and tokens stay locale-invariant", {
   expect_identical(ascii_lower("I"), "i")
   expect_identical(ascii_lower("BINGBOT"), "bingbot")
   expect_identical(ascii_lower("\u0130"), "\u0130")
@@ -143,18 +158,26 @@ test_that("ascii_lower folds A-Z only and protocol tokens stay locale-invariant"
 
   answers <- function() {
     local_no_fetch()
-    v <- robots_validate_text("USER-AGENT: *\nDISALLOW: /private\nNOINDEX: /x\n")
+    v <- robots_validate_text(
+      "USER-AGENT: *\nDISALLOW: /private\nNOINDEX: /x\n"
+    )
     d <- allowed_by_robots_text(
       "USER-AGENT: BINGBOT\nDISALLOW: /PRIVATE\nUser-Agent: *\nAllow: /",
       c("https://example.com/PRIVATE/x", "https://example.com/public"),
       "bingbot"
     )
     list(
-      bing = robots_resolve_matcher_profile_v1("bing", c("BINGBOT", "ADIDXBOT"))$accepted_token,
-      yandex = robots_resolve_matcher_profile_v1("yandex", c("YANDEX", "YANDEXADDITIONALBOT"))$accepted_token,
+      bing = robots_resolve_matcher_profile_v1(
+        "bing", c("BINGBOT", "ADIDXBOT")
+      )$accepted_token,
+      yandex = robots_resolve_matcher_profile_v1(
+        "yandex", c("YANDEX", "YANDEXADDITIONALBOT")
+      )$accepted_token,
       codes = sort(v$diagnostics$code),
       allowed = d$results$allowed,
-      ssrf = robots_fetch("HTTP://METADATA.GOOGLE.INTERNAL/x")$robots$error_message
+      ssrf = robots_fetch(
+        "HTTP://METADATA.GOOGLE.INTERNAL/x"
+      )$robots$error_message
     )
   }
 
@@ -178,27 +201,37 @@ test_that("ascii_lower folds A-Z only and protocol tokens stay locale-invariant"
 
 # --- Bing & Yandex target extractors under LC_CTYPE=C -----------------------
 
-test_that("Bing and Yandex extractors preserve unmarked UTF-8 URL bytes under C", {
+test_that("Bing and Yandex extractors preserve unmarked UTF-8 under C", {
   raw_url <- c(charToRaw("https://example.com/caf"), as.raw(c(0xc3, 0xa9)))
   expected_target <- c(charToRaw("/caf"), as.raw(c(0xc3, 0xa9)))
   unmarked <- rawToChar(raw_url)
   expect_identical(Encoding(unmarked), "unknown")
 
   rel_with_ctype("C", {
-    expect_identical(charToRaw(bing_extract_request_target(unmarked)), expected_target)
-    expect_identical(charToRaw(yandex_extract_request_target(unmarked)), expected_target)
+    expect_identical(
+      charToRaw(bing_extract_request_target(unmarked)), expected_target
+    )
+    expect_identical(
+      charToRaw(yandex_extract_request_target(unmarked)), expected_target
+    )
     expect_identical(bing_extract_request_target(""), NA_character_)
     expect_identical(yandex_extract_request_target(""), NA_character_)
     expect_identical(bing_extract_request_target(NA_character_), NA_character_)
-    expect_identical(yandex_extract_request_target(NA_character_), NA_character_)
+    expect_identical(
+      yandex_extract_request_target(NA_character_), NA_character_
+    )
   })
 
   # A latin1-marked URL still converts to UTF-8 under C.
   lat1_url <- rawToChar(c(charToRaw("https://example.com/caf"), as.raw(0xe9)))
   Encoding(lat1_url) <- "latin1"
   rel_with_ctype("C", {
-    expect_identical(charToRaw(bing_extract_request_target(lat1_url)), expected_target)
-    expect_identical(charToRaw(yandex_extract_request_target(lat1_url)), expected_target)
+    expect_identical(
+      charToRaw(bing_extract_request_target(lat1_url)), expected_target
+    )
+    expect_identical(
+      charToRaw(yandex_extract_request_target(lat1_url)), expected_target
+    )
   })
 })
 
@@ -220,18 +253,22 @@ test_that("raw and character bodies agree across all seven readers", {
     ev_r <- if (is.null(tok)) {
       robots_evaluate_text_v1(body_raw, "https://example.com/star", reader = rd)
     } else {
-      robots_evaluate_text_v1(body_raw, "https://example.com/star", tok, reader = rd)
+      robots_evaluate_text_v1(
+        body_raw, "https://example.com/star", tok, reader = rd
+      )
     }
     ev_c <- if (is.null(tok)) {
       robots_evaluate_text_v1(body_txt, "https://example.com/star", reader = rd)
     } else {
-      robots_evaluate_text_v1(body_txt, "https://example.com/star", tok, reader = rd)
+      robots_evaluate_text_v1(
+        body_txt, "https://example.com/star", tok, reader = rd
+      )
     }
     expect_identical(ev_r, ev_c, info = rd)
   }
 })
 
-test_that("a supplied raw NUL body decides identically to the same bytes fetched", {
+test_that("supplied raw NUL body decides identically to fetched bytes", {
   # "User-agent: *\nDisallow: /a<NUL>b\n"
   nul_body <- c(
     charToRaw("User-agent: *\nDisallow: /a"),
@@ -241,8 +278,12 @@ test_that("a supplied raw NUL body decides identically to the same bytes fetched
   # Attributes on raw vectors are stripped.
   named <- structure(nul_body, names = rep("x", length(nul_body)))
   expect_identical(
-    robots_evaluate_text_v1(named, "https://example.com/ab", "FooBot", reader = "google"),
-    robots_evaluate_text_v1(nul_body, "https://example.com/ab", "FooBot", reader = "google")
+    robots_evaluate_text_v1(
+      named, "https://example.com/ab", "FooBot", reader = "google"
+    ),
+    robots_evaluate_text_v1(
+      nul_body, "https://example.com/ab", "FooBot", reader = "google"
+    )
   )
 
   local_fake_ssrfr(function(req) {
@@ -250,19 +291,29 @@ test_that("a supplied raw NUL body decides identically to the same bytes fetched
   })
   cols <- c("url_decision", "reason", "matcher_status", "matcher_backend",
             "matched_line", "group_token", "group_selection")
-  tokens <- c(google = "FooBot", bing = "bingbot", yandex = "Yandex", rfc9309 = "FooBot")
+  tokens <- c(
+    google = "FooBot", bing = "bingbot", yandex = "Yandex", rfc9309 = "FooBot"
+  )
   for (b in names(tokens)) {
-    fetched <- robots_evaluate_url_v1("http://example.test/ab", tokens[[b]], "google", b)$results
-    supplied <- robots_evaluate_text_v1(nul_body, "http://example.test/ab", tokens[[b]], "google", b)$results
+    fetched <- robots_evaluate_url_v1(
+      "http://example.test/ab", tokens[[b]], "google", b
+    )$results
+    supplied <- robots_evaluate_text_v1(
+      nul_body, "http://example.test/ab", tokens[[b]], "google", b
+    )$results
     expect_identical(fetched$matcher_status, "evaluated", info = b)
     expect_identical(supplied[cols], fetched[cols], info = b)
-    expect_identical(supplied$matched_rule_value_raw, fetched$matched_rule_value_raw, info = b)
+    expect_identical(
+      supplied$matched_rule_value_raw, fetched$matched_rule_value_raw, info = b
+    )
   }
 
   # Invalid robots_txt types still raise robotstxtr_invalid_robots_txt.
   for (bad in list(1L, NA_character_, c("a", "b"), list("a"), NULL)) {
     expect_error(
-      robots_evaluate_text_v1(bad, "https://example.com/", "FooBot", reader = "google"),
+      robots_evaluate_text_v1(
+        bad, "https://example.com/", "FooBot", reader = "google"
+      ),
       class = "robotstxtr_invalid_robots_txt"
     )
     expect_error(

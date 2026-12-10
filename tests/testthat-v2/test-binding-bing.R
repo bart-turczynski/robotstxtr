@@ -43,7 +43,9 @@ test_that("a shared body parses once and distinct bodies each parse once", {
 # --- Evaluated outcomes & EvaluateToken profiles ----------------------------
 
 test_that("disallow, allow, default_allow and empty Disallow map cleanly", {
-  dis <- bb_eval_one("User-agent: bingbot\nDisallow: /priv", "bingbot", "/priv/x")
+  dis <- bb_eval_one(
+    "User-agent: bingbot\nDisallow: /priv", "bingbot", "/priv/x"
+  )
   expect_identical(dis$native_parse_status, "parsed")
   expect_identical(dis$native_evaluation_status, "evaluated")
   expect_false(dis$url_decision)
@@ -53,11 +55,15 @@ test_that("disallow, allow, default_allow and empty Disallow map cleanly", {
   expect_identical(dis$matched_rule_value, "/priv")
   expect_identical(dis$matched_rule_value_raw, charToRaw("/priv"))
 
-  alw <- bb_eval_one("User-agent: bingbot\nAllow: /pub\nDisallow: /", "bingbot", "/pub")
+  alw <- bb_eval_one(
+    "User-agent: bingbot\nAllow: /pub\nDisallow: /", "bingbot", "/pub"
+  )
   expect_true(alw$url_decision)
   expect_identical(alw$matched_rule_type, "allow")
 
-  def <- bb_eval_one("User-agent: bingbot\nDisallow: /priv", "bingbot", "/pub")
+  def <- bb_eval_one(
+    "User-agent: bingbot\nDisallow: /priv", "bingbot", "/pub"
+  )
   expect_true(def$url_decision)
   expect_identical(def$decision_source, "default_allow")
   expect_identical(def$matched_line, NA_integer_)
@@ -72,7 +78,7 @@ test_that("disallow, allow, default_allow and empty Disallow map cleanly", {
   expect_null(emp$matched_rule_value_raw)
 })
 
-test_that("EvaluateToken reports profile, tier and group token across tokens", {
+test_that("EvaluateToken reports profile, tier and group token", {
   body <- paste0(
     "User-agent: bingbot/2.0\nDisallow: /b\n\n",
     "User-agent: Googlebot\nDisallow: /g\n\n",
@@ -97,7 +103,7 @@ test_that("EvaluateToken reports profile, tier and group token across tokens", {
 
 # --- Non-evaluated statuses, ceilings & precedence --------------------------
 
-test_that("non-evaluated statuses never fabricate a decision and obey precedence", {
+test_that("non-evaluated statuses never fabricate a decision", {
   # Unsupported token (outside RFC 9309 identifier grammar).
   u <- bb_eval_one("User-agent: bingbot\nDisallow: /", "Googlebot/2.1", "/x")
   expect_identical(u$native_evaluation_status, "unsupported_profile")
@@ -110,33 +116,43 @@ test_that("non-evaluated statuses never fabricate a decision and obey precedence
   expect_identical(t$url_decision, NA)
 
   # unsupported_profile precedes invalid_request_target.
-  both <- bb_eval_one("User-agent: bingbot\nDisallow: /", "Googlebot/2.1", "no-slash")
+  both <- bb_eval_one(
+    "User-agent: bingbot\nDisallow: /", "Googlebot/2.1", "no-slash"
+  )
   expect_identical(both$native_evaluation_status, "unsupported_profile")
 
   # Over-limit request target (>65,536 bytes).
-  big_target <- paste0("/", strrep("a", 70000L))
+  big_target <- sprintf("/%s", strrep("a", 70000L))
   lim <- bb_eval_one("User-agent: bingbot\nDisallow: /a", "bingbot", big_target)
   expect_identical(lim$native_parse_status, "parsed")
-  expect_identical(lim$native_evaluation_status, "request_target_limit_exceeded")
+  expect_identical(
+    lim$native_evaluation_status, "request_target_limit_exceeded"
+  )
   expect_identical(lim$url_decision, NA)
 
-  # Parse ceiling: physical line >65,536 bytes yields no Policy and no decision.
-  long_line <- paste0("User-agent: bingbot\nDisallow: /", strrep("a", 70000L))
+  # Parse ceiling: physical line >65,536 bytes yields no Policy.
+  long_line <- sprintf(
+    "User-agent: bingbot\nDisallow: /%s", strrep("a", 70000L)
+  )
   plim <- bb_eval_one(long_line, "bingbot", "/x")
   expect_identical(plim$native_parse_status, "line_length_limit_exceeded")
   expect_identical(plim$native_evaluation_status, NA_character_)
   expect_identical(plim$url_decision, NA)
 })
 
-test_that("a parse-limit body and a good body mix cleanly in one adapter batch", {
-  bad <- charToRaw(paste0("User-agent: bingbot\nDisallow: /", strrep("a", 70000L)))
+test_that("parse-limit and good bodies mix cleanly in one adapter batch", {
+  bad <- charToRaw(
+    sprintf("User-agent: bingbot\nDisallow: /%s", strrep("a", 70000L))
+  )
   good <- charToRaw("User-agent: bingbot\nDisallow: /x\n")
   out <- match_bing_v1(
     list(bad, good),
     c("https://example.com/x", "https://example.com/x"),
     c("bingbot", "bingbot")
   )
-  expect_identical(out$matcher_status, c("matcher_input_limit_exceeded", "evaluated"))
+  expect_identical(
+    out$matcher_status, c("matcher_input_limit_exceeded", "evaluated")
+  )
   expect_identical(out$url_decision, c(NA_character_, "disallow"))
   expect_identical(out$reason[[1L]], "line_length_limit_exceeded")
 })
@@ -148,7 +164,7 @@ test_that("empty batch returns zero-row shape and non-list bodies abort", {
     "https://example.com/x", "bingbot"
   )
   expect_identical(nrow(empty), 0L)
-  expect_identical(names(empty), names(non_empty))
+  expect_named(empty, names(non_empty))
   expect_error(
     match_bing_v1("User-agent: bingbot\n", "https://example.com/x", "bingbot"),
     class = "robotstxtr_invalid_bing_bodies"
@@ -157,8 +173,8 @@ test_that("empty batch returns zero-row shape and non-list bodies abort", {
 
 # --- Byte preservation ------------------------------------------------------
 
-test_that("Bing preserves NUL/invalid-UTF-8 bodies and keeps U+00E9 rules inert", {
-  # Embedded NUL + invalid UTF-8 in a comment must not truncate following rules.
+test_that("Bing preserves NUL/invalid-UTF-8 and keeps U+00E9 rules inert", {
+  # Embedded NUL + invalid UTF-8 in a comment must not truncate later rules.
   body <- c(charToRaw("# c"), as.raw(c(0x00, 0xfe)),
             charToRaw("\nUser-agent: bingbot\nDisallow: /priv\n"))
   r <- bb_eval_one(body, "bingbot", "/priv/a")
@@ -167,8 +183,12 @@ test_that("Bing preserves NUL/invalid-UTF-8 bodies and keeps U+00E9 rules inert"
 
   # Raw U+00E9 (C3 A9) in a rule is inert on Bing (Bing Webmaster tester B3);
   # a CJK UTF-8 rule outside the inert set still matches byte-exactly.
-  e_acute <- c(charToRaw("User-agent: bingbot\nDisallow: /caf"), as.raw(c(0xc3, 0xa9)))
-  r_e <- bb_eval_one(e_acute, "bingbot", c(charToRaw("/caf"), as.raw(c(0xc3, 0xa9))))
+  e_acute <- c(
+    charToRaw("User-agent: bingbot\nDisallow: /caf"), as.raw(c(0xc3, 0xa9))
+  )
+  r_e <- bb_eval_one(
+    e_acute, "bingbot", c(charToRaw("/caf"), as.raw(c(0xc3, 0xa9)))
+  )
   expect_true(r_e$url_decision)
   expect_identical(r_e$decision_source, "default_allow")
 
@@ -181,7 +201,7 @@ test_that("Bing preserves NUL/invalid-UTF-8 bodies and keeps U+00E9 rules inert"
 
 # --- Bing parse inventory ---------------------------------------------------
 
-test_that("Bing parse inventory uses Bing grouping and declines over-limit bodies", {
+test_that("Bing parse inventory uses Bing grouping and declines over-limit", {
   # Sitemap between two User-agent lines seals the group on Bing (family 2),
   # unlike Google which keeps them stacked.
   body <- charToRaw(paste0(
@@ -197,10 +217,14 @@ test_that("Bing parse inventory uses Bing grouping and declines over-limit bodie
   expect_identical(nrow(g_groups), 1L)
   expect_identical(nrow(b_groups), 2L)
 
-  over <- charToRaw(paste0("User-agent: bingbot\nDisallow: /", strrep("a", 70000L)))
+  over <- charToRaw(
+    sprintf("User-agent: bingbot\nDisallow: /%s", strrep("a", 70000L))
+  )
   inv_over <- parse_inventory_v1(over, readers = "bing")
   expect_identical(inv_over$readers$view_status, "not_parsed")
-  expect_identical(nrow(inv_over$rules[inv_over$rules$status == "available", ]), 0L)
+  expect_identical(
+    nrow(inv_over$rules[inv_over$rules$status == "available", ]), 0L
+  )
 })
 
 # --- Public facade dispatch -------------------------------------------------
@@ -216,7 +240,9 @@ test_that("public facade evaluates Bing on supplied and fetched 200 bodies", {
   expect_null(res$matched_rule_value_raw[[2L]])
 
   local_fake_ssrfr(function(req) {
-    fake_response(200L, url = req$url, body = "User-agent: bingbot\nDisallow: /priv\n")
+    fake_response(
+      200L, url = req$url, body = "User-agent: bingbot\nDisallow: /priv\n"
+    )
   })
   fetched <- robots_evaluate_url_v1(
     "http://example.test/priv/1", "bingbot", "google", "bing"

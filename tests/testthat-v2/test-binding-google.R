@@ -37,8 +37,12 @@ test_that("shared and duplicate-byte bodies each parse once in batch", {
     rep("FooBot", 4L)
   )
   expect_identical(attr(out, "n_parse_calls"), 2L)
-  expect_identical(out$url_decision, c("disallow", "allow", "disallow", "disallow"))
-  expect_identical(out$matched_rule_value, c("/private", "/private/ok", "/private", "/other"))
+  expect_identical(
+    out$url_decision, c("disallow", "allow", "disallow", "disallow")
+  )
+  expect_identical(
+    out$matched_rule_value, c("/private", "/private/ok", "/private", "/other")
+  )
 })
 
 test_that("batch adapter matches row matcher on valid grid inputs", {
@@ -70,8 +74,9 @@ test_that("batch adapter matches row matcher on valid grid inputs", {
     "https://example.com/a%FF", "https://example.com/caf%E9"
   )
   tokens <- c("FooBot", "BarBot")
-  grid <- expand.grid(b = seq_along(bodies), u = seq_along(urls),
-                      t = seq_along(tokens))
+  grid <- expand.grid(
+    b = seq_along(bodies), u = seq_along(urls), t = seq_along(tokens)
+  )
   b_in <- unname(bodies[grid$b])
   u_in <- urls[grid$u]
   t_in <- tokens[grid$t]
@@ -84,8 +89,9 @@ test_that("batch adapter matches row matcher on valid grid inputs", {
   expect_identical(bg_strip(batch), oracle)
   expect_identical(attr(batch, "n_parse_calls"), length(bodies))
   expect_true(any(batch$matcher_body_truncated))
-  expect_true(any(!batch$matcher_body_truncated &
-                    batch$matcher_input_bytes == bg_window))
+  expect_true(any(
+    !batch$matcher_body_truncated & batch$matcher_input_bytes == bg_window
+  ))
 })
 
 # --- Batch error & shape contracts (literal expectations, no same-path) -----
@@ -97,9 +103,11 @@ test_that("empty batch returns the exact zero-row frame prototype", {
     "https://example.com/x", "FooBot"
   )
   expect_identical(nrow(empty), 0L)
-  expect_identical(names(empty), names(non_empty))
-  expect_identical(vapply(empty, typeof, character(1L)),
-                   vapply(non_empty, typeof, character(1L)))
+  expect_named(empty, names(non_empty))
+  expect_identical(
+    vapply(empty, typeof, character(1L)),
+    vapply(non_empty, typeof, character(1L))
+  )
 })
 
 test_that("length-1 URL and token recycle across bodies; bad inputs refuse", {
@@ -115,7 +123,9 @@ test_that("length-1 URL and token recycle across bodies; bad inputs refuse", {
     class = "robotstxtr_invalid_google_bodies"
   )
   expect_error(
-    google_evaluate_batch_v1(list("not raw"), 1L, "FooBot", list(charToRaw("/"))),
+    google_evaluate_batch_v1(
+      list("not raw"), 1L, "FooBot", list(charToRaw("/"))
+    ),
     "raw"
   )
 })
@@ -132,7 +142,7 @@ test_that("invalid UTF-8 matched rule values are percent-escaped by Google", {
 
 # --- Google parse inventory -------------------------------------------------
 
-test_that("Google parse inventory keeps raw value bytes beside canonical form", {
+test_that("Google parse inventory keeps raw value bytes beside canonical", {
   body <- bg_bytes(
     "User-agent: *\n",
     "Disallow: /a%2fb$\n",
@@ -150,10 +160,12 @@ test_that("Google parse inventory keeps raw value bytes beside canonical form", 
   rules <- inv$rules[inv$rules$reader_view == "google", ]
   expect_identical(nrow(rules), 4L)
   expect_identical(rules$line, 2:5)
-  # Raw value preserves original bytes (lowercase %2f, raw UTF-8, 0xff, NUL cut).
+  # Raw value preserves original bytes (lowercase %2f, UTF-8, 0xff, NUL cut).
   expect_identical(rules$value_raw[[1L]], charToRaw("/a%2fb$"))
   expect_identical(rules$value_matched[[1L]], "/a%2Fb$")
-  expect_identical(rules$value_raw[[2L]], c(charToRaw("/caf"), as.raw(c(0xc3, 0xa9))))
+  expect_identical(
+    rules$value_raw[[2L]], c(charToRaw("/caf"), as.raw(c(0xc3, 0xa9)))
+  )
   expect_identical(rules$value_matched[[2L]], "/caf%C3%A9")
   expect_identical(rules$value_raw[[3L]], c(charToRaw("/bad"), as.raw(0xff)))
   expect_identical(rules$value_matched[[3L]], "/bad%FF")
@@ -168,12 +180,18 @@ test_that("Google parse inventory keeps raw value bytes beside canonical form", 
 
 test_that("Google and Claude parse inventories enforce their byte ceilings", {
   over_claude <- bg_filled(
-    "User-agent: *\nDisallow: /a\n", 500001L - nchar("Disallow: /b\n"), "Disallow: /b\n"
+    "User-agent: *\nDisallow: /a\n",
+    500001L - nchar("Disallow: /b\n"),
+    "Disallow: /b\n"
   )
-  expect_identical(length(over_claude), 500001L)
+  expect_length(over_claude, 500001L)
   inv <- parse_inventory_v1(over_claude, readers = c("google", "claude"))
-  expect_identical(inv$readers$view_status[inv$readers$reader == "google"], "complete")
-  expect_identical(inv$readers$view_status[inv$readers$reader == "claude"], "refused")
+  expect_identical(
+    inv$readers$view_status[inv$readers$reader == "google"], "complete"
+  )
+  expect_identical(
+    inv$readers$view_status[inv$readers$reader == "claude"], "refused"
+  )
 
   over_google <- bg_filled(
     "User-agent: *\nDisallow: /a\n", bg_window - 5L, "Disallow: /cut\n"
@@ -183,7 +201,7 @@ test_that("Google and Claude parse inventories enforce their byte ceilings", {
   expect_identical(inv_g$rules$value_matched, "/a")
 })
 
-test_that("parse inventory splits LF, CRLF and lone CR and sorts group keys bytewise", {
+test_that("parse inventory splits CR/LF/CRLF and sorts group keys bytewise", {
   body <- bg_bytes(
     "User-agent: zBot\rUser-agent: aBot\r\nDisallow: /x\n",
     "User-agent: _bot\nDisallow: /y\n"

@@ -1,6 +1,6 @@
 # Adversarial complexity guards: one generous setTimeLimit() bound per
-# matcher engine on pathological wildcard/size/line inputs, plus linear-time
-# parsing of long quoted Content-Type parameters and validator work bounds.
+# matcher engine on pathological wildcard and 512 KiB inputs, plus linear-time
+# parsing of long quoted Content-Type parameters and validator scale.
 
 al_with_limit <- function(seconds, expr) {
   setTimeLimit(elapsed = seconds, transient = TRUE)
@@ -8,9 +8,9 @@ al_with_limit <- function(seconds, expr) {
   force(expr)
 }
 
-test_that("each matcher engine finishes pathological wildcards and 512 KiB bodies", {
+test_that("each matcher engine finishes pathological wildcards and 512 KiB", {
   # Classic backtracking trap: repeated * segments against a non-matching tail,
-  # plus a body right near 512 KiB and a long rule line.
+  # plus a body right near 512 KiB.
   star_rule <- paste0("/", strrep("a*", 30L), "b$")
   star_url <- paste0("https://example.com/", strrep("a", 80L), "c")
   star_body <- paste0("User-agent: *\nDisallow: ", star_rule, "\n")
@@ -32,7 +32,9 @@ test_that("each matcher engine finishes pathological wildcards and 512 KiB bodie
         star_body, star_url, eng$token, eng$ruleset, eng$backend
       )$results
       expect_true(
-        r_star$matcher_status %in% c("evaluated", "matcher_work_limit_exceeded"),
+        r_star$matcher_status %in% c(
+          "evaluated", "matcher_work_limit_exceeded"
+        ),
         info = paste(eng$backend, "star")
       )
       if (identical(r_star$matcher_status, "evaluated")) {
@@ -42,13 +44,17 @@ test_that("each matcher engine finishes pathological wildcards and 512 KiB bodie
       r_big <- robots_evaluate_text_v1(
         big_body, big_url, eng$token, eng$ruleset, eng$backend
       )$results
-      expect_identical(r_big$matcher_status, "evaluated", info = paste(eng$backend, "big"))
-      expect_identical(r_big$url_decision, "disallow", info = paste(eng$backend, "big"))
+      expect_identical(
+        r_big$matcher_status, "evaluated", info = paste(eng$backend, "big")
+      )
+      expect_identical(
+        r_big$url_decision, "disallow", info = paste(eng$backend, "big")
+      )
     })
   }
 })
 
-test_that("long quoted Content-Type parameters and quoted-pairs finish within bound", {
+test_that("long quoted Content-Type parameters finish within bound", {
   # RFC 9110 section 5.6.4: a 64 KiB quoted value and a 32 KiB quoted-pair
   # string must parse in one pass rather than copying byte by byte.
   quoted_val <- paste0("text/plain; x=\"", strrep("a", 65536L), "\"")
@@ -64,8 +70,10 @@ test_that("long quoted Content-Type parameters and quoted-pairs finish within bo
   })
 })
 
-test_that("validator handles many distinct crawlers and sitemaps within bound", {
-  agents <- paste0("User-agent: Bot", seq_len(400L), "\nDisallow: /p", seq_len(400L))
+test_that("validator handles many distinct crawlers and sitemaps in bound", {
+  agents <- paste0(
+    "User-agent: Bot", seq_len(400L), "\nDisallow: /p", seq_len(400L)
+  )
   sitemaps <- paste0("Sitemap: https://example.com/s", seq_len(400L), ".xml")
   body <- paste(c(agents, sitemaps), collapse = "\n")
 

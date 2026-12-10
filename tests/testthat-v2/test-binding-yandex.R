@@ -43,7 +43,7 @@ test_that("a shared body parses once and distinct bodies each parse once", {
 
 # --- Every evaluated DecisionSource & raw(0) vs NULL ------------------------
 
-test_that("rule_disallow, rule_allow, default_allow and effective_empty_disallow map cleanly", {
+test_that("evaluated DecisionSources including effective_empty_disallow map", {
   dis <- by_eval_one("User-agent: Yandex\nDisallow: /priv", "Yandex", "/priv/x")
   expect_identical(dis$native_evaluation_status, "evaluated")
   expect_false(dis$url_decision)
@@ -53,7 +53,9 @@ test_that("rule_disallow, rule_allow, default_allow and effective_empty_disallow
   expect_identical(dis$matched_rule_value, "/priv")
   expect_identical(dis$matched_rule_value_raw, charToRaw("/priv"))
 
-  alw <- by_eval_one("User-agent: Yandex\nAllow: /pub\nDisallow: /", "Yandex", "/pub")
+  alw <- by_eval_one(
+    "User-agent: Yandex\nAllow: /pub\nDisallow: /", "Yandex", "/pub"
+  )
   expect_true(alw$url_decision)
   expect_identical(alw$decision_source, "rule_allow")
 
@@ -66,7 +68,9 @@ test_that("rule_disallow, rule_allow, default_allow and effective_empty_disallow
   expect_null(def$matched_rule_value_raw)
 
   # Empty Disallow keeps its disallow type and raw(0) (distinct from NULL).
-  emp <- by_eval_one("User-agent: Yandex\nDisallow:\nDisallow: /", "Yandex", "/any")
+  emp <- by_eval_one(
+    "User-agent: Yandex\nDisallow:\nDisallow: /", "Yandex", "/any"
+  )
   expect_true(emp$url_decision)
   expect_identical(emp$decision_source, "effective_empty_disallow")
   expect_identical(emp$matched_rule_type, "disallow")
@@ -77,18 +81,26 @@ test_that("rule_disallow, rule_allow, default_allow and effective_empty_disallow
 
 # --- Non-evaluated statuses & precedence ------------------------------------
 
-test_that("checked non-evaluated statuses emit no decision and obey precedence", {
-  bad_target <- by_eval_one("User-agent: Yandex\nDisallow: /", "Yandex", "no-slash")
-  expect_identical(bad_target$native_evaluation_status, "invalid_request_target")
+test_that("checked non-evaluated statuses emit no decision and obey order", {
+  bad_target <- by_eval_one(
+    "User-agent: Yandex\nDisallow: /", "Yandex", "no-slash"
+  )
+  expect_identical(
+    bad_target$native_evaluation_status, "invalid_request_target"
+  )
   expect_identical(bad_target$url_decision, NA)
   expect_null(bad_target$matched_rule_value_raw)
 
-  bad_token <- by_eval_one("User-agent: Yandex\nDisallow: /", "Googlebot/2.1", "/x")
+  bad_token <- by_eval_one(
+    "User-agent: Yandex\nDisallow: /", "Googlebot/2.1", "/x"
+  )
   expect_identical(bad_token$native_evaluation_status, "unsupported_crawler")
   expect_identical(bad_token$url_decision, NA)
 
   # unsupported_crawler precedes invalid_request_target.
-  both <- by_eval_one("User-agent: Yandex\nDisallow: /", "Googlebot/2.1", "no-slash")
+  both <- by_eval_one(
+    "User-agent: Yandex\nDisallow: /", "Googlebot/2.1", "no-slash"
+  )
   expect_identical(both$native_evaluation_status, "unsupported_crawler")
 
   # Unrecorded in-grammar token uses generic_token mode.
@@ -104,7 +116,7 @@ test_that("checked non-evaluated statuses emit no decision and obey precedence",
 
 # --- YandexBot prefix selection & YandexAdditionalBot -----------------------
 
-test_that("YandexBot selects longest prefix of YandexBot/3.0; YandexAdditionalBot is exact", {
+test_that("YandexBot selects longest prefix; YandexAdditionalBot is exact", {
   body <- paste0(
     "User-agent: Yandex\nDisallow: /y\n\n",
     "User-agent: YandexBot\nDisallow: /yb\n\n",
@@ -112,26 +124,31 @@ test_that("YandexBot selects longest prefix of YandexBot/3.0; YandexAdditionalBo
     "User-agent: Yandex/1.0\nDisallow: /bad\n\n",
     "User-agent: *\nDisallow: /star\n"
   )
-  # Longest prefix of YandexBot/3.0 is YandexBot/3, beating YandexBot and Yandex.
+  # Longest prefix of YandexBot/3.0 is YandexBot/3, beating YandexBot & Yandex.
+  urls <- c(
+    "https://example.com/yb3",
+    "https://example.com/y",
+    "https://example.com/bad"
+  )
   for (tok in c("Yandex", "YandexBot")) {
-    r <- robots_evaluate_text_v1(
-      body, c("https://example.com/yb3", "https://example.com/y", "https://example.com/bad"),
-      tok, "yandex", "yandex"
-    )$results
-    expect_identical(r$url_decision, c("disallow", "allow", "allow"), info = tok)
+    r <- robots_evaluate_text_v1(body, urls, tok, "yandex", "yandex")$results
+    expect_identical(
+      r$url_decision, c("disallow", "allow", "allow"), info = tok
+    )
   }
 
   # YandexAdditionalBot ignores * and reads its own group only.
   star_only <- "User-agent: *\nDisallow: /\n"
   add <- robots_evaluate_text_v1(
-    star_only, "https://example.com/x", "YandexAdditionalBot", "yandex", "yandex"
+    star_only, "https://example.com/x", "YandexAdditionalBot",
+    "yandex", "yandex"
   )$results
   expect_identical(add$url_decision, "allow")
 })
 
 # --- Byte preservation ------------------------------------------------------
 
-test_that("Yandex keeps NUL/invalid-UTF-8 bodies intact and raw non-ASCII rules inert", {
+test_that("Yandex keeps NUL/invalid-UTF-8 intact and raw non-ASCII inert", {
   body <- c(charToRaw("# c"), as.raw(c(0x00, 0xfe)),
             charToRaw("\nUser-agent: Yandex\nDisallow: /priv\n"))
   r <- by_eval_one(body, "Yandex", "/priv/x")
@@ -153,7 +170,7 @@ test_that("Yandex keeps NUL/invalid-UTF-8 bodies intact and raw non-ASCII rules 
 
 # --- Request-target extractor -----------------------------------------------
 
-test_that("Yandex request-target extractor preserves path/query and strips fragment", {
+test_that("Yandex extractor preserves path/query and strips fragment", {
   cases <- c(
     "https://example.com" = "/",
     "https://example.com/a/b?k=2&a=1#frag" = "/a/b?k=2&a=1",
@@ -168,22 +185,26 @@ test_that("Yandex request-target extractor preserves path/query and strips fragm
 
   # Malformed or empty inputs (no "://" boundary) signal NA.
   for (bad in c("", "no-scheme/path", "/relative/only")) {
-    expect_identical(yandex_extract_request_target(bad), NA_character_, info = bad)
+    expect_identical(
+      yandex_extract_request_target(bad), NA_character_, info = bad
+    )
   }
 })
 
 # --- Adapter empty batch & parse inventory ----------------------------------
 
-test_that("Yandex empty batch matches prototype and parse inventory reports not_available", {
+test_that("Yandex empty batch matches prototype; inventory is not_available", {
   empty <- match_yandex_v1(list(), character(), character())
   non_empty <- match_yandex_v1(
     list(charToRaw("User-agent: Yandex\nDisallow: /x\n")),
     "https://example.com/x", "Yandex"
   )
   expect_identical(nrow(empty), 0L)
-  expect_identical(names(empty), names(non_empty))
+  expect_named(empty, names(non_empty))
 
-  inv <- parse_inventory_v1(charToRaw("User-agent: Yandex\nDisallow: /x\n"), readers = "yandex")
+  inv <- parse_inventory_v1(
+    charToRaw("User-agent: Yandex\nDisallow: /x\n"), readers = "yandex"
+  )
   expect_identical(inv$readers$view_status, "not_available")
   expect_identical(nrow(inv$rules[inv$rules$status == "available", ]), 0L)
 })
