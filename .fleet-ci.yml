@@ -67,6 +67,8 @@ cheap_gates:
   - sh scripts/check-readme-drift.sh
   - Rscript dev/verify-yandex-vendor.R
   - Rscript dev/verify-bing-vendor.R
+  - Rscript tools/ci/vendor-and-legal/run.R
+  - Rscript tools/ci/corpus-verify/run.R
   - Rscript scripts/check-policy-anchors.R
   - Rscript scripts/check-urls.R
 

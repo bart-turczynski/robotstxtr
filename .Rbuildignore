@@ -78,3 +78,5 @@
 ^\.fleet-lib$
 # The gitleaks false-positive list: repository tooling, not package content.
 ^\.gitleaksignore$
+# Relocated CI checks (security-audit, vendor-and-legal, corpus-verify).
+^tools$
