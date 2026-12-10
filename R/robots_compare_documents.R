@@ -64,9 +64,9 @@
 #'   `User-agent:` group token each reader evaluates, not the HTTP
 #'   `User-Agent` string.
 #' @param readers Distinct reader ids among `"google"`, `"bing"`,
-#'   `"yandex"`, `"rfc9309"`, `"chatgpt"` and `"claude"`; `chatgpt` and
-#'   `claude` run on the Google backend under their own URL steps and body
-#'   limits.
+#'   `"yandex"`, `"rfc9309"`, `"chatgpt"`, `"claude"` and `"gemini"`;
+#'   `chatgpt`, `claude` and `gemini` run on the Google backend under their
+#'   own URL steps and body limits (`gemini`: none, and Google's window).
 #' @param urls `NULL` or a character vector of caller probes: absolute
 #'   `http://` or `https://` URLs, or paths starting with `/`. A path is
 #'   joined to each document's scope in `document_cells`. Caller probes are
@@ -85,10 +85,10 @@
 #'   pairs.
 #' @param url_normalization `NULL`, each reader's own default (`"rfc3986"`
 #'   for `google`, `bing`, `yandex` and `rfc9309`; their own URL steps for
-#'   `chatgpt` and `claude`), or one URL normalization the evaluator
-#'   accepts, passed to every reader. `"none"` evaluates the probe bytes as
-#'   given. A non-`NULL` value with `chatgpt` or `claude` among `readers`
-#'   aborts.
+#'   `chatgpt` and `claude`, and none, the URL as given, for `gemini`), or
+#'   one URL normalization the evaluator accepts, passed to every reader.
+#'   `"none"` evaluates the probe bytes as given. A non-`NULL` value with
+#'   `chatgpt`, `claude` or `gemini` among `readers` aborts.
 #' @param levels The tables to compute, among `"bytes"` (always on),
 #'   `"decisions"`, `"rules"` and `"diagnostics"` (reserved: asking for it
 #'   aborts with class `robotstxtr_level_not_built`).
@@ -265,8 +265,8 @@
 #'   `project_behavior` in `group_selection_provenance`.
 #'   `matched_rule_value_raw` holds the matched rule's bytes as the
 #'   `bing`, `yandex` and `rfc9309` matchers return them; for `google`,
-#'   `chatgpt` and `claude` the `value_raw` of the parse inventory's rule on
-#'   the cell's `matched_line` in the reader's view, never
+#'   `chatgpt`, `claude` and `gemini` the `value_raw` of the parse
+#'   inventory's rule on the cell's `matched_line` in the reader's view, never
 #'   `matched_rule_value`; `NULL` without a matched rule.
 #'   `selected_group_lines` holds, for the google readers, the lines of
 #'   every inventory group whose `group_key` holds the ASCII-lowercased
@@ -618,9 +618,9 @@ cd_validate_max_probes <- function(max_probes) {
   as.integer(max_probes)
 }
 
-# NULL keeps each reader's own default. A value with chatgpt or claude among
-# the readers aborts, as reader_arguments_v1() refuses it for them: those
-# readers are never skipped silently.
+# NULL keeps each reader's own default. A value with chatgpt, claude or
+# gemini among the readers aborts, as reader_arguments_v1() refuses it for
+# them: those readers are never skipped silently.
 cd_validate_url_normalization <- function(url_normalization, readers) {
   if (is.null(url_normalization)) {
     return(NULL)
@@ -1740,7 +1740,8 @@ cd_capabilities <- function() {
   rfc <- rep(cd_reserved, 5L)
   cells <- rbind(
     google = google_like, bing = google_like, yandex = yandex,
-    rfc9309 = rfc, chatgpt = google_like, claude = google_like
+    rfc9309 = rfc, chatgpt = google_like, claude = google_like,
+    gemini = google_like
   )
   colnames(cells) <- names(google_like)
   data.frame(
@@ -1755,7 +1756,7 @@ cd_capabilities <- function() {
         "decisions: the rfc9309 matcher decides (ROBO-tcgppljp); its",
         "selected group, rules, groups and other lines are not reported"
       ),
-      google_note, claude_note
+      google_note, claude_note, google_note
     ),
     fidelity_note = c(
       paste(
@@ -1781,6 +1782,11 @@ cd_capabilities <- function() {
       paste(
         "the Google backend under Claude's measured URL steps and refusal",
         "limit, not the live agent"
+      ),
+      paste(
+        "the Google backend under Gemini's measured group binding (the",
+        "`Google-Extended` group, else `*`), the URL as given and Google's",
+        "window, not the live agent"
       )
     ),
     stringsAsFactors = FALSE,
@@ -2594,7 +2600,7 @@ cd_decision_returning <- function(docs, rows, intake, keys, walk_cells,
 # The readers the parse inventory's Google view serves (spec section 7), the
 # readers with an inventory view of their own (bing's, ROBO-clmquwuo), and
 # the readers whose inventory waits (parse_inventory_waiting_v1()).
-cd_google_readers <- c("google", "chatgpt", "claude")
+cd_google_readers <- c("google", "chatgpt", "claude", "gemini")
 cd_view_readers <- c(cd_google_readers, "bing")
 cd_waiting_readers <- c("yandex", "rfc9309")
 

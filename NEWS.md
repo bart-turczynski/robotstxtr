@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* New `gemini` reader: Gemini's user fetcher, GoogleAgent-URLContext, obeys a `Google-Extended` group, else `*` (2026-11-20 to 2026-12-09 probes); schema revision stays `2026-12-07.1` (ROBO-vawdllds).
+* `chatgpt` reader: `readers$behaviors` records an HTML-served robots.txt, a same-site cross-host redirect and the refusal onset after an OAI-SearchBot read (2026-11-29 to 2026-12-09 probes) (ROBO-ztdpzujc).
 * URLs with a non-ASCII host, such as `https://bücher.example/`, stay valid input with rurl versions after 3.1.0 (RFC 3986 §2.5) (ROBO-srbvuidu).
 * `robots_compare_documents()` no longer aborts when deriving probes from a rule value of 5,000 bytes or more (ROBO-kjkxxote).
 * Validator: `rule_slash_split` no longer says it holds for Claude-User, and its `Allow` rows say what Claude-User does instead (ROBO-sixcrrvz).

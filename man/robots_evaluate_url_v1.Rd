@@ -40,7 +40,7 @@ published on the engine contract as
 other token by the cores' generic token mode, labeled
 \code{project_behavior}; \code{\link[=robots_resolve_matcher_profile_v1]{robots_resolve_matcher_profile_v1()}} says which
 up front. Under
-\code{reader = "chatgpt"} or \code{"claude"} it may be left out.}
+\code{reader = "chatgpt"}, \code{"claude"} or \code{"gemini"} it may be left out.}
 
 \item{robots_policy_ruleset}{An explicit ruleset, length one or
 \code{length(url)}: \code{"google"}, \code{"yandex"}, \code{"rfc9309"}, \code{"bing"}, or
@@ -102,13 +102,15 @@ encodes, decodes or case-folds a byte, so \verb{\%2e} is kept; \code{"whatwg"}
 reads it as the WHATWG URL Standard serializes it, so \verb{\%2e} segments
 are removed and the encoding may change; \code{"none"} hands the URL to the
 matcher as given. See Details. Leave it out under
-\code{reader = "chatgpt"} or \code{"claude"}, and when \code{url_steps} is given.}
+\code{reader = "chatgpt"}, \code{"claude"} or \code{"gemini"}, and when \code{url_steps} is
+given.}
 
 \item{reader}{\code{NULL} (the default) for none, or one reader, a parser with
 its policy cells: \code{"google"}, \code{"bing"}, \code{"yandex"} or \code{"rfc9309"} (that
 engine's ruleset and backend), or \code{"chatgpt"} (ChatGPT-User, OpenAI
-Responses API \code{web_search}) or \code{"claude"} (Claude-User, Claude API
-\code{web_fetch}), which also fix the URL steps and the status and size
+Responses API \code{web_search}), \code{"claude"} (Claude-User, Claude API
+\code{web_fetch}) or \code{"gemini"} (GoogleAgent-URLContext, Gemini API
+\code{url_context}), which also fix the URL steps and the status and size
 cells. It replaces the unreleased \code{preset}. See Details.}
 
 \item{url_steps}{Experimental. \code{NULL} (the default) for the reader's own
@@ -185,12 +187,13 @@ above, it never changes what is fetched.
 fetches with \code{fetch_user_agent}, never as the agent. How the agents read
 a 206 or any other response that is not a 2xx, a redirect past the
 budget or a transport failure was not measured, so under
-\code{reader = "chatgpt"} or \code{"claude"} those rows are
+\code{reader = "chatgpt"}, \code{"claude"} or \code{"gemini"} those rows are
 \code{policy_status = "documentation_gap"} (\code{policy_action} \code{NA},
 \code{policy_reason = "policy_documentation_gap"}, \code{policy_provenance = "documentation_gap"}), not Google's cells; a 200 or another 2xx body
 other than 206 is read with the rules. The live agents do not read the
 file this call fetches: ChatGPT-User follows \code{OAI-SearchBot}'s stored
-copy, and the Claude API reuses a recent read of its own.
+copy, the Claude API reuses a recent read of its own, and Gemini's
+verdict comes from a stored copy or a later check.
 
 Under \code{reader = "claude"}, a 200 or another 2xx other than 206 that stored
 more than 500,000 bytes is the whole-host refusal of

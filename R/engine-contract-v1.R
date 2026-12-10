@@ -41,6 +41,18 @@ engine_contract_id_v1 <- function() {
 # groups name only ChatGPT-User, GPTBot, ChatGPT, OpenAI or OAI; N8 is
 # reworded to match. No decision moved, and no new revision id.
 #
+# The same unreleased revision also adds the `gemini` reader (ROBO-vawdllds;
+# agent-view AGEN-hbazqviz and AGEN-aukjnski, 2026-12-08 and 2026-12-09,
+# and news-ai-access's own-site test of 2026-11-20): Gemini's user fetcher,
+# GoogleAgent-URLContext, on the google ruleset and backend, with no URL
+# steps and Google's 512,000-byte window. Its recorded token selects with
+# the `Google-Extended` group, else `*` (`exact_else_wildcard`, `observed`,
+# source S14); a row its deciding case no probe covered is `inferred`, with
+# the new note N9, and N5 is not raised under it. `engine_readers_ids_v1()`,
+# `readers$readers`, `readers$group_selection` (a recorded and an
+# unrecorded row) and `readers$behaviors` gain it. No decision of another
+# reader moved, no policy or matcher revision moved, and no new revision id.
+#
 # The same unreleased revision also gives the `claude` reader replacement
 # decoding (ROBO-gjhhpmaf, AGEN-jigjrqep, 2026-12-07 and 2026-12-08): each
 # invalid UTF-8 sequence in the body reads as U+FFFD before parsing and
@@ -482,34 +494,42 @@ google_crawler_profiles_v1 <- function(product_tokens, layered) {
 # access-and-blocklists/claude-blocklist.md and
 # access-and-blocklists/robots-parser-ports.md); every count there is for
 # the API surfaces named in `surface`, and for the measured token only, not
-# ChatGPT Chat or claude.ai. Any token passing the RFC 9309 identifier
-# screen may be read under any reader; reader_group_selection_v1() gives the
-# group each (reader, token) pair selects, with its tier and source. The
-# agents are not added to google_crawler_tokens_v1(): that table is read
-# from Google's documentation, and ChatGPT-User's own group never binds it,
-# which no parent fallback expresses. Claude-User is the Claude API's
-# user-initiated fetcher, not the ClaudeBot crawler.
+# ChatGPT Chat or claude.ai. The third, `gemini` (ROBO-vawdllds), is
+# Gemini's user fetcher, GoogleAgent-URLContext, whose group binding was
+# measured (rendering/google.md) and nothing else: it has no URL steps and
+# reads Google's window, both unmeasured. Any token passing the RFC 9309
+# identifier screen may be read under any reader; reader_group_selection_v1()
+# gives the group each (reader, token) pair selects, with its tier and
+# source. The agents are not added to google_crawler_tokens_v1(): that table
+# is read from Google's documentation, and ChatGPT-User's own group never
+# binds it, which no parent fallback expresses. Claude-User is the Claude
+# API's user-initiated fetcher, not the ClaudeBot crawler.
 
 # The readers, in the order of design/reader-token-model.md section 1.
 engine_readers_ids_v1 <- function() {
-  c("google", "bing", "yandex", "rfc9309", "chatgpt", "claude")
+  c("google", "bing", "yandex", "rfc9309", "chatgpt", "claude", "gemini")
 }
 
-# The two agent readers, which fix the URL steps and the status cells.
+# The agent readers, which fix the URL steps and the status cells.
 agent_preset_ids_v1 <- function() {
-  c("chatgpt", "claude")
+  c("chatgpt", "claude", "gemini")
 }
 
 # The token each agent reader was measured on, and its default token.
 agent_preset_measured_token_v1 <- function(reader) {
-  c(chatgpt = "ChatGPT-User", claude = "Claude-User")[[reader]]
+  c(
+    chatgpt = "ChatGPT-User", claude = "Claude-User",
+    gemini = "GoogleAgent-URLContext"
+  )[[reader]]
 }
 
 # One row per reader, as the contract publishes it (`readers$readers`).
 # `url_steps` lists agent_preset_url_steps_v1() in the order they run, NA
-# where `url_normalization` applies. `body_limit_bytes` is the size cell:
-# Google's and Yandex's 512,000 bytes; ChatGPT's own cap is unmeasured, so
-# it reads Google's window, labeled as Google's; Claude's is a refusal
+# where `url_normalization` applies, and "" for gemini, which has none (the
+# URL as given). `body_limit_bytes` is the size cell:
+# Google's and Yandex's 512,000 bytes; ChatGPT's and Gemini's own caps are
+# unmeasured, so they read Google's window, labeled as Google's; Claude's is
+# a refusal
 # limit, not a window: over it the whole host is refused
 # (claude_size_refused_v1()). `surface` is the API surface the complete
 # probe matrix ran on; each behavior's own dates are in
@@ -530,39 +550,44 @@ engine_reader_table_v1 <- function() {
   data.frame(
     reader = ids,
     robots_policy_ruleset = c(
-      "google", "bing", "yandex", "rfc9309", "google", "google"
+      "google", "bing", "yandex", "rfc9309", "google", "google", "google"
     ),
     matcher_backend = c(
-      "google", "bing", "yandex", "rfc9309", "google", "google"
+      "google", "bing", "yandex", "rfc9309", "google", "google", "google"
     ),
     default_product_token = measured,
     measured_token = measured,
     url_steps = steps,
     body_limit_bytes = c(
       512000L, NA_integer_, 512000L, rfc9309_parse_limit_v1(), 512000L,
-      claude_refusal_limit_v1()
+      claude_refusal_limit_v1(), 512000L
     ),
     body_limit_source = c(
-      "google", NA_character_, "yandex", "rfc9309", "google", "claude"
+      "google", NA_character_, "yandex", "rfc9309", "google", "claude",
+      "google"
     ),
     surface = c(
       rep(NA_character_, 4L),
       "OpenAI Responses API web_search tool",
-      "Claude API web_fetch tool (web_fetch_20260309)"
+      "Claude API web_fetch tool (web_fetch_20260309)",
+      "Gemini API url_context tool"
     ),
     stringsAsFactors = FALSE
   )
 }
 
 # The URL steps each agent reader applies, in the order
-# agent_matcher_url_v1() runs them (R/url-preprocessing-v1.R).
+# agent_matcher_url_v1() runs them (R/url-preprocessing-v1.R). Gemini's URL
+# handling is unmeasured, so it has none: the URL as given, and the note
+# names the inputs a step could have changed (agent_unmeasured_v1()).
 agent_preset_url_steps_v1 <- function(preset) {
   switch(
     preset,
     chatgpt = "uppercase_escapes",
     claude = c(
       "uppercase_escapes", "strip_trailing_slash", "encode_query_slash"
-    )
+    ),
+    gemini = character()
   )
 }
 
@@ -628,14 +653,15 @@ reader_selection_sources_v1 <- function() {
     S10 = agent_preset_policy_source_v1(),
     S11 = "BING-qbleilcu",
     S12 = "YDX-vmsxfcsc",
-    S13 = "design/rfc9309-matcher.md#group-selection"
+    S13 = "design/rfc9309-matcher.md#group-selection",
+    S14 = "agent-view-research:rendering/google.md"
   )
 }
 
 # The group notes (design/reader-token-model.md section 4.3), each a fixed
 # string with no final period and no `;`, joined by "; " in the order of
-# their ids. Only N5 takes a value. N7 and N8 are set after the match, on the
-# measured token's `inferred` rows (reader_deciding_case_v1()). N6, the
+# their ids. Only N5 takes a value. N7, N8 and N9 are set after the match, on
+# the measured token's `inferred` rows (reader_deciding_case_v1()). N6, the
 # refusal note for an unrecorded bing or yandex token, was retired when the
 # adapters bound the cores' generic token mode (ROBO-bqfdoimn, U4); its id
 # is not reused.
@@ -689,6 +715,18 @@ reader_group_note_v1 <- function(id, value = NULL) {
       "which one chat ask about 80 min after the read supports it), not with",
       "a group naming another crawler: that such a group does not bind it is",
       "inferred"
+    ),
+    N9 = paste(
+      "GoogleAgent-URLContext was observed obeying a `Google-Extended` group",
+      "(in any case, and beside a group naming itself) and `*` in a file",
+      "naming no other crawler, and not obeying a group naming only",
+      "OAI-SearchBot and Claude-User, or a lone GoogleAgent-URLContext,",
+      "Google-Agent or Google group (the Gemini API only), in a file with no",
+      "`*` group (2026-11-20, 2026-12-08 and 2026-12-09), and was not",
+      "observed with a group naming another crawler, nor with one of those or",
+      "a `Google-Extended` group beside a `*` group: that such a group does",
+      "not bind it, and that a `Google-Extended` group binds it over a `*`",
+      "group, are inferred"
     )
   )
 }
@@ -697,8 +735,9 @@ reader_group_note_v1 <- function(id, value = NULL) {
 # tokens, in the order of design/reader-token-model.md section 7 (the
 # recorded rows, then one unrecorded row per reader), as the contract
 # publishes them (`readers$group_selection`). `matcher_token` is the token
-# whose group is used: OAI-SearchBot for ChatGPT-User, the recorded token
-# itself on every other recorded row, and NA on an unrecorded row, where it
+# whose group is used: OAI-SearchBot for ChatGPT-User, Google-Extended for
+# GoogleAgent-URLContext, the recorded token itself on every other recorded
+# row, and NA on an unrecorded row, where it
 # is the caller's token. `measured` is the date of the record behind the
 # row, in agent_preset_behaviors_v1()$measured's form.
 engine_reader_group_selection_v1 <- function() {
@@ -738,11 +777,19 @@ engine_reader_group_selection_v1 <- function() {
         c("observed", "assumed"), src[c("S8", "S9")],
         c("2026-11-12 to 2026-11-13, 2026-12-02 and 2026-12-07",
           "2026-11-22")),
-    row(c("google", "bing", "yandex", "chatgpt", "claude", "rfc9309"),
-        "unrecorded", na, na, na, rep("exact_else_wildcard", 6L),
+    # The tier is the measured cases', as Claude-User's is; the rule itself
+    # ("a `Google-Extended` group, else `*`") is inferred, and
+    # reader_deciding_case_v1() lowers each row no probe covered.
+    row("gemini", "recorded", "GoogleAgent-URLContext", "Google-Extended",
+        na, "exact_else_wildcard", "observed", src[["S14"]],
+        "2026-11-20, 2026-12-08 and 2026-12-09"),
+    row(c("google", "bing", "yandex", "chatgpt", "claude", "rfc9309",
+          "gemini"),
+        "unrecorded", na, na, na, rep("exact_else_wildcard", 7L),
         c("documented", "project_behavior", "project_behavior",
-          "application_choice", "application_choice", "application_choice"),
-        unname(src[c("S3", "S11", "S12", "S10", "S10", "S13")]), na)
+          "application_choice", "application_choice", "application_choice",
+          "application_choice"),
+        unname(src[c("S3", "S11", "S12", "S10", "S10", "S13", "S10")]), na)
   )
   # rbind() keeps the row names of each piece; the published table counts
   # its rows 1 to n.
@@ -752,8 +799,9 @@ engine_reader_group_selection_v1 <- function() {
 
 # The group each row selects (design/reader-token-model.md sections 2.2 to
 # 2.4): `group_selection`, `group_selection_provenance`,
-# `group_selection_source` and `group_note` per row, and, under `chatgpt` or
-# `claude`, the token the matcher selects with and its crawler profile
+# `group_selection_source` and `group_note` per row, and, under `chatgpt`,
+# `claude` or `gemini`, the token the matcher selects with and its crawler
+# profile
 # (`matcher_token`, `profiles`; NULL under any other reader or none, where
 # the matcher reads the caller's token and the google crawler layer).
 #
@@ -797,7 +845,10 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
     source[other] <- src[["S10"]]
     flag[, "N1"] <- identical(reader, "chatgpt") & is_token("chatgpt-user")
     flag[, "N2"] <- identical(reader, "claude") & is_token("claudebot")
-    flag[, "N5"] <- valid &
+    # N5 says the URL steps and status and size cells were measured on the
+    # reader's token. Under gemini only the group binding was, so it would
+    # be false there (design/reader-token-model.md section 4.3).
+    flag[, "N5"] <- valid & !identical(reader, "gemini") &
       !is_token(ascii_lower(agent_preset_measured_token_v1(reader)))
     # A recorded token matches with the row's `matcher_token`, as the
     # contract spells it (OAI-SearchBot for ChatGPT-User); any other token
@@ -931,11 +982,23 @@ chatgpt_unbinding_tokens_v1 <- function() {
   c("chatgpt-user", "gptbot", "chatgpt", "openai", "oai")
 }
 
+# The tokens whose group, in a file with no `*` group, was measured not to
+# bind GoogleAgent-URLContext, read the same way (agent-view-research
+# rendering/google.md and robots-bindings/bindings.tsv): a lone
+# `GoogleAgent-URLContext`, `Google-Agent` or `Google` group (rl279 to
+# rl281, the Gemini API only, two rounds, 2026-12-09, AGEN-aukjnski), and
+# a group naming only OAI-SearchBot and Claude-User (rl96, the app, the web
+# and the API, 2026-12-08 and 2026-12-09, AGEN-hbazqviz).
+gemini_unbinding_tokens_v1 <- function() {
+  c("googleagent-urlcontext", "google-agent", "google", "oai-searchbot",
+    "claude-user")
+}
+
 # The deciding case's tier on the measured token's rows (ROBO-wnctbqcu,
-# design/reader-token-model.md section 4.1): under `chatgpt` or `claude`, a
+# design/reader-token-model.md section 4.1): under an agent reader, a
 # row of the reader's measured token that the matcher decided is `observed`
 # only when a probe covered the case that decided it, and `inferred` (with
-# N7 or N8) when Google's rule decided it unmeasured. Every other row keeps
+# N7, N8 or N9) when Google's rule decided it unmeasured. Every other row keeps
 # its pair's tier. `rows` are the matcher rows, `bodies` and `body_ids` the
 # body each read and its evidence index, so each body is parsed once.
 #
@@ -959,8 +1022,17 @@ chatgpt_unbinding_tokens_v1 <- function() {
 #   chatgpt_unbinding_tokens_v1() or `*` is observed; beside a group naming
 #   any other token it is inferred.
 #
-#   Any other agent reader keeps its pair's tier until its own cases are
-#   spelled out here.
+#   gemini, GoogleAgent-URLContext: a `Google-Extended` group, in any case,
+#   in a file with no `*` group is observed, also beside a group naming
+#   GoogleAgent-URLContext (rendering/google.md: rl266 on the app, the web
+#   and the API, rl282, and news-ai-access's own-site file of 2026-11-20),
+#   and so is `*` in a file naming no other token (rl124). In a file with
+#   no `*` group, no group applying beside groups naming only the tokens of
+#   gemini_unbinding_tokens_v1() is observed too (rl96, rl279 to rl281);
+#   `group_token` is `*` there. A `Google-Extended` group deciding beside a
+#   `*` group (no probe paired them), `*` deciding beside a group naming
+#   any token, and no group applying beside one naming a token outside that
+#   set, are inferred.
 reader_deciding_case_v1 <- function(selection, reader, tokens, rows,
                                     url_decision, group_token, bodies,
                                     body_ids) {
@@ -973,13 +1045,16 @@ reader_deciding_case_v1 <- function(selection, reader, tokens, rows,
   if (length(rows) == 0L) {
     return(selection)
   }
+  # The token whose group stacks a `*` line into its own: the measured
+  # token, or under gemini the token it selects with.
+  own <- if (identical(reader, "gemini")) "google-extended" else measured
   body_ids <- body_ids[decided]
   bodies <- bodies[decided]
   facts <- list()
   for (k in seq_along(rows)) {
     id <- as.character(body_ids[[k]])
     if (is.null(facts[[id]])) {
-      facts[[id]] <- google_body_agents_v1(bodies[[k]], measured)
+      facts[[id]] <- google_body_agents_v1(bodies[[k]], own)
     }
   }
   fact <- facts[as.character(body_ids)]
@@ -1000,13 +1075,23 @@ reader_deciding_case_v1 <- function(selection, reader, tokens, rows,
     # or NA; only the NA rows can name an unmeasured token.
     is.na(group) & names_other(chatgpt_unbinding_tokens_v1())
   } else {
-    rep(FALSE, length(rows))
+    # gemini: a Google-Extended group was measured only in files with no
+    # `*` group (rl266, rl282). Under a real `*` group only a file naming
+    # no token was measured; with none, groups naming only
+    # gemini_unbinding_tokens_v1() were.
+    star <- !is.na(group) & group == "*"
+    extended <- !is.na(group) & group == "google-extended"
+    (extended & has_star) |
+      (star & ifelse(has_star, names_other(character()),
+                     names_other(gemini_unbinding_tokens_v1())))
   }
   rows <- rows[inferred]
   if (length(rows) == 0L) {
     return(selection)
   }
-  note <- reader_group_note_v1(if (reader == "claude") "N7" else "N8")
+  note <- reader_group_note_v1(
+    switch(reader, claude = "N7", chatgpt = "N8", gemini = "N9")
+  )
   selection$group_selection_provenance[rows] <- "inferred"
   old <- selection$group_note[rows]
   selection$group_note[rows] <- ifelse(
@@ -1043,6 +1128,7 @@ agent_preset_behaviors_v1 <- function() {
   openai <- "agent-view-research:converters/openai.md"
   claude <- "agent-view-research:access-and-blocklists/claude-blocklist.md"
   ports <- "agent-view-research:access-and-blocklists/robots-parser-ports.md"
+  google <- "agent-view-research:rendering/google.md"
   encoding <- "agent-view:AGEN-hdmtqpwx (not run)"
   dots <- "agent-view:AGEN-hsvkltop (not run)"
   row <- function(preset, behavior, modeled, tier, source, measured, note) {
@@ -1075,12 +1161,20 @@ agent_preset_behaviors_v1 <- function() {
                  as_given("a second `#` (one inside the fragment)")),
       unmeasured(preset, "stray_percent", "none",
                  as_given("a `%` without two hex digits after it")),
+      # Gemini has no uppercase step, so its encoded `/` is left whole.
       unmeasured(
         preset, "encoded_slash_in_path", "none",
-        paste(
-          "an encoded `/` in the path (`%2f`, also in `%2e%2e%2f` and",
-          "`..%2f`) is not decoded; only its hex digits are uppercased"
-        )
+        if (identical(preset, "gemini")) {
+          as_given(paste(
+            "an encoded `/` in the path (`%2f`, also in `%2e%2e%2f` and",
+            "`..%2f`)"
+          ))
+        } else {
+          paste(
+            "an encoded `/` in the path (`%2f`, also in `%2e%2e%2f` and",
+            "`..%2f`) is not decoded; only its hex digits are uppercased"
+          )
+        }
       ),
       unmeasured(preset, "dot_segments", dots,
                  "`.` and `..` segments are left as given"),
@@ -1156,6 +1250,48 @@ agent_preset_behaviors_v1 <- function() {
         "the verdict follows OAI-SearchBot's stored copy and nothing is",
         "checked before its first read: not modeled, the reader reads the",
         "body it is given"
+      )
+    ),
+    # converters/openai.md, "Index gate" (agent-view-research 61b3d9f).
+    row(
+      "chatgpt", "html_body", TRUE, "observed", openai, "2026-11-29",
+      paste(
+        "a robots.txt served as `text/html` (PHP warnings above a block in",
+        "`<p>`) whose OAI-SearchBot record starts its own lines binds it:",
+        "`/d/` refused 2 of 2, `/ok/` fetched 2 of 2 (AGEN-ubefccfc, rl115;",
+        "one Responses API session, not a probe matrix; not run on",
+        "chatgpt.com, where rl115 no longer resolved): modeled, its rule",
+        "lines are read as Google's parser reads them and the `html` content",
+        "flag changes no decision"
+      )
+    ),
+    row(
+      "chatgpt", "cross_host_redirect", TRUE, "observed", openai,
+      "2026-11-29 and 2026-12-06",
+      paste(
+        "a same-site cross-host robots.txt 301 is followed and the rules",
+        "come from the body it lands on: a 301 to a rule-free homepage left",
+        "`/p/` fetched, one to a robots.txt denying OAI-SearchBot `/p/` had",
+        "it refused (AGEN-ubefccfc, Responses API, 2 of 2 per cell;",
+        "chatgpt.com the same, n=1 per cell, AGEN-jnntsdaw); OAI-SearchBot",
+        "made the hops and ChatGPT-User requested no robots.txt; a",
+        "cross-site redirect is untested: modeled, followed within the",
+        "5-hop budget (chain length: ROBO-gkrjmhel)"
+      )
+    ),
+    row(
+      "chatgpt", "refusal_onset", FALSE, "observed", openai,
+      "2026-12-07 and 2026-12-09",
+      paste(
+        "after OAI-SearchBot's first read of a new host the refusal starts",
+        "some time later, at a delay that differs by host (AGEN-hnmjzaco:",
+        "six API hosts, still fetched 5 to 240 s after the read, one never",
+        "refused; inconclusive on the strict reading, which drops the API",
+        "refusals of unconfirmed wording; Chat mode on one host); on a known",
+        "host a changed file takes effect within about 2 minutes of the next",
+        "read, with old and new copies both in use for a few minutes",
+        "(inferred) (AGEN-pyrcvxmv, six API hosts): not modeled, the reader",
+        "reads the body it is given"
       )
     ),
     unmeasured(
@@ -1284,7 +1420,97 @@ agent_preset_behaviors_v1 <- function() {
         "matrix"
       )
     ),
-    common("claude")
+    common("claude"),
+    # rendering/google.md, "Which robots.txt group binds Gemini's fetcher"
+    # (agent-view-research cc9e93e); robots-bindings/bindings.tsv holds the
+    # same cells by surface. Only the group binding was measured.
+    row(
+      "gemini", "group_binding", TRUE, "inferred", google,
+      "2026-11-20, 2026-12-08 and 2026-12-09",
+      paste(
+        "a `Google-Extended` group, else `*`, a rule inferred from its",
+        "cases, and each row's `group_selection_provenance` says whether its",
+        "own case was observed: a `Google-Extended` group (rl266) and a",
+        "`*`-only file (rl124) bind it on the Gemini app, gemini.google.com",
+        "and the Gemini API (AGEN-hbazqviz; the API's asks 2026-12-09 only),",
+        "and groups naming only OAI-SearchBot and Claude-User (rl96) do not,",
+        "on all three; on the API only, a lone `GoogleAgent-URLContext`,",
+        "`Google-Agent` or `Google` group does not bind it and a lower-case",
+        "`google-extended` group does (rl279 to rl282, two rounds,",
+        "2026-12-09, AGEN-aukjnski; two allowed `/ok/` pages came back",
+        "blocked at the hosts' first contact in round 1 and were read in",
+        "round 2), and a `GoogleAgent-URLContext` group beside a",
+        "`Google-Extended` group does not (2026-11-20, news-ai-access",
+        "NEWS-gdvcehug)"
+      )
+    ),
+    unmeasured(
+      "gemini", "matcher", "none",
+      paste(
+        "no record measures how Gemini matches a rule; Google's matcher is",
+        "assumed"
+      )
+    ),
+    row(
+      "gemini", "fetch_before_refusal", FALSE, "observed", google,
+      "2026-11-20, 2026-12-08 and 2026-12-09",
+      paste(
+        "every refused page was requested and served 200 before the refusal",
+        "(the API on 2026-11-20, news-ai-access; the app, the web and the",
+        "API on 2026-12-08 and 2026-12-09), so a disallow here still lets the",
+        "page request reach the site: not modeled"
+      )
+    ),
+    row(
+      "gemini", "stored_copy", FALSE, "inferred", google, "2026-12-09",
+      paste(
+        "no robots.txt read came near the API and web asks on rl124 and",
+        "rl266, so the verdict comes from a stored copy or a later check;",
+        "Googlebot did read robots.txt about 1 s after a page request in the",
+        "app (rl124) and at the API's first contact with rl280 and rl282:",
+        "not modeled, the reader reads the body it is given"
+      )
+    ),
+    row(
+      "gemini", "refusal_onset", FALSE, "observed", google, "2026-11-20",
+      paste(
+        "a new `Google-Extended` Disallow took effect between about 2 minutes",
+        "and 41 hours after the change, on the Gemini API, one change on one",
+        "site (news-ai-access NEWS-gdvcehug); the app and the web are",
+        "unmeasured: not modeled, the reader reads the body it is given"
+      )
+    ),
+    unmeasured(
+      "gemini", "body_limit", "none",
+      "Gemini's own cap is unmeasured; Google's 512,000-byte window applies"
+    ),
+    unmeasured(
+      "gemini", "uppercase_escapes", "none",
+      as_given("a lower-case hex digit in a `%HH` escape")
+    ),
+    unmeasured(
+      "gemini", "trailing_slash", "none",
+      as_given("a trailing `/` on a non-root path")
+    ),
+    unmeasured(
+      "gemini", "query_slash", "none", as_given("a `/` in the query")
+    ),
+    # rendering/google.md, "Gemini's user fetcher and robots.txt
+    # (2026-11-16)" and its "Changed by 2026-12-08" paragraph, and
+    # converters/landscape.md.
+    unmeasured(
+      "gemini", "other_access_paths", google,
+      paste(
+        "the Gemini app and gemini.google.com agree with the API on the",
+        "`Google-Extended`, `*` and rl96 cells but have no complete probe",
+        "matrix: the lone-group and lower-case cells and the change delay",
+        "were not asked there; on 2026-11-16 the app fetched as `Google` and",
+        "neither a `Google-Extended` nor a `*` Disallow stopped it, which had",
+        "changed by 2026-12-08, at a date unknown (rendering/google.md,",
+        "converters/landscape.md)"
+      )
+    ),
+    common("gemini")
   )
 }
 
@@ -1334,11 +1560,12 @@ reader_conflict_v1 <- function(reader, detail) {
 
 # The facade arguments a reader fills (design/reader-token-model.md section
 # 3.1). An argument the caller left out (NULL here) takes the reader's
-# value: the ruleset and backend of the reader table, and under `chatgpt`
-# and `claude` the measured token. One the caller gave must agree with it:
-# the ruleset and backend, each of length one or `n`, every element
-# compared ASCII case-insensitively. Under `chatgpt` and `claude`
-# `url_normalization` must be left out, since their URL steps replace it.
+# value: the ruleset and backend of the reader table, and under `chatgpt`,
+# `claude` and `gemini` the measured token. One the caller gave must agree
+# with it: the ruleset and backend, each of length one or `n`, every element
+# compared ASCII case-insensitively. Under `chatgpt`, `claude` and `gemini`
+# `url_normalization` must be left out, since their fixed URL steps (none
+# under `gemini`, the URL as given) replace it.
 # Anything else aborts, so a reader is never silently combined with a
 # reading it does not model. The token is free: any token is read, and
 # under `google`, `bing`, `yandex` and `rfc9309` a missing one stays
@@ -2033,15 +2260,17 @@ engine_policy_table_v1 <- function() {
 #' measured token, URL steps, body limit and its source (`"google"`,
 #' `"yandex"`, `"rfc9309"` or `"claude"`; the `"claude"` row's 500,000 bytes
 #' is a refusal limit over which the whole host is disallowed, and the
-#' `"chatgpt"` row
-#' keeps Google's 512,000-byte window) and the API surface its complete
-#' probe matrix ran on;
+#' `"chatgpt"` and `"gemini"` rows
+#' keep Google's 512,000-byte window; `"gemini"`'s `url_steps` is `""`, the
+#' URL as given) and the API surface its probes ran on;
 #' `group_selection`, one row per reader and recorded token, then one per
 #' reader for its unrecorded tokens, with the token whose group is used
-#' (`matcher_token`: `OAI-SearchBot` for ChatGPT-User), the parent token,
+#' (`matcher_token`: `OAI-SearchBot` for ChatGPT-User, `Google-Extended`
+#' for GoogleAgent-URLContext), the parent token,
 #' the mode, its provenance and source, and the date of the record behind
 #' it (`measured`);
-#' `behaviors`, one row per `"chatgpt"` or `"claude"` behavior with whether
+#' `behaviors`, one row per `"chatgpt"`, `"claude"` or `"gemini"` behavior
+#' with whether
 #' the reader models it, its `evidence_tier` (for the measured token), the
 #' agent-view-research record it rests on (`source`; `"none"` where no
 #' record measures it) and the dates that record gives for live
@@ -3754,9 +3983,10 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' decided a Google row: the token as given, its parent token, `"*"` when no
 #' group names it (the `*` rules, if any), or `NA` for a `*`-ignoring
 #' crawler with no group of its own, a row of another backend, or a row no
-#' matcher decided. Under `reader = "chatgpt"` or `"claude"` a recorded
-#' token's group is named as the contract spells its matcher token
-#' (`"OAI-SearchBot"` for ChatGPT-User, `"Claude-User"` for a caller's
+#' matcher decided. Under an agent reader (`"chatgpt"`, `"claude"` or
+#' `"gemini"`) a recorded token's group is named as the contract spells its
+#' matcher token (`"OAI-SearchBot"` for ChatGPT-User, `"Google-Extended"`
+#' for GoogleAgent-URLContext, `"Claude-User"` for a caller's
 #' `"claude-user"`), any other token's as given; see below.
 #' [allowed_by_robots_text()] and [allowed_by_robots_url()] apply none of
 #' this layer.
@@ -3899,8 +4129,9 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' Since schema revision `2026-11-28.3`, `reader` names a parser together
 #' with its policy cells (`design/reader-token-model.md`): `"google"`,
 #' `"bing"`, `"yandex"` and `"rfc9309"` are those engines' own ruleset and
-#' backend, reading `url_normalization` as given, and `"chatgpt"` and
-#' `"claude"` are two measured AI user agents (below). A reader fills the
+#' backend, reading `url_normalization` as given, and `"chatgpt"`,
+#' `"claude"` and `"gemini"` are three measured AI user agents (below). A
+#' reader fills the
 #' ruleset and backend left out, and one given must agree with it (length
 #' one or `length(url)`, compared ASCII case-insensitively), or the call
 #' raises an error of class `robotstxtr_reader_conflict`; any other value
@@ -3947,8 +4178,13 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' bind it (`Claude-SearchBot`, `ClaudeBot`, `anthropic-ai`, `claude-web`,
 #' `Claude`, `Anthropic`, `Claude-` and `OAI-SearchBot`), and ChatGPT-User
 #' with no `OAI-SearchBot` group beside a group naming a token other than
-#' ChatGPT-User, GPTBot, `ChatGPT`, `OpenAI` or `OAI`. Every other row keeps
-#' its pair's tier.
+#' ChatGPT-User, GPTBot, `ChatGPT`, `OpenAI` or `OAI`. Under `"gemini"` a
+#' GoogleAgent-URLContext row is `inferred` (note N9) where a
+#' `Google-Extended` group decides beside a `*` group, where `*` decides
+#' beside a group naming any token, or where no group applies beside a
+#' group naming a token other than `GoogleAgent-URLContext`,
+#' `Google-Agent`, `Google`, `OAI-SearchBot` and `Claude-User`. Every other
+#' row keeps its pair's tier.
 #' This `inferred` is not the `inferred` `evidence_tier` of the `behaviors`
 #' table: that one labels a behavior deduced from verdicts, this one a row
 #' whose deciding case no probe covered.
@@ -4058,6 +4294,35 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' bytes, before this decoding. Every other reader, and a call without one,
 #' still reads the bytes as Google's C++ does.
 #'
+#' Since schema revision `2026-12-07.1` (ROBO-vawdllds), `"gemini"` is
+#' Gemini's user fetcher, GoogleAgent-URLContext, behind the Gemini API
+#' `url_context` tool. Only its group binding was measured (agent-view's
+#' probes of 2026-12-08 and 2026-12-09 on the Gemini app,
+#' `gemini.google.com` and the API, and `news-ai-access`'s own-site test of
+#' 2026-11-20 on the API): it obeys a `Google-Extended` group, else `*`,
+#' and not a group naming only other vendors' agents (OAI-SearchBot and
+#' Claude-User). On the API only, the `Google-Extended` token matched whole
+#' and ASCII case-insensitively, and a lone group naming itself,
+#' `Google-Agent` or `Google` did not bind it; the app and the web were not
+#' asked those cells. So a
+#' GoogleAgent-URLContext row selects with `Google-Extended`
+#' (`group_token` `"Google-Extended"` where that group decided),
+#' `"exact_else_wildcard"`, `observed`, source
+#' `"agent-view-research:rendering/google.md"`; the rule itself is inferred
+#' from those cases (`readers$behaviors`, `group_binding`). Nothing else was
+#' measured: it has no URL steps, so the URL is read as given, and
+#' `url_preprocessing_note` also names a lower-case `%HH` escape, a trailing
+#' `/` on a path other than `/` and a `/` in the query
+#' (`left as given, unmeasured for gemini: ...`); its row is not compared
+#' for disagreement (`not compared under the gemini reader`); it reads
+#' Google's 512,000-byte window, labeled as Google's, and only the google
+#' 2xx status cells. Another token under it is read with its own group,
+#' else `*` (`application_choice`), with no note: N5 would say the URL
+#' steps and cells were measured on GoogleAgent-URLContext, and they were
+#' not. The fetcher requests the page before refusing it, and its verdict
+#' comes from a stored copy or a later check (inferred: no robots.txt read
+#' came near the asks); neither is modeled.
+#'
 #' What a robots.txt over the limit does, per reader, with its evidence
 #' (`design/engine-profiles.md` section 7): Google ignores content after
 #' 500 KiB and parses the first part (documented); robotstxtr matches the
@@ -4082,7 +4347,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' same way; such a row's `rfc9309_basis` is `"choice"` with `parse_limit`
 #' among its points (`design/rfc9309-matcher.md` section 4.3). ChatGPT-User:
 #' unmeasured, so `"chatgpt"` applies Google's window, labeled as
-#' Google's (a probe is tracked in agent-view as `AGEN-rwvxvydy`).
+#' Google's (a probe is tracked in agent-view as `AGEN-rwvxvydy`); so does
+#' `"gemini"`, the cap of GoogleAgent-URLContext being unmeasured too.
 #' Claude-User: the whole host is refused over 500,000 bytes (observed for
 #' 500,001 to 600,051 bytes of plain text, inferred beyond; untested
 #' through a cross-host redirect), as above. The agents' cached copies (ChatGPT
@@ -4124,7 +4390,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'   other token by the cores' generic token mode, labeled
 #'   `project_behavior`; [robots_resolve_matcher_profile_v1()] says which
 #'   up front. Under
-#'   `reader = "chatgpt"` or `"claude"` it may be left out.
+#'   `reader = "chatgpt"`, `"claude"` or `"gemini"` it may be left out.
 #' @param robots_policy_ruleset An explicit ruleset, length one or
 #'   `length(url)`: `"google"`, `"yandex"`, `"rfc9309"`, `"bing"`, or
 #'   `"assumed_rfc9309"`. Under a `reader` it may be left out.
@@ -4139,12 +4405,14 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'   reads it as the WHATWG URL Standard serializes it, so `%2e` segments
 #'   are removed and the encoding may change; `"none"` hands the URL to the
 #'   matcher as given. See Details. Leave it out under
-#'   `reader = "chatgpt"` or `"claude"`, and when `url_steps` is given.
+#'   `reader = "chatgpt"`, `"claude"` or `"gemini"`, and when `url_steps` is
+#'   given.
 #' @param reader `NULL` (the default) for none, or one reader, a parser with
 #'   its policy cells: `"google"`, `"bing"`, `"yandex"` or `"rfc9309"` (that
 #'   engine's ruleset and backend), or `"chatgpt"` (ChatGPT-User, OpenAI
-#'   Responses API `web_search`) or `"claude"` (Claude-User, Claude API
-#'   `web_fetch`), which also fix the URL steps and the status and size
+#'   Responses API `web_search`), `"claude"` (Claude-User, Claude API
+#'   `web_fetch`) or `"gemini"` (GoogleAgent-URLContext, Gemini API
+#'   `url_context`), which also fix the URL steps and the status and size
 #'   cells. It replaces the unreleased `preset`. See Details.
 #' @param url_steps Experimental. `NULL` (the default) for the reader's own
 #'   URL steps, or a character vector of step names from
@@ -4182,10 +4450,11 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'
 #' Without `url_steps`, or with the reader's own list (`remove_dot_segments`
 #' for the call without a reader and the engine readers, the reader's
-#' `url_steps` entry for `"chatgpt"` and `"claude"`), nothing changes. Any
+#' `url_steps` entry for `"chatgpt"`, `"claude"` and `"gemini"`, whose list
+#' is empty), nothing changes. Any
 #' other list adds, after each non-empty row's `url_preprocessing_note`, the
 #' notice `custom url_steps recipe, not a measured reader surface: ` and the
-#' steps (or `none, the URL as given`); under `"chatgpt"` and `"claude"` it
+#' steps (or `none, the URL as given`); under an agent reader it
 #' replaces the note on unmeasured inputs, which describes their own list.
 #' The note names each byte step that changed the URL after the note of a
 #' reading step. `preprocessing_disagreement` is computed as under
@@ -4347,13 +4616,14 @@ robots_evaluate_text_v1 <- function(robots_txt, url, robots_product_token,
 #' fetches with `fetch_user_agent`, never as the agent. How the agents read
 #' a 206 or any other response that is not a 2xx, a redirect past the
 #' budget or a transport failure was not measured, so under
-#' `reader = "chatgpt"` or `"claude"` those rows are
+#' `reader = "chatgpt"`, `"claude"` or `"gemini"` those rows are
 #' `policy_status = "documentation_gap"` (`policy_action` `NA`,
 #' `policy_reason = "policy_documentation_gap"`, `policy_provenance =
 #' "documentation_gap"`), not Google's cells; a 200 or another 2xx body
 #' other than 206 is read with the rules. The live agents do not read the
 #' file this call fetches: ChatGPT-User follows `OAI-SearchBot`'s stored
-#' copy, and the Claude API reuses a recent read of its own.
+#' copy, the Claude API reuses a recent read of its own, and Gemini's
+#' verdict comes from a stored copy or a later check.
 #'
 #' Under `reader = "claude"`, a 200 or another 2xx other than 206 that stored
 #' more than 500,000 bytes is the whole-host refusal of

@@ -280,7 +280,7 @@ one crawler token for a rule to apply."
 | Google Favicon (retired) | `Googlebot-Image`, `Googlebot` | `[documented]` (historical) | special-case crawlers |
 | AdsBot-Google-Mobile-Apps (retired) | `AdsBot-Google-Mobile-Apps`; "obeyed AdsBot-Google robots rules, but ignored the global user agent (`*`)" | `[documented]` (historical) | special-case crawlers |
 | AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google, APIs-Google | own token; "The global user agent (`*`) is ignored." | `[documented]` | special-case crawlers |
-| user-triggered fetchers | no robots token; they "generally ignore robots.txt rules" | `[documented]` | user-triggered fetchers |
+| user-triggered fetchers | no robots token; they "generally ignore robots.txt rules". One that the page does not list, Gemini's `GoogleAgent-URLContext`, obeys a `Google-Extended` group, else `*`, and not a group naming itself (§5j) | `[documented]`; Gemini's binding `[inferred]`, from its cases `[observed]` 2026-11-20, 2026-12-08 and 2026-12-09 | user-triggered fetchers; agent-view-research rendering/google.md |
 
 So current guidance means a `Googlebot` group applies to Googlebot Image, Video and News,
 Google-InspectionTool and Google-CloudVertexBot, and a `GoogleOther` group to GoogleOther-Image and
@@ -665,10 +665,48 @@ which its own crawl left Google's parser (rl51, rl53, rl59; AGEN-sutozgdb).
 | Body size | unmeasured (no record; probe tracked as AGEN-rwvxvydy); Google's 512,000-byte window applies, labeled as Google's | whole host refused over 500,000 bytes, an allow-all file too, API and claude.ai (observed for 500,001 to 600,051 bytes of plain text, inferred beyond, 2026-11-12, AGEN-yrhoneml; untested through a cross-host redirect); modeled since schema `2026-11-28.2`: `disallow_all` / `claude_file_over_500000_bytes` `[application_choice]`, with `policy_note` and a warning (§7) |
 | Non-2xx, 206, redirect, transport | unmeasured: `documentation_gap` | unmeasured: `documentation_gap` |
 | Which copy is read | `OAI-SearchBot`'s stored copy; nothing checked before its first read (observed, 2026-11-15 to 16, not modeled) | one read reused for a few minutes, a refusal cached 8 to 65 minutes (observed, 2026-11-12, not modeled); shared between the API and claude.ai (inferred) |
+| HTML-served robots.txt | its rule lines bind: rl115 (`text/html`, PHP warnings above a block in `<p>`) refused `/d/` 2 of 2 and fetched `/ok/` 2 of 2 (observed, 2026-11-29, one Responses API session, AGEN-ubefccfc; not run on chatgpt.com); modeled (`html_body`): the rule lines are read as Google's parser reads them, and the `html` content flag decides nothing | the same on rl115 (observed, 2026-11-29, API, 2 of 2 each, AGEN-ubefccfc; access-and-blocklists/claude-blocklist.md); the reader reads the rule lines as Google's parser does (no `claude` row in `readers$behaviors` yet) |
+| Cross-host robots.txt 301 | followed, and the rules come from the body it lands on (observed, 2026-11-29, API, 2 of 2 per cell, AGEN-ubefccfc; chatgpt.com the same, n=1 per cell, 2026-12-06, AGEN-jnntsdaw); OAI-SearchBot made the hops; same site only, a cross-site redirect is untested; modeled (`cross_host_redirect`), followed within the 5-hop budget (§3) | the same (observed, 2026-11-29, API, 2 of 2 per cell, AGEN-ubefccfc; claude.ai n=1 per cell, 2026-12-06, AGEN-jnntsdaw; access-and-blocklists/claude-blocklist.md); Claude-User made its own hops; same site only; followed within the 5-hop budget (no `claude` row in `readers$behaviors` yet) |
+| When a change takes effect | after OAI-SearchBot's first read of a new host the refusal starts at a delay that differs by host (six API hosts still fetched 5 to 240 s after it, one never refused; 2026-12-07, AGEN-hnmjzaco; inconclusive on the strict reading); on a known host a changed file takes effect within about 2 minutes of the next read, with old and new copies both in use for a few minutes (inferred; 2026-12-09, AGEN-pyrcvxmv); observed, not modeled (`refusal_onset`) | a stale copy held until its expiry, then robots.txt was re-read in the same call (observed, 2026-10-31, converters/claude-server.md; a one-hour TTL inferred); not modeled |
 
 An unmeasured cell is never guessed: either reader reads that input as given, or leaves the status
 cell a `documentation_gap`, and the result says so. The lineage counts are Google-compatible behavior,
 not proof of the implementation.
+
+<a id="gemini-reader"></a>
+
+### 5j. Gemini's user fetcher (ROBO-vawdllds; probes of 2026-11-20, 2026-12-08 and 2026-12-09)
+
+The v1 facades' `reader = "gemini"` reads a file as Gemini's user fetcher did in agent-view's live
+probes (AGEN-hbazqviz, AGEN-aukjnski) and news-ai-access's own-site test (NEWS-gdvcehug), recorded in
+agent-view-research `rendering/google.md`, "Which robots.txt group binds Gemini's fetcher", with the
+cells by surface in `access-and-blocklists/robots-bindings/bindings.tsv`. Its request user agent is the
+bare string `GoogleAgent-URLContext`, which Google's list of user-triggered fetchers does not name (§5a).
+Only its group binding was measured; the reader's surface is the Gemini API `url_context` tool, where
+every group cell was asked, and the Gemini app and gemini.google.com agree on the `Google-Extended`,
+`*` and other-vendor cells only. As in §5i, each behavior is published with its tier, record and dates
+in `robots_engine_contract_v1()$readers$behaviors`, and a status cell the reader leaves unmeasured, or
+the group selection of a token other than `GoogleAgent-URLContext`, names §5i (`agent-presets`) as its
+source. Another token under it takes Google's window and the URL as given, with no N5 note: nothing
+but the group binding was measured on `GoogleAgent-URLContext` to carry over.
+
+| Behavior | GoogleAgent-URLContext |
+| --- | --- |
+| Group | a `Google-Extended` group, else `*` (the rule inferred from its cases): a `Google-Extended` group (rl266) and `*` in a file naming no other crawler (rl124) bind it on the app, the web and the API (observed, 2026-12-08 and 2026-12-09; the API's asks 2026-12-09); groups naming only OAI-SearchBot and Claude-User (rl96) do not, on all three (observed); on the API only, a lone `GoogleAgent-URLContext`, `Google-Agent` or `Google` group does not bind it and a lower-case `google-extended` group does (observed, two rounds, 2026-12-09, rl279 to rl282), so the token matches whole and ASCII case-insensitively; a `GoogleAgent-URLContext` group beside a `Google-Extended` group does not (observed, API, 2026-11-20). The reader selects with `Google-Extended`, `exact_else_wildcard`, `observed` from S14; a row whose deciding case no probe covered (a `Google-Extended` group beside a `*` group, `*` beside a group naming any token, or no group beside a group naming a token outside that measured set) is `inferred`, with N9 |
+| Matcher | unmeasured (no record); Google's is assumed |
+| `%HH` hex case, trailing `/`, query `/` | unmeasured (no record): no URL steps, the URL is read as given, and the note names a lower-case escape, a trailing `/` on a non-root path and a `/` in the query |
+| Other URL byte classes | unmeasured (no record), as in §5i; an encoded `/` in the path is left as given, hex case included |
+| Body size | unmeasured (no record); Google's 512,000-byte window applies, labeled as Google's |
+| Non-2xx, 206, redirect, transport | unmeasured: `documentation_gap` |
+| Fetch before refusal | every refused page was requested and served 200 first (observed, 2026-11-20 on the API, 2026-12-08 and 2026-12-09 on all three surfaces), so a disallow still lets the page request reach the site; not modeled |
+| Which copy is read | no robots.txt read came near the API and web asks on rl124 and rl266, so the verdict comes from a stored copy or a later check (inferred, 2026-12-09); Googlebot did read robots.txt about 1 s after a page request in the app and at the API's first contact with rl280 and rl282; not modeled |
+| When a change takes effect | a new `Google-Extended` Disallow took effect between about 2 minutes and 41 hours after the change (observed, API, 2026-11-20, one change on one site); the app and the web are unmeasured; not modeled (`refusal_onset`) |
+
+On 2026-11-16 the Gemini app fetched as `Google`, and neither a `Google-Extended` nor a `*` Disallow
+stopped it; that had changed by 2026-12-08, at a date unknown (`other_access_paths`). Stopping
+Gemini's user fetches through `Google-Extended` also opts a site out of what Google says that token
+governs, training and grounding outside Search (inferred, rendering/google.md). An unmeasured cell is
+never guessed, as in §5i.
 
 ## 6. Matcher capability availability
 

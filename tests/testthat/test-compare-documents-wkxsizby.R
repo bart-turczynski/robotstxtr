@@ -571,14 +571,15 @@ test_that("the readers table has every capability column per reader", {
   ))
   contract <- robots_engine_contract_v1()
   expect_identical(r$backend,
-                   c("google", "bing", "yandex", "rfc9309", "google", "google"))
+                   c("google", "bing", "yandex", "rfc9309", "google", "google",
+                     "google"))
   expect_identical(r$revision, unname(contract$matcher_revisions[r$backend]))
   row <- function(id) r[r$reader == id, , drop = FALSE]
   # google, bing and yandex alike: each cell is the reader's own.
   expect_identical(row("google")$decisions, "available")
   # The parse inventory serves the google readers (ROBO-itlyjgav landed)
   # and bing, from its own core (ROBO-clmquwuo landed).
-  for (id in c("google", "chatgpt", "claude", "bing")) {
+  for (id in c("google", "chatgpt", "claude", "gemini", "bing")) {
     for (cap in c("selected_group", "rules", "groups", "other_lines")) {
       expect_identical(row(id)[[cap]], "available", info = paste(id, cap))
     }
@@ -635,7 +636,7 @@ test_that("the readers table has every capability column per reader", {
       body, "http://e.com/x", "Yandex", "yandex", "yandex"
     )$results$url_decision, "allow")
   }
-  expect_identical(r$diagnostics, rep("not_available: reserved", 6L))
+  expect_identical(r$diagnostics, rep("not_available: reserved", 7L))
   rfc_expected <- if (contract$matcher_availability[["rfc9309"]] ==
                         "available") {
     "available"

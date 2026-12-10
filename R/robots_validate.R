@@ -561,7 +561,8 @@ validation_unsupported <- c(
 #'     others: Anthropic's \code{ClaudeBot}, \code{Claude-SearchBot} and
 #'     \code{Claude-User}, OpenAI's \code{GPTBot}, \code{OAI-SearchBot} and
 #'     \code{ChatGPT-User}, or Google's \code{Googlebot} and its control
-#'     token \code{Google-Extended}. The message lists each token left out,
+#'     token \code{Google-Extended}, whose group also binds Gemini's user
+#'     fetcher. The message lists each token left out,
 #'     its role (training, search, user-triggered or control) and what the
 #'     evidence records it doing with groups, or "untested". A User-agent
 #'     line that ends past Google's 512,000 bytes is not counted. One per
@@ -4815,19 +4816,23 @@ ai_reader_tokens <- function() {
       paste0("obeys only a group naming `OAI-SearchBot`, never its own or ",
              "`*` (observed)"),
       "obeys its own group, else `*` (documented by Google)",
+      # Gemini's user fetcher is not a row of its own: a group naming it
+      # was measured not to bind it (ROBO-vawdllds, rendering/google.md).
       paste0("is a control token with no crawler of its own (documented by ",
-             "Google)")
+             "Google); Gemini's user fetcher, GoogleAgent-URLContext, obeys ",
+             "a `Google-Extended` group, else `*` (inferred from cases ",
+             "observed 2026-11-20, 2026-12-08 and 2026-12-09)")
     ),
     stringsAsFactors = FALSE
   )
 }
 
 # The AI-reader group rows (ROBO-frmysrfv), read on Google's reading of the
-# User-agent lines, the one the package's `chatgpt` and `claude` readers
-# use: a line names a token when Google's matcher reads that token from the
-# value (`agents$key`, ASCII case-insensitive, RFC 9309 section 2.2.1), so
-# `chatgpt-user` and `ChatGPT-User/1.0` name ChatGPT-User. A line whose token
-# runs on into a glued directive key (`misnamed`) names no crawler.
+# User-agent lines, the one the package's `chatgpt`, `claude` and `gemini`
+# readers use: a line names a token when Google's matcher reads that token
+# from the value (`agents$key`, ASCII case-insensitive, RFC 9309 section
+# 2.2.1), so `chatgpt-user` and `ChatGPT-User/1.0` name ChatGPT-User. A line
+# whose token runs on into a glued directive key (`misnamed`) names no crawler.
 # `read` (one per User-agent line, TRUE where the line ends inside Google's
 # 512,000 bytes) keeps a line past them out of all three checks: Google does
 # not read it.

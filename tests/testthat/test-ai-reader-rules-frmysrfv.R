@@ -498,7 +498,9 @@ test_that("R6: a vendor's tokens named in part", {
     "This file names `Googlebot` and not `Google-Extended`, the other ",
     "robots.txt token of Google. What the evidence records for each one ",
     "left out: `Google-Extended` (control): is a control token with no ",
-    "crawler of its own (documented by Google)."
+    "crawler of its own (documented by Google); Gemini's user fetcher, ",
+    "GoogleAgent-URLContext, obeys a `Google-Extended` group, else `*` ",
+    "(inferred from cases observed 2026-11-20, 2026-12-08 and 2026-12-09)."
   ))
   expect_false("agent_family_partial" %in% ar_diag(paste0(
     "User-agent: Googlebot\nDisallow: /x\n\n",

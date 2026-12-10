@@ -49,7 +49,7 @@ published on the engine contract as
 other token by the cores' generic token mode, labeled
 \code{project_behavior}; \code{\link[=robots_resolve_matcher_profile_v1]{robots_resolve_matcher_profile_v1()}} says which
 up front. Under
-\code{reader = "chatgpt"} or \code{"claude"} it may be left out.}
+\code{reader = "chatgpt"}, \code{"claude"} or \code{"gemini"} it may be left out.}
 
 \item{robots_policy_ruleset}{An explicit ruleset, length one or
 \code{length(url)}: \code{"google"}, \code{"yandex"}, \code{"rfc9309"}, \code{"bing"}, or
@@ -68,13 +68,15 @@ encodes, decodes or case-folds a byte, so \verb{\%2e} is kept; \code{"whatwg"}
 reads it as the WHATWG URL Standard serializes it, so \verb{\%2e} segments
 are removed and the encoding may change; \code{"none"} hands the URL to the
 matcher as given. See Details. Leave it out under
-\code{reader = "chatgpt"} or \code{"claude"}, and when \code{url_steps} is given.}
+\code{reader = "chatgpt"}, \code{"claude"} or \code{"gemini"}, and when \code{url_steps} is
+given.}
 
 \item{reader}{\code{NULL} (the default) for none, or one reader, a parser with
 its policy cells: \code{"google"}, \code{"bing"}, \code{"yandex"} or \code{"rfc9309"} (that
 engine's ruleset and backend), or \code{"chatgpt"} (ChatGPT-User, OpenAI
-Responses API \code{web_search}) or \code{"claude"} (Claude-User, Claude API
-\code{web_fetch}), which also fix the URL steps and the status and size
+Responses API \code{web_search}), \code{"claude"} (Claude-User, Claude API
+\code{web_fetch}) or \code{"gemini"} (GoogleAgent-URLContext, Gemini API
+\code{url_context}), which also fix the URL steps and the status and size
 cells. It replaces the unreleased \code{preset}. See Details.}
 
 \item{url_steps}{Experimental. \code{NULL} (the default) for the reader's own
@@ -185,9 +187,10 @@ crawler the token names. The \code{group_token} column says whose group
 decided a Google row: the token as given, its parent token, \code{"*"} when no
 group names it (the \code{*} rules, if any), or \code{NA} for a \code{*}-ignoring
 crawler with no group of its own, a row of another backend, or a row no
-matcher decided. Under \code{reader = "chatgpt"} or \code{"claude"} a recorded
-token's group is named as the contract spells its matcher token
-(\code{"OAI-SearchBot"} for ChatGPT-User, \code{"Claude-User"} for a caller's
+matcher decided. Under an agent reader (\code{"chatgpt"}, \code{"claude"} or
+\code{"gemini"}) a recorded token's group is named as the contract spells its
+matcher token (\code{"OAI-SearchBot"} for ChatGPT-User, \code{"Google-Extended"}
+for GoogleAgent-URLContext, \code{"Claude-User"} for a caller's
 \code{"claude-user"}), any other token's as given; see below.
 \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}} and \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} apply none of
 this layer.
@@ -329,8 +332,9 @@ is compared.
 Since schema revision \code{2026-11-28.3}, \code{reader} names a parser together
 with its policy cells (\code{design/reader-token-model.md}): \code{"google"},
 \code{"bing"}, \code{"yandex"} and \code{"rfc9309"} are those engines' own ruleset and
-backend, reading \code{url_normalization} as given, and \code{"chatgpt"} and
-\code{"claude"} are two measured AI user agents (below). A reader fills the
+backend, reading \code{url_normalization} as given, and \code{"chatgpt"},
+\code{"claude"} and \code{"gemini"} are three measured AI user agents (below). A
+reader fills the
 ruleset and backend left out, and one given must agree with it (length
 one or \code{length(url)}, compared ASCII case-insensitively), or the call
 raises an error of class \code{robotstxtr_reader_conflict}; any other value
@@ -377,8 +381,13 @@ has no \code{*} group and names only tokens whose groups were measured not to
 bind it (\code{Claude-SearchBot}, \code{ClaudeBot}, \code{anthropic-ai}, \code{claude-web},
 \code{Claude}, \code{Anthropic}, \verb{Claude-} and \code{OAI-SearchBot}), and ChatGPT-User
 with no \code{OAI-SearchBot} group beside a group naming a token other than
-ChatGPT-User, GPTBot, \code{ChatGPT}, \code{OpenAI} or \code{OAI}. Every other row keeps
-its pair's tier.
+ChatGPT-User, GPTBot, \code{ChatGPT}, \code{OpenAI} or \code{OAI}. Under \code{"gemini"} a
+GoogleAgent-URLContext row is \code{inferred} (note N9) where a
+\code{Google-Extended} group decides beside a \code{*} group, where \code{*} decides
+beside a group naming any token, or where no group applies beside a
+group naming a token other than \code{GoogleAgent-URLContext},
+\code{Google-Agent}, \code{Google}, \code{OAI-SearchBot} and \code{Claude-User}. Every other
+row keeps its pair's tier.
 This \code{inferred} is not the \code{inferred} \code{evidence_tier} of the \code{behaviors}
 table: that one labels a behavior deduced from verdicts, this one a row
 whose deciding case no probe covered.
@@ -481,6 +490,35 @@ read the decoded body; the 500,000-byte refusal counts the served
 bytes, before this decoding. Every other reader, and a call without one,
 still reads the bytes as Google's C++ does.
 
+Since schema revision \code{2026-12-07.1} (ROBO-vawdllds), \code{"gemini"} is
+Gemini's user fetcher, GoogleAgent-URLContext, behind the Gemini API
+\code{url_context} tool. Only its group binding was measured (agent-view's
+probes of 2026-12-08 and 2026-12-09 on the Gemini app,
+\code{gemini.google.com} and the API, and \code{news-ai-access}'s own-site test of
+2026-11-20 on the API): it obeys a \code{Google-Extended} group, else \code{*},
+and not a group naming only other vendors' agents (OAI-SearchBot and
+Claude-User). On the API only, the \code{Google-Extended} token matched whole
+and ASCII case-insensitively, and a lone group naming itself,
+\code{Google-Agent} or \code{Google} did not bind it; the app and the web were not
+asked those cells. So a
+GoogleAgent-URLContext row selects with \code{Google-Extended}
+(\code{group_token} \code{"Google-Extended"} where that group decided),
+\code{"exact_else_wildcard"}, \code{observed}, source
+\code{"agent-view-research:rendering/google.md"}; the rule itself is inferred
+from those cases (\code{readers$behaviors}, \code{group_binding}). Nothing else was
+measured: it has no URL steps, so the URL is read as given, and
+\code{url_preprocessing_note} also names a lower-case \verb{\%HH} escape, a trailing
+\code{/} on a path other than \code{/} and a \code{/} in the query
+(\verb{left as given, unmeasured for gemini: ...}); its row is not compared
+for disagreement (\verb{not compared under the gemini reader}); it reads
+Google's 512,000-byte window, labeled as Google's, and only the google
+2xx status cells. Another token under it is read with its own group,
+else \code{*} (\code{application_choice}), with no note: N5 would say the URL
+steps and cells were measured on GoogleAgent-URLContext, and they were
+not. The fetcher requests the page before refusing it, and its verdict
+comes from a stored copy or a later check (inferred: no robots.txt read
+came near the asks); neither is modeled.
+
 What a robots.txt over the limit does, per reader, with its evidence
 (\code{design/engine-profiles.md} section 7): Google ignores content after
 500 KiB and parses the first part (documented); robotstxtr matches the
@@ -505,7 +543,8 @@ look past them, and reads a cut that stored at least 512,000 bytes the
 same way; such a row's \code{rfc9309_basis} is \code{"choice"} with \code{parse_limit}
 among its points (\code{design/rfc9309-matcher.md} section 4.3). ChatGPT-User:
 unmeasured, so \code{"chatgpt"} applies Google's window, labeled as
-Google's (a probe is tracked in agent-view as \code{AGEN-rwvxvydy}).
+Google's (a probe is tracked in agent-view as \code{AGEN-rwvxvydy}); so does
+\code{"gemini"}, the cap of GoogleAgent-URLContext being unmeasured too.
 Claude-User: the whole host is refused over 500,000 bytes (observed for
 500,001 to 600,051 bytes of plain text, inferred beyond; untested
 through a cross-host redirect), as above. The agents' cached copies (ChatGPT
@@ -547,10 +586,11 @@ Google's default: no Google crawler has been observed on a URL form.
 
 Without \code{url_steps}, or with the reader's own list (\code{remove_dot_segments}
 for the call without a reader and the engine readers, the reader's
-\code{url_steps} entry for \code{"chatgpt"} and \code{"claude"}), nothing changes. Any
+\code{url_steps} entry for \code{"chatgpt"}, \code{"claude"} and \code{"gemini"}, whose list
+is empty), nothing changes. Any
 other list adds, after each non-empty row's \code{url_preprocessing_note}, the
 notice \verb{custom url_steps recipe, not a measured reader surface: } and the
-steps (or \verb{none, the URL as given}); under \code{"chatgpt"} and \code{"claude"} it
+steps (or \verb{none, the URL as given}); under an agent reader it
 replaces the note on unmeasured inputs, which describes their own list.
 The note names each byte step that changed the URL after the note of a
 reading step. \code{preprocessing_disagreement} is computed as under

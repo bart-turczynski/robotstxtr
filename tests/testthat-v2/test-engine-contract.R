@@ -339,9 +339,10 @@ test_that("only Google rows convert; other rows are refused whole", {
 
 test_that("agent and google reader rows convert; other readers' don't", {
   # ChatGPT-User obeys only an OAI-SearchBot group, never `*`; Claude-User
-  # reads `*` here (catalog family 14; group notes N1 and N7).
+  # reads `*` here (catalog family 14; group notes N1 and N7), and so does
+  # GoogleAgent-URLContext with no `Google-Extended` group.
   expected <- c(chatgpt = "default_allow", claude = "rule_disallow",
-                google = "rule_disallow")
+                gemini = "rule_disallow", google = "rule_disallow")
   for (reader in names(expected)) {
     v1 <- if (reader == "google") {
       robots_evaluate_text_v1(ec_body, "https://example.com/p/x", "bot",

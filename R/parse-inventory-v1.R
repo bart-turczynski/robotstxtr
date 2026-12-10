@@ -98,7 +98,8 @@ parse_inventory_waiting_v1 <- function() {
 #   `accepted_typo`, `no_directive`, and `rule_outside_group` for a dropped
 #   rule; Bing's the core's DiagnosticCode names verbatim.
 # Readers whose views are byte-for-byte the same on the body share a
-# `reader_view`: google and chatgpt always read Google's 512,000-byte window
+# `reader_view`: google, chatgpt and gemini always read Google's 512,000-byte
+# window
 # (`google`); claude reads it too, unless the body is over its refusal limit
 # (claude_refusal_limit_v1()), where its view is `claude` and empty, or is
 # not valid UTF-8, where its view is `claude` and parses the body after its
@@ -138,7 +139,7 @@ parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
   }
 
   view <- readers
-  view[readers %in% c("google", "chatgpt")] <- "google"
+  view[readers %in% c("google", "chatgpt", "gemini")] <- "google"
   view[readers == "claude"] <- if (refused || !is.null(decoded)) {
     "claude"
   } else {

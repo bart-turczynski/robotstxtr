@@ -30,6 +30,9 @@
 #              `/` in the query as `%2F`, and strip one trailing `/` from a
 #              non-root path with no query or fragment.
 #   "chatgpt"  uppercase the hex digits of every valid `%HH`.
+#   "gemini"   nothing: no step was measured (ROBO-vawdllds), so the URL is
+#              read as given, and the note also names a lower-case escape,
+#              a trailing `/` on a non-root path and a `/` in the query.
 #
 # Unlike "rfc3986", these encode and case-fold bytes; unlike "whatwg", they
 # never go through rurl, whose normalized form also decodes `%2E` (ADR 0002).
@@ -97,10 +100,14 @@ url_disagreement_not_compared_none_v1 <- function() {
   "not compared under url_normalization = \"none\""
 }
 
-# The clients note of a decided row under the chatgpt or claude reader,
-# where the flag is never computed either: such a reader reads the URL as
-# its surface was measured to, not as an rfc3986 or whatwg client would.
-url_disagreement_not_compared_preset_v1 <- function() {
+# The clients note of a decided row under an agent reader, where the flag
+# is never computed either: such a reader reads the URL as its surface was
+# measured to (gemini: as given), not as an rfc3986 or whatwg client would.
+# The chatgpt and claude rows keep the text they had before gemini joined.
+url_disagreement_not_compared_preset_v1 <- function(reader = "chatgpt") {
+  if (identical(reader, "gemini")) {
+    return("not compared under the gemini reader")
+  }
   "not compared under the chatgpt or claude reader"
 }
 
@@ -672,7 +679,9 @@ url_disagreement_v1 <- function(preprocessed, matcher_rows, url_decision,
   }
   if (preprocessed$url_normalization %in% agent_preset_ids_v1()) {
     flag[rows] <- NA
-    clients[rows] <- url_disagreement_not_compared_preset_v1()
+    clients[rows] <- url_disagreement_not_compared_preset_v1(
+      preprocessed$url_normalization
+    )
     return(list(flag = flag, clients = clients))
   }
   if (identical(preprocessed$url_normalization, "custom")) {
@@ -1131,6 +1140,15 @@ agent_unmeasured_v1 <- function(bytes, preset) {
   if (identical(preset, "claude")) {
     found[["trailing / before a query or fragment"]] <- trailing &&
       (length(target$query) > 0L || target$fragment)
+  } else if (identical(preset, "gemini")) {
+    # Gemini has no URL steps: no probe measured its escape case, trailing
+    # `/` or query `/` (rendering/google.md measures group binding only).
+    found[["lower-case hex in a %HH escape"]] <- grepl(
+      "%([a-f][0-9A-Fa-f]|[0-9A-F][a-f])", rawToChar(bytes), perl = TRUE,
+      useBytes = TRUE
+    )
+    found[["trailing / on a non-root path"]] <- trailing
+    found[["/ in the query"]] <- any(target$query == as.raw(0x2f))
   } else {
     # ChatGPT-User's query `/` is observed kept (converters/openai.md,
     # AGEN-nweunrii), so it is not named here.
