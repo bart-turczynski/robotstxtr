@@ -87,28 +87,26 @@ test_that("Content-Encoding is recorded on fetches and loopback gzip is decoded"
 })
 
 test_that("loopback gzip with Content-Encoding is decoded; raw gzip bytes are flagged", {
-  skip_if_not_installed("webfakes")
   gz_bytes <- bs_gzip_body()
-  app <- webfakes::new_app()
-  app$locals$body <- gz_bytes
-  app$get("/robots.txt", function(req, res) {
-    res$set_type("text/plain")
-    res$set_header("Content-Encoding", "gzip")
-    res$send(req$app$locals$body)
-  })
-  app_raw <- webfakes::new_app()
-  app_raw$locals$body <- gz_bytes
-  app_raw$get("/robots.txt", function(req, res) {
-    res$set_type("text/plain")
-    res$send(req$app$locals$body)
-  })
-  p1 <- webfakes::local_app_process(app)
-  p2 <- webfakes::local_app_process(app_raw)
+  srv_dec <- local_wire_server(list(
+    "/robots.txt" = list(
+      status = 200L,
+      headers = list("Content-Type" = "text/plain", "Content-Encoding" = "gzip"),
+      body = gz_bytes
+    )
+  ))
+  srv_raw <- local_wire_server(list(
+    "/robots.txt" = list(
+      status = 200L,
+      headers = list("Content-Type" = "text/plain"),
+      body = gz_bytes
+    )
+  ))
 
-  v_dec <- robots_validate_url(p1$url("/x"), fetch_allow_ranges = "127.0.0.0/8")
+  v_dec <- robots_validate_url(srv_dec$url("/x"), fetch_allow_ranges = wire_ranges)
   expect_false("compressed_body" %in% v_dec$diagnostics$code)
   expect_identical(v_dec$documents$disallow_directives, 1L)
-  v_raw <- robots_validate_url(p2$url("/x"), fetch_allow_ranges = "127.0.0.0/8")
+  v_raw <- robots_validate_url(srv_raw$url("/x"), fetch_allow_ranges = wire_ranges)
   expect_identical(v_raw$diagnostics$code, "compressed_body")
 })
 

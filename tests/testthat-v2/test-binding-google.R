@@ -156,6 +156,9 @@ test_that("Google parse inventory keeps raw value bytes beside canonical form", 
   expect_identical(rules$value_raw[[2L]], c(charToRaw("/caf"), as.raw(c(0xc3, 0xa9))))
   expect_identical(rules$value_matched[[2L]], "/caf%C3%A9")
   expect_identical(rules$value_raw[[3L]], c(charToRaw("/bad"), as.raw(0xff)))
+  expect_identical(rules$value_matched[[3L]], "/bad%FF")
+  expect_identical(rules$value_raw[[4L]], charToRaw("/n"))
+  expect_identical(rules$value_matched[[4L]], "/n")
 
   other <- inv$other_lines[inv$other_lines$reader_view == "google", ]
   expect_identical(nrow(other), 1L)
@@ -165,11 +168,12 @@ test_that("Google parse inventory keeps raw value bytes beside canonical form", 
 
 test_that("Google and Claude parse inventories enforce their byte ceilings", {
   over_claude <- bg_filled(
-    "User-agent: *\nDisallow: /a\n", 500001L - 12L, "Disallow: /b\n"
+    "User-agent: *\nDisallow: /a\n", 500001L - nchar("Disallow: /b\n"), "Disallow: /b\n"
   )
+  expect_identical(length(over_claude), 500001L)
   inv <- parse_inventory_v1(over_claude, readers = c("google", "claude"))
   expect_identical(inv$readers$view_status[inv$readers$reader == "google"], "complete")
-  expect_false(identical(inv$readers$view_status[inv$readers$reader == "claude"], "complete"))
+  expect_identical(inv$readers$view_status[inv$readers$reader == "claude"], "refused")
 
   over_google <- bg_filled(
     "User-agent: *\nDisallow: /a\n", bg_window - 5L, "Disallow: /cut\n"

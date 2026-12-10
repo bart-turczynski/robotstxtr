@@ -142,6 +142,7 @@ test_that("ascii_lower folds A-Z only and protocol tokens stay locale-invariant"
   expect_identical(ascii_lower(character()), character())
 
   answers <- function() {
+    local_no_fetch()
     v <- robots_validate_text("USER-AGENT: *\nDISALLOW: /private\nNOINDEX: /x\n")
     d <- allowed_by_robots_text(
       "USER-AGENT: BINGBOT\nDISALLOW: /PRIVATE\nUser-Agent: *\nAllow: /",
@@ -160,13 +161,15 @@ test_that("ascii_lower folds A-Z only and protocol tokens stay locale-invariant"
   base_ans <- answers()
   expect_identical(base_ans$bing, c("bingbot", "adidxbot"))
   expect_identical(base_ans$yandex, c("Yandex", "YandexAdditionalBot"))
+  expect_true("unsupported_directive" %in% base_ans$codes)
   expect_identical(base_ans$allowed, c(FALSE, TRUE))
+  expect_match(base_ans$ssrf, "cloud-metadata", fixed = TRUE)
 
+  old <- Sys.getlocale("LC_CTYPE")
+  on.exit(Sys.setlocale("LC_CTYPE", old), add = TRUE)
   for (loc in c("C", "tr_TR.UTF-8")) {
-    old <- Sys.getlocale("LC_CTYPE")
     set <- suppressWarnings(Sys.setlocale("LC_CTYPE", loc))
     if (identical(set, loc)) {
-      on.exit(Sys.setlocale("LC_CTYPE", old), add = TRUE)
       expect_identical(answers(), base_ans, info = loc)
       Sys.setlocale("LC_CTYPE", old)
     }
