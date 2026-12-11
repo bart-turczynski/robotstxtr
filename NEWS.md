@@ -1,5 +1,6 @@
 # robotstxtr (development version)
 
+* `robots_compare_documents()` fills Yandex's rules, groups, other lines and `selected_group_lines` from robotstxtyandex 0.4.0's own parse inventory (ROBO-yvcpayax).
 * AI readers model the seven HTTP failure codes observed on 2026-12-07; evidence notes distinguish measured URL and size behavior from intentional divergences (ROBO-plbstvvt).
 * Validator: `nocache` is an unsupported robots.txt directive; repeated wildcard groups explicitly exclude Claude-User on invalid UTF-8 bodies (ROBO-plbstvvt).
 

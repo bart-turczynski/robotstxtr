@@ -52,6 +52,10 @@ robotstxtr_checked_batch_ <- function(bodies, ids, agents, targets) {
   .Call(`_robotstxtr_robotstxtr_checked_batch_`, bodies, ids, agents, targets)
 }
 
+robotstxtr_checked_inventory_ <- function(bodies, tokens) {
+  .Call(`_robotstxtr_robotstxtr_checked_inventory_`, bodies, tokens)
+}
+
 robotstxtr_extract_request_target_ <- function(url) {
   .Call(`_robotstxtr_robotstxtr_extract_request_target_`, url)
 }

@@ -264,12 +264,11 @@ inventory's rule on the cell's \code{matched_line} in the reader's view, never
 every inventory group whose \code{group_key} holds the ASCII-lowercased
 \code{group_token} (own, parent or \code{*}), merged in line order, empty
 without a group (a status cell, a \code{claude} cell refused for its size);
-for \code{bing}, the lines of every group of its parse inventory that its
-core's selection used for the token (as \code{Policy::EvaluateToken} reports
-it, never re-derived from \code{group_key}), merged in line order, empty
-without a group; \code{"not_available: ROBO-yvcpayax"} for \code{yandex}, whose
-\code{group_token} says whose group decided but whose lines wait on a parse
-inventory, and \code{"not_available: reserved"} for \code{rfc9309}. A cell either
+for \code{bing} and \code{yandex}, the lines of every group of their parse
+inventories that the core's selection used for the token (as
+\code{Policy::EvaluateToken} reports it, never re-derived from \code{group_key}),
+merged in line order, empty without a group; and
+\code{"not_available: reserved"} for \code{rfc9309}. A cell either
 side cannot supply is never compared, and never filled from the other
 side.
 
@@ -295,8 +294,11 @@ rules, not Google's: a rule before the first group is listed with
 \code{group_id} and \code{group_key} \code{NA}, and \code{value_matched} is the value with
 each \verb{\%HH}'s hex digits upper-cased (\code{NA} on a rule the matcher never
 tries). It too has a view only where its cells are evaluated, so a body
-its parser refuses at a parse limit is declined. A reader with no
-inventory (\code{yandex}, \code{"not_available: ROBO-yvcpayax"}; \code{rfc9309},
+its parser refuses at a parse limit is declined. The \code{yandex} reader
+reads its core's own parse inventory (\code{reader_view} \code{"yandex"},
+\code{Policy::parsed()}), grouped by Yandex's rules, not Google's, with
+\code{value_matched} holding the exact bytes matched; it too has a view only
+where its cells are evaluated. A reader with no inventory (\code{rfc9309},
 \code{"not_available: reserved"}) gets one row
 per view in \code{rules} and \code{other_lines} whose \code{status} is that string
 and whose other columns are \code{NA}. The change tables have rows only for
@@ -308,12 +310,12 @@ within unchanged membership, is no change.
 requested level actually compared the pair. The decisions level
 compares nothing when a side's document is not \code{ok}, no probe was
 evaluated, or no cell was supplied by both sides; the rules level when
-a side has no view or a side's reader has no inventory (\code{yandex},
-\code{rfc9309} today), whose placeholder views compare nothing. A
+a side has no view or a side's reader has no inventory (\code{rfc9309}
+today), whose placeholder views compare nothing. A
 missing inventory stops only the rules level: the decisions level can
 still compare such a pair, which then reads \code{"partial"}. Else
 \code{"partial"} when a side's reader has a \code{not_available} column
-(\code{yandex}, \code{rfc9309}) or, under the decisions level alone, a compared
+(\code{rfc9309}) or, under the decisions level alone, a compared
 cell is \code{not_available}, else \code{"compared"}.
 \code{n_decision_changes} is \code{NA} where the decisions level was not
 requested or did not compare the pair, including a pair where no cell
@@ -398,9 +400,8 @@ the package sources.
 Readers are this package's backends, not the live engines: the \code{readers}
 table's \code{fidelity_note} names each one's known gaps, and a column a
 reader cannot supply reads \code{"not_available: <ticket>"}, never
-another reader's value. Today the \code{yandex} rules, groups and other lines
-read \code{"not_available: ROBO-yvcpayax"}, and every \code{rfc9309} column but its
-decisions reads \code{"not_available: reserved"}.
+another reader's value. Today every \code{rfc9309} column but its decisions
+reads \code{"not_available: reserved"}.
 
 Row faults never abort: a file that cannot be read is \code{read_error}; a
 \code{url} that does not parse, a \code{fetch_user_agent} that is not a valid HTTP

@@ -110,7 +110,7 @@ test_that("LEGAL-YANDEX MIT manifest + provenance are installed", {
   # The manifest records the MIT license and the pinned payload identity.
   expect_true(grepl("License: MIT", manifest, fixed = TRUE))
   expect_true(grepl(
-    "PayloadCommit: 3d04ea35abb88044b07ac23f72884877a715328e",
+    "PayloadCommit: 4cd80feea74c866d249a1d694e4b60b7bc9584ce",
     manifest,
     fixed = TRUE
   ))
@@ -234,6 +234,7 @@ test_that("PRIVATE-API internal / vendor / native symbols are unexported", {
   exports <- getNamespaceExports("robotstxtr")
   denylist <- c(
     "robotstxtr_checked_batch_",
+    "robotstxtr_checked_inventory_",
     "robotstxtr_extract_request_target_",
     "robotstxtr_bing_eval_batch_",
     "robotstxtr_bing_extract_request_target_",
@@ -272,6 +273,7 @@ test_that("NATIVE-SURFACE hidden Yandex routines are registered + neutral", {
 
   hidden <- c(
     "_robotstxtr_robotstxtr_checked_batch_",
+    "_robotstxtr_robotstxtr_checked_inventory_",
     "_robotstxtr_robotstxtr_extract_request_target_"
   )
   expect_true(all(hidden %in% names_registered))

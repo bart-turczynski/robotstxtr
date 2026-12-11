@@ -427,3 +427,44 @@ test_that("Claude refusal emits warning and fetched URL rows run full levels", {
   expect_identical(cmp_live$documents$http_status, c(200L, 404L))
   expect_gte(nrow(cmp_live$decision_changes), 1L)
 })
+
+test_that("Yandex parse inventory reaches full comparator parity", {
+  local_no_fetch()
+  # Comment line between two User-agent lines breaks the stack on Yandex
+  # (BotA loses /x), while Google keeps one stacked group.
+  stacked <- "User-agent: BotA\nUser-agent: BotB\nDisallow: /x\n"
+  split_ydx <- "User-agent: BotA\n# note\nUser-agent: BotB\nDisallow: /x\n"
+  docs <- data.frame(
+    document_id = c("before", "after"),
+    text = c(stacked, split_ydx),
+    order = 1:2,
+    stringsAsFactors = FALSE
+  )
+  cmp <- robots_compare_documents(
+    docs,
+    tokens = c("BotA", "BotB"),
+    readers = c("google", "yandex"),
+    urls = "https://example.com/x",
+    derive_probes = FALSE
+  )
+  y_cap <- cmp$readers[cmp$readers$reader == "yandex", ]
+  expect_identical(y_cap$decisions, "available")
+  expect_identical(y_cap$selected_group, "available")
+  expect_identical(y_cap$rules, "available")
+  expect_identical(y_cap$groups, "available")
+  expect_identical(y_cap$other_lines, "available")
+
+  pr <- cmp$pair_readers
+  g_row <- pr[pr$from_reader == "google" & pr$to_reader == "google", ]
+  y_row <- pr[pr$from_reader == "yandex" & pr$to_reader == "yandex", ]
+  expect_identical(y_row$status, "compared")
+  expect_identical(g_row$n_rule_changes, 0L)
+  expect_gt(y_row$n_rule_changes, 0L)
+
+  y_cells <- cmp$cells[
+    cmp$cells$reader == "yandex" & cmp$cells$token == "BotA",
+  ]
+  expect_identical(y_cells$url_decision, c("disallow", "allow"))
+  expect_identical(y_cells$selected_group_lines[[1L]], c(1L, 2L, 3L))
+  expect_identical(y_cells$selected_group_lines[[2L]], 1L)
+})

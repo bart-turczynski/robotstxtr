@@ -23,7 +23,6 @@
 # The capability cell of a reader whose inventory is not in the package yet.
 parse_inventory_waiting_v1 <- function() {
   c(
-    yandex = "not_available: ROBO-yvcpayax",
     rfc9309 = "not_available: reserved"
   )
 }
@@ -150,6 +149,7 @@ parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
     parse_inventory_google_v1(body, google_limit)
   }
   bing <- if ("bing" %in% view) parse_inventory_bing_v1(body)
+  yandex <- if ("yandex" %in% view) parse_inventory_yandex_v1(body)
   claude <- if (!is.null(decoded)) {
     parse_inventory_decoded_v1(decoded, body, google_limit)
   }
@@ -211,6 +211,11 @@ parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
       )
     }
   }
+  on_yandex <- view == "yandex"
+  if (any(on_yandex)) {
+    view_status[on_yandex] <- "complete"
+    input_bytes[on_yandex] <- yandex$input_bytes
+  }
   on_wait <- readers %in% names(waiting)
   capability[on_wait] <- waiting[readers[on_wait]]
   note[on_wait] <- paste0(
@@ -237,6 +242,9 @@ parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
   views <- list(google = google)
   if (isTRUE(bing$parsed)) {
     views$bing <- bing
+  }
+  if (!is.null(yandex)) {
+    views$yandex <- yandex
   }
   views$claude <- claude
   out <- list(
@@ -298,6 +306,60 @@ parse_inventory_bing_v1 <- function(body, tokens = character()) {
       rule_status = r$rule_status,
       value_first_byte = r$value_offset + 1L,
       value_last_byte = r$value_offset + r$value_length
+    ),
+    other_lines = list(
+      type = o$type,
+      name_raw = o$name_raw,
+      value_raw = o$value_raw,
+      line = o$line,
+      first_byte = ranges$first_byte[o$line],
+      last_byte = ranges$last_byte[o$line]
+    ),
+    diagnostics = native$diagnostics,
+    selected = native$selected
+  )
+}
+
+# Yandex's view of `body`: the vendored core's own parse inventory
+# (Policy::parsed(), robotstxtyandex 0.4.0, ROBO-yvcpayax), parsed once by
+# yandex_parse_inventory(), with the shared line convention's byte ranges
+# beside each row. With `tokens`, `selected` holds per token the start lines
+# of the groups Policy::EvaluateToken selects (the comparator's
+# `selected_group_lines`).
+parse_inventory_yandex_v1 <- function(body, tokens = character()) {
+  native <- yandex_parse_inventory(list(body), tokens)[[1L]]
+  ranges <- parse_inventory_lines_v1(body)
+  g <- native$groups
+  r <- native$rules
+  o <- native$other_lines
+  group_lines <- lapply(seq_along(g$group_id), function(k) {
+    sort(c(g$agent_lines[[k]], r$line[r$group_id == g$group_id[[k]]]))
+  })
+  at <- match(r$group_id, g$group_id)
+  n_rules <- length(r$line)
+  list(
+    parsed = TRUE,
+    input_bytes = length(body),
+    groups = list(
+      group_id = g$group_id,
+      group_agents = g$group_agents,
+      group_key = g$group_key,
+      line = g$line,
+      lines = group_lines
+    ),
+    rules = list(
+      group_id = r$group_id,
+      group_agents = g$group_agents[at],
+      group_key = g$group_key[at],
+      type = r$type,
+      value_raw = r$value_raw,
+      value_matched = r$value_matched,
+      line = r$line,
+      first_byte = ranges$first_byte[r$line],
+      last_byte = ranges$last_byte[r$line],
+      rule_status = rep(NA_character_, n_rules),
+      value_first_byte = rep(NA_integer_, n_rules),
+      value_last_byte = rep(NA_integer_, n_rules)
     ),
     other_lines = list(
       type = o$type,

@@ -96,6 +96,13 @@ extern "C" SEXP _robotstxtr_robotstxtr_checked_batch_(SEXP bodies, SEXP ids, SEX
     return cpp11::as_sexp(robotstxtr_checked_batch_(cpp11::as_cpp<cpp11::decay_t<cpp11::list>>(bodies), cpp11::as_cpp<cpp11::decay_t<cpp11::integers>>(ids), cpp11::as_cpp<cpp11::decay_t<cpp11::strings>>(agents), cpp11::as_cpp<cpp11::decay_t<cpp11::list>>(targets)));
   END_CPP11
 }
+// yandex_matcher_binding.cpp
+cpp11::list robotstxtr_checked_inventory_(cpp11::list bodies, cpp11::strings tokens);
+extern "C" SEXP _robotstxtr_robotstxtr_checked_inventory_(SEXP bodies, SEXP tokens) {
+  BEGIN_CPP11
+    return cpp11::as_sexp(robotstxtr_checked_inventory_(cpp11::as_cpp<cpp11::decay_t<cpp11::list>>(bodies), cpp11::as_cpp<cpp11::decay_t<cpp11::strings>>(tokens)));
+  END_CPP11
+}
 // yandex_target_binding.cpp
 cpp11::writable::strings robotstxtr_extract_request_target_(std::string url);
 extern "C" SEXP _robotstxtr_robotstxtr_extract_request_target_(SEXP url) {
@@ -113,6 +120,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_robotstxtr_robotstxtr_bing_extract_request_target_", (DL_FUNC) &_robotstxtr_robotstxtr_bing_extract_request_target_, 1},
     {"_robotstxtr_robotstxtr_bing_inventory_",              (DL_FUNC) &_robotstxtr_robotstxtr_bing_inventory_,              2},
     {"_robotstxtr_robotstxtr_checked_batch_",               (DL_FUNC) &_robotstxtr_robotstxtr_checked_batch_,               4},
+    {"_robotstxtr_robotstxtr_checked_inventory_",           (DL_FUNC) &_robotstxtr_robotstxtr_checked_inventory_,           2},
     {"_robotstxtr_robotstxtr_collect_directives_",          (DL_FUNC) &_robotstxtr_robotstxtr_collect_directives_,          1},
     {"_robotstxtr_robotstxtr_crawler_row_",                 (DL_FUNC) &_robotstxtr_robotstxtr_crawler_row_,                 5},
     {"_robotstxtr_robotstxtr_extract_request_target_",      (DL_FUNC) &_robotstxtr_robotstxtr_extract_request_target_,      1},
