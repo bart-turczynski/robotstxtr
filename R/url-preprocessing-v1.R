@@ -36,8 +36,10 @@
 #
 # Unlike "rfc3986", these encode and case-fold bytes; unlike "whatwg", they
 # never go through rurl, whose normalized form also decodes `%2E` (ADR 0002).
-# Nothing else is changed: a raw space or byte outside ASCII, a dot segment,
-# a `//` run or userinfo is left as given, and the note names it unmeasured.
+# Raw non-ASCII and spaces were measured 2026-11-29, and target dot
+# resolution was inferred then (robots-parser-ports.md). These are not
+# modeled by the current recipes; the note distinguishes that divergence
+# from genuinely unmeasured inputs, such as a `//` run or userinfo.
 #
 # The facades' experimental `url_steps` (ROBO-kcyfplaz, ADR 0003 section 5)
 # replaces a reader's list with any list from one catalog
@@ -1103,9 +1105,10 @@ agent_encoded_dot_segment_v1 <- function(segments) {
 }
 
 # The inputs a preset leaves as given because no probe measured how its
-# surface reads them (AGEN-hdmtqpwx, AGEN-hsvkltop), named for the note.
-# It names the classes listed below, each with an unmeasured row in
-# agent_preset_behaviors_v1(); a byte class not listed gets no note.
+# surface reads them, named for the note. The measured but unmodeled
+# byte and dot classes are separated in agent_matcher_url_v1().
+# It names the classes below; agent_preset_behaviors_v1() records their
+# evidence and limits. A byte class not listed gets no note.
 agent_unmeasured_v1 <- function(bytes, preset) {
   target <- url_target_parts_v1(bytes)
   path <- target$path
@@ -1157,6 +1160,25 @@ agent_unmeasured_v1 <- function(bytes, preset) {
   names(found)[found]
 }
 
+# The raw Unicode target cells covered only three code points in the path.
+# Other characters, invalid UTF-8, and raw Unicode outside the path remain
+# unmeasured, even when the same URL also holds a measured character.
+agent_measured_raw_path_v1 <- function(bytes) {
+  if (!utf8_body_valid_v1(bytes)) {
+    return(FALSE)
+  }
+  path <- url_target_parts_v1(bytes)$path
+  if (sum(as.integer(bytes) >= 0x80L) !=
+        sum(as.integer(path) >= 0x80L)) {
+    return(FALSE)
+  }
+  text <- rawToChar(path)
+  Encoding(text) <- "UTF-8"
+  points <- utf8ToInt(text)
+  high <- points[points > 0x7fL]
+  length(high) > 0L && all(high %in% c(0xe9L, 0xa0L, 0x301L))
+}
+
 # One URL under a preset: the URL with `steps` applied, in the catalog's
 # order, and the note naming each step that changed it, then the unmeasured
 # inputs it holds.
@@ -1164,8 +1186,34 @@ agent_matcher_url_v1 <- function(url, preset, steps) {
   input <- url_bytes_v1(url)
   stepped <- url_byte_steps_v1(url, steps)
   unmeasured <- agent_unmeasured_v1(input$bytes, preset)
+  known <- if (preset %in% c("claude", "chatgpt")) {
+    intersect(unmeasured, c("raw byte outside ASCII", "raw space",
+                           "dot segment", "percent-encoded dot segment"))
+  } else character()
+  if ("raw byte outside ASCII" %in% known &&
+        !agent_measured_raw_path_v1(input$bytes)) {
+    known <- setdiff(known, "raw byte outside ASCII")
+  }
+  # Only .. and %2E%2E were probed; a mixed or single encoded dot
+  # remains unmeasured even when the URL also holds a measured spelling.
+  segments <- strsplit(rawToChar(url_target_parts_v1(input$bytes)$path),
+                       "/", fixed = TRUE, useBytes = TRUE)[[1L]]
+  encoded <- grepl("%2[eE]", segments, useBytes = TRUE) &
+    gsub("%2[eE]", ".", segments, useBytes = TRUE) %in% c(".", "..")
+  if (any(encoded) &&
+        !all(grepl("^%2[eE]%2[eE]$", segments[encoded], useBytes = TRUE))) {
+    known <- setdiff(known, "percent-encoded dot segment")
+  }
+  if ("." %in% segments) {
+    known <- setdiff(known, "dot segment")
+  }
+  unmeasured <- setdiff(unmeasured, known)
   parts <- c(
     stepped$changed,
+    if (length(known) > 0L) {
+      sprintf("left as given, measured but not modeled for %s: %s",
+              preset, toString(known))
+    },
     if (length(unmeasured) > 0L) {
       sprintf(
         "left as given, unmeasured for %s: %s", preset, toString(unmeasured)

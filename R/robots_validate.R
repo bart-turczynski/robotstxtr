@@ -4,7 +4,8 @@ robots_validation_profile <- "google-parser-compatible"
 
 validation_unsupported <- c(
   "clean-param", "content-signal", "content-usage", "crawl-delay", "domain",
-  "host", "license", "noarchive", "nofollow", "noindex", "request-rate",
+  "host", "license", "noarchive", "nocache", "nofollow", "noindex",
+    "request-rate",
   "revisit-after", "visit-time"
 )
 
@@ -6022,7 +6023,11 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
     more <- length(earlier) - length(shown)
     several <- length(earlier) > 1L
     named <- if (global[[i]]) {
-      "every crawler without a group of its own"
+      if (claude_user) {
+        "every crawler without a group of its own"
+      } else {
+        "every crawler without a group of its own, except Claude-User"
+      }
     } else {
       ai_training_name(written[[id[[i]]]][[1L]])
     }

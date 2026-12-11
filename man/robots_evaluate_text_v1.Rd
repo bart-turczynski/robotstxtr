@@ -431,8 +431,11 @@ excludes (\verb{"<>^\{|\}} and the backquote), a \code{[} or \verb{]} outside th
 second \verb{#}, a \verb{\%} without two hex digits, an encoded \code{/} in the path
 (\verb{\%2f}, \verb{\%2e\%2e\%2f}, \verb{..\%2f}; only its hex digits change case), a
 literal or percent-encoded dot segment, a \verb{//} run, userinfo, and the
-trailing-slash cases not listed are unmeasured, so they are read as
-given and \code{url_preprocessing_note} names them; it names these classes
+trailing-slash cases not listed are read as given. Raw non-ASCII and
+spaces were observed escaped on 2026-11-29, and target dot resolution
+inferred, on both APIs: these steps remain unmodeled, and the note says
+\verb{measured but not modeled}. Other classes remain unmeasured.
+\code{url_preprocessing_note} names these classes
 only, and a byte class not listed here gets no note
 (\verb{left as given, unmeasured for <reader>: ...}, the inputs joined by
 \code{", "}) after the steps that changed the URL, the parts joined by
@@ -440,21 +443,27 @@ only, and a byte class not listed here gets no note
 disagreement: \code{preprocessing_disagreement} is \code{NA} with
 \code{disagreement_clients}
 \verb{not compared under the chatgpt or claude reader}. \code{"chatgpt"} reads
-Google's 512,000-byte window, labeled as Google's: the ChatGPT cap is
-unmeasured. Since schema revision \code{2026-11-28.2}, \code{"claude"} models
+Google's 512,000-byte window, labeled as Google's: an intentional
+divergence from the measured cut near 1 MiB (2026-11-29). Since schema
+revision \code{2026-11-28.2}, \code{"claude"} models
 the Claude API refusing the whole host when robots.txt is over
 500,000 bytes, an allow-all file too (agent-view's probes, 2026-11-12:
 500,000 bytes fetched, 500,001 refused; observed for 500,001 to 600,051
-bytes of plain text, inferred beyond; untested for a file reached through
-a cross-host redirect): every row of a body
+bytes of plain text, with additional refusal observations at 1 and
+5 MiB, and at 500,001 decoded bytes as gzip, HTML and a same-site
+redirect target on 2026-12-07; other sizes inferred, cross-site
+redirects untested): every row of a body
 over that size is \code{policy_status = "evaluated"}, \code{policy_action = "disallow_all"}, \code{policy_reason = "claude_file_over_500000_bytes"}
 (provenance \code{application_choice}, source
 \code{design/engine-profiles.md#agent-presets}), \code{matcher_status = "not_needed"}, \code{url_decision = "disallow"} and \code{reason = "policy_disallow_all"}, with no line and no rule. It is not a rule
 match: \code{policy_note} says, in plain words, "Claude's API refuses every
 URL on this host because robots.txt is N bytes, over its 500,000-byte
 limit (observed for 500,001 to 600,051 bytes of plain text in
-agent-view's probes, 2026-11-12)". The tier is \code{"inferred: observed for ..."} when the body is over 600,051 bytes or was cut, and a fetched body
-reached through a redirect adds \code{"; untested: reached through a redirect"}. On a row whose token is not Claude-User (ClaudeBot or any
+agent-view's probes, 2026-11-12)". The tier is \code{"inferred: observed for ..."} for other larger sizes or a cut; the 1 and 5 MiB points are
+separately labeled observed, with size as the cause inferred.
+A same-site redirect is recorded as measured at 500,001 bytes;
+a cross-site or unknown-site redirect is labeled untested. On a row whose
+token is not Claude-User (ClaudeBot or any
 other) the refusal applies too, but its tier reads \code{"assumed: observed on Claude-User for ..."} or \code{"assumed: inferred on Claude-User, observed there for ..."}, since the measurement was made on Claude-User. The
 print method repeats the note with its source, and the
 call raises one warning of class \code{robotstxtr_claude_host_refused} naming
@@ -463,9 +472,10 @@ other than Claude-User when one is refused. A body of exactly 500,000
 bytes reads its rules.
 The size is the body's bytes after the text encoding above, so a
 two-byte character counts
-twice. Untested on the agent: an HTML robots.txt at the line, and
-whether Claude counts before or after content decoding (robotstxtr
-counts the content-decoded body). \code{policy_note} is \code{NA} on every other
+twice. The gzip twins support counting decoded bytes (inferred,
+2026-12-07). Refusal for an encoded-only oversized gzip body was also
+observed on the API, but encoded size or decoder failure as its cause
+is inferred and not modeled. \code{policy_note} is \code{NA} on every other
 row and under every other reader; \code{policy_body_limit_bytes} is 500,000
 on \code{"claude"} rows and the limit of the ruleset elsewhere.
 
@@ -541,13 +551,13 @@ tester's rules still evaluated past the line are not modeled. RFC 9309
 reader matches the complete lines of the first 512,000 bytes, with no
 look past them, and reads a cut that stored at least 512,000 bytes the
 same way; such a row's \code{rfc9309_basis} is \code{"choice"} with \code{parse_limit}
-among its points (\code{design/rfc9309-matcher.md} section 4.3). ChatGPT-User:
-unmeasured, so \code{"chatgpt"} applies Google's window, labeled as
-Google's (a probe is tracked in agent-view as \code{AGEN-rwvxvydy}); so does
-\code{"gemini"}, the cap of GoogleAgent-URLContext being unmeasured too.
-Claude-User: the whole host is refused over 500,000 bytes (observed for
-500,001 to 600,051 bytes of plain text, inferred beyond; untested
-through a cross-host redirect), as above. The agents' cached copies (ChatGPT
+(\code{design/rfc9309-matcher.md} section 4.3). ChatGPT-User's cap lies
+near 1 MiB (2026-11-29); \code{"chatgpt"} intentionally retains Google's
+window. The newer exact-boundary, gzip and redirect measurements are
+inconclusive on the strict reading. \code{"gemini"} retains Google's window
+with its own cap unmeasured. Claude-User refuses the whole host over
+500,000 decoded bytes, with the measured points and limits above.
+The agents' cached copies (ChatGPT
 follows \code{OAI-SearchBot}'s stored copy; the Claude API reuses a recent
 read and caches a refusal) are not modeled either: those readers read
 the body they are given. ChatGPT Chat and \code{claude.ai} have earlier

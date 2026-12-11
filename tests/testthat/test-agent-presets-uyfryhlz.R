@@ -195,7 +195,8 @@ test_that("escape uppercasing never decodes or double-encodes", {
     expect_identical(
       note("/%2e%2e/x"),
       paste0("percent-escape hex digits uppercased; left as given, ",
-             "unmeasured for ", preset, ": percent-encoded dot segment"),
+             "measured but not modeled for ", preset,
+             ": percent-encoded dot segment"),
       info = preset
     )
     # A valid escape and an encoded dot inside a longer segment are measured.
@@ -262,7 +263,13 @@ test_that("unmeasured inputs pass as given, and the note names them", {
       expect_identical(row$matcher_url, case$url, info = case$url)
       expect_match(
         row$url_preprocessing_note,
-        paste0("left as given, unmeasured for ", preset, ": "),
+        paste0("left as given, ",
+               if (case$unmeasured %in% c("raw byte outside ASCII", "raw space",
+                     "dot segment", "percent-encoded dot segment") &&
+                   validUTF8(case$url) &&
+                   !case$url %in% c("/a/./b", "/a/%2E/b", "/a/.%2E/b")) {
+                 "measured but not modeled"
+               } else "unmeasured", " for ", preset, ": "),
         fixed = TRUE, info = case$url
       )
       expect_match(row$url_preprocessing_note, case$unmeasured,
@@ -271,7 +278,8 @@ test_that("unmeasured inputs pass as given, and the note names them", {
     # A literal dot segment is not named as an encoded one.
     expect_identical(
       ap_preset("User-agent: *\n", "/a/../b", preset)$url_preprocessing_note,
-      paste0("left as given, unmeasured for ", preset, ": dot segment")
+      paste0("left as given, measured but not modeled for ", preset,
+        ": dot segment")
     )
   }
   # Brackets outside the host, a second `#` and an encoded `/` in the path
@@ -320,7 +328,8 @@ test_that("unmeasured inputs pass as given, and the note names them", {
   expect_identical(
     both$url_preprocessing_note,
     paste0("percent-escape hex digits uppercased; trailing / removed; ",
-           "left as given, unmeasured for claude: raw space, backslash")
+           "left as given, measured but not modeled for claude: raw space; ",
+           "left as given, unmeasured for claude: backslash")
   )
 })
 
@@ -529,7 +538,7 @@ test_that("every preset behavior carries a tier and a source", {
   # (ROBO-bqfdoimn).
   expect_false(any(grepl("preset", behaviors$note, fixed = TRUE)))
   expect_identical(
-    sum(grepl("the reader (reads|counts) the", behaviors$note)), 6L
+    sum(grepl("the reader (reads|counts) the", behaviors$note)), 5L
   )
   expect_false(anyDuplicated(behaviors[c("reader", "behavior")]) > 0L)
   # A source is an agent-view record, or "none" for an unmeasured row
@@ -567,7 +576,8 @@ test_that("every preset behavior carries a tier and a source", {
   # (ROBO-ljqhrlgx).
   expect_match(pick("chatgpt", "group_binding")$note,
                "(AGEN-ypakknxh; on the strict reading", fixed = TRUE)
-  expect_identical(pick("claude", "body_limit")$measured, "2026-11-12")
+  expect_identical(pick("claude", "body_limit")$measured,
+    "2026-11-12 and 2026-12-07")
   # Claude's group selection is dated by its claude-blocklist.md probes
   # (2026-11-12 to 13), K4 and K5 (2026-12-02) and the 2026-12-07 group
   # probes, and says which cases are inferred (ROBO-wnctbqcu, ROBO-gcurzngy).
@@ -627,7 +637,16 @@ test_that("every preset behavior carries a tier and a source", {
     rows <- behaviors[behaviors$reader == preset &
                         behaviors$behavior %in% classes, ]
     expect_setequal(rows$behavior, classes)
-    expect_true(all(rows$evidence_tier == "unmeasured"), info = preset)
+    known <- preset != "gemini" & rows$behavior %in%
+      c("raw_non_ascii", "raw_space", "status_policy")
+    inferred <- preset != "gemini" & rows$behavior %in%
+      c("dot_segments", "encoded_dot_segments")
+    expected_tiers <- rep("unmeasured", nrow(rows))
+    expected_tiers[known] <- "observed"
+    expected_tiers[inferred] <- "inferred"
+    expect_identical(rows$evidence_tier,
+                     expected_tiers,
+                     info = preset)
     # No agent-view record measures the round-2 classes.
     added <- rows[rows$behavior %in% c("brackets_outside_host", "second_hash",
                                        "encoded_slash_in_path"), ]
@@ -729,12 +748,13 @@ test_that("chatgpt records its HTML body, cross-host 301 and refusal onset", {
   expect_false(onset$modeled)
   expect_identical(onset$evidence_tier, "observed")
   expect_identical(onset$source, openai)
-  expect_identical(onset$measured, "2026-12-07 and 2026-12-09")
+  expect_identical(onset$measured, "2026-12-07 to 2026-12-10")
   expect_match(onset$note, "a delay that differs by host (AGEN-hnmjzaco:",
                fixed = TRUE)
   expect_match(onset$note, "inconclusive on the strict reading", fixed = TRUE)
-  expect_match(onset$note, "within about 2 minutes of the next", fixed = TRUE)
-  expect_match(onset$note, "(AGEN-pyrcvxmv, six API hosts)", fixed = TRUE)
+  expect_match(onset$note, "a newly allowed path fetched 15 to 128 s",
+               fixed = TRUE)
+  expect_match(onset$note, "6 h, gone by 8 h", fixed = TRUE)
   expect_match(onset$note, "not modeled, the reader reads the body it is given",
                fixed = TRUE)
 })
@@ -751,23 +771,16 @@ test_that("chatgpt's stored_copy, body_limit and status_policy rows hold", {
       "body it is given"
     )
   ))
-  expect_identical(ap_behavior("chatgpt", "body_limit"), list(
-    reader = "chatgpt", behavior = "body_limit", modeled = FALSE,
-    evidence_tier = "unmeasured", source = "none", measured = NA_character_,
-    note = paste(
-      "ChatGPT's own cap is unmeasured; Google's 512,000-byte window applies"
-    )
-  ))
-  expect_identical(ap_behavior("chatgpt", "status_policy"), list(
-    reader = "chatgpt", behavior = "status_policy", modeled = FALSE,
-    evidence_tier = "unmeasured", source = "none", measured = NA_character_,
-    note = paste(
-      "no record measures how the agent reads a robots.txt status:",
-      "only a 200 or another 2xx other than 206 is read (use_rules);",
-      "206, every other status, redirect and transport cell is",
-      "documentation_gap"
-    )
-  ))
+  cap <- ap_behavior("chatgpt", "body_limit")
+  expect_false(cap$modeled)
+  expect_identical(cap$evidence_tier, "inferred")
+  expect_identical(cap$measured, "2026-11-29")
+  expect_match(cap$note, "512,000-byte window applies", fixed = TRUE)
+  status <- ap_behavior("chatgpt", "status_policy")
+  expect_true(status$modeled)
+  expect_identical(status$evidence_tier, "observed")
+  expect_identical(status$measured, "2026-12-07")
+  expect_match(status$note, "API control inconclusive", fixed = TRUE)
 })
 
 test_that("chatgpt reads the rule lines of an HTML-served body", {
@@ -824,7 +837,7 @@ test_that("chatgpt follows a cross-host robots.txt 301 (fake ssrfr)", {
   # A 301 to a 404 reads the 404 cell (ROBO-gkrjmhel's), never the rules.
   d <- robots_evaluate_url_v1("http://d.example.com/p/1", reader = "chatgpt")
   expect_false(identical(d$results$policy_action, "use_rules"))
-  expect_identical(d$results$url_decision, NA_character_)
+  expect_identical(d$results$url_decision, "allow")
 })
 
 test_that("a named preset value reads as the plain one (review round 2, M1)", {
@@ -892,7 +905,7 @@ test_that("a 2xx body is read under a preset (fake ssrfr)", {
 })
 
 test_that("a non-2xx cell is documentation_gap under a preset (fake ssrfr)", {
-  for (status in c(206L, 404L, 410L, 429L, 503L)) {
+  for (status in c(206L, 402L, 501L)) {
     local_fake_ssrfr(function(req) fake_response(status, body = "x"))
     for (preset in c("chatgpt", "claude")) {
       x <- robots_evaluate_url_v1("http://a/x", reader = preset)
