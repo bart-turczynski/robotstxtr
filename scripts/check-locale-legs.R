@@ -68,8 +68,12 @@ for (l in locales) {
     )
   }
 }
+locale_test_file <- "tests/testthat/test-r-encoding-locale.R"
+if (!file.exists(locale_test_file)) {
+  locale_test_file <- "tests/testthat/test-ascii-case-folding-tldlaxgq.R"
+}
 results <- as.data.frame(testthat::test_file(
-  "tests/testthat/test-ascii-case-folding-tldlaxgq.R",
+  locale_test_file,
   package = "robotstxtr",
   load_package = "installed",
   reporter = "silent",

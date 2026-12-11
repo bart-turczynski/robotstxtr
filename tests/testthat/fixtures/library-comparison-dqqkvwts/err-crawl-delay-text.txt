@@ -1,3 +1,0 @@
-User-agent: FooBot
-Crawl-delay: soon
-Disallow: /x

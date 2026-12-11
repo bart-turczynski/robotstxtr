@@ -71,9 +71,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ALLOW_FILE = Path("scripts/check-test-ratchet-allow.txt")
-V2_DIR = Path("tests/testthat-v2")
+V2_DIR = Path("tests/testthat")
 SPEC_DIR = Path("tests/spec")
-LEGACY_DIR = Path("tests/testthat")
 
 RULES = ("fp-id-filename", "fp-id-text", "rd-read", "doc-read", "namespace")
 
@@ -352,13 +351,6 @@ def run(root: Path, allow: Allow, verbose: bool, out=sys.stdout) -> int:
         return 2
     blocking = (scan_tree(root, V2_DIR, allow, r_only=False)
                 + scan_tree(root, SPEC_DIR, allow, r_only=False))
-    if (root / LEGACY_DIR).is_dir():
-        report_legacy(scan_tree(root, LEGACY_DIR, allow, r_only=True),
-                      allow, verbose, out)
-    else:
-        print(f"test-ratchet: legacy {LEGACY_DIR}/ absent (warn only)",
-              file=out)
-
     for f in blocking:
         print(f.text(), file=out)
     if blocking:
@@ -510,43 +502,20 @@ def self_test() -> None:
             (spec / name).unlink()
         (spec / "README.md").write_text("Normative cases.\n", encoding="utf-8")
 
-        # the clean tree exits 0, and an absent legacy tree is reported
+        # the clean tree exits 0
         (v2 / "test-engine-dispatch.R").write_text("x <- 1\n", encoding="utf-8")
         sink = _Sink()
         if run(root, allow, verbose=False, out=sink) != 0 or \
-                "absent" not in sink.text:
-            failures.append(f"clean v2 tree: expected exit 0: {sink.text}")
+                "clean" not in sink.text:
+            failures.append(f"clean test tree: expected exit 0: {sink.text}")
 
-        # the same violations under tests/testthat/ warn and exit 0; a
-        # non-R legacy file is not read at all
-        legacy = root / LEGACY_DIR
-        legacy.mkdir(parents=True)
-        want_counts = {rule: 0 for rule in RULES}
-        n_bad = 0
-        for name, content, want in CASES:
-            if not want:
-                continue
-            (legacy / name).write_bytes(content.encode("utf-8"))
-            for f in check_name(name, allow) + check_r_text(name, content,
-                                                            allow):
-                want_counts[f.rule] += 1
-                n_bad += 1
-        (legacy / "notes-ndiuemji.txt").write_text("ROBO-abcdefgh\n",
-                                                  encoding="utf-8")
+        # a violation under tests/testthat/ blocks (exit 1)
+        bad_file = v2 / "test-foo-ndiuemji.R"
+        bad_file.write_text("x <- 1\n", encoding="utf-8")
         sink = _Sink()
-        status = run(root, allow, verbose=True, out=sink)
-        if status != 0:
-            failures.append(f"legacy violations: expected exit 0, got {status}")
-        want_line = ", ".join(
-            f"{rule} {want_counts[rule]}"
-            + (" (baseline 3)" if rule == "namespace" else "")
-            for rule in RULES)
-        if want_line not in sink.text:
-            failures.append(f"legacy counts: expected {want_line!r}, got "
-                            f"{sink.text.splitlines()[0]!r}")
-        if sink.text.count("  warning: ") != n_bad:
-            failures.append("legacy --verbose: expected one warning per "
-                            "finding")
+        if run(root, allow, verbose=False, out=sink) != 1:
+            failures.append("tests/testthat/ violation: expected exit 1")
+        bad_file.unlink()
 
     if failures:
         for f in failures:
