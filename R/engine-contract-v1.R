@@ -1153,6 +1153,7 @@ agent_preset_behaviors_v1 <- function() {
             "2026-11-29", paste(
               "raw \u00e9, NBSP and U+0301 targets meet their escaped rules,",
               "without NFC (AGEN-hdmtqpwx, AGEN-gdkpgfgd, API only);",
+              "other Unicode characters and URL components unmeasured;",
               "not modeled: the reader leaves raw bytes as given"
             ))
       },

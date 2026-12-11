@@ -1160,6 +1160,25 @@ agent_unmeasured_v1 <- function(bytes, preset) {
   names(found)[found]
 }
 
+# The raw Unicode target cells covered only three code points in the path.
+# Other characters, invalid UTF-8, and raw Unicode outside the path remain
+# unmeasured, even when the same URL also holds a measured character.
+agent_measured_raw_path_v1 <- function(bytes) {
+  if (!utf8_body_valid_v1(bytes)) {
+    return(FALSE)
+  }
+  path <- url_target_parts_v1(bytes)$path
+  if (sum(as.integer(bytes) >= 0x80L) !=
+        sum(as.integer(path) >= 0x80L)) {
+    return(FALSE)
+  }
+  text <- rawToChar(path)
+  Encoding(text) <- "UTF-8"
+  points <- utf8ToInt(text)
+  high <- points[points > 0x7fL]
+  length(high) > 0L && all(high %in% c(0xe9L, 0xa0L, 0x301L))
+}
+
 # One URL under a preset: the URL with `steps` applied, in the catalog's
 # order, and the note naming each step that changed it, then the unmeasured
 # inputs it holds.
@@ -1171,7 +1190,8 @@ agent_matcher_url_v1 <- function(url, preset, steps) {
     intersect(unmeasured, c("raw byte outside ASCII", "raw space",
                            "dot segment", "percent-encoded dot segment"))
   } else character()
-  if (!utf8_body_valid_v1(input$bytes)) {
+  if ("raw byte outside ASCII" %in% known &&
+        !agent_measured_raw_path_v1(input$bytes)) {
     known <- setdiff(known, "raw byte outside ASCII")
   }
   # Only .. and %2E%2E were probed; a mixed or single encoded dot

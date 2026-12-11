@@ -129,3 +129,27 @@ test_that("unprobed dot spellings retain unmeasured result notes", {
                  fixed = TRUE)
   }
 })
+
+
+test_that("raw Unicode notes stay within the measured path characters", {
+  for (reader in c("claude", "chatgpt")) {
+    for (path in c("/caf\u00e9", "/a\u00a0b", "/ae\u0301b")) {
+      x <- robots_evaluate_text_v1("User-agent: *\n", path,
+                                    reader = reader)$results
+      expect_match(x$url_preprocessing_note, "measured but not modeled",
+                   fixed = TRUE, info = path)
+    }
+    unknown <- c("/\u043a\u0430\u0442\u0430\u043b\u043e\u0433",
+                 "/\u6f22\u5b57", "/\U0001f600", "/\u00e9/\u6f22",
+                 "https://example.com/a?q=\u00e9",
+                 "https://\u00e9.example/a")
+    for (url in unknown) {
+      x <- robots_evaluate_text_v1("User-agent: *\n", url,
+                                    reader = reader)$results
+      expect_match(x$url_preprocessing_note, "left as given, unmeasured",
+                   fixed = TRUE, info = url)
+      expect_false(grepl("measured but not modeled", x$url_preprocessing_note,
+                        fixed = TRUE), info = url)
+    }
+  }
+})
