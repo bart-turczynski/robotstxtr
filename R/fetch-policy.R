@@ -139,8 +139,9 @@ validate_safety_level <- function(safety_level) {
 # the same question.
 #
 # An entry under which ssrfr would admit one of its provider endpoints is
-# refused too: ssrfr reopens an endpoint for an exact allow entry, and
-# section 6 keeps those endpoints refused whatever the caller lists.
+# refused too: section 6 keeps those endpoints refused whatever the caller
+# lists. ssrfr 1.1.0 refuses such entries while constructing the policy;
+# older versions admit them, so check before constructing an allow policy.
 #
 # Returns the ranges as a plain character vector, as passed (no names or
 # dimensions, no sorting, no deduplication).
@@ -179,12 +180,13 @@ validate_fetch_allow_ranges <- function(fetch_allow_ranges, ssrf_guard) {
       invalid(sprintf("Entry %d is not a range.", i))
     }
     policy <- tryCatch(
-      ssrfr::ssrf_policy(allow_ranges = entry),
+      ssrfr::ssrf_policy(deny_ranges = entry),
       ssrfr_error_invalid_policy = function(e) {
         invalid(sprintf("Entry %d is not a range.", i))
       }
     )
-    if (fetch_range_admits_provider_endpoint(policy)) {
+    if (grepl("/0*(32|128)$", entry) &&
+        fetch_range_names_provider_endpoint(policy)) {
       robots_abort(
         sprintf(
           paste(
@@ -195,6 +197,10 @@ validate_fetch_allow_ranges <- function(fetch_allow_ranges, ssrf_guard) {
         ),
         "robotstxtr_invalid_fetch_allow_ranges"
       )
+    }
+    policy <- fetch_endpoint_check(ssrfr::ssrf_policy(allow_ranges = entry))
+    if (fetch_range_admits_provider_endpoint(policy)) {
+      invalid(sprintf("Entry %d unexpectedly admits a provider endpoint.", i))
     }
   }
   # The entries are also checked together, as the fetch uses them: the check
@@ -212,6 +218,29 @@ validate_fetch_allow_ranges <- function(fetch_allow_ranges, ssrf_guard) {
     )
   }
   ranges
+}
+
+# A validated host route names a provider endpoint exactly when denying it
+# makes ssrfr report range-denied for an address in its own vocabulary.
+# This uses ssrfr's address comparison (including equivalent IPv6 spellings)
+# without asking an allow policy to reopen the endpoint. Both ssrfr versions
+# support deny_ranges, and a zero-padded prefix is still a host route.
+fetch_range_names_provider_endpoint <- function(policy) {
+  for (address in fetch_provider_endpoint_addresses()) {
+    ipv6 <- grepl(":", address, fixed = TRUE)
+    url <- sprintf(if (ipv6) "http://[%s]/" else "http://%s/", address)
+    code <- fetch_endpoint_check(ssrfr::ssrf_inspect_url(url, policy)$code)
+    if (identical(code, "range-denied")) {
+      return(TRUE)
+    }
+    if (!identical(code, "cloud-metadata")) {
+      robots_abort(
+        "Cannot check an exact range against ssrfr's provider endpoints.",
+        "robotstxtr_invalid_fetch_allow_ranges"
+      )
+    }
+  }
+  FALSE
 }
 
 # The addresses of ssrfr's provider-endpoint vocabulary. An empty or missing

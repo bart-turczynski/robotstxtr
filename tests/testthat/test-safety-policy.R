@@ -242,8 +242,7 @@ test_that("no range reopens a cloud metadata endpoint", {
   local_no_fetch()
   url <- c("http://metadata.google.internal/x", "http://metadata/x",
            "http://169.254.169.254/x", "http://[fd00:ec2::254]/x")
-  wide <- list(c("0.0.0.0/0", "::/0"), c("169.254.0.0/16", "fd00::/8"),
-               "169.254.169.254/032")
+  wide <- list(c("0.0.0.0/0", "::/0"), c("169.254.0.0/16", "fd00::/8"))
   for (ranges in wide) {
     e <- sp_evaluate(url[[3L]], fetch_allow_ranges = ranges)$evidence
     expect_identical(e$safety_block_reason, "cloud-metadata",
@@ -255,16 +254,31 @@ test_that("no range reopens a cloud metadata endpoint", {
 
 test_that("an entry naming a metadata endpoint exactly is an error", {
   local_no_hop()
-  for (entry in c("169.254.169.254/32", "100.100.100.200/32",
+  for (entry in c("169.254.169.254/32", "169.254.169.254/032",
+                  "100.100.100.200/32",
                   "fe80::a9fe:a9fe/128", "fd00:ec2::254/128",
                   "FD00:EC2::254/128", "fd00:0ec2::254/128",
+                  "fd00:ec2::254/0128",
                   "fd20:ce::254/128")) {
     expect_error(
       robots_fetch("http://10.0.0.1/", fetch_allow_ranges = c("10.0.0.0/8",
                                                               entry)),
+      "would reopen a cloud provider metadata endpoint",
       class = "robotstxtr_invalid_fetch_allow_ranges", info = entry
     )
   }
+})
+
+test_that("ordinary exact host ranges remain accepted", {
+  expect_identical(
+    validate_fetch_allow_ranges(c("10.0.0.1/32", "fd00::1/128"), TRUE),
+    c("10.0.0.1/32", "fd00::1/128")
+  )
+  expect_error(
+    validate_fetch_allow_ranges("not-a-cidr", TRUE),
+    "Entry 1 is not a range",
+    class = "robotstxtr_invalid_fetch_allow_ranges"
+  )
 })
 
 test_that("the endpoint check fails closed", {

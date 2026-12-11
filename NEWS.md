@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* `fetch_allow_ranges` preserves metadata-endpoint errors with ssrfr 1.1.0 and rejects zero-padded exact endpoint ranges (ROBO-yecdcaqx).
+
 * `robots_compare_documents()` fills Yandex's rules, groups, other lines and `selected_group_lines` from robotstxtyandex 0.4.0's own parse inventory (ROBO-yvcpayax).
 * New `robots_inspect_user_agents()` preserves declaration bytes, separates RFC syntax from backend interpretation, and reports auditable spelling views and counts (ROBO-lfxjkycf).
 
