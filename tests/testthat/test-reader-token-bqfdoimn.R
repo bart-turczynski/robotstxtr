@@ -242,15 +242,17 @@ pin_expected_pairs <- c(
   `assumed_rfc9309/rfc9309` = "b52735c324bc2df75dc7de703d22c567"
 )
 
+# December 2026: only the agent pins move for measured HTTP codes and
+# measured-but-unmodeled raw-space notes. All engine-pair pins stay fixed.
 pin_expected_presets <- c(
-  chatgpt = "55b5100a9526cd7d04952bb22018b185",
-  claude = "2c06d4270860507905c68a91451cad00"
+  chatgpt = "72748172434828f068b5ddc0f1a29452",
+  claude = "bd09bcf95f139a39c14ce7495702ab4d"
 )
 
 pin_expected_legacy <- c(
   google = "783ae7355b056f81296de21deb17de2a",
-  chatgpt = "00654870da8a8f1f1e76ffb4ec173cdf",
-  claude = "29e0c297f27931e9af423204e28691a0"
+  chatgpt = "38c16d51a40592925b56109b13a4c472",
+  claude = "264558b6732cbf11dcec696807419a7a"
 )
 
 test_that("today's output on every (ruleset, backend) pair is pinned", {
@@ -863,7 +865,7 @@ test_that("N1 keys on the caller's token, with or without an OAI group", {
 })
 
 test_that("N1 is set on chatgpt rows the status cell leaves undecided", {
-  local_fake_ssrfr(function(req) fake_response(404L))
+  local_fake_ssrfr(function(req) fake_response(402L))
   r <- robots_evaluate_url_v1(
     "http://example.test/x", reader = "chatgpt",
     fetch_user_agent = "reader-test/1.0"
@@ -1198,10 +1200,10 @@ test_that("a Sitemap or Crawl-delay line keeps Claude-User and `*` stacked", {
 
 test_that("a chatgpt row the matcher never read keeps the pair's tier", {
   # Both hosts serve the same body naming OAI-AdsBot. The 200 is read and
-  # decided by Google's rule (inferred); the 404 is a documentation gap the
-  # matcher never reads, so its tier stays the pair's, beside it in one call.
+  # decided by Google's rule (inferred); the unmeasured 402 stays a gap
+  # the matcher never reads, so its tier stays the pair's in the same call.
   local_fake_ssrfr(function(req) {
-    code <- if (grepl("^http://read\\.", req$url)) 200L else 404L
+    code <- if (grepl("^http://read\\.", req$url)) 200L else 402L
     fake_response(code, body = deciding_bodies$ads)
   })
   r <- robots_evaluate_url_v1(
@@ -1414,14 +1416,16 @@ test_that("`preset` is gone and the old ids are not readers", {
     body, "https://example.com/a b", reader = "claude"
   )$results
   expect_match(r$url_preprocessing_note,
-               "left as given, unmeasured for claude: ", fixed = TRUE)
+               "left as given, measured but not modeled for claude: ",
+               fixed = TRUE)
   expect_identical(r$disagreement_clients,
                    "not compared under the chatgpt or claude reader")
   r <- robots_evaluate_text_v1(
     body, "https://example.com/a b", reader = "chatgpt"
   )$results
   expect_match(r$url_preprocessing_note,
-               "left as given, unmeasured for chatgpt: ", fixed = TRUE)
+               "left as given, measured but not modeled for chatgpt: ",
+               fixed = TRUE)
 })
 
 test_that("`reader` takes one exact reader id or NULL", {
