@@ -2,18 +2,24 @@
 
 - Status: probe set and robotstxtr's own readings, 2026-12-04 (phase 1).
   The owner widened the scope on 2026-12-04 to the authority-ambiguity cases
-  (last section). Filled on 2026-12-04: the Sitemap cases' Bing Tester
-  column, and the authority-ambiguity cases' tool-tier cells. Filled on
-  2026-12-11 (crawler-log cutoff 2026-12-11T15:33Z): the Sitemap cases'
+  (below) and the empty-authority `301` redirect case (`ROBO-mqsxyqkl`).
+  Filled on 2026-12-04: the Sitemap cases' Bing Tester column, and the
+  authority-ambiguity cases' tool-tier cells. Filled on 2026-12-11
+  (`rl128`/`rl129` crawler-log cutoff `2026-12-11T15:33Z`): the Sitemap cases'
   Yandex log column (control fetched 2026-12-09), Yandex analyzer `YA paste`
-  and `YA site` columns, Google's sitemap `<loc>` cells for A, B and D
+  and `YA site` columns, the `GSC rep` column (fetched 2026-12-04, capped at
+  10 Sitemap lines), Google's sitemap `<loc>` cells for A, B and D
   (`GoogleOther`), Bing's sitemap `<loc>` control B (`bingbot/2.0`), and
   lead-only Sitemaps/URL-info API checks (GSC, Bing, Yandex); the remaining
-  crawler-log cells are `inconclusive` (controls not yet fetched) or `pending`
-  (Yandex Webmaster Sitemap files tool is in read-only mode). Still `pending`:
-  `GSC rep` (probe browser profile needs Google re-authentication).
-- Hosts: only the lab hosts `rl128.turczynski.pl` and `rl129.turczynski.pl`
-  and `example.*` names. No private-corpus host appears here.
+  `rl128`/`rl129` crawler-log cells are `inconclusive` (controls not yet
+  fetched) or `pending` (Yandex Webmaster Sitemap files tool is in read-only
+  mode). Also deployed and read on 2026-12-11 (`rl283`/`rl284` crawler-log
+  cutoff `2026-12-11T16:47Z`): the `ROBO-mqsxyqkl` empty-authority `301`
+  redirect probe (`rl283` → `rl284`, Googlebot result in; Bing/Yandex
+  pending).
+- Hosts: only the lab hosts `rl128.turczynski.pl`, `rl129.turczynski.pl`,
+  `rl283.turczynski.pl`, `rl284.turczynski.pl` and `example.*` names. No
+  private-corpus host appears here.
 - Related: ADR 0003 (`design/adr/0003-url-readings-and-step-layer.md`), whose
   step catalog lists the empty authority as a robotstxtr byte-precheck gap;
   ROBO-lrzrdsrx (the Sitemap empty-authority check); ROBO-ujuviczh (the
@@ -230,24 +236,24 @@ the engine's verified crawler; n/o = not observable.
 
 | Case | robotstxtr | Bing Tester | Bing log | Yandex YA paste | Yandex YA site | Yandex log | Google GSC rep | Google log |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | Invalid Sitemap file URL (error), 2026-12-11, YA paste | Invalid Sitemap file URL (error), 2026-12-11, YA site | not fetched, 2026-12-11, crawler log | pending | inconclusive, 2026-12-11, crawler log |
-| 2a | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | Invalid Sitemap file URL (error), 2026-12-11, YA paste | Invalid Sitemap file URL (error), 2026-12-11, YA site | not fetched, 2026-12-11, crawler log | pending | inconclusive, 2026-12-11, crawler log |
-| 2b | clean | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | Invalid Sitemap file URL (error), 2026-12-11, YA paste | Invalid Sitemap file URL (error), 2026-12-11, YA site | not fetched, 2026-12-11, crawler log | pending | inconclusive, 2026-12-11, crawler log |
-| 2c | clean | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | no error, 2026-12-11, YA paste | no error, 2026-12-11, YA site | recovered as `/sm/c2c.xml`, 2026-12-08, crawler log | pending | inconclusive, 2026-12-11, crawler log |
-| 3 | `sitemap_internal_host` | no marker, 2026-12-04, Tester | n/o | no error, 2026-12-11, YA paste | no error, 2026-12-11, YA site | n/o | pending | n/o |
-| 4a | clean | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | no error, 2026-12-11, YA paste | no error, 2026-12-11, YA site | recovered as `/sm/c4a.xml`, 2026-12-08, crawler log | pending | inconclusive, 2026-12-11, crawler log |
-| 4a-t | clean | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | no error, 2026-12-11, YA paste | no error, 2026-12-11, YA site | recovered as `/sm/c4a-t.xml`, 2026-12-08, crawler log | pending | inconclusive, 2026-12-11, crawler log |
-| 4a-s | clean | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | no error, 2026-12-11, YA paste | no error, 2026-12-11, YA site | recovered as `/sm/c4a-s.xml`, 2026-12-09, crawler log | pending | inconclusive, 2026-12-11, crawler log |
-| 4b | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | no error, 2026-12-11, YA paste | no error, 2026-12-11, YA site | recovered as `/sm/c4b%20x.xml`, 2026-12-09, crawler log | pending | inconclusive, 2026-12-11, crawler log |
-| 5a | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | Invalid Sitemap file URL (error), 2026-12-11, YA paste | Invalid Sitemap file URL (error), 2026-12-11, YA site | rewritten to `/rl128.turczynski.pl/sm/c5a.xml`, 2026-12-08, crawler log | pending | inconclusive, 2026-12-11, crawler log |
-| 5b | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | Invalid Sitemap file URL (error), 2026-12-11, YA paste | Invalid Sitemap file URL (error), 2026-12-11, YA site | not fetched, 2026-12-11, crawler log | pending | inconclusive, 2026-12-11, crawler log |
-| 6a | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | Invalid Sitemap file URL (error), 2026-12-11, YA paste | Invalid Sitemap file URL (error), 2026-12-11, YA site | recovered as `/sm/c6a.xml`, 2026-12-08, crawler log | pending | inconclusive, 2026-12-11, crawler log |
-| 6b | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | Invalid Sitemap file URL (error), 2026-12-11, YA paste | Invalid Sitemap file URL (error), 2026-12-11, YA site | not fetched, 2026-12-11, crawler log | pending | inconclusive, 2026-12-11, crawler log |
-| 7 | clean | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | no error, 2026-12-11, YA paste | no error, 2026-12-11, YA site | recovered as `/sm/c7.xml`, 2026-12-09, crawler log | pending | inconclusive, 2026-12-11, crawler log |
-| 8 | clean | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | no error, 2026-12-11, YA paste | no error, 2026-12-11, YA site | recovered as `/sm/c8.xml`, 2026-12-08, crawler log | pending | inconclusive, 2026-12-11, crawler log |
-| control well-formed | clean | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | no error, 2026-12-11, YA paste | no error, 2026-12-11, YA site | fetched `/sm/control.xml`, 2026-12-09, crawler log | pending | inconclusive, 2026-12-11, crawler log |
-| control `Sitemap:` | `empty_sitemap_value` | marker "Add Sitemap" (error), 2026-12-04, Tester | n/o | Invalid Sitemap file URL (error), 2026-12-11, YA paste | Invalid Sitemap file URL (error), 2026-12-11, YA site | n/o | pending | n/o |
-| control `not a url` | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | Invalid Sitemap file URL (error), 2026-12-11, YA paste | Invalid Sitemap file URL (error), 2026-12-11, YA site | not fetched (no `/not%20a%20url`), 2026-12-11, crawler log | pending | inconclusive, 2026-12-11, crawler log |
+| 1 | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | Invalid Sitemap file URL (error), 2026-12-11, YA paste | Invalid Sitemap file URL (error), 2026-12-11, YA site | not fetched, 2026-12-11, crawler log | Error: Invalid sitemap URL (line 6), 2026-12-04, GSC rep | inconclusive, 2026-12-11, crawler log |
+| 2a | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | Invalid Sitemap file URL (error), 2026-12-11, YA paste | Invalid Sitemap file URL (error), 2026-12-11, YA site | not fetched, 2026-12-11, crawler log | no error, 2026-12-04, GSC rep | inconclusive, 2026-12-11, crawler log |
+| 2b | clean | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | Invalid Sitemap file URL (error), 2026-12-11, YA paste | Invalid Sitemap file URL (error), 2026-12-11, YA site | not fetched, 2026-12-11, crawler log | no error, 2026-12-04, GSC rep | inconclusive, 2026-12-11, crawler log |
+| 2c | clean | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | no error, 2026-12-11, YA paste | no error, 2026-12-11, YA site | recovered as `/sm/c2c.xml`, 2026-12-08, crawler log | no error, 2026-12-04, GSC rep | inconclusive, 2026-12-11, crawler log |
+| 3 | `sitemap_internal_host` | no marker, 2026-12-04, Tester | n/o | no error, 2026-12-11, YA paste | no error, 2026-12-11, YA site | n/o | no error, 2026-12-04, GSC rep | n/o |
+| 4a | clean | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | no error, 2026-12-11, YA paste | no error, 2026-12-11, YA site | recovered as `/sm/c4a.xml`, 2026-12-08, crawler log | no error, 2026-12-04, GSC rep | inconclusive, 2026-12-11, crawler log |
+| 4a-t | clean | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | no error, 2026-12-11, YA paste | no error, 2026-12-11, YA site | recovered as `/sm/c4a-t.xml`, 2026-12-08, crawler log | no error, 2026-12-04, GSC rep | inconclusive, 2026-12-11, crawler log |
+| 4a-s | clean | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | no error, 2026-12-11, YA paste | no error, 2026-12-11, YA site | recovered as `/sm/c4a-s.xml`, 2026-12-09, crawler log | n/o (10-sitemap limit), 2026-12-04, GSC rep | inconclusive, 2026-12-11, crawler log |
+| 4b | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | no error, 2026-12-11, YA paste | no error, 2026-12-11, YA site | recovered as `/sm/c4b%20x.xml`, 2026-12-09, crawler log | n/o (10-sitemap limit), 2026-12-04, GSC rep | inconclusive, 2026-12-11, crawler log |
+| 5a | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | Invalid Sitemap file URL (error), 2026-12-11, YA paste | Invalid Sitemap file URL (error), 2026-12-11, YA site | rewritten to `/rl128.turczynski.pl/sm/c5a.xml`, 2026-12-08, crawler log | n/o (10-sitemap limit), 2026-12-04, GSC rep | inconclusive, 2026-12-11, crawler log |
+| 5b | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | Invalid Sitemap file URL (error), 2026-12-11, YA paste | Invalid Sitemap file URL (error), 2026-12-11, YA site | not fetched, 2026-12-11, crawler log | n/o (10-sitemap limit), 2026-12-04, GSC rep | inconclusive, 2026-12-11, crawler log |
+| 6a | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | Invalid Sitemap file URL (error), 2026-12-11, YA paste | Invalid Sitemap file URL (error), 2026-12-11, YA site | recovered as `/sm/c6a.xml`, 2026-12-08, crawler log | n/o (10-sitemap limit), 2026-12-04, GSC rep | inconclusive, 2026-12-11, crawler log |
+| 6b | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | Invalid Sitemap file URL (error), 2026-12-11, YA paste | Invalid Sitemap file URL (error), 2026-12-11, YA site | not fetched, 2026-12-11, crawler log | n/o (10-sitemap limit), 2026-12-04, GSC rep | inconclusive, 2026-12-11, crawler log |
+| 7 | clean | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | no error, 2026-12-11, YA paste | no error, 2026-12-11, YA site | recovered as `/sm/c7.xml`, 2026-12-09, crawler log | n/o (10-sitemap limit), 2026-12-04, GSC rep | inconclusive, 2026-12-11, crawler log |
+| 8 | clean | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | no error, 2026-12-11, YA paste | no error, 2026-12-11, YA site | recovered as `/sm/c8.xml`, 2026-12-08, crawler log | n/o (10-sitemap limit), 2026-12-04, GSC rep | inconclusive, 2026-12-11, crawler log |
+| control well-formed | clean | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | no error, 2026-12-11, YA paste | no error, 2026-12-11, YA site | fetched `/sm/control.xml`, 2026-12-09, crawler log | no error, 2026-12-04, GSC rep | inconclusive, 2026-12-11, crawler log |
+| control `Sitemap:` | `empty_sitemap_value` | marker "Add Sitemap" (error), 2026-12-04, Tester | n/o | Invalid Sitemap file URL (error), 2026-12-11, YA paste | Invalid Sitemap file URL (error), 2026-12-11, YA site | n/o | Error: Invalid sitemap URL (line 4), 2026-12-04, GSC rep | n/o |
+| control `not a url` | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | Invalid Sitemap file URL (error), 2026-12-11, YA paste | Invalid Sitemap file URL (error), 2026-12-11, YA site | not fetched (no `/not%20a%20url`), 2026-12-11, crawler log | Error: Invalid sitemap URL (line 5), 2026-12-04, GSC rep | inconclusive, 2026-12-11, crawler log |
 | control `Disallow: /c/` at `/c/x` | disallowed | disallowed ("Not allowed", cites line 2 `Disallow: /c/`), 2026-12-04, Tester | n/a | disallowed ("prohibited … Disallow: /c/"), 2026-12-11, YA paste | disallowed ("prohibited … Disallow: /c/"), 2026-12-11, YA site | n/a | n/a | n/a |
 
 The Sitemaps reports of the three engines are lead only and get no column;
@@ -288,6 +294,19 @@ API checks on 2026-12-11 (lead-only): GSC's Sitemaps API for
 (consistent with Google's docs, though Googlebot has not yet fetched
 `/sm/control.xml`). Bing's `GetUrlInfo` on `https://rl128.turczynski.pl/`
 reports `/sm/control.xml` as `not held`.
+
+The `GSC rep` cells come from Google Search Console's Settings → `robots.txt`
+report on `sc-domain:turczynski.pl` (read 2026-12-11; latest fetch shown
+`2026-12-04 16:27` CET / `15:27Z`, 469 bytes). GSC displays a normalized copy
+of the file and truncates `Sitemap:` lines at 10 with the comment
+`# Limit of sitemaps reached (18 > 10)`, so the 8 cases past `4a-t` (`4a-s`,
+`4b`, `5a`, `5b`, `6a`, `6b`, `7`, `8`) are not observable in this
+single-body report. Among the 10 shown `Sitemap:` lines (blank line 3 removed,
+`4a` leading tab normalized to one space, `4a-t` trailing tab stripped), GSC
+reports 3 errors, each `"Error - Invalid sitemap URL detected; syntax not
+understood"`: line 4 (empty `Sitemap:`), line 5 (`not a url`) and line 6
+(case `1`, empty authority `https:///rl128.turczynski.pl/sm/c1.xml`). Cases
+`2a`, `2b`, `2c`, `3`, `4a`, `4a-t` and `control.xml` draw no error.
 
 The Sitemap crawler-log cells come from a 14-day edge access-log query on
 2026-12-11 (cutoff 15:33 UTC), counting only verified rows (`cfVerified`
@@ -618,3 +637,45 @@ only):
   Webmaster Sitemap files UI displays a banner that the tool is in read-only
   mode ("To add a new Sitemap file, use robots.txt"), so manual sitemap
   submission is currently unavailable on Yandex's side.
+
+## Empty-authority robots.txt redirect (ROBO-mqsxyqkl)
+
+### Question and setup
+
+When a host's `/robots.txt` answers `301` with an empty-authority `Location`
+header (`https:///host/robots.txt`), does each crawler recover the host the
+WHATWG way and fetch the target, or refuse/ignore the redirect?
+
+Deployed 2026-12-11 in `cloudflare-edge` (MR `!150`, merge `a2eb93e`, proxied
+`AAAA 100::` DNS records live at `16:43Z`):
+
+- **`rl283.turczynski.pl` (source):** `GET` and `HEAD /robots.txt` answer
+  `301` with exact `Location: https:///rl284.turczynski.pl/robots.txt`
+  (`no-store, no-transform`; live `curl` check at `2026-12-11T16:43:43Z`
+  confirmed Cloudflare's edge preserves the triple slash verbatim). Its
+  homepage `/` links `/ok/` and `/p/`, and it serves the IndexNow key,
+  `/BingSiteAuth.xml` and a plain 200 HTML page on other paths.
+- **`rl284.turczynski.pl` (target):** `GET` and `HEAD /robots.txt` answer
+  `200 text/plain; charset=utf-8` with `User-agent: *\nDisallow: /p/\n` (28
+  bytes, live-checked `2026-12-11T16:43:44Z`). `rl284` is never linked or
+  submitted anywhere else, so any verified crawler fetch of
+  `rl284/robots.txt` proves the redirect was followed, and whether `/p/` is
+  skipped on `rl283` shows whether its rule was applied.
+
+Discovery nudges on 2026-12-11: IndexNow POST for `rl283` (`/`, `/ok/`, `/p/`)
+at `16:44Z` accepted by Bing (`202`) and Yandex (`202`), with `bingbot/2.0`
+and `YandexBot/3.0` both fetching `rl283`'s IndexNow key file at `16:44:17Z`;
+GSC URL Inspection live test and Request indexing on `rl283/p/` at `16:44Z`.
+
+### Results
+
+Read at `2026-12-11T16:47Z` (verified crawler rows only):
+
+| Engine | Target `rl284/robots.txt` | Rule `/p/` on `rl283` | Reading |
+|---|---|---|---|
+| Google | not fetched after `Googlebot/2.1` hit `rl283/robots.txt` (`301`, `16:44:46.983Z`), 2026-12-11, crawler log | fetched (`200`) by `Google-InspectionTool/1.0` (`16:44:47Z`, "Crawl allowed? Yes") and `Googlebot/2.1` (`16:46:26.159Z`), 2026-12-11 | not followed, 2026-12-11, crawler log + live test |
+| Bing | pending (IndexNow 202; key file fetched `16:44:17Z`) | pending | pending |
+| Yandex | pending (IndexNow 202; key file fetched `16:44:17Z`) | pending | pending |
+
+At decommission (after `ROBO-vszgcrkb` and `ROBO-mqsxyqkl` close): delete the
+DNS records for `rl128`, `rl129`, `rl283` and `rl284`.
