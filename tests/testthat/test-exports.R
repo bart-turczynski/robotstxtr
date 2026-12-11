@@ -2,7 +2,7 @@
 # an owning v2 test file; adding or removing an export or a print method
 # fails here, so the ownership map is updated in the same change.
 
-test_that("the namespace exports exactly the fifteen public functions", {
+test_that("the namespace exports exactly the public functions", {
   expected <- c(
     "allowed_by_robots_text",
     "allowed_by_robots_url",
@@ -15,6 +15,7 @@ test_that("the namespace exports exactly the fifteen public functions", {
     "robots_evaluate_text_v1",
     "robots_evaluate_url_v1",
     "robots_fetch",
+    "robots_inspect_user_agents",
     "robots_resolve_matcher_profile_v1",
     "robots_validate_full",
     "robots_validate_text",

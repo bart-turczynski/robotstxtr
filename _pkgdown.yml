@@ -73,6 +73,7 @@ reference:
       - robots_validate_text
       - robots_validate_url
       - robots_validate_full
+      - robots_inspect_user_agents
 
   - title: "Engine-aware contract"
     desc: >
