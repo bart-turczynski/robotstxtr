@@ -205,7 +205,8 @@ both sides sits in a unit whose raw agents differ), \code{rule_key},
 \item \code{other_lines}, the non-access lines, shaped as \code{rules}:
 \code{body_label}, \code{capture_state}, \code{reader_view}, \code{status}, \code{type}
 (\code{sitemap} or \code{unknown}; in Bing's view also \code{crawl_delay}, and
-\code{user_agent} for an empty-valued line, which starts no group),
+\code{user_agent} for an empty-valued line, which starts no group; in
+Yandex's view \code{sitemap}, \code{clean_param}, \code{host} and \code{crawl_delay}),
 \code{name_raw}, \code{value_raw} and \code{line}.
 \item \code{other_line_changes}: \code{pair_id}, \code{from_document_id},
 \code{to_document_id}, \code{from_reader}, \code{to_reader}, \code{change} (\code{added} or

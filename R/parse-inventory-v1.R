@@ -8,9 +8,10 @@
 # value bytes beside the canonical value the matcher uses. Bing's view is the
 # vendored core's own parse inventory (robotstxtbing's Policy::inventory(),
 # BING-wkcgovqr; bound by ROBO-clmquwuo through bing_parse_inventory()),
-# grouped by Bing's rules, not Google's. Yandex waits on its core's
-# inventory (YDX-erlregdy, not vendored yet; bound by ROBO-yvcpayax), so its
-# rows read `not_available: ROBO-yvcpayax`. rfc9309's matcher (ROBO-tcgppljp)
+# grouped by Bing's rules, not Google's. Yandex's view is its vendored core's
+# own parse inventory (robotstxtyandex 0.4.0 Policy::parsed(), YDX-erlregdy;
+# bound by ROBO-yvcpayax through yandex_parse_inventory()), grouped by
+# Yandex's rules, not Google's. rfc9309's matcher (ROBO-tcgppljp)
 # reports no groups, and no open ticket would add them, so its rows read
 # `not_available: reserved`. They are never filled from Google's view, nor
 # from the validator's own R readings of Bing and Yandex (bing_line_kinds(),

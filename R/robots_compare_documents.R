@@ -213,7 +213,8 @@
 #'   * `other_lines`, the non-access lines, shaped as `rules`:
 #'     `body_label`, `capture_state`, `reader_view`, `status`, `type`
 #'     (`sitemap` or `unknown`; in Bing's view also `crawl_delay`, and
-#'     `user_agent` for an empty-valued line, which starts no group),
+#'     `user_agent` for an empty-valued line, which starts no group; in
+#'     Yandex's view `sitemap`, `clean_param`, `host` and `crawl_delay`),
 #'     `name_raw`, `value_raw` and `line`.
 #'   * `other_line_changes`: `pair_id`, `from_document_id`,
 #'     `to_document_id`, `from_reader`, `to_reader`, `change` (`added` or
@@ -2737,7 +2738,10 @@ cd_view_outcomes <- function(reader, evidence) {
   refused <- !is.na(res$policy_reason) &
     res$policy_reason == "claude_file_over_500000_bytes"
   list(key = evidence$source_id,
-       evaluated = cd_reader_status(res) == "available" & !refused,
+       evaluated = cd_reader_status(res) == "available" &
+         !is.na(res$matcher_status) &
+         res$matcher_status == "evaluated" &
+         !refused,
        refused = refused)
 }
 

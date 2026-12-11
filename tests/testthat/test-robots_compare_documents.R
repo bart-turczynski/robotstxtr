@@ -467,4 +467,27 @@ test_that("Yandex parse inventory reaches full comparator parity", {
   expect_identical(y_cells$url_decision, c("disallow", "allow"))
   expect_identical(y_cells$selected_group_lines[[1L]], c(1L, 2L, 3L))
   expect_identical(y_cells$selected_group_lines[[2L]], 1L)
+
+  # Over Yandex's 512,000-byte limit on a fetched 200, the evaluator returns
+  # policy_allow_all without reading rules, so the comparator declines a
+  # Yandex rules view.
+  big <- paste0("User-agent: *\nDisallow: /x\n#", strrep("a", 512100L), "\n")
+  big_docs <- data.frame(
+    document_id = c("small", "big"),
+    text = c("User-agent: *\nDisallow: /x\n", big),
+    http_status = c(200L, 200L),
+    order = 1:2,
+    stringsAsFactors = FALSE
+  )
+  cmp_big <- robots_compare_documents(
+    big_docs,
+    tokens = "Yandex",
+    readers = "yandex",
+    urls = "https://example.com/x",
+    derive_probes = FALSE
+  )
+  expect_true(is.na(cmp_big$pair_readers$n_rule_changes))
+  expect_identical(
+    sum(cmp_big$rules$body_label == cmp_big$documents$body_label[[2L]]), 0L
+  )
 })

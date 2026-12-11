@@ -388,7 +388,7 @@ int as_int_ydx(std::size_t x) { return static_cast<int>(x); }
 cpp11::writable::list inventory_of_yandex(
     const robotstxtyandex::ParseResult& parsed, const cpp11::strings& tokens) {
   using namespace cpp11::literals;
-  const robotstxtyandex::ParsedPolicy inv = parsed.policy.parsed();
+  const robotstxtyandex::ParsedPolicy& inv = parsed.policy.parsed();
 
   const R_xlen_t n_groups = static_cast<R_xlen_t>(inv.groups.size());
   cpp11::writable::integers group_id(n_groups);
