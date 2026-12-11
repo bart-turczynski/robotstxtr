@@ -2,18 +2,21 @@
 
 - Status: probe set and robotstxtr's own readings, 2026-12-04 (phase 1).
   The owner widened the scope on 2026-12-04 to the authority-ambiguity cases
-  (last section). Filled on 2026-12-04: the Sitemap cases' Bing Tester
-  column, and the authority-ambiguity cases' tool-tier cells. Filled on
-  2026-12-11 (crawler-log cutoff 2026-12-11T15:33Z): the Sitemap cases'
+  (below) and the empty-authority `301` redirect case (`ROBO-mqsxyqkl`).
+  Filled on 2026-12-04: the Sitemap cases' Bing Tester column, and the
+  authority-ambiguity cases' tool-tier cells. Filled on 2026-12-11
+  (`rl128`/`rl129` crawler-log cutoff `2026-12-11T15:33Z`): the Sitemap cases'
   Yandex log column (control fetched 2026-12-09), Yandex analyzer `YA paste`
   and `YA site` columns, the `GSC rep` column (fetched 2026-12-04, capped at
   10 Sitemap lines), Google's sitemap `<loc>` cells for A, B and D
-  (`GoogleOther`), Bing's sitemap `<loc>` control B (`bingbot/2.0`),
-  lead-only Sitemaps/URL-info API checks (GSC, Bing, Yandex), and the new
-  `ROBO-mqsxyqkl` empty-authority `301` redirect probe (`rl283` → `rl284`,
-  Googlebot result in; Bing/Yandex pending); the remaining crawler-log cells
-  are `inconclusive` (controls not yet fetched) or `pending` (Yandex Webmaster
-  Sitemap files tool is in read-only mode).
+  (`GoogleOther`), Bing's sitemap `<loc>` control B (`bingbot/2.0`), and
+  lead-only Sitemaps/URL-info API checks (GSC, Bing, Yandex); the remaining
+  `rl128`/`rl129` crawler-log cells are `inconclusive` (controls not yet
+  fetched) or `pending` (Yandex Webmaster Sitemap files tool is in read-only
+  mode). Also deployed and read on 2026-12-11 (`rl283`/`rl284` crawler-log
+  cutoff `2026-12-11T16:47Z`): the `ROBO-mqsxyqkl` empty-authority `301`
+  redirect probe (`rl283` → `rl284`, Googlebot result in; Bing/Yandex
+  pending).
 - Hosts: only the lab hosts `rl128.turczynski.pl`, `rl129.turczynski.pl`,
   `rl283.turczynski.pl`, `rl284.turczynski.pl` and `example.*` names. No
   private-corpus host appears here.
@@ -665,6 +668,8 @@ and `YandexBot/3.0` both fetching `rl283`'s IndexNow key file at `16:44:17Z`;
 GSC URL Inspection live test and Request indexing on `rl283/p/` at `16:44Z`.
 
 ### Results
+
+Read at `2026-12-11T16:47Z` (verified crawler rows only):
 
 | Engine | Target `rl284/robots.txt` | Rule `/p/` on `rl283` | Reading |
 |---|---|---|---|
