@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validation warns when valid UTF-8 rules contain characters in the Bing backend's Tester-based inert set (ROBO-wrlaufai).
+
 * `fetch_allow_ranges` preserves metadata-endpoint errors with ssrfr 1.1.0 and rejects zero-padded exact endpoint ranges (ROBO-yecdcaqx).
 
 * `robots_compare_documents()` fills Yandex's rules, groups, other lines and `selected_group_lines` from robotstxtyandex 0.4.0's own parse inventory (ROBO-yvcpayax).

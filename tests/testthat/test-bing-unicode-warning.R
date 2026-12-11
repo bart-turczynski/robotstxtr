@@ -1,0 +1,106 @@
+# Evidence: robotstxtbing 0.2.0 spec section 10, amendment 2026-12-03;
+# bingbot-latin1-sweep-served-v1 and adidxbot-latin1-sweep-served-v1,
+# units u-0080..u-00ff, u-0300..u-036f and m-00e9/m-0301.
+# The 2026-12-02 DECISIONS entry records the later-date 51-unit sample
+# per profile; the 2026-12-03 entry adopts the set and inference labels.
+bing_unicode_rows <- function(report) {
+  d <- report$diagnostics
+  d[d$code == "bing_rule_inert_unicode", , drop = FALSE]
+}
+
+test_that("the warning follows the adopted sweep set and keeps UTF-8 valid", {
+  # Every Latin-1 and combining sweep unit, plus higher-scalar controls.
+  points <- c(0x80:0x100, 0x300:0x370, 0x43F, 0x4E00, 0x1F600)
+  affected <- c(0x81, 0x8D, 0x8F, 0x90, 0x9D, 0xA0:0xFF,
+                0x301, 0x304, 0x305, 0x308, 0x30A, 0x327)
+  rules <- paste0("Disallow: /u/", sprintf("%04x", points), "/",
+                  intToUtf8(points, multiple = TRUE), "/")
+  body <- paste(c("User-agent: bingbot", rules, ""), collapse = "\n")
+  report <- robots_validate_text(body)
+  rows <- bing_unicode_rows(report)
+  expect_identical(rows$line, as.integer(which(points %in% affected) + 1L))
+  expect_true(all(rows$severity == "warning"))
+  expect_true(all(rows$directive == "disallow"))
+  expect_identical(report$documents$encoding, "utf-8")
+  expect_true(all(validUTF8(rows$message)))
+  expect_true(all(grepl("Bing Tester", rows$message, fixed = TRUE)))
+  expect_true(all(grepl("inferred", rows$message, fixed = TRUE)))
+  expect_true(all(grepl("Live crawler behavior is not established",
+                       rows$message, fixed = TRUE)))
+  raw_report <- robots_validate_text(charToRaw(body))
+  expect_identical(bing_unicode_rows(raw_report), rows)
+})
+
+test_that("canonical message: bing_rule_inert_unicode", {
+  body <- paste0(
+    "User-agent: adidxbot\nDisallow: /a\u00e9b\n",
+    "Allow: /a\u00e9b\nDisallow: /*e\u0301$\n"
+  )
+  rows <- bing_unicode_rows(robots_validate_text(body))
+  expect_identical(rows$line, 2:4)
+  expect_identical(rows$directive, c("disallow", "allow", "disallow"))
+  expect_match(rows$message[[1L]], "U+00E9 (UTF-8 C3 A9, line byte 13)",
+               fixed = TRUE)
+  expect_match(rows$message[[3L]], "U+0301 (UTF-8 CC 81, line byte 14)",
+               fixed = TRUE)
+  expect_match(rows$message[[2L]], "Allow, wildcard forms", fixed = TRUE)
+  expect_snapshot(rows$message[[1L]])
+})
+
+test_that("Bing grammar, comments and encoded controls avoid false warnings", {
+  body <- paste0(
+    "User-agent: bingbot\n",
+    "Disallow: /caf%C3%A9\nDisallow: /e%CC%81\n",
+    "Disallow: /ok # \u00e9\n# Disallow: /\u00e9\n",
+    "Disalow: /\u00e9\nDisallowAITraining: /\u00e9\n",
+    "Disallow /\u00e9\nSitemap: https://example.com/\u00e9\n",
+    "User-agent: \u00e9\nCrawl-delay: \u00e9\n",
+    "\ufeffDisallow: /\u00e9\n",
+    " \tDiSaLlOw \t: /caf\u00e9#comment\n"
+  )
+  rows <- bing_unicode_rows(robots_validate_text(body))
+  expect_identical(rows$line, 13L)
+  expect_identical(rows$directive, "disallow")
+  first <- robots_validate_text("\ufeffDisallow: /\u00e9\n")
+  expect_identical(nrow(bing_unicode_rows(first)), 0L)
+})
+
+test_that("malformed values keep encoding diagnostics without Unicode claims", {
+  body <- c(charToRaw("User-agent: bingbot\nDisallow: /caf"),
+            as.raw(0xe9), charToRaw("\nDisallow: /"),
+            as.raw(c(0xc3, 0x28)), charToRaw("\u00e9\n"))
+  report <- robots_validate_text(body)
+  expect_identical(nrow(bing_unicode_rows(report)), 0L)
+  expect_identical(report$documents$encoding, "invalid-utf-8")
+  d <- report$diagnostics
+  expect_identical(d$line[d$code == "invalid_utf8"], 2:3)
+
+  comment <- c(charToRaw("User-agent: bingbot\nDisallow: /\u00e9 # "),
+               as.raw(0xff), charToRaw("\n"))
+  report <- robots_validate_text(comment)
+  expect_identical(bing_unicode_rows(report)$line, 2L)
+  expect_true("invalid_utf8_comment" %in% report$diagnostics$code)
+})
+
+test_that("Bing reads past Google's line buffer and NUL cut", {
+  body <- c(charToRaw(paste0("User-agent: bingbot\nDisallow: /",
+                             strrep("a", 16663L), "\u00e9\nAllow: /a")),
+            as.raw(0), charToRaw("\u0301\n"))
+  rows <- bing_unicode_rows(robots_validate_text(body))
+  expect_identical(rows$line, 2:3)
+  expect_match(rows$message[[2L]], "NUL handling here is package behavior",
+               fixed = TRUE)
+})
+
+test_that("URL validation preserves the fetched bytes and warning", {
+  bytes <- charToRaw("User-agent: bingbot\nDisallow: /caf\u00e9\n")
+  local_fake_ssrfr(function(req) {
+    fake_response(200L, url = req$url, body = bytes)
+  })
+  from_url <- robots_validate_url("https://example.com/page")
+  from_text <- robots_validate_text(bytes)
+  expect_identical(bing_unicode_rows(from_url)$message,
+                   bing_unicode_rows(from_text)$message)
+  expect_identical(bing_unicode_rows(from_url)$line, 2L)
+  expect_identical(from_url$documents$encoding, "utf-8")
+})
