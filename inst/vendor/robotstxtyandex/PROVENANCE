@@ -15,21 +15,20 @@ Import record
 -------------
 The 0.2.0 payload was frozen manifest-first (ROBO-zfhakxcn, YI2, 2026-07-18)
 and imported byte for byte by a later unit (ROBO-qxfbkuyp, YI3a). This record
-describes the 0.3.1 re-vendor (ROBO-jtsmzesl, 2026-12-06, re-pinned from 0.3.0
-to 0.3.1 on 2026-12-07 before it reached main), which replaced the payload and
-the machine-readable manifest
+describes the 0.4.0 re-vendor (ROBO-yvcpayax, 2026-12-11), which replaced the
+0.3.1 payload and the machine-readable manifest
 (`inst/vendor/robotstxtyandex/MANIFEST.dcf`) in one unit. The integration
 contract for this pin is `design/robotstxtyandex-integration-v2-spec.md`
 (`robotstxtr.yandex-backend/v2`).
 
 Immutable pin identity
 ----------------------
-  Library version:            0.3.1
-  Payload Git revision:       3d04ea35abb88044b07ac23f72884877a715328e
-  Release tag:                0.3.1 (annotated; tag object
-                              0712132181a2780af08a961d62d216c404e3d2f1)
+  Library version:            0.4.0
+  Payload Git revision:       4cd80feea74c866d249a1d694e4b60b7bc9584ce
+  Release tag:                0.4.0 (annotated; tag object
+                              84d85b8315fa6d256801010d427b2d72080dc88a)
   Unix source-archive SHA-256:
-                              b6ea5e6febb413c2a8e4e116bdca486efaad9eca7950357c6b528427dda83e86
+                              e0ec52e66fd3f648da7387d423e12e9fb08dfb7fa7b8a2b2621120356d562c4a
   Compatibility profile ID:   yandex-0.2.0
   Accepted corpus revision:   c6c942c1d82df592b0840afe047069bd0e47c646
   Evidence snapshot:          049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3
@@ -37,59 +36,46 @@ Immutable pin identity
   Accepted expectations:      442 (414 oracle_observed, 28 documented);
                               6 candidates
   Language baseline:          C++17
-  Import date:                2026-12-07
+  Import date:                2026-12-11
 
-The payload identity is the release commit `3d04ea3...`, the target of the
-annotated tag `0.3.1`. 0.3.1 is a patch release of 0.3.0 (`607912a...`, tag
-object `07b18756...`): its only change is that `SelectorFor` no longer
-references `std::abort`, which `R CMD check` reports in compiled code. It
-changes no decision, status or diagnostic, and its profile identity is
-0.3.0's except `library_version` (robotstxtyandex `docs/RELEASE_0_3_1.md`).
-The profile-source and accepted-corpus revision `c6c942c...` is the earlier
-main-line merge at which the `yandex-0.2.0` behavior and its corpus were
-complete; neither release commit changes behavior or a corpus record
-(robotstxtyandex `docs/RELEASE_0_3_0.md`). The evidence
-snapshot is the Unix SHA-256 of that revision's source archive, reproduced for
-this import with the recipe in the release notes.
+The payload identity is the release commit `4cd80fe...`, the target of the
+annotated tag `0.4.0`. 0.4.0 adds the public `Policy::parsed()` owning parse
+inventory (`include/robotstxtyandex/parsed_policy.h`, `YDX-erlregdy`, MR !32).
+It changes no decision, status or diagnostic, and its profile identity stays
+`yandex-0.2.0` at `c6c942c...` except `library_version` (robotstxtyandex
+`docs/RELEASE_0_4_0.md`).
 
 The source-archive SHA-256 above is the Unix digest of
-`git archive --format=tar.gz --prefix=robotstxtyandex-0.3.1/ 3d04ea3...`, the
-recipe the 0.2.0 handoff used for its payload (that recipe reproduces the 0.2.0
-digest `366dd57e...` and the 0.3.0 digest `af521c7a...` here). robotstxtyandex
-publishes no digest for the 0.3.1 payload archive, so this one was computed
-for the import. A moving branch, a
-tag without a recorded target, or a sibling worktree is not a valid pin.
+`git archive --format=tar.gz --prefix=robotstxtyandex-0.4.0/ 4cd80fe...`,
+computed for this import. A moving branch, a tag without a recorded target, or
+a sibling worktree is not a valid pin.
 
 Owner approval
 --------------
-The owner approved the pin on 2026-12-07 (ROBO-jtsmzesl, explicit consent in
-the robotstxtr session): robotstxtyandex 0.3.1 as released by YDX-kguojnrj,
-profile `yandex-0.2.0`. It replaces the 0.3.0 pin (`607912a`, approved
-2026-12-06, which never reached main) and, on main, the 0.2.0 pin `fdd60a7`
-(profile `yandex-0.1.0`).
+The owner approved the pin on 2026-12-11 (ROBO-yvcpayax, explicit consent in
+the robotstxtr session): robotstxtyandex 0.4.0 as released by MR !33, profile
+`yandex-0.2.0`. It replaces the 0.3.1 pin (`3d04ea3`, ROBO-jtsmzesl).
 
 Serialized matcher revision:
-  robotstxtyandex/0.3.1+payload.3d04ea35abb88044b07ac23f72884877a715328e;profile=yandex-0.2.0;corpus=c6c942c1d82df592b0840afe047069bd0e47c646;evidence=049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3;profile-source=c6c942c1d82df592b0840afe047069bd0e47c646
+  robotstxtyandex/0.4.0+payload.4cd80feea74c866d249a1d694e4b60b7bc9584ce;profile=yandex-0.2.0;corpus=c6c942c1d82df592b0840afe047069bd0e47c646;evidence=049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3;profile-source=c6c942c1d82df592b0840afe047069bd0e47c646
 
 Standalone verification result
 ------------------------------
-The payload tree at `3d04ea3` was transcribed read-only from the standalone
-repository with `git show <commit>:<path>`, each file's blob id checked
-against the tree. All five compatibility-profile identity fields returned by
-`src/version.cc` (`library_version`, `profile_id`,
-`accepted_corpus_revision`, `evidence_snapshot`, `profile_source_revision`)
-match the release notes and the integration contract. Per-file SHA-256 for
-the exact 22-file production set is recorded in the machine-readable manifest.
+The payload tree at `4cd80fe` was transcribed read-only from the standalone
+repository with `git show <commit>:<path>`. All five compatibility-profile
+identity fields returned by `src/version.cc` match `docs/RELEASE_0_4_0.md` and
+the integration contract. Per-file SHA-256 for the exact 23-file production set
+is recorded in the machine-readable manifest.
 
 Approved vendored file set
 --------------------------
 The approved set contains only the production files required to compile the
 pinned payload — no examples, no fuzz targets, and no test files. Against
-0.2.0 the set gains one private header, `ascii.h`.
+0.3.1 the set gains one public header, `parsed_policy.h`.
 
-  5 public headers (source `include/robotstxtyandex/` -> vendor
+  6 public headers (source `include/robotstxtyandex/` -> vendor
     `src/vendor/robotstxtyandex/include/robotstxtyandex/`):
-      diagnostic.h  metadata.h  policy.h  result.h  version.h
+      diagnostic.h  metadata.h  parsed_policy.h  policy.h  result.h  version.h
 
   8 production translation units (source `src/` -> vendor
     `src/vendor/robotstxtyandex/src/`):
@@ -129,7 +115,7 @@ Deterministic offline fidelity commands
 Per-file, against a read-only standalone checkout:
 
   git -C <robotstxtyandex-checkout> \
-    show 3d04ea35abb88044b07ac23f72884877a715328e:<source-path> \
+    show 4cd80feea74c866d249a1d694e4b60b7bc9584ce:<source-path> \
     | shasum -a 256
 
 Whole vendored tree, offline, from the package source root (no sibling

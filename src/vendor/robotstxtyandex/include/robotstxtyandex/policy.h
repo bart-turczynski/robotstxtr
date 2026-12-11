@@ -7,6 +7,7 @@
 
 #include "robotstxtyandex/diagnostic.h"
 #include "robotstxtyandex/metadata.h"
+#include "robotstxtyandex/parsed_policy.h"
 #include "robotstxtyandex/result.h"
 
 namespace robotstxtyandex {
@@ -58,6 +59,11 @@ class Policy {
   // See docs/API.md, "Token evaluation".
   TokenEvaluationResult EvaluateToken(std::string_view product_token,
                                       std::string_view request_target) const;
+
+  // Immutable owning parse inventory; see parsed_policy.h for byte and line
+  // semantics. The reference stays valid until this policy is assigned or
+  // destroyed. Copies may share it; concurrent reads are safe.
+  const ParsedPolicy& parsed() const noexcept;
 
   const std::vector<SitemapEntry>& sitemaps() const noexcept;
   const std::vector<CleanParamRule>& clean_params() const noexcept;

@@ -154,7 +154,7 @@ test_that("Google parse inventory keeps raw value bytes beside canonical", {
   inv <- parse_inventory_v1(body, readers = c("google", "yandex", "rfc9309"))
   expect_identical(
     inv$readers$view_status,
-    c("complete", "not_available", "not_available")
+    c("complete", "complete", "not_available")
   )
 
   rules <- inv$rules[inv$rules$reader_view == "google", ]

@@ -30,3 +30,13 @@ yandex_evaluate_checked_batch <- function(bodies, body_index, product_tokens,
   )
   native
 }
+
+# Parse inventory (Policy::parsed(), robotstxtyandex 0.4.0, ROBO-yvcpayax) of
+# each distinct raw body, plus per-token selected group start lines from
+# EvaluateToken.
+yandex_parse_inventory <- function(bodies, product_tokens = character()) {
+  robotstxtr_checked_inventory_(
+    bodies = bodies,
+    tokens = as.character(product_tokens)
+  )
+}

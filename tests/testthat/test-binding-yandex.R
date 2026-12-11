@@ -193,7 +193,7 @@ test_that("Yandex extractor preserves path/query and strips fragment", {
 
 # --- Adapter empty batch & parse inventory ----------------------------------
 
-test_that("Yandex empty batch matches prototype; inventory is not_available", {
+test_that("Yandex empty batch matches prototype and parse inventory is live", {
   empty <- match_yandex_v1(list(), character(), character())
   non_empty <- match_yandex_v1(
     list(charToRaw("User-agent: Yandex\nDisallow: /x\n")),
@@ -205,6 +205,64 @@ test_that("Yandex empty batch matches prototype; inventory is not_available", {
   inv <- parse_inventory_v1(
     charToRaw("User-agent: Yandex\nDisallow: /x\n"), readers = "yandex"
   )
-  expect_identical(inv$readers$view_status, "not_available")
-  expect_identical(nrow(inv$rules[inv$rules$status == "available", ]), 0L)
+  expect_identical(inv$readers$view_status, "complete")
+  expect_identical(inv$readers$groups, "available")
+  expect_identical(inv$readers$rules, "available")
+  expect_identical(inv$readers$other_lines, "available")
+  expect_identical(inv$readers$diagnostics, "available")
+  expect_identical(nrow(inv$rules), 1L)
+  expect_identical(inv$rules$type, "disallow")
+  expect_identical(inv$rules$value_raw[[1L]], charToRaw("/x"))
+  expect_identical(inv$rules$value_matched, "/x")
+  expect_identical(inv$rules$line, 2L)
+})
+
+test_that("Yandex parse inventory covers stack breaks, BOM, CR, non-ASCII", {
+  # Blank line breaks a Yandex User-agent stack (BotA gets no rules; BotB /p).
+  split_body <- charToRaw(paste0(
+    "User-agent: BotA\n\nUser-agent: BotB\nDisallow: /p\n"
+  ))
+  inv_split <- parse_inventory_v1(split_body, readers = c("google", "yandex"))
+  y_groups <- inv_split$groups[inv_split$groups$reader_view == "yandex", ]
+  g_groups <- inv_split$groups[inv_split$groups$reader_view == "google", ]
+  expect_identical(nrow(g_groups), 1L)
+  expect_identical(nrow(y_groups), 2L)
+  expect_identical(y_groups$group_key, c("bota", "botb"))
+  expect_identical(y_groups$line, c(1L, 3L))
+
+  # BOM skipped without shifting line 1; bare CR and CR CR LF line numbering;
+  # empty User-agent inside stack; non-ASCII raw bytes; all 4 non-access types.
+  bom <- as.raw(c(0xef, 0xbb, 0xbf))
+  cafe <- c(charToRaw("/caf"), as.raw(c(0xc3, 0xa9)))
+  body <- c(
+    bom,
+    charToRaw("User-agent: Yandex\r"),
+    charToRaw("User-agent:\r\r\n"),
+    charToRaw("Disallow: "), cafe, charToRaw("\n"),
+    charToRaw("Sitemap: https://example.com/s.xml\n"),
+    charToRaw("Clean-param: ref /articles/\n"),
+    charToRaw("Host: example.com\n"),
+    charToRaw("Crawl-delay: 2\n"),
+    charToRaw("User-agent: Yandex\nAllow: /ok\n")
+  )
+  inv <- parse_inventory_v1(body, readers = "yandex")
+  expect_identical(inv$groups$line, c(1L, 9L))
+  expect_identical(inv$rules$line, c(4L, 10L))
+  expect_identical(inv$rules$value_raw[[1L]], cafe)
+  expect_identical(inv$rules$value_matched[[1L]], "/caf\u00e9")
+  expect_identical(
+    inv$other_lines$type,
+    c("sitemap", "clean_param", "host", "crawl_delay")
+  )
+  expect_identical(inv$other_lines$line, c(5L, 6L, 7L, 8L))
+  expect_true("empty_user_agent" %in% inv$diagnostics$code)
+  expect_true("unsupported_directive" %in% inv$diagnostics$code)
+
+  # Matched rule from evaluator belongs to the selected group in the inventory.
+  eval_res <- robots_evaluate_text_v1(
+    body, "https://example.com/ok", "Yandex", reader = "yandex"
+  )$results
+  expect_identical(eval_res$url_decision, "allow")
+  expect_identical(eval_res$matched_line, 10L)
+  expect_true(eval_res$matched_line %in% inv$rules$line)
 })

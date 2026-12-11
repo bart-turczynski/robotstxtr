@@ -3346,8 +3346,8 @@ match_google_batch_v1 <- function(bodies, urls, product_tokens,
 # below byte-equals that manifest's MatcherRevision field.
 yandex_matcher_identity_v1 <- function() {
   list(
-    library_version = "0.3.1",
-    payload_commit = "3d04ea35abb88044b07ac23f72884877a715328e",
+    library_version = "0.4.0",
+    payload_commit = "4cd80feea74c866d249a1d694e4b60b7bc9584ce",
     profile_id = "yandex-0.2.0",
     accepted_corpus_revision = "c6c942c1d82df592b0840afe047069bd0e47c646",
     evidence_snapshot = paste0(
