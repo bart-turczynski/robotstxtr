@@ -266,7 +266,8 @@ test_that("unmeasured inputs pass as given, and the note names them", {
         paste0("left as given, ",
                if (case$unmeasured %in% c("raw byte outside ASCII", "raw space",
                      "dot segment", "percent-encoded dot segment") &&
-                   validUTF8(case$url)) {
+                   validUTF8(case$url) &&
+                   !case$url %in% c("/a/./b", "/a/%2E/b", "/a/.%2E/b")) {
                  "measured but not modeled"
                } else "unmeasured", " for ", preset, ": "),
         fixed = TRUE, info = case$url
@@ -751,7 +752,8 @@ test_that("chatgpt records its HTML body, cross-host 301 and refusal onset", {
   expect_match(onset$note, "a delay that differs by host (AGEN-hnmjzaco:",
                fixed = TRUE)
   expect_match(onset$note, "inconclusive on the strict reading", fixed = TRUE)
-  expect_match(onset$note, "a newly allowed path fetched 15 to 128 s", fixed = TRUE)
+  expect_match(onset$note, "a newly allowed path fetched 15 to 128 s",
+               fixed = TRUE)
   expect_match(onset$note, "6 h, gone by 8 h", fixed = TRUE)
   expect_match(onset$note, "not modeled, the reader reads the body it is given",
                fixed = TRUE)

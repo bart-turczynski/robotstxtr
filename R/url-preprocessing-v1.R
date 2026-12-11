@@ -1174,6 +1174,19 @@ agent_matcher_url_v1 <- function(url, preset, steps) {
   if (!utf8_body_valid_v1(input$bytes)) {
     known <- setdiff(known, "raw byte outside ASCII")
   }
+  # Only .. and %2E%2E were probed; a mixed or single encoded dot
+  # remains unmeasured even when the URL also holds a measured spelling.
+  segments <- strsplit(rawToChar(url_target_parts_v1(input$bytes)$path),
+                       "/", fixed = TRUE, useBytes = TRUE)[[1L]]
+  encoded <- grepl("%2[eE]", segments, useBytes = TRUE) &
+    gsub("%2[eE]", ".", segments, useBytes = TRUE) %in% c(".", "..")
+  if (any(encoded) &&
+        any(!grepl("^%2[eE]%2[eE]$", segments[encoded], useBytes = TRUE))) {
+    known <- setdiff(known, "percent-encoded dot segment")
+  }
+  if ("." %in% segments) {
+    known <- setdiff(known, "dot segment")
+  }
   unmeasured <- setdiff(unmeasured, known)
   parts <- c(
     stepped$changed,

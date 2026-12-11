@@ -110,3 +110,22 @@ test_that("invalid UTF-8 keeps Claude-specific byte-check statements silent", {
   expect_equal(nrow(row), 1L)
   expect_match(row$message, "except Claude-User", fixed = TRUE)
 })
+
+
+test_that("unprobed dot spellings retain unmeasured result notes", {
+  for (reader in c("claude", "chatgpt")) {
+    for (path in c("/a/%2e/b", "/a/.%2e/b", "/a/./b",
+                   "/%2e%2e/a/.%2e/b")) {
+      x <- robots_evaluate_text_v1("User-agent: *\n", path,
+                                    reader = reader)$results
+      expect_match(x$url_preprocessing_note, "left as given, unmeasured",
+                   fixed = TRUE, info = path)
+      expect_false(grepl("measured but not modeled", x$url_preprocessing_note,
+                        fixed = TRUE), info = path)
+    }
+    x <- robots_evaluate_text_v1("User-agent: *\n", "/a/%2e%2e/b",
+                                  reader = reader)$results
+    expect_match(x$url_preprocessing_note, "measured but not modeled",
+                 fixed = TRUE)
+  }
+})
