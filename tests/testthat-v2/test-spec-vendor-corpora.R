@@ -41,12 +41,8 @@ corpus_body <- function(dir, rec) {
   readBin(path, "raw", n = as.integer(rec$byte_size))
 }
 
-hex_raw <- function(hex) {
-  if (!nzchar(hex)) {
-    return(raw(0))
-  }
-  starts <- seq.int(1L, nchar(hex), by = 2L)
-  as.raw(strtoi(substring(hex, starts, starts + 1L), 16L))
+corpus_hex_raw <- function(hex) {
+  if (nzchar(hex)) edge_hex_bytes(hex) else raw(0)
 }
 
 # The row's matched rule against a record's (NULL for no rule): line, type,
@@ -104,14 +100,14 @@ test_that("the pin fails on one changed byte and on a changed count", {
 })
 
 test_that("the package verifiers accept both corpora at the pinned counts", {
-  bing <- robotstxtr:::verify_bing_corpus(corpus_dir(corpus_entry("bing")))
+  bing_entry <- corpus_entry("bing")
+  bing <- robotstxtr:::verify_bing_corpus(corpus_dir(bing_entry))
   expect_true(bing$ok)
-  expect_identical(bing$n_records, 243L)
-  yandex <- robotstxtr:::verify_yandex_corpus(
-    corpus_dir(corpus_entry("yandex"))
-  )
+  expect_identical(bing$n_records, as.integer(bing_entry$case_count))
+  yandex_entry <- corpus_entry("yandex")
+  yandex <- robotstxtr:::verify_yandex_corpus(corpus_dir(yandex_entry))
   expect_true(yandex$ok)
-  expect_identical(yandex$n_records, 442L)
+  expect_identical(yandex$n_records, as.integer(yandex_entry$case_count))
 })
 
 test_that("every Bing corpus record matches the public facade once", {
@@ -125,6 +121,9 @@ test_that("every Bing corpus record matches the public facade once", {
     row <- x$results[1L, , drop = FALSE]
     want <- rec$matcher_expected
     found <- character()
+    if (!identical(row$matcher_backend, "bing")) {
+      found <- c(found, sprintf("backend %s", row$matcher_backend))
+    }
     if (!identical(row$matcher_status, want$matcher_status)) {
       found <- c(found, sprintf("status %s", row$matcher_status))
     }
@@ -137,7 +136,7 @@ test_that("every Bing corpus record matches the public facade once", {
     }
     rule <- want$matched_rule
     found <- c(found, rule_mismatches(
-      row, rule, if (!is.null(rule)) hex_raw(rule$value_raw_hex)
+      row, rule, if (!is.null(rule)) corpus_hex_raw(rule$value_raw_hex)
     ))
     if (length(found) > 0L) {
       mismatches <- c(mismatches, paste0(rec$case_id, ": ", found))
@@ -157,6 +156,9 @@ test_that("every Yandex corpus record matches the public facade once", {
     row <- x$results[1L, , drop = FALSE]
     want <- rec$expected
     found <- character()
+    if (!identical(row$matcher_backend, "yandex")) {
+      found <- c(found, sprintf("backend %s", row$matcher_backend))
+    }
     if (!identical(row$matcher_status, "evaluated")) {
       found <- c(found, sprintf("status %s", row$matcher_status))
     }
