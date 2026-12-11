@@ -31,7 +31,7 @@ repos:
       # byte-exact fixture (bodies carry deliberate trailing spaces, CRLF and
       # missing final newlines; cases.json is canonically serialized), so it is
       # excluded for the same reason. testthat snapshots under
-      # tests/testthat/_snaps/ and tests/testthat-v2/_snaps/ are the third
+      # tests/testthat/_snaps/ is the third
       # case: testthat owns those files
       # byte-for-byte and rewrites them on every run, so a whitespace hook that
       # strips the trailing newline just loses a race with the next test run --
@@ -46,7 +46,7 @@ repos:
       # spec at a pinned commit, byte-identical to it apart from the pin note
       # (ROBO-wlhiavfz); resync it from upstream rather than editing it.
       - id: end-of-file-fixer
-        exclude: &fixer-excludes '^(\.fleet-ci/|src/vendor/|inst/yandex-corpus/|tests/testthat/_snaps/|tests/testthat-v2/_snaps/|design/robotstxtbing-v2-spec\.md$)'
+        exclude: &fixer-excludes '^(\.fleet-ci/|src/vendor/|inst/yandex-corpus/|tests/testthat/_snaps/|design/robotstxtbing-v2-spec\.md$)'
       - id: trailing-whitespace
         exclude: *fixer-excludes
       - id: check-merge-conflict
@@ -174,12 +174,11 @@ repos:
         stages: [pre-push]
       # The test-suite ratchet (ROBO-ackuvkaa): no tracker IDs in file names
       # or text, no help-page or design-doc reads, no unallowlisted `:::`.
-      # It blocks under tests/testthat-v2/ and tests/spec/ and only counts
-      # under the legacy tests/testthat/ (verbose, so the counts show).
+      # Blocking under tests/testthat/ and tests/spec/.
       # Stdlib Python and offline; its self-test runs when the script or
       # its allowlist changes.
       - id: test-ratchet
-        name: test-suite ratchet (v2 blocks, legacy warns)
+        name: test-suite ratchet (blocking)
         entry: python3 scripts/check-test-ratchet.py
         language: system
         pass_filenames: false

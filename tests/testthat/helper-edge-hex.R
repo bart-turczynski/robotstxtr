@@ -1,5 +1,5 @@
-# The `.hex` fixture decoder shared by the edge-case catalog tests
-# (ROBO-mxermwed) and the library comparison tests (ROBO-dqqkvwts).
+# The `.hex` fixture decoder: a robots.txt body written as hex digits, so
+# CRLF, BOM and NUL bytes survive git, editors and R's string handling.
 #
 # Lowercase hex digits and whitespace only, an even number of digits: any
 # other character or a dangling nibble is a broken fixture, not a byte.
