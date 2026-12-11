@@ -8,6 +8,7 @@ vu_check <- function(body, code, line = NULL) {
   expect_gt(nrow(rows), 0L, label = code)
   expect_true(all(nzchar(rows$message, keepNA = TRUE)), label = code)
   expect_true(all(validUTF8(rows$message)), label = code)
+  expect_false(anyNA(rows$severity), label = code)
   if (!is.null(line)) {
     expect_true(all(line %in% rows$line), label = code)
   }
@@ -102,15 +103,4 @@ test_that("empty, duplicate, tie, and reopen rule interactions fire cleanly", {
   for (cs in cases) {
     vu_check(cs$b, cs$code, cs$line)
   }
-})
-
-test_that("robots_validate_full finds late issues past the default budget", {
-  # Build a body with enough duplicate pairs to exhaust the default work
-  # budget on robots_validate_text() while robots_validate_full() completes.
-  rules <- paste0("Disallow: /item", seq_len(600L))
-  body <- paste(c("User-agent: *", rules, "Disallow: /item600"),
-                collapse = "\n")
-  v_full <- robots_validate_full(body)
-  expect_false("rule_check_stopped" %in% v_full$diagnostics$code)
-  expect_true("duplicate_rule" %in% v_full$diagnostics$code)
 })

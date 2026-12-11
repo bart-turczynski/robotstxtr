@@ -45,13 +45,16 @@ test_that("transport, safety refusal and bad URL emit acquisition rows", {
   local_fake_ssrfr(function(req) fake_failure("timeout"))
   v_to <- robots_validate_url("http://example.com/page")
   expect_true("acquisition_transport_failed" %in% v_to$diagnostics$code)
+  rvu_check_props(v_to$diagnostics, "timeout")
 
   local_no_fetch()
   v_ssrf <- robots_validate_url("http://127.0.0.1/page")
   expect_true("acquisition_safety_refused" %in% v_ssrf$diagnostics$code)
+  rvu_check_props(v_ssrf$diagnostics, "ssrf")
 
   v_bad <- robots_validate_url("not-a-url")
   expect_true("acquisition_input_invalid" %in% v_bad$diagnostics$code)
+  rvu_check_props(v_bad$diagnostics, "invalid-url")
 })
 
 test_that("redirects emit same-site, cross-site, other-path and loop rows", {
@@ -65,6 +68,7 @@ test_that("redirects emit same-site, cross-site, other-path and loop rows", {
   local_fake_ssrfr(router$handler)
   v_same <- robots_validate_url("http://a.example.com/x")
   expect_true("redirect_same_site" %in% v_same$diagnostics$code)
+  rvu_check_props(v_same$diagnostics, "same-site")
 
   # Cross-site redirect.
   router_x <- fake_router(list(
@@ -74,6 +78,7 @@ test_that("redirects emit same-site, cross-site, other-path and loop rows", {
   local_fake_ssrfr(router_x$handler)
   v_cross <- robots_validate_url("http://one.test/x")
   expect_true("redirect_cross_site" %in% v_cross$diagnostics$code)
+  rvu_check_props(v_cross$diagnostics, "cross-site")
 
   # Redirect to a non-/robots.txt path on the same origin.
   router_p <- fake_router(list(
@@ -83,6 +88,7 @@ test_that("redirects emit same-site, cross-site, other-path and loop rows", {
   local_fake_ssrfr(router_p$handler)
   v_path <- robots_validate_url("http://one.test/x")
   expect_true("redirect_other_path" %in% v_path$diagnostics$code)
+  rvu_check_props(v_path$diagnostics, "other-path")
 
   # Redirect loop.
   router_l <- fake_router(list(
@@ -91,6 +97,7 @@ test_that("redirects emit same-site, cross-site, other-path and loop rows", {
   local_fake_ssrfr(router_l$handler)
   v_loop <- robots_validate_url("http://loop.test/x")
   expect_true("acquisition_redirect_loop" %in% v_loop$diagnostics$code)
+  rvu_check_props(v_loop$diagnostics, "loop")
 })
 
 test_that("HTTPS downgrade is refused in strict mode and noted in crawler", {
@@ -103,11 +110,13 @@ test_that("HTTPS downgrade is refused in strict mode and noted in crawler", {
     "https://sec.test/x", safety_level = "strict"
   )
   expect_true("acquisition_redirect_downgrade" %in% v_strict$diagnostics$code)
+  rvu_check_props(v_strict$diagnostics, "downgrade-strict")
 
   v_crawl <- robots_validate_url(
     "https://sec.test/x", safety_level = "crawler"
   )
   expect_true("redirect_downgrade_followed" %in% v_crawl$diagnostics$code)
+  rvu_check_props(v_crawl$diagnostics, "downgrade-crawler")
 })
 
 test_that("Content-Type diagnostics fire on bad media types and charsets", {

@@ -7,6 +7,7 @@ sm_rows <- function(body, code) {
   expect_gt(nrow(rows), 0L, label = code)
   expect_true(all(nzchar(rows$message, keepNA = TRUE)), label = code)
   expect_true(all(validUTF8(rows$message)), label = code)
+  expect_false(anyNA(rows$severity), label = code)
   rows
 }
 
@@ -38,6 +39,8 @@ test_that("internal/private Sitemap hosts and cross-site sitemaps fire", {
   })
   v <- robots_validate_url("http://example.com/page")
   expect_true("sitemap_cross_site" %in% v$diagnostics$code)
+  expect_true(all(nzchar(v$diagnostics$message, keepNA = TRUE)))
+  expect_false(anyNA(v$diagnostics$severity))
 
   # Same-site sitemap on a PSL registrable domain draws no sitemap_cross_site.
   local_fake_ssrfr(function(req) {

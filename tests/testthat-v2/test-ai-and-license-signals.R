@@ -6,6 +6,7 @@ ai_rows <- function(body, code) {
   expect_gt(nrow(rows), 0L, label = code)
   expect_true(all(nzchar(rows$message, keepNA = TRUE)), label = code)
   expect_true(all(validUTF8(rows$message)), label = code)
+  expect_false(anyNA(rows$severity), label = code)
   rows
 }
 

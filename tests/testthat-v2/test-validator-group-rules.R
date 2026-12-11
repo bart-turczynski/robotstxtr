@@ -8,6 +8,7 @@ vg_case <- function(body, code, line = NULL) {
   expect_gt(nrow(rows), 0L, label = code)
   expect_true(all(nzchar(rows$message, keepNA = TRUE)), label = code)
   expect_true(all(validUTF8(rows$message)), label = code)
+  expect_false(anyNA(rows$severity), label = code)
   if (!is.null(line)) {
     expect_true(all(line %in% rows$line), label = code)
   }
@@ -90,9 +91,16 @@ test_that("multi-rule group fixture emits sorted unique (code, line) rows", {
   d <- robots_validate_text(body)$diagnostics
   key <- paste(d$code, d$line, sep = ":")
   expect_identical(key[duplicated(key)], character())
-  expect_true(all(c(
-    "rule_without_user_agent",
-    "user_agent_duplicate_in_group",
-    "user_agent_repeated_group"
-  ) %in% d$code))
+  got <- d[order(d$code, d$line, method = "radix"), c("code", "line")]
+  rownames(got) <- NULL
+  want <- data.frame(
+    code = c(
+      "rule_without_user_agent",
+      "user_agent_duplicate_in_group",
+      "user_agent_repeated_group"
+    ),
+    line = c(1L, 3L, 6L),
+    stringsAsFactors = FALSE
+  )
+  expect_identical(got, want)
 })
