@@ -101,7 +101,7 @@ test_that("the fixed path list covers the documented probe kinds", {
   expect_false(anyDuplicated(p) > 0L)
   for (needed in c(
     "", "/", "/$", "/*", "/%2F", "/%2f", "/%2A", "/%2a", "/A", "/a",
-    "/index.html", "/Index.HTML", "/?q=1", "/café"
+    "/index.html", "/Index.HTML", "/?q=1", "/caf\u00e9"
   )) {
     expect_true(needed %in% p, info = needed)
   }

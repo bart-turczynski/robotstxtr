@@ -339,3 +339,96 @@ test_that("URLs over 2048 bytes skip rfc3986-vs-whatwg disagreement check", {
   expect_identical(w$matcher_url, "https://example.com/no")
   expect_identical(w$url_decision, "disallow")
 })
+
+# --- Per-batch URL preprocessing deduplication --------------------------------
+
+test_that("repeated URLs in a batch match single-row evaluation across modes", {
+  utf8_cafe <- "https://example.com/r/caf\u00e9"
+  latin1_cafe <- iconv(utf8_cafe, from = "UTF-8", to = "latin1")
+  Encoding(latin1_cafe) <- "latin1"
+  urls <- c(
+    "https://example.com/a/./b",
+    "https://example.com/d/%2e%2e/no",
+    utf8_cafe,
+    latin1_cafe,
+    "http://[::1/bad",
+    "",
+    NA_character_
+  )
+  rep_idx <- c(1L, 3L, 4L, 2L, 1L, 5L, 3L, 6L, 7L, 2L, 4L, 1L)
+  batch_urls <- urls[rep_idx]
+  body <- paste0(
+    "User-agent: *\n",
+    "Disallow: /no\n",
+    "Disallow: /r/caf%C3%A9\n"
+  )
+
+  for (mode in c("rfc3986", "whatwg", "none")) {
+    batched <- robots_evaluate_text_v1(
+      body, batch_urls, "Googlebot", "google", "google",
+      url_normalization = mode
+    )$results
+    singles <- do.call(rbind, lapply(urls, function(u) {
+      robots_evaluate_text_v1(
+        body, u, "Googlebot", "google", "google", url_normalization = mode
+      )$results
+    }))
+    expected <- singles[rep_idx, , drop = FALSE]
+    expected$input_id <- seq_len(nrow(expected))
+    rownames(expected) <- NULL
+    rownames(batched) <- NULL
+    expect_identical(batched, expected, info = mode)
+    expect_identical(
+      Encoding(batched$matcher_url),
+      Encoding(expected$matcher_url),
+      info = paste(mode, "encoding")
+    )
+  }
+
+  for (reader in c("claude", "chatgpt", "gemini")) {
+    batched <- robots_evaluate_text_v1(
+      body, batch_urls, reader = reader
+    )$results
+    singles <- do.call(rbind, lapply(urls, function(u) {
+      robots_evaluate_text_v1(body, u, reader = reader)$results
+    }))
+    expected <- singles[rep_idx, , drop = FALSE]
+    expected$input_id <- seq_len(nrow(expected))
+    rownames(expected) <- NULL
+    rownames(batched) <- NULL
+    expect_identical(batched, expected, info = reader)
+  }
+})
+
+test_that("repeated URLs preprocess once per distinct URL in a batch", {
+  urls <- rep(c(
+    "https://example.com/a/./b",
+    "https://example.com/d/%2e%2e/no",
+    "https://example.com/r/caf\u00e9"
+  ), 20L)
+  body <- "User-agent: *\nDisallow: /no\n"
+  counts <- new.env(parent = emptyenv())
+  counts$rfc3986 <- 0L
+  counts$whatwg <- 0L
+
+  orig_rfc <- rfc3986_matcher_url_v1
+  orig_whatwg <- whatwg_matcher_url_v1
+  local_mocked_bindings(
+    rfc3986_matcher_url_v1 = function(url) {
+      counts$rfc3986 <- counts$rfc3986 + 1L
+      orig_rfc(url)
+    },
+    whatwg_matcher_url_v1 = function(url, serialized) {
+      counts$whatwg <- counts$whatwg + 1L
+      orig_whatwg(url, serialized)
+    },
+    .package = "robotstxtr"
+  )
+
+  res <- robots_evaluate_text_v1(
+    body, urls, "Googlebot", "google", "google", url_normalization = "rfc3986"
+  )$results
+  expect_identical(nrow(res), 60L)
+  expect_identical(counts$rfc3986, 3L)
+  expect_identical(counts$whatwg, 3L)
+})

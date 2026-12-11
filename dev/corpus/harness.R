@@ -347,8 +347,8 @@ fixed_paths <- function() {
   c(
     "", "/", "/index.html", "/Index.HTML", "/a", "/A", "/a$", "/$", "/%24",
     "/*", "/a*b", "/%2A", "/%2a", "/%2F", "/%2f", "/a%2Fb", "/%7Euser",
-    "/%7euser", "/~user", "/caf%C3%A9", "/caf%c3%a9", "/café",
-    "/日本", "/?q=1", "/a?b=c&d=e", "/search?q=%2F"
+    "/%7euser", "/~user", "/caf%C3%A9", "/caf%c3%a9", "/caf\u00e9",
+    "/\u65e5\u672c", "/?q=1", "/a?b=c&d=e", "/search?q=%2F"
   )
 }
 
