@@ -1151,7 +1151,7 @@ agent_preset_behaviors_v1 <- function() {
       } else {
         row(preset, "raw_non_ascii", FALSE, "observed", encoding,
             "2026-11-29", paste(
-              "raw é, NBSP and U+0301 targets meet their escaped rules,",
+              "raw \u00e9, NBSP and U+0301 targets meet their escaped rules,",
               "without NFC (AGEN-hdmtqpwx, AGEN-gdkpgfgd, API only);",
               "not modeled: the reader leaves raw bytes as given"
             ))
