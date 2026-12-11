@@ -658,16 +658,46 @@ which its own crawl left Google's parser (rl51, rl53, rl59; AGEN-sutozgdb).
 | `%HH` hex case | uppercased: lower-case escapes were sent upper case in the request, after the model's call (observed, 2026-12-07, one host, AGEN-bazlvbok); whether that comes before the robots.txt check is unknown, so the case before matching rests on one verdict (inferred, 2026-11-26). The case of `%7B` did not matter in the rule or the URL (observed, 2026-12-07; inconclusive on the strict reading); `%2B` is inconclusive | uppercased (observed, 2026-11-26); the case of `%7B` did not matter in the rule or the URL (observed, 2026-12-07, one host, AGEN-bazlvbok); `%2B` is inconclusive |
 | Trailing `/`, no query | kept; measured only against an index.html Allow (unmeasured) | stripped on a non-root path (observed, 2026-11-26) |
 | Query `/` | kept: sent raw on the wire (observed, one case, 2026-11-26) | `%2F` (observed, 2026-11-26) |
-| Raw non-ASCII, raw space | a raw NBSP, U+0301 or space target was escaped as a URL parser does (`%C2%A0`, `%CC%81` with no NFC, `%20`), and a raw space in a rule matched nothing (observed, 2026-11-29, 2 of 2 each, AGEN-hdmtqpwx, AGEN-gdkpgfgd); the reader leaves a raw target as given (`raw_non_ascii`, `raw_space` unmeasured in `readers$behaviors`) | the same (observed, 2026-11-29, 2 of 2 each, AGEN-hdmtqpwx, AGEN-gdkpgfgd); the reader leaves a raw target as given (`raw_non_ascii`, `raw_space` unmeasured in `readers$behaviors`) |
+| Raw non-ASCII, raw space | a raw NBSP, U+0301 or space target was escaped as a URL parser does (`%C2%A0`, `%CC%81` with no NFC, `%20`), and a raw space in a rule matched nothing (observed, 2026-11-29, 2 of 2 each, AGEN-hdmtqpwx, AGEN-gdkpgfgd); the reader leaves a raw target as given (`raw_non_ascii`, `raw_space` observed but not modeled in `readers$behaviors`) | the same (observed, 2026-11-29, 2 of 2 each, AGEN-hdmtqpwx, AGEN-gdkpgfgd); the reader leaves a raw target as given (`raw_non_ascii`, `raw_space` observed but not modeled in `readers$behaviors`) |
 | Control byte, backslash, another character RFC 3986 excludes, `[` or `]` outside the host, a second `#`, a `%` without two hex digits, an encoded `/` in the path | unmeasured (no record) | unmeasured (no record) |
-| Literal and percent-encoded dot segments | unmeasured (AGEN-hsvkltop) | unmeasured (AGEN-hsvkltop) |
+| Literal and percent-encoded dot segments | target resolution inferred, 2026-11-29; not modeled (AGEN-menyhnfc) | target resolution inferred, 2026-11-29; not modeled (AGEN-hsvkltop) |
 | `//`, userinfo | unmeasured (no record) | unmeasured (no record) |
-| Body size | unmeasured (no record; probe tracked as AGEN-rwvxvydy); Google's 512,000-byte window applies, labeled as Google's | whole host refused over 500,000 bytes, an allow-all file too, API and claude.ai (observed for 500,001 to 600,051 bytes of plain text, inferred beyond, 2026-11-12, AGEN-yrhoneml; untested through a cross-host redirect); modeled since schema `2026-11-28.2`: `disallow_all` / `claude_file_over_500000_bytes` `[application_choice]`, with `policy_note` and a warning (§7) |
-| Non-2xx, 206, redirect, transport | unmeasured: `documentation_gap` | unmeasured: `documentation_gap` |
+| Body size | cut near 1 MiB observed 2026-11-29; reader retains Google's window as an intentional divergence (details below) | whole host refused over 500,000 decoded bytes; additional gzip, HTML, redirect and larger-size observations dated 2026-12-07 (details below) |
+| Non-2xx, 206, redirect, transport | exact measured HTTP codes modeled; remaining cells are gaps with limits below | exact measured HTTP codes modeled; remaining cells are gaps with limits below |
 | Which copy is read | `OAI-SearchBot`'s stored copy; nothing checked before its first read (observed, 2026-11-15 to 16, not modeled) | one read reused for a few minutes, a refusal cached 8 to 65 minutes (observed, 2026-11-12, not modeled); shared between the API and claude.ai (inferred) |
 | HTML-served robots.txt | its rule lines bind: rl115 (`text/html`, PHP warnings above a block in `<p>`) refused `/d/` 2 of 2 and fetched `/ok/` 2 of 2 (observed, 2026-11-29, one Responses API session, AGEN-ubefccfc; not run on chatgpt.com); modeled (`html_body`): the rule lines are read as Google's parser reads them, and the `html` content flag decides nothing | the same on rl115 (observed, 2026-11-29, API, 2 of 2 each, AGEN-ubefccfc; access-and-blocklists/claude-blocklist.md); the reader reads the rule lines as Google's parser does (no `claude` row in `readers$behaviors` yet) |
 | Cross-host robots.txt 301 | followed, and the rules come from the body it lands on (observed, 2026-11-29, API, 2 of 2 per cell, AGEN-ubefccfc; chatgpt.com the same, n=1 per cell, 2026-12-06, AGEN-jnntsdaw); OAI-SearchBot made the hops; same site only, a cross-site redirect is untested; modeled (`cross_host_redirect`), followed within the 5-hop budget (§3) | the same (observed, 2026-11-29, API, 2 of 2 per cell, AGEN-ubefccfc; claude.ai n=1 per cell, 2026-12-06, AGEN-jnntsdaw; access-and-blocklists/claude-blocklist.md); Claude-User made its own hops; same site only; followed within the 5-hop budget (no `claude` row in `readers$behaviors` yet) |
-| When a change takes effect | after OAI-SearchBot's first read of a new host the refusal starts at a delay that differs by host (six API hosts still fetched 5 to 240 s after it, one never refused; 2026-12-07, AGEN-hnmjzaco; inconclusive on the strict reading); on a known host a changed file takes effect within about 2 minutes of the next read, with old and new copies both in use for a few minutes (inferred; 2026-12-09, AGEN-pyrcvxmv); observed, not modeled (`refusal_onset`) | a stale copy held until its expiry, then robots.txt was re-read in the same call (observed, 2026-10-31, converters/claude-server.md; a one-hour TTL inferred); not modeled |
+| When a change takes effect | after OAI-SearchBot's first read of a new host the refusal starts at a delay that differs by host (six API hosts still fetched 5 to 240 s after it, one never refused; 2026-12-07, AGEN-hnmjzaco; inconclusive on the strict reading); on a known host a newly allowed path fetched 15 to 128 s after the next read, while an old copy allowed a newly blocked path up to 6 h and was gone by 8 h (API, observed 2026-12-09 to 2026-12-10; copy coexistence inferred; AGEN-pyrcvxmv, AGEN-bxpojzci, AGEN-gtpeqyiy); observed, not modeled (`refusal_onset`) | a stale copy held until its expiry, then robots.txt was re-read in the same call (observed, 2026-10-31, converters/claude-server.md; a one-hour TTL inferred); not modeled |
+
+The 2026-12-07 failure probe (agent-view-research `converters/claude-server.md`,
+“When robots.txt fails”, and `converters/openai.md`, “A failing robots.txt blocked
+nothing”; AGEN-euhyoelj) measured 401, 403, 404 and 410 as allow-all for both
+readers. Claude refused 429, 500 and 503; ChatGPT fetched through them. These exact
+HTTP codes are modeled as `application_choice`; the behavior row is `observed`,
+with the date and limits. Other 4xx/5xx codes stay `documentation_gap`, as do 206,
+DNS, TLS and refused connections. Only a 300 s hang and a cut 200 body were tested:
+these are transport failures, not HTTP 206. The broad transport cell stays a gap
+rather than generalizing those two failures to every cause. A ceiling cut is a
+local acquisition limit, not a broken transfer, and stays incomplete below the
+reader's window. Five and six same-host redirects were followed, but acquisition
+keeps its five-hop budget; over-budget stays a gap because neither vendor's
+limit is known. Each cell used a new host, one per variant, on one day. ChatGPT's
+single Chat-mode asks carry the strict reading; the API control was inconclusive
+without refusals of unconfirmed wording. A good file that later fails and stored
+copy lifetimes are not modeled.
+
+Raw target byte spellings were measured on 2026-11-29, not left unrun:
+AGEN-hdmtqpwx and AGEN-gdkpgfgd (agent-view-research
+`access-and-blocklists/robots-parser-ports.md`, “Paths, byte spellings and file
+size”) show both API fetchers matching raw é, NBSP and U+0301 against escaped
+rules, without NFC, and escaping a raw target space to `%20`. A raw rule space
+does not match that target. Target `..` and `%2E%2E` resolution, without resolving
+rule segments, is inferred from 20/20 cells per API (AGEN-hsvkltop,
+AGEN-menyhnfc). These measured URL steps remain unmodeled by the current AI
+recipes; `url_preprocessing_note` says “measured but not modeled” for these
+classes. Control bytes, backslashes, other excluded characters, malformed
+escapes and the remaining untested classes still say “unmeasured”. Gemini has
+no corresponding URL probe and retains its unmeasured rows.
 
 An unmeasured cell is never guessed: either reader reads that input as given, or leaves the status
 cell a `documentation_gap`, and the result says so. The lineage counts are Google-compatible behavior,
@@ -696,8 +726,8 @@ but the group binding was measured on `GoogleAgent-URLContext` to carry over.
 | Matcher | unmeasured (no record); Google's is assumed |
 | `%HH` hex case, trailing `/`, query `/` | unmeasured (no record): no URL steps, the URL is read as given, and the note names a lower-case escape, a trailing `/` on a non-root path and a `/` in the query |
 | Other URL byte classes | unmeasured (no record), as in §5i; an encoded `/` in the path is left as given, hex case included |
-| Body size | unmeasured (no record); Google's 512,000-byte window applies, labeled as Google's |
-| Non-2xx, 206, redirect, transport | unmeasured: `documentation_gap` |
+| Body size | cut near 1 MiB observed 2026-11-29; reader retains Google's window as an intentional divergence (details below) | whole host refused over 500,000 decoded bytes; additional gzip, HTML, redirect and larger-size observations dated 2026-12-07 (details below) |
+| Non-2xx, 206, redirect, transport | exact measured HTTP codes modeled; remaining cells are gaps with limits below | exact measured HTTP codes modeled; remaining cells are gaps with limits below |
 | Fetch before refusal | every refused page was requested and served 200 first (observed, 2026-11-20 on the API, 2026-12-08 and 2026-12-09 on all three surfaces), so a disallow still lets the page request reach the site; not modeled |
 | Which copy is read | no robots.txt read came near the API and web asks on rl124 and rl266, so the verdict comes from a stored copy or a later check (inferred, 2026-12-09); Googlebot did read robots.txt about 1 s after a page request in the app and at the API's first contact with rl280 and rl282; not modeled |
 | When a change takes effect | a new `Google-Extended` Disallow took effect between about 2 minutes and 41 hours after the change (observed, API, 2026-11-20, one change on one site); the app and the web are unmeasured; not modeled (`refusal_onset`) |
@@ -781,25 +811,33 @@ These byte-level limits affect the current policy/matcher decision (not future-v
   `incomplete_evidence`. The bing matcher refuses a body over 2,097,152 bytes
   (`matcher_input_limit_exceeded`), a project safety limit, not Bing's
   (`robotstxtbing-integration-v2-spec.md`).
-- `claude` reader (§5i): the Claude API refuses the whole host when robots.txt is over 500,000
-  bytes, an allow-all file too; 500,000 bytes were fetched and 500,001 refused (observed tier)
-  (agent-view-research `access-and-blocklists/claude-blocklist.md`, AGEN-yrhoneml, 2026-11-12;
-  observed for 500,001 to 600,051 bytes of plain text, inferred beyond). Since schema `2026-11-28.2`
-  the claude reader models it: a supplied, local or 2xx-other-than-206 body that stored more than 500,000
-  bytes, cut or not, or a 2xx cut at the `max_bytes` ceiling that stored 500,000 bytes (the file is
-  longer than the cut), is `disallow_all` / `claude_file_over_500000_bytes` `[application_choice]`
-  with source `#agent-presets` and `evidence_status` unchanged (`incomplete` for a cut), every URL
-  `disallow` / `policy_disallow_all`, a plain-words `policy_note` and one
-  `robotstxtr_claude_host_refused` warning per call. The note's tier follows the record: "observed"
-  for an uncut body of 500,001 to 600,051 bytes, "inferred" for a cut or a larger body, and
-  "untested: reached through a redirect" when the 2xx came through one. A ceiling cut that stored
-  fewer than 500,000 bytes, and a deadline cut that stored 500,000 or fewer, stay
-  `incomplete_evidence`. Untested: an HTML robots.txt at the line, a file reached through a
-  cross-host redirect, and whether Claude counts before or after content decoding (robotstxtr counts
-  the stored body after content decoding, and before the replacement decoding of invalid UTF-8 that
-  the `claude` reader applies for matching: the served bytes).
-- `chatgpt` reader (§5i): ChatGPT-User's own limit is unmeasured (no agent-view record; a probe
-  is tracked as AGEN-rwvxvydy). The chatgpt reader applies Google's 512,000-byte window, labeled as Google's.
+- `claude` reader (§5i): whole-host refusal over 500,000 decoded bytes, including
+  a ceiling cut proving at least 500,001 bytes. A smaller cut stays incomplete.
+  The refusal is `disallow_all` / `claude_file_over_500000_bytes`, with a
+  `policy_note` and one `robotstxtr_claude_host_refused` warning per call.
+- `chatgpt` reader (§5i): retains Google's 512,000-byte window as a documented
+  divergence from the measured cut near 1 MiB.
+
+The 2026-11-29 probes (AGEN-rwvxvydy, AGEN-rseglbyq;
+agent-view-research `access-and-blocklists/robots-parser-ports.md`, “ChatGPT-User
+past 1 MB”) applied rules at bytes 516,000 and 1,040,000, but not 1,060,000:
+the cut lies after 1,040,013 and at or before 1,060,000. The `chatgpt` reader
+intentionally retains Google's 512,000-byte window, labeled as Google's, rather
+than claiming an exact ChatGPT cut. This is a documented divergence, not an
+unmeasured cap. The 2026-12-07 gzip/redirect and 2026-12-08 boundary probes
+(AGEN-olornzgu, AGEN-tbrzocjw) suggest decoded bytes and 1 MiB with a crossing line
+dropped, but are inconclusive on the strict reading of the API refusals.
+
+Claude's 2026-12-07 probes (AGEN-olornzgu; `claude-blocklist.md`, “The limit counts
+decoded bytes”) observed whole-host refusal at 1,048,576 and 5,242,880 bytes, and
+at 500,001 decoded bytes as gzip, HTML and a same-site cross-host redirect. The
+API had two asks per host and claude.ai one. Counting decoded bytes and size as
+the cause of the two larger refusals are inferred; sizes between and beyond the
+observed points stay inferred. Cross-site redirects stay untested. A gzip body
+of 400,000 decoded bytes sent as 602,369 bytes was refused on the API only;
+encoded size or decoder failure is inferred and is not modeled. The reader
+counts stored decoded bytes before UTF-8 replacement decoding.
+
 - **Over-limit body**: Google parses the ≤-limit prefix. robotstxtr retains the ≤-limit prefix of a 2xx
   (ROBO-ldpahknv; `body_truncated = TRUE`, `termination_reason = ceiling`); the legacy path matches its
   complete lines, cut at 512,000 bytes by default (ROBO-uwveumyp).
@@ -863,6 +901,18 @@ section is the dated statement behind it.
 |---|---|---|
 | Google | https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec ; https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers ; https://www.google.com/robots.txt | No Content-Signal or Content-Usage. The spec: "Rules other than `allow`, `disallow`, and `user-agent` are ignored by the robots.txt parser." The crawlers page says Google intends to support the aipref training preference token `__usage_ai-training` in early 2027. |
 | Bing | https://blogs.bing.com/search/2026/10/your-content-your-choice-clearer-preferences-for-training-and-grounding/ (2026-10-30) ; https://blogs.bing.com/webmaster/september-2023/Announcing-new-options-for-webmasters-to-control-usage-of-their-content-in-Bing-Chat ; https://www.bing.com/webmasters/help/how-to-create-a-robots-txt-file-cb7c31ec ; https://www.bing.com/robots.txt | No Content-Signal or Content-Usage on any of them. The 2026-10-30 post introduces a robots.txt AI Training preference with `User-Agent: __usage_ai-training` groups: "Starting February 1, 2027, Microsoft will honor the new preferences as it crawls". It says "These preferences will replace existing Microsoft preferences NoArchive and NoCache for training and grounding", and after 2027-03-01 "`NoArchive` and `NoCache` will no longer be read as a preference for training or grounding". The 2023 post's `nocache`/`noarchive` meta tags are the controls until then. The help page renders as a title only for the reader `[documentation_gap]`. |
+
+Bing's [2026-10-30 update](https://blogs.bing.com/search/2026/10/your-content-your-choice-clearer-preferences-for-training-and-grounding/)
+adds page-level `ai-training:allow|disallow` overrides and
+`ai-grounding:allow|disallowextended|disallow`, through HTML
+`<meta name="Bingbot">` or `X-Robots-Tag: Bingbot:`. Grounding has no robots.txt
+setting. New preferences start taking effect on recrawl on 2027-02-01.
+For sites using `NoArchive` or `NoCache` as of 2026-12-15, Bing Webmaster Tools
+opens a temporary grounding preference that day. By 2027-03-01, publish page
+preferences and record that temporary choice to preserve grounding restrictions
+until recrawl or 2027-09-30, whichever comes first. `NoArchive` and `NoCache`
+stop controlling training and grounding on 2027-03-01. The validator flags
+`nocache` in robots.txt as unsupported, like `noarchive`.
 | OpenAI | https://developers.openai.com/api/docs/bots (redirected from platform.openai.com/docs/bots) ; https://openai.com/robots.txt | No Content-Signal or Content-Usage; controls are robots.txt groups for GPTBot, OAI-SearchBot and ChatGPT-User. OpenAI's 2026-10-30 post https://openai.com/index/helping-websites-express-ai-training-preferences/ was not readable directly (HTTP 403 on 2026-11-10); it is cited by its URL only, and its content is not recorded here. |
 | Anthropic | https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler ; https://www.anthropic.com/robots.txt | No Content-Signal or Content-Usage. "As of October 30, 2026, Anthropic has begun recognizing a machine-readable signal" for a "no AI training" preference, linking draft-kelley-aipref-training-preference-signal, and is "rolling this out across all of our services over time". |
 | Apple | https://support.apple.com/en-us/119829 ; https://www.apple.com/robots.txt | No Content-Signal or Content-Usage; controls are robots.txt (Applebot, Applebot-Extended), robots meta tags and `X-Robots-Tag`. |

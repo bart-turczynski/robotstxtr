@@ -61,7 +61,8 @@ cs_note <- function(size, tier = "observed", redirect = FALSE) {
     if (identical(tier, "inferred")) "inferred: ",
     "observed for 500,001 to 600,051 bytes of plain text in agent-view's ",
     "probes, 2026-11-12",
-    if (redirect) "; untested: reached through a redirect",
+    if (redirect) paste0("; untested: reached through a redirect to another",
+                        " or unknown site"),
     ")"
   )
 }
@@ -302,7 +303,7 @@ test_that("a cut of fewer than 500,000 bytes stays incomplete_evidence", {
 })
 
 test_that("a 206 or a non-2xx stays documentation_gap", {
-  for (status in c(206L, 404L, 500L)) {
+  for (status in c(206L, 402L, 501L)) {
     for (body in list(cs_allow_500001, cs_allow_600000)) {
       x <- cs_quiet(cs_fetch(status, body))$results
       info <- paste(status, nchar(body))
@@ -438,20 +439,21 @@ test_that("the contract publishes Claude's refusal limit as modeled", {
   cap <- pick("claude")
   expect_true(cap$modeled)
   expect_identical(cap$evidence_tier, "observed")
-  expect_identical(cap$measured, "2026-11-12")
-  expect_match(cap$note, "untested: an HTML robots.txt at the line",
-               fixed = TRUE)
-  expect_match(cap$note, "before or after content decoding", fixed = TRUE)
+  expect_identical(cap$measured, "2026-11-12 and 2026-12-07")
+  expect_match(cap$note, "500,001 decoded", fixed = TRUE)
+  expect_match(cap$note,
+    "bytes gzip, HTML and a same-site cross-host redirect", fixed = TRUE)
+  expect_match(cap$note, "size counts after content decoding", fixed = TRUE)
   # The tier follows claude-blocklist.md, and the redirect path is open.
   expect_match(cap$note, "observed for 500,001 to 600,051 bytes of plain",
                fixed = TRUE)
   expect_match(cap$note, "inferred beyond", fixed = TRUE)
-  expect_match(cap$note, "a file reached through a cross-host redirect",
+  expect_match(cap$note, "A cross-site redirect is",
                fixed = TRUE)
-  expect_match(cap$note, "or 500,000 when cut at the ceiling", fixed = TRUE)
+  expect_match(cap$note, "when cut at the ceiling", fixed = TRUE)
   chatgpt <- pick("chatgpt")
   expect_false(chatgpt$modeled)
-  expect_identical(chatgpt$evidence_tier, "unmeasured")
+  expect_identical(chatgpt$evidence_tier, "inferred")
   expect_false(any(behaviors$modeled & behaviors$evidence_tier == "unmeasured"))
   # The provenance set is unchanged: the refusal is an application choice.
   expect_true("application_choice" %in% contract$policy_table$policy_provenance)

@@ -62,15 +62,13 @@ the result was built with: under the default \code{"rfc3986"},
 \code{url_preprocessing_note}, \code{preprocessing_disagreement} and
 \code{disagreement_clients} columns are not carried over.
 
-A row built under \code{reader = "chatgpt"} or \code{"claude"} whose status cell
-the reader leaves unmeasured (\code{policy_status = "documentation_gap"},
-such as a 404 or 410
-robots.txt) converts to \code{allowed = NA} with
-\code{decision_source = "policy_documentation_gap"}, not to the
-\code{missing_allow} that Google's 404 and 410 cells give. Its fetch evidence
-is kept as fetched (\code{fetch_outcome = "missing"} and \code{http_status = 404}
-for a 404), so read \code{allowed} and \code{decision_source}, not \code{fetch_outcome},
-for the decision.
+A reader status cell left as \code{documentation_gap} converts to
+\code{allowed = NA} and \code{decision_source = "policy_documentation_gap"}.
+Observed HTTP failure codes modeled by \code{"chatgpt"} and \code{"claude"}
+retain their decisions: allow-all becomes \code{allowed = TRUE} with
+\code{decision_source = "policy_allow_all"}; refuse-all becomes FALSE with
+\code{decision_source = "policy_disallow_all"}. Fetch evidence remains as
+fetched, so read \code{allowed} for the decision, not \code{fetch_outcome}.
 
 A \code{"claude"} reader row decided by the whole-host refusal of the Claude
 API (\code{policy_action = "disallow_all"}, a robots.txt over 500,000 bytes; see

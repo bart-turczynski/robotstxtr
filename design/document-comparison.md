@@ -211,11 +211,11 @@ robots_compare_documents(
 ```
 
 - `readers`: ids from `engine_readers_ids_v1()` (R/engine-contract-v1.R:401):
-  google, bing, yandex, rfc9309, chatgpt, claude. Named `readers`, not
+  google, bing, yandex, rfc9309, chatgpt, claude, gemini. Named `readers`, not
   `backends`: chatgpt and claude run on the google backend but differ in
   policy (R/engine-contract-v1.R:439-460: URL steps, claude's body limit),
   so a backend list cannot say which was meant. Default google, bing,
-  yandex; chatgpt, claude and rfc9309 on request.
+  yandex; chatgpt, claude, gemini and rfc9309 on request.
 - `tokens`: product tokens, read per reader as `robots_evaluate_text_v1()`
   reads `robots_product_token` (R/engine-contract-v1.R:3895). Named after
   the contract's term; "agent" collides with the HTTP `User-Agent`.

@@ -1,0 +1,19 @@
+{
+  "repository": "https://gitlab.com/bart-turczynski/agent-view-research",
+  "commit": "a649b109a565de6d508945cd719121173de03cb9",
+  "transform": "Remove fp fields/columns; replace tracker IDs in prose with [probe record]. All case bytes, targets, verdicts and tiers are preserved.",
+  "exports": {
+    "lab-cases.jsonl": {
+      "path": "access-and-blocklists/robots-bindings/lab-cases.jsonl",
+      "source_sha256": "df0e4d376cea6bb5bf71cda7c2ac8b022259b58e1b7eb99aa7e785d74f880d9d",
+      "import_sha256": "403e7da0304d13feb5f129f043125efda1232646ff2460040820458dd59359b7",
+      "rows": 204
+    },
+    "bindings.tsv": {
+      "path": "access-and-blocklists/robots-bindings/bindings.tsv",
+      "source_sha256": "ca27991a65473564541be86b4c73fd82c7857d97b0be11b727dd041007f435ee",
+      "import_sha256": "ce72eca1d4b9a1d4b174658ebad2f3ad039a40cd6002c9893383f0e8ba99b311",
+      "rows": 142
+    }
+  }
+}

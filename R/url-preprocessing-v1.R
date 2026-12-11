@@ -36,8 +36,10 @@
 #
 # Unlike "rfc3986", these encode and case-fold bytes; unlike "whatwg", they
 # never go through rurl, whose normalized form also decodes `%2E` (ADR 0002).
-# Nothing else is changed: a raw space or byte outside ASCII, a dot segment,
-# a `//` run or userinfo is left as given, and the note names it unmeasured.
+# Raw non-ASCII and spaces were measured 2026-11-29, and target dot
+# resolution was inferred then (robots-parser-ports.md). These are not
+# modeled by the current recipes; the note distinguishes that divergence
+# from genuinely unmeasured inputs, such as a `//` run or userinfo.
 #
 # The facades' experimental `url_steps` (ROBO-kcyfplaz, ADR 0003 section 5)
 # replaces a reader's list with any list from one catalog
@@ -1103,9 +1105,10 @@ agent_encoded_dot_segment_v1 <- function(segments) {
 }
 
 # The inputs a preset leaves as given because no probe measured how its
-# surface reads them (AGEN-hdmtqpwx, AGEN-hsvkltop), named for the note.
-# It names the classes listed below, each with an unmeasured row in
-# agent_preset_behaviors_v1(); a byte class not listed gets no note.
+# surface reads them, named for the note. The measured but unmodeled
+# byte and dot classes are separated in agent_matcher_url_v1().
+# It names the classes below; agent_preset_behaviors_v1() records their
+# evidence and limits. A byte class not listed gets no note.
 agent_unmeasured_v1 <- function(bytes, preset) {
   target <- url_target_parts_v1(bytes)
   path <- target$path
@@ -1164,8 +1167,20 @@ agent_matcher_url_v1 <- function(url, preset, steps) {
   input <- url_bytes_v1(url)
   stepped <- url_byte_steps_v1(url, steps)
   unmeasured <- agent_unmeasured_v1(input$bytes, preset)
+  known <- if (preset %in% c("claude", "chatgpt")) {
+    intersect(unmeasured, c("raw byte outside ASCII", "raw space",
+                           "dot segment", "percent-encoded dot segment"))
+  } else character()
+  if (!utf8_body_valid_v1(input$bytes)) {
+    known <- setdiff(known, "raw byte outside ASCII")
+  }
+  unmeasured <- setdiff(unmeasured, known)
   parts <- c(
     stepped$changed,
+    if (length(known) > 0L) {
+      sprintf("left as given, measured but not modeled for %s: %s",
+              preset, toString(known))
+    },
     if (length(unmeasured) > 0L) {
       sprintf(
         "left as given, unmeasured for %s: %s", preset, toString(unmeasured)

@@ -184,13 +184,21 @@ section "Experimental URL steps"); apart from \code{"whatwg_serialize"}, as
 above, it never changes what is fetched.
 
 \code{reader} reads the fetched file as in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}, and
-fetches with \code{fetch_user_agent}, never as the agent. How the agents read
-a 206 or any other response that is not a 2xx, a redirect past the
-budget or a transport failure was not measured, so under
-\code{reader = "chatgpt"}, \code{"claude"} or \code{"gemini"} those rows are
-\code{policy_status = "documentation_gap"} (\code{policy_action} \code{NA},
-\code{policy_reason = "policy_documentation_gap"}, \code{policy_provenance = "documentation_gap"}), not Google's cells; a 200 or another 2xx body
-other than 206 is read with the rules. The live agents do not read the
+fetches with \code{fetch_user_agent}, never as the agent. The \code{"claude"}
+and \code{"chatgpt"} readers model only the HTTP failure codes measured on
+2026-12-07: 401, 403, 404 and 410 allow all; 429, 500 and 503 refuse
+all under Claude and allow all under ChatGPT. Provenance is
+\code{application_choice}; the observed behavior row gives the source, date
+and limits (new hosts, one day, one host per variant; ChatGPT's single
+Chat-mode asks carry the strict reading, the API control inconclusive).
+A good file later failing is untested. Other 4xx/5xx, 206, transport and
+over-budget redirects stay \code{documentation_gap}, including all Gemini
+failure cells: a 300 s hang and a cut 200 body do not establish DNS,
+TLS or refused-connection policy. A cut 200 is a transport failure, not
+HTTP 206. Both vendors followed six redirects; acquisition keeps its
+five-hop budget because their actual limit is unknown.
+A 200 or another 2xx body other than 206 is read with the rules, unless
+Claude's size refusal applies. The live agents do not read the
 file this call fetches: ChatGPT-User follows \code{OAI-SearchBot}'s stored
 copy, the Claude API reuses a recent read of its own, and Gemini's
 verdict comes from a stored copy or a later check.
@@ -207,7 +215,8 @@ inferred, and its \code{evidence_status} stays \code{incomplete}. This holds for
 custom \code{max_bytes} from 500,000 to 511,999, which Google's window would
 leave \code{incomplete_evidence}. A ceiling cut of fewer than 500,000 bytes
 and a deadline cut of 500,000 or fewer stay \code{incomplete_evidence}. A 200
-reached through a redirect is refused too, its note marked untested. A
+reached through a redirect is refused too; its note distinguishes a
+measured same-site target from an untested cross-site target. A
 206, any other status, a redirect past the
 budget, a transport failure and a \code{body_too_large} row keep the cells
 above. Each source is counted on its own: only the rows of a source over

@@ -1129,8 +1129,8 @@ agent_preset_behaviors_v1 <- function() {
   claude <- "agent-view-research:access-and-blocklists/claude-blocklist.md"
   ports <- "agent-view-research:access-and-blocklists/robots-parser-ports.md"
   google <- "agent-view-research:rendering/google.md"
-  encoding <- "agent-view:AGEN-hdmtqpwx (not run)"
-  dots <- "agent-view:AGEN-hsvkltop (not run)"
+  encoding <- ports
+  dots <- ports
   row <- function(preset, behavior, modeled, tier, source, measured, note) {
     data.frame(
       reader = preset, behavior = behavior, modeled = modeled,
@@ -1145,10 +1145,28 @@ agent_preset_behaviors_v1 <- function() {
   as_given <- function(what) paste(what, "is left as given")
   common <- function(preset) {
     rbind(
-      unmeasured(preset, "raw_non_ascii", encoding,
-                 as_given("a raw byte outside ASCII in the URL")),
-      unmeasured(preset, "raw_space", encoding,
-                 as_given("a raw space in the URL")),
+      if (identical(preset, "gemini")) {
+        unmeasured(preset, "raw_non_ascii", "none",
+                   as_given("a raw byte outside ASCII in the URL"))
+      } else {
+        row(preset, "raw_non_ascii", FALSE, "observed", encoding,
+            "2026-11-29", paste(
+              "raw é, NBSP and U+0301 targets meet their escaped rules,",
+              "without NFC (AGEN-hdmtqpwx, AGEN-gdkpgfgd, API only);",
+              "not modeled: the reader leaves raw bytes as given"
+            ))
+      },
+      if (identical(preset, "gemini")) {
+        unmeasured(preset, "raw_space", "none",
+                   as_given("a raw space in the URL"))
+      } else {
+        row(preset, "raw_space", FALSE, "observed", encoding,
+            "2026-11-29", paste(
+              "a raw target space meets a %20 rule, but a raw rule space",
+              "does not (AGEN-hdmtqpwx, AGEN-gdkpgfgd, 2 of 2 each, API",
+              "only); not modeled: the reader leaves the space as given"
+            ))
+      },
       unmeasured(preset, "control_bytes", "none",
                  as_given("a tab or another control byte in the URL")),
       unmeasured(preset, "backslash", "none",
@@ -1176,24 +1194,56 @@ agent_preset_behaviors_v1 <- function() {
           )
         }
       ),
-      unmeasured(preset, "dot_segments", dots,
-                 "`.` and `..` segments are left as given"),
-      unmeasured(
-        preset, "encoded_dot_segments", dots,
-        "a `%2e` dot segment (`%2e`, `.%2e`, `%2E%2E`) is left as given"
-      ),
+      if (identical(preset, "gemini")) {
+        unmeasured(preset, "dot_segments", "none",
+                   "`.` and `..` segments are left as given")
+      } else {
+        row(preset, "dot_segments", FALSE, "inferred", dots,
+            "2026-11-29", paste(
+              "target .. segments resolve, rule segments do not",
+              "(AGEN-hsvkltop, AGEN-menyhnfc, 20 of 20 per API);",
+              "not modeled: dot segments are left as given"
+            ))
+      },
+      if (identical(preset, "gemini")) {
+        unmeasured(preset, "encoded_dot_segments", "none",
+                   "percent-encoded dot segments are left as given")
+      } else {
+        row(preset, "encoded_dot_segments", FALSE, "inferred", dots,
+            "2026-11-29", paste(
+              "target %2E%2E segments resolve, rule segments do not",
+              "(AGEN-hsvkltop, AGEN-menyhnfc, API only); other encoded",
+              "dot shapes unmeasured; not modeled: left as given"
+            ))
+      },
       unmeasured(preset, "empty_path_segments", "none",
                  as_given("a `//` run in the path")),
       unmeasured(preset, "userinfo", "none", as_given("userinfo in the URL")),
-      unmeasured(
-        preset, "status_policy", "none",
-        paste(
-          "no record measures how the agent reads a robots.txt status:",
+      if (identical(preset, "gemini")) {
+        unmeasured(preset, "status_policy", "none", paste(
           "only a 200 or another 2xx other than 206 is read (use_rules);",
-          "206, every other status, redirect and transport cell is",
-          "documentation_gap"
-        )
-      )
+          "every other status, redirect and transport cell is",
+          "documentation_gap: no Gemini failure probe"
+        ))
+      } else {
+        row(preset, "status_policy", TRUE, "observed",
+            if (identical(preset, "claude")) {
+              "agent-view-research:converters/claude-server.md"
+            } else openai, "2026-12-07", paste(
+              "401, 403, 404, 410 allow all; 429, 500, 503",
+              if (identical(preset, "claude")) "refuse all" else "allow all",
+              "(AGEN-euhyoelj, new hosts, one day, one host per variant;",
+              "ChatGPT chat n=1 per path carries the strict reading,",
+              "API control inconclusive; good file later failing untested).",
+              "Other 4xx/5xx, 206 and transport stay documentation_gap:",
+              "only a 300 s hang and a cut 200 were measured, not DNS,",
+              "TLS or refused connections. The cut is transport evidence,",
+              "not HTTP 206; a ceiling cut is not that failure and stays",
+              "incomplete below the reader window. Five and six redirects",
+              "were followed; acquisition retains its five-hop budget,",
+              "over-budget stays a gap because the vendor limit is unknown"
+            ))
+      }
     )
   }
   rbind(
@@ -1239,9 +1289,17 @@ agent_preset_behaviors_v1 <- function() {
         "case)"
       )
     ),
-    unmeasured(
-      "chatgpt", "body_limit", "none",
-      "ChatGPT's own cap is unmeasured; Google's 512,000-byte window applies"
+    row(
+      "chatgpt", "body_limit", FALSE, "inferred", ports, "2026-11-29",
+      paste(
+        "rules at bytes 516,000 and 1,040,000 apply, at 1,060,000 do not",
+        "(AGEN-rwvxvydy, AGEN-rseglbyq); cut after 1,040,013 and at or",
+        "before 1,060,000, near 1 MiB. Intentional divergence: Google's",
+        "512,000-byte window applies, labeled as Google's. The 2026-12-07",
+        "gzip/redirect and 2026-12-08 boundary probes (AGEN-olornzgu,",
+        "AGEN-tbrzocjw) are inconclusive on the strict reading; no exact",
+        "ChatGPT cut or crossing-line policy is claimed by this reader"
+      )
     ),
     row(
       "chatgpt", "stored_copy", FALSE, "observed", openai,
@@ -1281,16 +1339,17 @@ agent_preset_behaviors_v1 <- function() {
     ),
     row(
       "chatgpt", "refusal_onset", FALSE, "observed", openai,
-      "2026-12-07 and 2026-12-09",
+      "2026-12-07 to 2026-12-10",
       paste(
         "after OAI-SearchBot's first read of a new host the refusal starts",
         "some time later, at a delay that differs by host (AGEN-hnmjzaco:",
         "six API hosts, still fetched 5 to 240 s after the read, one never",
         "refused; inconclusive on the strict reading, which drops the API",
         "refusals of unconfirmed wording; Chat mode on one host); on a known",
-        "host a changed file takes effect within about 2 minutes of the next",
-        "read, with old and new copies both in use for a few minutes",
-        "(inferred) (AGEN-pyrcvxmv, six API hosts): not modeled, the reader",
+        "host a newly allowed path fetched 15 to 128 s after the next",
+        "read, while an old copy still allowed a newly blocked path up to",
+        "6 h, gone by 8 h (AGEN-pyrcvxmv, AGEN-bxpojzci, AGEN-gtpeqyiy,",
+        "API only; copy coexistence inferred): not modeled, the reader",
         "reads the body it is given"
       )
     ),
@@ -1373,18 +1432,24 @@ agent_preset_behaviors_v1 <- function() {
       "2026-11-26", "edge logs: `?q=/` arrives as `?q=%2F` (diag-qslash)"
     ),
     row(
-      "claude", "body_limit", TRUE, "observed", claude, "2026-11-12",
+      "claude", "body_limit", TRUE, "observed", claude,
+      "2026-11-12 and 2026-12-07",
       paste(
         "a robots.txt over 500,000 bytes refuses the whole host, an",
-        "allow-all one too, through the API and on claude.ai (AGEN-yrhoneml;",
-        "500,000 bytes fetched, 500,001 refused; observed for 500,001 to",
-        "600,051 bytes of plain text, inferred beyond): modeled as",
-        "disallow_all on a supplied body or a fetched 2xx other than 206",
-        "that stored more than 500,000 bytes, or 500,000 when cut at the",
-        "ceiling; untested: an HTML robots.txt at the line, a file reached",
-        "through a cross-host redirect, and whether the count is before or",
-        "after content decoding (the reader counts the stored body after",
-        "content decoding and before `replacement_decoding`)"
+        "allow-all one too: 500,000 bytes fetched, 500,001 refused;",
+        "observed for 500,001 to 600,051 bytes of plain text",
+        "(AGEN-yrhoneml), and at 1,048,576 and 5,242,880 bytes",
+        "(AGEN-olornzgu); other larger sizes inferred, including sizes",
+        "between those points and inferred beyond. At 500,001 decoded",
+        "bytes gzip, HTML and a same-site cross-host redirect also refused",
+        "(API 2 asks and claude.ai 1 per host, 2026-12-07); counting decoded",
+        "bytes is inferred from the gzip twins. A cross-site redirect is",
+        "untested. Modeled as disallow_all on a supplied body or a fetched",
+        "2xx other than 206 storing more than 500,000 bytes, or 500,000",
+        "when cut at the ceiling; size counts after content decoding and",
+        "before replacement_decoding. A 400,000-byte decoded gzip sent as",
+        "602,369 bytes was refused on the API only: encoded length or a",
+        "decoder failure is inferred, and not modeled"
       )
     ),
     row(
@@ -1618,7 +1683,9 @@ agent_preset_policy_source_v1 <- function() {
 
 # The status policy under a preset: Google's 200 and other 2xx cells
 # (use_rules), and documentation_gap for every other google cell, 206
-# included, since no probe measured how the agents read them. A supplied
+# included. Exact observed HTTP codes are overlaid by
+# agent_observed_status_policy_v1(); broad untested categories stay gaps. A
+# supplied
 # body is not read from this table.
 agent_preset_policy_table_v1 <- function(policy_table) {
   gap <- policy_table$ruleset == "google" &
@@ -1629,6 +1696,29 @@ agent_preset_policy_table_v1 <- function(policy_table) {
   policy_table$policy_provenance[gap] <- "documentation_gap"
   policy_table$policy_source[gap] <- agent_preset_policy_source_v1()
   policy_table
+}
+
+# Only these HTTP codes were measured. The category table stays a gap for
+# other members of 4xx/5xx and for transport causes not separated by it.
+# Provenance is application_choice: the dated observation and its limits
+# are in readers$behaviors, not a vendor promise about all future hosts.
+agent_observed_status_policy_v1 <- function(evidence, reader) {
+  if (!isTRUE(reader %in% c("claude", "chatgpt")) ||
+        !identical(evidence$source_kind, "fetched") ||
+        !isTRUE(evidence$evidence_status %in%
+                  c("http_status", "usable_body"))) {
+    return(NULL)
+  }
+  status <- evidence$final_http_status
+  if (!isTRUE(status %in% c(401L, 403L, 404L, 410L, 429L, 500L, 503L))) {
+    return(NULL)
+  }
+  refuse <- identical(reader, "claude") && status %in% c(429L, 500L, 503L)
+  policy_result_v1(
+    "evaluated", if (refuse) "disallow_all" else "allow_all",
+    if (refuse) "observed_http_refuse_all" else "observed_http_allow_all",
+    "application_choice", agent_preset_policy_source_v1()
+  )
 }
 
 # The Claude API's refusal limit (ROBO-osdvlmma): a robots.txt over 500,000
@@ -1642,7 +1732,8 @@ claude_refusal_limit_v1 <- function() {
 
 # The largest file agent-view's probes saw refused (plain text,
 # claude-blocklist.md): the refusal is observed from 500,001 to this many
-# bytes and inferred beyond.
+# bytes and inferred beyond except the separately observed 1 and 5 MiB
+# points (2026-12-07). This is the end of the contiguous measured range.
 claude_refusal_observed_max_v1 <- function() {
   600051L
 }
@@ -1699,13 +1790,16 @@ claude_measured_token_v1 <- function(token) {
 # The plain-words diagnostic of a refused row (`policy_note`), with the
 # evidence tier of this body's size (claude-blocklist.md): observed for an
 # uncut file of 500,001 to 600,051 bytes, inferred for a cut (its length is
-# not known) or a larger file. The probes reached robots.txt directly, so a
-# 2xx reached through a redirect is untested. On a row whose token is not
+# not known) or another larger file. The 2026-12-07 probes added the 1
+# and 5 MiB points and a same-site redirect target at 500,001 bytes.
+# Cross-site redirects stay untested. On a row whose token is not
 # Claude-User the tier is assumed, since the measurement was made on
 # Claude-User (design/reader-token-model.md section 3.4).
 claude_refusal_note_v1 <- function(evidence, token) {
+  sparse <- isTRUE(evidence$stored_bytes %in% c(1048576L, 5242880L))
   observed <- !identical(evidence$evidence_status, "incomplete") &&
-    isTRUE(evidence$stored_bytes <= claude_refusal_observed_max_v1())
+    (isTRUE(evidence$stored_bytes <= claude_refusal_observed_max_v1()) ||
+       sparse)
   measured <- isTRUE(claude_measured_token_v1(token))
   tier <- if (observed && measured) {
     "observed for 500,001 to 600,051 bytes of plain text"
@@ -1722,8 +1816,27 @@ claude_refusal_note_v1 <- function(evidence, token) {
       "600,051 bytes of plain text"
     )
   }
+  if (sparse && observed) {
+    tier <- paste0(
+      if (measured) "" else "assumed: ",
+      "observed refusal at ", format(evidence$stored_bytes, big.mark = ","),
+      " bytes; size as its cause inferred"
+    )
+  }
   redirect <- if (isTRUE(evidence$redirect_count > 0L)) {
-    "; untested: reached through a redirect"
+    hops <- evidence$redirect_hops
+    urls <- unique(c(evidence$requested_url, evidence$effective_url,
+                     unlist(lapply(hops, function(hop) {
+                       c(hop$from_url, hop$location_target)
+                     }))))
+    hosts <- lapply(urls, redirect_url_parts)
+    same_site <- length(hosts) > 1L && all(lengths(hosts) > 0L) &&
+      length(unique(redirect_site_keys(vapply(hosts, `[[`, "", "host")))) == 1L
+    if (same_site) {
+      "; same-site redirect target measured 2026-12-07 at 500,001 bytes"
+    } else {
+      "; untested: reached through a redirect to another or unknown site"
+    }
   } else {
     ""
   }
@@ -1731,9 +1844,10 @@ claude_refusal_note_v1 <- function(evidence, token) {
     paste(
       "Claude's API refuses every URL on this host because robots.txt is",
       "%s bytes, over its 500,000-byte limit (%s in agent-view's probes,",
-      "2026-11-12%s)"
+      "%s%s)"
     ),
-    claude_refusal_size_v1(evidence), tier, redirect
+    claude_refusal_size_v1(evidence), tier,
+    if (sparse && observed) "2026-12-07" else "2026-11-12", redirect
   )
 }
 
@@ -2937,6 +3051,10 @@ resolve_policy_v1 <- function(evidence, ruleset, policy_table,
       "application_choice", "design/engine-profiles.md#neutral-fetch"
     ))
   }
+  observed <- agent_observed_status_policy_v1(evidence, reader)
+  if (!is.null(observed)) {
+    return(observed)
+  }
   if (claude_size_refused_v1(evidence, reader)) {
     return(policy_result_v1(
       "evaluated", "disallow_all", "claude_file_over_500000_bytes",
@@ -3655,10 +3773,12 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
       url_decision[[i]] <- "disallow"
       reason[[i]] <- "policy_disallow_all"
       matched_rule_type[[i]] <- "none"
-      policy_note[[i]] <- claude_refusal_note_v1(ev, product_token[[i]])
-      refused_sources[[ev$source_id]] <- claude_refusal_size_v1(ev)
-      refused_other <- refused_other ||
-        !claude_measured_token_v1(product_token[[i]])
+      if (identical(policy$policy_reason, "claude_file_over_500000_bytes")) {
+        policy_note[[i]] <- claude_refusal_note_v1(ev, product_token[[i]])
+        refused_sources[[ev$source_id]] <- claude_refusal_size_v1(ev)
+        refused_other <- refused_other ||
+          !claude_measured_token_v1(product_token[[i]])
+      }
       next
     }
     if (identical(ev$evidence_status, "partial")) {
@@ -4228,8 +4348,11 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' second `#`, a `%` without two hex digits, an encoded `/` in the path
 #' (`%2f`, `%2e%2e%2f`, `..%2f`; only its hex digits change case), a
 #' literal or percent-encoded dot segment, a `//` run, userinfo, and the
-#' trailing-slash cases not listed are unmeasured, so they are read as
-#' given and `url_preprocessing_note` names them; it names these classes
+#' trailing-slash cases not listed are read as given. Raw non-ASCII and
+#' spaces were observed escaped on 2026-11-29, and target dot resolution
+#' inferred, on both APIs: these steps remain unmodeled, and the note says
+#' `measured but not modeled`. Other classes remain unmeasured.
+#' `url_preprocessing_note` names these classes
 #' only, and a byte class not listed here gets no note
 #' (`left as given, unmeasured for <reader>: ...`, the inputs joined by
 #' `", "`) after the steps that changed the URL, the parts joined by
@@ -4237,13 +4360,16 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' disagreement: `preprocessing_disagreement` is `NA` with
 #' `disagreement_clients`
 #' `not compared under the chatgpt or claude reader`. `"chatgpt"` reads
-#' Google's 512,000-byte window, labeled as Google's: the ChatGPT cap is
-#' unmeasured. Since schema revision `2026-11-28.2`, `"claude"` models
+#' Google's 512,000-byte window, labeled as Google's: an intentional
+#' divergence from the measured cut near 1 MiB (2026-11-29). Since schema
+#' revision `2026-11-28.2`, `"claude"` models
 #' the Claude API refusing the whole host when robots.txt is over
 #' 500,000 bytes, an allow-all file too (agent-view's probes, 2026-11-12:
 #' 500,000 bytes fetched, 500,001 refused; observed for 500,001 to 600,051
-#' bytes of plain text, inferred beyond; untested for a file reached through
-#' a cross-host redirect): every row of a body
+#' bytes of plain text, with additional refusal observations at 1 and
+#' 5 MiB, and at 500,001 decoded bytes as gzip, HTML and a same-site
+#' redirect target on 2026-12-07; other sizes inferred, cross-site
+#' redirects untested): every row of a body
 #' over that size is `policy_status = "evaluated"`, `policy_action =
 #' "disallow_all"`, `policy_reason = "claude_file_over_500000_bytes"`
 #' (provenance `application_choice`, source
@@ -4254,9 +4380,11 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' URL on this host because robots.txt is N bytes, over its 500,000-byte
 #' limit (observed for 500,001 to 600,051 bytes of plain text in
 #' agent-view's probes, 2026-11-12)". The tier is `"inferred: observed for
-#' ..."` when the body is over 600,051 bytes or was cut, and a fetched body
-#' reached through a redirect adds `"; untested: reached through a
-#' redirect"`. On a row whose token is not Claude-User (ClaudeBot or any
+#' ..."` for other larger sizes or a cut; the 1 and 5 MiB points are
+#' separately labeled observed, with size as the cause inferred.
+#' A same-site redirect is recorded as measured at 500,001 bytes;
+#' a cross-site or unknown-site redirect is labeled untested. On a row whose
+#' token is not Claude-User (ClaudeBot or any
 #' other) the refusal applies too, but its tier reads `"assumed: observed
 #' on Claude-User for ..."` or `"assumed: inferred on Claude-User, observed
 #' there for ..."`, since the measurement was made on Claude-User. The
@@ -4267,9 +4395,10 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' bytes reads its rules.
 #' The size is the body's bytes after the text encoding above, so a
 #' two-byte character counts
-#' twice. Untested on the agent: an HTML robots.txt at the line, and
-#' whether Claude counts before or after content decoding (robotstxtr
-#' counts the content-decoded body). `policy_note` is `NA` on every other
+#' twice. The gzip twins support counting decoded bytes (inferred,
+#' 2026-12-07). Refusal for an encoded-only oversized gzip body was also
+#' observed on the API, but encoded size or decoder failure as its cause
+#' is inferred and not modeled. `policy_note` is `NA` on every other
 #' row and under every other reader; `policy_body_limit_bytes` is 500,000
 #' on `"claude"` rows and the limit of the ruleset elsewhere.
 #'
@@ -4345,13 +4474,13 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' reader matches the complete lines of the first 512,000 bytes, with no
 #' look past them, and reads a cut that stored at least 512,000 bytes the
 #' same way; such a row's `rfc9309_basis` is `"choice"` with `parse_limit`
-#' among its points (`design/rfc9309-matcher.md` section 4.3). ChatGPT-User:
-#' unmeasured, so `"chatgpt"` applies Google's window, labeled as
-#' Google's (a probe is tracked in agent-view as `AGEN-rwvxvydy`); so does
-#' `"gemini"`, the cap of GoogleAgent-URLContext being unmeasured too.
-#' Claude-User: the whole host is refused over 500,000 bytes (observed for
-#' 500,001 to 600,051 bytes of plain text, inferred beyond; untested
-#' through a cross-host redirect), as above. The agents' cached copies (ChatGPT
+#' (`design/rfc9309-matcher.md` section 4.3). ChatGPT-User's cap lies
+#' near 1 MiB (2026-11-29); `"chatgpt"` intentionally retains Google's
+#' window. The newer exact-boundary, gzip and redirect measurements are
+#' inconclusive on the strict reading. `"gemini"` retains Google's window
+#' with its own cap unmeasured. Claude-User refuses the whole host over
+#' 500,000 decoded bytes, with the measured points and limits above.
+#' The agents' cached copies (ChatGPT
 #' follows `OAI-SearchBot`'s stored copy; the Claude API reuses a recent
 #' read and caches a refusal) are not modeled either: those readers read
 #' the body they are given. ChatGPT Chat and `claude.ai` have earlier
@@ -4613,14 +4742,21 @@ robots_evaluate_text_v1 <- function(robots_txt, url, robots_product_token,
 #' above, it never changes what is fetched.
 #'
 #' `reader` reads the fetched file as in [robots_evaluate_text_v1()], and
-#' fetches with `fetch_user_agent`, never as the agent. How the agents read
-#' a 206 or any other response that is not a 2xx, a redirect past the
-#' budget or a transport failure was not measured, so under
-#' `reader = "chatgpt"`, `"claude"` or `"gemini"` those rows are
-#' `policy_status = "documentation_gap"` (`policy_action` `NA`,
-#' `policy_reason = "policy_documentation_gap"`, `policy_provenance =
-#' "documentation_gap"`), not Google's cells; a 200 or another 2xx body
-#' other than 206 is read with the rules. The live agents do not read the
+#' fetches with `fetch_user_agent`, never as the agent. The `"claude"`
+#' and `"chatgpt"` readers model only the HTTP failure codes measured on
+#' 2026-12-07: 401, 403, 404 and 410 allow all; 429, 500 and 503 refuse
+#' all under Claude and allow all under ChatGPT. Provenance is
+#' `application_choice`; the observed behavior row gives the source, date
+#' and limits (new hosts, one day, one host per variant; ChatGPT's single
+#' Chat-mode asks carry the strict reading, the API control inconclusive).
+#' A good file later failing is untested. Other 4xx/5xx, 206, transport and
+#' over-budget redirects stay `documentation_gap`, including all Gemini
+#' failure cells: a 300 s hang and a cut 200 body do not establish DNS,
+#' TLS or refused-connection policy. A cut 200 is a transport failure, not
+#' HTTP 206. Both vendors followed six redirects; acquisition keeps its
+#' five-hop budget because their actual limit is unknown.
+#' A 200 or another 2xx body other than 206 is read with the rules, unless
+#' Claude's size refusal applies. The live agents do not read the
 #' file this call fetches: ChatGPT-User follows `OAI-SearchBot`'s stored
 #' copy, the Claude API reuses a recent read of its own, and Gemini's
 #' verdict comes from a stored copy or a later check.
@@ -4637,7 +4773,8 @@ robots_evaluate_text_v1 <- function(robots_txt, url, robots_product_token,
 #' custom `max_bytes` from 500,000 to 511,999, which Google's window would
 #' leave `incomplete_evidence`. A ceiling cut of fewer than 500,000 bytes
 #' and a deadline cut of 500,000 or fewer stay `incomplete_evidence`. A 200
-#' reached through a redirect is refused too, its note marked untested. A
+#' reached through a redirect is refused too; its note distinguishes a
+#' measured same-site target from an untested cross-site target. A
 #' 206, any other status, a redirect past the
 #' budget, a transport failure and a `body_too_large` row keep the cells
 #' above. Each source is counted on its own: only the rows of a source over
@@ -4803,15 +4940,13 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
 #' `url_preprocessing_note`, `preprocessing_disagreement` and
 #' `disagreement_clients` columns are not carried over.
 #'
-#' A row built under `reader = "chatgpt"` or `"claude"` whose status cell
-#' the reader leaves unmeasured (`policy_status = "documentation_gap"`,
-#' such as a 404 or 410
-#' robots.txt) converts to `allowed = NA` with
-#' `decision_source = "policy_documentation_gap"`, not to the
-#' `missing_allow` that Google's 404 and 410 cells give. Its fetch evidence
-#' is kept as fetched (`fetch_outcome = "missing"` and `http_status = 404`
-#' for a 404), so read `allowed` and `decision_source`, not `fetch_outcome`,
-#' for the decision.
+#' A reader status cell left as `documentation_gap` converts to
+#' `allowed = NA` and `decision_source = "policy_documentation_gap"`.
+#' Observed HTTP failure codes modeled by `"chatgpt"` and `"claude"`
+#' retain their decisions: allow-all becomes `allowed = TRUE` with
+#' `decision_source = "policy_allow_all"`; refuse-all becomes FALSE with
+#' `decision_source = "policy_disallow_all"`. Fetch evidence remains as
+#' fetched, so read `allowed` for the decision, not `fetch_outcome`.
 #'
 #' A `"claude"` reader row decided by the whole-host refusal of the Claude
 #' API (`policy_action = "disallow_all"`, a robots.txt over 500,000 bytes; see
@@ -4862,7 +4997,7 @@ as_legacy_robots_decisions_v1 <- function(x) {
   source_kind <- x$evidence$source_kind[evidence_index]
   matched <- result$matcher_status == "evaluated"
   # A status cell an agent reader leaves unmeasured (ROBO-uyfryhlz) is no
-  # decision, so its 404 or 410 is not Google's allow. Only a chatgpt or
+  # decision. Only a chatgpt or
   # claude row carries this source; every other row converts as before.
   preset_gap <- result$policy_status == "documentation_gap" &
     result$policy_source == agent_preset_policy_source_v1()
@@ -4886,6 +5021,10 @@ as_legacy_robots_decisions_v1 <- function(x) {
     result$policy_action == "disallow_all"
   allowed[refused] <- FALSE
   decision_source[refused] <- "policy_disallow_all"
+  observed_allow <- result$policy_reason == "observed_http_allow_all" &
+    result$policy_status == "evaluated"
+  allowed[observed_allow] <- TRUE
+  decision_source[observed_allow] <- "policy_allow_all"
   matched_rule_type <- result$matched_rule_type
   matched_rule_type[!matched] <- "unknown"
   matched_line <- result$matched_line

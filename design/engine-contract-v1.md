@@ -693,95 +693,74 @@ the Google crawler modes: neither reader has a parent token.
   `/c13?q=/` was sent raw on the wire and allowed under
   `Allow: /c13?q=/index.html` (observed, one case, AGEN-nweunrii in
   `converters/openai.md`).
-- **Unmeasured inputs are read as given.** A raw space or byte outside
-  ASCII (AGEN-hdmtqpwx), a tab or other control byte, a backslash, a
-  character RFC 3986 excludes (`"`, `<`, `>`, `^`, the backquote, `{`, `|`,
-  `}`), a `[` or `]` outside the host, a second `#`, a `%` without two
-  hex digits, an encoded `/` in the path (`%2f`, also in `%2e%2e%2f` and
-  `..%2f`; only its hex digits are uppercased), a `.` or `..` segment and a
-  percent-encoded one (`%2e`, `.%2e`, `%2E%2E` as a whole segment;
-  AGEN-hsvkltop), a `//` run, userinfo, Claude-User's trailing `/` before a
-  query or fragment, and ChatGPT-User's trailing `/` (measured only against
-  an index.html Allow) are left as they are. `url_preprocessing_note` names
-  the steps that changed the URL, then
-  `left as given, unmeasured for <reader>: ...` with each unmeasured input
-  the URL holds; the inputs are joined by `", "` and those parts by `"; "`
-  (`percent-escape hex digits uppercased; trailing / removed; left as given,
-  unmeasured for claude: raw space, backslash`). NA and empty URLs pass
-  with no note. The note names the classes listed here, each with an
-  `unmeasured` row in `behaviors`; a byte class not listed gets no note.
-- **No disagreement flag.** A decided `chatgpt` or `claude` row is
-  `preprocessing_disagreement = NA` with `disagreement_clients`
-  `not compared under the chatgpt or claude reader`, as under `"none"`.
-- **Status policy.** A supplied body reads as `supplied_body_use_rules`, and
-  a fetched 2xx body (`status_200`, `status_other_2xx`) reads Google's
-  `use_rules` cell, unless `claude` refuses it for its size (**Body
-  size** below). Every other google cell (206, 4xx, 429, 5xx,
-  transport, `unreachable_local`, a redirect over the budget, a protocol
-  error) is `documentation_gap` (`policy_action` `NA`, provenance
-  `documentation_gap`) with source `design/engine-profiles.md#agent-presets`
-  (section 5i), since no probe measured how the agents read them.
-  `as_legacy_robots_decisions_v1()` keeps such a row undecided
-  (`allowed = NA`, `decision_source = "policy_documentation_gap"`), so a
-  `chatgpt` or `claude` 404 or 410 never becomes Google's `missing_allow`. The fetch is
-  this call's, with `fetch_user_agent`:
-  ChatGPT-User's verdict follows `OAI-SearchBot`'s stored copy, and nothing
-  is checked before its first read (observed, 2026-11-15 to 16). The Claude
-  API reused one robots.txt read for the next few minutes, and a refused
-  host got no request for at least 8 minutes and was read again by 65
-  (observed, 2026-11-12); the API and claude.ai seem to share that cached
-  refusal (inferred; `access-and-blocklists/claude-blocklist.md`). Neither reader
-  models a stored copy.
-- **Body size.** `chatgpt` reads Google's 512,000-byte window, labeled
-  as Google's: ChatGPT's cap is unmeasured (no agent-view record; a probe is
-  tracked there as AGEN-rwvxvydy). The Claude API refuses the whole host
-  when its robots.txt is over 500,000 bytes, an allow-all file too (500,000
-  bytes fetched, 500,001 refused; observed 2026-11-12, AGEN-yrhoneml in
-  `access-and-blocklists/claude-blocklist.md`), and since schema revision
-  `2026-11-28.2` `claude` models it (owner's decision, ROBO-osdvlmma). A
-  body that stored more than 500,000 bytes and is supplied, local, or
-  fetched as a 2xx other than 206, cut at `max_bytes` or not, or a 2xx cut
-  at the `max_bytes` ceiling (`body_truncated`, `termination_reason =
-  "ceiling"`) that stored 500,000 bytes, is
-  `policy_status = "evaluated"`, `policy_action = "disallow_all"`,
-  `policy_reason = "claude_file_over_500000_bytes"`, `policy_provenance =
-  "application_choice"` (robotstxtr chooses to model an observed agent
-  behavior; Anthropic documents no such limit, so it is not `documented`)
-  and `policy_source = "design/engine-profiles.md#agent-presets"`. It is
-  checked before the incomplete and supplied returns: a ceiling cut proves
-  the file is longer than what it stored, so a cut that stored more than
-  500,000 bytes, or 500,000 at the ceiling, proves the file is over the
-  limit, and a custom `max_bytes` of 500,000 to 511,999 is refused rather
-  than `incomplete_evidence`, with `evidence_status` unchanged
-  (`incomplete`). A ceiling cut that stored fewer than 500,000 bytes, and a
-  deadline cut that stored 500,000 or fewer, stay `incomplete_evidence`; a
-  206, every other status, a redirect past the budget, a transport failure
-  and a `body_too_large` row keep their cells above. Every URL of the
-  source is `url_decision = "disallow"` with `reason =
-  "policy_disallow_all"`, `matcher_status = "not_needed"`,
-  `matched_rule_type = "none"` and no line. `policy_note` reads "Claude's
-  API refuses every URL on this host because robots.txt is N bytes, over
-  its 500,000-byte limit (observed for 500,001 to 600,051 bytes of plain
-  text in agent-view's probes, 2026-11-12)", with "more than N bytes" for a
-  ceiling cut and "at least N bytes" for a deadline cut. Its tier follows
-  the record: the probes saw the refusal for plain-text files of 500,001 to
-  600,051 bytes and infer it beyond, so a body over 600,051 bytes or a cut
-  (whose length is unknown) reads "(inferred: observed for 500,001 to
-  600,051 bytes ...)". The probes fetched robots.txt directly and left an
-  oversized file reached through a cross-host redirect open, so a 2xx
-  reached through a redirect (`redirect_count > 0`) is refused with
-  "; untested: reached through a redirect" added to the note. The print
-  method repeats each note once per refused source, naming it (`Note
-  (robots_1): ...`), and the call raises one warning of class
-  `robotstxtr_claude_host_refused` that names each refused source and its
-  size. `policy_body_limit_bytes` is 500,000 on `claude` rows. The size
-  is the stored body's bytes: a supplied body after its text encoding
-  (`text_body_bytes_v1()`), a fetched one after content decoding. Untested
-  on the agent: an HTML robots.txt at the line, a file reached through a
-  cross-host redirect, and whether Claude counts before or after content
-  decoding. The count is taken before the replacement decoding below, so
-  invalid UTF-8 that decodes past 500,000 bytes does not refuse a file
-  that was served at or under the limit.
+- **URL inputs.** Measured and unmeasured inputs are distinguished below.
+
+Raw target byte spellings were measured on 2026-11-29, not left unrun:
+AGEN-hdmtqpwx and AGEN-gdkpgfgd (agent-view-research
+`access-and-blocklists/robots-parser-ports.md`, “Paths, byte spellings and file
+size”) show both API fetchers matching raw é, NBSP and U+0301 against escaped
+rules, without NFC, and escaping a raw target space to `%20`. A raw rule space
+does not match that target. Target `..` and `%2E%2E` resolution, without resolving
+rule segments, is inferred from 20/20 cells per API (AGEN-hsvkltop,
+AGEN-menyhnfc). These measured URL steps remain unmodeled by the current AI
+recipes; `url_preprocessing_note` says “measured but not modeled” for these
+classes. Control bytes, backslashes, other excluded characters, malformed
+escapes and the remaining untested classes still say “unmeasured”. Gemini has
+no corresponding URL probe and retains its unmeasured rows.
+
+- **No disagreement flag.** Agent-reader rows keep `preprocessing_disagreement`
+  as `NA`; the caller's custom URL steps remain available for experiments.
+- **Status policy.** Supplied bodies use their rules; fetched 2xx bodies other
+  than 206 use rules unless Claude's size refusal applies.
+
+The 2026-12-07 failure probe (agent-view-research `converters/claude-server.md`,
+“When robots.txt fails”, and `converters/openai.md`, “A failing robots.txt blocked
+nothing”; AGEN-euhyoelj) measured 401, 403, 404 and 410 as allow-all for both
+readers. Claude refused 429, 500 and 503; ChatGPT fetched through them. These exact
+HTTP codes are modeled as `application_choice`; the behavior row is `observed`,
+with the date and limits. Other 4xx/5xx codes stay `documentation_gap`, as do 206,
+DNS, TLS and refused connections. Only a 300 s hang and a cut 200 body were tested:
+these are transport failures, not HTTP 206. The broad transport cell stays a gap
+rather than generalizing those two failures to every cause. A ceiling cut is a
+local acquisition limit, not a broken transfer, and stays incomplete below the
+reader's window. Five and six same-host redirects were followed, but acquisition
+keeps its five-hop budget; over-budget stays a gap because neither vendor's
+limit is known. Each cell used a new host, one per variant, on one day. ChatGPT's
+single Chat-mode asks carry the strict reading; the API control was inconclusive
+without refusals of unconfirmed wording. A good file that later fails and stored
+copy lifetimes are not modeled.
+
+- **Body size.** Claude's 500,000-byte refusal remains modeled as
+  `disallow_all` / `claude_file_over_500000_bytes` (`application_choice`), before
+  the incomplete and supplied-body returns. It counts stored decoded bytes,
+  or a ceiling cut storing at least 500,000 bytes, which proves the file is
+  longer. A smaller cut stays incomplete. Each refused row has a `policy_note`;
+  the call warns once with class `robotstxtr_claude_host_refused`. Notes label
+  the contiguous plain-text range observed through 600,051 bytes, separately
+  observed 1 and 5 MiB points, and other larger or cut sizes inferred. A
+  same-site redirect is recorded as measured at 500,001 bytes; cross-site or
+  unknown-site redirects stay untested.
+
+The 2026-11-29 probes (AGEN-rwvxvydy, AGEN-rseglbyq;
+agent-view-research `access-and-blocklists/robots-parser-ports.md`, “ChatGPT-User
+past 1 MB”) applied rules at bytes 516,000 and 1,040,000, but not 1,060,000:
+the cut lies after 1,040,013 and at or before 1,060,000. The `chatgpt` reader
+intentionally retains Google's 512,000-byte window, labeled as Google's, rather
+than claiming an exact ChatGPT cut. This is a documented divergence, not an
+unmeasured cap. The 2026-12-07 gzip/redirect and 2026-12-08 boundary probes
+(AGEN-olornzgu, AGEN-tbrzocjw) suggest decoded bytes and 1 MiB with a crossing line
+dropped, but are inconclusive on the strict reading of the API refusals.
+
+Claude's 2026-12-07 probes (AGEN-olornzgu; `claude-blocklist.md`, “The limit counts
+decoded bytes”) observed whole-host refusal at 1,048,576 and 5,242,880 bytes, and
+at 500,001 decoded bytes as gzip, HTML and a same-site cross-host redirect. The
+API had two asks per host and claude.ai one. Counting decoded bytes and size as
+the cause of the two larger refusals are inferred; sizes between and beyond the
+observed points stay inferred. Cross-site redirects stay untested. A gzip body
+of 400,000 decoded bytes sent as 602,369 bytes was refused on the API only;
+encoded size or decoder failure is inferred and is not modeled. The reader
+counts stored decoded bytes before UTF-8 replacement decoding.
+
 - **The matcher.** Both agents match Google's `robots.cc` fingerprints,
   index.htm shortcut included: 68/68 for ChatGPT-User and 74/74 for
   Claude-User on the normalized URL, 67/68 and 64/74 raw

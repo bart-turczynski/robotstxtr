@@ -15,6 +15,9 @@ robotstxtr:::verify_yandex_corpus
 # an upper-case prefix (`URL-boundary`). Any other eight letters there read
 # as a tracker ID. The words after the blank line are the English parts of
 # the legacy file names, which v2 files covering the same ground will reuse.
+# Portable research export names and their runner use these English words.
+bindings
+evidence
 boundary
 contract
 decision
