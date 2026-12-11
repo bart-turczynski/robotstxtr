@@ -114,6 +114,18 @@ after the first \code{#}; no rule changes. A \code{#} after a NUL
 counts: the package's Bing and Yandex matchers read past the NUL, and
 Google's matcher reads nothing after it, which the message then
 says. \cr
+\code{bing_rule_inert_unicode} \tab warning \tab
+A well-formed UTF-8 Allow or Disallow value holds a character in
+the package's Bing backend's adopted inert set: U+0081, U+008D,
+U+008F, U+0090, U+009D, U+00A0--U+00FF, U+0301, U+0304, U+0305,
+U+0308, U+030A or U+0327. Names the code point, UTF-8 bytes and
+byte column. The set follows Bing Tester Disallow observations for
+Bingbot and AdIdxBot, on one or two dates per character; Allow,
+wildcard forms and generic-token behavior are inferred. This is
+not verified crawler behavior. Reads Bing's exact field names,
+comment boundaries and full physical lines; values with malformed
+UTF-8 keep their existing encoding diagnostics. No automatic
+percent-encoding repair is recommended. \cr
 \code{malformed_line} \tab error \tab
 An active line is not a key-value directive. \cr
 \code{line_too_long} \tab error \tab
