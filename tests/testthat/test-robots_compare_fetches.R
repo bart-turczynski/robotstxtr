@@ -232,7 +232,7 @@ test_that("invalid variants, repeats, user agents and budgets abort cleanly", {
     robots_compare_fetches(
       data.frame(label = "a", url = "http://a.test/", stringsAsFactors = FALSE),
       max_requests = 5L,
-      fetch_allow_ranges = c("not-a-cidr")
+      fetch_allow_ranges = "not-a-cidr"
     ),
     class = "robotstxtr_error"
   )

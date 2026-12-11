@@ -448,9 +448,10 @@ test_that("the chain's policy carries the caller's controls", {
 })
 
 test_that("origin host folding handles IDNA, full stops, and split readings", {
-  seen <- character()
+  state <- new.env(parent = emptyenv())
+  state$seen <- character()
   local_fake_ssrfr(function(req) {
-    seen <<- c(seen, req$url)
+    state$seen <- c(state$seen, req$url)
     fake_response(200L, url = req$url, body = "User-agent: *\nAllow: /\n")
   })
 
@@ -463,7 +464,7 @@ test_that("origin host folding handles IDNA, full stops, and split readings", {
   expect_identical(res$map$source_id[[1L]], res$map$source_id[[2L]])
   expect_false(is.na(res$map$source_id[[1L]]))
   expect_identical(res$robots$fetch_outcome, c("fetched", "fetched"))
-  expect_length(seen, 2L)
+  expect_length(state$seen, 2L)
 
   # Fullwidth delimiter in host or RFC 3986 / WHATWG split readings are refused.
   bad <- robots_fetch(c(

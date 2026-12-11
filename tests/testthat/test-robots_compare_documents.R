@@ -326,7 +326,9 @@ test_that("file, raw body, scope, non-2xx captures and read errors work", {
     order = 1:2,
     stringsAsFactors = FALSE
   )
-  raw_docs$body <- list(raw(0), charToRaw("User-agent: *\nDisallow: /caf\xc3\xa9\n"))
+  raw_docs$body <- list(
+    raw(0), charToRaw("User-agent: *\nDisallow: /caf\xc3\xa9\n")
+  )
   cmp_raw <- robots_compare_documents(
     raw_docs,
     tokens = "FooBot",
@@ -335,7 +337,7 @@ test_that("file, raw body, scope, non-2xx captures and read errors work", {
   )
   expect_identical(cmp_raw$documents$source_kind, c("body", "body"))
   expect_gte(nrow(cmp_raw$probes), 1L)
-  expect_true(any(grepl("not_available", cmp_raw$readers$rules)))
+  expect_true(any(grepl("not_available", cmp_raw$readers$rules, fixed = TRUE)))
 })
 
 test_that("Claude refusal emits warning and fetched URL rows run full levels", {

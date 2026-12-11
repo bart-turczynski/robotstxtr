@@ -182,7 +182,8 @@ test_that("placeholders, full URLs, percent escapes, RSL, and sitemaps", {
   local_fake_ssrfr(function(req) {
     fake_response(200L, url = req$url, body = txt)
   })
-  codes <- robots_validate_url("https://example.com/robots.txt")$diagnostics$code
+  val <- robots_validate_url("https://example.com/robots.txt")
+  codes <- val$diagnostics$code
   expect_true("rsl_license_directive" %in% codes)
   expect_true("empty_sitemap_value" %in% codes)
   expect_true("invalid_sitemap_url" %in% codes)
@@ -194,7 +195,7 @@ test_that("placeholders, full URLs, percent escapes, RSL, and sitemaps", {
   expect_true("query_slash_encoded" %in% codes)
 })
 
-test_that("encoded placeholders, slash pairs under cut merges, and render rules", {
+test_that("encoded placeholders, slash pairs under cut merges, render rules", {
   txt <- paste(
     "User-agent: Foo/1.0",
     "Disallow: /dir",
@@ -235,7 +236,7 @@ test_that("encoded placeholders, slash pairs under cut merges, and render rules"
   expect_true("user_agent_cut" %in% val_codes(raw_ua))
 })
 
-test_that("percent placeholders, multi-wildcard groups, and partial end-anchors", {
+test_that("percent placeholders, multi-wildcard groups, partial end-anchors", {
   # Invalid percent escapes shaped like template placeholders (%s, [%s], %2f%s)
   txt_ph <- paste(
     "User-agent: *",
@@ -288,10 +289,13 @@ test_that("percent placeholders, multi-wildcard groups, and partial end-anchors"
   expect_true("rule_render_resource_blocked" %in% val_codes(txt_rr))
 })
 
-test_that("multi-directive values, joined-engine splits, and buffer-cut UTF-8", {
+test_that("multi-directive values, joined-engine splits, buffer-cut UTF-8", {
   # Multiple directive keys embedded in one value, with and without *
   txt_div <- paste(
-    "User-agent: FooBot Disallow: /a Allow: /b Sitemap: https://example.com/s.xml",
+    paste(
+      "User-agent: FooBot Disallow: /a Allow: /b",
+      "Sitemap: https://example.com/s.xml"
+    ),
     "Sitemap: https://example.com/x.xml Disallow: /c",
     "Disallow: /d Disallow: /e Allow: /f",
     sep = "\n"
@@ -329,8 +333,9 @@ test_that("multi-directive values, joined-engine splits, and buffer-cut UTF-8", 
   expect_true("user_agent_cut" %in% codes_cut)
 })
 
-test_that("work-budget exhaustion emits rule_check_stopped across advisory families", {
-  bots <- sprintf("bot%s", apply(expand.grid(letters[1:12], letters[1:13]), 1, paste0, collapse = ""))
+test_that("work-budget exhaustion emits rule_check_stopped across families", {
+  grid <- expand.grid(letters[1:12], letters[1:13])
+  bots <- sprintf("bot%s", apply(grid, 1, paste0, collapse = ""))
   k <- seq_len(150L)
   txt_big <- paste0(
     paste0("User-agent: ", bots, "\n", collapse = ""),
@@ -345,12 +350,20 @@ test_that("work-budget exhaustion emits rule_check_stopped across advisory famil
   expect_true("rule_check_stopped" %in% codes_big)
 })
 
-test_that("robots_validate_url records unavailable HTTP and transport outcomes", {
+test_that("robots_validate_url records unavailable HTTP and transport rows", {
   router <- fake_router(list(
-    "http://s404.test/robots.txt" = function(req) fake_response(404L, body = ""),
-    "http://s429.test/robots.txt" = function(req) fake_response(429L, body = ""),
-    "http://s500.test/robots.txt" = function(req) fake_response(500L, body = ""),
-    "http://s204.test/robots.txt" = function(req) fake_response(204L, body = "")
+    "http://s404.test/robots.txt" = function(req) {
+      fake_response(404L, body = "")
+    },
+    "http://s429.test/robots.txt" = function(req) {
+      fake_response(429L, body = "")
+    },
+    "http://s500.test/robots.txt" = function(req) {
+      fake_response(500L, body = "")
+    },
+    "http://s204.test/robots.txt" = function(req) {
+      fake_response(204L, body = "")
+    }
   ))
   local_fake_ssrfr(router$handler)
 
