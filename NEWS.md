@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* New `robots_inspect_user_agents()` preserves declaration bytes, separates RFC syntax from backend interpretation, and reports auditable spelling views and counts (ROBO-lfxjkycf).
+
 * AI readers model the seven HTTP failure codes observed on 2026-12-07; evidence notes distinguish measured URL and size behavior from intentional divergences (ROBO-plbstvvt).
 * Validator: `nocache` is an unsupported robots.txt directive; repeated wildcard groups explicitly exclude Claude-User on invalid UTF-8 bodies (ROBO-plbstvvt).
 
