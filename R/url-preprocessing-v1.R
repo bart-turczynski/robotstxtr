@@ -141,14 +141,67 @@ url_disagreement_not_available_custom_v1 <- function() {
 # other list as "custom", whose flag is not available. Either way each row's
 # note ends with the custom-recipe notice, which takes the place of an agent
 # reader's evidence note.
+# Deduplicate a character vector preserving exact bytes, Encoding() marks, and
+# NA positions (ROBO-uswkqmkk). Two rows share a cache slot only when they have
+# the same Encoding() mark and identical bytes, so latin1 and UTF-8 twins never
+# collapse into each other.
+url_dedup_v1 <- function(url) {
+  n <- length(url)
+  if (n <= 1L) {
+    return(list(unique = url, map = seq_len(n)))
+  }
+  enc <- Encoding(url)
+  encs <- unique(enc)
+  if (length(encs) == 1L) {
+    u <- unique(url)
+    return(list(unique = u, map = match(url, u)))
+  }
+  parts <- vector("list", length(encs))
+  map <- integer(n)
+  offset <- 0L
+  for (k in seq_along(encs)) {
+    g <- which(enc == encs[[k]])
+    ug <- unique(url[g])
+    parts[[k]] <- ug
+    map[g] <- offset + match(url[g], ug)
+    offset <- offset + length(ug)
+  }
+  list(unique = unlist(parts, use.names = FALSE), map = map)
+}
+
 preprocess_matcher_url_v1 <- function(url, url_normalization,
                                       url_steps = NULL) {
+  dedup <- url_dedup_v1(url)
+  u <- dedup$unique
+  map <- dedup$map
+  out <- preprocess_matcher_url_unique_v1(u, url_normalization, url_steps)
+  if (identical(map, seq_along(url))) {
+    out$unique_url <- u
+    out$unique_map <- map
+    return(out)
+  }
+  expand <- function(x) if (is.null(x)) NULL else x[map]
+  list(
+    url = url,
+    url_normalization = out$url_normalization,
+    matcher_url = out$matcher_url[map],
+    note = out$note[map],
+    rfc3986_url = expand(out$rfc3986_url),
+    whatwg_url = expand(out$whatwg_url),
+    whatwg_failed = expand(out$whatwg_failed),
+    unique_url = u,
+    unique_map = map
+  )
+}
+
+preprocess_matcher_url_unique_v1 <- function(url, url_normalization,
+                                             url_steps = NULL) {
   if (!is.null(url_steps) &&
         !identical(url_steps, url_steps_default_v1(url_normalization))) {
     notice <- url_steps_notice_v1(url_steps)
     reading <- url_steps_reading_v1(url_steps)
     if (!is.null(reading)) {
-      out <- preprocess_matcher_url_v1(url, reading)
+      out <- preprocess_matcher_url_unique_v1(url, reading)
       out$note <- url_note_with_notice_v1(out$note, url, notice)
       return(out)
     }
@@ -648,9 +701,18 @@ url_compared_whatwg_v1 <- function(preprocessed, rows) {
   url <- rep(NA_character_, n)
   failed <- rep(FALSE, n)
   if (is.null(preprocessed$whatwg_url)) {
-    computed <- whatwg_matcher_urls_v1(preprocessed$url[rows])
-    url[rows] <- computed$url
-    failed[rows] <- computed$failed
+    if (!is.null(preprocessed$unique_map) && length(rows) > 1L) {
+      row_ids <- preprocessed$unique_map[rows]
+      u_ids <- unique(row_ids)
+      computed <- whatwg_matcher_urls_v1(preprocessed$unique_url[u_ids])
+      pos <- match(row_ids, u_ids)
+      url[rows] <- computed$url[pos]
+      failed[rows] <- computed$failed[pos]
+    } else {
+      computed <- whatwg_matcher_urls_v1(preprocessed$url[rows])
+      url[rows] <- computed$url
+      failed[rows] <- computed$failed
+    }
   } else {
     url[rows] <- preprocessed$whatwg_url[rows]
     failed[rows] <- preprocessed$whatwg_failed[rows]
@@ -717,8 +779,18 @@ url_disagreement_v1 <- function(preprocessed, matcher_rows, url_decision,
     )
   }
   ok <- rows[!whatwg$failed[rows]]
-  cand <- ok[!url_targets_alike_v1(preprocessed$rfc3986_url[ok],
-                                   whatwg$url[ok])]
+  if (!is.null(preprocessed$unique_map) && length(ok) > 1L) {
+    ok_ids <- preprocessed$unique_map[ok]
+    first_ok <- !duplicated(ok_ids)
+    u_alike <- url_targets_alike_v1(
+      preprocessed$rfc3986_url[ok[first_ok]],
+      whatwg$url[ok[first_ok]]
+    )
+    alike <- u_alike[match(ok_ids, ok_ids[first_ok])]
+  } else {
+    alike <- url_targets_alike_v1(preprocessed$rfc3986_url[ok], whatwg$url[ok])
+  }
+  cand <- ok[!alike]
   if (length(cand) == 0L) {
     return(list(flag = flag, clients = clients))
   }
@@ -726,16 +798,38 @@ url_disagreement_v1 <- function(preprocessed, matcher_rows, url_decision,
   other <- side(cand, whatwg$url)
   apart <- !mapply(identical, rfc3986, other, USE.NAMES = FALSE)
   hit <- cand[apart]
-  named <- mapply(
-    url_encoded_dots_only_v1, preprocessed$url[hit], whatwg$url[hit],
-    USE.NAMES = FALSE
-  )
-  named <- as.logical(named)
-  escaped <- rep(NA_character_, length(hit))
-  escaped[!named] <- as.character(mapply(
-    url_high_bytes_only_v1, preprocessed$url[hit[!named]],
-    whatwg$url[hit[!named]], USE.NAMES = FALSE
-  ))
+  if (length(hit) == 0L) {
+    return(list(flag = flag, clients = clients))
+  }
+  if (!is.null(preprocessed$unique_map) && length(hit) > 1L) {
+    hit_ids <- preprocessed$unique_map[hit]
+    first_hit <- !duplicated(hit_ids)
+    u_hit <- hit[first_hit]
+    u_named <- as.logical(mapply(
+      url_encoded_dots_only_v1, preprocessed$url[u_hit], whatwg$url[u_hit],
+      USE.NAMES = FALSE
+    ))
+    u_escaped <- rep(NA_character_, length(u_hit))
+    if (!all(u_named)) {
+      u_escaped[!u_named] <- as.character(mapply(
+        url_high_bytes_only_v1, preprocessed$url[u_hit[!u_named]],
+        whatwg$url[u_hit[!u_named]], USE.NAMES = FALSE
+      ))
+    }
+    hit_pos <- match(hit_ids, hit_ids[first_hit])
+    named <- u_named[hit_pos]
+    escaped <- u_escaped[hit_pos]
+  } else {
+    named <- as.logical(mapply(
+      url_encoded_dots_only_v1, preprocessed$url[hit], whatwg$url[hit],
+      USE.NAMES = FALSE
+    ))
+    escaped <- rep(NA_character_, length(hit))
+    escaped[!named] <- as.character(mapply(
+      url_high_bytes_only_v1, preprocessed$url[hit[!named]],
+      whatwg$url[hit[!named]], USE.NAMES = FALSE
+    ))
+  }
   flag[hit] <- TRUE
   clients[hit] <- url_disagreement_text_v1(
     rfc3986[apart], other[apart], FALSE, named, escaped
