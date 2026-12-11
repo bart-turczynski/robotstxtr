@@ -245,7 +245,7 @@ the engine's verified crawler; n/o = not observable.
 | 8 | clean | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | pending | pending | recovered as `/sm/c8.xml`, 2026-12-08, crawler log | pending | inconclusive, 2026-12-11, crawler log |
 | control well-formed | clean | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | pending | pending | fetched `/sm/control.xml`, 2026-12-09, crawler log | pending | inconclusive, 2026-12-11, crawler log |
 | control `Sitemap:` | `empty_sitemap_value` | marker "Add Sitemap" (error), 2026-12-04, Tester | n/o | pending | pending | n/o | pending | n/o |
-| control `not a url` | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | n/o: no `c<case>` token (none at `/not%20a%20url` by 2026-12-11) | pending | pending | n/o: no `c<case>` token (none at `/not%20a%20url` by 2026-12-11) | pending | n/o: no `c<case>` token (none at `/not%20a%20url` by 2026-12-11) |
+| control `not a url` | `invalid_sitemap_url` | no marker, 2026-12-04, Tester | inconclusive, 2026-12-11, crawler log | pending | pending | not fetched (no `/not%20a%20url`), 2026-12-11, crawler log | pending | inconclusive, 2026-12-11, crawler log |
 | control `Disallow: /c/` at `/c/x` | disallowed | disallowed ("Not allowed", cites line 2 `Disallow: /c/`), 2026-12-04, Tester | n/a | pending | pending | n/a | n/a | n/a |
 
 The Sitemaps reports of the three engines are lead only and get no column;
