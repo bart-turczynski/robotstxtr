@@ -59,6 +59,8 @@ test_that("every count view retains its denominator and excluded evidence", {
     v <- result$views[result$views$operation == operation, ]
     expect_identical(v$declaration_id, seq_len(5L))
     expect_true(all(nzchar(v$reason)))
+    expect_identical(v$value_raw[!v$included],
+                     result$declarations$literal_raw[!v$included])
     if (operation == "exclude_slash_or_whitespace") {
       expect_identical(v$value_raw, result$declarations$literal_raw)
       expect_identical(v$reason[3:4],

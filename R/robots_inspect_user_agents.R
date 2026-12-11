@@ -254,6 +254,7 @@ inspect_agent_views <- function(rows, candidates, folded) {
                rep("cut_at_slash_or_whitespace", n), rfc_reason, rfc_reason),
     stringsAsFactors = FALSE
   )
+  folded[!rows$rfc_valid] <- rows$literal_raw[!rows$rfc_valid]
   out$value_raw <- c(rows$literal_raw, rows$literal_raw, candidates,
                      rows$literal_raw, folded)
   out$value <- vapply(out$value_raw, inspect_agent_text, character(1L))
