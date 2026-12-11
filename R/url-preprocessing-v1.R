@@ -1181,7 +1181,7 @@ agent_matcher_url_v1 <- function(url, preset, steps) {
   encoded <- grepl("%2[eE]", segments, useBytes = TRUE) &
     gsub("%2[eE]", ".", segments, useBytes = TRUE) %in% c(".", "..")
   if (any(encoded) &&
-        any(!grepl("^%2[eE]%2[eE]$", segments[encoded], useBytes = TRUE))) {
+        !all(grepl("^%2[eE]%2[eE]$", segments[encoded], useBytes = TRUE))) {
     known <- setdiff(known, "percent-encoded dot segment")
   }
   if ("." %in% segments) {
