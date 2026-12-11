@@ -242,7 +242,8 @@ test_that("no range reopens a cloud metadata endpoint", {
   local_no_fetch()
   url <- c("http://metadata.google.internal/x", "http://metadata/x",
            "http://169.254.169.254/x", "http://[fd00:ec2::254]/x")
-  wide <- list(c("0.0.0.0/0", "::/0"), c("169.254.0.0/16", "fd00::/8"))
+  wide <- list(c("0.0.0.0/0", "::/0"), c("169.254.0.0/16", "fd00::/8"),
+               c("fd00:ec2::/32", "fd20:ce::/032", "fe80::/32"))
   for (ranges in wide) {
     e <- sp_evaluate(url[[3L]], fetch_allow_ranges = ranges)$evidence
     expect_identical(e$safety_block_reason, "cloud-metadata",

@@ -185,7 +185,8 @@ validate_fetch_allow_ranges <- function(fetch_allow_ranges, ssrf_guard) {
         invalid(sprintf("Entry %d is not a range.", i))
       }
     )
-    if (grepl("/0*(32|128)$", entry) &&
+    host_route <- if (grepl(":", entry, fixed = TRUE)) "/0*128$" else "/0*32$"
+    if (grepl(host_route, entry) &&
         fetch_range_names_provider_endpoint(policy)) {
       robots_abort(
         sprintf(
