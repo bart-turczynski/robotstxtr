@@ -284,9 +284,10 @@ analyzer and `YandexBot/3.0` accept `4b` (raw inner space) and reject `2b`
 unflagged.
 
 API checks on 2026-12-11 (lead-only): GSC's Sitemaps API for
-`sc-domain:turczynski.pl` lists no `rl128` robots.txt-declared sitemaps,
-confirming Google lists submitted sitemaps only. Bing's `GetUrlInfo` on
-`https://rl128.turczynski.pl/` reports `/sm/control.xml` as `not held`.
+`sc-domain:turczynski.pl` lists no `rl128` robots.txt-declared sitemaps
+(consistent with Google's docs, though Googlebot has not yet fetched
+`/sm/control.xml`). Bing's `GetUrlInfo` on `https://rl128.turczynski.pl/`
+reports `/sm/control.xml` as `not held`.
 
 The Sitemap crawler-log cells come from a 14-day edge access-log query on
 2026-12-11 (cutoff 15:33 UTC), counting only verified rows (`cfVerified`
@@ -603,8 +604,9 @@ only):
   (checked 2026-12-11, lead-only) reports `rl129/ap/sitemap.xml` as `Success`
   with 3 URLs (`last_crawled` `2026-12-04T15:31:20Z`), and `GetUrlInfo` holds
   only `rl128 /@rl129.turczynski.pl/x-bb2-s` (`last_crawled`
-  `2026-12-04T15:44:02Z`, `http_status` 0); `x-aa1-s`, `x-dd4-s`, `rl129/ap/`,
-  `rl129/ap/sitemap.xml` and `rl129/x-cc3-s` are `not held`. Neither
+  `2026-12-04T15:44:02Z`, `http_status` 0); `rl128 /@rl129.turczynski.pl/x-aa1-s`,
+  `rl128 /x-dd4-s`, `rl129 /ap/`, `rl129 /ap/sitemap.xml` and `rl129 /x-cc3-s`
+  are `not held`. Neither
   `rl129/ap/` nor any `-h`, `-t` or other `-s` token (`aa1-`, `cc3-`, `d4-`)
   was fetched by the cutoff.
 - **Yandex.** `YandexBot/3.0` fetched only the IndexNow key file on `rl129`
