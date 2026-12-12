@@ -356,8 +356,10 @@ test_that("a rule Yandex ignores is not the earlier rule of one it applies", {
       expect_identical(yandex_repeat_lines(list(ua, dead, "Disallow /x")), 3L)
       next
     }
-    # The other order, and one ignored rule after another, change nothing.
-    for (pair in list(list(live, dead), list(dead, dead))) {
+    # The other order, and one ignored rule after another, change nothing,
+    # but Bing matches the byte that is not UTF-8 as written.
+    pairs <- list(list(dead, dead), if (name != "not_utf8") list(live, dead))
+    for (pair in pairs[lengths(pairs) > 0L]) {
       expect_identical(
         yandex_repeat_lines(list(ua, pair[[1L]], ua, pair[[2L]])), 4L,
         info = name
@@ -367,6 +369,106 @@ test_that("a rule Yandex ignores is not the earlier rule of one it applies", {
         yandex_repeat_decision(list(ua, pair[[1L]]), path), info = name
       )
     }
+  }
+})
+
+# The readers of any crawler whose decision for `path` deleting the last of
+# `lines` changes.
+repeat_readers <- function(lines, path) {
+  decide <- function(lines) {
+    vapply(c("google", "bing", "yandex", "rfc9309"), function(reader) {
+      robots_evaluate_text_v1(
+        yandex_repeat_body(lines), paste0("https://example.com", path),
+        "examplebot", reader, reader
+      )$results$url_decision
+    }, "")
+  }
+  with <- decide(lines)
+  names(with)[with != decide(lines[-length(lines)])]
+}
+
+# Pairs of values Google reads as one rule: list(path, first line's key and
+# separator, first value, second value, the readers that need the second).
+repeat_reader_pairs <- list(
+  yandex = list("/%C3%A9", ": ", "/%c3%a9", "/%C3%A9", "yandex"),
+  bing = list("/%C3%A9", ": ", "/\u00e9", "/%c3%a9", "bing"),
+  # Bing matches this raw character, but only as written.
+  bing_as_written = list("/\u4e2d", ": ", "/%E4%B8%AD", "/\u4e2d", "bing"),
+  rfc9309 = list("/%C3%A9", " ", "/\u00e9", "/\u00e9", "rfc9309"),
+  bing_rfc9309 = list("/%C3%A9", " ", "/%c3%a9", "/%c3%a9",
+                      c("bing", "rfc9309")),
+  bing_rfc9309_unreserved = list("/%7Ebob", " ", "/%7Ebob", "/%7Ebob",
+                                 c("bing", "rfc9309")),
+  bing_yandex = list("/%C3%A9", ": ", "/\u00e9", "/%C3%A9",
+                     c("bing", "yandex")),
+  not_utf8 = list("/%E9", ": ", as.raw(c(0x2f, 0xe9)), "/%e9",
+                  c("bing", "rfc9309")),
+  # The byte E9 starts U+9000 (E9 80 80).
+  not_utf8_as_written = list("/\u9000", ": ", "/%E9", as.raw(c(0x2f, 0xe9)),
+                             "bing"),
+  # Google ends the value at the NUL; Bing and Yandex read on, and no URL
+  # holds a NUL.
+  nul = list("/x", ": ", as.raw(c(0x2f, 0x78, 0x00, 0x79)), "/x",
+             c("bing", "yandex", "rfc9309")),
+  all_but_google = list("/x", " ", "/x", "/x", c("bing", "yandex", "rfc9309"))
+)
+
+test_that("a line is no repeat where another reader applies it alone", {
+  ua <- "User-agent: *"
+  line <- function(key, value) {
+    c(charToRaw(key), if (is.raw(value)) value else charToRaw(value))
+  }
+  for (name in names(repeat_reader_pairs)) {
+    case <- repeat_reader_pairs[[name]]
+    second <- line("Disallow: ", case[[4L]])
+    for (key in c("Disallow", "Allow")) {
+      first <- line(paste0(key, case[[2L]]), case[[3L]])
+      info <- paste(name, key)
+      # In two groups of one crawler, so that no row is a twin's.
+      lines <- list(ua, first, ua, second)
+      expect_identical(yandex_repeat_lines(lines), integer(), info = info)
+      # With an Allow first, deleting the Disallow frees the path.
+      expect_identical(repeat_readers(lines, case[[1L]]), case[[5L]],
+                       info = info)
+    }
+    # The same line again is a repeat for every reader.
+    lines <- list(ua, first, ua, second, ua, second)
+    expect_identical(yandex_repeat_lines(lines), 6L, info = name)
+    expect_identical(repeat_readers(lines, case[[1L]]), character(),
+                     info = name)
+  }
+})
+
+test_that("a line only Google applies still repeats or is tied by another", {
+  for (first in c("Disalow: /x", "Disallow: /x", "Allow /x", "Allow: /x")) {
+    lines <- list("User-agent: *", first, "Disalow: /x")
+    expect_identical(yandex_repeat_lines(lines), 3L, info = first)
+    expect_identical(repeat_readers(lines, "/x"), character(), info = first)
+  }
+})
+
+test_that("a rule cut by a NUL still repeats the same rule without one", {
+  nul <- c(charToRaw("Disallow: /x"), as.raw(c(0x00, 0x79)))
+  lines <- list("User-agent: *", "Disallow: /x", nul)
+  expect_identical(yandex_repeat_lines(lines), 3L)
+  expect_identical(repeat_readers(lines, "/x"), character())
+})
+
+test_that("an Allow past Google's window ties no Disallow inside it", {
+  pad <- paste0("#", strrep("x", 512000L))
+  lines <- list("User-agent: *", "Allow: /x", "Disallow: /x")
+  expect_identical(yandex_repeat_lines(c(lines, pad)), 3L)
+  # Google alone reads the second pair as rules.
+  for (pair in list(c("Disallow: /x", "Allow: /x"),
+                    c("Disalow: /x", "Allow /x"))) {
+    lines <- list("User-agent: *", pair[[1L]], pad, pair[[2L]])
+    expect_identical(yandex_repeat_lines(lines), integer(), info = pair[[1L]])
+    expect_identical(
+      robots_evaluate_text_v1(
+        yandex_repeat_body(lines), "https://example.com/x", "examplebot",
+        "google", "google"
+      )$results$url_decision, "disallow"
+    )
   }
 })
 

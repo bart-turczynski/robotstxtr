@@ -90,8 +90,21 @@ encoding the raw characters is not enough.
 Google reads a raw rule and its escaped form as one rule, but the escaped one
 is the only one the Yandex backend matches. So a rule that draws this warning
 is never the earlier rule of a `duplicate_rule` row, nor the Allow of a
-`disallow_tied_by_allow` row, for a rule that backend applies. The same holds
-for every other line the backend ignores, as its own parse inventory lists
-them: a raw byte that is not UTF-8, a lower-case escape, an escaped unreserved
-character, and a line only Google reads as a rule (an accepted typo, a missing
-colon, a prefix key).
+`disallow_tied_by_allow` row, for a rule that backend applies.
+
+The same holds for every reader of any crawler: Google, Bing, Yandex and the
+RFC 9309 matcher. A line repeats or ties another only when each of them that
+applies it applies the other too, as the same rule, by its own parse
+(`rule_readings()`). Otherwise deleting the line would change a decision:
+
+- Only Google reads an accepted typo, a missing colon or a prefix key as a
+  rule.
+- Yandex ignores a raw non-ASCII byte, a lower-case escape and an escaped
+  unreserved character.
+- Bing applies those escapes, ignores some raw characters, and matches the
+  other raw bytes as written, not as their escapes.
+- The RFC 9309 matcher skips a rule that is not valid UTF-8.
+- Bing and Yandex read a value on past a NUL, where Google ends it, so their
+  rule matches no URL.
+
+A line only Google applies can still repeat another such line.

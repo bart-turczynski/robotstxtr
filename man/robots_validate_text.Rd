@@ -1369,11 +1369,11 @@ raw non-ASCII byte equals its \verb{\%XX} escape), with no \code{*} or \code{$} 
 Groups that name the same crawler are combined, a \verb{User-agent: *} Allow
 never cancels a named crawler's Disallow, and a Disallow is reported only
 when every crawler its group names has the identical Allow. Bing and
-Yandex also let Allow win an identical-pattern tie. An Allow the package's
-Yandex backend ignores (see \code{duplicate_rule} below) ties only a Disallow it
-ignores too, since it still applies any other. The check also runs
-on a body cut at \code{max_bytes}: lines past the cut cannot revive the
-Disallow.
+Yandex also let Allow win an identical-pattern tie. The Allow counts only
+when every one of the four readers named under \code{duplicate_rule} below that
+applies the Disallow applies that Allow too, as the same rule. The check
+also runs on a body cut at \code{max_bytes}: lines past the cut cannot revive
+the Disallow.
 
 For \code{duplicate_rule}, two rules are the same when type and canonical
 value are byte-identical, as for \code{disallow_tied_by_allow}, so \verb{/x} and
@@ -1390,12 +1390,15 @@ same rule. It is reported as \code{rule_lowercase_escape_twin} instead (or, for
 a key such as \code{DisallowAITraining}, by that key's own row), and it
 neither gets a \code{duplicate_rule} row nor counts as the earlier rule of
 one. In other groups, such a line keeps \code{rule_lowercase_escape} and may
-get \code{duplicate_rule}. Nor does a rule the package's Yandex backend ignores
-count as the earlier rule of one it applies: deleting the second would
-change what that backend decides. It ignores a line it does not read as a
-rule (an accepted typo such as \code{Disalow}, a missing colon, a longer key),
-and a value holding a raw non-ASCII byte, a lower-case escape or an escaped
-unreserved character. Groups merge as
+get \code{duplicate_rule}. An earlier line counts only when each of the
+package's Google, Bing, Yandex and RFC 9309 matchers that applies the later
+line applies the earlier one too, as the same rule: otherwise deleting the
+later line would change what one of them decides. Only Google applies an
+accepted typo such as \code{Disalow}, a missing colon or a longer key. Yandex
+ignores a value holding a raw non-ASCII byte, a lower-case escape or an
+escaped unreserved character. Bing ignores some raw non-ASCII characters
+(\code{bing_rule_inert_unicode}) and does not read the others as their escapes.
+Groups merge as
 Google's matcher merges them, so \verb{Foo web spider} and \verb{Foo blog}, both
 read as \code{Foo}, share their rules. A
 repeat that exists only through such a cut (no earlier line with the rule

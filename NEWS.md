@@ -1,6 +1,6 @@
 # robotstxtr (development version)
 
-* Validator: `duplicate_rule` and `disallow_tied_by_allow` no longer count an earlier line the Yandex backend ignores, such as `Disalow: /x`, against one it applies (ROBO-vdjtxkzx).
+* Validator: `duplicate_rule` and `disallow_tied_by_allow` no longer count a line that Bing, Yandex or the RFC 9309 matcher ignores, such as `Disalow: /x`, against one it applies (ROBO-vdjtxkzx).
 
 * Validator: Disallow-type prefix keys split out of `accepted_directive_prefix`, so its counts change, into `accepted_directive_prefix_live`, `_canceled` and `_redundant` (info), which replace their tie, duplicate and twin rows (ROBO-xdzgtkmm).
 
