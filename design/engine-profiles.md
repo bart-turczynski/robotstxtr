@@ -246,7 +246,8 @@ with the caller token as given (ASCII case-insensitive), and sets `ever_seen_spe
 equal pair. `disallow()` reads the `*` rules only when no such group was seen. So `Googlebot-Image`
 obeys a `Googlebot-Image` group, else `*`, never `Googlebot`, and `Googlebot` never reads a
 `Googlebot-Image` group `[application_choice]` (the binding; the `Googlebot-Image` half is pinned by
-`tests/testthat/test-crawler-tokens.R`, and no test holds the other). The roxygen of `allowed_by_robots_text()` already
+`tests/testthat/test-crawler-tokens.R`; the other by `tests/testthat/test-edge-decisions.R`, "Google cuts a
+User-agent value to its token, RFC 9309 drops it", on the v1 path only). The roxygen of `allowed_by_robots_text()` already
 says a crawler obeys the groups whose token equals its own, else `*`; what it lacks is the sentence
 that a token never reaches a parent token's group.
 
@@ -518,8 +519,9 @@ follow Google's reading and say so. Pinned by `tests/testthat/test-validator-gro
 An agent is named as written (ROBO-txnzyugl). When Google's matcher cuts the value (`Foo Bar`,
 read as `Foo`), the message adds a sentence naming the cut values with their lines (five at most)
 and pointing to their `user_agent_cut` rows (ROBO-zqyqbudf); `ai_training_token_stacked` adds it
-for the crawler it names. The sentence speaks of Google's reading only. No test holds it since the
-test cutover (4c723b1).
+for the crawler it names. The sentence speaks of Google's reading only. Pinned by
+`tests/testthat/test-validator-advisories.R`, "a row naming a cut User-agent value says what Google
+reads"; no test holds the cap of five.
 
 ### 5e. Repeated groups for one crawler (ROBO-vnhirero; validator only)
 
@@ -615,7 +617,7 @@ Both codes name each crawler by its value as written. Where Google's matcher cut
 there, so the row adds a sentence naming the cut values with their lines (five at most) and
 pointing to their `user_agent_cut` rows; a merged info row names only its cut values
 (ROBO-zqyqbudf). `empty_disallow_with_full_block`
-(§5e) adds the same sentence.
+(§5e) adds the same sentence. Pinned by the same test as in §5d.
 
 ### 5h. A named group's Allow that reopens a `*` Disallow (ROBO-cufxicmz; validator only)
 
