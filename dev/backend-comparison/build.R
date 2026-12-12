@@ -66,8 +66,10 @@ BC_CAUSES <- c(
     "Only the first 512,000 bytes are read, not 524,288",
   "url-normalization-rfc3986" =
     "robotstxtr removes literal dot segments from the URL before matching",
-  "foreign-token-decided" =
-    "The Bing and Yandex backends decide a token of another engine"
+  "foreign-token-decided" = paste(
+    "The Bing and Yandex backends decide any RFC 9309 identifier token, such",
+    "as Claude-User, not only their own"
+  )
 )
 
 bc_stop <- function(...) stop(..., call. = FALSE)

@@ -108,6 +108,51 @@ test_that("the change table adds up to the replay's manifest", {
     sub("yandex-escape", "yandex-non-ascii", x, fixed = TRUE)
   })
   expect_error(b_check(root), "mechanisms", fixed = TRUE)
+  # One leg of a cell that changed on two legs moved to a cell of its own: the
+  # legs and the causes still add up, the cells do not.
+  root <- b_copy()
+  b_edit(root, path, function(x) {
+    at <- grep("\ttw-b-01345\t", x, fixed = TRUE)
+    stopifnot(length(at) > 1L)
+    x[[at[[1L]]]] <- sub("tw-b-01345", "tw-b-99999", x[[at[[1L]]]],
+                         fixed = TRUE)
+    x
+  })
+  expect_error(b_check(root), "changed_cells", fixed = TRUE)
+})
+
+test_that("every other guard of the build stops it with its own message", {
+  # file, text on one line, its replacement, the message
+  cases <- list(
+    c(b$BC_LEDGER, "inventory/1\ted-12\t", "inventory/2\ted-12\t",
+      "inventory row ed-12: schema backend-evidence-inventory/2"),
+    c(b$BC_LEDGER, "\ted-12\tmismatch-class", "\ted-12\tother",
+      "inventory row ed-12: unknown row_kind other"),
+    c(b$BC_LEDGER, "schema\trow_id", "schema\tid",
+      "backend-evidence-inventory.tsv: the header is not the expected"),
+    c(b$BC_IMPACT, "surface\t", "area\t",
+      "impact.tsv: the header is not the expected"),
+    c(b$BC_IMPACT, "Validator\t", "Google matcher\t",
+      "impact.tsv: surface twice"),
+    c(b$BC_IMPACT, "\tno decision\t", "\t\t", "impact.tsv: an empty field"),
+    c(b$BC_IMPACT, "\tnot measured\t", "\tnone\t",
+      "impact.tsv: unknown effect: none"),
+    c(b$BC_PAGE, "<!-- generated: open -->", "<!-- generated -->",
+      "block open needs one start and one end marker"),
+    c(b$BC_PAGE, "<!-- end: open -->", "<!-- end: matrix -->",
+      "block open needs one start and one end marker")
+  )
+  for (case in cases) {
+    root <- b_copy()
+    b_edit(root, case[[1L]], function(x) {
+      at <- grep(case[[2L]], x, fixed = TRUE)[[1L]]
+      x[[at]] <- sub(case[[2L]], case[[3L]], x[[at]], fixed = TRUE)
+      x
+    })
+    expect_error(b_check(root), case[[4L]], fixed = TRUE)
+  }
+  expect_error(b$bc_main("--chekc", b_root), "unknown argument: --chekc",
+               fixed = TRUE)
 })
 
 test_that("a vendored library the replay did not run stops the build", {

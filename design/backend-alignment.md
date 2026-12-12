@@ -177,9 +177,9 @@ Unicode correction. They do not implement matcher fixes.
   adjudications retain compatibility nonclaims; a release addressing line ends,
   suffixes and Unicode does not establish parity there.
 - A blanket claim that every raw non-ASCII rule is inert is not supported for
-  Bing. The partial sweep and existing working controls constrain what can be
-  claimed; the adopted boundary must come from finalized evidence for each
-  crawler profile. Yandex is evaluated separately.
+  Bing. The sweep read the whole Latin-1 and combining-mark range for both
+  profiles, and robotstxtbing 0.2.0 ignores rules with the characters it found
+  inert (inventory row `bing-latin1-sweep`). Yandex is evaluated separately.
 - Bing and Yandex stack boundaries differ. In particular, do not attribute
   Yandex's observed blank/comment boundary to Bing, whose observed stack stays
   transparent across those lines.
@@ -212,11 +212,11 @@ parked.
 
 [The comparison](backend-comparison.md#what-changed-for-a-study-that-uses-ac11b88)
 separates the effects on the Google matcher, validator, fetch and each strict
-backend, and names the old and new pins. In news-ai-access, NEWS-quwzwmjd wrote
-the re-pin procedure and is done. NEWS-ghmvpjnl owns adopting a new commit and
-repeating the collected-file comparison, NEWS-ziulousc the wider backend sweep,
-and NEWS-qarqaifa (parked) the explanatory HTML. NEWS-ekogkpxy records the
-earlier comparison-extension work.
+backend, and names the old and new pins. In news-ai-access, NEWS-ghmvpjnl
+owns adopting a new commit and repeating the collected-file comparison,
+NEWS-ziulousc the wider backend sweep, and NEWS-qarqaifa the explanatory HTML.
+NEWS-quwzwmjd covers the re-pin procedure and NEWS-ekogkpxy the earlier
+comparison-extension work.
 
 The historical study count applies to the old study pin, token-substituted
 Claude question and tested paths. It is not a current estimate for corrected
@@ -317,8 +317,10 @@ longer exists).
 engine, what is known, from which kind of evidence, in which lifecycle state,
 how the difference is disposed of, and who owns what is left. It is stamped as
 of 2026-11-23. Refreshed on 2026-12-12: the eight `utw-` rows ROBO-tnbhhzvk
-owns, the 15 rows of gaps and open points closed since then, and
-`nc-study-count`. A row's `evidence_date` shows what its disposition rests on.
+owns, the 15 rows of gaps and open points closed since then,
+`nc-study-count`, and, against the accepted corpora and the Bing spec,
+`ed-04-bing`, `ed-05`, `ydx-empty-disallow`, `bing-latin1-sweep` and the two
+`tem-untested-` rows. A row's `evidence_date` shows what its disposition rests on.
 A refresh follows a re-vendor, which changes many rows at once. The file is
 assembled from committed records and tracker reads; shipping it needs no live
 session. Only committed or synthesized evidence is cited.

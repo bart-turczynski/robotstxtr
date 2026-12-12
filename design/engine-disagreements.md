@@ -97,15 +97,15 @@ grade:
 
 - *finalized, two dates*: committed observations from two dates in the
   sibling repository (robotstxtyandex `corpus/observations/`, finalized under
-  YDX-vakiowhn), with no expectation created or promoted yet;
-- *finalized, one date*: a committed observation from one date;
-- *approved, one date*: captured and reviewed on one date, a later-date
-  replay owed (robotstxt-cpp-bing);
+  YDX-vakiowhn), accepted as expectations in profile `yandex-0.2.0` and held in
+  `inst/yandex-corpus`;
+- *finalized, one date*: a committed observation from one date, with no
+  expectation promoted;
 - *two-date replicated*: captured on one date and replicated on a later one,
   meeting robotstxt-cpp-bing's promotion threshold (its spec §4.2), the wording
   of `design/backend-evidence-inventory.tsv` row `bing-fieldname-frame`;
 - *crawl log*: a production crawler's reading from the serving host's logs,
-  recorded, its acceptance pending;
+  accepted by the owner (2026-11-27, class 7);
 - *lead*: only the ROBO-bpywsjwv answer of 2026-11-13, a single-date tracker
   lead and not a finalized observation (`design/backend-alignment.md`
   "Reading rules").
@@ -130,7 +130,7 @@ Outcomes below read `decision reason line`; `default` means
 | 1 | A non-rule line ends a stacked `User-agent` run | yandex, bing | Bing EXPECTED-SOURCED; Yandex EXPECTED-SOURCED (blank, comment, `Crawl-delay`: finalized, two dates; `Sitemap`, `Host`, `Clean-param`, unknown field: finalized, one date) |
 | 1b | An unknown field (`Content-Signal:`) ends a stacked `*` run before a `__usage_ai-training` group | yandex, bing | Bing EXPECTED-SOURCED; Yandex as class 1 |
 | 2 | A leading UTF-8 BOM | bing | Yandex EXPECTED-SOURCED (served: finalized, two dates; submitted: lead); Bing EXPECTED-SOURCED (lead) |
-| 3 | A `User-agent` value with a suffix | yandex | Yandex space form EXPECTED-SOURCED; Yandex `/`, `*` and list forms EXPECTED-SOURCED (lead); Bing `/`, space and `*` forms EXPECTED-SOURCED (approved, one date; accepted upstream), list form UNEVIDENCED |
+| 3 | A `User-agent` value with a suffix | yandex | Yandex space form EXPECTED-SOURCED; Yandex `/`, `*` and list forms EXPECTED-SOURCED (lead); Bing `/`, space and `*` forms EXPECTED-SOURCED (two-date replicated; accepted upstream), list form UNEVIDENCED |
 | 4 | Whitespace before the colon | none | EXPECTED-SOURCED (finalized, two dates) |
 | 5 | A blank line inside a group | none inside a group | refuted as a backend difference; between stacked `User-agent` lines, Yandex as class 1 |
 | 6 | Raw non-ASCII bytes in a rule | yandex, bing | Yandex EXPECTED-SOURCED (finalized, two dates); Bing EXPECTED-SOURCED (lead; Latin-1 literals replicated upstream) |
@@ -139,7 +139,7 @@ Outcomes below read `decision reason line`; `default` means
 | 9 | A literal `%` in a pattern | yandex, through class 10 | refuted as a cause |
 | 10 | Yandex rule length ignores `*` and a final `$` | yandex | EXPECTED-SOURCED |
 | 11 | A lower-case escape in a rule | yandex | EXPECTED-SOURCED (finalized, two dates) |
-| 12 | An empty `User-agent` value | none | EXPECTED-SOURCED (finalized, two dates) |
+| 12 | An empty `User-agent` value | bing, after a rule only | Between `User-agent` lines: EXPECTED-SOURCED (finalized, two dates); after a rule: UNEVIDENCED |
 | 13 | A key that starts with `disallow` or `allow` | yandex, bing | Yandex EXPECTED-SOURCED; Bing OUT-OF-CONTRACT, inferred from two-date replicated stem cells (`Disallow` extensions, `field-suffix`, `a-prefix`; inventory `bing-fieldname-frame`) |
 | 14 | A key that starts with `user-agent` (or a `User-agent` typo); `sitemap` refuted | yandex, bing | Yandex EXPECTED-SOURCED; Bing `User agent` and `Useragent` OUT-OF-CONTRACT (two-date replicated cells `u-space`, `u-nohyphen`, `ua-space-hyphen`; inventory `bing-fieldname-frame`), the other keys UNEVIDENCED |
 
@@ -147,11 +147,20 @@ Outcomes below read `decision reason line`; `default` means
 marks a class that the re-vendor closed, kept for its sources and its pin. No
 class is OUR BUG: every backend does what its contract says, and none is a
 LOCAL-FIDELITY-GAP any longer. Most rows have Google disallowing where the
-other engine allows. The rows where Google allows and the other engine
-disallows are class 10's `/page` shape, class 1's later-`bingbot` `Disallow`
-shape, class 13's `Allow`-prefixed key, class 14's after-a-rule shape, and, on
-Yandex, a raw or lower-case target under an escaped upper-case rule: `/é` under
-`/%C3%A9` and `/a%3cb` under `/a%3Cb` (classes 6 and 11, and "Precedence ties").
+other engine allows. The shapes where Google allows and the other engine
+disallows include:
+
+- class 10's `/page` shape, class 1's later-`bingbot` `Disallow` shape,
+  class 13's `Allow`-prefixed key and class 14's after-a-rule shape;
+- on Yandex, a raw or lower-case target under an escaped upper-case rule: `/é`
+  under `/%C3%A9` and `/a%3cb` under `/a%3Cb` (classes 6 and 11, and
+  "Precedence ties");
+- on Yandex, a target with an escaped unreserved character under a rule that
+  writes the character itself: `/%7Euser` under `/~user` (class 11);
+- on Bing, a raw rule outside the inert set on its raw target: `/п` under `/п`
+  (class 6);
+- on Bing, a rule after an empty `User-agent` line that follows another rule
+  (class 12).
 
 ## Classes
 
@@ -335,13 +344,13 @@ Verdict, split:
   `Yandex/1.0`, `Yandex*` and `Yandex, Other` selects the Yandex group
   (inventory row `ed-03-yandex`).
 - Bing list form (`bingbot, Yandex`): UNEVIDENCED; B2 did not ask it.
-- Bing `/`, space and `*` forms: EXPECTED-SOURCED (approved, one date), closed by
+- Bing `/`, space and `*` forms: EXPECTED-SOURCED (two-date replicated), closed by
   ROBO-mtjcdmjm (inventory row `ed-03-bing`). B2: `bingbot/2.0`,
   `bingbot 2.0` and `bingbot*` each select the Bingbot group, as Google reads
   them; robotstxt-cpp-bing captured the served and submitted plans
-  `bingbot-ua-suffix-*-v1` on one date, reviewed and approved them
-  (docs/DECISIONS.md, 2026-11-16 B2 entry), and accepted them in the
-  robotstxtbing 0.2.0 release manifest; both are units of the compact corpus
+  `bingbot-ua-suffix-*-v1` on two dates (`design/robotstxtbing-v2-spec.md` §8,
+  amendment of 2026-12-05) and accepted them in the robotstxtbing 0.2.0 release
+  manifest; both are units of the compact corpus
   (`inst/bing-corpus`). Up to robotstxtbing 0.1.0 the backend compared
   complete group tokens (`design/robotstxtbing-v2-spec.md` §8), and these
   forms were a LOCAL-FIDELITY-GAP. The rule is the bingbot profile's own:
@@ -428,10 +437,11 @@ Verdict, split; both engines now read the raw rule as our backends do:
   closed by ROBO-spssfbdo (inventory row `ed-06-bing`). B3: a raw non-ASCII
   rule matches neither the escaped nor the raw target. robotstxt-cpp-bing
   replicated the Latin-1 literal cells (BING-ntcgziyl Arm A and Arm B) and
-  made them inert in robotstxtbing 0.2.0; the boundary sweep is partial, so a
-  character outside the listed ranges (a Cyrillic rule among them) still
-  compares as bytes, project behavior "where tester transport does not
-  establish equivalence" (`design/robotstxtbing-v2-spec.md` §13; §9.1).
+  made them inert in robotstxtbing 0.2.0. Its sweep read the whole Latin-1 and
+  combining-mark range for both profiles: 88 members rest on one date, and the
+  `Allow` and wildcard forms are inferred (`design/robotstxtbing-v2-spec.md`
+  §10; inventory row `bing-latin1-sweep`). A character outside the set (a
+  Cyrillic one among them) still compares as bytes.
 - Google: "URL matching based on path values" (rules compared in
   percent-encoded form), `MaybeEscapePattern`. Neither engine matches Google
   either: Google escapes the raw rule and so matches the escaped target.
@@ -537,7 +547,10 @@ Fixture: `User-agent: *` / `Disallow: /a%3cb`, paths `/a%3cb` and `/a%3Cb`.
 Google and Bing upper-case a rule's escape and compare it with the URL as
 given. Since robotstxtyandex 0.3.0 (Y7) our Yandex backend upper-cases the
 target's escapes and compares the rule as written, so the rule matches
-neither path; up to 0.2.0 it compared both as written and disallowed
+neither path. It also decodes the target's escapes of unreserved characters, so
+on `/%7Euser` it applies `Disallow: /~user` and not `Disallow: /%7Euser`, the
+opposite of Google and Bing (accepted case `ydx-18-percent-equivalence` for the
+second). Up to 0.2.0 it compared both as written and disallowed
 `/a%3cb`. The owner accepted the library-side target normalization for now
 (2026-12-06; ROBO-oxllshcb would move it into the yandex reader's URL steps).
 
@@ -562,20 +575,29 @@ gets the info `rule_lowercase_escape_twin`, naming the upper-case line, instead
 (ROBO-nvzzjubl; `tests/testthat/test-validator-url-rules.R` and
 `tests/testthat/test-validator-prefix-state.R`).
 
-### 12. An empty `User-agent` value (none since the re-vendor)
+### 12. An empty `User-agent` value (bing, after a rule)
 
-Fixture: `User-agent: *` / `User-agent:` / `Disallow: /private`, path
-`/private`.
+Fixtures: between `User-agent` lines, `User-agent: *` / `User-agent:` /
+`Disallow: /private`, path `/private`; after a rule, `User-agent: *` /
+`Disallow: /a` / `User-agent:` / `Disallow: /b`, path `/b`.
 
-| Row | Outcome |
-|---|---|
-| all four | `disallow rule_disallow 3` |
+| Row | Between `User-agent` lines | After a rule |
+|---|---|---|
+| `google_yandex`, `yandex`, `google_bingbot` | `disallow rule_disallow 3` | default |
+| `bing` | `disallow rule_disallow 3` | `disallow rule_disallow 4` |
 
-Google and Bing skip the empty value and keep the stacked group, and so does
-our Yandex backend since robotstxtyandex 0.3.0 (Y8). Up to 0.2.0 it ended the
-group there, so the rule after it was an orphan.
+Between `User-agent` lines, Google and Bing skip the empty value and keep the
+stacked group, and so does our Yandex backend since robotstxtyandex 0.3.0 (Y8).
+Up to 0.2.0 it ended the group there, so the rule after it was an orphan.
 
-Verdict: EXPECTED-SOURCED (finalized, two dates), closed by ROBO-xpzkfjbj
+After a rule the backends still differ. Google and Yandex end the group at the
+empty value, so `Disallow: /b` applies to nobody. Bing's contract lets only a
+nonempty `User-agent` start a group (`design/robotstxtbing-v2-spec.md` §9.3), so
+the `*` group stays open and line 4 applies. What the Bing tester does is not
+measured (ROBO-traxexwm); the validator side is ROBO-zrgjedli.
+
+Verdict for the first shape: EXPECTED-SOURCED (finalized, two dates), closed by
+ROBO-xpzkfjbj
 (inventory row `ed-12`). Y8: the Yandex analyzer skips the empty value and
 keeps the group, as Google and Bing do: `User-agent: Yandex` / `User-agent:` /
 `Disallow: /y8/` prohibits `/y8/x`. robotstxtyandex observations
@@ -778,7 +800,7 @@ the provenance.
 | Question | Answer, 2026-11-13 | Ours | Grade now | Inventory row |
 |---|---|---|---|---|
 | B1 (class 2) | `/b1/x` allowed: the BOM spoils line 1 | agrees | lead | `ed-02-bing` |
-| B2 (class 3) | the `/`, space and `*` suffix paths disallowed: each form selects Bingbot | agrees | approved, one date; accepted in robotstxtbing 0.2.0 | `ed-03-bing` |
+| B2 (class 3) | the `/`, space and `*` suffix paths disallowed: each form selects Bingbot | agrees | two-date replicated; accepted in robotstxtbing 0.2.0 | `ed-03-bing` |
 | B3 (class 6) | a rule with a listed Latin-1, C1 or combining character matches no target | agrees | lead; Latin-1 literals replicated | `ed-06-bing` |
 | B4 (classes 7, 8) | `/b4/x` disallowed for both bodies: CR ends a line | agrees | CR CR LF: crawl log; lone CR: RFC 9309 default, not observed | `ed-07-08-bing` |
 | B5, B6, B7 (ties) | as ours | agrees | lead | `ed-bing-ties` |
