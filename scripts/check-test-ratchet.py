@@ -1,13 +1,13 @@
 # check-test-ratchet v1
 """Test-suite ratchet: what the rebuilt v2 test suite may not contain.
 
-WHY THIS EXISTS. The legacy suite under tests/testthat/ grew one file per
-tracker ticket, pinned help-page and design-doc prose, and reached into the
-package's internals with `:::`. The v2 suite under tests/testthat-v2/ and
-tests/spec/ replaces it (design/test-refactor-spec.md, sections 2 and 6),
-and this keeps those habits out of it from the first file (ROBO-ackuvkaa).
+WHY THIS EXISTS. The suite this replaced grew one file per tracker ticket,
+pinned help-page and design-doc prose, and reached into the package's
+internals with `:::`. The rebuilt suite under tests/testthat/ and tests/spec/
+replaces it (design/test-refactor-spec.md, sections 2 and 6), and this keeps
+those habits out of it from the first file (ROBO-ackuvkaa).
 
-WHAT IT REFUSES under tests/testthat-v2/ and tests/spec/ (blocking, exit 1):
+WHAT IT REFUSES under tests/testthat/ and tests/spec/ (blocking, exit 1):
 
 1. [fp-id-filename] A file, of any type, whose name holds a tracker-style
    segment: any `-` or `_` separated part of the name (extension excluded)
@@ -41,11 +41,8 @@ its bare name. A path that reaches a read through two variables
 (`d <- "design"; p <- file.path(d, "x.md"); readLines(p)`) is not followed.
 Only the explicit routes above are caught.
 
-The same rules run over the R files of tests/testthat/ as warnings: counts
-are printed beside the [legacy-baseline] counts and never change the exit
-status. A missing tests/testthat/ is reported and is not an error (the v2
-cutover retires it); a missing tests/testthat-v2/ or tests/spec/ is, since a
-ratchet over nothing would pass anything.
+A missing tests/testthat/ or tests/spec/ is an error, since a ratchet over
+nothing would pass anything.
 
 Comments and string contents are masked before the call rules run, so a call
 named inside a comment or a string is not a call. R raw strings
@@ -54,10 +51,9 @@ the same as LF files.
 
     python3 scripts/check-test-ratchet.py              # from the repo root
     python3 scripts/check-test-ratchet.py --root DIR   # another checkout
-    python3 scripts/check-test-ratchet.py --verbose    # list legacy findings
     python3 scripts/check-test-ratchet.py --self-test  # positive/negative cases
 
-Exit status: 0 when tests/testthat-v2/ and tests/spec/ are clean, 1 on any
+Exit status: 0 when tests/testthat/ and tests/spec/ are clean, 1 on any
 finding there (or a failed self-test), 2 when the allowlist cannot be read,
 a blocking directory is missing or the arguments are wrong. Stdlib only.
 """
@@ -73,8 +69,6 @@ from pathlib import Path
 ALLOW_FILE = Path("scripts/check-test-ratchet-allow.txt")
 V2_DIR = Path("tests/testthat")
 SPEC_DIR = Path("tests/spec")
-
-RULES = ("fp-id-filename", "fp-id-text", "rd-read", "doc-read", "namespace")
 
 SEGMENT_SPLIT_RE = re.compile(r"[-_]")
 FP_SEGMENT_RE = re.compile(r"[a-z]{8}")
@@ -112,7 +106,6 @@ class Finding:
 class Allow:
     namespace: set[str]
     words: set[str]
-    legacy_baseline: dict[str, int]
 
 
 @dataclass(frozen=True)
@@ -123,7 +116,7 @@ class Literal:
 
 
 def read_allow(path: Path) -> Allow:
-    allow = Allow(set(), set(), {})
+    allow = Allow(set(), set())
     section = None
     for raw in path.read_text(encoding="utf-8").splitlines():
         line = raw.split("#", 1)[0].strip()
@@ -136,9 +129,6 @@ def read_allow(path: Path) -> Allow:
             allow.namespace.add(line)
         elif section == "words":
             allow.words.add(line)
-        elif section == "legacy-baseline":
-            rule, _, count = line.partition(" ")
-            allow.legacy_baseline[rule] = int(count)
         else:
             raise ValueError(f"{path}: entry outside a known section: {raw!r}")
     return allow
@@ -325,24 +315,7 @@ def scan_tree(root: Path, rel_dir: Path, allow: Allow,
     return found
 
 
-def report_legacy(legacy: list[Finding], allow: Allow, verbose: bool,
-                  out) -> None:
-    counts = {rule: 0 for rule in RULES}
-    for f in legacy:
-        counts[f.rule] += 1
-    summary = ", ".join(
-        f"{rule} {counts[rule]}"
-        + (f" (baseline {allow.legacy_baseline[rule]})"
-           if rule in allow.legacy_baseline else "")
-        for rule in RULES)
-    print(f"test-ratchet: legacy {LEGACY_DIR}/ (warn only): {summary}",
-          file=out)
-    if verbose:
-        for f in legacy:
-            print(f"  warning: {f.text()}", file=out)
-
-
-def run(root: Path, allow: Allow, verbose: bool, out=sys.stdout) -> int:
+def run(root: Path, allow: Allow, out=sys.stdout) -> int:
     missing = [d for d in (V2_DIR, SPEC_DIR) if not (root / d).is_dir()]
     if missing:
         for d in missing:
@@ -370,11 +343,9 @@ robotstxtr:::verify_bing_corpus
 dispatch  # comment after an entry
 sniffing
 specific
-[legacy-baseline]
-namespace 3
 """
 
-# (file name under tests/testthat-v2/, content, expected rules)
+# (file name under tests/testthat/, content, expected rules)
 CASES: list[tuple[str, str, list[str]]] = [
     # must fail
     ("test-foo-ndiuemji.R", "x <- 1\n", ["fp-id-filename"]),
@@ -451,8 +422,7 @@ def self_test() -> None:
         (root / ALLOW_FILE).parent.mkdir(parents=True)
         (root / ALLOW_FILE).write_text(SELF_ALLOW, encoding="utf-8")
         allow = read_allow(root / ALLOW_FILE)
-        if allow.legacy_baseline != {"namespace": 3} or \
-                "dispatch" not in allow.words:
+        if "dispatch" not in allow.words:
             failures.append(f"allowlist parse: {allow}")
 
         v2 = root / V2_DIR
@@ -485,7 +455,7 @@ def self_test() -> None:
 
         # a missing blocking directory is an error, not a clean pass
         sink = _Sink()
-        if run(root, allow, verbose=False, out=sink) != 2 or \
+        if run(root, allow, out=sink) != 2 or \
                 "tests/spec/ is missing" not in sink.text:
             failures.append(f"missing tests/spec: expected exit 2: {sink.text}")
 
@@ -497,7 +467,7 @@ def self_test() -> None:
                               ("cases-ndiuemji.jsonl", "{}\n")):
             (spec / name).write_text(content, encoding="utf-8")
             sink = _Sink()
-            if run(root, allow, verbose=False, out=sink) != 1:
+            if run(root, allow, out=sink) != 1:
                 failures.append(f"tests/spec/{name}: expected exit 1")
             (spec / name).unlink()
         (spec / "README.md").write_text("Normative cases.\n", encoding="utf-8")
@@ -505,7 +475,7 @@ def self_test() -> None:
         # the clean tree exits 0
         (v2 / "test-engine-dispatch.R").write_text("x <- 1\n", encoding="utf-8")
         sink = _Sink()
-        if run(root, allow, verbose=False, out=sink) != 0 or \
+        if run(root, allow, out=sink) != 0 or \
                 "clean" not in sink.text:
             failures.append(f"clean test tree: expected exit 0: {sink.text}")
 
@@ -513,7 +483,7 @@ def self_test() -> None:
         bad_file = v2 / "test-foo-ndiuemji.R"
         bad_file.write_text("x <- 1\n", encoding="utf-8")
         sink = _Sink()
-        if run(root, allow, verbose=False, out=sink) != 1:
+        if run(root, allow, out=sink) != 1:
             failures.append("tests/testthat/ violation: expected exit 1")
         bad_file.unlink()
 
@@ -539,17 +509,14 @@ def main(argv: list[str]) -> int:
         self_test()
         return 0
     root = Path(".")
-    verbose = False
     args = list(argv)
     while args:
         arg = args.pop(0)
-        if arg == "--verbose":
-            verbose = True
-        elif arg == "--root" and args:
+        if arg == "--root" and args:
             root = Path(args.pop(0))
         else:
-            print("usage: check-test-ratchet.py [--root DIR] [--verbose] "
-                  "| --self-test", file=sys.stderr)
+            print("usage: check-test-ratchet.py [--root DIR] | --self-test",
+                  file=sys.stderr)
             return 2
     try:
         allow = read_allow(root / ALLOW_FILE)
@@ -557,7 +524,7 @@ def main(argv: list[str]) -> int:
         print(f"check-test-ratchet: cannot read the allowlist: {err}",
               file=sys.stderr)
         return 2
-    return run(root, allow, verbose)
+    return run(root, allow)
 
 
 if __name__ == "__main__":
