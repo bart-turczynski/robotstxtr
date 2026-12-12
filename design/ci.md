@@ -228,7 +228,7 @@ would inherit it.
   closure tests in `tools/ci/security-audit/test-security.R` run only in T2's
   `security-audit`, and no job runs `test-guide.R` beside it, the Guide
   client's own tests: `Rscript tools/ci/security-audit/run.R` runs all three
-  files by hand.
+  files by hand, the two live audits only with `NOT_CRAN=true`.
 - **No server-side drift checks.** The former `gates` and `citation-version`
   jobs ran lint, README and docs drift, both vendored-tree fidelity checks,
   the NEWS heading, codemeta, spelling, `check-citation.py`,

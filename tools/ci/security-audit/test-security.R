@@ -31,9 +31,9 @@
 #
 # WHERE THIS RUNS, AND WHY THE PRECONDITIONS ARE NOT ALWAYS SKIPS.
 #
-# Everywhere ordinary -- a local `testthat::test_local()`, a plain
-# `R CMD check --as-cran` -- a missing precondition is a skip. That is right: a
-# developer without OSS Index credentials is not a security regression.
+# In a run by hand (tools/ci/security-audit/run.R) a missing precondition is a
+# skip. That is right: a developer without OSS Index credentials is not a
+# security regression.
 #
 # A job that exists to run this audit is different. If it lacks credentials,
 # `skip_if()` fires, the job reports success, and nothing has been audited --
