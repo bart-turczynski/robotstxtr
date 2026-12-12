@@ -60,7 +60,9 @@ a missing or tied \code{order} there aborts.}
 
 \item{derive_probes}{A single \code{TRUE} or \code{FALSE}: derive probes from every
 rule value in the Google views, and in \code{claude}'s decoded views, on
-either side of any pair (see Value).
+either side of any pair (see Value). None comes from the \code{bing} or
+\code{yandex} views, so a call with no reader beside \code{bing}, \code{yandex} and
+\code{rfc9309} derives none: give \code{urls}.
 \code{TRUE} needs \code{"rules"} in \code{levels}.}
 
 \item{max_probes}{A single whole number from 0 to \code{.Machine$integer.max}:
@@ -320,8 +322,8 @@ still compare such a pair, which then reads \code{"partial"}. Else
 cell is \code{not_available}, else \code{"compared"}.
 \code{n_decision_changes} is \code{NA} where the decisions level was not
 requested or did not compare the pair, including a pair where no cell
-was supplied by both sides (as for a token outside \code{bing}'s or
-\code{yandex}'s profiles); 0 is a comparison that found no change.
+was supplied by both sides (as where a side's matcher is not
+registered); 0 is a comparison that found no change.
 \code{n_rule_changes} counts the pair's \code{rule_changes} rows, \code{NA} where the
 rules level did not compare it (a side with no view, or a reader with
 no inventory). A declined document leaves only \code{n_rule_changes} \code{NA}:

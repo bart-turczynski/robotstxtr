@@ -1,9 +1,8 @@
 # Document comparison: `robots_compare_documents()` (ROBO-wkxsizby)
 
 Status: specification of 2026-12-04, signed off and merged; amended
-2026-12-05 (below). Delivery units 2 to 4a have landed (section 9); unit
-4b, this amendment and the export, is held for the owner's sign-off. The
-original binds the owner's API
+2026-12-05 and 2026-12-12 (below). Delivery units 1 to 4 have landed
+(section 9) and the function is exported. The original binds the owner's API
 decision of 2026-12-02, the 2026-11-27 refinements, and the decisions of
 2026-12-04 taken after three independent design reviews (Codex, Gemini 4
 Neon, Claude; kept outside git, the Claude review as a summary on the
@@ -12,6 +11,34 @@ origin/main 0ae47ed.
 
 MUST, MUST NOT and SHOULD carry their RFC 2119 meaning, as in
 `design/engine-contract-v1.md`.
+
+## Amendment (2026-12-12)
+
+The text catches up with the code; no behavior changes. It replaces what the
+2026-12-05 items and decisions below say of bing and yandex as waiting
+readers.
+
+1. §5, §7 yandex: its core's own inventory is bound (`Policy::parsed()`,
+   robotstxtyandex 0.4.0, ROBO-yvcpayax, 2026-12-11), so its selected
+   group's lines, rules, groups and other lines are filled
+   (`cd_yandex_view()`, `cd_join_selected()`). rfc9309 alone still waits
+   (`cd_waiting_readers`): items 6, 7 and 11 and decisions (d) and (e) now
+   apply to it only.
+2. §5 `cells`: bing and yandex decide every in-grammar token
+   (ROBO-bqfdoimn), so none of their cells is `not_available` for its token.
+3. §5 declined views: bing and yandex decline a view where their cells are
+   not evaluated from the rules, as the google readers do
+   (`cd_view_outcomes()`).
+4. §5 `other_lines`: each view keeps its own core's types, which for Bing
+   and Yandex go past `sitemap` and `unknown` (`cd_view_tables()`).
+5. §6: derived probes come from Google's and claude's decoded views only, so
+   a call whose readers are all among bing, yandex and rfc9309 derives none
+   (`cd_derive_probes()`).
+6. §5 to §7: gemini (ROBO-vawdllds) is a google reader, so what these
+   sections say of google holds for it, with the `Google-Extended` group as
+   its own and Google's window as its limit (`cd_google_readers`).
+7. §9, §10: units 1 to 4 have landed, and the Yandex grouping fixture exists.
+   The `diagnostics` level stays deferred until a consumer asks.
 
 ## Amendments (2026-12-05)
 
@@ -350,11 +377,11 @@ level actually compared the pair, with each level's count `NA`, since
 nothing is claimed equal. The decisions level compares nothing when a
 side's document is not `ok`, no probe was evaluated, or no cell was
 supplied by both sides; the rules level compares nothing when a side's
-document has no view or a side's reader has no inventory (bing, yandex,
-rfc9309 today), whose placeholder views compare nothing. A missing
+document has no view or a side's reader has no inventory (rfc9309
+today), whose placeholder views compare nothing. A missing
 inventory stops only the rules level: the decisions level can still
 compare such a pair, which then reads `partial`. Else `partial` when a
-side's reader has a `not_available` column (bing, yandex, rfc9309) or,
+side's reader has a `not_available` column (rfc9309) or,
 under the decisions level alone, a compared cell is `not_available`; else
 `compared` (decision (e) of 2026-12-05, ROBO-jzwxwgjd).
 `n_decision_changes` is `NA` where no cell was supplied by both sides; 0
@@ -388,7 +415,7 @@ source, so a default allowance stays apart from a matched Allow),
 `matched_line`, `matched_rule_type`, `matched_rule_value_raw` and
 `selected_group_lines` (list columns), `group_token`, `reader_status`
 (`available` where the reader decided the cell, `not_available: <ticket>`
-where it cannot, as for a token outside a sibling backend's profiles, and
+where it cannot, as for an unregistered matcher, and
 `not_evaluated` where the evidence left it undecided, `reason` saying
 why), the evaluator's `group_selection` columns kept as it reports them,
 and `rfc9309_basis` and `rfc9309_basis_points`. Probes (`urls`) are
@@ -417,11 +444,9 @@ Where each reader's columns come from:
   inventory whose start line the core's selection for the token names
   (`Policy::EvaluateToken`'s `TokenSelection::groups`, read once per body
   and token beside the inventory; membership is never re-derived from
-  `group_key`), merged in line order, empty without a group. For yandex it
-  reads `not_available: ROBO-yvcpayax` (since 2026-12-07, ROBO-bqfdoimn:
-  the evaluator reports `group_token`, but the lines wait on its parse
-  inventory; `not_available: ROBO-bqfdoimn` before it); for rfc9309
-  `not_available: reserved`,
+  `group_key`), merged in line order, empty without a group. For yandex
+  (ROBO-yvcpayax, 2026-12-11) it joins them from Yandex's own inventory in
+  the same way. For rfc9309 it reads `not_available: reserved`,
   which no open ticket supplies. A specific group whose rules miss the URL
   stays specific.
 - `matched_rule_value_raw`: the google adapter returns it empty
@@ -495,8 +520,7 @@ value), `line`, and two report-local keys: `rule_key`, equal for the same
 `rule_id`, equal for the same (`rule_key`, `group_key`), so a pair across
 readers matches rules as `rule_changes` says (amended 2026-12-07,
 ROBO-clmquwuo: the reader view is not part of either key). A reader with no inventory
-(yandex, `not_available: ROBO-yvcpayax`; rfc9309,
-`not_available: reserved`) gets one placeholder row per view whose
+(rfc9309, `not_available: reserved`) gets one placeholder row per view whose
 `status` is that string and whose other columns are `NA`.
 
 Bing's view (ROBO-clmquwuo, 2026-12-07) is its core's own parse inventory
@@ -524,6 +548,21 @@ diagnostics the core's `DiagnosticCode` names, a vocabulary apart from
 Google's. Derived probes come from Google's views and claude's decoded
 views (section 6), never from Bing's.
 
+Yandex's view (ROBO-yvcpayax, 2026-12-11) is its core's own parse inventory
+(robotstxtyandex `Policy::parsed()`), over the whole body, grouped by
+Yandex's rules, not Google's (any other line, a blank or comment line
+included, ends a stacked User-agent run). Its lines are numbered as Bing's
+are. `group_id` counts from 1, and `group_key` follows Bing's folding and
+escaping, with empty User-agent values left out. A rule before the first
+group, or one the core rejects, is not listed: it is only a diagnostic.
+`value_raw` is the value without the spaces and tabs around it, and `value_matched` the
+same bytes as text, since the core matches them as they are; it is `NA`
+where a character value cannot hold them. In the inventory `rule_status` and
+the value byte ranges are `NA`. On a fetched 200 over 512000 bytes the
+evaluator allows all without reading a rule, so the comparator declines the
+view; supplied bytes of that size keep theirs. No probe is derived from this
+view either.
+
 A reader view is the rules the reader actually applies: each reader's
 `body_limit_bytes` (R/engine-contract-v1.R:448-451; 512000 bytes for
 google and chatgpt, claude's refusal limit for claude) is applied before
@@ -539,7 +578,7 @@ under it, claude shares Google's view, unless the body is not valid UTF-8
 there claude's view is its own (`reader_view` `claude`): Google's view of
 the replacement-decoded bytes, each line keeping its number and the served
 body's byte range, Google's window applied to the decoded bytes. Its rule
-keys are numbered after Google's and Bing's, so theirs do not depend on
+keys are numbered after Google's, Bing's and Yandex's, so theirs do not depend on
 whether claude is read. A refused body is not decoded. The refusal is the evaluator's, on
 the document's evidence (`claude_size_refused_v1()`), so a ceiling cut of
 500000 bytes or more is refused although the bytes kept are fewer; the
@@ -554,12 +593,12 @@ Google's window, a stored 206) it has no view, no row and no rules
 comparison: only the rules count, `n_rule_changes`, is `NA`. The merged
 `status` follows the other level: with `decisions` requested, the pair
 reads what the decisions level gives it (`compared` or `partial`, its
-cells compared as any others); under `rules` alone, `not_compared`. Only
-the google readers decline a view: a waiting reader (bing, yandex,
-rfc9309) keeps its placeholder view on every labeled document, even one
-its own cells decline, as stub behavior until the re-vendor
-(ROBO-jtsmzesl; decision (d)); a placeholder never counts as a
-comparison. `returning` walks a declined document as its own
+cells compared as any others); under `rules` alone, `not_compared`. Every
+reader with an inventory declines a view this way, bing also for a body its
+parser refuses at a parse limit, and yandex also for a fetched 200 over
+512000 bytes. The waiting reader, rfc9309, keeps its placeholder
+view on every labeled document, even one its own cells decline (decision
+(d)); a placeholder never counts as a comparison. `returning` walks a declined document as its own
 state, `declined`, as the decisions level walks its `not_evaluated` cells
 (`"uncertain"` through a cut, a different version through a complete
 one). An `ok` 2xx fetch that stored no body has no view and stays in the
@@ -601,11 +640,15 @@ disagreement this table exists to show.
 **`other_lines`** (level `rules`): the non-access lines per body and reader
 view, kept apart from access rules, shaped as `rules` (`body_label`,
 `capture_state`, `reader_view`, `status`, and placeholder rows alike):
-the inventory's `type`, `sitemap` or `unknown`, the exact `name_raw` and
-`value_raw` bytes, and `line`. The comparator does not classify names
-into Crawl-delay, Clean-param, Host or Content-Signal: Google's view knows
-only those two types, and naming more would be the comparator's own
-semantics (principle 2).
+the inventory's `type`, its `name_raw` and `value_raw` bytes, and `line`.
+The types are each view's own: `sitemap` and `unknown` in Google's and
+claude's; also `crawl_delay` and `user_agent` (an empty-valued line, which
+starts no group) in Bing's; `sitemap`, `clean_param`, `host` and
+`crawl_delay` in Yandex's, whose core lists no unknown line. The names are
+the exact bytes, except in Yandex's view, where the core keeps the type and
+not the bytes, so `name_raw` holds the directive's usual spelling
+(`Clean-param`). The comparator classifies no name itself: naming a type a
+view does not know would be its own semantics (principle 2).
 
 **`other_line_changes`** (level `rules`): per (pair, reader pair), `added`
 or `removed` on the exact (type, name, value), order-independent, with
@@ -628,10 +671,11 @@ probes that component's cap removed, all 0 under `derive_probes = FALSE`
 
 When `derive_probes = TRUE`, the probes are derived per connected
 component of the pair plan (documents linked by any pair; decision (a) of
-2026-12-05): from the `value_raw` of every rule in each reader view that
-lists rules, today the Google view (google, chatgpt, claude) and claude's
-decoded view of a body that is not valid UTF-8 (`source_reader_view`
-`claude`, its values the decoded bytes), of the
+2026-12-05): from the `value_raw` of every rule in the Google view (google,
+chatgpt, claude, gemini) and in claude's decoded view of a body that is not
+valid UTF-8 (`source_reader_view` `claude`, its values the decoded bytes),
+never in Bing's or Yandex's view (so a call whose readers are all among
+bing, yandex and rfc9309 derives none and needs caller probes), of the
 component's documents on BOTH sides of its pairs, and applied identically
 to every document of that component and every reader compared; `cells`,
 `document_cells` and `decision_changes` never carry it for another
@@ -685,9 +729,9 @@ its size adds none; a document in no pair derives none):
 
 | Reader | bytes | decisions | selected group | rules and groups | other lines | diagnostics |
 |---|---|---|---|---|---|---|
-| google, chatgpt, claude | yes | yes, any token; raw matched value: the comparator joins `matched_line` to the inventory's `value_raw` (section 5) | `available`: the evaluator's group category (own, parent, `*`), its lines joined from the inventory's group `lines` | Google's parser view (`parse_inventory_v1()`, R/parse-inventory-v1.R, over `validation_groups()`), cut at Google's window, empty for claude over its refusal limit, claude's own view of the decoded bytes on a body that is not valid UTF-8, with raw bytes beside the canonical value: ROBO-itlyjgav, done | Google view: ROBO-itlyjgav, done | the parser's line facts in the inventory; comparison reserved |
+| google, chatgpt, claude, gemini | yes | yes, any token; raw matched value: the comparator joins `matched_line` to the inventory's `value_raw` (section 5) | `available`: the evaluator's group category (own, parent, `*`), its lines joined from the inventory's group `lines` | Google's parser view (`parse_inventory_v1()`, R/parse-inventory-v1.R, over `validation_groups()`), cut at Google's window, empty for claude over its refusal limit, claude's own view of the decoded bytes on a body that is not valid UTF-8, with raw bytes beside the canonical value: ROBO-itlyjgav, done | Google view: ROBO-itlyjgav, done | the parser's line facts in the inventory; comparison reserved |
 | bing | yes | `available` since U4 (ROBO-bqfdoimn, 2026-12-07): `bingbot` and `adidxbot` as recorded, any other in-grammar token by the generic mode (`project_behavior`); `bingbot`, `adidxbot` only before it | `available` since ROBO-clmquwuo (2026-12-07): the groups `EvaluateToken` selected, their lines joined from Bing's inventory | Bing's own view (`Policy::inventory()`, BING-wkcgovqr, bound by ROBO-clmquwuo, done), over the whole body, grouped by Bing's rules (section 5) | Bing view: ROBO-clmquwuo, done | the core's `DiagnosticCode` facts in the inventory; comparison reserved |
-| yandex | yes | `available` since U4 (2026-12-07): `YandexBot`, `Yandex`, `YandexAdditionalBot` as recorded, any other in-grammar token by the generic mode; those three only before it | `not_available: ROBO-yvcpayax`: `group_token` reports the tier since U4, its lines wait on the inventory | inventory reads `not_available: ROBO-yvcpayax`: YDX-erlregdy is not vendored yet (YDX-erlregdy, then ROBO-yvcpayax) | same | reserved |
+| yandex | yes | `available` since U4 (2026-12-07): `YandexBot`, `Yandex`, `YandexAdditionalBot` as recorded, any other in-grammar token by the generic mode; those three only before it | `available` since ROBO-yvcpayax (2026-12-11): the groups `EvaluateToken` selected, their lines joined from Yandex's inventory | Yandex's own view (`Policy::parsed()`, YDX-erlregdy, bound by ROBO-yvcpayax, done), over the whole body, grouped by Yandex's rules (section 5) | Yandex view: ROBO-yvcpayax, done | the core's `DiagnosticCode` facts in the inventory; comparison reserved |
 | rfc9309 | yes | the rfc9309 matcher (ROBO-tcgppljp, done): `available` where it is registered, else `not_available: reserved` | `not_available: reserved` | `not_available: reserved` | `not_available: reserved` | reserved |
 
 Every rfc9309 column but `decisions` reads `not_available: reserved`, in
@@ -708,8 +752,9 @@ U4 binds `EvaluateToken` (ROBO-bqfdoimn); the adapters report its tier as
 (`Policy::inventory()`, `inventory.h`), now bound, so Bing's rules, groups,
 other lines and selected group's lines are filled; the evaluation batch
 (`robotstxtr_bing_eval_batch_()`) is unchanged, and a separate routine
-reads the inventory and each token's selected groups. Yandex's core still
-has no inventory.
+reads the inventory and each token's selected groups. Amended 2026-12-12:
+robotstxtyandex 0.4.0 ships its inventory too (`Policy::parsed()`,
+`parsed_policy.h`), bound the same way on 2026-12-11 (ROBO-yvcpayax).
 The owner's 2026-12-04 decision puts the inventories into the same sibling
 releases (BING-wkcgovqr under robotstxtbing 0.2.0, YDX-erlregdy under
 robotstxtyandex 0.3.0), so robotstxtr 0.4.0 can ship every column above
@@ -752,7 +797,8 @@ Each unit is its own MR, gated as usual:
 4. **Rules and derived probes**: `rules`, `group_changes`,
    `rule_changes`, `other_lines`, `probes` derivation. Raw bytes come
    from the parse inventory's Google view (ROBO-itlyjgav, section 5); bing
-   and yandex wait on its held part (ROBO-jtsmzesl). Delivered in two MRs:
+   and yandex followed with their cores' own inventories (ROBO-clmquwuo,
+   ROBO-yvcpayax). Delivered in two MRs:
    4a, the rules level, the derived probes and the two inventory joins,
    still internal; 4b, the amendment of 2026-12-05 and the export, with no
    behavior change.
@@ -790,7 +836,7 @@ Each unit is its own MR, gated as usual:
   `decision_changes` and their `returning` columns.
 - A reader that cannot supply a column yields `not_available` with its
   ticket, never Google's value: a fixture where Yandex groups differently
-  from Google shows it (once YDX-erlregdy lands; before, `not_available`).
+  from Google shows it (a comment line between two User-agent lines).
 - `value_raw` keeps `/café` and `/caf%C3%A9` distinct; `value_matched`
   under google shows them equal.
 - Equal results are worded "no difference found on these probes".
