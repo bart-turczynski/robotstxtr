@@ -70,7 +70,7 @@ with a `robots.rds`, as `dev/corpus/README.md` describes).
    a rule holding `*`, `$` or `%` where there is one, sometimes with one
    more character so an end anchor is tested.
 
-   It adds anchors from `tests/testthat/fixtures/edge-cases/manifest.csv`:
+   It adds anchors from `dev/library-comparison/fixtures/edge-cases/manifest.csv`:
    every row where the RFC 9309 decision and Google's differ, and
    `--anchors-silent` (default 3) rows where the RFC is silent. They are
    synthetic and show which way the reader leans.

@@ -274,7 +274,7 @@ br_render_file <- function(bytes) {
 }
 
 # ---------------------------------------------------------------------------
-# Edge-case fixture bodies (tests/testthat/fixtures/edge-cases/): `.txt`
+# Edge-case fixture bodies (dev/library-comparison/fixtures/edge-cases/): `.txt`
 # verbatim, `.hex` as hexadecimal pairs.
 
 br_fixture_body <- function(dir, file) {
