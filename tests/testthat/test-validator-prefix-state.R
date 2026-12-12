@@ -274,6 +274,14 @@ test_that("a live row names what Google blocks and for whom", {
   # HandleUserAgent); a backtick would end the code span.
   says("for User-agent `*` and `foo\\x60bar`, except",
        "User-agent: * x", "User-agent: foo`bar", "DisallowAITraining: /x")
+  # Each row names its own crawlers: two rules of one group, then another's.
+  rows <- ps_message("User-agent: Bingbot", "Allow: /x", ps_head,
+                     "User-agent: Bingbot", "DisallowFoo: /x",
+                     "DisallowFoo: /y", "User-agent: Foo", "DisallowFoo: /y")
+  named <- c("`Googlebot`", "`Googlebot` and `Bingbot`", "`Foo`")
+  expect_identical(
+    sub(".* for User-agent (.*), except where.*", "\\1", rows), named
+  )
   # A token that runs into a lost line's key names no crawler.
   says("for User-agent `Googlebot`, except",
        "User-agent: FooAllow: /", ps_head, "DisallowAITraining: /x")
@@ -435,6 +443,8 @@ test_that("a key with no state of its own says what is known", {
   says(bare, "DisallowFoo: /x")
   nobody <- c("User-agent: FooAllow: /", "DisallowFoo: /x")
   says(bare, nobody)
+  # Nor is Google said to apply a line whose one real crawler an Allow frees.
+  says(bare, ps_head, "Allow: /x", ps_head, nobody)
   expect_match(cut(nobody), bare, fixed = TRUE)
 })
 
