@@ -32,37 +32,6 @@ variables:
   # x-floor, on .t2-job, in its place.
   FLEET_FLOOR: "false"
 
-# The slow test tier off on the check legs that share mac-docker
-# (ROBO-vtckabwd; design/ci.md, "The slow test tier"): the files that call
-# skip_slow_tier() (tests/testthat/helper-slow-tier.R) skip there. With them,
-# five legs at once ran past the one-hour limit on 2026-11-30. These keys
-# merge into the template's jobs of the same name. x-floor sets it in its
-# own variables. coverage, x-macos (its own runner) and t3-manual keep the
-# tier; the local gate runs it on every push.
-t2-check-release:
-  variables:
-    ROBOTSTXTR_SLOW_TESTS: "false"
-
-t2-check-oldrel:
-  variables:
-    ROBOTSTXTR_SLOW_TESTS: "false"
-
-t2-check-devel:
-  variables:
-    ROBOTSTXTR_SLOW_TESTS: "false"
-
-t2-ascran:
-  variables:
-    ROBOTSTXTR_SLOW_TESTS: "false"
-
-t2-sanitizers:
-  variables:
-    ROBOTSTXTR_SLOW_TESTS: "false"
-
-t2-locale:
-  variables:
-    ROBOTSTXTR_SLOW_TESTS: "false"
-
 # The deep-check leg at the declared R floor, `Depends: R (>= 4.1.0)`, in
 # place of the template's t2-floor (FLEET_FLOOR above): the former
 # `floor-check` job, with the template's completion guard and its rules from
@@ -113,10 +82,8 @@ t2-locale:
 #   back in the CRAN list and drop RURL_SHA, the fetch and this item.
 # - Only what the check needs is installed: the hard dependencies, the test
 #   and vignette Suggests, and rcmdcheck. rosv serves only the OSV audit,
-#   whose test skips without it, so _R_CHECK_FORCE_SUGGESTS_=false lets
-#   --as-cran report it as a NOTE instead of stopping. The OSS Index audit's
-#   client needs curl (a hard dependency through ssrfr) and jsonlite, both
-#   installed above.
+#   which runs in osv-audit alone, so _R_CHECK_FORCE_SUGGESTS_=false lets
+#   --as-cran report it as a NOTE instead of stopping.
 # - Vignettes are neither built nor checked: no pandoc in this image.
 # - No hostile locales are built, so the case-folding legs skip here;
 #   t2-locale and the local gate run them.
@@ -142,7 +109,6 @@ x-floor:
     # version already on CRAN) would fail it and so block `pages`. t2-ascran
     # runs the incoming checks, on R release.
     _R_CHECK_CRAN_INCOMING_: "false"
-    ROBOTSTXTR_SLOW_TESTS: "false"
   script:
     - apt-get update -qq && apt-get install -y --no-install-recommends libcurl4-openssl-dev libssl-dev zlib1g-dev pkg-config curl
     # rurl's archive at RURL_SHA, fetched with the curl installed above.
@@ -221,21 +187,15 @@ x-floor:
 #   persists between runs; pak upgrades it to current CRAN each run
 #   (upgrade = TRUE), as the Linux legs' fresh installs do.
 # - Isolation: the job runs as the maintainer, whose ~/.Renviron sets API
-#   keys (OSS Index among them, which would turn on test-security.R's live
-#   audit) and could set R_LIBS_USER, and whose ~/.Rprofile and
-#   ~/.R/Makevars would change R's output and the compiler flags. So
+#   keys (OSS Index among them) and could set R_LIBS_USER, and whose
+#   ~/.Rprofile and ~/.R/Makevars would change R's output and the compiler
+#   flags. So
 #   R_ENVIRON_USER, R_PROFILE_USER, R_MAKEVARS_USER, R_CHECK_ENVIRON and
 #   R_BUILD_ENVIRON point at empty files before the first Rscript.
 # - The check: --as-cran with incoming off, vignettes built (pandoc and qpdf
 #   are on the Mac), and x-floor's guard (a Status line, exit 0, no ERROR or
 #   WARNING). The template's LC_ALL is C.UTF-8, so the script sets
 #   en_US.UTF-8, which macOS has; the case-folding legs stay with t2-locale.
-# - The timing tier: ROBOTSTXTR_TIMING=1 turns on the wall-clock tests
-#   (skip_timing_tier(), tests/testthat/helper-timing-guard.R) that every
-#   other job and the local gate skip (ROBO-akiaxfqp). This job is the one
-#   that runs them: its own runner, alone, weekly. A timing failure here is
-#   a finding to read, like any other x-macos result (design/ci.md, "The
-#   timing tier").
 x-macos:
   extends: .schedule-job
   stage: report
@@ -247,7 +207,6 @@ x-macos:
   variables:
     FLEET_JOB_SCHEDULE: "deep-check"
     NOT_CRAN: "true"
-    ROBOTSTXTR_TIMING: "1"
     _R_CHECK_CRAN_INCOMING_: "false"
     _R_CHECK_CRAN_INCOMING_REMOTE_: "false"
   script:

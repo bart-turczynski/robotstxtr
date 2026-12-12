@@ -77,7 +77,9 @@
 #'   a missing or tied `order` there aborts.
 #' @param derive_probes A single `TRUE` or `FALSE`: derive probes from every
 #'   rule value in the Google views, and in `claude`'s decoded views, on
-#'   either side of any pair (see Value).
+#'   either side of any pair (see Value). None comes from the `bing` or
+#'   `yandex` views, so a call with no reader beside `bing`, `yandex` and
+#'   `rfc9309` derives none: give `urls`.
 #'   `TRUE` needs `"rules"` in `levels`.
 #' @param max_probes A single whole number from 0 to `.Machine$integer.max`:
 #'   the cap on derived probes, applied to each connected component of
@@ -215,10 +217,12 @@
 #'     (`sitemap` or `unknown`; in Bing's view also `crawl_delay`, and
 #'     `user_agent` for an empty-valued line, which starts no group; in
 #'     Yandex's view `sitemap`, `clean_param`, `host` and `crawl_delay`),
-#'     `name_raw`, `value_raw` and `line`.
+#'     `name_raw` (the bytes as written; in Yandex's view the directive's
+#'     usual spelling, such as `Clean-param`), `value_raw` and `line`.
 #'   * `other_line_changes`: `pair_id`, `from_document_id`,
 #'     `to_document_id`, `from_reader`, `to_reader`, `change` (`added` or
-#'     `removed` on the exact type, name and value), `type`, `name_raw`,
+#'     `removed` on the exact type, name and value, so a change in a name's
+#'     letter case alone gives no row under `yandex`), `type`, `name_raw`,
 #'     `value_raw`, `from_lines` and `to_lines`; no `returning`.
 #'
 #'   The list's attributes record the call: `levels`, `max_requests`,
@@ -301,12 +305,15 @@
 #'   rules, not Google's: a rule before the first group is listed with
 #'   `group_id` and `group_key` `NA`, and `value_matched` is the value with
 #'   each `%HH`'s hex digits upper-cased (`NA` on a rule the matcher never
-#'   tries). It too has a view only where its cells are evaluated, so a body
-#'   its parser refuses at a parse limit is declined. The `yandex` reader
+#'   tries). It too has a view only where its cells are evaluated, so every
+#'   fetched response, or text given with an `http_status`, is declined (Bing
+#'   documents no status policy), as is a body its parser refuses at a parse
+#'   limit. The `yandex` reader
 #'   reads its core's own parse inventory (`reader_view` `"yandex"`,
 #'   `Policy::parsed()`), grouped by Yandex's rules, not Google's, with
 #'   `value_matched` holding the exact bytes matched; it too has a view only
-#'   where its cells are evaluated. A reader with no inventory (`rfc9309`,
+#'   where its cells are evaluated, so not for a fetched 203 or 206. A
+#'   reader with no inventory (`rfc9309`,
 #'   `"not_available: reserved"`) gets one row
 #'   per view in `rules` and `other_lines` whose `status` is that string
 #'   and whose other columns are `NA`. The change tables have rows only for
@@ -327,8 +334,8 @@
 #'   cell is `not_available`, else `"compared"`.
 #'   `n_decision_changes` is `NA` where the decisions level was not
 #'   requested or did not compare the pair, including a pair where no cell
-#'   was supplied by both sides (as for a token outside `bing`'s or
-#'   `yandex`'s profiles); 0 is a comparison that found no change.
+#'   was supplied by both sides (as where a side's matcher is not
+#'   registered); 0 is a comparison that found no change.
 #'   `n_rule_changes` counts the pair's `rule_changes` rows, `NA` where the
 #'   rules level did not compare it (a side with no view, or a reader with
 #'   no inventory). A declined document leaves only `n_rule_changes` `NA`:
@@ -2589,8 +2596,9 @@ cd_decision_returning <- function(docs, rows, intake, keys, walk_cells,
 # --- Reader views (spec section 5, `rules`) -----------------------------------
 
 # The readers the parse inventory's Google view serves (spec section 7), the
-# readers with an inventory view of their own (bing's, ROBO-clmquwuo), and
-# the readers whose inventory waits (parse_inventory_waiting_v1()).
+# readers with an inventory view, bing's (ROBO-clmquwuo) and yandex's
+# (ROBO-yvcpayax) being their own cores', and the readers whose inventory
+# waits (parse_inventory_waiting_v1()).
 cd_google_readers <- c("google", "chatgpt", "claude", "gemini")
 cd_view_readers <- c(cd_google_readers, "bing", "yandex")
 cd_waiting_readers <- "rfc9309"
@@ -2942,8 +2950,9 @@ cd_join_selected <- function(reader_views, label, state, token, group_token) {
 
 # Per connected component of the pair plan (cd_components()), the probes
 # derived from the `value_raw` of every rule in every Google view (not
-# Bing's), and every Claude decoded view (`source_reader_view` "claude"),
-# of its documents on either side of a pair (cd_probe_forms()),
+# Bing's or Yandex's), and every Claude decoded view
+# (`source_reader_view` "claude"), of its documents on either side of a
+# pair (cd_probe_forms()),
 # reported and compared for that component's documents only
 # (cd_walk_cells() evaluates the other versions a change row's decision
 # walk reads, for that walk alone). Probes equal to a caller probe are

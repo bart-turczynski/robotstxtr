@@ -31,9 +31,9 @@
 #
 # WHERE THIS RUNS, AND WHY THE PRECONDITIONS ARE NOT ALWAYS SKIPS.
 #
-# Everywhere ordinary -- a local `testthat::test_local()`, a plain
-# `R CMD check --as-cran` -- a missing precondition is a skip. That is right: a
-# developer without OSS Index credentials is not a security regression.
+# In a run by hand (tools/ci/security-audit/run.R) a missing precondition is a
+# skip. That is right: a developer without OSS Index credentials is not a
+# security regression.
 #
 # A job that exists to run this audit is different. If it lacks credentials,
 # `skip_if()` fires, the job reports success, and nothing has been audited --
@@ -47,11 +47,9 @@
 # OSSINDEX_AUDIT_REQUIRED=true (SEOR-fftbjnpl). Everywhere else the flag is
 # unset and the preconditions stay skips.
 #
-# NOTE ON THE PRE-PUSH GATE. The audit does not run on push. The gate is
-# fleet-ci's local gate, and `.fleet-ci.yml` lists this whole file under
-# `exclude_tests`, so neither the live audit nor the offline fixture tests
-# below run there (design/ci.md). They run under a local
-# `devtools::test(filter = "security")` and in the T2 jobs that set NOT_CRAN.
+# NOTE ON THE PRE-PUSH GATE. Nothing in this file runs on push. The job reaches
+# it through tests/testthat/test-security.R, which is inert unless
+# FLEET_AUDIT_FILTER is set (design/ci.md, "The dependency audits").
 
 test_that("the OSS Index allow-list is well formed", {
   # No `expect_gt(length(oss_index_allowlist), 0)` here, although this repo

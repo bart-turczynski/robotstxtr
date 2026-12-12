@@ -643,15 +643,18 @@ the group at the first such line. Anchored on the joined line. \cr
 A crawler (or \code{*}) is named in a later group as well as an
 earlier one, so Google, Bing and Yandex merge the groups. Anchored on
 the later group's first line naming it; the message lists the earlier
-lines. \cr
+lines. A name on line 1 behind a UTF-8 byte-order mark is left out,
+since Bing does not read that line as User-agent. \cr
 \code{user_agent_duplicate_in_group} \tab info \tab
 A User-agent line repeats a name, in any case or \code{*}, already in
 its own group, which changes nothing (RFC 9309 section 2.2.1). Anchored
 on the repeated line; the message names the first line naming it. Blank,
 comment, Crawl-delay and unknown-field lines between the two names were
-checked against the Bing and Yandex testers (2026-11-21). On a body
-that is not valid UTF-8, which Claude-User reads with each invalid
-sequence as U+FFFD and so may read a line fewer, neither this code nor
+checked against the Bing and Yandex testers (2026-11-21). A name on
+line 1 behind a UTF-8 byte-order mark is left out, as for
+\code{user_agent_repeated_group}. On a body that is not valid UTF-8,
+which Claude-User reads with each invalid sequence as U+FFFD and so may
+read a line fewer, neither this code nor
 \code{user_agent_repeated_group} reports a line naming Claude-User. \cr
 \code{user_agent_groups_same_rules} \tab info \tab
 Separate groups written in plain User-agent, Allow and Disallow lines
@@ -1169,9 +1172,14 @@ crawler, and a line a \verb{user_agent_joined_*}, \code{user_agent_cut} or
 line, draws nothing but still counts for later groups. The warning fires
 within one group too, where the engines split the same way. An every-path
 Allow beside \verb{Disallow: /} is no split (every engine allows) and draws
-neither. A cut line draws no \code{user_agent_repeated_group} row; an
-\code{empty_disallow_with_full_block} row naming a cut value adds the sentence
-pointing to its \code{user_agent_cut} row, as the wildcard codes do.
+neither. A \code{user_agent_repeated_group} row never counts a User-agent on
+line 1 behind a full UTF-8 byte-order mark: Bing's tester does not read
+that line as User-agent (2026-11-13), so moving its group's rules would
+change what Bing follows. \code{byte_order_mark} reports the mark, and the
+repeat is reported once the mark is removed. A cut line draws no
+\code{user_agent_repeated_group} row; an \code{empty_disallow_with_full_block} row
+naming a cut value adds the sentence pointing to its \code{user_agent_cut} row,
+as the wildcard codes do.
 
 For \code{user_agent_duplicate_in_group}, a User-agent line that repeats a name
 already in its own group, in any case (\code{*} included), is reported on the
@@ -1184,7 +1192,9 @@ lowercase, so \verb{Foo Bot} and \code{foo} stay apart: Google reads only \code{
 the first. A line that a \verb{user_agent_joined_*}, \code{user_agent_cut} or
 \code{wildcard_rules_not_inherited} report already owns draws nothing but still
 counts as an earlier name; a policy-token line is left to \verb{ai_training_*} and
-never counts as an earlier name. A group with no rule line draws nothing. A
+never counts as an earlier name, and neither does line 1 behind a full
+UTF-8 byte-order mark, as for \code{user_agent_repeated_group}: Bing reads the
+name only from the repeat. A group with no rule line draws nothing. A
 repeat across a blank or a directive that still joins the group counts as
 in-group, unless a join row owns that line.
 
