@@ -124,6 +124,18 @@ crawler_token_refuse <- function(bad, token, what, why) {
   invisible()
 }
 
+# The listed crawlers whose operator states that they ignore robots.txt, or
+# generally do, so a group naming one changes little or nothing. Each
+# statement is on the row's own `source` page, read on its `read` day:
+# Google's for its user-triggered fetchers and APIs-Google, Slack's for
+# Slackbot ("We do not currently honor robots.txt files") and Perplexity's for
+# Perplexity-User.
+crawler_token_ignoring <- function() {
+  c("APIs-Google", "FeedFetcher-Google", "Google-Agent",
+    "Google-GeminiNotebook", "Google-Read-Aloud", "Perplexity-User",
+    "Slackbot")
+}
+
 # The `extra_crawlers` argument of the validators: the names to add to the
 # shipped list, NULL for none. A name already on it, or given twice, in any
 # ASCII case, is dropped quietly: a user cannot know the shipped list.
@@ -145,7 +157,6 @@ validate_extra_crawlers <- function(extra_crawlers) {
            " (element ", first, "), which is not a crawler name: use ASCII ",
            "letters, digits, `-`, `_` and `.`, with at least one letter.")
   }
-  extra_crawlers <- as.vector(extra_crawlers)
   if (length(extra_crawlers) == 0L) {
     return(NULL)
   }

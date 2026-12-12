@@ -82,7 +82,7 @@ row. See "Many rows of one code" and "HTML bodies" in
 names to add to the package's list for the \code{user_agent_near_miss} check:
 a misspelling of one is reported, and the name itself is not. The
 package's list holds about 200 names, read from the operators' own pages
-and two open registries. Use this for crawlers it lacks, such as your
+and public directories. Use this for crawlers it lacks, such as your
 own: \code{extra_crawlers = "ExampleShopBot"}. A name holds ASCII letters,
 digits, \code{-}, \verb{_} and \code{.}, with at least one letter; any other is an
 error. A name already listed, in any ASCII case, changes nothing.}

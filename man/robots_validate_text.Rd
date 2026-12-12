@@ -27,7 +27,7 @@ row. See "Many rows of one code" and "HTML bodies" in
 names to add to the package's list for the \code{user_agent_near_miss} check:
 a misspelling of one is reported, and the name itself is not. The
 package's list holds about 200 names, read from the operators' own pages
-and two open registries. Use this for crawlers it lacks, such as your
+and public directories. Use this for crawlers it lacks, such as your
 own: \code{extra_crawlers = "ExampleShopBot"}. A name holds ASCII letters,
 digits, \code{-}, \verb{_} and \code{.}, with at least one letter; any other is an
 error. A name already listed, in any ASCII case, changes nothing.}
@@ -457,7 +457,7 @@ name it as no crawler; otherwise they name the token Google reads
 A User-agent value that looks like a misspelling of a listed crawler
 (\code{Googlebot-Imag}, \code{ChatGPTUser}), so the group does not
 name that crawler. The list is the package's own, read from the
-operators' pages and two open registries, plus the names in
+operators' pages and public directories, plus the names in
 \code{extra_crawlers}; it is not every crawler there is. Both sides
 are compared with ASCII case, \code{-}, \code{_}, \code{.}, spaces
 and Unicode dashes and spaces dropped: the value equals a listed name
@@ -467,15 +467,21 @@ listed name in any ASCII case draws no row, nor does a value holding
 \code{/}, ending in \code{*}, \code{+} or a space and a version, or
 holding any other non-ASCII character, nor one the crawler takes as
 its name all the same (\code{YandexBo} for YandexBot). The message
-says which group the crawler gets instead: as the package records it
-for Google's, Bing's and Yandex's crawlers and the measured AI
-fetchers, otherwise the groups naming it, else
-\code{User-agent: *}, else no rules (RFC 9309 section 2.2.1). A
-warning when that group allows a path this one disallows, which the
-message names; info when no such path was found, when the crawler
-gets this group anyway, for a retired name (\code{claudeweb}), and on
-a body cut at \code{max_bytes}, where no group is stated. The line
-keeps its \code{user_agent_cut} row, and one holding a second
+says which group the crawler gets instead and what correcting the
+name would change for it. Both are its own reader's, as the package
+records it for Google's, Bing's and Yandex's crawlers and the measured
+AI fetchers; any other crawler is read by Google's matcher, with the
+groups naming it, else \code{User-agent: *}, else no rules (RFC 9309
+section 2.2.1). A warning when a path it may fetch in the file as
+written is blocked once the name is corrected; the message names the
+path. Otherwise info: correcting the name would open a path, which is
+named, or no difference was found. The paths tried come from the rules
+of the two groups, and the message says when a long file was tried
+only in part. Always info for a retired name (\code{claudeweb}); for
+a crawler whose operator says it generally ignores robots.txt
+(\code{FeedFetcher-Google}), where no group is stated; and where the
+group cannot be stated, such as on a body cut at \code{max_bytes}.
+The line keeps its \code{user_agent_cut} row, and one holding a second
 directive key gets \code{directive_in_value} only. \cr
 \code{rule_without_user_agent} \tab error \tab
 An Allow or Disallow in no group a non-empty User-agent opened: before

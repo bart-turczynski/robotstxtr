@@ -156,7 +156,9 @@ Three sources say more than the columns do:
 
 - **Google's user-triggered fetchers** generally ignore robots.txt, and
   APIs-Google ignores it, so a group naming one changes little. The notes say
-  so.
+  so. Slack says the same of Slackbot, in its note, and Perplexity's page says
+  Perplexity-User generally ignores robots.txt. `crawler_token_ignoring()`
+  (`R/crawler_token_list.R`) holds these seven names for the check.
 - **bingbot** honors a group naming msnbot, its old name, by Bing's posts of
   [2010](https://blogs.bing.com/webmaster/2010/6/Bing-crawler-bingbot-on-the-horizon/)
   and
@@ -184,17 +186,35 @@ The owner set these rules on 2026-12-02.
    left to `user_agent_cut`. A value the crawler takes as its name all the
    same gets no row: `YandexBo` selects YandexBot, and `Googlebot.` is read
    as Googlebot.
-6. A warning when the crawler ends up with more access than the misspelled
-   group gives: a path that group disallows is allowed in the group the
-   crawler gets. Otherwise info. A retired name is always info.
+6. A warning when the crawler ends up with more access than it would have
+   under its right name: a path is allowed in the file as written and blocked
+   in the file with that one value corrected. The row names the path.
+   Otherwise info: the correction opens a path, which the row names, or no
+   difference was found. A retired name is always info, and so is a crawler
+   whose operator says it generally ignores robots.txt; that row states no
+   group and no path.
 
-The group a crawler gets is the one the package records for it
-(`engine_reader_group_selection_v1()`), asked of the vendored core for Bing
-and Yandex. ClaudeBot compares the whole value. A crawler with no record gets
-the groups whose whole value is its name, else `*` (RFC 9309 section 2.2.1),
-and the row says so. A Yandex robot with no profile gets a `Yandex` group
-before `*`, as Yandex documents; the `yandex` backend does not model that step
-(note N3 in `design/reader-token-model.md`).
+Both files are read whole by the crawler's own reader, as the package records
+it (`engine_reader_group_selection_v1()`): Google's matcher, the vendored core
+for Bing and Yandex, or the `claude`, `chatgpt` and `gemini` readers with
+their URL steps. The group the row names is that reader's choice too. A
+crawler with no record is read by Google's matcher, whose choice of group is
+RFC 9309's (section 2.2.1), and the row says so; the package's RFC 9309
+matcher is too slow for it. A Yandex robot with no profile gets a `Yandex`
+group before `*`, as Yandex documents; the `yandex` backend does not model
+that step (note N3 in `design/reader-token-model.md`), so it is asked a second
+time, as `Yandex`. It reads that name as YandexBot, so beside a YandexBot
+group the row states no group.
+
+The paths tried are `/` and the witness paths of every rule in the misspelled
+group and in the group the crawler gets. The work is capped
+(`user_agent_near_miss_compare()`), and a row without a warning says when only
+part of a long file was tried; `robots_validate_full()` tries it all. No group
+is stated where the reader cannot say: a body cut at `max_bytes`, one that is
+not valid UTF-8 or over 500,000 bytes for Claude's crawlers, one Bing's parser
+refuses, a fetched one over 512,000 bytes for Yandex, and a name with a digit
+or a dot, such as MJ12bot, which is outside RFC 9309's product token and which
+no matcher here takes.
 
 ## Adding names
 
