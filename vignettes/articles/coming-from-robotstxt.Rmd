@@ -435,8 +435,9 @@ v$diagnostics[c("line", "severity", "code")]
 ```
 
 A site can answer `/robots.txt` with an HTML page. The status of such a file
-is `"warning"`, not `"error"`, because crawlers ignore its markup. The report
-holds an `html_body` row and one row for each line a crawler still acts on.
+is `"warning"`, not `"error"`, because its markup sets no rule for any reader.
+The report holds an `html_body` row and one row for each line a reader still
+acts on. Any other line can still keep two User-agent groups apart.
 To refuse HTML pages as well as files with errors, test for that code:
 
 ```{r}
@@ -447,8 +448,8 @@ usable <- page$documents$validation_status != "error" &&
 usable
 ```
 
-With `per_line = TRUE` the report also lists every ignored line, and the status
-can then be `"error"`.
+With `per_line = TRUE` the report also gives the findings on the other lines,
+and the status can then be `"error"`.
 
 The "Diagnostic codes" section of `?robots_validate_text` lists every code.
 

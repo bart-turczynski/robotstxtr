@@ -14,8 +14,8 @@ document. Defaults to \code{"supplied"}.}
 
 \item{per_line}{\code{FALSE} (default) gives one summary row for a code with
 more than ten rows of one severity in a document, and leaves out the
-lines of an HTML page that every reader ignores; \code{TRUE} gives every row.
-See "Many rows of one code" and "HTML bodies" in
+lines of an HTML page that set no rule for any reader; \code{TRUE} gives every
+row. See "Many rows of one code" and "HTML bodies" in
 \code{\link[=robots_validate_text]{robots_validate_text()}}.}
 }
 \value{

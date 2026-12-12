@@ -320,9 +320,11 @@ test_that("an HTML body with no acted-on line gives the html_body row alone", {
   # Six lines, none blank and none a comment; the counts of the document row
   # are those of the whole page.
   expect_match(x$diagnostics$message, paste(
-    "No robots.txt reader acts on any line of it. This report leaves out 6",
-    "lines ignored by every reader (blank and comment lines not counted) and 1",
-    "other finding. Use `per_line = TRUE` to see every finding on every line."
+    "No robots.txt reader acts on any line of it. 6 lines set no rule for",
+    "any reader (blank and comment lines not counted), though such a line",
+    "can still keep two User-agent groups apart. This report leaves out",
+    "those lines and 1 other finding. Use `per_line = TRUE` to see every",
+    "finding on every line."
   ), fixed = TRUE)
   expect_identical(x$documents$malformed_lines, 3L)
   blank <- robots_validate_text(bs_page(c("", "# a comment", "  ")))
@@ -432,14 +434,15 @@ test_that("a rule with no User-agent line before it is only counted", {
   expect_identical(bs_decided(body, 6L), character())
   x <- robots_validate_text(body)
   expect_identical(bs_rows(x$diagnostics), "NA warning html_body")
-  expect_match(x$diagnostics$message, "leaves out 7 lines", fixed = TRUE)
+  expect_match(x$diagnostics$message, " 7 lines set no rule", fixed = TRUE)
 
   # The same rule counts again once a group is open.
   body <- bs_page(c("Disallow: /x", "User-agent: *", "Disallow: /x"))
   x <- robots_validate_text(body)
   expect_identical(x$diagnostics$line, c(NA, 7L, 8L))
   expect_match(x$diagnostics$message[[1L]], "act on 2 lines", fixed = TRUE)
-  expect_match(x$diagnostics$message[[1L]], "leaves out 7 lines", fixed = TRUE)
+  expect_match(x$diagnostics$message[[1L]], " 7 other lines set no rule",
+               fixed = TRUE)
 })
 
 test_that("Sitemap and other non-rule lines name the readers that use them", {
@@ -549,30 +552,26 @@ test_that("a reader is not named for a rule it can match to no URL", {
   expect_identical(seen[[7L]], bs_star)
 })
 
-test_that("an empty rule counts only where it changes a decision", {
+test_that("an empty rule counts only for Yandex's Disallow", {
   # RFC 9309 section 2.2.2: an empty pattern matches nothing. Yandex reports
   # an empty Disallow as the rule that allows the URL.
   x <- robots_validate_text(bs_page(c("User-agent: *", "Disallow:")))
   expect_identical(bs_named(x, 7L), "yandex")
   x <- robots_validate_text(bs_page(c("User-agent: *", "Allow:")))
   expect_identical(bs_named(x, 7L), character())
+})
 
-  # It ends its group's User-agent lines (section 2.1): without it the next
-  # group's rules would bind examplebot too.
-  group <- c("User-agent: *", "Disallow: /x")
-  body <- bs_page(c("User-agent: examplebot", "Disallow:", group))
-  expect_identical(bs_decided(body, 9L), c("claude", "gemini"))
-  without <- bs_page(c("User-agent: examplebot", group))
-  expect_identical(bs_decided(without, 8L), bs_star)
-  x <- robots_validate_text(body)
-  expect_identical(bs_named(x, 7L), c("google", "bing", "yandex", "rfc9309"))
-  # Not beside a rule that ends them, and for Bing not beside an unknown line.
-  x <- robots_validate_text(bs_page(c("User-agent: examplebot", "Disallow:",
-                                      "Disallow: /y", group)))
-  expect_identical(bs_named(x, 7L), "yandex")
-  x <- robots_validate_text(bs_page(c("User-agent: examplebot", "Disallow:",
-                                      "<p>", group)))
-  expect_identical(bs_named(x, 7L), c("google", "yandex", "rfc9309"))
+test_that("a line that only keeps two groups apart is left out and counted", {
+  # RFC 9309 section 2.1: a rule ends its group's User-agent lines, so line 3
+  # keeps the rule for foo off every other crawler, yet matches no URL itself.
+  x <- robots_validate_text(paste0(
+    "<html>\nUser-agent: *\nDisallow: private\nUser-agent: foo\nDisallow: /\n"
+  ))
+  expect_identical(x$diagnostics$line, c(NA, 2L, 4L, 5L))
+  expect_match(x$diagnostics$message[[1L]], paste(
+    "2 other lines set no rule for any reader (blank and comment lines not",
+    "counted), though such a line can still keep two User-agent groups apart."
+  ), fixed = TRUE)
 })
 
 test_that("`per_line = TRUE` adds the acted-on rows to every other row", {
@@ -588,7 +587,8 @@ test_that("`per_line = TRUE` adds the acted-on rows to every other row", {
   expect_identical(by_default$documents$validation_status, "warning")
   expect_identical(every$documents$validation_status, "error")
   message <- every$diagnostics$message[every$diagnostics$code == "html_body"]
-  expect_match(message, "It has 6 lines ignored by every reader", fixed = TRUE)
+  expect_match(message, " 6 other lines set no rule for any reader",
+               fixed = TRUE)
   expect_no_match(message, "leaves out")
   expect_identical(robots_validate_full(body), by_default)
 
@@ -755,7 +755,7 @@ test_that("only readers that use a 2xx file's rules are named", {
 })
 
 test_that("the html_body row says when findings were left out", {
-  # Cut after its group, the page keeps no ignored line, yet line 2 has a
+  # Cut after its group, the page keeps only acted-on lines, yet line 2 has a
   # finding of its own (accepted_directive_typo).
   page <- "User-agent: *\nDisalow: /admin/\n<html><p>some text</p></html>\n"
   local_fake_ssrfr(function(req) {
@@ -778,11 +778,12 @@ test_that("the html_body row says when findings were left out", {
   ), fixed = TRUE)
   expect_no_match(every$message[every$code == "html_body"], "leaves out")
 
-  # Beside ignored lines the two are counted apart: no_rules is on no line.
+  # Beside other lines the two are counted apart: no_rules is on no line.
   x <- robots_validate_text("<html>\n")
   expect_match(x$diagnostics$message, paste(
-    "leaves out 1 line ignored by every reader (blank and comment lines not",
-    "counted) and 1 other finding. Use"
+    " 1 line sets no rule for any reader (blank and comment lines not",
+    "counted), though such a line can still keep two User-agent groups apart.",
+    "This report leaves out that line and 1 other finding. Use"
   ), fixed = TRUE)
 })
 

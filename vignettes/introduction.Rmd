@@ -263,9 +263,10 @@ content; an exact file such as `/app.js` is not read. An info,
 `rule_prefix_sibling`, notes a rule such as `Disallow: /feed` beside
 `Disallow: /feeds` for the same crawlers: `/feed` already matches `/feeds`. A
 warning, `html_body`, says the body looks like an HTML page rather than a robots.txt
-and counts its lines. Crawlers ignore nearly all of them, so by default the only
-lines reported are those a robots.txt reader still acts on, such as a
-`User-agent` line in the page's text, each in an `html_body_active_line` row;
+and counts its lines. Nearly all of them set no rule for any reader, though such
+a line can still keep two User-agent groups apart. So by default the only lines
+reported are those a robots.txt reader still acts on, such as a `User-agent`
+line in the page's text, each in an `html_body_active_line` row;
 `per_line = TRUE` reports the rest too.
 `xml_body` and `json_body` say the same of a body that starts with markup, such
 as an XML error, or looks like a JSON object or array, such as an API error.
