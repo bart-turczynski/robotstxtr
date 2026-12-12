@@ -321,8 +321,8 @@ test_that("an HTML body with no acted-on line gives the html_body row alone", {
   # are those of the whole page.
   expect_match(x$diagnostics$message, paste(
     "No robots.txt reader acts on any line of it. This report leaves out 6",
-    "lines ignored by every reader (blank and comment lines not counted). Use",
-    "`per_line = TRUE` to see every finding on every line."
+    "lines ignored by every reader (blank and comment lines not counted) and 1",
+    "other finding. Use `per_line = TRUE` to see every finding on every line."
   ), fixed = TRUE)
   expect_identical(x$documents$malformed_lines, 3L)
   blank <- robots_validate_text(bs_page(c("", "# a comment", "  ")))
@@ -742,4 +742,36 @@ test_that("only readers that use a 2xx file's rules are named", {
     expect_identical(bs_named(x, 7L), c("google", "claude", "gemini"))
     expect_identical(bs_named(x, 9L), c("google", "chatgpt"))
   }
+})
+
+test_that("the html_body row says when findings were left out", {
+  # Cut after its group, the page keeps no ignored line, yet line 2 has a
+  # finding of its own (accepted_directive_typo).
+  page <- "User-agent: *\nDisalow: /admin/\n<html><p>some text</p></html>\n"
+  local_fake_ssrfr(function(req) {
+    fake_response(200L, url = req$url, body = page)
+  })
+  left <- function(per_line) {
+    x <- robots_validate_url("https://example.com/x", max_bytes = 45L,
+                             per_line = per_line)
+    expect_identical(x$documents$line_count, 2L)
+    x$diagnostics
+  }
+  every <- left(TRUE)
+  kept <- left(FALSE)
+  n <- nrow(every) - nrow(kept)
+  expect_gt(n, 0L)
+  message <- kept$message[kept$code == "html_body"]
+  expect_match(message, sprintf(
+    "leaves out %d %s. Use `per_line = TRUE` to see every finding", n,
+    if (n == 1L) "finding" else "findings"
+  ), fixed = TRUE)
+  expect_no_match(every$message[every$code == "html_body"], "leaves out")
+
+  # Beside ignored lines the two are counted apart: no_rules is on no line.
+  x <- robots_validate_text("<html>\n")
+  expect_match(x$diagnostics$message, paste(
+    "leaves out 1 line ignored by every reader (blank and comment lines not",
+    "counted) and 1 other finding. Use"
+  ), fixed = TRUE)
 })

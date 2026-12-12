@@ -116,7 +116,7 @@
       lex_show(lex_diagnostics(lex_cases[[code]]$body), code)
     Output
       html_body (warning, line NA)
-      The body looks like an HTML page, not a robots.txt. No robots.txt reader acts on any line of it. This report leaves out 2 lines ignored by every reader (blank and comment lines not counted). Use `per_line = TRUE` to see every finding on every line.
+      The body looks like an HTML page, not a robots.txt. No robots.txt reader acts on any line of it. This report leaves out 2 lines ignored by every reader (blank and comment lines not counted) and 1 other finding. Use `per_line = TRUE` to see every finding on every line.
 
 # canonical message: html_body_active_line
 

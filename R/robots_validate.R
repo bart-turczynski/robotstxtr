@@ -2461,26 +2461,32 @@ html_active_messages <- function(active) {
 }
 
 # The html_body row's message: how many lines a reader acts on and how many
-# none does (blank and comment lines not counted), and, where the report
-# leaves those out, that it does and how to see them.
-html_body_message <- function(n_active, n_other, per_line) {
-  count <- function(n) paste(n, if (n == 1L) "line" else "lines")
+# none does (blank and comment lines not counted). `left_out` is NULL where
+# the report keeps every row, else the number of rows it leaves out that are
+# on no ignored line; the message then says what is left out and how to see it.
+html_body_message <- function(n_active, n_other, left_out = NULL) {
+  count <- function(n, noun) paste0(n, " ", noun, if (n != 1L) "s")
+  ignored <- if (n_other > 0L) {
+    paste(count(n_other, "line"),
+          "ignored by every reader (blank and comment lines not counted)")
+  }
+  more <- if (!is.null(left_out) && left_out > 0L) {
+    count(left_out, if (n_other > 0L) "other finding" else "finding")
+  }
   paste0(
     "The body looks like an HTML page, not a robots.txt. ",
     if (n_active == 0L) {
       "No robots.txt reader acts on any line of it."
     } else {
-      paste0("Robots.txt readers still act on ", count(n_active),
+      paste0("Robots.txt readers still act on ", count(n_active, "line"),
              " of it (`html_body_active_line`).")
     },
-    if (n_other > 0L) {
-      note <- " ignored by every reader (blank and comment lines not counted)."
-      if (per_line) {
-        paste0(" It has ", count(n_other), note)
-      } else {
-        paste0(" This report leaves out ", count(n_other), note,
-               " Use `per_line = TRUE` to see every finding on every line.")
-      }
+    if (!is.null(left_out)) {
+      paste0(" This report leaves out ",
+             paste(c(ignored, more), collapse = " and "),
+             ". Use `per_line = TRUE` to see every finding on every line.")
+    } else if (n_other > 0L) {
+      paste0(" It has ", ignored, ".")
     }
   )
 }
@@ -3669,7 +3675,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     html_ignored <- setdiff(parsed$line[active], html_lines)
     add_diagnostic(
       NA_integer_, "warning", "html_body", NA_character_,
-      html_body_message(length(html_lines), length(html_ignored), per_line)
+      html_body_message(length(html_lines), length(html_ignored))
     )
     if (length(html_lines) > 0L) {
       add_chunk(
@@ -3799,6 +3805,11 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   if (!per_line) {
     if (identical(body_kind, "html")) {
       kept <- html_body_kept(diagnostic_frame, html_lines)
+      if (!all(kept)) {
+        left_out <- sum(!diagnostic_frame$line[!kept] %in% html_ignored)
+        diagnostic_frame$message[diagnostic_frame$code == "html_body"] <-
+          html_body_message(length(html_lines), length(html_ignored), left_out)
+      }
       diagnostic_frame <- diagnostic_frame[kept, , drop = FALSE]
       rownames(diagnostic_frame) <- NULL
     }
