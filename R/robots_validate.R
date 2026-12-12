@@ -37,9 +37,9 @@ validation_unsupported <- c(
 #' `"not_validated"`. An info never changes the status, so a document whose
 #' only finding is `no_rules` is `"valid"`.
 #'
-#' Most findings are about one line and get a row each, but a code found on
-#' more than ten lines gets one summary row by default; see "Many rows of one
-#' code" below, and `per_line` for a row per line.
+#' Most findings are about one line and get a row each, but a code with more
+#' than ten rows of one severity gets one summary row by default; see "Many
+#' rows of one code" below, and `per_line` for a row per finding.
 #'
 #' In `documents`, `encoding` says only whether the bytes are valid UTF-8
 #' (`"utf-8"` or `"invalid-utf-8"`); a NUL byte counts as valid, so UTF-16
@@ -59,13 +59,15 @@ validation_unsupported <- c(
 #' `raw_text` are those of the first line, and its message says how many lines
 #' there are, names the first five, and ends with the first line's own
 #' message; the message of another line can differ, as where
-#' `duplicate_rule` names the earlier line it repeats. Ten rows or fewer stay
+#' `duplicate_rule` names the earlier line it repeats. Several findings can
+#' be about one line, as where crawlers stacked on one group each lose other
+#' `*` rules; the message then gives both numbers. Ten rows or fewer stay
 #' as they are. A code with two severities, such as `user_agent_cut`, is
 #' counted for each apart, so `validation_status` is the same either way. A
 #' row with no `line` is never summarized.
 #'
 #' `per_line = TRUE` gives every row. Use it to count the rows of a code or
-#' to read each line's own message. `diagnostic_count`, `warning_count` and
+#' to read each finding's own message. `diagnostic_count`, `warning_count` and
 #' `error_count` in `documents` count the rows returned, so they are smaller
 #' where a summary row is given; the other columns do not change. The limit of
 #' 100 rows on the Unicode advisories (see "Diagnostic codes") holds with
@@ -2165,8 +2167,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
                                     raw_input = TRUE,
                                     budget = NULL,
                                     per_line = FALSE) {
-  # `per_line`: keep one row per line of a code however many there are; FALSE
-  # gives summarize_bulk_rows()'s one row for many (ROBO-nvifltak).
+  # `per_line`: keep every row of a code however many there are; FALSE gives
+  # summarize_bulk_rows()'s one row for many (ROBO-nvifltak).
   # `budget` is the work budget of the seven checks that stop at one and
   # say so in a rule_check_stopped row: NULL gives each its default
   # (slash_budget()), Inf none (robots_validate_full(), ROBO-zaefexrc).
@@ -3481,14 +3483,17 @@ validate_document_bytes <- function(bytes, source_id, source_type,
 # The most rows one code and severity gives in a document before one summary
 # row stands for them (ROBO-nvifltak). Ten, because a typical robots.txt, read
 # over a private corpus of live files, never reaches it and so keeps a row per
-# line, while a file with findings on hundreds or thousands of lines still
-# gives no more than a few dozen rows.
+# finding, while a file with hundreds or thousands of findings still gives no
+# more than a few dozen rows.
 validation_bulk_rows <- 10L
 
 # The default view of a document's rows: where a code and severity has more
 # than validation_bulk_rows rows, the row of its first line stands for all of
 # them, in the place of the first one, and its message says how many lines
 # there are, the first five, how to get the rest, and that line's own message.
+# Several rows can sit on one line (wildcard_disallows_not_inherited gives one
+# per set of lost rules), so the message counts findings and lines apart where
+# the two differ.
 # Severities are never merged, so the status is that of the per-line rows. A
 # row about the whole document has no line and is never summarized: each
 # rule_check_stopped row names another check.
@@ -3508,17 +3513,20 @@ summarize_bulk_rows <- function(rows, found = integer(), note = NULL) {
     lines <- sort(unique(rows$line[members]))
     first <- members[[match(lines[[1L]], rows$line[members])]]
     code <- rows$code[[first]]
-    # An advisory code has at most one finding a line, so its count past the
-    # cap is a count of lines too.
-    total <- max(length(lines), found[code], na.rm = TRUE)
+    # An advisory code has at most one finding a line, so each finding past
+    # the cap is on a line of its own.
+    total <- max(length(members), found[code], na.rm = TRUE)
+    on <- length(lines) + total - length(members)
+    shown <- utils::head(lines, 5L)
     message <- paste0(
-      "Found on ", total, " lines: ",
-      joined_and(as.character(lines[1:5]), total - 5L), ". ",
-      if (total > length(lines)) {
-        sprintf("Use `per_line = TRUE` for a row for each of the first %d. ",
-                length(lines))
+      "Found ", if (total > on) sprintf("%d times ", total),
+      "on ", on, if (on == 1L) " line: " else " lines: ",
+      joined_and(as.character(shown), on - length(shown)), ". ",
+      "Use `per_line = TRUE` for a row for each ",
+      if (total > length(members)) {
+        sprintf("of the first %d. ", length(members))
       } else {
-        "Use `per_line = TRUE` for a row for each line. "
+        "finding. "
       },
       "The message for line ", lines[[1L]], ": ", rows$message[[first]],
       if (!is.null(note) && any(endsWith(rows$message[members], note))) note

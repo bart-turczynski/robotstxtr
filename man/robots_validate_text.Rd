@@ -48,9 +48,9 @@ document statuses are \code{"valid"}, \code{"warning"}, \code{"error"}, and
 \code{"not_validated"}. An info never changes the status, so a document whose
 only finding is \code{no_rules} is \code{"valid"}.
 
-Most findings are about one line and get a row each, but a code found on
-more than ten lines gets one summary row by default; see "Many rows of one
-code" below, and \code{per_line} for a row per line.
+Most findings are about one line and get a row each, but a code with more
+than ten rows of one severity gets one summary row by default; see "Many
+rows of one code" below, and \code{per_line} for a row per finding.
 
 In \code{documents}, \code{encoding} says only whether the bytes are valid UTF-8
 (\code{"utf-8"} or \code{"invalid-utf-8"}); a NUL byte counts as valid, so UTF-16
@@ -71,13 +71,15 @@ document, one row stands for them all. Its \code{line}, \code{directive} and
 \code{raw_text} are those of the first line, and its message says how many lines
 there are, names the first five, and ends with the first line's own
 message; the message of another line can differ, as where
-\code{duplicate_rule} names the earlier line it repeats. Ten rows or fewer stay
+\code{duplicate_rule} names the earlier line it repeats. Several findings can
+be about one line, as where crawlers stacked on one group each lose other
+\code{*} rules; the message then gives both numbers. Ten rows or fewer stay
 as they are. A code with two severities, such as \code{user_agent_cut}, is
 counted for each apart, so \code{validation_status} is the same either way. A
 row with no \code{line} is never summarized.
 
 \code{per_line = TRUE} gives every row. Use it to count the rows of a code or
-to read each line's own message. \code{diagnostic_count}, \code{warning_count} and
+to read each finding's own message. \code{diagnostic_count}, \code{warning_count} and
 \code{error_count} in \code{documents} count the rows returned, so they are smaller
 where a summary row is given; the other columns do not change. The limit of
 100 rows on the Unicode advisories (see "Diagnostic codes") holds with

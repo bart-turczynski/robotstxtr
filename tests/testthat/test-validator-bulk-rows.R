@@ -93,12 +93,59 @@ test_that("ten rows of one code stay, eleven become one", {
   expect_identical(nrow(one), 1L)
   expect_identical(one$line, 1L)
   expect_identical(one$raw_text, "word1")
+  # A second code after the dropped rows: the row names still run from 1.
+  x <- robots_validate_text(paste0(bad_lines(11L), "Sitemap:\n"))
+  expect_gt(nrow(x$diagnostics), 1L)
+  expect_identical(attr(x$diagnostics, "row.names"),
+                   seq_len(nrow(x$diagnostics)))
   expect_identical(one$severity, "error")
   expect_identical(one$message, paste(
     "Found on 11 lines: 1, 2, 3, 4, 5 and 6 more. Use `per_line = TRUE` for",
-    "a row for each line. The message for line 1: Active line is not a",
+    "a row for each finding. The message for line 1: Active line is not a",
     "parseable key-value directive."
   ))
+})
+
+# `sizes[k]` crawlers stacked on group k, each with a later group of its own
+# that repeats another of the group's rules, so each crawler loses another
+# set of the `*` rules and draws a row of its own on the stack's first line.
+stacked_body <- function(sizes) {
+  agent <- paste0("Reader", letters[seq_len(sum(sizes))])
+  stack <- rep(seq_along(sizes), sizes)
+  paste(c(
+    "User-agent: *", paste0("Disallow: /a", seq_along(agent)), "",
+    vapply(seq_along(sizes), function(k) {
+      paste0(paste0("User-agent: ", agent[stack == k], "\n", collapse = ""),
+             "Disallow: /own", k, "\n")
+    }, ""),
+    paste0("User-agent: ", agent, "\nDisallow: /a", seq_along(agent), "\n")
+  ), collapse = "\n")
+}
+
+test_that("a summary of more findings than lines gives both numbers", {
+  code <- "wildcard_disallows_not_inherited"
+  lead <- function(sizes) {
+    body <- stacked_body(sizes)
+    every <- code_rows(robots_validate_text(body, per_line = TRUE), code)
+    expect_identical(nrow(every), as.integer(sum(sizes)))
+    expect_length(unique(every$line), length(sizes))
+    one <- code_rows(robots_validate_text(body), code)
+    expect_identical(nrow(one), 1L)
+    expect_identical(one$line, every$line[[1L]])
+    expect_no_match(one$message, "\\bNA\\b")
+    expect_true(endsWith(one$message, paste0(
+      " Use `per_line = TRUE` for a row for each finding. The message for ",
+      "line ", one$line, ": ", every$message[[1L]]
+    )))
+    sub(" Use `per_line.*", "", one$message)
+  }
+  # Twelve crawlers on one stack, then two on each of six, and five lines.
+  expect_identical(lead(12L), "Found 12 times on 1 line: 15.")
+  expect_identical(lead(rep(2L, 6L)), paste(
+    "Found 12 times on 6 lines: 15, 19, 23, 27, 31 and 1 more."
+  ))
+  expect_identical(lead(c(4L, 2L, 2L, 2L, 2L)),
+                   "Found 12 times on 5 lines: 15, 21, 25, 29 and 33.")
 })
 
 test_that("each shape gives at most two dozen rows at any size", {
@@ -115,7 +162,7 @@ test_that("each shape gives at most two dozen rows at any size", {
     expect_identical(facts(x), facts(every), label = name)
     expect_identical(x$documents$diagnostic_count, nrow(d), label = name)
     # Each summary row counts its lines and names the first five of them.
-    for (i in which(startsWith(d$message, "Found on "))) {
+    for (i in which(startsWith(d$message, "Found "))) {
       at <- every$diagnostics$line[
         paste(every$diagnostics$code, every$diagnostics$severity) ==
           paste(d$code[[i]], d$severity[[i]])
