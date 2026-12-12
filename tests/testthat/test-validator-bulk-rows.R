@@ -154,33 +154,27 @@ test_that("two severities of one code are counted apart", {
   )
 })
 
-test_that("rows about the whole document are never summarized", {
-  # No document gives eleven such rows of one code, so the helper is read
-  # from the package namespace.
-  summarize <- get("summarize_bulk_rows", asNamespace("robotstxtr"))
-  rows <- data.frame(
-    source_id = "supplied", input_id = NA_integer_, line = NA_integer_,
-    severity = "info", code = "rule_check_stopped", directive = NA_character_,
-    raw_text = NA_character_, message = paste("check", 1:11)
+test_that("rows about the whole document stand beside a summary row", {
+  # One group naming 150 crawlers that each have a group of their own is too
+  # much work for the limited checks (?robots_validate_full): each that stops
+  # gives its own row, with no line.
+  k <- seq_len(150L)
+  name <- paste0("bot", letters[(k - 1L) %% 26L + 1L],
+                 strrep("x", (k - 1L) %/% 26L))
+  body <- paste0(
+    bad_lines(12L), paste0("User-agent: ", name, "\n", collapse = ""),
+    paste0("Disallow: /d", k, "$\nDisallow: /e", k, "/\n", collapse = ""),
+    "\n", paste0("User-agent: ", name, "\nDisallow: /z", k, "\n",
+                 collapse = "\n")
   )
-  expect_identical(summarize(rows), rows)
-})
-
-test_that("the summary row stands on the first line, wherever its row is", {
-  summarize <- get("summarize_bulk_rows", asNamespace("robotstxtr"))
-  lines <- c(30L, 2L, 4:13)
-  rows <- data.frame(
-    source_id = "supplied", input_id = NA_integer_, line = lines,
-    severity = "info", code = "a_code", directive = "allow",
-    raw_text = paste("text", lines), message = paste("message", lines)
-  )
-  one <- summarize(rows)
-  expect_identical(one$line, 2L)
-  expect_identical(one$raw_text, "text 2")
-  expect_identical(one$message, paste(
-    "Found on 12 lines: 2, 4, 5, 6, 7 and 7 more. Use `per_line = TRUE` for",
-    "a row for each line. The message for line 2: message 2"
-  ))
+  x <- robots_validate_text(body)
+  every <- robots_validate_text(body, per_line = TRUE)
+  expect_identical(nrow(code_rows(x, "malformed_line")), 1L)
+  stopped <- code_rows(x, "rule_check_stopped")
+  expect_gte(nrow(stopped), 2L)
+  expect_true(all(is.na(stopped$line)))
+  expect_identical(stopped$message,
+                   code_rows(every, "rule_check_stopped")$message)
 })
 
 unicode_body <- function(n, after = character()) {

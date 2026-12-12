@@ -53,7 +53,8 @@
 #'   * `backend_status`: the selected inventory's capability and window row,
 #'     as described by [robots_compare_documents()].
 #'   * `diagnostics`: the [robots_validate_text()] diagnostics, with
-#'     `per_line = TRUE`, which use Google's validation profile, independent of `backend`.
+#'     `per_line = TRUE`, which use Google's validation profile,
+#'     independent of `backend`.
 #'
 #' @examples
 #' text <- paste("User-agent: Googlebot/1.2", "Disallow: /private",

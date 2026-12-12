@@ -65,7 +65,8 @@ operation). Repeated declarations count repeatedly in the denominator.
 \item \code{backend_status}: the selected inventory's capability and window row,
 as described by \code{\link[=robots_compare_documents]{robots_compare_documents()}}.
 \item \code{diagnostics}: the \code{\link[=robots_validate_text]{robots_validate_text()}} diagnostics, with
-\code{per_line = TRUE}, which use Google's validation profile, independent of \code{backend}.
+\code{per_line = TRUE}, which use Google's validation profile,
+independent of \code{backend}.
 }
 }
 \description{
