@@ -1,9 +1,8 @@
 # Google fidelity differential (ROBO-deehqhlc). Dev only: never run by tests.
 #
-# Feeds the synthesized fixtures of
-# tests/testthat/fixtures/google-fidelity-deehqhlc/cases.R to a reference
-# binary built from the pristine upstream google/robotstxt (pinned SHA
-# 22b355ff855419e6a3ff8ff09c0ad7fdb17116f9) and to each robotstxtr Google
+# Feeds the synthesized fixtures of dev/google-fidelity/fixtures/cases.R to a
+# reference binary built from the pristine upstream google/robotstxt (pinned
+# SHA 22b355ff855419e6a3ff8ff09c0ad7fdb17116f9) and to each robotstxtr Google
 # path, then compares the decision and the matched line.
 #
 # Usage:
@@ -26,10 +25,9 @@
 # the bodies, the manifest, the reference output and `differences.tsv`.
 #
 # Exit status 1 when the reference's live answers drift from the answers
-# recorded in cases.R (the pinned tests would then state the wrong
-# reference), or when gf_check_rows() in cases.R reports a row against the
-# live answers: one that differs from the reference where the gf_expected
-# table lists nothing (a difference outside the classes of
+# recorded in cases.R, or when gf_check_rows() in cases.R reports a row
+# against the live answers: one that differs from the reference where the
+# gf_expected table lists nothing (a difference outside the classes of
 # design/engine-profiles.md §5b), one that differs but not with the allowed,
 # line and reason the table lists, or one the table lists that agrees with
 # the reference (a stale entry); 0 otherwise.
@@ -52,10 +50,7 @@ sys.source(
   file.path(root, "tests", "testthat", "helper-fake-ssrfr.R"), envir = env
 )
 sys.source(
-  file.path(
-    root, "tests", "testthat", "fixtures", "google-fidelity-deehqhlc",
-    "cases.R"
-  ),
+  file.path(root, "dev", "google-fidelity", "fixtures", "cases.R"),
   envir = env
 )
 cases <- env$gf_cases()
@@ -107,9 +102,9 @@ rows <- lapply(seq_along(cases), function(k) {
   ours$ref_line <- ref$line[[k]]
   ours
 })
-# The same checks the pinned test runs on the recorded answers, here on the
-# live ones: a difference the table does not list, a listed row whose
-# allowed, line or reason is not the listed one, a listed row that agrees.
+# The checks of gf_check_rows(), on the live answers: a difference the table
+# does not list, a listed row whose allowed, line or reason is not the listed
+# one, a listed row that agrees.
 # The differing rows, their counts and their classes all come from it.
 all <- do.call(rbind, rows)
 check <- env$gf_check_rows(all, all$ref_allowed, all$ref_line)
