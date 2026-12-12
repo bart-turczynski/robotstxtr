@@ -210,8 +210,9 @@ validation_unsupported <- c(
 #'     Such a key whose rule only an identical Allow cancels: without that
 #'     Allow, the line would block. \cr
 #'   \code{accepted_directive_prefix_redundant} \tab info \tab
-#'     Such a key whose rule a \code{Disallow} line, before or after it, or
-#'     an earlier such key already gives the same crawlers. \cr
+#'     Such a key whose rule a \code{Disallow} line (or a typo of one),
+#'     before or after it, or an earlier such key already gives the same
+#'     crawlers. \cr
 #'   \code{unsupported_directive} \tab warning \tab
 #'     A known directive this profile ignores, such as \code{crawl-delay}. \cr
 #'   \code{content_signal_directive} \tab warning \tab
@@ -535,7 +536,8 @@ validation_unsupported <- c(
 #'     pattern as written but upper-cases the URL's escapes, so there the line
 #'     matches no URL. The message names the twin's line, and the line
 #'     gets no \code{duplicate_rule} row. Not reported for a line holding a
-#'     NUL byte. \cr
+#'     NUL byte, nor for or against a key such as \code{DisallowAITraining},
+#'     whose own row says what it repeats. \cr
 #'   \code{rule_replacement_character} \tab info \tab
 #'     A pattern holds U+FFFD, the
 #'     replacement character a decoder writes for bytes it could not read.
@@ -755,9 +757,8 @@ validation_unsupported <- c(
 #'     the crawler only because Google's matcher cuts two written User-agent
 #'     values to one token, the message says the repeat is Google's only and
 #'     names the values, and that a matcher comparing the whole value keeps
-#'     those groups apart. A \code{Disallow} line is not compared with a key
-#'     such as \code{DisallowAITraining}, whose own row says what it
-#'     repeats. \cr
+#'     those groups apart. No other line is said to repeat a key such as
+#'     \code{DisallowAITraining}, whose own row says what it repeats. \cr
 #'   \code{rule_query_parameter_position} \tab info \tab
 #'     An Allow or Disallow pattern names a query parameter right after its
 #'     first \code{?} (\code{/items/*?sort=}), so it may miss URLs where that
@@ -1086,22 +1087,24 @@ validation_unsupported <- c(
 #' line blocks and what it blocks. `accepted_directive_prefix_canceled` names
 #' the identical Allow without which the line would block.
 #' `accepted_directive_prefix_redundant` names the line that already gives the
-#' same crawlers the same rule: one written `Disallow`, before or after it,
-#' or, where there is none, an earlier key of this kind. Groups that name the
+#' same crawlers the same rule: one written `Disallow` or an accepted typo of
+#' it, before or after it, or, where there is none, an earlier key of this
+#' kind. Groups that name the
 #' same crawler are combined, and values are compared as for
 #' `disallow_tied_by_allow`. Where the crawlers of one group differ, the line
 #' is live when it blocks any of them, and the message names those. The
-#' message says what to write instead: an empty `Disallow:` in place of the
-#' line, since deleting a group's only rule joins it to the next group, or,
-#' for a live line meant to block, a plain `Disallow`. A line with one of
-#' these three codes gets no `disallow_tied_by_allow` or `duplicate_rule` row.
+#' message advises deleting the line or, if it is its group's only rule,
+#' writing an empty `Disallow:` in its place, since without it the group joins
+#' the next one, and, for a live line meant to block, writing a plain
+#' `Disallow`. A line with one of these three codes gets no
+#' `disallow_tied_by_allow`, `duplicate_rule` or `rule_lowercase_escape_twin`
+#' row, and no other line is said to repeat it.
 #'
 #' `accepted_directive_prefix` stays for the other Disallow keys: an empty
 #' value, or one not led by `/` or `*`, which blocks nothing; a line before
-#' any User-agent line or in a group naming no crawler; a rule that an
-#' accepted typo such as `Disalow` also gives; a file over 512,000 bytes; and
-#' a body cut at `max_bytes`, where a later line could change the state,
-#' unless the line is redundant already.
+#' any User-agent line or in a group naming no crawler; a file over 512,000
+#' bytes; and a body cut at `max_bytes`, where a later line could change the
+#' state, unless the line is redundant already.
 #'
 #' An accepted typo such as `Dissallow` or `Useragents` is reported as
 #' `accepted_directive_typo` only. A prefix-key line can draw a
@@ -2771,24 +2774,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       raw_lines[[line]], line == 1L, parsed$missing_colon[[i]]
     ))
   }
-  escape_twin <- rule_lowercase_escape_twins(groups$rules, rule_escapes,
-                                              raw_lines, nul_counts)
-  # The Disallows an identical Allow ties (ROBO-fdhmlvwm) and the rules an
-  # earlier identical rule repeats (ROBO-xexjgecr), found once here: the
-  # loop below reads them for a prefix-key Disallow's state (ROBO-xekipkgh),
-  # and their own rows are added after it.
-  # The prefix-key state is Google's reading and the query-slash check
-  # Claude-User's, so both read the ties and repeats by canonical value
-  # alone; the rows also leave out an earlier rule Yandex's backend ignores.
-  tied_canonical <- tied_disallow_diagnostics(groups)
-  duplicates <- duplicate_rule_diagnostics(
-    groups, skip = which(!is.na(escape_twin))
-  )
-  prefix_states <- prefix_rule_states(groups, tied_canonical, duplicates,
-                                      max(c(0L, parsed$line)))
-  # The keys Google reads by prefix, by row of `parsed`, and how each
-  # Disallow line's key is written, by line: read by prefix, an accepted typo
-  # or `Disallow` itself (ROBO-xdzgtkmm).
+  # The keys Google reads by prefix, by row of `parsed`, and the Disallow
+  # lines written with one, by line (ROBO-xdzgtkmm).
   prefix_keys <- vector("list", nrow(parsed))
   for (i in which(parsed$has_directive & !parsed$is_typo &
                     parsed$type %in% c("allow", "disallow", "user-agent"))) {
@@ -2797,33 +2784,43 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       raw_lines[[line]], line, parsed$type[[i]], parsed$missing_colon[[i]]
     ))
   }
-  disallow_key <- character(max(c(0L, parsed$line)))
-  is_disallow <- parsed$has_directive & parsed$type == "disallow"
-  disallow_key[parsed$line[is_disallow]] <- "real"
-  disallow_key[parsed$line[is_disallow & parsed$is_typo]] <- "typo"
-  disallow_key[parsed$line[is_disallow & lengths(prefix_keys) > 0L]] <- "prefix"
-  prefix_effects <- prefix_rule_effects(groups, disallow_key, body_truncated,
+  is_prefix <- logical(max(c(0L, parsed$line)))
+  is_prefix[parsed$line[parsed$type == "disallow" &
+                          lengths(prefix_keys) > 0L]] <- TRUE
+  # Such a line's own row names the line it repeats, so it is no twin.
+  escape_twin <- rule_lowercase_escape_twins(
+    groups$rules[!is_prefix[groups$rules$line], ], rule_escapes, raw_lines,
+    nul_counts
+  )
+  # The Disallows an identical Allow ties (ROBO-fdhmlvwm) and the rules an
+  # earlier identical rule repeats (ROBO-xexjgecr); their rows are added
+  # after the loop below, which reads the ties for a prefix-key Disallow's
+  # state (ROBO-xekipkgh).
+  # The prefix-key state is Google's reading and the query-slash check
+  # Claude-User's, so both read the ties by canonical value alone; the rows
+  # also leave out an earlier rule Yandex's backend ignores.
+  tied_canonical <- tied_disallow_diagnostics(groups)
+  prefix_states <- prefix_rule_states(groups, tied_canonical,
+                                      max(c(0L, parsed$line)))
+  prefix_effects <- prefix_rule_effects(groups, is_prefix, body_truncated,
                                         stored_size > 512000L)
+  prefix_stated <- lengths(prefix_effects) > 0L
   tied <- tied_canonical
   if (any(yandex_inert)) {
     tied <- tied_disallow_diagnostics(groups, inert = which(yandex_inert))
-    duplicates <- duplicate_rule_diagnostics(
+  }
+  # No other rule is said to repeat a prefix-key line. Such a line has a
+  # repeat row itself only in a file past Google's window, where its own
+  # row does not say it.
+  duplicates <- duplicate_rule_diagnostics(
+    groups, skip = which(!is.na(escape_twin) | is_prefix),
+    inert = which(yandex_inert)
+  )
+  if (stored_size > 512000L && any(is_prefix)) {
+    own <- duplicate_rule_diagnostics(
       groups, skip = which(!is.na(escape_twin)), inert = which(yandex_inert)
     )
-  }
-  # A line whose prefix-key row says what it does has no tie or repeat row,
-  # and a line written `Disallow` never repeats a prefix key above it.
-  prefix_stated <- lengths(prefix_effects) > 0L
-  if (any(disallow_key == "prefix")) {
-    real <- which(disallow_key == "real")
-    apart <- duplicate_rule_diagnostics(
-      groups, skip = which(!is.na(escape_twin) | disallow_key == "prefix"),
-      inert = which(yandex_inert)
-    )
-    duplicates <- rbind(
-      duplicates[!duplicates$line %in% c(real, which(prefix_stated)), ],
-      apart[apart$line %in% real, ]
-    )
+    duplicates <- rbind(duplicates, own[is_prefix[own$line], ])
     duplicates <- duplicates[order(duplicates$line), ]
   }
   # RSL License lines (ROBO-ahqpndzq): their scope needs every License line
@@ -8410,9 +8407,8 @@ validation_token_expander <- function(groups, key = groups$agents$key) {
 # in `skip` (lower-case-escape twins, ROBO-nvzzjubl), which neither get a row
 # nor count as the earlier rule. A line in `inert` counts as the earlier rule
 # of another such line only (earlier_rule_match()).
-# Returns a data frame of `line`, `type`,
-# `message`, `first` (the smallest line among each token's first identical
-# rule, which the message names) and `cut_only` (below), in line order.
+# Returns a data frame of `line`, `type` and `message`, which names the
+# smallest line among each token's first identical rule, in line order.
 # A row is a repeat only through a cut when no earlier line holding the rule
 # sits in a group sharing a whole value with the repeat's group
 # (duplicate_rule_cut_only()): Google's matcher merged the groups of values
@@ -8446,10 +8442,8 @@ duplicate_rule_diagnostics <- function(groups, skip = integer(),
       groups$agents, rules, owner[cut_only], first[cut_only]
     )
   }
-  data.frame(
-    line = rules$line[owner], type = type, message = message,
-    first = first, cut_only = cut_only, stringsAsFactors = FALSE
-  )
+  data.frame(line = rules$line[owner], type = type, message = message,
+             stringsAsFactors = FALSE)
 }
 
 # The repeats among `rules` for the token classes `expand` gives, as
@@ -14896,9 +14890,9 @@ prefix_key_training_note <- function(key) {
 
 # By line, what a Disallow Google reads by prefix does there now
 # (ROBO-xdzgtkmm), or NULL where accepted_directive_prefix still reports it.
-# `keys` is how each Disallow line's key is written: "prefix", "typo" or
-# "real" (`Disallow` itself). The rules of the crawlers the line's group names
-# are merged and compared by canonical value, as in
+# `is_prefix` marks those lines; any other Disallow, an accepted typo such as
+# `Disalow` included, is a real one. The rules of the crawlers the line's
+# group names are merged and compared by canonical value, as in
 # tied_disallow_diagnostics(), and each crawler is read on its own:
 # - covered: a real Disallow anywhere, or else an earlier prefix key, gives
 #   it the same rule. The line is redundant when every crawler is, and `by`
@@ -14906,41 +14900,45 @@ prefix_key_training_note <- function(key) {
 # - otherwise the line is live when some crawler not covered has no
 #   identical Allow, and `accepted_directive_prefix_canceled` when each has
 #   one: `allow` is the first, `more` whether there are others. `names` are
-#   the crawlers meant, `others` whether the file holds an Allow with another
-#   pattern.
+#   the crawlers meant.
 # NULL: a value that is empty or matches nothing, a group naming no crawler,
-# a rule only an accepted typo (`Disalow`) also gives, a file over 512,000
-# bytes (`big`), and, on a cut body (`truncated`), any state but redundant,
-# the one that lines past the cut cannot change.
-prefix_rule_effects <- function(groups, keys, truncated, big) {
-  out <- vector("list", length(keys))
+# a file over 512,000 bytes (`big`), and, on a cut body (`truncated`), any
+# state but redundant, the one that lines past the cut cannot change.
+prefix_rule_effects <- function(groups, is_prefix, truncated, big) {
+  out <- vector("list", length(is_prefix))
   rules <- groups$rules
   rules <- rules[substr(rules$value, 1L, 1L) %in% c("/", "*"), , drop = FALSE]
-  rules$kind <- ifelse(rules$type == "allow", "allow", keys[rules$line])
-  if (big || !any(rules$kind == "prefix")) {
+  rules$type[is_prefix[rules$line]] <- "prefix"
+  if (big || !any(rules$type == "prefix")) {
     return(out)
   }
-  allow_values <- unique(rules$value[rules$kind == "allow"])
-  rules <- rules[rules$value %in% rules$value[rules$kind == "prefix"], ,
+  rules <- rules[rules$value %in% rules$value[rules$type == "prefix"], ,
                  drop = FALSE]
   expand <- validation_token_expander(groups)
-  names_of <- prefix_rule_names(groups$agents, attr(expand, "class_of"))
   by_rule <- expand(rules$group)
   owner <- by_rule$owner
   line <- rules$line[owner]
-  kind <- rules$kind[owner]
+  type <- rules$type[owner]
   same <- paste(by_rule$class, rules$value[owner], sep = "\n")
   same <- match(same, unique(same))
-  # Rows are in file order, so the first of a kind has its smallest line.
-  first <- function(k) line[kind == k][match(same, same[kind == k])]
+  # Rows are in file order, so the first of a type has its smallest line.
+  first <- function(k) line[type == k][match(same, same[type == k])]
   allow <- first("allow")
-  allows <- tabulate(same[kind == "allow"], max(same, 0L))[same]
-  typo <- first("typo")
-  real <- first("real")
+  allows <- tabulate(same[type == "allow"], max(same, 0L))[same]
   earlier <- first("prefix")
   earlier[which(earlier >= line)] <- NA_integer_
+  real <- first("disallow")
   cover <- ifelse(is.na(real), earlier, real)
-  own <- which(kind == "prefix")
+
+  agents <- groups$agents
+  label <- ifelse(agents$global, "*", agents$crawler)
+  class <- attr(expand, "class_of")[ifelse(agents$global, "*", agents$key)]
+  class[agents$misnamed] <- NA_integer_
+  # Group ids count up from 1, so a group is found by position.
+  in_group <- split(seq_len(nrow(agents)), agents$group)
+  # One group's rules follow each other, so the last names often serve again.
+  named <- NULL
+  own <- which(type == "prefix")
   for (rows in split(own, owner[own])) {
     at <- line[[rows[[1L]]]]
     left <- rows[is.na(cover[rows])]
@@ -14949,13 +14947,17 @@ prefix_rule_effects <- function(groups, keys, truncated, big) {
                         severity = "info", by = sort(unique(cover[rows])))
       next
     }
-    if (truncated || !all(is.na(typo[left]))) {
+    if (truncated) {
       next
     }
     free <- left[is.na(allow[left])]
     meant <- if (length(free) > 0L) free else left
-    rule <- owner[[rows[[1L]]]]
-    crawlers <- names_of(rules$group[[rule]], by_rule$class[meant])
+    wanted <- c(rules$group[[owner[[rows[[1L]]]]]], by_rule$class[meant])
+    if (!identical(wanted, named)) {
+      named <- wanted
+      k <- in_group[[wanted[[1L]]]]
+      crawlers <- prefix_rule_names(label[k[class[k] %in% wanted[-1L]]])
+    }
     if (is.null(crawlers)) {
       next
     }
@@ -14967,7 +14969,6 @@ prefix_rule_effects <- function(groups, keys, truncated, big) {
       },
       severity = "warning",
       names = crawlers,
-      others = any(allow_values != rules$value[[rule]]),
       allow = min(allow[meant]),
       more = any(allows[meant] > 1L) || length(unique(allow[meant])) > 1L
     )
@@ -14975,43 +14976,23 @@ prefix_rule_effects <- function(groups, keys, truncated, big) {
   out
 }
 
-# Returns a function that names, for a message, the crawlers of a group whose
-# tokens are in `classes` (validation_token_expander()): each once in any
-# case, five, then a count, as near_miss_neighbors() labels them; NULL for
-# none. Each answer is kept, so many rules of one group cost one lookup.
-prefix_rule_names <- function(agents, class_of, cap = 5L) {
-  label <- ifelse(agents$global, "*", agents$crawler)
-  class <- unname(class_of[ifelse(agents$global, "*", agents$key)])
-  class[!nzchar(agents$name) | agents$misnamed] <- NA_integer_
-  in_group <- split(seq_len(nrow(agents)), agents$group)
-  # Matched, not bound as a name: an id can pass R's limit on a name's length.
-  kept <- new.env(parent = emptyenv())
-  kept$ids <- character()
-  kept$names <- list()
-  function(group, classes) {
-    id <- paste(c(group, classes), collapse = " ")
-    k <- match(id, kept$ids)
-    if (is.na(k)) {
-      at <- in_group[[as.character(group)]]
-      found <- label[at[class[at] %in% classes]]
-      found <- found[!duplicated(ascii_lower(found))]
-      shown <- ai_training_name(gsub("`", "\\x60", utils::head(found, cap),
-                                     fixed = TRUE))
-      k <- length(kept$ids) + 1L
-      kept$ids[[k]] <- id
-      kept$names[k] <- list(if (length(found) > 0L) {
-        joined_and(sprintf("`%s`", shown), max(0L, length(found) - cap))
-      })
-    }
-    kept$names[[k]]
+# The crawlers `found` for a message: each once in any case, five, then a
+# count, as near_miss_neighbors() labels them; NULL for none.
+prefix_rule_names <- function(found, cap = 5L) {
+  found <- found[!duplicated(ascii_lower(found))]
+  if (length(found) == 0L) {
+    return(NULL)
   }
+  shown <- ai_training_name(gsub("`", "\\x60", utils::head(found, cap),
+                                 fixed = TRUE))
+  joined_and(sprintf("`%s`", shown), max(0L, length(found) - cap))
 }
 
 # The message of a line prefix_rule_effects() states: what the key is, what
-# the line does on Google now and what to write instead, in four sentences at
-# most, then the look-alike note and the AI-training pointer. The advice is
-# always to replace the line with an empty `Disallow:`, never to delete it:
-# a group's only rule line keeps the next User-agent line from joining it.
+# the line does on Google now and what to do, then the look-alike note and
+# the AI-training pointer. The line can go in every state, but a group's only
+# rule line keeps the next User-agent line from joining it, so there an empty
+# `Disallow:` takes its place; elsewhere one could change what Yandex reads.
 # A value shortened or escaped for the message is not offered as text to
 # write.
 prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
@@ -15019,49 +15000,43 @@ prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
   what <- paste0("`", key, "` is not a standard directive: Google reads the ",
                  "line as `Disallow: ", shown, "`, other parsers may ignore ",
                  "it, and Bing and Yandex may read this line differently.")
-  if (effect$code == "accepted_directive_prefix_redundant") {
-    now <- paste0(
+  blocks <- paste0(
+    if (value %in% c("/", "/*")) {
+      "the whole site"
+    } else {
+      paste0("paths matching `", shown, "`")
+    },
+    " for User-agent ", effect$names, ", except where an Allow rule wins."
+  )
+  now <- switch(
+    sub("accepted_directive_prefix_", "", effect$code, fixed = TRUE),
+    redundant = paste0(
       "It changes nothing on Google: ", joined_rule_lines(effect$by),
       " already ", if (length(effect$by) == 1L) "gives" else "give",
       " these crawlers the same rule."
-    )
-    advice <- "Replace the line with an empty `Disallow:`."
-  } else {
-    blocks <- paste0(
-      if (value %in% c("/", "/*")) {
-        "the whole site"
-      } else {
-        paste0("paths matching `", shown, "`")
-      },
-      " for User-agent ", effect$names,
-      if (effect$others) ", except what another Allow opens", "."
-    )
-    now <- if (effect$code == "accepted_directive_prefix_live") {
-      paste("Google now blocks", blocks)
-    } else {
-      paste0(
-        "It blocks nothing on Google today only because of the Allow on line ",
-        effect$allow,
-        if (effect$more) " and any other identical one for these crawlers",
-        "; deleting ", if (effect$more) "them all" else "that Allow",
-        " makes Google block ", blocks
-      )
+    ),
+    canceled = paste0(
+      "It blocks nothing on Google today only because of the Allow on line ",
+      effect$allow,
+      if (effect$more) " and any other identical one for these crawlers",
+      "; without ", if (effect$more) "them" else "it",
+      ", Google would block ", blocks
+    ),
+    live = paste("Google now blocks", blocks)
+  )
+  live <- effect$code == "accepted_directive_prefix_live"
+  advice <- paste0(
+    if (live) "If you did not mean to block this, delete" else "Delete",
+    " the line or, if it is its group's only rule, write an empty ",
+    "`Disallow:` in its place, which keeps the next User-agent line out of ",
+    "the group.",
+    if (live) " If you did, write ",
+    if (live && identical(shown, value)) {
+      paste0("`Disallow: ", value, "`.")
+    } else if (live) {
+      "the same value after `Disallow:`."
     }
-    # A plain Disallow would lose to the Allow as this line does.
-    advice <- if (effect$code == "accepted_directive_prefix_canceled") {
-      "Replace the line with an empty `Disallow:`."
-    } else {
-      paste0(
-        "If you did not mean to block this, replace the line with an empty ",
-        "`Disallow:`. If you did, write ",
-        if (identical(shown, value)) {
-          paste0("`Disallow: ", value, "`.")
-        } else {
-          "the same value after `Disallow:`."
-        }
-      )
-    }
-  }
+  )
   paste(c(what, now, advice,
           if (!is.null(note)) {
             paste0(validation_prefix_key_sentence(note), ".")
@@ -15070,16 +15045,12 @@ prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
 }
 
 # By line, what prefix_rule_state_sentence() reads (ROBO-xekipkgh), built
-# once per document from the rows tied_disallow_diagnostics() and
-# duplicate_rule_diagnostics() already found, so each sentence is a lookup
-# (ROBO-dbvmxcfw). `rule_at` indexes `groups$rules` (0 for a line holding no
-# rule of a group); `tied_allow` is the Allow line a tie names (NA for
-# none) and `tied_more` whether the file holds another Allow of the same
-# value; `dup_first` is the line a duplicate names (NA for none),
-# `dup_more` whether more than one earlier Disallow in the file has the same
-# value, and `dup_cut` whether it is a repeat only through Google's cut
-# (ROBO-qwfoyouo).
-prefix_rule_states <- function(groups, tied, duplicates, n_lines) {
+# once per document from the rows tied_disallow_diagnostics() already found,
+# so each sentence is a lookup (ROBO-dbvmxcfw). `rule_at` indexes
+# `groups$rules` (0 for a line holding no rule of a group); `tied_allow` is
+# the Allow line a tie names (NA for none) and `tied_more` whether the file
+# holds another Allow of the same value.
+prefix_rule_states <- function(groups, tied, n_lines) {
   rules <- groups$rules
   rule_at <- integer(n_lines)
   rule_at[rules$line] <- seq_len(nrow(rules))
@@ -15094,35 +15065,17 @@ prefix_rule_states <- function(groups, tied, duplicates, n_lines) {
   tied_more[tied_line] <- allow_count[
     match(rules$value[rule_at[tied_line]], distinct)
   ] > 1L
-  dup_first <- rep(NA_integer_, n_lines)
-  dup_first[duplicates$line] <- duplicates$first
-  # Each Disallow's place among the file's Disallows of its value, in one
-  # pass: the rules are in line order.
-  disallow <- which(rules$type == "disallow")
-  place <- integer(nrow(rules))
-  if (length(disallow) > 0L) {
-    by_value <- split(disallow, match(rules$value[disallow],
-                                      unique(rules$value[disallow])))
-    place[unlist(by_value)] <- unlist(lapply(by_value, seq_along))
-  }
-  dup_more <- logical(n_lines)
-  dup_more[duplicates$line] <- place[rule_at[duplicates$line]] > 2L
-  dup_cut <- logical(n_lines)
-  dup_cut[duplicates$line] <- duplicates$cut_only
   list(rules = rules, rule_at = rule_at, tied_allow = tied_allow,
-       tied_more = tied_more, dup_first = dup_first, dup_more = dup_more,
-       dup_cut = dup_cut)
+       tied_more = tied_more)
 }
 
 # The sentence a Disallow-type prefix key's accepted_directive_prefix row
 # adds (ROBO-xekipkgh), for the lines prefix_rule_effects() gives no state
-# (ROBO-xdzgtkmm), so a tie is read here on a cut body or beside an accepted
-# typo of the rule, and a repeat only where that typo gives it: what
-# the line `line` (row `i` of the parse) does on Google now, from the
-# structural checks only, never a probe. NULL when no proof applies (a line
-# before any User-agent, which rule_without_user_agent reports; a repeat
-# only through Google's cut; a group naming no crawler): the message's
-# first sentence already says Google reads it as a Disallow rule.
+# (ROBO-xdzgtkmm): what the line `line` (row `i` of the parse) does on Google
+# now, from the structural checks only, never a probe. NULL when no proof
+# applies (a line before any User-agent, which rule_without_user_agent
+# reports; a group naming no crawler): the message's first sentence already
+# says Google reads it as a Disallow rule.
 # - An empty value blocks nothing; a value not led by `/` or `*` never
 #   matches.
 # - In a body over 512,000 bytes (`big`), past what Google reads, the line
@@ -15130,21 +15083,16 @@ prefix_rule_states <- function(groups, tied, duplicates, n_lines) {
 #   Google is not stated, as near_miss_sentence() leaves it out.
 # - Tied by an identical Allow (disallow_tied_by_allow): dormant until that
 #   Allow goes. tied_disallow_diagnostics() names the smallest Allow line,
-#   so another identical Allow is named in general terms. A line an earlier
-#   identical Disallow also repeats stays dormant without the Allow, so
-#   then no removal is named.
-# - Repeated by an earlier identical Disallow (duplicate_rule): dormant
-#   until that line goes, and any other earlier identical one (`dup_more`).
-# - Otherwise Google applies it to the crawlers its group names, as
-#   near_miss_sentence() names them (each once in any case, five, then a
-#   count, backticks escaped, long names cut). On a body cut at max_bytes
-#   (`truncated`) a line past the cut may tie it, so the sentence says the
-#   rest was not read. Only Google's reading is stated: no AI reader is
-#   named.
+#   so another identical Allow is named in general terms.
+# - Otherwise, on a body cut at max_bytes (`truncated`), Google applies it to
+#   the crawlers its group names, as near_miss_sentence() names them (each
+#   once in any case, five, then a count, backticks escaped, long names cut).
+#   A line past the cut may tie it, so the sentence says the rest was not
+#   read. Only Google's reading is stated: no AI reader is named.
 prefix_rule_state_sentence <- function(line, i, states, neighbors,
                                        truncated = FALSE, big = FALSE,
                                        cap = 5L) {
-  k <- if (line <= length(states$rule_at)) states$rule_at[[line]] else 0L
+  k <- states$rule_at[[line]]
   if (k == 0L) {
     return(NULL)
   }
@@ -15161,50 +15109,31 @@ prefix_rule_state_sentence <- function(line, i, states, neighbors,
                   "so what the line does on Google is not stated."))
   }
   allow <- states$tied_allow[[line]]
-  first <- states$dup_first[[line]]
   if (!is.na(allow)) {
-    tie <- sprintf(paste0("It has no effect now: the Allow on line %d has ",
-                          "the identical pattern and Allow wins ties"),
-                   allow)
-    if (!is.na(first)) {
-      return(paste0(tie, "."))
-    }
-    return(paste0(tie, sprintf("; removing %s would make it block.",
-                               if (states$tied_more[[line]]) {
-                                 "that Allow and any other identical one"
-                               } else {
-                                 "that Allow"
-                               })))
-  }
-  if (!is.na(first)) {
-    if (states$dup_cut[[line]]) {
-      return(NULL)
-    }
-    return(sprintf(paste0(
-      "It has no effect now: line %d already has the same Disallow for ",
-      "these crawlers; without line %d%s it would block."
-    ), first, first, if (states$dup_more[[line]]) {
-      " and any other identical one"
-    } else {
-      ""
-    }))
+    return(sprintf(
+      paste0("It has no effect now: the Allow on line %d has the identical ",
+             "pattern and Allow wins ties; removing %s would make it block."),
+      allow, if (states$tied_more[[line]]) {
+        "that Allow and any other identical one"
+      } else {
+        "that Allow"
+      }
+    ))
   }
   group <- neighbors$group_of[[i]]
   first_row <- neighbors$first_row[[group]]
   base <- if (first_row > 1L) neighbors$first_count[[first_row - 1L]] else 0L
   distinct <- neighbors$first_count[[i]] - base
-  if (distinct == 0L) {
+  if (!truncated || distinct == 0L) {
     return(NULL)
   }
   named <- joined_and(sprintf("`%s`", neighbors$first_label[
     base + seq_len(min(distinct, cap))
   ]), max(0L, distinct - cap))
-  paste0(sprintf(paste0("Google applies it as `Disallow: %s` to the ",
-                        "crawlers of its group: %s."),
-                 validation_prefix_key_shown(charToRaw(value)), named),
-         if (truncated) {
-           " The body was cut, and lines past the cut were not read."
-         })
+  sprintf(paste0("Google applies it as `Disallow: %s` to the crawlers of its ",
+                 "group: %s. The body was cut, and lines past the cut were ",
+                 "not read."),
+          validation_prefix_key_shown(charToRaw(value)), named)
 }
 
 # The directive an unknown key is a near miss of (ROBO-klmjfsvd): "user-agent",

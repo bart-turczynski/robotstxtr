@@ -228,8 +228,9 @@ A key read as \code{Disallow} by prefix, such as
 Such a key whose rule only an identical Allow cancels: without that
 Allow, the line would block. \cr
 \code{accepted_directive_prefix_redundant} \tab info \tab
-Such a key whose rule a \code{Disallow} line, before or after it, or
-an earlier such key already gives the same crawlers. \cr
+Such a key whose rule a \code{Disallow} line (or a typo of one),
+before or after it, or an earlier such key already gives the same
+crawlers. \cr
 \code{unsupported_directive} \tab warning \tab
 A known directive this profile ignores, such as \code{crawl-delay}. \cr
 \code{content_signal_directive} \tab warning \tab
@@ -553,7 +554,8 @@ escape matches neither; the package's Yandex matcher compares the
 pattern as written but upper-cases the URL's escapes, so there the line
 matches no URL. The message names the twin's line, and the line
 gets no \code{duplicate_rule} row. Not reported for a line holding a
-NUL byte. \cr
+NUL byte, nor for or against a key such as \code{DisallowAITraining},
+whose own row says what it repeats. \cr
 \code{rule_replacement_character} \tab info \tab
 A pattern holds U+FFFD, the
 replacement character a decoder writes for bytes it could not read.
@@ -773,9 +775,8 @@ repeat; the message names the earlier line. When the groups share
 the crawler only because Google's matcher cuts two written User-agent
 values to one token, the message says the repeat is Google's only and
 names the values, and that a matcher comparing the whole value keeps
-those groups apart. A \code{Disallow} line is not compared with a key
-such as \code{DisallowAITraining}, whose own row says what it
-repeats. \cr
+those groups apart. No other line is said to repeat a key such as
+\code{DisallowAITraining}, whose own row says what it repeats. \cr
 \code{rule_query_parameter_position} \tab info \tab
 An Allow or Disallow pattern names a query parameter right after its
 first \code{?} (\code{/items/*?sort=}), so it may miss URLs where that
@@ -1104,22 +1105,24 @@ says what the line does on Google now, read from the rules alone
 line blocks and what it blocks. \code{accepted_directive_prefix_canceled} names
 the identical Allow without which the line would block.
 \code{accepted_directive_prefix_redundant} names the line that already gives the
-same crawlers the same rule: one written \code{Disallow}, before or after it,
-or, where there is none, an earlier key of this kind. Groups that name the
+same crawlers the same rule: one written \code{Disallow} or an accepted typo of
+it, before or after it, or, where there is none, an earlier key of this
+kind. Groups that name the
 same crawler are combined, and values are compared as for
 \code{disallow_tied_by_allow}. Where the crawlers of one group differ, the line
 is live when it blocks any of them, and the message names those. The
-message says what to write instead: an empty \verb{Disallow:} in place of the
-line, since deleting a group's only rule joins it to the next group, or,
-for a live line meant to block, a plain \code{Disallow}. A line with one of
-these three codes gets no \code{disallow_tied_by_allow} or \code{duplicate_rule} row.
+message advises deleting the line or, if it is its group's only rule,
+writing an empty \verb{Disallow:} in its place, since without it the group joins
+the next one, and, for a live line meant to block, writing a plain
+\code{Disallow}. A line with one of these three codes gets no
+\code{disallow_tied_by_allow}, \code{duplicate_rule} or \code{rule_lowercase_escape_twin}
+row, and no other line is said to repeat it.
 
 \code{accepted_directive_prefix} stays for the other Disallow keys: an empty
 value, or one not led by \code{/} or \code{*}, which blocks nothing; a line before
-any User-agent line or in a group naming no crawler; a rule that an
-accepted typo such as \code{Disalow} also gives; a file over 512,000 bytes; and
-a body cut at \code{max_bytes}, where a later line could change the state,
-unless the line is redundant already.
+any User-agent line or in a group naming no crawler; a file over 512,000
+bytes; and a body cut at \code{max_bytes}, where a later line could change the
+state, unless the line is redundant already.
 
 An accepted typo such as \code{Dissallow} or \code{Useragents} is reported as
 \code{accepted_directive_typo} only. A prefix-key line can draw a

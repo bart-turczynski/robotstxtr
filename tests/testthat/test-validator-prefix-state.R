@@ -8,7 +8,7 @@ ps_codes <- c(
   "accepted_directive_prefix", "accepted_directive_prefix_live",
   "accepted_directive_prefix_canceled",
   "accepted_directive_prefix_redundant", "disallow_tied_by_allow",
-  "duplicate_rule"
+  "duplicate_rule", "rule_lowercase_escape_twin"
 )
 
 ps_body <- function(...) paste0(c(...), "\n", collapse = "")
@@ -104,14 +104,35 @@ ps_cases <- list(
     rows = c("2 prefix_redundant info", "4 duplicate_rule info")
   ),
   # `Disalow` is a typo Google's parser accepts (robots.cc, KeyIsDisallow),
-  # neither a key read by prefix nor a line written `Disallow`.
+  # so it is as real a Disallow as one spelled right.
   typo_before = list(
     body = ps_body(ps_head, "Disalow: /x", "DisallowFoo: /x"),
-    rows = c("3 duplicate_rule info", "3 prefix warning")
+    rows = "3 prefix_redundant info"
   ),
   typo_after = list(
     body = ps_body(ps_head, "DisallowFoo: /x", "Disalow: /x"),
-    rows = c("2 prefix warning", "3 duplicate_rule info")
+    rows = "2 prefix_redundant info"
+  ),
+  typo_and_real = list(
+    body = ps_body(ps_head, "DisallowFoo: /x", "Disalow: /x",
+                   "Disallow: /x"),
+    rows = c("2 prefix_redundant info", "4 duplicate_rule info")
+  ),
+  # Google upper-cases a pattern's escapes (robots.cc, MaybeEscapePattern).
+  # The key is no twin of the line it repeats, on either side.
+  escape_after = list(
+    body = ps_body(ps_head, "DisallowFoo: /%C3%A9", "Disallow: /%c3%a9"),
+    rows = "2 prefix_redundant info"
+  ),
+  escape_before = list(
+    body = ps_body(ps_head, "Disallow: /%C3%A9", "DisallowFoo: /%c3%a9"),
+    rows = "3 prefix_redundant info"
+  ),
+  # A twin's own row says it repeats line 3, so it has no duplicate row.
+  escape_twin = list(
+    body = ps_body(ps_head, "DisallowFoo: /%C3%A9", "Disallow: /%C3%A9",
+                   "Disallow: /%c3%a9"),
+    rows = c("2 prefix_redundant info", "4 rule_lowercase_escape_twin info")
   ),
   # 512,000 bytes is what Google reads of a robots.txt.
   oversized = list(
@@ -144,44 +165,84 @@ test_that("a cut body gives its prefix-key rows", {
   expect_identical(ps_rows(x$diagnostics), "3 prefix_redundant info")
 })
 
-# Googlebot's decision on /x, as written and with lines replaced (NA drops
-# the line).
-ps_allowed <- function(name, ..., url = "https://example.com/x") {
-  lines <- strsplit(ps_cases[[name]]$body, "\n", fixed = TRUE)[[1L]]
-  edits <- list(...)
-  for (edit in edits) lines[[edit[[1L]]]] <- edit[[2L]]
-  allowed_by_robots_text(ps_body(lines[!is.na(lines)]), url,
-                         "Googlebot")$results$allowed
+# Google's decision for each crawler (rows) on each path (columns).
+ps_google <- function(lines, paths = c("/", "/x", "/y", "/%C3%A9")) {
+  vapply(paste0("https://example.com", paths), function(url) {
+    allowed_by_robots_text(ps_body(lines), rep(url, 2L),
+                           c("Googlebot", "Bingbot"))$results$allowed
+  }, logical(2L))
+}
+
+# The lines a report says do nothing because another gives the same rule.
+ps_idle <- function(d) {
+  d$line[d$code %in% c("accepted_directive_prefix_redundant",
+                       "duplicate_rule")]
 }
 
 test_that("Google decides as each state says", {
-  empty <- "Disallow:"
-  # Live: blocked now, open once the line is an empty Disallow.
-  for (name in c("live_site", "live_path", "typo_like", "merged_in_part")) {
-    at <- if (name == "merged_in_part") 5L else 2L
-    expect_false(ps_allowed(name), label = name)
-    expect_true(ps_allowed(name, list(at, empty)), label = name)
+  seen <- character()
+  for (name in names(ps_cases)) {
+    lines <- strsplit(ps_cases[[name]]$body, "\n", fixed = TRUE)[[1L]]
+    d <- ps_text(ps_cases[[name]]$body)
+    idle <- ps_idle(d)
+    # A live or canceled line is read without the lines said to repeat it.
+    bare <- function(at) replace(lines, setdiff(idle, at), "#")
+    for (k in grep("^accepted_directive_prefix_", d$code)) {
+      at <- d$line[[k]]
+      state <- substring(d$code[[k]], nchar("accepted_directive_prefix_") + 1L)
+      seen <- c(seen, state)
+      empty <- function(x) replace(x, at, "Disallow:")
+      now <- ps_google(bare(at))
+      if (state == "live") {
+        expect_true(any(!now & ps_google(empty(bare(at)))), label = name)
+      } else if (state == "redundant") {
+        expect_identical(ps_google(empty(lines)), ps_google(lines),
+                         label = name)
+      } else {
+        expect_identical(ps_google(empty(bare(at))), now, label = name)
+        allow <- as.integer(sub(".*Allow on line ([0-9]+).*", "\\1",
+                                d$message[[k]]))
+        one <- replace(lines, allow, "#")
+        all <- replace(lines, lines == lines[[allow]], "#")
+        # "any other identical one" is said only where one Allow is left.
+        expect_identical(
+          identical(ps_google(one), ps_google(lines)),
+          grepl("any other identical one", d$message[[k]], fixed = TRUE),
+          label = name
+        )
+        expect_true(any(now & !ps_google(all)), label = name)
+      }
+    }
   }
-  home <- "https://example.com/"
-  expect_false(ps_allowed("live_site", url = home))
-  expect_true(ps_allowed("live_path", url = home))
-  # Canceled: open now and once replaced, blocked without every Allow.
-  expect_true(ps_allowed("canceled"))
-  expect_true(ps_allowed("canceled", list(3L, empty)))
-  expect_false(ps_allowed("canceled", list(2L, NA)))
-  expect_true(ps_allowed("canceled_twice"))
-  expect_true(ps_allowed("canceled_twice", list(3L, empty)))
-  expect_true(ps_allowed("canceled_twice", list(2L, NA)))
-  expect_false(ps_allowed("canceled_twice", list(2L, NA), list(4L, NA)))
-  # Redundant: replacing the line changes nothing.
-  redundant <- c(real_before = 3L, real_after = 2L, real_and_allow = 3L,
-                 two_keys = 3L, merged_groups = 4L)
-  for (name in names(redundant)) {
-    expect_identical(ps_allowed(name, list(redundant[[name]], empty)),
-                     ps_allowed(name), label = name)
-    expect_identical(ps_allowed(name), name == "real_and_allow",
-                     label = name)
+  expect_setequal(seen, c("live", "canceled", "redundant"))
+})
+
+test_that("deleting every line said to have no effect changes nothing", {
+  pool <- c("DisallowFoo: /x", "DisallowBar: /x", "Disalow: /x",
+            "Disallow: /x", "Allow: /x")
+  files <- expand.grid(a = pool, b = pool, c = pool, stringsAsFactors = FALSE)
+  bodies <- c(
+    Map(function(a, b, c) c(ps_head, a, b, c, "Disallow: /y"),
+        files$a, files$b, files$c),
+    # Googlebot is in both groups, Bingbot in the first only.
+    Map(function(a, b, c) {
+      c(ps_head, "User-agent: Bingbot", a, "Disallow: /y", ps_head, b, c,
+        "Disallow: /z")
+    }, files$a, files$b, files$c),
+    list(c(ps_head, "DisallowFoo: /%C3%A9", "Disallow: /%c3%a9"),
+         c(ps_head, "Disallow: /%C3%A9", "DisallowFoo: /%c3%a9",
+           "Disalow: /%C3%A9"))
+  )
+  deleted <- 0L
+  for (lines in bodies) {
+    idle <- ps_idle(ps_text(ps_body(lines)))
+    deleted <- deleted + length(idle)
+    if (length(idle) > 0L) {
+      expect_identical(ps_google(lines[-idle]), ps_google(lines),
+                       label = paste(lines, collapse = " | "))
+    }
   }
+  expect_gt(deleted, 100L)
 })
 
 ps_message <- function(...) {
@@ -194,42 +255,54 @@ test_that("a live row names what Google blocks and for whom", {
     expect_match(ps_message(...), text, fixed = TRUE, all = TRUE)
   }
   for (value in c("/", "/*")) {
-    says("Google now blocks the whole site for User-agent `Googlebot`.",
+    says(paste("Google now blocks the whole site for User-agent `Googlebot`,",
+               "except where an Allow rule wins."),
          ps_head, paste("DisallowAITraining:", value))
   }
-  says("Google now blocks paths matching `/x` for User-agent `Googlebot`.",
+  says(paste("Google now blocks paths matching `/x` for User-agent",
+             "`Googlebot`, except where an Allow rule wins."),
        ps_head, "DisallowAITraining: /x")
-  says("the whole site for User-agent `Googlebot`, except what another Allow",
-       ps_head, "DisallowAITraining: /", "Allow: /open/")
   # Only the crawlers it blocks: an Allow frees Bingbot, a group of its own
   # already gives Foo the rule.
-  says("matching `/x` for User-agent `Googlebot` and `*`.",
+  says("matching `/x` for User-agent `Googlebot` and `*`, except",
        "User-agent: Bingbot", "Allow: /x", "User-agent: Foo", "Disallow: /x",
        ps_head, "User-agent: Bingbot", "User-agent: Foo", "User-agent: *",
        "User-agent: googlebot", "DisallowAITraining: /x")
-  says("for User-agent `a`, `b`, `c`, `d`, `e` and 2 more.",
+  says("for User-agent `a`, `b`, `c`, `d`, `e` and 2 more, except",
        paste("User-agent:", letters[1:7]), "DisallowAITraining: /x")
+  # `*` and a blank, whatever follows, is every crawler (robots.cc,
+  # HandleUserAgent); a backtick would end the code span.
+  says("for User-agent `*` and `foo\\x60bar`, except",
+       "User-agent: * x", "User-agent: foo`bar", "DisallowAITraining: /x")
+  # A token that runs into a lost line's key names no crawler.
+  says("for User-agent `Googlebot`, except",
+       "User-agent: FooAllow: /", ps_head, "DisallowAITraining: /x")
 })
 
 test_that("a canceled row names the Allow that alone stops the block", {
   expect_match(
     ps_message(ps_head, "Allow: /x", "DisallowAITraining: /x"),
-    paste("today only because of the Allow on line 2; deleting that Allow",
-          "makes Google block paths matching `/x` for User-agent `Googlebot`."),
+    paste("today only because of the Allow on line 2; without it, Google",
+          "would block paths matching `/x` for User-agent `Googlebot`, except",
+          "where an Allow rule wins."),
     fixed = TRUE
   )
   expect_match(
     ps_message(ps_head, "Allow: /x", "DisallowAITraining: /x", "Allow: /x"),
     paste("the Allow on line 2 and any other identical one for these",
-          "crawlers; deleting them all makes"),
+          "crawlers; without them, Google would block"),
     fixed = TRUE
   )
-  # Each crawler has its own Allow, in its own group.
-  expect_match(
-    ps_message(ps_head, "Allow: /x", "User-agent: Bingbot", "Allow: /x",
-               ps_head, "User-agent: Bingbot", "DisallowAITraining: /x"),
-    "line 2 and any other identical one", fixed = TRUE
-  )
+  # Each crawler has its own Allow, in its own group; the first is named
+  # whichever crawler the group names first.
+  both <- c(ps_head, "User-agent: Bingbot")
+  for (agents in list(both, rev(both))) {
+    expect_match(
+      ps_message(ps_head, "Allow: /x", "User-agent: Bingbot", "Allow: /x",
+                 agents, "DisallowAITraining: /x"),
+      "line 2 and any other identical one", fixed = TRUE
+    )
+  }
 })
 
 test_that("a redundant row names the line that gives the same rule", {
@@ -244,26 +317,31 @@ test_that("a redundant row names the line that gives the same rule", {
   rows <- d[d$code == "accepted_directive_prefix_redundant", ]
   expect_identical(rows$line, 2:3)
   expect_match(rows$message, "line 4 already", fixed = TRUE)
+  # An accepted typo is a real Disallow too, and the first one is named.
+  already("line 3", ps_head, "DisallowFoo: /x", "Disalow: /x", "Disallow: /x")
   # Two crawlers, each given the rule in a group of its own.
-  already("lines 2 and 4", ps_head, "Disallow: /x", "User-agent: Bingbot",
-          "Disallow: /x", ps_head, "User-agent: Bingbot",
-          "DisallowAITraining: /x")
+  both <- c(ps_head, "User-agent: Bingbot")
+  for (agents in list(both, rev(both))) {
+    already("lines 2 and 4", ps_head, "Disallow: /x", "User-agent: Bingbot",
+            "Disallow: /x", agents, "DisallowAITraining: /x")
+  }
 })
 
-test_that("each row advises an empty Disallow, never a deletion", {
+test_that("each row advises deletion, or an empty Disallow in its place", {
   for (name in c("live_path", "canceled", "typo_like", "two_keys")) {
-    message <- ps_text(ps_cases[[name]]$body)
-    message <- message$message[
-      startsWith(message$code, "accepted_directive_prefix_")
-    ]
-    expect_match(message, "replace the line with an empty `Disallow:`",
-                 ignore.case = TRUE, all = TRUE, label = name)
-    # Written plainly, a canceled line would still lose to the Allow.
-    expect_identical(
-      grepl("If you did, write `Disallow: /x`.", message[[1L]], fixed = TRUE),
-      name != "canceled", label = name
-    )
-    expect_no_match(message, "(delete|remove) (the|this) line")
+    d <- ps_text(ps_cases[[name]]$body)
+    d <- d[startsWith(d$code, "accepted_directive_prefix_"), ]
+    expect_match(d$message, paste(
+      "elete the line or, if it is its group's only rule, write an empty",
+      "`Disallow:` in its place, which keeps the next User-agent line out of",
+      "the group."
+    ), fixed = TRUE, all = TRUE, label = name)
+    live <- d$code == "accepted_directive_prefix_live"
+    for (text in c("If you did not mean to block this, delete",
+                   "If you did, write `Disallow: /x`.")) {
+      expect_identical(grepl(text, d$message, fixed = TRUE), live,
+                       label = name)
+    }
   }
   # A value too long to print is not offered as text to write.
   long <- paste0("/", strrep("a", 80L))
@@ -271,13 +349,93 @@ test_that("each row advises an empty Disallow, never a deletion", {
                "write the same value after `Disallow:`.", fixed = TRUE)
 })
 
+test_that("the advice keeps what each reader decides", {
+  decide <- function(reader, token, lines, path = "/x") {
+    robots_evaluate_text_v1(
+      ps_body(lines), paste0("https://example.com", path), token,
+      reader = reader
+    )$results$url_decision
+  }
+  lines <- c("User-agent: *", "Disallow: /", "DisallowAITraining: /")
+  readers <- c(google = "Googlebot", bing = "bingbot", yandex = "Yandex")
+  for (reader in names(readers)) {
+    token <- readers[[reader]]
+    expect_identical(decide(reader, token, lines), "disallow", label = reader)
+    expect_identical(decide(reader, token, lines[-3L]), "disallow",
+                     label = reader)
+  }
+  # Yandex: an empty Disallow allows everything, so it is no advice here.
+  expect_identical(
+    decide("yandex", "Yandex", replace(lines, 3L, "Disallow:")), "allow"
+  )
+  # A group's only rule: without any, the group joins the next one.
+  lines <- c(ps_head, "DisallowFoo: /x", "User-agent: Bingbot",
+             "Disallow: /y")
+  google <- function(lines) decide("google", "Googlebot", lines, "/y")
+  expect_identical(google(lines), "allow")
+  expect_identical(google(replace(lines, 2L, "Disallow:")), "allow")
+  expect_identical(google(lines[-2L]), "disallow")
+})
+
 test_that("a Disallow is not said to repeat a prefix key above it", {
-  d <- ps_text(ps_cases$real_twice$body)
-  expect_match(d$message[d$code == "duplicate_rule"], "line 3 already",
+  for (name in c("real_twice", "typo_and_real")) {
+    d <- ps_text(ps_cases[[name]]$body)
+    expect_match(d$message[d$code == "duplicate_rule"], "line 3 already",
+                 fixed = TRUE)
+  }
+})
+
+test_that("past Google's window a prefix key keeps its repeat row", {
+  big <- function(...) {
+    d <- ps_text(paste0(ps_body(ps_head, ...), "# ", strrep("a", 512001L)))
+    d[d$code %in% c("duplicate_rule", "rule_lowercase_escape_twin"),
+      c("line", "code", "message")]
+  }
+  expect_identical(nrow(big("DisallowFoo: /x", "Disallow: /x")), 0L)
+  d <- big("Disallow: /x", "DisallowFoo: /x", "Disallow: /x")
+  expect_identical(d$line, 3:4)
+  expect_match(d$message, "line 2 already", fixed = TRUE, all = TRUE)
+  # As for any rule, a twin is not the line named, and a pattern Yandex's
+  # matcher ignores is not repeated by one it applies.
+  d <- big("Disallow: /%c3%a9", "Disallow: /%C3%A9", "DisallowFoo: /%C3%A9")
+  expect_match(d$message[d$line == 4L], "line 3 already", fixed = TRUE)
+  expect_identical(nrow(big("Disallow: /\u00e9", "DisallowFoo: /%C3%A9")), 0L)
+})
+
+test_that("a key with no state of its own says what is known", {
+  general <- function(d) {
+    d$message[d$code == "accepted_directive_prefix"]
+  }
+  says <- function(text, ...) {
+    expect_match(general(ps_text(ps_body(...))), text, fixed = TRUE)
+  }
+  says("Its value is empty, so it blocks nothing.", ps_head, "DisallowFoo:")
+  says("Its value does not start with `/` or `*`, so it matches no path.",
+       ps_head, "DisallowFoo: x")
+  expect_match(general(ps_text(ps_cases$oversized$body)),
+               "so what the line does on Google is not stated.", fixed = TRUE)
+  cut <- function(...) {
+    body <- paste0(ps_body(...), strrep("# pad\n", 100L))
+    general(ps_fetch(body, 200L)$diagnostics)
+  }
+  expect_match(cut(ps_head, "DisallowFoo: /x"), paste(
+    "Google applies it as `Disallow: /x` to the crawlers of its group:",
+    "`Googlebot`. The body was cut, and lines past the cut were not read."
+  ), fixed = TRUE)
+  tie <- paste("It has no effect now: the Allow on line 2 has the identical",
+               "pattern and Allow wins ties; removing that Allow")
+  expect_match(cut(ps_head, "Allow: /x", "DisallowFoo: /x"),
+               paste(tie, "would make it block."), fixed = TRUE)
+  expect_match(cut(ps_head, "Allow: /x", "DisallowFoo: /x", "Allow: /x"),
+               paste(tie, "and any other identical one would make it block."),
                fixed = TRUE)
-  # Nor where the prefix key keeps its general row, past Google's window.
-  d <- ps_text(paste0(ps_cases$real_after$body, "# ", strrep("a", 512001L)))
-  expect_identical(ps_rows(d), "2 prefix warning")
+  # No state: a line in no group, and a group naming no crawler.
+  bare <- paste("RFC 9309 defines no such record. Bing and Yandex may read",
+                "this line differently.")
+  says(bare, "DisallowFoo: /x")
+  nobody <- c("User-agent: FooAllow: /", "DisallowFoo: /x")
+  says(bare, nobody)
+  expect_match(cut(nobody), bare, fixed = TRUE)
 })
 
 test_that("look-alike and AI-training notes follow the state", {
@@ -315,5 +473,5 @@ test_that("a group naming thousands of crawlers apart is read", {
   }, "")
   body <- ps_body(paste0("User-agent: ", ids), "DisallowFoo: /x",
                   rbind(paste0("User-agent: ", ids), "Disallow: /y"))
-  expect_match(ps_message(body), "and 2995 more.", fixed = TRUE)
+  expect_match(ps_message(body), "and 2995 more, except", fixed = TRUE)
 })
