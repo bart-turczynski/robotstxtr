@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # Positive proof that the case-folding locale legs of
-# test-ascii-case-folding-tldlaxgq.R ran (ported from pslr's script).
+# test-r-encoding-locale.R ran (ported from pslr's script).
 #
 # The test file runs two legs per locale listed in
 # tests/testthat/fixtures/case-folding-locales.txt, and a leg skips on a
@@ -69,9 +69,6 @@ for (l in locales) {
   }
 }
 locale_test_file <- "tests/testthat/test-r-encoding-locale.R"
-if (!file.exists(locale_test_file)) {
-  locale_test_file <- "tests/testthat/test-ascii-case-folding-tldlaxgq.R"
-}
 results <- as.data.frame(testthat::test_file(
   locale_test_file,
   package = "robotstxtr",

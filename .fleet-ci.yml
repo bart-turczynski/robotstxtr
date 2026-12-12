@@ -54,8 +54,10 @@ docs_gates:
 # rather than regenerated ahead of R CMD check (both scripts pslr's). Then
 # lintr, README.md against a fresh knit, and the two vendored-tree fidelity
 # checks (offline: the vendored trees against their frozen manifests). Then
-# the policy anchors: each design/engine-profiles.md#x that R/ names has its
-# <a id="x"> in that document (scripts/check-policy-anchors.R). Then every
+# the Guide client's offline tests, run as test-guide.R alone so that neither
+# live audit loads (tools/ci/security-audit/run.R). Then the policy anchors:
+# each design/engine-profiles.md#x that R/ names has its <a id="x"> in that
+# document (scripts/check-policy-anchors.R). Then every
 # declared URL: the gate's R CMD check runs with remote incoming, and
 # so its URL check, off; t2-ascran runs it with incoming on.
 cheap_gates:
@@ -69,13 +71,15 @@ cheap_gates:
   - Rscript dev/verify-bing-vendor.R
   - Rscript tools/ci/vendor-and-legal/run.R
   - Rscript tools/ci/corpus-verify/run.R
+  - Rscript tools/ci/security-audit/run.R guide
   - Rscript scripts/check-policy-anchors.R
   - Rscript scripts/check-urls.R
 
-# The case-folding legs of test-ascii-case-folding-tldlaxgq.R switch LC_CTYPE
+# The case-folding legs of test-r-encoding-locale.R switch LC_CTYPE
 # to each locale in tests/testthat/fixtures/case-folding-locales.txt
-# (tr_TR.UTF-8, az_AZ.UTF-8, glibc's dotless-i case folds), and
-# test-ssrf-quovenef.R to tr_TR.UTF-8; each skips when its locale is missing.
+# (tr_TR.UTF-8, az_AZ.UTF-8, glibc's dotless-i case folds), and the Turkish
+# metadata-name test of test-ssrf-guard.R sets tr_TR.UTF-8; each skips when
+# its locale is missing.
 # The former CI built both in `check` and in the three `full-check` legs. The
 # gate runs as the invoking user and reads compiled locales from its own
 # LOCPATH only (fleet-ci README, "A known local/CI difference: locales"), so
