@@ -88,14 +88,16 @@ validation_unsupported <- c(
 #' line, `utf16_or_utf32_encoding`, `body_truncated` and the `acquisition_`,
 #' `redirect_` and `content_type_` codes. A line is acted on when it is a
 #' User-agent line that can name a crawler, an Allow or Disallow line in such
-#' a line's group, a Sitemap line or, for Bing, a `Crawl-delay` line or, for
-#' Yandex, a `Clean-param` line, and the reader accepts its value. A reader is
-#' left out where the package knows its rule matches no URL, such as
-#' `Disallow: private` or, for Bing and Yandex, one holding a raw accented
-#' letter. Yandex alone is named for an empty `Disallow`, which it reads as
-#' allowing every URL. Every other line sets no rule for any reader (blank and
-#' comment lines not counted) and is only counted, though such a line can
-#' still keep two User-agent groups apart. The readers are those of
+#' a line's group, a Sitemap line or, for Bing, a `Crawl-delay` line in such a
+#' group or, for Yandex, a `Clean-param` line, and the reader accepts its
+#' value. A reader is left out where the package knows its rule matches no URL,
+#' such as `Disallow: private`, for Bing and Yandex one holding a raw accented
+#' letter, for Bing one holding bytes no UTF-8 URL can hold or, for the RFC
+#' 9309 matcher, one with text after a `$`. Yandex alone is named for an empty
+#' `Disallow`, which it reads as allowing every URL. Every other line sets no
+#' rule for any reader (blank and comment lines not counted) and is only
+#' counted, though such a line can still keep two User-agent groups apart. The
+#' readers are those of
 #' [robots_engine_contract_v1()], each with its own parser and groups: Google,
 #' Bing, Yandex and the RFC 9309 matcher are named for a group of any crawler,
 #' ChatGPT, Claude and Gemini only for a group that binds their own page
@@ -1349,12 +1351,11 @@ validation_unsupported <- c(
 #' Groups that name the same crawler are combined, a `User-agent: *` Allow
 #' never cancels a named crawler's Disallow, and a Disallow is reported only
 #' when every crawler its group names has the identical Allow. Bing and
-#' Yandex also let Allow win an identical-pattern tie. An Allow that draws
-#' `yandex_rule_inert_unicode` ties only a Disallow that draws it too: the
-#' package's Yandex backend ignores such an Allow and still applies the
-#' Disallow written with escapes. The check also runs
-#' on a body cut at `max_bytes`: lines past the cut cannot revive the
-#' Disallow.
+#' Yandex also let Allow win an identical-pattern tie. The Allow counts only
+#' when every one of the four readers named under `duplicate_rule` below that
+#' applies the Disallow applies that Allow too, as the same rule. The check
+#' also runs on a body cut at `max_bytes`: lines past the cut cannot revive
+#' the Disallow.
 #'
 #' For `duplicate_rule`, two rules are the same when type and canonical
 #' value are byte-identical, as for `disallow_tied_by_allow`, so `/x` and
@@ -1371,10 +1372,18 @@ validation_unsupported <- c(
 #' a key such as `DisallowAITraining`, by that key's own row), and it
 #' neither gets a `duplicate_rule` row nor counts as the earlier rule of
 #' one. In other groups, such a line keeps `rule_lowercase_escape` and may
-#' get `duplicate_rule`. Nor does a rule that draws
-#' `yandex_rule_inert_unicode` count as the earlier rule of one that does
-#' not: of a rule written raw and then with upper-case escapes, the
-#' package's Yandex backend matches only the second. Groups merge as
+#' get `duplicate_rule`. An earlier line counts only when each of the
+#' package's Google, Bing, Yandex and RFC 9309 matchers that applies the later
+#' line applies the earlier one too, as the same rule: otherwise deleting the
+#' later line would change what one of them decides (a repeat through a cut
+#' User-agent value, below, speaks of Google alone). Only Google applies an
+#' accepted typo such as `Disalow`, a missing colon or a longer key. Yandex
+#' ignores a value holding a raw non-ASCII byte, a lower-case escape or an
+#' escaped unreserved character. Bing ignores some raw non-ASCII characters
+#' (`bing_rule_inert_unicode`) and does not read the others as their escapes.
+#' Only Google cuts a long line (`line_too_long`) and trims a vertical tab or
+#' form feed, so rules that differ only there are not the same.
+#' Groups merge as
 #' Google's matcher merges them, so `Foo web spider` and `Foo blog`, both
 #' read as `Foo`, share their rules. A
 #' repeat that exists only through such a cut (no earlier line with the rule
@@ -2377,9 +2386,12 @@ html_agent_lines <- function(view, reader) {
 }
 
 # The lines of Bing's own parse inventory that it uses. A body its parser
-# refuses has none.
-html_bing_lines <- function(bytes) {
-  native <- bing_parse_inventory(list(bytes))[[1L]]
+# refuses has none. Bing compares a rule's bytes with the URL's as written,
+# and a URL is valid UTF-8 (url_utf8_for_rurl_v1()), so a rule holding bytes
+# no such URL can hold is not used.
+html_bing_lines <- function(bytes,
+                            native = bing_parse_inventory(list(bytes))[[1L]],
+                            any_group = FALSE) {
   if (is.null(native$groups)) {
     return(character())
   }
@@ -2387,28 +2399,64 @@ html_bing_lines <- function(bytes) {
   used <- rules$rule_status == "matchable" |
     (rules$rule_status == "missing_leading_slash" &
        vapply(rules$value_raw, rule_value_leads, logical(1L)))
+  used[used] <- vapply(rules$value_raw[used], html_bing_fits_utf8, logical(1L))
   html_native_lines(native, used, bing_parse_inventory,
-                    bing_supported_profiles_v1()$accepted_token)
+                    bing_supported_profiles_v1()$accepted_token, any_group)
+}
+
+# Whether some valid UTF-8 text can match the Bing rule value `value`: every
+# literal between its `*`s must fit inside one. A match can start within a
+# character only after a `*`, and end within one unless a final `$` follows,
+# which no tail below can complete.
+html_bing_fits_utf8 <- function(value) {
+  if (validation_utf8_line(value)) {
+    return(TRUE)
+  }
+  part <- cumsum(value == charToRaw("*"))
+  literals <- split(value, factor(part, levels = 0:max(part)))
+  # What can complete a cut character: one continuation byte of each end of
+  # the range, as E0, ED, F0 and F4 each allow one end only, then any others.
+  tails <- lapply(list(integer(), 0x80, 0xbf, c(0x80, 0x80), c(0xbf, 0x80),
+                       c(0x80, 0x80, 0x80), c(0xbf, 0x80, 0x80)), as.raw)
+  all(vapply(seq_along(literals), function(k) {
+    bytes <- literals[[k]]
+    if (k > 1L) {
+      # The `*`, then the continuation bytes of a character it starts; no
+      # first byte makes a run of more than three valid.
+      bytes <- bytes[-1L]
+      lead <- match(FALSE, bytes >= as.raw(0x80) & bytes < as.raw(0xc0),
+                    nomatch = length(bytes) + 1L) - 1L
+      bytes <- c(as.raw(c(0xc3, 0xe1, 0xf1))[lead], bytes)
+    }
+    any(vapply(tails, function(tail) {
+      validation_utf8_line(c(bytes, tail))
+    }, logical(1L)))
+  }, logical(1L)))
 }
 
 # The lines of Yandex's own parse inventory that it uses. Its matcher reports
 # an empty Disallow as the rule that allows a URL, and skips an empty Allow.
-html_yandex_lines <- function(bytes) {
-  native <- yandex_parse_inventory(list(bytes))[[1L]]
+html_yandex_lines <- function(
+  bytes, native = yandex_parse_inventory(list(bytes))[[1L]], any_group = FALSE
+) {
   html_native_lines(
     native, native$rules$type == "disallow" |
       lengths(native$rules$value_raw) > 0L,
-    yandex_parse_inventory, yandex_supported_profiles_v1()$accepted_token
+    yandex_parse_inventory, yandex_supported_profiles_v1()$accepted_token,
+    any_group
   )
 }
 
 # The lines of a vendored core's inventory `native`, with the rules `used`,
 # less those its own diagnostics reject. A User-agent line counts when its
 # value is a whole product token or `*`, or when the core (`parse`) selects it
-# for one of its own crawlers (`tokens`), as Bing does `bingbot/2.0`.
-html_native_lines <- function(native, used, parse, tokens) {
+# for one of its own crawlers (`tokens`), as Bing does `bingbot/2.0`. A
+# Crawl-delay line belongs to a group, as a rule does; Sitemap and Clean-param
+# lines stand anywhere. `any_group` counts every User-agent line.
+html_native_lines <- function(native, used, parse, tokens,
+                              any_group = FALSE) {
   values <- unlist(native$groups$group_agents, recursive = FALSE)
-  live <- lengths(values) > 0L &
+  live <- any_group | lengths(values) > 0L &
     nchar(validation_agent_readings(values), "bytes") == lengths(values)
   live[!live] <- vapply(
     parse(lapply(values[!live], function(value) {
@@ -2418,9 +2466,12 @@ html_native_lines <- function(native, used, parse, tokens) {
   )
   agents <- as.integer(unlist(native$groups$agent_lines))[live]
   rules <- native$rules
-  used <- used & rules$group_id %in% findInterval(agents, native$groups$line)
+  in_group <- findInterval(agents, native$groups$line)
+  used <- used & rules$group_id %in% in_group
   other <- native$other_lines
-  acted <- other$type %in% c("sitemap", "crawl_delay", "clean_param")
+  acted <- other$type %in% c("sitemap", "clean_param") |
+    (other$type == "crawl_delay" &
+       findInterval(other$line, native$groups$line) %in% in_group)
   out <- html_line_kinds(
     c(agents, rules$line[used], other$line[acted]),
     c(rep("user-agent", length(agents)), rules$type[used],
@@ -2435,8 +2486,21 @@ html_native_lines <- function(native, used, parse, tokens) {
 
 # The RFC 9309 matcher's lines under its reading `p`, from its own line and
 # group stages: exact keys with a colon. Its rule records carry their line;
-# a User-agent line opens or joins a group unless its value is skipped.
+# a User-agent line opens or joins a group unless its value is skipped. `p`
+# reads every `$` as the end of the URL, so a pattern with literal text after
+# one matches nothing.
 html_rfc9309_lines <- function(bytes) {
+  used <- html_rfc9309_used(bytes)
+  html_line_kinds(
+    c(used$agents, vapply(used$rules, `[[`, integer(1L), "line")),
+    c(rep("user-agent", length(used$agents)),
+      vapply(used$rules, `[[`, "", "type"))
+  )
+}
+
+# Those lines as the matcher holds them: the numbers of the User-agent lines
+# and the records of the rules.
+html_rfc9309_used <- function(bytes) {
   p <- rfc9309_reading_p_v1()
   stage <- rfc9309_stage_lines_v1(rfc9309_window_v1(bytes), p)
   pre <- rfc9309_preparse_v1(stage$lines)
@@ -2447,11 +2511,14 @@ html_rfc9309_lines <- function(bytes) {
   }, logical(1L))
   groups <- rfc9309_stage_groups_v1(stage$lines, stage$malformed, p, pre)$groups
   rules <- unlist(lapply(groups, `[[`, "rules"), recursive = FALSE)
-  used <- lengths(lapply(rules, `[[`, "pattern")) > 0L
-  html_line_kinds(
-    c(which(agent), vapply(rules[used], `[[`, integer(1L), "line")),
-    c(rep("user-agent", sum(agent)), vapply(rules[used], `[[`, "", "type"))
-  )
+  used <- vapply(rules, function(rule) {
+    if (!any(rule$pattern == charToRaw("$"))) {
+      return(length(rule$pattern) > 0L)
+    }
+    op <- vapply(rfc9309_rule_tokens_v1(rule$pattern, p), `[[`, "", "op")
+    !any(op[-seq_len(match("end", op, nomatch = length(op)))] == "lit")
+  }, logical(1L))
+  list(agents = which(agent), rules = rules[used])
 }
 
 # The message of each row of `active` (html_active_lines()): what the line is
@@ -2705,12 +2772,9 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   }
 
   # Yandex's lexer knows its own field names, so it reads every line itself.
-  # The lines that draw the code are read again for duplicates and ties.
-  yandex_inert <- logical(length(raw_lines))
   for (line in seq_along(raw_lines)) {
     found <- yandex_unicode_rule_diagnostic(raw_lines[[line]], line == 1L)
     if (!is.null(found)) {
-      yandex_inert[[line]] <- TRUE
       add_diagnostic(line, "warning", "yandex_rule_inert_unicode",
                      found$directive, found$message)
     }
@@ -2800,7 +2864,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # state (ROBO-xekipkgh).
   # The prefix-key state is Google's reading and the query-slash check
   # Claude-User's, so both read the ties by canonical value alone; the rows
-  # also leave out an earlier rule Yandex's backend ignores.
+  # also need each reader that applies the later rule to apply the earlier.
   tied_canonical <- tied_disallow_diagnostics(groups)
   prefix_states <- prefix_rule_states(groups, tied_canonical,
                                       max(c(0L, parsed$line)))
@@ -2808,22 +2872,31 @@ validate_document_bytes <- function(bytes, source_id, source_type,
                                         stored_size > 512000L)
   prefix_stated <- lengths(prefix_effects) > 0L
   tied <- tied_canonical
-  if (any(yandex_inert)) {
-    tied <- tied_disallow_diagnostics(groups, inert = which(yandex_inert))
-  }
   # No other rule is said to repeat a prefix-key line. Such a line has a
   # repeat row itself only in a file past Google's window, where its own
   # row does not say it.
-  duplicates <- duplicate_rule_diagnostics(
-    groups, skip = which(!is.na(escape_twin) | is_prefix),
-    inert = which(yandex_inert)
-  )
-  if (stored_size > 512000L && any(is_prefix)) {
-    own <- duplicate_rule_diagnostics(
-      groups, skip = which(!is.na(escape_twin)), inert = which(yandex_inert)
+  find_duplicates <- function(...) {
+    found <- duplicate_rule_diagnostics(
+      groups, skip = which(!is.na(escape_twin) | is_prefix), ...
     )
-    duplicates <- rbind(duplicates, own[is_prefix[own$line], ])
-    duplicates <- duplicates[order(duplicates$line), ]
+    if (stored_size > 512000L && any(is_prefix)) {
+      own <- duplicate_rule_diagnostics(
+        groups, skip = which(!is.na(escape_twin)), ...
+      )
+      found <- rbind(found, own[is_prefix[own$line], ])
+      found <- found[order(found$line), ]
+    }
+    found
+  }
+  duplicates <- find_duplicates()
+  # The readers' own parses can only drop rows, so a file with none needs
+  # no other parse.
+  if (length(tied) + nrow(duplicates) > 0L) {
+    readings <- rule_readings(bytes, parsed, groups)
+    if (anyNA(readings) || any(readings != 1L)) {
+      tied <- tied_disallow_diagnostics(groups, readings)
+      duplicates <- find_duplicates(readings = readings)
+    }
   }
   # RSL License lines (ROBO-ahqpndzq): their scope needs every License line
   # and the groups, so the rows are built once here and looked up by line.
@@ -8301,29 +8374,31 @@ wildcard_cut_note <- function(members) {
 # `/` or `*` (they never match) and groups naming no token are skipped.
 # Returns a list of list(line, allow_line, message) in Disallow line order;
 # `allow_line` is the smallest line among each token's first identical Allow.
-# An Allow on a line in `inert` ties only a Disallow on such a line
-# (earlier_rule_match()).
+# With `readings` (rule_readings()), an Allow ties a Disallow only where every
+# reader that applies the Disallow applies the same Allow (same_rule_match()).
 # The work is vectorized: files of hundreds of groups and rules are in scope.
-tied_disallow_diagnostics <- function(groups, inert = integer()) {
+tied_disallow_diagnostics <- function(groups,
+                                      readings = no_readings(groups)) {
   expand <- validation_token_expander(groups)
   rules <- groups$rules
+  rules$readings <- readings
   rules <- rules[substr(rules$value, 1L, 1L) %in% c("/", "*"), , drop = FALSE]
   disallows <- rules[rules$type == "disallow", , drop = FALSE]
   allows <- rules[rules$type == "allow" & rules$value %in% disallows$value, ,
                   drop = FALSE]
   # Rules are in file order, so the first of each key has the smallest line.
-  allows <- allows[!duplicated(paste(allows$group, allows$line %in% inert,
-                                     allows$value, sep = "\n")),
-                   , drop = FALSE]
+  allows <- allows[!duplicated(reading_key(
+    paste(allows$group, allows$value, sep = "\n"), allows$readings
+  )), , drop = FALSE]
   by_allow <- expand(allows$group)
   allow_line <- allows$line[by_allow$owner]
 
   by_disallow <- expand(disallows$group)
-  hit <- allow_line[earlier_rule_match(
+  hit <- allow_line[same_rule_match(
     paste(by_disallow$class, disallows$value[by_disallow$owner], sep = "\n"),
-    disallows$line[by_disallow$owner] %in% inert,
+    disallows$readings[by_disallow$owner, , drop = FALSE],
     paste(by_allow$class, allows$value[by_allow$owner], sep = "\n"),
-    allow_line %in% inert
+    allows$readings[by_allow$owner, , drop = FALSE]
   )]
   untied <- unique(by_disallow$owner[is.na(hit)])
   tied <- !by_disallow$owner %in% untied
@@ -8353,13 +8428,132 @@ tied_disallow_diagnostics <- function(groups, inert = integer()) {
   }, disallows$line[owner], hit, message, USE.NAMES = FALSE)
 }
 
-# match(key, table), except that a rule the package's Yandex backend matches
-# to some URL never finds one it matches to none (`inert`, `table_inert`: the
-# rule draws yandex_rule_inert_unicode). The two share a canonical value, as
-# `/é` and `/%C3%A9` do, but there only the second decides a URL.
-earlier_rule_match <- function(key, inert, table = key, table_inert = inert) {
-  live <- replace(table, table_inert, NA_character_)
-  ifelse(inert, match(key, table), match(key, live))
+# How each reader of any crawler takes each rule of `groups` (Google's
+# reading): an integer matrix, one row per rule and one column per reader, NA
+# where the reader does not apply the line, by its own parse
+# (html_active_lines() uses the same views). Two rules with one canonical
+# value are one rule for a reader where its numbers agree
+# (rule_spelling_numbers()). They can differ for every reader but Google,
+# whose own value is the canonical one: only Google cuts a long line and trims
+# a vertical tab or form feed, and Bing compares a raw non-ASCII byte as
+# written, not as its escape. Bing and Yandex read on past a NUL, where Google
+# ends the value, and no URL holds one, so they apply no such rule. A group
+# whose value only Google reads a token from (`Foo web`) counts here: the
+# row's own message says what that cut does (duplicate_rule_cut_only()).
+rule_readings <- function(bytes, parsed, groups) {
+  lines <- groups$rules$line
+  value <- groups$rules$value
+  # `spell` turns the values a reader holds into text that is equal where the
+  # reader treats two of them as one.
+  numbers <- function(line, held, spell) {
+    at <- match(lines, line)
+    out <- rep(NA_integer_, length(lines))
+    on <- which(!is.na(at))
+    out[on] <- rule_spelling_numbers(value[on], held[at[on]], spell)
+    out
+  }
+  native <- function(view, rules, spell) {
+    applied <- names(view)[view %in% c("allow", "disallow")]
+    used <- rules$line %in% as.integer(applied) &
+      !vapply(rules$value_raw, function(x) any(x == as.raw(0x00)), NA)
+    numbers(rules$line[used], rules$value_raw[used], spell)
+  }
+  bing <- bing_parse_inventory(list(bytes))[[1L]]
+  yandex <- yandex_parse_inventory(list(bytes))[[1L]]
+  rfc9309 <- html_rfc9309_used(bytes)$rules
+  google <- html_google_view(bytes, parsed, groups)$rules$line
+  cbind(
+    google = ifelse(lines %in% google, 1L, NA_integer_),
+    # Bing's matcher upper-cases a rule's escapes and changes nothing else.
+    bing = native(
+      html_bing_lines(bytes, bing, any_group = TRUE), bing$rules,
+      function(held) {
+        gsub("(%[0-9A-Fa-f]{2})", "\\U\\1", vapply(held, rawToChar, ""),
+             perl = TRUE, useBytes = TRUE)
+      }
+    ),
+    # Yandex's compares a rule as written.
+    yandex = native(
+      html_yandex_lines(bytes, yandex, any_group = TRUE), yandex$rules,
+      function(held) vapply(held, rawToChar, "")
+    ),
+    rfc9309 = numbers(
+      vapply(rfc9309, `[[`, integer(1L), "line"),
+      lapply(rfc9309, `[[`, "pattern"), rfc9309_spellings
+    )
+  )
+}
+
+# The RFC 9309 matcher's canonical spelling (rfc9309_pattern_keys_v1()) of
+# each pattern in `held`. It spells each octet or escape by itself, so a
+# pattern is spelled in pieces that start at a `%` or a non-ASCII byte, and
+# each distinct piece once: a long pattern as a whole takes seconds.
+rfc9309_spellings <- function(held) {
+  pieces <- lapply(held, function(pattern) {
+    start <- pattern == as.raw(0x25) | pattern >= as.raw(0x80)
+    text <- vapply(split(pattern, cumsum(start)), rawToChar, "")
+    Encoding(text) <- "bytes"
+    text
+  })
+  known <- unique(unlist(pieces))
+  spelled <- vapply(known, function(text) {
+    tokens <- rfc9309_rule_tokens_v1(charToRaw(text), rfc9309_reading_p_v1())
+    rfc9309_pattern_keys_v1(tokens, FALSE)$identical
+  }, "")
+  vapply(pieces, function(text) {
+    paste(spelled[match(text, known)], collapse = "")
+  }, "")
+}
+
+# A number for each rule of canonical value `value` that a reader holds as the
+# bytes `held`: 1 for the first spelling of its value, another number for each
+# other one. `spell` runs only on the values held in more than one way.
+rule_spelling_numbers <- function(value, held, spell) {
+  number <- function(text) {
+    # Compared as bytes: a value need not be valid text.
+    Encoding(text) <- "bytes"
+    id <- match(text, text)
+    ifelse(id == id[match(value, value)], 1L, id + 1L)
+  }
+  text <- vapply(held, rawToChar, "")
+  out <- number(text)
+  several <- value %in% value[out != 1L]
+  if (any(several)) {
+    text[several] <- spell(held[several])
+    out <- number(text)
+  }
+  out
+}
+
+# rule_readings() of no reader: rules are compared by canonical value alone.
+no_readings <- function(groups) {
+  matrix(NA_integer_, nrow(groups$rules), 0L)
+}
+
+# `key` with the numbers of each reader in `readings` added.
+reading_key <- function(key, readings) {
+  do.call(paste, c(list(key), lapply(seq_len(ncol(readings)), function(k) {
+    readings[, k]
+  }), sep = "\n"))
+}
+
+# match(key, table), except that a rule finds only one that every reader
+# applying it applies too, as the same rule (`readings`, `table_readings`:
+# the rows of rule_readings()). `/%c3%a9` and `/%C3%A9` share a canonical
+# value, but Yandex applies only the second, so the second never finds the
+# first. A rule no reader applies finds any.
+same_rule_match <- function(key, readings, table = key,
+                            table_readings = readings) {
+  applies <- !is.na(readings)
+  who <- drop(applies %*% 2^seq_len(ncol(applies)))
+  out <- rep(NA_integer_, length(key))
+  for (set in unique(who)) {
+    i <- which(who == set)
+    by <- applies[i[[1L]], ]
+    out[i] <- match(reading_key(key[i], readings[i, by, drop = FALSE]),
+                    reading_key(table, table_readings[, by, drop = FALSE]))
+  }
+  out
 }
 
 # The crawler tokens of the groups the rule checks merge over (ROBO-fdhmlvwm,
@@ -8410,8 +8604,10 @@ validation_token_expander <- function(groups, key = groups$agents$key) {
 # not led by `/` or `*`, groups naming no token, and a group's only rule
 # line when a User-agent line follows it are skipped, and so are the lines
 # in `skip` (lower-case-escape twins, ROBO-nvzzjubl), which neither get a row
-# nor count as the earlier rule. A line in `inert` counts as the earlier rule
-# of another such line only (earlier_rule_match()).
+# nor count as the earlier rule. With `readings` (rule_readings()), a line
+# counts as the earlier rule only where every reader that applies the later
+# one applies it as the same rule (same_rule_match()), or where the row says
+# that the repeat is Google's only.
 # Returns a data frame of `line`, `type` and `message`, which names the
 # smallest line among each token's first identical rule, in line order.
 # A row is a repeat only through a cut when no earlier line holding the rule
@@ -8420,9 +8616,9 @@ validation_token_expander <- function(groups, key = groups$agents$key) {
 # it cuts to one token, and the message says so instead of calling the rule
 # a no-op (ROBO-qwfoyouo).
 duplicate_rule_diagnostics <- function(groups, skip = integer(),
-                                       inert = integer()) {
+                                       readings = no_readings(groups)) {
   rules <- groups$rules
-  rules$inert <- rules$line %in% inert
+  rules$readings <- readings
   # Any rule line, empty or not, ends its group. A group's only rule line
   # keeps the next User-agent line from joining it, so it is not reported
   # when a User-agent line follows it: deleting it would merge the groups.
@@ -8432,7 +8628,22 @@ duplicate_rule_diagnostics <- function(groups, skip = integer(),
     rules$line < max(groups$agents$line, -Inf)
   rules <- rules[substr(rules$value, 1L, 1L) %in% c("/", "*") &
                    !rules$line %in% skip, , drop = FALSE]
-  found <- duplicate_rule_repeats(rules, validation_token_expander(groups))
+  expand <- validation_token_expander(groups)
+  found <- duplicate_rule_repeats(rules, expand)
+  cut_only <- duplicate_rule_cut_only(groups, rules, found$owner)
+  if (ncol(readings) > 0L && any(groups$agents$uncut != groups$agents$key)) {
+    # A row for a repeat through a cut speaks of Google alone, so it stays
+    # whatever the other readers apply.
+    alone <- rules
+    alone$readings <- rules$readings[, 0L, drop = FALSE]
+    more <- duplicate_rule_repeats(alone, expand)
+    add <- duplicate_rule_cut_only(groups, alone, more$owner) &
+      !more$owner %in% found$owner
+    found <- Map(c, found, lapply(more, `[`, add))
+    by_line <- order(found$owner)
+    cut_only <- c(cut_only, rep(TRUE, sum(add)))[by_line]
+    found <- lapply(found, `[`, by_line)
+  }
   owner <- found$owner
   first <- found$first
 
@@ -8441,7 +8652,6 @@ duplicate_rule_diagnostics <- function(groups, skip = integer(),
     "Rule has no effect: line %d already has the same %s.",
     first, ifelse(type == "allow", "Allow", "Disallow")
   )
-  cut_only <- duplicate_rule_cut_only(groups, rules, owner)
   if (any(cut_only)) {
     message[cut_only] <- duplicate_rule_cut_message(
       groups$agents, rules, owner[cut_only], first[cut_only]
@@ -8460,7 +8670,9 @@ duplicate_rule_repeats <- function(rules, expand) {
   key <- paste(by_rule$class, rules$type[owner], rules$value[owner],
                sep = "\n")
   # Rows are in file order, so a key's first row has its smallest line.
-  first <- rules$line[owner[earlier_rule_match(key, rules$inert[owner])]]
+  first <- rules$line[owner[
+    same_rule_match(key, rules$readings[owner, , drop = FALSE])
+  ]]
   uncovered <- unique(owner[first == rules$line[owner] | rules$sole[owner]])
   covered <- !owner %in% uncovered
   owner <- owner[covered]
@@ -8513,7 +8725,7 @@ duplicate_rule_cut_only <- function(groups, rules, owner) {
   key <- paste(by_rule$class, rules$type[held], rules$value[held],
                sep = "\n")
   # Rows are in file order, so a key's first row has its smallest line.
-  first <- held[earlier_rule_match(key, rules$inert[held])]
+  first <- held[same_rule_match(key, rules$readings[held, , drop = FALSE])]
   shared <- held[rules$line[first] < rules$line[held]]
   !owner %in% shared
 }

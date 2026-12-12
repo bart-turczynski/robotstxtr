@@ -26,8 +26,7 @@ This file holds:
 - every place the decoding step reaches ([The decoding boundary](#the-decoding-boundary));
 - the two replacement policies, and a cell that would separate them
   ([Replacement policies](#replacement-policies));
-- which tests pin the decoding step today, and what the deleted regression test no longer pins
-  ([The regression test](#the-regression-test)).
+- which tests pin the decoding step ([The regression test](#the-regression-test)).
 
 ## Evidence labels
 
@@ -62,7 +61,8 @@ Every body is served with status 200 and `text/plain; charset=utf-8`. `\xNN` is 
 | rl206 | both | `User-agent: OAI-SearchBot` / `User-agent: Claude-User` / `Disallow: /dc/` / `Disallow: /t/\xFF` | 80 | `053de7a0…c55a24` |
 | rl207 | both | as rl206, ending `Disallow: /t/\xC3` | 80 | `93f7c0c1…582ac6` |
 
-The deleted test file (readable at 4c723b1^) inlined the bodies and carried the full hashes.
+`test-claude-malformed-bytes.R` builds the bodies and checks the hash ends above; the deleted test
+file (readable at 4c723b1^) carried the full hashes.
 
 ### Targets
 
@@ -194,8 +194,8 @@ line keeps its number. The step reaches:
    U+FFFD can triple an invalid byte, so a file served at 500,000 bytes can decode past the
    limit and is still read, and a file served at 500,001 is refused whatever it decodes to.
    Whether Claude counts before or after its own decoding is unmeasured; this is robotstxtr's
-   choice, and no current test pins it (see [The regression test](#the-regression-test)). A
-   body refused for its size is never decoded.
+   choice, pinned by a test ([The regression test](#the-regression-test)). A body refused for its
+   size is never decoded.
 5. **The parse inventory and the document comparator.** `parse_inventory_v1()` gives `claude` a
    view of its own (`reader_view` `"claude"`) on a body that is not valid UTF-8: Google's view
    of the decoded bytes, with each line's byte range the served body's and `input_bytes` the
@@ -257,7 +257,7 @@ requested here, since this ticket runs no probes):
 
 ## Edge inputs
 
-No live evidence (unmeasured); no current test pins these (see [The regression test](#the-regression-test)):
+No live evidence (unmeasured); `test-claude-malformed-bytes.R` pins these:
 
 - the rl207 bytes as a character string marked `bytes`: the same decisions, lines and byte
   counts as the raw vector;
@@ -269,22 +269,40 @@ No live evidence (unmeasured); no current test pins these (see [The regression t
 
 ## The regression test
 
-The malformed-UTF-8 regression file was deleted by the cutover (4c723b1); its last readable copy
-is at 4c723b1^. Two tests pin the decoding step today:
+`tests/testthat/test-claude-malformed-bytes.R` pins the decoding, through the public functions
+except where it reads the parse inventory. It replaces a longer file deleted by the test-suite
+cutover (4c723b1). It holds:
+
+- the six probe bodies, their sizes and the ends of their SHA-256 hashes, and the decision of
+  every cell of [Predictions and robotstxtr](#predictions-and-robotstxtr) under the readers each
+  body was served for, with the google backend beside `chatgpt`;
+- the match facts and the group evidence read from the decoded body
+  ([The decoding step](#the-decoding-step), items 2 and 3);
+- the number of U+FFFD for a sequence cut short, a lone continuation byte, an overlong, a
+  surrogate, a value past U+10FFFF and a lead byte past `F4`; a line ending or the end of the
+  file inside a sequence; and valid bodies read byte for byte;
+- the size refusal on served bytes, at 500,000 and 500,001, and the 512,000-byte window on decoded
+  ones (items 1 and 4);
+- the decoded view in the parse inventory, with the note on a view cut at the window, and in the
+  document comparator: its rules, derived probes, `matched_rule_value_raw` and
+  `selected_group_lines`; and no decoded rules for a body Claude refuses (item 5);
+- the validator's silence about Claude-User, against the same file without the malformed byte:
+  another crawler's inheritance rows stay, in its name alone, every row that is not about
+  Claude-User is the same, and a line its dropped row owned is not reported by another check
+  (item 6);
+- the `replacement_decoding` row of `readers$behaviors`: `claude` alone, modeled, observed, its
+  dates, and the measured surface and unmeasured choices its note names.
+
+Three tests elsewhere touch the same subject:
 
 - `test-reader-token-model.R`: "claude decodes invalid UTF-8 bytes as U+FFFD before matching".
 - `test-body-sniffing.R`: "Claude's window counts the bytes it reads, not those served".
+- `test-reader-limits.R`: "invalid UTF-8 keeps Claude-specific byte-check statements silent", on
+  more file shapes; it does not pin the decoding itself.
 
-`test-reader-limits.R`, "invalid UTF-8 keeps Claude-specific byte-check statements silent", pins
-the validator leaving out its Claude-User statements on a body that is not valid UTF-8 (see
-[The decoding boundary](#the-decoding-boundary), item 6). It does not pin the decoding itself.
-
-Not pinned by any current test: the six probe bodies and their SHA-256 hashes, the test-local
-decoder model that the package's decoder was checked against, the edge sequences (overlong,
-surrogate, past U+10FFFF, a line ending inside a sequence), and the 500,000-byte body that
-decodes past the limit. The decoded views in the parse inventory and the document comparator
-(item 5) have no confirmed pin, and neither do the readings or the raw and decoded tier case
-the deleted file held. Restoring any of them is a new test, not a doc edit.
+Not restored from the deleted file: the test-local decoder model and its random-byte comparison,
+the dropped-bytes, Latin-1 and one-per-byte readings recomputed on the six bodies, and the
+rule-key numbering.
 
 When the decoding step landed, every `claude` results frame on the corpora (`inst/bing-corpus`,
 `inst/yandex-corpus`, `tests/testthat/fixtures`: 329 bodies, all valid UTF-8, 2,956 rows) was

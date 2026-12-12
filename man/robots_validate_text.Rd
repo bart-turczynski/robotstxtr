@@ -104,14 +104,16 @@ about the bytes or the fetch: \code{byte_order_mark}, \code{nul_byte} on an acte
 line, \code{utf16_or_utf32_encoding}, \code{body_truncated} and the \code{acquisition_},
 \code{redirect_} and \code{content_type_} codes. A line is acted on when it is a
 User-agent line that can name a crawler, an Allow or Disallow line in such
-a line's group, a Sitemap line or, for Bing, a \code{Crawl-delay} line or, for
-Yandex, a \code{Clean-param} line, and the reader accepts its value. A reader is
-left out where the package knows its rule matches no URL, such as
-\code{Disallow: private} or, for Bing and Yandex, one holding a raw accented
-letter. Yandex alone is named for an empty \code{Disallow}, which it reads as
-allowing every URL. Every other line sets no rule for any reader (blank and
-comment lines not counted) and is only counted, though such a line can
-still keep two User-agent groups apart. The readers are those of
+a line's group, a Sitemap line or, for Bing, a \code{Crawl-delay} line in such a
+group or, for Yandex, a \code{Clean-param} line, and the reader accepts its
+value. A reader is left out where the package knows its rule matches no URL,
+such as \code{Disallow: private}, for Bing and Yandex one holding a raw accented
+letter, for Bing one holding bytes no UTF-8 URL can hold or, for the RFC
+9309 matcher, one with text after a \code{$}. Yandex alone is named for an empty
+\code{Disallow}, which it reads as allowing every URL. Every other line sets no
+rule for any reader (blank and comment lines not counted) and is only
+counted, though such a line can still keep two User-agent groups apart. The
+readers are those of
 \code{\link[=robots_engine_contract_v1]{robots_engine_contract_v1()}}, each with its own parser and groups: Google,
 Bing, Yandex and the RFC 9309 matcher are named for a group of any crawler,
 ChatGPT, Claude and Gemini only for a group that binds their own page
@@ -1367,12 +1369,11 @@ raw non-ASCII byte equals its \verb{\%XX} escape), with no \code{*} or \code{$} 
 Groups that name the same crawler are combined, a \verb{User-agent: *} Allow
 never cancels a named crawler's Disallow, and a Disallow is reported only
 when every crawler its group names has the identical Allow. Bing and
-Yandex also let Allow win an identical-pattern tie. An Allow that draws
-\code{yandex_rule_inert_unicode} ties only a Disallow that draws it too: the
-package's Yandex backend ignores such an Allow and still applies the
-Disallow written with escapes. The check also runs
-on a body cut at \code{max_bytes}: lines past the cut cannot revive the
-Disallow.
+Yandex also let Allow win an identical-pattern tie. The Allow counts only
+when every one of the four readers named under \code{duplicate_rule} below that
+applies the Disallow applies that Allow too, as the same rule. The check
+also runs on a body cut at \code{max_bytes}: lines past the cut cannot revive
+the Disallow.
 
 For \code{duplicate_rule}, two rules are the same when type and canonical
 value are byte-identical, as for \code{disallow_tied_by_allow}, so \verb{/x} and
@@ -1389,10 +1390,18 @@ same rule. It is reported as \code{rule_lowercase_escape_twin} instead (or, for
 a key such as \code{DisallowAITraining}, by that key's own row), and it
 neither gets a \code{duplicate_rule} row nor counts as the earlier rule of
 one. In other groups, such a line keeps \code{rule_lowercase_escape} and may
-get \code{duplicate_rule}. Nor does a rule that draws
-\code{yandex_rule_inert_unicode} count as the earlier rule of one that does
-not: of a rule written raw and then with upper-case escapes, the
-package's Yandex backend matches only the second. Groups merge as
+get \code{duplicate_rule}. An earlier line counts only when each of the
+package's Google, Bing, Yandex and RFC 9309 matchers that applies the later
+line applies the earlier one too, as the same rule: otherwise deleting the
+later line would change what one of them decides (a repeat through a cut
+User-agent value, below, speaks of Google alone). Only Google applies an
+accepted typo such as \code{Disalow}, a missing colon or a longer key. Yandex
+ignores a value holding a raw non-ASCII byte, a lower-case escape or an
+escaped unreserved character. Bing ignores some raw non-ASCII characters
+(\code{bing_rule_inert_unicode}) and does not read the others as their escapes.
+Only Google cuts a long line (\code{line_too_long}) and trims a vertical tab or
+form feed, so rules that differ only there are not the same.
+Groups merge as
 Google's matcher merges them, so \verb{Foo web spider} and \verb{Foo blog}, both
 read as \code{Foo}, share their rules. A
 repeat that exists only through such a cut (no earlier line with the rule

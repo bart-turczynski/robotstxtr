@@ -116,7 +116,8 @@ ps_cases <- list(
   typo_and_real = list(
     body = ps_body(ps_head, "DisallowFoo: /x", "Disalow: /x",
                    "Disallow: /x"),
-    rows = c("2 prefix_redundant info", "4 duplicate_rule info")
+    # Yandex's matcher reads line 4 alone, so it is no repeat of the typo.
+    rows = "2 prefix_redundant info"
   ),
   # Google upper-cases a pattern's escapes (robots.cc, MaybeEscapePattern).
   # The key is no twin of the line it repeats, on either side.
@@ -403,11 +404,9 @@ test_that("a redundant key with a lower-case escape is only to be deleted", {
 })
 
 test_that("a Disallow is not said to repeat a prefix key above it", {
-  for (name in c("real_twice", "typo_and_real")) {
-    d <- ps_text(ps_cases[[name]]$body)
-    expect_match(d$message[d$code == "duplicate_rule"], "line 3 already",
-                 fixed = TRUE)
-  }
+  d <- ps_text(ps_cases$real_twice$body)
+  expect_match(d$message[d$code == "duplicate_rule"], "line 3 already",
+               fixed = TRUE)
 })
 
 test_that("past Google's window a prefix key keeps its repeat row", {
@@ -420,11 +419,14 @@ test_that("past Google's window a prefix key keeps its repeat row", {
   d <- big("Disallow: /x", "DisallowFoo: /x", "Disallow: /x")
   expect_identical(d$line, 3:4)
   expect_match(d$message, "line 2 already", fixed = TRUE, all = TRUE)
-  # As for any rule, a twin is not the line named, and a pattern Yandex's
-  # matcher ignores is not repeated by one it applies.
+  # As for any rule, a twin is not the line named. Yandex's matcher ignores
+  # a raw pattern and a prefix key alike, so the second adds nothing there.
   d <- big("Disallow: /%c3%a9", "Disallow: /%C3%A9", "DisallowFoo: /%C3%A9")
   expect_match(d$message[d$line == 4L], "line 3 already", fixed = TRUE)
-  expect_identical(nrow(big("Disallow: /\u00e9", "DisallowFoo: /%C3%A9")), 0L)
+  expect_identical(big("Disallow: /\u00e9", "DisallowFoo: /%C3%A9")$line, 3L)
+  # Nor is a rule it applies a repeat of one it ignores.
+  d <- big("Disalow: /x", "Disallow: /x", "DisallowFoo: /x")
+  expect_identical(d$line, 4L)
 })
 
 test_that("a key with no state of its own says what is known", {

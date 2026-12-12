@@ -1,0 +1,22 @@
+family	reader	body	targets	purpose
+utf8-escape	ex_run	User-agent: *\nDisallow: /r/caf\xC3\xA9\nDisallow: /r/caf%C3%A9\nDisallow: /r/caf%c3%a9\nAllow: /other\n	/other /none/x	raw, upper and lower escape of one UTF-8 letter; two unchanged controls
+nfc-nfd	ex_run	User-agent: *\nDisallow: /n/\xC3\xA9\nDisallow: /n/e\xCC\x81\nAllow: /other\n	/none/x /n/%C3%A9 /n/e%CC%81	composed and decomposed spelling of one letter
+above-latin1	ex_run	User-agent: *\nDisallow: /y/\xD0\xBA\nDisallow: /y/%D0%BA\nAllow: /other\n	/none/x	a letter above U+00FF, outside Bing's measured inert set
+hex-case	ex_run	User-agent: *\nDisallow: /h/a%2Fb\nDisallow: /h/a%2fb\nAllow: /other\n	/h/a/b /none/x	upper and lower escape of a reserved character
+unreserved	ex_run	User-agent: *\nDisallow: /t/~joe\nDisallow: /t/%7Ejoe\nAllow: /other\n	/t/%7ejoe /none/x	an unreserved character raw and escaped
+query	ex_run	User-agent: *\nDisallow: /q?k=a%20b\nDisallow: /q?k=a b\nAllow: /other\n	/q?k=a+b /q?a='x' /none/x	a space in the query, escaped and raw
+double	ex_run	User-agent: *\nDisallow: /d/a%252eb\nDisallow: /d/a%2eb\nAllow: /other\n	/d/a.b /none/x	an escape and its double encoding
+dot-segment	ex_run	User-agent: *\nDisallow: /blocked/\nAllow: /open/\n	/open/../blocked/x /blocked/../open/x /open/%2e%2e/blocked/x /blocked/%2e%2e/open/x /open/./x /open\\..\\blocked/x	both directions of a decision change, and a changed target with an equal decision
+query-slash	ex_run	User-agent: *\nDisallow: /qs?q=/\nDisallow: /qe?q=%2F\nAllow: /other\n	/qs?q=%2F /qe?q=/ /qe?q=%2f	a slash in the query, raw and escaped, in the rule and the target
+single-rule	ex_run	User-agent: *\nDisallow: /s/\xC3\xA9\n	/s/%C3%A9 /s/%c3%a9 /none/x	a raw rule with no twin
+malformed-escape	ex_run	User-agent: *\nDisallow: /m/a%\nDisallow: /m/a%25\nAllow: /other\n	/m/a%zz /none/x	a lone percent sign
+invalid-utf8-target	ex_run	User-agent: *\nDisallow: /r/caf\nAllow: /other\n	/r/caf\xE9 /other	a target that is not UTF-8 (matrix row i1)
+invalid-utf8-unmarked	unmarked	User-agent: *\nDisallow: /r/caf\nAllow: /other\n	/r/caf\xE9 /other	the same target as an unmarked string
+nul-removed	ex_run	User-agent: *\nDisallow: /a\x00b\nDisallow: /z\n	/ab /a /z	a NUL in a rule, removed before evaluation by ex_run()
+nul-raw	raw	User-agent: *\nDisallow: /a\x00b\nDisallow: /z\n	/ab /a /z	the same body as raw bytes
+bom	raw	\xEF\xBB\xBFUser-agent: *\nDisallow: /b/\n	/b/x /none/x	a whole byte-order mark
+bom-partial-2	raw	\xEF\xBBUser-agent: *\nDisallow: /b/\n	/b/x /none/x	the first two bytes of the mark
+bom-partial-1	raw	\xEFUser-agent: *\nDisallow: /b/\n	/b/x /none/x	the first byte of the mark
+invalid-utf8-body	raw	User-agent: *\nDisallow: /r/caf\xE9\nDisallow: /z\n	/r/caf%E9 /z	a Latin-1 byte in a rule
+long-line	raw	User-agent: *\nDisallow: /l/\{61*17000}\nDisallow: /z\n	/l/\{61*16800} /z	a rule line past Google's 16,663-byte line buffer
+empty-group	raw	User-agent: *\nDisallow: /e/\n\nUser-agent: Googlebot\nUser-agent: bingbot\nUser-agent: Yandex\n	/e/x /none/x	a named group with no rule, last in the body, beside a * group

@@ -381,3 +381,368 @@ test_that("robots_validate_url records unavailable HTTP and transport rows", {
   expect_true("acquisition_http_other_2xx" %in% v$diagnostics$code)
   expect_true("acquisition_safety_refused" %in% v$diagnostics$code)
 })
+
+# --- Whole reports of odd bodies (design/edge-case-catalog.md) --------------
+
+# Every row of the report, as `code@line` in the order given; a row about the
+# whole document has the line NA.
+val_rows <- function(body) {
+  d <- robots_validate_text(body)$diagnostics
+  sprintf("%s@%s", d$code, d$line)
+}
+
+val_bytes <- function(...) {
+  parts <- lapply(list(...), function(p) if (is.raw(p)) p else charToRaw(p))
+  unlist(parts, use.names = FALSE)
+}
+
+val_check_rows <- function(cases) {
+  for (name in names(cases)) {
+    expect_identical(val_rows(cases[[name]][[1L]]), cases[[name]][[2L]],
+                     label = name)
+  }
+}
+
+test_that("a body that holds no rule draws no_rules alone", {
+  # RFC 9309 section 2.2.1: with no group, or an empty one, no rules apply.
+  sitemap <- "Sitemap: https://example.com/sitemap.xml\n"
+  val_check_rows(list(
+    blank = list("  \n\t\n \r\n", "no_rules@NA"),
+    comments = list("# nothing to see\n# still nothing\n", "no_rules@NA"),
+    sitemap = list(sitemap, "no_rules@NA"),
+    comments_and_sitemap = list(
+      paste0("# site map below\n", sitemap, "# end\n"), "no_rules@NA"
+    ),
+    user_agent_only = list("User-agent: *\n", "no_rules@NA")
+  ))
+})
+
+test_that("a byte that hides a directive is reported with what it costs", {
+  bom <- as.raw(c(0xef, 0xbb, 0xbf))
+  val_check_rows(list(
+    bom_before_only_rule = list(
+      val_bytes("User-agent: *\n", bom, "Disallow: /a\n"),
+      c("misplaced_byte_order_mark@2", "unknown_directive@2", "no_rules@NA")
+    ),
+    bom_before_user_agent = list(
+      val_bytes("User-agent: *\nDisallow: /a\n\n", bom,
+                "User-agent: FooBot\nDisallow: /b\n"),
+      c("misplaced_byte_order_mark@4", "unknown_directive@4",
+        "wildcard_group_not_obeyed@1")
+    ),
+    bom_doubled = list(
+      val_bytes(bom, bom, "User-agent: *\nDisallow: /a\n"),
+      c("byte_order_mark@1", "misplaced_byte_order_mark@1",
+        "unknown_directive@1", "rule_without_user_agent@2",
+        "missing_user_agent@NA")
+    ),
+    invalid_utf8_key = list(
+      val_bytes("User-agent: *\nDis", as.raw(0xff), "allow: /a\n"),
+      c("invalid_utf8@2", "unknown_directive@2", "no_rules@NA")
+    )
+  ))
+})
+
+test_that("a UTF-16 body names its NULs, its encoding and the hidden rule", {
+  text <- charToRaw("User-agent: *\nDisallow: /a\n")
+  nul <- raw(length(text))
+  le <- as.vector(rbind(text, nul))
+  be <- as.vector(rbind(nul, text))
+  hidden <- c("utf16_or_utf32_encoding@NA", "rules_after_nul_removal@NA")
+  val_check_rows(list(
+    le_bom = list(
+      c(as.raw(c(0xff, 0xfe)), le),
+      c(paste0("nul_byte@", 1:3), "invalid_utf8@1", "malformed_line@1", hidden)
+    ),
+    le = list(le, c(paste0("nul_byte@", 1:3), "malformed_line@1", hidden)),
+    be_bom = list(
+      c(as.raw(c(0xfe, 0xff)), be),
+      c(paste0("nul_byte@", 1:2), "invalid_utf8@1", "malformed_line@1", hidden)
+    )
+  ))
+})
+
+test_that("a well-formed named group draws nothing", {
+  # RFC 9309 section 2.2: stacked User-agent lines, a blank line inside a
+  # group and (section 2.2.4) a Sitemap line between two rules are all valid.
+  val_check_rows(list(
+    shared = list(
+      "User-agent: FooBot\nUser-agent: BarBot\nDisallow: /x\n", character()
+    ),
+    user_agent_after_rule = list(
+      "User-agent: FooBot\nDisallow: /x\nUser-agent: BarBot\nDisallow: /y\n",
+      character()
+    ),
+    blank_in_group = list("User-agent: FooBot\n\nDisallow: /x\n", character()),
+    sitemap_in_group = list(
+      paste0("User-agent: FooBot\nDisallow: /x\n",
+             "Sitemap: https://example.com/sitemap.xml\nDisallow: /y\n"),
+      character()
+    )
+  ))
+})
+
+test_that("valid spellings of a `*` group draw only the note on its readers", {
+  # wildcard_group_not_obeyed is about who reads `*`, not how it is written.
+  note <- "wildcard_group_not_obeyed@1"
+  star <- function(...) {
+    list(paste0("User-agent: *\n", paste0(c(...), "\n", collapse = "")), note)
+  }
+  val_check_rows(list(
+    crlf = list("User-agent: *\r\nDisallow: /a\r\n", note),
+    cr = list("User-agent: *\rDisallow: /a\rDisallow: /b\r", note),
+    mixed = list("User-agent: *\r\nDisallow: /a\rDisallow: /b\nDisallow: /c",
+                 note),
+    no_final_newline = list("User-agent: *\nDisallow: /a", note),
+    trailing_blanks = list("User-agent: * \nDisallow: /a \t\n", note),
+    inline_comment = list(
+      "User-agent: * # everyone\nDisallow: /a # private\n", note
+    ),
+    space_before_colon = list("User-agent : *\nDisallow : /a\n", note),
+    indented = list("  User-agent: *\n\tDisallow: /a\n", note),
+    upper_case_keys = list("USER-AGENT: *\nDISALLOW: /a\n", note),
+    escaped_utf8 = star("Disallow: /caf%C3%A9"),
+    escaped_slash = star("Disallow: /a%2Fb"),
+    raw_slash = star("Disallow: /a/b"),
+    tilde = star("Disallow: /~joe"),
+    upper_case_path = star("Disallow: /Private"),
+    double_star = star("Disallow: /a**b"),
+    star_dollar = star("Disallow: /*$"),
+    longer_star = star("Disallow: /p", "Allow: /p*")
+  ))
+  last <- function(body) robots_validate_text(body)$documents$final_newline
+  expect_false(last("User-agent: *\nDisallow: /a"))
+  expect_true(last("User-agent: *\nDisallow: /a\n"))
+})
+
+test_that("odd `$` rules, agent names and joined groups keep their lines", {
+  val_check_rows(list(
+    lone_dollar = list(
+      "User-agent: *\nDisallow: $\n",
+      c("rule_missing_leading_slash@2", "wildcard_group_not_obeyed@1")
+    ),
+    dollar_then_star = list(
+      "User-agent: *\nDisallow: /a$*\n",
+      c("rule_inner_dollar@2", "wildcard_group_not_obeyed@1")
+    ),
+    digit_in_token = list("User-agent: Bot2\nDisallow: /x\n",
+                          "user_agent_cut@1"),
+    star_prefixed_token = list("User-agent: *bot\nDisallow: /x\n",
+                               "user_agent_cut@1"),
+    crawl_delay_between_agents = list(
+      "User-agent: FooBot\nCrawl-delay: 5\nUser-agent: BarBot\nDisallow: /x\n",
+      c("unsupported_directive@2", "user_agent_joined_across_directive@3")
+    )
+  ))
+})
+
+test_that("odd groups and a script-first page give the rows of their lines", {
+  # The catalog's grouping cases that name two agents, or Googlebot alone of
+  # Google's tokens, and its one-line page whose doctype stands mid-line.
+  rule <- "\nDisallow: /x\n"
+  val_check_rows(list(
+    blank_between_agents = list(
+      paste0("User-agent: FooBot\n\nUser-agent: BarBot", rule),
+      "user_agent_joined_across_blank@3"
+    ),
+    googlebot_version = list(
+      paste0("User-agent: Googlebot/2.1", rule),
+      c("user_agent_cut@1", "agent_family_partial@1")
+    ),
+    googlebot_upper_case = list(
+      paste0("User-agent: GOOGLEBOT", rule), "agent_family_partial@1"
+    ),
+    googlebot_beside_star = list(
+      paste0("User-agent: Googlebot", rule, "\nUser-agent: *\nDisallow: /y\n"),
+      c("wildcard_disallows_not_inherited@1", "agent_family_partial@1",
+        "wildcard_group_not_obeyed@4")
+    ),
+    html_script_first = list(
+      paste0("<script>var a={b:1};</script><style>p{color:red}</style>",
+             "<!DOCTYPE html><html><body>x</body></html>\n"),
+      "html_body@NA"
+    )
+  ))
+})
+
+# --- What a row says Google reads -------------------------------------------
+
+val_lines <- function(...) paste0(c(...), "\n", collapse = "")
+
+# The messages of the report's `code` rows.
+val_says <- function(body, code) {
+  d <- robots_validate_text(body)$diagnostics
+  d$message[d$code == code]
+}
+
+# Google's decision for `token` on `path`.
+val_google <- function(body, token, path) {
+  robots_evaluate_text_v1(body, paste0("https://example.com", path), token,
+                          reader = "google")$results$url_decision
+}
+
+test_that("a row naming a cut User-agent value says what Google reads", {
+  # Google's parser keeps a value's leading letters, `_` and `-` (robots.cc
+  # ExtractUserAgent), so the agent a row names as written is another token.
+  reads <- "Google's matcher reads only a product token from "
+  one <- " and takes the agent to be that token; see the user_agent_cut row."
+  cases <- list(
+    allow_reopens_wildcard_disallow = list(
+      val_lines("User-agent: *", "Disallow: /private", "",
+                "User-agent: GPT.Bot", "Disallow: /private",
+                "Allow: /private/public"),
+      paste0(reads, "`GPT.Bot` (line 4)", one)
+    ),
+    # Only the cut agent of a row that names two is in the sentence.
+    wildcard_rules_not_inherited = list(
+      val_lines("User-agent: *", "Allow: /x", "",
+                "User-agent: Peer39_Crawler", "Disallow: /b", "",
+                "User-agent: Spinbot", "Disallow: /c"),
+      paste0(reads, "`Peer39_Crawler` (line 4)", one)
+    ),
+    wildcard_disallows_not_inherited = list(
+      val_lines("User-agent: *", "Disallow: /a", "",
+                "User-agent: Peer39_Crawler", "Disallow: /b", "",
+                "User-agent: Peer42", "Disallow: /c"),
+      paste0(reads, "`Peer39_Crawler` (line 4) and `Peer42` (line 7) and ",
+             "takes each agent to be its token; see the user_agent_cut rows.")
+    ),
+    user_agent_joined_across_blank = list(
+      val_lines("User-agent: Foo Bar", "", "User-agent: Baz", "Disallow: /"),
+      paste0(reads, "`Foo Bar` (line 1)", one)
+    ),
+    user_agent_joined_across_directive = list(
+      val_lines("User-agent: Foo Bar", "Crawl-delay: 1", "User-agent: Baz",
+                "Disallow: /"),
+      paste0(reads, "`Foo Bar` (line 1)", one)
+    ),
+    empty_disallow_with_full_block = list(
+      val_lines("User-agent: Spinn3r", "Disallow:", "Disallow: /"),
+      paste0(reads, "`Spinn3r` (line 1)", one)
+    ),
+    ai_training_token_stacked = list(
+      val_lines("User-agent: Foo Bar", "Crawl-delay: 1",
+                "User-agent: __usage_ai-training", "Disallow: /"),
+      paste0(reads, "`Foo Bar` (line 1)", one)
+    )
+  )
+  for (code in names(cases)) {
+    said <- val_says(cases[[code]][[1L]], code)
+    expect_length(said, 1L)
+    expect_match(said, cases[[code]][[2L]], fixed = TRUE, label = code)
+  }
+  # A value Google reads whole gets no such sentence.
+  whole <- val_says(
+    val_lines("User-agent: *", "Disallow: /a", "", "User-agent: Spinbot",
+              "Disallow: /b"),
+    "wildcard_disallows_not_inherited"
+  )
+  expect_length(whole, 1L)
+  expect_no_match(whole, reads, fixed = TRUE)
+})
+
+test_that("under a full block only the lost `*` Allow rules are listed", {
+  # RFC 9309 section 2.2.1: the named group replaces `*`. It blocks every
+  # path, so a `*` Disallow it lacks changes nothing.
+  said <- function(star, named = "Disallow: /") {
+    val_says(val_lines("User-agent: *", star, "User-agent: FooBot", named),
+             "wildcard_rules_not_inherited")
+  }
+  one <- said(c("Allow: /a", "Disallow: /b"))
+  expect_length(one, 1L)
+  expect_match(one, paste(
+    "FooBot obeys only this group, which disallows `/`, so this",
+    "`User-agent: *` Allow rule may be meant as an exception and does not",
+    "apply to it: Allow: /a (line 2). "
+  ), fixed = TRUE)
+  expect_no_match(one, "Disallow: /b", fixed = TRUE)
+
+  two <- said(c("Allow: /a", "Disallow: /b", "Allow: /c"))
+  expect_length(two, 1L)
+  expect_match(two, paste(
+    "these `User-agent: *` Allow rules may be meant as exceptions and do",
+    "not apply to it: Allow: /a (line 2), Allow: /c (line 4). "
+  ), fixed = TRUE)
+
+  for (value in c("/*", "*", "/**")) {
+    row <- said(c("Allow: /a", "Disallow: /b"), paste("Disallow:", value))
+    expect_match(row, ": Allow: /a (line 2). ", fixed = TRUE, label = value)
+  }
+  # Nothing to list: no Allow, or one that allows every path.
+  expect_length(said(c("Disallow: /a", "Disallow: /b")), 0L)
+  expect_length(said(c("Allow: /", "Disallow: /b")), 0L)
+  # An Allow of the group's own ends the full block: both rules are listed.
+  expect_match(said(c("Allow: /a", "Disallow: /b"),
+                    c("Disallow: /", "Allow: /x")),
+               ": Allow: /a (line 2), Disallow: /b (line 3).", fixed = TRUE)
+})
+
+test_that("a key glued to a crawler's name says which group it falls to", {
+  # `User-agent: ExampleBotAllow: /` names `ExampleBotAllow` for Google, so
+  # the crawler meant goes to another group, or to none. Each sentence is
+  # held against Google's decision on /x (its own group), /y (the `*` group)
+  # and /a (the Googlebot group).
+  glued <- function(word) paste0("User-agent: ", word, "Allow: /")
+  star <- c("User-agent: *", "Disallow: /y", "")
+  parent <- c("User-agent: Googlebot", "Disallow: /a", "")
+  # Google's crawler pages: APIs-Google ignores `*`; Googlebot-Image also
+  # goes by `Googlebot`.
+  by_parent <- paste("Unless another group names it by its token or its",
+                     "parent's, a crawler going by `Googlebot-Image` ")
+  cases <- list(
+    falls_to_star = list(
+      "ExampleBot", c(star, glued("ExampleBot"), "Disallow: /x"),
+      paste("Unless another group names it, a crawler going by `ExampleBot`",
+            "gets the `User-agent: *` group from Google's matcher."),
+      c("allow", "disallow", "allow")
+    ),
+    ignores_star = list(
+      "APIs-Google", c(star, glued("APIs-Google"), "Disallow: /x"),
+      paste("a crawler going by `APIs-Google` gets no rules from Google's",
+            "matcher: Google's APIs-Google ignores `User-agent: *`."),
+      c("allow", "allow", "allow")
+    ),
+    ignores_star_in_its_group = list(
+      "AdsBot-Google",
+      c("User-agent: *", glued("AdsBot-Google"), "Disallow: /x"),
+      paste("a crawler going by `AdsBot-Google` gets no rules from Google's",
+            "matcher: Google's AdsBot-Google ignores `User-agent: *`."),
+      c("allow", "allow", "allow")
+    ),
+    parent_before_star = list(
+      "Googlebot-Image",
+      c(parent, star, glued("Googlebot-Image"), "Disallow: /x"),
+      paste0(by_parent, "gets the `User-agent: *` group from Google's ",
+             "matcher."),
+      c("allow", "allow", "disallow")
+    ),
+    parent_and_no_star = list(
+      "Googlebot-Image",
+      c(parent, glued("Googlebot-Image"), "Disallow: /x"),
+      paste0(by_parent, "gets no rules from Google's matcher: the file has ",
+             "no `User-agent: *` group."),
+      c("allow", "allow", "disallow")
+    ),
+    parent_in_its_group = list(
+      "Googlebot-Image",
+      c("User-agent: Googlebot", glued("Googlebot-Image"), "Disallow: /x", "",
+        star),
+      paste("a crawler going by `Googlebot-Image` still gets this group from",
+            "Google's matcher, since line 1 of the group names its parent",
+            "token `Googlebot`."),
+      c("disallow", "allow", "allow")
+    )
+  )
+  for (name in names(cases)) {
+    case <- cases[[name]]
+    body <- val_lines(case[[2L]])
+    said <- val_says(body, "directive_in_value")
+    expect_length(said, 1L)
+    expect_match(said, case[[3L]], fixed = TRUE, label = name)
+    expect_identical(
+      vapply(c("/x", "/y", "/a"), val_google, "", body = body,
+             token = case[[1L]], USE.NAMES = FALSE),
+      case[[4L]], label = name
+    )
+  }
+})
