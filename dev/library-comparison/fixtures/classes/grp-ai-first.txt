@@ -1,0 +1,8 @@
+User-agent: GPTBot
+User-agent: Google-Extended
+Disallow: /
+
+User-agent: *
+Disallow: /tmp/
+Disallow: /private/
+Allow: /search?

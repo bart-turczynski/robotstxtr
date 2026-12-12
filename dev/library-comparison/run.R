@@ -6,10 +6,10 @@
 # reads its classes from this output.
 #
 # The cases are every row of the edge-case catalog
-# (tests/testthat/fixtures/edge-cases/manifest.csv, on https://example.com)
-# plus the synthesized class fixtures in
-# tests/testthat/fixtures/library-comparison-dqqkvwts/ (manifest.csv there,
-# same body-file rules: `<file>.txt` verbatim, `<file>.hex` lowercase
+# (dev/library-comparison/fixtures/edge-cases/manifest.csv, on
+# https://example.com) plus the synthesized class fixtures in
+# dev/library-comparison/fixtures/classes/ (manifest.csv there, same
+# body-file rules: `<file>.txt` verbatim, `<file>.hex` lowercase
 # hexadecimal; a `body_file` is relative to that directory, so a class row
 # can reuse a catalog body as `../edge-cases/<id>.txt`).
 #
@@ -26,13 +26,12 @@
 # catalog rows' answers in the committed record's form).
 #
 # Exit status 1 when a class fixture's live answer drifts from the answer its
-# manifest row records (the doc and the pinned test would then be stale), when
-# a catalog row's live answer drifts from catalog-answers.csv in that
-# directory or the file misses a catalog row or names one that is gone, when
-# robotstxtr differs from the reference on a row `expected_split` does not
-# name, or when a row it names no longer differs (the documented split policy
-# changed, so the list, the pinned test and the doc must change with it);
-# 0 otherwise.
+# manifest row records (the doc would then be stale), when a catalog row's
+# live answer drifts from catalog-answers.csv in that directory or the file
+# misses a catalog row or names one that is gone, when robotstxtr differs
+# from the reference on a row `expected_split` does not name, or when a row
+# it names no longer differs (the documented split policy changed, so the
+# list and the doc must change with it); 0 otherwise.
 
 options(width = 160L)
 args <- commandArgs(trailingOnly = TRUE)
@@ -90,14 +89,9 @@ read_cases <- function(dir, source) {
   m
 }
 
-edge <- read_cases(
-  file.path(root, "tests", "testthat", "fixtures", "edge-cases"), "catalog"
-)
-own <- read_cases(
-  file.path(root, "tests", "testthat", "fixtures",
-            "library-comparison-dqqkvwts"),
-  "dqqkvwts"
-)
+fixtures <- file.path(root, "dev", "library-comparison", "fixtures")
+edge <- read_cases(file.path(fixtures, "edge-cases"), "catalog")
+own <- read_cases(file.path(fixtures, "classes"), "dqqkvwts")
 keep <- c("source", "class", "id", "dir", "body_file", "path", "token")
 cases <- rbind(edge[keep], own[keep])
 cases$url <- paste0("https://example.com", cases$path)
@@ -321,10 +315,7 @@ utils::write.csv(
   catalog_live, file.path(out_dir, "catalog-answers.csv"),
   row.names = FALSE, fileEncoding = "UTF-8"
 )
-catalog_record <- file.path(
-  root, "tests", "testthat", "fixtures", "library-comparison-dqqkvwts",
-  "catalog-answers.csv"
-)
+catalog_record <- file.path(fixtures, "classes", "catalog-answers.csv")
 catalog_want <- if (file.exists(catalog_record)) {
   utils::read.csv(
     catalog_record, colClasses = "character", na.strings = character(),

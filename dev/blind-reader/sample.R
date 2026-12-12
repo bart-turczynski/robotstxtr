@@ -253,7 +253,11 @@ probe_base <- function(h, value) {
 # `unspecified` matches. A row whose token is refused as input is neither.
 
 anchor_rows <- function(pkg, n_silent) {
-  dir <- file.path(pkg, "tests", "testthat", "fixtures", "edge-cases")
+  dir <- file.path(pkg, "dev", "library-comparison", "fixtures", "edge-cases")
+  if (!dir.exists(dir)) {
+    # A --pkg tree from before the fixtures left the test suite.
+    dir <- file.path(pkg, "tests", "testthat", "fixtures", "edge-cases")
+  }
   m <- utils::read.csv(file.path(dir, "manifest.csv"), colClasses = "character",
                        na.strings = character(), encoding = "UTF-8")
   m$row <- seq_len(nrow(m))

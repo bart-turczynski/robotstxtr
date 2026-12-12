@@ -569,9 +569,9 @@ would silently turn every bing and yandex row into that unbounded row. U4
 MUST change that gate together with the rename, and also:
 - `dev/corpus/harness.R`, whose `resolves` column catches the
   `robotstxtr_unresolvable_matcher_profile` abort to drop pairs;
-- `tests/testthat/test-bounded-profile-conformance-gcnlckao.R`, which
+- `tests/testthat/test-bounded-profile-conformance.R`, which
   asserts `token_policy` `"bounded_profiles"`;
-- `tests/testthat/test-resolve-matcher-profile-nvuwpktu.R` and the
+- `tests/testthat/test-resolve-matcher-profile.R` and the
   resolver's roxygen and man page.
 
 Its `try(... "yandex", "YandexBot")` example changes with ROBO-hegmdbon,
@@ -783,26 +783,28 @@ and the renamed presets, and the normalization undoes exactly the rename.
 
 **What U2 moves:**
 
-- `tests/testthat/test-engine-contract-v1-unowhvjx.R`, the revision
-  assertions;
-- `tests/testthat/_snaps/engine-contract-v1-unowhvjx.md`, the three print
-  headers that read `[2026-11-28.2]`, plus any `Group note:` line;
+- `tests/testthat/test-engine-contract.R`, the revision assertions;
+- the three print headers that read `[2026-11-28.2]`, plus any
+  `Group note:` line (the snapshot file that held them went with the
+  test cutover);
 - the matcher seam pin, in two parts:
-  - `seam_new_columns` in `helper-matcher-seam-pin-bukqpjli.R` gains the
+  - `seam_new_columns` in the seam pin helper (no longer in the tree)
+    gains the
     five columns, so the digests leave them out;
   - the pin then moves only where an existing column changes. It does: the
     edge-case manifest uses the token `Bot2`, which fails the grammar. Its
     bing and yandex rows become the refused row of 3.3. U2 therefore
     re-pins with `seam_pin_write()`, and its merge request names the cases
     that moved;
-  - `.gitleaksignore` pins `fixtures/matcher-seam-pin-bukqpjli.csv` by line,
+  - `.gitleaksignore` pinned the seam fixture by line (the fixture is no
+    longer in the tree),
     so U2 re-checks those fingerprints after re-pinning;
-- `test-agent-presets-uyfryhlz.R`, `test-claude-size-refusal-osdvlmma.R`,
-  `test-capability-boundary-mhzmembp.R`, `test-crawler-tokens-fbbmvbob.R`
-  and `test-resolve-matcher-profile-nvuwpktu.R`, for the rename, the class
-  names and the capability invariants;
-- `test-yandex-size-line-wjgpdpcv.R`, which calls with `preset =`;
-- `test-product-token-grammar-mtmkpwuf.R`, where 2.1 flips:
+- `test-reader-token-model.R`, `test-reader-limits.R`,
+  `test-spec-compliance.R`, `test-engine-contract.R`,
+  `test-crawler-tokens.R` and `test-resolve-matcher-profile.R`, for the
+  rename, the class names and the capability invariants;
+- the yandex size-line cases, which called with `preset =`;
+- `test-product-token-grammar.R`, where 2.1 flips:
   - "the bounded backends keep their own refusals", whole;
   - "google and rfc9309 publish the grammar; bounded backends do not": its
     `expect_null(cap$yandex$product_token_grammar)`,
@@ -811,7 +813,7 @@ and the renamed presets, and the normalization undoes exactly the rename.
   - "the validator refuses a misplaced or unknown grammar": its `bounded`
     case, `cap$yandex$product_token_grammar <- "rfc9309_identifier"`
     expected to abort;
-- `test-bounded-profile-conformance-gcnlckao.R`, "BP8 near misses stay
+- `test-bounded-profile-conformance.R`, "BP8 near misses stay
   unsupported in the backend's own vocabulary": its out-of-grammar near
   misses (`Yandex/1.0`, `Yandex Additional Bot`, `" Yandex"`, `"Yandex "`,
   `*`, the Cyrillic `Yandeх`, `123`; on bing `Bingbot/2.0`, `bingbot2`,
@@ -820,11 +822,11 @@ and the renamed presets, and the normalization undoes exactly the rename.
   near misses (`YandexBot`, `YandexImages`, `YandexMobileBot`,
   `YandexAccessibilityBot`, `YandexComBot`, `YandexAdditional`; `msnbot`,
   `BingPreview`, `bing`, `adidx`) keep the core's refusal until U4;
-- `test-duplicate-rule-cut-qwfoyouo.R`, "the Bing and Yandex matchers keep
-  those groups apart": its last two probes, tokens `bingbot/2.0`
-  (`unsupported_profile`) and `Yandex 2.0` (`not_evaluated`), become the
-  refused row;
-- `test-corpus-harness-qbxsydcf.R`, whose `grammar_ok` is TRUE on bing and
+- the duplicate-rule cut test (removed by 4c723b1), "the Bing and Yandex
+  matchers keep those groups apart": its last two probes, tokens
+  `bingbot/2.0` (`unsupported_profile`) and `Yandex 2.0` (`not_evaluated`),
+  become the refused row;
+- `dev/corpus/tests/test-corpus-harness-qbxsydcf.R`, whose `grammar_ok` is TRUE on bing and
   yandex today and follows the published grammar after 2.1.
 
 The seam pin MUST move again whenever a yandex or bing column changes, as
@@ -897,9 +899,10 @@ time (the package has no `.onLoad`):
   the `validate_matcher_status_v2()` call there, which guards
   `matcher_status` the same way on every call. A non-NA value outside the
   set aborts with class `robotstxtr_group_selection_provenance_invariant`;
-- **a test** in `test-reader-token-bqfdoimn.R` MUST check that every
-  `readers$group_selection` row's non-NA provenance is in the set, for
-  `robots_engine_contract_v1()` and `robots_engine_contract_v2()`.
+- **a test** MUST check that every `readers$group_selection` row's non-NA
+  provenance is in the set, for `robots_engine_contract_v1()` and
+  `robots_engine_contract_v2()`. That test went with the test cutover
+  (4c723b1), and no test checks it now.
 
 **The validator (ROBO-frmysrfv)** MUST key its per-engine checks on reader
 names (`google`, `bing`, `yandex`, `chatgpt`, `claude`). Nothing in
@@ -977,8 +980,8 @@ ticket.
      message only);
    - the regenerated man pages;
    - the tests and snapshots in section 5, BP8's out-of-grammar half
-     included, plus a new
-     `test-reader-token-bqfdoimn.R` for the matrix: each reader × its own
+     included, plus a new test file for the matrix (removed by 4c723b1;
+     `test-reader-token-model.R` holds a part of it): each reader × its own
      tokens, another engine's token and RandomBot, against a `*`-only file,
      a named-group-plus-`*` file, and Googlebot plus `*` for
      Googlebot-Image. It also covers every line of the table in 2.4 (the
@@ -1017,9 +1020,9 @@ ticket.
      `bounded_profiles` gate in `resolve_one_matcher_profile_v1()`, the two
      new columns, the roxygen and man page;
    - `dev/corpus/harness.R` (the `resolves` column);
-   - `tests/testthat/test-bounded-profile-conformance-gcnlckao.R` (its
+   - `tests/testthat/test-bounded-profile-conformance.R` (its
      `token_policy` assertions and BP8's in-grammar half; U2 moved BP8's
-     out-of-grammar half) and `test-resolve-matcher-profile-nvuwpktu.R`,
+     out-of-grammar half) and `test-resolve-matcher-profile.R`,
      with the bing and yandex tests, and a second re-pin of the seam;
    - both integration specs' amendments (section 9);
    - its two NEWS bullets (3.3: class 5, and the `token_policy` change) and
@@ -1136,7 +1139,7 @@ so did AGEN-ypakknxh's and AGEN-hpjulvuu's chatgpt rows (ROBO-ljqhrlgx).
 - 2026-12-05 (U2, the lead's ruling): §3.5's two-class abort for a token 2.1 refuses is U4's. Until then `resolve_one_matcher_profile_v1()` aborts on such a token with `product_token_error_message_v1()`'s message and class `robotstxtr_unresolvable_matcher_profile` alone; U4 adds `robots_invalid_product_token`.
 - 2026-12-07 (U4): the vendored generic-mode API is `Policy::EvaluateToken`, returning `TokenEvaluationResult{status, decision, selection}` (yandex: `match` for `decision`), `TokenSelection{profile, tier, groups}`, `SelectionTier{named, wildcard, none}` and `SelectedGroup{start_line, qualifying_user_agent_lines}`. The names U3's shared decisions of 2026-11-29 used (`basis`, tier `exact`, `line`, `declaration_lines`) did not ship. U4 binds `EvaluateToken` for every bing and yandex row, recorded tokens included, since for those it gives exactly `Evaluate`'s and `EvaluateChecked`'s status and decision.
 - 2026-12-07 (U4): §3.5's recorded-token list (`bingbot`, `adidxbot`, `Yandex`, `YandexAdditionalBot`) predates ROBO-hegmdbon. The live recorded set is the capability's `supported_profiles`, which also holds `YandexBot`.
-- 2026-12-07 (U4): §4.1's `group_token` on bing and yandex reads the reported tier: the caller's token as given on `named` (as `google_group_token_v1()` reads the own group), `*` on `wildcard`, NA on `none` and on every row the core did not evaluate. It names the caller's token even where the group's value is wider: under `bingbot` a `bingbot/2.0` group (B2), and under `YandexBot` a `Yandex` group (the prefix rule). It is filled on recorded rows too, so the bing and yandex pins moved only in `group_token` (`test-reader-token-bqfdoimn.R` checks the recorded digests with it reset to NA).
+- 2026-12-07 (U4): §4.1's `group_token` on bing and yandex reads the reported tier: the caller's token as given on `named` (as `google_group_token_v1()` reads the own group), `*` on `wildcard`, NA on `none` and on every row the core did not evaluate. It names the caller's token even where the group's value is wider: under `bingbot` a `bingbot/2.0` group (B2), and under `YandexBot` a `Yandex` group (the prefix rule). It is filled on recorded rows too, so the bing and yandex pins moved only in `group_token` (the test that checked the recorded digests with it reset to NA went with 4c723b1).
 - 2026-12-07 (U4): the comparator's bing and yandex `decisions` capability is `available`; `selected_group` waits on each backend's parse inventory, `not_available: ROBO-clmquwuo` (bing) and `not_available: ROBO-yvcpayax` (yandex), since `selected_group_lines` is joined from an inventory. N6 is retired, not reused. §9's pointers carry the date of this spec and say they are in force since U4.
 - 2026-12-07 (U4 review): §3.5's `note` is not "today's crawler-identity hint" verbatim. That hint said the token was "not a matcher-profile selector", but such a token now resolves, so the note says it is not a recorded profile and that the generic mode decides it, `exact_else_wildcard` as `project_behavior`; on yandex it ends with N3's caveat (4.3), the `Yandex` middle tier the generic mode skips.
 - 2026-12-07 (ROBO-gcurzngy): AGEN-olwbyctv and AGEN-hpjulvuu measured two of section 10's `inferred` Claude-User cases. Its own group allowing beside a `*` group is `observed`, and so is `*` (no group) in a file with no `*` group of its own whose other groups name only Claude-SearchBot, ClaudeBot, anthropic-ai, claude-web, Claude, Anthropic, Claude- or OAI-SearchBot (K4, 2026-12-02). A sibling's group beside a real `*` group stays `inferred`: no file paired them. N7 (§4.3), §2.2, §7 and section 10's table are updated in place; the change joins the unreleased `2026-12-07.1`. No decision moved.

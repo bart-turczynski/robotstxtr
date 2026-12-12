@@ -13,7 +13,7 @@ never edit it). The other job names below are the template's.
 | --- | --- | --- |
 | hygiene hooks | pre-commit, at commit and at push | `.pre-commit-config.yaml`. At commit and again at push: the hygiene fixers (end of file, trailing whitespace, line endings; the vendored trees, the Yandex corpus and testthat snapshots excluded), the large-file, merge-conflict, YAML and case-conflict checks, and codespell. At push only: the toolchain, citation, BugReports and NEWS terseness checks, the `check-citation.py`, `check-bugreports.py` and `check-news.py` self-tests when those scripts change, and the `fleet-ci-hook-installed` check (refuses the push when fleet-ci's hook is not installed) |
 | T0 | every push whose diff against `main` is docs-only (`design/**/*.md` and the like, minus `.fleet-ci.yml`'s `docs_exclude`: `_pkgdown.yml`, `design/engine-profiles.md`, `design/rfc9309-matcher.md`; plus its `docs_include`, top-level files `.Rbuildignore` keeps out of the package: `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`), locally, the pre-push hook | the gate's docs tier, `.fleet-ci/gate` in the fleet image (`fleet-r`): spelling and `pkgdown::check_pkgdown()` |
-| T1 | every other push, locally, the pre-push hook | the gate's full tier: T0's checks, then the `NEWS.md` heading (`scripts/check-news-version.R`), `codemeta.json` against `DESCRIPTION` (`scripts/check-codemeta.R`), cpp11's register needs (`scripts/cpp-register-needs.R`), docs drift with a stale-cpp11-glue check (`scripts/check-docs-drift-glue.sh`), lintr, README drift (`scripts/check-readme-drift.sh`), the two vendored-tree fidelity checks (`dev/verify-yandex-vendor.R`, `dev/verify-bing-vendor.R`), the policy-anchor check (`scripts/check-policy-anchors.R`), the URL check; then, only when every one of those passed, one `R CMD check --as-cran` (incoming checks off) with the Turkish and Azeri locales built, then a second check under `LC_ALL=C` and `scripts/check-locale-legs.R` against it |
+| T1 | every other push, locally, the pre-push hook | the gate's full tier: T0's checks, then the `NEWS.md` heading (`scripts/check-news-version.R`), `codemeta.json` against `DESCRIPTION` (`scripts/check-codemeta.R`), cpp11's register needs (`scripts/cpp-register-needs.R`), docs drift with a stale-cpp11-glue check (`scripts/check-docs-drift-glue.sh`), lintr, README drift (`scripts/check-readme-drift.sh`), the two vendored-tree fidelity checks (`dev/verify-yandex-vendor.R`, `dev/verify-bing-vendor.R`), the two `tools/ci` runners (`tools/ci/vendor-and-legal/run.R`, `tools/ci/corpus-verify/run.R`), the Guide client's offline tests (`tools/ci/security-audit/run.R guide`), the policy-anchor check (`scripts/check-policy-anchors.R`), the URL check; then, only when every one of those passed, one `R CMD check --as-cran` (incoming checks off) with the Turkish and Azeri locales built, then a second check under `LC_ALL=C` and `scripts/check-locale-legs.R` against it |
 | T2 | the weekly `deep-check` schedule; every T3 run | `t2-check-release`, `t2-check-oldrel`, `t2-check-devel`, `x-floor` (R 4.1.3, in place of `t2-floor`), `t2-sanitizers` (R-hub's clang-asan container), `t2-locale` (the locales built, `R CMD check` under `LC_ALL=C`, then `scripts/check-locale-legs.R`), `t2-ascran`, `coverage` (fails below 95%), `osv-audit`, `security-audit`, `citation-version`; on the schedule only, `x-macos` (allowed to fail) |
 | T3 | a `RELEASE=1` web pipeline on `main`; a `v*` tag | all of T2 plus `t3-manual` (the PDF manual); the tag, or `RELEASE=1` on a tag, adds `pages` |
 
@@ -92,6 +92,12 @@ the filter `osv` or `security`, and a consumer may not redefine them, so two
 entry files carry the matching names: `tests/testthat/test-osv.R` and
 `tests/testthat/test-security.R` source the relocated file, and for
 `security` its two helpers first (ROBO-tklasxaq).
+
+The Guide client's own tests, `test-guide.R`, are offline. The T1 cheap gate
+runs them as `Rscript tools/ci/security-audit/run.R guide`, which filters to
+that file, so neither live audit loads. The script takes only the exact stem
+of a test file there, and fails when no expectation ran. The bare `run.R` runs
+all three files and loads the two live audits, so no gate runs it.
 
 Only those jobs set `FLEET_AUDIT_FILTER`. Without it an entry file defines no
 test, records no skip and opens no file, so the check legs, `coverage` and the
@@ -224,11 +230,12 @@ would inherit it.
 - **`t2-locale`'s leg runs under `LC_ALL=C`**, the template's default, which
   the former CI never ran; the former CI's checks ran in rocker's
   `en_US.UTF-8`. The local gate runs the same leg in T1.
-- **The audits' offline tests do not run before a push.** The allow-list and
-  closure tests in `tools/ci/security-audit/test-security.R` run only in T2's
-  `security-audit`, and no job runs `test-guide.R` beside it, the Guide
-  client's own tests: `Rscript tools/ci/security-audit/run.R` runs all three
-  files by hand, the two live audits only with `NOT_CRAN=true`.
+- **The audits' offline tests do not run before a push, except the Guide
+  client's.** The allow-list and closure tests in
+  `tools/ci/security-audit/test-security.R` run only in T2's `security-audit`.
+  `test-guide.R` is a T1 cheap gate (see "The dependency audits"). Bare
+  `Rscript tools/ci/security-audit/run.R` runs all three files by hand, the
+  two live audits only with `NOT_CRAN=true`.
 - **No server-side drift checks.** The former `gates` and `citation-version`
   jobs ran lint, README and docs drift, both vendored-tree fidelity checks,
   the NEWS heading, codemeta, spelling, `check-citation.py`,
@@ -275,7 +282,12 @@ would inherit it.
   every rurl parse in `R/` names its `url_standard`: `"whatwg"`, except
   that `origin_reading_split()` also reads the raw authority with
   `"rfc3986"` on purpose, to find a URL the two readings split. So
-  `test-robots_origin-r5.R`'s bracketed IPv6 origins reach the padding code.
+  bracketed IPv6 origins reach the padding code. No test calls
+  `robots_origin()` on a bracketed address directly. The indirect pin is
+  `test-safety-policy.R` ("a listed range is fetched, and only that range"):
+  it fetches `http://[fd00::1]/x` through `robots_fetch()`, which calls
+  `robots_origin()`, and its fake router serves only the exact URL
+  `http://[fd00::1]/robots.txt`, so a padded key fails it.
   rurl's main fixed it in c659973 ("serialize WHATWG IPv6 pieces without
   zero padding on R 4.1"), so `x-floor` installs rurl from `RURL_SHA`
   (36c88e5, a commit on that main holding c659973), fetched with curl's
