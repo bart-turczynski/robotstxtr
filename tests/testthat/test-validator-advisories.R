@@ -536,6 +536,35 @@ test_that("odd `$` rules, agent names and joined groups keep their lines", {
   ))
 })
 
+test_that("odd groups and a script-first page give the rows of their lines", {
+  # The catalog's grouping cases that name two agents, or Googlebot alone of
+  # Google's tokens, and its one-line page whose doctype stands mid-line.
+  rule <- "\nDisallow: /x\n"
+  val_check_rows(list(
+    blank_between_agents = list(
+      paste0("User-agent: FooBot\n\nUser-agent: BarBot", rule),
+      "user_agent_joined_across_blank@3"
+    ),
+    googlebot_version = list(
+      paste0("User-agent: Googlebot/2.1", rule),
+      c("user_agent_cut@1", "agent_family_partial@1")
+    ),
+    googlebot_upper_case = list(
+      paste0("User-agent: GOOGLEBOT", rule), "agent_family_partial@1"
+    ),
+    googlebot_beside_star = list(
+      paste0("User-agent: Googlebot", rule, "\nUser-agent: *\nDisallow: /y\n"),
+      c("wildcard_disallows_not_inherited@1", "agent_family_partial@1",
+        "wildcard_group_not_obeyed@4")
+    ),
+    html_script_first = list(
+      paste0("<script>var a={b:1};</script><style>p{color:red}</style>",
+             "<!DOCTYPE html><html><body>x</body></html>\n"),
+      "html_body@NA"
+    )
+  ))
+})
+
 # --- What a row says Google reads -------------------------------------------
 
 val_lines <- function(...) paste0(c(...), "\n", collapse = "")

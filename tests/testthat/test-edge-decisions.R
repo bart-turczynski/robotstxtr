@@ -2,9 +2,10 @@
 # (design/edge-case-catalog.md). Each row is one URL path (and product token,
 # FooBot unless given) with the two decisions: "allow" or "disallow". The
 # expected values are the catalog's, written by hand and never read from a
-# run; a comment names the clause or the parser behavior behind a case.
-# Cases other files already hold for both matchers are not repeated. The
-# validator's side is in test-validator-advisories.R.
+# run; a comment names the clause or the parser behavior behind a case. Most
+# cases held elsewhere for both matchers are left out; a few that
+# tests/spec/compliance.jsonl also holds stay, to keep a body's rows together.
+# The validator's side is in test-validator-advisories.R.
 
 dec_bytes <- function(...) {
   parts <- lapply(list(...), function(p) if (is.raw(p)) p else charToRaw(p))
