@@ -153,9 +153,57 @@ test_that("the group notes' rewrites change Bing alone behind a BOM", {
   }
 })
 
-test_that("a name on line 1 behind a BOM is counted by the group notes", {
-  expect_identical(vg_rows(vg_body(vg_dup_lines), vg_dup)$line, 2L)
-  expect_identical(vg_rows(vg_body(vg_rep_lines), vg_rep)$line, 4L)
+test_that("a name on line 1 behind a BOM draws no group note", {
+  # Character input keeps a leading U+FEFF; `*` and CR line ends act alike.
+  for (token in c("bingbot", "*", "FooBot")) {
+    for (end in c("\n", "\r", "\r\n")) {
+      for (case in list(list(vg_dup_lines, vg_dup, 2L),
+                        list(vg_rep_lines, vg_rep, 4L))) {
+        info <- paste(token, encodeString(end), case[[2L]])
+        lines <- gsub("bingbot", token, case[[1L]], ignore.case = TRUE)
+        body <- vg_body(lines, end = end)
+        text <- paste0("\ufeff", paste(c(lines, ""), collapse = end))
+        expect_identical(nrow(vg_rows(body, case[[2L]])), 0L, info = info)
+        expect_identical(nrow(vg_rows(text, case[[2L]])), 0L, info = info)
+        plain <- vg_rows(vg_body(lines, raw(), end), case[[2L]])
+        expect_identical(plain$line, case[[3L]], info = info)
+      }
+    }
+  }
+})
+
+test_that("repeats after a BOM-led line 1 name the later lines only", {
+  dup <- vg_rows(vg_body(c(vg_dup_lines[1:2], "User-agent: BINGBOT",
+                           "Disallow: /a")), vg_dup)
+  expect_identical(dup$line, 3L)
+  expect_match(dup$message, "(line 2)", fixed = TRUE)
+  expect_no_match(dup$message, "line 1)", fixed = TRUE)
+
+  again <- vg_rows(vg_body(c(vg_rep_lines, "", "User-agent: bingbot",
+                             "Disallow: /y")), vg_rep)
+  expect_identical(again$line, 7L)
+  expect_match(again$message, "as line 4 in an earlier group", fixed = TRUE)
+
+  # Line 1's own name is dropped, not its group: line 2 still counts.
+  stacked <- vg_rows(vg_body(c("User-agent: bingbot", "User-agent: FooBot",
+                               "Disallow: /x", "", "User-agent: bingbot",
+                               "User-agent: FooBot", "Allow: /x/y")), vg_rep)
+  expect_identical(stacked$line, 6L)
+  expect_match(stacked$message, "as line 2 in an earlier group", fixed = TRUE)
+})
+
+test_that("a lone, doubled or cut BOM line 1 takes the same path", {
+  codes <- c(vg_dup, vg_rep)
+  bodies <- list(
+    raw(), vg_bom, vg_body(vg_dup_lines, c(vg_bom, vg_bom)),
+    vg_body(c("User-agent: Foo Bot", "Disallow: /a", "", "User-agent: Foo",
+              "Disallow: /b")),
+    vg_body(c("User-agent: Foo Disallow: /x", "User-agent: Foo",
+              "Disallow: /a"))
+  )
+  for (body in bodies) {
+    expect_false(any(robots_validate_text(body)$diagnostics$code %in% codes))
+  }
 })
 
 test_that("the group notes count line 1 when no full BOM leads it", {

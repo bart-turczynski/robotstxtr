@@ -552,6 +552,14 @@ Crawl-delay and unknown-field shapes between the two names were checked against 
 Yandex testers (2026-11-21). Pinned by
 `tests/testthat/test-user-agent-duplicate-in-group-wnuttuit.R`.
 
+Neither `user_agent_repeated_group` nor `user_agent_duplicate_in_group` counts a User-agent on
+line 1 behind a full UTF-8 byte-order mark (ROBO-dmoucgpb). Bing's tester reads no User-agent there
+(2026-11-13; `design/engine-disagreements.md` class 2), so deleting the repeat on line 2, or moving
+the first group's rules into a later one, would change Bing's decisions. Repeats among later lines
+are still reported, and `byte_order_mark` reports the mark. A partial mark (`EF`, `EF BB`) changes
+nothing here: no Bing observation covers one. Pinned by
+`tests/testthat/test-validator-group-rules.R`.
+
 ### 5f. The allow-all idiom (ROBO-vyystald; validator only)
 
 `User-agent: *` / `Disallow:` is the oldest way to grant full access: robotstxt.org's original

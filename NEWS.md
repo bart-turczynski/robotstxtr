@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: `user_agent_repeated_group` and `user_agent_duplicate_in_group` ignore a User-agent on line 1 behind a byte-order mark, which Bing does not read (ROBO-dmoucgpb).
+
 * Validation warns when valid UTF-8 rules contain characters in the Bing backend's Tester-based inert set (ROBO-wrlaufai).
 
 * `fetch_allow_ranges` preserves metadata-endpoint errors with ssrfr 1.1.0 and rejects zero-padded exact endpoint ranges (ROBO-yecdcaqx).
