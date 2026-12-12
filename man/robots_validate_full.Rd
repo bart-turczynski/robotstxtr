@@ -4,13 +4,17 @@
 \alias{robots_validate_full}
 \title{Validate a robots.txt document with no work limit}
 \usage{
-robots_validate_full(robots_txt, source_id = "supplied")
+robots_validate_full(robots_txt, source_id = "supplied", per_line = FALSE)
 }
 \arguments{
 \item{robots_txt}{A single non-missing character string or a raw vector.}
 
 \item{source_id}{A single non-empty character string identifying the supplied
 document. Defaults to \code{"supplied"}.}
+
+\item{per_line}{\code{FALSE} (default) gives one summary row for a code with
+more than ten rows of one severity in a document; \code{TRUE} gives every row.
+See "Many rows of one code" in \code{\link[=robots_validate_text]{robots_validate_text()}}.}
 }
 \value{
 An S3 object of class \code{robots_validations}, as from

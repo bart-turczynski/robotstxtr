@@ -4,13 +4,17 @@
 \alias{robots_validate_text}
 \title{Validate a supplied robots.txt document}
 \usage{
-robots_validate_text(robots_txt, source_id = "supplied")
+robots_validate_text(robots_txt, source_id = "supplied", per_line = FALSE)
 }
 \arguments{
 \item{robots_txt}{A single non-missing character string or a raw vector.}
 
 \item{source_id}{A single non-empty character string identifying the supplied
 document. Defaults to \code{"supplied"}.}
+
+\item{per_line}{\code{FALSE} (default) gives one summary row for a code with
+more than ten rows of one severity in a document; \code{TRUE} gives every row.
+See "Many rows of one code" in \code{\link[=robots_validate_text]{robots_validate_text()}}.}
 }
 \value{
 An S3 object of class \code{robots_validations}, containing \code{map},
@@ -18,7 +22,7 @@ An S3 object of class \code{robots_validations}, containing \code{map},
 }
 \description{
 Parses a supplied document with the package's pinned Google-compatible
-parser and returns byte evidence, directive counts, and stable per-line
+parser and returns byte evidence, directive counts, and stable
 diagnostics. This validates document syntax and structure; it does not
 decide whether a URL is allowed, infer webmaster intent, or fetch sitemap
 resources declared by the document.
@@ -44,6 +48,10 @@ document statuses are \code{"valid"}, \code{"warning"}, \code{"error"}, and
 \code{"not_validated"}. An info never changes the status, so a document whose
 only finding is \code{no_rules} is \code{"valid"}.
 
+Most findings are about one line and get a row each, but a code with more
+than ten rows of one severity gets one summary row by default; see "Many
+rows of one code" below, and \code{per_line} for a row per finding.
+
 In \code{documents}, \code{encoding} says only whether the bytes are valid UTF-8
 (\code{"utf-8"} or \code{"invalid-utf-8"}); a NUL byte counts as valid, so UTF-16
 ASCII text can read \code{"utf-8"}. \code{encoding_signature} names the encoding the
@@ -56,6 +64,29 @@ already decoded, so both are \code{NA} for it. \code{has_bom} can still flag a
 leading byte-order mark character in character input while
 \code{encoding_signature} stays \code{NA}.
 }
+\section{Many rows of one code}{
+
+By default, where one code gives more than ten rows of one severity in a
+document, one row stands for them all. Its \code{line}, \code{directive} and
+\code{raw_text} are those of the first line, and its message says how many lines
+there are, names the first five, and ends with the first line's own
+message. The other messages can say something different, and not only name
+another line: one unknown key can be a misspelled Disallow. The row says so
+where they are not all the same. Several findings can
+be about one line, as where crawlers stacked on one group each lose other
+\code{*} rules; the message then gives both numbers. Ten rows or fewer stay
+as they are. A code with two severities, such as \code{user_agent_cut}, is
+counted for each apart, so \code{validation_status} is the same either way. A
+row with no \code{line} is never summarized.
+
+\code{per_line = TRUE} gives every row. Use it to count the rows of a code or
+to read each finding's own message. \code{diagnostic_count}, \code{warning_count} and
+\code{error_count} in \code{documents} count the rows returned, so they are smaller
+where a summary row is given; the other columns do not change. The limit of
+100 rows on the Unicode advisories (see "Diagnostic codes") holds with
+\code{per_line = TRUE} too, and the summary row counts the lines past it.
+}
+
 \section{Diagnostic codes}{
 
 Every \code{code} the validator emits, by the order a document is read. The
@@ -126,6 +157,18 @@ not verified crawler behavior. Reads Bing's exact field names,
 comment boundaries and full physical lines; values with malformed
 UTF-8 keep their existing encoding diagnostics. No automatic
 percent-encoding repair is recommended. \cr
+\code{yandex_rule_inert_unicode} \tab warning \tab
+A well-formed UTF-8 Allow or Disallow value led by \code{/} or
+\code{*} holds a raw non-ASCII character. The package's Yandex
+backend matches such a rule to no URL. Names each character's code
+point, UTF-8 bytes and byte column, and shows the upper-case
+percent-encoding to write instead. Yandex's robots.txt analyzer
+showed both effects, on two dates each, in Disallow rules holding
+Cyrillic letters, U+00E9, U+0301 or U+1F600; other characters, Allow
+and wildcard forms are inferred. This is not verified crawler
+behavior. Reads Yandex's field names, comment boundaries and full
+physical lines; values with malformed UTF-8 keep their existing
+encoding diagnostics. \cr
 \code{malformed_line} \tab error \tab
 An active line is not a key-value directive. \cr
 \code{line_too_long} \tab error \tab
@@ -1247,7 +1290,10 @@ raw non-ASCII byte equals its \verb{\%XX} escape), with no \code{*} or \code{$} 
 Groups that name the same crawler are combined, a \verb{User-agent: *} Allow
 never cancels a named crawler's Disallow, and a Disallow is reported only
 when every crawler its group names has the identical Allow. Bing and
-Yandex also let Allow win an identical-pattern tie. The check also runs
+Yandex also let Allow win an identical-pattern tie. An Allow that draws
+\code{yandex_rule_inert_unicode} ties only a Disallow that draws it too: the
+package's Yandex backend ignores such an Allow and still applies the
+Disallow written with escapes. The check also runs
 on a body cut at \code{max_bytes}: lines past the cut cannot revive the
 Disallow.
 
@@ -1265,8 +1311,12 @@ from a line in the same group that writes the escape in upper case is the
 same rule. It is reported as \code{rule_lowercase_escape_twin} instead, and it
 neither gets a \code{duplicate_rule} row nor counts as the earlier rule of
 one. In other groups, such a line keeps \code{rule_lowercase_escape} and may
-get \code{duplicate_rule}. Groups merge as Google's matcher merges them, so
-\verb{Foo web spider} and \verb{Foo blog}, both read as \code{Foo}, share their rules. A
+get \code{duplicate_rule}. Nor does a rule that draws
+\code{yandex_rule_inert_unicode} count as the earlier rule of one that does
+not: of a rule written raw and then with upper-case escapes, the
+package's Yandex backend matches only the second. Groups merge as
+Google's matcher merges them, so \verb{Foo web spider} and \verb{Foo blog}, both
+read as \code{Foo}, share their rules. A
 repeat that exists only through such a cut (no earlier line with the rule
 sits in a group that shares a whole User-agent value, folded to ASCII
 lower case, with the repeat's group) does not say the rule has no effect:
@@ -1646,7 +1696,8 @@ points as \code{U+XXXX} with byte offsets counted from 1 at the value's first
 byte after the blanks that follow the colon, listing at most ten, and a
 line gets at most one row per code. A U+200B or U+FEFF that leads the
 value is left to \code{rule_missing_leading_slash}, which names it. A document
-gets at most 100 such rows; the last one counts the rest. Only the
+gets at most 100 such rows, even with \code{per_line = TRUE}; the last one, or
+the summary row that stands for it, counts the rest. Only the
 Latin-1 mojibake pattern is read: a Windows-1252 decoding, NFC or NFD
 normalization and the intended original text are out of scope, and
 nothing is repaired.
@@ -1663,6 +1714,11 @@ malformed <- robots_validate_text(charToRaw(
   "disallow: /before-agent\nunknown-field: value"
 ))
 malformed$diagnostics
+
+# Twenty lines with one finding: one summary row, or a row for each.
+bulk <- paste0("note ", 1:20, ": text", collapse = "\n")
+nrow(robots_validate_text(bulk)$diagnostics)
+nrow(robots_validate_text(bulk, per_line = TRUE)$diagnostics)
 
 }
 \seealso{

@@ -777,6 +777,29 @@ fake_fns <- function(seen) {
   )
 }
 
+test_that("validation asks for a row per line where the package can", {
+  h <- load_harness()
+  seen <- new.env()
+  report <- fake_fns(seen)$validate
+  body <- charToRaw("User-agent: *\n")
+  # A package from before the argument existed must still validate.
+  got <- h$validate_body(body, list(validate = function(body) {
+    seen$old <- body
+    report(body)
+  }))
+  expect_identical(seen$old, body)
+  expect_named(got$documents, "ok")
+  # One that has it folds rows by default, so the harness must ask.
+  got <- h$validate_body(body, list(
+    validate = function(body, per_line = FALSE) {
+      seen$new <- per_line
+      report(body)
+    }
+  ))
+  expect_true(seen$new)
+  expect_named(got$documents, "ok")
+})
+
 test_that("evaluated bytes are recorded without the NULs evaluation drops", {
   h <- load_harness()
   body <- c(body_of("Disallow: /a"), as.raw(c(0, 0)), body_of("\n"))

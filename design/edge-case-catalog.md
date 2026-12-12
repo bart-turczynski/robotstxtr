@@ -135,6 +135,7 @@ Google's own C++ reads it, then handed to the same binding (ROBO-pvqrfvol).
 | Content-Type media type, charset and `us-ascii` conflict (validator; a missing header gives no row) | ROBO-plkpmoll: `test-content-type-diagnostics-plkpmoll.R` |
 | Compressed bodies: gzip, zstd and zlib signatures (`compressed_body`, in place of every line, group and rule row; a zlib header only when its FLG byte and the 16 after it are not well-formed UTF-8, so `x^` text is silent, even with a Latin-1 byte past byte 18, or when FLG `01` opens a stored deflate block whose NLEN is LEN's ones' complement (RFC 1951 §3.2.4); short and partial signatures, a cut body, a body cut to its zlib header (flagged), character input), and the fetch row's raw `content_encoding` | ROBO-rozvglkd: `test-compressed-body-rozvglkd.R` |
 | Unicode advisories (always run): U+FFFD, invisible or formatting characters (C1 controls included) and two or more Latin-1 mojibake sequences in raw Allow and Disallow values; silent controls (accented and CJK paths, one mojibake sequence, typed escapes, comments, other directives, invalid UTF-8, latin1 input, UTF-16), the leading U+200B or U+FEFF left to `rule_missing_leading_slash`, and the 100-row cap | ROBO-qxcwxtbm: `test-unicode-advisories-qxcwxtbm.R` |
+| Many rows of one code: more than 10 rows of one code and severity in a document (`validation_bulk_rows`) give one summary row on the first line, with the number of lines (and of findings, where several sit on one line), the first five lines and that line's own message; 10 stay as they are; severities are never merged, so the status does not change; rows with no line (`rule_check_stopped`) are never summarized; the Unicode advisories past their 100-row cap are counted; `per_line = TRUE` on the three validate functions gives every row. The threshold follows a private corpus of live files: the typical file never reaches it, and no file then gives more than a few dozen rows | ROBO-nvifltak: `test-validator-bulk-rows.R` |
 | No rules | ROBO-vxrzcqpe: `test-no-rules-vxrzcqpe.R` |
 | Status diagnostics on fetch | ROBO-ybzbxfml: `test-validate-status-ybzbxfml.R` |
 | Allow ties a Disallow | ROBO-fdhmlvwm: `test-allow-tie-disallow-fdhmlvwm.R` |
@@ -195,12 +196,15 @@ decoded too is a silent point (`rule_decoding`).
 | `enc-latin1-rule` — `Disallow: /caf` + Latin-1 `é` (`E9`) | non-UTF-8 file (§2.3); unspecified | non-UTF-8 characters may be ignored, rules may become invalid | `/caf%E9` disallow (the byte is escaped to `%E9`), `/caf%C3%A9` allow | `invalid_utf8@2` | yes: the UTF-8 URL a browser sends is not blocked; covered by `invalid_utf8` (error) |
 | `enc-latin1-comment` — Latin-1 byte inside a comment only | the file is not UTF-8 (§2.3), though only a comment holds the byte: unspecified | as above | `/a` disallow, unaffected | `invalid_utf8_comment@1` (warning) | no |
 | `enc-invalid-utf8-key` — `Dis\xFFallow: /a` | not UTF-8 (§2.3): unspecified; were the file read anyway, not a valid line | invalid lines ignored | `/a` allow | `invalid_utf8@2`, `unknown_directive@2`, `no_rules` | no |
-| `enc-nonascii-rule-raw-url` — `Disallow: /café`, URL with a raw `é` | octets percent-encoded on both sides before comparison (§2.2.2): disallow | rules compared in percent-encoded form | `/café` allow, `/caf%C3%A9` disallow: the matcher escapes the rule, never the URL; `allowed_by_robots_text()` documents that the caller supplies an escaped URL | `bing_rule_inert_unicode@2` (warning; Bing backend, Tester-based set; no verified crawler claim) | Google: a caller-input caveat; Bing: covered by `bing_rule_inert_unicode` |
+| `enc-nonascii-rule-raw-url` — `Disallow: /café`, URL with a raw `é` | octets percent-encoded on both sides before comparison (§2.2.2): disallow | rules compared in percent-encoded form | `/café` allow, `/caf%C3%A9` disallow: the matcher escapes the rule, never the URL; `allowed_by_robots_text()` documents that the caller supplies an escaped URL | `bing_rule_inert_unicode@2` (warning; Bing backend, Tester-based set; no verified crawler claim), `yandex_rule_inert_unicode@2` (warning; Yandex backend, any raw non-ASCII character; analyzer-based, no verified crawler claim) | Google: a caller-input caveat; Bing: covered by `bing_rule_inert_unicode`; Yandex: covered by `yandex_rule_inert_unicode` |
 | `enc-escaped-rule-raw-url` — `Disallow: /caf%C3%A9`, raw `é` URL | disallow | as above | `/café` allow, same reason | none | no |
 
 Engine note: Yandex prohibits Cyrillic in rules and documents a
 Punycode/%-encoding requirement (`design/engine-profiles.md` §8); this
-catalog does not run the Yandex matcher.
+catalog does not run the Yandex matcher. The validator's
+`yandex_rule_inert_unicode` warns on a raw non-ASCII rule, which the
+package's Yandex backend matches to no URL
+(`design/yandex-unicode-warning.md`).
 
 ### Escaping
 

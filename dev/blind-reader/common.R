@@ -104,9 +104,17 @@ br_load_pkg <- function(pkg) {
   }
   suppressMessages(pkgload::load_all(pkg, quiet = TRUE, export_all = FALSE))
   ns <- asNamespace("robotstxtr")
+  validate <- get("robots_validate_text", ns)
+  # A row per line of each finding; an older tree gives those rows with no
+  # `per_line` argument.
+  per_line <- "per_line" %in% names(formals(validate))
   list(
     path = normalizePath(pkg),
-    validate = get("robots_validate_text", ns),
+    validate = if (per_line) {
+      function(body) validate(body, per_line = TRUE)
+    } else {
+      validate
+    },
     evaluate = get("robots_evaluate_text_v1", ns),
     resolve = get("robots_resolve_matcher_profile_v1", ns)
   )

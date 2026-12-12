@@ -12,7 +12,8 @@ robots_validate_url(
   ssrf_guard = TRUE,
   safety_level = "strict",
   fetch_allow_ranges = character(),
-  destination_robots = FALSE
+  destination_robots = FALSE,
+  per_line = FALSE
 )
 }
 \arguments{
@@ -69,6 +70,10 @@ also reads the redirect destination's own robots.txt when an origin's
 robots.txt request ended on another site; see "Destination robots.txt"
 in \code{\link[=robots_fetch]{robots_fetch()}}.
 Any other value is a call-level error, raised before any request.}
+
+\item{per_line}{\code{FALSE} (default) gives one summary row for a code with
+more than ten rows of one severity in a document; \code{TRUE} gives every row.
+See "Many rows of one code" in \code{\link[=robots_validate_text]{robots_validate_text()}}.}
 }
 \value{
 An S3 object of class \code{robots_validations}, containing \code{map} (one row
