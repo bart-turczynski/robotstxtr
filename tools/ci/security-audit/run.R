@@ -5,18 +5,33 @@
 #
 # Usage, from the package root:
 #   Rscript tools/ci/security-audit/run.R [<file stem>]
-# With a stem, only the file of that name runs (`guide` is test-guide.R), and
-# test_dir() stops when nothing matches. The T1 cheap gate runs `run.R guide`,
-# so neither live audit loads there. With no stem, all three files run, and
-# the live audits too: never put the bare form in a cheap gate.
+# With a stem, only the file of that name runs (`guide` is test-guide.R). It
+# must be one file's exact stem: a pattern, an empty string or an unknown name
+# is an error before anything loads. The T1 cheap gate runs `run.R guide`, so
+# neither live audit loads there. With no stem, all three files run, and the
+# live audits too: never put the bare form in a cheap gate. A run in which no
+# expectation passed, an emptied file or one that only skips, fails.
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) > 1L) {
   stop("usage: run.R [<file stem>]", call. = FALSE)
 }
-filter <- if (length(args)) args[[1L]] else NULL
+dir <- "tools/ci/security-audit"
+files <- list.files(dir, pattern = "^test-.*\\.R$")
+stems <- sub("^test-(.*)\\.R$", "\\1", files)
+filter <- NULL
+if (length(args)) {
+  if (!args[[1L]] %in% stems) {
+    stop("'", args[[1L]], "' is not a test file stem in ", dir, "; one of: ",
+         toString(stems), call. = FALSE)
+  }
+  # testthat reads `filter` as a regular expression.
+  filter <- paste0("^", args[[1L]], "$")
+}
 pkgload::load_all(".", quiet = TRUE)
-testthat::test_dir(
-  "tools/ci/security-audit",
-  filter = filter,
-  stop_on_failure = TRUE
-)
+results <- testthat::test_dir(dir, filter = filter, stop_on_failure = TRUE)
+passed <- vapply(results, function(test) {
+  sum(vapply(test$results, inherits, NA, "expectation_success"))
+}, 0L)
+if (sum(passed) == 0L) {
+  stop("no expectation ran in ", dir, call. = FALSE)
+}

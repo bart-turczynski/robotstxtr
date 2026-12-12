@@ -95,8 +95,9 @@ entry files carry the matching names: `tests/testthat/test-osv.R` and
 
 The Guide client's own tests, `test-guide.R`, are offline. The T1 cheap gate
 runs them as `Rscript tools/ci/security-audit/run.R guide`, which filters to
-that file, so neither live audit loads. The bare `run.R` runs all three files
-and loads the two live audits, so no gate runs it.
+that file, so neither live audit loads. The script takes only the exact stem
+of a test file there, and fails when no expectation ran. The bare `run.R` runs
+all three files and loads the two live audits, so no gate runs it.
 
 Only those jobs set `FLEET_AUDIT_FILTER`. Without it an entry file defines no
 test, records no skip and opens no file, so the check legs, `coverage` and the
@@ -281,10 +282,12 @@ would inherit it.
   every rurl parse in `R/` names its `url_standard`: `"whatwg"`, except
   that `origin_reading_split()` also reads the raw authority with
   `"rfc3986"` on purpose, to find a URL the two readings split. So
-  bracketed IPv6 origins reach the padding code. No test pins a bracketed
-  origin key now: the suite's bracketed addresses sit in four files
-  (`test-ssrf-guard.R`, `test-fetch-wire.R`, `test-url-preprocessing-api.R`,
-  `test-safety-policy.R`), none of which calls `robots_origin()`.
+  bracketed IPv6 origins reach the padding code. No test calls
+  `robots_origin()` on a bracketed address directly. The indirect pin is
+  `test-safety-policy.R` ("a listed range is fetched, and only that range"):
+  it fetches `http://[fd00::1]/x` through `robots_fetch()`, which calls
+  `robots_origin()`, and its fake router serves only the exact URL
+  `http://[fd00::1]/robots.txt`, so a padded key fails it.
   rurl's main fixed it in c659973 ("serialize WHATWG IPv6 pieces without
   zero padding on R 4.1"), so `x-floor` installs rurl from `RURL_SHA`
   (36c88e5, a commit on that main holding c659973), fetched with curl's

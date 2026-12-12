@@ -245,8 +245,8 @@ outside `[a-zA-Z_-]` (`ExtractUserAgent`; `Googlebot/2.1` reads as `Googlebot`),
 with the caller token as given (ASCII case-insensitive), and sets `ever_seen_specific_agent_` on an
 equal pair. `disallow()` reads the `*` rules only when no such group was seen. So `Googlebot-Image`
 obeys a `Googlebot-Image` group, else `*`, never `Googlebot`, and `Googlebot` never reads a
-`Googlebot-Image` group `[application_choice]` (the binding; pinned by
-`tests/testthat/test-crawler-tokens.R`). The roxygen of `allowed_by_robots_text()` already
+`Googlebot-Image` group `[application_choice]` (the binding; the `Googlebot-Image` half is pinned by
+`tests/testthat/test-crawler-tokens.R`, and no test holds the other). The roxygen of `allowed_by_robots_text()` already
 says a crawler obeys the groups whose token equals its own, else `*`; what it lacks is the sentence
 that a token never reaches a parent token's group.
 
@@ -388,11 +388,11 @@ the families promoted from the 2026-11-18 source audit (ROBO-vxmeoqcr; findings 
 recovery), `truncation` (one line cut at 16,663 bytes in each of its states), `userinfo` (`u;v@`
 against `u%3Bv@`, on the two legacy paths only: the v1 paths leave userinfo out, ADR 0002) and
 `priority` (trailing and redundant `*` count in a pattern's length).
-Fixtures and recorded reference answers: the cases file
-(`tests/testthat/fixtures/google-fidelity-deehqhlc/cases.R`) went with the
-test cutover; the pins that survived are in
-`tests/testthat/test-spec-compliance.R`; the differential, which re-derives the answers from
-the binary: `dev/google-fidelity/differential.R`.
+Fixtures and recorded reference answers: `dev/google-fidelity/fixtures/cases.R`; the differential,
+which re-derives the answers from the binary: `dev/google-fidelity/differential.R`. No package test
+reads the cases since the test cutover (4c723b1). `tests/testthat/test-spec-compliance.R` holds cases
+of its own for classes 1, 2, 3, 5 and 6 below and for the `priority` family; no test holds the
+`colon`, `whitespace`, `truncation` or `userinfo` family.
 
 Every path agrees with the reference on decision and line, outside these classes:
 
@@ -518,8 +518,8 @@ follow Google's reading and say so. Pinned by `tests/testthat/test-validator-gro
 An agent is named as written (ROBO-txnzyugl). When Google's matcher cuts the value (`Foo Bar`,
 read as `Foo`), the message adds a sentence naming the cut values with their lines (five at most)
 and pointing to their `user_agent_cut` rows (ROBO-zqyqbudf); `ai_training_token_stacked` adds it
-for the crawler it names. The sentence speaks of Google's reading only. Pinned by
-`tests/testthat/test-validator-advisories.R`.
+for the crawler it names. The sentence speaks of Google's reading only. No test holds it since the
+test cutover (4c723b1).
 
 ### 5e. Repeated groups for one crawler (ROBO-vnhirero; validator only)
 
@@ -545,7 +545,8 @@ owns, and a policy-token line (§5c), draw no repeat: one line, one report. Such
 for later groups. A later group with no rule line adds no rules and draws nothing. Where the
 full-block or empty line's group also names crawlers outside the warning, deleting it is not offered:
 the message suggests a group of their own instead. Pinned by
-`tests/testthat/test-validator-group-rules.R`.
+`tests/testthat/test-validator-group-rules.R`, and `empty_disallow_with_full_block` by
+`tests/testthat/test-validator-url-rules.R`.
 
 `user_agent_duplicate_in_group` (ROBO-wnuttuit) takes the same skip and the same rule-line
 condition for a repeat inside one group. A repeat across a blank or directive that still joins
@@ -613,7 +614,7 @@ Both codes name each crawler by its value as written. Where Google's matcher cut
 (`Peer39_Crawler` and `Peer42`, both read as `Peer`), a crawler going by the full value gets `*`
 there, so the row adds a sentence naming the cut values with their lines (five at most) and
 pointing to their `user_agent_cut` rows; a merged info row names only its cut values
-(ROBO-zqyqbudf, `tests/testthat/test-validator-advisories.R`). `empty_disallow_with_full_block`
+(ROBO-zqyqbudf). `empty_disallow_with_full_block`
 (§5e) adds the same sentence.
 
 ### 5h. A named group's Allow that reopens a `*` Disallow (ROBO-cufxicmz; validator only)
@@ -934,8 +935,7 @@ Re-read these pages when the draft or a vendor page changes; a vendor that docum
 Content-Signal makes the message wrong.
 
 **Content-Usage** (the aipref vocabulary syntax) keeps the generic `unsupported_directive`: the ticket's
-default, kept unless a crawler documents it. None of the pages above does. Pinned by
-`tests/testthat/test-ai-and-license-signals.R`.
+default, kept unless a crawler documents it. None of the pages above does.
 
 ### 7b. RSL License lines (ROBO-ahqpndzq; pages read 2026-11-21)
 
