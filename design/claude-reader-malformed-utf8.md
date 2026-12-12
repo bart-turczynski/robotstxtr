@@ -62,7 +62,7 @@ Every body is served with status 200 and `text/plain; charset=utf-8`. `\xNN` is 
 | rl206 | both | `User-agent: OAI-SearchBot` / `User-agent: Claude-User` / `Disallow: /dc/` / `Disallow: /t/\xFF` | 80 | `053de7a0…c55a24` |
 | rl207 | both | as rl206, ending `Disallow: /t/\xC3` | 80 | `93f7c0c1…582ac6` |
 
-The test file inlines the bodies and carries the full hashes.
+The deleted test file (readable at 4c723b1^) inlined the bodies and carried the full hashes.
 
 ### Targets
 
@@ -79,8 +79,8 @@ A submitted target is `/<pool>/[<escape>/]<slug>/`, for example `/t/%FF/imgfutgq
 
 ### Predictions and robotstxtr
 
-A = allow, D = disallow. The four reading columns are `PLAN.md`'s table; the test recomputes each
-one (MODELED). The raw-bytes column is robotstxtr's answer (TESTED) under `chatgpt` and the
+A = allow, D = disallow. The four reading columns are `PLAN.md`'s table; the deleted test (readable at 4c723b1^)
+recomputed each one (MODELED). The raw-bytes column is robotstxtr's answer (TESTED) under `chatgpt` and the
 google backend, and was its answer under `claude` until ROBO-gjhhpmaf; the U+FFFD column is the
 `claude` reader's answer now (TESTED).
 
@@ -236,7 +236,8 @@ Two policies are in use:
 
 The probe cannot tell them apart. Each case holds one invalid sequence that is either a single
 byte (`\xEF`, `\xFF`, `\xC3`) or, on rl203 and rl205, a line-1 prefix whose key is lost either
-way; the test shows both policies give the same decisions on all six bodies. The `claude` reader
+way; the deleted test (readable at 4c723b1^) showed both policies give the same decisions on
+all six bodies. The `claude` reader
 takes one per maximal subpart, the WHATWG decoder's count: that is robotstxtr's choice, not a
 measurement, and so is the count for any multi-byte invalid run.
 
@@ -268,21 +269,22 @@ No live evidence (unmeasured); no current test pins these (see [The regression t
 
 ## The regression test
 
-The malformed-UTF-8 regression file was deleted by the cutover (4c723b1). These tests pin the
-decoding step today:
+The malformed-UTF-8 regression file was deleted by the cutover (4c723b1); its last readable copy
+is at 4c723b1^. Two tests pin the decoding step today:
 
 - `test-reader-token-model.R`: "claude decodes invalid UTF-8 bytes as U+FFFD before matching".
-- `test-reader-limits.R`: "invalid UTF-8 keeps Claude-specific byte-check statements silent".
 - `test-body-sniffing.R`: "Claude's window counts the bytes it reads, not those served".
-- `test-binding-google.R`: "Google and Claude parse inventories enforce their byte ceilings".
-- `test-robots_compare_documents.R`: the body with a raw `0xff` byte.
+
+`test-reader-limits.R`, "invalid UTF-8 keeps Claude-specific byte-check statements silent", pins
+the validator leaving out its Claude-User statements on a body that is not valid UTF-8 (see
+[The decoding boundary](#the-decoding-boundary), item 6). It does not pin the decoding itself.
 
 Not pinned by any current test: the six probe bodies and their SHA-256 hashes, the test-local
 decoder model that the package's decoder was checked against, the edge sequences (overlong,
 surrogate, past U+10FFFF, a line ending inside a sequence), and the 500,000-byte body that
-decodes past the limit. The other pins the deleted file held (the readings, the raw and decoded
-tier case, the inventory, comparator and validator rows) are not confirmed as pinned here.
-Restoring any of them is a new test, not a doc edit.
+decodes past the limit. The decoded views in the parse inventory and the document comparator
+(item 5) have no confirmed pin, and neither do the readings or the raw and decoded tier case
+the deleted file held. Restoring any of them is a new test, not a doc edit.
 
 When the decoding step landed, every `claude` results frame on the corpora (`inst/bing-corpus`,
 `inst/yandex-corpus`, `tests/testthat/fixtures`: 329 bodies, all valid UTF-8, 2,956 rows) was

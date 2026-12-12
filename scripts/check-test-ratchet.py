@@ -298,10 +298,9 @@ def read_text(path: Path) -> str:
     return path.read_bytes().decode("utf-8", errors="replace")
 
 
-def scan_tree(root: Path, rel_dir: Path, allow: Allow,
-              r_only: bool) -> list[Finding]:
+def scan_tree(root: Path, rel_dir: Path, allow: Allow) -> list[Finding]:
     """Findings for every file under root/rel_dir; the caller checks that
-    the directory exists. With r_only, non-R files are skipped entirely."""
+    the directory exists."""
     found: list[Finding] = []
     base = root / rel_dir
     for path in sorted(p for p in base.rglob("*") if p.is_file()):
@@ -309,7 +308,7 @@ def scan_tree(root: Path, rel_dir: Path, allow: Allow,
         if is_r(path):
             found += check_name(rel, allow)
             found += check_r_text(rel, read_text(path), allow)
-        elif not r_only:
+        else:
             found += check_name(rel, allow)
             found += id_findings(rel, read_text(path), allow)
     return found
@@ -322,8 +321,8 @@ def run(root: Path, allow: Allow, out=sys.stdout) -> int:
             print(f"test-ratchet: {d}/ is missing; the ratchet guards "
                   "nothing there", file=out)
         return 2
-    blocking = (scan_tree(root, V2_DIR, allow, r_only=False)
-                + scan_tree(root, SPEC_DIR, allow, r_only=False))
+    blocking = (scan_tree(root, V2_DIR, allow)
+                + scan_tree(root, SPEC_DIR, allow))
     for f in blocking:
         print(f.text(), file=out)
     if blocking:
