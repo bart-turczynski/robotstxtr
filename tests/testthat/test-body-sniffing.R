@@ -447,35 +447,53 @@ test_that("a rule with no User-agent line before it is only counted", {
 
 test_that("Sitemap and other non-rule lines name the readers that use them", {
   x <- robots_validate_text(bs_page(c(
-    "Sitemap: https://example.com/s.xml", "Crawl-delay: 5",
-    "Clean-param: ref /shop", "Host: example.com", "Content-Signal: search=yes"
+    "Sitemap: https://example.com/s.xml", "Clean-param: ref /shop",
+    "User-agent: *", "Crawl-delay: 5", "Host: example.com",
+    "Content-Signal: search=yes"
   )))
-  expect_identical(x$diagnostics$line, c(NA, 6:8))
-  expect_identical(x$diagnostics$directive,
-                   c(NA, "sitemap", "crawl-delay", "clean-param"))
+  expect_identical(x$diagnostics$line, c(NA, 6:9))
+  expect_identical(
+    x$diagnostics$directive,
+    c(NA, "sitemap", "clean-param", "user-agent", "crawl-delay")
+  )
   expect_identical(
     bs_named(x, 6L),
     c("google", "bing", "yandex")
   )
   # Yandex ignores Crawl-delay and Host (both announced in 2018).
-  expect_identical(bs_named(x, 7L), "bing")
-  expect_identical(bs_named(x, 8L), "yandex")
-  expect_match(x$diagnostics$message[[4L]],
+  expect_identical(bs_named(x, 9L), "bing")
+  expect_identical(bs_named(x, 7L), "yandex")
+  expect_match(x$diagnostics$message[[3L]],
                "Yandex reads it as a Clean-param line.", fixed = TRUE)
 
   # A value the reader does not accept is ignored. Google wants a full
   # Sitemap URL; Bing and Yandex take any value but an empty one.
-  bad <- bs_page(c("Sitemap:", "Crawl-delay: soon", "Crawl-delay:",
-                   "Clean-param:", "Clean-param: ref shop"))
-  expect_identical(bs_rows(robots_validate_text(bad)$diagnostics),
-                   "NA warning html_body")
+  bad <- bs_page(c("User-agent: *", "Sitemap:", "Crawl-delay: soon",
+                   "Crawl-delay:", "Clean-param:", "Clean-param: ref shop"))
+  only_agent <- c("NA warning html_body", "6 warning html_body_active_line")
+  expect_identical(bs_rows(robots_validate_text(bad)$diagnostics), only_agent)
   for (value in c("our pages", "javascript:x")) {
     x <- robots_validate_text(bs_page(paste("Sitemap:", value)))
     expect_identical(bs_named(x, 6L), c("bing", "yandex"), label = value)
   }
   # Bing's parser rejects a delay too large for the number it stores.
-  x <- robots_validate_text(bs_page("Crawl-delay: 99999999999999999999"))
-  expect_identical(bs_rows(x$diagnostics), "NA warning html_body")
+  x <- robots_validate_text(bs_page(c("User-agent: *",
+                                      "Crawl-delay: 99999999999999999999")))
+  expect_identical(bs_rows(x$diagnostics), only_agent)
+})
+
+test_that("a Crawl-delay line counts only in a group Bing can select", {
+  # Bing's parser gives a Crawl-delay the agents of its group, and none
+  # before the first (design/robotstxtbing-v2-spec.md, section 11.2). No
+  # evaluator reports a delay, so the spec is the evidence here.
+  x <- robots_validate_text(bs_page(c(
+    "Crawl-delay: 5", "User-agent: *", "Crawl-delay: 5", "Disallow: /x",
+    "Crawl-delay: 6", "User-agent: 1bot", "Crawl-delay: 7"
+  )))
+  expect_identical(bs_named(x, 6L), character())
+  expect_identical(bs_named(x, 8L), "bing")
+  expect_identical(bs_named(x, 10L), "bing")
+  expect_identical(bs_named(x, 12L), character())
 })
 
 test_that("a group no crawler can select is only counted", {
@@ -550,6 +568,58 @@ test_that("a reader is not named for a rule it can match to no URL", {
   expect_false("yandex" %in% seen[[4L]])
   expect_false("yandex" %in% seen[[6L]])
   expect_identical(seen[[7L]], bs_star)
+})
+
+test_that("Bing is named for a rule of stray bytes only if a URL can match", {
+  # A URL is valid UTF-8, and Bing compares a rule's bytes with it as
+  # written. list(bytes after `Disallow: /`, a URL the rule matches or "").
+  l_stroke <- "https://example.com/\u0142" # C5 82
+  cjk <- "https://example.com/\u4e00" # E4 B8 80
+  emoji <- "https://example.com/\U0001F600" # F0 9F 98 80
+  cases <- list(
+    list("c5", l_stroke), list("c5 2a", l_stroke), list("2a 82", l_stroke),
+    list("2a 82 24", l_stroke), list("c5 2a 82", l_stroke),
+    list("c5 2a 24", l_stroke), list("e4", cjk), list("e4 b8", cjk),
+    list("2a b8 80", cjk), list("f0", emoji), list("f0 9f 98", emoji),
+    list("2a 9f 98 80 24", emoji), list("2a 98 2a 80", emoji),
+    list("24 c5", "https://example.com/$\u0142"),
+    # The narrow ranges after E0, ED and F4.
+    list("e0", "https://example.com/\u0800"),
+    list("ed", "https://example.com/\ud7ff"),
+    list("f4", "https://example.com/\U0010FFFF"),
+    # Cut characters that no URL goes on to complete.
+    list("63 61 66 e9 2e", ""), list("82", ""), list("c5 24", ""),
+    list("c5 78", ""), list("ff", ""), list("e0 80", ""), list("ed a0", ""),
+    list("2a 80 80 80 80", ""), list("2a c5 78", ""), list("2a c5 24", "")
+  )
+  for (case in cases) {
+    body <- c(charToRaw("<html>\nUser-agent: *\nDisallow: /"),
+              edge_hex_bytes(case[[1L]]), as.raw(0x0a))
+    named <- "bing" %in% bs_named(robots_validate_text(body), 3L)
+    expect_identical(named, nzchar(case[[2L]]), info = case[[1L]])
+    urls <- if (named) case[[2L]] else c(l_stroke, cjk, emoji)
+    decided <- vapply(urls, function(url) {
+      "bing" %in% bs_decided(body, 3L, url = url)
+    }, logical(1L), USE.NAMES = FALSE)
+    expect_identical(decided, rep(named, length(urls)), info = case[[1L]])
+  }
+})
+
+test_that("the RFC 9309 matcher is not named for text after a `$`", {
+  # RFC 9309 section 2.2.3: `$` designates the end of the match pattern.
+  urls <- paste0("https://example.com/", c("a", "a$b", "a%24b", "a$"))
+  for (case in list(c("/a$b", FALSE), c("/a$*b", FALSE), c("/a$$b", FALSE),
+                    c("/$a", FALSE), c("/a$b$", FALSE), c("/a$*", TRUE),
+                    c("/a$$", TRUE), c("/a$", TRUE), c("/*a$", TRUE),
+                    c("/a%24b", TRUE))) {
+    body <- bs_page(c("User-agent: *", paste("Disallow:", case[[1L]])))
+    named <- "rfc9309" %in% bs_named(robots_validate_text(body), 7L)
+    expect_identical(named, as.logical(case[[2L]]), info = case[[1L]])
+    decided <- vapply(urls, function(url) {
+      "rfc9309" %in% bs_decided(body, 7L, url = url)
+    }, logical(1L))
+    expect_identical(any(decided), named, info = case[[1L]])
+  }
 })
 
 test_that("an empty rule counts only for Yandex's Disallow", {

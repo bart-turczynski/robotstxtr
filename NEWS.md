@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: `duplicate_rule` and `disallow_tied_by_allow` no longer count an earlier line the Yandex backend ignores, such as `Disalow: /x`, against one it applies (ROBO-vdjtxkzx).
+
 * Validator: Disallow-type prefix keys split out of `accepted_directive_prefix`, so its counts change, into `accepted_directive_prefix_live`, `_canceled` and `_redundant` (info), which replace their tie, duplicate and twin rows (ROBO-xdzgtkmm).
 
 * Validator: an HTML body is now `"warning"`, not `"error"`, and reports only lines a reader acts on (`html_body_active_line`); test for `html_body`, or pass `per_line = TRUE` for every row (ROBO-xwldycai).

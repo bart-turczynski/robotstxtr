@@ -303,6 +303,90 @@ test_that("a raw rule does not hide that a repeat is Google's only", {
                fixed = TRUE)
 })
 
+# A body of `lines`, each text or raw bytes.
+yandex_repeat_body <- function(lines) {
+  unlist(lapply(lines, function(line) {
+    c(if (is.raw(line)) line else charToRaw(line), as.raw(0x0a))
+  }))
+}
+
+# The lines of its duplicate and tie rows.
+yandex_repeat_lines <- function(lines) {
+  d <- robots_validate_text(yandex_repeat_body(lines))$diagnostics
+  d$line[d$code %in% c("duplicate_rule", "disallow_tied_by_allow")]
+}
+
+yandex_repeat_decision <- function(lines, path) {
+  robots_evaluate_text_v1(
+    yandex_repeat_body(lines), paste0("https://example.com", path),
+    "Yandex", "yandex", "yandex"
+  )$results$url_decision
+}
+
+# Pairs of rules Google reads as one, of which the package's Yandex backend
+# applies only the second: list(path, first, second).
+yandex_dead_first <- list(
+  lower_escape = list("/%C3%A9", "Disallow: /%c3%a9", "Disallow: /%C3%A9"),
+  not_utf8 = list("/caf%E9", c(charToRaw("Disallow: /caf"), as.raw(0xe9)),
+                  "Disallow: /caf%E9"),
+  typo = list("/x", "Disalow: /x", "Disallow: /x"),
+  no_colon = list("/x", "Disallow /x", "Disallow: /x"),
+  allow_no_colon = list("/x", "Allow /x", "Disallow: /x")
+)
+
+test_that("a rule Yandex ignores is not the earlier rule of one it applies", {
+  ua <- "User-agent: *"
+  for (name in names(yandex_dead_first)) {
+    case <- yandex_dead_first[[name]]
+    path <- case[[1L]]
+    dead <- case[[2L]]
+    live <- case[[3L]]
+    # In two groups of one crawler: in one group, a lower-case escape is
+    # reported by rule_lowercase_escape_twin instead.
+    expect_identical(yandex_repeat_lines(list(ua, dead, ua, live)),
+                     integer(), info = name)
+    # Deleting the second rule would change the backend's decision.
+    expect_identical(
+      c(yandex_repeat_decision(list(ua, dead, ua, live), path),
+        yandex_repeat_decision(list(ua, dead), path)),
+      c("disallow", "allow"), info = name
+    )
+    if (name == "allow_no_colon") {
+      # The tie stays when the backend ignores the Disallow too.
+      expect_identical(yandex_repeat_lines(list(ua, dead, "Disallow /x")), 3L)
+      next
+    }
+    # The other order, and one ignored rule after another, change nothing.
+    for (pair in list(list(live, dead), list(dead, dead))) {
+      expect_identical(
+        yandex_repeat_lines(list(ua, pair[[1L]], ua, pair[[2L]])), 4L,
+        info = name
+      )
+      expect_identical(
+        yandex_repeat_decision(list(ua, pair[[1L]], ua, pair[[2L]]), path),
+        yandex_repeat_decision(list(ua, pair[[1L]]), path), info = name
+      )
+    }
+  }
+})
+
+test_that("a file Yandex reads no group in keeps its repeat rows", {
+  lines <- list("Useragent: *", "Disallow: /x", "Disallow: /x")
+  expect_identical(yandex_repeat_lines(lines), 3L)
+  expect_identical(yandex_repeat_decision(lines, "/x"), "allow")
+})
+
+test_that("line 1's byte-order mark and CR line ends keep the line numbers", {
+  body <- c(as.raw(c(0xef, 0xbb, 0xbf)), charToRaw(paste(
+    "User-agent: *", "Disalow: /x", "Disallow: /x", "Disallow: /x", "",
+    sep = "\r"
+  )))
+  d <- robots_validate_text(body)$diagnostics
+  d <- d[d$code == "duplicate_rule", ]
+  expect_identical(d$line, 4L)
+  expect_match(d$message, "line 3 already has", fixed = TRUE)
+})
+
 test_that("statements about one other engine still count the raw rule", {
   # The prefix-key sentence says what the line does on Google.
   states <- c(Allow = "accepted_directive_prefix_canceled",

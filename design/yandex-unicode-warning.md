@@ -90,4 +90,8 @@ encoding the raw characters is not enough.
 Google reads a raw rule and its escaped form as one rule, but the escaped one
 is the only one the Yandex backend matches. So a rule that draws this warning
 is never the earlier rule of a `duplicate_rule` row, nor the Allow of a
-`disallow_tied_by_allow` row, for a rule that does not draw it.
+`disallow_tied_by_allow` row, for a rule that backend applies. The same holds
+for every other line the backend ignores, as its own parse inventory lists
+them: a raw byte that is not UTF-8, a lower-case escape, an escaped unreserved
+character, and a line only Google reads as a rule (an accepted typo, a missing
+colon, a prefix key).
