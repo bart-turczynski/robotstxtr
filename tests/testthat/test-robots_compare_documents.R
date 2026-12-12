@@ -628,6 +628,8 @@ test_that("derived probes show slash-boundary and relocation changes", {
   }
   moved <- compare_versions("User-agent: *\nDisallow: /blocked/\n",
                             "User-agent: *\nDisallow: /prefix/blocked/\n")
+  # The bare form too, though neither version decides it differently.
+  expect_true(all(c("/blocked", "/prefix/blocked") %in% moved$probes$url))
   for (reader in readers) {
     expect_identical(rows_under(moved$rule_changes, reader)$change,
                      c("removed", "added"), info = reader)

@@ -209,10 +209,12 @@ both sides sits in a unit whose raw agents differ), \code{rule_key},
 (\code{sitemap} or \code{unknown}; in Bing's view also \code{crawl_delay}, and
 \code{user_agent} for an empty-valued line, which starts no group; in
 Yandex's view \code{sitemap}, \code{clean_param}, \code{host} and \code{crawl_delay}),
-\code{name_raw}, \code{value_raw} and \code{line}.
+\code{name_raw} (the bytes as written; in Yandex's view the directive's
+usual spelling, such as \code{Clean-param}), \code{value_raw} and \code{line}.
 \item \code{other_line_changes}: \code{pair_id}, \code{from_document_id},
 \code{to_document_id}, \code{from_reader}, \code{to_reader}, \code{change} (\code{added} or
-\code{removed} on the exact type, name and value), \code{type}, \code{name_raw},
+\code{removed} on the exact type, name and value, so a change in a name's
+letter case alone gives no row under \code{yandex}), \code{type}, \code{name_raw},
 \code{value_raw}, \code{from_lines} and \code{to_lines}; no \code{returning}.
 }
 
@@ -296,12 +298,15 @@ taken once per view key over the whole body and grouped by Bing's
 rules, not Google's: a rule before the first group is listed with
 \code{group_id} and \code{group_key} \code{NA}, and \code{value_matched} is the value with
 each \verb{\%HH}'s hex digits upper-cased (\code{NA} on a rule the matcher never
-tries). It too has a view only where its cells are evaluated, so a body
-its parser refuses at a parse limit is declined. The \code{yandex} reader
+tries). It too has a view only where its cells are evaluated, so every
+fetched response, or text given with an \code{http_status}, is declined (Bing
+documents no status policy), as is a body its parser refuses at a parse
+limit. The \code{yandex} reader
 reads its core's own parse inventory (\code{reader_view} \code{"yandex"},
 \code{Policy::parsed()}), grouped by Yandex's rules, not Google's, with
 \code{value_matched} holding the exact bytes matched; it too has a view only
-where its cells are evaluated. A reader with no inventory (\code{rfc9309},
+where its cells are evaluated, so not for a fetched 203 or 206. A
+reader with no inventory (\code{rfc9309},
 \code{"not_available: reserved"}) gets one row
 per view in \code{rules} and \code{other_lines} whose \code{status} is that string
 and whose other columns are \code{NA}. The change tables have rows only for

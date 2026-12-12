@@ -217,10 +217,12 @@
 #'     (`sitemap` or `unknown`; in Bing's view also `crawl_delay`, and
 #'     `user_agent` for an empty-valued line, which starts no group; in
 #'     Yandex's view `sitemap`, `clean_param`, `host` and `crawl_delay`),
-#'     `name_raw`, `value_raw` and `line`.
+#'     `name_raw` (the bytes as written; in Yandex's view the directive's
+#'     usual spelling, such as `Clean-param`), `value_raw` and `line`.
 #'   * `other_line_changes`: `pair_id`, `from_document_id`,
 #'     `to_document_id`, `from_reader`, `to_reader`, `change` (`added` or
-#'     `removed` on the exact type, name and value), `type`, `name_raw`,
+#'     `removed` on the exact type, name and value, so a change in a name's
+#'     letter case alone gives no row under `yandex`), `type`, `name_raw`,
 #'     `value_raw`, `from_lines` and `to_lines`; no `returning`.
 #'
 #'   The list's attributes record the call: `levels`, `max_requests`,
@@ -303,12 +305,15 @@
 #'   rules, not Google's: a rule before the first group is listed with
 #'   `group_id` and `group_key` `NA`, and `value_matched` is the value with
 #'   each `%HH`'s hex digits upper-cased (`NA` on a rule the matcher never
-#'   tries). It too has a view only where its cells are evaluated, so a body
-#'   its parser refuses at a parse limit is declined. The `yandex` reader
+#'   tries). It too has a view only where its cells are evaluated, so every
+#'   fetched response, or text given with an `http_status`, is declined (Bing
+#'   documents no status policy), as is a body its parser refuses at a parse
+#'   limit. The `yandex` reader
 #'   reads its core's own parse inventory (`reader_view` `"yandex"`,
 #'   `Policy::parsed()`), grouped by Yandex's rules, not Google's, with
 #'   `value_matched` holding the exact bytes matched; it too has a view only
-#'   where its cells are evaluated. A reader with no inventory (`rfc9309`,
+#'   where its cells are evaluated, so not for a fetched 203 or 206. A
+#'   reader with no inventory (`rfc9309`,
 #'   `"not_available: reserved"`) gets one row
 #'   per view in `rules` and `other_lines` whose `status` is that string
 #'   and whose other columns are `NA`. The change tables have rows only for

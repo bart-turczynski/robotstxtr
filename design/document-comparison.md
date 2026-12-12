@@ -22,8 +22,9 @@ readers.
    robotstxtyandex 0.4.0, ROBO-yvcpayax, 2026-12-11), so its selected
    group's lines, rules, groups and other lines are filled
    (`cd_yandex_view()`, `cd_join_selected()`). rfc9309 alone still waits
-   (`cd_waiting_readers`): items 6, 7 and 11 and decisions (d) and (e) now
-   apply to it only.
+   (`cd_waiting_readers`): what items 6, 7 and 11 and decisions (d) and (e)
+   say of a waiting reader now applies to it only; their general rules still
+   hold for every reader.
 2. §5 `cells`: bing and yandex decide every in-grammar token
    (ROBO-bqfdoimn), so none of their cells is `not_available` for its token.
 3. §5 declined views: bing and yandex decline a view where their cells are
@@ -553,8 +554,9 @@ Yandex's view (ROBO-yvcpayax, 2026-12-11) is its core's own parse inventory
 Yandex's rules, not Google's (any other line, a blank or comment line
 included, ends a stacked User-agent run). Its lines are numbered as Bing's
 are. `group_id` counts from 1, and `group_key` follows Bing's folding and
-escaping, with empty User-agent values left out. A rule before the first
-group, or one the core rejects, is not listed: it is only a diagnostic.
+escaping, with empty User-agent values left out. A rule outside any
+group (before the first one, or after an empty User-agent line that opens a
+new stack), or one the core rejects, is not listed: it is only a diagnostic.
 `value_raw` is the value without the spaces and tabs around it, and `value_matched` the
 same bytes as text, since the core matches them as they are; it is `NA`
 where a character value cannot hold them. In the inventory `rule_status` and
@@ -594,9 +596,11 @@ comparison: only the rules count, `n_rule_changes`, is `NA`. The merged
 `status` follows the other level: with `decisions` requested, the pair
 reads what the decisions level gives it (`compared` or `partial`, its
 cells compared as any others); under `rules` alone, `not_compared`. Every
-reader with an inventory declines a view this way, bing also for a body its
-parser refuses at a parse limit, and yandex also for a fetched 200 over
-512000 bytes. The waiting reader, rfc9309, keeps its placeholder
+reader with an inventory declines a view this way. bing does so for every
+fetched response, its whole status policy being a documentation gap, so only
+a body supplied without an `http_status` has a Bing view, and for a body its
+parser refuses at a parse limit; yandex for a fetched 200 over 512000 bytes
+and for a fetched 203 or 206 of any size. The waiting reader, rfc9309, keeps its placeholder
 view on every labeled document, even one its own cells decline (decision
 (d)); a placeholder never counts as a comparison. `returning` walks a declined document as its own
 state, `declined`, as the decisions level walks its `not_evaluated` cells
@@ -651,7 +655,9 @@ not the bytes, so `name_raw` holds the directive's usual spelling
 view does not know would be its own semantics (principle 2).
 
 **`other_line_changes`** (level `rules`): per (pair, reader pair), `added`
-or `removed` on the exact (type, name, value), order-independent, with
+or `removed` on the exact (type, name, value), where Yandex's name is the
+usual spelling (above), so a change in name case alone gives no row under
+yandex; order-independent, with
 `type`, `name_raw`, `value_raw` and both sides' lines; no `returning`.
 
 **`probes`**: `probe_id`, `url`, `origin` (`given` or `derived`),
