@@ -61,7 +61,9 @@ directory is created, so a refusal leaves no `running` record behind.
 
 - `manifest`: sha256 of every `robots.rds`, nothing else.
 - `validate`: `robots_validate_text()` on every stored body; the documents
-  frame and the diagnostics (codes, severities, lines) per file.
+  frame and the diagnostics (codes, severities, lines) per file. It asks for
+  a row per line (`per_line = TRUE`) where the tree under test has that
+  argument, so runs on trees before and after it compare row by row.
 - `evaluate`: `robots_evaluate_text_v1()` on every stored body, over every
   ruleset x matcher backend x product token the live contract supports:
   rulesets and backends from `robots_engine_contract_v1()`, backends whose

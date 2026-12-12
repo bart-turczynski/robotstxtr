@@ -209,7 +209,9 @@ pool <- list(
   rules_only = "Disallow: /a\n",
   bytes = c(as.raw(c(0xef, 0xbb, 0xbf)),
             charToRaw("User-agent: examplebot\nDisallow: /a"), as.raw(0),
-            charToRaw("b\nDisallow: /caf"), as.raw(0xe9), charToRaw("\n"))
+            charToRaw("b\nDisallow: /caf"), as.raw(0xe9), charToRaw("\n")),
+  # More than ten rows of one code, which the default gives as one.
+  bulk = paste0("note ", 1:12, ": text\n", collapse = "")
 )
 
 test_that("self-check: the hand-copied inventory has 107 distinct codes", {
@@ -247,6 +249,8 @@ test_that("every report keeps the validator-wide invariants", {
   for (name in names(pool)) {
     check_report(robots_validate_text(pool[[name]]), name)
     check_report(robots_validate_full(pool[[name]]), paste(name, "full"))
+    check_report(robots_validate_text(pool[[name]], per_line = TRUE),
+                 paste(name, "per line"))
   }
   body <- budget_body()
   check_report(robots_validate_text(body), "budget")
@@ -267,6 +271,9 @@ test_that("text, raw and full validation agree below the work limit", {
     body <- pool[[name]]
     text <- robots_validate_text(body)
     expect_identical(robots_validate_full(body), text, label = name)
+    expect_identical(robots_validate_full(body, per_line = TRUE),
+                     robots_validate_text(body, per_line = TRUE),
+                     label = name)
     if (is.character(body)) {
       raw <- robots_validate_text(charToRaw(body))
       expect_identical(raw$diagnostics, text$diagnostics, label = name)

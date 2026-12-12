@@ -16,7 +16,7 @@ test_that("the warning follows the adopted sweep set and keeps UTF-8 valid", {
   rules <- paste0("Disallow: /u/", sprintf("%04x", points), "/",
                   intToUtf8(points, multiple = TRUE), "/")
   body <- paste(c("User-agent: bingbot", rules, ""), collapse = "\n")
-  report <- robots_validate_text(body)
+  report <- robots_validate_text(body, per_line = TRUE)
   rows <- bing_unicode_rows(report)
   expect_identical(rows$line, as.integer(which(points %in% affected) + 1L))
   expect_true(all(rows$severity == "warning"))
@@ -27,7 +27,7 @@ test_that("the warning follows the adopted sweep set and keeps UTF-8 valid", {
   expect_true(all(grepl("inferred", rows$message, fixed = TRUE)))
   expect_true(all(grepl("Live crawler behavior is not established",
                        rows$message, fixed = TRUE)))
-  raw_report <- robots_validate_text(charToRaw(body))
+  raw_report <- robots_validate_text(charToRaw(body), per_line = TRUE)
   expect_identical(bing_unicode_rows(raw_report), rows)
 })
 

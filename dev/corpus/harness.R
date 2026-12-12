@@ -1028,8 +1028,14 @@ evaluate_body <- function(body, paths, combos, fns) {
   compact_results(res, paths, combos, n_paths)
 }
 
+# One row per line of each finding, so two runs compare line by line. A tree
+# older than the `per_line` argument gives those rows with no argument.
 validate_body <- function(body, fns) {
-  v <- fns$validate(body)
+  v <- if ("per_line" %in% names(formals(fns$validate))) {
+    fns$validate(body, per_line = TRUE)
+  } else {
+    fns$validate(body)
+  }
   docs <- v$documents
   docs <- docs[, setdiff(names(docs), c("source_id", "source_type")),
                drop = FALSE]

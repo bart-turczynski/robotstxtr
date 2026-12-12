@@ -4,13 +4,17 @@
 \alias{robots_validate_text}
 \title{Validate a supplied robots.txt document}
 \usage{
-robots_validate_text(robots_txt, source_id = "supplied")
+robots_validate_text(robots_txt, source_id = "supplied", per_line = FALSE)
 }
 \arguments{
 \item{robots_txt}{A single non-missing character string or a raw vector.}
 
 \item{source_id}{A single non-empty character string identifying the supplied
 document. Defaults to \code{"supplied"}.}
+
+\item{per_line}{\code{FALSE} (default) gives one summary row for a code with
+more than ten rows of one severity in a document; \code{TRUE} gives every row.
+See "Many rows of one code" in \code{\link[=robots_validate_text]{robots_validate_text()}}.}
 }
 \value{
 An S3 object of class \code{robots_validations}, containing \code{map},
@@ -18,7 +22,7 @@ An S3 object of class \code{robots_validations}, containing \code{map},
 }
 \description{
 Parses a supplied document with the package's pinned Google-compatible
-parser and returns byte evidence, directive counts, and stable per-line
+parser and returns byte evidence, directive counts, and stable
 diagnostics. This validates document syntax and structure; it does not
 decide whether a URL is allowed, infer webmaster intent, or fetch sitemap
 resources declared by the document.
@@ -44,6 +48,10 @@ document statuses are \code{"valid"}, \code{"warning"}, \code{"error"}, and
 \code{"not_validated"}. An info never changes the status, so a document whose
 only finding is \code{no_rules} is \code{"valid"}.
 
+Most findings are about one line and get a row each, but a code found on
+more than ten lines gets one summary row by default; see "Many rows of one
+code" below, and \code{per_line} for a row per line.
+
 In \code{documents}, \code{encoding} says only whether the bytes are valid UTF-8
 (\code{"utf-8"} or \code{"invalid-utf-8"}); a NUL byte counts as valid, so UTF-16
 ASCII text can read \code{"utf-8"}. \code{encoding_signature} names the encoding the
@@ -56,6 +64,26 @@ already decoded, so both are \code{NA} for it. \code{has_bom} can still flag a
 leading byte-order mark character in character input while
 \code{encoding_signature} stays \code{NA}.
 }
+\section{Many rows of one code}{
+
+By default, where one code gives more than ten rows of one severity in a
+document, one row stands for them all. Its \code{line}, \code{directive} and
+\code{raw_text} are those of the first line, and its message says how many lines
+there are, names the first five, and ends with the first line's own
+message; the message of another line can differ, as where
+\code{duplicate_rule} names the earlier line it repeats. Ten rows or fewer stay
+as they are. A code with two severities, such as \code{user_agent_cut}, is
+counted for each apart, so \code{validation_status} is the same either way. A
+row with no \code{line} is never summarized.
+
+\code{per_line = TRUE} gives every row. Use it to count the rows of a code or
+to read each line's own message. \code{diagnostic_count}, \code{warning_count} and
+\code{error_count} in \code{documents} count the rows returned, so they are smaller
+where a summary row is given; the other columns do not change. The limit of
+100 rows on the Unicode advisories (see "Diagnostic codes") holds with
+\code{per_line = TRUE} too, and the summary row counts the lines past it.
+}
+
 \section{Diagnostic codes}{
 
 Every \code{code} the validator emits, by the order a document is read. The
@@ -1665,7 +1693,8 @@ points as \code{U+XXXX} with byte offsets counted from 1 at the value's first
 byte after the blanks that follow the colon, listing at most ten, and a
 line gets at most one row per code. A U+200B or U+FEFF that leads the
 value is left to \code{rule_missing_leading_slash}, which names it. A document
-gets at most 100 such rows; the last one counts the rest. Only the
+gets at most 100 such rows, even with \code{per_line = TRUE}; the last one, or
+the summary row that stands for it, counts the rest. Only the
 Latin-1 mojibake pattern is read: a Windows-1252 decoding, NFC or NFD
 normalization and the intended original text are out of scope, and
 nothing is repaired.
@@ -1682,6 +1711,11 @@ malformed <- robots_validate_text(charToRaw(
   "disallow: /before-agent\nunknown-field: value"
 ))
 malformed$diagnostics
+
+# Twenty lines with one finding: one summary row, or a row for each.
+bulk <- paste0("note ", 1:20, ": text", collapse = "\n")
+nrow(robots_validate_text(bulk)$diagnostics)
+nrow(robots_validate_text(bulk, per_line = TRUE)$diagnostics)
 
 }
 \seealso{

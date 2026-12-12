@@ -12,7 +12,7 @@ validation_unsupported <- c(
 #' Validate a supplied robots.txt document
 #'
 #' Parses a supplied document with the package's pinned Google-compatible
-#' parser and returns byte evidence, directive counts, and stable per-line
+#' parser and returns byte evidence, directive counts, and stable
 #' diagnostics. This validates document syntax and structure; it does not
 #' decide whether a URL is allowed, infer webmaster intent, or fetch sitemap
 #' resources declared by the document.
@@ -37,6 +37,10 @@ validation_unsupported <- c(
 #' `"not_validated"`. An info never changes the status, so a document whose
 #' only finding is `no_rules` is `"valid"`.
 #'
+#' Most findings are about one line and get a row each, but a code found on
+#' more than ten lines gets one summary row by default; see "Many rows of one
+#' code" below, and `per_line` for a row per line.
+#'
 #' In `documents`, `encoding` says only whether the bytes are valid UTF-8
 #' (`"utf-8"` or `"invalid-utf-8"`); a NUL byte counts as valid, so UTF-16
 #' ASCII text can read `"utf-8"`. `encoding_signature` names the encoding the
@@ -48,6 +52,24 @@ validation_unsupported <- c(
 #' already decoded, so both are `NA` for it. `has_bom` can still flag a
 #' leading byte-order mark character in character input while
 #' `encoding_signature` stays `NA`.
+#'
+#' @section Many rows of one code:
+#' By default, where one code gives more than ten rows of one severity in a
+#' document, one row stands for them all. Its `line`, `directive` and
+#' `raw_text` are those of the first line, and its message says how many lines
+#' there are, names the first five, and ends with the first line's own
+#' message; the message of another line can differ, as where
+#' `duplicate_rule` names the earlier line it repeats. Ten rows or fewer stay
+#' as they are. A code with two severities, such as `user_agent_cut`, is
+#' counted for each apart, so `validation_status` is the same either way. A
+#' row with no `line` is never summarized.
+#'
+#' `per_line = TRUE` gives every row. Use it to count the rows of a code or
+#' to read each line's own message. `diagnostic_count`, `warning_count` and
+#' `error_count` in `documents` count the rows returned, so they are smaller
+#' where a summary row is given; the other columns do not change. The limit of
+#' 100 rows on the Unicode advisories (see "Diagnostic codes") holds with
+#' `per_line = TRUE` too, and the summary row counts the lines past it.
 #'
 #' @section Diagnostic codes:
 #' Every `code` the validator emits, by the order a document is read. The
@@ -1657,7 +1679,8 @@ validation_unsupported <- c(
 #' byte after the blanks that follow the colon, listing at most ten, and a
 #' line gets at most one row per code. A U+200B or U+FEFF that leads the
 #' value is left to `rule_missing_leading_slash`, which names it. A document
-#' gets at most 100 such rows; the last one counts the rest. Only the
+#' gets at most 100 such rows, even with `per_line = TRUE`; the last one, or
+#' the summary row that stands for it, counts the rest. Only the
 #' Latin-1 mojibake pattern is read: a Windows-1252 decoding, NFC or NFD
 #' normalization and the intended original text are out of scope, and
 #' nothing is repaired.
@@ -1665,6 +1688,9 @@ validation_unsupported <- c(
 #' @param robots_txt A single non-missing character string or a raw vector.
 #' @param source_id A single non-empty character string identifying the supplied
 #'   document. Defaults to `"supplied"`.
+#' @param per_line `FALSE` (default) gives one summary row for a code with
+#'   more than ten rows of one severity in a document; `TRUE` gives every row.
+#'   See "Many rows of one code" in [robots_validate_text()].
 #'
 #' @return An S3 object of class `robots_validations`, containing `map`,
 #'   `documents`, and `diagnostics` data frames.
@@ -1681,11 +1707,17 @@ validation_unsupported <- c(
 #' ))
 #' malformed$diagnostics
 #'
+#' # Twenty lines with one finding: one summary row, or a row for each.
+#' bulk <- paste0("note ", 1:20, ": text", collapse = "\n")
+#' nrow(robots_validate_text(bulk)$diagnostics)
+#' nrow(robots_validate_text(bulk, per_line = TRUE)$diagnostics)
+#'
 #' @seealso [robots_validate_url()] to fetch and validate, [robots_fetch()] for
 #'   acquisition evidence, and [allowed_by_robots_text()] for URL decisions.
 #' @export
-robots_validate_text <- function(robots_txt, source_id = "supplied") {
-  validate_supplied_text(robots_txt, source_id)
+robots_validate_text <- function(robots_txt, source_id = "supplied",
+                                 per_line = FALSE) {
+  validate_supplied_text(robots_txt, source_id, per_line = per_line)
 }
 
 #' Validate a robots.txt document with no work limit
@@ -1738,14 +1770,18 @@ robots_validate_text <- function(robots_txt, source_id = "supplied") {
 #' @seealso [robots_validate_text()], which keeps the limit, and
 #'   [robots_body()] for a fetched body.
 #' @export
-robots_validate_full <- function(robots_txt, source_id = "supplied") {
-  validate_supplied_text(robots_txt, source_id, budget = Inf)
+robots_validate_full <- function(robots_txt, source_id = "supplied",
+                                 per_line = FALSE) {
+  validate_supplied_text(robots_txt, source_id, budget = Inf,
+                         per_line = per_line)
 }
 
 # The report of robots_validate_text() and robots_validate_full(), which
 # differ only in the budget of the checks that stop at one (ROBO-zaefexrc).
-validate_supplied_text <- function(robots_txt, source_id, budget = NULL) {
+validate_supplied_text <- function(robots_txt, source_id, budget = NULL,
+                                   per_line = FALSE) {
   validate_source_id(source_id)
+  validate_per_line(per_line)
   bytes <- validation_body_bytes(robots_txt)
   validated <- validate_document_bytes(
     bytes = bytes,
@@ -1753,7 +1789,8 @@ validate_supplied_text <- function(robots_txt, source_id, budget = NULL) {
     source_type = "supplied",
     fetch_outcome = "supplied",
     raw_input = is.raw(robots_txt),
-    budget = budget
+    budget = budget,
+    per_line = per_line
   )
   map <- validation_map_row(
     input_id = 1L,
@@ -1890,6 +1927,7 @@ validate_supplied_text <- function(robots_txt, source_id, budget = NULL) {
 #' redirect (a destination body is compared with its own robots.txt URL).
 #'
 #' @inheritParams robots_fetch
+#' @inheritParams robots_validate_text
 #'
 #' @return An S3 object of class `robots_validations`, containing `map` (one row
 #'   per input URL), `documents` (one row per distinct fetch source), and
@@ -1916,9 +1954,11 @@ robots_validate_url <- function(url, timeout = 10, max_bytes = 524288L,
                                 fetch_user_agent = NULL, ssrf_guard = TRUE,
                                 safety_level = "strict",
                                 fetch_allow_ranges = character(),
-                                destination_robots = FALSE) {
+                                destination_robots = FALSE,
+                                per_line = FALSE) {
   # destination_robots first, as robots_fetch() checks it (ROBO-ybhwztid).
   validate_destination_robots(destination_robots)
+  validate_per_line(per_line)
   safety_level <- validate_safety_level(safety_level)
   fetched <- robots_fetch(
     url = url,
@@ -1930,7 +1970,19 @@ robots_validate_url <- function(url, timeout = 10, max_bytes = 524288L,
     fetch_allow_ranges = fetch_allow_ranges,
     destination_robots = destination_robots
   )
-  validate_fetched_documents(fetched, safety_level = safety_level)
+  validate_fetched_documents(fetched, safety_level = safety_level,
+                             per_line = per_line)
+}
+
+# `per_line` must be one non-missing logical value.
+validate_per_line <- function(per_line) {
+  if (!is.logical(per_line) || length(per_line) != 1L || is.na(per_line)) {
+    robots_abort(
+      "`per_line` must be a single, non-missing logical (`TRUE`/`FALSE`).",
+      "robotstxtr_invalid_per_line"
+    )
+  }
+  invisible(per_line)
 }
 
 #' Print a robots.txt validation result
@@ -2111,7 +2163,10 @@ validate_document_bytes <- function(bytes, source_id, source_type,
                                     max_bytes = NA_integer_,
                                     body_truncated = FALSE,
                                     raw_input = TRUE,
-                                    budget = NULL) {
+                                    budget = NULL,
+                                    per_line = FALSE) {
+  # `per_line`: keep one row per line of a code however many there are; FALSE
+  # gives summarize_bulk_rows()'s one row for many (ROBO-nvifltak).
   # `budget` is the work budget of the seven checks that stop at one and
   # say so in a rule_check_stopped row: NULL gives each its default
   # (slash_budget()), Inf none (robots_validate_full(), ROBO-zaefexrc).
@@ -2409,6 +2464,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   unsupported <- logical(nrow(parsed))
   advisory_count <- 0L
   advisory_chunk <- 0L
+  advisory_found <- integer()
+  advisory_note <- NULL
   for (i in which(parsed$has_directive)) {
     line <- parsed$line[[i]]
     type <- parsed$type[[i]]
@@ -2735,6 +2792,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       }
       for (found in rule_unicode_advisories(raw_value, trailing$from)) {
         advisory_count <- advisory_count + 1L
+        advisory_found[found$code] <- sum(advisory_found[found$code], 1L,
+                                          na.rm = TRUE)
         if (advisory_count <= validation_unicode_advisory_cap) {
           add_diagnostic(line, "info", found$code, type, found$message)
           advisory_chunk <- diag_env$n_chunks
@@ -2745,12 +2804,13 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   if (advisory_count > validation_unicode_advisory_cap) {
     key <- as.character(advisory_chunk)
     chunk <- get(key, envir = diag_env)
-    chunk$message <- paste0(
-      chunk$message, " Unicode advisories stop at ",
+    advisory_note <- paste0(
+      " Unicode advisories stop at ",
       validation_unicode_advisory_cap, " rows per document; ",
       advisory_count - validation_unicode_advisory_cap,
       " more were not reported."
     )
+    chunk$message <- paste0(chunk$message, advisory_note)
     assign(key, chunk, envir = diag_env)
   }
 
@@ -3368,6 +3428,10 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       chunk_column("raw_text"), chunk_column("message")
     )
   }
+  if (!per_line) {
+    diagnostic_frame <- summarize_bulk_rows(diagnostic_frame, advisory_found,
+                                            advisory_note)
+  }
   core_recognized <- parsed$has_directive & parsed$type != "unknown"
   recognized <- sum(core_recognized) + sum(unsupported)
   unknown <- sum(parsed$has_directive & parsed$type == "unknown" & !unsupported)
@@ -3412,6 +3476,61 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     stringsAsFactors = FALSE
   )
   list(document = document, diagnostics = diagnostic_frame)
+}
+
+# The most rows one code and severity gives in a document before one summary
+# row stands for them (ROBO-nvifltak). Ten, because a typical robots.txt, read
+# over a private corpus of live files, never reaches it and so keeps a row per
+# line, while a file with findings on hundreds or thousands of lines still
+# gives no more than a few dozen rows.
+validation_bulk_rows <- 10L
+
+# The default view of a document's rows: where a code and severity has more
+# than validation_bulk_rows rows, the row of its first line stands for all of
+# them, in the place of the first one, and its message says how many lines
+# there are, the first five, how to get the rest, and that line's own message.
+# Severities are never merged, so the status is that of the per-line rows. A
+# row about the whole document has no line and is never summarized: each
+# rule_check_stopped row names another check.
+#
+# `found` counts the findings per Unicode advisory code, those past
+# validation_unicode_advisory_cap included, which have no row; `note`, or
+# NULL, is the text about that cap at the end of the last advisory row.
+summarize_bulk_rows <- function(rows, found = integer(), note = NULL) {
+  at <- which(!is.na(rows$line))
+  bulk <- split(at, paste(rows$code[at], rows$severity[at]))
+  bulk <- bulk[lengths(bulk) > validation_bulk_rows]
+  if (length(bulk) == 0L) {
+    return(rows)
+  }
+  keep <- rep(TRUE, nrow(rows))
+  for (members in bulk) {
+    lines <- sort(unique(rows$line[members]))
+    first <- members[[match(lines[[1L]], rows$line[members])]]
+    code <- rows$code[[first]]
+    # An advisory code has at most one finding a line, so its count past the
+    # cap is a count of lines too.
+    total <- max(length(lines), found[code], na.rm = TRUE)
+    message <- paste0(
+      "Found on ", total, " lines: ",
+      joined_and(as.character(lines[1:5]), total - 5L), ". ",
+      if (total > length(lines)) {
+        sprintf("Use `per_line = TRUE` for a row for each of the first %d. ",
+                length(lines))
+      } else {
+        "Use `per_line = TRUE` for a row for each line. "
+      },
+      "The message for line ", lines[[1L]], ": ", rows$message[[first]],
+      if (!is.null(note) && any(endsWith(rows$message[members], note))) note
+    )
+    place <- members[[1L]]
+    rows[place, ] <- rows[first, ]
+    rows$message[[place]] <- message
+    keep[members[-1L]] <- FALSE
+  }
+  rows <- rows[keep, , drop = FALSE]
+  rownames(rows) <- NULL
+  rows
 }
 
 # The checks a body cut at max_bytes skips (ROBO-mgwiemtw), keyed by the
@@ -15243,12 +15362,13 @@ render_validation_line <- function(bytes) {
   }, character(1L)), collapse = "")
 }
 
-validate_fetched_documents <- function(fetched, safety_level = "strict") {
+validate_fetched_documents <- function(fetched, safety_level = "strict",
+                                       per_line = FALSE) {
   documents <- list()
   diagnostics <- list()
   robots <- fetched$robots
   for (i in seq_len(nrow(robots))) {
-    validated <- validate_fetched_source(robots, i, safety_level)
+    validated <- validate_fetched_source(robots, i, safety_level, per_line)
     documents[[i]] <- validated$document
     if (nrow(validated$diagnostics) > 0L) {
       diagnostics[[length(diagnostics) + 1L]] <- validated$diagnostics
@@ -15287,7 +15407,8 @@ validate_fetched_documents <- function(fetched, safety_level = "strict") {
   }
   destinations <- NULL
   if (!is.null(fetched$destinations)) {
-    destinations <- validate_destination_documents(fetched, safety_level)
+    destinations <- validate_destination_documents(fetched, safety_level,
+                                                   per_line)
   }
   new_robots_validations(
     map, document_frame, diagnostic_frame, destinations
@@ -15297,10 +15418,11 @@ validate_fetched_documents <- function(fetched, safety_level = "strict") {
 # The opt-in destination components (ROBO-ybhwztid): each destination row
 # validated by the per-source path origin rows take, kept apart from the
 # origin's documents and diagnostics.
-validate_destination_documents <- function(fetched, safety_level) {
+validate_destination_documents <- function(fetched, safety_level,
+                                           per_line = FALSE) {
   rows <- fetched$destinations
   validated <- lapply(seq_len(nrow(rows)), function(i) {
-    validate_fetched_source(rows, i, safety_level)
+    validate_fetched_source(rows, i, safety_level, per_line)
   })
   documents <- lapply(validated, function(v) v$document)
   diagnostics <- Filter(
@@ -15325,7 +15447,8 @@ validate_destination_documents <- function(fetched, safety_level) {
 # (`robots` or `destinations`): a stored body is validated, then given its
 # redirect and Content-Type rows; a source with no body gets its acquisition
 # row.
-validate_fetched_source <- function(robots, i, safety_level = "strict") {
+validate_fetched_source <- function(robots, i, safety_level = "strict",
+                                    per_line = FALSE) {
   source <- robots[i, , drop = FALSE]
   body <- robots$body[[i]]
   if (is.null(body)) {
@@ -15340,7 +15463,8 @@ validate_fetched_source <- function(robots, i, safety_level = "strict") {
     http_status = source$http_status,
     fetch_outcome = source$fetch_outcome,
     max_bytes = source$max_bytes,
-    body_truncated = isTRUE(robots$body_truncated[[i]])
+    body_truncated = isTRUE(robots$body_truncated[[i]]),
+    per_line = per_line
   )
   redirect <- redirect_host_diagnostic(source)
   if (!is.null(redirect)) {

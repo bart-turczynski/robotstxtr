@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* The validator gives one summary row for a code with over ten rows of one severity; callers counting rows per code pass `per_line = TRUE` (ROBO-nvifltak).
+
 * Validator: `user_agent_repeated_group` and `user_agent_duplicate_in_group` ignore a User-agent on line 1 behind a byte-order mark, which Bing does not read (ROBO-dmoucgpb).
 * Validation warns when a valid UTF-8 rule holds raw non-ASCII characters, which the Yandex backend matches to no URL (ROBO-ovgfyowt).
 

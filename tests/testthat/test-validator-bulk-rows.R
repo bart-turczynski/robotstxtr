@@ -63,7 +63,7 @@ show_rows <- function(name, d) {
 
 test_that("per-line rows of each shape", {
   for (name in names(shapes)) {
-    d <- robots_validate_text(shapes[[name]](12L))$diagnostics
+    d <- robots_validate_text(shapes[[name]](12L), per_line = TRUE)$diagnostics
     expect_snapshot(show_rows(name, d))
     # Each repeated rule's message names its own earlier line.
     repeats <- d[d$code == "duplicate_rule", ]
@@ -72,13 +72,257 @@ test_that("per-line rows of each shape", {
   }
 })
 
+# `n` lines that are no directive, so one malformed_line row each.
+bad_lines <- function(n) paste0("word", seq_len(n), "\n", collapse = "")
+
+code_rows <- function(x, code) {
+  x$diagnostics[x$diagnostics$code == code, , drop = FALSE]
+}
+
+facts <- function(x) {
+  x$documents[setdiff(names(x$documents),
+                      c("diagnostic_count", "warning_count", "error_count"))]
+}
+
+test_that("ten rows of one code stay, eleven become one", {
+  ten <- robots_validate_text(bad_lines(10L))
+  expect_identical(ten, robots_validate_text(bad_lines(10L), per_line = TRUE))
+  expect_identical(nrow(code_rows(ten, "malformed_line")), 10L)
+
+  one <- code_rows(robots_validate_text(bad_lines(11L)), "malformed_line")
+  expect_identical(nrow(one), 1L)
+  expect_identical(one$line, 1L)
+  expect_identical(one$raw_text, "word1")
+  expect_identical(one$severity, "error")
+  expect_identical(one$message, paste(
+    "Found on 11 lines: 1, 2, 3, 4, 5 and 6 more. Use `per_line = TRUE` for",
+    "a row for each line. The message for line 1: Active line is not a",
+    "parseable key-value directive."
+  ))
+})
+
+test_that("each shape gives at most two dozen rows at any size", {
+  for (name in names(shapes)) {
+    body <- shapes[[name]](300L)
+    x <- robots_validate_text(body)
+    every <- robots_validate_text(body, per_line = TRUE)
+    d <- x$diagnostics
+    expect_lte(nrow(d), 24L, label = name)
+    expect_gte(nrow(every$diagnostics), 300L, label = name)
+    # The same codes at the same severities, in the same order.
+    kinds <- function(d) unique(paste(d$code, d$severity))
+    expect_identical(kinds(d), kinds(every$diagnostics), label = name)
+    expect_identical(facts(x), facts(every), label = name)
+    expect_identical(x$documents$diagnostic_count, nrow(d), label = name)
+    # Each summary row counts its lines and names the first five of them.
+    for (i in which(startsWith(d$message, "Found on "))) {
+      at <- every$diagnostics$line[
+        paste(every$diagnostics$code, every$diagnostics$severity) ==
+          paste(d$code[[i]], d$severity[[i]])
+      ]
+      expect_identical(d$line[[i]], min(at), label = name)
+      expect_true(startsWith(d$message[[i]], paste0(
+        "Found on ", length(at), " lines: ", toString(sort(at)[1:5]), " and ",
+        length(at) - 5L, " more. Use `per_line = TRUE`"
+      )), label = paste(name, d$code[[i]]))
+    }
+  }
+})
+
+test_that("two severities of one code are counted apart", {
+  # A group that drops a `*` Disallow gets a warning, or an info where its
+  # own `Allow: /` shows the opening is meant (?robots_validate_text).
+  name <- paste0("reader", letters[1:15])
+  body <- paste0(
+    "User-agent: *\nDisallow: /a\n\n",
+    paste0("User-agent: ", name, "\n",
+           rep(c("Allow: /\n", "Disallow: /own"), c(3L, 12L)),
+           c(rep("", 3L), paste0(1:12, "\n")), "\n", collapse = "")
+  )
+  code <- "wildcard_disallows_not_inherited"
+  every <- code_rows(robots_validate_text(body, per_line = TRUE), code)
+  rows <- code_rows(robots_validate_text(body), code)
+  counts <- table(every$severity)
+  expect_length(counts, 2L)
+  expect_setequal(rows$severity, names(counts))
+  few <- names(counts)[counts <= 10L]
+  expect_identical(rows$message[rows$severity %in% few],
+                   every$message[every$severity %in% few])
+  expect_identical(
+    robots_validate_text(body)$documents$validation_status,
+    robots_validate_text(body, per_line = TRUE)$documents$validation_status
+  )
+})
+
+test_that("rows about the whole document are never summarized", {
+  # No document gives eleven such rows of one code, so the helper is read
+  # from the package namespace.
+  summarize <- get("summarize_bulk_rows", asNamespace("robotstxtr"))
+  rows <- data.frame(
+    source_id = "supplied", input_id = NA_integer_, line = NA_integer_,
+    severity = "info", code = "rule_check_stopped", directive = NA_character_,
+    raw_text = NA_character_, message = paste("check", 1:11)
+  )
+  expect_identical(summarize(rows), rows)
+})
+
+test_that("the summary row stands on the first line, wherever its row is", {
+  summarize <- get("summarize_bulk_rows", asNamespace("robotstxtr"))
+  lines <- c(30L, 2L, 4:13)
+  rows <- data.frame(
+    source_id = "supplied", input_id = NA_integer_, line = lines,
+    severity = "info", code = "a_code", directive = "allow",
+    raw_text = paste("text", lines), message = paste("message", lines)
+  )
+  one <- summarize(rows)
+  expect_identical(one$line, 2L)
+  expect_identical(one$raw_text, "text 2")
+  expect_identical(one$message, paste(
+    "Found on 12 lines: 2, 4, 5, 6, 7 and 7 more. Use `per_line = TRUE` for",
+    "a row for each line. The message for line 2: message 2"
+  ))
+})
+
+unicode_body <- function(n, after = character()) {
+  paste(c("User-agent: *", paste0("Disallow: /a​b", seq_len(n)), after,
+          ""), collapse = "\n")
+}
+
 test_that("Unicode advisories stop at 100 per-line rows", {
-  body <- paste(c(
-    "User-agent: *", paste0("Disallow: /a​b", seq_len(150L)), ""
-  ), collapse = "\n")
-  d <- robots_validate_text(body)$diagnostics
-  d <- d[d$code == "rule_invisible_character", ]
+  every <- robots_validate_text(unicode_body(150L), per_line = TRUE)
+  d <- code_rows(every, "rule_invisible_character")
   expect_identical(d$line, 2:101)
   expect_match(d$message[[100L]], "50 more were not reported.", fixed = TRUE)
   expect_no_match(d$message[-100L], "were not reported")
+})
+
+test_that("the summary counts the Unicode findings past the limit", {
+  x <- robots_validate_text(unicode_body(150L))
+  one <- code_rows(x, "rule_invisible_character")
+  expect_identical(one$line, 2L)
+  expect_match(one$message, paste(
+    "Found on 150 lines: 2, 3, 4, 5, 6 and 145 more. Use `per_line = TRUE`",
+    "for a row for each of the first 100. The message for line 2: "
+  ), fixed = TRUE)
+  expect_match(one$message, paste(
+    "Unicode advisories stop at 100 rows per document; 50 more were not",
+    "reported."
+  ), fixed = TRUE)
+  # The Yandex rows have no such limit, and their summary says nothing of it.
+  yandex <- code_rows(x, "yandex_rule_inert_unicode")
+  expect_match(yandex$message, "Found on 150 lines: 2, 3, 4, 5, 6 and 145",
+               fixed = TRUE)
+  expect_no_match(yandex$message, "were not reported")
+
+  # A second advisory code holds the last row kept: the note stays on it.
+  body <- unicode_body(97L, paste0("Disallow: /�", 1:8))
+  x <- robots_validate_text(body)
+  kept <- code_rows(x, "rule_replacement_character")
+  expect_identical(nrow(kept), 3L)
+  expect_match(kept$message[[3L]], "5 more were not reported.", fixed = TRUE)
+  one <- code_rows(x, "rule_invisible_character")
+  expect_match(one$message, "^Found on 97 lines: ")
+  expect_no_match(one$message, "were not reported")
+})
+
+test_that("edge inputs keep valid text and the same document facts", {
+  nul <- unlist(lapply(1:12, function(k) c(charToRaw("a"), as.raw(0x00),
+                                           as.raw(0x0a))))
+  bad <- unlist(lapply(1:12, function(k) c(charToRaw("Disallow: /"),
+                                           as.raw(c(0xe9, 0x0a)))))
+  latin1 <- paste0("Disallow: /caf\xe9", 1:12, "\n", collapse = "")
+  Encoding(latin1) <- "latin1"
+  bodies <- list(empty = "", nul = nul, invalid = bad, latin1 = latin1)
+  code <- c(nul = "nul_byte", invalid = "invalid_utf8",
+            latin1 = "yandex_rule_inert_unicode")
+  for (name in names(bodies)) {
+    x <- robots_validate_text(bodies[[name]])
+    every <- robots_validate_text(bodies[[name]], per_line = TRUE)
+    expect_identical(facts(x), facts(every), label = name)
+    expect_true(all(validUTF8(x$diagnostics$raw_text)), label = name)
+    expect_true(all(validUTF8(x$diagnostics$message)), label = name)
+    if (name %in% names(code)) {
+      one <- code_rows(x, code[[name]])
+      expect_identical(nrow(one), 1L, label = name)
+      expect_identical(
+        one$raw_text, code_rows(every, code[[name]])$raw_text[[1L]],
+        label = name
+      )
+    }
+  }
+  # A compressed body is not read as lines, so both give its one row.
+  gzip <- as.raw(c(0x1f, 0x8b, 0x08, 0x00))
+  expect_identical(robots_validate_text(gzip),
+                   robots_validate_text(gzip, per_line = TRUE))
+})
+
+test_that("500 KB of malformed lines give one row within the time limit", {
+  body <- paste(rep("word word word word word word word word", 12800L),
+                collapse = "\n")
+  setTimeLimit(elapsed = 15, transient = TRUE)
+  on.exit(setTimeLimit(elapsed = Inf, transient = TRUE), add = TRUE)
+  x <- robots_validate_text(body)
+  setTimeLimit(elapsed = Inf, transient = TRUE)
+  expect_identical(nrow(code_rows(x, "malformed_line")), 1L)
+  expect_identical(x$documents$malformed_lines, 12800L)
+})
+
+test_that("text, full and URL validation agree, destinations included", {
+  body <- bad_lines(40L)
+  # example.com/robots.txt moves to example.net's home page, a second page of
+  # the same lines, so example.net's own robots.txt is read as well.
+  local_fake_ssrfr(fake_router(list(
+    "http://example.com/robots.txt" = fake_moved("http://example.net/"),
+    "http://example.net/" = fake_page(body),
+    "http://example.net/robots.txt" = fake_page(body)
+  ))$handler)
+  keep <- c("line", "severity", "code", "directive", "raw_text", "message")
+  bad <- function(d) {
+    out <- d[d$code == "malformed_line", keep]
+    rownames(out) <- NULL
+    out
+  }
+  for (per_line in c(FALSE, TRUE)) {
+    text <- robots_validate_text(body, per_line = per_line)$diagnostics
+    full <- robots_validate_full(body, per_line = per_line)$diagnostics
+    url <- robots_validate_url("http://example.com/page",
+                               destination_robots = TRUE,
+                               per_line = per_line)
+    expect_identical(nrow(bad(text)), if (per_line) 40L else 1L)
+    expect_identical(bad(full), bad(text))
+    expect_identical(bad(url$diagnostics), bad(text))
+    expect_identical(bad(url$destination_diagnostics), bad(text))
+    expect_identical(url$documents$diagnostic_count, nrow(url$diagnostics))
+  }
+})
+
+test_that("a body cut at max_bytes is summarized too", {
+  body <- charToRaw(bad_lines(40L))
+  local_fake_ssrfr(function(req) {
+    fake_response(200L, url = req$url, body = body)
+  })
+  x <- robots_validate_url("https://a.example/page", max_bytes = 120L)
+  expect_true(x$documents$body_truncated)
+  expect_true("body_truncated" %in% x$diagnostics$code)
+  one <- code_rows(x, "malformed_line")
+  expect_identical(nrow(one), 1L)
+  expect_match(one$message, paste0("^Found on ", x$documents$malformed_lines,
+                                   " lines: "))
+})
+
+test_that("robots_inspect_user_agents() keeps a row per line", {
+  body <- agent_shape(12L)
+  expect_identical(robots_inspect_user_agents(body)$diagnostics,
+                   robots_validate_text(body, per_line = TRUE)$diagnostics)
+})
+
+test_that("`per_line` must be one logical value", {
+  for (bad in list(NA, "yes", 1, c(TRUE, FALSE), NULL)) {
+    expect_error(robots_validate_text("", per_line = bad),
+                 class = "robotstxtr_invalid_per_line")
+    expect_error(robots_validate_full("", per_line = bad),
+                 class = "robotstxtr_invalid_per_line")
+    expect_error(robots_validate_url("https://a.example/", per_line = bad),
+                 class = "robotstxtr_invalid_per_line")
+  }
 })
