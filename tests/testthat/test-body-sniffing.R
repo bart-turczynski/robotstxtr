@@ -775,3 +775,40 @@ test_that("the html_body row says when findings were left out", {
     "counted) and 1 other finding. Use"
   ), fixed = TRUE)
 })
+
+test_that("a page cut at a reader's size limit does not name that reader", {
+  # The cut proves the file longer than the bytes kept.
+  page <- paste0(bs_page(c("User-agent: *", "Disallow: /x")),
+                 strrep(paste0(strrep("a", 99L), "\n"), 5300L))
+  local_fake_ssrfr(function(req) {
+    fake_response(200L, url = req$url, body = page)
+  })
+  named <- function(max_bytes) {
+    x <- robots_validate_url("https://example.com/x", max_bytes = max_bytes)
+    expect_identical(x$documents$byte_size, max_bytes)
+    expect_true("body_truncated" %in% x$diagnostics$code)
+    bs_named(x, 7L)
+  }
+  expect_identical(named(499999L), bs_star)
+  expect_identical(named(500000L), setdiff(bs_star, "claude"))
+  expect_identical(named(511999L), setdiff(bs_star, "claude"))
+  expect_identical(named(512000L), setdiff(bs_star, c("claude", "yandex")))
+})
+
+test_that("Claude's window counts the bytes it reads, not those served", {
+  # Claude reads each invalid byte as the three of U+FFFD, so this page is
+  # 513,895 bytes to it, over the 512,000 it reads, and 489,995 to Google.
+  tail <- charToRaw("\nUser-agent: *\nDisallow: /x\n")
+  bad <- rep(c(rep(as.raw(0x61), 39L), as.raw(0xe9)), 11950L)
+  bad[seq.int(1L, length(bad), 400L)] <- as.raw(0x0a)
+  head <- charToRaw(paste0("<html>\n", strrep("a", 4200L), "\n"))
+  fill <- rep(as.raw(0x61), 489995L - length(head) - length(bad) -
+                length(tail))
+  fill[seq.int(1L, length(fill), 400L)] <- as.raw(0x0a)
+  body <- c(head, bad, fill, tail)
+  x <- robots_validate_text(body)
+  expect_identical(x$documents$byte_size, 489995L)
+  at <- x$documents$line_count
+  expect_identical(bs_named(x, at), bs_decided(body, at))
+  expect_identical(bs_named(x, at), setdiff(bs_star, "claude"))
+})
