@@ -58,7 +58,7 @@ test_that("directive-in-value, near-miss, and prefix-key shapes diagnose", {
   codes <- val_codes(txt)
   expect_true("directive_in_value" %in% codes)
   expect_true("accepted_directive_typo" %in% codes)
-  expect_true("accepted_directive_prefix" %in% codes)
+  expect_true("accepted_directive_prefix_redundant" %in% codes)
   expect_true("unknown_directive" %in% codes)
 })
 

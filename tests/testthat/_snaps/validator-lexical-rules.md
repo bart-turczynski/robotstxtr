@@ -84,7 +84,31 @@
       lex_show(lex_diagnostics(lex_cases[[code]]$body), code)
     Output
       accepted_directive_prefix (warning, line 2)
-      Google reads key `DisallowAITraining` as Disallow (prefix match), so for Google this line is a Disallow rule; RFC 9309 defines no such record. Google applies it as `Disallow: /a` to the crawlers of its group: `examplebot`. Bing and Yandex may read this line differently. No crawler operator documents a `DisallowAITraining` directive. For an AI-training opt-out, use a separate `User-agent: __usage_ai-training` group, not stacked under another User-agent line.
+      Google reads key `AllowFoo` as Allow (prefix match), so for Google this line is an Allow rule; RFC 9309 defines no such record. Bing and Yandex may read this line differently.
+
+# canonical message: accepted_directive_prefix_live
+
+    Code
+      lex_show(lex_diagnostics(lex_cases[[code]]$body), code)
+    Output
+      accepted_directive_prefix_live (warning, line 2)
+      `DisallowAITraining` is not a standard directive: Google reads the line as `Disallow: /a`, other parsers may ignore it, and Bing and Yandex may read this line differently. Google now blocks paths matching `/a` for User-agent `examplebot`. If you did not mean to block this, replace the line with an empty `Disallow:`. If you did, write `Disallow: /a`. No crawler operator documents a `DisallowAITraining` directive. For an AI-training opt-out, use a separate `User-agent: __usage_ai-training` group, not stacked under another User-agent line.
+
+# canonical message: accepted_directive_prefix_cancelled
+
+    Code
+      lex_show(lex_diagnostics(lex_cases[[code]]$body), code)
+    Output
+      accepted_directive_prefix_cancelled (warning, line 3)
+      `DisallowAITraining` is not a standard directive: Google reads the line as `Disallow: /a`, other parsers may ignore it, and Bing and Yandex may read this line differently. It blocks nothing on Google today only because of the Allow on line 2; deleting that Allow makes Google block paths matching `/a` for User-agent `examplebot`. If you did not mean to block this, replace the line with an empty `Disallow:`. If you did, write `Disallow: /a`. No crawler operator documents a `DisallowAITraining` directive. For an AI-training opt-out, use a separate `User-agent: __usage_ai-training` group, not stacked under another User-agent line.
+
+# canonical message: accepted_directive_prefix_redundant
+
+    Code
+      lex_show(lex_diagnostics(lex_cases[[code]]$body), code)
+    Output
+      accepted_directive_prefix_redundant (info, line 3)
+      `DisallowAITraining` is not a standard directive: Google reads the line as `Disallow: /a`, other parsers may ignore it, and Bing and Yandex may read this line differently. It changes nothing on Google: line 2 already gives these crawlers the same rule. Replace the line with an empty `Disallow:`. No crawler operator documents a `DisallowAITraining` directive. For an AI-training opt-out, use a separate `User-agent: __usage_ai-training` group, not stacked under another User-agent line.
 
 # canonical message: unsupported_directive
 

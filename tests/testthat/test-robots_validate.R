@@ -8,7 +8,7 @@
 
 # Every code the validator documents, with its documented severity
 # ("info|warning" where the table says "info or warning"), transcribed by
-# hand from the "Diagnostic codes" table of ?robots_validate_text (108
+# hand from the "Diagnostic codes" table of ?robots_validate_text (111
 # rows). `owner` is the v2 file whose snapshot holds the code's canonical
 # message; "pending" marks a code no v2 file covers yet.
 inventory <- data.frame(
@@ -88,6 +88,12 @@ inventory <- rbind(inventory, data.frame(
   owner = "yandex-unicode-warning", stringsAsFactors = FALSE
 ), data.frame(
   code = "html_body_active_line", severity = "warning",
+  owner = "validator-lexical-rules", stringsAsFactors = FALSE
+), data.frame(
+  code = c("accepted_directive_prefix_live",
+           "accepted_directive_prefix_cancelled",
+           "accepted_directive_prefix_redundant"),
+  severity = c("warning", "warning", "info"),
   owner = "validator-lexical-rules", stringsAsFactors = FALSE
 ))
 inventory$owner[inventory$code %in% c(
@@ -219,10 +225,10 @@ pool <- list(
   html = "<html>\nsome plain prose\nUser-agent: *\nDisallow: /a\n</html>\n"
 )
 
-test_that("self-check: the hand-copied inventory has 108 distinct codes", {
+test_that("self-check: the hand-copied inventory has 111 distinct codes", {
   # Checks the transcription above, not the package; the package is held to
   # it by check_report(), which fails on a code or severity it lacks.
-  expect_identical(nrow(inventory), 108L)
+  expect_identical(nrow(inventory), 111L)
   expect_false(anyDuplicated(inventory$code) > 0L)
   expect_true(all(grepl("^[a-z0-9_]+$", inventory$code)))
   expect_true(all(inventory$severity %in%

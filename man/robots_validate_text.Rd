@@ -219,8 +219,17 @@ A directive name in an accepted typo spelling. \cr
 \code{accepted_directive_prefix} \tab warning \tab
 A key such as \code{DisallowAITraining} or \code{User-agents} that
 only starts with \code{allow}, \code{disallow} or \code{user-agent},
-which the parser reads as that directive; for a Disallow key, whether
-Google applies the line now or an identical rule leaves it dormant. \cr
+which the parser reads as that directive. A Disallow key gets one of
+the next three codes instead where what it does on Google is known. \cr
+\code{accepted_directive_prefix_live} \tab warning \tab
+A key read as \code{Disallow} by prefix, such as
+\code{DisallowAITraining: /}, whose rule Google applies now. \cr
+\code{accepted_directive_prefix_cancelled} \tab warning \tab
+Such a key whose rule only an identical Allow cancels: without that
+Allow, the line would block. \cr
+\code{accepted_directive_prefix_redundant} \tab info \tab
+Such a key whose rule a \code{Disallow} line, before or after it, or
+an earlier such key already gives the same crawlers. \cr
 \code{unsupported_directive} \tab warning \tab
 A known directive this profile ignores, such as \code{crawl-delay}. \cr
 \code{content_signal_directive} \tab warning \tab
@@ -754,7 +763,9 @@ Anchored on the full-block line. Not reported for a body cut at
 \code{disallow_tied_by_allow} \tab warning \tab
 A Disallow never takes effect: an Allow with the identical pattern
 applies to the same crawlers and wins the tie. Anchored on the
-Disallow line; the message names the Allow line. \cr
+Disallow line; the message names the Allow line. Not reported for a
+line with an \code{accepted_directive_prefix_cancelled} or
+\code{accepted_directive_prefix_redundant} row. \cr
 \code{duplicate_rule} \tab info \tab
 An Allow or Disallow repeats an earlier rule of the same type and
 pattern for the same crawlers, so it has no effect. Anchored on the
@@ -762,7 +773,9 @@ repeat; the message names the earlier line. When the groups share
 the crawler only because Google's matcher cuts two written User-agent
 values to one token, the message says the repeat is Google's only and
 names the values, and that a matcher comparing the whole value keeps
-those groups apart. \cr
+those groups apart. A \code{Disallow} line is not compared with a key
+such as \code{DisallowAITraining}, whose own row says what it
+repeats. \cr
 \code{rule_query_parameter_position} \tab info \tab
 An Allow or Disallow pattern names a query parameter right after its
 first \code{?} (\code{/items/*?sort=}), so it may miss URLs where that
@@ -1080,20 +1093,34 @@ crawlers, and \verb{User-agents: *} heads a group as \verb{User-agent: *} does
 bytes, states Google's reading of it, names a look-alike, invisible or space
 character in the key by code point and byte of the key (ROBO-xcmvvlkr) and
 says that Bing and Yandex may
-read the line differently. For a Disallow key it also states, from the
-structural checks alone and for Google only, what the line does now
-(ROBO-xekipkgh): that it has no effect while an identical Allow ties it
-(\code{disallow_tied_by_allow}, naming the Allow line) or an earlier identical
-Disallow repeats it (\code{duplicate_rule}, naming that line), and that
-removing that line would make it block; that an empty value blocks
-nothing, or a value not led by \code{/} or \code{*} matches no path; or else that
-Google applies it to the crawlers its group names (five, then a count).
-A line before any User-agent line, a repeat only through Google's cut of
-User-agent values, and a group naming no crawler get no such sentence.
-It then says no crawler operator documents the key as a directive, and
-points to a separate \verb{User-agent: __usage_ai-training} group, not stacked
-under another User-agent line, as the AI-training opt-out. The severity
-is a warning in every state.
+read the line differently. For a Disallow key it then says no crawler
+operator documents the key as a directive, and points to a separate
+\verb{User-agent: __usage_ai-training} group, not stacked under another
+User-agent line, as the AI-training opt-out.
+
+A Disallow key, whatever follows \code{disallow} in it, gets one row, whose code
+says what the line does on Google now, read from the rules alone
+(ROBO-xdzgtkmm). \code{accepted_directive_prefix_live} names the crawlers the
+line blocks and what it blocks. \code{accepted_directive_prefix_cancelled} names
+the identical Allow without which the line would block.
+\code{accepted_directive_prefix_redundant} names the line that already gives the
+same crawlers the same rule: one written \code{Disallow}, before or after it,
+or, where there is none, an earlier key of this kind. Groups that name the
+same crawler are combined, and values are compared as for
+\code{disallow_tied_by_allow}. Where the crawlers of one group differ, the line
+is live when it blocks any of them, and the message names those. The
+message says what to write instead: an empty \verb{Disallow:} in place of the
+line, since deleting a group's only rule joins it to the next group, or a
+plain \code{Disallow}. A line with one of these three codes gets no
+\code{disallow_tied_by_allow} or \code{duplicate_rule} row.
+
+\code{accepted_directive_prefix} stays for the other Disallow keys: an empty
+value, or one not led by \code{/} or \code{*}, which blocks nothing; a line before
+any User-agent line or in a group naming no crawler; a rule that an
+accepted typo such as \code{Disalow} also gives; a file over 512,000 bytes; and
+a body cut at \code{max_bytes}, where a later line could change the state,
+unless the line is redundant already.
+
 An accepted typo such as \code{Dissallow} or \code{Useragents} is reported as
 \code{accepted_directive_typo} only. A prefix-key line can draw a
 \code{user_agent_cut} or \code{directive_in_value} row as well.
@@ -1187,7 +1214,8 @@ or comment-headed User-agent lines that name crawlers stay silent. A
 line after a token group's last rule may head the next group, so
 \code{ai_training_group_extra_line} leaves it out unless the group is the
 file's last. A key such as \code{DisallowAITraining} is
-\code{accepted_directive_prefix}. A body cut at \code{max_bytes} is checked, and
+reported by the \code{accepted_directive_prefix} codes. A body cut at
+\code{max_bytes} is checked, and
 the info then says the lines past the cut were not read. On a document
 holding a NUL byte they follow Google's reading, as the other group
 checks do.

@@ -107,9 +107,26 @@ lex_cases <- list(
   ),
   # Google's parser matches directive keys by prefix (divergence family 12).
   accepted_directive_prefix = lex_case(
+    lex_bytes(lex_head, "AllowFoo: /a\n"), 2L, "warning",
+    raw = "AllowFoo", token = "AllowFoo",
+    twin = lex_bytes(lex_head, "DisallowFoo:\n")
+  ),
+  # A Disallow read by prefix, by what it does: RFC 9309 section 2.2.2 lets
+  # an equivalent Allow win.
+  accepted_directive_prefix_live = lex_case(
     lex_bytes(lex_head, "DisallowAITraining: /a\n"), 2L, "warning",
     raw = "DisallowAITraining", token = "DisallowAITraining",
     twin = lex_bytes(lex_head, "DisallowFoo: /a\n")
+  ),
+  accepted_directive_prefix_cancelled = lex_case(
+    lex_bytes(lex_head, "Allow: /a\nDisallowAITraining: /a\n"), 3L,
+    "warning", raw = "DisallowAITraining", token = "2",
+    twin = lex_bytes(lex_head, "\nAllow: /a\nDisallowAITraining: /a\n")
+  ),
+  accepted_directive_prefix_redundant = lex_case(
+    lex_bytes(lex_head, "Disallow: /a\nDisallowAITraining: /a\n"), 3L,
+    "info", raw = "DisallowAITraining", token = "2",
+    twin = lex_bytes(lex_head, "\nDisallow: /a\nDisallowAITraining: /a\n")
   ),
   # Crawl-delay is a known directive the Google profile ignores.
   unsupported_directive = lex_case(

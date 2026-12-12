@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: Disallow-type prefix keys split out of `accepted_directive_prefix`, so its counts change, into `accepted_directive_prefix_live`, `_cancelled` and `_redundant` (info), which replace their tie and duplicate rows (ROBO-xdzgtkmm).
+
 * Validator: an HTML body is now `"warning"`, not `"error"`, and reports only lines a reader acts on (`html_body_active_line`); test for `html_body`, or pass `per_line = TRUE` for every row (ROBO-xwldycai).
 
 * The validator gives one summary row for a code with over ten rows of one severity; callers counting rows per code pass `per_line = TRUE` (ROBO-nvifltak).

@@ -224,7 +224,10 @@ names only the token (`ai_training_group_extra_line`), and a token line that
 shares a group with `User-agent: *`, or with a crawler or another policy
 token a directive line separates it from (`ai_training_token_stacked`). A key
 such as `DisallowAITraining`, which Google reads as `Disallow`, is
-`accepted_directive_prefix`. A warning, `disallow_tied_by_allow`, flags a
+`accepted_directive_prefix_live` where Google applies it,
+`accepted_directive_prefix_cancelled` where only an identical Allow stops it,
+and an info, `accepted_directive_prefix_redundant`, where another line already
+gives the same rule. A warning, `disallow_tied_by_allow`, flags a
 Disallow that an Allow with the identical pattern cancels, since Allow wins
 the tie. An info, `user_agent_groups_same_rules`, notes separate groups that
 give their crawlers the same rules, so their User-agent lines could share one
