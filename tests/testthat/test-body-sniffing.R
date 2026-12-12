@@ -266,3 +266,60 @@ test_that("fetched 200 HTML/JSON draws kind; errors and cut HTML behave well", {
   expect_true("html_body" %in% v_cut$diagnostics$code)
   expect_false("no_rules" %in% v_cut$diagnostics$code)
 })
+
+# --- The rows of an HTML body -----------------------------------------------
+
+# A page of markup and prose with `inside` from line 6 on. Google's parser
+# reads a colon, or two words with none, as a key and a value (robots.cc
+# GetKeyAndValueFrom), so line 3 is an unknown key with a colon and line 4
+# one without; the other lines hold neither.
+bs_page <- function(inside = character()) {
+  paste(c("<!DOCTYPE html>", "<html>", "<p>Read this: now</p>", "two words",
+          "some plain prose here", inside, "</html>", ""), collapse = "\n")
+}
+
+bs_rows <- function(d) paste(d$line, d$severity, d$code)
+
+test_that("`per_line = TRUE` keeps every row of an HTML body", {
+  x <- robots_validate_text(
+    bs_page(c("User-agent: *", "Disallow: /", "Disalow: /x", "Disallow /y")),
+    per_line = TRUE
+  )
+  rows <- bs_rows(x$diagnostics)
+  expect_identical(rows[!grepl("html_body_active_line", rows, fixed = TRUE)], c(
+    "2 error malformed_line", "5 error malformed_line",
+    "10 error malformed_line", "1 warning accepted_missing_colon",
+    "1 warning unknown_directive", "3 warning unknown_directive",
+    "4 warning accepted_missing_colon", "4 warning unknown_directive",
+    "8 warning accepted_directive_typo", "9 warning accepted_missing_colon",
+    "6 warning wildcard_group_not_obeyed", "NA warning html_body"
+  ))
+  expect_identical(x$documents$validation_status, "error")
+})
+
+test_that("the same lines in a plain robots.txt keep their rows", {
+  body <- paste(c("User-agent: *", "Disallow: /", "Disalow: /x",
+                  "Disallow /y", "two words", "some plain prose here", ""),
+                collapse = "\n")
+  for (per_line in c(FALSE, TRUE)) {
+    x <- robots_validate_text(body, per_line = per_line)
+    expect_identical(bs_rows(x$diagnostics), c(
+      "6 error malformed_line", "3 warning accepted_directive_typo",
+      "4 warning accepted_missing_colon", "5 warning accepted_missing_colon",
+      "5 warning unknown_directive", "1 warning wildcard_group_not_obeyed"
+    ))
+    expect_identical(x$documents$validation_status, "error")
+  }
+})
+
+test_that("an HTML body gives a row for each line with a finding", {
+  x <- robots_validate_text(bs_page())
+  expect_identical(bs_rows(x$diagnostics), c(
+    "2 error malformed_line", "5 error malformed_line",
+    "6 error malformed_line", "1 warning accepted_missing_colon",
+    "1 warning unknown_directive", "3 warning unknown_directive",
+    "4 warning accepted_missing_colon", "4 warning unknown_directive",
+    "NA warning html_body", "NA info no_rules"
+  ))
+  expect_identical(x$documents$validation_status, "error")
+})
