@@ -150,7 +150,11 @@ test_that("a summary of more findings than lines gives both numbers", {
 })
 
 test_that("each shape gives at most two dozen rows at any size", {
-  for (name in names(shapes)) {
+  # An HTML page's default report leaves rows out, not only sums them up
+  # (?robots_validate_text, "HTML bodies"), so its codes and status differ.
+  expect_identical(robots_validate_text(html_shape(300L))$diagnostics$code,
+                   "html_body")
+  for (name in setdiff(names(shapes), "html")) {
     body <- shapes[[name]](300L)
     x <- robots_validate_text(body)
     every <- robots_validate_text(body, per_line = TRUE)
