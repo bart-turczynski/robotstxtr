@@ -1399,6 +1399,8 @@ accepted typo such as \code{Disalow}, a missing colon or a longer key. Yandex
 ignores a value holding a raw non-ASCII byte, a lower-case escape or an
 escaped unreserved character. Bing ignores some raw non-ASCII characters
 (\code{bing_rule_inert_unicode}) and does not read the others as their escapes.
+Only Google cuts a long line (\code{line_too_long}) and trims a vertical tab or
+form feed, so rules that differ only there are not the same.
 Groups merge as
 Google's matcher merges them, so \verb{Foo web spider} and \verb{Foo blog}, both
 read as \code{Foo}, share their rules. A

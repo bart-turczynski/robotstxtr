@@ -374,17 +374,18 @@ test_that("a rule Yandex ignores is not the earlier rule of one it applies", {
 
 # The readers of any crawler whose decision for `path` deleting the last of
 # `lines` changes.
-repeat_readers <- function(lines, path) {
+repeat_readers <- function(lines, path, token = "examplebot") {
   decide <- function(lines) {
     vapply(c("google", "bing", "yandex", "rfc9309"), function(reader) {
       robots_evaluate_text_v1(
         yandex_repeat_body(lines), paste0("https://example.com", path),
-        "examplebot", reader, reader
+        token, reader, reader
       )$results$url_decision
     }, "")
   }
   with <- decide(lines)
-  names(with)[with != decide(lines[-length(lines)])]
+  # A reader that refuses the file decides nothing (NA) either way.
+  names(with)[which(with != decide(lines[-length(lines)]))]
 }
 
 # Pairs of values Google reads as one rule: list(path, first line's key and
@@ -451,6 +452,100 @@ test_that("a repeat through Google's cut keeps its Google-only row", {
     expect_identical(d$line, 6L, info = first)
     expect_match(d$message, "repeats line 2 only for Google's matcher",
                  fixed = TRUE, info = first)
+  }
+})
+
+test_that("a Google-only row needs a cut value, and comes once a line", {
+  # Line 5 is in no cut group, and only Google applies the typo above it.
+  lines <- list("User-agent: Foo/1.0", "Disallow: /q", "User-agent: *",
+                "Disalow: /x", "Disallow: /x")
+  expect_identical(yandex_repeat_lines(lines), integer())
+  expect_identical(repeat_readers(lines, "/x"), c("bing", "yandex", "rfc9309"))
+  # Only Google applies line 4, so it has a row before the cut is looked at.
+  lines <- list("User-agent: Foo/1.0", "Disalow: /x", "User-agent: Foo/2.0",
+                "Disalow: /x", "Disallow: /z")
+  expect_identical(yandex_repeat_lines(lines), 4L)
+})
+
+test_that("rules that differ only past Google's line cut are no repeat", {
+  # Google cuts a line at 16,663 bytes; the other readers do not.
+  long <- paste0("/", strrep("a", 16700L))
+  others <- c("bing", "yandex", "rfc9309")
+  for (key in c("Disallow: ", "Allow:    ")) {
+    lines <- list("User-agent: *", paste0(key, long, "1"),
+                  paste0("Disallow: ", long, "2"))
+    d <- robots_validate_text(yandex_repeat_body(lines))$diagnostics
+    expect_identical(d$line[d$code == "line_too_long"], 2:3, info = key)
+    expect_identical(yandex_repeat_lines(lines), integer(), info = key)
+    expect_identical(repeat_readers(lines, paste0(long, "2")), others,
+                     info = key)
+    # The same long value again repeats, or is tied by, the first.
+    lines[[3L]] <- paste0("Disallow: ", long, "1")
+    expect_identical(yandex_repeat_lines(lines), 3L, info = key)
+    expect_identical(repeat_readers(lines, paste0(long, "1")), character(),
+                     info = key)
+  }
+})
+
+test_that("each reader alone keeps apart what Google's line cut joins", {
+  long <- strrep("a", 16700L)
+  tab <- "\v"
+  # list(start of both values, the two ends, the one reader that needs the
+  # second). The RFC 9309 matcher skips a value with a vertical tab, Yandex
+  # and Bing ignore a raw U+00E9, Yandex any raw character, and Bing refuses
+  # a file with a line over 65,536 bytes.
+  cases <- list(
+    list("/\u4e2d", paste0(c("b", "B"), tab), "bing", "# short"),
+    list("/", paste0(c("1", "2"), tab), "yandex",
+         paste0("#", strrep("x", 65536L))),
+    list("/\u00e9", c("1", "2"), "rfc9309", "# short")
+  )
+  for (case in cases) {
+    paths <- paste0(case[[1L]], long, case[[2L]])
+    lines <- c(list(case[[4L]], "User-agent: *"), paste("Disallow:", paths))
+    expect_identical(yandex_repeat_lines(lines), integer(), info = case[[3L]])
+    expect_identical(repeat_readers(lines, paths[[2L]]), case[[3L]],
+                     info = case[[3L]])
+  }
+})
+
+test_that("a vertical tab or form feed Google trims keeps two rules apart", {
+  for (byte in as.raw(c(0x0b, 0x0c))) {
+    spaced <- c(charToRaw("Disallow: /x"), byte)
+    # The NUL is in a comment, so every reader but the RFC 9309 matcher, which
+    # skips the line, applies the last rule.
+    nul <- c(charToRaw("Disallow: /x #"), as.raw(0x00))
+    cases <- list(
+      list("bingbot/2.0", "Disallow: /x", "bingbot", "bing"),
+      list("YandexBot/3.0", "Disallow: /x", "YandexBot", "yandex"),
+      list("*", nul, "examplebot", c("bing", "yandex"))
+    )
+    for (case in cases) {
+      info <- paste(case[[1L]], byte)
+      agent <- paste("User-agent:", case[[1L]])
+      lines <- list(agent, spaced, case[[2L]])
+      expect_identical(yandex_repeat_lines(lines), integer(), info = info)
+      expect_identical(repeat_readers(lines, "/x", case[[3L]]), case[[4L]],
+                       info = info)
+      lines <- list(agent, spaced, spaced)
+      expect_identical(yandex_repeat_lines(lines), 3L, info = info)
+    }
+  }
+})
+
+test_that("two spellings a reader treats as one are still a repeat", {
+  # Bing upper-cases an escape, so both values are one rule there; Yandex
+  # ignores both. The RFC 9309 matcher also reads a raw character as its
+  # escapes, and Bing and Yandex ignore a raw U+00E9.
+  for (case in list(c("/\u4e2d%aa", "/\u4e2d%AA", "/%E4%B8%AD%AA"),
+                    c("/\u4e2d%aa", "/\u4e2d%AA", "/\u4e2d%AA"),
+                    c("/%C3%A9", "/\u00e9", "/%C3%A9"))) {
+    ua <- "User-agent: *"
+    lines <- list(ua, paste("Disallow:", case[[1L]]), ua,
+                  paste("Disallow:", case[[2L]]))
+    expect_identical(yandex_repeat_lines(lines), 4L, info = case[[1L]])
+    expect_identical(repeat_readers(lines, case[[3L]]), character(),
+                     info = case[[1L]])
   }
 })
 

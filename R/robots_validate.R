@@ -1381,6 +1381,8 @@ validation_unsupported <- c(
 #' ignores a value holding a raw non-ASCII byte, a lower-case escape or an
 #' escaped unreserved character. Bing ignores some raw non-ASCII characters
 #' (`bing_rule_inert_unicode`) and does not read the others as their escapes.
+#' Only Google cuts a long line (`line_too_long`) and trims a vertical tab or
+#' form feed, so rules that differ only there are not the same.
 #' Groups merge as
 #' Google's matcher merges them, so `Foo web spider` and `Foo blog`, both
 #' read as `Foo`, share their rules. A
@@ -2488,6 +2490,17 @@ html_native_lines <- function(native, used, parse, tokens,
 # reads every `$` as the end of the URL, so a pattern with literal text after
 # one matches nothing.
 html_rfc9309_lines <- function(bytes) {
+  used <- html_rfc9309_used(bytes)
+  html_line_kinds(
+    c(used$agents, vapply(used$rules, `[[`, integer(1L), "line")),
+    c(rep("user-agent", length(used$agents)),
+      vapply(used$rules, `[[`, "", "type"))
+  )
+}
+
+# Those lines as the matcher holds them: the numbers of the User-agent lines
+# and the records of the rules.
+html_rfc9309_used <- function(bytes) {
   p <- rfc9309_reading_p_v1()
   stage <- rfc9309_stage_lines_v1(rfc9309_window_v1(bytes), p)
   pre <- rfc9309_preparse_v1(stage$lines)
@@ -2505,10 +2518,7 @@ html_rfc9309_lines <- function(bytes) {
     op <- vapply(rfc9309_rule_tokens_v1(rule$pattern, p), `[[`, "", "op")
     !any(op[-seq_len(match("end", op, nomatch = length(op)))] == "lit")
   }, logical(1L))
-  html_line_kinds(
-    c(which(agent), vapply(rules[used], `[[`, integer(1L), "line")),
-    c(rep("user-agent", sum(agent)), vapply(rules[used], `[[`, "", "type"))
-  )
+  list(agents = which(agent), rules = rules[used])
 }
 
 # The message of each row of `active` (html_active_lines()): what the line is
@@ -8422,47 +8432,97 @@ tied_disallow_diagnostics <- function(groups,
 # reading): an integer matrix, one row per rule and one column per reader, NA
 # where the reader does not apply the line, by its own parse
 # (html_active_lines() uses the same views). Two rules with one canonical
-# value are one rule for a reader where its numbers agree. They differ only
-# where Bing compares a raw non-ASCII byte as written, not as its escape.
-# Bing and Yandex read on past a NUL, where Google ends the value, and no URL
-# holds one, so they apply no such rule. A group whose value only Google
-# reads a token from (`Foo web`) counts here: the row's own message says what
-# that cut does (duplicate_rule_cut_only()).
+# value are one rule for a reader where its numbers agree
+# (rule_spelling_numbers()). They can differ for every reader but Google,
+# whose own value is the canonical one: only Google cuts a long line and trims
+# a vertical tab or form feed, and Bing compares a raw non-ASCII byte as
+# written, not as its escape. Bing and Yandex read on past a NUL, where Google
+# ends the value, and no URL holds one, so they apply no such rule. A group
+# whose value only Google reads a token from (`Foo web`) counts here: the
+# row's own message says what that cut does (duplicate_rule_cut_only()).
 rule_readings <- function(bytes, parsed, groups) {
   lines <- groups$rules$line
-  applied <- function(view) {
-    as.integer(names(view)[view %in% c("allow", "disallow")])
-  }
-  native <- function(view, rules) {
-    at <- match(lines, rules$line)
-    at[!lines %in% applied(view)] <- NA
-    as_written <- vapply(rules$value_raw[at[!is.na(at)]], function(x) {
-      if (any(x == as.raw(0x00))) {
-        return(NA_character_)
-      }
-      if (all(x < as.raw(0x80))) {
-        return("")
-      }
-      # In lower case, as an escape's case is no difference here.
-      upper <- x >= as.raw(0x41) & x <= as.raw(0x5a)
-      x[upper] <- x[upper] | as.raw(0x20)
-      rawToChar(x)
-    }, "")
+  value <- groups$rules$value
+  # `spell` turns the values a reader holds into text that is equal where the
+  # reader treats two of them as one.
+  numbers <- function(line, held, spell) {
+    at <- match(lines, line)
     out <- rep(NA_integer_, length(lines))
-    out[!is.na(at)] <- match(as_written, unique(c("", as_written)),
-                             incomparables = NA)
+    on <- which(!is.na(at))
+    out[on] <- rule_spelling_numbers(value[on], held[at[on]], spell)
     out
   }
-  same <- function(used) ifelse(lines %in% used, 1L, NA_integer_)
+  native <- function(view, rules, spell) {
+    applied <- names(view)[view %in% c("allow", "disallow")]
+    used <- rules$line %in% as.integer(applied) &
+      !vapply(rules$value_raw, function(x) any(x == as.raw(0x00)), NA)
+    numbers(rules$line[used], rules$value_raw[used], spell)
+  }
   bing <- bing_parse_inventory(list(bytes))[[1L]]
   yandex <- yandex_parse_inventory(list(bytes))[[1L]]
+  rfc9309 <- html_rfc9309_used(bytes)$rules
+  google <- html_google_view(bytes, parsed, groups)$rules$line
   cbind(
-    google = same(html_google_view(bytes, parsed, groups)$rules$line),
-    bing = native(html_bing_lines(bytes, bing, any_group = TRUE), bing$rules),
-    yandex = native(html_yandex_lines(bytes, yandex, any_group = TRUE),
-                    yandex$rules),
-    rfc9309 = same(applied(html_rfc9309_lines(bytes)))
+    google = ifelse(lines %in% google, 1L, NA_integer_),
+    # Bing's matcher upper-cases a rule's escapes and changes nothing else.
+    bing = native(
+      html_bing_lines(bytes, bing, any_group = TRUE), bing$rules,
+      function(held) {
+        gsub("(%[0-9A-Fa-f]{2})", "\\U\\1", vapply(held, rawToChar, ""),
+             perl = TRUE, useBytes = TRUE)
+      }
+    ),
+    # Yandex's compares a rule as written.
+    yandex = native(
+      html_yandex_lines(bytes, yandex, any_group = TRUE), yandex$rules,
+      function(held) vapply(held, rawToChar, "")
+    ),
+    rfc9309 = numbers(
+      vapply(rfc9309, `[[`, integer(1L), "line"),
+      lapply(rfc9309, `[[`, "pattern"), rfc9309_spellings
+    )
   )
+}
+
+# The RFC 9309 matcher's canonical spelling (rfc9309_pattern_keys_v1()) of
+# each pattern in `held`. It spells each octet or escape by itself, so a
+# pattern is spelled in pieces that start at a `%` or a non-ASCII byte, and
+# each distinct piece once: a long pattern as a whole takes seconds.
+rfc9309_spellings <- function(held) {
+  pieces <- lapply(held, function(pattern) {
+    start <- pattern == as.raw(0x25) | pattern >= as.raw(0x80)
+    text <- vapply(split(pattern, cumsum(start)), rawToChar, "")
+    Encoding(text) <- "bytes"
+    text
+  })
+  known <- unique(unlist(pieces))
+  spelled <- vapply(known, function(text) {
+    tokens <- rfc9309_rule_tokens_v1(charToRaw(text), rfc9309_reading_p_v1())
+    rfc9309_pattern_keys_v1(tokens, FALSE)$identical
+  }, "")
+  vapply(pieces, function(text) {
+    paste(spelled[match(text, known)], collapse = "")
+  }, "")
+}
+
+# A number for each rule of canonical value `value` that a reader holds as the
+# bytes `held`: 1 for the first spelling of its value, another number for each
+# other one. `spell` runs only on the values held in more than one way.
+rule_spelling_numbers <- function(value, held, spell) {
+  number <- function(text) {
+    # Compared as bytes: a value need not be valid text.
+    Encoding(text) <- "bytes"
+    id <- match(text, text)
+    ifelse(id == id[match(value, value)], 1L, id + 1L)
+  }
+  text <- vapply(held, rawToChar, "")
+  out <- number(text)
+  several <- value %in% value[out != 1L]
+  if (any(several)) {
+    text[several] <- spell(held[several])
+    out <- number(text)
+  }
+  out
 }
 
 # rule_readings() of no reader: rules are compared by canonical value alone.
@@ -8490,9 +8550,8 @@ same_rule_match <- function(key, readings, table = key,
   for (set in unique(who)) {
     i <- which(who == set)
     by <- applies[i[[1L]], ]
-    held <- table_readings[, by, drop = FALSE]
-    known <- replace(reading_key(table, held), rowSums(is.na(held)) > 0, NA)
-    out[i] <- match(reading_key(key[i], readings[i, by, drop = FALSE]), known)
+    out[i] <- match(reading_key(key[i], readings[i, by, drop = FALSE]),
+                    reading_key(table, table_readings[, by, drop = FALSE]))
   }
   out
 }

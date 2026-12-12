@@ -106,5 +106,7 @@ applies it applies the other too, as the same rule, by its own parse
 - The RFC 9309 matcher skips a rule that is not valid UTF-8.
 - Bing and Yandex read a value on past a NUL, where Google ends it, so their
   rule matches no URL.
+- Only Google cuts a line at 16,663 bytes and trims a vertical tab or form
+  feed around a value, so two rules it reads as one can differ elsewhere.
 
 A line only Google applies can still repeat another such line.
