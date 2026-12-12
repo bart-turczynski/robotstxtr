@@ -70,7 +70,7 @@ test_that("listed names, versions and unrelated names draw no row", {
     "googlebot", "GPTBOT", "KimiBot", "Claude", "UnrelatedReader", "*",
     "__usage_ai_training", "AI2Bot", "ai2-bot", "Grok Bot", "Grok-Bot",
     "Amazon Kendra", "ChatGPT Agent", "-", "GTBot/1.0", "Apple-Bot/1.0.0",
-    "GPTBot 1", "GTBot*", "GTBot+", "GTBotAllow: /",
+    "GPTBot 1", "GPTBot*", "GPTBot+", "GPTBot/", "GTBotAllow: /",
     # Two edits, and one edit at the first letter.
     "Baidoospider", "xGPTBot"
   )
@@ -85,6 +85,11 @@ test_that("version and odd-character rows stay, and come first", {
   expect_false("user_agent_near_miss" %in% version$code)
   hidden <- robots_validate_text(near_body("GTBotAllow: /"))$diagnostics
   expect_true("directive_in_value" %in% hidden$code)
+  # One edit from an added name, but the line hides an Allow.
+  hidden <- robots_validate_text("User-agent: ExampleAllow:\nDisallow: /\n",
+                                 extra_crawlers = "ExampleAllow")$diagnostics
+  expect_true("directive_in_value" %in% hidden$code)
+  expect_false("user_agent_near_miss" %in% hidden$code)
 
   dash <- robots_validate_text(near_body("Perplexity‑User"))$diagnostics
   dash <- dash[which(dash$line == 4L), ]
