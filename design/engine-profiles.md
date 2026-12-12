@@ -246,7 +246,7 @@ with the caller token as given (ASCII case-insensitive), and sets `ever_seen_spe
 equal pair. `disallow()` reads the `*` rules only when no such group was seen. So `Googlebot-Image`
 obeys a `Googlebot-Image` group, else `*`, never `Googlebot`, and `Googlebot` never reads a
 `Googlebot-Image` group `[application_choice]` (the binding; pinned by
-`tests/testthat/test-token-fallback-mxsphtoo.R`). The roxygen of `allowed_by_robots_text()` already
+`tests/testthat/test-crawler-tokens.R`). The roxygen of `allowed_by_robots_text()` already
 says a crawler obeys the groups whose token equals its own, else `*`; what it lacks is the sentence
 that a token never reaches a parent token's group.
 
@@ -388,9 +388,10 @@ the families promoted from the 2026-11-18 source audit (ROBO-vxmeoqcr; findings 
 recovery), `truncation` (one line cut at 16,663 bytes in each of its states), `userinfo` (`u;v@`
 against `u%3Bv@`, on the two legacy paths only: the v1 paths leave userinfo out, ADR 0002) and
 `priority` (trailing and redundant `*` count in a pattern's length).
-Fixtures and recorded reference answers:
-`tests/testthat/fixtures/google-fidelity-deehqhlc/cases.R`; pins:
-`tests/testthat/test-google-fidelity-deehqhlc.R`; the differential, which re-derives the answers from
+Fixtures and recorded reference answers: the cases file
+(`tests/testthat/fixtures/google-fidelity-deehqhlc/cases.R`) went with the
+test cutover; the pins that survived are in
+`tests/testthat/test-spec-compliance.R`; the differential, which re-derives the answers from
 the binary: `dev/google-fidelity/differential.R`.
 
 Every path agrees with the reference on decision and line, outside these classes:
@@ -471,7 +472,7 @@ group: `accepted_directive_prefix_live` reports it where Google applies it,
 `accepted_directive_prefix_redundant` where another line gives the same rule, and
 `accepted_directive_prefix` otherwise (ROBO-xglcoagv, ROBO-xdzgtkmm); each message points to the
 policy token group. Out of scope until the draft stabilizes: a public API answering "is training
-on this path opted out?". Pinned by `tests/testthat/test-aipref-policy-token-kzyfejcv.R`.
+on this path opted out?". Pinned by `tests/testthat/test-ai-and-license-signals.R`.
 
 ### 5d. User-agent lines joined across a non-rule line (ROBO-xepnhfgs; validator only)
 
@@ -512,13 +513,13 @@ crawler, a line whose only earlier agents share its name (a repeated
 an agent that gains rules. `wildcard_rules_not_inherited` is unchanged and still anchors on the
 group's first `User-agent` line, which on a joined group is the earlier agent's line (line 7 in the
 Sitemap example's test, the second `*`), not the named crawler's. On a body holding a NUL byte the codes
-follow Google's reading and say so. Pinned by `tests/testthat/test-user-agent-joined-xepnhfgs.R`.
+follow Google's reading and say so. Pinned by `tests/testthat/test-validator-group-rules.R`.
 
 An agent is named as written (ROBO-txnzyugl). When Google's matcher cuts the value (`Foo Bar`,
 read as `Foo`), the message adds a sentence naming the cut values with their lines (five at most)
 and pointing to their `user_agent_cut` rows (ROBO-zqyqbudf); `ai_training_token_stacked` adds it
 for the crawler it names. The sentence speaks of Google's reading only. Pinned by
-`tests/testthat/test-cut-note-zqyqbudf.R`.
+`tests/testthat/test-validator-advisories.R`.
 
 ### 5e. Repeated groups for one crawler (ROBO-vnhirero; validator only)
 
@@ -544,7 +545,7 @@ owns, and a policy-token line (§5c), draw no repeat: one line, one report. Such
 for later groups. A later group with no rule line adds no rules and draws nothing. Where the
 full-block or empty line's group also names crawlers outside the warning, deleting it is not offered:
 the message suggests a group of their own instead. Pinned by
-`tests/testthat/test-repeated-groups-vnhirero.R`.
+`tests/testthat/test-validator-group-rules.R`.
 
 `user_agent_duplicate_in_group` (ROBO-wnuttuit) takes the same skip and the same rule-line
 condition for a repeat inside one group. A repeat across a blank or directive that still joins
@@ -553,7 +554,7 @@ draws only that join row. Unlike a line a join owns, which still counts as an ea
 policy-token line is dropped before the comparison and never counts as one. The blank, comment,
 Crawl-delay and unknown-field shapes between the two names were checked against the Bing and
 Yandex testers (2026-11-21). Pinned by
-`tests/testthat/test-user-agent-duplicate-in-group-wnuttuit.R`.
+`tests/testthat/test-validator-group-rules.R`.
 
 Neither `user_agent_repeated_group` nor `user_agent_duplicate_in_group` counts a User-agent on
 line 1 behind a full UTF-8 byte-order mark (ROBO-dmoucgpb). Bing's tester reads no User-agent there
@@ -580,7 +581,7 @@ any other group naming them) and not `*` (section 2.2.1).
 ends the `User-agent` run), for an empty `Disallow` outside any group, and for a `Disallow` on a
 line holding a NUL byte (ROBO-nrnucnru). `empty_disallow_with_full_block` and
 `user_agent_repeated_group` are unchanged. Pinned by
-`tests/testthat/test-allow-all-disallow-vyystald.R`.
+`tests/testthat/test-validator-url-rules.R`.
 
 ### 5g. A named group that drops `*` Disallows (ROBO-pbwijkdq; validator only)
 
@@ -606,13 +607,13 @@ special-case crawlers); their `wildcard_rules_not_inherited` row says the `*` ru
 The rules the warning reports leave the group's info row, and info rows with the same remaining rules
 merge into one, anchored on the earliest group and naming each group with its line (five, then a
 count). Warning rows never merge across groups. Pinned by
-`tests/testthat/test-wildcard-disallows-pbwijkdq.R`.
+`tests/testthat/test-validator-group-rules.R`.
 
 Both codes name each crawler by its value as written. Where Google's matcher cuts it
 (`Peer39_Crawler` and `Peer42`, both read as `Peer`), a crawler going by the full value gets `*`
 there, so the row adds a sentence naming the cut values with their lines (five at most) and
 pointing to their `user_agent_cut` rows; a merged info row names only its cut values
-(ROBO-zqyqbudf, `tests/testthat/test-cut-note-zqyqbudf.R`). `empty_disallow_with_full_block`
+(ROBO-zqyqbudf, `tests/testthat/test-validator-advisories.R`). `empty_disallow_with_full_block`
 (§5e) adds the same sentence.
 
 ### 5h. A named group's Allow that reopens a `*` Disallow (ROBO-cufxicmz; validator only)
@@ -638,7 +639,7 @@ Disallow, ten at most, and those Disallows leave the group's `wildcard_rules_not
 `*` Disallow the crawler loses outright (§5g) is not reported again here. The ignore-`*` crawlers of
 §5g are exempt. A row whose every path is reopened by an every-path Allow (`Disallow: /` with
 `Allow: /`, which allows everything since Allow wins the tie) is an explicit grant and is info, as in
-§5g (owner decision, 2026-11-18); a narrower Allow keeps it a warning. Pinned by `tests/testthat/test-allow-reopens-cufxicmz.R`.
+§5g (owner decision, 2026-11-18); a narrower Allow keeps it a warning. Pinned by `tests/testthat/test-validator-url-rules.R`.
 A crawler whose value Google's matcher cuts gets the §5g sentence pointing to its
 `user_agent_cut` row (ROBO-zqyqbudf).
 
@@ -934,7 +935,7 @@ Content-Signal makes the message wrong.
 
 **Content-Usage** (the aipref vocabulary syntax) keeps the generic `unsupported_directive`: the ticket's
 default, kept unless a crawler documents it. None of the pages above does. Pinned by
-`tests/testthat/test-content-signal-fqkgreev.R`.
+`tests/testthat/test-ai-and-license-signals.R`.
 
 ### 7b. RSL License lines (ROBO-ahqpndzq; pages read 2026-11-21)
 
@@ -995,7 +996,7 @@ As of 2026-11-21, no crawler operator below documents reading RSL or a robots.tx
 | crawler-commons | https://github.com/crawler-commons/crawler-commons/issues/617 | "Support for robots.txt extension RSL", opened 2026-10-18, still open; its linked pull request #627 is open, not merged. |
 
 Re-read these pages when RSL or a vendor page changes; a crawler that documents reading `License`
-makes the message wrong. Pinned by `tests/testthat/test-rsl-license-ahqpndzq.R`.
+makes the message wrong. Pinned by `tests/testthat/test-ai-and-license-signals.R`.
 
 ## 8. Future-validator reference (NOT executed this release)
 
