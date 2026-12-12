@@ -126,6 +126,18 @@ not verified crawler behavior. Reads Bing's exact field names,
 comment boundaries and full physical lines; values with malformed
 UTF-8 keep their existing encoding diagnostics. No automatic
 percent-encoding repair is recommended. \cr
+\code{yandex_rule_inert_unicode} \tab warning \tab
+A well-formed UTF-8 Allow or Disallow value led by \code{/} or
+\code{*} holds a raw non-ASCII character. The package's Yandex
+backend matches such a rule to no URL. Names each character's code
+point, UTF-8 bytes and byte column, and shows the upper-case
+percent-encoding to write instead. Yandex's robots.txt analyzer
+showed both effects, on two dates each, in Disallow rules holding
+Cyrillic letters, U+00E9, U+0301 or U+1F600; other characters, Allow
+and wildcard forms are inferred. This is not verified crawler
+behavior. Reads Yandex's field names, comment boundaries and full
+physical lines; values with malformed UTF-8 keep their existing
+encoding diagnostics. \cr
 \code{malformed_line} \tab error \tab
 An active line is not a key-value directive. \cr
 \code{line_too_long} \tab error \tab

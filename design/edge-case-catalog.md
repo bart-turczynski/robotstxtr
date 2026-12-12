@@ -195,12 +195,15 @@ decoded too is a silent point (`rule_decoding`).
 | `enc-latin1-rule` — `Disallow: /caf` + Latin-1 `é` (`E9`) | non-UTF-8 file (§2.3); unspecified | non-UTF-8 characters may be ignored, rules may become invalid | `/caf%E9` disallow (the byte is escaped to `%E9`), `/caf%C3%A9` allow | `invalid_utf8@2` | yes: the UTF-8 URL a browser sends is not blocked; covered by `invalid_utf8` (error) |
 | `enc-latin1-comment` — Latin-1 byte inside a comment only | the file is not UTF-8 (§2.3), though only a comment holds the byte: unspecified | as above | `/a` disallow, unaffected | `invalid_utf8_comment@1` (warning) | no |
 | `enc-invalid-utf8-key` — `Dis\xFFallow: /a` | not UTF-8 (§2.3): unspecified; were the file read anyway, not a valid line | invalid lines ignored | `/a` allow | `invalid_utf8@2`, `unknown_directive@2`, `no_rules` | no |
-| `enc-nonascii-rule-raw-url` — `Disallow: /café`, URL with a raw `é` | octets percent-encoded on both sides before comparison (§2.2.2): disallow | rules compared in percent-encoded form | `/café` allow, `/caf%C3%A9` disallow: the matcher escapes the rule, never the URL; `allowed_by_robots_text()` documents that the caller supplies an escaped URL | `bing_rule_inert_unicode@2` (warning; Bing backend, Tester-based set; no verified crawler claim) | Google: a caller-input caveat; Bing: covered by `bing_rule_inert_unicode` |
+| `enc-nonascii-rule-raw-url` — `Disallow: /café`, URL with a raw `é` | octets percent-encoded on both sides before comparison (§2.2.2): disallow | rules compared in percent-encoded form | `/café` allow, `/caf%C3%A9` disallow: the matcher escapes the rule, never the URL; `allowed_by_robots_text()` documents that the caller supplies an escaped URL | `bing_rule_inert_unicode@2` (warning; Bing backend, Tester-based set; no verified crawler claim), `yandex_rule_inert_unicode@2` (warning; Yandex backend, any raw non-ASCII character; analyzer-based, no verified crawler claim) | Google: a caller-input caveat; Bing: covered by `bing_rule_inert_unicode`; Yandex: covered by `yandex_rule_inert_unicode` |
 | `enc-escaped-rule-raw-url` — `Disallow: /caf%C3%A9`, raw `é` URL | disallow | as above | `/café` allow, same reason | none | no |
 
 Engine note: Yandex prohibits Cyrillic in rules and documents a
 Punycode/%-encoding requirement (`design/engine-profiles.md` §8); this
-catalog does not run the Yandex matcher.
+catalog does not run the Yandex matcher. The validator's
+`yandex_rule_inert_unicode` warns on a raw non-ASCII rule, which the
+package's Yandex backend matches to no URL
+(`design/yandex-unicode-warning.md`).
 
 ### Escaping
 
