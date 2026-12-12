@@ -544,7 +544,8 @@ written with it never matches the rule; Bing upper-cases it too, and
 the package's Yandex matcher compares the pattern as written but
 upper-cases the URL's escapes, so there the rule matches no URL. One per
 rule line. A line whose group already has the rule in upper case gets
-\code{rule_lowercase_escape_twin} instead. \cr
+\code{rule_lowercase_escape_twin} instead, and a line reported as
+\code{accepted_directive_prefix_redundant} gets neither. \cr
 \code{rule_lowercase_escape_twin} \tab info \tab
 A pattern with a lower-case percent-escape whose own group has the
 same rule with the escape in upper case, as Shopify's default writes
@@ -1111,12 +1112,12 @@ kind. Groups that name the
 same crawler are combined, and values are compared as for
 \code{disallow_tied_by_allow}. Where the crawlers of one group differ, the line
 is live when it blocks any of them, and the message names those. The
-message advises deleting the line or, if it is its group's only rule,
-writing an empty \verb{Disallow:} in its place, since without it the group joins
-the next one, and, for a live line meant to block, writing a plain
-\code{Disallow}. A line with one of these three codes gets no
-\code{disallow_tied_by_allow}, \code{duplicate_rule} or \code{rule_lowercase_escape_twin}
-row, and no other line is said to repeat it.
+message advises deleting the line and, if that leaves its group with no
+rule, writing an empty \verb{Allow:} there, since without one the group joins
+the next one (an empty \verb{Disallow:} can open the whole site on Yandex); for
+a live line meant to block, it advises a plain \code{Disallow}. A line with one
+of these three codes gets no \code{disallow_tied_by_allow}, \code{duplicate_rule} or
+\code{rule_lowercase_escape_twin} row, and no other line is said to repeat it.
 
 \code{accepted_directive_prefix} stays for the other Disallow keys: an empty
 value, or one not led by \code{/} or \code{*}, which blocks nothing; a line before
@@ -1384,7 +1385,8 @@ reported when a User-agent line follows it: that line keeps the next
 User-agent line from joining its group. The canonical value has its
 escapes in upper case, so a line that differs only by a lower-case escape
 from a line in the same group that writes the escape in upper case is the
-same rule. It is reported as \code{rule_lowercase_escape_twin} instead, and it
+same rule. It is reported as \code{rule_lowercase_escape_twin} instead (or, for
+a key such as \code{DisallowAITraining}, by that key's own row), and it
 neither gets a \code{duplicate_rule} row nor counts as the earlier rule of
 one. In other groups, such a line keeps \code{rule_lowercase_escape} and may
 get \code{duplicate_rule}. Nor does a rule that draws

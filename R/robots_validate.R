@@ -526,7 +526,8 @@ validation_unsupported <- c(
 #'     the package's Yandex matcher compares the pattern as written but
 #'     upper-cases the URL's escapes, so there the rule matches no URL. One per
 #'     rule line. A line whose group already has the rule in upper case gets
-#'     \code{rule_lowercase_escape_twin} instead. \cr
+#'     \code{rule_lowercase_escape_twin} instead, and a line reported as
+#'     \code{accepted_directive_prefix_redundant} gets neither. \cr
 #'   \code{rule_lowercase_escape_twin} \tab info \tab
 #'     A pattern with a lower-case percent-escape whose own group has the
 #'     same rule with the escape in upper case, as Shopify's default writes
@@ -1093,12 +1094,12 @@ validation_unsupported <- c(
 #' same crawler are combined, and values are compared as for
 #' `disallow_tied_by_allow`. Where the crawlers of one group differ, the line
 #' is live when it blocks any of them, and the message names those. The
-#' message advises deleting the line or, if it is its group's only rule,
-#' writing an empty `Disallow:` in its place, since without it the group joins
-#' the next one, and, for a live line meant to block, writing a plain
-#' `Disallow`. A line with one of these three codes gets no
-#' `disallow_tied_by_allow`, `duplicate_rule` or `rule_lowercase_escape_twin`
-#' row, and no other line is said to repeat it.
+#' message advises deleting the line and, if that leaves its group with no
+#' rule, writing an empty `Allow:` there, since without one the group joins
+#' the next one (an empty `Disallow:` can open the whole site on Yandex); for
+#' a live line meant to block, it advises a plain `Disallow`. A line with one
+#' of these three codes gets no `disallow_tied_by_allow`, `duplicate_rule` or
+#' `rule_lowercase_escape_twin` row, and no other line is said to repeat it.
 #'
 #' `accepted_directive_prefix` stays for the other Disallow keys: an empty
 #' value, or one not led by `/` or `*`, which blocks nothing; a line before
@@ -1366,7 +1367,8 @@ validation_unsupported <- c(
 #' User-agent line from joining its group. The canonical value has its
 #' escapes in upper case, so a line that differs only by a lower-case escape
 #' from a line in the same group that writes the escape in upper case is the
-#' same rule. It is reported as `rule_lowercase_escape_twin` instead, and it
+#' same rule. It is reported as `rule_lowercase_escape_twin` instead (or, for
+#' a key such as `DisallowAITraining`, by that key's own row), and it
 #' neither gets a `duplicate_rule` row nor counts as the earlier rule of
 #' one. In other groups, such a line keeps `rule_lowercase_escape` and may
 #' get `duplicate_rule`. Nor does a rule that draws
@@ -3165,7 +3167,10 @@ validate_document_bytes <- function(bytes, source_id, source_type,
           line, "info", "rule_lowercase_escape_twin", type,
           rule_lowercase_escape_twin_message(escapes, escape_twin[[line]])
         )
-      } else if (length(escapes) > 0L) {
+      } else if (length(escapes) > 0L &&
+                   !identical(prefix_effects[[line]]$code,
+                              "accepted_directive_prefix_redundant")) {
+        # No advice to rewrite a line whose own row says to delete it.
         add_diagnostic(
           line, "warning", "rule_lowercase_escape", type,
           rule_lowercase_escape_message(escapes)
@@ -14992,7 +14997,8 @@ prefix_rule_names <- function(found, cap = 5L) {
 # the line does on Google now and what to do, then the look-alike note and
 # the AI-training pointer. The line can go in every state, but a group's only
 # rule line keeps the next User-agent line from joining it, so there an empty
-# `Disallow:` takes its place; elsewhere one could change what Yandex reads.
+# `Allow:` takes its place. An empty `Disallow:` would allow every URL on
+# Yandex, over a rule another group gives the same crawler.
 # A value shortened or escaped for the message is not offered as text to
 # write.
 prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
@@ -15027,9 +15033,8 @@ prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
   live <- effect$code == "accepted_directive_prefix_live"
   advice <- paste0(
     if (live) "If you did not mean to block this, delete" else "Delete",
-    " the line or, if it is its group's only rule, write an empty ",
-    "`Disallow:` in its place, which keeps the next User-agent line out of ",
-    "the group.",
+    " the line. If that leaves its group with no rule, write an empty ",
+    "`Allow:` there, which keeps the next User-agent line out of the group.",
     if (live) " If you did, write ",
     if (live && identical(shown, value)) {
       paste0("`Disallow: ", value, "`.")

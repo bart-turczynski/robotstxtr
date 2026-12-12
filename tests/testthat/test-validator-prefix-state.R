@@ -335,14 +335,13 @@ test_that("a redundant row names the line that gives the same rule", {
   }
 })
 
-test_that("each row advises deletion, or an empty Disallow in its place", {
+test_that("each row advises deletion, and an empty Allow for a bare group", {
   for (name in c("live_path", "canceled", "typo_like", "two_keys")) {
     d <- ps_text(ps_cases[[name]]$body)
     d <- d[startsWith(d$code, "accepted_directive_prefix_"), ]
     expect_match(d$message, paste(
-      "elete the line or, if it is its group's only rule, write an empty",
-      "`Disallow:` in its place, which keeps the next User-agent line out of",
-      "the group."
+      "elete the line. If that leaves its group with no rule, write an empty",
+      "`Allow:` there, which keeps the next User-agent line out of the group."
     ), fixed = TRUE, all = TRUE, label = name)
     live <- d$code == "accepted_directive_prefix_live"
     for (text in c("If you did not mean to block this, delete",
@@ -372,17 +371,35 @@ test_that("the advice keeps what each reader decides", {
     expect_identical(decide(reader, token, lines[-3L]), "disallow",
                      label = reader)
   }
-  # Yandex: an empty Disallow allows everything, so it is no advice here.
+  # The only rule of a second group for the same crawler: on Yandex an empty
+  # Disallow would allow everything, an empty Allow changes nothing.
+  lines <- c("User-agent: *", "Disallow: /", "User-agent: *",
+             "DisallowAITraining: /", "User-agent: Foo", "Disallow: /y")
+  for (reader in names(readers)) {
+    expect_identical(
+      decide(reader, readers[[reader]], replace(lines, 4L, "Allow:")),
+      "disallow", label = reader
+    )
+  }
   expect_identical(
-    decide("yandex", "Yandex", replace(lines, 3L, "Disallow:")), "allow"
+    decide("yandex", "Yandex", replace(lines, 4L, "Disallow:")), "allow"
   )
   # A group's only rule: without any, the group joins the next one.
   lines <- c(ps_head, "DisallowFoo: /x", "User-agent: Bingbot",
              "Disallow: /y")
   google <- function(lines) decide("google", "Googlebot", lines, "/y")
   expect_identical(google(lines), "allow")
-  expect_identical(google(replace(lines, 2L, "Disallow:")), "allow")
+  expect_identical(google(replace(lines, 2L, "Allow:")), "allow")
   expect_identical(google(lines[-2L]), "disallow")
+})
+
+test_that("a redundant key with a lower-case escape is only to be deleted", {
+  escape_rows <- function(...) {
+    d <- robots_validate_text(ps_body(ps_head, ...))$diagnostics
+    d$line[d$code == "rule_lowercase_escape"]
+  }
+  expect_length(escape_rows("Disallow: /%C3%A9", "DisallowFoo: /%c3%a9"), 0L)
+  expect_identical(escape_rows("DisallowFoo: /%c3%a9"), 2L)
 })
 
 test_that("a Disallow is not said to repeat a prefix key above it", {
