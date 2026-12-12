@@ -98,7 +98,9 @@ validation_unsupported <- c(
 #' are those of [robots_engine_contract_v1()], each with its own parser and
 #' groups: Google, Bing, Yandex and the RFC 9309 matcher are named for a group
 #' of any crawler, ChatGPT, Claude and Gemini only for a group that binds their
-#' own page fetcher.
+#' own page fetcher. On a fetched page, a reader whose policy does not use the
+#' rules of a file with that HTTP status, as Yandex with any but 200, is not
+#' named.
 #'
 #' `per_line = TRUE` adds every other finding back: the lines no reader acts
 #' on, the findings on the acted-on lines, and `no_rules` or
@@ -2237,8 +2239,8 @@ html_active_kinds <- c(
 # `sitemaps`: the lines whose Sitemap value the validator accepts.
 # `stored_size` and `cut` (the body was cut at max_bytes) decide whether the
 # file is over Claude's refusal limit, where no rule applies, or, when
-# fetched, over the size past which Yandex ignores the file. `http_status` is
-# NA for supplied text.
+# fetched, over the size past which Yandex ignores the file. `http_status` (NA
+# for supplied text) drops the readers that do not use a body so served.
 html_active_lines <- function(bytes, parsed, groups, sitemaps, stored_size,
                               cut = FALSE, http_status = NA_integer_) {
   over <- function(limit) stored_size > limit || (cut && stored_size >= limit)
@@ -2267,7 +2269,7 @@ html_active_lines <- function(bytes, parsed, groups, sitemaps, stored_size,
   unused <- c(
     if (over(claude_refusal_limit_v1())) "claude",
     if (!is.na(http_status)) {
-      if (over(512000L)) "yandex"
+      c(if (over(512000L)) "yandex", html_status_unused(http_status))
     }
   )
   views[unused] <- list(character())
@@ -2278,6 +2280,19 @@ html_active_lines <- function(bytes, parsed, groups, sitemaps, stored_size,
   }, character(length(lines)))
   matrix(out, nrow = length(lines), ncol = length(views),
          dimnames = list(as.character(lines), names(views)))
+}
+
+# The readers whose policy does not use the rules of a body served with
+# `http_status` (engine_policy_table_v1()). Bing's own ruleset covers no
+# status, so its reader goes by the one its rules are evaluated under.
+html_status_unused <- function(http_status) {
+  readers <- engine_reader_table_v1()
+  ruleset <- readers$robots_policy_ruleset
+  ruleset[ruleset == "bing"] <- "assumed_rfc9309"
+  policy <- engine_policy_table_v1()
+  used <- which(policy$category == http_status_category_v1(http_status) &
+                  policy$policy_action == "use_rules")
+  readers$reader[!ruleset %in% policy$ruleset[used]]
 }
 
 # Directives named by line number, as html_active_lines() joins them.

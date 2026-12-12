@@ -114,7 +114,9 @@ with no User-agent line before it is ignored by every reader. The readers
 are those of \code{\link[=robots_engine_contract_v1]{robots_engine_contract_v1()}}, each with its own parser and
 groups: Google, Bing, Yandex and the RFC 9309 matcher are named for a group
 of any crawler, ChatGPT, Claude and Gemini only for a group that binds their
-own page fetcher.
+own page fetcher. On a fetched page, a reader whose policy does not use the
+rules of a file with that HTTP status, as Yandex with any but 200, is not
+named.
 
 \code{per_line = TRUE} adds every other finding back: the lines no reader acts
 on, the findings on the acted-on lines, and \code{no_rules} or

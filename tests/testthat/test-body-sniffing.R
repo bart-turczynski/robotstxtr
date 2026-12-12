@@ -716,3 +716,30 @@ test_that("a fetched page keeps its redirect and Content-Type rows", {
   ))
   expect_identical(x$map$validation_status, "warning")
 })
+
+test_that("only readers that use a 2xx file's rules are named", {
+  page <- bs_page(c("User-agent: *", "Disallow: /x",
+                    "User-agent: OAI-SearchBot", "Disallow: /x",
+                    "Clean-param: ref /shop"))
+  served <- function(status) {
+    local_fake_ssrfr(function(req) {
+      fake_response(status, url = req$url, body = page)
+    })
+    robots_validate_url("https://example.com/x")
+  }
+  x <- served(200L)
+  expect_identical(bs_named(x, 7L), bs_star)
+  expect_identical(bs_named(x, 10L), "yandex")
+  # Google documents that it uses a 2xx file; Yandex only a 200. The
+  # package's policy for Bing and RFC 9309 covers no 2xx but 200.
+  for (status in c(202L, 203L)) {
+    x <- served(status)
+    expect_identical(bs_rows(x$diagnostics), c(
+      "NA warning html_body", "6 warning html_body_active_line",
+      "7 warning html_body_active_line", "8 warning html_body_active_line",
+      "9 warning html_body_active_line", "NA info acquisition_http_other_2xx"
+    ))
+    expect_identical(bs_named(x, 7L), c("google", "claude", "gemini"))
+    expect_identical(bs_named(x, 9L), c("google", "chatgpt"))
+  }
+})
