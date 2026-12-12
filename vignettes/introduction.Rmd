@@ -224,7 +224,10 @@ names only the token (`ai_training_group_extra_line`), and a token line that
 shares a group with `User-agent: *`, or with a crawler or another policy
 token a directive line separates it from (`ai_training_token_stacked`). A key
 such as `DisallowAITraining`, which Google reads as `Disallow`, is
-`accepted_directive_prefix`. A warning, `disallow_tied_by_allow`, flags a
+`accepted_directive_prefix_live` where Google applies it,
+`accepted_directive_prefix_canceled` where only an identical Allow stops it,
+and an info, `accepted_directive_prefix_redundant`, where another line already
+gives the same rule. A warning, `disallow_tied_by_allow`, flags a
 Disallow that an Allow with the identical pattern cancels, since Allow wins
 the tie. An info, `user_agent_groups_same_rules`, notes separate groups that
 give their crawlers the same rules, so their User-agent lines could share one
@@ -262,7 +265,12 @@ every script, style or data file of a type a page may need to show its
 content; an exact file such as `/app.js` is not read. An info,
 `rule_prefix_sibling`, notes a rule such as `Disallow: /feed` beside
 `Disallow: /feeds` for the same crawlers: `/feed` already matches `/feeds`. A
-warning, `html_body`, says the body looks like an HTML page rather than a robots.txt;
+warning, `html_body`, says the body looks like an HTML page rather than a robots.txt
+and counts its lines. Nearly all of them set no rule for any reader, though such
+a line can still keep two User-agent groups apart. So by default the only lines
+reported are those a robots.txt reader still acts on, such as a `User-agent`
+line in the page's text, each in an `html_body_active_line` row;
+`per_line = TRUE` reports the rest too.
 `xml_body` and `json_body` say the same of a body that starts with markup, such
 as an XML error, or looks like a JSON object or array, such as an API error.
 An error, `compressed_body`, says the body is still gzip, zlib or zstd data,

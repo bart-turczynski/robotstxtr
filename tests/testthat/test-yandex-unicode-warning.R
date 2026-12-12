@@ -305,12 +305,16 @@ test_that("a raw rule does not hide that a repeat is Google's only", {
 
 test_that("statements about one other engine still count the raw rule", {
   # The prefix-key sentence says what the line does on Google.
-  for (key in c("Allow", "Disallow")) {
+  states <- c(Allow = "accepted_directive_prefix_canceled",
+              Disallow = "accepted_directive_prefix_redundant")
+  for (key in names(states)) {
     d <- robots_validate_text(paste0(
       "User-agent: *\n", key, ": /café\nDisallowFoo: /caf%C3%A9\n"
     ))$diagnostics
-    message <- d$message[d$code == "accepted_directive_prefix"]
-    expect_match(message, "It has no effect now", fixed = TRUE, info = key)
+    expect_identical(
+      grep("^accepted_directive_prefix", d$code, value = TRUE),
+      states[[key]], info = key
+    )
   }
   # query_slash_encoded is about Claude-User, where the raw Allow still ties.
   slash <- function(allow) {

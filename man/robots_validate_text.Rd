@@ -13,8 +13,10 @@ robots_validate_text(robots_txt, source_id = "supplied", per_line = FALSE)
 document. Defaults to \code{"supplied"}.}
 
 \item{per_line}{\code{FALSE} (default) gives one summary row for a code with
-more than ten rows of one severity in a document; \code{TRUE} gives every row.
-See "Many rows of one code" in \code{\link[=robots_validate_text]{robots_validate_text()}}.}
+more than ten rows of one severity in a document, and leaves out the
+lines of an HTML page that set no rule for any reader; \code{TRUE} gives every
+row. See "Many rows of one code" and "HTML bodies" in
+\code{\link[=robots_validate_text]{robots_validate_text()}}.}
 }
 \value{
 An S3 object of class \code{robots_validations}, containing \code{map},
@@ -50,7 +52,9 @@ only finding is \code{no_rules} is \code{"valid"}.
 
 Most findings are about one line and get a row each, but a code with more
 than ten rows of one severity gets one summary row by default; see "Many
-rows of one code" below, and \code{per_line} for a row per finding.
+rows of one code" below, and \code{per_line} for a row per finding. An HTML
+page served as a robots.txt gets only the rows that matter; see "HTML
+bodies" below.
 
 In \code{documents}, \code{encoding} says only whether the bytes are valid UTF-8
 (\code{"utf-8"} or \code{"invalid-utf-8"}); a NUL byte counts as valid, so UTF-16
@@ -76,15 +80,50 @@ where they are not all the same. Several findings can
 be about one line, as where crawlers stacked on one group each lose other
 \code{*} rules; the message then gives both numbers. Ten rows or fewer stay
 as they are. A code with two severities, such as \code{user_agent_cut}, is
-counted for each apart, so \code{validation_status} is the same either way. A
-row with no \code{line} is never summarized.
+counted for each apart, so \code{validation_status} is the same either way,
+except on an HTML body (see "HTML bodies" below). A row with no \code{line} is
+never summarized.
 
 \code{per_line = TRUE} gives every row. Use it to count the rows of a code or
 to read each finding's own message. \code{diagnostic_count}, \code{warning_count} and
 \code{error_count} in \code{documents} count the rows returned, so they are smaller
-where a summary row is given; the other columns do not change. The limit of
+where a summary row is given; the other columns do not change, but for
+\code{validation_status} on an HTML body. The limit of
 100 rows on the Unicode advisories (see "Diagnostic codes") holds with
 \code{per_line = TRUE} too, and the summary row counts the lines past it.
+}
+
+\section{HTML bodies}{
+
+A site can answer \verb{/robots.txt} with an HTML page.
+Nearly every line of it sets no rule for any reader, but a line that reads
+as a directive can. So where \code{html_body} is reported, the default report
+holds the \code{html_body} row, which counts the lines, one
+\code{html_body_active_line} row for each line a reader acts on, and the rows
+about the bytes or the fetch: \code{byte_order_mark}, \code{nul_byte} on an acted-on
+line, \code{utf16_or_utf32_encoding}, \code{body_truncated} and the \code{acquisition_},
+\code{redirect_} and \code{content_type_} codes. A line is acted on when it is a
+User-agent line that can name a crawler, an Allow or Disallow line in such
+a line's group, a Sitemap line or, for Bing, a \code{Crawl-delay} line or, for
+Yandex, a \code{Clean-param} line, and the reader accepts its value. A reader is
+left out where the package knows its rule matches no URL, such as
+\code{Disallow: private} or, for Bing and Yandex, one holding a raw accented
+letter. Yandex alone is named for an empty \code{Disallow}, which it reads as
+allowing every URL. Every other line sets no rule for any reader (blank and
+comment lines not counted) and is only counted, though such a line can
+still keep two User-agent groups apart. The readers are those of
+\code{\link[=robots_engine_contract_v1]{robots_engine_contract_v1()}}, each with its own parser and groups: Google,
+Bing, Yandex and the RFC 9309 matcher are named for a group of any crawler,
+ChatGPT, Claude and Gemini only for a group that binds their own page
+fetcher. On a fetched page, a reader whose policy does not use the rules of
+a file with that HTTP status, as Yandex with any but 200, is not named.
+
+\code{per_line = TRUE} adds every other finding back: the lines that set no
+rule for any reader, the findings on the acted-on lines, and \code{no_rules} or
+\code{missing_user_agent}. \code{validation_status} follows the rows returned, so an
+HTML body is \code{"warning"} by default (\code{"error"} only where a line a reader
+acts on holds a NUL byte) and can be \code{"error"} with \code{per_line = TRUE}. To
+catch an HTML page, test for the \code{html_body} code, not for the status.
 }
 
 \section{Diagnostic codes}{
@@ -180,8 +219,18 @@ A directive name in an accepted typo spelling. \cr
 \code{accepted_directive_prefix} \tab warning \tab
 A key such as \code{DisallowAITraining} or \code{User-agents} that
 only starts with \code{allow}, \code{disallow} or \code{user-agent},
-which the parser reads as that directive; for a Disallow key, whether
-Google applies the line now or an identical rule leaves it dormant. \cr
+which the parser reads as that directive. A Disallow key gets one of
+the next three codes instead where what it does on Google is known. \cr
+\code{accepted_directive_prefix_live} \tab warning \tab
+A key read as \code{Disallow} by prefix, such as
+\code{DisallowAITraining: /}, whose rule Google applies now. \cr
+\code{accepted_directive_prefix_canceled} \tab warning \tab
+Such a key whose rule only an identical Allow cancels: without that
+Allow, the line would block. \cr
+\code{accepted_directive_prefix_redundant} \tab info \tab
+Such a key whose rule a \code{Disallow} line (or a typo of one),
+before or after it, or an earlier such key already gives the same
+crawlers. \cr
 \code{unsupported_directive} \tab warning \tab
 A known directive this profile ignores, such as \code{crawl-delay}. \cr
 \code{content_signal_directive} \tab warning \tab
@@ -495,7 +544,8 @@ written with it never matches the rule; Bing upper-cases it too, and
 the package's Yandex matcher compares the pattern as written but
 upper-cases the URL's escapes, so there the rule matches no URL. One per
 rule line. A line whose group already has the rule in upper case gets
-\code{rule_lowercase_escape_twin} instead. \cr
+\code{rule_lowercase_escape_twin} instead, and a line reported as
+\code{accepted_directive_prefix_redundant} gets neither. \cr
 \code{rule_lowercase_escape_twin} \tab info \tab
 A pattern with a lower-case percent-escape whose own group has the
 same rule with the escape in upper case, as Shopify's default writes
@@ -505,7 +555,8 @@ escape matches neither; the package's Yandex matcher compares the
 pattern as written but upper-cases the URL's escapes, so there the line
 matches no URL. The message names the twin's line, and the line
 gets no \code{duplicate_rule} row. Not reported for a line holding a
-NUL byte. \cr
+NUL byte, nor for or against a key such as \code{DisallowAITraining},
+whose own row says what it repeats. \cr
 \code{rule_replacement_character} \tab info \tab
 A pattern holds U+FFFD, the
 replacement character a decoder writes for bytes it could not read.
@@ -715,7 +766,9 @@ Anchored on the full-block line. Not reported for a body cut at
 \code{disallow_tied_by_allow} \tab warning \tab
 A Disallow never takes effect: an Allow with the identical pattern
 applies to the same crawlers and wins the tie. Anchored on the
-Disallow line; the message names the Allow line. \cr
+Disallow line; the message names the Allow line. Not reported for a
+line with an \code{accepted_directive_prefix_canceled} or
+\code{accepted_directive_prefix_redundant} row. \cr
 \code{duplicate_rule} \tab info \tab
 An Allow or Disallow repeats an earlier rule of the same type and
 pattern for the same crawlers, so it has no effect. Anchored on the
@@ -723,7 +776,8 @@ repeat; the message names the earlier line. When the groups share
 the crawler only because Google's matcher cuts two written User-agent
 values to one token, the message says the repeat is Google's only and
 names the values, and that a matcher comparing the whole value keeps
-those groups apart. \cr
+those groups apart. No other line is said to repeat a key such as
+\code{DisallowAITraining}, whose own row says what it repeats. \cr
 \code{rule_query_parameter_position} \tab info \tab
 An Allow or Disallow pattern names a query parameter right after its
 first \code{?} (\code{/items/*?sort=}), so it may miss URLs where that
@@ -887,8 +941,14 @@ checks them all. \cr
 Allow or Disallow rules exist but no line names a non-empty
 User-agent. \cr
 \code{html_body} \tab warning \tab
-The body looks like an HTML page, not a robots.txt; its lines are still
-read and reported one by one. \cr
+The body looks like an HTML page, not a robots.txt. The message counts
+the lines a robots.txt reader acts on and the other lines, which set
+no rule for any reader (blank and comment lines not counted) and are
+left out of the report unless \code{per_line = TRUE}. Such a line can
+still keep two User-agent groups apart. See "HTML bodies". \cr
+\code{html_body_active_line} \tab warning \tab
+A line of an HTML body that at least one robots.txt reader acts on; the
+message names the readers and what they read the line as. \cr
 \code{xml_body} \tab warning \tab
 The body starts with markup (\code{<}), such as XML, not a robots.txt;
 its lines are still read and reported one by one. A body that opens
@@ -1035,20 +1095,36 @@ crawlers, and \verb{User-agents: *} heads a group as \verb{User-agent: *} does
 bytes, states Google's reading of it, names a look-alike, invisible or space
 character in the key by code point and byte of the key (ROBO-xcmvvlkr) and
 says that Bing and Yandex may
-read the line differently. For a Disallow key it also states, from the
-structural checks alone and for Google only, what the line does now
-(ROBO-xekipkgh): that it has no effect while an identical Allow ties it
-(\code{disallow_tied_by_allow}, naming the Allow line) or an earlier identical
-Disallow repeats it (\code{duplicate_rule}, naming that line), and that
-removing that line would make it block; that an empty value blocks
-nothing, or a value not led by \code{/} or \code{*} matches no path; or else that
-Google applies it to the crawlers its group names (five, then a count).
-A line before any User-agent line, a repeat only through Google's cut of
-User-agent values, and a group naming no crawler get no such sentence.
-It then says no crawler operator documents the key as a directive, and
-points to a separate \verb{User-agent: __usage_ai-training} group, not stacked
-under another User-agent line, as the AI-training opt-out. The severity
-is a warning in every state.
+read the line differently. For a Disallow key it then says no crawler
+operator documents the key as a directive, and points to a separate
+\verb{User-agent: __usage_ai-training} group, not stacked under another
+User-agent line, as the AI-training opt-out.
+
+A Disallow key, whatever follows \code{disallow} in it, gets one row, whose code
+says what the line does on Google now, read from the rules alone
+(ROBO-xdzgtkmm). \code{accepted_directive_prefix_live} names the crawlers the
+line blocks and what it blocks. \code{accepted_directive_prefix_canceled} names
+the identical Allow without which the line would block.
+\code{accepted_directive_prefix_redundant} names the line that already gives the
+same crawlers the same rule: one written \code{Disallow} or an accepted typo of
+it, before or after it, or, where there is none, an earlier key of this
+kind. Groups that name the
+same crawler are combined, and values are compared as for
+\code{disallow_tied_by_allow}. Where the crawlers of one group differ, the line
+is live when it blocks any of them, and the message names those. The
+message advises deleting the line and, if that leaves its group with no
+rule, writing an empty \verb{Allow:} there, since without one the group joins
+the next one (an empty \verb{Disallow:} can open the whole site on Yandex); for
+a live line meant to block, it advises a plain \code{Disallow}. A line with one
+of these three codes gets no \code{disallow_tied_by_allow}, \code{duplicate_rule} or
+\code{rule_lowercase_escape_twin} row, and no other line is said to repeat it.
+
+\code{accepted_directive_prefix} stays for the other Disallow keys: an empty
+value, or one not led by \code{/} or \code{*}, which blocks nothing; a line before
+any User-agent line or in a group naming no crawler; a file over 512,000
+bytes; and a body cut at \code{max_bytes}, where a later line could change the
+state, unless the line is redundant already.
+
 An accepted typo such as \code{Dissallow} or \code{Useragents} is reported as
 \code{accepted_directive_typo} only. A prefix-key line can draw a
 \code{user_agent_cut} or \code{directive_in_value} row as well.
@@ -1142,7 +1218,8 @@ or comment-headed User-agent lines that name crawlers stay silent. A
 line after a token group's last rule may head the next group, so
 \code{ai_training_group_extra_line} leaves it out unless the group is the
 file's last. A key such as \code{DisallowAITraining} is
-\code{accepted_directive_prefix}. A body cut at \code{max_bytes} is checked, and
+reported by the \code{accepted_directive_prefix} codes. A body cut at
+\code{max_bytes} is checked, and
 the info then says the lines past the cut were not read. On a document
 holding a NUL byte they follow Google's reading, as the other group
 checks do.
@@ -1308,7 +1385,8 @@ reported when a User-agent line follows it: that line keeps the next
 User-agent line from joining its group. The canonical value has its
 escapes in upper case, so a line that differs only by a lower-case escape
 from a line in the same group that writes the escape in upper case is the
-same rule. It is reported as \code{rule_lowercase_escape_twin} instead, and it
+same rule. It is reported as \code{rule_lowercase_escape_twin} instead (or, for
+a key such as \code{DisallowAITraining}, by that key's own row), and it
 neither gets a \code{duplicate_rule} row nor counts as the earlier rule of
 one. In other groups, such a line keeps \code{rule_lowercase_escape} and may
 get \code{duplicate_rule}. Nor does a rule that draws

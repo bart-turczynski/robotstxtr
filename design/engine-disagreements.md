@@ -608,8 +608,11 @@ tester case `ydx-parser-directive-suffix` (`inst/yandex-corpus/`: a
 `Disallow-extra:` line is ignored, the candidate path is allowed; observed
 2026-07-15 and 2026-07-17), which the vendored lexer implements by comparing a
 field name whole (`ClassifyField`, `AsciiCaseEqual`). The matchers stay as
-they are; the validator warns on such a key with `accepted_directive_prefix`
-(ROBO-xglcoagv), naming the key and Google's reading of it.
+they are; the validator reports such a key with `accepted_directive_prefix`
+(ROBO-xglcoagv), naming the key and Google's reading of it, or, for a Disallow
+key (ROBO-xdzgtkmm), with `accepted_directive_prefix_live` where Google applies
+it, `accepted_directive_prefix_canceled` where only an identical Allow stops it
+and `accepted_directive_prefix_redundant` where another line gives the same rule.
 
 ### 14. A key that starts with `user-agent` (yandex, bing)
 

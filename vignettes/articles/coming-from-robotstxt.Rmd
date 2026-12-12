@@ -127,7 +127,7 @@ its `content_flag` column.
 |---|---|
 | `parse_robotstxt(txt)` | no equivalent; robotstxtr does not return a parsed rule table |
 | `robotstxt()$bots`, `$permissions`, `$sitemap`, `$host`, `$other` | no equivalent; `robots_validate_text()` reports counts and diagnostics by line (one summary row for a code with more than ten rows of one severity, unless `per_line = TRUE`) |
-| `is_valid_robotstxt(text)` | `robots_validate_text(robots_txt)`, its `documents$validation_status`: `"valid"`, `"warning"` or `"error"` (and `"not_validated"` on the URL path). A file robotstxt calls valid can come back `"warning"`, so test for `!= "error"` rather than `== "valid"` if you want the yes/no answer robotstxt gives |
+| `is_valid_robotstxt(text)` | `robots_validate_text(robots_txt)`, its `documents$validation_status`: `"valid"`, `"warning"` or `"error"` (and `"not_validated"` on the URL path). A file robotstxt calls valid can come back `"warning"`, so test for `!= "error"` rather than `== "valid"` if you want the yes/no answer robotstxt gives. An HTML page served as a robots.txt is `"warning"` too, so also test for the `html_body` code (see "A validator" below) |
 | `print()` and `as.list()` methods | `print()` methods for each result object; the results are lists of data frames, plus a `contract` list on the v1 results |
 | `%>%` (re-exported from `magrittr`) | not re-exported; use the base pipe `|>` |
 
@@ -433,6 +433,23 @@ v <- robots_validate_text(
 v$documents$validation_status
 v$diagnostics[c("line", "severity", "code")]
 ```
+
+A site can answer `/robots.txt` with an HTML page. The status of such a file
+is `"warning"`, not `"error"`, because its markup sets no rule for any reader.
+The report holds an `html_body` row and one row for each line a reader still
+acts on. Any other line can still keep two User-agent groups apart.
+To refuse HTML pages as well as files with errors, test for that code:
+
+```{r}
+page <- robots_validate_text("<!DOCTYPE html>\n<html>Not found</html>\n")
+page$documents$validation_status
+usable <- page$documents$validation_status != "error" &&
+  !"html_body" %in% page$diagnostics$code
+usable
+```
+
+With `per_line = TRUE` the report also gives the findings on the other lines,
+and the status can then be `"error"`.
 
 The "Diagnostic codes" section of `?robots_validate_text` lists every code.
 

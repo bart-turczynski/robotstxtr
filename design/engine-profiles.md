@@ -466,7 +466,10 @@ package's Bing and Yandex matchers read past it; ROBO-xuusttbp, ROBO-bejtpxhh). 
 says how Bing or Yandex read a NUL. They are kept for a body cut at `max_bytes`, where the info says lines past the cut
 were not read; a User-agent line past the cut could still join the last group. A
 `DisallowAITraining:`-style key is a different mistake, read by Google as `Disallow` for the whole
-group: `accepted_directive_prefix` (ROBO-xglcoagv) reports it, and its message points to the
+group: `accepted_directive_prefix_live` reports it where Google applies it,
+`accepted_directive_prefix_canceled` where only an identical Allow stops it,
+`accepted_directive_prefix_redundant` where another line gives the same rule, and
+`accepted_directive_prefix` otherwise (ROBO-xglcoagv, ROBO-xdzgtkmm); each message points to the
 policy token group. Out of scope until the draft stabilizes: a public API answering "is training
 on this path opted out?". Pinned by `tests/testthat/test-aipref-policy-token-kzyfejcv.R`.
 

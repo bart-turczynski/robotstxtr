@@ -72,8 +72,10 @@ in \code{\link[=robots_fetch]{robots_fetch()}}.
 Any other value is a call-level error, raised before any request.}
 
 \item{per_line}{\code{FALSE} (default) gives one summary row for a code with
-more than ten rows of one severity in a document; \code{TRUE} gives every row.
-See "Many rows of one code" in \code{\link[=robots_validate_text]{robots_validate_text()}}.}
+more than ten rows of one severity in a document, and leaves out the
+lines of an HTML page that set no rule for any reader; \code{TRUE} gives every
+row. See "Many rows of one code" and "HTML bodies" in
+\code{\link[=robots_validate_text]{robots_validate_text()}}.}
 }
 \value{
 An S3 object of class \code{robots_validations}, containing \code{map} (one row

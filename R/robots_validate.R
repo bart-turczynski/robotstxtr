@@ -39,7 +39,9 @@ validation_unsupported <- c(
 #'
 #' Most findings are about one line and get a row each, but a code with more
 #' than ten rows of one severity gets one summary row by default; see "Many
-#' rows of one code" below, and `per_line` for a row per finding.
+#' rows of one code" below, and `per_line` for a row per finding. An HTML
+#' page served as a robots.txt gets only the rows that matter; see "HTML
+#' bodies" below.
 #'
 #' In `documents`, `encoding` says only whether the bytes are valid UTF-8
 #' (`"utf-8"` or `"invalid-utf-8"`); a NUL byte counts as valid, so UTF-16
@@ -64,15 +66,48 @@ validation_unsupported <- c(
 #' be about one line, as where crawlers stacked on one group each lose other
 #' `*` rules; the message then gives both numbers. Ten rows or fewer stay
 #' as they are. A code with two severities, such as `user_agent_cut`, is
-#' counted for each apart, so `validation_status` is the same either way. A
-#' row with no `line` is never summarized.
+#' counted for each apart, so `validation_status` is the same either way,
+#' except on an HTML body (see "HTML bodies" below). A row with no `line` is
+#' never summarized.
 #'
 #' `per_line = TRUE` gives every row. Use it to count the rows of a code or
 #' to read each finding's own message. `diagnostic_count`, `warning_count` and
 #' `error_count` in `documents` count the rows returned, so they are smaller
-#' where a summary row is given; the other columns do not change. The limit of
+#' where a summary row is given; the other columns do not change, but for
+#' `validation_status` on an HTML body. The limit of
 #' 100 rows on the Unicode advisories (see "Diagnostic codes") holds with
 #' `per_line = TRUE` too, and the summary row counts the lines past it.
+#'
+#' @section HTML bodies:
+#' A site can answer `/robots.txt` with an HTML page.
+#' Nearly every line of it sets no rule for any reader, but a line that reads
+#' as a directive can. So where `html_body` is reported, the default report
+#' holds the `html_body` row, which counts the lines, one
+#' `html_body_active_line` row for each line a reader acts on, and the rows
+#' about the bytes or the fetch: `byte_order_mark`, `nul_byte` on an acted-on
+#' line, `utf16_or_utf32_encoding`, `body_truncated` and the `acquisition_`,
+#' `redirect_` and `content_type_` codes. A line is acted on when it is a
+#' User-agent line that can name a crawler, an Allow or Disallow line in such
+#' a line's group, a Sitemap line or, for Bing, a `Crawl-delay` line or, for
+#' Yandex, a `Clean-param` line, and the reader accepts its value. A reader is
+#' left out where the package knows its rule matches no URL, such as
+#' `Disallow: private` or, for Bing and Yandex, one holding a raw accented
+#' letter. Yandex alone is named for an empty `Disallow`, which it reads as
+#' allowing every URL. Every other line sets no rule for any reader (blank and
+#' comment lines not counted) and is only counted, though such a line can
+#' still keep two User-agent groups apart. The readers are those of
+#' [robots_engine_contract_v1()], each with its own parser and groups: Google,
+#' Bing, Yandex and the RFC 9309 matcher are named for a group of any crawler,
+#' ChatGPT, Claude and Gemini only for a group that binds their own page
+#' fetcher. On a fetched page, a reader whose policy does not use the rules of
+#' a file with that HTTP status, as Yandex with any but 200, is not named.
+#'
+#' `per_line = TRUE` adds every other finding back: the lines that set no
+#' rule for any reader, the findings on the acted-on lines, and `no_rules` or
+#' `missing_user_agent`. `validation_status` follows the rows returned, so an
+#' HTML body is `"warning"` by default (`"error"` only where a line a reader
+#' acts on holds a NUL byte) and can be `"error"` with `per_line = TRUE`. To
+#' catch an HTML page, test for the `html_body` code, not for the status.
 #'
 #' @section Diagnostic codes:
 #' Every `code` the validator emits, by the order a document is read. The
@@ -166,8 +201,18 @@ validation_unsupported <- c(
 #'   \code{accepted_directive_prefix} \tab warning \tab
 #'     A key such as \code{DisallowAITraining} or \code{User-agents} that
 #'     only starts with \code{allow}, \code{disallow} or \code{user-agent},
-#'     which the parser reads as that directive; for a Disallow key, whether
-#'     Google applies the line now or an identical rule leaves it dormant. \cr
+#'     which the parser reads as that directive. A Disallow key gets one of
+#'     the next three codes instead where what it does on Google is known. \cr
+#'   \code{accepted_directive_prefix_live} \tab warning \tab
+#'     A key read as \code{Disallow} by prefix, such as
+#'     \code{DisallowAITraining: /}, whose rule Google applies now. \cr
+#'   \code{accepted_directive_prefix_canceled} \tab warning \tab
+#'     Such a key whose rule only an identical Allow cancels: without that
+#'     Allow, the line would block. \cr
+#'   \code{accepted_directive_prefix_redundant} \tab info \tab
+#'     Such a key whose rule a \code{Disallow} line (or a typo of one),
+#'     before or after it, or an earlier such key already gives the same
+#'     crawlers. \cr
 #'   \code{unsupported_directive} \tab warning \tab
 #'     A known directive this profile ignores, such as \code{crawl-delay}. \cr
 #'   \code{content_signal_directive} \tab warning \tab
@@ -481,7 +526,8 @@ validation_unsupported <- c(
 #'     the package's Yandex matcher compares the pattern as written but
 #'     upper-cases the URL's escapes, so there the rule matches no URL. One per
 #'     rule line. A line whose group already has the rule in upper case gets
-#'     \code{rule_lowercase_escape_twin} instead. \cr
+#'     \code{rule_lowercase_escape_twin} instead, and a line reported as
+#'     \code{accepted_directive_prefix_redundant} gets neither. \cr
 #'   \code{rule_lowercase_escape_twin} \tab info \tab
 #'     A pattern with a lower-case percent-escape whose own group has the
 #'     same rule with the escape in upper case, as Shopify's default writes
@@ -491,7 +537,8 @@ validation_unsupported <- c(
 #'     pattern as written but upper-cases the URL's escapes, so there the line
 #'     matches no URL. The message names the twin's line, and the line
 #'     gets no \code{duplicate_rule} row. Not reported for a line holding a
-#'     NUL byte. \cr
+#'     NUL byte, nor for or against a key such as \code{DisallowAITraining},
+#'     whose own row says what it repeats. \cr
 #'   \code{rule_replacement_character} \tab info \tab
 #'     A pattern holds U+FFFD, the
 #'     replacement character a decoder writes for bytes it could not read.
@@ -701,7 +748,9 @@ validation_unsupported <- c(
 #'   \code{disallow_tied_by_allow} \tab warning \tab
 #'     A Disallow never takes effect: an Allow with the identical pattern
 #'     applies to the same crawlers and wins the tie. Anchored on the
-#'     Disallow line; the message names the Allow line. \cr
+#'     Disallow line; the message names the Allow line. Not reported for a
+#'     line with an \code{accepted_directive_prefix_canceled} or
+#'     \code{accepted_directive_prefix_redundant} row. \cr
 #'   \code{duplicate_rule} \tab info \tab
 #'     An Allow or Disallow repeats an earlier rule of the same type and
 #'     pattern for the same crawlers, so it has no effect. Anchored on the
@@ -709,7 +758,8 @@ validation_unsupported <- c(
 #'     the crawler only because Google's matcher cuts two written User-agent
 #'     values to one token, the message says the repeat is Google's only and
 #'     names the values, and that a matcher comparing the whole value keeps
-#'     those groups apart. \cr
+#'     those groups apart. No other line is said to repeat a key such as
+#'     \code{DisallowAITraining}, whose own row says what it repeats. \cr
 #'   \code{rule_query_parameter_position} \tab info \tab
 #'     An Allow or Disallow pattern names a query parameter right after its
 #'     first \code{?} (\code{/items/*?sort=}), so it may miss URLs where that
@@ -873,8 +923,14 @@ validation_unsupported <- c(
 #'     Allow or Disallow rules exist but no line names a non-empty
 #'     User-agent. \cr
 #'   \code{html_body} \tab warning \tab
-#'     The body looks like an HTML page, not a robots.txt; its lines are still
-#'     read and reported one by one. \cr
+#'     The body looks like an HTML page, not a robots.txt. The message counts
+#'     the lines a robots.txt reader acts on and the other lines, which set
+#'     no rule for any reader (blank and comment lines not counted) and are
+#'     left out of the report unless \code{per_line = TRUE}. Such a line can
+#'     still keep two User-agent groups apart. See "HTML bodies". \cr
+#'   \code{html_body_active_line} \tab warning \tab
+#'     A line of an HTML body that at least one robots.txt reader acts on; the
+#'     message names the readers and what they read the line as. \cr
 #'   \code{xml_body} \tab warning \tab
 #'     The body starts with markup (\code{<}), such as XML, not a robots.txt;
 #'     its lines are still read and reported one by one. A body that opens
@@ -1021,20 +1077,36 @@ validation_unsupported <- c(
 #' bytes, states Google's reading of it, names a look-alike, invisible or space
 #' character in the key by code point and byte of the key (ROBO-xcmvvlkr) and
 #' says that Bing and Yandex may
-#' read the line differently. For a Disallow key it also states, from the
-#' structural checks alone and for Google only, what the line does now
-#' (ROBO-xekipkgh): that it has no effect while an identical Allow ties it
-#' (`disallow_tied_by_allow`, naming the Allow line) or an earlier identical
-#' Disallow repeats it (`duplicate_rule`, naming that line), and that
-#' removing that line would make it block; that an empty value blocks
-#' nothing, or a value not led by `/` or `*` matches no path; or else that
-#' Google applies it to the crawlers its group names (five, then a count).
-#' A line before any User-agent line, a repeat only through Google's cut of
-#' User-agent values, and a group naming no crawler get no such sentence.
-#' It then says no crawler operator documents the key as a directive, and
-#' points to a separate `User-agent: __usage_ai-training` group, not stacked
-#' under another User-agent line, as the AI-training opt-out. The severity
-#' is a warning in every state.
+#' read the line differently. For a Disallow key it then says no crawler
+#' operator documents the key as a directive, and points to a separate
+#' `User-agent: __usage_ai-training` group, not stacked under another
+#' User-agent line, as the AI-training opt-out.
+#'
+#' A Disallow key, whatever follows `disallow` in it, gets one row, whose code
+#' says what the line does on Google now, read from the rules alone
+#' (ROBO-xdzgtkmm). `accepted_directive_prefix_live` names the crawlers the
+#' line blocks and what it blocks. `accepted_directive_prefix_canceled` names
+#' the identical Allow without which the line would block.
+#' `accepted_directive_prefix_redundant` names the line that already gives the
+#' same crawlers the same rule: one written `Disallow` or an accepted typo of
+#' it, before or after it, or, where there is none, an earlier key of this
+#' kind. Groups that name the
+#' same crawler are combined, and values are compared as for
+#' `disallow_tied_by_allow`. Where the crawlers of one group differ, the line
+#' is live when it blocks any of them, and the message names those. The
+#' message advises deleting the line and, if that leaves its group with no
+#' rule, writing an empty `Allow:` there, since without one the group joins
+#' the next one (an empty `Disallow:` can open the whole site on Yandex); for
+#' a live line meant to block, it advises a plain `Disallow`. A line with one
+#' of these three codes gets no `disallow_tied_by_allow`, `duplicate_rule` or
+#' `rule_lowercase_escape_twin` row, and no other line is said to repeat it.
+#'
+#' `accepted_directive_prefix` stays for the other Disallow keys: an empty
+#' value, or one not led by `/` or `*`, which blocks nothing; a line before
+#' any User-agent line or in a group naming no crawler; a file over 512,000
+#' bytes; and a body cut at `max_bytes`, where a later line could change the
+#' state, unless the line is redundant already.
+#'
 #' An accepted typo such as `Dissallow` or `Useragents` is reported as
 #' `accepted_directive_typo` only. A prefix-key line can draw a
 #' `user_agent_cut` or `directive_in_value` row as well.
@@ -1128,7 +1200,8 @@ validation_unsupported <- c(
 #' line after a token group's last rule may head the next group, so
 #' `ai_training_group_extra_line` leaves it out unless the group is the
 #' file's last. A key such as `DisallowAITraining` is
-#' `accepted_directive_prefix`. A body cut at `max_bytes` is checked, and
+#' reported by the `accepted_directive_prefix` codes. A body cut at
+#' `max_bytes` is checked, and
 #' the info then says the lines past the cut were not read. On a document
 #' holding a NUL byte they follow Google's reading, as the other group
 #' checks do.
@@ -1294,7 +1367,8 @@ validation_unsupported <- c(
 #' User-agent line from joining its group. The canonical value has its
 #' escapes in upper case, so a line that differs only by a lower-case escape
 #' from a line in the same group that writes the escape in upper case is the
-#' same rule. It is reported as `rule_lowercase_escape_twin` instead, and it
+#' same rule. It is reported as `rule_lowercase_escape_twin` instead (or, for
+#' a key such as `DisallowAITraining`, by that key's own row), and it
 #' neither gets a `duplicate_rule` row nor counts as the earlier rule of
 #' one. In other groups, such a line keeps `rule_lowercase_escape` and may
 #' get `duplicate_rule`. Nor does a rule that draws
@@ -1692,8 +1766,10 @@ validation_unsupported <- c(
 #' @param source_id A single non-empty character string identifying the supplied
 #'   document. Defaults to `"supplied"`.
 #' @param per_line `FALSE` (default) gives one summary row for a code with
-#'   more than ten rows of one severity in a document; `TRUE` gives every row.
-#'   See "Many rows of one code" in [robots_validate_text()].
+#'   more than ten rows of one severity in a document, and leaves out the
+#'   lines of an HTML page that set no rule for any reader; `TRUE` gives every
+#'   row. See "Many rows of one code" and "HTML bodies" in
+#'   [robots_validate_text()].
 #'
 #' @return An S3 object of class `robots_validations`, containing `map`,
 #'   `documents`, and `diagnostics` data frames.
@@ -2107,11 +2183,11 @@ validation_status <- function(diagnostics, validated = TRUE) {
   "valid"
 }
 
-# The message of each body-kind advisory (ROBO-ccfsanhq, ROBO-mgtngbpm), keyed
-# by the kind the content sniffer reads. Each says the lines were read anyway.
+# The message of the XML and JSON body-kind advisories (ROBO-ccfsanhq,
+# ROBO-mgtngbpm), keyed by the kind the content sniffer reads. Each says the
+# lines were read anyway. An HTML body's message counts its lines
+# (html_body_message()).
 body_kind_messages <- c(
-  html = paste0("The body looks like an HTML page, not a robots.txt; its ",
-                "lines were read as directives anyway."),
   xml = paste0("The body starts with markup (`<`), such as XML, not a ",
                "robots.txt; its lines were read as directives anyway."),
   json = paste0("The body looks like a JSON object or array, such as an API ",
@@ -2158,6 +2234,290 @@ body_kind_advisory <- function(stored_flag, flag) {
   kinds[[1L]]
 }
 
+# --- The lines of an HTML body that a reader acts on (ROBO-xwldycai) ---------
+
+# The name each reader goes by in an html_body_active_line message.
+html_reader_labels <- c(
+  google = "Google", bing = "Bing", yandex = "Yandex",
+  rfc9309 = "the RFC 9309 matcher", chatgpt = "ChatGPT", claude = "Claude",
+  gemini = "Gemini"
+)
+
+# What a reader reads an acted-on line as, by the row's `directive`.
+html_active_kinds <- c(
+  "user-agent" = "a User-agent line",
+  allow = "an Allow rule in a User-agent group",
+  disallow = "a Disallow rule in a User-agent group",
+  sitemap = "a Sitemap line",
+  "crawl-delay" = "a Crawl-delay line",
+  "clean-param" = "a Clean-param line"
+)
+
+# The lines of `bytes` a reader acts on: a User-agent line some crawler's
+# token can select, an Allow or Disallow line that can match a path in a group
+# with such a line, a Sitemap line, Bing's Crawl-delay and Yandex's
+# Clean-param lines, each with a value the reader accepts, and Yandex's empty
+# Disallow, which its matcher reports as the matched line. Any other line sets
+# no rule for any reader, though it can still keep two User-agent groups apart.
+# Returns a character matrix, one row per line in file order (row names the
+# line numbers) and one column per reader, holding the directive the reader
+# reads the line as, NA where it takes nothing from the line.
+#
+# Each reader's lines are its own, never another's. Google, Bing and Yandex
+# get the lines their parse_inventory_v1() views list, read here from the same
+# parses (building the inventory's value columns takes seconds on a page with
+# thousands of groups), less those their parse or matcher drops. rfc9309 has
+# no inventory, so its lines come from its matcher's own stages. These four
+# read the groups of any crawler. The agent readers are one crawler each, so
+# each gets only the lines of the groups that bind it (html_agent_lines()).
+# `sitemaps`: the lines whose Sitemap value the validator accepts.
+# `stored_size` and `cut` (the body was cut at max_bytes) decide whether the
+# file is over Claude's refusal limit, where no rule applies, or, when
+# fetched, over the size past which Yandex ignores the file. `http_status` (NA
+# for supplied text) drops the readers that do not use a body so served.
+html_active_lines <- function(bytes, parsed, groups, sitemaps, stored_size,
+                              cut = FALSE, http_status = NA_integer_) {
+  over <- function(limit) stored_size > limit || (cut && stored_size >= limit)
+  google <- html_google_view(bytes, parsed, groups, sitemaps)
+  decoded <- reader_body_v1(bytes, "claude")
+  claude <- if (identical(decoded, bytes)) {
+    google
+  } else {
+    read <- as.data.frame(robotstxtr_validation_parse_(decoded),
+                          stringsAsFactors = FALSE)
+    html_google_view(decoded, read, validation_groups(read))
+  }
+  views <- list(
+    google = html_line_kinds(
+      c(google$agents$line, google$rules$line, google$sitemap),
+      c(rep("user-agent", nrow(google$agents)), google$rules$type,
+        rep("sitemap", length(google$sitemap)))
+    ),
+    bing = html_bing_lines(bytes),
+    yandex = html_yandex_lines(bytes),
+    rfc9309 = html_rfc9309_lines(bytes),
+    chatgpt = html_agent_lines(google, "chatgpt"),
+    claude = html_agent_lines(claude, "claude"),
+    gemini = html_agent_lines(google, "gemini")
+  )
+  unused <- c(
+    if (over(claude_refusal_limit_v1())) "claude",
+    if (!is.na(http_status)) {
+      c(if (over(512000L)) "yandex", html_status_unused(http_status))
+    }
+  )
+  views[unused] <- list(character())
+  lines <- sort(unique(as.integer(unlist(lapply(views, names),
+                                         use.names = FALSE))))
+  out <- vapply(views, function(view) {
+    unname(view[match(lines, as.integer(names(view)))])
+  }, character(length(lines)))
+  matrix(out, nrow = length(lines), ncol = length(views),
+         dimnames = list(as.character(lines), names(views)))
+}
+
+# The readers whose policy does not use the rules of a body served with
+# `http_status` (engine_policy_table_v1()). Bing's own ruleset covers no
+# status, so its reader goes by the one its rules are evaluated under.
+html_status_unused <- function(http_status) {
+  readers <- engine_reader_table_v1()
+  ruleset <- readers$robots_policy_ruleset
+  ruleset[ruleset == "bing"] <- "assumed_rfc9309"
+  policy <- engine_policy_table_v1()
+  used <- which(policy$category == http_status_category_v1(http_status) &
+                  policy$policy_action == "use_rules")
+  readers$reader[!ruleset %in% policy$ruleset[used]]
+}
+
+# Directives named by line number, as html_active_lines() joins them.
+html_line_kinds <- function(line, kind) {
+  structure(as.character(kind), names = as.character(line))
+}
+
+# The User-agent, grouped rule and Sitemap lines Google uses: of a body over
+# its 512,000-byte window, only those that end inside it.
+html_google_view <- function(bytes, parsed, groups, sitemaps = integer()) {
+  inside <- function(line) {
+    if (length(bytes) <= 512000L) {
+      return(rep(TRUE, length(line)))
+    }
+    validation_line_last_byte(bytes, line) <= 512000L
+  }
+  agents <- groups$agents[inside(groups$agents$line), , drop = FALSE]
+  rules <- groups$rules[inside(groups$rules$line), , drop = FALSE]
+  used <- vapply(lapply(rules$value, charToRaw), rule_value_leads,
+                 logical(1L))
+  # A value Google reads no token from (`1bot`) names no crawler.
+  agents <- agents[agents$global | nzchar(agents$token), , drop = FALSE]
+  list(
+    agents = agents,
+    rules = rules[used & rules$group %in% agents$group, , drop = FALSE],
+    sitemap = sitemaps[inside(sitemaps)]
+  )
+}
+
+# The lines of `view` (html_google_view()) that bind the agent reader
+# `reader`, as its matcher selects them: the groups naming the token it
+# answers to, else, unless it ignores them, the `*` groups. Its lines are the
+# User-agent lines that select those groups, and their rules. No Sitemap line:
+# no probe saw an agent use one.
+html_agent_lines <- function(view, reader) {
+  table <- engine_reader_group_selection_v1()
+  row <- table[table$reader == reader & table$robots_product_token %in%
+                 agent_preset_measured_token_v1(reader), , drop = FALSE]
+  agents <- view$agents
+  binds <- agents$key == ascii_lower(row$matcher_token)
+  if (!any(binds) && row$group_selection != "exact_only") {
+    binds <- agents$global
+  }
+  rules <- view$rules[view$rules$group %in% agents$group[binds], ,
+                      drop = FALSE]
+  html_line_kinds(c(agents$line[binds], rules$line),
+                  c(rep("user-agent", sum(binds)), rules$type))
+}
+
+# The lines of Bing's own parse inventory that it uses. A body its parser
+# refuses has none.
+html_bing_lines <- function(bytes) {
+  native <- bing_parse_inventory(list(bytes))[[1L]]
+  if (is.null(native$groups)) {
+    return(character())
+  }
+  rules <- native$rules
+  used <- rules$rule_status == "matchable" |
+    (rules$rule_status == "missing_leading_slash" &
+       vapply(rules$value_raw, rule_value_leads, logical(1L)))
+  html_native_lines(native, used, bing_parse_inventory,
+                    bing_supported_profiles_v1()$accepted_token)
+}
+
+# The lines of Yandex's own parse inventory that it uses. Its matcher reports
+# an empty Disallow as the rule that allows a URL, and skips an empty Allow.
+html_yandex_lines <- function(bytes) {
+  native <- yandex_parse_inventory(list(bytes))[[1L]]
+  html_native_lines(
+    native, native$rules$type == "disallow" |
+      lengths(native$rules$value_raw) > 0L,
+    yandex_parse_inventory, yandex_supported_profiles_v1()$accepted_token
+  )
+}
+
+# The lines of a vendored core's inventory `native`, with the rules `used`,
+# less those its own diagnostics reject. A User-agent line counts when its
+# value is a whole product token or `*`, or when the core (`parse`) selects it
+# for one of its own crawlers (`tokens`), as Bing does `bingbot/2.0`.
+html_native_lines <- function(native, used, parse, tokens) {
+  values <- unlist(native$groups$group_agents, recursive = FALSE)
+  live <- lengths(values) > 0L &
+    nchar(validation_agent_readings(values), "bytes") == lengths(values)
+  live[!live] <- vapply(
+    parse(lapply(values[!live], function(value) {
+      c(charToRaw("User-agent: "), value)
+    }), tokens),
+    function(read) any(lengths(read$selected) > 0L), logical(1L)
+  )
+  agents <- as.integer(unlist(native$groups$agent_lines))[live]
+  rules <- native$rules
+  used <- used & rules$group_id %in% findInterval(agents, native$groups$line)
+  other <- native$other_lines
+  acted <- other$type %in% c("sitemap", "crawl_delay", "clean_param")
+  out <- html_line_kinds(
+    c(agents, rules$line[used], other$line[acted]),
+    c(rep("user-agent", length(agents)), rules$type[used],
+      gsub("_", "-", other$type[acted], fixed = TRUE))
+  )
+  rejected <- native$diagnostics$line[native$diagnostics$code %in% c(
+    "unmatchable_rule", "invalid_rule", "ignored_directive", "empty_sitemap",
+    "empty_crawl_delay", "invalid_crawl_delay", "crawl_delay_overflow"
+  )]
+  out[!names(out) %in% rejected]
+}
+
+# The RFC 9309 matcher's lines under its reading `p`, from its own line and
+# group stages: exact keys with a colon. Its rule records carry their line;
+# a User-agent line opens or joins a group unless its value is skipped.
+html_rfc9309_lines <- function(bytes) {
+  p <- rfc9309_reading_p_v1()
+  stage <- rfc9309_stage_lines_v1(rfc9309_window_v1(bytes), p)
+  pre <- rfc9309_preparse_v1(stage$lines)
+  agent <- vapply(seq_along(pre), function(k) {
+    line <- pre[[k]]
+    !stage$malformed[[k]] && identical(line$exact, "user-agent") &&
+      !is.null(rfc9309_agent_v1(line$value, p[["ua_value"]])$agent)
+  }, logical(1L))
+  groups <- rfc9309_stage_groups_v1(stage$lines, stage$malformed, p, pre)$groups
+  rules <- unlist(lapply(groups, `[[`, "rules"), recursive = FALSE)
+  used <- lengths(lapply(rules, `[[`, "pattern")) > 0L
+  html_line_kinds(
+    c(which(agent), vapply(rules[used], `[[`, integer(1L), "line")),
+    c(rep("user-agent", sum(agent)), vapply(rules[used], `[[`, "", "type"))
+  )
+}
+
+# The message of each row of `active` (html_active_lines()): what the line is
+# read as, and by which readers.
+html_active_messages <- function(active) {
+  key <- do.call(paste, c(lapply(seq_len(ncol(active)),
+                                 function(k) active[, k]), sep = "\r"))
+  first <- which(!duplicated(key))
+  text <- vapply(first, function(k) {
+    read <- active[k, ]
+    read <- read[!is.na(read)]
+    clauses <- vapply(unique(read), function(kind) {
+      readers <- html_reader_labels[names(read)[read == kind]]
+      paste(joined_and(unname(readers), 0L),
+            if (length(readers) == 1L) "reads it as" else "read it as",
+            html_active_kinds[[kind]])
+    }, "")
+    paste0("The body looks like an HTML page, but this line is not ignored: ",
+           paste(clauses, collapse = "; "), ".")
+  }, "")
+  text[match(key, key[first])]
+}
+
+# The html_body row's message: how many lines a reader acts on and how many
+# others set no rule for any reader (blank and comment lines not counted).
+# `left_out` is NULL where the report keeps every row, else the number of rows
+# it leaves out that are on none of those other lines; the message then says
+# what is left out and how to see it.
+html_body_message <- function(n_active, n_other, left_out = NULL) {
+  count <- function(n, noun) paste0(n, " ", noun, if (n != 1L) "s")
+  more <- if (!is.null(left_out) && left_out > 0L) {
+    count(left_out, if (n_other > 0L) "other finding" else "finding")
+  }
+  paste0(
+    "The body looks like an HTML page, not a robots.txt. ",
+    if (n_active == 0L) {
+      "No robots.txt reader acts on any line of it."
+    } else {
+      paste0("Robots.txt readers still act on ", count(n_active, "line"),
+             " of it (`html_body_active_line`).")
+    },
+    if (n_other > 0L) {
+      paste0(" ", count(n_other, if (n_active > 0L) "other line" else "line"),
+             if (n_other == 1L) " sets" else " set",
+             " no rule for any reader (blank and comment lines not counted), ",
+             "though such a line can still keep two User-agent groups apart.")
+    },
+    if (!is.null(left_out)) {
+      those <- if (n_other == 1L) "that line" else "those lines"
+      paste0(" This report leaves out ",
+             paste(c(if (n_other > 0L) those, more), collapse = " and "),
+             ". Use `per_line = TRUE` to see every finding on every line.")
+    }
+  )
+}
+
+# Which rows of an HTML body the default report keeps: the html_body row, one
+# row per line a reader acts on, and the rows about the bytes or the fetch.
+# Every other finding is left out, and the html_body row says so.
+html_body_kept <- function(rows, active_lines) {
+  rows$code %in% c("html_body", "html_body_active_line", "byte_order_mark",
+                   "utf16_or_utf32_encoding", "body_truncated") |
+    startsWith(rows$code, "acquisition_") |
+    (rows$code == "nul_byte" & rows$line %in% active_lines)
+}
+
 validate_document_bytes <- function(bytes, source_id, source_type,
                                     robots_url = NA_character_,
                                     effective_url = NA_character_,
@@ -2169,7 +2529,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
                                     budget = NULL,
                                     per_line = FALSE) {
   # `per_line`: keep every row of a code however many there are; FALSE gives
-  # summarize_bulk_rows()'s one row for many (ROBO-nvifltak).
+  # summarize_bulk_rows()'s one row for many (ROBO-nvifltak) and, on an HTML
+  # body, html_body_kept()'s rows only (ROBO-xwldycai).
   # `budget` is the work budget of the seven checks that stop at one and
   # say so in a rule_check_stopped row: NULL gives each its default
   # (slash_budget()), Inf none (robots_validate_full(), ROBO-zaefexrc).
@@ -2415,27 +2776,54 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       raw_lines[[line]], line == 1L, parsed$missing_colon[[i]]
     ))
   }
-  escape_twin <- rule_lowercase_escape_twins(groups$rules, rule_escapes,
-                                              raw_lines, nul_counts)
-  # The Disallows an identical Allow ties (ROBO-fdhmlvwm) and the rules an
-  # earlier identical rule repeats (ROBO-xexjgecr), found once here: the
-  # loop below reads them for a prefix-key Disallow's state (ROBO-xekipkgh),
-  # and their own rows are added after it.
-  # The prefix-key state is Google's reading and the query-slash check
-  # Claude-User's, so both read the ties and repeats by canonical value
-  # alone; the rows also leave out an earlier rule Yandex's backend ignores.
-  tied_canonical <- tied_disallow_diagnostics(groups)
-  duplicates <- duplicate_rule_diagnostics(
-    groups, skip = which(!is.na(escape_twin))
+  # The keys Google reads by prefix, by row of `parsed`, and the Disallow
+  # lines written with one, by line (ROBO-xdzgtkmm).
+  prefix_keys <- vector("list", nrow(parsed))
+  for (i in which(parsed$has_directive & !parsed$is_typo &
+                    parsed$type %in% c("allow", "disallow", "user-agent"))) {
+    line <- parsed$line[[i]]
+    prefix_keys[i] <- list(validation_prefix_key(
+      raw_lines[[line]], line, parsed$type[[i]], parsed$missing_colon[[i]]
+    ))
+  }
+  is_prefix <- logical(max(c(0L, parsed$line)))
+  is_prefix[parsed$line[parsed$type == "disallow" &
+                          lengths(prefix_keys) > 0L]] <- TRUE
+  # Such a line's own row names the line it repeats, so it is no twin.
+  escape_twin <- rule_lowercase_escape_twins(
+    groups$rules[!is_prefix[groups$rules$line], ], rule_escapes, raw_lines,
+    nul_counts
   )
-  prefix_states <- prefix_rule_states(groups, tied_canonical, duplicates,
+  # The Disallows an identical Allow ties (ROBO-fdhmlvwm) and the rules an
+  # earlier identical rule repeats (ROBO-xexjgecr); their rows are added
+  # after the loop below, which reads the ties for a prefix-key Disallow's
+  # state (ROBO-xekipkgh).
+  # The prefix-key state is Google's reading and the query-slash check
+  # Claude-User's, so both read the ties by canonical value alone; the rows
+  # also leave out an earlier rule Yandex's backend ignores.
+  tied_canonical <- tied_disallow_diagnostics(groups)
+  prefix_states <- prefix_rule_states(groups, tied_canonical,
                                       max(c(0L, parsed$line)))
+  prefix_effects <- prefix_rule_effects(groups, is_prefix, body_truncated,
+                                        stored_size > 512000L)
+  prefix_stated <- lengths(prefix_effects) > 0L
   tied <- tied_canonical
   if (any(yandex_inert)) {
     tied <- tied_disallow_diagnostics(groups, inert = which(yandex_inert))
-    duplicates <- duplicate_rule_diagnostics(
+  }
+  # No other rule is said to repeat a prefix-key line. Such a line has a
+  # repeat row itself only in a file past Google's window, where its own
+  # row does not say it.
+  duplicates <- duplicate_rule_diagnostics(
+    groups, skip = which(!is.na(escape_twin) | is_prefix),
+    inert = which(yandex_inert)
+  )
+  if (stored_size > 512000L && any(is_prefix)) {
+    own <- duplicate_rule_diagnostics(
       groups, skip = which(!is.na(escape_twin)), inert = which(yandex_inert)
     )
+    duplicates <- rbind(duplicates, own[is_prefix[own$line], ])
+    duplicates <- duplicates[order(duplicates$line), ]
   }
   # RSL License lines (ROBO-ahqpndzq): their scope needs every License line
   # and the groups, so the rows are built once here and looked up by line.
@@ -2487,16 +2875,20 @@ validate_document_bytes <- function(bytes, source_id, source_type,
         "Directive spelling is an accepted Google-parser typo variant."
       )
     }
-    if (type %in% c("allow", "disallow", "user-agent") &&
-          !parsed$is_typo[[i]]) {
-      prefix_key <- validation_prefix_key(
-        raw_lines[[line]], line, type, parsed$missing_colon[[i]]
-      )
-      if (!is.null(prefix_key)) {
-        # The key as the parser holds it, so a look-alike, space or invisible
-        # character in it is named (ROBO-xcmvvlkr). No NUL lies in the key:
-        # the parser ends a line at one, after the separator.
-        key_note <- lookalike_note(rawToChar(prefix_key$bytes), "key")
+    prefix_key <- prefix_keys[[i]]
+    if (!is.null(prefix_key)) {
+      # The key as the parser holds it, so a look-alike, space or invisible
+      # character in it is named (ROBO-xcmvvlkr). No NUL lies in the key:
+      # the parser ends a line at one, after the separator.
+      key_note <- lookalike_note(rawToChar(prefix_key$bytes), "key")
+      effect <- if (identical(type, "disallow")) prefix_effects[[line]]
+      if (!is.null(effect)) {
+        add_diagnostic(
+          line, effect$severity, effect$code, action,
+          prefix_rule_effect_message(prefix_key$shown, value, effect,
+                                     key_note)
+        )
+      } else {
         # What a Disallow-type key's line does on Google now (ROBO-xekipkgh).
         state <- NULL
         if (identical(type, "disallow")) {
@@ -2775,7 +3167,10 @@ validate_document_bytes <- function(bytes, source_id, source_type,
           line, "info", "rule_lowercase_escape_twin", type,
           rule_lowercase_escape_twin_message(escapes, escape_twin[[line]])
         )
-      } else if (length(escapes) > 0L) {
+      } else if (length(escapes) > 0L &&
+                   !identical(prefix_effects[[line]]$code,
+                              "accepted_directive_prefix_redundant")) {
+        # No advice to rewrite a line whose own row says to delete it.
         add_diagnostic(
           line, "warning", "rule_lowercase_escape", type,
           rule_lowercase_escape_message(escapes)
@@ -3065,6 +3460,9 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # it, so a cut body is checked too. `tied` was found before the directive
   # loop, which reads it (ROBO-xekipkgh).
   for (found in tied) {
+    if (prefix_stated[[found$line]]) {
+      next
+    }
     add_diagnostic(
       found$line, "warning", "disallow_tied_by_allow", "disallow",
       paste0(found$message, nul_reading)
@@ -3309,13 +3707,41 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # body_kind_advisory() from the fetch row's sniffer (ROBO-nhuirvrd), read on
   # the stored bytes, so a page cut mid-line is still seen, and on the
   # validated bytes, so a NUL or invalid UTF-8 in the partial line a cut drops
-  # does not hide it (ROBO-qquftxcx). Its per-line rows stay: a real rule
-  # inside it is still enforced. Where the validated bytes hold the NUL or
-  # mostly invalid UTF-8, the flag is "binary", and nul_byte or invalid_utf8
-  # reports it instead.
+  # does not hide it (ROBO-qquftxcx). Where the validated bytes hold the NUL
+  # or mostly invalid UTF-8, the flag is "binary", and nul_byte or
+  # invalid_utf8 reports it instead. An XML or JSON body keeps its per-line
+  # rows. An HTML body gets a row for each line a reader acts on, since a real
+  # rule inside it is still enforced, and, unless `per_line`, loses the rows
+  # of the lines that set no rule for any reader (ROBO-xwldycai,
+  # html_body_kept() below).
   body_kind <- body_kind_advisory(body_read_kind(stored_bytes),
                                   body_read_kind(bytes))
-  if (!is.na(body_kind)) {
+  if (identical(body_kind, "html")) {
+    sitemap_bad <- vapply(sitemap_found, function(found) {
+      any(found$code %in% c("invalid_sitemap_url",
+                            "unsupported_sitemap_scheme"))
+    }, logical(1L))
+    html_active <- html_active_lines(
+      bytes, parsed, groups,
+      parsed$line[setdiff(is_sitemap, which(sitemap_bad))], stored_size,
+      cut = body_truncated, http_status = http_status
+    )
+    html_lines <- as.integer(rownames(html_active))
+    html_other <- setdiff(parsed$line[active], html_lines)
+    add_diagnostic(
+      NA_integer_, "warning", "html_body", NA_character_,
+      html_body_message(length(html_lines), length(html_other))
+    )
+    if (length(html_lines) > 0L) {
+      add_chunk(
+        html_lines, "warning", "html_body_active_line",
+        apply(html_active, 1L, function(read) read[!is.na(read)][[1L]]),
+        vapply(raw_lines[html_lines], render_validation_line, "",
+               USE.NAMES = FALSE),
+        html_active_messages(html_active)
+      )
+    }
+  } else if (!is.na(body_kind)) {
     add_diagnostic(
       NA_integer_, "warning", paste0(body_kind, "_body"), NA_character_,
       body_kind_messages[[body_kind]]
@@ -3432,6 +3858,16 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     )
   }
   if (!per_line) {
+    if (identical(body_kind, "html")) {
+      kept <- html_body_kept(diagnostic_frame, html_lines)
+      if (!all(kept)) {
+        left_out <- sum(!diagnostic_frame$line[!kept] %in% html_other)
+        diagnostic_frame$message[diagnostic_frame$code == "html_body"] <-
+          html_body_message(length(html_lines), length(html_other), left_out)
+      }
+      diagnostic_frame <- diagnostic_frame[kept, , drop = FALSE]
+      rownames(diagnostic_frame) <- NULL
+    }
     diagnostic_frame <- summarize_bulk_rows(diagnostic_frame, advisory_found,
                                             advisory_note)
   }
@@ -7951,13 +8387,18 @@ validation_token_expander <- function(groups, key = groups$agents$key) {
   group_ids <- unique(class_group)
   start <- match(group_ids, class_group)
   count <- tabulate(match(class_group, group_ids), length(group_ids))
-  function(rule_group) {
+  expand <- function(rule_group) {
     k <- match(rule_group, group_ids)
     n <- count[k]
     n[is.na(k)] <- 0L
     owner <- rep(seq_along(rule_group), n)
     list(owner = owner, class = class_id[start[k[owner]] + sequence(n) - 1L])
   }
+  # The class of each token, by token.
+  attr(expand, "class_of") <- stats::setNames(
+    match(signature, unique(signature)), names(signature)
+  )
+  expand
 }
 
 # A rule that repeats an earlier rule, in the rules a crawler obeys, never
@@ -7971,9 +8412,8 @@ validation_token_expander <- function(groups, key = groups$agents$key) {
 # in `skip` (lower-case-escape twins, ROBO-nvzzjubl), which neither get a row
 # nor count as the earlier rule. A line in `inert` counts as the earlier rule
 # of another such line only (earlier_rule_match()).
-# Returns a data frame of `line`, `type`,
-# `message`, `first` (the smallest line among each token's first identical
-# rule, which the message names) and `cut_only` (below), in line order.
+# Returns a data frame of `line`, `type` and `message`, which names the
+# smallest line among each token's first identical rule, in line order.
 # A row is a repeat only through a cut when no earlier line holding the rule
 # sits in a group sharing a whole value with the repeat's group
 # (duplicate_rule_cut_only()): Google's matcher merged the groups of values
@@ -8007,10 +8447,8 @@ duplicate_rule_diagnostics <- function(groups, skip = integer(),
       groups$agents, rules, owner[cut_only], first[cut_only]
     )
   }
-  data.frame(
-    line = rules$line[owner], type = type, message = message,
-    first = first, cut_only = cut_only, stringsAsFactors = FALSE
-  )
+  data.frame(line = rules$line[owner], type = type, message = message,
+             stringsAsFactors = FALSE)
 }
 
 # The repeats among `rules` for the token classes `expand` gives, as
@@ -12559,10 +12997,16 @@ misplaced_bom_hidden <- function(line, skip_start) {
   list(directive = type, message = paste0(message, hidden, tail))
 }
 
+# Whether a rule value (`bytes`) can match a URL path, which starts with `/`:
+# an empty one, or one that opens with neither `/` nor `*`, never does.
+rule_value_leads <- function(bytes) {
+  length(bytes) > 0L && bytes[[1L]] %in% charToRaw("/*")
+}
+
 rule_value_diagnostics <- function(value, written = charToRaw(value)) {
   bytes <- charToRaw(value)
   found <- list()
-  if (!bytes[[1L]] %in% charToRaw("/*")) {
+  if (!rule_value_leads(bytes)) {
     message <- paste0(
       "Pattern does not start with '/' or '*'; URL paths always start ",
       "with '/', so this rule never matches."
@@ -14435,27 +14879,183 @@ validation_prefix_key_message <- function(key, type, note = NULL,
     "Bing and Yandex may read this line differently."
   )
   if (identical(type, "disallow")) {
-    message <- paste0(
-      message, " No crawler operator documents a `", key, "` directive. ",
-      "For an AI-training opt-out, use a separate ",
-      "`User-agent: __usage_ai-training` group, not stacked under another ",
-      "User-agent line."
-    )
+    message <- paste(message, prefix_key_training_note(key))
   }
   message
 }
 
+prefix_key_training_note <- function(key) {
+  paste0(
+    "No crawler operator documents a `", key, "` directive. ",
+    "For an AI-training opt-out, use a separate ",
+    "`User-agent: __usage_ai-training` group, not stacked under another ",
+    "User-agent line."
+  )
+}
+
+# By line, what a Disallow Google reads by prefix does there now
+# (ROBO-xdzgtkmm), or NULL where accepted_directive_prefix still reports it.
+# `is_prefix` marks those lines; any other Disallow, an accepted typo such as
+# `Disalow` included, is a real one. The rules of the crawlers the line's
+# group names are merged and compared by canonical value, as in
+# tied_disallow_diagnostics(), and each crawler is read on its own:
+# - covered: a real Disallow anywhere, or else an earlier prefix key, gives
+#   it the same rule. The line is redundant when every crawler is, and `by`
+#   holds the first such line of each.
+# - otherwise the line is live when some crawler not covered has no
+#   identical Allow, and `accepted_directive_prefix_canceled` when each has
+#   one: `allow` is the first, `more` whether there are others. `names` are
+#   the crawlers meant.
+# NULL: a value that is empty or matches nothing, a group naming no crawler,
+# a file over 512,000 bytes (`big`), and, on a cut body (`truncated`), any
+# state but redundant, the one that lines past the cut cannot change.
+prefix_rule_effects <- function(groups, is_prefix, truncated, big) {
+  out <- vector("list", length(is_prefix))
+  rules <- groups$rules
+  rules <- rules[substr(rules$value, 1L, 1L) %in% c("/", "*"), , drop = FALSE]
+  rules$type[is_prefix[rules$line]] <- "prefix"
+  if (big || !any(rules$type == "prefix")) {
+    return(out)
+  }
+  rules <- rules[rules$value %in% rules$value[rules$type == "prefix"], ,
+                 drop = FALSE]
+  expand <- validation_token_expander(groups)
+  by_rule <- expand(rules$group)
+  owner <- by_rule$owner
+  line <- rules$line[owner]
+  type <- rules$type[owner]
+  same <- paste(by_rule$class, rules$value[owner], sep = "\n")
+  same <- match(same, unique(same))
+  # Rows are in file order, so the first of a type has its smallest line.
+  first <- function(k) line[type == k][match(same, same[type == k])]
+  allow <- first("allow")
+  allows <- tabulate(same[type == "allow"], max(same, 0L))[same]
+  earlier <- first("prefix")
+  earlier[which(earlier >= line)] <- NA_integer_
+  real <- first("disallow")
+  cover <- ifelse(is.na(real), earlier, real)
+
+  agents <- groups$agents
+  label <- ifelse(agents$global, "*", agents$crawler)
+  class <- attr(expand, "class_of")[ifelse(agents$global, "*", agents$key)]
+  class[agents$misnamed] <- NA_integer_
+  # Group ids count up from 1, so a group is found by position.
+  in_group <- split(seq_len(nrow(agents)), agents$group)
+  # One group's rules follow each other, so the last names often serve again.
+  named <- NULL
+  own <- which(type == "prefix")
+  for (rows in split(own, owner[own])) {
+    at <- line[[rows[[1L]]]]
+    left <- rows[is.na(cover[rows])]
+    if (length(left) == 0L) {
+      out[[at]] <- list(code = "accepted_directive_prefix_redundant",
+                        severity = "info", by = sort(unique(cover[rows])))
+      next
+    }
+    if (truncated) {
+      next
+    }
+    free <- left[is.na(allow[left])]
+    meant <- if (length(free) > 0L) free else left
+    wanted <- c(rules$group[[owner[[rows[[1L]]]]]], by_rule$class[meant])
+    if (!identical(wanted, named)) {
+      named <- wanted
+      k <- in_group[[wanted[[1L]]]]
+      crawlers <- prefix_rule_names(label[k[class[k] %in% wanted[-1L]]])
+    }
+    if (is.null(crawlers)) {
+      next
+    }
+    out[[at]] <- list(
+      code = if (length(free) > 0L) {
+        "accepted_directive_prefix_live"
+      } else {
+        "accepted_directive_prefix_canceled"
+      },
+      severity = "warning",
+      names = crawlers,
+      allow = min(allow[meant]),
+      more = any(allows[meant] > 1L) || length(unique(allow[meant])) > 1L
+    )
+  }
+  out
+}
+
+# The crawlers `found` for a message: each once in any case, five, then a
+# count, as near_miss_neighbors() labels them; NULL for none.
+prefix_rule_names <- function(found, cap = 5L) {
+  found <- found[!duplicated(ascii_lower(found))]
+  if (length(found) == 0L) {
+    return(NULL)
+  }
+  shown <- ai_training_name(gsub("`", "\\x60", utils::head(found, cap),
+                                 fixed = TRUE))
+  joined_and(sprintf("`%s`", shown), max(0L, length(found) - cap))
+}
+
+# The message of a line prefix_rule_effects() states: what the key is, what
+# the line does on Google now and what to do, then the look-alike note and
+# the AI-training pointer. The line can go in every state, but a group's only
+# rule line keeps the next User-agent line from joining it, so there an empty
+# `Allow:` takes its place. An empty `Disallow:` would allow every URL on
+# Yandex, over a rule another group gives the same crawler.
+# A value shortened or escaped for the message is not offered as text to
+# write.
+prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
+  shown <- validation_prefix_key_shown(charToRaw(value))
+  what <- paste0("`", key, "` is not a standard directive: Google reads the ",
+                 "line as `Disallow: ", shown, "`, other parsers may ignore ",
+                 "it, and Bing and Yandex may read this line differently.")
+  blocks <- paste0(
+    if (value %in% c("/", "/*")) {
+      "the whole site"
+    } else {
+      paste0("paths matching `", shown, "`")
+    },
+    " for User-agent ", effect$names, ", except where an Allow rule wins."
+  )
+  now <- switch(
+    sub("accepted_directive_prefix_", "", effect$code, fixed = TRUE),
+    redundant = paste0(
+      "It changes nothing on Google: ", joined_rule_lines(effect$by),
+      " already ", if (length(effect$by) == 1L) "gives" else "give",
+      " these crawlers the same rule."
+    ),
+    canceled = paste0(
+      "It blocks nothing on Google today only because of the Allow on line ",
+      effect$allow,
+      if (effect$more) " and any other identical one for these crawlers",
+      "; without ", if (effect$more) "them" else "it",
+      ", Google would block ", blocks
+    ),
+    live = paste("Google now blocks", blocks)
+  )
+  live <- effect$code == "accepted_directive_prefix_live"
+  advice <- paste0(
+    if (live) "If you did not mean to block this, delete" else "Delete",
+    " the line. If that leaves its group with no rule, write an empty ",
+    "`Allow:` there, which keeps the next User-agent line out of the group.",
+    if (live) " If you did, write ",
+    if (live && identical(shown, value)) {
+      paste0("`Disallow: ", value, "`.")
+    } else if (live) {
+      "the same value after `Disallow:`."
+    }
+  )
+  paste(c(what, now, advice,
+          if (!is.null(note)) {
+            paste0(validation_prefix_key_sentence(note), ".")
+          },
+          prefix_key_training_note(key)), collapse = " ")
+}
+
 # By line, what prefix_rule_state_sentence() reads (ROBO-xekipkgh), built
-# once per document from the rows tied_disallow_diagnostics() and
-# duplicate_rule_diagnostics() already found, so each sentence is a lookup
-# (ROBO-dbvmxcfw). `rule_at` indexes `groups$rules` (0 for a line holding no
-# rule of a group); `tied_allow` is the Allow line a tie names (NA for
-# none) and `tied_more` whether the file holds another Allow of the same
-# value; `dup_first` is the line a duplicate names (NA for none),
-# `dup_more` whether more than one earlier Disallow in the file has the same
-# value, and `dup_cut` whether it is a repeat only through Google's cut
-# (ROBO-qwfoyouo).
-prefix_rule_states <- function(groups, tied, duplicates, n_lines) {
+# once per document from the rows tied_disallow_diagnostics() already found,
+# so each sentence is a lookup (ROBO-dbvmxcfw). `rule_at` indexes
+# `groups$rules` (0 for a line holding no rule of a group); `tied_allow` is
+# the Allow line a tie names (NA for none) and `tied_more` whether the file
+# holds another Allow of the same value.
+prefix_rule_states <- function(groups, tied, n_lines) {
   rules <- groups$rules
   rule_at <- integer(n_lines)
   rule_at[rules$line] <- seq_len(nrow(rules))
@@ -14470,32 +15070,17 @@ prefix_rule_states <- function(groups, tied, duplicates, n_lines) {
   tied_more[tied_line] <- allow_count[
     match(rules$value[rule_at[tied_line]], distinct)
   ] > 1L
-  dup_first <- rep(NA_integer_, n_lines)
-  dup_first[duplicates$line] <- duplicates$first
-  # Each Disallow's place among the file's Disallows of its value, in one
-  # pass: the rules are in line order.
-  disallow <- which(rules$type == "disallow")
-  place <- integer(nrow(rules))
-  if (length(disallow) > 0L) {
-    by_value <- split(disallow, match(rules$value[disallow],
-                                      unique(rules$value[disallow])))
-    place[unlist(by_value)] <- unlist(lapply(by_value, seq_along))
-  }
-  dup_more <- logical(n_lines)
-  dup_more[duplicates$line] <- place[rule_at[duplicates$line]] > 2L
-  dup_cut <- logical(n_lines)
-  dup_cut[duplicates$line] <- duplicates$cut_only
   list(rules = rules, rule_at = rule_at, tied_allow = tied_allow,
-       tied_more = tied_more, dup_first = dup_first, dup_more = dup_more,
-       dup_cut = dup_cut)
+       tied_more = tied_more)
 }
 
-# The sentence a Disallow-type prefix key's row adds (ROBO-xekipkgh): what
-# the line `line` (row `i` of the parse) does on Google now, from the
-# structural checks only, never a probe. NULL when no proof applies (a line
-# before any User-agent, which rule_without_user_agent reports; a repeat
-# only through Google's cut; a group naming no crawler): the message's
-# first sentence already says Google reads it as a Disallow rule.
+# The sentence a Disallow-type prefix key's accepted_directive_prefix row
+# adds (ROBO-xekipkgh), for the lines prefix_rule_effects() gives no state
+# (ROBO-xdzgtkmm): what the line `line` (row `i` of the parse) does on Google
+# now, from the structural checks only, never a probe. NULL when no proof
+# applies (a line before any User-agent, which rule_without_user_agent
+# reports; a group naming no crawler): the message's first sentence already
+# says Google reads it as a Disallow rule.
 # - An empty value blocks nothing; a value not led by `/` or `*` never
 #   matches.
 # - In a body over 512,000 bytes (`big`), past what Google reads, the line
@@ -14503,21 +15088,16 @@ prefix_rule_states <- function(groups, tied, duplicates, n_lines) {
 #   Google is not stated, as near_miss_sentence() leaves it out.
 # - Tied by an identical Allow (disallow_tied_by_allow): dormant until that
 #   Allow goes. tied_disallow_diagnostics() names the smallest Allow line,
-#   so another identical Allow is named in general terms. A line an earlier
-#   identical Disallow also repeats stays dormant without the Allow, so
-#   then no removal is named.
-# - Repeated by an earlier identical Disallow (duplicate_rule): dormant
-#   until that line goes, and any other earlier identical one (`dup_more`).
-# - Otherwise Google applies it to the crawlers its group names, as
-#   near_miss_sentence() names them (each once in any case, five, then a
-#   count, backticks escaped, long names cut). On a body cut at max_bytes
-#   (`truncated`) a line past the cut may tie it, so the sentence says the
-#   rest was not read. Only Google's reading is stated: no AI reader is
-#   named.
+#   so another identical Allow is named in general terms.
+# - Otherwise, on a body cut at max_bytes (`truncated`), Google applies it to
+#   the crawlers its group names, as near_miss_sentence() names them (each
+#   once in any case, five, then a count, backticks escaped, long names cut).
+#   A line past the cut may tie it, so the sentence says the rest was not
+#   read. Only Google's reading is stated: no AI reader is named.
 prefix_rule_state_sentence <- function(line, i, states, neighbors,
                                        truncated = FALSE, big = FALSE,
                                        cap = 5L) {
-  k <- if (line <= length(states$rule_at)) states$rule_at[[line]] else 0L
+  k <- states$rule_at[[line]]
   if (k == 0L) {
     return(NULL)
   }
@@ -14534,50 +15114,31 @@ prefix_rule_state_sentence <- function(line, i, states, neighbors,
                   "so what the line does on Google is not stated."))
   }
   allow <- states$tied_allow[[line]]
-  first <- states$dup_first[[line]]
   if (!is.na(allow)) {
-    tie <- sprintf(paste0("It has no effect now: the Allow on line %d has ",
-                          "the identical pattern and Allow wins ties"),
-                   allow)
-    if (!is.na(first)) {
-      return(paste0(tie, "."))
-    }
-    return(paste0(tie, sprintf("; removing %s would make it block.",
-                               if (states$tied_more[[line]]) {
-                                 "that Allow and any other identical one"
-                               } else {
-                                 "that Allow"
-                               })))
-  }
-  if (!is.na(first)) {
-    if (states$dup_cut[[line]]) {
-      return(NULL)
-    }
-    return(sprintf(paste0(
-      "It has no effect now: line %d already has the same Disallow for ",
-      "these crawlers; without line %d%s it would block."
-    ), first, first, if (states$dup_more[[line]]) {
-      " and any other identical one"
-    } else {
-      ""
-    }))
+    return(sprintf(
+      paste0("It has no effect now: the Allow on line %d has the identical ",
+             "pattern and Allow wins ties; removing %s would make it block."),
+      allow, if (states$tied_more[[line]]) {
+        "that Allow and any other identical one"
+      } else {
+        "that Allow"
+      }
+    ))
   }
   group <- neighbors$group_of[[i]]
   first_row <- neighbors$first_row[[group]]
   base <- if (first_row > 1L) neighbors$first_count[[first_row - 1L]] else 0L
   distinct <- neighbors$first_count[[i]] - base
-  if (distinct == 0L) {
+  if (!truncated || distinct == 0L) {
     return(NULL)
   }
   named <- joined_and(sprintf("`%s`", neighbors$first_label[
     base + seq_len(min(distinct, cap))
   ]), max(0L, distinct - cap))
-  paste0(sprintf(paste0("Google applies it as `Disallow: %s` to the ",
-                        "crawlers of its group: %s."),
-                 validation_prefix_key_shown(charToRaw(value)), named),
-         if (truncated) {
-           " The body was cut, and lines past the cut were not read."
-         })
+  sprintf(paste0("Google applies it as `Disallow: %s` to the crawlers of its ",
+                 "group: %s. The body was cut, and lines past the cut were ",
+                 "not read."),
+          validation_prefix_key_shown(charToRaw(value)), named)
 }
 
 # The directive an unknown key is a near miss of (ROBO-klmjfsvd): "user-agent",
