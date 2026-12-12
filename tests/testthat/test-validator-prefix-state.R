@@ -6,7 +6,7 @@
 
 ps_codes <- c(
   "accepted_directive_prefix", "accepted_directive_prefix_live",
-  "accepted_directive_prefix_cancelled",
+  "accepted_directive_prefix_canceled",
   "accepted_directive_prefix_redundant", "disallow_tied_by_allow",
   "duplicate_rule"
 )
@@ -43,12 +43,12 @@ ps_cases <- list(
   ),
   canceled = list(
     body = ps_body(ps_head, "Allow: /x", "DisallowAITraining: /x"),
-    rows = "3 prefix_cancelled warning"
+    rows = "3 prefix_canceled warning"
   ),
   canceled_twice = list(
     body = ps_body(ps_head, "Allow: /x", "DisallowAITraining: /x",
                    "Allow: /x"),
-    rows = c("3 prefix_cancelled warning", "4 duplicate_rule info")
+    rows = c("3 prefix_canceled warning", "4 duplicate_rule info")
   ),
   real_before = list(
     body = ps_body(ps_head, "Disallow: /x", "DisallowAITraining: /x"),
@@ -258,8 +258,11 @@ test_that("each row advises an empty Disallow, never a deletion", {
     ]
     expect_match(message, "replace the line with an empty `Disallow:`",
                  ignore.case = TRUE, all = TRUE, label = name)
-    expect_match(message[[1L]], "If you did, write `Disallow: /x`.",
-                 fixed = TRUE, label = name)
+    # Written plainly, a canceled line would still lose to the Allow.
+    expect_identical(
+      grepl("If you did, write `Disallow: /x`.", message[[1L]], fixed = TRUE),
+      name != "canceled", label = name
+    )
     expect_no_match(message, "(delete|remove) (the|this) line")
   }
   # A value too long to print is not offered as text to write.

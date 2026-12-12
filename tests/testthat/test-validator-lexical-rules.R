@@ -118,7 +118,7 @@ lex_cases <- list(
     raw = "DisallowAITraining", token = "DisallowAITraining",
     twin = lex_bytes(lex_head, "DisallowFoo: /a\n")
   ),
-  accepted_directive_prefix_cancelled = lex_case(
+  accepted_directive_prefix_canceled = lex_case(
     lex_bytes(lex_head, "Allow: /a\nDisallowAITraining: /a\n"), 3L,
     "warning", raw = "DisallowAITraining", token = "2",
     twin = lex_bytes(lex_head, "\nAllow: /a\nDisallowAITraining: /a\n")

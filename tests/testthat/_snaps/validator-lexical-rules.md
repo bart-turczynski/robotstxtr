@@ -94,13 +94,13 @@
       accepted_directive_prefix_live (warning, line 2)
       `DisallowAITraining` is not a standard directive: Google reads the line as `Disallow: /a`, other parsers may ignore it, and Bing and Yandex may read this line differently. Google now blocks paths matching `/a` for User-agent `examplebot`. If you did not mean to block this, replace the line with an empty `Disallow:`. If you did, write `Disallow: /a`. No crawler operator documents a `DisallowAITraining` directive. For an AI-training opt-out, use a separate `User-agent: __usage_ai-training` group, not stacked under another User-agent line.
 
-# canonical message: accepted_directive_prefix_cancelled
+# canonical message: accepted_directive_prefix_canceled
 
     Code
       lex_show(lex_diagnostics(lex_cases[[code]]$body), code)
     Output
-      accepted_directive_prefix_cancelled (warning, line 3)
-      `DisallowAITraining` is not a standard directive: Google reads the line as `Disallow: /a`, other parsers may ignore it, and Bing and Yandex may read this line differently. It blocks nothing on Google today only because of the Allow on line 2; deleting that Allow makes Google block paths matching `/a` for User-agent `examplebot`. If you did not mean to block this, replace the line with an empty `Disallow:`. If you did, write `Disallow: /a`. No crawler operator documents a `DisallowAITraining` directive. For an AI-training opt-out, use a separate `User-agent: __usage_ai-training` group, not stacked under another User-agent line.
+      accepted_directive_prefix_canceled (warning, line 3)
+      `DisallowAITraining` is not a standard directive: Google reads the line as `Disallow: /a`, other parsers may ignore it, and Bing and Yandex may read this line differently. It blocks nothing on Google today only because of the Allow on line 2; deleting that Allow makes Google block paths matching `/a` for User-agent `examplebot`. Replace the line with an empty `Disallow:`. No crawler operator documents a `DisallowAITraining` directive. For an AI-training opt-out, use a separate `User-agent: __usage_ai-training` group, not stacked under another User-agent line.
 
 # canonical message: accepted_directive_prefix_redundant
 

@@ -91,7 +91,7 @@ inventory <- rbind(inventory, data.frame(
   owner = "validator-lexical-rules", stringsAsFactors = FALSE
 ), data.frame(
   code = c("accepted_directive_prefix_live",
-           "accepted_directive_prefix_cancelled",
+           "accepted_directive_prefix_canceled",
            "accepted_directive_prefix_redundant"),
   severity = c("warning", "warning", "info"),
   owner = "validator-lexical-rules", stringsAsFactors = FALSE

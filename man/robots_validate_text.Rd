@@ -224,7 +224,7 @@ the next three codes instead where what it does on Google is known. \cr
 \code{accepted_directive_prefix_live} \tab warning \tab
 A key read as \code{Disallow} by prefix, such as
 \code{DisallowAITraining: /}, whose rule Google applies now. \cr
-\code{accepted_directive_prefix_cancelled} \tab warning \tab
+\code{accepted_directive_prefix_canceled} \tab warning \tab
 Such a key whose rule only an identical Allow cancels: without that
 Allow, the line would block. \cr
 \code{accepted_directive_prefix_redundant} \tab info \tab
@@ -764,7 +764,7 @@ Anchored on the full-block line. Not reported for a body cut at
 A Disallow never takes effect: an Allow with the identical pattern
 applies to the same crawlers and wins the tie. Anchored on the
 Disallow line; the message names the Allow line. Not reported for a
-line with an \code{accepted_directive_prefix_cancelled} or
+line with an \code{accepted_directive_prefix_canceled} or
 \code{accepted_directive_prefix_redundant} row. \cr
 \code{duplicate_rule} \tab info \tab
 An Allow or Disallow repeats an earlier rule of the same type and
@@ -1101,7 +1101,7 @@ User-agent line, as the AI-training opt-out.
 A Disallow key, whatever follows \code{disallow} in it, gets one row, whose code
 says what the line does on Google now, read from the rules alone
 (ROBO-xdzgtkmm). \code{accepted_directive_prefix_live} names the crawlers the
-line blocks and what it blocks. \code{accepted_directive_prefix_cancelled} names
+line blocks and what it blocks. \code{accepted_directive_prefix_canceled} names
 the identical Allow without which the line would block.
 \code{accepted_directive_prefix_redundant} names the line that already gives the
 same crawlers the same rule: one written \code{Disallow}, before or after it,
@@ -1110,9 +1110,9 @@ same crawler are combined, and values are compared as for
 \code{disallow_tied_by_allow}. Where the crawlers of one group differ, the line
 is live when it blocks any of them, and the message names those. The
 message says what to write instead: an empty \verb{Disallow:} in place of the
-line, since deleting a group's only rule joins it to the next group, or a
-plain \code{Disallow}. A line with one of these three codes gets no
-\code{disallow_tied_by_allow} or \code{duplicate_rule} row.
+line, since deleting a group's only rule joins it to the next group, or,
+for a live line meant to block, a plain \code{Disallow}. A line with one of
+these three codes gets no \code{disallow_tied_by_allow} or \code{duplicate_rule} row.
 
 \code{accepted_directive_prefix} stays for the other Disallow keys: an empty
 value, or one not led by \code{/} or \code{*}, which blocks nothing; a line before

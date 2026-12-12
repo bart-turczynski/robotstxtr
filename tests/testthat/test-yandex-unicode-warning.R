@@ -305,7 +305,7 @@ test_that("a raw rule does not hide that a repeat is Google's only", {
 
 test_that("statements about one other engine still count the raw rule", {
   # The prefix-key sentence says what the line does on Google.
-  states <- c(Allow = "accepted_directive_prefix_cancelled",
+  states <- c(Allow = "accepted_directive_prefix_canceled",
               Disallow = "accepted_directive_prefix_redundant")
   for (key in names(states)) {
     d <- robots_validate_text(paste0(

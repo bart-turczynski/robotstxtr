@@ -206,7 +206,7 @@ validation_unsupported <- c(
 #'   \code{accepted_directive_prefix_live} \tab warning \tab
 #'     A key read as \code{Disallow} by prefix, such as
 #'     \code{DisallowAITraining: /}, whose rule Google applies now. \cr
-#'   \code{accepted_directive_prefix_cancelled} \tab warning \tab
+#'   \code{accepted_directive_prefix_canceled} \tab warning \tab
 #'     Such a key whose rule only an identical Allow cancels: without that
 #'     Allow, the line would block. \cr
 #'   \code{accepted_directive_prefix_redundant} \tab info \tab
@@ -746,7 +746,7 @@ validation_unsupported <- c(
 #'     A Disallow never takes effect: an Allow with the identical pattern
 #'     applies to the same crawlers and wins the tie. Anchored on the
 #'     Disallow line; the message names the Allow line. Not reported for a
-#'     line with an \code{accepted_directive_prefix_cancelled} or
+#'     line with an \code{accepted_directive_prefix_canceled} or
 #'     \code{accepted_directive_prefix_redundant} row. \cr
 #'   \code{duplicate_rule} \tab info \tab
 #'     An Allow or Disallow repeats an earlier rule of the same type and
@@ -1083,7 +1083,7 @@ validation_unsupported <- c(
 #' A Disallow key, whatever follows `disallow` in it, gets one row, whose code
 #' says what the line does on Google now, read from the rules alone
 #' (ROBO-xdzgtkmm). `accepted_directive_prefix_live` names the crawlers the
-#' line blocks and what it blocks. `accepted_directive_prefix_cancelled` names
+#' line blocks and what it blocks. `accepted_directive_prefix_canceled` names
 #' the identical Allow without which the line would block.
 #' `accepted_directive_prefix_redundant` names the line that already gives the
 #' same crawlers the same rule: one written `Disallow`, before or after it,
@@ -1092,9 +1092,9 @@ validation_unsupported <- c(
 #' `disallow_tied_by_allow`. Where the crawlers of one group differ, the line
 #' is live when it blocks any of them, and the message names those. The
 #' message says what to write instead: an empty `Disallow:` in place of the
-#' line, since deleting a group's only rule joins it to the next group, or a
-#' plain `Disallow`. A line with one of these three codes gets no
-#' `disallow_tied_by_allow` or `duplicate_rule` row.
+#' line, since deleting a group's only rule joins it to the next group, or,
+#' for a live line meant to block, a plain `Disallow`. A line with one of
+#' these three codes gets no `disallow_tied_by_allow` or `duplicate_rule` row.
 #'
 #' `accepted_directive_prefix` stays for the other Disallow keys: an empty
 #' value, or one not led by `/` or `*`, which blocks nothing; a line before
@@ -14904,7 +14904,7 @@ prefix_key_training_note <- function(key) {
 #   it the same rule. The line is redundant when every crawler is, and `by`
 #   holds the first such line of each.
 # - otherwise the line is live when some crawler not covered has no
-#   identical Allow, and `accepted_directive_prefix_cancelled` when each has
+#   identical Allow, and `accepted_directive_prefix_canceled` when each has
 #   one: `allow` is the first, `more` whether there are others. `names` are
 #   the crawlers meant, `others` whether the file holds an Allow with another
 #   pattern.
@@ -14963,7 +14963,7 @@ prefix_rule_effects <- function(groups, keys, truncated, big) {
       code = if (length(free) > 0L) {
         "accepted_directive_prefix_live"
       } else {
-        "accepted_directive_prefix_cancelled"
+        "accepted_directive_prefix_canceled"
       },
       severity = "warning",
       names = crawlers,
@@ -15047,15 +15047,20 @@ prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
         " makes Google block ", blocks
       )
     }
-    advice <- paste0(
-      "If you did not mean to block this, replace the line with an empty ",
-      "`Disallow:`. If you did, write ",
-      if (identical(shown, value)) {
-        paste0("`Disallow: ", value, "`.")
-      } else {
-        "the same value after `Disallow:`."
-      }
-    )
+    # A plain Disallow would lose to the Allow as this line does.
+    advice <- if (effect$code == "accepted_directive_prefix_canceled") {
+      "Replace the line with an empty `Disallow:`."
+    } else {
+      paste0(
+        "If you did not mean to block this, replace the line with an empty ",
+        "`Disallow:`. If you did, write ",
+        if (identical(shown, value)) {
+          paste0("`Disallow: ", value, "`.")
+        } else {
+          "the same value after `Disallow:`."
+        }
+      )
+    }
   }
   paste(c(what, now, advice,
           if (!is.null(note)) {
