@@ -312,14 +312,301 @@ test_that("the same lines in a plain robots.txt keep their rows", {
   }
 })
 
-test_that("an HTML body gives a row for each line with a finding", {
+test_that("an HTML body with no acted-on line gives the html_body row alone", {
   x <- robots_validate_text(bs_page())
+  expect_identical(bs_rows(x$diagnostics), "NA warning html_body")
+  expect_identical(x$documents$validation_status, "warning")
+  expect_identical(x$documents$diagnostic_count, 1L)
+  # Six lines, none blank and none a comment; the counts of the document row
+  # are those of the whole page.
+  expect_match(x$diagnostics$message, paste(
+    "No robots.txt reader acts on any line of it. This report leaves out 6",
+    "lines ignored by every reader (blank and comment lines not counted). Use",
+    "`per_line = TRUE` to see every finding on every line."
+  ), fixed = TRUE)
+  expect_identical(x$documents$malformed_lines, 3L)
+  blank <- robots_validate_text(bs_page(c("", "# a comment", "  ")))
+  expect_identical(blank$diagnostics$message, x$diagnostics$message)
+})
+
+# The readers an html_body_active_line message names for the line `line`.
+bs_readers <- c(
+  google = "Google", bing = "Bing", yandex = "Yandex",
+  rfc9309 = "the RFC 9309 matcher", chatgpt = "ChatGPT", claude = "Claude",
+  gemini = "Gemini"
+)
+
+# Those a rule in a `User-agent: *` group binds.
+bs_star <- setdiff(names(bs_readers), "chatgpt")
+
+bs_named <- function(x, line) {
+  d <- x$diagnostics
+  message <- d$message[d$code == "html_body_active_line" & d$line %in% line]
+  if (length(message) == 0L) {
+    return(character())
+  }
+  expect_length(message, 1L)
+  said <- vapply(bs_readers, grepl, logical(1L), x = message, fixed = TRUE)
+  names(bs_readers)[said]
+}
+
+# The readers whose matcher says the Disallow on `line` decides the URL. The
+# first four read any crawler's groups, so they are asked as `token`; each
+# agent reader is asked as itself.
+bs_decided <- function(body, line, token = "examplebot",
+                       url = "https://example.com/x") {
+  hit <- vapply(names(bs_readers), function(reader) {
+    args <- list(body, url, reader = reader)
+    if (reader %in% c("google", "bing", "yandex", "rfc9309")) {
+      args$robots_product_token <- token
+    }
+    row <- do.call(robots_evaluate_text_v1, args)$results
+    identical(row$url_decision, "disallow") &&
+      identical(row$matched_line, as.integer(line))
+  }, logical(1L))
+  names(bs_readers)[hit]
+}
+
+test_that("a grouped rule in a page is reported with the readers it binds", {
+  # Google takes typos, a missing colon and a longer key (robots.cc
+  # KeyIsDisallow); which other reader does is its own matcher's decision.
+  seen <- list()
+  for (rule in c("Disallow: /x", "Disalow: /x", "Disallow /x",
+                 "DisallowAITraining: /x", "  disallow : /x # note")) {
+    body <- bs_page(c("User-agent: *", rule))
+    x <- robots_validate_text(body)
+    decided <- bs_decided(body, 7L)
+    expect_identical(bs_named(x, 7L), decided, label = rule)
+    expect_identical(bs_rows(x$diagnostics), c(
+      "NA warning html_body", "6 warning html_body_active_line",
+      "7 warning html_body_active_line"
+    ), label = rule)
+    expect_identical(x$diagnostics$directive,
+                     c(NA, "user-agent", "disallow"), label = rule)
+    expect_identical(x$documents$validation_status, "warning", label = rule)
+    seen[[rule]] <- decided
+  }
+  # ChatGPT's fetcher obeys no `*` group (observed 2026-11-13 to 2026-12-07).
+  expect_identical(seen[["Disallow: /x"]], bs_star)
+  expect_identical(seen[["Disallow /x"]], c("google", "claude", "gemini"))
+})
+
+test_that("an agent reader is named only for a group that binds it", {
+  for (token in c("OAI-SearchBot", "ChatGPT-User", "Claude-User", "ClaudeBot",
+                  "Google-Extended", "Googlebot", "examplebot")) {
+    # Alone, then beside a `*` group, which some readers then do not use.
+    own <- c(paste("User-agent:", token), "Disallow: /x")
+    for (inside in list(own, c("User-agent: *", "Disallow: /y", own))) {
+      body <- bs_page(inside)
+      at <- 5L + length(inside)
+      x <- robots_validate_text(body)
+      decided <- bs_decided(body, at, token)
+      expect_identical(bs_named(x, at), decided, label = token)
+      expect_identical(bs_named(x, at - 1L), decided, label = token)
+      if (length(inside) > 2L) {
+        expect_identical(
+          bs_named(x, 7L),
+          bs_decided(body, 7L, "otherbot", "https://example.com/y"),
+          label = token
+        )
+      }
+    }
+  }
+})
+
+test_that("a User-agent line is reported for the readers that group by it", {
+  for (agent in c("User-agent: *", "User-agent *", "Useragent: *",
+                  "user agent: *", "User-agent:*")) {
+    body <- bs_page(c(agent, "Disallow: /x"))
+    x <- robots_validate_text(body)
+    # A reader that reads no User-agent line here applies no rule.
+    decided <- bs_decided(body, 7L)
+    expect_identical(bs_named(x, 6L), decided, label = agent)
+    expect_identical(bs_named(x, 7L), decided, label = agent)
+  }
+})
+
+test_that("a rule with no User-agent line before it is only counted", {
+  # RFC 9309 section 2.2.2: a rule belongs to a group. No reader applies it.
+  body <- bs_page("Disallow: /x")
+  expect_identical(bs_decided(body, 6L), character())
+  x <- robots_validate_text(body)
+  expect_identical(bs_rows(x$diagnostics), "NA warning html_body")
+  expect_match(x$diagnostics$message, "leaves out 7 lines", fixed = TRUE)
+
+  # The same rule counts again once a group is open.
+  body <- bs_page(c("Disallow: /x", "User-agent: *", "Disallow: /x"))
+  x <- robots_validate_text(body)
+  expect_identical(x$diagnostics$line, c(NA, 7L, 8L))
+  expect_match(x$diagnostics$message[[1L]], "act on 2 lines", fixed = TRUE)
+  expect_match(x$diagnostics$message[[1L]], "leaves out 7 lines", fixed = TRUE)
+})
+
+test_that("Sitemap and other non-rule lines name the readers that use them", {
+  x <- robots_validate_text(bs_page(c(
+    "Sitemap: https://example.com/s.xml", "Crawl-delay: 5",
+    "Clean-param: ref /shop", "Host: example.com", "Content-Signal: search=yes"
+  )))
+  expect_identical(x$diagnostics$line, c(NA, 6:9))
+  expect_identical(x$diagnostics$directive,
+                   c(NA, "sitemap", "crawl-delay", "clean-param", "host"))
+  expect_identical(
+    bs_named(x, 6L),
+    c("google", "bing", "yandex")
+  )
+  expect_identical(bs_named(x, 7L), c("bing", "yandex"))
+  expect_identical(bs_named(x, 8L), "yandex")
+  expect_match(x$diagnostics$message[[4L]],
+               "Yandex reads it as a Clean-param line.", fixed = TRUE)
+  expect_identical(bs_named(x, 9L), "yandex")
+})
+
+test_that("`per_line = TRUE` adds the acted-on rows to every other row", {
+  body <- bs_page(c("User-agent: *", "Disallow: /x"))
+  by_default <- robots_validate_text(body)
+  every <- robots_validate_text(body, per_line = TRUE)
+  acted <- function(x) {
+    out <- x$diagnostics[x$diagnostics$code == "html_body_active_line", ]
+    rownames(out) <- NULL
+    out
+  }
+  expect_identical(acted(every), acted(by_default))
+  expect_identical(by_default$documents$validation_status, "warning")
+  expect_identical(every$documents$validation_status, "error")
+  message <- every$diagnostics$message[every$diagnostics$code == "html_body"]
+  expect_match(message, "It has 6 lines ignored by every reader", fixed = TRUE)
+  expect_no_match(message, "leaves out")
+  expect_identical(robots_validate_full(body), by_default)
+
+  # More than ten acted-on lines share one row, as any code's do.
+  many <- bs_page(c("User-agent: *", paste0("Disallow: /x", 1:20)))
+  x <- robots_validate_text(many)
+  expect_identical(bs_rows(x$diagnostics),
+                   c("NA warning html_body", "6 warning html_body_active_line"))
+  expect_match(x$diagnostics$message[[2L]], "^Found on 21 lines: 6, 7, 8")
+  expect_identical(nrow(acted(robots_validate_text(many, per_line = TRUE))),
+                   21L)
+})
+
+test_that("an XML or JSON body keeps its per-line rows", {
+  for (open in c("<?xml version=\"1.0\"?>", "{\"a\": 1}")) {
+    d <- robots_validate_text(paste0(
+      open, "\nsome plain prose here\nUser-agent: *\nDisallow: /x\n"
+    ))$diagnostics
+    expect_true("2 error malformed_line" %in% bs_rows(d), label = open)
+    expect_false("html_body_active_line" %in% d$code, label = open)
+  }
+})
+
+test_that("rows about an HTML body's bytes stay, on acted-on lines only", {
+  # A NUL past the sniffed 4,096 bytes leaves the page HTML. Line 6 is
+  # padding, lines 8 and 9 a group, line 10 prose.
+  pad <- strrep("a", 4200L)
+  page <- function(prose, rule) {
+    c(charToRaw(bs_page(pad)), charToRaw("User-agent: *\nDisallow: /x"), rule,
+      charToRaw("\nprose"), prose, charToRaw(" here too\n"))
+  }
+  nul <- as.raw(0x00)
+  x <- robots_validate_text(page(nul, raw()))
+  expect_identical(x$diagnostics$line, c(NA, 8L, 9L))
+  expect_identical(x$documents$nul_byte_count, 1L)
+  x <- robots_validate_text(page(raw(), c(nul, charToRaw("y"))))
   expect_identical(bs_rows(x$diagnostics), c(
-    "2 error malformed_line", "5 error malformed_line",
-    "6 error malformed_line", "1 warning accepted_missing_colon",
-    "1 warning unknown_directive", "3 warning unknown_directive",
-    "4 warning accepted_missing_colon", "4 warning unknown_directive",
-    "NA warning html_body", "NA info no_rules"
+    "9 error nul_byte", "NA warning html_body",
+    "8 warning html_body_active_line", "9 warning html_body_active_line"
   ))
-  expect_identical(x$documents$validation_status, "error")
+  expect_true("google" %in% bs_named(x, 9L))
+
+  # Bytes that are not UTF-8: no row of their own, and Claude reads the
+  # replaced bytes, which still hold the rule.
+  x <- robots_validate_text(page(as.raw(0xe9), as.raw(0xe9)))
+  expect_identical(x$diagnostics$code,
+                   c("html_body", rep("html_body_active_line", 2L)))
+  expect_identical(x$documents$encoding, "invalid-utf-8")
+  expect_true(all(validUTF8(x$diagnostics$raw_text[-1L])))
+  expect_true("claude" %in% bs_named(x, 9L))
+  # RFC 9309 section 2.3 wants UTF-8: its matcher skips the line.
+  expect_false("rfc9309" %in% bs_named(x, 9L))
+
+  # A byte-order mark on line 1 hides that line from Bing alone.
+  bom <- c(as.raw(c(0xef, 0xbb, 0xbf)),
+           charToRaw("User-agent: *\nDisallow: /x\n<html>\n"))
+  x <- robots_validate_text(bom)
+  expect_identical(bs_rows(x$diagnostics), c(
+    "1 warning byte_order_mark", "NA warning html_body",
+    "1 warning html_body_active_line", "2 warning html_body_active_line"
+  ))
+  expect_identical(bs_named(x, 2L), bs_decided(bom, 2L))
+  expect_identical(bs_named(x, 2L), setdiff(bs_star, "bing"))
+
+  # A NUL in the first 4,096 bytes makes the body binary, not HTML.
+  x <- robots_validate_text(c(charToRaw("<html>\n"), nul,
+                              charToRaw("\nsome plain prose here\n")))
+  expect_false("html_body" %in% x$diagnostics$code)
+  expect_true("malformed_line" %in% x$diagnostics$code)
+})
+
+test_that("a long page names only the readers that still read its end", {
+  # `size` bytes, with a group on the last two lines.
+  long <- function(size) {
+    tail <- "\nUser-agent: *\nDisallow: /x\n"
+    room <- size - nchar(tail) - 7L
+    fill <- substr(strrep(paste0(strrep("a", 999L), "\n"),
+                          room %/% 1000L + 1L), 1L, room)
+    paste0("<html>\n", fill, tail)
+  }
+  last <- function(x) x$documents$line_count
+  # Claude refuses a file over 500,000 bytes (observed 2026-11-12).
+  x <- robots_validate_text(long(500000L))
+  expect_identical(bs_named(x, last(x)), bs_star)
+  x <- robots_validate_text(long(500001L))
+  expect_identical(bs_named(x, last(x)), setdiff(bs_star, "claude"))
+  # Google and RFC 9309 section 2.5 stop at 512,000 bytes. A fetched file over
+  # that size is ignored by Yandex; supplied text is read whole.
+  over <- long(513000L)
+  x <- robots_validate_text(over)
+  expect_identical(bs_named(x, last(x)), c("bing", "yandex"))
+  local_fake_ssrfr(function(req) {
+    fake_response(200L, url = req$url, body = over)
+  })
+  x <- robots_validate_url("https://example.com/x")
+  expect_identical(bs_named(x, last(x)), "bing")
+
+  # A line over 65,536 bytes is past a parse limit of the Bing matcher, which
+  # then reads no line of the file.
+  body <- bs_page(c(strrep("a", 70000L), "User-agent: *", "Disallow: /x"))
+  x <- robots_validate_text(body)
+  expect_identical(bs_named(x, 8L), bs_decided(body, 8L))
+  expect_identical(bs_named(x, 8L), setdiff(bs_star, "bing"))
+})
+
+test_that("a page cut at max_bytes is filtered on the lines it kept", {
+  page <- bs_page(c("User-agent: *", "Disallow: /x", "more plain prose here"))
+  at <- regexpr("more plain", page, fixed = TRUE) + 3L
+  local_fake_ssrfr(function(req) {
+    fake_response(200L, url = req$url, body = page)
+  })
+  x <- robots_validate_url("https://example.com/x", max_bytes = at)
+  expect_identical(bs_rows(x$diagnostics), c(
+    "NA warning html_body", "6 warning html_body_active_line",
+    "7 warning html_body_active_line", "NA warning body_truncated"
+  ))
+  # Cut inside its first line, the page has no line to read.
+  x <- robots_validate_url("https://example.com/x", max_bytes = 15L)
+  expect_identical(x$diagnostics$code, c("html_body", "body_truncated"))
+  expect_no_match(x$diagnostics$message[[1L]], "leaves out")
+})
+
+test_that("a fetched page keeps its redirect and Content-Type rows", {
+  local_fake_ssrfr(fake_router(list(
+    "http://example.com/robots.txt" = fake_moved("http://example.net/home"),
+    "http://example.net/home" = fake_page(
+      bs_page(), headers = list("Content-Type" = "text/html")
+    )
+  ))$handler)
+  x <- robots_validate_url("http://example.com/x")
+  expect_identical(x$diagnostics$code, c(
+    "html_body", "redirect_cross_site", "content_type_not_text_plain"
+  ))
+  expect_identical(x$map$validation_status, "warning")
 })

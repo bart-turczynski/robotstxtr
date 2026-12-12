@@ -8,7 +8,7 @@
 
 # Every code the validator documents, with its documented severity
 # ("info|warning" where the table says "info or warning"), transcribed by
-# hand from the "Diagnostic codes" table of ?robots_validate_text (107
+# hand from the "Diagnostic codes" table of ?robots_validate_text (108
 # rows). `owner` is the v2 file whose snapshot holds the code's canonical
 # message; "pending" marks a code no v2 file covers yet.
 inventory <- data.frame(
@@ -86,6 +86,9 @@ inventory <- rbind(inventory, data.frame(
 ), data.frame(
   code = "yandex_rule_inert_unicode", severity = "warning",
   owner = "yandex-unicode-warning", stringsAsFactors = FALSE
+), data.frame(
+  code = "html_body_active_line", severity = "warning",
+  owner = "validator-lexical-rules", stringsAsFactors = FALSE
 ))
 inventory$owner[inventory$code %in% c(
   "compressed_body", "byte_order_mark", "misplaced_byte_order_mark",
@@ -211,13 +214,15 @@ pool <- list(
             charToRaw("User-agent: examplebot\nDisallow: /a"), as.raw(0),
             charToRaw("b\nDisallow: /caf"), as.raw(0xe9), charToRaw("\n")),
   # More than ten rows of one code, which the default gives as one.
-  bulk = paste0("note ", 1:12, ": text\n", collapse = "")
+  bulk = paste0("note ", 1:12, ": text\n", collapse = ""),
+  # An HTML page with a group in it, whose other lines the default leaves out.
+  html = "<html>\nsome plain prose\nUser-agent: *\nDisallow: /a\n</html>\n"
 )
 
-test_that("self-check: the hand-copied inventory has 107 distinct codes", {
+test_that("self-check: the hand-copied inventory has 108 distinct codes", {
   # Checks the transcription above, not the package; the package is held to
   # it by check_report(), which fails on a code or severity it lacks.
-  expect_identical(nrow(inventory), 107L)
+  expect_identical(nrow(inventory), 108L)
   expect_false(anyDuplicated(inventory$code) > 0L)
   expect_true(all(grepl("^[a-z0-9_]+$", inventory$code)))
   expect_true(all(inventory$severity %in%

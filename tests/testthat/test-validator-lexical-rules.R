@@ -32,7 +32,7 @@ lex_utf16be <- function(text) {
 # row's line and raw_text are the evidence instead: invalid_utf8,
 # invalid_utf8_comment, malformed_line, line_too_long,
 # accepted_missing_colon, accepted_directive_typo, unsupported_directive,
-# unknown_directive, html_body, xml_body and json_body.
+# unknown_directive, xml_body and json_body.
 lex_case <- function(body, line, severity, raw = NULL, token = NULL,
                      twin = NULL) {
   list(body = body,
@@ -126,9 +126,18 @@ lex_cases <- list(
     "warning", raw = "Disallow: /private/", token = "Disallow",
     twin = lex_bytes("User-agent: examplebot Allow: /private/\n")
   ),
+  # The message counts the lines no reader acts on: two, then three.
   html_body = lex_case(
     lex_bytes("<!DOCTYPE html>\n<html><body>x</body></html>\n"), NA,
-    "warning"
+    "warning", token = "2",
+    twin = lex_bytes("<!DOCTYPE html>\n<html><body>\nx</body></html>\n")
+  ),
+  # A User-agent line inside a page still opens a group (RFC 9309 section
+  # 2.2.1); the message says what the line is read as.
+  html_body_active_line = lex_case(
+    lex_bytes("<html>\nUser-agent: *\n</html>\n"), 2L, "warning",
+    raw = "User-agent: *", token = "User-agent",
+    twin = lex_bytes("<html>\nSitemap: https://example.com/s.xml\n</html>\n")
   ),
   xml_body = lex_case(
     lex_bytes("<?xml version=\"1.0\"?>\n<urlset></urlset>\n"), NA, "warning"

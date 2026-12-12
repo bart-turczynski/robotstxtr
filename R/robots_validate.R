@@ -39,7 +39,9 @@ validation_unsupported <- c(
 #'
 #' Most findings are about one line and get a row each, but a code with more
 #' than ten rows of one severity gets one summary row by default; see "Many
-#' rows of one code" below, and `per_line` for a row per finding.
+#' rows of one code" below, and `per_line` for a row per finding. An HTML
+#' page served as a robots.txt gets only the rows that matter; see "HTML
+#' bodies" below.
 #'
 #' In `documents`, `encoding` says only whether the bytes are valid UTF-8
 #' (`"utf-8"` or `"invalid-utf-8"`); a NUL byte counts as valid, so UTF-16
@@ -64,15 +66,42 @@ validation_unsupported <- c(
 #' be about one line, as where crawlers stacked on one group each lose other
 #' `*` rules; the message then gives both numbers. Ten rows or fewer stay
 #' as they are. A code with two severities, such as `user_agent_cut`, is
-#' counted for each apart, so `validation_status` is the same either way. A
-#' row with no `line` is never summarized.
+#' counted for each apart, so `validation_status` is the same either way,
+#' except on an HTML body (see "HTML bodies" below). A row with no `line` is
+#' never summarized.
 #'
 #' `per_line = TRUE` gives every row. Use it to count the rows of a code or
 #' to read each finding's own message. `diagnostic_count`, `warning_count` and
 #' `error_count` in `documents` count the rows returned, so they are smaller
-#' where a summary row is given; the other columns do not change. The limit of
+#' where a summary row is given; the other columns do not change, but for
+#' `validation_status` on an HTML body. The limit of
 #' 100 rows on the Unicode advisories (see "Diagnostic codes") holds with
 #' `per_line = TRUE` too, and the summary row counts the lines past it.
+#'
+#' @section HTML bodies:
+#' A site can answer `/robots.txt` with an HTML page.
+#' Crawlers ignore nearly every line of it, but still act on a line that reads
+#' as a directive. So where `html_body` is reported, the default report holds
+#' the `html_body` row, which counts the lines, one `html_body_active_line`
+#' row for each line a reader acts on, and the rows about the bytes or the
+#' fetch: `byte_order_mark`, `nul_byte` on an acted-on line,
+#' `utf16_or_utf32_encoding`, `body_truncated` and the `acquisition_`,
+#' `redirect_` and `content_type_` codes. A line is acted on when it is a
+#' User-agent line that opens or joins a group, an Allow or Disallow line in a
+#' group, or a Sitemap line, and, for Bing and Yandex, a `Crawl-delay` line
+#' or, for Yandex, a `Clean-param` or `Host` line. A rule with no User-agent
+#' line before it is ignored by every reader. The readers are those of
+#' [robots_engine_contract_v1()], each with its own parser and groups: Google,
+#' Bing, Yandex and the RFC 9309 matcher are named for a group of any crawler,
+#' ChatGPT, Claude and Gemini only for a group that binds their own page
+#' fetcher.
+#'
+#' `per_line = TRUE` adds every other finding back: the lines no reader acts
+#' on, the findings on the acted-on lines, and `no_rules` or
+#' `missing_user_agent`. `validation_status` follows the rows returned, so an
+#' HTML body is `"warning"` by default (`"error"` only where a line a reader
+#' acts on holds a NUL byte) and can be `"error"` with `per_line = TRUE`. To
+#' catch an HTML page, test for the `html_body` code, not for the status.
 #'
 #' @section Diagnostic codes:
 #' Every `code` the validator emits, by the order a document is read. The
@@ -873,8 +902,13 @@ validation_unsupported <- c(
 #'     Allow or Disallow rules exist but no line names a non-empty
 #'     User-agent. \cr
 #'   \code{html_body} \tab warning \tab
-#'     The body looks like an HTML page, not a robots.txt; its lines are still
-#'     read and reported one by one. \cr
+#'     The body looks like an HTML page, not a robots.txt. The message counts
+#'     the lines a robots.txt reader acts on and the lines every reader
+#'     ignores, which are left out of the report unless
+#'     \code{per_line = TRUE}. See "HTML bodies". \cr
+#'   \code{html_body_active_line} \tab warning \tab
+#'     A line of an HTML body that at least one robots.txt reader acts on; the
+#'     message names the readers and what they read the line as. \cr
 #'   \code{xml_body} \tab warning \tab
 #'     The body starts with markup (\code{<}), such as XML, not a robots.txt;
 #'     its lines are still read and reported one by one. A body that opens
@@ -1692,8 +1726,10 @@ validation_unsupported <- c(
 #' @param source_id A single non-empty character string identifying the supplied
 #'   document. Defaults to `"supplied"`.
 #' @param per_line `FALSE` (default) gives one summary row for a code with
-#'   more than ten rows of one severity in a document; `TRUE` gives every row.
-#'   See "Many rows of one code" in [robots_validate_text()].
+#'   more than ten rows of one severity in a document, and leaves out the
+#'   lines of an HTML page that every reader ignores; `TRUE` gives every row.
+#'   See "Many rows of one code" and "HTML bodies" in
+#'   [robots_validate_text()].
 #'
 #' @return An S3 object of class `robots_validations`, containing `map`,
 #'   `documents`, and `diagnostics` data frames.
@@ -2107,11 +2143,11 @@ validation_status <- function(diagnostics, validated = TRUE) {
   "valid"
 }
 
-# The message of each body-kind advisory (ROBO-ccfsanhq, ROBO-mgtngbpm), keyed
-# by the kind the content sniffer reads. Each says the lines were read anyway.
+# The message of the XML and JSON body-kind advisories (ROBO-ccfsanhq,
+# ROBO-mgtngbpm), keyed by the kind the content sniffer reads. Each says the
+# lines were read anyway. An HTML body's message counts its lines
+# (html_body_message()).
 body_kind_messages <- c(
-  html = paste0("The body looks like an HTML page, not a robots.txt; its ",
-                "lines were read as directives anyway."),
   xml = paste0("The body starts with markup (`<`), such as XML, not a ",
                "robots.txt; its lines were read as directives anyway."),
   json = paste0("The body looks like a JSON object or array, such as an API ",
@@ -2158,6 +2194,227 @@ body_kind_advisory <- function(stored_flag, flag) {
   kinds[[1L]]
 }
 
+# --- The lines of an HTML body that a reader acts on (ROBO-xwldycai) ---------
+
+# The name each reader goes by in an html_body_active_line message.
+html_reader_labels <- c(
+  google = "Google", bing = "Bing", yandex = "Yandex",
+  rfc9309 = "the RFC 9309 matcher", chatgpt = "ChatGPT", claude = "Claude",
+  gemini = "Gemini"
+)
+
+# What a reader reads an acted-on line as, by the row's `directive`.
+html_active_kinds <- c(
+  "user-agent" = "a User-agent line",
+  allow = "an Allow rule in a User-agent group",
+  disallow = "a Disallow rule in a User-agent group",
+  sitemap = "a Sitemap line",
+  "crawl-delay" = "a Crawl-delay line",
+  "clean-param" = "a Clean-param line",
+  host = "a Host line"
+)
+
+# The lines of `bytes` a reader acts on: a User-agent line that opens or
+# joins a group, an Allow or Disallow line in a group, a Sitemap line, and
+# Bing's and Yandex's Crawl-delay (and Yandex's Clean-param and Host) lines.
+# A rule before any User-agent line is in no group, so no reader applies it.
+# Returns a character matrix, one row per line in file order (row names the
+# line numbers) and one column per reader, holding the directive the reader
+# reads the line as, NA where it ignores the line.
+#
+# Each reader's lines are its own, never another's. Google, Bing and Yandex
+# get the lines their parse_inventory_v1() views list, read here from the same
+# parses (building the inventory's value columns takes seconds on a page with
+# thousands of groups). rfc9309 has no inventory, so its lines come from its
+# matcher's own stages. These four read the groups of any crawler. The agent
+# readers are one crawler each, so each gets only the lines of the groups that
+# bind it (html_agent_lines()). `stored_size` and `cut` (the body was cut at
+# max_bytes) decide whether the file is over Claude's refusal limit, where no
+# rule applies, or, when `fetched`, over the size past which Yandex ignores
+# the file.
+html_active_lines <- function(bytes, parsed, groups, stored_size,
+                              cut = FALSE, fetched = FALSE) {
+  over <- function(limit) stored_size > limit || (cut && stored_size >= limit)
+  google <- html_google_view(bytes, parsed, groups)
+  claude <- if (over(claude_refusal_limit_v1())) {
+    NULL
+  } else {
+    decoded <- reader_body_v1(bytes, "claude")
+    if (identical(decoded, bytes)) {
+      google
+    } else {
+      read <- as.data.frame(robotstxtr_validation_parse_(decoded),
+                            stringsAsFactors = FALSE)
+      html_google_view(decoded, read, validation_groups(read))
+    }
+  }
+  views <- list(
+    google = html_line_kinds(
+      c(google$agents$line, google$rules$line, google$sitemap),
+      c(rep("user-agent", nrow(google$agents)), google$rules$type,
+        rep("sitemap", length(google$sitemap)))
+    ),
+    bing = html_native_lines(bing_parse_inventory(list(bytes))[[1L]]),
+    yandex = if (fetched && over(512000L)) {
+      character()
+    } else {
+      html_native_lines(yandex_parse_inventory(list(bytes))[[1L]])
+    },
+    rfc9309 = html_rfc9309_lines(bytes),
+    chatgpt = html_agent_lines(google, "chatgpt"),
+    claude = if (is.null(claude)) {
+      character()
+    } else {
+      html_agent_lines(claude, "claude")
+    },
+    gemini = html_agent_lines(google, "gemini")
+  )
+  lines <- sort(unique(as.integer(unlist(lapply(views, names),
+                                         use.names = FALSE))))
+  out <- vapply(views, function(view) {
+    unname(view[match(lines, as.integer(names(view)))])
+  }, character(length(lines)))
+  matrix(out, nrow = length(lines), ncol = length(views),
+         dimnames = list(as.character(lines), names(views)))
+}
+
+# Directives named by line number, as html_active_lines() joins them.
+html_line_kinds <- function(line, kind) {
+  structure(as.character(kind), names = as.character(line))
+}
+
+# The User-agent, grouped rule and Sitemap lines of Google's parse: of a body
+# over its 512,000-byte window, only those that end inside it.
+html_google_view <- function(bytes, parsed, groups) {
+  read <- function(line) {
+    if (length(bytes) <= 512000L) {
+      return(rep(TRUE, length(line)))
+    }
+    validation_line_last_byte(bytes, line) <= 512000L
+  }
+  sitemap <- parsed$line[parsed$type == "sitemap"]
+  list(
+    agents = groups$agents[read(groups$agents$line), , drop = FALSE],
+    rules = groups$rules[read(groups$rules$line), , drop = FALSE],
+    sitemap = sitemap[read(sitemap)]
+  )
+}
+
+# The lines of `view` (html_google_view()) that bind the agent reader
+# `reader`, as its matcher selects them: the groups naming the token it
+# answers to, else, unless it ignores them, the `*` groups. Its lines are the
+# User-agent lines that select those groups, and their rules. No Sitemap line:
+# no probe saw an agent use one.
+html_agent_lines <- function(view, reader) {
+  table <- engine_reader_group_selection_v1()
+  row <- table[table$reader == reader & table$robots_product_token %in%
+                 agent_preset_measured_token_v1(reader), , drop = FALSE]
+  agents <- view$agents
+  binds <- agents$key == ascii_lower(row$matcher_token)
+  if (!any(binds) && row$group_selection != "exact_only") {
+    binds <- agents$global
+  }
+  rules <- view$rules[view$rules$group %in% agents$group[binds], ,
+                      drop = FALSE]
+  html_line_kinds(c(agents$line[binds], rules$line),
+                  c(rep("user-agent", sum(binds)), rules$type))
+}
+
+# The lines of a vendored core's own parse inventory (Bing's or Yandex's). A
+# body Bing's parser refuses has no groups and no lines.
+html_native_lines <- function(native) {
+  if (is.null(native$groups)) {
+    return(character())
+  }
+  agents <- unlist(native$groups$agent_lines, use.names = FALSE)
+  rules <- native$rules
+  grouped <- !is.na(rules$group_id)
+  other <- native$other_lines
+  acted <- other$type %in% c("sitemap", "crawl_delay", "clean_param", "host")
+  html_line_kinds(
+    c(agents, rules$line[grouped], other$line[acted]),
+    c(rep("user-agent", length(agents)), rules$type[grouped],
+      gsub("_", "-", other$type[acted], fixed = TRUE))
+  )
+}
+
+# The RFC 9309 matcher's lines under its reading `p`, from its own line and
+# group stages: exact keys with a colon. Its rule records carry their line;
+# a User-agent line opens or joins a group unless its value is skipped.
+html_rfc9309_lines <- function(bytes) {
+  p <- rfc9309_reading_p_v1()
+  stage <- rfc9309_stage_lines_v1(rfc9309_window_v1(bytes), p)
+  pre <- rfc9309_preparse_v1(stage$lines)
+  agent <- vapply(seq_along(pre), function(k) {
+    line <- pre[[k]]
+    !stage$malformed[[k]] && identical(line$exact, "user-agent") &&
+      !is.null(rfc9309_agent_v1(line$value, p[["ua_value"]])$agent)
+  }, logical(1L))
+  groups <- rfc9309_stage_groups_v1(stage$lines, stage$malformed, p, pre)$groups
+  rules <- unlist(lapply(groups, `[[`, "rules"), recursive = FALSE)
+  html_line_kinds(
+    c(which(agent), vapply(rules, `[[`, integer(1L), "line")),
+    c(rep("user-agent", sum(agent)), vapply(rules, `[[`, "", "type"))
+  )
+}
+
+# The message of each row of `active` (html_active_lines()): what the line is
+# read as, and by which readers.
+html_active_messages <- function(active) {
+  key <- do.call(paste, c(lapply(seq_len(ncol(active)),
+                                 function(k) active[, k]), sep = "\r"))
+  first <- which(!duplicated(key))
+  text <- vapply(first, function(k) {
+    read <- active[k, ]
+    read <- read[!is.na(read)]
+    clauses <- vapply(unique(read), function(kind) {
+      readers <- html_reader_labels[names(read)[read == kind]]
+      paste(joined_and(unname(readers), 0L),
+            if (length(readers) == 1L) "reads it as" else "read it as",
+            html_active_kinds[[kind]])
+    }, "")
+    paste0("The body looks like an HTML page, but this line is not ignored: ",
+           paste(clauses, collapse = "; "), ".")
+  }, "")
+  text[match(key, key[first])]
+}
+
+# The html_body row's message: how many lines a reader acts on and how many
+# none does (blank and comment lines not counted), and, where the report
+# leaves those out, that it does and how to see them.
+html_body_message <- function(n_active, n_other, per_line) {
+  count <- function(n) paste(n, if (n == 1L) "line" else "lines")
+  paste0(
+    "The body looks like an HTML page, not a robots.txt. ",
+    if (n_active == 0L) {
+      "No robots.txt reader acts on any line of it."
+    } else {
+      paste0("Robots.txt readers still act on ", count(n_active),
+             " of it (`html_body_active_line`).")
+    },
+    if (n_other > 0L) {
+      note <- " ignored by every reader (blank and comment lines not counted)."
+      if (per_line) {
+        paste0(" It has ", count(n_other), note)
+      } else {
+        paste0(" This report leaves out ", count(n_other), note,
+               " Use `per_line = TRUE` to see every finding on every line.")
+      }
+    }
+  )
+}
+
+# Which rows of an HTML body the default report keeps: the html_body row, one row per line a
+# reader acts on, and the rows about the bytes or the fetch. Every other
+# finding is about a line no reader acts on, or about the file as a
+# robots.txt, which a page is not.
+html_body_kept <- function(rows, active_lines) {
+  rows$code %in% c("html_body", "html_body_active_line", "byte_order_mark",
+                   "utf16_or_utf32_encoding", "body_truncated") |
+    startsWith(rows$code, "acquisition_") |
+    (rows$code == "nul_byte" & rows$line %in% active_lines)
+}
+
 validate_document_bytes <- function(bytes, source_id, source_type,
                                     robots_url = NA_character_,
                                     effective_url = NA_character_,
@@ -2169,7 +2426,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
                                     budget = NULL,
                                     per_line = FALSE) {
   # `per_line`: keep every row of a code however many there are; FALSE gives
-  # summarize_bulk_rows()'s one row for many (ROBO-nvifltak).
+  # summarize_bulk_rows()'s one row for many (ROBO-nvifltak) and, on an HTML
+  # body, html_body_kept()'s rows only (ROBO-xwldycai).
   # `budget` is the work budget of the seven checks that stop at one and
   # say so in a rule_check_stopped row: NULL gives each its default
   # (slash_budget()), Inf none (robots_validate_full(), ROBO-zaefexrc).
@@ -3309,13 +3567,36 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # body_kind_advisory() from the fetch row's sniffer (ROBO-nhuirvrd), read on
   # the stored bytes, so a page cut mid-line is still seen, and on the
   # validated bytes, so a NUL or invalid UTF-8 in the partial line a cut drops
-  # does not hide it (ROBO-qquftxcx). Its per-line rows stay: a real rule
-  # inside it is still enforced. Where the validated bytes hold the NUL or
-  # mostly invalid UTF-8, the flag is "binary", and nul_byte or invalid_utf8
-  # reports it instead.
+  # does not hide it (ROBO-qquftxcx). Where the validated bytes hold the NUL
+  # or mostly invalid UTF-8, the flag is "binary", and nul_byte or
+  # invalid_utf8 reports it instead. An XML or JSON body keeps its per-line
+  # rows. An HTML body gets a row for each line a reader acts on, since a real
+  # rule inside it is still enforced, and, unless `per_line`, loses the rows
+  # of the lines every reader ignores (ROBO-xwldycai, html_body_kept() below).
   body_kind <- body_kind_advisory(body_read_kind(stored_bytes),
                                   body_read_kind(bytes))
-  if (!is.na(body_kind)) {
+  html_lines <- integer()
+  if (identical(body_kind, "html")) {
+    html_active <- html_active_lines(
+      bytes, parsed, groups, stored_size, cut = body_truncated,
+      fetched = !identical(fetch_outcome, "supplied")
+    )
+    html_lines <- as.integer(rownames(html_active))
+    add_diagnostic(
+      NA_integer_, "warning", "html_body", NA_character_,
+      html_body_message(length(html_lines),
+                        sum(!parsed$line[active] %in% html_lines), per_line)
+    )
+    if (length(html_lines) > 0L) {
+      add_chunk(
+        html_lines, "warning", "html_body_active_line",
+        apply(html_active, 1L, function(read) read[!is.na(read)][[1L]]),
+        vapply(raw_lines[html_lines], render_validation_line, "",
+               USE.NAMES = FALSE),
+        html_active_messages(html_active)
+      )
+    }
+  } else if (!is.na(body_kind)) {
     add_diagnostic(
       NA_integer_, "warning", paste0(body_kind, "_body"), NA_character_,
       body_kind_messages[[body_kind]]
@@ -3432,6 +3713,11 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     )
   }
   if (!per_line) {
+    if (identical(body_kind, "html")) {
+      kept <- html_body_kept(diagnostic_frame, html_lines)
+      diagnostic_frame <- diagnostic_frame[kept, , drop = FALSE]
+      rownames(diagnostic_frame) <- NULL
+    }
     diagnostic_frame <- summarize_bulk_rows(diagnostic_frame, advisory_found,
                                             advisory_note)
   }

@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: an HTML body is now `"warning"`, not `"error"`, and reports only lines a reader acts on (`html_body_active_line`); test for `html_body`, or pass `per_line = TRUE` for every row (ROBO-xwldycai).
+
 * The validator gives one summary row for a code with over ten rows of one severity; callers counting rows per code pass `per_line = TRUE` (ROBO-nvifltak).
 
 * Validator: `user_agent_repeated_group` and `user_agent_duplicate_in_group` ignore a User-agent on line 1 behind a byte-order mark, which Bing does not read (ROBO-dmoucgpb).

@@ -116,7 +116,15 @@
       lex_show(lex_diagnostics(lex_cases[[code]]$body), code)
     Output
       html_body (warning, line NA)
-      The body looks like an HTML page, not a robots.txt; its lines were read as directives anyway.
+      The body looks like an HTML page, not a robots.txt. No robots.txt reader acts on any line of it. This report leaves out 2 lines ignored by every reader (blank and comment lines not counted). Use `per_line = TRUE` to see every finding on every line.
+
+# canonical message: html_body_active_line
+
+    Code
+      lex_show(lex_diagnostics(lex_cases[[code]]$body), code)
+    Output
+      html_body_active_line (warning, line 2)
+      The body looks like an HTML page, but this line is not ignored: Google, Bing, Yandex, the RFC 9309 matcher, Claude and Gemini read it as a User-agent line.
 
 # canonical message: xml_body
 

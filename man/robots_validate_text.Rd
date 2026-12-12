@@ -13,8 +13,10 @@ robots_validate_text(robots_txt, source_id = "supplied", per_line = FALSE)
 document. Defaults to \code{"supplied"}.}
 
 \item{per_line}{\code{FALSE} (default) gives one summary row for a code with
-more than ten rows of one severity in a document; \code{TRUE} gives every row.
-See "Many rows of one code" in \code{\link[=robots_validate_text]{robots_validate_text()}}.}
+more than ten rows of one severity in a document, and leaves out the
+lines of an HTML page that every reader ignores; \code{TRUE} gives every row.
+See "Many rows of one code" and "HTML bodies" in
+\code{\link[=robots_validate_text]{robots_validate_text()}}.}
 }
 \value{
 An S3 object of class \code{robots_validations}, containing \code{map},
@@ -50,7 +52,9 @@ only finding is \code{no_rules} is \code{"valid"}.
 
 Most findings are about one line and get a row each, but a code with more
 than ten rows of one severity gets one summary row by default; see "Many
-rows of one code" below, and \code{per_line} for a row per finding.
+rows of one code" below, and \code{per_line} for a row per finding. An HTML
+page served as a robots.txt gets only the rows that matter; see "HTML
+bodies" below.
 
 In \code{documents}, \code{encoding} says only whether the bytes are valid UTF-8
 (\code{"utf-8"} or \code{"invalid-utf-8"}); a NUL byte counts as valid, so UTF-16
@@ -76,15 +80,44 @@ where they are not all the same. Several findings can
 be about one line, as where crawlers stacked on one group each lose other
 \code{*} rules; the message then gives both numbers. Ten rows or fewer stay
 as they are. A code with two severities, such as \code{user_agent_cut}, is
-counted for each apart, so \code{validation_status} is the same either way. A
-row with no \code{line} is never summarized.
+counted for each apart, so \code{validation_status} is the same either way,
+except on an HTML body (see "HTML bodies" below). A row with no \code{line} is
+never summarized.
 
 \code{per_line = TRUE} gives every row. Use it to count the rows of a code or
 to read each finding's own message. \code{diagnostic_count}, \code{warning_count} and
 \code{error_count} in \code{documents} count the rows returned, so they are smaller
-where a summary row is given; the other columns do not change. The limit of
+where a summary row is given; the other columns do not change, but for
+\code{validation_status} on an HTML body. The limit of
 100 rows on the Unicode advisories (see "Diagnostic codes") holds with
 \code{per_line = TRUE} too, and the summary row counts the lines past it.
+}
+
+\section{HTML bodies}{
+
+A site can answer \verb{/robots.txt} with an HTML page.
+Crawlers ignore nearly every line of it, but still act on a line that reads
+as a directive. So where \code{html_body} is reported, the default report holds
+the \code{html_body} row, which counts the lines, one \code{html_body_active_line}
+row for each line a reader acts on, and the rows about the bytes or the
+fetch: \code{byte_order_mark}, \code{nul_byte} on an acted-on line,
+\code{utf16_or_utf32_encoding}, \code{body_truncated} and the \code{acquisition_},
+\code{redirect_} and \code{content_type_} codes. A line is acted on when it is a
+User-agent line that opens or joins a group, an Allow or Disallow line in a
+group, or a Sitemap line, and, for Bing and Yandex, a \code{Crawl-delay} line
+or, for Yandex, a \code{Clean-param} or \code{Host} line. A rule with no User-agent
+line before it is ignored by every reader. The readers are those of
+\code{\link[=robots_engine_contract_v1]{robots_engine_contract_v1()}}, each with its own parser and groups: Google,
+Bing, Yandex and the RFC 9309 matcher are named for a group of any crawler,
+ChatGPT, Claude and Gemini only for a group that binds their own page
+fetcher.
+
+\code{per_line = TRUE} adds every other finding back: the lines no reader acts
+on, the findings on the acted-on lines, and \code{no_rules} or
+\code{missing_user_agent}. \code{validation_status} follows the rows returned, so an
+HTML body is \code{"warning"} by default (\code{"error"} only where a line a reader
+acts on holds a NUL byte) and can be \code{"error"} with \code{per_line = TRUE}. To
+catch an HTML page, test for the \code{html_body} code, not for the status.
 }
 
 \section{Diagnostic codes}{
@@ -887,8 +920,13 @@ checks them all. \cr
 Allow or Disallow rules exist but no line names a non-empty
 User-agent. \cr
 \code{html_body} \tab warning \tab
-The body looks like an HTML page, not a robots.txt; its lines are still
-read and reported one by one. \cr
+The body looks like an HTML page, not a robots.txt. The message counts
+the lines a robots.txt reader acts on and the lines every reader
+ignores, which are left out of the report unless
+\code{per_line = TRUE}. See "HTML bodies". \cr
+\code{html_body_active_line} \tab warning \tab
+A line of an HTML body that at least one robots.txt reader acts on; the
+message names the readers and what they read the line as. \cr
 \code{xml_body} \tab warning \tab
 The body starts with markup (\code{<}), such as XML, not a robots.txt;
 its lines are still read and reported one by one. A body that opens
