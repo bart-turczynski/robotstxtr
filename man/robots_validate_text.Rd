@@ -1259,7 +1259,10 @@ raw non-ASCII byte equals its \verb{\%XX} escape), with no \code{*} or \code{$} 
 Groups that name the same crawler are combined, a \verb{User-agent: *} Allow
 never cancels a named crawler's Disallow, and a Disallow is reported only
 when every crawler its group names has the identical Allow. Bing and
-Yandex also let Allow win an identical-pattern tie. The check also runs
+Yandex also let Allow win an identical-pattern tie. An Allow that draws
+\code{yandex_rule_inert_unicode} ties only a Disallow that draws it too: the
+package's Yandex backend ignores such an Allow and still applies the
+Disallow written with escapes. The check also runs
 on a body cut at \code{max_bytes}: lines past the cut cannot revive the
 Disallow.
 
@@ -1277,8 +1280,12 @@ from a line in the same group that writes the escape in upper case is the
 same rule. It is reported as \code{rule_lowercase_escape_twin} instead, and it
 neither gets a \code{duplicate_rule} row nor counts as the earlier rule of
 one. In other groups, such a line keeps \code{rule_lowercase_escape} and may
-get \code{duplicate_rule}. Groups merge as Google's matcher merges them, so
-\verb{Foo web spider} and \verb{Foo blog}, both read as \code{Foo}, share their rules. A
+get \code{duplicate_rule}. Nor does a rule that draws
+\code{yandex_rule_inert_unicode} count as the earlier rule of one that does
+not: of a rule written raw and then with upper-case escapes, the
+package's Yandex backend matches only the second. Groups merge as
+Google's matcher merges them, so \verb{Foo web spider} and \verb{Foo blog}, both
+read as \code{Foo}, share their rules. A
 repeat that exists only through such a cut (no earlier line with the rule
 sits in a group that shares a whole User-agent value, folded to ASCII
 lower case, with the repeat's group) does not say the rule has no effect:

@@ -213,6 +213,104 @@ test_that("the check agrees with the backend's own diagnostic", {
   expect_identical(yandex_unicode_rows(body)$line, 2:4)
 })
 
+# The duplicate and tie rows of rule lines after `User-agent: *`, so the first
+# rule is on line 2. `r` and `e` are one rule to Google, written raw and
+# escaped; the package's Yandex backend matches only `e`.
+yandex_unicode_repeats <- function(...) {
+  d <- robots_validate_text(
+    paste0(paste(c("User-agent: *", ...), collapse = "\n"), "\n")
+  )$diagnostics
+  d[d$code %in% c("duplicate_rule", "disallow_tied_by_allow"), ,
+    drop = FALSE]
+}
+
+test_that("a raw rule is not the earlier rule of its escaped repair", {
+  r <- "Disallow: /café"
+  e <- "Disallow: /caf%C3%A9"
+  expect_identical(nrow(yandex_unicode_repeats(r, e)), 0L)
+  # Deleting the escaped line would change the backend's decision.
+  decide <- function(...) {
+    robots_evaluate_text_v1(
+      paste0(paste(c("User-agent: *", ...), collapse = "\n"), "\n"),
+      "https://example.com/caf%C3%A9", "Yandex", "yandex", "yandex"
+    )$results$url_decision
+  }
+  expect_identical(c(decide(r, e), decide(r)), c("disallow", "allow"))
+
+  # Raw after raw and raw after escaped add nothing on any backend.
+  for (lines in list(c(r, r), c(e, r))) {
+    rows <- yandex_unicode_repeats(lines)
+    expect_identical(rows$line, 3L)
+    expect_match(rows$message, "line 2 already has the same Disallow",
+                 fixed = TRUE)
+  }
+  # The second escaped line repeats the first escaped one, not the raw one.
+  rows <- yandex_unicode_repeats(r, e, e)
+  expect_identical(rows$line, 4L)
+  expect_match(rows$message, "line 3 already has", fixed = TRUE)
+})
+
+test_that("a raw Allow does not tie an escaped Disallow", {
+  raw <- "/café"
+  esc <- "/caf%C3%A9"
+  tie <- function(allow, disallow) {
+    yandex_unicode_repeats(paste("Allow:", allow),
+                           paste("Disallow:", disallow))
+  }
+  expect_identical(nrow(tie(raw, esc)), 0L)
+  decide <- function(allow) {
+    robots_evaluate_text_v1(
+      paste0("User-agent: *\nAllow: ", allow, "\nDisallow: ", esc, "\n"),
+      "https://example.com/caf%C3%A9", "Yandex", "yandex", "yandex"
+    )$results$url_decision
+  }
+  expect_identical(c(decide(raw), decide(esc)), c("disallow", "allow"))
+
+  for (pair in list(c(raw, raw), c(esc, raw), c(esc, esc))) {
+    rows <- tie(pair[[1L]], pair[[2L]])
+    expect_identical(rows$code, "disallow_tied_by_allow")
+    expect_match(rows$message, "the Allow on line 2", fixed = TRUE)
+  }
+  # With both Allows, the escaped one ties the escaped Disallow.
+  rows <- yandex_unicode_repeats(paste("Allow:", c(raw, esc)),
+                                 paste("Disallow:", esc))
+  expect_identical(rows$line, 4L)
+  expect_match(rows$message, "the Allow on line 3", fixed = TRUE)
+})
+
+test_that("a raw rule does not hide that a repeat is Google's only", {
+  # Google reads `Foo web` as `Foo`. The last rule repeats the escaped one
+  # only through that cut; the raw one shares its whole User-agent value.
+  rows <- yandex_unicode_repeats(
+    "Disallow: /a", "User-agent: Foo", "Disallow: /café",
+    "User-agent: Foo web", "Disallow: /caf%C3%A9",
+    "User-agent: Foo", "Disallow: /caf%C3%A9"
+  )
+  expect_identical(rows$line, 8L)
+  expect_match(rows$message, "repeats line 6 only for Google's matcher",
+               fixed = TRUE)
+})
+
+test_that("statements about one other engine still count the raw rule", {
+  # The prefix-key sentence says what the line does on Google.
+  for (key in c("Allow", "Disallow")) {
+    d <- robots_validate_text(paste0(
+      "User-agent: *\n", key, ": /café\nDisallowFoo: /caf%C3%A9\n"
+    ))$diagnostics
+    message <- d$message[d$code == "accepted_directive_prefix"]
+    expect_match(message, "It has no effect now", fixed = TRUE, info = key)
+  }
+  # query_slash_encoded is about Claude-User, where the raw Allow still ties.
+  slash <- function(allow) {
+    d <- robots_validate_text(paste0(
+      "User-agent: *\n", allow, "Disallow: /caf%C3%A9?next=/a\n"
+    ))$diagnostics
+    sum(d$code == "query_slash_encoded")
+  }
+  expect_identical(slash(""), 1L)
+  expect_identical(slash("Allow: /café?next=/a\n"), 0L)
+})
+
 test_that("the Yandex and Bing checks are independent, and Google has none", {
   inert <- function(rule) {
     d <- robots_validate_text(

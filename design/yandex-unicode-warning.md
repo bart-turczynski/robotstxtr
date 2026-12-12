@@ -84,3 +84,8 @@ since a stray character may be better removed. A lower-case escape, or an
 escape of an unreserved character, matches nothing in the backend either;
 when the value holds one, the message says that encoding the raw characters
 is not enough.
+
+Google reads a raw rule and its escaped form as one rule, but the escaped one
+is the only one the Yandex backend matches. So a rule that draws this warning
+is never the earlier rule of a `duplicate_rule` row, nor the Allow of a
+`disallow_tied_by_allow` row, for a rule that does not draw it.

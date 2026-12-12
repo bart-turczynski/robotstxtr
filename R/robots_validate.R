@@ -1251,7 +1251,10 @@ validation_unsupported <- c(
 #' Groups that name the same crawler are combined, a `User-agent: *` Allow
 #' never cancels a named crawler's Disallow, and a Disallow is reported only
 #' when every crawler its group names has the identical Allow. Bing and
-#' Yandex also let Allow win an identical-pattern tie. The check also runs
+#' Yandex also let Allow win an identical-pattern tie. An Allow that draws
+#' `yandex_rule_inert_unicode` ties only a Disallow that draws it too: the
+#' package's Yandex backend ignores such an Allow and still applies the
+#' Disallow written with escapes. The check also runs
 #' on a body cut at `max_bytes`: lines past the cut cannot revive the
 #' Disallow.
 #'
@@ -1269,8 +1272,12 @@ validation_unsupported <- c(
 #' same rule. It is reported as `rule_lowercase_escape_twin` instead, and it
 #' neither gets a `duplicate_rule` row nor counts as the earlier rule of
 #' one. In other groups, such a line keeps `rule_lowercase_escape` and may
-#' get `duplicate_rule`. Groups merge as Google's matcher merges them, so
-#' `Foo web spider` and `Foo blog`, both read as `Foo`, share their rules. A
+#' get `duplicate_rule`. Nor does a rule that draws
+#' `yandex_rule_inert_unicode` count as the earlier rule of one that does
+#' not: of a rule written raw and then with upper-case escapes, the
+#' package's Yandex backend matches only the second. Groups merge as
+#' Google's matcher merges them, so `Foo web spider` and `Foo blog`, both
+#' read as `Foo`, share their rules. A
 #' repeat that exists only through such a cut (no earlier line with the rule
 #' sits in a group that shares a whole User-agent value, folded to ASCII
 #' lower case, with the repeat's group) does not say the rule has no effect:
@@ -2279,9 +2286,12 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   }
 
   # Yandex's lexer knows its own field names, so it reads every line itself.
+  # The lines that draw the code are read again for duplicates and ties.
+  yandex_inert <- logical(length(raw_lines))
   for (line in seq_along(raw_lines)) {
     found <- yandex_unicode_rule_diagnostic(raw_lines[[line]], line == 1L)
     if (!is.null(found)) {
+      yandex_inert[[line]] <- TRUE
       add_diagnostic(line, "warning", "yandex_rule_inert_unicode",
                      found$directive, found$message)
     }
@@ -2353,12 +2363,22 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # earlier identical rule repeats (ROBO-xexjgecr), found once here: the
   # loop below reads them for a prefix-key Disallow's state (ROBO-xekipkgh),
   # and their own rows are added after it.
-  tied <- tied_disallow_diagnostics(groups)
+  # The prefix-key state is Google's reading and the query-slash check
+  # Claude-User's, so both read the ties and repeats by canonical value
+  # alone; the rows also leave out an earlier rule Yandex's backend ignores.
+  tied_canonical <- tied_disallow_diagnostics(groups)
   duplicates <- duplicate_rule_diagnostics(
     groups, skip = which(!is.na(escape_twin))
   )
-  prefix_states <- prefix_rule_states(groups, tied, duplicates,
+  prefix_states <- prefix_rule_states(groups, tied_canonical, duplicates,
                                       max(c(0L, parsed$line)))
+  tied <- tied_canonical
+  if (any(yandex_inert)) {
+    tied <- tied_disallow_diagnostics(groups, inert = which(yandex_inert))
+    duplicates <- duplicate_rule_diagnostics(
+      groups, skip = which(!is.na(escape_twin)), inert = which(yandex_inert)
+    )
+  }
   # RSL License lines (ROBO-ahqpndzq): their scope needs every License line
   # and the groups, so the rows are built once here and looked up by line.
   # A known key's action is its type, never "license".
@@ -2966,7 +2986,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     }
     found <- query_slash_diagnostics(
       groups, read = agent_read, rule_read = rule_read,
-      skip = vapply(tied, `[[`, integer(1L), "line")
+      skip = vapply(tied_canonical, `[[`, integer(1L), "line")
     )
     if (nrow(found) > 0L) {
       add_chunk(
@@ -7709,8 +7729,10 @@ wildcard_cut_note <- function(members) {
 # `/` or `*` (they never match) and groups naming no token are skipped.
 # Returns a list of list(line, allow_line, message) in Disallow line order;
 # `allow_line` is the smallest line among each token's first identical Allow.
+# An Allow on a line in `inert` ties only a Disallow on such a line
+# (earlier_rule_match()).
 # The work is vectorized: files of hundreds of groups and rules are in scope.
-tied_disallow_diagnostics <- function(groups) {
+tied_disallow_diagnostics <- function(groups, inert = integer()) {
   expand <- validation_token_expander(groups)
   rules <- groups$rules
   rules <- rules[substr(rules$value, 1L, 1L) %in% c("/", "*"), , drop = FALSE]
@@ -7718,19 +7740,18 @@ tied_disallow_diagnostics <- function(groups) {
   allows <- rules[rules$type == "allow" & rules$value %in% disallows$value, ,
                   drop = FALSE]
   # Rules are in file order, so the first of each key has the smallest line.
-  allows <- allows[!duplicated(paste(allows$group, allows$value, sep = "\n")),
+  allows <- allows[!duplicated(paste(allows$group, allows$line %in% inert,
+                                     allows$value, sep = "\n")),
                    , drop = FALSE]
   by_allow <- expand(allows$group)
-  allow_key <- paste(by_allow$class, allows$value[by_allow$owner], sep = "\n")
   allow_line <- allows$line[by_allow$owner]
-  first <- !duplicated(allow_key)
-  allow_key <- allow_key[first]
-  allow_line <- allow_line[first]
 
   by_disallow <- expand(disallows$group)
-  hit <- allow_line[match(
+  hit <- allow_line[earlier_rule_match(
     paste(by_disallow$class, disallows$value[by_disallow$owner], sep = "\n"),
-    allow_key
+    disallows$line[by_disallow$owner] %in% inert,
+    paste(by_allow$class, allows$value[by_allow$owner], sep = "\n"),
+    allow_line %in% inert
   )]
   untied <- unique(by_disallow$owner[is.na(hit)])
   tied <- !by_disallow$owner %in% untied
@@ -7758,6 +7779,15 @@ tied_disallow_diagnostics <- function(groups) {
   Map(function(line, allow_line, message) {
     list(line = line, allow_line = allow_line, message = message)
   }, disallows$line[owner], hit, message, USE.NAMES = FALSE)
+}
+
+# match(key, table), except that a rule the package's Yandex backend matches
+# to some URL never finds one it matches to none (`inert`, `table_inert`: the
+# rule draws yandex_rule_inert_unicode). The two share a canonical value, as
+# `/é` and `/%C3%A9` do, but there only the second decides a URL.
+earlier_rule_match <- function(key, inert, table = key, table_inert = inert) {
+  live <- replace(table, table_inert, NA_character_)
+  ifelse(inert, match(key, table), match(key, live))
 }
 
 # The crawler tokens of the groups the rule checks merge over (ROBO-fdhmlvwm,
@@ -7803,7 +7833,9 @@ validation_token_expander <- function(groups, key = groups$agents$key) {
 # not led by `/` or `*`, groups naming no token, and a group's only rule
 # line when a User-agent line follows it are skipped, and so are the lines
 # in `skip` (lower-case-escape twins, ROBO-nvzzjubl), which neither get a row
-# nor count as the earlier rule. Returns a data frame of `line`, `type`,
+# nor count as the earlier rule. A line in `inert` counts as the earlier rule
+# of another such line only (earlier_rule_match()).
+# Returns a data frame of `line`, `type`,
 # `message`, `first` (the smallest line among each token's first identical
 # rule, which the message names) and `cut_only` (below), in line order.
 # A row is a repeat only through a cut when no earlier line holding the rule
@@ -7811,8 +7843,10 @@ validation_token_expander <- function(groups, key = groups$agents$key) {
 # (duplicate_rule_cut_only()): Google's matcher merged the groups of values
 # it cuts to one token, and the message says so instead of calling the rule
 # a no-op (ROBO-qwfoyouo).
-duplicate_rule_diagnostics <- function(groups, skip = integer()) {
+duplicate_rule_diagnostics <- function(groups, skip = integer(),
+                                       inert = integer()) {
   rules <- groups$rules
+  rules$inert <- rules$line %in% inert
   # Any rule line, empty or not, ends its group. A group's only rule line
   # keeps the next User-agent line from joining it, so it is not reported
   # when a User-agent line follows it: deleting it would merge the groups.
@@ -7852,7 +7886,7 @@ duplicate_rule_repeats <- function(rules, expand) {
   key <- paste(by_rule$class, rules$type[owner], rules$value[owner],
                sep = "\n")
   # Rows are in file order, so a key's first row has its smallest line.
-  first <- rules$line[owner[match(key, key)]]
+  first <- rules$line[owner[earlier_rule_match(key, rules$inert[owner])]]
   uncovered <- unique(owner[first == rules$line[owner] | rules$sole[owner]])
   covered <- !owner %in% uncovered
   owner <- owner[covered]
@@ -7905,7 +7939,8 @@ duplicate_rule_cut_only <- function(groups, rules, owner) {
   key <- paste(by_rule$class, rules$type[held], rules$value[held],
                sep = "\n")
   # Rows are in file order, so a key's first row has its smallest line.
-  shared <- held[rules$line[held[match(key, key)]] < rules$line[held]]
+  first <- held[earlier_rule_match(key, rules$inert[held])]
+  shared <- held[rules$line[first] < rules$line[held]]
   !owner %in% shared
 }
 
