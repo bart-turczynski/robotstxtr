@@ -1,0 +1,27 @@
+property	tier_a_cells	tier_b_cells	tier_b_splits
+bare CR	6	6	0
+CR LF	6	6	0
+byte-order mark	3	0	0
+partial byte-order mark	0	0	0
+directive without a colon	41	25	10
+space or tab before the colon	52	41	0
+body over 512,000 bytes	6	0	0
+line over 16,663 bytes	0	0	0
+Allow of an index.htm path	3	3	1
+slash in a rule's query	14	14	0
+trailing star	31	24	3
+field name outside the known set	335	265	82
+agent named in two lines	346	308	33
+last group without a rule	0	0	0
+empty User-agent	4	4	0
+empty Allow or Disallow	55	21	8
+raw non-ASCII rule	637	321	154
+percent escape in a rule	191	130	28
+NUL byte	0	0	0
+invalid UTF-8 body	0	0	0
+slash in the target's query	3	3	0
+raw non-ASCII target	567	284	154
+percent escape in the target	128	82	24
+malformed escape in the target	6	5	0
+dot segment in the target	2	2	0
+invalid UTF-8 target	0	0	0

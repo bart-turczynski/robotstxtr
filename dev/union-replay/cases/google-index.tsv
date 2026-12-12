@@ -1,0 +1,29 @@
+id	audit_id	body	token	url	ref_decision	ref_line
+idx-htm	index-0	User-agent: *\nDisallow: /\nAllow: /d/index.htm\n	FooBot	https://example.com/d/	allow	3
+idx-html	index-3	User-agent: *\nDisallow: /\nAllow: /d/index.html\n	FooBot	https://example.com/d/	allow	3
+idx-htm-suffix	index-6	User-agent: *\nDisallow: /\nAllow: /d/index.htmXYZ\n	FooBot	https://example.com/d/	allow	3
+idx-html-bak	index-9	User-agent: *\nDisallow: /\nAllow: /d/index.html.bak\n	FooBot	https://example.com/d/	allow	3
+idx-htm-query	index-12	User-agent: *\nDisallow: /\nAllow: /d/index.htm?x=1\n	FooBot	https://example.com/d/	allow	3
+idx-htm-dollar	index-15	User-agent: *\nDisallow: /\nAllow: /d/index.htm$\n	FooBot	https://example.com/d/	allow	3
+idx-htm-pct2f	index-27	User-agent: *\nDisallow: /\nAllow: /d/index.htm%2Fchild\n	FooBot	https://example.com/d/	allow	3
+idx-upper	index-18	User-agent: *\nDisallow: /\nAllow: /d/Index.html\n	FooBot	https://example.com/d/	disallow	2
+idx-short	index-21	User-agent: *\nDisallow: /\nAllow: /d/index.ht\n	FooBot	https://example.com/d/	disallow	2
+idx-htm-child	index-24	User-agent: *\nDisallow: /\nAllow: /d/index.htm/child\n	FooBot	https://example.com/d/	disallow	2
+idx-html-dir-query	index-4	User-agent: *\nDisallow: /\nAllow: /d/index.html\n	FooBot	https://example.com/d/?q=1	disallow	2
+idx-html-neighbor	index-5	User-agent: *\nDisallow: /\nAllow: /d/index.html\n	FooBot	https://example.com/d/x	disallow	2
+idx-htm-suffix-dir-query	index-7	User-agent: *\nDisallow: /\nAllow: /d/index.htmXYZ\n	FooBot	https://example.com/d/?q=1	disallow	2
+idx-htm-suffix-neighbor	index-8	User-agent: *\nDisallow: /\nAllow: /d/index.htmXYZ\n	FooBot	https://example.com/d/x	disallow	2
+idx-priority-beats	index-priority-tie	User-agent: *\nDisallow: /d/\nAllow: /d/index.htmXYZ\n	FooBot	https://example.com/d/	allow	3
+idx-priority-loses	index-priority-loses	User-agent: *\nDisallow: /d/*$\nAllow: /d/index.htmXYZ\n	FooBot	https://example.com/d/	disallow	2
+idx-disallow-asymmetry	index-asymmetry	User-agent: *\nDisallow: /d/index.html\n	FooBot	https://example.com/d/	allow	0
+idx-query-slash-target	review-index-95	User-agent: *\nDisallow: /\nAllow: /a?q=/index.html\n	FooBot	https://example.com/a?q=/	allow	3
+idx-query-slash-not-dir	review-index-96	User-agent: *\nDisallow: /\nAllow: /a?q=/index.html\n	FooBot	https://example.com/a/	disallow	2
+idx-query-slash-blocks	review-index-97	User-agent: *\nDisallow: /\nAllow: /d/index.html?q=/x\n	FooBot	https://example.com/d/	disallow	2
+idx-query-no-slash	review-index-98	User-agent: *\nDisallow: /\nAllow: /d/index.html?q=x\n	FooBot	https://example.com/d/	allow	3
+idx-query-index-twice	review-index-99	User-agent: *\nDisallow: /\nAllow: /d/index.htm?x=/index.html\n	FooBot	https://example.com/d/index.htm?x=/	allow	3
+idx-direct	review-index-100	User-agent: *\nDisallow: /\nAllow: /d/index.html\n	FooBot	https://example.com/d/index.html	allow	3
+idx-root	none	User-agent: *\nDisallow: /\nAllow: /index.html\n	FooBot	https://example.com/	allow	3
+idx-nested	none	User-agent: *\nDisallow: /\nAllow: /a/b/index.html\n	FooBot	https://example.com/a/b/	allow	3
+idx-nested-parent	none	User-agent: *\nDisallow: /\nAllow: /a/b/index.html\n	FooBot	https://example.com/a/	disallow	2
+idx-trailing-slash	none	User-agent: *\nDisallow: /\nAllow: /d/index.html/\n	FooBot	https://example.com/d/	disallow	2
+idx-html-dir-empty-query	none	User-agent: *\nDisallow: /\nAllow: /d/index.html\n	FooBot	https://example.com/d/?	disallow	2
