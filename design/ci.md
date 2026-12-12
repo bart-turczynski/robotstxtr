@@ -14,7 +14,7 @@ never edit it). The other job names below are the template's.
 | hygiene hooks | pre-commit, at commit and at push | `.pre-commit-config.yaml`. At commit and again at push: the hygiene fixers (end of file, trailing whitespace, line endings; the vendored trees, the Yandex corpus and testthat snapshots excluded), the large-file, merge-conflict, YAML and case-conflict checks, and codespell. At push only: the toolchain, citation, BugReports and NEWS terseness checks, the `check-citation.py`, `check-bugreports.py` and `check-news.py` self-tests when those scripts change, and the `fleet-ci-hook-installed` check (refuses the push when fleet-ci's hook is not installed) |
 | T0 | every push whose diff against `main` is docs-only (`design/**/*.md` and the like, minus `.fleet-ci.yml`'s `docs_exclude`: `_pkgdown.yml`, `design/engine-profiles.md`, `design/rfc9309-matcher.md`; plus its `docs_include`, top-level files `.Rbuildignore` keeps out of the package: `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`), locally, the pre-push hook | the gate's docs tier, `.fleet-ci/gate` in the fleet image (`fleet-r`): spelling and `pkgdown::check_pkgdown()` |
 | T1 | every other push, locally, the pre-push hook | the gate's full tier: T0's checks, then the `NEWS.md` heading (`scripts/check-news-version.R`), `codemeta.json` against `DESCRIPTION` (`scripts/check-codemeta.R`), cpp11's register needs (`scripts/cpp-register-needs.R`), docs drift with a stale-cpp11-glue check (`scripts/check-docs-drift-glue.sh`), lintr, README drift (`scripts/check-readme-drift.sh`), the two vendored-tree fidelity checks (`dev/verify-yandex-vendor.R`, `dev/verify-bing-vendor.R`), the policy-anchor check (`scripts/check-policy-anchors.R`), the URL check; then, only when every one of those passed, one `R CMD check --as-cran` (incoming checks off) with the Turkish and Azeri locales built, then a second check under `LC_ALL=C` and `scripts/check-locale-legs.R` against it |
-| T2 | the weekly `deep-check` schedule; every T3 run | `t2-check-release`, `t2-check-oldrel`, `t2-check-devel`, `x-floor` (R 4.1.3, in place of `t2-floor`), `t2-sanitizers` (R-hub's clang-asan container), `t2-locale` (the locales built, `R CMD check` under `LC_ALL=C`, then `scripts/check-locale-legs.R`), `t2-ascran`, `coverage` (fails below 95%), `osv-audit`, `security-audit`, `citation-version`; on the schedule only, `x-macos` (allowed to fail; the only job that runs the timing tier) |
+| T2 | the weekly `deep-check` schedule; every T3 run | `t2-check-release`, `t2-check-oldrel`, `t2-check-devel`, `x-floor` (R 4.1.3, in place of `t2-floor`), `t2-sanitizers` (R-hub's clang-asan container), `t2-locale` (the locales built, `R CMD check` under `LC_ALL=C`, then `scripts/check-locale-legs.R`), `t2-ascran`, `coverage` (fails below 95%), `osv-audit`, `security-audit`, `citation-version`; on the schedule only, `x-macos` (allowed to fail) |
 | T3 | a `RELEASE=1` web pipeline on `main`; a `v*` tag | all of T2 plus `t3-manual` (the PDF manual); the tag, or `RELEASE=1` on a tag, adds `pages` |
 
 Pushes to `main` or a branch, merge requests and API pipelines (`glab ci run`)
@@ -65,16 +65,15 @@ this machine can no longer turn it red.
 
 ## The case-folding locale legs
 
-`test-ascii-case-folding-tldlaxgq.R` runs two legs per locale in
+`test-r-encoding-locale.R` runs two legs per locale in
 `tests/testthat/fixtures/case-folding-locales.txt` (`tr_TR.UTF-8`,
 `az_AZ.UTF-8`), and each skips where its locale is missing. A skip is a
 pass to `R CMD check`, so two things prove the legs ran:
 
 - the gate's skip policy: `.fleet-ci.yml` builds both locales (and
   `en_US.UTF-8`, which `R CMD check`'s syntax check needs under the `C` leg)
-  before T1's check, and `allowed_skips` lists no locale reason (its four
-  reasons are the vendored src tree, the corpus harness, the timing tier and
-  the missing 8-bit locale), so a case-folding leg that skips fails T1;
+  before T1's check, and `allowed_skips` has one reason, the missing 8-bit
+  locale, which no case-folding leg gives, so a leg that skips fails T1;
 - `scripts/check-locale-legs.R`, a `locale_assertions` entry: after the
   `LC_ALL=C` leg's check, in T1 and in `t2-locale`, it switches to each
   locale by its exact name, asserts it folds "I" to the dotless U+0131 (the
@@ -119,70 +118,21 @@ with the job token (seor ADR 0013). `t2-sanitizers` runs R-hub's clang-asan
 container, an amd64 image, under emulation on the arm64 runner, as the
 former `sanitizers` job did.
 
-## The slow test tier
+## The retired test tiers
 
-Nine test files, the generated sweeps, the rewrite oracles and the fixture
-sweeps, took 275 s of a 719 s local run on 2026-12-01; the T2 check legs,
-five at once on `mac-docker`, take several times the local time, and the
-suite ran past their one-hour limit on 2026-11-30 (ROBO-vtckabwd). Each of
-those files calls `skip_slow_tier()` (`tests/testthat/helper-slow-tier.R`)
-before its first test, so the whole file skips, its quick tests too. It
-skips only when `ROBOTSTXTR_SLOW_TESTS` is exactly `false`; it does not
-call `skip_on_cran()`, since covr sets no `NOT_CRAN` and `coverage` must
-count the tier. A CRAN submission decides its own tier then.
+As of 2026-12-12 there is one test suite, and every check and coverage job runs
+all of it. The 2026-12-11 test cutover (`4c723b1`) removed two opt-in tiers
+with their files: the slow tier (`skip_slow_tier()`, off on the T2 check legs
+through `ROBOTSTXTR_SLOW_TESTS`) and the wall-clock timing tier
+(`skip_timing_tier()`, on in `x-macos` alone through `ROBOTSTXTR_TIMING`).
+Nothing read the two variables after that, so `.gitlab-ci.yml` no longer sets
+them (ROBO-vtckabwd).
 
-- Off: `t2-check-release`, `t2-check-oldrel`, `t2-check-devel`,
-  `t2-ascran`, `t2-sanitizers`, `t2-locale` and `x-floor`, in deep-check,
-  `v*` tag and `RELEASE=1` pipelines alike (`.gitlab-ci.yml`).
-- On: the local gate (its container never gets the variable), so no
-  slow-tier skip reaches its `allowed_skips`; `coverage`, whose 95% floor
-  counts the tier's lines; `x-macos`, on its own runner; and `t3-manual`.
-- What is lost: the tier on R oldrel, R devel, the R 4.1 floor and under
-  ASan. A regression only those files catch on another R version shows on
-  macOS (R release) or not at all; one on release R shows at the next push's
-  gate.
-
-## The timing tier
-
-No job but `x-macos` runs a wall-clock assertion (ROBO-akiaxfqp). The T1
-gate runs the suite twice, in the main leg and the `LC_ALL=C` leg, on a
-laptop the GitLab runner and other sessions often load (a load average of
-28 on 2026-12-06): about fifty timing bounds per gate, and now and then one
-lost, each loss a full T1 rerun (ROBO-ybazrhde, ROBO-twgjayea,
-ROBO-pcixqizr, ROBO-wwdowbmn).
-
-- **Counted, not timed.** A claim about operations ("one site-key call, not
-  one per host") is a call count: `rurl_call_counts()`
-  (`tests/testthat/helper-timing-guard.R`) counts the rurl calls a small
-  input and a large one make, and they must match. These run everywhere,
-  the gate included, and go red on the regression whatever the load. The
-  Sitemap parse (ROBO-qjynmmzw), the Sitemap site keys (ROBO-xhoqzawz) and
-  the WHATWG serialization of a repeated URL (ROBO-bnvdmdjr) are checked
-  this way; the two Sitemap paths keep a timing guard in the tier too, for
-  per-line work in robotstxtr's own code that no rurl count sees.
-- **The rest is opt-in.** Every other test that reads the clock calls
-  `skip_timing_tier()` before its first timing assertion, after the checks
-  it can make without a clock, and so skips unless `ROBOTSTXTR_TIMING` is
-  exactly `1`; `timing_best()` skips too. `test-timing-tier-akiaxfqp.R`
-  fails on a test that reads the clock (directly or through a helper its
-  file defines) unless a statement of its own body calls
-  `skip_timing_tier()` before the first comparison on the clock or on a
-  value timed earlier. The skip is in `.fleet-ci.yml`'s
-  `allowed_skips`.
-- **Where it runs.** `x-macos` sets `ROBOTSTXTR_TIMING: "1"`: its own runner,
-  no other leg beside it, weekly on the `deep-check` schedule. The tier
-  measured about 620 s of test time on this Mac on 2026-12-06 (803 s for 24 of
-  its 25 files with it on, 184 s off, load average 4 to 6; the 25th holds
-  one check of under a second). `x-macos` ran
-  those tests before the tier existed, since it sets `NOT_CRAN=true`, so its
-  hour is no tighter than it was; the `mac-docker` legs, whose one-hour
-  limit ROBO-vtckabwd met, now skip them, and each local gate leg runs
-  about ten minutes less. `x-macos` is allowed to fail, so a timing
-  regression shows as a failed `x-macos` to read, not as a red pipeline.
-- **On demand.** Before merging a change that could alter how a check
-  scales, run the tier locally on a quiet machine:
-  `ROBOTSTXTR_TIMING=1 Rscript -e 'devtools::test()'`, or one file with
-  `devtools::test(filter = "...")`.
+Dropping the timing tests is a recorded decision
+([test-refactor-spec.md](test-refactor-spec.md), "Retire outright at
+cutover"). What is left is `test-adversarial-limits.R`'s time limits on
+hostile inputs, which run everywhere and stop a runaway, so no job catches a
+check that merely becomes slower.
 
 ## macOS
 
@@ -215,10 +165,9 @@ image and runs the Mac's own CRAN R at `/usr/local/bin` (ROBO-sdltipng).
   The template's `LC_ALL=C.UTF-8` is replaced by `en_US.UTF-8` in the
   script; the case-folding legs stay with `t2-locale`.
 - **None of the maintainer's R files.** The job runs as the maintainer,
-  whose `~/.Renviron` sets API keys (the OSS Index ones would turn on
-  `test-security.R`'s live audit) and whose `~/.Rprofile` and
-  `~/.R/Makevars` would change R's output and the compiler flags. The
-  script points `R_ENVIRON_USER`, `R_PROFILE_USER`, `R_MAKEVARS_USER`,
+  whose `~/.Renviron` sets API keys (the OSS Index ones among them) and whose
+  `~/.Rprofile` and `~/.R/Makevars` would change R's output and the compiler
+  flags. The script points `R_ENVIRON_USER`, `R_PROFILE_USER`, `R_MAKEVARS_USER`,
   `R_CHECK_ENVIRON` and `R_BUILD_ENVIRON` at empty files before R first
   starts, and still unsets `OSSINDEX_USER` and `OSSINDEX_TOKEN`.
 
@@ -364,9 +313,8 @@ would inherit it.
   the template enforces, and no job keeps an R library cache), and
   `dev/verify.sh` and `dev/gates.R`, whose gates are now `.fleet-ci.yml`
   gates.
-- **Comments in `tests/` and the dated release audits under `design/` still
-  name the former hook** (`test-security.R`, `dev/verify.sh`); a CI migration
-  does not edit `tests/`, and the audits record what ran at the time.
+- **The dated release audits under `design/` still name the former hook**
+  (`dev/verify.sh`): they record what ran at the time.
 - **Pandoc** comes from the fleet image (`.fleet-ci/toolchain`, 3.10), which
   reproduces the committed `README.md`. `scripts/check-toolchain.R` checks a
   local pandoc against it, so a local README knit writes what the gate
