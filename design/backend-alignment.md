@@ -42,12 +42,12 @@ are to be mirrored in the Bing tester.
 
 | Outcome | Tracker | Completion boundary |
 | --- | --- | --- |
-| Corrected backend integration | ROBO-xwzztzqh | Ten child outcomes, all required: the existing batched re-vendor ROBO-jtsmzesl; eight correction outcomes ROBO-kuxdvvpi, ROBO-mtjcdmjm, ROBO-ofsrftdt, ROBO-spssfbdo, ROBO-akmpmvht, ROBO-gwmdrbrv, ROBO-polznjqh and ROBO-xpzkfjbj; and ROBO-hegmdbon. Remains part of ROBO-kgqlcpjn, the 0.4.0 release. |
+| Corrected backend integration | ROBO-xwzztzqh | Ten child outcomes, all required: the existing batched re-vendor ROBO-jtsmzesl; eight correction outcomes ROBO-kuxdvvpi, ROBO-mtjcdmjm, ROBO-ofsrftdt, ROBO-spssfbdo, ROBO-akmpmvht, ROBO-gwmdrbrv, ROBO-polznjqh and ROBO-xpzkfjbj; and ROBO-hegmdbon. The corrected pins are vendored: robotstxtbing 0.2.0, and robotstxtyandex 0.3.1 (ROBO-jtsmzesl) and then 0.4.0 (b7a9c9f). Remains part of ROBO-kgqlcpjn, the 0.4.0 release. |
 | Reproducible comparison and study handoff | ROBO-idxyoxnv | Five child outcomes below; separate from the 0.4.0 release scope. |
 | Evidence, coverage and work routing | ROBO-lohuovpm | Versioned evidence inventory; source, local-library, tester and crawler claims separated; every remaining gap owned. Delivered as `design/backend-evidence-inventory.tsv` and the section below. |
 | Google source-audit conformance corpus | ROBO-zjkemhjf | Durable, reproducible selected cases from the 122-case source audit. The tracker shows it `todo` on 2026-11-23, while [the findings record](google-source-audit.md), titled for it and landed by ROBO-vxmeoqcr, calls itself the committed outcome. Which one stands is the owner's call. The record's two deferred items are routed to it in the inventory. |
 | Google index-fallback boundaries | ROBO-yuqtnqbj | Done: the gf `index` family and `test-google-index-fallback-yuqtnqbj.R`. Kept here as a closed prerequisite so the family is not re-derived. |
-| Versioned union replay | ROBO-tnbhhzvk | One manifest for all three backend identities, exact comparable inputs, historical versus corrected-pin outputs and explicit exclusions. |
+| Versioned union replay | ROBO-tnbhhzvk | Delivered 2026-12-12: [the replay](union-replay.md) at robotstxtr 77483be, with one manifest for both pins, every changed answer by cause, and explicit exclusions (`dev/union-replay/`). |
 | Comparison catalog and study-impact handoff | ROBO-gqcjmekm | Evidence-qualified catalog, old/new impact manifest and downstream ticket ownership. |
 
 The comparison epic composes ROBO-lohuovpm, ROBO-zjkemhjf,
@@ -103,8 +103,8 @@ comments or committed corpus.
 | --- | --- | --- |
 | Bing | BING-nayqrubx (the driver checks the editor's scheme before Test) is in progress, unblocked since BING-jekrqonq landed. Then BING-snztgvmf resumes at run order 100 on the owner's go-ahead, and BING-mabpuxza runs its later-date replays, the served one through BING-jekrqonq's per-unit-host runner. BING-sttdkzpf and BING-zwzuhnqg are offline documentation and gate follow-ups. | Their finalized evidence feeds BING-yhfmjkuj, the 0.2.0 release. |
 | Yandex | YDX-vakiowhn has merged plans and needs capture, finalization and replication on the YDX-sosxgkbk surface. YDX-uawkbqtk's frozen plan (7c143a7, 2a801da) needs a capture, under the 2026-11-23 authorization, and a replication on a later UTC date before implementation. | YDX-vgomfspr, the 0.3.0/profile yandex-0.2.0 release, depends on YDX-vakiowhn and YDX-uawkbqtk. |
-| Google | ROBO-yuqtnqbj is done. The source-audit families are dispositioned in [the findings record](google-source-audit.md); what remains under ROBO-zjkemhjf is the owner's call above and the record's two deferred items. | The pinned index family and whatever ROBO-zjkemhjf keeps feed ROBO-tnbhhzvk. |
-| Comparison inventory | Delivered by ROBO-lohuovpm (below). It is refreshed when BING-yhfmjkuj, YDX-vgomfspr or ROBO-jtsmzesl moves. | The final corrected-pin replay also waits on ROBO-xwzztzqh. |
+| Google | ROBO-yuqtnqbj is done. The source-audit families are dispositioned in [the findings record](google-source-audit.md); what remains under ROBO-zjkemhjf is the owner's call above and the record's two deferred items. | The pinned index family fed ROBO-tnbhhzvk (`dev/union-replay/cases/google-index.tsv`). |
+| Comparison inventory | Delivered by ROBO-lohuovpm (below). It is refreshed when BING-yhfmjkuj, YDX-vgomfspr or ROBO-jtsmzesl moves. | The corrected-pin replay is delivered: [union-replay.md](union-replay.md). |
 | Target encoding | ROBO-zbqwvoyb is the maintainer's decision; ROBO-eaeawkwc is fixed (2026-11-29). | ROBO-cpmbfgof, and the crawler-request questions folded into ROBO-oxfpgdrx. |
 
 Parallel repository work does not imply concurrent authenticated captures.
@@ -155,7 +155,8 @@ Unicode correction. They do not implement matcher fixes.
   corrected comparable denominator; its split cases are not independent mismatch
   mechanisms. Keep its fragment-bearing exclusions and original records visible.
   New pins produce new versioned results; they do not rewrite historical
-  records. The denominators are recalculated below.
+  records. The denominators are recalculated below; the result at the
+  corrected pins is [the versioned replay](union-replay.md).
 - The 2026-11-18 source audit's 122 cases include controls and existing families.
   Findings record: [Google source audit](google-source-audit.md). Every family
   it names is a row of the inventory, by its scratch ids. Index-specific
@@ -306,8 +307,8 @@ longer exists).
 `design/backend-evidence-inventory.tsv` lists, one row per mechanism and
 engine, what is known, from which kind of evidence, in which lifecycle state,
 how the difference is disposed of, and who owns what is left. It is stamped as
-of 2026-11-23. A refresh follows when BING-yhfmjkuj, YDX-vgomfspr or
-ROBO-jtsmzesl moves, since each of those changes many rows at once. The file
+of 2026-11-23; the eight `utw-` rows ROBO-tnbhhzvk owns are of 2026-12-12. A
+refresh follows when BING-yhfmjkuj, YDX-vgomfspr or ROBO-jtsmzesl moves, since each of those changes many rows at once. The file
 is assembled from committed records and tracker reads; shipping it needs no
 live session. Only committed or synthesized evidence is cited.
 
@@ -443,8 +444,10 @@ The 59 split cells are not 59 mechanisms: the inventory carries the verified
 ones as library rows (`utw-cyrillic`, `utw-empty-disallow`, `utw-stacked-ctl`,
 and the replay's library artifacts `utw-latin1-literal` and
 `utw-fieldname-lookalike`), each naming the native row with the tester
-evidence, and keeps the rest as `utw-tier-b-splits` for the versioned replay
-(ROBO-tnbhhzvk).
+evidence, and keeps the rest as `utw-tier-b-splits`. The versioned replay
+(ROBO-tnbhhzvk, [union-replay.md](union-replay.md)) ran the same cells at the
+corrected pins: 51 of the 59 are still split, 8 are unanimous and 26 others
+became split, 77 in all. The figures above stay those of 674471d.
 
 ### Reconciliation, 2026-11-23
 
@@ -478,6 +481,7 @@ forms, folds the `msnbot` qualification into it (inventory `nc-msnbot`).
 - [Engine disagreement catalog](engine-disagreements.md): existing per-class research; historical verdicts require reconciliation with later adopted evidence. The inventory's `ed-` rows carry the later tester answers.
 - [Google source audit](google-source-audit.md): the source audit's findings record, family by family; ROBO-zjkemhjf and ROBO-yuqtnqbj.
 - [Target encoding matrix](target-encoding-matrix.md): target-side evidence on all three engines, with labels.
+- [Versioned union replay](union-replay.md): the three backends on the union corpus at 674471d and 77483be.
 - [Evidence inventory](backend-evidence-inventory.tsv): the versioned, machine-readable ledger described above.
 - Sibling Bing: docs/PROJECT_TRACKING.md, docs/DECISIONS.md and docs/UNION_THREE_WAY_LIBRARY_DIFFERENTIAL_2026-07-24.md.
 - Sibling Yandex: docs/PROBE_PROGRAM.md, docs/EVIDENCE_POLICY.md, docs/PROBE_COLLECTION_DECISION_2026-11-15.md and docs/PROBE_COLLECTION_DECISION_2026-11-23.md.
