@@ -447,18 +447,124 @@ test_that("Sitemap and other non-rule lines name the readers that use them", {
     "Sitemap: https://example.com/s.xml", "Crawl-delay: 5",
     "Clean-param: ref /shop", "Host: example.com", "Content-Signal: search=yes"
   )))
-  expect_identical(x$diagnostics$line, c(NA, 6:9))
+  expect_identical(x$diagnostics$line, c(NA, 6:8))
   expect_identical(x$diagnostics$directive,
-                   c(NA, "sitemap", "crawl-delay", "clean-param", "host"))
+                   c(NA, "sitemap", "crawl-delay", "clean-param"))
   expect_identical(
     bs_named(x, 6L),
     c("google", "bing", "yandex")
   )
-  expect_identical(bs_named(x, 7L), c("bing", "yandex"))
+  # Yandex ignores Crawl-delay and Host (both announced in 2018).
+  expect_identical(bs_named(x, 7L), "bing")
   expect_identical(bs_named(x, 8L), "yandex")
   expect_match(x$diagnostics$message[[4L]],
                "Yandex reads it as a Clean-param line.", fixed = TRUE)
-  expect_identical(bs_named(x, 9L), "yandex")
+
+  # A value the reader does not accept is ignored. Google wants a full
+  # Sitemap URL; Bing and Yandex take any value but an empty one.
+  bad <- bs_page(c("Sitemap:", "Crawl-delay: soon", "Crawl-delay:",
+                   "Clean-param:", "Clean-param: ref shop"))
+  expect_identical(bs_rows(robots_validate_text(bad)$diagnostics),
+                   "NA warning html_body")
+  x <- robots_validate_text(bs_page("Sitemap: our pages"))
+  expect_identical(bs_named(x, 6L), c("bing", "yandex"))
+})
+
+test_that("a group no crawler can select is only counted", {
+  # RFC 9309 section 2.2.1: a product token holds letters, `_` and `-`.
+  for (agent in c("", "1bot", "* x")) {
+    body <- bs_page(c(paste("User-agent:", agent), "Disallow: /x"))
+    expect_identical(bs_decided(body, 7L), if (agent == "* x") {
+      c("google", "claude", "gemini")
+    } else {
+      character()
+    }, label = agent)
+    x <- robots_validate_text(body)
+    expect_identical(bs_named(x, 6L), bs_decided(body, 7L), label = agent)
+    expect_identical(bs_named(x, 7L), bs_decided(body, 7L), label = agent)
+  }
+  # Beside a line that names a crawler, the group's rules count.
+  body <- bs_page(c("User-agent: 1bot", "User-agent: *", "Disallow: /x"))
+  x <- robots_validate_text(body)
+  expect_identical(x$diagnostics$line, c(NA, 7L, 8L))
+  expect_identical(bs_named(x, 8L), bs_star)
+  # Bing and Yandex select some values of their own crawlers that are no
+  # whole token.
+  for (case in list(c("bingbot/2.0", "bingbot"),
+                    c("YandexBot/3.0", "YandexBot"),
+                    c("YandexBot/4", "YandexBot"))) {
+    body <- bs_page(c(paste("User-agent:", case[[1L]]), "Disallow: /x"))
+    x <- robots_validate_text(body)
+    decided <- bs_decided(body, 7L, case[[2L]])
+    expect_identical(bs_named(x, 6L), decided, label = case[[1L]])
+    expect_identical(bs_named(x, 7L), decided, label = case[[1L]])
+  }
+})
+
+test_that("a User-agent line the RFC 9309 matcher skips does not name it", {
+  # RFC 9309 section 2.3 wants UTF-8, so the comment's byte loses the line.
+  body <- c(charToRaw("<html>\nUser-agent: * # "), as.raw(0xe9),
+            charToRaw("\nDisallow: /x\n"))
+  x <- robots_validate_text(body)
+  expect_identical(bs_decided(body, 3L), setdiff(bs_star, "rfc9309"))
+  expect_identical(bs_named(x, 2L), bs_decided(body, 3L))
+  expect_identical(bs_named(x, 3L), bs_decided(body, 3L))
+})
+
+test_that("a reader is not named for a rule it can match to no URL", {
+  cases <- list(
+    c("Disallow: cookies", "https://example.com/cookies"),
+    c("Disallow: https://example.com/x", "https://example.com/x"),
+    c("Disallow: /caf\u00e9", "https://example.com/caf%C3%A9",
+      "https://example.com/caf\u00e9"),
+    c("Disallow: /\u0142", "https://example.com/%C5%82",
+      "https://example.com/\u0142"),
+    c("Disallow: /%c3%a9", "https://example.com/%C3%A9",
+      "https://example.com/%c3%a9"),
+    c("Disallow: /%41", "https://example.com/A",
+      "https://example.com/%41"),
+    c("Disallow: *x", "https://example.com/x")
+  )
+  seen <- lapply(cases, function(case) {
+    body <- bs_page(c("User-agent: *", case[[1L]]))
+    decided <- unlist(lapply(case[-1L], function(url) {
+      bs_decided(body, 7L, url = url)
+    }))
+    named <- bs_named(robots_validate_text(body), 7L)
+    expect_setequal(named, decided)
+    named
+  })
+  expect_identical(seen[[1L]], character())
+  expect_false(any(c("bing", "yandex") %in% seen[[3L]]))
+  expect_false("yandex" %in% seen[[4L]])
+  expect_false("yandex" %in% seen[[6L]])
+  expect_identical(seen[[7L]], bs_star)
+})
+
+test_that("an empty rule counts only where it changes a decision", {
+  # RFC 9309 section 2.2.2: an empty pattern matches nothing. Yandex reports
+  # an empty Disallow as the rule that allows the URL.
+  x <- robots_validate_text(bs_page(c("User-agent: *", "Disallow:")))
+  expect_identical(bs_named(x, 7L), "yandex")
+  x <- robots_validate_text(bs_page(c("User-agent: *", "Allow:")))
+  expect_identical(bs_named(x, 7L), character())
+
+  # It ends its group's User-agent lines (section 2.1): without it the next
+  # group's rules would bind examplebot too.
+  group <- c("User-agent: *", "Disallow: /x")
+  body <- bs_page(c("User-agent: examplebot", "Disallow:", group))
+  expect_identical(bs_decided(body, 9L), c("claude", "gemini"))
+  without <- bs_page(c("User-agent: examplebot", group))
+  expect_identical(bs_decided(without, 8L), bs_star)
+  x <- robots_validate_text(body)
+  expect_identical(bs_named(x, 7L), c("google", "bing", "yandex", "rfc9309"))
+  # Not beside a rule that ends them, and for Bing not beside an unknown line.
+  x <- robots_validate_text(bs_page(c("User-agent: examplebot", "Disallow:",
+                                      "Disallow: /y", group)))
+  expect_identical(bs_named(x, 7L), "yandex")
+  x <- robots_validate_text(bs_page(c("User-agent: examplebot", "Disallow:",
+                                      "<p>", group)))
+  expect_identical(bs_named(x, 7L), c("google", "yandex", "rfc9309"))
 })
 
 test_that("`per_line = TRUE` adds the acted-on rows to every other row", {

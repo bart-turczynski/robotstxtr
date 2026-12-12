@@ -103,14 +103,18 @@ row for each line a reader acts on, and the rows about the bytes or the
 fetch: \code{byte_order_mark}, \code{nul_byte} on an acted-on line,
 \code{utf16_or_utf32_encoding}, \code{body_truncated} and the \code{acquisition_},
 \code{redirect_} and \code{content_type_} codes. A line is acted on when it is a
-User-agent line that opens or joins a group, an Allow or Disallow line in a
-group, or a Sitemap line, and, for Bing and Yandex, a \code{Crawl-delay} line
-or, for Yandex, a \code{Clean-param} or \code{Host} line. A rule with no User-agent
-line before it is ignored by every reader. The readers are those of
-\code{\link[=robots_engine_contract_v1]{robots_engine_contract_v1()}}, each with its own parser and groups: Google,
-Bing, Yandex and the RFC 9309 matcher are named for a group of any crawler,
-ChatGPT, Claude and Gemini only for a group that binds their own page
-fetcher.
+User-agent line that can name a crawler, an Allow or Disallow line in such a
+line's group, a Sitemap line or, for Bing, a \code{Crawl-delay} line or, for
+Yandex, a \code{Clean-param} line, and the reader accepts its value. A reader is
+not named for a rule it can match to no URL, such as \code{Disallow: private} or,
+for Bing and Yandex, one holding a raw accented letter. An empty \code{Allow} or
+\code{Disallow} counts only where it changes something: it keeps the next group
+apart, or Yandex reads an empty \code{Disallow} as allowing every URL. A rule
+with no User-agent line before it is ignored by every reader. The readers
+are those of \code{\link[=robots_engine_contract_v1]{robots_engine_contract_v1()}}, each with its own parser and
+groups: Google, Bing, Yandex and the RFC 9309 matcher are named for a group
+of any crawler, ChatGPT, Claude and Gemini only for a group that binds their
+own page fetcher.
 
 \code{per_line = TRUE} adds every other finding back: the lines no reader acts
 on, the findings on the acted-on lines, and \code{no_rules} or

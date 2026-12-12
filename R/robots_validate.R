@@ -87,14 +87,18 @@ validation_unsupported <- c(
 #' fetch: `byte_order_mark`, `nul_byte` on an acted-on line,
 #' `utf16_or_utf32_encoding`, `body_truncated` and the `acquisition_`,
 #' `redirect_` and `content_type_` codes. A line is acted on when it is a
-#' User-agent line that opens or joins a group, an Allow or Disallow line in a
-#' group, or a Sitemap line, and, for Bing and Yandex, a `Crawl-delay` line
-#' or, for Yandex, a `Clean-param` or `Host` line. A rule with no User-agent
-#' line before it is ignored by every reader. The readers are those of
-#' [robots_engine_contract_v1()], each with its own parser and groups: Google,
-#' Bing, Yandex and the RFC 9309 matcher are named for a group of any crawler,
-#' ChatGPT, Claude and Gemini only for a group that binds their own page
-#' fetcher.
+#' User-agent line that can name a crawler, an Allow or Disallow line in such a
+#' line's group, a Sitemap line or, for Bing, a `Crawl-delay` line or, for
+#' Yandex, a `Clean-param` line, and the reader accepts its value. A reader is
+#' not named for a rule it can match to no URL, such as `Disallow: private` or,
+#' for Bing and Yandex, one holding a raw accented letter. An empty `Allow` or
+#' `Disallow` counts only where it changes something: it keeps the next group
+#' apart, or Yandex reads an empty `Disallow` as allowing every URL. A rule
+#' with no User-agent line before it is ignored by every reader. The readers
+#' are those of [robots_engine_contract_v1()], each with its own parser and
+#' groups: Google, Bing, Yandex and the RFC 9309 matcher are named for a group
+#' of any crawler, ChatGPT, Claude and Gemini only for a group that binds their
+#' own page fetcher.
 #'
 #' `per_line = TRUE` adds every other finding back: the lines no reader acts
 #' on, the findings on the acted-on lines, and `no_rules` or
@@ -2210,14 +2214,15 @@ html_active_kinds <- c(
   disallow = "a Disallow rule in a User-agent group",
   sitemap = "a Sitemap line",
   "crawl-delay" = "a Crawl-delay line",
-  "clean-param" = "a Clean-param line",
-  host = "a Host line"
+  "clean-param" = "a Clean-param line"
 )
 
-# The lines of `bytes` a reader acts on: a User-agent line that opens or
-# joins a group, an Allow or Disallow line in a group, a Sitemap line, and
-# Bing's and Yandex's Crawl-delay (and Yandex's Clean-param and Host) lines.
-# A rule before any User-agent line is in no group, so no reader applies it.
+# The lines of `bytes` a reader acts on: a User-agent line some crawler's
+# token can select, an Allow or Disallow line that can match a path in a group
+# with such a line, a Sitemap line, Bing's Crawl-delay and Yandex's
+# Clean-param lines, each with a value the reader accepts. An empty rule
+# counts where the reader reports it as a match (Yandex's empty Disallow) or
+# where it keeps the next group apart (html_empty_ends()).
 # Returns a character matrix, one row per line in file order (row names the
 # line numbers) and one column per reader, holding the directive the reader
 # reads the line as, NA where it ignores the line.
@@ -2225,28 +2230,26 @@ html_active_kinds <- c(
 # Each reader's lines are its own, never another's. Google, Bing and Yandex
 # get the lines their parse_inventory_v1() views list, read here from the same
 # parses (building the inventory's value columns takes seconds on a page with
-# thousands of groups). rfc9309 has no inventory, so its lines come from its
-# matcher's own stages. These four read the groups of any crawler. The agent
-# readers are one crawler each, so each gets only the lines of the groups that
-# bind it (html_agent_lines()). `stored_size` and `cut` (the body was cut at
-# max_bytes) decide whether the file is over Claude's refusal limit, where no
-# rule applies, or, when `fetched`, over the size past which Yandex ignores
-# the file.
-html_active_lines <- function(bytes, parsed, groups, stored_size,
-                              cut = FALSE, fetched = FALSE) {
+# thousands of groups), less those their parse or matcher drops. rfc9309 has
+# no inventory, so its lines come from its matcher's own stages. These four
+# read the groups of any crawler. The agent readers are one crawler each, so
+# each gets only the lines of the groups that bind it (html_agent_lines()).
+# `sitemaps`: the lines whose Sitemap value the validator accepts.
+# `stored_size` and `cut` (the body was cut at max_bytes) decide whether the
+# file is over Claude's refusal limit, where no rule applies, or, when
+# fetched, over the size past which Yandex ignores the file. `http_status` is
+# NA for supplied text.
+html_active_lines <- function(bytes, parsed, groups, sitemaps, stored_size,
+                              cut = FALSE, http_status = NA_integer_) {
   over <- function(limit) stored_size > limit || (cut && stored_size >= limit)
-  google <- html_google_view(bytes, parsed, groups)
-  claude <- if (over(claude_refusal_limit_v1())) {
-    NULL
+  google <- html_google_view(bytes, parsed, groups, sitemaps)
+  decoded <- reader_body_v1(bytes, "claude")
+  claude <- if (identical(decoded, bytes)) {
+    google
   } else {
-    decoded <- reader_body_v1(bytes, "claude")
-    if (identical(decoded, bytes)) {
-      google
-    } else {
-      read <- as.data.frame(robotstxtr_validation_parse_(decoded),
-                            stringsAsFactors = FALSE)
-      html_google_view(decoded, read, validation_groups(read))
-    }
+    read <- as.data.frame(robotstxtr_validation_parse_(decoded),
+                          stringsAsFactors = FALSE)
+    html_google_view(decoded, read, validation_groups(read))
   }
   views <- list(
     google = html_line_kinds(
@@ -2254,21 +2257,20 @@ html_active_lines <- function(bytes, parsed, groups, stored_size,
       c(rep("user-agent", nrow(google$agents)), google$rules$type,
         rep("sitemap", length(google$sitemap)))
     ),
-    bing = html_native_lines(bing_parse_inventory(list(bytes))[[1L]]),
-    yandex = if (fetched && over(512000L)) {
-      character()
-    } else {
-      html_native_lines(yandex_parse_inventory(list(bytes))[[1L]])
-    },
+    bing = html_bing_lines(bytes),
+    yandex = html_yandex_lines(bytes),
     rfc9309 = html_rfc9309_lines(bytes),
     chatgpt = html_agent_lines(google, "chatgpt"),
-    claude = if (is.null(claude)) {
-      character()
-    } else {
-      html_agent_lines(claude, "claude")
-    },
+    claude = html_agent_lines(claude, "claude"),
     gemini = html_agent_lines(google, "gemini")
   )
+  unused <- c(
+    if (over(claude_refusal_limit_v1())) "claude",
+    if (!is.na(http_status)) {
+      if (over(512000L)) "yandex"
+    }
+  )
+  views[unused] <- list(character())
   lines <- sort(unique(as.integer(unlist(lapply(views, names),
                                          use.names = FALSE))))
   out <- vapply(views, function(view) {
@@ -2283,20 +2285,35 @@ html_line_kinds <- function(line, kind) {
   structure(as.character(kind), names = as.character(line))
 }
 
-# The User-agent, grouped rule and Sitemap lines of Google's parse: of a body
-# over its 512,000-byte window, only those that end inside it.
-html_google_view <- function(bytes, parsed, groups) {
-  read <- function(line) {
+# Which empty rules (`empty`, by rule; `group` the rules' groups) end their
+# group's User-agent lines, where without one the next group's lines would
+# join it: a group's first, unless the group has a rule with a value, is the
+# last of `groups` or may be ended by another line too (`sealed`).
+html_empty_ends <- function(group, empty, groups, sealed = integer()) {
+  empty & !duplicated(group) &
+    !group %in% c(group[!empty], sealed, max(0L, groups))
+}
+
+# The User-agent, grouped rule and Sitemap lines Google uses: of a body over
+# its 512,000-byte window, only those that end inside it.
+html_google_view <- function(bytes, parsed, groups, sitemaps = integer()) {
+  inside <- function(line) {
     if (length(bytes) <= 512000L) {
       return(rep(TRUE, length(line)))
     }
     validation_line_last_byte(bytes, line) <= 512000L
   }
-  sitemap <- parsed$line[parsed$type == "sitemap"]
+  agents <- groups$agents[inside(groups$agents$line), , drop = FALSE]
+  rules <- groups$rules[inside(groups$rules$line), , drop = FALSE]
+  used <- vapply(lapply(rules$value, charToRaw), rule_value_leads,
+                 logical(1L)) |
+    html_empty_ends(rules$group, rules$empty, agents$group)
+  # A value Google reads no token from (`1bot`) names no crawler.
+  agents <- agents[agents$global | nzchar(agents$token), , drop = FALSE]
   list(
-    agents = groups$agents[read(groups$agents$line), , drop = FALSE],
-    rules = groups$rules[read(groups$rules$line), , drop = FALSE],
-    sitemap = sitemap[read(sitemap)]
+    agents = agents,
+    rules = rules[used & rules$group %in% agents$group, , drop = FALSE],
+    sitemap = sitemaps[inside(sitemaps)]
   )
 }
 
@@ -2320,22 +2337,67 @@ html_agent_lines <- function(view, reader) {
                   c(rep("user-agent", sum(binds)), rules$type))
 }
 
-# The lines of a vendored core's own parse inventory (Bing's or Yandex's). A
-# body Bing's parser refuses has no groups and no lines.
-html_native_lines <- function(native) {
+# The lines of Bing's own parse inventory that it uses. A body its parser
+# refuses has none.
+html_bing_lines <- function(bytes) {
+  native <- bing_parse_inventory(list(bytes))[[1L]]
   if (is.null(native$groups)) {
     return(character())
   }
-  agents <- unlist(native$groups$agent_lines, use.names = FALSE)
   rules <- native$rules
-  grouped <- !is.na(rules$group_id)
   other <- native$other_lines
-  acted <- other$type %in% c("sitemap", "crawl_delay", "clean_param", "host")
-  html_line_kinds(
-    c(agents, rules$line[grouped], other$line[acted]),
-    c(rep("user-agent", length(agents)), rules$type[grouped],
+  # A line of another kind may end the User-agent lines too.
+  sealed <- findInterval(other$line[other$type != "user_agent"],
+                         native$groups$line)
+  used <- rules$rule_status == "matchable" |
+    (rules$rule_status == "missing_leading_slash" &
+       vapply(rules$value_raw, rule_value_leads, logical(1L))) |
+    html_empty_ends(rules$group_id, rules$rule_status == "empty",
+                    native$groups$group_id, sealed)
+  html_native_lines(native, used, bing_parse_inventory,
+                    bing_supported_profiles_v1()$accepted_token)
+}
+
+# The lines of Yandex's own parse inventory that it uses. Its matcher reports
+# an empty Disallow as the rule that allows a URL, and skips an empty Allow.
+html_yandex_lines <- function(bytes) {
+  native <- yandex_parse_inventory(list(bytes))[[1L]]
+  html_native_lines(
+    native, native$rules$type == "disallow" |
+      lengths(native$rules$value_raw) > 0L,
+    yandex_parse_inventory, yandex_supported_profiles_v1()$accepted_token
+  )
+}
+
+# The lines of a vendored core's inventory `native`, with the rules `used`,
+# less those its own diagnostics reject. A User-agent line counts when its
+# value is a whole product token or `*`, or when the core (`parse`) selects it
+# for one of its own crawlers (`tokens`), as Bing does `bingbot/2.0`.
+html_native_lines <- function(native, used, parse, tokens) {
+  values <- unlist(native$groups$group_agents, recursive = FALSE)
+  live <- lengths(values) > 0L &
+    nchar(validation_agent_readings(values), "bytes") == lengths(values)
+  live[!live] <- vapply(
+    parse(lapply(values[!live], function(value) {
+      c(charToRaw("User-agent: "), value)
+    }), tokens),
+    function(read) any(lengths(read$selected) > 0L), logical(1L)
+  )
+  agents <- as.integer(unlist(native$groups$agent_lines))[live]
+  rules <- native$rules
+  used <- used & rules$group_id %in% findInterval(agents, native$groups$line)
+  other <- native$other_lines
+  acted <- other$type %in% c("sitemap", "crawl_delay", "clean_param")
+  out <- html_line_kinds(
+    c(agents, rules$line[used], other$line[acted]),
+    c(rep("user-agent", length(agents)), rules$type[used],
       gsub("_", "-", other$type[acted], fixed = TRUE))
   )
+  rejected <- native$diagnostics$line[native$diagnostics$code %in% c(
+    "unmatchable_rule", "invalid_rule", "ignored_directive", "empty_sitemap",
+    "empty_crawl_delay", "invalid_crawl_delay", "crawl_delay_overflow"
+  )]
+  out[!names(out) %in% rejected]
 }
 
 # The RFC 9309 matcher's lines under its reading `p`, from its own line and
@@ -2351,10 +2413,14 @@ html_rfc9309_lines <- function(bytes) {
       !is.null(rfc9309_agent_v1(line$value, p[["ua_value"]])$agent)
   }, logical(1L))
   groups <- rfc9309_stage_groups_v1(stage$lines, stage$malformed, p, pre)$groups
-  rules <- unlist(lapply(groups, `[[`, "rules"), recursive = FALSE)
+  by_group <- lapply(groups, `[[`, "rules")
+  rules <- unlist(by_group, recursive = FALSE)
+  empty <- vapply(rules, function(rule) length(rule$pattern), 0L) == 0L
+  used <- !empty | html_empty_ends(rep(seq_along(groups), lengths(by_group)),
+                                   empty, seq_along(groups))
   html_line_kinds(
-    c(which(agent), vapply(rules, `[[`, integer(1L), "line")),
-    c(rep("user-agent", sum(agent)), vapply(rules, `[[`, "", "type"))
+    c(which(agent), vapply(rules[used], `[[`, integer(1L), "line")),
+    c(rep("user-agent", sum(agent)), vapply(rules[used], `[[`, "", "type"))
   )
 }
 
@@ -2404,10 +2470,9 @@ html_body_message <- function(n_active, n_other, per_line) {
   )
 }
 
-# Which rows of an HTML body the default report keeps: the html_body row, one row per line a
-# reader acts on, and the rows about the bytes or the fetch. Every other
-# finding is about a line no reader acts on, or about the file as a
-# robots.txt, which a page is not.
+# Which rows of an HTML body the default report keeps: the html_body row, one
+# row per line a reader acts on, and the rows about the bytes or the fetch.
+# Every other finding is left out, and the html_body row says so.
 html_body_kept <- function(rows, active_lines) {
   rows$code %in% c("html_body", "html_body_active_line", "byte_order_mark",
                    "utf16_or_utf32_encoding", "body_truncated") |
@@ -3575,17 +3640,21 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # of the lines every reader ignores (ROBO-xwldycai, html_body_kept() below).
   body_kind <- body_kind_advisory(body_read_kind(stored_bytes),
                                   body_read_kind(bytes))
-  html_lines <- integer()
   if (identical(body_kind, "html")) {
+    sitemap_bad <- vapply(sitemap_found, function(found) {
+      any(found$code %in% c("invalid_sitemap_url",
+                            "unsupported_sitemap_scheme"))
+    }, logical(1L))
     html_active <- html_active_lines(
-      bytes, parsed, groups, stored_size, cut = body_truncated,
-      fetched = !identical(fetch_outcome, "supplied")
+      bytes, parsed, groups,
+      parsed$line[setdiff(is_sitemap, which(sitemap_bad))], stored_size,
+      cut = body_truncated, http_status = http_status
     )
     html_lines <- as.integer(rownames(html_active))
+    html_ignored <- setdiff(parsed$line[active], html_lines)
     add_diagnostic(
       NA_integer_, "warning", "html_body", NA_character_,
-      html_body_message(length(html_lines),
-                        sum(!parsed$line[active] %in% html_lines), per_line)
+      html_body_message(length(html_lines), length(html_ignored), per_line)
     )
     if (length(html_lines) > 0L) {
       add_chunk(
@@ -12845,10 +12914,16 @@ misplaced_bom_hidden <- function(line, skip_start) {
   list(directive = type, message = paste0(message, hidden, tail))
 }
 
+# Whether a rule value (`bytes`) can match a URL path, which starts with `/`:
+# an empty one, or one that opens with neither `/` nor `*`, never does.
+rule_value_leads <- function(bytes) {
+  length(bytes) > 0L && bytes[[1L]] %in% charToRaw("/*")
+}
+
 rule_value_diagnostics <- function(value, written = charToRaw(value)) {
   bytes <- charToRaw(value)
   found <- list()
-  if (!bytes[[1L]] %in% charToRaw("/*")) {
+  if (!rule_value_leads(bytes)) {
     message <- paste0(
       "Pattern does not start with '/' or '*'; URL paths always start ",
       "with '/', so this rule never matches."
