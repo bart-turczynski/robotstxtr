@@ -175,7 +175,7 @@ Cells are from `coverage.tsv`; families are in `encoding.tsv`.
 | Slash in a rule's query | 14 | 14 | 0 | `query-slash`, index cases |
 | Slash in the target's query | 3 | 3 | 0 | `query-slash`, index cases |
 | Trailing star | 31 | 24 | 3 | `idx-priority-loses` (`*$`) |
-| Field name outside the known set | 335 | 265 | 82 | |
+| Field name outside the known set | 324 | 261 | 82 | |
 | One agent in two lines | 346 | 308 | 33 | |
 | Empty `User-agent` | 4 | 4 | 0 | |
 | Group with no rule at the end of the body | 0 | 0 | | `empty-group` |

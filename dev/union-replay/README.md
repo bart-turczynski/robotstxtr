@@ -69,11 +69,27 @@ Tests, from the package root:
 Rscript dev/union-replay/tests/run.R
 ```
 
-They read the frozen records from the robotstxt-cpp-bing checkout beside this
-repository, or from `UNION_REPLAY_BING`, and evaluate the encoding cases with
-the package in this tree. A failing encoding test after a re-vendor means the
-results describe an older pin: make a new versioned result, do not edit this
-one.
+They read the frozen records and the fixtures from the git objects of the
+robotstxt-cpp-bing and robotstxtyandex checkouts beside this repository, or
+from `UNION_REPLAY_BING` and `UNION_REPLAY_YANDEX`. They need no rebuilt
+corpus: a Tier B body is made again from its Tier A body and found by digest.
+
+`changes.tsv`, `coverage.tsv` and `exclusions.tsv` are recomputed and compared
+in every column. The encoding cases, and the `new_*` and `none_*` decisions and
+lines of `changes.tsv`, are evaluated with the package in this tree. When one
+of those tests fails after a re-vendor, the results describe an older pin: make
+a new versioned result, do not edit this one.
+
+Outside the tests, because no sibling commits the Tier A run:
+
+- The decision, status, rule type and line columns of `tier-a.tsv` are checked
+  by digest only, except for the decision and line of the legs in
+  `changes.tsv`.
+- In the Tier A rows of `changes.tsv`, `new_reason` is taken as `decided` for
+  an evaluated cell, and `new_rule_sha256` is computed from the body at the
+  reported line. A Tier A leg that changed only its reason or its rule digest,
+  under the same decision, rule type and line, would not be noticed.
+- `tier_a_results_sha256` and `tier_a_file_sha256` in the manifest.
 
 ## Reading the tables
 
@@ -82,7 +98,7 @@ one.
 | Class | Meaning |
 | --- | --- |
 | `contract change` | The old pin returned no decision for a token its strict backend did not know; the new one decides it by generic selection. It says nothing about matching. |
-| `preprocessing` | With `url_normalization = "none"` the new pin gives the old answer. |
+| `preprocessing` | The decision changed, and with `url_normalization = "none"` the new pin gives the old decision from the old line. |
 | `matcher correction` | The deciding rule or the target has the property one adopted change is about. `source` names the change. |
 | `unresolved` | None of these. The row stays. |
 

@@ -10,7 +10,7 @@ line over 16,663 bytes	0	0	0
 Allow of an index.htm path	3	3	1
 slash in a rule's query	14	14	0
 trailing star	31	24	3
-field name outside the known set	335	265	82
+field name outside the known set	324	261	82
 agent named in two lines	346	308	33
 last group without a rule	0	0	0
 empty User-agent	4	4	0

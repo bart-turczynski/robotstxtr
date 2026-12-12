@@ -1,6 +1,6 @@
 # The versioned union replay: the committed tables against the frozen records
-# they were made from, the classifier on synthetic rows, and the encoding
-# table against the package in this tree. Run by run.R.
+# they were made from and recomputed from them, the classifier on synthetic
+# rows, and the encoding table against the package in this tree. Run by run.R.
 
 u_here <- normalizePath(testthat::test_path(".."))
 u <- new.env(parent = globalenv())
@@ -22,7 +22,89 @@ u_old_b <- u_old[u_old$tier == "B", ]
 u_tier_a <- u$ur_read(u_result("tier-a.tsv"))
 u_changes <- u$ur_read(u_result("changes.tsv"))
 u_exclusions <- u$ur_read(u_result("exclusions.tsv"))
+u_coverage <- u$ur_read(u_result("coverage.tsv"))
 u_encoding <- u$ur_read(u_result("encoding.tsv"))
+
+# The bytes of every body, without a rebuilt corpus: a Tier A body is a blob
+# of a sibling commit, and a Tier B body is a Tier A one with its engine names
+# replaced by `*`, as the builder's neutralise_body() does. Each is found by
+# the digest the corpus records, so a wrong rewrite finds nothing.
+u_neutral <- function(body) {
+  text <- rawToChar(body)
+  ends <- gregexpr("\r\n|\r|\n", text, useBytes = TRUE)
+  line <- regmatches(text, ends, invert = TRUE)[[1L]]
+  line <- sub(
+    paste0("^([ \t]*", u$ur_any_case("user-agent"), "[ \t]*:[ \t]*)",
+           u$ur_any_case(c("bingbot", "adidxbot", "yandex", "yandexbot",
+                           "yandexadditionalbot", "googlebot")),
+           "[ \t\v\f]*$"),
+    "\\1*", line, useBytes = TRUE
+  )
+  charToRaw(paste0(line, c(regmatches(text, ends)[[1L]], ""),
+                   collapse = ""))
+}
+u_head <- u$ur_records(u_blobs$new_corpus)$header
+u_bodies <- u$ur_bodies(
+  u_corpus[u_corpus$tier == "A", ], "none",
+  list(bing_repo = Sys.getenv("UNION_REPLAY_BING"),
+       yandex_corpus = Sys.getenv("UNION_REPLAY_YANDEX")),
+  list(bing_repo = u_head[["bing_corpus_commit"]],
+       yandex_corpus = u_head[["yandex_corpus_commit"]])
+)
+u_derived <- lapply(u_bodies, u_neutral)
+names(u_derived) <- vapply(u_derived, u$ur_sha, character(1L))
+u_bodies <- c(u_bodies, u_derived)
+u_bodies <- u_bodies[!duplicated(names(u_bodies))]
+u_bodies <- u_bodies[names(u_bodies) %in% u_corpus$body_sha256]
+u_targets <- u$ur_targets(u_corpus)
+
+# Tier A of the new run in the shape of ur_run(). tier-a.tsv leaves out two
+# columns: the reason, "decided" for an evaluated cell, and the rule's digest.
+# The digest is the old run's where the same line of the same body decided
+# then, and else that of the value at the reported line. (Google reports some
+# rules rewritten, such as a raw non-ASCII one, so the body alone is not enough
+# for the first kind.)
+u_new_a <- local({
+  out <- u_corpus[u_corpus$tier == "A", ]
+  stopifnot(identical(out$id, u_tier_a$id))
+  for (l in u$UR_LEGS) {
+    at <- function(f) paste(l, f, sep = "_")
+    line <- u_tier_a[[paste0(l, "_line")]]
+    out[[at("decision")]] <- u_tier_a[[l]]
+    status <- u_tier_a[[paste0(l, "_status")]]
+    out[[at("reason")]] <- ifelse(status == "evaluated", "decided", "unknown")
+    out[[at("matcher_status")]] <- status
+    out[[at("matched_rule_type")]] <- u_tier_a[[paste0(l, "_rule")]]
+    rule <- vapply(seq_along(line), function(i) {
+      if (line[[i]] == "none") {
+        return("none")
+      }
+      text <- u$ur_lines(u_bodies[[out$body_sha256[[i]]]])
+      u$ur_sha(charToRaw(u$ur_value(text[[as.integer(line[[i]])]])))
+    }, character(1L))
+    out[[at("matched_rule_value_sha256")]] <- rule
+    out[[at("matched_line")]] <- line
+  }
+  out$fragment <- u$ur_fragment(out$path_query_hex)
+  out
+})
+u_new <- rbind(u_new_a[names(u_new_b)], u_new_b)
+u_at <- u$ur_join(u_old, u_new)
+for (l in u$UR_LEGS) {
+  f <- paste(l, c("matched_line", "matched_rule_type",
+                  "matched_rule_value_sha256"), sep = "_")
+  same <- u_old$tier == "A" & u_old[[f[[1L]]]] == u_new[[f[[1L]]]][u_at] &
+    u_old[[f[[2L]]]] == u_new[[f[[2L]]]][u_at]
+  u_new[[f[[3L]]]][u_at[same]] <- u_old[[f[[3L]]]][same]
+}
+u_live <- u$ur_changes(u_old, u_new, u_at)
+
+# A table as ur_write() and ur_read() would return it.
+u_as_read <- function(x) {
+  x[] <- lapply(x, as.character)
+  rownames(x) <- NULL
+  x
+}
 
 test_that("the manifest names the inputs and the outputs by digest", {
   for (name in names(u_blobs)) {
@@ -78,6 +160,15 @@ test_that("every old cell joins to one new cell, by content and not by id", {
   expect_identical(anyDuplicated(at), 0L)
   expect_error(u$ur_join(u_old_b, u_new_b, key = function(x) x$id),
                "old cells")
+  # A key that finds a cell with another body or another target stops.
+  one <- u_new_b[1L, ]
+  by_id <- function(x) x$id
+  expect_identical(u$ur_join(one, one, key = by_id), 1L)
+  for (f in c("body_sha256", "path_query_sha256")) {
+    other <- one
+    other[[f]] <- "other"
+    expect_error(u$ur_join(one, other, key = by_id), "another body or target")
+  }
   a <- u_old[u_old$tier == "A", ]
   key <- paste(u_tier_a$body_sha256, u_tier_a$path_query_sha256,
                u_tier_a$native_token)
@@ -108,29 +199,63 @@ test_that("the host exclusions are explicit", {
   expect_identical(n[["served-host"]], 36L)
 })
 
-test_that("the change table holds every changed Tier B leg", {
-  at <- u$ur_join(u_old_b, u_new_b)
-  live <- u$ur_changes(u_old_b, u_new_b, at)
-  live$row <- NULL
-  live[] <- lapply(live, as.character)
-  kept <- u_changes[u_changes$tier == "B", names(live)]
-  rownames(kept) <- NULL
-  expect_identical(kept, live)
+test_that("the Tier A table is the corpus's, with its fragment cells", {
+  take <- c("id", "origin", "dimension", "native_token", "fragment",
+            "body_sha256", "path_query_sha256")
+  expect_identical(u_tier_a[take], u_as_read(u_new_a[take]))
 })
 
-test_that("the change table holds every changed Tier A leg", {
-  a <- u_old[u_old$tier == "A", ]
-  hit <- match(
-    paste(a$body_sha256, a$path_query_sha256, a$native_token),
-    paste(u_tier_a$body_sha256, u_tier_a$path_query_sha256,
-          u_tier_a$native_token)
-  )
-  for (l in u$UR_LEGS) {
-    moved <- a[[paste0(l, "_decision")]] != u_tier_a[[l]][hit] |
-      a[[paste0(l, "_matched_line")]] != u_tier_a[[paste0(l, "_line")]][hit]
-    listed <- u_changes$old_id[u_changes$tier == "A" & u_changes$leg == l]
-    expect_setequal(listed, a$id[moved])
+test_that("the change table is recomputed, with class, cause and source", {
+  expect_setequal(names(u_bodies), u_corpus$body_sha256)
+  none <- data.frame(decision = u_changes$none_decision,
+                     line = u_changes$none_line)
+  expect_identical(nrow(u_live), nrow(u_changes))
+  live <- u$ur_classify(u_live, none, u_bodies, u_targets)
+  live$row <- NULL
+  expect_identical(u_as_read(live), u_changes)
+})
+
+test_that("this tree's package repeats the changed legs in both URL modes", {
+  for (mode in c("rfc3986", "none")) {
+    live <- u$ur_evaluate(u_live, u_bodies, u_targets, mode,
+                          robotstxtr::robots_evaluate_text_v1)
+    pre <- if (mode == "none") "none" else "new"
+    expect_identical(live$decision, u_changes[[paste0(pre, "_decision")]])
+    expect_identical(live$line, u_changes[[paste0(pre, "_line")]])
   }
+})
+
+test_that("the coverage table is recomputed", {
+  live <- u$ur_coverage(u_new, u_bodies, u_targets)
+  expect_identical(u_as_read(live), u_coverage)
+})
+
+test_that("the exclusion table is recomputed", {
+  commit <- u_head[["yandex_corpus_commit"]]
+  yandex <- u$ur_yandex_exclusions(Sys.getenv("UNION_REPLAY_YANDEX"), commit)
+  live <- u$ur_exclusion_table(u_old, u_new, u_at, yandex)
+  expect_identical(u_as_read(live), u_exclusions)
+})
+
+test_that("a field name is known in any case and after a byte-order mark", {
+  has <- function(text, bom = FALSE) {
+    mark <- if (bom) as.raw(c(0xef, 0xbb, 0xbf))
+    f <- u$ur_body_features(c(mark, charToRaw(text)))
+    unname(f[c("field name outside the known set",
+               "directive without a colon")])
+  }
+  rest <- "DISALLOW: /\nSITEMAP: x\nCrawl-Delay: 1\nhOST: y\n: z\n"
+  expect_identical(has(paste0("USER-AGENT: *\n", rest)), c(FALSE, FALSE))
+  expect_identical(has("User-agent: *\n", bom = TRUE), c(FALSE, FALSE))
+  expect_identical(has("Disalow: /\n"), c(TRUE, FALSE))
+  expect_identical(has("Disalow: /\n", bom = TRUE), c(TRUE, FALSE))
+  for (line in c("DISALLOW /x\n", "aLLOW /x\n", "USER-AGENT b\n")) {
+    expect_identical(has(line), c(FALSE, TRUE), label = line)
+    expect_identical(has(line, bom = TRUE), c(FALSE, TRUE), label = line)
+  }
+  marked <- u$ur_body_features(as.raw(c(0xef, 0xbb, 0xbf, 0x41)))
+  expect_true(marked[["byte-order mark"]])
+  expect_false(marked[["partial byte-order mark"]])
 })
 
 test_that("every changed leg has a class, a cause and a source", {
@@ -244,6 +369,20 @@ test_that("each cause explains its own fixture and nothing else does", {
     expect_identical(got$class, "unresolved", label = name)
     expect_identical(got$source, "none")
   }
+})
+
+test_that("preprocessing needs the old decision and line, and a new decision", {
+  f <- u_fixtures[["yandex-escape"]]
+  none <- data.frame(decision = "disallow", line = "2")
+  expect_identical(u_class(f, none = none)$class, "preprocessing")
+  # The old decision from another line is not the old answer.
+  none$line <- "3"
+  expect_identical(u_class(f, none = none)$class, "matcher correction")
+  # Under one decision the URL step is not shown to have changed the answer.
+  none$line <- "2"
+  f$row$new_decision <- "disallow"
+  f$row$new_line <- "3"
+  expect_identical(u_class(f, none = none)$class, "unresolved")
 })
 
 test_that("a rule that is not the one reported explains nothing", {

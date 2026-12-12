@@ -408,32 +408,49 @@ ur_rates <- function(cells) {
 # ---------------------------------------------------------------------------
 # Coverage of the ticket's list
 
+# A pattern for any of `names` in any letter case. Spelled out, because the
+# regex engine's own case folding follows the locale.
+ur_any_case <- function(names) {
+  one <- vapply(strsplit(names, "", fixed = TRUE), function(x) {
+    at <- match(x, letters)
+    paste(ifelse(is.na(at), x, paste0("[", LETTERS[at], x, "]")),
+          collapse = "")
+  }, character(1L))
+  paste0("(", paste(one, collapse = "|"), ")")
+}
+
+# A byte-order mark is a property of its own, so the fields of the first line
+# are read without it.
 ur_body_features <- function(body) {
-  lines <- ur_lines(body)
+  bom <- as.raw(c(0xefL, 0xbbL, 0xbfL))
+  marked <- length(body) >= 3L && identical(body[1:3], bom)
+  lines <- ur_lines(if (marked) body[-(1:3)] else body)
   agent <- ur_value(lines[ur_is_agent(lines)])
   access <- lines[ur_is_access(lines)]
   value <- ur_value(access)
   allow <- grepl("^[ \t]*[Aa]", access, useBytes = TRUE)
   key <- gsub("^[ \t]+|[ \t]+$", "", sub(":.*$", "", lines, useBytes = TRUE),
               useBytes = TRUE)
-  known <- paste0("^([Uu]ser-[Aa]gent|[Aa]llow|[Dd]isallow|[Ss]itemap|",
-                  "[Cc]rawl-delay|[Cc]lean-param|[Hh]ost|)$")
+  known <- paste0("^", ur_any_case(c(
+    "user-agent", "allow", "disallow", "sitemap", "crawl-delay",
+    "clean-param", "host"
+  )), "?$")
   record <- grepl(":", lines, fixed = TRUE, useBytes = TRUE) &
     !grepl("^[ \t]*#", lines, useBytes = TRUE)
   n <- length(body)
   cr <- which(body == as.raw(0x0dL))
   lf_after <- body[pmin(cr + 1L, n)] == as.raw(0x0aL)
-  bom <- as.raw(c(0xefL, 0xbbL, 0xbfL))
   run <- which(ur_is_agent(lines) | ur_is_access(lines))
   kind <- ur_is_agent(lines)[run]
   c(
     "bare CR" = !all(lf_after),
     "CR LF" = any(lf_after),
-    "byte-order mark" = n >= 3L && identical(body[1:3], bom),
+    "byte-order mark" = marked,
     "partial byte-order mark" =
-      n >= 3L && body[[1L]] == bom[[1L]] && !identical(body[1:3], bom),
+      n >= 3L && body[[1L]] == bom[[1L]] && !marked,
     "directive without a colon" = any(grepl(
-      paste0("^[ \t]*(([Dd]is)?[Aa]llow|[Uu]ser-[Aa]gent)[ \t]+[^:]*$"),
+      paste0("^[ \t]*", ur_any_case(c("disallow", "allow", "user-agent")),
+             "[ \t]+[^:]*$"),
       lines, useBytes = TRUE
     )),
     "space or tab before the colon" =
