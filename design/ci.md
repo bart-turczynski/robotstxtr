@@ -82,6 +82,27 @@ pass to `R CMD check`, so two things prove the legs ran:
   leg's check installed, failing unless every leg ran, passed and asserted
   something.
 
+## The dependency audits
+
+The audits are `tools/ci/security-audit/test-osv.R` (osv.dev) and
+`test-security.R` there (OSS Index, through Sonatype Guide), which the
+2026-12-11 test cutover moved out of `tests/testthat/`. `tools/` is not in the
+built package. fleet-ci's `osv-audit` and `security-audit` run
+`testthat::test_local(filter = FLEET_AUDIT_FILTER)` on the source tree, with
+the filter `osv` or `security`, and a consumer may not redefine them, so two
+entry files carry the matching names: `tests/testthat/test-osv.R` and
+`tests/testthat/test-security.R` source the relocated file, and for
+`security` its two helpers first (ROBO-tklasxaq).
+
+Only those jobs set `FLEET_AUDIT_FILTER`. Without it an entry file defines no
+test, records no skip and opens no file, so the check legs, `coverage` and the
+local gate audit nothing. To run one audit by hand:
+`FLEET_AUDIT_FILTER=osv Rscript -e 'testthat::test_local(filter = "osv")'`.
+
+The template fails an audit that ran no test or skipped one, and
+`security-audit` also sets `OSSINDEX_AUDIT_REQUIRED=true`, under which a
+missing credential is an error.
+
 ## Runner
 
 Every job but `x-macos` runs on robotstxtr's own project runner, a
@@ -254,31 +275,11 @@ would inherit it.
 - **`t2-locale`'s leg runs under `LC_ALL=C`**, the template's default, which
   the former CI never ran; the former CI's checks ran in rocker's
   `en_US.UTF-8`. The local gate runs the same leg in T1.
-- **The live OSS Index audit reaches every `NOT_CRAN=true` job, not only
-  `security-audit`.** `OSSINDEX_USER` and `OSSINDEX_TOKEN` are project
-  variables, which reach every job. With `NOT_CRAN=true`,
-  `test-security.R`'s audit test passes its `skip_on_cran()`, finds the
-  credentials and calls OSS Index (Sonatype Guide's compatibility endpoint,
-  through `helper-guide.R`'s client since SEOR-xrxmvpnd) in
-  `t2-check-release`, `t2-check-oldrel`, `t2-check-devel`, `t2-locale`,
-  `t2-sanitizers` and `t3-manual`, and `test-osv.R` queries osv.dev in the
-  same jobs. A Guide outage, an HTTP 429 or a new advisory turns all of them
-  red, and on a `v*` tag that blocks `pages`. Scoping the credentials to the
-  audit job is a fleet follow-up (seor SEOR-yrsmlrvp).
-- **The audits lost their no-skip guard.** The former `osv-audit` and
-  `security-audit` failed when `test_local()` ran no test or any test in
-  their file skipped (`nrow(res) == 0L || any(res$skipped)`), since a
-  skipped audit reports success having audited nothing (PUNY-rsxtbbln).
-  fleet-ci's audit jobs run `test_local(..., stop_on_failure = TRUE)`
-  alone. `security-audit` still fails on a missing precondition, through
-  `OSSINDEX_AUDIT_REQUIRED=true`, but `test-osv.R` has no such flag, so
-  `osv-audit` can pass green having audited nothing (a skip on an empty
-  dependency closure, say). Restoring the guard in the template is a fleet
-  follow-up (seor SEOR-hpodlopi).
-- **T1 drops `test-security.R`'s offline tests.** `exclude_tests` drops the
-  whole file, so its allow-list well-formedness tests no longer run before a
-  push; they run in T2. Moving them into a file of their own changes
-  `tests/`, so it is a follow-up.
+- **The audits' offline tests do not run before a push.** The allow-list and
+  closure tests in `tools/ci/security-audit/test-security.R` run only in T2's
+  `security-audit`, and no job runs `test-guide.R` beside it, the Guide
+  client's own tests: `Rscript tools/ci/security-audit/run.R` runs all three
+  files by hand.
 - **No server-side drift checks.** The former `gates` and `citation-version`
   jobs ran lint, README and docs drift, both vendored-tree fidelity checks,
   the NEWS heading, codemeta, spelling, `check-citation.py`,
