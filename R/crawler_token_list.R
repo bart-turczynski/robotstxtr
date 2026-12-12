@@ -106,7 +106,7 @@ crawler_token_repeated <- function(token) {
 }
 
 crawler_token_is_date <- function(x) {
-  shaped <- grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", x)
+  shaped <- grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", x, useBytes = TRUE)
   shaped & !is.na(as.Date(ifelse(shaped, x, NA), format = "%Y-%m-%d"))
 }
 

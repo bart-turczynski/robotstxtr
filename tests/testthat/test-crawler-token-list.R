@@ -35,7 +35,9 @@ test_that("the list holds every crawler token the package already knows", {
   known <- c(
     validation_google_tokens(), ai_reader_tokens()$token,
     bing_supported_profiles_v1()$accepted_token,
-    yandex_supported_profiles_v1()$accepted_token
+    yandex_supported_profiles_v1()$accepted_token,
+    vapply(agent_preset_ids_v1(), agent_preset_measured_token_v1,
+           character(1L))
   )
   listed <- crawler_token_list()$token
   expect_identical(setdiff(known, listed), character(0))
@@ -57,8 +59,8 @@ test_that("only silent names are one edit from another crawler's token", {
   }, logical(1L))
   expect_setequal(
     rows$token[near],
-    c("antibot", "Echobot Bot", "Grobbot", "msrbot", "SemrushBot-SA",
-      "SlickBot")
+    c("antibot", "Echobot Bot", "Grobbot", "msrbot", "Roverbot",
+      "SemrushBot-SA", "SlickBot")
   )
   expect_identical(unique(rows$role[near]), "silent")
 })
@@ -122,11 +124,18 @@ test_that("a caller's bad token is refused by name", {
   refused("ExampleBot", "must be a data frame with a `token` column")
   refused(data.frame(name = "ExampleBot"), "with a `token` column")
   refused(data.frame(token = "ExampleBot", url = "x"), "only have the columns")
+  twice <- stats::setNames(data.frame("ExampleBot", "OtherBot"),
+                           c("token", "token"))
+  refused(twice, "each once")
   refused(data.frame(token = "gptbot"), "\"gptbot\" is already on the list")
   refused(data.frame(token = c("ExampleBot", "examplebot")),
           "\"examplebot\" is listed twice")
   refused(data.frame(token = "ExampleBot", read = "yesterday"),
           "read date that is not YYYY-MM-DD")
+  expect_no_warning(
+    refused(data.frame(token = "ExampleBot", read = "2026-01-3\xe4"),
+            "\"ExampleBot\" has a read date that is not YYYY-MM-DD")
+  )
   bad <- c("", NA, "*", "--", "Example Bot", "ExampleBot/1.0", "ExampleBot\n",
            "ExämpleBot", "Ex\xe4mpleBot")
   for (token in bad) {
