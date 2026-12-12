@@ -80,10 +80,12 @@ three bytes. It lists at most ten and counts the rest.
 The repair is to write the characters' UTF-8 bytes as upper-case escapes,
 which the paired bodies above confirm for the measured characters. The
 message words it as a condition ("to match URLs holding these characters"),
-since a stray character may be better removed. A lower-case escape, or an
-escape of an unreserved character, matches nothing in the backend either;
-when the value holds one, the message says that encoding the raw characters
-is not enough.
+since a stray character may be better removed. It adds that any other
+character URLs carry escaped, such as a space, needs its escape too: the
+backend compares `/%C3%A9 b` as written, so it misses `/%C3%A9%20b`. A
+lower-case escape, or an escape of an unreserved character, matches nothing
+in the backend either; when the value holds one, the message says that
+encoding the raw characters is not enough.
 
 Google reads a raw rule and its escaped form as one rule, but the escaped one
 is the only one the Yandex backend matches. So a rule that draws this warning

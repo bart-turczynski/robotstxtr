@@ -203,6 +203,18 @@ test_that("the repair is not promised when another escape is dead", {
   }
 })
 
+test_that("the repair covers other characters URLs carry escaped", {
+  expect_match(
+    yandex_unicode_line("Disallow: /\u00e9 b")$message,
+    "and any other character URLs carry escaped, such as a space, the same",
+    fixed = TRUE
+  )
+  # The backend needs both: escaping the raw character alone is not enough.
+  target <- "/%C3%A9%20b"
+  expect_identical(yandex_unicode_decisions("/%C3%A9 b", target), "allow")
+  expect_identical(yandex_unicode_decisions(target, target), "disallow")
+})
+
 test_that("the check agrees with the backend's own diagnostic", {
   lines <- c("Disallow: /\u043f", "Allow: /*\u4e00$", "Disallow : /\u00e9",
              "Disallow: caf\u00e9", "Disallow: /a # \u00e9",

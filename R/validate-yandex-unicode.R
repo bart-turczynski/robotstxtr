@@ -38,7 +38,7 @@ yandex_unicode_rule_diagnostic <- function(line_bytes, first_line = FALSE) {
     return(NULL)
   }
   offset <- kept[[1L]] - 1L
-  value <- bytes[kept[[1L]]:kept[[length(kept)]]]
+  value <- bytes[kept[[1L]]:length(bytes)]
   if (!any(value >= high) || !validation_utf8_line(value)) {
     return(NULL)
   }
@@ -78,7 +78,8 @@ yandex_unicode_rule_diagnostic <- function(line_bytes, first_line = FALSE) {
   } else {
     paste0(
       " To match URLs holding these characters, write their UTF-8 bytes as ",
-      escaped, "; a lower-case escape matches no URL either."
+      escaped, ", and any other character URLs carry escaped, such as a ",
+      "space, the same way; a lower-case escape matches no URL either."
     )
   }
   list(
@@ -99,17 +100,16 @@ yandex_unicode_rule_diagnostic <- function(line_bytes, first_line = FALSE) {
 # decodes in the target, or one with lower-case digits.
 yandex_dead_escape <- function(value) {
   at <- which(value == as.raw(0x25))
-  at <- at[at + 2L <= length(value)]
   digits <- charToRaw("0123456789ABCDEFabcdef")
   high <- match(value[at + 1L], digits)
   low <- match(value[at + 2L], digits)
   real <- !is.na(high) & !is.na(low)
   high <- high[real]
   low <- low[real]
-  nibble <- function(k) ifelse(k > 16L, k - 7L, k - 1L)
   unreserved <- as.integer(charToRaw(paste0(
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
   )))
+  # Past 16 a digit is lower-case; otherwise its place less one is its value.
   any(high > 16L | low > 16L |
-        (16L * nibble(high) + nibble(low)) %in% unreserved)
+        (16L * (high - 1L) + low - 1L) %in% unreserved)
 }
