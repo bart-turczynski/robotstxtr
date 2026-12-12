@@ -2,10 +2,12 @@
 # invalid sequence as U+FFFD before parsing and matching; the `chatgpt` reader
 # and the google backend match the bytes, as Google's C++ parser does.
 #
-# Measured on the six bodies below: Claude-User through the Claude API
-# `web_fetch_20250910` tool, 2026-12-07 and 2026-12-08, the same on 4 of 4
-# files both days. design/claude-reader-malformed-utf8.md holds the cases, the
-# predictions and what is this package's choice rather than a measurement.
+# Measured for Claude-User on four of the bodies below, rl204 to rl207, through
+# the Claude API `web_fetch_20250910` tool, 2026-12-07 and 2026-12-08: the same
+# on 4 of 4 files both days. rl202 and rl203 name OAI-SearchBot alone and were
+# asked about through OpenAI only. design/claude-reader-malformed-utf8.md holds
+# the cases, the predictions and what is this package's choice rather than a
+# measurement.
 
 fffd <- as.raw(c(0xef, 0xbf, 0xbd))
 
@@ -198,6 +200,7 @@ test_that("a string marked bytes reads as the raw vector does", {
   Encoding(marked) <- "bytes"
   r <- decisions(marked, c("/t/%C3/x/", "/t/%EF%BF%BD/x/"), reader = "claude")
   expect_identical(letters_of(r), c("A", "D"))
+  expect_identical(r$matched_line, c(NA, 4L))
   expect_identical(r$matcher_input_bytes, rep(82L, 2L))
 })
 
@@ -267,6 +270,12 @@ test_that("the inventory refuses on served bytes and windows decoded ones", {
   expect_identical(readers$reader_view, c("google", "claude"))
   expect_identical(readers$view_status, c("complete", "window_cut"))
   expect_identical(readers$input_bytes, c(200000L, 38L))
+  # The note says which limit cut the view, and only where one did.
+  window <- "The decoded body is over Google's window of 512,000 bytes"
+  expect_match(readers$note[[2L]], window, fixed = TRUE)
+  whole <- parse_inventory_v1(mostly_ff(1000L), "claude")$readers
+  expect_identical(whole$view_status, "complete")
+  expect_no_match(whole$note, "window", fixed = TRUE)
 })
 
 test_that("the comparator reads claude's decoded rules", {
@@ -293,6 +302,27 @@ test_that("the comparator reads claude's decoded rules", {
   x <- compare("chatgpt", urls = "/x", derive_probes = FALSE)
   expect_identical(x$pair_readers$n_rule_changes, 2L)
   expect_false("claude" %in% x$rules$reader_view)
+})
+
+test_that("the comparator's claude cells join the decoded view", {
+  docs <- documents(probe_bodies$rl206, probe_bodies$rl204)
+  cell <- function(reader, document, url) {
+    x <- robots_compare_documents(docs, tokens = "Claude-User",
+                                  readers = reader, urls = url,
+                                  derive_probes = FALSE)
+    label <- x$documents$body_label[x$documents$document_id == document]
+    x$cells[x$cells$body_label == label, ]
+  }
+  # rl206: the rule's bytes are the ones claude matched.
+  hit <- cell("claude", "d1", "/t/%EF%BF%BD/x/")
+  expect_identical(hit$matched_rule_value_raw,
+                   list(c(charToRaw("/t/"), fffd)))
+  # rl204: line 1 names no agent once decoded, so claude's group is lines 4
+  # and 5; the bytes give google both groups.
+  expect_identical(cell("claude", "d2", "/dc/x/")$selected_group_lines,
+                   list(4:5))
+  expect_identical(cell("google", "d2", "/dc/x/")$selected_group_lines,
+                   list(c(1L, 2L, 4L, 5L)))
 })
 
 test_that("the comparator decodes no body claude refuses", {
@@ -332,8 +362,21 @@ test_that("the validator says nothing of Claude-User on a malformed body", {
     d$line[d$code == "user_agent_repeated_group" &
              grepl("Foo", d$message, fixed = TRUE)]
   }
+  inherited <- codes[1:2]
+  # The rows that say nothing of Claude-User. Its own are on lines 1, 3 and 6;
+  # the info inheritance row is one row for both crawlers, checked below.
+  others <- function(d) {
+    d <- d[!(d$code %in% codes & d$line %in% c(1L, 3L, 6L)) &
+             !d$code %in% c("wildcard_rules_not_inherited", "invalid_utf8",
+                            "invalid_utf8_comment"),
+           c("line", "code", "severity", "message")]
+    rownames(d) <- NULL
+    d
+  }
   valid <- robots_validate_text(text)$diagnostics
   expect_identical(about_claude(valid), sort(codes))
+  both <- valid$message[valid$code == inherited[[2L]]]
+  expect_match(both, "Claude-User (line 1); and Foo (line 5)", fixed = TRUE)
   expect_identical(about_foo(valid), 9L)
   split <- valid$code == "rule_slash_split" & valid$line == 1L
   expect_identical(valid$severity[split], "warning")
@@ -348,5 +391,46 @@ test_that("the validator says nothing of Claude-User on a malformed body", {
     # The slash row stays, without the Claude-User sentence, as info.
     split <- d$code == "rule_slash_split" & d$line == 1L
     expect_identical(d$severity[split], "info", info = case)
+    # Foo keeps both inheritance rows, on its own line and in its name alone.
+    foo <- d[d$code %in% inherited, ]
+    expect_setequal(foo$code, inherited)
+    expect_identical(foo$line, c(5L, 5L), info = case)
+    expect_match(foo$message, "^Foo obeys only ", info = case)
+    expect_identical(others(d), others(valid), info = case)
+  }
+})
+
+test_that("a line of Claude-User's dropped row is not reported instead", {
+  # Line 4 repeats Bar and opens Claude-User's only group, whose inheritance
+  # row owns the line: one line, one report. Without that row the repeat still
+  # stays unreported.
+  text <- charToRaw(paste0(
+    "User-agent: Bar\nDisallow: /b/\n\n",
+    "User-agent: Bar\nUser-agent: Claude-User\nDisallow: /c/\n\n",
+    "User-agent: *\nDisallow: /x\n"
+  ))
+  on_line4 <- function(body) {
+    d <- robots_validate_text(body)$diagnostics
+    d$code[d$line == 4L & d$code %in% c("wildcard_disallows_not_inherited",
+                                        "user_agent_repeated_group")]
+  }
+  expect_identical(on_line4(text), "wildcard_disallows_not_inherited")
+  expect_identical(on_line4(c(as.raw(0xef), text)), character())
+})
+
+test_that("the contract lists the decoding as claude's observed behavior", {
+  behaviors <- robots_engine_contract_v1()$readers$behaviors
+  row <- behaviors[behaviors$behavior == "replacement_decoding", ]
+  # One row: no other reader, chatgpt included, models a decoding.
+  expect_identical(row$reader, "claude")
+  expect_true(row$modeled)
+  expect_identical(row$evidence_tier, "observed")
+  expect_identical(row$measured, "2026-12-07 and 2026-12-08")
+  # What was measured, then what is this package's choice.
+  for (part in c("4 of 4 files", "web_fetch_20250910",
+                 "other surfaces not tested", "multi-byte invalid run",
+                 "declared non-UTF-8 charset",
+                 "512,000-byte window over the decoded bytes")) {
+    expect_match(row$note, part, fixed = TRUE)
   }
 })

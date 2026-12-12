@@ -283,10 +283,15 @@ cutover (4c723b1). It holds:
   file inside a sequence; and valid bodies read byte for byte;
 - the size refusal on served bytes, at 500,000 and 500,001, and the 512,000-byte window on decoded
   ones (items 1 and 4);
-- the decoded view in the parse inventory and in the document comparator, and no decoded rules
-  for a body Claude refuses (item 5);
-- the validator's silence about Claude-User, against the same file without the malformed byte
-  (item 6).
+- the decoded view in the parse inventory, with the note on a view cut at the window, and in the
+  document comparator: its rules, derived probes, `matched_rule_value_raw` and
+  `selected_group_lines`; and no decoded rules for a body Claude refuses (item 5);
+- the validator's silence about Claude-User, against the same file without the malformed byte:
+  another crawler's inheritance rows stay, in its name alone, every row that is not about
+  Claude-User is the same, and a line its dropped row owned is not reported by another check
+  (item 6);
+- the `replacement_decoding` row of `readers$behaviors`: `claude` alone, modeled, observed, its
+  dates, and the measured surface and unmeasured choices its note names.
 
 Three tests elsewhere touch the same subject:
 
@@ -296,8 +301,8 @@ Three tests elsewhere touch the same subject:
   more file shapes; it does not pin the decoding itself.
 
 Not restored from the deleted file: the test-local decoder model and its random-byte comparison,
-the dropped-bytes, Latin-1 and one-per-byte readings recomputed on the six bodies, the rule-key
-numbering, and the text of the `replacement_decoding` row of `readers$behaviors`.
+the dropped-bytes, Latin-1 and one-per-byte readings recomputed on the six bodies, and the
+rule-key numbering.
 
 When the decoding step landed, every `claude` results frame on the corpora (`inst/bing-corpus`,
 `inst/yandex-corpus`, `tests/testthat/fixtures`: 329 bodies, all valid UTF-8, 2,956 rows) was
