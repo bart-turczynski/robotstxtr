@@ -266,6 +266,292 @@ test_that("the summary counts the Unicode findings past the limit", {
   expect_no_match(one$message, "were not reported")
 })
 
+# The default report of `body` (text or bytes) has one row of `code`, which
+# gives whole the message of the first row holding each of `texts`. No such
+# row is the first line's, and no other message is given but that line's.
+expect_carried <- function(body, code, texts, severity = NULL) {
+  label <- paste(code, texts[[1L]])
+  every <- code_rows(robots_validate_text(body, per_line = TRUE), code)
+  one <- code_rows(robots_validate_text(body), code)
+  if (!is.null(severity)) {
+    every <- every[every$severity == severity, ]
+    one <- one[one$severity == severity, ]
+  }
+  every <- every[order(every$line), ]
+  expect_gt(nrow(every), 10L, label = label)
+  expect_identical(nrow(one), 1L, label = label)
+  at <- vapply(texts, function(text) {
+    match(TRUE, grepl(text, every$message, fixed = TRUE))
+  }, 0L, USE.NAMES = FALSE)
+  expect_false(anyNA(at), label = label)
+  expect_true(all(at > 1L), label = label)
+  at <- sort(unique(c(1L, at)))
+  expect_identical(
+    sub("^.*? for a row for each finding[.] ", "", one$message, perl = TRUE),
+    paste0(ifelse(duplicated(every$line[at]), "Another", "The"),
+           " message for line ", every$line[at], ": ", every$message[at],
+           collapse = " "),
+    label = label
+  )
+}
+
+# `n` groups of one crawler each, with `rules` (recycled) as their lines.
+named_groups <- function(n, rules, names = paste0("Reader", letters[1:n])) {
+  paste0("User-agent: ", names, "\n", rules, "\n\n", collapse = "")
+}
+
+test_that("a statement given once per document survives in the summary", {
+  expect_carried(
+    paste0("User-agent: Googlebot/2.1\n",
+           paste0("User-agent: Foo", LETTERS[1:11], " Bot\n", collapse = ""),
+           "Disallow: /x\n"),
+    "user_agent_cut", "so a reader that holds to it ignores this line", "info"
+  )
+  expect_carried(
+    paste0(named_groups(12L, paste0("Disallow: /q", 1:12, "/")),
+           "User-agent: *\nDisallow: /x/\n"),
+    "rule_slash_split", "so Claude-User may fetch '/x/'"
+  )
+})
+
+test_that("statements about a crawler on some cut lines survive", {
+  expect_carried(
+    paste0("User-agent: *\nDisallow: /a\n\n",
+           paste0("User-agent: Googlebot Image", 1:11, "\n", collapse = ""),
+           "User-agent: ClaudeBot/1.0\nUser-agent: ClaudeBot/2.0\n",
+           "User-agent: Googlebot Im\u0430ge\n",
+           "User-agent: Foo\u0430\nUser-agent: Foo\u00a0x\n",
+           "User-agent: Mozilla/5.0 (compatible; Storebot-Google/1.0)\n",
+           "User-agent: *bot\nUser-agent: \u200bAdsBot-Google\n",
+           "User-agent: \"*\"\nDisallow: /x\n"),
+    "user_agent_cut",
+    c("ClaudeBot compares the whole value",
+      "which no byte compare matches to this value",
+      "so a reader that holds to it ignores this line",
+      "Bing and Yandex may read this value differently",
+      "It names `Storebot-Google`",
+      "Google does not read this line as `User-agent: *`",
+      "If this line was meant as `AdsBot-Google`"),
+    "warning"
+  )
+  # A browser-style value has a wording for each kind of crawler it names.
+  browser <- function(name) {
+    paste0("User-agent: Mozilla/5.0 (compatible; ", name, ")\n",
+           collapse = "")
+  }
+  expect_carried(
+    paste0(browser(sprintf("Storebot-Google/%d", 1:11)),
+           browser(sprintf("%s/2.0;\u00a0x",
+                           c("Storebot-Google", "bingbot", "Googlebot"))),
+           "User-agent: Googlebot\nDisallow: /x\n"),
+    "user_agent_cut",
+    c("Bing and Yandex may read this value differently",
+      "The package's Bing matcher compares the whole value",
+      "It names `Googlebot`"),
+    "warning"
+  )
+  expect_carried(
+    paste0(named_groups(11L, "Disallow: /a", rep("__usage_ai_training", 11L)),
+           named_groups(1L, "Disallow: /b", "__usage_ai-training/1.0")),
+    "ai_training_token_near_miss", "Google's matcher still reads it as"
+  )
+  expect_carried(
+    paste0(named_groups(1L, paste0(
+      paste0("Disallow: /d", 1:11, "\n", collapse = ""),
+      paste0("Disallow: /d", 1:11, "\n", collapse = "")
+    )), named_groups(2L, "Disallow: /z", c("Foo One", "Foo Two"))),
+    "duplicate_rule", "only for Google's matcher"
+  )
+})
+
+test_that("statements on cut lines that are no warning survive", {
+  expect_carried(
+    paste0(paste0("User-agent: Reader/", 1:11, "\n", collapse = ""),
+           "User-agent: Googlebot/2.1\nUser-agent: 1bot\n",
+           "User-agent: Mozilla/5.0 (compatible; bingbot/2.0)\n",
+           "User-agent: Mozilla/5.0 (compatible; Googlebot/2.1)\n",
+           "Disallow: /x\n\nUser-agent: *\nUser-agent: Foo Bot\n",
+           "Disallow: /y\n"),
+    "user_agent_cut",
+    c("so nothing changes for that crawler", "names no crawler for Google's",
+      "The package's Bing matcher compares the whole value",
+      "probably the crawler token meant", "still gets this group"),
+    "info"
+  )
+})
+
+test_that("statements about Claude-User on some Allow lines survive", {
+  expect_carried(
+    named_groups(12L, paste0("Disallow: /p", 1:12, "\nAllow: /p", 1:12, "/"),
+                 c(paste0("Reader", letters[1:11]), "Claude-User")),
+    "rule_slash_split", "so this Allow does not open '/p12/' for it"
+  )
+})
+
+test_that("statements on what an engine does with a key survive", {
+  expect_carried(
+    paste0("User-agent: *\n", paste0("Zebra", 1:11, ": x\n", collapse = ""),
+           "Dsallow: /a\nDsallow: /b\n\u00a0Disallow: /c\nUsr-agent: x\n",
+           "\u00a0User-agent: y\n\u00a0Sitemap: https://e.example/s.xml\n",
+           "Disallow: /d\n"),
+    "unknown_directive",
+    c("so no engine applies this rule.", "so Google does not apply this rule.",
+      "resembles `User-agent`", "this is a User-agent line",
+      "Google does not read it as Sitemap.")
+  )
+  expect_carried(
+    paste0("User-agent: *\n",
+           paste0("Allow-x: /a", 1:11, "\n", collapse = ""),
+           "Disallow-x: /b\nDisallow-x: /c\nDisallow-x: /b\nDisallow-x: c\n",
+           "User-agent-x: Foo\nDisallow: /d\n"),
+    "accepted_directive_prefix",
+    c("Google applies it as `Disallow: /b`", "It has no effect now",
+      "so it matches no path", "for Google this line is a User-agent line")
+  )
+  bom <- "\ufeff"
+  expect_carried(
+    paste0("User-agent: *\n",
+           paste0(bom, "Disallow: /a", 1:11, "\n", collapse = ""),
+           bom, "# note\n", bom, "User-agent: x\nDisallow: /d\n"),
+    "misplaced_byte_order_mark",
+    c("is read as an active line", "the parser starts no group here")
+  )
+  expect_carried(
+    paste0("User-agent: *\n", strrep(paste0(bom, "# note\n"), 11L), bom,
+           "Disallow: /a\n"),
+    "misplaced_byte_order_mark", "This Disallow line is not read."
+  )
+  expect_carried(
+    paste0("User-agent: *\n",
+           paste0("Disallow: /a", 1:11, " Allow: /b\n", collapse = ""),
+           "Sitemap: https://e.example/s.xml Allow: /b\n",
+           "User-agent: Foo Allow: /b\nUser-agent: Bar Allow: /b\n",
+           "User-agent: * Allow: /b\nUser-agent: Googlebot Image Allow: /b\n",
+           "Disallow: /d\n"),
+    "directive_in_value",
+    c("as the sitemap URL.", "Google joins the User-agent line after it",
+      "Google reads this line as `User-agent: *`.",
+      "so that Google crawler follows this group")
+  )
+})
+
+test_that("statements on what an engine does with a value survive", {
+  expect_carried(
+    paste0("User-agent: *\n", strrep("Disallow:\n", 11L),
+           "User-agent: Foo\nDisallow:\nUser-agent: Bar\nDisallow:\n"),
+    "allow_all_disallow", "The crawlers this group names follow it"
+  )
+  expect_carried(
+    paste0("User-agent: *\n",
+           paste0("Disallow: /%7Ea", 1:11, "\n", collapse = ""),
+           "Disallow: /a/%2E%2E/b\n"),
+    "rule_escaped_unreserved", "curl/libcurl 8.13.0 and later remove it"
+  )
+  expect_carried(
+    paste0("User-agent: *\n",
+           paste0("Disallow: /%zz", 1:11, "\n", collapse = ""),
+           "Disallow: /b%\nDisallow: /c%a\nDisallow: /%name%/\n"),
+    "rule_invalid_percent_escape",
+    c("cut short by a '*'", "A lower-case hex digit there",
+      "looks like an unfilled template placeholder")
+  )
+  # A NUL ends a line on Google only.
+  expect_carried(
+    c(charToRaw(paste0("User-agent: *\n", strrep("Allow:\n", 11L), "Allow:")),
+      as.raw(0x00), charToRaw("/x\n")),
+    "empty_rule_value", "The first NUL ends this line"
+  )
+  expect_carried(
+    c(charToRaw("User-agent: *\n"),
+      rep(c(charToRaw("Disallow: /"), as.raw(c(0xe9, 0x0a))), 11L),
+      charToRaw("Disallow: /a"), as.raw(c(0x00, 0xe9, 0x0a))),
+    "invalid_utf8", "ends the line at the NUL and never reads them"
+  )
+  license <- "License: https://e.example/l.xml\n"
+  expect_carried(
+    paste0(strrep(license, 11L), "User-agent: *\n", license, license,
+           "Disallow: /a\n\nUser-agent:\n", license, "Disallow: /b\n"),
+    "rsl_license_directive",
+    c("only to the crawlers that select the group on line 12",
+      "so no crawler selects that group"), "info"
+  )
+})
+
+test_that("statements about the crawlers of some groups survive", {
+  star <- paste0("User-agent: *\n",
+                 paste0("Allow: /a", 1:14, "\n", collapse = ""), "\n")
+  expect_carried(
+    paste0(star, named_groups(
+      14L, paste0(rep(c("Disallow: /own\n", "Disallow: /\n"), c(13L, 1L)),
+                  c(paste0("Allow: /a", 1:13), "")),
+      c(paste0("Reader", letters[1:11]), "AdsBot-Google", "Foo Bot", "Zed")
+    )),
+    "wildcard_rules_not_inherited",
+    c("Google's special-case crawlers",
+      "Google's matcher reads only a product token from",
+      "may be meant as exceptions")
+  )
+  expect_carried(
+    paste0(sub("Allow", "Disallow", star, fixed = TRUE),
+           "User-agent: *\nDisallow: /b\n\n",
+           named_groups(13L, rep(c("Disallow: /own", "Allow: /z"),
+                                 c(12L, 1L)),
+                        c(paste0("Reader", letters[1:11]), "Foo Bot", "Zed"))),
+    "wildcard_disallows_not_inherited",
+    c("Google's matcher reads only a product token from",
+      "so it blocks nothing for it")
+  )
+  expect_carried(
+    paste0("User-agent: *\nDisallow: /b\n\n",
+           named_groups(12L, "Disallow: /\nAllow: /b/c",
+                        c(paste0("Reader", letters[1:11]), "Foo Bot"))),
+    "allow_reopens_wildcard_disallow",
+    "Google's matcher reads only a product token from"
+  )
+  expect_carried(
+    named_groups(13L, rep(c("Disallow: /\nDisallow:",
+                            "Disallow: /\nDisallow: /x\nDisallow:",
+                            "Disallow: /\nDisallow:"), c(11L, 1L, 1L)),
+                 c(paste0("Reader", letters[1:12]), "Foo Bot")),
+    "empty_disallow_with_full_block",
+    c("every path that no longer `Disallow` matches",
+      "Google's matcher reads only a product token from")
+  )
+})
+
+test_that("the note on a cut value survives on joined lines", {
+  cut <- "Google's matcher reads only a product token from"
+  names <- c(paste0("Reader", letters[1:12]), "Foo Bot")
+  agents <- paste0("User-agent: ", names)
+  gap <- c(user_agent_joined_across_directive =
+             "\nSitemap: https://e.example/s.xml\n",
+           user_agent_joined_across_blank = "\n\n")
+  for (code in names(gap)) {
+    expect_carried(paste0(paste(agents, collapse = gap[[code]]),
+                          "\nDisallow: /x\n"), code, cut)
+  }
+  expect_carried(
+    paste0("User-agent: __usage_x", gap[[1L]], agents, "\nDisallow: /x",
+           seq_along(agents), "\n\n", collapse = ""),
+    "ai_training_token_stacked", cut
+  )
+})
+
+test_that("the note on groups only Google and Bing merge survives", {
+  expect_carried(
+    paste0(named_groups(11L, "Disallow: /c\nAllow: */x/"),
+           named_groups(2L, c("Disallow: /c", "Allow: */x/"),
+                        c("Foo/1", "Foo/2"))),
+    "allow_reopens_through_query", "Google and Bing cut a User-agent value"
+  )
+})
+
+test_that("a message that differs only by line is not repeated", {
+  one <- code_rows(robots_validate_text(query_shape(12L)), "duplicate_rule")
+  expect_length(strsplit(one$message, "message for line",
+                         fixed = TRUE)[[1L]], 2L)
+})
+
 test_that("edge inputs keep valid text and the same document facts", {
   nul <- unlist(lapply(1:12, function(k) c(charToRaw("a"), as.raw(0x00),
                                            as.raw(0x0a))))

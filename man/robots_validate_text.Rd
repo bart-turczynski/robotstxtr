@@ -70,7 +70,10 @@ By default, where one code gives more than ten rows of one severity in a
 document, one row stands for them all. Its \code{line}, \code{directive} and
 \code{raw_text} are those of the first line, and its message says how many lines
 there are, names the first five, and ends with the first line's own
-message; the message of another line can differ, as where
+message. Some messages say something about a crawler or an engine that the
+first line's does not, such as the one sentence on RFC 9309 that
+\code{user_agent_cut} gives a document; the first message of each such kind
+follows, with its line. What differs only by line is left out, as where
 \code{duplicate_rule} names the earlier line it repeats. Several findings can
 be about one line, as where crawlers stacked on one group each lose other
 \code{*} rules; the message then gives both numbers. Ten rows or fewer stay

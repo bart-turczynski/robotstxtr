@@ -58,7 +58,10 @@ validation_unsupported <- c(
 #' document, one row stands for them all. Its `line`, `directive` and
 #' `raw_text` are those of the first line, and its message says how many lines
 #' there are, names the first five, and ends with the first line's own
-#' message; the message of another line can differ, as where
+#' message. Some messages say something about a crawler or an engine that the
+#' first line's does not, such as the one sentence on RFC 9309 that
+#' `user_agent_cut` gives a document; the first message of each such kind
+#' follows, with its line. What differs only by line is left out, as where
 #' `duplicate_rule` names the earlier line it repeats. Several findings can
 #' be about one line, as where crawlers stacked on one group each lose other
 #' `*` rules; the message then gives both numbers. Ten rows or fewer stay
@@ -2203,15 +2206,17 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # one chunk per row or batch. The frame is built once, at the end
   # (ROBO-dbvmxcfw), so the cost stays linear in the number of rows. Each chunk
   # is bound under its index: appending to a list held in the environment
-  # would copy the whole list on every append.
+  # would copy the whole list on every append. `says`: see
+  # summarize_bulk_rows(), the only reader.
   diag_env <- new.env(parent = emptyenv())
   diag_env$n_chunks <- 0L
-  add_chunk <- function(line, severity, code, directive, raw_text, message) {
+  add_chunk <- function(line, severity, code, directive, raw_text, message,
+                        says = "") {
     n <- length(line)
     # Each column is one value per row or one value for the whole chunk;
     # rep_len() would silently cut or pad any other length.
-    stopifnot(all(lengths(list(severity, code, directive, raw_text, message))
-                  %in% c(1L, n)))
+    stopifnot(all(lengths(list(severity, code, directive, raw_text, message,
+                               says)) %in% c(1L, n)))
     diag_env$n_chunks <- diag_env$n_chunks + 1L
     assign(as.character(diag_env$n_chunks), list(
       line = rep_len(as.integer(line), n),
@@ -2219,16 +2224,19 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       code = rep_len(as.character(code), n),
       directive = rep_len(as.character(directive), n),
       raw_text = rep_len(as.character(raw_text), n),
-      message = rep_len(as.character(message), n)
+      message = rep_len(as.character(message), n),
+      says = rep_len(says, n)
     ), envir = diag_env)
   }
-  add_diagnostic <- function(line, severity, code, directive, message) {
+  add_diagnostic <- function(line, severity, code, directive, message,
+                             says = NULL) {
     raw_text <- if (!is.na(line) && line <= line_count) {
       render_validation_line(raw_lines[[line]])
     } else {
       NA_character_
     }
-    add_chunk(line, severity, code, directive, raw_text, message)
+    add_chunk(line, severity, code, directive, raw_text, message,
+              paste(says, collapse = " "))
   }
 
   # Computed once here: the byte_order_mark row reads Bing's line kinds
@@ -2256,7 +2264,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     hidden <- misplaced_bom_hidden(raw_lines[[line]], line == 1L && has_bom)
     add_diagnostic(
       line, "warning", "misplaced_byte_order_mark", hidden$directive,
-      hidden$message
+      hidden$message, says = hidden$says
     )
   }
 
@@ -2327,7 +2335,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       NA_character_,
       vapply(raw_lines[bad_lines], render_validation_line, "",
              USE.NAMES = FALSE),
-      utf8_messages[1L + in_comment + 2L * past_nul]
+      utf8_messages[1L + in_comment + 2L * past_nul],
+      says = ifelse(past_nul, "nul", "")
     )
   }
   encoding <- if (encoding_valid) "utf-8" else "invalid-utf-8"
@@ -2467,7 +2476,6 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   advisory_count <- 0L
   advisory_chunk <- 0L
   advisory_found <- integer()
-  advisory_note <- NULL
   for (i in which(parsed$has_directive)) {
     line <- parsed$line[[i]]
     type <- parsed$type[[i]]
@@ -2514,7 +2522,10 @@ validate_document_bytes <- function(bytes, source_id, source_type,
         add_diagnostic(
           line, "warning", "accepted_directive_prefix", action,
           validation_prefix_key_message(prefix_key$shown, type, key_note,
-                                        state)
+                                        state),
+          says = c(type, if (!is.null(state)) {
+            prefix_rule_state_says(line, value, prefix_states)
+          })
         )
       }
     }
@@ -2534,7 +2545,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       } else if (identical(action, "license")) {
         k <- match(line, rsl$line)
         add_diagnostic(line, rsl$severity[[k]], "rsl_license_directive",
-                       action, rsl$message[[k]])
+                       action, rsl$message[[k]], says = rsl$says[[k]])
       } else if (unsupported[[i]]) {
         add_diagnostic(
           line, "warning", "unsupported_directive", action,
@@ -2622,7 +2633,16 @@ validate_document_bytes <- function(bytes, source_id, source_type,
           paste0("Directive is not recognized by this validation profile.",
                  if (!is.null(key_note)) paste0(" ", key_note$sentence, "."),
                  if (!is.null(near_note)) paste0(" ", near_note),
-                 if (!is.null(hidden_note)) paste0(" ", hidden_note))
+                 if (!is.null(hidden_note)) paste0(" ", hidden_note)),
+          says = c(
+            if (nzchar(near)) {
+              if (near == "user-agent") "near_agent" else "near_rule"
+            },
+            if (!is.null(hidden_key)) {
+              switch(hidden_key$type, "user-agent" = "hidden_agent",
+                     sitemap = "hidden_sitemap", "hidden_rule")
+            }
+          )
         )
       }
     }
@@ -2671,23 +2691,26 @@ validate_document_bytes <- function(bytes, source_id, source_type,
                      },
                      ".")
             }
-          )
+          ),
+          says = if (rule_in_named_group[[line]]) "named"
         )
       } else if (!nzchar(value)) {
         # A NUL right after the colon empties the value: the parser and
         # Google's matcher both end the line at its first NUL (ROBO-pvqrfvol),
         # so the path after it is never read. The message says so, quotes no
         # value and names no decision; raw_text keeps the line.
+        nul_hides <- nul_counts[[line]] > 0L &&
+          nul_hidden_rule(nul_free_lines[[line]], type)
         add_diagnostic(
           line, "warning", "empty_rule_value", type,
-          if (nul_counts[[line]] > 0L &&
-                nul_hidden_rule(nul_free_lines[[line]], type)) {
+          if (nul_hides) {
             paste0("The first NUL ends this line, so the value is empty and ",
                    "the directive imposes no restriction; the text after the ",
                    "NUL is ignored.")
           } else {
             "Empty Allow or Disallow value is ignored by the matcher."
-          }
+          },
+          says = if (nul_hides) "nul"
         )
       }
       # The parser cuts the line at its first `#` (ROBO-gjhpykcj), so
@@ -2751,7 +2774,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       # A value finding is a warning unless it says otherwise, as the
       # sitemap_cross_site note does (ROBO-xhoqzawz).
       severity <- if (is.null(found$severity)) "warning" else found$severity
-      add_diagnostic(line, severity, found$code, type, message)
+      add_diagnostic(line, severity, found$code, type, message,
+                     says = found$says)
     }
     # Google upper-cases a rule's escapes but never the URL's, so a
     # lower-case one misses the path written (ROBO-kormmfyg). The parser's
@@ -2766,7 +2790,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
         nul_counts[[line]] > 0L && rule_cut_by_nul(raw_lines[[line]])
       )
       if (!is.null(percent)) {
-        add_diagnostic(line, "warning", percent$code, type, percent$message)
+        add_diagnostic(line, "warning", percent$code, type, percent$message,
+                       says = percent$says)
       }
       escapes <- rule_escapes[[line]]
       if (length(escapes) > 0L && !is.na(escape_twin[[line]])) {
@@ -2806,13 +2831,13 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   if (advisory_count > validation_unicode_advisory_cap) {
     key <- as.character(advisory_chunk)
     chunk <- get(key, envir = diag_env)
-    advisory_note <- paste0(
-      " Unicode advisories stop at ",
+    chunk$message <- paste0(
+      chunk$message, " Unicode advisories stop at ",
       validation_unicode_advisory_cap, " rows per document; ",
       advisory_count - validation_unicode_advisory_cap,
       " more were not reported."
     )
-    chunk$message <- paste0(chunk$message, advisory_note)
+    chunk$says <- "cap"
     assign(key, chunk, envir = diag_env)
   }
 
@@ -2866,22 +2891,23 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       found$line, found$severity, found$code, found$directive,
       vapply(raw_lines[found$line], render_validation_line, "",
              USE.NAMES = FALSE),
-      found$message
+      found$message, says = found$says
     )
   }
   # A value holding a second directive key (ROBO-bkzqgvai): on a User-agent
   # line it takes the user_agent_cut row's place.
   if (nrow(hidden) > 0L) {
+    messages <- directive_in_value_messages(
+      hidden, groups, has_global_group,
+      joined_found$line[joined_found$code ==
+                          "user_agent_joined_across_directive"],
+      body_truncated, stored_size > 512000L, global_read = global_read
+    )
     add_chunk(
       hidden$line, "warning", "directive_in_value", hidden$directive,
       vapply(raw_lines[hidden$line], render_validation_line, "",
              USE.NAMES = FALSE),
-      directive_in_value_messages(
-        hidden, groups, has_global_group,
-        joined_found$line[joined_found$code ==
-                            "user_agent_joined_across_directive"],
-        body_truncated, stored_size > 512000L, global_read = global_read
-      )
+      messages, says = attr(messages, "says")
     )
   }
   # The AI-training policy token (ROBO-kzyfejcv). A cut body is checked on
@@ -2895,7 +2921,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       found$line, found$severity, found$code, found$directive,
       vapply(raw_lines[found$line], render_validation_line, "",
              USE.NAMES = FALSE),
-      paste0(found$message, nul_reading)
+      paste0(found$message, nul_reading), says = found$says
     )
   }
   # A User-agent line Google joins to the open group across a directive, or
@@ -2907,7 +2933,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       found$line, found$severity, found$code, found$directive,
       vapply(raw_lines[found$line], render_validation_line, "",
              USE.NAMES = FALSE),
-      paste0(found$message, nul_reading)
+      paste0(found$message, nul_reading), says = found$says
     )
   }
   # A named group drops the `*` rules for its crawlers (ROBO-gfjotdrr). On
@@ -3008,14 +3034,14 @@ validate_document_bytes <- function(bytes, source_id, source_type,
         found$line, "warning", "empty_disallow_with_full_block", "disallow",
         vapply(raw_lines[found$line], render_validation_line, "",
                USE.NAMES = FALSE),
-        paste0(found$message, nul_reading)
+        paste0(found$message, nul_reading), says = found$says
       )
     }
   }
   for (found in inheritance) {
     add_diagnostic(
       found$line, found$severity, found$code, "user-agent",
-      paste0(found$message, nul_reading)
+      paste0(found$message, nul_reading), says = found$says
     )
   }
   # Groups an AI reader does not obey, and a vendor's tokens named in part
@@ -3082,7 +3108,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       found$line, "info", "duplicate_rule", found$type,
       vapply(raw_lines[found$line], render_validation_line, "",
              USE.NAMES = FALSE),
-      paste0(found$message, nul_reading)
+      paste0(found$message, nul_reading),
+      says = ifelse(found$cut_only, "cut", "")
     )
   }
   # A query-parameter rule that misses the parameter in a later position
@@ -3166,7 +3193,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
         found$line, found$severity, "rule_slash_split", found$directive,
         vapply(raw_lines[found$line], render_validation_line, "",
                USE.NAMES = FALSE),
-        paste0(found$message, nul_reading)
+        paste0(found$message, nul_reading), says = found$says
       )
     }
     if (!is.null(attr(found, "stopped"))) {
@@ -3239,7 +3266,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
         found$line, "warning", "allow_reopens_through_query", found$directive,
         vapply(raw_lines[found$line], render_validation_line, "",
                USE.NAMES = FALSE),
-        paste0(found$message, nul_reading)
+        paste0(found$message, nul_reading), says = found$says
       )
     }
     if (!is.null(attr(found, "stopped"))) {
@@ -3430,9 +3457,10 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       chunk_column("raw_text"), chunk_column("message")
     )
   }
-  if (!per_line) {
-    diagnostic_frame <- summarize_bulk_rows(diagnostic_frame, advisory_found,
-                                            advisory_note)
+  if (!per_line && diag_env$n_chunks > 0L) {
+    diagnostic_frame <- summarize_bulk_rows(diagnostic_frame,
+                                            chunk_column("says"),
+                                            advisory_found)
   }
   core_recognized <- parsed$has_directive & parsed$type != "unknown"
   recognized <- sum(core_recognized) + sum(unsupported)
@@ -3498,10 +3526,19 @@ validation_bulk_rows <- 10L
 # row about the whole document has no line and is never summarized: each
 # rule_check_stopped row names another check.
 #
+# `says`, one string per row, holds the keys, parted by spaces, of what the
+# row's message states of a crawler or an engine that not every row of its
+# code states: a sentence given once per document, one added to some rows, or
+# a wording of its own for some. The check that writes the message gives the
+# key, so no text is read here. The message of the first row to hold a key
+# the first line's row lacks follows, with its line: one per key at most, so
+# the text stays bounded. What differs by line only (numbers, values, which
+# line ends a group on an engine) has no key.
+#
 # `found` counts the findings per Unicode advisory code, those past
-# validation_unicode_advisory_cap included, which have no row; `note`, or
-# NULL, is the text about that cap at the end of the last advisory row.
-summarize_bulk_rows <- function(rows, found = integer(), note = NULL) {
+# validation_unicode_advisory_cap included, which have no row; the last
+# advisory row says so, under a key.
+summarize_bulk_rows <- function(rows, says, found = integer()) {
   at <- which(!is.na(rows$line))
   bulk <- split(at, paste(rows$code[at], rows$severity[at]))
   bulk <- bulk[lengths(bulk) > validation_bulk_rows]
@@ -3510,9 +3547,15 @@ summarize_bulk_rows <- function(rows, found = integer(), note = NULL) {
   }
   keep <- rep(TRUE, nrow(rows))
   for (members in bulk) {
-    lines <- sort(unique(rows$line[members]))
-    first <- members[[match(lines[[1L]], rows$line[members])]]
+    by_line <- members[order(rows$line[members])]
+    lines <- unique(rows$line[by_line])
+    first <- by_line[[1L]]
     code <- rows$code[[first]]
+    keys <- strsplit(says[by_line], " ", fixed = TRUE)
+    key <- unlist(keys)
+    more <- rep(by_line, lengths(keys))[!duplicated(key) &
+                                          !key %in% keys[[1L]]]
+    told <- c(first, unique(more))
     # An advisory code has at most one finding a line, so each finding past
     # the cap is on a line of its own.
     total <- max(length(members), found[code], na.rm = TRUE)
@@ -3528,8 +3571,11 @@ summarize_bulk_rows <- function(rows, found = integer(), note = NULL) {
       } else {
         "finding. "
       },
-      "The message for line ", lines[[1L]], ": ", rows$message[[first]],
-      if (!is.null(note) && any(endsWith(rows$message[members], note))) note
+      paste0(
+        ifelse(duplicated(rows$line[told]), "Another", "The"),
+        " message for line ", rows$line[told], ": ", rows$message[told],
+        collapse = " "
+      )
     )
     place <- members[[1L]]
     rows[place, ] <- rows[first, ]
@@ -3894,7 +3940,12 @@ rsl_license_rows <- function(lines, values, raw_values, groups) {
   scope <- vapply(group_at, rsl_license_scope, "",
                   first = groups$groups$first_line, names = names,
                   has_global = any(global), local_groups = local_groups)
+  # Which crawlers the scope sentence says the line reaches.
+  says <- rep("before", length(lines))
+  says[!global] <- ifelse(lengths(names[group_at[!global]]) == 0L, "nobody",
+                          "group")
   list(line = lines, severity = ifelse(valid, "info", "warning"),
+       says = says,
        message = paste(lead, paste0(
          "It changes no crawl access, which Allow and Disallow alone decide, ",
          "and no crawler operator is documented as reading it."
@@ -4325,9 +4376,32 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
                               "read this value differently.")
   message[nzchar(lookalike)] <- paste(message[nzchar(lookalike)],
                                       lookalike[nzchar(lookalike)])
+  plain <- message
   message <- user_agent_cut_rfc_once(message)
+  # What each row says (summarize_bulk_rows()): the wording of its case, its
+  # effect sentence where it has one, and the sentences only some rows have.
+  google <- agents$key %in% ascii_lower(validation_google_tokens())
+  effect <- rep("unknown", nrow(agents))
+  effect[google] <- "names"
+  effect[cut_effect$warn] <- "follows"
+  effect[claude] <- "claude"
+  has_effect <- (case == "plain" & !unproven) |
+    (is_meant & cut_effect$warn) | (no_token & decided$kept_claim)
+  wording <- case
+  wording[named_token] <- "browser_google"
+  wording[named_token & reached] <- "browser_reached"
+  wording[named_token & is.na(reach$crawler)] <- "browser_engine"
+  says <- paste(
+    wording,
+    ifelse(has_effect, effect, ""),
+    ifelse(nzchar(token), "", "no_token"),
+    ifelse(kept, "kept", ""),
+    ifelse(nzchar(lookalike), "lookalike", ""),
+    ifelse(unseen, "unseen", ""),
+    ifelse(message != plain, "rfc", "")
+  )
   ai_training_rows(agents$line, ifelse(decided$warn, "warning", "info"),
-                   "user_agent_cut", "user-agent", message)
+                   "user_agent_cut", "user-agent", message, says)
 }
 
 # Google's crawlers that ignore `*` (google_crawler_tokens_v1(),
@@ -5361,10 +5435,11 @@ ai_training_token <- "__usage_ai-training"
 ai_training_draft <- "draft-kelley-aipref-training-preference-signal-00"
 
 # The four AI-training checks over a document's groups (ROBO-kzyfejcv), as a
-# data frame of `line`, `severity`, `code`, `directive` and `message`, in
-# line order. The draft matches the token exactly, apart from ASCII case, so
-# a User-agent line names it when its whole (trimmed) value is the token: its
-# token spells the value whole (`cut` is FALSE) and its key is the token.
+# data frame of `line`, `severity`, `code`, `directive`, `message` and `says`
+# (the keys summarize_bulk_rows() reads), in line order. The draft matches the
+# token exactly, apart from ASCII case, so a User-agent line names it when its
+# whole (trimmed) value is the token: its token spells the value whole (`cut`
+# is FALSE) and its key is the token.
 # - ai_training_token_near_miss: a line whose token, with `_` and `-`
 #   removed, is `usageaitraining` but which does not name the token exactly
 #   (`__usage_ai_training`, `__usage_ai-training/1.0`).
@@ -5412,9 +5487,10 @@ ai_training_kind <- function(agents) {
 
 ai_training_rows <- function(line = integer(), severity = character(),
                              code = character(), directive = character(),
-                             message = character()) {
+                             message = character(),
+                             says = rep("", length(line))) {
   data.frame(line = as.integer(line), severity = severity, code = code,
-             directive = directive, message = message,
+             directive = directive, message = message, says = says,
              stringsAsFactors = FALSE)
 }
 
@@ -5452,7 +5528,8 @@ ai_training_near_miss_rows <- function(agents, near, exact) {
   )
   ai_training_rows(near$line, rep("warning", nrow(near)),
                    rep("ai_training_token_near_miss", nrow(near)),
-                   rep("user-agent", nrow(near)), message)
+                   rep("user-agent", nrow(near)), message,
+                   ifelse(read_as_token, "google", ""))
 }
 
 # Linear in the agent lines. `segment` counts the directive lines (other than
@@ -5552,7 +5629,8 @@ ai_training_stacked_rows <- function(agents, parsed, family, class,
   }, ""))
   ai_training_rows(agents$line[token_rows], rep("warning", length(token_rows)),
                    rep("ai_training_token_stacked", length(token_rows)),
-                   rep("user-agent", length(token_rows)), message)
+                   rep("user-agent", length(token_rows)), message,
+                   ifelse(seq_along(token_rows) %in% cut, "cut", ""))
 }
 
 # The sentence of each ai_training_token_stacked row saying how Bing and
@@ -6165,7 +6243,7 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
   ai_training_rows(
     vapply(out, `[[`, 0L, "line"), vapply(out, `[[`, "", "severity"),
     vapply(out, `[[`, "", "code"), "user-agent",
-    vapply(out, `[[`, "", "message")
+    vapply(out, `[[`, "", "message"), vapply(out, `[[`, "", "says")
   )
 }
 
@@ -6579,10 +6657,11 @@ same_rules_list <- function(items, cap, noun) {
 # whose first it is. Linear in the agent and rule lines: flags are summed
 # per group, then per token, and each message reads only its own tokens'
 # groups and lines, through lookups by integer index built once
-# (ROBO-hmpzayxr). Returns a data frame of `line` and `message`.
+# (ROBO-hmpzayxr). Returns a data frame of `line`, `message` and `says`
+# (summarize_bulk_rows()).
 empty_disallow_full_block_diagnostics <- function(groups, cap = 5L) {
   none <- data.frame(line = integer(), message = character(),
-                     stringsAsFactors = FALSE)
+                     says = character(), stringsAsFactors = FALSE)
   rules <- groups$rules
   agents <- groups$agents
   if (nrow(rules) == 0L || !any(rules$type == "disallow" & rules$empty)) {
@@ -6725,8 +6804,15 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L) {
       advice(empties, with_empty)
     ), note)
   }, "")
+  # Yandex's reading has two wordings, and only some sets name a cut value.
+  says <- vapply(sets, function(at_set) {
+    gs <- unlist(groups_of[at_set], use.names = FALSE)
+    cut <- unlist(cut_rows[in_written[at_set]], use.names = FALSE)
+    paste(if (any(longer_in[gs])) "longer" else "nothing",
+          if (length(cut) > 0L) "cut" else "")
+  }, "")
   data.frame(line = as.integer(names(sets)), message = unname(message),
-             stringsAsFactors = FALSE)
+             says = unname(says), stringsAsFactors = FALSE)
 }
 
 # The lines of a group's rules for a message: up to five as written, with
@@ -6757,7 +6843,7 @@ joined_and <- function(items, more) {
   paste(toString(items[-k]), "and", items[[k]])
 }
 
-# One report as list(line, severity, code, message). `n_directives` counts
+# One report as list(line, severity, code, message, says). `n_directives` counts
 # the directive lines between `prev` and `cur`; `lines` holds the next-line
 # lookups of joined_user_agent_diagnostics(). `lifts`: an earlier agent is
 # also named on another User-agent line, whose block an empty `Disallow:`
@@ -6816,11 +6902,13 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
       short, if (plural) "their" else "its", cur
     )
     named_rows <- c(i, earlier)
-    message <- paste0(message, cut_agent_note(agents$name[named_rows],
-                                              agents$cut_line[named_rows],
-                                              agents$hidden[named_rows]))
+    note <- cut_agent_note(agents$name[named_rows],
+                           agents$cut_line[named_rows],
+                           agents$hidden[named_rows])
     return(list(line = cur, severity = "info",
-                code = "user_agent_joined_across_blank", message = message))
+                code = "user_agent_joined_across_blank",
+                message = paste0(message, note),
+                says = if (nzchar(note)) "cut" else ""))
   }
 
   # The first three directive lines between; n_directives counts them all.
@@ -7021,11 +7109,13 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
   )
   # The message names the opener as well, which may also be in `earlier`.
   named_rows <- unique(c(i, group_start, earlier))
-  message <- paste0(message, cut_agent_note(agents$name[named_rows],
-                                            agents$cut_line[named_rows],
-                                            agents$hidden[named_rows]))
+  note <- cut_agent_note(agents$name[named_rows],
+                         agents$cut_line[named_rows],
+                         agents$hidden[named_rows])
   list(line = cur, severity = "warning",
-       code = "user_agent_joined_across_directive", message = message)
+       code = "user_agent_joined_across_directive",
+       message = paste0(message, note),
+       says = if (nzchar(note)) "cut" else "")
 }
 
 # The user_agent_joined_across_directive sentence on Bing and Yandex, ending
@@ -7646,7 +7736,9 @@ wildcard_disallow_rows <- function(losers, lost, global, groups) {
       message = paste0(wildcard_disallows_message(
         tokens, all(vapply(members, `[[`, TRUE, "one_group")),
         global[lost[[i[[1L]]]], , drop = FALSE], members[[1L]]$allow_only
-      ), wildcard_cut_note(members))
+      ), wildcard_cut_note(members)),
+      says = c(if (members[[1L]]$allow_only) "allow_only",
+               wildcard_cut_says(members))
     )
   })
 }
@@ -7691,7 +7783,8 @@ wildcard_reopen_rows <- function(losers, reopened, groups) {
       owned = line,
       message = paste0(wildcard_reopen_message(
         tokens, all(vapply(members, `[[`, TRUE, "one_group")), found
-      ), wildcard_cut_note(members))
+      ), wildcard_cut_note(members)),
+      says = wildcard_cut_says(members)
     )
   })
 }
@@ -7738,7 +7831,10 @@ wildcard_inheritance_rows <- function(losers, lost, global, groups) {
         tokens, all(vapply(members, `[[`, TRUE, "one_group")), missing,
         full_block = members[[1L]]$full_block, exempt = members[[1L]]$exempt,
         labels = labels
-      ), wildcard_cut_note(members))
+      ), wildcard_cut_note(members)),
+      says = c(if (members[[1L]]$exempt) "exempt" else
+        if (members[[1L]]$full_block) "full_block" else "obeys",
+        wildcard_cut_says(members))
     )
   })
 }
@@ -7843,6 +7939,12 @@ wildcard_cut_note <- function(members) {
     unlist(lapply(members, `[[`, "cut_lines"), use.names = FALSE),
     unlist(lapply(members, `[[`, "cut_hidden"), use.names = FALSE)
   )
+}
+
+# The key of wildcard_cut_note()'s sentence (summarize_bulk_rows()), or NULL
+# for crawlers that get none.
+wildcard_cut_says <- function(members) {
+  if (nzchar(wildcard_cut_note(members))) "cut"
 }
 
 # Allow wins a tie in priority (src/robots.cc, RobotsMatcher::disallow() uses
@@ -8945,10 +9047,11 @@ slash_pair_diagnostics <- function(groups, budget = NULL) {
   found
 }
 
+# `says` holds the keys summarize_bulk_rows() reads.
 slash_rows <- function(type, line = integer(), message = character(),
-                       directive = type) {
+                       directive = type, says = rep("", length(line))) {
   data.frame(line = line, type = type, message = message,
-             directive = directive, stringsAsFactors = FALSE)
+             directive = directive, says = says, stringsAsFactors = FALSE)
 }
 
 # The two forms of each value as the messages show them: `bare` is `P`
@@ -9152,6 +9255,7 @@ slash_claude_user <- function(groups, found, claude_user = TRUE) {
                 others)
       }
     )
+    found$says[[k]] <- "claude_disallow"
     if (named) {
       found$severity[[k]] <- "warning"
     }
@@ -9730,7 +9834,8 @@ slash_split_rows <- function(groups, at, bare_line, claude_user = TRUE) {
       ), shown$slash, shown$bare, bare_line[allow], slash_redirect()),
       slash_crawler_note(groups$agents, rules$group[opened], claude),
       stripped
-    )
+    ),
+    says = ifelse(nzchar(stripped), "claude_allow", "")
   )
   # Each row's first Disallow that applies to Claude-User, and their count,
   # for slash_claude_user() (ROBO-frmysrfv).
@@ -11214,6 +11319,7 @@ reopen_rows <- function(groups, at, control, decider,
   }
   plain <- rows(which(!cut), "")
   only <- rows(which(cut), reopen_cut_text())
+  only$says <- rep("cut", nrow(only))
   out <- rbind(plain, only)
   out <- out[order(out$line), , drop = FALSE]
   rownames(out) <- NULL
@@ -12533,11 +12639,13 @@ misplaced_bom_hidden <- function(line, skip_start) {
     "skips one only at the start of the file, so here it is part of the key."
   )
   if (!type %in% names(labels)) {
-    if (isTRUE(parsed$is_comment[1L])) {
+    comment <- isTRUE(parsed$is_comment[1L])
+    if (comment) {
       message <- paste0(message, " This comment line is read as an active ",
                         "line.")
     }
-    return(list(directive = NA_character_, message = message))
+    return(list(directive = NA_character_, message = message,
+                says = if (comment) "comment"))
   }
   hidden <- sprintf(" This %s line is not read", labels[[type]])
   tail <- if (identical(type, "user-agent")) {
@@ -12547,7 +12655,8 @@ misplaced_bom_hidden <- function(line, skip_start) {
   } else {
     "."
   }
-  list(directive = type, message = paste0(message, hidden, tail))
+  list(directive = type, message = paste0(message, hidden, tail),
+       says = if (identical(type, "user-agent")) "no_group" else "unread")
 }
 
 rule_value_diagnostics <- function(value, written = charToRaw(value)) {
@@ -12784,10 +12893,12 @@ rule_escaped_unreserved_diagnostic <- function(value) {
       "the character, though RFC 9309 section 2.2.2 decodes them."
     )
   }
-  if (rule_escaped_dot_segment(value)) {
+  dot <- rule_escaped_dot_segment(value)
+  if (dot) {
     message <- paste(message, validation_escaped_dot_sentence)
   }
-  list(code = "rule_escaped_unreserved", message = message)
+  list(code = "rule_escaped_unreserved", message = message,
+       says = if (dot) "dot_segment")
 }
 
 # ROBO-zaiepmdx: added to rule_escaped_unreserved's message when the value
@@ -12869,6 +12980,18 @@ rule_invalid_percent_escape_diagnostic <- function(written, nul_cut = FALSE) {
     code = "rule_invalid_percent_escape",
     message = rule_invalid_percent_escape_message(
       bytes, stray, open, nul_cut
+    ),
+    # What the matchers do with it, as the message words it.
+    says = c(
+      if (!is.null(rule_written_placeholder(bytes))) {
+        "placeholder"
+      } else if (all(open)) {
+        c("open", if (any(bytes[pmin(stray + 1L, n)] %in%
+                            charToRaw("abcdef"))) "lower")
+      } else {
+        "literal"
+      },
+      if (nul_cut) "nul"
     )
   )
 }
@@ -14481,6 +14604,19 @@ prefix_rule_states <- function(groups, tied, duplicates, n_lines) {
        dup_cut = dup_cut)
 }
 
+# The key of prefix_rule_state_sentence()'s sentence for a line with one
+# (summarize_bulk_rows()): whether Google applies the line.
+prefix_rule_state_says <- function(line, value, states) {
+  if (!substr(value, 1L, 1L) %in% c("/", "*")) {
+    "matches_nothing"
+  } else if (!is.na(states$tied_allow[[line]]) ||
+               !is.na(states$dup_first[[line]])) {
+    "no_effect"
+  } else {
+    "applies"
+  }
+}
+
 # The sentence a Disallow-type prefix key's row adds (ROBO-xekipkgh): what
 # the line `line` (row `i` of the parse) does on Google now, from the
 # structural checks only, never a probe. NULL when no proof applies (a line
@@ -15041,7 +15177,8 @@ directive_in_value_rows <- function(parsed, raw_lines, bytes = NULL) {
 }
 
 # The directive_in_value messages (ROBO-bkzqgvai), one per row of
-# directive_in_value_rows(). Only Google's reading is stated: the key, and
+# directive_in_value_rows(), with the keys summarize_bulk_rows() reads as
+# attribute `says`. Only Google's reading is stated: the key, and
 # that Google reads the text from it on as part of the value, so the line
 # it was meant to be is lost; for a User-agent line, the token Google's
 # matcher reads (what a user_agent_cut row would say, with its sentence on a
@@ -15111,6 +15248,11 @@ directive_in_value_messages <- function(found, groups, has_global, joined,
       paste(agents$group, agents$key, sep = "\n")
     )]
   }
+  # What each row says, for summarize_bulk_rows(): how Google reads the
+  # line, then the sentences only some User-agent lines have.
+  says <- character(nrow(found))
+  says[rule] <- "rule"
+  says[sitemap] <- "sitemap"
   lookalikes <- character(nrow(found))
   lookalikes[is_agent] <- user_agent_lookalike_notes(agents$value[a[is_agent]])
   # The user_agent_cut row's Google crawler effect, read on the text before
@@ -15269,8 +15411,17 @@ directive_in_value_messages <- function(found, groups, has_global, joined,
                       "were not read.")
     }
     out[[k]] <- paste0(out[[k]], reading, stack)
+    says[[k]] <- paste(c(
+      if (agents$global[[j]]) "star" else if (nzchar(token)) "token" else
+        "no_token",
+      if (nzchar(follows[[k]]) && !agents$global[[j]] &&
+            !identical(token, word[[k]])) "follows",
+      if (nzchar(lookalikes[[k]])) "lookalike",
+      if (joins && !big) "joins"
+    ), collapse = " ")
   }
-  paste0(out, " Bing and Yandex may read the line differently.")
+  structure(paste0(out, " Bing and Yandex may read the line differently."),
+            says = says)
 }
 
 split_validation_lines <- function(bytes) {
