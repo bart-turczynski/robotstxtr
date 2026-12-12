@@ -4,7 +4,12 @@
 \alias{robots_validate_full}
 \title{Validate a robots.txt document with no work limit}
 \usage{
-robots_validate_full(robots_txt, source_id = "supplied", per_line = FALSE)
+robots_validate_full(
+  robots_txt,
+  source_id = "supplied",
+  per_line = FALSE,
+  extra_crawlers = NULL
+)
 }
 \arguments{
 \item{robots_txt}{A single non-missing character string or a raw vector.}
@@ -17,6 +22,15 @@ more than ten rows of one severity in a document, and leaves out the
 lines of an HTML page that set no rule for any reader; \code{TRUE} gives every
 row. See "Many rows of one code" and "HTML bodies" in
 \code{\link[=robots_validate_text]{robots_validate_text()}}.}
+
+\item{extra_crawlers}{\code{NULL} (default), or a character vector of crawler
+names to add to the package's list for the \code{user_agent_near_miss} check:
+a misspelling of one is reported, and the name itself is not. The
+package's list holds about 200 names, read from the operators' own pages
+and two open registries. Use this for crawlers it lacks, such as your
+own: \code{extra_crawlers = "ExampleShopBot"}. A name holds ASCII letters,
+digits, \code{-}, \verb{_} and \code{.}, with at least one letter; any other is an
+error. A name already listed, in any ASCII case, changes nothing.}
 }
 \value{
 An S3 object of class \code{robots_validations}, as from

@@ -87,8 +87,7 @@ crawler_token_extra <- function(extra) {
 # letters, digits, `-`, `_` and `.`, with at least one letter. A silent name
 # may also hold single spaces, as it only has to equal what publishers write.
 crawler_token_check <- function(rows, what) {
-  shaped <- grepl("^(?=.*[A-Za-z])[A-Za-z0-9._-]+\\z", rows$token,
-                  perl = TRUE, useBytes = TRUE)
+  shaped <- crawler_token_shaped(rows$token)
   spaced <- grepl("^(?=.*[A-Za-z])[A-Za-z0-9._-]+( [A-Za-z0-9._-]+)*\\z",
                   rows$token, perl = TRUE, useBytes = TRUE)
   crawler_token_refuse(!rows$status %in% c("current", "retired"), rows$token,
@@ -99,6 +98,11 @@ crawler_token_check <- function(rows, what) {
                        rows$token, what, "is not a crawler token")
   crawler_token_refuse(crawler_token_repeated(rows$token), rows$token, what,
                        "is listed twice")
+}
+
+crawler_token_shaped <- function(token) {
+  grepl("^(?=.*[A-Za-z])[A-Za-z0-9._-]+\\z", token, perl = TRUE,
+        useBytes = TRUE)
 }
 
 crawler_token_repeated <- function(token) {
@@ -118,4 +122,44 @@ crawler_token_refuse <- function(bad, token, what, why) {
          ".", call. = FALSE)
   }
   invisible()
+}
+
+# The `extra_crawlers` argument of the validators: the names to add to the
+# shipped list, NULL for none. A name already on it, or given twice, in any
+# ASCII case, is dropped quietly: a user cannot know the shipped list.
+validate_extra_crawlers <- function(extra_crawlers) {
+  if (is.null(extra_crawlers)) {
+    return(NULL)
+  }
+  refuse <- function(...) {
+    robots_abort(paste0("`extra_crawlers` ", ...),
+                 "robotstxtr_invalid_extra_crawlers")
+  }
+  if (!is.character(extra_crawlers)) {
+    refuse("must be a character vector of crawler names, or NULL.")
+  }
+  bad <- is.na(extra_crawlers) | !crawler_token_shaped(extra_crawlers)
+  if (any(bad)) {
+    first <- which(bad)[[1L]]
+    refuse("holds ", encodeString(extra_crawlers[[first]], quote = "\""),
+           " (element ", first, "), which is not a crawler name: use ASCII ",
+           "letters, digits, `-`, `_` and `.`, with at least one letter.")
+  }
+  extra_crawlers <- as.vector(extra_crawlers)
+  if (length(extra_crawlers) == 0L) {
+    return(NULL)
+  }
+  listed <- ascii_lower(crawler_token_list()$token)
+  extra_crawlers[!ascii_lower(extra_crawlers) %in% listed &
+                   !crawler_token_repeated(extra_crawlers)]
+}
+
+# The list a file is checked against: the shipped one and the caller's names
+# (`extra_crawlers`, as validate_extra_crawlers() returns them).
+validation_crawler_list <- function(extra_crawlers = NULL) {
+  if (length(extra_crawlers) == 0L) {
+    return(crawler_token_list())
+  }
+  crawler_token_list(data.frame(token = extra_crawlers,
+                                stringsAsFactors = FALSE))
 }

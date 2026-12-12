@@ -421,6 +421,30 @@ validation_unsupported <- c(
 #'     \code{ai_training_token_stacked} and the crawler lists of other rows)
 #'     name it as no crawler; otherwise they name the token Google reads
 #'     (\code{Foo} for \code{Foo Disallow: /x}). \cr
+#'   \code{user_agent_near_miss} \tab warning or info \tab
+#'     A User-agent value that looks like a misspelling of a listed crawler
+#'     (\code{Googlebot-Imag}, \code{ChatGPTUser}), so the group does not
+#'     name that crawler. The list is the package's own, read from the
+#'     operators' pages and two open registries, plus the names in
+#'     \code{extra_crawlers}; it is not every crawler there is. Both sides
+#'     are compared with ASCII case, \code{-}, \code{_}, \code{.}, spaces
+#'     and Unicode dashes and spaces dropped: the value equals a listed name
+#'     then, or is one edit from exactly one (a character added, dropped or
+#'     changed, or two neighbors swapped) with the same first character. A
+#'     listed name in any ASCII case draws no row, nor does a value holding
+#'     \code{/}, ending in \code{*}, \code{+} or a space and a version, or
+#'     holding any other non-ASCII character, nor one the crawler takes as
+#'     its name all the same (\code{YandexBo} for YandexBot). The message
+#'     says which group the crawler gets instead: as the package records it
+#'     for Google's, Bing's and Yandex's crawlers and the measured AI
+#'     fetchers, otherwise the groups naming it, else
+#'     \code{User-agent: *}, else no rules (RFC 9309 section 2.2.1). A
+#'     warning when that group allows a path this one disallows, which the
+#'     message names; info when no such path was found, when the crawler
+#'     gets this group anyway, for a retired name (\code{claudeweb}), and on
+#'     a body cut at \code{max_bytes}, where no group is stated. The line
+#'     keeps its \code{user_agent_cut} row, and one holding a second
+#'     directive key gets \code{directive_in_value} only. \cr
 #'   \code{rule_without_user_agent} \tab error \tab
 #'     An Allow or Disallow in no group a non-empty User-agent opened: before
 #'     any, or after an empty User-agent that follows a rule. \cr
@@ -1779,6 +1803,14 @@ validation_unsupported <- c(
 #'   lines of an HTML page that set no rule for any reader; `TRUE` gives every
 #'   row. See "Many rows of one code" and "HTML bodies" in
 #'   [robots_validate_text()].
+#' @param extra_crawlers `NULL` (default), or a character vector of crawler
+#'   names to add to the package's list for the `user_agent_near_miss` check:
+#'   a misspelling of one is reported, and the name itself is not. The
+#'   package's list holds about 200 names, read from the operators' own pages
+#'   and two open registries. Use this for crawlers it lacks, such as your
+#'   own: `extra_crawlers = "ExampleShopBot"`. A name holds ASCII letters,
+#'   digits, `-`, `_` and `.`, with at least one letter; any other is an
+#'   error. A name already listed, in any ASCII case, changes nothing.
 #'
 #' @return An S3 object of class `robots_validations`, containing `map`,
 #'   `documents`, and `diagnostics` data frames.
@@ -1800,12 +1832,20 @@ validation_unsupported <- c(
 #' nrow(robots_validate_text(bulk)$diagnostics)
 #' nrow(robots_validate_text(bulk, per_line = TRUE)$diagnostics)
 #'
+#' # A misspelling of a crawler the package does not list.
+#' typo <- robots_validate_text(
+#'   "User-agent: ExampleShpBot\nDisallow: /\n",
+#'   extra_crawlers = "ExampleShopBot"
+#' )
+#' typo$diagnostics[c("line", "severity", "code")]
+#'
 #' @seealso [robots_validate_url()] to fetch and validate, [robots_fetch()] for
 #'   acquisition evidence, and [allowed_by_robots_text()] for URL decisions.
 #' @export
 robots_validate_text <- function(robots_txt, source_id = "supplied",
-                                 per_line = FALSE) {
-  validate_supplied_text(robots_txt, source_id, per_line = per_line)
+                                 per_line = FALSE, extra_crawlers = NULL) {
+  validate_supplied_text(robots_txt, source_id, per_line = per_line,
+                         extra_crawlers = extra_crawlers)
 }
 
 #' Validate a robots.txt document with no work limit
@@ -1859,17 +1899,20 @@ robots_validate_text <- function(robots_txt, source_id = "supplied",
 #'   [robots_body()] for a fetched body.
 #' @export
 robots_validate_full <- function(robots_txt, source_id = "supplied",
-                                 per_line = FALSE) {
+                                 per_line = FALSE, extra_crawlers = NULL) {
   validate_supplied_text(robots_txt, source_id, budget = Inf,
-                         per_line = per_line)
+                         per_line = per_line,
+                         extra_crawlers = extra_crawlers)
 }
 
 # The report of robots_validate_text() and robots_validate_full(), which
 # differ only in the budget of the checks that stop at one (ROBO-zaefexrc).
 validate_supplied_text <- function(robots_txt, source_id, budget = NULL,
-                                   per_line = FALSE) {
+                                   per_line = FALSE,
+                                   extra_crawlers = NULL) {
   validate_source_id(source_id)
   validate_per_line(per_line)
+  extra_crawlers <- validate_extra_crawlers(extra_crawlers)
   bytes <- validation_body_bytes(robots_txt)
   validated <- validate_document_bytes(
     bytes = bytes,
@@ -1878,7 +1921,8 @@ validate_supplied_text <- function(robots_txt, source_id, budget = NULL,
     fetch_outcome = "supplied",
     raw_input = is.raw(robots_txt),
     budget = budget,
-    per_line = per_line
+    per_line = per_line,
+    extra_crawlers = extra_crawlers
   )
   map <- validation_map_row(
     input_id = 1L,
@@ -2043,10 +2087,11 @@ robots_validate_url <- function(url, timeout = 10, max_bytes = 524288L,
                                 safety_level = "strict",
                                 fetch_allow_ranges = character(),
                                 destination_robots = FALSE,
-                                per_line = FALSE) {
+                                per_line = FALSE, extra_crawlers = NULL) {
   # destination_robots first, as robots_fetch() checks it (ROBO-ybhwztid).
   validate_destination_robots(destination_robots)
   validate_per_line(per_line)
+  extra_crawlers <- validate_extra_crawlers(extra_crawlers)
   safety_level <- validate_safety_level(safety_level)
   fetched <- robots_fetch(
     url = url,
@@ -2059,7 +2104,8 @@ robots_validate_url <- function(url, timeout = 10, max_bytes = 524288L,
     destination_robots = destination_robots
   )
   validate_fetched_documents(fetched, safety_level = safety_level,
-                             per_line = per_line)
+                             per_line = per_line,
+                             extra_crawlers = extra_crawlers)
 }
 
 # `per_line` must be one non-missing logical value.
@@ -2594,13 +2640,16 @@ validate_document_bytes <- function(bytes, source_id, source_type,
                                     body_truncated = FALSE,
                                     raw_input = TRUE,
                                     budget = NULL,
-                                    per_line = FALSE) {
+                                    per_line = FALSE,
+                                    extra_crawlers = NULL) {
   # `per_line`: keep every row of a code however many there are; FALSE gives
   # summarize_bulk_rows()'s one row for many (ROBO-nvifltak) and, on an HTML
   # body, html_body_kept()'s rows only (ROBO-xwldycai).
   # `budget` is the work budget of the seven checks that stop at one and
   # say so in a rule_check_stopped row: NULL gives each its default
   # (slash_budget()), Inf none (robots_validate_full(), ROBO-zaefexrc).
+  # `extra_crawlers`: the caller's own crawler names for the near-miss
+  # rows (ROBO-zinrdljp), as validate_extra_crawlers() returns them.
   # A 2xx body cut at max_bytes (RFC 9309 section 2.5, ROBO-ldpahknv) is
   # validated up to its last complete line: the partial line after it is not
   # the site's. `byte_size` stays the stored size; the file's real end was
@@ -3353,6 +3402,25 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       )
     )
   }
+  # A value that looks like a misspelling of a listed crawler
+  # (ROBO-zinrdljp), after the rows on its odd characters.
+  claude_user <- claude_reads_bytes(bytes)
+  found <- user_agent_near_miss_rows(
+    groups, bytes, extra_crawlers,
+    truncated = body_truncated, read = agent_read,
+    rule_read = if (stored_size > 512000L) {
+      validation_line_last_byte(bytes, groups$rules$line) <= 512000L
+    },
+    claude_user = claude_user, nul_reading = nul_reading
+  )
+  if (nrow(found) > 0L) {
+    add_chunk(
+      found$line, found$severity, found$code, found$directive,
+      vapply(raw_lines[found$line], render_validation_line, "",
+             USE.NAMES = FALSE),
+      found$message
+    )
+  }
   # The AI-training policy token (ROBO-kzyfejcv). A cut body is checked on
   # the lines before the cut: a User-agent line past it could still join
   # the last group (stacking the token, or making a token-only group
@@ -3384,8 +3452,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # rows are added below; its lines are known here for the repeat check.
   # Every check a cut body skips asks cut_runs() (validation_cut_skips).
   # Claude-User reads a body that is not valid UTF-8 otherwise than these
-  # checks do, so its statements are left out there (claude_reads_bytes()).
-  claude_user <- claude_reads_bytes(bytes)
+  # checks do, so its statements are left out there (`claude_user`, above).
   inheritance <- if (cut_runs("wildcard_disallows_not_inherited",
                               body_truncated)) {
     wildcard_inheritance_diagnostics(groups, claude_user = claude_user)
@@ -5504,6 +5571,527 @@ claudebot_versioned_rows <- function(groups, truncated = FALSE, read = NULL) {
   )
   at <- match(agents$group[versioned], cut_groups)
   rows(lines, rep(TRUE, length(lines)), sentence[at])
+}
+
+# The user_agent_near_miss rows (ROBO-zinrdljp): a User-agent value that looks
+# like a misspelling of a listed crawler (crawler_token_list(), plus the
+# caller's `extra_crawlers`), so the group does not name that crawler. The
+# matching rules are user_agent_near_miss_match()'s. Each row quotes the value
+# as written, names the crawler and says which group it gets instead, as its
+# own reader picks it (user_agent_near_miss_reader()): the groups naming it,
+# else its parent's, else `User-agent: *`, else none. A warning when a witness
+# path (wildcard_witness_paths(), no suffixes) of one of this group's
+# Disallows, which this group blocks, is open in the group the crawler gets;
+# else info. Always info for a retired name (owner, 2026-12-02), and where the
+# crawler still gets this group through another line, as the misspelling then
+# changes nothing.
+# A line whose value holds a second directive key is left to
+# directive_in_value, and a value the crawler's own reader does take as its
+# name (`YandexBo`, `Googlebot.`) draws no row. `read` and
+# `rule_read` (one per User-agent line and per rule) are FALSE for a line past
+# Google's 512,000 bytes; `bytes` is the body, which Bing's and Yandex's cores
+# read whole. On a body cut at max_bytes (`truncated`) a group past the cut
+# could name the crawler, so the row states no group and is info; so is a row
+# on Claude-User in a body it does not read as the checks do (`claude_user`
+# FALSE). Each group, and each distinct set of groups a crawler gets, is
+# parsed once.
+user_agent_near_miss_rows <- function(groups, bytes, extra_crawlers = NULL,
+                                      truncated = FALSE, read = NULL,
+                                      rule_read = NULL, claude_user = TRUE,
+                                      nul_reading = "") {
+  agents <- groups$agents
+  at <- which(!agents$global & !agents$hidden & nzchar(agents$value))
+  if (length(at) == 0L) {
+    return(ai_training_rows())
+  }
+  written <- agents$value
+  # Compared as bytes: a value need not be valid text.
+  Encoding(written) <- "bytes"
+  values <- unique(written[at])
+  crawlers <- validation_crawler_list(extra_crawlers)
+  hit <- user_agent_near_miss_match(values, crawlers)
+  if (all(is.na(hit))) {
+    return(ai_training_rows())
+  }
+  table <- engine_reader_group_selection_v1()
+  readers <- lapply(stats::setNames(nm = unique(stats::na.omit(hit))),
+                    function(k) {
+                      user_agent_near_miss_reader(crawlers$token[[k]],
+                                                  crawlers$operator[[k]],
+                                                  table)
+                    })
+  found <- which(!is.na(hit))
+  hit[found] <- ifelse(
+    user_agent_near_miss_selects(values[found],
+                                 readers[as.character(hit[found])]),
+    NA, hit[found]
+  )
+  crawler <- hit[match(written[at], values)]
+  at <- at[!is.na(crawler)]
+  crawler <- crawler[!is.na(crawler)]
+  if (length(at) == 0L) {
+    return(ai_training_rows())
+  }
+  reader <- readers[as.character(crawler)]
+  token <- crawlers$token[crawler]
+  unstated <- truncated | (token == "Claude-User" & !claude_user)
+  native <- vapply(reader, function(r) r$kind %in% c("bing", "yandex"), NA)
+  placed <- data.frame(
+    where = rep(NA_character_, length(at)), shared = FALSE, blocks = FALSE,
+    witness = NA_character_, rfc = FALSE, stringsAsFactors = FALSE
+  )
+  own <- which(!unstated & !native)
+  if (length(own) > 0L) {
+    placed[own, ] <- user_agent_near_miss_placed(
+      groups, at[own], reader[own], written, read, rule_read
+    )
+  }
+  for (kind in c("bing", "yandex")) {
+    own <- which(!unstated & vapply(reader, `[[`, "", "kind") == kind)
+    if (length(own) > 0L) {
+      placed[own, ] <- user_agent_near_miss_native(
+        groups, at[own], token[own], bytes, kind
+      )
+    }
+  }
+  retired <- crawlers$status[crawler] == "retired"
+  warn <- !retired & !placed$shared & !is.na(placed$witness)
+  ai_training_rows(
+    agents$line[at], ifelse(warn, "warning", "info"), "user_agent_near_miss",
+    "user-agent",
+    user_agent_near_miss_message(agents$name[at], token, retired, reader,
+                                 placed, truncated,
+                                 ifelse(native, "", nul_reading))
+  )
+}
+
+# The row of `crawlers` each of `values` (distinct User-agent values, marked
+# "bytes") is a near miss of, NA for none. The rules are the owner's of
+# 2026-12-02:
+# 1. Both sides are folded: ASCII case, `-`, `_`, `.`, spaces, and the Unicode
+#    dashes and spaces of validation_lookalike_code_points, are dropped. A
+#    value with any other byte outside ASCII has no near miss.
+# 2. A value that is a listed name in any ASCII case, or folds to a "silent"
+#    one, has none. Nor has one holding `/` or ending in `*` or `+`:
+#    user_agent_cut reports those.
+# 3. A value that folds to a target is a near miss of it (`ChatGPTUser`).
+# 4. Any other is one when validation_near_miss() finds one target a single
+#    edit away with the same first character (`Bingbto`), unless it ends in a
+#    space and a version (`GPTBot 1`), also user_agent_cut's. Two such targets
+#    that fold differently give none.
+# Of targets that fold alike, which only a caller's names can be, the one
+# nearest the value as written counts, the first listed on a tie. The list is
+# folded once, and adist(), in C, picks the pairs worth the exact distance:
+# two Levenshtein edits cover one swap.
+user_agent_near_miss_match <- function(values, crawlers) {
+  ascii <- !grepl("[^\\x01-\\x7F]", values, perl = TRUE, useBytes = TRUE)
+  plain <- user_agent_near_miss_ascii(values)
+  low <- plain
+  low[!is.na(plain)] <- ascii_lower(plain[!is.na(plain)])
+  fold <- function(x) gsub("[-_. ]", "", x)
+  folded <- fold(low)
+  target <- which(crawlers$role == "target")
+  listed <- ascii_lower(crawlers$token)
+  target_fold <- fold(listed[target])
+  silent_fold <- fold(listed[crawlers$role == "silent"])
+  open <- !is.na(plain) & nzchar(folded) &
+    !(ascii & low %in% listed) & !folded %in% silent_fold &
+    !grepl("/", plain, fixed = TRUE) & !grepl("[*+]$", plain)
+  near <- rep(NA_character_, length(values))
+  same <- open & folded %in% target_fold
+  near[same] <- folded[same]
+  rest <- which(open & !same & !grepl(" [vV]?[0-9]+([.][0-9]+)*$", plain))
+  size <- nchar(folded)
+  by_first <- split(rest, substr(folded[rest], 1L, 1L))
+  names <- unique(target_fold)
+  pairs <- lapply(names, function(name) {
+    candidate <- by_first[[substr(name, 1L, 1L)]]
+    candidate <- candidate[abs(size[candidate] - nchar(name)) <= 1L]
+    if (length(candidate) > 0L) {
+      candidate <- candidate[utils::adist(folded[candidate], name)[, 1L] <= 2]
+    }
+    candidate
+  })
+  value <- unlist(pairs)
+  name <- rep(names, lengths(pairs))
+  for (group in split(seq_along(value), value)) {
+    hit <- validation_near_miss(folded[[value[[group[[1L]]]]]], name[group],
+                                fold_separators = TRUE, first_char = TRUE)
+    if (!is.null(hit)) {
+      near[[value[[group[[1L]]]]]] <- hit
+    }
+  }
+  out <- target[match(near, target_fold)]
+  shared <- near %in% target_fold[duplicated(target_fold)]
+  out[shared] <- vapply(which(shared), function(i) {
+    rows <- target[target_fold == near[[i]]]
+    away <- vapply(listed[rows], function(name) {
+      validation_osa_distance(charToRaw(low[[i]]), charToRaw(name))
+    }, integer(1L))
+    rows[[which.min(away)]]
+  }, integer(1L))
+  out
+}
+
+# Each value with its Unicode dashes and spaces
+# (validation_lookalike_code_points) as the ASCII they resemble; NA when it is
+# not valid UTF-8 or holds any other character outside ASCII.
+user_agent_near_miss_ascii <- function(values) {
+  table <- validation_lookalike_code_points
+  table <- table[table$kind == "space" | table$ascii %in% c("-", "_"), ]
+  odd <- grepl("[^\\x01-\\x7F]", values, perl = TRUE, useBytes = TRUE)
+  values[odd] <- vapply(values[odd], function(value) {
+    points <- utf8ToInt(rawToChar(charToRaw(value)))
+    at <- match(points, table$point)
+    points[!is.na(at)] <- utf8ToInt(paste(table$ascii[at[!is.na(at)]],
+                                          collapse = ""))
+    if (anyNA(points) || any(points > 0x7F)) {
+      NA_character_
+    } else {
+      intToUtf8(points)
+    }
+  }, "", USE.NAMES = FALSE)
+  values
+}
+
+# How the crawler named `token` picks its group, from the package's own record
+# (`table`, engine_reader_group_selection_v1()):
+# - `kind`: "google" compares the token Google's matcher reads from a value,
+#   as its crawlers and the measured AI fetchers do; "bing" and "yandex" ask
+#   the vendored core; "whole" compares the whole value, as RFC 9309 section
+#   2.2.1 does, for every crawler with no record, and for ClaudeBot, whose
+#   crawl did (claudebot_versioned_rows()).
+# - `token`: the name it goes by, another one for ChatGPT-User
+#   (OAI-SearchBot) and GoogleAgent-URLContext (Google-Extended).
+# - `parent`: the name it falls back to, NA for none. A Yandex robot with no
+#   profile falls back to a `Yandex` group, as Yandex documents (group note N3
+#   of reader_group_note_v1()).
+# - `star`: whether it falls back to `User-agent: *`.
+# - `basis`: "rfc" where the choice of group is only RFC 9309's.
+user_agent_near_miss_reader <- function(token, operator, table) {
+  low <- ascii_lower(token)
+  row <- which(table$token_class == "recorded" &
+                 ascii_lower(table$robots_product_token) == low)
+  if (length(row) > 0L) {
+    row <- table[row[[1L]], ]
+    kind <- if (row$reader %in% c("bing", "yandex")) {
+      row$reader
+    } else if (low == "claudebot") {
+      "whole"
+    } else {
+      "google"
+    }
+    return(list(kind = kind, name = token, token = row$matcher_token,
+                parent = row$parent_token,
+                star = row$group_selection != "exact_only", basis = "record"))
+  }
+  if (low %in% ascii_lower(validation_google_tokens())) {
+    return(list(kind = "google", name = token, token = token,
+                parent = NA_character_, star = TRUE, basis = "record"))
+  }
+  list(kind = "whole", name = token, token = token,
+       parent = if (identical(operator, "Yandex")) "Yandex" else NA_character_,
+       star = TRUE, basis = "rfc")
+}
+
+# Whether each value is, for the near miss's own crawler (`readers`, one per
+# value), a name it takes after all. A "whole" reader takes none, as a listed
+# name never gets here. Bing's and Yandex's cores read a file of that one
+# group.
+user_agent_near_miss_selects <- function(values, readers) {
+  kind <- vapply(readers, `[[`, "", "kind")
+  name <- vapply(readers, `[[`, "", "name")
+  out <- rep(FALSE, length(values))
+  google <- kind == "google"
+  out[google] <- ascii_lower(validation_agent_readings(
+    lapply(values[google], charToRaw)
+  )) == ascii_lower(name[google])
+  for (core in c("bing", "yandex")) {
+    rows <- which(kind == core)
+    if (length(rows) > 0L) {
+      tokens <- unique(name[rows])
+      read <- user_agent_near_miss_core(core)$parse(
+        lapply(values[rows], function(value) {
+          c(charToRaw("User-agent: "), charToRaw(value),
+            charToRaw("\nDisallow: /\n"))
+        }), tokens
+      )
+      out[rows] <- vapply(seq_along(rows), function(k) {
+        length(read[[k]]$selected[[match(name[rows[[k]]], tokens)]]) > 0L
+      }, NA)
+    }
+  }
+  out
+}
+
+# The vendored core of `kind`: its parse inventory and its evaluator.
+user_agent_near_miss_core <- function(kind) {
+  if (kind == "bing") {
+    list(parse = bing_parse_inventory, evaluate = bing_evaluate_batch)
+  } else {
+    list(parse = yandex_parse_inventory,
+         evaluate = yandex_evaluate_checked_batch)
+  }
+}
+
+# Where each crawler goes instead (`readers`, of the kinds "google" and
+# "whole"; `at`, the rows of `groups$agents` that misspell it), on Google's
+# grouping: `where`, the clause naming the group; `shared`, whether that is
+# the line's own group; `blocks`, whether the line's group disallows anything;
+# `witness`, a path the group blocks and the crawler may fetch, NA for none;
+# and `rfc`, whether only RFC 9309 says so. Both sides are read by Google's
+# matcher in two batches.
+user_agent_near_miss_placed <- function(groups, at, readers, written,
+                                        read = NULL, rule_read = NULL) {
+  agents <- groups$agents
+  rules <- groups$rules
+  if (is.null(read)) {
+    read <- rep(TRUE, nrow(agents))
+  }
+  if (is.null(rule_read)) {
+    rule_read <- rep(TRUE, nrow(rules))
+  }
+  whole <- written
+  odd <- grepl("[^\\x01-\\x7F]", whole, perl = TRUE, useBytes = TRUE)
+  whole[odd] <- ""
+  whole <- ascii_lower(whole)
+  star <- which(agents$global & read)
+  name <- vapply(readers, `[[`, "", "name")
+  first <- which(!duplicated(name))
+  places <- lapply(readers[first], function(reader) {
+    held <- if (reader$kind == "google") agents$key else whole
+    naming <- function(token) {
+      which(held == ascii_lower(token) & !agents$global & read)
+    }
+    lines <- naming(reader$token)
+    how <- "own"
+    if (length(lines) == 0L && !is.na(reader$parent)) {
+      lines <- naming(reader$parent)
+      how <- "parent"
+    }
+    if (length(lines) == 0L) {
+      lines <- if (reader$star) star else integer()
+      how <- if (length(lines) > 0L) "star" else "none"
+    }
+    list(groups = unique(agents$group[lines]),
+         rfc = reader$basis == "rfc" && how != "parent",
+         where = user_agent_near_miss_where(
+           reader, how, agents$line[lines], unique(agents$group[lines]),
+           has_star = length(star) > 0L, all_read = all(read)
+         ))
+  })
+  place <- match(name, name[first])
+  group <- agents$group[at]
+  shared <- mapply(function(g, p) g %in% places[[p]]$groups, group, place)
+  # The paths each group blocks, by its own rules alone.
+  live <- which(!rules$empty & rule_read)
+  by_group <- split(live, factor(rules$group[live]))
+  mine <- unique(group)
+  rows <- live[rules$type[live] == "disallow" & rules$group[live] %in% mine]
+  paths <- lapply(rules$value[rows], wildcard_witness_paths, suffixes = FALSE)
+  owner <- rep(rules$group[rows], lengths(paths))
+  flat <- as.character(unlist(paths, use.names = FALSE))
+  bodies <- vapply(as.character(mine), function(g) {
+    wildcard_witness_body(rules, by_group[[g]])
+  }, "", USE.NAMES = FALSE)
+  blocked <- !wildcard_witness_eval(bodies, match(owner, mine), flat)
+  by_owner <- split(flat[blocked], factor(owner[blocked], levels = mine))
+  # Crawlers that get the same groups share one body, and a group is read
+  # against it once.
+  sets <- vapply(places, function(p) paste(p$groups, collapse = " "), "")
+  set <- match(sets, unique(sets))[place]
+  pair <- paste(group, set)
+  ask <- which(!duplicated(pair) & !shared)
+  asked <- by_owner[match(group[ask], mine)]
+  taken <- vapply(match(unique(sets), sets), function(k) {
+    wildcard_witness_body(
+      rules, live[rules$group[live] %in% places[[k]]$groups]
+    )
+  }, "")
+  open <- wildcard_witness_eval(taken, rep(set[ask], lengths(asked)),
+                                as.character(unlist(asked, use.names = FALSE)))
+  to <- rep(seq_along(ask), lengths(asked))
+  witness <- unlist(asked, use.names = FALSE)[open][
+    match(seq_along(ask), to[open])
+  ]
+  data.frame(
+    where = vapply(places, `[[`, "", "where")[place], shared = shared,
+    blocks = group %in% owner,
+    witness = as.character(witness)[match(pair, pair[ask])],
+    rfc = vapply(places, `[[`, NA, "rfc")[place],
+    stringsAsFactors = FALSE
+  )
+}
+
+# user_agent_near_miss_placed() for the crawlers `token` of Bing's or Yandex's
+# own core (`kind`), which groups the lines of the file (`bytes`) and picks
+# the crawler's group itself. Bing's parser may refuse a body: then no group
+# is stated (`where` NA).
+user_agent_near_miss_native <- function(groups, at, token, bytes, kind) {
+  core <- user_agent_near_miss_core(kind)
+  tokens <- unique(token)
+  view <- core$parse(list(bytes), tokens)[[1L]]
+  out <- data.frame(
+    where = rep(NA_character_, length(at)), shared = FALSE, blocks = FALSE,
+    witness = NA_character_, rfc = FALSE, stringsAsFactors = FALSE
+  )
+  if (is.null(view$groups)) {
+    return(out)
+  }
+  tier <- core$evaluate(list(bytes), rep(1L, length(tokens)), tokens,
+                        rep(list(charToRaw("/")), length(tokens)))
+  table <- engine_reader_group_selection_v1()
+  star <- vapply(view$groups$group_agents, function(values) {
+    any(vapply(values, identical, NA, charToRaw("*")))
+  }, NA)
+  where <- vapply(seq_along(tokens), function(k) {
+    start <- view$selected[[k]]
+    how <- switch(tier$selection_tier[[k]], named = "own",
+                  wildcard = "star", "none")
+    user_agent_near_miss_where(
+      user_agent_near_miss_reader(tokens[[k]], NA, table), how, start, start,
+      has_star = any(star)
+    )
+  }, "")
+  # The core's group of each line, NA for a line it does not read so.
+  lines <- groups$agents$line[at]
+  held <- rep(seq_along(view$groups$line), lengths(view$groups$agent_lines))
+  group <- held[match(lines, unlist(view$groups$agent_lines))]
+  k <- match(token, tokens)
+  out$where <- where[k]
+  out$shared <- mapply(function(g, k) {
+    !is.na(g) && view$groups$line[[g]] %in% view$selected[[k]]
+  }, group, k)
+  # Each group and crawler once; the file is the first body and each group a
+  # body of its own, all read in one batch, so the file is parsed once.
+  rules <- view$rules
+  rows <- split(which(lengths(rules$value_raw) > 0L),
+                rules$group_id[lengths(rules$value_raw) > 0L])
+  disallow <- which(groups$rules$type == "disallow" & !groups$rules$empty)
+  pair <- paste(group, k)
+  ask <- which(!duplicated(pair) & !is.na(group))
+  asked <- lapply(ask, function(i) {
+    mine <- rows[[as.character(view$groups$group_id[[group[[i]]]])]]
+    from <- disallow[match(rules$line[mine], groups$rules$line[disallow],
+                           nomatch = 0L)]
+    list(
+      body = c(charToRaw(paste0("User-agent: ", token[[i]], "\n")),
+               unlist(lapply(mine, function(r) {
+                 c(charToRaw(paste0(rules$type[[r]], ": ")),
+                   rules$value_raw[[r]], charToRaw("\n"))
+               }))),
+      paths = as.character(unlist(lapply(
+        groups$rules$value[from], wildcard_witness_paths, suffixes = FALSE
+      )))
+    )
+  })
+  out$blocks <- pair %in%
+    pair[ask[lengths(lapply(asked, `[[`, "paths")) > 0L]]
+  keep <- !out$shared[ask] & out$blocks[ask]
+  ask <- ask[keep]
+  asked <- asked[keep]
+  paths <- lapply(asked, `[[`, "paths")
+  n <- sum(lengths(paths))
+  if (n > 0L) {
+    to <- rep(seq_along(ask), lengths(paths))
+    flat <- unlist(paths)
+    open <- core$evaluate(
+      c(list(bytes), lapply(asked, `[[`, "body")), c(to + 1L, rep(1L, n)),
+      rep(token[ask][to], 2L), rep(lapply(flat, charToRaw), 2L)
+    )$url_decision
+    hit <- which(!open[seq_len(n)] & open[n + seq_len(n)])
+    witness <- flat[hit][match(seq_along(ask), to[hit])]
+    out$witness <- witness[match(pair, pair[ask])]
+  }
+  out
+}
+
+# The clause saying which group the crawler of `reader` gets: `how` is "own",
+# "parent", "star" or "none", `lines` the User-agent lines that say so and
+# `groups` the groups they are in. `has_star`: the file has a `*` group
+# Google reads; `all_read`: no User-agent line lies past Google's window.
+user_agent_near_miss_where <- function(reader, how, lines, groups,
+                                       has_star = TRUE, all_read = TRUE) {
+  more <- if (length(groups) > 1L) ", merged with the others like it" else ""
+  switch(
+    how,
+    own = if (reader$kind %in% c("bing", "yandex")) {
+      sprintf("its own group at line %d%s", lines[[1L]], more)
+    } else {
+      sprintf("the group naming `%s` at line %d%s", reader$token,
+              lines[[1L]], more)
+    },
+    parent = sprintf("the group naming `%s` at line %d%s%s", reader$parent,
+                     lines[[1L]], more,
+                     if (reader$kind == "whole") {
+                       ", as Yandex documents for its robots"
+                     } else {
+                       ""
+                     }),
+    star = sprintf("the `User-agent: *` group at line %d%s", lines[[1L]],
+                   more),
+    none = paste0(
+      "no rules, as no group ",
+      if (!all_read) "in the first 512,000 bytes, all Google reads, ",
+      "names ",
+      if (reader$token == reader$name) "it" else {
+        sprintf("`%s`", reader$token)
+      },
+      if (!reader$star && has_star) {
+        " and it ignores `User-agent: *`"
+      } else if (reader$star) {
+        " or is `User-agent: *`"
+      }
+    )
+  )
+}
+
+# The message of each row: the value as `raw_text` shows it, the crawler, the
+# group it gets and what that opens, the source of that choice where it is
+# only RFC 9309's, and the fix.
+user_agent_near_miss_message <- function(value, token, retired, readers,
+                                         placed, truncated, nul_reading) {
+  goes_by <- vapply(readers, `[[`, "", "token")
+  star <- vapply(readers, `[[`, NA, "star")
+  lead <- sprintf(paste0("User-agent value '%s' looks like a misspelling of ",
+                         "`%s`, so this line does not name that crawler."),
+                  query_parameter_cap(value, 64L), token)
+  opened <- ifelse(
+    placed$blocks, "; no path this group disallows was found open to it there.",
+    "; this group disallows nothing."
+  )
+  witness <- !is.na(placed$witness)
+  opened[witness] <- sprintf(
+    "; that allows '%s', which this group disallows.",
+    query_parameter_cap(placed$witness[witness], 40L)
+  )
+  effect <- ifelse(
+    placed$shared,
+    sprintf(paste0("%s still gets this group, as it gets %s, so nothing ",
+                   "changes for it."), token, placed$where),
+    sprintf("%s gets %s%s", token, placed$where, opened)
+  )
+  unstated <- is.na(placed$where)
+  effect[unstated] <- sprintf(
+    "%s, so which group %s gets is not stated.",
+    if (truncated) {
+      "The body was cut at max_bytes"
+    } else {
+      ifelse(token[unstated] == "Claude-User", "The body is not valid UTF-8",
+             "The package's Bing parser refuses this body")
+    }, token[unstated]
+  )
+  rfc <- ifelse(placed$rfc,
+                " This is RFC 9309's choice of group (section 2.2.1).", "")
+  fix <- sprintf(" Write `%s` if that crawler is meant.", token)
+  other <- goes_by != token
+  fix[other] <- sprintf(
+    " Naming `%s` would not bind it either: it obeys a group naming `%s`%s.",
+    token[other], goes_by[other],
+    ifelse(star[other], ", else `User-agent: *`", " only")
+  )
+  fix[retired] <- sprintf(" `%s` is a retired name.", token[retired])
+  paste0(lead, " ", effect, rfc, nul_reading, fix)
 }
 
 # The AI vendors' robots.txt tokens the AI-reader rows read (ROBO-frmysrfv;
@@ -16153,12 +16741,14 @@ render_validation_line <- function(bytes) {
 }
 
 validate_fetched_documents <- function(fetched, safety_level = "strict",
-                                       per_line = FALSE) {
+                                       per_line = FALSE,
+                                       extra_crawlers = NULL) {
   documents <- list()
   diagnostics <- list()
   robots <- fetched$robots
   for (i in seq_len(nrow(robots))) {
-    validated <- validate_fetched_source(robots, i, safety_level, per_line)
+    validated <- validate_fetched_source(robots, i, safety_level, per_line,
+                                         extra_crawlers)
     documents[[i]] <- validated$document
     if (nrow(validated$diagnostics) > 0L) {
       diagnostics[[length(diagnostics) + 1L]] <- validated$diagnostics
@@ -16198,7 +16788,7 @@ validate_fetched_documents <- function(fetched, safety_level = "strict",
   destinations <- NULL
   if (!is.null(fetched$destinations)) {
     destinations <- validate_destination_documents(fetched, safety_level,
-                                                   per_line)
+                                                   per_line, extra_crawlers)
   }
   new_robots_validations(
     map, document_frame, diagnostic_frame, destinations
@@ -16209,10 +16799,11 @@ validate_fetched_documents <- function(fetched, safety_level = "strict",
 # validated by the per-source path origin rows take, kept apart from the
 # origin's documents and diagnostics.
 validate_destination_documents <- function(fetched, safety_level,
-                                           per_line = FALSE) {
+                                           per_line = FALSE,
+                                           extra_crawlers = NULL) {
   rows <- fetched$destinations
   validated <- lapply(seq_len(nrow(rows)), function(i) {
-    validate_fetched_source(rows, i, safety_level, per_line)
+    validate_fetched_source(rows, i, safety_level, per_line, extra_crawlers)
   })
   documents <- lapply(validated, function(v) v$document)
   diagnostics <- Filter(
@@ -16238,7 +16829,8 @@ validate_destination_documents <- function(fetched, safety_level,
 # redirect and Content-Type rows; a source with no body gets its acquisition
 # row.
 validate_fetched_source <- function(robots, i, safety_level = "strict",
-                                    per_line = FALSE) {
+                                    per_line = FALSE,
+                                    extra_crawlers = NULL) {
   source <- robots[i, , drop = FALSE]
   body <- robots$body[[i]]
   if (is.null(body)) {
@@ -16254,7 +16846,8 @@ validate_fetched_source <- function(robots, i, safety_level = "strict",
     fetch_outcome = source$fetch_outcome,
     max_bytes = source$max_bytes,
     body_truncated = isTRUE(robots$body_truncated[[i]]),
-    per_line = per_line
+    per_line = per_line,
+    extra_crawlers = extra_crawlers
   )
   redirect <- redirect_host_diagnostic(source)
   if (!is.null(redirect)) {

@@ -4,7 +4,8 @@
 near-miss check for `User-agent` lines needs it twice: as the names a
 misspelling is compared with, and as the names that are never themselves a
 misspelling. `crawler_token_list()` (`R/crawler_token_list.R`) loads it. The
-check itself is a later change; this page covers the list only.
+check is `user_agent_near_miss` (`user_agent_near_miss_rows()`,
+`R/robots_validate.R`); its rules are under "How the check uses it".
 
 The list holds 201 rows: 185 targets (7 of them retired) and 16 silent names.
 All sources were read on 2026-12-12.
@@ -165,7 +166,41 @@ Three sources say more than the columns do:
 - **Cohere** says it runs no crawler for training. Its page names neither
   cohere-ai nor cohere-training-data-crawler (see "Columns").
 
+## How the check uses it
+
+The owner set these rules on 2026-12-02.
+
+1. A value and a target are compared folded: ASCII case, `-`, `_`, `.`,
+   spaces, and Unicode dashes and spaces are dropped. A value with any other
+   character outside ASCII gets no row. The row quotes the value as written.
+2. A value that is a listed name of either role in any ASCII case gets no
+   row, and neither does one that folds to a `silent` name.
+3. A value that folds to a target is a near miss of it. `claudeweb` is one of
+   Claude-Web.
+4. Any other value is a near miss of the one target a single
+   optimal-string-alignment edit away with the same first character. With two
+   such targets there is no row.
+5. A value holding `/`, or ending in `*`, `+` or a space and a version, is
+   left to `user_agent_cut`. A value the crawler takes as its name all the
+   same gets no row: `YandexBo` selects YandexBot, and `Googlebot.` is read
+   as Googlebot.
+6. A warning when the crawler ends up with more access than the misspelled
+   group gives: a path that group disallows is allowed in the group the
+   crawler gets. Otherwise info. A retired name is always info.
+
+The group a crawler gets is the one the package records for it
+(`engine_reader_group_selection_v1()`), asked of the vendored core for Bing
+and Yandex. ClaudeBot compares the whole value. A crawler with no record gets
+the groups whose whole value is its name, else `*` (RFC 9309 section 2.2.1),
+and the row says so. A Yandex robot with no profile gets a `Yandex` group
+before `*`, as Yandex documents; the `yandex` backend does not model that step
+(note N3 in `design/reader-token-model.md`).
+
 ## Adding names
+
+The validators' `extra_crawlers` argument takes a character vector of names.
+Each becomes a current target. A name already listed, in any ASCII case, is
+dropped quietly there.
 
 `crawler_token_list(extra)` takes a data frame with a `token` column and any
 of the others, and puts its rows after the shipped ones. It stops on a token
