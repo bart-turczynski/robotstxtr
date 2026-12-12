@@ -160,8 +160,8 @@ test_that("claude takes one U+FFFD per maximal subpart", {
     r <- decisions(high_byte_rule(cases[[case]][[1L]]),
                    sprintf("/t/%s/x/", escapes), reader = "claude")
     expect_identical(letters_of(r), c("D", "A"), info = case)
-    expect_identical(r$matched_rule_value[[1L]], sprintf("/t/%s", escapes[[1L]]),
-                     info = case)
+    expect_identical(r$matched_rule_value[[1L]],
+                     sprintf("/t/%s", escapes[[1L]]), info = case)
   }
   # The byte readers match the lone continuation byte itself.
   lone <- high_byte_rule(0x80)
