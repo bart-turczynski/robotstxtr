@@ -1393,7 +1393,8 @@ one. In other groups, such a line keeps \code{rule_lowercase_escape} and may
 get \code{duplicate_rule}. An earlier line counts only when each of the
 package's Google, Bing, Yandex and RFC 9309 matchers that applies the later
 line applies the earlier one too, as the same rule: otherwise deleting the
-later line would change what one of them decides. Only Google applies an
+later line would change what one of them decides (a repeat through a cut
+User-agent value, below, speaks of Google alone). Only Google applies an
 accepted typo such as \code{Disalow}, a missing colon or a longer key. Yandex
 ignores a value holding a raw non-ASCII byte, a lower-case escape or an
 escaped unreserved character. Bing ignores some raw non-ASCII characters

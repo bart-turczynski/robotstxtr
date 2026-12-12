@@ -439,6 +439,21 @@ test_that("a line is no repeat where another reader applies it alone", {
   }
 })
 
+test_that("a repeat through Google's cut keeps its Google-only row", {
+  # The RFC 9309 matcher skips both `Foo` lines, so it reads line 6 in the
+  # `*` group and line 2 in none. Only Google reads the typo as a rule.
+  for (first in c("Disallow: /x", "Disalow: /x")) {
+    d <- robots_validate_text(yandex_repeat_body(list(
+      "User-agent: Foo/1.0", first, "User-agent: *", "Disallow: /y",
+      "User-agent: Foo/2.0", "Disallow: /x", "Allow: /z"
+    )))$diagnostics
+    d <- d[d$code == "duplicate_rule", ]
+    expect_identical(d$line, 6L, info = first)
+    expect_match(d$message, "repeats line 2 only for Google's matcher",
+                 fixed = TRUE, info = first)
+  }
+})
+
 test_that("a line only Google applies still repeats or is tied by another", {
   for (first in c("Disalow: /x", "Disallow: /x", "Allow /x", "Allow: /x")) {
     lines <- list("User-agent: *", first, "Disalow: /x")

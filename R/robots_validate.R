@@ -1375,7 +1375,8 @@ validation_unsupported <- c(
 #' get `duplicate_rule`. An earlier line counts only when each of the
 #' package's Google, Bing, Yandex and RFC 9309 matchers that applies the later
 #' line applies the earlier one too, as the same rule: otherwise deleting the
-#' later line would change what one of them decides. Only Google applies an
+#' later line would change what one of them decides (a repeat through a cut
+#' User-agent value, below, speaks of Google alone). Only Google applies an
 #' accepted typo such as `Disalow`, a missing colon or a longer key. Yandex
 #' ignores a value holding a raw non-ASCII byte, a lower-case escape or an
 #' escaped unreserved character. Bing ignores some raw non-ASCII characters
@@ -8546,7 +8547,8 @@ validation_token_expander <- function(groups, key = groups$agents$key) {
 # in `skip` (lower-case-escape twins, ROBO-nvzzjubl), which neither get a row
 # nor count as the earlier rule. With `readings` (rule_readings()), a line
 # counts as the earlier rule only where every reader that applies the later
-# one applies it as the same rule (same_rule_match()).
+# one applies it as the same rule (same_rule_match()), or where the row says
+# that the repeat is Google's only.
 # Returns a data frame of `line`, `type` and `message`, which names the
 # smallest line among each token's first identical rule, in line order.
 # A row is a repeat only through a cut when no earlier line holding the rule
@@ -8567,7 +8569,22 @@ duplicate_rule_diagnostics <- function(groups, skip = integer(),
     rules$line < max(groups$agents$line, -Inf)
   rules <- rules[substr(rules$value, 1L, 1L) %in% c("/", "*") &
                    !rules$line %in% skip, , drop = FALSE]
-  found <- duplicate_rule_repeats(rules, validation_token_expander(groups))
+  expand <- validation_token_expander(groups)
+  found <- duplicate_rule_repeats(rules, expand)
+  cut_only <- duplicate_rule_cut_only(groups, rules, found$owner)
+  if (ncol(readings) > 0L && any(groups$agents$uncut != groups$agents$key)) {
+    # A row for a repeat through a cut speaks of Google alone, so it stays
+    # whatever the other readers apply.
+    alone <- rules
+    alone$readings <- rules$readings[, 0L, drop = FALSE]
+    more <- duplicate_rule_repeats(alone, expand)
+    add <- duplicate_rule_cut_only(groups, alone, more$owner) &
+      !more$owner %in% found$owner
+    found <- Map(c, found, lapply(more, `[`, add))
+    by_line <- order(found$owner)
+    cut_only <- c(cut_only, rep(TRUE, sum(add)))[by_line]
+    found <- lapply(found, `[`, by_line)
+  }
   owner <- found$owner
   first <- found$first
 
@@ -8576,7 +8593,6 @@ duplicate_rule_diagnostics <- function(groups, skip = integer(),
     "Rule has no effect: line %d already has the same %s.",
     first, ifelse(type == "allow", "Allow", "Disallow")
   )
-  cut_only <- duplicate_rule_cut_only(groups, rules, owner)
   if (any(cut_only)) {
     message[cut_only] <- duplicate_rule_cut_message(
       groups$agents, rules, owner[cut_only], first[cut_only]
