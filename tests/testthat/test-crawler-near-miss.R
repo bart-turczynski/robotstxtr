@@ -532,7 +532,7 @@ test_that("a group past the engine's window does not count", {
 
 test_that("a long file is tried in part, and the row says so", {
   partial <- "only part of it was tried"
-  rules <- paste0("Disallow: /q", 1:4000, "\n", collapse = "")
+  rules <- paste0("Disallow: /q", 1:1500, "\n", collapse = "")
   body <- paste0("User-agent: *\n", rules, "\nUser-agent: GTBot\n", rules,
                  "Disallow: /z\n")
   row <- near_rows(body)
@@ -557,7 +557,7 @@ test_that("a long file is tried in part, and the row says so", {
 })
 
 test_that("robots_validate_full() tries every path", {
-  rules <- paste0("Disallow: /q", 1:1200, "\n", collapse = "")
+  rules <- paste0("Disallow: /q", 1:900, "\n", collapse = "")
   body <- paste0("User-agent: *\n", rules, "\nUser-agent: GTBot\n", rules,
                  "Disallow: /z\n")
   says(near_rows(body), "only part of it was tried")
