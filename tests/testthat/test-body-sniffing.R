@@ -466,8 +466,13 @@ test_that("Sitemap and other non-rule lines name the readers that use them", {
                    "Clean-param:", "Clean-param: ref shop"))
   expect_identical(bs_rows(robots_validate_text(bad)$diagnostics),
                    "NA warning html_body")
-  x <- robots_validate_text(bs_page("Sitemap: our pages"))
-  expect_identical(bs_named(x, 6L), c("bing", "yandex"))
+  for (value in c("our pages", "javascript:x")) {
+    x <- robots_validate_text(bs_page(paste("Sitemap:", value)))
+    expect_identical(bs_named(x, 6L), c("bing", "yandex"), label = value)
+  }
+  # Bing's parser rejects a delay too large for the number it stores.
+  x <- robots_validate_text(bs_page("Crawl-delay: 99999999999999999999"))
+  expect_identical(bs_rows(x$diagnostics), "NA warning html_body")
 })
 
 test_that("a group no crawler can select is only counted", {
@@ -488,6 +493,9 @@ test_that("a group no crawler can select is only counted", {
   x <- robots_validate_text(body)
   expect_identical(x$diagnostics$line, c(NA, 7L, 8L))
   expect_identical(bs_named(x, 8L), bs_star)
+  x <- robots_validate_text(bs_page(c("User-agent: *", "User-agent:",
+                                      "Disallow: /x")))
+  expect_identical(x$diagnostics$line, c(NA, 6L, 8L))
   # Bing and Yandex select some values of their own crawlers that are no
   # whole token.
   for (case in list(c("bingbot/2.0", "bingbot"),
@@ -671,6 +679,8 @@ test_that("a long page names only the readers that still read its end", {
   # that size is ignored by Yandex; supplied text is read whole.
   over <- long(513000L)
   x <- robots_validate_text(over)
+  expect_identical(bs_named(x, last(x)), c("bing", "yandex"))
+  x <- robots_validate_text(paste0(over, "Sitemap: https://example.com/s\n"))
   expect_identical(bs_named(x, last(x)), c("bing", "yandex"))
   local_fake_ssrfr(function(req) {
     fake_response(200L, url = req$url, body = over)
