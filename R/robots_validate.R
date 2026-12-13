@@ -9788,7 +9788,7 @@ wildcard_row_message <- function(text, members, missing) {
     }, NA))
     text <- paste0(
       if (on_yandex) "On Google, " else "On Google and Yandex, ", text,
-      paste0(sprintf(
+      paste(sprintf(
         " On Bing, %s does obey %s.",
         bing_crawler_labels[vapply(bing, `[[`, "", "crawler")],
         vapply(lines, function(at) joined_rule_lines(sort(at)), "")
