@@ -6093,7 +6093,8 @@ user_agent_near_miss_compare <- function(raw_lines, bytes, line, value,
       crawlers[who[c(once, seq_along(of))]],
       c(view$token[who[once]],
         vapply(crawlers[who], `[[`, "", "token")),
-      url[c(once, seq_along(of))]
+      url[c(once, seq_along(of))],
+      fallback = view$token[who[c(once, seq_along(of))]]
     )$allowed
     before <- open[seq_along(once)][match(pair, pair[once])]
     after <- open[length(once) + seq_along(of)]
@@ -6223,16 +6224,26 @@ user_agent_near_miss_urls <- function(path, readers) {
 # under the name `token[[i]]` and the body `bodies[[ids[[i]]]]`; each body is
 # parsed once. `allowed` is NA where a core refuses the row; `tier` (Google's
 # only) is "own", "parent", "star" or "none".
-user_agent_near_miss_ask <- function(kind, bodies, ids, readers, token, url) {
+user_agent_near_miss_ask <- function(kind, bodies, ids, readers, token, url,
+                                     fallback = token) {
   if (kind != "google") {
     extract <- if (kind == "bing") {
       bing_extract_request_target
     } else {
       yandex_extract_request_target
     }
-    return(list(allowed = user_agent_near_miss_core(kind)$evaluate(
-      bodies, ids, token, lapply(url, matcher_target_bytes_v1, extract)
-    )$url_decision))
+    url <- lapply(url, matcher_target_bytes_v1, extract)
+    evaluate <- user_agent_near_miss_core(kind)$evaluate
+    found <- evaluate(bodies, ids, token, url)
+    allowed <- found$url_decision
+    # A NUL after the corrected value can leave the robot without a group of
+    # its own; it then still takes the group it fell back to.
+    again <- which(fallback != token & found$selection_tier != "named")
+    if (length(again) > 0L) {
+      allowed[again] <- evaluate(bodies, ids[again], fallback[again],
+                                 url[again])$url_decision
+    }
+    return(list(allowed = allowed))
   }
   # Google's window, as google_evaluate_batch_v1() applies it.
   strings <- vapply(bodies, function(body) {

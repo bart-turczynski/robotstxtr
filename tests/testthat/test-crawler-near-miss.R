@@ -559,6 +559,29 @@ test_that("a line with a NUL is a question of its own", {
                    c(token(1L), token(2L)) == "disallow")
 })
 
+test_that("a NUL that keeps a Yandex robot unnamed opens and closes nothing", {
+  body <- function(value, tail) {
+    c(charToRaw("User-agent: Yandex\nDisallow: /a\n\nUser-agent: "),
+      charToRaw(value), tail, charToRaw("\nDisallow: /b\n"))
+  }
+  # Corrected, the line still does not name YandexNews, so `Yandex` stays its
+  # group.
+  tail <- c(as.raw(0), charToRaw("x"))
+  held <- robots_evaluate_text_v1(
+    body("YandexNews", tail), "https://example.com/b", "YandexNews",
+    reader = "yandex"
+  )$results$selection_tier
+  expect_false(identical(held, "named"))
+  row <- near_rows(body("YandeNxews", tail))
+  expect_identical(row$severity, "info")
+  expect_false(grepl("correcting the name would open", row$message,
+                     fixed = TRUE))
+  # In a comment the NUL is not part of the value.
+  row <- near_rows(body("YandeNxews", c(charToRaw(" # "), as.raw(0))))
+  expect_identical(row$severity, "warning")
+  says(row, "It may fetch '/b' as written")
+})
+
 test_that("an HTML body leaves the row out unless every row is asked for", {
   body <- paste0("<html>\n", near_body("GTBot"), "</html>\n")
   expect_identical(nrow(near_rows(body)), 0L)
@@ -636,12 +659,12 @@ near_asked <- function(body, run = near_rows) {
   ask <- user_agent_near_miss_ask
   local_mocked_bindings(
     user_agent_near_miss_ask = function(kind, bodies, ids, readers, token,
-                                        url) {
+                                        url, ...) {
       seen$kinds <- c(seen$kinds, rep(kind, length(url)))
       seen$paths <- c(seen$paths,
                       sub("https://example.com", "", url, fixed = TRUE))
       seen$bytes <- max(seen$bytes, sum(lengths(bodies)))
-      ask(kind, bodies, ids, readers, token, url)
+      ask(kind, bodies, ids, readers, token, url, ...)
     }
   )
   row <- run(body)
