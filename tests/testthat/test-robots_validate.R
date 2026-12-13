@@ -356,7 +356,7 @@ serve_robots <- function(body, env = parent.frame()) {
     res$set_type("text/plain; charset=utf-8")
     res$send(req$app$locals$body)
   })
-  webfakes::local_app_process(app, .local_envir = env)
+  local_started_app(app, env)
 }
 
 test_that("text, full and url validation agree on one served body", {
