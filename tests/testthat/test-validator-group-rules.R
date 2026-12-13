@@ -259,7 +259,7 @@ test_that("a joined row reads a misspelled line as the crawler it names does", {
   expect_match(vg_text(lines, code), "Bing ends the group at line 2",
                fixed = TRUE)
   expect_match(vg_text(c("Useragent: adidxbot", tail), code),
-               "Bing and Yandex do not read line 1 as a User-agent line",
+               "Bing reads line 1 as a User-agent line only for Bingbot",
                fixed = TRUE)
   for (token in c("bingbot", "adidxbot")) {
     expect_identical(vg_bing(lines, token), "allow", info = token)
@@ -282,7 +282,7 @@ test_that("a joined row reads a misspelled line as the crawler it names does", {
                fixed = TRUE)
   # Once a line names bingbot, `*` is not its group.
   named <- c("Useragent: bingbot", "Disallow: /y", lines)
-  expect_no_match(vg_text(named, code), "Bingbot", fixed = TRUE)
+  expect_no_match(vg_text(named, code), "to Bingbot", fixed = TRUE)
   # Line 1 is named by a count alone. Bingbot reads line 9, so for it the
   # Sitemap cuts line 1 off; for every other Bing token nothing does.
   lines <- c(paste("User-agent:", c("bingbot", paste0("Bot", LETTERS[1:6]))),
@@ -473,4 +473,30 @@ test_that("the byte-order mark row reads line 1 as the crawler it names", {
                "a Disallow line before any User-agent line", fixed = TRUE)
   expect_no_match(text("User-agent: bingbot", "Disalow: /x"), "misspelled")
   expect_no_match(text("useragent: bingbot", "Disallow: /x"), lost)
+})
+
+test_that("a joined row names the Bing crawlers that read a misspelled line", {
+  joined <- function(...) {
+    body <- paste0(c(...), "\n", collapse = "")
+    d <- robots_validate_text(body)$diagnostics
+    d$message[d$code == "user_agent_joined_across_directive"]
+  }
+  after <- c("Crawl-delay: 5", "User-agent: Foo", "Disallow: /x")
+  only <- function(line, who) {
+    paste0("Bing reads line ", line, " as a User-agent line only for ", who,
+           ", and Yandex does not read line ", line)
+  }
+  expect_match(joined("User-agent: *", "Useragent: Bar", after),
+               only(2, "Bingbot"), fixed = TRUE)
+  expect_match(joined("User-agent: *", "User agent: Bar", after),
+               only(2, "Bingbot and AdIdxBot"), fixed = TRUE)
+  expect_match(joined("Useragent: Bar", after), only(1, "Bingbot"),
+               fixed = TRUE)
+  # AdIdxBot does not read a `Useragent` line that names it.
+  expect_match(joined("User-agent: *", "Useragent: adidxbot", after),
+               only(2, "Bingbot"), fixed = TRUE)
+  # No Bing crawler reads this spelling.
+  expect_match(joined("User-agent: *", "UserAgent: Bar", after),
+               "Bing and Yandex do not read line 2 as a User-agent line",
+               fixed = TRUE)
 })

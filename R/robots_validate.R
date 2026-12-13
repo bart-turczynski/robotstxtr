@@ -8809,8 +8809,12 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
       yandex <- from
       unread <- NA_integer_
     }
+    reads <- vapply(crawler_lines[c("bingbot", "adidxbot")], function(own) {
+      !is.null(own) && own$bing_agent[[from]]
+    }, NA)
     list(bing = bing, bing_unread = bing_unread, yandex = yandex,
-         unread = unread, bing_self = bing_self, yandex_self = yandex_self)
+         unread = unread, bing_self = bing_self, yandex_self = yandex_self,
+         bing_only = bing_crawler_labels[bing_self & reads])
   }
   from_prev <- ends_from(prev, lines)
   bing <- from_prev$bing
@@ -8835,7 +8839,7 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
   # Otherwise no engine is said to give them the rules.
   sentence <- function(e) {
     joined_engines_sentence(e$bing, e$bing_unread, e$yandex, e$unread,
-                            e$bing_self, e$yandex_self)
+                            e$bing_self, e$yandex_self, e$bing_only)
   }
   gives <- function(e) c(is.na(e$bing), is.na(e$yandex))
   # Each crawler is read from its own lines (`crawler_lines`); one not named
@@ -8991,10 +8995,12 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
 # engine is untested, NA when none comes before its end. An engine ends the
 # group "at" its end line, or "by" it when an untested line comes first.
 # `bing_self`, `yandex_self`: the engine does not read the crawler's own
-# line, its end, as User-agent. An engine with neither an end nor an
-# untested line gives the rules (ROBO-gkwhuxhz).
+# line, its end, as User-agent; `bing_only` the labels of Bing's crawlers
+# that do, for its misspelled field name (ROBO-tteivedo). An engine with
+# neither an end nor an untested line gives the rules (ROBO-gkwhuxhz).
 joined_engines_sentence <- function(bing, bing_unread, yandex, unread,
-                                    bing_self = FALSE, yandex_self = FALSE) {
+                                    bing_self = FALSE, yandex_self = FALSE,
+                                    bing_only = character()) {
   # `bing_unread` always lies before `bing`: the caller stops at Bing's end.
   if (!is.na(unread) && !is.na(yandex) && unread > yandex) {
     unread <- NA_integer_
@@ -9007,21 +9013,24 @@ joined_engines_sentence <- function(bing, bing_unread, yandex, unread,
               untested)
     }
   }
-  clause <- function(end, untested, self) {
-    if (self) {
+  only <- paste(bing_only, collapse = " and ")
+  clause <- function(end, untested, self, only = "") {
+    if (self && nzchar(only)) {
+      sprintf("reads line %d as a User-agent line only for %s", end, only)
+    } else if (self) {
       sprintf("does not read line %d as a User-agent line", end)
     } else {
       paste("ends the group", ends(end, untested))
     }
   }
   if (!is.na(bing) && !is.na(yandex)) {
-    if (bing_self && yandex_self && bing == yandex) {
+    if (bing_self && yandex_self && bing == yandex && !nzchar(only)) {
       return(sprintf(paste("Bing and Yandex do not read line %d as a",
                            "User-agent line, so neither gives"), bing))
     }
     if (bing_self || yandex_self) {
       return(sprintf("Bing %s, and Yandex %s, so neither gives",
-                     clause(bing, bing_unread, bing_self),
+                     clause(bing, bing_unread, bing_self, only),
                      clause(yandex, unread, yandex_self)))
     }
     if (bing == yandex && identical(bing_unread, unread)) {
@@ -9040,11 +9049,11 @@ joined_engines_sentence <- function(bing, bing_unread, yandex, unread,
   if (!is.na(bing)) {
     if (is.na(unread)) {
       return(sprintf("Bing %s, so only Yandex gives",
-                     clause(bing, bing_unread, bing_self)))
+                     clause(bing, bing_unread, bing_self, only)))
     }
     return(sprintf(paste("Yandex's reading of line %d is untested; Bing %s,",
                          "so it does not give"),
-                   unread, clause(bing, bing_unread, bing_self)))
+                   unread, clause(bing, bing_unread, bing_self, only)))
   }
   if (!is.na(yandex)) {
     if (is.na(bing_unread)) {
