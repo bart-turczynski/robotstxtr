@@ -362,9 +362,10 @@ ASCII-case-insensitively) opens a group and the next Allow or Disallow line
 closes the run; other keys are skipped. Rules before any `User-agent` line
 are group 0, with no agents. Agent values are kept as written. This is not
 backend-faithful: no backend's agent reading, typo tolerance or group merging
-is applied, so a pair that exists only through such a reading is not found.
-This limit stays. A study that needs Google's groups should read them from the
-package's internal `parse_inventory_v1(body, "google")`.
+is applied. So a pair that exists only through such a reading is missed, and
+rules a backend keeps in separate groups can be paired. This limit stays. A
+study that needs Google's groups should read them from the package's internal
+`parse_inventory_v1(body, "google")`.
 
 `agent_kinds` labels each agent `wildcard` (`*`), `token` (a leading RFC 9309
 product token) or `no_token` (an empty value, `123`, `/bot`); a group with a
