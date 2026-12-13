@@ -347,7 +347,7 @@ spec_local_server <- function(env = parent.frame()) {
   }
   app$get("/robots.txt", serve)
   app$get(webfakes::new_regexp("^/hop/[0-9]+$"), serve)
-  process <- webfakes::local_app_process(app, .local_envir = env)
+  process <- local_started_app(app, env)
   url <- process$url()
   list(
     body_file = body_file,

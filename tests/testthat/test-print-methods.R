@@ -53,7 +53,7 @@ test_that("print.robots_fetch_comparison shows observations", {
     res$set_type("text/plain; charset=utf-8")
     res$send("User-agent: *\nDisallow: /private\n")
   })
-  srv <- webfakes::local_app_process(app)
+  srv <- local_started_app(app)
   x <- robots_compare_fetches(srv$url("/page"), max_requests = 2,
                               fetch_allow_ranges = "127.0.0.0/8")
   expect_snapshot(print(x))
