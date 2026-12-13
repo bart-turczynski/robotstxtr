@@ -384,6 +384,27 @@ test_that("an inventory is of one reading and refuses tokens of another", {
   expect_identical(inv$rules$line[inv$rules$status == "available"], 2L)
 })
 
+test_that("the binding refuses a reading it does not know", {
+  for (reading in c("Bingbot", "generic", "")) {
+    expect_error(robotstxtr_bing_inventory_(list(raw()), character(), reading),
+                 "reading must be", fixed = TRUE, info = reading)
+  }
+})
+
+test_that("a NUL in a field name is no misspelled name", {
+  # `Dis<NUL>low` is as long as `Disalow`; line 4 makes the validator ask how
+  # each reader takes the rules.
+  body <- charToRaw(paste0("User-agent: bingbot\nDis~low: /\nDisalow: /x\n",
+                           "Disalow: /x\n"))
+  body[body == charToRaw("~")] <- as.raw(0L)
+  d <- robots_validate_text(body)$diagnostics
+  expect_identical(d$line[d$code == "duplicate_rule"], 4L)
+  expect_identical(
+    robots_evaluate_text_v1(body, "https://example.com/a", "bingbot",
+                            reader = "bing")$results$url_decision, "allow"
+  )
+})
+
 test_that("a file over Bing's rule limit tells the caller why", {
   # 16,384 rules are read; misspelled ones count for every token.
   file <- function(...) {

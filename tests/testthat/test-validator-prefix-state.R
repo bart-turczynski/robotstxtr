@@ -357,6 +357,65 @@ test_that("each row advises deletion, and an empty Allow for a bare group", {
                "write the same value after `Disallow:`.", fixed = TRUE)
 })
 
+test_that("a line only a Bing crawler obeys is to be respelled, not deleted", {
+  # robotstxtbing 0.3.0: Bingbot obeys `Disallow-extra` and `Disallowed`,
+  # AdIdxBot the first.
+  keep <- "so keep the rule and write its name as `Disallow:` instead."
+  decide <- function(lines, token, path) {
+    robots_evaluate_text_v1(ps_body(lines), paste0("https://example.com", path),
+                            token, reader = "bing")$results$url_decision
+  }
+  # list(agent, first rule, second rule, the line the row is on, path, why);
+  # NULL where the line can go.
+  for (case in list(
+    list("bingbot", "Disallow /a", "Disallow-extra: /a", 3L, "/a",
+         "Bingbot obeys this line, and line 2 does not give it the same rule"),
+    list("adidxbot", "Disallowed: /a", "Disallow-extra: /a", 3L, "/a",
+         "AdIdxBot obeys this line, and line 2 does not give it the same rule"),
+    list("bingbot", "DisallowAITraining: /a", "Disallowed: /a", 3L, "/a",
+         "Bingbot obeys this line, and line 2 does not give it the same rule"),
+    list("bingbot", "Disallowed: /", "Allow /", 2L, "/",
+         "Bingbot obeys this line and follows no identical Allow"),
+    list("*", "Disallow /a", "Disallow-extra: /a", 3L, "/a",
+         "Bingbot obeys this line, and line 2 does not give it the same rule"),
+    list("adidxbot", "Disallow /a", "Disallowed: /a", 3L, "/a", NULL),
+    list("bingbot", "Disallow: /a", "Disallowed: /a", 3L, "/a", NULL),
+    list("bingbot", "Dissallow: /a", "Disallowed: /a", 3L, "/a", NULL),
+    list("bingbot", "Disallowed: /", "Allow: /", 2L, "/", NULL),
+    list("Foo", "Disallow /a", "Disallow-extra: /a", 3L, "/a", NULL)
+  )) {
+    lines <- c(paste("User-agent:", case[[1L]]), case[[2L]], case[[3L]])
+    info <- paste(lines, collapse = " | ")
+    d <- ps_text(ps_body(lines))
+    text <- d$message[d$line == case[[4L]] &
+                        startsWith(d$code, "accepted_directive_prefix_")]
+    expect_length(text, 1L)
+    why <- case[[6L]]
+    expect_identical(grepl("Delete the line", text, fixed = TRUE),
+                     is.null(why), info = info)
+    if (!is.null(why)) {
+      expect_match(text, paste0(why, ", ", keep), fixed = TRUE, info = info)
+    }
+    # The line has no such advice where deleting it opens the path.
+    changes <- vapply(c("bingbot", "adidxbot"), function(token) {
+      decide(lines[-case[[4L]]], token, case[[5L]]) !=
+        decide(lines, token, case[[5L]])
+    }, NA)
+    expect_identical(any(changes), !is.null(why), info = info)
+  }
+  # AdIdxBot does not obey line 5, which keeps line 6 out of its group.
+  lines <- c("User-agent: adidxbot", "Disallow: /a", "User-agent: adidxbot",
+             "Disallow /a", "DisallowFoo: /a", "User-agent: Foo", "Allow: /a",
+             "Useragent: Bar", "Allow: /b")
+  d <- ps_text(ps_body(lines))
+  expect_match(d$message[d$line == 5L], paste(
+    "Without it, AdIdxBot could read the next User-agent line into this",
+    "group,", keep
+  ), fixed = TRUE, all = FALSE)
+  expect_identical(decide(lines, "adidxbot", "/a"), "disallow")
+  expect_identical(decide(lines[-5L], "adidxbot", "/a"), "allow")
+})
+
 test_that("the advice keeps what each reader decides", {
   decide <- function(reader, token, lines, path = "/x") {
     robots_evaluate_text_v1(

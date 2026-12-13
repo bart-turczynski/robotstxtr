@@ -103,6 +103,13 @@ test_that("a misspelled Disallow warns only where a Bing crawler applies it", {
     expect_identical(who(case[[1L]], "disalow"), character(),
                      info = case[[1L]])
   }
+  both <- "User-agent: adidxbot\nUser-agent: bingbot\n%s: /\u00e9\n"
+  expect_match(bing_unicode_rows(robots_validate_text(
+    sprintf(both, "Disalow")
+  ))$message, "^Bingbot and AdIdxBot have this line as a rule: they read")
+  expect_match(bing_unicode_rows(robots_validate_text(
+    sprintf(both, "Dissallow")
+  ))$message, "^Of Bing's crawlers, only Bingbot has this line as a rule: it")
   # A `*` group is no longer Bingbot's once a line names it.
   rows <- bing_unicode_rows(robots_validate_text(
     "User-agent: *\nDisalow: /\u00e9\n\nUseragent: bingbot\nDisallow: /a\n"

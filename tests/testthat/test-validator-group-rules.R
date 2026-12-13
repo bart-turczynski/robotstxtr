@@ -269,6 +269,11 @@ test_that("a joined row reads a misspelled line as the crawler it names does", {
   lines <- c("User-agent: *", "Useragent: Bar", "User-agent: Foo",
              "Crawl-delay: 5", "Disallow: /x")
   expect_identical(vg_bing(lines, "bingbot"), "disallow")
+  text <- vg_text(append(lines, "Crawl-delay 5", 2L), code)
+  expect_match(text, paste("neither gives them to every other crawler without",
+                           "a group of its own. Bing's reading of line 3 is",
+                           "untested"), fixed = TRUE)
+  expect_match(text, "does not give them to Bingbot", fixed = TRUE)
   lines <- c("Useragent: *", tail)
   text <- vg_text(lines, code)
   expect_match(text, "Bing ends the group at line 2", fixed = TRUE)
@@ -278,6 +283,14 @@ test_that("a joined row reads a misspelled line as the crawler it names does", {
   # Once a line names bingbot, `*` is not its group.
   named <- c("Useragent: bingbot", "Disallow: /y", lines)
   expect_no_match(vg_text(named, code), "Bingbot", fixed = TRUE)
+  # Line 1 is named by a count alone. Bingbot reads line 9, so for it the
+  # Sitemap cuts line 1 off; for every other Bing token nothing does.
+  lines <- c(paste("User-agent:", c("bingbot", paste0("Bot", LETTERS[1:6]))),
+             "Sitemap: https://example.com/s.xml", "Useragent: Foo",
+             "Disallow: /x")
+  expect_match(vg_text(lines, code),
+               "Whether Bing and Yandex give them to the 2 other crawlers",
+               fixed = TRUE)
 })
 
 test_that("an AI-training row says what Bingbot joins where it differs", {
@@ -292,6 +305,143 @@ test_that("an AI-training row says what Bingbot joins where it differs", {
   expect_identical(vg_bing(star, "examplebot"), "allow")
   # Without a misspelled line nothing is added.
   expect_no_match(vg_text(c("User-agent: *", policy), code), "For Bingbot")
+  # A row naming Bingbot gives its reading alone.
+  text <- vg_text(c("User-agent: bingbot", "Useragent: __usage_ai-training",
+                    "Crawl-delay 5", policy), code)
+  expect_match(text, "For Bingbot, Bing's reading of line 3 is untested",
+               fixed = TRUE)
+  expect_no_match(text, "Bing's parser ends the group", fixed = TRUE)
+  # `*` is not Bingbot's group once a line names it.
+  text <- vg_text(c("User-agent: bingbot", "Disallow: /y", star), code)
+  expect_match(text, "Bing's parser ends the group at a line between",
+               fixed = TRUE)
+  expect_no_match(text, "For Bingbot")
+})
+
+test_that("an AI-training row says which Bing crawlers read a line", {
+  code <- "ai_training_token_stacked"
+  sitemap <- "Sitemap: https://example.com/s.xml"
+  policy <- c("User-agent: __usage_ai-training", "Disallow: /x")
+  unread <- "Yandex's parser does not read line %d as a User-agent line, and "
+  bingbot <- paste0(unread, "of Bing's crawlers only Bingbot does.")
+  both <- paste0(unread, "of Bing's crawlers only Bingbot and AdIdxBot do.")
+  joins <- " For Bingbot, Bing's parser joins them too."
+  ends <- " Bing's parser ends the group at a line between the two."
+  # list(lines, the line not read, who reads it, what follows)
+  for (case in list(
+    list(c("Useragent: *", policy), 1L, bingbot, joins),
+    list(c("User-agent: *", "Useragent: __usage_ai-training", "Disallow: /x"),
+         2L, bingbot, joins),
+    list(c("User agent: *", policy), 1L, both, joins),
+    list(c("Useragent: bingbot", sitemap, policy), 1L, bingbot,
+         paste0(" For Bingbot,", ends)),
+    list(c("User agent: adidxbot", sitemap, policy), 1L, both,
+         paste0(" For AdIdxBot,", ends)),
+    # No Bing crawler that the row is about reads line 1.
+    list(c("Useragent: adidxbot", sitemap, policy), 1L, bingbot, ""),
+    list(c("User agent: Foo", sitemap, policy), 1L, both, ""),
+    # Bingbot reads line 1, and not line 3.
+    list(c("Useragent: bingbot", sitemap, "UserAgent: __usage_ai-training",
+           "Disallow: /x"), 1L, bingbot,
+         paste(" For Bingbot, Bing's parser does not read line 3 as a",
+               "User-agent line."))
+  )) {
+    expect_match(vg_text(case[[1L]], code), paste0(
+      ". ", sprintf(case[[3L]], case[[2L]]), case[[4L]], " Give the policy"
+    ), fixed = TRUE, info = paste(case[[1L]], collapse = " | "))
+    read <- vapply(c("canonical", "bingbot", "adidxbot"), function(reading) {
+      native <- bing_parse_inventory(list(vg_body(case[[1L]], lead = raw())),
+                                     reading = reading)[[1L]]
+      case[[2L]] %in% unlist(native$groups$agent_lines)
+    }, NA, USE.NAMES = FALSE)
+    expect_identical(read, c(FALSE, TRUE, identical(case[[3L]], both)))
+  }
+  # No Bing crawler reads this name.
+  expect_match(vg_text(c("UserAgent: *", "Useragent: Foo", policy), code),
+               "Bing's and Yandex's parsers do not read line 1 as",
+               fixed = TRUE)
+  # Two names in a row share one group on purpose.
+  for (agent in c("Useragent: bingbot", "User agent: adidxbot")) {
+    expect_identical(nrow(vg_rows(vg_body(c(agent, policy), lead = raw()),
+                                  code)), 0L, info = agent)
+  }
+})
+
+test_that("a repeated name can go only where its readers read the first", {
+  code <- "user_agent_duplicate_in_group"
+  # list(line 1, line 2, who needs line 2); NULL where the line can go.
+  for (case in list(
+    list("Useragent: adidxbot", "User agent: AdIdxBot", "AdIdxBot reads"),
+    list("UserAgent: bingbot", "Useragent: bingbot", "Bingbot reads"),
+    list("UserAgent: bingbot", "User-agent: bingbot",
+         "Bingbot and Yandex read"),
+    list("UserAgent: Foo", "User-agent: Foo", "Bing and Yandex read"),
+    list("Useragent: bingbot", "User-agent: bingbot", "Yandex reads"),
+    list("UserAgent: *", "Useragent: *", "Bingbot reads"),
+    list("UserAgent: *", "User-agent: *", "Bing and Yandex read"),
+    list("Useragent: *", "User-agent: *",
+         "Bing (for crawlers other than Bingbot) and Yandex read"),
+    list("User-agent: bingbot", "Useragent: bingbot", NULL),
+    list("User agent: bingbot", "Useragent: bingbot", NULL),
+    list("Useragent: adidxbot", "UserAgent: adidxbot", NULL)
+  )) {
+    lines <- c(case[[1L]], case[[2L]], "Disallow: /x")
+    text <- vg_text(lines, code)
+    info <- paste(lines, collapse = " | ")
+    if (is.null(case[[3L]])) {
+      expect_match(text, "and the line can be deleted.", fixed = TRUE,
+                   info = info)
+      for (token in c("bingbot", "adidxbot")) {
+        expect_identical(vg_bing(lines[-2L], token), vg_bing(lines, token),
+                         info = info)
+      }
+    } else {
+      expect_match(text, paste(
+        case[[3L]], "this line as a User-agent line and not line 1, so keep",
+        "this line, and correct line 1: write its field name as `User-agent:`."
+      ), fixed = TRUE, info = info)
+      expect_no_match(text, "deleted", info = info)
+    }
+  }
+  # An earlier repeat that every reader reads is enough.
+  lines <- c("UserAgent: bingbot", "User-agent: bingbot",
+             "User-agent: bingbot", "Disallow: /x")
+  expect_identical(grepl("can be deleted", vg_text(lines, code), fixed = TRUE),
+                   c(FALSE, TRUE))
+  # AdIdxBot reads lines 1 and 4, in two groups: line 2 ends the first.
+  lines <- c("User-agent: adidxbot", "Useragent: Foo", "User-agent: Bar",
+             "User-agent: adidxbot", "Disallow: /x")
+  expect_match(vg_text(lines, code), "AdIdxBot could follow other rules",
+               fixed = TRUE)
+  expect_identical(vg_bing(lines, "adidxbot"), "disallow")
+  expect_identical(vg_bing(lines[-4L], "adidxbot"), "allow")
+})
+
+test_that("a rule a misspelled line takes from Bingbot is not said merged", {
+  said <- "On Bing, Bingbot reads line 5 in a group it does not follow."
+  for (agent in c("bingbot", "*")) {
+    lines <- c(paste("User-agent:", agent), "Disallow: /y", "Useragent: Foo",
+               paste("UserAgent:", agent), "Disallow: /x")
+    text <- vg_text(lines, "user_agent_repeated_group")
+    expect_match(text, said, fixed = TRUE, info = agent)
+    expect_match(text, "so on Google ", fixed = TRUE, info = agent)
+    expect_identical(vg_bing(lines, "bingbot"), "allow", info = agent)
+    # A name nobody on Bing obeys takes nothing.
+    lines[[3L]] <- "UserAgent: Foo"
+    expect_no_match(vg_text(lines, "user_agent_repeated_group"), "On Bing")
+    expect_identical(vg_bing(lines, "bingbot"), "disallow", info = agent)
+  }
+  for (agent in c("bingbot", "*")) {
+    lines <- c(paste("User-agent:", agent), "Disallow:", "Useragent: Foo",
+               paste("UserAgent:", agent), "Disallow: /")
+    code <- "empty_disallow_with_full_block"
+    expect_match(vg_text(lines, code), "but Bing does not for Bingbot",
+                 fixed = TRUE, info = agent)
+    expect_identical(vg_bing(lines, "bingbot"), "allow", info = agent)
+    lines[[3L]] <- "UserAgent: Foo"
+    expect_no_match(vg_text(lines, code), "but Bing does not")
+    expect_identical(vg_bing(lines, "bingbot"), "disallow", info = agent)
+  }
 })
 
 test_that("the byte-order mark row reads line 1 as the crawler it names", {
@@ -308,6 +458,17 @@ test_that("the byte-order mark row reads line 1 as the crawler it names", {
     expect_match(text(line, "Disallow: /x"), "nothing is lost now",
                  fixed = TRUE, info = line)
   }
+  # Who obeys the name on line 1.
+  expect_match(text("User agent: Foo", "Disallow: /x"), paste(
+    "only Bingbot and AdIdxBot obey this misspelled `User-agent`, and it",
+    "names neither"
+  ), fixed = TRUE)
+  expect_match(text("Useragent: adidxbot", "Disallow: /x"),
+               "only Bingbot obeys this misspelled `User-agent`", fixed = TRUE)
+  # Bingbot reads line 2 as a User-agent line.
+  expect_match(text("User-agent: bingbot", "Useragent: Foo", "Disallow: /x"),
+               "its group names only the crawlers of the User-agent lines",
+               fixed = TRUE)
   expect_match(text("Disalow: /x"),
                "a Disallow line before any User-agent line", fixed = TRUE)
   expect_no_match(text("User-agent: bingbot", "Disalow: /x"), "misspelled")

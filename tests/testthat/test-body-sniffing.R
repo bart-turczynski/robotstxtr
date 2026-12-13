@@ -859,6 +859,15 @@ test_that("only readers that use a 2xx file's rules are named", {
     expect_identical(bs_named(x, 7L), c("google", "claude", "gemini"))
     expect_identical(bs_named(x, 9L), c("google", "chatgpt"))
   }
+  # Nor for the two crawlers that obey a misspelled name.
+  page <- bs_page(c("User-agent: *", "User-agent: adidxbot", "Disalow: /x"))
+  expect_match(served(200L)$diagnostics$message, "Bing's Bingbot",
+               fixed = TRUE, all = FALSE)
+  for (status in c(202L, 203L)) {
+    d <- served(status)$diagnostics
+    expect_true(8L %in% d$line[d$code == "html_body_active_line"])
+    expect_no_match(d$message, "Bing's (Bingbot|AdIdxBot)")
+  }
 })
 
 test_that("the html_body row says when findings were left out", {
