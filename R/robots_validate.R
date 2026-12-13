@@ -762,9 +762,10 @@ validation_unsupported <- c(
 #'   \code{user_agent_duplicate_in_group} \tab info \tab
 #'     A User-agent line repeats a name, in any case or \code{*}, already in
 #'     its own group, which changes nothing (RFC 9309 section 2.2.1). Anchored
-#'     on the repeated line; the message names the first line naming it, and
-#'     which of Bing, its crawlers and Yandex read only the repeat as a
-#'     User-agent line, where the earlier line is the one to correct. Blank,
+#'     on the repeated line; the message names the first line naming it and,
+#'     in a file with a misspelled field name that Bingbot obeys, which of
+#'     Bing, its crawlers and Yandex read only the repeat as a User-agent
+#'     line. Blank,
 #'     comment, Crawl-delay and unknown-field lines between the two names were
 #'     checked against the Bing and Yandex testers (2026-11-21). A name on
 #'     line 1 behind a UTF-8 byte-order mark is left out, as for
@@ -1137,11 +1138,12 @@ validation_unsupported <- c(
 #' message advises deleting the line and, if that leaves its group with no
 #' rule, writing an empty `Allow:` there, since without one the group joins
 #' the next one (an empty `Disallow:` can open the whole site on Yandex); for
-#' a live line meant to block, it advises a plain `Disallow`. Where Bingbot or
-#' AdIdxBot obeys a canceled or redundant line (the misspelled names below)
-#' and does not get the same result from the line it is compared with, or
-#' needs the line to keep the next group apart, the message names that crawler
-#' and advises writing the name as `Disallow:` instead. A line with one
+#' a live line meant to block, it advises a plain `Disallow`. In a file with a
+#' misspelled field name that Bingbot obeys (below), a canceled or redundant
+#' line gets no advice, since what Bing does without it depends on the lines
+#' around it: the message says whether Bingbot or AdIdxBot obeys the line and
+#' gets the same rule from no other, or follows no identical Allow, and asks
+#' to check what the two do before changing it. A line with one
 #' of these three codes gets no `disallow_tied_by_allow`, `duplicate_rule` or
 #' `rule_lowercase_escape_twin` row, and no other line is said to repeat it.
 #'
@@ -1314,9 +1316,10 @@ validation_unsupported <- c(
 #'
 #' For `user_agent_repeated_group` and `empty_disallow_with_full_block`, every
 #' engine merges the groups that name one crawler (`design/engine-profiles.md`
-#' section 5e), each as it reads their lines: where a misspelled `User-agent`
-#' line that Bingbot or AdIdxBot obeys takes a rule from that crawler, the
-#' message says so. A repeat is reported once per later group with a rule and
+#' section 5e), each as it reads their lines: in a file with a misspelled
+#' field name that Bingbot obeys, the message says where Bingbot or AdIdxBot
+#' does not follow every one of the groups, or is not blocked. A repeat is
+#' reported once per later group with a rule and
 #' crawler, and a line a `user_agent_joined_*`, `user_agent_cut` or
 #' `wildcard_rules_not_inherited` report already owns, or a policy-token
 #' line, draws nothing but still counts for later groups. The warning fires
@@ -1335,10 +1338,11 @@ validation_unsupported <- c(
 #' already in its own group, in any case (`*` included), is reported on the
 #' repeated line; the row is info, so `validation_status` is unchanged. RFC
 #' 9309 section 2.2.1 matches a product token case-insensitively, so the repeat
-#' changes nothing and the line can be deleted, unless Bing, one of its
-#' crawlers or Yandex reads the repeat as a User-agent line and no earlier one
-#' with that name (`UserAgent: Foo` above `User-agent: Foo`): then the message
-#' says who, and that the earlier line is the one to correct. Blank, comment,
+#' changes nothing and the line can be deleted. In a file with a misspelled
+#' field name that Bingbot obeys, the message gives no such advice: it says
+#' which of Bing, its crawlers and Yandex read the repeat as a User-agent line
+#' and not the first line with that name, if any does, and asks to check what
+#' Bingbot and AdIdxBot do before changing it. Blank, comment,
 #' Crawl-delay and unknown-field lines between the two names were checked
 #' against the Bing and Yandex testers (2026-11-21). Names are compared as
 #' written, folded to ASCII lowercase, so `Foo Bot` and `foo` stay apart:
@@ -7241,58 +7245,14 @@ bing_star_is_bingbot <- function(agents, bing_crawlers) {
          bing_crawlers$bingbot[agents$line] == "agent")
 }
 
-# The crawlers among Bingbot and AdIdxBot that could follow other rules once
-# the line is deleted, for each line of `at`, through the grouping alone
-# (ROBO-tteivedo): a logical matrix, one column per crawler, no column where
-# no misspelled field name makes them differ from Bing's other crawlers. They
-# read consecutive User-agent lines as one group, up to a rule or a field of
-# another name (bing_line_kinds()), so a deleted User-agent line can take a
-# name from a group or leave its rules to the group before, and any other
-# deleted line can join the group before it to the one after. Linear in the
-# lines.
-bing_lines_grouping <- function(groups, at) {
-  agents <- groups$agents
-  named <- if (!is.null(groups$bing_crawlers)) bing_named_crawlers(agents)
-  found <- lapply(names(groups$bing_crawlers), function(crawler) {
-    kinds <- groups$bing_crawlers[[crawler]]
-    # The lines that name the crawler, or `*` where it falls back to that.
-    mine <- logical(length(kinds))
-    mine[agents$line] <- if (crawler == "bingbot" &&
-                               bing_star_is_bingbot(agents,
-                                                    groups$bing_crawlers)) {
-      agents$global
-    } else {
-      named == crawler
-    }
-    mark <- which(kinds %in% c("agent", "rule", "end"))
-    kind <- kinds[mark]
-    before <- c("", kind[-length(kind)])
-    after <- c(kind[-1L], "")
-    run <- cumsum(kind == "agent" & before != "agent")
-    count <- function(flag) tabulate(run[flag], length(mark) + 1L)
-    size <- count(kind == "agent")
-    names_it <- count(kind == "agent" & mine[mark])
-    ruled <- count(kind == "rule") > 0L
-    k <- match(at, mark)
-    own <- run[k]
-    last <- c(0L, names_it)[own]
-    last[own == 0L] <- 0L
-    out <- ifelse(
-      kind[k] == "agent",
-      ruled[pmax(own, 1L)] & ifelse(
-        size[pmax(own, 1L)] > 1L,
-        mine[at] & names_it[pmax(own, 1L)] == 1L,
-        (names_it[pmax(own, 1L)] > 0L) != (last > 0L)
-      ),
-      before[k] == "agent" & after[k] == "agent" &
-        names_it[pmax(own, 1L)] > 0L & names_it[own + 1L] == 0L &
-        ruled[own + 1L]
-    )
-    !is.na(out) & out
-  })
-  matrix(as.logical(unlist(found)), length(at), length(found),
-         dimnames = list(NULL, names(groups$bing_crawlers)))
-}
+# The end of a row that says what Google does with a line, in a file holding a
+# misspelled field name that Bingbot obeys (`bing_crawlers` of
+# validation_groups()). What such a file does on Bing without the line
+# depends on the lines around it, so the row gives no advice (ROBO-tteivedo).
+bing_names_note <- paste(
+  "This file has a misspelled field name that Bingbot reads, so check what",
+  "Bingbot and AdIdxBot do before you change this line."
+)
 
 # bing_agent_reading() of each User-agent line: the Bing crawler its value
 # names, "canonical" for none.
@@ -8109,12 +8069,10 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
 # in repeated_group_diagnostics(). One info per repeated line, naming the
 # first line of its group with the same name. `claude_user = FALSE` draws no
 # row for a Claude-User line, and `has_bom = TRUE` leaves line 1 out, as
-# there: Bing would lose the name with the repeat (ROBO-dmoucgpb). The line
-# can go only where every reader that reads it as User-agent reads an earlier
-# line with that name too; otherwise the row says who does not, and that the
-# earlier line is the one to correct (ROBO-tteivedo). Where a misspelled
-# field name gives Bingbot or AdIdxBot groups of their own, the line can also
-# be what keeps two of them as they are (bing_lines_grouping()).
+# there: Bing would lose the name with the repeat (ROBO-dmoucgpb). The row
+# says that the line can be deleted, except in a file with a misspelled field
+# name that Bingbot obeys: there it says who reads this line and not the one
+# it repeats, and ends in bing_names_note (ROBO-tteivedo).
 user_agent_duplicate_in_group_diagnostics <- function(groups,
                                                       skip = integer(),
                                                       claude_user = TRUE,
@@ -8138,37 +8096,27 @@ user_agent_duplicate_in_group_diagnostics <- function(groups,
   if (length(repeated) == 0L) {
     return(ai_training_rows())
   }
-  needed <- user_agent_duplicate_needed(groups, agents, pair)[repeated]
-  # Both lines may be read and still stand in two groups of a Bing crawler.
-  apart <- bing_lines_grouping(groups, agents$line[repeated])
-  whose <- vapply(seq_along(repeated), function(i) {
-    paste(bing_crawler_labels[colnames(apart)[apart[i, ]]],
-          collapse = " and ")
-  }, "")
-  unread <- !is.na(needed)
-  splits <- !unread & nzchar(whose)
+  at <- agents$line[repeated]
   first_line <- agents$line[first[repeated]]
-  ending <- rep(", and the line can be deleted", length(repeated))
-  ending[unread] <- sprintf(
-    paste0(". %s this line as a User-agent line and not line %d, so keep ",
-           "this line, and correct line %d: write its field name as ",
-           "`User-agent:`"),
-    needed[unread], first_line[unread], first_line[unread]
-  )
-  ending[splits] <- sprintf(
-    paste(". %s could follow other rules without it, since Bing groups these",
-          "lines otherwise than Google, so keep this line"), whose[splits]
-  )
+  misspelled <- !is.null(groups$bing_crawlers)
+  ending <- if (misspelled) {
+    who <- user_agent_duplicate_readers(groups, agents, pair)[repeated]
+    paste0(".", ifelse(is.na(who), "", sprintf(
+      " %s this line as a User-agent line and not line %d.", who, first_line
+    )), " ", bing_names_note)
+  } else {
+    ", and the line can be deleted."
+  }
   message <- sprintf(
     paste0("`User-agent: %s` (line %d) repeats `User-agent: %s` (line %d) ",
            "in the same group. Product tokens match case-insensitively (RFC ",
            "9309 section 2.2.1), so %sthe group names the same crawler with ",
-           "or without this line%s."),
-    ai_training_name(agents$name[repeated]), agents$line[repeated],
-    ai_training_name(agents$name[first[repeated]]),
-    first_line, ifelse(unread | splits, "for Google ", ""), ending
+           "or without this line%s"),
+    ai_training_name(agents$name[repeated]), at,
+    ai_training_name(agents$name[first[repeated]]), first_line,
+    if (misspelled) "for Google " else "", ending
   )
-  ai_training_rows(agents$line[repeated], rep("info", length(repeated)),
+  ai_training_rows(at, rep("info", length(repeated)),
                    "user_agent_duplicate_in_group", "user-agent", message)
 }
 
@@ -8177,33 +8125,31 @@ user_agent_duplicate_in_group_diagnostics <- function(groups,
 # ("Bingbot reads", "Bing and Yandex read"); NA where nobody does. Google
 # reads every such line. On Bing a line naming one of its crawlers is for that
 # crawler, `*` for Bingbot and every other crawler, and any other name for
-# crawlers that obey exact field names only.
-user_agent_duplicate_needed <- function(groups, agents, pair) {
-  alone <- function(reads) {
-    reads[reads] <- !duplicated(pair[reads])
-    reads
-  }
-  yandex <- alone(agents$yandex_agent)
-  bing <- adidx <- bot <- logical(nrow(agents))
-  if (!is.null(groups$bing)) {
-    plain <- alone(groups$bing[agents$line] == "agent")
-    own <- lapply(c(bingbot = "bingbot", adidxbot = "adidxbot"), function(k) {
-      kinds <- groups$bing_crawlers[[k]]
-      if (is.null(kinds)) plain else alone(kinds[agents$line] == "agent")
-    })
-    named <- bing_named_crawlers(agents)
-    bing <- named == "canonical" & plain
-    bot <- (named == "bingbot" | agents$global) & own$bingbot
-    adidx <- named == "adidxbot" & own$adidxbot
-  }
-  # `*` lines that every Bing crawler needs are "Bing"'s, not Bingbot's too.
-  both <- agents$global & bing & bot
-  bot <- bot & !both
+# crawlers that obey exact field names only: where Bingbot or AdIdxBot does
+# read the first line of the pair, "Bing" leaves it out. `groups` holds
+# `bing_crawlers`.
+user_agent_duplicate_readers <- function(groups, agents, pair) {
+  reads <- lapply(c(list(bing = groups$bing), groups$bing_crawlers),
+                  function(kinds) kinds[agents$line] == "agent")
+  reads$yandex <- agents$yandex_agent
+  alone <- lapply(reads, function(read) {
+    read[read] <- !duplicated(pair[read])
+    read
+  })
+  named <- bing_named_crawlers(agents)
+  first <- match(pair, pair)
+  both <- reads$bingbot[first] & reads$adidxbot[first]
   who <- rep("", nrow(agents))
-  who[adidx] <- "AdIdxBot"
-  who[bot] <- "Bingbot"
-  who[bing] <- "Bing"
-  who[bing & agents$global & !both] <- "Bing (for crawlers other than Bingbot)"
+  who[named == "adidxbot" & alone$adidxbot] <- "AdIdxBot"
+  who[(named == "bingbot" | agents$global) & alone$bingbot] <- "Bingbot"
+  # AdIdxBot obeys no misspelled name that Bingbot does not.
+  who[named == "canonical" & alone$bing] <- "Bing"
+  apart <- who == "Bing" & reads$bingbot[first]
+  who[apart] <- ifelse(
+    both, "Bing (for crawlers other than Bingbot and AdIdxBot)",
+    "Bing (for crawlers other than Bingbot)"
+  )[apart]
+  yandex <- alone$yandex
   out <- rep(NA_character_, nrow(agents))
   out[nzchar(who)] <- paste(who[nzchar(who)], "reads")
   out[yandex] <- paste(who[yandex], "and Yandex read")
@@ -16623,12 +16569,9 @@ prefix_key_training_note <- function(key) {
 # state but redundant, the one that lines past the cut cannot change.
 # Bingbot and AdIdxBot obey some of these keys (`bing`,
 # bing_crawler_readings(); ROBO-tteivedo). `obeyed` names those of them that
-# apply the line and get the same rule from none of the lines in `by`, or an
-# identical Allow from none: deleting the line would change what they read.
-# `joins` names those for which the line, whether they obey it or not, keeps
-# the next User-agent line out of its group (bing_lines_grouping()); it is
-# empty where the group has no other rule to Google, as the message then says
-# to leave an empty `Allow:`.
+# apply a redundant line and get the same rule from no other line, or a
+# canceled one and no identical Allow. `misspelled`: the file holds a field
+# name of that kind, so the message gives no advice (bing_names_note).
 prefix_rule_effects <- function(groups, is_prefix, truncated, big,
                                 bing = NULL) {
   out <- vector("list", length(is_prefix))
@@ -16662,44 +16605,39 @@ prefix_rule_effects <- function(groups, is_prefix, truncated, big,
   class[agents$misnamed] <- NA_integer_
   # Group ids count up from 1, so a group is found by position.
   in_group <- split(seq_len(nrow(agents)), agents$group)
-  # Lookups by line and by rule row, built once, so each line reads only its
-  # own: `allowed` is whether a crawler that applies the rule also applies an
-  # identical Allow.
-  row_of <- integer(length(is_prefix))
-  row_of[groups$rules$line] <- seq_len(nrow(groups$rules))
-  allowed <- lapply(bing, function(read) {
+  misspelled <- !is.null(groups$bing_crawlers)
+  # By crawler and line, whether it applies the rule there and, of the rules
+  # it applies, no other Disallow (`disallow`) or no Allow (`allow`) is the
+  # same.
+  by_line <- function(flag) {
+    out <- logical(length(is_prefix))
+    out[groups$rules$line[flag]] <- TRUE
+    out
+  }
+  alone <- lapply(bing, function(read) {
     key <- paste(groups$rules$value, read, sep = "\n")
-    key %in% key[groups$rules$type == "allow" & !is.na(read)]
+    key[is.na(read)] <- NA_character_
+    is_allow <- groups$rules$type == "allow"
+    disallows <- key
+    disallows[is_allow] <- NA_character_
+    repeated <- duplicated(disallows) | duplicated(disallows, fromLast = TRUE)
+    list(disallow = by_line(!is.na(key) & !repeated),
+         allow = by_line(!is.na(key) & !key %in% key[is_allow]))
   })
-  obeyed <- function(at, by = NULL) {
-    row <- row_of[[at]]
-    names(bing)[vapply(names(bing), function(crawler) {
-      read <- bing[[crawler]]
-      !is.na(read[[row]]) && !(if (is.null(by)) {
-        allowed[[crawler]][[row]]
-      } else {
-        read[[row]] %in% read[row_of[by]]
-      })
-    }, NA)]
+  obeyed <- function(at, type) {
+    names(alone)[vapply(alone, function(own) own[[type]][[at]], NA)]
   }
   # One group's rules follow each other, so the last names often serve again.
   named <- NULL
   own <- which(type == "prefix")
-  in_group_rules <- tabulate(groups$rules$group)[groups$rules$group]
-  joining <- bing_lines_grouping(groups, groups$rules$line)
-  joins <- function(at) {
-    row <- row_of[[at]]
-    if (in_group_rules[[row]] > 1L) colnames(joining)[joining[row, ]]
-  }
   for (rows in split(own, owner[own])) {
     at <- line[[rows[[1L]]]]
     left <- rows[is.na(cover[rows])]
     if (length(left) == 0L) {
       by <- sort(unique(cover[rows]))
       out[[at]] <- list(code = "accepted_directive_prefix_redundant",
-                        severity = "info", by = by,
-                        obeyed = obeyed(at, by),
-                        joins = joins(at))
+                        severity = "info", by = by, misspelled = misspelled,
+                        obeyed = obeyed(at, "disallow"))
       next
     }
     if (truncated) {
@@ -16725,8 +16663,8 @@ prefix_rule_effects <- function(groups, is_prefix, truncated, big,
       severity = "warning",
       names = crawlers,
       allow = min(allow[meant]),
-      obeyed = if (length(free) == 0L) obeyed(at),
-      joins = if (length(free) == 0L) joins(at),
+      misspelled = misspelled,
+      obeyed = if (length(free) == 0L) obeyed(at, "allow"),
       more = any(allows[meant] > 1L) || length(unique(allow[meant])) > 1L
     )
   }
@@ -16752,8 +16690,9 @@ prefix_rule_names <- function(found, cap = 5L) {
 # `Allow:` takes its place. An empty `Disallow:` would allow every URL on
 # Yandex, over a rule another group gives the same crawler.
 # A value shortened or escaped for the message is not offered as text to
-# write. Where Bingbot or AdIdxBot applies the line and would not get the same
-# result without it (`obeyed`), the line stays, under its standard name.
+# write. Where the file holds a misspelled field name that Bingbot obeys
+# (`misspelled`), a redundant or canceled line gets no advice, only what that
+# crawler or AdIdxBot does with it (`obeyed`) and bing_names_note.
 prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
   shown <- validation_prefix_key_shown(charToRaw(value))
   what <- paste0("`", key, "` is not a standard directive: Google reads the ",
@@ -16784,8 +16723,8 @@ prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
     live = paste("Google now blocks", blocks)
   )
   live <- effect$code == "accepted_directive_prefix_live"
-  advice <- if (length(effect$obeyed) + length(effect$joins) > 0L) {
-    prefix_rule_obeyed_advice(effect)
+  advice <- if (effect$misspelled && !live) {
+    c(prefix_rule_obeyed(effect), bing_names_note)
   } else {
     paste0(
       if (live) "If you did not mean to block this, delete" else "Delete",
@@ -16806,16 +16745,11 @@ prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
           prefix_key_training_note(key)), collapse = " ")
 }
 
-# The advice on a line that Google gets nothing from but Bingbot or AdIdxBot
-# needs (`effect$obeyed`, `effect$joins`; ROBO-tteivedo).
-prefix_rule_obeyed_advice <- function(effect) {
+# What Bingbot and AdIdxBot do with a line that Google gets nothing from
+# (`effect$obeyed`; ROBO-tteivedo), NULL for neither.
+prefix_rule_obeyed <- function(effect) {
   if (length(effect$obeyed) == 0L) {
-    return(paste(
-      "Without it,", paste(bing_crawler_labels[effect$joins],
-                           collapse = " and "),
-      "could read the next User-agent line into this group, so keep the rule",
-      "and write its name as `Disallow:` instead."
-    ))
+    return(NULL)
   }
   several <- length(effect$obeyed) > 1L
   paste0(
@@ -16829,7 +16763,7 @@ prefix_rule_obeyed_advice <- function(effect) {
             if (length(effect$by) == 1L) "does" else "do",
             "not give", if (several) "them" else "it", "the same rule")
     },
-    ", so keep the rule and write its name as `Disallow:` instead."
+    "."
   )
 }
 

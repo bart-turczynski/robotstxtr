@@ -367,54 +367,55 @@ test_that("an AI-training row says which Bing crawlers read a line", {
   }
 })
 
-test_that("a repeated name can go only where its readers read the first", {
+vg_note <- paste(
+  "This file has a misspelled field name that Bingbot reads, so check what",
+  "Bingbot and AdIdxBot do before you change this line."
+)
+
+test_that("a repeated name beside a misspelled line gets facts, no advice", {
   code <- "user_agent_duplicate_in_group"
-  # list(line 1, line 2, who needs line 2); NULL where the line can go.
+  # list(line 1, line 2, who reads only line 2); NULL where nobody does.
   for (case in list(
     list("Useragent: adidxbot", "User agent: AdIdxBot", "AdIdxBot reads"),
     list("UserAgent: bingbot", "Useragent: bingbot", "Bingbot reads"),
-    list("UserAgent: bingbot", "User-agent: bingbot",
-         "Bingbot and Yandex read"),
-    list("UserAgent: Foo", "User-agent: Foo", "Bing and Yandex read"),
     list("Useragent: bingbot", "User-agent: bingbot", "Yandex reads"),
     list("UserAgent: *", "Useragent: *", "Bingbot reads"),
-    list("UserAgent: *", "User-agent: *", "Bing and Yandex read"),
     list("Useragent: *", "User-agent: *",
          "Bing (for crawlers other than Bingbot) and Yandex read"),
+    list("User agent: Foo", "User-agent: Foo", paste(
+      "Bing (for crawlers other than Bingbot and AdIdxBot) and Yandex read"
+    )),
     list("User-agent: bingbot", "Useragent: bingbot", NULL),
     list("User agent: bingbot", "Useragent: bingbot", NULL),
     list("Useragent: adidxbot", "UserAgent: adidxbot", NULL)
   )) {
     lines <- c(case[[1L]], case[[2L]], "Disallow: /x")
-    text <- vg_text(lines, code)
-    info <- paste(lines, collapse = " | ")
-    if (is.null(case[[3L]])) {
-      expect_match(text, "and the line can be deleted.", fixed = TRUE,
-                   info = info)
-      for (token in c("bingbot", "adidxbot")) {
-        expect_identical(vg_bing(lines[-2L], token), vg_bing(lines, token),
-                         info = info)
-      }
-    } else {
-      expect_match(text, paste(
-        case[[3L]], "this line as a User-agent line and not line 1, so keep",
-        "this line, and correct line 1: write its field name as `User-agent:`."
-      ), fixed = TRUE, info = info)
-      expect_no_match(text, "deleted", info = info)
-    }
+    name <- sub(".*: ", "", lines[1:2])
+    expect_identical(vg_text(lines, code), paste0(
+      "`User-agent: ", name[[2L]], "` (line 2) repeats `User-agent: ",
+      name[[1L]], "` (line 1) in the same group. Product tokens match ",
+      "case-insensitively (RFC 9309 section 2.2.1), so for Google the group ",
+      "names the same crawler with or without this line. ",
+      if (!is.null(case[[3L]])) paste(
+        case[[3L]], "this line as a User-agent line and not line 1. "
+      ),
+      vg_note
+    ), info = paste(lines, collapse = " | "))
   }
-  # An earlier repeat that every reader reads is enough.
+  # A misspelled line anywhere in the file is enough.
   lines <- c("UserAgent: bingbot", "User-agent: bingbot",
-             "User-agent: bingbot", "Disallow: /x")
-  expect_identical(grepl("can be deleted", vg_text(lines, code), fixed = TRUE),
-                   c(FALSE, TRUE))
-  # AdIdxBot reads lines 1 and 4, in two groups: line 2 ends the first.
-  lines <- c("User-agent: adidxbot", "Useragent: Foo", "User-agent: Bar",
-             "User-agent: adidxbot", "Disallow: /x")
-  expect_match(vg_text(lines, code), "AdIdxBot could follow other rules",
-               fixed = TRUE)
-  expect_identical(vg_bing(lines, "adidxbot"), "disallow")
-  expect_identical(vg_bing(lines[-4L], "adidxbot"), "allow")
+             "User-agent: bingbot", "Disallow: /x", "Disalow: /y")
+  text <- vg_text(lines, code)
+  expect_identical(endsWith(text, vg_note), c(TRUE, TRUE))
+  expect_match(text[[1L]], "Bingbot and Yandex read this line", fixed = TRUE)
+  # Without one the text is as it was before Bing obeyed any.
+  expect_identical(vg_text(c("UserAgent: bingbot", "User-agent: BingBot",
+                             "Disallow: /x"), code), paste(
+    "`User-agent: BingBot` (line 2) repeats `User-agent: bingbot` (line 1) in",
+    "the same group. Product tokens match case-insensitively (RFC 9309",
+    "section 2.2.1), so the group names the same crawler with or without this",
+    "line, and the line can be deleted."
+  ))
 })
 
 test_that("a rule a misspelled line takes from Bingbot is not said merged", {

@@ -357,63 +357,65 @@ test_that("each row advises deletion, and an empty Allow for a bare group", {
                "write the same value after `Disallow:`.", fixed = TRUE)
 })
 
-test_that("a line only a Bing crawler obeys is to be respelled, not deleted", {
+test_that("a row beside a misspelled line gives facts and no advice", {
   # robotstxtbing 0.3.0: Bingbot obeys `Disallow-extra` and `Disallowed`,
   # AdIdxBot the first.
-  keep <- "so keep the rule and write its name as `Disallow:` instead."
-  decide <- function(lines, token, path) {
-    robots_evaluate_text_v1(ps_body(lines), paste0("https://example.com", path),
-                            token, reader = "bing")$results$url_decision
-  }
-  # list(agent, first rule, second rule, the line the row is on, path, why);
-  # NULL where the line can go.
-  for (case in list(
-    list("bingbot", "Disallow /a", "Disallow-extra: /a", 3L, "/a",
-         "Bingbot obeys this line, and line 2 does not give it the same rule"),
-    list("adidxbot", "Disallowed: /a", "Disallow-extra: /a", 3L, "/a",
-         "AdIdxBot obeys this line, and line 2 does not give it the same rule"),
-    list("bingbot", "DisallowAITraining: /a", "Disallowed: /a", 3L, "/a",
-         "Bingbot obeys this line, and line 2 does not give it the same rule"),
-    list("bingbot", "Disallowed: /", "Allow /", 2L, "/",
-         "Bingbot obeys this line and follows no identical Allow"),
-    list("*", "Disallow /a", "Disallow-extra: /a", 3L, "/a",
-         "Bingbot obeys this line, and line 2 does not give it the same rule"),
-    list("adidxbot", "Disallow /a", "Disallowed: /a", 3L, "/a", NULL),
-    list("bingbot", "Disallow: /a", "Disallowed: /a", 3L, "/a", NULL),
-    list("bingbot", "Dissallow: /a", "Disallowed: /a", 3L, "/a", NULL),
-    list("bingbot", "Disallowed: /", "Allow: /", 2L, "/", NULL),
-    list("Foo", "Disallow /a", "Disallow-extra: /a", 3L, "/a", NULL)
-  )) {
-    lines <- c(paste("User-agent:", case[[1L]]), case[[2L]], case[[3L]])
-    info <- paste(lines, collapse = " | ")
+  note <- paste(
+    "This file has a misspelled field name that Bingbot reads, so check what",
+    "Bingbot and AdIdxBot do before you change this line."
+  )
+  training <- " No crawler operator documents"
+  row <- function(lines, at) {
     d <- ps_text(ps_body(lines))
-    text <- d$message[d$line == case[[4L]] &
-                        startsWith(d$code, "accepted_directive_prefix_")]
-    expect_length(text, 1L)
-    why <- case[[6L]]
-    expect_identical(grepl("Delete the line", text, fixed = TRUE),
-                     is.null(why), info = info)
-    if (!is.null(why)) {
-      expect_match(text, paste0(why, ", ", keep), fixed = TRUE, info = info)
-    }
-    # The line has no such advice where deleting it opens the path.
-    changes <- vapply(c("bingbot", "adidxbot"), function(token) {
-      decide(lines[-case[[4L]]], token, case[[5L]]) !=
-        decide(lines, token, case[[5L]])
-    }, NA)
-    expect_identical(any(changes), !is.null(why), info = info)
+    d$message[d$line == at & startsWith(d$code, "accepted_directive_prefix_")]
   }
-  # AdIdxBot does not obey line 5, which keeps line 6 out of its group.
-  lines <- c("User-agent: adidxbot", "Disallow: /a", "User-agent: adidxbot",
-             "Disallow /a", "DisallowFoo: /a", "User-agent: Foo", "Allow: /a",
-             "Useragent: Bar", "Allow: /b")
-  d <- ps_text(ps_body(lines))
-  expect_match(d$message[d$line == 5L], paste(
-    "Without it, AdIdxBot could read the next User-agent line into this",
-    "group,", keep
-  ), fixed = TRUE, all = FALSE)
-  expect_identical(decide(lines, "adidxbot", "/a"), "disallow")
-  expect_identical(decide(lines[-5L], "adidxbot", "/a"), "allow")
+  same <- "%s this line, and line%s not give it the same rule. "
+  # list(rules, the line the row is on, what it says before the note)
+  for (case in list(
+    list("bingbot", c("Disallow /a", "Disallow-extra: /a"), 3L,
+         sprintf(same, "Bingbot obeys", " 2 does")),
+    list("adidxbot", c("Disallowed: /a", "Disallow-extra: /a"), 3L,
+         sprintf(same, "AdIdxBot obeys", " 2 does")),
+    list("*", c("Disallow /a", "Disallow-extra: /a"), 3L,
+         sprintf(same, "Bingbot obeys", " 2 does")),
+    list("bingbot", c("Disallowed: /", "Allow /"), 2L,
+         "Bingbot obeys this line and follows no identical Allow. "),
+    # AdIdxBot does not obey line 3.
+    list("adidxbot", c("Disallow /a", "Disallowed: /a"), 3L, ""),
+    list("bingbot", c("Disallow: /a", "Disallowed: /a"), 3L, ""),
+    # Line 3 gives Bingbot the rule, though the row names line 2.
+    list("bingbot", c("Disallow /x", "Disallow: /x", "Disallow-extra: /x"),
+         4L, ""),
+    list("bingbot", c("Disallowed: /", "Allow: /"), 2L, ""),
+    list("Foo", c("Disallow /a", "Disallow-extra: /a"), 3L, ""),
+    # The misspelled line can be another one.
+    list("bingbot", c("Disallow: /a", "DisallowFoo: /a", "Disalow: /b"), 3L,
+         "")
+  )) {
+    lines <- c(paste("User-agent:", case[[1L]]), case[[2L]])
+    info <- paste(lines, collapse = " | ")
+    text <- row(lines, case[[3L]])
+    expect_length(text, 1L)
+    expect_match(text, paste0(". ", case[[4L]], note, training), fixed = TRUE,
+                 info = info)
+    expect_no_match(text, "[Dd]elete|keep|correct|`Disallow:`|empty `Allow:`",
+                    info = info)
+    expect_identical(grepl("obeys? this line", text), nzchar(case[[4L]]),
+                     info = info)
+  }
+  both <- c("User-agent: bingbot", "User-agent: adidxbot", "Disallow /a",
+            "Disallow-extra: /a")
+  expect_match(row(both, 4L), paste0(
+    ". Bingbot and AdIdxBot obey this line, and line 3 does not give them ",
+    "the same rule. ", note
+  ), fixed = TRUE)
+  # A live line keeps its advice, and so does a file with no such name.
+  expect_match(row(c("User-agent: bingbot", "Disallowed: /a"), 2L),
+               "If you did not mean to block this, delete the line.",
+               fixed = TRUE)
+  expect_match(row(c("User-agent: bingbot", "Disallow /a", "DisallowFoo: /a"),
+                   3L), "the same rule. Delete the line. If that leaves",
+               fixed = TRUE)
 })
 
 test_that("the advice keeps what each reader decides", {
