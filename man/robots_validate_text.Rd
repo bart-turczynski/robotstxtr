@@ -4,7 +4,12 @@
 \alias{robots_validate_text}
 \title{Validate a supplied robots.txt document}
 \usage{
-robots_validate_text(robots_txt, source_id = "supplied", per_line = FALSE)
+robots_validate_text(
+  robots_txt,
+  source_id = "supplied",
+  per_line = FALSE,
+  extra_crawlers = NULL
+)
 }
 \arguments{
 \item{robots_txt}{A single non-missing character string or a raw vector.}
@@ -17,6 +22,15 @@ more than ten rows of one severity in a document, and leaves out the
 lines of an HTML page that set no rule for any reader; \code{TRUE} gives every
 row. See "Many rows of one code" and "HTML bodies" in
 \code{\link[=robots_validate_text]{robots_validate_text()}}.}
+
+\item{extra_crawlers}{\code{NULL} (default), or a character vector of crawler
+names to add to the package's list for the \code{user_agent_near_miss} check:
+a misspelling of one is reported, and the name itself is not. The
+package's list holds about 200 names, read from the operators' own pages
+and public directories. Use this for crawlers it lacks, such as your
+own: \code{extra_crawlers = "ExampleShopBot"}. A name holds ASCII letters,
+digits, \code{-}, \verb{_} and \code{.}, with at least one letter; any other is an
+error. A name already listed, in any ASCII case, changes nothing.}
 }
 \value{
 An S3 object of class \code{robots_validations}, containing \code{map},
@@ -439,6 +453,40 @@ the rows that name crawlers (the wildcard codes,
 \code{ai_training_token_stacked} and the crawler lists of other rows)
 name it as no crawler; otherwise they name the token Google reads
 (\code{Foo} for \code{Foo Disallow: /x}). \cr
+\code{user_agent_near_miss} \tab warning or info \tab
+A User-agent value that looks like a misspelling of a listed crawler
+(\code{Googlebot-Imag}, \code{ChatGPTUser}), so the group does not
+name that crawler. The list is the package's own, read from the
+operators' pages and public directories, plus the names in
+\code{extra_crawlers}; it is not every crawler there is. Both sides
+are compared with ASCII case, \code{-}, \code{_}, \code{.}, spaces
+and Unicode dashes and spaces dropped: the value equals a listed name
+then, or is one edit from exactly one (a character added, dropped or
+changed, or two neighbors swapped) with the same first character. A
+listed name in any ASCII case draws no row, nor does a value holding
+\code{/}, ending in \code{*}, \code{+} or a space and a version, or
+holding any other non-ASCII character, nor one the crawler takes as
+its name all the same (\code{YandexBo} for YandexBot). The message
+says which group the crawler gets instead and what correcting the
+name would change for it. Both are its own reader's, as the package
+records it for Google's, Bing's and Yandex's crawlers and the measured
+AI fetchers; any other crawler is read by Google's matcher, with the
+groups naming it, else \code{User-agent: *}, else no rules (RFC 9309
+section 2.2.1). A warning when a path it may fetch in the file as
+written is blocked once the name is corrected; the message names the
+path. Otherwise info: correcting the name would open a path, which is
+named, or no difference was found. The paths tried come from the rules
+of the two groups. The work is limited by the bytes to match, so on a
+file with many rules, long ones or many \code{*} the shorter paths are
+tried first, and the message of an info row says when only part was
+tried. Always info for a retired name (\code{claudeweb}); for
+a crawler whose operator says it generally ignores robots.txt
+(\code{FeedFetcher-Google}), where no group is stated; and where the
+group cannot be stated, such as on a body cut at \code{max_bytes}, or
+for ClaudeBot in a file that also names it with a version
+(\code{ClaudeBot/1.0}).
+The line keeps its \code{user_agent_cut} row, and one holding a second
+directive key gets \code{directive_in_value} only. \cr
 \code{rule_without_user_agent} \tab error \tab
 An Allow or Disallow in no group a non-empty User-agent opened: before
 any, or after an empty User-agent that follows a rule. \cr
@@ -1806,6 +1854,13 @@ malformed$diagnostics
 bulk <- paste0("note ", 1:20, ": text", collapse = "\n")
 nrow(robots_validate_text(bulk)$diagnostics)
 nrow(robots_validate_text(bulk, per_line = TRUE)$diagnostics)
+
+# A misspelling of a crawler the package does not list.
+typo <- robots_validate_text(
+  "User-agent: ExampleShpBot\nDisallow: /\n",
+  extra_crawlers = "ExampleShopBot"
+)
+typo$diagnostics[c("line", "severity", "code")]
 
 }
 \seealso{

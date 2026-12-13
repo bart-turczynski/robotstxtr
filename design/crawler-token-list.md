@@ -4,7 +4,8 @@
 near-miss check for `User-agent` lines needs it twice: as the names a
 misspelling is compared with, and as the names that are never themselves a
 misspelling. `crawler_token_list()` (`R/crawler_token_list.R`) loads it. The
-check itself is a later change; this page covers the list only.
+check is `user_agent_near_miss` (`user_agent_near_miss_rows()`,
+`R/robots_validate.R`); its rules are under "How the check uses it".
 
 The list holds 201 rows: 185 targets (7 of them retired) and 16 silent names.
 All sources were read on 2026-12-12.
@@ -155,7 +156,9 @@ Three sources say more than the columns do:
 
 - **Google's user-triggered fetchers** generally ignore robots.txt, and
   APIs-Google ignores it, so a group naming one changes little. The notes say
-  so.
+  so. Slack says the same of Slackbot, in its note, and Perplexity's page says
+  Perplexity-User generally ignores robots.txt. `crawler_token_ignoring()`
+  (`R/crawler_token_list.R`) holds these seven names for the check.
 - **bingbot** honors a group naming msnbot, its old name, by Bing's posts of
   [2010](https://blogs.bing.com/webmaster/2010/6/Bing-crawler-bingbot-on-the-horizon/)
   and
@@ -165,7 +168,65 @@ Three sources say more than the columns do:
 - **Cohere** says it runs no crawler for training. Its page names neither
   cohere-ai nor cohere-training-data-crawler (see "Columns").
 
+## How the check uses it
+
+The owner set these rules on 2026-12-02.
+
+1. A value and a target are compared folded: ASCII case, `-`, `_`, `.`,
+   spaces, and Unicode dashes and spaces are dropped. A value with any other
+   character outside ASCII gets no row. The row quotes the value as written.
+2. A value that is a listed name of either role in any ASCII case gets no
+   row, and neither does one that folds to a `silent` name.
+3. A value that folds to a target is a near miss of it. `claudeweb` is one of
+   Claude-Web.
+4. Any other value is a near miss of the one target a single
+   optimal-string-alignment edit away with the same first character. With two
+   such targets there is no row.
+5. A value holding `/`, or ending in `*`, `+` or a space and a version, is
+   left to `user_agent_cut`. A value the crawler takes as its name all the
+   same gets no row: `YandexBo` selects YandexBot, and `Googlebot.` is read
+   as Googlebot.
+6. A warning when the crawler ends up with more access than it would have
+   under its right name: a path is allowed in the file as written and blocked
+   in the file with that one value corrected. The row names the path.
+   Otherwise info: the correction opens a path, which the row names, or no
+   difference was found. A retired name is always info, and so is a crawler
+   whose operator says it generally ignores robots.txt; that row states no
+   group and no path.
+
+Both files are read whole by the crawler's own reader, as the package records
+it (`engine_reader_group_selection_v1()`): Google's matcher, the vendored core
+for Bing and Yandex, or the `claude`, `chatgpt` and `gemini` readers with
+their URL steps. The group the row names is that reader's choice too. A
+crawler with no record is read by Google's matcher, whose choice of group is
+RFC 9309's (section 2.2.1), and the row says so; the package's RFC 9309
+matcher is too slow for it. A Yandex robot with no profile gets a `Yandex`
+group before `*`, as Yandex documents; the `yandex` backend does not model
+that step (note N3 in `design/reader-token-model.md`), so it is asked a second
+time, as `Yandex`. It reads that name as YandexBot, so beside a YandexBot
+group the row states no group.
+
+The paths tried are `/` and the witness paths of every rule in the misspelled
+group and in the group the crawler gets. The work is capped by the bytes each
+matcher may have to compare, and by the size of the corrected files
+(`user_agent_near_miss_compare()`, `user_agent_near_miss_rule_cost()`). The
+paths that cost least are tried first, and a rule whose path costs too much,
+such as one of thousands of bytes with many `*`, gets none. An info row then
+says that only part of the file was tried; `robots_validate_full()` tries it
+all. No group is stated for ClaudeBot in a file that also names it with a
+version (`ClaudeBot/1.0`): the `claude` reader takes that group as its own, and
+its crawl was observed not to (2026-11-22). Nor is one stated where the reader
+cannot say: a body cut at `max_bytes`, one that is
+not valid UTF-8 or over 500,000 bytes for Claude's crawlers, one Bing's parser
+refuses, a fetched one over 512,000 bytes for Yandex, and a name with a digit
+or a dot, such as MJ12bot, which is outside RFC 9309's product token and which
+no matcher here takes.
+
 ## Adding names
+
+The validators' `extra_crawlers` argument takes a character vector of names.
+Each becomes a current target. A name already listed, in any ASCII case, is
+dropped quietly there.
 
 `crawler_token_list(extra)` takes a data frame with a `token` column and any
 of the others, and puts its rows after the shipped ones. It stops on a token

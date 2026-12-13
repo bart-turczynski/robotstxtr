@@ -13,7 +13,8 @@ robots_validate_url(
   safety_level = "strict",
   fetch_allow_ranges = character(),
   destination_robots = FALSE,
-  per_line = FALSE
+  per_line = FALSE,
+  extra_crawlers = NULL
 )
 }
 \arguments{
@@ -76,6 +77,15 @@ more than ten rows of one severity in a document, and leaves out the
 lines of an HTML page that set no rule for any reader; \code{TRUE} gives every
 row. See "Many rows of one code" and "HTML bodies" in
 \code{\link[=robots_validate_text]{robots_validate_text()}}.}
+
+\item{extra_crawlers}{\code{NULL} (default), or a character vector of crawler
+names to add to the package's list for the \code{user_agent_near_miss} check:
+a misspelling of one is reported, and the name itself is not. The
+package's list holds about 200 names, read from the operators' own pages
+and public directories. Use this for crawlers it lacks, such as your
+own: \code{extra_crawlers = "ExampleShopBot"}. A name holds ASCII letters,
+digits, \code{-}, \verb{_} and \code{.}, with at least one letter; any other is an
+error. A name already listed, in any ASCII case, changes nothing.}
 }
 \value{
 An S3 object of class \code{robots_validations}, containing \code{map} (one row

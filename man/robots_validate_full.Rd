@@ -4,7 +4,12 @@
 \alias{robots_validate_full}
 \title{Validate a robots.txt document with no work limit}
 \usage{
-robots_validate_full(robots_txt, source_id = "supplied", per_line = FALSE)
+robots_validate_full(
+  robots_txt,
+  source_id = "supplied",
+  per_line = FALSE,
+  extra_crawlers = NULL
+)
 }
 \arguments{
 \item{robots_txt}{A single non-missing character string or a raw vector.}
@@ -17,6 +22,15 @@ more than ten rows of one severity in a document, and leaves out the
 lines of an HTML page that set no rule for any reader; \code{TRUE} gives every
 row. See "Many rows of one code" and "HTML bodies" in
 \code{\link[=robots_validate_text]{robots_validate_text()}}.}
+
+\item{extra_crawlers}{\code{NULL} (default), or a character vector of crawler
+names to add to the package's list for the \code{user_agent_near_miss} check:
+a misspelling of one is reported, and the name itself is not. The
+package's list holds about 200 names, read from the operators' own pages
+and public directories. Use this for crawlers it lacks, such as your
+own: \code{extra_crawlers = "ExampleShopBot"}. A name holds ASCII letters,
+digits, \code{-}, \verb{_} and \code{.}, with at least one letter; any other is an
+error. A name already listed, in any ASCII case, changes nothing.}
 }
 \value{
 An S3 object of class \code{robots_validations}, as from
@@ -30,9 +44,11 @@ of work (\code{rule_slash_pair}, \code{rule_slash_split}, \code{rule_end_anchor_
 \code{rule_render_resource_blocked} and \code{rule_prefix_sibling}) with no limit.
 Where \code{\link[=robots_validate_text]{robots_validate_text()}} gives a \code{rule_check_stopped} row, this
 function gives no such row and reads every candidate, so it gives the
-rows the limit skipped. Below the limit both give the same result. Above it,
-the other checks' rows and the map are the same, and the document row's
-\code{diagnostic_count} counts the rows each function gives.
+rows the limit skipped. A \code{user_agent_near_miss} row that says only part of
+a long file was tried is also settled here, by trying every path. Below the
+limits both give the same result. Above them, the other checks' rows and the
+map are the same, and the document row's \code{diagnostic_count} counts the rows
+each function gives.
 }
 \details{
 The checks are linear in the file only because of the limit. With no
