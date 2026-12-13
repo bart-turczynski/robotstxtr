@@ -1,22 +1,22 @@
 Manifest: robotstxtr projection of the accepted Bing conformance corpus
 ManifestFormat: 1
 Unit: ROBO-onwulhga (BI6)
-ContractFile: design/robotstxtbing-integration-v3-spec.md
+ContractFile: design/robotstxtbing-integration-v4-spec.md
 Offline: true; byte-pinned; consumed with no sibling checkout or network at build, test, or install time.
 Frozen: true
-PayloadCommit: dd5063b0093c5c800ceff69c7ad04a60b84a7132
-PayloadTagObject: 22ba1b6fd1e6ba279b4866050c1114c9ad994bd1
-LibraryVersion: 0.2.0
+PayloadCommit: 7b9e4796e949946917a42270483234bc7c7ef743
+PayloadTagObject: 9d871d90345cabcb42077736c528e076b53b6ea1
+LibraryVersion: 0.3.0
 SiblingContractId: robotstxtbing-v2
-ContractRevision: 0.2.0
-ParserRevision: 0.2.0
-BingbotProfileRevision: bingbot-2026-12-05.1
-AdidxbotProfileRevision: adidxbot-2026-12-05.1
-SpecRevision: 2026-12-05.1
+ContractRevision: 0.3.0
+ParserRevision: 0.3.0
+BingbotProfileRevision: bingbot-2026-12-13.1
+AdidxbotProfileRevision: adidxbot-2026-12-13.1
+SpecRevision: 2026-12-13.1
 EvidenceCutoff: 2026-11-26
-ReleaseManifestFile: releases/robotstxtbing-0.2.0.manifest
-ReleaseManifestSha256: 8a53e87d8b9ad6944102e91954c75fb8e65103bd2ac46f4de883875d2a82ec02
-MatcherRevision: robotstxtbing/0.2.0+payload.22ba1b6fd1e6ba279b4866050c1114c9ad994bd1;contract=robotstxtbing-v2;contract-rev=0.2.0;parser=0.2.0;bingbot=bingbot-2026-12-05.1;adidxbot=adidxbot-2026-12-05.1;manifest=8a53e87d8b9ad6944102e91954c75fb8e65103bd2ac46f4de883875d2a82ec02
+ReleaseManifestFile: releases/robotstxtbing-0.3.0.manifest
+ReleaseManifestSha256: ac06db182517507541ef8aa1229247d012fb3707b5066335a3acd703920f8c3e
+MatcherRevision: robotstxtbing/0.3.0+payload.9d871d90345cabcb42077736c528e076b53b6ea1;contract=robotstxtbing-v2;contract-rev=0.3.0;parser=0.3.0;bingbot=bingbot-2026-12-13.1;adidxbot=adidxbot-2026-12-13.1;manifest=ac06db182517507541ef8aa1229247d012fb3707b5066335a3acd703920f8c3e
 SourceProject: robotstxtbing (independent, unofficial standalone Bing-compatibility project; not affiliated with, endorsed by, or maintained by Microsoft, Bing, Bingbot, or AdIdxBot).
 MatcherAvailability: available (this projection consumes the activated Bing backend to record a golden snapshot; it registers nothing and changes no availability or schema revision).
 Provenance: two-tier. tester_observed.decision is the standalone tester's independently observed outcome, imported byte-faithfully and never rewritten (spec SS16.3). matcher_expected is a golden snapshot of the vendored engine's public v2 facade output; the generator asserts engine decision == tester decision for every case.
