@@ -1,24 +1,30 @@
 # The helper that starts the suite's local web servers (helper-app-process.R).
 
-test_that("a started app is listening when the helper returns", {
+test_that("a started app listens at once and stops with its caller", {
   skip_if_not_installed("webfakes")
-  process <- local_started_app(webfakes::new_app())
-  expect_identical(process$get_state(), "live")
+  state <- NULL
+  serve <- function() {
+    process <- local_started_app(webfakes::new_app())
+    state <<- process$get_state() # nolint: undesirable_operator_linter.
+    process
+  }
+  process <- serve()
+  expect_identical(state, "live")
+  expect_identical(process$get_state(), "not running")
 })
 
-test_that("a failed start is tried again until the limit, then an error", {
-  seen <- new.env(parent = emptyenv())
-  fails <- function(times) {
-    seen$tries <- 0L
-    function(app, start, ...) {
-      expect_true(start)
-      seen$tries <- seen$tries + 1L
-      if (seen$tries <= times) stop("did not start") else "started"
-    }
-  }
-  expect_identical(local_started_app(NULL, launch = fails(5L)), "started")
-  expect_identical(seen$tries, 6L)
-  expect_error(local_started_app(NULL, limit = 0, launch = fails(Inf)),
-               "did not start")
-  expect_identical(seen$tries, 1L)
+test_that("the limit reaches the wait for the R session", {
+  skip_if_not_installed("webfakes")
+  # No R session starts in a millisecond; callr's own limit would let it.
+  utils::capture.output(
+    expect_error(local_started_app(webfakes::new_app(), limit = 0.001),
+                 "timed out")
+  )
+})
+
+test_that("an app that cannot start fails with its own message", {
+  skip_if_not_installed("webfakes")
+  app <- webfakes::new_app()
+  app$listen <- function(...) stop("no port for this app")
+  expect_error(local_started_app(app), "no port for this app")
 })
