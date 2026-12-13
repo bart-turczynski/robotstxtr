@@ -72,25 +72,21 @@ bing_unicode_rule_diagnostic <- function(line_bytes, crawlers = NULL) {
 }
 
 # The misspelled Disallow lines that one of Bing's crawlers applies as rules
-# (bing_misspelled_fields()), as a list named by line of the crawlers that do
-# (ROBO-tteivedo): each only in a group it selects, so `Disalow` under
-# `User-agent: Foo` is no crawler's. `groups` is validation_groups().
-bing_rule_crawlers <- function(bytes, groups) {
-  out <- list()
-  if (is.null(groups$bing_crawlers)) {
-    return(out)
+# (bing_misspelled_fields()), as `line`, in order, and `crawlers`, a list of
+# the names of those that do (ROBO-tteivedo): each only in a group it selects,
+# so `Disalow` under `User-agent: Foo` is no crawler's. `views` is
+# bing_crawler_views(). Linear in the lines.
+bing_rule_crawlers <- function(views) {
+  if (is.null(views)) {
+    return(list(line = integer(), crawlers = list()))
   }
-  canonical <- bing_parse_inventory(list(bytes), reading = "canonical")[[1L]]
-  found <- bing_crawler_inventories(bytes, canonical)
-  labels <- c(bingbot = "Bingbot", adidxbot = "AdIdxBot")
-  for (crawler in names(found)) {
-    own <- found[[crawler]]
+  lines <- lapply(views$crawlers, function(own) {
     held <- own$groups$group_id[own$groups$line %in% own$selected[[1L]]]
-    lines <- own$rules$line[own$rules$group_id %in% held]
-    for (line in setdiff(lines, canonical$rules$line)) {
-      key <- as.character(line)
-      out[[key]] <- c(out[[key]], labels[[crawler]])
-    }
-  }
-  out
+    setdiff(own$rules$line[own$rules$group_id %in% held],
+            views$canonical$rules$line)
+  })
+  line <- unlist(lines, use.names = FALSE)
+  crawler <- rep(bing_crawler_labels[names(lines)], lengths(lines))
+  by_line <- split(unname(crawler), line)
+  list(line = as.integer(names(by_line)), crawlers = unname(by_line))
 }

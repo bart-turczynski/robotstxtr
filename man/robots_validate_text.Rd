@@ -794,7 +794,9 @@ since Bing does not read that line as User-agent. \cr
 \code{user_agent_duplicate_in_group} \tab info \tab
 A User-agent line repeats a name, in any case or \code{*}, already in
 its own group, which changes nothing (RFC 9309 section 2.2.1). Anchored
-on the repeated line; the message names the first line naming it. Blank,
+on the repeated line; the message names the first line naming it, and
+which of Bing, its crawlers and Yandex read only the repeat as a
+User-agent line, where the earlier line is the one to correct. Blank,
 comment, Crawl-delay and unknown-field lines between the two names were
 checked against the Bing and Yandex testers (2026-11-21). A name on
 line 1 behind a UTF-8 byte-order mark is left out, as for
@@ -1167,7 +1169,11 @@ is live when it blocks any of them, and the message names those. The
 message advises deleting the line and, if that leaves its group with no
 rule, writing an empty \verb{Allow:} there, since without one the group joins
 the next one (an empty \verb{Disallow:} can open the whole site on Yandex); for
-a live line meant to block, it advises a plain \code{Disallow}. A line with one
+a live line meant to block, it advises a plain \code{Disallow}. Where Bingbot or
+AdIdxBot obeys a canceled or redundant line (the misspelled names below)
+and does not get the same result from the line it is compared with, or
+needs the line to keep the next group apart, the message names that crawler
+and advises writing the name as \verb{Disallow:} instead. A line with one
 of these three codes gets no \code{disallow_tied_by_allow}, \code{duplicate_rule} or
 \code{rule_lowercase_escape_twin} row, and no other line is said to repeat it.
 
@@ -1340,7 +1346,9 @@ checks do.
 
 For \code{user_agent_repeated_group} and \code{empty_disallow_with_full_block}, every
 engine merges the groups that name one crawler (\code{design/engine-profiles.md}
-section 5e): a repeat is reported once per later group with a rule and
+section 5e), each as it reads their lines: where a misspelled \code{User-agent}
+line that Bingbot or AdIdxBot obeys takes a rule from that crawler, the
+message says so. A repeat is reported once per later group with a rule and
 crawler, and a line a \verb{user_agent_joined_*}, \code{user_agent_cut} or
 \code{wildcard_rules_not_inherited} report already owns, or a policy-token
 line, draws nothing but still counts for later groups. The warning fires
@@ -1357,20 +1365,23 @@ as the wildcard codes do.
 
 For \code{user_agent_duplicate_in_group}, a User-agent line that repeats a name
 already in its own group, in any case (\code{*} included), is reported on the
-repeated line; the row is info, so \code{validation_status} is unchanged. RFC 9309
-section 2.2.1 matches a product token case-insensitively, so the repeat
-changes nothing and the line can be deleted. Blank, comment, Crawl-delay and
-unknown-field lines between the two names were checked against the Bing and
-Yandex testers (2026-11-21). Names are compared as written, folded to ASCII
-lowercase, so \verb{Foo Bot} and \code{foo} stay apart: Google reads only \code{Foo} from
-the first. A line that a \verb{user_agent_joined_*}, \code{user_agent_cut} or
-\code{wildcard_rules_not_inherited} report already owns draws nothing but still
-counts as an earlier name; a policy-token line is left to \verb{ai_training_*} and
-never counts as an earlier name, and neither does line 1 behind a full
-UTF-8 byte-order mark, as for \code{user_agent_repeated_group}: Bing reads the
-name only from the repeat. A group with no rule line draws nothing. A
-repeat across a blank or a directive that still joins the group counts as
-in-group, unless a join row owns that line.
+repeated line; the row is info, so \code{validation_status} is unchanged. RFC
+9309 section 2.2.1 matches a product token case-insensitively, so the repeat
+changes nothing and the line can be deleted, unless Bing, one of its
+crawlers or Yandex reads the repeat as a User-agent line and no earlier one
+with that name (\code{UserAgent: Foo} above \code{User-agent: Foo}): then the message
+says who, and that the earlier line is the one to correct. Blank, comment,
+Crawl-delay and unknown-field lines between the two names were checked
+against the Bing and Yandex testers (2026-11-21). Names are compared as
+written, folded to ASCII lowercase, so \verb{Foo Bot} and \code{foo} stay apart:
+Google reads only \code{Foo} from the first. A line that a \verb{user_agent_joined_*},
+\code{user_agent_cut} or \code{wildcard_rules_not_inherited} report already owns draws
+nothing but still counts as an earlier name; a policy-token line is left to
+\verb{ai_training_*} and never counts as an earlier name, and neither does line 1
+behind a full UTF-8 byte-order mark, as for \code{user_agent_repeated_group}:
+Bing reads the name only from the repeat. A group with no rule line draws
+nothing. A repeat across a blank or a directive that still joins the group
+counts as in-group, unless a join row owns that line.
 
 For \code{user_agent_groups_same_rules}, separate groups whose sets of rules
 are equal as written could share one group, with their User-agent lines

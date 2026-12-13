@@ -450,7 +450,7 @@ run there. The validator (`robots_validate_text()`,
 | `ai_training_preference` | info | A User-agent value is the token whole, ASCII case aside. One per group, on its first such line; the message lists the group's own rules (an empty Disallow as no restriction), and never merges in `*` or names another group. |
 | `ai_training_token_near_miss` | warning | The value's leading `[A-Za-z_-]` run, with `_` and `-` removed and ASCII-lowercased, is `usageaitraining`, but the value is not the token (`__usage_ai_training`, `usage_ai-training`, `__usage-ai-training`, `__usage_ai-training/1.0`). For a suffix the message adds that Google's matcher still reads the token. |
 | `ai_training_group_extra_line` | warning | A directive other than Allow, Disallow and User-agent, and not file-level (Sitemap, Host, Clean-param), in a group that names only the token, such as `Crawl-delay`: before the group's last rule, or anywhere when the group is the file's last. |
-| `ai_training_token_stacked` | warning | A policy-token User-agent line (a `__usage_` key, the token or a near miss) shares a group with `*`, or with a crawler or another policy token and a directive line sits between them. The message says Bing joins the lines only when nothing but blank or comment lines comes between, which a `*` line alone can satisfy. |
+| `ai_training_token_stacked` | warning | A policy-token User-agent line (a `__usage_` key, the token or a near miss) shares a group with `*`, or with a crawler or another policy token and a directive line sits between them. The message says Bing joins the lines only when nothing but blank or comment lines comes between, which a `*` line alone can satisfy, and names the Bing crawlers that read a misspelled `User-agent` line Yandex does not. |
 
 Blank and comment lines are RFC 9309 emptylines, and the draft allows mixed groups, so
 consecutive or comment-headed User-agent lines naming crawlers and the token stay silent. The
@@ -476,7 +476,10 @@ group: `accepted_directive_prefix_live` reports it where Google applies it,
 `accepted_directive_prefix_canceled` where only an identical Allow stops it,
 `accepted_directive_prefix_redundant` where another line gives the same rule, and
 `accepted_directive_prefix` otherwise (ROBO-xglcoagv, ROBO-xdzgtkmm); each message points to the
-policy token group. Out of scope until the draft stabilizes: a public API answering "is training
+policy token group. The canceled and redundant messages advise deleting the line, unless Bingbot or
+AdIdxBot obeys it (`Disallow-extra`, `Disallowed` and the like) or needs it to keep two groups apart,
+and would read the file otherwise without it: they then advise writing the name as `Disallow:`
+(ROBO-tteivedo). Out of scope until the draft stabilizes: a public API answering "is training
 on this path opted out?". Pinned by `tests/testthat/test-ai-and-license-signals.R`.
 
 ### 5d. User-agent lines joined across a non-rule line (ROBO-xepnhfgs; validator only)
@@ -544,7 +547,7 @@ reads it as allowing every path that no longer `Disallow` matches (tester, ydx-1
 | Code | Severity | When |
 |---|---|---|
 | `user_agent_repeated_group` | info | A crawler token (`*` for a global line, the merge key otherwise) is named in a later group as well as an earlier one, Google's groups, so a joined line counts. One report per later group and token, on the first line of that group naming it; the message lists the first line naming it in each earlier group (five at most, then a count). |
-| `user_agent_duplicate_in_group` | info | A User-agent line repeats a name already in its own group, in any case or `*`. RFC 9309 section 2.2.1 matches product tokens case-insensitively, so the repeat changes nothing and the line can be deleted. Anchored on the repeated line; the message names the first line of the group with that name. The name is compared as written, folded to ASCII lowercase, so `Foo Bot` and `foo` stay apart (ROBO-txnzyugl). |
+| `user_agent_duplicate_in_group` | info | A User-agent line repeats a name already in its own group, in any case or `*`. RFC 9309 section 2.2.1 matches product tokens case-insensitively, so the repeat changes nothing and the line can be deleted, unless Bing, one of its crawlers or Yandex reads the repeat as a User-agent line and no earlier line with that name: the message then says who, and that the earlier line is the one to correct (ROBO-tteivedo). Anchored on the repeated line; the message names the first line of the group with that name. The name is compared as written, folded to ASCII lowercase, so `Foo Bot` and `foo` stay apart (ROBO-txnzyugl). |
 | `empty_disallow_with_full_block` | warning | The rules one crawler follows, in one group or merged, hold an empty `Disallow:`, a `disallow /` key and no non-empty `Allow`. Anchored on the first full-block line; crawlers sharing that line get one report. The message names the empty lines, says which engines block and which allow, and offers deleting one side. Skipped on a cut body. |
 
 A line a `user_agent_joined_*` (§5d), `user_agent_cut` or `wildcard_rules_not_inherited` report

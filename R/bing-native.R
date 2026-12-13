@@ -37,6 +37,9 @@ bing_token_reading <- function(product_tokens) {
   token
 }
 
+# The names messages give the two crawlers with a reading of their own.
+bing_crawler_labels <- c(bingbot = "Bingbot", adidxbot = "AdIdxBot")
+
 # The misspelled field names Bing's crawlers obey (robotstxtbing 0.3.0, spec
 # 9.2.4; ROBO-tteivedo): `name`, in the one spelling and capitalization
 # obeyed, the directive it is read as (`type`), and whether each crawler
