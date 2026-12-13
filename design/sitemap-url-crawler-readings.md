@@ -15,8 +15,9 @@
   fetched) or `pending` (Yandex Webmaster Sitemap files tool is in read-only
   mode). Also deployed and read on 2026-12-11 (`rl283`/`rl284` crawler-log
   cutoff `2026-12-11T16:47Z`): the `ROBO-mqsxyqkl` empty-authority `301`
-  redirect probe (`rl283` → `rl284`, Googlebot result in; Bing/Yandex
-  pending).
+  redirect probe (`rl283` → `rl284`, Googlebot result in). Reread on
+  2026-12-13 (cutoff `2026-12-13T09:20Z`): Bingbot does not follow it either;
+  Yandex has not asked for the file yet. No other cell changed.
 - Hosts: only the lab hosts `rl128.turczynski.pl`, `rl129.turczynski.pl`,
   `rl283.turczynski.pl`, `rl284.turczynski.pl` and `example.*` names. No
   private-corpus host appears here.
@@ -669,13 +670,13 @@ GSC URL Inspection live test and Request indexing on `rl283/p/` at `16:44Z`.
 
 ### Results
 
-Read at `2026-12-11T16:47Z` (verified crawler rows only):
+Read at `2026-12-11T16:47Z` and `2026-12-13T09:20Z` (verified crawler rows only):
 
 | Engine | Target `rl284/robots.txt` | Rule `/p/` on `rl283` | Reading |
 |---|---|---|---|
-| Google | not fetched after `Googlebot/2.1` hit `rl283/robots.txt` (`301`, `16:44:46.983Z`), 2026-12-11, crawler log | fetched (`200`) by `Google-InspectionTool/1.0` (`16:44:47Z`, "Crawl allowed? Yes") and `Googlebot/2.1` (`16:46:26.159Z`), 2026-12-11 | not followed, 2026-12-11, crawler log + live test |
-| Bing | pending (IndexNow 202; key file fetched `16:44:17Z`) | pending | pending |
-| Yandex | pending (IndexNow 202; key file fetched `16:44:17Z`) | pending | pending |
+| Google | not fetched after `Googlebot/2.1` hit `rl283/robots.txt` (`301`, `16:44:46.983Z`), 2026-12-11, crawler log | fetched (`200`) by `Google-InspectionTool/1.0` (`16:44:47Z`, "Crawl allowed? Yes") and `Googlebot/2.1` (`16:46:26.159Z`), 2026-12-11; `/ok/` by `GoogleOther` (`21:19:42Z`) | not followed, 2026-12-11, crawler log + live test |
+| Bing | not fetched after `bingbot/2.0` read `rl283/robots.txt` (`301`) twice, 2026-12-13 `01:35:31Z` and `04:31:36Z`, crawler log | no page of `rl283` fetched yet | not followed, 2026-12-13, crawler log; whether the host then counts as open or closed is pending |
+| Yandex | pending: `rl283/robots.txt` not requested by 2026-12-13 (IndexNow 202; key file fetched `16:44:17Z`, 2026-12-11) | pending | pending |
 
 At decommission (after `ROBO-vszgcrkb` and `ROBO-mqsxyqkl` close): delete the
 DNS records for `rl128`, `rl129`, `rl283` and `rl284`.
