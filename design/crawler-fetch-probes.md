@@ -1,6 +1,7 @@
 # Crawler probes: robots.txt redirects, size, and escaped special characters (ROBO-ogwchglq, ROBO-yzkpvkfg)
 
-- Status: hosts deployed and checked live 2026-12-13; no crawler has been told of them yet.
+- Status: hosts live and announced on 2026-12-13. First log reading the same day (cutoff `2026-12-13T10:04Z`): the
+  number of redirects Google and Yandex follow. Every other cell is `pending`.
 - Hosts: only the lab hosts `rl294.turczynski.pl` to `rl300.turczynski.pl`, served by `cloudflare-edge`
   (`platform/edge-proxy/robots-lab.js`). No private-corpus host appears here.
 - Evidence: the edge access log, verified crawler addresses only. A user agent alone proves nothing.
@@ -98,15 +99,33 @@ Worker versions `9943b66d` (cloudflare-edge !152) and `aba8e703` (!153, which re
 
 ## Discovery log
 
-Nothing sent yet: the hosts have no DNS record.
+2026-12-13. The seven DNS records were created at about `09:50Z`.
+
+- IndexNow, every sitemap URL of each host: Bing `202` and Yandex `202` for all seven, `09:51:55Z` to `09:52:08Z`.
+- Search Console, property `sc-domain:turczynski.pl`: the seven sitemaps submitted from about `09:52Z`. All read the same
+  day with status "Success" and every page found (5 on `rl294` to `rl298`, 19 on `rl299`, 20 on `rl300`).
 
 ## Results
 
+Read at `2026-12-13T10:04Z`, verified crawler rows only.
+
 | Engine | Redirects followed | Past the limit | Size cut | `%2A`, `%24` in a rule | Lone `%` |
 |---|---|---|---|---|---|
-| Google | pending | pending | pending | pending | pending |
-| Bing | pending | pending | pending | pending | pending |
-| Yandex | pending | pending | pending | pending | pending |
+| Google | 5, 2026-12-13, crawler log | pending | pending | pending | pending |
+| Bing | pending: no robots.txt requested yet | pending | pending | pending | pending |
+| Yandex | 4 on `rl295` and `rl297`, 2026-12-13, crawler log; `rl298` not requested yet | pending | pending | pending | pending |
+
+- **Google.** Googlebot requested `/robots.txt` and `/hop-1.txt` to `/hop-5.txt` on `rl295` (`09:52:57Z`), `rl296`
+  (`09:53:12Z`), `rl297` (`09:53:25Z`) and `rl298` (`09:53:41Z`). On `rl295` the fifth hop is the `200`. On the other three
+  it is one more `301`, and `/hop-6.txt` was never requested. That agrees with the five hops Google documents. Google asked
+  for each `/sitemap.xml` in the same second, past its limit too, so it did not hold that request back.
+- **Yandex.** YandexBot requested `/robots.txt` and `/hop-1.txt` to `/hop-4.txt` on `rl297` (`09:52:17Z`) and on `rl295`
+  (`09:52:33Z` and `09:52:34Z`, more than one chain), and never `/hop-5.txt`. So it did not reach the `200` behind five
+  redirects, the number RFC 9309 asks crawlers to follow at least. It fetched `/` on both hosts within a second, and the
+  rules there do not cover `/`, so that fetch says only that it did not treat the host as closed. This is one date.
+- **Not decided here.** robotstxtr's `yandex` ruleset follows five redirects as an application choice
+  ([engine-fetch-rules-sources.md](engine-fetch-rules-sources.md)). Whether to change it waits for a second date and for
+  the "past the limit" reading.
 
 The tool checks (Search Console, Bing's and Yandex's testers) are a separate tier and are also pending. Yandex's
 analyzer refuses any redirected robots.txt (2026-11-27), so questions 1 and the "past the limit" column rest on its

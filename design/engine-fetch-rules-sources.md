@@ -154,6 +154,9 @@ Findings:
     uses, so the Yandex evidence row is comparable with the others. A Yandex crawler that
     follows more hops would reach a file robotstxtr reports as `over_budget`. That difference
     stays visible as `redirect_over_budget` and is never shown as a Yandex result.
+  - **Measured, 2026-12-13, one date:** YandexBot followed 4 redirects on two lab hosts and did not request the fifth
+    target, so it never reached a robots.txt behind five ([crawler-fetch-probes.md](crawler-fetch-probes.md)). The
+    fallback is unchanged until a second date confirms it.
 - **After the last hop.** Not stated. `[documentation_gap]`
   - **Candidate fallback, `[application_choice]`: `allow_all`.** Y1: "If the file doesn't meet
     the requirements, the site is considered open for indexing." `[documented]` A chain that
