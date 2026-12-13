@@ -1,0 +1,124 @@
+schema: robotstxtr.union_replay/v1
+issue: ROBO-tteivedo; the method is ROBO-tnbhhzvk's
+claim: three pinned libraries; no crawler or tester claim
+new_unified_pin_commit: 8d9dcce1ec44229ff834ffef7d0ec9fc44798d05
+new_package_version: 0.3.1.9000
+new_engine_contract_id: robotstxtr.engine-aware/v2
+new_engine_schema_revision: 2026-12-07.1
+new_matcher_revision_google: google-robotstxt-22b355ff855419e6a3ff8ff09c0ad7fdb17116f9
+new_bing_library_version: 0.3.0
+new_bing_payload_commit: 9d871d90345cabcb42077736c528e076b53b6ea1
+new_bing_contract_revision: 0.3.0
+new_bing_bingbot_profile_revision: bingbot-2026-12-13.1
+new_bing_adidxbot_profile_revision: adidxbot-2026-12-13.1
+new_bing_release_manifest_sha256: ac06db182517507541ef8aa1229247d012fb3707b5066335a3acd703920f8c3e
+new_yandex_library_version: 0.4.0
+new_yandex_payload_commit: 4cd80feea74c866d249a1d694e4b60b7bc9584ce
+new_yandex_profile_id: yandex-0.2.0
+new_yandex_accepted_corpus_revision: c6c942c1d82df592b0840afe047069bd0e47c646
+new_yandex_evidence_snapshot: 049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3
+new_corpus_cells_sha256: b266080e3ffa011c28126a581131d9acc7df7a57352ac9ba75654ffefd8e2955
+new_r_version: 4.6.2
+new_r_platform: aarch64-apple-darwin23
+new_rurl_version: 3.1.0.9000
+new_url_normalization: rfc3986 (the default); changed cells also none
+since_unified_pin_commit: 77483be0f3ad7f8006046e9287d4973210e3e2b9
+since_package_version: 0.3.1.9000
+since_engine_contract_id: robotstxtr.engine-aware/v2
+since_engine_schema_revision: 2026-12-07.1
+since_matcher_revision_google: google-robotstxt-22b355ff855419e6a3ff8ff09c0ad7fdb17116f9
+since_bing_library_version: 0.2.0
+since_bing_payload_commit: 22ba1b6fd1e6ba279b4866050c1114c9ad994bd1
+since_bing_contract_revision: 0.2.0
+since_bing_bingbot_profile_revision: bingbot-2026-12-05.1
+since_bing_adidxbot_profile_revision: adidxbot-2026-12-05.1
+since_bing_release_manifest_sha256: 8a53e87d8b9ad6944102e91954c75fb8e65103bd2ac46f4de883875d2a82ec02
+since_yandex_library_version: 0.4.0
+since_yandex_payload_commit: 4cd80feea74c866d249a1d694e4b60b7bc9584ce
+since_yandex_profile_id: yandex-0.2.0
+since_yandex_accepted_corpus_revision: c6c942c1d82df592b0840afe047069bd0e47c646
+since_yandex_evidence_snapshot: 049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3
+since_corpus_cells_sha256: b266080e3ffa011c28126a581131d9acc7df7a57352ac9ba75654ffefd8e2955
+since_r_version: 4.6.2
+since_r_platform: aarch64-apple-darwin23
+old_unified_pin_commit: 674471dbe9545567bef74dd88dab3dc9bc9d8f24
+old_package_version: 0.2.0
+old_engine_contract_id: robotstxtr.engine-aware/v2
+old_engine_schema_revision: 2026-07-24.1
+old_matcher_revision_google: google-robotstxt-22b355ff855419e6a3ff8ff09c0ad7fdb17116f9
+old_bing_library_version: 0.1.0
+old_bing_payload_commit: c82855d0756c748cc4770246a19282323cdfa331
+old_bing_contract_revision: 0.1.0
+old_bing_bingbot_profile_revision: bingbot-2026-07-23.1
+old_bing_adidxbot_profile_revision: adidxbot-2026-07-23.1
+old_bing_release_manifest_sha256: 5e79ee5dcb1a22b73b5fa0f86766be529cf111fd5530d07b53fe1d6b7050a858
+old_yandex_library_version: 0.2.0
+old_yandex_payload_commit: fdd60a7c3bc6825f3b3752562dc0d6ad9387a27e
+old_yandex_profile_id: yandex-0.1.0
+old_yandex_accepted_corpus_revision: 337b9f3b886a92d6dc08c2fce84228d0cd6b801a
+old_yandex_evidence_snapshot: 9d69d361db81e7d236562dc056b41865da33d467d06f316e2c9a20988e007c96
+old_corpus_cells_sha256: 67424cde45dc4d130fcc44463438c6d07d607f0fb9996f487b768f5062db2476
+old_r_version: 4.6.0
+old_r_platform: aarch64-apple-darwin23
+runner_tag: robotstxt-cpp-bing 0.3.0, tag object 9d871d90345cabcb42077736c528e076b53b6ea1
+runner_commit: 7b9e4796e949946917a42270483234bc7c7ef743
+runner_build_union_corpus.py: 7e00f38d1bc921ee8bf708965825f4e89acccc462fa316c49edd1d4c82bf6d81 run as 3b72e275fbba29135dd79d0b181ea07919d6ae935ef66182a4b139b6c6dce755
+runner_run_three_way.py: fe0b1c4a11ccded2b062c4f0f4cd2a56a69b3ec7b056a24562e56d39d936a930 run as 232eac905cf04bc4ba6ef1e0b534c94920c120d0c6b3326e27b42031046650ca
+runner_engine_eval_v2.R: f0adb51d3c99c489dfd34f1f54c51b2db756611096a626116e348564f3ab09bc unchanged
+runner_records_format.py: dbcb30acbe3e6fc6b103ac7d6c287261d097199edbad365a1d9f0138e5f970ad unchanged
+runner_change_build_union_corpus.py_53: 77483be0f3ad7f8006046e9287d4973210e3e2b9 -> 8d9dcce1ec44229ff834ffef7d0ec9fc44798d05
+runner_change_build_union_corpus.py_54: robotstxtr-77483be -> robotstxtr-8d9dcce
+runner_change_build_union_corpus.py_474: union-three-way-corpus-77483be -> union-three-way-corpus-8d9dcce
+runner_change_run_three_way.py_32: af264d636ab531dbc1831e5f2f6c52051b52d453 -> 7feea3b9254f7684358a7487ef3f56289f185b8c
+runner_change_run_three_way.py_251: union-three-way-77483be-tier -> union-three-way-8d9dcce-tier
+bing_records_commit: fcd321d50b7537fbe6110cd32d26b1328763e061
+bing_fixtures_commit: 6b3b5240d44c1ecba84b594e2a6fb358ea487cc1
+yandex_fixtures_commit: 4cd80feea74c866d249a1d694e4b60b7bc9584ce
+input_old_corpus: comparisons/three-way/corpus/corpus.records dfbba80f7baf0a342ce5bf7ba82ce04c96844960f12bc1ac8fbb6da70fff3aa5
+input_old_results: comparisons/three-way/results/union-three-way.records 0aeea5b302520349ad0542ab5e22a3cf666514af150610fc8f62c1469bb7a05a
+input_since_corpus: comparisons/three-way/corpus-77483be/corpus.records 3e54dda67e518637028bbb0ed8cd4b1cb79d4ba2cbf8cbc4b51a38b3ae398b47
+input_since_tier_b: comparisons/three-way/results/union-three-way-77483be.records 39e419217676caf8e066d1fcae1e2e8183960dc406fb7249781b5f6aaf0ccd9e
+input_since_tier_a: dev/union-replay/results/tier-a.tsv 0eef0aa8ceb6cc993d6ac96fd1cd3be62b0f752ed9a41f2dc202cd2d4f9b570c
+corpus_file_sha256: 1f8c580b0f52825a76f74a0b3cb6b9ad23db441ba7db23a0798818f4108334f0
+tier_a_results_sha256: f895b376b0e0e4e6d47d549ac996edfcd5d745b814acf841aaa474e0ac940685
+tier_a_file_sha256: 2aeae803488ed4892ad7160eac4676a1e515de3dd39ea33ed94ab99049aeacf1
+tier_b_results_sha256: d9e6b894d7ad3dbb7b8873e880aaa640e8f2daae8b251bb1144391280f4e2c20
+tier_b_file_sha256: 58c88140d5eca852b220903b52466d92ead09404647a332a53b3e75670188122
+old_tier_b_cells: 648
+old_tier_b_unanimous: 589
+old_tier_b_split: 59
+old_tier_b_in_contract: 643
+old_tier_b_in_contract_unanimous: 584
+old_tier_b_in_contract_split: 59
+since_tier_b_cells: 1268
+since_tier_b_unanimous: 948
+since_tier_b_split: 320
+since_tier_b_in_contract: 1263
+since_tier_b_in_contract_unanimous: 943
+since_tier_b_in_contract_split: 320
+new_tier_b_cells: 1268
+new_tier_b_unanimous: 948
+new_tier_b_split: 320
+new_tier_b_in_contract: 1263
+new_tier_b_in_contract_unanimous: 943
+new_tier_b_in_contract_split: 320
+tier_a_cells: 2301
+tier_a_rate: none: Tier A mixes group selection with matching
+joined_cells: 1722
+changed_legs: contract change tier A=1074; matcher correction tier A=41; matcher correction tier B=67; preprocessing tier A=4; preprocessing tier B=6
+changed_cells: tier A=43; tier B=67
+mechanisms: 8
+unresolved: 0
+since_changed_legs: bing tier A=20; bing tier B=36
+since_directions: tier A adidxbot allow to disallow=3; tier A adidxbot disallow to allow=2; tier A bingbot allow to disallow=14; tier A bingbot disallow to allow=1; tier B bingbot allow to disallow=30; tier B bingbot disallow to allow=6
+since_unresolved: 0
+publisher_files: not measured
+backend_target_bytes: not exposed
+private_variant_families: not available to this run
+output_tier-a.tsv: 39eda9de9baa67427ab00a29f0ef2686f1c4c489a32cd9e0f691a03df34d1764
+output_tier-b.tsv: 643a9f15f8f2e6f28628367c4cf7b8775b46f794c93796ba8576444f37cf6890
+output_changes.tsv: 177c47866eb3a194f649636eae05b3a8665ff7268ba0f640c5571e2e5fbaf5ba
+output_changes-since-77483be.tsv: f532be85257b840dd5c0d6c04fd79d054dca8d7d5d9dd387666374ba4bc1c02c
+output_exclusions.tsv: 5616f30fae3703d49a628f9821fc9e08127ec229647521a782019f432192049b
+output_coverage.tsv: e841a1ffcfe678a0c46730a2b16de672c4d9350d69b1833678d59edce6459c8d
+output_encoding.tsv: e578e9a62bf363699bf23430e22c4e1a1267ee7bb27618a902c0b09692ca8a3e

@@ -1,14 +1,15 @@
-# Versioned union replay, 2026-12-12
+# Versioned union replay, 2026-12-13
 
-Tracking: ROBO-tnbhhzvk. Commands, files and column meanings:
+Tracking: ROBO-tnbhhzvk, ROBO-tteivedo. Commands, files and column meanings:
 [dev/union-replay/README.md](../dev/union-replay/README.md). Pins, digests and
-figures: `dev/union-replay/results/manifest.dcf`.
+figures: `dev/union-replay/results-8d9dcce/manifest.dcf`.
 
 The union corpus pools the robots.txt fixtures that robotstxt-cpp-bing and
 robotstxtyandex wrote to test one engine each, and asks all three robotstxtr
-backends about all of them. It was run on 2026-07-24 at robotstxtr 674471d and
-on 2026-12-12 at 77483be, after both strict backends were corrected. This
-record says which answers changed, why, and what the corpus does not test.
+backends about all of them. It was run three times: on 2026-07-24 at robotstxtr
+674471d, on 2026-12-12 at 77483be, after both strict backends were corrected,
+and on 2026-12-13 at 8d9dcce, with robotstxtbing 0.3.0. This record says which
+answers changed, why, and what the corpus does not test.
 
 Every statement here is about three pinned libraries. None is evidence about a
 crawler or a webmaster tester, and a replay result never becomes an
@@ -16,28 +17,70 @@ expectation.
 
 ## Pins
 
-| | 2026-07-24 | 2026-12-12 |
-| --- | --- | --- |
-| robotstxtr | 674471d | 77483be |
-| Google's matcher | 22b355ff | 22b355ff |
-| robotstxtbing | 0.1.0 (c82855d) | 0.2.0 (22ba1b6) |
-| robotstxtyandex | 0.2.0 (fdd60a7), profile yandex-0.1.0 | 0.4.0 (4cd80fe), profile yandex-0.2.0 |
-| Cells | 1,722 | 3,569 |
+| | 2026-07-24 | 2026-12-12 | 2026-12-13 |
+| --- | --- | --- | --- |
+| robotstxtr | 674471d | 77483be | 8d9dcce |
+| Google's matcher | 22b355ff | 22b355ff | 22b355ff |
+| robotstxtbing | 0.1.0 (c82855d) | 0.2.0 (22ba1b6) | 0.3.0 (9d871d9) |
+| robotstxtyandex | 0.2.0 (fdd60a7), profile yandex-0.1.0 | 0.4.0 (4cd80fe), profile yandex-0.2.0 | 0.4.0 (4cd80fe), profile yandex-0.2.0 |
+| Cells | 1,722 | 3,569 | 3,569 |
 
-Between 77483be and d80881c nothing changed under `src/` or `inst/vendor/`,
-nor in `R/engine-contract-v1.R` or the `R/match-*` files, so the result also
-describes the matchers of d80881c. The encoding table was made at 77483be, and
-the tests get the same table from the current tree.
+The last two runs asked about the same cells. The corpus was built again for
+8d9dcce, and its cells equal the ones robotstxt-cpp-bing committed
+(BING-nnonuwkh), byte for byte. Each tier ran in two matching passes.
 
-The rebuilt corpus and a rerun of Tier B equal the files robotstxt-cpp-bing
-committed (BING-nnonuwkh), byte for byte. Tier A had been built but not run;
-it was run here with the same unmodified runner, in two matching passes.
+The runner names the commit it runs as a constant, which robotstxt-cpp-bing
+0.3.0 still sets to 77483be. The run at 8d9dcce used the tag's files with the
+five lines that name the commit changed. The README lists them.
+
+The tests repeat the changed answers and the encoding table with the current
+tree. While they pass, the result also describes that tree.
+
+## What robotstxtbing 0.3.0 changed
+
+Since 77483be 56 legs changed, all on Bing. No Google or Yandex answer changed.
+`changes-since-77483be.tsv` lists them.
+
+| Tier | Crawler | Allow to disallow | Disallow to allow |
+| --- | --- | ---: | ---: |
+| A | bingbot | 14 | 1 |
+| A | adidxbot | 3 | 2 |
+| B | bingbot | 30 | 6 |
+| All | | 47 | 9 |
+
+They have one cause. Since 0.3.0 the library obeys eleven misspelled field
+names for `bingbot`, such as `Disalow` and `Useragent`, and three of them for
+`adidxbot`, each in one exact spelling
+([the list](robotstxtbing-v2-spec.md), section 9.2.4). It shows in two ways:
+
+- 40 legs: a misspelled `Disallow` line is now the rule that decides.
+- 16 legs: a `User agent` or `Useragent` line after a rule now opens a group of
+  its own and takes the rules below it away from the group above. 9 of them lost
+  a `Disallow`. The other 7 lost an `Allow` that had won.
+
+On no changed leg does a misspelled `User-agent` line name the crawler itself.
+The package's own tests cover that form.
+
+With those names replaced by unknown ones, all 56 legs return to the old
+decision and line. On every changed leg Bing's answer is now Google's, which
+also reads these names. All 36 cells in Tier B were split before and still are,
+because Yandex reads none of the names. So the number of splits is the same,
+and only who stands alone changed: Yandex, where it was Google.
+
+The eleven names rest on readings of Bing Webmaster Tools' tester, on at least
+two dates for each crawler. 46 of the 56 legs come from the Bing fixtures that
+were made for such readings, so their new answers confirm nothing further. No
+accepted expectation covers the names and no crawler log confirms them. The
+evidence for `User agent` on `adidxbot` is weaker: it rests on an allow, and the
+tester names no line for an allow.
 
 ## Three figures that are not each other
 
-- **Cells:** 1,722 old cells, all found in the new corpus. 102 of them have a
-  changed decision on some leg that had one before: 61 in Tier B, 41 in Tier A.
-- **Mechanisms:** those 102 cells come from 7 causes.
+These compare 674471d with 8d9dcce, as `changes.tsv` does.
+
+- **Cells:** 1,722 old cells, all found in the new corpus. 110 of them have a
+  changed decision on some leg that had one before: 67 in Tier B, 43 in Tier A.
+- **Mechanisms:** those 110 cells come from 8 causes.
 - **Publisher files:** not measured. The corpus holds test fixtures, so no
   count here says how often a cause occurs in published files.
 
@@ -50,14 +93,15 @@ read the same group and only matching can differ.
 | --- | ---: | ---: | ---: | ---: |
 | 2026-07-24 | 648 | 643 | 584 | 59 |
 | 2026-12-12 | 1,268 | 1,263 | 943 | 320 |
+| 2026-12-13 | 1,268 | 1,263 | 943 | 320 |
 
-The two split rates cannot be compared: the new corpus adds 620 cells, and 140
-of its splits come from one sweep of Latin-1 letters. On the same 643 cells the
-splits went from 59 to 77: 51 stayed split, 8 became unanimous and 26 became
-split. Corrections made the libraries differ more, because each now follows its
+The first rate cannot be compared with the others: the new corpus adds 620
+cells, and 140 of its splits come from one sweep of Latin-1 letters. On the same
+643 cells the splits went from 59 to 77: 51 stayed split, 8 became unanimous and
+26 became split. Corrections made the libraries differ more, because each now follows its
 own engine's tester more closely.
 
-### What changed, by cause
+### What changed since 674471d, by cause
 
 Counts are legs: a cell that changed on two legs counts twice.
 
@@ -68,6 +112,7 @@ Counts are legs: a cell that changed on two legs counts twice.
 | The target's raw non-ASCII bytes are escaped, so a raw rule matches nothing and an escaped one matches | Yandex | 8 | 8 | ROBO-spssfbdo (Y4) |
 | A space or tab before the colon is padding | Yandex | 5 | 4 | ROBO-ofsrftdt (Y3) |
 | A rule with a character of the measured inert set is ignored | Bing | 2 | 4 | ROBO-spssfbdo |
+| A field name misspelled in one of eleven exact ways is obeyed | Bing | 6 | 2 | ROBO-tteivedo |
 | Only the first 512,000 bytes are read, not 524,288 | Google | 0 | 1 | ROBO-phfbpfiy |
 | robotstxtr removes literal dot segments from the URL | all in Tier B; Google and Yandex in Tier A | 6 | 4 | ROBO-bnvdmdjr |
 
@@ -95,13 +140,13 @@ difference there mixes choosing a group with matching a rule, so Tier A has no
 agreement rate.
 
 At 674471d the Bing and Yandex backends returned no decision for a token of
-another engine: 548 and 526 cells. At 77483be they decide every token the
+another engine: 548 and 526 cells. Since 77483be they decide every token the
 grammar admits, by its own group or else `*` (ROBO-bqfdoimn). All 1,074 are a
 **contract change**. They are project behavior, not a correction, and say
 nothing about how Bing or Yandex treats a foreign name.
 
 Native questions are the cells whose token the backend has a profile for. Of
-those, 43 legs changed, in the Tier A column above: 36 on Yandex, 4 on Bing and
+those, 45 legs changed, in the Tier A column above: 36 on Yandex, 6 on Bing and
 3 on Google, which reads any token.
 
 ## Exclusions
@@ -122,6 +167,7 @@ those, 43 legs changed, in the Tier A column above: 36 on Yandex, 4 on Bing and
 
 ## Encoding, preprocessing and backend
 
+The table made at 8d9dcce is the one made at 77483be, byte for byte.
 `encoding.tsv` holds 21 synthetic bodies and their targets under `none`,
 `rfc3986` and `whatwg` on the three backends: nine cells per target, or nine
 failure rows. The stages stay apart:
