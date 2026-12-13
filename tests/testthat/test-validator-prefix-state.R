@@ -336,15 +336,23 @@ test_that("a redundant row names the line that gives the same rule", {
   }
 })
 
+ps_live_advice <- paste(
+  "delete the line. If its group has no other line that starts with exactly",
+  "`Allow:` or `Disallow:`, colon included, write an empty `Allow:` in its",
+  "place, which keeps the next User-agent line out of the group."
+)
+
 test_that("each row advises deletion, and an empty Allow for a bare group", {
   for (name in c("live_path", "canceled", "typo_like", "two_keys")) {
     d <- ps_text(ps_cases[[name]]$body)
     d <- d[startsWith(d$code, "accepted_directive_prefix_"), ]
-    expect_match(d$message, paste(
-      "elete the line. If that leaves its group with no rule, write an empty",
-      "`Allow:` there, which keeps the next User-agent line out of the group."
-    ), fixed = TRUE, all = TRUE, label = name)
     live <- d$code == "accepted_directive_prefix_live"
+    expect_identical(grepl(ps_live_advice, d$message, fixed = TRUE), live,
+                     label = name)
+    expect_identical(grepl(paste(
+      "Delete the line. If that leaves its group with no rule, write an empty",
+      "`Allow:` there, which keeps the next User-agent line out of the group."
+    ), d$message, fixed = TRUE), !live, label = name)
     for (text in c("If you did not mean to block this, delete",
                    "If you did, write `Disallow: /x`.")) {
       expect_identical(grepl(text, d$message, fixed = TRUE), live,
@@ -486,6 +494,83 @@ test_that("the advice keeps what each reader decides", {
   expect_identical(google(lines), "allow")
   expect_identical(google(replace(lines, 2L, "Allow:")), "allow")
   expect_identical(google(lines[-2L]), "disallow")
+})
+
+# Each reader's decision for `a` and `b` on paths the key's own does not match.
+ps_decisions <- function(lines, reader) {
+  ask <- expand.grid(path = c("/", "/y", "/z", "/q"), token = c("a", "b"),
+                     stringsAsFactors = FALSE)
+  robots_evaluate_text_v1(
+    ps_body(lines), paste0("https://example.com", ask$path), ask$token,
+    reader = reader
+  )$results$url_decision
+}
+
+# `lines` after the live advice for line `at`, whose group's other rule lines
+# are `others`, followed to the letter. The condition is read out of the
+# message: the starts it names, or any line Google reads as a rule.
+ps_follow <- function(lines, at, others) {
+  d <- ps_text(ps_body(lines))
+  text <- d$message[d$line == at &
+                      d$code == "accepted_directive_prefix_live"]
+  exact <- "no other line that starts with exactly `Allow:` or `Disallow:`"
+  kept <- if (grepl(exact, text, fixed = TRUE)) {
+    startsWith(others, "Allow:") | startsWith(others, "Disallow:")
+  } else {
+    grepl("^(allow|disallow)", others, ignore.case = TRUE)
+  }
+  if (any(kept)) lines[-at] else replace(lines, at, "Allow:")
+}
+
+test_that("following a live row's advice widens no block elsewhere", {
+  # The group's other rule: Bing reads no rule in the first two.
+  for (other in c("Disallow /z", "Allow /z", "Disalow: /z", "DisallowBar: /z",
+                  "Disallow: /z", "Allow: /z", "Disallow: /z\u00e9")) {
+    lines <- c("User-agent: a", "DisallowFoo: /x", other, "User-agent: b",
+               "Disallow: /y")
+    after <- ps_follow(lines, 2L, other)
+    plain <- grepl("^(Allow|Disallow):", other)
+    expect_identical(after[[2L]], if (plain) other else "Allow:",
+                     label = other)
+    for (reader in c("google", "bing", "yandex")) {
+      expect_identical(ps_decisions(after, reader),
+                       ps_decisions(lines, reader),
+                       label = paste(reader, other))
+    }
+    # The RFC 9309 matcher reads neither line 2 nor a line that is not plain,
+    # so it has `a` and `b` in one group until the `Allow:` parts them, as
+    # every other reader does. That only lifts b's block on /y from `a`.
+    was <- ps_decisions(lines, "rfc9309")
+    now <- ps_decisions(after, "rfc9309")
+    expect_identical(which(was != now), if (plain) integer() else 2L,
+                     label = other)
+    expect_identical(now[[2L]], "allow", label = other)
+  }
+  # Without the `Allow:`, Bing joins `a` to b's group and blocks /y for it.
+  for (other in c("Disallow /z", "Allow /z")) {
+    lines <- c("User-agent: a", "DisallowFoo: /x", other, "User-agent: b",
+               "Disallow: /y")
+    expect_identical(ps_decisions(lines, "bing")[[2L]], "allow")
+    expect_identical(ps_decisions(lines[-2L], "bing")[[2L]], "disallow")
+  }
+})
+
+test_that("a redundant row asks for no `Allow:` that would part a group", {
+  # Line 2 alone keeps Bing's groups apart, so line 3 can just go; the RFC
+  # 9309 matcher has `a` and `b` in one group, which an `Allow:` would part.
+  lines <- c("User-agent: a", "DisallowBar: /x", "DisallowFoo: /x",
+             "User-agent: b", "Disallow: /y")
+  expect_match(ps_message(lines)[[2L]],
+               "Delete the line. If that leaves its group with no rule, write",
+               fixed = TRUE)
+  for (reader in c("google", "bing", "yandex", "rfc9309")) {
+    expect_identical(ps_decisions(lines[-3L], reader),
+                     ps_decisions(lines, reader), label = reader)
+  }
+  expect_false(identical(
+    ps_decisions(replace(lines, 3L, "Allow:"), "rfc9309"),
+    ps_decisions(lines, "rfc9309")
+  ))
 })
 
 test_that("a redundant key with a lower-case escape is only to be deleted", {

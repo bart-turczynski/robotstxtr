@@ -1169,8 +1169,11 @@ same crawler are combined, and values are compared as for
 is live when it blocks any of them, and the message names those. The
 message advises deleting the line and, if that leaves its group with no
 rule, writing an empty \verb{Allow:} there, since without one the group joins
-the next one (an empty \verb{Disallow:} can open the whole site on Yandex); for
-a live line meant to block, it advises a plain \code{Disallow}. In a file with a
+the next one (an empty \verb{Disallow:} can open the whole site on Yandex). For
+a live line it advises the empty \verb{Allow:} wherever the group has no other
+line that starts with exactly \verb{Allow:} or \verb{Disallow:}, colon included,
+since Bing reads no rule in a line such as \code{Disallow /z}; for one meant to
+block, it advises a plain \code{Disallow}. In a file with a
 misspelled field name that Bingbot obeys (below), a canceled or redundant
 line gets no advice, since what Bing does without it depends on the lines
 around it: the message says whether Bingbot or AdIdxBot obeys the line and
