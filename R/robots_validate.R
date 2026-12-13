@@ -176,7 +176,9 @@ validation_unsupported <- c(
 #'     byte column. The set follows Bing Tester Disallow observations for
 #'     Bingbot and AdIdxBot, on one or two dates per character; Allow,
 #'     wildcard forms and generic-token behavior are inferred. This is
-#'     not verified crawler behavior. Reads Bing's exact field names,
+#'     not verified crawler behavior. Reads Bing's field names (a
+#'     misspelled one such as \code{Disalow} only where Bingbot or AdIdxBot
+#'     obeys it, in a group that crawler follows; the message names it),
 #'     comment boundaries and full physical lines; values with malformed
 #'     UTF-8 keep their existing encoding diagnostics. No automatic
 #'     percent-encoding repair is recommended. \cr
@@ -760,7 +762,10 @@ validation_unsupported <- c(
 #'   \code{user_agent_duplicate_in_group} \tab info \tab
 #'     A User-agent line repeats a name, in any case or \code{*}, already in
 #'     its own group, which changes nothing (RFC 9309 section 2.2.1). Anchored
-#'     on the repeated line; the message names the first line naming it. Blank,
+#'     on the repeated line; the message names the first line naming it and,
+#'     in a file with a misspelled field name that Bingbot obeys, which of
+#'     Bing, its crawlers and Yandex read only the repeat as a User-agent
+#'     line. Blank,
 #'     comment, Crawl-delay and unknown-field lines between the two names were
 #'     checked against the Bing and Yandex testers (2026-11-21). A name on
 #'     line 1 behind a UTF-8 byte-order mark is left out, as for
@@ -1133,7 +1138,12 @@ validation_unsupported <- c(
 #' message advises deleting the line and, if that leaves its group with no
 #' rule, writing an empty `Allow:` there, since without one the group joins
 #' the next one (an empty `Disallow:` can open the whole site on Yandex); for
-#' a live line meant to block, it advises a plain `Disallow`. A line with one
+#' a live line meant to block, it advises a plain `Disallow`. In a file with a
+#' misspelled field name that Bingbot obeys (below), a canceled or redundant
+#' line gets no advice, since what Bing does without it depends on the lines
+#' around it: the message says whether Bingbot or AdIdxBot obeys the line and
+#' gets the same rule from no other, or follows no identical Allow, and asks
+#' to check what the two do before changing it. A line with one
 #' of these three codes gets no `disallow_tied_by_allow`, `duplicate_rule` or
 #' `rule_lowercase_escape_twin` row, and no other line is said to repeat it.
 #'
@@ -1165,6 +1175,10 @@ validation_unsupported <- c(
 #' the `*` Disallows it lacks add nothing, so only its lost `*` Allow rules are
 #' listed, as rules that may be meant as exceptions. An empty `Allow:` does not
 #' cancel a full block.
+#'
+#' In a file with a misspelled field name that Bingbot obeys (below), Bingbot
+#' or AdIdxBot may obey a `*` rule that one of these three rows names; the row
+#' then says so and keeps the rest to Google and Yandex.
 #'
 #' A lost `*` Disallow is a `wildcard_disallows_not_inherited` warning when a
 #' path it matches (the pattern with each `*` as nothing or `x`, and unless it
@@ -1213,7 +1227,8 @@ validation_unsupported <- c(
 #' User-agent lines that no Allow or Disallow line separates into one group;
 #' the Bing parser joins them across blank and comment lines and ends the
 #' group at a `Sitemap`, `Crawl-delay` or unknown field line (a Google
-#' `User-agent` typo among them), and the Yandex parser joins only
+#' `User-agent` typo among them, but for the two that Bingbot or AdIdxBot
+#' obeys, below), and the Yandex parser joins only
 #' consecutive User-agent lines, ending the group at a blank or comment line
 #' or one with a colon that is not `User-agent` to it, such as a typo
 #' (`design/engine-disagreements.md` classes 1 and 1b). So a training
@@ -1254,7 +1269,8 @@ validation_unsupported <- c(
 #' `Host`, `Clean-param`, `Content-Signal` or any unknown field) lies between,
 #' since the package's Bing matcher ends the group at any field with a
 #' colon and an ASCII name but User-agent, Allow and Disallow, a
-#' `User-agent` typo among them (`design/engine-disagreements.md` class 1; a
+#' `User-agent` typo among them, but for the two that Bingbot or AdIdxBot
+#' obeys, below (`design/engine-disagreements.md` class 1; a
 #' line it reads as malformed, an empty name, a name outside ASCII or no
 #' colon after a recognized field name, is named as untested on Bing instead,
 #' a line with no colon led by any other word ends the group there (rule
@@ -1304,7 +1320,10 @@ validation_unsupported <- c(
 #'
 #' For `user_agent_repeated_group` and `empty_disallow_with_full_block`, every
 #' engine merges the groups that name one crawler (`design/engine-profiles.md`
-#' section 5e): a repeat is reported once per later group with a rule and
+#' section 5e), each as it reads their lines: in a file with a misspelled
+#' field name that Bingbot obeys, the message says where Bingbot or AdIdxBot
+#' does not follow every one of the groups, or is not blocked. A repeat is
+#' reported once per later group with a rule and
 #' crawler, and a line a `user_agent_joined_*`, `user_agent_cut` or
 #' `wildcard_rules_not_inherited` report already owns, or a policy-token
 #' line, draws nothing but still counts for later groups. The warning fires
@@ -1321,20 +1340,24 @@ validation_unsupported <- c(
 #'
 #' For `user_agent_duplicate_in_group`, a User-agent line that repeats a name
 #' already in its own group, in any case (`*` included), is reported on the
-#' repeated line; the row is info, so `validation_status` is unchanged. RFC 9309
-#' section 2.2.1 matches a product token case-insensitively, so the repeat
-#' changes nothing and the line can be deleted. Blank, comment, Crawl-delay and
-#' unknown-field lines between the two names were checked against the Bing and
-#' Yandex testers (2026-11-21). Names are compared as written, folded to ASCII
-#' lowercase, so `Foo Bot` and `foo` stay apart: Google reads only `Foo` from
-#' the first. A line that a `user_agent_joined_*`, `user_agent_cut` or
-#' `wildcard_rules_not_inherited` report already owns draws nothing but still
-#' counts as an earlier name; a policy-token line is left to `ai_training_*` and
-#' never counts as an earlier name, and neither does line 1 behind a full
-#' UTF-8 byte-order mark, as for `user_agent_repeated_group`: Bing reads the
-#' name only from the repeat. A group with no rule line draws nothing. A
-#' repeat across a blank or a directive that still joins the group counts as
-#' in-group, unless a join row owns that line.
+#' repeated line; the row is info, so `validation_status` is unchanged. RFC
+#' 9309 section 2.2.1 matches a product token case-insensitively, so the repeat
+#' changes nothing and the line can be deleted. In a file with a misspelled
+#' field name that Bingbot obeys, the message gives no such advice: it says
+#' which of Bing, its crawlers and Yandex read the repeat as a User-agent line
+#' and not the first line with that name, if any does, and asks to check what
+#' Bingbot and AdIdxBot do before changing it. Blank, comment,
+#' Crawl-delay and unknown-field lines between the two names were checked
+#' against the Bing and Yandex testers (2026-11-21). Names are compared as
+#' written, folded to ASCII lowercase, so `Foo Bot` and `foo` stay apart:
+#' Google reads only `Foo` from the first. A line that a `user_agent_joined_*`,
+#' `user_agent_cut` or `wildcard_rules_not_inherited` report already owns draws
+#' nothing but still counts as an earlier name; a policy-token line is left to
+#' `ai_training_*` and never counts as an earlier name, and neither does line 1
+#' behind a full UTF-8 byte-order mark, as for `user_agent_repeated_group`:
+#' Bing reads the name only from the repeat. A group with no rule line draws
+#' nothing. A repeat across a blank or a directive that still joins the group
+#' counts as in-group, unless a join row owns that line.
 #'
 #' For `user_agent_groups_same_rules`, separate groups whose sets of rules
 #' are equal as written could share one group, with their User-agent lines
@@ -1376,6 +1399,17 @@ validation_unsupported <- c(
 #' Yandex documents
 #' 500 KB, and Google reads only its first 512,000).
 #'
+#' The package's Bing matcher obeys eleven misspelled field names, each in
+#' this spelling and capitalization only, before a colon. Bingbot and AdIdxBot
+#' both read `Disalow` and `Disallow-extra` as `Disallow`, and `User agent` as
+#' `User-agent`. Bingbot alone also reads
+#' `Dissallow`, `Dissalow`, `Diasllow`, `Disallaw`, `Disallowed`, `Disalowed`
+#' and `Disallawx` as `Disallow`, and `Useragent` as `User-agent`. For any
+#' other crawler Bing's reading has none of them. They rest on Bing Webmaster
+#' Tools tester readings on two dates, not on crawler logs. Where such a line
+#' makes the two crawlers read a file otherwise, the rows about Bing read each
+#' in the groups it follows and name it.
+#'
 #' For `disallow_tied_by_allow`, an Allow and a Disallow with the same
 #' pattern match the same paths with the same priority, and Allow wins the
 #' tie (RFC 9309 section 2.2.2), so the Disallow never applies; with
@@ -1410,8 +1444,10 @@ validation_unsupported <- c(
 #' package's Google, Bing, Yandex and RFC 9309 matchers that applies the later
 #' line applies the earlier one too, as the same rule: otherwise deleting the
 #' later line would change what one of them decides (a repeat through a cut
-#' User-agent value, below, speaks of Google alone). Only Google applies an
-#' accepted typo such as `Disalow`, a missing colon or a longer key. Yandex
+#' User-agent value, below, speaks of Google alone). Only Google applies a
+#' missing colon, a longer key or an accepted typo, but for the misspelled
+#' names Bingbot and AdIdxBot obey, above, which count in the groups that
+#' crawler follows. Yandex
 #' ignores a value holding a raw non-ASCII byte, a lower-case escape or an
 #' escaped unreserved character. Bing ignores some raw non-ASCII characters
 #' (`bing_rule_inert_unicode`) and does not read the others as their escapes.
@@ -2305,7 +2341,8 @@ body_kind_advisory <- function(stored_flag, flag) {
 
 # The name each reader goes by in an html_body_active_line message.
 html_reader_labels <- c(
-  google = "Google", bing = "Bing", yandex = "Yandex",
+  google = "Google", bing = "Bing", bingbot = "Bing's Bingbot",
+  adidxbot = "Bing's AdIdxBot", yandex = "Yandex",
   rfc9309 = "the RFC 9309 matcher", chatgpt = "ChatGPT", claude = "Claude",
   gemini = "Gemini"
 )
@@ -2337,6 +2374,9 @@ html_active_kinds <- c(
 # no inventory, so its lines come from its matcher's own stages. These four
 # read the groups of any crawler. The agent readers are one crawler each, so
 # each gets only the lines of the groups that bind it (html_agent_lines()).
+# A line only some of Bing's crawlers read, for its misspelled field name,
+# goes to columns of their own, `bingbot` and `adidxbot`, not to `bing`
+# (html_bing_lines()).
 # `sitemaps`: the lines whose Sitemap value the validator accepts.
 # `stored_size` and `cut` (the body was cut at max_bytes) decide whether the
 # file is over Claude's refusal limit, where no rule applies, or, when
@@ -2354,18 +2394,20 @@ html_active_lines <- function(bytes, parsed, groups, sitemaps, stored_size,
                           stringsAsFactors = FALSE)
     html_google_view(decoded, read, validation_groups(read))
   }
-  views <- list(
-    google = html_line_kinds(
+  views <- c(
+    list(google = html_line_kinds(
       c(google$agents$line, google$rules$line, google$sitemap),
       c(rep("user-agent", nrow(google$agents)), google$rules$type,
         rep("sitemap", length(google$sitemap)))
-    ),
-    bing = html_bing_lines(bytes),
-    yandex = html_yandex_lines(bytes),
-    rfc9309 = html_rfc9309_lines(bytes),
-    chatgpt = html_agent_lines(google, "chatgpt"),
-    claude = html_agent_lines(claude, "claude"),
-    gemini = html_agent_lines(google, "gemini")
+    )),
+    html_bing_lines(bytes),
+    list(
+      yandex = html_yandex_lines(bytes),
+      rfc9309 = html_rfc9309_lines(bytes),
+      chatgpt = html_agent_lines(google, "chatgpt"),
+      claude = html_agent_lines(claude, "claude"),
+      gemini = html_agent_lines(google, "gemini")
+    )
   )
   unused <- c(
     if (over(claude_refusal_limit_v1())) "claude",
@@ -2373,6 +2415,9 @@ html_active_lines <- function(bytes, parsed, groups, sitemaps, stored_size,
       c(if (over(512000L)) "yandex", html_status_unused(http_status))
     }
   )
+  if ("bing" %in% unused) {
+    unused <- c(unused, intersect(c("bingbot", "adidxbot"), names(views)))
+  }
   views[unused] <- list(character())
   lines <- sort(unique(as.integer(unlist(lapply(views, names),
                                          use.names = FALSE))))
@@ -2443,23 +2488,186 @@ html_agent_lines <- function(view, reader) {
                   c(rep("user-agent", sum(binds)), rules$type))
 }
 
-# The lines of Bing's own parse inventory that it uses. A body its parser
-# refuses has none. Bing compares a rule's bytes with the URL's as written,
-# and a URL is valid UTF-8 (url_utf8_for_rurl_v1()), so a rule holding bytes
-# no such URL can hold is not used.
-html_bing_lines <- function(bytes,
-                            native = bing_parse_inventory(list(bytes))[[1L]],
-                            any_group = FALSE) {
+# The lines of Bing's own parse inventory that it uses, as a list of views to
+# join as html_active_lines() does. A body its parser refuses has none. Where
+# no crawler obeys a misspelled field name of the file, that is one view,
+# `bing`. Where one does (bing_crawler_inventories()), Bingbot and AdIdxBot
+# are read each on its own, in the groups it selects, and any other token on
+# the canonical reading; `bing` then holds the lines the canonical reading
+# uses too, and `bingbot` and `adidxbot` those only that crawler uses.
+html_bing_lines <- function(bytes) {
+  native <- bing_parse_inventory(list(bytes), reading = "canonical")[[1L]]
+  crawlers <- bing_crawler_inventories(bytes, native)
+  canonical <- html_bing_canonical_lines(native)
+  if (is.null(crawlers)) {
+    return(list(bing = canonical))
+  }
+  # Sitemap and Crawl-delay lines are the same for every token (robotstxtbing
+  # spec 9.2.4).
+  bing <- canonical[canonical %in% c("sitemap", "crawl-delay")]
+  generic <- html_bing_canonical_lines(native, names_agent = function(values) {
+    named <- vapply(values, function(value) {
+      bing_agent_reading(value) != "canonical"
+    }, logical(1L))
+    html_whole_tokens(values) & !named
+  })
+  bing <- c(bing, generic[!names(generic) %in% names(bing)])
+  own <- lapply(crawlers, html_bing_crawler_lines)
+  for (view in own) {
+    shared <- names(view) %in% names(canonical) &
+      !names(view) %in% names(bing)
+    bing <- c(bing, view[shared])
+  }
+  c(list(bing = bing),
+    lapply(own, function(view) view[!names(view) %in% names(canonical)]))
+}
+
+# The lines every Bing reader uses in the canonical inventory `native`.
+# `any_group` and `names_agent` as in html_native_lines(); by default a line
+# naming bingbot with a suffix (`bingbot/2.0`) counts too.
+html_bing_canonical_lines <- function(native, any_group = FALSE,
+                                      names_agent = NULL) {
   if (is.null(native$groups)) {
     return(character())
   }
-  rules <- native$rules
+  if (is.null(names_agent)) {
+    names_agent <- function(values) {
+      html_whole_tokens(values) |
+        vapply(values, bing_agent_reading, "") != "canonical"
+    }
+  }
+  html_native_lines(native, html_bing_rules_used(native$rules), names_agent,
+                    any_group)
+}
+
+# Which rules of a Bing inventory can match a URL. Bing compares a rule's
+# bytes with the URL's as written, and a URL is valid UTF-8
+# (url_utf8_for_rurl_v1()), so a rule holding bytes no such URL can hold is
+# not used.
+html_bing_rules_used <- function(rules) {
   used <- rules$rule_status == "matchable" |
     (rules$rule_status == "missing_leading_slash" &
        vapply(rules$value_raw, rule_value_leads, logical(1L)))
   used[used] <- vapply(rules$value_raw[used], html_bing_fits_utf8, logical(1L))
-  html_native_lines(native, used, bing_parse_inventory,
-                    bing_supported_profiles_v1()$accepted_token, any_group)
+  used
+}
+
+# The lines one Bing crawler uses in its own inventory (an element of
+# bing_crawler_inventories()): the rules of the groups it selects, and the
+# User-agent lines that make it select them, its own name or, where no group
+# names it, `*`.
+html_bing_crawler_lines <- function(native) {
+  groups <- native$groups
+  held <- which(groups$line %in% native$selected[[1L]])
+  values <- unlist(groups$group_agents[held], recursive = FALSE)
+  lines <- as.integer(unlist(groups$agent_lines[held]))
+  star <- vapply(values, identical, NA, charToRaw("*"))
+  own <- vapply(values, bing_agent_reading, "") == native$reading
+  live <- if (any(own)) own else star
+  rules <- native$rules
+  used <- html_bing_rules_used(rules) &
+    rules$group_id %in% groups$group_id[held]
+  html_line_kinds(c(lines[live], rules$line[used]),
+                  c(rep("user-agent", sum(live)), rules$type[used]))
+}
+
+# How Bing's crawlers read `bytes` where they differ from the canonical
+# inventory `canonical`: a list of their own inventories, `bingbot` and
+# `adidxbot`, each with its `reading` and the groups it selects; NULL where
+# no line holds a misspelled field name one obeys (bing_misspelled_fields())
+# or Bing's parser refuses the body.
+bing_crawler_inventories <- function(bytes, canonical) {
+  known <- bing_misspelled_fields()$name
+  names <- canonical$other_lines$name_raw[
+    canonical$other_lines$type == "unknown"
+  ]
+  names <- names[lengths(names) %in% nchar(known)]
+  names <- names[!vapply(names, function(b) any(b == as.raw(0L)), NA)]
+  if (!any(vapply(names, rawToChar, "") %in% known)) {
+    return(NULL)
+  }
+  crawlers <- c(bingbot = "bingbot", adidxbot = "adidxbot")
+  out <- lapply(crawlers, function(token) {
+    c(bing_parse_inventory(list(bytes), token)[[1L]], reading = token)
+  })
+  same <- identical(out$bingbot[c("groups", "rules")],
+                    canonical[c("groups", "rules")])
+  if (same) NULL else out
+}
+
+# The canonical inventory of `bytes` and, as `crawlers`, those of
+# bing_crawler_inventories(), read once for the checks that name Bingbot or
+# AdIdxBot; NULL where the two read the file as any other token does.
+bing_crawler_views <- function(bytes, groups) {
+  if (is.null(groups$bing_crawlers)) {
+    return(NULL)
+  }
+  canonical <- bing_parse_inventory(list(bytes), reading = "canonical")[[1L]]
+  crawlers <- bing_crawler_inventories(bytes, canonical)
+  if (!is.null(crawlers)) list(canonical = canonical, crawlers = crawlers)
+}
+
+# The rule lines each of Bing's crawlers follows (`views`,
+# bing_crawler_views()), as html_bing_crawler_lines() gives them: `own`, by
+# its own reading, and `exact`, as if it obeyed no misspelled field name. A
+# misspelled User-agent line can take a rule from a crawler, so a line in
+# `exact` may be missing from `own`. `dropped`: the rule lines it reads in no
+# group it selects.
+bing_crawler_follows <- function(views) {
+  canonical <- views$canonical
+  agents <- canonical$groups$group_agents
+  # The groups holding a value that `test` accepts, by their start lines.
+  holding <- function(test) {
+    canonical$groups$line[vapply(agents, function(values) {
+      any(vapply(values, test, NA))
+    }, NA)]
+  }
+  lapply(views$crawlers, function(own) {
+    held <- holding(function(value) bing_agent_reading(value) == own$reading)
+    if (length(held) == 0L && own$reading == "bingbot") {
+      held <- holding(function(value) identical(value, charToRaw("*")))
+    }
+    exact <- c(canonical[c("groups", "rules")],
+               list(selected = list(held), reading = own$reading))
+    selected <- own$groups$group_id[own$groups$line %in% own$selected[[1L]]]
+    list(own = html_bing_crawler_lines(own),
+         exact = html_bing_crawler_lines(exact),
+         dropped = own$rules$line[!own$rules$group_id %in% selected])
+  })
+}
+
+# By Bing crawler, the lines of the rules it obeys on Bing (`bing`, from
+# bing_crawler_follows()) and those Yandex's matcher gives its token
+# (`yandex`).
+bing_yandex_rule_lines <- function(bytes, follows) {
+  tokens <- names(follows)
+  yandex <- yandex_parse_inventory(list(bytes), tokens)[[1L]]
+  lapply(stats::setNames(nm = tokens), function(token) {
+    own <- follows[[token]]$own
+    held <- yandex$groups$group_id[
+      yandex$groups$line %in% yandex$selected[[match(token, tokens)]]
+    ]
+    list(bing = as.integer(names(own)[own %in% c("allow", "disallow")]),
+         yandex = yandex$rules$line[yandex$rules$group_id %in% held])
+  })
+}
+
+# Which of Bing's crawlers the User-agent value `value` (raw) names, as its
+# reading (bing_token_reading()): a name in any ASCII case, and for Bingbot
+# also one followed by `/`, a space or `*` (rule B2, robotstxtbing 0.2.0,
+# ROBO-mtjcdmjm). "canonical" for any other value, `*` among them.
+bing_agent_reading <- function(value) {
+  low <- ascii_lower_raw_v1(value)
+  bingbot <- charToRaw("bingbot")
+  n <- length(bingbot)
+  if (length(low) >= n && identical(low[seq_len(n)], bingbot) &&
+        (length(low) == n || low[[n + 1L]] %in% charToRaw("/ *"))) {
+    "bingbot"
+  } else if (identical(low, charToRaw("adidxbot"))) {
+    "adidxbot"
+  } else {
+    "canonical"
+  }
 }
 
 # Whether some valid UTF-8 text can match the Bing rule value `value`: every
@@ -2497,31 +2705,39 @@ html_bing_fits_utf8 <- function(value) {
 html_yandex_lines <- function(
   bytes, native = yandex_parse_inventory(list(bytes))[[1L]], any_group = FALSE
 ) {
+  # A value that is no whole token counts when the core selects it for one of
+  # its own crawlers.
+  names_agent <- function(values) {
+    live <- html_whole_tokens(values)
+    live[!live] <- vapply(
+      yandex_parse_inventory(lapply(values[!live], function(value) {
+        c(charToRaw("User-agent: "), value)
+      }), yandex_supported_profiles_v1()$accepted_token),
+      function(read) any(lengths(read$selected) > 0L), logical(1L)
+    )
+    live
+  }
   html_native_lines(
     native, native$rules$type == "disallow" |
       lengths(native$rules$value_raw) > 0L,
-    yandex_parse_inventory, yandex_supported_profiles_v1()$accepted_token,
-    any_group
+    names_agent, any_group
   )
+}
+
+# Whether each raw User-agent value is a whole product token or `*`.
+html_whole_tokens <- function(values) {
+  lengths(values) > 0L &
+    nchar(validation_agent_readings(values), "bytes") == lengths(values)
 }
 
 # The lines of a vendored core's inventory `native`, with the rules `used`,
 # less those its own diagnostics reject. A User-agent line counts when its
-# value is a whole product token or `*`, or when the core (`parse`) selects it
-# for one of its own crawlers (`tokens`), as Bing does `bingbot/2.0`. A
+# value names a crawler (`names_agent`, from the raw values to flags). A
 # Crawl-delay line belongs to a group, as a rule does; Sitemap and Clean-param
 # lines stand anywhere. `any_group` counts every User-agent line.
-html_native_lines <- function(native, used, parse, tokens,
-                              any_group = FALSE) {
+html_native_lines <- function(native, used, names_agent, any_group = FALSE) {
   values <- unlist(native$groups$group_agents, recursive = FALSE)
-  live <- any_group | lengths(values) > 0L &
-    nchar(validation_agent_readings(values), "bytes") == lengths(values)
-  live[!live] <- vapply(
-    parse(lapply(values[!live], function(value) {
-      c(charToRaw("User-agent: "), value)
-    }), tokens),
-    function(read) any(lengths(read$selected) > 0L), logical(1L)
-  )
+  live <- if (any_group) rep(TRUE, length(values)) else names_agent(values)
   agents <- as.integer(unlist(native$groups$agent_lines))[live]
   rules <- native$rules
   in_group <- findInterval(agents, native$groups$line)
@@ -2731,7 +2947,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     add_diagnostic(
       1L, "warning", "byte_order_mark", NA_character_,
       byte_order_mark_message(
-        raw_lines, groups$bing,
+        raw_lines, groups$bing, groups$bing_crawlers,
         line_count > 0L && misplaced_bom_offset(raw_lines[[1L]], TRUE) > 0L,
         body_truncated
       )
@@ -2824,9 +3040,17 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   encoding <- if (encoding_valid) "utf-8" else "invalid-utf-8"
 
   # Bing has its own field grammar and no Google line-buffer or NUL cut.
-  # A prefix key, typo or missing colon Google accepts is no Bing rule.
-  for (line in which(groups$bing == "rule")) {
-    found <- bing_unicode_rule_diagnostic(raw_lines[[line]])
+  # A prefix key, typo or missing colon Google accepts is no Bing rule, but
+  # for the misspelled names its crawlers obey, each in its own groups
+  # (ROBO-tteivedo).
+  bing_views <- bing_crawler_views(bytes, groups)
+  bing_rules <- bing_rule_crawlers(bing_views)
+  exact <- which(groups$bing == "rule")
+  bing_lines <- c(exact, bing_rules$line)
+  bing_whose <- c(vector("list", length(exact)), bing_rules$crawlers)
+  for (k in order(bing_lines)) {
+    line <- bing_lines[[k]]
+    found <- bing_unicode_rule_diagnostic(raw_lines[[line]], bing_whose[[k]])
     if (!is.null(found)) {
       add_diagnostic(line, "warning", "bing_rule_inert_unicode",
                      found$directive, found$message)
@@ -2930,8 +3154,10 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   tied_canonical <- tied_disallow_diagnostics(groups)
   prefix_states <- prefix_rule_states(groups, tied_canonical,
                                       max(c(0L, parsed$line)))
-  prefix_effects <- prefix_rule_effects(groups, is_prefix, body_truncated,
-                                        stored_size > 512000L)
+  prefix_effects <- prefix_rule_effects(
+    groups, is_prefix, body_truncated, stored_size > 512000L,
+    if (any(is_prefix)) bing_crawler_readings(groups, bing_views$crawlers)
+  )
   prefix_stated <- lengths(prefix_effects) > 0L
   tied <- tied_canonical
   # No other rule is said to repeat a prefix-key line. Such a line has a
@@ -3463,9 +3689,15 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # Every check a cut body skips asks cut_runs() (validation_cut_skips).
   # Claude-User reads a body that is not valid UTF-8 otherwise than these
   # checks do, so its statements are left out there (`claude_user`, above).
+  bing_follows <- if (!is.null(bing_views)) bing_crawler_follows(bing_views)
   inheritance <- if (cut_runs("wildcard_disallows_not_inherited",
                               body_truncated)) {
-    wildcard_inheritance_diagnostics(groups, claude_user = claude_user)
+    wildcard_inheritance_diagnostics(
+      groups, claude_user = claude_user,
+      obeyed = if (!is.null(bing_follows)) {
+        bing_yandex_rule_lines(bytes, bing_follows)
+      }
+    )
   } else {
     list()
   }
@@ -3480,7 +3712,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
                    inheritance_owned)
   found <- repeated_group_diagnostics(groups, skip = owned_lines,
                                       claude_user = claude_user,
-                                      has_bom = has_bom)
+                                      has_bom = has_bom,
+                                      bing_follows = bing_follows)
   if (nrow(found) > 0L) {
     add_chunk(
       found$line, found$severity, found$code, found$directive,
@@ -3548,7 +3781,9 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # block, Yandex allows (ROBO-vnhirero). A cut body is skipped: lines past
   # the cut could add an Allow.
   if (cut_runs("empty_disallow_with_full_block", body_truncated)) {
-    found <- empty_disallow_full_block_diagnostics(groups)
+    found <- empty_disallow_full_block_diagnostics(
+      groups, bing_follows = bing_follows
+    )
     if (nrow(found) > 0L) {
       add_chunk(
         found$line, "warning", "empty_disallow_with_full_block", "disallow",
@@ -4576,8 +4811,10 @@ rsl_license_scope <- function(at, first, names, has_global, local_groups) {
 #   where a row quoting the line keeps `name`) and `yandex_agent` (Yandex
 #   reads the line as User-agent: yandex_user_agent_lines(), which needs
 #   `raw_lines`).
-# - `bing`: how the package's Bing matcher reads each line (bing_line_kinds();
-#   NULL without `raw_lines`).
+# - `bing`: how the package's Bing matcher reads each line for a token other
+#   than Bing's own crawlers (bing_line_kinds(); NULL without `raw_lines`).
+# - `bing_crawlers`: the same for Bingbot and AdIdxBot, where a misspelled
+#   field name makes them differ (bing_crawler_kinds(); else NULL).
 # - `rules`: one row per Allow or Disallow inside a group (rules before the
 #   first User-agent are dropped): `group`, `line`, `type` ("allow" or
 #   "disallow"), `value` (canonical, as parsed), `empty` and `key` (type and
@@ -4652,8 +4889,11 @@ validation_groups <- function(parsed, raw_lines = NULL) {
     key = key,
     stringsAsFactors = FALSE
   )
-  list(groups = groups, agents = agents, rules = rules,
-       bing = if (!is.null(raw_lines)) bing_line_kinds(raw_lines))
+  bing <- if (!is.null(raw_lines)) bing_line_kinds(raw_lines)
+  list(groups = groups, agents = agents, rules = rules, bing = bing,
+       bing_crawlers = if (!is.null(bing)) {
+         bing_crawler_kinds(raw_lines, bing)
+       })
 }
 
 # What Google's matcher reads from each User-agent value (`agent_bytes`, a
@@ -5678,7 +5918,7 @@ user_agent_near_miss_rows <- function(groups, raw_lines, bytes, read,
   }
   effect <- data.frame(
     unstated = unstated, where = NA_character_, read = TRUE,
-    path = NA_character_, opens = NA, partial = FALSE,
+    bingbot = FALSE, path = NA_character_, opens = NA, partial = FALSE,
     stringsAsFactors = FALSE
   )
   ask <- which(is.na(unstated) & !ignoring)
@@ -5849,10 +6089,28 @@ user_agent_near_miss_selects <- function(values, readers) {
   out
 }
 
-# The vendored core of `kind`: its parse inventory and its evaluator.
+# The vendored core of `kind`: its parse inventory and its evaluator. Bing's
+# inventory is read once per reading its crawlers need: Bingbot and AdIdxBot
+# obey different misspelled field names (ROBO-tteivedo). Each reading gives
+# its own crawlers' `selected`; `groups` and `rules` are the first's, so a
+# caller that uses them asks for one crawler where the two differ.
 user_agent_near_miss_core <- function(kind) {
   if (kind == "bing") {
-    list(parse = bing_parse_inventory, evaluate = bing_evaluate_batch)
+    list(parse = function(bodies, tokens) {
+      reading <- bing_token_reading(tokens)
+      parsed <- lapply(unique(reading), function(own) {
+        bing_parse_inventory(bodies, tokens[reading == own])
+      })
+      lapply(seq_along(bodies), function(k) {
+        out <- parsed[[1L]][[k]]
+        selected <- vector("list", length(tokens))
+        for (r in seq_along(parsed)) {
+          selected[reading == unique(reading)[[r]]] <- parsed[[r]][[k]]$selected
+        }
+        out$selected <- selected
+        out
+      })
+    }, evaluate = bing_evaluate_batch)
   } else {
     list(parse = yandex_parse_inventory,
          evaluate = yandex_evaluate_checked_batch)
@@ -5862,7 +6120,9 @@ user_agent_near_miss_core <- function(kind) {
 # What each misspelled line (`at`, rows of `groups$agents`) does to its
 # crawler (`readers`, one per line): `unstated`, why no group is stated (NA);
 # `where`, the clause naming the group the crawler gets; `read`, whether its
-# reader reads the line at all; and user_agent_near_miss_compare()'s `path`,
+# reader reads the line at all; `bingbot`, whether only Bingbot of Bing's
+# crawlers reads it, for its field name; and
+# user_agent_near_miss_compare()'s `path`,
 # `opens` and `partial`. Lines that misspell one crawler in one group, as its
 # reader groups the lines, put one question, unless a line holds a NUL, which
 # readers treat differently.
@@ -5870,12 +6130,20 @@ user_agent_near_miss_effect <- function(groups, raw_lines, bytes, at,
                                         readers, read, budget = NULL) {
   out <- data.frame(
     unstated = rep(NA_character_, length(at)), where = NA_character_,
-    read = TRUE, path = NA_character_, opens = NA, partial = FALSE,
-    stringsAsFactors = FALSE
+    read = TRUE, bingbot = FALSE, path = NA_character_, opens = NA,
+    partial = FALSE, stringsAsFactors = FALSE
   )
   kinds <- vapply(readers, `[[`, "", "kind")
-  for (kind in unique(kinds)) {
-    rows <- which(kinds == kind)
+  # Where Bing's two crawlers read the file differently, each is a reader of
+  # its own (ROBO-tteivedo).
+  asked <- kinds
+  if (!is.null(groups$bing_crawlers)) {
+    bing <- kinds == "bing"
+    asked[bing] <- paste("bing", vapply(readers[bing], `[[`, "", "name"))
+  }
+  for (unit in unique(asked)) {
+    rows <- which(asked == unit)
+    kind <- kinds[[rows[[1L]]]]
     name <- vapply(readers[rows], `[[`, "", "name")
     crawlers <- readers[rows][!duplicated(name)]
     crawler <- match(name, unique(name))
@@ -5889,6 +6157,10 @@ user_agent_near_miss_effect <- function(groups, raw_lines, bytes, at,
     out$where[rows] <- view$where[crawler]
     group <- view$group[match(line, view$line)]
     out$read[rows] <- !is.na(group)
+    if (kind == "bing" && !is.null(groups$bing_crawlers)) {
+      out$bingbot[rows] <- is.na(group) &
+        groups$bing_crawlers$bingbot[line] == "agent"
+    }
     nul <- vapply(raw_lines[line], function(b) any(b == as.raw(0L)), NA)
     key <- paste(crawler, group, ifelse(nul, line, ""))
     ask <- which(!is.na(group) & is.na(out$unstated[rows]) & !duplicated(key))
@@ -5898,7 +6170,7 @@ user_agent_near_miss_effect <- function(groups, raw_lines, bytes, at,
     found <- user_agent_near_miss_compare(
       raw_lines, bytes, line[ask], groups$agents$value[at[rows[ask]]],
       crawlers, crawler[ask], group[ask], view, kind,
-      1 / length(unique(kinds)), budget
+      1 / length(unique(asked)), budget
     )
     to <- match(key, key[ask])
     out$path[rows] <- found$path[to]
@@ -6343,6 +6615,10 @@ user_agent_near_miss_message <- function(value, token, operator, retired,
     sprintf("%s does not read this line at all, whatever name it holds.",
             ifelse(kind[unread] == "bing", "Bing", "Yandex"))
   )
+  change[unread & effect$bingbot] <- paste(
+    "Bing does not read this line for it, whatever name it holds: of its",
+    "crawlers, only Bingbot obeys this misspelled field name."
+  )
   said <- sprintf("%s gets %s. %s", token, effect$where, change)
   said <- ifelse(
     vapply(readers, `[[`, NA, "recorded"), said,
@@ -6773,7 +7049,8 @@ ai_training_diagnostics <- function(groups, parsed, truncated = FALSE) {
   class <- ifelse(exact | near, "usageaitraining", agents$key)
   found <- list(
     ai_training_near_miss_rows(agents, near, exact),
-    ai_training_stacked_rows(agents, parsed, family, class, groups$bing),
+    ai_training_stacked_rows(agents, parsed, family, class, groups$bing,
+                             groups$bing_crawlers),
     ai_training_extra_line_rows(groups, parsed, exact, truncated),
     ai_training_preference_rows(groups, exact, truncated)
   )
@@ -6851,9 +7128,10 @@ ai_training_near_miss_rows <- function(agents, near, exact) {
 # stack_break_lines()), and reads one it takes as malformed untested; Yandex
 # ends one at a blank or comment line or one with a colon that is not
 # User-agent to it (class 1's Yandex form), and reads a line with no colon
-# untested. ai_training_stacked_engines() says which.
+# untested. ai_training_stacked_engines() says which. `bing` and
+# `bing_crawlers` are those of validation_groups().
 ai_training_stacked_rows <- function(agents, parsed, family, class,
-                                     bing = NULL) {
+                                     bing = NULL, bing_crawlers = NULL) {
   token_rows <- which(family)
   if (length(token_rows) == 0L) {
     return(ai_training_rows())
@@ -6920,8 +7198,8 @@ ai_training_stacked_rows <- function(agents, parsed, family, class,
            "ends in an Allow or Disallow line."),
     ai_training_name(agents$name[token_rows]), named, agents$line[other],
     crawler,
-    ai_training_stacked_engines(agents, parsed, token_rows, other, joined,
-                                bing)
+    ai_training_stacked_readings(agents, parsed, token_rows, other, joined,
+                                 bing, bing_crawlers)
   )
   # A crawler whose value Google's matcher cuts (ROBO-zqyqbudf); `*` and
   # another policy token are no such crawler.
@@ -6935,24 +7213,99 @@ ai_training_stacked_rows <- function(agents, parsed, family, class,
                    rep("user-agent", length(token_rows)), message)
 }
 
-# The sentence of each ai_training_token_stacked row saying how Bing and
-# Yandex read the run between the token line `token_rows` and the agent line
-# `other` (agent rows, paired). Bing joins the two only when it reads every
-# line between as User-agent, blank or comment (`joined`, no Google
-# directive between, is no longer needed for that); otherwise it ends the
-# group at the first line between that ends a run on it (stack_break_lines():
-# a Sitemap, Crawl-delay or unknown field, a Google `User-agent` typo with a
-# colon among them), "by" that line when one it reads as malformed comes
-# first, whose reading is then said to be untested, as it is when no such
-# line follows. Yandex joins them only when
-# both are User-agent lines
-# to it and only such lines lie between; otherwise the sentence names the
-# first line between that ends the group on Yandex (stack_break_lines()):
-# "at" that line when it is the first line that is no User-agent line to
-# Yandex, "by" it when a line of an uncaptured kind comes first, whose
-# reading is then said to be untested, as it is when no such line follows.
-# An end line that Yandex does not read as User-agent is named as that.
-# Vectorized over the rows, so the check stays linear.
+# ai_training_stacked_engines() for the crawler each row is about, where
+# Bingbot or AdIdxBot obeys a misspelled field name of the file
+# (`bing_crawlers`; ROBO-tteivedo): a row naming one of them says what its own
+# reading gives, under its name where that differs, and a row naming `*`,
+# which Bingbot falls back to when no line names it, adds Bingbot's. Where one
+# of them reads an end line that Yandex and Bing's other crawlers do not read
+# as User-agent, the row says who does, and then only what holds of the joined
+# group for the crawler it is about.
+ai_training_stacked_readings <- function(agents, parsed, token_rows, other,
+                                         joined, bing, bing_crawlers) {
+  engines <- function(kinds) {
+    ai_training_stacked_engines(agents, parsed, token_rows, other, joined,
+                                kinds)
+  }
+  plain <- engines(bing)
+  out <- plain$text
+  if (is.null(bing_crawlers)) {
+    return(out)
+  }
+  named <- bing_named_crawlers(agents)
+  global <- agents$global[other]
+  # The crawlers that read the end line Yandex does not (`unread`).
+  reads <- lapply(bing_crawlers, function(kinds) {
+    !is.na(plain$unread) & kinds[plain$unread] == "agent"
+  })
+  split <- reads$bingbot | reads$adidxbot
+  who <- paste0(ifelse(reads$bingbot, "Bingbot", ""),
+                ifelse(reads$bingbot & reads$adidxbot, " and ", ""),
+                ifelse(reads$adidxbot, "AdIdxBot", ""))
+  out[split] <- sprintf(
+    paste("Yandex's parser does not read line %d as a User-agent line, and",
+          "of Bing's crawlers only %s %s."),
+    plain$unread[split], who[split],
+    ifelse(reads$bingbot & reads$adidxbot, "do", "does")[split]
+  )
+  for (crawler in names(bing_crawlers)) {
+    own <- engines(bing_crawlers[[crawler]])
+    differs <- ifelse(split, reads[[crawler]], own$text != plain$text)
+    own <- paste0("For ", bing_crawler_labels[[crawler]], ", ",
+                  ifelse(split, paste0(own$bing, "."), own$text))
+    self <- differs & named[other] == crawler
+    out[self] <- ifelse(split, paste(out, own), own)[self]
+    if (crawler == "bingbot" && bing_star_is_bingbot(agents, bing_crawlers)) {
+      adds <- differs & global
+      out[adds] <- paste(out[adds], own[adds])
+    }
+  }
+  out
+}
+
+# Whether Bingbot, as it reads the file, falls back to the `*` group: no line
+# it reads as User-agent names it.
+bing_star_is_bingbot <- function(agents, bing_crawlers) {
+  !any(bing_named_crawlers(agents) == "bingbot" &
+         bing_crawlers$bingbot[agents$line] == "agent")
+}
+
+# The end of a row that says what Google does with a line, in a file holding a
+# misspelled field name that Bingbot obeys (`bing_crawlers` of
+# validation_groups()). What such a file does on Bing without the line
+# depends on the lines around it, so the row gives no advice (ROBO-tteivedo).
+bing_names_note <- paste(
+  "This file has a misspelled field name that Bingbot reads, so check what",
+  "Bingbot and AdIdxBot do before you change this line."
+)
+
+# bing_agent_reading() of each User-agent line: the Bing crawler its value
+# names, "canonical" for none.
+bing_named_crawlers <- function(agents) {
+  vapply(agents$value, function(value) {
+    bing_agent_reading(charToRaw(value))
+  }, "", USE.NAMES = FALSE)
+}
+
+# How Bing and Yandex read each ai_training_token_stacked row, as a data
+# frame of `text`, the sentence that says it; `bing`, its part about Bing
+# alone, no full stop; and `unread`, the end line Yandex does not read as
+# User-agent (NA for none). It says how the two read the run between the
+# token line `token_rows` and the agent line `other` (agent rows, paired).
+# Bing joins the two only when it reads every line between as User-agent,
+# blank or comment (`joined`, no Google directive between, is no longer
+# needed for that); otherwise it ends the group at the first line between
+# that ends a run on it (stack_break_lines(): a Sitemap, Crawl-delay or
+# unknown field, a Google `User-agent` typo with a colon among them), "by"
+# that line when one it reads as malformed comes first, whose reading is then
+# said to be untested, as it is when no such line follows. Yandex joins them
+# only when both are User-agent lines to it and only such lines lie between;
+# otherwise the sentence names the first line between that ends the group on
+# Yandex (stack_break_lines()): "at" that line when it is the first line that
+# is no User-agent line to Yandex, "by" it when a line of an uncaptured kind
+# comes first, whose reading is then said to be untested, as it is when no
+# such line follows. An end line that Yandex does not read as User-agent is
+# named as that. Vectorized over the rows, so the check stays linear.
 ai_training_stacked_engines <- function(agents, parsed, token_rows, other,
                                         joined, bing = NULL) {
   last_line <- max(parsed$line, agents$line)
@@ -7047,7 +7400,12 @@ ai_training_stacked_engines <- function(agents, parsed, token_rows, other,
     "Bing's and Yandex's parsers do not read line %d as a User-agent line.",
     not_agent[read_off]
   )
-  out
+  off <- !is.na(bing_off)
+  bing[off] <- sprintf(
+    "Bing's parser does not read line %d as a User-agent line", bing_off[off]
+  )
+  data.frame(text = out, bing = bing, unread = not_agent,
+             stringsAsFactors = FALSE)
 }
 
 # A group's span starts at its first User-agent line. A line after the
@@ -7154,7 +7512,8 @@ ai_training_preference_rows <- function(groups, exact, truncated,
 # - `bing_agent`, `bing_end`, `bing_unread`: a line the package's Bing
 #   matcher reads as User-agent; one it ends a run at (any other field with
 #   a colon and an ASCII name, such as Sitemap, Crawl-delay, a Google
-#   `User-agent` typo or `Crawl delay`, and, since robotstxtbing 0.2.0, a
+#   `User-agent` typo (but one that `bing`, as Bingbot's or AdIdxBot's
+#   kinds, holds as "agent") or `Crawl delay`, and, since robotstxtbing 0.2.0, a
 #   line with no colon whose first word is no field name it knows;
 #   design/robotstxtbing-v2-spec.md section 9.3, rule 2a); and one it reads
 #   as malformed (an empty name, a name outside ASCII, a byte-order mark on
@@ -7210,8 +7569,18 @@ stack_break_lines <- function(parsed, last_line, agents, bing = NULL) {
 # "rule" (Allow or Disallow) or "end" (any other name: Sitemap, Crawl-delay
 # or an unknown field, which ends a stacked run; and, since robotstxtbing
 # 0.2.0, a line with no colon, which ends one too: rule 2a,
-# design/robotstxtbing-integration-v3-spec.md section 4).
-bing_line_kinds <- function(raw_lines) {
+# design/robotstxtbing-integration-v3-spec.md section 4). With `reading`
+# "bingbot" or "adidxbot" (bing_token_reading()), a misspelled field name
+# that crawler obeys is "agent" or "rule" too (bing_misspelled_fields(),
+# robotstxtbing 0.3.0; ROBO-tteivedo).
+bing_line_kinds <- function(raw_lines, reading = "canonical") {
+  fields <- bing_misspelled_fields()
+  if (reading == "canonical") {
+    fields <- fields[0L, ]
+  } else {
+    fields <- fields[fields[[reading]], ]
+  }
+  obeyed <- c("user-agent" = "agent", disallow = "rule")[fields$type]
   ows <- as.raw(c(0x20, 0x09))
   trim <- function(b) {
     keep <- which(!b %in% ows)
@@ -7245,14 +7614,31 @@ bing_line_kinds <- function(raw_lines) {
     if (any(name == as.raw(0L))) {
       return("end")
     }
+    misspelled <- match(rawToChar(name), fields$name)
+    if (!is.na(misspelled)) {
+      return(obeyed[[misspelled]])
+    }
     switch(rawToChar(ascii_lower_raw_v1(name)),
            "user-agent" = "agent", allow = , disallow = "rule", "end")
   }, "", USE.NAMES = FALSE)
 }
 
+# The line kinds of `raw_lines` as Bingbot and as AdIdxBot read them, where
+# they differ from `kinds`, the canonical ones: a list `bingbot`, `adidxbot`;
+# NULL where no line holds a misspelled field name one of them obeys.
+bing_crawler_kinds <- function(raw_lines, kinds) {
+  at <- which(kinds == "end")
+  out <- lapply(c(bingbot = "bingbot", adidxbot = "adidxbot"), function(own) {
+    replace(kinds, at, bing_line_kinds(raw_lines[at], own))
+  })
+  # AdIdxBot obeys none that Bingbot does not.
+  if (identical(out$bingbot, kinds)) NULL else out
+}
+
 # bing_line_kinds() read from Google's parsed rows alone, for a caller with
 # no line bytes: a Google `User-agent` typo and a byte-order mark are not
-# seen, so such a line reads as User-agent. Without the bytes, a line with
+# seen, so such a line reads as User-agent (to Bingbot, which obeys some such
+# typos, it is one). Without the bytes, a line with
 # no colon cannot be told from one rule 2a seals at (its first token
 # unrecognized), so it stays malformed, as does a line Google reads as no
 # field.
@@ -7364,20 +7750,41 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
   # or reads them untested), and lines Yandex ends a run at or reads
   # untested. Bing and Yandex give a crawler nothing from a line they do
   # not read as User-agent (`bing_agent`, `yandex_agent`).
+  # These are the readings of a token other than Bing's own crawlers. Where
+  # Bingbot and AdIdxBot obey a misspelled field name of the file, what Bing
+  # gives each of them is read from its own lines (`crawler_lines`;
+  # ROBO-tteivedo), `*` giving Bingbot's too when no line names it.
+  bing_lines <- function(breaks) {
+    list(
+      next_bing = next_flagged_line(breaks$bing_end),
+      next_bing_unread = next_flagged_line(breaks$bing_unread),
+      bing_agent = breaks$bing_agent,
+      next_bing_agent = next_flagged_line(breaks$bing_agent)
+    )
+  }
   lines <- list(
     next_directive = next_flagged_line(is_directive),
     next_yandex = next_flagged_line(breaks$yandex_end),
     next_unread = next_flagged_line(breaks$yandex_unread),
-    next_bing = next_flagged_line(breaks$bing_end),
-    next_bing_unread = next_flagged_line(breaks$bing_unread),
-    bing_agent = breaks$bing_agent,
     yandex_agent = breaks$yandex_agent,
-    next_bing_agent = next_flagged_line(breaks$bing_agent),
     next_yandex_agent = next_flagged_line(breaks$yandex_agent),
     other_count = c(0L, cumsum(breaks$bing_end | breaks$bing_unread)),
     yandex_count = c(0L, cumsum(breaks$yandex_end | breaks$yandex_unread)),
     row_of = match(seq_len(last_line), parsed$line)
   )
+  lines <- c(lines, bing_lines(breaks))
+  crawler_lines <- NULL
+  if (!is.null(groups$bing_crawlers)) {
+    agents$bing_crawler <- bing_named_crawlers(agents)
+    crawler_lines <- lapply(groups$bing_crawlers, function(kinds) {
+      replace(lines, names(bing_lines(breaks)), bing_lines(
+        stack_break_lines(parsed, last_line, agents, kinds)
+      ))
+    })
+    crawler_lines$star_bingbot <-
+      !any(agents$bing_crawler == "bingbot" &
+             crawler_lines$bingbot$bing_agent[agents$line])
+  }
   blank_count <- cumsum(is_blank)
   # Directives that belong to a group, not the file: moving one out of the
   # run would change its meaning.
@@ -7519,7 +7926,8 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
             group_count[[cur]] == group_count[[prev]], lines, parsed, action,
             group_rules[[g]], group_block[[g]], lifts,
             from = latest_line[id_index[earlier[seq_len(shown)]]],
-            hidden_from = hidden_from, rule_line = group_first_rule[[g]]
+            hidden_from = hidden_from, rule_line = group_first_rule[[g]],
+            crawler_lines = crawler_lines
           )
         }
       }
@@ -7568,8 +7976,12 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
 # `has_bom = TRUE` (a full byte-order mark leads the body) leaves line 1 out
 # as `hidden` does: Bing's tester reads no User-agent there (2026-11-13), so
 # a rule moved from that group would bind bingbot anew (ROBO-dmoucgpb).
+# `bing_follows` (bing_crawler_follows(), or NULL): where Bingbot or AdIdxBot
+# drops a rule line of these groups, the row says that it does not follow
+# every one of them (ROBO-tteivedo).
 repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
-                                       claude_user = TRUE, has_bom = FALSE) {
+                                       claude_user = TRUE, has_bom = FALSE,
+                                       bing_follows = NULL) {
   agents <- groups$agents
   if (has_bom) {
     agents <- agents[agents$line != 1L, , drop = FALSE]
@@ -7587,6 +7999,17 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
   # The crawler a row names is its written value the token spells whole,
   # when one exists (ROBO-txnzyugl).
   written <- written_agent_names(id, token, agents$cut[keep])
+  # The Bing crawler each token goes by, from any of its lines: Bing matches
+  # no `adidxbot/2.0` to AdIdxBot.
+  crawler_of <- character()
+  if (!is.null(bing_follows)) {
+    named <- bing_named_crawlers(agents[keep, ])
+    if (bing_star_is_bingbot(groups$agents, groups$bing_crawlers)) {
+      named[global] <- "bingbot"
+    }
+    crawler_of <- stats::setNames(named, id)[named != "canonical"]
+    crawler_of <- crawler_of[!duplicated(names(crawler_of))]
+  }
   first <- !duplicated(paste(id, group, sep = "\n"))
   id <- id[first]
   line <- line[first]
@@ -7604,9 +8027,17 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
     return(ai_training_rows())
   }
   by_id <- split(seq_along(id), id)
+  # Per such token, the rank of its first group with a rule line that its
+  # crawler drops.
+  apart_from <- lapply(stats::setNames(nm = names(crawler_of)), function(of) {
+    dropped <- bing_follows[[crawler_of[[of]]]]$dropped
+    match(TRUE, group[by_id[[of]]] %in%
+            groups$rules$group[groups$rules$line %in% dropped])
+  })
   message <- vapply(later, function(i) {
     earlier <- by_id[[id[[i]]]]
     earlier <- earlier[seq_len(rank[[i]] - 1L)]
+    apart <- isTRUE(rank[[i]] >= apart_from[[id[[i]]]])
     shown <- line[earlier[seq_len(min(cap, length(earlier)))]]
     more <- length(earlier) - length(shown)
     several <- length(earlier) > 1L
@@ -7627,14 +8058,21 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
     sprintf(
       paste0("`User-agent: %s` (line %d) names %s, as %s %s in %s already ",
              "%s. Google, Bing and Yandex merge every group that names the ",
-             "same crawler, so %s the rules of %s together. If the groups ",
-             "came from separate blocks, put their rules in one group."),
+             "same crawler, so %s%s the rules of %s together. %sIf the ",
+             "groups came from separate blocks, put their rules in one ",
+             "group."),
       if (global[[i]]) "*" else ai_training_name(token[[i]]), line[[i]],
       named, if (several) "lines" else "line",
       joined_and(as.character(shown), more),
       if (several) "earlier groups" else "an earlier group",
-      if (several) "do" else "does", follows,
-      if (several) "all these groups" else "both groups"
+      if (several) "do" else "does", if (apart) "on Google " else "",
+      follows, if (several) "all these groups" else "both groups",
+      if (apart) {
+        sprintf("On Bing, %s does not follow every one of these groups. ",
+                bing_crawler_labels[[crawler_of[[id[[i]]]]]])
+      } else {
+        ""
+      }
     )
   }, "")
   ai_training_rows(line[later], "info", "user_agent_repeated_group",
@@ -7644,7 +8082,7 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
 # A User-agent line that repeats a name already in its own group
 # (ROBO-wnuttuit). RFC 9309 section 2.2.1 matches a product token
 # case-insensitively, so the group names the same crawler with or without the
-# line, and the line can be deleted. The blank, comment, Crawl-delay and
+# line to a reader of both. The blank, comment, Crawl-delay and
 # unknown-field shapes between the two names were probed on the Bing and
 # Yandex testers (2026-11-21) and change no probed decision. The name compared
 # is the value as written, folded to ASCII lowercase, and `*` for a global
@@ -7656,7 +8094,10 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
 # in repeated_group_diagnostics(). One info per repeated line, naming the
 # first line of its group with the same name. `claude_user = FALSE` draws no
 # row for a Claude-User line, and `has_bom = TRUE` leaves line 1 out, as
-# there: Bing would lose the name with the repeat (ROBO-dmoucgpb).
+# there: Bing would lose the name with the repeat (ROBO-dmoucgpb). The row
+# says that the line can be deleted, except in a file with a misspelled field
+# name that Bingbot obeys: there it says who reads this line and not the one
+# it repeats, and ends in bing_names_note (ROBO-tteivedo).
 user_agent_duplicate_in_group_diagnostics <- function(groups,
                                                       skip = integer(),
                                                       claude_user = TRUE,
@@ -7680,17 +8121,65 @@ user_agent_duplicate_in_group_diagnostics <- function(groups,
   if (length(repeated) == 0L) {
     return(ai_training_rows())
   }
+  at <- agents$line[repeated]
+  first_line <- agents$line[first[repeated]]
+  misspelled <- !is.null(groups$bing_crawlers)
+  ending <- if (misspelled) {
+    who <- user_agent_duplicate_readers(groups, agents, pair)[repeated]
+    paste0(".", ifelse(is.na(who), "", sprintf(
+      " %s this line as a User-agent line and not line %d.", who, first_line
+    )), " ", bing_names_note)
+  } else {
+    ", and the line can be deleted."
+  }
   message <- sprintf(
     paste0("`User-agent: %s` (line %d) repeats `User-agent: %s` (line %d) ",
            "in the same group. Product tokens match case-insensitively (RFC ",
-           "9309 section 2.2.1), so the group names the same crawler with or ",
-           "without this line, and the line can be deleted."),
-    ai_training_name(agents$name[repeated]), agents$line[repeated],
-    ai_training_name(agents$name[first[repeated]]),
-    agents$line[first[repeated]]
+           "9309 section 2.2.1), so %sthe group names the same crawler with ",
+           "or without this line%s"),
+    ai_training_name(agents$name[repeated]), at,
+    ai_training_name(agents$name[first[repeated]]), first_line,
+    if (misspelled) "for Google " else "", ending
   )
-  ai_training_rows(agents$line[repeated], rep("info", length(repeated)),
+  ai_training_rows(at, rep("info", length(repeated)),
                    "user_agent_duplicate_in_group", "user-agent", message)
+}
+
+# For each User-agent line of `agents`, who reads it as User-agent and no
+# earlier line of its `pair` (the same group and name), with the verb
+# ("Bingbot reads", "Bing and Yandex read"); NA where nobody does. Google
+# reads every such line. On Bing a line naming one of its crawlers is for that
+# crawler, `*` for Bingbot and every other crawler, and any other name for
+# crawlers that obey exact field names only: where Bingbot or AdIdxBot does
+# read the first line of the pair, "Bing" leaves it out. `groups` holds
+# `bing_crawlers`.
+user_agent_duplicate_readers <- function(groups, agents, pair) {
+  reads <- lapply(c(list(bing = groups$bing), groups$bing_crawlers),
+                  function(kinds) kinds[agents$line] == "agent")
+  reads$yandex <- agents$yandex_agent
+  alone <- lapply(reads, function(read) {
+    read[read] <- !duplicated(pair[read])
+    read
+  })
+  named <- bing_named_crawlers(agents)
+  first <- match(pair, pair)
+  both <- reads$bingbot[first] & reads$adidxbot[first]
+  who <- rep("", nrow(agents))
+  who[named == "adidxbot" & alone$adidxbot] <- "AdIdxBot"
+  who[(named == "bingbot" | agents$global) & alone$bingbot] <- "Bingbot"
+  # AdIdxBot obeys no misspelled name that Bingbot does not.
+  who[named == "canonical" & alone$bing] <- "Bing"
+  apart <- who == "Bing" & reads$bingbot[first]
+  who[apart] <- ifelse(
+    both, "Bing (for crawlers other than Bingbot and AdIdxBot)",
+    "Bing (for crawlers other than Bingbot)"
+  )[apart]
+  yandex <- alone$yandex
+  out <- rep(NA_character_, nrow(agents))
+  out[nzchar(who)] <- paste(who[nzchar(who)], "reads")
+  out[yandex] <- paste(who[yandex], "and Yandex read")
+  out[yandex & !nzchar(who)] <- "Yandex reads"
+  out
 }
 
 # Separate groups that give their crawlers the same rules (ROBO-rdxgnqhw).
@@ -7959,8 +8448,11 @@ same_rules_list <- function(items, cap, noun) {
 # whose first it is. Linear in the agent and rule lines: flags are summed
 # per group, then per token, and each message reads only its own tokens'
 # groups and lines, through lookups by integer index built once
-# (ROBO-hmpzayxr). Returns a data frame of `line` and `message`.
-empty_disallow_full_block_diagnostics <- function(groups, cap = 5L) {
+# (ROBO-hmpzayxr). `bing_follows` (bing_crawler_follows(), or NULL) tells
+# where a misspelled User-agent line takes the full block from Bingbot or
+# AdIdxBot (ROBO-tteivedo). Returns a data frame of `line` and `message`.
+empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
+                                                  bing_follows = NULL) {
   none <- data.frame(line = integer(), message = character(),
                      stringsAsFactors = FALSE)
   rules <- groups$rules
@@ -8027,6 +8519,20 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L) {
   root_lines <- by_group(is_root)
   longer_in <- tabulate(rules$group[rules$type == "disallow" & !rules$empty &
                                       !is_root], n_groups) > 0L
+  # The tokens whose Bing crawler was blocked by exact field names alone and
+  # is not as it reads the file, as the names of those crawlers.
+  blocks <- function(view) {
+    lines <- as.integer(names(view))
+    any(lines %in% rules$line[is_root]) && !any(view == "allow")
+  }
+  freed <- names(bing_follows)[vapply(bing_follows, function(view) {
+    blocks(view$exact) && !blocks(view$own)
+  }, NA)]
+  freed_id <- freed
+  if ("bingbot" %in% freed &&
+        bing_star_is_bingbot(agents, groups$bing_crawlers)) {
+    freed_id[freed == "bingbot"] <- "*"
+  }
   # A group's rule lines that a set's message names.
   lines_in <- function(by, gs) sort(unlist(by[gs], use.names = FALSE))
   sets <- split(seq_along(anchor), factor(anchor, sort(unique(anchor))))
@@ -8094,12 +8600,20 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L) {
     paste0(sprintf(
       paste0("`Disallow: %s` (line %d) blocks every path for %s, and the ",
              "empty `Disallow:` on %s %s. Google and Bing ignore an empty ",
-             "`Disallow:` and block every path; Yandex reads it as %s. If ",
+             "`Disallow:` and block every path%s; Yandex reads it as %s. If ",
              "%s meant to be let in, %s; if %s meant to be kept out, %s."),
       ai_training_name(render_validation_line(charToRaw(
         rules$value[[anchor_row[[first]]]]
       ))),
-      at, crawlers, joined_rule_lines(empties), reach, yandex,
+      at, crawlers, joined_rule_lines(empties), reach,
+      if (any(freed_id %in% ids)) {
+        sprintf(" (but Bing does not for %s, which reads the groups otherwise)",
+                paste(bing_crawler_labels[freed[freed_id %in% ids]],
+                      collapse = " or "))
+      } else {
+        ""
+      },
+      yandex,
       if (several) "these crawlers are" else paste(names[[1L]], "is"),
       advice(roots, with_root), if (several) "they are" else "it is",
       advice(empties, with_empty)
@@ -8144,11 +8658,15 @@ joined_and <- function(items, more) {
 # may lift on Yandex, so that advice is left out. `from`: the last line
 # naming each of `earlier`; `hidden_from`: a line no later than any naming
 # the `more` crawlers not named; `rule_line`: the group's first rule.
+# `crawler_lines`: `lines` as Bingbot and as AdIdxBot read the file, and
+# `star_bingbot`, whether Bingbot falls back to `*`; NULL where they read it
+# as `lines` does.
 joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
                                   prev, cur, n_directives, file_level, lines,
                                   parsed, action, rule_text, block_text,
                                   lifts = FALSE, from = NULL,
-                                  hidden_from = NULL, rule_line = NULL) {
+                                  hidden_from = NULL, rule_line = NULL,
+                                  crawler_lines = NULL) {
   # A line quoted as written; a crawler named as `crawler` gives it, the
   # token Google reads for a line hiding a directive key (ROBO-bkzqgvai).
   name <- function(rows) {
@@ -8239,7 +8757,7 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
       NA_integer_
     }
   }
-  ends_from <- function(from) {
+  ends_from <- function(from, lines) {
     bing <- cuts(before_cur(lines$next_bing[[from]]), lines$next_bing_agent)
     bing_unread <- cuts(before_cur(lines$next_bing_unread[[from]]),
                         lines$next_bing_agent)
@@ -8260,10 +8778,14 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
       yandex <- from
       unread <- NA_integer_
     }
+    reads <- vapply(crawler_lines[c("bingbot", "adidxbot")], function(own) {
+      !is.null(own) && own$bing_agent[[from]]
+    }, NA)
     list(bing = bing, bing_unread = bing_unread, yandex = yandex,
-         unread = unread, bing_self = bing_self, yandex_self = yandex_self)
+         unread = unread, bing_self = bing_self, yandex_self = yandex_self,
+         bing_only = bing_crawler_labels[bing_self & reads])
   }
-  from_prev <- ends_from(prev)
+  from_prev <- ends_from(prev, lines)
   bing <- from_prev$bing
   more_lines <- n_directives - length(between)
   named <- joined_and(
@@ -8286,13 +8808,32 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
   # Otherwise no engine is said to give them the rules.
   sentence <- function(e) {
     joined_engines_sentence(e$bing, e$bing_unread, e$yandex, e$unread,
-                            e$bing_self, e$yandex_self)
+                            e$bing_self, e$yandex_self, e$bing_only)
   }
   gives <- function(e) c(is.na(e$bing), is.na(e$yandex))
-  text <- vapply(from, function(at) sentence(ends_from(at)), "")
+  # Each crawler is read from its own lines (`crawler_lines`); one not named
+  # may be any of them, so all readings must agree for it.
+  text <- vapply(seq_along(from), function(j) {
+    own <- if (!is.null(crawler_lines)) {
+      crawler_lines[[agents$bing_crawler[[earlier[[j]]]]]]
+    }
+    sentence(ends_from(from[[j]], if (is.null(own)) lines else own))
+  }, "")
+  # Bingbot, where it falls back to `*` and reads the file otherwise than the
+  # other crawlers that do.
+  star <- match(TRUE, agents$global[earlier])
+  star_text <- if (!is.na(star) && isTRUE(crawler_lines$star_bingbot)) {
+    sentence(ends_from(from[[star]], crawler_lines$bingbot))
+  }
+  star_apart <- !is.null(star_text) && star_text != text[[star]]
   prev_text <- sentence(from_prev)
-  hidden_with_prev <- more > 0L &&
-    identical(gives(ends_from(hidden_from)), gives(from_prev))
+  hidden_with_prev <- more > 0L && all(vapply(
+    c(list(lines), crawler_lines[c("bingbot", "adidxbot")]),
+    function(own) {
+      is.null(own) ||
+        identical(gives(ends_from(hidden_from, own)), gives(from_prev))
+    }, NA
+  ))
   sets <- unique(text[order(from, decreasing = TRUE)])
   if (hidden_with_prev && !prev_text %in% sets) {
     sets <- c(prev_text, sets)
@@ -8306,10 +8847,18 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
     to <- if (length(in_set) == 0L) {
       others(n_more)
     } else {
-      joined_and(crawlers(earlier[in_set]), n_more)
+      names <- crawlers(earlier[in_set])
+      if (star_apart) {
+        names[agents$global[earlier[in_set]]] <-
+          "every other crawler without a group of its own"
+      }
+      joined_and(names, n_more)
     }
     paste(set, "\001 to", to)
   }, "", USE.NAMES = FALSE)
+  if (star_apart) {
+    engines <- c(engines, paste(star_text, "\001 to Bingbot"))
+  }
   if (more > 0L && !hidden_with_prev) {
     engines <- c(engines, sprintf(paste("Whether Bing and Yandex give them",
                                         "to the %s depends on where each is",
@@ -8415,10 +8964,12 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
 # engine is untested, NA when none comes before its end. An engine ends the
 # group "at" its end line, or "by" it when an untested line comes first.
 # `bing_self`, `yandex_self`: the engine does not read the crawler's own
-# line, its end, as User-agent. An engine with neither an end nor an
-# untested line gives the rules (ROBO-gkwhuxhz).
+# line, its end, as User-agent; `bing_only` the labels of Bing's crawlers
+# that do, for its misspelled field name (ROBO-tteivedo). An engine with
+# neither an end nor an untested line gives the rules (ROBO-gkwhuxhz).
 joined_engines_sentence <- function(bing, bing_unread, yandex, unread,
-                                    bing_self = FALSE, yandex_self = FALSE) {
+                                    bing_self = FALSE, yandex_self = FALSE,
+                                    bing_only = character()) {
   # `bing_unread` always lies before `bing`: the caller stops at Bing's end.
   if (!is.na(unread) && !is.na(yandex) && unread > yandex) {
     unread <- NA_integer_
@@ -8431,21 +8982,24 @@ joined_engines_sentence <- function(bing, bing_unread, yandex, unread,
               untested)
     }
   }
-  clause <- function(end, untested, self) {
-    if (self) {
+  only <- paste(bing_only, collapse = " and ")
+  clause <- function(end, untested, self, only = "") {
+    if (self && nzchar(only)) {
+      sprintf("reads line %d as a User-agent line only for %s", end, only)
+    } else if (self) {
       sprintf("does not read line %d as a User-agent line", end)
     } else {
       paste("ends the group", ends(end, untested))
     }
   }
   if (!is.na(bing) && !is.na(yandex)) {
-    if (bing_self && yandex_self && bing == yandex) {
+    if (bing_self && yandex_self && bing == yandex && !nzchar(only)) {
       return(sprintf(paste("Bing and Yandex do not read line %d as a",
                            "User-agent line, so neither gives"), bing))
     }
     if (bing_self || yandex_self) {
       return(sprintf("Bing %s, and Yandex %s, so neither gives",
-                     clause(bing, bing_unread, bing_self),
+                     clause(bing, bing_unread, bing_self, only),
                      clause(yandex, unread, yandex_self)))
     }
     if (bing == yandex && identical(bing_unread, unread)) {
@@ -8520,8 +9074,11 @@ joined_engines_sentence <- function(bing, bing_unread, yandex, unread,
 # lost `*` Allows are listed. `claude_user = FALSE` (a body that is not
 # valid UTF-8, claude_reads_bytes()) leaves Claude-User out of every row,
 # and the "owned" attribute then holds every row's owned lines, its own
-# included.
-wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE) {
+# included. `obeyed` (bing_yandex_rule_lines(), or NULL) tells where Bingbot
+# or AdIdxBot, for a misspelled field name, obeys a `*` rule that a row names
+# (wildcard_row_message(); ROBO-tteivedo).
+wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
+                                             obeyed = NULL) {
   rules <- groups$rules
   # An empty key (a global line, or one led by a byte outside [A-Za-z_-])
   # names no crawler. The AI-training policy token is no crawler either, and
@@ -8581,6 +9138,8 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE) {
     judged <- own[!no_op[own]]
     list(
       names = written[[k]],
+      crawler = key,
+      obeyed = obeyed[[key]],
       cut_names = agents$name[cut_rows[[k]]],
       cut_lines = agents$line[cut_rows[[k]]],
       cut_hidden = agents$hidden[cut_rows[[k]]],
@@ -9023,10 +9582,10 @@ wildcard_disallow_rows <- function(losers, lost, global, groups) {
       severity = if (members[[1L]]$grant) "info" else "warning",
       agents = tokens, missing = global$line[lost[[i[[1L]]]]],
       owned = wildcard_group_line(groups, members[[1L]]$first_group),
-      message = paste0(wildcard_disallows_message(
+      message = wildcard_row_message(wildcard_disallows_message(
         tokens, all(vapply(members, `[[`, TRUE, "one_group")),
         global[lost[[i[[1L]]]], , drop = FALSE], members[[1L]]$allow_only
-      ), wildcard_cut_note(members))
+      ), members, global$line[lost[[i[[1L]]]]])
     )
   })
 }
@@ -9069,9 +9628,9 @@ wildcard_reopen_rows <- function(losers, reopened, groups) {
         "warning",
       agents = tokens, missing = found$star_line,
       owned = line,
-      message = paste0(wildcard_reopen_message(
+      message = wildcard_row_message(wildcard_reopen_message(
         tokens, all(vapply(members, `[[`, TRUE, "one_group")), found
-      ), wildcard_cut_note(members))
+      ), members, found$star_line)
     )
   })
 }
@@ -9114,11 +9673,11 @@ wildcard_inheritance_rows <- function(losers, lost, global, groups) {
       # Every merged group's first line stays this report's (one line, one
       # report), not only the anchor's.
       owned = wildcard_group_line(groups, sort(unique(first))),
-      message = paste0(wildcard_inheritance_message(
+      message = wildcard_row_message(wildcard_inheritance_message(
         tokens, all(vapply(members, `[[`, TRUE, "one_group")), missing,
         full_block = members[[1L]]$full_block, exempt = members[[1L]]$exempt,
         labels = labels
-      ), wildcard_cut_note(members))
+      ), members, missing$line)
     )
   })
 }
@@ -9213,6 +9772,32 @@ cut_agent_note <- function(names, lines, hidden = logical(length(lines)),
   )
 }
 
+# A wildcard row's message: `text`, which says that the `*` rules on the lines
+# `missing` do not apply to its `members`, and wildcard_cut_note(). Where
+# Bingbot or AdIdxBot obeys some of them on Bing (`obeyed`; ROBO-tteivedo),
+# the row says so, and what `text` says is kept to Google, and to Yandex
+# unless it gives that crawler one of them too.
+wildcard_row_message <- function(text, members, missing) {
+  bing <- members[!vapply(members, function(x) is.null(x$obeyed), NA)]
+  lines <- lapply(bing, function(x) intersect(missing, x$obeyed$bing))
+  bing <- bing[lengths(lines) > 0L]
+  lines <- lines[lengths(lines) > 0L]
+  if (length(bing) > 0L) {
+    on_yandex <- any(vapply(bing, function(x) {
+      any(missing %in% x$obeyed$yandex)
+    }, NA))
+    text <- paste0(
+      if (on_yandex) "On Google, " else "On Google and Yandex, ", text,
+      paste(sprintf(
+        " On Bing, %s does obey %s.",
+        bing_crawler_labels[vapply(bing, `[[`, "", "crawler")],
+        vapply(lines, function(at) joined_rule_lines(sort(at)), "")
+      ), collapse = "")
+    )
+  }
+  paste0(text, wildcard_cut_note(members))
+}
+
 # cut_agent_note() for the crawlers of a wildcard row, as
 # wildcard_inheritance_diagnostics() gives them: each member's `cut_names`
 # and their `cut_lines`, and whether each hides a directive key
@@ -9299,51 +9884,76 @@ tied_disallow_diagnostics <- function(groups,
 # whose own value is the canonical one: only Google cuts a long line and trims
 # a vertical tab or form feed, and Bing compares a raw non-ASCII byte as
 # written, not as its escape. Bing and Yandex read on past a NUL, where Google
-# ends the value, and no URL holds one, so they apply no such rule. A group
+# ends the value, and no URL holds one, so they apply no such rule. `bing` is
+# Bing's reading of any token but its crawlers'. Where the file holds a
+# misspelled field name they obey (bing_crawler_inventories()), `bingbot` and
+# `adidxbot` are columns of their own, each with the rules of the groups that
+# crawler selects, so a rule one of them applies repeats only one it applies
+# too (ROBO-tteivedo). A group
 # whose value only Google reads a token from (`Foo web`) counts here: the
 # row's own message says what that cut does (duplicate_rule_cut_only()).
 rule_readings <- function(bytes, parsed, groups) {
   lines <- groups$rules$line
-  value <- groups$rules$value
-  # `spell` turns the values a reader holds into text that is equal where the
-  # reader treats two of them as one.
-  numbers <- function(line, held, spell) {
-    at <- match(lines, line)
-    out <- rep(NA_integer_, length(lines))
-    on <- which(!is.na(at))
-    out[on] <- rule_spelling_numbers(value[on], held[at[on]], spell)
-    out
-  }
-  native <- function(view, rules, spell) {
-    applied <- names(view)[view %in% c("allow", "disallow")]
-    used <- rules$line %in% as.integer(applied) &
-      !vapply(rules$value_raw, function(x) any(x == as.raw(0x00)), NA)
-    numbers(rules$line[used], rules$value_raw[used], spell)
-  }
-  bing <- bing_parse_inventory(list(bytes))[[1L]]
+  bing <- bing_parse_inventory(list(bytes), reading = "canonical")[[1L]]
+  crawlers <- bing_crawler_readings(groups,
+                                    bing_crawler_inventories(bytes, bing))
   yandex <- yandex_parse_inventory(list(bytes))[[1L]]
   rfc9309 <- html_rfc9309_used(bytes)$rules
   google <- html_google_view(bytes, parsed, groups)$rules$line
   cbind(
     google = ifelse(lines %in% google, 1L, NA_integer_),
-    # Bing's matcher upper-cases a rule's escapes and changes nothing else.
-    bing = native(
-      html_bing_lines(bytes, bing, any_group = TRUE), bing$rules,
-      function(held) {
-        gsub("(%[0-9A-Fa-f]{2})", "\\U\\1", vapply(held, rawToChar, ""),
-             perl = TRUE, useBytes = TRUE)
-      }
+    bing = native_rule_numbers(
+      groups, html_bing_canonical_lines(bing, any_group = TRUE), bing$rules,
+      bing_rule_spellings
     ),
+    bingbot = crawlers$bingbot,
+    adidxbot = crawlers$adidxbot,
     # Yandex's compares a rule as written.
-    yandex = native(
-      html_yandex_lines(bytes, yandex, any_group = TRUE), yandex$rules,
-      function(held) vapply(held, rawToChar, "")
+    yandex = native_rule_numbers(
+      groups, html_yandex_lines(bytes, yandex, any_group = TRUE),
+      yandex$rules, function(held) vapply(held, rawToChar, "")
     ),
-    rfc9309 = numbers(
-      vapply(rfc9309, `[[`, integer(1L), "line"),
+    rfc9309 = rule_line_numbers(
+      groups, vapply(rfc9309, `[[`, integer(1L), "line"),
       lapply(rfc9309, `[[`, "pattern"), rfc9309_spellings
     )
   )
+}
+
+# rule_spelling_numbers() of each rule of `groups` that a reader holds, by its
+# `line`, as the bytes `held`; NA for a rule it does not hold. `spell` turns
+# the values a reader holds into text that is equal where the reader treats
+# two of them as one.
+rule_line_numbers <- function(groups, line, held, spell) {
+  at <- match(groups$rules$line, line)
+  out <- rep(NA_integer_, length(at))
+  on <- which(!is.na(at))
+  out[on] <- rule_spelling_numbers(groups$rules$value[on], held[at[on]], spell)
+  out
+}
+
+# The same for the `rules` of a vendored core's inventory that `view` (named
+# line kinds, html_line_kinds()) uses.
+native_rule_numbers <- function(groups, view, rules, spell) {
+  applied <- names(view)[view %in% c("allow", "disallow")]
+  used <- rules$line %in% as.integer(applied) &
+    !vapply(rules$value_raw, function(x) any(x == as.raw(0x00)), NA)
+  rule_line_numbers(groups, rules$line[used], rules$value_raw[used], spell)
+}
+
+# Bing's matcher upper-cases a rule's escapes and changes nothing else.
+bing_rule_spellings <- function(held) {
+  gsub("(%[0-9A-Fa-f]{2})", "\\U\\1", vapply(held, rawToChar, ""),
+       perl = TRUE, useBytes = TRUE)
+}
+
+# The `bingbot` and `adidxbot` columns of rule_readings() as a list, from
+# bing_crawler_inventories(); an empty list for NULL.
+bing_crawler_readings <- function(groups, crawlers) {
+  lapply(crawlers, function(own) {
+    native_rule_numbers(groups, html_bing_crawler_lines(own), own$rules,
+                        bing_rule_spellings)
+  })
 }
 
 # The RFC 9309 matcher's canonical spelling (rfc9309_pattern_keys_v1()) of
@@ -13870,8 +14480,12 @@ validation_encoding_signature_message <- function(found) {
 # read, as prefix_rule_state_sentence() does. `second` is TRUE when a second
 # mark follows on line 1; the misplaced_byte_order_mark row says what that
 # line loses. Yandex is not named: its analyzer's served-file reading is under
-# re-review.
-byte_order_mark_message <- function(raw_lines, bing, second,
+# re-review. Bingbot and AdIdxBot obey misspelled field names (`crawlers`,
+# bing_crawler_kinds(); ROBO-tteivedo), so line 1 and the lines after it are
+# read as the crawler line 1 names reads them, as Bingbot, whose names are
+# the more, for `*`, and canonically for any other crawler; a misspelled line
+# 1 says whose reading that is.
+byte_order_mark_message <- function(raw_lines, bing, crawlers, second,
                                     truncated = FALSE) {
   lead <- paste0(
     "A UTF-8 byte-order mark starts the file. Google's parser skips it, but ",
@@ -13893,9 +14507,28 @@ byte_order_mark_message <- function(raw_lines, bing, second,
          value = if (colon > 0L) trim(b[-seq_len(colon)]) else raw())
   }
   first <- if (length(raw_lines) > 0L) raw_lines[[1L]][-(1:3)] else raw()
-  kind <- bing_line_kinds(list(first))
   line1 <- split_field(first)
   named <- length(line1$value) > 0L
+  reading <- if (identical(line1$value, charToRaw("*"))) {
+    "bingbot"
+  } else {
+    bing_agent_reading(line1$value)
+  }
+  kind <- bing_line_kinds(list(first), reading)
+  plain <- bing_line_kinds(list(first))
+  # A misspelled Disallow binds no crawler on line 1, whoever obeys it.
+  if (identical(bing_line_kinds(list(first), "bingbot"), "rule")) {
+    kind <- "rule"
+  }
+  bing <- if (is.null(crawlers[[reading]])) bing else crawlers[[reading]]
+  misspelled <- named && plain != "agent" &&
+    bing_line_kinds(list(first), "bingbot") == "agent"
+  both <- misspelled && bing_line_kinds(list(first), "adidxbot") == "agent"
+  obey <- if (both) "Bingbot and AdIdxBot obey" else "Bingbot obeys"
+  whose <- if (misspelled && kind == "agent" && !second) {
+    sprintf(" Of Bing's crawlers, only %s this misspelled `User-agent`.",
+            obey)
+  }
   hedge <- FALSE
   cost <- if (second) {
     paste0(", where a second byte-order mark follows it; the ",
@@ -14005,12 +14638,19 @@ byte_order_mark_message <- function(raw_lines, bing, second,
       "the mark loses nothing now, but a User-agent or Sitemap line put ",
       "there would be lost."
     ), label)
+  } else if (misspelled) {
+    sprintf(paste0(
+      "; even without the mark, this line would bind no crawler for that ",
+      "tester: only %s this misspelled `User-agent`, and it names %s, so ",
+      "nothing is lost now, but a User-agent or Sitemap line put there ",
+      "would be."
+    ), obey, if (both) "neither" else "another crawler")
   } else {
     paste0("; even without the mark, that tester would read no crawler ",
            "name, rule or sitemap on line 1, so nothing is lost now, but a ",
            "User-agent or Sitemap line put there would be.")
   }
-  paste0(lead, cost,
+  paste0(lead, cost, whose,
          if (hedge) " The body was cut, and lines past the cut were not read.",
          advice)
 }
@@ -15983,7 +16623,13 @@ prefix_key_training_note <- function(key) {
 # NULL: a value that is empty or matches nothing, a group naming no crawler,
 # a file over 512,000 bytes (`big`), and, on a cut body (`truncated`), any
 # state but redundant, the one that lines past the cut cannot change.
-prefix_rule_effects <- function(groups, is_prefix, truncated, big) {
+# Bingbot and AdIdxBot obey some of these keys (`bing`,
+# bing_crawler_readings(); ROBO-tteivedo). `obeyed` names those of them that
+# apply a redundant line and get the same rule from no other line, or a
+# canceled one and no identical Allow. `misspelled`: the file holds a field
+# name of that kind, so the message gives no advice (bing_names_note).
+prefix_rule_effects <- function(groups, is_prefix, truncated, big,
+                                bing = NULL) {
   out <- vector("list", length(is_prefix))
   rules <- groups$rules
   rules <- rules[substr(rules$value, 1L, 1L) %in% c("/", "*"), , drop = FALSE]
@@ -16015,6 +16661,28 @@ prefix_rule_effects <- function(groups, is_prefix, truncated, big) {
   class[agents$misnamed] <- NA_integer_
   # Group ids count up from 1, so a group is found by position.
   in_group <- split(seq_len(nrow(agents)), agents$group)
+  misspelled <- !is.null(groups$bing_crawlers)
+  # By crawler and line, whether it applies the rule there and, of the rules
+  # it applies, no other Disallow (`disallow`) or no Allow (`allow`) is the
+  # same.
+  by_line <- function(flag) {
+    out <- logical(length(is_prefix))
+    out[groups$rules$line[flag]] <- TRUE
+    out
+  }
+  alone <- lapply(bing, function(read) {
+    key <- paste(groups$rules$value, read, sep = "\n")
+    key[is.na(read)] <- NA_character_
+    is_allow <- groups$rules$type == "allow"
+    disallows <- key
+    disallows[is_allow] <- NA_character_
+    repeated <- duplicated(disallows) | duplicated(disallows, fromLast = TRUE)
+    list(disallow = by_line(!is.na(key) & !repeated),
+         allow = by_line(!is.na(key) & !key %in% key[is_allow]))
+  })
+  obeyed <- function(at, type) {
+    names(alone)[vapply(alone, function(own) own[[type]][[at]], NA)]
+  }
   # One group's rules follow each other, so the last names often serve again.
   named <- NULL
   own <- which(type == "prefix")
@@ -16022,8 +16690,10 @@ prefix_rule_effects <- function(groups, is_prefix, truncated, big) {
     at <- line[[rows[[1L]]]]
     left <- rows[is.na(cover[rows])]
     if (length(left) == 0L) {
+      by <- sort(unique(cover[rows]))
       out[[at]] <- list(code = "accepted_directive_prefix_redundant",
-                        severity = "info", by = sort(unique(cover[rows])))
+                        severity = "info", by = by, misspelled = misspelled,
+                        obeyed = obeyed(at, "disallow"))
       next
     }
     if (truncated) {
@@ -16049,6 +16719,8 @@ prefix_rule_effects <- function(groups, is_prefix, truncated, big) {
       severity = "warning",
       names = crawlers,
       allow = min(allow[meant]),
+      misspelled = misspelled,
+      obeyed = if (length(free) == 0L) obeyed(at, "allow"),
       more = any(allows[meant] > 1L) || length(unique(allow[meant])) > 1L
     )
   }
@@ -16074,7 +16746,9 @@ prefix_rule_names <- function(found, cap = 5L) {
 # `Allow:` takes its place. An empty `Disallow:` would allow every URL on
 # Yandex, over a rule another group gives the same crawler.
 # A value shortened or escaped for the message is not offered as text to
-# write.
+# write. Where the file holds a misspelled field name that Bingbot obeys
+# (`misspelled`), a redundant or canceled line gets no advice, only what that
+# crawler or AdIdxBot does with it (`obeyed`) and bing_names_note.
 prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
   shown <- validation_prefix_key_shown(charToRaw(value))
   what <- paste0("`", key, "` is not a standard directive: Google reads the ",
@@ -16105,22 +16779,48 @@ prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
     live = paste("Google now blocks", blocks)
   )
   live <- effect$code == "accepted_directive_prefix_live"
-  advice <- paste0(
-    if (live) "If you did not mean to block this, delete" else "Delete",
-    " the line. If that leaves its group with no rule, write an empty ",
-    "`Allow:` there, which keeps the next User-agent line out of the group.",
-    if (live) " If you did, write ",
-    if (live && identical(shown, value)) {
-      paste0("`Disallow: ", value, "`.")
-    } else if (live) {
-      "the same value after `Disallow:`."
-    }
-  )
+  advice <- if (effect$misspelled && !live) {
+    c(prefix_rule_obeyed(effect), bing_names_note)
+  } else {
+    paste0(
+      if (live) "If you did not mean to block this, delete" else "Delete",
+      " the line. If that leaves its group with no rule, write an empty ",
+      "`Allow:` there, which keeps the next User-agent line out of the group.",
+      if (live) " If you did, write ",
+      if (live && identical(shown, value)) {
+        paste0("`Disallow: ", value, "`.")
+      } else if (live) {
+        "the same value after `Disallow:`."
+      }
+    )
+  }
   paste(c(what, now, advice,
           if (!is.null(note)) {
             paste0(validation_prefix_key_sentence(note), ".")
           },
           prefix_key_training_note(key)), collapse = " ")
+}
+
+# What Bingbot and AdIdxBot do with a line that Google gets nothing from
+# (`effect$obeyed`; ROBO-tteivedo), NULL for neither.
+prefix_rule_obeyed <- function(effect) {
+  if (length(effect$obeyed) == 0L) {
+    return(NULL)
+  }
+  several <- length(effect$obeyed) > 1L
+  paste0(
+    paste(bing_crawler_labels[effect$obeyed], collapse = " and "),
+    if (several) " obey this line" else " obeys this line",
+    if (is.null(effect$by)) {
+      paste(if (several) " and follow" else " and follows",
+            "no identical Allow")
+    } else {
+      paste(", and", joined_rule_lines(effect$by),
+            if (length(effect$by) == 1L) "does" else "do",
+            "not give", if (several) "them" else "it", "the same rule")
+    },
+    "."
+  )
 }
 
 # By line, what prefix_rule_state_sentence() reads (ROBO-xekipkgh), built

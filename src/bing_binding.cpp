@@ -17,8 +17,9 @@
 // entry point" grep invariant; the Yandex one existed only because Yandex reused
 // a single engine-neutral routine name). They are not user-exported; the Bing
 // matcher adapter (match_bing_v1(), R/match-bing-v1.R) and the parse inventory
-// (parse_inventory_v1(), R/parse-inventory-v1.R; Policy::inventory(),
-// ROBO-clmquwuo) call them through R/bing-native.R.
+// (parse_inventory_v1(), R/parse-inventory-v1.R;
+// Policy::inventory(SelectionProfile), ROBO-clmquwuo, ROBO-tteivedo) call them
+// through R/bing-native.R.
 //
 // Lifetime & batching (spec section 8): the robots body is accepted as a
 // length-bearing RAW value so embedded NUL and invalid UTF-8 reach
@@ -470,17 +471,34 @@ std::string escaped_key(const std::vector<std::string>& keys) {
 
 int as_int(std::size_t x) { return static_cast<int>(x); }
 
-// One parsed body's inventory, diagnostics and per-token selection, as owning
-// R vectors.
+// The profile whose reading of the body `reading` names: "bingbot", "adidxbot"
+// or "canonical", the reading of every other token, which obeys no misspelled
+// field name (robotstxtbing 0.3.0, spec 9.2.4).
+robotstxtbing::SelectionProfile reading_profile(const std::string& reading) {
+  if (reading == "bingbot") {
+    return robotstxtbing::SelectionProfile::bingbot_profile;
+  }
+  if (reading == "adidxbot") {
+    return robotstxtbing::SelectionProfile::adidxbot_profile;
+  }
+  if (reading != "canonical") {
+    cpp11::stop("reading must be \"canonical\", \"bingbot\" or \"adidxbot\"");
+  }
+  return robotstxtbing::SelectionProfile::generic_token;
+}
+
+// One parsed body's inventory as `profile` reads it, its diagnostics and its
+// per-token selection, as owning R vectors.
 cpp11::writable::list inventory_of(const robotstxtbing::ParseResult& parsed,
-                                   const cpp11::strings& tokens) {
+                                   const cpp11::strings& tokens,
+                                   robotstxtbing::SelectionProfile profile) {
   using namespace cpp11::literals;
   cpp11::writable::strings status({parse_status_name(parsed.status)});
   if (!parsed.policy.has_value()) {
     return cpp11::writable::list({"parse_status"_nm = status});
   }
   const robotstxtbing::Policy& policy = *parsed.policy;
-  const robotstxtbing::ParseInventory& inv = policy.inventory();
+  const robotstxtbing::ParseInventory& inv = policy.inventory(profile);
 
   const R_xlen_t n_groups = static_cast<R_xlen_t>(inv.groups.size());
   cpp11::writable::integers group_id(n_groups);
@@ -551,7 +569,9 @@ cpp11::writable::list inventory_of(const robotstxtbing::ParseResult& parsed,
   // The groups each token's selection uses, by start line, as
   // EvaluateToken reports them (never re-derived from `key`). Selection
   // reads the token and the groups only, so the request target `/` stands
-  // in. NULL where the token is not evaluated (outside the grammar).
+  // in. NULL where the token is not evaluated (outside the grammar). A token
+  // another profile reads selects groups this inventory may not hold, so it
+  // is an error.
   const R_xlen_t n_tokens = tokens.size();
   cpp11::writable::list selected(n_tokens);
   for (R_xlen_t t = 0; t < n_tokens; ++t) {
@@ -560,6 +580,10 @@ cpp11::writable::list inventory_of(const robotstxtbing::ParseResult& parsed,
         policy.EvaluateToken(std::string_view(token), std::string_view("/"));
     if (!result.selection.has_value()) {
       continue;
+    }
+    if (result.selection->profile != profile) {
+      cpp11::stop("token `%s` has another reading of the body than the one "
+                  "asked for", token.c_str());
     }
     const R_xlen_t n_used =
         static_cast<R_xlen_t>(result.selection->groups.size());
@@ -592,8 +616,12 @@ cpp11::writable::list inventory_of(const robotstxtbing::ParseResult& parsed,
 
 }  // namespace
 
-// The parse inventory (robotstxtbing/inventory.h, Policy::inventory()) of each
-// DISTINCT body, parsed exactly once (ROBO-clmquwuo). Per body: the native
+// The parse inventory (robotstxtbing/inventory.h) of each DISTINCT body, parsed
+// exactly once (ROBO-clmquwuo), as the crawler `reading` names reads it
+// (Policy::inventory(SelectionProfile), ROBO-tteivedo): "bingbot" and
+// "adidxbot" obey misspelled field names, "canonical" none. Every column below
+// is of that one reading, so each start line in `selected` is in `groups`; a
+// token of another reading is an error. Per body: the native
 // `parse_status`; and, when the body parsed, its `groups` (1-based
 // `group_id`, `line` = start line, the escaped `group_key`, the raw
 // `group_agents` and their `agent_lines`), `rules` (1-based `group_id`, NA
@@ -606,14 +634,16 @@ cpp11::writable::list inventory_of(const robotstxtbing::ParseResult& parsed,
 // no evaluation: robotstxtr_bing_eval_batch_() is untouched.
 [[cpp11::register]]
 cpp11::list robotstxtr_bing_inventory_(cpp11::list bodies,
-                                       cpp11::strings tokens) {
+                                       cpp11::strings tokens,
+                                       std::string reading) {
+  const robotstxtbing::SelectionProfile profile = reading_profile(reading);
   const R_xlen_t n_bodies = bodies.size();
   cpp11::writable::list out(n_bodies);
   for (R_xlen_t b = 0; b < n_bodies; ++b) {
     const std::string bytes = raw_sexp_to_bytes(bodies[b]);
     const robotstxtbing::ParseResult parsed =
         robotstxtbing::Policy::Parse(std::string_view(bytes));
-    out[b] = inventory_of(parsed, tokens);
+    out[b] = inventory_of(parsed, tokens, profile);
   }
   return out;
 }

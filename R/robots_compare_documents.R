@@ -305,7 +305,12 @@
 #'   rules, not Google's: a rule before the first group is listed with
 #'   `group_id` and `group_key` `NA`, and `value_matched` is the value with
 #'   each `%HH`'s hex digits upper-cased (`NA` on a rule the matcher never
-#'   tries). It too has a view only where its cells are evaluated, so every
+#'   tries). It is the file as Bingbot reads it: Bingbot obeys eleven
+#'   misspelled field names, such as `Disalow`, AdIdxBot three of them and
+#'   any other token none, so `rules`, `other_lines` and their change tables
+#'   show Bingbot's reading, whatever `tokens` holds. A cell's
+#'   decision, `matched_line` and `selected_group_lines` follow its own
+#'   token. It too has a view only where its cells are evaluated, so every
 #'   fetched response, or text given with an `http_status`, is declined (Bing
 #'   documents no status policy), as is a body its parser refuses at a parse
 #'   limit. The `yandex` reader
@@ -1720,7 +1725,9 @@ cd_capabilities <- function() {
       "(EvaluateToken), their lines joined from its parse inventory; rules,",
       "groups, other_lines: the core's own parse inventory",
       "(Policy::inventory(), ROBO-clmquwuo), grouped by Bing's rules over",
-      "the whole body; Google's view is not a substitute"
+      "the whole body, as Bingbot reads it: Bingbot obeys misspelled field",
+      "names that other tokens do not (ROBO-tteivedo); Google's view is not",
+      "a substitute"
     )
   )
   yandex_note <- paste0(
@@ -2766,20 +2773,31 @@ cd_google_view <- function(body) {
 
 # Bing's view of the bytes it reads: its core's own parse inventory
 # (parse_inventory_bing_v1(), ROBO-clmquwuo), shaped as Google's view, with
-# its `groups` and, per token in `tokens`, the start lines of the groups its
-# selection uses (`selected`, named by token). Bing reads every group naming
-# a token as one, so its groups merge by `group_key` into units too. NULL
+# the groups of each token in `tokens` (`cells`). Bing reads every group naming
+# a token as one, so its groups merge by `group_key` into units too. The
+# rules, units and other lines are Bingbot's reading for every token;
+# `cells` holds, per reading the tokens need (bing_token_reading()), that
+# reading's `groups` and `selected`, for cd_join_selected(): a misspelled
+# `Useragent` line opens a group for bingbot alone (ROBO-tteivedo). NULL
 # for a body its parser refuses at a parse limit: there is no inventory,
 # and its cells read not_evaluated.
 cd_bing_view <- function(body, tokens) {
-  inv <- parse_inventory_bing_v1(body, tokens)
+  reading <- bing_token_reading(tokens)
+  inv <- parse_inventory_bing_v1(body, tokens[reading == "bingbot"])
   if (!inv$parsed) {
     return(NULL)
   }
-  selected <- inv$selected
-  names(selected) <- tokens
+  cells <- lapply(split(tokens, reading), function(own) {
+    view <- if (identical(bing_token_reading(own[[1L]]), "bingbot")) {
+      inv
+    } else {
+      parse_inventory_bing_v1(body, own)
+    }
+    names(view$selected) <- own
+    view[c("groups", "selected")]
+  })
   list(size = length(body), rules = inv$rules, units = cd_units(inv$groups),
-       other = inv$other_lines, groups = inv$groups, selected = selected)
+       other = inv$other_lines, cells = cells)
 }
 
 # Yandex's view of the bytes it reads: its core's own parse inventory
@@ -2926,7 +2944,8 @@ cd_join_inventory <- function(views, key, label, state, matched_line,
 # the lines of every group of the reader's parse inventory whose start line
 # the core's selection for the cell's token names (Policy::EvaluateToken's
 # selection groups), merged in line order; membership is taken from the core,
-# never re-derived from `group_key`. Empty for a cell with no `group_token`
+# never re-derived from `group_key`. Bing's groups are those of the token's
+# own reading (cd_bing_view()). Empty for a cell with no `group_token`
 # (a status cell, a declined one, or a selection with no group).
 cd_join_selected <- function(reader_views, label, state, token, group_token) {
   n <- length(token)
@@ -2937,9 +2956,14 @@ cd_join_selected <- function(reader_views, label, state, token, group_token) {
     view <- reader_views[[u]]
     idx <- which(use & vk == u)
     for (t in unique(token[idx])) {
-      hit <- view$groups$line %in% view$selected[[t]]
+      own <- if (is.null(view$cells)) {
+        view
+      } else {
+        view$cells[[bing_token_reading(t)]]
+      }
+      hit <- own$groups$line %in% own$selected[[t]]
       lines[idx[token[idx] == t]] <- list(
-        sort(as.integer(unlist(view$groups$lines[hit])))
+        sort(as.integer(unlist(own$groups$lines[hit])))
       )
     }
   }

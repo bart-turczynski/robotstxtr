@@ -15,7 +15,9 @@ robots_inspect_user_agents(
 
 \item{backend}{One of \code{"google"}, \code{"bing"}, \code{"yandex"}, or \code{"rfc9309"}.
 A backend without a parse inventory reports \code{not_available}; it never
-borrows Google's interpretation.}
+borrows Google's interpretation. \code{"bing"} gives Bingbot's reading, which
+obeys the misspelled names \verb{User agent} and \code{Useragent}; AdIdxBot obeys
+only the first, and any other token neither.}
 
 \item{source_id}{A single non-empty character string identifying the supplied
 document. Defaults to \code{"supplied"}.}

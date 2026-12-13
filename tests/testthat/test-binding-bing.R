@@ -250,3 +250,204 @@ test_that("public facade evaluates Bing on supplied and fetched 200 bodies", {
   expect_identical(fetched$matcher_status, "evaluated")
   expect_identical(fetched$url_decision, "disallow")
 })
+
+# --- Misspelled field names (robotstxtbing 0.3.0) ---------------------------
+
+# robotstxtbing 0.3.0 spec 9.2.4, written out here as the second source beside
+# bing_misspelled_fields(): Bing Webmaster Tools tester readings on two dates,
+# not crawler logs.
+bb_disallow <- c("Disalow", "Disallow-extra", "Dissallow", "Dissalow",
+                 "Diasllow", "Disallaw", "Disallowed", "Disalowed",
+                 "Disallawx")
+bb_agent <- c("User agent", "Useragent")
+bb_obeys <- function(name, token) {
+  token == "bingbot" ||
+    (token == "adidxbot" &&
+       name %in% c("Disalow", "Disallow-extra", "User agent"))
+}
+bb_decides <- function(body, token, path = "/x") {
+  row <- robots_evaluate_text_v1(body, paste0("https://example.com", path),
+                                 token, reader = "bing")$results
+  stopifnot(identical(row$matcher_status, "evaluated"))
+  row$url_decision
+}
+
+test_that("each misspelled name is obeyed for the crawlers that obey it", {
+  for (token in c("bingbot", "AdIdxBot", "examplebot")) {
+    reading <- bing_token_reading(token)
+    for (group in c(token, "*")) {
+      # AdIdxBot takes no `*` group.
+      selects <- group != "*" || reading != "adidxbot"
+      for (name in c(bb_disallow, bb_agent)) {
+        info <- paste(token, group, name)
+        body <- if (name %in% bb_agent) {
+          paste0(name, ": ", group, "\nDisallow: /x\n")
+        } else {
+          paste0("User-agent: ", group, "\n", name, ": /x\n")
+        }
+        blocks <- selects && bb_obeys(name, reading)
+        expect_identical(bb_decides(body, token),
+                         if (blocks) "disallow" else "allow", info = info)
+        # The four fields of one inventory agree with the decision.
+        inv <- bing_parse_inventory(list(charToRaw(body)), token)[[1L]]
+        hit <- bb_eval_one(body, token, "/x")
+        expect_identical(hit$matched_line, if (blocks) 2L else NA_integer_,
+                         info = info)
+        expect_true(all(inv$selected[[1L]] %in% inv$groups$line), info = info)
+        if (blocks) {
+          expect_identical(inv$selected[[1L]], 1L, info = info)
+          expect_true(2L %in% inv$rules$line, info = info)
+        }
+        unread <- inv$other_lines$line[inv$other_lines$type == "unknown"]
+        expect_identical(length(unread), if (bb_obeys(name, reading)) 0L else
+          1L, info = info)
+      }
+    }
+  }
+})
+
+test_that("only the exact spelling with a colon is obeyed", {
+  ignored <- c(chartr(paste(letters, collapse = ""),
+                      paste(LETTERS, collapse = ""),
+                      c(bb_disallow, bb_agent)),
+               ascii_lower(c(bb_disallow, bb_agent)), "Disallows", "Allowed",
+               "Dis allow", "User-agents", "User  agent", "User_agent")
+  for (name in ignored) {
+    for (body in c(paste0("User-agent: bingbot\n", name, ": /x\n"),
+                   paste0(name, ": bingbot\nDisallow: /x\n"))) {
+      expect_identical(bb_decides(body, "bingbot"), "allow", info = name)
+    }
+  }
+  expect_identical(bb_decides("User-agent: bingbot\nDisalow /x\n", "bingbot"),
+                   "allow")
+  expect_identical(bb_decides("Useragent bingbot\nDisallow: /x\n", "bingbot"),
+                   "allow")
+  # Blanks around the name are trimmed, as for an exact one.
+  expect_identical(
+    bb_decides(" Useragent\t : bingbot\n\tDisalow : /x\n", "bingbot"),
+    "disallow"
+  )
+})
+
+test_that("the R copy of the misspelled names matches Bing's parser", {
+  fields <- bing_misspelled_fields()
+  expect_setequal(fields$name, c(bb_disallow, bb_agent))
+  expect_identical(fields$type == "user-agent", fields$name %in% bb_agent)
+  controls <- c("disalow", "DISALOW", "user agent", "useragent", "Allowed",
+                "Disallows", "User-agent", "Disallow", "Allow", "Sitemap",
+                "User-agents", "Disalowé", "")
+  lines <- c(paste0(c(fields$name, controls), ": /x"),
+             paste0(" ", fields$name, "\t: /x #"), fields$name,
+             paste(fields$name, "/x"))
+  for (reading in c("canonical", "bingbot", "adidxbot")) {
+    for (line in lines) {
+      raw <- charToRaw(line)
+      inv <- bing_parse_inventory(list(raw), reading = reading)[[1L]]
+      kind <- if (length(inv$groups$line) > 0L) {
+        "agent"
+      } else if (length(inv$rules$line) > 0L) {
+        "rule"
+      } else {
+        "other"
+      }
+      got <- bing_line_kinds(list(raw), reading)
+      expect_identical(if (got %in% c("agent", "rule")) got else "other",
+                       kind, info = paste(reading, line))
+    }
+    if (reading != "canonical") {
+      expect_identical(fields[[reading]],
+                       vapply(fields$name, bb_obeys, NA, token = reading,
+                              USE.NAMES = FALSE))
+    }
+  }
+})
+
+test_that("an inventory is of one reading and refuses tokens of another", {
+  body <- list(charToRaw("Useragent: bingbot\nDisalow: /x\n"))
+  expect_identical(bing_token_reading(c("BingBot", "ADIDXBOT", "Foo", "*")),
+                   c("bingbot", "adidxbot", "canonical", "canonical"))
+  for (tokens in list(c("bingbot", "adidxbot"), c("bingbot", "Foo"),
+                      c("Foo", "adidxbot"))) {
+    expect_error(bing_parse_inventory(body, tokens),
+                 class = "robotstxtr_bing_reading_mismatch")
+  }
+  expect_error(bing_parse_inventory(body, "Foo", reading = "bingbot"),
+               class = "robotstxtr_bing_reading_mismatch")
+  # The native routine refuses a mix on its own.
+  expect_error(robotstxtr_bing_inventory_(body, "Foo", "bingbot"))
+  expect_error(robotstxtr_bing_inventory_(body, "bingbot", "canonical"))
+  # With no token the reading is Bingbot's, and so is the public inventory.
+  expect_identical(bing_parse_inventory(body)[[1L]]$rules$line, 2L)
+  expect_length(bing_parse_inventory(body, "Foo")[[1L]]$rules$line, 0L)
+  inv <- parse_inventory_v1(body[[1L]], readers = "bing")
+  expect_identical(inv$groups$line[inv$groups$reader_view == "bing"], 1L)
+  expect_identical(inv$rules$line[inv$rules$status == "available"], 2L)
+})
+
+test_that("the binding refuses a reading it does not know", {
+  for (reading in c("Bingbot", "generic", "")) {
+    expect_error(robotstxtr_bing_inventory_(list(raw()), character(), reading),
+                 "reading must be", fixed = TRUE, info = reading)
+  }
+})
+
+test_that("a NUL in a field name is no misspelled name", {
+  # `Dis<NUL>low` is as long as `Disalow`; line 4 makes the validator ask how
+  # each reader takes the rules.
+  body <- charToRaw(paste0("User-agent: bingbot\nDis~low: /\nDisalow: /x\n",
+                           "Disalow: /x\n"))
+  body[body == charToRaw("~")] <- as.raw(0L)
+  d <- robots_validate_text(body)$diagnostics
+  expect_identical(d$line[d$code == "duplicate_rule"], 4L)
+  expect_identical(
+    robots_evaluate_text_v1(body, "https://example.com/a", "bingbot",
+                            reader = "bing")$results$url_decision, "allow"
+  )
+})
+
+test_that("a file over Bing's rule limit tells the caller why", {
+  # 16,384 rules are read; misspelled ones count for every token.
+  file <- function(...) {
+    keys <- c(...)
+    paste0("User-agent: *\n", paste0(keys, ": /a\n", collapse = ""))
+  }
+  ask <- function(body, token) {
+    robots_evaluate_text_v1(body, "https://example.com/a", token,
+                            reader = "bing")$results
+  }
+  at_limit <- file(rep(c("Disallow", "Disalow"), 8192L))
+  over <- list(file(rep("Disallow", 16385L)), file(rep("Dissallow", 16385L)),
+               file(rep("Disallow", 16384L), "Disalow"))
+  for (token in c("bingbot", "adidxbot", "examplebot")) {
+    expect_identical(ask(at_limit, token)$matcher_status, "evaluated",
+                     info = token)
+    for (body in over) {
+      row <- ask(body, token)
+      expect_identical(row$matcher_status, "matcher_input_limit_exceeded",
+                       info = token)
+      expect_identical(row$reason, "rule_limit_exceeded", info = token)
+      expect_identical(row$error_class,
+                       "robots_matcher_input_limit_exceeded", info = token)
+      expect_identical(row$url_decision, NA_character_, info = token)
+    }
+  }
+})
+
+test_that("allowed_by_robots_text() keeps Google's answer for these names", {
+  # It always runs Google's matcher, whose typo list is its own and folds case.
+  ask <- function(body, token) {
+    allowed_by_robots_text(body, "https://example.com/x",
+                           token)$results$allowed
+  }
+  for (name in c(bb_disallow, bb_agent)) {
+    body <- if (name %in% bb_agent) {
+      paste0(name, ": *\nDisallow: /x\n")
+    } else {
+      paste0("User-agent: *\n", name, ": /x\n")
+    }
+    for (token in c("bingbot", "examplebot")) {
+      expect_false(ask(body, token), info = name)
+      expect_false(ask(ascii_lower(body), token), info = name)
+    }
+  }
+})

@@ -67,6 +67,41 @@ DirectiveName classify_name(std::string_view name) noexcept {
   return DirectiveName::unknown;
 }
 
+struct ObservedNameEntry {
+  std::string_view name;
+  ObservedName meaning;
+};
+
+// The misspelled names the tester obeyed on two dates, each on the profiles it
+// was observed on (spec 9.2.4; owner ruling of 2026-12-12; BING-rmlmuqxr). The
+// match is byte for byte: no case folding and no prefix or suffix matching,
+// because no other spelling or capitalization has been observed.
+constexpr ObservedNameEntry kObservedNames[] = {
+    // name, {directive, bingbot, adidxbot}
+    {"Disalow", {DirectiveName::disallow, true, true}},
+    {"Disallow-extra", {DirectiveName::disallow, true, true}},
+    {"Dissallow", {DirectiveName::disallow, true, false}},
+    {"Dissalow", {DirectiveName::disallow, true, false}},
+    {"Diasllow", {DirectiveName::disallow, true, false}},
+    {"Disallaw", {DirectiveName::disallow, true, false}},
+    {"Disallowed", {DirectiveName::disallow, true, false}},
+    {"Disalowed", {DirectiveName::disallow, true, false}},
+    {"Disallawx", {DirectiveName::disallow, true, false}},
+    {"User agent", {DirectiveName::user_agent, true, true}},
+    {"Useragent", {DirectiveName::user_agent, true, false}},
+};
+
+constexpr ObservedName kNotObserved = {DirectiveName::none, false, false};
+
+ObservedName find_observed_name(std::string_view name) noexcept {
+  for (const ObservedNameEntry& entry : kObservedNames) {
+    if (name == entry.name) {
+      return entry.meaning;
+    }
+  }
+  return kNotObserved;
+}
+
 ByteSpan span_at(const PhysicalLine& line, ByteRange range) noexcept {
   return {line.position_at(range.begin), range.end - range.begin};
 }
@@ -83,7 +118,8 @@ ClassifiedRecord base_record(PhysicalLine line, std::string_view syntax,
           {},
           start,
           start,
-          start};
+          start,
+          kNotObserved};
 }
 
 }  // namespace
@@ -150,6 +186,9 @@ ClassifiedRecord classify_directive(PhysicalLine line) noexcept {
 
   result.status = LexicalStatus::directive;
   result.directive = classify_name(result.name);
+  if (result.directive == DirectiveName::unknown) {
+    result.observed = find_observed_name(result.name);
+  }
   result.diagnostic_span = result.name_span;
   return result;
 }

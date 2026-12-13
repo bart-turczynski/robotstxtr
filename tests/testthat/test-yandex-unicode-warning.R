@@ -373,18 +373,24 @@ test_that("a rule Yandex ignores is not the earlier rule of one it applies", {
 })
 
 # The readers of any crawler whose decision for `path` deleting the last of
-# `lines` changes.
+# `lines` changes. A `token` of NULL asks Bing as its two crawlers too, which
+# obey misspelled field names no other token does.
 repeat_readers <- function(lines, path, token = "examplebot") {
   decide <- function(lines) {
     vapply(c("google", "bing", "yandex", "rfc9309"), function(reader) {
-      robots_evaluate_text_v1(
-        yandex_repeat_body(lines), paste0("https://example.com", path),
-        token, reader, reader
-      )$results$url_decision
+      if (is.null(token)) {
+        token <- c("examplebot", if (reader == "bing") {
+          c("bingbot", "adidxbot")
+        })
+      }
+      url <- rep(paste0("https://example.com", path), length(token))
+      paste(robots_evaluate_text_v1(
+        yandex_repeat_body(lines), url, token, reader, reader
+      )$results$url_decision, collapse = " ")
     }, "")
   }
   with <- decide(lines)
-  # A reader that refuses the file decides nothing (NA) either way.
+  # A reader that refuses the file decides nothing ("NA") either way.
   names(with)[which(with != decide(lines[-length(lines)]))]
 }
 
@@ -550,10 +556,36 @@ test_that("two spellings a reader treats as one are still a repeat", {
 })
 
 test_that("a line only Google applies still repeats or is tied by another", {
-  for (first in c("Disalow: /x", "Disallow: /x", "Allow /x", "Allow: /x")) {
-    lines <- list("User-agent: *", first, "Disalow: /x")
+  for (first in c("disalow: /x", "Disallow: /x", "Allow /x", "Allow: /x")) {
+    lines <- list("User-agent: *", first, "disalow: /x")
     expect_identical(yandex_repeat_lines(lines), 3L, info = first)
-    expect_identical(repeat_readers(lines, "/x"), character(), info = first)
+    expect_identical(repeat_readers(lines, "/x", NULL), character(),
+                     info = first)
+  }
+})
+
+test_that("a misspelled rule is a repeat only where its Bing crawlers agree", {
+  # robotstxtbing 0.3.0: Bingbot obeys `Disalow` and `Dissallow`, AdIdxBot the
+  # first. list(agent, first, second, whether the second has a row).
+  for (case in list(
+    list("*", "Allow /x", "Disalow: /x", FALSE),
+    list("*", "Disallow /x", "Dissallow: /x", FALSE),
+    list("*", "Allow: /x", "Disalow: /x", TRUE),
+    list("*", "Disalow: /x", "Dissallow: /x", TRUE),
+    list("bingbot", "disalow: /x", "Disalow: /x", FALSE),
+    list("adidxbot", "Allow /x", "Disalow: /x", FALSE),
+    list("adidxbot", "Allow /x", "Dissallow: /x", TRUE),
+    list("adidxbot", "Dissallow: /x", "Disalow: /x", FALSE),
+    list("Foo", "Allow /x", "Disalow: /x", TRUE),
+    list("Foo", "Disallow /x", "Dissallow: /x", TRUE)
+  )) {
+    info <- paste(unlist(case[1:3]), collapse = " | ")
+    lines <- list(paste("User-agent:", case[[1L]]), case[[2L]], case[[3L]])
+    expect_identical(yandex_repeat_lines(lines), if (case[[4L]]) 3L else
+      integer(), info = info)
+    # A line with a row changes no reader's decision, and one without does.
+    expect_identical(length(repeat_readers(lines, "/x", NULL)) == 0L,
+                     case[[4L]], info = info)
   }
 })
 

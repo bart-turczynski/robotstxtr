@@ -33,6 +33,15 @@ bool is_access_record(const ClassifiedRecord& record) noexcept {
          is_recognized(record, DirectiveName::disallow);
 }
 
+// Whether the record uses up one access rule of the limit. An observed
+// misspelling of an access name counts whichever profile accepts it, so no
+// profile's reading of the body can exceed the limit (BING-rmlmuqxr).
+bool counts_as_access_rule(const ClassifiedRecord& record) noexcept {
+  return is_access_record(record) ||
+         record.observed.directive == DirectiveName::allow ||
+         record.observed.directive == DirectiveName::disallow;
+}
+
 bool is_classified_record(const ClassifiedRecord& record) noexcept {
   return record.status != LexicalStatus::blank;
 }
@@ -175,7 +184,7 @@ ParserResult parse_to_ir(std::string_view body) {
   for (const PhysicalLine& line : scanned.lines) {
     const ClassifiedRecord record = classify_directive(line);
     const bool counts_as_record = is_classified_record(record);
-    const bool counts_as_rule = is_access_record(record);
+    const bool counts_as_rule = counts_as_access_rule(record);
 
     if (counts_as_record &&
         classified_record_count == kMaxClassifiedRecords) {

@@ -13,7 +13,7 @@
 BC_PAGE <- "design/backend-comparison.md"
 BC_LEDGER <- "design/backend-evidence-inventory.tsv"
 BC_IMPACT <- "dev/backend-comparison/impact.tsv"
-BC_REPLAY <- "dev/union-replay/results"
+BC_REPLAY <- "dev/union-replay/results-8d9dcce"
 BC_VENDOR <- "inst/vendor"
 
 BC_SCHEMA <- "backend-evidence-inventory/1"
@@ -62,6 +62,10 @@ BC_CAUSES <- c(
   "yandex-precolon-space" = "A space or tab before the colon is ignored",
   "bing-inert-non-ascii" =
     "A rule with a character of the measured inert set is ignored",
+  "bing-misspelled-field" = paste(
+    "A field name misspelled in one of eleven exact ways, such as Disalow, is",
+    "obeyed (AdIdxBot: three of them)"
+  ),
   "google-body-limit" =
     "Only the first 512,000 bytes are read, not 524,288",
   "url-normalization-rfc3986" =

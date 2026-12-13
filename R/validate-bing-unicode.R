@@ -1,9 +1,11 @@
 # Bing's adopted inert set, robotstxtbing 0.2.0 spec section 10 (amended
 # 2026-12-03). The Disallow sweep is Tester evidence for Bingbot and
 # AdIdxBot; Allow, wildcard forms and generic tokens are inferred.
-# Read Bing's exact field names and full physical lines, not Google's
-# prefix/typo grammar, NUL cut or 16,663-byte line buffer.
-bing_unicode_rule_diagnostic <- function(line_bytes) {
+# Read Bing's own field names and full physical lines, not Google's
+# prefix/typo grammar, NUL cut or 16,663-byte line buffer. `crawlers` names
+# the only Bing crawlers that read the line as a rule, where its field name is
+# a misspelled one they obey (bing_rule_crawlers()); NULL for an exact name.
+bing_unicode_rule_diagnostic <- function(line_bytes, crawlers = NULL) {
   hash <- match(as.raw(0x23), line_bytes, nomatch = length(line_bytes) + 1L)
   bytes <- line_bytes[seq_len(hash - 1L)]
   colon <- match(as.raw(0x3a), bytes)
@@ -39,8 +41,24 @@ bing_unicode_rule_diagnostic <- function(line_bytes) {
   key <- bytes[seq_len(colon - 1L)]
   key <- key[!key %in% as.raw(c(0x20, 0x09))]
   list(
-    directive = rawToChar(ascii_lower_raw_v1(key)),
+    directive = if (is.null(crawlers)) {
+      rawToChar(ascii_lower_raw_v1(key))
+    } else {
+      "disallow"
+    },
     message = paste0(
+      if (!is.null(crawlers)) {
+        sprintf(
+          if (length(crawlers) == 1L) {
+            paste0("Of Bing's crawlers, only %s has this line as a rule: it ",
+                   "reads `%s` as `Disallow`. ")
+          } else {
+            paste0("%s have this line as a rule: they read `%s` as ",
+                   "`Disallow`. ")
+          },
+          paste(crawlers, collapse = " and "), rawToChar(key)
+        )
+      },
       "The package's Bing backend ignores this rule because its value ",
       "contains ", listed, ". The affected set comes from Bing Tester ",
       "Disallow observations for Bingbot and AdIdxBot (one or two dates ",
@@ -51,4 +69,24 @@ bing_unicode_rule_diagnostic <- function(line_bytes) {
       }
     )
   )
+}
+
+# The misspelled Disallow lines that one of Bing's crawlers applies as rules
+# (bing_misspelled_fields()), as `line`, in order, and `crawlers`, a list of
+# the names of those that do (ROBO-tteivedo): each only in a group it selects,
+# so `Disalow` under `User-agent: Foo` is no crawler's. `views` is
+# bing_crawler_views(). Linear in the lines.
+bing_rule_crawlers <- function(views) {
+  if (is.null(views)) {
+    return(list(line = integer(), crawlers = list()))
+  }
+  lines <- lapply(views$crawlers, function(own) {
+    held <- own$groups$group_id[own$groups$line %in% own$selected[[1L]]]
+    setdiff(own$rules$line[own$rules$group_id %in% held],
+            views$canonical$rules$line)
+  })
+  line <- unlist(lines, use.names = FALSE)
+  crawler <- rep(bing_crawler_labels[names(lines)], lengths(lines))
+  by_line <- split(unname(crawler), line)
+  list(line = as.integer(names(by_line)), crawlers = unname(by_line))
 }

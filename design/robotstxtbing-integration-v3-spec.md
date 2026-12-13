@@ -1,6 +1,6 @@
 # `robotstxtbing` backend integration contract v3
 
-- Status: **owner-approved pin of 2026-12-06 (ROBO-jtsmzesl); implementation-authorizing for the re-vendor**
+- Status: **superseded by [`robotstxtbing-integration-v4-spec.md`](robotstxtbing-integration-v4-spec.md) on 2026-12-13 (ROBO-tteivedo); kept as the record of the 0.2.0 adoption. Was: owner-approved pin of 2026-12-06 (ROBO-jtsmzesl), implementation-authorizing for the re-vendor**
 - Contract ID: `robotstxtr.bing-backend/v3`
 - Supersedes: [`robotstxtbing-integration-v2-spec.md`](robotstxtbing-integration-v2-spec.md) (`robotstxtr.bing-backend/v2`)
 - Host facade: `robotstxtr.engine-aware/v2`, activation schema revision `2026-07-24.1` (unchanged)

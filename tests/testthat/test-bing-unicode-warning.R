@@ -59,10 +59,62 @@ test_that("Bing grammar, comments and encoded controls avoid false warnings", {
     " \tDiSaLlOw \t: /caf\u00e9#comment\n"
   )
   rows <- bing_unicode_rows(robots_validate_text(body))
-  expect_identical(rows$line, 13L)
-  expect_identical(rows$directive, "disallow")
+  # Line 6, `Disalow`, is a rule to Bingbot; line 7 is one to Google alone.
+  expect_identical(rows$line, c(6L, 13L))
+  expect_identical(rows$directive, rep("disallow", 2L))
+  expect_match(rows$message[[1L]],
+               "only Bingbot has this line as a rule: it reads `Disalow` as",
+               fixed = TRUE)
+  expect_no_match(rows$message[[2L]], "has this line as a rule")
   first <- robots_validate_text("\ufeffDisallow: /\u00e9\n")
   expect_identical(nrow(bing_unicode_rows(first)), 0L)
+})
+
+test_that("a misspelled Disallow warns only where a Bing crawler applies it", {
+  # robotstxtbing 0.3.0: Bingbot obeys both names, AdIdxBot the first.
+  who <- function(agent, key) {
+    rows <- bing_unicode_rows(robots_validate_text(
+      paste0(agent, "\n", key, ": /\u00e9\n")
+    ))
+    if (nrow(rows) == 0L) {
+      return(character())
+    }
+    above <- strsplit(agent, "\n", fixed = TRUE)[[1L]]
+    expect_identical(rows$line, length(above) + 1L)
+    expect_identical(rows$directive, "disallow")
+    names <- c("Bingbot", "AdIdxBot")
+    lead <- sub("(has|have) this line as a rule.*", "", rows$message)
+    names[vapply(names, grepl, NA, x = lead, fixed = TRUE)]
+  }
+  cases <- list(
+    list("User-agent: bingbot", "Bingbot", "Bingbot"),
+    list("User-agent: *", "Bingbot", "Bingbot"),
+    list("Useragent: *", "Bingbot", "Bingbot"),
+    list("User-agent: adidxbot", "AdIdxBot", character()),
+    list("User-agent: adidxbot\nUser-agent: bingbot",
+         c("Bingbot", "AdIdxBot"), "Bingbot"),
+    list("User-agent: Foo", character(), character())
+  )
+  for (case in cases) {
+    expect_identical(who(case[[1L]], "Disalow"), case[[2L]],
+                     info = case[[1L]])
+    expect_identical(who(case[[1L]], "Dissallow"), case[[3L]],
+                     info = case[[1L]])
+    expect_identical(who(case[[1L]], "disalow"), character(),
+                     info = case[[1L]])
+  }
+  both <- "User-agent: adidxbot\nUser-agent: bingbot\n%s: /\u00e9\n"
+  expect_match(bing_unicode_rows(robots_validate_text(
+    sprintf(both, "Disalow")
+  ))$message, "^Bingbot and AdIdxBot have this line as a rule: they read")
+  expect_match(bing_unicode_rows(robots_validate_text(
+    sprintf(both, "Dissallow")
+  ))$message, "^Of Bing's crawlers, only Bingbot has this line as a rule: it")
+  # A `*` group is no longer Bingbot's once a line names it.
+  rows <- bing_unicode_rows(robots_validate_text(
+    "User-agent: *\nDisalow: /\u00e9\n\nUseragent: bingbot\nDisallow: /a\n"
+  ))
+  expect_identical(nrow(rows), 0L)
 })
 
 test_that("malformed values keep encoding diagnostics without Unicode claims", {

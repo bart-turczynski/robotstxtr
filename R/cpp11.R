@@ -8,8 +8,8 @@ robotstxtr_bing_extract_request_target_ <- function(url) {
   .Call(`_robotstxtr_robotstxtr_bing_extract_request_target_`, url)
 }
 
-robotstxtr_bing_inventory_ <- function(bodies, tokens) {
-  .Call(`_robotstxtr_robotstxtr_bing_inventory_`, bodies, tokens)
+robotstxtr_bing_inventory_ <- function(bodies, tokens, reading) {
+  .Call(`_robotstxtr_robotstxtr_bing_inventory_`, bodies, tokens, reading)
 }
 
 robotstxtr_bing_contract_info_ <- function() {

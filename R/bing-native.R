@@ -28,16 +28,62 @@ bing_evaluate_batch <- function(bodies, body_index, product_tokens, targets) {
   native
 }
 
+# How Bing's parser reads a body for each product token (robotstxtbing 0.3.0,
+# ROBO-tteivedo): "bingbot" and "adidxbot", in any ASCII case, obey misspelled
+# field names (bing_misspelled_fields()); every other token is "canonical".
+bing_token_reading <- function(product_tokens) {
+  token <- ascii_lower(as.character(product_tokens))
+  token[!token %in% c("bingbot", "adidxbot")] <- "canonical"
+  token
+}
+
+# The names messages give the two crawlers with a reading of their own.
+bing_crawler_labels <- c(bingbot = "Bingbot", adidxbot = "AdIdxBot")
+
+# The misspelled field names Bing's crawlers obey (robotstxtbing 0.3.0, spec
+# 9.2.4; ROBO-tteivedo): `name`, in the one spelling and capitalization
+# obeyed, the directive it is read as (`type`), and whether each crawler
+# obeys it. Seen on two dates in Bing Webmaster Tools' tester, not in crawler
+# logs. An R copy for bing_line_kinds(); test-binding-bing.R holds it to the
+# parser.
+bing_misspelled_fields <- function() {
+  data.frame(
+    name = c("Disalow", "Disallow-extra", "Dissallow", "Dissalow", "Diasllow",
+             "Disallaw", "Disallowed", "Disalowed", "Disallawx",
+             "User agent", "Useragent"),
+    type = c(rep("disallow", 9L), rep("user-agent", 2L)),
+    bingbot = TRUE,
+    adidxbot = c(TRUE, TRUE, rep(FALSE, 7L), TRUE, FALSE),
+    stringsAsFactors = FALSE
+  )
+}
+
 # The parse inventory of each body in `bodies` (a list of raw vectors, each
-# parsed once), read through robotstxtbing's Policy::inventory()
-# (ROBO-clmquwuo): per body a list with `parse_status` and, when the body
-# parsed, `groups`, `rules`, `other_lines`, `diagnostics` and `selected`,
-# the start lines of the groups Policy::EvaluateToken selects for each of
-# `product_tokens` (NULL for a token it does not evaluate). See the TU
-# header of robotstxtr_bing_inventory_() for each column.
-bing_parse_inventory <- function(bodies, product_tokens = character()) {
+# parsed once), read through robotstxtbing's
+# Policy::inventory(SelectionProfile) (ROBO-clmquwuo, ROBO-tteivedo): per body
+# a list with `parse_status` and, when the body parsed, `groups`, `rules`,
+# `other_lines`, `diagnostics` and `selected`, the start lines of the groups
+# Policy::EvaluateToken selects for each of `product_tokens` (NULL for a token
+# it does not evaluate). All of them are of one `reading`
+# (bing_token_reading()): the tokens' own, or, with no token, Bingbot's.
+# Tokens of another reading than that one are an error: their `selected` would
+# name groups the inventory does not hold. See the TU header of
+# robotstxtr_bing_inventory_() for each column.
+bing_parse_inventory <- function(bodies, product_tokens = character(),
+                                 reading = NULL) {
+  needed <- unique(bing_token_reading(product_tokens))
+  if (is.null(reading)) {
+    reading <- if (length(needed) == 0L) "bingbot" else needed[[1L]]
+  }
+  if (!all(needed %in% reading)) {
+    robots_abort(
+      "One Bing inventory cannot serve tokens that read the body differently.",
+      "robotstxtr_bing_reading_mismatch"
+    )
+  }
   robotstxtr_bing_inventory_(bodies = bodies,
-                             tokens = as.character(product_tokens))
+                             tokens = as.character(product_tokens),
+                             reading = reading)
 }
 
 # Convert one absolute HTTP(S) URL to its origin-form request target using

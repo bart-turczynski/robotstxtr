@@ -208,7 +208,9 @@ U+0308, U+030A or U+0327. Names the code point, UTF-8 bytes and
 byte column. The set follows Bing Tester Disallow observations for
 Bingbot and AdIdxBot, on one or two dates per character; Allow,
 wildcard forms and generic-token behavior are inferred. This is
-not verified crawler behavior. Reads Bing's exact field names,
+not verified crawler behavior. Reads Bing's field names (a
+misspelled one such as \code{Disalow} only where Bingbot or AdIdxBot
+obeys it, in a group that crawler follows; the message names it),
 comment boundaries and full physical lines; values with malformed
 UTF-8 keep their existing encoding diagnostics. No automatic
 percent-encoding repair is recommended. \cr
@@ -792,7 +794,10 @@ since Bing does not read that line as User-agent. \cr
 \code{user_agent_duplicate_in_group} \tab info \tab
 A User-agent line repeats a name, in any case or \code{*}, already in
 its own group, which changes nothing (RFC 9309 section 2.2.1). Anchored
-on the repeated line; the message names the first line naming it. Blank,
+on the repeated line; the message names the first line naming it and,
+in a file with a misspelled field name that Bingbot obeys, which of
+Bing, its crawlers and Yandex read only the repeat as a User-agent
+line. Blank,
 comment, Crawl-delay and unknown-field lines between the two names were
 checked against the Bing and Yandex testers (2026-11-21). A name on
 line 1 behind a UTF-8 byte-order mark is left out, as for
@@ -1165,7 +1170,12 @@ is live when it blocks any of them, and the message names those. The
 message advises deleting the line and, if that leaves its group with no
 rule, writing an empty \verb{Allow:} there, since without one the group joins
 the next one (an empty \verb{Disallow:} can open the whole site on Yandex); for
-a live line meant to block, it advises a plain \code{Disallow}. A line with one
+a live line meant to block, it advises a plain \code{Disallow}. In a file with a
+misspelled field name that Bingbot obeys (below), a canceled or redundant
+line gets no advice, since what Bing does without it depends on the lines
+around it: the message says whether Bingbot or AdIdxBot obeys the line and
+gets the same rule from no other, or follows no identical Allow, and asks
+to check what the two do before changing it. A line with one
 of these three codes gets no \code{disallow_tied_by_allow}, \code{duplicate_rule} or
 \code{rule_lowercase_escape_twin} row, and no other line is said to repeat it.
 
@@ -1197,6 +1207,10 @@ not one ending in \code{$}) and hold no non-empty \code{Allow} is in a full bloc
 the \code{*} Disallows it lacks add nothing, so only its lost \code{*} Allow rules are
 listed, as rules that may be meant as exceptions. An empty \verb{Allow:} does not
 cancel a full block.
+
+In a file with a misspelled field name that Bingbot obeys (below), Bingbot
+or AdIdxBot may obey a \code{*} rule that one of these three rows names; the row
+then says so and keeps the rest to Google and Yandex.
 
 A lost \code{*} Disallow is a \code{wildcard_disallows_not_inherited} warning when a
 path it matches (the pattern with each \code{*} as nothing or \code{x}, and unless it
@@ -1245,7 +1259,8 @@ and \code{-} removed, is \code{usageaitraining} in any case. Google's parser joi
 User-agent lines that no Allow or Disallow line separates into one group;
 the Bing parser joins them across blank and comment lines and ends the
 group at a \code{Sitemap}, \code{Crawl-delay} or unknown field line (a Google
-\code{User-agent} typo among them), and the Yandex parser joins only
+\code{User-agent} typo among them, but for the two that Bingbot or AdIdxBot
+obeys, below), and the Yandex parser joins only
 consecutive User-agent lines, ending the group at a blank or comment line
 or one with a colon that is not \code{User-agent} to it, such as a typo
 (\code{design/engine-disagreements.md} classes 1 and 1b). So a training
@@ -1286,7 +1301,8 @@ the later line: a warning when a directive (\code{Sitemap}, \code{Crawl-delay},
 \code{Host}, \code{Clean-param}, \code{Content-Signal} or any unknown field) lies between,
 since the package's Bing matcher ends the group at any field with a
 colon and an ASCII name but User-agent, Allow and Disallow, a
-\code{User-agent} typo among them (\code{design/engine-disagreements.md} class 1; a
+\code{User-agent} typo among them, but for the two that Bingbot or AdIdxBot
+obeys, below (\code{design/engine-disagreements.md} class 1; a
 line it reads as malformed, an empty name, a name outside ASCII or no
 colon after a recognized field name, is named as untested on Bing instead,
 a line with no colon led by any other word ends the group there (rule
@@ -1336,7 +1352,10 @@ checks do.
 
 For \code{user_agent_repeated_group} and \code{empty_disallow_with_full_block}, every
 engine merges the groups that name one crawler (\code{design/engine-profiles.md}
-section 5e): a repeat is reported once per later group with a rule and
+section 5e), each as it reads their lines: in a file with a misspelled
+field name that Bingbot obeys, the message says where Bingbot or AdIdxBot
+does not follow every one of the groups, or is not blocked. A repeat is
+reported once per later group with a rule and
 crawler, and a line a \verb{user_agent_joined_*}, \code{user_agent_cut} or
 \code{wildcard_rules_not_inherited} report already owns, or a policy-token
 line, draws nothing but still counts for later groups. The warning fires
@@ -1353,20 +1372,24 @@ as the wildcard codes do.
 
 For \code{user_agent_duplicate_in_group}, a User-agent line that repeats a name
 already in its own group, in any case (\code{*} included), is reported on the
-repeated line; the row is info, so \code{validation_status} is unchanged. RFC 9309
-section 2.2.1 matches a product token case-insensitively, so the repeat
-changes nothing and the line can be deleted. Blank, comment, Crawl-delay and
-unknown-field lines between the two names were checked against the Bing and
-Yandex testers (2026-11-21). Names are compared as written, folded to ASCII
-lowercase, so \verb{Foo Bot} and \code{foo} stay apart: Google reads only \code{Foo} from
-the first. A line that a \verb{user_agent_joined_*}, \code{user_agent_cut} or
-\code{wildcard_rules_not_inherited} report already owns draws nothing but still
-counts as an earlier name; a policy-token line is left to \verb{ai_training_*} and
-never counts as an earlier name, and neither does line 1 behind a full
-UTF-8 byte-order mark, as for \code{user_agent_repeated_group}: Bing reads the
-name only from the repeat. A group with no rule line draws nothing. A
-repeat across a blank or a directive that still joins the group counts as
-in-group, unless a join row owns that line.
+repeated line; the row is info, so \code{validation_status} is unchanged. RFC
+9309 section 2.2.1 matches a product token case-insensitively, so the repeat
+changes nothing and the line can be deleted. In a file with a misspelled
+field name that Bingbot obeys, the message gives no such advice: it says
+which of Bing, its crawlers and Yandex read the repeat as a User-agent line
+and not the first line with that name, if any does, and asks to check what
+Bingbot and AdIdxBot do before changing it. Blank, comment,
+Crawl-delay and unknown-field lines between the two names were checked
+against the Bing and Yandex testers (2026-11-21). Names are compared as
+written, folded to ASCII lowercase, so \verb{Foo Bot} and \code{foo} stay apart:
+Google reads only \code{Foo} from the first. A line that a \verb{user_agent_joined_*},
+\code{user_agent_cut} or \code{wildcard_rules_not_inherited} report already owns draws
+nothing but still counts as an earlier name; a policy-token line is left to
+\verb{ai_training_*} and never counts as an earlier name, and neither does line 1
+behind a full UTF-8 byte-order mark, as for \code{user_agent_repeated_group}:
+Bing reads the name only from the repeat. A group with no rule line draws
+nothing. A repeat across a blank or a directive that still joins the group
+counts as in-group, unless a join row owns that line.
 
 For \code{user_agent_groups_same_rules}, separate groups whose sets of rules
 are equal as written could share one group, with their User-agent lines
@@ -1408,6 +1431,17 @@ ruleset reads a fetched file over 512,000 bytes as allow-all, where
 Yandex documents
 500 KB, and Google reads only its first 512,000).
 
+The package's Bing matcher obeys eleven misspelled field names, each in
+this spelling and capitalization only, before a colon. Bingbot and AdIdxBot
+both read \code{Disalow} and \code{Disallow-extra} as \code{Disallow}, and \verb{User agent} as
+\code{User-agent}. Bingbot alone also reads
+\code{Dissallow}, \code{Dissalow}, \code{Diasllow}, \code{Disallaw}, \code{Disallowed}, \code{Disalowed}
+and \code{Disallawx} as \code{Disallow}, and \code{Useragent} as \code{User-agent}. For any
+other crawler Bing's reading has none of them. They rest on Bing Webmaster
+Tools tester readings on two dates, not on crawler logs. Where such a line
+makes the two crawlers read a file otherwise, the rows about Bing read each
+in the groups it follows and name it.
+
 For \code{disallow_tied_by_allow}, an Allow and a Disallow with the same
 pattern match the same paths with the same priority, and Allow wins the
 tie (RFC 9309 section 2.2.2), so the Disallow never applies; with
@@ -1442,8 +1476,10 @@ get \code{duplicate_rule}. An earlier line counts only when each of the
 package's Google, Bing, Yandex and RFC 9309 matchers that applies the later
 line applies the earlier one too, as the same rule: otherwise deleting the
 later line would change what one of them decides (a repeat through a cut
-User-agent value, below, speaks of Google alone). Only Google applies an
-accepted typo such as \code{Disalow}, a missing colon or a longer key. Yandex
+User-agent value, below, speaks of Google alone). Only Google applies a
+missing colon, a longer key or an accepted typo, but for the misspelled
+names Bingbot and AdIdxBot obey, above, which count in the groups that
+crawler follows. Yandex
 ignores a value holding a raw non-ASCII byte, a lower-case escape or an
 escaped unreserved character. Bing ignores some raw non-ASCII characters
 (\code{bing_rule_inert_unicode}) and does not read the others as their escapes.

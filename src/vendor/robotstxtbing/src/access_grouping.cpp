@@ -1,5 +1,6 @@
 #include "access_grouping.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <string_view>
@@ -140,6 +141,23 @@ AccessGroupingIr build_access_grouping_ir(
   }
 
   return result;
+}
+
+std::optional<AccessGroupingIr> build_profile_ir(
+    const AccessGroupingIr& ir, bool ObservedName::*accepted) {
+  if (std::none_of(ir.records.begin(), ir.records.end(),
+                   [accepted](const ClassifiedRecord& record) {
+                     return record.observed.*accepted;
+                   })) {
+    return std::nullopt;
+  }
+  std::vector<ClassifiedRecord> records = ir.records;
+  for (ClassifiedRecord& record : records) {
+    if (record.observed.*accepted) {
+      record.directive = record.observed.directive;
+    }
+  }
+  return build_access_grouping_ir(std::move(records));
 }
 
 }  // namespace robotstxtbing::detail

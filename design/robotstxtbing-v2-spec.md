@@ -1,31 +1,33 @@
 # robotstxtbing compatibility contract v2
 
-> **robotstxtr copy, pinned to robotstxt-cpp-bing commit `dd5063b`**
-> (`dd5063b0093c5c800ceff69c7ad04a60b84a7132`, the target of tag `0.2.0`).
+> **robotstxtr copy, pinned to robotstxt-cpp-bing commit `7b9e479`**
+> (`7b9e4796e949946917a42270483234bc7c7ef743`, the target of tag `0.3.0`).
 > Apart from this note, the file is byte-identical to
 > `design/robotstxtbing-v2-spec.md` at that commit (ROBO-wlhiavfz; resynced by
-> ROBO-jtsmzesl). The draft revision and evidence cutoff below are
-> upstream's; for the vendored payload, `inst/vendor/robotstxtbing/MANIFEST.dcf`
-> (`SiblingSpecRevision: 2026-12-05.1`, `SiblingEvidenceCutoff: 2026-11-26`)
+> ROBO-jtsmzesl and ROBO-tteivedo). The draft revision and evidence cutoff
+> below are upstream's; for the vendored payload,
+> `inst/vendor/robotstxtbing/MANIFEST.dcf`
+> (`SiblingSpecRevision: 2026-12-13.1`, `SiblingEvidenceCutoff: 2026-11-26`)
 > is the release authority.
 >
-> robotstxtr vendors `robotstxtbing` 0.2.0 (tag object `22ba1b6f`, commit
-> `dd5063b`, the manifest's `PayloadCommit`), so the payload is the release
+> robotstxtr vendors `robotstxtbing` 0.3.0 (tag object `9d871d90`, commit
+> `7b9e479`, the manifest's `PayloadCommit`), so the payload is the release
 > this revision describes. The robotstxtr integration contract for it is
-> `design/robotstxtbing-integration-v3-spec.md`.
+> `design/robotstxtbing-integration-v4-spec.md`.
 
 - Status: **architecture approved; compatibility semantics remain
   evidence-gated**
 - Contract ID: `robotstxtbing.compatibility/v2`
-- Draft revision: `2026-12-05.1`
+- Draft revision: `2026-12-13.1`
 - Evidence cutoff: 2026-11-26
 - Supersedes: `robotstxtbing-v1-spec.md` from the pre-migration project history
 - Product-boundary decision: FP `BING-rvnkadzd`
 - Specification review and owner approval: FP `BING-jeeycsyh`
 - Standalone migration source: robotstxtr commit `e1a8b4edca67b769490e199275401c37b188a69c`
 - Migrated source SHA-256: `7878546ad241733240865b62130121957e865855ad1750acbacdbdfd09dc9130`
-- Releases (note dated 2026-12-05): `robotstxtbing` 0.1.0 shipped spec
-  revision `2026-07-23.1`; 0.2.0 ships `2026-12-05.1`
+- Releases (note dated 2026-12-13): `robotstxtbing` 0.1.0 shipped spec
+  revision `2026-07-23.1`; 0.2.0 shipped `2026-12-05.1`; 0.3.0 ships
+  `2026-12-13.1`
 
 This document replaces the v1 draft as the approved architecture contract.
 V1 correctly protected the evidence boundary, but left engineering
@@ -306,6 +308,8 @@ class Policy {
 
   // Added 2026-12-04 (BING-wkcgovqr); see the amendment below.
   const ParseInventory& inventory() const noexcept;
+  // Added 2026-12-12 (BING-rmlmuqxr); see that day's amendment below.
+  const ParseInventory& inventory(SelectionProfile profile) const noexcept;
 };
 
 struct ParseResult {
@@ -338,6 +342,17 @@ assigned.
 > invalidate the references its metadata accessors returned. The move
 > operations stay `noexcept`; a move costs a shared reference-count increment,
 > and the source keeps that storage alive until it is destroyed or assigned.
+
+> **Amendment 2026-12-12 (BING-rmlmuqxr): an inventory per profile.**
+> Since section 9.2.4, the `bingbot` and `adidxbot` profiles can read a body
+> differently from each other and from the generic token mode.
+> `inventory(SelectionProfile)` returns the reading that profile's evaluations
+> use. `inventory()` keeps reading the correctly spelled field names only, and
+> equals `inventory(SelectionProfile::generic_token)`. The join promised below
+> (line, type and value join an evaluation to its row) holds for the inventory
+> of the profile that decided, `TokenSelection::profile`; `inventory()` has no
+> row for a matched rule whose field name is misspelled. For a body with no
+> misspelled name a profile obeys, every call returns the same object.
 
 > **Amendment 2026-12-04 (BING-wkcgovqr): the parse inventory.**
 > `Policy::inventory()` returns this library's own parse of the body, read off
@@ -801,11 +816,24 @@ by the owner's ruling of 2026-12-03 (`BING-kjkthrqi`): a colon-less line whose
 first token is not a recognized directive name ends a stacked User-agent run
 (§9.3 rule 2a); the line still has no access or metadata effect of its own.
 
+**Amendment 2026-12-12 (`BING-rmlmuqxr`): eleven misspelled names.** The
+`bingbot` and `adidxbot` profiles also obey the exact misspelled names listed in
+§9.2.4, each only on the profile the tester was seen to obey it on. Everything
+above stands for every other name, for every other capitalization of those
+names, and for the generic token mode. Prefix and suffix matching stay out.
+
 This project grammar deliberately does not accept arbitrary Unicode space,
 vertical whitespace, prefix/suffix field-name matching, multiple fields per
 line, or backslash escapes.
 
 #### 9.2.1 Field-name tolerance in the Bing tester — evidenced lower bound
+
+> **Amendment 2026-12-12 (`BING-rmlmuqxr`).** The library now obeys the eight
+> enforced names of this subsection on the `bingbot` profile (§9.2.4). Where the
+> text below says that contract v2 is unchanged, that the library ignores all
+> eleven candidates, or that the eight are a compatibility nonclaim, it is the
+> record as of 2026-08-09. The evidence and the "lower bound" reading stand: no
+> prefix rule is implemented.
 
 The exact-equality rule above is a **project grammar choice, not a measurement of
 the tester.** The tester was probed on this point and is more permissive, in a
@@ -866,6 +894,13 @@ contract v2. Contrary Bing evidence requires an explicit later parser revision
 or a compatibility nonclaim.
 
 #### 9.2.2 Line layout and the User-agent position — the divergence has no fixed direction
+
+> **Amendment 2026-12-12 (`BING-rmlmuqxr`).** `field-suffix`
+> (`Disallow-extra:`) and `ua-space-hyphen` (`User agent:`) now conform on both
+> profiles (§9.2.4). The boundary argument below asked what a rule would have to
+> invent; nothing is invented, because only the observed spellings are obeyed.
+> `no-colon` still diverges and waits for `BING-mfliihud`. The counts below are
+> the record as of that subsection's dates.
 
 §9.2.1 recorded the tester's field-name tolerance in the `Disallow` position,
 where the library's exact-equality rule always makes it **under**-block. The
@@ -960,6 +995,14 @@ Narrowing any individual divergence likewise remains a separate parser revision.
 
 #### 9.2.3 The exact-equality policy itself — kept, framed, and given a stopping condition
 
+> **Amendment 2026-12-12 (`BING-rmlmuqxr`).** This policy was reopened under its
+> own last paragraph: since the owner's principle of 2026-12-05
+> (`docs/DECISIONS.md`, `BING-yhfmjkuj`) the library must match what the tester
+> was observed to do. Equality stays the test, over a longer list: the five
+> canonical names, plus the exact observed misspellings of §9.2.4. What this
+> subsection says against a prefix register still holds, and none is
+> implemented.
+
 §9.2.2 left open whether the accumulation is evidence that §9.2 is the wrong
 project grammar. It is not. **Exact-equality stays and the matcher is untouched.**
 The full argument is in `docs/DECISIONS.md`, 2026-08-08 (second entry); the parts
@@ -1022,6 +1065,60 @@ would make a bounded register implementable for the first time, or a change in
 this library's stated audience from implementing a declared grammar to maximising
 Bing compatibility. Absent either, a new divergent cell is filed as undecided and
 stays undecided until an adjudication cites itself against it.
+
+#### 9.2.4 Observed misspelled names — obeyed exactly, per profile
+
+Added 2026-12-12 (`BING-rmlmuqxr`, owner ruling of 2026-12-12). A
+`Name: value` line whose name is listed here is read as the directive beside it,
+by the profiles marked "yes":
+
+| name | read as | Bingbot | AdIdxBot |
+| --- | --- | --- | --- |
+| `Disalow` | `Disallow` | yes | yes |
+| `Disallow-extra` | `Disallow` | yes | yes |
+| `Dissallow`, `Dissalow`, `Diasllow`, `Disallaw`, `Disallowed`, `Disalowed`, `Disallawx` | `Disallow` | yes | no |
+| `User agent` | `User-agent` | yes | yes |
+| `Useragent` | `User-agent` | yes | no |
+
+Each "yes" is a tester reading on two dates on that profile
+(`tester_observed`). `docs/DECISIONS.md`, 2026-12-12, lists the plans and dates.
+No accepted expectation is written for any of them. AdIdxBot's `User agent`
+rests on an allow, which the tester never attributes to a line; every other
+"yes" has a cell where the tester disallowed and cited a line.
+
+**What counts as a match.** The whole name, byte for byte, after the OWS trim of
+§9.2. These names are not case-folded: `DISALOW`, `disalow` and `User Agent` are
+unknown fields on every profile. Other capitalizations are being tested
+(`BING-mfliihud`, the `field-case` plans) and are a follow-up. The five
+correctly spelled names keep their ASCII case folding. Nothing is inferred from
+the list: `Disallowedx`, `Disallow-extras` and `User  agent` (two spaces) are
+unknown fields too.
+
+**Not in the list.** `Allowed` on Bingbot is being tested again under the same
+plans. `User_agent` cannot be read either way (§9.2.3). `Site-map` was never
+shown to the tester. A line with no colon is not a `Name: value` line, whatever
+its first word.
+
+**Effects.**
+
+- An obeyed line is an ordinary `Disallow` or `User-agent` record for that
+  profile in everything that follows: grouping (§9.3), selection (§8), the
+  inert set, matching and attribution (§10).
+- For a profile that does not obey the name, and for the generic token mode, the
+  line is an unknown field, as before.
+- The diagnostics do not depend on a profile: the line keeps
+  `unknown_directive`, and an access rule that only a misspelled `User agent`
+  line gives a group keeps `orphan_access_rule`. The tester's analyzer also
+  reports an error on a `Disalow:` line it enforces.
+- Sitemap and Crawl-delay records, with a Crawl-delay's group agents (§11.2),
+  are read with the canonical names only.
+- A line with a listed `Disallow` misspelling counts toward the access-rule
+  limit of §7 whichever profile obeys it, so no profile's reading can exceed it.
+
+This changes the grammar, `Policy::Evaluate`'s results and the public surface
+(§6.2), so under §5 the next release carries a new contract and parser revision
+and new `bingbot` and `adidxbot` profile revisions. This subsection makes no
+bump.
 
 ### 9.3 Access grouping
 
@@ -1122,6 +1219,13 @@ tester reads `Foobar` as an unknown field". The discriminating cell, a
 colon-less recognized-name line between stacked agents (`Disallow /x`), is
 pending `BING-mqqvdacp`; until it is captured, a colon-less line led by a
 recognized name stays transparent.
+
+**Misspelled names and rule 2a (2026-12-12, `BING-rmlmuqxr`).** A name listed in
+§9.2.4 is not a "recognized directive name" in rule 2a's colon-less test, so
+`Disalow /x` between stacked agents ends the run, as it did before. Whether the
+tester agrees is the second question of `BING-mqqvdacp`. With a colon,
+`Disalow: /x` is an access record for a profile that obeys it, and an unknown
+field, which ends the run, for one that does not.
 
 An access value beginning with `/` is canonical. Empty values and nonempty
 values without leading `/` are retained as classified records so evidence can

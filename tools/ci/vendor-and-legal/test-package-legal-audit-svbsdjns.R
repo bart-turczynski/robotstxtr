@@ -160,7 +160,7 @@ test_that("LEGAL-BING Apache-2.0 manifest + provenance are installed", {
   expect_true(grepl("License: Apache-2.0", manifest, fixed = TRUE))
   expect_true(grepl("LicenseDisposition: Apache-2.0", manifest, fixed = TRUE))
   expect_true(grepl(
-    "PayloadCommit: dd5063b0093c5c800ceff69c7ad04a60b84a7132",
+    "PayloadCommit: 7b9e4796e949946917a42270483234bc7c7ef743",
     manifest,
     fixed = TRUE
   ))
@@ -181,7 +181,7 @@ test_that("LEGAL-BING corpus provenance is installed and two-tier", {
   expect_true(grepl("CaseCount: 243", prov, fixed = TRUE))
   expect_true(grepl("AcceptedExpectationCount: 83", prov, fixed = TRUE))
   expect_true(grepl(
-    "ReleaseManifestSha256: 8a53e87d", prov,
+    "ReleaseManifestSha256: ac06db18", prov,
     fixed = TRUE
   ))
   expect_true(grepl("tester_observed", prov, fixed = TRUE))

@@ -357,6 +357,67 @@ test_that("each row advises deletion, and an empty Allow for a bare group", {
                "write the same value after `Disallow:`.", fixed = TRUE)
 })
 
+test_that("a row beside a misspelled line gives facts and no advice", {
+  # robotstxtbing 0.3.0: Bingbot obeys `Disallow-extra` and `Disallowed`,
+  # AdIdxBot the first.
+  note <- paste(
+    "This file has a misspelled field name that Bingbot reads, so check what",
+    "Bingbot and AdIdxBot do before you change this line."
+  )
+  training <- " No crawler operator documents"
+  row <- function(lines, at) {
+    d <- ps_text(ps_body(lines))
+    d$message[d$line == at & startsWith(d$code, "accepted_directive_prefix_")]
+  }
+  same <- "%s this line, and line%s not give it the same rule. "
+  # list(rules, the line the row is on, what it says before the note)
+  for (case in list(
+    list("bingbot", c("Disallow /a", "Disallow-extra: /a"), 3L,
+         sprintf(same, "Bingbot obeys", " 2 does")),
+    list("adidxbot", c("Disallowed: /a", "Disallow-extra: /a"), 3L,
+         sprintf(same, "AdIdxBot obeys", " 2 does")),
+    list("*", c("Disallow /a", "Disallow-extra: /a"), 3L,
+         sprintf(same, "Bingbot obeys", " 2 does")),
+    list("bingbot", c("Disallowed: /", "Allow /"), 2L,
+         "Bingbot obeys this line and follows no identical Allow. "),
+    # AdIdxBot does not obey line 3.
+    list("adidxbot", c("Disallow /a", "Disallowed: /a"), 3L, ""),
+    list("bingbot", c("Disallow: /a", "Disallowed: /a"), 3L, ""),
+    # Line 3 gives Bingbot the rule, though the row names line 2.
+    list("bingbot", c("Disallow /x", "Disallow: /x", "Disallow-extra: /x"),
+         4L, ""),
+    list("bingbot", c("Disallowed: /", "Allow: /"), 2L, ""),
+    list("Foo", c("Disallow /a", "Disallow-extra: /a"), 3L, ""),
+    # The misspelled line can be another one.
+    list("bingbot", c("Disallow: /a", "DisallowFoo: /a", "Disalow: /b"), 3L,
+         "")
+  )) {
+    lines <- c(paste("User-agent:", case[[1L]]), case[[2L]])
+    info <- paste(lines, collapse = " | ")
+    text <- row(lines, case[[3L]])
+    expect_length(text, 1L)
+    expect_match(text, paste0(". ", case[[4L]], note, training), fixed = TRUE,
+                 info = info)
+    expect_no_match(text, "[Dd]elete|keep|correct|`Disallow:`|empty `Allow:`",
+                    info = info)
+    expect_identical(grepl("obeys? this line", text), nzchar(case[[4L]]),
+                     info = info)
+  }
+  both <- c("User-agent: bingbot", "User-agent: adidxbot", "Disallow /a",
+            "Disallow-extra: /a")
+  expect_match(row(both, 4L), paste0(
+    ". Bingbot and AdIdxBot obey this line, and line 3 does not give them ",
+    "the same rule. ", note
+  ), fixed = TRUE)
+  # A live line keeps its advice, and so does a file with no such name.
+  expect_match(row(c("User-agent: bingbot", "Disallowed: /a"), 2L),
+               "If you did not mean to block this, delete the line.",
+               fixed = TRUE)
+  expect_match(row(c("User-agent: bingbot", "Disallow /a", "DisallowFoo: /a"),
+                   3L), "the same rule. Delete the line. If that leaves",
+               fixed = TRUE)
+})
+
 test_that("the advice keeps what each reader decides", {
   decide <- function(reader, token, lines, path = "/x") {
     robots_evaluate_text_v1(

@@ -14,6 +14,7 @@ struct ParseResult;
 struct EvaluationResult;
 struct TokenEvaluationResult;
 struct ParseInventory;
+enum class SelectionProfile;
 
 class ROBOTSTXTBING_EXPORT Policy {
  public:
@@ -37,6 +38,9 @@ class ROBOTSTXTBING_EXPORT Policy {
   TokenEvaluationResult EvaluateToken(std::string_view product_token,
                                       std::string_view request_target) const;
 
+  // Both are read with the correctly spelled field names only, whatever the
+  // profile: a misspelled `User agent` line (below) is never one of a
+  // Crawl-delay's group agents.
   const std::vector<SitemapEntry>& sitemaps() const noexcept;
   const std::vector<CrawlDelayEntry>& crawl_delays() const noexcept;
 
@@ -45,7 +49,16 @@ class ROBOTSTXTBING_EXPORT Policy {
   // robotstxtbing/inventory.h, which states the line numbering. Built once by
   // Parse; the reference stays valid like the metadata accessors'. A body over
   // a parse limit gets no Policy, and so no inventory.
+  //
+  // inventory() knows the correctly spelled field names only. The bingbot and
+  // adidxbot profiles also obey a few exact misspellings (`Disalow`,
+  // `User agent`; BING-rmlmuqxr), each on the profile it was observed on, so
+  // they can read a body differently: inventory(profile) is the reading
+  // Evaluate and EvaluateToken use for that profile. It is the same object as
+  // inventory() for `generic_token`, and for a body holding no misspelling the
+  // profile obeys.
   const ParseInventory& inventory() const noexcept;
+  const ParseInventory& inventory(SelectionProfile profile) const noexcept;
 
  private:
   struct Impl;

@@ -45,6 +45,9 @@ struct DiagnosticSeed {
   ByteSpan span;
 };
 
+// The IR and the diagnostics know the canonical field names only. An observed
+// misspelling stays an unknown field in both; build_profile_ir gives the
+// reading of a profile that accepts it.
 struct ParserResult {
   ParserStatus status;
   std::optional<AccessGroupingIr> ir;

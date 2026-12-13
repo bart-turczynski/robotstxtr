@@ -75,9 +75,30 @@ bool ascii_case_equals(std::string_view token, std::string_view lowercase_ref) {
 // A, 2026-11-28; BING-qbleilcu) Policy::EvaluateToken also accepts every other
 // RFC 9309 product token, in the generic mode (is_rfc9309_product_token below);
 // that mode is neither an alias nor a cross-profile fallback.
-bool is_supported_profile_token(std::string_view product_token) {
-  return ascii_case_equals(product_token, "bingbot") ||
-         ascii_case_equals(product_token, "adidxbot");
+std::optional<SelectionProfile> supported_profile(
+    std::string_view product_token) {
+  if (ascii_case_equals(product_token, "bingbot")) {
+    return SelectionProfile::bingbot_profile;
+  }
+  if (ascii_case_equals(product_token, "adidxbot")) {
+    return SelectionProfile::adidxbot_profile;
+  }
+  return std::nullopt;
+}
+
+// The selection table of a profile (spec 8); `product_token` is read only by
+// the generic one.
+detail::GroupSelectionProfile group_selection_profile(
+    SelectionProfile profile, std::string_view product_token) noexcept {
+  switch (profile) {
+    case SelectionProfile::bingbot_profile:
+      return detail::bingbot_group_selection_profile();
+    case SelectionProfile::adidxbot_profile:
+      return detail::adidxbot_group_selection_profile();
+    case SelectionProfile::generic_token:
+      break;
+  }
+  return detail::generic_group_selection_profile(product_token);
 }
 
 // RFC 9309 section 2.2.1's product-token grammar, 1*(ALPHA / "-" / "_"):
@@ -181,7 +202,7 @@ TokenSelection public_selection(const detail::AccessGroupingIr& ir,
   return out;
 }
 
-// The parse inventory (BING-wkcgovqr), read off the retained IR: no new parse
+// The parse inventory (BING-wkcgovqr), read off a retained IR: no new parse
 // and no grouping decision of its own, so it groups exactly as selection does.
 // Every value is copied into owned storage.
 
@@ -249,8 +270,9 @@ std::optional<OtherLineKind> other_line_kind(
   return std::nullopt;
 }
 
-// Built on every Parse, so it writes each element in place: every list is
-// sized once and no element is built and then moved.
+// Built on every Parse, and again for a profile with its own reading, so it
+// writes each element in place: every list is sized once and no element is
+// built and then moved.
 ParseInventory build_inventory(const detail::AccessGroupingIr& ir) {
   ParseInventory inventory;
 
@@ -316,6 +338,30 @@ ParseInventory build_inventory(const detail::AccessGroupingIr& ir) {
   return inventory;
 }
 
+// One reading of a body: its grouped records and the inventory of them.
+struct Reading {
+  detail::AccessGroupingIr ir;
+  ParseInventory inventory;
+};
+
+Reading make_reading(detail::AccessGroupingIr ir) {
+  ParseInventory inventory = build_inventory(ir);
+  return {std::move(ir), std::move(inventory)};
+}
+
+// The profile's own reading, or nothing when the body holds no misspelled name
+// the profile accepts (BING-rmlmuqxr).
+std::optional<Reading> make_profile_reading(
+    const detail::AccessGroupingIr& canonical,
+    bool detail::ObservedName::*accepted) {
+  std::optional<detail::AccessGroupingIr> ir =
+      detail::build_profile_ir(canonical, accepted);
+  if (!ir.has_value()) {
+    return std::nullopt;
+  }
+  return make_reading(std::move(*ir));
+}
+
 }  // namespace
 
 // Immutable owned storage. Populated once for a parsed body and never mutated
@@ -323,22 +369,39 @@ ParseInventory build_inventory(const detail::AccessGroupingIr& ir) {
 // returned by the metadata and inventory accessors stay valid until the owning
 // Policy is destroyed or assigned (spec 6.2).
 //
-// `body` is an OWNED copy of the parsed bytes and `ir` is the retained
-// access-grouping IR built over THAT owned copy. Every ClassifiedRecord in `ir`
-// holds std::string_view into `body` (via source.payload), so `body` must
-// outlive the Impl and must never be moved or reassigned once `ir` is built.
+// `body` is an OWNED copy of the parsed bytes and each reading's `ir` is a
+// retained access-grouping IR built over THAT owned copy. Every
+// ClassifiedRecord in an `ir` holds std::string_view into `body` (via
+// source.payload), so `body` must outlive the Impl and must never be moved or
+// reassigned once an `ir` is built.
 // Because Impl is held by shared_ptr<const Impl> and never mutated after
 // construction, its address -- and thus the inline bytes of a small-string-
 // optimized `body` -- stays stable for the Policy's lifetime, keeping every
-// retained view valid (spec 6.2). Evaluate and EvaluateToken read `ir`
+// retained view valid (spec 6.2). Evaluate and EvaluateToken read the readings
 // const-only, seeding a fresh local WorkBudget per call, so concurrent calls to
 // either, in any mix, are data-race free.
+//
+// `canonical` knows the correctly spelled field names only; the metadata and
+// the generic token mode always use it. `bingbot` and `adidxbot` are present
+// only when the body holds a misspelled name that profile accepts (spec 9.2.4;
+// BING-rmlmuqxr), so any other body is grouped once.
 struct Policy::Impl {
   std::string body;
-  detail::AccessGroupingIr ir;
+  Reading canonical;
+  std::optional<Reading> bingbot;
+  std::optional<Reading> adidxbot;
   std::vector<SitemapEntry> sitemaps;
   std::vector<CrawlDelayEntry> crawl_delays;
-  ParseInventory inventory;
+
+  const Reading& reading(SelectionProfile profile) const noexcept {
+    if (profile == SelectionProfile::bingbot_profile && bingbot.has_value()) {
+      return *bingbot;
+    }
+    if (profile == SelectionProfile::adidxbot_profile && adidxbot.has_value()) {
+      return *adidxbot;
+    }
+    return canonical;
+  }
 };
 
 Policy::Policy(std::shared_ptr<const Impl> impl) noexcept
@@ -374,15 +437,17 @@ ParseResult Policy::Parse(std::string_view body) {
   // All-or-nothing (spec 6.2): a policy is present only for a fully parsed
   // body. Every limit status yields no policy; the single terminal limit
   // diagnostic is already carried in the seeds, so no partial policy is ever
-  // exposed. On the parsed path, MOVE the IR into impl->ir -- its vectors move
+  // exposed. On the parsed path, MOVE the IR into the Impl -- its vectors move
   // but the string_views keep pointing into impl->body, which is never moved or
   // reassigned after this point. The metadata extractors deep-copy every value
   // into owned storage, so the metadata accessors stay valid independently.
   if (parsed.status == detail::ParserStatus::parsed) {
-    impl->ir = std::move(*parsed.ir);
-    impl->sitemaps = detail::extract_sitemaps(impl->ir);
-    impl->crawl_delays = detail::extract_crawl_delays(impl->ir);
-    impl->inventory = build_inventory(impl->ir);
+    impl->canonical = make_reading(std::move(*parsed.ir));
+    const detail::AccessGroupingIr& ir = impl->canonical.ir;
+    impl->bingbot = make_profile_reading(ir, &detail::ObservedName::bingbot);
+    impl->adidxbot = make_profile_reading(ir, &detail::ObservedName::adidxbot);
+    impl->sitemaps = detail::extract_sitemaps(ir);
+    impl->crawl_delays = detail::extract_crawl_delays(ir);
     result.policy = Policy(std::move(impl));
   }
 
@@ -399,7 +464,9 @@ EvaluationResult Policy::Evaluate(std::string_view product_token,
   // invalid target win over its size.
 
   // 1. Product token must resolve to a supported public profile.
-  if (!is_supported_profile_token(product_token)) {
+  const std::optional<SelectionProfile> profile =
+      supported_profile(product_token);
+  if (!profile.has_value()) {
     return EvaluationResult{EvaluationStatus::unsupported_profile,
                             std::nullopt};
   }
@@ -415,14 +482,13 @@ EvaluationResult Policy::Evaluate(std::string_view product_token,
   // to its frozen §8 selection profile (bingbot has a `*` fallback, adidxbot --
   // the only other supported token -- does not), take the U1 candidate access
   // records, drop the inert ones with U5, and run the U4 winner against the
-  // request target under a fresh per-call work budget. Reads of impl_->ir are
-  // const and the budget is local, so concurrent Evaluate is data-race free.
-  const detail::GroupSelectionProfile profile =
-      ascii_case_equals(product_token, "bingbot")
-          ? detail::bingbot_group_selection_profile()
-          : detail::adidxbot_group_selection_profile();
+  // request target under a fresh per-call work budget. Reads of the profile's
+  // reading are const and the budget is local, so concurrent Evaluate is
+  // data-race free.
   detail::CandidateSelection selection;
-  return decide_with_profile(impl_->ir, profile, request_target, selection);
+  return decide_with_profile(impl_->reading(*profile).ir,
+                             group_selection_profile(*profile, product_token),
+                             request_target, selection);
 }
 
 TokenEvaluationResult Policy::EvaluateToken(
@@ -440,16 +506,8 @@ TokenEvaluationResult Policy::EvaluateToken(
     return TokenEvaluationResult{EvaluationStatus::unsupported_profile,
                                  std::nullopt, std::nullopt};
   }
-  SelectionProfile profile = SelectionProfile::generic_token;
-  detail::GroupSelectionProfile group_profile =
-      detail::generic_group_selection_profile(product_token);
-  if (ascii_case_equals(product_token, "bingbot")) {
-    profile = SelectionProfile::bingbot_profile;
-    group_profile = detail::bingbot_group_selection_profile();
-  } else if (ascii_case_equals(product_token, "adidxbot")) {
-    profile = SelectionProfile::adidxbot_profile;
-    group_profile = detail::adidxbot_group_selection_profile();
-  }
+  const SelectionProfile profile =
+      supported_profile(product_token).value_or(SelectionProfile::generic_token);
 
   // 2-3. Request target shape, then size.
   if (const std::optional<EvaluationStatus> refusal =
@@ -458,15 +516,17 @@ TokenEvaluationResult Policy::EvaluateToken(
   }
 
   // 4. The shared selection, inert drop and winner.
+  const detail::AccessGroupingIr& ir = impl_->reading(profile).ir;
   detail::CandidateSelection selection;
-  const EvaluationResult evaluation =
-      decide_with_profile(impl_->ir, group_profile, request_target, selection);
+  const EvaluationResult evaluation = decide_with_profile(
+      ir, group_selection_profile(profile, product_token), request_target,
+      selection);
   if (evaluation.status != EvaluationStatus::evaluated) {
     return TokenEvaluationResult{evaluation.status, std::nullopt, std::nullopt};
   }
   return TokenEvaluationResult{
       evaluation.status, evaluation.decision,
-      public_selection(impl_->ir, profile, selection)};
+      public_selection(ir, profile, selection)};
 }
 
 const std::vector<SitemapEntry>& Policy::sitemaps() const noexcept {
@@ -478,7 +538,12 @@ const std::vector<CrawlDelayEntry>& Policy::crawl_delays() const noexcept {
 }
 
 const ParseInventory& Policy::inventory() const noexcept {
-  return impl_->inventory;
+  return impl_->canonical.inventory;
+}
+
+const ParseInventory& Policy::inventory(
+    SelectionProfile profile) const noexcept {
+  return impl_->reading(profile).inventory;
 }
 
 }  // namespace robotstxtbing

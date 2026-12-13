@@ -1,9 +1,10 @@
 # Versioned union replay
 
 Compares the three matcher backends on the union corpus of robotstxt-cpp-bing
-at two robotstxtr pins, and explains every answer that changed. The findings
-are in [design/union-replay.md](../../design/union-replay.md); this file says
-what is here and how to make it again. Tracking: ROBO-tnbhhzvk.
+at robotstxtr pins, and explains every answer that changed. The findings are in
+[design/union-replay.md](../../design/union-replay.md); this file says what is
+here and how to make it again. Tracking: ROBO-tnbhhzvk (the method, and the
+result at 77483be) and ROBO-tteivedo (the result at 8d9dcce, the current one).
 
 Every row is a statement about three pinned libraries. None is evidence about
 a crawler or a webmaster tester.
@@ -14,20 +15,39 @@ robotstxt-cpp-bing owns the corpus builder, the runner, the frozen records of
 the 2026-07-24 run and the Tier B records of the 2026-12-12 run
 (BING-nnonuwkh). Nothing of it is copied here: the replay reads its records
 out of one named commit, by path, and the manifest holds their digests. A
-change to the builder or to the pin belongs there.
+change to the builder belongs there.
+
+The builder and the runner hold the robotstxtr commit they run as a constant.
+At tag 0.3.0 of robotstxt-cpp-bing it still names 77483be. The result at
+8d9dcce was made with a copy of the tag's four files in which `runner.R`
+changes the five lines that name the commit, and nothing else:
+
+| File under `comparisons/three-way/` | Line | Tagged | Run as |
+| --- | ---: | --- | --- |
+| `build_union_corpus.py` | 53 | commit 77483be0f3ad7f8006046e9287d4973210e3e2b9 | commit 8d9dcce1ec44229ff834ffef7d0ec9fc44798d05 |
+| `build_union_corpus.py` | 54 | `robotstxtr-77483be` | `robotstxtr-8d9dcce` |
+| `build_union_corpus.py` | 474 | `union-three-way-corpus-77483be` | `union-three-way-corpus-8d9dcce` |
+| `run_three_way.py` | 32 | tree af264d636ab531dbc1831e5f2f6c52051b52d453 | tree 7feea3b9254f7684358a7487ef3f56289f185b8c |
+| `run_three_way.py` | 251 | `union-three-way-77483be-tier` | `union-three-way-8d9dcce-tier` |
+
+The manifest's `runner_` fields hold the tag, both digests of each file and
+these changes.
 
 | Path | Content |
 | --- | --- |
+| `runner.R` | Writes the tagged builder and runner with the new pin. |
 | `replay.R` | Join, changes, causes, exclusions, coverage, manifest. |
 | `encoding.R` | The encoding part: a caller of `ex_run()` in `dev/corpus/encoding-experiment.R`. |
 | `cases/encoding.tsv` | Synthetic bodies and targets, written with the escapes `\n`, `\\`, `\xHH` and `\{HH*N}` (byte HH, N times). |
 | `cases/google-index.tsv` | The 28 cases of the `index` family of `gf_cases()`, from `tests/testthat/fixtures/google-fidelity-deehqhlc/cases.R` at `4c723b1^`, with the pristine Google reference's decision and line. |
-| `results/manifest.dcf` | Both pins' backend identities, input and output digests, figures. |
-| `results/tier-a.tsv` | Tier A at 77483be, one row per cell. |
-| `results/changes.tsv` | One row per leg whose answer changed, with class, cause and source. |
-| `results/exclusions.tsv` | Fragment cells, and the fixtures the builder leaves out. |
-| `results/coverage.tsv` | Cells per body or target property. |
-| `results/encoding.tsv` | The encoding cells, the counterfactuals and the index cases. |
+| `results-8d9dcce/manifest.dcf` | The backend identities of the three pins, the runner, input and output digests, figures. |
+| `results-8d9dcce/tier-a.tsv`, `tier-b.tsv` | Each tier at 8d9dcce, one row per cell. |
+| `results-8d9dcce/changes.tsv` | 674471d to 8d9dcce: one row per leg whose answer changed, with class, cause and source. |
+| `results-8d9dcce/changes-since-77483be.tsv` | 77483be to 8d9dcce, on all 3,569 cells, in the same columns. |
+| `results-8d9dcce/exclusions.tsv` | Fragment cells, and the fixtures the builder leaves out. |
+| `results-8d9dcce/coverage.tsv` | Cells per body or target property. |
+| `results-8d9dcce/encoding.tsv` | The encoding cells, the counterfactuals and the index cases. |
+| `results/` | The result at 77483be, as published on 2026-12-12. Only its `tier-a.tsv` is read again. |
 | `tests/` | `run.R` and the tests. No gate runs them. |
 
 The result tables hold digests, tokens, decisions and synthetic targets, never
@@ -36,11 +56,12 @@ a sibling repository's body.
 ## Reproduce
 
 From the package root, with the two sibling checkouts in `$BING` and `$YDX`.
-No step uses the network. `python3 -B` keeps Python from writing into the
-sibling checkout. The second step compiles the pinned package once.
+No step uses the network. `python3 -B` keeps Python from writing bytecode
+files. The third step compiles the pinned package once.
 
 ```sh
-T=$BING/comparisons/three-way
+Rscript dev/union-replay/runner.R --bing $BING --out tmp/union/runner
+T=tmp/union/runner/comparisons/three-way
 python3 -B $T/build_union_corpus.py --bing-repo $BING \
   --bing-commit 6b3b5240d44c1ecba84b594e2a6fb358ea487cc1 \
   --yandex-root $YDX \
@@ -54,14 +75,20 @@ python3 -B $T/run_three_way.py --corpus tmp/union/corpus --tier B \
   --work tmp/union/work --out tmp/union/tier-b.records
 Rscript dev/union-replay/replay.R --bing $BING --yandex $YDX \
   --work tmp/union --out tmp/union/results
-diff -r tmp/union/results dev/union-replay/results
+diff -r tmp/union/results dev/union-replay/results-8d9dcce
 ```
 
 `R_LIBS_SITE` must name the library that holds the package's dependencies: the
-runner starts R without the user's environment files. `replay.R` stops when
-the rebuilt corpus or the rerun of Tier B is not the committed file, byte for
-byte. The run's header names the R version and platform, so another R version
-stops it there too; compare the rows by hand then.
+runner starts R without the user's environment files. Tier A bodies are read
+from the working trees of the two siblings, so those must hold the fixtures. The
+manifest also names the version of rurl. `replay.R` stops when the
+cells of the rebuilt corpus are not the committed ones, byte for byte. The
+records of the two tiers are not committed anywhere; the manifest holds their
+digests. The run's header names the R version and platform, so another R version
+changes the digests; compare the rows by hand then.
+
+`results/` was made by `replay.R` as it was at commit 3dc3efb, with the tagged
+runner unchanged. To make it again, use that commit and its README.
 
 Tests, from the package root:
 
@@ -74,26 +101,31 @@ robotstxt-cpp-bing and robotstxtyandex checkouts beside this repository, or
 from `UNION_REPLAY_BING` and `UNION_REPLAY_YANDEX`. They need no rebuilt
 corpus: a Tier B body is made again from its Tier A body and found by digest.
 
-`changes.tsv`, `coverage.tsv` and `exclusions.tsv` are recomputed and compared
-in every column. The encoding cases, and the `new_*` and `none_*` decisions and
-lines of `changes.tsv`, are evaluated with the package in this tree. When one
-of those tests fails after a re-vendor, the results describe an older pin: make
-a new versioned result, do not edit this one.
+Both change tables, `coverage.tsv` and `exclusions.tsv` are recomputed and
+compared in every column. The encoding cases, and the `new_*` and `none_*`
+decisions and lines of both change tables, are evaluated with the package in
+this tree. When one of those tests fails after a re-vendor, the results describe
+an older pin: make a new versioned result, do not edit this one.
 
-Outside the tests, because no sibling commits the Tier A run:
+For `changes-since-77483be.tsv` one more test changes the first letter of every
+misspelled name the crawler obeys to `X`, which makes it an unknown field on the
+same line. Each of the rows then returns to its old decision and line.
 
-- The decision, status, rule type and line columns of `tier-a.tsv` are checked
-  by digest only, except for the decision and line of the legs in
-  `changes.tsv`.
-- In the Tier A rows of `changes.tsv`, `new_reason` is taken as `decided` for
-  an evaluated cell, and `new_rule_sha256` is computed from the body at the
-  reported line. A Tier A leg that changed only its reason or its rule digest,
-  under the same decision, rule type and line, would not be noticed.
-- `tier_a_results_sha256` and `tier_a_file_sha256` in the manifest.
+Outside the tests, because the records of the run are not committed:
+
+- The decision, status, rule type and line columns of `tier-a.tsv` and
+  `tier-b.tsv` are checked by digest only, except for the decision and line of
+  the legs in the change tables.
+- The tests take `new_reason` as `decided` for an evaluated cell, and compute
+  `new_rule_sha256` from the body at the reported line. A leg that changed only
+  its reason or its rule digest, under the same decision, rule type and line,
+  would not be noticed there. `replay.R` compares the full records for
+  `changes.tsv`, and for Tier B of `changes-since-77483be.tsv`.
+- The `corpus_file`, `tier_a_` and `tier_b_` digests in the manifest.
 
 ## Reading the tables
 
-**Classes in `changes.tsv`.** Tested in this order:
+**Classes in the change tables.** Tested in this order:
 
 | Class | Meaning |
 | --- | --- |
@@ -104,10 +136,14 @@ Outside the tests, because no sibling commits the Tier A run:
 
 A cause is an attribution from the bytes, not a rerun of the old library with
 one change applied. The rule is read at the line the library reported and must
-have the digest it reported; otherwise the row is unresolved.
+have the digest it reported; otherwise the row is unresolved. For
+`bing-misspelled-field` the misspelled line must decide, or open the group of
+the old or new deciding rule, or be the only line that names the crawler.
 
 **Join.** Cell ids are numbered afresh for each corpus. Cells join on body
-digest, target digest, tier and, in Tier A, token.
+digest, target digest, tier and, in Tier A, token. 77483be and 8d9dcce were
+asked about the same cells, so their ids agree, and `old_id` is `new_id` in
+`changes-since-77483be.tsv`.
 
 **`encoding.tsv`.** `record` is `cell`, `neutral_mask` or `literal_deletion`
 (one variant rule masked, or its line removed), or `google_index`. `effect`
