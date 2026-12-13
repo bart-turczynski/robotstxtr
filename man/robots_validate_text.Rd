@@ -1208,6 +1208,10 @@ the \code{*} Disallows it lacks add nothing, so only its lost \code{*} Allow rul
 listed, as rules that may be meant as exceptions. An empty \verb{Allow:} does not
 cancel a full block.
 
+In a file with a misspelled field name that Bingbot obeys (below), Bingbot
+or AdIdxBot may obey a \code{*} rule that one of these three rows names; the row
+then says so and keeps the rest to Google and Yandex.
+
 A lost \code{*} Disallow is a \code{wildcard_disallows_not_inherited} warning when a
 path it matches (the pattern with each \code{*} as nothing or \code{x}, and unless it
 ends in \code{$}, with \code{x} or \verb{/x} appended) is disallowed under the \code{*} groups

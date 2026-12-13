@@ -563,3 +563,61 @@ test_that("a full block can spare both Bing crawlers", {
     }
   }
 })
+
+test_that("a `*` rule that a Bing crawler does obey is not said lost there", {
+  lost <- "wildcard_disallows_not_inherited"
+  # list(lines, code, the readers of the main claim, what is added)
+  for (case in list(
+    list(c("User-agent: adidxbot", "Allow: /b", "UserAgent: *",
+           "Disalow: /a"), lost, "On Google and Yandex, ",
+         " On Bing, AdIdxBot does obey line 4."),
+    # Yandex reads no `UserAgent: *` either, so it too gives bingbot line 4.
+    list(c("User-agent: bingbot", "Allow: /b", "UserAgent: *",
+           "Disallow: /a", "Disalow: /z"), lost, "On Google, ",
+         " On Bing, Bingbot does obey lines 4-5."),
+    list(c("User-agent: bingbot", "User-agent: adidxbot", "Allow: /b",
+           "UserAgent: *", "Disalow: /a"), lost, "On Google and Yandex, ",
+         paste(" On Bing, Bingbot does obey line 5. On Bing, AdIdxBot does",
+               "obey line 5.")),
+    list(c("User-agent: bingbot", "Disallow: /b", "UserAgent: *",
+           "Dissallow: /b/c", "Allow: /b/d"), "wildcard_rules_not_inherited",
+         "On Google, ", " On Bing, Bingbot does obey lines 4-5."),
+    list(c("User-agent: bingbot", "Disallow: /", "Allow: /b", "UserAgent: *",
+           "Disallowed: /b/c"), "allow_reopens_wildcard_disallow",
+         "On Google and Yandex, ", " On Bing, Bingbot does obey line 5."),
+    # AdIdxBot reads no `Dissallow`.
+    list(c("User-agent: adidxbot", "Allow: /b", "UserAgent: *",
+           "Dissallow: /a"), lost, "", NULL),
+    # Bingbot reads line 3, so line 4 is not in its group.
+    list(c("User-agent: bingbot", "Allow: /b", "Useragent: *",
+           "Disallow: /a", "User-agent: Foo", "Allow: /"), lost, "", NULL),
+    list(c("User-agent: bingbot", "Allow: /b", "UserAgent: *",
+           "Disallow: /a"), lost, "", NULL)
+  )) {
+    info <- paste(case[[1L]], collapse = " | ")
+    text <- vg_text(case[[1L]], case[[2L]])
+    text <- text[grepl("bingbot|adidxbot", text)]
+    expect_length(text, 1L)
+    expect_match(text, paste0("^", case[[3L]],
+                              "(bingbot|adidxbot)( and adidxbot)? obeys? only"),
+                 info = info)
+    if (is.null(case[[4L]])) {
+      expect_no_match(text, "does obey", info = info)
+    } else {
+      expect_true(endsWith(text, case[[4L]]), info = info)
+    }
+  }
+  # What the rows rest on.
+  lines <- c("User-agent: adidxbot", "Allow: /b", "UserAgent: *", "Disalow: /x")
+  expect_identical(vg_bing(lines, "adidxbot"), "disallow")
+  lines <- c("User-agent: bingbot", "Allow: /b", "UserAgent: *",
+             "Disallow: /x", "Disalow: /z")
+  for (reader in c("bing", "yandex")) {
+    expect_identical(
+      robots_evaluate_text_v1(paste0(lines, "\n", collapse = ""),
+                              "https://example.com/x", "bingbot",
+                              reader = reader)$results$url_decision,
+      "disallow", info = reader
+    )
+  }
+})

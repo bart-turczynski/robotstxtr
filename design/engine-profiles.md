@@ -618,8 +618,10 @@ Not warned: a full block (it loses no Disallow), and `AdsBot-Google`, `AdsBot-Go
 special-case crawlers); their `wildcard_rules_not_inherited` row says the `*` rules never applied.
 The rules the warning reports leave the group's info row, and info rows with the same remaining rules
 merge into one, anchored on the earliest group and naming each group with its line (five, then a
-count). Warning rows never merge across groups. Pinned by
-`tests/testthat/test-validator-group-rules.R`.
+count). Warning rows never merge across groups. Where Bingbot or AdIdxBot, for a misspelled field name,
+obeys a `*` rule that one of these rows or the §5h row names, the row says so and keeps the rest to
+Google and to Yandex, or to Google alone where Yandex gives the crawler such a rule too
+(ROBO-tteivedo). Pinned by `tests/testthat/test-validator-group-rules.R`.
 
 Both codes name each crawler by its value as written. Where Google's matcher cuts it
 (`Peer39_Crawler` and `Peer42`, both read as `Peer`), a crawler going by the full value gets `*`

@@ -1176,6 +1176,10 @@ validation_unsupported <- c(
 #' listed, as rules that may be meant as exceptions. An empty `Allow:` does not
 #' cancel a full block.
 #'
+#' In a file with a misspelled field name that Bingbot obeys (below), Bingbot
+#' or AdIdxBot may obey a `*` rule that one of these three rows names; the row
+#' then says so and keeps the rest to Google and Yandex.
+#'
 #' A lost `*` Disallow is a `wildcard_disallows_not_inherited` warning when a
 #' path it matches (the pattern with each `*` as nothing or `x`, and unless it
 #' ends in `$`, with `x` or `/x` appended) is disallowed under the `*` groups
@@ -2632,6 +2636,22 @@ bing_crawler_follows <- function(views) {
   })
 }
 
+# By Bing crawler, the lines of the rules it obeys on Bing (`bing`, from
+# bing_crawler_follows()) and those Yandex's matcher gives its token
+# (`yandex`).
+bing_yandex_rule_lines <- function(bytes, follows) {
+  tokens <- names(follows)
+  yandex <- yandex_parse_inventory(list(bytes), tokens)[[1L]]
+  lapply(stats::setNames(nm = tokens), function(token) {
+    own <- follows[[token]]$own
+    held <- yandex$groups$group_id[
+      yandex$groups$line %in% yandex$selected[[match(token, tokens)]]
+    ]
+    list(bing = as.integer(names(own)[own %in% c("allow", "disallow")]),
+         yandex = yandex$rules$line[yandex$rules$group_id %in% held])
+  })
+}
+
 # Which of Bing's crawlers the User-agent value `value` (raw) names, as its
 # reading (bing_token_reading()): a name in any ASCII case, and for Bingbot
 # also one followed by `/`, a space or `*` (rule B2, robotstxtbing 0.2.0,
@@ -3669,9 +3689,15 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # Every check a cut body skips asks cut_runs() (validation_cut_skips).
   # Claude-User reads a body that is not valid UTF-8 otherwise than these
   # checks do, so its statements are left out there (`claude_user`, above).
+  bing_follows <- if (!is.null(bing_views)) bing_crawler_follows(bing_views)
   inheritance <- if (cut_runs("wildcard_disallows_not_inherited",
                               body_truncated)) {
-    wildcard_inheritance_diagnostics(groups, claude_user = claude_user)
+    wildcard_inheritance_diagnostics(
+      groups, claude_user = claude_user,
+      obeyed = if (!is.null(bing_follows)) {
+        bing_yandex_rule_lines(bytes, bing_follows)
+      }
+    )
   } else {
     list()
   }
@@ -3684,7 +3710,6 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # one report).
   owned_lines <- c(joined_lines, agents$line[agents$cut | agents$hidden],
                    inheritance_owned)
-  bing_follows <- if (!is.null(bing_views)) bing_crawler_follows(bing_views)
   found <- repeated_group_diagnostics(groups, skip = owned_lines,
                                       claude_user = claude_user,
                                       has_bom = has_bom,
@@ -9049,8 +9074,11 @@ joined_engines_sentence <- function(bing, bing_unread, yandex, unread,
 # lost `*` Allows are listed. `claude_user = FALSE` (a body that is not
 # valid UTF-8, claude_reads_bytes()) leaves Claude-User out of every row,
 # and the "owned" attribute then holds every row's owned lines, its own
-# included.
-wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE) {
+# included. `obeyed` (bing_yandex_rule_lines(), or NULL) tells where Bingbot
+# or AdIdxBot, for a misspelled field name, obeys a `*` rule that a row names
+# (wildcard_row_message(); ROBO-tteivedo).
+wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
+                                             obeyed = NULL) {
   rules <- groups$rules
   # An empty key (a global line, or one led by a byte outside [A-Za-z_-])
   # names no crawler. The AI-training policy token is no crawler either, and
@@ -9110,6 +9138,8 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE) {
     judged <- own[!no_op[own]]
     list(
       names = written[[k]],
+      crawler = key,
+      obeyed = obeyed[[key]],
       cut_names = agents$name[cut_rows[[k]]],
       cut_lines = agents$line[cut_rows[[k]]],
       cut_hidden = agents$hidden[cut_rows[[k]]],
@@ -9552,10 +9582,10 @@ wildcard_disallow_rows <- function(losers, lost, global, groups) {
       severity = if (members[[1L]]$grant) "info" else "warning",
       agents = tokens, missing = global$line[lost[[i[[1L]]]]],
       owned = wildcard_group_line(groups, members[[1L]]$first_group),
-      message = paste0(wildcard_disallows_message(
+      message = wildcard_row_message(wildcard_disallows_message(
         tokens, all(vapply(members, `[[`, TRUE, "one_group")),
         global[lost[[i[[1L]]]], , drop = FALSE], members[[1L]]$allow_only
-      ), wildcard_cut_note(members))
+      ), members, global$line[lost[[i[[1L]]]]])
     )
   })
 }
@@ -9598,9 +9628,9 @@ wildcard_reopen_rows <- function(losers, reopened, groups) {
         "warning",
       agents = tokens, missing = found$star_line,
       owned = line,
-      message = paste0(wildcard_reopen_message(
+      message = wildcard_row_message(wildcard_reopen_message(
         tokens, all(vapply(members, `[[`, TRUE, "one_group")), found
-      ), wildcard_cut_note(members))
+      ), members, found$star_line)
     )
   })
 }
@@ -9643,11 +9673,11 @@ wildcard_inheritance_rows <- function(losers, lost, global, groups) {
       # Every merged group's first line stays this report's (one line, one
       # report), not only the anchor's.
       owned = wildcard_group_line(groups, sort(unique(first))),
-      message = paste0(wildcard_inheritance_message(
+      message = wildcard_row_message(wildcard_inheritance_message(
         tokens, all(vapply(members, `[[`, TRUE, "one_group")), missing,
         full_block = members[[1L]]$full_block, exempt = members[[1L]]$exempt,
         labels = labels
-      ), wildcard_cut_note(members))
+      ), members, missing$line)
     )
   })
 }
@@ -9740,6 +9770,32 @@ cut_agent_note <- function(names, lines, hidden = logical(length(lines)),
     if (several) "its token" else "that token", code,
     if (several) "rows" else "row"
   )
+}
+
+# A wildcard row's message: `text`, which says that the `*` rules on the lines
+# `missing` do not apply to its `members`, and wildcard_cut_note(). Where
+# Bingbot or AdIdxBot obeys some of them on Bing (`obeyed`; ROBO-tteivedo),
+# the row says so, and what `text` says is kept to Google, and to Yandex
+# unless it gives that crawler one of them too.
+wildcard_row_message <- function(text, members, missing) {
+  bing <- members[!vapply(members, function(x) is.null(x$obeyed), NA)]
+  lines <- lapply(bing, function(x) intersect(missing, x$obeyed$bing))
+  bing <- bing[lengths(lines) > 0L]
+  lines <- lines[lengths(lines) > 0L]
+  if (length(bing) > 0L) {
+    on_yandex <- any(vapply(bing, function(x) {
+      any(missing %in% x$obeyed$yandex)
+    }, NA))
+    text <- paste0(
+      if (on_yandex) "On Google, " else "On Google and Yandex, ", text,
+      paste0(sprintf(
+        " On Bing, %s does obey %s.",
+        bing_crawler_labels[vapply(bing, `[[`, "", "crawler")],
+        vapply(lines, function(at) joined_rule_lines(sort(at)), "")
+      ), collapse = "")
+    )
+  }
+  paste0(text, wildcard_cut_note(members))
 }
 
 # cut_agent_note() for the crawlers of a wildcard row, as
