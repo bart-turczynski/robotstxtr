@@ -114,6 +114,20 @@ test_that("the allow-list validator rejects rows that are not decisions", {
     fixed = TRUE
   )
 
+  from <- function(value) broken("reported_from", value)
+  expect_identical(from("8.0.0"), character())
+  expect_match(from("soon"), "`reported_from` is not a parseable", fixed = TRUE)
+  expect_match(
+    from(NA_character_),
+    "`reported_from` is not a parseable",
+    fixed = TRUE
+  )
+  expect_match(
+    from("8.0.1"),
+    "`reported_from` is later than `version_seen`",
+    fixed = TRUE
+  )
+
   expect_match(
     oss_index_allowlist_violations(list(sound[-5])),
     "missing field(s): reason",
@@ -179,6 +193,53 @@ test_that("rules A and B report unexpected and stale advisories", {
     findings$stale,
     c("curl CVE-2026-18924", "curl CVE-2026-3783")
   )
+})
+
+test_that("a row with `reported_from` applies from that version on", {
+  every <- oss_index_fixture_row("CVE-2026-18924")
+  later <- c(
+    oss_index_fixture_row("CVE-2026-87863"),
+    list(reported_from = "8.2.0")
+  )
+  rows <- list(every, later)
+  findings <- function(version, ids) {
+    audit <- data.frame(package = c("curl", "rurl"), version = c(version, "9"))
+    found <- data.frame(
+      package = rep("curl", length(ids)),
+      version = rep(version, length(ids)),
+      id = ids
+    )
+    oss_index_rule_findings(found, oss_index_rows_at(rows, audit))
+  }
+  clean <- list(unexpected = character(), stale = character())
+  both <- c("CVE-2026-18924", "CVE-2026-87863")
+
+  # Below the boundary the advisory is not reported, and the row is not stale.
+  expect_identical(findings("8.1.0", "CVE-2026-18924"), clean)
+  # From the boundary on, compared as versions and not as text, it is covered.
+  expect_identical(findings("8.2.0", both), clean)
+  expect_identical(findings("8.10.0", both), clean)
+
+  # Rule A still holds below the boundary: the row excuses nothing there.
+  expect_identical(
+    findings("8.1.0", both),
+    list(unexpected = "curl CVE-2026-87863", stale = character())
+  )
+  # Rule B still holds from the boundary on, and for every other row always.
+  expect_identical(
+    findings("8.2.0", "CVE-2026-18924"),
+    list(unexpected = character(), stale = "curl CVE-2026-87863")
+  )
+  expect_identical(
+    findings("8.1.0", character()),
+    list(unexpected = character(), stale = "curl CVE-2026-18924")
+  )
+
+  # An audit that does not say which curl it read leaves the row in.
+  absent <- data.frame(package = "rurl", version = "9")
+  unversioned <- data.frame(package = "curl", version = NA_character_)
+  expect_identical(oss_index_rows_at(rows, absent), rows)
+  expect_identical(oss_index_rows_at(rows, unversioned), rows)
 })
 
 test_that("a row covers its advisory in its own package only", {
@@ -458,7 +519,10 @@ test_that("hard dependencies report only allow-listed OSS Index advisories", {
 
   audit <- guide_audit(targets$package, targets$version)
   found <- oss_index_reported(audit)
-  findings <- oss_index_rule_findings(found, oss_index_allowlist)
+  findings <- oss_index_rule_findings(
+    found,
+    oss_index_rows_at(oss_index_allowlist, audit)
+  )
 
   # An audit that resolved nothing is not a clean audit, and a package an
   # allow-list row names but the audit never queried satisfies rule A
@@ -477,7 +541,9 @@ test_that("hard dependencies report only allow-listed OSS Index advisories", {
   expect_equal(findings$unexpected, character())
 
   # Rule B -- an allow-listed advisory no longer reported. The list may not
-  # over-permit, so a row that has outlived its justification fails here.
+  # over-permit, so a row that has outlived its justification fails here. A
+  # row whose `reported_from` is later than the audited version is not in
+  # force, so it is neither stale here nor an excuse under rule A.
   expect_equal(findings$stale, character())
 
   # Rule C -- drift warns, never fails. See helper-security.R.
