@@ -476,11 +476,15 @@ section 2.2.1). A warning when a path it may fetch in the file as
 written is blocked once the name is corrected; the message names the
 path. Otherwise info: correcting the name would open a path, which is
 named, or no difference was found. The paths tried come from the rules
-of the two groups, and the message says when a long file was tried
-only in part. Always info for a retired name (\code{claudeweb}); for
+of the two groups. The work is limited by the bytes to match, so on a
+file with many rules, long ones or many \code{*} the shorter paths are
+tried first, and the message of an info row says when only part was
+tried. Always info for a retired name (\code{claudeweb}); for
 a crawler whose operator says it generally ignores robots.txt
 (\code{FeedFetcher-Google}), where no group is stated; and where the
-group cannot be stated, such as on a body cut at \code{max_bytes}.
+group cannot be stated, such as on a body cut at \code{max_bytes}, or
+for ClaudeBot in a file that also names it with a version
+(\code{ClaudeBot/1.0}).
 The line keeps its \code{user_agent_cut} row, and one holding a second
 directive key gets \code{directive_in_value} only. \cr
 \code{rule_without_user_agent} \tab error \tab

@@ -444,11 +444,15 @@ validation_unsupported <- c(
 #'     written is blocked once the name is corrected; the message names the
 #'     path. Otherwise info: correcting the name would open a path, which is
 #'     named, or no difference was found. The paths tried come from the rules
-#'     of the two groups, and the message says when a long file was tried
-#'     only in part. Always info for a retired name (\code{claudeweb}); for
+#'     of the two groups. The work is limited by the bytes to match, so on a
+#'     file with many rules, long ones or many \code{*} the shorter paths are
+#'     tried first, and the message of an info row says when only part was
+#'     tried. Always info for a retired name (\code{claudeweb}); for
 #'     a crawler whose operator says it generally ignores robots.txt
 #'     (\code{FeedFetcher-Google}), where no group is stated; and where the
-#'     group cannot be stated, such as on a body cut at \code{max_bytes}.
+#'     group cannot be stated, such as on a body cut at \code{max_bytes}, or
+#'     for ClaudeBot in a file that also names it with a version
+#'     (\code{ClaudeBot/1.0}).
 #'     The line keeps its \code{user_agent_cut} row, and one holding a second
 #'     directive key gets \code{directive_in_value} only. \cr
 #'   \code{rule_without_user_agent} \tab error \tab
@@ -5465,9 +5469,7 @@ claudebot_versioned_rows <- function(groups, truncated = FALSE, read = NULL) {
   if (is.null(read)) {
     read <- rep(TRUE, nrow(agents))
   }
-  rest <- substring(agents$name, nchar(agents$token, "bytes") + 1L)
-  versioned <- agents$cut & !agents$hidden & agents$key == "claudebot" &
-    grepl("^/[vV]?[0-9]+(\\.[0-9]+)*$", rest)
+  versioned <- claudebot_versioned(agents)
   rows <- function(line = integer(), warn = logical(),
                    sentence = character()) {
     data.frame(line = as.integer(line), warn = warn, sentence = sentence,
@@ -5579,6 +5581,14 @@ claudebot_versioned_rows <- function(groups, truncated = FALSE, read = NULL) {
   rows(lines, rep(TRUE, length(lines)), sentence[at])
 }
 
+# Whether each User-agent line (`agents`, of validation_groups()) holds a
+# versioned ClaudeBot value, as claudebot_versioned_rows() defines it.
+claudebot_versioned <- function(agents) {
+  rest <- substring(agents$name, nchar(agents$token, "bytes") + 1L)
+  agents$cut & !agents$hidden & agents$key == "claudebot" &
+    grepl("^/[vV]?[0-9]+(\\.[0-9]+)*$", rest)
+}
+
 # The user_agent_near_miss rows (ROBO-zinrdljp): a User-agent value that looks
 # like a misspelling of a listed crawler (crawler_token_list(), plus the
 # caller's `extra_crawlers`), so the group does not name that crawler. The
@@ -5597,11 +5607,14 @@ claudebot_versioned_rows <- function(groups, truncated = FALSE, read = NULL) {
 # the row is info, where the reader cannot say: a body cut at max_bytes
 # (`truncated`), as a group past the cut could name the crawler; a name
 # outside RFC 9309's product-token letters (`MJ12bot`), which no matcher here
-# takes; for Claude's reader, a body that is not valid UTF-8 (`claude_user`
-# FALSE) or over its size limit; for Yandex, a fetched body (`fetched`) over
-# 512,000 bytes, where the yandex ruleset allows every path; and a body Bing's
-# parser refuses. `read` is FALSE for a User-agent line past Google's 512,000
-# bytes. `budget`: Inf tries every path (robots_validate_full()).
+# takes; for ClaudeBot, a file that also names it with a version
+# (claudebot_versioned()), which the claude reader takes as its name and its
+# crawl did not (user_agent_cut says so); for Claude's reader, a body that is
+# not valid UTF-8 (`claude_user` FALSE) or over its size limit; for Yandex, a
+# fetched body (`fetched`) over 512,000 bytes, where the yandex ruleset allows
+# every path; and a body Bing's parser refuses. `read` is FALSE for a
+# User-agent line past Google's 512,000 bytes. `budget`: Inf tries every path
+# (robots_validate_full()).
 user_agent_near_miss_rows <- function(groups, raw_lines, bytes, read,
                                       extra_crawlers = NULL,
                                       truncated = FALSE, fetched = FALSE,
@@ -5644,6 +5657,13 @@ user_agent_near_miss_rows <- function(groups, raw_lines, bytes, read,
   ignoring <- ascii_lower(token) %in% ascii_lower(crawler_token_ignoring())
   # Why no group is stated, the first reason that holds; NA where one is.
   unstated <- rep(NA_character_, length(at))
+  # One past the bytes read is in a body Claude's fetcher refuses anyway.
+  if (any(claudebot_versioned(agents))) {
+    unstated[ascii_lower(token) == "claudebot"] <- paste0(
+      "The file also names ClaudeBot with a version, which its crawl was ",
+      "observed not to take as its name"
+    )
+  }
   unstated[kind == "yandex" & fetched & length(bytes) > 512000L] <-
     "Yandex reads no rule of a fetched file over 512,000 bytes"
   unstated[claude & length(bytes) > claude_refusal_limit_v1()] <-
@@ -5708,8 +5728,8 @@ user_agent_near_miss_match <- function(values, crawlers) {
   listed <- ascii_lower(crawlers$token)
   target_fold <- fold(listed[target])
   silent_fold <- fold(listed[crawlers$role == "silent"])
-  open <- !is.na(plain) & nzchar(folded) &
-    !(ascii & low %in% listed) & !folded %in% silent_fold &
+  open <- !is.na(plain) & !(ascii & low %in% listed) &
+    !folded %in% silent_fold &
     !grepl("/", plain, fixed = TRUE) & !grepl("[*+]$", plain)
   near <- rep(NA_character_, length(values))
   same <- open & folded %in% target_fold
@@ -5891,8 +5911,10 @@ user_agent_near_miss_effect <- function(groups, raw_lines, bytes, at,
 # How Google's matcher groups the file for `crawlers` (readers of that kind):
 # `line` and `group`, each User-agent line inside its window and that line's
 # group; `rules`, the `group` and `value` of each rule; and per crawler
-# `unstated` (NA), `where`, `got` (the groups it gets) and `token` (the name
-# to ask for). Which tier decides is the matcher's own answer.
+# `unstated` (NA), `where`, `got` (the groups it gets), `match` (the groups
+# whose rules one reading matches, for the cost) and `token` (the name to ask
+# for). Which tier decides is the matcher's own answer. It matches the `*`
+# rules too whatever the tier, and all of it again for a parent.
 user_agent_near_miss_google <- function(groups, bytes, crawlers, read) {
   agents <- groups$agents
   named <- agents$key
@@ -5910,7 +5932,7 @@ user_agent_near_miss_google <- function(groups, bytes, crawlers, read) {
   })
   list(
     line = agents$line[read], group = agents$group[read],
-    rules = groups$rules[!groups$rules$empty, c("group", "value")],
+    rules = groups$rules[c("group", "value")],
     unstated = rep(NA_character_, n),
     where = vapply(seq_len(n), function(k) {
       user_agent_near_miss_where(
@@ -5920,6 +5942,13 @@ user_agent_near_miss_google <- function(groups, bytes, crawlers, read) {
       )
     }, ""),
     got = lapply(picked, function(i) unique(agents$group[i])),
+    match = lapply(crawlers, function(crawler) {
+      names <- c(crawler$token, "*",
+                 if (!is.na(crawler$parent)) c(crawler$parent, "*"))
+      unlist(lapply(ascii_lower(names), function(name) {
+        unique(agents$group[named == name])
+      }))
+    }),
     token = vapply(crawlers, `[[`, "", "token")
   )
 }
@@ -5984,6 +6013,7 @@ user_agent_near_miss_native <- function(groups, bytes, crawlers, kind) {
                                  has_star = hex("*") %in% held)
     }, ""),
     got = lapply(start, match, parsed$groups$line),
+    match = lapply(start, match, parsed$groups$line),
     token = token
   )
 }
@@ -5996,12 +6026,14 @@ user_agent_near_miss_native <- function(groups, bytes, crawlers, kind) {
 # first path open as written and blocked once corrected (FALSE), else the
 # first the other way round (TRUE), else NA. `partial`: not every path was
 # tried.
-# The work is bounded, as a file can hold 20,000 rules in one group or 5,000
-# misspellings: at most 5 MB of corrected files (one at least) and 2 million
-# units of matching, shared evenly by the matchers asked (`share`, this one's
-# part) and then by the files. One path in one file costs a unit per rule that
-# may apply, one per two User-agent lines, one per 16 lines, and 600. A
-# `budget` of Inf lifts both.
+# The work is bounded, as a file can hold 20,000 rules in one group, 5,000
+# misspellings or rules of 16,000 bytes: at most 5 MB of corrected files (one
+# at least) and 1.5e9 units of reading, shared evenly by the matchers asked
+# (`share`, this one's part) and then by the files. A unit is about a
+# nanosecond of an unoptimized build. Each path is charged before it is built
+# or read, by the bytes its readings may compare
+# (user_agent_near_miss_rule_cost()) and by its own length; `/` is always
+# tried. A `budget` of Inf lifts both.
 user_agent_near_miss_compare <- function(raw_lines, bytes, line, value,
                                          crawlers, crawler, group, view,
                                          kind, share = 1, budget = NULL) {
@@ -6011,18 +6043,31 @@ user_agent_near_miss_compare <- function(raw_lines, bytes, line, value,
   rules_of <- function(g) {
     as.character(unlist(by_group[as.character(g)], use.names = FALSE))
   }
-  tried <- if (identical(budget, Inf)) n else {
-    min(n, max(1, 5e6 * share / size))
+  # One path of P bytes costs `once` + `each` * P, over both readings. The
+  # steps of an agent reader cost more than most matching.
+  rule <- user_agent_near_miss_rule_cost(view$rules$value, kind)
+  total <- function(cost) {
+    by <- numeric(max(view$group))
+    sums <- vapply(split(cost, view$rules$group), sum, 0)
+    to <- match(seq_along(by), names(sums), nomatch = 0L)
+    by[to > 0L] <- sums[to]
+    other <- vapply(view$match, function(g) sum(by[g]), 0)
+    by[group] + 2 * other[crawler]
   }
-  tried <- floor(tried)
-  lines <- length(view$line) / 2 + length(raw_lines) / 16
+  lines <- 20 * length(raw_lines) + 10 * sum(lengths(raw_lines[view$line]))
+  steps <- !vapply(crawlers, function(r) is.null(r$preset), NA)[crawler]
+  once <- total(rule$once) + 2 * lines + ifelse(steps, 2e5, 5e4)
+  each <- total(rule$each) + ifelse(steps, 1700, 120)
+  units <- if (identical(budget, Inf)) Inf else 1.5e9 * share
+  root <- once + each
+  tried <- if (identical(budget, Inf)) n else {
+    max(1, floor(min(n, 5e6 * share / size, sum(cumsum(root) <= units / 2))))
+  }
+  left <- (units - sum(root[seq_len(tried)])) / tried
   candidates <- lapply(seq_len(tried), function(i) {
-    mine <- rules_of(group[[i]])
-    got <- rules_of(view$got[[crawler[[i]]]])
-    cost <- length(mine) + length(got) + lines + 600
-    cap <- if (identical(budget, Inf)) Inf else 2e6 * share / tried / cost
     user_agent_near_miss_paths(
-      mine, got, max(1, floor(cap)),
+      rules_of(group[[i]]), rules_of(view$got[[crawler[[i]]]]), left,
+      once[[i]], each[[i]],
       strips = identical(crawlers[[crawler[[i]]]]$preset, "claude")
     )
   })
@@ -6063,38 +6108,81 @@ user_agent_near_miss_compare <- function(raw_lines, bytes, line, value,
   out
 }
 
-# The candidate paths of one question, at most `cap`: `/`, then those of the
-# rules of the misspelled group (`mine`) and of the group the crawler gets
-# (`got`) in turn, bare first and then with suffixes
-# (wildcard_witness_paths()). For a reader that `strips` one trailing `/`, as
-# Claude's does, a path ending in `/` is then also tried with a second one:
-# only `/a//` reaches `Disallow: /a/$` there. `all`: whether none was left out.
-user_agent_near_miss_paths <- function(mine, got, cap, strips = FALSE) {
-  turns <- function(suffixes) {
-    of <- function(values) {
-      found <- as.character(unlist(lapply(
-        values[seq_len(min(length(values), cap))], wildcard_witness_paths,
-        suffixes = suffixes
-      )))
-      if (suffixes && strips) {
-        found <- c(found, paste0(found[endsWith(found, "/")], "/"))
-      }
-      found
-    }
-    mine <- of(mine)
-    got <- of(got)
-    c(mine, got)[order(c(seq_along(mine), seq_along(got)))]
+# What matching each rule of `value` against one path of P bytes costs, as
+# `once` + `each` * P units, for the matcher of `kind`. The constants are the
+# highest measured per byte, so a long rule is never undercharged:
+# - Google's keeps every position a `*` leaves open, so a rule costs its
+#   length past its first `*` times the path's.
+# - Bing's builds the pattern again for each path, and then tries a literal
+#   after a `*` at each position, so its longest such literal counts.
+# - Yandex's is linear in both.
+user_agent_near_miss_rule_cost <- function(value, kind) {
+  size <- nchar(value, "bytes")
+  bare <- gsub("*", "", value, fixed = TRUE, useBytes = TRUE)
+  stars <- size - nchar(bare, "bytes")
+  star <- stars > 0L
+  if (kind == "google") {
+    first <- regexpr("*", value, fixed = TRUE, useBytes = TRUE)
+    return(list(once = rep(300, length(value)),
+                each = 21 + 5 * star * (size - first + 1)))
   }
+  if (kind == "bing") {
+    longest <- vapply(
+      strsplit(value, "*", fixed = TRUE, useBytes = TRUE),
+      function(parts) max(0L, nchar(parts[-1L], "bytes")), 0L
+    )
+    return(list(once = 600 + 30 * size + 700 * stars, each = 8 * longest))
+  }
+  list(once = 100 + star * (340 * stars + 20 * size), each = 2 + 20 * star)
+}
+
+# The candidate paths of one question: `/`, then those of the rules of the
+# misspelled group (`mine`) and of the group the crawler gets (`got`) in turn,
+# bare first and then with suffixes (wildcard_witness_paths()). For a reader
+# that `strips` one trailing `/`, as Claude's does, a path ending in `/` is
+# then also tried with a second one: only `/a//` reaches `Disallow: /a/$`
+# there. A path of P bytes costs `once` + `each` * P of the `left` units, and
+# one with a `/.` its URL steps. In each pass the cheapest rules are taken
+# first, the paths keeping the file's order; a rule that does not fit has no
+# path built. `all`: whether none was left out.
+user_agent_near_miss_paths <- function(mine, got, left, once, each,
+                                       strips = FALSE) {
   mine <- unique(mine)
   got <- unique(got)
-  paths <- unique(c("/", turns(FALSE), turns(TRUE)))
-  list(paths = paths[seq_len(min(length(paths), cap))],
-       all = max(length(paths), length(mine), length(got)) <= cap)
+  rules <- unique(c(mine, got)[order(c(seq_along(mine), seq_along(got)))])
+  size <- nchar(rules, "bytes") + 1
+  bases <- 1 + grepl("*", rules, fixed = TRUE)
+  dots <- grepl("/[*]*[.]", rules, useBytes = TRUE)
+  more <- ifelse(endsWith(rules, "$"), 1, 3) +
+    (strips & grepl("/[*]*[$]?$", rules, useBytes = TRUE))
+  charge <- function(count, size) {
+    count * (once + each * size + dots * (6e4 + 300 * size))
+  }
+  fits <- function(cost, left) {
+    by <- order(cost)
+    out <- logical(length(cost))
+    out[by] <- cumsum(cost[by]) <= left
+    out
+  }
+  build <- function(rules, suffixes) {
+    as.character(unlist(lapply(rules, wildcard_witness_paths,
+                               suffixes = suffixes)))
+  }
+  cost <- charge(bases, size)
+  first <- fits(cost, left)
+  second <- fits(charge(bases * more, size + 2), left - sum(cost[first]))
+  bare <- build(rules[first], FALSE)
+  longer <- build(rules[second], TRUE)
+  if (strips) {
+    longer <- c(longer, paste0(longer[endsWith(longer, "/")], "/"))
+  }
+  list(paths = unique(c("/", bare, longer)), all = all(first, second))
 }
 
 # The file with the value on one line replaced by `name`, one file per line:
-# the first copy of the value after the line's colon, or after its first blank
-# where it has none (Google reads `User-agent GTBot` too).
+# the first copy of the value after the line's first colon, or after its key's
+# first blank where no colon comes before a `#` (Google reads
+# `User-agent GTBot` too).
 user_agent_near_miss_corrected <- function(raw_lines, bytes, line, value,
                                            name) {
   last <- validation_line_last_byte(bytes, line)
@@ -6102,8 +6190,11 @@ user_agent_near_miss_corrected <- function(raw_lines, bytes, line, value,
     text <- raw_lines[[line[[i]]]]
     start <- last[[i]] - length(text)
     text <- text[seq_len(match(as.raw(0L), text, length(text) + 1L) - 1L)]
-    text <- rawToChar(text)
-    key <- regexpr(":|[^ \t][ \t]+[^ \t:]", text, useBytes = TRUE)
+    text <- sub("#.*", "", rawToChar(text), useBytes = TRUE)
+    key <- regexpr(":", text, fixed = TRUE, useBytes = TRUE)
+    if (key < 0L) {
+      key <- regexpr("[^ \t][ \t]", text, useBytes = TRUE)
+    }
     copies <- gregexpr(value[[i]], text, fixed = TRUE, useBytes = TRUE)[[1L]]
     from <- start + copies[copies > key][[1L]]
     c(bytes[seq_len(from - 1L)], charToRaw(name[[i]]),

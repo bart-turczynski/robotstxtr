@@ -207,10 +207,16 @@ time, as `Yandex`. It reads that name as YandexBot, so beside a YandexBot
 group the row states no group.
 
 The paths tried are `/` and the witness paths of every rule in the misspelled
-group and in the group the crawler gets. The work is capped
-(`user_agent_near_miss_compare()`), and a row without a warning says when only
-part of a long file was tried; `robots_validate_full()` tries it all. No group
-is stated where the reader cannot say: a body cut at `max_bytes`, one that is
+group and in the group the crawler gets. The work is capped by the bytes each
+matcher may have to compare, and by the size of the corrected files
+(`user_agent_near_miss_compare()`, `user_agent_near_miss_rule_cost()`). The
+paths that cost least are tried first, and a rule whose path costs too much,
+such as one of thousands of bytes with many `*`, gets none. An info row then
+says that only part of the file was tried; `robots_validate_full()` tries it
+all. No group is stated for ClaudeBot in a file that also names it with a
+version (`ClaudeBot/1.0`): the `claude` reader takes that group as its own, and
+its crawl was observed not to (2026-11-22). Nor is one stated where the reader
+cannot say: a body cut at `max_bytes`, one that is
 not valid UTF-8 or over 500,000 bytes for Claude's crawlers, one Bing's parser
 refuses, a fetched one over 512,000 bytes for Yandex, and a name with a digit
 or a dot, such as MJ12bot, which is outside RFC 9309's product token and which

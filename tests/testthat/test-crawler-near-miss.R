@@ -92,7 +92,7 @@ test_that("listed names, versions and unrelated names draw no row", {
     "googlebot", "GPTBOT", "KimiBot", "Claude", "UnrelatedReader", "*",
     "__usage_ai_training", "AI2Bot", "ai2-bot", "Grok Bot", "Grok-Bot",
     "Amazon Kendra", "ChatGPT Agent", "-", "GTBot/1.0", "Apple-Bot/1.0.0",
-    "GPTBot 1", "GPTBot*", "GPTBot+", "GPTBot/", "GTBotAllow: /",
+    "GPTBot 1", "MJ12bot 1", "GPTBot*", "GPTBot+", "GPTBot/", "GTBotAllow: /",
     # Two edits, and one edit at the first letter.
     "Baidoospider", "xGPTBot"
   )
@@ -112,6 +112,9 @@ test_that("version and odd-character rows stay, and come first", {
                                  extra_crawlers = "ExampleAllow")$diagnostics
   expect_true("directive_in_value" %in% hidden$code)
   expect_false("user_agent_near_miss" %in% hidden$code)
+  # The same where Google reads the line as `Example-Allow`.
+  expect_identical(nrow(near_rows("User-agent: Example-Allow:\nDisallow: /\n",
+                                  extra_crawlers = "ExampleAllow")), 0L)
 
   dash <- robots_validate_text(near_body("Perplexity‑User"))$diagnostics
   dash <- dash[which(dash$line == 4L), ]
@@ -209,6 +212,18 @@ test_that("a crawler falls back to its parent's group before `*`", {
                    extra_crawlers = "YandexDirect")
   expect_identical(row$severity, "info")
   says(row, "both `Yandex` and YandexBot", "is not stated")
+  # So for any name the matcher reads as YandexBot, short or long.
+  for (name in c("YandexB", "YandexBot/3.0")) {
+    row <- near_rows(paste0(yandex, "\nUser-agent: ", name, "\nAllow: /\n"),
+                     extra_crawlers = "YandexDirect")
+    row <- row[grepl("YandexDirct", row$message, fixed = TRUE), ]
+    says(row, "both `Yandex` and YandexBot", "is not stated")
+  }
+  # A group of the robot's own wins over the `Yandex` one.
+  row <- near_rows(paste0("User-agent: Yandex\nDisallow: /a\n\n",
+                          "User-agent: YandexImages\nDisallow: /b\n\n",
+                          "User-agent: YandexImage\nDisallow: /c\n"))
+  says(row, "YandexImages gets its own group at line 4")
   # A YandexBot group alone is not a `Yandex` one.
   row <- near_rows(paste0("User-agent: YandexBot\nDisallow: /\n\n",
                           "User-agent: YandexImage\nDisallow: /b\n"))
@@ -263,6 +278,9 @@ test_that("a crawler that goes by another name is told apart", {
   says(row, "no group names `OAI-SearchBot`", "No difference was found",
        "would not bind it either")
   expect_identical(decision(body, "ChatGPT-User", "/", "chatgpt"), "allow")
+  # A file with no `*` group: nothing to say about one.
+  expect_no_match(near_rows("User-agent: ChatGPTUser\nDisallow: /\n")$message,
+                  "User-agent: *", fixed = TRUE)
   named <- near_body("ChatGPT-User")
   expect_identical(decision(named, "ChatGPT-User", "/", "chatgpt"), "allow")
 
@@ -343,6 +361,15 @@ test_that("each crawler is read as its own reader reads", {
   expect_closes(body, "YandexImage", "YandexImages", "/a", "yandex")
 })
 
+test_that("a rule with a byte outside ASCII is no trouble", {
+  body <- c(charToRaw("Disallow: /z\nUser-agent: GTBot\nDisallow: /caf"),
+            as.raw(0xe9), charToRaw("/*\n"))
+  expect_no_warning(row <- near_rows(body))
+  expect_identical(nrow(row), 1L)
+  expect_no_error(row <- near_rows("User-agent: GTBot\n"))
+  expect_identical(row$severity, "info")
+})
+
 test_that("a path no URL reaches is never named", {
   # A client sends `/b` for `/a/../b`.
   body <- "User-agent: GTBot\nDisallow: /a/../b\n"
@@ -359,6 +386,23 @@ test_that("only the value's own bytes are corrected", {
   expect_identical(rows$severity, rep("warning", 2L))
   says(rows[1L, ], "fetch '/a' as written")
   says(rows[2L, ], "fetch '/b' as written")
+  # The first colon ends the key, whatever blank comes before it; one in a
+  # comment does not.
+  body <- "User-agent GTBot: GTBot\nDisallow: /\n"
+  row <- near_rows(body)
+  expect_identical(row$severity, "warning")
+  says(row, "fetch '/' as written")
+  expect_identical(decision(body, "GPTBot", "/"), "allow")
+  expect_identical(decision(sub(": GTBot", ": GPTBot", body, fixed = TRUE),
+                            "GPTBot", "/"), "disallow")
+  row <- near_rows("User-agent GTBot # GTBot: GTBot\nDisallow: /\n")
+  expect_identical(row$severity, "warning")
+  row <- near_rows("User agent: agen\nDisallow: /a\n",
+                   extra_crawlers = "agent")
+  expect_identical(row$severity, "warning")
+  row <- near_rows("User-agent agen\nDisallow: /a\n",
+                   extra_crawlers = "agent")
+  expect_identical(row$severity, "warning")
   # A name that also occurs in the key.
   row <- near_rows("User-agent: agen\nDisallow: /a\n",
                    extra_crawlers = "agent")
@@ -413,6 +457,17 @@ test_that("a line the crawler's engine does not read is said to be unread", {
     expect_identical(decision(body, case[[2L]], "/private", case[[4L]]),
                      decision(fixed, case[[2L]], "/private", case[[4L]]))
   }
+  # Two such lines in two groups.
+  rows <- near_rows(paste0("Useragent: Bingbto\nDisallow: /\n\n",
+                           "Useragent: Bingbto\nDisallow: /a\n"))
+  expect_identical(nrow(rows), 2L)
+  expect_true(all(grepl("does not read this line at all", rows$message,
+                        fixed = TRUE)))
+  # And beside one that Bing does read.
+  rows <- near_rows(paste0("User-agent: Bingbto\nDisallow: /b\n\n", strrep(
+    "Useragent: Bingbto\nDisallow: /\n\n", 2L
+  )))
+  expect_identical(rows$severity, c("warning", "info", "info"))
   # Google reads that key.
   body <- paste0(star, "Useragent: GTBot\nDisallow: /private\n")
   expect_closes(body, "GTBot", "GPTBot", "/private")
@@ -456,8 +511,8 @@ test_that("Yandex allows all of a fetched file over 512,000 bytes", {
   body <- charToRaw(paste0(
     near_body("YandxBot"), strrep(paste0("#", strrep("x", 998), "\n"), 513)
   ))
-  validate <- function(type) {
-    d <- validate_document_bytes(body, "s", type)$diagnostics
+  validate <- function(type, bytes = body) {
+    d <- validate_document_bytes(bytes, "s", type)$diagnostics
     d[d$code == "user_agent_near_miss", ]
   }
   row <- validate("network")
@@ -466,6 +521,9 @@ test_that("Yandex allows all of a fetched file over 512,000 bytes", {
   # A supplied body is read whole.
   expect_identical(validate("supplied")$severity, "warning")
   expect_identical(decision(body, "YandexBot", "/", "yandex"), "allow")
+  # Nor is a small fetched one left out.
+  small <- charToRaw(near_body("YandxBot"))
+  expect_identical(validate("network", small)$severity, "warning")
 })
 
 test_that("a NUL ends the value, on Google's reading", {
@@ -524,6 +582,19 @@ test_that("a group past the engine's window does not count", {
   expect_identical(decision(sub("GTBot", "GPTBot", past, fixed = TRUE),
                             "GPTBot", "/"), "allow")
   expect_identical(decision(body, "GPTBot", "/a"), "allow")
+  # Nor does a rule that the window's end cuts short.
+  head <- "User-agent: GTBot\nAllow: /x\n"
+  filler <- paste0("#", strrep("x", 998), "\n")
+  head <- paste0(head, strrep(filler, 511))
+  head <- paste0(head, "#", strrep("x", 512000 - nchar(head) - 14), "\n")
+  cut <- paste0(head, "Disallow: /abc\n")
+  # Once the name is corrected, the window ends after `Disallow: /`.
+  expect_identical(substr(cut, 511989, 511999), "Disallow: /")
+  row <- near_rows(cut)
+  expect_identical(row$severity, "info")
+  says(row, "No difference was found")
+  expect_identical(decision(sub("GTBot", "GPTBot", cut, fixed = TRUE),
+                            "GPTBot", c("/", "/abc")), c("allow", "allow"))
   # Bing's core has no such window.
   body <- late("Bingbto")
   expect_identical(near_rows(body)$severity, "info")
@@ -534,12 +605,13 @@ test_that("a long file is tried in part, and the row says so", {
   partial <- "only part of it was tried"
   rules <- paste0("Disallow: /q", 1:1500, "\n", collapse = "")
   body <- paste0("User-agent: *\n", rules, "\nUser-agent: GTBot\n", rules,
-                 "Disallow: /z\n")
+                 "Disallow: /zzzzzzz\n")
   row <- near_rows(body)
   expect_identical(row$severity, "info")
   says(row, "No difference was found", partial)
   expect_identical(
-    decision(sub("GTBot", "GPTBot", body, fixed = TRUE), "GPTBot", "/z"),
+    decision(sub("GTBot", "GPTBot", body, fixed = TRUE), "GPTBot",
+             "/zzzzzzz"),
     "disallow"
   )
   # A warning needs no such note.
@@ -556,15 +628,196 @@ test_that("a long file is tried in part, and the row says so", {
                    rep(c(FALSE, TRUE), each = 10L))
 })
 
+# The rows put to the matchers while `body` is validated: how many, and the
+# paths, by matcher; and the most bytes of files in one call.
+near_asked <- function(body, run = near_rows) {
+  seen <- new.env()
+  seen$bytes <- 0
+  ask <- user_agent_near_miss_ask
+  local_mocked_bindings(
+    user_agent_near_miss_ask = function(kind, bodies, ids, readers, token,
+                                        url) {
+      seen$kinds <- c(seen$kinds, rep(kind, length(url)))
+      seen$paths <- c(seen$paths,
+                      sub("https://example.com", "", url, fixed = TRUE))
+      seen$bytes <- max(seen$bytes, sum(lengths(bodies)))
+      ask(kind, bodies, ids, readers, token, url)
+    }
+  )
+  row <- run(body)
+  list(kinds = seen$kinds, paths = seen$paths, bytes = seen$bytes, row = row)
+}
+
+test_that("the paths tried are bounded by the bytes to match", {
+  stars <- function(n, count) {
+    paste0("Disallow: /", strrep("*a", count), seq_len(n) + 100, "\n",
+           collapse = "")
+  }
+  # Google's matcher costs a rule's length times the path's: only `/` fits.
+  for (value in c("GTBot", "ClaudeUser")) {
+    found <- near_asked(paste0("User-agent: ", value, "\n", stars(8, 3000)))
+    expect_identical(unique(found$paths), "/", label = value)
+    expect_identical(found$row$severity, "info", label = value)
+    says(found$row, "only part of it was tried")
+  }
+  # Bing's tries a literal after a `*` at each position of the path.
+  literal <- paste0("Disallow: /*", strrep("a", 4000), "b", 1:8, "\n",
+                    collapse = "")
+  found <- near_asked(paste0("User-agent: Bingbto\n", literal))
+  expect_identical(unique(found$paths), "/")
+  # A rule that costs too much does not keep a short one from being tried.
+  row <- near_rows(paste0("User-agent: GTBot\n", stars(8, 3000),
+                          "Disallow: /b\n"))
+  expect_identical(row$severity, "warning")
+  says(row, "fetch '/b' as written")
+  # Bing's and Yandex's cost each `*` of each rule for each path. All of them
+  # would be 1,200 paths, each read twice.
+  for (value in c("Bingbto", "YandxBot")) {
+    found <- near_asked(paste0("User-agent: ", value, "\n", stars(200, 100)))
+    expect_lt(length(found$paths), 500L, label = value)
+    expect_gt(length(found$paths), 4L, label = value)
+  }
+  # An ordinary file is tried whole.
+  rules <- paste0("Disallow: /*/shop", 1:100, "/*?sort=\n", collapse = "")
+  for (value in c("GTBot", "Bingbto", "YandxBot", "ClaudeUser")) {
+    row <- near_rows(paste0("User-agent: *\n", rules, "\nUser-agent: ", value,
+                            "\n", rules))
+    expect_no_match(row$message, "only part of it was tried")
+  }
+})
+
+test_that("the work is shared by the questions and the matchers", {
+  # Ten groups, each a question, of 300 rules: 900 paths each in all.
+  rules <- paste0("Disallow: /r", 101:400, "\n", collapse = "")
+  star <- paste0("User-agent: *\n", rules, "\n")
+  many <- strrep(paste0("User-agent: GTBot\n", rules, "\n"), 10L)
+  found <- near_asked(paste0(star, many))
+  expect_lt(length(found$paths), 5000L)
+  # The lines of a file count too.
+  one <- paste0("User-agent: GTBot\n",
+                paste0("Disallow: /r", 1001:1700, "\n", collapse = ""))
+  asked <- function(head) length(near_asked(paste0(head, one))$paths)
+  comments <- asked(strrep("#\n", 5000L))
+  expect_lt(asked(strrep("#\n", 20000L)), comments)
+  agents <- asked(paste0(strrep("User-agent: x\n", 5000L), "Allow: /\n"))
+  expect_lt(agents, comments)
+  long <- paste0("User-agent: ", strrep("x", 10000), "\n")
+  expect_lt(asked(paste0(strrep(long, 20L), "Allow: /\n")), comments)
+  # So do the steps for a path with a dot segment.
+  steps <- function(head) {
+    length(near_asked(paste0("User-agent: GTBot\n", paste0(
+      "Disallow: /", head, 1001:1900, "\n", collapse = ""
+    )))$paths)
+  }
+  expect_lt(steps("./b/../"), steps("b/bbbb/"))
+  # Google's matcher matches the `*` rules even for a crawler with a group of
+  # its own, and once more for a parent's name.
+  star <- function(value, own) {
+    length(near_asked(paste0(
+      "User-agent: *\n", strrep(paste0("Disallow: /", strrep("*a", 4000),
+                                       "\n"), 16L),
+      "\nUser-agent: ", own, "\nDisallow: /a\n\nUser-agent: ", value, "\n",
+      paste0("Disallow: /p", 101:200, "\n", collapse = "")
+    ))$paths)
+  }
+  alone <- star("GTBot", "GPTBot")
+  expect_lt(alone, 450L)
+  expect_lt(star("Googlebot-Imag", "Googlebot-Image"), alone)
+  # Where `/` alone costs much, fewer files are read.
+  costly <- paste0("User-agent: *\n", strrep(
+    paste0("Disallow: /", strrep("*a", 4000), "\n"), 8L
+  ), "\n", strrep("User-agent: Bingbto\nDisallow: /b\n\n", 40L))
+  expect_lt(sum(near_asked(costly)$paths == "/"), 30L)
+  # With a second matcher to ask, each gets half of the units and the files.
+  two <- paste0(strrep("#\n", 5000L), one,
+                "\nUser-agent: Bingbto\nDisallow: /\n")
+  expect_lt(sum(near_asked(two)$kinds == "google"), 0.7 * comments)
+  filler <- strrep(paste0("#", strrep("x", 998), "\n"), 499)
+  many <- paste0("User-agent: GTBot\nDisallow: /a", 1:20, "\n\n",
+                 collapse = "")
+  rows <- near_rows(paste0(many, "User-agent: Bingbto\nDisallow: /\n", filler),
+                    per_line = TRUE)
+  expect_identical(rows$severity, rep(c("warning", "info", "warning"),
+                                      c(5L, 15L, 1L)))
+})
+
+test_that("both groups' rules are tried in turn", {
+  body <- paste0(
+    "User-agent: *\nDisallow: /\nAllow: /public/ab\n\n",
+    "User-agent: GTBot\nDisallow: /\n",
+    paste0("Disallow: /q", 10000001:10002000, "\n", collapse = "")
+  )
+  expect_closes(body, "GTBot", "GPTBot", "/public/ab")
+})
+
+test_that("a path a matcher gives up on leaves the file partly tried", {
+  # Bing's core stops at 67 million compared bytes.
+  body <- paste0("User-agent: Bingbto\nAllow: /", strrep("a", 20000),
+                 "\nAllow: /*", strrep("a", 9000), "b\n")
+  url <- paste0("https://example.com/", strrep("a", 20000))
+  expect_identical(
+    robots_evaluate_text_v1(sub("Bingbto", "bingbot", body, fixed = TRUE), url,
+                            "bingbot", reader = "bing")$results$url_decision,
+    NA_character_
+  )
+  full <- robots_validate_full(body)$diagnostics
+  row <- full[full$code == "user_agent_near_miss", ]
+  says(row, "No difference was found", "only part of it was tried")
+})
+
+test_that("with no limit the files are still read a few at a time", {
+  filler <- strrep(paste0("#", strrep("x", 998), "\n"), 490)
+  body <- paste0(strrep("User-agent: GTBot\nDisallow: /\n\n", 45L), filler)
+  found <- near_asked(body, function(body) {
+    d <- robots_validate_full(body, per_line = TRUE)$diagnostics
+    d[d$code == "user_agent_near_miss", ]
+  })
+  expect_identical(found$row$severity, rep("warning", 45L))
+  expect_lt(found$bytes, 2.1e7)
+  expect_gt(found$bytes, 1e7)
+})
+
+test_that("each crawler's own reading of a path counts", {
+  body <- paste0("User-agent: CCBot\nDisallow: /\n\n",
+                 "User-agent: CCBo\nUser-agent: GTBot\nDisallow: /\n")
+  expect_closes(body, "GTBot", "GPTBot", "/")
+  expect_identical(decision(body, "CCBot", "/"), "disallow")
+  rows <- near_rows(body)
+  expect_identical(rows$severity, c("info", "warning"))
+})
+
+test_that("ClaudeBot's group is not stated beside a versioned name", {
+  body <- paste0("User-agent: ClaudeBot/1.0\nAllow: /\n\n",
+                 "User-agent: *\nDisallow: /\n\n",
+                 "User-agent: ClaudBot\nDisallow: /a\n")
+  row <- near_rows(body)
+  expect_identical(row$line, 7L)
+  expect_identical(row$severity, "info")
+  says(row, "The file also names ClaudeBot with a version",
+       "observed not to take as its name, so which group ClaudeBot gets is not",
+       "`ClaudeBot`")
+  # A warning without that line, or with another value after the name.
+  alone <- "User-agent: ClaudBot\nDisallow: /a\n"
+  expect_identical(near_rows(alone)$severity, "warning")
+  other <- paste0("User-agent: ClaudeBot/x\nAllow: /\n\n", alone)
+  expect_no_match(near_rows(other)$message, "with a version")
+  # Claude-User is stated as before.
+  body <- paste0("User-agent: Claude-User/1.0\nAllow: /\n\n",
+                 "User-agent: ClaudeBot/1.0\nAllow: /\n\n",
+                 "User-agent: ClaudeUsr\nDisallow: /a\n")
+  row <- near_rows(body)
+  says(row, "Claude-User gets the group naming `Claude-User` at line 1")
+})
+
 test_that("robots_validate_full() tries every path", {
-  rules <- paste0("Disallow: /q", 1:900, "\n", collapse = "")
+  rules <- paste0("Disallow: /q", 1:1200, "\n", collapse = "")
   body <- paste0("User-agent: *\n", rules, "\nUser-agent: GTBot\n", rules,
-                 "Disallow: /z\n")
+                 "Disallow: /zzzzzzz\n")
   says(near_rows(body), "only part of it was tried")
   full <- robots_validate_full(body)$diagnostics
   row <- full[full$code == "user_agent_near_miss", ]
   expect_identical(row$severity, "warning")
-  says(row, "It may fetch '/z' as written")
+  says(row, "It may fetch '/zzzzzzz' as written")
 })
 
 test_that("a long or empty value is no trouble", {
