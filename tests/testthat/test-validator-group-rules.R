@@ -536,11 +536,11 @@ test_that("a repeated group says where a Bing crawler follows fewer", {
                              "User-agent: adidxbot", "Disalow: /b"), code),
     paste(
       "`User-agent: adidxbot` (line 3) names adidxbot, as line 1 in an earlier",
-      "group already does. Google, Bing and Yandex merge every group that",
-      "names the same crawler, so on Google adidxbot follows the rules of both",
-      "groups together. On Bing, AdIdxBot does not follow every one of these",
-      "groups. If the groups came from separate blocks, put their rules in one",
-      "group."
+      "group already does. Google merges these groups, so on Google adidxbot",
+      "follows the rules of both groups together. On Bing, AdIdxBot does not",
+      "follow every one of these groups. Not every crawler groups the lines of",
+      "this file as Google does, so check what each does before you change",
+      "this line."
     )
   )
   # A later `bingbot2` has its own row, and this one leaves it out.
@@ -803,6 +803,20 @@ test_that("a repeated group names the engines that merge it", {
     expect_match(vg_text(lines, code), case[[3L]], fixed = TRUE,
                  info = case[[1L]])
   }
+  # Neither Bingbot nor Yandex gives bingbot line 6.
+  lines <- vg_split(paste(
+    "User-agent: bingbot | Disallow: /x | User-agent: bingbot | Sitemap: s |",
+    "User-agent: b | Disallow: /y | Disalow: /z"
+  ))
+  for (reader in c("bing", "yandex")) {
+    expect_identical(vg_decide(lines, reader, "bingbot", c("/x", "/y")),
+                     c("disallow", "allow"), info = reader)
+  }
+  expect_match(vg_text(lines, code), paste(
+    "already does. Google merges these groups, so on Google bingbot follows",
+    "the rules of both groups together. On Bing, Bingbot does not follow every",
+    "one of these groups.", vg_apart
+  ), fixed = TRUE)
   expect_match(
     vg_text(vg_split(paste("User-agent: a | Disallow: /x | User-agent: a |",
                            "Disallow: /y")), code),
@@ -827,10 +841,21 @@ test_that("a full block beside an empty Disallow names who blocks", {
   # Neither reads the empty line as a rule, so both block.
   blocks <- vg_split("User-agent: a | Disalow: | Disallow: /")
   expect_identical(vg_decide(blocks, "yandex", "a")[[2L]], "disallow")
-  expect_match(vg_text(blocks, code), paste(
-    "in the same group. Google and Bing ignore an empty `Disallow:` and block",
-    "every path.", vg_apart
-  ), fixed = TRUE)
+  # Every reader has one group here, so the row does not say otherwise.
+  expect_identical(vg_text(blocks, code), paste(
+    "`Disallow: /` (line 3) blocks every path for a, and the empty",
+    "`Disallow:` on line 2 is in the same group. Google and Bing ignore an",
+    "empty `Disallow:` and block every path."
+  ))
+  # Bing does not read line 2 as a rule.
+  for (root in c("DisallowFoo: /", "Disallow /")) {
+    lines <- c("User-agent: a", root, "Disallow:")
+    expect_identical(vg_decide(lines, "bing", "a")[[2L]], "allow", info = root)
+    expect_match(vg_text(lines, code), paste(
+      "Google ignores an empty `Disallow:` and blocks every path; Yandex reads",
+      "it as allowing every path and blocks nothing.$"
+    ), info = root)
+  }
   expect_match(vg_text(vg_split("User-agent: a | Disallow: | Disallow: /"),
                        code), paste(
     "Google and Bing ignore an empty `Disallow:` and block every path; Yandex",
@@ -875,4 +900,62 @@ test_that("a joined row says nothing of an engine whose groups it misreads", {
   expect_identical(vg_decide(again, "bing", "a")[[3L]], "disallow")
   expect_match(vg_text(again, code)[[1L]],
                paste("as well as to b.", vg_apart), fixed = TRUE)
+})
+
+test_that("a tied line that alone ends a run elsewhere has no tied row", {
+  # Bing reads neither line 2 nor line 3 as a rule, but line 3 ends its run.
+  lines <- vg_split(paste("User-agent: a | Allow /x | Disalow: /x |",
+                          "User-agent: b | Disallow: /y"))
+  expect_length(vg_text(lines, "disallow_tied_by_allow"), 0L)
+  expect_identical(vg_changed(lines, 3L, "a"), "bing a")
+})
+
+test_that("a repeat through a cut is not said Google's where it is not", {
+  # Bing and the RFC 9309 reader give `a` lines 4 and 8: line 6 ends no run.
+  lines <- vg_split(paste(
+    "User-agent: Foo web | Disallow: /x | User-agent: a | Disallow: /x |",
+    "User-agent: a | Disallow /z | User-agent: Foo bar | Disallow: /x"
+  ))
+  expect_identical(vg_decide(lines[-4L], "bing", "a")[[3L]], "disallow")
+  expect_length(vg_text(lines, "duplicate_rule"), 0L)
+  # Line 6 parts the two groups for everyone when it has its colon.
+  lines[[6L]] <- "Disallow: /z"
+  expect_match(vg_text(lines, "duplicate_rule"),
+               "repeats line 2 only for Google's matcher", fixed = TRUE)
+})
+
+test_that("a lower-case twin is no earlier rule in another reader's groups", {
+  # Bing gives YandexBot lines 2 and 9, not 6. Line 2 has a row of its own, and
+  # without it line 9 is needed.
+  lines <- vg_split(paste(
+    "User-agent: YandexBot | Disallow: /%c3%a9 | Disalow: /%C3%A9 |",
+    "User-agent: b | UserAgent: YandexBot | Disallow: /%C3%A9 |",
+    "User-agent: YandexBot | Allow: /p | Disallow: /%C3%A9 |",
+    "User-agent: YandexBot/3.0 | Allow: /q"
+  ))
+  expect_length(vg_text(lines, "rule_lowercase_escape_twin"), 1L)
+  expect_length(vg_text(lines, "duplicate_rule"), 0L)
+  bing <- function(lines) vg_decide(lines, "bing", "YandexBot", "/%C3%A9")
+  expect_identical(bing(lines[-2L]), "disallow")
+  expect_identical(bing(lines[-c(2L, 9L)]), "allow")
+})
+
+test_that("a line that ends a run for Bingbot alone has no duplicate row", {
+  # Bingbot reads line 3 as User-agent, so only line 5 ends its run there.
+  lines <- vg_split(paste(
+    "User-agent: bingbot | Disallow: /x | Useragent: bingbot | Disallow /z |",
+    "Disalow: /x | User-agent: b | Disallow: /y"
+  ))
+  expect_length(vg_text(lines, "duplicate_rule"), 0L)
+  expect_identical(vg_changed(lines, 5L, c("bingbot", "adidxbot")),
+                   "bing bingbot")
+})
+
+test_that("a User-agent line with no name starts a run on Yandex", {
+  # Line 2, not read by Yandex, keeps line 3 out of the run of `a`.
+  lines <- vg_split("User-agent: a | UserAgent: a | User-agent: | Disallow: /x")
+  text <- vg_text(lines, "user_agent_duplicate_in_group")
+  expect_length(text, 1L)
+  expect_match(text, vg_apart, fixed = TRUE)
+  expect_true("yandex a" %in% vg_changed(lines, 2L, "a"))
 })

@@ -8048,7 +8048,7 @@ joined_user_agent_diagnostics <- function(groups, parsed, views, cap = 5L) {
 # a rule moved from that group would bind bingbot anew (ROBO-dmoucgpb).
 # `bing_follows` (bing_crawler_follows(), or NULL): where Bingbot or AdIdxBot
 # drops a rule line of these groups, the row says that it does not follow
-# every one of them (ROBO-tteivedo). Otherwise a row says which engines merge
+# every one of them (ROBO-tteivedo). Every row says which engines merge
 # the groups named so far, each in its own parse (`views`, engine_views()),
 # and gives advice only where all do (ROBO-krwiccrm).
 repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
@@ -8142,7 +8142,7 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
     splits <- vapply(split_from, function(from) {
       isTRUE(rank[[i]] >= from[[id[[i]]]])
     }, NA)
-    limited <- !apart && any(splits)
+    limited <- any(splits)
     sprintf(
       paste0("`User-agent: %s` (line %d) names %s, as %s %s in %s already ",
              "%s. %s, so %s%s the rules of %s together. %s"),
@@ -8160,15 +8160,15 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
       },
       if (apart) "on Google " else if (limited) "there " else "",
       follows, if (several) "all these groups" else "both groups",
-      if (limited) {
+      paste0(if (apart) {
+        sprintf("On Bing, %s does not follow every one of these groups. ",
+                bing_crawler_labels[[crawler_of[[id[[i]]]]]])
+      }, if (limited) {
         engine_groups_note
       } else {
-        paste0(if (apart) {
-          sprintf("On Bing, %s does not follow every one of these groups. ",
-                  bing_crawler_labels[[crawler_of[[id[[i]]]]]])
-        }, "If the groups came from separate blocks, put their rules in one ",
-        "group.")
-      }
+        paste("If the groups came from separate blocks, put their rules in",
+              "one group.")
+      })
     )
   }, "")
   ai_training_rows(line[later], "info", "user_agent_repeated_group",
@@ -8560,7 +8560,8 @@ same_rules_list <- function(items, cap, noun) {
 # AdIdxBot (ROBO-tteivedo). Where another of a row's crawlers is not blocked
 # on Bing, or gets no empty `Disallow:` on Yandex, by that engine's own parse
 # (`views`, engine_views()), the row leaves that engine out and gives no
-# advice (ROBO-krwiccrm). Returns a data frame of `line` and `message`.
+# advice, and says that the groups differ where they do (ROBO-krwiccrm).
+# Returns a data frame of `line` and `message`.
 empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
                                                   bing_follows = NULL,
                                                   views = NULL) {
@@ -8666,6 +8667,8 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
       blocked("bingbot", "bingbot")
   }
   yandex_holds <- gets("yandex", is_empty)
+  # An engine can also be left out because it reads a line of these as no rule.
+  alike <- all(engine_parts_alike(groups, views, agents$line))
   # A group's rule lines that a set's message names.
   lines_in <- function(by, gs) sort(unlist(by[gs], use.names = FALSE))
   sets <- split(seq_along(anchor), factor(anchor, sort(unique(anchor))))
@@ -8735,7 +8738,7 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
     paste0(sprintf(
       paste0("%s`Disallow: %s` (line %d) blocks every path for %s, and the ",
              "empty `Disallow:` on %s %s. %s an empty `Disallow:` and %s ",
-             "every path%s%s. %s"),
+             "every path%s%s.%s"),
       if (on_bing) "" else "On Google, ",
       ai_training_name(render_validation_line(charToRaw(
         rules$value[[anchor_row[[first]]]]
@@ -8753,13 +8756,15 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
       if (on_yandex) paste("; Yandex reads it as", yandex) else "",
       if (on_bing && on_yandex) {
         sprintf(
-          "If %s meant to be let in, %s; if %s meant to be kept out, %s.",
+          " If %s meant to be let in, %s; if %s meant to be kept out, %s.",
           if (several) "these crawlers are" else paste(names[[1L]], "is"),
           advice(roots, with_root), if (several) "they are" else "it is",
           advice(empties, with_empty)
         )
+      } else if (alike) {
+        ""
       } else {
-        engine_groups_note
+        paste0(" ", engine_groups_note)
       }
     ), note)
   }, "")
