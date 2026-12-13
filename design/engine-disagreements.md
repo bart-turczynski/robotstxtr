@@ -87,8 +87,10 @@ Verdicts:
   stay as they are.
 - **OUT-OF-CONTRACT**: the engine's evidence contradicts our backend, and the
   library's owner kept that behavior outside the contract by a recorded
-  decision, so no fix is owed (`design/backend-alignment.md` "Dispositions",
-  `out-of-contract`: Bing's longer field names, such as `DisallowAITraining`).
+  decision, so no fix is owed unless that decision changes
+  (`design/backend-alignment.md` "Dispositions", `out-of-contract`:
+  `DisallowAITraining` and `User-agents`, which Bing's tester obeyed on one
+  date; the library takes a name after two).
   The backend and its pin stay as they are.
 - **UNEVIDENCED**: no source either way. The backend's behavior is a project
   choice; the tester question for ROBO-bpywsjwv is given.

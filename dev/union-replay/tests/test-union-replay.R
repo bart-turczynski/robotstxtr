@@ -436,6 +436,14 @@ test_that("each cause explains its own fixture and nothing else does", {
   }
 })
 
+test_that("a run made on another corpus stops the replay", {
+  corpus <- list(header = list(cells_sha256 = "a"))
+  run <- function(sha) list(header = list(corpus_cells_sha256 = sha))
+  expect_no_error(u$ur_same_cells(corpus, list(run("a"), run("a"))))
+  expect_error(u$ur_same_cells(corpus, list(run("a"), run("b"))),
+               "another corpus")
+})
+
 test_that("the misspelled-field cause covers each way an answer changes", {
   hit <- function(body, old, new, token = "bingbot") {
     u$ur_by_misspelled(u$ur_lines(charToRaw(body)), c(old, new), token)
@@ -447,6 +455,9 @@ test_that("the misspelled-field cause covers each way an answer changes", {
   expect_true(hit("Useragent: bingbot\nDisallow: /x\n", NA, 2L))
   expect_true(hit("User agent: bingbot\n\nUser-agent: b\nDisallow: /x\n", NA,
                   4L))
+  # The same where the line that names the token is spelled right.
+  expect_true(hit("User agent: b\nUser-agent: bingbot\nDisallow: /x\n", NA,
+                  3L))
   # It takes the rules below it away from the group above: a Disallow, or an
   # Allow that won before.
   taken <- "User-agent: bingbot\nDisallow: /a\nUser agent: b\n%s: /a/b\n"

@@ -47,8 +47,10 @@ their sources, in [engine-disagreements.md](engine-disagreements.md).
   `DisallowAITraining` and `Disalow`, in any letter case. Yandex accepts none.
   Bing accepts eleven exact misspellings for `bingbot`, such as `Disalow` and
   `Useragent`, three of them for `adidxbot`, and none for any other name.
-  These are the spellings Bing's tester obeyed on at least two dates. No
-  accepted expectation covers them and no crawler log confirms them.
+  Bing's tester obeyed each of the eleven on at least two dates. It also
+  honored `Allowed`, by contrast only, and on one date obeyed
+  `DisallowAITraining` and `User-agents`; the library obeys none of those three.
+  No accepted expectation covers the names and no crawler log confirms them.
 - **An empty `Disallow:` beside a full block.** On Yandex the empty rule
   beats `Disallow: /`; Google and Bing keep the block (inventory row `ydx-empty-disallow`).
 - **`index.htm` paths.** Only Google's library lets an `Allow` of such a path

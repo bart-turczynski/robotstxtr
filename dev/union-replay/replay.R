@@ -777,6 +777,16 @@ ur_count <- function(x) {
   paste(names(t), t, sep = "=", collapse = "; ")
 }
 
+# Stops unless every run was made on the cells of `corpus`.
+ur_same_cells <- function(corpus, runs) {
+  ran <- vapply(runs, function(x) {
+    x$header[["corpus_cells_sha256"]]
+  }, character(1L))
+  if (any(ran != corpus$header[["cells_sha256"]])) {
+    stop("a run was made on another corpus", call. = FALSE)
+  }
+}
+
 ur_main <- function(args, here) {
   opt <- ur_args(args)
   work <- function(...) file.path(opt$work, ...)
@@ -808,6 +818,7 @@ ur_main <- function(args, here) {
   if (!identical(pins, c(UR_PIN, UR_PIN, UR_PIN_SINCE, UR_PIN_OLD))) {
     stop("a run names another pin", call. = FALSE)
   }
+  ur_same_cells(corpus, list(tier_a, tier_b))
   new <- ur_run(corpus$rows, rbind(tier_a$rows, tier_b$rows))
   old <- ur_run(old_corpus$rows, old_results$rows)
   at <- ur_join(old, new)

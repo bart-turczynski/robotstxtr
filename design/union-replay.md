@@ -68,11 +68,12 @@ because Yandex reads none of the names. So the number of splits is the same,
 and only who stands alone changed: Yandex, where it was Google.
 
 The eleven names rest on readings of Bing Webmaster Tools' tester, on at least
-two dates for each crawler. 46 of the 56 legs come from the Bing fixtures that
-were made for such readings, so their new answers confirm nothing further. No
-accepted expectation covers the names and no crawler log confirms them. The
-evidence for `User agent` on `adidxbot` is weaker: it rests on an allow, and the
-tester names no line for an allow.
+two dates for each crawler. 46 of the 56 legs come from the Bing project's own
+fixtures for misspelled names, so their new answers confirm nothing further. 13
+of those 46 come from `adidxbot-field-names-v1`, for which 0.3.0 holds no
+tester reading. No accepted expectation covers the names and no crawler log
+confirms them. The evidence for `User agent` on `adidxbot` is weaker: it rests
+on an allow, and the tester names no line for an allow.
 
 ## Three figures that are not each other
 

@@ -79,7 +79,9 @@ diff -r tmp/union/results dev/union-replay/results-8d9dcce
 ```
 
 `R_LIBS_SITE` must name the library that holds the package's dependencies: the
-runner starts R without the user's environment files. `replay.R` stops when the
+runner starts R without the user's environment files. Tier A bodies are read
+from the working trees of the two siblings, so those must hold the fixtures. The
+manifest also names the version of rurl. `replay.R` stops when the
 cells of the rebuilt corpus are not the committed ones, byte for byte. The
 records of the two tiers are not committed anywhere; the manifest holds their
 digests. The run's header names the R version and platform, so another R version

@@ -178,7 +178,8 @@ Unicode correction. They do not implement matcher fixes.
   are tester readings. No accepted expectation covers the names and no crawler
   log confirms them, and `User agent` on `adidxbot` rests on an allow. Names
   seen on one date, such as `DisallowAITraining`, are not in the library
-  (BING-mfliihud). Parity with the tester on other names is not claimed.
+  (BING-mfliihud), nor is `Allowed`, which the tester honors by contrast
+  only. Parity with the tester on other names is not claimed.
 - A blanket claim that every raw non-ASCII rule is inert is not supported for
   Bing. The sweep read the whole Latin-1 and combining-mark range for both
   profiles, and robotstxtbing 0.2.0 ignores rules with the characters it found
@@ -386,7 +387,7 @@ only rows where that evidence exists.
 | `contradicted-claim` | A written claim (a spec copy, a document, a blanket statement) is contradicted by evidence. |
 | `unresolved-case` | Evidence is missing or not yet adjudicated; no engine claim is made. |
 | `refuted-candidate` | A predicted difference or cause that the evidence refuted, or a difference that a shipped correction removed, so that no backend differs any longer. |
-| `out-of-contract` | The input is outside the contract of the path that was asked (an unencoded fragment, a foreign token, an embedded NUL in the text API), including a tester behavior the library's owner kept outside its contract by a recorded decision; no fix is owed (Bing's longer field names, such as `DisallowAITraining`). |
+| `out-of-contract` | The input is outside the contract of the path that was asked (an unencoded fragment, a foreign token, an embedded NUL in the text API), including a tester behavior the library's owner kept outside its contract by a recorded decision; no fix is owed unless the owner changes that decision (`DisallowAITraining` and `User-agents`, which Bing's tester obeyed on one date; the library takes a name after two). |
 
 ### Reading rules
 
