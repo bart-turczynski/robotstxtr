@@ -1137,8 +1137,11 @@ validation_unsupported <- c(
 #' is live when it blocks any of them, and the message names those. The
 #' message advises deleting the line and, if that leaves its group with no
 #' rule, writing an empty `Allow:` there, since without one the group joins
-#' the next one (an empty `Disallow:` can open the whole site on Yandex); for
-#' a live line meant to block, it advises a plain `Disallow`. In a file with a
+#' the next one (an empty `Disallow:` can open the whole site on Yandex). For
+#' a live line it advises the empty `Allow:` wherever the group has no other
+#' line that starts with exactly `Allow:` or `Disallow:`, colon included,
+#' since Bing reads no rule in a line such as `Disallow /z`; for one meant to
+#' block, it advises a plain `Disallow`. In a file with a
 #' misspelled field name that Bingbot obeys (below), a canceled or redundant
 #' line gets no advice, since what Bing does without it depends on the lines
 #' around it: the message says whether Bingbot or AdIdxBot obeys the line and
@@ -17244,6 +17247,11 @@ prefix_rule_names <- function(found, cap = 5L) {
 # rule line keeps the next User-agent line from joining it, so there an empty
 # `Allow:` takes its place. An empty `Disallow:` would allow every URL on
 # Yandex, over a rule another group gives the same crawler.
+# Google reads `Disallow /z` as a rule and Bing does not, so a live line's
+# message asks for a line every reader takes as one (ROBO-gudcxwpk). The other
+# two states keep "no rule", as Google reads it: engine_joins() has checked
+# that advice, and an `Allow:` beside a line only Google reads could part
+# groups for the RFC 9309 matcher.
 # A value shortened or escaped for the message is not offered as text to
 # write. A redundant or canceled line with a `note` gets no advice, only what
 # Bingbot or AdIdxBot does with it (`obeyed`) and that note.
@@ -17282,8 +17290,16 @@ prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
   } else {
     paste0(
       if (live) "If you did not mean to block this, delete" else "Delete",
-      " the line. If that leaves its group with no rule, write an empty ",
-      "`Allow:` there, which keeps the next User-agent line out of the group.",
+      " the line. If ",
+      if (live) {
+        paste("its group has no other line that starts with exactly `Allow:`",
+              "or `Disallow:`, colon included, write an empty `Allow:` in its",
+              "place")
+      } else {
+        paste("that leaves its group with no rule, write an empty `Allow:`",
+              "there")
+      },
+      ", which keeps the next User-agent line out of the group.",
       if (live) " If you did, write ",
       if (live && identical(shown, value)) {
         paste0("`Disallow: ", value, "`.")

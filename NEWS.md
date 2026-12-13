@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: `accepted_directive_prefix_live` advises an empty `Allow:` also where the group's other rules lack a colon, which Bing ignores (ROBO-gudcxwpk).
+
 * The `bing` backend obeys eleven misspelled field names for `bingbot`, such as `Disalow`, and three for `adidxbot`, as Bing Webmaster Tools' tester did on two dates; validator rows follow (ROBO-tteivedo).
 
 * Validator: new `user_agent_near_miss` reports a misspelled crawler name such as `Googlebot-Imag`; `extra_crawlers` adds names of your own (ROBO-zinrdljp).
