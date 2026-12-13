@@ -1175,7 +1175,9 @@ misspelled field name that Bingbot obeys (below), a canceled or redundant
 line gets no advice, since what Bing does without it depends on the lines
 around it: the message says whether Bingbot or AdIdxBot obeys the line and
 gets the same rule from no other, or follows no identical Allow, and asks
-to check what the two do before changing it. A line with one
+to check what the two do before changing it. Such a line gets no advice
+either where following it would join or part groups for the package's Bing,
+Yandex or RFC 9309 matcher. A line with one
 of these three codes gets no \code{disallow_tied_by_allow}, \code{duplicate_rule} or
 \code{rule_lowercase_escape_twin} row, and no other line is said to repeat it.
 
@@ -1274,8 +1276,9 @@ colon after a recognized field name; a byte-order mark leading line 1
 among them; \code{design/robotstxtbing-v2-spec.md} section 9.2) as untested on
 Bing. A line with no colon led by any other word ends the group on Bing
 (rule 2a, robotstxtbing 0.2.0). A
-User-agent line Bing or Yandex does not read as one is said to be so.
-Another
+User-agent line Bing or Yandex does not read as one is said to be so, and so
+is a parser that joins the lines but, at a later User-agent line, starts
+another group that takes rules from theirs. Another
 policy token or crawler a directive line
 separates from the token is reported too. Blank and comment lines
 separate nothing, and the draft lets a group mix tokens, so consecutive
@@ -1341,7 +1344,8 @@ one group only when no blank, comment or other line left does so there.
 What Bing and Yandex give is read from the last line naming each earlier
 agent, so an agent an earlier break cuts off is said to get nothing from
 that engine, and agents counted but not named get no engine claim unless
-all of them read alike. Each message
+all of them read alike. Where the engine's own parse of the file shows
+otherwise, the message makes no such claim and gives no advice. Each message
 names at most five earlier agents and three directive lines, and counts
 the rest. An agent whose value Google's matcher cuts (\verb{Foo Bar}, read as
 \code{Foo}) is named as written, and the message adds a sentence pointing to
@@ -1354,7 +1358,10 @@ For \code{user_agent_repeated_group} and \code{empty_disallow_with_full_block}, 
 engine merges the groups that name one crawler (\code{design/engine-profiles.md}
 section 5e), each as it reads their lines: in a file with a misspelled
 field name that Bingbot obeys, the message says where Bingbot or AdIdxBot
-does not follow every one of the groups, or is not blocked. A repeat is
+does not follow every one of the groups, or is not blocked. Where Bing or
+Yandex, as it parses the file, does not give the crawler the rules of those
+groups, or the full block and the empty \verb{Disallow:}, the message leaves that
+engine out and gives no advice. A repeat is
 reported once per later group with a rule and
 crawler, and a line a \verb{user_agent_joined_*}, \code{user_agent_cut} or
 \code{wildcard_rules_not_inherited} report already owns, or a policy-token
@@ -1378,7 +1385,10 @@ changes nothing and the line can be deleted. In a file with a misspelled
 field name that Bingbot obeys, the message gives no such advice: it says
 which of Bing, its crawlers and Yandex read the repeat as a User-agent line
 and not the first line with that name, if any does, and asks to check what
-Bingbot and AdIdxBot do before changing it. Blank, comment,
+Bingbot and AdIdxBot do before changing it. Nor does it where the package's
+Bing, Yandex or RFC 9309 matcher reads the repeat and not the first line, or
+has the two in separate groups, or would join two groups without the
+repeat. Blank, comment,
 Crawl-delay and unknown-field lines between the two names were checked
 against the Bing and Yandex testers (2026-11-21). Names are compared as
 written, folded to ASCII lowercase, so \verb{Foo Bot} and \code{foo} stay apart:
@@ -1453,7 +1463,8 @@ never cancels a named crawler's Disallow, and a Disallow is reported only
 when every crawler its group names has the identical Allow. Bing and
 Yandex also let Allow win an identical-pattern tie. The Allow counts only
 when every one of the four readers named under \code{duplicate_rule} below that
-applies the Disallow applies that Allow too, as the same rule. The check
+applies the Disallow applies that Allow too, as the same rule, to every
+crawler that follows the Disallow in that reader's own groups. The check
 also runs on a body cut at \code{max_bytes}: lines past the cut cannot revive
 the Disallow.
 
@@ -1474,8 +1485,10 @@ neither gets a \code{duplicate_rule} row nor counts as the earlier rule of
 one. In other groups, such a line keeps \code{rule_lowercase_escape} and may
 get \code{duplicate_rule}. An earlier line counts only when each of the
 package's Google, Bing, Yandex and RFC 9309 matchers that applies the later
-line applies the earlier one too, as the same rule: otherwise deleting the
-later line would change what one of them decides (a repeat through a cut
+line applies the earlier one too, as the same rule, to every crawler that
+follows the later line in that matcher's own groups, and none would join two
+groups without the later line: otherwise deleting it would change what one
+of them decides (a repeat through a cut
 User-agent value, below, speaks of Google alone). Only Google applies a
 missing colon, a longer key or an accepted typo, but for the misspelled
 names Bingbot and AdIdxBot obey, above, which count in the groups that

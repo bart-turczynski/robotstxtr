@@ -418,6 +418,39 @@ test_that("a row beside a misspelled line gives facts and no advice", {
                fixed = TRUE)
 })
 
+test_that("a line that keeps groups apart elsewhere gets no advice", {
+  note <- paste("Not every crawler groups the lines of this file as Google",
+                "does, so check what each does before you change this line.",
+                "No crawler operator")
+  # Line 5 alone ends Bing's run of bingbot, which would join Foo's without it.
+  bing <- c("User-agent: bingbot", "Disallow: /a", "User-agent: bingbot",
+            "Disallow /a", "DisallowFoo: /a", "User-agent: Foo", "Allow: /a")
+  decide <- function(lines, reader, token) {
+    robots_evaluate_text_v1(ps_body(lines), "https://example.com/a", token,
+                            reader = reader)$results$url_decision
+  }
+  expect_identical(decide(bing, "bing", "bingbot"), "disallow")
+  expect_identical(decide(bing[-5L], "bing", "bingbot"), "allow")
+  # The RFC 9309 reader joins lines 1 and 3, which an empty `Allow:` would part.
+  rfc <- c("User-agent: a", "DisallowFoo: /a", "User-agent: b", "Allow: /a",
+           "User-agent: a", "Disallow: /a")
+  expect_identical(decide(rfc, "rfc9309", "a"), "allow")
+  expect_identical(decide(replace(rfc, 2L, "Allow:"), "rfc9309", "a"),
+                   "disallow")
+  for (case in list(list(bing, "redundant"), list(rfc, "redundant"),
+                    list(replace(bing, c(2L, 4L), c("Allow: /a", "Allow /a")),
+                         "canceled"))) {
+    d <- ps_text(ps_body(case[[1L]]))
+    text <- d$message[d$code == paste0("accepted_directive_prefix_",
+                                       case[[2L]])]
+    expect_match(text, note, fixed = TRUE)
+    expect_no_match(text, "Delete the line")
+  }
+  d <- ps_text(ps_body(append(bing, "Disallow: /a", 4L)))
+  expect_match(d$message[d$code == "accepted_directive_prefix_redundant"],
+               "Delete the line", fixed = TRUE)
+})
+
 test_that("the advice keeps what each reader decides", {
   decide <- function(reader, token, lines, path = "/x") {
     robots_evaluate_text_v1(
