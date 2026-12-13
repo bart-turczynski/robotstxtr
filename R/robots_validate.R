@@ -2603,7 +2603,8 @@ bing_crawler_views <- function(bytes, groups) {
 # bing_crawler_views()), as html_bing_crawler_lines() gives them: `own`, by
 # its own reading, and `exact`, as if it obeyed no misspelled field name. A
 # misspelled User-agent line can take a rule from a crawler, so a line in
-# `exact` may be missing from `own`.
+# `exact` may be missing from `own`. `dropped`: the rule lines it reads in no
+# group it selects.
 bing_crawler_follows <- function(views) {
   canonical <- views$canonical
   agents <- canonical$groups$group_agents
@@ -2620,8 +2621,10 @@ bing_crawler_follows <- function(views) {
     }
     exact <- c(canonical[c("groups", "rules")],
                list(selected = list(held), reading = own$reading))
+    selected <- own$groups$group_id[own$groups$line %in% own$selected[[1L]]]
     list(own = html_bing_crawler_lines(own),
-         exact = html_bing_crawler_lines(exact))
+         exact = html_bing_crawler_lines(exact),
+         dropped = own$rules$line[!own$rules$group_id %in% selected])
   })
 }
 
@@ -7988,9 +7991,9 @@ joined_user_agent_diagnostics <- function(groups, parsed, cap = 5L) {
 # `has_bom = TRUE` (a full byte-order mark leads the body) leaves line 1 out
 # as `hidden` does: Bing's tester reads no User-agent there (2026-11-13), so
 # a rule moved from that group would bind bingbot anew (ROBO-dmoucgpb).
-# `bing_follows` (bing_crawler_follows(), or NULL): a rule line of these
-# groups that a misspelled User-agent line takes from Bingbot or AdIdxBot is
-# named as one that crawler does not follow (ROBO-tteivedo).
+# `bing_follows` (bing_crawler_follows(), or NULL): where Bingbot or AdIdxBot
+# drops a rule line of these groups, the row says that it does not follow
+# every one of them (ROBO-tteivedo).
 repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
                                        claude_user = TRUE, has_bom = FALSE,
                                        bing_follows = NULL) {
@@ -8011,6 +8014,17 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
   # The crawler a row names is its written value the token spells whole,
   # when one exists (ROBO-txnzyugl).
   written <- written_agent_names(id, token, agents$cut[keep])
+  # The Bing crawler each token goes by, from any of its lines: Bing matches
+  # no `adidxbot/2.0` to AdIdxBot.
+  crawler_of <- character()
+  if (!is.null(bing_follows)) {
+    named <- bing_named_crawlers(agents[keep, ])
+    if (bing_star_is_bingbot(groups$agents, groups$bing_crawlers)) {
+      named[global] <- "bingbot"
+    }
+    crawler_of <- stats::setNames(named, id)[named != "canonical"]
+    crawler_of <- crawler_of[!duplicated(names(crawler_of))]
+  }
   first <- !duplicated(paste(id, group, sep = "\n"))
   id <- id[first]
   line <- line[first]
@@ -8028,34 +8042,17 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
     return(ai_training_rows())
   }
   by_id <- split(seq_along(id), id)
-  # Per token that a Bing crawler goes by, that crawler, the rule lines of the
-  # token's groups it lost, in file order, and how many of them lie in its
-  # groups up to each.
-  lost <- list()
-  if (!is.null(bing_follows)) {
-    named <- bing_named_crawlers(agents[keep, ][first, ])
-    if (bing_star_is_bingbot(groups$agents, groups$bing_crawlers)) {
-      named[global] <- "bingbot"
-    }
-    for (token_id in unique(id[later][named[later] != "canonical"])) {
-      rows <- by_id[[token_id]]
-      view <- bing_follows[[named[[rows[[1L]]]]]]
-      at <- setdiff(names(view$exact)[view$exact %in% c("allow", "disallow")],
-                    names(view$own))
-      of <- match(groups$rules$group, group[rows])
-      of[!groups$rules$line %in% as.integer(at)] <- NA_integer_
-      lost[[token_id]] <- list(
-        crawler = bing_crawler_labels[[named[[rows[[1L]]]]]],
-        line = groups$rules$line[!is.na(of)],
-        upto = cumsum(tabulate(of, length(rows)))
-      )
-    }
-  }
+  # Per such token, the rank of its first group with a rule line that its
+  # crawler drops.
+  apart_from <- lapply(stats::setNames(nm = names(crawler_of)), function(of) {
+    dropped <- bing_follows[[crawler_of[[of]]]]$dropped
+    match(TRUE, group[by_id[[of]]] %in%
+            groups$rules$group[groups$rules$line %in% dropped])
+  })
   message <- vapply(later, function(i) {
     earlier <- by_id[[id[[i]]]]
     earlier <- earlier[seq_len(rank[[i]] - 1L)]
-    taken <- lost[[id[[i]]]]
-    apart <- !is.null(taken) && taken$upto[[rank[[i]]]] > 0L
+    apart <- isTRUE(rank[[i]] >= apart_from[[id[[i]]]])
     shown <- line[earlier[seq_len(min(cap, length(earlier)))]]
     more <- length(earlier) - length(shown)
     several <- length(earlier) > 1L
@@ -8086,9 +8083,8 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
       if (several) "do" else "does", if (apart) "on Google " else "",
       follows, if (several) "all these groups" else "both groups",
       if (apart) {
-        sprintf("On Bing, %s reads %s in a group it does not follow. ",
-                taken$crawler,
-                joined_rule_lines(taken$line[seq_len(taken$upto[[rank[[i]]]])]))
+        sprintf("On Bing, %s does not follow every one of these groups. ",
+                bing_crawler_labels[[crawler_of[[id[[i]]]]]])
       } else {
         ""
       }
@@ -8562,8 +8558,10 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
     blocks(view$exact) && !blocks(view$own)
   }, NA)]
   freed_id <- freed
-  freed_id[freed == "bingbot" & !is.null(bing_follows) &&
-             bing_star_is_bingbot(agents, groups$bing_crawlers)] <- "*"
+  if ("bingbot" %in% freed &&
+        bing_star_is_bingbot(agents, groups$bing_crawlers)) {
+    freed_id[freed == "bingbot"] <- "*"
+  }
   # A group's rule lines that a set's message names.
   lines_in <- function(by, gs) sort(unlist(by[gs], use.names = FALSE))
   sets <- split(seq_along(anchor), factor(anchor, sort(unique(anchor))))
@@ -9049,11 +9047,11 @@ joined_engines_sentence <- function(bing, bing_unread, yandex, unread,
   if (!is.na(bing)) {
     if (is.na(unread)) {
       return(sprintf("Bing %s, so only Yandex gives",
-                     clause(bing, bing_unread, bing_self, only)))
+                     clause(bing, bing_unread, bing_self)))
     }
     return(sprintf(paste("Yandex's reading of line %d is untested; Bing %s,",
                          "so it does not give"),
-                   unread, clause(bing, bing_unread, bing_self, only)))
+                   unread, clause(bing, bing_unread, bing_self)))
   }
   if (!is.na(yandex)) {
     if (is.na(bing_unread)) {
