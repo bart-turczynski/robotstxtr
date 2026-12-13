@@ -100,6 +100,8 @@ test_that("the pin fails on one changed byte and on a changed count", {
 })
 
 test_that("the package verifiers accept both corpora at the pinned counts", {
+  # Both verifiers hash files with tools::sha256sum(), added in R 4.5.0.
+  skip_if(getRversion() < "4.5.0", "tools::sha256sum() requires R >= 4.5.0")
   bing_entry <- corpus_entry("bing")
   bing <- robotstxtr:::verify_bing_corpus(corpus_dir(bing_entry))
   expect_true(bing$ok)
