@@ -480,7 +480,9 @@ policy token group. The canceled and redundant messages advise deleting the line
 with a misspelled field name that Bingbot obeys (`Disallow-extra`, `Disallowed` and the like). What
 Bing does there without the line depends on the lines around it, so they give no advice: they say
 whether Bingbot or AdIdxBot obeys the line and gets the same rule from no other line, or follows no
-identical Allow, and ask to check what the two do first (ROBO-tteivedo). Out of scope until the draft stabilizes: a public API answering "is training
+identical Allow, and ask to check what the two do first (ROBO-tteivedo). They give none either where
+following it would join or part groups for the package's Bing, Yandex or RFC 9309 matcher
+(ROBO-krwiccrm). Out of scope until the draft stabilizes: a public API answering "is training
 on this path opted out?". Pinned by `tests/testthat/test-ai-and-license-signals.R`.
 
 ### 5d. User-agent lines joined across a non-rule line (ROBO-xepnhfgs; validator only)
@@ -547,9 +549,9 @@ reads it as allowing every path that no longer `Disallow` matches (tester, ydx-1
 
 | Code | Severity | When |
 |---|---|---|
-| `user_agent_repeated_group` | info | A crawler token (`*` for a global line, the merge key otherwise) is named in a later group as well as an earlier one, Google's groups, so a joined line counts. One report per later group and token, on the first line of that group naming it; the message lists the first line naming it in each earlier group (five at most, then a count). In a file with a misspelled field name that Bingbot obeys, it adds that Bingbot or AdIdxBot does not follow every one of the groups, where that crawler reads a rule line of them in no group it follows (ROBO-tteivedo). |
-| `user_agent_duplicate_in_group` | info | A User-agent line repeats a name already in its own group, in any case or `*`. RFC 9309 section 2.2.1 matches product tokens case-insensitively, so the repeat changes nothing and the line can be deleted. In a file with a misspelled field name that Bingbot obeys, the message gives no such advice: it says which of Bing, its crawlers and Yandex read the repeat as a User-agent line and not the first line with that name, and asks to check what Bingbot and AdIdxBot do first (ROBO-tteivedo). Anchored on the repeated line; the message names the first line of the group with that name. The name is compared as written, folded to ASCII lowercase, so `Foo Bot` and `foo` stay apart (ROBO-txnzyugl). |
-| `empty_disallow_with_full_block` | warning | The rules one crawler follows, in one group or merged, hold an empty `Disallow:`, a `disallow /` key and no non-empty `Allow`. Anchored on the first full-block line; crawlers sharing that line get one report. The message names the empty lines, says which engines block and which allow, and offers deleting one side. Skipped on a cut body. |
+| `user_agent_repeated_group` | info | A crawler token (`*` for a global line, the merge key otherwise) is named in a later group as well as an earlier one, Google's groups, so a joined line counts. One report per later group and token, on the first line of that group naming it; the message lists the first line naming it in each earlier group (five at most, then a count). In a file with a misspelled field name that Bingbot obeys, it adds that Bingbot or AdIdxBot does not follow every one of the groups, where that crawler reads a rule line of them in no group it follows (ROBO-tteivedo). Where Bing or Yandex, by its own parse, does not read every line listed as `User-agent` or does not give the crawler the rules of every group, the message says that only the other engines merge them, and gives no advice (ROBO-krwiccrm). |
+| `user_agent_duplicate_in_group` | info | A User-agent line repeats a name already in its own group, in any case or `*`. RFC 9309 section 2.2.1 matches product tokens case-insensitively, so the repeat changes nothing and the line can be deleted. In a file with a misspelled field name that Bingbot obeys, the message gives no such advice: it says which of Bing, its crawlers and Yandex read the repeat as a User-agent line and not the first line with that name, and asks to check what Bingbot and AdIdxBot do first (ROBO-tteivedo). Where the package's Bing, Yandex or RFC 9309 matcher reads the repeat but not the first line, has the two in separate groups, or would join two groups without the repeat, the message gives no such advice either (ROBO-krwiccrm). Anchored on the repeated line; the message names the first line of the group with that name. The name is compared as written, folded to ASCII lowercase, so `Foo Bot` and `foo` stay apart (ROBO-txnzyugl). |
+| `empty_disallow_with_full_block` | warning | The rules one crawler follows, in one group or merged, hold an empty `Disallow:`, a `disallow /` key and no non-empty `Allow`. Anchored on the first full-block line; crawlers sharing that line get one report. The message names the empty lines, says which engines block and which allow, and offers deleting one side; an engine whose own parse does not bear that out is left out, and then nothing is offered (ROBO-krwiccrm). Skipped on a cut body. |
 
 A line a `user_agent_joined_*` (§5d), `user_agent_cut` or `wildcard_rules_not_inherited` report
 owns, and a policy-token line (§5c), draw no repeat: one line, one report. Such a line still counts
@@ -832,8 +834,8 @@ These byte-level limits affect the current policy/matcher decision (not future-v
     so the second case is not reachable from a fetch). Untested: non-ASCII
     bodies (bytes against characters), content-coded bodies (robotstxtr counts the stored,
     decoded bytes) and the crawler's own fetch.
-- `bing`: no size limit found `[documentation_gap]`; no probe has measured one (parked as
-  ROBO-ogwchglq). Every fetched `bing` status cell is `documentation_gap` (§4), and a cut stays
+- `bing`: no size limit found `[documentation_gap]`; a probe is live since 2026-12-13, with no size
+  result yet (`design/crawler-fetch-probes.md`, ROBO-ogwchglq). Every fetched `bing` status cell is `documentation_gap` (§4), and a cut stays
   `incomplete_evidence`. The bing matcher refuses a body over 2,097,152 bytes
   (`matcher_input_limit_exceeded`), a project safety limit, not Bing's
   (`robotstxtbing-integration-v2-spec.md`).
@@ -897,7 +899,7 @@ What an oversized robots.txt does, per reader:
 | Reader | What robotstxtr does with a file over the limit | Tier and source |
 |---|---|---|
 | Google | ignores content after 500 KiB and parses the first part; matches the complete lines of the first 512,000 bytes (the cut line dropped) | `[documented]` (G1, `engine-fetch-rules-sources.md`); the dropped line `[application_choice]` |
-| Bing | no Bing limit recorded; fetched cells `documentation_gap`, a cut `incomplete_evidence`; matcher safety limit 2,097,152 bytes (robotstxtr's, not Bing's) | `[documentation_gap]`; probe parked as ROBO-ogwchglq |
+| Bing | no Bing limit recorded; fetched cells `documentation_gap`, a cut `incomplete_evidence`; matcher safety limit 2,097,152 bytes (robotstxtr's, not Bing's) | `[documentation_gap]`; probe live since 2026-12-13, no result yet (ROBO-ogwchglq) |
 | Yandex | over 512,000 bytes a fetched file is `allow_all` (`yandex_file_over_512000_bytes`), and so is a ceiling cut that stored at least 512,000 bytes (a fetch makes only ceiling cuts; another cut needs more than 512,000); a fetched 200 of 512,000 bytes or fewer reads its rules; any cut that stored fewer than 512,000 bytes (a custom `max_bytes`) stays `incomplete_evidence`, as the file may or may not be over the line, and a supplied file keeps its rules; the tester's rules still evaluated past 512,000 bytes are not modeled | documented: "500 KB", no unit, an oversized file leaves the site open, `allow_all` `[documented]` (Y1); tester: no message to 512,000 bytes, the first at 512,001 with every rule evaluated (run 2026-07-17, YDX-zhkgttrw, robotstxtyandex docs); the 512,000-byte line `[application_choice]` (ROBO-wjgpdpcv) |
 | ChatGPT-User (`OAI-SearchBot` binding) | Google's 512,000-byte window, labeled as Google's | unmeasured, no record; probe AGEN-rwvxvydy |
 | Claude-User | the whole host refused over 500,000 bytes, a cut included (over 500,000 bytes stored, or 500,000 at the ceiling): `disallow_all`, `policy_note`, a warning | observed for 500,001 to 600,051 bytes of plain text, inferred beyond, untested through a cross-host redirect (2026-11-12, AGEN-yrhoneml, `claude-blocklist.md`); modeled as `[application_choice]` |
