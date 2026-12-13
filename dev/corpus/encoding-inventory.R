@@ -19,7 +19,8 @@
 # Reads an import-cc.R snapshot unchanged (occurrences.csv and
 # <sha256>/robots.rds), or the ROBO-bwjxlnud source list with its bodies,
 # which carries no dates and no truncation: there every state is unknown.
-# Grouping is by exact key and is not backend-faithful (ROBO-neislrqa).
+# Grouping is by exact key and is not backend-faithful; see "Grouping" in
+# dev/corpus/README.md for where to read Google's groups.
 # Nothing is written inside a git work tree; every output is private.
 
 # The relationship kinds, a closed set: a pair gets one or more of these.
@@ -244,7 +245,8 @@ ei_agent_kind <- function(value) {
 # and an Allow or Disallow line closes the run; other keys and lines without
 # a `:` are skipped. Rules before any User-agent line are in group 0, which
 # has no agents. Keys match ASCII-case-insensitively and exactly: no typo
-# tolerance, no backend's agent reading (ROBO-neislrqa).
+# tolerance, no backend's agent reading. That is a kept limit, not a gap to
+# close: the package's parse_inventory_v1(body, "google") has Google's groups.
 ei_parse <- function(body) {
   lines <- ei_lines(body)
   bom <- length(body) >= 3L &&
