@@ -5,10 +5,10 @@ URL validation. It identifies valid UTF-8 bytes that make an Allow or
 Disallow rule inert in the package's Bing backend. The document's
 `encoding` remains `utf-8` when its bytes are well-formed.
 
-The authority is the adopted [robotstxtbing 0.2.0 contract, section 10's
-2026-12-03 amendment](robotstxtbing-v2-spec.md), imported through
-[integration contract v3](robotstxtbing-integration-v3-spec.md), with payload
-commit `dd5063b0093c5c800ceff69c7ad04a60b84a7132`. This implements
+The authority is the adopted [robotstxtbing contract, section 10's
+2026-12-03 amendment](robotstxtbing-v2-spec.md), unchanged in 0.3.0 and
+imported through [integration contract v4](robotstxtbing-integration-v4-spec.md),
+with payload commit `7b9e4796e949946917a42270483234bc7c7ef743`. This implements
 ROBO-wrlaufai; the backend adoption was ROBO-spssfbdo. No matcher changes.
 
 The exact set is U+0081, U+008D, U+008F, U+0090, U+009D;
@@ -41,7 +41,11 @@ non-ASCII crawler claim follows from this set.
 
 The check uses Bing's exact, case-insensitive field names with a colon,
 space/tab trimming and the first `#` as the comment boundary. A Google
-prefix key, accepted typo, missing colon or leading BOM is not a Bing rule.
+prefix key, accepted typo, missing colon or leading BOM is not a Bing rule,
+but for the nine misspelled `Disallow` names Bing's crawlers obey since
+robotstxtbing 0.3.0 (ROBO-tteivedo): such a line warns when Bingbot or
+AdIdxBot obeys the name and selects its group, its `directive` is `disallow`,
+and the message names the crawlers.
 The whole physical line is read, including bytes beyond Google's line
 buffer and past a NUL; the latter message explicitly calls NUL handling
 unmeasured package behavior. A malformed UTF-8 value retains its existing
