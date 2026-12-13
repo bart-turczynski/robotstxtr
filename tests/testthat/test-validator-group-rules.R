@@ -674,7 +674,17 @@ test_that("a rule some reader still needs is not said to have no effect", {
     # Line 3 alone ends the run of `a` for Bing: without it `a` gets /y.
     list(paste("User-agent: a | Disallow /x | Disalow: /x | User-agent: b |",
                "Disallow: /y"),
-         "duplicate_rule", 3L, "bing a")
+         "duplicate_rule", 3L, "bing a"),
+    # Line 2, no rule to the RFC 9309 reader, is all that ends the first group
+    # for the others.
+    list(paste("User-agent: a | Disallawx: /x | User-agent: b |",
+               "Disallow: /y | User-agent: a | Allow: /x"),
+         "disallow_tied_by_allow", 2L, c("google a", "bing a", "yandex a")),
+    # Bing and Yandex give `b` lines 7-8 and `*` line 4 as well.
+    list(paste("User-agent: b | Sitemap: s | User-agent: * | Disallow: /x |",
+               "User-agent: b | User-agent: * | Disallow: /y | Disallow: /x |",
+               "User-agent: * | Disallow: /a"),
+         "duplicate_rule", 8L, c("bing b", "yandex b"))
   )) {
     lines <- vg_split(case[[1L]])
     d <- robots_validate_text(paste(c(lines, ""), collapse = "\n"))$diagnostics
@@ -707,6 +717,24 @@ test_that("a rule some reader still needs is not said to have no effect", {
     paste("Disallow never takes effect: the Allow on line 4 has the identical",
           "pattern, and Allow wins ties (RFC 9309 section 2.2.2).")
   )
+  # Every reader has the same groups, so the row stays, though line 2 or 3
+  # alone keeps `a` and `b` apart.
+  for (file in c(
+    paste("User-agent: a | Disallow: /x | User-agent: b | Disallow: /y |",
+          "User-agent: a | Allow: /x"),
+    paste("User-agent: a | # c | Disallow: /x | User-agent: b |",
+          "Disallow: /y | User-agent: a | Allow: /x")
+  )) {
+    expect_match(vg_text(vg_split(file), "disallow_tied_by_allow"),
+                 "Disallow never takes effect: the Allow on line [67] has")
+  }
+  # A crawler its engine selects itself, named after another one.
+  lines <- vg_split(paste(
+    "User-agent: a | Disallow: /x | User-agent: a | User-agent: YandexBot |",
+    "Allow: /x | Disallow: /x | User-agent: YandexBot | Disallow: /a"
+  ))
+  d <- robots_validate_text(paste(c(lines, ""), collapse = "\n"))$diagnostics
+  expect_identical(d$line[d$code == "disallow_tied_by_allow"], c(2L, 6L))
 })
 
 test_that("a repeated name another reader needs is not offered for deletion", {

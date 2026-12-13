@@ -10116,7 +10116,8 @@ engine_views <- function(bytes, groups) {
 #   line in; NA where it reads no rule there.
 # - `ends`: by line, whether a line ends a run of User-agent lines there.
 # - `crawlers`: a data frame of `key`, a crawler's name in ASCII lower case
-#   or `*` for one no group names, and `group`, a group its rules come from.
+#   or `*` for one no group names, and `group`, a group its rules come from,
+#   in group order, as validation_token_expander() needs.
 #   Bing's and Yandex's own crawlers are selected by their matcher. A value no
 #   crawler has as its name (`Foo web`) is left out.
 # - `known`: the names that never fall back to `*`.
@@ -10190,7 +10191,7 @@ engine_view <- function(bytes, groups, reader) {
   list(
     native = native, agent_line = agent_line, agent_group = agent_group,
     rule_group = rule_group[match(groups$rules$line, rule_line)], ends = ends,
-    crawlers = unique(crawlers),
+    crawlers = unique(crawlers[order(crawlers$group), , drop = FALSE]),
     known = unique(c(crawlers$key[crawlers$key != "*"],
                      if (reader != "rfc9309") ascii_lower(own)))
   )
@@ -10272,6 +10273,21 @@ engine_joins <- function(groups, views, at, kept = FALSE) {
     }
   }
   joins
+}
+
+# Whether every reader has, around each line `at`, the same two User-agent
+# lines as Google, in two groups.
+engine_parts_alike <- function(groups, views, at) {
+  around <- function(line, group) {
+    i <- findInterval(at, line) + 1L
+    paste(c(NA, line)[i], c(line, NA)[i], c(NA, group)[i] != c(group, NA)[i])
+  }
+  google <- around(groups$agents$line, groups$agents$group)
+  alike <- vapply(engine_readers(groups), function(reader) {
+    view <- views(reader)
+    around(view$agent_line, view$agent_group) == google
+  }, logical(length(at)))
+  rowSums(!matrix(alike, nrow = length(at))) == 0L
 }
 
 # Which of Google's groups a User-agent line follows elsewhere: for each row
@@ -10572,9 +10588,9 @@ repeated_everywhere <- function(groups, views, readings, found, skip) {
            !engine_joins(groups, views, found$line))
 }
 
-# The same for the rows of tied_disallow_diagnostics(). A group's only rule
-# for Google keeps its row: the Disallow itself never applies, though it
-# keeps the next User-agent line out of its group.
+# The same for the rows of tied_disallow_diagnostics(). A Disallow that is its
+# group's only rule for Google keeps the next User-agent line out of the group,
+# though it never applies: its row stays where every reader has those groups.
 tied_everywhere <- function(groups, views, readings, tied) {
   if (length(tied) == 0L) {
     return(logical())
@@ -10582,8 +10598,11 @@ tied_everywhere <- function(groups, views, readings, tied) {
   line <- vapply(tied, `[[`, integer(1L), "line")
   at <- match(line, groups$rules$line)
   held <- rule_held_elsewhere(groups, views, readings, at, tie = TRUE)
+  parts <- sole_rules(groups)[at] &
+    groups$rules$group[at] < max(groups$agents$group)
   rowSums(!held, na.rm = TRUE) == 0L &
-    (sole_rules(groups)[at] | !engine_joins(groups, views, line))
+    ifelse(parts, engine_parts_alike(groups, views, line),
+           !engine_joins(groups, views, line))
 }
 
 # Whether each rule of `groups` is its group's only one for Google.
