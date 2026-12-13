@@ -640,3 +640,42 @@ test_that("derived probes show slash-boundary and relocation changes", {
     ), info = reader)
   }
 })
+
+test_that("a Bing cell follows its own token through misspelled names", {
+  # robotstxtbing 0.3.0: `Useragent` opens a group for bingbot alone and
+  # `Disalow` is a rule to bingbot and adidxbot.
+  local_no_fetch()
+  body <- paste0("User-agent: a\nDisallow: /a\n\n",
+                 "Useragent: bingbot\nDisalow: /x\n\n",
+                 "User-agent: adidxbot\nDissallow: /x\nDisalow: /y\n")
+  cmp <- robots_compare_documents(
+    data.frame(document_id = c("before", "after"), order = 1:2,
+               text = c(body, paste0(body, "Disallow: /z\n"))),
+    tokens = c("bingbot", "adidxbot", "a"), readers = "bing",
+    urls = paste0("https://example.com", c("/x", "/y")),
+    derive_probes = FALSE
+  )
+  cells <- cmp$cells[cmp$cells$body_label == "body_1", ]
+  url <- cmp$probes$url[match(cells$probe_id, cmp$probes$probe_id)]
+  cell <- function(token, path) {
+    cells[cells$token == token & endsWith(url, path), ]
+  }
+  expect_identical(nrow(cells), 6L)
+  expect_identical(cell("bingbot", "/x")$url_decision, "disallow")
+  expect_identical(cell("bingbot", "/x")$matched_line, 5L)
+  expect_identical(cell("bingbot", "/x")$selected_group_lines[[1L]], 4:5)
+  expect_identical(cell("adidxbot", "/x")$url_decision, "allow")
+  expect_identical(cell("adidxbot", "/y")$matched_line, 9L)
+  expect_identical(cell("adidxbot", "/y")$selected_group_lines[[1L]], c(7L, 9L))
+  expect_identical(cell("a", "/x")$url_decision, "allow")
+  expect_identical(cell("a", "/x")$selected_group_lines[[1L]], 1:2)
+  # The document-level rows are Bingbot's reading, whatever the tokens.
+  lone <- robots_compare_documents(
+    data.frame(document_id = c("before", "after"), order = 1:2,
+               text = c("User-agent: *\n", "User-agent: *\nDissallow: /x\n")),
+    tokens = "a", readers = "bing", urls = "https://example.com/x",
+    derive_probes = FALSE
+  )
+  expect_identical(lone$rule_changes$change, "added")
+  expect_identical(nrow(lone$decision_changes), 0L)
+})

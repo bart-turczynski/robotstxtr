@@ -208,7 +208,9 @@ U+0308, U+030A or U+0327. Names the code point, UTF-8 bytes and
 byte column. The set follows Bing Tester Disallow observations for
 Bingbot and AdIdxBot, on one or two dates per character; Allow,
 wildcard forms and generic-token behavior are inferred. This is
-not verified crawler behavior. Reads Bing's exact field names,
+not verified crawler behavior. Reads Bing's field names (a
+misspelled one such as \code{Disalow} only where Bingbot or AdIdxBot
+obeys it, in a group that crawler follows; the message names it),
 comment boundaries and full physical lines; values with malformed
 UTF-8 keep their existing encoding diagnostics. No automatic
 percent-encoding repair is recommended. \cr
@@ -1245,7 +1247,8 @@ and \code{-} removed, is \code{usageaitraining} in any case. Google's parser joi
 User-agent lines that no Allow or Disallow line separates into one group;
 the Bing parser joins them across blank and comment lines and ends the
 group at a \code{Sitemap}, \code{Crawl-delay} or unknown field line (a Google
-\code{User-agent} typo among them), and the Yandex parser joins only
+\code{User-agent} typo among them, but for the two that Bingbot or AdIdxBot
+obeys, below), and the Yandex parser joins only
 consecutive User-agent lines, ending the group at a blank or comment line
 or one with a colon that is not \code{User-agent} to it, such as a typo
 (\code{design/engine-disagreements.md} classes 1 and 1b). So a training
@@ -1286,7 +1289,8 @@ the later line: a warning when a directive (\code{Sitemap}, \code{Crawl-delay},
 \code{Host}, \code{Clean-param}, \code{Content-Signal} or any unknown field) lies between,
 since the package's Bing matcher ends the group at any field with a
 colon and an ASCII name but User-agent, Allow and Disallow, a
-\code{User-agent} typo among them (\code{design/engine-disagreements.md} class 1; a
+\code{User-agent} typo among them, but for the two that Bingbot or AdIdxBot
+obeys, below (\code{design/engine-disagreements.md} class 1; a
 line it reads as malformed, an empty name, a name outside ASCII or no
 colon after a recognized field name, is named as untested on Bing instead,
 a line with no colon led by any other word ends the group there (rule
@@ -1408,6 +1412,17 @@ ruleset reads a fetched file over 512,000 bytes as allow-all, where
 Yandex documents
 500 KB, and Google reads only its first 512,000).
 
+The package's Bing matcher obeys eleven misspelled field names, each in
+this spelling and capitalization only, before a colon. Bingbot and AdIdxBot
+both read \code{Disalow} and \code{Disallow-extra} as \code{Disallow}, and \verb{User agent} as
+\code{User-agent}. Bingbot alone also reads
+\code{Dissallow}, \code{Dissalow}, \code{Diasllow}, \code{Disallaw}, \code{Disallowed}, \code{Disalowed}
+and \code{Disallawx} as \code{Disallow}, and \code{Useragent} as \code{User-agent}. For any
+other crawler Bing's reading has none of them. They rest on Bing Webmaster
+Tools tester readings on two dates, not on crawler logs. Where such a line
+makes the two crawlers read a file otherwise, the rows about Bing read each
+in the groups it follows and name it.
+
 For \code{disallow_tied_by_allow}, an Allow and a Disallow with the same
 pattern match the same paths with the same priority, and Allow wins the
 tie (RFC 9309 section 2.2.2), so the Disallow never applies; with
@@ -1442,8 +1457,10 @@ get \code{duplicate_rule}. An earlier line counts only when each of the
 package's Google, Bing, Yandex and RFC 9309 matchers that applies the later
 line applies the earlier one too, as the same rule: otherwise deleting the
 later line would change what one of them decides (a repeat through a cut
-User-agent value, below, speaks of Google alone). Only Google applies an
-accepted typo such as \code{Disalow}, a missing colon or a longer key. Yandex
+User-agent value, below, speaks of Google alone). Only Google applies a
+missing colon, a longer key or an accepted typo, but for the misspelled
+names Bingbot and AdIdxBot obey, above, which count in the groups that
+crawler follows. Yandex
 ignores a value holding a raw non-ASCII byte, a lower-case escape or an
 escaped unreserved character. Bing ignores some raw non-ASCII characters
 (\code{bing_rule_inert_unicode}) and does not read the others as their escapes.

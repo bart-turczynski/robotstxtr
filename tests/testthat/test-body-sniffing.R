@@ -331,7 +331,8 @@ test_that("an HTML body with no acted-on line gives the html_body row alone", {
   expect_identical(blank$diagnostics$message, x$diagnostics$message)
 })
 
-# The readers an html_body_active_line message names for the line `line`.
+# The readers an html_body_active_line message names for the line `line`;
+# "Bing's Bingbot" and "Bing's AdIdxBot" count as Bing.
 bs_readers <- c(
   google = "Google", bing = "Bing", yandex = "Yandex",
   rfc9309 = "the RFC 9309 matcher", chatgpt = "ChatGPT", claude = "Claude",
@@ -353,18 +354,23 @@ bs_named <- function(x, line) {
 }
 
 # The readers whose matcher says the Disallow on `line` decides the URL. The
-# first four read any crawler's groups, so they are asked as `token`; each
-# agent reader is asked as itself.
+# first four read any crawler's groups, so they are asked as `token`, and Bing
+# also as its own crawlers, which obey misspelled field names no other token
+# does; each agent reader is asked as itself.
 bs_decided <- function(body, line, token = "examplebot",
                        url = "https://example.com/x") {
   hit <- vapply(names(bs_readers), function(reader) {
     args <- list(body, url, reader = reader)
     if (reader %in% c("google", "bing", "yandex", "rfc9309")) {
-      args$robots_product_token <- token
+      args$robots_product_token <- if (reader == "bing") {
+        unique(c(token, "bingbot", "adidxbot"))
+      } else {
+        token
+      }
+      args[[2L]] <- rep(url, length(args$robots_product_token))
     }
     row <- do.call(robots_evaluate_text_v1, args)$results
-    identical(row$url_decision, "disallow") &&
-      identical(row$matched_line, as.integer(line))
+    any(paste(row$url_decision, row$matched_line) == paste("disallow", line))
   }, logical(1L))
   names(bs_readers)[hit]
 }
@@ -373,7 +379,7 @@ test_that("a grouped rule in a page is reported with the readers it binds", {
   # Google takes typos, a missing colon and a longer key (robots.cc
   # KeyIsDisallow); which other reader does is its own matcher's decision.
   seen <- list()
-  for (rule in c("Disallow: /x", "Disalow: /x", "Disallow /x",
+  for (rule in c("Disallow: /x", "Disalow: /x", "disalow: /x", "Disallow /x",
                  "DisallowAITraining: /x", "  disallow : /x # note")) {
     body <- bs_page(c("User-agent: *", rule))
     x <- robots_validate_text(body)
@@ -391,6 +397,37 @@ test_that("a grouped rule in a page is reported with the readers it binds", {
   # ChatGPT's fetcher obeys no `*` group (observed 2026-11-13 to 2026-12-07).
   expect_identical(seen[["Disallow: /x"]], bs_star)
   expect_identical(seen[["Disallow /x"]], c("google", "claude", "gemini"))
+  expect_identical(seen[["Disalow: /x"]],
+                   c("google", "bing", "claude", "gemini"))
+  expect_identical(seen[["disalow: /x"]], seen[["Disallow /x"]])
+})
+
+test_that("a line only some of Bing's crawlers use names them", {
+  said <- function(lines, line) {
+    d <- robots_validate_text(bs_page(lines))$diagnostics
+    text <- d$message[d$code == "html_body_active_line" & d$line %in% line]
+    regmatches(text, gregexpr("Bing's [A-Za-z]+|Bing(?=,| and| read)", text,
+                              perl = TRUE))[[1L]]
+  }
+  both <- c("Bing's Bingbot", "Bing's AdIdxBot")
+  # list(lines, who reads line 6, who applies line 7)
+  for (case in list(
+    list(c("Useragent: *", "Disallow: /x"), both[[1L]], both[[1L]]),
+    list(c("User-agent: *", "Disalow: /x"), "Bing", both[[1L]]),
+    list(c("User-agent: adidxbot", "Disalow: /x"), "Bing", both[[2L]]),
+    list(c("User-agent: adidxbot", "Dissallow: /x"), "Bing", character()),
+    list(c("User agent: adidxbot", "Disalow: /x"), both[[2L]], both[[2L]]),
+    list(c("Useragent: adidxbot", "Disalow: /x"), character(), character()),
+    list(c("User-agent: bingbot/2.0", "Dissallow: /x"), "Bing", both[[1L]]),
+    list(c("User-agent: Foo", "Disalow: /x"), "Bing", character()),
+    list(c("Useragent: Foo", "Disalow: /x"), character(), character())
+  )) {
+    info <- paste(case[[1L]], collapse = " | ")
+    expect_identical(said(case[[1L]], 6L), case[[2L]], info = info)
+    expect_identical(said(case[[1L]], 7L), case[[3L]], info = info)
+  }
+  lines <- c("User-agent: adidxbot", "User-agent: *", "Disalow: /x")
+  expect_identical(said(lines, 8L), both)
 })
 
 test_that("an agent reader is named only for a group that binds it", {

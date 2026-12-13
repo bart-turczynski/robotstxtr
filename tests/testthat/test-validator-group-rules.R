@@ -237,3 +237,79 @@ test_that("byte_order_mark fires on every body a BOM leads", {
     expect_identical(vg_rows(vg_body(lines), "byte_order_mark")$line, 1L)
   }
 })
+
+# --- Misspelled field names Bing's crawlers obey ----------------------------
+
+# The `code` message on one body, as one string.
+vg_text <- function(lines, code) {
+  vg_rows(vg_body(lines, lead = raw()), code)$message
+}
+vg_bing <- function(lines, token) {
+  robots_evaluate_text_v1(vg_body(lines, lead = raw()),
+                          "https://example.com/x", token,
+                          reader = "bing")$results$url_decision
+}
+
+test_that("a joined row reads a misspelled line as the crawler it names does", {
+  code <- "user_agent_joined_across_directive"
+  tail <- c("Sitemap: https://example.com/s.xml", "User-agent: Foo",
+            "Disallow: /x")
+  # Bingbot reads line 1, so its group ends at line 2; AdIdxBot does not.
+  lines <- c("Useragent: bingbot", tail)
+  expect_match(vg_text(lines, code), "Bing ends the group at line 2",
+               fixed = TRUE)
+  expect_match(vg_text(c("Useragent: adidxbot", tail), code),
+               "Bing and Yandex do not read line 1 as a User-agent line",
+               fixed = TRUE)
+  for (token in c("bingbot", "adidxbot")) {
+    expect_identical(vg_bing(lines, token), "allow", info = token)
+  }
+  # Here nothing comes between the two for Bingbot, and the typo does for
+  # every other Bing token.
+  lines <- c("User-agent: *", "Useragent: Bar", "User-agent: Foo",
+             "Crawl-delay: 5", "Disallow: /x")
+  expect_identical(vg_bing(lines, "bingbot"), "disallow")
+  lines <- c("Useragent: *", tail)
+  text <- vg_text(lines, code)
+  expect_match(text, "Bing ends the group at line 2", fixed = TRUE)
+  expect_match(text, "neither gives them to Bingbot", fixed = TRUE)
+  expect_match(text, "to every other crawler without a group of its own",
+               fixed = TRUE)
+  # Once a line names bingbot, `*` is not its group.
+  named <- c("Useragent: bingbot", "Disallow: /y", lines)
+  expect_no_match(vg_text(named, code), "Bingbot", fixed = TRUE)
+})
+
+test_that("an AI-training row says what Bingbot joins where it differs", {
+  code <- "ai_training_token_stacked"
+  policy <- c("User-agent: __usage_ai-training", "Disallow: /x")
+  star <- c("User-agent: *", "Useragent: Bar", policy)
+  text <- vg_text(star, code)
+  expect_match(text, "Bing's parser ends the group at a line between",
+               fixed = TRUE)
+  expect_match(text, "For Bingbot, Bing's parser joins them too", fixed = TRUE)
+  expect_identical(vg_bing(star, "bingbot"), "disallow")
+  expect_identical(vg_bing(star, "examplebot"), "allow")
+  # Without a misspelled line nothing is added.
+  expect_no_match(vg_text(c("User-agent: *", policy), code), "For Bingbot")
+})
+
+test_that("the byte-order mark row reads line 1 as the crawler it names", {
+  text <- function(...) vg_rows(vg_body(c(...)), "byte_order_mark")$message
+  lost <- "the User-agent line is lost"
+  for (line in c("Useragent: bingbot", "Useragent: *", "User agent: bingbot",
+                 "User agent: adidxbot")) {
+    expect_match(text(line, "Disallow: /x"), lost, fixed = TRUE, info = line)
+    expect_match(text(line, "Disallow: /x"), "this misspelled `User-agent`",
+                 fixed = TRUE, info = line)
+  }
+  for (line in c("Useragent: adidxbot", "User agent: Foo")) {
+    expect_no_match(text(line, "Disallow: /x"), lost, fixed = TRUE)
+    expect_match(text(line, "Disallow: /x"), "nothing is lost now",
+                 fixed = TRUE, info = line)
+  }
+  expect_match(text("Disalow: /x"),
+               "a Disallow line before any User-agent line", fixed = TRUE)
+  expect_no_match(text("User-agent: bingbot", "Disalow: /x"), "misspelled")
+  expect_no_match(text("useragent: bingbot", "Disallow: /x"), lost)
+})

@@ -79,6 +79,22 @@ test_that("Bing interpretation uses its own groups and full fields", {
   expect_identical(rows$group_id, c(1L, 2L))
 })
 
+test_that("Bing interpretation is Bingbot's reading of misspelled names", {
+  # One `parsed` row per User-agent line Bingbot reads, and no other.
+  body <- paste("Useragent: bingbot", "Disallow: /one", "User agent: Other",
+                "Disallow: /two", "user agent: Low", "User-agent: Last",
+                "Disallow: /", sep = "\n")
+  rows <- robots_inspect_user_agents(body, backend = "bing")$declarations
+  parsed <- rows[rows$interpretation_status == "parsed", ]
+  expect_identical(parsed$matcher_token, c("bingbot", "Other", "Last"))
+  expect_identical(parsed$group_id, 1:3)
+  expect_false("Low" %in% parsed$literal)
+  expect_identical(
+    robots_inspect_user_agents(body)$declarations$matcher_token,
+    c("bingbot", "Other", "Low", "Last")
+  )
+})
+
 test_that("an unavailable backend never borrows Google interpretation", {
   result <- robots_inspect_user_agents("User-agent: Bot/1.2", "rfc9309")
   expect_identical(result$declarations$interpretation_status, "not_available")

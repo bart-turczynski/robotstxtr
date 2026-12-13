@@ -20,10 +20,10 @@ extern "C" SEXP _robotstxtr_robotstxtr_bing_extract_request_target_(SEXP url) {
   END_CPP11
 }
 // bing_binding.cpp
-cpp11::list robotstxtr_bing_inventory_(cpp11::list bodies, cpp11::strings tokens);
-extern "C" SEXP _robotstxtr_robotstxtr_bing_inventory_(SEXP bodies, SEXP tokens) {
+cpp11::list robotstxtr_bing_inventory_(cpp11::list bodies, cpp11::strings tokens, std::string reading);
+extern "C" SEXP _robotstxtr_robotstxtr_bing_inventory_(SEXP bodies, SEXP tokens, SEXP reading) {
   BEGIN_CPP11
-    return cpp11::as_sexp(robotstxtr_bing_inventory_(cpp11::as_cpp<cpp11::decay_t<cpp11::list>>(bodies), cpp11::as_cpp<cpp11::decay_t<cpp11::strings>>(tokens)));
+    return cpp11::as_sexp(robotstxtr_bing_inventory_(cpp11::as_cpp<cpp11::decay_t<cpp11::list>>(bodies), cpp11::as_cpp<cpp11::decay_t<cpp11::strings>>(tokens), cpp11::as_cpp<cpp11::decay_t<std::string>>(reading)));
   END_CPP11
 }
 // bing_binding.cpp
@@ -118,7 +118,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_robotstxtr_robotstxtr_bing_contract_info_",          (DL_FUNC) &_robotstxtr_robotstxtr_bing_contract_info_,          0},
     {"_robotstxtr_robotstxtr_bing_eval_batch_",             (DL_FUNC) &_robotstxtr_robotstxtr_bing_eval_batch_,             4},
     {"_robotstxtr_robotstxtr_bing_extract_request_target_", (DL_FUNC) &_robotstxtr_robotstxtr_bing_extract_request_target_, 1},
-    {"_robotstxtr_robotstxtr_bing_inventory_",              (DL_FUNC) &_robotstxtr_robotstxtr_bing_inventory_,              2},
+    {"_robotstxtr_robotstxtr_bing_inventory_",              (DL_FUNC) &_robotstxtr_robotstxtr_bing_inventory_,              3},
     {"_robotstxtr_robotstxtr_checked_batch_",               (DL_FUNC) &_robotstxtr_robotstxtr_checked_batch_,               4},
     {"_robotstxtr_robotstxtr_checked_inventory_",           (DL_FUNC) &_robotstxtr_robotstxtr_checked_inventory_,           2},
     {"_robotstxtr_robotstxtr_collect_directives_",          (DL_FUNC) &_robotstxtr_robotstxtr_collect_directives_,          1},
