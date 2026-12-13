@@ -155,8 +155,10 @@ Findings:
     follows more hops would reach a file robotstxtr reports as `over_budget`. That difference
     stays visible as `redirect_over_budget` and is never shown as a Yandex result.
   - **Measured, 2026-12-13, one date:** YandexBot followed 4 redirects on two lab hosts and did not request the fifth
-    target, so it never reached a robots.txt behind five ([crawler-fetch-probes.md](crawler-fetch-probes.md)). The
-    fallback is unchanged until a second date confirms it.
+    target, so it never reached a robots.txt behind five ([crawler-fetch-probes.md](crawler-fetch-probes.md)). This is
+    the opposite of the case above: on a chain of exactly five, robotstxtr reads the file and YandexBot did not, and
+    `redirect_over_budget` does not show it. The fallback is unchanged until a second date and the reading of what
+    Yandex does past its limit.
 - **After the last hop.** Not stated. `[documentation_gap]`
   - **Candidate fallback, `[application_choice]`: `allow_all`.** Y1: "If the file doesn't meet
     the requirements, the site is considered open for indexing." `[documented]` A chain that
@@ -229,8 +231,9 @@ Findings:
 - **Size and over-limit.** `[documentation_gap]`, unchanged. The fetch stops at the caller's
   `max_bytes` (default 524,288). A body over it is `incomplete`, never a Bing verdict.
 - **Next step (maintainer, 2026-11-05; ADR 0001).** No documentation search at each release.
-  Bing's redirect, size and downgrade rules are to be measured with served test files
-  (ROBO-ogwchglq, parked); until then the cells above stand.
+  Bing's redirect and size rules are being measured with served test files since 2026-12-13
+  (ROBO-ogwchglq, [crawler-fetch-probes.md](crawler-fetch-probes.md)); the owner dropped the downgrade probe on
+  2026-12-02. Until there is a result, the cells above stand.
 
 ## What this changes
 

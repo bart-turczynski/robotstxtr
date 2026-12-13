@@ -9,7 +9,8 @@
   [reserved-escapes.md](reserved-escapes.md) (the code layer), [rfc9309-matcher.md](rfc9309-matcher.md)
   §3.2 and §4.5, and [sitemap-url-crawler-readings.md](sitemap-url-crawler-readings.md) (the same method).
 
-The reading rules below were written before any crawler was told of the hosts.
+The reading rules below were written before any crawler was told of the hosts. A review tightened them later the same
+day, when no crawler had fetched any page but a homepage, so no reading came before its rule.
 
 ## Questions
 
@@ -73,18 +74,24 @@ therefore not measured here.
 
 ## Reading rules
 
-A missing fetch is weak evidence, so each reading needs its controls first.
+A missing fetch is weak evidence, so every reading that rests on one needs its controls and a waiting period. "Skipped"
+below means: not fetched within 14 days after the crawler first fetched the named control, and the crawler read that
+host's robots.txt before and during those days. Until then the cell is `pending`. A page fetched before the crawler read
+that host's robots.txt does not count.
 
-- **Redirects.** The highest `/hop-N.txt` a crawler requests on `rl298` is the number it follows. On any host: a `/p/`
-  page fetched after the crawler read that robots.txt means it treated the host as open. `/ok/` fetched and `/p/` not,
-  14 days after the first `/ok/` fetch, means the rules applied. Neither fetched, while `rl294`'s `/ok/` was, means
-  closed or not crawled yet, and stays `inconclusive` until the crawler has asked for that robots.txt again.
-- **Size.** The cut is before the lowest `/sN/` fetched. It is after the one below only once every higher one and `/ok/`
-  have been fetched too. All of `/s1/` to `/s8/` fetched means the file was ignored.
-- **Escapes.** A target fetched means the rule does not match it. A target not fetched means the rule matches only when
-  the crawler fetched the `/g/` target with the same spelling, and left `/p/` and `/f/` alone. If a crawler rewrites a
-  spelling under `/g/`, its rows under that spelling cannot be told apart.
-- A fetch made before the crawler read that host's robots.txt does not count.
+- **Redirects, the number.** The highest `/hop-N.txt` a crawler requests on any host whose chain is longer than N. A
+  crawler that reaches `/hop-20.txt` on `rl298` follows at least 20.
+- **Redirects, past the limit.** A `/p/` page fetched means the crawler treated the host as open. An `/ok/` page fetched
+  and both `/p/` pages skipped (control: that `/ok/` page) means the rules applied. Neither, with the `/ok/` pages
+  skipped (control: an `/ok/` page of `rl294`), suggests a closed host; a fetch of the homepage `/` speaks against that,
+  and such a mix is `inconclusive`.
+- **Size.** The cut is before the lowest `/sN/` fetched: one fetched page is enough. It is after the pool below only when
+  both pages of that pool are skipped (controls: every higher pool and `/ok/`). That side is only as good as the absence.
+  All of `/s1/` to `/s8/` fetched means the file was ignored.
+- **Escapes.** First the host must be readable: both `/f/` targets and the `/p/` page skipped (control: `/ok/`). If one of
+  them is fetched, the crawler ignored the file and no target says anything. Then a target fetched means its rule does
+  not match it. A target skipped means its rule matches it, only with the `/g/` target of the same spelling as the
+  control. If a crawler rewrites a spelling under `/g/`, its rows under that spelling cannot be told apart.
 
 ## Live check after the deploy
 
@@ -123,12 +130,17 @@ Read at `2026-12-13T10:04Z`, verified crawler rows only.
   (`09:52:33Z` and `09:52:34Z`, more than one chain), and never `/hop-5.txt`. So it did not reach the `200` behind five
   redirects, the number RFC 9309 asks crawlers to follow at least. It fetched `/` on both hosts within a second, and the
   rules there do not cover `/`, so that fetch says only that it did not treat the host as closed. This is one date.
-- **Not decided here.** robotstxtr's `yandex` ruleset follows five redirects as an application choice
-  ([engine-fetch-rules-sources.md](engine-fetch-rules-sources.md)). Whether to change it waits for a second date and for
+- **Not decided here.** robotstxtr follows five redirects for every ruleset, as one fetch setting
+  (`acquire_redirect_limit`), and ADR 0001 rules out a count per ruleset. So a fifth redirect is followed under `yandex`
+  too, where YandexBot stopped, and nothing in the result says so. What to do about that waits for a second date and for
   the "past the limit" reading.
 
 The tool checks (Search Console, Bing's and Yandex's testers) are a separate tier and are also pending. Yandex's
-analyzer refuses any redirected robots.txt (2026-11-27), so questions 1 and the "past the limit" column rest on its
-crawler's log alone.
+analyzer refused the one redirected robots.txt it was given (2026-11-27, `http` to `https` on `rl64`, error
+`ANALYZE_ROBOTSTXT__REDIRECT_NOT_SUPPORTED`; robotstxtyandex, `docs/PROBE_COLLECTION_DECISION_2026-11-27.md`), so for
+Yandex the redirect questions rest on its crawler's log.
+
+Not covered: a redirect from `https` to `http`. The owner dropped it on 2026-12-02, because the zone forces HTTPS before
+the worker runs, so the `http` step would never be logged.
 
 When both issues close, delete the DNS records of `rl294` to `rl300`.
