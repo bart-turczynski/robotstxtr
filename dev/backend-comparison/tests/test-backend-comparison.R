@@ -158,12 +158,12 @@ test_that("every other guard of the build stops it with its own message", {
 test_that("a vendored library the replay did not run stops the build", {
   vendored <- function(x) file.path(b$BC_VENDOR, x, "MANIFEST.dcf")
   cases <- list(
-    c(vendored("robotstxtbing"), "payload.22ba1b6", "payload.32ba1b6",
+    c(vendored("robotstxtbing"), "payload.9d871d9", "payload.8d871d9",
       "vendored bing"),
     c(vendored("robotstxtyandex"), "payload.4cd80fe", "payload.5cd80fe",
       "vendored yandex"),
     c("inst/NOTICE", "22b355ff", "32b355ff", "vendored google"),
-    c(b$BC_IMPACT, "commit dd5063b", "commit dd5063c", "the new Bing backend")
+    c(b$BC_IMPACT, "commit 7b9e479", "commit 7b9e478", "the new Bing backend")
   )
   for (case in cases) {
     root <- b_copy()
