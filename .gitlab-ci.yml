@@ -192,6 +192,15 @@ x-floor:
 #   flags. So
 #   R_ENVIRON_USER, R_PROFILE_USER, R_MAKEVARS_USER, R_CHECK_ENVIRON and
 #   R_BUILD_ENVIRON point at empty files before the first Rscript.
+# - Git: pak asks `git credential fill` for a gitlab.com login before it
+#   fetches DESCRIPTION's gitlab:: Remotes, and both Apple's and Homebrew's
+#   system gitconfig answer through osxkeychain, whose dialog hangs a job
+#   with nobody at the Mac (ROBO-iozremdz). So git reads neither the system
+#   nor the maintainer's config and never prompts on a terminal. These are
+#   job variables, not exports in the script, so they also cover the runner's
+#   own checkout, which stored its job token in that keychain. The Remotes
+#   are public and need no login; a private one would need a token passed to
+#   the job, not the keychain.
 # - The check: --as-cran with incoming off, vignettes built (pandoc and qpdf
 #   are on the Mac), and x-floor's guard (a Status line, exit 0, no ERROR or
 #   WARNING). The template's LC_ALL is C.UTF-8, so the script sets
@@ -209,6 +218,9 @@ x-macos:
     NOT_CRAN: "true"
     _R_CHECK_CRAN_INCOMING_: "false"
     _R_CHECK_CRAN_INCOMING_REMOTE_: "false"
+    GIT_CONFIG_NOSYSTEM: "1"
+    GIT_CONFIG_GLOBAL: "/dev/null"
+    GIT_TERMINAL_PROMPT: "0"
   script:
     - export PATH="/usr/local/bin:$PATH"
     - unset OSSINDEX_USER OSSINDEX_TOKEN

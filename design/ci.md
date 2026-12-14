@@ -176,6 +176,14 @@ image and runs the Mac's own CRAN R at `/usr/local/bin` (ROBO-sdltipng).
   flags. The script points `R_ENVIRON_USER`, `R_PROFILE_USER`, `R_MAKEVARS_USER`,
   `R_CHECK_ENVIRON` and `R_BUILD_ENVIRON` at empty files before R first
   starts, and still unsets `OSSINDEX_USER` and `OSSINDEX_TOKEN`.
+- **No keychain.** pak asks git for a gitlab.com login before it fetches the
+  `gitlab::` Remotes, and the system gitconfig on that Mac answers from the
+  login keychain, whose dialog held the 2026-12-14 run for 14 minutes
+  (ROBO-iozremdz). The job's `variables:` set `GIT_CONFIG_NOSYSTEM=1` and
+  `GIT_CONFIG_GLOBAL=/dev/null`, so git has no credential helper, and
+  `GIT_TERMINAL_PROMPT=0`. As job variables they also cover the runner's own
+  checkout, before the script. The Remotes are public; a private one would
+  need a token passed to the job.
 
 ## Platforms CI cannot cover
 
