@@ -179,10 +179,11 @@ image and runs the Mac's own CRAN R at `/usr/local/bin` (ROBO-sdltipng).
 - **No keychain.** pak asks git for a gitlab.com login before it fetches the
   `gitlab::` Remotes, and the system gitconfig on that Mac answers from the
   login keychain, whose dialog held the 2026-12-14 run for 14 minutes
-  (ROBO-iozremdz). The script sets `GIT_CONFIG_NOSYSTEM=1` and
+  (ROBO-iozremdz). The job's `variables:` set `GIT_CONFIG_NOSYSTEM=1` and
   `GIT_CONFIG_GLOBAL=/dev/null`, so git has no credential helper, and
-  `GIT_TERMINAL_PROMPT=0`. The Remotes are public; a private one would need
-  a token passed to the job.
+  `GIT_TERMINAL_PROMPT=0`. As job variables they also cover the runner's own
+  checkout, before the script. The Remotes are public; a private one would
+  need a token passed to the job.
 
 ## Platforms CI cannot cover
 

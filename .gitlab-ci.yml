@@ -196,7 +196,9 @@ x-floor:
 #   fetches DESCRIPTION's gitlab:: Remotes, and both Apple's and Homebrew's
 #   system gitconfig answer through osxkeychain, whose dialog hangs a job
 #   with nobody at the Mac (ROBO-iozremdz). So git reads neither the system
-#   nor the maintainer's config and never prompts on a terminal. The Remotes
+#   nor the maintainer's config and never prompts on a terminal. These are
+#   job variables, not exports in the script, so they also cover the runner's
+#   own checkout, which stored its job token in that keychain. The Remotes
 #   are public and need no login; a private one would need a token passed to
 #   the job, not the keychain.
 # - The check: --as-cran with incoming off, vignettes built (pandoc and qpdf
@@ -216,6 +218,9 @@ x-macos:
     NOT_CRAN: "true"
     _R_CHECK_CRAN_INCOMING_: "false"
     _R_CHECK_CRAN_INCOMING_REMOTE_: "false"
+    GIT_CONFIG_NOSYSTEM: "1"
+    GIT_CONFIG_GLOBAL: "/dev/null"
+    GIT_TERMINAL_PROMPT: "0"
   script:
     - export PATH="/usr/local/bin:$PATH"
     - unset OSSINDEX_USER OSSINDEX_TOKEN
@@ -224,7 +229,6 @@ x-macos:
     - touch "$R_EMPTY/Renviron" "$R_EMPTY/Rprofile" "$R_EMPTY/Makevars"
     - export R_ENVIRON_USER="$R_EMPTY/Renviron" R_PROFILE_USER="$R_EMPTY/Rprofile" R_MAKEVARS_USER="$R_EMPTY/Makevars"
     - export R_CHECK_ENVIRON="$R_EMPTY/Renviron" R_BUILD_ENVIRON="$R_EMPTY/Renviron"
-    - export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
     - R_MINOR="$(Rscript -e 'cat(R.version$major, sub("[.].*$", "", R.version$minor), sep = ".")')"
     - export R_LIBS_USER="${MACOS_R_LIB_ROOT:-$HOME/Library/Caches/gitlab-ci/robotstxtr-R-lib}/$R_MINOR"
     - mkdir -p "$R_LIBS_USER"
