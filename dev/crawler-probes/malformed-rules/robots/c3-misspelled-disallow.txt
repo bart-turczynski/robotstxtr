@@ -1,0 +1,10 @@
+User-agent: OAI-SearchBot
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: Claude-User
+User-agent: *
+Disalow: /t1/
+Dissallow: /t2/
+Diasllow: /t3/
+DisallowAITraining: /t4/
+Disallow: /p/
