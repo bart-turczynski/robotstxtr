@@ -97,8 +97,8 @@ RFC 9309 matcher. A line repeats or ties another only when each of them that
 applies it applies the other too, as the same rule, by its own parse
 (`rule_readings()`). Otherwise deleting the line would change a decision:
 
-- Only Google reads an accepted typo, a missing colon or a prefix key as a
-  rule.
+- Of the package's matchers, only Google's reads an accepted typo, a missing
+  colon or a prefix key as a rule.
 - Yandex ignores a raw non-ASCII byte, a lower-case escape and an escaped
   unreserved character.
 - Bing applies those escapes, ignores some raw characters, and matches the

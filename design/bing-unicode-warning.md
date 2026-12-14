@@ -39,13 +39,16 @@ non-ASCII crawler claim follows from this set.
 
 ## Parsing and repair
 
-The check uses Bing's exact, case-insensitive field names with a colon,
-space/tab trimming and the first `#` as the comment boundary. A Google
-prefix key, accepted typo, missing colon or leading BOM is not a Bing rule,
-but for the nine misspelled `Disallow` names Bing's crawlers obey since
+The check uses the package's Bing matcher's exact, case-insensitive field
+names with a colon, space/tab trimming and the first `#` as the comment
+boundary. A Google prefix key, accepted typo, missing colon or leading BOM
+is not a rule to that matcher, but for the nine misspelled `Disallow` names
+Bing's crawlers obey since
 robotstxtbing 0.3.0 (ROBO-tteivedo): such a line warns when Bingbot or
 AdIdxBot obeys the name and selects its group, its `directive` is `disallow`,
-and the message names the crawlers.
+and the message names the crawlers. Bing's own tester did obey a
+`Disallow /x` line without its colon, on two dates and for both crawlers
+(`robotstxtbing-v2-spec.md`, section 9.2.2).
 The whole physical line is read, including bytes beyond Google's line
 buffer and past a NUL; the latter message explicitly calls NUL handling
 unmeasured package behavior. A malformed UTF-8 value retains its existing

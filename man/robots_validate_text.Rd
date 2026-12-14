@@ -1172,8 +1172,9 @@ rule, writing an empty \verb{Allow:} there, since without one the group joins
 the next one (an empty \verb{Disallow:} can open the whole site on Yandex). For
 a live line it advises the empty \verb{Allow:} wherever the group has no other
 line that starts with exactly \verb{Allow:} or \verb{Disallow:}, colon included,
-since Bing reads no rule in a line such as \code{Disallow /z}; for one meant to
-block, it advises a plain \code{Disallow}. In a file with a
+since the package's Bing matcher reads no rule in a line such as
+\code{Disallow /z}; for one meant to block, it advises a plain \code{Disallow}.
+In a file with a
 misspelled field name that Bingbot obeys (below), a canceled or redundant
 line gets no advice, since what Bing does without it depends on the lines
 around it: the message says whether Bingbot or AdIdxBot obeys the line and
@@ -1492,10 +1493,10 @@ line applies the earlier one too, as the same rule, to every crawler that
 follows the later line in that matcher's own groups, and none would join two
 groups without the later line: otherwise deleting it would change what one
 of them decides (a repeat through a cut
-User-agent value, below, speaks of Google alone). Only Google applies a
-missing colon, a longer key or an accepted typo, but for the misspelled
-names Bingbot and AdIdxBot obey, above, which count in the groups that
-crawler follows. Yandex
+User-agent value, below, speaks of Google alone). Of these matchers, only
+Google's applies a line with a missing colon, a longer key or an accepted
+typo, but for the misspelled names Bingbot and AdIdxBot obey, above, which
+count in the groups that crawler follows. Yandex
 ignores a value holding a raw non-ASCII byte, a lower-case escape or an
 escaped unreserved character. Bing ignores some raw non-ASCII characters
 (\code{bing_rule_inert_unicode}) and does not read the others as their escapes.
