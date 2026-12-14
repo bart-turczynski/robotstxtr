@@ -1,6 +1,6 @@
 header:
   schema-version: 2.2.0
-  last-updated: '2026-10-03'
+  last-updated: '2026-12-14'
   last-reviewed: '2026-10-03'
   url: https://gitlab.com/bart-turczynski/robotstxtr/-/raw/main/SECURITY-INSIGHTS.yml
   comment: |
@@ -101,10 +101,10 @@ repository:
         results: {}
         comment: |
           Audit of the runtime dependency closure against the OSV database
-          (osv.dev). No account or secrets required. Runs as fleet-ci's
-          `osv-audit` job on the weekly deep-check schedule, every RELEASE=1
-          pipeline and v* tags; the T2 check legs, which run with
-          NOT_CRAN=true, run it too. The local pre-push gate excludes it.
+          (osv.dev). No account or secrets required. In CI it runs only as
+          fleet-ci's `osv-audit` job, on the weekly deep-check schedule, every
+          RELEASE=1 pipeline and v* tags. The other check legs and the local
+          pre-push gate do not run it.
       - name: Sonatype Guide (OSS Index API)
         type: SCA
         rulesets:
@@ -115,17 +115,17 @@ repository:
           release: true
         results: {}
         comment: |
-          Audit of the declared hard dependencies (Depends + Imports) against
-          Sonatype Guide's OSS Index compatibility endpoint, through the small
-          client in tests/testthat/helper-guide.R (SEOR-xrxmvpnd: oysteR 0.1.4
+          Audit of the installed hard-dependency closure (Depends, Imports and
+          LinkingTo, recursively) against Sonatype Guide's OSS Index
+          compatibility endpoint, through the small client in
+          tools/ci/security-audit/helper-guide.R (SEOR-xrxmvpnd: oysteR 0.1.4
           calls the OSS Index endpoint Sonatype retires on 2026-12-31), with
           allow-listed advisories carrying a written reason and a review date.
-          Runs as fleet-ci's `security-audit` job on
-          the weekly deep-check schedule, every RELEASE=1 pipeline and v* tags,
-          and fails when its OSS Index credentials are missing rather than
-          skipping green. The T2 check legs, which run with NOT_CRAN=true and
-          get the credentials as project variables, run the live audit too.
-          The local pre-push gate excludes it.
+          In CI it runs only as fleet-ci's `security-audit` job, on the weekly
+          deep-check schedule, every RELEASE=1 pipeline and v* tags, and fails
+          when its OSS Index credentials are missing rather than skipping
+          green. The other check legs and the local pre-push gate do not run
+          the live audit.
       - name: AddressSanitizer / UndefinedBehaviorSanitizer
         type: SAST
         rulesets:
