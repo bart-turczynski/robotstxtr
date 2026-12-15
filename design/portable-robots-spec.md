@@ -42,7 +42,7 @@ Scope evidence by assertion. A measured group binding, assumed target transform 
 
 Follow the [crawler probe protocol](crawler-fetch-probes.md). Write the prediction, controls and interpretation criteria before exposure. Verify crawler identity, record which robots bytes were served, allow for caches and redirects and keep ambiguous observations unresolved. Split results by surface when the tester and crawler disagree. For a live crawler claim, a reproducible controlled live observation takes precedence over a contradictory prediction from the tester. Preserve the tester result in its own scope.
 
-**Neither suite may generate its expectations from robotstxtr output.** A change to an expected value must identify the rule family, old and new expectations and the evidence or derivation that justifies the change. Review that reasoning independently of the implementation diff. Generate pages from reviewed expectations and label actual run results separately.
+**Neither suite may use robotstxtr output as the authority for expected behavior.** Output may seed candidate verdicts or diagnostic tuples only if reviewers independently derive or verify each expectation against the stated rule and its evidence before acceptance. Reviewed snapshots of presentation, such as print output and diagnostic wording, may be recorded from actual output. A change to an expected value must identify the rule family, old and new expectations and the evidence or derivation that justifies the change. Review that reasoning independently of the implementation diff. Generate pages from reviewed expectations and label actual run results separately.
 
 ## First executable page
 
