@@ -1,7 +1,8 @@
 # Crawler probes: robots.txt redirects, size, and escaped special characters (ROBO-ogwchglq, ROBO-yzkpvkfg)
 
-- Status: hosts live and announced on 2026-12-13. First log reading the same day (cutoff `2026-12-13T10:04Z`): the
-  number of redirects Google and Yandex follow. Every other cell is `pending`.
+- Status: hosts live and announced on 2026-12-13. Log readings on 2026-12-13 (cutoff `2026-12-13T10:04Z`) and
+  2026-12-14 (cutoff `2026-12-14T18:39Z`). Every reading that rests on a missing fetch stays `pending` until about
+  2026-12-28.
 - Hosts: only the lab hosts `rl294.turczynski.pl` to `rl300.turczynski.pl`, served by `cloudflare-edge`
   (`platform/edge-proxy/robots-lab.js`). No private-corpus host appears here.
 - Evidence: the edge access log, verified crawler addresses only. A user agent alone proves nothing.
@@ -114,22 +115,42 @@ Worker versions `9943b66d` (cloudflare-edge !152) and `aba8e703` (!153, which re
 
 ## Results
 
-Read at `2026-12-13T10:04Z`, verified crawler rows only.
+Read at `2026-12-14T18:39Z`, verified crawler rows only, hosts `rl294` to `rl300` (first reading `2026-12-13T10:04Z`).
 
 | Engine | Redirects followed | Past the limit | Size cut | `%2A`, `%24` in a rule | Lone `%` |
 |---|---|---|---|---|---|
-| Google | 5, 2026-12-13, crawler log | pending | pending | pending | pending |
-| Bing | pending: no robots.txt requested yet | pending | pending | pending | pending |
-| Yandex | 4 on `rl295` and `rl297`, 2026-12-13, crawler log; `rl298` not requested yet | pending | pending | pending | pending |
+| Google | 5, 2026-12-13 and 2026-12-14, crawler log | pending | before byte 1,099,985 (`/s8/` fetched); lower side pending | `%24` and raw `$` do not match each other, if `rl300` proves readable; `%2A` pending | pending |
+| Bing | at least 6 (`rl296`, 2026-12-14); `rl297` and `rl298` not requested yet | pending | before byte 524,288 (`/s5/` fetched), if the file was read at all | pending | pending |
+| Yandex | 4 on `rl295` and `rl297`, 2026-12-13 only; `rl296` and `rl298` not requested yet | pending | pending | pending | pending |
 
 - **Google.** Googlebot requested `/robots.txt` and `/hop-1.txt` to `/hop-5.txt` on `rl295` (`09:52:57Z`), `rl296`
-  (`09:53:12Z`), `rl297` (`09:53:25Z`) and `rl298` (`09:53:41Z`). On `rl295` the fifth hop is the `200`. On the other three
-  it is one more `301`, and `/hop-6.txt` was never requested. That agrees with the five hops Google documents. Google asked
-  for each `/sitemap.xml` in the same second, past its limit too, so it did not hold that request back.
+  (`09:53:12Z`), `rl297` (`09:53:25Z`) and `rl298` (`09:53:41Z`) on 2026-12-13. On `rl295` the fifth hop is the `200`.
+  On the other three it is one more `301`, and `/hop-6.txt` was never requested. By 2026-12-14 it had walked `rl295` to
+  the `200` four times and `rl296` to `rl298` twice each, never past `/hop-5.txt`. That agrees with the five hops Google
+  documents. Google asked for each `/sitemap.xml` in the same second, past its limit too, so it did not hold that
+  request back. Past the limit: no `/p/` page fetched yet, and `/ok/` on `rl297` fetched, so the absence counts from
+  there.
+- **Google, size.** Googlebot fetched `/s8/` on `rl299` on 2026-12-13 (`13:52Z`) and 2026-12-14 (`08:46Z`), each
+  within 4 seconds of reading robots.txt. So the cut is somewhere before byte 1,099,985. That is an upper bound only: it
+  fits the documented 500 KiB and is no evidence that Google reads more than RFC 9309's minimum. The deciding pools are
+  `/s4/` (512,000) and `/s5/` (524,288), not fetched yet.
+- **Google, escapes.** On `rl300`, Googlebot fetched `/b/foo-$` and `/c/foo-%24x`, each after reading robots.txt, so if
+  the host proves readable a rule's `%24` does not match a raw `$`, and a rule's raw `$` does not match `%24`. GoogleOther,
+  a separate token under the same `*` group, also fetched `/a/file-*.html` and `/d/%25`: for it, `%2A` did not stop a
+  raw `*`, nor a lone `%` a `%25`. Googlebot has not fetched those two. The `/g/` controls were fetched with their
+  spelling kept. Readable is not proven: neither `/f/` target nor the `/p/` page is fetched, but the `/ok/` control is
+  not fetched yet, so the 14 days have not started.
+- **Bing.** Bingbot's first robots.txt reads of these hosts came on 2026-12-14. On `rl296` (6 redirects, `17:38:20Z`) it
+  requested `/hop-1.txt` to `/hop-6.txt`, the last a `200`; on `rl295` (5 redirects, `18:06:52Z`) it followed the whole
+  chain and then fetched an `/ok/` page; on `rl294` it read the `200` (`17:47:07Z`). On `rl297` and `rl298` it fetched
+  only the IndexNow key file, so its upper limit is open. On `rl299` it read robots.txt (`17:02:08Z`) and fetched `/s8/`,
+  `/s7/` and `/s5/`, so the cut is before byte 524,288; `/s1/` to `/s4/` and `/s6/` are not fetched, and only all eight
+  fetched would mean the file was ignored. On `rl300` it has fetched only `/g/foo-%24`.
 - **Yandex.** YandexBot requested `/robots.txt` and `/hop-1.txt` to `/hop-4.txt` on `rl297` (`09:52:17Z`) and on `rl295`
   (`09:52:33Z` and `09:52:34Z`, more than one chain), and never `/hop-5.txt`. So it did not reach the `200` behind five
   redirects, the number RFC 9309 asks crawlers to follow at least. It fetched `/` on both hosts within a second, and the
-  rules there do not cover `/`, so that fetch says only that it did not treat the host as closed. This is one date.
+  rules there do not cover `/`, so that fetch says only that it did not treat the host as closed. This is one date: the
+  log has no verified YandexBot row after `2026-12-13T09:53:11Z`, on any host.
 - **Not decided here.** robotstxtr follows five redirects for every ruleset, as one fetch setting
   (`acquire_redirect_limit`), and ADR 0001 rules out a count per ruleset. So a fifth redirect is followed under `yandex`
   too, where YandexBot stopped, and nothing in the result says so. What to do about that waits for a second date and for
