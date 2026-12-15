@@ -1,7 +1,7 @@
 # Crawler probes: malformed rules and unusual rule order (ROBO-wzackqlq)
 
 - Status: **live since 2026-12-15.** The maintainer approved serving on 2026-12-15. The hosts are `rl301` to `rl310`
-  (cloudflare-edge !158). Their DNS records were created, and the hosts announced, at about 13:13Z. The 14-day readings
+  (cloudflare-edge !158). Their DNS records were created at about 13:12Z, and the hosts announced from 13:12:50Z to 13:13:27Z. The 14-day readings
   start from each crawler's first fetch of a host's open page.
 - The steps taken are under "Serving".
 - Files: [`dev/crawler-probes/malformed-rules/`](../dev/crawler-probes/malformed-rules/): ten robots.txt bodies, the
@@ -112,19 +112,22 @@ engines it is parser source or a webmaster tester.
 | ClaudeBot | 3, 5 | `DisallowAITraining` (rl59) **not** obeyed, `Useragent` (rl60) read as `User-agent` | 2026-11-22, one burst | agent-view-research, `access-and-blocklists/claude-blocklist.md` |
 
 - This table is not complete. More results exist for some readers and cells in the maintainer's private research
-  (agent-view-research, robotstxt-cpp-bing). Read them before serving, to see which cells are already settled for a reader.
+  (agent-view-research, robotstxt-cpp-bing). They were read on 2026-12-15, before serving ("Serving" step 3).
 - The package's `bing` matcher differs from the Bing tester on `Disallow /x` and on `DisallowAITraining`.
 - The `Useragent` line on rl60 named the crawler itself. c5a names another one, after a rule.
 
 ## Reading rules
 
-Fixed now, before any host exists. A change after the first visit must be dated and say what had been seen.
+Fixed on 2026-12-14, before any host existed. A change after the first visit must be dated and say what had been seen.
 
 1. **Verified crawlers only.** A row counts when its address is in the operator's published list or passes its DNS check.
    A user agent alone proves nothing.
 2. **robots.txt first.** A page fetch counts only if the crawler had read that host's robots.txt before it. An
    operator may read robots.txt through another of its fetchers. Which fetchers count for which crawler is listed in
-   agent-view-research, `converters/openai.md`; fix that list here before the first visit.
+   agent-view-research, `converters/openai.md`. Fixed on 2026-12-15, after the hosts were announced and before any
+   row was read: for GPTBot, its own robots.txt reads and those of the reader whose user agent holds
+   `OAI-SearchBot/1.4` and `robots.txt` both count; such a read says nothing about OAI-SearchBot. For every other
+   crawler, only robots.txt reads under its own token count.
 3. **Fetched.** One counted fetch of a test page shows that the crawler applied no block to it that day. It is a reading
    only if rule 5 holds.
 4. **Skipped.** A test page is skipped when all of these hold: 14 days have passed since the crawler first fetched the open
@@ -163,7 +166,7 @@ What a reading cannot tell apart:
 
 ## Results
 
-Empty until the hosts are live. Write each cell as fetched, skipped, `pending`, `inconclusive` or `no evidence`, with its
+Empty until the first counted visit. Write each cell as fetched, skipped, `pending`, `inconclusive` or `no evidence`, with its
 dates.
 
 | Cell | Googlebot | Bingbot | YandexBot | Claude-User | OAI-SearchBot | GPTBot | ClaudeBot |
@@ -186,17 +189,20 @@ Expect gaps: an automatic crawler may not visit a new host at all, or only in on
 1. Approved by the maintainer on 2026-12-15, to start that day.
 2. Predictions compared with robotstxtr built from `e931506` on 2026-12-15, through `robots_evaluate_text_v1()` with
    each reader: all 144 decisions match `pages.tsv`.
-3. Overlap with agent-view settled on 2026-12-15 (see "Overlap with other plans").
+3. On 2026-12-15 the private results named under "Already on record" were read, and the overlap with agent-view
+   settled (see "Overlap with other plans").
 4. Hosts, in table order, all free on 2026-12-15: `rl301` c1, `rl302` c2a, `rl303` c2b, `rl304` c3, `rl305` c4,
    `rl306` c5a, `rl307` c5b, `rl308` c6a, `rl309` c6b, `rl310` c6c.
 5. Worker change: cloudflare-edge !158 (merge `eb4d4b6`), deployed 2026-12-15 as edge-proxy version `89e4926e`. Its
    tests pin each body's SHA-256.
 6. Checked live before the DNS records, through Cloudflare's edge: every robots.txt matched its file's SHA-256, and
-   every page, the homepage and the sitemap answered 200. The log-row check was not run.
+   every page, the homepage and the sitemap answered 200. The access log holds rows for all 66 URLs checked, each
+   with status 200 (read 2026-12-15).
 7. DNS: ten proxied `AAAA 100::` records, created 2026-12-15 at about 13:12Z. The check by name passed again at 13:12Z.
 8. Announced 2026-12-15: IndexNow `202` from Bing and Yandex for every page of all ten hosts, 13:12:50Z to 13:13:09Z.
-   All ten sitemaps were submitted to Search Console (`sc-domain:turczynski.pl`) at 13:13:25Z to 13:13:27Z. The links
-   from `turczynski.pl` for ClaudeBot and GPTBot are not added yet.
+   All ten sitemaps were submitted to Search Console (`sc-domain:turczynski.pl`) at 13:13:25Z to 13:13:27Z, and Google
+   had read each by 13:13:32Z, with no errors. The links from
+   `turczynski.pl` for ClaudeBot and GPTBot are not added yet.
 9. Claude-User: not sent yet. Send it on two dates.
 
 Do not change a body after step 8. A crawler may keep an older copy.
