@@ -1,8 +1,9 @@
 # Crawler probes: malformed rules and unusual rule order (ROBO-wzackqlq)
 
-- Status: plan and files only, written 2026-12-14. **Nothing is live.** No host is claimed, no DNS record exists, no
-  worker change is made and no crawler has been told of anything.
-- Serving needs the maintainer's separate approval. The steps are under "Before serving".
+- Status: **live since 2026-12-15.** The maintainer approved serving on 2026-12-15. The hosts are `rl301` to `rl310`
+  (cloudflare-edge !158). Their DNS records were created, and the hosts announced, at about 13:13Z. The 14-day readings
+  start from each crawler's first fetch of a host's open page.
+- The steps taken are under "Serving".
 - Files: [`dev/crawler-probes/malformed-rules/`](../dev/crawler-probes/malformed-rules/): ten robots.txt bodies, the
   page table `pages.tsv`, two page templates and `check.py`, which tests the files against each other.
 - Method: [crawler-fetch-probes.md](crawler-fetch-probes.md). Evidence will be the edge access log, verified crawler
@@ -74,8 +75,8 @@ page's path and `{{LINKS}}` one list item with a link for each page. Each page s
 
 **Predicted from source, not run.** The last four columns of `pages.tsv` come from reading the package's matchers for
 Googlebot (`src/robots.cc`), Bingbot (`src/vendor/robotstxtbing/`), YandexBot (`src/vendor/robotstxtyandex/`) and the RFC
-(`R/match-rfc9309-v1.R`). They say what the package would answer, not what a crawler does. Compare them with the built
-package before serving. The controls are the same for all four. The test pages:
+(`R/match-rfc9309-v1.R`). They say what the package would answer, not what a crawler does. They match the built package
+(2026-12-15, "Serving" step 2). The controls are the same for all four. The test pages:
 
 | Test page | `google` | `bing` | `yandex` | `rfc9309` |
 |---|---|---|---|---|
@@ -151,8 +152,10 @@ What a reading cannot tell apart:
 
 ## Overlap with other plans
 
-- **agent-view** has a planned crawler set, not yet run, that asks some of what c3 and c4 ask. Settle before serving
-  whether one host set can serve both.
+- **agent-view**'s crawler fingerprint run (AGEN-fimmuvee, hosts `rl216` to `rl238`, live since 2026-12-07) serves
+  only its `DisallowAITraining` case live, and only for GPTBot and OAI-SearchBot. Its misspelled-`Disallow` and
+  missing-colon cases were not served. No host is shared: its hosts must stay unchanged. Only c3 `/t4/` asks the same
+  question of those two crawlers. It stays, since here it shares a body with three other spellings. Settled 2026-12-15.
 - **Bing's plans** `field-names-v1`, `field-case-v1` and `stack-names-v1` (robotstxt-cpp-bing) test some of the same
   spellings, but as text submitted to the tester on a neutral property. They are another tier of evidence and share no host.
 - **[crawler-fetch-probes.md](crawler-fetch-probes.md)** (`rl294` to `rl300`) asks about redirects, size and escapes. No
@@ -178,19 +181,23 @@ dates.
 
 Expect gaps: an automatic crawler may not visit a new host at all, or only in one burst.
 
-## Before serving
+## Serving
 
-None of this is done. Each step waits for the maintainer's approval to serve.
-
-1. Approve serving, and set a start date.
-2. Compare the predictions in `pages.tsv` with the built package, and correct this plan if one differs.
-3. Read the private results named under "Already on record", and settle the overlap with agent-view's planned set.
-4. Assign ten free host numbers, checked against the lab's host list that day. Add them to this plan.
-5. Make the worker change in cloudflare-edge, with the bodies copied byte for byte, and deploy it.
-6. Check live, before any announcement: each robots.txt by SHA-256, and each page by status and log row.
-7. Create the DNS records.
-8. Announce: IndexNow for Bing and Yandex, Search Console for Google, links from `turczynski.pl` for ClaudeBot and GPTBot.
-9. Send Claude-User, on two dates.
+1. Approved by the maintainer on 2026-12-15, to start that day.
+2. Predictions compared with robotstxtr built from `e931506` on 2026-12-15, through `robots_evaluate_text_v1()` with
+   each reader: all 144 decisions match `pages.tsv`.
+3. Overlap with agent-view settled on 2026-12-15 (see "Overlap with other plans").
+4. Hosts, in table order, all free on 2026-12-15: `rl301` c1, `rl302` c2a, `rl303` c2b, `rl304` c3, `rl305` c4,
+   `rl306` c5a, `rl307` c5b, `rl308` c6a, `rl309` c6b, `rl310` c6c.
+5. Worker change: cloudflare-edge !158 (merge `eb4d4b6`), deployed 2026-12-15 as edge-proxy version `89e4926e`. Its
+   tests pin each body's SHA-256.
+6. Checked live before the DNS records, through Cloudflare's edge: every robots.txt matched its file's SHA-256, and
+   every page, the homepage and the sitemap answered 200. The log-row check was not run.
+7. DNS: ten proxied `AAAA 100::` records, created 2026-12-15 at about 13:12Z. The check by name passed again at 13:12Z.
+8. Announced 2026-12-15: IndexNow `202` from Bing and Yandex for every page of all ten hosts, 13:12:50Z to 13:13:09Z.
+   All ten sitemaps were submitted to Search Console (`sc-domain:turczynski.pl`) at 13:13:25Z to 13:13:27Z. The links
+   from `turczynski.pl` for ClaudeBot and GPTBot are not added yet.
+9. Claude-User: not sent yet. Send it on two dates.
 
 Do not change a body after step 8. A crawler may keep an older copy.
 
