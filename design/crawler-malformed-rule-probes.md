@@ -201,8 +201,9 @@ Expect gaps: an automatic crawler may not visit a new host at all, or only in on
 7. DNS: ten proxied `AAAA 100::` records, created 2026-12-15 at about 13:12Z. The check by name passed again at 13:12Z.
 8. Announced 2026-12-15: IndexNow `202` from Bing and Yandex for every page of all ten hosts, 13:12:50Z to 13:13:09Z.
    All ten sitemaps were submitted to Search Console (`sc-domain:turczynski.pl`) at 13:13:25Z to 13:13:27Z, and Google
-   had read each by 13:13:32Z, with no errors. The links from
-   `turczynski.pl` for ClaudeBot and GPTBot are not added yet.
+   had read each by 13:13:32Z, with no errors. Links: `https://turczynski.pl/probe/robots-rules/`, listed on the `/probe/` overview, links all
+   36 pages; it went live on 2026-12-15 at about 13:54Z (turczynski.pl !257, merge `b5f9c6b`). It names no crawler,
+   rule or case, and the `/probe/robots-links/` page of AGEN-fimmuvee is unchanged.
 9. Claude-User: not sent yet. Send it on two dates.
 
 Do not change a body after step 8. A crawler may keep an older copy.
