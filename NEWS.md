@@ -1,12 +1,12 @@
 # robotstxtr (development version)
 
-* Validator: `accepted_directive_prefix_live` advises an empty `Allow:` also where the group's other rules lack a colon, which Bing ignores (ROBO-gudcxwpk).
+* Validator: `accepted_directive_prefix_live` advises an empty `Allow:` also where the group's other rules lack a colon, which the package's Bing matcher ignores (ROBO-gudcxwpk).
 
 * The `bing` backend obeys eleven misspelled field names for `bingbot`, such as `Disalow`, and three for `adidxbot`, as Bing Webmaster Tools' tester did on two dates; validator rows follow (ROBO-tteivedo).
 
 * Validator: new `user_agent_near_miss` reports a misspelled crawler name such as `Googlebot-Imag`; `extra_crawlers` adds names of your own (ROBO-zinrdljp).
 
-* Validator: `duplicate_rule` and `disallow_tied_by_allow` no longer count a line that Bing, Yandex or the RFC 9309 matcher ignores, such as `Disallow /x`, against one it applies (ROBO-vdjtxkzx).
+* Validator: `duplicate_rule` and `disallow_tied_by_allow` no longer count a line that the package's Bing, Yandex or RFC 9309 matcher ignores, such as `Disallow /x`, against one it applies (ROBO-vdjtxkzx).
 
 * Validator: Disallow-type prefix keys split out of `accepted_directive_prefix`, so its counts change, into `accepted_directive_prefix_live`, `_canceled` and `_redundant` (info), which replace their tie, duplicate and twin rows (ROBO-xdzgtkmm).
 

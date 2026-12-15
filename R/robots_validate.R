@@ -1140,8 +1140,9 @@ validation_unsupported <- c(
 #' the next one (an empty `Disallow:` can open the whole site on Yandex). For
 #' a live line it advises the empty `Allow:` wherever the group has no other
 #' line that starts with exactly `Allow:` or `Disallow:`, colon included,
-#' since Bing reads no rule in a line such as `Disallow /z`; for one meant to
-#' block, it advises a plain `Disallow`. In a file with a
+#' since the package's Bing matcher reads no rule in a line such as
+#' `Disallow /z`; for one meant to block, it advises a plain `Disallow`.
+#' In a file with a
 #' misspelled field name that Bingbot obeys (below), a canceled or redundant
 #' line gets no advice, since what Bing does without it depends on the lines
 #' around it: the message says whether Bingbot or AdIdxBot obeys the line and
@@ -1460,10 +1461,10 @@ validation_unsupported <- c(
 #' follows the later line in that matcher's own groups, and none would join two
 #' groups without the later line: otherwise deleting it would change what one
 #' of them decides (a repeat through a cut
-#' User-agent value, below, speaks of Google alone). Only Google applies a
-#' missing colon, a longer key or an accepted typo, but for the misspelled
-#' names Bingbot and AdIdxBot obey, above, which count in the groups that
-#' crawler follows. Yandex
+#' User-agent value, below, speaks of Google alone). Of these matchers, only
+#' Google's applies a line with a missing colon, a longer key or an accepted
+#' typo, but for the misspelled names Bingbot and AdIdxBot obey, above, which
+#' count in the groups that crawler follows. Yandex
 #' ignores a value holding a raw non-ASCII byte, a lower-case escape or an
 #' escaped unreserved character. Bing ignores some raw non-ASCII characters
 #' (`bing_rule_inert_unicode`) and does not read the others as their escapes.
@@ -3056,9 +3057,9 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   encoding <- if (encoding_valid) "utf-8" else "invalid-utf-8"
 
   # Bing has its own field grammar and no Google line-buffer or NUL cut.
-  # A prefix key, typo or missing colon Google accepts is no Bing rule, but
-  # for the misspelled names its crawlers obey, each in its own groups
-  # (ROBO-tteivedo).
+  # A prefix key, typo or missing colon Google accepts is no rule to the
+  # package's Bing matcher, but for the misspelled names its crawlers obey,
+  # each in its own groups (ROBO-tteivedo).
   bing_views <- bing_crawler_views(bytes, groups)
   bing_rules <- bing_rule_crawlers(bing_views)
   exact <- which(groups$bing == "rule")
@@ -17247,7 +17248,8 @@ prefix_rule_names <- function(found, cap = 5L) {
 # rule line keeps the next User-agent line from joining it, so there an empty
 # `Allow:` takes its place. An empty `Disallow:` would allow every URL on
 # Yandex, over a rule another group gives the same crawler.
-# Google reads `Disallow /z` as a rule and Bing does not, so a live line's
+# Google reads `Disallow /z` as a rule and the package's Bing matcher does
+# not, so a live line's
 # message asks for a line every reader takes as one (ROBO-gudcxwpk). The other
 # two states keep "no rule", as Google reads it: engine_joins() has checked
 # that advice, and an `Allow:` beside a line only Google reads could part

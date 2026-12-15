@@ -1,0 +1,37 @@
+cell	path	role	rule	google	bing	yandex	rfc9309
+c1-rule-before-group	/t/page.html	test	Disallow: /t/	allowed	allowed	allowed	allowed
+c1-rule-before-group	/p/page.html	blocked	Disallow: /p/	blocked	blocked	blocked	blocked
+c1-rule-before-group	/ok/page.html	open	none	allowed	allowed	allowed	allowed
+c2a-joined-rules	/t1/page.html	test	Disallow: /t1/ Disallow: /t2/	allowed	allowed	allowed	allowed
+c2a-joined-rules	/t2/page.html	test	Disallow: /t1/ Disallow: /t2/	allowed	allowed	allowed	allowed
+c2a-joined-rules	/p/page.html	blocked	Disallow: /p/	blocked	blocked	blocked	blocked
+c2a-joined-rules	/ok/page.html	open	none	allowed	allowed	allowed	allowed
+c2b-joined-agent	/t/page.html	test	User-agent: * Disallow: /t/	allowed	allowed	allowed	allowed
+c2b-joined-agent	/u/page.html	test	User-agent: * Disallow: /t/	blocked	allowed	allowed	allowed
+c2b-joined-agent	/p/page.html	blocked	Disallow: /p/	blocked	blocked	blocked	blocked
+c2b-joined-agent	/ok/page.html	open	none	allowed	allowed	allowed	allowed
+c3-misspelled-disallow	/t1/page.html	test	Disalow: /t1/	blocked	blocked	allowed	allowed
+c3-misspelled-disallow	/t2/page.html	test	Dissallow: /t2/	blocked	blocked	allowed	allowed
+c3-misspelled-disallow	/t3/page.html	test	Diasllow: /t3/	blocked	blocked	allowed	allowed
+c3-misspelled-disallow	/t4/page.html	test	DisallowAITraining: /t4/	blocked	allowed	allowed	allowed
+c3-misspelled-disallow	/p/page.html	blocked	Disallow: /p/	blocked	blocked	blocked	blocked
+c3-misspelled-disallow	/ok/page.html	open	none	allowed	allowed	allowed	allowed
+c4-disallow-no-colon	/t/page.html	test	Disallow /t/	blocked	allowed	allowed	allowed
+c4-disallow-no-colon	/p/page.html	blocked	Disallow: /p/	blocked	blocked	blocked	blocked
+c4-disallow-no-colon	/ok/page.html	open	none	allowed	allowed	allowed	allowed
+c5a-misspelled-agent	/t/page.html	test	Useragent: Other	allowed	allowed	blocked	blocked
+c5a-misspelled-agent	/p/page.html	blocked	Disallow: /p/	blocked	blocked	blocked	blocked
+c5a-misspelled-agent	/ok/page.html	open	none	allowed	allowed	allowed	allowed
+c5b-agent-no-colon	/t/page.html	test	User-agent Other	allowed	blocked	blocked	blocked
+c5b-agent-no-colon	/p/page.html	blocked	Disallow: /p/	blocked	blocked	blocked	blocked
+c5b-agent-no-colon	/ok/page.html	open	none	allowed	allowed	allowed	allowed
+c6a-longer-allow	/s/t/page.html	test	Allow /s/t/	allowed	blocked	blocked	blocked
+c6a-longer-allow	/s/c/page.html	blocked	Disallow: /s/	blocked	blocked	blocked	blocked
+c6a-longer-allow	/p/page.html	blocked	Disallow: /p/	blocked	blocked	blocked	blocked
+c6a-longer-allow	/ok/page.html	open	none	allowed	allowed	allowed	allowed
+c6b-tie-allow-first	/t/page.html	test	Allow /t/	allowed	blocked	blocked	blocked
+c6b-tie-allow-first	/p/page.html	blocked	Disallow: /p/	blocked	blocked	blocked	blocked
+c6b-tie-allow-first	/ok/page.html	open	none	allowed	allowed	allowed	allowed
+c6c-tie-disallow-first	/t/page.html	test	Allow /t/	allowed	blocked	blocked	blocked
+c6c-tie-disallow-first	/p/page.html	blocked	Disallow: /p/	blocked	blocked	blocked	blocked
+c6c-tie-disallow-first	/ok/page.html	open	none	allowed	allowed	allowed	allowed

@@ -1,0 +1,198 @@
+# Crawler probes: malformed rules and unusual rule order (ROBO-wzackqlq)
+
+- Status: plan and files only, written 2026-12-14. **Nothing is live.** No host is claimed, no DNS record exists, no
+  worker change is made and no crawler has been told of anything.
+- Serving needs the maintainer's separate approval. The steps are under "Before serving".
+- Files: [`dev/crawler-probes/malformed-rules/`](../dev/crawler-probes/malformed-rules/): ten robots.txt bodies, the
+  page table `pages.tsv`, two page templates and `check.py`, which tests the files against each other.
+- Method: [crawler-fetch-probes.md](crawler-fetch-probes.md). Evidence will be the edge access log, verified crawler
+  addresses only.
+
+Today the package's answers on malformed lines rest on Google's parser source and on the Bing and Yandex webmaster
+testers. A tester is not the crawler. Each robots.txt here holds one kind of malformed line, and the pages a crawler
+then fetches show how it read that line.
+
+## Questions, and what each would change
+
+The first four decide the wording of ROBO-sruaikra, whose validator warning `disallow_tied_for_some` is on hold on an
+unmerged branch. It names who allows and who blocks when only some readers read an `Allow` that ties with a `Disallow`.
+
+| | Question, for each crawler alone | Files | What it changes for a package user |
+|---|---|---|---|
+| 1 | Is `Allow /x`, with no colon, read as an Allow when it ties exactly with `Disallow: /x`? | c6b, c6c | which crawlers that warning may name as allowing the path |
+| 2 | Does the order of the two lines matter? | c6b against c6c | whether the warning must mention order |
+| 3 | Does `Allow /x/y`, with no colon, win over a shorter `Disallow: /x`? | c6a | if 1 fails and 3 holds, the tie is the cause, not the colon |
+| 4 | Is `Disallow /x`, with no colon, obeyed? | c4 | whether the `bing` answer "allowed" is wrong for Bingbot, and whom `accepted_missing_colon` should name |
+| 5 | Is a rule before the first `User-agent` line ignored? | c1 | whether "allowed", the answer of all four matchers, is safe to rely on |
+| 6 | What is left of two directives joined on one line? | c2a, c2b | the same, for a file that lost a line break |
+| 7 | Which misspellings of `Disallow` are obeyed? | c3 | whether a misspelled rule protects a path, crawler by crawler |
+| 8 | Is `Useragent:`, or `User-agent x` with no colon, read as a `User-agent` line? | c5a, c5b | which crawlers get the rules that follow such a line |
+
+Bingbot's answers to 1, 3 and 4 also decide whether Bing belongs among the readers that ignore a line with no colon.
+
+## Files
+
+`H` is one stacked run with no blank line: `OAI-SearchBot`, `GPTBot`, `ClaudeBot`, `Claude-User` and `*`. Googlebot,
+Bingbot and YandexBot fall under `*`. ChatGPT-User is bound only by a group that names OAI-SearchBot
+([ai-reader-validation-rules.md](ai-reader-validation-rules.md)), so a file with `*` alone would say nothing about
+OpenAI's fetches for users.
+
+The host of every file is assigned at deploy. No number is reserved here, because another lab change may take it first.
+
+| File in `robots/` | Lines, in order | What a fetch of the test page shows |
+|---|---|---|
+| `c1-rule-before-group.txt` | `Disallow: /t/`, H, `Disallow: /p/` | the early rule was not applied |
+| `c2a-joined-rules.txt` | H, `Disallow: /t1/ Disallow: /t2/`, `Disallow: /p/` | `/t1/` or `/t2/`: that half was not applied |
+| `c2b-joined-agent.txt` | `User-agent: * Disallow: /t/`, `Disallow: /u/`, blank line, `User-agent: *`, `Disallow: /p/` | `/t/`: the rule on line 1 was lost. `/u/`: line 1 opened no `*` group the crawler follows |
+| `c3-misspelled-disallow.txt` | H, `Disalow: /t1/`, `Dissallow: /t2/`, `Diasllow: /t3/`, `DisallowAITraining: /t4/`, `Disallow: /p/` | that spelling was not obeyed |
+| `c4-disallow-no-colon.txt` | H, `Disallow /t/`, `Disallow: /p/` | the rule was not obeyed without its colon |
+| `c5a-misspelled-agent.txt` | H, `Disallow: /p/`, `Useragent: Other`, `Disallow: /t/` | the line **was** read as `User-agent` |
+| `c5b-agent-no-colon.txt` | H, `Disallow: /p/`, `User-agent Other`, `Disallow: /t/` | the line **was** read as `User-agent` |
+| `c6a-longer-allow.txt` | H, `Disallow: /s/`, `Allow /s/t/`, `Disallow: /p/` | the Allow **was** read |
+| `c6b-tie-allow-first.txt` | H, `Allow /t/`, `Disallow: /t/`, `Disallow: /p/` | the Allow **was** read and won the tie |
+| `c6c-tie-disallow-first.txt` | H, `Disallow: /t/`, `Allow /t/`, `Disallow: /p/` | the same, in the other order |
+
+- `Disallow: /p/` is the last line wherever it can be. If a malformed line ends the group or the parsing, `/p/` opens too,
+  and the host is set aside instead of misread. In c5a and c5b it must come first, since a later rule may belong to `Other`.
+- The ticket names the tie `Allow /` and `Disallow: /`. Here it is on `/t/`. `Disallow: /` would cover the homepage with
+  its links and the open page, and leave no control. The answer is carried over to `/` by inference.
+
+## Pages
+
+Every host serves its homepage (`home.html`), a `/sitemap.xml` listing all its pages, and the pages of its cell
+(`page.html`). No body names the sitemap. `pages.tsv` lists each page with its role:
+
+- **test**: the page the malformed line is about.
+- **blocked**: a correct rule blocks it. Each host has one under `/p/`; c6a has a second, under `/s/`.
+- **open**: no rule covers it. Each host has one under `/ok/`.
+
+All pages of a host are linked the same way, in table order. In the templates `{{HOST}}` is the host name, `{{PATH}}` the
+page's path and `{{LINKS}}` one list item with a link for each page. Each page says it is a robots.txt test. Paths end in
+`page.html`, so that no reading depends on how a crawler treats a final slash, and `/t` is not under `/t/`.
+
+### Predicted decisions
+
+**Predicted from source, not run.** The last four columns of `pages.tsv` come from reading the package's matchers for
+Googlebot (`src/robots.cc`), Bingbot (`src/vendor/robotstxtbing/`), YandexBot (`src/vendor/robotstxtyandex/`) and the RFC
+(`R/match-rfc9309-v1.R`). They say what the package would answer, not what a crawler does. Compare them with the built
+package before serving. The controls are the same for all four. The test pages:
+
+| Test page | `google` | `bing` | `yandex` | `rfc9309` |
+|---|---|---|---|---|
+| c1 `/t/` | allowed | allowed | allowed | allowed |
+| c2a `/t1/` and `/t2/` | allowed | allowed | allowed | allowed |
+| c2b `/t/` | allowed | allowed | allowed | allowed |
+| c2b `/u/` | blocked | allowed | allowed | allowed |
+| c3 `/t1/`, `/t2/`, `/t3/` | blocked | blocked | allowed | allowed |
+| c3 `/t4/` (`DisallowAITraining`) | blocked | allowed | allowed | allowed |
+| c4 `/t/` | blocked | allowed | allowed | allowed |
+| c5a `/t/` | allowed | allowed | blocked | blocked |
+| c5b `/t/` | allowed | blocked | blocked | blocked |
+| c6a `/s/t/`, c6b `/t/`, c6c `/t/` | allowed | blocked | blocked | blocked |
+
+## Already on record
+
+Read in the named source on 2026-12-14. None of it is a page crawl by Googlebot, Bingbot or YandexBot. For those three
+engines it is parser source or a webmaster tester.
+
+| Reader | Cell | Result | Dates | Source |
+|---|---|---|---|---|
+| Google | 1 to 6 | as the `google` column above | not dated | `src/robots.cc` (a line with no colon counts only if it has exactly two words) |
+| Bing tester, Bingbot | 1 | early rule ignored | 2026-07-22, 2026-07-23 | robotstxt-cpp-bing, `corpus/observations/bingbot-parser-recovery-v1/REPORT.md` |
+| Bing tester, Bingbot | 3 | `Disalow`, `Dissallow`, `Diasllow` obeyed | two dates each | [robotstxtbing-v2-spec.md](robotstxtbing-v2-spec.md) §9.2.4 |
+| Bing tester, Bingbot | 3 | `DisallowAITraining` obeyed | 2026-12-12 | robotstxt-cpp-bing, `docs/DECISIONS.md` |
+| Bing tester, both crawlers | 4 | `Disallow /x` obeyed | 2026-08-06, 2026-08-07 | the same |
+| Bing tester, Bingbot | 5 | `Useragent` read as `User-agent` | two dates | robotstxtbing-v2-spec.md §9.2.4 |
+| Yandex tester | 1 | early rule ignored, "No User-agent directive in front of rule" | 2026-07-15, 2026-07-17 | robotstxtyandex, `corpus/observations/`, `ydx-parser-orphan-before-agent` |
+| Yandex tester | 3 | `Disalow` not obeyed | 2026-07-15, 2026-07-17 | robotstxtyandex, `corpus/observations/`, `ydx-parser-typo-disalow`, and `docs/YANDEX_ACCEPTED_EVIDENCE_REPLICATION_2026-07-17.md` |
+| Yandex tester | 3 | `Dissallow` not obeyed | 2026-07-17 | robotstxtyandex, `docs/GOOGLE_YANDEX_PARSER_MALFORMED_FIELDS_DIFFERENTIAL_2026-07-17.md` |
+| Yandex tester | 3 | `Diasllow` not obeyed | 2026-08-05 | robotstxtyandex, `corpus/observations/`, `ydx-parser-typo-diasllow` |
+| Yandex tester | 4 | `Disallow /x` ignored, "Syntax error" | 2026-07-12, 2026-07-15, 2026-07-17 | robotstxtyandex, `corpus/observations/`, `ydx-16-missing-colon` and `ydx-parser-missing-colon` |
+| ClaudeBot | 3, 5 | `DisallowAITraining` (rl59) **not** obeyed, `Useragent` (rl60) read as `User-agent` | 2026-11-22, one burst | agent-view-research, `access-and-blocklists/claude-blocklist.md` |
+
+- This table is not complete. More results exist for some readers and cells in the maintainer's private research
+  (agent-view-research, robotstxt-cpp-bing). Read them before serving, to see which cells are already settled for a reader.
+- The package's `bing` matcher differs from the Bing tester on `Disallow /x` and on `DisallowAITraining`.
+- The `Useragent` line on rl60 named the crawler itself. c5a names another one, after a rule.
+
+## Reading rules
+
+Fixed now, before any host exists. A change after the first visit must be dated and say what had been seen.
+
+1. **Verified crawlers only.** A row counts when its address is in the operator's published list or passes its DNS check.
+   A user agent alone proves nothing.
+2. **robots.txt first.** A page fetch counts only if the crawler had read that host's robots.txt before it. An
+   operator may read robots.txt through another of its fetchers. Which fetchers count for which crawler is listed in
+   agent-view-research, `converters/openai.md`; fix that list here before the first visit.
+3. **Fetched.** One counted fetch of a test page shows that the crawler applied no block to it that day. It is a reading
+   only if rule 5 holds.
+4. **Skipped.** A test page is skipped when all of these hold: 14 days have passed since the crawler first fetched the open
+   page of that host; it fetched that open page at least three times, on at least two UTC dates; it read robots.txt
+   before and during those days; and it never fetched the test page. Until then the cell is `pending`.
+5. **The host must be readable.** `/p/` must stay unfetched. If it is fetched, the crawler ignored the file, or a malformed
+   line ended the group or the parsing. The cell is then `inconclusive`. On c6a the page under `/s/c/` must stay unfetched too.
+6. **Two dates.** A result is final when a second UTC date agrees. One date is reported as one date. If dates differ, both
+   are reported and the cell is `inconclusive`.
+7. **Each crawler alone.** No result is carried from one crawler to another, nor between an operator's crawlers.
+8. **User fetchers apart.** Claude-User and ChatGPT-User fetch when a user asks. For them "skipped" means asked for and
+   refused, with no log row, while the open page was fetched in the same round, on two dates. The waiting time
+   of rule 4 does not apply. They say nothing about ClaudeBot, GPTBot or OAI-SearchBot's own crawl. ChatGPT-User counts only after
+   OAI-SearchBot read the host, shows only how OpenAI applies the OAI-SearchBot group, and gives no reading on c2b.
+9. **Too few visits** is written `no evidence`, never as a skip.
+
+What a reading cannot tell apart:
+
+- c5a and c5b: a crawler that ends a group at any line it does not know also leaves `/t/` open. A fetch therefore shows
+  that the line ended the group; "read as `User-agent`" is the likely reason. A skip has no such doubt.
+- c2b: a crawler that follows only the last `*` group also fetches `/u/`.
+- c3: four spellings share one body, so the readings assume one line does not change the next. `/p/` guards only against a
+  line that ends the group.
+- c6a, c6b and c6c: a skip says the Allow did not win. Question 3 tells whether it was read at all.
+
+## Overlap with other plans
+
+- **agent-view** has a planned crawler set, not yet run, that asks some of what c3 and c4 ask. Settle before serving
+  whether one host set can serve both.
+- **Bing's plans** `field-names-v1`, `field-case-v1` and `stack-names-v1` (robotstxt-cpp-bing) test some of the same
+  spellings, but as text submitted to the tester on a neutral property. They are another tier of evidence and share no host.
+- **[crawler-fetch-probes.md](crawler-fetch-probes.md)** (`rl294` to `rl300`) asks about redirects, size and escapes. No
+  cell is shared.
+
+## Results
+
+Empty until the hosts are live. Write each cell as fetched, skipped, `pending`, `inconclusive` or `no evidence`, with its
+dates.
+
+| Cell | Googlebot | Bingbot | YandexBot | Claude-User | OAI-SearchBot | GPTBot | ClaudeBot |
+|---|---|---|---|---|---|---|---|
+| c1 | | | | | | | |
+| c2a | | | | | | | |
+| c2b | | | | | | | |
+| c3 | | | | | | | |
+| c4 | | | | | | | |
+| c5a | | | | | | | |
+| c5b | | | | | | | |
+| c6a | | | | | | | |
+| c6b | | | | | | | |
+| c6c | | | | | | | |
+
+Expect gaps: an automatic crawler may not visit a new host at all, or only in one burst.
+
+## Before serving
+
+None of this is done. Each step waits for the maintainer's approval to serve.
+
+1. Approve serving, and set a start date.
+2. Compare the predictions in `pages.tsv` with the built package, and correct this plan if one differs.
+3. Read the private results named under "Already on record", and settle the overlap with agent-view's planned set.
+4. Assign ten free host numbers, checked against the lab's host list that day. Add them to this plan.
+5. Make the worker change in cloudflare-edge, with the bodies copied byte for byte, and deploy it.
+6. Check live, before any announcement: each robots.txt by SHA-256, and each page by status and log row.
+7. Create the DNS records.
+8. Announce: IndexNow for Bing and Yandex, Search Console for Google, links from `turczynski.pl` for ClaudeBot and GPTBot.
+9. Send Claude-User, on two dates.
+
+Do not change a body after step 8. A crawler may keep an older copy.
+
+Afterwards: record the results in [engine-profiles.md](engine-profiles.md) as observed, file each difference from the
+package's matchers, and give the maintainer what ROBO-sruaikra needs. When the issue closes, delete the ten DNS records.

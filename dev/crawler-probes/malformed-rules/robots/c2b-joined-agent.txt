@@ -1,0 +1,5 @@
+User-agent: * Disallow: /t/
+Disallow: /u/
+
+User-agent: *
+Disallow: /p/

@@ -523,7 +523,8 @@ ps_follow <- function(lines, at, others) {
 }
 
 test_that("following a live row's advice widens no block elsewhere", {
-  # The group's other rule: Bing reads no rule in the first two.
+  # The group's other rule: the package's Bing matcher reads no rule in the
+  # first two.
   for (other in c("Disallow /z", "Allow /z", "Disalow: /z", "DisallowBar: /z",
                   "Disallow: /z", "Allow: /z", "Disallow: /z\u00e9")) {
     lines <- c("User-agent: a", "DisallowFoo: /x", other, "User-agent: b",
