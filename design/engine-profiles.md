@@ -136,8 +136,13 @@ share one engine column — each has its own provenance/action:
     then reads the host as open or closed is pending.
   - `yandex`, `rfc9309`, `assumed_rfc9309`: `[documentation_gap]`.
 
-  A bare `https://`, `https:///` or `//` names no host: ssrfr refuses it as `parse`
-  (`safety_refused`), as any URL it cannot parse.
+  The stop runs in `acquire_robots()` before ssrfr's checks of the target, and what follows the
+  slashes is never read as a host: `https:///169.254.169.254/x`, `https:///127.0.0.1/x`,
+  `https:///[::1]/x`, `https:///%2F/x`, `https:///\xff/x` and `https:///:80/x` report
+  `empty_authority` with no `safety_block_reason`, not ssrfr's `cloud-metadata`, `loopback` or
+  `parse` refusal, and nothing is fetched. A Location the stop does not match, a bare `https://`,
+  `https:///` or `//` or one whose slashes are followed by `?` or `#`, names no host: ssrfr refuses
+  it as `parse` (`safety_refused`).
 
 Within budget: `rfc9309` follows cross-authority, reached rules → initial authority `[documented]`;
 `google` follows at least five (cross-authority not separately restated → `[inferred]`); `yandex`
@@ -1083,6 +1088,9 @@ spec is accepted; ADR-009 §3 (safety precedence) and §6 (findings encoding) go
   crawl-delay, encoding, cache);
   https://blogs.bing.com/webmaster/May-2012/To-crawl-or-not-to-crawl%2C-that-is-BingBot-s-questi
   (user-agent priority). No current Bing source publishes a robots status/redirect/network table.
+- **Live probes (`[observed]` cells)** — `design/sitemap-url-crawler-readings.md`, "Empty-authority
+  robots.txt redirect" (Googlebot 2026-12-11, bingbot 2026-12-13): the google cell of
+  `redirect_empty_authority` (§3).
 - **Local code** — `src/robots.h:19-25` (non-strict-RFC), `design/PRD.md:74-76,199-206` (matcher
   fidelity/non-goals) + §13 (Amendment A, version scope), `R/fetch-policy.R:88,91,202` (1xx, 206,
   oversized), `R/allowed_by_robots_url.R:176,193` (allowed default `NA`; `missing` → TRUE).

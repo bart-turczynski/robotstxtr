@@ -489,7 +489,16 @@ then reported b's file as another site's.
 - **Where:** in `acquire_robots()`, after the over-budget check (a sixth
   redirect stays `over_budget`) and before the target hop is prepared, so
   nothing is requested and no name resolved. Not in `acquire_prepare_hop()`,
-  which is the seam the tests replace.
+  which is the seam the tests replace. So it also runs before ssrfr's
+  checks of the target, and what follows the slashes is never read as a
+  host: `https:///169.254.169.254/x`, `https:///127.0.0.1/x`,
+  `https:///[::1]/x`, `https:///%2F/x`, `https:///\xff/x` (a byte that is
+  not UTF-8) and `https:///:80/x` report `empty_authority` with no
+  `safety_block_reason`, where before they were ssrfr's `cloud-metadata`,
+  `loopback` or `parse` refusal (an address class read `unreachable_local`
+  under `crawler`). Kept so: it is what Googlebot was observed
+  to do (stop at the 3xx, never resolving the host the path names), and
+  either way nothing is fetched.
 - **What it records:** `terminal_redirect_reason = "empty_authority"`,
   `fetch_outcome = "redirect_error"`, `evidence_status =
   "http_protocol_error"`, the 3xx as `final_http_status`, the raw
@@ -504,7 +513,8 @@ then reported b's file as another site's.
   `documentation_gap`. The validator reports
   `acquisition_redirect_empty_authority` (error). Schema revision
   `2026-12-16.1`.
-- **Out of scope:** a bare `https://`, `https:///` or `//` names no host.
-  WHATWG fails to parse it, so ssrfr refuses it as `parse`
+- **Out of scope:** a bare `https://`, `https:///`, `https:////` or `//`,
+  or one whose slashes are followed by `?` or `#` (`https:///?q`), names no
+  host. WHATWG fails to parse it, so ssrfr refuses it as `parse`
   (`safety_refused`), as before; no crawler was probed with it. Another
   scheme (`ftp:///x`) stays a `non_http_target`.
