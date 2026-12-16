@@ -747,8 +747,9 @@ validation_unsupported <- c(
 #'     Sitemap or Crawl-delay, so that group's rules also reach the agents
 #'     before it; the message names those agents, the rule lines, a full
 #'     block, and where Bing and Yandex end the group, or that their reading
-#'     of a line is untested (for a colon-less Disallow or Crawl-delay, what
-#'     Bing's tester did with one there).
+#'     of a line is untested (for a colon-less `Crawl-delay 5`, what Bing's
+#'     tester did with one there; for another colon-less Disallow or
+#'     Crawl-delay, the similar line the tester saw).
 #'     Anchored on the joined line. \cr
 #'   \code{user_agent_joined_across_blank} \tab info \tab
 #'     A User-agent line shares a group with the agents before it across
@@ -1247,12 +1248,16 @@ validation_unsupported <- c(
 #' matcher reads as malformed (an empty name, a name outside ASCII, or no
 #' colon after a recognized field name; a byte-order mark leading line 1
 #' among them; `design/robotstxtbing-v2-spec.md` section 9.2) as untested on
-#' Bing. Two such lines are not untested there: Bing's tester ended a run of
+#' Bing. On one capture date (2026-12-12), Bing's tester ended a run of
 #' stacked User-agent lines at a colon-less `Disallow /x` and at a
-#' colon-less `Crawl-delay 5` on one capture date (2026-12-12), the second
-#' for a cause the capture leaves open, though the package's Bing matcher
-#' reads through both; the message says so for a colon-less Disallow or
-#' Crawl-delay line. A line with no colon led by any other word ends the
+#' colon-less `Crawl-delay 5`, the second for a cause the capture leaves
+#' open, though the package's Bing matcher reads through both. A line of
+#' that Crawl-delay shape (`Crawl-delay`, one space, digits, nothing else)
+#' is said to end the run there instead; any other colon-less Disallow or
+#' Crawl-delay line stays untested, and the message names the similar line
+#' the tester saw. (A colon-less `Disallow /x` is a rule to Google, so no
+#' stack message reaches it.) A line with no colon led by any other word ends
+#' the
 #' group on Bing (rule 2a, robotstxtbing 0.2.0). A
 #' User-agent line Bing or Yandex does not read as one is said to be so, and so
 #' is a parser that joins the lines but, at a later User-agent line, starts
@@ -1286,8 +1291,9 @@ validation_unsupported <- c(
 #' obeys, below (`design/engine-disagreements.md` class 1; a
 #' line it reads as malformed, an empty name, a name outside ASCII or no
 #' colon after a recognized field name, is named as untested on Bing instead
-#' (a colon-less Disallow or Crawl-delay with what Bing's tester did with
-#' one, as above),
+#' (a colon-less `Crawl-delay 5` with what Bing's tester did with one, and
+#' another colon-less Disallow or Crawl-delay with the similar line, as
+#' above),
 #' a line with no colon led by any other word ends the group there (rule
 #' 2a), and a crawler on a line Bing
 #' or Yandex does not read as User-agent gets nothing there, while one
@@ -1319,7 +1325,8 @@ validation_unsupported <- c(
 #' run is offered only to agents meant to
 #' share them, since it makes the User-agent lines adjacent, and only when
 #' no other line left in the group, from its first line to its first rule,
-#' still ends it on Bing, is untested there or ended one on Bing's tester; it
+#' still ends it on Bing, is untested there or, as `Crawl-delay 5`, ended one
+#' on Bing's tester; it
 #' names Yandex as reading
 #' one group only when no blank, comment or other line left does so there.
 #' What Bing and Yandex give is read from the last line naming each earlier
@@ -7412,8 +7419,9 @@ ai_training_stacked_engines <- function(agents, parsed, token_rows, other,
   # or at a line with no colon led by a word that names no field (rule 2a);
   # one it reads as malformed coming first, such as a line with no colon led
   # by a field name, is untested there (stack_break_lines(); ROBO-ndiuemji,
-  # ROBO-gkwhuxhz), but for a colon-less Disallow or Crawl-delay line, at
-  # which Bing's tester ended a run (bing_stack_reading(); ROBO-twkgigtz).
+  # ROBO-gkwhuxhz), but for a line of the shape at which Bing's tester ended
+  # a run, and with the similar line named for any other colon-less
+  # Disallow or Crawl-delay (bing_stack_reading(); ROBO-twkgigtz).
   bing_end <- between(breaks$bing_end)
   bing_unread <- between(breaks$bing_unread)
   bing_unread[!is.na(bing_end) & !is.na(bing_unread) &
@@ -7603,9 +7611,11 @@ ai_training_preference_rows <- function(groups, exact, truncated,
 #   line 1 among them, or no colon after a known field name; section 9.2),
 #   which it reads through. Bing's own reading of one in that place is
 #   unprobed, so a caller calls it untested (ROBO-ndiuemji, ROBO-gkwhuxhz),
-#   but for a colon-less Disallow or Crawl-delay line, at which Bing's
-#   tester was seen to end the run on one date (`bing_tested`, "disallow" or
-#   "crawl-delay", "" otherwise; bing_stack_reading(); ROBO-twkgigtz). `bing`
+#   but for a line of the shape at which Bing's tester was seen to end the
+#   run on one date, `Crawl-delay 5` (`bing_tested` "crawl-delay"); any
+#   other colon-less Disallow or Crawl-delay line stays untested, naming the
+#   similar line the tester saw ("like-disallow", "like-crawl-delay"; ""
+#   otherwise; bing_stack_reading(); ROBO-twkgigtz). `bing`
 #   is bing_line_kinds(); without it, the kinds are read from `parsed`
 #   (bing_parsed_kinds()).
 # - `yandex_agent`: a line Yandex reads as User-agent (`agents$yandex_agent`,
@@ -7639,8 +7649,9 @@ stack_break_lines <- function(parsed, last_line, agents, bing = NULL) {
   colon <- logical(last_line)
   colon[parsed$line[parsed$has_directive & !parsed$missing_colon]] <- TRUE
   yandex_end <- blank | (colon & !yandex_agent)
-  tested <- c(no_colon_disallow = "disallow",
-              no_colon_crawl_delay = "crawl-delay")[bing]
+  tested <- c(no_colon_disallow = "like-disallow",
+              no_colon_crawl_delay = "like-crawl-delay",
+              captured_crawl_delay = "crawl-delay")[bing]
   list(directive = directive, blank = blank, yandex_agent = yandex_agent,
        yandex_end = yandex_end, yandex_unread = !yandex_end & !yandex_agent,
        bing_agent = bing == "agent", bing_end = bing == "end",
@@ -7650,25 +7661,31 @@ stack_break_lines <- function(parsed, last_line, agents, bing = NULL) {
 
 # What a stack warning says of a line Bing's matcher reads through
 # (`bing_unread` of stack_break_lines()) on line `line`, `tested` being its
-# `bing_tested`: for a colon-less Disallow or Crawl-delay line, what Bing's
-# tester did with one between stacked User-agent lines (Bing Webmaster Tools
-# tester, bingbot and adidxbot stack-names-v1 captures, 2026-12-12, one date:
-# robotstxt-cpp-bing docs/DECISIONS.md). `Disallow /x` was obeyed as a rule
-# there, which ends the run; after `Crawl-delay 5` the run ended too, though
-# the capture does not show whether as a Crawl-delay record or as a line
-# with no colon. Any other such line is untested there, `whose` reading.
-# Vectorized.
+# `bing_tested`, from what Bing's tester did with a colon-less line between
+# stacked User-agent lines (Bing Webmaster Tools tester, bingbot and
+# adidxbot stack-names-v1 captures, 2026-12-12, one date: robotstxt-cpp-bing
+# docs/DECISIONS.md). The run ended after `Crawl-delay 5`, though the
+# capture does not show whether as a Crawl-delay record or as a line with no
+# colon; `Disallow /sn-disallow-own` was obeyed as a rule there, which ends
+# the run. A line of the first shape ("crawl-delay") is said to have ended
+# it; any other colon-less Disallow or Crawl-delay ("like-disallow",
+# "like-crawl-delay") is untested, `whose` reading, and the similar line is
+# named; any other line is untested. Vectorized.
 bing_stack_reading <- function(line, tested, whose = "Bing's") {
   out <- sprintf("%s reading of line %d is untested", whose, line)
-  ran <- paste("Bing's tester ended a stacked run at a colon-less %s on one",
-               "capture date%s, though the package's Bing matcher reads",
-               "through line %d")
-  disallow <- tested == "disallow"
-  out[disallow] <- sprintf(ran, "`Disallow /x`", "", line[disallow])
+  like <- paste(", though Bing's tester ended a stacked run at the similar",
+                "%s on one capture date")
+  disallow <- tested == "like-disallow"
+  out[disallow] <- paste0(out[disallow], sprintf(like, "`Disallow /x`"))
+  similar <- tested == "like-crawl-delay"
+  out[similar] <- paste0(out[similar], sprintf(like, "`Crawl-delay 5`"),
+                         ", for a cause that capture leaves open")
   delay <- tested == "crawl-delay"
-  out[delay] <- sprintf(ran, "`Crawl-delay 5`",
-                        ", for a cause that capture leaves open",
-                        line[delay])
+  out[delay] <- sprintf(paste("Bing's tester ended a stacked run at a line",
+                              "of this shape, `Crawl-delay 5`, on one capture",
+                              "date, for a cause that capture leaves open,",
+                              "though the package's Bing matcher reads",
+                              "through line %d"), line[delay])
   out
 }
 
@@ -7685,9 +7702,14 @@ bing_stack_reading <- function(line, tested, whose = "Bing's") {
 # design/robotstxtbing-integration-v3-spec.md section 4). A line with no
 # colon led by a recognized field name is read through as malformed instead:
 # "malformed" for User-agent, Allow and Sitemap, and "no_colon_disallow" or
-# "no_colon_crawl_delay" for Disallow and Crawl-delay, the two of which
-# Bing's tester was seen to end a stacked run at (stack_break_lines()); every
-# caller but that one reads the two as "malformed". With `reading`
+# "no_colon_crawl_delay" for Disallow and Crawl-delay, for which
+# stack_break_lines() names the similar line Bing's tester was seen to end a
+# stacked run at; a line of the exact shape the tester saw, `Crawl-delay 5`
+# (`Crawl-delay`, one space, digits), is "captured_crawl_delay". The
+# captured Disallow shape (`Disallow /sn-disallow-own`: the name, one space,
+# one path) has no kind of its own: Google reads it as a rule, which ends
+# the run there, so no stack warning reaches it. Every caller but
+# stack_break_lines() reads the three as "malformed". With `reading`
 # "bingbot" or "adidxbot" (bing_token_reading()), a misspelled field name
 # that crawler obeys is "agent" or "rule" too (bing_misspelled_fields(),
 # robotstxtbing 0.3.0; ROBO-tteivedo).
@@ -7705,6 +7727,7 @@ bing_line_kinds <- function(raw_lines, reading = "canonical") {
     if (length(keep) == 0L) raw() else b[keep[[1L]]:keep[[length(keep)]]]
   }
   vapply(raw_lines, function(b) {
+    whole <- b
     b <- trim(b[seq_len(match(as.raw(0x23), b, nomatch = length(b) + 1L) -
                           1L)])
     if (length(b) == 0L) {
@@ -7721,11 +7744,20 @@ bing_line_kinds <- function(raw_lines, reading = "canonical") {
       if (!all(token < as.raw(0x80) & token != as.raw(0L))) {
         return("end")
       }
-      return(switch(rawToChar(ascii_lower_raw_v1(token)),
-                    disallow = "no_colon_disallow",
-                    "crawl-delay" = "no_colon_crawl_delay",
-                    "user-agent" = , allow = , sitemap = "malformed",
-                    "end"))
+      kind <- switch(rawToChar(ascii_lower_raw_v1(token)),
+                     disallow = "no_colon_disallow",
+                     "crawl-delay" = "no_colon_crawl_delay",
+                     "user-agent" = , allow = , sitemap = "malformed",
+                     "end")
+      # Only the captured shape, as the line stands: `Crawl-delay`, one
+      # space and a run of digits, nothing before or after.
+      n <- length(whole)
+      if (kind == "no_colon_crawl_delay" && n > 12L &&
+            identical(whole[1:12], charToRaw("Crawl-delay ")) &&
+            all(whole[13:n] >= as.raw(0x30) & whole[13:n] <= as.raw(0x39))) {
+        kind <- "captured_crawl_delay"
+      }
+      return(kind)
     }
     name <- trim(b[seq_len(colon - 1L)])
     if (length(name) == 0L || any(name >= as.raw(0x80))) {
@@ -7865,9 +7897,10 @@ joined_user_agent_diagnostics <- function(groups, parsed, views, cap = 5L) {
                                       parsed$action)),
                    parsed$type)
   # Where Bing ends a run, and the lines it reads as malformed, untested
-  # there (stack_break_lines(); ROBO-ndiuemji, ROBO-gkwhuxhz) but for a
-  # colon-less Disallow or Crawl-delay line, at which Bing's tester ended a
-  # run on one date (`bing_tested`; ROBO-twkgigtz). The prefix
+  # there (stack_break_lines(); ROBO-ndiuemji, ROBO-gkwhuxhz) but for a line
+  # of the shape at which Bing's tester ended a run on one date, and with
+  # the similar line named for any other colon-less Disallow or Crawl-delay
+  # (`bing_tested`; ROBO-twkgigtz). The prefix
   # counts the move-out advice checks a whole group with: lines Bing reads
   # as neither User-agent nor blank or comment lines (it ends a run at them
   # or reads them untested), and lines Yandex ends a run at or reads
@@ -8964,9 +8997,10 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
   # Where Bing and Yandex end the run a crawler named on line `from` is in,
   # before `cur`. Bing's end: the first line it reads as a Sitemap,
   # Crawl-delay or unknown field (stack_break_lines()), one it reads as
-  # malformed coming first being untested there (ROBO-ndiuemji), or, for a
-  # colon-less Disallow or Crawl-delay, one where Bing's tester ended a run
-  # (`bing_tested`; ROBO-twkgigtz).
+  # malformed coming first being untested there (ROBO-ndiuemji), or one of
+  # the shape at which Bing's tester ended a run, with the similar line
+  # named for any other colon-less Disallow or Crawl-delay (`bing_tested`;
+  # ROBO-twkgigtz).
   before_cur <- function(x) if (!is.na(x) && x < cur) x else NA_integer_
   # A crawler named on a line an engine does not read as User-agent gets
   # nothing from that line there (`bing_self`, `yandex_self`, the end then
@@ -9140,9 +9174,8 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
   # `prev` and `cur` are moved out (ROBO-byybbdct). Any other line left in
   # it that Bing reads as neither a User-agent line nor a blank or comment
   # line (another directive, a `User-agent` typo, a line Google reads as no
-  # field) still ends the run on Bing, or is untested there or (a colon-less
-  # Disallow or Crawl-delay) ended it on Bing's tester, so the move is
-  # not offered; a blank or
+  # field) still ends the run on Bing, or is untested there or (`Crawl-delay
+  # 5`) ended it on Bing's tester, so the move is not offered; a blank or
   # comment line, or a line Yandex ends a run at or reads untested, leaves
   # Yandex's reading as it was, so only Google and Bing are said to read one
   # group. Where Bing's reading of every line moved is untested, it is not
@@ -9212,9 +9245,12 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
 # line, its end, as User-agent; `bing_only` the labels of Bing's crawlers
 # that do, for its misspelled field name (ROBO-tteivedo). An engine with
 # neither an end nor an untested line gives the rules (ROBO-gkwhuxhz).
-# `bing_tested`: the `bing_tested` of `bing_unread` (stack_break_lines()), a
-# colon-less Disallow or Crawl-delay line, at which Bing's tester ended a run,
-# said instead of "untested" (bing_stack_reading(); ROBO-twkgigtz).
+# `bing_tested`: the `bing_tested` of `bing_unread` (stack_break_lines()):
+# for a line of the shape at which Bing's tester ended a run, that is said
+# instead of "untested", and for any other colon-less Disallow or
+# Crawl-delay the similar line is named after it (bing_stack_reading();
+# ROBO-twkgigtz). Either way the sentence keeps Bing's reading apart from
+# Yandex's.
 joined_engines_sentence <- function(bing, bing_unread, yandex, unread,
                                     bing_self = FALSE, yandex_self = FALSE,
                                     bing_only = character(),

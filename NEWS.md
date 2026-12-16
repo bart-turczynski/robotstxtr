@@ -73,10 +73,10 @@
 * Validator: new `sitemap_internal_host` warning for a Sitemap URL on a single-label host, `localhost` or an IPv4 literal (ROBO-wcsehuey).
 * `robots_validate_url()`: new `sitemap_cross_site` info note for a Sitemap URL on another registrable domain than the robots.txt URL requested (ROBO-xhoqzawz).
 * `chatgpt` reader: ChatGPT-User's group note and `measured` dates add the 2026-12-02 re-probe, which found `*` still not binding it (ROBO-kmhnnvuf).
-* Validator: stacked and joined `User-agent` warnings follow the package's Bing matcher; colon-less field lines are untested, but colon-less `Disallow` and `Crawl-delay` cite Bing's tester (one date); a line-1 byte-order mark hides `User-agent` (ROBO-gkwhuxhz).
+* Validator: stacked and joined `User-agent` warnings follow the package's Bing matcher; colon-less field lines are untested, save `Crawl-delay 5`, where Bing's tester ended a run once; a line-1 byte-order mark hides `User-agent` (ROBO-gkwhuxhz).
 * Validator: `user_agent_joined_across_directive` offers moving a line out only when that joins the whole group, and names no engine for a crawler an earlier break cuts off (ROBO-byybbdct).
 * Validator: look-alike notes say "first at byte N" for a repeated character; `accepted_directive_prefix` cuts a key past 64 bytes, never inside a character or escape (ROBO-tduiyzhi).
-* Validator: stacked-run warnings call most lines Bing finds malformed untested and end the group at `User-agent` typos; joined warnings never suggest deleting named crawlers or an empty `Disallow:` for a twice-named one (ROBO-ndiuemji).
+* Validator: stacked-run warnings call most lines Bing finds malformed untested, end the group at a `User-agent` typo; joined warnings never suggest deleting named crawlers or an empty `Disallow:` for a twice-named one (ROBO-ndiuemji).
 * Validator: `ai_training_token_stacked` and `user_agent_joined_across_directive` say Yandex ends a stacked group at a blank, comment, `Sitemap`, `Host`, `Clean-param`, unknown or misspelled `User-agent` line, and call a line with no colon untested (ROBO-qezwufjc).
 * Validator: `allow_reopens_through_query` no longer stops early on shared, cut-name or many-crawler groups when the crawlers' own rules cannot match the witness URL (ROBO-hrlvneaw).
 * Validator: new `robots_validate_full()` runs the seven checks that can stop at their work limit with none, and each `rule_check_stopped` message now names it (ROBO-zaefexrc).
