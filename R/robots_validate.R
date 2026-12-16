@@ -1252,8 +1252,8 @@ validation_unsupported <- c(
 #' stacked User-agent lines at a colon-less `Disallow /x` and at a
 #' colon-less `Crawl-delay 5`, the second for a cause the capture leaves
 #' open, though the package's Bing matcher reads through both. A line of
-#' that Crawl-delay shape (`Crawl-delay`, one space, digits, nothing else)
-#' is said to end the run there instead; any other colon-less Disallow or
+#' exactly `Crawl-delay 5`, byte for byte, is said to end the run there
+#' instead; any other colon-less Disallow or
 #' Crawl-delay line stays untested, and the message names the similar line
 #' the tester saw. (A colon-less `Disallow /x` is a rule to Google, so no
 #' stack message reaches it.) A line with no colon led by any other word ends
@@ -7705,7 +7705,7 @@ bing_stack_reading <- function(line, tested, whose = "Bing's") {
 # "no_colon_crawl_delay" for Disallow and Crawl-delay, for which
 # stack_break_lines() names the similar line Bing's tester was seen to end a
 # stacked run at; a line of the exact shape the tester saw, `Crawl-delay 5`
-# (`Crawl-delay`, one space, digits), is "captured_crawl_delay". The
+# byte for byte (no other value, case or spacing), is "captured_crawl_delay". The
 # captured Disallow shape (`Disallow /sn-disallow-own`: the name, one space,
 # one path) has no kind of its own: Google reads it as a rule, which ends
 # the run there, so no stack warning reaches it. Every caller but
@@ -7749,12 +7749,10 @@ bing_line_kinds <- function(raw_lines, reading = "canonical") {
                      "crawl-delay" = "no_colon_crawl_delay",
                      "user-agent" = , allow = , sitemap = "malformed",
                      "end")
-      # Only the captured shape, as the line stands: `Crawl-delay`, one
-      # space and a run of digits, nothing before or after.
-      n <- length(whole)
-      if (kind == "no_colon_crawl_delay" && n > 12L &&
-            identical(whole[1:12], charToRaw("Crawl-delay ")) &&
-            all(whole[13:n] >= as.raw(0x30) & whole[13:n] <= as.raw(0x39))) {
+      # Only the captured line, byte for byte: the capture record holds
+      # `Crawl-delay 5` and no other value, case or spacing.
+      if (kind == "no_colon_crawl_delay" &&
+            identical(whole, charToRaw("Crawl-delay 5"))) {
         kind <- "captured_crawl_delay"
       }
       return(kind)

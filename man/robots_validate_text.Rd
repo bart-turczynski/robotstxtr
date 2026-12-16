@@ -1284,8 +1284,8 @@ Bing. On one capture date (2026-12-12), Bing's tester ended a run of
 stacked User-agent lines at a colon-less \code{Disallow /x} and at a
 colon-less \verb{Crawl-delay 5}, the second for a cause the capture leaves
 open, though the package's Bing matcher reads through both. A line of
-that Crawl-delay shape (\code{Crawl-delay}, one space, digits, nothing else)
-is said to end the run there instead; any other colon-less Disallow or
+exactly \verb{Crawl-delay 5}, byte for byte, is said to end the run there
+instead; any other colon-less Disallow or
 Crawl-delay line stays untested, and the message names the similar line
 the tester saw. (A colon-less \code{Disallow /x} is a rule to Google, so no
 stack message reaches it.) A line with no colon led by any other word ends

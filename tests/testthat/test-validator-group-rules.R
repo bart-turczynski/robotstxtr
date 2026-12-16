@@ -486,7 +486,7 @@ test_that("a stacked `Crawl-delay 5` says the run ended on Bing's tester", {
   joined <- "user_agent_joined_across_directive"
   stacked <- "ai_training_token_stacked"
   delay <- vg_ran(2L)
-  for (mid in c("Crawl-delay 5", "Crawl-delay 10")) {
+  for (mid in "Crawl-delay 5") {
     lines <- vg_joined(mid)
     expect_match(vg_text(lines, joined),
                  paste0(delay, "; Yandex's reading of line 2 is untested, so",
@@ -605,8 +605,8 @@ test_that("Bing's line kinds set colon-less Disallow and Crawl-delay apart", {
   )
   expect_identical(bing_line_kinds(lines),
                    c(rep("no_colon_disallow", 3L),
-                     rep("captured_crawl_delay", 2L),
-                     rep("no_colon_crawl_delay", 10L), rep("malformed", 5L),
+                     "captured_crawl_delay",
+                     rep("no_colon_crawl_delay", 11L), rep("malformed", 5L),
                      "end", "end", "end"))
 })
 
