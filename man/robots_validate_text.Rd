@@ -493,10 +493,12 @@ directive key gets \code{directive_in_value} only. \cr
 An Allow or Disallow in no group a non-empty User-agent opened: before
 any, or after an empty User-agent that follows a rule. Google gives
 such a rule to no crawler. Where another of the package's readers
-applies it, skipping the empty line to add the rule to the group above
-or reading a value on that line (Bing and Yandex read on past a NUL),
-the message names who drops the rule and who applies it, and advises
-naming a crawler on the empty line. \cr
+applies it, the message says, from each reader's own parse, which
+group it adds the rule to (one above, or that of a line the package's
+Bing and Yandex matchers read a value on past a NUL), which puts it in
+no group and why, and which does not read the file. It advises naming
+a crawler on the first empty line before the rule, or deleting the
+empty lines since the group above. \cr
 \code{allow_all_disallow} \tab info \tab
 An empty Disallow value, the allow-all idiom: the line adds no
 restriction. In a group that names a crawler and not \code{*}, the

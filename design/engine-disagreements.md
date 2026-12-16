@@ -606,12 +606,19 @@ does the same: `robots_evaluate_text_v1()` disallows `/b` on `rfc9309` as on
 measured (ROBO-traxexwm).
 
 The validator's `rule_without_user_agent` row on line 4 names both sides, each
-reader from its own parse (ROBO-zrgjedli): "For Google and the package's Yandex
-matcher, this rule after the empty User-agent on line 3 is in no group, so no
-crawler follows it. The package's Bing and RFC 9309 matchers skip line 3 and
-add this rule to the group above. Name a crawler on line 3, or delete line 3 if
-the rule belongs to the group above." A rule no reader applies keeps the plain
-text, and the first shape draws only `empty_user_agent` on line 2.
+reader's outcome read from its own parse (ROBO-zrgjedli): "For Google and the
+package's Yandex matcher, this rule after the empty User-agent on line 3 is in
+no group, so no crawler follows it. The package's Bing and RFC 9309 matchers
+add this rule to the group of line 1. Name a crawler on line 3, or delete line
+3 if the rule belongs to the group of line 1." Where a reader reads a value on
+a line Google reads as empty (the package's Bing and Yandex matchers read on
+past a NUL), the row says it adds the rule to that line's group. A reader that
+puts the rule in no group for another reason (no group above for it, a rule
+line it does not read, Google's 512,000 bytes) is not tied to the empty line,
+and one whose parser refuses the body is named as not reading the file. The
+advice names the first empty line of a run and every empty line since the
+group above. A rule no reader applies keeps the plain text, and the first
+shape draws only `empty_user_agent` on line 2.
 
 Verdict for the first shape: EXPECTED-SOURCED (finalized, two dates), closed by
 ROBO-xpzkfjbj
