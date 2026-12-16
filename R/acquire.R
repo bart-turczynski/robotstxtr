@@ -331,9 +331,11 @@ acquire_no_location_result <- function(url, status, redirect_count,
 # first, as WHATWG does and as empty_authority() does. Only http, https and
 # scheme-relative Locations are read (the chain is http or https, so the last
 # inherits one), so another scheme stays a `non_http_target`. A bare
-# `https://`, `https:///` or `//` names no host at all; ssrfr refuses it as
-# `parse`, which this check leaves alone. Bytes, so invalid UTF-8 is no
-# error.
+# `https://`, `https:///` or `//`, or one whose slashes are followed by `?`
+# or `#`, names no host at all; ssrfr refuses it as `parse`, which this check
+# leaves alone. What follows the slashes is not read as a host, so
+# `https:///127.0.0.1/x` stops here too, before ssrfr's own checks of the
+# target could refuse it. Bytes, so invalid UTF-8 is no error.
 acquire_empty_authority <- function(location) {
   location <- gsub("[\t\n\r]", "", location, useBytes = TRUE)
   location <- sub("^[\001-\040]+", "", location, useBytes = TRUE)
@@ -344,8 +346,8 @@ acquire_empty_authority <- function(location) {
 }
 
 # A 3xx whose Location has an empty authority (acquire_empty_authority()):
-# the chain stops at the 3xx and nothing is requested from the host the
-# path names. The hop log already holds the raw Location.
+# the chain stops at the 3xx and nothing more is requested. The hop log
+# already holds the raw Location.
 acquire_empty_authority_result <- function(location, status, redirect_count,
                                            redirect_hops) {
   make_source_result(

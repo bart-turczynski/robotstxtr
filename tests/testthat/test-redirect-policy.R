@@ -173,14 +173,17 @@ rd_empty <- function(location, url = "https://a/x", ...) {
 }
 
 # Each is read as written: `\` counts as `/`, tab, LF and CR are removed and
-# a leading space is stripped (WHATWG URL Standard, URL parsing), and the
-# scheme is matched in any case. `http:///` is stopped before the https to
-# http refusal could read it, and bytes that are not UTF-8 are no error.
+# leading C0 controls and spaces are stripped (WHATWG URL Standard, URL
+# parsing), and the scheme is matched in any case. `http:///` is stopped
+# before the https to http refusal could read it, and bytes that are not
+# UTF-8 are no error.
 rd_empty_paths <- c(
   "https:///b/robots.txt", "http:///b/robots.txt", "HTTPS:///b/robots.txt",
   "https:////b/robots.txt", "https:\\\\\\b\\robots.txt",
   "https:/\\/b/robots.txt", "https://\t/b/robots.txt",
   "https:/\n//b/robots.txt", " https:///b/robots.txt",
+  "\001https:///b/robots.txt", "\037https:///b/robots.txt",
+  "\thttps:///b/robots.txt", "\001 \037///b/robots.txt",
   "///b/robots.txt", "\\\\\\b/robots.txt", "/\\/b/robots.txt",
   "https:///\xff/robots.txt"
 )
@@ -276,22 +279,60 @@ test_that("a scheme-relative Location with a host is still followed", {
   expect_identical(run$e$effective_url, "https://b/robots.txt")
 })
 
+test_that("a leading byte past the space is not stripped", {
+  # WHATWG strips C0 controls and space (0x00 to 0x20) only, so a leading
+  # `!` makes a relative path on the origin's host, which is followed.
+  run <- rd_evidence(list(
+    "https://a/robots.txt" = fake_moved("!https:///b/robots.txt"),
+    "https://a/!https:///b/robots.txt" = fake_page()
+  ), url = "https://a/x")
+  expect_identical(run$e$terminal_redirect_reason, "none")
+  expect_identical(run$e$effective_url, "https://a/!https:///b/robots.txt")
+})
+
 test_that("an empty authority with no path is ssrfr's parse refusal", {
-  for (location in c("https://", "//")) {
-    run <- rd_empty(location)
-    expect_identical(run$urls, "https://a/robots.txt", info = location)
-    expect_identical(run$e$terminal_redirect_reason, "none", info = location)
-    expect_identical(run$e$evidence_status, "safety_refused", info = location)
-    expect_identical(run$e$safety_block_reason, "parse", info = location)
-    expect_identical(run$e$legacy_fetch_outcome, "ssrf_blocked",
-                     info = location)
-    expect_identical(run$e$redirect_count, 1L, info = location)
-    expect_identical(run$e$location_header, NA_character_, info = location)
-    expect_identical(run$e$final_http_status, NA_integer_, info = location)
-    expect_identical(run$e$redirect_hops[[1L]], list(list(
-      from_url = "https://a/robots.txt", status = 301L,
-      location_target = location
-    )), info = location)
+  # Nothing but `?`, `#` or more slashes after the slashes: no host at all,
+  # and no crawler was probed with one, so the reading is ssrfr's.
+  for (origin in c("https://a/", "http://a/")) {
+    robots <- paste0(origin, "robots.txt")
+    for (location in c("https://", "//", "https:///", "///", "https:////",
+                       "https:///?q", "https:///#f")) {
+      info <- paste(origin, location)
+      routes <- stats::setNames(list(fake_moved(location)), robots)
+      run <- rd_evidence(routes, url = paste0(origin, "x"))
+      expect_identical(run$urls, robots, info = info)
+      expect_identical(run$e$terminal_redirect_reason, "none", info = info)
+      expect_identical(run$e$evidence_status, "safety_refused", info = info)
+      expect_identical(run$e$safety_block_reason, "parse", info = info)
+      expect_identical(run$e$legacy_fetch_outcome, "ssrf_blocked",
+                       info = info)
+      expect_identical(run$e$redirect_count, 1L, info = info)
+      expect_identical(run$e$location_header, NA_character_, info = info)
+      expect_identical(run$e$final_http_status, NA_integer_, info = info)
+      expect_identical(run$e$redirect_hops[[1L]], list(list(
+        from_url = robots, status = 301L, location_target = location
+      )), info = info)
+    }
+  }
+})
+
+test_that("the stop comes before ssrfr's checks of the target", {
+  # What follows the slashes is not read as a host: a metadata address, a
+  # loopback literal or a host ssrfr cannot parse stops the chain at the 3xx
+  # as an empty authority, with no safety reason, and nothing is requested.
+  for (level in c("strict", "crawler")) {
+    for (location in c("https:///169.254.169.254/x", "https:///127.0.0.1/x",
+                       "https:///%2F/x", "https:///:80/x")) {
+      info <- paste(level, location)
+      run <- rd_empty(location, safety_level = level)
+      expect_identical(run$urls, "https://a/robots.txt", info = info)
+      expect_identical(run$e$terminal_redirect_reason, "empty_authority",
+                       info = info)
+      expect_identical(run$e$evidence_status, "http_protocol_error",
+                       info = info)
+      expect_identical(run$e$safety_block_reason, NA_character_, info = info)
+      expect_identical(run$e$location_header, location, info = info)
+    }
   }
 })
 
@@ -311,7 +352,8 @@ test_that("the validator names an empty authority, with each engine", {
     expect_match(d$message, "HTTP 301 redirect to a Location with an empty",
                  fixed = TRUE, info = location)
     expect_match(d$message, paste(
-      "Google: observed not to follow it and to crawl as if there were no",
+      "robotstxtr does not follow it; Google: observed not to follow it and",
+      "to crawl as if there were no",
       "robots.txt, which places no restrictions on crawling; Yandex: not",
       "documented; Bing: not documented."
     ), fixed = TRUE, info = location)

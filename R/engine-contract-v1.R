@@ -12,8 +12,8 @@ engine_contract_id_v1 <- function() {
 
 # 2026-12-16.1: `terminal_redirect_reason` gains `empty_authority`, a 3xx
 # whose Location has an empty authority followed by a path
-# (`https:///host/x`, `///host/x`), which the fetch no longer follows to the
-# host the path names; its `evidence_status` is `http_protocol_error`. The
+# (`https:///host/x`, `///host/x`), which the fetch no longer follows; its
+# `evidence_status` is `http_protocol_error`. The
 # policy table gains a `redirect_empty_authority` row per ruleset, which
 # resolve_policy_v1() selects by that terminal reason: google `allow_all`
 # with provenance `observed` (Googlebot did not follow such a redirect and

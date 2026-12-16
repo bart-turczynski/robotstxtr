@@ -18935,7 +18935,7 @@ acquisition_diagnosis <- function(source, safety_level = "strict") {
     # cell of `redirect_empty_authority` is observed, the others are gaps.
     code <- "acquisition_redirect_empty_authority"
     detail <- paste(
-      "robotstxtr does not follow it to the host its path names; Google:",
+      "robotstxtr does not follow it; Google:",
       "observed not to follow it and to crawl as if there were no",
       "robots.txt, which places no restrictions on crawling; Yandex: not",
       "documented; Bing: not documented."

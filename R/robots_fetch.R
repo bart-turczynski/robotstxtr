@@ -181,7 +181,7 @@
 #' 303, 307 or 308, or an empty or repeated `Location`), `"loop"` (a target
 #' already requested), `"empty_authority"` (a `Location` with an empty
 #' authority followed by a path, such as `https:///host/robots.txt` or
-#' `///host/robots.txt`, not followed to the host the path names; a bare
+#' `///host/robots.txt`, not followed: nothing more is requested; a bare
 #' `https://` or `//` is refused as `"parse"` instead), `"downgrade"` (an
 #' `https` to `http` redirect, refused
 #' under `safety_level = "strict"`),
