@@ -2,6 +2,8 @@
 
 * Validator: a `rule_without_user_agent` row after an empty User-agent line now names, per reader, the group that takes the rule or that none does, and the lines to fix (ROBO-zrgjedli).
 
+* A robots.txt redirect to `https:///host/x` or `///host/x`, an empty authority, is no longer followed; Google reads it as allow-all, and the validator reports `acquisition_redirect_empty_authority` (ROBO-mqsxyqkl).
+
 * Validator: `accepted_directive_prefix_live` advises an empty `Allow:` also where the group's other rules lack a colon, which the package's Bing matcher ignores (ROBO-gudcxwpk).
 
 * The `bing` backend obeys eleven misspelled field names for `bingbot`, such as `Disalow`, and three for `adidxbot`, as Bing Webmaster Tools' tester did on two dates; validator rows follow (ROBO-tteivedo).

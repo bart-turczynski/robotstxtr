@@ -17,6 +17,8 @@ diagnostic = `inferred` / `documentation_gap` / `documentation_conflict` / `advi
 supersedes historical. **A `documented` tag marks a cell the source states; selecting one behavior
 among several the source merely permits (an RFC `MAY`) is an `application_choice`, even though the
 permission itself is documented.** Every cell carries exactly one tag and a source (§10).
+robotstxtr adds one executable tag, `observed`: no source states it, but a dated live probe saw the
+engine do it, and the cell cites that probe (§3, `empty_authority`; ROBO-mqsxyqkl).
 
 ---
 
@@ -49,8 +51,8 @@ records a neutral fact record plus one `evidence_status`.
 `source_kind` (`fetched` | `supplied` | `local`), `requested_url`, `effective_url`, `redirect_hops`
 (ordered list of `{from_url, status, location_target}`, so cross-authority hops are directly
 auditable), `redirect_count`, `terminal_redirect_reason` (`none` | `over_budget` | `no_location` |
-`loop` | `non_http_target` | `downgrade`), `final_http_status`, `location_header` (on a terminal
-redirect), `body_present` (bool), `observed_bytes`, `stored_bytes`, `body_truncated`,
+`loop` | `non_http_target` | `downgrade` | `empty_authority`), `final_http_status`,
+`location_header` (on a terminal redirect), `body_present` (bool), `observed_bytes`, `stored_bytes`, `body_truncated`,
 `transport_error_kind` (`timeout` | `tls_error` | `network_error`), `safety_block_reason` (a **closed, stable enum**; any future safety
 reason requires a versioned schema addition), `termination_reason` (`none` | `deadline` | `ceiling`).
 
@@ -80,7 +82,7 @@ means `unreachable_local` (§3a; schema revision `2026-11-11.1`, ROBO-jqwukcog).
 | `partial` | 206 | policy resolves per §4, but body unusable → `matcher_status = not_evaluated` (ADR-009 §2 row) |
 | `incomplete` | body over ceiling or `termination_reason ∈ {deadline, ceiling}` | never a policy verdict, except a ruleset's §7 reading of a cut 2xx, and under `reader = "claude"` a 2xx cut that stored more than 500,000 bytes, or 500,000 at the ceiling, → `disallow_all` with `evidence_status` still `incomplete` (§7); otherwise `policy_status = not_evaluated` |
 | `http_status` | final non-2xx status received (4xx/5xx) | §4 by `final_http_status` |
-| `http_protocol_error` | 1xx received, or malformed redirect (`no_location`/`loop`) | §3 terminal-reason handling |
+| `http_protocol_error` | 1xx received, or malformed redirect (`no_location`/`loop`/`empty_authority`) | §3 terminal-reason handling |
 | `redirect_over_budget` | `terminal_redirect_reason = over_budget` | §3 engine exhaustion rule |
 | `transport_fail` | DNS/connect/TLS/timeout/reset/chunk (`transport_error_kind` set); never with a `safety_block_reason` | §4 network row |
 | `unreachable_local` | under `safety_level = crawler` only: an address-class refusal (`safety_block_reason` kept; no connection made; §3a) | §4 `unreachable_local` row (same cells as the network row) |
@@ -123,6 +125,19 @@ share one engine column — each has its own provenance/action:
 - **`no_location` / `loop`** (malformed redirect) → `evidence_status = http_protocol_error`. No engine
   documents a specific action → `[documentation_gap]`; a product may choose a deterministic result via
   an explicit `application_choice`, never labeled `documented`.
+- **`empty_authority`** (a `Location` with an empty authority followed by a path, such as
+  `https:///host/robots.txt` or `///host/robots.txt`; ROBO-mqsxyqkl) → `evidence_status =
+  http_protocol_error`, not followed: nothing is requested from the host WHATWG reads from the path
+  (RFC 9110 §4.2.1: an http URI with an empty host is invalid). Its own policy category,
+  `redirect_empty_authority`:
+  - `google`: `allow_all` `[observed]`: Googlebot did not follow one and crawled the host as if it
+    had no robots.txt (`design/sitemap-url-crawler-readings.md`, probe of 2026-12-11).
+  - `bing`: `[documentation_gap]`: bingbot did not follow one either (2026-12-13), but whether it
+    then reads the host as open or closed is pending.
+  - `yandex`, `rfc9309`, `assumed_rfc9309`: `[documentation_gap]`.
+
+  A bare `https://`, `https:///` or `//` names no host: ssrfr refuses it as `parse`
+  (`safety_refused`), as any URL it cannot parse.
 
 Within budget: `rfc9309` follows cross-authority, reached rules → initial authority `[documented]`;
 `google` follows at least five (cross-authority not separately restated → `[inferred]`); `yandex`
