@@ -271,8 +271,9 @@ test_that("a joined row reads a misspelled line as the crawler it names does", {
   expect_identical(vg_bing(lines, "bingbot"), "disallow")
   text <- vg_text(append(lines, "Crawl-delay 5", 2L), code)
   expect_match(text, paste("neither gives them to every other crawler without",
-                           "a group of its own. Bing's reading of line 3 is",
-                           "untested"), fixed = TRUE)
+                           "a group of its own. Bing's tester ended a stacked",
+                           "run at a colon-less `Crawl-delay 5`"),
+               fixed = TRUE)
   expect_match(text, "does not give them to Bingbot", fixed = TRUE)
   lines <- c("Useragent: *", tail)
   text <- vg_text(lines, code)
@@ -308,7 +309,10 @@ test_that("an AI-training row says what Bingbot joins where it differs", {
   # A row naming Bingbot gives its reading alone.
   text <- vg_text(c("User-agent: bingbot", "Useragent: __usage_ai-training",
                     "Crawl-delay 5", policy), code)
-  expect_match(text, "For Bingbot, Bing's reading of line 3 is untested",
+  expect_match(text, paste("For Bingbot, Bing's tester ended a stacked run at",
+                           "a colon-less `Crawl-delay 5` on one capture date,",
+                           "for a cause that capture leaves open, though the",
+                           "package's Bing matcher reads through line 3"),
                fixed = TRUE)
   expect_no_match(text, "Bing's parser ends the group", fixed = TRUE)
   # `*` is not Bingbot's group once a line names it.
@@ -385,6 +389,16 @@ vg_bing_all <- function(lines) {
   vapply(c("a", "b", "examplebot"), function(token) vg_bing(lines, token),
          "", USE.NAMES = FALSE)
 }
+vg_ran <- function(line, field) {
+  sprintf(paste("Bing's tester ended a stacked run at a colon-less %s on one",
+                "capture date%s, though the package's Bing matcher reads",
+                "through line %d"), field,
+          if (field == "`Crawl-delay 5`") {
+            ", for a cause that capture leaves open"
+          } else {
+            ""
+          }, line)
+}
 
 test_that("a stacked colon-less Disallow says what Bing's tester did", {
   joined <- "user_agent_joined_across_directive"
@@ -392,15 +406,17 @@ test_that("a stacked colon-less Disallow says what Bing's tester did", {
   for (mid in c("Disallow /a b", "DISALLOW /a b", "disallow\t/a b")) {
     lines <- vg_joined(c(mid, vg_sitemap))
     text <- vg_text(lines, joined)
-    expect_match(text, paste("Bing and Yandex end the group by line 3 (their",
-                             "readings of line 2 are untested)"),
+    expect_match(text, paste0("Bing ends the group by line 3 (",
+                              vg_ran(2L, "`Disallow /x`"), "), and Yandex by",
+                              " line 3 (its reading of line 2 is untested),",
+                              " so neither gives"),
                  fixed = TRUE, info = mid)
     expect_no_match(text, "move line", fixed = TRUE)
     expect_identical(vg_bing_all(lines), c("allow", "disallow", "allow"))
   }
   text <- vg_text(vg_stacked("Disallow"), stacked)
-  expect_match(text, "Bing's and Yandex's readings of line 2 are untested.",
-               fixed = TRUE)
+  expect_match(text, paste0(vg_ran(2L, "`Disallow /x`"), "; Yandex's reading",
+                            " of line 2 is untested."), fixed = TRUE)
   expect_identical(vg_bing_all(vg_stacked("Disallow")), rep("disallow", 3L))
   # CR-only line ends read the same.
   expect_identical(
@@ -409,9 +425,10 @@ test_that("a stacked colon-less Disallow says what Bing's tester did", {
     text
   )
   text <- vg_text(vg_stacked(c("Disallow", vg_sitemap)), stacked)
-  expect_match(text, paste("Bing's and Yandex's parsers end the group by line",
-                           "3 (their readings of line 2 are untested)."),
-               fixed = TRUE)
+  expect_match(text, paste0("Bing's parser ends the group by line 3 (",
+                            vg_ran(2L, "`Disallow /x`"), "), and Yandex's",
+                            " by line 3 (its reading of line 2 is",
+                            " untested)."), fixed = TRUE)
   # A misspelled name is no field name: Bing ends the run there.
   expect_match(vg_text(vg_joined(c("Disalow /a b", vg_sitemap)), joined),
                "Bing ends the group at line 2, and Yandex by line 3",
@@ -421,19 +438,20 @@ test_that("a stacked colon-less Disallow says what Bing's tester did", {
 test_that("a colon-less Crawl-delay between stacked lines says the run ended", {
   joined <- "user_agent_joined_across_directive"
   stacked <- "ai_training_token_stacked"
+  delay <- vg_ran(2L, "`Crawl-delay 5`")
   lines <- vg_joined("Crawl-delay 5")
   expect_match(vg_text(lines, joined),
-               paste("Bing's and Yandex's readings of line 2 are untested,",
-                     "so either may give these rules to a."), fixed = TRUE)
+               paste0(delay, "; Yandex's reading of line 2 is untested, so",
+                      " either may give these rules to a."), fixed = TRUE)
   expect_identical(vg_bing_all(lines), c("disallow", "disallow", "allow"))
   lines <- vg_joined(c("Crawl-delay 5", "# note"))
   expect_match(vg_text(lines, joined),
-               paste("Bing's reading of line 2 is untested; Yandex ends the",
-                     "group by line 3 (its reading of line 2 is untested),",
-                     "so it does not give"), fixed = TRUE)
+               paste0(delay, "; Yandex ends the group by line 3 (its reading",
+                      " of line 2 is untested), so it does not give"),
+               fixed = TRUE)
   expect_identical(vg_bing_all(lines), c("disallow", "disallow", "allow"))
   expect_match(vg_text(vg_stacked("Crawl-delay 5"), stacked),
-               "Bing's and Yandex's readings of line 2 are untested.",
+               paste0(delay, "; Yandex's reading of line 2 is untested."),
                fixed = TRUE)
   expect_identical(vg_bing_all(vg_stacked("Crawl-delay 5")),
                    rep("disallow", 3L))
@@ -481,7 +499,9 @@ test_that("Bing's line kinds set colon-less Disallow and Crawl-delay apart", {
     charToRaw("Disalow /x")
   )
   expect_identical(bing_line_kinds(lines),
-                   c(rep("malformed", 10L), "end", "end", "end"))
+                   c(rep("no_colon_disallow", 3L),
+                     rep("no_colon_crawl_delay", 2L), rep("malformed", 5L),
+                     "end", "end", "end"))
 })
 
 vg_note <- paste(

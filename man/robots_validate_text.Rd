@@ -779,7 +779,8 @@ A User-agent line joins the open group across a directive such as
 Sitemap or Crawl-delay, so that group's rules also reach the agents
 before it; the message names those agents, the rule lines, a full
 block, and where Bing and Yandex end the group, or that their reading
-of a line is untested.
+of a line is untested (for a colon-less Disallow or Crawl-delay, what
+Bing's tester did with one there).
 Anchored on the joined line. \cr
 \code{user_agent_joined_across_blank} \tab info \tab
 A User-agent line shares a group with the agents before it across
@@ -1278,8 +1279,13 @@ is named as untested on Yandex instead, and one the package's Bing
 matcher reads as malformed (an empty name, a name outside ASCII, or no
 colon after a recognized field name; a byte-order mark leading line 1
 among them; \code{design/robotstxtbing-v2-spec.md} section 9.2) as untested on
-Bing. A line with no colon led by any other word ends the group on Bing
-(rule 2a, robotstxtbing 0.2.0). A
+Bing. Two such lines are not untested there: Bing's tester ended a run of
+stacked User-agent lines at a colon-less \code{Disallow /x} and at a
+colon-less \verb{Crawl-delay 5} on one capture date (2026-12-12), the second
+for a cause the capture leaves open, though the package's Bing matcher
+reads through both; the message says so for a colon-less Disallow or
+Crawl-delay line. A line with no colon led by any other word ends the
+group on Bing (rule 2a, robotstxtbing 0.2.0). A
 User-agent line Bing or Yandex does not read as one is said to be so, and so
 is a parser that joins the lines but, at a later User-agent line, starts
 another group that takes rules from theirs. Another
@@ -1311,7 +1317,9 @@ colon and an ASCII name but User-agent, Allow and Disallow, a
 \code{User-agent} typo among them, but for the two that Bingbot or AdIdxBot
 obeys, below (\code{design/engine-disagreements.md} class 1; a
 line it reads as malformed, an empty name, a name outside ASCII or no
-colon after a recognized field name, is named as untested on Bing instead,
+colon after a recognized field name, is named as untested on Bing instead
+(a colon-less Disallow or Crawl-delay with what Bing's tester did with
+one, as above),
 a line with no colon led by any other word ends the group there (rule
 2a), and a crawler on a line Bing
 or Yandex does not read as User-agent gets nothing there, while one
@@ -1343,7 +1351,8 @@ reads it as lifting any block that line brings
 run is offered only to agents meant to
 share them, since it makes the User-agent lines adjacent, and only when
 no other line left in the group, from its first line to its first rule,
-still ends it on Bing or is untested there; it names Yandex as reading
+still ends it on Bing, is untested there or ended one on Bing's tester; it
+names Yandex as reading
 one group only when no blank, comment or other line left does so there.
 What Bing and Yandex give is read from the last line naming each earlier
 agent, so an agent an earlier break cuts off is said to get nothing from
