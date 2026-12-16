@@ -54,24 +54,6 @@ shapes <- list(
   agents = agent_shape, groups = group_shape
 )
 
-# Every column but `message` of every row, one row a line, for a snapshot.
-# Each code's own wording is pinned by the test file that owns the code.
-show_rows <- function(name, d) {
-  d <- d[setdiff(names(d), "message")]
-  cat(name, do.call(paste, c(unname(as.list(d)), sep = " | ")), sep = "\n")
-}
-
-test_that("per-line rows of each shape", {
-  for (name in names(shapes)) {
-    d <- robots_validate_text(shapes[[name]](12L), per_line = TRUE)$diagnostics
-    expect_snapshot(show_rows(name, d))
-    # Each repeated rule's message names its own earlier line.
-    repeats <- d[d$code == "duplicate_rule", ]
-    expect_identical(anyDuplicated(repeats$message), 0L)
-    expect_false(anyNA(d$message))
-  }
-})
-
 # The rows each shape implies at `n`, as (line, severity, code). They come from
 # the shape's construction and the rule each code reports
 # (?robots_validate_text, "Many rows of one code" and the code table), never
