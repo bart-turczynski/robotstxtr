@@ -159,6 +159,73 @@ test_that("a redirect to another scheme is refused", {
   }
 })
 
+# --- A Location with an empty authority ---------------------------------------
+
+# RFC 9110 section 4.2.1: an http or https URI with an empty host is invalid.
+# The WHATWG URL Standard skips the extra slashes of a special URL and reads
+# the host from the path, so `https:///b/robots.txt` names b.
+rd_empty <- function(location, url = "https://a/x", ...) {
+  rd_evidence(list(
+    "https://a/robots.txt" = fake_moved(location),
+    "https://b/robots.txt" = fake_page(),
+    "http://b/robots.txt" = fake_page()
+  ), url = url, ...)
+}
+
+test_that("an empty authority with a path is followed to the host it names", {
+  for (location in c("https:///b/robots.txt", "///b/robots.txt")) {
+    run <- rd_empty(location)
+    expect_identical(run$urls, c("https://a/robots.txt",
+                                 "https://b/robots.txt"), info = location)
+    expect_identical(run$e$terminal_redirect_reason, "none", info = location)
+    expect_identical(run$e$evidence_status, "usable_body", info = location)
+    expect_identical(run$e$effective_url, "https://b/robots.txt",
+                     info = location)
+    expect_identical(run$e$redirect_count, 1L, info = location)
+  }
+})
+
+test_that("an empty authority with no path is ssrfr's parse refusal", {
+  for (location in c("https://", "//")) {
+    run <- rd_empty(location)
+    expect_identical(run$urls, "https://a/robots.txt", info = location)
+    expect_identical(run$e$terminal_redirect_reason, "none", info = location)
+    expect_identical(run$e$evidence_status, "safety_refused", info = location)
+    expect_identical(run$e$safety_block_reason, "parse", info = location)
+    expect_identical(run$e$legacy_fetch_outcome, "ssrf_blocked",
+                     info = location)
+    expect_identical(run$e$redirect_count, 1L, info = location)
+    expect_identical(run$e$location_header, NA_character_, info = location)
+    expect_identical(run$e$final_http_status, NA_integer_, info = location)
+    expect_identical(run$e$redirect_hops[[1L]], list(list(
+      from_url = "https://a/robots.txt", status = 301L,
+      location_target = location
+    )), info = location)
+  }
+})
+
+test_that("the validator reads a followed empty authority as cross-site", {
+  local_fake_ssrfr(fake_router(list(
+    "https://a/robots.txt" = fake_moved("https:///b/robots.txt"),
+    "https://b/robots.txt" = fake_page()
+  ))$handler)
+  d <- robots_validate_url("https://a/x")$diagnostics
+  expect_identical(d$code[startsWith(d$code, "redirect_")],
+                   "redirect_cross_site")
+  expect_false(any(startsWith(d$code, "acquisition_")))
+
+  for (location in c("https://", "//")) {
+    local_fake_ssrfr(fake_router(list(
+      "https://a/robots.txt" = fake_moved(location)
+    ))$handler)
+    v <- robots_validate_url("https://a/x")
+    expect_identical(v$diagnostics$code, "acquisition_safety_refused",
+                     info = location)
+    expect_identical(v$documents$validation_status, "not_validated",
+                     info = location)
+  }
+})
+
 test_that("each ending has its own validator code, as an error", {
   endings <- list(
     acquisition_redirect_over_budget = rd_chain(6L),
