@@ -45,7 +45,7 @@
     Code
       out <- print(x)
     Output
-      <robots_engine_decisions_v1 [2026-12-07.1]>: 1 result, 1 evidence source
+      <robots_engine_decisions_v1 [2026-12-16.1]>: 1 result, 1 evidence source
        input_id                         url robots_policy_ruleset matcher_backend
               1 https://example.com/private                google          google
        policy_status matcher_status url_decision        reason

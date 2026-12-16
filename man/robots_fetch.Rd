@@ -270,7 +270,11 @@ Each source row also says why a redirect chain ended without a final
 response, as \code{terminal_redirect_reason}: \code{"over_budget"} (a sixth
 redirect), \code{"no_location"} (a 3xx that names no target: not a 301, 302,
 303, 307 or 308, or an empty or repeated \code{Location}), \code{"loop"} (a target
-already requested), \code{"downgrade"} (an \code{https} to \code{http} redirect, refused
+already requested), \code{"empty_authority"} (a \code{Location} with an empty
+authority followed by a path, such as \verb{https:///host/robots.txt} or
+\verb{///host/robots.txt}, not followed to the host the path names; a bare
+\verb{https://} or \verb{//} is refused as \code{"parse"} instead), \code{"downgrade"} (an
+\code{https} to \code{http} redirect, refused
 under \code{safety_level = "strict"}),
 \code{"non_http_target"} (a redirect to a scheme other than \code{http} or \code{https},
 refused), or \code{"none"} for every other outcome, a redirect followed to its

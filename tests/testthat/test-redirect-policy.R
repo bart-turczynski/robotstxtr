@@ -172,17 +172,108 @@ rd_empty <- function(location, url = "https://a/x", ...) {
   ), url = url, ...)
 }
 
-test_that("an empty authority with a path is followed to the host it names", {
-  for (location in c("https:///b/robots.txt", "///b/robots.txt")) {
+# Each is read as written: `\` counts as `/`, tab, LF and CR are removed and
+# a leading space is stripped (WHATWG URL Standard, URL parsing), and the
+# scheme is matched in any case. `http:///` is stopped before the https to
+# http refusal could read it, and bytes that are not UTF-8 are no error.
+rd_empty_paths <- c(
+  "https:///b/robots.txt", "http:///b/robots.txt", "HTTPS:///b/robots.txt",
+  "https:////b/robots.txt", "https:\\\\\\b\\robots.txt",
+  "https:/\\/b/robots.txt", "https://\t/b/robots.txt",
+  "https:/\n//b/robots.txt", " https:///b/robots.txt",
+  "///b/robots.txt", "\\\\\\b/robots.txt", "/\\/b/robots.txt",
+  "https:///\xff/robots.txt"
+)
+
+test_that("an empty authority with a path stops the chain at the 3xx", {
+  for (location in rd_empty_paths) {
+    info <- encodeString(location)
     run <- rd_empty(location)
-    expect_identical(run$urls, c("https://a/robots.txt",
-                                 "https://b/robots.txt"), info = location)
-    expect_identical(run$e$terminal_redirect_reason, "none", info = location)
-    expect_identical(run$e$evidence_status, "usable_body", info = location)
-    expect_identical(run$e$effective_url, "https://b/robots.txt",
-                     info = location)
-    expect_identical(run$e$redirect_count, 1L, info = location)
+    # b is never requested, and no name is resolved for it.
+    expect_identical(run$urls, "https://a/robots.txt", info = info)
+    expect_identical(run$e$terminal_redirect_reason, "empty_authority",
+                     info = info)
+    expect_identical(run$e$evidence_status, "http_protocol_error",
+                     info = info)
+    expect_identical(run$e$legacy_fetch_outcome, "redirect_error",
+                     info = info)
+    expect_identical(run$e$safety_block_reason, NA_character_, info = info)
+    expect_identical(run$e$final_http_status, 301L, info = info)
+    expect_identical(run$e$location_header, location, info = info)
+    expect_identical(run$e$redirect_count, 0L, info = info)
+    expect_identical(run$e$effective_url, NA_character_, info = info)
+    # The hop names the Location as written, not the host WHATWG reads.
+    expect_identical(run$e$redirect_hops[[1L]], list(list(
+      from_url = "https://a/robots.txt", status = 301L,
+      location_target = location
+    )), info = info)
   }
+})
+
+test_that("a later hop with an empty authority stops there too", {
+  run <- rd_evidence(list(
+    "http://a/robots.txt" = fake_moved("http://c/r"),
+    "http://c/r" = fake_moved("///b/robots.txt", 308L)
+  ))
+  expect_identical(run$urls, c("http://a/robots.txt", "http://c/r"))
+  expect_identical(run$e$terminal_redirect_reason, "empty_authority")
+  expect_identical(run$e$redirect_count, 1L)
+  expect_identical(run$e$final_http_status, 308L)
+  expect_identical(run$e$redirect_hops[[1L]][[2L]]$location_target,
+                   "///b/robots.txt")
+})
+
+test_that("only Google reads an empty-authority redirect, as allow_all", {
+  # Googlebot did not follow one and crawled the host as if it had no
+  # robots.txt (a probe of 2026-12-11); Bing did not follow one either, but
+  # whether it then crawls was not yet seen, and Yandex never read the file.
+  want <- c(google = "evaluated", yandex = "documentation_gap",
+            rfc9309 = "documentation_gap", bing = "documentation_gap",
+            assumed_rfc9309 = "documentation_gap")
+  local_fake_ssrfr(fake_router(list(
+    "https://a/robots.txt" = fake_moved("https:///b/robots.txt")
+  ))$handler)
+  r <- robots_evaluate_url_v1(rep("https://a/x", 5L), "Googlebot",
+                              names(want), "google")$results
+  expect_identical(r$evidence_status, rep("http_protocol_error", 5L))
+  expect_identical(stats::setNames(r$policy_status, r$robots_policy_ruleset),
+                   want)
+  google <- r[r$robots_policy_ruleset == "google", , drop = FALSE]
+  expect_identical(google$policy_action, "allow_all")
+  expect_identical(google$policy_reason, "redirect_empty_authority_allow_all")
+  expect_identical(google$policy_provenance, "observed")
+  expect_identical(
+    google$policy_source,
+    "design/sitemap-url-crawler-readings.md#empty-authority-redirect"
+  )
+  expect_identical(google$url_decision, "allow")
+  expect_true(all(is.na(r$policy_action[r$robots_policy_ruleset != "google"])))
+})
+
+test_that("a sixth redirect with an empty authority stays over budget", {
+  routes <- rd_chain(6L)
+  routes[["http://a/5"]] <- fake_moved("///b/robots.txt")
+  run <- rd_evidence(routes)
+  expect_identical(run$e$terminal_redirect_reason, "over_budget")
+  expect_identical(run$e$location_header, "///b/robots.txt")
+  expect_identical(run$e$redirect_hops[[1L]][[6L]]$location_target,
+                   "///b/robots.txt")
+  expect_length(run$urls, 6L)
+})
+
+test_that("another scheme with an empty authority stays a non-http target", {
+  for (target in c("ftp:///b/robots.txt", "file:///etc/passwd")) {
+    run <- rd_empty(target)
+    expect_identical(run$e$terminal_redirect_reason, "non_http_target",
+                     info = target)
+    expect_identical(run$e$safety_block_reason, "scheme", info = target)
+  }
+})
+
+test_that("a scheme-relative Location with a host is still followed", {
+  run <- rd_empty("//b/robots.txt")
+  expect_identical(run$e$terminal_redirect_reason, "none")
+  expect_identical(run$e$effective_url, "https://b/robots.txt")
 })
 
 test_that("an empty authority with no path is ssrfr's parse refusal", {
@@ -204,15 +295,27 @@ test_that("an empty authority with no path is ssrfr's parse refusal", {
   }
 })
 
-test_that("the validator reads a followed empty authority as cross-site", {
-  local_fake_ssrfr(fake_router(list(
-    "https://a/robots.txt" = fake_moved("https:///b/robots.txt"),
-    "https://b/robots.txt" = fake_page()
-  ))$handler)
-  d <- robots_validate_url("https://a/x")$diagnostics
-  expect_identical(d$code[startsWith(d$code, "redirect_")],
-                   "redirect_cross_site")
-  expect_false(any(startsWith(d$code, "acquisition_")))
+test_that("the validator names an empty authority, with each engine", {
+  for (location in c("https:///b/robots.txt", "///b/robots.txt")) {
+    local_fake_ssrfr(fake_router(list(
+      "https://a/robots.txt" = fake_moved(location)
+    ))$handler)
+    v <- robots_validate_url("https://a/x")
+    d <- v$diagnostics
+    expect_identical(d$code, "acquisition_redirect_empty_authority",
+                     info = location)
+    expect_identical(d$severity, "error", info = location)
+    expect_identical(v$documents$validation_status, "not_validated",
+                     info = location)
+    expect_false("redirect_cross_site" %in% d$code)
+    expect_match(d$message, "HTTP 301 redirect to a Location with an empty",
+                 fixed = TRUE, info = location)
+    expect_match(d$message, paste(
+      "Google: observed not to follow it and to crawl as if there were no",
+      "robots.txt, which places no restrictions on crawling; Yandex: not",
+      "documented; Bing: not documented."
+    ), fixed = TRUE, info = location)
+  }
 
   for (location in c("https://", "//")) {
     local_fake_ssrfr(fake_router(list(
@@ -233,6 +336,8 @@ test_that("each ending has its own validator code, as an error", {
       list("http://a/robots.txt" = function(req) fake_response(301L)),
     acquisition_redirect_loop =
       list("http://a/robots.txt" = fake_moved("/robots.txt")),
+    acquisition_redirect_empty_authority =
+      list("http://a/robots.txt" = fake_moved("http:///b/robots.txt")),
     acquisition_redirect_non_http =
       list("http://a/robots.txt" = fake_moved("ftp://a/robots.txt")),
     acquisition_transport_failed =

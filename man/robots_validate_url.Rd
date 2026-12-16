@@ -134,6 +134,7 @@ A redirect, transport or safety outcome gets a code of its own too, read
 from the source row's \code{terminal_redirect_reason} and \code{safety_block_reason}
 (see \code{\link[=robots_fetch]{robots_fetch()}}): \code{acquisition_redirect_over_budget},
 \code{acquisition_redirect_no_location}, \code{acquisition_redirect_loop},
+\code{acquisition_redirect_empty_authority},
 \code{acquisition_redirect_downgrade}, \code{acquisition_redirect_non_http},
 \code{acquisition_transport_failed} (a timeout, TLS, network or malformed-response
 failure) and

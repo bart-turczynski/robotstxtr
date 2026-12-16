@@ -179,7 +179,11 @@
 #' response, as `terminal_redirect_reason`: `"over_budget"` (a sixth
 #' redirect), `"no_location"` (a 3xx that names no target: not a 301, 302,
 #' 303, 307 or 308, or an empty or repeated `Location`), `"loop"` (a target
-#' already requested), `"downgrade"` (an `https` to `http` redirect, refused
+#' already requested), `"empty_authority"` (a `Location` with an empty
+#' authority followed by a path, such as `https:///host/robots.txt` or
+#' `///host/robots.txt`, not followed to the host the path names; a bare
+#' `https://` or `//` is refused as `"parse"` instead), `"downgrade"` (an
+#' `https` to `http` redirect, refused
 #' under `safety_level = "strict"`),
 #' `"non_http_target"` (a redirect to a scheme other than `http` or `https`,
 #' refused), or `"none"` for every other outcome, a redirect followed to its
