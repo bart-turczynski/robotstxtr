@@ -10461,7 +10461,10 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
     }
     view <- filled(reader)
     # No line Google reads as a non-empty User-agent sits inside a run, nor
-    # does any reader read a User-agent key Google does not.
+    # does any reader read a User-agent key Google does not. The group the
+    # filled file gives the rule is the proof; the run line read there names
+    # it (no file tried has one without the other, so neither test alone has
+    # a pin of its own).
     agent <- which(view$is_agent[run[[1L]]:run[[2L]]])
     if (length(agent) > 0L && length(view$rule_group) > 0L &&
           !is.na(view$rule_group[[at]])) {
