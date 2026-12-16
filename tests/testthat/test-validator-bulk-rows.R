@@ -72,6 +72,131 @@ test_that("per-line rows of each shape", {
   }
 })
 
+# The rows each shape implies at `n`, as (line, severity, code). They come from
+# the shape's construction and the rule each code reports
+# (?robots_validate_text, "Many rows of one code" and the code table), never
+# from a recording. Line 1 is the body's first line; NA is a row about the
+# whole document.
+implied_rows <- function(line, severity, code) {
+  data.frame(line = as.integer(line), severity = severity, code = code,
+             stringsAsFactors = FALSE)
+}
+
+html_rows <- function(n) {
+  k <- seq_len(n)
+  para <- 2L + k          # `<p>paragraph</p>k`: no colon and no space
+  span <- 2L + n + k      # `<span style="color: ck">`: a key with a colon
+  div <- 2L + 2L * n + k  # `<div idk>`: a key and a space, no colon
+  rbind(
+    # The body is an HTML page, and no line sets a rule.
+    implied_rows(NA, "warning", "html_body"),
+    implied_rows(NA, "info", "no_rules"),
+    # An active line with no colon and no space is no directive. The last
+    # line is `</html>`.
+    implied_rows(c(2L, para, 3L * n + 3L), "error", "malformed_line"),
+    # A key the parser does not know: `<!doctype`, `<span style="color`, `<div`.
+    implied_rows(c(1L, span, div), "warning", "unknown_directive"),
+    # A key and a space with no colon, which the parser accepts:
+    # `<!DOCTYPE html>` and `<div idk>`.
+    implied_rows(c(1L, div), "warning", "accepted_missing_colon")
+  )
+}
+
+query_rows <- function(n) {
+  k <- seq_len(n)
+  rules <- 1L + k            # `Disallow: /listk/*?sort=`
+  first <- 1L + n + k        # `Disallow: /dupk`, its first copy
+  second <- 1L + 2L * n + k  # the same rule again
+  rbind(
+    # The `*` group restricts only some paths, and no group names
+    # OAI-SearchBot.
+    implied_rows(1L, "info", "wildcard_group_not_obeyed"),
+    # Each rule ends in `sort=`, and a URL without the value is allowed under
+    # every rule: one row for the crawlers, on their first User-agent line.
+    implied_rows(1L, "info", "rule_query_parameter_valueless"),
+    # The first `?` is followed by `sort=`, and no `&` twin covers it.
+    implied_rows(rules, "info", "rule_query_parameter_position"),
+    # One row per file, on the first rule with a `?`.
+    implied_rows(2L, "info", "rule_query_crawl_not_index"),
+    # Each second copy repeats the first copy above it.
+    implied_rows(second, "info", "duplicate_rule"),
+    # `/dup1` is a prefix of `/dup10`, `/dup11` and `/dup12` in the same
+    # group: one row, on the shorter rule's line.
+    implied_rows(first[[1L]], "info", "rule_prefix_sibling")
+  )
+}
+
+prose_rows <- function(n) {
+  k <- seq_len(n)
+  rbind(
+    implied_rows(NA, "info", "no_rules"),
+    # `wordk`: no colon and no space.
+    implied_rows(k, "error", "malformed_line"),
+    # `Note k: some words`: a key with a colon that the parser does not know.
+    implied_rows(n + k, "warning", "unknown_directive")
+  )
+}
+
+agents_rows <- function(n) {
+  # `User-agent: ReaderX/1.k`: a version suffix follows the token, so each
+  # line gets one info row.
+  implied_rows(seq_len(n), "info", "user_agent_cut")
+}
+
+groups_rows <- function(n) {
+  k <- seq_len(n)
+  # Block k starts at this line, on its User-agent line; its rules follow.
+  block <- 4L + 5L * (k - 1L)
+  rbind(
+    # The `*` group's `Disallow: /search` restricts some paths, and no group
+    # names OAI-SearchBot.
+    implied_rows(1L, "info", "wildcard_group_not_obeyed"),
+    # Each named group has no `Disallow: /search` of its own, so it replaces
+    # `*` for its crawlers, and its own Disallows make that a warning.
+    implied_rows(block, "warning", "wildcard_disallows_not_inherited"),
+    # `Disallow: /ownk/` blocks `/ownk/` while `/ownk` stays allowed: one row
+    # per group, on its first User-agent line.
+    implied_rows(block, "info", "rule_slash_split"),
+    # The second `Disallow: /ownk/` repeats the first.
+    implied_rows(block + 2L, "info", "duplicate_rule"),
+    # `Disallow: /*?pagek` has no `=`, so it is no query-position candidate.
+    # Its `?` makes the first such line, line 7.
+    implied_rows(block[[1L]] + 3L, "info", "rule_query_crawl_not_index")
+  )
+}
+
+implied <- list(
+  html = html_rows, query = query_rows, prose = prose_rows,
+  agents = agents_rows, groups = groups_rows
+)
+
+# Rows sorted by line, code and severity, with no row names.
+sorted_rows <- function(x) {
+  x <- x[order(x$line, x$code, x$severity, method = "radix"),
+         c("line", "severity", "code"), drop = FALSE]
+  rownames(x) <- NULL
+  x
+}
+
+test_that("per-line rows of each shape are the rows they imply", {
+  for (name in names(shapes)) {
+    body <- shapes[[name]](12L)
+    d <- robots_validate_text(body, per_line = TRUE)$diagnostics
+    expect_identical(sorted_rows(d), sorted_rows(implied[[name]](12L)),
+                     label = name)
+    # raw_text is the body's own line; a row about the whole document has none.
+    lines <- strsplit(body, "\n", fixed = TRUE)[[1L]]
+    has_line <- !is.na(d$line)
+    expect_identical(d$raw_text[has_line], lines[d$line[has_line]],
+                     label = name)
+    expect_true(all(is.na(d$raw_text[!has_line])), label = name)
+    # Each repeated rule's message names its own earlier line.
+    repeats <- d[d$code == "duplicate_rule", ]
+    expect_identical(anyDuplicated(repeats$message), 0L, label = name)
+    expect_false(anyNA(d$message), label = name)
+  }
+})
+
 # `n` lines that are no directive, so one malformed_line row each.
 bad_lines <- function(n) paste0("word", seq_len(n), "\n", collapse = "")
 
