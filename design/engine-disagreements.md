@@ -600,8 +600,30 @@ Up to 0.2.0 it ended the group there, so the rule after it was an orphan.
 After a rule the backends still differ. Google and Yandex end the group at the
 empty value, so `Disallow: /b` applies to nobody. Bing's contract lets only a
 nonempty `User-agent` start a group (`design/robotstxtbing-v2-spec.md` §9.3), so
-the `*` group stays open and line 4 applies. What the Bing tester does is not
-measured (ROBO-traxexwm); the validator side is ROBO-zrgjedli.
+the `*` group stays open and line 4 applies. The package's RFC 9309 matcher
+does the same: `robots_evaluate_text_v1()` disallows `/b` on `rfc9309` as on
+`bing`, and allows it on `google` and `yandex`. What the Bing tester does is not
+measured (ROBO-traxexwm).
+
+The validator's `rule_without_user_agent` row on line 4 names both sides, each
+reader's outcome read from its own parse (ROBO-zrgjedli): "For Google and the
+package's Yandex matcher, this rule after the empty User-agent on line 3 is in
+no group, so no crawler follows it. The package's Bing and RFC 9309 matchers
+add this rule to the group of line 1. Name a crawler on line 3, or delete line
+3 if the rule belongs to the group Google starts at line 1." Where a reader
+reads a value on a line Google reads as empty (the package's Bing and Yandex
+matchers read one in a NUL, a vertical tab or a form feed), the row says it
+adds the rule to that line's group. A reader that reads no rule on the line
+(the package's Yandex matcher on `Disalow: /b`, which Google and Bingbot obey)
+is said to read none, never tied to the empty line. A reader that reads the
+rule into no group is tied to the empty line only where the same file, with a
+crawler named on each empty User-agent line, gives the rule a group for it;
+otherwise it is said to put the rule in no group, and Google past its 512,000
+bytes is said not to read the rule. One whose parser refuses the body is named
+as not reading the file. The advice names the first empty line of a run and
+the empty lines since the group Google starts above, up to four by number and
+past that three and a count and range. A rule no reader applies keeps the
+plain text, and the first shape draws only `empty_user_agent` on line 2.
 
 Verdict for the first shape: EXPECTED-SOURCED (finalized, two dates), closed by
 ROBO-xpzkfjbj
