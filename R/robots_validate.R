@@ -7704,11 +7704,12 @@ bing_stack_reading <- function(line, tested, whose = "Bing's") {
 # "malformed" for User-agent, Allow and Sitemap, and "no_colon_disallow" or
 # "no_colon_crawl_delay" for Disallow and Crawl-delay, for which
 # stack_break_lines() names the similar line Bing's tester was seen to end a
-# stacked run at; a line of the exact shape the tester saw, `Crawl-delay 5`
-# byte for byte (no other value, case or spacing), is "captured_crawl_delay". The
-# captured Disallow shape (`Disallow /sn-disallow-own`: the name, one space,
-# one path) has no kind of its own: Google reads it as a rule, which ends
-# the run there, so no stack warning reaches it. Every caller but
+# stacked run at; a line of the exact shape the tester saw,
+# `Crawl-delay 5` byte for byte (no other value, case or spacing), is
+# "captured_crawl_delay". The captured Disallow shape
+# (`Disallow /sn-disallow-own`: the name, one space, one path) has no kind
+# of its own: Google reads it as a rule, which ends the run there, so no
+# stack warning reaches it. Every caller but
 # stack_break_lines() reads the three as "malformed". With `reading`
 # "bingbot" or "adidxbot" (bing_token_reading()), a misspelled field name
 # that crawler obeys is "agent" or "rule" too (bing_misspelled_fields(),
