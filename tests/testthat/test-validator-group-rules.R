@@ -221,6 +221,16 @@ test_that("a User-agent line Google reads as empty may hold a value", {
     vg_advice(1L)
   )))
   vg_expect_reads(body, "/b")
+  # Nor is deleting offered where no reader adds the rule to the group above.
+  lines <- replace(vg_after_rule, 3:4, c("User-agent:\001Foo",
+                                         "Disallow: /b # \002"))
+  body <- vg_lines(lines)
+  expect_identical(vg_orphan(body), c("4" = paste(
+    vg_drop("Google", 3L),
+    vg_none("the package's RFC 9309 matcher"),
+    own, vg_advice(3L)
+  )))
+  vg_expect_reads(body, "/b")
 })
 
 test_that("each rule after empty User-agent lines names lines that fix it", {
@@ -254,6 +264,15 @@ test_that("each rule after empty User-agent lines names lines that fix it", {
                   c("google", "bing", "bingbot", "yandex", "rfc9309"))
   named <- replace(lines, 5L, "User-agent: Googlebot")
   vg_expect_reads(vg_lines(named), "/c", "google")
+  # An empty line among the stacked lines of the group above ends nothing:
+  # the group still starts on line 1, and only line 5 is to delete.
+  lines <- c("User-agent: Foo", "User-agent: *", "User-agent:",
+             "Disallow: /a", "User-agent:", "Disallow: /b")
+  body <- vg_lines(lines)
+  expect_identical(vg_orphan(body), c("6" = vg_split(5L)))
+  vg_expect_reads(body, "/b", c("bing", "bingbot", "rfc9309"))
+  vg_expect_reads(vg_lines(lines[-5L]), "/b",
+                  c("google", "bing", "bingbot", "yandex", "rfc9309"))
   # An empty Disallow keeps its own row and blocks nothing.
   body <- vg_lines(replace(vg_after_rule, 4L, "Disallow:"))
   d <- robots_validate_text(body)$diagnostics
