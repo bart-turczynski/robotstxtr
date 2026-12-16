@@ -491,7 +491,12 @@ The line keeps its \code{user_agent_cut} row, and one holding a second
 directive key gets \code{directive_in_value} only. \cr
 \code{rule_without_user_agent} \tab error \tab
 An Allow or Disallow in no group a non-empty User-agent opened: before
-any, or after an empty User-agent that follows a rule. \cr
+any, or after an empty User-agent that follows a rule. Google gives
+such a rule to no crawler. Where another of the package's readers
+applies it, skipping the empty line to add the rule to the group above
+or reading a value on that line (Bing and Yandex read on past a NUL),
+the message names who drops the rule and who applies it, and advises
+naming a crawler on the empty line. \cr
 \code{allow_all_disallow} \tab info \tab
 An empty Disallow value, the allow-all idiom: the line adds no
 restriction. In a group that names a crawler and not \code{*}, the

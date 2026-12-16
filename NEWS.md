@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: a `rule_without_user_agent` row after an empty User-agent line now says which readers drop the rule and which add it to the group above, such as the package's Bing matcher (ROBO-zrgjedli).
+
 * Validator: `accepted_directive_prefix_live` advises an empty `Allow:` also where the group's other rules lack a colon, which the package's Bing matcher ignores (ROBO-gudcxwpk).
 
 * The `bing` backend obeys eleven misspelled field names for `bingbot`, such as `Disalow`, and three for `adidxbot`, as Bing Webmaster Tools' tester did on two dates; validator rows follow (ROBO-tteivedo).

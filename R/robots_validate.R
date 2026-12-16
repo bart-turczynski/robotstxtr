@@ -459,7 +459,12 @@ validation_unsupported <- c(
 #'     directive key gets \code{directive_in_value} only. \cr
 #'   \code{rule_without_user_agent} \tab error \tab
 #'     An Allow or Disallow in no group a non-empty User-agent opened: before
-#'     any, or after an empty User-agent that follows a rule. \cr
+#'     any, or after an empty User-agent that follows a rule. Google gives
+#'     such a rule to no crawler. Where another of the package's readers
+#'     applies it, skipping the empty line to add the rule to the group above
+#'     or reading a value on that line (Bing and Yandex read on past a NUL),
+#'     the message names who drops the rule and who applies it, and advises
+#'     naming a crawler on the empty line. \cr
 #'   \code{allow_all_disallow} \tab info \tab
 #'     An empty Disallow value, the allow-all idiom: the line adds no
 #'     restriction. In a group that names a crawler and not \code{*}, the
@@ -3116,6 +3121,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
 
   group_open <- FALSE
   group_has_rule <- FALSE
+  # The last empty User-agent line, for the rule_without_user_agent rows.
+  empty_agent_line <- NA_integer_
   nonempty_user_agents <- 0L
   # Values holding a second directive key (ROBO-bkzqgvai), found once here:
   # the rows below that name a User-agent line's agent read `hidden`,
@@ -3431,6 +3438,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
         group_open <- TRUE
         nonempty_user_agents <- nonempty_user_agents + 1L
       } else {
+        empty_agent_line <- line
         add_diagnostic(
           line, "error", "empty_user_agent", type,
           "User-agent directive has an empty value."
@@ -3442,7 +3450,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       } else {
         add_diagnostic(
           line, "error", "rule_without_user_agent", type,
-          "Allow or Disallow appears before a non-empty User-agent group."
+          orphan_rule_message(groups, views, line, empty_agent_line)
         )
       }
       if (!nzchar(value) && identical(type, "disallow") && group_open &&
@@ -10327,6 +10335,96 @@ engine_names <- function(values) {
 # The readers whose groups a claim about every reader is checked against.
 engine_readers <- function(groups) {
   c("bing", names(groups$bing_crawlers), "yandex", "rfc9309")
+}
+
+# The message of a rule_without_user_agent row for the Allow or Disallow on
+# `line` (ROBO-zrgjedli). Google puts such a rule in no group. After an empty
+# User-agent line (`empty`, the last one before the rule; NA for none) the
+# other readers can differ: one may skip the empty line and add the rule to
+# the group above, or read a value on it (Bing and Yandex read on past a NUL)
+# and give the rule to that line's group. Each is named from its own parse
+# (`views`, engine_views(), parsed only here), Bingbot and AdIdxBot apart from
+# Bing's other crawlers only where their groups differ. A reader whose parser
+# refuses the body is not named. Where no reader applies the rule, the
+# message is the plain one.
+orphan_rule_message <- function(groups, views, line, empty) {
+  plain <- "Allow or Disallow appears before a non-empty User-agent group."
+  at <- match(line, groups$rules$line)
+  if (is.na(empty) || is.na(at)) {
+    return(plain)
+  }
+  before <- which(groups$rules$line < empty)
+  readers <- engine_readers(groups)
+  side <- vapply(readers, function(reader) {
+    view <- views(reader)
+    group <- view$rule_group[at]
+    if (length(group) == 0L) {
+      return(NA_character_)
+    }
+    above <- view$rule_group[before]
+    above <- utils::tail(above[!is.na(above)], 1L)
+    own <- view$agent_group[match(empty, view$agent_line)]
+    if (is.na(group)) {
+      return("drop")
+    }
+    c("add", "own", NA)[match(TRUE, c(group %in% above, group %in% own,
+                                      TRUE))]
+  }, "")
+  if (!any(side %in% c("add", "own"))) {
+    return(plain)
+  }
+  crawlers <- intersect(c("bingbot", "adidxbot"), readers)
+  apart <- crawlers[!vapply(side[crawlers], identical, NA, side[["bing"]])]
+  readers <- setdiff(readers, setdiff(crawlers, apart))
+  label <- c(bing = "Bing", bingbot = "Bing", adidxbot = "Bing",
+             yandex = "Yandex", rfc9309 = "RFC 9309")
+  crawler <- c(bingbot = "Bingbot", adidxbot = "AdIdxBot")
+  # The names of `who`, to be joined: one for all where no crawler of Bing's
+  # is named apart.
+  named <- function(who) {
+    if (length(apart) == 0L) {
+      return(paste0("the package's ", joined_and(label[who], 0L), " matcher",
+                    if (length(who) > 1L) "s"))
+    }
+    suffix <- character(length(who))
+    suffix[who == "bing"] <- paste(" for crawlers other than",
+                                   joined_and(crawler[apart], 0L))
+    alone <- who %in% apart
+    suffix[alone] <- paste(" for", crawler[who[alone]])
+    paste0("the package's ", label[who], " matcher", suffix)
+  }
+  # One sentence per side, its verb agreeing with the readers it names.
+  says <- function(kind, one, many) {
+    who <- readers[side[readers] %in% kind]
+    if (length(who) == 0L) {
+      return(NULL)
+    }
+    text <- sprintf(if (length(who) == 1L) one else many,
+                    joined_and(named(who), 0L))
+    paste0(" ", sub("^the", "The", text))
+  }
+  drop <- readers[which(side[readers] == "drop")]
+  paste0(
+    "For ", joined_and(c("Google", if (length(drop) > 0L) named(drop)), 0L),
+    sprintf(paste(", this rule after the empty User-agent on line %d is in",
+                  "no group, so no crawler follows it."), empty),
+    says("add",
+         sprintf("%%s skips line %d and adds this rule to the group above.",
+                 empty),
+         sprintf("%%s skip line %d and add this rule to the group above.",
+                 empty)),
+    says("own",
+         sprintf(paste("%%s reads line %d as a User-agent line with a value",
+                       "and gives this rule to its group."), empty),
+         sprintf(paste("%%s read line %d as a User-agent line with a value",
+                       "and give this rule to its group."), empty)),
+    sprintf(" Name a crawler on line %d", empty),
+    if ("add" %in% side) {
+      sprintf(", or delete line %d if the rule belongs to the group above",
+              empty)
+    },
+    "."
+  )
 }
 
 # For each rule `at` (rows of `groups$rules`) and each reader (columns),

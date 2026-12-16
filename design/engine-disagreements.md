@@ -600,8 +600,18 @@ Up to 0.2.0 it ended the group there, so the rule after it was an orphan.
 After a rule the backends still differ. Google and Yandex end the group at the
 empty value, so `Disallow: /b` applies to nobody. Bing's contract lets only a
 nonempty `User-agent` start a group (`design/robotstxtbing-v2-spec.md` §9.3), so
-the `*` group stays open and line 4 applies. What the Bing tester does is not
-measured (ROBO-traxexwm); the validator side is ROBO-zrgjedli.
+the `*` group stays open and line 4 applies. The package's RFC 9309 matcher
+does the same: `robots_evaluate_text_v1()` disallows `/b` on `rfc9309` as on
+`bing`, and allows it on `google` and `yandex`. What the Bing tester does is not
+measured (ROBO-traxexwm).
+
+The validator's `rule_without_user_agent` row on line 4 names both sides, each
+reader from its own parse (ROBO-zrgjedli): "For Google and the package's Yandex
+matcher, this rule after the empty User-agent on line 3 is in no group, so no
+crawler follows it. The package's Bing and RFC 9309 matchers skip line 3 and
+add this rule to the group above. Name a crawler on line 3, or delete line 3 if
+the rule belongs to the group above." A rule no reader applies keeps the plain
+text, and the first shape draws only `empty_user_agent` on line 2.
 
 Verdict for the first shape: EXPECTED-SOURCED (finalized, two dates), closed by
 ROBO-xpzkfjbj
