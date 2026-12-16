@@ -610,15 +610,20 @@ reader's outcome read from its own parse (ROBO-zrgjedli): "For Google and the
 package's Yandex matcher, this rule after the empty User-agent on line 3 is in
 no group, so no crawler follows it. The package's Bing and RFC 9309 matchers
 add this rule to the group of line 1. Name a crawler on line 3, or delete line
-3 if the rule belongs to the group of line 1." Where a reader reads a value on
-a line Google reads as empty (the package's Bing and Yandex matchers read on
-past a NUL), the row says it adds the rule to that line's group. A reader that
-puts the rule in no group for another reason (no group above for it, a rule
-line it does not read, Google's 512,000 bytes) is not tied to the empty line,
-and one whose parser refuses the body is named as not reading the file. The
-advice names the first empty line of a run and every empty line since the
-group above. A rule no reader applies keeps the plain text, and the first
-shape draws only `empty_user_agent` on line 2.
+3 if the rule belongs to the group Google starts at line 1." Where a reader
+reads a value on a line Google reads as empty (the package's Bing and Yandex
+matchers read one in a NUL, a vertical tab or a form feed), the row says it
+adds the rule to that line's group. A reader that reads no rule on the line
+(the package's Yandex matcher on `Disalow: /b`, which Google and Bingbot obey)
+is said to read none, never tied to the empty line. A reader that reads the
+rule into no group is tied to the empty line only where the same file, with a
+crawler named on each empty User-agent line, gives the rule a group for it;
+otherwise it is said to put the rule in no group, and Google past its 512,000
+bytes is said not to read the rule. One whose parser refuses the body is named
+as not reading the file. The advice names the first empty line of a run and
+the empty lines since the group Google starts above, up to four by number and
+past that three and a count and range. A rule no reader applies keeps the
+plain text, and the first shape draws only `empty_user_agent` on line 2.
 
 Verdict for the first shape: EXPECTED-SOURCED (finalized, two dates), closed by
 ROBO-xpzkfjbj

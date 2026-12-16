@@ -1,6 +1,6 @@
 # robotstxtr (development version)
 
-* Validator: a `rule_without_user_agent` row after an empty User-agent line now says, for each reader, which group it adds the rule to, which drops it and why, and which lines to fix (ROBO-zrgjedli).
+* Validator: a `rule_without_user_agent` row after an empty User-agent line now names, per reader, the group that takes the rule or that none does, and the lines to fix (ROBO-zrgjedli).
 
 * Validator: `accepted_directive_prefix_live` advises an empty `Allow:` also where the group's other rules lack a colon, which the package's Bing matcher ignores (ROBO-gudcxwpk).
 

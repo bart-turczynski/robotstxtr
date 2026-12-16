@@ -495,10 +495,12 @@ any, or after an empty User-agent that follows a rule. Google gives
 such a rule to no crawler. Where another of the package's readers
 applies it, the message says, from each reader's own parse, which
 group it adds the rule to (one above, or that of a line the package's
-Bing and Yandex matchers read a value on past a NUL), which puts it in
-no group and why, and which does not read the file. It advises naming
-a crawler on the first empty line before the rule, or deleting the
-empty lines since the group above. \cr
+Bing and Yandex matchers read a value on that Google reads as empty:
+a NUL, vertical tab or form feed), which puts it in no group (tied to
+the empty line only where a crawler named there would take the rule),
+which reads no rule on the line, and which does not read the file. It
+advises naming a crawler on the first empty line before the rule, or
+deleting the empty lines since the group Google starts above. \cr
 \code{allow_all_disallow} \tab info \tab
 An empty Disallow value, the allow-all idiom: the line adds no
 restriction. In a group that names a crawler and not \code{*}, the
