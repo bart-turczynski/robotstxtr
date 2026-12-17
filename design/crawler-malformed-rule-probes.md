@@ -169,14 +169,14 @@ What a reading cannot tell apart:
 Verified rows through 2026-12-17 at 10:36 UTC for Google and OpenAI and 10:53 UTC for Bing, Yandex and Anthropic.
 Dates in the table are December 2026 UTC. Each Claude-User result held on both December 16 and 17.
 Both rounds logged ten open pages and nine test pages after the corresponding robots.txt reads.
-The same six requests were refused each day with no page hit. No blocked control was fetched.
+The same six requests were refused each day with no page hit. Claude-User was not asked to fetch /p/ or c6a's /s/c/, so Rule 5's blocked-control check is not yet exercised on its seven fetched-only cells; automatic crawlers fetched no blocked control.
 Bingbot's test hits each cover one date. On c6c it fetched the page the Bing profile predicts blocked.
 The reverse order (c6b) has no test hit yet.
 
 | Cell | Googlebot | Bingbot | YandexBot | Claude-User | OAI-SearchBot | GPTBot | ClaudeBot |
 |---|---|---|---|---|---|---|---|
 | c1 | no evidence | fetched 17 | no evidence | fetched | no evidence | no evidence | no evidence |
-| c2a | no evidence | fetched 17 (/t2/ only, /t1/ pending) | no evidence | fetched | no evidence | no evidence | no evidence |
+| c2a | no evidence | fetched 17 (/t2/ only, /t1/ no evidence) | no evidence | fetched | no evidence | no evidence | no evidence |
 | c2b | no evidence | pending | no evidence | fetched /t/, skipped /u/ | no evidence | no evidence | no evidence |
 | c3 | no evidence | pending | no evidence | skipped | no evidence | no evidence | no evidence |
 | c4 | no evidence | pending | no evidence | skipped | no evidence | no evidence | no evidence |
