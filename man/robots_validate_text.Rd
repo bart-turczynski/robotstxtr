@@ -1096,6 +1096,10 @@ A 3xx named no target to follow; no engine documents what it does. \cr
 \code{acquisition_redirect_loop} \tab error \tab
 A redirect led back to a URL already requested; no engine documents
 what it does. \cr
+\code{acquisition_redirect_empty_authority} \tab error \tab
+A 3xx named a Location with an empty authority followed by a path,
+such as \code{https:///host/robots.txt}, which was not followed;
+Google was observed to crawl as if there were no robots.txt. \cr
 \code{acquisition_redirect_downgrade} \tab error \tab
 An \code{https} to \code{http} redirect was refused for safety, which
 no engine documents doing. \cr

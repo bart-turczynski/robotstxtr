@@ -13,7 +13,7 @@ test_that("both contracts name themselves and share one schema revision", {
   expect_s3_class(ec_v2, "robots_engine_contract_v2")
   expect_identical(ec_v1$contract_id, "robotstxtr.engine-aware/v1")
   expect_identical(ec_v2$contract_id, "robotstxtr.engine-aware/v2")
-  expect_identical(ec_v1$schema_revision, "2026-12-07.1")
+  expect_identical(ec_v1$schema_revision, "2026-12-16.1")
   expect_identical(ec_v2$schema_revision, ec_v1$schema_revision)
 })
 
@@ -121,7 +121,8 @@ test_that("google publishes the crawler-token layer of its documentation", {
 # --- The status policy table ------------------------------------------------
 
 # design/engine-profiles.md section 4 (status rows) and section 3
-# (over-budget redirects, malformed redirects), written out per cell as
+# (over-budget redirects, malformed redirects, empty-authority redirects),
+# written out per cell as
 # action and provenance. "context" is `context_required` with no action;
 # "gap" is `documentation_gap`.
 ec_doc_policy <- list(
@@ -135,7 +136,8 @@ ec_doc_policy <- list(
     transport = "context documented",
     unreachable_local = "context documented",
     redirect_over_budget = "allow_all documented",
-    protocol_error = "gap"
+    protocol_error = "gap",
+    redirect_empty_authority = "allow_all observed"
   ),
   yandex = c(
     status_200 = "use_rules documented",
@@ -147,7 +149,8 @@ ec_doc_policy <- list(
     transport = "gap",
     unreachable_local = "gap",
     redirect_over_budget = "gap",
-    protocol_error = "gap"
+    protocol_error = "gap",
+    redirect_empty_authority = "gap"
   ),
   rfc9309 = c(
     status_200 = "use_rules documented",
@@ -159,13 +162,15 @@ ec_doc_policy <- list(
     transport = "context documented",
     unreachable_local = "context documented",
     redirect_over_budget = "allow_all application_choice",
-    protocol_error = "gap"
+    protocol_error = "gap",
+    redirect_empty_authority = "gap"
   ),
   bing = stats::setNames(
-    rep("gap", 10L),
+    rep("gap", 11L),
     c("status_200", "status_other_2xx", "status_206", "status_4xx",
       "status_429", "status_5xx", "transport", "unreachable_local",
-      "redirect_over_budget", "protocol_error")
+      "redirect_over_budget", "protocol_error",
+      "redirect_empty_authority")
   ),
   assumed_rfc9309 = c(
     status_200 = "use_rules application_choice",
@@ -177,7 +182,8 @@ ec_doc_policy <- list(
     transport = "context application_choice",
     unreachable_local = "context application_choice",
     redirect_over_budget = "allow_all application_choice",
-    protocol_error = "gap"
+    protocol_error = "gap",
+    redirect_empty_authority = "gap"
   )
 )
 
@@ -216,7 +222,16 @@ test_that("no policy cell fabricates an action it does not document", {
   expect_false(anyNA(table$policy_action[table$policy_status == "evaluated"]))
   gap <- table$policy_status == "documentation_gap"
   expect_true(all(table$policy_provenance[gap] == "documentation_gap"))
-  expect_true(all(startsWith(table$policy_source, "design/engine-profiles.md")))
+  # Every cell cites the design document, except Google's reading of an
+  # empty-authority redirect, which cites the probe that observed it.
+  probed <- table$category == "redirect_empty_authority" &
+    table$ruleset == "google"
+  expect_true(all(startsWith(table$policy_source[!probed],
+                             "design/engine-profiles.md")))
+  expect_identical(
+    table$policy_source[probed],
+    "design/sitemap-url-crawler-readings.md#empty-authority-redirect"
+  )
   expect_identical(unique(table$ruleset), ec_v1$robots_policy_rulesets)
 })
 

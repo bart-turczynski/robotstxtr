@@ -1064,6 +1064,10 @@ validation_unsupported <- c(
 #'   \code{acquisition_redirect_loop} \tab error \tab
 #'     A redirect led back to a URL already requested; no engine documents
 #'     what it does. \cr
+#'   \code{acquisition_redirect_empty_authority} \tab error \tab
+#'     A 3xx named a Location with an empty authority followed by a path,
+#'     such as \code{https:///host/robots.txt}, which was not followed;
+#'     Google was observed to crawl as if there were no robots.txt. \cr
 #'   \code{acquisition_redirect_downgrade} \tab error \tab
 #'     An \code{https} to \code{http} redirect was refused for safety, which
 #'     no engine documents doing. \cr
@@ -2069,6 +2073,7 @@ validate_supplied_text <- function(robots_txt, source_id, budget = NULL,
 #' from the source row's `terminal_redirect_reason` and `safety_block_reason`
 #' (see [robots_fetch()]): `acquisition_redirect_over_budget`,
 #' `acquisition_redirect_no_location`, `acquisition_redirect_loop`,
+#' `acquisition_redirect_empty_authority`,
 #' `acquisition_redirect_downgrade`, `acquisition_redirect_non_http`,
 #' `acquisition_transport_failed` (a timeout, TLS, network or malformed-response
 #' failure) and
@@ -18897,6 +18902,9 @@ status_diagnosis <- function(status, retry_after_seconds) {
 #   class: `redirect_over_budget`, `protocol_error` (no engine documents a
 #   malformed redirect; design/engine-profiles.md#redirect-handling) and
 #   `transport` (design/engine-profiles.md#status-policy, network row).
+# - An empty authority has the `redirect_empty_authority` category, whose
+#   google cell is an observation rather than documentation, so its message
+#   is written out here to say so.
 # - A downgrade, a non-HTTP(S) target and any other guard refusal are
 #   decided by the safety level, never by a ruleset
 #   (design/engine-profiles.md#redirect-handling and section 3a), so their
@@ -18921,6 +18929,17 @@ acquisition_diagnosis <- function(source, safety_level = "strict") {
   } else if (identical(terminal, "loop")) {
     code <- "acquisition_redirect_loop"
     detail <- readings("protocol_error")
+  } else if (identical(terminal, "empty_authority")) {
+    # Googlebot did not follow `https:///host/robots.txt` and crawled the
+    # host (design/sitemap-url-crawler-readings.md, 2026-12-11); the google
+    # cell of `redirect_empty_authority` is observed, the others are gaps.
+    code <- "acquisition_redirect_empty_authority"
+    detail <- paste(
+      "robotstxtr does not follow it; Google:",
+      "observed not to follow it and to crawl as if there were no",
+      "robots.txt, which places no restrictions on crawling; Yandex: not",
+      "documented; Bing: not documented."
+    )
   } else if (identical(terminal, "downgrade")) {
     # No engine documents refusing an https-to-http robots.txt redirect;
     # Google, Yandex and RFC 9309 place no scheme condition on one

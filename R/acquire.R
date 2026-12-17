@@ -9,8 +9,8 @@
 #
 # 1. The policy: one ssrf_policy() per origin, built by acquire_policy().
 # 2. The hop loop: prepare, fetch, then robotstxtr's own redirect rules (a
-#    missing Location, the loop check, the five-redirect budget) and
-#    classify_status() on the final response.
+#    missing Location, the loop check, the five-redirect budget, a Location
+#    with an empty authority) and classify_status() on the final response.
 # 3. The translation tables, as data: ssrfr's refusal codes to robotstxtr's
 #    (fetch_outcome, terminal_redirect_reason, safety_block_reason), and its
 #    failure causes to transport_error_kind. A test walks
@@ -318,6 +318,50 @@ acquire_no_location_result <- function(url, status, redirect_count,
   )
 }
 
+# Whether a Location names an empty authority followed by a path:
+# `https:///host/x`, `http:///host/x` or the scheme-relative `///host/x`, with
+# `\` read as `/`. An http or https URI with an empty host is invalid (RFC
+# 9110 section 4.2.1), but the WHATWG URL Standard skips the extra slashes of
+# a special URL and reads the host from the path, so ssrfr would request
+# `https://host/x`. Googlebot did not follow such a redirect and crawled the
+# host as if it had no robots.txt (design/sitemap-url-crawler-readings.md,
+# "Empty-authority robots.txt redirect", 2026-12-11).
+#
+# Tab, LF and CR are removed and leading C0 controls and spaces stripped
+# first, as WHATWG does and as empty_authority() does. Only http, https and
+# scheme-relative Locations are read (the chain is http or https, so the last
+# inherits one), so another scheme stays a `non_http_target`. A bare
+# `https://`, `https:///` or `//`, or one whose slashes are followed by `?`
+# or `#`, names no host at all; ssrfr refuses it as `parse`, which this check
+# leaves alone. What follows the slashes is not read as a host, so
+# `https:///127.0.0.1/x` stops here too, before ssrfr's own checks of the
+# target could refuse it. Bytes, so invalid UTF-8 is no error.
+acquire_empty_authority <- function(location) {
+  location <- gsub("[\t\n\r]", "", location, useBytes = TRUE)
+  location <- sub("^[\001-\040]+", "", location, useBytes = TRUE)
+  grepl(
+    "^([Hh][Tt][Tt][Pp][Ss]?:)?[/\\\\]{3,}[^/\\\\?#]", location,
+    useBytes = TRUE
+  )
+}
+
+# A 3xx whose Location has an empty authority (acquire_empty_authority()):
+# the chain stops at the 3xx and nothing more is requested. The hop log
+# already holds the raw Location.
+acquire_empty_authority_result <- function(location, status, redirect_count,
+                                           redirect_hops) {
+  make_source_result(
+    "redirect_error", NULL, NULL, redirect_count, NULL,
+    sprintf(
+      "HTTP %d redirect to a Location with an empty authority.", status
+    ),
+    redirect_hops = redirect_hops,
+    terminal_redirect_reason = "empty_authority",
+    location_header = location,
+    final_http_status = status
+  )
+}
+
 acquire_loop_result <- function(location, status, redirect_count,
                                 redirect_hops) {
   make_source_result(
@@ -381,7 +425,14 @@ acquire_robots <- function(robots_url, timeout, fetch_ua, max_bytes,
         binding$url, status, redirect_count, redirect_hops
       ))
     }
-    target <- acquire_location_target(location, binding$url)
+    # An empty authority is logged as written: its WHATWG resolution would
+    # name a host that is never requested.
+    empty <- acquire_empty_authority(location)
+    target <- if (empty) {
+      location
+    } else {
+      acquire_location_target(location, binding$url)
+    }
     redirect_hops[[length(redirect_hops) + 1L]] <- list(
       from_url = binding$url, status = status, location_target = target
     )
@@ -393,6 +444,14 @@ acquire_robots <- function(robots_url, timeout, fetch_ua, max_bytes,
         terminal_redirect_reason = "over_budget",
         location_header = location,
         final_http_status = status
+      ))
+    }
+    # After the budget, so a sixth redirect stays `over_budget`; before the
+    # target is prepared, so no request is spent and no name resolved. Here,
+    # not in acquire_prepare_hop(), the seam the tests replace.
+    if (empty) {
+      return(acquire_empty_authority_result(
+        location, status, redirect_count, redirect_hops
       ))
     }
 

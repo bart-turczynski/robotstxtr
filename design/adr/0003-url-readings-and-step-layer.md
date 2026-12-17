@@ -2,7 +2,7 @@
 status: accepted
 date: 2026-12-02
 accepted: 2026-12-03
-amended: 2026-12-03 (section 9, the owner's decisions; section 5 built, ROBO-kcyfplaz); 2026-12-03 (section 9, escape families in disagreement_clients, ROBO-omdhzehf); 2026-12-04 (section 9, an empty authority refused, ROBO-ujuviczh); 2026-12-07 (section 9, ChatGPT-User escape case observed in the request, ROBO-tfvxuyke)
+amended: 2026-12-03 (section 9, the owner's decisions; section 5 built, ROBO-kcyfplaz); 2026-12-03 (section 9, escape families in disagreement_clients, ROBO-omdhzehf); 2026-12-04 (section 9, an empty authority refused, ROBO-ujuviczh); 2026-12-07 (section 9, ChatGPT-User escape case observed in the request, ROBO-tfvxuyke); 2026-12-16 (section 9, a redirect to an empty authority not followed, ROBO-mqsxyqkl)
 tracking: ROBO-wutugtnc
 extends: ADR 0002
 ---
@@ -469,3 +469,52 @@ it comes before or after the robots.txt check is unknown, so
 (observed; inconclusive for OpenAI's API on the strict reading, which
 drops refusals of unconfirmed wording), and `%2B` is inconclusive. No step
 and no default changes.
+
+Amendment (2026-12-16, ROBO-mqsxyqkl): the ROBO-ujuviczh rule covers an
+origin, `redirect_url_parts()` and a Sitemap value, but not the target of a
+robots.txt redirect. ssrfr parses a `Location` the WHATWG way and checks
+that rurl and libcurl agree on the host; for `https:///b/robots.txt` both
+read `https://b/robots.txt`, so the hop was requested, and the validator
+then reported b's file as another site's.
+
+- **The rule:** a 3xx whose `Location` has an empty authority followed by a
+  path is not followed. `acquire_empty_authority()` reads the `Location`
+  after WHATWG's tab, newline and leading-blank removal, with `\` as `/`:
+  an `http` or `https` one, or a scheme-relative one (which inherits the
+  chain's `http` or `https`), whose slashes number three or more and are
+  followed by something other than `/`, `\`, `?` or `#`. So
+  `https:///b/x`, `http:///b/x`, `///b/x` and `\\\b/x` stop the chain.
+  It is not `empty_authority()`, whose contract for its three callers is
+  unchanged: that one needs a scheme, and also matches a bare `https://`.
+- **Where:** in `acquire_robots()`, after the over-budget check (a sixth
+  redirect stays `over_budget`) and before the target hop is prepared, so
+  nothing is requested and no name resolved. Not in `acquire_prepare_hop()`,
+  which is the seam the tests replace. So it also runs before ssrfr's
+  checks of the target, and what follows the slashes is never read as a
+  host: `https:///169.254.169.254/x`, `https:///127.0.0.1/x`,
+  `https:///[::1]/x`, `https:///%2F/x`, `https:///\xff/x` (a byte that is
+  not UTF-8) and `https:///:80/x` report `empty_authority` with no
+  `safety_block_reason`, where before they were ssrfr's `cloud-metadata`,
+  `loopback` or `parse` refusal (an address class read `unreachable_local`
+  under `crawler`). Kept so: it is what Googlebot was observed
+  to do (stop at the 3xx, never resolving the host the path names), and
+  either way nothing is fetched.
+- **What it records:** `terminal_redirect_reason = "empty_authority"`,
+  `fetch_outcome = "redirect_error"`, `evidence_status =
+  "http_protocol_error"`, the 3xx as `final_http_status`, the raw
+  `Location` as `location_header` and as the hop's `location_target` (its
+  WHATWG resolution names a host never requested), and `redirect_count`
+  not incremented. The policy category `redirect_empty_authority` reads
+  google `allow_all`, provenance `observed`: Googlebot did not follow such
+  a redirect and crawled the host as if it had no robots.txt
+  (design/sitemap-url-crawler-readings.md, 2026-12-11). Bing did not follow
+  one either, but whether it then crawls is pending, and Yandex had not
+  read the file, so they, `rfc9309` and `assumed_rfc9309` are
+  `documentation_gap`. The validator reports
+  `acquisition_redirect_empty_authority` (error). Schema revision
+  `2026-12-16.1`.
+- **Out of scope:** a bare `https://`, `https:///`, `https:////` or `//`,
+  or one whose slashes are followed by `?` or `#` (`https:///?q`), names no
+  host. WHATWG fails to parse it, so ssrfr refuses it as `parse`
+  (`safety_refused`), as before; no crawler was probed with it. Another
+  scheme (`ftp:///x`) stays a `non_http_target`.

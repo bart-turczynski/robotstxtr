@@ -639,6 +639,8 @@ only):
   mode ("To add a new Sitemap file, use robots.txt"), so manual sitemap
   submission is currently unavailable on Yandex's side.
 
+<a id="empty-authority-redirect"></a>
+
 ## Empty-authority robots.txt redirect (ROBO-mqsxyqkl)
 
 ### Question and setup
@@ -677,6 +679,12 @@ Read at `2026-12-11T16:47Z` and `2026-12-13T09:20Z` (verified crawler rows only)
 | Google | not fetched after `Googlebot/2.1` hit `rl283/robots.txt` (`301`, `16:44:46.983Z`), 2026-12-11, crawler log | fetched (`200`) by `Google-InspectionTool/1.0` (`16:44:47Z`, "Crawl allowed? Yes") and `Googlebot/2.1` (`16:46:26.159Z`), 2026-12-11; `/ok/` by `GoogleOther` (`21:19:42Z`) | not followed, 2026-12-11, crawler log + live test |
 | Bing | not fetched after `bingbot/2.0` read `rl283/robots.txt` (`301`) twice, 2026-12-13 `01:35:31Z` and `04:31:36Z`, crawler log | no page of `rl283` fetched yet | not followed, 2026-12-13, crawler log; whether the host then counts as open or closed is pending |
 | Yandex | pending: `rl283/robots.txt` not requested by 2026-12-13 (IndexNow 202; key file fetched `16:44:17Z`, 2026-12-11) | pending | pending |
+
+robotstxtr's reading (2026-12-16): such a redirect is not followed
+(`terminal_redirect_reason = "empty_authority"`), and the `google` ruleset
+reads it as `allow_all` with provenance `observed`, citing this section;
+every other ruleset is `documentation_gap` (design/engine-profiles.md
+section 3).
 
 At decommission (after `ROBO-vszgcrkb` and `ROBO-mqsxyqkl` close): delete the
 DNS records for `rl128`, `rl129`, `rl283` and `rl284`.

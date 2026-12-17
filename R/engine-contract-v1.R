@@ -10,6 +10,18 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-12-16.1: `terminal_redirect_reason` gains `empty_authority`, a 3xx
+# whose Location has an empty authority followed by a path
+# (`https:///host/x`, `///host/x`), which the fetch no longer follows; its
+# `evidence_status` is `http_protocol_error`. The
+# policy table gains a `redirect_empty_authority` row per ruleset, which
+# resolve_policy_v1() selects by that terminal reason: google `allow_all`
+# with provenance `observed` (Googlebot did not follow such a redirect and
+# crawled the host, 2026-12-11), every other ruleset `documentation_gap`
+# (ROBO-mqsxyqkl, design/sitemap-url-crawler-readings.md). The readings of
+# existing evidence are unchanged, so no policy revision moved. Both facades
+# share the evidence schema, so both moved.
+#
 # 2026-12-07.1: the bing and yandex adapters bind the cores' generic token
 # mode (`Policy::EvaluateToken`, robotstxtbing 0.2.0 and robotstxtyandex
 # 0.3.0; ROBO-bqfdoimn, design/reader-token-model.md section 8, U4). A token
@@ -200,7 +212,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-07.1"
+  "2026-12-16.1"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -215,7 +227,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-07.1"
+  "2026-12-16.1"
 }
 
 engine_rulesets_v1 <- function() {
@@ -2216,7 +2228,7 @@ engine_policy_table_v1 <- function() {
   categories <- c(
     "status_200", "status_other_2xx", "status_206", "status_4xx",
     "status_429", "status_5xx", "transport", "unreachable_local",
-    "redirect_over_budget", "protocol_error"
+    "redirect_over_budget", "protocol_error", "redirect_empty_authority"
   )
   table <- expand.grid(
     category = categories,
@@ -2336,6 +2348,15 @@ engine_policy_table_v1 <- function() {
     "redirect_over_budget", "google", "evaluated", "allow_all",
     "redirect_over_budget_as_404", "documented",
     "design/engine-profiles.md#redirect-handling"
+  )
+  # A Location with an empty authority (`https:///host/x`): Googlebot did not
+  # follow it and crawled the host, a probe of 2026-12-11. Bing did not
+  # follow it either, but whether it then crawls is pending, and Yandex had
+  # not read the file; they, rfc9309 and assumed_rfc9309 keep the gap.
+  set(
+    "redirect_empty_authority", "google", "evaluated", "allow_all",
+    "redirect_empty_authority_allow_all", "observed",
+    "design/sitemap-url-crawler-readings.md#empty-authority-redirect"
   )
   acc$table
 }
@@ -2757,7 +2778,7 @@ source_evidence_status_v1 <- function(result, safety_level = "strict") {
   if (identical(terminal, "over_budget")) {
     return("redirect_over_budget")
   }
-  if (terminal %in% c("no_location", "loop")) {
+  if (terminal %in% c("no_location", "loop", "empty_authority")) {
     return("http_protocol_error")
   }
   if (identical(result$fetch_outcome, "partial_response")) {
@@ -3088,6 +3109,10 @@ resolve_policy_v1 <- function(evidence, ruleset, policy_table,
     "unreachable_local"
   } else if (identical(evidence_status, "redirect_over_budget")) {
     "redirect_over_budget"
+  } else if (identical(evidence$terminal_redirect_reason, "empty_authority")) {
+    # A malformed redirect too (http_protocol_error), but one an engine was
+    # observed to read: a category of its own.
+    "redirect_empty_authority"
   } else if (identical(evidence_status, "http_protocol_error")) {
     "protocol_error"
   } else if (identical(evidence_status, "partial")) {
