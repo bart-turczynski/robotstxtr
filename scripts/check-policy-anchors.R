@@ -1,12 +1,14 @@
 #!/usr/bin/env Rscript
-# check-policy-anchors v2
+# check-policy-anchors v3
 #
-# Every `design/engine-profiles.md#x` and `design/rfc9309-matcher.md#x` string
-# in R/*.R must name an anchor that its document defines as `<a id="x"></a>`.
+# Every `design/engine-profiles.md#x`, `design/rfc9309-matcher.md#x` and
+# `design/sitemap-url-crawler-readings.md#x` string in R/*.R must name an
+# anchor that its document defines as `<a id="x"></a>`.
 # The v1 engine returns these strings as `policy_source` and
 # `group_selection_source`, which callers keep, so a renamed heading or a
 # dropped anchor would leave each result that names it pointing at nothing
-# (ROBO-njliiuhz; the rfc9309 matcher's selection source, ROBO-tcgppljp). The
+# (ROBO-njliiuhz; the rfc9309 matcher's selection source, ROBO-tcgppljp;
+# observed live-probe sources, ROBO-jcerqtoq). The
 # headings slug to other names, so the anchors are explicit in the documents.
 #
 #   Rscript scripts/check-policy-anchors.R [root]   # root defaults to "."
@@ -17,7 +19,14 @@
 # which would let the check pass vacuously. The optional root points the check
 # at a copy of the tree, for the red cases.
 
-doc_rels <- file.path("design", c("engine-profiles.md", "rfc9309-matcher.md"))
+doc_rels <- file.path(
+  "design",
+  c(
+    "engine-profiles.md",
+    "rfc9309-matcher.md",
+    "sitemap-url-crawler-readings.md"
+  )
+)
 tag_pattern <- "<a[[:space:]]+id=\"[^\"]+\""
 
 args <- commandArgs(trailingOnly = TRUE)
