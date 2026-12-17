@@ -1,7 +1,8 @@
 # Crawler probes: robots.txt redirects, size, and escaped special characters (ROBO-ogwchglq, ROBO-yzkpvkfg)
 
-- Status: hosts live and announced on 2026-12-13. Log readings on 2026-12-13 (cutoff `2026-12-13T10:04Z`) and
-  2026-12-14 (cutoff `2026-12-14T18:39Z`). Every reading that rests on a missing fetch stays `pending` until 14 days after its
+- Status: hosts live and announced on 2026-12-13. Log readings on 2026-12-13 (cutoff `2026-12-13T10:04Z`),
+  2026-12-14 (cutoff `2026-12-14T18:39Z`) and 2026-12-17 (cutoff `2026-12-17T10:36Z`).
+  Every reading that rests on a missing fetch stays `pending` until 14 days after its
   control is fetched: about 2026-12-28 at the earliest.
 - Hosts: only the lab hosts `rl294.turczynski.pl` to `rl300.turczynski.pl`, served by `cloudflare-edge`
   (`platform/edge-proxy/robots-lab.js`). No private-corpus host appears here.
@@ -115,12 +116,12 @@ Worker versions `9943b66d` (cloudflare-edge !152) and `aba8e703` (!153, which re
 
 ## Results
 
-Read at `2026-12-14T18:39Z`, verified crawler rows only, hosts `rl294` to `rl300` (first reading `2026-12-13T10:04Z`).
+Read at `2026-12-17T10:36Z`, verified crawler rows only, hosts `rl294` to `rl300` (first reading `2026-12-13T10:04Z`).
 
 | Engine | Redirects followed | Past the limit | Size cut | `%2A`, `%24` in a rule | Lone `%` |
 |---|---|---|---|---|---|
-| Google | 5, 2026-12-13 and 2026-12-14, crawler log | pending | before byte 1,099,985 (`/s8/` fetched); lower side pending | pending | pending |
-| Bing | at least 6 (`rl296`, 2026-12-14); robots.txt of `rl297` and `rl298` not requested yet | pending | before byte 524,288 (`/s5/` fetched), if the file was read at all | pending | pending |
+| Google | 5, December 13, 14 and 16, 2026 | pending | before byte 1,099,985 (`/s8/` fetched); lower side pending | pending | pending |
+| Bing | 10 on `rl297` and `rl298`, 2026-12-15 | open on `rl298` (`/p/` fetched) | `/s4/` fetched, consistent with a 500 KiB window or a shorter one | pending | pending |
 | Yandex | 4 on `rl295` and `rl297`, 2026-12-13 only; `rl296` and `rl298` not requested yet | pending | pending | pending | pending |
 
 - **Google.** Googlebot requested `/robots.txt` and `/hop-1.txt` to `/hop-5.txt` on `rl295` (`09:52:57Z`), `rl296`
@@ -138,14 +139,18 @@ Read at `2026-12-14T18:39Z`, verified crawler rows only, hosts `rl294` to `rl300
   the host proves readable a rule's `%24` does not match a raw `$`, and a rule's raw `$` does not match `%24`. GoogleOther,
   a separate token under the same `*` group, also fetched `/a/file-*.html` and `/d/%25`: for it, `%2A` did not stop a
   raw `*`, nor a lone `%` a `%25`. Googlebot has not fetched those two. The `/g/` controls were fetched with their
-  spelling kept. Readable is not proven: neither `/f/` target nor the `/p/` page is fetched, but the `/ok/` control is
-  not fetched yet, so the 14 days have not started.
-- **Bing.** Bingbot's first robots.txt reads of these hosts came on 2026-12-14. On `rl296` (6 redirects, `17:38:20Z`) it
-  requested `/hop-1.txt` to `/hop-6.txt`, the last a `200`; on `rl295` (5 redirects, `18:06:52Z`) it followed the whole
-  chain and then fetched an `/ok/` page; on `rl294` it read the `200` (`17:47:07Z`). On `rl297` and `rl298` it fetched
-  only the IndexNow key file, so its upper limit is open. On `rl299` it read robots.txt (`17:02:08Z`) and fetched `/s8/`,
-  `/s7/` and `/s5/`, so the cut is before byte 524,288; `/s1/` to `/s4/` and `/s6/` are not fetched, and only all eight
-  fetched would mean the file was ignored. On `rl300` it read robots.txt (`17:59:07Z`) and has fetched only `/g/foo-%24`.
+  spelling kept. Googlebot fetched `/ok/` on 2026-12-16 at 05:58:28Z.
+  Neither `/f/` target nor `/p/` has been fetched. Check again from 2026-12-30.
+- **Bing.** Bingbot followed all five and six redirects on `rl295` and `rl296` on 2026-12-14. On 2026-12-15 it
+  reached `/hop-10.txt` on `rl297` (200 at 02:12:43Z) and `rl298` (301 at 03:45:36Z, 06:55:18Z and 10:07:02Z).
+  It never requested hop 11. It fetched `/p/` on `rl298` at 10:07:12Z, treating the host as open.
+- **Bing, size.** On `rl299` Bingbot fetched `/s5/`, `/s7/` and `/s8/` on 2026-12-14, then both `/s4/` pages
+  and one `/s6/` page on 2026-12-15. The `/s4/` rule starts at zero-based offset 512,000, just beyond a
+  500 KiB window. A shorter window or an ignored file could also explain those fetches. Pools `/s1/` through
+  `/s3/` remain unfetched. ROBO-moletvux covers exact boundaries and split lines.
+- **Bing, escapes.** On `rl300` Bingbot fetched `/a/file-*.html`, `/b/foo-$` and the corresponding raw `/g/`
+  controls. It fetched `/ok/` on 2026-12-15 at 14:03:41Z. Neither `/f/` target nor `/p/` has been fetched.
+  Check readability again from 2026-12-29.
 - **Yandex.** YandexBot requested `/robots.txt` and `/hop-1.txt` to `/hop-4.txt` on `rl297` (`09:52:17Z`) and on `rl295`
   (`09:52:33Z` and `09:52:34Z`, more than one chain), and never `/hop-5.txt`. So it did not reach the `200` behind five
   redirects, the number RFC 9309 asks crawlers to follow at least. It fetched `/` on both hosts within a second, and the
