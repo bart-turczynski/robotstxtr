@@ -20,17 +20,21 @@ scripted_capture <- function(script, url = "https://a.com/",
   log$options <- list()
   log$queries <- character()
   log$prepares <- log$fetches <- 0L
-  prepare <- getFromNamespace("prepare_entry", "ssrfr")
-  fetch <- getFromNamespace("fetch_entry", "ssrfr")
+  # Save each public entry point before replacing its binding.
+  counted <- function(fun, field) {
+    force(fun)
+    function(...) {
+      log[[field]] <- log[[field]] + 1L
+      fun(...)
+    }
+  }
   testthat::local_mocked_bindings(
-    prepare_entry = function(...) {
-      log$prepares <- log$prepares + 1L
-      prepare(...)
-    },
-    fetch_entry = function(...) {
-      log$fetches <- log$fetches + 1L
-      fetch(...)
-    },
+    ssrf_prepare_hop = counted(ssrfr::ssrf_prepare_hop, "prepares"),
+    ssrf_prepare_hop_diagnostic = counted(
+      ssrfr::ssrf_prepare_hop_diagnostic, "prepares"
+    ),
+    ssrf_fetch = counted(ssrfr::ssrf_fetch, "fetches"),
+    ssrf_fetch_private = counted(ssrfr::ssrf_fetch_private, "fetches"),
     dep_nslookup = function(query) {
       log$queries <- c(log$queries, query)
       answers
