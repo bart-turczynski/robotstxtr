@@ -12,7 +12,8 @@ robots_fetch(
   ssrf_guard = TRUE,
   safety_level = "strict",
   fetch_allow_ranges = character(),
-  destination_robots = FALSE
+  destination_robots = FALSE,
+  capture = NULL
 )
 }
 \arguments{
@@ -69,6 +70,10 @@ also reads the redirect destination's own robots.txt when an origin's
 robots.txt request ended on another site; see "Destination robots.txt"
 in \code{\link[=robots_fetch]{robots_fetch()}}.
 Any other value is a call-level error, raised before any request.}
+
+\item{capture}{Optional fresh \code{\link[=robots_capture]{robots_capture()}} collector. The default
+\code{NULL} keeps no additional evidence. The returned object is unchanged.
+Both the ordinary result and private evidence can contain secrets.}
 }
 \value{
 An S3 object of class \code{robots_fetches}: a named list with two

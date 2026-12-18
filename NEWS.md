@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* `robots_fetch()` can retain sensitive evidence from the same requests with `robots_capture()`, using the pinned ssrfr 1.1.0 build (ROBO-rmbyiizm).
+
 * Validator: a `rule_without_user_agent` row after an empty User-agent line now names, per reader, the group that takes the rule or that none does, and the lines to fix (ROBO-zrgjedli).
 
 * A robots.txt redirect to `https:///host/x` or `///host/x`, an empty authority, is no longer followed; Google reads it as allow-all, and the validator reports `acquisition_redirect_empty_authority` (ROBO-mqsxyqkl).
