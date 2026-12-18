@@ -216,8 +216,8 @@ test_that("response fields reach the row as sent", {
 })
 
 test_that("a response with two Location fields is never followed", {
-  # libcurl 8.18 and later refuses the response itself, so there is no
-  # status; before it, ssrfr does, and the redirect has no usable target.
+  # When libcurl refuses the response, ssrfr may have a status but no
+  # field count. A completed redirect with both fields has no usable target.
   # Which libcurl is linked is the machine's, so the test asks curl.
   two <- stats::setNames(list("/a", "/b"), c("Location", "Location"))
   routes <- list("/robots.txt" = list(status = 302L, headers = two),

@@ -49,6 +49,7 @@ scripted_capture <- function(script, url = "https://a.com/",
         if (!go) break
       }
       list(aborted = !go, failed = NULL, error = item$error,
+           multiple_location = item$multiple_location,
            status = item$status, headers = item$buffer, connect = 0.1,
            times = c(connect = 0.1, total = 0.2))
     },
@@ -221,6 +222,46 @@ test_that("a refused, prepared or unprepared redirect stays distinct", {
     expect_identical(h$ambiguous_location, !is.null(h$failure) ||
                        identical(h$location, "///bad"))
   }
+})
+
+test_that("a Location refused by curl remains a transport failure", {
+  buf <- charToRaw("HTTP/1.1 302 Found\r\nLocation: /a\r\n")
+  item <- exchange(302L, buffer = buf, error = "curl_error_weird_server_reply")
+  item$multiple_location <- TRUE
+  x <- paired(list(item), prepares = 1L, fetches = 1L)
+  expect_identical(x$result$robots$fetch_outcome, "network_error")
+  expect_identical(x$result$robots$terminal_redirect_reason, "none")
+  h <- x$data$acquisitions$robots_1$hops[[1]]
+  expect_identical(h$private$headers$bytes, buf)
+  expect_true(h$ambiguous_location)
+
+  both <- exchange(302L, "Location: /a\r\nLocation: /b\r\n")
+  x <- paired(list(both), prepares = 1L, fetches = 1L)
+  expect_identical(x$result$robots$fetch_outcome, "redirect_error")
+  expect_identical(x$result$robots$terminal_redirect_reason, "no_location")
+})
+
+test_that("losing a prepare time cannot move a redirect to another hop", {
+  normal <- capture_time
+  clock <- new.env(parent = emptyenv())
+  clock$calls <- 0L
+  testthat::local_mocked_bindings(
+    capture_time = function(start) {
+      clock$calls <- clock$calls + 1L
+      if (clock$calls == 3L) stop("second preparation")
+      normal(start)
+    }
+  )
+  script <- list(move_to("/second"), move_to("/third"), exchange())
+  x <- paired(script, prepares = 3L, fetches = 3L)
+  expect_false(x$data$complete)
+  hops <- x$data$acquisitions$robots_1$hops
+  expect_length(hops, 3L)
+  expect_identical(hops[[1]]$target, "https://a.com/second")
+  expect_null(hops[[2]]$prepare_time)
+  expect_identical(hops[[2]]$location, "/third")
+  expect_identical(hops[[2]]$target, "https://a.com/third")
+  expect_identical(hops[[3]]$prepared_url, hops[[2]]$target)
 })
 
 test_that("a shared request budget stops before even preparing a target", {
