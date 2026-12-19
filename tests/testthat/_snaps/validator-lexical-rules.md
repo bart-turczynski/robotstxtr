@@ -36,7 +36,7 @@
       lex_show(lex_diagnostics(lex_cases[[code]]$body), code)
     Output
       invalid_utf8 (error, line 2)
-      Line bytes are not well-formed UTF-8.
+      Line bytes are not well-formed UTF-8. Google's matcher reads this Disallow value as '/caf%E9' and matches URLs written that way; the package's Bing and Yandex matchers, which compare the raw bytes, and its RFC 9309 matcher, which skips the line, do not. Save the file as UTF-8 and write the path's non-ASCII characters as the percent-escapes your URLs use.
 
 # canonical message: invalid_utf8_comment
 

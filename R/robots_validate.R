@@ -161,7 +161,12 @@ validation_unsupported <- c(
 #'     first \code{#}. A NUL byte counts as a character of its own, so a
 #'     NUL inside a multi-byte sequence breaks it. When every bad byte lies
 #'     after the line's first NUL, the message says Google's matcher never
-#'     reads them while the package's Bing and Yandex matchers do. \cr
+#'     reads them while the package's Bing and Yandex matchers do. When the
+#'     bad bytes sit in the value Google's parser reads of an Allow or
+#'     Disallow in a group, led by \code{/} or \code{*}, the message gives
+#'     the percent-escaped value Google's matcher compares, and says that
+#'     the package's Bing, Yandex and RFC 9309 matchers do not match URLs
+#'     written that way. \cr
 #'   \code{invalid_utf8_comment} \tab warning \tab
 #'     A line's bytes that are not well-formed UTF-8 all sit in its comment,
 #'     after the first \code{#}; no rule changes. A \code{#} after a NUL
@@ -3090,13 +3095,19 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       !is.na(nul) && (is.na(hash) || nul < hash) &&
         validation_utf8_line(validation_raw_slice(line_bytes, 1L, nul - 1L))
     }, logical(1L))
+    # A rule whose value holds the bad bytes says which matchers still match
+    # it: only Google's, on the escaped URL.
+    messages <- utf8_messages[1L + in_comment + 2L * past_nul]
+    rule_messages <- invalid_utf8_rule_messages(bad_lines, raw_lines, parsed,
+                                                groups$rules)
+    messages[!is.na(rule_messages)] <- rule_messages[!is.na(rule_messages)]
     add_chunk(
       bad_lines, ifelse(in_comment, "warning", "error"),
       ifelse(in_comment, "invalid_utf8_comment", "invalid_utf8"),
       NA_character_,
       vapply(raw_lines[bad_lines], render_validation_line, "",
              USE.NAMES = FALSE),
-      utf8_messages[1L + in_comment + 2L * past_nul]
+      messages
     )
   }
   encoding <- if (encoding_valid) "utf-8" else "invalid-utf-8"
@@ -16404,6 +16415,58 @@ utf8_drop_cut_tail <- function(bytes) {
   need <- if (lead >= 0xF0L) 4L else if (lead >= 0xE0L) 3L else
     if (lead >= 0xC0L) 2L else 1L
   if (n - k + 1L < need) bytes[seq_len(k - 1L)] else bytes
+}
+
+# The invalid_utf8 message of each line in `lines` (lines whose bytes are not
+# well-formed UTF-8, by number) that is an Allow or Disallow in a group
+# (`rules`, validation_groups()) led by `/` or `*`, when the value Google's
+# parser reads (rule_raw_value(), less a character the line buffer splits)
+# holds the bad bytes; NA for any other line. Google's parser percent-encodes
+# every byte over 0x7F (MaybeEscapePattern(), src/robots.cc), so its matcher
+# matches the escaped URL. The package's Bing and Yandex matchers compare the
+# rule's raw bytes, which an escaped URL never holds, and its RFC 9309 matcher
+# skips the line (its default `encoding` reading). Which character was meant
+# is unknown, so none is named. The value shown is the canonical one, ASCII,
+# elided past 64 bytes (query_parameter_cap()).
+invalid_utf8_rule_messages <- function(lines, raw_lines, parsed, rules) {
+  out <- rep(NA_character_, length(lines))
+  at <- match(lines, rules$line)
+  for (k in which(!is.na(at))) {
+    line <- lines[[k]]
+    value <- rules$value[[at[[k]]]]
+    if (!substr(value, 1L, 1L) %in% c("/", "*")) {
+      next
+    }
+    raw <- rule_raw_value(raw_lines[[line]], line == 1L,
+                          parsed$missing_colon[[match(line, parsed$line)]])
+    if (isTRUE(attr(raw, "buffer_cut")) &&
+          utf8_cut_splits(raw_lines[[line]])) {
+      raw <- utf8_drop_cut_tail(raw)
+    }
+    if (validation_utf8_line(raw)) {
+      next
+    }
+    out[[k]] <- sprintf(paste0(
+      "Line bytes are not well-formed UTF-8. Google's matcher reads this %s ",
+      "value as '%s' and matches URLs written that way; the package's Bing ",
+      "and Yandex matchers, which compare the raw bytes, and its RFC 9309 ",
+      "matcher, which skips the line, do not. Save the file as UTF-8 and ",
+      "write the path's non-ASCII characters as the percent-escapes your ",
+      "URLs use."
+    ), if (rules$type[[at[[k]]]] == "allow") "Allow" else "Disallow",
+    query_parameter_cap(value, 64L))
+  }
+  out
+}
+
+# Whether the line buffer's cut (rule_raw_value() sets "buffer_cut") falls
+# inside a character: the byte after the 16,663 kept is a UTF-8
+# continuation byte. A lone lead byte before the cut, followed by ASCII, is a
+# bad byte of the value, not a split character. Only for a line after line 1
+# (a rule in a group never is line 1), so no byte-order mark is skipped.
+utf8_cut_splits <- function(line_bytes) {
+  after <- as.integer(line_bytes[[validation_line_bytes + 1L]])
+  after >= 0x80L && after <= 0xBFL
 }
 
 # The lower-case percent-escapes of an Allow or Disallow line's value, as the

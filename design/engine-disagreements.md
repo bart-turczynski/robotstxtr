@@ -459,6 +459,29 @@ Verdict, split; both engines now read the raw rule as our backends do:
   percent-encoded form), `MaybeEscapePattern`. Neither engine matches Google
   either: Google escapes the raw rule and so matches the escaped target.
 
+The fixtures above are well-formed UTF-8. A value that is not, the same shape
+in its malformed form (ROBO-xgxmsukr): `User-agent: *` / `Disallow: /caf` and
+the single byte `E9` (an `é` saved as Latin-1), paths `/caf%E9` and
+`/caf%C3%A9`, read with `robots_evaluate_text_v1()` on 2026-12-19:
+
+| Reader | `/caf%E9` | `/caf%C3%A9` |
+|---|---|---|
+| `google` | disallow | allow |
+| `bing`, `yandex` | allow | allow |
+| `rfc9309` | allow | allow |
+
+Google escapes the byte (`MaybeEscapePattern`) and matches only the escaped
+URL. The package's Bing and Yandex matchers compare the raw byte, which an
+escaped URL never holds; Bing would match a raw target holding it
+(`design/robotstxtbing-v2-spec.md`, "Malformed UTF-8 is ordinary bytes"), and
+`bing_rule_inert_unicode` and `yandex_rule_inert_unicode` stay silent on such a
+value. The RFC 9309 matcher skips the line under its default `encoding`
+reading (`design/rfc9309-matcher.md`). Which character was meant is unknown, so
+none matches `/caf%C3%A9`. The validator's `invalid_utf8` row says this when
+the bad bytes sit in the rule's value as Google reads it, and names the escaped
+value; a bad byte only in a comment or after the line's first NUL keeps its
+own message.
+
 ### 7. CR CR LF line endings (none since the re-vendor)
 
 Fixture: `User-agent: *` CR CR LF `Disallow: /private` CR CR LF, path

@@ -193,7 +193,12 @@ A line holds bytes that are not well-formed UTF-8 before the line's
 first \code{#}. A NUL byte counts as a character of its own, so a
 NUL inside a multi-byte sequence breaks it. When every bad byte lies
 after the line's first NUL, the message says Google's matcher never
-reads them while the package's Bing and Yandex matchers do. \cr
+reads them while the package's Bing and Yandex matchers do. When the
+bad bytes sit in the value Google's parser reads of an Allow or
+Disallow in a group, led by \code{/} or \code{*}, the message gives
+the percent-escaped value Google's matcher compares, and says that
+the package's Bing, Yandex and RFC 9309 matchers do not match URLs
+written that way. \cr
 \code{invalid_utf8_comment} \tab warning \tab
 A line's bytes that are not well-formed UTF-8 all sit in its comment,
 after the first \code{#}; no rule changes. A \code{#} after a NUL
