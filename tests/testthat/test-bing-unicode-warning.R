@@ -63,21 +63,26 @@ test_that("Bing grammar, comments and encoded controls avoid false warnings", {
     "Disalow: /\u00e9\nDisallowAITraining: /\u00e9\n",
     "Disallow /\u00e9\nSitemap: https://example.com/\u00e9\n",
     "User-agent: \u00e9\nCrawl-delay: \u00e9\n",
-    "\ufeffDisallow: /\u00e9\n",
     "User-agent: adidxbot\n",
+    "\ufeffDisallow: /\u00e9\n",
     " \tDiSaLlOw \t: /caf\u00e9#comment\n"
   )
-  rows <- bing_unicode_rows(robots_validate_text(body))
+  report <- robots_validate_text(body)
+  rows <- bing_unicode_rows(report)
   # Line 6, `Disalow`, is a rule to Bingbot; line 7 is one to Google alone.
-  # Line 12 sits in the `é` group, which no recorded Bing crawler selects.
+  # Line 13, a key led by a mid-file byte-order mark, is no rule to Bing
+  # though AdIdxBot selects its group.
   expect_identical(rows$line, c(6L, 14L))
+  expect_false(13L %in% bing_raw_rows(report)$line)
   expect_identical(rows$directive, rep("disallow", 2L))
   expect_match(rows$message[[1L]],
                "only Bingbot has this line as a rule: it reads `Disalow` as",
                fixed = TRUE)
   expect_no_match(rows$message[[2L]], "has this line as a rule")
-  first <- robots_validate_text("\ufeffDisallow: /\u00e9\n")
-  expect_identical(nrow(bing_unicode_rows(first)), 0L)
+  # The same key in a group Bingbot selects gets no Bing row either.
+  led <- robots_validate_text("User-agent: *\n\ufeffDisallow: /\u00e9\n")
+  expect_identical(nrow(bing_unicode_rows(led)), 0L)
+  expect_identical(nrow(bing_raw_rows(led)), 0L)
 })
 
 test_that("a misspelled Disallow warns only where a Bing crawler applies it", {

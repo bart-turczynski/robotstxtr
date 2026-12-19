@@ -3167,7 +3167,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   exact <- which(groups$bing == "rule")
   bing_lines <- c(exact, bing_rules$line)
   bing_whose <- c(vector("list", length(exact)), bing_rules$crawlers)
-  bing_reads <- NULL
+  bing_reads <- bing_selected <- NULL
   # Both rows cover only a rule Bingbot or AdIdxBot, the two Bing crawlers
   # the package records, applies: a misspelled line is one already, an exact
   # one when a group either crawler selects holds it. Other Bing tokens
@@ -3185,9 +3185,10 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     }
     if (is.null(bing_reads)) {
       bing_reads <- bing_crawler_reads(bytes, bing_views)
+      bing_selected <- bing_rule_selection(bing_reads, length(raw_lines))
     }
     readers <- bing_whose[[k]]
-    if (is.null(readers)) readers <- bing_rule_readers(bing_reads, line)
+    if (is.null(readers)) readers <- bing_rule_readers(bing_selected, line)
     if (length(readers) == 0L) {
       next
     }

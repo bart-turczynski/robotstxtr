@@ -205,14 +205,18 @@ bing_crawler_reads <- function(bytes, views) {
   })
 }
 
-# The labels of the crawlers in `reads` (bing_crawler_reads()) that apply
-# rule `line`, by the selection bing_rule_crawlers() uses; none for a rule in
-# a group neither selects, or in no group.
-bing_rule_readers <- function(reads, line) {
-  applies <- vapply(reads, function(own) {
-    line %in% bing_selected_rule_lines(own)
-  }, NA)
-  unname(bing_crawler_labels[names(reads)[applies]])
+# For each crawler in `reads` (bing_crawler_reads()), whether each of lines
+# 1 to `n` is a rule it applies, by the selection bing_rule_crawlers() uses.
+# Built once per document, so each lookup in bing_rule_readers() is constant.
+bing_rule_selection <- function(reads, n) {
+  lapply(reads, function(own) seq_len(n) %in% bing_selected_rule_lines(own))
+}
+
+# The labels of the crawlers in `selected` (bing_rule_selection()) that apply
+# rule `line`; none for a rule in a group neither selects, or in no group.
+bing_rule_readers <- function(selected, line) {
+  applies <- vapply(selected, `[[`, NA, line)
+  unname(bing_crawler_labels[names(selected)[applies]])
 }
 
 # The values (raw) of the other rules of rule `line`'s group and directive,
