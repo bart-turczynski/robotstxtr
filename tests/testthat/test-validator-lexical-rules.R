@@ -29,8 +29,8 @@ lex_utf16be <- function(text) {
 # the canonical snapshot's to pin (spec section 6, Phase 2).
 # These codes' messages are fixed text that names nothing from the input,
 # so they have no `token` and skip the offending-token property; their
-# row's line and raw_text are the evidence instead: invalid_utf8,
-# invalid_utf8_comment, malformed_line, line_too_long,
+# row's line and raw_text are the evidence instead: invalid_utf8 outside a
+# rule's value, invalid_utf8_comment, malformed_line, line_too_long,
 # accepted_missing_colon, accepted_directive_typo, unsupported_directive,
 # unknown_directive, xml_body and json_body.
 lex_case <- function(body, line, severity, raw = NULL, token = NULL,
@@ -70,11 +70,12 @@ lex_cases <- list(
     twin = lex_bytes(lex_head, "Disallow: /a", as.raw(c(0, 0)), "b\n")
   ),
   # 0xE9 alone is not well-formed UTF-8 (RFC 3629 section 4); RFC 9309
-  # section 2.3 requires UTF-8. The twin puts the bad byte past a NUL,
-  # which the message tells apart.
+  # section 2.3 requires UTF-8. In a rule's value the message names the
+  # escaped value Google's parser keeps (robots.cc MaybeEscapePattern). The
+  # twin puts the bad byte past a NUL, which the message tells apart.
   invalid_utf8 = lex_case(
     lex_bytes(lex_head, "Disallow: /caf", as.raw(0xe9), "\n"), 2L, "error",
-    raw = "Disallow: /caf",
+    raw = "Disallow: /caf", token = "/caf%E9",
     twin = lex_bytes(lex_head, "Disallow: /a", as.raw(0), "caf",
                      as.raw(0xe9), "\n")
   ),
@@ -306,4 +307,122 @@ test_that("markup and JSON sniffing reports at most one body kind", {
   }
   d <- lex_diagnostics(lex_bytes("<!-- note -->\n", lex_head, "Disallow: /a\n"))
   expect_false(any(kinds %in% d$code))
+})
+
+# A rule holding a byte that is not well-formed UTF-8: Google's parser
+# percent-encodes every byte over 0x7F (robots.cc MaybeEscapePattern), the
+# package's Bing and Yandex matchers compare the raw byte, and its RFC 9309
+# matcher skips a line that is not UTF-8 by default (RFC 9309 section 2.3).
+lex_e9 <- as.raw(0xe9)
+lex_utf8_rows <- function(body) {
+  d <- lex_diagnostics(body)
+  d[d$code %in% c("invalid_utf8", "invalid_utf8_comment"), , drop = FALSE]
+}
+lex_short_utf8 <- "Line bytes are not well-formed UTF-8."
+
+test_that("only Google's matcher matches a rule with a stray byte", {
+  # Each cell: the decisions for `paths`, on google, bing, yandex, rfc9309.
+  decide <- function(body, paths, reader) {
+    robots_evaluate_text_v1(body, paste0("https://example.com", paths), "Foo",
+                            reader, reader)$results$url_decision
+  }
+  readers <- c("google", "bing", "yandex", "rfc9309")
+  cases <- list(
+    list(lex_bytes("User-agent: *\nDisallow: /caf", lex_e9, "\n"),
+         c("/caf%E9", "/caf%C3%A9"),
+         c("disallow allow", "allow allow", "allow allow", "allow allow")),
+    list(lex_bytes("User-agent: *\nDisallow: /caf%E9\n"), "/caf%E9",
+         rep("disallow", 4L)),
+    # Only in a comment: the rule reads the same on Google, Bing and Yandex.
+    list(lex_bytes("User-agent: *\nDisallow: /a # caf", lex_e9, "\n"), "/a",
+         c("disallow", "disallow", "disallow", "allow")),
+    # Only after a NUL: Google reads the rule as '/a'; Bing and Yandex read
+    # the NUL and the rest as part of the rule.
+    list(lex_bytes("User-agent: *\nDisallow: /a", as.raw(0), "caf", lex_e9,
+                   "\n"), "/a",
+         c("disallow", "allow", "allow", "allow"))
+  )
+  for (k in seq_along(cases)) {
+    case <- cases[[k]]
+    got <- vapply(readers, function(reader) {
+      paste(decide(case[[1L]], case[[2L]], reader), collapse = " ")
+    }, "", USE.NAMES = FALSE)
+    expect_identical(got, case[[3L]], info = k)
+  }
+})
+
+test_that("invalid_utf8 in a rule's value names the escaped value", {
+  rows <- lex_utf8_rows(lex_bytes(lex_head, "Disallow: /caf", lex_e9, "\n"))
+  expect_identical(rows$code, "invalid_utf8")
+  expect_identical(rows$severity, "error")
+  expect_match(rows$message, paste0(
+    "Google's matcher reads this Disallow value as '/caf%E9' and matches ",
+    "URLs written that way; the package's Bing and Yandex matchers"
+  ), fixed = TRUE)
+  expect_match(rows$message, "RFC 9309 matcher, which skips the line",
+               fixed = TRUE)
+  # The value decides, whatever else the line holds.
+  inputs <- list(
+    allow = list(lex_bytes(lex_head, "Allow: /caf", lex_e9, "\n"),
+                 "this Allow value as '/caf%E9'"),
+    star = list(lex_bytes(lex_head, "Disallow: *", lex_e9, "\n"),
+                "value as '*%E9'"),
+    comment_too = list(lex_bytes(lex_head, "Disallow: /", lex_e9, " # ",
+                                 lex_e9, "\n"), "value as '/%E9'"),
+    nul_too = list(lex_bytes(lex_head, "Disallow: /", lex_e9, as.raw(0),
+                             lex_e9, "\n"), "value as '/%E9'"),
+    bom = list(lex_bytes(lex_bom, lex_head, "Disallow: /", lex_e9, "\n"),
+               "value as '/%E9'"),
+    missing_colon = list(lex_bytes(lex_head, "Disallow /", lex_e9, "\n"),
+                         "value as '/%E9'"),
+    typo = list(lex_bytes(lex_head, "Disalow: /", lex_e9, "\n"),
+                "value as '/%E9'"),
+    beside_valid = list(lex_bytes(lex_head, "Disallow: /\u00e9", lex_e9,
+                                  "\n"), "value as '/%C3%A9%E9'"),
+    truncated = list(lex_bytes(lex_head, "Disallow: /", as.raw(0xd0), "\n"),
+                     "value as '/%D0'"),
+    long = list(lex_bytes(lex_head, "Disallow: /", strrep("a", 100L), lex_e9,
+                          "\n"),
+                paste0("value as '/", strrep("a", 59L), "...'"))
+  )
+  for (name in names(inputs)) {
+    rows <- lex_utf8_rows(inputs[[name]][[1L]])
+    expect_identical(rows$code, "invalid_utf8", label = name)
+    expect_match(rows$message, inputs[[name]][[2L]], fixed = TRUE,
+                 label = name)
+    lex_props(rows, name)
+  }
+})
+
+test_that("invalid_utf8 outside a rule's value keeps its message", {
+  nul_text <- lex_utf8_rows(lex_cases$invalid_utf8$twin)$message
+  comment_text <- lex_utf8_rows(lex_cases$invalid_utf8_comment$body)$message
+  inputs <- list(
+    comment = list(lex_cases$invalid_utf8_comment$body, comment_text),
+    past_nul = list(lex_cases$invalid_utf8$twin, nul_text),
+    agent = list(lex_bytes("User-agent: a", lex_e9, "\nDisallow: /a\n"),
+                 lex_short_utf8),
+    key = list(lex_bytes(lex_head, "Dis", as.raw(0xff), "allow: /a\n"),
+               lex_short_utf8),
+    sitemap = list(lex_bytes(lex_head, "Disallow: /a\n",
+                             "Sitemap: https://example.com/", lex_e9, "\n"),
+                   lex_short_utf8),
+    no_slash = list(lex_bytes(lex_head, "Disallow: ", lex_e9, "\n"),
+                    lex_short_utf8),
+    before_group = list(lex_bytes("Disallow: /", lex_e9, "\n", lex_head,
+                                  "Disallow: /a\n"), lex_short_utf8),
+    # Google's line buffer keeps 16,663 bytes; the stray byte lies past it.
+    past_buffer = list(lex_bytes(lex_head, "Disallow: /", strrep("a", 16663L),
+                                 lex_e9, "\n"), lex_short_utf8),
+    # The buffer splits a valid character, which is no bad byte in the value.
+    split_char = list(lex_bytes(lex_head, "Disallow: /", strrep("a", 16651L),
+                                "\u00e9", lex_e9, "\n"), lex_short_utf8)
+  )
+  expect_match(nul_text, "after the line's first NUL", fixed = TRUE)
+  expect_match(comment_text, "Only a comment holds", fixed = TRUE)
+  for (name in names(inputs)) {
+    rows <- lex_utf8_rows(inputs[[name]][[1L]])
+    expect_identical(rows$message, inputs[[name]][[2L]], label = name)
+  }
+  expect_identical(nrow(lex_utf8_rows(raw(0))), 0L)
 })
