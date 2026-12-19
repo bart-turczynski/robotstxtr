@@ -887,6 +887,18 @@ validation_unsupported <- c(
 #'     at most, then a count; it suggests no rewrite, since the added byte
 #'     of a \code{/*} form can change which rule wins. A body cut at
 #'     \code{max_bytes} is checked on the lines read. \cr
+#'   \code{rule_wildcard_length_split} \tab warning \tab
+#'     An Allow and a Disallow of one group decide a path one way for Google
+#'     and Bing and the other for Yandex (\code{Allow: /} with
+#'     \code{Disallow: /*} blocks \code{/} on Google and Bing and opens it on
+#'     Yandex): Google and Bing count each \code{*} and a final \code{$} in
+#'     a rule's length, Yandex neither. Anchored on the Disallow line; the
+#'     message names the first Allow that shows it, a path, and which of the
+#'     package's Google, Bing, Yandex and RFC 9309 matchers allow it and
+#'     which block it. Past a fixed amount of work, as for
+#'     \code{rule_slash_split}, Disallows get no row and
+#'     \code{rule_check_stopped} says so. Not reported for a body cut at
+#'     \code{max_bytes}. \cr
 #'   \code{rule_slash_pair} \tab info \tab
 #'     The same crawlers have a literal Allow or Disallow pattern both
 #'     without and with a trailing \code{/} (\code{/notes} and
@@ -983,7 +995,8 @@ validation_unsupported <- c(
 #'     row and \code{rule_check_stopped} says so. Not reported for a body
 #'     cut at \code{max_bytes}. \cr
 #'   \code{rule_check_stopped} \tab info \tab
-#'     The file is too large for \code{rule_slash_pair},
+#'     The file is too large for \code{rule_wildcard_length_split},
+#'     \code{rule_slash_pair},
 #'     \code{rule_slash_split}, \code{rule_end_anchor_query},
 #'     \code{rule_query_parameter_valueless},
 #'     \code{allow_reopens_through_query},
@@ -1495,6 +1508,23 @@ validation_unsupported <- c(
 #' also runs on a body cut at `max_bytes`: lines past the cut cannot revive
 #' the Disallow.
 #'
+#' For `rule_wildcard_length_split`, the longest matching rule decides a path
+#' on every reader, but they measure it differently. Google's matcher counts a
+#' rule's bytes as written, each `*` and a final `$` among them, and the Bing
+#' tester agrees; the Yandex tester counts neither (observed July 2026). The
+#' package's RFC 9309 matcher counts literal characters only, by its default
+#' reading: RFC 9309 does not say. A pair is a candidate when the winner
+#' (Allow on a tie) changes once `*` and a final `$` are left out of both
+#' lengths, and both rules match a common path, as Google's matcher reads each
+#' alone. The row needs such a path, with no dot segment, that for every
+#' crawler the group names Google's and Bing's matchers decide by one line of
+#' the pair and Yandex's by the other, under every rule of the file, and both
+#' lines must be ones each reader applies: a line some reader skips gets no
+#' row here. The RFC 9309 matcher's answer on that path is named on its side
+#' when it decides by one of the two lines. Pairs from two groups for one
+#' crawler are not compared. The message gives no fix: which reading is meant
+#' is the site's choice.
+#'
 #' For `duplicate_rule`, two rules are the same when type and canonical
 #' value are byte-identical, as for `disallow_tied_by_allow`, so `/x` and
 #' `/x*` are not duplicates. Groups that name the same crawler are combined,
@@ -1970,8 +2000,9 @@ robots_validate_text <- function(robots_txt, source_id = "supplied",
 #' Validate a robots.txt document with no work limit
 #'
 #' Validates `robots_txt` as [robots_validate_text()] does, but runs the
-#' seven checks that [robots_validate_text()] reads within a fixed amount
-#' of work (`rule_slash_pair`, `rule_slash_split`, `rule_end_anchor_query`,
+#' eight checks that [robots_validate_text()] reads within a fixed amount
+#' of work (`rule_wildcard_length_split`, `rule_slash_pair`,
+#' `rule_slash_split`, `rule_end_anchor_query`,
 #' `rule_query_parameter_valueless`, `allow_reopens_through_query`,
 #' `rule_render_resource_blocked` and `rule_prefix_sibling`) with no limit.
 #' Where [robots_validate_text()] gives a `rule_check_stopped` row, this
@@ -2947,10 +2978,11 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # `per_line`: keep every row of a code however many there are; FALSE gives
   # summarize_bulk_rows()'s one row for many (ROBO-nvifltak) and, on an HTML
   # body, html_body_kept()'s rows only (ROBO-xwldycai).
-  # `budget` is the work budget of the seven checks that stop at one and
+  # `budget` is the work budget of the eight checks that stop at one and
   # say so in a rule_check_stopped row: NULL gives each its default
-  # (slash_budget()), Inf none (robots_validate_full(), ROBO-zaefexrc). Inf
-  # also lifts the near-miss rows' limits (user_agent_near_miss_compare()).
+  # (slash_budget(), rule_length_budget()), Inf none (robots_validate_full(),
+  # ROBO-zaefexrc). Inf also lifts the near-miss rows' limits
+  # (user_agent_near_miss_compare()).
   # `extra_crawlers`: the caller's own crawler names for the near-miss
   # rows (ROBO-zinrdljp), as validate_extra_crawlers() returns them.
   # A 2xx body cut at max_bytes (RFC 9309 section 2.5, ROBO-ldpahknv) is
@@ -4064,6 +4096,30 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     add_diagnostic(found$line, "info", "rule_star_led_pattern",
                    found$directive, found$message)
   }
+  # An Allow and a Disallow that Google and Bing rank one way and Yandex the
+  # other, by how they count `*` and a final `$` (ROBO-uhmkmzfw). A later
+  # rule could decide the path instead, so a cut body is skipped. The
+  # message names each reader's answer, so it takes no NUL sentence.
+  if (cut_runs("rule_wildcard_length_split", body_truncated)) {
+    found <- rule_length_split_diagnostics(
+      bytes, groups, function() rule_readings(bytes, parsed, groups, views),
+      budget = budget
+    )
+    if (nrow(found) > 0L) {
+      add_chunk(
+        found$line, "warning", "rule_wildcard_length_split", "disallow",
+        vapply(raw_lines[found$line], render_validation_line, "",
+               USE.NAMES = FALSE),
+        found$message
+      )
+    }
+    if (!is.null(attr(found, "stopped"))) {
+      add_diagnostic(
+        NA_integer_, "info", "rule_check_stopped", NA_character_,
+        slash_stop_message("length_split", attr(found, "stopped"))
+      )
+    }
+  }
   # A literal `P` and `P/` of one type for the same crawlers (ROBO-roypaoox).
   # Later lines cannot undo a pair, so a cut body is checked too.
   found <- slash_pair_diagnostics(groups, budget = budget)
@@ -4540,6 +4596,8 @@ validation_cut_skips <- c(
     "a Disallow whose query holds a `/` Claude-User reads as `%2F`",
   rule_query_parameter_position =
     "a query parameter rule that misses the parameter in a later position",
+  rule_wildcard_length_split =
+    "an Allow and a Disallow that readers rank apart by how they count `*`",
   rule_slash_split =
     "a path whose bare and slash forms get different decisions",
   rule_end_anchor_query =
@@ -11897,9 +11955,10 @@ slash_stop <- function(rules, at, checked) {
 # The rule_check_stopped row's text, for the split check (`kind`
 # "split"), the pair check ("pair"), the end-anchor check ("end_anchor"),
 # the valueless-parameter check ("query_valueless"), the reopen check
-# ("allow_reopen"), the render-resource check ("render_resource") or the
-# prefix-sibling check ("prefix_sibling"), in plain words with the file's
-# own counts and its earliest skipped value.
+# ("allow_reopen"), the render-resource check ("render_resource"), the
+# prefix-sibling check ("prefix_sibling") or the rule-length check
+# ("length_split"), in plain words with the file's own counts and its
+# earliest skipped value.
 slash_stop_message <- function(kind, stop) {
   if (kind == "end_anchor") {
     return(paste(end_anchor_stop_intro(stop),
@@ -11920,6 +11979,10 @@ slash_stop_message <- function(kind, stop) {
   if (kind == "allow_reopen") {
     return(paste(reopen_stop_intro(stop),
                  slash_stop_counts(stop, "do the same")))
+  }
+  if (kind == "length_split") {
+    return(paste(rule_length_stop_intro(stop),
+                 slash_stop_counts(stop, "split the readers that way")))
   }
   shown <- slash_shown(stop$value)
   rules <- if (stop$found == 1L) "1 rule" else sprintf("%d rules", stop$found)

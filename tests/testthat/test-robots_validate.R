@@ -102,6 +102,9 @@ inventory <- rbind(inventory, data.frame(
 ), data.frame(
   code = "user_agent_near_miss", severity = "info|warning",
   owner = "crawler-near-miss", stringsAsFactors = FALSE
+), data.frame(
+  code = "rule_wildcard_length_split", severity = "warning",
+  owner = "validator-rule-length", stringsAsFactors = FALSE
 ))
 inventory$owner[inventory$code %in% c(
   "compressed_body", "byte_order_mark", "misplaced_byte_order_mark",

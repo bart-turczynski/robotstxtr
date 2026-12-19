@@ -563,6 +563,17 @@ Yandex counts neither `*` nor a final `$`; Allow still wins an equal count. This
 is one source of the rows where Google allows and Yandex disallows; the
 summary lists the others.
 
+The validator reports such a pair as `rule_wildcard_length_split` (warning, on
+the Disallow line; ROBO-uhmkmzfw): an Allow and a Disallow of one group that
+every reader applies, and a path that Google's and Bing's matchers decide by
+one line and Yandex's by the other, read under the whole file. The message
+names both lines, the path, and the package's RFC 9309 matcher where it
+decides by one of them; by its default reading it counts literal characters
+only, so it sides with Yandex. The first two fixtures get a row. The third
+does not: the paths the validator builds from `*%*` (`/%`, `/x%x`) hold a `%`
+that starts no escape, which no crawler sends, so they are dropped, and it
+builds no path such as `/%24`.
+
 Verdict: EXPECTED-SOURCED. The accepted Yandex corpus:
 `ydx-wildcard-specificity-matrix-v1` (`Disallow: /spec/literal/ab*` beats
 `Allow: /spec/literal/a**`; observations 2026-07-16 and 2026-07-17) and
