@@ -67,16 +67,27 @@ No input bytes, encoding status, backend decision or evidence grade change.
 
 `bing_rule_raw_non_ascii` (warning, ROBO-fridzewo) covers a rule whose
 value holds raw non-ASCII characters and none from the set. The package's
-Bing matcher compares such a rule byte for byte: it matches the raw URL,
-as Bing's tester did for a literal Cyrillic `п` rule
-([backend comparison](backend-comparison.md), `bing-unicode-above-latin1`),
-and misses the percent-encoded URL crawlers request, which Google's matcher
-blocks. That second half has no tester result, and the message says so.
-It advises writing the escape, naming the first character's.
+Bing matcher compares such a rule byte for byte: it matches the raw URL
+and misses the percent-encoded one, which Google's matcher blocks. Bing's
+tester measured both halves for Bingbot, and AdIdxBot gave the same
+escaped-URL result ([backend comparison](backend-comparison.md), row
+`bing-unicode-above-latin1`; robotstxt-cpp-bing
+`corpus/observations/bingbot-unicode-v1` and `adidxbot-unicode-v1`). The
+raw rule `Disallow: /p20/cyrillic/п$` disallowed the raw target
+(`obs-uni-bingbot-p20-cyrillic-literal`) and allowed `/p20/cyrillic/%D0%BF`
+and its lower-case form (`obs-uni-bingbot-p20-cyrillic-percent-upper`,
+`-percent-lower`). The escaped rule `Disallow: /p21/cyrillic/%D0%BF$`
+allowed the raw target (`obs-uni-bingbot-p21-cyrillic-literal`) and
+disallowed the escaped one (`obs-uni-bingbot-p21-cyrillic-percent-upper`).
+Each form matches only its own spelling, so the message advises adding the
+escaped form and keeping the raw one, naming the first character's escape.
 
-It reads the same lines as `bing_rule_inert_unicode`, misspelled names
-included, and keeps the Yandex check's scope: a well-formed UTF-8 value led
-by `/` or `*`, without a NUL. A rule that matches nothing for another
+It fires only on a rule Bingbot or AdIdxBot applies: a misspelled name
+one obeys, in a group it selects (the selection `bing_rule_inert_unicode`
+uses for those), or an exact name in a group either selects. A rule in a
+group only Yandex or Googlebot takes, or before any User-agent line, gets
+no row. It keeps the Yandex check's value scope: a well-formed UTF-8 value
+led by `/` or `*`, without a NUL. A rule that matches nothing for another
 reason (`Disallow: ж`, a NUL) gets no row. A value that also holds a set
 member gets the inert-set row only, since the rule is dropped either way.
 An escaped twin of the rule in the same group does not silence the row.

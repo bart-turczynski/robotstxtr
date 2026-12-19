@@ -85,10 +85,10 @@ bing_crawlers_prefix <- function(key, crawlers) {
 
 # A rule whose value holds raw non-ASCII characters outside the inert set
 # (bing_unicode_rule_diagnostic() finds none): the package's Bing matcher
-# compares it byte for byte, so it matches the raw URL, as Bing's tester did
-# for a Cyrillic rule (design/backend-comparison.md,
-# bing-unicode-above-latin1), and not the escaped one, which is package
-# behavior with no tester result. Only a well-formed UTF-8 value led by `/`
+# compares it byte for byte, so it matches the raw URL and not the escaped
+# one, as Bing's tester did for a raw Cyrillic rule; an escaped rule matched
+# only the escaped URL there (design/bing-unicode-warning.md, "Raw characters
+# outside the set"). Only a well-formed UTF-8 value led by `/`
 # or `*`, without a NUL, as yandex_unicode_rule_diagnostic() reads it: a rule
 # that matches no URL for another reason gets no row. Same line grammar and
 # `crawlers` as bing_unicode_rule_diagnostic().
@@ -135,13 +135,14 @@ bing_raw_rule_diagnostic <- function(line_bytes, crawlers = NULL) {
     message = paste0(
       bing_crawlers_prefix(key, crawlers),
       "The package's Bing matcher compares this rule byte for byte, so it ",
-      "does not match URLs that carry its non-ASCII characters ",
-      "percent-encoded, as crawlers request them: raw ", listed, ". Write ",
-      "the characters as escapes instead (",
+      "matches URLs that carry its non-ASCII characters raw, not ",
+      "percent-encoded: raw ", listed, ". Bing's tester did the same for a ",
+      "raw rule above U+00FF, and ",
+      "matched an escaped rule only to the escaped URL. Add the escaped ",
+      "form as a second rule (",
       paste0("%", gsub(" ", "%", hex[[1L]], fixed = TRUE)), " for U+",
-      sprintf("%04X", points[[1L]]), "). Bing's tester matched a raw ",
-      "Cyrillic rule to its raw URL, as this matcher does; that the rule ",
-      "misses the escaped URL is package behavior, not a tester result."
+      sprintf("%04X", points[[1L]]), ") and keep the raw one: each form ",
+      "matches only its own spelling."
     )
   )
 }
@@ -156,12 +157,35 @@ bing_rule_crawlers <- function(views) {
     return(list(line = integer(), crawlers = list()))
   }
   lines <- lapply(views$crawlers, function(own) {
-    held <- own$groups$group_id[own$groups$line %in% own$selected[[1L]]]
-    setdiff(own$rules$line[own$rules$group_id %in% held],
-            views$canonical$rules$line)
+    setdiff(bing_selected_rule_lines(own), views$canonical$rules$line)
   })
   line <- unlist(lines, use.names = FALSE)
   crawler <- rep(bing_crawler_labels[names(lines)], lengths(lines))
   by_line <- split(unname(crawler), line)
   list(line = as.integer(names(by_line)), crawlers = unname(by_line))
+}
+
+# The rule lines of the groups one Bing crawler selects, in its own inventory
+# `own` (an element of bing_crawler_inventories(), or bing_parse_inventory()
+# for its token).
+bing_selected_rule_lines <- function(own) {
+  held <- own$groups$group_id[own$groups$line %in% own$selected[[1L]]]
+  own$rules$line[own$rules$group_id %in% held]
+}
+
+# The rule lines Bingbot or AdIdxBot applies in `bytes`, by the selection
+# bing_rule_crawlers() uses: those of `views` (bing_crawler_views()), or,
+# where that is NULL and the two read the body as any token does, each
+# one's own parse. A rule in a group neither selects, or in no group, is
+# not among them.
+bing_applied_rule_lines <- function(bytes, views) {
+  crawlers <- if (is.null(views)) {
+    lapply(c(bingbot = "bingbot", adidxbot = "adidxbot"), function(token) {
+      bing_parse_inventory(list(bytes), token)[[1L]]
+    })
+  } else {
+    views$crawlers
+  }
+  unique(unlist(lapply(crawlers, bing_selected_rule_lines),
+                use.names = FALSE))
 }

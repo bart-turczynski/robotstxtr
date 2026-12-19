@@ -199,9 +199,38 @@ test_that("canonical message: bing_rule_raw_non_ascii", {
   expect_match(rows$message, "raw U+0436 (UTF-8 D0 B6, line byte 12)",
                fixed = TRUE)
   expect_match(rows$message, "(%D0%B6 for U+0436)", fixed = TRUE)
-  expect_match(rows$message, "not a tester result", fixed = TRUE)
+  # Bing's tester measured both halves for a raw and an escaped Cyrillic
+  # rule (bingbot-unicode-v1, p20 and p21): the advice keeps both forms.
+  expect_match(rows$message, "matched an escaped rule only to the escaped URL",
+               fixed = TRUE)
+  expect_match(rows$message, "and keep the raw one", fixed = TRUE)
+  expect_no_match(rows$message, "tester result", fixed = TRUE)
+  expect_no_match(rows$message, "instead", fixed = TRUE)
   expect_no_match(rows$message, "ignores this rule", fixed = TRUE)
   expect_snapshot(rows$message)
+})
+
+test_that("the raw-rule row reads only rules a Bing crawler applies", {
+  lines_of <- function(text) bing_raw_rows(robots_validate_text(text))$line
+  # A group Bingbot and AdIdxBot pass over, and a rule before any group.
+  expect_identical(lines_of(paste0(
+    "User-agent: Yandex\nDisallow: /кат\nUser-agent: *\nDisallow: /tmp\n"
+  )), integer())
+  expect_identical(lines_of("User-agent: Googlebot\nDisallow: /ж\n"),
+                   integer())
+  expect_identical(lines_of("Disallow: /ж\n"), integer())
+  # Groups either crawler selects keep the row.
+  expect_identical(lines_of("User-agent: *\nDisallow: /ж\n"), 2L)
+  expect_identical(lines_of("User-agent: bingbot\nDisallow: /ж\n"), 2L)
+  expect_identical(lines_of(paste0(
+    "User-agent: adidxbot\nDisallow: /ж\nUser-agent: *\nDisallow: /a\n"
+  )), 2L)
+  # The same selection where a misspelled line gives the crawlers their own
+  # reading of the file.
+  expect_identical(lines_of(paste0(
+    "User-agent: Yandex\nDisallow: /кат\n",
+    "User-agent: bingbot\nDisalow: /x\nDisallow: /ж\n"
+  )), 5L)
 })
 
 test_that("a value with a character from the set keeps the old row only", {
