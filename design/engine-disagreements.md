@@ -566,7 +566,10 @@ summary lists the others.
 The validator reports such a pair as `rule_wildcard_length_split` (warning, on
 the Disallow line; ROBO-uhmkmzfw): an Allow and a Disallow of one group that
 every reader applies, and a path that Google's and Bing's matchers decide by
-one line and Yandex's by the other, read under the whole file. The message
+one line and Yandex's by the other, read under the whole file. Bing's and
+Yandex's matchers are asked as their own crawlers, so a group Yandex's
+crawlers do not select gets no row, and Bing's is named only where Bing's
+crawlers select the group. The message
 names both lines, the path, and the package's RFC 9309 matcher where it
 decides by one of them; by its default reading it counts literal characters
 only, so it sides with Yandex on the first two fixtures, which each get a row.

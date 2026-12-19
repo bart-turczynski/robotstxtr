@@ -15,12 +15,19 @@ length_body <- function(...) {
   paste0(paste(c(...), collapse = "\n"), "\n")
 }
 
-# What each reader decides for the path a row's message names, for `token`.
+# What each reader decides for the path a row's message names: Google's and
+# the RFC 9309 matchers as `token`, Bing's as Bingbot and Yandex's as
+# YandexBot. NA where the reader decides by neither line the message names.
 reader_answers <- function(txt, message, token = "examplebot") {
   path <- sub("^Readers disagree on the path '([^']*)'.*$", "\\1", message)
-  vapply(c("google", "bing", "yandex", "rfc9309"), function(reader) {
-    robots_evaluate_text_v1(txt, paste0("https://example.com", path), token,
-                            reader, reader)$results$url_decision
+  lines <- as.integer(regmatches(message, gregexpr("(?<=line )[0-9]+",
+                                                   message, perl = TRUE))[[1L]])
+  as <- c(google = token, bing = "bingbot", yandex = "YandexBot",
+          rfc9309 = token)
+  vapply(names(as), function(reader) {
+    found <- robots_evaluate_text_v1(txt, paste0("https://example.com", path),
+                                     as[[reader]], reader, reader)$results
+    if (found$matched_line %in% lines) found$url_decision else NA_character_
   }, "")
 }
 
@@ -43,6 +50,7 @@ named_sides <- function(message) {
 expect_sides_match <- function(txt, message, token = "examplebot") {
   answers <- reader_answers(txt, message, token)
   sides <- named_sides(message)
+  answers <- answers[!is.na(answers)]
   expect_identical(sides$allow, sort(names(answers)[answers == "allow"]))
   expect_identical(sides$block, sort(names(answers)[answers == "disallow"]))
 }
@@ -122,13 +130,38 @@ test_that("pairs every reader ranks alike get no row", {
   }
 })
 
-test_that("each crawler of a named group must get the same split", {
-  txt <- length_body("User-agent: foo", "User-agent: bar", "Allow: /",
+test_that("a reader is named only for a group its crawler selects", {
+  # Yandex's crawlers select neither a Googlebot group nor a `*` group beside
+  # one of their own: no reader then disagrees with Google there.
+  files <- list(
+    length_body("User-agent: Googlebot", "Allow: /", "Disallow: /*"),
+    length_body("User-agent: foo", "User-agent: bar", "Allow: /",
+                "Disallow: /*"),
+    length_body("User-agent: *", "Allow: /", "Disallow: /*", "",
+                "User-agent: Yandex", "Disallow: /private")
+  )
+  for (txt in files) {
+    expect_identical(nrow(length_rows(txt)), 0L, label = txt)
+  }
+  # A Yandex group: Bing's crawlers take `*`, so Bing's matcher is not named.
+  txt <- length_body("User-agent: *", "Disallow: /tmp", "",
+                     "User-agent: Yandex", "Allow: /", "Disallow: /*")
+  rows <- length_rows(txt)
+  expect_identical(rows$line, 6L)
+  expect_match(rows$message, paste0(
+    "Readers disagree on the path '/': Google's matcher blocks it by this ",
+    "Disallow (line 6, '/*'), and the package's Yandex and RFC 9309 matchers ",
+    "allow it by the Allow on line 5 ('/')."
+  ), fixed = TRUE)
+  expect_sides_match(txt, rows$message, "Yandex")
+  # Bingbot's own group: Bing's matcher sides with Google.
+  txt <- length_body("User-agent: bingbot", "User-agent: Yandex", "Allow: /",
                      "Disallow: /*")
   rows <- length_rows(txt)
   expect_identical(rows$line, 4L)
-  expect_sides_match(txt, rows$message, "foo")
-  expect_sides_match(txt, rows$message, "bar")
+  expect_match(rows$message, "Google's matcher and the package's Bing matcher",
+               fixed = TRUE)
+  expect_sides_match(txt, rows$message, "Yandex")
   # A group naming only a value no reader takes as a crawler's name.
   expect_identical(nrow(length_rows(
     length_body("User-agent: foo/1.0 bar", "Allow: /", "Disallow: /*")
@@ -166,13 +199,14 @@ test_that("past its work budget the check stops in line order and says so", {
   txt <- paste0("User-agent: *\n",
                 paste0("Allow: /p", k, "\nDisallow: /p", k, "*\n",
                        collapse = ""))
-  # The first Disallow with a pair pays the RFC 9309 call (12,500), the
-  # readers' parses (50 a rule) and the round's three calls (37,500). Each
-  # pays 10.15 to find its pairs among three Allows, 86 for its first pair's
-  # paths and three reads of two paths over the group's six rules, and 2,400
-  # for its RFC 9309 read: 52,796 for one, 55,292 for two.
+  # The first Disallow with a pair pays the RFC 9309 call and rule_readings()
+  # (12,500 and 80 a rule of the file) and the round's three calls (25,000
+  # and 5 a rule each). Each pays 10.15 to find its pairs among three Allows,
+  # 122 for its first pair's paths and reads (50, and a unit a rule for each
+  # of Google's crawler and Bing's and Yandex's five, on two paths), and 2,400
+  # for its RFC 9309 read: 90,602 for one, 93,134 for two.
   d <- validate_document_bytes(charToRaw(txt), "s", "supplied",
-                               budget = 54000)$diagnostics
+                               budget = 92000)$diagnostics
   expect_identical(d$line[d$code == "rule_wildcard_length_split"], 3L)
   stop <- d$message[d$code == "rule_check_stopped" &
                       grepl("rank apart", d$message, fixed = TRUE)]
@@ -191,6 +225,17 @@ test_that("past its work budget the check stops in line order and says so", {
   expect_false("rule_check_stopped" %in% full$code)
   # The default budget reads all three.
   expect_identical(length_rows(txt)$line, c(3L, 5L, 7L))
+  # Each reader call parses the whole file: a thousand rules of another group
+  # cost 95 a rule more, so the first Disallow costs over 185,000.
+  other <- paste0("User-agent: other\n",
+                  paste0("Disallow: /o", seq_len(1000L), "\n", collapse = ""))
+  bytes <- charToRaw(paste0(other, "\n", txt))
+  d <- validate_document_bytes(bytes, "s", "supplied",
+                               budget = 150000)$diagnostics
+  expect_false("rule_wildcard_length_split" %in% d$code)
+  stop <- d$message[d$code == "rule_check_stopped" &
+                      grepl("rank apart", d$message, fixed = TRUE)]
+  expect_match(stop, "so none of them were checked", fixed = TRUE)
 })
 
 test_that("a field-name typo Bing's crawlers obey does not silence it", {
@@ -227,17 +272,19 @@ test_that("the default budget covers the RFC 9309 reads and finding pairs", {
   k <- seq_len(400L)
   txt <- paste0("User-agent: *\n", paste0("Allow: /p", k, "?\n", collapse = ""),
                 paste0("Disallow: /*.js", k, "$\n", collapse = ""))
-  # The first Disallow costs 415,336 with the parses, the RFC 9309 call and
-  # the round; each other 325,286, mostly its RFC 9309 read over 801 rules:
+  # The first Disallow costs 493,687 with the parses, the RFC 9309 call and
+  # the round; each other 330,092, mostly its RFC 9309 read over 801 rules:
   # four fit in 1,500,000.
   d <- robots_validate_text(txt)$diagnostics
   stop <- d$message[d$code == "rule_check_stopped" &
                       grepl("rank apart", d$message, fixed = TRUE)]
   expect_match(stop, "only the first 4 were checked", fixed = TRUE)
   # Pairs are found only for the Disallows reached. Here 300 Allows each pair
-  # with all 300 Disallows (601 rules): the first Disallow costs 324,131 with
-  # the parses, the call and the round, each other 244,081, so five fit and
-  # the sixth is looked at but does not fit; no other is.
+  # with all 300 Disallows (601 rules): the first Disallow costs 392,282 with
+  # the parses, the call and the round, each other 247,687, so five fit and
+  # the sixth is looked at but does not fit; no other is. Only the first
+  # settles in that round, as an earlier Disallow decides the others' first
+  # paths; a second round (84,015 for its calls) settles two more.
   n <- sprintf("%04d", seq_len(300L))
   big <- paste0("User-agent: *\n",
                 paste0("Allow: /a", n, "\n", collapse = ""),
@@ -252,7 +299,7 @@ test_that("the default budget covers the RFC 9309 reads and finding pairs", {
   d <- robots_validate_text(big)$diagnostics
   stop <- d$message[d$code == "rule_check_stopped" &
                       grepl("rank apart", d$message, fixed = TRUE)]
-  expect_match(stop, "only the first 5 were checked", fixed = TRUE)
+  expect_match(stop, "only the first 3 were checked", fixed = TRUE)
   expect_identical(seen$calls, 6L)
 })
 
@@ -261,7 +308,9 @@ test_that("a line one reader skips gets no row", {
   # it allows `/` because it never reads the Disallow, not by its length.
   txt <- c(charToRaw("User-agent: *\nAllow: /\nDisallow: /* # "),
            as.raw(0xff), charToRaw("\n"))
-  answers <- reader_answers(txt, "Readers disagree on the path '/'")
+  answers <- reader_answers(txt, paste(
+    "Readers disagree on the path '/': (line 3) (line 2)"
+  ))
   expect_identical(unname(answers), c("disallow", "disallow", "allow",
                                       "allow"))
   expect_identical(nrow(length_rows(txt)), 0L)
