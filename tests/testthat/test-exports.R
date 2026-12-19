@@ -8,6 +8,8 @@ test_that("the namespace exports exactly the public functions", {
     "allowed_by_robots_url",
     "as_legacy_robots_decisions_v1",
     "robots_body",
+    "robots_capture",
+    "robots_capture_data",
     "robots_compare_documents",
     "robots_compare_fetches",
     "robots_engine_contract_v1",
@@ -16,6 +18,7 @@ test_that("the namespace exports exactly the public functions", {
     "robots_evaluate_url_v1",
     "robots_fetch",
     "robots_inspect_user_agents",
+    "robots_origin_key",
     "robots_resolve_matcher_profile_v1",
     "robots_validate_full",
     "robots_validate_text",
@@ -25,13 +28,17 @@ test_that("the namespace exports exactly the public functions", {
   expect_identical(sort(exports, method = "radix"), expected)
 })
 
-test_that("the five print methods are registered, and no other S3 method", {
+test_that("only the documented display methods are registered", {
   expected <- c(
+    "format.robots_capture",
+    "print.robots_capture",
     "print.robots_decisions",
     "print.robots_engine_decisions_v1",
     "print.robots_fetch_comparison",
     "print.robots_fetches",
-    "print.robots_validations"
+    "print.robots_validations",
+    "str.robots_capture",
+    "summary.robots_capture"
   )
   methods <- getNamespaceInfo("robotstxtr", "S3methods")
   registered <- paste(methods[, 1L], methods[, 2L], sep = ".")

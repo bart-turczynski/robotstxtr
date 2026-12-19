@@ -53,6 +53,8 @@ reference:
       and read back a stored body.
     contents:
       - robots_fetch
+      - robots_capture
+      - robots_origin_key
       - robots_compare_fetches
       - robots_body
 

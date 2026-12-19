@@ -60,17 +60,18 @@ pl_skip_if_no_native <- function() {
   dll
 }
 
-# The frozen public export surface. getNamespaceExports() returns exactly these
-# sixteen symbols; the five S3 print methods register for dispatch but are not
-# in the exports set. Adding an export is a deliberate API change that MUST
-# update this list (and the setequal freeze below will otherwise fail).
+# The frozen public export surface. S3 methods register for dispatch separately.
+# Every deliberate addition to the public API must update this list.
 # robots_compare_fetches joined in ROBO-syoccfej, robots_validate_full in
 # ROBO-zaefexrc, robots_compare_documents in ROBO-wkxsizby.
+# ROBO-rmbyiizm adds the capture functions and offline origin key.
 pl_public_exports <- c(
   "allowed_by_robots_text",
   "allowed_by_robots_url",
   "as_legacy_robots_decisions_v1",
   "robots_body",
+  "robots_capture",
+  "robots_capture_data",
   "robots_compare_documents",
   "robots_compare_fetches",
   "robots_engine_contract_v1",
@@ -79,6 +80,7 @@ pl_public_exports <- c(
   "robots_evaluate_url_v1",
   "robots_fetch",
   "robots_inspect_user_agents",
+  "robots_origin_key",
   "robots_resolve_matcher_profile_v1",
   "robots_validate_full",
   "robots_validate_text",

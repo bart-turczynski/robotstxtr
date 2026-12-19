@@ -247,6 +247,10 @@
 #'   in [robots_fetch()].
 #'   Any other value is a call-level error, raised before any request.
 #'
+#' @param capture Optional fresh [robots_capture()] collector. The default
+#'   `NULL` keeps no additional evidence. The returned object is unchanged.
+#'   Both the ordinary result and private evidence can contain secrets.
+#'
 #' @section Destination robots.txt:
 #' A robots.txt request that redirects to another site often lands on an HTML
 #' page, so the origin reads as having no rules. With
@@ -313,7 +317,7 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
                          fetch_user_agent = NULL, ssrf_guard = TRUE,
                          safety_level = "strict",
                          fetch_allow_ranges = character(),
-                         destination_robots = FALSE) {
+                         destination_robots = FALSE, capture = NULL) {
   # --- Call-level input validation / shared fetch controls (PRD 6.6). --------
   # destination_robots first, in all three entry points (ROBO-ybhwztid).
   validate_destination_robots(destination_robots)
@@ -333,11 +337,15 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
     fetch_user_agent
   }
 
+  if (!is.null(capture)) {
+    capture_start(capture, fetch_ua, timeout, max_bytes_int, ssrf_guard,
+                  safety_level, fetch_allow_ranges, destination_robots, url)
+  }
   n <- length(url)
 
   # --- Per-element fetch-origin (PRD 6.3). A URL is fetch-eligible only when it
   # has a grouping key; otherwise it is input-invalid and never fetched.
-  origin <- vapply(url, robots_origin, character(1L), USE.NAMES = FALSE)
+  origin <- robots_origin_key(url)
   eligible <- !is.na(origin)
 
   # --- Grouping (PRD 6.5): fetch each DISTINCT origin exactly once, in
@@ -355,7 +363,8 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
   for (i in seq_len(n_src)) {
     results[[i]] <- acquire_robots(
       distinct_origins[[i]], timeout, fetch_ua, max_bytes_int, ssrf_guard,
-      safety_level, fetch_allow_ranges
+      safety_level, fetch_allow_ranges, capture = capture,
+      source_id = source_ids[[i]]
     )
   }
 
@@ -404,16 +413,18 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
     stringsAsFactors = FALSE
   )
 
-  if (!destination_robots) {
-    return(new_robots_fetches(map, robots))
+  followed <- NULL
+  if (destination_robots) {
+    followed <- destination_follow_ups(
+      robots, results, timeout, fetch_ua, max_bytes_int, ssrf_guard,
+      safety_level, fetch_allow_ranges, capture
+    )
   }
-  # --- Opt-in destination reads (ROBO-ybhwztid): never applied to `map` or
-  # `robots`, which stay those of a call without them.
-  followed <- destination_follow_ups(
-    robots, results, timeout, fetch_ua, max_bytes_int, ssrf_guard,
-    safety_level, fetch_allow_ranges
-  )
-  new_robots_fetches(map, robots, followed)
+  out <- new_robots_fetches(map, robots, followed)
+  if (!is.null(capture)) {
+    capture_write(capture, capture_finish(capture, out))
+  }
+  out
 }
 
 # The destination robots.txt URL of an origin row whose fetch ended with a
@@ -467,7 +478,7 @@ robots_url_key <- function(url) {
 # the `destination_map` link frame.
 destination_follow_ups <- function(robots, results, timeout, fetch_ua,
                                    max_bytes, ssrf_guard, safety_level,
-                                   fetch_allow_ranges) {
+                                   fetch_allow_ranges, capture = NULL) {
   wanted <- vapply(seq_len(nrow(robots)), function(i) {
     destination_robots_url(
       robots$robots_url[[i]], robots$effective_url[[i]],
@@ -476,14 +487,20 @@ destination_follow_ups <- function(robots, results, timeout, fetch_ua,
   }, character(1L))
   distinct <- unique(wanted[!is.na(wanted)])
   ids <- sprintf("destination_%d", seq_along(distinct))
-  read <- lapply(distinct, function(robots_url) {
+  read <- lapply(seq_along(distinct), function(i) {
+    robots_url <- distinct[[i]]
     k <- match(robots_url, robots$robots_url)
     if (!is.na(k)) {
+      if (!is.null(capture)) {
+        capture_write(capture, {
+          capture$links[[ids[[i]]]] <- robots$source_id[[k]]
+        })
+      }
       return(results[[k]])
     }
     acquire_robots(
       robots_url, timeout, fetch_ua, max_bytes, ssrf_guard, safety_level,
-      fetch_allow_ranges
+      fetch_allow_ranges, capture = capture, source_id = ids[[i]]
     )
   })
   linked <- which(!is.na(wanted))

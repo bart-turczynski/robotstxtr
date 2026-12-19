@@ -60,9 +60,12 @@ acquire_within_budget <- function(budget, expr) {
 
 # One fetch, spending one request of the budget (checked when its hop was
 # prepared).
-acquire_fetch_budgeted <- function(binding, budget = NULL) {
+acquire_fetch_budgeted <- function(binding, budget = NULL, capture = NULL) {
   if (!is.null(budget)) {
     budget$remaining <- budget$remaining - 1L
+  }
+  if (!is.null(capture)) {
+    return(capture_fetch(capture, binding))
   }
   acquire_call(acquire_fetch(binding))
 }
@@ -70,10 +73,14 @@ acquire_fetch_budgeted <- function(binding, budget = NULL) {
 # Run one ssrfr call, turning a misuse error (class `ssrfr_error`) into a
 # robotstxtr error. Arguments are validated before they reach ssrfr, so this
 # signals a defect in this module rather than bad caller input.
-acquire_call <- function(expr) {
+acquire_call <- function(expr, private = FALSE) {
   tryCatch(expr, ssrfr_error = function(e) {
     robots_abort(
-      paste0("ssrfr refused the acquisition request: ", conditionMessage(e)),
+      if (private) {
+        "ssrfr refused the acquisition request."
+      } else {
+        paste0("ssrfr refused the acquisition request: ", conditionMessage(e))
+      },
       "robotstxtr_acquisition_error"
     )
   })
@@ -198,17 +205,15 @@ acquire_refusal_message <- function(code, terminal) {
 # libcurl and the status line disagree on are `body_too_large`, keeping the
 # final status and URL; ssrfr returns none of that body, so nothing is stored.
 #
-# ssrfr fails a response with more than one Location field as
-# "protocol-error" with check "location", whatever its status. On a 3xx that
-# is the redirect without a usable Location it would have been. On any other
-# status ssrfr has refused the body, so it stays a `network_error`. libcurl
-# >= 8.18 refuses such a response first ("Multiple Location headers"), which
-# ssrfr reports as a "protocol-error" with check "transport" and no status,
-# so it is a `network_error` whatever its status (ssrfr SSRF-xhobpkza).
+# A completed 3xx with multiple Location fields has no usable target.
+# ssrfr can also report check "location" and a 3xx status when libcurl
+# stopped at the second field. In that case ssrfr has no field count and
+# the interrupted transfer remains a `network_error`.
 acquire_failure_result <- function(x, binding, redirect_count, redirect_hops,
                                    max_bytes) {
   if (identical(x$cause, "protocol-error") &&
-        identical(x$detail$check, "location")) {
+        identical(x$detail$check, "location") &&
+        isTRUE(binding$state$location_count > 1L)) {
     status <- binding$state$status
     if (!is.null(status) && status >= 300L && status <= 399L) {
       return(acquire_no_location_result(
@@ -293,7 +298,7 @@ acquire_location_target <- function(location, base) {
     error = function(e) NA_character_
   )
   if (length(target) != 1L || is.na(target) || !nzchar(target)) {
-    return(location)
+    return(NULL)
   }
   target
 }
@@ -383,17 +388,39 @@ acquire_loop_result <- function(location, status, redirect_count,
 # environment acquire_fetch_budgeted() reads.
 acquire_robots <- function(robots_url, timeout, fetch_ua, max_bytes,
                            ssrf_guard = TRUE, safety_level = "strict",
-                           fetch_allow_ranges = character(), budget = NULL) {
+                           fetch_allow_ranges = character(), budget = NULL,
+                           capture = NULL, source_id = NULL) {
+  if (!is.null(capture)) {
+    capture_write(capture, {
+      capture$hops <- list()
+      capture$started <- capture_clock()
+      capture$remaining <- budget$remaining
+    })
+  }
   policy <- acquire_policy(
     timeout, fetch_ua, max_bytes, ssrf_guard, safety_level, fetch_allow_ranges
   )
+  result <- acquire_chain(robots_url, policy, max_bytes, budget, capture)
+  if (!is.null(capture)) {
+    capture_write(capture, capture_chain(
+      capture, source_id, robots_url, policy, budget, result
+    ))
+  }
+  result
+}
+
+acquire_chain <- function(robots_url, policy, max_bytes, budget, capture) {
+  prepare <- function(url, request = NULL, from = NULL) {
+    if (!is.null(capture)) {
+      return(capture_prepare(capture, url, policy, request, from))
+    }
+    acquire_call(acquire_prepare_hop(url, policy, request, from))
+  }
   redirect_count <- 0L
   redirect_hops <- list()
   visited <- character(0)
 
-  binding <- acquire_within_budget(budget, acquire_call(acquire_prepare_hop(
-    robots_url, policy, request = list()
-  )))
+  binding <- acquire_within_budget(budget, prepare(robots_url, list()))
   if (!inherits(binding, "ssrfr_binding")) {
     return(acquire_outcome_result(
       binding, NULL, redirect_count, redirect_hops, max_bytes
@@ -401,7 +428,7 @@ acquire_robots <- function(robots_url, timeout, fetch_ua, max_bytes,
   }
 
   repeat {
-    response <- acquire_fetch_budgeted(binding, budget)
+    response <- acquire_fetch_budgeted(binding, budget, capture)
     if (!inherits(response, "ssrfr_response")) {
       return(acquire_outcome_result(
         response, binding, redirect_count, redirect_hops, max_bytes
@@ -417,8 +444,7 @@ acquire_robots <- function(robots_url, timeout, fetch_ua, max_bytes,
 
     # A 3xx. Only a 301, 302, 303, 307 or 308 with a non-empty Location is
     # followed. ssrfr returns a response with at most one Location field
-    # (several are a failure, acquire_failure_result(); under libcurl >=
-    # 8.18 a transport failure, ssrfr SSRF-xhobpkza).
+    # (several are a failure, see acquire_failure_result()).
     location <- binding$state$location
     if (!acquire_followable(status) || is.null(location) || !nzchar(location)) {
       return(acquire_no_location_result(
@@ -428,10 +454,17 @@ acquire_robots <- function(robots_url, timeout, fetch_ua, max_bytes,
     # An empty authority is logged as written: its WHATWG resolution would
     # name a host that is never requested.
     empty <- acquire_empty_authority(location)
-    target <- if (empty) {
-      location
-    } else {
-      acquire_location_target(location, binding$url)
+    target <- if (!empty) acquire_location_target(location, binding$url)
+    ambiguous <- is.null(target)
+    if (ambiguous) target <- location
+    if (!is.null(capture)) {
+      capture_write(capture, {
+        i <- binding$hop
+        capture$hops[[i]]$target <- target
+        if (ambiguous) {
+          capture$hops[[i]]$ambiguous_location <- TRUE
+        }
+      })
     }
     redirect_hops[[length(redirect_hops) + 1L]] <- list(
       from_url = binding$url, status = status, location_target = target
@@ -459,9 +492,9 @@ acquire_robots <- function(robots_url, timeout, fetch_ua, max_bytes,
     # request, so a refusal of the target (a downgrade under "strict") wins
     # over a loop.
     redirect <- list(status = status, location = location)
-    following <- acquire_within_budget(budget, acquire_call(
-      acquire_prepare_hop(location, policy, from = binding)
-    ))
+    following <- acquire_within_budget(
+      budget, prepare(location, from = binding)
+    )
     if (!inherits(following, "ssrfr_binding")) {
       return(acquire_outcome_result(
         following, binding, redirect_count, redirect_hops, max_bytes,
@@ -556,4 +589,97 @@ acquire_final_result <- function(response, status, url, redirect_count,
       response = response
     )
   )
+}
+
+# --- Opt-in private observations ---------------------------------------------
+
+# The same two operations with observations enabled. Keep the private pair
+# on this side of the boundary. Only its ordinary value drives the chain.
+acquire_diagnostic <- function(url, policy, request, from) {
+  ssrfr::ssrf_prepare_hop_diagnostic(url, policy, request, from)
+}
+
+acquire_private <- function(binding) {
+  ssrfr::ssrf_fetch_private(
+    binding, header_bytes = 65536L, failure_bytes = 1048576L, reports = TRUE
+  )
+}
+
+capture_record <- function(binding, outcome) {
+  ssrfr::ssrf_hop_record(binding, outcome, record_query = "include_sensitive")
+}
+
+capture_prepare <- function(capture, url, policy, request, from) {
+  start <- capture_write(capture, capture_clock())
+  pair <- acquire_call(
+    acquire_diagnostic(url, policy, request, from), private = TRUE
+  )
+  value <- pair$value
+  capture_write(capture, {
+    # Reserve the guard's hop number before recording optional observations.
+    # A missing preparation must not shift later fetches or redirects.
+    i <- value$hop
+    capture$hops[[i]] <- list(input = url)
+    bound <- inherits(value, "ssrfr_binding")
+    if (!isTRUE(pair$observations$complete)) {
+      capture$loss <- TRUE
+    }
+    hop <- list(
+      input = url, prepared_url = if (bound) value$url,
+      prepare_time = capture_write(capture, capture_time(start)),
+      prepare = pair$observations,
+      plan = if (bound) list(method = value$request$method,
+                             budget = value$budget),
+      fetch_time = NULL, fetch = NULL, record = NULL,
+      response = NULL, failure = NULL, private = NULL
+    )
+    if (!bound) {
+      hop$failure <- value
+      hop$record <- capture_write(capture, capture_record(NULL, value))
+    }
+    capture$hops[[i]] <- hop
+  })
+  value
+}
+
+capture_fetch <- function(capture, binding) {
+  start <- capture_write(capture, capture_clock())
+  fetched <- acquire_call(acquire_private(binding), private = TRUE)
+  pair <- fetched$diagnostic
+  value <- pair$value
+  capture_write(capture, {
+    i <- binding$hop
+    hop <- capture$hops[[i]]
+    hop$fetch_time <- capture_time(start)
+    hop$fetch <- pair$observations
+    if (!isTRUE(hop$fetch$complete)) {
+      capture$loss <- TRUE
+    }
+    hop$record <- capture_write(capture, capture_record(binding, value))
+    if (inherits(value, "ssrfr_response")) {
+      hop$response <- value
+      hop$returned_bytes <- length(value$body)
+    } else {
+      hop$failure <- value
+    }
+    hop$location <- binding$state$location
+    hop$ambiguous_location <- identical(value$detail$check, "location") ||
+      isTRUE(binding$state$location_count > 1L)
+    private <- list(attempt = fetched$capture$attempt)
+    for (key in c("headers", "failure_prefix", "reported_method",
+                  "reported_http_version")) {
+      component <- capture_write(
+        capture, ssrfr::ssrf_extract_sensitive(fetched, key)
+      )
+      payload <- key %in% c("headers", "failure_prefix")
+      if (isTRUE(component$capped) ||
+          (payload && identical(component$state, "unavailable"))) {
+        capture$loss <- TRUE
+      }
+      private[[key]] <- component
+    }
+    hop$private <- private
+    capture$hops[[i]] <- hop
+  })
+  value
 }
