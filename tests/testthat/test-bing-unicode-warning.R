@@ -144,6 +144,43 @@ test_that("Bing reads past Google's line buffer and NUL cut", {
                fixed = TRUE)
 })
 
+test_that("a raw rule outside the set matches the raw URL on Bing only", {
+  # Google's matcher escapes the rule (MaybeEscapePattern); the package's Bing
+  # matcher compares it as written, so it misses the escaped URL.
+  # Each cell: the escaped URL path, then the raw one.
+  decide <- function(rule, paths, reader) {
+    robots_evaluate_text_v1(
+      paste0("User-agent: *\nDisallow: ", rule, "\n"),
+      paste0("https://example.com", paths), "Foo", reader, reader
+    )$results$url_decision
+  }
+  readers <- c("google", "bing", "yandex", "rfc9309")
+  cases <- list(
+    list("/ж", c("/%D0%B6", "/ж"),
+         c("disallow allow", "allow disallow", "allow allow",
+           "disallow disallow")),
+    list("/%D0%B6", c("/%D0%B6", "/ж"),
+         c("disallow allow", "disallow allow", "disallow disallow",
+           "disallow disallow")),
+    # A character in the set: the package's Bing matcher drops the rule.
+    list("/é", c("/%C3%A9", "/é"),
+         c("disallow allow", "allow allow", "allow allow",
+           "disallow disallow"))
+  )
+  for (case in cases) {
+    got <- vapply(readers, function(reader) {
+      paste(decide(case[[1L]], case[[2L]], reader), collapse = " ")
+    }, "", USE.NAMES = FALSE)
+    expect_identical(got, case[[3L]], info = case[[1L]])
+  }
+})
+
+test_that("a raw character outside the set gets no inert-set row", {
+  report <- robots_validate_text("User-agent: *\nDisallow: /ж\n")
+  expect_identical(nrow(bing_unicode_rows(report)), 0L)
+  expect_false(any(startsWith(report$diagnostics$code, "bing_")))
+})
+
 test_that("URL validation preserves the fetched bytes and warning", {
   bytes <- charToRaw("User-agent: bingbot\nDisallow: /caf\u00e9\n")
   local_fake_ssrfr(function(req) {
