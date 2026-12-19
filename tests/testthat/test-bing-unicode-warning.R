@@ -290,21 +290,31 @@ test_that("the raw-rule row lists ten distinct characters and counts more", {
 })
 
 test_that("rules that match no URL for another reason get no raw-rule row", {
-  body <- c(
-    charToRaw(paste0(
-      "User-agent: *\n",
-      "Disallow: /%D0%B6\n",
-      "Disallow: /ok # ж\n# Disallow: /ж\n",
-      "Sitemap: https://example.com/ж\n",
-      "User-agent: ж\nDisallow: ж\nDisallowFoo: /ж\n",
-      "Disallow: /a"
-    )),
-    as.raw(0), charToRaw("ж\nDisallow: /caf"), as.raw(0xd0),
-    charToRaw("\nDisallow:\n")
-  )
-  report <- robots_validate_text(body)
-  expect_identical(nrow(bing_raw_rows(report)), 0L)
+  # Each value control sits in a `User-agent: *` group, which Bingbot and
+  # AdIdxBot select, so only the value checks keep it silent.
+  in_star <- function(...) {
+    body <- c(charToRaw("User-agent: *\n"), ...)
+    nrow(bing_raw_rows(robots_validate_text(body)))
+  }
+  expect_identical(in_star(charToRaw("Disallow: /ж\n")), 1L)
+  # Not led by `/` or `*`.
+  expect_identical(in_star(charToRaw("Disallow: ж\n")), 0L)
+  # A NUL in the value.
+  expect_identical(in_star(charToRaw("Disallow: /a"), as.raw(0),
+                           charToRaw("ж\n")), 0L)
+  # Malformed UTF-8 after a well-formed character.
+  expect_identical(in_star(charToRaw("Disallow: /жcaf"), as.raw(0xd0),
+                           charToRaw("\n")), 0L)
+  expect_identical(in_star(charToRaw(paste0(
+    "Disallow: /%D0%B6\n",
+    "Disallow: /ok # ж\n# Disallow: /ж\n",
+    "Sitemap: https://example.com/ж\n",
+    "DisallowFoo: /ж\nDisallow:\n",
+    "User-agent: ж\nDisallow: /a\n"
+  ))), 0L)
   expect_identical(nrow(bing_raw_rows(robots_validate_text(""))), 0L)
+  # Bing's parser keeps a leading BOM, and the rule has no User-agent line
+  # above it, so no group holds it: a scope control, not a value one.
   first <- robots_validate_text("﻿Disallow: /ж\n")
   expect_identical(nrow(bing_raw_rows(first)), 0L)
 })
