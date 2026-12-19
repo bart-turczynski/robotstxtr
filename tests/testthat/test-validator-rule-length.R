@@ -166,10 +166,13 @@ test_that("past its work budget the check stops in line order and says so", {
   txt <- paste0("User-agent: *\n",
                 paste0("Allow: /p", k, "\nDisallow: /p", k, "*\n",
                        collapse = ""))
-  # One Disallow's first pair costs 50 for its paths, three reads of two paths
-  # and one RFC 9309 read over the group's six rules: 686 units.
+  # The first Disallow with a pair pays the RFC 9309 call (12,500), the
+  # readers' parses (50 a rule) and the round's three calls (37,500). Each
+  # pays 10.15 to find its pairs among three Allows, 86 for its first pair's
+  # paths and three reads of two paths over the group's six rules, and 2,400
+  # for its RFC 9309 read: 52,796 for one, 55,292 for two.
   d <- validate_document_bytes(charToRaw(txt), "s", "supplied",
-                               budget = 700)$diagnostics
+                               budget = 54000)$diagnostics
   expect_identical(d$line[d$code == "rule_wildcard_length_split"], 3L)
   stop <- d$message[d$code == "rule_check_stopped" &
                       grepl("rank apart", d$message, fixed = TRUE)]
@@ -188,6 +191,69 @@ test_that("past its work budget the check stops in line order and says so", {
   expect_false("rule_check_stopped" %in% full$code)
   # The default budget reads all three.
   expect_identical(length_rows(txt)$line, c(3L, 5L, 7L))
+})
+
+test_that("a field-name typo Bing's crawlers obey does not silence it", {
+  # Bingbot and AdIdxBot obey `Disalow`, which gives them readings of their
+  # own; a rule of a group they do not select has none there.
+  files <- list(
+    length_body("User-agent: *", "Allow: /", "Disallow: /*", "",
+                "User-agent: bingbot", "Disalow: /tmp"),
+    length_body("User-agent: *", "Disalow: /tmp", "Allow: /", "Disallow: /*")
+  )
+  lines <- c(3L, 4L)
+  for (i in seq_along(files)) {
+    rows <- length_rows(files[[i]])
+    expect_identical(rows$line, lines[[i]])
+    expect_sides_match(files[[i]], rows$message)
+  }
+})
+
+test_that("a lone `%` is matched by the escape a crawler sends for it", {
+  # `*%*` matches `/%25` for Google and Bing, and ties `/` for Yandex; the RFC
+  # 9309 matcher counts the `%` and blocks with Google.
+  txt <- length_body("User-agent: *", "Allow: /", "Disallow: *%*")
+  rows <- length_rows(txt)
+  expect_identical(rows$line, 3L)
+  expect_match(rows$message, paste0(
+    "Readers disagree on the path '/%25': Google's matcher and the package's ",
+    "Bing and RFC 9309 matchers block it by this Disallow (line 3, '*%*'), ",
+    "and the package's Yandex matcher allows it by the Allow on line 2 ('/')."
+  ), fixed = TRUE)
+  expect_sides_match(txt, rows$message)
+})
+
+test_that("the default budget covers the RFC 9309 reads and finding pairs", {
+  k <- seq_len(400L)
+  txt <- paste0("User-agent: *\n", paste0("Allow: /p", k, "?\n", collapse = ""),
+                paste0("Disallow: /*.js", k, "$\n", collapse = ""))
+  # The first Disallow costs 415,336 with the parses, the RFC 9309 call and
+  # the round; each other 325,286, mostly its RFC 9309 read over 801 rules:
+  # four fit in 1,500,000.
+  d <- robots_validate_text(txt)$diagnostics
+  stop <- d$message[d$code == "rule_check_stopped" &
+                      grepl("rank apart", d$message, fixed = TRUE)]
+  expect_match(stop, "only the first 4 were checked", fixed = TRUE)
+  # Pairs are found only for the Disallows reached. Here 300 Allows each pair
+  # with all 300 Disallows (601 rules): the first Disallow costs 324,131 with
+  # the parses, the call and the round, each other 244,081, so five fit and
+  # the sixth is looked at but does not fit; no other is.
+  n <- sprintf("%04d", seq_len(300L))
+  big <- paste0("User-agent: *\n",
+                paste0("Allow: /a", n, "\n", collapse = ""),
+                paste0("Disallow: /a*", n, "\n", collapse = ""))
+  seen <- new.env()
+  seen$calls <- 0L
+  real <- rule_length_allows
+  local_mocked_bindings(rule_length_allows = function(...) {
+    seen$calls <- seen$calls + 1L
+    real(...)
+  })
+  d <- robots_validate_text(big)$diagnostics
+  stop <- d$message[d$code == "rule_check_stopped" &
+                      grepl("rank apart", d$message, fixed = TRUE)]
+  expect_match(stop, "only the first 5 were checked", fixed = TRUE)
+  expect_identical(seen$calls, 6L)
 })
 
 test_that("a line one reader skips gets no row", {

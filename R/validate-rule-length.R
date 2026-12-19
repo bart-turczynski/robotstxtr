@@ -19,52 +19,60 @@
 # path by one of the two lines, Google's and Bing's matchers by one and
 # Yandex's by the other. Those whole-file reads are what `budget` counts.
 
-# The pairs to read, as a data frame of `disallow` and `allow` (row indices of
-# `rules`), the Disallows in line order and each one's Allows in line order.
-# A pair is a candidate where both are rules of one group led by `/` or `*`,
-# one holds a `*` or a final `$`, the winner on full length (Allow on a tie)
-# differs from the winner on length without them, and one literal prefix (up
-# to the first `*`) starts with the other.
-rule_length_pairs <- function(rules) {
-  none <- data.frame(disallow = integer(), allow = integer())
+# What the pair filter reads of each rule of `rules`: `live` (a non-empty
+# rule led by `/` or `*`), `full`, its length as Google counts it, `bare`,
+# without its `*` and a final `$`, `wild` (they differ) and `head`, its literal
+# prefix up to the first `*`, a final `$` dropped. `allows`: the live Allows
+# of each group, in line order, by group id.
+rule_length_shape <- function(rules) {
   value <- rules$value
-  live <- !rules$empty & grepl("^[/*]", value)
-  full <- nchar(value, "bytes")
   plain <- sub("[$]$", "", value)
-  bare <- nchar(gsub("*", "", plain, fixed = TRUE), "bytes")
-  wild <- full != bare
-  head <- sub("[*].*$", "", plain)
+  live <- !rules$empty & grepl("^[/*]", value)
+  out <- list(
+    live = live, full = nchar(value, "bytes"),
+    bare = nchar(gsub("*", "", plain, fixed = TRUE), "bytes"),
+    head = sub("[*].*$", "", plain)
+  )
+  out$wild <- out$full != out$bare
   allow <- which(live & rules$type == "allow")
-  disallow <- which(live & rules$type == "disallow")
-  disallow <- disallow[order(rules$line[disallow])]
   allow <- allow[order(rules$line[allow])]
-  if (length(allow) == 0L || !any(wild[c(allow, disallow)])) {
-    return(none)
+  out$allows <- split(allow, factor(rules$group[allow]))
+  out
+}
+
+# The Disallows that may have a candidate pair, in line order: live, in a
+# group with a live Allow, and either holding a `*` or a final `$` or in a
+# group with an Allow that does.
+rule_length_disallows <- function(rules, shape) {
+  d <- which(shape$live & rules$type == "disallow")
+  d <- d[order(rules$line[d])]
+  wild_group <- vapply(shape$allows, function(a) any(shape$wild[a]), NA)
+  key <- as.character(rules$group[d])
+  has <- key %in% names(shape$allows)
+  d[has & (shape$wild[d] | wild_group[key])]
+}
+
+# The Allows that make a candidate pair with the Disallow `d` (row indices of
+# `rules`, in line order): of its group, one of the two holds a `*` or a final
+# `$`, the winner on full length (Allow on a tie) differs from the winner on
+# length without them, and one literal prefix starts with the other.
+rule_length_allows <- function(rules, shape, d) {
+  a <- shape$allows[[as.character(rules$group[[d]])]]
+  full <- shape$full
+  bare <- shape$bare
+  head <- shape$head
+  if (!shape$wild[[d]]) {
+    a <- a[shape$wild[a]]
   }
-  by_group <- split(allow, factor(rules$group[allow]))
-  found <- lapply(disallow, function(d) {
-    a <- by_group[[as.character(rules$group[[d]])]]
-    if (is.null(a)) {
-      return(integer())
-    }
-    if (!wild[[d]]) {
-      a <- a[wild[a]]
-    }
-    a <- a[(full[[d]] > full[a]) != (bare[[d]] > bare[a])]
-    a[startsWith(head[a], head[[d]]) | startsWith(head[[d]], head[a])]
-  })
-  if (sum(lengths(found)) == 0L) {
-    return(none)
-  }
-  data.frame(disallow = rep(disallow, lengths(found)),
-             allow = unlist(found, use.names = FALSE))
+  a <- a[(full[[d]] > full[a]) != (bare[[d]] > bare[a])]
+  a[startsWith(head[a], head[[d]]) | startsWith(head[[d]], head[a])]
 }
 
 # The candidate paths of each pair, a list parallel to the rows of `pairs`:
 # the paths wildcard_reopen_paths() builds for the two that Google's matcher
 # finds both rules match, each read under the rule alone, as a crawler can
-# send them (url_safe_path()), without `//` first, then the shortest, then in
-# byte order, `keep` at most.
+# send them (url_safe_path(), a lone `%` as `%25`), without `//` first, then
+# the shortest, then in byte order, `keep` at most.
 rule_length_paths <- function(rules, pairs, keep = 2L) {
   value <- rules$value
   safe <- !grepl("[\001-\040\177]", value, useBytes = TRUE)
@@ -75,6 +83,9 @@ rule_length_paths <- function(rules, pairs, keep = 2L) {
       return(character())
     }
     out <- wildcard_reopen_paths(value[[a]], value[[d]])[[1L]]
+    # A `%` that starts no escape matches the `%` of an escape a crawler
+    # sends for it: `*%*` matches `/%25`.
+    out <- unique(gsub("%(?![0-9A-Fa-f]{2})", "%25", out, perl = TRUE))
     out[url_safe_path("", out)]
   })
   flat <- unlist(paths, use.names = FALSE)
@@ -124,122 +135,160 @@ rule_length_read <- function(bytes, reader, token, path) {
 # order, that shows a split on a path. `readings`: a function returning
 # rule_readings(), called only when a pair is a candidate.
 # `budget` (rule_length_budget() by default) bounds the work, in units of
-# about 2 microseconds, measured on 6,000 rules. A whole-file read matches a
-# path against each rule of the group, so it costs the group's rule count,
-# times 100 for the RFC 9309 matcher, which matches in R; building a pair's
-# paths costs 50. The pairs are read in rounds: each open Disallow's next
-# pairs, one in the first round and twice as many in each next, for the
-# leading Disallows whose round fits what is left. A Disallow is first charged
-# the RFC 9309 read of the path its row would show. A Disallow is settled by a
+# about 2 microseconds (rule_length_costs()). The Disallows that may have a
+# pair (rule_length_disallows()) are read in rounds, in line order, while
+# their work fits what is left. In its first round a Disallow's pairs are
+# found; one with none is settled, and one with some is charged the RFC 9309
+# read of the path its row would show, the first also the readers' parses and
+# the RFC 9309 call. Each round reads each open Disallow's next pairs, one in
+# the first round and twice as many in each next. A Disallow is settled by a
 # hit or when its pairs run out; the check ends when the first open one does
 # not fit. Those from it on get no row, and the "stopped" attribute then holds
-# slash_stop()'s counts.
+# slash_stop()'s counts over the Disallows with pairs or not yet looked at.
 rule_length_split_diagnostics <- function(bytes, groups, readings,
                                           budget = NULL) {
   none <- data.frame(line = integer(), message = character(),
                      stringsAsFactors = FALSE)
   rules <- groups$rules
-  pairs <- rule_length_pairs(rules)
-  if (nrow(pairs) == 0L) {
-    return(none)
-  }
-  # Every reader applies both lines: where one skips a line (no colon, a raw
-  # non-ASCII byte), the readers differ for that reason, which other rows
-  # name, not by how they count a rule's length.
-  read <- readings()
-  everywhere <- rowSums(is.na(read)) == 0L
-  pairs <- pairs[everywhere[pairs$disallow] & everywhere[pairs$allow], ,
-                 drop = FALSE]
-  group <- rules$group[pairs$disallow]
-  ids <- unique(group)
-  tokens <- lapply(ids, rule_length_tokens, agents = groups$agents)[
-    match(group, ids)
-  ]
-  pairs <- pairs[lengths(tokens) > 0L, , drop = FALSE]
-  tokens <- tokens[lengths(tokens) > 0L]
-  if (nrow(pairs) == 0L) {
+  shape <- rule_length_shape(rules)
+  at <- rule_length_disallows(rules, shape)
+  if (length(at) == 0L) {
     return(none)
   }
   if (is.null(budget)) {
     budget <- rule_length_budget(rules)
   }
-  all_ids <- unique(rules$group)
-  size <- tabulate(match(rules$group, all_ids), length(all_ids))[
-    match(rules$group[pairs$disallow], all_ids)
+  costs <- rule_length_costs()
+  group <- rules$group[at]
+  ids <- unique(group)
+  tokens <- lapply(ids, rule_length_tokens, agents = groups$agents)[
+    match(group, ids)
   ]
-  # A pair's reads, with its two paths at most; a Disallow's RFC 9309 read.
-  each <- 50 + 3 * 2 * lengths(tokens) * size
-  rfc <- 100 * lengths(tokens) * size
-  at <- unique(pairs$disallow)
-  of <- split(seq_len(nrow(pairs)), factor(pairs$disallow, at))
+  size <- tabulate(match(rules$group, ids), length(ids))[match(group, ids)]
+  each <- costs$paths + 3 * 2 * lengths(tokens) * size
+  find <- 10 + costs$find * lengths(shape$allows[as.character(group)])
+  rfc <- costs$rfc * lengths(tokens) * size
+  left <- budget
+  read <- NULL
+  # Every reader applies both lines: where one skips a line (no colon, a raw
+  # non-ASCII byte), the readers differ for that reason, which other rows
+  # name, not by how they count a rule's length. Bing's own crawlers' columns
+  # are left out: they hold no number for a rule of a group those crawlers do
+  # not select, and Bing's reading of the group is asked below anyway.
+  cand <- vector("list", length(at))
+  known <- logical(length(at))
+  paid <- logical(length(at))
   done <- integer(length(at))
   open <- rep(TRUE, length(at))
   found <- vector("list", length(at))
-  left <- budget
+  started <- FALSE
   take <- 1L
   repeat {
-    want <- which(open)
-    if (length(want) == 0L) {
+    picked <- integer()
+    for (i in which(open)) {
+      if (!known[[i]]) {
+        if (find[[i]] > left) {
+          break
+        }
+        left <- left - find[[i]]
+        known[[i]] <- TRUE
+        a <- if (length(tokens[[i]]) > 0L) {
+          rule_length_allows(rules, shape, at[[i]])
+        }
+        if (length(a) > 0L && is.null(read)) {
+          own <- readings()[, c("google", "bing", "yandex", "rfc9309"),
+                            drop = FALSE]
+          read <- rowSums(is.na(own)) == 0L
+        }
+        if (length(a) > 0L && read[[at[[i]]]]) {
+          cand[[i]] <- a[read[a]]
+        }
+        if (length(cand[[i]]) == 0L) {
+          open[[i]] <- FALSE
+          next
+        }
+      }
+      cost <- min(take, length(cand[[i]]) - done[[i]]) * each[[i]] +
+        if (paid[[i]]) 0 else rfc[[i]]
+      if (!started) {
+        # The readers' parses and the one RFC 9309 call, once.
+        cost <- cost + costs$call + costs$readings * nrow(rules)
+      }
+      if (length(picked) == 0L) {
+        cost <- cost + costs$round
+      }
+      if (cost > left) {
+        break
+      }
+      left <- left - cost
+      started <- TRUE
+      paid[[i]] <- TRUE
+      picked <- c(picked, i)
+    }
+    if (length(picked) == 0L) {
       break
     }
-    rows <- lapply(want, function(i) {
-      own <- of[[i]]
+    rows <- lapply(picked, function(i) {
+      own <- cand[[i]]
       utils::head(own[seq_along(own) > done[[i]]], take)
     })
-    cost <- vapply(seq_along(want), function(k) {
-      sum(each[rows[[k]]]) + if (done[[want[[k]]]] == 0L) {
-        rfc[[rows[[k]][[1L]]]]
-      } else {
-        0
-      }
-    }, 0)
-    fits <- sum(slash_within(cost, left))
-    if (fits == 0L) {
-      break
-    }
-    left <- left - sum(cost[seq_len(fits)])
-    want <- want[seq_len(fits)]
-    asked <- unlist(rows[seq_len(fits)], use.names = FALSE)
-    hit <- rule_length_hits(bytes, rules, pairs[asked, , drop = FALSE],
-                            rule_length_paths(rules,
-                                              pairs[asked, , drop = FALSE]),
-                            tokens[asked])
-    hit$pair <- asked[hit$pair]
-    owner <- match(pairs$disallow[hit$pair], at)
+    pairs <- data.frame(disallow = rep(at[picked], lengths(rows)),
+                        allow = as.integer(unlist(rows, use.names = FALSE)))
+    hit <- rule_length_hits(bytes, rules, pairs,
+                            rule_length_paths(rules, pairs),
+                            tokens[rep(picked, lengths(rows))])
+    owner <- picked[match(hit$disallow, at[picked])]
     found[owner] <- split(hit, seq_len(nrow(hit)))
-    done[want] <- done[want] + lengths(rows[seq_len(fits)])
-    open[want] <- !want %in% owner & done[want] < lengths(of[want])
+    done[picked] <- done[picked] + lengths(rows)
+    open[picked] <- !picked %in% owner & done[picked] < lengths(cand[picked])
     take <- take * 2L
   }
-  checked <- if (any(open)) which(open)[[1L]] - 1L else length(at)
-  hit <- do.call(rbind, found[seq_len(checked)])
+  # The Disallows that count: with pairs, or not looked at.
+  counted <- which(!known | lengths(cand) > 0L)
+  checked <- sum(cumsum(open[counted]) == 0L)
+  hit <- do.call(rbind, found[counted[seq_len(checked)]])
   out <- if (is.null(hit)) none else {
-    rule_length_rows(bytes, rules, pairs, tokens, hit)
+    rule_length_rows(bytes, rules, hit, tokens[match(hit$disallow, at)])
   }
-  attr(out, "stopped") <- slash_stop(rules, at, checked)
+  attr(out, "stopped") <- slash_stop(rules, at[counted], checked)
   out
 }
 
-# The work rule_length_split_diagnostics() may do by default: a million units
-# (about two seconds), plus 100 per rule, so a file of a few thousand rules
-# still gets its first rows.
+# The work rule_length_split_diagnostics() may do by default: a million and a
+# half units, about three seconds on the machine they were measured on.
 rule_length_budget <- function(rules) {
-  1e6 + 100 * nrow(rules)
+  1.5e6
+}
+
+# What each step costs, in units of about 2 microseconds, measured on files of
+# 800 to 6,000 rules (2026-12-19), the RFC 9309 reads on wildcard rules: a
+# whole-file read of one path costs `call` once per reader call and a unit per
+# rule of the group, `rfc` units per rule for the RFC 9309 matcher, which
+# matches in R; a round makes three calls (`round`); `readings` per rule for
+# rule_readings(); `find` per Allow of the group to find a Disallow's pairs,
+# and `paths` to build and test one pair's paths.
+rule_length_costs <- function() {
+  list(call = 12500, round = 3 * 12500, rfc = 400, readings = 50, find = 0.05,
+       paths = 50)
 }
 
 # Google's, Bing's and Yandex's answers for `pairs`, as a data frame of the
-# rows to show: `pair` (a row of `pairs`), `path` and `allowed` (Google's
-# answer). A path shows a split where, for every crawler of the group,
-# Google's and Bing's matchers decide it by one line of the pair and Yandex's
-# by the other, the other way. Each Disallow keeps its first Allow, in line
-# order, that has such a path, and that Allow's first one.
+# rows to show: `disallow` and `allow` (rows of `rules`), `path` and `allowed`
+# (Google's answer). A path shows a split where, for every crawler of the
+# group, Google's and Bing's matchers decide it by one line of the pair and
+# Yandex's by the other, the other way. Each Disallow keeps its first Allow,
+# in line order, that has such a path, and that Allow's first one.
 rule_length_hits <- function(bytes, rules, pairs, paths, tokens) {
   # One row per pair, path and crawler.
   pair <- rep(seq_len(nrow(pairs)), lengths(paths) * lengths(tokens))
-  path <- unlist(Map(function(p, t) rep(p, each = length(t)), paths, tokens),
-                 use.names = FALSE)
-  token <- unlist(Map(function(p, t) rep(t, times = length(p)), paths, tokens),
-                  use.names = FALSE)
+  path <- as.character(unlist(
+    Map(function(p, t) rep(p, each = length(t)), paths, tokens),
+    use.names = FALSE
+  ))
+  token <- as.character(unlist(
+    Map(function(p, t) rep(t, times = length(p)), paths, tokens),
+    use.names = FALSE
+  ))
   answers <- lapply(c(google = "google", bing = "bing", yandex = "yandex"),
                     function(reader) {
                       rule_length_read(bytes, reader, token, path)
@@ -255,24 +304,25 @@ rule_length_hits <- function(bytes, rules, pairs, paths, tokens) {
   ok[is.na(ok)] <- FALSE
   # A path counts where every crawler of the group gets the same split.
   key <- paste(pair, path)
-  good <- as.logical(tapply(ok, factor(key, unique(key)), all))
   first <- !duplicated(key)
-  hit <- data.frame(pair = pair[first], path = path[first],
-                    allowed = google$allowed[first],
-                    stringsAsFactors = FALSE)[good, , drop = FALSE]
-  hit[!duplicated(pairs$disallow[hit$pair]), , drop = FALSE]
+  good <- vapply(split(ok, factor(key, unique(key))), all, NA)
+  hit <- pair[first][good]
+  hit <- data.frame(disallow = pairs$disallow[hit], allow = pairs$allow[hit],
+                    path = path[first][good],
+                    allowed = google$allowed[first][good],
+                    stringsAsFactors = FALSE)
+  hit[!duplicated(hit$disallow), , drop = FALSE]
 }
 
-# The rows for `hit` (rule_length_hits()), with the RFC 9309 matcher's
-# answer on each path: the side it takes where it decides the path by one
-# line of the pair alike for every crawler, else none.
-rule_length_rows <- function(bytes, rules, pairs, tokens, hit) {
-  rows <- rep(seq_len(nrow(hit)), lengths(tokens[hit$pair]))
-  rfc <- rule_length_read(bytes, "rfc9309",
-                          unlist(tokens[hit$pair], use.names = FALSE),
+# The rows for `hit` (rule_length_hits()), `tokens` the crawlers of each, with
+# the RFC 9309 matcher's answer on each path: the side it takes where it
+# decides the path by one line of the pair alike for every crawler, else none.
+rule_length_rows <- function(bytes, rules, hit, tokens) {
+  rows <- rep(seq_len(nrow(hit)), lengths(tokens))
+  rfc <- rule_length_read(bytes, "rfc9309", unlist(tokens, use.names = FALSE),
                           hit$path[rows])
-  d <- rules$line[pairs$disallow[hit$pair]]
-  a <- rules$line[pairs$allow[hit$pair]]
+  d <- rules$line[hit$disallow]
+  a <- rules$line[hit$allow]
   side <- rep(NA_character_, length(rows))
   by <- !is.na(rfc$line) & !is.na(rfc$allowed)
   side[by & rfc$line == d[rows] & !rfc$allowed] <- "block"
@@ -283,8 +333,8 @@ rule_length_rows <- function(bytes, rules, pairs, tokens, hit) {
   data.frame(
     line = d,
     message = rule_length_message(
-      hit$path, d, rules$value[pairs$disallow[hit$pair]], a,
-      rules$value[pairs$allow[hit$pair]], hit$allowed, unname(side)
+      hit$path, d, rules$value[hit$disallow], a, rules$value[hit$allow],
+      hit$allowed, unname(side)
     ),
     stringsAsFactors = FALSE
   )

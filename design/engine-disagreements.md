@@ -569,10 +569,11 @@ every reader applies, and a path that Google's and Bing's matchers decide by
 one line and Yandex's by the other, read under the whole file. The message
 names both lines, the path, and the package's RFC 9309 matcher where it
 decides by one of them; by its default reading it counts literal characters
-only, so it sides with Yandex. The first two fixtures get a row. The third
-does not: the paths the validator builds from `*%*` (`/%`, `/x%x`) hold a `%`
-that starts no escape, which no crawler sends, so they are dropped, and it
-builds no path such as `/%24`.
+only, so it sides with Yandex on the first two fixtures, which each get a row.
+The third gets one too, on `/%25`, the escape a crawler sends for a literal
+`%`: the validator writes a `%` that starts no escape in a path it builds
+that way. On that path the RFC 9309 matcher blocks, by the Disallow, with
+Google and Bing, so the message names it on their side.
 
 Verdict: EXPECTED-SOURCED. The accepted Yandex corpus:
 `ydx-wildcard-specificity-matrix-v1` (`Disallow: /spec/literal/ab*` beats
