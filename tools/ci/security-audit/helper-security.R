@@ -1,7 +1,7 @@
 # Allow-list and helpers for the OSS Index dependency audit in
 # test-security.R. The list lives here rather than in a test file because two
 # files read it: test-security-allowlist.R, the offline tests the T1 cheap
-# gate runs, and test-security.R, the network audit itself.
+# gate and `security-audit` run, and test-security.R, the network audit itself.
 #
 # Narrowing the audit to hard dependencies cleared five of the seven repos in
 # this fleet. It does NOT clear robotstxtr: `curl` is a genuine hard

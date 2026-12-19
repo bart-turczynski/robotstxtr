@@ -91,7 +91,8 @@ built package. fleet-ci's `osv-audit` and `security-audit` run
 the filter `osv` or `security`, and a consumer may not redefine them, so two
 entry files carry the matching names: `tests/testthat/test-osv.R` and
 `tests/testthat/test-security.R` source the relocated file, and for
-`security` its two helpers first (ROBO-tklasxaq).
+`security` its two helpers and the offline `test-security-allowlist.R` first
+(ROBO-tklasxaq).
 
 The Guide client's own tests, `test-guide.R`, are offline. The T1 cheap gate
 runs them as `Rscript tools/ci/security-audit/run.R guide`, which filters to
@@ -99,10 +100,11 @@ that file, so neither live audit loads. So are the OSS Index allow-list's,
 `test-security-allowlist.R` (the rows' format, rules A to C, `reported_from`
 and the live rows it keeps at curl 8.1.0, 8.2.0 and 8.3.0, the audited
 closure): a second cheap gate runs them as `run.R security-allowlist`, so a
-broken allow-list row fails T1. `test-security.R` keeps only the credentialed
-audit. The script takes only the exact stem of a test file there, and fails
-when no expectation ran. The bare `run.R` runs all four files and loads the
-two live audits, so no gate runs it.
+broken allow-list row fails T1; `security-audit` runs them again in T2 and
+T3, so a server pipeline does too. `test-security.R` keeps only the
+credentialed audit. The script takes only the exact stem of a test file
+there, and fails when no expectation ran. The bare `run.R` runs all four files
+and loads the two live audits, so no gate runs it.
 
 Only those jobs set `FLEET_AUDIT_FILTER`. Without it an entry file defines no
 test, records no skip and opens no file, so the check legs, `coverage` and the
@@ -245,8 +247,8 @@ would inherit it.
   `en_US.UTF-8`. The local gate runs the same leg in T1.
 - **The live audits do not run before a push.** Their offline tests do:
   `test-guide.R` and `test-security-allowlist.R` are T1 cheap gates (see "The
-  dependency audits"), and `security-audit` no longer runs the allow-list
-  tests, only the credentialed audit. Bare
+  dependency audits"); `security-audit` runs the allow-list tests again
+  before its credentialed audit. Bare
   `Rscript tools/ci/security-audit/run.R` runs all four files by hand, the
   two live audits only with `NOT_CRAN=true`.
 - **No server-side drift checks.** The former `gates` and `citation-version`

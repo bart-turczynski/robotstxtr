@@ -5,17 +5,19 @@
 #
 # The T1 cheap gate runs this file alone, as
 # `Rscript tools/ci/security-audit/run.R security-allowlist`, so a broken
-# allow-list row or rule fails the local gate before a push. The credentialed
-# audit stays in test-security.R, which only fleet-ci's T2 `security-audit`
-# job runs (design/ci.md, "The dependency audits").
+# allow-list row or rule fails the local gate before a push. fleet-ci's
+# `security-audit` job (T2 and T3) runs it too, through
+# tests/testthat/test-security.R, ahead of the credentialed audit, which stays
+# in test-security.R (design/ci.md, "The dependency audits").
 
 test_that("the OSS Index allow-list is well formed", {
   # No `expect_gt(length(oss_index_allowlist), 0)` here, although this repo
   # has rows. Emptiness is not a malformation: when curl ships a fix, rule B
   # deletes the rows and an empty list is the correct state. The other way
   # round -- rows removed while the advisories are still reported -- rule A
-  # catches in the audit below, so a non-empty assertion would guard nothing
-  # and would have to be remembered and deleted along with the last row.
+  # catches in the credentialed audit (test-security.R), so a non-empty
+  # assertion would guard nothing and would have to be remembered and deleted
+  # along with the last row.
   expect_equal(oss_index_allowlist_violations(oss_index_allowlist), character())
 })
 
@@ -203,8 +205,9 @@ test_that("a row with `reported_from` applies from that version on", {
 test_that("the live rows' `reported_from` split the audit by curl version", {
   # The live rows, not fixtures: helper-security.R's WHICH curl table. A row
   # that loses its `reported_from` fails here, offline, and not only in the
-  # credentialed audit at an older curl, as a stale row. Rule B removing a
-  # row is a decision this test makes someone record.
+  # credentialed audit at an older curl, as a stale row. The counts are the
+  # whole live list: a row added, removed under rule B or re-dated changes
+  # them on purpose, and this test makes someone record that decision here.
   ids <- function(rows) vapply(rows, function(row) row$id, character(1))
   dropped_at <- function(version) {
     audit <- data.frame(package = "curl", version = version)

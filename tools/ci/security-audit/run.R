@@ -1,7 +1,8 @@
 # Standalone runner for the relocated security, allow-list, OSV and Guide
 # tests, by hand and in the T1 cheap gates.
-# The T2 jobs reach test-osv.R and test-security.R through the entry files of
-# the same names in tests/testthat/ (design/ci.md, "The dependency audits").
+# The T2 and T3 audit jobs reach test-osv.R, and test-security-allowlist.R
+# then test-security.R, through the entry files test-osv.R and
+# test-security.R in tests/testthat/ (design/ci.md, "The dependency audits").
 # Without NOT_CRAN=true the two live audits skip and only the offline tests run.
 #
 # Usage, from the package root:
