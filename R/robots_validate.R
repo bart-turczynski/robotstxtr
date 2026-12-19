@@ -16439,7 +16439,8 @@ invalid_utf8_rule_messages <- function(lines, raw_lines, parsed, rules) {
     }
     raw <- rule_raw_value(raw_lines[[line]], line == 1L,
                           parsed$missing_colon[[match(line, parsed$line)]])
-    if (isTRUE(attr(raw, "buffer_cut"))) {
+    if (isTRUE(attr(raw, "buffer_cut")) &&
+          utf8_cut_splits(raw_lines[[line]])) {
       raw <- utf8_drop_cut_tail(raw)
     }
     if (validation_utf8_line(raw)) {
@@ -16456,6 +16457,16 @@ invalid_utf8_rule_messages <- function(lines, raw_lines, parsed, rules) {
     query_parameter_cap(value, 64L))
   }
   out
+}
+
+# Whether the line buffer's cut (rule_raw_value() sets "buffer_cut") falls
+# inside a character: the byte after the 16,663 kept is a UTF-8
+# continuation byte. A lone lead byte before the cut, followed by ASCII, is a
+# bad byte of the value, not a split character. Only for a line after line 1
+# (a rule in a group never is line 1), so no byte-order mark is skipped.
+utf8_cut_splits <- function(line_bytes) {
+  after <- as.integer(line_bytes[[validation_line_bytes + 1L]])
+  after >= 0x80L && after <= 0xBFL
 }
 
 # The lower-case percent-escapes of an Allow or Disallow line's value, as the

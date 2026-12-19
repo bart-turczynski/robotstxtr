@@ -340,6 +340,10 @@ test_that("only Google's matcher matches a rule with a stray byte", {
     # the NUL and the rest as part of the rule.
     list(lex_bytes("User-agent: *\nDisallow: /a", as.raw(0), "caf", lex_e9,
                    "\n"), "/a",
+         c("disallow", "allow", "allow", "allow")),
+    # The stray byte last in Google's 16,663-byte line buffer.
+    list(lex_bytes("User-agent: *\nDisallow: /", strrep("a", 16651L), lex_e9,
+                   "bbb\n"), paste0("/", strrep("a", 16651L), "%E9"),
          c("disallow", "allow", "allow", "allow"))
   )
   for (k in seq_along(cases)) {
@@ -383,7 +387,12 @@ test_that("invalid_utf8 in a rule's value names the escaped value", {
                      "value as '/%D0'"),
     long = list(lex_bytes(lex_head, "Disallow: /", strrep("a", 100L), lex_e9,
                           "\n"),
-                paste0("value as '/", strrep("a", 59L), "...'"))
+                paste0("value as '/", strrep("a", 59L), "...'")),
+    # The stray byte is the last of the 16,663 Google's line buffer keeps,
+    # and ASCII follows it: no character is split, the byte stays bad.
+    lead_at_cut = list(lex_bytes(lex_head, "Disallow: /",
+                                 strrep("a", 16651L), lex_e9, "bbb\n"),
+                       paste0("value as '/", strrep("a", 59L), "...'"))
   )
   for (name in names(inputs)) {
     rows <- lex_utf8_rows(inputs[[name]][[1L]])
