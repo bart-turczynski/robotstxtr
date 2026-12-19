@@ -201,8 +201,13 @@ test_that("canonical message: bing_rule_raw_non_ascii", {
   expect_match(rows$message, "(%D0%B6 for U+0436)", fixed = TRUE)
   # Bing's tester measured both halves for a raw and an escaped Cyrillic
   # rule (bingbot-unicode-v1, p20 and p21): the advice keeps both forms.
-  expect_match(rows$message, "matched an escaped rule only to the escaped URL",
+  # The escaped-rule result is case-exact: the upper-case escaped rule
+  # matched the upper-case target and not the lower-case one.
+  expect_match(rows$message,
+               "matched an escaped rule only to the identically escaped URL",
                fixed = TRUE)
+  # Of the two recorded Bing crawlers, only Bingbot falls back to `*`.
+  expect_match(rows$message, "^For Bingbot, the package's Bing matcher")
   expect_match(rows$message, "and keep the raw one", fixed = TRUE)
   expect_no_match(rows$message, "tester result", fixed = TRUE)
   expect_no_match(rows$message, "instead", fixed = TRUE)
@@ -222,9 +227,29 @@ test_that("the raw-rule row reads only rules a Bing crawler applies", {
   # Groups either crawler selects keep the row.
   expect_identical(lines_of("User-agent: *\nDisallow: /ж\n"), 2L)
   expect_identical(lines_of("User-agent: bingbot\nDisallow: /ж\n"), 2L)
-  expect_identical(lines_of(paste0(
+  adidx <- bing_raw_rows(robots_validate_text(paste0(
     "User-agent: adidxbot\nDisallow: /ж\nUser-agent: *\nDisallow: /a\n"
-  )), 2L)
+  )))
+  expect_identical(adidx$line, 2L)
+  # The message names only the crawlers that apply the rule.
+  expect_match(adidx$message, "^For AdIdxBot, the package's Bing matcher")
+  both <- bing_raw_rows(robots_validate_text(
+    "User-agent: bingbot\nUser-agent: adidxbot\nDisallow: /ж\n"
+  ))
+  expect_match(both$message, "^For Bingbot and AdIdxBot, the package's Bing")
+  # Bingbot and AdIdxBot are the only Bing crawlers the package records.
+  # With a `bingbot` group in the file neither reads the `*` group, and the
+  # Bing tokens that might (msnbot, BingPreview) are not recorded, so the
+  # `*` rule gets no row.
+  expect_identical(lines_of(paste0(
+    "User-agent: bingbot\nDisallow: /a\n",
+    "User-agent: *\nDisallow: /ж\n"
+  )), integer())
+  expect_identical(lines_of(paste0(
+    "User-agent: bingbot\nDisallow: /a\n",
+    "User-agent: adidxbot\nDisallow: /a\n",
+    "User-agent: *\nDisallow: /ж\n"
+  )), integer())
   # The same selection where a misspelled line gives the crawlers their own
   # reading of the file.
   expect_identical(lines_of(paste0(
@@ -275,6 +300,36 @@ test_that("the raw-rule row covers every rule form Bing reads", {
                fixed = TRUE)
   expect_match(rows$message[[7L]], "U+0436 (UTF-8 D0 B6, line byte 16)",
                fixed = TRUE)
+  expect_match(rows$message[[7L]], "also holds the escaped form",
+               fixed = TRUE)
+})
+
+test_that("an escaped twin in the group changes the advice to keep both", {
+  message_of <- function(text) {
+    bing_raw_rows(robots_validate_text(text))$message[[1L]]
+  }
+  twin <- message_of("User-agent: *\nDisallow: /ж\nDisallow: /%D0%B6\n")
+  expect_match(twin, paste0(
+    "The group also holds the escaped form (%D0%B6 for U+0436): keep both ",
+    "rules, since each form matches only its own spelling."
+  ), fixed = TRUE)
+  expect_no_match(twin, "Add the escaped form", fixed = TRUE)
+  # The whole value counts, and the twin may come first.
+  expect_match(message_of(paste0(
+    "User-agent: *\nDisallow: /a%D0%B6b%E4%B8%80\nDisallow: /aжb一\n"
+  )), "also holds the escaped form (%D0%B6 for U+0436)", fixed = TRUE)
+  # Not a twin: a lower-case escape (the tester matched only the identical
+  # spelling), the other directive, another group, another value.
+  for (text in c(
+    "User-agent: *\nDisallow: /ж\nDisallow: /%d0%b6\n",
+    "User-agent: *\nDisallow: /ж\nAllow: /%D0%B6\n",
+    "User-agent: *\nDisallow: /ж\nUser-agent: x\nDisallow: /%D0%B6\n",
+    "User-agent: *\nDisallow: /жx\nDisallow: /%D0%B6\n"
+  )) {
+    expect_match(message_of(text),
+                 "Add the escaped form as a second rule (%D0%B6 for U+0436)",
+                 fixed = TRUE, info = text)
+  }
 })
 
 test_that("the raw-rule row lists ten distinct characters and counts more", {
@@ -331,6 +386,16 @@ test_that("the raw-rule row reads Bing's misspellings and long lines", {
     "User-agent: adidxbot\nUser-agent: bingbot\nDisalow: /ж\n"
   ))
   expect_match(both$message, "^Bingbot and AdIdxBot have this line as a rule")
+  expect_match(both$message, "`Disallow`. For Bingbot and AdIdxBot, the",
+               fixed = TRUE)
+  # A spelling only Bingbot obeys: the twin search skips AdIdxBot's reading,
+  # which has no rule on that line.
+  one <- bing_raw_rows(robots_validate_text(
+    "User-agent: *\nDissallow: /ж\nDissallow: /%D0%B6\n"
+  ))
+  expect_identical(one$line, 2L)
+  expect_match(one$message, "`Disallow`. For Bingbot, the", fixed = TRUE)
+  expect_match(one$message, "also holds the escaped form", fixed = TRUE)
   none <- robots_validate_text("User-agent: Foo\nDisalow: /ж\n")
   expect_identical(nrow(bing_raw_rows(none)), 0L)
 

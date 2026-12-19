@@ -10,5 +10,5 @@
     Code
       rows$message
     Output
-      [1] "The package's Bing matcher compares this rule byte for byte, so it matches URLs that carry its non-ASCII characters raw, not percent-encoded: raw U+0436 (UTF-8 D0 B6, line byte 12). Bing's tester did the same for a raw rule above U+00FF, and matched an escaped rule only to the escaped URL. Add the escaped form as a second rule (%D0%B6 for U+0436) and keep the raw one: each form matches only its own spelling."
+      [1] "For Bingbot, the package's Bing matcher compares this rule byte for byte, so it matches URLs that carry its non-ASCII characters raw, not percent-encoded: raw U+0436 (UTF-8 D0 B6, line byte 12). Bing's tester did the same for a raw rule above U+00FF, and matched an escaped rule only to the identically escaped URL. Add the escaped form as a second rule (%D0%B6 for U+0436) and keep the raw one: each form matches only its own spelling."
 

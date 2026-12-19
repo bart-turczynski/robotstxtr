@@ -186,13 +186,16 @@ validation_unsupported <- c(
 #'     A well-formed UTF-8 Allow or Disallow value led by \code{/} or
 #'     \code{*}, without a NUL, holds a raw non-ASCII character and none
 #'     from \code{bing_rule_inert_unicode}'s set, in a group Bingbot or
-#'     AdIdxBot selects. The package's Bing matcher compares the rule byte
-#'     for byte, so it matches the raw URL but not the percent-encoded one,
-#'     which Google's matcher blocks; Bing's tester did the same for a raw
-#'     rule above U+00FF, and matched an escaped rule only to the escaped
-#'     URL. Names each character's code point, UTF-8 bytes and byte column,
-#'     and advises adding the escaped form while keeping the raw one. Reads
-#'     Bing's field names, misspellings its crawlers obey included. \cr
+#'     AdIdxBot selects: the two Bing crawlers the package records, so a
+#'     rule only another Bing token reads gets no row. For them the
+#'     package's Bing matcher compares the rule byte for byte, so it matches
+#'     the raw URL but not the percent-encoded one, which Google's matcher
+#'     blocks; Bing's tester did the same for a raw rule above U+00FF, and
+#'     matched an escaped rule only to the identically escaped URL. Names
+#'     the crawlers and each character's code point, UTF-8 bytes and byte
+#'     column, and advises adding the escaped form while keeping the raw
+#'     one, or keeping both where the group holds it. Reads Bing's field
+#'     names, misspellings its crawlers obey included. \cr
 #'   \code{yandex_rule_inert_unicode} \tab warning \tab
 #'     A well-formed UTF-8 Allow or Disallow value led by \code{/} or
 #'     \code{*} holds a raw non-ASCII character. The package's Yandex
@@ -3107,7 +3110,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   exact <- which(groups$bing == "rule")
   bing_lines <- c(exact, bing_rules$line)
   bing_whose <- c(vector("list", length(exact)), bing_rules$crawlers)
-  bing_applied <- NULL
+  bing_reads <- NULL
   for (k in order(bing_lines)) {
     line <- bing_lines[[k]]
     found <- bing_unicode_rule_diagnostic(raw_lines[[line]], bing_whose[[k]])
@@ -3117,14 +3120,21 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       next
     }
     # Only when no character from the inert set already drops the rule, and
-    # only for a rule Bingbot or AdIdxBot applies: a misspelled line is one
-    # already, an exact one when a group either crawler selects holds it.
+    # only for a rule Bingbot or AdIdxBot, the two Bing crawlers the package
+    # records, applies: a misspelled line is one already, an exact one when a
+    # group either crawler selects holds it. Other Bing tokens (msnbot,
+    # BingPreview) are not recorded, so a rule only they read gets no row.
     found <- bing_raw_rule_diagnostic(raw_lines[[line]], bing_whose[[k]])
-    if (!is.null(found) && is.null(bing_whose[[k]])) {
-      if (is.null(bing_applied)) {
-        bing_applied <- bing_applied_rule_lines(bytes, bing_views)
+    if (!is.null(found)) {
+      if (is.null(bing_reads)) {
+        bing_reads <- bing_crawler_reads(bytes, bing_views)
       }
-      if (!line %in% bing_applied) found <- NULL
+      readers <- bing_whose[[k]]
+      if (is.null(readers)) readers <- bing_rule_readers(bing_reads, line)
+      found <- if (length(readers) > 0L) {
+        bing_raw_rule_diagnostic(raw_lines[[line]], bing_whose[[k]], readers,
+                                 bing_rule_siblings(bing_reads, line))
+      }
     }
     if (!is.null(found)) {
       add_diagnostic(line, "warning", "bing_rule_raw_non_ascii",
