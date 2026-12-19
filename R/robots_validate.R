@@ -658,6 +658,13 @@ validation_unsupported <- c(
 #'     list only the referring site's URLs. Only from
 #'     [robots_validate_url()]: supplied text has no robots.txt URL. Not on a
 #'     line that has \code{sitemap_internal_host}. \cr
+#'   \code{sitemap_escaped_whitespace} \tab info \tab
+#'     A valid Sitemap URL whose path, as written, holds an escaped space or
+#'     other whitespace byte (\code{\%20}, \code{\%09} to \code{\%0D}, hex in
+#'     either case); the message names the first. A valid URL, but unusual
+#'     in a sitemap URL. The query, the fragment, \code{+},
+#'     \code{\%2520} and \code{\%C2\%A0} are not read. Not on a line that has
+#'     \code{sitemap_internal_host} or \code{sitemap_cross_site}. \cr
 #'   \code{wildcard_disallows_not_inherited} \tab warning or info \tab
 #'     A named User-agent group lacks \code{User-agent: *} Disallows that
 #'     block a path its own rules allow, so its crawlers may crawl it: the
@@ -17305,11 +17312,14 @@ sitemap_robots_site <- function(robots_url) {
 # - otherwise, when the robots.txt URL is known, a host on another
 #   registrable domain than it (redirect_site_keys(), one rurl call with the
 #   robots.txt host) is `sitemap_cross_site`, info (ROBO-xhoqzawz). Scheme
-#   and port are not compared.
-# A line gets at most one of them: the internal host wins.
+#   and port are not compared;
+# - otherwise, a path holding an escaped whitespace byte
+#   (sitemap_path_escapes()) is `sitemap_escaped_whitespace`, info.
+# A line gets at most one of them, in that order.
 sitemap_host_findings <- function(values, hosts, ports, robots) {
   folded <- sitemap_folded_hosts(values, hosts)
   form <- sitemap_internal_host_form(folded)
+  escape <- sitemap_path_escapes(values)
   sites <- rep(NA_character_, length(folded))
   robots_site <- NA_character_
   public <- which(!is.na(folded) & is.na(form))
@@ -17323,8 +17333,42 @@ sitemap_host_findings <- function(values, hosts, ports, robots) {
       sitemap_internal_host_finding(folded[[k]], ports[[k]], form[[k]])
     } else if (!is.na(sites[[k]]) && !identical(sites[[k]], robots_site)) {
       sitemap_cross_site_finding(folded[[k]], robots$host)
+    } else if (!is.na(escape[[k]])) {
+      sitemap_escaped_whitespace_finding(escape[[k]])
     }
   })
+}
+
+# The first escaped whitespace byte in each Sitemap value's path, as written
+# (`%20`, `%09` to `%0D`, hex in either case), or NA. The path runs from the
+# end of the authority to the first `?` or `#`, so an escape in the query, the
+# fragment or the userinfo is not read; nor are `+`, `%2520` or `%C2%A0`.
+sitemap_path_escapes <- function(values) {
+  path <- sub("^[A-Za-z][A-Za-z0-9+.-]*:[/\\\\]*[^/\\\\?#]*([^?#]*).*$",
+              "\\1", values, useBytes = TRUE)
+  at <- regexpr("%(20|0[9A-Da-d])", path, perl = TRUE, useBytes = TRUE)
+  out <- rep(NA_character_, length(values))
+  out[at > 0L] <- regmatches(path, at)
+  out
+}
+
+sitemap_escaped_whitespace_finding <- function(escape) {
+  name <- switch(ascii_lower(escape),
+    "%20" = "space", "%09" = "tab", "%0a" = "line feed",
+    "%0b" = "vertical tab", "%0c" = "form feed", "carriage return"
+  )
+  list(
+    code = "sitemap_escaped_whitespace",
+    severity = "info",
+    message = sprintf(
+      paste0(
+        "Sitemap URL path holds an escaped %s ('%s'). It is a valid URL, but ",
+        "a %s in a sitemap URL is unusual and often left from a file name; ",
+        "check the URL is intended."
+      ),
+      name, escape, name
+    )
+  )
 }
 
 # Each Sitemap value's host as redirect_url_parts() folds it

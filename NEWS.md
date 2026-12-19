@@ -2,6 +2,8 @@
 
 * Validator: `invalid_utf8` on an Allow or Disallow value now names the percent-escaped value Google's matcher reads and says the package's Bing, Yandex and RFC 9309 matchers do not match it (ROBO-xgxmsukr).
 
+* Validator: new `sitemap_escaped_whitespace` notes a Sitemap URL whose path holds an escaped space or other whitespace (`%20`, `%09` to `%0D`): valid, but unusual (ROBO-qjaqgkzi).
+
 * Validator: new `bing_rule_raw_non_ascii` warns that a rule with a raw character above U+00FF, such as `ж`, misses the percent-encoded URL for Bingbot and AdIdxBot, as Bing's tester measured, though Google blocks it (ROBO-fridzewo).
 
 * `robots_fetch()` can retain sensitive evidence from the same requests with `robots_capture()`, using the pinned ssrfr 1.1.0 build (ROBO-rmbyiizm).
