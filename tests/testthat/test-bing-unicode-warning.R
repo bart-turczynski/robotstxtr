@@ -8,6 +8,11 @@ bing_unicode_rows <- function(report) {
   d[d$code == "bing_rule_inert_unicode", , drop = FALSE]
 }
 
+bing_raw_rows <- function(report) {
+  d <- report$diagnostics
+  d[d$code == "bing_rule_raw_non_ascii", , drop = FALSE]
+}
+
 test_that("the warning follows the adopted sweep set and keeps UTF-8 valid", {
   # Every Latin-1 and combining sweep unit, plus higher-scalar controls.
   points <- c(0x80:0x100, 0x300:0x370, 0x43F, 0x4E00, 0x1F600)
@@ -27,6 +32,9 @@ test_that("the warning follows the adopted sweep set and keeps UTF-8 valid", {
   expect_true(all(grepl("inferred", rows$message, fixed = TRUE)))
   expect_true(all(grepl("Live crawler behavior is not established",
                        rows$message, fixed = TRUE)))
+  # Every other swept character gets the raw-rule row instead: one each.
+  expect_identical(bing_raw_rows(report)$line,
+                   as.integer(which(!points %in% affected) + 1L))
   raw_report <- robots_validate_text(charToRaw(body), per_line = TRUE)
   expect_identical(bing_unicode_rows(raw_report), rows)
 })
@@ -175,10 +183,123 @@ test_that("a raw rule outside the set matches the raw URL on Bing only", {
   }
 })
 
-test_that("a raw character outside the set gets no inert-set row", {
+test_that("a raw character outside the set gets the raw-rule row instead", {
   report <- robots_validate_text("User-agent: *\nDisallow: /ж\n")
   expect_identical(nrow(bing_unicode_rows(report)), 0L)
-  expect_false(any(startsWith(report$diagnostics$code, "bing_")))
+  rows <- bing_raw_rows(report)
+  expect_identical(rows$line, 2L)
+  expect_identical(rows$severity, "warning")
+  expect_identical(rows$directive, "disallow")
+})
+
+test_that("canonical message: bing_rule_raw_non_ascii", {
+  rows <- bing_raw_rows(robots_validate_text(
+    "User-agent: *\nDisallow: /ж\n"
+  ))
+  expect_match(rows$message, "raw U+0436 (UTF-8 D0 B6, line byte 12)",
+               fixed = TRUE)
+  expect_match(rows$message, "(%D0%B6 for U+0436)", fixed = TRUE)
+  expect_match(rows$message, "not a tester result", fixed = TRUE)
+  expect_no_match(rows$message, "ignores this rule", fixed = TRUE)
+  expect_snapshot(rows$message)
+})
+
+test_that("a value with a character from the set keeps the old row only", {
+  for (value in c("/é", "/éж", "/жé")) {
+    report <- robots_validate_text(paste0("User-agent: *\nDisallow: ",
+                                          value, "\n"))
+    expect_identical(bing_unicode_rows(report)$line, 2L, info = value)
+    expect_identical(nrow(bing_raw_rows(report)), 0L, info = value)
+  }
+  latin1 <- "User-agent: *\nDisallow: /caf\xe9\n"
+  Encoding(latin1) <- "latin1"
+  report <- robots_validate_text(latin1)
+  expect_identical(bing_unicode_rows(report)$line, 2L)
+  expect_identical(nrow(bing_raw_rows(report)), 0L)
+})
+
+test_that("the raw-rule row covers every rule form Bing reads", {
+  body <- paste0(
+    "User-agent: *\n",
+    "Disallow: /\u0080\n",          # U+0080, outside the set
+    "Disallow: /Ā\n",          # U+0100, just past Latin-1
+    "Disallow: /̀\n",          # a combining mark outside the six
+    "Allow: /一\n",             # three bytes
+    "Disallow: /*\U0001F600$\n",    # four bytes, wildcard and anchor
+    "Disallow: *ж\n",          # led by `*`
+    " \tDiSaLlOw \t: /ж \t# ж\n",
+    "Disallow: /%D0%B6\n"           # the escaped twin: line 8 still warns
+  )
+  rows <- bing_raw_rows(robots_validate_text(body))
+  expect_identical(rows$line, 2:8)
+  expect_identical(rows$directive, c("disallow", "disallow", "disallow",
+                                     "allow", "disallow", "disallow",
+                                     "disallow"))
+  expect_match(rows$message[[1L]], "U+0080 (UTF-8 C2 80, line byte 12)",
+               fixed = TRUE)
+  expect_match(rows$message[[2L]], "(%C4%80 for U+0100)", fixed = TRUE)
+  expect_match(rows$message[[4L]], "U+4E00 (UTF-8 E4 B8 80, line byte 9)",
+               fixed = TRUE)
+  expect_match(rows$message[[5L]],
+               "U+1F600 (UTF-8 F0 9F 98 80, line byte 13)", fixed = TRUE)
+  expect_match(rows$message[[5L]], "(%F0%9F%98%80 for U+1F600)",
+               fixed = TRUE)
+  expect_match(rows$message[[7L]], "U+0436 (UTF-8 D0 B6, line byte 16)",
+               fixed = TRUE)
+})
+
+test_that("the raw-rule row lists ten distinct characters and counts more", {
+  chars <- intToUtf8(c(0x410:0x41b, 0x410), multiple = TRUE)
+  rows <- bing_raw_rows(robots_validate_text(paste0(
+    "User-agent: *\nDisallow: /", paste(chars, collapse = ""), "\n"
+  )))
+  expect_identical(lengths(regmatches(rows$message,
+                                      gregexpr("U\\+04[01]", rows$message))),
+                   11L)
+  expect_match(rows$message, "U+0419 (UTF-8 D0 99, line byte 30), and 2 more",
+               fixed = TRUE)
+})
+
+test_that("rules that match no URL for another reason get no raw-rule row", {
+  body <- c(
+    charToRaw(paste0(
+      "User-agent: *\n",
+      "Disallow: /%D0%B6\n",
+      "Disallow: /ok # ж\n# Disallow: /ж\n",
+      "Sitemap: https://example.com/ж\n",
+      "User-agent: ж\nDisallow: ж\nDisallowFoo: /ж\n",
+      "Disallow: /a"
+    )),
+    as.raw(0), charToRaw("ж\nDisallow: /caf"), as.raw(0xd0),
+    charToRaw("\nDisallow:\n")
+  )
+  report <- robots_validate_text(body)
+  expect_identical(nrow(bing_raw_rows(report)), 0L)
+  expect_identical(nrow(bing_raw_rows(robots_validate_text(""))), 0L)
+  first <- robots_validate_text("﻿Disallow: /ж\n")
+  expect_identical(nrow(bing_raw_rows(first)), 0L)
+})
+
+test_that("the raw-rule row reads Bing's misspellings and long lines", {
+  rows <- bing_raw_rows(robots_validate_text(
+    "User-agent: bingbot\nDisalow: /ж\n"
+  ))
+  expect_identical(rows$line, 2L)
+  expect_identical(rows$directive, "disallow")
+  expect_match(rows$message,
+               "^Of Bing's crawlers, only Bingbot has this line as a rule")
+  both <- bing_raw_rows(robots_validate_text(
+    "User-agent: adidxbot\nUser-agent: bingbot\nDisalow: /ж\n"
+  ))
+  expect_match(both$message, "^Bingbot and AdIdxBot have this line as a rule")
+  none <- robots_validate_text("User-agent: Foo\nDisalow: /ж\n")
+  expect_identical(nrow(bing_raw_rows(none)), 0L)
+
+  long <- paste0("User-agent: *\nDisallow: /", strrep("a", 16663L),
+                 "ж\n")
+  rows <- bing_raw_rows(robots_validate_text(long))
+  expect_identical(rows$line, 2L)
+  expect_match(rows$message, "line byte 16675", fixed = TRUE)
 })
 
 test_that("URL validation preserves the fetched bytes and warning", {

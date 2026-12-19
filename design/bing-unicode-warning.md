@@ -63,6 +63,24 @@ recommendation: the accepted literal sweep establishes no universal
 percent-encoded replacement across characters, positions and rule forms.
 No input bytes, encoding status, backend decision or evidence grade change.
 
+## Raw characters outside the set
+
+`bing_rule_raw_non_ascii` (warning, ROBO-fridzewo) covers a rule whose
+value holds raw non-ASCII characters and none from the set. The package's
+Bing matcher compares such a rule byte for byte: it matches the raw URL,
+as Bing's tester did for a literal Cyrillic `п` rule
+([backend comparison](backend-comparison.md), `bing-unicode-above-latin1`),
+and misses the percent-encoded URL crawlers request, which Google's matcher
+blocks. That second half has no tester result, and the message says so.
+It advises writing the escape, naming the first character's.
+
+It reads the same lines as `bing_rule_inert_unicode`, misspelled names
+included, and keeps the Yandex check's scope: a well-formed UTF-8 value led
+by `/` or `*`, without a NUL. A rule that matches nothing for another
+reason (`Disallow: ж`, a NUL) gets no row. A value that also holds a set
+member gets the inert-set row only, since the rule is dropped either way.
+An escaped twin of the rule in the same group does not silence the row.
+
 The focused tests reproduce the sweep set and controls independently of
 the local matcher's verdicts, check Allow and wildcard inference wording,
 pin the canonical message, and compare text/raw input with a mocked fetched

@@ -8,7 +8,7 @@
 
 # Every code the validator documents, with its documented severity
 # ("info|warning" where the table says "info or warning"), transcribed by
-# hand from the "Diagnostic codes" table of ?robots_validate_text (112
+# hand from the "Diagnostic codes" table of ?robots_validate_text (113
 # rows). `owner` is the v2 file whose snapshot holds the code's canonical
 # message; "pending" marks a code no v2 file covers yet.
 inventory <- data.frame(
@@ -82,6 +82,9 @@ inventory <- data.frame(
 )
 inventory <- rbind(inventory, data.frame(
   code = "bing_rule_inert_unicode", severity = "warning",
+  owner = "bing-unicode-warning", stringsAsFactors = FALSE
+), data.frame(
+  code = "bing_rule_raw_non_ascii", severity = "warning",
   owner = "bing-unicode-warning", stringsAsFactors = FALSE
 ), data.frame(
   code = "yandex_rule_inert_unicode", severity = "warning",
@@ -228,10 +231,10 @@ pool <- list(
   html = "<html>\nsome plain prose\nUser-agent: *\nDisallow: /a\n</html>\n"
 )
 
-test_that("self-check: the hand-copied inventory has 112 distinct codes", {
+test_that("self-check: the hand-copied inventory has 113 distinct codes", {
   # Checks the transcription above, not the package; the package is held to
   # it by check_report(), which fails on a code or severity it lacks.
-  expect_identical(nrow(inventory), 112L)
+  expect_identical(nrow(inventory), 113L)
   expect_false(anyDuplicated(inventory$code) > 0L)
   expect_true(all(grepl("^[a-z0-9_]+$", inventory$code)))
   expect_true(all(inventory$severity %in%

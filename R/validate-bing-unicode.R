@@ -38,27 +38,11 @@ bing_unicode_rule_diagnostic <- function(line_bytes, crawlers = NULL) {
     listed <- sprintf("%s, and %d more distinct characters", listed,
                       length(hit) - cap)
   }
-  key <- bytes[seq_len(colon - 1L)]
-  key <- key[!key %in% as.raw(c(0x20, 0x09))]
+  key <- bing_rule_key(bytes, colon)
   list(
-    directive = if (is.null(crawlers)) {
-      rawToChar(ascii_lower_raw_v1(key))
-    } else {
-      "disallow"
-    },
+    directive = bing_rule_directive(key, crawlers),
     message = paste0(
-      if (!is.null(crawlers)) {
-        sprintf(
-          if (length(crawlers) == 1L) {
-            paste0("Of Bing's crawlers, only %s has this line as a rule: it ",
-                   "reads `%s` as `Disallow`. ")
-          } else {
-            paste0("%s have this line as a rule: they read `%s` as ",
-                   "`Disallow`. ")
-          },
-          paste(crawlers, collapse = " and "), rawToChar(key)
-        )
-      },
+      bing_crawlers_prefix(key, crawlers),
       "The package's Bing backend ignores this rule because its value ",
       "contains ", listed, ". The affected set comes from Bing Tester ",
       "Disallow observations for Bingbot and AdIdxBot (one or two dates ",
@@ -67,6 +51,97 @@ bing_unicode_rule_diagnostic <- function(line_bytes, crawlers = NULL) {
       if (any(value == as.raw(0))) {
         " NUL handling here is package behavior, unmeasured in the Tester."
       }
+    )
+  )
+}
+
+# A Bing rule line's key, spaces and tabs dropped, and its directive: the
+# key's lower case, or `disallow` for a misspelled name a crawler obeys.
+bing_rule_key <- function(bytes, colon) {
+  key <- bytes[seq_len(colon - 1L)]
+  key[!key %in% as.raw(c(0x20, 0x09))]
+}
+
+bing_rule_directive <- function(key, crawlers) {
+  if (is.null(crawlers)) rawToChar(ascii_lower_raw_v1(key)) else "disallow"
+}
+
+# The sentence naming the only Bing crawlers that read a misspelled key as
+# `Disallow`; "" for an exact name (`crawlers` NULL).
+bing_crawlers_prefix <- function(key, crawlers) {
+  if (is.null(crawlers)) {
+    return("")
+  }
+  sprintf(
+    if (length(crawlers) == 1L) {
+      paste0("Of Bing's crawlers, only %s has this line as a rule: it ",
+             "reads `%s` as `Disallow`. ")
+    } else {
+      paste0("%s have this line as a rule: they read `%s` as `Disallow`. ")
+    },
+    paste(crawlers, collapse = " and "), rawToChar(key)
+  )
+}
+
+# A rule whose value holds raw non-ASCII characters outside the inert set
+# (bing_unicode_rule_diagnostic() finds none): the package's Bing matcher
+# compares it byte for byte, so it matches the raw URL, as Bing's tester did
+# for a Cyrillic rule (design/backend-comparison.md,
+# bing-unicode-above-latin1), and not the escaped one, which is package
+# behavior with no tester result. Only a well-formed UTF-8 value led by `/`
+# or `*`, without a NUL, as yandex_unicode_rule_diagnostic() reads it: a rule
+# that matches no URL for another reason gets no row. Same line grammar and
+# `crawlers` as bing_unicode_rule_diagnostic().
+bing_raw_rule_diagnostic <- function(line_bytes, crawlers = NULL) {
+  high <- as.raw(0x80)
+  hash <- match(as.raw(0x23), line_bytes, nomatch = length(line_bytes) + 1L)
+  bytes <- line_bytes[seq_len(hash - 1L)]
+  colon <- match(as.raw(0x3a), bytes)
+  kept <- which(!bytes %in% as.raw(c(0x20, 0x09)))
+  kept <- kept[kept > colon]
+  if (length(kept) == 0L || !bytes[[kept[[1L]]]] %in% charToRaw("/*")) {
+    return(NULL)
+  }
+  offset <- kept[[1L]] - 1L
+  value <- bytes[kept[[1L]]:kept[[length(kept)]]]
+  if (!any(value >= high) || any(value == as.raw(0)) ||
+        !validation_utf8_line(value)) {
+    return(NULL)
+  }
+  at <- which(value >= as.raw(0xc0))
+  chars <- lapply(at, function(i) {
+    width <- 2L + (value[[i]] >= as.raw(0xe0)) + (value[[i]] >= as.raw(0xf0))
+    value[seq.int(i, length.out = width)]
+  })
+  points <- vapply(chars, function(b) utf8ToInt(rawToChar(b)), integer(1L))
+  first <- !duplicated(points)
+  at <- at[first]
+  chars <- chars[first]
+  points <- points[first]
+  cap <- 10L
+  shown <- seq_len(min(length(points), cap))
+  hex <- vapply(chars[shown], function(b) {
+    paste(sprintf("%02X", as.integer(b)), collapse = " ")
+  }, "")
+  listed <- toString(sprintf("U+%04X (UTF-8 %s, line byte %d)",
+                             points[shown], hex, offset + at[shown]))
+  if (length(points) > cap) {
+    listed <- sprintf("%s, and %d more distinct characters", listed,
+                      length(points) - cap)
+  }
+  key <- bing_rule_key(bytes, colon)
+  list(
+    directive = bing_rule_directive(key, crawlers),
+    message = paste0(
+      bing_crawlers_prefix(key, crawlers),
+      "The package's Bing matcher compares this rule byte for byte, so it ",
+      "does not match URLs that carry its non-ASCII characters ",
+      "percent-encoded, as crawlers request them: raw ", listed, ". Write ",
+      "the characters as escapes instead (",
+      paste0("%", gsub(" ", "%", hex[[1L]], fixed = TRUE)), " for U+",
+      sprintf("%04X", points[[1L]]), "). Bing's tester matched a raw ",
+      "Cyrillic rule to its raw URL, as this matcher does; that the rule ",
+      "misses the escaped URL is package behavior, not a tester result."
     )
   )
 }
