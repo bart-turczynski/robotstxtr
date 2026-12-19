@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: new `bing_rule_raw_non_ascii` warns that a rule with a raw character above U+00FF, such as `ж`, misses the percent-encoded URL for Bingbot and AdIdxBot, as Bing's tester measured, though Google blocks it (ROBO-fridzewo).
+
 * `robots_fetch()` can retain sensitive evidence from the same requests with `robots_capture()`, using the pinned ssrfr 1.1.0 build (ROBO-rmbyiizm).
 
 * Validator: a `rule_without_user_agent` row after an empty User-agent line now names, per reader, the group that takes the rule or that none does, and the lines to fix (ROBO-zrgjedli).

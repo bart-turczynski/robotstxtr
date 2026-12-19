@@ -214,6 +214,20 @@ obeys it, in a group that crawler follows; the message names it),
 comment boundaries and full physical lines; values with malformed
 UTF-8 keep their existing encoding diagnostics. No automatic
 percent-encoding repair is recommended. \cr
+\code{bing_rule_raw_non_ascii} \tab warning \tab
+A well-formed UTF-8 Allow or Disallow value led by \code{/} or
+\code{*}, without a NUL, holds a raw non-ASCII character and none
+from \code{bing_rule_inert_unicode}'s set, in a group Bingbot or
+AdIdxBot selects: the two Bing crawlers the package records, so a
+rule only another Bing token reads gets no row. For them the
+package's Bing matcher compares the rule byte for byte, so it matches
+the raw URL but not the percent-encoded one, which Google's matcher
+blocks; Bing's tester did the same for a raw rule above U+00FF, and
+matched an escaped rule only to the identically escaped URL. Names
+the crawlers and each character's code point, UTF-8 bytes and byte
+column, and advises adding the escaped form while keeping the raw
+one, or keeping both where the group holds it. Reads Bing's field
+names, misspellings its crawlers obey included. \cr
 \code{yandex_rule_inert_unicode} \tab warning \tab
 A well-formed UTF-8 Allow or Disallow value led by \code{/} or
 \code{*} holds a raw non-ASCII character. The package's Yandex
@@ -1528,7 +1542,8 @@ typo, but for the misspelled names Bingbot and AdIdxBot obey, above, which
 count in the groups that crawler follows. Yandex
 ignores a value holding a raw non-ASCII byte, a lower-case escape or an
 escaped unreserved character. Bing ignores some raw non-ASCII characters
-(\code{bing_rule_inert_unicode}) and does not read the others as their escapes.
+(\code{bing_rule_inert_unicode}) and does not read the others as their escapes
+(\code{bing_rule_raw_non_ascii}).
 Only Google cuts a long line (\code{line_too_long}) and trims a vertical tab or
 form feed, so rules that differ only there are not the same.
 Groups merge as

@@ -448,7 +448,13 @@ Verdict, split; both engines now read the raw rule as our backends do:
   combining-mark range for both profiles: 88 members rest on one date, and the
   `Allow` and wildcard forms are inferred (`design/robotstxtbing-v2-spec.md`
   §10; inventory row `bing-latin1-sweep`). A character outside the set (a
-  Cyrillic one among them) still compares as bytes.
+  Cyrillic one among them) still compares as bytes: the rule matches the raw
+  target and misses the escaped one Google blocks. Bing's tester read a raw
+  `п` rule the same way (BING-ntcgziyl), and matched a separate, escaped `п`
+  rule only to the identically escaped target
+  (`design/bing-unicode-warning.md`). The validator reports it as
+  `bing_rule_raw_non_ascii` (ROBO-fridzewo) for Bingbot and AdIdxBot, the
+  two Bing crawlers the package records.
 - Google: "URL matching based on path values" (rules compared in
   percent-encoded form), `MaybeEscapePattern`. Neither engine matches Google
   either: Google escapes the raw rule and so matches the escaped target.

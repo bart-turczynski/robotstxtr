@@ -63,6 +63,50 @@ recommendation: the accepted literal sweep establishes no universal
 percent-encoded replacement across characters, positions and rule forms.
 No input bytes, encoding status, backend decision or evidence grade change.
 
+## Raw characters outside the set
+
+`bing_rule_raw_non_ascii` (warning, ROBO-fridzewo) covers a rule whose
+value holds raw non-ASCII characters and none from the set, for Bingbot
+and AdIdxBot. For them the package's Bing matcher compares such a rule
+byte for byte: it matches the raw URL and misses the percent-encoded one,
+which Google's matcher blocks. Bing's tester measured both halves for
+Bingbot and AdIdxBot (robotstxt-cpp-bing
+`corpus/observations/bingbot-unicode-v1` and `adidxbot-unicode-v1`; the
+raw half is also row `bing-unicode-above-latin1` of the
+[backend comparison](backend-comparison.md)). The raw rule
+`Disallow: /p20/cyrillic/п$` disallowed the raw target
+(`obs-uni-bingbot-p20-cyrillic-literal`) and allowed `/p20/cyrillic/%D0%BF`
+and its lower-case form (`obs-uni-bingbot-p20-cyrillic-percent-upper`,
+`-percent-lower`). The upper-case escaped rule
+`Disallow: /p21/cyrillic/%D0%BF$` allowed the raw target
+(`obs-uni-bingbot-p21-cyrillic-literal`), disallowed the identically
+escaped one (`obs-uni-bingbot-p21-cyrillic-percent-upper`) and allowed the
+lower-case escape `/p21/cyrillic/%d0%bf`
+(`obs-uni-bingbot-p21-cyrillic-percent-lower`); AdIdxBot's `obs-uni-adidxbot-`
+records of the same names agree. Each form matches only its own spelling,
+so the message advises adding the upper-case escaped form and keeping the
+raw one, naming the first character's escape. Where the rule's group and
+directive already hold that escaped form, it says so and advises keeping
+both.
+
+It fires only on a rule Bingbot or AdIdxBot applies, the two Bing
+crawlers the package records (`bing_crawler_labels`), and its message
+names those that apply it: a misspelled name one obeys, in a group it
+selects (the selection `bing_rule_inert_unicode` uses for those), or an
+exact name in a group either selects. A rule in a group only Yandex or
+Googlebot takes, or before any User-agent line, gets no row. Neither does
+a rule in a `*` group when the file also has a `bingbot` group (with or
+without an `adidxbot` one): neither recorded crawler reads the `*` rule,
+and the Bing tokens that might (msnbot, BingPreview) are not recorded, so
+the row does not guess at them. `bing_rule_inert_unicode` still reads
+every exact Bing rule line whatever group holds it; that wider scope
+predates this row and is filed separately. It keeps the Yandex check's
+value scope: a well-formed UTF-8 value led by `/` or `*`, without a NUL.
+A rule that matches nothing for another reason (`Disallow: ж`, a NUL)
+gets no row. A value that also holds a set member gets the inert-set row
+only, since the rule is dropped either way. An escaped twin of the rule
+in the same group does not silence the row.
+
 The focused tests reproduce the sweep set and controls independently of
 the local matcher's verdicts, check Allow and wildcard inference wording,
 pin the canonical message, and compare text/raw input with a mocked fetched
