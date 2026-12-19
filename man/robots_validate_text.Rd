@@ -919,6 +919,18 @@ count. One row per file, on the first such line, listing five lines
 at most, then a count; it suggests no rewrite, since the added byte
 of a \code{/*} form can change which rule wins. A body cut at
 \code{max_bytes} is checked on the lines read. \cr
+\code{rule_wildcard_length_split} \tab warning \tab
+An Allow and a Disallow of one group that Yandex's crawlers select
+decide a path one way for Google and Bing and the other for Yandex
+(\code{Allow: /} with \code{Disallow: /*} blocks \code{/} on Google
+and Bing and opens it on Yandex): Google and Bing count each
+\code{*} and a final \code{$} in a rule's length, Yandex neither.
+Anchored on the Disallow line; the message names the first Allow that
+shows it, a path, and which of the package's Google, Bing, Yandex and
+RFC 9309 matchers allow it and which block it. Past a fixed amount of
+work, as for \code{rule_slash_split}, Disallows get no row and
+\code{rule_check_stopped} says so. Not reported for a body cut at
+\code{max_bytes}. \cr
 \code{rule_slash_pair} \tab info \tab
 The same crawlers have a literal Allow or Disallow pattern both
 without and with a trailing \code{/} (\code{/notes} and
@@ -1015,7 +1027,8 @@ fixed amount of work, as for \code{rule_slash_split}, rules get no
 row and \code{rule_check_stopped} says so. Not reported for a body
 cut at \code{max_bytes}. \cr
 \code{rule_check_stopped} \tab info \tab
-The file is too large for \code{rule_slash_pair},
+The file is too large for \code{rule_wildcard_length_split},
+\code{rule_slash_pair},
 \code{rule_slash_split}, \code{rule_end_anchor_query},
 \code{rule_query_parameter_valueless},
 \code{allow_reopens_through_query},
@@ -1526,6 +1539,27 @@ applies the Disallow applies that Allow too, as the same rule, to every
 crawler that follows the Disallow in that reader's own groups. The check
 also runs on a body cut at \code{max_bytes}: lines past the cut cannot revive
 the Disallow.
+
+For \code{rule_wildcard_length_split}, the longest matching rule decides a path
+on every reader, but they measure it differently. Google's matcher counts a
+rule's bytes as written, each \code{*} and a final \code{$} among them, and the Bing
+tester agrees; the Yandex tester counts neither (observed July 2026). The
+package's RFC 9309 matcher counts literal characters only, by its default
+reading: RFC 9309 does not say. A pair is a candidate when the winner
+(Allow on a tie) changes once \code{*} and a final \code{$} are left out of both
+lengths, and both rules match a common path, as Google's matcher reads each
+alone. The row needs such a path, with no dot segment, that Google's
+matcher, for every crawler the group names, decides by one line of the
+pair, and Yandex's crawlers (\code{YandexBot}, \code{Yandex}, \code{YandexAdditionalBot})
+by the other, under every rule of the file; a Yandex crawler that selects
+another group decides by neither and is left out, and with none left the
+group gets no row. Bing's crawlers (Bingbot, AdIdxBot) that decide by the
+pair must side with Google; the message names Bing's matcher only then.
+Both lines must be ones each reader applies: a line some reader skips gets
+no row here. The RFC 9309 matcher's answer on that path, for the group's
+crawlers, is named on its side when it decides by one of the two lines.
+Pairs from two groups for one crawler are not compared. The message gives
+no fix: which reading is meant is the site's choice.
 
 For \code{duplicate_rule}, two rules are the same when type and canonical
 value are byte-identical, as for \code{disallow_tied_by_allow}, so \verb{/x} and
