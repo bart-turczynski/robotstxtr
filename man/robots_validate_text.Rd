@@ -690,6 +690,13 @@ allowed, but Google documents that a robots.txt reference lets it
 list only the referring site's URLs. Only from
 \code{\link[=robots_validate_url]{robots_validate_url()}}: supplied text has no robots.txt URL. Not on a
 line that has \code{sitemap_internal_host}. \cr
+\code{sitemap_escaped_whitespace} \tab info \tab
+A valid Sitemap URL whose path, as written, holds an escaped space or
+other whitespace byte (\code{\%20}, \code{\%09} to \code{\%0D}, hex in
+either case); the message names the first. A valid URL, but unusual
+in a sitemap URL. The query, the fragment, \code{+},
+\code{\%2520} and \code{\%C2\%A0} are not read. Not on a line that has
+\code{sitemap_internal_host} or \code{sitemap_cross_site}. \cr
 \code{wildcard_disallows_not_inherited} \tab warning or info \tab
 A named User-agent group lacks \code{User-agent: *} Disallows that
 block a path its own rules allow, so its crawlers may crawl it: the
