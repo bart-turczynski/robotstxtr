@@ -213,7 +213,10 @@ U+0308, U+030A or U+0327. Names the code point, UTF-8 bytes and
 byte column. The set follows Bing Tester Disallow observations for
 Bingbot and AdIdxBot, on one or two dates per character; Allow,
 wildcard forms and generic-token behavior are inferred. This is
-not verified crawler behavior. Reads Bing's field names (a
+not verified crawler behavior. Only for a rule in a group Bingbot or
+AdIdxBot selects, as for \code{bing_rule_raw_non_ascii}: a rule in
+a group neither selects, or before any User-agent line, gets no
+row. Reads Bing's field names (a
 misspelled one such as \code{Disalow} only where Bingbot or AdIdxBot
 obeys it, in a group that crawler follows; the message names it),
 comment boundaries and full physical lines; values with malformed

@@ -658,7 +658,7 @@ test_that("statements about one other engine still count the raw rule", {
 test_that("the Yandex and Bing checks are independent, and Google has none", {
   inert <- function(rule) {
     d <- robots_validate_text(
-      paste0("User-agent: Googlebot\nDisallow: ", rule, "\n")
+      paste0("User-agent: *\nDisallow: ", rule, "\n")
     )$diagnostics
     d <- d[endsWith(d$code, "_inert_unicode"), , drop = FALSE]
     expect_no_match(d$message, "Google", fixed = TRUE)

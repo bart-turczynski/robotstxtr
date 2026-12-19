@@ -64,11 +64,13 @@ test_that("Bing grammar, comments and encoded controls avoid false warnings", {
     "Disallow /\u00e9\nSitemap: https://example.com/\u00e9\n",
     "User-agent: \u00e9\nCrawl-delay: \u00e9\n",
     "\ufeffDisallow: /\u00e9\n",
+    "User-agent: adidxbot\n",
     " \tDiSaLlOw \t: /caf\u00e9#comment\n"
   )
   rows <- bing_unicode_rows(robots_validate_text(body))
   # Line 6, `Disalow`, is a rule to Bingbot; line 7 is one to Google alone.
-  expect_identical(rows$line, c(6L, 13L))
+  # Line 12 sits in the `é` group, which no recorded Bing crawler selects.
+  expect_identical(rows$line, c(6L, 14L))
   expect_identical(rows$directive, rep("disallow", 2L))
   expect_match(rows$message[[1L]],
                "only Bingbot has this line as a rule: it reads `Disalow` as",
@@ -255,6 +257,36 @@ test_that("the raw-rule row reads only rules a Bing crawler applies", {
   expect_identical(lines_of(paste0(
     "User-agent: Yandex\nDisallow: /кат\n",
     "User-agent: bingbot\nDisalow: /x\nDisallow: /ж\n"
+  )), 5L)
+})
+
+test_that("the inert-set row reads only rules a Bing crawler applies", {
+  lines_of <- function(text) bing_unicode_rows(robots_validate_text(text))$line
+  # A group Bingbot and AdIdxBot pass over, and a rule before any group.
+  expect_identical(lines_of(paste0(
+    "User-agent: Yandex\nDisallow: /e\u0301\nUser-agent: *\nDisallow: /tmp\n"
+  )), integer())
+  expect_identical(lines_of("User-agent: Googlebot\nDisallow: /e\u0301\n"),
+                   integer())
+  expect_identical(lines_of("Disallow: /e\u0301\n"), integer())
+  expect_identical(lines_of("Allow: /\u00e9\nUser-agent: *\nDisallow: /a\n"),
+                   integer())
+  # Groups either crawler selects keep the row.
+  expect_identical(lines_of("User-agent: *\nDisallow: /e\u0301\n"), 2L)
+  expect_identical(lines_of("User-agent: Bingbot\nDisallow: /e\u0301\n"), 2L)
+  expect_identical(lines_of(paste0(
+    "User-agent: adidxbot\nDisallow: /e\u0301\nUser-agent: *\nDisallow: /a\n"
+  )), 2L)
+  # With a `bingbot` group in the file neither recorded crawler reads `*`.
+  expect_identical(lines_of(paste0(
+    "User-agent: bingbot\nDisallow: /a\n",
+    "User-agent: *\nDisallow: /e\u0301\n"
+  )), integer())
+  # The same selection where a misspelled line gives the crawlers their own
+  # reading of the file.
+  expect_identical(lines_of(paste0(
+    "User-agent: Yandex\nDisallow: /e\u0301\n",
+    "User-agent: bingbot\nDisalow: /x\nDisallow: /\u00e9\n"
   )), 5L)
 })
 

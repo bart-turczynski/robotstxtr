@@ -46,7 +46,10 @@ is not a rule to that matcher, but for the nine misspelled `Disallow` names
 Bing's crawlers obey since
 robotstxtbing 0.3.0 (ROBO-tteivedo): such a line warns when Bingbot or
 AdIdxBot obeys the name and selects its group, its `directive` is `disallow`,
-and the message names the crawlers. Bing's own tester did obey a
+and the message names the crawlers. An exact name warns only in a group
+Bingbot or AdIdxBot selects, as for `bing_rule_raw_non_ascii` below: a
+rule in a Yandex- or Googlebot-only group, or before any User-agent line,
+gets no row. Bing's own tester did obey a
 `Disallow /x` line without its colon, on two dates and for both crawlers
 (`robotstxtbing-v2-spec.md`, section 9.2.2).
 The whole physical line is read, including bytes beyond Google's line
@@ -98,9 +101,8 @@ Googlebot takes, or before any User-agent line, gets no row. Neither does
 a rule in a `*` group when the file also has a `bingbot` group (with or
 without an `adidxbot` one): neither recorded crawler reads the `*` rule,
 and the Bing tokens that might (msnbot, BingPreview) are not recorded, so
-the row does not guess at them. `bing_rule_inert_unicode` still reads
-every exact Bing rule line whatever group holds it; that wider scope
-predates this row and is filed separately. It keeps the Yandex check's
+the row does not guess at them. `bing_rule_inert_unicode` has the same
+scope. It keeps the Yandex check's
 value scope: a well-formed UTF-8 value led by `/` or `*`, without a NUL.
 A rule that matches nothing for another reason (`Disallow: ж`, a NUL)
 gets no row. A value that also holds a set member gets the inert-set row
