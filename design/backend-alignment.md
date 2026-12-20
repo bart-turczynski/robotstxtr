@@ -3,9 +3,11 @@
 Coordination snapshot: as of 2026-11-23 (first written 2026-11-19), with the
 robotstxtr outcomes refreshed on 2026-12-12 and the Bing pin on 2026-12-13. The
 sibling issue tables are as of 2026-11-23 and were not refreshed. For the
-result of this work, read [backend-comparison.md](backend-comparison.md). The fp
-tracker and the owning repository's committed evidence remain authoritative;
-refresh both before dispatching work. This guide is the entry point from a
+result of this work, read [backend-comparison.md](backend-comparison.md). The
+[robotstxtr GitLab Issues](https://gitlab.com/bart-turczynski/robotstxtr/-/issues)
+tracker (since 2026-12-19; fp is a read-only archive) and the owning
+repository's committed evidence remain authoritative; refresh both before
+dispatching work. This guide is the entry point from a
 robotstxtr session for work across Google, robotstxt-cpp-bing and
 robotstxtyandex. Its machine-readable companion is the
 [evidence inventory](#evidence-inventory-robo-lohuovpm),
@@ -78,21 +80,22 @@ it names, and a recorded owner decision for any other batch.
 
 ## Start and dispatch from robotstxtr
 
-Read the selected ROBO outcome with `fp issue show <id> --format json`. Before
-working in a sibling, enter its owning repository and read its issue there:
+Every ROBO, BING and YDX issue lives in the one central tracker,
+[robotstxtr GitLab Issues](https://gitlab.com/bart-turczynski/robotstxtr/-/issues),
+whichever checkout the work happens in. The labels `repo-robotstxtr`,
+`repo-bing` and `repo-yandex` say which repository owns an issue. The fp IDs
+in this guide (`BING-mabpuxza`) are the source IDs the imported issues carry,
+so search the tracker for one to find its issue. The move imported open issues
+only: one closed before 2026-12-19 is in the read-only fp archive (and in
+[tracker-snapshot.md](tracker-snapshot.md) when it closed by 2026-11-23).
 
 ```sh
-cd ../robotstxt-cpp-bing
-fp issue show BING-mabpuxza --format json
-# Return to the coordination project after the owning-repository work.
-cd ../robotstxtr
+glab issue list -R bart-turczynski/robotstxtr --search BING-mabpuxza --all
 ```
 
-Use the corresponding `../robotstxtyandex` folder for YDX issues. A display
-prefix does not route fp to another project. The command must run from the
-owning folder. Native fp dependencies cannot span projects: the cross-project
-links below and issue comments are operational dependency records, not an
-automatic readiness signal. Re-read source status, comments and acceptance
+Do the work in the owning repository (`../robotstxt-cpp-bing`,
+`../robotstxtyandex`). The cross-project links below and issue comments are
+operational dependency records, not an automatic readiness signal. Re-read source status, comments and acceptance
 evidence before advancing a dependent ROBO ticket.
 
 For captures also read the owning repository's ORACLE_PROTOCOL,
@@ -259,8 +262,8 @@ before acting on a gate.
 ## All open and active sibling work
 
 As of 2026-11-23, not refreshed. The following is a dated routing index (2026-11-23), not a promise that a
-ticket is ready. The source-of-truth command for every row is
-`fp issue show <id> --format json`, run from the owning folder, plus that
+ticket is ready. The source of truth for every row is its issue in the
+central GitLab tracker (search the fp ID), plus the owning
 repository's `docs/DECISIONS.md` (Bing) or `docs/PROBE_COLLECTION_DECISION_*.md`
 (Yandex). Statuses here come from each repository's main branch (Bing a05c89c,
 Yandex b043687) and the tracker writes of the 2026-11-23 run; fp could not be

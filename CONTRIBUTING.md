@@ -86,3 +86,12 @@ and why `.lintr` holds the linters it does in
 `docs/` is the generated pkgdown site, not design docs.
 
 Keep local-only planning notes in `_scratch/`, and run output (logs, check output, build trees) in `tmp/`. Do not commit `_scratch/`, `tmp/`, `.fp/`, secrets, dependency folders, build outputs, or generated caches.
+
+Use committed docs for durable project knowledge. `_scratch/` is the notes layer: planning notes, drafts and findings worth consulting later, kept local. Run output (logs, gate and check output, build trees, worker copies, probe results) goes in `tmp/`, never in `_scratch/` and never in the system temp folder, which a crash or reboot can wipe. Anything an issue depends on goes into the issue, not a path under `_scratch/`.
+
+## NEWS.md
+
+- A `NEWS.md` bullet is one terse line, for a change a package user acts on or notices: behavior, API, dependencies, R or system requirements, installation.
+- Where a standard decides the change, cite its clause in a few words, such as "(RFC 9309 §2.2.2)"; the reasoning belongs in the issue.
+- At most one issue or MR reference, at the end. No housekeeping bullets (CI, gates, lint, spelling, logos, badges, repository metadata such as `codemeta.json`, `CITATION.cff` and keywords, agent files) and no Internal section.
+- The pre-push `news-terse` hook (`scripts/check-news.py`) enforces the one-line, word-limit, reference and Internal parts, and catches common housekeeping openings.
