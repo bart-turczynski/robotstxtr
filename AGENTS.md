@@ -10,7 +10,7 @@ robotstxtr: R package for engine-aware robots.txt evaluation, with Google's matc
 - After verified completion: parent checklist ticked.
 - Open issue: one status label, `status-todo` or `status-in-progress`.
 - fp: read-only archive; issues open at the move carry their fp ID, closed ones stay in fp. These rules supersede fp workflow and trailers.
-- Private issue content: kept out of commits, merge requests, labels and `design/tracker-snapshot.md` (historical, not refreshed).
+- Private issue content: kept out of commits, merge requests and labels.
 
 ## Rules
 
