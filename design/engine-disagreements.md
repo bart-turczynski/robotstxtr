@@ -864,7 +864,8 @@ checked one per line. "Ours" in each question is what our backend answered on 20
 
 Every question was answered on 2026-11-13, in Bing Webmaster Tools' robots.txt
 Tester and Yandex Webmaster's robots.txt analysis (ROBO-bpywsjwv comments, in the fp archive;
-the fp snapshot deleted on 2026-12-20 kept a copy: `git show 958cc676:design/tracker-snapshot.md`). An answer alone is a lead; the
+the fp snapshot deleted on 2026-12-20 kept a copy, at
+`958cc676c1441c9d5776c2f40ca5366d88c0fe1d:design/tracker-snapshot.md`). An answer alone is a lead; the
 grade column says what has since been finalized, and the inventory row holds
 the provenance.
 
