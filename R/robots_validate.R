@@ -181,7 +181,12 @@ validation_unsupported <- c(
 #'     byte column. The set follows Bing Tester Disallow observations for
 #'     Bingbot and AdIdxBot, on one or two dates per character; Allow,
 #'     wildcard forms and generic-token behavior are inferred. This is
-#'     not verified crawler behavior. Reads Bing's field names (a
+#'     not verified crawler behavior. Only for a rule in a group Bingbot or
+#'     AdIdxBot selects, as for \code{bing_rule_raw_non_ascii}: a rule in
+#'     a group neither selects, or before any User-agent line, gets no
+#'     row, and neither does any rule of a body the package's Bing parser
+#'     refuses, such as one over 2 MiB or 16,384 access rules. Reads Bing's
+#'     field names (a
 #'     misspelled one such as \code{Disalow} only where Bingbot or AdIdxBot
 #'     obeys it, in a group that crawler follows; the message names it),
 #'     comment boundaries and full physical lines; values with malformed
@@ -192,7 +197,8 @@ validation_unsupported <- c(
 #'     \code{*}, without a NUL, holds a raw non-ASCII character and none
 #'     from \code{bing_rule_inert_unicode}'s set, in a group Bingbot or
 #'     AdIdxBot selects: the two Bing crawlers the package records, so a
-#'     rule only another Bing token reads gets no row. For them the
+#'     rule only another Bing token reads gets no row, and so does a body
+#'     the package's Bing parser refuses. For them the
 #'     package's Bing matcher compares the rule byte for byte, so it matches
 #'     the raw URL but not the percent-encoded one, which Google's matcher
 #'     blocks; Bing's tester did the same for a raw rule above U+00FF, and
@@ -3164,36 +3170,41 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   exact <- which(groups$bing == "rule")
   bing_lines <- c(exact, bing_rules$line)
   bing_whose <- c(vector("list", length(exact)), bing_rules$crawlers)
-  bing_reads <- NULL
+  bing_reads <- bing_selected <- NULL
+  # Both rows cover only a rule Bingbot or AdIdxBot, the two Bing crawlers
+  # the package records, applies: a misspelled line is one already, an exact
+  # one when a group either crawler selects holds it. Other Bing tokens
+  # (msnbot, BingPreview) are not recorded, so a rule only they read, or no
+  # crawler does (before any User-agent line), gets no row.
   for (k in order(bing_lines)) {
     line <- bing_lines[[k]]
-    found <- bing_unicode_rule_diagnostic(raw_lines[[line]], bing_whose[[k]])
-    if (!is.null(found)) {
-      add_diagnostic(line, "warning", "bing_rule_inert_unicode",
-                     found$directive, found$message)
+    inert <- bing_unicode_rule_diagnostic(raw_lines[[line]], bing_whose[[k]])
+    # Only when no character from the inert set already drops the rule.
+    found <- if (is.null(inert)) {
+      bing_raw_rule_diagnostic(raw_lines[[line]], bing_whose[[k]])
+    }
+    if (is.null(inert) && is.null(found)) {
       next
     }
-    # Only when no character from the inert set already drops the rule, and
-    # only for a rule Bingbot or AdIdxBot, the two Bing crawlers the package
-    # records, applies: a misspelled line is one already, an exact one when a
-    # group either crawler selects holds it. Other Bing tokens (msnbot,
-    # BingPreview) are not recorded, so a rule only they read gets no row.
-    found <- bing_raw_rule_diagnostic(raw_lines[[line]], bing_whose[[k]])
-    if (!is.null(found)) {
-      if (is.null(bing_reads)) {
-        bing_reads <- bing_crawler_reads(bytes, bing_views)
-      }
-      readers <- bing_whose[[k]]
-      if (is.null(readers)) readers <- bing_rule_readers(bing_reads, line)
-      found <- if (length(readers) > 0L) {
-        bing_raw_rule_diagnostic(raw_lines[[line]], bing_whose[[k]], readers,
-                                 bing_rule_siblings(bing_reads, line))
-      }
+    if (is.null(bing_reads)) {
+      bing_reads <- bing_crawler_reads(bytes, bing_views)
+      bing_selected <- bing_rule_selection(bing_reads, length(raw_lines))
     }
-    if (!is.null(found)) {
-      add_diagnostic(line, "warning", "bing_rule_raw_non_ascii",
-                     found$directive, found$message)
+    readers <- bing_whose[[k]]
+    if (is.null(readers)) readers <- bing_rule_readers(bing_selected, line)
+    if (length(readers) == 0L) {
+      next
     }
+    if (!is.null(inert)) {
+      add_diagnostic(line, "warning", "bing_rule_inert_unicode",
+                     inert$directive, inert$message)
+      next
+    }
+    found <- bing_raw_rule_diagnostic(raw_lines[[line]], bing_whose[[k]],
+                                      readers,
+                                      bing_rule_siblings(bing_reads, line))
+    add_diagnostic(line, "warning", "bing_rule_raw_non_ascii",
+                   found$directive, found$message)
   }
 
   # Yandex's lexer knows its own field names, so it reads every line itself.
