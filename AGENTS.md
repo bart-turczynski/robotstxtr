@@ -1,5 +1,21 @@
 # Agent Instructions
 
+## Private issue tracking
+
+Use [robotstxtr GitLab Issues](https://gitlab.com/bart-turczynski/robotstxtr/-/issues)
+for all work, holds and follow-ups across the three repositories. Check the
+central tracker even when working in a backend checkout. Create issues with
+`confidential=true` from the outset and verify confidentiality. Use
+`repo-robotstxtr` for work in this repository. Keep private details out of
+public changes, labels, merge requests and commit messages.
+
+Read the parent checklist, explicit dependencies and latest discussion before
+claiming work. Respect parked and maintainer gates. Use one status label
+(`status-todo` or `status-in-progress`) for open work. Update the parent
+checklist after verifying completion. Historical fp IDs are searchable in
+the imported issues. Treat fp as a read-only archive. This supersedes older
+fp workflow and trailer instructions.
+
 Use committed docs for durable project knowledge. `_scratch/` is the notes layer: planning notes, drafts and findings worth consulting later, kept local. Run output (logs, gate and check output, build trees, worker copies, probe results) goes in `tmp/`, never in `_scratch/` and never in the system temp folder, which a crash or reboot can wipe. Anything an fp issue depends on goes into the issue, not a path under `_scratch/`.
 
 Do not commit `_scratch/`, `tmp/`, `.fp/`, secrets, dependencies, build outputs, or local caches.
@@ -9,7 +25,7 @@ Do not commit `_scratch/`, `tmp/`, `.fp/`, secrets, dependencies, build outputs,
 Gate: local
 Verify: .fleet-ci/gate auto
 
-Git follows the house `agent-workflow` skill. fp status changes stay decoupled from git (the `fp` skill's `references/decoupling.md`).
+Git follows the house `agent-workflow` skill.
 
 The merge gate is fleet-ci's local gate, run in the fleet image by the pre-push hook (install the hooks once per clone with `pre-commit install`, then `.fleet-ci/pre-push --install`); its settings are `.fleet-ci.yml`. Until it is installed, the pre-commit hook `fleet-ci-hook-installed` (`scripts/check-fleet-hook.sh`) refuses every push. A diff against `main` that the classifier calls docs-only (`design/**/*.md` and the like, plus `AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING.md`; `_pkgdown.yml`, `design/engine-profiles.md`, `design/rfc9309-matcher.md` and `design/sitemap-url-crawler-readings.md` are excluded here) gets T0, spelling and `pkgdown::check_pkgdown()`; any other gets T1, the cheap gates, then, only when they all pass, one `R CMD check` and the case-folding locale leg. Branch pushes, merge requests and pushes to `main` create no pipeline, and an empty pipeline list is not a pass. CI runs fleet-ci's template: T2 on the weekly `deep-check` schedule, T3 on a `RELEASE=1` web pipeline and on the `v*` tag (seor ADR 0012; design/ci.md). The pages keep-list is `.fleet-ci.yml`'s `pages_keep`: a new top-level `.md` meant for the public site is not published until it is added there.
 
@@ -20,19 +36,11 @@ The merge gate is fleet-ci's local gate, run in the fleet image by the pre-push 
 - At most one issue or MR reference, at the end. No housekeeping bullets (CI, gates, lint, spelling, logos, badges, repository metadata such as `codemeta.json`, `CITATION.cff` and keywords, agent files) and no Internal section.
 - The pre-push `news-terse` hook (`scripts/check-news.py`) enforces the one-line, word-limit, reference and Internal parts, and catches common housekeeping openings.
 
-## The tracker is not in git unless it is snapshotted
+## Historical tracker snapshot
 
-`.fp/` is gitignored, so the issue tracker is a local database that no commit, no clone and no bundle has ever contained — while `NEWS.md`, the release audits under `design/` and the test suite all cite `ROBO-*` ids as the reasoning behind what they assert. Regenerate the one copy that is in git with:
-
-```bash
-ROBOTSTXTR_CORPUS=<corpus> ROBOTSTXTR_SNAPSHOT_PUBLIC_HOSTS=<public-host list> sh data-raw/snapshot-tracker.sh
-```
-
-It writes `design/tracker-snapshot.md`, but only after `data-raw/snapshot-tracker-guard.py` finds no host or file hash of the private study corpus in it (ROBO-hgbqedwt). Both variables point outside git: the corpus, and the list of corpus hosts the tracker cites as public, live-fetched examples. Both live in the private corpus store. On a refusal, scrub the tracker text the named lines come from; never commit the hosts. On a machine without the corpus, `SNAPSHOT_SKIP_CORPUS_CHECK=1` writes it unchecked. Not `docs/`: that path here is the generated pkgdown site and is gitignored (`.gitignore:51`), so a snapshot written there would reach no commit and defeat the point of the file. `design/` is where this package's committed design docs already live.
-
-`fp` stays authoritative — nothing reads the snapshot back, and `fp context <id>` is still the way to read an issue. The file is a backstop, and every run overwrites it wholesale, so hand-edits to it are lost.
-
-Refresh it before taking any copy of the repository you intend to keep: a mirror push to the `backup` remote at `~/Projects/_backups/robotstxtr.git`, or a `git bundle create <path> --all`. Both exist for this repository. A snapshot that is never regenerated is worse than none, because it looks current.
+The committed tracker snapshot is historical. Never publish private GitLab
+issue content or refresh it from the retired fp backlog. Git mirrors and
+bundles do not back up GitLab issues.
 
 The gate refuses a push to `main` that adds more than one first-parent merge, on any remote it gates. It does not gate the `backup` mirror: its URL is a local path, so the gate prints `gate: skipped, backup is a local mirror` and exits 0, and a mirror push carrying several merges, or branches from before the fleet-ci migration, needs no `--no-verify`. Under pre-commit's migration mode (`hooks/pre-push.legacy`) pre-commit's own pre-push hooks still run on that push; only the owner bypasses them, with `--no-verify`, and an agent asks before using it (a gate bypass is confirm-first).
 
