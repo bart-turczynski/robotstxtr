@@ -85,9 +85,7 @@ and why `.lintr` holds the linters it does in
 [`design/linter-set.md`](https://gitlab.com/bart-turczynski/robotstxtr/-/blob/main/design/linter-set.md).
 `docs/` is the generated pkgdown site, not design docs.
 
-Keep local-only planning notes in `_scratch/`, and run output (logs, check output, build trees) in `tmp/`. Do not commit `_scratch/`, `tmp/`, `.fp/`, secrets, dependency folders, build outputs, or generated caches.
-
-Use committed docs for durable project knowledge. `_scratch/` is the notes layer: planning notes, drafts and findings worth consulting later, kept local. Run output (logs, gate and check output, build trees, worker copies, probe results) goes in `tmp/`, never in `_scratch/` and never in the system temp folder, which a crash or reboot can wipe. Anything an issue depends on goes into the issue, not a path under `_scratch/`.
+Use committed docs for durable project knowledge. `_scratch/` is the notes layer: planning notes, drafts and findings worth consulting later, kept local. Run output (logs, gate and check output, build trees, worker copies, probe results) goes in `tmp/`, never in `_scratch/` and never in the system temp folder, which a crash or reboot can wipe. Anything an issue depends on goes into the issue, not a path under `_scratch/`. Do not commit `_scratch/`, `tmp/`, `.fp/`, secrets, dependency folders, build outputs, or generated caches.
 
 ## NEWS.md
 

@@ -53,7 +53,8 @@ mirror: when the push URL is local by git's rule (the `backup` remote's
 path, or `file:///` with an empty host) it prints `gate: skipped, <remote> is
 a local mirror` and exits 0, so a mirror push to `backup` needs no
 `--no-verify`. Under pre-commit's migration mode the skip ends only the
-gate's hook, and the pre-commit pre-push stage still runs (AGENTS.md).
+gate's hook, and the pre-commit pre-push stage still runs; only the owner
+bypasses it, with `--no-verify`, and an agent asks first.
 
 The gate checks the pushed commit, exported from git, never the working
 tree, so an uncommitted fix cannot pass it, and a live socket under

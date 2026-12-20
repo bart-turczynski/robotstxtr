@@ -4,7 +4,7 @@ Coordination snapshot: as of 2026-11-23 (first written 2026-11-19), with the
 robotstxtr outcomes refreshed on 2026-12-12 and the Bing pin on 2026-12-13. The
 sibling issue tables are as of 2026-11-23 and were not refreshed. For the
 result of this work, read [backend-comparison.md](backend-comparison.md). The
-[robotstxtr GitLab Issues](https://gitlab.com/bart-turczynski/robotstxtr/-/issues)
+[robotstxtr GitLab Issues](https://gitlab.com/bart-turczynski/robotstxtr/-/work_items)
 tracker (since 2026-12-19; fp is a read-only archive) and the owning
 repository's committed evidence remain authoritative; refresh both before
 dispatching work. This guide is the entry point from a
@@ -81,7 +81,7 @@ it names, and a recorded owner decision for any other batch.
 ## Start and dispatch from robotstxtr
 
 Every ROBO, BING and YDX issue lives in the one central tracker,
-[robotstxtr GitLab Issues](https://gitlab.com/bart-turczynski/robotstxtr/-/issues),
+[robotstxtr GitLab Issues](https://gitlab.com/bart-turczynski/robotstxtr/-/work_items),
 whichever checkout the work happens in. The labels `repo-robotstxtr`,
 `repo-bing` and `repo-yandex` say which repository owns an issue. The fp IDs
 in this guide (`BING-mabpuxza`) are the source IDs the imported issues carry,
@@ -263,7 +263,8 @@ before acting on a gate.
 
 As of 2026-11-23, not refreshed. The following is a dated routing index (2026-11-23), not a promise that a
 ticket is ready. The source of truth for every row is its issue in the
-central GitLab tracker (search the fp ID), plus the owning
+central GitLab tracker (search the fp ID; a row closed before 2026-12-19 is in
+the fp archive instead), plus the owning
 repository's `docs/DECISIONS.md` (Bing) or `docs/PROBE_COLLECTION_DECISION_*.md`
 (Yandex). Statuses here come from each repository's main branch (Bing a05c89c,
 Yandex b043687) and the tracker writes of the 2026-11-23 run; fp could not be

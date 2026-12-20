@@ -4,11 +4,12 @@ robotstxtr: R package for engine-aware robots.txt evaluation, with Google's matc
 
 ## Issues
 
-- Tracker: [robotstxtr GitLab Issues](https://gitlab.com/bart-turczynski/robotstxtr/-/issues), for this repository and its backend repositories.
+- Tracker: [robotstxtr GitLab Issues](https://gitlab.com/bart-turczynski/robotstxtr/-/work_items), for this repository and its backend repositories.
 - New issue: `confidential=true` from the start, verified; label `repo-robotstxtr` for this repository.
 - Before a claim: parent checklist, dependencies, latest discussion; parked and maintainer gates respected.
+- After verified completion: parent checklist ticked.
 - Open issue: one status label, `status-todo` or `status-in-progress`.
-- fp: read-only archive; issues open at the move carry their fp ID, closed ones stay in fp.
+- fp: read-only archive; issues open at the move carry their fp ID, closed ones stay in fp. These rules supersede fp workflow and trailers.
 - Private issue content: kept out of commits, merge requests, labels and `design/tracker-snapshot.md` (historical, not refreshed).
 
 ## Rules

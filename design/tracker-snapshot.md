@@ -3,10 +3,12 @@
 **Generated on 2026-11-23 from the fp tracker; final.** 325 issues.
 
 Historical record. On 2026-12-19 the tracker moved to the private
-[robotstxtr GitLab Issues](https://gitlab.com/bart-turczynski/robotstxtr/-/issues),
+[robotstxtr GitLab Issues](https://gitlab.com/bart-turczynski/robotstxtr/-/work_items),
 and fp became a read-only archive. The script that wrote this file is
 retired and nothing refreshes it: issues filed or changed since 2026-11-23
-are not here, and GitLab issue content is never copied in. The move imported
+are not here, and GitLab issue content is never copied in. Git mirrors and
+bundles do not back up GitLab issues. After a hand edit here, run
+`data-raw/snapshot-tracker-guard.py` on this file. The move imported
 the issues open at the time, each carrying its fp ID, so an open ROBO-* ID
 cited in `NEWS.md`, the release audits under `design/` or the test suite is
 searchable in GitLab. An issue closed before the move is in the read-only
