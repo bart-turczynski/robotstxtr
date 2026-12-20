@@ -86,8 +86,9 @@ whichever checkout the work happens in. The labels `repo-robotstxtr`,
 `repo-bing` and `repo-yandex` say which repository owns an issue. The fp IDs
 in this guide (`BING-mabpuxza`) are the source IDs the imported issues carry,
 so search the tracker for one to find its issue. The move imported open issues
-only: one closed before 2026-12-19 is in the read-only fp archive (and in
-[tracker-snapshot.md](tracker-snapshot.md) when it closed by 2026-11-23).
+only: one closed before 2026-12-19 is in the read-only fp archive (a ROBO
+issue closed by 2026-11-23 is also in the fp snapshot deleted on 2026-12-20;
+from a robotstxtr clone: `git show 958cc676c1441c9d5776c2f40ca5366d88c0fe1d:design/tracker-snapshot.md`).
 
 ```sh
 glab issue list -R bart-turczynski/robotstxtr --search BING-mabpuxza --all
