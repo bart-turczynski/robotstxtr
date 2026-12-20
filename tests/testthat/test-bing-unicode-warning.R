@@ -455,3 +455,17 @@ test_that("URL validation preserves the fetched bytes and warning", {
   expect_identical(bing_unicode_rows(from_url)$line, 2L)
   expect_identical(from_url$documents$encoding, "utf-8")
 })
+
+test_that("a body Bing's parser refuses gets neither Bing row", {
+  # 16,384 access rules is the parser's cap: one more and it refuses the body.
+  body <- function(n) {
+    paste(c("User-agent: bingbot", "Disallow: /caf\u00e9", "Disallow: /\u0436",
+            sprintf("Disallow: /p%d", seq_len(n))), collapse = "\n")
+  }
+  kept <- robots_validate_text(body(16382L))
+  expect_identical(bing_unicode_rows(kept)$line, 2L)
+  expect_identical(bing_raw_rows(kept)$line, 3L)
+  refused <- robots_validate_text(body(16383L))
+  expect_identical(nrow(bing_unicode_rows(refused)), 0L)
+  expect_identical(nrow(bing_raw_rows(refused)), 0L)
+})

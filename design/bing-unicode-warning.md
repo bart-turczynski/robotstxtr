@@ -101,8 +101,10 @@ Googlebot takes, or before any User-agent line, gets no row. Neither does
 a rule in a `*` group when the file also has a `bingbot` group (with or
 without an `adidxbot` one): neither recorded crawler reads the `*` rule,
 and the Bing tokens that might (msnbot, BingPreview) are not recorded, so
-the row does not guess at them. `bing_rule_inert_unicode` has the same
-scope. It keeps the Yandex check's
+the row does not guess at them. A body the package's Bing parser refuses
+(over its limits of 2 MiB or 16,384 access rules, among others) has no
+crawler selection, so none of its rules gets a row.
+`bing_rule_inert_unicode` has the same scope. It keeps the Yandex check's
 value scope: a well-formed UTF-8 value led by `/` or `*`, without a NUL.
 A rule that matches nothing for another reason (`Disallow: ж`, a NUL)
 gets no row. A value that also holds a set member gets the inert-set row

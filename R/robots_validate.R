@@ -184,7 +184,9 @@ validation_unsupported <- c(
 #'     not verified crawler behavior. Only for a rule in a group Bingbot or
 #'     AdIdxBot selects, as for \code{bing_rule_raw_non_ascii}: a rule in
 #'     a group neither selects, or before any User-agent line, gets no
-#'     row. Reads Bing's field names (a
+#'     row, and neither does any rule of a body the package's Bing parser
+#'     refuses, such as one over 2 MiB or 16,384 access rules. Reads Bing's
+#'     field names (a
 #'     misspelled one such as \code{Disalow} only where Bingbot or AdIdxBot
 #'     obeys it, in a group that crawler follows; the message names it),
 #'     comment boundaries and full physical lines; values with malformed
@@ -195,7 +197,8 @@ validation_unsupported <- c(
 #'     \code{*}, without a NUL, holds a raw non-ASCII character and none
 #'     from \code{bing_rule_inert_unicode}'s set, in a group Bingbot or
 #'     AdIdxBot selects: the two Bing crawlers the package records, so a
-#'     rule only another Bing token reads gets no row. For them the
+#'     rule only another Bing token reads gets no row, and so does a body
+#'     the package's Bing parser refuses. For them the
 #'     package's Bing matcher compares the rule byte for byte, so it matches
 #'     the raw URL but not the percent-encoded one, which Google's matcher
 #'     blocks; Bing's tester did the same for a raw rule above U+00FF, and
