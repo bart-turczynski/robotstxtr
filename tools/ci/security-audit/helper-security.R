@@ -1,7 +1,7 @@
 # Allow-list and helpers for the OSS Index dependency audit in
-# test-security.R. The list lives here rather than in the test file because
-# both test blocks read it -- the offline well-formedness check and the
-# network audit itself.
+# test-security.R. The list lives here rather than in a test file because two
+# files read it: test-security-allowlist.R, the offline tests the T1 cheap
+# gate and `security-audit` run, and test-security.R, the network audit itself.
 #
 # Narrowing the audit to hard dependencies cleared five of the seven repos in
 # this fleet. It does NOT clear robotstxtr: `curl` is a genuine hard
@@ -36,7 +36,8 @@
 # dependency too, so each advisory is allow-listed BY PACKAGE AND ID with the
 # reason it is permitted (ROBO-oykjiyjj, deciding SEOR-feqgnbwt route (a)).
 #
-# Three rules keep the list honest. test-security.R enforces them. Each matches
+# Three rules keep the list honest. test-security.R enforces them against the
+# live audit, and test-security-allowlist.R tests them offline. Each matches
 # a row to a reported advisory on the pair (`package`, `id`), never on the id
 # alone, so a row covers its CVE in its own package and nowhere else:
 #
@@ -253,7 +254,8 @@ oss_index_is_version <- function(x) {
 # block of expectations so that it can be exercised against fixtures: a loop of
 # expectations over `oss_index_allowlist` only ever tests the rows that happen
 # to be live, and would assert nothing at all once the curl rows above are
-# retired under rule B. The fixtures in test-security.R prove each check fires.
+# retired under rule B. The fixtures in test-security-allowlist.R prove each
+# check fires.
 oss_index_allowlist_violations <- function(rows) {
   out <- character()
 
