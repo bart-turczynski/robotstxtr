@@ -217,7 +217,7 @@ not verified crawler behavior. Only for a rule in a group Bingbot or
 AdIdxBot selects, as for \code{bing_rule_raw_non_ascii}: a rule in
 a group neither selects, or before any User-agent line, gets no
 row, and neither does any rule of a body the package's Bing parser
-refuses (over 2 MiB or 16,384 access rules, say). Reads Bing's
+refuses, such as one over 2 MiB or 16,384 access rules. Reads Bing's
 field names (a
 misspelled one such as \code{Disalow} only where Bingbot or AdIdxBot
 obeys it, in a group that crawler follows; the message names it),
