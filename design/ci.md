@@ -53,7 +53,8 @@ mirror: when the push URL is local by git's rule (the `backup` remote's
 path, or `file:///` with an empty host) it prints `gate: skipped, <remote> is
 a local mirror` and exits 0, so a mirror push to `backup` needs no
 `--no-verify`. Under pre-commit's migration mode the skip ends only the
-gate's hook, and the pre-commit pre-push stage still runs (AGENTS.md).
+gate's hook, and the pre-commit pre-push stage still runs; only the owner
+bypasses it, with `--no-verify`, and an agent asks first.
 
 The gate checks the pushed commit, exported from git, never the working
 tree, so an uncommitted fix cannot pass it, and a live socket under
@@ -346,3 +347,22 @@ would inherit it.
   reproduces the committed `README.md`. `scripts/check-toolchain.R` checks a
   local pandoc against it, so a local README knit writes what the gate
   accepts.
+
+## A red gate on an untouched tree
+
+The gate runs in the image the fleet-ci pin names, with a private package
+library per run, so this machine's R library cannot turn the gate itself
+red. A dependency that moved on CRAN can: the gate resolves the dependencies
+afresh on every run. The push can still be blocked from this machine: the
+pre-push `check-toolchain` hook (`scripts/check-toolchain.R`) checks the
+host library and toolchain (roxygen2 against `DESCRIPTION`'s
+`Config/roxygen2/version` field, installed packages built under a newer R,
+the local pandoc against `.fleet-ci/toolchain`), so that a local
+`devtools::document()` or README knit writes what the gate accepts
+(SEOR-tcytizic), and a failure there stops the push even when the gate
+passed. Run `Rscript scripts/check-toolchain.R` first when a push is refused
+on an untouched tree.
+
+If the gate is red on a tree you have not touched, say so and keep the
+evidence (`FLEET_GATE_KEEP=<dir>` keeps the container's output) rather than
+assuming your change caused it.

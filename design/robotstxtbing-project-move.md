@@ -10,9 +10,11 @@ their display prefix changed from `ROBO-` to `BING-`. This includes the
 124-issue delivery hierarchy and the earlier pre-spec issue, now
 `BING-rvnkadzd`.
 
-Do not create or resume robotstxtbing implementation work in the robotstxtr FP
-project. Run `fp` from the sibling repository and use its `BING` project.
-Robotstxtr retains one deliberate follow-up only:
+Since 2026-12-19 the BING issues, like robotstxtr's own, live in the central
+[robotstxtr GitLab Issues](https://gitlab.com/bart-turczynski/robotstxtr/-/work_items)
+tracker under the `repo-bing` label, each open one carrying its `BING-`
+source ID; fp is a read-only archive and holds the closed ones. File
+robotstxtbing work there with `repo-bing`, not `repo-robotstxtr`. Robotstxtr retains one deliberate follow-up only:
 `ROBO-xgjvnfii`, which independently verifies the completed, pinned
 robotstxtbing release before robotstxtr adopts it.
 

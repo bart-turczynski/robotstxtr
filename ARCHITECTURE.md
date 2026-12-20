@@ -1,8 +1,9 @@
 # Architecture
 
 The map of how `robotstxtr` is built: the layers a call passes through and
-where each responsibility lives. [AGENTS.md](AGENTS.md) holds the working
-rules; the specs and release audits behind the design live in
+where each responsibility lives. [AGENTS.md](AGENTS.md) holds the agent
+rules and [CONTRIBUTING.md](CONTRIBUTING.md) the working ones; the specs
+and release audits behind the design live in
 [`design/`](design/), starting with
 [the engine-aware contract](design/engine-contract-v1.md) and
 [the engine profiles](design/engine-profiles.md).

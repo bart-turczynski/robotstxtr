@@ -453,7 +453,7 @@ token's leading valid part as a hint (`"YandexBot"` for `YandexBot/3.0`).
 Its selection columns and `group_note` are NA (4.1).
 
 **NEWS.** Each user-visible change gets its own `NEWS.md` bullet, under the
-`NEWS.md` rules in AGENTS.md, each with at most one reference:
+`NEWS.md` rules in CONTRIBUTING.md, each with at most one reference:
 - U2, the reader model, one new bullet with one reference, placed first
   under the development version, with this exact text:
   ``* `robots_evaluate_text_v1()` and `robots_evaluate_url_v1()` take `reader`, which replaces the unreleased `preset`, names the parser and policy cells, and takes any product token; five result columns report the group selection (ROBO-bqfdoimn).``

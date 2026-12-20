@@ -38,12 +38,12 @@ rows. Columns:
 | `rfc9309_clause` | on a `required` row, the RFC clause that settles it; on any other row, the variant points that moved the answer (`rfc9309_basis_points`); on the refused row, the clause that refuses the token |
 | `validator_codes` | `robots_validate_text()` diagnostics as `code@line`, in emitted order, `;`-separated; `NA` for a document-level code; empty when there are none |
 | `surprise` | `yes` when a site owner reading the file would likely expect another outcome |
-| `known_gap` | `ROBO-<id>: <phrase>`, the fp issue that tracks a gap in current behavior |
+| `known_gap` | `<issue>: <phrase>`, the issue that tracks a gap in current behavior: an fp ID (`ROBO-<id>`) from before the 2026-12-19 move to GitLab, `#<n>` after it |
 
 Every `surprise = yes` case is covered in one of three ways (no test checks
 that none is left out):
 
-- by an fp issue named in `known_gap`;
+- by an issue named in `known_gap`;
 - by an existing validator diagnostic that already reports the surprise: a
   surprise that an existing validator diagnostic already reports counts as
   covered, and the case's row below names that code;

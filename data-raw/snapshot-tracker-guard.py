@@ -3,11 +3,13 @@
 
     python3 data-raw/snapshot-tracker-guard.py <snapshot-file>
 
-data-raw/snapshot-tracker.sh runs this on its output before it replaces
-design/tracker-snapshot.md (ROBO-hgbqedwt). The corpus belongs to an embargoed
+Run it on the committed design/tracker-snapshot.md after any hand edit
+(ROBO-hgbqedwt). The fp snapshot is final since the 2026-12-19 move to GitLab
+Issues, and the script that regenerated it, data-raw/snapshot-tracker.sh, which
+ran this guard on its output, is retired. The corpus belongs to an embargoed
 study (ROBO-qbxsydcf): its hosts and its files' hashes never go into a commit.
 Tracker comments are copied verbatim, so a comment that names a study file
-would otherwise reach git on the next regeneration.
+would otherwise have reached git.
 
 Inputs, all read at run time and none of them in git:
 
@@ -187,8 +189,8 @@ def main(argv):
     if found:
         for n, kind in found:
             print(f"guard: line {n}: {kind}", file=sys.stderr)
-        print(f"guard: {len(found)} corpus reference(s); scrub the tracker "
-              "text they come from (fp comment update / fp issue update), "
+        print(f"guard: {len(found)} corpus reference(s); scrub the named "
+              "lines in design/tracker-snapshot.md by hand, "
               "or list a live-fetched public host in the file "
               "ROBOTSTXTR_SNAPSHOT_PUBLIC_HOSTS names", file=sys.stderr)
         return 1
