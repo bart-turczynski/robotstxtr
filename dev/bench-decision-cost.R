@@ -1,8 +1,11 @@
 #!/usr/bin/env Rscript
 # Run from the checkout root. See bench-decision-cost.md for the protocol.
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) != 2L || !args[1L] %in% c("smoke", "full", "mismatch")) {
-  stop("Usage: bench-decision-cost.R smoke|full|mismatch installed-library")
+primary <- length(args) == 3L && args[3L] == "primary"
+if (!(length(args) == 2L || primary) ||
+    !args[1L] %in% c("smoke", "full", "mismatch") ||
+    (primary && args[1L] == "mismatch")) {
+  stop("Usage: bench-decision-cost.R smoke|full|mismatch library [primary]")
 }
 mode <- args[1L]
 lib <- normalizePath(args[2L], mustWork = TRUE)
@@ -113,10 +116,17 @@ memory <- function(run) {
   )
 }
 
-measure <- function(case, reader, path, urls, bodies, run, check) {
+measure <- function(case, reader, path, urls, bodies, run, check,
+                    reference = NULL) {
   warmup <- function() {
     result <- run()
     check(result)
+    if (!is.null(reference)) {
+      control <- reference()
+      omit <- c("preprocessing_disagreement", "disagreement_clients")
+      stopifnot(all(omit %in% names(control)),
+                identical(result, control[setdiff(names(control), omit)]))
+    }
     attr(result, "n_parse_calls", exact = TRUE)
   }
   parses <- warmup()
@@ -130,7 +140,11 @@ measure <- function(case, reader, path, urls, bodies, run, check) {
     duration / calls
   }, numeric(1L))
   mem <- memory(run)
-  cpu <- if (path == "text") profile_text(run) else classify(character()) * NA
+  cpu <- if (path %in% c("text", "primary")) {
+    profile_text(run)
+  } else {
+    classify(character()) * NA
+  }
   n <- if (path == "validation") length(bodies) else length(urls)
   middle <- stats::median(elapsed)
   row <- data.frame(
@@ -143,6 +157,20 @@ measure <- function(case, reader, path, urls, bodies, run, check) {
   )
   utils::write.table(row, sep = "\t", quote = FALSE, row.names = FALSE,
                      col.names = FALSE)
+}
+
+# Use the same arguments and checks in both runs. The full reference
+# leaves scope after warmup, before measuring the primary heap peak.
+measure_text <- function(case, engine, urls, bytes, check, ...) {
+  text <- function() ns$robots_evaluate_text_v1(bytes, urls, token, ...)$results
+  if (primary) {
+    project <- function() {
+      ns$evaluate_supplied_v1(bytes, urls, token, ..., decision_only = TRUE)
+    }
+    measure(case, engine, "primary", urls, list(bytes), project, check, text)
+  } else {
+    measure(case, engine, "text", urls, list(bytes), text, check)
+  }
 }
 
 # Adapter inputs are prepared outside timing. Only plain ASCII, unchanged
@@ -158,19 +186,17 @@ stack <- function(case, urls, reader, multi = FALSE) {
     check_stack(x, urls, reader)
   }
   if (!multi) {
-    text <- if (reader == "mixed") {
-      engines <- rep_len(readers, length(urls))
-      function() ns$robots_evaluate_text_v1(body, urls, token, engines,
-                                            engines)$results
-    } else {
-      function() ns$robots_evaluate_text_v1(body, urls, token,
-                                            reader = reader)$results
-    }
-    measure(case, reader, "text", urls, bodies, text, function(x) {
+    check_text <- function(x) {
       stopifnot(identical(x$matcher_url, urls))
       check(x)
-    })
-    if (reader == "mixed") return(invisible(NULL))
+    }
+    if (reader == "mixed") {
+      engines <- rep_len(readers, length(urls))
+      measure_text(case, reader, urls, body, check_text, engines, engines)
+    } else {
+      measure_text(case, reader, urls, body, check_text, reader = reader)
+    }
+    if (primary || reader == "mixed") return(invisible(NULL))
   }
   adapter <- switch(reader, bing = ns$match_bing_v1,
                     google = ns$match_google_batch_v1)
@@ -207,7 +233,9 @@ for (reader in readers) {
   stack("fixture", target, reader)
   for (n in sizes) stack("distinct", targets(n), reader)
   stack("repeated", rep_len(targets(2L), max(sizes)), reader)
-  stack("one-per-body", targets(if (full) 1000L else 8L), reader, TRUE)
+  if (!primary) {
+    stack("one-per-body", targets(if (full) 1000L else 8L), reader, TRUE)
+  }
 }
 # Cross both paths with both readers.
 stack("mixed", rep(targets(max(sizes) %/% 2L), each = 2L), "mixed")
@@ -224,10 +252,7 @@ check_fields <- function(frame, ...) {
 
 # These paths don't have an equivalent standalone adapter workload.
 special <- function(case, bytes, urls, check) {
-  run <- function() {
-    ns$robots_evaluate_text_v1(bytes, urls, token, reader = "google")$results
-  }
-  measure(case, "google", "text", urls, list(bytes), run, check)
+  measure_text(case, "google", urls, bytes, check, reader = "google")
 }
 special("invalid", body, c("", NA_character_), function(x) {
   check_fields(x, url_decision = rep(NA_character_, 2L),
@@ -248,11 +273,13 @@ rules <- paste0("Disallow: /private*", strrep("x", 256L), seq_len(100L),
 wild <- charToRaw(paste0("User-agent: *\n", rules))
 special("wildcards", wild, paste0(target, "1", strrep("x", 256L), "100"),
         function(x) check_fields(x, url_decision = "disallow"))
-measure("full", "all", "validation", character(), list(body),
-        function() ns$robots_validate_full(body),
-        function(x) {
-          stopifnot(inherits(x, "robots_validations"))
-          check_fields(x[["documents"]], byte_size = length(body),
-                       line_count = 4L)
-        })
+if (!primary) {
+  measure("full", "all", "validation", character(), list(body),
+          function() ns$robots_validate_full(body),
+          function(x) {
+            stopifnot(inherits(x, "robots_validations"))
+            check_fields(x[["documents"]], byte_size = length(body),
+                         line_count = 4L)
+          })
+}
 cat("# complete\n")

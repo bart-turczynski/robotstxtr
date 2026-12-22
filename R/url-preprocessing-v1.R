@@ -170,11 +170,13 @@ url_dedup_v1 <- function(url) {
 }
 
 preprocess_matcher_url_v1 <- function(url, url_normalization,
-                                      url_steps = NULL) {
+                                      url_steps = NULL, decision_only = FALSE) {
   dedup <- url_dedup_v1(url)
   u <- dedup$unique
   map <- dedup$map
-  out <- preprocess_matcher_url_unique_v1(u, url_normalization, url_steps)
+  out <- preprocess_matcher_url_unique_v1(
+    u, url_normalization, url_steps, decision_only = decision_only
+  )
   if (identical(map, seq_along(url))) {
     out$unique_url <- u
     out$unique_map <- map
@@ -195,13 +197,16 @@ preprocess_matcher_url_v1 <- function(url, url_normalization,
 }
 
 preprocess_matcher_url_unique_v1 <- function(url, url_normalization,
-                                             url_steps = NULL) {
+                                             url_steps = NULL,
+                                             decision_only = FALSE) {
   if (!is.null(url_steps) &&
         !identical(url_steps, url_steps_default_v1(url_normalization))) {
     notice <- url_steps_notice_v1(url_steps)
     reading <- url_steps_reading_v1(url_steps)
     if (!is.null(reading)) {
-      out <- preprocess_matcher_url_unique_v1(url, reading)
+      out <- preprocess_matcher_url_unique_v1(
+        url, reading, decision_only = decision_only
+      )
       out$note <- url_note_with_notice_v1(out$note, url, notice)
       return(out)
     }
@@ -221,7 +226,11 @@ preprocess_matcher_url_unique_v1 <- function(url, url_normalization,
     ))
   }
   none <- identical(url_normalization, "none")
-  rfc3986 <- if (!none) rfc3986_matcher_urls_v1(url)
+  # With WHATWG selected, only the comparison needs a second RFC 3986
+  # reading. WHATWG's own scheme-less fallback stays in its primary path.
+  rfc3986 <- if (!none && (!decision_only || url_normalization == "rfc3986")) {
+    rfc3986_matcher_urls_v1(url)
+  }
   whatwg <- if (identical(url_normalization, "whatwg")) {
     whatwg_matcher_urls_v1(url)
   }
