@@ -9,7 +9,7 @@ in-memory variations. All calls use supplied text.
 ```sh
 mkdir -p tmp/decision/library
 git rev-parse HEAD > tmp/decision/source.txt
-env MAKEFLAGS=-j1 TMPDIR="$PWD/tmp/decision" R CMD INSTALL --clean --library=tmp/decision/library .
+env MAKEFLAGS=-j1 TMPDIR="$PWD/tmp/decision" R CMD INSTALL --preclean --clean --library=tmp/decision/library .
 env TMPDIR="$PWD/tmp/decision" Rscript --vanilla dev/bench-decision-cost.R smoke tmp/decision/library > tmp/decision/smoke.tsv
 env TMPDIR="$PWD/tmp/decision" Rscript --vanilla dev/bench-decision-cost.R mismatch tmp/decision/library > tmp/decision/control.tsv
 ```

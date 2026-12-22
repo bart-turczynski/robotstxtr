@@ -212,6 +212,16 @@ for (reader in readers) {
 # Cross both paths with both readers.
 stack("mixed", rep(targets(max(sizes) %/% 2L), each = 2L), "mixed")
 
+# Require complete vectors. A comparison with a missing column can otherwise
+# yield logical(0), which passes stopifnot().
+check_fields <- function(frame, ...) {
+  expected <- list(...)
+  stopifnot(is.data.frame(frame), nrow(frame) == length(expected[[1L]]))
+  for (field in names(expected)) {
+    stopifnot(identical(frame[[field]], expected[[field]]))
+  }
+}
+
 # These paths don't have an equivalent standalone adapter workload.
 special <- function(case, bytes, urls, check) {
   run <- function() {
@@ -220,29 +230,29 @@ special <- function(case, bytes, urls, check) {
   measure(case, "google", "text", urls, list(bytes), run, check)
 }
 special("invalid", body, c("", NA_character_), function(x) {
-  stopifnot(nrow(x) == 2L, all(is.na(x$url_decision)),
-            all(x$reason == "input_invalid"))
+  check_fields(x, url_decision = rep(NA_character_, 2L),
+               reason = rep("input_invalid", 2L))
 })
 broken <- charToRaw("User-agent: *\ngarbage\nDisallow: /private\n")
 special("malformed", broken, target, function(x) {
-  stopifnot(x$url_decision == "disallow", x$matched_line == 3L)
+  check_fields(x, url_decision = "disallow", matched_line = 3L)
 })
 # The only rule starts beyond Google's 512,000-byte window.
 limit <- charToRaw(paste0("User-agent: *\n#", strrep("x", 512000L),
                           "\nDisallow: /private\n"))
 special("limit", limit, target, function(x) {
-  stopifnot(x$matcher_body_truncated, x$url_decision == "allow")
+  check_fields(x, url_decision = "allow", matcher_body_truncated = TRUE)
 })
 rules <- paste0("Disallow: /private*", strrep("x", 256L), seq_len(100L),
                 "$\n", collapse = "")
 wild <- charToRaw(paste0("User-agent: *\n", rules))
 special("wildcards", wild, paste0(target, "1", strrep("x", 256L), "100"),
-        function(x) stopifnot(x$url_decision == "disallow"))
+        function(x) check_fields(x, url_decision = "disallow"))
 measure("full", "all", "validation", character(), list(body),
         function() ns$robots_validate_full(body),
         function(x) {
-          stopifnot(inherits(x, "robots_validations"),
-                    x$documents$byte_size == length(body),
-                    x$documents$line_count == 4L)
+          stopifnot(inherits(x, "robots_validations"))
+          check_fields(x[["documents"]], byte_size = length(body),
+                       line_count = 4L)
         })
 cat("# complete\n")
