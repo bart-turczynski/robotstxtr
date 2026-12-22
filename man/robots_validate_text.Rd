@@ -237,14 +237,19 @@ blocks; Bing's tester did the same for a raw rule above U+00FF, and
 matched an escaped rule only to the identically escaped URL. Names
 the crawlers and each character's code point, UTF-8 bytes and byte
 column, and advises adding the escaped form while keeping the raw
-one, or keeping both where the group holds it. Reads Bing's field
+one, or keeping both where the group holds it. For a replacement
+character, invisible or formatting character, trailing space or
+separator, or possible mojibake, it asks you to check the intended
+URL before changing the rule instead. Reads Bing's field
 names, misspellings its crawlers obey included. \cr
 \code{yandex_rule_inert_unicode} \tab warning \tab
 A well-formed UTF-8 Allow or Disallow value led by \code{/} or
 \code{*} holds a raw non-ASCII character. The package's Yandex
 backend matches such a rule to no URL. Names each character's code
 point, UTF-8 bytes and byte column, and shows the upper-case
-percent-encoding to write instead. Yandex's robots.txt analyzer
+percent-encoding to write instead. The same signs of stray text
+as for \code{bing_rule_raw_non_ascii} prompt a check of the intended
+URL in place of that advice. Yandex's robots.txt analyzer
 showed both effects, on two dates each, in Disallow rules holding
 Cyrillic letters, U+00E9, U+0301 or U+1F600; other characters, Allow
 and wildcard forms are inferred. This is not verified crawler
@@ -515,17 +520,19 @@ for ClaudeBot in a file that also names it with a version
 The line keeps its \code{user_agent_cut} row, and one holding a second
 directive key gets \code{directive_in_value} only. \cr
 \code{rule_without_user_agent} \tab error \tab
-An Allow or Disallow in no group a non-empty User-agent opened: before
-any, or after an empty User-agent that follows a rule. Google gives
-such a rule to no crawler. Where another of the package's readers
-applies it, the message says, from each reader's own parse, which
-group it adds the rule to (one above, or that of a line the package's
-Bing and Yandex matchers read a value on that Google reads as empty:
+An Allow or Disallow outside a group for Google, or one that some
+readers keep and others leave outside a group after an empty User-agent.
+For example, a Crawl-delay before the empty line ends the Yandex
+matcher's stack while Google keeps its group. Where readers differ
+after an empty User-agent, the message says, from each reader's own
+parse, which group it adds the rule to (one above, or that of a line
+the package's Bing and Yandex matchers read a value on that Google
+reads as empty:
 a NUL, vertical tab or form feed), which puts it in no group (tied to
 the empty line only where a crawler named there would take the rule),
 which reads no rule on the line, and which does not read the file. It
-advises naming a crawler on the first empty line before the rule, or
-deleting the empty lines since the group Google starts above. \cr
+suggests naming a crawler or deleting empty User-agent lines when
+a reader leaves the rule outside a group because of an empty line. \cr
 \code{allow_all_disallow} \tab info \tab
 An empty Disallow value, the allow-all idiom: the line adds no
 restriction. In a group that names a crawler and not \code{*}, the

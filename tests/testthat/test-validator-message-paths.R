@@ -79,7 +79,8 @@ branch_cases <- list(
   branch_case(
     "User-agent: *\nDisallow: /it\u00e2\u0080\u0099s/\u00c3\u00bc\n", 2L,
     "yandex_rule_inert_unicode",
-    "write their UTF-8 bytes as upper-case escapes (%C3%A2 for U+00E2)"
+    "An invisible or formatting character may have slipped into the rule.",
+    "Check the intended URL before changing the rule."
   ),
   branch_case(
     "User-agent: a\u00adb\u2011c\u00e9\nDisallow: /x\n", 1L, "user_agent_cut",

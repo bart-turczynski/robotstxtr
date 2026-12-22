@@ -205,14 +205,19 @@ validation_unsupported <- c(
 #'     matched an escaped rule only to the identically escaped URL. Names
 #'     the crawlers and each character's code point, UTF-8 bytes and byte
 #'     column, and advises adding the escaped form while keeping the raw
-#'     one, or keeping both where the group holds it. Reads Bing's field
+#'     one, or keeping both where the group holds it. For a replacement
+#'     character, invisible or formatting character, trailing space or
+#'     separator, or possible mojibake, it asks you to check the intended
+#'     URL before changing the rule instead. Reads Bing's field
 #'     names, misspellings its crawlers obey included. \cr
 #'   \code{yandex_rule_inert_unicode} \tab warning \tab
 #'     A well-formed UTF-8 Allow or Disallow value led by \code{/} or
 #'     \code{*} holds a raw non-ASCII character. The package's Yandex
 #'     backend matches such a rule to no URL. Names each character's code
 #'     point, UTF-8 bytes and byte column, and shows the upper-case
-#'     percent-encoding to write instead. Yandex's robots.txt analyzer
+#'     percent-encoding to write instead. The same signs of stray text
+#'     as for \code{bing_rule_raw_non_ascii} prompt a check of the intended
+#'     URL in place of that advice. Yandex's robots.txt analyzer
 #'     showed both effects, on two dates each, in Disallow rules holding
 #'     Cyrillic letters, U+00E9, U+0301 or U+1F600; other characters, Allow
 #'     and wildcard forms are inferred. This is not verified crawler
@@ -483,17 +488,19 @@ validation_unsupported <- c(
 #'     The line keeps its \code{user_agent_cut} row, and one holding a second
 #'     directive key gets \code{directive_in_value} only. \cr
 #'   \code{rule_without_user_agent} \tab error \tab
-#'     An Allow or Disallow in no group a non-empty User-agent opened: before
-#'     any, or after an empty User-agent that follows a rule. Google gives
-#'     such a rule to no crawler. Where another of the package's readers
-#'     applies it, the message says, from each reader's own parse, which
-#'     group it adds the rule to (one above, or that of a line the package's
-#'     Bing and Yandex matchers read a value on that Google reads as empty:
+#'     An Allow or Disallow outside a group for Google, or one that some
+#'     readers keep and others leave outside a group after an empty User-agent.
+#'     For example, a Crawl-delay before the empty line ends the Yandex
+#'     matcher's stack while Google keeps its group. Where readers differ
+#'     after an empty User-agent, the message says, from each reader's own
+#'     parse, which group it adds the rule to (one above, or that of a line
+#'     the package's Bing and Yandex matchers read a value on that Google
+#'     reads as empty:
 #'     a NUL, vertical tab or form feed), which puts it in no group (tied to
 #'     the empty line only where a crawler named there would take the rule),
 #'     which reads no rule on the line, and which does not read the file. It
-#'     advises naming a crawler on the first empty line before the rule, or
-#'     deleting the empty lines since the group Google starts above. \cr
+#'     suggests naming a crawler or deleting empty User-agent lines when
+#'     a reader leaves the rule outside a group because of an empty line. \cr
 #'   \code{allow_all_disallow} \tab info \tab
 #'     An empty Disallow value, the allow-all idiom: the line adds no
 #'     restriction. In a group that names a crawler and not \code{*}, the
@@ -3234,13 +3241,13 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   group_open <- FALSE
   group_has_rule <- FALSE
   # For the rule_without_user_agent rows: the first and last empty
-  # User-agent line since the last rule (`empty_run`; a rule follows a
-  # non-empty one before any empty line can start a run of an orphan), those
-  # since the group of line `group_start` closed (the first four in
+  # User-agent line since the last rule or shared named agent (`empty_run`),
+  # those to delete to keep the rule in `group_start` (the first four in
   # `empty_cut`, `cut_count` of them up to `cut_last`), and whether the last
   # User-agent or rule line was a rule. Kept bounded, so that a file of
   # thousands of them takes linear time.
   empty_run <- integer()
+  shared_agent <- NULL
   empty_cut <- integer()
   cut_count <- 0L
   cut_last <- NA_integer_
@@ -3560,25 +3567,42 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       if (group_has_rule) {
         group_open <- FALSE
         group_has_rule <- FALSE
+        if (!nzchar(value)) {
+          # Only this new empty line closes Google's previous group.
+          empty_cut <- integer()
+          cut_count <- 0L
+        }
       }
       if (nzchar(value)) {
+        # A name Google accepts (e.g. Useragent: Foo) need not restore a
+        # group for every reader. Only a shared name ends the check early.
+        if (length(empty_run)) {
+          if (is.null(shared_agent)) {
+            named_lines <- lapply(engine_readers(groups), function(reader) {
+              view <- views(reader)
+              view$agent_line[view$agent_group > 0L]
+            })
+            shared_agent <- parsed$line %in% Reduce(intersect, named_lines)
+          }
+          if (shared_agent[[i]]) {
+            empty_run <- integer()
+            empty_cut <- integer()
+            cut_count <- 0L
+          }
+        }
         if (!group_open) {
           group_start <- line
         }
         group_open <- TRUE
         nonempty_user_agents <- nonempty_user_agents + 1L
-        empty_cut <- integer()
-        cut_count <- 0L
       } else {
         empty_run <- c(if (after_rule) line else c(empty_run, line)[[1L]],
                        line)
-        if (!group_open) {
-          cut_count <- cut_count + 1L
-          if (cut_count <= 4L) {
-            empty_cut <- c(empty_cut, line)
-          }
-          cut_last <- line
+        cut_count <- cut_count + 1L
+        if (cut_count <= 4L) {
+          empty_cut <- c(empty_cut, line)
         }
+        cut_last <- line
         add_diagnostic(
           line, "error", "empty_user_agent", type,
           "User-agent directive has an empty value."
@@ -3588,12 +3612,18 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     } else if (type %in% c("allow", "disallow")) {
       if (group_open) {
         group_has_rule <- TRUE
-      } else {
-        add_diagnostic(
-          line, "error", "rule_without_user_agent", type,
-          orphan_message(line, empty_run, empty_cut, cut_count, cut_last,
-                         group_start)
+      }
+      # A non-rule line can end Yandex's stack while Google keeps its
+      # group open. Check each rule against the readers' own groups.
+      if (!group_open || length(empty_run) > 0L) {
+        message <- orphan_message(
+          line, empty_run, empty_cut, cut_count, cut_last, group_start,
+          group_open
         )
+        if (!is.null(message)) {
+          add_diagnostic(line, "error", "rule_without_user_agent",
+                         type, message)
+        }
       }
       after_rule <- TRUE
       if (!nzchar(value) && identical(type, "disallow") && group_open &&
@@ -10508,12 +10538,12 @@ engine_readers <- function(groups) {
 
 # The messages of the rule_without_user_agent rows (ROBO-zrgjedli), as a
 # function of the Allow or Disallow on `line`, the first and last empty
-# User-agent line right before it (`run`, since the last rule), those since
-# Google's group above closed (the first four in `cut`, `count` of them up to
+# User-agent line right before it (`run`, since the last rule or shared name),
+# those to delete (the first four in `cut`, `count` of them up to
 # line `last`) and that group's first line (`start`). `empty` holds every
 # line Google reads as an empty User-agent line.
-# Google puts such a rule in no group; after an empty User-agent line the
-# other readers may not. Each reader's outcome for the line is read from its
+# Google keeps the group open until a User-agent follows a rule. The other
+# readers may differ. Each reader's outcome for the line is read from its
 # own parse (`views`, engine_views()), once per document and only for a rule
 # after an empty User-agent line:
 # - "unread": its parser refuses the body;
@@ -10544,6 +10574,7 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
       seen$readers <- stats::setNames(lapply(readers, function(reader) {
         view <- views(reader)
         list(rule_group = view$rule_group,
+             named = flags(view$agent_line[view$agent_group > 0L]),
              start = vapply(split(view$agent_line, view$agent_group), min,
                             0L))
       }), readers)
@@ -10574,8 +10605,17 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
                                           groups)
       }
       view <- seen$filled_views(reader)
-      seen$filled[[reader]] <- list(rule_group = view$rule_group,
-                                    is_agent = flags(view$agent_line))
+      first <- as.integer(view$agent_line)[
+        match(view$rule_group, view$agent_group)
+      ]
+      # Index the next eligible empty line once, even when every rule
+      # after a long run needs the same fallback lookup.
+      n <- length(seen$is_empty)
+      eligible <- rep.int(n + 1L, n)
+      lines <- intersect(empty, view$agent_line)
+      eligible[lines] <- lines
+      seen$filled[[reader]] <- list(first = first,
+                                    next_empty = rev(cummin(rev(eligible))))
     }
     seen$filled[[reader]]
   }
@@ -10594,15 +10634,18 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
       return("skip")
     }
     view <- filled(reader)
-    # No line Google reads as a non-empty User-agent sits inside a run, nor
-    # does any reader read a User-agent key Google does not. The group the
-    # filled file gives the rule is the proof; the run line read there names
-    # it (no file tried has one without the other, so neither test alone has
-    # a pin of its own).
-    agent <- which(view$is_agent[run[[1L]]:run[[2L]]])
-    if (length(agent) > 0L && length(view$rule_group) > 0L &&
-          !is.na(view$rule_group[[at]])) {
-      return(paste("drop", run[[1L]] + agent[[1L]] - 1L))
+    # One run for Google can span several stacks for Yandex. Name the
+    # stack that actually takes this rule when the empty lines are filled.
+    first <- view$first[at]
+    if (!is.na(first)) {
+      if (first >= run[[1L]] && first <= run[[2L]] &&
+          isTRUE(seen$is_empty[first])) {
+        return(paste("drop", first))
+      }
+      agent <- view$next_empty[[run[[1L]]]]
+      if (agent <= run[[2L]]) {
+        return(paste("drop", agent))
+      }
     }
     "none"
   }
@@ -10620,7 +10663,7 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
       count - 3L, cut[[4L]], last
     )), 0L))
   }
-  function(line, run, cut, count, last, start) {
+  function(line, run, cut, count, last, start, open) {
     if (length(run) == 0L) {
       return(plain)
     }
@@ -10628,7 +10671,18 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
     at <- known$at[[line]]
     readers <- names(known$readers)
     side <- vapply(readers, outcome, "", at, line, run, cut)
+    google <- known$google_reads[[at]]
+    if (google) {
+      placement <- if (open) paste("add", start) else paste("drop", run[[1L]])
+      side <- c(google = placement, side)
+      readers <- names(side)
+    }
     applied <- grepl("^(add|own) ", side)
+    # A skipped rule or an unread file alone is no orphan.
+    orphan <- startsWith(side, "drop ") | side == "none"
+    if (open && (!any(applied) || !any(orphan))) {
+      return(NULL)
+    }
     if (!any(applied)) {
       return(plain)
     }
@@ -10639,6 +10693,13 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
     # matcher: one name for all where no crawler of Bing's is named apart,
     # else one per matcher, Bing's crawlers that share an outcome together.
     named <- function(who) {
+      if ("google" %in% who) {
+        if (length(who) == 1L) {
+          return(list(text = "Google", many = FALSE))
+        }
+        return(list(text = c("Google", named(setdiff(who, "google"))$text),
+                    many = TRUE))
+      }
       if (length(apart) == 0L) {
         return(list(text = paste0("the package's ", joined_and(label[who], 0L),
                                   " matcher", if (length(who) > 1L) "s"),
@@ -10666,18 +10727,13 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
       paste0(" ", sub("^the", "The", text))
     }
     number <- function(kind) as.integer(sub("^[a-z]+ ", "", kind))
-    google <- known$google_reads[[at]]
-    # The readers that drop the rule for an empty User-agent line, by that
-    # line: Google for the first of the run.
-    dropped <- unique(c(if (google) run[[1L]],
-                        number(side[startsWith(side, "drop ")])))
+    # The readers that drop the rule for an empty User-agent line, by line.
+    dropped <- unique(number(side[startsWith(side, "drop ")]))
     drops <- vapply(sort(dropped), function(first) {
       who <- readers[side[readers] == paste("drop", first)]
-      names <- c(if (google && first == run[[1L]]) "Google",
-                 if (length(who) > 0L) named(who)$text)
       sprintf(paste(" For %s, this rule after the empty User-agent on",
                     "line %d is in no group, so no crawler follows it."),
-              joined_and(names, 0L), first)
+              joined_and(named(who)$text, 0L), first)
     }, "")
     held <- unique(side[applied])
     held <- held[order(number(held))]
@@ -10696,6 +10752,11 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
            sprintf(paste("%%s read line %d as a User-agent line with a",
                          "value and add this rule to its group."), first))
     }, "")
+    # When Google kept the group, deleting empty lines can only restore
+    # it for a reader that recognized its opening declaration.
+    can_restore <- !open || all(vapply(names(side)[orphan], function(reader) {
+      isTRUE(known$readers[[reader]]$named[start])
+    }, logical(1L)))
     message <- paste0(
       paste(drops, collapse = ""),
       if (!google) {
@@ -10709,13 +10770,19 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
       paste(sentences, collapse = ""),
       says("unread", "%s does not read this file.",
            "%s do not read this file."),
-      sprintf(" Name a crawler on line %d", run[[1L]]),
-      if (any(startsWith(side, "add"))) {
-        sprintf(paste(", or delete %s if the rule belongs to the group",
-                      "Google starts at line %d"),
-                deletable(cut, count, last), start)
-      },
-      "."
+      if (!open || length(dropped)) {
+        paste0(
+          paste(" Name a crawler on",
+                joined_rule_lines(if (open) sort(dropped) else run[[1L]])),
+          if (can_restore && !is.na(start) && cut[[1L]] > start &&
+              any(startsWith(side, "add"))) {
+            sprintf(paste(", or delete %s if the rule belongs to the group",
+                          "Google starts at line %d"),
+                    deletable(cut, count, last), start)
+          },
+          "."
+        )
+      }
     )
     substring(message, 2L)
   }
@@ -16673,6 +16740,29 @@ validation_invisible_code_points <- c(
   0x0080:0x009F, 0x00AD, 0x200B:0x200F, 0x202A:0x202E, 0x2060:0x2064,
   0x2066:0x2069, 0xFEFF
 )
+
+# Bing and Yandex read the full rule. Check its NUL-free UTF-8 value before
+# recommending escapes, even when the suspect text falls past the list of
+# ten distinct characters or the advisory itself is capped.
+rule_unicode_caution <- function(value) {
+  points <- utf8ToInt(rawToChar(value))
+  end <- max(which(!points %in% c(0x09:0x0D, 0x20)))
+  if (points[[end]] == 0x24L) {
+    end <- end - 1L
+  }
+  reason <- if (any(points == 0xFFFD)) {
+    "A replacement character may stand for lost text."
+  } else if (any(points %in% validation_invisible_code_points)) {
+    "An invisible or formatting character may have slipped into the rule."
+  } else if (points[[end]] %in% validation_trailing_class_points) {
+    "The final invisible character, space or separator may be stray."
+  } else if (length(mojibake_units(points)) >= 2L) {
+    "The text may have been decoded with the wrong encoding."
+  } else {
+    return(NULL)
+  }
+  paste(reason, "Check the intended URL before changing the rule.")
+}
 
 # Info findings for one rule's raw value bytes, as a list of list(code,
 # message): at most one per family, in the order replacement, invisible,

@@ -87,6 +87,11 @@ lower-case escape, or an escape of an unreserved character, matches nothing
 in the backend either; when the value holds one, the message says that
 encoding the raw characters is not enough.
 
+For possible stray text the message asks the reader to check the intended
+URL and omits the repair example. It uses the same checks as the
+[Bing warning](bing-unicode-warning.md#raw-characters-outside-the-set)
+and still reports any escape that independently prevents a match.
+
 Google reads a raw rule and its escaped form as one rule, but the escaped one
 is the only one the Yandex backend matches. So a rule that draws this warning
 is never the earlier rule of a `duplicate_rule` row, nor the Allow of a

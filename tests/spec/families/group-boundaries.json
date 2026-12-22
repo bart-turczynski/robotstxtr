@@ -1,0 +1,44 @@
+{
+  "version": "1",
+  "family": "group-boundaries",
+  "statement": "Does Crawl-delay separate two User-agent lines?",
+  "scope": "Supplied bytes, one product token and two paths. Both matcher URLs are unchanged. No fetch, production crawler claim or timing policy. RFC inventory is unavailable.",
+  "input": "stacked-agents-crawl-delay-bingbot",
+  "sha256": "2c0f78d1cc7cfb76dc72af8590d7c14d59e9d8fccca1dcda4f7d3b5481159c05",
+  "recipe": "rfc3986",
+  "profiles": {
+    "bing": {"version":"1", "target":"Bing Webmaster robots.txt Tester", "inventory":true},
+    "google": {"version":"1", "target":"google/robotstxt 22b355ff855419e6a3ff8ff09c0ad7fdb17116f9", "inventory":true},
+    "rfc9309": {"version":"1", "target":"RFC 9309, D8 non-interference reading", "inventory":false}
+  },
+  "evidence": {
+    "tester": "Bing Webmaster Tester, bingbot crawl-delay-stacked, 2026-07-20 and 2026-07-23. See design/robotstxtbing-v2-spec.md section 9.3 rule 2a. Observed allow supports the fixture by shape. Neither a capture of this example.com request nor evidence of internal grouping.",
+    "upstream": "Google upstream prediction, revision in the profile (inst/NOTICE). The Google spec ignores other records, so the two agents share the prohibition. See design/engine-disagreements.md class 1. No separate upstream run claimed.",
+    "standard": "RFC 9309 sections 2.2.1, 2.2.2 and 2.2.4. Other records MUST NOT interfere. Splitting would change the matching group, excluded by design/rfc9309-matcher.md D8.",
+    "local": "Local regression, design/portable-robots-spec.md, First executable page (2026-12-14). The Bing model closes the named group at Crawl-delay and never falls back to * here. Google and RFC keep the agents together. Without line 2 all share the rule. The named token wins throughout. Only /private matches, otherwise allow by default with no winner."
+  },
+  "variants": [
+    {"id":"original"},
+    {"id":"adjacent", "delete_line":2},
+    {"id":"public", "url":"https://example.com/public"},
+    {"id":"public-adjacent", "delete_line":2, "url":"https://example.com/public"}
+  ],
+  "explanation_source": "local",
+  "cases": [
+    {"variant":"original", "reader":"bing", "source":"tester", "decision":"allow", "reason":"default_allow", "group_token":"bingbot", "matched_line":null, "groups":[[1],[3,4]]},
+    {"variant":"original", "reader":"google", "source":"upstream", "decision":"disallow", "reason":"rule_disallow", "group_token":"bingbot", "matched_line":4, "groups":[[1,3,4]]},
+    {"variant":"original", "reader":"rfc9309", "source":"standard", "decision":"disallow", "reason":"rule_disallow", "group_token":"bingbot", "matched_line":4},
+
+    {"variant":"adjacent", "reader":"bing", "source":"local", "decision":"disallow", "reason":"rule_disallow", "group_token":"bingbot", "matched_line":3, "groups":[[1,2,3]]},
+    {"variant":"adjacent", "reader":"google", "source":"local", "decision":"disallow", "reason":"rule_disallow", "group_token":"bingbot", "matched_line":3, "groups":[[1,2,3]]},
+    {"variant":"adjacent", "reader":"rfc9309", "source":"local", "decision":"disallow", "reason":"rule_disallow", "group_token":"bingbot", "matched_line":3},
+
+    {"variant":"public", "reader":"bing", "source":"local", "decision":"allow", "reason":"default_allow", "group_token":"bingbot", "matched_line":null, "groups":[[1],[3,4]]},
+    {"variant":"public", "reader":"google", "source":"local", "decision":"allow", "reason":"default_allow", "group_token":"bingbot", "matched_line":null, "groups":[[1,3,4]]},
+    {"variant":"public", "reader":"rfc9309", "source":"local", "decision":"allow", "reason":"default_allow", "group_token":"bingbot", "matched_line":null},
+
+    {"variant":"public-adjacent", "reader":"bing", "source":"local", "decision":"allow", "reason":"default_allow", "group_token":"bingbot", "matched_line":null, "groups":[[1,2,3]]},
+    {"variant":"public-adjacent", "reader":"google", "source":"local", "decision":"allow", "reason":"default_allow", "group_token":"bingbot", "matched_line":null, "groups":[[1,2,3]]},
+    {"variant":"public-adjacent", "reader":"rfc9309", "source":"local", "decision":"allow", "reason":"default_allow", "group_token":"bingbot", "matched_line":null}
+  ]
+}

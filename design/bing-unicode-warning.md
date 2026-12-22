@@ -90,7 +90,11 @@ records of the same names agree. Each form matches only its own spelling,
 so the message advises adding the upper-case escaped form and keeping the
 raw one, naming the first character's escape. Where the rule's group and
 directive already hold that escaped form, it says so and advises keeping
-both.
+both. If the value shows signs of stray text, the warning instead asks
+the reader to check the intended URL. It still reports an escaped twin.
+The check uses the Unicode advisories' replacement and invisible character
+sets, the trailing character check and the two-sequence mojibake threshold
+on the full value, including characters beyond the ten listed.
 
 It fires only on a rule Bingbot or AdIdxBot applies, the two Bing
 crawlers the package records (`bing_crawler_labels`), and its message
