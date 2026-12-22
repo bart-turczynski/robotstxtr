@@ -134,6 +134,88 @@ test_that("a rule after an empty User-agent names each reader's group", {
   vg_expect_reads(body, "/a", "google")
 })
 
+test_that("a non-rule before an empty agent can leave Yandex without a group", {
+  split <- paste(
+    vg_drop("the package's Yandex matcher", 3L),
+    vg_add("Google and the package's Bing and RFC 9309 matchers", 1L),
+    vg_advice(3L, "line 3")
+  )
+  for (gap in c("Crawl-delay: 5", "", "# comment",
+                "Sitemap: https://example.com/s.xml")) {
+    lines <- replace(vg_after_rule, 2L, gap)
+    body <- vg_lines(lines)
+    expect_identical(vg_orphan(body), c("4" = split))
+    vg_expect_reads(body, "/b", c("google", "bing", "bingbot", "rfc9309"))
+    vg_expect_reads(vg_lines(lines[-3L]), "/b",
+                    c("google", "bing", "bingbot", "yandex", "rfc9309"))
+  }
+  # The split lasts for every rule until another User-agent opens a group.
+  lines <- c(vg_after_rule[1L], "Crawl-delay: 5", vg_after_rule[3:4],
+             "Allow: /b/public", "Disallow: /c")
+  body <- vg_lines(lines)
+  expect_identical(vg_orphan(body), c("4" = split, "5" = split, "6" = split))
+  vg_expect_reads(body, "/c", c("google", "bing", "bingbot", "rfc9309"))
+  body <- vg_lines(c(lines, "User-agent: Foo", "Disallow: /d"))
+  expect_named(vg_orphan(body), as.character(4:6))
+  vg_expect_reads(body, "/d", c("bing", "rfc9309"))
+})
+
+test_that("a name Yandex ignores does not restore its group", {
+  for (gap in c("", "# gap")) {
+    body <- vg_lines(c("User-agent: *", gap, "User-agent:", "Useragent: Foo",
+                       "Disallow: /x"))
+    expect_identical(vg_orphan(body), c("5" = paste(
+      vg_drop("the package's Yandex matcher", 3L),
+      vg_add("Google and the package's Bing and RFC 9309 matchers", 1L),
+      vg_advice(3L, "line 3")
+    )))
+    vg_expect_reads(body, "/x", c("google", "bing", "bingbot", "rfc9309"))
+  }
+  # Editing an empty value cannot help readers that ignore the key.
+  body <- vg_lines(c("Useragent: *", "Useragent:", "Disallow: /x"))
+  expect_identical(vg_orphan(body), c("3" = paste(
+    vg_none(paste("the package's Bing matcher for crawlers other than Bingbot,",
+                  "the package's Yandex matcher and the package's",
+                  "RFC 9309 matcher")),
+    vg_add("Google and the package's Bing matcher for Bingbot", 1L)
+  )))
+  vg_expect_reads(body, "/x", c("google", "bingbot"))
+})
+
+test_that("repairs account for the keys each reader recognizes", {
+  lines <- c("User-agentfoo: *", "User-agent:", "Crawl-delay: 5",
+             "Useragent:", "Disallow: /x")
+  msg <- vg_orphan(vg_lines(lines))
+  expect_match(msg, "Name a crawler on lines 2 and 4.", fixed = TRUE)
+  fixed <- replace(lines, c(2L, 4L), c("User-agent: *", "Useragent: *"))
+  vg_expect_reads(vg_lines(fixed), "/x",
+                  c("google", "bing", "bingbot", "yandex", "rfc9309"))
+
+  lines <- c("Useragent: *", "User-agent:", "Disallow: /x")
+  msg <- vg_orphan(vg_lines(lines))
+  expect_match(msg, "Name a crawler on line 2.", fixed = TRUE)
+  expect_no_match(msg, "delete")
+  vg_expect_reads(vg_lines(lines[-2L]), "/x", c("google", "bingbot"))
+})
+
+test_that("the advice names the empty stack that would take the rule", {
+  lines <- c("User-agent: *", "User-agent:", "", "User-agent:",
+             "User-agent:", "Disallow: /b")
+  body <- vg_lines(lines)
+  expect_identical(vg_orphan(body), c("6" = paste(
+    vg_drop("the package's Yandex matcher", 4L),
+    vg_add("Google and the package's Bing and RFC 9309 matchers", 1L),
+    vg_advice(4L, "lines 2 and 4-5")
+  )))
+  vg_expect_reads(body, "/b", c("google", "bing", "bingbot", "rfc9309"))
+  named <- replace(lines, 4L, "User-agent: Yandex")
+  expect_identical(vg_reads(vg_lines(named), "/b")[["yandex"]], "disallow")
+  # A skipped rule does not count as a rule outside a group.
+  body <- vg_lines(replace(lines, 6L, "Disallow /b"))
+  expect_length(vg_orphan(body), 0L)
+  vg_expect_reads(body, "/b", "google")
+})
+
 test_that("an empty User-agent between stacked lines keeps its own row", {
   # The empty line ends no group here, so every reader applies the rule.
   body <- vg_lines(c("User-agent: *", "User-agent:", "Disallow: /private"))

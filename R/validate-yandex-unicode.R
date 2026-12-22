@@ -67,8 +67,15 @@ yandex_unicode_rule_diagnostic <- function(line_bytes, first_line = FALSE) {
   escaped <- sprintf("upper-case escapes (%s for U+%04X)",
                      paste0("%", gsub(" ", "%", hex[[1L]], fixed = TRUE)),
                      points[[1L]])
-  repair <- if (any(value == as.raw(0))) {
+  nul <- any(value == as.raw(0))
+  caution <- if (!nul) rule_unicode_caution(value)
+  repair <- if (nul) {
     " NUL handling here is package behavior, unmeasured in the analyzer."
+  } else if (!is.null(caution)) {
+    paste0(" ", caution, if (yandex_dead_escape(value)) {
+      paste0(" The value also holds a lower-case escape or an escaped ",
+             "unreserved character, which matches no URL either.")
+    })
   } else if (yandex_dead_escape(value)) {
     paste0(
       " Writing their UTF-8 bytes as ", escaped, " is not enough here: the ",

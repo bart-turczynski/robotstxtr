@@ -57,7 +57,9 @@ docs_gates:
 # lintr, README.md against a fresh knit, and the two vendored-tree fidelity
 # checks (offline: the vendored trees against their frozen manifests). Then
 # the Guide client's offline tests, run as test-guide.R alone so that neither
-# live audit loads (tools/ci/security-audit/run.R). Then the policy anchors:
+# live audit loads (tools/ci/security-audit/run.R), and the OSS Index
+# allow-list's offline tests, run as test-security-allowlist.R alone the same
+# way, so a broken allow-list row fails here. Then the policy anchors:
 # each policy-source `design/<doc>#x` that R/ names has its `<a id="x">` in
 # that document (scripts/check-policy-anchors.R). Then every
 # declared URL: the gate's R CMD check runs with remote incoming, and
@@ -74,6 +76,7 @@ cheap_gates:
   - Rscript tools/ci/vendor-and-legal/run.R
   - Rscript tools/ci/corpus-verify/run.R
   - Rscript tools/ci/security-audit/run.R guide
+  - Rscript tools/ci/security-audit/run.R security-allowlist
   - Rscript scripts/check-policy-anchors.R
   - Rscript scripts/check-urls.R
 

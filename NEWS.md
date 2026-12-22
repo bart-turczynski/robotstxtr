@@ -1,10 +1,22 @@
 # robotstxtr (development version)
 
+* Validator: `invalid_utf8` on an Allow or Disallow value now names the percent-escaped value Google's matcher reads and says the package's Bing, Yandex and RFC 9309 matchers do not match it (ROBO-xgxmsukr).
+
+* Validator: new `sitemap_escaped_whitespace` notes a Sitemap URL whose path holds an escaped space or other whitespace (`%20`, `%09` to `%0D`): valid, but unusual (ROBO-qjaqgkzi).
+
+* Validator: new `rule_wildcard_length_split` warns when an Allow and a Disallow decide a path one way on Google and Bing and the other on Yandex, which counts no `*` or final `$` in rule length (ROBO-uhmkmzfw).
+
 * Validator: new `bing_rule_raw_non_ascii` warns that a rule with a raw character above U+00FF, such as `ж`, misses the percent-encoded URL for Bingbot and AdIdxBot, as Bing's tester measured, though Google blocks it (ROBO-fridzewo).
+
+* Validator: `bing_rule_inert_unicode` no longer fires on rules in groups Bingbot and AdIdxBot never select, or before any User-agent (#62).
+
+* Bing and Yandex warnings now ask you to check the intended URL before percent-encoding potentially stray characters.
 
 * `robots_fetch()` can retain sensitive evidence from the same requests with `robots_capture()`, using the pinned ssrfr 1.1.0 build (ROBO-rmbyiizm).
 
 * Validator: a `rule_without_user_agent` row after an empty User-agent line now names, per reader, the group that takes the rule or that none does, and the lines to fix (ROBO-zrgjedli).
+
+* The validator now reports `rule_without_user_agent` when an empty User-agent leaves a rule outside any group for Yandex even though Google keeps it.
 
 * A robots.txt redirect to `https:///host/x` or `///host/x`, an empty authority, is no longer followed; Google reads it as allow-all, and the validator reports `acquisition_redirect_empty_authority` (ROBO-mqsxyqkl).
 

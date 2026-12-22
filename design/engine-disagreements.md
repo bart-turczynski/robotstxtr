@@ -459,6 +459,29 @@ Verdict, split; both engines now read the raw rule as our backends do:
   percent-encoded form), `MaybeEscapePattern`. Neither engine matches Google
   either: Google escapes the raw rule and so matches the escaped target.
 
+The fixtures above are well-formed UTF-8. A value that is not, the same shape
+in its malformed form (ROBO-xgxmsukr): `User-agent: *` / `Disallow: /caf` and
+the single byte `E9` (an `é` saved as Latin-1), paths `/caf%E9` and
+`/caf%C3%A9`, read with `robots_evaluate_text_v1()` on 2026-12-19:
+
+| Reader | `/caf%E9` | `/caf%C3%A9` |
+|---|---|---|
+| `google` | disallow | allow |
+| `bing`, `yandex` | allow | allow |
+| `rfc9309` | allow | allow |
+
+Google escapes the byte (`MaybeEscapePattern`) and matches only the escaped
+URL. The package's Bing and Yandex matchers compare the raw byte, which an
+escaped URL never holds; Bing would match a raw target holding it
+(`design/robotstxtbing-v2-spec.md`, "Malformed UTF-8 is ordinary bytes"), and
+`bing_rule_inert_unicode` and `yandex_rule_inert_unicode` stay silent on such a
+value. The RFC 9309 matcher skips the line under its default `encoding`
+reading (`design/rfc9309-matcher.md`). Which character was meant is unknown, so
+none matches `/caf%C3%A9`. The validator's `invalid_utf8` row says this when
+the bad bytes sit in the rule's value as Google reads it, and names the escaped
+value; a bad byte only in a comment or after the line's first NUL keeps its
+own message.
+
 ### 7. CR CR LF line endings (none since the re-vendor)
 
 Fixture: `User-agent: *` CR CR LF `Disallow: /private` CR CR LF, path
@@ -539,6 +562,21 @@ Google and Bing rank a match by the rule's byte length, `*` and `$` included.
 Yandex counts neither `*` nor a final `$`; Allow still wins an equal count. This
 is one source of the rows where Google allows and Yandex disallows; the
 summary lists the others.
+
+The validator reports such a pair as `rule_wildcard_length_split` (warning, on
+the Disallow line; ROBO-uhmkmzfw): an Allow and a Disallow of one group that
+every reader applies, and a path that Google's and Bing's matchers decide by
+one line and Yandex's by the other, read under the whole file. Bing's and
+Yandex's matchers are asked as their own crawlers, so a group Yandex's
+crawlers do not select gets no row, and Bing's is named only where Bing's
+crawlers select the group. The message
+names both lines, the path, and the package's RFC 9309 matcher where it
+decides by one of them; by its default reading it counts literal characters
+only, so it sides with Yandex on the first two fixtures, which each get a row.
+The third gets one too, on `/%25`, the escape a crawler sends for a literal
+`%`: the validator writes a `%` that starts no escape in a path it builds
+that way. On that path the RFC 9309 matcher blocks, by the Disallow, with
+Google and Bing, so the message names it on their side.
 
 Verdict: EXPECTED-SOURCED. The accepted Yandex corpus:
 `ydx-wildcard-specificity-matrix-v1` (`Disallow: /spec/literal/ab*` beats
@@ -825,8 +863,9 @@ Each body is entered in the tester's editor for `https://example.com`; paths are
 checked one per line. "Ours" in each question is what our backend answered on 2026-11-13; the table's column is what it answers since the re-vendor of robotstxtbing 0.2.0 and robotstxtyandex 0.3.0 (ROBO-jtsmzesl, 2026-12-06).
 
 Every question was answered on 2026-11-13, in Bing Webmaster Tools' robots.txt
-Tester and Yandex Webmaster's robots.txt analysis (ROBO-bpywsjwv comments;
-`design/tracker-snapshot.md` keeps a copy). An answer alone is a lead; the
+Tester and Yandex Webmaster's robots.txt analysis (ROBO-bpywsjwv comments, in the fp archive;
+the fp snapshot deleted on 2026-12-20 kept a copy, at
+`958cc676c1441c9d5776c2f40ca5366d88c0fe1d:design/tracker-snapshot.md`). An answer alone is a lead; the
 grade column says what has since been finalized, and the inventory row holds
 the provenance.
 

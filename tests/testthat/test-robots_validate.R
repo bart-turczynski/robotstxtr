@@ -8,7 +8,7 @@
 
 # Every code the validator documents, with its documented severity
 # ("info|warning" where the table says "info or warning"), transcribed by
-# hand from the "Diagnostic codes" table of ?robots_validate_text (113
+# hand from the "Diagnostic codes" table of ?robots_validate_text (116
 # rows). `owner` is the v2 file whose snapshot holds the code's canonical
 # message; "pending" marks a code no v2 file covers yet.
 inventory <- data.frame(
@@ -29,7 +29,8 @@ inventory <- data.frame(
     "rule_invisible_character", "rule_trailing_invisible_character",
     "rule_possible_mojibake", "empty_sitemap_value", "invalid_sitemap_url",
     "unsupported_sitemap_scheme", "sitemap_internal_host",
-    "sitemap_cross_site", "wildcard_disallows_not_inherited",
+    "sitemap_cross_site", "sitemap_escaped_whitespace",
+    "wildcard_disallows_not_inherited",
     "allow_reopens_wildcard_disallow", "wildcard_rules_not_inherited",
     "named_group_not_obeyed", "wildcard_group_not_obeyed",
     "agent_family_partial", "query_slash_encoded",
@@ -66,7 +67,7 @@ inventory <- data.frame(
     "info", "warning", "warning", "warning", "warning", "warning",
     "warning", "warning", "warning", "warning", "warning", "warning",
     "warning", "info", "info", "info", "warning", "info", "warning",
-    "warning", "warning", "warning", "info", "info|warning",
+    "warning", "warning", "warning", "info", "info", "info|warning",
     "info|warning", "info", "warning", "info|warning", "info", "warning",
     "info", "warning", "warning", "warning", "warning", "info", "info",
     "info", "info", "warning", "warning", "info", "info", "info", "info",
@@ -101,6 +102,12 @@ inventory <- rbind(inventory, data.frame(
 ), data.frame(
   code = "user_agent_near_miss", severity = "info|warning",
   owner = "crawler-near-miss", stringsAsFactors = FALSE
+), data.frame(
+  code = "rule_wildcard_length_split", severity = "warning",
+  owner = "validator-rule-length", stringsAsFactors = FALSE
+), data.frame(
+  code = "acquisition_redirect_empty_authority", severity = "error",
+  owner = "pending", stringsAsFactors = FALSE
 ))
 inventory$owner[inventory$code %in% c(
   "compressed_body", "byte_order_mark", "misplaced_byte_order_mark",
@@ -231,10 +238,10 @@ pool <- list(
   html = "<html>\nsome plain prose\nUser-agent: *\nDisallow: /a\n</html>\n"
 )
 
-test_that("self-check: the hand-copied inventory has 113 distinct codes", {
+test_that("self-check: the hand-copied inventory has 116 distinct codes", {
   # Checks the transcription above, not the package; the package is held to
   # it by check_report(), which fails on a code or severity it lacks.
-  expect_identical(nrow(inventory), 113L)
+  expect_identical(nrow(inventory), 116L)
   expect_false(anyDuplicated(inventory$code) > 0L)
   expect_true(all(grepl("^[a-z0-9_]+$", inventory$code)))
   expect_true(all(inventory$severity %in%
@@ -255,11 +262,11 @@ test_that("each owned code has exactly one canonical snapshot in its file", {
   }
 })
 
-test_that("self-check: 86 codes are still marked pending", {
+test_that("self-check: 88 codes are still marked pending", {
   # Checks the owner marks above, not the package. The count shrinks as the
   # rule files land; a code leaves it only when its owner's snapshot holds
   # its canonical message (test above).
-  expect_identical(sum(inventory$owner == "pending"), 86L)
+  expect_identical(sum(inventory$owner == "pending"), 88L)
 })
 
 test_that("every report keeps the validator-wide invariants", {

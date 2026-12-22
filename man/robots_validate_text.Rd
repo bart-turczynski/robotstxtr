@@ -193,7 +193,12 @@ A line holds bytes that are not well-formed UTF-8 before the line's
 first \code{#}. A NUL byte counts as a character of its own, so a
 NUL inside a multi-byte sequence breaks it. When every bad byte lies
 after the line's first NUL, the message says Google's matcher never
-reads them while the package's Bing and Yandex matchers do. \cr
+reads them while the package's Bing and Yandex matchers do. When the
+bad bytes sit in the value Google's parser reads of an Allow or
+Disallow in a group, led by \code{/} or \code{*}, the message gives
+the percent-escaped value Google's matcher compares, and says that
+the package's Bing, Yandex and RFC 9309 matchers do not match URLs
+written that way. \cr
 \code{invalid_utf8_comment} \tab warning \tab
 A line's bytes that are not well-formed UTF-8 all sit in its comment,
 after the first \code{#}; no rule changes. A \code{#} after a NUL
@@ -208,7 +213,12 @@ U+0308, U+030A or U+0327. Names the code point, UTF-8 bytes and
 byte column. The set follows Bing Tester Disallow observations for
 Bingbot and AdIdxBot, on one or two dates per character; Allow,
 wildcard forms and generic-token behavior are inferred. This is
-not verified crawler behavior. Reads Bing's field names (a
+not verified crawler behavior. Only for a rule in a group Bingbot or
+AdIdxBot selects, as for \code{bing_rule_raw_non_ascii}: a rule in
+a group neither selects, or before any User-agent line, gets no
+row, and neither does any rule of a body the package's Bing parser
+refuses, such as one over 2 MiB or 16,384 access rules. Reads Bing's
+field names (a
 misspelled one such as \code{Disalow} only where Bingbot or AdIdxBot
 obeys it, in a group that crawler follows; the message names it),
 comment boundaries and full physical lines; values with malformed
@@ -219,21 +229,27 @@ A well-formed UTF-8 Allow or Disallow value led by \code{/} or
 \code{*}, without a NUL, holds a raw non-ASCII character and none
 from \code{bing_rule_inert_unicode}'s set, in a group Bingbot or
 AdIdxBot selects: the two Bing crawlers the package records, so a
-rule only another Bing token reads gets no row. For them the
+rule only another Bing token reads gets no row, and so does a body
+the package's Bing parser refuses. For them the
 package's Bing matcher compares the rule byte for byte, so it matches
 the raw URL but not the percent-encoded one, which Google's matcher
 blocks; Bing's tester did the same for a raw rule above U+00FF, and
 matched an escaped rule only to the identically escaped URL. Names
 the crawlers and each character's code point, UTF-8 bytes and byte
 column, and advises adding the escaped form while keeping the raw
-one, or keeping both where the group holds it. Reads Bing's field
+one, or keeping both where the group holds it. For a replacement
+character, invisible or formatting character, trailing space or
+separator, or possible mojibake, it asks you to check the intended
+URL before changing the rule instead. Reads Bing's field
 names, misspellings its crawlers obey included. \cr
 \code{yandex_rule_inert_unicode} \tab warning \tab
 A well-formed UTF-8 Allow or Disallow value led by \code{/} or
 \code{*} holds a raw non-ASCII character. The package's Yandex
 backend matches such a rule to no URL. Names each character's code
 point, UTF-8 bytes and byte column, and shows the upper-case
-percent-encoding to write instead. Yandex's robots.txt analyzer
+percent-encoding to write instead. The same signs of stray text
+as for \code{bing_rule_raw_non_ascii} prompt a check of the intended
+URL in place of that advice. Yandex's robots.txt analyzer
 showed both effects, on two dates each, in Disallow rules holding
 Cyrillic letters, U+00E9, U+0301 or U+1F600; other characters, Allow
 and wildcard forms are inferred. This is not verified crawler
@@ -504,17 +520,19 @@ for ClaudeBot in a file that also names it with a version
 The line keeps its \code{user_agent_cut} row, and one holding a second
 directive key gets \code{directive_in_value} only. \cr
 \code{rule_without_user_agent} \tab error \tab
-An Allow or Disallow in no group a non-empty User-agent opened: before
-any, or after an empty User-agent that follows a rule. Google gives
-such a rule to no crawler. Where another of the package's readers
-applies it, the message says, from each reader's own parse, which
-group it adds the rule to (one above, or that of a line the package's
-Bing and Yandex matchers read a value on that Google reads as empty:
+An Allow or Disallow outside a group for Google, or one that some
+readers keep and others leave outside a group after an empty User-agent.
+For example, a Crawl-delay before the empty line ends the Yandex
+matcher's stack while Google keeps its group. Where readers differ
+after an empty User-agent, the message says, from each reader's own
+parse, which group it adds the rule to (one above, or that of a line
+the package's Bing and Yandex matchers read a value on that Google
+reads as empty:
 a NUL, vertical tab or form feed), which puts it in no group (tied to
 the empty line only where a crawler named there would take the rule),
 which reads no rule on the line, and which does not read the file. It
-advises naming a crawler on the first empty line before the rule, or
-deleting the empty lines since the group Google starts above. \cr
+suggests naming a crawler or deleting empty User-agent lines when
+a reader leaves the rule outside a group because of an empty line. \cr
 \code{allow_all_disallow} \tab info \tab
 An empty Disallow value, the allow-all idiom: the line adds no
 restriction. In a group that names a crawler and not \code{*}, the
@@ -685,6 +703,13 @@ allowed, but Google documents that a robots.txt reference lets it
 list only the referring site's URLs. Only from
 \code{\link[=robots_validate_url]{robots_validate_url()}}: supplied text has no robots.txt URL. Not on a
 line that has \code{sitemap_internal_host}. \cr
+\code{sitemap_escaped_whitespace} \tab info \tab
+A valid Sitemap URL whose path, as written, holds an escaped space or
+other whitespace byte (\code{\%20}, \code{\%09} to \code{\%0D}, hex in
+either case); the message names the first. A valid URL, but unusual
+in a sitemap URL. The query, the fragment, \code{+},
+\code{\%2520} and \code{\%C2\%A0} are not read. Not on a line that has
+\code{sitemap_internal_host} or \code{sitemap_cross_site}. \cr
 \code{wildcard_disallows_not_inherited} \tab warning or info \tab
 A named User-agent group lacks \code{User-agent: *} Disallows that
 block a path its own rules allow, so its crawlers may crawl it: the
@@ -907,6 +932,18 @@ count. One row per file, on the first such line, listing five lines
 at most, then a count; it suggests no rewrite, since the added byte
 of a \code{/*} form can change which rule wins. A body cut at
 \code{max_bytes} is checked on the lines read. \cr
+\code{rule_wildcard_length_split} \tab warning \tab
+An Allow and a Disallow of one group that Yandex's crawlers select
+decide a path one way for Google and Bing and the other for Yandex
+(\code{Allow: /} with \code{Disallow: /*} blocks \code{/} on Google
+and Bing and opens it on Yandex): Google and Bing count each
+\code{*} and a final \code{$} in a rule's length, Yandex neither.
+Anchored on the Disallow line; the message names the first Allow that
+shows it, a path, and which of the package's Google, Bing, Yandex and
+RFC 9309 matchers allow it and which block it. Past a fixed amount of
+work, as for \code{rule_slash_split}, Disallows get no row and
+\code{rule_check_stopped} says so. Not reported for a body cut at
+\code{max_bytes}. \cr
 \code{rule_slash_pair} \tab info \tab
 The same crawlers have a literal Allow or Disallow pattern both
 without and with a trailing \code{/} (\code{/notes} and
@@ -1003,7 +1040,8 @@ fixed amount of work, as for \code{rule_slash_split}, rules get no
 row and \code{rule_check_stopped} says so. Not reported for a body
 cut at \code{max_bytes}. \cr
 \code{rule_check_stopped} \tab info \tab
-The file is too large for \code{rule_slash_pair},
+The file is too large for \code{rule_wildcard_length_split},
+\code{rule_slash_pair},
 \code{rule_slash_split}, \code{rule_end_anchor_query},
 \code{rule_query_parameter_valueless},
 \code{allow_reopens_through_query},
@@ -1514,6 +1552,27 @@ applies the Disallow applies that Allow too, as the same rule, to every
 crawler that follows the Disallow in that reader's own groups. The check
 also runs on a body cut at \code{max_bytes}: lines past the cut cannot revive
 the Disallow.
+
+For \code{rule_wildcard_length_split}, the longest matching rule decides a path
+on every reader, but they measure it differently. Google's matcher counts a
+rule's bytes as written, each \code{*} and a final \code{$} among them, and the Bing
+tester agrees; the Yandex tester counts neither (observed July 2026). The
+package's RFC 9309 matcher counts literal characters only, by its default
+reading: RFC 9309 does not say. A pair is a candidate when the winner
+(Allow on a tie) changes once \code{*} and a final \code{$} are left out of both
+lengths, and both rules match a common path, as Google's matcher reads each
+alone. The row needs such a path, with no dot segment, that Google's
+matcher, for every crawler the group names, decides by one line of the
+pair, and Yandex's crawlers (\code{YandexBot}, \code{Yandex}, \code{YandexAdditionalBot})
+by the other, under every rule of the file; a Yandex crawler that selects
+another group decides by neither and is left out, and with none left the
+group gets no row. Bing's crawlers (Bingbot, AdIdxBot) that decide by the
+pair must side with Google; the message names Bing's matcher only then.
+Both lines must be ones each reader applies: a line some reader skips gets
+no row here. The RFC 9309 matcher's answer on that path, for the group's
+crawlers, is named on its side when it decides by one of the two lines.
+Pairs from two groups for one crawler are not compared. The message gives
+no fix: which reading is meant is the site's choice.
 
 For \code{duplicate_rule}, two rules are the same when type and canonical
 value are byte-identical, as for \code{disallow_tied_by_allow}, so \verb{/x} and

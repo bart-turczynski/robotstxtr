@@ -40,6 +40,10 @@ test_that("too many end-anchored Disallows stop with a count", {
     "User-agent: *\n", paste0("Allow: /p", k, "?\n", collapse = ""),
     paste0("Disallow: /*.js", k, "$\n", collapse = "")
   ))
+  # `/*.js1$` also outranks `/p100?` on `/p100?.js1` only where `*` and `$`
+  # count, which stops the rule-length check too.
+  stop <- stop[!grepl("rank apart", stop$message, fixed = TRUE), ,
+               drop = FALSE]
   expect_identical(nrow(stop), 1L)
   expect_match(stop$message, paste0(
     "This file has 400 Disallow rules that this check reads (a pattern that ",

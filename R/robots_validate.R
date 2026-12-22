@@ -161,7 +161,12 @@ validation_unsupported <- c(
 #'     first \code{#}. A NUL byte counts as a character of its own, so a
 #'     NUL inside a multi-byte sequence breaks it. When every bad byte lies
 #'     after the line's first NUL, the message says Google's matcher never
-#'     reads them while the package's Bing and Yandex matchers do. \cr
+#'     reads them while the package's Bing and Yandex matchers do. When the
+#'     bad bytes sit in the value Google's parser reads of an Allow or
+#'     Disallow in a group, led by \code{/} or \code{*}, the message gives
+#'     the percent-escaped value Google's matcher compares, and says that
+#'     the package's Bing, Yandex and RFC 9309 matchers do not match URLs
+#'     written that way. \cr
 #'   \code{invalid_utf8_comment} \tab warning \tab
 #'     A line's bytes that are not well-formed UTF-8 all sit in its comment,
 #'     after the first \code{#}; no rule changes. A \code{#} after a NUL
@@ -176,7 +181,12 @@ validation_unsupported <- c(
 #'     byte column. The set follows Bing Tester Disallow observations for
 #'     Bingbot and AdIdxBot, on one or two dates per character; Allow,
 #'     wildcard forms and generic-token behavior are inferred. This is
-#'     not verified crawler behavior. Reads Bing's field names (a
+#'     not verified crawler behavior. Only for a rule in a group Bingbot or
+#'     AdIdxBot selects, as for \code{bing_rule_raw_non_ascii}: a rule in
+#'     a group neither selects, or before any User-agent line, gets no
+#'     row, and neither does any rule of a body the package's Bing parser
+#'     refuses, such as one over 2 MiB or 16,384 access rules. Reads Bing's
+#'     field names (a
 #'     misspelled one such as \code{Disalow} only where Bingbot or AdIdxBot
 #'     obeys it, in a group that crawler follows; the message names it),
 #'     comment boundaries and full physical lines; values with malformed
@@ -187,21 +197,27 @@ validation_unsupported <- c(
 #'     \code{*}, without a NUL, holds a raw non-ASCII character and none
 #'     from \code{bing_rule_inert_unicode}'s set, in a group Bingbot or
 #'     AdIdxBot selects: the two Bing crawlers the package records, so a
-#'     rule only another Bing token reads gets no row. For them the
+#'     rule only another Bing token reads gets no row, and so does a body
+#'     the package's Bing parser refuses. For them the
 #'     package's Bing matcher compares the rule byte for byte, so it matches
 #'     the raw URL but not the percent-encoded one, which Google's matcher
 #'     blocks; Bing's tester did the same for a raw rule above U+00FF, and
 #'     matched an escaped rule only to the identically escaped URL. Names
 #'     the crawlers and each character's code point, UTF-8 bytes and byte
 #'     column, and advises adding the escaped form while keeping the raw
-#'     one, or keeping both where the group holds it. Reads Bing's field
+#'     one, or keeping both where the group holds it. For a replacement
+#'     character, invisible or formatting character, trailing space or
+#'     separator, or possible mojibake, it asks you to check the intended
+#'     URL before changing the rule instead. Reads Bing's field
 #'     names, misspellings its crawlers obey included. \cr
 #'   \code{yandex_rule_inert_unicode} \tab warning \tab
 #'     A well-formed UTF-8 Allow or Disallow value led by \code{/} or
 #'     \code{*} holds a raw non-ASCII character. The package's Yandex
 #'     backend matches such a rule to no URL. Names each character's code
 #'     point, UTF-8 bytes and byte column, and shows the upper-case
-#'     percent-encoding to write instead. Yandex's robots.txt analyzer
+#'     percent-encoding to write instead. The same signs of stray text
+#'     as for \code{bing_rule_raw_non_ascii} prompt a check of the intended
+#'     URL in place of that advice. Yandex's robots.txt analyzer
 #'     showed both effects, on two dates each, in Disallow rules holding
 #'     Cyrillic letters, U+00E9, U+0301 or U+1F600; other characters, Allow
 #'     and wildcard forms are inferred. This is not verified crawler
@@ -472,17 +488,19 @@ validation_unsupported <- c(
 #'     The line keeps its \code{user_agent_cut} row, and one holding a second
 #'     directive key gets \code{directive_in_value} only. \cr
 #'   \code{rule_without_user_agent} \tab error \tab
-#'     An Allow or Disallow in no group a non-empty User-agent opened: before
-#'     any, or after an empty User-agent that follows a rule. Google gives
-#'     such a rule to no crawler. Where another of the package's readers
-#'     applies it, the message says, from each reader's own parse, which
-#'     group it adds the rule to (one above, or that of a line the package's
-#'     Bing and Yandex matchers read a value on that Google reads as empty:
+#'     An Allow or Disallow outside a group for Google, or one that some
+#'     readers keep and others leave outside a group after an empty User-agent.
+#'     For example, a Crawl-delay before the empty line ends the Yandex
+#'     matcher's stack while Google keeps its group. Where readers differ
+#'     after an empty User-agent, the message says, from each reader's own
+#'     parse, which group it adds the rule to (one above, or that of a line
+#'     the package's Bing and Yandex matchers read a value on that Google
+#'     reads as empty:
 #'     a NUL, vertical tab or form feed), which puts it in no group (tied to
 #'     the empty line only where a crawler named there would take the rule),
 #'     which reads no rule on the line, and which does not read the file. It
-#'     advises naming a crawler on the first empty line before the rule, or
-#'     deleting the empty lines since the group Google starts above. \cr
+#'     suggests naming a crawler or deleting empty User-agent lines when
+#'     a reader leaves the rule outside a group because of an empty line. \cr
 #'   \code{allow_all_disallow} \tab info \tab
 #'     An empty Disallow value, the allow-all idiom: the line adds no
 #'     restriction. In a group that names a crawler and not \code{*}, the
@@ -653,6 +671,13 @@ validation_unsupported <- c(
 #'     list only the referring site's URLs. Only from
 #'     [robots_validate_url()]: supplied text has no robots.txt URL. Not on a
 #'     line that has \code{sitemap_internal_host}. \cr
+#'   \code{sitemap_escaped_whitespace} \tab info \tab
+#'     A valid Sitemap URL whose path, as written, holds an escaped space or
+#'     other whitespace byte (\code{\%20}, \code{\%09} to \code{\%0D}, hex in
+#'     either case); the message names the first. A valid URL, but unusual
+#'     in a sitemap URL. The query, the fragment, \code{+},
+#'     \code{\%2520} and \code{\%C2\%A0} are not read. Not on a line that has
+#'     \code{sitemap_internal_host} or \code{sitemap_cross_site}. \cr
 #'   \code{wildcard_disallows_not_inherited} \tab warning or info \tab
 #'     A named User-agent group lacks \code{User-agent: *} Disallows that
 #'     block a path its own rules allow, so its crawlers may crawl it: the
@@ -875,6 +900,18 @@ validation_unsupported <- c(
 #'     at most, then a count; it suggests no rewrite, since the added byte
 #'     of a \code{/*} form can change which rule wins. A body cut at
 #'     \code{max_bytes} is checked on the lines read. \cr
+#'   \code{rule_wildcard_length_split} \tab warning \tab
+#'     An Allow and a Disallow of one group that Yandex's crawlers select
+#'     decide a path one way for Google and Bing and the other for Yandex
+#'     (\code{Allow: /} with \code{Disallow: /*} blocks \code{/} on Google
+#'     and Bing and opens it on Yandex): Google and Bing count each
+#'     \code{*} and a final \code{$} in a rule's length, Yandex neither.
+#'     Anchored on the Disallow line; the message names the first Allow that
+#'     shows it, a path, and which of the package's Google, Bing, Yandex and
+#'     RFC 9309 matchers allow it and which block it. Past a fixed amount of
+#'     work, as for \code{rule_slash_split}, Disallows get no row and
+#'     \code{rule_check_stopped} says so. Not reported for a body cut at
+#'     \code{max_bytes}. \cr
 #'   \code{rule_slash_pair} \tab info \tab
 #'     The same crawlers have a literal Allow or Disallow pattern both
 #'     without and with a trailing \code{/} (\code{/notes} and
@@ -971,7 +1008,8 @@ validation_unsupported <- c(
 #'     row and \code{rule_check_stopped} says so. Not reported for a body
 #'     cut at \code{max_bytes}. \cr
 #'   \code{rule_check_stopped} \tab info \tab
-#'     The file is too large for \code{rule_slash_pair},
+#'     The file is too large for \code{rule_wildcard_length_split},
+#'     \code{rule_slash_pair},
 #'     \code{rule_slash_split}, \code{rule_end_anchor_query},
 #'     \code{rule_query_parameter_valueless},
 #'     \code{allow_reopens_through_query},
@@ -1483,6 +1521,27 @@ validation_unsupported <- c(
 #' also runs on a body cut at `max_bytes`: lines past the cut cannot revive
 #' the Disallow.
 #'
+#' For `rule_wildcard_length_split`, the longest matching rule decides a path
+#' on every reader, but they measure it differently. Google's matcher counts a
+#' rule's bytes as written, each `*` and a final `$` among them, and the Bing
+#' tester agrees; the Yandex tester counts neither (observed July 2026). The
+#' package's RFC 9309 matcher counts literal characters only, by its default
+#' reading: RFC 9309 does not say. A pair is a candidate when the winner
+#' (Allow on a tie) changes once `*` and a final `$` are left out of both
+#' lengths, and both rules match a common path, as Google's matcher reads each
+#' alone. The row needs such a path, with no dot segment, that Google's
+#' matcher, for every crawler the group names, decides by one line of the
+#' pair, and Yandex's crawlers (`YandexBot`, `Yandex`, `YandexAdditionalBot`)
+#' by the other, under every rule of the file; a Yandex crawler that selects
+#' another group decides by neither and is left out, and with none left the
+#' group gets no row. Bing's crawlers (Bingbot, AdIdxBot) that decide by the
+#' pair must side with Google; the message names Bing's matcher only then.
+#' Both lines must be ones each reader applies: a line some reader skips gets
+#' no row here. The RFC 9309 matcher's answer on that path, for the group's
+#' crawlers, is named on its side when it decides by one of the two lines.
+#' Pairs from two groups for one crawler are not compared. The message gives
+#' no fix: which reading is meant is the site's choice.
+#'
 #' For `duplicate_rule`, two rules are the same when type and canonical
 #' value are byte-identical, as for `disallow_tied_by_allow`, so `/x` and
 #' `/x*` are not duplicates. Groups that name the same crawler are combined,
@@ -1958,8 +2017,9 @@ robots_validate_text <- function(robots_txt, source_id = "supplied",
 #' Validate a robots.txt document with no work limit
 #'
 #' Validates `robots_txt` as [robots_validate_text()] does, but runs the
-#' seven checks that [robots_validate_text()] reads within a fixed amount
-#' of work (`rule_slash_pair`, `rule_slash_split`, `rule_end_anchor_query`,
+#' eight checks that [robots_validate_text()] reads within a fixed amount
+#' of work (`rule_wildcard_length_split`, `rule_slash_pair`,
+#' `rule_slash_split`, `rule_end_anchor_query`,
 #' `rule_query_parameter_valueless`, `allow_reopens_through_query`,
 #' `rule_render_resource_blocked` and `rule_prefix_sibling`) with no limit.
 #' Where [robots_validate_text()] gives a `rule_check_stopped` row, this
@@ -2935,10 +2995,11 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # `per_line`: keep every row of a code however many there are; FALSE gives
   # summarize_bulk_rows()'s one row for many (ROBO-nvifltak) and, on an HTML
   # body, html_body_kept()'s rows only (ROBO-xwldycai).
-  # `budget` is the work budget of the seven checks that stop at one and
+  # `budget` is the work budget of the eight checks that stop at one and
   # say so in a rule_check_stopped row: NULL gives each its default
-  # (slash_budget()), Inf none (robots_validate_full(), ROBO-zaefexrc). Inf
-  # also lifts the near-miss rows' limits (user_agent_near_miss_compare()).
+  # (slash_budget(), rule_length_budget()), Inf none (robots_validate_full(),
+  # ROBO-zaefexrc). Inf also lifts the near-miss rows' limits
+  # (user_agent_near_miss_compare()).
   # `extra_crawlers`: the caller's own crawler names for the near-miss
   # rows (ROBO-zinrdljp), as validate_extra_crawlers() returns them.
   # A 2xx body cut at max_bytes (RFC 9309 section 2.5, ROBO-ldpahknv) is
@@ -3090,13 +3151,19 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       !is.na(nul) && (is.na(hash) || nul < hash) &&
         validation_utf8_line(validation_raw_slice(line_bytes, 1L, nul - 1L))
     }, logical(1L))
+    # A rule whose value holds the bad bytes says which matchers still match
+    # it: only Google's, on the escaped URL.
+    messages <- utf8_messages[1L + in_comment + 2L * past_nul]
+    rule_messages <- invalid_utf8_rule_messages(bad_lines, raw_lines, parsed,
+                                                groups$rules)
+    messages[!is.na(rule_messages)] <- rule_messages[!is.na(rule_messages)]
     add_chunk(
       bad_lines, ifelse(in_comment, "warning", "error"),
       ifelse(in_comment, "invalid_utf8_comment", "invalid_utf8"),
       NA_character_,
       vapply(raw_lines[bad_lines], render_validation_line, "",
              USE.NAMES = FALSE),
-      utf8_messages[1L + in_comment + 2L * past_nul]
+      messages
     )
   }
   encoding <- if (encoding_valid) "utf-8" else "invalid-utf-8"
@@ -3110,36 +3177,41 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   exact <- which(groups$bing == "rule")
   bing_lines <- c(exact, bing_rules$line)
   bing_whose <- c(vector("list", length(exact)), bing_rules$crawlers)
-  bing_reads <- NULL
+  bing_reads <- bing_selected <- NULL
+  # Both rows cover only a rule Bingbot or AdIdxBot, the two Bing crawlers
+  # the package records, applies: a misspelled line is one already, an exact
+  # one when a group either crawler selects holds it. Other Bing tokens
+  # (msnbot, BingPreview) are not recorded, so a rule only they read, or no
+  # crawler does (before any User-agent line), gets no row.
   for (k in order(bing_lines)) {
     line <- bing_lines[[k]]
-    found <- bing_unicode_rule_diagnostic(raw_lines[[line]], bing_whose[[k]])
-    if (!is.null(found)) {
-      add_diagnostic(line, "warning", "bing_rule_inert_unicode",
-                     found$directive, found$message)
+    inert <- bing_unicode_rule_diagnostic(raw_lines[[line]], bing_whose[[k]])
+    # Only when no character from the inert set already drops the rule.
+    found <- if (is.null(inert)) {
+      bing_raw_rule_diagnostic(raw_lines[[line]], bing_whose[[k]])
+    }
+    if (is.null(inert) && is.null(found)) {
       next
     }
-    # Only when no character from the inert set already drops the rule, and
-    # only for a rule Bingbot or AdIdxBot, the two Bing crawlers the package
-    # records, applies: a misspelled line is one already, an exact one when a
-    # group either crawler selects holds it. Other Bing tokens (msnbot,
-    # BingPreview) are not recorded, so a rule only they read gets no row.
-    found <- bing_raw_rule_diagnostic(raw_lines[[line]], bing_whose[[k]])
-    if (!is.null(found)) {
-      if (is.null(bing_reads)) {
-        bing_reads <- bing_crawler_reads(bytes, bing_views)
-      }
-      readers <- bing_whose[[k]]
-      if (is.null(readers)) readers <- bing_rule_readers(bing_reads, line)
-      found <- if (length(readers) > 0L) {
-        bing_raw_rule_diagnostic(raw_lines[[line]], bing_whose[[k]], readers,
-                                 bing_rule_siblings(bing_reads, line))
-      }
+    if (is.null(bing_reads)) {
+      bing_reads <- bing_crawler_reads(bytes, bing_views)
+      bing_selected <- bing_rule_selection(bing_reads, length(raw_lines))
     }
-    if (!is.null(found)) {
-      add_diagnostic(line, "warning", "bing_rule_raw_non_ascii",
-                     found$directive, found$message)
+    readers <- bing_whose[[k]]
+    if (is.null(readers)) readers <- bing_rule_readers(bing_selected, line)
+    if (length(readers) == 0L) {
+      next
     }
+    if (!is.null(inert)) {
+      add_diagnostic(line, "warning", "bing_rule_inert_unicode",
+                     inert$directive, inert$message)
+      next
+    }
+    found <- bing_raw_rule_diagnostic(raw_lines[[line]], bing_whose[[k]],
+                                      readers,
+                                      bing_rule_siblings(bing_reads, line))
+    add_diagnostic(line, "warning", "bing_rule_raw_non_ascii",
+                   found$directive, found$message)
   }
 
   # Yandex's lexer knows its own field names, so it reads every line itself.
@@ -3169,13 +3241,13 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   group_open <- FALSE
   group_has_rule <- FALSE
   # For the rule_without_user_agent rows: the first and last empty
-  # User-agent line since the last rule (`empty_run`; a rule follows a
-  # non-empty one before any empty line can start a run of an orphan), those
-  # since the group of line `group_start` closed (the first four in
+  # User-agent line since the last rule or shared named agent (`empty_run`),
+  # those to delete to keep the rule in `group_start` (the first four in
   # `empty_cut`, `cut_count` of them up to `cut_last`), and whether the last
   # User-agent or rule line was a rule. Kept bounded, so that a file of
   # thousands of them takes linear time.
   empty_run <- integer()
+  shared_agent <- NULL
   empty_cut <- integer()
   cut_count <- 0L
   cut_last <- NA_integer_
@@ -3495,25 +3567,42 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       if (group_has_rule) {
         group_open <- FALSE
         group_has_rule <- FALSE
+        if (!nzchar(value)) {
+          # Only this new empty line closes Google's previous group.
+          empty_cut <- integer()
+          cut_count <- 0L
+        }
       }
       if (nzchar(value)) {
+        # A name Google accepts (e.g. Useragent: Foo) need not restore a
+        # group for every reader. Only a shared name ends the check early.
+        if (length(empty_run)) {
+          if (is.null(shared_agent)) {
+            named_lines <- lapply(engine_readers(groups), function(reader) {
+              view <- views(reader)
+              view$agent_line[view$agent_group > 0L]
+            })
+            shared_agent <- parsed$line %in% Reduce(intersect, named_lines)
+          }
+          if (shared_agent[[i]]) {
+            empty_run <- integer()
+            empty_cut <- integer()
+            cut_count <- 0L
+          }
+        }
         if (!group_open) {
           group_start <- line
         }
         group_open <- TRUE
         nonempty_user_agents <- nonempty_user_agents + 1L
-        empty_cut <- integer()
-        cut_count <- 0L
       } else {
         empty_run <- c(if (after_rule) line else c(empty_run, line)[[1L]],
                        line)
-        if (!group_open) {
-          cut_count <- cut_count + 1L
-          if (cut_count <= 4L) {
-            empty_cut <- c(empty_cut, line)
-          }
-          cut_last <- line
+        cut_count <- cut_count + 1L
+        if (cut_count <= 4L) {
+          empty_cut <- c(empty_cut, line)
         }
+        cut_last <- line
         add_diagnostic(
           line, "error", "empty_user_agent", type,
           "User-agent directive has an empty value."
@@ -3523,12 +3612,18 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     } else if (type %in% c("allow", "disallow")) {
       if (group_open) {
         group_has_rule <- TRUE
-      } else {
-        add_diagnostic(
-          line, "error", "rule_without_user_agent", type,
-          orphan_message(line, empty_run, empty_cut, cut_count, cut_last,
-                         group_start)
+      }
+      # A non-rule line can end Yandex's stack while Google keeps its
+      # group open. Check each rule against the readers' own groups.
+      if (!group_open || length(empty_run) > 0L) {
+        message <- orphan_message(
+          line, empty_run, empty_cut, cut_count, cut_last, group_start,
+          group_open
         )
+        if (!is.null(message)) {
+          add_diagnostic(line, "error", "rule_without_user_agent",
+                         type, message)
+        }
       }
       after_rule <- TRUE
       if (!nzchar(value) && identical(type, "disallow") && group_open &&
@@ -4046,6 +4141,30 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     add_diagnostic(found$line, "info", "rule_star_led_pattern",
                    found$directive, found$message)
   }
+  # An Allow and a Disallow that Google and Bing rank one way and Yandex the
+  # other, by how they count `*` and a final `$` (ROBO-uhmkmzfw). A later
+  # rule could decide the path instead, so a cut body is skipped. The
+  # message names each reader's answer, so it takes no NUL sentence.
+  if (cut_runs("rule_wildcard_length_split", body_truncated)) {
+    found <- rule_length_split_diagnostics(
+      bytes, groups, function() rule_readings(bytes, parsed, groups, views),
+      budget = budget
+    )
+    if (nrow(found) > 0L) {
+      add_chunk(
+        found$line, "warning", "rule_wildcard_length_split", "disallow",
+        vapply(raw_lines[found$line], render_validation_line, "",
+               USE.NAMES = FALSE),
+        found$message
+      )
+    }
+    if (!is.null(attr(found, "stopped"))) {
+      add_diagnostic(
+        NA_integer_, "info", "rule_check_stopped", NA_character_,
+        slash_stop_message("length_split", attr(found, "stopped"))
+      )
+    }
+  }
   # A literal `P` and `P/` of one type for the same crawlers (ROBO-roypaoox).
   # Later lines cannot undo a pair, so a cut body is checked too.
   found <- slash_pair_diagnostics(groups, budget = budget)
@@ -4522,6 +4641,8 @@ validation_cut_skips <- c(
     "a Disallow whose query holds a `/` Claude-User reads as `%2F`",
   rule_query_parameter_position =
     "a query parameter rule that misses the parameter in a later position",
+  rule_wildcard_length_split =
+    "an Allow and a Disallow that readers rank apart by how they count `*`",
   rule_slash_split =
     "a path whose bare and slash forms get different decisions",
   rule_end_anchor_query =
@@ -10417,12 +10538,12 @@ engine_readers <- function(groups) {
 
 # The messages of the rule_without_user_agent rows (ROBO-zrgjedli), as a
 # function of the Allow or Disallow on `line`, the first and last empty
-# User-agent line right before it (`run`, since the last rule), those since
-# Google's group above closed (the first four in `cut`, `count` of them up to
+# User-agent line right before it (`run`, since the last rule or shared name),
+# those to delete (the first four in `cut`, `count` of them up to
 # line `last`) and that group's first line (`start`). `empty` holds every
 # line Google reads as an empty User-agent line.
-# Google puts such a rule in no group; after an empty User-agent line the
-# other readers may not. Each reader's outcome for the line is read from its
+# Google keeps the group open until a User-agent follows a rule. The other
+# readers may differ. Each reader's outcome for the line is read from its
 # own parse (`views`, engine_views()), once per document and only for a rule
 # after an empty User-agent line:
 # - "unread": its parser refuses the body;
@@ -10453,6 +10574,7 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
       seen$readers <- stats::setNames(lapply(readers, function(reader) {
         view <- views(reader)
         list(rule_group = view$rule_group,
+             named = flags(view$agent_line[view$agent_group > 0L]),
              start = vapply(split(view$agent_line, view$agent_group), min,
                             0L))
       }), readers)
@@ -10483,8 +10605,17 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
                                           groups)
       }
       view <- seen$filled_views(reader)
-      seen$filled[[reader]] <- list(rule_group = view$rule_group,
-                                    is_agent = flags(view$agent_line))
+      first <- as.integer(view$agent_line)[
+        match(view$rule_group, view$agent_group)
+      ]
+      # Index the next eligible empty line once, even when every rule
+      # after a long run needs the same fallback lookup.
+      n <- length(seen$is_empty)
+      eligible <- rep.int(n + 1L, n)
+      lines <- intersect(empty, view$agent_line)
+      eligible[lines] <- lines
+      seen$filled[[reader]] <- list(first = first,
+                                    next_empty = rev(cummin(rev(eligible))))
     }
     seen$filled[[reader]]
   }
@@ -10503,15 +10634,18 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
       return("skip")
     }
     view <- filled(reader)
-    # No line Google reads as a non-empty User-agent sits inside a run, nor
-    # does any reader read a User-agent key Google does not. The group the
-    # filled file gives the rule is the proof; the run line read there names
-    # it (no file tried has one without the other, so neither test alone has
-    # a pin of its own).
-    agent <- which(view$is_agent[run[[1L]]:run[[2L]]])
-    if (length(agent) > 0L && length(view$rule_group) > 0L &&
-          !is.na(view$rule_group[[at]])) {
-      return(paste("drop", run[[1L]] + agent[[1L]] - 1L))
+    # One run for Google can span several stacks for Yandex. Name the
+    # stack that actually takes this rule when the empty lines are filled.
+    first <- view$first[at]
+    if (!is.na(first)) {
+      if (first >= run[[1L]] && first <= run[[2L]] &&
+          isTRUE(seen$is_empty[first])) {
+        return(paste("drop", first))
+      }
+      agent <- view$next_empty[[run[[1L]]]]
+      if (agent <= run[[2L]]) {
+        return(paste("drop", agent))
+      }
     }
     "none"
   }
@@ -10529,7 +10663,7 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
       count - 3L, cut[[4L]], last
     )), 0L))
   }
-  function(line, run, cut, count, last, start) {
+  function(line, run, cut, count, last, start, open) {
     if (length(run) == 0L) {
       return(plain)
     }
@@ -10537,7 +10671,18 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
     at <- known$at[[line]]
     readers <- names(known$readers)
     side <- vapply(readers, outcome, "", at, line, run, cut)
+    google <- known$google_reads[[at]]
+    if (google) {
+      placement <- if (open) paste("add", start) else paste("drop", run[[1L]])
+      side <- c(google = placement, side)
+      readers <- names(side)
+    }
     applied <- grepl("^(add|own) ", side)
+    # A skipped rule or an unread file alone is no orphan.
+    orphan <- startsWith(side, "drop ") | side == "none"
+    if (open && (!any(applied) || !any(orphan))) {
+      return(NULL)
+    }
     if (!any(applied)) {
       return(plain)
     }
@@ -10548,6 +10693,13 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
     # matcher: one name for all where no crawler of Bing's is named apart,
     # else one per matcher, Bing's crawlers that share an outcome together.
     named <- function(who) {
+      if ("google" %in% who) {
+        if (length(who) == 1L) {
+          return(list(text = "Google", many = FALSE))
+        }
+        return(list(text = c("Google", named(setdiff(who, "google"))$text),
+                    many = TRUE))
+      }
       if (length(apart) == 0L) {
         return(list(text = paste0("the package's ", joined_and(label[who], 0L),
                                   " matcher", if (length(who) > 1L) "s"),
@@ -10575,18 +10727,13 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
       paste0(" ", sub("^the", "The", text))
     }
     number <- function(kind) as.integer(sub("^[a-z]+ ", "", kind))
-    google <- known$google_reads[[at]]
-    # The readers that drop the rule for an empty User-agent line, by that
-    # line: Google for the first of the run.
-    dropped <- unique(c(if (google) run[[1L]],
-                        number(side[startsWith(side, "drop ")])))
+    # The readers that drop the rule for an empty User-agent line, by line.
+    dropped <- unique(number(side[startsWith(side, "drop ")]))
     drops <- vapply(sort(dropped), function(first) {
       who <- readers[side[readers] == paste("drop", first)]
-      names <- c(if (google && first == run[[1L]]) "Google",
-                 if (length(who) > 0L) named(who)$text)
       sprintf(paste(" For %s, this rule after the empty User-agent on",
                     "line %d is in no group, so no crawler follows it."),
-              joined_and(names, 0L), first)
+              joined_and(named(who)$text, 0L), first)
     }, "")
     held <- unique(side[applied])
     held <- held[order(number(held))]
@@ -10605,6 +10752,11 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
            sprintf(paste("%%s read line %d as a User-agent line with a",
                          "value and add this rule to its group."), first))
     }, "")
+    # When Google kept the group, deleting empty lines can only restore
+    # it for a reader that recognized its opening declaration.
+    can_restore <- !open || all(vapply(names(side)[orphan], function(reader) {
+      isTRUE(known$readers[[reader]]$named[start])
+    }, logical(1L)))
     message <- paste0(
       paste(drops, collapse = ""),
       if (!google) {
@@ -10618,13 +10770,19 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
       paste(sentences, collapse = ""),
       says("unread", "%s does not read this file.",
            "%s do not read this file."),
-      sprintf(" Name a crawler on line %d", run[[1L]]),
-      if (any(startsWith(side, "add"))) {
-        sprintf(paste(", or delete %s if the rule belongs to the group",
-                      "Google starts at line %d"),
-                deletable(cut, count, last), start)
-      },
-      "."
+      if (!open || length(dropped)) {
+        paste0(
+          paste(" Name a crawler on",
+                joined_rule_lines(if (open) sort(dropped) else run[[1L]])),
+          if (can_restore && !is.na(start) && cut[[1L]] > start &&
+              any(startsWith(side, "add"))) {
+            sprintf(paste(", or delete %s if the rule belongs to the group",
+                          "Google starts at line %d"),
+                    deletable(cut, count, last), start)
+          },
+          "."
+        )
+      }
     )
     substring(message, 2L)
   }
@@ -11879,9 +12037,10 @@ slash_stop <- function(rules, at, checked) {
 # The rule_check_stopped row's text, for the split check (`kind`
 # "split"), the pair check ("pair"), the end-anchor check ("end_anchor"),
 # the valueless-parameter check ("query_valueless"), the reopen check
-# ("allow_reopen"), the render-resource check ("render_resource") or the
-# prefix-sibling check ("prefix_sibling"), in plain words with the file's
-# own counts and its earliest skipped value.
+# ("allow_reopen"), the render-resource check ("render_resource"), the
+# prefix-sibling check ("prefix_sibling") or the rule-length check
+# ("length_split"), in plain words with the file's own counts and its
+# earliest skipped value.
 slash_stop_message <- function(kind, stop) {
   if (kind == "end_anchor") {
     return(paste(end_anchor_stop_intro(stop),
@@ -11902,6 +12061,10 @@ slash_stop_message <- function(kind, stop) {
   if (kind == "allow_reopen") {
     return(paste(reopen_stop_intro(stop),
                  slash_stop_counts(stop, "do the same")))
+  }
+  if (kind == "length_split") {
+    return(paste(rule_length_stop_intro(stop),
+                 slash_stop_counts(stop, "split the readers that way")))
   }
   shown <- slash_shown(stop$value)
   rules <- if (stop$found == 1L) "1 rule" else sprintf("%d rules", stop$found)
@@ -16406,6 +16569,58 @@ utf8_drop_cut_tail <- function(bytes) {
   if (n - k + 1L < need) bytes[seq_len(k - 1L)] else bytes
 }
 
+# The invalid_utf8 message of each line in `lines` (lines whose bytes are not
+# well-formed UTF-8, by number) that is an Allow or Disallow in a group
+# (`rules`, validation_groups()) led by `/` or `*`, when the value Google's
+# parser reads (rule_raw_value(), less a character the line buffer splits)
+# holds the bad bytes; NA for any other line. Google's parser percent-encodes
+# every byte over 0x7F (MaybeEscapePattern(), src/robots.cc), so its matcher
+# matches the escaped URL. The package's Bing and Yandex matchers compare the
+# rule's raw bytes, which an escaped URL never holds, and its RFC 9309 matcher
+# skips the line (its default `encoding` reading). Which character was meant
+# is unknown, so none is named. The value shown is the canonical one, ASCII,
+# elided past 64 bytes (query_parameter_cap()).
+invalid_utf8_rule_messages <- function(lines, raw_lines, parsed, rules) {
+  out <- rep(NA_character_, length(lines))
+  at <- match(lines, rules$line)
+  for (k in which(!is.na(at))) {
+    line <- lines[[k]]
+    value <- rules$value[[at[[k]]]]
+    if (!substr(value, 1L, 1L) %in% c("/", "*")) {
+      next
+    }
+    raw <- rule_raw_value(raw_lines[[line]], line == 1L,
+                          parsed$missing_colon[[match(line, parsed$line)]])
+    if (isTRUE(attr(raw, "buffer_cut")) &&
+          utf8_cut_splits(raw_lines[[line]])) {
+      raw <- utf8_drop_cut_tail(raw)
+    }
+    if (validation_utf8_line(raw)) {
+      next
+    }
+    out[[k]] <- sprintf(paste0(
+      "Line bytes are not well-formed UTF-8. Google's matcher reads this %s ",
+      "value as '%s' and matches URLs written that way; the package's Bing ",
+      "and Yandex matchers, which compare the raw bytes, and its RFC 9309 ",
+      "matcher, which skips the line, do not. Save the file as UTF-8 and ",
+      "write the path's non-ASCII characters as the percent-escapes your ",
+      "URLs use."
+    ), if (rules$type[[at[[k]]]] == "allow") "Allow" else "Disallow",
+    query_parameter_cap(value, 64L))
+  }
+  out
+}
+
+# Whether the line buffer's cut (rule_raw_value() sets "buffer_cut") falls
+# inside a character: the byte after the 16,663 kept is a UTF-8
+# continuation byte. A lone lead byte before the cut, followed by ASCII, is a
+# bad byte of the value, not a split character. Only for a line after line 1
+# (a rule in a group never is line 1), so no byte-order mark is skipped.
+utf8_cut_splits <- function(line_bytes) {
+  after <- as.integer(line_bytes[[validation_line_bytes + 1L]])
+  after >= 0x80L && after <= 0xBFL
+}
+
 # The lower-case percent-escapes of an Allow or Disallow line's value, as the
 # parser keeps it, read from the raw line bytes (ROBO-kormmfyg). The parser
 # upper-cases the escapes it keeps (MaybeEscapePattern, src/robots.cc), so the
@@ -16525,6 +16740,29 @@ validation_invisible_code_points <- c(
   0x0080:0x009F, 0x00AD, 0x200B:0x200F, 0x202A:0x202E, 0x2060:0x2064,
   0x2066:0x2069, 0xFEFF
 )
+
+# Bing and Yandex read the full rule. Check its NUL-free UTF-8 value before
+# recommending escapes, even when the suspect text falls past the list of
+# ten distinct characters or the advisory itself is capped.
+rule_unicode_caution <- function(value) {
+  points <- utf8ToInt(rawToChar(value))
+  end <- max(which(!points %in% c(0x09:0x0D, 0x20)))
+  if (points[[end]] == 0x24L) {
+    end <- end - 1L
+  }
+  reason <- if (any(points == 0xFFFD)) {
+    "A replacement character may stand for lost text."
+  } else if (any(points %in% validation_invisible_code_points)) {
+    "An invisible or formatting character may have slipped into the rule."
+  } else if (points[[end]] %in% validation_trailing_class_points) {
+    "The final invisible character, space or separator may be stray."
+  } else if (length(mojibake_units(points)) >= 2L) {
+    "The text may have been decoded with the wrong encoding."
+  } else {
+    return(NULL)
+  }
+  paste(reason, "Check the intended URL before changing the rule.")
+}
 
 # Info findings for one rule's raw value bytes, as a list of list(code,
 # message): at most one per family, in the order replacement, invisible,
@@ -17242,11 +17480,14 @@ sitemap_robots_site <- function(robots_url) {
 # - otherwise, when the robots.txt URL is known, a host on another
 #   registrable domain than it (redirect_site_keys(), one rurl call with the
 #   robots.txt host) is `sitemap_cross_site`, info (ROBO-xhoqzawz). Scheme
-#   and port are not compared.
-# A line gets at most one of them: the internal host wins.
+#   and port are not compared;
+# - otherwise, a path holding an escaped whitespace byte
+#   (sitemap_path_escapes()) is `sitemap_escaped_whitespace`, info.
+# A line gets at most one of them, in that order.
 sitemap_host_findings <- function(values, hosts, ports, robots) {
   folded <- sitemap_folded_hosts(values, hosts)
   form <- sitemap_internal_host_form(folded)
+  escape <- sitemap_path_escapes(values)
   sites <- rep(NA_character_, length(folded))
   robots_site <- NA_character_
   public <- which(!is.na(folded) & is.na(form))
@@ -17260,8 +17501,42 @@ sitemap_host_findings <- function(values, hosts, ports, robots) {
       sitemap_internal_host_finding(folded[[k]], ports[[k]], form[[k]])
     } else if (!is.na(sites[[k]]) && !identical(sites[[k]], robots_site)) {
       sitemap_cross_site_finding(folded[[k]], robots$host)
+    } else if (!is.na(escape[[k]])) {
+      sitemap_escaped_whitespace_finding(escape[[k]])
     }
   })
+}
+
+# The first escaped whitespace byte in each Sitemap value's path, as written
+# (`%20`, `%09` to `%0D`, hex in either case), or NA. The path runs from the
+# end of the authority to the first `?` or `#`, so an escape in the query, the
+# fragment or the userinfo is not read; nor are `+`, `%2520` or `%C2%A0`.
+sitemap_path_escapes <- function(values) {
+  path <- sub("^[A-Za-z][A-Za-z0-9+.-]*:[/\\\\]*[^/\\\\?#]*([^?#]*).*$",
+              "\\1", values, useBytes = TRUE)
+  at <- regexpr("%(20|0[9A-Da-d])", path, perl = TRUE, useBytes = TRUE)
+  out <- rep(NA_character_, length(values))
+  out[at > 0L] <- regmatches(path, at)
+  out
+}
+
+sitemap_escaped_whitespace_finding <- function(escape) {
+  name <- switch(ascii_lower(escape),
+    "%20" = "space", "%09" = "tab", "%0a" = "line feed",
+    "%0b" = "vertical tab", "%0c" = "form feed", "carriage return"
+  )
+  list(
+    code = "sitemap_escaped_whitespace",
+    severity = "info",
+    message = sprintf(
+      paste0(
+        "Sitemap URL path holds an escaped %s ('%s'). It is a valid URL, but ",
+        "a %s in a sitemap URL is unusual and often left from a file name; ",
+        "check the URL is intended."
+      ),
+      name, escape, name
+    )
+  )
 }
 
 # Each Sitemap value's host as redirect_url_parts() folds it

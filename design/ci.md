@@ -13,7 +13,7 @@ never edit it). The other job names below are the template's.
 | --- | --- | --- |
 | hygiene hooks | pre-commit, at commit and at push | `.pre-commit-config.yaml`. At commit and again at push: the hygiene fixers (end of file, trailing whitespace, line endings; the vendored trees, the Yandex corpus and testthat snapshots excluded), the large-file, merge-conflict, YAML and case-conflict checks, and codespell. At push only: the toolchain, citation, BugReports and NEWS terseness checks, the `check-citation.py`, `check-bugreports.py` and `check-news.py` self-tests when those scripts change, and the `fleet-ci-hook-installed` check (refuses the push when fleet-ci's hook is not installed) |
 | T0 | every push whose diff against `main` is docs-only (`design/**/*.md` and the like, minus `.fleet-ci.yml`'s `docs_exclude`: `_pkgdown.yml`, `design/engine-profiles.md`, `design/rfc9309-matcher.md`, `design/sitemap-url-crawler-readings.md`; plus its `docs_include`, top-level files `.Rbuildignore` keeps out of the package: `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`), locally, the pre-push hook | the gate's docs tier, `.fleet-ci/gate` in the fleet image (`fleet-r`): spelling and `pkgdown::check_pkgdown()` |
-| T1 | every other push, locally, the pre-push hook | the gate's full tier: T0's checks, then the `NEWS.md` heading (`scripts/check-news-version.R`), `codemeta.json` against `DESCRIPTION` (`scripts/check-codemeta.R`), cpp11's register needs (`scripts/cpp-register-needs.R`), docs drift with a stale-cpp11-glue check (`scripts/check-docs-drift-glue.sh`), lintr, README drift (`scripts/check-readme-drift.sh`), the two vendored-tree fidelity checks (`dev/verify-yandex-vendor.R`, `dev/verify-bing-vendor.R`), the two `tools/ci` runners (`tools/ci/vendor-and-legal/run.R`, `tools/ci/corpus-verify/run.R`), the Guide client's offline tests (`tools/ci/security-audit/run.R guide`), the policy-anchor check (`scripts/check-policy-anchors.R`), the URL check; then, only when every one of those passed, one `R CMD check --as-cran` (incoming checks off) with the Turkish and Azeri locales built, then a second check under `LC_ALL=C` and `scripts/check-locale-legs.R` against it |
+| T1 | every other push, locally, the pre-push hook | the gate's full tier: T0's checks, then the `NEWS.md` heading (`scripts/check-news-version.R`), `codemeta.json` against `DESCRIPTION` (`scripts/check-codemeta.R`), cpp11's register needs (`scripts/cpp-register-needs.R`), docs drift with a stale-cpp11-glue check (`scripts/check-docs-drift-glue.sh`), lintr, README drift (`scripts/check-readme-drift.sh`), the two vendored-tree fidelity checks (`dev/verify-yandex-vendor.R`, `dev/verify-bing-vendor.R`), the two `tools/ci` runners (`tools/ci/vendor-and-legal/run.R`, `tools/ci/corpus-verify/run.R`), the Guide client's offline tests (`tools/ci/security-audit/run.R guide`), the OSS Index allow-list's offline tests (`tools/ci/security-audit/run.R security-allowlist`), the policy-anchor check (`scripts/check-policy-anchors.R`), the URL check; then, only when every one of those passed, one `R CMD check --as-cran` (incoming checks off) with the Turkish and Azeri locales built, then a second check under `LC_ALL=C` and `scripts/check-locale-legs.R` against it |
 | T2 | the weekly `deep-check` schedule; every T3 run | `t2-check-release`, `t2-check-oldrel`, `t2-check-devel`, `x-floor` (R 4.1.3, in place of `t2-floor`), `t2-sanitizers` (R-hub's clang-asan container), `t2-locale` (the locales built, `R CMD check` under `LC_ALL=C`, then `scripts/check-locale-legs.R`), `t2-ascran`, `coverage` (fails below 95%), `osv-audit`, `security-audit`, `citation-version`; on the schedule only, `x-macos` (allowed to fail) |
 | T3 | a `RELEASE=1` web pipeline on `main`; a `v*` tag | all of T2 plus `t3-manual` (the PDF manual); the tag, or `RELEASE=1` on a tag, adds `pages` |
 
@@ -53,7 +53,8 @@ mirror: when the push URL is local by git's rule (the `backup` remote's
 path, or `file:///` with an empty host) it prints `gate: skipped, <remote> is
 a local mirror` and exits 0, so a mirror push to `backup` needs no
 `--no-verify`. Under pre-commit's migration mode the skip ends only the
-gate's hook, and the pre-commit pre-push stage still runs (AGENTS.md).
+gate's hook, and the pre-commit pre-push stage still runs; only the owner
+bypasses it, with `--no-verify`, and an agent asks first.
 
 The gate checks the pushed commit, exported from git, never the working
 tree, so an uncommitted fix cannot pass it, and a live socket under
@@ -91,13 +92,20 @@ built package. fleet-ci's `osv-audit` and `security-audit` run
 the filter `osv` or `security`, and a consumer may not redefine them, so two
 entry files carry the matching names: `tests/testthat/test-osv.R` and
 `tests/testthat/test-security.R` source the relocated file, and for
-`security` its two helpers first (ROBO-tklasxaq).
+`security` its two helpers and the offline `test-security-allowlist.R` first
+(ROBO-tklasxaq).
 
 The Guide client's own tests, `test-guide.R`, are offline. The T1 cheap gate
 runs them as `Rscript tools/ci/security-audit/run.R guide`, which filters to
-that file, so neither live audit loads. The script takes only the exact stem
-of a test file there, and fails when no expectation ran. The bare `run.R` runs
-all three files and loads the two live audits, so no gate runs it.
+that file, so neither live audit loads. So are the OSS Index allow-list's,
+`test-security-allowlist.R` (the rows' format, rules A to C, `reported_from`
+and the live rows it keeps at curl 8.1.0, 8.2.0 and 8.3.0, the audited
+closure): a second cheap gate runs them as `run.R security-allowlist`, so a
+broken allow-list row fails T1; `security-audit` runs them again in T2 and
+T3, so a server pipeline does too. `test-security.R` keeps only the
+credentialed audit. The script takes only the exact stem of a test file
+there, and fails when no expectation ran. The bare `run.R` runs all four files
+and loads the two live audits, so no gate runs it.
 
 Only those jobs set `FLEET_AUDIT_FILTER`. Without it an entry file defines no
 test, records no skip and opens no file, so the check legs, `coverage` and the
@@ -238,11 +246,11 @@ would inherit it.
 - **`t2-locale`'s leg runs under `LC_ALL=C`**, the template's default, which
   the former CI never ran; the former CI's checks ran in rocker's
   `en_US.UTF-8`. The local gate runs the same leg in T1.
-- **The audits' offline tests do not run before a push, except the Guide
-  client's.** The allow-list and closure tests in
-  `tools/ci/security-audit/test-security.R` run only in T2's `security-audit`.
-  `test-guide.R` is a T1 cheap gate (see "The dependency audits"). Bare
-  `Rscript tools/ci/security-audit/run.R` runs all three files by hand, the
+- **The live audits do not run before a push.** Their offline tests do:
+  `test-guide.R` and `test-security-allowlist.R` are T1 cheap gates (see "The
+  dependency audits"); `security-audit` runs the allow-list tests again
+  before its credentialed audit. Bare
+  `Rscript tools/ci/security-audit/run.R` runs all four files by hand, the
   two live audits only with `NOT_CRAN=true`.
 - **No server-side drift checks.** The former `gates` and `citation-version`
   jobs ran lint, README and docs drift, both vendored-tree fidelity checks,
@@ -339,3 +347,22 @@ would inherit it.
   reproduces the committed `README.md`. `scripts/check-toolchain.R` checks a
   local pandoc against it, so a local README knit writes what the gate
   accepts.
+
+## A red gate on an untouched tree
+
+The gate runs in the image the fleet-ci pin names, with a private package
+library per run, so this machine's R library cannot turn the gate itself
+red. A dependency that moved on CRAN can: the gate resolves the dependencies
+afresh on every run. The push can still be blocked from this machine: the
+pre-push `check-toolchain` hook (`scripts/check-toolchain.R`) checks the
+host library and toolchain (roxygen2 against `DESCRIPTION`'s
+`Config/roxygen2/version` field, installed packages built under a newer R,
+the local pandoc against `.fleet-ci/toolchain`), so that a local
+`devtools::document()` or README knit writes what the gate accepts
+(SEOR-tcytizic), and a failure there stops the push even when the gate
+passed. Run `Rscript scripts/check-toolchain.R` first when a push is refused
+on an untouched tree.
+
+If the gate is red on a tree you have not touched, say so and keep the
+evidence (`FLEET_GATE_KEEP=<dir>` keeps the container's output) rather than
+assuming your change caused it.
