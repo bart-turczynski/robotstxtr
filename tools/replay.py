@@ -64,7 +64,8 @@ def validate_case(case, profile):
     require(set(case) == {"reader", "variant", "source", "decision", *required},
             f"expected decision and {required}")
     require(case["decision"] in OUTCOMES, "invalid decision")
-    require(text(case["reason"]) and text(case["group_token"]), "invalid explanation")
+    token = case["group_token"]
+    require(text(case["reason"]) and (token is None or text(token)), "invalid explanation")
     line = case["matched_line"]
     require(line is None or positive(line), "invalid matched_line")
     if "groups" in required:

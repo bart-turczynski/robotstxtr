@@ -84,7 +84,8 @@ missing, extra or repeated IDs, command failure or mismatched assertions.
 * Both scopes require the same nonempty set of IDs. Echo `version` and
   `id` and return `decision` ("allow", "disallow" or "non-decision").
   A non-decision explicitly reports no verdict. It cannot satisfy allow.
-* The default `explanation` scope also checks `reason`, `group_token` and
+* The default `explanation` scope also checks `reason`,
+  `group_token` (explicit JSON null when no group applies) and
   `matched_line` (one-based integer or explicit JSON null for no winner).
   Where the profile exposes an inventory, `groups` lists each group's
   agent and access-rule line numbers in file order, e.g. `[[1],[3,4]]`.

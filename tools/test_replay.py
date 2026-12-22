@@ -37,8 +37,15 @@ class ReplayTest(unittest.TestCase):
                 self.assertEqual(bool(self.check(rows, "decision")), mutation["fails"] == "decision")
                 self.assertTrue(self.check(rows))
 
+    def test_null_group_token(self):
+        case = dict(self.family["cases"][0], group_token=None)
+        profile = self.family["profiles"][case["reader"]]
+        replay.validate_case(case, profile)
+        with self.assertRaises(ValueError):
+            replay.validate_case(dict(case, group_token=""), profile)
+
     def test_invalid_before_dispatch(self):
-        for problem in ("decision", "matched_line", "duplicate", "missing", "empty"):
+        for problem in ("decision", "matched_line", "group_token", "duplicate", "missing", "empty"):
             with self.subTest(problem), patch.object(replay.subprocess, "run") as run:
                 family = copy.deepcopy(self.family)
                 cases = family["cases"]

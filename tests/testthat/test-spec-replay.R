@@ -46,7 +46,8 @@ pilot_requests <- function(family) {
       spec_type_ok(case$decision, "string"),
       case$decision %in% c("allow", "disallow", "non-decision"),
       spec_type_ok(case$reason, "string"), nzchar(case$reason),
-      spec_type_ok(case$group_token, "string"), nzchar(case$group_token),
+      is.null(case$group_token) ||
+        (spec_type_ok(case$group_token, "string") && nzchar(case$group_token)),
       is.null(case$matched_line) ||
         (spec_is_integer(case$matched_line) && case$matched_line > 0),
       spec_type_ok(family$evidence[[case$source]], "string")
@@ -130,6 +131,16 @@ test_that("both replay scopes reject the shared mutations", {
                      change$fails == "decision", info = change$name)
     expect_true(length(check(rows, TRUE)) > 0L, info = change$name)
   }
+})
+
+test_that("a missing group is explicit in the replay trace", {
+  family <- pilot
+  family$cases[[1L]]["group_token"] <- list(NULL)
+  expect_length(pilot_requests(family), length(pilot$cases))
+  family$cases[[1L]]$group_token <- NULL
+  expect_error(pilot_requests(family))
+  family$cases[[1L]]$group_token <- ""
+  expect_error(pilot_requests(family))
 })
 
 test_that("invalid scopes fail before dispatch", {
