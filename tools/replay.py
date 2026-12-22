@@ -62,6 +62,16 @@ def fields(profile):
     return names
 
 
+def decode_rules(rules):
+    require(isinstance(rules, list), "invalid rules")
+    decoded = []
+    for rule in rules:
+        require(isinstance(rule, list) and len(rule) == 3 and positive(rule[0])
+                and rule[1] in ("allow", "disallow"), "invalid rule")
+        decoded.append((rule[0], rule[1], body_bytes(rule[2])))
+    return decoded
+
+
 def validate_case(case, profile):
     required = fields(profile)
     require(set(case) == {"reader", "variant", "source", "decision", *required},
@@ -80,11 +90,7 @@ def validate_case(case, profile):
         require(case["reading"] in ("bingbot", "adidxbot", "canonical"), "invalid reading")
         require(isinstance(case["selected"], list) and all(map(positive, case["selected"])),
                 "invalid selected groups")
-        require(isinstance(case["rules"], list), "invalid rules")
-        for rule in case["rules"]:
-            require(isinstance(rule, list) and len(rule) == 3 and positive(rule[0])
-                    and rule[1] in ("allow", "disallow"), "invalid rule")
-            body_bytes(rule[2])
+        decode_rules(case["rules"])
 
 
 def prepare(family, source):
@@ -160,6 +166,16 @@ def load(directory, name):
     return family, prepare(family, sources[0])
 
 
+def matches(key, actual, expected):
+    if key == "rules":
+        try:
+            return decode_rules(actual) == decode_rules(expected)
+        except ValueError:
+            return False
+    # JSON booleans and numbers must not compare equal.
+    return json.dumps(actual) == json.dumps(expected)
+
+
 def compare(family, requests, responses, scope):
     pending = dict(zip(requests, family["cases"]))
     require(pending, "empty scope")
@@ -172,8 +188,7 @@ def compare(family, requests, responses, scope):
         if scope == "explanation":
             keys += fields(family["profiles"][case["reader"]])
         for key in keys:
-            # JSON booleans and numbers must not compare equal. Missing != null.
-            if key not in row or json.dumps(row[key]) != json.dumps(case[key]):
+            if key not in row or not matches(key, row[key], case[key]):
                 got = json.dumps(row[key]) if key in row else "<missing>"
                 errors.append(f"{case['variant']}/{case['reader']} {key}: "
                               f"expected {json.dumps(case[key])}, got {got}")

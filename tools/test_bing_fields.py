@@ -65,6 +65,16 @@ class BingFieldsTest(unittest.TestCase):
                 self.assertEqual(self.check(rows, "decision"), [])
                 self.assertEqual(len(self.check(rows)), 1)
 
+    def test_rule_hex_is_compared_as_bytes(self):
+        rows = copy.deepcopy(self.actual)
+        rule = next(row["rules"][0] for row in rows if row["rules"])
+        rule[2] = "2F78"
+        self.assertEqual(self.check(rows), [])
+        for value in ("2f79", "2f 78", "2f7", "2g78", None):
+            rule[2] = value
+            self.assertEqual(self.check(rows, "decision"), [])
+            self.assertEqual(len(self.check(rows)), 1)
+
     def test_required_assertions(self):
         for key in ("reading", "rules", "selected"):
             family = copy.deepcopy(self.family)

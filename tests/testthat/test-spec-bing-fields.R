@@ -11,6 +11,14 @@ field_body <- function(field) {
                    "User-agent: OtherBot\n", field, ": /x\n"))
 }
 
+field_rules <- function(rules) {
+  stopifnot(spec_is_array(rules))
+  lapply(rules, function(rule) {
+    rule[[3L]] <- replay_bytes(rule[[3L]])
+    rule
+  })
+}
+
 # The local matrix in design/portable-robots-spec.md uses named groups.
 # Tester support for individual spellings is limited to section 9.2.4 of
 # design/robotstxtbing-v2-spec.md. The explanations are local assertions.
@@ -41,6 +49,8 @@ test_that("the field family covers each spelling and token exactly once", {
     )
     response <- jsonlite::parse_json(replay_json(replay_adapter(request)),
                                      simplifyVector = FALSE)
+    response$rules <- field_rules(response$rules)
+    case$rules <- field_rules(case$rules)
     expect_identical(response[fields], case[fields], info = ids[i])
   }
 })
