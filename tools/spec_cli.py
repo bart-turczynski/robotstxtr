@@ -67,12 +67,18 @@ def explain(family, requests, responses, errors):
     for rid, case in zip(requests, family["cases"]):
         variant, reader = case["variant"], case["reader"]
         row = actual[rid]
-        by_variant.setdefault(variant, {})[reader] = row
+        fields = ("decision", *replay.fields(family["profiles"][reader]))
+        by_variant.setdefault(variant, {})[reader] = {
+            key: row[key] for key in fields if key in row
+            and not (key == "groups" and row[key] == "unsupported")
+        }
         print(f"\n{variant}/{reader}")
-        for key in ("decision", *replay.fields(family["profiles"][reader])):
+        for key in fields:
             source = case["source"] if key == "decision" else family["explanation_source"]
             value = json.dumps(row[key]) if key in row else "<missing>"
             print(f"  {key}: expected {json.dumps(case[key])}, actual {value} [{source}]")
+        if "groups" not in fields:
+            print("  groups: outside profile scope")
 
     # A passing replay can still demonstrate a difference between readers.
     for variant, readers in by_variant.items():
@@ -109,16 +115,24 @@ def main(argv, spec=replay.SPEC):
         responses = run_adapter(rscript, work, requests)
         for row in responses:
             replay.require(row.get("id") in requests, f"unknown response ID {row.get('id')!r}")
+        failures = []
         for family, batch in modules:
             print(f"Owner: tests/spec/families/{family['family']}.json")
             print(f"Replay: Rscript tools/spec.R explain {shlex.quote(family['input'])}")
             rows = [r for r in responses if r["id"] in batch]
-            errors = replay.compare(family, batch, rows, "explanation")
+            try:
+                errors = replay.compare(family, batch, rows, "explanation")
+            except ValueError as error:
+                failures.append(f"{family['family']}: {error}")
+                continue
             if args.action == "explain":
                 explain(family, batch, rows, errors)
             if errors:
-                raise ValueError("\n".join(errors))
-            print(f"{family['family']} v{family['version']} explanation: {len(batch)} passed")
+                failures.extend(f"{family['family']}: {error}" for error in errors)
+            else:
+                print(f"{family['family']} v{family['version']} explanation: {len(batch)} passed")
+        if failures:
+            raise ValueError("\n".join(failures))
 
 
 if __name__ == "__main__":

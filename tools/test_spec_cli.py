@@ -1,4 +1,5 @@
 """Black-box checks for tools/spec.R. Run from the checkout root."""
+import copy
 import json
 from pathlib import Path
 import shutil
@@ -71,8 +72,22 @@ class SpecCliTest(unittest.TestCase):
 
     def test_explain_scores_each_discovered_module_and_fails_a_wrong_line(self):
         self.write(self.pilot)
+        # On /public only the groups differ. Exclude Bing inventory so the
+        # unscored groups returned by the adapter cannot imply a difference.
+        public = copy.deepcopy(self.pilot)
+        public["family"] = "public-only"
+        public["variants"] = [v for v in public["variants"] if v["id"] == "public"]
+        public["cases"] = [c for c in public["cases"] if c["variant"] == "public"]
+        public["profiles"]["bing"]["inventory"] = False
+        for case in public["cases"]:
+            if case["reader"] == "bing":
+                del case["groups"]
+        self.write(public)
+
+        # Mismatches on both sides of passing families in filename order.
         second = dict(self.pilot, family="second")
         second["cases"][1]["matched_line"] = 3
+        self.write(dict(second, family="first"))
         self.write(second)
         output = self.cli("explain", INPUT)
         for fragment in (
@@ -82,6 +97,9 @@ class SpecCliTest(unittest.TestCase):
             'original decision: bing="allow", google="disallow"',
             "matched_line: expected 3, actual 4 [local]",
             "First observable difference from expectations: original/google matched_line",
+            "first: original/google matched_line", "second: original/google matched_line",
+            "public-only v1 explanation: 3 passed", "groups: outside profile scope",
+            "First observed reader difference: none in comparable fields",
         ):
             self.assertIn(fragment, output)
 

@@ -43,10 +43,11 @@ stay in a separate stream.
 ### Replay from a development checkout
 
 Run these commands from the repository root with Rscript and Python 3.9+
-on PATH. The first two also need the package build toolchain and dependencies,
-pkgload, its build helpers (including cpp11 registration dependencies) and
-jsonlite. Each replay compiles a fresh copy of the checkout serially under
-`tmp/`. It leaves the source files and installed libraries alone.
+on PATH. Both replay commands and the CLI tests also need the package build
+toolchain and dependencies, pkgload, its build helpers (including cpp11
+registration dependencies) and jsonlite. Each replay compiles a fresh copy
+of the checkout serially under `tmp/`. It leaves the source files and
+installed libraries alone.
 
 ```sh
 Rscript tools/spec.R explain stacked-agents-crawl-delay-bingbot
