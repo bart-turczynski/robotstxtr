@@ -156,7 +156,7 @@ test_that("a non-rule before an empty agent can leave Yandex without a group", {
   expect_identical(vg_orphan(body), c("4" = split, "5" = split, "6" = split))
   vg_expect_reads(body, "/c", c("google", "bing", "bingbot", "rfc9309"))
   body <- vg_lines(c(lines, "User-agent: Foo", "Disallow: /d"))
-  expect_identical(names(vg_orphan(body)), as.character(4:6))
+  expect_named(vg_orphan(body), as.character(4:6))
   vg_expect_reads(body, "/d", c("bing", "rfc9309"))
 })
 
@@ -175,7 +175,8 @@ test_that("a name Yandex ignores does not restore its group", {
   body <- vg_lines(c("Useragent: *", "Useragent:", "Disallow: /x"))
   expect_identical(vg_orphan(body), c("3" = paste(
     vg_none(paste("the package's Bing matcher for crawlers other than Bingbot,",
-                  "the package's Yandex matcher and the package's RFC 9309 matcher")),
+                  "the package's Yandex matcher and the package's",
+                  "RFC 9309 matcher")),
     vg_add("Google and the package's Bing matcher for Bingbot", 1L)
   )))
   vg_expect_reads(body, "/x", c("google", "bingbot"))

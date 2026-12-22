@@ -493,8 +493,9 @@ validation_unsupported <- c(
 #'     For example, a Crawl-delay before the empty line ends the Yandex
 #'     matcher's stack while Google keeps its group. Where readers differ
 #'     after an empty User-agent, the message says, from each reader's own
-#'     parse, which group it adds the rule to (one above, or that of a line the package's
-#'     Bing and Yandex matchers read a value on that Google reads as empty:
+#'     parse, which group it adds the rule to (one above, or that of a line
+#'     the package's Bing and Yandex matchers read a value on that Google
+#'     reads as empty:
 #'     a NUL, vertical tab or form feed), which puts it in no group (tied to
 #'     the empty line only where a crawler named there would take the rule),
 #'     which reads no rule on the line, and which does not read the file. It
@@ -3240,8 +3241,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   group_open <- FALSE
   group_has_rule <- FALSE
   # For the rule_without_user_agent rows: the first and last empty
-  # User-agent line since the last rule or shared named agent (`empty_run`), those
-  # to delete to keep the rule in the group of `group_start` (the first four in
+  # User-agent line since the last rule or shared named agent (`empty_run`),
+  # those to delete to keep the rule in `group_start` (the first four in
   # `empty_cut`, `cut_count` of them up to `cut_last`), and whether the last
   # User-agent or rule line was a rule. Kept bounded, so that a file of
   # thousands of them takes linear time.
@@ -3620,7 +3621,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
           group_open
         )
         if (!is.null(message)) {
-          add_diagnostic(line, "error", "rule_without_user_agent", type, message)
+          add_diagnostic(line, "error", "rule_without_user_agent",
+                         type, message)
         }
       }
       after_rule <- TRUE
@@ -10602,7 +10604,9 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
                                           groups)
       }
       view <- seen$filled_views(reader)
-      first <- as.integer(view$agent_line)[match(view$rule_group, view$agent_group)]
+      first <- as.integer(view$agent_line)[
+        match(view$rule_group, view$agent_group)
+      ]
       seen$filled[[reader]] <- list(first = first,
                                     is_agent = flags(view$agent_line))
     }
@@ -10759,7 +10763,8 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
         paste0(
           sprintf(" Name a crawler on line %d",
                   if (open) max(dropped) else run[[1L]]),
-          if (!is.na(start) && cut[[1L]] > start && any(startsWith(side, "add"))) {
+          if (!is.na(start) && cut[[1L]] > start &&
+              any(startsWith(side, "add"))) {
             sprintf(paste(", or delete %s if the rule belongs to the group",
                           "Google starts at line %d"),
                     deletable(cut, count, last), start)

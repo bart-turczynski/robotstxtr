@@ -525,8 +525,9 @@ readers keep and others leave outside a group after an empty User-agent.
 For example, a Crawl-delay before the empty line ends the Yandex
 matcher's stack while Google keeps its group. Where readers differ
 after an empty User-agent, the message says, from each reader's own
-parse, which group it adds the rule to (one above, or that of a line the package's
-Bing and Yandex matchers read a value on that Google reads as empty:
+parse, which group it adds the rule to (one above, or that of a line
+the package's Bing and Yandex matchers read a value on that Google
+reads as empty:
 a NUL, vertical tab or form feed), which puts it in no group (tied to
 the empty line only where a crawler named there would take the rule),
 which reads no rule on the line, and which does not read the file. It
