@@ -2,7 +2,7 @@
   "version": "1",
   "family": "group-boundaries",
   "statement": "Does Crawl-delay separate two User-agent lines?",
-  "scope": "Supplied bytes, one product token and two paths. No fetch, production crawler claim or timing policy. RFC inventory is unavailable.",
+  "scope": "Supplied bytes, one product token and two paths. Both matcher URLs are unchanged. No fetch, production crawler claim or timing policy. RFC inventory is unavailable.",
   "input": "stacked-agents-crawl-delay-bingbot",
   "sha256": "2c0f78d1cc7cfb76dc72af8590d7c14d59e9d8fccca1dcda4f7d3b5481159c05",
   "recipe": "rfc3986",

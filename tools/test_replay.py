@@ -75,6 +75,18 @@ class ReplayTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay.body_bytes(value)
 
+    def test_saved_responses_require_the_same_inputs(self):
+        source, = [s for s in self.sources() if s["id"] == self.family["input"]]
+        changed = copy.deepcopy(self.family)
+        changed["variants"][2]["url"] = source["target"]
+        updated = copy.deepcopy(self.family)
+        updated["profiles"]["bing"]["version"] = "2"
+        for family in (changed, updated):
+            requests = replay.prepare(family, source)
+            for scope in ("decision", "explanation"):
+                with self.assertRaisesRegex(ValueError, "unknown or duplicate response"):
+                    replay.compare(family, requests, self.actual, scope)
+
     def test_inputs_and_render(self):
         self.assertEqual(len(self.requests), 12)
         for req in self.requests.values():

@@ -112,10 +112,14 @@ def prepare(family, source):
         remaining.remove(key)
         validate_case(case, profiles[case["reader"]])
         require(text(evidence[case["source"]]), "missing outcome evidence")
-        rid = f"r{len(requests) + 1}"
-        requests[rid] = dict(version="1", id=rid, reader=case["reader"],
-                             token=source["user_agent"], recipe=family["recipe"],
-                             **variants[case["variant"]])
+        request = dict(version="1", reader=case["reader"], token=source["user_agent"],
+                       recipe=family["recipe"], **variants[case["variant"]])
+        # A saved stream belongs to these inputs, independent of order or assertions.
+        identity = [family["family"], family["input"], case["variant"],
+                    profiles[case["reader"]]["version"], request]
+        encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
+        rid = hashlib.sha256(encoded).hexdigest()
+        requests[rid] = dict(id=rid, **request)
     require(not remaining, f"missing cases {sorted(remaining)}")
     return requests
 
@@ -154,7 +158,7 @@ def compare(family, requests, responses, scope):
 def render(family, requests):
     print(f"# {family['statement']}\n\n{family['scope']}")
     print(f"\nReviewed expectations for {family['input']} (compliance.jsonl).")
-    print("Default rfc3986 recipe v1 (ADR 0003). Both matcher URLs are unchanged.")
+    print("Default rfc3986 recipe v1 (ADR 0003).")
     for reader, p in family["profiles"].items():
         print(f"- {reader} v{p['version']} targets {p['target']}")
     print("\nDecision evidence appears beside each verdict. All explanation fields "

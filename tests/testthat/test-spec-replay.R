@@ -12,6 +12,19 @@ pilot_fields <- function(reader) {
 
 pilot_key <- function(case) paste(case$variant, case$reader, sep = ":")
 
+pilot_check_body <- function(body, family) {
+  path <- tempfile("pilot-body-")
+  on.exit(unlink(path))
+  writeBin(body, path)
+  if (getRversion() >= "4.5.0") {
+    stopifnot(identical(spec_sha256_file(path), family$sha256))
+  } else {
+    # Older tools has only MD5. Pin the same fixture without a new dependency.
+    stopifnot(identical(unname(tools::md5sum(path)),
+                        "38bee17c5ea1f3767cb13f73b731ecf4"))
+  }
+}
+
 # Pin the scope independently of the response stream. Validate all assertions
 # before constructing even the first request.
 pilot_requests <- function(family) {
@@ -52,6 +65,7 @@ pilot_requests <- function(family) {
   stopifnot(length(inputs) == 1L, !"body_gen" %in% names(inputs[[1L]]))
   input <- inputs[[1L]]
   body <- replay_bytes(input$body_hex)
+  pilot_check_body(body, family)
   lf <- which(body == as.raw(10L))
   stopifnot(identical(lf, c(20L, 36L, 50L, 69L)),
             identical(input$user_agent, "bingbot"),
@@ -138,4 +152,10 @@ test_that("body hex preserves empty and malformed document bytes", {
   for (bad in list(NULL, 10, "a", "0g", "00 ", "ff\n")) {
     expect_error(replay_bytes(bad), "invalid body_hex")
   }
+})
+
+test_that("a same-length edit to Crawl-delay invalidates the input pin", {
+  body <- replay_bytes(pilot_requests(pilot)[[1L]]$body_hex)
+  body[35L] <- charToRaw("1")
+  expect_error(pilot_check_body(body, pilot))
 })

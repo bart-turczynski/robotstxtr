@@ -77,7 +77,9 @@ missing, extra or repeated IDs, command failure or mismatched assertions.
 * Requests carry only `version` ("1"), opaque string `id`, `reader`, product
   `token`, original `url`, `recipe` ("rfc3986", the v1 default under ADR
   0003) and `body_hex`. Decode each pair of hex digits to one byte without
-  trimming, transcoding or normalizing. The empty string is zero bytes.
+  trimming, transcoding or normalizing. The portable verifier binds IDs
+  to the family, case, profile version and inputs. Regenerate saved
+  responses when these change. The empty hex string is zero bytes.
   Null, odd lengths and nonhex characters are invalid.
 * Both scopes require the same nonempty set of IDs. Echo `version` and
   `id` and return `decision` ("allow", "disallow" or "non-decision").
