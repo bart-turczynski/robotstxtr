@@ -10574,6 +10574,7 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
       seen$readers <- stats::setNames(lapply(readers, function(reader) {
         view <- views(reader)
         list(rule_group = view$rule_group,
+             named = flags(view$agent_line[view$agent_group > 0L]),
              start = vapply(split(view$agent_line, view$agent_group), min,
                             0L))
       }), readers)
@@ -10607,8 +10608,14 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
       first <- as.integer(view$agent_line)[
         match(view$rule_group, view$agent_group)
       ]
+      # Index the next eligible empty line once, even when every rule
+      # after a long run needs the same fallback lookup.
+      n <- length(seen$is_empty)
+      eligible <- rep.int(n + 1L, n)
+      lines <- intersect(empty, view$agent_line)
+      eligible[lines] <- lines
       seen$filled[[reader]] <- list(first = first,
-                                    is_agent = flags(view$agent_line))
+                                    next_empty = rev(cummin(rev(eligible))))
     }
     seen$filled[[reader]]
   }
@@ -10635,10 +10642,9 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
           isTRUE(seen$is_empty[first])) {
         return(paste("drop", first))
       }
-      span <- run[[1L]]:run[[2L]]
-      agent <- which(view$is_agent[span] & seen$is_empty[span])
-      if (length(agent) > 0L) {
-        return(paste("drop", run[[1L]] + agent[[1L]] - 1L))
+      agent <- view$next_empty[[run[[1L]]]]
+      if (agent <= run[[2L]]) {
+        return(paste("drop", agent))
       }
     }
     "none"
@@ -10746,6 +10752,11 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
            sprintf(paste("%%s read line %d as a User-agent line with a",
                          "value and add this rule to its group."), first))
     }, "")
+    # When Google kept the group, deleting empty lines can only restore
+    # it for a reader that recognized its opening declaration.
+    can_restore <- !open || all(vapply(names(side)[orphan], function(reader) {
+      isTRUE(known$readers[[reader]]$named[start])
+    }, logical(1L)))
     message <- paste0(
       paste(drops, collapse = ""),
       if (!google) {
@@ -10761,9 +10772,9 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
            "%s do not read this file."),
       if (!open || length(dropped)) {
         paste0(
-          sprintf(" Name a crawler on line %d",
-                  if (open) max(dropped) else run[[1L]]),
-          if (!is.na(start) && cut[[1L]] > start &&
+          paste(" Name a crawler on",
+                joined_rule_lines(if (open) sort(dropped) else run[[1L]])),
+          if (can_restore && !is.na(start) && cut[[1L]] > start &&
               any(startsWith(side, "add"))) {
             sprintf(paste(", or delete %s if the rule belongs to the group",
                           "Google starts at line %d"),

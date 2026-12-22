@@ -182,6 +182,22 @@ test_that("a name Yandex ignores does not restore its group", {
   vg_expect_reads(body, "/x", c("google", "bingbot"))
 })
 
+test_that("repairs account for the keys each reader recognizes", {
+  lines <- c("User-agentfoo: *", "User-agent:", "Crawl-delay: 5",
+             "Useragent:", "Disallow: /x")
+  msg <- vg_orphan(vg_lines(lines))
+  expect_match(msg, "Name a crawler on lines 2 and 4.", fixed = TRUE)
+  fixed <- replace(lines, c(2L, 4L), c("User-agent: *", "Useragent: *"))
+  vg_expect_reads(vg_lines(fixed), "/x",
+                  c("google", "bing", "bingbot", "yandex", "rfc9309"))
+
+  lines <- c("Useragent: *", "User-agent:", "Disallow: /x")
+  msg <- vg_orphan(vg_lines(lines))
+  expect_match(msg, "Name a crawler on line 2.", fixed = TRUE)
+  expect_no_match(msg, "delete")
+  vg_expect_reads(vg_lines(lines[-2L]), "/x", c("google", "bingbot"))
+})
+
 test_that("the advice names the empty stack that would take the rule", {
   lines <- c("User-agent: *", "User-agent:", "", "User-agent:",
              "User-agent:", "Disallow: /b")
