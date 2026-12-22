@@ -15,10 +15,7 @@ reader_map <- function(dir, readers) {
   profiles <- pilot$profiles
   profiles$yandex <- list(version = "1", target = "Yandex Webmaster tester")
   ai <- ai_family(file.path(dir, "ai-readers"), readers)
-  for (id in names(ai$primary)) {
-    profiles[[id]] <- list(version = "1",
-                           target = meta$surface[meta$reader == id])
-  }
+  profiles <- c(profiles, ai$profiles)
   if (anyDuplicated(meta$reader) ||
       !setequal(meta$reader, names(profiles))) {
     stop("Incomplete reader coverage")
@@ -45,7 +42,7 @@ reader_map <- function(dir, readers) {
     if (!any(scored) || !all(scored | unknown | absent)) {
       stop("Empty or invalid compliance scope for ", id)
     }
-    tokens <- if (id %in% names(ai$primary)) {
+    tokens <- if (id %in% names(ai$profiles)) {
       meta$measured_token[meta$reader == id]
     } else {
       unique(vapply(cases[scored], `[[`, "", "user_agent"))
@@ -107,7 +104,11 @@ crawler_comparison <- function(record, live = NULL) {
     } else if (production != tester) {
       "Conflict. Only the controlled live result scores for production."
     },
-    if (NROW(live) > 0L) paste(live$surface, live$decision, live$source))
+    if (NROW(live) > 0L) {
+      sprintf("* %s %s (controlled=%s, repeated=%s) from %s",
+              live$surface, live$decision, live$controlled, live$repeated,
+              live$source)
+    })
 }
 
 render_reader_map <- function(map, live = NULL) {

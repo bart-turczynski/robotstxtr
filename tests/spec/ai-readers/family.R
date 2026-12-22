@@ -44,12 +44,24 @@ ai_family <- function(dir, readers) {
             nrow(cells) == pin$exports[["bindings.tsv"]]$rows)
 
   # An app using the same product token is still a separate surface.
-  primary <- c(chatgpt = "openai-api", claude = "claude-api",
-               gemini = "gemini-api")
+  profiles <- list(
+    chatgpt = list(version = "1", surface = "openai-api",
+                   target = "OpenAI Responses API web_search tool"),
+    claude = list(version = "1", surface = "claude-api",
+                  target = "Claude API web_fetch tool (web_fetch_20260309)"),
+    gemini = list(version = "1", surface = "gemini-api",
+                  target = "Gemini API url_context tool")
+  )
+  primary <- vapply(profiles, `[[`, "", "surface")
   surfaces <- c(primary, chatgpt = "chatgpt-chat", claude = "claude-ai")
   owners <- names(surfaces)[match(asks$surface, surfaces)]
   meta <- readers$readers
   ids <- meta$reader[!is.na(meta$surface)]
+  targets <- meta$surface[match(names(profiles), meta$reader)]
+  if (!identical(targets, vapply(profiles, `[[`, "", "target",
+                                  USE.NAMES = FALSE))) {
+    stop("API target mismatch for pinned profile version")
+  }
   tokens <- meta$measured_token[match(asks$agent, meta$reader)]
   if (!setequal(ids, names(primary)) || anyNA(owners) ||
       !all(asks$agent == owners) ||
@@ -66,7 +78,7 @@ ai_family <- function(dir, readers) {
     stop("Missing or misattributed primary API rule")
   }
   list(revision = pin$commit, asks = asks, decisions = decisions, rules = rules,
-       cells = cells, primary = primary)
+       cells = cells, profiles = profiles)
 }
 
 ai_example <- function(ai, behaviors) {

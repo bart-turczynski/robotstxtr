@@ -13,8 +13,9 @@ AI scorers separately because their inputs overlap. A count is the size of a
 scope. Run the corresponding tests for a result.
 
 The [pilot](families/group-boundaries.json) owns its three profile targets.
-[reader-map.R](reader-map.R) joins those to the Yandex tester and each
-primary API in the public contract. Change a target only with a new profile
+[reader-map.R](reader-map.R) joins those to the Yandex tester and the
+versioned API targets checked against the public contract in the AI family.
+Change a target only with a new profile
 version. Neither vendor corpus establishes production behavior. For the
 Bingbot example the comparison accepts controlled, repeated live evidence
 for the same pinned request and token only as an independent surface.

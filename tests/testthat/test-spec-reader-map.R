@@ -24,6 +24,10 @@ test_that("each public reader has a target and a nonempty decision scope", {
   extra <- readers
   extra$readers$reader[1L] <- "unmapped"
   expect_error(reader_map(spec_dir(), extra), "Incomplete reader coverage")
+  swapped <- readers
+  pair <- match(c("claude", "chatgpt"), readers$readers$reader)
+  swapped$readers$surface[pair] <- rev(readers$readers$surface[pair])
+  expect_error(reader_map(spec_dir(), swapped), "API target mismatch")
 })
 
 test_that("every decisive ask keeps its identity and original surface", {
@@ -82,6 +86,14 @@ test_that("a tester conflict remains visible beside the production verdict", {
   expect_match(compare(transform(live, controlled = FALSE)), "gap")
   expect_match(compare(transform(live, repeated = FALSE)), "gap")
   expect_match(compare(rbind(live, transform(live, decision = "allow"))), "gap")
+  mixed <- rbind(live, transform(live, decision = "allow", repeated = FALSE,
+                                 source = "one ask"))
+  expect_match(compare(mixed), "Bingbot .*disallow")
+  lines <- render_reader_map(reference, mixed)
+  expect_match(grep("synthetic repeat", lines, value = TRUE, fixed = TRUE),
+               "controlled=TRUE, repeated=TRUE")
+  expect_match(grep("one ask", lines, value = TRUE, fixed = TRUE),
+               "controlled=TRUE, repeated=FALSE")
   expect_error(compare(transform(live, surface = "tester")))
   expect_error(compare(transform(live, token = "adidxbot")))
 })
