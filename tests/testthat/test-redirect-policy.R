@@ -442,6 +442,39 @@ rd_landings <- data.frame(
   stringsAsFactors = FALSE
 )
 
+test_that("single and batched site keys agree on folded hosts and fallbacks", {
+  hosts <- c("a.example.co.uk", "other.org", "b.example.co.uk", "co.uk",
+             "127.0.0.1", "[2001:db8::1]", "a.xn--bcher-kva.de",
+             "bad host", "", NA_character_, "a.example.co.uk")
+  expected <- c("example.co.uk", "other.org", "example.co.uk", "co.uk",
+                "127.0.0.1", "[2001:db8::1]", "xn--bcher-kva.de",
+                "bad host", "", NA_character_, "example.co.uk")
+  expect_identical(vapply(hosts, redirect_site_key, "", USE.NAMES = FALSE),
+                   expected)
+  expect_identical(redirect_site_keys(hosts), expected)
+  expect_identical(redirect_site_keys(character()), character())
+})
+
+test_that("a sibling redirect and sitemap stay on the original site", {
+  origin <- "https://a.example.co.uk/robots.txt"
+  landing <- "https://b.example.co.uk/path"
+  body <- paste0(
+    "User-agent: *\nAllow: /\n",
+    "Sitemap: https://b.example.co.uk/map.xml\n",
+    "Sitemap: https://other.org/map.xml\n"
+  )
+  router <- fake_router(stats::setNames(
+    list(fake_moved(landing), fake_page(body)), c(origin, landing)
+  ))
+  local_fake_ssrfr(router$handler)
+  result <- robots_validate_url(origin, destination_robots = TRUE)
+  expect_identical(router$seen$urls, c(origin, landing))
+  expect_identical(nrow(result$destination_map), 0L)
+  d <- result$diagnostics
+  expect_identical(d$severity[d$code == "redirect_same_site"], "info")
+  expect_identical(d$line[d$code == "sitemap_cross_site"], 4L)
+})
+
 test_that("the landing is compared with the origin by site", {
   for (i in seq_len(nrow(rd_landings))) {
     case <- rd_landings[i, ]

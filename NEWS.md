@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Redirects and sitemaps on sibling subdomains stay on the same site even when rurl requires a URL scheme.
+
 * The validator now reports when Bing cannot group stacked User-agent lines because the file exceeds a parser limit.
 
 * Validator: `invalid_utf8` on an Allow or Disallow value now names the percent-escaped value Google's matcher reads and says the package's Bing, Yandex and RFC 9309 matchers do not match it (ROBO-xgxmsukr).

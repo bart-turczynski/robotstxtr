@@ -19568,15 +19568,19 @@ redirect_url_parts <- function(url) {
   list(host = host, path = path)
 }
 
+# get_domain() parses URLs. Give each folded host an explicit scheme so
+# site comparisons do not depend on rurl inferring one.
+redirect_site_domains <- function(hosts) {
+  urls <- paste0("https://", hosts, recycle0 = TRUE)
+  urls[is.na(hosts)] <- NA_character_
+  rurl::get_domain(urls, host_encoding = "idna", url_standard = "whatwg")
+}
+
 # The registrable domain of a host, or the whole host when it has none (an IP
-# literal, a public suffix, or a name under no listed suffix). get_domain()
-# reads its input as a URL, so it names the reading the host came from
-# (ROBO-bbnrfsky).
+# literal, a public suffix, or a name under no listed suffix).
 redirect_site_key <- function(host) {
-  domain <- tryCatch(
-    rurl::get_domain(host, url_standard = "whatwg"),
-    error = function(e) NA_character_
-  )
+  domain <- tryCatch(redirect_site_domains(host),
+                     error = function(e) NA_character_)
   if (length(domain) != 1L || is.na(domain) || !nzchar(domain)) {
     return(host)
   }
@@ -19588,8 +19592,7 @@ redirect_site_key <- function(host) {
 # each distinct host is read on its own, so one bad host keys only itself.
 redirect_site_keys <- function(hosts) {
   uniq <- unique(hosts)
-  domains <- tryCatch(rurl::get_domain(uniq, url_standard = "whatwg"),
-                      error = function(e) NULL)
+  domains <- tryCatch(redirect_site_domains(uniq), error = function(e) NULL)
   if (is.null(domains)) {
     keys <- vapply(uniq, redirect_site_key, character(1L), USE.NAMES = FALSE)
   } else {
