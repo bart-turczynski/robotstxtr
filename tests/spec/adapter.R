@@ -24,6 +24,27 @@ replay_groups <- function(body, reader, token) {
   lapply(unname(split(lines, ids)), function(x) as.list(sort(x)))
 }
 
+# Only the native test interface exposes rules for the deciding token.
+# Use the same package test environment for standalone and testthat runs.
+replay_bing <- function(body, token) {
+  pkg <- testthat::test_env("robotstxtr")
+  view <- pkg$parse_inventory_bing_v1(body, token)
+  trace <- list(reading = pkg$bing_token_reading(token),
+                groups = "unsupported", selected = "unsupported",
+                rules = "unsupported")
+  if (!view$parsed) return(trace)
+  trace$groups <- lapply(view$groups$lines, as.list)
+  if (!is.null(view$selected[[1L]])) {
+    trace$selected <- as.list(view$selected[[1L]])
+  }
+  rules <- view$rules
+  trace$rules <- lapply(seq_along(rules$line), function(i) {
+    list(rules$line[i], rules$type[i],
+         paste(as.character(rules$value_raw[[i]]), collapse = ""))
+  })
+  trace
+}
+
 replay_adapter <- function(request) {
   keys <- c("version", "id", "reader", "token", "recipe", "body_hex", "url")
   stopifnot(
@@ -49,8 +70,11 @@ replay_adapter <- function(request) {
     reason = out$reason, group_token = out$group_token,
     matched_line = out$matched_line
   )
-  if (request$reader != "rfc9309") {
-    # The current Bing inventory describes Bingbot only.
+  if (request$reader == "bing" &&
+      requireNamespace("testthat", quietly = TRUE)) {
+    response <- c(response, replay_bing(body, request$token))
+  } else if (request$reader != "rfc9309") {
+    # Without testthat the public rule inventory covers Bingbot only.
     if (request$reader == "bing" && request$token != "bingbot") {
       response$groups <- "unsupported"
     } else {

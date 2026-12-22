@@ -1,0 +1,44 @@
+{
+  "version": "1",
+  "family": "bing-token-fields",
+  "statement": "Which Bing tokens recognize each spelling of Disallow?",
+  "scope": "Three named agents share one group. Only the field on line 4 changes. No wildcard, fetch or production crawler claim. OtherBot is a generic token.",
+  "input": "stacked-agents-disallow-x",
+  "document": {
+    "body_hex": "557365722d6167656e743a2062696e67626f740a557365722d6167656e743a206164696478626f740a557365722d6167656e743a204f74686572426f740a446973616c6c6f773a202f780a",
+    "user_agent": "bingbot",
+    "target": "https://example.com/x"
+  },
+  "sha256": "d1e61a6f422e440dd23d15ec70198e0987a6b53132073549a6967a6cc6cb13e2",
+  "recipe": "rfc3986",
+  "profiles": {
+    "bing": {"version":"1", "target":"Bing Webmaster robots.txt Tester", "inventory":true, "token_inventory":true}
+  },
+  "evidence": {
+    "local": "Local regression matrix in design/portable-robots-spec.md. All three tokens select the group starting on line 1. A recognized Disallow matches /x on line 4. An unknown field leaves no access rule and allows by default.",
+    "spelling": "Local regression with support for the spelling only. Bing Webmaster Tools tester readings on two dates per positive profile, design/robotstxtbing-v2-spec.md section 9.2.4 (2026-12-12), support Disalow for Bingbot and AdIdxBot and Dissallow for Bingbot. No measurement of this stacked input, its explanations or the negative controls is implied."
+  },
+  "variants": [
+    {"id":"disallow-bingbot", "field":"Disallow", "token":"bingbot"},
+    {"id":"disallow-adidxbot", "field":"Disallow", "token":"adidxbot"},
+    {"id":"disallow-otherbot", "field":"Disallow", "token":"OtherBot"},
+    {"id":"disalow-bingbot", "field":"Disalow", "token":"bingbot"},
+    {"id":"disalow-adidxbot", "field":"Disalow", "token":"adidxbot"},
+    {"id":"disalow-otherbot", "field":"Disalow", "token":"OtherBot"},
+    {"id":"dissallow-bingbot", "field":"Dissallow", "token":"bingbot"},
+    {"id":"dissallow-adidxbot", "field":"Dissallow", "token":"adidxbot"},
+    {"id":"dissallow-otherbot", "field":"Dissallow", "token":"OtherBot"}
+  ],
+  "explanation_source": "local",
+  "cases": [
+    {"variant":"disallow-bingbot", "reader":"bing", "source":"local", "decision":"disallow", "reason":"rule_disallow", "group_token":"bingbot", "matched_line":4, "reading":"bingbot", "groups":[[1,2,3,4]], "selected":[1], "rules":[[4,"disallow","2f78"]]},
+    {"variant":"disallow-adidxbot", "reader":"bing", "source":"local", "decision":"disallow", "reason":"rule_disallow", "group_token":"adidxbot", "matched_line":4, "reading":"adidxbot", "groups":[[1,2,3,4]], "selected":[1], "rules":[[4,"disallow","2f78"]]},
+    {"variant":"disallow-otherbot", "reader":"bing", "source":"local", "decision":"disallow", "reason":"rule_disallow", "group_token":"OtherBot", "matched_line":4, "reading":"canonical", "groups":[[1,2,3,4]], "selected":[1], "rules":[[4,"disallow","2f78"]]},
+    {"variant":"disalow-bingbot", "reader":"bing", "source":"spelling", "decision":"disallow", "reason":"rule_disallow", "group_token":"bingbot", "matched_line":4, "reading":"bingbot", "groups":[[1,2,3,4]], "selected":[1], "rules":[[4,"disallow","2f78"]]},
+    {"variant":"disalow-adidxbot", "reader":"bing", "source":"spelling", "decision":"disallow", "reason":"rule_disallow", "group_token":"adidxbot", "matched_line":4, "reading":"adidxbot", "groups":[[1,2,3,4]], "selected":[1], "rules":[[4,"disallow","2f78"]]},
+    {"variant":"disalow-otherbot", "reader":"bing", "source":"local", "decision":"allow", "reason":"default_allow", "group_token":"OtherBot", "matched_line":null, "reading":"canonical", "groups":[[1,2,3]], "selected":[1], "rules":[]},
+    {"variant":"dissallow-bingbot", "reader":"bing", "source":"spelling", "decision":"disallow", "reason":"rule_disallow", "group_token":"bingbot", "matched_line":4, "reading":"bingbot", "groups":[[1,2,3,4]], "selected":[1], "rules":[[4,"disallow","2f78"]]},
+    {"variant":"dissallow-adidxbot", "reader":"bing", "source":"local", "decision":"allow", "reason":"default_allow", "group_token":"adidxbot", "matched_line":null, "reading":"adidxbot", "groups":[[1,2,3]], "selected":[1], "rules":[]},
+    {"variant":"dissallow-otherbot", "reader":"bing", "source":"local", "decision":"allow", "reason":"default_allow", "group_token":"OtherBot", "matched_line":null, "reading":"canonical", "groups":[[1,2,3]], "selected":[1], "rules":[]}
+  ]
+}
