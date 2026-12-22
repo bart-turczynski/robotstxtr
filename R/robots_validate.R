@@ -1980,11 +1980,12 @@ validation_unsupported <- c(
 #'   Alternatively supply a data frame with one `token` per row. Duplicate
 #'   names within the table or against the shipped list are errors, ignoring
 #'   ASCII case. Optional columns are `operator`, `source` (a reference),
-#'   `read` (YYYY-MM-DD), `note`, `status` (current by default, or retired),
-#'   `role` (target by default, or silent to suppress spelling suggestions)
-#'   and `purpose` (unknown by default, or distinct values separated by
-#'   `|` from search, training, user-triggered, control, seo, news, archiving,
-#'   monitoring and advertising). Silent tokens may contain single spaces.
+#'   `read` (`YYYY-MM-DD`), `note`, `status` (`current` by default, or
+#'   `retired`), `role` (`target` by default, or `silent` to suppress spelling
+#'   suggestions) and `purpose` (`unknown` by default, or distinct values
+#'   separated by `|` from `search`, `training`, `user-triggered`, `control`,
+#'   `seo`, `news`, `archiving`, `monitoring` and `advertising`).
+#'   Silent tokens may contain single spaces.
 #'   Missing values take the defaults. Inspection reports these annotations
 #'   offline. Near-miss messages include the suggested name's known purposes.
 #'

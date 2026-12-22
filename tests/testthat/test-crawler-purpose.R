@@ -27,7 +27,7 @@ test_that("near misses report purposes from the suggested record", {
   }
 })
 
-test_that("coverage counts distinct literal names, never suggested identities", {
+test_that("coverage counts distinct literal names and excludes suggestions", {
   body <- paste("User-agent: GPTBot", "User-agent: gptbot",
                 "User-agent: GTBot", "User-agent: UnrelatedReader",
                 "User-agent: GPTBot/1", "User-agent: *", "User-agent:",
@@ -72,7 +72,7 @@ test_that("a local record joins to raw evidence and leaves decisions alone", {
   expect_true("user_agent_near_miss" %in% report$diagnostics$code)
 })
 
-test_that("invalid annotations and conflicting records fail even on empty input", {
+test_that("empty input still rejects invalid or conflicting annotations", {
   inspect <- function(...) {
     robots_inspect_user_agents("", extra_crawlers = data.frame(...))
   }

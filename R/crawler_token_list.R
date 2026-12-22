@@ -102,7 +102,8 @@ crawler_token_extra <- function(extra) {
 # may also hold single spaces, as it only has to equal what publishers write.
 crawler_token_check <- function(rows, what) {
   allowed <- c("search", "training", "user-triggered", "control",
-               "seo", "news", "archiving", "monitoring", "advertising", "unknown")
+               "seo", "news", "archiving", "monitoring", "advertising",
+               "unknown")
   purposes <- unique(rows$purpose)
   valid <- vapply(strsplit(purposes, "|", fixed = TRUE), function(parts) {
     length(parts) > 0L && all(parts %in% allowed) && !anyDuplicated(parts) &&

@@ -55,8 +55,8 @@
 #'   * `annotations`: join by `declaration_id`. Each `literal` has an
 #'     `evidence` level. Only `exact` and ASCII `case_variant` matches get a
 #'     `canonical` spelling, `operator`, `purpose` and `status` from the list.
-#'     A `near_miss` gives a spelling `suggestion` only, using the validator's
-#'     candidate rules before any backend checks. Other values are
+#'     A `near_miss` gives only a spelling `suggestion`. It uses the same
+#'     candidate rules as the validator before backend checks. Other values are
 #'     `unresolved`. The match or suggestion cites its record's `origin`
 #'     (package or user), `source`, `read` date and `note`. Missing fields
 #'     are `NA`. Keep your input table with the result for reproducibility.
