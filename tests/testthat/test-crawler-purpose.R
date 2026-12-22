@@ -1,3 +1,32 @@
+test_that("inspection and AI readers agree on every shared purpose", {
+  readers <- ai_reader_tokens()
+  body <- paste("User-agent:", readers$token, collapse = "\n")
+  rows <- robots_inspect_user_agents(body)$annotations
+  expect_identical(rows$canonical, readers$token)
+  expect_identical(rows$purpose, readers$role)
+  extra <- data.frame(token = "ShopBot", purpose = "control")
+  expect_identical(robots_inspect_user_agents(
+    "User-agent: ShopBot", extra_crawlers = extra
+  )$annotations$purpose, "control")
+})
+
+test_that("near misses report purposes from the suggested record", {
+  message_for <- function(value, extra = NULL) {
+    body <- paste0("User-agent: ", value, "\nDisallow: /")
+    rows <- robots_validate_text(body, extra_crawlers = extra)$diagnostics
+    rows$message[rows$code == "user_agent_near_miss"]
+  }
+  expect_match(message_for("GTBot"), "Its listed purpose is training")
+  expected <- c(search = "Its listed purpose is search.",
+                training = "Its listed purpose is training.",
+                "search|seo" = "Its listed purposes are search, seo.")
+  for (purpose in names(expected)) {
+    extra <- data.frame(token = "ShopBot", purpose = purpose)
+    expect_match(message_for("ShopBto", extra), expected[[purpose]],
+                 fixed = TRUE)
+  }
+})
+
 test_that("coverage counts distinct literal names, never suggested identities", {
   body <- paste("User-agent: GPTBot", "User-agent: gptbot",
                 "User-agent: GTBot", "User-agent: UnrelatedReader",

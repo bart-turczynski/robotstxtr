@@ -26,7 +26,7 @@ antibot,unknown,current,silent,https://github.com/monperrus/crawler-user-agents/
 ApifyBot,Apify,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,,unknown
 APIs-Google,Google,current,target,https://developers.google.com/crawling/docs/crawlers-fetchers/apis-user-agent,2026-12-12,"ignores robots.txt, says Google",unknown
 Applebot,Apple,current,target,https://support.apple.com/en-us/119829,2026-12-22,,search|training
-Applebot-Extended,Apple,current,target,https://support.apple.com/en-us/119829,2026-12-22,,control token
+Applebot-Extended,Apple,current,target,https://support.apple.com/en-us/119829,2026-12-22,,control
 archive.org_bot,Internet Archive,current,target,https://github.com/monperrus/crawler-user-agents/blob/9bb63c8927da01eea29e3ee0c75f9289e7dfaaad/crawler-user-agents.json,2026-12-12,,unknown
 Arquivo-web-crawler,Arquivo.pt,current,target,https://github.com/monperrus/crawler-user-agents/blob/9bb63c8927da01eea29e3ee0c75f9289e7dfaaad/crawler-user-agents.json,2026-12-12,,unknown
 atlassian-bot,Atlassian,current,target,https://support.atlassian.com/organization-administration/docs/connect-custom-website-to-teamwork-graph/,2026-12-12,,unknown
@@ -81,7 +81,7 @@ Gemini-Deep-Research,Google,current,target,https://github.com/ai-robots-txt/ai.r
 GnowitNewsbot,Gnowit,current,target,https://github.com/monperrus/crawler-user-agents/blob/9bb63c8927da01eea29e3ee0c75f9289e7dfaaad/crawler-user-agents.json,2026-12-12,,unknown
 Google-Agent,Google,current,target,https://developers.google.com/crawling/docs/crawlers-fetchers/google-user-triggered-fetchers,2026-12-22,user-triggered; Google says these generally ignore robots.txt,user-triggered
 Google-CloudVertexBot,Google,current,target,https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers,2026-12-12,,unknown
-Google-Extended,Google,current,target,https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers,2026-12-22,,control token
+Google-Extended,Google,current,target,https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers,2026-12-22,,control
 Google-GeminiNotebook,Google,current,target,https://developers.google.com/crawling/docs/crawlers-fetchers/google-user-triggered-fetchers,2026-12-22,user-triggered; Google says these generally ignore robots.txt,user-triggered
 Google-InspectionTool,Google,current,target,https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers,2026-12-12,,unknown
 Google-NotebookLM,Google,retired,target,https://developers.google.com/crawling/docs/crawlers-fetchers/google-user-triggered-fetchers,2026-12-22,"former agent, supported until August 2026",user-triggered

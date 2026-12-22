@@ -8,7 +8,7 @@ check is `user_agent_near_miss` (`user_agent_near_miss_rows()`,
 `R/robots_validate.R`); its rules are under "How the check uses it".
 
 The list holds 201 rows: 185 targets (7 of them retired) and 16 silent names.
-All sources were read on 2026-12-12.
+Each row records its source read date, 2026-12-12 or 2026-12-22.
 
 ## Columns
 
@@ -21,6 +21,7 @@ All sources were read on 2026-12-12.
 | `source` | The page or registry revision the row was read from |
 | `read` | The day it was read |
 | `note` | What the other columns do not say |
+| `purpose` | Documented uses separated by a vertical bar, or `unknown` |
 
 `retired` means the operator says the name is former or unused, or the owner
 decided it. Absence from an operator's page is not retirement: such a row

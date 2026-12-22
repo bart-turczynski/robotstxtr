@@ -191,7 +191,7 @@ robots_inspect_user_agents <- function(robots_txt, backend = "google",
          robots_engine_contract_v1()$matcher_revisions[backend]
        ),
        body = body, declarations = declarations, views = views, counts = counts,
-       crawler_revision = "2026-12-22.1", annotations = annotations,
+       crawler_revision = "2026-12-22.2", annotations = annotations,
        coverage = coverage, backend_status = inventory$readers,
        diagnostics = robots_validate_text(body, source_id,
                                           per_line = TRUE,

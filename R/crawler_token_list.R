@@ -101,7 +101,7 @@ crawler_token_extra <- function(extra) {
 # letters, digits, `-`, `_` and `.`, with at least one letter. A silent name
 # may also hold single spaces, as it only has to equal what publishers write.
 crawler_token_check <- function(rows, what) {
-  allowed <- c("search", "training", "user-triggered", "control token",
+  allowed <- c("search", "training", "user-triggered", "control",
                "seo", "news", "archiving", "monitoring", "advertising", "unknown")
   purposes <- unique(rows$purpose)
   valid <- vapply(strsplit(purposes, "|", fixed = TRUE), function(parts) {

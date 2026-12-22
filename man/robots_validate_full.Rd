@@ -37,10 +37,10 @@ ASCII case. Optional columns are \code{operator}, \code{source} (a reference),
 \code{read} (YYYY-MM-DD), \code{note}, \code{status} (current by default, or retired),
 \code{role} (target by default, or silent to suppress spelling suggestions)
 and \code{purpose} (unknown by default, or distinct values separated by
-\code{|} from search, training, user-triggered, control token, seo, news, archiving,
+\code{|} from search, training, user-triggered, control, seo, news, archiving,
 monitoring and advertising). Silent tokens may contain single spaces.
 Missing values take the defaults. Inspection reports these annotations
-offline. Status and operator can also affect validator messages.}
+offline. Near-miss messages include the suggested name's known purposes.}
 }
 \value{
 An S3 object of class \code{robots_validations}, as from
