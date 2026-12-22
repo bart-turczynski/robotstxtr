@@ -40,6 +40,42 @@ checks a nonmatching path on both bodies. No URL is fetched. Rendered
 Markdown shows reviewed expectations and runnable R calls. Actual results
 stay in a separate stream.
 
+### Replay from a development checkout
+
+Run these commands from the repository root with Rscript and Python 3.9+
+on PATH. The first two also need the package build toolchain and dependencies,
+pkgload, its build helpers (including cpp11 registration dependencies) and
+jsonlite. Each replay compiles a fresh copy of the checkout serially under
+`tmp/`. It leaves the source files and installed libraries alone.
+
+```sh
+Rscript tools/spec.R explain stacked-agents-crawl-delay-bingbot
+Rscript tools/spec.R test --family group-boundaries
+Rscript tools/spec.R render --check
+python3 -B tools/test_spec_cli.py -v
+```
+
+* `explain INPUT_ID` selects the family modules for one input, including
+  their controls. Compare the first difference from expectations with the
+  first difference between readers. Readers can disagree in a passing run.
+  The bracketed keys on actual results refer to the evidence above them.
+  The order of displayed fields implies no internal parser order.
+* `test --family NAME` runs only `families/NAME.json` in the explanation
+  scope, which includes the decision. Use the printed replay command to
+  inspect a mismatch.
+* `render --check` discovers every `families/*.json` in filename order.
+  It validates the input, variant, profile and evidence references with
+  the portable verifier, renders the index and pages twice under `tmp/`,
+  compares bytes and prints the SHA-256. It runs no adapter and checks
+  no external URLs. The temporary copies are discarded after the run.
+
+Unknown selectors, empty selections, invalid references, failed comparisons
+and adapter errors exit nonzero. Add a family by following “Adding assertions”
+below. The CLI uses the module's `input` for selection and delegates request
+construction, scoring and page layout to `replay.py`.
+
+### Portable verifier
+
 Run from the repository root with Python 3.9+ (standard library only).
 The example adapter needs a current installed robotstxtr and jsonlite.
 
