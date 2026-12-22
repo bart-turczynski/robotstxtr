@@ -56,7 +56,20 @@ def text(s):
 
 
 def fields(profile):
-    return TRACE + (("groups",) if profile["inventory"] else ())
+    names = TRACE + (("groups",) if profile["inventory"] else ())
+    if profile.get("token_inventory"):
+        names += ("reading", "selected", "rules")
+    return names
+
+
+def decode_rules(rules):
+    require(isinstance(rules, list), "invalid rules")
+    decoded = []
+    for rule in rules:
+        require(isinstance(rule, list) and len(rule) == 3 and positive(rule[0])
+                and rule[1] in ("allow", "disallow"), "invalid rule")
+        decoded.append((rule[0], rule[1], body_bytes(rule[2])))
+    return decoded
 
 
 def validate_case(case, profile):
@@ -73,6 +86,11 @@ def validate_case(case, profile):
         require(isinstance(groups, list) and all(
             isinstance(g, list) and g and all(map(positive, g)) for g in groups
         ), "invalid groups")
+    if "reading" in required:
+        require(case["reading"] in ("bingbot", "adidxbot", "canonical"), "invalid reading")
+        require(isinstance(case["selected"], list) and all(map(positive, case["selected"])),
+                "invalid selected groups")
+        decode_rules(case["rules"])
 
 
 def prepare(family, source):
@@ -88,12 +106,21 @@ def prepare(family, source):
     for profile in profiles.values():
         require(text(profile["version"]) and text(profile["target"])
                 and type(profile["inventory"]) is bool, "invalid profile")
+        if "token_inventory" in profile:
+            require(profile["token_inventory"] is True and profile["inventory"],
+                    "invalid token inventory")
     variants = {}
     for variant in family["variants"]:
         name = variant["id"]
         require(text(name) and name not in variants, "invalid or duplicate variant ID")
-        require(set(variant) <= {"id", "url", "delete_line"}, "unknown variant edit")
+        require(set(variant) <= {"id", "url", "delete_line", "field", "token"},
+                "unknown variant edit")
         edited = body
+        if "field" in variant:
+            require("delete_line" not in variant and body.endswith(b"\nDisallow: /x\n")
+                    and variant["field"] in ("Disallow", "Disalow", "Dissallow"),
+                    "invalid field substitution")
+            edited = body.removesuffix(b"Disallow: /x\n") + variant["field"].encode() + b": /x\n"
         if "delete_line" in variant:
             parts = body.split(b"\n")
             n = variant["delete_line"]
@@ -102,7 +129,9 @@ def prepare(family, source):
             edited = b"\n".join(parts)
         url = variant.get("url", source["target"])
         require(text(url), "invalid URL")
-        variants[name] = dict(body_hex=edited.hex(), url=url)
+        token = variant.get("token", source["user_agent"])
+        require(text(token), "invalid token")
+        variants[name] = dict(body_hex=edited.hex(), url=url, token=token)
 
     remaining = set(itertools.product(variants, profiles))
     require(remaining, "empty scope")
@@ -113,7 +142,7 @@ def prepare(family, source):
         remaining.remove(key)
         validate_case(case, profiles[case["reader"]])
         require(text(evidence[case["source"]]), "missing outcome evidence")
-        request = dict(version="1", reader=case["reader"], token=source["user_agent"],
+        request = dict(version="1", reader=case["reader"],
                        recipe=family["recipe"], **variants[case["variant"]])
         # A saved stream belongs to these inputs, independent of order or assertions.
         identity = [family["family"], family["input"], case["variant"],
@@ -129,10 +158,22 @@ def load(directory, name):
     paths = {p.stem: p for p in (directory / "families").glob("*.json")}
     family = decode(paths[name].read_bytes())
     require(family["family"] == name, "family name mismatch")
+    if "document" in family:
+        return family, prepare(family, family["document"])
     sources = [s for s in rows((directory / "compliance.jsonl").read_bytes())
                if s["id"] == family["input"]]
     require(len(sources) == 1, "missing or duplicate source ID")
     return family, prepare(family, sources[0])
+
+
+def matches(key, actual, expected):
+    if key == "rules":
+        try:
+            return decode_rules(actual) == decode_rules(expected)
+        except ValueError:
+            return False
+    # JSON booleans and numbers must not compare equal.
+    return json.dumps(actual) == json.dumps(expected)
 
 
 def compare(family, requests, responses, scope):
@@ -147,8 +188,7 @@ def compare(family, requests, responses, scope):
         if scope == "explanation":
             keys += fields(family["profiles"][case["reader"]])
         for key in keys:
-            # JSON booleans and numbers must not compare equal. Missing != null.
-            if key not in row or json.dumps(row[key]) != json.dumps(case[key]):
+            if key not in row or not matches(key, row[key], case[key]):
                 got = json.dumps(row[key]) if key in row else "<missing>"
                 errors.append(f"{case['variant']}/{case['reader']} {key}: "
                               f"expected {json.dumps(case[key])}, got {got}")
@@ -158,18 +198,27 @@ def compare(family, requests, responses, scope):
 
 def render(family, requests):
     print(f"# {family['statement']}\n\n{family['scope']}")
-    print(f"\nReviewed expectations for {family['input']} (compliance.jsonl).")
+    location = "inline document" if "document" in family else "compliance.jsonl"
+    print(f"\nReviewed expectations for {family['input']} ({location}).")
     print("Default rfc3986 recipe v1 (ADR 0003).")
     for reader, p in family["profiles"].items():
         print(f"- {reader} v{p['version']} targets {p['target']}")
     print("\nDecision evidence appears beside each verdict. All explanation fields "
           f"use {family['explanation_source']} evidence. Groups list agent and rule lines.")
-    print("\nVariant | Reader | Decision | Evidence | Reason | Token | Winner | Groups")
-    print("---|---|---|---|---|---|---|---")
+    detailed = any(p.get("token_inventory") for p in family["profiles"].values())
+    if detailed:
+        print("Selected groups use start lines. Rules list line, type and raw value in hex.")
+    print("\nVariant | Reader | Decision | Evidence | Reason | Token | Winner | Groups"
+          + (" | Reading | Selected | Rules" if detailed else ""))
+    print("---|---|---|---|---|---|---|---" + ("|---|---|---" if detailed else ""))
     for case in family["cases"]:
         print(" | ".join(str(case[k]) for k in ("variant", "reader", "decision", "source",
                                                 "reason", "group_token")),
-              "|", case["matched_line"] or "none", "|", case.get("groups", "unavailable"))
+              "|", case["matched_line"] or "none", "|", case.get("groups", "unavailable"),
+              end=" | " if detailed else "\n")
+        if detailed:
+            print(" | ".join(str(case.get(k, "unavailable")) for k in
+                             ("reading", "selected", "rules")))
     for name, note in family["evidence"].items():
         print(f"\n**{name}** {note}")
 
