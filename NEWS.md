@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* The validator now reports when Bing cannot group stacked User-agent lines because the file exceeds a parser limit.
+
 * Validator: `invalid_utf8` on an Allow or Disallow value now names the percent-escaped value Google's matcher reads and says the package's Bing, Yandex and RFC 9309 matchers do not match it (ROBO-xgxmsukr).
 
 * Validator: new `sitemap_escaped_whitespace` notes a Sitemap URL whose path holds an escaped space or other whitespace (`%20`, `%09` to `%0D`): valid, but unusual (ROBO-qjaqgkzi).

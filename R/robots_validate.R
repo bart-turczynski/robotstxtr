@@ -3275,7 +3275,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # The User-agent lines Google joins to the open group (ROBO-xepnhfgs):
   # read here for the near-miss sentence (ROBO-klmjfsvd), and below for
   # their own rows.
-  joined_found <- joined_user_agent_diagnostics(groups, parsed, views)
+  stack_groups <- bing_stack_groups(groups, parsed, views, bing_views)
+  joined_found <- joined_user_agent_diagnostics(stack_groups, parsed, views)
   near_neighbors <- NULL
   near_cache <- new.env(hash = TRUE, parent = emptyenv())
   # By ASCII key: the directive a key led by a space or invisible character
@@ -3883,7 +3884,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # the lines before the cut: a User-agent line past it could still join
   # the last group (stacking the token, or making a token-only group
   # mixed), and rules past it are unread, which the info says.
-  found <- ai_training_diagnostics(groups, parsed, views,
+  found <- ai_training_diagnostics(stack_groups, parsed, views,
                                    truncated = body_truncated)
   if (nrow(found) > 0L) {
     add_chunk(
@@ -7450,11 +7451,15 @@ ai_training_stacked_rows <- function(groups, parsed, family, class, views) {
            "ends in an Allow or Disallow line."),
     ai_training_name(agents$name[token_rows]), named, agents$line[other],
     crawler,
-    paste0(
-      ai_training_stacked_readings(agents, parsed, token_rows, other, joined,
-                                   groups$bing, groups$bing_crawlers),
-      ai_training_stacked_later(groups, views, token_rows, other)
-    )
+    if (groups$bing_unavailable) {
+      bing_stack_unavailable
+    } else {
+      paste0(
+        ai_training_stacked_readings(agents, parsed, token_rows, other,
+                                     joined, groups$bing, groups$bing_crawlers),
+        ai_training_stacked_later(groups, views, token_rows, other)
+      )
+    }
   )
   # A crawler whose value Google's matcher cuts (ROBO-zqyqbudf); `*` and
   # another policy token are no such crawler.
@@ -7800,6 +7805,60 @@ ai_training_preference_rows <- function(groups, exact, truncated,
                    rep("user-agent", nrow(agents)), message)
 }
 
+# Only the stack diagnostics use these line kinds. Reuse the token-specific
+# inventories already read for misspellings, or the cached engine view. With
+# no directive, blank or comment between agents only a policy token can
+# draw a stack diagnostic.
+bing_stack_groups <- function(groups, parsed, views, bing_views) {
+  agents <- groups$agents
+  groups$bing_unavailable <- FALSE
+  if (!anyDuplicated(agents$group)) {
+    return(groups)
+  }
+  if (!any(ai_training_kind(agents)$family)) {
+    between <- parsed$is_empty | parsed$is_comment |
+      (parsed$has_directive & parsed$type != "user-agent")
+    count <- findInterval(agents$line, parsed$line[between])
+    if (!any(diff(agents$group) == 0L & diff(count) > 0L)) return(groups)
+  }
+  native <- if (is.null(bing_views)) views("bing")$native else
+    bing_views$canonical
+  groups$bing_unavailable <- is.null(native$groups)
+  if (!groups$bing_unavailable) {
+    groups$bing <- bing_stack_kinds(native, groups$bing)
+    for (reader in names(groups$bing_crawlers)) {
+      own <- if (is.null(bing_views)) views(reader)$native else
+        bing_views$crawlers[[reader]]
+      groups$bing_crawlers[[reader]] <- bing_stack_kinds(
+        own, groups$bing_crawlers[[reader]]
+      )
+    }
+  }
+  groups
+}
+
+# The same native rows as parse_inventory_bing_v1(). An empty User-agent
+# has a field but no group. Unknown rows include damaged names and colonless
+# lines. Keep their byte-level distinctions (including exact capture text),
+# and the raw reading of blank/comment lines the inventory omits.
+bing_stack_kinds <- function(native, kinds) {
+  kinds[unlist(native$groups$agent_lines)] <- "agent"
+  kinds[native$rules$line] <- "rule"
+  other <- native$other_lines
+  kinds[other$line[other$type == "user_agent"]] <- "agent"
+  diag <- native$diagnostics
+  damaged <- diag$line[diag$code %in% c(
+    "missing_colon", "empty_field_name", "non_ascii_field_name"
+  )]
+  ends <- other$type != "user_agent" & !other$line %in% damaged
+  kinds[other$line[ends]] <- "end"
+  kinds
+}
+
+bing_stack_unavailable <- paste(
+  "The package's Bing parser reached a limit, so its grouping is unavailable."
+)
+
 # The lines that end a stacked User-agent run on Bing or Yandex, as flags
 # over lines 1 to `last_line` (Google's line numbers), for the User-agent
 # lines `agents` (validation_groups()):
@@ -7823,7 +7882,7 @@ ai_training_preference_rows <- function(groups, exact, truncated,
 #   other colon-less Disallow or Crawl-delay line stays untested, naming the
 #   similar line the tester saw ("like-disallow", "like-crawl-delay"; ""
 #   otherwise; bing_stack_reading(); ROBO-twkgigtz). `bing`
-#   is bing_line_kinds(); without it, the kinds are read from `parsed`
+#   comes from bing_stack_groups(); without it, the kinds are read from `parsed`
 #   (bing_parsed_kinds()).
 # - `yandex_agent`: a line Yandex reads as User-agent (`agents$yandex_agent`,
 #   yandex_user_agent_lines()).
@@ -8126,6 +8185,7 @@ joined_user_agent_diagnostics <- function(groups, parsed, views, cap = 5L) {
     )
   }
   lines <- list(
+    bing_unavailable = groups$bing_unavailable,
     next_directive = next_flagged_line(is_directive),
     next_yandex = next_flagged_line(breaks$yandex_end),
     next_unread = next_flagged_line(breaks$yandex_unread),
@@ -9147,8 +9207,8 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
   }
   if (identical(kind, "blank")) {
     named_rows <- c(i, earlier)
-    bing_one <- follows(c(reach$bing[named_rows], reach$bingbot[named_rows]),
-                        TRUE)
+    bing_one <- !lines$bing_unavailable &&
+      follows(c(reach$bing[named_rows], reach$bingbot[named_rows]), TRUE)
     shared <- joined_and(
       sprintf("`User-agent: %s` (line %d)", name(earlier),
               agents$line[earlier]), more
@@ -9164,7 +9224,9 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
       agent, cur, shared, if (bing_one) "Google and Bing read" else
         "Google reads", rule_text, if (plural) "all of them" else "both",
       block_text,
-      if (bing_one && follows(reach$yandex[earlier], FALSE)) {
+      if (lines$bing_unavailable) {
+        bing_stack_unavailable
+      } else if (bing_one && follows(reach$yandex[earlier], FALSE)) {
         sprintf(
           paste0("Yandex ends a group at every blank or comment line, as ",
                  "at line %d, and gives %s no rules. ",
@@ -9430,7 +9492,8 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
            "rules on %s apply to %s as well as to %s%s. %s"),
     agent, cur, opener, first_line, first_line, cur, named, verb,
     rule_text, gainers, crawlers(i), block_text,
-    if (true) paste0(engines, ".", advice) else engine_groups_note
+    if (lines$bing_unavailable) bing_stack_unavailable else
+      if (true) paste0(engines, ".", advice) else engine_groups_note
   )
   # The message names the opener as well, which may also be in `earlier`.
   named_rows <- unique(c(i, group_start, earlier))
@@ -10923,6 +10986,12 @@ engine_reach <- function(groups, views) {
   key <- ifelse(agents$global, "*", agents$key)
   reach <- function(reader, at, named = key[at]) {
     view <- views(reader)
+    # A refused Bing parse has no rule_group vector, even when Google
+    # has rules. Keep NULL in the view for callers distinguishing refusal.
+    if (is.null(view$rule_group)) {
+      return(data.frame(rules = rep(NA_character_, length(at)),
+                        reads = logical(length(at))))
+    }
     followed <- engine_followed(groups, view, named)
     pairs <- unique(data.frame(google = groups$rules$group,
                                own = view$rule_group))
