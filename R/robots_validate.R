@@ -1977,6 +1977,16 @@ validation_unsupported <- c(
 #'   own: `extra_crawlers = "ExampleShopBot"`. A name holds ASCII letters,
 #'   digits, `-`, `_` and `.`, with at least one letter; any other is an
 #'   error. A name already listed, in any ASCII case, changes nothing.
+#'   Alternatively supply a data frame with one `token` per row. Duplicate
+#'   names within the table or against the shipped list are errors, ignoring
+#'   ASCII case. Optional columns are `operator`, `source` (a reference),
+#'   `read` (YYYY-MM-DD), `note`, `status` (current by default, or retired),
+#'   `role` (target by default, or silent to suppress spelling suggestions)
+#'   and `purpose` (unknown by default, or distinct values separated by
+#'   `|` from search, training, user-triggered, control token, seo, news, archiving,
+#'   monitoring and advertising). Silent tokens may contain single spaces.
+#'   Missing values take the defaults. Inspection reports these annotations
+#'   offline. Status and operator can also affect validator messages.
 #'
 #' @return An S3 object of class `robots_validations`, containing `map`,
 #'   `documents`, and `diagnostics` data frames.

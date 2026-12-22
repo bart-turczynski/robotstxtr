@@ -52,6 +52,20 @@
 #'   * `counts`: per operation, `denominator` (all declaration occurrences),
 #'     `included`, `excluded` and `distinct_values` (exact bytes, after that
 #'     operation). Repeated declarations count repeatedly in the denominator.
+#'   * `annotations`: join by `declaration_id`. Each `literal` has an
+#'     `evidence` level. Only `exact` and ASCII `case_variant` matches get a
+#'     `canonical` spelling, `operator`, `purpose` and `status` from the list.
+#'     A `near_miss` gives a spelling `suggestion` only, using the validator's
+#'     candidate rules before any backend checks. Other values are
+#'     `unresolved`. The match or suggestion cites its record's `origin`
+#'     (package or user), `source`, `read` date and `note`. Missing fields
+#'     are `NA`. Keep your input table with the result for reproducibility.
+#'     `crawler_revision` versions the package list and annotation rules.
+#'     Purposes include downstream uses such as training. A control token
+#'     governs use of content. No annotation verifies a visitor or activity.
+#'   * `coverage`: counts of distinct `listed` and `unlisted` whole literals
+#'     after ASCII case folding, excluding wildcards, empty and unreadable
+#'     values. Suggestions and unlisted malformed text count as unlisted.
 #'   * `backend_status`: the selected inventory's capability and window row,
 #'     as described by [robots_compare_documents()].
 #'   * `diagnostics`: the [robots_validate_text()] diagnostics, with
@@ -66,15 +80,28 @@
 #' inventory$counts
 #' # Malformed bytes are retained in literal_raw, even without text:
 #' robots_inspect_user_agents(c(charToRaw("User-agent: "), as.raw(255)))
+#' # Join local annotations to source lines without changing permissions.
+#' body <- "User-agent: ShopBot\nDisallow: /private"
+#' url <- "https://example.test/private"
+#' before <- allowed_by_robots_text(body, url, "ShopBot")
+#' local <- data.frame(token = "ShopBot", operator = "Example",
+#'                     purpose = "search|seo", source = "Team handbook v2",
+#'                     read = "2026-01-31")
+#' x <- robots_inspect_user_agents(body, extra_crawlers = local)
+#' merge(x$declarations[c("declaration_id", "line")], x$annotations,
+#'       by = "declaration_id")
+#' stopifnot(identical(before, allowed_by_robots_text(body, url, "ShopBot")))
 #' @export
 robots_inspect_user_agents <- function(robots_txt, backend = "google",
-                                       source_id = "supplied") {
+                                       source_id = "supplied",
+                                       extra_crawlers = NULL) {
   validate_source_id(source_id)
   if (!is.character(backend) || length(backend) != 1L || is.na(backend) ||
         !backend %in% c("google", "bing", "yandex", "rfc9309")) {
     robots_abort("`backend` must be google, bing, yandex, or rfc9309.",
                  "robotstxtr_invalid_matcher_backend")
   }
+  extra <- validate_extra_crawlers(extra_crawlers)
   body <- validation_body_bytes(robots_txt)
   lines <- split_validation_lines(body)
   ranges <- parse_inventory_lines_v1(body)
@@ -151,14 +178,56 @@ robots_inspect_user_agents <- function(robots_txt, backend = "google",
       v$value_raw[v$included], bing_corpus_bytes_to_hex, character(1L)
     )))
   }
+  crawlers <- validation_crawler_list(extra)
+  added <- if (is.data.frame(extra)) nrow(extra) else length(extra)
+  annotations <- inspect_agent_crawlers(declarations, crawlers, added)
+  names_in_file <- !wildcard & !is.na(text) & nzchar(text) &
+    !duplicated(declarations$case_folded)
+  listed <- !is.na(annotations$canonical)
+  coverage <- data.frame(listed = sum(names_in_file & listed),
+                         unlisted = sum(names_in_file & !listed))
   list(schema_version = "1", source_id = source_id, backend = backend,
        matcher_revision = unname(
          robots_engine_contract_v1()$matcher_revisions[backend]
        ),
        body = body, declarations = declarations, views = views, counts = counts,
-       backend_status = inventory$readers,
+       crawler_revision = "2026-12-22.1", annotations = annotations,
+       coverage = coverage, backend_status = inventory$readers,
        diagnostics = robots_validate_text(body, source_id,
-                                          per_line = TRUE)$diagnostics)
+                                          per_line = TRUE,
+                                          extra_crawlers = extra)$diagnostics)
+}
+
+# Compare whole literals only. A spelling suggestion cites its candidate
+# record but never gives the declaration that record's attributes.
+inspect_agent_crawlers <- function(rows, crawlers, added) {
+  hit <- match(rows$case_folded, ascii_lower(crawlers$token))
+  canonical <- crawlers$token[hit]
+  open <- which(is.na(hit) & !is.na(rows$literal) & !rows$wildcard &
+                  nzchar(rows$literal))
+  suggested <- rep(NA_integer_, nrow(rows))
+  if (length(open)) {
+    values <- unique(rows$literal[open])
+    near <- user_agent_near_miss_match(values, crawlers)
+    suggested[open] <- near[match(rows$literal[open], values)]
+  }
+  evidence <- rep("unresolved", nrow(rows))
+  evidence[!is.na(suggested)] <- "near_miss"
+  evidence[!is.na(hit)] <- "case_variant"
+  evidence[which(rows$literal == canonical)] <- "exact"
+  record <- hit
+  record[open] <- suggested[open]
+  origin <- rep("package", nrow(crawlers))
+  origin[seq_len(added) + nrow(crawlers) - added] <- "user"
+  data.frame(
+    declaration_id = rows$declaration_id, literal = rows$literal,
+    evidence = evidence, canonical = canonical,
+    suggestion = crawlers$token[suggested], operator = crawlers$operator[hit],
+    purpose = crawlers$purpose[hit], status = crawlers$status[hit],
+    origin = origin[record], source = crawlers$source[record],
+    read = crawlers$read[record], note = crawlers$note[record],
+    stringsAsFactors = FALSE
+  )
 }
 
 # Physical declarations: full value before '#', with ASCII edge space removed.

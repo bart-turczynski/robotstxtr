@@ -224,11 +224,12 @@ no matcher here takes.
 
 ## Adding names
 
-The validators' `extra_crawlers` argument takes a character vector of names.
+The validators and inspection accept a character vector in `extra_crawlers`.
 Each becomes a current target. A name already listed, in any ASCII case, is
 dropped quietly there.
 
-`crawler_token_list(extra)` takes a data frame with a `token` column and any
+They also accept a table through `crawler_token_list(extra)`, a data frame
+with a `token` column and any
 of the others, and puts its rows after the shipped ones. It stops on a token
 already listed in any ASCII case, and on a token that is not ASCII letters,
 digits, `-`, `_` and `.` with at least one letter. A silent name may also hold
@@ -237,3 +238,17 @@ an operator may document both. A caller comparing with separators folded has
 to drop the repeats first.
 
 A shipped row must also name its operator, an https source and a read date.
+
+## Reviewing purposes
+
+Package maintainers review the operator's page manually. Record documented
+uses in `purpose`, separated by `|`, update `source` and `read` together,
+and bump `crawler_revision` in the inspection result when the list or
+annotation rules change. Keep `unknown` when the evidence is insufficient.
+The spelling check uses `role` independently of these uses.
+
+Search includes answers drawn from a search index. User-triggered fetches
+retrieve a page on request. Training includes documented downstream use of
+a dataset, as for Common Crawl. A control token governs content use and
+need not appear in an HTTP request. Keep the literal declaration even when
+the validator finds a likely spelling correction.
