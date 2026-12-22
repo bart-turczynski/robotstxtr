@@ -515,16 +515,17 @@ for ClaudeBot in a file that also names it with a version
 The line keeps its \code{user_agent_cut} row, and one holding a second
 directive key gets \code{directive_in_value} only. \cr
 \code{rule_without_user_agent} \tab error \tab
-An Allow or Disallow in no group a non-empty User-agent opened: before
-any, or after an empty User-agent that follows a rule. Google gives
-such a rule to no crawler. Where another of the package's readers
-applies it, the message says, from each reader's own parse, which
-group it adds the rule to (one above, or that of a line the package's
+An Allow or Disallow outside a group for Google, or one that some
+readers keep and others leave outside a group after an empty User-agent.
+For example, a Crawl-delay before the empty line ends the Yandex
+matcher's stack while Google keeps its group. Where readers differ
+after an empty User-agent, the message says, from each reader's own
+parse, which group it adds the rule to (one above, or that of a line the package's
 Bing and Yandex matchers read a value on that Google reads as empty:
 a NUL, vertical tab or form feed), which puts it in no group (tied to
 the empty line only where a crawler named there would take the rule),
 which reads no rule on the line, and which does not read the file. It
-advises naming a crawler on the first empty line before the rule, or
+advises naming a crawler on an empty User-agent line, or
 deleting the empty lines since the group Google starts above. \cr
 \code{allow_all_disallow} \tab info \tab
 An empty Disallow value, the allow-all idiom: the line adds no
