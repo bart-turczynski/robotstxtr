@@ -641,6 +641,32 @@ test_that("derived probes show slash-boundary and relocation changes", {
   }
 })
 
+test_that("stacked Bing cells include only the rules their token reads", {
+  # robotstxtbing 0.3.0 section 9.2.4. All three agents are named, so
+  # AdIdxBot's lack of wildcard fallback cannot explain a missing rule.
+  local_no_fetch()
+  tokens <- c("bingbot", "adidxbot", "OtherBot")
+  fields <- c("Disallow", "Disalow", "Dissallow")
+  agents <- paste0("User-agent: ", tokens, "\n", collapse = "")
+  bodies <- paste0(agents, fields, ": /x\n")
+  cmp <- robots_compare_documents(
+    data.frame(document_id = fields, order = 1:3, text = bodies),
+    tokens = tokens, readers = "bing", urls = "https://example.com/x",
+    derive_probes = FALSE
+  )
+  expect_equal(nrow(cmp$cells), 9L)
+  for (i in seq_along(fields)) {
+    cells <- cmp$cells[cmp$cells$body_label == paste0("body_", i), ]
+    cells <- cells[match(tokens, cells$token), ]
+    reads <- list(c(TRUE, TRUE, TRUE), c(TRUE, TRUE, FALSE),
+                  c(TRUE, FALSE, FALSE))[[i]]
+    expect_identical(cells$url_decision, ifelse(reads, "disallow", "allow"))
+    expect_identical(cells$matched_line, ifelse(reads, 4L, NA_integer_))
+    expect_identical(cells$selected_group_lines,
+                     lapply(reads, function(hit) if (hit) 1:4 else 1:3))
+  }
+})
+
 test_that("a Bing cell follows its own token through misspelled names", {
   # robotstxtbing 0.3.0: `Useragent` opens a group for bingbot alone and
   # `Disalow` is a rule to bingbot and adidxbot.

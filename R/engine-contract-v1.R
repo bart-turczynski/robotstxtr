@@ -3685,7 +3685,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
                              fetch_ua, timeout, max_bytes, ssrf_guard,
                              safety_level, url_normalization = "none",
                              matcher_registry = engine_matcher_registry_v1(),
-                             reader = NULL, url_steps = NULL) {
+                             reader = NULL, url_steps = NULL,
+                             decision_only = FALSE) {
   n <- length(url)
   # Only the agent readers fix the URL steps, the status cells and the
   # matcher token; the engine readers read the call as it would be read
@@ -3698,7 +3699,9 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
   if (!is.null(agent)) {
     url_normalization <- agent
   }
-  preprocessed <- preprocess_matcher_url_v1(url, url_normalization, url_steps)
+  preprocessed <- preprocess_matcher_url_v1(
+    url, url_normalization, url_steps, decision_only = decision_only
+  )
   policy_revisions <- engine_policy_revisions_v1()
   matcher_registry <- validate_matcher_registry_v1(matcher_registry)
   matcher_revisions <- matcher_registry_field_v1(
@@ -3909,19 +3912,21 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 
   # The disagreement flag (ROBO-bnvdmdjr, ADR 0002): a second pass reads the
   # other mode's target, only on matcher rows whose two targets differ.
-  disagreement <- url_disagreement_v1(
-    preprocessed, matcher_rows, url_decision,
-    decide = function(rows, urls) {
-      decide_urls_v1(
-        matcher_registry, matcher_backend[rows],
-        bodies = readable_bodies[source_of[rows]], urls = urls,
-        product_tokens = matcher_token[rows],
-        crawler_profiles = crawler_profiles[
-          match(rows, matcher_rows), , drop = FALSE
-        ]
-      )
-    }
-  )
+  if (!decision_only) {
+    disagreement <- url_disagreement_v1(
+      preprocessed, matcher_rows, url_decision,
+      decide = function(rows, urls) {
+        decide_urls_v1(
+          matcher_registry, matcher_backend[rows],
+          bodies = readable_bodies[source_of[rows]], urls = urls,
+          product_tokens = matcher_token[rows],
+          crawler_profiles = crawler_profiles[
+            match(rows, matcher_rows), , drop = FALSE
+          ]
+        )
+      }
+    )
+  }
 
   # Fail closed: no row may carry a matcher_status outside the published
   # engine-aware/v2 vocabulary, regardless of backend (BI-V2-SCHEMA).
@@ -4016,12 +4021,13 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     # (ROBO-bnvdmdjr, ADR 0002): `url` as given under "none".
     matcher_url = preprocessed$matcher_url,
     url_preprocessing_note = preprocessed$note,
-    # Whether the rfc3986 and whatwg targets decide differently, or whatwg
-    # cannot parse the URL, and the client families on each side.
-    preprocessing_disagreement = disagreement$flag,
-    disagreement_clients = disagreement$clients,
     stringsAsFactors = FALSE
   )
+  # A skipped comparison has no columns. FALSE would claim agreement.
+  if (!decision_only) {
+    results$preprocessing_disagreement <- disagreement$flag
+    results$disagreement_clients <- disagreement$clients
+  }
   # Public list column, unchanged since schema 2026-07-18.2: exactly one
   # element per row. Rows no adapter decided stay absent (NULL); adapter rows
   # carry what the adapter returned (raw bytes / raw(0) / NULL; NULL on every
@@ -4663,18 +4669,36 @@ robots_evaluate_text_v1 <- function(robots_txt, url, robots_product_token,
                                     source_id = "supplied",
                                     url_normalization = "rfc3986",
                                     reader = NULL, url_steps = NULL) {
+  evaluate_supplied_v1(
+    robots_txt, url, robots_product_token, robots_policy_ruleset,
+    matcher_backend, source_id, url_normalization, reader, url_steps,
+    normalization_given = !missing(url_normalization)
+  )
+}
+
+# Forwarding a defaulted normalization makes it look explicitly supplied.
+# The facade passes its own missingness for reader and recipe conflicts.
+# Only internal supplied-text callers may request the primary rows alone.
+evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
+                                 robots_policy_ruleset, matcher_backend,
+                                 source_id = "supplied",
+                                 url_normalization = "rfc3986",
+                                 reader = NULL, url_steps = NULL,
+                                 decision_only = FALSE,
+                                 normalization_given =
+                                   !missing(url_normalization)) {
   validate_robots_txt(robots_txt)
   validate_source_id(source_id)
   reader <- validate_reader_v1(reader)
   url_steps <- validate_url_steps_v1(url_steps)
-  url_steps_conflict_v1(url_steps, !missing(url_normalization))
+  url_steps_conflict_v1(url_steps, normalization_given)
   if (!is.null(reader)) {
     fixed <- reader_arguments_v1(
       reader, length(url),
       token = if (!missing(robots_product_token)) robots_product_token,
       ruleset = if (!missing(robots_policy_ruleset)) robots_policy_ruleset,
       backend = if (!missing(matcher_backend)) matcher_backend,
-      normalization_given = !missing(url_normalization)
+      normalization_given = normalization_given
     )
     if (!is.null(fixed$token)) {
       robots_product_token <- fixed$token
@@ -4701,8 +4725,11 @@ robots_evaluate_text_v1 <- function(robots_txt, url, robots_product_token,
     url, token, ruleset, backend, mapped_source, evidence, url_valid,
     token_valid, NA_character_, NA_real_, NA_integer_, NA, NA_character_,
     url_normalization = url_normalization, reader = reader,
-    url_steps = url_steps
+    url_steps = url_steps, decision_only = decision_only
   )
+  if (decision_only) {
+    return(results)
+  }
   new_engine_decisions_v1(results, evidence)
 }
 

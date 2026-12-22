@@ -44,6 +44,29 @@ Separate Google calls cover empty and missing URLs, a malformed line,
 a rule past the 512,000-byte window and 100 long wildcard rules. Complete
 validation of the fixture is measured in documents per second.
 
+## Primary rows
+
+Append `primary` to the smoke or full command to time the internal
+supplied-text projection. For example, from the same checkout run
+
+```sh
+env TMPDIR="$PWD/tmp/decision" Rscript --vanilla dev/bench-decision-cost.R smoke tmp/decision/library primary > tmp/decision/primary.tsv
+```
+
+This mode measures the 13 smoke or 15 full text workloads only. Each
+warmup checks the usual fixture expectations and compares every retained
+column with the full call outside timing. The projection omits both
+comparison fields and returns rows without the public evidence and contract
+wrapper. Small-call savings include avoiding that wrapper. Profile samples
+alone cannot prove the absence of comparisons.
+
+Use the same script and dependencies for both installations. Repeat the
+full run on a quiet host, alternating the order of baseline text and
+candidate primary runs in fresh processes. Also measure the candidate's
+public path as a control. Pair rows by case, reader and size, check input
+counts and report elapsed ranges and memory, including one-row calls.
+Compare only `text` with `primary` for the projected workload.
+
 ## Reading the TSV
 
 - Header comments identify the installation, build, versions and protocol.

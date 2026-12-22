@@ -529,6 +529,87 @@ test_that("stacked User-agent joins across blank or non-rule lines are noted", {
   )
 })
 
+test_that("Bing stack breaks use each token's native fields", {
+  # robotstxtbing 0.3.0 section 9.2.4. Useragent is Bingbot-only, User
+  # agent is also AdIdxBot's. Damage and colonless spelling stay raw.
+  body <- vg_lines(c("Useragent: adidxbot", "User agent: bingbot",
+                     "Crawl-delay 5", "Crawl-delay  5", "Disallow a b",
+                     "\002: bad", "Unknown: x", "User-agent:", "# note",
+                     "Disalow: /x", "Dissallow: /y"))
+  raw <- bing_line_kinds(split_validation_lines(body))
+  for (token in c("bingbot", "adidxbot", "OtherBot")) {
+    native <- bing_parse_inventory(list(body), token)[[1L]]
+    # Give every reading the canonical fallback. Only native facts can
+    # distinguish the two spellings for either crawler.
+    kinds <- bing_stack_kinds(native, raw)
+    expect_identical(kinds[3:9], c("captured_crawl_delay",
+                                   "no_colon_crawl_delay", "no_colon_disallow",
+                                   "malformed", "end", "agent", "blank"))
+    expected <- switch(token,
+      bingbot = c("agent", "agent", "rule", "rule"),
+      adidxbot = c("end", "agent", "rule", "end"),
+      OtherBot = rep("end", 4L)
+    )
+    expect_identical(kinds[c(1L, 2L, 10L, 11L)], expected)
+  }
+})
+
+test_that("a wrong Bingbot view changes the AdIdxBot stack explanation", {
+  lines <- c("Useragent: adidxbot", "Sitemap: https://example.com/s.xml",
+             "User-agent: __usage_ai-training", "Disallow: /x")
+  explanation <- function() {
+    vg_case(vg_lines(lines), "ai_training_token_stacked", 3L)$message
+  }
+  expect_match(explanation(), "only Bingbot does", fixed = TRUE)
+  original <- bing_crawler_views
+  local_mocked_bindings(bing_crawler_views = function(bytes, groups) {
+    views <- original(bytes, groups)
+    views$crawlers$adidxbot <- views$crawlers$bingbot
+    views
+  })
+  expect_match(explanation(), "only Bingbot and AdIdxBot do", fixed = TRUE)
+})
+
+test_that("a cut keeps complete stack lines and a refusal supplies no group", {
+  code <- "user_agent_joined_across_directive"
+  body <- vg_lines(c("User-agent: bingbot", "Crawl-delay: 10",
+                     "User-agent: *", "Disallow: /private"))
+  cut <- validate_document_bytes(c(body, charToRaw("Useragent: Foo")),
+                                 "s", "network", body_truncated = TRUE)
+  d <- cut$diagnostics
+  expect_identical(d$line[d$code == code], 3L)
+  expect_match(d$message[d$code == code], "end the group at line 2",
+               fixed = TRUE)
+  expect_false("accepted_directive_typo" %in% d$code)
+
+  # Bing refuses physical lines over 65,536 bytes. Google's join remains.
+  for (prefix in c("#", "X: ")) {
+    long <- paste0(prefix, strrep("x", 66000L))
+    bytes <- vg_lines(c("User-agent: bingbot", long, "User-agent: *",
+                        "Disallow: /private"))
+    row <- vg_case(bytes, if (prefix == "#") "user_agent_joined_across_blank"
+                   else code, 3L)
+    expect_match(row$message, "Bing parser reached a limit", fixed = TRUE)
+    expect_match(row$message, "Yandex ends the group at line 2", fixed = TRUE)
+    expect_no_match(row$message, "Google and Bing read", fixed = TRUE)
+    expect_null(cd_bing_view(bytes, "bingbot"))
+  }
+  policy <- vg_lines(c("User-agent: *", paste0("#", strrep("x", 66000L)),
+                       "User-agent: __usage_ai-training", "Disallow: /x"))
+  row <- vg_case(policy, "ai_training_token_stacked", 3L)
+  expect_match(row$message, "Bing parser reached a limit", fixed = TRUE)
+  expect_match(row$message, "Yandex ends the group at line 2", fixed = TRUE)
+  tail_comment <- paste0("#", strrep("x", 66000L))
+  for (mid in c("Crawl-delay: 10", "Crawl-delay 5")) {
+    body <- vg_lines(c("User-agent: bingbot", mid, "User-agent: *",
+                       "Disallow: /private", tail_comment))
+    row <- vg_case(body, code, 3L)
+    text <- if (mid == "Crawl-delay: 10") "Yandex ends the group at line 2" else
+      "Yandex's reading of line 2 is untested"
+    expect_match(row$message, text, fixed = TRUE)
+  }
+})
+
 test_that("wildcard inheritance and partial family coverage diagnostics fire", {
   # Named group does not inherit * disallows or rules.
   vg_case(
