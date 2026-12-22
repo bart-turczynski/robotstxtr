@@ -7452,7 +7452,8 @@ ai_training_stacked_rows <- function(groups, parsed, family, class, views) {
     ai_training_name(agents$name[token_rows]), named, agents$line[other],
     crawler,
     if (groups$bing_unavailable) {
-      bing_stack_unavailable
+      ai_training_stacked_engines(agents, parsed, token_rows, other, joined,
+                                  groups$bing, bing_unavailable = TRUE)$text
     } else {
       paste0(
         ai_training_stacked_readings(agents, parsed, token_rows, other,
@@ -7605,7 +7606,8 @@ bing_named_crawlers <- function(agents) {
 # such line follows. An end line that Yandex does not read as User-agent is
 # named as that. Vectorized over the rows, so the check stays linear.
 ai_training_stacked_engines <- function(agents, parsed, token_rows, other,
-                                        joined, bing = NULL) {
+                                        joined, bing = NULL,
+                                        bing_unavailable = FALSE) {
   last_line <- max(parsed$line, agents$line)
   breaks <- stack_break_lines(parsed, last_line, agents, bing)
   lo <- pmin(agents$line[token_rows], agents$line[other])
@@ -7619,13 +7621,18 @@ ai_training_stacked_engines <- function(agents, parsed, token_rows, other,
   first <- between(!breaks$yandex_agent)
   end <- between(breaks$yandex_end)
   unread <- between(breaks$yandex_unread)
-  at <- !is.na(end) & (is.na(unread) | end < unread)
-  by <- !is.na(end) & !at
+  off_line <- function(agent) {
+    at <- ifelse(agent[lo], hi, lo)
+    at[agent[at]] <- NA_integer_
+    at
+  }
+  not_agent <- off_line(breaks$yandex_agent)
+  if (bing_unavailable) {
+    return(data.frame(text = bing_stack_unavailable(end, unread, not_agent)))
+  }
+  by <- !is.na(end) & !is.na(unread) & unread < end
   untested <- is.na(end) & !is.na(unread)
-  yandex <- character(length(lo))
-  yandex[at] <- sprintf("at line %d", end[at])
-  yandex[by] <- sprintf("by line %d (its reading of line %d is untested)",
-                        end[by], unread[by])
+  yandex <- yandex_stack_position(end, unread)
   # Bing ends the run at a line it reads as a field other than User-agent,
   # Allow or Disallow (a Google `User-agent` typo with a colon among them),
   # or at a line with no colon led by a word that names no field (rule 2a);
@@ -7682,12 +7689,6 @@ ai_training_stacked_engines <- function(agents, parsed, token_rows, other,
   # trimmed), so neither heads a group at a line Yandex does not read as
   # User-agent (ROBO-ndiuemji). Bing alone keeps a byte-order mark leading
   # line 1, which Yandex skips (stack_break_lines(); ROBO-gkwhuxhz).
-  off_line <- function(agent) {
-    at <- ifelse(agent[lo], hi, lo)
-    at[agent[at]] <- NA_integer_
-    at
-  }
-  not_agent <- off_line(breaks$yandex_agent)
   bing_off <- off_line(breaks$bing_agent)
   read_off <- !is.na(not_agent)
   bing_only <- is.na(not_agent) & !is.na(bing_off)
@@ -7855,9 +7856,32 @@ bing_stack_kinds <- function(native, kinds) {
   kinds
 }
 
-bing_stack_unavailable <- paste(
-  "The package's Bing parser reached a limit, so its grouping is unavailable."
-)
+yandex_stack_position <- function(end, unread) {
+  at <- !is.na(end) & (is.na(unread) | end < unread)
+  by <- !is.na(end) & !at
+  where <- character(length(end))
+  where[at] <- sprintf("at line %d", end[at])
+  where[by] <- sprintf("by line %d (its reading of line %d is untested)",
+                       end[by], unread[by])
+  where
+}
+
+# A Bing limit leaves the independent Yandex reading intact. Describe the
+# break without claiming which rules a crawler gets or advising a move.
+bing_stack_unavailable <- function(end, unread, not_agent) {
+  out <- rep("Yandex joins the lines too.", length(end))
+  split <- !is.na(end)
+  out[split] <- sprintf("Yandex ends the group %s.",
+                        yandex_stack_position(end, unread)[split])
+  unknown <- !split & !is.na(unread)
+  out[unknown] <- sprintf("Yandex's reading of line %d is untested.",
+                          unread[unknown])
+  off <- !is.na(not_agent)
+  out[off] <- sprintf("Yandex does not read line %d as a User-agent line.",
+                      not_agent[off])
+  sprintf(paste("The package's Bing parser reached a limit, so its grouping",
+                "is unavailable. %s"), out)
+}
 
 # The lines that end a stacked User-agent run on Bing or Yandex, as flags
 # over lines 1 to `last_line` (Google's line numbers), for the User-agent
@@ -9205,6 +9229,11 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
   if (!is.na(unread) && unread >= cur) {
     unread <- NA_integer_
   }
+  if (lines$bing_unavailable) {
+    off <- if (!lines$yandex_agent[[prev]]) prev else
+      if (lines$yandex_agent[[cur]]) NA_integer_ else cur
+    unavailable <- bing_stack_unavailable(yandex, unread, off)
+  }
   if (identical(kind, "blank")) {
     named_rows <- c(i, earlier)
     bing_one <- !lines$bing_unavailable &&
@@ -9225,7 +9254,7 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
         "Google reads", rule_text, if (plural) "all of them" else "both",
       block_text,
       if (lines$bing_unavailable) {
-        bing_stack_unavailable
+        unavailable
       } else if (bing_one && follows(reach$yandex[earlier], FALSE)) {
         sprintf(
           paste0("Yandex ends a group at every blank or comment line, as ",
@@ -9492,7 +9521,7 @@ joined_user_agent_row <- function(kind, agents, i, group_start, earlier, more,
            "rules on %s apply to %s as well as to %s%s. %s"),
     agent, cur, opener, first_line, first_line, cur, named, verb,
     rule_text, gainers, crawlers(i), block_text,
-    if (lines$bing_unavailable) bing_stack_unavailable else
+    if (lines$bing_unavailable) unavailable else
       if (true) paste0(engines, ".", advice) else engine_groups_note
   )
   # The message names the opener as well, which may also be in `earlier`.

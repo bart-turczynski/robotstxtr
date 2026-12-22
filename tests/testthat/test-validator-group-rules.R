@@ -590,6 +590,7 @@ test_that("a cut keeps complete stack lines and a refusal supplies no group", {
     row <- vg_case(bytes, if (prefix == "#") "user_agent_joined_across_blank"
                    else code, 3L)
     expect_match(row$message, "Bing parser reached a limit", fixed = TRUE)
+    expect_match(row$message, "Yandex ends the group at line 2", fixed = TRUE)
     expect_no_match(row$message, "Google and Bing read", fixed = TRUE)
     expect_null(cd_bing_view(bytes, "bingbot"))
   }
@@ -597,6 +598,16 @@ test_that("a cut keeps complete stack lines and a refusal supplies no group", {
                        "User-agent: __usage_ai-training", "Disallow: /x"))
   row <- vg_case(policy, "ai_training_token_stacked", 3L)
   expect_match(row$message, "Bing parser reached a limit", fixed = TRUE)
+  expect_match(row$message, "Yandex ends the group at line 2", fixed = TRUE)
+  tail_comment <- paste0("#", strrep("x", 66000L))
+  for (mid in c("Crawl-delay: 10", "Crawl-delay 5")) {
+    body <- vg_lines(c("User-agent: bingbot", mid, "User-agent: *",
+                       "Disallow: /private", tail_comment))
+    row <- vg_case(body, code, 3L)
+    text <- if (mid == "Crawl-delay: 10") "Yandex ends the group at line 2" else
+      "Yandex's reading of line 2 is untested"
+    expect_match(row$message, text, fixed = TRUE)
+  }
 })
 
 test_that("wildcard inheritance and partial family coverage diagnostics fire", {
