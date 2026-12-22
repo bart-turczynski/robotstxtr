@@ -525,8 +525,8 @@ Bing and Yandex matchers read a value on that Google reads as empty:
 a NUL, vertical tab or form feed), which puts it in no group (tied to
 the empty line only where a crawler named there would take the rule),
 which reads no rule on the line, and which does not read the file. It
-advises naming a crawler on an empty User-agent line, or
-deleting the empty lines since the group Google starts above. \cr
+suggests naming a crawler or deleting empty User-agent lines when
+a reader leaves the rule outside a group because of an empty line. \cr
 \code{allow_all_disallow} \tab info \tab
 An empty Disallow value, the allow-all idiom: the line adds no
 restriction. In a group that names a crawler and not \code{*}, the

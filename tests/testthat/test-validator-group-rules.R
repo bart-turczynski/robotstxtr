@@ -160,6 +160,27 @@ test_that("a non-rule before an empty agent can leave Yandex without a group", {
   vg_expect_reads(body, "/d", c("bing", "rfc9309"))
 })
 
+test_that("a name Yandex ignores does not restore its group", {
+  for (gap in c("", "# gap")) {
+    body <- vg_lines(c("User-agent: *", gap, "User-agent:", "Useragent: Foo",
+                       "Disallow: /x"))
+    expect_identical(vg_orphan(body), c("5" = paste(
+      vg_drop("the package's Yandex matcher", 3L),
+      vg_add("Google and the package's Bing and RFC 9309 matchers", 1L),
+      vg_advice(3L, "line 3")
+    )))
+    vg_expect_reads(body, "/x", c("google", "bing", "bingbot", "rfc9309"))
+  }
+  # Editing an empty value cannot help readers that ignore the key.
+  body <- vg_lines(c("Useragent: *", "Useragent:", "Disallow: /x"))
+  expect_identical(vg_orphan(body), c("3" = paste(
+    vg_none(paste("the package's Bing matcher for crawlers other than Bingbot,",
+                  "the package's Yandex matcher and the package's RFC 9309 matcher")),
+    vg_add("Google and the package's Bing matcher for Bingbot", 1L)
+  )))
+  vg_expect_reads(body, "/x", c("google", "bingbot"))
+})
+
 test_that("the advice names the empty stack that would take the rule", {
   lines <- c("User-agent: *", "User-agent:", "", "User-agent:",
              "User-agent:", "Disallow: /b")
