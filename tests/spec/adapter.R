@@ -9,6 +9,21 @@ replay_bytes <- function(hex) {
   as.raw(strtoi(substring(hex, at, at + 1L), base = 16L))
 }
 
+# Join declarations and access rules by the backend's group IDs. A group
+# with no rules still contributes its declarations, including on Bing.
+replay_groups <- function(body, reader, token) {
+  agents <- robotstxtr::robots_inspect_user_agents(body, backend = reader)
+  if (agents$backend_status$view_status == "not_parsed") return("unsupported")
+  docs <- data.frame(document_id = "request", body = I(list(body)))
+  rules <- robotstxtr::robots_compare_documents(
+    docs, tokens = token, readers = reader, levels = "rules",
+    derive_probes = FALSE
+  )$rules
+  lines <- c(agents$declarations$line, rules$line)
+  ids <- c(agents$declarations$group_id, rules$group_id)
+  lapply(unname(split(lines, ids)), function(x) as.list(sort(x)))
+}
+
 replay_adapter <- function(request) {
   keys <- c("version", "id", "reader", "token", "recipe", "body_hex", "url")
   stopifnot(
@@ -39,10 +54,7 @@ replay_adapter <- function(request) {
     if (request$reader == "bing" && request$token != "bingbot") {
       response$groups <- "unsupported"
     } else {
-      inventory <- asNamespace("robotstxtr")$parse_inventory_v1(
-        body, request$reader
-      )
-      response$groups <- lapply(inventory$groups$lines, as.list)
+      response$groups <- replay_groups(body, request$reader, request$token)
     }
   }
   response
