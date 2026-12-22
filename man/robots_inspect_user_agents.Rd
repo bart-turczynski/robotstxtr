@@ -7,7 +7,8 @@
 robots_inspect_user_agents(
   robots_txt,
   backend = "google",
-  source_id = "supplied"
+  source_id = "supplied",
+  extra_crawlers = NULL
 )
 }
 \arguments{
@@ -21,6 +22,26 @@ only the first, and any other token neither.}
 
 \item{source_id}{A single non-empty character string identifying the supplied
 document. Defaults to \code{"supplied"}.}
+
+\item{extra_crawlers}{\code{NULL} (default), or a character vector of crawler
+names to add to the package's list for the \code{user_agent_near_miss} check:
+a misspelling of one is reported, and the name itself is not. The
+package's list holds about 200 names, read from the operators' own pages
+and public directories. Use this for crawlers it lacks, such as your
+own: \code{extra_crawlers = "ExampleShopBot"}. A name holds ASCII letters,
+digits, \code{-}, \verb{_} and \code{.}, with at least one letter; any other is an
+error. A name already listed, in any ASCII case, changes nothing.
+Alternatively supply a data frame with one \code{token} per row. Duplicate
+names within the table or against the shipped list are errors, ignoring
+ASCII case. Optional columns are \code{operator}, \code{source} (a reference),
+\code{read} (\code{YYYY-MM-DD}), \code{note}, \code{status} (\code{current} by default, or
+\code{retired}), \code{role} (\code{target} by default, or \code{silent} to suppress spelling
+suggestions) and \code{purpose} (\code{unknown} by default, or distinct values
+separated by \code{|} from \code{search}, \code{training}, \code{user-triggered}, \code{control},
+\code{seo}, \code{news}, \code{archiving}, \code{monitoring} and \code{advertising}).
+Silent tokens may contain single spaces.
+Missing values take the defaults. Inspection reports these annotations
+offline. Near-miss messages include the suggested name's known purposes.}
 }
 \value{
 A list with \code{schema_version} (\code{"1"}), \code{source_id}, \code{backend},
@@ -64,6 +85,20 @@ candidates remain included. Nothing changes the source rows.
 \item \code{counts}: per operation, \code{denominator} (all declaration occurrences),
 \code{included}, \code{excluded} and \code{distinct_values} (exact bytes, after that
 operation). Repeated declarations count repeatedly in the denominator.
+\item \code{annotations}: join by \code{declaration_id}. Each \code{literal} has an
+\code{evidence} level. Only \code{exact} and ASCII \code{case_variant} matches get a
+\code{canonical} spelling, \code{operator}, \code{purpose} and \code{status} from the list.
+A \code{near_miss} gives only a spelling \code{suggestion}. It uses the same
+candidate rules as the validator before backend checks. Other values are
+\code{unresolved}. The match or suggestion cites its record's \code{origin}
+(package or user), \code{source}, \code{read} date and \code{note}. Missing fields
+are \code{NA}. Keep your input table with the result for reproducibility.
+\code{crawler_revision} versions the package list and annotation rules.
+Purposes include downstream uses such as training. A control token
+governs use of content. No annotation verifies a visitor or activity.
+\item \code{coverage}: counts of distinct \code{listed} and \code{unlisted} whole literals
+after ASCII case folding, excluding wildcards, empty and unreadable
+values. Suggestions and unlisted malformed text count as unlisted.
 \item \code{backend_status}: the selected inventory's capability and window row,
 as described by \code{\link[=robots_compare_documents]{robots_compare_documents()}}.
 \item \code{diagnostics}: the \code{\link[=robots_validate_text]{robots_validate_text()}} diagnostics, with
@@ -85,4 +120,15 @@ inventory$declarations[c("literal", "rfc_valid", "matcher_token")]
 inventory$counts
 # Malformed bytes are retained in literal_raw, even without text:
 robots_inspect_user_agents(c(charToRaw("User-agent: "), as.raw(255)))
+# Join local annotations to source lines without changing permissions.
+body <- "User-agent: ShopBot\nDisallow: /private"
+url <- "https://example.test/private"
+before <- allowed_by_robots_text(body, url, "ShopBot")
+local <- data.frame(token = "ShopBot", operator = "Example",
+                    purpose = "search|seo", source = "Team handbook v2",
+                    read = "2026-01-31")
+x <- robots_inspect_user_agents(body, extra_crawlers = local)
+merge(x$declarations[c("declaration_id", "line")], x$annotations,
+      by = "declaration_id")
+stopifnot(identical(before, allowed_by_robots_text(body, url, "ShopBot")))
 }

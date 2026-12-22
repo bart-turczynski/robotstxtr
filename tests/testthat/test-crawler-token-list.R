@@ -7,7 +7,7 @@ token_file <- function(..., again = NULL) {
   row <- data.frame(
     token = "ExampleBot", operator = "Example", status = "current",
     role = "target", source = "https://example.com/bot", read = "2026-01-31",
-    note = "", stringsAsFactors = FALSE
+    note = "", purpose = "unknown", stringsAsFactors = FALSE
   )
   changed <- list(...)
   row[names(changed)] <- changed

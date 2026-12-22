@@ -16,11 +16,10 @@ encoded-lines job in news-ai-access.
 - **Delivered:** the RFC clauses, quoted; the code of the google, bing and yandex backends, read
   and run; the package's own preprocessing in front of them.
 - **Held, not delivered:** the engines' web documents (Google, Bing, Yandex, OpenAI, Anthropic);
-  every live probe (the Bing Webmaster robots.txt Tester and URL Inspection, the Yandex robots.txt
-  analyzer, crawler fetches on lab hosts); and the verdict comment on ROBO-tcgppljp. Each document
-  cell below says `not checked (needs network)`, and each live cell says `not tested`, except
-  the Claude-User and ChatGPT-User cells, which cite agent-view's 2026-12-07 probe
-  (ROBO-tfvxuyke).
+  the full live comparison and the verdict comment on ROBO-tcgppljp. The live column records
+  partial evidence from the Yandex analyzer and agent-view. For Figure 6 and the lone percent sign,
+  see the [December 22 crawler observations](crawler-fetch-probes.md#escape-observations-on-rl300).
+  The controls have yet to establish readability for any of the three search crawlers.
 - **Not settled here: D5.** D5 is a reading of RFC 9309 that the owner asked to check against
   documents and live engines. The code layer shows only what the matchers in this package do, and
   a backend's answer does not establish what the engine's crawler requests or compares
@@ -217,9 +216,9 @@ the unreserved control), h1 to h4 (hex case), and x6 to x8 (`/` in the query) in
 
 | Reader | Matcher | Documents | Code | Live |
 |---|---|---|---|---|
-| `google` | google | Google robots.txt specification: not checked (needs network) | TESTED (this file): as written; rule hex upper-cased | Googlebot: not tested. Google has no robots.txt tester; Search Console URL Inspection: not checked. |
-| `bing` | bing | Bing documentation: not checked (needs network) | TESTED (this file): as written; rule hex upper-cased | Bing Webmaster robots.txt Tester: not tested. URL Inspection: not tested. bingbot: not tested. |
-| `yandex` | yandex | Yandex documentation: not checked (needs network) | TESTED (this file): rule as written; target hex upper-cased, unreserved escapes decoded (robotstxtyandex 0.3.0) | Yandex robots.txt analyzer (editor): OBSERVED (tester, submitted) Y7, in the matrix: a `%2F` rule prohibits `%2F` and not `/` (s1, s2), and prohibits `%2f` (s4). Since robotstxtyandex 0.3.0 the backend agrees on all three: it upper-cases the target's escapes, as the analyzer does. Any reserved octet other than `/`, and the served file: not tested. YandexBot: not tested. |
+| `google` | google | Google robots.txt specification: not checked (needs network) | TESTED (this file): as written; rule hex upper-cased | Googlebot: Figure 6 and lone % pending. Google has no robots.txt tester; Search Console URL Inspection: not checked. |
+| `bing` | bing | Bing documentation: not checked (needs network) | TESTED (this file): as written; rule hex upper-cased | Bing Webmaster robots.txt Tester: not tested. URL Inspection: not tested. bingbot: Figure 6 and lone % pending. |
+| `yandex` | yandex | Yandex documentation: not checked (needs network) | TESTED (this file): rule as written; target hex upper-cased, unreserved escapes decoded (robotstxtyandex 0.3.0) | Yandex robots.txt analyzer (editor): OBSERVED (tester, submitted) Y7, in the matrix: a `%2F` rule prohibits `%2F` and not `/` (s1, s2), and prohibits `%2f` (s4). Since robotstxtyandex 0.3.0 the backend agrees on all three: it upper-cases the target's escapes, as the analyzer does. Any reserved octet other than `/`, and the served file: not tested. YandexBot: Figure 6 and lone % pending. |
 | `claude` | google | Anthropic documentation: not checked (needs network) | INFERRED for the reserved octets: as `google`, after `uppercase_escapes`, `strip_trailing_slash` and `encode_query_slash`. TESTED only in the matrix's rows: h1 to h4 and s4, x1 to x5, x6 to x8. This file's test does not run it. | Claude-User, API, one host, 2026-12-07 (AGEN-bazlvbok): OBSERVED that the case of `%7B` did not matter in the rule or the URL, that lower-case escapes were sent upper case, and that `%2C` was requested as `,`; `%2B` inconclusive. Any other reserved octet: not tested. ClaudeBot: not tested. |
 | `chatgpt` | google | OpenAI documentation: not checked (needs network) | INFERRED for the reserved octets: as `google`, after `uppercase_escapes`. TESTED only in the matrix's rows: h1 to h4 and s4, x6 to x8. This file's test does not run it. | ChatGPT-User, Responses API, one host, 2026-12-07 (AGEN-bazlvbok): OBSERVED that lower-case escapes were sent upper case, after the model's call (before or after the robots.txt check unknown), and that `%2C` was requested as `,`; the case of `%7B` did not matter in the rule or the URL (OBSERVED, inconclusive on the strict reading, which drops API refusals of unconfirmed wording); `%2B` inconclusive. Any other reserved octet: not tested. GPTBot, OAI-SearchBot: not tested. |
 | `rfc9309` | rfc9309 | RFC 9309, RFC 3986: quoted above | TESTED (`tests/testthat/test-rfc9309-matcher-tcgppljp.R`, since ROBO-tcgppljp, 2026-12-04): as written on both sides under `p` (`reserved_class = as_written`, [rfc9309-matcher.md](rfc9309-matcher.md), D5), hex case ignored; Figure 6 and the lone `%` as the spec says, pinned as pending ROBO-yzkpvkfg. A row they move is `choice` with `reserved_class` or `other_ascii` in `rfc9309_basis_points`. | n/a |

@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* `robots_inspect_user_agents()` reports crawler operators, purposes and coverage and accepts your own crawler table.
+
 * Redirects and sitemaps on sibling subdomains stay on the same site even when rurl requires a URL scheme.
 
 * The validator now reports when Bing cannot group stacked User-agent lines because the file exceeds a parser limit.

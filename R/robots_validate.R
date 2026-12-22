@@ -1977,6 +1977,17 @@ validation_unsupported <- c(
 #'   own: `extra_crawlers = "ExampleShopBot"`. A name holds ASCII letters,
 #'   digits, `-`, `_` and `.`, with at least one letter; any other is an
 #'   error. A name already listed, in any ASCII case, changes nothing.
+#'   Alternatively supply a data frame with one `token` per row. Duplicate
+#'   names within the table or against the shipped list are errors, ignoring
+#'   ASCII case. Optional columns are `operator`, `source` (a reference),
+#'   `read` (`YYYY-MM-DD`), `note`, `status` (`current` by default, or
+#'   `retired`), `role` (`target` by default, or `silent` to suppress spelling
+#'   suggestions) and `purpose` (`unknown` by default, or distinct values
+#'   separated by `|` from `search`, `training`, `user-triggered`, `control`,
+#'   `seo`, `news`, `archiving`, `monitoring` and `advertising`).
+#'   Silent tokens may contain single spaces.
+#'   Missing values take the defaults. Inspection reports these annotations
+#'   offline. Near-miss messages include the suggested name's known purposes.
 #'
 #' @return An S3 object of class `robots_validations`, containing `map`,
 #'   `documents`, and `diagnostics` data frames.
@@ -6184,7 +6195,8 @@ user_agent_near_miss_rows <- function(groups, raw_lines, bytes, read,
     agents$line[at], ifelse(warn, "warning", "info"), "user_agent_near_miss",
     "user-agent",
     user_agent_near_miss_message(
-      agents$name[at], token, crawlers$operator[crawler], retired, ignoring,
+      agents$name[at], token, crawlers$operator[crawler],
+      crawlers$purpose[crawler], retired, ignoring,
       reader, effect, ifelse(kind == "google", nul_reading, "")
     )
   )
@@ -6832,8 +6844,8 @@ user_agent_near_miss_where <- function(reader, how, lines, merged,
 # group it gets, what correcting the name changes (`effect`,
 # user_agent_near_miss_effect()), whose reading that is where the package has
 # no record of the crawler, and the fix.
-user_agent_near_miss_message <- function(value, token, operator, retired,
-                                         ignoring, readers, effect,
+user_agent_near_miss_message <- function(value, token, operator, purpose,
+                                         retired, ignoring, readers, effect,
                                          nul_reading) {
   kind <- vapply(readers, `[[`, "", "kind")
   goes_by <- vapply(readers, `[[`, "", "token")
@@ -6892,6 +6904,11 @@ user_agent_near_miss_message <- function(value, token, operator, retired,
     ifelse(star[other], ", else `User-agent: *`", " only")
   )
   fix[retired] <- sprintf(" `%s` is a retired name.", token[retired])
+  known <- purpose != "unknown"
+  uses <- gsub("|", ", ", purpose[known], fixed = TRUE)
+  verb <- ifelse(grepl("|", purpose[known], fixed = TRUE),
+                 "purposes are ", "purpose is ")
+  lead[known] <- paste0(lead[known], " Its listed ", verb, uses, ".")
   paste0(lead, " ", said, nul_reading, fix)
 }
 

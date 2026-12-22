@@ -11,6 +11,7 @@
 #             is compared with
 #   source    the page or registry revision the row was read from
 #   read      the day it was read, YYYY-MM-DD
+#   purpose   one or more documented uses separated by |, or unknown
 #   note      free text, "" for none
 # `extra` is NULL or a data frame with a `token` column and any of the others;
 # a column it leaves out, or an NA, takes the default (status "current", role
@@ -31,7 +32,7 @@ crawler_token_list <- function(extra = NULL) {
 }
 
 crawler_token_columns <- function() {
-  c("token", "operator", "status", "role", "source", "read", "note")
+  c("token", "operator", "status", "role", "source", "read", "note", "purpose")
 }
 
 # The rows of a list file. Every row must name its operator, its source and
@@ -65,9 +66,17 @@ crawler_token_extra <- function(extra) {
          call. = FALSE)
   }
   default <- c(token = NA, operator = NA, status = "current", role = "target",
-               source = NA, read = NA, note = "")
+               source = NA, read = NA, note = "", purpose = "unknown")
   rows <- lapply(crawler_token_columns(), function(column) {
-    value <- as.character(extra[[column]])
+    field <- extra[[column]]
+    if (!is.null(field) && (!is.null(dim(field)) ||
+        !(is.character(field) || is.factor(field) ||
+          (is.logical(field) && all(is.na(field))) ||
+          (column == "read" && inherits(field, "Date"))))) {
+      stop("`extra` needs one text value per row in ", column, ".",
+           call. = FALSE)
+    }
+    value <- as.character(field)
     if (!column %in% names(extra)) {
       value <- rep(NA_character_, nrow(extra))
     }
@@ -77,6 +86,11 @@ crawler_token_extra <- function(extra) {
   names(rows) <- crawler_token_columns()
   rows <- as.data.frame(rows, stringsAsFactors = FALSE)
   crawler_token_check(rows, "`extra`")
+  for (column in c("operator", "source")) {
+    value <- rows[[column]]
+    crawler_token_refuse(!is.na(value) & !nzchar(trimws(value)), rows$token,
+                         "`extra`", paste("has a blank", column))
+  }
   crawler_token_refuse(!is.na(rows$read) & !crawler_token_is_date(rows$read),
                        rows$token, "`extra`",
                        "has a read date that is not YYYY-MM-DD")
@@ -87,6 +101,18 @@ crawler_token_extra <- function(extra) {
 # letters, digits, `-`, `_` and `.`, with at least one letter. A silent name
 # may also hold single spaces, as it only has to equal what publishers write.
 crawler_token_check <- function(rows, what) {
+  allowed <- c("search", "training", "user-triggered", "control",
+               "seo", "news", "archiving", "monitoring", "advertising",
+               "unknown")
+  purposes <- unique(rows$purpose)
+  valid <- vapply(strsplit(purposes, "|", fixed = TRUE), function(parts) {
+    length(parts) > 0L && all(parts %in% allowed) && !anyDuplicated(parts) &&
+      (length(parts) == 1L || !"unknown" %in% parts)
+  }, logical(1L))
+  crawler_token_refuse(!rows$purpose %in% purposes[valid] |
+                         endsWith(rows$purpose, "|"), rows$token, what,
+                       paste0("has an invalid purpose, expected ",
+                              toString(allowed)))
   shaped <- crawler_token_shaped(rows$token)
   spaced <- grepl("^(?=.*[A-Za-z])[A-Za-z0-9._-]+( [A-Za-z0-9._-]+)*\\z",
                   rows$token, perl = TRUE, useBytes = TRUE)
@@ -138,7 +164,7 @@ crawler_token_ignoring <- function() {
 
 # The `extra_crawlers` argument of the validators: the names to add to the
 # shipped list, NULL for none. A name already on it, or given twice, in any
-# ASCII case, is dropped quietly: a user cannot know the shipped list.
+# ASCII case, is dropped quietly for vectors. Tables must be conflict-free.
 validate_extra_crawlers <- function(extra_crawlers) {
   if (is.null(extra_crawlers)) {
     return(NULL)
@@ -147,8 +173,13 @@ validate_extra_crawlers <- function(extra_crawlers) {
     robots_abort(paste0("`extra_crawlers` ", ...),
                  "robotstxtr_invalid_extra_crawlers")
   }
+  if (is.data.frame(extra_crawlers)) {
+    tryCatch(crawler_token_list(extra_crawlers),
+             error = function(e) refuse(conditionMessage(e)))
+    return(extra_crawlers)
+  }
   if (!is.character(extra_crawlers)) {
-    refuse("must be a character vector of crawler names, or NULL.")
+    refuse("must be a character vector, a crawler data frame or NULL.")
   }
   bad <- is.na(extra_crawlers) | !crawler_token_shaped(extra_crawlers)
   if (any(bad)) {
@@ -168,6 +199,9 @@ validate_extra_crawlers <- function(extra_crawlers) {
 # The list a file is checked against: the shipped one and the caller's names
 # (`extra_crawlers`, as validate_extra_crawlers() returns them).
 validation_crawler_list <- function(extra_crawlers = NULL) {
+  if (is.data.frame(extra_crawlers)) {
+    return(crawler_token_list(extra_crawlers))
+  }
   if (length(extra_crawlers) == 0L) {
     return(crawler_token_list())
   }
