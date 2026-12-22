@@ -237,14 +237,19 @@ blocks; Bing's tester did the same for a raw rule above U+00FF, and
 matched an escaped rule only to the identically escaped URL. Names
 the crawlers and each character's code point, UTF-8 bytes and byte
 column, and advises adding the escaped form while keeping the raw
-one, or keeping both where the group holds it. Reads Bing's field
+one, or keeping both where the group holds it. For a replacement
+character, invisible or formatting character, trailing space or
+separator, or possible mojibake, it asks you to check the intended
+URL before changing the rule instead. Reads Bing's field
 names, misspellings its crawlers obey included. \cr
 \code{yandex_rule_inert_unicode} \tab warning \tab
 A well-formed UTF-8 Allow or Disallow value led by \code{/} or
 \code{*} holds a raw non-ASCII character. The package's Yandex
 backend matches such a rule to no URL. Names each character's code
 point, UTF-8 bytes and byte column, and shows the upper-case
-percent-encoding to write instead. Yandex's robots.txt analyzer
+percent-encoding to write instead. The same signs of stray text
+as for \code{bing_rule_raw_non_ascii} prompt a check of the intended
+URL in place of that advice. Yandex's robots.txt analyzer
 showed both effects, on two dates each, in Disallow rules holding
 Cyrillic letters, U+00E9, U+0301 or U+1F600; other characters, Allow
 and wildcard forms are inferred. This is not verified crawler

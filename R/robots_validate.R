@@ -205,14 +205,19 @@ validation_unsupported <- c(
 #'     matched an escaped rule only to the identically escaped URL. Names
 #'     the crawlers and each character's code point, UTF-8 bytes and byte
 #'     column, and advises adding the escaped form while keeping the raw
-#'     one, or keeping both where the group holds it. Reads Bing's field
+#'     one, or keeping both where the group holds it. For a replacement
+#'     character, invisible or formatting character, trailing space or
+#'     separator, or possible mojibake, it asks you to check the intended
+#'     URL before changing the rule instead. Reads Bing's field
 #'     names, misspellings its crawlers obey included. \cr
 #'   \code{yandex_rule_inert_unicode} \tab warning \tab
 #'     A well-formed UTF-8 Allow or Disallow value led by \code{/} or
 #'     \code{*} holds a raw non-ASCII character. The package's Yandex
 #'     backend matches such a rule to no URL. Names each character's code
 #'     point, UTF-8 bytes and byte column, and shows the upper-case
-#'     percent-encoding to write instead. Yandex's robots.txt analyzer
+#'     percent-encoding to write instead. The same signs of stray text
+#'     as for \code{bing_rule_raw_non_ascii} prompt a check of the intended
+#'     URL in place of that advice. Yandex's robots.txt analyzer
 #'     showed both effects, on two dates each, in Disallow rules holding
 #'     Cyrillic letters, U+00E9, U+0301 or U+1F600; other characters, Allow
 #'     and wildcard forms are inferred. This is not verified crawler
@@ -16719,6 +16724,29 @@ validation_invisible_code_points <- c(
   0x0080:0x009F, 0x00AD, 0x200B:0x200F, 0x202A:0x202E, 0x2060:0x2064,
   0x2066:0x2069, 0xFEFF
 )
+
+# Bing and Yandex read the full rule. Check its NUL-free UTF-8 value before
+# recommending escapes, even when the suspect text falls past the list of
+# ten distinct characters or the advisory itself is capped.
+rule_unicode_caution <- function(value) {
+  points <- utf8ToInt(rawToChar(value))
+  end <- max(which(!points %in% c(0x09:0x0D, 0x20)))
+  if (points[[end]] == 0x24L) {
+    end <- end - 1L
+  }
+  reason <- if (any(points == 0xFFFD)) {
+    "A replacement character may stand for lost text."
+  } else if (any(points %in% validation_invisible_code_points)) {
+    "An invisible or formatting character may have slipped into the rule."
+  } else if (points[[end]] %in% validation_trailing_class_points) {
+    "The final invisible character, space or separator may be stray."
+  } else if (length(mojibake_units(points)) >= 2L) {
+    "The text may have been decoded with the wrong encoding."
+  } else {
+    return(NULL)
+  }
+  paste(reason, "Check the intended URL before changing the rule.")
+}
 
 # Info findings for one rule's raw value bytes, as a list of list(code,
 # message): at most one per family, in the order replacement, invisible,
