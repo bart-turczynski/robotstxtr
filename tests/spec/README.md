@@ -31,3 +31,80 @@ Two thin R runners in `tests/testthat/` read them:
 public entry points, and `test-spec-vendor-corpora.R` checks the corpus pins
 and replays each corpus once. `tests/testthat.R` runs them with the rest of
 the suite under `R CMD check`.
+
+## Offline replay v1
+
+The `group-boundaries` pilot uses the existing
+`stacked-agents-crawl-delay-bingbot` input. It deletes only line 2 and
+checks a nonmatching path on both bodies. No URL is fetched. Rendered
+Markdown shows reviewed expectations and runnable R calls. Actual results
+stay in a separate stream.
+
+Run from the repository root with Python 3.9+ (standard library only).
+The example adapter needs a current installed robotstxtr and jsonlite.
+
+```sh
+python3 tools/replay.py render
+python3 tools/replay.py verify Rscript --vanilla tests/spec/adapter.R
+mkdir -p tmp
+python3 tools/replay.py requests > tmp/requests.jsonl
+Rscript --vanilla tests/spec/adapter.R < tmp/requests.jsonl > tmp/actual.jsonl
+python3 tools/replay.py --scope decision verify < tmp/actual.jsonl
+python3 tools/replay.py --scope explanation verify < tmp/actual.jsonl
+python3 -B tools/test_replay.py -v < tmp/actual.jsonl
+```
+
+For a development checkout or unpacked R source archive, run this adapter
+command in its root to load that source. Use absolute scratch paths if
+changing directories. The archive includes the adapter and R tests.
+R CMD check needs neither Python nor pkgload. Development tools stay
+outside the archive. Pass `--spec /path/to/robotstxtr/tests/spec` before
+the Python action to read an unpacked archive's fixtures.
+
+```sh
+Rscript --vanilla -e 'pkgload::load_all(quiet = TRUE, helpers = FALSE)' -e 'source("tests/spec/adapter.R")' -e 'replay_main()' < tmp/requests.jsonl > tmp/actual.jsonl
+```
+
+### Wire contract
+
+Replace the command after `verify` with any offline adapter, without R.
+Omit it to score saved responses on stdin. The adapter reads UTF-8 JSON
+Lines to EOF and writes one object per request on stdout in any order.
+Send diagnostics to stderr and exit zero on success. Use unique keys,
+no blank rows and LF delimiters. Verification fails on malformed JSON,
+missing, extra or repeated IDs, command failure or mismatched assertions.
+
+* Requests carry only `version` ("1"), opaque string `id`, `reader`, product
+  `token`, original `url`, `recipe` ("rfc3986", the v1 default under ADR
+  0003) and `body_hex`. Decode each pair of hex digits to one byte without
+  trimming, transcoding or normalizing. The empty string is zero bytes.
+  Null, odd lengths and nonhex characters are invalid.
+* Both scopes require the same nonempty set of IDs. Echo `version` and
+  `id` and return `decision` ("allow", "disallow" or "non-decision").
+  A non-decision explicitly reports no verdict. It cannot satisfy allow.
+* The default `explanation` scope also checks `reason`, `group_token` and
+  `matched_line` (one-based integer or explicit JSON null for no winner).
+  Where the profile exposes an inventory, `groups` lists each group's
+  agent and access-rule line numbers in file order, e.g. `[[1],[3,4]]`.
+  The RFC profile excludes this field. Omission, null and "unsupported"
+  differ. Reporting an unsupported required field fails that scope.
+  The decision scope ignores trace fields. Both comparators apply the
+  same edits from `replay-mutations.json` to actual results.
+
+### Adding assertions
+
+Each `families/NAME.json` is discovered by filename. Select it with
+`--family NAME` before the action. The family version governs the format
+independently of the R API. Each reader profile names its target and
+version. Bump that profile version when its target changes.
+Reference one compliance input by ID and pin its body SHA-256. A variant
+may delete one LF-terminated line (including its LF) or replace the URL,
+or both. The case ID is the pair of variant ID and reader. Supply exactly
+one case per pair. The verifier validates the full product before dispatch.
+
+Each case's `source` binds its decision to an evidence entry.
+`explanation_source` binds every explanation field, including inventory.
+Keep controls local until independently established. For a changed
+assertion record the rule, before and after values and independent
+justification. Never generate expectations from an adapter. Extend the
+protocol and its paired checks for new operations or input forms.
