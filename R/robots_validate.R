@@ -495,9 +495,11 @@ validation_unsupported <- c(
 #'     \code{User-agent: ClaudeBot} line, or gives the line that already names
 #'     it. Claude-User was observed not to take \code{Claude} as its name;
 #'     whether ClaudeBot or Claude-SearchBot does is not known, so the message
-#'     says to keep the line. No other product name is reported. A line that
+#'     says to keep the line. One row per group, on its first such line. No
+#'     other product name is reported. A line holding a NUL byte before any
+#'     comment does not get this row, and neither does one that
 #'     gets \code{user_agent_near_miss}, which only a name in
-#'     \code{extra_crawlers} can cause here, does not get this row. \cr
+#'     \code{extra_crawlers} can cause here. \cr
 #'   \code{rule_without_user_agent} \tab error \tab
 #'     An Allow or Disallow outside a group for Google, or one that some
 #'     readers keep and others leave outside a group after an empty User-agent.
@@ -3936,7 +3938,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     )
   }
   # `Claude`, a product name and not a crawler's (#55).
-  found <- user_agent_product_name_rows(groups$agents, raw_lines, found$line)
+  found <- user_agent_product_name_rows(groups$agents, raw_lines, found$line,
+                                        truncated = body_truncated)
   if (nrow(found) > 0L) {
     add_chunk(
       found$line, found$severity, found$code, found$directive,
@@ -6266,34 +6269,49 @@ user_agent_near_miss_rows <- function(groups, raw_lines, bytes, read,
 # ClaudeBot or Claude-SearchBot, so the message claims nothing about them and
 # never advises deleting the line. `near_miss` holds the lines with a
 # user_agent_near_miss row, which only an added crawler name can give such a
-# value; they get no second row. A line holding a NUL is left out: Google's
-# value ends there, and it is not all that was written.
+# value; they get no second row. A line holding a NUL before any comment is
+# left out: Google's value ends there, and it is not all that was written.
+# One row per group, on its first such line: user_agent_duplicate_in_group
+# says of a repeat that it can be deleted. On a body cut at max_bytes
+# (`truncated`) the rest may name ClaudeBot, which the advice says.
 user_agent_product_name_rows <- function(agents, raw_lines,
-                                         near_miss = integer()) {
+                                         near_miss = integer(),
+                                         truncated = FALSE) {
   # Matched as bytes: a value need not be valid text.
   letters_only <- !agents$hidden &
     grepl("^[A-Za-z]+$", agents$value, perl = TRUE, useBytes = TRUE)
   names_it <- function(name) {
     at <- which(letters_only)
     at <- at[ascii_lower(agents$value[at]) == name]
-    nul <- vapply(raw_lines[agents$line[at]],
-                  function(line) any(line == as.raw(0L)), NA)
-    agents$line[at[!nul]]
+    nul <- vapply(raw_lines[agents$line[at]], function(line) {
+      none <- length(line) + 1L
+      match(as.raw(0L), line, nomatch = none) <
+        match(charToRaw("#"), line, nomatch = none)
+    }, NA)
+    at[!nul]
   }
-  line <- setdiff(names_it("claude"), near_miss)
+  at <- names_it("claude")
+  at <- at[!duplicated(agents$group[at])]
+  line <- setdiff(agents$line[at], near_miss)
   if (length(line) == 0L) {
     return(ai_training_rows())
   }
-  crawler <- names_it("claudebot")
+  crawler <- agents$line[names_it("claudebot")]
   ai_training_rows(
     line, "info", "user_agent_product_name", "user-agent",
     paste0(
       "`Claude` is a product name; the crawler is called `ClaudeBot`. ",
-      if (length(crawler) == 0L) {
-        paste0("If this group is meant for it, add a `User-agent: ClaudeBot` ",
-               "line next to this one.")
-      } else {
+      if (length(crawler) > 0L) {
         sprintf("The file also names `ClaudeBot`, at line %d.", crawler[[1L]])
+      } else {
+        paste0(
+          if (truncated) {
+            paste0("The body was cut at max_bytes, so check first that the ",
+                   "rest does not name it. ")
+          },
+          "If this group is meant for it, add a `User-agent: ClaudeBot` line ",
+          "next to this one."
+        )
       },
       " Whether ClaudeBot takes `Claude` as its name too is not known, so ",
       "keep this line. Claude-User and Claude-SearchBot are separate names: ",

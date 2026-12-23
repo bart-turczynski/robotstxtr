@@ -538,9 +538,11 @@ separate names. The message suggests adding a
 \code{User-agent: ClaudeBot} line, or gives the line that already names
 it. Claude-User was observed not to take \code{Claude} as its name;
 whether ClaudeBot or Claude-SearchBot does is not known, so the message
-says to keep the line. No other product name is reported. A line that
+says to keep the line. One row per group, on its first such line. No
+other product name is reported. A line holding a NUL byte before any
+comment does not get this row, and neither does one that
 gets \code{user_agent_near_miss}, which only a name in
-\code{extra_crawlers} can cause here, does not get this row. \cr
+\code{extra_crawlers} can cause here. \cr
 \code{rule_without_user_agent} \tab error \tab
 An Allow or Disallow outside a group for Google, or one that some
 readers keep and others leave outside a group after an empty User-agent.

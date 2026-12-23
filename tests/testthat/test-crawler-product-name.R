@@ -27,8 +27,14 @@ test_that("`Claude` draws the row in any ASCII case, and no near miss", {
     expect_identical(nrow(rows_of(body, "user_agent_near_miss")), 0L,
                      label = value)
   }
+})
+
+test_that("a group gets one row, on its first `Claude` line", {
+  # The repeat has user_agent_duplicate_in_group, which says it can go.
   twice <- "User-agent: Claude\nUser-agent: claude\nDisallow: /\n"
-  expect_identical(rows_of(twice)$line, 1:2)
+  expect_identical(rows_of(twice)$line, 1L)
+  expect_identical(rows_of(twice, "user_agent_duplicate_in_group")$line, 2L)
+  expect_identical(rows_of(paste0(twice, twice))$line, c(1L, 4L))
 })
 
 test_that("crawler names, longer values and other products draw no row", {
@@ -46,6 +52,23 @@ test_that("crawler names, longer values and other products draw no row", {
   nul <- c(charToRaw("User-agent: Claude"), as.raw(0L),
            charToRaw("Bot\nDisallow: /\n"))
   expect_identical(nrow(rows_of(nul)), 0L)
+  # In a comment it changes nothing.
+  nul <- c(charToRaw("User-agent: Claude # a"), as.raw(0L),
+           charToRaw("b\nDisallow: /\n"))
+  expect_identical(nrow(rows_of(nul)), 1L)
+})
+
+test_that("on a cut body the advice says the rest may name ClaudeBot", {
+  text <- "check first that the rest does not name it"
+  cut_rows <- function(body) {
+    rows <- validate_document_bytes(charToRaw(body), "doc", "supplied",
+                                    body_truncated = TRUE)$diagnostics
+    rows[rows$code == "user_agent_product_name", , drop = FALSE]
+  }
+  expect_match(cut_rows(product_body("Claude"))$message, text, fixed = TRUE)
+  expect_no_match(rows_of(product_body("Claude"))$message, text, fixed = TRUE)
+  named <- paste0(product_body("Claude"), "\nUser-agent: ClaudeBot\nAllow: /\n")
+  expect_no_match(cut_rows(named)$message, text, fixed = TRUE)
 })
 
 test_that("a byte that is not UTF-8 neither draws the row nor stops it", {
