@@ -10,7 +10,9 @@ robots_compare_fetches(
   timeout = 10,
   max_bytes = 524288L,
   safety_level = "strict",
-  fetch_allow_ranges = character()
+  fetch_allow_ranges = character(),
+  redirect_limit = 5L,
+  connect_timeout = NULL
 )
 }
 \arguments{
@@ -48,7 +50,7 @@ robots.txt file; a smaller value is accepted but falls below that floor.}
 whatever ruleset reads the outcome. \code{"strict"}, the default, refuses an
 \code{https} to \code{http} redirect and every address the guard refuses.
 \code{"crawler"} fetches as a public crawler does: it follows an \code{https} to
-\code{http} redirect as an ordinary hop within the five-redirect budget, and
+\code{http} redirect as an ordinary hop within \code{redirect_limit}, and
 still refuses every address the guard refuses. Any other value is a
 call-level error.}
 
@@ -61,6 +63,20 @@ no host bits set. The metadata host names are never reopened, and an
 entry naming exactly one cloud-metadata endpoint (such as
 \code{"169.254.169.254/32"}) is a call-level error, as is \code{NA}, an empty
 string or any other entry the guard cannot read.}
+
+\item{redirect_limit}{A single whole number from 0 to
+\code{.Machine$integer.max}: the most redirects one origin's chain follows.
+Defaults to \code{5L}, the number RFC 9309 section 2.3.1.2 asks crawlers to
+follow at least and Google documents following; \code{0} follows none. Every
+hop is checked by the guard, whatever the limit. Above five the fetch can
+reach a file Google never reads: see "Redirect limit" in
+\code{\link[=robots_fetch]{robots_fetch()}}.}
+
+\item{connect_timeout}{\code{NULL} or a single positive, finite number of
+seconds, rounded up to whole seconds: the most each connection attempt
+may take. \code{NULL}, the default, is 3 seconds. It is never more than
+\code{timeout}, which still covers the whole chain, so a larger value is
+lowered to it.}
 }
 \value{
 An S3 object of class \code{robots_fetch_comparison}: a list of
@@ -89,7 +105,8 @@ the list column \code{values}, the distinct values in order of first
 occurrence.
 
 The attributes \code{max_requests} and \code{requests_made} record the budget and
-how much of it the call spent.
+how much of it the call spent; \code{redirect_limit} and \code{connect_timeout}
+record the limits each chain was fetched with.
 }
 \description{
 An opt-in audit: fetches robots.txt once per planned observation of the
@@ -97,7 +114,8 @@ variants you supply, under a hard request budget, and reports how the
 responses differ. It is meant for spotting a CDN or firewall that answers
 differently by HTTP User-Agent, by origin variant (\code{http} or \code{https}, \code{www}
 or the bare host, a port) or over time. The other fetching functions make
-one request chain per origin (a request and up to five redirects), plus at
+one request chain per origin (a request and, by default, up to five
+redirects), plus at
 most one per distinct cross-site redirect destination when called with
 \code{destination_robots = TRUE}; this one may make several, as \code{variants}
 asks, up to \code{max_requests} requests.

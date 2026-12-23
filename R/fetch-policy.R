@@ -19,6 +19,46 @@ validate_timeout <- function(timeout) {
   invisible(as.double(timeout))
 }
 
+# `redirect_limit` must be one non-missing WHOLE-NUMBER value from 0 (follow
+# none) to `.Machine$integer.max`, coerced to integer. No standard sets a
+# maximum (RFC 9309 section 2.3.1.2 asks for at least five), so none is
+# imposed: `timeout` bounds the chain whatever its length.
+validate_redirect_limit <- function(redirect_limit) {
+  if (!is.numeric(redirect_limit) || length(redirect_limit) != 1L ||
+        is.na(redirect_limit) || redirect_limit < 0 ||
+        redirect_limit != trunc(redirect_limit) ||
+        redirect_limit > .Machine$integer.max) {
+    robots_abort(
+      paste(
+        "`redirect_limit` must be a single whole number from 0 to",
+        "`.Machine$integer.max`."
+      ),
+      "robotstxtr_invalid_redirect_limit"
+    )
+  }
+  as.integer(redirect_limit)
+}
+
+# `connect_timeout` must be NULL (the default limit) or one non-missing,
+# finite, positive numeric value, as `timeout` is.
+validate_connect_timeout <- function(connect_timeout) {
+  if (is.null(connect_timeout)) {
+    return(NULL)
+  }
+  if (!is.numeric(connect_timeout) || length(connect_timeout) != 1L ||
+        is.na(connect_timeout) || !is.finite(connect_timeout) ||
+        connect_timeout <= 0) {
+    robots_abort(
+      paste(
+        "`connect_timeout` must be `NULL` or a single, positive, finite",
+        "numeric value (seconds)."
+      ),
+      "robotstxtr_invalid_connect_timeout"
+    )
+  }
+  as.double(connect_timeout)
+}
+
 # `fetch_user_agent` must be NULL or one non-empty, non-missing character value
 # that ssrfr accepts as a `user_agent`: a valid HTTP field value. ssrfr's own
 # check decides, and its error is re-classed so the call-level error keeps

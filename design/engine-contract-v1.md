@@ -1,7 +1,7 @@
 # Engine-aware robots evaluation contract v1
 
 - Contract ID: `robotstxtr.engine-aware/v1`
-- Schema revision: `2026-11-28.2`
+- Schema revision: `2026-12-23.1`
 - First package release: `robotstxtr 0.2.0`
 - Normative policy source: [`engine-profiles.md`](engine-profiles.md)
 
@@ -33,7 +33,8 @@ The return class is `robots_engine_decisions_v1`, a list with:
 
 Each result expands and persists the ruleset, ruleset revision, matcher backend,
 matcher revision, robots product token, HTTP User-Agent, acquisition byte/time
-limits, redirect limit, SSRF and HTTPS-downgrade guards, and engine body limit.
+limits (the connect timeout as `acquisition_connect_timeout_seconds`), redirect
+limit, SSRF and HTTPS-downgrade guards, and engine body limit.
 It then reports `evidence_status`, `policy_status`, `policy_action`, policy
 reason/provenance/source, `policy_note` (set only on a `claude` reader
 whole-host refusal, `policy_action = "disallow_all"`, in plain words; `NA` on
@@ -51,7 +52,7 @@ decides what the fetch may do on the network and is independent of
 publishes the value set as `safety_levels`: `strict`, the default, and
 `crawler`. `strict` is the acquisition of every earlier revision, unchanged.
 `crawler` follows an `https` to `http` redirect as an ordinary hop within the
-five-redirect budget (ROBO-lwdxzdhw). Every address the guard refuses is still
+redirect budget (ROBO-lwdxzdhw). Every address the guard refuses is still
 refused, never dialed, and keeps `fetch_outcome = ssrf_blocked` and its code in
 `safety_block_reason` at both levels; under `crawler` an address-class refusal
 is recorded as `evidence_status = unreachable_local` (schema revision
@@ -78,6 +79,42 @@ one, so tell a supplied row by `source_kind`, not by `lengths()`. `https_downgra
 `safety_level == "strict"` on a fetched row: `TRUE` under `strict`, as before,
 `FALSE` under `crawler`, and `NA` where no acquisition was configured. The result columns and the legacy
 frames are unchanged.
+
+## Redirect limit and connect timeout
+
+Schema revision `2026-12-23.1` (ADR 0001 §4, amended 2026-12-23) adds
+`redirect_limit` and `connect_timeout` to every function that fetches. The
+defaults are unchanged: five redirects, and 3 seconds or `timeout` when that is
+less.
+
+- `redirect_limit`: a whole number from 0 to `.Machine$integer.max`. Any other
+  value is a call-level error of class `robotstxtr_invalid_redirect_limit`.
+- `connect_timeout`: `NULL` (the default) or a positive, finite number of
+  seconds, rounded up to whole seconds and lowered to `timeout`. Any other
+  value is a call-level error of class `robotstxtr_invalid_connect_timeout`.
+- `timeout` still covers the whole chain, so raise it with `redirect_limit`.
+
+The evidence and results frames report the limits used, as `redirect_limit`
+(until this revision always five) and the new double
+`acquisition_connect_timeout_seconds`; both are `NA` for a supplied body. Every
+legacy `robots` frame gains `redirect_limit` and `connect_timeout` between
+`safety_block_reason` and `redirect_hops`, under the one-schema rule. The
+results of `robots_validate_url()`, `robots_compare_fetches()` and
+`robots_compare_documents()` carry them as attributes, and
+`robots_capture()` in its `controls`.
+
+The contract's new `redirect_limits` table says how many redirects each
+ruleset's engine, and each AI reader, is read to follow (`redirects_followed`,
+`NA` for no maximum), with `provenance` and `source`. A fetched row whose chain
+met more than that takes the ruleset's `redirect_over_budget` cell, whatever
+`evidence_status` says the fetch reached: under `google`, a file seven redirects
+away is `usable_body` in the evidence and `allow_all` /
+`redirect_over_budget_as_404` in the result. A chain that a limit under five
+cut short is `not_evaluated` with the new policy reason
+`redirect_limit_below_five`. The redirects a chain met are `redirect_count`,
+plus one when it stopped at a redirect it did not follow
+(`terminal_redirect_reason` other than `none` and `no_location`). Evidence
+fetched at the default limit reads as before, so no policy revision moved.
 
 ## Stable outcome sets
 

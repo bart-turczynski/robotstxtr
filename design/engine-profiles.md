@@ -119,9 +119,18 @@ share one engine column — each has its own provenance/action:
   - `bing`: `[documentation_gap]`; robotstxtr follows 5 `[application_choice]`; no verdict; to be
     measured (ROBO-ogwchglq).
 
-  The hop budget is one L0 setting, 5, for every ruleset: every engine that documents a robots.txt
-  count documents five. Google's 10-hop figure is for general crawling
+  The hop budget is one L0 setting for every ruleset, `redirect_limit`, 5 by default: every engine
+  that documents a robots.txt count documents five. Google's 10-hop figure is for general crawling
   (`design/engine-fetch-rules-sources.md`).
+
+  A caller may set another limit (ADR 0001 §4, amended 2026-12-23). A chain that met more redirects
+  than the engine follows takes the engine's `over_budget` rule above, whatever it reached:
+  `google` past 5 `[documented]`, `yandex` past 5 `[application_choice]`, `bing` past 10
+  `[observed]` ([crawler-fetch-probes.md](crawler-fetch-probes.md)). `rfc9309` and
+  `assumed_rfc9309` have no maximum and read the file reached `[application_choice]`: §2.3.1.2 only
+  permits giving up. A chain that a limit under five cut short is `not_evaluated` with
+  `policy_reason = redirect_limit_below_five` under every ruleset `[application_choice]`. The
+  validator reports a file past five redirects as `redirect_past_engine_limit` (warning).
 - **`no_location` / `loop`** (malformed redirect) → `evidence_status = http_protocol_error`. No engine
   documents a specific action → `[documentation_gap]`; a product may choose a deterministic result via
   an explicit `application_choice`, never labeled `documented`.
@@ -728,8 +737,9 @@ these are transport failures, not HTTP 206. The broad transport cell stays a gap
 rather than generalizing those two failures to every cause. A ceiling cut is a
 local acquisition limit, not a broken transfer, and stays incomplete below the
 reader's window. Five and six same-host redirects were followed, but acquisition
-keeps its five-hop budget; over-budget stays a gap because neither vendor's
-limit is known. Each cell used a new host, one per variant, on one day. ChatGPT's
+keeps a five-hop budget by default; over-budget stays a gap because neither vendor's
+limit is known, and under a raised `redirect_limit` so does a chain of more than the six
+observed (more than five for `gemini`, which was not measured). Each cell used a new host, one per variant, on one day. ChatGPT's
 single Chat-mode asks carry the strict reading; the API control was inconclusive
 without refusals of unconfirmed wording. A good file that later fails and stored
 copy lifetimes are not modeled.

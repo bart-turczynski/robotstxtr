@@ -298,7 +298,9 @@ Request behavior:
 - verify TLS using the platform defaults;
 - use a 10-second total timeout per origin, including redirects, unless the
   caller supplies another positive value;
-- follow at most five redirects;
+- follow at most five redirects, unless the caller supplies another limit;
+- give each connection attempt at most three seconds, and never more than the
+  total timeout, unless the caller supplies another positive value;
 - allow same- or cross-origin redirects only to `http` or `https`;
 - allow HTTP-to-HTTPS upgrades, but reject every HTTPS-to-HTTP downgrade as
   `redirect_error`;
@@ -319,7 +321,7 @@ Response behavior:
 | `404` or `410` | `missing` | no | `TRUE` / `missing_allow` |
 | any other `400`-`499`, including `408` and `429` | `http_error` | no | `NA` / `fetch_unknown` |
 | any `500`-`599` | `http_error` | no | `NA` / `fetch_unknown` |
-| redirect loop, invalid redirect, HTTPS-to-HTTP downgrade, more than five redirects, or a remaining `300`-`399` response | `redirect_error` | no | `NA` / `fetch_unknown` |
+| redirect loop, invalid redirect, HTTPS-to-HTTP downgrade, more redirects than the limit, or a remaining `300`-`399` response | `redirect_error` | no | `NA` / `fetch_unknown` |
 | DNS, connection, or other non-TLS transport failure | `network_error` | no | `NA` / `fetch_unknown` |
 | TLS failure | `tls_error` | no | `NA` / `fetch_unknown` |
 | timeout | `timeout` | no | `NA` / `fetch_unknown` |

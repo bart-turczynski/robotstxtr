@@ -13,7 +13,9 @@ allowed_by_robots_url(
   ssrf_guard = TRUE,
   safety_level = "strict",
   fetch_allow_ranges = character(),
-  destination_robots = FALSE
+  destination_robots = FALSE,
+  redirect_limit = 5L,
+  connect_timeout = NULL
 )
 }
 \arguments{
@@ -60,7 +62,7 @@ non-empty \code{fetch_allow_ranges} is a call-level error.}
 whatever ruleset reads the outcome. \code{"strict"}, the default, refuses an
 \code{https} to \code{http} redirect and every address the guard refuses.
 \code{"crawler"} fetches as a public crawler does: it follows an \code{https} to
-\code{http} redirect as an ordinary hop within the five-redirect budget, and
+\code{http} redirect as an ordinary hop within \code{redirect_limit}, and
 still refuses every address the guard refuses. Any other value is a
 call-level error.}
 
@@ -79,6 +81,20 @@ also reads the redirect destination's own robots.txt when an origin's
 robots.txt request ended on another site; see "Destination robots.txt"
 in \code{\link[=robots_fetch]{robots_fetch()}}.
 Any other value is a call-level error, raised before any request.}
+
+\item{redirect_limit}{A single whole number from 0 to
+\code{.Machine$integer.max}: the most redirects one origin's chain follows.
+Defaults to \code{5L}, the number RFC 9309 section 2.3.1.2 asks crawlers to
+follow at least and Google documents following; \code{0} follows none. Every
+hop is checked by the guard, whatever the limit. Above five the fetch can
+reach a file Google never reads: see "Redirect limit" in
+\code{\link[=robots_fetch]{robots_fetch()}}.}
+
+\item{connect_timeout}{\code{NULL} or a single positive, finite number of
+seconds, rounded up to whole seconds: the most each connection attempt
+may take. \code{NULL}, the default, is 3 seconds. It is never more than
+\code{timeout}, which still covers the whole chain, so a larger value is
+lowered to it.}
 }
 \value{
 An S3 object of class \code{robots_decisions}: a named list with two

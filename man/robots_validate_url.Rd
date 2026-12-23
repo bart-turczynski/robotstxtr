@@ -14,7 +14,9 @@ robots_validate_url(
   fetch_allow_ranges = character(),
   destination_robots = FALSE,
   per_line = FALSE,
-  extra_crawlers = NULL
+  extra_crawlers = NULL,
+  redirect_limit = 5L,
+  connect_timeout = NULL
 )
 }
 \arguments{
@@ -52,7 +54,7 @@ non-empty \code{fetch_allow_ranges} is a call-level error.}
 whatever ruleset reads the outcome. \code{"strict"}, the default, refuses an
 \code{https} to \code{http} redirect and every address the guard refuses.
 \code{"crawler"} fetches as a public crawler does: it follows an \code{https} to
-\code{http} redirect as an ordinary hop within the five-redirect budget, and
+\code{http} redirect as an ordinary hop within \code{redirect_limit}, and
 still refuses every address the guard refuses. Any other value is a
 call-level error.}
 
@@ -97,13 +99,28 @@ separated by \code{|} from \code{search}, \code{training}, \code{user-triggered}
 Silent tokens may contain single spaces.
 Missing values take the defaults. Inspection reports these annotations
 offline. Near-miss messages include the suggested name's known purposes.}
+
+\item{redirect_limit}{A single whole number from 0 to
+\code{.Machine$integer.max}: the most redirects one origin's chain follows.
+Defaults to \code{5L}, the number RFC 9309 section 2.3.1.2 asks crawlers to
+follow at least and Google documents following; \code{0} follows none. Every
+hop is checked by the guard, whatever the limit. Above five the fetch can
+reach a file Google never reads: see "Redirect limit" in
+\code{\link[=robots_fetch]{robots_fetch()}}.}
+
+\item{connect_timeout}{\code{NULL} or a single positive, finite number of
+seconds, rounded up to whole seconds: the most each connection attempt
+may take. \code{NULL}, the default, is 3 seconds. It is never more than
+\code{timeout}, which still covers the whole chain, so a larger value is
+lowered to it.}
 }
 \value{
 An S3 object of class \code{robots_validations}, containing \code{map} (one row
 per input URL), \code{documents} (one row per distinct fetch source), and
 \code{diagnostics} data frames. With \code{destination_robots = TRUE} it also has
 \code{destination_documents}, \code{destination_diagnostics} (the columns of
-\code{documents} and \code{diagnostics}) and \code{destination_map}.
+\code{documents} and \code{diagnostics}) and \code{destination_map}. The attributes
+\code{redirect_limit} and \code{connect_timeout} record the limits used.
 }
 \description{
 Uses \code{\link[=robots_fetch]{robots_fetch()}} unchanged, then validates each distinct stored raw body
@@ -179,6 +196,11 @@ does not document it; when the page reached is HTML, the message says
 the robots.txt is effectively missing. The fetch itself is unchanged,
 unless \code{destination_robots = TRUE} asks for the destination's own
 robots.txt as well.
+
+A \code{redirect_limit} above five can reach a file no engine is documented to
+read. Such a document gets \code{redirect_past_engine_limit} (warning), and an
+engine's reading of an outcome met past its own limit says that it stopped
+before it.
 
 With \code{destination_robots = TRUE}, each destination robots.txt read (see
 "Destination robots.txt" in \code{\link[=robots_fetch]{robots_fetch()}}) is validated as an origin

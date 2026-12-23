@@ -45,11 +45,12 @@ Source: RFC 9309, <https://www.rfc-editor.org/rfc/rfc9309.html>, read 2026-11-05
   across authorities". `[documented]` The requirement is a SHOULD floor. It sets no maximum.
   engine-profiles.md §3 said "requires", which is stronger than the RFC's wording; corrected
   on ADR 0001's acceptance.
-- **robotstxtr's count.** robotstxtr follows exactly five and stops on the sixth 3xx
+- **robotstxtr's count.** By default robotstxtr follows exactly five and stops on the sixth 3xx
   (`acquire_redirect_limit <- 5L` in `R/acquire.R`; `max_redirects` is that budget plus one,
   so the sixth 3xx comes back as `over_budget` with its `Location`).
   `[application_choice]` Five meets the floor. It is also the figure Google cites through RFC
-  1945, so one budget serves every documented engine.
+  1945, so one budget serves every documented engine. A caller may set another limit
+  (`redirect_limit`; ADR 0001 §4, amended 2026-12-23).
 - **After the last hop.** §2.3.1.2: "If there are more than five consecutive redirects,
   crawlers MAY assume that the robots.txt file is unavailable." Unavailable is §2.3.1.3, where
   a crawler MAY access any resource. robotstxtr maps `over_budget` to `allow_all`

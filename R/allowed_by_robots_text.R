@@ -254,6 +254,8 @@ allowed_by_robots_text <- function(robots_txt, url, user_agent,
     # evidence of a supplied body.
     terminal_redirect_reason = "none",
     safety_block_reason = NA_character_,
+    redirect_limit = NA_integer_,
+    connect_timeout = NA_real_,
     stringsAsFactors = FALSE
   )
   # No fetch, so no redirect hops (ROBO-cscdbael).

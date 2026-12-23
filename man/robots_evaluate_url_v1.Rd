@@ -17,7 +17,9 @@ robots_evaluate_url_v1(
   fetch_allow_ranges = character(),
   url_normalization = "rfc3986",
   reader = NULL,
-  url_steps = NULL
+  url_steps = NULL,
+  redirect_limit = 5L,
+  connect_timeout = NULL
 )
 }
 \arguments{
@@ -81,7 +83,7 @@ non-empty \code{fetch_allow_ranges} is a call-level error.}
 whatever ruleset reads the outcome. \code{"strict"}, the default, refuses an
 \code{https} to \code{http} redirect and every address the guard refuses.
 \code{"crawler"} fetches as a public crawler does: it follows an \code{https} to
-\code{http} redirect as an ordinary hop within the five-redirect budget, and
+\code{http} redirect as an ordinary hop within \code{redirect_limit}, and
 still refuses every address the guard refuses. Any other value is a
 call-level error.}
 
@@ -119,6 +121,20 @@ URL steps, or a character vector of step names from
 \code{character()} reads the URL as given. Leave \code{url_normalization} out
 when it is given. See the section "Experimental URL steps" of
 \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}.}
+
+\item{redirect_limit}{A single whole number from 0 to
+\code{.Machine$integer.max}: the most redirects one origin's chain follows.
+Defaults to \code{5L}, the number RFC 9309 section 2.3.1.2 asks crawlers to
+follow at least and Google documents following; \code{0} follows none. Every
+hop is checked by the guard, whatever the limit. Above five the fetch can
+reach a file Google never reads: see "Redirect limit" in
+\code{\link[=robots_fetch]{robots_fetch()}}.}
+
+\item{connect_timeout}{\code{NULL} or a single positive, finite number of
+seconds, rounded up to whole seconds: the most each connection attempt
+may take. \code{NULL}, the default, is 3 seconds. It is never more than
+\code{timeout}, which still covers the whole chain, so a larger value is
+lowered to it.}
 }
 \value{
 A \code{robots_engine_decisions_v1} object with \code{results}, neutral
@@ -183,6 +199,17 @@ experimental \code{url_steps} replaces the reader's URL steps as there (its
 section "Experimental URL steps"); apart from \code{"whatwg_serialize"}, as
 above, it never changes what is fetched.
 
+\code{redirect_limit} decides how far the fetch goes, never how far an engine
+does. The evidence records what the chain reached; a row whose chain met
+more redirects than the engine of its ruleset follows (five for \code{google} and
+\code{yandex}, ten for \code{bing}, six for the \code{"claude"} and \code{"chatgpt"} readers
+and five for \code{"gemini"}; \code{robots_engine_contract_v1()$redirect_limits})
+gets the policy of a chain over that limit, whatever file or status lay
+behind it: under \code{google} \code{allow_all} with \code{policy_reason = "redirect_over_budget_as_404"}. \code{rfc9309} and \code{assumed_rfc9309} have no
+maximum, since RFC 9309 section 2.3.1.2 only permits giving up after five,
+so they read the file reached. A chain that a \code{redirect_limit} under five
+cut short is \code{not_evaluated} with \code{policy_reason = "redirect_limit_below_five"} under every ruleset.
+
 \code{reader} reads the fetched file as in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}, and
 fetches with \code{fetch_user_agent}, never as the agent. The \code{"claude"}
 and \code{"chatgpt"} readers model only the HTTP failure codes measured on
@@ -195,8 +222,8 @@ A good file later failing is untested. Other 4xx/5xx, 206, transport and
 over-budget redirects stay \code{documentation_gap}, including all Gemini
 failure cells: a 300 s hang and a cut 200 body do not establish DNS,
 TLS or refused-connection policy. A cut 200 is a transport failure, not
-HTTP 206. Both vendors followed six redirects; acquisition keeps its
-five-hop budget because their actual limit is unknown.
+HTTP 206. Both vendors followed six redirects; \code{redirect_limit} stays five
+by default because their actual limit is unknown.
 A 200 or another 2xx body other than 206 is read with the rules, unless
 Claude's size refusal applies. The live agents do not read the
 file this call fetches: ChatGPT-User follows \code{OAI-SearchBot}'s stored

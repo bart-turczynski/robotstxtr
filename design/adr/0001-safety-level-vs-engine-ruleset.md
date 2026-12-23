@@ -3,7 +3,7 @@ status: accepted
 date: 2026-11-05
 accepted: 2026-11-05
 tracking: ROBO-xdlzicrq
-amended: 2026-11-09 (ROBO-phfbpfiy, Google's window is 512,000 bytes, not 524,288); 2026-11-11 (ROBO-aoslfvnx, 6to4, Teredo and ISATAP leave the address class); 2026-11-28 (ROBO-wjgpdpcv, the uncut Yandex line is 512,000 bytes, not 500,000); 2026-11-28 (ROBO-wjgpdpcv, ba6658f, only a ceiling cut proves the Yandex line at 512,000 bytes)
+amended: 2026-11-09 (ROBO-phfbpfiy, Google's window is 512,000 bytes, not 524,288); 2026-11-11 (ROBO-aoslfvnx, 6to4, Teredo and ISATAP leave the address class); 2026-11-28 (ROBO-wjgpdpcv, the uncut Yandex line is 512,000 bytes, not 500,000); 2026-11-28 (ROBO-wjgpdpcv, ba6658f, only a ceiling cut proves the Yandex line at 512,000 bytes); 2026-12-23 (§4, callers may set the redirect limit and the connect timeout)
 ---
 
 # ADR 0001: The safety level and the engine ruleset are separate settings
@@ -177,6 +177,31 @@ engine does past its last hop stays `documentation_gap`: it is to be measured wi
 files (ROBO-ogwchglq, parked), not inferred. robotstxtr does not search Bing's documentation
 again at each release; its `bing` cells stay `documentation_gap` with `assumed_rfc9309` beside
 them until that measurement.
+
+**Amended 2026-12-23 (maintainer): the caller may set the budget.** No standard sets a maximum: RFC
+9309 §2.3.1.2 asks for at least five, and crawlers differ (Google 5, Bing observed following 10,
+the WHATWG Fetch limit 20). So five stays the default for every ruleset and both levels, and every
+fetching function takes `redirect_limit` (0 or more) and `connect_timeout` (default 3 seconds,
+never more than `timeout`). It is still one L0 setting that no ruleset changes, and `redirect_limit`
+in the evidence is the value used. Every hop passes the same guard and loop checks.
+
+A raised limit must not credit an engine with a file it would have stopped short of, so the ruleset
+now reads the chain's length before what the chain reached:
+
+- **More redirects than the engine follows** (`google` 5 `[documented]`, `yandex` 5
+  `[application_choice]`, `bing` 10 `[observed]`, the `claude` and `chatgpt` readers 6
+  `[observed]`, `gemini` 5 `[application_choice]`): the row takes the ruleset's
+  `redirect_over_budget` cell, as it does when the fetch itself stops there. The evidence keeps
+  what was reached.
+- **`rfc9309` and `assumed_rfc9309`** have no maximum. Giving up past five is a MAY, so they read
+  the file reached.
+- **A chain that a limit under five cut short** is `not_evaluated` / `redirect_limit_below_five`
+  under every ruleset: the stop is the caller's, and an engine that follows five went on.
+
+A fetch at the default limit reads as before. `bing` at the default still stops at five, short of
+the ten observed, and keeps its `documentation_gap`. `robots_engine_contract_v1()$redirect_limits`
+publishes the counts. This is not the per-ruleset hop budget rejected below: the fetch makes the
+same requests whatever the ruleset.
 
 ### 5. Oversized files belong to the ruleset
 

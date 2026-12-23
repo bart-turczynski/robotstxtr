@@ -18,7 +18,9 @@ robots_compare_documents(
   timeout = 10,
   max_bytes = 524288L,
   safety_level = "strict",
-  fetch_allow_ranges = character()
+  fetch_allow_ranges = character(),
+  redirect_limit = 5L,
+  connect_timeout = NULL
 )
 }
 \arguments{
@@ -88,6 +90,10 @@ other single whole number up to \code{.Machine$integer.max} is passed to
 \item{timeout, max_bytes, safety_level, fetch_allow_ranges}{Fetch controls
 for \code{url} rows, validated as \code{\link[=robots_fetch]{robots_fetch()}} validates them and passed
 to \code{\link[=robots_compare_fetches]{robots_compare_fetches()}} when \code{max_requests > 0}.}
+
+\item{redirect_limit, connect_timeout}{The redirect limit and connect
+timeout for \code{url} rows, as \code{\link[=robots_fetch]{robots_fetch()}} takes them. A reader's
+decision still stops at the redirects its engine follows.}
 }
 \value{
 A list of class \code{robotstxtr_document_comparison}. Every table is
@@ -153,16 +159,17 @@ With the \code{decisions} level:
 \itemize{
 \item \code{cells}, one row per (evaluation key, reader, token, probe): the key
 columns \code{body_label}, \code{capture_state}, \code{http_status},
-\code{termination_reason} and \code{terminal_redirect_reason} (below), then
-\code{reader}, \code{token}, \code{probe_id}, \code{url_decision}, \code{reason},
-\code{matcher_status} (the decision source the evaluator reports),
-\code{matched_line}, \code{matched_rule_type}, \code{matched_rule_value_raw} and
-\code{selected_group_lines} (list columns), \code{group_token},
-\code{reader_status}, \code{group_selection}, \code{group_selection_provenance},
-\code{group_selection_source}, \code{group_note}, \code{rfc9309_basis} and
+\code{termination_reason}, \code{terminal_redirect_reason} and
+\code{redirects_past_five} (below), then \code{reader}, \code{token}, \code{probe_id},
+\code{url_decision}, \code{reason}, \code{matcher_status} (the decision source the
+evaluator reports), \code{matched_line}, \code{matched_rule_type},
+\code{matched_rule_value_raw} and \code{selected_group_lines} (list columns),
+\code{group_token}, \code{reader_status}, \code{group_selection},
+\code{group_selection_provenance}, \code{group_selection_source}, \code{group_note},
+\code{rfc9309_basis} and
 \code{rfc9309_basis_points}.
 \item \code{document_cells}, joining each document to its cells: \code{document_id},
-the five key columns, \code{probe_id}, \code{url} (a path probe joined to the
+the six key columns, \code{probe_id}, \code{url} (a path probe joined to the
 document's scope; an absolute probe as written) and \code{scope_assumed}
 (\code{TRUE} where the document has no scope and \verb{https://scope.invalid}
 stands in).
@@ -174,7 +181,8 @@ report one) differs: \code{pair_id}, \code{from_document_id},
 \code{change} (list column of \code{decision}, \code{reason}, \code{deciding_line},
 \code{selected_group}), \code{returning}, and \code{from_} and \code{to_} columns for
 \code{body_label}, \code{capture_state}, \code{http_status}, \code{termination_reason},
-\code{terminal_redirect_reason}, \code{url_decision}, \code{reason},
+\code{terminal_redirect_reason}, \code{redirects_past_five}, \code{url_decision},
+\code{reason},
 \code{matcher_status}, \code{matched_line}, \code{matched_rule_type}, \code{group_token}
 and \code{reader_status}.
 }
@@ -219,22 +227,26 @@ letter case alone gives no row under \code{yandex}), \code{type}, \code{name_raw
 }
 
 The list's attributes record the call: \code{levels}, \code{max_requests},
-\code{requests_made} and \code{package_version}.
+\code{requests_made}, \code{redirect_limit} and \code{connect_timeout} (the limits
+\code{url} rows are fetched with) and \code{package_version}.
 
 \strong{Evaluation keys.} The same bytes evaluate differently under another
 status or cut (a google cut under 512,000 bytes is
 \code{incomplete_evidence}, a Yandex 200 over 512,000 bytes \code{allow_all}
 where the supplied bytes read their rules), so \code{cells} are keyed on
 (\code{body_label}, \code{capture_state}, \code{http_status}, \code{termination_reason},
-\code{terminal_redirect_reason}) and each key is evaluated once per reader,
-in one \code{evaluate_rows_v1()} batch per reader: \code{capture_state}
-\code{"truncated"} or \code{"complete"} (\code{unknown} is evaluated as complete),
-\code{http_status} the final status evaluated (\code{NA} for supplied bytes),
-\code{termination_reason} \code{"ceiling"} for a \code{url} row's body cut or refused
-at \code{max_bytes}, \code{NA} for a stored cut, \code{"none"} otherwise, and
+\code{terminal_redirect_reason}, \code{redirects_past_five}) and each key is
+evaluated once per reader, in one \code{evaluate_rows_v1()} batch per reader:
+\code{capture_state} \code{"truncated"} or \code{"complete"} (\code{unknown} is evaluated as
+complete), \code{http_status} the final status evaluated (\code{NA} for supplied
+bytes), \code{termination_reason} \code{"ceiling"} for a \code{url} row's body cut or
+refused at \code{max_bytes}, \code{NA} for a stored cut, \code{"none"} otherwise, and
 \code{terminal_redirect_reason} a \code{url} row's own (\code{over_budget}, \code{loop},
 \code{no_location} or \code{"none"}), \code{no_location} for a stored 3xx, \code{"none"}
-otherwise. A document with an \code{http_status} but no body label (not
+otherwise, and \code{redirects_past_five} how many redirects past five a
+\code{url} row's chain met, \code{0} otherwise: a \code{redirect_limit} above five can
+reach a file that Google, which stops after five, never reads. A
+document with an \code{http_status} but no body label (not
 2xx, a fetch that stored no body, or a \code{url} row whose fetch ended in
 a redirect error, under its last hop's status) is keyed
 \verb{status_<code>} in \code{body_label}, with \code{capture_state} \code{NA}. A document

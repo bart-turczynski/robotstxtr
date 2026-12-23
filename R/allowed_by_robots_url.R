@@ -148,7 +148,9 @@ allowed_by_robots_url <- function(url, user_agent, timeout = 10,
                                   ssrf_guard = TRUE,
                                   safety_level = "strict",
                                   fetch_allow_ranges = character(),
-                                  destination_robots = FALSE) {
+                                  destination_robots = FALSE,
+                                  redirect_limit = 5L,
+                                  connect_timeout = NULL) {
   # --- Call-level validation / shared fetch controls (PRD 6.6). Complete ALL
   # validation before building the fetch plan so a bad argument aborts the whole
   # call even when no row is fetch-eligible. --------------------------------
@@ -158,6 +160,7 @@ allowed_by_robots_url <- function(url, user_agent, timeout = 10,
   n <- length(url)
   user_agent <- expand_user_agent(user_agent, n)
   timeout <- validate_timeout(timeout)
+  limits <- acquire_limits(timeout, redirect_limit, connect_timeout)
   validate_fetch_user_agent(fetch_user_agent)
   max_bytes_int <- validate_max_bytes(max_bytes)
   validate_ssrf_guard(ssrf_guard)
@@ -189,7 +192,9 @@ allowed_by_robots_url <- function(url, user_agent, timeout = 10,
     timeout = timeout, max_bytes = max_bytes_int,
     fetch_user_agent = fetch_user_agent, ssrf_guard = ssrf_guard,
     safety_level = safety_level, fetch_allow_ranges = fetch_allow_ranges,
-    destination_robots = destination_robots
+    destination_robots = destination_robots,
+    redirect_limit = limits$redirect_limit,
+    connect_timeout = limits$connect_timeout
   )
   robots <- fetch$robots
 

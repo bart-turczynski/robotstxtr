@@ -397,7 +397,7 @@ rows; a derived probe only for the keys of its component's documents
 derived-probe rows in `document_cells`, nor here unless it shares its
 evaluation key with a paired document. The cells the decision walk
 evaluates for its other versions (`decision_changes`) are not reported. The evaluation key is (`body_label`, `capture_state`, `http_status`,
-`termination_reason`, `terminal_redirect_reason`), not `body_label` alone
+`termination_reason`, `terminal_redirect_reason`, `redirects_past_five`), not `body_label` alone
 (amendment of 2026-12-05): the same bytes evaluate differently under
 another status or cut (a google cut under 512000 bytes is
 `incomplete_evidence`, a Yandex 200 over 512000 bytes is `allow_all`).
@@ -406,11 +406,13 @@ complete), `http_status` the final status evaluated (`NA` for supplied
 bytes), `termination_reason` `ceiling` for a URL row's body cut or refused
 at `max_bytes`, `NA` for a stored cut, else `none`, and
 `terminal_redirect_reason` a URL row's own, `no_location` for a stored
-3xx, else `none`. A document with an `http_status` but no labeled body
+3xx, else `none`. `redirects_past_five` (2026-12-23) is how many redirects
+past five a URL row's chain met, else 0: under a raised `redirect_limit` the
+same bytes can lie past the redirects Google follows. A document with an `http_status` but no labeled body
 (not 2xx, a fetch that stored no body, a redirect error under its last
 hop's status) is keyed `status_<code>` in `body_label`, with
 `capture_state` `NA`; a document that is not `ok` has no cells.
-Columns: the five key columns, `reader`, `token`, `probe_id`,
+Columns: the six key columns, `reader`, `token`, `probe_id`,
 `url_decision`, `reason` and `matcher_status` (the evaluator's decision
 source, so a default allowance stays apart from a matched Allow),
 `matched_line`, `matched_rule_type`, `matched_rule_value_raw` and
