@@ -25,9 +25,10 @@
 #'
 #' * a table or column taken from the object, and any subset of the object,
 #'   such as `head(x)` or `x[1]`, which is a plain list;
-#' * `unclass()`, `print.default()`, `as.character()`, `toString()`,
-#'   `dput()`, `format()` or `print()` of a data frame that holds the object
-#'   in a list column, and object viewers;
+#' * `format()` of a plain list that holds the object, and `format()` or
+#'   `print()` of a data frame that holds it in a list column;
+#' * `unclass()`, `print.default()`, `as.character()`, `toString()`, `dput()`
+#'   and object viewers;
 #' * `saveRDS()`, `serialize()` and any other export: treat the files as
 #'   private;
 #' * [robots_body()], which shows the start of the stored file;
@@ -55,6 +56,19 @@
 #' @name robots_display
 NULL
 
+display_destination_tables <- c(
+  "destinations", "destination_documents", "destination_diagnostics",
+  "destination_map"
+)
+
+# The tables the `decisions` and `rules` levels add, in the order returned.
+# Named here, so an element a caller added is never read or shown.
+display_comparison_tables <- c(
+  "pair_readers", "cells", "document_cells", "decision_changes", "probes",
+  "rules", "group_changes", "rule_changes", "other_lines",
+  "other_line_changes"
+)
+
 # "1 input", "2 inputs".
 display_count <- function(n, noun) {
   sprintf("%d %s%s", n, noun, if (n == 1L) "" else "s")
@@ -77,10 +91,12 @@ display_preview <- function(frame) {
   }
 }
 
-# The last line of every display: where the omitted values are.
-display_hint <- function(...) {
+# The last line of every display: where the omitted values are. The tables a
+# `destination_robots = TRUE` call adds are named when `x` has them.
+display_hint <- function(x, ...) {
+  tables <- c(..., intersect(display_destination_tables, names(x)))
   cat("URLs and other input text are not shown; see ",
-      paste0("$", c(...), collapse = ", "), "\n", sep = "")
+      paste0("$", tables, collapse = ", "), "\n", sep = "")
 }
 
 display_header <- function(x) {
@@ -176,23 +192,24 @@ str.robotstxtr_document_comparison <- function(object, ...) {
 #' @export
 print.robotstxtr_document_comparison <- function(x, ...) {
   display_header(x)
-  if (nrow(x$documents) > 0L) {
-    cat("Document status: ", display_tally(x$documents$document_status), "\n",
-        sep = "")
+  if (nrow(x$documents) == 0L) {
+    return(invisible(x))
   }
+  cat("Document status: ", display_tally(x$documents$document_status), "\n",
+      sep = "")
   if (nrow(x$pairs) > 0L) {
     equal <- x$pairs$bytes_equal
     cat(sprintf("Pairs: %d identical, %d different, %d not compared\n",
                 sum(equal, na.rm = TRUE), sum(!equal, na.rm = TRUE),
                 sum(is.na(equal))))
   }
-  tables <- setdiff(names(x), c("documents", "readers", "pairs"))
+  tables <- intersect(display_comparison_tables, names(x))
   if (length(tables) > 0L) {
     print(
       data.frame(table = tables, rows = vapply(x[tables], nrow, integer(1L))),
       row.names = FALSE, right = FALSE
     )
   }
-  display_hint("documents", "pairs")
+  display_hint(x, "documents", "pairs")
   invisible(x)
 }

@@ -5330,7 +5330,7 @@ print.robots_engine_decisions_v1 <- function(x, ...) {
         cat("Group note: ", note, "\n", sep = "")
       }
     }
-    display_hint("results", "evidence")
+    display_hint(x, "results", "evidence")
   }
   invisible(x)
 }

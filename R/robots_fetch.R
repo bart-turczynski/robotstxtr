@@ -664,7 +664,7 @@ print.robots_fetches <- function(x, ...) {
     display_preview(
       x$map[c("input_id", "source_id", "http_status", "fetch_outcome")]
     )
-    display_hint("map", "robots")
+    display_hint(x, "map", "robots")
   }
   invisible(x)
 }

@@ -430,6 +430,6 @@ print.robots_fetch_comparison <- function(x, ...) {
     "observation_id", "variant_id", "repeat_index", "observation_status",
     "http_status", "body_label"
   )])
-  display_hint("observations", "comparison")
+  display_hint(x, "observations", "comparison")
   invisible(x)
 }

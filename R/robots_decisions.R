@@ -52,7 +52,7 @@ print.robots_decisions <- function(x, ...) {
       sum(is.na(results$allowed))
     ))
     display_preview(results[c("input_id", "allowed", "decision_source")])
-    display_hint("results", "robots")
+    display_hint(x, "results", "robots")
   }
   invisible(x)
 }

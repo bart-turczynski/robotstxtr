@@ -2357,7 +2357,7 @@ print.robots_validations <- function(x, ...) {
     )
   }
   if (nrow(documents) > 0L || nrow(x$diagnostics) > 0L) {
-    display_hint("documents", "diagnostics", "map")
+    display_hint(x, "documents", "diagnostics", "map")
   }
   invisible(x)
 }

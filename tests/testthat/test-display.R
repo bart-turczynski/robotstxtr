@@ -40,7 +40,7 @@ leak_objects <- function() {
       max_requests = 10
     ),
     validation = robots_validate_text(body, source_id = "leaksource"),
-    validation_url = robots_validate_url(urls),
+    validation_url = robots_validate_url(urls, destination_robots = TRUE),
     documents = robots_compare_documents(
       data.frame(
         document_id = c("leakdoc1", "leakdoc2", "leakdoc3"),
@@ -135,9 +135,35 @@ test_that("an empty result displays its header", {
   objects <- list(
     robots_fetch(none), allowed_by_robots_text("", none, "bot"),
     robots_validate_url(none),
-    robots_compare_fetches(data.frame(url = none), max_requests = 1)
+    robots_compare_fetches(data.frame(url = none), max_requests = 1),
+    robots_compare_documents(
+      data.frame(document_id = none, text = none), tokens = "bot"
+    )
   )
   for (x in objects) {
     expect_identical(capture.output(print(x)), format(x))
   }
+})
+
+test_that("the last line names the destination tables a call added", {
+  x <- leak_objects()
+  last <- function(x) utils::tail(capture.output(print(x)), 1L)
+  expect_match(last(x$fetches), "$destinations, $destination_map",
+               fixed = TRUE)
+  expect_match(
+    last(x$validation_url),
+    "$destination_documents, $destination_diagnostics, $destination_map",
+    fixed = TRUE
+  )
+  expect_no_match(last(x$decisions), "destination")
+})
+
+test_that("an element a caller added to a comparison is not displayed", {
+  x <- robots_compare_documents(
+    data.frame(document_id = "a", text = "User-agent: *\n"), tokens = "bot"
+  )
+  plain <- capture.output(print(x))
+  x$leaknote <- "leaktext"
+  x$leaktable <- data.frame(leak = 1)
+  expect_identical(capture.output(print(x)), plain)
 })

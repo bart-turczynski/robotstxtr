@@ -79,9 +79,10 @@ These read the object's contents, so keep their output out of shared logs:
 \itemize{
 \item a table or column taken from the object, and any subset of the object,
 such as \code{head(x)} or \code{x[1]}, which is a plain list;
-\item \code{unclass()}, \code{print.default()}, \code{as.character()}, \code{toString()},
-\code{dput()}, \code{format()} or \code{print()} of a data frame that holds the object
-in a list column, and object viewers;
+\item \code{format()} of a plain list that holds the object, and \code{format()} or
+\code{print()} of a data frame that holds it in a list column;
+\item \code{unclass()}, \code{print.default()}, \code{as.character()}, \code{toString()}, \code{dput()}
+and object viewers;
 \item \code{saveRDS()}, \code{serialize()} and any other export: treat the files as
 private;
 \item \code{\link[=robots_body]{robots_body()}}, which shows the start of the stored file;
