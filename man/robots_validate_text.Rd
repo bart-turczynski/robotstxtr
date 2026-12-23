@@ -530,6 +530,17 @@ for ClaudeBot in a file that also names it with a version
 (\code{ClaudeBot/1.0}).
 The line keeps its \code{user_agent_cut} row, and one holding a second
 directive key gets \code{directive_in_value} only. \cr
+\code{user_agent_product_name} \tab info \tab
+A User-agent value that is exactly \code{Claude}, in any ASCII case:
+Anthropic's product name, not a crawler's. The crawler is called
+\code{ClaudeBot}, and \code{Claude-User} and \code{Claude-SearchBot} are
+separate names. The message suggests adding a
+\code{User-agent: ClaudeBot} line, or gives the line that already names
+it. Claude-User was observed not to take \code{Claude} as its name;
+whether ClaudeBot or Claude-SearchBot does is not known, so the message
+says to keep the line. No other product name is reported. A line that
+gets \code{user_agent_near_miss}, which only a name in
+\code{extra_crawlers} can cause here, does not get this row. \cr
 \code{rule_without_user_agent} \tab error \tab
 An Allow or Disallow outside a group for Google, or one that some
 readers keep and others leave outside a group after an empty User-agent.

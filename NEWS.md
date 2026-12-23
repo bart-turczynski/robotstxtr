@@ -34,6 +34,8 @@
 
 * The `bing` backend obeys eleven misspelled field names for `bingbot`, such as `Disalow`, and three for `adidxbot`, as Bing Webmaster Tools' tester did on two dates; validator rows follow (ROBO-tteivedo).
 
+* Validator: new `user_agent_product_name` notes that `User-agent: Claude` is a product name and the crawler is called `ClaudeBot` (#55).
+
 * Validator: new `user_agent_near_miss` reports a misspelled crawler name such as `Googlebot-Imag`; `extra_crawlers` adds names of your own (ROBO-zinrdljp).
 
 * Validator: `duplicate_rule` and `disallow_tied_by_allow` no longer count a line that the package's Bing, Yandex or RFC 9309 matcher ignores, such as `Disallow /x`, against one it applies (ROBO-vdjtxkzx).

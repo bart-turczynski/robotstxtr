@@ -487,6 +487,17 @@ validation_unsupported <- c(
 #'     (\code{ClaudeBot/1.0}).
 #'     The line keeps its \code{user_agent_cut} row, and one holding a second
 #'     directive key gets \code{directive_in_value} only. \cr
+#'   \code{user_agent_product_name} \tab info \tab
+#'     A User-agent value that is exactly \code{Claude}, in any ASCII case:
+#'     Anthropic's product name, not a crawler's. The crawler is called
+#'     \code{ClaudeBot}, and \code{Claude-User} and \code{Claude-SearchBot} are
+#'     separate names. The message suggests adding a
+#'     \code{User-agent: ClaudeBot} line, or gives the line that already names
+#'     it. Claude-User was observed not to take \code{Claude} as its name;
+#'     whether ClaudeBot or Claude-SearchBot does is not known, so the message
+#'     says to keep the line. No other product name is reported. A line that
+#'     gets \code{user_agent_near_miss}, which only a name in
+#'     \code{extra_crawlers} can cause here, does not get this row. \cr
 #'   \code{rule_without_user_agent} \tab error \tab
 #'     An Allow or Disallow outside a group for Google, or one that some
 #'     readers keep and others leave outside a group after an empty User-agent.
@@ -3924,6 +3935,16 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       found$message
     )
   }
+  # `Claude`, a product name and not a crawler's (#55).
+  found <- user_agent_product_name_rows(groups$agents, raw_lines, found$line)
+  if (nrow(found) > 0L) {
+    add_chunk(
+      found$line, found$severity, found$code, found$directive,
+      vapply(raw_lines[found$line], render_validation_line, "",
+             USE.NAMES = FALSE),
+      found$message
+    )
+  }
   # The AI-training policy token (ROBO-kzyfejcv). A cut body is checked on
   # the lines before the cut: a User-agent line past it could still join
   # the last group (stacking the token, or making a token-only group
@@ -6234,6 +6255,50 @@ user_agent_near_miss_rows <- function(groups, raw_lines, bytes, read,
       agents$name[at], token, crawlers$operator[crawler],
       crawlers$purpose[crawler], retired, ignoring,
       reader, effect, ifelse(kind == "google", nul_reading, "")
+    )
+  )
+}
+
+# The user_agent_product_name rows (#55): a User-agent value that is exactly
+# `Claude` in any ASCII case. The owner approved this name only. Claude-User
+# was observed on 2026-12-07 not to take it as its name
+# (design/reader-token-model.md, section 10). No crawl has answered it for
+# ClaudeBot or Claude-SearchBot, so the message claims nothing about them and
+# never advises deleting the line. `near_miss` holds the lines with a
+# user_agent_near_miss row, which only an added crawler name can give such a
+# value; they get no second row. A line holding a NUL is left out: Google's
+# value ends there, and it is not all that was written.
+user_agent_product_name_rows <- function(agents, raw_lines,
+                                         near_miss = integer()) {
+  # Matched as bytes: a value need not be valid text.
+  letters_only <- !agents$hidden &
+    grepl("^[A-Za-z]+$", agents$value, perl = TRUE, useBytes = TRUE)
+  names_it <- function(name) {
+    at <- which(letters_only)
+    at <- at[ascii_lower(agents$value[at]) == name]
+    nul <- vapply(raw_lines[agents$line[at]],
+                  function(line) any(line == as.raw(0L)), NA)
+    agents$line[at[!nul]]
+  }
+  line <- setdiff(names_it("claude"), near_miss)
+  if (length(line) == 0L) {
+    return(ai_training_rows())
+  }
+  crawler <- names_it("claudebot")
+  ai_training_rows(
+    line, "info", "user_agent_product_name", "user-agent",
+    paste0(
+      "`Claude` is a product name; the crawler is called `ClaudeBot`. ",
+      if (length(crawler) == 0L) {
+        paste0("If this group is meant for it, add a `User-agent: ClaudeBot` ",
+               "line next to this one.")
+      } else {
+        sprintf("The file also names `ClaudeBot`, at line %d.", crawler[[1L]])
+      },
+      " Whether ClaudeBot takes `Claude` as its name too is not known, so ",
+      "keep this line. Claude-User and Claude-SearchBot are separate names: ",
+      "Claude-User was observed not to take `Claude` as its name, and ",
+      "whether Claude-SearchBot does is not known."
     )
   )
 }
