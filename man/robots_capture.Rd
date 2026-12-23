@@ -66,7 +66,9 @@ storage. This in-memory collector provides no access control, encryption
 or automatic deletion. Protect the ordinary result too. Inspection and
 serialization can reveal credentials, cookies, addresses and binary data.
 Keep these objects out of logs. Only the collector's display methods and
-\code{summary()} give counts alone. Extraction returns sensitive data invisibly.
+\code{summary()} give counts alone; the ordinary result's leave out URLs and
+other input text (see \link{robots_display}). Extraction returns sensitive data
+invisibly.
 }
 \examples{
 private <- robots_capture("example", include_sensitive = TRUE)

@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Printing, `format()` and `str()` of result objects now show counts, row numbers and status codes, not URLs, user agents, labels or error text; the tables, serialization and exports still hold them (#25).
+
 * Functions that fetch take `redirect_limit` (default 5) and `connect_timeout` (default 3 seconds) and report the values used; engine results never read a file past the redirects that engine follows (RFC 9309 §2.3.1.2).
 
 * `robots_inspect_user_agents()` reports crawler operators, purposes and coverage and accepts your own crawler table.

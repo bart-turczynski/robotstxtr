@@ -16,8 +16,9 @@
 }
 \description{
 Prints a compact one-line header (result and source counts), an
-allow/disallow/unknown tally, and a preview of up to ten result rows. Large
-body values are never shown. Returns the object invisibly.
+allow/disallow/unknown tally, and a preview of up to ten result rows: row
+number, answer and decision source. URLs, user agents and body values are
+never shown. Returns the object invisibly.
 }
 \examples{
 # allowed_by_robots_text() matches a supplied body with no network access.
@@ -27,4 +28,9 @@ decisions <- allowed_by_robots_text(
   "my-bot"
 )
 print(decisions)
+# The URLs are in the results table.
+decisions$results[c("url", "allowed")]
+}
+\seealso{
+\link{robots_display} for what a display leaves out and how to see it.
 }

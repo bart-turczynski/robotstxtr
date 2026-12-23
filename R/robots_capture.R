@@ -21,7 +21,9 @@ robots_origin_key <- function(url) {
 #' or automatic deletion. Protect the ordinary result too. Inspection and
 #' serialization can reveal credentials, cookies, addresses and binary data.
 #' Keep these objects out of logs. Only the collector's display methods and
-#' `summary()` give counts alone. Extraction returns sensitive data invisibly.
+#' `summary()` give counts alone; the ordinary result's leave out URLs and
+#' other input text (see [robots_display]). Extraction returns sensitive data
+#' invisibly.
 #'
 #' @param call_id A nonempty string unique to the call, assigned by the caller.
 #' @param include_sensitive Set to `TRUE` to consent to retaining queries,

@@ -128,7 +128,7 @@ its `content_flag` column.
 | `parse_robotstxt(txt)` | no equivalent; robotstxtr does not return a parsed rule table |
 | `robotstxt()$bots`, `$permissions`, `$sitemap`, `$host`, `$other` | no equivalent; `robots_validate_text()` reports counts and diagnostics by line (one summary row for a code with more than ten rows of one severity, unless `per_line = TRUE`) |
 | `is_valid_robotstxt(text)` | `robots_validate_text(robots_txt)`, its `documents$validation_status`: `"valid"`, `"warning"` or `"error"` (and `"not_validated"` on the URL path). A file robotstxt calls valid can come back `"warning"`, so test for `!= "error"` rather than `== "valid"` if you want the yes/no answer robotstxt gives. An HTML page served as a robots.txt is `"warning"` too, so also test for the `html_body` code (see "A validator" below) |
-| `print()` and `as.list()` methods | `print()` methods for each result object; the results are lists of data frames, plus a `contract` list on the v1 results |
+| `print()` and `as.list()` methods | `print()` methods for each result object, which leave out URLs and other input text; the results are lists of data frames, plus a `contract` list on the v1 results |
 | `%>%` (re-exported from `magrittr`) | not re-exported; use the base pipe `|>` |
 
 robotstxtr does not expose a parsed rule table because it does not parse

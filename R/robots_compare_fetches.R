@@ -395,8 +395,9 @@ compare_differences <- function(observations) {
 #'
 #' Prints a header (observations, variants and requests spent), the count of
 #' each observation status, the compared fields that differ, and a preview of
-#' up to ten observations. Body values are never shown. Returns the object
-#' invisibly.
+#' up to ten observations. A variant is shown by its row number, not its label;
+#' URLs, user agents, error messages and body values are never shown. Returns
+#' the object invisibly.
 #'
 #' @inheritParams print.robots_decisions
 #' @param x A `robots_fetch_comparison` object.
@@ -406,24 +407,17 @@ compare_differences <- function(observations) {
 #' # A refused origin needs no network, so this runs offline.
 #' cmp <- robots_compare_fetches("http://127.0.0.1/", max_requests = 1)
 #' print(cmp)
+#' # The labels and URLs are in the observations.
+#' cmp$observations[c("variant_id", "label", "url")]
+#' @seealso [robots_display] for what a display leaves out and how to see it.
 #' @export
 print.robots_fetch_comparison <- function(x, ...) {
   obs <- x$observations
-  n <- nrow(obs)
-  n_var <- length(unique(obs$variant_id))
-  cat(sprintf(
-    "<robots_fetch_comparison>: %d observation%s of %d variant%s, %s\n",
-    n, if (n == 1L) "" else "s", n_var, if (n_var == 1L) "" else "s",
-    sprintf(
-      "%d of %d requests", attr(x, "requests_made"), attr(x, "max_requests")
-    )
-  ))
-  if (n == 0L) {
+  display_header(x)
+  if (nrow(obs) == 0L) {
     return(invisible(x))
   }
-  counts <- table(factor(obs$observation_status,
-                         levels = unique(obs$observation_status)))
-  cat(sprintf("Status: %s\n", paste(names(counts), counts, collapse = ", ")))
+  cat("Status: ", display_tally(obs$observation_status), "\n", sep = "")
   differ <- x$comparison[x$comparison$n_distinct > 1L, , drop = FALSE]
   if (nrow(differ) == 0L) {
     cat("Differs: nothing among the completed observations\n")
@@ -432,14 +426,10 @@ print.robots_fetch_comparison <- function(x, ...) {
       differ$field, " (", differ$n_distinct, ")", collapse = ", "
     )))
   }
-  show_n <- min(n, 10L)
-  print(obs[seq_len(show_n), c(
-    "observation_id", "label", "repeat_index", "observation_status",
+  display_preview(obs[c(
+    "observation_id", "variant_id", "repeat_index", "observation_status",
     "http_status", "body_label"
-  ), drop = FALSE], row.names = FALSE)
-  if (n > show_n) {
-    cat(sprintf("  ... and %d more row%s\n", n - show_n,
-                if (n - show_n == 1L) "" else "s"))
-  }
+  )])
+  display_hint("observations", "comparison")
   invisible(x)
 }

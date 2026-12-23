@@ -639,9 +639,10 @@ new_robots_fetches <- function(map, robots, destinations = NULL) {
 
 #' Print a `robots_fetches` object
 #'
-#' Prints a compact one-line header (input and source counts) and a preview of
-#' up to ten input-map rows. Body values are never shown. Returns the object
-#' invisibly.
+#' Prints a compact one-line header (input and source counts), a count of each
+#' fetch outcome and a preview of up to ten input-map rows: row number, source,
+#' status and outcome. URLs, error messages and body values are never shown.
+#' Returns the object invisibly.
 #'
 #' @inheritParams print.robots_decisions
 #' @param x A `robots_fetches` object.
@@ -652,29 +653,18 @@ new_robots_fetches <- function(map, robots, destinations = NULL) {
 #' # no network, so this runs offline.
 #' fetches <- robots_fetch("http://169.254.169.254/page")
 #' print(fetches)
+#' # The URLs are in the tables.
+#' fetches$map$url
+#' @seealso [robots_display] for what a display leaves out and how to see it.
 #' @export
 print.robots_fetches <- function(x, ...) {
-  n <- nrow(x$map)
-  n_src <- nrow(x$robots)
-  cat(sprintf(
-    "<robots_fetches>: %d input%s, %d source%s\n",
-    n, if (n == 1L) "" else "s",
-    n_src, if (n_src == 1L) "" else "s"
-  ))
-  if (n > 0L) {
-    show_n <- min(n, 10L)
-    preview <- x$map[
-      seq_len(show_n),
-      c("input_id", "url", "source_id", "http_status", "fetch_outcome"),
-      drop = FALSE
-    ]
-    print(preview, row.names = FALSE)
-    if (n > show_n) {
-      extra <- n - show_n
-      cat(sprintf(
-        "  ... and %d more row%s\n", extra, if (extra == 1L) "" else "s"
-      ))
-    }
+  display_header(x)
+  if (nrow(x$map) > 0L) {
+    cat("  outcomes: ", display_tally(x$map$fetch_outcome), "\n", sep = "")
+    display_preview(
+      x$map[c("input_id", "source_id", "http_status", "fetch_outcome")]
+    )
+    display_hint("map", "robots")
   }
   invisible(x)
 }

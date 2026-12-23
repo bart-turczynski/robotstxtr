@@ -15,11 +15,18 @@
 \code{x}, invisibly.
 }
 \description{
-Print a robots.txt validation result
+Prints a header (document and diagnostic counts) and one row per document:
+its row number, status and counts. Source IDs, URLs and robots.txt text are
+never shown.
 }
 \examples{
 # A robots_validations object comes from robots_validate_url() or
 # robots_validate_text(); validating supplied text needs no network.
 validations <- robots_validate_text("user-agent: *\nDisallow: /private\n")
 print(validations)
+# The findings are in the diagnostics.
+validations$diagnostics
+}
+\seealso{
+\link{robots_display} for what a display leaves out and how to see it.
 }

@@ -2324,6 +2324,10 @@ validate_per_line <- function(per_line) {
 
 #' Print a robots.txt validation result
 #'
+#' Prints a header (document and diagnostic counts) and one row per document:
+#' its row number, status and counts. Source IDs, URLs and robots.txt text are
+#' never shown.
+#'
 #' @param x A `robots_validations` object.
 #' @param ... Additional arguments, currently ignored.
 #'
@@ -2333,23 +2337,27 @@ validate_per_line <- function(per_line) {
 #' # robots_validate_text(); validating supplied text needs no network.
 #' validations <- robots_validate_text("user-agent: *\nDisallow: /private\n")
 #' print(validations)
+#' # The findings are in the diagnostics.
+#' validations$diagnostics
+#' @seealso [robots_display] for what a display leaves out and how to see it.
 #' @export
 print.robots_validations <- function(x, ...) {
-  n_documents <- nrow(x$documents)
-  n_diagnostics <- nrow(x$diagnostics)
-  cat(sprintf(
-    "<robots_validations>: %d document%s, %d diagnostic%s\n",
-    n_documents, if (n_documents == 1L) "" else "s",
-    n_diagnostics, if (n_diagnostics == 1L) "" else "s"
-  ))
-  if (n_documents > 0L) {
+  documents <- x$documents
+  display_header(x)
+  if (nrow(documents) > 0L) {
     print(
-      x$documents[c(
-        "source_id", "validation_status", "byte_size", "line_count",
-        "recognized_directives", "warning_count", "error_count"
-      )],
+      cbind(
+        document = seq_len(nrow(documents)),
+        documents[c(
+          "validation_status", "byte_size", "line_count",
+          "recognized_directives", "warning_count", "error_count"
+        )]
+      ),
       row.names = FALSE
     )
+  }
+  if (nrow(documents) > 0L || nrow(x$diagnostics) > 0L) {
+    display_hint("documents", "diagnostics", "map")
   }
   invisible(x)
 }

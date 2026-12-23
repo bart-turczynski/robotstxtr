@@ -69,8 +69,9 @@ allow: /private/public
 allowed_by_robots_text(robots, "https://example.com/private/report", "mybot")
 ```
 
-The result is a data-frame-backed object. Pull out the pieces you need from its
-`results` table:
+The result is a data-frame-backed object. Printing it shows counts, row numbers
+and decisions, never the URLs or user agents, so a log keeps none of them (see
+`?robots_display`). Pull out the pieces you need from its `results` table:
 
 ```{r}
 decision <- allowed_by_robots_text(
