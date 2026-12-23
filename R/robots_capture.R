@@ -31,7 +31,8 @@ robots_origin_key <- function(url) {
 #' @param capture A collector created by `robots_capture()`.
 #' @return `robots_capture()` returns a single-use collector.
 #'   `robots_capture_data()` returns a private list with schema, call ID,
-#'   versions, controls, policy and the original `result`, including both
+#'   versions, controls (`redirect_limit` and `connect_timeout` as used
+#'   among them), policy and the original `result`, including both
 #'   maps when requested. Index `links` by source ID from either table to
 #'   get the name in `acquisitions`. Reuse points to the original name.
 #'   Invalid inputs remain detached in `result$map`.
@@ -144,7 +145,8 @@ capture_time <- function(start) {
 
 capture_start <- function(capture, fetch_ua, timeout, max_bytes, ssrf_guard,
                           safety_level, fetch_allow_ranges, destination,
-                          url = character()) {
+                          url = character(),
+                          limits = acquire_limits(timeout)) {
   if (!is.environment(capture) || !inherits(capture, "robots_capture") ||
       !identical(capture$include_sensitive, TRUE) ||
       !identical(capture$fresh, TRUE)) {
@@ -179,7 +181,8 @@ capture_start <- function(capture, fetch_ua, timeout, max_bytes, ssrf_guard,
     ssrf_guard = ssrf_guard, safety_level = safety_level,
     fetch_allow_ranges = fetch_allow_ranges, destination_robots = destination,
     method = "GET", protocol = "HTTP/1.1",
-    redirect_limit = acquire_redirect_limit
+    redirect_limit = limits$redirect_limit,
+    connect_timeout = limits$connect_timeout
   )
 }
 
@@ -204,7 +207,8 @@ capture_chain <- function(capture, id, url, policy, budget, result) {
   evidence <- source_results_to_evidence_v1(
     list(result), id, url, controls$fetch_ua, controls$timeout,
     controls$max_bytes, controls$ssrf_guard, controls$safety_level,
-    controls$fetch_allow_ranges
+    controls$fetch_allow_ranges,
+    limits = controls[c("redirect_limit", "connect_timeout")]
   )
   evidence$body <- NULL
   capture$policy <- unclass(policy)

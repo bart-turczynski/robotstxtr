@@ -10,6 +10,16 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-12-23.1: `redirect_limit` reports the caller's limit instead of a
+# fixed five, and evidence and results gain
+# `acquisition_connect_timeout_seconds`. The contract publishes
+# `redirect_limits`, how many redirects each ruleset's engine follows: a chain
+# past it is read by the ruleset's `redirect_over_budget` cell whatever the
+# fetch reached, and one a limit under five cut short is `not_evaluated` with
+# the new policy reason `redirect_limit_below_five`. Evidence fetched at the
+# default limit reads as before, so no policy revision moved. Both facades
+# share the evidence schema, so both moved.
+#
 # 2026-12-16.1: `terminal_redirect_reason` gains `empty_authority`, a 3xx
 # whose Location has an empty authority followed by a path
 # (`https:///host/x`, `///host/x`), which the fetch no longer follows; its
@@ -212,7 +222,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-16.1"
+  "2026-12-23.1"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -227,7 +237,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-16.1"
+  "2026-12-23.1"
 }
 
 engine_rulesets_v1 <- function() {
@@ -1253,7 +1263,7 @@ agent_preset_behaviors_v1 <- function() {
               "TLS or refused connections. The cut is transport evidence,",
               "not HTTP 206; a ceiling cut is not that failure and stays",
               "incomplete below the reader window. Five and six redirects",
-              "were followed; acquisition retains its five-hop budget,",
+              "were followed; acquisition has a five-hop budget by default,",
               "over-budget stays a gap because the vendor limit is unknown"
             ))
       }
@@ -2382,7 +2392,10 @@ engine_policy_table_v1 <- function() {
 #' (`matcher_identity`, e.g. library/payload/profile/corpus/evidence/
 #' profile-source for the Yandex backend), status-policy table, and supported
 #' sibling-package ranges for the v1 engine-aware contract. It performs no fetch
-#' or matching. The value sets include `safety_levels` and, since schema
+#' or matching. Since schema revision `2026-12-23.1`, `redirect_limits` lists
+#' how many redirects the engine of each ruleset, and each AI reader, is read to
+#' follow (`redirects_followed`, `NA` for no maximum) with its `provenance`
+#' and `source`. The value sets include `safety_levels` and, since schema
 #' revision `2026-11-21.2`, `url_normalizations`, the values
 #' [robots_evaluate_text_v1()] and [robots_evaluate_url_v1()] accept for
 #' `url_normalization`, default first, and since schema revision
@@ -2495,6 +2508,7 @@ robots_engine_contract_v1 <- function() {
       url_steps = engine_url_steps_v1(),
       readers = engine_readers_v1(),
       policy_table = engine_policy_table_v1(),
+      redirect_limits = engine_redirect_limits_v1(),
       sibling_versions = c(
         sitemapr = ">= 0.0.0.9000, < 0.1.0",
         `sitemap-validator` = ">= 1.0.0, < 2.0.0"
@@ -2564,6 +2578,7 @@ robots_engine_contract_v2 <- function() {
       url_steps = engine_url_steps_v1(),
       readers = engine_readers_v1(),
       policy_table = engine_policy_table_v1(),
+      redirect_limits = engine_redirect_limits_v1(),
       sibling_versions = c(
         sitemapr = ">= 0.0.0.9000, < 0.1.0",
         `sitemap-validator` = ">= 1.0.0, < 2.0.0"
@@ -2820,6 +2835,7 @@ empty_evidence_v1 <- function() {
     evidence_status = character(),
     http_user_agent = character(),
     acquisition_timeout_seconds = numeric(),
+    acquisition_connect_timeout_seconds = numeric(),
     acquisition_max_bytes = integer(),
     redirect_limit = integer(),
     ssrf_guard = logical(),
@@ -2838,10 +2854,16 @@ empty_evidence_v1 <- function() {
   out
 }
 
+# The chain limits (acquire_limits()) of a row with no fetch of its own.
+no_fetch_limits_v1 <- function() {
+  list(redirect_limit = NA_integer_, connect_timeout = NA_real_)
+}
+
 source_results_to_evidence_v1 <- function(results, source_ids, requested_url,
                                           fetch_ua, timeout, max_bytes,
                                           ssrf_guard, safety_level,
-                                          fetch_allow_ranges = character()) {
+                                          fetch_allow_ranges = character(),
+                                          limits = no_fetch_limits_v1()) {
   if (length(results) == 0L) {
     return(empty_evidence_v1())
   }
@@ -2877,8 +2899,11 @@ source_results_to_evidence_v1 <- function(results, source_ids, requested_url,
     ),
     http_user_agent = rep(fetch_ua, length(results)),
     acquisition_timeout_seconds = rep(timeout, length(results)),
+    acquisition_connect_timeout_seconds = rep(
+      limits$connect_timeout, length(results)
+    ),
     acquisition_max_bytes = rep(max_bytes, length(results)),
-    redirect_limit = rep(5L, length(results)),
+    redirect_limit = rep(limits$redirect_limit, length(results)),
     ssrf_guard = rep(ssrf_guard, length(results)),
     safety_level = rep(safety_level, length(results)),
     https_downgrade_guard = rep(safety_level == "strict", length(results)),
@@ -2926,7 +2951,8 @@ url_origin_input_v1 <- function(url, url_normalization, url_steps, reader) {
 }
 
 fetch_evidence_v1 <- function(url, timeout, max_bytes, fetch_ua, ssrf_guard,
-                              safety_level, fetch_allow_ranges = character()) {
+                              safety_level, fetch_allow_ranges = character(),
+                              limits = acquire_limits(timeout)) {
   origin <- vapply(url, robots_origin, character(1L), USE.NAMES = FALSE)
   eligible <- !is.na(origin)
   distinct_origins <- unique(origin[eligible])
@@ -2935,12 +2961,12 @@ fetch_evidence_v1 <- function(url, timeout, max_bytes, fetch_ua, ssrf_guard,
   for (i in seq_along(distinct_origins)) {
     fetched[[i]] <- acquire_robots(
       distinct_origins[[i]], timeout, fetch_ua, max_bytes, ssrf_guard,
-      safety_level, fetch_allow_ranges
+      safety_level, fetch_allow_ranges, limits = limits
     )
   }
   evidence <- source_results_to_evidence_v1(
     fetched, source_ids, distinct_origins, fetch_ua, timeout, max_bytes,
-    ssrf_guard, safety_level, fetch_allow_ranges
+    ssrf_guard, safety_level, fetch_allow_ranges, limits
   )
   source_index <- match(origin, distinct_origins)
   mapped_source <- rep(NA_character_, length(url))
@@ -2970,6 +2996,7 @@ supplied_evidence_v1 <- function(raw_body, source_id) {
     evidence_status = "usable_body",
     http_user_agent = NA_character_,
     acquisition_timeout_seconds = NA_real_,
+    acquisition_connect_timeout_seconds = NA_real_,
     acquisition_max_bytes = NA_integer_,
     redirect_limit = NA_integer_,
     ssrf_guard = NA,
@@ -2996,6 +3023,92 @@ policy_result_v1 <- function(status, action, reason, provenance, source) {
     policy_provenance = provenance,
     policy_source = source
   )
+}
+
+# The policy of one cell of the policy table.
+policy_table_result_v1 <- function(policy_table, category, ruleset) {
+  row <- policy_table[
+    policy_table$category == category & policy_table$ruleset == ruleset,
+    , drop = FALSE
+  ]
+  policy_result_v1(
+    row$policy_status[[1L]], row$policy_action[[1L]],
+    row$policy_reason[[1L]], row$policy_provenance[[1L]],
+    row$policy_source[[1L]]
+  )
+}
+
+# How many redirects each ruleset's engine follows for robots.txt, and past
+# which a row stops describing what the fetch reached (ADR 0001 section 4).
+# The fetch's own `redirect_limit` never depends on it.
+#
+# - google: five, then "treats it as a 404" [documented].
+# - yandex: no documented count; five is the package's fallback. One date of
+#   log evidence shows four, too little to move it.
+# - bing: ten, observed on three dates; past ten is unknown.
+# - rfc9309 and assumed_rfc9309: NA, no maximum. RFC 9309 section 2.3.1.2 asks
+#   for at least five and only permits (MAY) giving up past them, so a
+#   compliant crawler may read the file wherever the chain ends.
+#
+# The rows with a `reader` are the AI readers' own: claude and chatgpt were
+# seen following six, gemini was not measured.
+engine_redirect_limits_v1 <- function() {
+  profiles <- "design/engine-profiles.md#redirect-handling"
+  presets <- agent_preset_policy_source_v1()
+  data.frame(
+    ruleset = c("google", "yandex", "bing", "rfc9309", "assumed_rfc9309",
+                "google", "google", "google"),
+    reader = c(rep(NA_character_, 5L), "chatgpt", "claude", "gemini"),
+    redirects_followed = c(5L, 5L, 10L, NA, NA, 6L, 6L, 5L),
+    provenance = c("documented", "application_choice", "observed",
+                   "application_choice", "application_choice", "observed",
+                   "observed", "application_choice"),
+    source = c(rep(profiles, 5L), rep(presets, 3L)),
+    stringsAsFactors = FALSE
+  )
+}
+
+# The limit of `ruleset`, or of an agent `reader`; NA for none.
+engine_redirect_limit_v1 <- function(ruleset, reader = NULL) {
+  limits <- engine_redirect_limits_v1()
+  row <- if (isTRUE(reader %in% agent_preset_ids_v1())) {
+    which(limits$reader == reader)
+  } else {
+    which(is.na(limits$reader) & limits$ruleset == ruleset)
+  }
+  limits$redirects_followed[[row]]
+}
+
+# The followable redirects a chain met: those followed, and the one it
+# stopped at when it was not followed (acquire_chain() counts a target it
+# asked for, or was refused by its address, as followed). A 3xx that names no
+# target is no redirect to follow, so `no_location` adds none. Vectorized.
+redirects_met_v1 <- function(redirect_count, terminal_redirect_reason) {
+  stopped <- terminal_redirect_reason %in% c(
+    "over_budget", "loop", "empty_authority", "downgrade", "non_http_target"
+  )
+  redirect_count + stopped
+}
+
+# What a chain says of an engine: "past_engine_limit" when it met more
+# redirects than the engine follows, "cut_short" when the fetch's own limit
+# stopped it within the five every ruleset is read to follow, else
+# "within_limit". A chain the fetch stopped after five but short of the
+# engine's limit (bing, at the default) keeps its `redirect_over_budget`
+# cell.
+redirect_reach_v1 <- function(evidence, ruleset, reader = NULL) {
+  terminal <- evidence$terminal_redirect_reason
+  met <- redirects_met_v1(evidence$redirect_count, terminal)
+  if (!isTRUE(met > 0L)) {
+    return("within_limit")
+  }
+  if (identical(terminal, "over_budget") && met <= acquire_redirect_limit) {
+    return("cut_short")
+  }
+  if (isTRUE(met > engine_redirect_limit_v1(ruleset, reader))) {
+    return("past_engine_limit")
+  }
+  "within_limit"
 }
 
 # The policy-table category of a final HTTP status. 206 is not reached here:
@@ -3063,10 +3176,28 @@ ceiling_cut_readable_v1 <- function(evidence, ruleset,
 # and supplied returns (claude_size_refused_v1()): robotstxtr chooses to
 # model an observed agent behavior, so the provenance is
 # application_choice, and the evidence tier sits in the reader's behaviors.
+#
+# The redirect chain is read first (redirect_reach_v1()), whatever it ended
+# in: past the engine's own limit it never saw that end, so the row is the
+# ruleset's `redirect_over_budget` cell, as it is when the fetch itself stops
+# there. A chain a `redirect_limit` under five cut short says nothing of an
+# engine that follows five.
 resolve_policy_v1 <- function(evidence, ruleset, policy_table,
                               matcher_backend = NA_character_,
                               reader = NULL) {
   evidence_status <- evidence$evidence_status
+  reach <- redirect_reach_v1(evidence, ruleset, reader)
+  if (identical(reach, "cut_short")) {
+    return(policy_result_v1(
+      "not_evaluated", NA_character_, "redirect_limit_below_five",
+      "application_choice", "design/engine-profiles.md#redirect-handling"
+    ))
+  }
+  if (identical(reach, "past_engine_limit")) {
+    return(policy_table_result_v1(
+      policy_table, "redirect_over_budget", ruleset
+    ))
+  }
   if (identical(evidence_status, "safety_refused")) {
     return(policy_result_v1(
       "not_evaluated", NA_character_, "safety_refused",
@@ -3120,15 +3251,7 @@ resolve_policy_v1 <- function(evidence, ruleset, policy_table,
   } else {
     http_status_category_v1(evidence$final_http_status)
   }
-  row <- policy_table[
-    policy_table$category == category & policy_table$ruleset == ruleset,
-    , drop = FALSE
-  ]
-  policy <- policy_result_v1(
-    row$policy_status[[1L]], row$policy_action[[1L]],
-    row$policy_reason[[1L]], row$policy_provenance[[1L]],
-    row$policy_source[[1L]]
-  )
+  policy <- policy_table_result_v1(policy_table, category, ruleset)
   # Yandex's "500 KB", read as 512,000 bytes (500 KiB), the line its tester
   # showed (ROBO-wjgpdpcv): a file over it is allow_all. A ceiling cut that
   # stored 512,000 bytes holds a file of at least 512,001, so it is over the
@@ -3686,7 +3809,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
                              safety_level, url_normalization = "none",
                              matcher_registry = engine_matcher_registry_v1(),
                              reader = NULL, url_steps = NULL,
-                             decision_only = FALSE) {
+                             decision_only = FALSE,
+                             limits = no_fetch_limits_v1()) {
   n <- length(url)
   # Only the agent readers fix the URL steps, the status cells and the
   # matcher token; the engine readers read the call as it would be read
@@ -3967,9 +4091,11 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     matcher_availability = unname(matcher_availability[matcher_backend]),
     http_user_agent = rep(fetch_ua, length.out = n),
     acquisition_timeout_seconds = rep(timeout, length.out = n),
+    acquisition_connect_timeout_seconds = rep(
+      limits$connect_timeout, length.out = n
+    ),
     acquisition_max_bytes = rep(max_bytes, length.out = n),
-    redirect_limit = rep(if (is.na(timeout)) NA_integer_ else 5L,
-                         length.out = n),
+    redirect_limit = rep(limits$redirect_limit, length.out = n),
     ssrf_guard = rep(ssrf_guard, length.out = n),
     https_downgrade_guard = rep(
       if (is.na(timeout)) NA else safety_level == "strict",
@@ -4794,6 +4920,19 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #' section "Experimental URL steps"); apart from `"whatwg_serialize"`, as
 #' above, it never changes what is fetched.
 #'
+#' `redirect_limit` decides how far the fetch goes, never how far an engine
+#' does. The evidence records what the chain reached; a row whose chain met
+#' more redirects than the engine of its ruleset follows (five for `google` and
+#' `yandex`, ten for `bing`, six for the `"claude"` and `"chatgpt"` readers
+#' and five for `"gemini"`; `robots_engine_contract_v1()$redirect_limits`)
+#' gets the policy of a chain over that limit, whatever file or status lay
+#' behind it: under `google` `allow_all` with `policy_reason =
+#' "redirect_over_budget_as_404"`. `rfc9309` and `assumed_rfc9309` have no
+#' maximum, since RFC 9309 section 2.3.1.2 only permits giving up after five,
+#' so they read the file reached. A chain that a `redirect_limit` under five
+#' cut short is `not_evaluated` with `policy_reason =
+#' "redirect_limit_below_five"` under every ruleset.
+#'
 #' `reader` reads the fetched file as in [robots_evaluate_text_v1()], and
 #' fetches with `fetch_user_agent`, never as the agent. The `"claude"`
 #' and `"chatgpt"` readers model only the HTTP failure codes measured on
@@ -4806,8 +4945,8 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #' over-budget redirects stay `documentation_gap`, including all Gemini
 #' failure cells: a 300 s hang and a cut 200 body do not establish DNS,
 #' TLS or refused-connection policy. A cut 200 is a transport failure, not
-#' HTTP 206. Both vendors followed six redirects; acquisition keeps its
-#' five-hop budget because their actual limit is unknown.
+#' HTTP 206. Both vendors followed six redirects; `redirect_limit` stays five
+#' by default because their actual limit is unknown.
 #' A 200 or another 2xx body other than 206 is read with the rules, unless
 #' Claude's size refusal applies. The live agents do not read the
 #' file this call fetches: ChatGPT-User follows `OAI-SearchBot`'s stored
@@ -4875,9 +5014,12 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
                                    safety_level = "strict",
                                    fetch_allow_ranges = character(),
                                    url_normalization = "rfc3986",
-                                   reader = NULL, url_steps = NULL) {
+                                   reader = NULL, url_steps = NULL,
+                                   redirect_limit = 5L,
+                                   connect_timeout = NULL) {
   validate_url_type(url)
   timeout <- validate_timeout(timeout)
+  limits <- acquire_limits(timeout, redirect_limit, connect_timeout)
   max_bytes <- validate_max_bytes(max_bytes)
   validate_fetch_user_agent(fetch_user_agent)
   validate_ssrf_guard(ssrf_guard)
@@ -4933,13 +5075,13 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
   fetch_input[!token_valid] <- NA_character_
   fetched <- fetch_evidence_v1(
     fetch_input, timeout, max_bytes, fetch_ua, ssrf_guard, safety_level,
-    fetch_allow_ranges
+    fetch_allow_ranges, limits
   )
   results <- evaluate_rows_v1(
     url, token, ruleset, backend, fetched$source_id, fetched$evidence,
     url_valid, token_valid, fetch_ua, timeout, max_bytes, ssrf_guard,
     safety_level, url_normalization = url_normalization, reader = reader,
-    url_steps = url_steps
+    url_steps = url_steps, limits = limits
   )
   new_engine_decisions_v1(results, fetched$evidence)
 }
@@ -5054,8 +5196,12 @@ as_legacy_robots_decisions_v1 <- function(x) {
   # claude row carries this source; every other row converts as before.
   preset_gap <- result$policy_status == "documentation_gap" &
     result$policy_source == agent_preset_policy_source_v1()
+  # A 404 past the five redirects Google follows is not one it saw: like a
+  # chain the fetch itself stopped there, it converts to `fetch_unknown`.
+  past_limit <- !is.na(result$policy_reason) &
+    result$policy_reason == "redirect_over_budget_as_404"
   missing <- !is.na(final_status) & final_status %in% c(404L, 410L) &
-    !preset_gap
+    !preset_gap & !past_limit
   supplied <- !is.na(source_kind) & source_kind == "supplied"
   input_invalid <- result$reason == "input_invalid"
   allowed <- rep(NA, nrow(result))
@@ -5144,6 +5290,8 @@ as_legacy_robots_decisions_v1 <- function(x) {
     # robots_fetch() does (ROBO-bsloeclp).
     terminal_redirect_reason = evidence$terminal_redirect_reason,
     safety_block_reason = evidence$safety_block_reason,
+    redirect_limit = evidence$redirect_limit,
+    connect_timeout = evidence$acquisition_connect_timeout_seconds,
     stringsAsFactors = FALSE
   )
   # The evidence's hop log, as robots_fetch() carries it (ROBO-cscdbael).

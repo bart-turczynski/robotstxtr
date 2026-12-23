@@ -45,7 +45,7 @@ Most important: native code that parses untrusted bytes.
 Also important: the fetch path in R. `R/ssrf.R` (the guard: IPv4 ranges, IPv6 expansion,
 IPv4-in-IPv6 and transition-mechanism decoding, numeric-literal obfuscation),
 `R/fetch-policy.R` (manual redirect loop, scheme and HTTPS-to-HTTP downgrade checks,
-five-redirect budget, streaming decoded-byte `max_bytes` limit), `R/robots_origin.R`,
+redirect budget (five by default), streaming decoded-byte `max_bytes` limit), `R/robots_origin.R`,
 `R/body-decode.R` (NUL removal before R strings), and the dispatch in
 `R/engine-contract-v1.R`, `R/match-bing-v1.R`, `R/match-yandex-v1.R`.
 
@@ -118,7 +118,7 @@ object files in `/src/src`, and `src/Makevars` declares no header dependencies.
   matcher take unbounded CPU or memory (the Bing core is meant to stop at
   `kMaxMatcherWorkUnits`; the Google and Yandex matchers have no work cap), a compressed
   response whose decoded size gets past `max_bytes`, a fetch that escapes `timeout` or the
-  five-redirect budget, or a crash of the R process (segfault, `std::terminate`, an
+  redirect budget, or a crash of the R process (segfault, `std::terminate`, an
   uncaught C++ exception), as opposed to a classed R error.
 - **Low**: wrong results with no security consequence: an allow/disallow that diverges from
   RFC 9309 or from the upstream engine the backend replicates (robots.txt is advisory, not

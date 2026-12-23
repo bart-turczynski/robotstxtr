@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Functions that fetch take `redirect_limit` (default 5) and `connect_timeout` (default 3 seconds) and report the values used; engine results never read a file past the redirects that engine follows (RFC 9309 §2.3.1.2).
+
 * `robots_inspect_user_agents()` reports crawler operators, purposes and coverage and accepts your own crawler table.
 
 * Redirects and sitemaps on sibling subdomains stay on the same site even when rurl requires a URL scheme.

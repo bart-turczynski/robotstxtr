@@ -1,0 +1,441 @@
+# The caller's `redirect_limit` and `connect_timeout`: what the fetch does with
+# them, where they are recorded, and that a chain longer than an engine
+# follows is never read as that engine's (ADR 0001 section 4; RFC 9309
+# section 2.3.1.2). The default limits are in test-redirect-policy.R and
+# test-fetch-http-contract.R.
+
+# http://a/robots.txt -> http://a/1 -> ... with `n` redirects, then `end`.
+fl_chain <- function(n, end = fake_page()) {
+  from <- c("http://a/robots.txt", sprintf("http://a/%d", seq_len(n)))
+  routes <- lapply(sprintf("/%d", seq_len(n)), fake_moved)
+  fake_router(stats::setNames(c(routes, list(end)), from))
+}
+
+fl_evaluate <- function(router, ruleset = "google", backend = "google",
+                        token = "Googlebot", url = "http://a/private", ...) {
+  local_fake_ssrfr(router$handler)
+  if (is.null(ruleset)) {
+    return(robots_evaluate_url_v1(url, token, ...))
+  }
+  robots_evaluate_url_v1(url, token, ruleset, backend, ...)
+}
+
+fl_calls <- list(
+  robots_fetch = function(...) robots_fetch("http://a/x", ...),
+  robots_validate_url = function(...) robots_validate_url("http://a/x", ...),
+  allowed_by_robots_url = function(...) {
+    allowed_by_robots_url("http://a/x", "examplebot", ...)
+  },
+  robots_evaluate_url_v1 = function(...) {
+    robots_evaluate_url_v1("http://a/x", "examplebot", "google", "google", ...)
+  },
+  robots_compare_fetches = function(...) {
+    robots_compare_fetches("http://a/x", max_requests = 50, ...)
+  },
+  robots_compare_documents = function(...) {
+    robots_compare_documents(
+      data.frame(document_id = "a", url = "http://a/x"), "examplebot",
+      max_requests = 50, ...
+    )
+  }
+)
+
+# --- The fetch ----------------------------------------------------------------
+
+test_that("a higher limit follows 6 to 20 redirects, and stops past itself", {
+  for (n in c(6L, 10L, 20L)) {
+    router <- fl_chain(n)
+    local_fake_ssrfr(router$handler)
+    row <- robots_fetch("http://a/", redirect_limit = n)$robots
+    expect_identical(row$fetch_outcome, "fetched", info = n)
+    expect_identical(row$redirect_count, n, info = n)
+    expect_length(row$redirect_hops[[1L]], n)
+    expect_identical(row$effective_url, sprintf("http://a/%d", n))
+    expect_length(router$seen$urls, n + 1L)
+
+    over <- robots_fetch("http://a/", redirect_limit = n - 1L)$robots
+    expect_identical(over$terminal_redirect_reason, "over_budget", info = n)
+    expect_identical(over$redirect_count, n - 1L, info = n)
+    expect_length(over$redirect_hops[[1L]], n)
+  }
+})
+
+test_that("a lower limit stops sooner, and 0 follows nothing", {
+  for (limit in 0:4) {
+    router <- fl_chain(5L)
+    local_fake_ssrfr(router$handler)
+    row <- robots_fetch("http://a/", redirect_limit = limit)$robots
+    expect_identical(row$terminal_redirect_reason, "over_budget", info = limit)
+    expect_identical(row$redirect_count, limit, info = limit)
+    expect_length(router$seen$urls, limit + 1L)
+  }
+  local_fake_ssrfr(fake_page())
+  expect_identical(
+    robots_fetch("http://a/", redirect_limit = 0)$robots$fetch_outcome,
+    "fetched"
+  )
+})
+
+test_that("the over-budget message names the limit that applied", {
+  message_at <- function(limit) {
+    local_fake_ssrfr(fl_chain(12L)$handler)
+    robots_fetch("http://a/", redirect_limit = limit)$robots$error_message
+  }
+  expect_identical(message_at(5), "Exceeded the maximum of five redirects.")
+  expect_identical(message_at(8),
+                   "Exceeded the maximum of 8 redirects (redirect_limit).")
+  expect_identical(message_at(1),
+                   "Exceeded the maximum of 1 redirect (redirect_limit).")
+  local_fake_ssrfr(function(req) fake_refusal("redirect-limit"))
+  expect_identical(
+    robots_fetch("http://a/", redirect_limit = 9)$robots$error_message,
+    "Exceeded the maximum of 9 redirects (redirect_limit)."
+  )
+})
+
+test_that("the guard and the loop check judge every hop past five", {
+  routes <- list(private = "http://10.0.0.1/",
+                 metadata = "http://169.254.169.254/", scheme = "ftp://b/",
+                 loop = "/2")
+  want <- c(private = "private", metadata = "cloud-metadata",
+            scheme = "scheme", loop = NA)
+  for (case in names(routes)) {
+    router <- fl_chain(7L, end = fake_moved(routes[[case]]))
+    local_fake_ssrfr(router$handler)
+    row <- robots_fetch("http://a/", redirect_limit = 20)$robots
+    expect_identical(row$safety_block_reason, want[[case]], info = case)
+    expect_length(router$seen$urls, 8L)
+    if (case == "loop") {
+      expect_identical(row$terminal_redirect_reason, "loop")
+      expect_identical(row$redirect_count, 7L)
+    }
+  }
+})
+
+test_that("ssrfr itself follows ten redirects under a higher limit", {
+  # On the wire, so ssrfr's own `max_redirects` bookkeeping is the real one.
+  routes <- lapply(1:10, function(i) {
+    list(status = 302L, headers = list(Location = sprintf("/%d", i)))
+  })
+  routes[[11L]] <- list(body = "user-agent: *\ndisallow: /private\n")
+  names(routes) <- c("/robots.txt", sprintf("/%d", 1:10))
+  server <- local_wire_server(routes)
+  row <- robots_fetch(server$url("/"), redirect_limit = 10,
+                      fetch_allow_ranges = wire_ranges)$robots
+  expect_identical(row$fetch_outcome, "fetched")
+  expect_identical(row$redirect_count, 10L)
+  expect_length(server$requests(), 11L)
+  over <- robots_fetch(server$url("/"), redirect_limit = 9,
+                       fetch_allow_ranges = wire_ranges)$robots
+  expect_identical(over$terminal_redirect_reason, "over_budget")
+  expect_identical(over$redirect_count, 9L)
+})
+
+test_that("the policy carries both limits, the connect timeout capped", {
+  seen <- new.env(parent = emptyenv())
+  testthat::local_mocked_bindings(
+    acquire_prepare_hop = function(url, policy, request = NULL, from = NULL) {
+      seen$policy <- policy
+      fake_refusal("private")
+    },
+    .package = "robotstxtr"
+  )
+  cases <- list(
+    list(timeout = 30, connect = 12, used = 12),
+    list(timeout = 30, connect = 4.2, used = 5),
+    list(timeout = 30, connect = 0.1, used = 1),
+    list(timeout = 6, connect = 60, used = 6),
+    list(timeout = 30, connect = NULL, used = 3),
+    list(timeout = 2, connect = NULL, used = 2)
+  )
+  for (case in cases) {
+    row <- robots_fetch("http://a/", timeout = case$timeout,
+                        connect_timeout = case$connect)$robots
+    expect_equal(seen$policy$connect_timeout, case$used)
+    expect_equal(seen$policy$total_timeout, case$timeout)
+    expect_identical(row$connect_timeout, case$used)
+  }
+  robots_fetch("http://a/", redirect_limit = .Machine$integer.max)
+  expect_equal(seen$policy$max_redirects, .Machine$integer.max + 1)
+})
+
+# --- Arguments and records ----------------------------------------------------
+
+test_that("every fetching function refuses a bad limit before any request", {
+  local_no_hop()
+  bad <- list(
+    redirect_limit = list(-1, 5.5, NA_integer_, NaN, Inf, c(5, 6), "5", TRUE,
+                          NULL, .Machine$integer.max + 1),
+    connect_timeout = list(0, -1, NA_real_, NaN, Inf, c(1, 2), "3", TRUE)
+  )
+  for (entry in names(fl_calls)) {
+    for (arg in names(bad)) {
+      for (value in bad[[arg]]) {
+        expect_error(
+          do.call(fl_calls[[entry]], stats::setNames(list(value), arg)),
+          class = paste0("robotstxtr_invalid_", arg),
+          info = paste(entry, arg, deparse1(value))
+        )
+      }
+    }
+  }
+})
+
+test_that("every fetching function uses and records the limits", {
+  # The defaults, then a pair of its own; each reaches the file at 7 hops
+  # only under the second.
+  given <- list(list(), list(redirect_limit = 8, connect_timeout = 6))
+  want <- list(list(5L, 3), list(8L, 6))
+  for (k in 1:2) {
+    local_fake_ssrfr(fl_chain(7L)$handler)
+    out <- lapply(fl_calls, do.call, args = given[[k]])
+    records <- list(
+      out$robots_fetch$robots, out$allowed_by_robots_url$robots,
+      as_legacy_robots_decisions_v1(out$robots_evaluate_url_v1)$robots,
+      attributes(out$robots_validate_url),
+      attributes(out$robots_compare_fetches),
+      attributes(out$robots_compare_documents)
+    )
+    for (i in seq_along(records)) {
+      expect_identical(records[[i]]$redirect_limit, want[[k]][[1L]], info = i)
+      expect_identical(records[[i]]$connect_timeout, want[[k]][[2L]], info = i)
+    }
+    for (part in c("results", "evidence")) {
+      frame <- out$robots_evaluate_url_v1[[part]]
+      expect_identical(frame$redirect_limit, want[[k]][[1L]])
+      expect_identical(frame$acquisition_connect_timeout_seconds,
+                       want[[k]][[2L]])
+    }
+    count <- c(5L, 7L)[[k]]
+    expect_identical(out$robots_fetch$robots$redirect_count, count)
+    expect_identical(out$robots_compare_fetches$observations$redirect_count,
+                     count)
+    expect_identical(out$robots_compare_documents$documents$redirect_count,
+                     count)
+  }
+  text <- robots_evaluate_text_v1("", "http://a/", "x", "google", "google")
+  expect_identical(text$results$redirect_limit, NA_integer_)
+  expect_identical(text$evidence$acquisition_connect_timeout_seconds, NA_real_)
+})
+
+test_that("a destination read uses the call's limits too", {
+  router <- fake_router(list(
+    "http://a.com/robots.txt" = fake_moved("http://b.net/home"),
+    "http://b.net/home" = fake_page("hi"),
+    "http://b.net/robots.txt" = fake_moved("/r1"),
+    "http://b.net/r1" = fake_moved("/r2"),
+    "http://b.net/r2" = fake_page()
+  ))
+  local_fake_ssrfr(router$handler)
+  out <- robots_fetch("http://a.com/", destination_robots = TRUE,
+                      redirect_limit = 1, connect_timeout = 2)
+  expect_identical(out$destinations$terminal_redirect_reason, "over_budget")
+  expect_identical(out$destinations$redirect_limit, 1L)
+  expect_identical(out$destinations$connect_timeout, 2)
+})
+
+test_that("the private capture records the limits used", {
+  x <- robots_capture("id", include_sensitive = TRUE)
+  robots_fetch("http://127.0.0.1/", redirect_limit = 12, connect_timeout = 7,
+               capture = x)
+  data <- robots_capture_data(x)
+  expect_identical(data$controls$redirect_limit, 12L)
+  expect_identical(data$controls$connect_timeout, 7)
+  expect_equal(data$policy$max_redirects, 13)
+  expect_equal(data$policy$connect_timeout, 7)
+  evidence <- data$acquisitions[[1L]]$evidence
+  expect_identical(evidence$redirect_limit, 12L)
+  expect_identical(evidence$acquisition_connect_timeout_seconds, 7)
+})
+
+# --- What an engine would have read -------------------------------------------
+
+test_that("google decides a long chain as it does at its own limit", {
+  # Whatever lies past the fifth redirect, Google never got there.
+  ends <- list(
+    rules = fake_page(), missing = fake_page("", 404L),
+    server_error = fake_page("", 503L),
+    timeout = function(req) fake_failure("timeout"),
+    private = fake_moved("http://10.0.0.1/"), loop = fake_moved("/1"),
+    no_location = fake_moved(""), empty = fake_moved("https:///b/x"),
+    cut = fake_page(strrep("a", 200))
+  )
+  columns <- c("policy_status", "policy_action", "policy_reason",
+               "policy_provenance", "matcher_status", "url_decision", "reason",
+               "matched_line")
+  for (end in names(ends)) {
+    for (n in c(6L, 9L)) {
+      default <- fl_evaluate(fl_chain(n, ends[[end]]), max_bytes = 100)
+      raised <- fl_evaluate(fl_chain(n, ends[[end]]), max_bytes = 100,
+                            redirect_limit = 20)
+      expect_identical(raised$results[columns], default$results[columns],
+                       info = paste(end, n))
+      expect_identical(raised$results$policy_reason,
+                       "redirect_over_budget_as_404", info = paste(end, n))
+    }
+  }
+  # The evidence still says what the fetch reached.
+  raised <- fl_evaluate(fl_chain(6L), redirect_limit = 20)
+  expect_identical(raised$evidence$evidence_status, "usable_body")
+  expect_identical(raised$evidence$redirect_count, 6L)
+  legacy <- as_legacy_robots_decisions_v1(raised)$results
+  expect_identical(legacy$allowed, NA)
+  expect_identical(legacy$decision_source, "fetch_unknown")
+})
+
+test_that("a 404 past Google's limit is no legacy missing_allow", {
+  for (limit in c(5, 20)) {
+    row <- as_legacy_robots_decisions_v1(
+      fl_evaluate(fl_chain(6L, fake_page("", 404L)), redirect_limit = limit)
+    )$results
+    expect_identical(row$allowed, NA)
+    expect_identical(row$decision_source, "fetch_unknown")
+  }
+  row <- as_legacy_robots_decisions_v1(
+    fl_evaluate(fl_chain(5L, fake_page("", 404L)), redirect_limit = 20)
+  )$results
+  expect_identical(row$decision_source, "missing_allow")
+})
+
+test_that("a chain within an engine's limit is read whatever the limit", {
+  for (limit in c(5, 20)) {
+    row <- fl_evaluate(fl_chain(5L), redirect_limit = limit)$results
+    expect_identical(row$reason, "rule_disallow")
+  }
+  # A sixth 3xx that names no target is no sixth redirect.
+  row <- fl_evaluate(fl_chain(5L, fake_moved("")), redirect_limit = 20)
+  expect_identical(row$results$policy_reason, "policy_documentation_gap")
+})
+
+test_that("each ruleset reads a long chain up to its own engine's limit", {
+  reason <- function(n, ...) {
+    fl_evaluate(fl_chain(n), redirect_limit = 20, ...)$results$policy_reason
+  }
+  expect_identical(reason(6L, "yandex", "yandex", "YandexBot"),
+                   "policy_documentation_gap")
+  expect_identical(reason(5L, "yandex", "yandex", "YandexBot"),
+                   "http_200_use_rules")
+  for (ruleset in c("rfc9309", "assumed_rfc9309")) {
+    expect_identical(reason(20L, ruleset, "rfc9309"), "http_200_use_rules")
+  }
+  for (reader in c("claude", "chatgpt")) {
+    token <- c(claude = "Claude-User", chatgpt = "ChatGPT-User")[[reader]]
+    expect_identical(reason(6L, NULL, token = token, reader = reader),
+                     "http_200_use_rules")
+    expect_identical(reason(7L, NULL, token = token, reader = reader),
+                     "policy_documentation_gap")
+  }
+  expect_identical(
+    reason(6L, NULL, token = "GoogleAgent-URLContext", reader = "gemini"),
+    "policy_documentation_gap"
+  )
+  # Bing's cells are gaps on both sides of its limit, so its reach is read
+  # directly.
+  reach <- function(n, ruleset) {
+    redirect_reach_v1(
+      list(redirect_count = n, terminal_redirect_reason = "none"), ruleset
+    )
+  }
+  expect_identical(reach(10L, "bing"), "within_limit")
+  expect_identical(reach(11L, "bing"), "past_engine_limit")
+})
+
+test_that("a limit under five leaves every ruleset undecided", {
+  for (ruleset in c("google", "yandex", "bing", "rfc9309",
+                    "assumed_rfc9309")) {
+    row <- fl_evaluate(fl_chain(4L), ruleset, redirect_limit = 3)$results
+    expect_identical(row$policy_status, "not_evaluated", info = ruleset)
+    expect_identical(row$reason, "redirect_limit_below_five", info = ruleset)
+    expect_identical(row$url_decision, NA_character_, info = ruleset)
+  }
+})
+
+test_that("the contract publishes a limit for every ruleset and AI reader", {
+  limits <- robots_engine_contract_v1()$redirect_limits
+  expect_setequal(limits$ruleset[is.na(limits$reader)], engine_rulesets_v1())
+  expect_setequal(stats::na.omit(limits$reader), agent_preset_ids_v1())
+  expect_identical(robots_engine_contract_v2()$redirect_limits, limits)
+})
+
+test_that("compared documents keep a file past Google's limit apart", {
+  # One body, three redirects away and seven: Google reads only the first.
+  routes <- c(lapply(sprintf("/%d", 1:7), fake_moved), list(fake_page()))
+  names(routes) <- c("http://a/robots.txt", sprintf("http://a/%d", 1:7))
+  routes[["http://b/robots.txt"]] <- fake_moved("http://a/5")
+  local_fake_ssrfr(fake_router(routes)$handler)
+  out <- robots_compare_documents(
+    data.frame(document_id = c("a", "b"), url = c("http://a/", "http://b/")),
+    "Googlebot",
+    readers = c("google", "yandex"), urls = "/private",
+    derive_probes = FALSE, max_requests = 50, redirect_limit = 10
+  )
+  expect_identical(out$documents$redirect_count, c(7L, 3L))
+  google <- out$cells[out$cells$reader == "google", ]
+  google <- google[order(google$redirects_past_five), ]
+  expect_identical(google$redirects_past_five, c(0L, 2L))
+  expect_identical(google$reason, c("rule_disallow", "policy_allow_all"))
+  expect_identical(anyDuplicated(out$cells[c(
+    "body_label", "redirects_past_five", "reader", "token", "probe_id"
+  )]), 0L)
+})
+
+# --- The validator ------------------------------------------------------------
+
+fl_validate <- function(router, ...) {
+  local_fake_ssrfr(router$handler)
+  robots_validate_url("http://a/", ...)$diagnostics
+}
+
+test_that("the validator says a file lies past the redirects Google follows", {
+  d <- fl_validate(fl_chain(7L), redirect_limit = 10)
+  row <- d[d$code == "redirect_past_engine_limit", ]
+  expect_identical(row$severity, "warning")
+  expect_match(row$message, "followed 7 redirects", fixed = TRUE)
+  expect_match(row$message, "Google: stops after five", fixed = TRUE)
+  expect_match(row$message, "observed following ten", fixed = TRUE)
+  expect_match(d$message[d$code == "redirect_other_path"],
+               "follows the whole chain", fixed = TRUE)
+  d <- fl_validate(fl_chain(11L), redirect_limit = 20)
+  expect_match(d$message[d$code == "redirect_past_engine_limit"],
+               "Bing: not observed past ten", fixed = TRUE)
+  d <- fl_validate(fl_chain(5L), redirect_limit = 10)
+  expect_false("redirect_past_engine_limit" %in% d$code)
+})
+
+test_that("an outcome past five redirects gets no Google reading of its own", {
+  stopped <- "Google: stops after five redirects and treats it as a 404"
+  ends <- list(
+    acquisition_http_5xx = fake_page("", 503L),
+    acquisition_transport_failed = function(req) fake_failure("timeout"),
+    acquisition_redirect_loop = fake_moved("/1"),
+    acquisition_redirect_empty_authority = fake_moved("https:///b/x"),
+    acquisition_redirect_non_http = fake_moved("ftp://b/"),
+    acquisition_http_other_2xx = fake_page(status = 203L),
+    acquisition_partial_response = fake_page(status = 206L),
+    acquisition_safety_refused = function(req) fake_refusal("private")
+  )
+  for (code in names(ends)) {
+    d <- fl_validate(fl_chain(6L, ends[[code]]), redirect_limit = 10)
+    expect_match(d$message[d$code == code], stopped, fixed = TRUE, info = code)
+    d <- fl_validate(fl_chain(2L, ends[[code]]), redirect_limit = 10)
+    expect_no_match(d$message[d$code == code], stopped, fixed = TRUE,
+                    info = code)
+  }
+})
+
+test_that("a refused address past five redirects is not called unread", {
+  refused <- function(req) fake_refusal("private")
+  d <- fl_validate(fl_chain(6L, refused), redirect_limit = 10)
+  expect_no_match(d$message, "no engine reading applies", fixed = TRUE)
+  expect_match(d$message, "The chain met 6 redirects.", fixed = TRUE)
+  d <- fl_validate(fl_chain(2L, refused), redirect_limit = 10)
+  expect_match(d$message, "so no engine reading applies.", fixed = TRUE)
+})
+
+test_that("a limit under five gives the validator no engine reading", {
+  d <- fl_validate(fl_chain(3L), redirect_limit = 2)
+  expect_identical(d$code, "acquisition_redirect_over_budget")
+  expect_match(d$message, "Exceeded the maximum of 2 redirects", fixed = TRUE)
+  expect_match(d$message, "no engine reading applies", fixed = TRUE)
+  expect_no_match(d$message, "Google", fixed = TRUE)
+})

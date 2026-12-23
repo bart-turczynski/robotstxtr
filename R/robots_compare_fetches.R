@@ -5,7 +5,8 @@
 #' responses differ. It is meant for spotting a CDN or firewall that answers
 #' differently by HTTP User-Agent, by origin variant (`http` or `https`, `www`
 #' or the bare host, a port) or over time. The other fetching functions make
-#' one request chain per origin (a request and up to five redirects), plus at
+#' one request chain per origin (a request and, by default, up to five
+#' redirects), plus at
 #' most one per distinct cross-site redirect destination when called with
 #' `destination_robots = TRUE`; this one may make several, as `variants`
 #' asks, up to `max_requests` requests.
@@ -122,7 +123,8 @@
 #'   occurrence.
 #'
 #'   The attributes `max_requests` and `requests_made` record the budget and
-#'   how much of it the call spent.
+#'   how much of it the call spent; `redirect_limit` and `connect_timeout`
+#'   record the limits each chain was fetched with.
 #'
 #' @examples
 #' # A refused origin and an invalid URL make no request, so this runs
@@ -150,7 +152,9 @@
 robots_compare_fetches <- function(variants, max_requests, timeout = 10,
                                    max_bytes = 524288L,
                                    safety_level = "strict",
-                                   fetch_allow_ranges = character()) {
+                                   fetch_allow_ranges = character(),
+                                   redirect_limit = 5L,
+                                   connect_timeout = NULL) {
   max_requests <- validate_max_requests(max_requests)
   variants <- validate_variants(variants)
   controls <- list(
@@ -158,6 +162,9 @@ robots_compare_fetches <- function(variants, max_requests, timeout = 10,
     max_bytes = validate_max_bytes(max_bytes),
     safety_level = validate_safety_level(safety_level),
     fetch_allow_ranges = validate_fetch_allow_ranges(fetch_allow_ranges, TRUE)
+  )
+  controls$limits <- acquire_limits(
+    controls$timeout, redirect_limit, connect_timeout
   )
   plan <- compare_plan(variants)
   budget <- new.env(parent = emptyenv())
@@ -172,6 +179,8 @@ robots_compare_fetches <- function(variants, max_requests, timeout = 10,
     class = "robots_fetch_comparison",
     max_requests = max_requests,
     requests_made = max_requests - budget$remaining,
+    redirect_limit = controls$limits$redirect_limit,
+    connect_timeout = controls$limits$connect_timeout,
     package_version = as.character(getNamespaceVersion("robotstxtr"))
   )
 }
@@ -234,7 +243,7 @@ compare_observe <- function(robots_url, agent, controls, budget) {
   result <- acquire_robots(
     robots_url, controls$timeout, agent, controls$max_bytes,
     TRUE, controls$safety_level, controls$fetch_allow_ranges,
-    budget = budget
+    budget = budget, limits = controls$limits
   )
   list(
     status = compare_status(result), fetched_at = fetched_at, result = result

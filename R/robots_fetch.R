@@ -54,12 +54,13 @@
 #'
 #' The request policy is deterministic and intentionally conservative: HTTP
 #' `GET` over a new HTTP/1.1 connection; TLS verified with platform defaults;
-#' no proxy; one total timeout per origin, redirects included; at most five
-#' redirects; redirects allowed only to `http`/`https`; HTTP-to-HTTPS upgrades
-#' allowed; every HTTPS-to-HTTP downgrade rejected as `redirect_error` under
-#' `safety_level = "strict"` and followed as an ordinary hop under
-#' `"crawler"`; no URL userinfo, authorization, cookies, or caller session
-#' state forwarded; a package fetch user agent (`robotstxtr/<version>`) unless
+#' no proxy; one total timeout per origin, redirects included; at most
+#' `redirect_limit` redirects, five by default; redirects allowed only to
+#' `http`/`https`; HTTP-to-HTTPS upgrades allowed; every HTTPS-to-HTTP
+#' downgrade rejected as `redirect_error` under `safety_level = "strict"` and
+#' followed as an ordinary hop under `"crawler"`; no URL userinfo,
+#' authorization, cookies, or caller session state forwarded; a package fetch
+#' user agent (`robotstxtr/<version>`) unless
 #' the caller supplies one; and no automatic retries.
 #'
 #' Every request goes through the \pkg{ssrfr} guard, for the initial origin and
@@ -176,12 +177,13 @@
 #' functions do not report these fields; read them from `robots_fetch()`.
 #'
 #' Each source row also says why a redirect chain ended without a final
-#' response, as `terminal_redirect_reason`: `"over_budget"` (a sixth
-#' redirect), `"no_location"` (a 3xx that names no target: not a 301, 302,
-#' 303, 307 or 308, or an empty or repeated `Location`), `"loop"` (a target
-#' already requested), `"empty_authority"` (a `Location` with an empty
-#' authority followed by a path, such as `https:///host/robots.txt` or
-#' `///host/robots.txt`, not followed: nothing more is requested; a bare
+#' response, as `terminal_redirect_reason`: `"over_budget"` (one redirect
+#' more than `redirect_limit`, so a sixth by default), `"no_location"` (a 3xx
+#' that names no target: not a 301, 302, 303, 307 or 308, or an empty or
+#' repeated `Location`), `"loop"` (a target already requested),
+#' `"empty_authority"` (a `Location` with an empty authority followed by a
+#' path, such as `https:///host/robots.txt` or `///host/robots.txt`, not
+#' followed: nothing more is requested; a bare
 #' `https://` or `//` is refused as `"parse"` instead), `"downgrade"` (an
 #' `https` to `http` redirect, refused
 #' under `safety_level = "strict"`),
@@ -195,10 +197,12 @@
 #'
 #' `timeout` is one budget for the whole chain of one origin, redirects
 #' included, rounded up to whole seconds; each connection attempt also gets at
-#' most three seconds. Two things can make a fetch overrun it: the time spent
-#' between hops in robotstxtr's own code is not counted, and the system
-#' resolver cannot be interrupted, so a slow DNS answer is only noticed once
-#' it returns.
+#' most `connect_timeout` seconds, three by default. `redirect_limit` bounds
+#' the number of redirects, not their time: raise `timeout` with it, or a
+#' longer chain runs out of time first. Two things can make a fetch overrun it:
+#' the time spent between hops in robotstxtr's own code is not counted, and the
+#' system resolver cannot be interrupted, so a slow DNS answer is only noticed
+#' once it returns.
 #'
 #' @param url A character vector of target URLs. May have length zero (an empty
 #'   result is returned). A wrong R type is a call-level error.
@@ -229,7 +233,7 @@
 #'   whatever ruleset reads the outcome. `"strict"`, the default, refuses an
 #'   `https` to `http` redirect and every address the guard refuses.
 #'   `"crawler"` fetches as a public crawler does: it follows an `https` to
-#'   `http` redirect as an ordinary hop within the five-redirect budget, and
+#'   `http` redirect as an ordinary hop within `redirect_limit`, and
 #'   still refuses every address the guard refuses. Any other value is a
 #'   call-level error.
 #' @param fetch_allow_ranges A character vector of CIDR ranges, such as
@@ -250,6 +254,33 @@
 #' @param capture Optional fresh [robots_capture()] collector. The default
 #'   `NULL` keeps no additional evidence. The returned object is unchanged.
 #'   Both the ordinary result and private evidence can contain secrets.
+#' @param redirect_limit A single whole number from 0 to
+#'   `.Machine$integer.max`: the most redirects one origin's chain follows.
+#'   Defaults to `5L`, the number RFC 9309 section 2.3.1.2 asks crawlers to
+#'   follow at least and Google documents following; `0` follows none. Every
+#'   hop is checked by the guard, whatever the limit. Above five the fetch can
+#'   reach a file Google never reads: see "Redirect limit" in
+#'   [robots_fetch()].
+#' @param connect_timeout `NULL` or a single positive, finite number of
+#'   seconds, rounded up to whole seconds: the most each connection attempt
+#'   may take. `NULL`, the default, is 3 seconds. It is never more than
+#'   `timeout`, which still covers the whole chain, so a larger value is
+#'   lowered to it.
+#'
+#' @section Redirect limit:
+#' No standard sets a maximum number of redirects for robots.txt, so the limit
+#' is the caller's to set. Crawlers differ: Google documents following five
+#' and then reading the site as having no robots.txt, Bing was observed
+#' following ten, and the WHATWG Fetch limit for browsers is 20. A chain of
+#' more than five redirects that a higher limit follows is reported as what it
+#' reached, with its `redirect_count`, not as what an engine would have read.
+#' [robots_evaluate_url_v1()] keeps the two apart: under a ruleset whose
+#' engine stops earlier, the row is decided as for a chain over that engine's
+#' limit, listed in `robots_engine_contract_v1()$redirect_limits`.
+#' [robots_validate_url()] reports such a file as
+#' `redirect_past_engine_limit`. [allowed_by_robots_url()] applies Google's
+#' matcher to the file reached, however long the chain, so a `redirect_count`
+#' above 5 on its source row means the decision is not Google's.
 #'
 #' @section Destination robots.txt:
 #' A robots.txt request that redirects to another site often lands on an HTML
@@ -289,7 +320,9 @@
 #'   `Content-Encoding` as the character `content_encoding`, its cache
 #'   fields as the character `cache_control`, `age`, `date`, `expires`,
 #'   `etag`, `last_modified` and `vary`, the logical `body_truncated`, the
-#'   character `terminal_redirect_reason` and `safety_block_reason`, and the
+#'   character `terminal_redirect_reason` and `safety_block_reason`, the
+#'   limits used as the integer `redirect_limit` and the double
+#'   `connect_timeout` (in seconds), and the
 #'   list `redirect_hops`, which holds one list per source of the redirects
 #'   met, each a list of `from_url`, `status` and `location_target`; the first
 #'   `redirect_count` of them were followed). With `destination_robots =
@@ -317,12 +350,14 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
                          fetch_user_agent = NULL, ssrf_guard = TRUE,
                          safety_level = "strict",
                          fetch_allow_ranges = character(),
-                         destination_robots = FALSE, capture = NULL) {
+                         destination_robots = FALSE, capture = NULL,
+                         redirect_limit = 5L, connect_timeout = NULL) {
   # --- Call-level input validation / shared fetch controls (PRD 6.6). --------
   # destination_robots first, in all three entry points (ROBO-ybhwztid).
   validate_destination_robots(destination_robots)
   validate_url_type(url)
   timeout <- validate_timeout(timeout)
+  limits <- acquire_limits(timeout, redirect_limit, connect_timeout)
   validate_fetch_user_agent(fetch_user_agent)
   max_bytes_int <- validate_max_bytes(max_bytes)
   validate_ssrf_guard(ssrf_guard)
@@ -339,7 +374,8 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
 
   if (!is.null(capture)) {
     capture_start(capture, fetch_ua, timeout, max_bytes_int, ssrf_guard,
-                  safety_level, fetch_allow_ranges, destination_robots, url)
+                  safety_level, fetch_allow_ranges, destination_robots, url,
+                  limits)
   }
   n <- length(url)
 
@@ -364,13 +400,14 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
     results[[i]] <- acquire_robots(
       distinct_origins[[i]], timeout, fetch_ua, max_bytes_int, ssrf_guard,
       safety_level, fetch_allow_ranges, capture = capture,
-      source_id = source_ids[[i]]
+      source_id = source_ids[[i]], limits = limits
     )
   }
 
   # --- robots source table (one row per fetched source). --------------------
   robots <- robots_source_frame(
-    source_ids, "fetched", distinct_origins, results, timeout, max_bytes_int
+    source_ids, "fetched", distinct_origins, results, timeout, max_bytes_int,
+    limits
   )
 
   # --- Per-input map (one row per input URL, in input order). ---------------
@@ -417,7 +454,7 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
   if (destination_robots) {
     followed <- destination_follow_ups(
       robots, results, timeout, fetch_ua, max_bytes_int, ssrf_guard,
-      safety_level, fetch_allow_ranges, capture
+      safety_level, fetch_allow_ranges, capture, limits
     )
   }
   out <- new_robots_fetches(map, robots, followed)
@@ -478,7 +515,8 @@ robots_url_key <- function(url) {
 # the `destination_map` link frame.
 destination_follow_ups <- function(robots, results, timeout, fetch_ua,
                                    max_bytes, ssrf_guard, safety_level,
-                                   fetch_allow_ranges, capture = NULL) {
+                                   fetch_allow_ranges, capture = NULL,
+                                   limits = acquire_limits(timeout)) {
   wanted <- vapply(seq_len(nrow(robots)), function(i) {
     destination_robots_url(
       robots$robots_url[[i]], robots$effective_url[[i]],
@@ -500,13 +538,15 @@ destination_follow_ups <- function(robots, results, timeout, fetch_ua,
     }
     acquire_robots(
       robots_url, timeout, fetch_ua, max_bytes, ssrf_guard, safety_level,
-      fetch_allow_ranges, capture = capture, source_id = ids[[i]]
+      fetch_allow_ranges, capture = capture, source_id = ids[[i]],
+      limits = limits
     )
   })
   linked <- which(!is.na(wanted))
   list(
     destinations = robots_source_frame(
-      ids, "redirect_destination", distinct, read, timeout, max_bytes
+      ids, "redirect_destination", distinct, read, timeout, max_bytes,
+      limits
     ),
     destination_map = data.frame(
       origin_source_id = robots$source_id[linked],
@@ -521,7 +561,7 @@ destination_follow_ups <- function(robots, results, timeout, fetch_ua,
 # role every row shares. The one column builder for every source frame,
 # so `robots` and `destinations` cannot drift (ROBO-ybhwztid).
 robots_source_frame <- function(source_ids, source_type, robots_urls,
-                                results, timeout, max_bytes) {
+                                results, timeout, max_bytes, limits) {
   n_src <- length(results)
   robots <- data.frame(
     source_id = source_ids,
@@ -561,6 +601,9 @@ robots_source_frame <- function(source_ids, source_type, robots_urls,
     safety_block_reason = vapply(
       results, function(r) r$safety_block_reason, character(1L)
     ),
+    # The chain limits the fetch used (acquire_limits()).
+    redirect_limit = rep(limits$redirect_limit, n_src),
+    connect_timeout = rep(limits$connect_timeout, n_src),
     stringsAsFactors = FALSE
   )
   # The redirect hop log, as the v1 evidence keeps it (ROBO-cscdbael).

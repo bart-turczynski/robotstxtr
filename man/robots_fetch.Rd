@@ -13,7 +13,9 @@ robots_fetch(
   safety_level = "strict",
   fetch_allow_ranges = character(),
   destination_robots = FALSE,
-  capture = NULL
+  capture = NULL,
+  redirect_limit = 5L,
+  connect_timeout = NULL
 )
 }
 \arguments{
@@ -51,7 +53,7 @@ non-empty \code{fetch_allow_ranges} is a call-level error.}
 whatever ruleset reads the outcome. \code{"strict"}, the default, refuses an
 \code{https} to \code{http} redirect and every address the guard refuses.
 \code{"crawler"} fetches as a public crawler does: it follows an \code{https} to
-\code{http} redirect as an ordinary hop within the five-redirect budget, and
+\code{http} redirect as an ordinary hop within \code{redirect_limit}, and
 still refuses every address the guard refuses. Any other value is a
 call-level error.}
 
@@ -74,6 +76,20 @@ Any other value is a call-level error, raised before any request.}
 \item{capture}{Optional fresh \code{\link[=robots_capture]{robots_capture()}} collector. The default
 \code{NULL} keeps no additional evidence. The returned object is unchanged.
 Both the ordinary result and private evidence can contain secrets.}
+
+\item{redirect_limit}{A single whole number from 0 to
+\code{.Machine$integer.max}: the most redirects one origin's chain follows.
+Defaults to \code{5L}, the number RFC 9309 section 2.3.1.2 asks crawlers to
+follow at least and Google documents following; \code{0} follows none. Every
+hop is checked by the guard, whatever the limit. Above five the fetch can
+reach a file Google never reads: see "Redirect limit" in
+\code{\link[=robots_fetch]{robots_fetch()}}.}
+
+\item{connect_timeout}{\code{NULL} or a single positive, finite number of
+seconds, rounded up to whole seconds: the most each connection attempt
+may take. \code{NULL}, the default, is 3 seconds. It is never more than
+\code{timeout}, which still covers the whole chain, so a larger value is
+lowered to it.}
 }
 \value{
 An S3 object of class \code{robots_fetches}: a named list with two
@@ -85,7 +101,9 @@ the character \code{content_type}, the character \code{content_flag}, its
 \code{Content-Encoding} as the character \code{content_encoding}, its cache
 fields as the character \code{cache_control}, \code{age}, \code{date}, \code{expires},
 \code{etag}, \code{last_modified} and \code{vary}, the logical \code{body_truncated}, the
-character \code{terminal_redirect_reason} and \code{safety_block_reason}, and the
+character \code{terminal_redirect_reason} and \code{safety_block_reason}, the
+limits used as the integer \code{redirect_limit} and the double
+\code{connect_timeout} (in seconds), and the
 list \code{redirect_hops}, which holds one list per source of the redirects
 met, each a list of \code{from_url}, \code{status} and \code{location_target}; the first
 \code{redirect_count} of them were followed). With \code{destination_robots = TRUE} it has two more: \code{destinations}, one row per destination read,
@@ -150,12 +168,13 @@ metadata.
 
 The request policy is deterministic and intentionally conservative: HTTP
 \code{GET} over a new HTTP/1.1 connection; TLS verified with platform defaults;
-no proxy; one total timeout per origin, redirects included; at most five
-redirects; redirects allowed only to \code{http}/\code{https}; HTTP-to-HTTPS upgrades
-allowed; every HTTPS-to-HTTP downgrade rejected as \code{redirect_error} under
-\code{safety_level = "strict"} and followed as an ordinary hop under
-\code{"crawler"}; no URL userinfo, authorization, cookies, or caller session
-state forwarded; a package fetch user agent (\verb{robotstxtr/<version>}) unless
+no proxy; one total timeout per origin, redirects included; at most
+\code{redirect_limit} redirects, five by default; redirects allowed only to
+\code{http}/\code{https}; HTTP-to-HTTPS upgrades allowed; every HTTPS-to-HTTP
+downgrade rejected as \code{redirect_error} under \code{safety_level = "strict"} and
+followed as an ordinary hop under \code{"crawler"}; no URL userinfo,
+authorization, cookies, or caller session state forwarded; a package fetch
+user agent (\verb{robotstxtr/<version>}) unless
 the caller supplies one; and no automatic retries.
 
 Every request goes through the \pkg{ssrfr} guard, for the initial origin and
@@ -272,12 +291,13 @@ is never conditional and nothing is cached between calls. The validation
 functions do not report these fields; read them from \code{robots_fetch()}.
 
 Each source row also says why a redirect chain ended without a final
-response, as \code{terminal_redirect_reason}: \code{"over_budget"} (a sixth
-redirect), \code{"no_location"} (a 3xx that names no target: not a 301, 302,
-303, 307 or 308, or an empty or repeated \code{Location}), \code{"loop"} (a target
-already requested), \code{"empty_authority"} (a \code{Location} with an empty
-authority followed by a path, such as \verb{https:///host/robots.txt} or
-\verb{///host/robots.txt}, not followed: nothing more is requested; a bare
+response, as \code{terminal_redirect_reason}: \code{"over_budget"} (one redirect
+more than \code{redirect_limit}, so a sixth by default), \code{"no_location"} (a 3xx
+that names no target: not a 301, 302, 303, 307 or 308, or an empty or
+repeated \code{Location}), \code{"loop"} (a target already requested),
+\code{"empty_authority"} (a \code{Location} with an empty authority followed by a
+path, such as \verb{https:///host/robots.txt} or \verb{///host/robots.txt}, not
+followed: nothing more is requested; a bare
 \verb{https://} or \verb{//} is refused as \code{"parse"} instead), \code{"downgrade"} (an
 \code{https} to \code{http} redirect, refused
 under \code{safety_level = "strict"}),
@@ -291,11 +311,30 @@ carries (such as \code{"loopback"}, \code{"private"} or \code{"cloud-metadata"},
 
 \code{timeout} is one budget for the whole chain of one origin, redirects
 included, rounded up to whole seconds; each connection attempt also gets at
-most three seconds. Two things can make a fetch overrun it: the time spent
-between hops in robotstxtr's own code is not counted, and the system
-resolver cannot be interrupted, so a slow DNS answer is only noticed once
-it returns.
+most \code{connect_timeout} seconds, three by default. \code{redirect_limit} bounds
+the number of redirects, not their time: raise \code{timeout} with it, or a
+longer chain runs out of time first. Two things can make a fetch overrun it:
+the time spent between hops in robotstxtr's own code is not counted, and the
+system resolver cannot be interrupted, so a slow DNS answer is only noticed
+once it returns.
 }
+\section{Redirect limit}{
+
+No standard sets a maximum number of redirects for robots.txt, so the limit
+is the caller's to set. Crawlers differ: Google documents following five
+and then reading the site as having no robots.txt, Bing was observed
+following ten, and the WHATWG Fetch limit for browsers is 20. A chain of
+more than five redirects that a higher limit follows is reported as what it
+reached, with its \code{redirect_count}, not as what an engine would have read.
+\code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} keeps the two apart: under a ruleset whose
+engine stops earlier, the row is decided as for a chain over that engine's
+limit, listed in \code{robots_engine_contract_v1()$redirect_limits}.
+\code{\link[=robots_validate_url]{robots_validate_url()}} reports such a file as
+\code{redirect_past_engine_limit}. \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} applies Google's
+matcher to the file reached, however long the chain, so a \code{redirect_count}
+above 5 on its source row means the decision is not Google's.
+}
+
 \section{Destination robots.txt}{
 
 A robots.txt request that redirects to another site often lands on an HTML

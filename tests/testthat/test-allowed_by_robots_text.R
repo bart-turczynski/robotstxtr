@@ -18,7 +18,7 @@ at_robots_columns <- c(
   "retry_after_seconds", "content_type", "content_flag", "content_encoding",
   "cache_control", "age", "date", "expires", "etag", "last_modified", "vary",
   "body_truncated", "terminal_redirect_reason", "safety_block_reason",
-  "redirect_hops", "body"
+  "redirect_limit", "connect_timeout", "redirect_hops", "body"
 )
 
 at_body <- "user-agent: *\ndisallow: /x\nallow: /x/ok\n"

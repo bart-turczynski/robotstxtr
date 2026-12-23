@@ -22,7 +22,8 @@ Use plain vectors with optional names as fetch inputs.}
 \value{
 \code{robots_capture()} returns a single-use collector.
 \code{robots_capture_data()} returns a private list with schema, call ID,
-versions, controls, policy and the original \code{result}, including both
+versions, controls (\code{redirect_limit} and \code{connect_timeout} as used
+among them), policy and the original \code{result}, including both
 maps when requested. Index \code{links} by source ID from either table to
 get the name in \code{acquisitions}. Reuse points to the original name.
 Invalid inputs remain detached in \code{result$map}.

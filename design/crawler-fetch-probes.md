@@ -163,8 +163,8 @@ the same client made both. Googlebot desktop fetched robots.txt and Googlebot sm
   redirects, the number RFC 9309 asks crawlers to follow at least. It fetched `/` on both hosts within a second, and the
   rules there do not cover `/`, so that fetch says only that it did not treat the host as closed. This is one date: the
   log has no verified YandexBot row after `2026-12-13T09:53:11Z`, on these seven hosts.
-- **Not decided here.** robotstxtr follows five redirects for every ruleset, as one fetch setting
-  (`acquire_redirect_limit`), and ADR 0001 rules out a count per ruleset. So a fifth redirect is followed under `yandex`
+- **Not decided here.** robotstxtr follows five redirects by default for every ruleset, as one fetch setting
+  (`redirect_limit`), and ADR 0001 rules out a count per ruleset. So a fifth redirect is followed under `yandex`
   too, where YandexBot stopped, and nothing in the result says so. What to do about that waits for a second date and for
   the "past the limit" reading.
 

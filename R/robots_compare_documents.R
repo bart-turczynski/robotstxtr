@@ -100,6 +100,12 @@
 #' @param timeout,max_bytes,safety_level,fetch_allow_ranges Fetch controls
 #'   for `url` rows, validated as [robots_fetch()] validates them and passed
 #'   to [robots_compare_fetches()] when `max_requests > 0`.
+#' @param redirect_limit,connect_timeout The redirect limit and connect
+#'   timeout for `url` rows, as [robots_fetch()] takes them. A reader's
+#'   decision still stops at the redirects its engine follows. A chain that a
+#'   higher limit follows into a failed fetch (a timeout, a refused address)
+#'   is `fetch_failed` and has no cells, where the default limit would have
+#'   given it the decision of a chain over the limit.
 #'
 #' @return A list of class `robotstxtr_document_comparison`. Every table is
 #'   long and sparse (changes, not matrices); "list column" marks a column
@@ -162,16 +168,17 @@
 #'
 #'   * `cells`, one row per (evaluation key, reader, token, probe): the key
 #'     columns `body_label`, `capture_state`, `http_status`,
-#'     `termination_reason` and `terminal_redirect_reason` (below), then
-#'     `reader`, `token`, `probe_id`, `url_decision`, `reason`,
-#'     `matcher_status` (the decision source the evaluator reports),
-#'     `matched_line`, `matched_rule_type`, `matched_rule_value_raw` and
-#'     `selected_group_lines` (list columns), `group_token`,
-#'     `reader_status`, `group_selection`, `group_selection_provenance`,
-#'     `group_selection_source`, `group_note`, `rfc9309_basis` and
+#'     `termination_reason`, `terminal_redirect_reason` and
+#'     `redirects_past_five` (below), then `reader`, `token`, `probe_id`,
+#'     `url_decision`, `reason`, `matcher_status` (the decision source the
+#'     evaluator reports), `matched_line`, `matched_rule_type`,
+#'     `matched_rule_value_raw` and `selected_group_lines` (list columns),
+#'     `group_token`, `reader_status`, `group_selection`,
+#'     `group_selection_provenance`, `group_selection_source`, `group_note`,
+#'     `rfc9309_basis` and
 #'     `rfc9309_basis_points`.
 #'   * `document_cells`, joining each document to its cells: `document_id`,
-#'     the five key columns, `probe_id`, `url` (a path probe joined to the
+#'     the six key columns, `probe_id`, `url` (a path probe joined to the
 #'     document's scope; an absolute probe as written) and `scope_assumed`
 #'     (`TRUE` where the document has no scope and `https://scope.invalid`
 #'     stands in).
@@ -183,7 +190,8 @@
 #'     `change` (list column of `decision`, `reason`, `deciding_line`,
 #'     `selected_group`), `returning`, and `from_` and `to_` columns for
 #'     `body_label`, `capture_state`, `http_status`, `termination_reason`,
-#'     `terminal_redirect_reason`, `url_decision`, `reason`,
+#'     `terminal_redirect_reason`, `redirects_past_five`, `url_decision`,
+#'     `reason`,
 #'     `matcher_status`, `matched_line`, `matched_rule_type`, `group_token`
 #'     and `reader_status`.
 #'
@@ -226,22 +234,26 @@
 #'     `value_raw`, `from_lines` and `to_lines`; no `returning`.
 #'
 #'   The list's attributes record the call: `levels`, `max_requests`,
-#'   `requests_made` and `package_version`.
+#'   `requests_made`, `redirect_limit` and `connect_timeout` (the limits
+#'   `url` rows are fetched with) and `package_version`.
 #'
 #'   **Evaluation keys.** The same bytes evaluate differently under another
 #'   status or cut (a google cut under 512,000 bytes is
 #'   `incomplete_evidence`, a Yandex 200 over 512,000 bytes `allow_all`
 #'   where the supplied bytes read their rules), so `cells` are keyed on
 #'   (`body_label`, `capture_state`, `http_status`, `termination_reason`,
-#'   `terminal_redirect_reason`) and each key is evaluated once per reader,
-#'   in one `evaluate_rows_v1()` batch per reader: `capture_state`
-#'   `"truncated"` or `"complete"` (`unknown` is evaluated as complete),
-#'   `http_status` the final status evaluated (`NA` for supplied bytes),
-#'   `termination_reason` `"ceiling"` for a `url` row's body cut or refused
-#'   at `max_bytes`, `NA` for a stored cut, `"none"` otherwise, and
+#'   `terminal_redirect_reason`, `redirects_past_five`) and each key is
+#'   evaluated once per reader, in one `evaluate_rows_v1()` batch per reader:
+#'   `capture_state` `"truncated"` or `"complete"` (`unknown` is evaluated as
+#'   complete), `http_status` the final status evaluated (`NA` for supplied
+#'   bytes), `termination_reason` `"ceiling"` for a `url` row's body cut or
+#'   refused at `max_bytes`, `NA` for a stored cut, `"none"` otherwise, and
 #'   `terminal_redirect_reason` a `url` row's own (`over_budget`, `loop`,
 #'   `no_location` or `"none"`), `no_location` for a stored 3xx, `"none"`
-#'   otherwise. A document with an `http_status` but no body label (not
+#'   otherwise, and `redirects_past_five` how many redirects past five a
+#'   `url` row's chain met, `0` otherwise: a `redirect_limit` above five can
+#'   reach a file that Google, which stops after five, never reads. A
+#'   document with an `http_status` but no body label (not
 #'   2xx, a fetch that stored no body, or a `url` row whose fetch ended in
 #'   a redirect error, under its last hop's status) is keyed
 #'   `status_<code>` in `body_label`, with `capture_state` `NA`. A document
@@ -442,7 +454,9 @@ robots_compare_documents <- function(documents, tokens,
                                      max_requests = 0, timeout = 10,
                                      max_bytes = 524288L,
                                      safety_level = "strict",
-                                     fetch_allow_ranges = character()) {
+                                     fetch_allow_ranges = character(),
+                                     redirect_limit = 5L,
+                                     connect_timeout = NULL) {
   if (missing(documents)) {
     cd_invalid_documents("It is missing.")
   }
@@ -464,6 +478,9 @@ robots_compare_documents <- function(documents, tokens,
     max_bytes = validate_max_bytes(max_bytes),
     safety_level = validate_safety_level(safety_level),
     fetch_allow_ranges = validate_fetch_allow_ranges(fetch_allow_ranges, TRUE)
+  )
+  controls$limits <- acquire_limits(
+    controls$timeout, redirect_limit, connect_timeout
   )
   docs <- cd_documents_frame(documents)
   rows <- cd_row_checks(docs)
@@ -521,6 +538,8 @@ robots_compare_documents <- function(documents, tokens,
     levels = levels,
     max_requests = controls$max_requests,
     requests_made = intake$requests_made,
+    redirect_limit = controls$limits$redirect_limit,
+    connect_timeout = controls$limits$connect_timeout,
     package_version = as.character(getNamespaceVersion("robotstxtr"))
   )
 }
@@ -1327,7 +1346,9 @@ cd_fetch <- function(urls, agents, controls) {
       ),
       max_requests = remaining, timeout = controls$timeout,
       max_bytes = controls$max_bytes, safety_level = controls$safety_level,
-      fetch_allow_ranges = controls$fetch_allow_ranges
+      fetch_allow_ranges = controls$fetch_allow_ranges,
+      redirect_limit = controls$limits$redirect_limit,
+      connect_timeout = controls$limits$connect_timeout
     )
     obs <- res$observations
     obs <- obs[order(obs$variant_id), , drop = FALSE]
@@ -1903,7 +1924,11 @@ cd_probe_target <- function(urls) {
 # - `redirect`: the terminal redirect reason of the evidence: a `url` row's
 #   own fetch value, "no_location" for a stored 3xx (cd_fetch_result()),
 #   "none" otherwise. So a fetch that ran out of redirects on a 301 and a
-#   stored 301 never share a key.
+#   stored 301 never share a key;
+# - `past_five`: how many redirects past five the chain of a `url` row met,
+#   0 for every other: past an engine's own limit the row is no longer read
+#   by the file reached (redirect_reach_v1()), so the same bytes behind three
+#   and behind seven redirects never share a key.
 # NA throughout for a document that is not `ok` or has neither a body nor
 # a status: it has no cells.
 cd_cell_keys <- function(docs, intake, labels) {
@@ -1935,12 +1960,17 @@ cd_cell_keys <- function(docs, intake, labels) {
   redirect[url_row] <- intake$fetch$terminal_redirect_reason[url_row]
   redirect[!url_row & !is.na(http) & http >= 300L & http <= 399L] <-
     "no_location"
+  met <- redirects_met_v1(intake$fetch$redirect_count, redirect)
+  past_five <- rep(0L, n)
+  past <- url_row & !is.na(met) & met > acquire_redirect_limit
+  past_five[past] <- as.integer(met[past] - acquire_redirect_limit)
   keep <- !is.na(label)
   key <- rep(NA_character_, n)
   key[keep] <- paste(label, state, http, termination, redirect,
-                     sep = "\r")[keep]
+                     past_five, sep = "\r")[keep]
   list(key = key, label = label, state = state, http = http,
-       termination = termination, redirect = redirect)
+       termination = termination, redirect = redirect,
+       past_five = past_five)
 }
 
 # The status of a fetch's last redirect hop: the final status every
@@ -2049,7 +2079,7 @@ cd_group_lines <- function(reader) {
 
 cd_cell_columns <- c(
   "body_label", "capture_state", "http_status", "termination_reason",
-  "terminal_redirect_reason",
+  "terminal_redirect_reason", "redirects_past_five",
   "reader", "token", "probe_id",
   "url_decision", "reason", "matcher_status", "matched_line",
   "matched_rule_type", "matched_rule_value_raw", "selected_group_lines",
@@ -2136,6 +2166,7 @@ cd_reader_cells <- function(reader, evidence, key_table, key, token, url,
     http_status = key_table$http[at],
     termination_reason = key_table$termination[at],
     terminal_redirect_reason = key_table$redirect[at],
+    redirects_past_five = key_table$past_five[at],
     reader = rep(reader, n),
     token = token,
     probe_id = rep(NA_character_, n),
@@ -2266,6 +2297,7 @@ cd_document_cells <- function(docs, rows, keys, probes, component) {
     http_status = keys$http[doc],
     termination_reason = keys$termination[doc],
     terminal_redirect_reason = keys$redirect[doc],
+    redirects_past_five = keys$past_five[doc],
     probe_id = probes$probe_id[probe],
     url = url,
     scope_assumed = path & no_scope,
@@ -2285,7 +2317,7 @@ cd_not_available <- function(x) {
 # Both sides' cell columns `decision_changes` carries.
 cd_change_columns <- c(
   "body_label", "capture_state", "http_status", "termination_reason",
-  "terminal_redirect_reason",
+  "terminal_redirect_reason", "redirects_past_five",
   "url_decision", "reason", "matcher_status", "matched_line",
   "matched_rule_type", "group_token", "reader_status"
 )
@@ -2307,6 +2339,7 @@ cd_decisions <- function(docs, rows, intake, labels, plan, readers, tokens,
   key_table <- data.frame(
     key = keys$key, label = keys$label, state = keys$state, http = keys$http,
     termination = keys$termination, redirect = keys$redirect,
+    past_five = keys$past_five,
     stringsAsFactors = FALSE
   )
   key_table <- key_table[!is.na(key_table$key) &

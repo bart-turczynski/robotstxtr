@@ -1152,8 +1152,9 @@ whole. \cr
 \code{acquisition_partial_response} \tab error \tab
 A partial HTTP response was rejected. \cr
 \code{acquisition_redirect_over_budget} \tab error \tab
-The redirect chain went past five redirects; \code{message} says what
-Google, Yandex and Bing may do. \cr
+The redirect chain went past \code{redirect_limit}, five by default;
+\code{message} says what Google, Yandex and Bing may do, unless the
+limit was under five. \cr
 \code{acquisition_redirect_no_location} \tab error \tab
 A 3xx named no target to follow; no engine documents what it does. \cr
 \code{acquisition_redirect_loop} \tab error \tab
@@ -1169,6 +1170,11 @@ no engine documents doing. \cr
 \code{acquisition_redirect_non_http} \tab error \tab
 A redirect to a scheme other than \code{http} or \code{https} was
 refused for safety. \cr
+\code{redirect_past_engine_limit} \tab warning \tab
+Under a \code{redirect_limit} above five, the fetch followed more than
+five redirects to this file. Google stops after five and reads the
+site as having no robots.txt; \code{message} says what is known of
+Yandex and Bing. \cr
 \code{redirect_other_path} \tab info \tab
 The fetch redirected to another path on the same host, such as the
 home page; a warning when the page reached is HTML. \cr

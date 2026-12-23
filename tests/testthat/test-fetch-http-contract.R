@@ -304,7 +304,8 @@ hc_robots_types <- c(
   age = "character", date = "character", expires = "character",
   etag = "character", last_modified = "character", vary = "character",
   body_truncated = "logical", terminal_redirect_reason = "character",
-  safety_block_reason = "character", redirect_hops = "list", body = "list"
+  safety_block_reason = "character", redirect_limit = "integer",
+  connect_timeout = "double", redirect_hops = "list", body = "list"
 )
 
 hc_evidence_types <- c(
@@ -317,6 +318,7 @@ hc_evidence_types <- c(
   transport_error_kind = "character", safety_block_reason = "character",
   termination_reason = "character", evidence_status = "character",
   http_user_agent = "character", acquisition_timeout_seconds = "double",
+  acquisition_connect_timeout_seconds = "double",
   acquisition_max_bytes = "integer", redirect_limit = "integer",
   ssrf_guard = "logical", safety_level = "character",
   https_downgrade_guard = "logical", legacy_fetch_outcome = "character",
