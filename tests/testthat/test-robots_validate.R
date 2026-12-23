@@ -8,7 +8,7 @@
 
 # Every code the validator documents, with its documented severity
 # ("info|warning" where the table says "info or warning"), transcribed by
-# hand from the "Diagnostic codes" table of ?robots_validate_text (116
+# hand from the "Diagnostic codes" table of ?robots_validate_text (117
 # rows). `owner` is the v2 file whose snapshot holds the code's canonical
 # message; "pending" marks a code no v2 file covers yet.
 inventory <- data.frame(
@@ -107,6 +107,9 @@ inventory <- rbind(inventory, data.frame(
   owner = "validator-rule-length", stringsAsFactors = FALSE
 ), data.frame(
   code = "acquisition_redirect_empty_authority", severity = "error",
+  owner = "pending", stringsAsFactors = FALSE
+), data.frame(
+  code = "redirect_past_engine_limit", severity = "warning",
   owner = "pending", stringsAsFactors = FALSE
 ))
 inventory$owner[inventory$code %in% c(
@@ -238,10 +241,10 @@ pool <- list(
   html = "<html>\nsome plain prose\nUser-agent: *\nDisallow: /a\n</html>\n"
 )
 
-test_that("self-check: the hand-copied inventory has 116 distinct codes", {
+test_that("self-check: the hand-copied inventory has 117 distinct codes", {
   # Checks the transcription above, not the package; the package is held to
   # it by check_report(), which fails on a code or severity it lacks.
-  expect_identical(nrow(inventory), 116L)
+  expect_identical(nrow(inventory), 117L)
   expect_false(anyDuplicated(inventory$code) > 0L)
   expect_true(all(grepl("^[a-z0-9_]+$", inventory$code)))
   expect_true(all(inventory$severity %in%
@@ -262,11 +265,11 @@ test_that("each owned code has exactly one canonical snapshot in its file", {
   }
 })
 
-test_that("self-check: 88 codes are still marked pending", {
+test_that("self-check: 89 codes are still marked pending", {
   # Checks the owner marks above, not the package. The count shrinks as the
   # rule files land; a code leaves it only when its owner's snapshot holds
   # its canonical message (test above).
-  expect_identical(sum(inventory$owner == "pending"), 88L)
+  expect_identical(sum(inventory$owner == "pending"), 89L)
 })
 
 test_that("every report keeps the validator-wide invariants", {

@@ -283,6 +283,20 @@ test_that("google decides a long chain as it does at its own limit", {
   expect_identical(legacy$decision_source, "fetch_unknown")
 })
 
+test_that("a 404 past Google's limit is no legacy missing_allow", {
+  for (limit in c(5, 20)) {
+    row <- as_legacy_robots_decisions_v1(
+      fl_evaluate(fl_chain(6L, fake_page("", 404L)), redirect_limit = limit)
+    )$results
+    expect_identical(row$allowed, NA)
+    expect_identical(row$decision_source, "fetch_unknown")
+  }
+  row <- as_legacy_robots_decisions_v1(
+    fl_evaluate(fl_chain(5L, fake_page("", 404L)), redirect_limit = 20)
+  )$results
+  expect_identical(row$decision_source, "missing_allow")
+})
+
 test_that("a chain within an engine's limit is read whatever the limit", {
   for (limit in c(5, 20)) {
     row <- fl_evaluate(fl_chain(5L), redirect_limit = limit)$results
@@ -396,7 +410,9 @@ test_that("an outcome past five redirects gets no Google reading of its own", {
     acquisition_redirect_loop = fake_moved("/1"),
     acquisition_redirect_empty_authority = fake_moved("https:///b/x"),
     acquisition_redirect_non_http = fake_moved("ftp://b/"),
-    acquisition_http_other_2xx = fake_page(status = 203L)
+    acquisition_http_other_2xx = fake_page(status = 203L),
+    acquisition_partial_response = fake_page(status = 206L),
+    acquisition_safety_refused = function(req) fake_refusal("private")
   )
   for (code in names(ends)) {
     d <- fl_validate(fl_chain(6L, ends[[code]]), redirect_limit = 10)
@@ -405,6 +421,15 @@ test_that("an outcome past five redirects gets no Google reading of its own", {
     expect_no_match(d$message[d$code == code], stopped, fixed = TRUE,
                     info = code)
   }
+})
+
+test_that("a refused address past five redirects is not called unread", {
+  refused <- function(req) fake_refusal("private")
+  d <- fl_validate(fl_chain(6L, refused), redirect_limit = 10)
+  expect_no_match(d$message, "no engine reading applies", fixed = TRUE)
+  expect_match(d$message, "The chain met 6 redirects.", fixed = TRUE)
+  d <- fl_validate(fl_chain(2L, refused), redirect_limit = 10)
+  expect_match(d$message, "so no engine reading applies.", fixed = TRUE)
 })
 
 test_that("a limit under five gives the validator no engine reading", {

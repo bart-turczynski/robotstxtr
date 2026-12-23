@@ -102,7 +102,10 @@
 #'   to [robots_compare_fetches()] when `max_requests > 0`.
 #' @param redirect_limit,connect_timeout The redirect limit and connect
 #'   timeout for `url` rows, as [robots_fetch()] takes them. A reader's
-#'   decision still stops at the redirects its engine follows.
+#'   decision still stops at the redirects its engine follows. A chain that a
+#'   higher limit follows into a failed fetch (a timeout, a refused address)
+#'   is `fetch_failed` and has no cells, where the default limit would have
+#'   given it the decision of a chain over the limit.
 #'
 #' @return A list of class `robotstxtr_document_comparison`. Every table is
 #'   long and sparse (changes, not matrices); "list column" marks a column

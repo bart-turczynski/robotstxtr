@@ -5196,8 +5196,12 @@ as_legacy_robots_decisions_v1 <- function(x) {
   # claude row carries this source; every other row converts as before.
   preset_gap <- result$policy_status == "documentation_gap" &
     result$policy_source == agent_preset_policy_source_v1()
+  # A 404 past the five redirects Google follows is not one it saw: like a
+  # chain the fetch itself stopped there, it converts to `fetch_unknown`.
+  past_limit <- !is.na(result$policy_reason) &
+    result$policy_reason == "redirect_over_budget_as_404"
   missing <- !is.na(final_status) & final_status %in% c(404L, 410L) &
-    !preset_gap
+    !preset_gap & !past_limit
   supplied <- !is.na(source_kind) & source_kind == "supplied"
   input_invalid <- result$reason == "input_invalid"
   allowed <- rep(NA, nrow(result))

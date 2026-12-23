@@ -19266,14 +19266,23 @@ unavailable_validation <- function(source, safety_level = "strict") {
   } else if (identical(outcome, "body_too_large")) {
     severity <- "error"
     code <- "acquisition_limit_exceeded"
-    message <- sprintf(
-      "Decoded body exceeded max_bytes (%d); no truncated body was validated.",
-      source$max_bytes
+    message <- paste0(
+      sprintf(
+        paste(
+          "Decoded body exceeded max_bytes (%d); no truncated body was",
+          "validated."
+        ),
+        source$max_bytes
+      ),
+      redirect_past_limit_readings(source)
     )
   } else if (identical(outcome, "partial_response")) {
     severity <- "error"
     code <- "acquisition_partial_response"
-    message <- "Partial HTTP response was rejected; no body was validated."
+    message <- paste0(
+      "Partial HTTP response was rejected; no body was validated.",
+      redirect_past_limit_readings(source)
+    )
   } else {
     severity <- "error"
     diagnosis <- acquisition_diagnosis(source, safety_level = safety_level)
@@ -19449,10 +19458,15 @@ acquisition_diagnosis <- function(source, safety_level = "strict") {
         "read as an unreachable file: %s."
       ), safety, status_engine_readings("unreachable_local", redirects))
     } else {
-      detail <- sprintf(paste(
-        "robotstxtr's safety refusal (safety_block_reason \"%s\"); nothing",
-        "was requested there, so no engine reading applies."
-      ), safety)
+      past_limit <- redirect_past_limit_readings(source)
+      detail <- paste0(
+        sprintf(paste(
+          "robotstxtr's safety refusal (safety_block_reason \"%s\"); nothing",
+          "was requested there"
+        ), safety),
+        if (nzchar(past_limit)) "." else ", so no engine reading applies.",
+        past_limit
+      )
     }
   } else if (outcome %in% c("timeout", "tls_error", "network_error")) {
     code <- "acquisition_transport_failed"
@@ -19502,6 +19516,20 @@ redirect_past_limit_diagnostic <- function(source) {
       engine_past_limit_phrases[["yandex"]], bing
     )
   )
+}
+
+# The sentence for an outcome with no engine reading of its own that lies past
+# five redirects: what each engine does with a chain that long. Empty within
+# five.
+redirect_past_limit_readings <- function(source) {
+  redirects <- source_redirects_met(source)
+  if (!isTRUE(redirects > acquire_redirect_limit)) {
+    return("")
+  }
+  readings <- engine_readings_text(
+    c(google = "", yandex = "", bing = "observed following ten"), redirects
+  )
+  sprintf(" The chain met %d redirects. %s.", redirects, readings)
 }
 
 # The sentence that keeps a redirect row's engine readings true past five

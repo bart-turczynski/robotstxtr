@@ -93,7 +93,10 @@ to \code{\link[=robots_compare_fetches]{robots_compare_fetches()}} when \code{ma
 
 \item{redirect_limit, connect_timeout}{The redirect limit and connect
 timeout for \code{url} rows, as \code{\link[=robots_fetch]{robots_fetch()}} takes them. A reader's
-decision still stops at the redirects its engine follows.}
+decision still stops at the redirects its engine follows. A chain that a
+higher limit follows into a failed fetch (a timeout, a refused address)
+is \code{fetch_failed} and has no cells, where the default limit would have
+given it the decision of a chain over the limit.}
 }
 \value{
 A list of class \code{robotstxtr_document_comparison}. Every table is

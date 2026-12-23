@@ -761,7 +761,7 @@ these are transport failures, not HTTP 206. The broad transport cell stays a gap
 rather than generalizing those two failures to every cause. A ceiling cut is a
 local acquisition limit, not a broken transfer, and stays incomplete below the
 reader's window. Five and six same-host redirects were followed, but acquisition
-keeps its five-hop budget; over-budget stays a gap because neither vendor's
+keeps a five-hop budget by default; over-budget stays a gap because neither vendor's
 limit is known. Each cell used a new host, one per variant, on one day. ChatGPT's
 single Chat-mode asks carry the strict reading; the API control was inconclusive
 without refusals of unconfirmed wording. A good file that later fails and stored

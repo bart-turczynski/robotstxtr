@@ -54,12 +54,13 @@
 #'
 #' The request policy is deterministic and intentionally conservative: HTTP
 #' `GET` over a new HTTP/1.1 connection; TLS verified with platform defaults;
-#' no proxy; one total timeout per origin, redirects included; at most five
-#' redirects; redirects allowed only to `http`/`https`; HTTP-to-HTTPS upgrades
-#' allowed; every HTTPS-to-HTTP downgrade rejected as `redirect_error` under
-#' `safety_level = "strict"` and followed as an ordinary hop under
-#' `"crawler"`; no URL userinfo, authorization, cookies, or caller session
-#' state forwarded; a package fetch user agent (`robotstxtr/<version>`) unless
+#' no proxy; one total timeout per origin, redirects included; at most
+#' `redirect_limit` redirects, five by default; redirects allowed only to
+#' `http`/`https`; HTTP-to-HTTPS upgrades allowed; every HTTPS-to-HTTP
+#' downgrade rejected as `redirect_error` under `safety_level = "strict"` and
+#' followed as an ordinary hop under `"crawler"`; no URL userinfo,
+#' authorization, cookies, or caller session state forwarded; a package fetch
+#' user agent (`robotstxtr/<version>`) unless
 #' the caller supplies one; and no automatic retries.
 #'
 #' Every request goes through the \pkg{ssrfr} guard, for the initial origin and
