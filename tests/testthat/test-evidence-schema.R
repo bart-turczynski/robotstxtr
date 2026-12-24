@@ -31,7 +31,7 @@ test_that("empty, supplied and fetched evidence share one plain frame", {
     expect_named(frame, names(fetched))
     expect_identical(vapply(frame, typeof, character(1L)),
                      vapply(fetched, typeof, character(1L)))
-    expect_identical(class(frame), "data.frame")
+    expect_s3_class(frame, "data.frame", exact = TRUE)
     expect_setequal(names(attributes(frame)), c("names", "class", "row.names"))
     expect_identical(attr(frame, "row.names"), seq_len(nrow(frame)))
   }
