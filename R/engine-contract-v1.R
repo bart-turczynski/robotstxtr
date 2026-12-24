@@ -945,42 +945,6 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
   )
 }
 
-# The `User-agent` lines of a body as the google matcher reads them: its
-# 512,000-byte window, each line cut at its first NUL, through Google's own
-# parser. `global` is TRUE when a `*` line sits in a group that names none
-# of `own` (lowercased tokens): a `*` stacked with one of them opens no `*`
-# group of its own, since the matcher files that group's rules under the
-# specific agent. `tokens` are the lowercased product tokens the other lines
-# name, and `groups` holds the lowercased tokens of each group that names
-# one, so a group naming one token and not another can be told apart. All
-# read the lines as RobotsMatcher::HandleUserAgent() does
-# (src/robots.cc): `*` alone or before a space is global, any other value
-# names its leading run of ASCII letters, `-` and `_`, a value with no such
-# run names nothing, and an Allow or Disallow line after a group's agents
-# ends that group's agent list.
-google_body_agents_v1 <- function(body, own = character()) {
-  parsed <- robotstxtr_validation_parse_(
-    nul_line_end_bytes(google_body_window(body))
-  )
-  type <- parsed$type[parsed$type %in% c("user-agent", "allow", "disallow")]
-  value <- parsed$value[parsed$type %in% c("user-agent", "allow", "disallow")]
-  # A rule line before the first agent line is ignored, as the matcher does.
-  agent <- type == "user-agent"
-  group <- cumsum(agent & c(TRUE, !agent[-length(agent)]))[agent]
-  values <- value[agent]
-  global <- grepl("^\\*([ \t\n\v\f\r]|$)", values, perl = TRUE,
-                  useBytes = TRUE)
-  tokens <- ascii_lower(sub("^([A-Za-z_-]*)[\\s\\S]*$", "\\1", values,
-                            perl = TRUE, useBytes = TRUE))
-  named <- !global & nzchar(tokens)
-  stacked <- unique(group[named & tokens %in% own])
-  list(
-    global = any(global & !group %in% stacked),
-    tokens = unique(tokens[named]),
-    groups = unname(lapply(split(tokens[named], group[named]), unique))
-  )
-}
-
 # The tokens whose group, alone in a file with no `*` group, was measured
 # not to bind Claude-User, as google_body_agents_v1() reads them (the
 # leading run, lower-cased): the four Anthropic siblings (AGEN-olwbyctv,
@@ -3701,14 +3665,12 @@ decide_urls_v1 <- function(registry, backends, bodies, urls, product_tokens,
   out
 }
 
+# The size limit each ruleset states, its own reader's: Google's and Yandex's,
+# and the rfc9309 reader's window (ROBO-tcgppljp, D27). NA for bing and
+# assumed_rfc9309, which state none.
 policy_limit_v1 <- function(ruleset) {
-  out <- rep(NA_integer_, length(ruleset))
-  out[ruleset == "google"] <- 512000L
-  out[ruleset == "yandex"] <- 512000L
-  # The rfc9309 reader's window (ROBO-tcgppljp, D27); assumed_rfc9309 and
-  # bing state no limit of their own.
-  out[ruleset == "rfc9309"] <- rfc9309_parse_limit_v1()
-  out
+  table <- engine_reader_table_v1()
+  table$body_limit_bytes[match(ruleset, table$reader)]
 }
 
 new_engine_decisions_v1 <- function(results, evidence) {

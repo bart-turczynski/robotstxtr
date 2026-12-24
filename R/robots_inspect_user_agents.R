@@ -103,8 +103,8 @@ robots_inspect_user_agents <- function(robots_txt, backend = "google",
   }
   extra <- validate_extra_crawlers(extra_crawlers)
   body <- validation_body_bytes(robots_txt)
-  lines <- split_validation_lines(body)
-  ranges <- parse_inventory_lines_v1(body)
+  lines <- google_body_split(body)
+  ranges <- google_body_line_ranges(body)
   parsed <- as.data.frame(robotstxtr_validation_parse_(body),
                           stringsAsFactors = FALSE)
   accepted <- parsed$line[parsed$type == "user-agent"]
@@ -128,7 +128,7 @@ robots_inspect_user_agents <- function(robots_txt, backend = "google",
     stop_at <- which(x %in% c(slash, space))
     if (length(stop_at)) x[seq_len(stop_at[[1L]] - 1L)] else x
   })
-  leading_token <- validation_agent_readings(values)
+  leading_token <- google_body_agent_tokens(values)
   identifier <- vapply(values, function(x) {
     length(x) > 0L && all(x %in% charToRaw(paste0(
       "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_"
@@ -235,20 +235,20 @@ inspect_agent_crawlers <- function(rows, crawlers, added) {
 # and missing colons are also discovered from Google's actual parser above.
 inspect_agent_field <- function(bytes, first, missing_colon) {
   if (first && length(bytes) >= 3L &&
-        identical(bytes[1:3], validation_bom)) {
+        identical(bytes[1:3], utf8_bom)) {
     bytes <- bytes[-(1:3)]
   }
   hash <- match(as.raw(0x23), bytes)
   if (!is.na(hash)) bytes <- bytes[seq_len(hash - 1L)]
-  bytes <- parse_inventory_strip_v1(bytes)
+  bytes <- google_body_strip(bytes)
   colon <- match(as.raw(0x3a), bytes)
   split <- if (!is.na(colon) && !missing_colon) colon else {
     match(TRUE, bytes %in% as.raw(c(0x09:0x0d, 0x20)))
   }
   if (is.na(split)) split <- length(bytes) + 1L
-  key <- parse_inventory_strip_v1(bytes[seq_len(split - 1L)])
+  key <- google_body_strip(bytes[seq_len(split - 1L)])
   list(key = inspect_agent_text(ascii_lower_raw_v1(key)),
-       value = parse_inventory_strip_v1(validation_raw_slice(
+       value = google_body_strip(validation_raw_slice(
          bytes, split + 1L, length(bytes)
        )))
 }
@@ -284,7 +284,7 @@ inspect_agent_backend <- function(rows, inventory, body, backend) {
     rows$group_id[read] <- groups$group[ix[read]]
     values <- parsed$value[match(rows$line[read], parsed$line)]
     rows$parser_value_raw[read] <- lapply(values, charToRaw)
-    rows$matcher_token[read] <- validation_agent_readings(lapply(values,
+    rows$matcher_token[read] <- google_body_agent_tokens(lapply(values,
                                                                charToRaw))
     rows$interpretation_status[read] <- "parsed"
   } else {

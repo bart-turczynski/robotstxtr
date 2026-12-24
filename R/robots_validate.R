@@ -2889,7 +2889,7 @@ html_yandex_lines <- function(
 # Whether each raw User-agent value is a whole product token or `*`.
 html_whole_tokens <- function(values) {
   lengths(values) > 0L &
-    nchar(validation_agent_readings(values), "bytes") == lengths(values)
+    nchar(google_body_agent_tokens(values), "bytes") == lengths(values)
 }
 
 # The lines of a vendored core's inventory `native`, with the rules `used`,
@@ -3066,7 +3066,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     robotstxtr_validation_parse_(bytes),
     stringsAsFactors = FALSE
   )
-  raw_lines <- split_validation_lines(bytes)
+  raw_lines <- google_body_split(bytes)
   line_count <- length(raw_lines)
   if (nrow(parsed) > 0L) {
     parsed <- parsed[parsed$line <= line_count, , drop = FALSE]
@@ -3109,7 +3109,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # loop below, and the group checks after it.
   reads <- native_reads(bytes)
   groups <- validation_groups(parsed, raw_lines, reads)
-  has_bom <- length(bytes) >= 3L && identical(bytes[1:3], validation_bom)
+  has_bom <- length(bytes) >= 3L && identical(bytes[1:3], utf8_bom)
   if (has_bom) {
     add_diagnostic(
       1L, "warning", "byte_order_mark", NA_character_,
@@ -3426,7 +3426,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     parsed$line[is_license], parsed$value[is_license],
     lapply(is_license, function(i) {
       line <- parsed$line[[i]]
-      rule_raw_value(raw_lines[[line]], line == 1L, parsed$missing_colon[[i]])
+      google_body_raw(raw_lines[[line]], line == 1L, parsed$missing_colon[[i]])
     }),
     groups
   )
@@ -3810,8 +3810,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     # that ends the value first gets its own warning (ROBO-uphlyomt), which
     # the cap does not count, and the advisory leaves it out.
     if (type %in% c("allow", "disallow") && nzchar(value)) {
-      raw_value <- rule_raw_value(raw_lines[[line]], line == 1L,
-                                  parsed$missing_colon[[i]])
+      raw_value <- google_body_raw(raw_lines[[line]], line == 1L,
+                                   parsed$missing_colon[[i]])
       trailing <- rule_trailing_invisible_diagnostic(raw_value, type)
       if (!is.null(trailing)) {
         add_diagnostic(line, "warning", trailing$code, type, trailing$message)
@@ -4459,7 +4459,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     encoding_signature <- wide$signature
     encoding_signature_basis <- wide$basis
   } else if (raw_input && length(stored_bytes) >= 3L &&
-               identical(stored_bytes[1:3], validation_bom)) {
+               identical(stored_bytes[1:3], utf8_bom)) {
     encoding_signature <- "utf-8-bom"
     encoding_signature_basis <- "bom"
   }
@@ -4875,7 +4875,7 @@ compressed_body_message <- function(format) {
   )
 }
 
-# The number of lines split_validation_lines() finds, counted without
+# The number of lines google_body_split() finds, counted without
 # splitting: each LF, CR or CRLF ends one, and bytes after the last end one
 # more.
 validation_line_total <- function(bytes) {
@@ -4981,7 +4981,7 @@ directive_value_diagnostics <- function(type, value, sitemap_found,
 # and no malformed `%`. The parser cuts the line at its first `#`, so the
 # value never holds a fragment. The parser %-escapes a non-ASCII byte in the
 # value it hands R, so `raw_values` (each value's bytes as the parser read
-# them, from rule_raw_value()) is read for one.
+# them, from google_body_raw()) is read for one.
 rsl_license_uri <- function(value, raw_values) {
   ascii <- vapply(raw_values, function(bytes) {
     !any(as.integer(bytes) > 0x7fL)
@@ -5144,7 +5144,7 @@ validation_groups <- function(parsed, raw_lines = NULL, reads = NULL) {
 
   agent_rows <- kept[is_agent, , drop = FALSE]
   agent_bytes <- lapply(agent_rows$value, charToRaw)
-  agent_reading <- validation_agent_readings(agent_bytes)
+  agent_reading <- google_body_agent_tokens(agent_bytes)
   agent_global <- agent_reading == "*"
   agent_token <- ifelse(agent_global, "", agent_reading)
   agents <- data.frame(
@@ -5213,28 +5213,6 @@ add_native_kinds <- function(groups, raw_lines, reads) {
   c(groups, list(bing = kinds$bing, bing_crawlers = own,
                  bing_unavailable = is.null(kinds$bing),
                  n_lines = length(raw_lines)))
-}
-
-# What Google's matcher reads from each User-agent value (`agent_bytes`, a
-# list of raw vectors; src/robots.cc, ExtractUserAgent and the `*` test of
-# HandleUserAgent): "*" for a value that is `*` alone or followed by
-# whitespace, else the leading run of [A-Za-z_-] as spelled, "" when there
-# is none. Shared by validation_groups() and the repaired spelling of a cut
-# value (user_agent_cut_facts(), ROBO-jsecjjyo).
-validation_agent_readings <- function(agent_bytes) {
-  token_bytes <- charToRaw(paste0(
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", "-_"
-  ))
-  vapply(agent_bytes, function(bytes) {
-    if (length(bytes) >= 1L && bytes[[1L]] == as.raw(0x2A) &&
-          (length(bytes) == 1L ||
-             bytes[[2L]] %in% as.raw(c(0x20, 0x09:0x0d)))) {
-      return("*")
-    }
-    outside <- which(!bytes %in% token_bytes)
-    run <- if (length(outside) == 0L) length(bytes) else outside[[1L]] - 1L
-    rawToChar(bytes[seq_len(run)])
-  }, character(1L))
 }
 
 # The merge key of each User-agent line for a matcher that compares the
@@ -5602,7 +5580,7 @@ user_agent_cut_decide <- function(facts, key, kept, effect_warn, lookalike,
 #   cut short among them. Look-alike letters are kept: their rows keep the
 #   ROBO-wtixhwlo wording.
 # - `repaired`: what Google's matcher reads from that spelling
-#   (validation_agent_readings(): "*", a token, or "" for none); NA when
+#   (google_body_agent_tokens(): "*", a token, or "" for none); NA when
 #   unknown.
 # - `star_led`: the value starts with `*` after ASCII blanks and any bytes
 #   over 0x7F (a listed character, U+2190, a Latin-1 A0, a sequence cut
@@ -5641,7 +5619,7 @@ user_agent_cut_facts <- function(values) {
     if (is.na(first)) "" else rawToChar(kept[first:length(kept)])
   }, "")
   repaired <- rep(NA_character_, length(values))
-  repaired[known] <- validation_agent_readings(
+  repaired[known] <- google_body_agent_tokens(
     lapply(repaired_value[known], charToRaw)
   )
   clean <- vapply(bytes, function(value) {
@@ -5669,7 +5647,7 @@ user_agent_cut_facts <- function(values) {
     holds_name(bytes[[k]]) ||
       (!is.null(note) && holds_name(charToRaw(note$spelled)))
   }, logical(1L))
-  reading <- validation_agent_readings(bytes)
+  reading <- google_body_agent_tokens(bytes)
   starred <- !nzchar(reading) &
     vapply(bytes, function(value) any(value == as.raw(0x2A)), logical(1L))
   listed <- user_agent_cut_crawler_tokens()
@@ -6447,7 +6425,7 @@ user_agent_near_miss_selects <- function(values, readers) {
   name <- vapply(readers, `[[`, "", "name")
   out <- rep(FALSE, length(values))
   google <- kind == "google"
-  out[google] <- ascii_lower(validation_agent_readings(
+  out[google] <- ascii_lower(google_body_agent_tokens(
     lapply(values[google], charToRaw)
   )) == ascii_lower(name[google])
   for (core in c("bing", "yandex")) {
@@ -10962,7 +10940,7 @@ orphan_rule_lines <- function(bytes, view, reader) {
 }
 
 # `bytes` with a value on each of `lines` (ascending, split as
-# split_validation_lines() splits them): a name written right after the
+# google_body_split() splits them): a name written right after the
 # line's first colon, or at its end where it has none.
 orphan_filled_bytes <- function(bytes, lines) {
   n <- length(bytes)
@@ -12100,7 +12078,7 @@ slash_written_keys <- function(raw_lines) {
 # reads as it reads the file line: the key as written up to Google's key
 # boundary (the first `:`, or, with no colon, the first space or tab,
 # slash_written_keys()), `:`, and the value bytes as the parser reads them
-# (rule_raw_value(): cut at the first NUL, `#` and the 16,663-byte line
+# (google_body_raw(): cut at the first NUL, `#` and the 16,663-byte line
 # buffer). So `Disallow foo: /a?` keeps its key `Disallow foo`, and a padded
 # line keeps only the value the buffer leaves. The value keeps its written
 # bytes, not its canonical escapes, and the line is never longer than the
@@ -12113,8 +12091,8 @@ slash_written_rules <- function(raw_lines, lines, missing_colon, empty) {
     if (empty[[i]]) {
       return(paste0(keys[[i]], ":"))
     }
-    value <- rule_raw_value(raw_lines[[i]], lines[[i]] == 1L,
-                            missing_colon[[i]])
+    value <- google_body_raw(raw_lines[[i]], lines[[i]] == 1L,
+                             missing_colon[[i]])
     key <- if (missing_colon[[i]]) {
       keys[[i]]
     } else {
@@ -15622,8 +15600,6 @@ validation_invisible_prefixes <- c(
   "U+FEFF" = "%EF%BB%BF"
 )
 
-validation_bom <- as.raw(c(0xef, 0xbb, 0xbf))
-
 # UTF-32 and UTF-16 byte-order marks (ROBO-cvpkzckn). The UTF-32 ones come
 # first: FF FE 00 00 also starts with the UTF-16LE mark, and the longer
 # signature wins. A body shorter than four bytes is never read as UTF-32.
@@ -15717,37 +15693,37 @@ validation_encoding_signature_message <- function(found) {
 
 # The message of the byte_order_mark warning (ROBO-wjdzqtcu): what a leading
 # BOM costs. Google skips it (src/robots.cc utf_bom); Bing Webmaster Tools'
-# tester, given it as text (U+FEFF in pasted input, not a served file), read
-# it as part of line 1 (design/engine-disagreements.md, "A leading UTF-8
-# BOM"), which makes that line malformed to it. The message says what that
-# tester did, so it reads Bing's line kinds (`bing`, of validation_groups();
-# line 1 without the mark, byte_order_mark_line()), not Google's parse: the
-# mark is blamed for a loss only when, without it, Bing would read line 1 as a User-agent line naming a crawler or
-# a Sitemap line naming a URL. An Allow or Disallow line there applies to no
-# crawler either way (rule_without_user_agent), so it loses nothing. What a
-# lost User-agent line costs follows design/robotstxtbing-v2-spec.md section
-# 9.3: blank, comment and malformed lines are transparent, a User-agent line
-# naming a crawler before any rule stacks into the group, and a Sitemap,
-# Crawl-delay or unknown field ends that stacked run (rule 2a). What the lost
-# line costs the crawler it names is said only for a crawler Bing's tester
-# evaluates (bing_supported_profiles_v1(): bingbot, adidxbot; matched on the
-# whole value, ASCII case folded) that no later User-agent line names. Its
-# profile's group selection decides it (robotstxtbing src/selection.h):
-# bingbot (exact_else_wildcard) falls to the `*` group when the file has
-# one, which can change Bing's decision for it even when its own group held
-# no rule; adidxbot (exact_only) has no `*` fallback, so it is left with no
-# group and allowed everything. Any other crawler gets no such claim. On a
-# body cut at max_bytes (`truncated`), a
-# statement resting on what the lines read do not hold says the rest was not
-# read, as prefix_rule_state_sentence() does. `second` is TRUE when a second
-# mark follows on line 1; the misplaced_byte_order_mark row says what that
-# line loses. Yandex is not named: its analyzer's served-file reading is under
-# re-review. Bingbot and AdIdxBot obey misspelled field names (`crawlers`,
-# of validation_groups(); ROBO-tteivedo), so line 1 and the lines after it are
-# read as the crawler line 1 names reads them, as Bingbot, whose names are
-# the more, for `*`, and canonically for any other crawler; a misspelled line
-# 1 says whose reading that is. Where Bing's parser refuses line 1 or the body
-# at a limit, the message says so in place of what it cannot know.
+# tester, given it as text (U+FEFF in pasted input, not a served file), read it
+# as part of line 1 (design/engine-disagreements.md, "A leading UTF-8 BOM"),
+# which makes that line malformed to it. The message says what that tester did,
+# so it reads Bing's line kinds (`bing`, of validation_groups(); line 1 without
+# the mark, byte_order_mark_line()), not Google's parse: the mark is blamed for
+# a loss only when, without it, Bing would read line 1 as a User-agent line
+# naming a crawler or a Sitemap line naming a URL. An Allow or Disallow line
+# there applies to no crawler either way (rule_without_user_agent), so it loses
+# nothing. What a lost User-agent line costs follows
+# design/robotstxtbing-v2-spec.md section 9.3: blank, comment and malformed
+# lines are transparent, a User-agent line naming a crawler before any rule
+# stacks into the group, and a Sitemap, Crawl-delay or unknown field ends that
+# stacked run (rule 2a). What the lost line costs the crawler it names is said
+# only for a crawler Bing's tester evaluates (bing_supported_profiles_v1():
+# bingbot, adidxbot; matched on the whole value, ASCII case folded) that no
+# later User-agent line names. Its profile's group selection decides it
+# (robotstxtbing src/selection.h): bingbot (exact_else_wildcard) falls to the
+# `*` group when the file has one, which can change Bing's decision for it even
+# when its own group held no rule; adidxbot (exact_only) has no `*` fallback,
+# so it is left with no group and allowed everything. Any other crawler gets no
+# such claim. On a body cut at max_bytes (`truncated`), a statement resting on
+# what the lines read do not hold says the rest was not read, as
+# prefix_rule_state_sentence() does. `second` is TRUE when a second mark
+# follows on line 1; the misplaced_byte_order_mark row says what that line
+# loses. Yandex is not named: its analyzer's served-file reading is under
+# re-review. Bingbot and AdIdxBot obey misspelled field names (`crawlers`, of
+# validation_groups(); ROBO-tteivedo), so line 1 and the lines after it are
+# read as the crawler line 1 names reads them, as Bingbot, whose names are the
+# more, for `*`, and canonically for any other crawler; a misspelled line 1
+# says whose reading that is. Where Bing's parser refuses line 1 or the body at
+# a limit, the message says so in place of what it cannot know.
 byte_order_mark_message <- function(raw_lines, bing, crawlers, second,
                                     truncated = FALSE) {
   lead <- paste0(
@@ -15957,7 +15933,7 @@ misplaced_bom_offset <- function(line, skip_start) {
   }
   # Indexing past the end of a raw vector gives 00, so a short tail never
   # equals the BOM.
-  if (identical(line[first:(first + 2L)], validation_bom)) first else 0L
+  if (identical(line[first:(first + 2L)], utf8_bom)) first else 0L
 }
 
 misplaced_bom_lines <- function(raw_lines, has_bom) {
@@ -16331,14 +16307,14 @@ rule_invalid_percent_escape_diagnostic <- function(written, nul_cut = FALSE) {
 }
 
 # The value of an Allow or Disallow line as written in the file: the raw
-# value (rule_raw_value()) with the trailing blanks the parser trims removed
+# value (google_body_raw()) with the trailing blanks the parser trims removed
 # (StripWhitespaceSlowly() and AsciiIsSpace(), src/robots.cc), so a final
 # `%` stays final. Leading blanks are kept: no `%` check reads them, as a
-# context starts at its `%` and a placeholder at its own. rule_raw_value()'s
+# context starts at its `%` and a placeholder at its own. google_body_raw()'s
 # `buffer_cut` attribute is kept: TRUE when the value ends at the line
 # buffer, not when a `#` cut it first (ROBO-jdnluzbb).
 rule_written_value <- function(line_bytes, first_line, missing_colon) {
-  bytes <- rule_raw_value(line_bytes, first_line, missing_colon)
+  bytes <- google_body_raw(line_bytes, first_line, missing_colon)
   keep <- which(!bytes %in% as.raw(c(0x20, 0x09, 0x0a, 0x0b, 0x0c, 0x0d)))
   if (length(keep) == 0L) {
     return(raw(0L))
@@ -16681,63 +16657,6 @@ rule_percent_open_sentence <- function(nul_cut) {
   )
 }
 
-# The parser keeps 16,663 bytes of a line: its read buffer holds kMaxLineLen - 1
-# bytes (src/robots.cc, RobotsTxtParser::Parse). A byte-order mark on line 1 is
-# skipped before that count.
-validation_line_bytes <- 16663L
-
-# The raw bytes of an Allow or Disallow line's value, as the parser reads
-# them, before the parser escapes non-ASCII bytes (MaybeEscapePattern,
-# src/robots.cc). The line is cut at its first NUL, its first `#` and at
-# 16,663 bytes. The key ends at the first `:`, or, when the colon is missing,
-# at the first space or tab after the leading blanks. The blanks after the
-# key are kept. Nothing here is specific to a rule, so it also gives the
-# raw value of a License line (rsl_license_uri()). With `start`, the value
-# of a line holding its colon carries the position in `line_bytes` of its
-# first byte as attribute "start", for a message giving a byte column
-# (ROBO-bkzqgvai).
-rule_raw_value <- function(line_bytes, first_line, missing_colon,
-                           start = FALSE) {
-  bytes <- line_bytes
-  skip <- 0L
-  if (first_line) {
-    while (skip < min(3L, length(bytes)) &&
-             bytes[[skip + 1L]] == validation_bom[[skip + 1L]]) {
-      skip <- skip + 1L
-    }
-    bytes <- validation_raw_slice(bytes, skip + 1L, length(bytes))
-  }
-  nul <- match(as.raw(0x00), bytes)
-  if (!is.na(nul)) {
-    bytes <- bytes[seq_len(nul - 1L)]
-  }
-  buffer_cut <- length(bytes) > validation_line_bytes
-  bytes <- bytes[seq_len(min(length(bytes), validation_line_bytes))]
-  hash <- match(as.raw(0x23), bytes)
-  if (!is.na(hash)) {
-    bytes <- bytes[seq_len(hash - 1L)]
-    buffer_cut <- FALSE
-  }
-  before <- skip
-  if (missing_colon) {
-    blank <- as.raw(c(0x20, 0x09, 0x0a, 0x0b, 0x0c, 0x0d))
-    lead <- which(!bytes %in% blank)
-    bytes <- bytes[lead[[1L]]:length(bytes)]
-    stop_at <- which(bytes %in% as.raw(c(0x20, 0x09)))
-  } else {
-    stop_at <- which(bytes == as.raw(0x3a))
-  }
-  value <- bytes[-seq_len(stop_at[[1L]])]
-  # Whether the value ends at the line buffer, which can split a character.
-  if (buffer_cut) {
-    attr(value, "buffer_cut") <- TRUE
-  }
-  if (start) {
-    attr(value, "start") <- before + stop_at[[1L]] + 1L
-  }
-  value
-}
-
 # Drops a trailing UTF-8 sequence that is incomplete, and only that: the
 # lead byte and the continuation bytes after it when fewer than the lead
 # byte needs. `bytes` is non-empty.
@@ -16757,7 +16676,7 @@ utf8_drop_cut_tail <- function(bytes) {
 # The invalid_utf8 message of each line in `lines` (lines whose bytes are not
 # well-formed UTF-8, by number) that is an Allow or Disallow in a group
 # (`rules`, validation_groups()) led by `/` or `*`, when the value Google's
-# parser reads (rule_raw_value(), less a character the line buffer splits)
+# parser reads (google_body_raw(), less a character the line buffer splits)
 # holds the bad bytes; NA for any other line. Google's parser percent-encodes
 # every byte over 0x7F (MaybeEscapePattern(), src/robots.cc), so its matcher
 # matches the escaped URL. The package's Bing and Yandex matchers compare the
@@ -16774,8 +16693,8 @@ invalid_utf8_rule_messages <- function(lines, raw_lines, parsed, rules) {
     if (!substr(value, 1L, 1L) %in% c("/", "*")) {
       next
     }
-    raw <- rule_raw_value(raw_lines[[line]], line == 1L,
-                          parsed$missing_colon[[match(line, parsed$line)]])
+    raw <- google_body_raw(raw_lines[[line]], line == 1L,
+                           parsed$missing_colon[[match(line, parsed$line)]])
     if (isTRUE(attr(raw, "buffer_cut")) &&
           utf8_cut_splits(raw_lines[[line]])) {
       raw <- utf8_drop_cut_tail(raw)
@@ -16796,13 +16715,13 @@ invalid_utf8_rule_messages <- function(lines, raw_lines, parsed, rules) {
   out
 }
 
-# Whether the line buffer's cut (rule_raw_value() sets "buffer_cut") falls
+# Whether the line buffer's cut (google_body_raw() sets "buffer_cut") falls
 # inside a character: the byte after the 16,663 kept is a UTF-8
 # continuation byte. A lone lead byte before the cut, followed by ASCII, is a
 # bad byte of the value, not a split character. Only for a line after line 1
 # (a rule in a group never is line 1), so no byte-order mark is skipped.
 utf8_cut_splits <- function(line_bytes) {
-  after <- as.integer(line_bytes[[validation_line_bytes + 1L]])
+  after <- as.integer(line_bytes[[google_body_line_bytes + 1L]])
   after >= 0x80L && after <= 0xBFL
 }
 
@@ -16813,7 +16732,7 @@ utf8_cut_splits <- function(line_bytes) {
 # escape; one with a digit in a-f is lower-case. Returns the distinct escapes
 # as written, or character(0).
 rule_lowercase_escapes <- function(line_bytes, first_line, missing_colon) {
-  value <- rule_raw_value(line_bytes, first_line, missing_colon)
+  value <- google_body_raw(line_bytes, first_line, missing_colon)
   pct <- which(value == as.raw(0x25))
   hex <- as.raw(c(0x30:0x39, 0x41:0x46, 0x61:0x66))
   pct <- pct[value[pct + 1L] %in% hex & value[pct + 2L] %in% hex]
@@ -17049,7 +16968,7 @@ validation_unicode_advisory_tail <- paste0(
 )
 
 # The warning for an Allow or Disallow value (`value`, its raw bytes from
-# rule_raw_value(); `type`, "allow" or "disallow") whose last characters,
+# google_body_raw(); `type`, "allow" or "disallow") whose last characters,
 # after the ASCII whitespace the parser trims and before a final `$`, are of
 # the invisible, space and separator class (ROBO-uphlyomt), U+00AD among
 # them: list(code, message, from), `from` the run's first byte, counted as
@@ -17291,7 +17210,7 @@ validation_code_point_names <- function(points, names, offsets,
 
 # The User-agent values of `agent_rows` (from validation_groups()) as the
 # parser kept them, for lookalike_note(). Where the value itself reaches
-# the 16,663-byte line buffer (rule_raw_value() says so: not when a `#`,
+# the 16,663-byte line buffer (google_body_raw() says so: not when a `#`,
 # a NUL or trailing blanks end it first), the buffer can split its last
 # character, and that tail is dropped so the cut alone does not make the
 # value invalid UTF-8. Without `raw_lines` nothing is dropped.
@@ -17303,8 +17222,8 @@ lookalike_agent_values <- function(agent_rows, agent_bytes, raw_lines) {
   }
   for (k in which(lengths(agent_bytes) > 0L & !is.na(long) & long)) {
     line <- agent_rows$line[[k]]
-    raw <- rule_raw_value(raw_lines[[line]], line == 1L,
-                          agent_rows$missing_colon[[k]])
+    raw <- google_body_raw(raw_lines[[line]], line == 1L,
+                           agent_rows$missing_colon[[k]])
     # Trailing blanks the parser trims sit before the buffer's end too. A
     # buffer cut leaves the value its non-empty parser bytes, so `raw` has
     # a last byte.
@@ -17335,11 +17254,11 @@ lookalike_split_completes <- function(bytes, line_bytes, first_line) {
   skip <- 0L
   if (first_line) {
     while (skip < min(3L, length(line_bytes)) &&
-             line_bytes[[skip + 1L]] == validation_bom[[skip + 1L]]) {
+             line_bytes[[skip + 1L]] == utf8_bom[[skip + 1L]]) {
       skip <- skip + 1L
     }
   }
-  at <- skip + validation_line_bytes + seq_len(need - dropped)
+  at <- skip + google_body_line_bytes + seq_len(need - dropped)
   if (max(at) > length(line_bytes)) {
     return(FALSE)
   }
@@ -18708,7 +18627,7 @@ directive_in_value_find <- function(values) {
 
 # One row per line whose value holds a directive key (ROBO-bkzqgvai): a
 # User-agent, Allow, Disallow, Sitemap, Crawl-delay or Host line, its value
-# read as the parser reads it (rule_raw_value(): cut at the first NUL and
+# read as the parser reads it (google_body_raw(): cut at the first NUL and
 # `#` and at the line buffer, so a key Google never reads is not found). A
 # key whose colon lies past byte 512,000 of the body (`bytes`) is past what
 # Google reads, so it draws no row either.
@@ -18771,8 +18690,8 @@ directive_in_value_rows <- function(parsed, raw_lines, bytes = NULL) {
   }
   values <- lapply(maybe, function(i) {
     line <- parsed$line[[i]]
-    rule_raw_value(raw_lines[[line]], line == 1L, parsed$missing_colon[[i]],
-                   start = TRUE)
+    google_body_raw(raw_lines[[line]], line == 1L, parsed$missing_colon[[i]],
+                    start = TRUE)
   })
   found <- directive_in_value_find(values)
   hit <- which(!is.na(found$at))
@@ -19060,33 +18979,8 @@ directive_in_value_messages <- function(found, groups, has_global, joined,
   paste0(out, " Bing and Yandex may read the line differently.")
 }
 
-split_validation_lines <- function(bytes) {
-  n <- length(bytes)
-  if (n == 0L) {
-    return(list())
-  }
-  lines <- list()
-  start <- 1L
-  i <- 1L
-  while (i <= n) {
-    byte <- as.integer(bytes[[i]])
-    if (byte %in% c(0x0a, 0x0d)) {
-      lines[[length(lines) + 1L]] <- validation_raw_slice(bytes, start, i - 1L)
-      if (byte == 0x0d && i < n && as.integer(bytes[[i + 1L]]) == 0x0a) {
-        i <- i + 1L
-      }
-      start <- i + 1L
-    }
-    i <- i + 1L
-  }
-  if (start <= n) {
-    lines[[length(lines) + 1L]] <- bytes[start:n]
-  }
-  lines
-}
-
 # The body byte (counted from 1) at which each of `lines` ends, its line
-# ending left out, with lines split as split_validation_lines() splits them:
+# ending left out, with lines split as google_body_split() splits them:
 # at LF, CR LF or a lone CR. A line with no ending ends at the last byte.
 validation_line_last_byte <- function(bytes, lines) {
   n <- length(bytes)
@@ -19130,7 +19024,7 @@ validation_utf8_line <- function(line_bytes) {
 rule_cut_by_nul <- function(raw_line) {
   nul <- match(as.raw(0x00), raw_line)
   hash <- match(as.raw(0x23), raw_line)
-  !is.na(nul) && nul <= validation_line_bytes && (is.na(hash) || nul < hash)
+  !is.na(nul) && nul <= google_body_line_bytes && (is.na(hash) || nul < hash)
 }
 
 # TRUE when the first `#` of a raw line follows a byte other than a space or

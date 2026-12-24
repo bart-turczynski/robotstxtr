@@ -1,3 +1,6 @@
+# The UTF-8 byte-order mark.
+utf8_bom <- as.raw(c(0xef, 0xbb, 0xbf))
+
 # The bytes of a supplied robots.txt string, shared by every text entry point
 # (ROBO-tipzbglv). A string marked "bytes" is used verbatim, and one marked
 # UTF-8 is already UTF-8. An unmarked ("unknown") string is taken as UTF-8

@@ -536,7 +536,7 @@ test_that("Bing stack breaks use each token's native fields", {
                      "Crawl-delay 5", "Crawl-delay  5", "Disallow a b",
                      "\002: bad", "Unknown: x", "User-agent:", "# note",
                      "Disalow: /x", "Dissallow: /y"))
-  raw_lines <- split_validation_lines(body)
+  raw_lines <- google_body_split(body)
   for (token in c("bingbot", "adidxbot", "OtherBot")) {
     native <- bing_parse_inventory(list(body), token)[[1L]]
     kinds <- bing_inventory_kinds(native, raw_lines)
