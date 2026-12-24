@@ -50,10 +50,10 @@ correlate_match_metadata <- function(matching_line, source_id,
       robots_abort(
         sprintf(
           paste0(
-            "matched line %d for source \"%s\" has no collected directive; ",
+            "matched line %d has no collected directive; ",
             "the matcher and parse collector disagree."
           ),
-          line, source_id[[i]]
+          line
         ),
         "robotstxtr_missing_collected_line"
       )

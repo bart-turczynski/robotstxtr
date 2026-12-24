@@ -60,7 +60,7 @@ test_that("the documents frame is read column by column", {
   bad(data.frame(document_id = c("a", ""), text = c("x", "y")),
       "`document_id` is missing on row 2")
   bad(data.frame(document_id = c(7, 7), text = c("x", "y")),
-      "`document_id` 7 is duplicated")
+      "`document_id` on row 2 repeats an earlier row")
   bad(data.frame(document_id = "a", text = 1), "Column `text` is not character")
   bad(cd_doc(port = "80"), "Column `port` is not numeric")
   bad(cd_doc(order = "first"), "Column `order` is not numeric")

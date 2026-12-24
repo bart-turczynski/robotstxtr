@@ -7,14 +7,17 @@
 #' @param message Diagnostic message.
 #' @param class A single stable subclass string, e.g.
 #'   `"robotstxtr_length_mismatch"`.
+#' @param detail Text that may quote an input, kept in the condition's
+#'   `detail` field and out of `message`. `NULL` adds no field.
 #'
 #' @return Never returns; always signals an error.
 #' @keywords internal
 #' @noRd
-robots_abort <- function(message, class) {
+robots_abort <- function(message, class, detail = NULL) {
   stop(structure(
     class = c(class, "robotstxtr_error", "error", "condition"),
-    list(message = message, call = NULL)
+    c(list(message = message, call = NULL),
+      if (!is.null(detail)) list(detail = detail))
   ))
 }
 

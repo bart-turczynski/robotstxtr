@@ -72,16 +72,19 @@ acquire_fetch_budgeted <- function(binding, budget = NULL, capture = NULL) {
 
 # Run one ssrfr call, turning a misuse error (class `ssrfr_error`) into a
 # robotstxtr error. Arguments are validated before they reach ssrfr, so this
-# signals a defect in this module rather than bad caller input.
+# signals a defect in this module rather than bad caller input. ssrfr's own
+# text could quote a URL, so the message leaves it out (#83): it is the
+# error's `detail`, and with private capture on it is dropped.
 acquire_call <- function(expr, private = FALSE) {
   tryCatch(expr, ssrfr_error = function(e) {
+    message <- "ssrfr refused the acquisition request."
+    if (private) {
+      robots_abort(message, "robotstxtr_acquisition_error")
+    }
     robots_abort(
-      if (private) {
-        "ssrfr refused the acquisition request."
-      } else {
-        paste0("ssrfr refused the acquisition request: ", conditionMessage(e))
-      },
-      "robotstxtr_acquisition_error"
+      paste(message, "Its own message is in the error's `detail` field."),
+      "robotstxtr_acquisition_error",
+      detail = conditionMessage(e)
     )
   })
 }

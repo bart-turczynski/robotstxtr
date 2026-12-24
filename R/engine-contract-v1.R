@@ -1873,18 +1873,22 @@ claude_refusal_size_v1 <- function(evidence) {
   )
 }
 
-# One warning per call, naming each refused source and its size. When a
-# refused row's token is not Claude-User, the message says the refusal is
-# assumed for it (design/reader-token-model.md section 3.4).
+# One warning per call, giving each refused file's evidence row (the names of
+# `sources`) and its size, never its source id (#83). When a refused row's
+# token is not Claude-User, the message says the refusal is assumed for it
+# (design/reader-token-model.md section 3.4).
 warn_claude_host_refused_v1 <- function(sources, other_token = FALSE) {
   warning(structure(
     class = c("robotstxtr_claude_host_refused", "warning", "condition"),
     list(
       message = paste0(
         "reader = \"claude\": Claude's API refuses every URL on the ",
-        "host of robots.txt source ",
-        paste0("`", names(sources), "` (", sources, " bytes)",
-               collapse = ", "),
+        if (length(sources) == 1L) {
+          "host of the robots.txt file in evidence row "
+        } else {
+          "hosts of the robots.txt files in evidence rows "
+        },
+        paste0(names(sources), " (", sources, " bytes)", collapse = ", "),
         ", over its 500,000-byte limit. Those rows are `disallow_all` ",
         "(`reason = \"policy_disallow_all\"`); see `policy_note`.",
         if (other_token) {
@@ -3749,7 +3753,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
   source_of <- integer(n)
   body_cut <- rep(FALSE, n)
   readable_bodies <- vector("list", length(evidence$source_id))
-  # The sources Claude-User refuses whole, named by source id, valued by
+  # The sources Claude-User refuses whole, named by evidence row, valued by
   # the size the warning gives.
   refused_sources <- character()
   refused_other <- FALSE
@@ -3792,7 +3796,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
       matched_rule_type[[i]] <- "none"
       if (identical(policy$policy_reason, "claude_file_over_500000_bytes")) {
         policy_note[[i]] <- claude_refusal_note_v1(ev, product_token[[i]])
-        refused_sources[[ev$source_id]] <- claude_refusal_size_v1(ev)
+        refused_sources[[as.character(evidence_index)]] <-
+          claude_refusal_size_v1(ev)
         refused_other <- refused_other ||
           !claude_measured_token_v1(product_token[[i]])
       }
