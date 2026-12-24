@@ -203,7 +203,7 @@ test_that("a robots.txt the chain only passed through is read again", {
 test_that("an input the map cannot hold costs no destination read", {
   registerS3method("as.data.frame", "ds_unframed", function(x, ...) {
     stop("no data frame of this class")
-  }, envir = asNamespace("robotstxtr"))
+  })
   router <- fake_router(ds_routes())
   local_fake_ssrfr(router$handler)
   url <- structure(ds_input[[1L]], class = "ds_unframed")

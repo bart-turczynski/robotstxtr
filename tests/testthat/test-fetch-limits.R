@@ -244,11 +244,12 @@ test_that("every variant sends its own agent under the call's settings", {
   # A classed column whose own as.list() reorders it.
   registerS3method("as.list", "fl_reversed", function(x, ...) {
     as.list(rev(unclass(x)))
-  }, envir = asNamespace("robotstxtr"))
+  })
   variants <- data.frame(url = c("http://a/", "http://b/"))
   variants$fetch_user_agent <- structure(
     c("one", "two"), class = c("fl_reversed", "AsIs")
   )
+  expect_identical(as.list(variants$fetch_user_agent), list("two", "one"))
   seen <- fl_local_policies()
   out <- robots_compare_fetches(variants, max_requests = 9)
   agents <- vapply(seen$policies, function(p) unclass(p$user_agent),
@@ -380,7 +381,7 @@ test_that("the validator records the connect timeout the fetch used", {
   # A class with its own reading as a number of seconds.
   registerS3method("as.double", "fl_milliseconds", function(x, ...) {
     unclass(x) / 1000
-  }, envir = asNamespace("robotstxtr"))
+  })
   given <- structure(2500, class = "fl_milliseconds")
   seen <- fl_local_policies()
   out <- robots_validate_url("http://a/", connect_timeout = given)
