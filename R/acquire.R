@@ -170,8 +170,7 @@ acquire_policy <- function(settings) {
 # response `status` and its `location`, or NULL on the first hop.
 # `redirect_limit` is the chain's budget, for the message.
 acquire_refusal_result <- function(x, redirect_count, redirect_hops,
-                                   redirect = NULL,
-                                   redirect_limit = acquire_redirect_limit) {
+                                   redirect = NULL, redirect_limit) {
   row <- acquire_refusal_row(x$code)
   if (is.null(redirect)) {
     outcome <- row$fetch_outcome
@@ -283,8 +282,7 @@ acquire_failure_result <- function(x, binding, redirect_count, redirect_hops,
 # A refusal or failure from ssrfr, as a result. `binding` is the hop that was
 # being fetched, NULL when the outcome came from preparing a hop.
 acquire_outcome_result <- function(x, binding, redirect_count, redirect_hops,
-                                   max_bytes, redirect = NULL,
-                                   redirect_limit = acquire_redirect_limit) {
+                                   max_bytes, redirect = NULL, redirect_limit) {
   if (inherits(x, "robotstxtr_budget_exhausted")) {
     return(make_source_result(
       "budget_exhausted", NULL, NULL, redirect_count, NULL,
@@ -454,7 +452,8 @@ acquire_chain <- function(robots_url, policy, max_bytes, budget, capture,
   binding <- acquire_within_budget(budget, prepare(robots_url, list()))
   if (!inherits(binding, "ssrfr_binding")) {
     return(acquire_outcome_result(
-      binding, NULL, redirect_count, redirect_hops, max_bytes
+      binding, NULL, redirect_count, redirect_hops, max_bytes,
+      redirect_limit = redirect_limit
     ))
   }
 

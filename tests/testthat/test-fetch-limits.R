@@ -388,6 +388,49 @@ test_that("the validator records the connect timeout the fetch used", {
   expect_identical(attr(out, "connect_timeout"), 3)
 })
 
+test_that("evidence, results and capture record the settings used", {
+  # Every setting away from its default, in two calls: `ssrf_guard = FALSE`
+  # takes no ranges.
+  shared <- list(timeout = 20, max_bytes = 4096, fetch_user_agent = "mine/1",
+                 safety_level = "crawler", redirect_limit = 9,
+                 connect_timeout = 2)
+  local_fake_ssrfr(fake_page())
+  for (own in list(list(ssrf_guard = FALSE),
+                   list(fetch_allow_ranges = "10.0.0.0/8"))) {
+    args <- c(shared, own)
+    guard <- !isFALSE(own$ssrf_guard)
+    ranges <- if (guard) "10.0.0.0/8" else character()
+    v1 <- suppressWarnings(do.call(fl_calls$robots_evaluate_url_v1, args))
+    for (frame in v1[c("results", "evidence")]) {
+      expect_identical(frame$http_user_agent, "mine/1")
+      expect_identical(frame$acquisition_timeout_seconds, 20)
+      expect_identical(frame$acquisition_connect_timeout_seconds, 2)
+      expect_identical(frame$acquisition_max_bytes, 4096L)
+      expect_identical(frame$redirect_limit, 9L)
+      expect_identical(frame$ssrf_guard, guard)
+      expect_false(frame$https_downgrade_guard)
+    }
+    expect_identical(v1$evidence$safety_level, "crawler")
+    expect_identical(v1$evidence$fetch_allow_ranges, list(ranges))
+
+    x <- robots_capture("id", include_sensitive = TRUE)
+    # Refused under every policy, so nothing is dialed.
+    suppressWarnings(do.call(
+      robots_fetch, c(list("http://169.254.169.254/", capture = x), args)
+    ))
+    data <- robots_capture_data(x)
+    want <- list(
+      fetch_ua = "mine/1", timeout = 20, max_bytes = 4096L,
+      ssrf_guard = guard, safety_level = "crawler",
+      fetch_allow_ranges = ranges, redirect_limit = 9L, connect_timeout = 2
+    )
+    expect_identical(data$controls[names(want)], want)
+    evidence <- data$acquisitions[[1L]]$evidence
+    expect_identical(evidence$ssrf_guard, guard)
+    expect_identical(evidence$fetch_allow_ranges, list(ranges))
+  }
+})
+
 # --- What an engine would have read -------------------------------------------
 
 test_that("google decides a long chain as it does at its own limit", {

@@ -4,9 +4,9 @@
 # and passes it whole: checked_fetch_settings() checks the arguments in the
 # order the public function promises, and new_fetch_settings() builds the list.
 # acquire_robots() refuses a list with a field missing, so a safety setting
-# lost on the way stops the fetch instead of falling back to a default. No
-# internal function has a default for a setting. The list is never changed
-# after it is built.
+# lost on the way stops the fetch instead of falling back to a default. Nothing
+# on the way to a request has a default for a setting, and the list is never
+# changed after it is built.
 
 # The fields, each effective (what the fetch uses, never NULL):
 # - `timeout`: the chain's total, in seconds, as the caller gave it.

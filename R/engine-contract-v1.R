@@ -2674,7 +2674,7 @@ product_token_error_message_v1 <- function(token) {
 # no public crawler could reach the address either; any other code, and every
 # code under "strict", means `safety_refused` (ADR 0001 section 3,
 # ROBO-jqwukcog).
-source_evidence_status_v1 <- function(result, safety_level = "strict") {
+source_evidence_status_v1 <- function(result, safety_level) {
   reason <- result$safety_block_reason
   if (!is.na(reason)) {
     if (identical(safety_level, "crawler") &&
