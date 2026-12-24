@@ -305,8 +305,8 @@ validation_unsupported <- c(
 #'     effect: there the written value does not match its own record, so a
 #'     crawler going by it gets another group naming it, else
 #'     \code{User-agent: *}, else no rules. Google does not read a line that
-#'     ends past the first 512,000 bytes, so such a line gets no row.
-#'     A warning in four cases: the
+#'     ends past the first 512,000 bytes, so such a line gets no row, even
+#'     where another engine reads it. A warning in four cases: the
 #'     value holds a look-alike character (below), whatever the token, as
 #'     no byte compare matches it; the token read is a documented Google
 #'     crawler token the value did not mean (\code{Googlebot Image}, read
@@ -490,8 +490,8 @@ validation_unsupported <- c(
 #'     group cannot be stated, such as on a body cut at \code{max_bytes}, or
 #'     for ClaudeBot in a file that also names it with a version
 #'     (\code{ClaudeBot/1.0}).
-#'     A cut value keeps its \code{user_agent_cut} row, and one holding a second
-#'     directive key draws no row of this code. \cr
+#'     A cut value Google reads keeps its \code{user_agent_cut} row, and one
+#'     holding a second directive key draws no row of this code. \cr
 #'   \code{user_agent_product_name} \tab info \tab
 #'     A User-agent value that is exactly \code{Claude}, in any ASCII case:
 #'     Anthropic's product name, not a crawler's. The crawler is called
@@ -3984,7 +3984,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   }
   # A crawler named again in a later group (ROBO-vnhirero); a line a join,
   # cut, hidden-directive or inheritance report owns is skipped (one line,
-  # one report).
+  # one report). A cut line that Google drops at its window is skipped too,
+  # though it has no report: this row says what Google reads.
   owned_lines <- c(joined_lines, agents$line[agents$cut | agents$hidden],
                    inheritance_owned)
   found <- repeated_group_diagnostics(groups, skip = owned_lines,
