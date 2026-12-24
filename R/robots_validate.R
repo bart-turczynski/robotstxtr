@@ -6898,11 +6898,7 @@ user_agent_near_miss_ask <- function(kind, bodies, ids, readers, token, url,
   }
   # Google's window, as google_evaluate_batch_v1() applies it.
   strings <- vapply(bodies, function(body) {
-    if (length(body) > 512000L) {
-      lines <- complete_lines_prefix(body[seq_len(512001L)])
-      body <- lines[seq_len(min(length(lines), 512000L))]
-    }
-    matcher_string_v1(body)
+    matcher_string_v1(google_body_window(body))
   }, "")
   parent <- vapply(readers, `[[`, "", "parent", USE.NAMES = FALSE)
   found <- robotstxtr_google_eval_batch_(

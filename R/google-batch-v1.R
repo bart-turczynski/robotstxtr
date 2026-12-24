@@ -52,17 +52,8 @@ google_evaluate_batch_v1 <- function(bodies, body_index, product_tokens,
   }
   parents <- crawler_profiles$parent_token
   parents[is.na(parents)] <- ""
-  limit <- 512000L
-  truncated <- lengths(bodies) > limit
-  matcher_bodies <- lapply(seq_along(bodies), function(b) {
-    body <- bodies[[b]]
-    if (!truncated[[b]]) {
-      return(body)
-    }
-    # One byte past the window says whether the line at its edge is complete.
-    lines <- complete_lines_prefix(body[seq_len(limit + 1L)])
-    lines[seq_len(min(length(lines), limit))]
-  })
+  matcher_bodies <- lapply(bodies, google_body_window)
+  truncated <- lengths(matcher_bodies) < lengths(bodies)
   strings <- vapply(matcher_bodies, matcher_string_v1, character(1L))
   body_index <- as.integer(body_index)
 

@@ -149,12 +149,12 @@ parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
   }
 
   google <- if ("google" %in% view) {
-    parse_inventory_google_v1(body, google_limit)
+    parse_inventory_google_v1(body)
   }
   bing <- if ("bing" %in% view) parse_inventory_bing_v1(body)
   yandex <- if ("yandex" %in% view) parse_inventory_yandex_v1(body)
   claude <- if (!is.null(decoded)) {
-    parse_inventory_decoded_v1(decoded, body, google_limit)
+    parse_inventory_decoded_v1(decoded, body)
   }
 
   row <- match(readers, table$reader)
@@ -427,15 +427,11 @@ parse_inventory_lines_v1 <- function(bytes) {
              last_byte = as.integer(last[seq_len(m)]))
 }
 
-# Google's view of `body`: the matcher's window (match_google_v1(): over
-# `limit` bytes, the complete lines inside the window), parsed once by
-# Google's parser as the validator parses it.
-parse_inventory_google_v1 <- function(body, limit) {
-  window <- body
-  if (length(body) > limit) {
-    lines <- complete_lines_prefix(body[seq_len(limit + 1L)])
-    window <- lines[seq_len(min(length(lines), limit))]
-  }
+# Google's view of `body`: the lines inside the matcher's window
+# (google_body_window()), parsed once by Google's parser as the validator
+# parses it.
+parse_inventory_google_v1 <- function(body) {
+  window <- google_body_window(body)
   raw_lines <- split_validation_lines(window)
   parsed <- as.data.frame(robotstxtr_validation_parse_(window),
                           stringsAsFactors = FALSE)
@@ -508,8 +504,8 @@ parse_inventory_google_v1 <- function(body, limit) {
 # keys read from them. Decoding neither adds nor removes a line ending, so
 # each line keeps its number, and the byte ranges are those of the same
 # line in the served `body`, as the shared line convention counts them.
-parse_inventory_decoded_v1 <- function(decoded, body, limit) {
-  view <- parse_inventory_google_v1(decoded, limit)
+parse_inventory_decoded_v1 <- function(decoded, body) {
+  view <- parse_inventory_google_v1(decoded)
   ranges <- parse_inventory_lines_v1(body)
   for (table in c("rules", "other_lines")) {
     line <- view[[table]]$line

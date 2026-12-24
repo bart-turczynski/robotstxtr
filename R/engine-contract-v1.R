@@ -959,12 +959,9 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
 # run names nothing, and an Allow or Disallow line after a group's agents
 # ends that group's agent list.
 google_body_agents_v1 <- function(body, own = character()) {
-  limit <- 512000L
-  if (length(body) > limit) {
-    lines <- complete_lines_prefix(body[seq_len(limit + 1L)])
-    body <- lines[seq_len(min(length(lines), limit))]
-  }
-  parsed <- robotstxtr_validation_parse_(nul_line_end_bytes(body))
+  parsed <- robotstxtr_validation_parse_(
+    nul_line_end_bytes(google_body_window(body))
+  )
   type <- parsed$type[parsed$type %in% c("user-agent", "allow", "disallow")]
   value <- parsed$value[parsed$type %in% c("user-agent", "allow", "disallow")]
   # A rule line before the first agent line is ignored, as the matcher does.
@@ -3221,11 +3218,9 @@ yandex_over_line_v1 <- function(evidence) {
     (claude_ceiling_cut_v1(evidence) && isTRUE(stored >= 512000L))
 }
 
-# Google parses a robots.txt's first 500 KiB (512,000 bytes) and ignores the
-# rest. A line the window cuts is not the site's rule, so, as for a body cut
-# at `max_bytes` (ROBO-ldpahknv), matching stops at the last complete line
-# inside the window. `matcher_input_bytes` counts the bytes fed to the
-# matcher; `matcher_body_truncated` says the body exceeded the window.
+# Google's matcher reads the lines inside its window (google_body_window()).
+# `matcher_input_bytes` counts the bytes fed to the matcher;
+# `matcher_body_truncated` says the body exceeded the window.
 #
 # `crawler_profile` is one row of google_crawler_profiles_v1() (ROBO-fbbmvbob):
 # with a parent token, the parent's group decides when no group names the
@@ -3237,15 +3232,8 @@ match_google_v1 <- function(body, url, product_token, crawler_profile = NULL) {
   parent <- crawler_profile$parent_token
   parent <- if (is.null(parent) || is.na(parent)) "" else parent
   ignore_global <- isTRUE(crawler_profile$ignore_global)
-  limit <- 512000L
-  truncated <- length(body) > limit
-  matcher_body <- if (truncated) {
-    # One byte past the window says whether the line at its edge is complete.
-    lines <- complete_lines_prefix(body[seq_len(limit + 1L)])
-    lines[seq_len(min(length(lines), limit))]
-  } else {
-    body
-  }
+  matcher_body <- google_body_window(body)
+  truncated <- length(matcher_body) < length(body)
   body_string <- matcher_string_v1(matcher_body)
   native <- robotstxtr_crawler_row_(
     body_string, url, product_token, parent, ignore_global
