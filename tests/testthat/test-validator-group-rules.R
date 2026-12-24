@@ -1799,6 +1799,34 @@ test_that("a repeat through a cut is not said Google's where it is not", {
                "repeats line 2 only for Google's matcher", fixed = TRUE)
 })
 
+test_that("a repeat follows the names YandexAdditionalBot ranks alike", {
+  # robotstxtyandex 0.5.0, docs/RELEASE_0_5_0.md: the first two names of each
+  # pair have one rank, and `YandexAdditionalBot/1.0` one of its own.
+  repeats <- function(first, second) {
+    lines <- c(paste("User-agent:", first), "Disallow: /x",
+               paste("User-agent:", second), "Disallow: /x")
+    list(text = vg_text(lines, "duplicate_rule"),
+         yandex = vg_decide(lines[-2L], "yandex", "YandexAdditionalBot",
+                            "/x"))
+  }
+  for (names in list(c("YandexAdditionalBot", "YandexAdditionalBot/1"),
+                     c("YandexAdditionalBot", "YandexAdditionalBot/1."),
+                     c("YandexAdditional", "YandexAdditional/1.0"),
+                     c("YandexAdditional", "YandexAdditional/"))) {
+    row <- repeats(names[[1L]], names[[2L]])
+    expect_match(row$text, "Rule has no effect: line 2", fixed = TRUE,
+                 info = names[[2L]])
+    expect_identical(row$yandex, "disallow", info = names[[2L]])
+    # A crawler going by the bare name reads only the second line on Bing.
+    expect_length(repeats(names[[2L]], names[[1L]])$text, 0L)
+  }
+  row <- repeats("YandexAdditionalBot/1", "YandexAdditionalBot/1.0")
+  expect_match(row$text, paste(
+    "The package's Yandex matcher does not read this group with the others, so",
+    "there it is not a repeat"
+  ), fixed = TRUE)
+})
+
 test_that("a lower-case twin is no earlier rule in another reader's groups", {
   # Bing gives YandexBot lines 2 and 9, not 6. Line 2 has a row of its own, and
   # without it line 9 is needed.

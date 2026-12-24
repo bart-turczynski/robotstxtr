@@ -10,6 +10,14 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-12-25.1: robotstxtyandex 0.5.0 (profile yandex-0.3.0, #93):
+# `YandexAdditionalBot` selects by ranked names (`ranked_names_only`, a new
+# `group_selection` value, in place of `exact_only`), so its decisions move,
+# both ways, on a body naming such a group; and robotstxtbing 0.4.0 (#86), whose
+# Bing crawlers obey more field names and some lines with no colon. Both
+# matcher revisions moved, no policy revision did. Both facades publish the
+# selection modes, so both moved.
+#
 # 2026-12-24.1: evidence and results lose `ssrf_guard`, with the argument it
 # recorded (ADR 0001 section 6, #58). `fetch_allow_ranges` records every range
 # a caller reopened. No other column, value or policy revision moved. Both
@@ -24,14 +32,6 @@ engine_contract_id_v1 <- function() {
 # the new policy reason `redirect_limit_below_five`. Evidence fetched at the
 # default limit reads as before, so no policy revision moved. Both facades
 # share the evidence schema, so both moved.
-#
-# The same unreleased revision also takes robotstxtyandex 0.5.0 (profile
-# yandex-0.3.0): `YandexAdditionalBot` selects by ranked names
-# (`ranked_names_only`, a new `group_selection` value, in place of
-# `exact_only`), so its decisions move, both ways, on a body naming such a
-# group; and robotstxtbing 0.4.0, whose Bing crawlers obey more field names and
-# some lines with no colon. Both matcher revisions moved, no policy revision
-# did, and no new revision id.
 #
 # 2026-12-16.1: `terminal_redirect_reason` gains `empty_authority`, a 3xx
 # whose Location has an empty authority followed by a path
@@ -235,7 +235,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-24.1"
+  "2026-12-25.1"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -250,7 +250,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-24.1"
+  "2026-12-25.1"
 }
 
 engine_rulesets_v1 <- function() {
@@ -3444,7 +3444,7 @@ yandex_matcher_identity_v1 <- function() {
 
 # Compose the frozen Yandex identity into the serialized MatcherRevision string.
 # The format is fixed by design/robotstxtyandex-integration-v1-spec.md (kept by
-# design/robotstxtyandex-integration-v2-spec.md) and MUST byte-equal
+# design/robotstxtyandex-integration-v3-spec.md) and MUST byte-equal
 # inst/vendor/robotstxtyandex/MANIFEST.dcf's MatcherRevision field.
 yandex_matcher_revision_v1 <- function() {
   id <- yandex_matcher_identity_v1()
@@ -4124,7 +4124,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' the longest ASCII case-insensitive prefix of `YandexBot/3.0`, at least
 #' `Yandex` long (`group_selection = "prefix_else_wildcard"`), and `bingbot`
 #' also the groups naming `bingbot` followed by `/`, a space or `*`
-#' (`"exact_or_suffix_else_wildcard"`). Since `2026-12-23.1`
+#' (`"exact_or_suffix_else_wildcard"`). Since `2026-12-25.1`
 #' `YandexAdditionalBot` selects the groups named `YandexAdditionalBot/1.0`,
 #' else those named `YandexAdditional`, `YandexAdditional/`,
 #' `YandexAdditional/1.0`, `YandexAdditionalBot`, `YandexAdditionalBot/`,
@@ -4360,7 +4360,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `"exact_else_parent_else_wildcard"`, and since schema revision
 #' `2026-12-06.1` `"exact_or_suffix_else_wildcard"` for `bingbot` and
 #' `"prefix_else_wildcard"` for `YandexBot` and `Yandex`, and since
-#' `2026-12-23.1` `"ranked_names_only"` for `YandexAdditionalBot`);
+#' `2026-12-25.1` `"ranked_names_only"` for `YandexAdditionalBot`);
 #' `group_selection_provenance`, one
 #' of `robots_engine_contract_v1()$readers$group_selection_provenances`
 #' (`documented`, `tester_observed`, `observed`, `assumed`,

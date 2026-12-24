@@ -1,7 +1,7 @@
 # Engine-aware robots evaluation contract v1
 
 - Contract ID: `robotstxtr.engine-aware/v1`
-- Schema revision: `2026-12-24.1`
+- Schema revision: `2026-12-25.1`
 - First package release: `robotstxtr 0.2.0`
 - Normative policy source: [`engine-profiles.md`](engine-profiles.md)
 
@@ -84,6 +84,10 @@ evidence and results frames, and `ssrf_guard` from the `controls` of
 `robots_capture()`, because the argument they recorded is gone (ADR 0001 §6).
 `fetch_allow_ranges` now records every range a caller reopened. No other column,
 type, order or value changed.
+
+Schema revision `2026-12-25.1` (#86, #93) publishes a new `group_selection`
+value, `ranked_names_only`, for `YandexAdditionalBot`, and new matcher revisions
+of both sibling libraries. No column, type or order changed.
 
 ## Redirect limit and connect timeout
 
@@ -1419,7 +1423,7 @@ Each such backend's `matcher_capability` entry carries three additional fields:
 
 `group_selection` is normative. Schema revision `2026-12-06.1` (ROBO-jtsmzesl,
 at robotstxtbing 0.2.0 and robotstxtyandex 0.3.0) adds two values to the two it
-had, and `2026-12-23.1` (robotstxtyandex 0.5.0) a fifth, `ranked_names_only`:
+had, and `2026-12-25.1` (robotstxtyandex 0.5.0) a fifth, `ranked_names_only`:
 
 | value | meaning |
 |---|---|
@@ -1445,9 +1449,9 @@ the yandex profile accepted only `Yandex`, read as `exact_else_wildcard`, and
 bingbot was `exact_else_wildcard`. The profiles within a backend are
 **not interchangeable**, which is why the contract publishes rows rather than a
 bare token vector. Ignoring `*` is vendor-neutral: the Yandex "Additional"
-family and Bing's AdIdxBot both do. From `2026-12-06.1` until `2026-12-23.1`
+family and Bing's AdIdxBot both do. From `2026-12-06.1` until `2026-12-25.1`
 YandexAdditionalBot was `exact_only`, by owner decision; the ranked names
-replaced that on 2026-12-24.
+replaced that.
 
 A backend whose `token_policy` is `arbitrary_valid` (`google`) or `rfc9309`
 publishes none of the three fields — its accepted set is not closed, so there

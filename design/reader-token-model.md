@@ -875,7 +875,7 @@ rfc9309 1).
 | `group_selection` | character | 2.4 |
 | `group_selection_provenance` | character | 2.4 |
 | `group_selection_source` | character | 4.2 |
-| `measured` | character | section 7's Date cell, in `agent_preset_behaviors_v1()$measured`'s form (`YYYY-MM-DD` or `YYYY-MM-DD to YYYY-MM-DD`): `2026-11-09` on the 11 google rows, `2026-07-23 and 2026-11-16 to 2026-11-26` on bingbot, `2026-07-23` on adidxbot, `2026-11-30 and 2026-12-04` on YandexBot and Yandex, `2026-07-17` on YandexAdditionalBot, `2026-11-13 to 2026-11-16` on ChatGPT-User, `2026-11-12 to 2026-11-13` on Claude-User, `2026-11-22` on ClaudeBot; NA on every `unrecorded` row |
+| `measured` | character | section 7's Date cell, in `agent_preset_behaviors_v1()$measured`'s form (`YYYY-MM-DD` or `YYYY-MM-DD to YYYY-MM-DD`): `2026-11-09` on the 11 google rows, `2026-07-23 and 2026-11-16 to 2026-11-26` on bingbot, `2026-07-23` on adidxbot, `2026-11-30 and 2026-12-04` on YandexBot and Yandex, `2026-12-14 and 2026-12-17` on YandexAdditionalBot, `2026-11-13 to 2026-11-16` on ChatGPT-User, `2026-11-12 to 2026-11-13` on Claude-User, `2026-11-22` on ClaudeBot; NA on every `unrecorded` row |
 
 **`readers$behaviors`** is `agent_preset_behaviors_v1()` with its `preset`
 column renamed `reader` and its values renamed. Its tiers stay those of the

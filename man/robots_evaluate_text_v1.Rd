@@ -119,7 +119,7 @@ no group applies. This boundary is published as
 the longest ASCII case-insensitive prefix of \code{YandexBot/3.0}, at least
 \code{Yandex} long (\code{group_selection = "prefix_else_wildcard"}), and \code{bingbot}
 also the groups naming \code{bingbot} followed by \code{/}, a space or \code{*}
-(\code{"exact_or_suffix_else_wildcard"}). Since \code{2026-12-23.1}
+(\code{"exact_or_suffix_else_wildcard"}). Since \code{2026-12-25.1}
 \code{YandexAdditionalBot} selects the groups named \code{YandexAdditionalBot/1.0},
 else those named \code{YandexAdditional}, \verb{YandexAdditional/},
 \code{YandexAdditional/1.0}, \code{YandexAdditionalBot}, \verb{YandexAdditionalBot/},
@@ -354,7 +354,7 @@ its status cell never reaches the matcher, in five columns after
 \code{"exact_else_parent_else_wildcard"}, and since schema revision
 \code{2026-12-06.1} \code{"exact_or_suffix_else_wildcard"} for \code{bingbot} and
 \code{"prefix_else_wildcard"} for \code{YandexBot} and \code{Yandex}, and since
-\code{2026-12-23.1} \code{"ranked_names_only"} for \code{YandexAdditionalBot});
+\code{2026-12-25.1} \code{"ranked_names_only"} for \code{YandexAdditionalBot});
 \code{group_selection_provenance}, one
 of \code{robots_engine_contract_v1()$readers$group_selection_provenances}
 (\code{documented}, \code{tester_observed}, \code{observed}, \code{assumed},

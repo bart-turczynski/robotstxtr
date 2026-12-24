@@ -1665,7 +1665,8 @@ It names the package's Bing matcher only when the token is a crawler the
 Bing backend evaluates (\code{bingbot}, \code{adidxbot}), and its Yandex matcher
 only for \code{YandexBot}, \code{Yandex} or \code{YandexAdditionalBot}: for the first
 two it merges only groups with the same whole value, the longest prefix of
-\code{YandexBot/3.0}, and for the third it does not read those groups together.
+\code{YandexBot/3.0}, and for the third it does not read the repeat's group with
+the others.
 When an earlier group with the
 rule shares a whole value with the repeat's group, as \code{User-agent: Foo}
 beside \code{User-agent: Foo} and \verb{User-agent: 1bot} does, a matcher that
@@ -1675,7 +1676,10 @@ the token followed by \code{/}, a space or \code{*}, as in \code{bingbot/2.0}) s
 bingbot's whole value here, so \code{bingbot} beside \code{bingbot/2.0} also keeps
 the plain message. So do \code{YandexAdditionalBot}, \verb{YandexAdditionalBot/},
 \code{YandexAdditionalBot/1} and \code{YandexAdditionalBot/1.}, which the package's
-Yandex matcher reads as one name.
+Yandex matcher reads as one name, and so do \code{YandexAdditional},
+\verb{YandexAdditional/} and \code{YandexAdditional/1.0}. Where the bare name comes
+second, the repeat gets no row: the matchers that compare the whole value
+read only that second line for it.
 
 For \code{rule_query_parameter_position}, the scan reads the canonical value:
 led by \code{/} or \code{*}, not ending in \code{$}, with its first \verb{?} followed by a

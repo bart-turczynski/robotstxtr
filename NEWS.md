@@ -46,7 +46,7 @@
 
 * The `bing` backend obeys some lines with no colon for `bingbot` and `adidxbot`, such as `Disallow /x` and `Allow /x`, so such files can change their answer; other tokens still ignore them (#86).
 
-* `YandexAdditionalBot` on the `yandex` backend also follows groups named `YandexAdditional` or `YandexAdditionalBot/1.0`, the latter ahead of its bare name, so answers can change both ways: `ranked_names_only` (#93).
+* `YandexAdditionalBot` also follows groups named `YandexAdditional` or `YandexAdditionalBot/1.0`, the latter first, so answers can change both ways: `ranked_names_only`, schema revision `2026-12-25.1` (#93).
 
 * Validator: new `user_agent_product_name` notes that `User-agent: Claude` is a product name and the crawler is called `ClaudeBot` (#55).
 

@@ -1622,7 +1622,8 @@ validation_unsupported <- c(
 #' Bing backend evaluates (`bingbot`, `adidxbot`), and its Yandex matcher
 #' only for `YandexBot`, `Yandex` or `YandexAdditionalBot`: for the first
 #' two it merges only groups with the same whole value, the longest prefix of
-#' `YandexBot/3.0`, and for the third it does not read those groups together.
+#' `YandexBot/3.0`, and for the third it does not read the repeat's group with
+#' the others.
 #' When an earlier group with the
 #' rule shares a whole value with the repeat's group, as `User-agent: Foo`
 #' beside `User-agent: Foo` and `User-agent: 1bot` does, a matcher that
@@ -1632,7 +1633,10 @@ validation_unsupported <- c(
 #' bingbot's whole value here, so `bingbot` beside `bingbot/2.0` also keeps
 #' the plain message. So do `YandexAdditionalBot`, `YandexAdditionalBot/`,
 #' `YandexAdditionalBot/1` and `YandexAdditionalBot/1.`, which the package's
-#' Yandex matcher reads as one name.
+#' Yandex matcher reads as one name, and so do `YandexAdditional`,
+#' `YandexAdditional/` and `YandexAdditional/1.0`. Where the bare name comes
+#' second, the repeat gets no row: the matchers that compare the whole value
+#' read only that second line for it.
 #'
 #' For `rule_query_parameter_position`, the scan reads the canonical value:
 #' led by `/` or `*`, not ending in `$`, with its first `?` followed by a
@@ -11371,19 +11375,26 @@ duplicate_rule_repeats <- function(rules, expand) {
   list(owner = owner[keep], first = first[keep])
 }
 
+# By token Google reads, in ASCII lower case, what may follow it in a name of
+# the same rank for `YandexAdditionalBot`. The two tokens stay apart: to every
+# other reader they are two crawlers. `YandexAdditionalBot/1.0` outranks them.
+yandex_alike_names <- list(
+  yandexadditional = c("/", "/1.0"),
+  yandexadditionalbot = c("/", "/1", "/1.")
+)
+
 # The whole-value merge key of each User-agent line (`agents$uncut`) with
 # Bing's rule B2 applied: a value the package's Bing matcher reads as a
 # crawler it matches by token and suffix, the token followed by `/`, a space
 # or `*` (`bingbot/2.0`, `bingbot spider`, `bingbot*`; robotstxtbing 0.2.0,
 # ROBO-mtjcdmjm), keys as that token, so its groups merge with the token's.
-# So do the names the Yandex matcher ranks with `YandexAdditionalBot`
-# (robotstxtyandex 0.5.0), as far as Google reads that token from them: not
-# `YandexAdditional`, another crawler to every other reader, nor
-# `YandexAdditionalBot/1.0`, which outranks it.
+# So do the names the Yandex matcher ranks alike for `YandexAdditionalBot`
+# (robotstxtyandex 0.5.0), as far as Google reads one token from them
+# (yandex_alike_names).
 validation_whole_value_keys <- function(agents) {
   uncut <- agents$uncut
-  for (token in yandex_tokens("ranked_names_only")) {
-    names <- paste0(token, c("/", "/1", "/1."))
+  for (token in names(yandex_alike_names)) {
+    names <- paste0(token, yandex_alike_names[[token]])
     uncut[uncut %in% vapply(names, uncut_key, "")] <- token
   }
   profiles <- bing_supported_profiles_v1()
@@ -11484,20 +11495,23 @@ duplicate_rule_cut_apart <- function(keys, engines) {
   }
   yandex <- duplicate_rule_cut_yandex(keys)
   if (identical(engines, "Yandex")) {
-    return(paste("The package's Yandex matcher", yandex,
-                 "and keeps the groups apart"))
+    return(paste("The package's Yandex matcher", yandex[["alone"]]))
   }
   paste("The package's Bing matcher compares the whole value, and its Yandex",
-        "matcher", paste0(yandex, ";"), "both keep the groups apart")
+        "matcher", yandex[["with_bing"]])
 }
 
 # What duplicate_rule_cut_apart() says the Yandex matcher does with the groups
-# of the tokens `keys`.
+# of the tokens `keys`, `alone` or after a clause on Bing's. Of three groups for
+# `YandexAdditionalBot` it may merge two.
 duplicate_rule_cut_yandex <- function(keys) {
   if (any(keys %in% yandex_tokens("ranked_names_only"))) {
-    "does not read these groups together"
+    says <- "does not read this group with the others"
+    c(alone = says, with_bing = paste0(says, "; both keep it apart"))
   } else {
-    "merges only groups with the same whole value"
+    says <- "merges only groups with the same whole value"
+    c(alone = paste(says, "and keeps the groups apart"),
+      with_bing = paste0(says, "; both keep the groups apart"))
   }
 }
 
