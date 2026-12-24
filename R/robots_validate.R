@@ -1131,9 +1131,10 @@ validation_unsupported <- c(
 #'   \code{acquisition_partial_response} \tab error \tab
 #'     A partial HTTP response was rejected. \cr
 #'   \code{acquisition_redirect_over_budget} \tab error \tab
-#'     The redirect chain went past \code{redirect_limit}, five by default;
-#'     \code{message} says what Google, Yandex and Bing may do, unless the
-#'     limit was under five. \cr
+#'     The redirect chain went past \code{redirect_limit}, five by default,
+#'     and the fetch stopped before testing the next target. \code{message}
+#'     says which of Google, Yandex and Bing stops there and which could go
+#'     on, unless the limit was under five. \cr
 #'   \code{acquisition_redirect_no_location} \tab error \tab
 #'     A 3xx named no target to follow; no engine documents what it does. \cr
 #'   \code{acquisition_redirect_loop} \tab error \tab
@@ -19318,12 +19319,14 @@ status_diagnosis <- function(status, retry_after_seconds, reach) {
 # frame's `terminal_redirect_reason` and `safety_block_reason`, never the
 # wording of `error_message`, which only opens the message.
 #
-# - over_budget, no_location, loop and a transport failure have a policy-table
-#   category (the one resolve_policy_v1() reads for their evidence status), so
-#   each engine's reading comes from engine_policy_table_v1(), as for a status
-#   class: `redirect_over_budget`, `protocol_error` (no engine documents a
-#   malformed redirect; design/engine-profiles.md#redirect-handling) and
-#   `transport` (design/engine-profiles.md#status-policy, network row).
+# - no_location, loop and a transport failure have a policy-table category
+#   (the one resolve_policy_v1() reads for their evidence status), so each
+#   engine's reading comes from engine_policy_table_v1(), as for a status
+#   class: `protocol_error` (no engine documents a malformed redirect;
+#   design/engine-profiles.md#redirect-handling) and `transport`
+#   (design/engine-profiles.md#status-policy, network row).
+# - over_budget has one too, but its message says more than the cell: which
+#   engine stops there and which could go on (redirect_over_budget_detail()).
 # - An empty authority has the `redirect_empty_authority` category, whose
 #   google cell is an observation rather than documentation, so its message
 #   is written out here to say so.
@@ -19348,15 +19351,7 @@ acquisition_diagnosis <- function(source, reach, safety_level) {
   }
   if (identical(terminal, "over_budget")) {
     code <- "acquisition_redirect_over_budget"
-    detail <- if (all(reach == "cut_short")) {
-      paste(
-        "the fetch's own limit, under the five redirects RFC 9309 asks",
-        "crawlers to follow at least, so no engine reading applies."
-      )
-    } else {
-      # The category's own cells are what each engine does past its limit.
-      paste0(status_engine_readings("redirect_over_budget"), ".")
-    }
+    detail <- redirect_over_budget_detail(source, reach)
   } else if (identical(terminal, "no_location")) {
     code <- "acquisition_redirect_no_location"
     detail <- readings("protocol_error")
@@ -19431,6 +19426,32 @@ acquisition_diagnosis <- function(source, reach, safety_level) {
     code = code,
     message = paste0(
       opening, ": ", detail, " See robots_engine_contract_v1()."
+    )
+  )
+}
+
+# What a fetch that ran out of redirects says of each engine. One within its
+# own limit could go on to a target the fetch never asked for, so the message
+# says that and not what the engine would find there. After five followed that
+# is Bing alone, up to nine followed; Google and Yandex are past theirs.
+redirect_over_budget_detail <- function(source, reach) {
+  if (all(reach == "cut_short")) {
+    return(paste(
+      "the fetch's own limit, under the five redirects RFC 9309 asks",
+      "crawlers to follow at least, so no engine reading applies."
+    ))
+  }
+  sprintf(
+    paste(
+      "the fetch followed %d and stopped before testing the next target, so",
+      "what is there is unknown. %s."
+    ),
+    source$redirect_count,
+    engine_readings_text(
+      c(google = "", yandex = "", bing = paste(
+        "observed following ten redirects, so it may go on to that target"
+      )),
+      reach
     )
   )
 }
@@ -19669,7 +19690,9 @@ status_engine_readings <- function(category, reach = NULL) {
 }
 
 # What each engine does past its own redirect limit
-# (engine_redirect_limits_v1()), for an outcome it never got to.
+# (engine_redirect_limits_v1()), for an outcome it never got to. Google's
+# robots.txt spec, 3xx: it "stops and treats it as a 404"
+# (design/engine-fetch-rules-sources.md, Google, "After the last hop").
 engine_past_limit_phrases <- c(
   google = paste(
     "stops after five redirects and treats it as a 404, which places no",
@@ -19694,12 +19717,7 @@ engine_readings_text <- function(phrases, reach = NULL) {
 
 status_policy_phrase <- function(ruleset, category, status, action) {
   if (identical(status, "evaluated") && identical(action, "allow_all")) {
-    if (identical(ruleset, "google") &&
-          identical(category, "redirect_over_budget")) {
-      # Google's robots.txt spec, 3xx: it "stops and treats it as a 404"
-      # (design/engine-fetch-rules-sources.md, Google, "After the last hop").
-      "may stop and treat it as a 404, which places no restrictions on crawling"
-    } else if (identical(ruleset, "yandex")) {
+    if (identical(ruleset, "yandex")) {
       "places no restrictions on crawling"
     } else {
       "may treat it as no robots.txt, which places no restrictions on crawling"

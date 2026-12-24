@@ -578,7 +578,7 @@ test_that("neither a grouping nor a reading follows the default limit", {
 test_that("evaluator and validator agree on where Google stops", {
   # The validator's own row for a file, or its message for a failure, names
   # Google's stop exactly when the evaluator reads the chain as a 404.
-  stops <- "Google: (may stop|stops after five redirects) and treat"
+  stops <- "Google: stops after five redirects and treats it as a 404"
   ends <- list(fake_page(), fake_page("", 503L), fake_moved("/1"))
   for (end in ends) {
     for (n in 4:7) {
@@ -644,10 +644,38 @@ test_that("a refused address past five redirects is not called unread", {
   expect_match(d$message, "so no engine reading applies.", fixed = TRUE)
 })
 
+test_that("a fetch out of redirects says which engine could go on", {
+  # Bing was observed following ten: at nine followed the tenth is still its
+  # to follow, at ten the eleventh is not. What lies there is never claimed.
+  message_at <- function(limit) {
+    d <- fl_validate(fl_chain(12L), redirect_limit = limit)
+    expect_identical(d$code, "acquisition_redirect_over_budget")
+    expect_identical(d$severity, "error")
+    d$message
+  }
+  expect_identical(message_at(5), paste(
+    "Exceeded the maximum of five redirects: the fetch followed 5 and stopped",
+    "before testing the next target, so what is there is unknown. Google:",
+    "stops after five redirects and treats it as a 404, which places no",
+    "restrictions on crawling; Yandex: not documented past five redirects;",
+    "Bing: observed following ten redirects, so it may go on to that target.",
+    "See robots_engine_contract_v1()."
+  ))
+  expect_match(message_at(9), "followed 9 and stopped", fixed = TRUE)
+  expect_match(message_at(9), "Bing: observed following ten redirects, so",
+               fixed = TRUE)
+  expect_match(message_at(10), "followed 10 and stopped", fixed = TRUE)
+  expect_match(message_at(10), "Bing: not observed past ten redirects.",
+               fixed = TRUE)
+})
+
 test_that("a limit under five gives the validator no engine reading", {
   d <- fl_validate(fl_chain(3L), redirect_limit = 2)
   expect_identical(d$code, "acquisition_redirect_over_budget")
   expect_match(d$message, "Exceeded the maximum of 2 redirects", fixed = TRUE)
-  expect_match(d$message, "no engine reading applies", fixed = TRUE)
+  expect_match(d$message, paste(
+    "the fetch's own limit, under the five redirects RFC 9309 asks crawlers",
+    "to follow at least, so no engine reading applies."
+  ), fixed = TRUE)
   expect_no_match(d$message, "Google", fixed = TRUE)
 })
