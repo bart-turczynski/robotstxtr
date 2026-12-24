@@ -121,20 +121,6 @@ validate_max_bytes <- function(max_bytes) {
   as.integer(max_bytes)
 }
 
-# `ssrf_guard` must be one non-missing logical value. It defaults to TRUE at the
-# public surface. FALSE is deprecated: ssrfr has no off switch, so it selects a
-# permissive policy instead (acquire_policy()).
-validate_ssrf_guard <- function(ssrf_guard) {
-  if (!is.logical(ssrf_guard) || length(ssrf_guard) != 1L ||
-        is.na(ssrf_guard)) {
-    robots_abort(
-      "`ssrf_guard` must be a single, non-missing logical (`TRUE`/`FALSE`).",
-      "robotstxtr_invalid_ssrf_guard"
-    )
-  }
-  invisible(ssrf_guard)
-}
-
 # `destination_robots` must be one non-missing logical value; FALSE, the
 # default, makes no follow-up request (ROBO-ybhwztid).
 validate_destination_robots <- function(destination_robots) {
@@ -174,10 +160,6 @@ validate_safety_level <- function(safety_level) {
 # anything reaches ssrfr, so a bad entry is the caller's error rather than an
 # acquisition defect (acquire_call()).
 #
-# With `ssrf_guard = FALSE` a non-empty value is a call-level error, of the
-# `ssrf_guard` class, whatever the entries are: the call gives two answers to
-# the same question.
-#
 # An entry under which ssrfr would admit one of its provider endpoints is
 # refused too: section 6 keeps those endpoints refused whatever the caller
 # lists. ssrfr 1.1.0 refuses such entries while constructing the policy;
@@ -185,7 +167,7 @@ validate_safety_level <- function(safety_level) {
 #
 # Returns the ranges as a plain character vector, as passed (no names or
 # dimensions, no sorting, no deduplication).
-validate_fetch_allow_ranges <- function(fetch_allow_ranges, ssrf_guard) {
+validate_fetch_allow_ranges <- function(fetch_allow_ranges) {
   invalid <- function(detail) {
     robots_abort(
       paste(
@@ -193,16 +175,6 @@ validate_fetch_allow_ranges <- function(fetch_allow_ranges, ssrf_guard) {
         "as \"10.0.0.0/8\" or \"fd00::/8\", with no host bits set.", detail
       ),
       "robotstxtr_invalid_fetch_allow_ranges"
-    )
-  }
-  if (isFALSE(ssrf_guard) && length(fetch_allow_ranges) > 0L) {
-    robots_abort(
-      paste(
-        "`ssrf_guard = FALSE` cannot be combined with a non-empty",
-        "`fetch_allow_ranges`. Drop `ssrf_guard = FALSE`: the listed ranges",
-        "are reopened on their own."
-      ),
-      "robotstxtr_invalid_ssrf_guard"
     )
   }
   if (!is.character(fetch_allow_ranges)) {
@@ -348,47 +320,6 @@ fetch_range_admits_provider_endpoint <- function(policy) {
     }
   }
   FALSE
-}
-
-# The deprecation warning for `ssrf_guard = FALSE`, raised once per call by the
-# public entry points that take it: robots_fetch() (which robots_validate_url()
-# calls), allowed_by_robots_url() and robots_evaluate_url_v1(). Under
-# `safety_level = "crawler"` a second warning follows, of its own class: the
-# deprecated switch makes internal addresses reachable, which no public
-# crawler can do (ADR 0001 section 6).
-warn_ssrf_guard_deprecated <- function(ssrf_guard, safety_level) {
-  if (!isFALSE(ssrf_guard)) {
-    return(invisible(NULL))
-  }
-  warning(structure(
-    class = c(
-      "robotstxtr_deprecated_ssrf_guard", "deprecatedWarning", "warning",
-      "condition"
-    ),
-    list(
-      message = paste(
-        "`ssrf_guard = FALSE` is deprecated; use `fetch_allow_ranges` to",
-        "reopen the ranges you need. It no longer turns the guard off:",
-        "private and loopback addresses are reopened, but cloud metadata",
-        "endpoints and IPv6 transition forms stay refused."
-      ),
-      call = NULL
-    )
-  ))
-  if (identical(safety_level, "crawler")) {
-    warning(structure(
-      class = c("robotstxtr_ssrf_guard_crawler", "warning", "condition"),
-      list(
-        message = paste(
-          "`ssrf_guard = FALSE` under `safety_level = \"crawler\"` makes",
-          "private and loopback addresses reachable, which no public crawler",
-          "can do; they are dialed, not recorded as unreachable."
-        ),
-        call = NULL
-      )
-    ))
-  }
-  invisible(NULL)
 }
 
 # The package fetch user agent (PRD 6.4): package name and version. Never the

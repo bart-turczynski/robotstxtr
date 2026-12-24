@@ -63,7 +63,7 @@ test_that("supplied evidence has a typed NA for every fetch setting", {
     http_user_agent = NA_character_, acquisition_timeout_seconds = NA_real_,
     acquisition_connect_timeout_seconds = NA_real_,
     acquisition_max_bytes = NA_integer_, redirect_limit = NA_integer_,
-    ssrf_guard = NA, safety_level = NA_character_, https_downgrade_guard = NA
+    safety_level = NA_character_, https_downgrade_guard = NA
   )
   expect_identical(as.list(e)[names(settings)], settings)
 })
@@ -77,20 +77,20 @@ test_that("a frame that breaks the schema is refused, never repaired", {
     expect_error(check_evidence_v1(frame), detail, fixed = TRUE,
                  class = "robotstxtr_evidence_invariant")
   }
-  for (column in c("ssrf_guard", "safety_level", "body")) {
+  for (column in c("https_downgrade_guard", "safety_level", "body")) {
     refused(good[names(good) != column], "missing")
   }
   extra <- good
   extra$note <- "x"
   refused(extra, "unknown")
   renamed <- good
-  names(renamed)[names(renamed) == "ssrf_guard"] <- "safety_level"
+  names(renamed)[names(renamed) == "https_downgrade_guard"] <- "safety_level"
   refused(renamed, "duplicated")
   typed <- good
   typed$redirect_limit <- as.double(typed$redirect_limit)
   refused(typed, "type")
   typed <- good
-  typed$ssrf_guard <- NA_character_
+  typed$https_downgrade_guard <- NA_character_
   refused(typed, "type")
   short <- unclass(good)
   short$body <- short$body[-1L]

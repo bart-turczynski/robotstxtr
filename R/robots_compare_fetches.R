@@ -159,8 +159,8 @@ robots_compare_fetches <- function(variants, max_requests, timeout = 10,
   variants <- validate_variants(variants)
   settings <- checked_fetch_settings(
     timeout = timeout, max_bytes = max_bytes,
-    fetch_user_agent = NULL, ssrf_guard = TRUE,
-    safety_level = safety_level, fetch_allow_ranges = fetch_allow_ranges,
+    fetch_user_agent = NULL, safety_level = safety_level,
+    fetch_allow_ranges = fetch_allow_ranges,
     redirect_limit = redirect_limit, connect_timeout = connect_timeout,
     limits_last = TRUE
   )
@@ -202,7 +202,7 @@ compare_settings <- function(settings, agents) {
   lapply(seq_along(agents), function(i) {
     new_fetch_settings(
       timeout = settings[["timeout"]], max_bytes = settings[["max_bytes"]],
-      fetch_user_agent = agents[[i]], ssrf_guard = settings[["ssrf_guard"]],
+      fetch_user_agent = agents[[i]],
       safety_level = settings[["safety_level"]],
       fetch_allow_ranges = settings[["fetch_allow_ranges"]],
       redirect_limit = settings[["redirect_limit"]],

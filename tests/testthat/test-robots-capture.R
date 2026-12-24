@@ -72,9 +72,8 @@ scripted_capture <- function(script, url = "https://a.com/",
     budget$remaining <- requests
     settings <- new_fetch_settings(
       timeout = 10, max_bytes = 100L, fetch_user_agent = "bot",
-      ssrf_guard = TRUE, safety_level = "strict",
-      fetch_allow_ranges = character(), redirect_limit = 5L,
-      connect_timeout = NULL
+      safety_level = "strict", fetch_allow_ranges = character(),
+      redirect_limit = 5L, connect_timeout = NULL
     )
     if (enabled) {
       capture_start(x, settings, FALSE, character())

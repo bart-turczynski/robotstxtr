@@ -10,6 +10,11 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-12-24.1: evidence and results lose `ssrf_guard`, with the argument it
+# recorded (ADR 0001 section 6, #58). `fetch_allow_ranges` records every range
+# a caller reopened. No other column, value or policy revision moved. Both
+# facades share the evidence schema, so both moved.
+#
 # 2026-12-23.1: `redirect_limit` reports the caller's limit instead of a
 # fixed five, and evidence and results gain
 # `acquisition_connect_timeout_seconds`. The contract publishes
@@ -222,7 +227,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-23.1"
+  "2026-12-24.1"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -237,7 +242,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-23.1"
+  "2026-12-24.1"
 }
 
 engine_rulesets_v1 <- function() {
@@ -2741,7 +2746,6 @@ evidence_prototype_v1 <- local({
     acquisition_connect_timeout_seconds = numeric(),
     acquisition_max_bytes = integer(),
     redirect_limit = integer(),
-    ssrf_guard = logical(),
     safety_level = character(),
     https_downgrade_guard = logical(),
     legacy_fetch_outcome = character(),
@@ -2800,9 +2804,9 @@ check_evidence_v1 <- function(out) {
 no_fetch_settings_v1 <- function() {
   list(
     timeout = NA_real_, max_bytes = NA_integer_,
-    fetch_user_agent = NA_character_, ssrf_guard = NA,
-    safety_level = NA_character_, fetch_allow_ranges = character(),
-    redirect_limit = NA_integer_, connect_timeout = NA_real_
+    fetch_user_agent = NA_character_, safety_level = NA_character_,
+    fetch_allow_ranges = character(), redirect_limit = NA_integer_,
+    connect_timeout = NA_real_
   )
 }
 
@@ -2853,7 +2857,6 @@ source_results_to_evidence_v1 <- function(results, source_ids, requested_url,
     ),
     acquisition_max_bytes = rep(settings[["max_bytes"]], n),
     redirect_limit = rep(settings[["redirect_limit"]], n),
-    ssrf_guard = rep(settings[["ssrf_guard"]], n),
     safety_level = rep(safety_level, n),
     https_downgrade_guard = rep(safety_level == "strict", n),
     legacy_fetch_outcome = vapply(
@@ -2865,8 +2868,7 @@ source_results_to_evidence_v1 <- function(results, source_ids, requested_url,
     error_message = vapply(results, `[[`, character(1L), "error_message"),
     stringsAsFactors = FALSE
   )
-  # The ranges the caller listed, as passed (ROBO-bamcjvwn). A deprecated
-  # `ssrf_guard = FALSE` is recorded in `ssrf_guard`, not here.
+  # The ranges the caller listed, as passed (ROBO-bamcjvwn).
   out$fetch_allow_ranges <- rep(
     list(unname(settings[["fetch_allow_ranges"]])), n
   )
@@ -2923,7 +2925,6 @@ supplied_evidence_v1 <- function(raw_body, source_id) {
     acquisition_connect_timeout_seconds = NA_real_,
     acquisition_max_bytes = NA_integer_,
     redirect_limit = NA_integer_,
-    ssrf_guard = NA,
     safety_level = NA_character_,
     https_downgrade_guard = NA,
     legacy_fetch_outcome = "supplied",
@@ -4007,7 +4008,6 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     ),
     acquisition_max_bytes = rep(settings[["max_bytes"]], length.out = n),
     redirect_limit = rep(settings[["redirect_limit"]], length.out = n),
-    ssrf_guard = rep(settings[["ssrf_guard"]], length.out = n),
     # NA without a fetch, as its `safety_level` is.
     https_downgrade_guard = rep(
       settings[["safety_level"]] == "strict", length.out = n
@@ -4921,7 +4921,6 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
 # nolint end
                                    timeout = 10, max_bytes = 524288L,
                                    fetch_user_agent = NULL,
-                                   ssrf_guard = TRUE,
                                    safety_level = "strict",
                                    fetch_allow_ranges = character(),
                                    url_normalization = "rfc3986",
@@ -4931,13 +4930,10 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
   validate_url_type(url)
   settings <- checked_fetch_settings(
     timeout = timeout, max_bytes = max_bytes,
-    fetch_user_agent = fetch_user_agent, ssrf_guard = ssrf_guard,
+    fetch_user_agent = fetch_user_agent,
     safety_level = safety_level, fetch_allow_ranges = fetch_allow_ranges,
     redirect_limit = redirect_limit, connect_timeout = connect_timeout,
     limits_last = FALSE
-  )
-  warn_ssrf_guard_deprecated(
-    settings[["ssrf_guard"]], settings[["safety_level"]]
   )
   reader <- validate_reader_v1(reader)
   url_steps <- validate_url_steps_v1(url_steps)

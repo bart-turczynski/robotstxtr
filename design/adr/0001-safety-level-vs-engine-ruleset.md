@@ -3,7 +3,7 @@ status: accepted
 date: 2026-11-05
 accepted: 2026-11-05
 tracking: ROBO-xdlzicrq
-amended: 2026-11-09 (ROBO-phfbpfiy, Google's window is 512,000 bytes, not 524,288); 2026-11-11 (ROBO-aoslfvnx, 6to4, Teredo and ISATAP leave the address class); 2026-11-28 (ROBO-wjgpdpcv, the uncut Yandex line is 512,000 bytes, not 500,000); 2026-11-28 (ROBO-wjgpdpcv, ba6658f, only a ceiling cut proves the Yandex line at 512,000 bytes); 2026-12-23 (§4, callers may set the redirect limit and the connect timeout)
+amended: 2026-11-09 (ROBO-phfbpfiy, Google's window is 512,000 bytes, not 524,288); 2026-11-11 (ROBO-aoslfvnx, 6to4, Teredo and ISATAP leave the address class); 2026-11-28 (ROBO-wjgpdpcv, the uncut Yandex line is 512,000 bytes, not 500,000); 2026-11-28 (ROBO-wjgpdpcv, ba6658f, only a ceiling cut proves the Yandex line at 512,000 bytes); 2026-12-23 (§4, callers may set the redirect limit and the connect timeout); 2026-12-24 (#58, §6 and §8, `ssrf_guard` is removed in 0.4.0, without a deprecation release)
 ---
 
 # ADR 0001: The safety level and the engine ruleset are separate settings
@@ -261,6 +261,22 @@ The cut 2xx stays an L0 fact. The ruleset decides what it means:
 
 ### 6. What replaces `ssrf_guard`
 
+**Amended 2026-12-24 (maintainer, #58): `ssrf_guard` is removed in 0.4.0, the release that ships
+`fetch_allow_ranges`, not one minor release later.** Passing it, `TRUE` or `FALSE`, is R's
+unused-argument error. The permissive policy, both warnings and the class
+`robotstxtr_invalid_ssrf_guard` are gone with it, and so is the `ssrf_guard` column of the evidence
+and results frames (schema revision `2026-12-24.1`). `fetch_allow_ranges` is now the only way to
+reopen an address, so a settings value with a field missing can never mean a wider policy.
+
+- Why no deprecation release: CRAN's 0.3.1 accepts `ssrf_guard` without a warning, so its users
+  get the error with no earlier notice. The maintainer accepted that: the package has few users,
+  no CRAN package depends on it (checked 2026-12-23), and CRAN uploads are limited to about one a
+  month. NEWS says so and names the replacement.
+- The condition that sitemapr no longer passes the argument is met.
+
+The bullets below on `ssrf_guard = TRUE`, `ssrf_guard = FALSE`, the removal date and how the three
+combine describe the development version until that change. The rest of the section stands.
+
 `ssrf_guard` is replaced by **`fetch_allow_ranges`**, a character vector of CIDR ranges
 (default `character()`). It is passed to ssrfr's `allow_ranges` and applies at both safety
 levels. A target inside a listed range is fetched. One outside it is handled as §2 and §3 say.
@@ -319,8 +335,8 @@ owns the chain.
 - The evidence frame gains `safety_level` (character) and `fetch_allow_ranges` (list column).
   On a fetched row, `https_downgrade_guard` becomes `safety_level == "strict"`. On a row with
   no acquisition (a supplied body, or timeout `NA`), it stays `NA`, as `safety_level` and
-  `fetch_allow_ranges` will. `ssrf_guard` keeps recording the deprecated argument until it is
-  removed.
+  `fetch_allow_ranges` will. `ssrf_guard` kept recording the deprecated argument until it was
+  removed (2026-12-24, schema revision `2026-12-24.1`).
 - `evidence_status` gains `unreachable_local` (§3), and `engine_policy_table_v1()` gains an
   `unreachable_local` row per ruleset. The contract doc states the widened invariant and that
   `transport_fail` never carries a `safety_block_reason`.
@@ -363,8 +379,9 @@ owns the chain.
 - **Per-ruleset hop budgets** (10 for `google`). Rejected on the evidence. Google's robots.txt
   rule is five, and no engine documents a different robots.txt count.
 - **A `trusted` third level, or keeping `ssrf_guard = FALSE`.** Rejected in §6.
-- **Remove `ssrf_guard` now.** Rejected. sitemapr passes `ssrf_guard = TRUE`, and removing the
-  argument would make that call an error.
+- **Remove `ssrf_guard` now.** Rejected on 2026-11-05. sitemapr passed `ssrf_guard = TRUE`, and
+  removing the argument would have made that call an error. sitemapr no longer passes it, and the
+  argument was removed on 2026-12-24 (§6).
 
 ## Consequences
 
@@ -378,9 +395,8 @@ owns the chain.
   verdicts are what the engines document. A consumer comparing the two levels sees the
   difference in `safety_level` and in the `redirect_hops` log.
 - The safety guarantee is unchanged at both levels. robotstxtr never connects to an internal
-  address unless the caller names its range in `fetch_allow_ranges`, or passes the deprecated
-  `ssrf_guard = FALSE` while that argument exists. The second reopens every range at either
-  level (§6) and warns.
+  address unless the caller names its range in `fetch_allow_ranges`. (Amended 2026-12-24: the
+  second way, the deprecated `ssrf_guard = FALSE`, is gone; §6.)
 - The published invariant widens to "`safety_block_reason` set ⇒ `safety_refused` or
   `unreachable_local`" (§3). Under `strict` nothing changes; a consumer that opts into `crawler`
   meets one new `evidence_status` value.
@@ -535,7 +551,8 @@ acceptance test.
    value a finding. And a ruleset may give a ceiling-cut body a documented meaning: Yandex's
    `allow_all` for a file over 500 KB, and Google's `use_rules` on its 500 KiB prefix. `robots-facts.R` no longer passes
    `ssrf_guard`, and its tests pass against a robotstxtr with and without the argument.
-7. **`ssrf_guard` is removed** (robotstxtr). Depends on 5 and 6, plus one minor release.
+7. **`ssrf_guard` is removed** (robotstxtr). Depends on 5 and 6. (Amended 2026-12-24: no longer
+   waits one minor release; §6.)
    Acceptance: passing it is an unused-argument error. The evidence column `ssrf_guard` is
    dropped under a new schema revision.
 8. **The `yandex` ruleset reads a cut file as open** (robotstxtr). Depends on 2 and on

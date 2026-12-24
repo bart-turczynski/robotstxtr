@@ -475,8 +475,8 @@ robots_compare_documents <- function(documents, tokens,
   max_requests <- cd_validate_max_requests(max_requests)
   settings <- checked_fetch_settings(
     timeout = timeout, max_bytes = max_bytes,
-    fetch_user_agent = NULL, ssrf_guard = TRUE,
-    safety_level = safety_level, fetch_allow_ranges = fetch_allow_ranges,
+    fetch_user_agent = NULL, safety_level = safety_level,
+    fetch_allow_ranges = fetch_allow_ranges,
     redirect_limit = redirect_limit, connect_timeout = connect_timeout,
     limits_last = TRUE
   )

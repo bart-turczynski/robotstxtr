@@ -145,7 +145,6 @@
 allowed_by_robots_url <- function(url, user_agent, timeout = 10,
                                   max_bytes = 512000L,
                                   fetch_user_agent = NULL,
-                                  ssrf_guard = TRUE,
                                   safety_level = "strict",
                                   fetch_allow_ranges = character(),
                                   destination_robots = FALSE,
@@ -161,7 +160,7 @@ allowed_by_robots_url <- function(url, user_agent, timeout = 10,
   user_agent <- expand_user_agent(user_agent, n)
   settings <- checked_fetch_settings(
     timeout = timeout, max_bytes = max_bytes,
-    fetch_user_agent = fetch_user_agent, ssrf_guard = ssrf_guard,
+    fetch_user_agent = fetch_user_agent,
     safety_level = safety_level, fetch_allow_ranges = fetch_allow_ranges,
     redirect_limit = redirect_limit, connect_timeout = connect_timeout,
     limits_last = FALSE
@@ -182,9 +181,6 @@ allowed_by_robots_url <- function(url, user_agent, timeout = 10,
 
   # --- Fetch stage, as robots_fetch() runs it (PRD 6.5): one fetch per origin
   # of the eligible rows, and each row's source columns in input order.
-  warn_ssrf_guard_deprecated(
-    settings[["ssrf_guard"]], settings[["safety_level"]]
-  )
   fetched <- fetch_sources(origin, eligible, settings)
   robots <- fetched$robots
   followed <- if (destination_robots) {

@@ -320,10 +320,10 @@ hc_evidence_types <- c(
   http_user_agent = "character", acquisition_timeout_seconds = "double",
   acquisition_connect_timeout_seconds = "double",
   acquisition_max_bytes = "integer", redirect_limit = "integer",
-  ssrf_guard = "logical", safety_level = "character",
-  https_downgrade_guard = "logical", legacy_fetch_outcome = "character",
-  legacy_http_status = "integer", error_stage = "character",
-  error_class = "character", error_message = "character",
+  safety_level = "character", https_downgrade_guard = "logical",
+  legacy_fetch_outcome = "character", legacy_http_status = "integer",
+  error_stage = "character", error_class = "character",
+  error_message = "character",
   fetch_allow_ranges = "list", redirect_hops = "list", body = "list"
 )
 
@@ -395,7 +395,6 @@ test_that("every entry point checks the fetch controls before any request", {
     fetch_user_agent = list("", NA_character_, c("a", "b"), 1,
                             "bot\r\nX-Injected: 1", "bot\n", " bot", "bot\t",
                             "a\001b"),
-    ssrf_guard = list("yes", c(TRUE, FALSE), NA, 1L, NULL),
     safety_level = list("lax", "STRICT", NA_character_,
                         c("strict", "strict"), character(), 1, NULL, TRUE)
   )

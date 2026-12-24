@@ -9,7 +9,6 @@ robots_validate_url(
   timeout = 10,
   max_bytes = 524288L,
   fetch_user_agent = NULL,
-  ssrf_guard = TRUE,
   safety_level = "strict",
   fetch_allow_ranges = character(),
   destination_robots = FALSE,
@@ -39,16 +38,6 @@ robots.txt file; a smaller value is accepted but falls below that floor.}
 non-empty character HTTP user agent to send instead. It must be a valid
 HTTP field value: no control character, and no leading or trailing
 whitespace.}
-
-\item{ssrf_guard}{A single logical, \code{TRUE} by default. \code{FALSE} is
-deprecated and warns: use \code{fetch_allow_ranges} instead. The guard has no
-off switch any more, so \code{FALSE} selects a permissive policy, which
-reopens every private, loopback and other internal address range and the
-metadata host names at either safety level. Known cloud-metadata
-endpoints and the IPv6 transition forms that embed an address stay
-refused. Under \code{safety_level = "crawler"} it warns a second time, since
-no public crawler reaches internal addresses. \code{FALSE} together with a
-non-empty \code{fetch_allow_ranges} is a call-level error.}
 
 \item{safety_level}{A single string: what the fetch may do on the network,
 whatever ruleset reads the outcome. \code{"strict"}, the default, refuses an

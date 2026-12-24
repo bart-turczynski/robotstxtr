@@ -462,8 +462,7 @@ and for every redirect. A host that is, or resolves to, a loopback,
 private, link-local or cloud-metadata address is refused before any
 connection. To reach a known internal host, such as a staging site, list its
 range in `fetch_allow_ranges` (for example `"10.0.0.0/8"`); cloud-provider
-metadata endpoints stay refused whatever is listed. (The deprecated
-`ssrf_guard = FALSE` warns and reopens the private and loopback ranges.)
+metadata endpoints stay refused whatever is listed.
 The fetch also follows at most `redirect_limit` redirects (five), refuses an
 `https` to `http` redirect, sends no cookies or credentials, caps the body
 at `max_bytes`, has one `timeout` per origin and gives each connection attempt
