@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* `robots_evaluate_url_v1()` now checks `fetch_user_agent` before `max_bytes`, as the other fetching functions do, so when both are invalid the user agent error is reported (#58).
+
 * Printing, `format()` and `str()` of result objects now show counts, row numbers and status codes, not URLs, user agents, labels or error text; the tables, serialization and exports still hold them (#25).
 
 * Functions that fetch take `redirect_limit` (default 5) and `connect_timeout` (default 3 seconds) and report the values used; engine results never read a file past the redirects that engine follows (RFC 9309 §2.3.1.2).

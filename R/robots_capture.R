@@ -145,25 +145,13 @@ capture_time <- function(start) {
        elapsed = end$elapsed - start$elapsed)
 }
 
-capture_start <- function(capture, fetch_ua, timeout, max_bytes, ssrf_guard,
-                          safety_level, fetch_allow_ranges, destination,
-                          url = character(),
-                          limits = acquire_limits(timeout)) {
-  if (!is.environment(capture) || !inherits(capture, "robots_capture") ||
-      !identical(capture$include_sensitive, TRUE) ||
-      !identical(capture$fresh, TRUE)) {
-    capture_abort()
-  }
-  # Keep caller-supplied classes, closures and arbitrary attributes out of
-  # the private record, including the original map and policy.
-  for (x in list(url, fetch_ua, ssrf_guard, safety_level, fetch_allow_ranges,
-                 destination)) {
-    if (length(setdiff(names(attributes(x)), "names")) ||
-        !is.null(attributes(names(x)))) {
-      robots_abort("Capture requires plain vectors with optional names.",
-                   "robotstxtr_capture_error")
-    }
-  }
+# `settings` is the call's fetch settings (R/fetch-settings.R).
+capture_start <- function(capture, settings, destination, url) {
+  capture_check_fresh(capture)
+  capture_check_plain(list(
+    url, settings[["fetch_user_agent"]], settings[["ssrf_guard"]],
+    settings[["safety_level"]], settings[["fetch_allow_ranges"]], destination
+  ))
   # Earlier builds with the same version lack the private API. Fail before
   # even the first preparation, including on an invalid-only batch.
   required <- c("ssrf_prepare_hop_diagnostic", "ssrf_fetch_private",
@@ -179,13 +167,36 @@ capture_start <- function(capture, fetch_ua, timeout, max_bytes, ssrf_guard,
     as.character(getNamespaceVersion(loadNamespace(pkg)))
   }, character(1L))
   capture$controls <- list(
-    fetch_ua = fetch_ua, timeout = timeout, max_bytes = max_bytes,
-    ssrf_guard = ssrf_guard, safety_level = safety_level,
-    fetch_allow_ranges = fetch_allow_ranges, destination_robots = destination,
+    fetch_ua = settings[["fetch_user_agent"]],
+    timeout = settings[["timeout"]], max_bytes = settings[["max_bytes"]],
+    ssrf_guard = settings[["ssrf_guard"]],
+    safety_level = settings[["safety_level"]],
+    fetch_allow_ranges = settings[["fetch_allow_ranges"]],
+    destination_robots = destination,
     method = "GET", protocol = "HTTP/1.1",
-    redirect_limit = limits$redirect_limit,
-    connect_timeout = limits$connect_timeout
+    redirect_limit = settings[["redirect_limit"]],
+    connect_timeout = settings[["connect_timeout"]]
   )
+}
+
+capture_check_fresh <- function(capture) {
+  if (!is.environment(capture) || !inherits(capture, "robots_capture") ||
+      !identical(capture$include_sensitive, TRUE) ||
+      !identical(capture$fresh, TRUE)) {
+    capture_abort()
+  }
+}
+
+# Keep caller-supplied classes, closures and arbitrary attributes out of
+# the private record, including the original map and policy.
+capture_check_plain <- function(values) {
+  for (x in values) {
+    if (length(setdiff(names(attributes(x)), "names")) ||
+        !is.null(attributes(names(x)))) {
+      robots_abort("Capture requires plain vectors with optional names.",
+                   "robotstxtr_capture_error")
+    }
+  }
 }
 
 capture_finish <- function(capture, result) {
@@ -204,13 +215,10 @@ capture_write <- function(capture, expr) {
   tryCatch(force(expr), error = lost, warning = lost, message = lost)
 }
 
-capture_chain <- function(capture, id, url, policy, budget, result) {
-  controls <- capture$controls
+capture_chain <- function(capture, id, url, settings, policy, budget,
+                          result) {
   evidence <- source_results_to_evidence_v1(
-    list(result), id, url, controls$fetch_ua, controls$timeout,
-    controls$max_bytes, controls$ssrf_guard, controls$safety_level,
-    controls$fetch_allow_ranges,
-    limits = controls[c("redirect_limit", "connect_timeout")]
+    list(result), id, url, settings
   )
   evidence$body <- NULL
   capture$policy <- unclass(policy)

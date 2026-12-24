@@ -159,14 +159,12 @@ allowed_by_robots_url <- function(url, user_agent, timeout = 10,
   validate_url_type(url)
   n <- length(url)
   user_agent <- expand_user_agent(user_agent, n)
-  timeout <- validate_timeout(timeout)
-  limits <- acquire_limits(timeout, redirect_limit, connect_timeout)
-  validate_fetch_user_agent(fetch_user_agent)
-  max_bytes_int <- validate_max_bytes(max_bytes)
-  validate_ssrf_guard(ssrf_guard)
-  safety_level <- validate_safety_level(safety_level)
-  fetch_allow_ranges <- validate_fetch_allow_ranges(
-    fetch_allow_ranges, ssrf_guard
+  settings <- checked_fetch_settings(
+    timeout = timeout, max_bytes = max_bytes,
+    fetch_user_agent = fetch_user_agent, ssrf_guard = ssrf_guard,
+    safety_level = safety_level, fetch_allow_ranges = fetch_allow_ranges,
+    redirect_limit = redirect_limit, connect_timeout = connect_timeout,
+    limits_last = FALSE
   )
 
   # --- Per-row eligibility (PRD 6.6). A URL is invalid when missing, empty,
@@ -181,59 +179,31 @@ allowed_by_robots_url <- function(url, user_agent, timeout = 10,
   url_valid <- !is.na(origin)
   ua_valid <- !is.na(user_agent) & user_agent != ""
   eligible <- url_valid & ua_valid
-  elig_idx <- which(eligible)
 
-  # --- Fetch stage: REUSE robots_fetch() on the fetch-eligible subset (PRD 6.5
-  # one-fetch-per-origin grouping + full request/redirect/classification policy
-  # + stored bodies). Its `robots` table schema is identical to ours, so we
-  # adopt it directly. `map` row k corresponds to original index elig_idx[k].
-  fetch <- robots_fetch(
-    url[elig_idx],
-    timeout = timeout, max_bytes = max_bytes_int,
-    fetch_user_agent = fetch_user_agent, ssrf_guard = ssrf_guard,
-    safety_level = safety_level, fetch_allow_ranges = fetch_allow_ranges,
-    destination_robots = destination_robots,
-    redirect_limit = limits$redirect_limit,
-    connect_timeout = limits$connect_timeout
+  # --- Fetch stage, as robots_fetch() runs it (PRD 6.5): one fetch per origin
+  # of the eligible rows, and each row's source columns in input order.
+  warn_ssrf_guard_deprecated(
+    settings[["ssrf_guard"]], settings[["safety_level"]]
   )
-  robots <- fetch$robots
-
-  # --- Per-input fetch columns, in ORIGINAL input order (PRD 6.6). Defaults are
-  # the input-invalid state; fetch-eligible rows are filled back from the map.
-  source_id_col <- rep(NA_character_, n)
-  robots_url_col <- rep(NA_character_, n)
-  http_status_col <- rep(NA_integer_, n)
-  fetch_outcome_col <- rep("input_invalid", n)
-  error_stage_col <- rep(NA_character_, n)
-  error_class_col <- rep(NA_character_, n)
-  error_message_col <- rep(NA_character_, n)
-
-  if (length(elig_idx) > 0L) {
-    map <- fetch$map
-    source_id_col[elig_idx] <- map$source_id
-    robots_url_col[elig_idx] <- map$robots_url
-    http_status_col[elig_idx] <- map$http_status
-    fetch_outcome_col[elig_idx] <- map$fetch_outcome
-    error_stage_col[elig_idx] <- map$error_stage
-    error_class_col[elig_idx] <- map$error_class
-    error_message_col[elig_idx] <- map$error_message
-  }
+  fetched <- fetch_sources(origin, eligible, settings, destination_robots)
+  robots <- fetched$robots
+  columns <- fetched$columns
 
   # --- Input-invalid error metadata (PRD 6.6). URL error takes precedence over
-  # user-agent error. These rows keep the input-invalid fetch defaults above.
+  # user-agent error. These rows have no source.
   invalid_url <- which(!url_valid)
   invalid_ua <- which(url_valid & !ua_valid)
-  error_stage_col[invalid_url] <- "origin"
-  error_class_col[invalid_url] <- "robots_invalid_url"
-  error_message_col[invalid_url] <-
+  columns$error_stage[invalid_url] <- "origin"
+  columns$error_class[invalid_url] <- "robots_invalid_url"
+  columns$error_message[invalid_url] <-
     "URL is missing, empty, malformed, or not HTTP(S)."
-  error_stage_col[invalid_ua] <- "input"
-  error_class_col[invalid_ua] <- "robots_invalid_user_agent"
-  error_message_col[invalid_ua] <- "User agent is missing or empty."
+  columns$error_stage[invalid_ua] <- "input"
+  columns$error_class[invalid_ua] <- "robots_invalid_user_agent"
+  columns$error_message[invalid_ua] <- "User agent is missing or empty."
 
   # --- Match each row against its source body (PRD 6.2, 6.6).
   matched <- match_source_rows(
-    robots, url, user_agent, source_id_col, fetch_outcome_col
+    robots, url, user_agent, columns$source_id, columns$fetch_outcome
   )
 
   results <- data.frame(
@@ -242,13 +212,13 @@ allowed_by_robots_url <- function(url, user_agent, timeout = 10,
     user_agent = user_agent,
     allowed = matched$allowed,
     decision_source = matched$decision_source,
-    source_id = source_id_col,
-    robots_url = robots_url_col,
-    http_status = http_status_col,
-    fetch_outcome = fetch_outcome_col,
-    error_stage = error_stage_col,
-    error_class = error_class_col,
-    error_message = error_message_col,
+    source_id = columns$source_id,
+    robots_url = columns$robots_url,
+    http_status = columns$http_status,
+    fetch_outcome = columns$fetch_outcome,
+    error_stage = columns$error_stage,
+    error_class = columns$error_class,
+    error_message = columns$error_message,
     matched_line = matched$matched_line,
     matched_rule_type = matched$matched_rule_type,
     matched_rule_value = matched$matched_rule_value,
@@ -260,20 +230,23 @@ allowed_by_robots_url <- function(url, user_agent, timeout = 10,
   }
   # --- Opt-in destination decisions (ROBO-ybhwztid), in their own columns.
   results <- cbind(
-    results, destination_decision_columns(fetch, url, user_agent, source_id_col)
+    results, destination_decision_columns(
+      fetched$followed, url, user_agent, columns$source_id
+    )
   )
   decisions <- new_robots_decisions(results, robots)
-  decisions$destinations <- fetch$destinations
-  decisions$destination_map <- fetch$destination_map
+  decisions$destinations <- fetched$followed$destinations
+  decisions$destination_map <- fetched$followed$destination_map
   decisions
 }
 
 # The destination_* columns: each row whose origin was followed up, matched
 # as given against its destination's robots.txt; NA on every other row.
-destination_decision_columns <- function(fetch, url, user_agent,
+# `followed` is destination_follow_ups()'s result.
+destination_decision_columns <- function(followed, url, user_agent,
                                          source_id_col) {
   n <- length(url)
-  links <- fetch$destination_map
+  links <- followed$destination_map
   dest_id <- links$destination_source_id[
     match(source_id_col, links$origin_source_id)
   ]
@@ -287,7 +260,7 @@ destination_decision_columns <- function(fetch, url, user_agent,
     stringsAsFactors = FALSE
   )
   rows <- which(!is.na(dest_id))
-  dests <- fetch$destinations
+  dests <- followed$destinations
   matched <- match_source_rows(
     dests, url[rows], user_agent[rows], dest_id[rows],
     dests$fetch_outcome[match(dest_id[rows], dests$source_id)]

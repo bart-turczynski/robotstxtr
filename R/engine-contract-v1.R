@@ -2713,7 +2713,12 @@ source_evidence_status_v1 <- function(result, safety_level = "strict") {
   "not_applicable"
 }
 
-empty_evidence_v1 <- function() {
+# The evidence schema: one zero-row frame that owns the column names, types and
+# order (#58). It is also the evidence of a call with no source. The two
+# builders below, one for fetched and one for supplied sources, name every
+# value themselves, a typed NA where a field does not apply, and
+# check_evidence_v1() holds their frames to this one.
+evidence_prototype_v1 <- local({
   out <- data.frame(
     source_id = character(),
     source_kind = character(),
@@ -2750,24 +2755,60 @@ empty_evidence_v1 <- function() {
   out$redirect_hops <- list()
   out$body <- list()
   out
+})
+
+empty_evidence_v1 <- function() {
+  evidence_prototype_v1
 }
 
-# The chain limits (acquire_limits()) of a row with no fetch of its own.
-no_fetch_limits_v1 <- function() {
-  list(redirect_limit = NA_integer_, connect_timeout = NA_real_)
+# A builder's frame, held to the schema: every column once, none extra, each
+# of the schema's type and as long as the frame. Returned in the schema's
+# order. An omitted column is an error, never filled in.
+check_evidence_v1 <- function(out) {
+  invalid <- function(detail) {
+    robots_abort(
+      paste("The evidence does not match its schema:", detail),
+      "robotstxtr_evidence_invariant"
+    )
+  }
+  columns <- names(evidence_prototype_v1)
+  if (length(out) != length(columns) || !setequal(names(out), columns)) {
+    invalid("a column is missing, duplicated or unknown.")
+  }
+  type <- vapply(out, typeof, character(1L))[columns]
+  if (!identical(type, vapply(evidence_prototype_v1, typeof, character(1L)))) {
+    invalid("a column has the wrong type.")
+  }
+  if (any(lengths(out) != nrow(out))) {
+    invalid("a column has the wrong length.")
+  }
+  if (identical(names(out), columns)) out else out[columns]
 }
 
+# The settings of a row with no fetch of its own: a typed NA for each, and no
+# range reopened.
+no_fetch_settings_v1 <- function() {
+  list(
+    timeout = NA_real_, max_bytes = NA_integer_,
+    fetch_user_agent = NA_character_, ssrf_guard = NA,
+    safety_level = NA_character_, fetch_allow_ranges = character(),
+    redirect_limit = NA_integer_, connect_timeout = NA_real_
+  )
+}
+
+# The evidence of fetched sources: acquire_robots() results under the call's
+# fetch settings (R/fetch-settings.R), or no_fetch_settings_v1() for a stored
+# capture.
 source_results_to_evidence_v1 <- function(results, source_ids, requested_url,
-                                          fetch_ua, timeout, max_bytes,
-                                          ssrf_guard, safety_level,
-                                          fetch_allow_ranges = character(),
-                                          limits = no_fetch_limits_v1()) {
-  if (length(results) == 0L) {
+                                          settings) {
+  n <- length(results)
+  if (n == 0L) {
     return(empty_evidence_v1())
   }
+  safety_level <- settings[["safety_level"]]
   out <- data.frame(
     source_id = source_ids,
-    source_kind = rep("fetched", length(results)),
+    source_kind = rep("fetched", n),
     requested_url = requested_url,
     effective_url = vapply(results, `[[`, character(1L), "effective_url"),
     redirect_count = vapply(results, `[[`, integer(1L), "redirect_count"),
@@ -2795,16 +2836,16 @@ source_results_to_evidence_v1 <- function(results, source_ids, requested_url,
       results, source_evidence_status_v1, character(1L),
       safety_level = safety_level
     ),
-    http_user_agent = rep(fetch_ua, length(results)),
-    acquisition_timeout_seconds = rep(timeout, length(results)),
+    http_user_agent = rep(settings[["fetch_user_agent"]], n),
+    acquisition_timeout_seconds = rep(settings[["timeout"]], n),
     acquisition_connect_timeout_seconds = rep(
-      limits$connect_timeout, length(results)
+      settings[["connect_timeout"]], n
     ),
-    acquisition_max_bytes = rep(max_bytes, length(results)),
-    redirect_limit = rep(limits$redirect_limit, length(results)),
-    ssrf_guard = rep(ssrf_guard, length(results)),
-    safety_level = rep(safety_level, length(results)),
-    https_downgrade_guard = rep(safety_level == "strict", length(results)),
+    acquisition_max_bytes = rep(settings[["max_bytes"]], n),
+    redirect_limit = rep(settings[["redirect_limit"]], n),
+    ssrf_guard = rep(settings[["ssrf_guard"]], n),
+    safety_level = rep(safety_level, n),
+    https_downgrade_guard = rep(safety_level == "strict", n),
     legacy_fetch_outcome = vapply(
       results, `[[`, character(1L), "fetch_outcome"
     ),
@@ -2817,11 +2858,11 @@ source_results_to_evidence_v1 <- function(results, source_ids, requested_url,
   # The ranges the caller listed, as passed (ROBO-bamcjvwn). A deprecated
   # `ssrf_guard = FALSE` is recorded in `ssrf_guard`, not here.
   out$fetch_allow_ranges <- rep(
-    list(unname(fetch_allow_ranges)), length(results)
+    list(unname(settings[["fetch_allow_ranges"]])), n
   )
   out$redirect_hops <- lapply(results, `[[`, "redirect_hops")
   out$body <- lapply(results, `[[`, "body")
-  out
+  check_evidence_v1(out)
 }
 
 # The URL robots_evaluate_url_v1() keys each row's origin from: the WHATWG
@@ -2848,32 +2889,7 @@ url_origin_input_v1 <- function(url, url_normalization, url_steps, reader) {
   whatwg_matcher_urls_v1(url)$url
 }
 
-fetch_evidence_v1 <- function(url, timeout, max_bytes, fetch_ua, ssrf_guard,
-                              safety_level, fetch_allow_ranges = character(),
-                              limits = acquire_limits(timeout)) {
-  origin <- vapply(url, robots_origin, character(1L), USE.NAMES = FALSE)
-  eligible <- !is.na(origin)
-  distinct_origins <- unique(origin[eligible])
-  source_ids <- paste0("robots_", seq_along(distinct_origins))
-  fetched <- vector("list", length(distinct_origins))
-  for (i in seq_along(distinct_origins)) {
-    fetched[[i]] <- acquire_robots(
-      distinct_origins[[i]], timeout, fetch_ua, max_bytes, ssrf_guard,
-      safety_level, fetch_allow_ranges, limits = limits
-    )
-  }
-  evidence <- source_results_to_evidence_v1(
-    fetched, source_ids, distinct_origins, fetch_ua, timeout, max_bytes,
-    ssrf_guard, safety_level, fetch_allow_ranges, limits
-  )
-  source_index <- match(origin, distinct_origins)
-  mapped_source <- rep(NA_character_, length(url))
-  if (any(eligible)) {
-    mapped_source[eligible] <- source_ids[source_index[eligible]]
-  }
-  list(source_id = mapped_source, evidence = evidence)
-}
-
+# The evidence of the one body a caller supplied: no fetch took place.
 supplied_evidence_v1 <- function(raw_body, source_id) {
   out <- data.frame(
     source_id = source_id,
@@ -2910,7 +2926,7 @@ supplied_evidence_v1 <- function(raw_body, source_id) {
   out$fetch_allow_ranges <- list(NA_character_)
   out$redirect_hops <- list(list())
   out$body <- list(raw_body)
-  out
+  check_evidence_v1(out)
 }
 
 policy_result_v1 <- function(status, action, reason, provenance, source) {
@@ -3692,12 +3708,10 @@ new_engine_decisions_v1 <- function(results, evidence) {
 # registry to swap matcher adapters.
 evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
                              source_id, evidence, url_valid, token_valid,
-                             fetch_ua, timeout, max_bytes, ssrf_guard,
-                             safety_level, url_normalization = "none",
+                             settings, url_normalization = "none",
                              matcher_registry = engine_matcher_registry_v1(),
                              reader = NULL, url_steps = NULL,
-                             decision_only = FALSE,
-                             limits = no_fetch_limits_v1()) {
+                             decision_only = FALSE) {
   n <- length(url)
   # Only the agent readers fix the URL steps, the status cells and the
   # matcher token; the engine readers read the call as it would be read
@@ -3976,17 +3990,17 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     matcher_backend = matcher_backend,
     matcher_backend_revision = unname(matcher_revisions[matcher_backend]),
     matcher_availability = unname(matcher_availability[matcher_backend]),
-    http_user_agent = rep(fetch_ua, length.out = n),
-    acquisition_timeout_seconds = rep(timeout, length.out = n),
+    http_user_agent = rep(settings[["fetch_user_agent"]], length.out = n),
+    acquisition_timeout_seconds = rep(settings[["timeout"]], length.out = n),
     acquisition_connect_timeout_seconds = rep(
-      limits$connect_timeout, length.out = n
+      settings[["connect_timeout"]], length.out = n
     ),
-    acquisition_max_bytes = rep(max_bytes, length.out = n),
-    redirect_limit = rep(limits$redirect_limit, length.out = n),
-    ssrf_guard = rep(ssrf_guard, length.out = n),
+    acquisition_max_bytes = rep(settings[["max_bytes"]], length.out = n),
+    redirect_limit = rep(settings[["redirect_limit"]], length.out = n),
+    ssrf_guard = rep(settings[["ssrf_guard"]], length.out = n),
+    # NA without a fetch, as its `safety_level` is.
     https_downgrade_guard = rep(
-      if (is.na(timeout)) NA else safety_level == "strict",
-      length.out = n
+      settings[["safety_level"]] == "strict", length.out = n
     ),
     policy_body_limit_bytes = body_limit,
     source_id = source_id,
@@ -4736,7 +4750,7 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
   mapped_source <- ifelse(url_valid & token_valid, source_id, NA_character_)
   results <- evaluate_rows_v1(
     url, token, ruleset, backend, mapped_source, evidence, url_valid,
-    token_valid, NA_character_, NA_real_, NA_integer_, NA, NA_character_,
+    token_valid, no_fetch_settings_v1(),
     url_normalization = url_normalization, reader = reader,
     url_steps = url_steps, decision_only = decision_only
   )
@@ -4905,16 +4919,16 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
                                    redirect_limit = 5L,
                                    connect_timeout = NULL) {
   validate_url_type(url)
-  timeout <- validate_timeout(timeout)
-  limits <- acquire_limits(timeout, redirect_limit, connect_timeout)
-  max_bytes <- validate_max_bytes(max_bytes)
-  validate_fetch_user_agent(fetch_user_agent)
-  validate_ssrf_guard(ssrf_guard)
-  safety_level <- validate_safety_level(safety_level)
-  fetch_allow_ranges <- validate_fetch_allow_ranges(
-    fetch_allow_ranges, ssrf_guard
+  settings <- checked_fetch_settings(
+    timeout = timeout, max_bytes = max_bytes,
+    fetch_user_agent = fetch_user_agent, ssrf_guard = ssrf_guard,
+    safety_level = safety_level, fetch_allow_ranges = fetch_allow_ranges,
+    redirect_limit = redirect_limit, connect_timeout = connect_timeout,
+    limits_last = FALSE
   )
-  warn_ssrf_guard_deprecated(ssrf_guard, safety_level)
+  warn_ssrf_guard_deprecated(
+    settings[["ssrf_guard"]], settings[["safety_level"]]
+  )
   reader <- validate_reader_v1(reader)
   url_steps <- validate_url_steps_v1(url_steps)
   url_steps_conflict_v1(url_steps, !missing(url_normalization))
@@ -4941,11 +4955,6 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
   backend <- expand_engine_argument_v1(
     matcher_backend, n, "matcher_backend", engine_matchers_v1()
   )
-  fetch_ua <- if (is.null(fetch_user_agent)) {
-    package_fetch_user_agent()
-  } else {
-    fetch_user_agent
-  }
   # The URL the origin is keyed from. robots_origin() refuses a URL whose
   # WHATWG reading and the raw string split apart (origin_reading_split(),
   # ROBO-bbnrfsky), because the matcher reads the raw string. Under the
@@ -4958,19 +4967,16 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
   # Screened before the fetch, so a refused row costs no request
   # (ROBO-mtmkpwuf).
   token_valid <- product_token_valid_v1(token, backend)
-  fetch_input <- key_url
-  fetch_input[!token_valid] <- NA_character_
-  fetched <- fetch_evidence_v1(
-    fetch_input, timeout, max_bytes, fetch_ua, ssrf_guard, safety_level,
-    fetch_allow_ranges, limits
+  batch <- acquire_batch(origin, url_valid & token_valid, settings)
+  evidence <- source_results_to_evidence_v1(
+    batch$results, batch$source_ids, batch$robots_urls, settings
   )
   results <- evaluate_rows_v1(
-    url, token, ruleset, backend, fetched$source_id, fetched$evidence,
-    url_valid, token_valid, fetch_ua, timeout, max_bytes, ssrf_guard,
-    safety_level, url_normalization = url_normalization, reader = reader,
-    url_steps = url_steps, limits = limits
+    url, token, ruleset, backend, batch$source_id, evidence, url_valid,
+    token_valid, settings, url_normalization = url_normalization,
+    reader = reader, url_steps = url_steps
   )
-  new_engine_decisions_v1(results, fetched$evidence)
+  new_engine_decisions_v1(results, evidence)
 }
 
 #' Convert a v1 Google engine result to the legacy decision schema

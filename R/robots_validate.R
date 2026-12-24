@@ -2320,10 +2320,11 @@ robots_validate_url <- function(url, timeout = 10, max_bytes = 524288L,
     fetched, safety_level = safety_level, per_line = per_line,
     extra_crawlers = extra_crawlers
   )
-  # Valid by now: robots_fetch() has checked all three.
-  limits <- acquire_limits(timeout, redirect_limit, connect_timeout)
-  attr(validations, "redirect_limit") <- limits$redirect_limit
-  attr(validations, "connect_timeout") <- limits$connect_timeout
+  # The limits as used. Valid by now: robots_fetch() has checked all three.
+  attr(validations, "redirect_limit") <- as.integer(redirect_limit)
+  attr(validations, "connect_timeout") <- effective_connect_timeout(
+    connect_timeout, timeout
+  )
   validations
 }
 

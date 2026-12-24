@@ -472,15 +472,13 @@ robots_compare_documents <- function(documents, tokens,
     url_normalization, readers
   )
   levels <- cd_validate_levels(levels, derive_probes)
-  controls <- list(
-    max_requests = cd_validate_max_requests(max_requests),
-    timeout = validate_timeout(timeout),
-    max_bytes = validate_max_bytes(max_bytes),
-    safety_level = validate_safety_level(safety_level),
-    fetch_allow_ranges = validate_fetch_allow_ranges(fetch_allow_ranges, TRUE)
-  )
-  controls$limits <- acquire_limits(
-    controls$timeout, redirect_limit, connect_timeout
+  max_requests <- cd_validate_max_requests(max_requests)
+  settings <- checked_fetch_settings(
+    timeout = timeout, max_bytes = max_bytes,
+    fetch_user_agent = NULL, ssrf_guard = TRUE,
+    safety_level = safety_level, fetch_allow_ranges = fetch_allow_ranges,
+    redirect_limit = redirect_limit, connect_timeout = connect_timeout,
+    limits_last = TRUE
   )
   docs <- cd_documents_frame(documents)
   rows <- cd_row_checks(docs)
@@ -488,7 +486,7 @@ robots_compare_documents <- function(documents, tokens,
   plan$component <- cd_components(docs$n, plan)
   cd_require_built(levels)
 
-  intake <- cd_intake(docs, rows, controls)
+  intake <- cd_intake(docs, rows, settings, max_requests)
   labels <- cd_body_labels(intake)
   out <- list(
     documents = cd_documents_table(docs, rows, intake, labels),
@@ -536,10 +534,10 @@ robots_compare_documents <- function(documents, tokens,
     out,
     class = "robotstxtr_document_comparison",
     levels = levels,
-    max_requests = controls$max_requests,
+    max_requests = max_requests,
     requests_made = intake$requests_made,
-    redirect_limit = controls$limits$redirect_limit,
-    connect_timeout = controls$limits$connect_timeout,
+    redirect_limit = settings[["redirect_limit"]],
+    connect_timeout = settings[["connect_timeout"]],
     package_version = as.character(getNamespaceVersion("robotstxtr"))
   )
 }
@@ -1215,7 +1213,7 @@ cd_components <- function(n, plan) {
 # budget). Returns `bodies` (NULL where none), `status`, `http_status`,
 # `capture_state`, `fetch` (robots_compare_fetches()'s columns for URL rows,
 # NA elsewhere) and `requests_made`.
-cd_intake <- function(docs, rows, controls) {
+cd_intake <- function(docs, rows, settings, max_requests) {
   n <- docs$n
   kind <- docs$source_kind
   status <- rep("ok", n)
@@ -1253,7 +1251,7 @@ cd_intake <- function(docs, rows, controls) {
     fetched <- cd_fetch(
       docs$url[url_rows],
       cd_column(docs, "fetch_user_agent", NA_character_)[url_rows],
-      controls
+      settings, max_requests
     )
     status[url_rows] <- fetched$status
     for (col in names(fetch)) {
@@ -1321,7 +1319,7 @@ cd_fetch_frame <- function(n) {
 # ones left. A row never sent, or left unrequested by a batch, read
 # `budget_exhausted`; with no budget every row is `not_requested` and the
 # function is never called.
-cd_fetch <- function(urls, agents, controls) {
+cd_fetch <- function(urls, agents, settings, max_requests) {
   n <- length(urls)
   cols <- cd_fetch_columns()
   out <- list(
@@ -1329,7 +1327,7 @@ cd_fetch <- function(urls, agents, controls) {
     bodies = vector("list", n), http_status = rep(NA_integer_, n),
     truncated = rep(NA, n), requests_made = 0L
   )
-  remaining <- controls$max_requests
+  remaining <- max_requests
   if (remaining < 1L) {
     return(out)
   }
@@ -1344,11 +1342,12 @@ cd_fetch <- function(urls, agents, controls) {
         url = urls[idx], fetch_user_agent = agents[idx],
         stringsAsFactors = FALSE
       ),
-      max_requests = remaining, timeout = controls$timeout,
-      max_bytes = controls$max_bytes, safety_level = controls$safety_level,
-      fetch_allow_ranges = controls$fetch_allow_ranges,
-      redirect_limit = controls$limits$redirect_limit,
-      connect_timeout = controls$limits$connect_timeout
+      max_requests = remaining, timeout = settings[["timeout"]],
+      max_bytes = settings[["max_bytes"]],
+      safety_level = settings[["safety_level"]],
+      fetch_allow_ranges = settings[["fetch_allow_ranges"]],
+      redirect_limit = settings[["redirect_limit"]],
+      connect_timeout = settings[["connect_timeout"]]
     )
     obs <- res$observations
     obs <- obs[order(obs$variant_id), , drop = FALSE]
@@ -1999,7 +1998,7 @@ cd_evidence <- function(keys, intake) {
     }
     row <- source_results_to_evidence_v1(
       list(cd_fetch_result(keys, intake, i)), keys$key[[i]], NA_character_,
-      NA_character_, NA_real_, NA_integer_, NA, NA_character_
+      no_fetch_settings_v1()
     )
     # Every producer pairs a cut with `incomplete`; a stored cut has no
     # termination reason for source_evidence_status_v1() to read.
@@ -2220,9 +2219,8 @@ cd_evaluate <- function(reader, url, token, key, evidence, url_normalization) {
   res <- withCallingHandlers(
     evaluate_rows_v1(
       url, token, rep(row$robots_policy_ruleset, n), backend, source,
-      evidence, url_valid, token_valid, NA_character_, NA_real_,
-      NA_integer_, NA, NA_character_, url_normalization = mode,
-      reader = reader
+      evidence, url_valid, token_valid, no_fetch_settings_v1(),
+      url_normalization = mode, reader = reader
     ),
     robotstxtr_claude_host_refused = function(w) {
       refused$seen <- TRUE
