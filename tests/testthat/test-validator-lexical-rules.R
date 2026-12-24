@@ -435,3 +435,72 @@ test_that("invalid_utf8 outside a rule's value keeps its message", {
   }
   expect_identical(nrow(lex_utf8_rows(raw(0))), 0L)
 })
+
+test_that("directive_in_value is only for a line Google reads", {
+  # Google reads a line that ends within the first 512,000 bytes. Past them
+  # neither code says what Google reads of such a value.
+  window <- 512000L
+  body <- function(line, end, ending) {
+    head <- "User-agent: examplebot\nDisallow: /a\n"
+    fill <- end - nchar(head) - nchar(line) - 2L
+    lex_bytes(head, "#", strrep("p", fill), "\n", line, ending,
+              "Disallow: /c\n")
+  }
+  codes <- c("directive_in_value", "user_agent_cut")
+  drawn <- function(...) {
+    rows <- robots_validate_text(body(...))$diagnostics
+    rows$code[rows$code %in% codes & !is.na(rows$line) & rows$line == 4L]
+  }
+  agent <- "User-agent: Foo Disallow: /b"
+  rule <- "Disallow: /b Sitemap: https://example.com/s.xml"
+  for (ending in c("\n", "\r\n", "\r")) {
+    for (line in c(agent, rule)) {
+      label <- paste(encodeString(ending), line)
+      expect_identical(drawn(line, window, ending), "directive_in_value",
+                       label = label)
+      # The second key's colon still lies inside the window.
+      expect_identical(drawn(line, window + 1L, ending), character(),
+                       label = label)
+    }
+  }
+  expect_identical(drawn(agent, window + 100L, "\n"), character())
+})
+
+test_that("no row points to a directive_in_value row that is not there", {
+  # The `*` rule on line 2 is not inherited by the group of line 4, whose
+  # name Google cuts; the row that says so points to the cut line's own row.
+  body <- function(end, agent) {
+    head <- "User-agent: *\nDisallow: /a\n"
+    fill <- end - nchar(head) - nchar(agent) - 2L
+    lex_bytes(head, "#", strrep("p", fill), "\n", agent, "\nDisallow: /c\n")
+  }
+  row <- function(...) {
+    rows <- robots_validate_text(body(...))$diagnostics
+    rows$message[rows$code == "wildcard_disallows_not_inherited"]
+  }
+  agent <- "User-agent: Foo Disallow: /b"
+  window <- 512000L
+  expect_match(row(window, agent), "see the directive_in_value row.",
+               fixed = TRUE)
+  for (end in window + c(1L, 100L)) {
+    message <- row(end, agent)
+    # The row is still there, and names the crawler as Google would.
+    expect_match(message, "`?Foo`?")
+    expect_no_match(message, "directive_in_value|user_agent_cut")
+    expect_no_match(message, "Foo Disallow", fixed = TRUE)
+  }
+  # Nor does the row on a rule repeated only where Google cuts two values.
+  repeated <- function(end) {
+    bytes <- c(body(end, agent),
+               charToRaw("User-agent: Foo Allow: /d\nDisallow: /c\n"))
+    rows <- robots_validate_text(bytes)$diagnostics
+    rows$message[rows$code == "duplicate_rule"]
+  }
+  expect_match(repeated(window), "see the directive_in_value rows.",
+               fixed = TRUE)
+  expect_match(repeated(window + 1L), "there it is not a repeat.",
+               fixed = TRUE)
+  # A cut value alone keeps its own row, and the pointer to it.
+  expect_match(row(window + 100L, "User-agent: Foo/1.0"),
+               "see the user_agent_cut row.", fixed = TRUE)
+})

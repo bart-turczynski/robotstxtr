@@ -418,7 +418,8 @@ validation_unsupported <- c(
 #'     written, and a code that names a cut value adds a sentence pointing
 #'     to this row; \code{duplicate_rule} names the token read. A line
 #'     whose value holds a second directive key gets
-#'     \code{directive_in_value} instead, and the sentence points there. \cr
+#'     \code{directive_in_value} instead, and the sentence points there;
+#'     past the first 512,000 bytes it gets neither row nor sentence. \cr
 #'   \code{directive_in_value} \tab warning \tab
 #'     A User-agent, Allow, Disallow, Sitemap, Crawl-delay or Host value
 #'     that holds a second directive key followed by a colon, as when a
@@ -431,9 +432,11 @@ validation_unsupported <- c(
 #'     Host only before a dotted host name, and not after \code{?},
 #'     \code{&}, \code{=}, \code{.} or \code{:} (not
 #'     \code{/search?q=Allow:x} or \code{/Host:8080}). The value is read
-#'     as Google's parser reads it, so a key in a comment, after a NUL,
-#'     past the line buffer or with its colon past the first 512,000 bytes
-#'     is not found. The message names the key and its byte
+#'     as Google's parser reads it, so a key in a comment, after a NUL or
+#'     past the line buffer is not found. Google does not read a line that
+#'     ends past the first 512,000 bytes: one whose value holds such a key
+#'     draws neither this row nor \code{user_agent_cut}. The message names
+#'     the key and its byte
 #'     column and states Google's reading only: the text from the key on is
 #'     part of the value, so its directive is lost; on a User-agent line, the
 #'     token Google's matcher reads, as \code{user_agent_cut} would say
@@ -486,7 +489,7 @@ validation_unsupported <- c(
 #'     for ClaudeBot in a file that also names it with a version
 #'     (\code{ClaudeBot/1.0}).
 #'     The line keeps its \code{user_agent_cut} row, and one holding a second
-#'     directive key gets \code{directive_in_value} only. \cr
+#'     directive key draws no row of this code. \cr
 #'   \code{user_agent_product_name} \tab info \tab
 #'     A User-agent value that is exactly \code{Claude}, in any ASCII case:
 #'     Anthropic's product name, not a crawler's. The crawler is called
@@ -3295,13 +3298,17 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # the rows below that name a User-agent line's agent read `hidden`,
   # `misnamed` (the token Google reads runs into the key, so the rows that
   # name crawlers leave the line out) and `crawler` (the token Google reads,
-  # for a crawler named by such a line).
-  hidden <- directive_in_value_rows(parsed, raw_lines, bytes)
+  # for a crawler named by such a line). They hold for a line past Google's
+  # window too, so no other row takes its value for a crawler's name.
+  hidden <- directive_in_value_rows(parsed, raw_lines)
   groups$agents$hidden <- groups$agents$line %in% hidden$line
   groups$agents$misnamed <- groups$agents$line %in%
     hidden$line[hidden$misnamed]
   by_token <- groups$agents$hidden & nzchar(groups$agents$token)
   groups$agents$crawler[by_token] <- groups$agents$token[by_token]
+  # Such a line past the window has no row, so none points to it.
+  groups$agents$noted <- groups$agents$cut &
+    (!groups$agents$hidden | inside[groups$agents$line])
   # The other readers' own groups (ROBO-krwiccrm), each parsed only where a
   # row needs them.
   views <- engine_views(bytes, groups, reads)
@@ -3882,7 +3889,9 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     )
   }
   # A value holding a second directive key (ROBO-bkzqgvai): on a User-agent
-  # line it takes the user_agent_cut row's place.
+  # line it takes the user_agent_cut row's place. Both state what Google
+  # reads, so a line it drops at the end of its window gets neither.
+  hidden <- hidden[inside[hidden$line], , drop = FALSE]
   if (nrow(hidden) > 0L) {
     add_chunk(
       hidden$line, "warning", "directive_in_value", hidden$directive,
@@ -5088,12 +5097,14 @@ rsl_license_scope <- function(at, first, names, has_global, local_groups) {
 #   for look-alike characters (ROBO-wtixhwlo).
 # - `hidden`: FALSE here; TRUE for a line whose value holds a second directive
 #   key, set by validate_document_bytes() (ROBO-bkzqgvai), as are the next
-#   two for such a line.
+#   three for such a line.
 # - `misnamed`: FALSE here; TRUE where the token runs on into the key,
 #   `ExampleBotAllow:`, so no row names it as a crawler.
 # - `crawler`: the name a row gives the crawler: `name` here; the token Google
 #   reads for a hidden line, `Foo` for `Foo Disallow: /x`, where a row quoting
 #   the line keeps `name`.
+# - `noted`: a row of its own states the cut, for other rows to point to:
+#   `cut` here; FALSE for a hidden line past Google's window.
 # - `yandex_agent`: Yandex reads the line as User-agent (yandex_agent_lines()).
 # and these elements beside the data frames:
 # - `bing`: how the package's Bing matcher reads each line for a token other
@@ -5118,6 +5129,7 @@ validation_groups <- function(reading, raw_lines, reads) {
   agents$hidden <- logical(nrow(agents))
   agents$misnamed <- logical(nrow(agents))
   agents$crawler <- agents$name
+  agents$noted <- agents$cut
   groups$agents <- agents
   add_native_kinds(groups, raw_lines, reads)
 }
@@ -7497,7 +7509,7 @@ ai_training_stacked_rows <- function(groups, parsed, family, class, views) {
   )
   # A crawler whose value Google's matcher cuts (ROBO-zqyqbudf); `*` and
   # another policy token are no such crawler.
-  cut <- which(!star & agents$cut[other] & !family[other])
+  cut <- which(!star & agents$noted[other] & !family[other])
   message[cut] <- paste0(message[cut], vapply(cut, function(j) {
     cut_agent_note(agents$name[[other[[j]]]], agents$line[[other[[j]]]],
                    agents$hidden[[other[[j]]]])
@@ -8101,7 +8113,7 @@ joined_user_agent_diagnostics <- function(groups, parsed, views, cap = 5L) {
   # sentence a row naming it adds (ROBO-zqyqbudf); NA otherwise. A value
   # Google reads no token from (`1bot`, `*bot`) names no crawler there, as
   # its user_agent_cut row says, so it is not one.
-  agents$cut_line <- ifelse(agents$cut & nzchar(agents$key) & !family,
+  agents$cut_line <- ifelse(agents$noted & nzchar(agents$key) & !family,
                             agents$line, NA_integer_)
 
   last_line <- max(parsed$line, agents$line)
@@ -8903,7 +8915,7 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
   kept_hidden <- agents$hidden[keep]
   written <- written_agent_names(pair$id, agents$crawler[keep],
                                  agents$cut[keep])
-  cut_rows <- written_cut_rows(pair$id, agents$cut[keep])
+  cut_rows <- written_cut_rows(pair$id, agents$cut[keep], agents$noted[keep])
   pair <- pair[!duplicated(paste(pair$id, pair$group, sep = "\n")), ,
                drop = FALSE]
   if (nrow(pair) == 0L) {
@@ -9632,7 +9644,7 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
   # so a crawler reads its own by position.
   keys <- unique(agents$key)
   written <- written_agent_names(agents$key, agents$crawler, agents$cut)
-  cut_rows <- written_cut_rows(agents$key, agents$cut)
+  cut_rows <- written_cut_rows(agents$key, agents$cut, agents$noted)
   # Crawlers that ignore `*` whether or not a group names them
   # (ROBO-fbbmvbob): a named group loosens nothing for them.
   table <- google_crawler_tokens_v1()
@@ -10256,10 +10268,11 @@ written_agent_names <- function(id, name, cut) {
 # row indexes in the same order (ROBO-zqyqbudf): every row of an id whose
 # values are all cut, and none of an id with an uncut value, which is the
 # name shown. A value written on several lines, in any case, keeps each
-# line: each has its own user_agent_cut row.
-written_cut_rows <- function(id, cut) {
+# line: each has its own user_agent_cut row, unless it is not `noted`
+# (validation_groups()).
+written_cut_rows <- function(id, cut, noted) {
   rows <- split(seq_along(id), factor(id, unique(id)))
-  lapply(rows, function(i) if (all(cut[i])) i else integer())
+  lapply(rows, function(i) if (all(cut[i])) i[noted[i]] else integer())
 }
 
 # The sentence a row that names agents adds for those whose value Google's
@@ -10270,7 +10283,8 @@ written_cut_rows <- function(id, cut) {
 # most, in line order, then a count. It speaks of Google's reading only: the
 # Bing and Yandex backends evaluate only their own crawlers' tokens.
 # `hidden` is TRUE for a line whose value holds a second directive key: its
-# directive_in_value row states the cut instead (ROBO-bkzqgvai).
+# directive_in_value row states the cut instead (ROBO-bkzqgvai). A cut line
+# with no row (not `noted`, validation_groups()) comes with NA too.
 cut_agent_note <- function(names, lines, hidden = logical(length(lines)),
                            cap = 5L) {
   cut <- which(!is.na(lines))
@@ -11372,8 +11386,7 @@ duplicate_rule_cut_message <- function(agents, rules, owner, first) {
   at <- match(group, wanted)
   sprintf(paste0(
     "This %s repeats line %d only for Google's matcher, which reads %s ",
-    "and merges their groups. %s, so there it is not a repeat; see the ",
-    "%s rows."
+    "and merges their groups. %s, so there it is not a repeat%s."
   ), ifelse(rules$type[owner] == "allow", "Allow", "Disallow"), first,
   parts[1L, at], parts[2L, at], parts[3L, at])
 }
@@ -11436,8 +11449,8 @@ duplicate_rule_cut_apart <- function(keys, engines) {
 # group's own for each token named, then the earliest others. Values
 # differing only in ASCII case count once, the first written. A line
 # reading no token (`1bot`) is left out. The second part is
-# duplicate_rule_cut_apart() for those tokens, the third the code of the
-# rows that explain the cut values shown (duplicate_rule_cut_pointer()).
+# duplicate_rule_cut_apart() for those tokens, the third the pointer to the
+# rows that explain the cut values shown (duplicate_rule_cut_see()).
 # The lookups are integer vectors built once, and a group reads only its own
 # lines and the values it shows, so the cost is linear in the agent lines
 # (ROBO-dbvmxcfw).
@@ -11461,7 +11474,7 @@ duplicate_rule_cut_names <- function(agents, wanted, cap = 5L) {
     # The distinct whole values of a line's token up to and including it.
     seen = stats::ave(as.integer(is_first), key, FUN = cumsum),
     engines = duplicate_rule_cut_engines(),
-    folded = agents$key[keep], cut = agents$cut[keep],
+    folded = agents$key[keep], noted = agents$noted[keep],
     hidden = agents$hidden[keep]
   )
   at <- match(wanted, runs$values)
@@ -11511,11 +11524,19 @@ duplicate_rule_cut_group_names <- function(look, own, cap) {
       }
     ),
     duplicate_rule_cut_apart(look$folded[firsts], look$engines),
-    # The rows that explain the cut values named: a line whose value holds a
-    # second directive key has a directive_in_value row instead of a
-    # user_agent_cut row (ROBO-bkzqgvai).
-    duplicate_rule_cut_pointer(look$hidden[shown[look$cut[shown]]])
+    duplicate_rule_cut_see(look$hidden[shown[look$noted[shown]]])
   )
+}
+
+# The clause pointing to the rows that explain the cut values named, by
+# whether each such line hides a directive key: it has a directive_in_value
+# row instead of a user_agent_cut row (ROBO-bkzqgvai), or none past Google's
+# window. "" when no line named has a row.
+duplicate_rule_cut_see <- function(hidden) {
+  if (length(hidden) == 0L) {
+    return("")
+  }
+  sprintf("; see the %s rows", duplicate_rule_cut_pointer(hidden))
 }
 
 # The code of the rows explaining cut lines, by whether each hides a
@@ -18549,9 +18570,9 @@ directive_in_value_find <- function(values) {
 # One row per line whose value holds a directive key (ROBO-bkzqgvai): a
 # User-agent, Allow, Disallow, Sitemap, Crawl-delay or Host line, its value
 # read as the parser reads it (google_body_raw(): cut at the first NUL and
-# `#` and at the line buffer, so a key Google never reads is not found). A
-# key whose colon lies past byte 512,000 of the body (`bytes`) is past what
-# Google reads, so it draws no row either.
+# `#` and at the line buffer, so a key Google never reads is not found).
+# Lines past Google's window are here too: the caller reports only those it
+# reads.
 # Columns: `line`, `directive`, `column` (the key's byte column in the
 # line), `key` (as written, up to its colon), `label` (the key's usual
 # spelling), `rest` (the value from the key on), `before` (the value before
@@ -18564,7 +18585,7 @@ directive_in_value_find <- function(values) {
 # `ExampleBotAllow:`, so the token is not the crawler meant) and `count`
 # (the keys found). One pass over the lines; only a value holding a `:` is
 # read again.
-directive_in_value_rows <- function(parsed, raw_lines, bytes = NULL) {
+directive_in_value_rows <- function(parsed, raw_lines) {
   none <- data.frame(line = integer(), directive = character(),
                      column = integer(), key = character(),
                      label = character(), rest = character(),
@@ -18616,17 +18637,6 @@ directive_in_value_rows <- function(parsed, raw_lines, bytes = NULL) {
   })
   found <- directive_in_value_find(values)
   hit <- which(!is.na(found$at))
-  if (!is.null(bytes) && length(hit) > 0L) {
-    # Each line's first byte in the body: a line ends at LF, or at a CR not
-    # followed by LF.
-    lf <- bytes == as.raw(0x0a)
-    ends <- which(lf | (bytes == as.raw(0x0d) & !c(lf[-1L], FALSE)))
-    first_byte <- c(1L, ends + 1L)
-    line <- parsed$line[maybe[hit]]
-    colon <- first_byte[line] + vapply(values[hit], attr, 0L, "start") +
-      found$at[hit] + found$length[hit] - 3L
-    hit <- hit[colon <= 512000L]
-  }
   if (length(hit) == 0L) {
     return(none)
   }
