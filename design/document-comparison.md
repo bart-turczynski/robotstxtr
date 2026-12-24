@@ -12,6 +12,18 @@ origin/main 0ae47ed.
 MUST, MUST NOT and SHOULD carry their RFC 2119 meaning, as in
 `design/engine-contract-v1.md`.
 
+## Amendment (2026-12-24)
+
+1. §5 `rules`, `other_lines` and the change tables, §7 bing (#96): Bing's
+   crawlers read one file differently, so the document-level rows follow the
+   crawlers in `tokens`, one reader view per reading: `bing` (Bingbot's, as
+   before), `bing_adidxbot` (AdIdxBot's) and `bing_other` (any other token's).
+   Before, every token got Bingbot's rows.
+2. §5 change tables (#96): each has two more leading columns,
+   `from_reader_view` and `to_reader_view`. bing against bing compares a
+   reading with the same reading only, so what sets two crawlers apart is
+   never reported as a change of the file.
+
 ## Amendment (2026-12-12)
 
 The text catches up with the code; no behavior changes. It replaces what the
@@ -530,10 +542,14 @@ ROBO-clmquwuo: the reader view is not part of either key). A reader with no inve
 `status` is that string and whose other columns are `NA`.
 
 Bing's view (ROBO-clmquwuo, 2026-12-07) is its core's own parse inventory
-(robotstxtbing `Policy::inventory()`; since 0.3.0 as `bingbot` reads the
-body, `Policy::inventory(SelectionProfile)`, whatever the tokens: Bingbot
-and AdIdxBot obey some misspelled field names and colon-less lines that no other
-token does, ROBO-tteivedo, #86), over the whole body (the core has
+(robotstxtbing `Policy::inventory(SelectionProfile)`), one per reading that
+`tokens` need, since Bingbot and AdIdxBot obey some misspelled field names and
+colon-less lines that no other token does (ROBO-tteivedo, #86). Its
+`reader_view` is `bing` for `bingbot`, `bing_adidxbot` for `adidxbot` and
+`bing_other` for any other token (#96); the first two agree under
+robotstxtbing 0.4.0 but for the groups their tokens select, and stay apart
+since a later release may part them. A document Bing evaluates has a view
+under each. Each is over the whole body (the core has
 no window; a body over a parse limit has no inventory: `view_status`
 `not_parsed` in the inventory, its cells not evaluated, so the comparator
 declines it), grouped by Bing's rules, not Google's (rule 2a's sealed
@@ -587,9 +603,9 @@ under it, claude shares Google's view, unless the body is not valid UTF-8
 (ROBO-gjhhpmaf). Claude-User reads each invalid sequence as U+FFFD, so
 there claude's view is its own (`reader_view` `claude`): Google's view of
 the replacement-decoded bytes, each line keeping its number and the served
-body's byte range, Google's window applied to the decoded bytes. Its rule
-keys are numbered after Google's, Bing's and Yandex's, so theirs do not depend on
-whether claude is read. A refused body is not decoded. The refusal is the evaluator's, on
+body's byte range, Google's window applied to the decoded bytes. Rule keys
+are numbered over Google's views, Bingbot's, Yandex's, claude's own and then
+Bing's other readings, so no number depends on whether a later one is read. A refused body is not decoded. The refusal is the evaluator's, on
 the document's evidence (`claude_size_refused_v1()`), so a ceiling cut of
 500000 bytes or more is refused although the bytes kept are fewer; the
 inventory alone, which sees no capture state, would not refuse it.
@@ -621,8 +637,12 @@ labeled body (a non-2xx status) has no view and is passed over by
 
 The change tables below have one set of rows per (pair, reader pair)
 whose two sides each have a view and read an inventory, and lead with
-`pair_id`, `from_document_id`, `to_document_id`, `from_reader` and
-`to_reader`. Each side is a set: a duplicated line, or reordering within
+`pair_id`, `from_document_id`, `to_document_id`, `from_reader`,
+`to_reader`, `from_reader_view` and `to_reader_view`. Under bing there is one
+set per Bing reading (#96): bing against bing compares each reading with the
+same one, bing against another reader each reading with that reader, and
+`n_rule_changes` is their sum, so a rule that two readings share and a file
+drops counts once for each. Each side is a set: a duplicated line, or reordering within
 unchanged membership, is no change.
 
 **`group_changes`**: units, the groups of one `group_key` taken together
@@ -744,7 +764,7 @@ its size adds none; a document in no pair derives none):
 | Reader | bytes | decisions | selected group | rules and groups | other lines | diagnostics |
 |---|---|---|---|---|---|---|
 | google, chatgpt, claude, gemini | yes | yes, any token; raw matched value: the comparator joins `matched_line` to the inventory's `value_raw` (section 5) | `available`: the evaluator's group category (own, parent, `*`), its lines joined from the inventory's group `lines` | Google's parser view (`parse_inventory_v1()`, R/parse-inventory-v1.R, over `validation_groups()`), cut at Google's window, empty for claude over its refusal limit, claude's own view of the decoded bytes on a body that is not valid UTF-8, with raw bytes beside the canonical value: ROBO-itlyjgav, done | Google view: ROBO-itlyjgav, done | the parser's line facts in the inventory; comparison reserved |
-| bing | yes | `available` since U4 (ROBO-bqfdoimn, 2026-12-07): `bingbot` and `adidxbot` as recorded, any other in-grammar token by the generic mode (`project_behavior`); `bingbot`, `adidxbot` only before it | `available` since ROBO-clmquwuo (2026-12-07): the groups `EvaluateToken` selected, their lines joined from Bing's inventory | Bing's own view (`Policy::inventory()`, BING-wkcgovqr, bound by ROBO-clmquwuo, done; Bingbot's reading since ROBO-tteivedo), over the whole body, grouped by Bing's rules (section 5) | Bing view: ROBO-clmquwuo, done | the core's `DiagnosticCode` facts in the inventory; comparison reserved |
+| bing | yes | `available` since U4 (ROBO-bqfdoimn, 2026-12-07): `bingbot` and `adidxbot` as recorded, any other in-grammar token by the generic mode (`project_behavior`); `bingbot`, `adidxbot` only before it | `available` since ROBO-clmquwuo (2026-12-07): the groups `EvaluateToken` selected, their lines joined from Bing's inventory | Bing's own view (`Policy::inventory()`, BING-wkcgovqr, bound by ROBO-clmquwuo, done), one view per reading `tokens` need (#96), over the whole body, grouped by Bing's rules (section 5) | Bing view: ROBO-clmquwuo, done | the core's `DiagnosticCode` facts in the inventory; comparison reserved |
 | yandex | yes | `available` since U4 (2026-12-07): `YandexBot`, `Yandex`, `YandexAdditionalBot` as recorded, any other in-grammar token by the generic mode; those three only before it | `available` since ROBO-yvcpayax (2026-12-11): the groups `EvaluateToken` selected, their lines joined from Yandex's inventory | Yandex's own view (`Policy::parsed()`, YDX-erlregdy, bound by ROBO-yvcpayax, done), over the whole body, grouped by Yandex's rules (section 5) | Yandex view: ROBO-yvcpayax, done | the core's `DiagnosticCode` facts in the inventory; comparison reserved |
 | rfc9309 | yes | the rfc9309 matcher (ROBO-tcgppljp, done): `available` where it is registered, else `not_available: reserved` | `not_available: reserved` | `not_available: reserved` | `not_available: reserved` | reserved |
 
@@ -769,7 +789,8 @@ other lines and selected group's lines are filled; the evaluation batch
 reads the inventory and each token's selected groups. Amended 2026-12-13
 (ROBO-tteivedo, robotstxtbing 0.3.0): that routine reads one body for one
 crawler's reading, so the comparator calls it once per reading its tokens
-need, and the document-level rows are Bingbot's. Amended 2026-12-12:
+need; the document-level rows were Bingbot's until 2026-12-24 (#96). Amended
+2026-12-12:
 robotstxtyandex 0.4.0 ships its inventory too (`Policy::parsed()`,
 `parsed_policy.h`), bound the same way on 2026-12-11 (ROBO-yvcpayax).
 The owner's 2026-12-04 decision puts the inventories into the same sibling

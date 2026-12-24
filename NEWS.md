@@ -46,6 +46,8 @@
 
 * The `bing` backend obeys some lines with no colon for `bingbot` and `adidxbot`, such as `Disallow /x` and `Allow /x`, so such files can change their answer; other tokens still ignore them (#86).
 
+* `robots_compare_documents()` shows Bing's rules as each crawler in `tokens` reads them: `reader_view` `bing`, `bing_adidxbot` or `bing_other`, with new columns `from_reader_view` and `to_reader_view` in the change tables (#96).
+
 * `YandexAdditionalBot` also follows groups named `YandexAdditional` or `YandexAdditionalBot/1.0`, the latter first, so answers can change both ways: `ranked_names_only`, schema revision `2026-12-25.1` (#93).
 
 * Validator: new `user_agent_product_name` notes that `User-agent: Claude` is a product name and the crawler is called `ClaudeBot` (#55).

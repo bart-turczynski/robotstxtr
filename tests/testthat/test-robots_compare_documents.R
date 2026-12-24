@@ -695,13 +695,111 @@ test_that("a Bing cell follows its own token through misspelled names", {
   expect_identical(cell("adidxbot", "/y")$selected_group_lines[[1L]], 7:9)
   expect_identical(cell("a", "/x")$url_decision, "allow")
   expect_identical(cell("a", "/x")$selected_group_lines[[1L]], 1:2)
-  # The document-level rows are Bingbot's reading, whatever the tokens.
+  # The document-level rows follow the token too: `Dissallow` is no rule to it.
   lone <- robots_compare_documents(
     data.frame(document_id = c("before", "after"), order = 1:2,
                text = c("User-agent: *\n", "User-agent: *\nDissallow: /x\n")),
     tokens = "a", readers = "bing", urls = "https://example.com/x",
     derive_probes = FALSE
   )
-  expect_identical(lone$rule_changes$change, "added")
+  expect_identical(nrow(lone$rule_changes), 0L)
+  expect_identical(lone$other_line_changes$change, "added")
   expect_identical(nrow(lone$decision_changes), 0L)
+})
+
+test_that("Bing's rule tables follow the crawler asked about", {
+  # design/robotstxtbing-v2-spec.md section 9.2.4: each body holds a line that
+  # Bing's own crawlers obey and any other token does not.
+  local_no_fetch()
+  stacked <- "User-agent: bingbot\nUser-agent: adidxbot\nUser-agent: Other\n"
+  bodies <- c(
+    rule = paste0(stacked, "Disallow: /a\nDissallow: /x\n"),
+    agent = paste0(stacked, "Disallow: /a\n\nUseragent: ThirdBot\n",
+                   "Disallow: /x\n"),
+    colonless = paste0(stacked, "Disallow: /a\nDisallow /x\n")
+  )
+  plain <- paste0(stacked, "Disallow: /a\n")
+  labels <- c(bingbot = "bing", adidxbot = "bing_adidxbot",
+              Other = "bing_other")
+  compare <- function(body, tokens, from = plain) {
+    robots_compare_documents(
+      data.frame(document_id = c("before", "after"), order = 1:2,
+                 text = c(from, body)),
+      tokens = tokens, readers = "bing",
+      urls = paste0("https://example.com", c("/a", "/x")),
+      derive_probes = FALSE
+    )
+  }
+  asked <- c(as.list(names(labels)), list(names(labels)))
+  for (name in names(bodies)) {
+    for (tokens in asked) {
+      info <- paste(name, toString(tokens))
+      cmp <- compare(bodies[[name]], tokens)
+      expect_identical(unique(cmp$rules$reader_view), unname(labels[tokens]),
+                       info = info)
+      # A rule of its own crawlers' readings only, for them alone.
+      added <- cmp$rule_changes
+      expect_identical(added$from_reader_view, added$to_reader_view,
+                       info = info)
+      x <- added[as_text(added$value_raw) == "/x", ]
+      expect_identical(cmp$pair_readers$n_rule_changes, nrow(added),
+                       info = info)
+      own <- unname(labels[setdiff(tokens, "Other")])
+      if (name == "agent") {
+        # `Useragent` opens a group for Bing's crawlers; to any other token
+        # the rule stays in the group before.
+        expect_setequal(x$to_reader_view, unname(labels[tokens]))
+        expect_identical(
+          x$to_group_key == "thirdbot", x$to_reader_view != "bing_other",
+          info = info
+        )
+        expect_setequal(cmp$group_changes$to_reader_view, own)
+      } else {
+        expect_identical(x$to_reader_view, own, info = info)
+      }
+      expect_setequal(
+        cmp$other_line_changes$to_reader_view,
+        unname(labels[intersect(tokens, "Other")])
+      )
+      # Each cell's line is one its own reading lists.
+      cells <- cmp$cells[!is.na(cmp$cells$matched_line), ]
+      expect_gt(nrow(cells), 0L)
+      listed <- paste(cmp$rules$body_label, cmp$rules$reader_view,
+                      cmp$rules$line)
+      expect_true(all(paste(cells$body_label, labels[cells$token],
+                            cells$matched_line) %in% listed), info = info)
+    }
+  }
+})
+
+test_that("two Bing readings of one file are never a change of it", {
+  local_no_fetch()
+  body <- paste0("Useragent: bingbot\nDissallow: /x\nDisallow /y\n",
+                 "User-agent: *\nDisallow: /z\n")
+  docs <- data.frame(document_id = c("a", "b"), order = 1:2,
+                     text = c(body, body))
+  tokens <- c("bingbot", "adidxbot", "Other")
+  cmp <- robots_compare_documents(
+    docs, tokens = tokens, readers = c("google", "bing"),
+    urls = "https://example.com/x", derive_probes = FALSE
+  )
+  expect_identical(unique(cmp$rules$reader_view),
+                   c("google", "bing", "bing_adidxbot", "bing_other"))
+  for (table in c("rule_changes", "group_changes", "other_line_changes")) {
+    expect_identical(nrow(cmp[[table]]), 0L, info = table)
+  }
+  expect_identical(cmp$pair_readers$n_rule_changes, c(0L, 0L))
+
+  # Against another reader, each reading is compared with that reader.
+  cross <- robots_compare_documents(
+    docs, tokens = tokens, readers = c("google", "bing"),
+    pairs = data.frame(from_document_id = "a", to_document_id = "b",
+                       from_reader = "google", to_reader = "bing"),
+    urls = "https://example.com/x", derive_probes = FALSE
+  )
+  expect_identical(unique(cross$rule_changes$from_reader_view), "google")
+  expect_identical(cross$pair_readers$n_rule_changes,
+                   nrow(cross$rule_changes))
+  gone <- cross$rule_changes[cross$rule_changes$change == "removed", ]
+  expect_identical(unique(gone$to_reader_view), "bing_other")
 })
