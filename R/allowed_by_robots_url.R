@@ -301,16 +301,17 @@ destination_decision_columns <- function(fetch, url, user_agent,
 # The decision columns of every row: `url` and `user_agent` matched against
 # the body of the `robots` row named by `source_id_col`, under the row's
 # `fetch_outcome_col` (never NA). The one matching path for origin and
-# destination rows (ROBO-ybhwztid).
+# destination rows (ROBO-ybhwztid), and for the supplied body of
+# allowed_by_robots_text(), which it reads as a fetched, uncut source.
 match_source_rows <- function(robots, url, user_agent, source_id_col,
                               fetch_outcome_col) {
   n <- length(url)
   # --- Decode each fetched source body to the matcher string ONCE (PRD 6.2
-  # bridge, mirrors allowed_by_robots_text): `decode_matcher_body()` ends each
-  # line at its first NUL byte, as Google's parser does (ROBO-pvqrfvol), and
-  # marks the result UTF-8 (R/body-decode.R). Non-fetched sources store no
-  # body and are not matched. Keyed by source_id so the per-(source, UA)
-  # matcher grouping below reuses one decoded body per source.
+  # bridge): `decode_matcher_body()` ends each line at its first NUL byte, as
+  # Google's parser does (ROBO-pvqrfvol), and marks the result UTF-8
+  # (R/body-decode.R). Non-fetched sources store no body and are not matched.
+  # Keyed by source_id so the per-(source, UA) matcher grouping below reuses
+  # one decoded body per source.
   source_body_utf8 <- vector("list", nrow(robots))
   names(source_body_utf8) <- robots$source_id
   for (i in seq_len(nrow(robots))) {
@@ -333,8 +334,10 @@ match_source_rows <- function(robots, url, user_agent, source_id_col,
     for (sid in unique(source_id_col[fetched_idx])) {
       body_utf8 <- source_body_utf8[[sid]]
       src_rows <- fetched_idx[source_id_col[fetched_idx] == sid]
-      for (ua in unique(user_agent[src_rows])) {
-        g <- src_rows[user_agent[src_rows] == ua]
+      # Grouped in one pass: a call may bring as many agents as URLs.
+      agents <- user_agent[src_rows]
+      for (g in split(src_rows, match(agents, unique(agents)))) {
+        ua <- user_agent[[g[[1L]]]]
         allowed[g] <- robotstxtr_allowed_text_(body_utf8, url[g], ua)
         matching_line[g] <-
           robotstxtr_matching_line_text_(body_utf8, url[g], ua)
@@ -397,7 +400,7 @@ match_source_rows <- function(robots, url, user_agent, source_id_col,
     # --- Ignored empty-path directives (PRD 6.6, R9). A matched row whose sole
     # matched directive has an empty path (callback value "") was ignored by
     # the matcher per Google, so restate it as default_allow/none/NA/NA. Runs
-    # AFTER correlation and never changes `allowed`. Shared with the text path.
+    # AFTER correlation and never changes `allowed`.
     normalized <- normalize_ignored_empty_path(
       decision_source, matched_rule_type, matched_line, matched_rule_value
     )

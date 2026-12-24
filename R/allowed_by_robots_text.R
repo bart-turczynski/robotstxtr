@@ -104,12 +104,9 @@ allowed_by_robots_text <- function(robots_txt, url, user_agent,
   user_agent <- expand_user_agent(user_agent, n)
 
   # --- Body: take the supplied bytes once (text_body_bytes_v1(), shared with
-  # the other text entry points), store those exact bytes, and pass the same
-  # byte sequence to C++ (§6.6 body handling). The matcher input is rebuilt
-  # from the raw bytes and marked UTF-8 so cpp11 forwards the exact bytes
-  # without a translation error or re-encoding.
+  # the other text entry points) and store those exact bytes (§6.6 body
+  # handling). match_source_rows() rebuilds the matcher string from them.
   raw_body <- text_body_bytes_v1(robots_txt)
-  body_utf8 <- decode_matcher_body(raw_body)
 
   # --- Per-element validity (§6.6, text path): a URL or user agent is invalid
   # only when missing (`NA`) or empty (`""`). Other URL strings pass through to
@@ -119,80 +116,16 @@ allowed_by_robots_text <- function(robots_txt, url, user_agent,
   ua_valid <- !is.na(user_agent) & user_agent != ""
   valid <- url_valid & ua_valid
 
-  # --- Matcher runs only on fully valid rows (detachment rule, §6.6). Group by
-  # user agent so the vectorized binding runs once per distinct agent; invalid
-  # rows never reach the matcher and keep `allowed = NA`.
-  allowed <- rep(NA, n)
-  matching_line <- rep(NA_integer_, n)
-  if (any(valid)) {
-    idx_valid <- which(valid)
-    groups <- split(idx_valid, user_agent[idx_valid])
-    for (g in groups) {
-      ua <- user_agent[[g[[1L]]]]
-      allowed[g] <- robotstxtr_allowed_text_(body_utf8, url[g], ua)
-      matching_line[g] <- robotstxtr_matching_line_text_(body_utf8, url[g], ua)
-    }
-  }
-
-  # --- decision_source (§6.6). Invalid rows are input_unknown; valid rows split
-  # by matcher result: disallow won, allow won (a rule matched), or default.
-  decision_source <- rep("default_allow", n)
-  decision_source[!valid] <- "input_unknown"
-  decision_source[valid & !allowed] <- "rule_disallow"
-  decision_source[valid & allowed & matching_line > 0L] <- "rule_allow"
-
-  # `matching_line() == 0` (or NA for detached rows) maps to matched_line = NA;
-  # positive lines are already one-based and returned unchanged.
-  matched_line <- ifelse(
-    !is.na(matching_line) & matching_line > 0L, matching_line, NA_integer_
+  # --- Match through the path fetched bodies take (match_source_rows()): the
+  # supplied body is one source, read whole. That path matches rows whose
+  # outcome is "fetched", so the body goes in under that name; the returned
+  # frames say "supplied". Invalid rows reference no source (detachment rule,
+  # §6.6) and never reach the matcher.
+  matched <- match_source_rows(
+    supplied_match_source(raw_body), url, user_agent,
+    ifelse(valid, "supplied", NA_character_),
+    ifelse(valid, "fetched", "input_invalid")
   )
-
-  # matched_rule_type starts decision-derived; for rows with a positive matching
-  # line it is replaced below by the CALLBACK-derived type (§6.6, R3). Rows that
-  # never match (default_allow) or never ran (input_unknown) keep this value.
-  type_by_decision <- c(
-    rule_allow = "allow", rule_disallow = "disallow",
-    default_allow = "none", input_unknown = "unknown"
-  )
-  matched_rule_type <- unname(type_by_decision[decision_source])
-  matched_rule_value <- rep(NA_character_, n)
-
-  # --- Detachment: invalid rows do not reference the supplied body (§6.6). Set
-  # here (before correlation) so the join keys matched rows to their source.
-  source_id_col <- ifelse(valid, source_id, NA_character_)
-
-  # --- Match-metadata correlation (§6.6, R3). Run the parse collector once per
-  # DISTINCT source body (here a single supplied body) and join each positive
-  # matching line to its per-source lookup, filling the canonical callback value
-  # and the callback-derived type. Skipped entirely when nothing matched (e.g.
-  # zero-length input or all default_allow), so the collector never runs need-
-  # lessly. A positive matching line absent from the lookup is a package error.
-  if (any(!is.na(matching_line) & matching_line > 0L)) {
-    lookups <- stats::setNames(
-      list(collect_directive_lookup(body_utf8)), source_id
-    )
-    correlated <- correlate_match_metadata(
-      matching_line, source_id_col, matched_rule_type, matched_rule_value,
-      lookups
-    )
-    matched_rule_type <- correlated$matched_rule_type
-    matched_rule_value <- correlated$matched_rule_value
-
-    # --- Ignored empty-path directives (§6.6, R9). A matched row whose sole
-    # matched directive has an empty path (callback value "") was ignored by
-    # the matcher per Google, so restate it as default_allow/none/NA/NA. This
-    # runs AFTER correlation (which fills matched_rule_value) and never changes
-    # `allowed`. Shared with the URL path so the two cannot drift.
-    normalized <- normalize_ignored_empty_path(
-      decision_source, matched_rule_type, matched_line, matched_rule_value
-    )
-    decision_source <- normalized$decision_source
-    matched_rule_type <- normalized$matched_rule_type
-    matched_line <- normalized$matched_line
-    matched_rule_value <- normalized$matched_rule_value
-  }
-
-  fetch_outcome <- ifelse(valid, "supplied", "input_invalid")
 
   # Per-row error metadata: URL invalidity takes precedence over user-agent
   # invalidity (§6.6 error mapping).
@@ -210,20 +143,20 @@ allowed_by_robots_text <- function(robots_txt, url, user_agent,
     input_id = seq_len(n),
     url = url,
     user_agent = user_agent,
-    allowed = allowed,
-    decision_source = decision_source,
-    source_id = source_id_col,
+    allowed = matched$allowed,
+    decision_source = matched$decision_source,
+    source_id = ifelse(valid, source_id, NA_character_),
     # Fetch/network columns owned by later slices (R5-R8): text path has none.
     # Constant columns use rep() so a zero-length input yields zero rows.
     robots_url = rep(NA_character_, n),
     http_status = rep(NA_integer_, n),
-    fetch_outcome = fetch_outcome,
+    fetch_outcome = ifelse(valid, "supplied", "input_invalid"),
     error_stage = error_stage,
     error_class = error_class,
     error_message = error_message,
-    matched_line = matched_line,
-    matched_rule_type = matched_rule_type,
-    matched_rule_value = matched_rule_value,
+    matched_line = matched$matched_line,
+    matched_rule_type = matched$matched_rule_type,
+    matched_rule_value = matched$matched_rule_value,
     stringsAsFactors = FALSE
   )
 
@@ -264,4 +197,16 @@ allowed_by_robots_text <- function(robots_txt, url, user_agent,
   robots$body <- list(raw_body)
 
   new_robots_decisions(results, robots)
+}
+
+# The supplied body as the one source row match_source_rows() reads. Its key is
+# fixed, so a caller's `source_id` never takes part in the matching, and it is
+# never marked cut: no byte window applies to supplied text.
+supplied_match_source <- function(raw_body) {
+  source <- data.frame(
+    source_id = "supplied", fetch_outcome = "fetched", body_truncated = FALSE,
+    stringsAsFactors = FALSE
+  )
+  source$body <- list(raw_body)
+  source
 }

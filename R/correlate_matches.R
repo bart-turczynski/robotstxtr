@@ -84,7 +84,8 @@ correlate_match_metadata <- function(matching_line, source_id,
 # ignored directive was an Allow or a Disallow. It never touches the crawl
 # decision (`allowed` stays TRUE) and never touches rows with an NA
 # `matched_rule_value` (missing_allow / fetch_unknown / input_unknown / already
-# default). Called from BOTH matching entry points so they cannot drift.
+# default). Called from match_source_rows(), the one path of both Google entry
+# points.
 #
 # Returns a list with the normalized `decision_source`, `matched_rule_type`,
 # `matched_line`, and `matched_rule_value` vectors.
