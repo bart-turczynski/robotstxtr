@@ -163,7 +163,7 @@ bytes.
 
 A supplied body reaches every reader as bytes, as before:
 
-- `text_body_bytes_v1()` (`R/engine-contract-v1.R`) returns a raw vector unchanged. A string
+- `text_body_bytes_v1()` (`R/text-encoding.R`) returns a raw vector unchanged. A string
   marked `bytes`, or an unmarked one in a UTF-8 or C locale, goes through `charToRaw()`; a
   `latin1` or native 8-bit string through `enc2utf8()`. A fetched body is the stored bytes.
 - The google matcher (`match_google_batch_v1()`, `match_google_v1()`) feeds the bytes it is
