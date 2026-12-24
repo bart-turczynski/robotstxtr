@@ -8,7 +8,9 @@
   and no change to a decision; robotstxtbing 0.3.0 is vendored since 2026-12-13
   (ROBO-tteivedo) and changes the Bing side of classes 13 and 14; robotstxtbing
   0.4.0 is vendored since 2026-12-24 (#86) and changes it again: more names, for
-  Bingbot and AdIdxBot alike, and some lines with no colon
+  Bingbot and AdIdxBot alike, and some lines with no colon; robotstxtyandex
+  0.5.0 is vendored since the same date (#93), profile `yandex-0.3.0`, which
+  changes only the groups `YandexAdditionalBot` selects and so no verdict here
 - Pins: `tests/spec/compliance.jsonl`, and `inst/bing-corpus` and
   `inst/yandex-corpus` through `tests/testthat/test-spec-vendor-corpora.R`;
   "Method" lists the holder for each class
@@ -101,7 +103,7 @@ grade:
 
 - *finalized, two dates*: committed observations from two dates in the
   sibling repository (robotstxtyandex `corpus/observations/`, finalized under
-  YDX-vakiowhn), accepted as expectations in profile `yandex-0.2.0` and held in
+  YDX-vakiowhn), accepted as expectations in profile `yandex-0.3.0` and held in
   `inst/yandex-corpus`;
 - *finalized, one date*: a committed observation from one date, with no
   expectation promoted;
@@ -1014,7 +1016,7 @@ robotstxtyandex 0.3.0 (profile `yandex-0.2.0`); the misspelled names the Bing
 tester obeyed followed in robotstxtbing 0.3.0 and 0.4.0. A later answer that contradicts
 a backend changes a frozen engine profile again: for Bing the scanner, lexer or
 selection rules of `design/robotstxtbing-v2-spec.md` §8, §9.1, §9.2 or §13; for
-Yandex the `yandex-0.2.0` profile. Each such change is the maintainer's decision
+Yandex the `yandex-0.3.0` profile. Each such change is the maintainer's decision
 (`[USER]`), followed by a normal code issue, as ROBO-bpywsjwv's scope says.
 
 ## Precedence ties (ROBO-kbrzbccu)

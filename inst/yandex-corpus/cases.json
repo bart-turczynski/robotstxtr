@@ -2373,6 +2373,55 @@
     "sources": ["obs-2026-11-28-ydx-crawler-yandexbot-additional-prefix-yandex-yandexbot-prefix-selection-v1", "obs-2026-12-04-ydx-crawler-yandexbot-additional-prefix-yandex-yandexbot-prefix-selection-v1"]
   },
   {
+    "case_id": "ydx-crawler-yandexbot-additional-prefix--yandexadditionalbot-01",
+    "body_id": "ydx-crawler-yandexbot-additional-prefix",
+    "body_file": "bodies/ydx-crawler-yandexbot-additional-prefix.txt",
+    "body_sha256": "51da734f14b917555542d0de737c39467a9c0b2db0e59e6da3d0271baafb20ab",
+    "byte_size": 157,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/crawler/yandexbot-additional-prefix/candidate",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/crawler/yandexbot-additional-prefix/candidate"
+      }
+    },
+    "sources": ["obs-2026-11-28-ydx-crawler-yandexbot-additional-prefix-yandexadditionalbot-yandexbot-prefix-selection-v1", "obs-2026-12-04-ydx-crawler-yandexbot-additional-prefix-yandexadditionalbot-yandexbot-prefix-selection-v1"]
+  },
+  {
+    "case_id": "ydx-crawler-yandexbot-additional-prefix--yandexadditionalbot-02",
+    "body_id": "ydx-crawler-yandexbot-additional-prefix",
+    "body_file": "bodies/ydx-crawler-yandexbot-additional-prefix.txt",
+    "body_sha256": "51da734f14b917555542d0de737c39467a9c0b2db0e59e6da3d0271baafb20ab",
+    "byte_size": 157,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/crawler/yandexbot-additional-prefix/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-11-28-ydx-crawler-yandexbot-additional-prefix-yandexadditionalbot-yandexbot-prefix-selection-v1", "obs-2026-12-04-ydx-crawler-yandexbot-additional-prefix-yandexadditionalbot-yandexbot-prefix-selection-v1"]
+  },
+  {
+    "case_id": "ydx-crawler-yandexbot-additional-prefix--yandexadditionalbot-03",
+    "body_id": "ydx-crawler-yandexbot-additional-prefix",
+    "body_file": "bodies/ydx-crawler-yandexbot-additional-prefix.txt",
+    "body_sha256": "51da734f14b917555542d0de737c39467a9c0b2db0e59e6da3d0271baafb20ab",
+    "byte_size": 157,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/crawler/yandexbot-additional-prefix/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-11-28-ydx-crawler-yandexbot-additional-prefix-yandexadditionalbot-yandexbot-prefix-selection-v1", "obs-2026-12-04-ydx-crawler-yandexbot-additional-prefix-yandexadditionalbot-yandexbot-prefix-selection-v1"]
+  },
+  {
     "case_id": "ydx-crawler-yandexbot-additional-prefix-b--yandex-01",
     "body_id": "ydx-crawler-yandexbot-additional-prefix-b",
     "body_file": "bodies/ydx-crawler-yandexbot-additional-prefix-b.txt",
@@ -2514,6 +2563,55 @@
       "matched_rule": null
     },
     "sources": ["obs-2026-11-28-ydx-crawler-yandexbot-additional-version-1-yandex-yandexbot-prefix-selection-v1", "obs-2026-12-04-ydx-crawler-yandexbot-additional-version-1-yandex-yandexbot-prefix-selection-v1"]
+  },
+  {
+    "case_id": "ydx-crawler-yandexbot-additional-version-1--yandexadditionalbot-01",
+    "body_id": "ydx-crawler-yandexbot-additional-version-1",
+    "body_file": "bodies/ydx-crawler-yandexbot-additional-version-1.txt",
+    "body_sha256": "f43e30017181d77d2fde4d2d168a3a12474488029f6c2ee63d84d7fbe9673c80",
+    "byte_size": 170,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/crawler/yandexbot-additional-version-1/candidate",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/crawler/yandexbot-additional-version-1/candidate"
+      }
+    },
+    "sources": ["obs-2026-11-28-ydx-crawler-yandexbot-additional-version-1-yandexadditionalbot-yandexbot-prefix-selection-v1", "obs-2026-12-04-ydx-crawler-yandexbot-additional-version-1-yandexadditionalbot-yandexbot-prefix-selection-v1"]
+  },
+  {
+    "case_id": "ydx-crawler-yandexbot-additional-version-1--yandexadditionalbot-02",
+    "body_id": "ydx-crawler-yandexbot-additional-version-1",
+    "body_file": "bodies/ydx-crawler-yandexbot-additional-version-1.txt",
+    "body_sha256": "f43e30017181d77d2fde4d2d168a3a12474488029f6c2ee63d84d7fbe9673c80",
+    "byte_size": 170,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/crawler/yandexbot-additional-version-1/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-11-28-ydx-crawler-yandexbot-additional-version-1-yandexadditionalbot-yandexbot-prefix-selection-v1", "obs-2026-12-04-ydx-crawler-yandexbot-additional-version-1-yandexadditionalbot-yandexbot-prefix-selection-v1"]
+  },
+  {
+    "case_id": "ydx-crawler-yandexbot-additional-version-1--yandexadditionalbot-03",
+    "body_id": "ydx-crawler-yandexbot-additional-version-1",
+    "body_file": "bodies/ydx-crawler-yandexbot-additional-version-1.txt",
+    "body_sha256": "f43e30017181d77d2fde4d2d168a3a12474488029f6c2ee63d84d7fbe9673c80",
+    "byte_size": 170,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/crawler/yandexbot-additional-version-1/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-11-28-ydx-crawler-yandexbot-additional-version-1-yandexadditionalbot-yandexbot-prefix-selection-v1", "obs-2026-12-04-ydx-crawler-yandexbot-additional-version-1-yandexadditionalbot-yandexbot-prefix-selection-v1"]
   },
   {
     "case_id": "ydx-crawler-yandexbot-additional-version-3--yandex-01",
@@ -7468,5 +7566,1865 @@
       "matched_rule": null
     },
     "sources": ["obs-2026-11-24-ydx-y8-empty-user-agent-yandex-seven-behaviors-editor-v1", "obs-2026-11-30-ydx-y8-empty-user-agent-yandex-seven-behaviors-editor-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-cut--yandex-01",
+    "body_id": "ydx-yandexadditionalbot-full-cut",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-cut.txt",
+    "body_sha256": "130d438cacb6c6337fb96d277724569885e4e1cbcf39cbdcbbdcd3696f051284",
+    "byte_size": 145,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-cut/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-cut-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-cut-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-cut--yandex-02",
+    "body_id": "ydx-yandexadditionalbot-full-cut",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-cut.txt",
+    "body_sha256": "130d438cacb6c6337fb96d277724569885e4e1cbcf39cbdcbbdcd3696f051284",
+    "byte_size": 145,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-cut/wildcard",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 5,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/full-cut/wildcard"
+      }
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-cut-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-cut-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-cut--yandex-03",
+    "body_id": "ydx-yandexadditionalbot-full-cut",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-cut.txt",
+    "body_sha256": "130d438cacb6c6337fb96d277724569885e4e1cbcf39cbdcbbdcd3696f051284",
+    "byte_size": 145,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-cut/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-cut-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-cut-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-cut--yandexadditionalbot-01",
+    "body_id": "ydx-yandexadditionalbot-full-cut",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-cut.txt",
+    "body_sha256": "130d438cacb6c6337fb96d277724569885e4e1cbcf39cbdcbbdcd3696f051284",
+    "byte_size": 145,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-cut/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-cut-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-cut-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-cut--yandexadditionalbot-02",
+    "body_id": "ydx-yandexadditionalbot-full-cut",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-cut.txt",
+    "body_sha256": "130d438cacb6c6337fb96d277724569885e4e1cbcf39cbdcbbdcd3696f051284",
+    "byte_size": 145,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-cut/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-cut-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-cut-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-cut--yandexadditionalbot-03",
+    "body_id": "ydx-yandexadditionalbot-full-cut",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-cut.txt",
+    "body_sha256": "130d438cacb6c6337fb96d277724569885e4e1cbcf39cbdcbbdcd3696f051284",
+    "byte_size": 145,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-cut/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-cut-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-cut-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-slash--yandex-01",
+    "body_id": "ydx-yandexadditionalbot-full-slash",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-slash.txt",
+    "body_sha256": "2b01724dec0c0a4e66f356a0b4664d888f665e3f940bb314c2d98135bf69ad40",
+    "byte_size": 151,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-slash/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-slash-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-slash-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-slash--yandex-02",
+    "body_id": "ydx-yandexadditionalbot-full-slash",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-slash.txt",
+    "body_sha256": "2b01724dec0c0a4e66f356a0b4664d888f665e3f940bb314c2d98135bf69ad40",
+    "byte_size": 151,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-slash/wildcard",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 5,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/full-slash/wildcard"
+      }
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-slash-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-slash-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-slash--yandex-03",
+    "body_id": "ydx-yandexadditionalbot-full-slash",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-slash.txt",
+    "body_sha256": "2b01724dec0c0a4e66f356a0b4664d888f665e3f940bb314c2d98135bf69ad40",
+    "byte_size": 151,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-slash/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-slash-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-slash-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-slash--yandexadditionalbot-01",
+    "body_id": "ydx-yandexadditionalbot-full-slash",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-slash.txt",
+    "body_sha256": "2b01724dec0c0a4e66f356a0b4664d888f665e3f940bb314c2d98135bf69ad40",
+    "byte_size": 151,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-slash/candidate",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/full-slash/candidate"
+      }
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-slash-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-slash-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-slash--yandexadditionalbot-02",
+    "body_id": "ydx-yandexadditionalbot-full-slash",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-slash.txt",
+    "body_sha256": "2b01724dec0c0a4e66f356a0b4664d888f665e3f940bb314c2d98135bf69ad40",
+    "byte_size": 151,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-slash/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-slash-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-slash-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-slash--yandexadditionalbot-03",
+    "body_id": "ydx-yandexadditionalbot-full-slash",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-slash.txt",
+    "body_sha256": "2b01724dec0c0a4e66f356a0b4664d888f665e3f940bb314c2d98135bf69ad40",
+    "byte_size": 151,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-slash/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-slash-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-slash-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-suffix-letter--yandex-01",
+    "body_id": "ydx-yandexadditionalbot-full-suffix-letter",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-suffix-letter.txt",
+    "body_sha256": "c9e95adec63f4e732c8dcd6825667d4e0ebb5114702fff32675bb977f3002348",
+    "byte_size": 167,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-suffix-letter/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-suffix-letter-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-suffix-letter-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-suffix-letter--yandex-02",
+    "body_id": "ydx-yandexadditionalbot-full-suffix-letter",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-suffix-letter.txt",
+    "body_sha256": "c9e95adec63f4e732c8dcd6825667d4e0ebb5114702fff32675bb977f3002348",
+    "byte_size": 167,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-suffix-letter/wildcard",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 5,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/full-suffix-letter/wildcard"
+      }
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-suffix-letter-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-suffix-letter-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-suffix-letter--yandex-03",
+    "body_id": "ydx-yandexadditionalbot-full-suffix-letter",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-suffix-letter.txt",
+    "body_sha256": "c9e95adec63f4e732c8dcd6825667d4e0ebb5114702fff32675bb977f3002348",
+    "byte_size": 167,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-suffix-letter/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-suffix-letter-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-suffix-letter-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-suffix-letter--yandexadditionalbot-01",
+    "body_id": "ydx-yandexadditionalbot-full-suffix-letter",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-suffix-letter.txt",
+    "body_sha256": "c9e95adec63f4e732c8dcd6825667d4e0ebb5114702fff32675bb977f3002348",
+    "byte_size": 167,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-suffix-letter/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-suffix-letter-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-suffix-letter-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-suffix-letter--yandexadditionalbot-02",
+    "body_id": "ydx-yandexadditionalbot-full-suffix-letter",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-suffix-letter.txt",
+    "body_sha256": "c9e95adec63f4e732c8dcd6825667d4e0ebb5114702fff32675bb977f3002348",
+    "byte_size": 167,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-suffix-letter/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-suffix-letter-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-suffix-letter-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-suffix-letter--yandexadditionalbot-03",
+    "body_id": "ydx-yandexadditionalbot-full-suffix-letter",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-suffix-letter.txt",
+    "body_sha256": "c9e95adec63f4e732c8dcd6825667d4e0ebb5114702fff32675bb977f3002348",
+    "byte_size": 167,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-suffix-letter/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-suffix-letter-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-suffix-letter-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-then-short--yandex-01",
+    "body_id": "ydx-yandexadditionalbot-full-then-short",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-then-short.txt",
+    "body_sha256": "6dde43247b1290d88dc3669fb88834d1702311c38f1e3e9dc4a62aade0fe29ab",
+    "byte_size": 238,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-then-short/full",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-then-short-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-then-short-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-then-short--yandex-02",
+    "body_id": "ydx-yandexadditionalbot-full-then-short",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-then-short.txt",
+    "body_sha256": "6dde43247b1290d88dc3669fb88834d1702311c38f1e3e9dc4a62aade0fe29ab",
+    "byte_size": 238,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-then-short/short",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-then-short-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-then-short-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-then-short--yandex-03",
+    "body_id": "ydx-yandexadditionalbot-full-then-short",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-then-short.txt",
+    "body_sha256": "6dde43247b1290d88dc3669fb88834d1702311c38f1e3e9dc4a62aade0fe29ab",
+    "byte_size": 238,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-then-short/wildcard",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 8,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/full-then-short/wildcard"
+      }
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-then-short-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-then-short-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-then-short--yandex-04",
+    "body_id": "ydx-yandexadditionalbot-full-then-short",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-then-short.txt",
+    "body_sha256": "6dde43247b1290d88dc3669fb88834d1702311c38f1e3e9dc4a62aade0fe29ab",
+    "byte_size": 238,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-then-short/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-then-short-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-then-short-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-then-short--yandexadditionalbot-01",
+    "body_id": "ydx-yandexadditionalbot-full-then-short",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-then-short.txt",
+    "body_sha256": "6dde43247b1290d88dc3669fb88834d1702311c38f1e3e9dc4a62aade0fe29ab",
+    "byte_size": 238,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-then-short/full",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/full-then-short/full"
+      }
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-then-short-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-then-short-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-then-short--yandexadditionalbot-02",
+    "body_id": "ydx-yandexadditionalbot-full-then-short",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-then-short.txt",
+    "body_sha256": "6dde43247b1290d88dc3669fb88834d1702311c38f1e3e9dc4a62aade0fe29ab",
+    "byte_size": 238,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-then-short/short",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 5,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/full-then-short/short"
+      }
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-then-short-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-then-short-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-then-short--yandexadditionalbot-03",
+    "body_id": "ydx-yandexadditionalbot-full-then-short",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-then-short.txt",
+    "body_sha256": "6dde43247b1290d88dc3669fb88834d1702311c38f1e3e9dc4a62aade0fe29ab",
+    "byte_size": 238,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-then-short/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-then-short-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-then-short-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-then-short--yandexadditionalbot-04",
+    "body_id": "ydx-yandexadditionalbot-full-then-short",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-then-short.txt",
+    "body_sha256": "6dde43247b1290d88dc3669fb88834d1702311c38f1e3e9dc4a62aade0fe29ab",
+    "byte_size": 238,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-then-short/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-then-short-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-then-short-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-then-versioned--yandex-01",
+    "body_id": "ydx-yandexadditionalbot-full-then-versioned",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-then-versioned.txt",
+    "body_sha256": "9017139abec463807d4ce119198263c8513dc5e6abc4d4a1fea53f1c6ec34677",
+    "byte_size": 261,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-then-versioned/full",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-then-versioned-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-then-versioned-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-then-versioned--yandex-02",
+    "body_id": "ydx-yandexadditionalbot-full-then-versioned",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-then-versioned.txt",
+    "body_sha256": "9017139abec463807d4ce119198263c8513dc5e6abc4d4a1fea53f1c6ec34677",
+    "byte_size": 261,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-then-versioned/versioned",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-then-versioned-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-then-versioned-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-then-versioned--yandex-03",
+    "body_id": "ydx-yandexadditionalbot-full-then-versioned",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-then-versioned.txt",
+    "body_sha256": "9017139abec463807d4ce119198263c8513dc5e6abc4d4a1fea53f1c6ec34677",
+    "byte_size": 261,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-then-versioned/wildcard",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 8,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/full-then-versioned/wildcard"
+      }
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-then-versioned-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-then-versioned-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-then-versioned--yandex-04",
+    "body_id": "ydx-yandexadditionalbot-full-then-versioned",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-then-versioned.txt",
+    "body_sha256": "9017139abec463807d4ce119198263c8513dc5e6abc4d4a1fea53f1c6ec34677",
+    "byte_size": 261,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-then-versioned/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-then-versioned-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-then-versioned-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-then-versioned--yandexadditionalbot-01",
+    "body_id": "ydx-yandexadditionalbot-full-then-versioned",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-then-versioned.txt",
+    "body_sha256": "9017139abec463807d4ce119198263c8513dc5e6abc4d4a1fea53f1c6ec34677",
+    "byte_size": 261,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-then-versioned/full",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-then-versioned-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-then-versioned-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-then-versioned--yandexadditionalbot-02",
+    "body_id": "ydx-yandexadditionalbot-full-then-versioned",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-then-versioned.txt",
+    "body_sha256": "9017139abec463807d4ce119198263c8513dc5e6abc4d4a1fea53f1c6ec34677",
+    "byte_size": 261,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-then-versioned/versioned",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 5,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/full-then-versioned/versioned"
+      }
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-then-versioned-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-then-versioned-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-then-versioned--yandexadditionalbot-03",
+    "body_id": "ydx-yandexadditionalbot-full-then-versioned",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-then-versioned.txt",
+    "body_sha256": "9017139abec463807d4ce119198263c8513dc5e6abc4d4a1fea53f1c6ec34677",
+    "byte_size": 261,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-then-versioned/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-then-versioned-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-then-versioned-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-then-versioned--yandexadditionalbot-04",
+    "body_id": "ydx-yandexadditionalbot-full-then-versioned",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-then-versioned.txt",
+    "body_sha256": "9017139abec463807d4ce119198263c8513dc5e6abc4d4a1fea53f1c6ec34677",
+    "byte_size": 261,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-then-versioned/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-then-versioned-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-then-versioned-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-1--yandex-01",
+    "body_id": "ydx-yandexadditionalbot-full-version-1",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-1.txt",
+    "body_sha256": "04cc15cb9302e9e89aebd2f61eef6d1cd741e75d69611ecbaf67f6c39efe3c54",
+    "byte_size": 160,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-version-1/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-version-1-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-version-1-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-1--yandex-02",
+    "body_id": "ydx-yandexadditionalbot-full-version-1",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-1.txt",
+    "body_sha256": "04cc15cb9302e9e89aebd2f61eef6d1cd741e75d69611ecbaf67f6c39efe3c54",
+    "byte_size": 160,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-version-1/wildcard",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 5,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/full-version-1/wildcard"
+      }
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-version-1-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-version-1-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-1--yandex-03",
+    "body_id": "ydx-yandexadditionalbot-full-version-1",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-1.txt",
+    "body_sha256": "04cc15cb9302e9e89aebd2f61eef6d1cd741e75d69611ecbaf67f6c39efe3c54",
+    "byte_size": 160,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-version-1/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-version-1-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-version-1-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-1--yandexadditionalbot-01",
+    "body_id": "ydx-yandexadditionalbot-full-version-1",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-1.txt",
+    "body_sha256": "04cc15cb9302e9e89aebd2f61eef6d1cd741e75d69611ecbaf67f6c39efe3c54",
+    "byte_size": 160,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-version-1/candidate",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/full-version-1/candidate"
+      }
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-version-1-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-version-1-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-1--yandexadditionalbot-02",
+    "body_id": "ydx-yandexadditionalbot-full-version-1",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-1.txt",
+    "body_sha256": "04cc15cb9302e9e89aebd2f61eef6d1cd741e75d69611ecbaf67f6c39efe3c54",
+    "byte_size": 160,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-version-1/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-version-1-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-version-1-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-1--yandexadditionalbot-03",
+    "body_id": "ydx-yandexadditionalbot-full-version-1",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-1.txt",
+    "body_sha256": "04cc15cb9302e9e89aebd2f61eef6d1cd741e75d69611ecbaf67f6c39efe3c54",
+    "byte_size": 160,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-version-1/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-version-1-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-version-1-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-1-1--yandex-01",
+    "body_id": "ydx-yandexadditionalbot-full-version-1-1",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-1-1.txt",
+    "body_sha256": "afb5ad0d527850eaf30b33791dd55a48f61bebef4424f3af23eba7579b72c0df",
+    "byte_size": 166,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-version-1-1/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-version-1-1-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-version-1-1-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-1-1--yandex-02",
+    "body_id": "ydx-yandexadditionalbot-full-version-1-1",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-1-1.txt",
+    "body_sha256": "afb5ad0d527850eaf30b33791dd55a48f61bebef4424f3af23eba7579b72c0df",
+    "byte_size": 166,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-version-1-1/wildcard",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 5,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/full-version-1-1/wildcard"
+      }
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-version-1-1-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-version-1-1-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-1-1--yandex-03",
+    "body_id": "ydx-yandexadditionalbot-full-version-1-1",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-1-1.txt",
+    "body_sha256": "afb5ad0d527850eaf30b33791dd55a48f61bebef4424f3af23eba7579b72c0df",
+    "byte_size": 166,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-version-1-1/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-version-1-1-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-version-1-1-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-1-1--yandexadditionalbot-01",
+    "body_id": "ydx-yandexadditionalbot-full-version-1-1",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-1-1.txt",
+    "body_sha256": "afb5ad0d527850eaf30b33791dd55a48f61bebef4424f3af23eba7579b72c0df",
+    "byte_size": 166,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-version-1-1/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-version-1-1-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-version-1-1-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-1-1--yandexadditionalbot-02",
+    "body_id": "ydx-yandexadditionalbot-full-version-1-1",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-1-1.txt",
+    "body_sha256": "afb5ad0d527850eaf30b33791dd55a48f61bebef4424f3af23eba7579b72c0df",
+    "byte_size": 166,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-version-1-1/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-version-1-1-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-version-1-1-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-1-1--yandexadditionalbot-03",
+    "body_id": "ydx-yandexadditionalbot-full-version-1-1",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-1-1.txt",
+    "body_sha256": "afb5ad0d527850eaf30b33791dd55a48f61bebef4424f3af23eba7579b72c0df",
+    "byte_size": 166,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-version-1-1/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-version-1-1-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-version-1-1-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-1-dot--yandex-01",
+    "body_id": "ydx-yandexadditionalbot-full-version-1-dot",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-1-dot.txt",
+    "body_sha256": "d28218dc51f12c856901bf3008f86ac298da1158d04825ad3c95acacf86471cd",
+    "byte_size": 169,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-version-1-dot/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-version-1-dot-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-version-1-dot-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-1-dot--yandex-02",
+    "body_id": "ydx-yandexadditionalbot-full-version-1-dot",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-1-dot.txt",
+    "body_sha256": "d28218dc51f12c856901bf3008f86ac298da1158d04825ad3c95acacf86471cd",
+    "byte_size": 169,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-version-1-dot/wildcard",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 5,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/full-version-1-dot/wildcard"
+      }
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-version-1-dot-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-version-1-dot-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-1-dot--yandex-03",
+    "body_id": "ydx-yandexadditionalbot-full-version-1-dot",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-1-dot.txt",
+    "body_sha256": "d28218dc51f12c856901bf3008f86ac298da1158d04825ad3c95acacf86471cd",
+    "byte_size": 169,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-version-1-dot/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-version-1-dot-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-version-1-dot-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-1-dot--yandexadditionalbot-01",
+    "body_id": "ydx-yandexadditionalbot-full-version-1-dot",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-1-dot.txt",
+    "body_sha256": "d28218dc51f12c856901bf3008f86ac298da1158d04825ad3c95acacf86471cd",
+    "byte_size": 169,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-version-1-dot/candidate",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/full-version-1-dot/candidate"
+      }
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-version-1-dot-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-version-1-dot-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-1-dot--yandexadditionalbot-02",
+    "body_id": "ydx-yandexadditionalbot-full-version-1-dot",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-1-dot.txt",
+    "body_sha256": "d28218dc51f12c856901bf3008f86ac298da1158d04825ad3c95acacf86471cd",
+    "byte_size": 169,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-version-1-dot/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-version-1-dot-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-version-1-dot-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-1-dot--yandexadditionalbot-03",
+    "body_id": "ydx-yandexadditionalbot-full-version-1-dot",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-1-dot.txt",
+    "body_sha256": "d28218dc51f12c856901bf3008f86ac298da1158d04825ad3c95acacf86471cd",
+    "byte_size": 169,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-version-1-dot/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-full-version-1-dot-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-full-version-1-dot-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-2-0--yandex-01",
+    "body_id": "ydx-yandexadditionalbot-full-version-2-0",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-2-0.txt",
+    "body_sha256": "b27fda85dfe2dbc95e9c3c5b5efe55d7653c064f251ba1e24ad9d9939b05325a",
+    "byte_size": 166,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-version-2-0/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-version-2-0-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-version-2-0-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-2-0--yandex-02",
+    "body_id": "ydx-yandexadditionalbot-full-version-2-0",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-2-0.txt",
+    "body_sha256": "b27fda85dfe2dbc95e9c3c5b5efe55d7653c064f251ba1e24ad9d9939b05325a",
+    "byte_size": 166,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-version-2-0/wildcard",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 5,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/full-version-2-0/wildcard"
+      }
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-version-2-0-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-version-2-0-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-2-0--yandex-03",
+    "body_id": "ydx-yandexadditionalbot-full-version-2-0",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-2-0.txt",
+    "body_sha256": "b27fda85dfe2dbc95e9c3c5b5efe55d7653c064f251ba1e24ad9d9939b05325a",
+    "byte_size": 166,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/full-version-2-0/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-version-2-0-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-version-2-0-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-2-0--yandexadditionalbot-01",
+    "body_id": "ydx-yandexadditionalbot-full-version-2-0",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-2-0.txt",
+    "body_sha256": "b27fda85dfe2dbc95e9c3c5b5efe55d7653c064f251ba1e24ad9d9939b05325a",
+    "byte_size": 166,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-version-2-0/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-version-2-0-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-version-2-0-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-2-0--yandexadditionalbot-02",
+    "body_id": "ydx-yandexadditionalbot-full-version-2-0",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-2-0.txt",
+    "body_sha256": "b27fda85dfe2dbc95e9c3c5b5efe55d7653c064f251ba1e24ad9d9939b05325a",
+    "byte_size": 166,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-version-2-0/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-version-2-0-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-version-2-0-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-full-version-2-0--yandexadditionalbot-03",
+    "body_id": "ydx-yandexadditionalbot-full-version-2-0",
+    "body_file": "bodies/ydx-yandexadditionalbot-full-version-2-0.txt",
+    "body_sha256": "b27fda85dfe2dbc95e9c3c5b5efe55d7653c064f251ba1e24ad9d9939b05325a",
+    "byte_size": 166,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/full-version-2-0/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-full-version-2-0-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-full-version-2-0-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-cut--yandex-01",
+    "body_id": "ydx-yandexadditionalbot-short-cut",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-cut.txt",
+    "body_sha256": "ef1a14cff05fafbd2aeb41d85a28f06796647e08f950beb5622acec848559fe8",
+    "byte_size": 144,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-cut/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-short-cut-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-short-cut-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-cut--yandex-02",
+    "body_id": "ydx-yandexadditionalbot-short-cut",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-cut.txt",
+    "body_sha256": "ef1a14cff05fafbd2aeb41d85a28f06796647e08f950beb5622acec848559fe8",
+    "byte_size": 144,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-cut/wildcard",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 5,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/short-cut/wildcard"
+      }
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-short-cut-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-short-cut-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-cut--yandex-03",
+    "body_id": "ydx-yandexadditionalbot-short-cut",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-cut.txt",
+    "body_sha256": "ef1a14cff05fafbd2aeb41d85a28f06796647e08f950beb5622acec848559fe8",
+    "byte_size": 144,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-cut/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-short-cut-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-short-cut-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-cut--yandexadditionalbot-01",
+    "body_id": "ydx-yandexadditionalbot-short-cut",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-cut.txt",
+    "body_sha256": "ef1a14cff05fafbd2aeb41d85a28f06796647e08f950beb5622acec848559fe8",
+    "byte_size": 144,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-cut/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-short-cut-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-short-cut-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-cut--yandexadditionalbot-02",
+    "body_id": "ydx-yandexadditionalbot-short-cut",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-cut.txt",
+    "body_sha256": "ef1a14cff05fafbd2aeb41d85a28f06796647e08f950beb5622acec848559fe8",
+    "byte_size": 144,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-cut/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-short-cut-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-short-cut-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-cut--yandexadditionalbot-03",
+    "body_id": "ydx-yandexadditionalbot-short-cut",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-cut.txt",
+    "body_sha256": "ef1a14cff05fafbd2aeb41d85a28f06796647e08f950beb5622acec848559fe8",
+    "byte_size": 144,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-cut/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-short-cut-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-short-cut-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-lowercase--yandex-01",
+    "body_id": "ydx-yandexadditionalbot-short-lowercase",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-lowercase.txt",
+    "body_sha256": "82ebead728a7516c78e4e602f23be3aba1e3c9fdf01b2d53e869743b0132f83f",
+    "byte_size": 157,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-lowercase/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-short-lowercase-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-short-lowercase-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-lowercase--yandex-02",
+    "body_id": "ydx-yandexadditionalbot-short-lowercase",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-lowercase.txt",
+    "body_sha256": "82ebead728a7516c78e4e602f23be3aba1e3c9fdf01b2d53e869743b0132f83f",
+    "byte_size": 157,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-lowercase/wildcard",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 5,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/short-lowercase/wildcard"
+      }
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-short-lowercase-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-short-lowercase-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-lowercase--yandex-03",
+    "body_id": "ydx-yandexadditionalbot-short-lowercase",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-lowercase.txt",
+    "body_sha256": "82ebead728a7516c78e4e602f23be3aba1e3c9fdf01b2d53e869743b0132f83f",
+    "byte_size": 157,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-lowercase/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-short-lowercase-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-short-lowercase-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-lowercase--yandexadditionalbot-01",
+    "body_id": "ydx-yandexadditionalbot-short-lowercase",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-lowercase.txt",
+    "body_sha256": "82ebead728a7516c78e4e602f23be3aba1e3c9fdf01b2d53e869743b0132f83f",
+    "byte_size": 157,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-lowercase/candidate",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/short-lowercase/candidate"
+      }
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-short-lowercase-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-short-lowercase-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-lowercase--yandexadditionalbot-02",
+    "body_id": "ydx-yandexadditionalbot-short-lowercase",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-lowercase.txt",
+    "body_sha256": "82ebead728a7516c78e4e602f23be3aba1e3c9fdf01b2d53e869743b0132f83f",
+    "byte_size": 157,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-lowercase/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-short-lowercase-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-short-lowercase-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-lowercase--yandexadditionalbot-03",
+    "body_id": "ydx-yandexadditionalbot-short-lowercase",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-lowercase.txt",
+    "body_sha256": "82ebead728a7516c78e4e602f23be3aba1e3c9fdf01b2d53e869743b0132f83f",
+    "byte_size": 157,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-lowercase/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-short-lowercase-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-short-lowercase-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-slash--yandex-01",
+    "body_id": "ydx-yandexadditionalbot-short-slash",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-slash.txt",
+    "body_sha256": "e65f39b955f0c933f6357a10ad7af437cbf81255e12d570335816beddf2ef29c",
+    "byte_size": 150,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-slash/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-slash-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-slash-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-slash--yandex-02",
+    "body_id": "ydx-yandexadditionalbot-short-slash",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-slash.txt",
+    "body_sha256": "e65f39b955f0c933f6357a10ad7af437cbf81255e12d570335816beddf2ef29c",
+    "byte_size": 150,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-slash/wildcard",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 5,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/short-slash/wildcard"
+      }
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-slash-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-slash-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-slash--yandex-03",
+    "body_id": "ydx-yandexadditionalbot-short-slash",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-slash.txt",
+    "body_sha256": "e65f39b955f0c933f6357a10ad7af437cbf81255e12d570335816beddf2ef29c",
+    "byte_size": 150,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-slash/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-slash-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-slash-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-slash--yandexadditionalbot-01",
+    "body_id": "ydx-yandexadditionalbot-short-slash",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-slash.txt",
+    "body_sha256": "e65f39b955f0c933f6357a10ad7af437cbf81255e12d570335816beddf2ef29c",
+    "byte_size": 150,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-slash/candidate",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/short-slash/candidate"
+      }
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-slash-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-slash-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-slash--yandexadditionalbot-02",
+    "body_id": "ydx-yandexadditionalbot-short-slash",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-slash.txt",
+    "body_sha256": "e65f39b955f0c933f6357a10ad7af437cbf81255e12d570335816beddf2ef29c",
+    "byte_size": 150,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-slash/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-slash-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-slash-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-slash--yandexadditionalbot-03",
+    "body_id": "ydx-yandexadditionalbot-short-slash",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-slash.txt",
+    "body_sha256": "e65f39b955f0c933f6357a10ad7af437cbf81255e12d570335816beddf2ef29c",
+    "byte_size": 150,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-slash/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-slash-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-slash-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-then-full--yandex-01",
+    "body_id": "ydx-yandexadditionalbot-short-then-full",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-then-full.txt",
+    "body_sha256": "adfd9a148391b3060b1dd80040179cce1503ede8d8e1de987a769c92f23b7990",
+    "byte_size": 238,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-then-full/short",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-then-full-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-then-full-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-then-full--yandex-02",
+    "body_id": "ydx-yandexadditionalbot-short-then-full",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-then-full.txt",
+    "body_sha256": "adfd9a148391b3060b1dd80040179cce1503ede8d8e1de987a769c92f23b7990",
+    "byte_size": 238,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-then-full/full",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-then-full-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-then-full-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-then-full--yandex-03",
+    "body_id": "ydx-yandexadditionalbot-short-then-full",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-then-full.txt",
+    "body_sha256": "adfd9a148391b3060b1dd80040179cce1503ede8d8e1de987a769c92f23b7990",
+    "byte_size": 238,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-then-full/wildcard",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 8,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/short-then-full/wildcard"
+      }
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-then-full-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-then-full-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-then-full--yandex-04",
+    "body_id": "ydx-yandexadditionalbot-short-then-full",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-then-full.txt",
+    "body_sha256": "adfd9a148391b3060b1dd80040179cce1503ede8d8e1de987a769c92f23b7990",
+    "byte_size": 238,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-then-full/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-then-full-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-then-full-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-then-full--yandexadditionalbot-01",
+    "body_id": "ydx-yandexadditionalbot-short-then-full",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-then-full.txt",
+    "body_sha256": "adfd9a148391b3060b1dd80040179cce1503ede8d8e1de987a769c92f23b7990",
+    "byte_size": 238,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-then-full/short",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/short-then-full/short"
+      }
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-then-full-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-then-full-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-then-full--yandexadditionalbot-02",
+    "body_id": "ydx-yandexadditionalbot-short-then-full",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-then-full.txt",
+    "body_sha256": "adfd9a148391b3060b1dd80040179cce1503ede8d8e1de987a769c92f23b7990",
+    "byte_size": 238,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-then-full/full",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 5,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/short-then-full/full"
+      }
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-then-full-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-then-full-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-then-full--yandexadditionalbot-03",
+    "body_id": "ydx-yandexadditionalbot-short-then-full",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-then-full.txt",
+    "body_sha256": "adfd9a148391b3060b1dd80040179cce1503ede8d8e1de987a769c92f23b7990",
+    "byte_size": 238,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-then-full/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-then-full-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-then-full-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-then-full--yandexadditionalbot-04",
+    "body_id": "ydx-yandexadditionalbot-short-then-full",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-then-full.txt",
+    "body_sha256": "adfd9a148391b3060b1dd80040179cce1503ede8d8e1de987a769c92f23b7990",
+    "byte_size": 238,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-then-full/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-then-full-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-then-full-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-version-1-0--yandex-01",
+    "body_id": "ydx-yandexadditionalbot-short-version-1-0",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-version-1-0.txt",
+    "body_sha256": "759ce462a8cdbc07c88d58611b325770b133b3c1dbac1dc09243025d2646afbd",
+    "byte_size": 165,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-version-1-0/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-version-1-0-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-version-1-0-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-version-1-0--yandex-02",
+    "body_id": "ydx-yandexadditionalbot-short-version-1-0",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-version-1-0.txt",
+    "body_sha256": "759ce462a8cdbc07c88d58611b325770b133b3c1dbac1dc09243025d2646afbd",
+    "byte_size": 165,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-version-1-0/wildcard",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 5,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/short-version-1-0/wildcard"
+      }
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-version-1-0-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-version-1-0-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-version-1-0--yandex-03",
+    "body_id": "ydx-yandexadditionalbot-short-version-1-0",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-version-1-0.txt",
+    "body_sha256": "759ce462a8cdbc07c88d58611b325770b133b3c1dbac1dc09243025d2646afbd",
+    "byte_size": 165,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-version-1-0/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-version-1-0-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-version-1-0-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-version-1-0--yandexadditionalbot-01",
+    "body_id": "ydx-yandexadditionalbot-short-version-1-0",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-version-1-0.txt",
+    "body_sha256": "759ce462a8cdbc07c88d58611b325770b133b3c1dbac1dc09243025d2646afbd",
+    "byte_size": 165,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-version-1-0/candidate",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/short-version-1-0/candidate"
+      }
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-version-1-0-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-version-1-0-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-version-1-0--yandexadditionalbot-02",
+    "body_id": "ydx-yandexadditionalbot-short-version-1-0",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-version-1-0.txt",
+    "body_sha256": "759ce462a8cdbc07c88d58611b325770b133b3c1dbac1dc09243025d2646afbd",
+    "byte_size": 165,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-version-1-0/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-version-1-0-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-version-1-0-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-version-1-0--yandexadditionalbot-03",
+    "body_id": "ydx-yandexadditionalbot-short-version-1-0",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-version-1-0.txt",
+    "body_sha256": "759ce462a8cdbc07c88d58611b325770b133b3c1dbac1dc09243025d2646afbd",
+    "byte_size": 165,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-version-1-0/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-version-1-0-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-version-1-0-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-version-1-1--yandex-01",
+    "body_id": "ydx-yandexadditionalbot-short-version-1-1",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-version-1-1.txt",
+    "body_sha256": "ca60396ea69f8d6197599ef7ad982c1979a9c60d762c78f0d3ab59f6546c1545",
+    "byte_size": 165,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-version-1-1/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-version-1-1-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-version-1-1-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-version-1-1--yandex-02",
+    "body_id": "ydx-yandexadditionalbot-short-version-1-1",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-version-1-1.txt",
+    "body_sha256": "ca60396ea69f8d6197599ef7ad982c1979a9c60d762c78f0d3ab59f6546c1545",
+    "byte_size": 165,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-version-1-1/wildcard",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 5,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/short-version-1-1/wildcard"
+      }
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-version-1-1-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-version-1-1-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-version-1-1--yandex-03",
+    "body_id": "ydx-yandexadditionalbot-short-version-1-1",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-version-1-1.txt",
+    "body_sha256": "ca60396ea69f8d6197599ef7ad982c1979a9c60d762c78f0d3ab59f6546c1545",
+    "byte_size": 165,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-version-1-1/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-version-1-1-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-version-1-1-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-version-1-1--yandexadditionalbot-01",
+    "body_id": "ydx-yandexadditionalbot-short-version-1-1",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-version-1-1.txt",
+    "body_sha256": "ca60396ea69f8d6197599ef7ad982c1979a9c60d762c78f0d3ab59f6546c1545",
+    "byte_size": 165,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-version-1-1/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-version-1-1-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-version-1-1-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-version-1-1--yandexadditionalbot-02",
+    "body_id": "ydx-yandexadditionalbot-short-version-1-1",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-version-1-1.txt",
+    "body_sha256": "ca60396ea69f8d6197599ef7ad982c1979a9c60d762c78f0d3ab59f6546c1545",
+    "byte_size": 165,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-version-1-1/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-version-1-1-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-version-1-1-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-version-1-1--yandexadditionalbot-03",
+    "body_id": "ydx-yandexadditionalbot-short-version-1-1",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-version-1-1.txt",
+    "body_sha256": "ca60396ea69f8d6197599ef7ad982c1979a9c60d762c78f0d3ab59f6546c1545",
+    "byte_size": 165,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-version-1-1/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-13-ydx-yandexadditionalbot-short-version-1-1-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-16-ydx-yandexadditionalbot-short-version-1-1-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-version-3-0--yandex-01",
+    "body_id": "ydx-yandexadditionalbot-short-version-3-0",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-version-3-0.txt",
+    "body_sha256": "78d705ee0868b2d0994a2f2ecfae01960f68808a29d70485f5d7f33f154f830d",
+    "byte_size": 165,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-version-3-0/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-short-version-3-0-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-short-version-3-0-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-version-3-0--yandex-02",
+    "body_id": "ydx-yandexadditionalbot-short-version-3-0",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-version-3-0.txt",
+    "body_sha256": "78d705ee0868b2d0994a2f2ecfae01960f68808a29d70485f5d7f33f154f830d",
+    "byte_size": 165,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-version-3-0/wildcard",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 5,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/short-version-3-0/wildcard"
+      }
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-short-version-3-0-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-short-version-3-0-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-version-3-0--yandex-03",
+    "body_id": "ydx-yandexadditionalbot-short-version-3-0",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-version-3-0.txt",
+    "body_sha256": "78d705ee0868b2d0994a2f2ecfae01960f68808a29d70485f5d7f33f154f830d",
+    "byte_size": 165,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/short-version-3-0/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-short-version-3-0-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-short-version-3-0-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-version-3-0--yandexadditionalbot-01",
+    "body_id": "ydx-yandexadditionalbot-short-version-3-0",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-version-3-0.txt",
+    "body_sha256": "78d705ee0868b2d0994a2f2ecfae01960f68808a29d70485f5d7f33f154f830d",
+    "byte_size": 165,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-version-3-0/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-short-version-3-0-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-short-version-3-0-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-version-3-0--yandexadditionalbot-02",
+    "body_id": "ydx-yandexadditionalbot-short-version-3-0",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-version-3-0.txt",
+    "body_sha256": "78d705ee0868b2d0994a2f2ecfae01960f68808a29d70485f5d7f33f154f830d",
+    "byte_size": 165,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-version-3-0/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-short-version-3-0-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-short-version-3-0-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-short-version-3-0--yandexadditionalbot-03",
+    "body_id": "ydx-yandexadditionalbot-short-version-3-0",
+    "body_file": "bodies/ydx-yandexadditionalbot-short-version-3-0.txt",
+    "body_sha256": "78d705ee0868b2d0994a2f2ecfae01960f68808a29d70485f5d7f33f154f830d",
+    "byte_size": 165,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/short-version-3-0/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-short-version-3-0-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-short-version-3-0-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-versioned-suffix-word--yandex-01",
+    "body_id": "ydx-yandexadditionalbot-versioned-suffix-word",
+    "body_file": "bodies/ydx-yandexadditionalbot-versioned-suffix-word.txt",
+    "body_sha256": "b81f3c74ef3f5f5795a61ab4e4091880a9edd3f5a8c554a221db499f04ab9816",
+    "byte_size": 182,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/versioned-suffix-word/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-versioned-suffix-word-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-versioned-suffix-word-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-versioned-suffix-word--yandex-02",
+    "body_id": "ydx-yandexadditionalbot-versioned-suffix-word",
+    "body_file": "bodies/ydx-yandexadditionalbot-versioned-suffix-word.txt",
+    "body_sha256": "b81f3c74ef3f5f5795a61ab4e4091880a9edd3f5a8c554a221db499f04ab9816",
+    "byte_size": 182,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/versioned-suffix-word/wildcard",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 5,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/versioned-suffix-word/wildcard"
+      }
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-versioned-suffix-word-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-versioned-suffix-word-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-versioned-suffix-word--yandex-03",
+    "body_id": "ydx-yandexadditionalbot-versioned-suffix-word",
+    "body_file": "bodies/ydx-yandexadditionalbot-versioned-suffix-word.txt",
+    "body_sha256": "b81f3c74ef3f5f5795a61ab4e4091880a9edd3f5a8c554a221db499f04ab9816",
+    "byte_size": 182,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/versioned-suffix-word/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-versioned-suffix-word-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-versioned-suffix-word-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-versioned-suffix-word--yandexadditionalbot-01",
+    "body_id": "ydx-yandexadditionalbot-versioned-suffix-word",
+    "body_file": "bodies/ydx-yandexadditionalbot-versioned-suffix-word.txt",
+    "body_sha256": "b81f3c74ef3f5f5795a61ab4e4091880a9edd3f5a8c554a221db499f04ab9816",
+    "byte_size": 182,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/versioned-suffix-word/candidate",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-versioned-suffix-word-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-versioned-suffix-word-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-versioned-suffix-word--yandexadditionalbot-02",
+    "body_id": "ydx-yandexadditionalbot-versioned-suffix-word",
+    "body_file": "bodies/ydx-yandexadditionalbot-versioned-suffix-word.txt",
+    "body_sha256": "b81f3c74ef3f5f5795a61ab4e4091880a9edd3f5a8c554a221db499f04ab9816",
+    "byte_size": 182,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/versioned-suffix-word/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-versioned-suffix-word-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-versioned-suffix-word-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-versioned-suffix-word--yandexadditionalbot-03",
+    "body_id": "ydx-yandexadditionalbot-versioned-suffix-word",
+    "body_file": "bodies/ydx-yandexadditionalbot-versioned-suffix-word.txt",
+    "body_sha256": "b81f3c74ef3f5f5795a61ab4e4091880a9edd3f5a8c554a221db499f04ab9816",
+    "byte_size": 182,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/versioned-suffix-word/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-versioned-suffix-word-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-versioned-suffix-word-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-versioned-then-full--yandex-01",
+    "body_id": "ydx-yandexadditionalbot-versioned-then-full",
+    "body_file": "bodies/ydx-yandexadditionalbot-versioned-then-full.txt",
+    "body_sha256": "2417f70e7b4d6bccd87302c3a52cc21c63c7969a6c021f976f0e88ee52544f16",
+    "byte_size": 261,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/versioned-then-full/versioned",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-versioned-then-full-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-versioned-then-full-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-versioned-then-full--yandex-02",
+    "body_id": "ydx-yandexadditionalbot-versioned-then-full",
+    "body_file": "bodies/ydx-yandexadditionalbot-versioned-then-full.txt",
+    "body_sha256": "2417f70e7b4d6bccd87302c3a52cc21c63c7969a6c021f976f0e88ee52544f16",
+    "byte_size": 261,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/versioned-then-full/full",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-versioned-then-full-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-versioned-then-full-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-versioned-then-full--yandex-03",
+    "body_id": "ydx-yandexadditionalbot-versioned-then-full",
+    "body_file": "bodies/ydx-yandexadditionalbot-versioned-then-full.txt",
+    "body_sha256": "2417f70e7b4d6bccd87302c3a52cc21c63c7969a6c021f976f0e88ee52544f16",
+    "byte_size": 261,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/versioned-then-full/wildcard",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 8,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/versioned-then-full/wildcard"
+      }
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-versioned-then-full-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-versioned-then-full-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-versioned-then-full--yandex-04",
+    "body_id": "ydx-yandexadditionalbot-versioned-then-full",
+    "body_file": "bodies/ydx-yandexadditionalbot-versioned-then-full.txt",
+    "body_sha256": "2417f70e7b4d6bccd87302c3a52cc21c63c7969a6c021f976f0e88ee52544f16",
+    "byte_size": 261,
+    "crawler": "Yandex",
+    "request_target": "/yandexadditionalbot/versioned-then-full/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-versioned-then-full-yandex-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-versioned-then-full-yandex-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-versioned-then-full--yandexadditionalbot-01",
+    "body_id": "ydx-yandexadditionalbot-versioned-then-full",
+    "body_file": "bodies/ydx-yandexadditionalbot-versioned-then-full.txt",
+    "body_sha256": "2417f70e7b4d6bccd87302c3a52cc21c63c7969a6c021f976f0e88ee52544f16",
+    "byte_size": 261,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/versioned-then-full/versioned",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 2,
+        "type": "disallow",
+        "value": "/yandexadditionalbot/versioned-then-full/versioned"
+      }
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-versioned-then-full-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-versioned-then-full-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-versioned-then-full--yandexadditionalbot-02",
+    "body_id": "ydx-yandexadditionalbot-versioned-then-full",
+    "body_file": "bodies/ydx-yandexadditionalbot-versioned-then-full.txt",
+    "body_sha256": "2417f70e7b4d6bccd87302c3a52cc21c63c7969a6c021f976f0e88ee52544f16",
+    "byte_size": 261,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/versioned-then-full/full",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-versioned-then-full-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-versioned-then-full-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-versioned-then-full--yandexadditionalbot-03",
+    "body_id": "ydx-yandexadditionalbot-versioned-then-full",
+    "body_file": "bodies/ydx-yandexadditionalbot-versioned-then-full.txt",
+    "body_sha256": "2417f70e7b4d6bccd87302c3a52cc21c63c7969a6c021f976f0e88ee52544f16",
+    "byte_size": 261,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/versioned-then-full/wildcard",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-versioned-then-full-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-versioned-then-full-yandexadditionalbot-yandexadditionalbot-selection-v1"]
+  },
+  {
+    "case_id": "ydx-yandexadditionalbot-versioned-then-full--yandexadditionalbot-04",
+    "body_id": "ydx-yandexadditionalbot-versioned-then-full",
+    "body_file": "bodies/ydx-yandexadditionalbot-versioned-then-full.txt",
+    "body_sha256": "2417f70e7b4d6bccd87302c3a52cc21c63c7969a6c021f976f0e88ee52544f16",
+    "byte_size": 261,
+    "crawler": "YandexAdditionalBot",
+    "request_target": "/yandexadditionalbot/versioned-then-full/open",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-14-ydx-yandexadditionalbot-versioned-then-full-yandexadditionalbot-yandexadditionalbot-selection-v1", "obs-2026-12-17-ydx-yandexadditionalbot-versioned-then-full-yandexadditionalbot-yandexadditionalbot-selection-v1"]
   }
 ]

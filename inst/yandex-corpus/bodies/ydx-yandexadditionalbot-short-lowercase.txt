@@ -1,0 +1,5 @@
+User-agent: yandexadditional
+Disallow: /yandexadditionalbot/short-lowercase/candidate
+
+User-agent: *
+Disallow: /yandexadditionalbot/short-lowercase/wildcard

@@ -1,0 +1,5 @@
+User-agent: YandexAdditiona
+Disallow: /yandexadditionalbot/short-cut/candidate
+
+User-agent: *
+Disallow: /yandexadditionalbot/short-cut/wildcard

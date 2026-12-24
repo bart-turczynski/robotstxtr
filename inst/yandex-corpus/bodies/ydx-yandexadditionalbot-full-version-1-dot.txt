@@ -1,0 +1,5 @@
+User-agent: YandexAdditionalBot/1.
+Disallow: /yandexadditionalbot/full-version-1-dot/candidate
+
+User-agent: *
+Disallow: /yandexadditionalbot/full-version-1-dot/wildcard

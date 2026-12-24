@@ -9,6 +9,8 @@ them, and some lines with no colon, such as `Disallow /x`. What the page says
 about eleven names, three of them for `adidxbot`, describes 0.3.0. The union
 replay has not been run again. The current state is in
 [engine-disagreements.md](engine-disagreements.md), classes 13 and 14.
+It also vendors robotstxtyandex 0.5.0 (#93), where `YandexAdditionalBot` selects
+groups by a ranked list of names, `YandexAdditionalBot/1.0` first.
 
 robotstxtr can read a robots.txt file with Google's own matcher or with one of
 two independent libraries that imitate Bing and Yandex. This page says where

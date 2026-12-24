@@ -1,0 +1,8 @@
+User-agent: YandexAdditionalBot/1.0
+Disallow: /yandexadditionalbot/versioned-then-full/versioned
+
+User-agent: YandexAdditionalBot
+Disallow: /yandexadditionalbot/versioned-then-full/full
+
+User-agent: *
+Disallow: /yandexadditionalbot/versioned-then-full/wildcard

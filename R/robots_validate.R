@@ -412,12 +412,13 @@ validation_unsupported <- c(
 #'     a file over Google's 512,000 bytes the row says where the crawler
 #'     ends up is not stated, and only a line of the group naming the token
 #'     itself makes it info. A Bing or Yandex token is info and says how
-#'     the package's matcher selects the group: Bing and
-#'     \code{YandexAdditionalBot} compare the whole value, and
-#'     \code{YandexBot} (alias \code{Yandex}) takes a group only when its
-#'     value is a prefix of \code{YandexBot/3.0}, which such a value is
-#'     not; a value naming none is info. No matcher reads the named token
-#'     from the value.
+#'     the package's matcher selects the group: Bing compares the whole
+#'     value, \code{YandexBot} (alias \code{Yandex}) takes a group only
+#'     when its value is a prefix of \code{YandexBot/3.0}, and
+#'     \code{YandexAdditionalBot} only when its value is one of eight
+#'     spellings, such as \code{YandexAdditionalBot/1.0}, none of which
+#'     such a value is; a value naming none is info. No matcher reads the
+#'     named token from the value.
 #'     Latin letters with
 #'     diacritics are not look-alikes. Every other code names the agent as
 #'     written, and a code that names a cut value adds a sentence pointing
@@ -1619,17 +1620,19 @@ validation_unsupported <- c(
 #' value keeps the groups apart, and points to the `user_agent_cut` rows.
 #' It names the package's Bing matcher only when the token is a crawler the
 #' Bing backend evaluates (`bingbot`, `adidxbot`), and its Yandex matcher
-#' only for `YandexBot`, `Yandex` or `YandexAdditionalBot`, saying it merges
-#' only groups with the same whole value: it takes the groups naming the
-#' token whole, or for `YandexBot` and `Yandex` those whose value is the
-#' longest prefix of `YandexBot/3.0`. When an earlier group with the
+#' only for `YandexBot`, `Yandex` or `YandexAdditionalBot`: for the first
+#' two it merges only groups with the same whole value, the longest prefix of
+#' `YandexBot/3.0`, and for the third it does not read those groups together.
+#' When an earlier group with the
 #' rule shares a whole value with the repeat's group, as `User-agent: Foo`
 #' beside `User-agent: Foo` and `User-agent: 1bot` does, a matcher that
 #' compares the whole value merges them too, and the row keeps the plain
 #' message. A value the package's Bing matcher reads as bingbot (rule B2:
 #' the token followed by `/`, a space or `*`, as in `bingbot/2.0`) shares
 #' bingbot's whole value here, so `bingbot` beside `bingbot/2.0` also keeps
-#' the plain message.
+#' the plain message. So do `YandexAdditionalBot`, `YandexAdditionalBot/`,
+#' `YandexAdditionalBot/1` and `YandexAdditionalBot/1.`, which the package's
+#' Yandex matcher reads as one name.
 #'
 #' For `rule_query_parameter_position`, the scan reads the canonical value:
 #' led by `/` or `*`, not ending in `$`, with its first `?` followed by a
@@ -1659,7 +1662,9 @@ validation_unsupported <- c(
 #' matcher that compares the whole value, such as the package's Yandex
 #' matcher, misses the URL. A value Bing reads as bingbot (rule B2: the
 #' token followed by `/`, a space or `*`, as in `bingbot/1.0`) merges with
-#' bingbot's groups, as the package's Bing matcher merges them. `*`
+#' bingbot's groups, as the package's Bing matcher merges them, and
+#' `YandexAdditionalBot/1` with `YandexAdditionalBot`'s, as its Yandex
+#' matcher does. `*`
 #' and named crawlers are kept apart. A group no crawler reads, as under an
 #' empty `User-agent:` line, gets no row, as a rule before any User-agent
 #' line gets none. The example path writes each `*` as `x` and adds `a=1&`
@@ -1714,8 +1719,9 @@ validation_unsupported <- c(
 #' numbers, and a row is reported only where every crawler the group names
 #' agrees. `rule_slash_pair` merges on the whole User-agent value, a value
 #' the package's Bing matcher reads as bingbot (rule B2, as in
-#' `bingbot/2.0`) merging with `bingbot`, so a pair only Google's cut merge
-#' forms gets no row; `rule_slash_split` is
+#' `bingbot/2.0`) merging with `bingbot`, and one its Yandex matcher ranks
+#' with `YandexAdditionalBot` (`YandexAdditionalBot/1`) with that, so a pair
+#' only Google's cut merge forms gets no row; `rule_slash_split` is
 #' reported only where the whole-value merge and Google's merge give the
 #' same decisions and deciding lines. A body cut at `max_bytes` gets
 #' `rule_slash_pair`, which a later line cannot undo, but not
@@ -5166,6 +5172,12 @@ add_native_kinds <- function(groups, raw_lines, reads) {
                  n_lines = length(raw_lines)))
 }
 
+# The merge key of a cut value, `value` in ASCII lower case: `#` and its bytes
+# in hex.
+uncut_key <- function(value) {
+  paste0("#", paste(as.character(charToRaw(value)), collapse = ""))
+}
+
 # The merge key of each User-agent line for a matcher that compares the
 # whole value (ROBO-qwfoyouo): `key` where Google's matcher reads the value
 # whole (and "" for a global line), else the full value with ASCII upper
@@ -5766,6 +5778,20 @@ user_agent_cut_reach <- function(token, group, kept, all_agents,
        elsewhere = token_elsewhere, parent_elsewhere = parent_elsewhere)
 }
 
+# How the package's Yandex matcher selects a group for each crawler `token`
+# of its own that a browser-style value names, and that the value is no such
+# name.
+user_agent_cut_yandex_says <- function(token) {
+  ifelse(
+    ascii_lower(token) %in% yandex_tokens("ranked_names_only"),
+    paste0("Yandex matcher selects a group only when its value is one of the ",
+           "names it lists, such as `YandexAdditionalBot/1.0`, which this ",
+           "value is not"),
+    paste0("Yandex matcher selects a group only when its value is a prefix ",
+           "of `YandexBot/3.0`, which this value is not")
+  )
+}
+
 # The sentence a "browser" cut row (user_agent_cut_decide(), ROBO-cycexjvg)
 # adds: the value looks like a browser-style User-Agent header (`mozilla`,
 # the token read is `Mozilla`) or else a full one (a product, a version and
@@ -5783,10 +5809,9 @@ user_agent_cut_reach <- function(token, group, kept, all_agents,
 # says where the crawler ends up is not stated, in place of both claims. A
 # Bing or Yandex token: only how the package's matcher selects the group, as
 # the row stays info (owner's call, R4 framing of
-# design/ai-reader-validation-rules.md). Bing and `YandexAdditionalBot`
-# compare the whole value; `YandexBot` and its alias `Yandex` select a group
-# whose value is a prefix of `YandexBot/3.0` (prefix_else_wildcard,
-# yandex_supported_profiles_v1()), and no browser-style value is one: its
+# design/ai-reader-validation-rules.md). Bing compares the whole value;
+# Yandex's crawlers select a group by a prefix or by listed names
+# (user_agent_cut_yandex_says()), and no browser-style value is either: its
 # token read is `Mozilla` or an unlisted token followed by `/`.
 user_agent_cut_browser_sentence <- function(embedded, mozilla, reach,
                                             reached, global_read,
@@ -5834,12 +5859,8 @@ user_agent_cut_browser_sentence <- function(embedded, mozilla, reach,
     "%s It names `%s`, probably the crawler token meant: %s Google does not ",
     "read this line so%s"
   ), base, embedded, write, reaches)[weak]
-  prefix <- ascii_lower(embedded) %in% yandex_prefix_tokens()
-  how <-ifelse(bing, "Bing matcher compares the whole value",
-                "Yandex matcher compares the whole value")
-  how[prefix] <- paste0("Yandex matcher selects a group only when its value ",
-                        "is a prefix of `YandexBot/3.0`, which this value is ",
-                        "not")
+  how <- ifelse(bing, "Bing matcher compares the whole value",
+                user_agent_cut_yandex_says(embedded))
   other <- !is.na(embedded) & !google
   sentence[other] <- sprintf(paste0(
     "%s It names `%s`, likely the crawler token meant: %s The package's %s, ",
@@ -6357,7 +6378,8 @@ user_agent_near_miss_reader <- function(token, table) {
       kind = if (row$reader %in% c("bing", "yandex")) row$reader else "google",
       preset = if (row$reader %in% agent_preset_ids_v1()) row$reader,
       name = token, token = row$matcher_token, parent = row$parent_token,
-      star = row$group_selection != "exact_only", recorded = TRUE
+      star = !row$group_selection %in% star_ignoring_selection_modes_v1(),
+      recorded = TRUE
     ))
   }
   yandex <- startsWith(low, "yandex")
@@ -11354,15 +11376,22 @@ duplicate_rule_repeats <- function(rules, expand) {
 # crawler it matches by token and suffix, the token followed by `/`, a space
 # or `*` (`bingbot/2.0`, `bingbot spider`, `bingbot*`; robotstxtbing 0.2.0,
 # ROBO-mtjcdmjm), keys as that token, so its groups merge with the token's.
+# So do the names the Yandex matcher ranks with `YandexAdditionalBot`
+# (robotstxtyandex 0.5.0), as far as Google reads that token from them: not
+# `YandexAdditional`, another crawler to every other reader, nor
+# `YandexAdditionalBot/1.0`, which outranks it.
 validation_whole_value_keys <- function(agents) {
   uncut <- agents$uncut
+  for (token in yandex_tokens("ranked_names_only")) {
+    names <- paste0(token, c("/", "/1", "/1."))
+    uncut[uncut %in% vapply(names, uncut_key, "")] <- token
+  }
   profiles <- bing_supported_profiles_v1()
   suffixed <- profiles$accepted_token[
     profiles$group_selection == "exact_or_suffix_else_wildcard"
   ]
   for (token in ascii_lower(suffixed)) {
-    # A cut key is `#` and the lower-cased value's hex bytes.
-    lead <- paste0("#", paste(as.character(charToRaw(token)), collapse = ""))
+    lead <- uncut_key(token)
     hit <- Reduce(`|`, lapply(paste0(lead, c("2f", "20", "2a")), function(p) {
       startsWith(uncut, p)
     }))
@@ -11375,9 +11404,10 @@ validation_whole_value_keys <- function(agents) {
 # matcher. A matcher that compares the whole value merges two groups for a
 # crawler whose value both name, so the repeat is Google's only when no
 # earlier line holding the same rule sits in a group sharing a whole value
-# (validation_whole_value_keys(), with Bing's B2 suffix merge; `*` for a
-# global line) with the repeat's group. Where one does, a crawler going by
-# that value gets the rule twice there too, and the row keeps the plain text.
+# (validation_whole_value_keys(), with Bing's B2 suffix merge and Yandex's
+# listed names; `*` for a global line) with the repeat's group. Where one
+# does, a crawler going by that value gets the rule twice there too, and the
+# row keeps the plain text.
 duplicate_rule_cut_only <- function(groups, rules, owner) {
   agents <- groups$agents
   if (length(owner) == 0L || all(agents$uncut == agents$key)) {
@@ -11420,25 +11450,26 @@ duplicate_rule_cut_engines <- function() {
   })
 }
 
-# The Yandex selectors, folded to ASCII lower case, whose group is the one
-# whose value is the longest prefix of `YandexBot/3.0` (`YandexBot` and its
-# alias `Yandex`; prefix_else_wildcard, yandex_supported_profiles_v1()),
-# not the one naming the token whole.
-yandex_prefix_tokens <- function() {
+# The Yandex selectors, folded to ASCII lower case, that select their groups
+# as `mode` says (yandex_supported_profiles_v1()): `prefix_else_wildcard`,
+# those whose value is the longest prefix of `YandexBot/3.0` (`YandexBot` and
+# its alias `Yandex`), or `ranked_names_only`, those with the highest-ranked
+# of the names it lists (`YandexAdditionalBot`).
+yandex_tokens <- function(mode) {
   profiles <- yandex_supported_profiles_v1()
-  ascii_lower(profiles$accepted_token[
-    profiles$group_selection == "prefix_else_wildcard"
-  ])
+  ascii_lower(profiles$accepted_token[profiles$group_selection == mode])
 }
 
 # Who keeps the merged groups apart, for the tokens Google reads (`keys`).
 # An engine is named only when a token is one of the crawlers its backend
 # evaluates (`engines`, from duplicate_rule_cut_engines()); otherwise the
 # sentence names no engine. Bing compares the whole value (its B2 suffix
-# merge keeps the plain row, duplicate_rule_cut_only()). Yandex takes the
-# groups of one value only, the token whole (`YandexAdditionalBot`) or the
-# longest prefix of `YandexBot/3.0` (yandex_prefix_tokens()), so it merges
-# only groups with the same whole value.
+# merge keeps the plain row, duplicate_rule_cut_only()). For `YandexBot`
+# Yandex takes the groups of one value only, the longest prefix of
+# `YandexBot/3.0`, so it merges only groups with the same whole value. For
+# `YandexAdditionalBot` it can merge two values (`YandexAdditionalBot` and
+# `YandexAdditionalBot/1`), but those keep the plain row, so it does not read
+# the groups of a cut-only one together.
 duplicate_rule_cut_apart <- function(keys, engines) {
   hit <- vapply(engines, function(accepted) any(keys %in% accepted),
                 logical(1L))
@@ -11451,13 +11482,23 @@ duplicate_rule_cut_apart <- function(keys, engines) {
     return(paste("The package's Bing matcher compares the whole value and",
                  "keeps the groups apart"))
   }
+  yandex <- duplicate_rule_cut_yandex(keys)
   if (identical(engines, "Yandex")) {
-    return(paste("The package's Yandex matcher merges only groups with the",
-                 "same whole value and keeps the groups apart"))
+    return(paste("The package's Yandex matcher", yandex,
+                 "and keeps the groups apart"))
   }
   paste("The package's Bing matcher compares the whole value, and its Yandex",
-        "matcher merges only groups with the same whole value; both keep the",
-        "groups apart")
+        "matcher", paste0(yandex, ";"), "both keep the groups apart")
+}
+
+# What duplicate_rule_cut_apart() says the Yandex matcher does with the groups
+# of the tokens `keys`.
+duplicate_rule_cut_yandex <- function(keys) {
+  if (any(keys %in% yandex_tokens("ranked_names_only"))) {
+    "does not read these groups together"
+  } else {
+    "merges only groups with the same whole value"
+  }
 }
 
 # For each group in `wanted`, a column of three message parts. The first is
@@ -17412,6 +17453,21 @@ joined_or <- function(items) {
   paste0(toString(items[-n]), " or ", items[[n]])
 }
 
+# How the matcher of the backend that evaluates the crawler `token`, in ASCII
+# lower case, compares a User-agent value. A value holding a look-alike holds
+# a byte over 0x7F, so it is no prefix of `YandexBot/3.0` and none of the names
+# listed for `YandexAdditionalBot` either.
+lookalike_core_says <- function(token) {
+  if (token %in% yandex_tokens("prefix_else_wildcard")) {
+    paste0("takes a group only when its value, as written, is a prefix ",
+           "of `YandexBot/3.0`")
+  } else if (token %in% yandex_tokens("ranked_names_only")) {
+    "takes a group only when its value, as written, is a name it lists"
+  } else {
+    "compares the whole value as written"
+  }
+}
+
 # By cut row, the look-alike sentences of its written value (`values`, as
 # the parser kept them), or "" (ROBO-wtixhwlo). The ASCII spelling is
 # what a matcher that compares bytes would need, so the sentence says none
@@ -17433,7 +17489,6 @@ user_agent_lookalike_notes <- function(values) {
   attr(out, "unseen")[found] <- vapply(notes[found], `[[`, logical(1L),
                                        "unseen")
   engines <- duplicate_rule_cut_engines()
-  prefix <- yandex_prefix_tokens()
   out[found] <- vapply(notes[found], function(note) {
     folded <- ascii_lower(note$spelled)
     named <- if (!note$unseen) {
@@ -17441,14 +17496,7 @@ user_agent_lookalike_notes <- function(values) {
         folded %in% accepted
       }, logical(1L))]
     }
-    # A value holding a look-alike holds a byte over 0x7F, so it is no
-    # prefix of `YandexBot/3.0` either.
-    how <- if (folded %in% prefix) {
-      paste0("takes a group only when its value, as written, is a prefix ",
-             "of `YandexBot/3.0`")
-    } else {
-      "compares the whole value as written"
-    }
+    how <- lookalike_core_says(folded)
     paste0(
       note$sentence, ", which no byte compare matches to this value.",
       if (length(named) > 0L) {

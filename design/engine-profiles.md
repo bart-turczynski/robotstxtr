@@ -241,9 +241,13 @@ under the google ruleset cites this section.
   2026-12-04; robotstxtyandex 0.3.0, YDX-uawkbqtk; yandex-corpus `ydx-crawler-yandexbot-*`;
   ROBO-hegmdbon). So `YandexB`, `YandexBot/3` and `Yandex` groups bind YandexBot, a YandexBot group
   beats a Yandex group, and `YandexBot/4.0`, `Yandex/1.0` and `YandexBot 3.0` do not bind. The v1
-  `yandex` backend, profile `yandex-0.2.0`, accepts `YandexBot` and its alias `Yandex` on that
-  rule, and `YandexAdditionalBot`, its own groups only, matched exactly (`exact_only`; owner
-  decision 2026-12-06). No other Yandex robot has a profile; any other token is assigned the core's
+  `yandex` backend, profile `yandex-0.3.0`, accepts `YandexBot` and its alias `Yandex` on that
+  rule, and `YandexAdditionalBot`, which never falls back to `*` (`ranked_names_only`,
+  `tester_observed`, 2026-12-14 and 2026-12-17; robotstxtyandex 0.5.0, #93): the groups named
+  `YandexAdditionalBot/1.0`, else those named `YandexAdditional`, `YandexAdditional/`,
+  `YandexAdditional/1.0`, `YandexAdditionalBot`, `YandexAdditionalBot/`, `YandexAdditionalBot/1`
+  or `YandexAdditionalBot/1.`. The tester showed the names and two pairs; the ranks of other
+  combinations are the library's policy. No other Yandex robot has a profile; any other token is assigned the core's
   generic mode (`project_behavior`, YDX-vmsxfcsc), which the backend refuses.
 - <a id="group-selection-bing"></a>`bing` — `bingbot`'s own groups, else `*`, discarding others. A
   `User-agent` value of `bingbot` followed by `/`, a space or `*` (`bingbot/2.0`, `bingbot 2.0`,

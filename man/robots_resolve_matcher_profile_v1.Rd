@@ -44,7 +44,11 @@ identifier rule too, although \code{\link[=robots_evaluate_text_v1]{robots_evalu
 
 \code{group_selection} says which groups the profile reads:
 \code{"exact_only"}, the groups naming it and never \verb{User-agent: *}
-(\code{YandexAdditionalBot}, \code{adidxbot}); \code{"exact_or_suffix_else_wildcard"},
+(\code{adidxbot}); \code{"ranked_names_only"}, the groups named
+\code{YandexAdditionalBot/1.0}, else those named \code{YandexAdditional},
+\code{YandexAdditionalBot} or one of five more spellings, such as
+\code{YandexAdditional/1.0}, and never \verb{User-agent: *}
+(\code{YandexAdditionalBot}); \code{"exact_or_suffix_else_wildcard"},
 the groups naming it whole or followed by \code{/}, a space or \code{*}
 (\code{bingbot/2.0}), else \code{*} (\code{bingbot}); \code{"prefix_else_wildcard"}, the
 groups whose value is the longest prefix of \code{YandexBot/3.0}, at least

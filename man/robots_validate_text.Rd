@@ -455,12 +455,13 @@ only "probably", when another line of the group still reaches it. In
 a file over Google's 512,000 bytes the row says where the crawler
 ends up is not stated, and only a line of the group naming the token
 itself makes it info. A Bing or Yandex token is info and says how
-the package's matcher selects the group: Bing and
-\code{YandexAdditionalBot} compare the whole value, and
-\code{YandexBot} (alias \code{Yandex}) takes a group only when its
-value is a prefix of \code{YandexBot/3.0}, which such a value is
-not; a value naming none is info. No matcher reads the named token
-from the value.
+the package's matcher selects the group: Bing compares the whole
+value, \code{YandexBot} (alias \code{Yandex}) takes a group only
+when its value is a prefix of \code{YandexBot/3.0}, and
+\code{YandexAdditionalBot} only when its value is one of eight
+spellings, such as \code{YandexAdditionalBot/1.0}, none of which
+such a value is; a value naming none is info. No matcher reads the
+named token from the value.
 Latin letters with
 diacritics are not look-alikes. Every other code names the agent as
 written, and a code that names a cut value adds a sentence pointing
@@ -1662,17 +1663,19 @@ then a count), says a matcher comparing the whole
 value keeps the groups apart, and points to the \code{user_agent_cut} rows.
 It names the package's Bing matcher only when the token is a crawler the
 Bing backend evaluates (\code{bingbot}, \code{adidxbot}), and its Yandex matcher
-only for \code{YandexBot}, \code{Yandex} or \code{YandexAdditionalBot}, saying it merges
-only groups with the same whole value: it takes the groups naming the
-token whole, or for \code{YandexBot} and \code{Yandex} those whose value is the
-longest prefix of \code{YandexBot/3.0}. When an earlier group with the
+only for \code{YandexBot}, \code{Yandex} or \code{YandexAdditionalBot}: for the first
+two it merges only groups with the same whole value, the longest prefix of
+\code{YandexBot/3.0}, and for the third it does not read those groups together.
+When an earlier group with the
 rule shares a whole value with the repeat's group, as \code{User-agent: Foo}
 beside \code{User-agent: Foo} and \verb{User-agent: 1bot} does, a matcher that
 compares the whole value merges them too, and the row keeps the plain
 message. A value the package's Bing matcher reads as bingbot (rule B2:
 the token followed by \code{/}, a space or \code{*}, as in \code{bingbot/2.0}) shares
 bingbot's whole value here, so \code{bingbot} beside \code{bingbot/2.0} also keeps
-the plain message.
+the plain message. So do \code{YandexAdditionalBot}, \verb{YandexAdditionalBot/},
+\code{YandexAdditionalBot/1} and \code{YandexAdditionalBot/1.}, which the package's
+Yandex matcher reads as one name.
 
 For \code{rule_query_parameter_position}, the scan reads the canonical value:
 led by \code{/} or \code{*}, not ending in \code{$}, with its first \verb{?} followed by a
@@ -1702,7 +1705,9 @@ case, so a twin only Google's cut merge supplies keeps the row, as a
 matcher that compares the whole value, such as the package's Yandex
 matcher, misses the URL. A value Bing reads as bingbot (rule B2: the
 token followed by \code{/}, a space or \code{*}, as in \code{bingbot/1.0}) merges with
-bingbot's groups, as the package's Bing matcher merges them. \code{*}
+bingbot's groups, as the package's Bing matcher merges them, and
+\code{YandexAdditionalBot/1} with \code{YandexAdditionalBot}'s, as its Yandex
+matcher does. \code{*}
 and named crawlers are kept apart. A group no crawler reads, as under an
 empty \verb{User-agent:} line, gets no row, as a rule before any User-agent
 line gets none. The example path writes each \code{*} as \code{x} and adds \verb{a=1&}
@@ -1757,8 +1762,9 @@ merge as the matchers merge them, every row keeps the original line
 numbers, and a row is reported only where every crawler the group names
 agrees. \code{rule_slash_pair} merges on the whole User-agent value, a value
 the package's Bing matcher reads as bingbot (rule B2, as in
-\code{bingbot/2.0}) merging with \code{bingbot}, so a pair only Google's cut merge
-forms gets no row; \code{rule_slash_split} is
+\code{bingbot/2.0}) merging with \code{bingbot}, and one its Yandex matcher ranks
+with \code{YandexAdditionalBot} (\code{YandexAdditionalBot/1}) with that, so a pair
+only Google's cut merge forms gets no row; \code{rule_slash_split} is
 reported only where the whole-value merge and Google's merge give the
 same decisions and deciding lines. A body cut at \code{max_bytes} gets
 \code{rule_slash_pair}, which a later line cannot undo, but not

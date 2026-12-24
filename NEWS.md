@@ -46,6 +46,8 @@
 
 * The `bing` backend obeys some lines with no colon for `bingbot` and `adidxbot`, such as `Disallow /x` and `Allow /x`, so such files can change their answer; other tokens still ignore them (#86).
 
+* `YandexAdditionalBot` on the `yandex` backend also follows groups named `YandexAdditional` or `YandexAdditionalBot/1.0`, the latter ahead of its bare name, so answers can change both ways: `ranked_names_only` (#93).
+
 * Validator: new `user_agent_product_name` notes that `User-agent: Claude` is a product name and the crawler is called `ClaudeBot` (#55).
 
 * Validator: new `user_agent_near_miss` reports a misspelled crawler name such as `Googlebot-Imag`; `extra_crawlers` adds names of your own (ROBO-zinrdljp).
@@ -67,7 +69,7 @@
 
 * `fetch_allow_ranges` preserves metadata-endpoint errors with ssrfr 1.1.0 and rejects zero-padded exact endpoint ranges (ROBO-yecdcaqx).
 
-* `robots_compare_documents()` fills Yandex's rules, groups, other lines and `selected_group_lines` from robotstxtyandex 0.4.0's own parse inventory (ROBO-yvcpayax).
+* `robots_compare_documents()` fills Yandex's rules, groups, other lines and `selected_group_lines` from the Yandex library's own parse inventory (ROBO-yvcpayax).
 * New `robots_inspect_user_agents()` preserves declaration bytes, separates RFC syntax from backend interpretation, and reports auditable spelling views and counts (ROBO-lfxjkycf).
 
 * AI readers model the seven HTTP failure codes observed on 2026-12-07; evidence notes distinguish measured URL and size behavior from intentional divergences (ROBO-plbstvvt).
@@ -85,7 +87,7 @@
 * `claude` reader: each invalid UTF-8 sequence in robots.txt reads as U+FFFD before matching, as Claude-User did (2026-12-07 and 2026-12-08 probes); the size limit still counts served bytes (ROBO-gjhhpmaf).
 * `robots_validate_text()` drops its Claude-User statements (wildcard inheritance, `query_slash_encoded`, the `rule_slash_split` sentence) on a body that is not valid UTF-8 (ROBO-gjhhpmaf).
 * `chatgpt` reader: an OAI-SearchBot group beside a separate ChatGPT-User group, and no group beside only `ChatGPT`, `OpenAI` or `OAI` groups, are `observed`; `wildcard_group_not_obeyed` agrees (ROBO-ljqhrlgx).
-* The `bing` backend is now robotstxtbing 0.4.0 and the `yandex` backend robotstxtyandex 0.3.1 (profile `yandex-0.2.0`); `matcher_revision` names the new pins (ROBO-jtsmzesl).
+* The `bing` backend is now robotstxtbing 0.4.0 and the `yandex` backend robotstxtyandex 0.5.0 (profile `yandex-0.3.0`); `matcher_revision` names the new pins (ROBO-jtsmzesl).
 * The `bing` backend ends a stacked `User-agent` run at an unrecognized line without a colon (ROBO-jtsmzesl).
 * The `yandex` backend reads `YandexBot`, with `Yandex` as its alias, selecting the group naming the longest prefix of `YandexBot/3.0`: `group_selection` `prefix_else_wildcard` (ROBO-hegmdbon).
 * The `bing` backend reads `bingbot/2.0`, `bingbot 2.0` and `bingbot*` groups as bingbot's: `group_selection` `exact_or_suffix_else_wildcard` (ROBO-mtjcdmjm).

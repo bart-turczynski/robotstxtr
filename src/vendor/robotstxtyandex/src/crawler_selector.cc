@@ -17,9 +17,24 @@ constexpr std::string_view kYandexBotIdentity = "YandexBot/3.0";
 constexpr std::size_t kYandexBotMinPrefixLength = 6;  // `Yandex`
 constexpr std::string_view kYandexAdditionalBotToken = "YandexAdditionalBot";
 
-// The length by which `value` selects under `selector`, or 0 when it does not.
-std::size_t SelectingLength(std::string_view value,
-                            const ProfileSelector& selector) noexcept {
+// The rank by which `value` selects under `selector`, or 0 when it does not.
+std::size_t SelectionRank(std::string_view value,
+                          const ProfileSelector& selector) noexcept {
+  if (selector.profile == SelectionProfile::yandex_additional_bot_profile) {
+    // SPEC §8: only this complete version outranked a bare name in pairs.
+    if (AsciiCaseEqual(value, "YandexAdditionalBot/1.0")) {
+      return 2;
+    }
+    for (const auto name : {"YandexAdditional", "YandexAdditionalBot",
+                            "YandexAdditional/", "YandexAdditional/1.0",
+                            "YandexAdditionalBot/", "YandexAdditionalBot/1",
+                            "YandexAdditionalBot/1."}) {
+      if (AsciiCaseEqual(value, name)) {
+        return 1;
+      }
+    }
+    return 0;
+  }
   if (value.size() < selector.min_prefix_length ||
       value.size() > selector.identity.size()) {
     return 0;
@@ -94,14 +109,13 @@ TokenRuleSelection SelectTokenAccessRules(const std::vector<Group>& groups,
                                           const ProfileSelector& selector) {
   TokenRuleSelection selection{{}, SelectionTier::none, {}};
 
-  // A selector with an empty identity selects nothing by name: the length 0
-  // stands for "does not select".
+  // Zero means no named match. Only a higher rank suppresses a group.
   std::size_t best = 0;
   for (const Group& group : groups) {
     for (const CrawlerToken& crawler : group.crawlers) {
-      const std::size_t length = SelectingLength(crawler.value, selector);
-      if (length > best) {
-        best = length;
+      const std::size_t rank = SelectionRank(crawler.value, selector);
+      if (rank > best) {
+        best = rank;
       }
     }
   }
@@ -129,7 +143,7 @@ TokenRuleSelection SelectTokenAccessRules(const std::vector<Group>& groups,
     for (const CrawlerToken& crawler : group.crawlers) {
       const bool qualifies =
           selection.tier == SelectionTier::named
-              ? SelectingLength(crawler.value, selector) == best
+              ? SelectionRank(crawler.value, selector) == best
               : crawler.value == "*";
       if (qualifies) {
         selected.qualifying_user_agent_lines.push_back(crawler.location.line);

@@ -129,7 +129,8 @@ nor on any other ruleset with the google backend (2.4).
 `exact_only`, both `tester_observed` (`bing_supported_profiles_v1()`).
 
 **yandex.** `YandexBot` and its alias `Yandex` in `prefix_else_wildcard`, and
-`YandexAdditionalBot` in `exact_only`, all `tester_observed`
+`YandexAdditionalBot` in `ranked_names_only` (`exact_only` until
+robotstxtyandex 0.5.0, 2026-12-24), all `tester_observed`
 (`yandex_supported_profiles_v1()`).
 
 Two changes inside 0.4.0 moved the bing and yandex rows. Both arrived through
@@ -150,8 +151,9 @@ robotstxtyandex 0.3.0; schema revision `2026-12-06.1`):
   `YandexBot` accepted as the robot name and `Yandex` kept as its alias
   (tester 2026-11-30 and 2026-12-04; corpus `ydx-crawler-yandexbot-*`;
   YDX-uawkbqtk). The profile is `yandex-0.2.0`, profile id `yandex`, mode
-  `prefix_else_wildcard`. `YandexAdditionalBot` keeps exact matching (owner
-  decision, 2026-12-06).
+  `prefix_else_wildcard`. `YandexAdditionalBot` kept exact matching (owner
+  decision, 2026-12-06) until robotstxtyandex 0.5.0, profile
+  `yandex-0.3.0`, gave it ranked names (#93, 2026-12-24).
 
 The generic mode in 2.3 MUST NOT inherit either widening. A tolerance
 recorded for one vendor token stays with that token.
@@ -323,7 +325,7 @@ every ruleset in `engine_rulesets_v1()`. Sources are the exact strings of
 | `bing` or none | any | `bing` | adidxbot | `exact_only` | `tester_observed` | S4 | — |
 | `bing` or none | any | `bing` | any other passing 2.1 | `exact_else_wildcard` | `project_behavior` | S11 | N4 if msnbot; N6 until U4 |
 | `yandex` or none | any | `yandex` | YandexBot, Yandex | `prefix_else_wildcard` | `tester_observed` | S5 | — |
-| `yandex` or none | any | `yandex` | YandexAdditionalBot | `exact_only` | `tester_observed` | S5 | — |
+| `yandex` or none | any | `yandex` | YandexAdditionalBot | `ranked_names_only` | `tester_observed` | S5 | — |
 | `yandex` or none | any | `yandex` | any other passing 2.1 | `exact_else_wildcard` | `project_behavior` | S12 | N3 if a Yandex family token; N6 until U4 |
 | `rfc9309` or none | any | `rfc9309` | any passing 2.1 | `exact_else_wildcard` | `application_choice` | S13 | — |
 | any or none | any | `google`, `bing`, `yandex` | a token 2.1 refuses | NA | NA | NA | — (the refused row of 3.3) |
@@ -926,8 +928,8 @@ and Date the exact `readers$group_selection$measured` value (section 6).
 | google × AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google, APIs-Google | `exact_only` | `documented` | S2 | Google's special-case-crawlers page, read on that date | 2026-11-09 |
 | bing × bingbot | `exact_or_suffix_else_wildcard` | `tester_observed` | S4 | robotstxtbing 0.4.0 release manifest, profile `bingbot-2026-12-24.1`; 45 of 83 accepted tester cells; the suffix forms from the B2 plans `bingbot-ua-suffix-*-v1` (ROBO-mtjcdmjm) | 2026-07-23 and 2026-11-16 to 2026-11-26 |
 | bing × adidxbot | `exact_only` | `tester_observed` | S4 | the same manifest, profile `adidxbot-2026-12-24.1`; 38 of 83 cells; the date is the evidence cutoff | 2026-07-23 |
-| yandex × YandexBot, Yandex | `prefix_else_wildcard` | `tester_observed` | S5 | profile `yandex-0.2.0`; corpus cases `ydx-crawler-yandexbot-*` (ROBO-hegmdbon, YDX-uawkbqtk); `Yandex` is the alias of the same profile | 2026-11-30 and 2026-12-04 |
-| yandex × YandexAdditionalBot | `exact_only` | `tester_observed` | S5 | the same profile; 51 of 442 corpus cases; exact matching kept by owner decision, 2026-12-06 | 2026-07-17 |
+| yandex × YandexBot, Yandex | `prefix_else_wildcard` | `tester_observed` | S5 | profile `yandex-0.3.0`; corpus cases `ydx-crawler-yandexbot-*` (ROBO-hegmdbon, YDX-uawkbqtk); `Yandex` is the alias of the same profile | 2026-11-30 and 2026-12-04 |
+| yandex × YandexAdditionalBot | `ranked_names_only` | `tester_observed` | S5 | the same profile; 115 of 564 corpus cases, 58 of them the selection cases of those two runs; the names and two pairs were observed, other rank combinations are the library's policy (#93) | 2026-12-14 and 2026-12-17 |
 | chatgpt × ChatGPT-User → OAI-SearchBot | `exact_only` on `OAI-SearchBot` (a redirect) | `observed`; a result row's own tier is its deciding case's (section 10) | S7 | converters/openai.md, AGEN-anxylhbt: an OAI-SearchBot group binds, alone, stacked with ChatGPT-User or beside a stricter `*`; a ChatGPT-User, GPTBot or `*` group alone does not; the `*` and OAI-SearchBot cases held again on fresh hosts 2026-12-02 (ROBO-kmhnnvuf); beside an OAI-SearchBot group, a separate ChatGPT-User group neither adds nor lifts a block and `*` supplies no rules (AGEN-ypakknxh, 2026-12-07; on the strict reading, which drops the 8 API refusals of unconfirmed wording, each refused cell rests on one chat ask, which supports but does not decide it), and a `ChatGPT`, `OpenAI` or `OAI` group does not bind it (AGEN-hpjulvuu, 2026-12-07; inconclusive on the strict reading, which drops API refusals of unconfirmed wording). A group naming any other token is untested | 2026-11-13 to 2026-11-16, 2026-12-02 and 2026-12-07 |
 | claude × Claude-User | `exact_else_wildcard` | `observed`; a result row's own tier is its deciding case's (section 10) | S8 | claude-blocklist.md; engine-profiles.md §5i; converters/claude-server.md "robots.txt": its own group binds (2026-10-31; 2026-11-08 on the `cl-rb2` paths its own group disallowed, in a file whose `*` group disallowed other paths), `*` binds in a file naming no group (2026-11-16); its own group overrides `*`, not merged with it, and a group naming only Claude-SearchBot, ClaudeBot, anthropic-ai or claude-web (AGEN-olwbyctv), `Claude`, `Anthropic` or `Claude-` (AGEN-hpjulvuu) does not bind it (2026-12-07, "Which groups bind Claude-User" and "Root tokens and letter case"), nor one naming only OAI-SearchBot (ROBO-kmhnnvuf K4, 2026-12-02). A sibling's group beside a `*` group, and any other token's group, are untested | 2026-11-12 to 13, 2026-12-02 and 2026-12-07 |
 | claude × ClaudeBot | `exact_else_wildcard` | `assumed` | S9 | maintainer decision B, 2026-11-28; divergence: claude-blocklist.md "How ClaudeBot reads robots.txt", AGEN-sutozgdb, the crawl of that date | 2026-11-22 |

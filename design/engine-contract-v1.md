@@ -546,7 +546,7 @@ every `rfc9309` row too; since then a valid `rfc9309`-backend row is
 | google (google ruleset) | a `crawler_tokens` row | the row's mode | `documented` |
 | google | any other token, or another ruleset | `exact_else_wildcard` | `documented` |
 | bing | `bingbot` / `adidxbot` | `exact_or_suffix_else_wildcard` / `exact_only` | `tester_observed` |
-| yandex | `YandexBot` and its alias `Yandex` / `YandexAdditionalBot` | `prefix_else_wildcard` / `exact_only` | `tester_observed` |
+| yandex | `YandexBot` and its alias `Yandex` / `YandexAdditionalBot` | `prefix_else_wildcard` / `ranked_names_only` | `tester_observed` |
 | bing, yandex | any other token | `exact_else_wildcard` (the cores' generic mode, which the vendored backends still refuse) | `project_behavior` |
 | chatgpt | `ChatGPT-User` | `exact_only` on `OAI-SearchBot` (a redirect) | `observed`, or `inferred` by its deciding case (below) |
 | claude | `Claude-User` / `ClaudeBot` | `exact_else_wildcard` | `observed`, or `inferred` by its deciding case (below) / `assumed` |
@@ -1419,7 +1419,7 @@ Each such backend's `matcher_capability` entry carries three additional fields:
 
 `group_selection` is normative. Schema revision `2026-12-06.1` (ROBO-jtsmzesl,
 at robotstxtbing 0.2.0 and robotstxtyandex 0.3.0) adds two values to the two it
-had:
+had, and `2026-12-23.1` (robotstxtyandex 0.5.0) a fifth, `ranked_names_only`:
 
 | value | meaning |
 |---|---|
@@ -1427,6 +1427,7 @@ had:
 | `exact_only` | Merge every group naming this token exactly, and never fall back to a wildcard group. A robots.txt containing only `User-agent: *` constrains this profile not at all. |
 | `exact_or_suffix_else_wildcard` | Merge every group whose value is the token, or the token followed by `/`, a space or `*` (`bingbot/2.0`, `bingbot 2.0`, `bingbot*`). Only if no such group exists, merge the `User-agent: *` groups (Bing rule B2, ROBO-mtjcdmjm). |
 | `prefix_else_wildcard` | Merge the groups whose value is the longest ASCII case-insensitive prefix of the robot's full name (`YandexBot/3.0`) at least `Yandex` long, so `Yandex`, `YandexB` and `YandexBot/3` groups select and a longer one wins. Only if no such group exists, merge the `User-agent: *` groups (ROBO-hegmdbon). |
+| `ranked_names_only` | Merge the groups whose whole value, in any ASCII case, is a listed name of the highest rank present: `YandexAdditionalBot/1.0`; else `YandexAdditional`, `YandexAdditional/`, `YandexAdditional/1.0`, `YandexAdditionalBot`, `YandexAdditionalBot/`, `YandexAdditionalBot/1` or `YandexAdditionalBot/1.`. Never fall back to a wildcard group (robotstxtyandex 0.5.0, #93). |
 
 The published sets:
 
@@ -1434,7 +1435,7 @@ The published sets:
 |---|---|---|---|
 | `yandex` | `yandex` | `YandexBot` | `prefix_else_wildcard` |
 | `yandex` | `yandex` | `Yandex` | `prefix_else_wildcard` |
-| `yandex` | `yandex_additional_bot` | `YandexAdditionalBot` | `exact_only` |
+| `yandex` | `yandex_additional_bot` | `YandexAdditionalBot` | `ranked_names_only` |
 | `bing` | `bingbot` | `bingbot` | `exact_or_suffix_else_wildcard` |
 | `bing` | `adidxbot` | `adidxbot` | `exact_only` |
 
@@ -1443,9 +1444,10 @@ select the same profile and answer alike. Up to schema revision `2026-12-04.1`
 the yandex profile accepted only `Yandex`, read as `exact_else_wildcard`, and
 bingbot was `exact_else_wildcard`. The profiles within a backend are
 **not interchangeable**, which is why the contract publishes rows rather than a
-bare token vector. The `exact_only` pattern is vendor-neutral: the Yandex
-"Additional" family and Bing's AdIdxBot both behave this way, and
-YandexAdditionalBot keeps exact matching by owner decision (2026-12-06).
+bare token vector. Ignoring `*` is vendor-neutral: the Yandex "Additional"
+family and Bing's AdIdxBot both do. From `2026-12-06.1` until `2026-12-23.1`
+YandexAdditionalBot was `exact_only`, by owner decision; the ranked names
+replaced that on 2026-12-24.
 
 A backend whose `token_policy` is `arbitrary_valid` (`google`) or `rfc9309`
 publishes none of the three fields — its accepted set is not closed, so there

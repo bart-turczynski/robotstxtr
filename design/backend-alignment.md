@@ -107,7 +107,7 @@ comments or committed corpus.
 ## Work that can advance independently
 
 As of 2026-11-23, not refreshed. Since then both sibling releases have shipped
-and are vendored (robotstxtbing 0.4.0, robotstxtyandex 0.4.0), so the Bing and
+and are vendored (robotstxtbing 0.4.0, robotstxtyandex 0.5.0), so the Bing and
 Yandex rows describe the state before them.
 
 | Lane | Next work | Join point |

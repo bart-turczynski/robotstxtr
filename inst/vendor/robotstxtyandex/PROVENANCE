@@ -15,63 +15,63 @@ Import record
 -------------
 The 0.2.0 payload was frozen manifest-first (ROBO-zfhakxcn, YI2, 2026-07-18)
 and imported byte for byte by a later unit (ROBO-qxfbkuyp, YI3a). This record
-describes the 0.4.0 re-vendor (ROBO-yvcpayax, 2026-12-11), which replaced the
-0.3.1 payload and the machine-readable manifest
+describes the 0.5.0 re-vendor (robotstxtr#93, 2026-12-24), which replaced the
+0.4.0 payload and the machine-readable manifest
 (`inst/vendor/robotstxtyandex/MANIFEST.dcf`) in one unit. The integration
-contract for this pin is `design/robotstxtyandex-integration-v2-spec.md`
-(`robotstxtr.yandex-backend/v2`).
+contract for this pin is `design/robotstxtyandex-integration-v3-spec.md`
+(`robotstxtr.yandex-backend/v3`).
 
 Immutable pin identity
 ----------------------
-  Library version:            0.4.0
-  Payload Git revision:       4cd80feea74c866d249a1d694e4b60b7bc9584ce
-  Release tag:                0.4.0 (annotated; tag object
-                              84d85b8315fa6d256801010d427b2d72080dc88a)
+  Library version:            0.5.0
+  Payload Git revision:       cd7d37265e362605c031ffe6d7f2b0dc4da402d7
+  Release tag:                0.5.0 (annotated; tag object
+                              1419302e0afd401c64013459afa2601d4243323f)
   Unix source-archive SHA-256:
-                              e0ec52e66fd3f648da7387d423e12e9fb08dfb7fa7b8a2b2621120356d562c4a
-  Compatibility profile ID:   yandex-0.2.0
-  Accepted corpus revision:   c6c942c1d82df592b0840afe047069bd0e47c646
-  Evidence snapshot:          049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3
-  Profile source revision:    c6c942c1d82df592b0840afe047069bd0e47c646
-  Accepted expectations:      442 (414 oracle_observed, 28 documented);
-                              6 candidates
+                              fbfbf19afb4b0d532630f4c40ca675b14503cba4fc13efbdd32fab0163e5be4c
+  Compatibility profile ID:   yandex-0.3.0
+  Accepted corpus revision:   5bac00f0de608d06e3c1f08728036daae4698ea6
+  Evidence snapshot:          ef8126eee5aab9f9f74ca1a817c90a3c07ce8c20dfacbebd976f418174c4ffc1
+  Profile source revision:    5bac00f0de608d06e3c1f08728036daae4698ea6
+  Accepted expectations:      564 (536 oracle_observed, 28 documented);
+                              0 candidates
   Language baseline:          C++17
-  Import date:                2026-12-11
+  Import date:                2026-12-24
 
-The payload identity is the release commit `4cd80fe...`, the target of the
-annotated tag `0.4.0`. 0.4.0 adds the public `Policy::parsed()` owning parse
-inventory (`include/robotstxtyandex/parsed_policy.h`, `YDX-erlregdy`, MR !32).
-It changes no decision, status or diagnostic, and its profile identity stays
-`yandex-0.2.0` at `c6c942c...` except `library_version` (robotstxtyandex
-`docs/RELEASE_0_4_0.md`).
+The payload identity is the release commit `cd7d372...`, the target of the
+annotated tag `0.5.0`. 0.5.0 changes which `User-agent` groups
+`YandexAdditionalBot` selects (YDX-yvjhohtv) and no other decision, status or
+diagnostic; its profile identity is `yandex-0.3.0` at `5bac00f...`
+(robotstxtyandex `docs/RELEASE_0_5_0.md`).
 
 The source-archive SHA-256 above is the Unix digest of
-`git archive --format=tar.gz --prefix=robotstxtyandex-0.4.0/ 4cd80fe...`,
-computed for this import. A moving branch, a tag without a recorded target, or
-a sibling worktree is not a valid pin.
+`git archive --format=tar.gz --prefix=robotstxtyandex-0.5.0/ cd7d372...`,
+recorded on robotstxtr#93 and reproduced for this import. A moving branch, a
+tag without a recorded target, or a sibling worktree is not a valid pin.
 
 Owner approval
 --------------
-The owner approved the pin on 2026-12-11 (ROBO-yvcpayax, explicit consent in
-the robotstxtr session): robotstxtyandex 0.4.0 as released by MR !33, profile
-`yandex-0.2.0`. It replaces the 0.3.1 pin (`3d04ea3`, ROBO-jtsmzesl).
+The owner gave the go-ahead for the tag and for taking it in on 2026-12-24
+(robotstxtr#93): robotstxtyandex 0.5.0, profile `yandex-0.3.0`. It replaces the
+0.4.0 pin (`4cd80fe`, ROBO-yvcpayax).
 
 Serialized matcher revision:
-  robotstxtyandex/0.4.0+payload.4cd80feea74c866d249a1d694e4b60b7bc9584ce;profile=yandex-0.2.0;corpus=c6c942c1d82df592b0840afe047069bd0e47c646;evidence=049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3;profile-source=c6c942c1d82df592b0840afe047069bd0e47c646
+  robotstxtyandex/0.5.0+payload.cd7d37265e362605c031ffe6d7f2b0dc4da402d7;profile=yandex-0.3.0;corpus=5bac00f0de608d06e3c1f08728036daae4698ea6;evidence=ef8126eee5aab9f9f74ca1a817c90a3c07ce8c20dfacbebd976f418174c4ffc1;profile-source=5bac00f0de608d06e3c1f08728036daae4698ea6
 
 Standalone verification result
 ------------------------------
-The payload tree at `4cd80fe` was transcribed read-only from the standalone
-repository with `git show <commit>:<path>`. All five compatibility-profile
-identity fields returned by `src/version.cc` match `docs/RELEASE_0_4_0.md` and
+The payload tree at `cd7d372` was transcribed read-only from the standalone
+repository's object store, each file's git blob id checked against the tree. All five compatibility-profile
+identity fields returned by `src/version.cc` match `docs/RELEASE_0_5_0.md` and
 the integration contract. Per-file SHA-256 for the exact 23-file production set
 is recorded in the machine-readable manifest.
 
 Approved vendored file set
 --------------------------
 The approved set contains only the production files required to compile the
-pinned payload — no examples, no fuzz targets, and no test files. Against
-0.3.1 the set gains one public header, `parsed_policy.h`.
+pinned payload — no examples, no fuzz targets, and no test files. The set is
+that of 0.4.0; three files differ from it: `src/crawler_selector.cc`,
+`src/crawler_selector.h` and `src/version.cc`.
 
   6 public headers (source `include/robotstxtyandex/` -> vendor
     `src/vendor/robotstxtyandex/include/robotstxtyandex/`):
@@ -115,7 +115,7 @@ Deterministic offline fidelity commands
 Per-file, against a read-only standalone checkout:
 
   git -C <robotstxtyandex-checkout> \
-    show 4cd80feea74c866d249a1d694e4b60b7bc9584ce:<source-path> \
+    show cd7d37265e362605c031ffe6d7f2b0dc4da402d7:<source-path> \
     | shasum -a 256
 
 Whole vendored tree, offline, from the package source root (no sibling

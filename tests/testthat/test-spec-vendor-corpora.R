@@ -87,7 +87,7 @@ test_that("the pin fails on one changed byte and on a changed count", {
   copy <- tempfile("cases-", fileext = ".json")
   file.copy(file.path(corpus_dir(entry), "cases.json"), copy)
   bytes <- readBin(copy, "raw", n = file.size(copy))
-  # One byte inside a case id: still valid JSON, still 442 records.
+  # One byte inside a case id: still valid JSON, still 564 records.
   at <- grepRaw("ydx-", bytes, fixed = TRUE)
   bytes[[at + 2L]] <- charToRaw("y")
   writeBin(bytes, copy)
@@ -96,7 +96,7 @@ test_that("the pin fails on one changed byte and on a changed count", {
   recount <- entry
   recount$case_count <- entry$case_count + 1L
   path <- file.path(corpus_dir(entry), "cases.json")
-  expect_match(corpus_pin_errors(path, recount), "records, pinned 443")
+  expect_match(corpus_pin_errors(path, recount), "records, pinned 565")
 })
 
 test_that("the package verifiers accept both corpora at the pinned counts", {

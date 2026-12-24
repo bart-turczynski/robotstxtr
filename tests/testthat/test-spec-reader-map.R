@@ -17,7 +17,7 @@ test_that("each public reader has a target and a nonempty decision scope", {
   expect_equal(reference$compliance$bing$absent, 47)
   expect_identical(reference$compliance$chatgpt$tokens, "ChatGPT-User")
   expect_equal(reference$corpora$bing$case_count, 243)
-  expect_equal(reference$corpora$yandex$case_count, 442)
+  expect_equal(reference$corpora$yandex$case_count, 564)
   missing <- readers
   missing$readers <- readers$readers[readers$readers$reader != "bing", ]
   expect_error(reader_map(spec_dir(), missing), "Incomplete reader coverage")

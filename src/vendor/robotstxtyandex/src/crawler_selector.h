@@ -29,7 +29,8 @@ std::optional<CrawlerProfile> ParseCrawlerProfile(
 // The switch behind it has no default: -Wswitch refuses a new CrawlerProfile
 // that this table does not handle.
 //
-// A `User-agent` value selects when it is an ASCII case-insensitive prefix of
+// AdditionalBot uses the explicit ranks in SPEC §8. Otherwise a value
+// selects when it is an ASCII case-insensitive prefix of
 // `identity` at least `min_prefix_length` bytes long. A `min_prefix_length`
 // equal to `identity.size()` is whole-value equality. The longest selecting
 // value wins, and every group declaring a value of that length is selected.
@@ -61,7 +62,7 @@ struct TokenRuleSelection {
   std::vector<SelectedGroup> groups;
 };
 
-// Selects the groups declaring the longest value that selects under
+// Selects the groups declaring the highest ranking value under
 // `selector`, else, when `selector.wildcard_fallback` holds, the `*` groups,
 // else none, and reports the tier and every selected group in physical order,
 // zero-rule groups included. The two tiers are never combined. Returned rule
