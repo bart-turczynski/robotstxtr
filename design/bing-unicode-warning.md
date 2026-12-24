@@ -6,9 +6,9 @@ Disallow rule inert in the package's Bing backend. The document's
 `encoding` remains `utf-8` when its bytes are well-formed.
 
 The authority is the adopted [robotstxtbing contract, section 10's
-2026-12-03 amendment](robotstxtbing-v2-spec.md), unchanged in 0.3.0 and
-imported through [integration contract v4](robotstxtbing-integration-v4-spec.md),
-with payload commit `7b9e4796e949946917a42270483234bc7c7ef743`. This implements
+2026-12-03 amendment](robotstxtbing-v2-spec.md), unchanged in 0.4.0 and
+imported through [integration contract v5](robotstxtbing-integration-v5-spec.md),
+with payload commit `10a9404875aa0e89962831c500d2a5fb1677aff8`. This implements
 ROBO-wrlaufai; the backend adoption was ROBO-spssfbdo. No matcher changes.
 
 The exact set is U+0081, U+008D, U+008F, U+0090, U+009D;
@@ -42,16 +42,15 @@ non-ASCII crawler claim follows from this set.
 The check uses the package's Bing matcher's exact, case-insensitive field
 names with a colon, space/tab trimming and the first `#` as the comment
 boundary. A Google prefix key, accepted typo, missing colon or leading BOM
-is not a rule to that matcher, but for the nine misspelled `Disallow` names
-Bing's crawlers obey since
-robotstxtbing 0.3.0 (ROBO-tteivedo): such a line warns when Bingbot or
-AdIdxBot obeys the name and selects its group, its `directive` is `disallow`,
-and the message names the crawlers. An exact name warns only in a group
+is not a rule to that matcher, but for the misspelled names and colon-less
+lines Bing's crawlers obey (robotstxtbing 0.4.0, spec section 9.2.4;
+ROBO-tteivedo, #86): such a line warns when Bingbot or AdIdxBot obeys it and
+selects its group, its `directive` is the one the crawlers read, and the
+message names the crawlers. A colon-less line is split at the blank after its
+name, as the library does. An exact name warns only in a group
 Bingbot or AdIdxBot selects, as for `bing_rule_raw_non_ascii` below: a
 rule in a Yandex- or Googlebot-only group, or before any User-agent line,
-gets no row. Bing's own tester did obey a
-`Disallow /x` line without its colon, on two dates and for both crawlers
-(`robotstxtbing-v2-spec.md`, section 9.2.2).
+gets no row.
 The whole physical line is read, including bytes beyond Google's line
 buffer and past a NUL; the latter message explicitly calls NUL handling
 unmeasured package behavior. A malformed UTF-8 value retains its existing
@@ -98,7 +97,7 @@ on the full value, including characters beyond the ten listed.
 
 It fires only on a rule Bingbot or AdIdxBot applies, the two Bing
 crawlers the package records (`bing_crawler_labels`), and its message
-names those that apply it: a misspelled name one obeys, in a group it
+names those that apply it: a misspelled name or colon-less line one obeys, in a group it
 selects (the selection `bing_rule_inert_unicode` uses for those), or an
 exact name in a group either selects. A rule in a group only Yandex or
 Googlebot takes, or before any User-agent line, gets no row. Neither does

@@ -532,8 +532,8 @@ ROBO-clmquwuo: the reader view is not part of either key). A reader with no inve
 Bing's view (ROBO-clmquwuo, 2026-12-07) is its core's own parse inventory
 (robotstxtbing `Policy::inventory()`; since 0.3.0 as `bingbot` reads the
 body, `Policy::inventory(SelectionProfile)`, whatever the tokens: Bingbot
-obeys eleven misspelled field names, AdIdxBot three of them and any other
-token none, ROBO-tteivedo), over the whole body (the core has
+and AdIdxBot obey some misspelled field names and colon-less lines that no other
+token does, ROBO-tteivedo, #86), over the whole body (the core has
 no window; a body over a parse limit has no inventory: `view_status`
 `not_parsed` in the inventory, its cells not evaluated, so the comparator
 declines it), grouped by Bing's rules, not Google's (rule 2a's sealed

@@ -40,15 +40,17 @@
 
 * A robots.txt redirect to `https:///host/x` or `///host/x`, an empty authority, is no longer followed; Google reads it as allow-all, and the validator reports `acquisition_redirect_empty_authority` (ROBO-mqsxyqkl).
 
-* Validator: `accepted_directive_prefix_live` advises an empty `Allow:` also where the group's other rules lack a colon, which the package's Bing matcher ignores (ROBO-gudcxwpk).
+* Validator: `accepted_directive_prefix_live` advises an empty `Allow:` also where the group's other rules lack a colon and the package's Bing matcher ignores them (ROBO-gudcxwpk).
 
-* The `bing` backend obeys eleven misspelled field names for `bingbot`, such as `Disalow`, and three for `adidxbot`, as Bing Webmaster Tools' tester did on two dates; validator rows follow (ROBO-tteivedo).
+* The `bing` backend obeys listed misspelled names for `bingbot` and `adidxbot`, such as `Disalow`, `Allowed` and `DisallowAITraining`, as Bing Webmaster Tools' tester did on two dates; validator rows follow (#86).
+
+* The `bing` backend obeys some lines with no colon for `bingbot` and `adidxbot`, such as `Disallow /x` and `Allow /x`, so such files can change their answer; other tokens still ignore them (#86).
 
 * Validator: new `user_agent_product_name` notes that `User-agent: Claude` is a product name and the crawler is called `ClaudeBot` (#55).
 
 * Validator: new `user_agent_near_miss` reports a misspelled crawler name such as `Googlebot-Imag`; `extra_crawlers` adds names of your own (ROBO-zinrdljp).
 
-* Validator: `duplicate_rule` and `disallow_tied_by_allow` no longer count a line that the package's Bing, Yandex or RFC 9309 matcher ignores, such as `Disallow /x`, against one it applies (ROBO-vdjtxkzx).
+* Validator: `duplicate_rule` and `disallow_tied_by_allow` no longer count a line that the package's Bing, Yandex or RFC 9309 matcher ignores, such as `disallow /x`, against one it applies (ROBO-vdjtxkzx).
 
 * Validator: Disallow-type prefix keys split out of `accepted_directive_prefix`, so its counts change, into `accepted_directive_prefix_live`, `_canceled` and `_redundant` (info), which replace their tie, duplicate and twin rows (ROBO-xdzgtkmm).
 
@@ -83,7 +85,7 @@
 * `claude` reader: each invalid UTF-8 sequence in robots.txt reads as U+FFFD before matching, as Claude-User did (2026-12-07 and 2026-12-08 probes); the size limit still counts served bytes (ROBO-gjhhpmaf).
 * `robots_validate_text()` drops its Claude-User statements (wildcard inheritance, `query_slash_encoded`, the `rule_slash_split` sentence) on a body that is not valid UTF-8 (ROBO-gjhhpmaf).
 * `chatgpt` reader: an OAI-SearchBot group beside a separate ChatGPT-User group, and no group beside only `ChatGPT`, `OpenAI` or `OAI` groups, are `observed`; `wildcard_group_not_obeyed` agrees (ROBO-ljqhrlgx).
-* The `bing` backend is now robotstxtbing 0.3.0 and the `yandex` backend robotstxtyandex 0.3.1 (profile `yandex-0.2.0`); `matcher_revision` names the new pins (ROBO-jtsmzesl).
+* The `bing` backend is now robotstxtbing 0.4.0 and the `yandex` backend robotstxtyandex 0.3.1 (profile `yandex-0.2.0`); `matcher_revision` names the new pins (ROBO-jtsmzesl).
 * The `bing` backend ends a stacked `User-agent` run at an unrecognized line without a colon (ROBO-jtsmzesl).
 * The `yandex` backend reads `YandexBot`, with `Yandex` as its alias, selecting the group naming the longest prefix of `YandexBot/3.0`: `group_selection` `prefix_else_wildcard` (ROBO-hegmdbon).
 * The `bing` backend reads `bingbot/2.0`, `bingbot 2.0` and `bingbot*` groups as bingbot's: `group_selection` `exact_or_suffix_else_wildcard` (ROBO-mtjcdmjm).

@@ -251,77 +251,89 @@ test_that("public facade evaluates Bing on supplied and fetched 200 bodies", {
   expect_identical(fetched$url_decision, "disallow")
 })
 
-# --- Misspelled field names (robotstxtbing 0.3.0) ---------------------------
+# --- Names and colon-less lines Bing's crawlers obey (robotstxtbing 0.4.0) ---
 
-# robotstxtbing 0.3.0 spec 9.2.4, written out here as the second source beside
+# robotstxtbing 0.4.0 spec 9.2.4, written out here as the second source beside
 # the vendored parser: Bing Webmaster Tools tester readings on two dates, not
-# crawler logs.
-bb_disallow <- c("Disalow", "Disallow-extra", "Dissallow", "Dissalow",
-                 "Diasllow", "Disallaw", "Disallowed", "Disalowed",
-                 "Disallawx")
-bb_agent <- c("User agent", "Useragent")
-bb_obeys <- function(name, token) {
-  token == "bingbot" ||
-    (token == "adidxbot" &&
-       name %in% c("Disalow", "Disallow-extra", "User agent"))
-}
+# crawler logs. Both Bing crawlers obey these and no other token does.
+bb_upper <- function(x) chartr(paste(letters, collapse = ""),
+                               paste(LETTERS, collapse = ""), x)
+bb_cased <- function(x) c(x, ascii_lower(x), bb_upper(x))
+bb_disallow <- c(bb_cased(c("Disalow", "Disallow-extra", "Dissallow",
+                            "Dissalow", "Diasllow", "Disallaw", "Disallowed",
+                            "Disalowed", "Disallawx")),
+                 "DisallowAITraining", "Disaloww")
+bb_allow <- c(bb_cased("Allowed"), "Allow\u00ba")
+bb_agent <- c(bb_cased(c("User agent", "Useragent")), "User-agents")
+bb_names <- c(bb_disallow, bb_allow, bb_agent)
+bb_rule_lines <- c("Disallow /x", "Disallow\t/x", "Disallow   /x",
+                   "Disalow /x", "Allow /x")
+bb_unread_lines <- c("Disallow", "Disallow x", "Disallow  /x", "disallow /x",
+                     "DISALLOW /x", "Disalow\t/x", "Disalow  /x",
+                     "Allow\t/x", "Allow  /x", "allow /x", "Allowed /x",
+                     "Dissallow /x", "User-agent bingbot", "User-agent *",
+                     "User-agent  Other", "User-agent other",
+                     "Useragent Other")
 bb_decides <- function(body, token, path = "/x") {
   row <- robots_evaluate_text_v1(body, paste0("https://example.com", path),
                                  token, reader = "bing")$results
   stopifnot(identical(row$matcher_status, "evaluated"))
   row$url_decision
 }
+# A file in which `line` decides /x: under `group`, after the opposite rule
+# when it is an Allow.
+bb_rule_file <- function(line, group, allow) {
+  paste0("User-agent: ", group, "\n", if (allow) "Disallow: /x\n", line, "\n")
+}
 
-test_that("each misspelled name is obeyed for the crawlers that obey it", {
+test_that("each listed name is obeyed by Bing's own crawlers alone", {
   for (token in c("bingbot", "AdIdxBot", "examplebot")) {
-    reading <- bing_token_reading(token)
+    obeys <- bing_token_reading(token) != "canonical"
     for (group in c(token, "*")) {
       # AdIdxBot takes no `*` group.
-      selects <- group != "*" || reading != "adidxbot"
-      for (name in c(bb_disallow, bb_agent)) {
+      selects <- group != "*" || token != "AdIdxBot"
+      for (name in bb_names) {
         info <- paste(token, group, name)
+        allow <- name %in% bb_allow
         body <- if (name %in% bb_agent) {
           paste0(name, ": ", group, "\nDisallow: /x\n")
         } else {
-          paste0("User-agent: ", group, "\n", name, ": /x\n")
+          bb_rule_file(paste0(name, ": /x"), group, allow)
         }
-        blocks <- selects && bb_obeys(name, reading)
+        blocks <- selects && (if (allow) !obeys else obeys)
         expect_identical(bb_decides(body, token),
                          if (blocks) "disallow" else "allow", info = info)
-        # The four fields of one inventory agree with the decision.
+        # The fields of one inventory agree with the decision.
         inv <- bing_parse_inventory(list(charToRaw(body)), token)[[1L]]
         hit <- bb_eval_one(body, token, "/x")
-        expect_identical(hit$matched_line, if (blocks) 2L else NA_integer_,
-                         info = info)
-        expect_true(all(inv$selected[[1L]] %in% inv$groups$line), info = info)
-        if (blocks) {
+        line <- if (allow) 3L else 2L
+        if (obeys && selects) {
+          expect_identical(hit$matched_line, line, info = info)
           expect_identical(inv$selected[[1L]], 1L, info = info)
-          expect_true(2L %in% inv$rules$line, info = info)
         }
-        unread <- inv$other_lines$line[inv$other_lines$type == "unknown"]
-        expect_identical(length(unread), if (bb_obeys(name, reading)) 0L else
-          1L, info = info)
+        expect_identical(line %in% inv$rules$line,
+                         obeys || name %in% bb_agent, info = info)
       }
     }
   }
 })
 
-test_that("only the exact spelling with a colon is obeyed", {
-  ignored <- c(chartr(paste(letters, collapse = ""),
-                      paste(LETTERS, collapse = ""),
-                      c(bb_disallow, bb_agent)),
-               ascii_lower(c(bb_disallow, bb_agent)), "Disallows", "Allowed",
-               "Dis allow", "User-agents", "User  agent", "User_agent")
+test_that("no other spelling of a listed name is obeyed", {
+  ignored <- c(ascii_lower(c("DisallowAITraining", "Disaloww", "User-agents")),
+               bb_upper(c("DisallowAITraining", "Disaloww", "User-agents")),
+               "DisaLow", "Disallow-Extra", "UserAgent", "User Agent",
+               "Disallows", "Disalowwx", "Dis allow", "User  agent",
+               "User_agent", "Useragents")
   for (name in ignored) {
     for (body in c(paste0("User-agent: bingbot\n", name, ": /x\n"),
                    paste0(name, ": bingbot\nDisallow: /x\n"))) {
       expect_identical(bb_decides(body, "bingbot"), "allow", info = name)
     }
   }
-  expect_identical(bb_decides("User-agent: bingbot\nDisalow /x\n", "bingbot"),
-                   "allow")
-  expect_identical(bb_decides("Useragent bingbot\nDisallow: /x\n", "bingbot"),
-                   "allow")
+  for (name in c("AllowAITraining", "ALLOW\u00ba", "Allowe", "ALLOWEd")) {
+    body <- bb_rule_file(paste0(name, ": /x"), "bingbot", TRUE)
+    expect_identical(bb_decides(body, "bingbot"), "disallow", info = name)
+  }
   # Blanks around the name are trimmed, as for an exact one.
   expect_identical(
     bb_decides(" Useragent\t : bingbot\n\tDisalow : /x\n", "bingbot"),
@@ -329,28 +341,72 @@ test_that("only the exact spelling with a colon is obeyed", {
   )
 })
 
-test_that("the validator's line kinds are the parser's, per reading", {
-  names <- c(bb_disallow, bb_agent)
-  controls <- c("disalow", "DISALOW", "user agent", "useragent", "Allowed",
-                "Disallows", "User-agents", "Disalow\u00e9", "",
-                "User-agent", "Disallow", "Allow", "Sitemap")
-  # The last four of `controls` but Sitemap are read by every crawler.
-  exact <- c("User-agent" = "agent", Disallow = "rule", Allow = "rule")
-  expected <- function(name, reading) {
-    if (name %in% names(exact)) {
-      return(exact[[name]])
+test_that("Bing's own crawlers obey the listed lines with no colon", {
+  for (token in c("bingbot", "AdIdxBot", "examplebot")) {
+    obeys <- bing_token_reading(token) != "canonical"
+    decides <- function(lines) {
+      bb_decides(paste0(paste(lines, collapse = "\n"), "\n"), token)
     }
-    if (!name %in% names || !bb_obeys(name, reading)) {
-      return("other")
+    group <- paste("User-agent:", token)
+    for (line in c(bb_rule_lines, " Disallow /x # note")) {
+      allow <- grepl("Allow", line, fixed = TRUE)
+      expect_identical(decides(bb_rule_file(line, token, allow)),
+                       if (allow != obeys) "disallow" else "allow",
+                       info = paste(token, line))
     }
-    if (name %in% bb_agent) "agent" else "rule"
+    # Tied rules, in either order, and a shorter Disallow: the Allow wins.
+    for (rules in list(c("Allow /x", "Disallow: /x"),
+                       c("Disallow: /x", "Allow /x"),
+                       c("Disallow: /", "Allow /x"))) {
+      expect_identical(decides(c(group, rules)),
+                       if (obeys) "allow" else "disallow",
+                       info = paste(token, toString(rules)))
+    }
+    # Such a line ends a run of User-agent lines, as a rule does, and
+    # `User-agent Other` opens a group of its own after one.
+    stacked <- c(group, "Disallow /a", "User-agent: Foo", "Disallow: /x")
+    expect_identical(decides(stacked), if (obeys) "allow" else "disallow",
+                     info = token)
+    expect_identical(decides(c(group, "Disallow: /a", "User-agent Other",
+                               "Disallow: /x")),
+                     if (obeys) "allow" else "disallow", info = token)
   }
+})
+
+test_that("no other line without a colon is a rule or a User-agent line", {
+  for (line in bb_unread_lines) {
+    body <- paste0("User-agent: bingbot\n", line, "\nDisallow: /y\n")
+    expect_identical(bb_decides(body, "bingbot"), "allow", info = line)
+    expect_identical(bb_decides(body, "bingbot", "/y"), "disallow",
+                     info = line)
+  }
+  expect_identical(
+    bb_decides("User-agent: bingbot\nDisallow: /x\nAllowed /x\n", "bingbot"),
+    "disallow"
+  )
+})
+
+test_that("the validator's line kinds are the parser's, per reading", {
+  # What each line is for Bing's own crawlers. Only the correct names are read
+  # by the canonical reading too.
+  named <- function(names) rep(c("rule", "agent"),
+                               c(length(c(bb_disallow, bb_allow)),
+                                 length(bb_agent)))[match(names, bb_names)]
+  exact <- c("User-agent" = "agent", Disallow = "rule", Allow = "rule")
+  unread <- c("DisaLow", "User Agent", "Disallows", "AllowAITraining",
+              "User_agent", "Disalow\u00e9", "", "Sitemap")
   cases <- rbind(
-    data.frame(line = paste0(c(names, controls), ": /x"),
-               name = c(names, controls)),
-    data.frame(line = paste0(" ", names, "\t: /x #"), name = names),
-    # With no colon a misspelled name is no field.
-    data.frame(line = c(names, paste(names, "/x")), name = "")
+    data.frame(line = paste0(bb_names, ": /x"), kind = named(bb_names),
+               exact = FALSE),
+    data.frame(line = paste0(" ", bb_names, "\t: /x #"),
+               kind = named(bb_names), exact = FALSE),
+    data.frame(line = paste0(names(exact), ": /x"), kind = unname(exact),
+               exact = TRUE),
+    data.frame(line = c(bb_rule_lines, "User-agent Other"),
+               kind = c(rep("rule", length(bb_rule_lines)), "agent"),
+               exact = FALSE),
+    data.frame(line = c(paste0(unread, ": /x"), bb_names, bb_unread_lines),
+               kind = "other", exact = FALSE)
   )
   for (reading in c("canonical", "bingbot", "adidxbot")) {
     for (k in seq_len(nrow(cases))) {
@@ -364,7 +420,12 @@ test_that("the validator's line kinds are the parser's, per reading", {
         "other"
       }
       info <- paste(reading, cases$line[[k]])
-      expect_identical(kind, expected(cases$name[[k]], reading), info = info)
+      expected <- if (reading == "canonical" && !cases$exact[[k]]) {
+        "other"
+      } else {
+        cases$kind[[k]]
+      }
+      expect_identical(kind, expected, info = info)
       got <- bing_inventory_kinds(inv, list(raw))
       expect_identical(if (got %in% c("agent", "rule")) got else "other",
                        kind, info = info)
@@ -434,7 +495,8 @@ test_that("a NUL in a field name is no misspelled name", {
 })
 
 test_that("a file over Bing's rule limit tells the caller why", {
-  # 16,384 rules are read; misspelled ones count for every token.
+  # 16,384 rules are read; misspelled and colon-less ones count for every
+  # token.
   file <- function(...) {
     keys <- c(...)
     paste0("User-agent: *\n", paste0(keys, ": /a\n", collapse = ""))
@@ -445,7 +507,9 @@ test_that("a file over Bing's rule limit tells the caller why", {
   }
   at_limit <- file(rep(c("Disallow", "Disalow"), 8192L))
   over <- list(file(rep("Disallow", 16385L)), file(rep("Dissallow", 16385L)),
-               file(rep("Disallow", 16384L), "Disalow"))
+               file(rep("Disallow", 16384L), "Disalow"),
+               file(rep("Disallow", 16384L), "Allowed"),
+               paste0(file(rep("Disallow", 16384L)), "Allow /a\n"))
   for (token in c("bingbot", "adidxbot", "examplebot")) {
     expect_identical(ask(at_limit, token)$matcher_status, "evaluated",
                      info = token)

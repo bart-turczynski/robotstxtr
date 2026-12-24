@@ -16,7 +16,7 @@
   },
   "evidence": {
     "local": "Local regression matrix in design/portable-robots-spec.md. All three tokens select the group starting on line 1. A recognized Disallow matches /x on line 4. An unknown field leaves no access rule and allows by default.",
-    "spelling": "Local regression with support for the spelling only. Bing Webmaster Tools tester readings on two dates per positive profile, design/robotstxtbing-v2-spec.md section 9.2.4 (2026-12-12), support Disalow for Bingbot and AdIdxBot and Dissallow for Bingbot. No measurement of this stacked input, its explanations or the negative controls is implied."
+    "spelling": "Local regression with support for the spelling only. Bing Webmaster Tools tester readings on two dates per positive profile, design/robotstxtbing-v2-spec.md section 9.2.4 (2026-12-19), support Disalow and Dissallow for Bingbot and AdIdxBot. No measurement of this stacked input, its explanations or the negative controls is implied."
   },
   "variants": [
     {"id":"disallow-bingbot", "field":"Disallow", "token":"bingbot"},
@@ -38,7 +38,7 @@
     {"variant":"disalow-adidxbot", "reader":"bing", "source":"spelling", "decision":"disallow", "reason":"rule_disallow", "group_token":"adidxbot", "matched_line":4, "reading":"adidxbot", "groups":[[1,2,3,4]], "selected":[1], "rules":[[4,"disallow","2f78"]]},
     {"variant":"disalow-otherbot", "reader":"bing", "source":"local", "decision":"allow", "reason":"default_allow", "group_token":"OtherBot", "matched_line":null, "reading":"canonical", "groups":[[1,2,3]], "selected":[1], "rules":[]},
     {"variant":"dissallow-bingbot", "reader":"bing", "source":"spelling", "decision":"disallow", "reason":"rule_disallow", "group_token":"bingbot", "matched_line":4, "reading":"bingbot", "groups":[[1,2,3,4]], "selected":[1], "rules":[[4,"disallow","2f78"]]},
-    {"variant":"dissallow-adidxbot", "reader":"bing", "source":"local", "decision":"allow", "reason":"default_allow", "group_token":"adidxbot", "matched_line":null, "reading":"adidxbot", "groups":[[1,2,3]], "selected":[1], "rules":[]},
+    {"variant":"dissallow-adidxbot", "reader":"bing", "source":"spelling", "decision":"disallow", "reason":"rule_disallow", "group_token":"adidxbot", "matched_line":4, "reading":"adidxbot", "groups":[[1,2,3,4]], "selected":[1], "rules":[[4,"disallow","2f78"]]},
     {"variant":"dissallow-otherbot", "reader":"bing", "source":"local", "decision":"allow", "reason":"default_allow", "group_token":"OtherBot", "matched_line":null, "reading":"canonical", "groups":[[1,2,3]], "selected":[1], "rules":[]}
   ]
 }

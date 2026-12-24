@@ -313,10 +313,10 @@ taken once per view key over the whole body and grouped by Bing's
 rules, not Google's: a rule before the first group is listed with
 \code{group_id} and \code{group_key} \code{NA}, and \code{value_matched} is the value with
 each \verb{\%HH}'s hex digits upper-cased (\code{NA} on a rule the matcher never
-tries). It is the file as Bingbot reads it: Bingbot obeys eleven
-misspelled field names, such as \code{Disalow}, AdIdxBot three of them and
-any other token none, so \code{rules}, \code{other_lines} and their change tables
-show Bingbot's reading, whatever \code{tokens} holds. A cell's
+tries). It is the file as Bingbot reads it: Bingbot and AdIdxBot obey
+some misspelled field names, such as \code{Disalow}, and some lines with no
+colon, and any other token none, so \code{rules}, \code{other_lines} and their
+change tables show Bingbot's reading, whatever \code{tokens} holds. A cell's
 decision, \code{matched_line} and \code{selected_group_lines} follow its own
 token. It too has a view only where its cells are evaluated, so every
 fetched response, or text given with an \code{http_status}, is declined (Bing

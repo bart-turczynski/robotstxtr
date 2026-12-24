@@ -380,7 +380,8 @@ test_that("a grouped rule in a page is reported with the readers it binds", {
   # KeyIsDisallow); which other reader does is its own matcher's decision.
   seen <- list()
   for (rule in c("Disallow: /x", "Disalow: /x", "disalow: /x", "Disallow /x",
-                 "DisallowAITraining: /x", "  disallow : /x # note")) {
+                 "disallow /x", "DisallowAITraining: /x",
+                 "  disallow : /x # note")) {
     body <- bs_page(c("User-agent: *", rule))
     x <- robots_validate_text(body)
     decided <- bs_decided(body, 7L)
@@ -396,10 +397,12 @@ test_that("a grouped rule in a page is reported with the readers it binds", {
   }
   # ChatGPT's fetcher obeys no `*` group (observed 2026-11-13 to 2026-12-07).
   expect_identical(seen[["Disallow: /x"]], bs_star)
-  expect_identical(seen[["Disallow /x"]], c("google", "claude", "gemini"))
-  expect_identical(seen[["Disalow: /x"]],
-                   c("google", "bing", "claude", "gemini"))
-  expect_identical(seen[["disalow: /x"]], seen[["Disallow /x"]])
+  expect_identical(seen[["disallow /x"]], c("google", "claude", "gemini"))
+  for (rule in c("Disalow: /x", "disalow: /x", "Disallow /x",
+                 "DisallowAITraining: /x")) {
+    expect_identical(seen[[rule]], c("google", "bing", "claude", "gemini"),
+                     label = rule)
+  }
 })
 
 test_that("a line only some of Bing's crawlers use names them", {
@@ -415,9 +418,10 @@ test_that("a line only some of Bing's crawlers use names them", {
     list(c("Useragent: *", "Disallow: /x"), both[[1L]], both[[1L]]),
     list(c("User-agent: *", "Disalow: /x"), "Bing", both[[1L]]),
     list(c("User-agent: adidxbot", "Disalow: /x"), "Bing", both[[2L]]),
-    list(c("User-agent: adidxbot", "Dissallow: /x"), "Bing", character()),
+    list(c("User-agent: adidxbot", "Dissallow: /x"), "Bing", both[[2L]]),
+    list(c("User-agent: adidxbot", "Allow /x"), "Bing", both[[2L]]),
     list(c("User agent: adidxbot", "Disalow: /x"), both[[2L]], both[[2L]]),
-    list(c("Useragent: adidxbot", "Disalow: /x"), character(), character()),
+    list(c("Useragent: adidxbot", "Disalow: /x"), both[[2L]], both[[2L]]),
     list(c("User-agent: bingbot/2.0", "Dissallow: /x"), "Bing", both[[1L]]),
     list(c("User-agent: Foo", "Disalow: /x"), "Bing", character()),
     list(c("Useragent: Foo", "Disalow: /x"), character(), character())

@@ -28,10 +28,13 @@ bing_evaluate_batch <- function(bodies, body_index, product_tokens, targets) {
   native
 }
 
-# How Bing's parser reads a body for each product token (robotstxtbing 0.3.0,
-# ROBO-tteivedo): "bingbot" and "adidxbot", in any ASCII case, obey some
-# misspelled field names (its spec, 9.2.4, seen on two dates in Bing Webmaster
-# Tools' tester, not in crawler logs); every other token is "canonical".
+# How Bing's parser reads a body for each product token (ROBO-tteivedo):
+# "bingbot" and "adidxbot", in any ASCII case, obey some misspelled field names
+# and a few lines with no colon (its spec, 9.2.4, seen on two dates in Bing
+# Webmaster Tools' tester, not in crawler logs); every other token is
+# "canonical". Since robotstxtbing 0.4.0 the two obey the same lines; they stay
+# apart here because each selects its own groups and a later release may part
+# them again.
 bing_token_reading <- function(product_tokens) {
   token <- ascii_lower(as.character(product_tokens))
   token[!token %in% c("bingbot", "adidxbot")] <- "canonical"

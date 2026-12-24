@@ -82,16 +82,16 @@ test_that("Bing interpretation uses its own groups and full fields", {
 test_that("Bing interpretation is Bingbot's reading of misspelled names", {
   # One `parsed` row per User-agent line Bingbot reads, and no other.
   body <- paste("Useragent: bingbot", "Disallow: /one", "User agent: Other",
-                "Disallow: /two", "user agent: Low", "User-agent: Last",
+                "Disallow: /two", "User Agent: Mixed", "User-agent: Last",
                 "Disallow: /", sep = "\n")
   rows <- robots_inspect_user_agents(body, backend = "bing")$declarations
   parsed <- rows[rows$interpretation_status == "parsed", ]
   expect_identical(parsed$matcher_token, c("bingbot", "Other", "Last"))
   expect_identical(parsed$group_id, 1:3)
-  expect_false("Low" %in% parsed$literal)
+  expect_false("Mixed" %in% parsed$literal)
   expect_identical(
     robots_inspect_user_agents(body)$declarations$matcher_token,
-    c("bingbot", "Other", "Low", "Last")
+    c("bingbot", "Other", "Mixed", "Last")
   )
 })
 

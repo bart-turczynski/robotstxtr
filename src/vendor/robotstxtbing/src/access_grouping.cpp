@@ -154,6 +154,17 @@ std::optional<AccessGroupingIr> build_profile_ir(
   std::vector<ClassifiedRecord> records = ir.records;
   for (ClassifiedRecord& record : records) {
     if (record.observed.*accepted) {
+      if (record.status == LexicalStatus::missing_colon) {
+        const auto end = record.name.find_first_of(" \t");
+        const auto start = record.name.find_first_not_of(" \t", end);
+        record.value = record.name.substr(start);
+        record.name = record.name.substr(0, end);
+        record.name_span.byte_length = end;
+        record.value_span = {record.source.position_at(
+                                 record.name_span.begin.byte_column - 1 + start),
+                             record.value.size()};
+      }
+      record.status = LexicalStatus::directive;
       record.directive = record.observed.directive;
     }
   }

@@ -473,7 +473,7 @@ int as_int(std::size_t x) { return static_cast<int>(x); }
 
 // The profile whose reading of the body `reading` names: "bingbot", "adidxbot"
 // or "canonical", the reading of every other token, which obeys no misspelled
-// field name (robotstxtbing 0.3.0, spec 9.2.4).
+// field name and no line without a colon (robotstxtbing 0.4.0, spec 9.2.4).
 robotstxtbing::SelectionProfile reading_profile(const std::string& reading) {
   if (reading == "bingbot") {
     return robotstxtbing::SelectionProfile::bingbot_profile;

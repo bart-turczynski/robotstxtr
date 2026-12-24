@@ -317,10 +317,10 @@
 #'   rules, not Google's: a rule before the first group is listed with
 #'   `group_id` and `group_key` `NA`, and `value_matched` is the value with
 #'   each `%HH`'s hex digits upper-cased (`NA` on a rule the matcher never
-#'   tries). It is the file as Bingbot reads it: Bingbot obeys eleven
-#'   misspelled field names, such as `Disalow`, AdIdxBot three of them and
-#'   any other token none, so `rules`, `other_lines` and their change tables
-#'   show Bingbot's reading, whatever `tokens` holds. A cell's
+#'   tries). It is the file as Bingbot reads it: Bingbot and AdIdxBot obey
+#'   some misspelled field names, such as `Disalow`, and some lines with no
+#'   colon, and any other token none, so `rules`, `other_lines` and their
+#'   change tables show Bingbot's reading, whatever `tokens` holds. A cell's
 #'   decision, `matched_line` and `selected_group_lines` follow its own
 #'   token. It too has a view only where its cells are evaluated, so every
 #'   fetched response, or text given with an `http_status`, is declined (Bing
@@ -1746,8 +1746,8 @@ cd_capabilities <- function() {
       "groups, other_lines: the core's own parse inventory",
       "(Policy::inventory(), ROBO-clmquwuo), grouped by Bing's rules over",
       "the whole body, as Bingbot reads it: Bingbot obeys misspelled field",
-      "names that other tokens do not (ROBO-tteivedo); Google's view is not",
-      "a substitute"
+      "names and lines with no colon that other tokens do not",
+      "(ROBO-tteivedo, #86); Google's view is not a substitute"
     )
   )
   yandex_note <- paste0(
@@ -2809,7 +2809,8 @@ cd_google_view <- function(body) {
 # rules, units and other lines are Bingbot's reading for every token;
 # `cells` holds, per reading the tokens need (bing_token_reading()), that
 # reading's `groups` and `selected`, for cd_join_selected(): a misspelled
-# `Useragent` line opens a group for bingbot alone (ROBO-tteivedo). NULL
+# `Useragent` line opens a group for Bing's own crawlers alone
+# (ROBO-tteivedo). NULL
 # for a body its parser refuses at a parse limit: there is no inventory,
 # and its cells read not_evaluated.
 cd_bing_view <- function(body, tokens) {

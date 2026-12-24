@@ -29,31 +29,31 @@
 # ---- Pins (verbatim from inst/vendor/robotstxtbing/MANIFEST.dcf) ------------
 BING_CORPUS_PINS <- list(
   sibling_default = "/Users/bartturczynski/Projects/robotstxt-cpp-bing",
-  payload_commit = "7b9e4796e949946917a42270483234bc7c7ef743",
-  payload_tag_object = "9d871d90345cabcb42077736c528e076b53b6ea1",
-  library_version = "0.3.0",
+  payload_commit = "10a9404875aa0e89962831c500d2a5fb1677aff8",
+  payload_tag_object = "acef122c7acf9aa84caab47d72a60da36d2f5b32",
+  library_version = "0.4.0",
   sibling_contract_id = "robotstxtbing-v2",
-  contract_revision = "0.3.0",
-  parser_revision = "0.3.0",
-  bingbot_profile_revision = "bingbot-2026-12-13.1",
-  adidxbot_profile_revision = "adidxbot-2026-12-13.1",
-  spec_revision = "2026-12-13.1",
+  contract_revision = "0.4.0",
+  parser_revision = "0.4.0",
+  bingbot_profile_revision = "bingbot-2026-12-24.1",
+  adidxbot_profile_revision = "adidxbot-2026-12-24.1",
+  spec_revision = "2026-12-24.1",
   evidence_cutoff = "2026-11-26",
-  release_manifest_file = "releases/robotstxtbing-0.3.0.manifest",
+  release_manifest_file = "releases/robotstxtbing-0.4.0.manifest",
   release_manifest_sha256 =
-    "ac06db182517507541ef8aa1229247d012fb3707b5066335a3acd703920f8c3e",
+    "8f9cb35a555e6280a15cfc3839f3108e4395f66ab90ae43b651c6e1cce20d1fe",
   # Frozen shape the release manifest declares.
   expectation_set_count = 18L,
   accepted_counts = c(all = 83L, bingbot = 45L, adidxbot = 38L),
   matcher_revision = paste0(
-    "robotstxtbing/0.3.0",
-    "+payload.9d871d90345cabcb42077736c528e076b53b6ea1",
-    ";contract=robotstxtbing-v2;contract-rev=0.3.0;parser=0.3.0",
-    ";bingbot=bingbot-2026-12-13.1;adidxbot=adidxbot-2026-12-13.1",
+    "robotstxtbing/0.4.0",
+    "+payload.acef122c7acf9aa84caab47d72a60da36d2f5b32",
+    ";contract=robotstxtbing-v2;contract-rev=0.4.0;parser=0.4.0",
+    ";bingbot=bingbot-2026-12-24.1;adidxbot=adidxbot-2026-12-24.1",
     ";manifest=",
-    "ac06db182517507541ef8aa1229247d012fb3707b5066335a3acd703920f8c3e"
+    "8f9cb35a555e6280a15cfc3839f3108e4395f66ab90ae43b651c6e1cce20d1fe"
   ),
-  contract_file = "design/robotstxtbing-integration-v4-spec.md",
+  contract_file = "design/robotstxtbing-integration-v5-spec.md",
   facade_host = "https://example.test"
 )
 

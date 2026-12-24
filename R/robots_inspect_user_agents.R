@@ -9,8 +9,9 @@
 #' @param backend One of `"google"`, `"bing"`, `"yandex"`, or `"rfc9309"`.
 #'   A backend without a parse inventory reports `not_available`; it never
 #'   borrows Google's interpretation. `"bing"` gives Bingbot's reading, which
-#'   obeys the misspelled names `User agent` and `Useragent`; AdIdxBot obeys
-#'   only the first, and any other token neither.
+#'   obeys the misspelled names `User agent`, `Useragent` and `User-agents` and
+#'   the line `User-agent Other`, which has no colon; AdIdxBot obeys the same,
+#'   and any other token none of them.
 #'
 #' @return A list with `schema_version` (`"1"`), `source_id`, `backend`,
 #'   `matcher_revision`, the exact supplied `body` (raw), and these tables:

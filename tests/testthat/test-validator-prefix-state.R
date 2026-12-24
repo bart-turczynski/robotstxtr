@@ -344,7 +344,9 @@ ps_live_advice <- paste(
 
 test_that("each row advises deletion, and an empty Allow for a bare group", {
   for (name in c("live_path", "canceled", "typo_like", "two_keys")) {
-    d <- ps_text(ps_cases[[name]]$body)
+    # `DisallowFoo` is a key that no Bing crawler obeys.
+    d <- ps_text(gsub("DisallowAITraining", "DisallowFoo",
+                      ps_cases[[name]]$body, fixed = TRUE))
     d <- d[startsWith(d$code, "accepted_directive_prefix_"), ]
     live <- d$code == "accepted_directive_prefix_live"
     expect_identical(grepl(ps_live_advice, d$message, fixed = TRUE), live,
@@ -365,12 +367,13 @@ test_that("each row advises deletion, and an empty Allow for a bare group", {
                "write the same value after `Disallow:`.", fixed = TRUE)
 })
 
-test_that("a row beside a misspelled line gives facts and no advice", {
-  # robotstxtbing 0.3.0: Bingbot obeys `Disallow-extra` and `Disallowed`,
-  # AdIdxBot the first.
+test_that("a row beside a line only Bing's crawlers obey gives no advice", {
+  # robotstxtbing 0.4.0: Bingbot and AdIdxBot obey `Disallow-extra`,
+  # `Disallowed` and `Disallow /a`, and neither obeys `disallow /a`.
   note <- paste(
-    "This file has a misspelled field name that Bingbot reads, so check what",
-    "Bingbot and AdIdxBot do before you change this line."
+    "The package's Bing matcher obeys a line of this file for Bingbot and",
+    "AdIdxBot only, for its field name or missing colon, so check what those",
+    "two do before you change this line."
   )
   training <- " No crawler operator documents"
   row <- function(lines, at) {
@@ -380,23 +383,25 @@ test_that("a row beside a misspelled line gives facts and no advice", {
   same <- "%s this line, and line%s not give it the same rule. "
   # list(rules, the line the row is on, what it says before the note)
   for (case in list(
-    list("bingbot", c("Disallow /a", "Disallow-extra: /a"), 3L,
+    list("bingbot", c("disallow /a", "Disallow-extra: /a"), 3L,
          sprintf(same, "Bingbot obeys", " 2 does")),
-    list("adidxbot", c("Disallowed: /a", "Disallow-extra: /a"), 3L,
+    list("adidxbot", c("disallow /a", "Disallowed: /a"), 3L,
          sprintf(same, "AdIdxBot obeys", " 2 does")),
-    list("*", c("Disallow /a", "Disallow-extra: /a"), 3L,
+    list("*", c("disallow /a", "DisallowAITraining: /a"), 3L,
          sprintf(same, "Bingbot obeys", " 2 does")),
-    list("bingbot", c("Disallowed: /", "Allow /"), 2L,
+    list("bingbot", c("Disallowed: /", "allow /"), 2L,
          "Bingbot obeys this line and follows no identical Allow. "),
-    # AdIdxBot does not obey line 3.
+    # Line 2 gives AdIdxBot the rule, with no colon.
     list("adidxbot", c("Disallow /a", "Disallowed: /a"), 3L, ""),
+    # AdIdxBot does not obey line 3.
+    list("adidxbot", c("Disallow /a", "DisallowFoo: /a"), 3L, ""),
     list("bingbot", c("Disallow: /a", "Disallowed: /a"), 3L, ""),
     # Line 3 gives Bingbot the rule, though the row names line 2.
-    list("bingbot", c("Disallow /x", "Disallow: /x", "Disallow-extra: /x"),
+    list("bingbot", c("disallow /x", "Disallow: /x", "Disallow-extra: /x"),
          4L, ""),
     list("bingbot", c("Disallowed: /", "Allow: /"), 2L, ""),
-    list("Foo", c("Disallow /a", "Disallow-extra: /a"), 3L, ""),
-    # The misspelled line can be another one.
+    list("Foo", c("disallow /a", "Disallow-extra: /a"), 3L, ""),
+    # The line they alone obey can be another one.
     list("bingbot", c("Disallow: /a", "DisallowFoo: /a", "Disalow: /b"), 3L,
          "")
   )) {
@@ -411,17 +416,17 @@ test_that("a row beside a misspelled line gives facts and no advice", {
     expect_identical(grepl("obeys? this line", text), nzchar(case[[4L]]),
                      info = info)
   }
-  both <- c("User-agent: bingbot", "User-agent: adidxbot", "Disallow /a",
+  both <- c("User-agent: bingbot", "User-agent: adidxbot", "disallow /a",
             "Disallow-extra: /a")
   expect_match(row(both, 4L), paste0(
     ". Bingbot and AdIdxBot obey this line, and line 3 does not give them ",
     "the same rule. ", note
   ), fixed = TRUE)
-  # A live line keeps its advice, and so does a file with no such name.
+  # A live line keeps its advice, and so does a file with no such line.
   expect_match(row(c("User-agent: bingbot", "Disallowed: /a"), 2L),
                "If you did not mean to block this, delete the line.",
                fixed = TRUE)
-  expect_match(row(c("User-agent: bingbot", "Disallow /a", "DisallowFoo: /a"),
+  expect_match(row(c("User-agent: bingbot", "disallow /a", "DisallowFoo: /a"),
                    3L), "the same rule. Delete the line. If that leaves",
                fixed = TRUE)
 })
@@ -432,7 +437,7 @@ test_that("a line that keeps groups apart elsewhere gets no advice", {
                 "No crawler operator")
   # Line 5 alone ends Bing's run of bingbot, which would join Foo's without it.
   bing <- c("User-agent: bingbot", "Disallow: /a", "User-agent: bingbot",
-            "Disallow /a", "DisallowFoo: /a", "User-agent: Foo", "Allow: /a")
+            "disallow /a", "DisallowFoo: /a", "User-agent: Foo", "Allow: /a")
   decide <- function(lines, reader, token) {
     robots_evaluate_text_v1(ps_body(lines), "https://example.com/a", token,
                             reader = reader)$results$url_decision
@@ -446,7 +451,7 @@ test_that("a line that keeps groups apart elsewhere gets no advice", {
   expect_identical(decide(replace(rfc, 2L, "Allow:"), "rfc9309", "a"),
                    "disallow")
   for (case in list(list(bing, "redundant"), list(rfc, "redundant"),
-                    list(replace(bing, c(2L, 4L), c("Allow: /a", "Allow /a")),
+                    list(replace(bing, c(2L, 4L), c("Allow: /a", "allow /a")),
                          "canceled"))) {
     d <- ps_text(ps_body(case[[1L]]))
     text <- d$message[d$code == paste0("accepted_directive_prefix_",

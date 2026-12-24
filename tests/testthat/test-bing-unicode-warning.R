@@ -69,16 +69,19 @@ test_that("Bing grammar, comments and encoded controls avoid false warnings", {
   )
   report <- robots_validate_text(body)
   rows <- bing_unicode_rows(report)
-  # Line 6, `Disalow`, is a rule to Bingbot; line 7 is one to Google alone.
+  # Lines 6 to 8 are rules to Bing's own crawlers: two misspelled names and
+  # one line with no colon (robotstxtbing 0.4.0).
   # Line 13, a key led by a mid-file byte-order mark, is no rule to Bing
   # though AdIdxBot selects its group.
-  expect_identical(rows$line, c(6L, 14L))
+  expect_identical(rows$line, c(6:8, 14L))
   expect_false(13L %in% bing_raw_rows(report)$line)
-  expect_identical(rows$directive, rep("disallow", 2L))
+  expect_identical(rows$directive, rep("disallow", 4L))
   expect_match(rows$message[[1L]],
                "only Bingbot has this line as a rule: it reads `Disalow` as",
                fixed = TRUE)
-  expect_no_match(rows$message[[2L]], "has this line as a rule")
+  expect_match(rows$message[[2L]], "reads `DisallowAITraining` as `Disallow`",
+               fixed = TRUE)
+  expect_no_match(rows$message[[4L]], "has this line as a rule")
   # The same key in a group Bingbot selects gets no Bing row either.
   led <- robots_validate_text("User-agent: *\n\ufeffDisallow: /\u00e9\n")
   expect_identical(nrow(bing_unicode_rows(led)), 0L)
@@ -86,7 +89,8 @@ test_that("Bing grammar, comments and encoded controls avoid false warnings", {
 })
 
 test_that("a misspelled Disallow warns only where a Bing crawler applies it", {
-  # robotstxtbing 0.3.0: Bingbot obeys both names, AdIdxBot the first.
+  # robotstxtbing 0.4.0: both obey a name as written, in lower case and in
+  # upper case, and no other token does.
   who <- function(agent, key) {
     rows <- bing_unicode_rows(robots_validate_text(
       paste0(agent, "\n", key, ": /\u00e9\n")
@@ -102,29 +106,28 @@ test_that("a misspelled Disallow warns only where a Bing crawler applies it", {
     names[vapply(names, grepl, NA, x = lead, fixed = TRUE)]
   }
   cases <- list(
-    list("User-agent: bingbot", "Bingbot", "Bingbot"),
-    list("User-agent: *", "Bingbot", "Bingbot"),
-    list("Useragent: *", "Bingbot", "Bingbot"),
-    list("User-agent: adidxbot", "AdIdxBot", character()),
+    list("User-agent: bingbot", "Bingbot"),
+    list("User-agent: *", "Bingbot"),
+    list("Useragent: *", "Bingbot"),
+    list("User-agent: adidxbot", "AdIdxBot"),
     list("User-agent: adidxbot\nUser-agent: bingbot",
-         c("Bingbot", "AdIdxBot"), "Bingbot"),
-    list("User-agent: Foo", character(), character())
+         c("Bingbot", "AdIdxBot")),
+    list("User-agent: Foo", character())
   )
   for (case in cases) {
-    expect_identical(who(case[[1L]], "Disalow"), case[[2L]],
-                     info = case[[1L]])
-    expect_identical(who(case[[1L]], "Dissallow"), case[[3L]],
-                     info = case[[1L]])
-    expect_identical(who(case[[1L]], "disalow"), character(),
+    for (key in c("Disalow", "Dissallow", "disalow")) {
+      expect_identical(who(case[[1L]], key), case[[2L]],
+                       info = paste(case[[1L]], key))
+    }
+    expect_identical(who(case[[1L]], "DisAlow"), character(),
                      info = case[[1L]])
   }
   both <- "User-agent: adidxbot\nUser-agent: bingbot\n%s: /\u00e9\n"
-  expect_match(bing_unicode_rows(robots_validate_text(
-    sprintf(both, "Disalow")
-  ))$message, "^Bingbot and AdIdxBot have this line as a rule: they read")
-  expect_match(bing_unicode_rows(robots_validate_text(
-    sprintf(both, "Dissallow")
-  ))$message, "^Of Bing's crawlers, only Bingbot has this line as a rule: it")
+  for (key in c("Disalow", "Dissallow")) {
+    expect_match(bing_unicode_rows(robots_validate_text(
+      sprintf(both, key)
+    ))$message, "^Bingbot and AdIdxBot have this line as a rule: they read")
+  }
   # A `*` group is no longer Bingbot's once a line names it.
   rows <- bing_unicode_rows(robots_validate_text(
     "User-agent: *\nDisalow: /\u00e9\n\nUseragent: bingbot\nDisallow: /a\n"

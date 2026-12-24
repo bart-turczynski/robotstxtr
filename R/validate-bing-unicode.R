@@ -4,11 +4,12 @@
 # Read Bing's own field names and full physical lines, not Google's
 # prefix/typo grammar, NUL cut or 16,663-byte line buffer. `crawlers` names
 # the only Bing crawlers that read the line as a rule, where its field name is
-# a misspelled one they obey (bing_rule_crawlers()); NULL for an exact name.
+# a misspelled one they obey or it has no colon (bing_rule_crawlers()); NULL
+# for an exact name with a colon.
 bing_unicode_rule_diagnostic <- function(line_bytes, crawlers = NULL) {
   hash <- match(as.raw(0x23), line_bytes, nomatch = length(line_bytes) + 1L)
   bytes <- line_bytes[seq_len(hash - 1L)]
-  colon <- match(as.raw(0x3a), bytes)
+  colon <- bing_rule_separator(bytes)
   value <- validation_raw_slice(bytes, colon + 1L, length(bytes))
   if (length(value) < 2L || !validation_utf8_line(value)) {
     return(NULL)
@@ -42,7 +43,7 @@ bing_unicode_rule_diagnostic <- function(line_bytes, crawlers = NULL) {
   list(
     directive = bing_rule_directive(key, crawlers),
     message = paste0(
-      bing_crawlers_prefix(key, crawlers),
+      bing_crawlers_prefix(key, crawlers, bytes[[colon]]),
       "The package's Bing backend ignores this rule because its value ",
       "contains ", listed, ". The affected set comes from Bing Tester ",
       "Disallow observations for Bingbot and AdIdxBot (one or two dates ",
@@ -55,31 +56,55 @@ bing_unicode_rule_diagnostic <- function(line_bytes, crawlers = NULL) {
   )
 }
 
+# Where the key of a line Bing reads as a rule ends: at its colon or, in one
+# its crawlers obey without a colon (`Disallow /x`), at the first space or tab
+# after the name.
+bing_rule_separator <- function(bytes) {
+  colon <- match(as.raw(0x3a), bytes)
+  if (!is.na(colon)) {
+    return(colon)
+  }
+  blank <- bytes %in% as.raw(c(0x20, 0x09))
+  which(blank & cumsum(!blank) > 0L)[[1L]]
+}
+
 # A Bing rule line's key, spaces and tabs dropped, and its directive: the
-# key's lower case, or `disallow` for a misspelled name a crawler obeys.
+# key's lower case, or the one a name only its crawlers obey stands for. Every
+# such name for Allow starts with `Allow` in some capitalization.
 bing_rule_key <- function(bytes, colon) {
   key <- bytes[seq_len(colon - 1L)]
   key[!key %in% as.raw(c(0x20, 0x09))]
 }
 
 bing_rule_directive <- function(key, crawlers) {
-  if (is.null(crawlers)) rawToChar(ascii_lower_raw_v1(key)) else "disallow"
+  folded <- ascii_lower_raw_v1(key)
+  if (is.null(crawlers)) {
+    rawToChar(folded)
+  } else if (identical(folded[1L], charToRaw("a"))) {
+    "allow"
+  } else {
+    "disallow"
+  }
 }
 
-# The sentence naming the only Bing crawlers that read a misspelled key as
-# `Disallow`; "" for an exact name (`crawlers` NULL).
-bing_crawlers_prefix <- function(key, crawlers) {
+# The sentence naming the only Bing crawlers that read a misspelled key, or
+# one with no colon (`separator` is the byte that ends the key), as a rule; ""
+# for an exact name (`crawlers` NULL).
+bing_crawlers_prefix <- function(key, crawlers, separator = as.raw(0x3a)) {
   if (is.null(crawlers)) {
     return("")
   }
+  as <- if (bing_rule_directive(key, crawlers) == "allow") "Allow" else
+    "Disallow"
   sprintf(
     if (length(crawlers) == 1L) {
       paste0("Of Bing's crawlers, only %s has this line as a rule: it ",
-             "reads `%s` as `Disallow`. ")
+             "reads `%s`%s as `%s`. ")
     } else {
-      paste0("%s have this line as a rule: they read `%s` as `Disallow`. ")
+      paste0("%s have this line as a rule: they read `%s`%s as `%s`. ")
     },
-    paste(crawlers, collapse = " and "), rawToChar(key)
+    paste(crawlers, collapse = " and "), validation_prefix_key_shown(key),
+    if (separator == as.raw(0x3a)) "" else ", with no colon,", as
   )
 }
 
@@ -101,7 +126,7 @@ bing_raw_rule_diagnostic <- function(line_bytes, crawlers = NULL,
   high <- as.raw(0x80)
   hash <- match(as.raw(0x23), line_bytes, nomatch = length(line_bytes) + 1L)
   bytes <- line_bytes[seq_len(hash - 1L)]
-  colon <- match(as.raw(0x3a), bytes)
+  colon <- bing_rule_separator(bytes)
   kept <- which(!bytes %in% as.raw(c(0x20, 0x09)))
   kept <- kept[kept > colon]
   if (length(kept) == 0L || !bytes[[kept[[1L]]]] %in% charToRaw("/*")) {
@@ -148,7 +173,7 @@ bing_raw_rule_diagnostic <- function(line_bytes, crawlers = NULL,
   list(
     directive = bing_rule_directive(key, crawlers),
     message = paste0(
-      bing_crawlers_prefix(key, crawlers),
+      bing_crawlers_prefix(key, crawlers, bytes[[colon]]),
       "For ", paste(readers, collapse = " and "), ", the package's Bing ",
       "matcher compares this rule byte for byte, so it matches URLs that ",
       "carry its non-ASCII characters raw, not percent-encoded: raw ",
@@ -169,9 +194,9 @@ bing_raw_rule_diagnostic <- function(line_bytes, crawlers = NULL,
   )
 }
 
-# The misspelled Disallow lines that one of Bing's crawlers applies as rules
-# (it obeys the field name), as `line`, in order, and `crawlers`, a list of the
-# names of those that do (ROBO-tteivedo): each only in a group it selects,
+# The lines only Bing's own crawlers apply as rules, for a misspelled field
+# name or no colon, as `line`, in order, and `crawlers`, a list of the names of
+# those that do (ROBO-tteivedo): each only in a group it selects,
 # so `Disalow` under `User-agent: Foo` is no crawler's. `views` is
 # bing_crawler_views(). Linear in the lines.
 bing_rule_crawlers <- function(views) {
