@@ -72,6 +72,7 @@ CONFIG_SCHEMA = {
     "allowed_skips": "reason_why",
     "allowed_notes": "regexes",
     "pages_keep": "strings",
+    "pre_gate_hooks": "strings",
 }
 VARIANTS = ("fleet-r", "fleet-r-idn2")
 # An agent instruction file, which pages_keep should never name: the whole
@@ -208,6 +209,14 @@ def check_config(data):
                             ".fleet-ci.yml: docs_include entry '%s' must be a bare top-level .md file name "
                             "(no directory, no glob)" % v
                         )
+            if key == "pre_gate_hooks":
+                for v in value:
+                    # pre-commit splits SKIP at commas and strips each name.
+                    if "," in v or v != v.strip():
+                        raise ConfigError(
+                            ".fleet-ci.yml: pre_gate_hooks entry %r must be one pre-commit hook id "
+                            "(no comma, no surrounding blanks)" % v
+                        )
             if key == "pages_keep":
                 for v in value:
                     if "/" in v:
@@ -249,6 +258,7 @@ def check_config(data):
         "exclude_tests": [],
         "allowed_skips": [],
         "pages_keep": [],
+        "pre_gate_hooks": [],
     }
     out.update(data)
     for entry in out["exclude_tests"]:

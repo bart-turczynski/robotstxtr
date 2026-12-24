@@ -94,6 +94,7 @@ reference:
   - title: "Methods"
     desc: "Printing for the returned S3 objects."
     contents:
+      - robots_display
       - print.robots_decisions
       - print.robots_fetches
       - print.robots_fetch_comparison

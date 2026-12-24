@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Printing, `format()` and `str()` of result objects now show counts, row numbers and status codes, not URLs, user agents, labels or error text; the tables, serialization and exports still hold them (#25).
+
 * Functions that fetch take `redirect_limit` (default 5) and `connect_timeout` (default 3 seconds) and report the values used; engine results never read a file past the redirects that engine follows (RFC 9309 §2.3.1.2).
 
 * `robots_inspect_user_agents()` reports crawler operators, purposes and coverage and accepts your own crawler table.
@@ -31,6 +33,8 @@
 * Validator: `accepted_directive_prefix_live` advises an empty `Allow:` also where the group's other rules lack a colon, which the package's Bing matcher ignores (ROBO-gudcxwpk).
 
 * The `bing` backend obeys eleven misspelled field names for `bingbot`, such as `Disalow`, and three for `adidxbot`, as Bing Webmaster Tools' tester did on two dates; validator rows follow (ROBO-tteivedo).
+
+* Validator: new `user_agent_product_name` notes that `User-agent: Claude` is a product name and the crawler is called `ClaudeBot` (#55).
 
 * Validator: new `user_agent_near_miss` reports a misspelled crawler name such as `Googlebot-Imag`; `extra_crawlers` adds names of your own (ROBO-zinrdljp).
 

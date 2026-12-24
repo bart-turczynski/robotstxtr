@@ -31,13 +31,26 @@ test_that("the namespace exports exactly the public functions", {
 test_that("only the documented display methods are registered", {
   expected <- c(
     "format.robots_capture",
+    "format.robots_decisions",
+    "format.robots_engine_decisions_v1",
+    "format.robots_fetch_comparison",
+    "format.robots_fetches",
+    "format.robots_validations",
+    "format.robotstxtr_document_comparison",
     "print.robots_capture",
     "print.robots_decisions",
     "print.robots_engine_decisions_v1",
     "print.robots_fetch_comparison",
     "print.robots_fetches",
     "print.robots_validations",
+    "print.robotstxtr_document_comparison",
     "str.robots_capture",
+    "str.robots_decisions",
+    "str.robots_engine_decisions_v1",
+    "str.robots_fetch_comparison",
+    "str.robots_fetches",
+    "str.robots_validations",
+    "str.robotstxtr_document_comparison",
     "summary.robots_capture"
   )
   methods <- getNamespaceInfo("robotstxtr", "S3methods")

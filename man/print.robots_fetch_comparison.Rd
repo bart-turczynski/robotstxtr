@@ -17,11 +17,17 @@
 \description{
 Prints a header (observations, variants and requests spent), the count of
 each observation status, the compared fields that differ, and a preview of
-up to ten observations. Body values are never shown. Returns the object
-invisibly.
+up to ten observations. A variant is shown by its row number, not its label;
+URLs, user agents, error messages and body values are never shown. Returns
+the object invisibly.
 }
 \examples{
 # A refused origin needs no network, so this runs offline.
 cmp <- robots_compare_fetches("http://127.0.0.1/", max_requests = 1)
 print(cmp)
+# The labels and URLs are in the observations.
+cmp$observations[c("variant_id", "label", "url")]
+}
+\seealso{
+\link{robots_display} for what a display leaves out and how to see it.
 }

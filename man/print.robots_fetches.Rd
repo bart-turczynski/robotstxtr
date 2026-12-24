@@ -15,13 +15,19 @@
 \code{x}, invisibly.
 }
 \description{
-Prints a compact one-line header (input and source counts) and a preview of
-up to ten input-map rows. Body values are never shown. Returns the object
-invisibly.
+Prints a compact one-line header (input and source counts), a count of each
+fetch outcome and a preview of up to ten input-map rows: row number, source,
+status and outcome. URLs, error messages and body values are never shown.
+Returns the object invisibly.
 }
 \examples{
 # A robots_fetches object comes from robots_fetch(). A refused origin needs
 # no network, so this runs offline.
 fetches <- robots_fetch("http://169.254.169.254/page")
 print(fetches)
+# The URLs are in the tables.
+fetches$map$url
+}
+\seealso{
+\link{robots_display} for what a display leaves out and how to see it.
 }

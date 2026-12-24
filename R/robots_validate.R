@@ -487,6 +487,19 @@ validation_unsupported <- c(
 #'     (\code{ClaudeBot/1.0}).
 #'     The line keeps its \code{user_agent_cut} row, and one holding a second
 #'     directive key gets \code{directive_in_value} only. \cr
+#'   \code{user_agent_product_name} \tab info \tab
+#'     A User-agent value that is exactly \code{Claude}, in any ASCII case:
+#'     Anthropic's product name, not a crawler's. The crawler is called
+#'     \code{ClaudeBot}, and \code{Claude-User} and \code{Claude-SearchBot} are
+#'     separate names. The message suggests adding a
+#'     \code{User-agent: ClaudeBot} line, or gives the line that already names
+#'     it. Claude-User was observed not to take \code{Claude} as its name;
+#'     whether ClaudeBot or Claude-SearchBot does is not known, so the message
+#'     says to keep the line. One row per group, on its first such line. No
+#'     other product name is reported. A line holding a NUL byte before any
+#'     comment does not get this row, and neither does one that
+#'     gets \code{user_agent_near_miss}, which only a name in
+#'     \code{extra_crawlers} can cause here. \cr
 #'   \code{rule_without_user_agent} \tab error \tab
 #'     An Allow or Disallow outside a group for Google, or one that some
 #'     readers keep and others leave outside a group after an empty User-agent.
@@ -2324,6 +2337,10 @@ validate_per_line <- function(per_line) {
 
 #' Print a robots.txt validation result
 #'
+#' Prints a header (document and diagnostic counts) and one row per document:
+#' its row number, status and counts. Source IDs, URLs and robots.txt text are
+#' never shown.
+#'
 #' @param x A `robots_validations` object.
 #' @param ... Additional arguments, currently ignored.
 #'
@@ -2333,23 +2350,27 @@ validate_per_line <- function(per_line) {
 #' # robots_validate_text(); validating supplied text needs no network.
 #' validations <- robots_validate_text("user-agent: *\nDisallow: /private\n")
 #' print(validations)
+#' # The findings are in the diagnostics.
+#' validations$diagnostics
+#' @seealso [robots_display] for what a display leaves out and how to see it.
 #' @export
 print.robots_validations <- function(x, ...) {
-  n_documents <- nrow(x$documents)
-  n_diagnostics <- nrow(x$diagnostics)
-  cat(sprintf(
-    "<robots_validations>: %d document%s, %d diagnostic%s\n",
-    n_documents, if (n_documents == 1L) "" else "s",
-    n_diagnostics, if (n_diagnostics == 1L) "" else "s"
-  ))
-  if (n_documents > 0L) {
+  documents <- x$documents
+  display_header(x)
+  if (nrow(documents) > 0L) {
     print(
-      x$documents[c(
-        "source_id", "validation_status", "byte_size", "line_count",
-        "recognized_directives", "warning_count", "error_count"
-      )],
+      cbind(
+        document = seq_len(nrow(documents)),
+        documents[c(
+          "validation_status", "byte_size", "line_count",
+          "recognized_directives", "warning_count", "error_count"
+        )]
+      ),
       row.names = FALSE
     )
+  }
+  if (nrow(documents) > 0L || nrow(x$diagnostics) > 0L) {
+    display_hint(x, "documents", "diagnostics", "map")
   }
   invisible(x)
 }
@@ -3908,6 +3929,17 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     truncated = body_truncated, fetched = source_type != "supplied",
     claude_user = claude_user, nul_reading = nul_reading, budget = budget
   )
+  if (nrow(found) > 0L) {
+    add_chunk(
+      found$line, found$severity, found$code, found$directive,
+      vapply(raw_lines[found$line], render_validation_line, "",
+             USE.NAMES = FALSE),
+      found$message
+    )
+  }
+  # `Claude`, a product name and not a crawler's (#55).
+  found <- user_agent_product_name_rows(groups$agents, raw_lines, found$line,
+                                        truncated = body_truncated)
   if (nrow(found) > 0L) {
     add_chunk(
       found$line, found$severity, found$code, found$directive,
@@ -6226,6 +6258,65 @@ user_agent_near_miss_rows <- function(groups, raw_lines, bytes, read,
       agents$name[at], token, crawlers$operator[crawler],
       crawlers$purpose[crawler], retired, ignoring,
       reader, effect, ifelse(kind == "google", nul_reading, "")
+    )
+  )
+}
+
+# The user_agent_product_name rows (#55): a User-agent value that is exactly
+# `Claude` in any ASCII case. The owner approved this name only. Claude-User
+# was observed on 2026-12-07 not to take it as its name
+# (design/reader-token-model.md, section 10). No crawl has answered it for
+# ClaudeBot or Claude-SearchBot, so the message claims nothing about them and
+# never advises deleting the line. `near_miss` holds the lines with a
+# user_agent_near_miss row, which only an added crawler name can give such a
+# value; they get no second row. A line holding a NUL before any comment is
+# left out: Google's value ends there, and it is not all that was written.
+# One row per group, on its first such line: user_agent_duplicate_in_group
+# says of a repeat that it can be deleted. On a body cut at max_bytes
+# (`truncated`) the rest may name ClaudeBot, which the advice says.
+user_agent_product_name_rows <- function(agents, raw_lines,
+                                         near_miss = integer(),
+                                         truncated = FALSE) {
+  # Matched as bytes: a value need not be valid text.
+  letters_only <- !agents$hidden &
+    grepl("^[A-Za-z]+$", agents$value, perl = TRUE, useBytes = TRUE)
+  names_it <- function(name) {
+    at <- which(letters_only)
+    at <- at[ascii_lower(agents$value[at]) == name]
+    nul <- vapply(raw_lines[agents$line[at]], function(line) {
+      none <- length(line) + 1L
+      match(as.raw(0L), line, nomatch = none) <
+        match(charToRaw("#"), line, nomatch = none)
+    }, NA)
+    at[!nul]
+  }
+  at <- names_it("claude")
+  at <- at[!duplicated(agents$group[at])]
+  line <- setdiff(agents$line[at], near_miss)
+  if (length(line) == 0L) {
+    return(ai_training_rows())
+  }
+  crawler <- agents$line[names_it("claudebot")]
+  ai_training_rows(
+    line, "info", "user_agent_product_name", "user-agent",
+    paste0(
+      "`Claude` is a product name; the crawler is called `ClaudeBot`. ",
+      if (length(crawler) > 0L) {
+        sprintf("The file also names `ClaudeBot`, at line %d.", crawler[[1L]])
+      } else {
+        paste0(
+          if (truncated) {
+            paste0("The body was cut at max_bytes, so check first that the ",
+                   "rest does not name it. ")
+          },
+          "If this group is meant for it, add a `User-agent: ClaudeBot` line ",
+          "next to this one."
+        )
+      },
+      " Whether ClaudeBot takes `Claude` as its name too is not known, so ",
+      "keep this line. Claude-User and Claude-SearchBot are separate names: ",
+      "Claude-User was observed not to take `Claude` as its name, and ",
+      "whether Claude-SearchBot does is not known."
     )
   )
 }

@@ -22,8 +22,9 @@ new_robots_decisions <- function(results, robots) {
 #' Print a `robots_decisions` object
 #'
 #' Prints a compact one-line header (result and source counts), an
-#' allow/disallow/unknown tally, and a preview of up to ten result rows. Large
-#' body values are never shown. Returns the object invisibly.
+#' allow/disallow/unknown tally, and a preview of up to ten result rows: row
+#' number, answer and decision source. URLs, user agents and body values are
+#' never shown. Returns the object invisibly.
 #'
 #' @inheritParams robots_body
 #' @param ... Ignored; present for S3 compatibility.
@@ -37,37 +38,21 @@ new_robots_decisions <- function(results, robots) {
 #'   "my-bot"
 #' )
 #' print(decisions)
+#' # The URLs are in the results table.
+#' decisions$results[c("url", "allowed")]
+#' @seealso [robots_display] for what a display leaves out and how to see it.
 #' @export
 print.robots_decisions <- function(x, ...) {
   results <- x$results
-  n <- nrow(results)
-  n_src <- nrow(x$robots)
-  cat(sprintf(
-    "<robots_decisions>: %d result%s, %d source%s\n",
-    n, if (n == 1L) "" else "s",
-    n_src, if (n_src == 1L) "" else "s"
-  ))
-  if (n > 0L) {
-    n_allow <- sum(results$allowed, na.rm = TRUE)
-    n_deny <- sum(!results$allowed, na.rm = TRUE)
-    n_unknown <- sum(is.na(results$allowed))
+  display_header(x)
+  if (nrow(results) > 0L) {
     cat(sprintf(
       "  allowed: %d  disallowed: %d  unknown: %d\n",
-      n_allow, n_deny, n_unknown
+      sum(results$allowed, na.rm = TRUE), sum(!results$allowed, na.rm = TRUE),
+      sum(is.na(results$allowed))
     ))
-    show_n <- min(n, 10L)
-    preview <- results[
-      seq_len(show_n),
-      c("input_id", "url", "user_agent", "allowed", "decision_source"),
-      drop = FALSE
-    ]
-    print(preview, row.names = FALSE)
-    if (n > show_n) {
-      extra <- n - show_n
-      cat(sprintf(
-        "  ... and %d more row%s\n", extra, if (extra == 1L) "" else "s"
-      ))
-    }
+    display_preview(results[c("input_id", "allowed", "decision_source")])
+    display_hint(x, "results", "robots")
   }
   invisible(x)
 }

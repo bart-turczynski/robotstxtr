@@ -585,7 +585,9 @@ row, what was and was not measured.
 Until schema revision `2026-12-07.1` a sixth note, N6, marked the bing or
 yandex refusal of an unrecorded token; ROBO-bqfdoimn bound the generic mode
 and retired it.
-The print method shows each distinct note once as `Group note: <text>`.
+The print method shows each distinct note once as `Group note: <text>`. It
+shows no URL, source ID or other input text: a `policy_note` names its source
+by its row in `evidence`.
 Under `claude`, the size refusal applies to every token, and its note and
 warning say it is assumed on a token other than Claude-User.
 

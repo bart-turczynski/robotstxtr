@@ -5300,34 +5300,27 @@ as_legacy_robots_decisions_v1 <- function(x) {
   new_robots_decisions(results, robots)
 }
 
+#' @rdname robots_display
 #' @export
 print.robots_engine_decisions_v1 <- function(x, ...) {
   result <- x$results
-  cat(sprintf(
-    "<robots_engine_decisions_v1 [%s]>: %d result%s, %d evidence source%s\n",
-    attr(x, "schema_revision"), nrow(result),
-    if (nrow(result) == 1L) "" else "s", nrow(x$evidence),
-    if (nrow(x$evidence) == 1L) "" else "s"
-  ))
+  display_header(x)
   if (nrow(result) > 0L) {
-    preview <- result[
-      seq_len(min(10L, nrow(result))),
-      c(
-        "input_id", "url", "robots_policy_ruleset", "matcher_backend",
-        "policy_status", "matcher_status", "url_decision", "reason"
-      ),
-      drop = FALSE
-    ]
-    print(preview, row.names = FALSE)
+    cat("  decisions: ", display_tally(result$url_decision), "\n", sep = "")
+    display_preview(result[c(
+      "input_id", "robots_policy_ruleset", "matcher_backend",
+      "policy_status", "matcher_status", "url_decision", "reason"
+    )])
     # A claude whole-host refusal says so in plain words, once per refused
-    # source (ROBO-osdvlmma). An object built before the column has no
-    # notes.
+    # source (ROBO-osdvlmma), named by its row in `evidence`: the caller may
+    # have chosen its ID. An object built before the column has no notes.
     if (!is.null(result$policy_note)) {
       noted <- !is.na(result$policy_note)
       notes <- unique(result[noted, c("source_id", "policy_note")])
+      source_row <- match(notes$source_id, x$evidence$source_id)
       for (k in seq_len(nrow(notes))) {
-        cat("Note (", notes$source_id[[k]], "): ", notes$policy_note[[k]],
-            "\n", sep = "")
+        cat("Note (evidence row ", source_row[[k]], "): ",
+            notes$policy_note[[k]], "\n", sep = "")
       }
     }
     # Each distinct group note once (ROBO-bqfdoimn). An object built before
@@ -5337,6 +5330,7 @@ print.robots_engine_decisions_v1 <- function(x, ...) {
         cat("Group note: ", note, "\n", sep = "")
       }
     }
+    display_hint(x, "results", "evidence")
   }
   invisible(x)
 }

@@ -99,6 +99,10 @@ add it.
 | Two operators, or the sources disagree | Exabot 564 (Exalead and Exa), Bravebot 554 (Brave says its crawler has no name of its own) |
 | Probably no longer running, with no page read that says so | AspiegelBot 413, NeevaBot 357 |
 
+`Claude` stays off the list, so it is no near miss, but it has a row of its
+own, `user_agent_product_name` (#55). The owner approved that row for `Claude`
+only, not for the other product names.
+
 Names that resemble a target but have no source are not listed either:
 Adixbot (2 files), GetBot (1), Factbot (4), ICCrawler (4), IASbot (2), dobot
 (2), NCBot (13), Mcbot (2) and dcbot (1). NCBot, Mcbot and dcbot differ from
