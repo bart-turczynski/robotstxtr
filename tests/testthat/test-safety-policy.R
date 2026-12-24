@@ -1,5 +1,5 @@
 # The caller's controls over the guard: `safety_level` ("strict" and
-# "crawler"), `fetch_allow_ranges`, and the deprecated `ssrf_guard = FALSE`.
+# "crawler") and `fetch_allow_ranges`, the only way to reopen an address.
 # The design is ADR 0001: a crawler records an internal address as a file no
 # public crawler could reach, and neither level ever requests one. Offline:
 # ssrfr's own inspection, or a scripted refusal, decides each hop.
@@ -29,17 +29,6 @@ sp_local_refusal <- function(code, on_hop, env = parent.frame()) {
     .package = "robotstxtr", .env = env
   )
   calls
-}
-
-# The warning classes `expr` raises, in order, and its value.
-sp_warnings <- function(expr) {
-  seen <- new.env(parent = emptyenv())
-  seen$classes <- character()
-  value <- withCallingHandlers(expr, warning = function(w) {
-    seen$classes <- c(seen$classes, class(w)[[1L]])
-    invokeRestart("muffleWarning")
-  })
-  list(value = value, classes = seen$classes)
 }
 
 sp_entries <- list(
@@ -175,7 +164,6 @@ test_that("the evidence records the controls, and none for a given text", {
   e <- sp_evaluate()$evidence
   expect_identical(e$safety_level, "strict")
   expect_true(e$https_downgrade_guard)
-  expect_true(e$ssrf_guard)
   expect_identical(e$fetch_allow_ranges, list(character()))
 
   text <- robots_evaluate_text_v1("user-agent: *\n", "http://a/", "Googlebot",
@@ -238,7 +226,7 @@ test_that("the evidence records the ranges as passed, without attributes", {
   }
 })
 
-test_that("no range reopens a cloud metadata endpoint", {
+test_that("no range reopens a metadata endpoint or a transition form", {
   local_no_fetch()
   url <- c("http://metadata.google.internal/x", "http://metadata/x",
            "http://169.254.169.254/x", "http://[fd00:ec2::254]/x")
@@ -251,6 +239,8 @@ test_that("no range reopens a cloud metadata endpoint", {
   }
   x <- robots_fetch(url, fetch_allow_ranges = wide[[1L]])$robots
   expect_identical(x$safety_block_reason, rep("cloud-metadata", 4L))
+  x <- robots_fetch("http://[2002:7f00:1::]/", fetch_allow_ranges = wide[[1L]])
+  expect_identical(x$robots$safety_block_reason, "6to4")
 })
 
 test_that("an entry naming a metadata endpoint exactly is an error", {
@@ -272,11 +262,11 @@ test_that("an entry naming a metadata endpoint exactly is an error", {
 
 test_that("ordinary exact host ranges remain accepted", {
   expect_identical(
-    validate_fetch_allow_ranges(c("10.0.0.1/32", "fd00::1/128"), TRUE),
+    validate_fetch_allow_ranges(c("10.0.0.1/32", "fd00::1/128")),
     c("10.0.0.1/32", "fd00::1/128")
   )
   expect_error(
-    validate_fetch_allow_ranges("not-a-cidr", TRUE),
+    validate_fetch_allow_ranges("not-a-cidr"),
     "Entry 1 is not a range",
     class = "robotstxtr_invalid_fetch_allow_ranges"
   )
@@ -324,61 +314,45 @@ test_that("a value that is no list of ranges is an error at every entry", {
   }
 })
 
-# --- ssrf_guard = FALSE, deprecated -------------------------------------------
+# --- ssrf_guard, removed ------------------------------------------------------
 
-test_that("ssrf_guard = FALSE reopens internal addresses, with warnings", {
-  local_fake_ssrfr(fake_page())
-  # The metadata host names too, but not the providers' addresses (below).
-  url <- c("http://10.1.2.3/x", "http://127.0.0.1/y", "http://[fd00::1]/z",
-           "http://metadata.google.internal/")
-  warned <- list(
-    strict = "robotstxtr_deprecated_ssrf_guard",
-    crawler = c("robotstxtr_deprecated_ssrf_guard",
-                "robotstxtr_ssrf_guard_crawler")
-  )
-  for (level in names(warned)) {
-    # Once per call, not once per URL.
-    for (name in names(sp_entries)) {
-      w <- sp_warnings(sp_entries[[name]](url, ssrf_guard = FALSE,
-                                          safety_level = level))
-      expect_identical(w$classes, warned[[level]], info = paste(name, level))
-      expect_identical(sp_outcome(w$value), rep("fetched", 4L),
-                       info = paste(name, level))
-    }
-    e <- w$value$evidence
-    expect_identical(e$evidence_status, rep("usable_body", 4L), info = level)
-    expect_identical(e$ssrf_guard, rep(FALSE, 4L), info = level)
-  }
-  # The warning names its replacement.
-  expect_warning(robots_fetch(url, ssrf_guard = FALSE), "fetch_allow_ranges",
-                 class = "robotstxtr_deprecated_ssrf_guard")
-})
-
-test_that("ssrf_guard = FALSE still refuses metadata and transition forms", {
-  local_no_fetch()
-  w <- sp_warnings(robots_fetch(
-    c("http://169.254.169.254/", "http://[fd00:ec2::254]/",
-      "http://[2002:7f00:1::]/"),
-    ssrf_guard = FALSE
-  ))
-  expect_identical(w$value$robots$safety_block_reason,
-                   c("cloud-metadata", "cloud-metadata", "6to4"))
-})
-
-test_that("ssrf_guard = FALSE with any range is an error", {
-  # Whatever the entries are, and with nothing to fetch.
+test_that("ssrf_guard is an unused argument everywhere, whatever its value", {
   local_no_hop()
-  for (name in names(sp_entries)) {
-    for (url in list("http://10.1.2.3/x", "not-a-url", character())) {
-      for (ranges in list("10.0.0.0/8", "169.254.169.254/32", "not-a-cidr",
-                          10, NA_character_)) {
-        expect_error(
-          sp_entries[[name]](url, ssrf_guard = FALSE,
-                             fetch_allow_ranges = ranges),
-          class = "robotstxtr_invalid_ssrf_guard",
-          info = paste(name, toString(url), deparse1(ranges))
-        )
-      }
+  entries <- c(sp_entries, list(
+    robots_compare_fetches = function(url, ...) {
+      robots_compare_fetches(url, max_requests = 5, ...)
+    },
+    robots_compare_documents = function(url, ...) {
+      robots_compare_documents(data.frame(document_id = "a", url = url),
+                               "examplebot", max_requests = 5, ...)
     }
+  ))
+  for (name in names(entries)) {
+    for (guard in list(TRUE, FALSE, NA, NULL)) {
+      expect_error(
+        entries[[name]]("http://10.1.2.3/x", ssrf_guard = guard),
+        "unused argument (ssrf_guard = ", fixed = TRUE,
+        info = paste(name, deparse1(guard))
+      )
+    }
+  }
+  # It was the last argument of a 0.3.1 call, so a value given by position now
+  # lands on `safety_level`, which refuses it.
+  for (guard in c(TRUE, FALSE)) {
+    for (name in c("robots_fetch", "robots_validate_url")) {
+      expect_error(
+        do.call(name, list("http://10.1.2.3/x", 10, 1000, NULL, guard)),
+        class = "robotstxtr_invalid_safety_level", info = name
+      )
+    }
+    expect_error(
+      allowed_by_robots_url("http://10.1.2.3/x", "a", 10, 1000, NULL, guard),
+      class = "robotstxtr_invalid_safety_level"
+    )
+    expect_error(
+      robots_evaluate_url_v1("http://10.1.2.3/x", "Googlebot", "google",
+                             "google", 10, 1000, NULL, guard),
+      class = "robotstxtr_invalid_safety_level"
+    )
   }
 })

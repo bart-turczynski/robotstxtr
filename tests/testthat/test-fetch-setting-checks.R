@@ -7,9 +7,8 @@
 fs_values <- function() {
   list(
     timeout = 8, max_bytes = 4096L, fetch_user_agent = "bot/1",
-    ssrf_guard = TRUE, safety_level = "strict",
-    fetch_allow_ranges = "10.0.0.0/8", redirect_limit = 4L,
-    connect_timeout = 2
+    safety_level = "strict", fetch_allow_ranges = "10.0.0.0/8",
+    redirect_limit = 4L, connect_timeout = 2
   )
 }
 
@@ -67,6 +66,41 @@ test_that("an incomplete settings value stops before any request", {
   )
 })
 
+test_that("a gap in the settings never widens the policy", {
+  # The second line of defense: with the completeness check switched off, every
+  # subset of the fields either stops before a hop or asks ssrfr for no more
+  # than the ranges it holds.
+  seen <- new.env(parent = emptyenv())
+  testthat::local_mocked_bindings(
+    check_fetch_settings = function(settings) settings,
+    acquire_prepare_hop = function(url, policy, request = NULL, from = NULL) {
+      seen$policy <- policy
+      fake_refusal("private")
+    },
+    .package = "robotstxtr"
+  )
+  values <- fs_values()
+  values$safety_level <- "crawler"
+  reached <- 0L
+  for (mask in seq_len(2L^length(values)) - 1L) {
+    settings <- values[bitwAnd(mask, 2L^(seq_along(values) - 1L)) > 0L]
+    seen$policy <- NULL
+    try(acquire_robots("http://a/robots.txt", settings), silent = TRUE)
+    if (is.null(seen$policy)) {
+      next
+    }
+    reached <- reached + 1L
+    info <- toString(names(settings))
+    expect_identical(seen$policy$allow_ranges,
+                     as.character(settings$fetch_allow_ranges), info = info)
+    expect_identical(seen$policy$allow_hosts, character(), info = info)
+    expect_identical(seen$policy$allow_downgrade,
+                     !is.null(settings$safety_level), info = info)
+  }
+  # Without the ranges and the level, the policy is ssrfr's strictest.
+  expect_gte(reached, 4L)
+})
+
 # --- The order of the checks --------------------------------------------------
 
 fs_calls <- list(
@@ -89,9 +123,9 @@ fs_calls <- list(
 )
 
 # The settings in the order each entry point checks them. The comparison
-# functions take no `fetch_user_agent` or `ssrf_guard` of their own.
+# functions take no `fetch_user_agent` of their own.
 fs_order <- c("timeout", "redirect_limit", "connect_timeout",
-              "fetch_user_agent", "max_bytes", "ssrf_guard", "safety_level",
+              "fetch_user_agent", "max_bytes", "safety_level",
               "fetch_allow_ranges")
 fs_compare_order <- c("timeout", "max_bytes", "safety_level",
                       "fetch_allow_ranges", "redirect_limit",
@@ -104,8 +138,8 @@ test_that("the first bad setting in the order is the one reported", {
   local_no_hop()
   bad <- list(
     timeout = -1, redirect_limit = -1, connect_timeout = 0,
-    fetch_user_agent = "", max_bytes = 0, ssrf_guard = NA,
-    safety_level = "lax", fetch_allow_ranges = "x"
+    fetch_user_agent = "", max_bytes = 0, safety_level = "lax",
+    fetch_allow_ranges = "x"
   )
   for (entry in names(fs_calls)) {
     order <- fs_order_of(entry)

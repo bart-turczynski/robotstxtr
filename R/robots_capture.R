@@ -149,8 +149,8 @@ capture_time <- function(start) {
 capture_start <- function(capture, settings, destination, url) {
   capture_check_fresh(capture)
   capture_check_plain(list(
-    url, settings[["fetch_user_agent"]], settings[["ssrf_guard"]],
-    settings[["safety_level"]], settings[["fetch_allow_ranges"]], destination
+    url, settings[["fetch_user_agent"]], settings[["safety_level"]],
+    settings[["fetch_allow_ranges"]], destination
   ))
   # Earlier builds with the same version lack the private API. Fail before
   # even the first preparation, including on an invalid-only batch.
@@ -169,7 +169,6 @@ capture_start <- function(capture, settings, destination, url) {
   capture$controls <- list(
     fetch_ua = settings[["fetch_user_agent"]],
     timeout = settings[["timeout"]], max_bytes = settings[["max_bytes"]],
-    ssrf_guard = settings[["ssrf_guard"]],
     safety_level = settings[["safety_level"]],
     fetch_allow_ranges = settings[["fetch_allow_ranges"]],
     destination_robots = destination,

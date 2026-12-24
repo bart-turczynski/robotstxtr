@@ -220,15 +220,6 @@
 #'   non-empty character HTTP user agent to send instead. It must be a valid
 #'   HTTP field value: no control character, and no leading or trailing
 #'   whitespace.
-#' @param ssrf_guard A single logical, `TRUE` by default. `FALSE` is
-#'   deprecated and warns: use `fetch_allow_ranges` instead. The guard has no
-#'   off switch any more, so `FALSE` selects a permissive policy, which
-#'   reopens every private, loopback and other internal address range and the
-#'   metadata host names at either safety level. Known cloud-metadata
-#'   endpoints and the IPv6 transition forms that embed an address stay
-#'   refused. Under `safety_level = "crawler"` it warns a second time, since
-#'   no public crawler reaches internal addresses. `FALSE` together with a
-#'   non-empty `fetch_allow_ranges` is a call-level error.
 #' @param safety_level A single string: what the fetch may do on the network,
 #'   whatever ruleset reads the outcome. `"strict"`, the default, refuses an
 #'   `https` to `http` redirect and every address the guard refuses.
@@ -347,8 +338,7 @@
 #' @seealso [allowed_by_robots_url()] to fetch and match in one step.
 #' @export
 robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
-                         fetch_user_agent = NULL, ssrf_guard = TRUE,
-                         safety_level = "strict",
+                         fetch_user_agent = NULL, safety_level = "strict",
                          fetch_allow_ranges = character(),
                          destination_robots = FALSE, capture = NULL,
                          redirect_limit = 5L, connect_timeout = NULL) {
@@ -358,13 +348,10 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
   validate_url_type(url)
   settings <- checked_fetch_settings(
     timeout = timeout, max_bytes = max_bytes,
-    fetch_user_agent = fetch_user_agent, ssrf_guard = ssrf_guard,
+    fetch_user_agent = fetch_user_agent,
     safety_level = safety_level, fetch_allow_ranges = fetch_allow_ranges,
     redirect_limit = redirect_limit, connect_timeout = connect_timeout,
     limits_last = FALSE
-  )
-  warn_ssrf_guard_deprecated(
-    settings[["ssrf_guard"]], settings[["safety_level"]]
   )
 
   if (!is.null(capture)) {

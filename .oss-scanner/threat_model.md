@@ -24,7 +24,7 @@ Untrusted input:
 - **Product tokens** (`user_agent`, `robots_product_token`), passed into the native matchers.
 
 Trusted: the calling R code and its options (`timeout`, `max_bytes`, `fetch_user_agent`,
-`ssrf_guard`, `matcher_backend`, `robots_policy_ruleset`), the R session, and the package's
+`fetch_allow_ranges`, `matcher_backend`, `robots_policy_ruleset`), the R session, and the package's
 bundled data under `inst/` (conformance corpora, vendor manifests, provenance records).
 
 ## Components that matter most / least
@@ -96,7 +96,8 @@ object files in `/src/src`, and `src/Makevars` declares no header dependencies.
   `robotstxtr:::bing_evaluate_batch(list(bytes), 1L, "bingbot", list(charToRaw("/x")))` and
   `robotstxtr:::yandex_evaluate_checked_batch(list(bytes), 1L, "Yandex", list(charToRaw("/x")))`.
 - The real streaming read (not the buffered mock) needs a local server and
-  `ssrf_guard = FALSE`; copy the harness in `test-robots_fetch-r7.R`.
+  `fetch_allow_ranges = "127.0.0.0/8"`; copy the harness in
+  `tests/testthat/helper-fake-ssrfr.R` (`local_wire_server()`).
 - Corpora worth reusing: `inst/bing-corpus/` and `inst/yandex-corpus/` (bodies plus
   `cases.json`), Google's upstream cases in `test-upstream-matcher-cases-r9.R`, the guard
   matrix in `test-ssrf-quovenef.R`, NUL bodies in `test-nul-body-hcqrzikz.R`.
@@ -107,7 +108,7 @@ object files in `/src/src`, and `src/Makevars` declares no header dependencies.
   reachable from a `robots.txt` body, URL or product token given to an exported function or
   from a fetched response. An SSRF-guard bypass that reaches loopback (`127.0.0.0/8`, `::1`)
   or cloud metadata (`169.254.169.254`, `fd00:ec2::/32`, `metadata.google.internal`) with
-  the default `ssrf_guard = TRUE`, on the first request or on any redirect hop.
+  the default `fetch_allow_ranges = character()`, on the first request or on any redirect hop.
 - **High**: any other out-of-bounds read or write, use-after-free or uninitialized read
   reachable from untrusted input, even without a demonstrated exploit. A guard bypass to a
   private, link-local, shared (`100.64.0.0/10`), this-network or other blocked range,
@@ -123,7 +124,7 @@ object files in `/src/src`, and `src/Makevars` declares no header dependencies.
 - **Low**: wrong results with no security consequence: an allow/disallow that diverges from
   RFC 9309 or from the upstream engine the backend replicates (robots.txt is advisory, not
   access control; report these, they matter for fidelity). Problems that need
-  `ssrf_guard = FALSE`, a hostile `fetch_user_agent`, `timeout` or `max_bytes`, or a defect
+  a range listed in `fetch_allow_ranges`, a hostile `fetch_user_agent`, `timeout` or `max_bytes`, or a defect
   in an internal `robotstxtr:::` routine that needs malformed index or length arguments
   (an out-of-range `body_index`, mismatched list lengths). A hostile body or target fed to
   a native core through such a call, as in the Bing and Yandex examples above, rates as if
@@ -133,7 +134,8 @@ object files in `/src/src`, and `src/Makevars` declares no header dependencies.
 
 - Classed R errors (`robotstxtr_error` subclasses from `robots_abort()`) on wrong argument
   types, lengths or values: documented call-level validation, not a crash.
-- `ssrf_guard = FALSE`: an explicit, documented opt-out for trusted intranet hosts.
+- Ranges the caller lists in `fetch_allow_ranges`: an explicit, documented opt-in for trusted
+  intranet hosts. A metadata endpoint or host name it reopens is still a bypass.
 - Names whose answer depends on DNS: the guard is structural and never resolves DNS
   (`R/ssrf.R` header), so a registered name that a resolver maps to a blocked address, and
   DNS rebinding, pass by design, pending the shared `ssrfr` package. This does not cover a

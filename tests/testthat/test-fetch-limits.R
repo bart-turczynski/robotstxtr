@@ -186,16 +186,12 @@ test_that("each setting reaches the request of every fetching function", {
     timeout = list(20, c(total_timeout = 20)),
     max_bytes = list(4096, c(max_response_size = 4096)),
     fetch_user_agent = list("mine/1", c(user_agent = "mine/1")),
-    ssrf_guard = list(FALSE, list(
-      allow_ranges = c("0.0.0.0/0", "::/0"),
-      allow_hosts = ssrfr::ssrf_vocabulary("metadata_hostnames")$hostname
-    )),
     safety_level = list("crawler", c(allow_downgrade = TRUE)),
     fetch_allow_ranges = list("10.0.0.0/8", c(allow_ranges = "10.0.0.0/8")),
     redirect_limit = list(9, c(max_redirects = 10)),
     connect_timeout = list(2, c(connect_timeout = 2))
   )
-  # The comparisons take the user agent per variant and have no `ssrf_guard`.
+  # The comparisons take the user agent per variant.
   calls <- fl_calls
   calls$robots_compare_fetches <- function(..., fetch_user_agent = NA) {
     robots_compare_fetches(
@@ -214,9 +210,6 @@ test_that("each setting reaches the request of every fetching function", {
     default <- policies(calls[[entry]], list())
     expect_length(default, 1L)
     for (arg in names(changes)) {
-      if (arg == "ssrf_guard" && startsWith(entry, "robots_compare")) {
-        next
-      }
       change <- changes[[arg]]
       got <- policies(calls[[entry]], stats::setNames(change[1L], arg))
       want <- default[[1L]]
@@ -390,46 +383,38 @@ test_that("the validator records the connect timeout the fetch used", {
 })
 
 test_that("evidence, results and capture record the settings used", {
-  # Every setting away from its default, in two calls: `ssrf_guard = FALSE`
-  # takes no ranges.
-  shared <- list(timeout = 20, max_bytes = 4096, fetch_user_agent = "mine/1",
-                 safety_level = "crawler", redirect_limit = 9,
-                 connect_timeout = 2)
+  # Every setting away from its default.
+  args <- list(timeout = 20, max_bytes = 4096, fetch_user_agent = "mine/1",
+               safety_level = "crawler", redirect_limit = 9,
+               connect_timeout = 2, fetch_allow_ranges = "10.0.0.0/8")
   local_fake_ssrfr(fake_page())
-  for (own in list(list(ssrf_guard = FALSE),
-                   list(fetch_allow_ranges = "10.0.0.0/8"))) {
-    args <- c(shared, own)
-    guard <- !isFALSE(own$ssrf_guard)
-    ranges <- if (guard) "10.0.0.0/8" else character()
-    v1 <- suppressWarnings(do.call(fl_calls$robots_evaluate_url_v1, args))
-    for (frame in v1[c("results", "evidence")]) {
-      expect_identical(frame$http_user_agent, "mine/1")
-      expect_identical(frame$acquisition_timeout_seconds, 20)
-      expect_identical(frame$acquisition_connect_timeout_seconds, 2)
-      expect_identical(frame$acquisition_max_bytes, 4096L)
-      expect_identical(frame$redirect_limit, 9L)
-      expect_identical(frame$ssrf_guard, guard)
-      expect_false(frame$https_downgrade_guard)
-    }
-    expect_identical(v1$evidence$safety_level, "crawler")
-    expect_identical(v1$evidence$fetch_allow_ranges, list(ranges))
-
-    x <- robots_capture("id", include_sensitive = TRUE)
-    # Refused under every policy, so nothing is dialed.
-    suppressWarnings(do.call(
-      robots_fetch, c(list("http://169.254.169.254/", capture = x), args)
-    ))
-    data <- robots_capture_data(x)
-    want <- list(
-      fetch_ua = "mine/1", timeout = 20, max_bytes = 4096L,
-      ssrf_guard = guard, safety_level = "crawler",
-      fetch_allow_ranges = ranges, redirect_limit = 9L, connect_timeout = 2
-    )
-    expect_identical(data$controls[names(want)], want)
-    evidence <- data$acquisitions[[1L]]$evidence
-    expect_identical(evidence$ssrf_guard, guard)
-    expect_identical(evidence$fetch_allow_ranges, list(ranges))
+  v1 <- do.call(fl_calls$robots_evaluate_url_v1, args)
+  for (frame in v1[c("results", "evidence")]) {
+    expect_identical(frame$http_user_agent, "mine/1")
+    expect_identical(frame$acquisition_timeout_seconds, 20)
+    expect_identical(frame$acquisition_connect_timeout_seconds, 2)
+    expect_identical(frame$acquisition_max_bytes, 4096L)
+    expect_identical(frame$redirect_limit, 9L)
+    expect_false(frame$https_downgrade_guard)
+    # Removed with its argument in schema revision 2026-12-24.1.
+    expect_false("ssrf_guard" %in% names(frame))
   }
+  expect_identical(v1$evidence$safety_level, "crawler")
+  expect_identical(v1$evidence$fetch_allow_ranges, list("10.0.0.0/8"))
+
+  x <- robots_capture("id", include_sensitive = TRUE)
+  # Refused under every policy, so nothing is dialed.
+  do.call(robots_fetch, c(list("http://169.254.169.254/", capture = x), args))
+  data <- robots_capture_data(x)
+  want <- list(
+    fetch_ua = "mine/1", timeout = 20, max_bytes = 4096L,
+    safety_level = "crawler", fetch_allow_ranges = "10.0.0.0/8",
+    destination_robots = FALSE, method = "GET", protocol = "HTTP/1.1",
+    redirect_limit = 9L, connect_timeout = 2
+  )
+  expect_identical(data$controls, want)
+  expect_identical(data$acquisitions[[1L]]$evidence$fetch_allow_ranges,
+                   list("10.0.0.0/8"))
 })
 
 # --- What an engine would have read -------------------------------------------

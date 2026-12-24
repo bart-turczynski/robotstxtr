@@ -1,5 +1,9 @@
 # robotstxtr (development version)
 
+* The `ssrf_guard` argument is gone: passing it, even as `TRUE`, is now an unused-argument error; drop positional values too. CRAN's 0.3.1 gave no warning. List the ranges to reopen in `fetch_allow_ranges` instead (#58).
+
+* Evidence, results and `robots_capture()` controls no longer hold `ssrf_guard`; the schema revision is `2026-12-24.1` (#58).
+
 * `robots_evaluate_url_v1()` now checks `fetch_user_agent` before `max_bytes`, as the other fetching functions do, so when both are invalid the user agent error is reported (#58).
 
 * Printing, `format()` and `str()` of result objects now show counts, row numbers and status codes, not URLs, user agents, labels or error text; the tables, serialization and exports still hold them (#25).
@@ -219,7 +223,7 @@
 
 * Under `safety_level = "crawler"`, a refused 6to4, Teredo or ISATAP address is now `evidence_status = "safety_refused"`, not `"unreachable_local"`: the refusal does not show the target is internal (ROBO-aoslfvnx).
 
-* New `fetch_allow_ranges` argument on the four fetching entry points: the CIDR ranges listed are fetched at either safety level, replacing the deprecated `ssrf_guard = FALSE` (ROBO-bamcjvwn).
+* New `fetch_allow_ranges` argument on the four fetching entry points: the CIDR ranges listed are fetched at either safety level, in place of `ssrf_guard = FALSE`; cloud-metadata endpoints stay refused (ROBO-bamcjvwn).
 
 * `robots_validate_url()` notes an `https` to `http` redirect followed under `safety_level = "crawler"` as `redirect_downgrade_followed`; legacy `robots` frames gain a `redirect_hops` column (ROBO-cscdbael).
 
@@ -300,8 +304,6 @@
 * `ssrfr (>= 1.0.0.9000)`, installed from its GitLab repository through `Remotes`, replaces `httr2` in Imports.
 
 * `timeout` is now one budget per origin, redirects included, as documented, rounded up to whole seconds (ROBO-tyhouhua).
-
-* `ssrf_guard = FALSE` is deprecated and warns: it reopens private and loopback ranges, but cloud-metadata endpoints and IPv6 transition forms stay refused (ROBO-jbralthm).
 
 * A 2xx robots.txt over `max_bytes` is now `fetched` as its first `max_bytes` bytes, then matched and validated up to its last complete line, not `body_too_large` (RFC 9309 §2.5) (ROBO-ldpahknv).
 

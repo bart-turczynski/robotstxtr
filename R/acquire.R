@@ -127,15 +127,11 @@ acquire_max_header_fields <- 256L
 #   first `max_bytes` decoded bytes, marked truncated, instead of failing.
 #   RFC 9309 section 2.5 lets a crawler parse that prefix (ROBO-ldpahknv).
 #   Any other status over the limit still fails, with no body.
-# - `ssrf_guard = FALSE` is deprecated. ssrfr has no off switch, so it
-#   becomes a permissive policy: every address range reopened, and the
-#   metadata host names. Exact provider endpoints, and the transition and
-#   embedded forms ssrfr refuses whatever the policy, stay refused.
 # - `fetch_allow_ranges`, the validated CIDR ranges the caller lists
 #   (validate_fetch_allow_ranges()), becomes ssrfr's `allow_ranges` at either
 #   safety level: those ranges, and nothing else, are reopened. The metadata
-#   host names never are (ADR 0001 section 6, ROBO-bamcjvwn). It is empty
-#   whenever `ssrf_guard = FALSE`, which the validator makes a call error.
+#   host names never are (ADR 0001 section 6, ROBO-bamcjvwn). No other
+#   setting reopens an address.
 # - `safety_level = "crawler"` sets `allow_downgrade = TRUE`: an https to http
 #   redirect is an ordinary hop within the budget, as public crawlers follow
 #   it (ADR 0001 section 3, ROBO-lwdxzdhw). Every other ssrfr check still
@@ -154,10 +150,7 @@ acquire_policy <- function(settings) {
     truncate_body = TRUE,
     allow_downgrade = identical(settings[["safety_level"]], "crawler")
   )
-  if (!isTRUE(settings[["ssrf_guard"]])) {
-    args$allow_ranges <- c("0.0.0.0/0", "::/0")
-    args$allow_hosts <- ssrfr::ssrf_vocabulary("metadata_hostnames")$hostname
-  } else if (length(settings[["fetch_allow_ranges"]]) > 0L) {
+  if (length(settings[["fetch_allow_ranges"]]) > 0L) {
     args$allow_ranges <- unname(settings[["fetch_allow_ranges"]])
   }
   acquire_call(do.call(ssrfr::ssrf_policy, args))

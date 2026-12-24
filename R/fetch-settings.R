@@ -12,13 +12,12 @@
 # - `timeout`: the chain's total, in seconds, as the caller gave it.
 # - `max_bytes`: the most decoded body bytes kept.
 # - `fetch_user_agent`: the User-Agent sent.
-# - `ssrf_guard`: deprecated; FALSE is a permissive policy.
 # - `safety_level`: one of engine_safety_levels_v1().
 # - `fetch_allow_ranges`: the CIDR ranges reopened; `character()` for none.
 # - `redirect_limit`: the most redirects followed.
 # - `connect_timeout`: whole seconds, never more than the total.
 fetch_settings_fields <- c(
-  "timeout", "max_bytes", "fetch_user_agent", "ssrf_guard", "safety_level",
+  "timeout", "max_bytes", "fetch_user_agent", "safety_level",
   "fetch_allow_ranges", "redirect_limit", "connect_timeout"
 )
 
@@ -28,9 +27,9 @@ fetch_settings_fields <- c(
 # limits last (`limits_last = TRUE`); every other entry point checks them
 # right after `timeout`.
 checked_fetch_settings <- function(timeout, max_bytes, fetch_user_agent,
-                                   ssrf_guard, safety_level,
-                                   fetch_allow_ranges, redirect_limit,
-                                   connect_timeout, limits_last) {
+                                   safety_level, fetch_allow_ranges,
+                                   redirect_limit, connect_timeout,
+                                   limits_last) {
   timeout <- validate_timeout(timeout)
   if (!limits_last) {
     redirect_limit <- validate_redirect_limit(redirect_limit)
@@ -38,18 +37,15 @@ checked_fetch_settings <- function(timeout, max_bytes, fetch_user_agent,
   }
   validate_fetch_user_agent(fetch_user_agent)
   max_bytes <- validate_max_bytes(max_bytes)
-  validate_ssrf_guard(ssrf_guard)
   safety_level <- validate_safety_level(safety_level)
-  fetch_allow_ranges <- validate_fetch_allow_ranges(
-    fetch_allow_ranges, ssrf_guard
-  )
+  fetch_allow_ranges <- validate_fetch_allow_ranges(fetch_allow_ranges)
   if (limits_last) {
     redirect_limit <- validate_redirect_limit(redirect_limit)
     connect_timeout <- validate_connect_timeout(connect_timeout)
   }
   new_fetch_settings(
     timeout = timeout, max_bytes = max_bytes,
-    fetch_user_agent = fetch_user_agent, ssrf_guard = ssrf_guard,
+    fetch_user_agent = fetch_user_agent,
     safety_level = safety_level, fetch_allow_ranges = fetch_allow_ranges,
     redirect_limit = redirect_limit, connect_timeout = connect_timeout
   )
@@ -60,14 +56,14 @@ checked_fetch_settings <- function(timeout, max_bytes, fetch_user_agent,
 # robots_compare_fetches() builds one list per variant from values already
 # checked, and checking a range again takes hundreds of milliseconds.
 new_fetch_settings <- function(timeout, max_bytes, fetch_user_agent,
-                               ssrf_guard, safety_level, fetch_allow_ranges,
+                               safety_level, fetch_allow_ranges,
                                redirect_limit, connect_timeout) {
   if (is.null(fetch_user_agent)) {
     fetch_user_agent <- package_fetch_user_agent()
   }
   check_fetch_settings(list(
     timeout = timeout, max_bytes = max_bytes,
-    fetch_user_agent = fetch_user_agent, ssrf_guard = ssrf_guard,
+    fetch_user_agent = fetch_user_agent,
     safety_level = safety_level, fetch_allow_ranges = fetch_allow_ranges,
     redirect_limit = redirect_limit,
     connect_timeout = effective_connect_timeout(connect_timeout, timeout)

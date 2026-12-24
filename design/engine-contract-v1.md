@@ -1,7 +1,7 @@
 # Engine-aware robots evaluation contract v1
 
 - Contract ID: `robotstxtr.engine-aware/v1`
-- Schema revision: `2026-12-23.1`
+- Schema revision: `2026-12-24.1`
 - First package release: `robotstxtr 0.2.0`
 - Normative policy source: [`engine-profiles.md`](engine-profiles.md)
 
@@ -72,13 +72,18 @@ the classes of refusal are defined in [`engine-profiles.md`](engine-profiles.md)
 The evidence frame gains two columns. `safety_level` (character) is the level a
 source was fetched under. `fetch_allow_ranges` (a list column) holds the CIDR
 ranges the caller passed in that argument, as passed (`character()` by
-default; ROBO-bamcjvwn); a deprecated `ssrf_guard = FALSE`, which reopens every range,
-is recorded in `ssrf_guard`, not here. Both are `NA` on a row with no
+default; ROBO-bamcjvwn). Both are `NA` on a row with no
 acquisition, a supplied body: there the list cell is `NA_character_`, length
 one, so tell a supplied row by `source_kind`, not by `lengths()`. `https_downgrade_guard` is
 `safety_level == "strict"` on a fetched row: `TRUE` under `strict`, as before,
 `FALSE` under `crawler`, and `NA` where no acquisition was configured. The result columns and the legacy
 frames are unchanged.
+
+Schema revision `2026-12-24.1` (#58) drops the `ssrf_guard` column from the
+evidence and results frames, and `ssrf_guard` from the `controls` of
+`robots_capture()`, because the argument they recorded is gone (ADR 0001 §6).
+`fetch_allow_ranges` now records every range a caller reopened. No other column,
+type, order or value changed.
 
 ## Redirect limit and connect timeout
 
