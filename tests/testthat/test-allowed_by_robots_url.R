@@ -107,3 +107,48 @@ test_that("full path, query, case and escapes reach the matcher by origin", {
   expect_identical(out$results$input_id, 1:4)
   expect_length(router$seen$urls, 2L)
 })
+
+test_that("supplied and fetched text give the same decisions and matches", {
+  same <- c("url", "user_agent", "allowed", "decision_source", "error_stage",
+            "error_class", "matched_line", "matched_rule_type",
+            "matched_rule_value")
+  compare <- function(body, url, user_agent) {
+    if (is.character(body)) {
+      body <- charToRaw(body)
+    }
+    local_fake_ssrfr(function(req) fake_response(200L, body = body))
+    supplied <- allowed_by_robots_text(body, url, user_agent)
+    # Supplied text is read whole, so the fetch keeps the whole body too.
+    fetched <- allowed_by_robots_url(url, user_agent, max_bytes = 1000000L)
+    expect_identical(supplied$results[same], fetched$results[same])
+    supplied$results
+  }
+
+  rules <- paste0(
+    "User-agent: one\r\nDisallow: /x\rAllow: /x/ok\n",
+    "useragent: two\ndissallow: /y\nUser-agent: *\nDisallow /z\n"
+  )
+  urls <- c("http://a.test/x", NA, "", "http://a.test/x/ok", "http://a.test/y",
+            "http://a.test/z", "http://a.test/x", NA)
+  agents <- c("one", "one", "one", "one", "two", "three", "", "")
+  mixed <- compare(rules, urls, agents)
+  expect_identical(mixed$allowed, c(FALSE, NA, NA, TRUE, FALSE, FALSE, NA, NA))
+  expect_identical(mixed$matched_line, c(2L, NA, NA, 3L, 5L, 7L, NA, NA))
+  # The caller's own `source_id` names the source and nothing else.
+  named <- allowed_by_robots_text(rules, urls, agents, source_id = "mine")
+  expect_identical(named$results[same], mixed[same])
+
+  expect_identical(nrow(compare(rules, character(), "one")), 0L)
+  expect_identical(compare("", "http://a.test/x", "one")$decision_source,
+                   "default_allow")
+
+  # A rule with no path is ignored, so no rule matched.
+  ignored <- compare("User-agent: *\nDisallow:\n", "http://a.test/x", "one")
+  expect_identical(ignored$decision_source, "default_allow")
+  expect_identical(ignored$matched_line, NA_integer_)
+
+  # Supplied text has no 512,000-byte window.
+  late <- c(charToRaw("User-agent: *\n#"), rep(charToRaw("x"), 512000L),
+            charToRaw("\nDisallow: /late\n"))
+  expect_false(compare(late, "http://a.test/late", "one")$allowed)
+})

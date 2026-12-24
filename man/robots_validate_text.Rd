@@ -461,7 +461,8 @@ diacritics are not look-alikes. Every other code names the agent as
 written, and a code that names a cut value adds a sentence pointing
 to this row; \code{duplicate_rule} names the token read. A line
 whose value holds a second directive key gets
-\code{directive_in_value} instead, and the sentence points there. \cr
+\code{directive_in_value} instead, and the sentence points there;
+past the first 512,000 bytes it gets neither row nor sentence. \cr
 \code{directive_in_value} \tab warning \tab
 A User-agent, Allow, Disallow, Sitemap, Crawl-delay or Host value
 that holds a second directive key followed by a colon, as when a
@@ -474,9 +475,11 @@ the value's end, \code{/} or \code{*} (Allow, Disallow), a digit
 Host only before a dotted host name, and not after \code{?},
 \code{&}, \code{=}, \code{.} or \code{:} (not
 \code{/search?q=Allow:x} or \code{/Host:8080}). The value is read
-as Google's parser reads it, so a key in a comment, after a NUL,
-past the line buffer or with its colon past the first 512,000 bytes
-is not found. The message names the key and its byte
+as Google's parser reads it, so a key in a comment, after a NUL or
+past the line buffer is not found. Google does not read a line that
+ends past the first 512,000 bytes: one whose value holds such a key
+draws neither this row nor \code{user_agent_cut}. The message names
+the key and its byte
 column and states Google's reading only: the text from the key on is
 part of the value, so its directive is lost; on a User-agent line, the
 token Google's matcher reads, as \code{user_agent_cut} would say
@@ -529,7 +532,7 @@ group cannot be stated, such as on a body cut at \code{max_bytes}, or
 for ClaudeBot in a file that also names it with a version
 (\code{ClaudeBot/1.0}).
 The line keeps its \code{user_agent_cut} row, and one holding a second
-directive key gets \code{directive_in_value} only. \cr
+directive key draws no row of this code. \cr
 \code{user_agent_product_name} \tab info \tab
 A User-agent value that is exactly \code{Claude}, in any ASCII case:
 Anthropic's product name, not a crawler's. The crawler is called

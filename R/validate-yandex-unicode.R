@@ -15,7 +15,7 @@ yandex_unicode_rule_diagnostic <- function(line_bytes, first_line = FALSE) {
   hash <- match(as.raw(0x23), line_bytes, nomatch = length(line_bytes) + 1L)
   bytes <- line_bytes[seq_len(hash - 1L)]
   skip <- if (first_line && identical(bytes[seq_len(min(3L, length(bytes)))],
-                                      validation_bom)) 3L else 0L
+                                      utf8_bom)) 3L else 0L
   colon <- match(as.raw(0x3a), bytes, nomatch = 0L)
   key <- validation_raw_slice(bytes, skip + 1L, colon - 1L)
   named <- which(!key %in% ows)

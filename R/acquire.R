@@ -102,30 +102,12 @@ acquire_total_timeout <- function(timeout) {
   max(1, ceiling(timeout))
 }
 
-# The two chain limits a caller may set, validated and resolved to what the
-# fetch uses: `redirect_limit` as an integer, and `connect_timeout` in whole
-# seconds (rounded up, NULL for the default), never more than the total. One
-# list, so every record of a limit is the value acquire_policy() applied.
-acquire_limits <- function(timeout, redirect_limit = acquire_redirect_limit,
-                           connect_timeout = NULL) {
-  redirect_limit <- validate_redirect_limit(redirect_limit)
-  connect_timeout <- validate_connect_timeout(connect_timeout)
-  if (is.null(connect_timeout)) {
-    connect_timeout <- acquire_connect_timeout
-  }
-  list(
-    redirect_limit = redirect_limit,
-    connect_timeout = min(
-      max(1, ceiling(connect_timeout)), acquire_total_timeout(timeout)
-    )
-  )
-}
-
 # The response header limits per hop (acquire_policy()).
 acquire_max_header_bytes <- 65536L
 acquire_max_header_fields <- 256L
 
-# The policy for one origin's chain.
+# The policy for one origin's chain, from the fetch settings
+# (R/fetch-settings.R).
 #
 # - `max_redirects` is the budget plus one, so the first 3xx past the budget
 #   (the sixth by default) comes back as a response and robotstxtr records it
@@ -134,8 +116,8 @@ acquire_max_header_fields <- 256L
 # - `total_timeout` is chain-scoped in ssrfr: fixed by the first hop and
 #   inherited through `from`, which is one origin's chain. A fractional
 #   `timeout` is rounded up to whole seconds.
-# - `limits` is acquire_limits(). ssrfr sets no upper bound on either value;
-#   it caps each connection attempt at what is left of the total.
+# - ssrfr sets no upper bound on `redirect_limit` or `connect_timeout`; it
+#   caps each connection attempt at what is left of the total.
 # - `allow_ports = 1:65535` keeps the any-port behavior robotstxtr has always
 #   had; port 0 is still refused as "port".
 # - The response header may take 64 KiB and 256 fields, four and two times
@@ -158,28 +140,25 @@ acquire_max_header_fields <- 256L
 #   redirect is an ordinary hop within the budget, as public crawlers follow
 #   it (ADR 0001 section 3, ROBO-lwdxzdhw). Every other ssrfr check still
 #   applies. Under "strict" the downgrade stays refused.
-acquire_policy <- function(timeout, fetch_ua, max_bytes, ssrf_guard = TRUE,
-                           safety_level = "strict",
-                           fetch_allow_ranges = character(),
-                           limits = acquire_limits(timeout)) {
+acquire_policy <- function(settings) {
   args <- list(
     allow_ports = 1:65535,
     # A double sum: `redirect_limit` may be the largest integer.
-    max_redirects = limits$redirect_limit + 1,
-    connect_timeout = limits$connect_timeout,
-    total_timeout = acquire_total_timeout(timeout),
-    max_response_size = max_bytes,
+    max_redirects = settings[["redirect_limit"]] + 1,
+    connect_timeout = settings[["connect_timeout"]],
+    total_timeout = acquire_total_timeout(settings[["timeout"]]),
+    max_response_size = settings[["max_bytes"]],
     max_header_bytes = acquire_max_header_bytes,
     max_header_fields = acquire_max_header_fields,
-    user_agent = fetch_ua,
+    user_agent = settings[["fetch_user_agent"]],
     truncate_body = TRUE,
-    allow_downgrade = identical(safety_level, "crawler")
+    allow_downgrade = identical(settings[["safety_level"]], "crawler")
   )
-  if (!isTRUE(ssrf_guard)) {
+  if (!isTRUE(settings[["ssrf_guard"]])) {
     args$allow_ranges <- c("0.0.0.0/0", "::/0")
     args$allow_hosts <- ssrfr::ssrf_vocabulary("metadata_hostnames")$hostname
-  } else if (length(fetch_allow_ranges) > 0L) {
-    args$allow_ranges <- unname(fetch_allow_ranges)
+  } else if (length(settings[["fetch_allow_ranges"]]) > 0L) {
+    args$allow_ranges <- unname(settings[["fetch_allow_ranges"]])
   }
   acquire_call(do.call(ssrfr::ssrf_policy, args))
 }
@@ -191,8 +170,7 @@ acquire_policy <- function(timeout, fetch_ua, max_bytes, ssrf_guard = TRUE,
 # response `status` and its `location`, or NULL on the first hop.
 # `redirect_limit` is the chain's budget, for the message.
 acquire_refusal_result <- function(x, redirect_count, redirect_hops,
-                                   redirect = NULL,
-                                   redirect_limit = acquire_redirect_limit) {
+                                   redirect = NULL, redirect_limit) {
   row <- acquire_refusal_row(x$code)
   if (is.null(redirect)) {
     outcome <- row$fetch_outcome
@@ -304,8 +282,7 @@ acquire_failure_result <- function(x, binding, redirect_count, redirect_hops,
 # A refusal or failure from ssrfr, as a result. `binding` is the hop that was
 # being fetched, NULL when the outcome came from preparing a hop.
 acquire_outcome_result <- function(x, binding, redirect_count, redirect_hops,
-                                   max_bytes, redirect = NULL,
-                                   redirect_limit = acquire_redirect_limit) {
+                                   max_bytes, redirect = NULL, redirect_limit) {
   if (inherits(x, "robotstxtr_budget_exhausted")) {
     return(make_source_result(
       "budget_exhausted", NULL, NULL, redirect_count, NULL,
@@ -433,14 +410,13 @@ acquire_loop_result <- function(location, status, redirect_count,
 
 # Fetch one robots URL and return a source result (make_source_result()).
 # Grouping is by the requested URL (PRD 6.5): the caller keys on `robots_url`,
-# not on where the redirects lead. `max_bytes` is the validated integer limit
-# on decoded body bytes. `budget` is NULL (no request budget) or the
-# environment acquire_fetch_budgeted() reads. `limits` is acquire_limits().
-acquire_robots <- function(robots_url, timeout, fetch_ua, max_bytes,
-                           ssrf_guard = TRUE, safety_level = "strict",
-                           fetch_allow_ranges = character(), budget = NULL,
-                           capture = NULL, source_id = NULL,
-                           limits = acquire_limits(timeout)) {
+# not on where the redirects lead. `settings` is the call's fetch settings
+# (R/fetch-settings.R), checked to be complete before anything else happens.
+# `budget` is NULL (no request budget) or the environment
+# acquire_fetch_budgeted() reads.
+acquire_robots <- function(robots_url, settings, budget = NULL,
+                           capture = NULL, source_id = NULL) {
+  check_fetch_settings(settings)
   if (!is.null(capture)) {
     capture_write(capture, {
       capture$hops <- list()
@@ -448,16 +424,14 @@ acquire_robots <- function(robots_url, timeout, fetch_ua, max_bytes,
       capture$remaining <- budget$remaining
     })
   }
-  policy <- acquire_policy(
-    timeout, fetch_ua, max_bytes, ssrf_guard, safety_level, fetch_allow_ranges,
-    limits
-  )
+  policy <- acquire_policy(settings)
   result <- acquire_chain(
-    robots_url, policy, max_bytes, budget, capture, limits$redirect_limit
+    robots_url, policy, settings[["max_bytes"]], budget, capture,
+    settings[["redirect_limit"]]
   )
   if (!is.null(capture)) {
     capture_write(capture, capture_chain(
-      capture, source_id, robots_url, policy, budget, result
+      capture, source_id, robots_url, settings, policy, budget, result
     ))
   }
   result
@@ -478,7 +452,8 @@ acquire_chain <- function(robots_url, policy, max_bytes, budget, capture,
   binding <- acquire_within_budget(budget, prepare(robots_url, list()))
   if (!inherits(binding, "ssrfr_binding")) {
     return(acquire_outcome_result(
-      binding, NULL, redirect_count, redirect_hops, max_bytes
+      binding, NULL, redirect_count, redirect_hops, max_bytes,
+      redirect_limit = redirect_limit
     ))
   }
 

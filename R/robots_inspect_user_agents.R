@@ -103,10 +103,10 @@ robots_inspect_user_agents <- function(robots_txt, backend = "google",
   }
   extra <- validate_extra_crawlers(extra_crawlers)
   body <- validation_body_bytes(robots_txt)
-  lines <- split_validation_lines(body)
-  ranges <- parse_inventory_lines_v1(body)
-  parsed <- as.data.frame(robotstxtr_validation_parse_(body),
-                          stringsAsFactors = FALSE)
+  reading <- google_body_reading(body, all = TRUE)
+  ranges <- reading$lines
+  lines <- google_body_split(body, ranges)
+  parsed <- reading$parsed
   accepted <- parsed$line[parsed$type == "user-agent"]
   fields <- lapply(seq_along(lines), function(k) {
     inspect_agent_field(
@@ -128,7 +128,7 @@ robots_inspect_user_agents <- function(robots_txt, backend = "google",
     stop_at <- which(x %in% c(slash, space))
     if (length(stop_at)) x[seq_len(stop_at[[1L]] - 1L)] else x
   })
-  leading_token <- validation_agent_readings(values)
+  leading_token <- google_body_agent_tokens(values)
   identifier <- vapply(values, function(x) {
     length(x) > 0L && all(x %in% charToRaw(paste0(
       "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_"
@@ -163,7 +163,8 @@ robots_inspect_user_agents <- function(robots_txt, backend = "google",
   declarations$literal_raw <- values
   declarations$suffix_candidate_raw <- candidates
   inventory <- parse_inventory_v1(body, backend)
-  declarations <- inspect_agent_backend(declarations, inventory, body, backend)
+  declarations <- inspect_agent_backend(declarations, inventory, reading,
+                                        backend)
   views <- inspect_agent_views(declarations, candidates, folded)
   operations <- c("literal", "exclude_slash_or_whitespace", "suffix_candidate",
                   "rfc_valid", "rfc_case_folded")
@@ -233,22 +234,25 @@ inspect_agent_crawlers <- function(rows, crawlers, added) {
 # Physical declarations: full value before '#', with ASCII edge space removed.
 # The raw line, including a BOM, survives separately. Accepted misspellings
 # and missing colons are also discovered from Google's actual parser above.
+# Not the Google body reading (google_body_raw()), on purpose: this is what
+# the author wrote, so nothing is cut at a NUL or at the line buffer, and a
+# key may end at any ASCII space.
 inspect_agent_field <- function(bytes, first, missing_colon) {
   if (first && length(bytes) >= 3L &&
-        identical(bytes[1:3], validation_bom)) {
+        identical(bytes[1:3], utf8_bom)) {
     bytes <- bytes[-(1:3)]
   }
   hash <- match(as.raw(0x23), bytes)
   if (!is.na(hash)) bytes <- bytes[seq_len(hash - 1L)]
-  bytes <- parse_inventory_strip_v1(bytes)
+  bytes <- google_body_strip(bytes)
   colon <- match(as.raw(0x3a), bytes)
   split <- if (!is.na(colon) && !missing_colon) colon else {
     match(TRUE, bytes %in% as.raw(c(0x09:0x0d, 0x20)))
   }
   if (is.na(split)) split <- length(bytes) + 1L
-  key <- parse_inventory_strip_v1(bytes[seq_len(split - 1L)])
+  key <- google_body_strip(bytes[seq_len(split - 1L)])
   list(key = inspect_agent_text(ascii_lower_raw_v1(key)),
-       value = parse_inventory_strip_v1(validation_raw_slice(
+       value = google_body_strip(validation_raw_slice(
          bytes, split + 1L, length(bytes)
        )))
 }
@@ -262,7 +266,8 @@ inspect_agent_text <- function(bytes) {
   value
 }
 
-inspect_agent_backend <- function(rows, inventory, body, backend) {
+# `reading`: the whole body's google_body_reading().
+inspect_agent_backend <- function(rows, inventory, reading, backend) {
   n <- nrow(rows)
   capability <- inventory$readers$view_status[[1L]]
   rows$interpretation_status <- rep(switch(
@@ -273,19 +278,17 @@ inspect_agent_backend <- function(rows, inventory, body, backend) {
   rows$matcher_token <- rep(NA_character_, n)
   rows$parser_value_raw <- rep(list(NULL), n)
   if (backend == "google") {
-    limit <- inventory$readers$input_bytes[[1L]]
-    rows$interpretation_status[rows$last_byte > limit] <- "outside_window"
-    window <- if (limit == 0L) raw() else body[seq_len(limit)]
-    parsed <- as.data.frame(robotstxtr_validation_parse_(window),
-                            stringsAsFactors = FALSE)
-    groups <- validation_groups(parsed)$agents
-    ix <- match(rows$line, groups$line)
-    read <- which(!is.na(ix))
-    rows$group_id[read] <- groups$group[ix[read]]
-    values <- parsed$value[match(rows$line[read], parsed$line)]
+    inside <- reading$lines$inside[rows$line]
+    rows$interpretation_status[!inside] <- "outside_window"
+    agents <- reading$groups$agents
+    ix <- match(rows$line, agents$line)
+    read <- which(!is.na(ix) & inside)
+    agents <- agents[ix[read], , drop = FALSE]
+    rows$group_id[read] <- agents$group
+    parsed <- reading$parsed
+    values <- parsed$value[match(agents$line, parsed$line)]
     rows$parser_value_raw[read] <- lapply(values, charToRaw)
-    rows$matcher_token[read] <- validation_agent_readings(lapply(values,
-                                                               charToRaw))
+    rows$matcher_token[read] <- ifelse(agents$global, "*", agents$token)
     rows$interpretation_status[read] <- "parsed"
   } else {
     groups <- inventory$groups

@@ -536,12 +536,10 @@ test_that("Bing stack breaks use each token's native fields", {
                      "Crawl-delay 5", "Crawl-delay  5", "Disallow a b",
                      "\002: bad", "Unknown: x", "User-agent:", "# note",
                      "Disalow: /x", "Dissallow: /y"))
-  raw <- bing_line_kinds(split_validation_lines(body))
+  raw_lines <- google_body_split(body)
   for (token in c("bingbot", "adidxbot", "OtherBot")) {
     native <- bing_parse_inventory(list(body), token)[[1L]]
-    # Give every reading the canonical fallback. Only native facts can
-    # distinguish the two spellings for either crawler.
-    kinds <- bing_stack_kinds(native, raw)
+    kinds <- bing_inventory_kinds(native, raw_lines)
     expect_identical(kinds[3:9], c("captured_crawl_delay",
                                    "no_colon_crawl_delay", "no_colon_disallow",
                                    "malformed", "end", "agent", "blank"))
@@ -561,11 +559,9 @@ test_that("a wrong Bingbot view changes the AdIdxBot stack explanation", {
     vg_case(vg_lines(lines), "ai_training_token_stacked", 3L)$message
   }
   expect_match(explanation(), "only Bingbot does", fixed = TRUE)
-  original <- bing_crawler_views
-  local_mocked_bindings(bing_crawler_views = function(bytes, groups) {
-    views <- original(bytes, groups)
-    views$crawlers$adidxbot <- views$crawlers$bingbot
-    views
+  original <- native_read
+  local_mocked_bindings(native_read = function(bytes, reader) {
+    original(bytes, if (reader == "adidxbot") "bingbot" else reader)
   })
   expect_match(explanation(), "only Bingbot and AdIdxBot do", fixed = TRUE)
 })
@@ -594,6 +590,22 @@ test_that("a cut keeps complete stack lines and a refusal supplies no group", {
     expect_no_match(row$message, "Google and Bing read", fixed = TRUE)
     expect_null(cd_bing_view(bytes, "bingbot"))
   }
+  # A byte-order mark on line 1: what follows the lost line is Bing's to say.
+  bom <- charToRaw("\ufeff")
+  tail <- c(paste0("#", strrep("x", 66000L)), "Disallow: /x")
+  row <- vg_case(vg_lines(c("User-agent: bingbot", tail), lead = bom),
+                 "byte_order_mark", 1L)
+  expect_match(row$message, paste(
+    "the User-agent line is lost. The package's Bing parser reached a limit,",
+    "so its grouping is unavailable. Save"
+  ), fixed = TRUE)
+  row <- vg_case(vg_lines(c(paste0("User-agent: ", strrep("x", 66000L)),
+                            "Disallow: /x"), lead = bom),
+                 "byte_order_mark", 1L)
+  expect_match(row$message, paste(
+    "reached a limit, so what line 1 would be to it without the mark is",
+    "unknown. Save"
+  ), fixed = TRUE)
   policy <- vg_lines(c("User-agent: *", paste0("#", strrep("x", 66000L)),
                        "User-agent: __usage_ai-training", "Disallow: /x"))
   row <- vg_case(policy, "ai_training_token_stacked", 3L)
@@ -608,6 +620,44 @@ test_that("a cut keeps complete stack lines and a refusal supplies no group", {
       "Yandex's reading of line 2 is untested"
     expect_match(row$message, text, fixed = TRUE)
   }
+})
+
+test_that("a file Bing's parser refuses gets no advice to delete a line", {
+  # Bingbot and AdIdxBot obey field names Google reads otherwise, and past a
+  # parser limit the package cannot say what a line is to them.
+  over <- paste0("#", strrep("x", 66000L))
+  twice <- c("Useragent: adidxbot", "User agent: AdIdxBot", "Disallow: /x")
+  plain <- c("User-agent: Foo", "User-agent: foo", "Disallow: /x")
+  canceled <- c("User-agent: bingbot", "Disallow-extra: /x", "Allow /x",
+                "Disallow: /y")
+  redundant <- c("User-agent: bingbot", "Disallow-extra: /x", "Disallow: /x")
+  cases <- list(
+    list(twice, "user_agent_duplicate_in_group", 2L),
+    list(plain, "user_agent_duplicate_in_group", 2L),
+    list(canceled, "accepted_directive_prefix_canceled", 2L),
+    list(redundant, "accepted_directive_prefix_redundant", 2L)
+  )
+  for (case in cases) {
+    label <- case[[2L]]
+    row <- vg_case(vg_lines(c(case[[1L]], over)), label, case[[3L]])
+    expect_match(row$message, paste(
+      "The package's Bing parser reached a limit, so its grouping is",
+      "unavailable; check what Bing does before you change this line."
+    ), fixed = TRUE, label = label)
+    expect_no_match(row$message, "delete", ignore.case = TRUE, label = label)
+  }
+  # Where another reader groups the lines apart too, the row speaks of all.
+  apart <- c("User-agent: Foo", "Sitemap: https://example.com/s",
+             "User-agent: Foo", "Disallow: /x")
+  row <- vg_case(vg_lines(c(apart, over)), "user_agent_duplicate_in_group",
+                 3L)
+  expect_match(row$message, "Not every crawler groups the lines",
+               fixed = TRUE)
+  # Without the overlong line, Bing's reading of the names is known.
+  row <- vg_case(vg_lines(plain), "user_agent_duplicate_in_group", 2L)
+  expect_match(row$message, "the line can be deleted.", fixed = TRUE)
+  row <- vg_case(vg_lines(twice), "user_agent_duplicate_in_group", 2L)
+  expect_match(row$message, "check what Bingbot and AdIdxBot do", fixed = TRUE)
 })
 
 test_that("wildcard inheritance and partial family coverage diagnostics fire", {
@@ -1157,7 +1207,12 @@ test_that("Bing's line kinds set colon-less Disallow and Crawl-delay apart", {
     c(vg_bom, charToRaw("Disallow /x")), as.raw(c(0x44, 0x00, 0x20, 0x2f)),
     charToRaw("Disalow /x")
   )
-  expect_identical(bing_line_kinds(lines),
+  # Each parsed alone, as a file of one line.
+  kinds <- vapply(lines, function(line) {
+    native <- bing_parse_inventory(list(line), reading = "canonical")[[1L]]
+    bing_inventory_kinds(native, list(line))
+  }, "")
+  expect_identical(kinds,
                    c(rep("no_colon_disallow", 3L),
                      "captured_crawl_delay",
                      rep("no_colon_crawl_delay", 11L), rep("malformed", 5L),

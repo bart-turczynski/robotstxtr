@@ -70,10 +70,16 @@ scripted_capture <- function(script, url = "https://a.com/",
   } else {
     budget <- new.env(parent = emptyenv())
     budget$remaining <- requests
+    settings <- new_fetch_settings(
+      timeout = 10, max_bytes = 100L, fetch_user_agent = "bot",
+      ssrf_guard = TRUE, safety_level = "strict",
+      fetch_allow_ranges = character(), redirect_limit = 5L,
+      connect_timeout = NULL
+    )
     if (enabled) {
-      capture_start(x, "bot", 10, 100L, TRUE, "strict", character(), FALSE)
+      capture_start(x, settings, FALSE, character())
     }
-    result <- acquire_robots(robots_origin_key(url), 10, "bot", 100L,
+    result <- acquire_robots(robots_origin_key(url), settings,
                              budget = budget, capture = x, source_id = "one")
   }
   expect_length(log$options, length(script))

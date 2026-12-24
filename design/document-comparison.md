@@ -474,7 +474,7 @@ User-agent, Allow and Disallow lines (`lines`), from which the comparator
 builds `selected_group_lines`.
 
 **Line numbers** (ROBO-itlyjgav): every inventory row's `line` counts lines
-as Google's parser and `split_validation_lines()` split them, LF, CR LF and
+as Google's parser and `google_body_split()` split them, LF, CR LF and
 a lone CR each ending a line, over the whole body; a BOM belongs to line 1.
 Each row also carries its line's byte range (`first_byte`, `last_byte`,
 from 1, the line ending left out), and the inventory's `lines` table gives

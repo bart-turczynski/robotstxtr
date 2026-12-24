@@ -945,45 +945,6 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
   )
 }
 
-# The `User-agent` lines of a body as the google matcher reads them: its
-# 512,000-byte window, each line cut at its first NUL, through Google's own
-# parser. `global` is TRUE when a `*` line sits in a group that names none
-# of `own` (lowercased tokens): a `*` stacked with one of them opens no `*`
-# group of its own, since the matcher files that group's rules under the
-# specific agent. `tokens` are the lowercased product tokens the other lines
-# name, and `groups` holds the lowercased tokens of each group that names
-# one, so a group naming one token and not another can be told apart. All
-# read the lines as RobotsMatcher::HandleUserAgent() does
-# (src/robots.cc): `*` alone or before a space is global, any other value
-# names its leading run of ASCII letters, `-` and `_`, a value with no such
-# run names nothing, and an Allow or Disallow line after a group's agents
-# ends that group's agent list.
-google_body_agents_v1 <- function(body, own = character()) {
-  limit <- 512000L
-  if (length(body) > limit) {
-    lines <- complete_lines_prefix(body[seq_len(limit + 1L)])
-    body <- lines[seq_len(min(length(lines), limit))]
-  }
-  parsed <- robotstxtr_validation_parse_(nul_line_end_bytes(body))
-  type <- parsed$type[parsed$type %in% c("user-agent", "allow", "disallow")]
-  value <- parsed$value[parsed$type %in% c("user-agent", "allow", "disallow")]
-  # A rule line before the first agent line is ignored, as the matcher does.
-  agent <- type == "user-agent"
-  group <- cumsum(agent & c(TRUE, !agent[-length(agent)]))[agent]
-  values <- value[agent]
-  global <- grepl("^\\*([ \t\n\v\f\r]|$)", values, perl = TRUE,
-                  useBytes = TRUE)
-  tokens <- ascii_lower(sub("^([A-Za-z_-]*)[\\s\\S]*$", "\\1", values,
-                            perl = TRUE, useBytes = TRUE))
-  named <- !global & nzchar(tokens)
-  stacked <- unique(group[named & tokens %in% own])
-  list(
-    global = any(global & !group %in% stacked),
-    tokens = unique(tokens[named]),
-    groups = unname(lapply(split(tokens[named], group[named]), unique))
-  )
-}
-
 # The tokens whose group, alone in a file with no `*` group, was measured
 # not to bind Claude-User, as google_body_agents_v1() reads them (the
 # leading run, lower-cased): the four Anthropic siblings (AGEN-olwbyctv,
@@ -2708,75 +2669,12 @@ product_token_error_message_v1 <- function(token) {
   out
 }
 
-# The bytes of a supplied robots.txt string, shared by every text entry point
-# (ROBO-tipzbglv). A string marked "bytes" is used verbatim, and one marked
-# UTF-8 is already UTF-8. An unmarked ("unknown") string is taken as UTF-8
-# bytes as written when native_text_as_written() holds: enc2utf8() would
-# re-encode it as native-locale text, and under LC_CTYPE C, whose charset is
-# ASCII, that escapes each non-ASCII byte as "<xx>". In any other native
-# encoding (an 8-bit locale such as ISO-8859-1 or ISO-8859-15) an unmarked
-# string is native text, so it is converted. A string marked "latin1" is
-# converted. A raw vector is the body's bytes and is returned unchanged, NULs
-# included, so a supplied body reaches each reader as a fetched one does
-# (ROBO-fgapczut).
-text_body_bytes_v1 <- function(robots_txt) {
-  if (is.raw(robots_txt)) {
-    # Names, dim or a class are not body bytes; a stored body equals a
-    # fetched one.
-    return(as.vector(robots_txt))
-  }
-  encoding <- Encoding(robots_txt)
-  if (identical(encoding, "bytes")) {
-    return(charToRaw(robots_txt))
-  }
-  if (identical(encoding, "unknown") && native_text_as_written()) {
-    return(charToRaw(robots_txt))
-  }
-  charToRaw(enc2utf8(robots_txt))
-}
-
-# TRUE when the session's native encoding is UTF-8 or ASCII (the C locale), so
-# an unmarked string's bytes are already what a UTF-8 reading wants. The C
-# locale reports its codeset under several names; a platform that reports none
-# is not assumed to be ASCII. `info` is l10n_info()'s shape; tests pass their
-# own, since the fleet image installs no 8-bit locale.
-native_text_as_written <- function(info = l10n_info()) {
-  if (isTRUE(info[["UTF-8"]])) {
-    return(TRUE)
-  }
-  codeset <- info[["codeset"]]
-  is.character(codeset) && length(codeset) == 1L &&
-    codeset %in% c("US-ASCII", "ANSI_X3.4-1968", "ASCII")
-}
-
-# A URL for a cpp11 extractor boundary, which translates its string to UTF-8
-# (ROBO-eaeawkwc). An unmarked ("unknown") URL is marked UTF-8 when
-# native_text_as_written() holds, so its bytes cross as written, as an
-# unmarked robots.txt body's do (text_body_bytes_v1()); under LC_CTYPE C the
-# translation would otherwise escape each non-ASCII byte as "<xx>". Any other
-# URL is returned unchanged: one marked latin1, or unmarked in an 8-bit native
-# locale, is still converted by the boundary, and one marked "bytes" still
-# raises its translation error there.
-url_native_as_utf8_v1 <- function(url, info = l10n_info()) {
-  url <- as.character(url)
-  if (!native_text_as_written(info)) {
-    return(url)
-  }
-  unmarked <- Encoding(url) == "unknown"
-  Encoding(url[unmarked]) <- "UTF-8"
-  url
-}
-
-matcher_string_v1 <- function(body) {
-  decode_matcher_body(body)
-}
-
 # A set `safety_block_reason` is tested first. Under `safety_level =
 # "crawler"` an address-class code means `unreachable_local`: not dialed, as
 # no public crawler could reach the address either; any other code, and every
 # code under "strict", means `safety_refused` (ADR 0001 section 3,
 # ROBO-jqwukcog).
-source_evidence_status_v1 <- function(result, safety_level = "strict") {
+source_evidence_status_v1 <- function(result, safety_level) {
   reason <- result$safety_block_reason
   if (!is.na(reason)) {
     if (identical(safety_level, "crawler") &&
@@ -2815,7 +2713,12 @@ source_evidence_status_v1 <- function(result, safety_level = "strict") {
   "not_applicable"
 }
 
-empty_evidence_v1 <- function() {
+# The evidence schema: one zero-row frame that owns the column names, types and
+# order (#58). It is also the evidence of a call with no source. The two
+# builders below, one for fetched and one for supplied sources, name every
+# value themselves, a typed NA where a field does not apply, and
+# check_evidence_v1() holds their frames to this one.
+evidence_prototype_v1 <- local({
   out <- data.frame(
     source_id = character(),
     source_kind = character(),
@@ -2852,24 +2755,70 @@ empty_evidence_v1 <- function() {
   out$redirect_hops <- list()
   out$body <- list()
   out
+})
+
+empty_evidence_v1 <- function() {
+  evidence_prototype_v1
 }
 
-# The chain limits (acquire_limits()) of a row with no fetch of its own.
-no_fetch_limits_v1 <- function() {
-  list(redirect_limit = NA_integer_, connect_timeout = NA_real_)
+# A builder's frame, held to the schema: every column once, none extra, each
+# of the schema's type and as long as the frame. Returned in the schema's
+# order. An omitted column is an error, never filled in. The byte counts may
+# be doubles for a supplied body past the integer range, whose length() is one.
+check_evidence_v1 <- function(out) {
+  invalid <- function(detail) {
+    robots_abort(
+      paste("The evidence does not match its schema:", detail),
+      "robotstxtr_evidence_invariant"
+    )
+  }
+  columns <- names(evidence_prototype_v1)
+  if (!is.data.frame(out)) {
+    invalid("it is not a data frame.")
+  }
+  if (length(out) != length(columns) || !setequal(names(out), columns)) {
+    invalid("a column is missing, duplicated or unknown.")
+  }
+  type <- vapply(out, typeof, character(1L))[columns]
+  for (column in c("observed_bytes", "stored_bytes")) {
+    bytes <- out[[column]]
+    if (is.double(bytes) && any(bytes > .Machine$integer.max, na.rm = TRUE)) {
+      type[[column]] <- "integer"
+    }
+  }
+  if (!identical(type, vapply(evidence_prototype_v1, typeof, character(1L)))) {
+    invalid("a column has the wrong type.")
+  }
+  if (any(lengths(out) != nrow(out))) {
+    invalid("a column has the wrong length.")
+  }
+  if (identical(names(out), columns)) out else out[columns]
 }
 
+# The settings of a row with no fetch of its own: a typed NA for each, and no
+# range reopened.
+no_fetch_settings_v1 <- function() {
+  list(
+    timeout = NA_real_, max_bytes = NA_integer_,
+    fetch_user_agent = NA_character_, ssrf_guard = NA,
+    safety_level = NA_character_, fetch_allow_ranges = character(),
+    redirect_limit = NA_integer_, connect_timeout = NA_real_
+  )
+}
+
+# The evidence of fetched sources: acquire_robots() results under the call's
+# fetch settings (R/fetch-settings.R), or no_fetch_settings_v1() for a stored
+# capture.
 source_results_to_evidence_v1 <- function(results, source_ids, requested_url,
-                                          fetch_ua, timeout, max_bytes,
-                                          ssrf_guard, safety_level,
-                                          fetch_allow_ranges = character(),
-                                          limits = no_fetch_limits_v1()) {
-  if (length(results) == 0L) {
+                                          settings) {
+  n <- length(results)
+  if (n == 0L) {
     return(empty_evidence_v1())
   }
+  safety_level <- settings[["safety_level"]]
   out <- data.frame(
     source_id = source_ids,
-    source_kind = rep("fetched", length(results)),
+    source_kind = rep("fetched", n),
     requested_url = requested_url,
     effective_url = vapply(results, `[[`, character(1L), "effective_url"),
     redirect_count = vapply(results, `[[`, integer(1L), "redirect_count"),
@@ -2897,16 +2846,16 @@ source_results_to_evidence_v1 <- function(results, source_ids, requested_url,
       results, source_evidence_status_v1, character(1L),
       safety_level = safety_level
     ),
-    http_user_agent = rep(fetch_ua, length(results)),
-    acquisition_timeout_seconds = rep(timeout, length(results)),
+    http_user_agent = rep(settings[["fetch_user_agent"]], n),
+    acquisition_timeout_seconds = rep(settings[["timeout"]], n),
     acquisition_connect_timeout_seconds = rep(
-      limits$connect_timeout, length(results)
+      settings[["connect_timeout"]], n
     ),
-    acquisition_max_bytes = rep(max_bytes, length(results)),
-    redirect_limit = rep(limits$redirect_limit, length(results)),
-    ssrf_guard = rep(ssrf_guard, length(results)),
-    safety_level = rep(safety_level, length(results)),
-    https_downgrade_guard = rep(safety_level == "strict", length(results)),
+    acquisition_max_bytes = rep(settings[["max_bytes"]], n),
+    redirect_limit = rep(settings[["redirect_limit"]], n),
+    ssrf_guard = rep(settings[["ssrf_guard"]], n),
+    safety_level = rep(safety_level, n),
+    https_downgrade_guard = rep(safety_level == "strict", n),
     legacy_fetch_outcome = vapply(
       results, `[[`, character(1L), "fetch_outcome"
     ),
@@ -2919,11 +2868,11 @@ source_results_to_evidence_v1 <- function(results, source_ids, requested_url,
   # The ranges the caller listed, as passed (ROBO-bamcjvwn). A deprecated
   # `ssrf_guard = FALSE` is recorded in `ssrf_guard`, not here.
   out$fetch_allow_ranges <- rep(
-    list(unname(fetch_allow_ranges)), length(results)
+    list(unname(settings[["fetch_allow_ranges"]])), n
   )
   out$redirect_hops <- lapply(results, `[[`, "redirect_hops")
   out$body <- lapply(results, `[[`, "body")
-  out
+  check_evidence_v1(out)
 }
 
 # The URL robots_evaluate_url_v1() keys each row's origin from: the WHATWG
@@ -2950,32 +2899,7 @@ url_origin_input_v1 <- function(url, url_normalization, url_steps, reader) {
   whatwg_matcher_urls_v1(url)$url
 }
 
-fetch_evidence_v1 <- function(url, timeout, max_bytes, fetch_ua, ssrf_guard,
-                              safety_level, fetch_allow_ranges = character(),
-                              limits = acquire_limits(timeout)) {
-  origin <- vapply(url, robots_origin, character(1L), USE.NAMES = FALSE)
-  eligible <- !is.na(origin)
-  distinct_origins <- unique(origin[eligible])
-  source_ids <- paste0("robots_", seq_along(distinct_origins))
-  fetched <- vector("list", length(distinct_origins))
-  for (i in seq_along(distinct_origins)) {
-    fetched[[i]] <- acquire_robots(
-      distinct_origins[[i]], timeout, fetch_ua, max_bytes, ssrf_guard,
-      safety_level, fetch_allow_ranges, limits = limits
-    )
-  }
-  evidence <- source_results_to_evidence_v1(
-    fetched, source_ids, distinct_origins, fetch_ua, timeout, max_bytes,
-    ssrf_guard, safety_level, fetch_allow_ranges, limits
-  )
-  source_index <- match(origin, distinct_origins)
-  mapped_source <- rep(NA_character_, length(url))
-  if (any(eligible)) {
-    mapped_source[eligible] <- source_ids[source_index[eligible]]
-  }
-  list(source_id = mapped_source, evidence = evidence)
-}
-
+# The evidence of the one body a caller supplied: no fetch took place.
 supplied_evidence_v1 <- function(raw_body, source_id) {
   out <- data.frame(
     source_id = source_id,
@@ -3012,7 +2936,7 @@ supplied_evidence_v1 <- function(raw_body, source_id) {
   out$fetch_allow_ranges <- list(NA_character_)
   out$redirect_hops <- list(list())
   out$body <- list(raw_body)
-  out
+  check_evidence_v1(out)
 }
 
 policy_result_v1 <- function(status, action, reason, provenance, source) {
@@ -3284,11 +3208,9 @@ yandex_over_line_v1 <- function(evidence) {
     (claude_ceiling_cut_v1(evidence) && isTRUE(stored >= 512000L))
 }
 
-# Google parses a robots.txt's first 500 KiB (512,000 bytes) and ignores the
-# rest. A line the window cuts is not the site's rule, so, as for a body cut
-# at `max_bytes` (ROBO-ldpahknv), matching stops at the last complete line
-# inside the window. `matcher_input_bytes` counts the bytes fed to the
-# matcher; `matcher_body_truncated` says the body exceeded the window.
+# Google's matcher reads the lines inside its window (google_body_window()).
+# `matcher_input_bytes` counts the bytes fed to the matcher;
+# `matcher_body_truncated` says the body exceeded the window.
 #
 # `crawler_profile` is one row of google_crawler_profiles_v1() (ROBO-fbbmvbob):
 # with a parent token, the parent's group decides when no group names the
@@ -3300,15 +3222,8 @@ match_google_v1 <- function(body, url, product_token, crawler_profile = NULL) {
   parent <- crawler_profile$parent_token
   parent <- if (is.null(parent) || is.na(parent)) "" else parent
   ignore_global <- isTRUE(crawler_profile$ignore_global)
-  limit <- 512000L
-  truncated <- length(body) > limit
-  matcher_body <- if (truncated) {
-    # One byte past the window says whether the line at its edge is complete.
-    lines <- complete_lines_prefix(body[seq_len(limit + 1L)])
-    lines[seq_len(min(length(lines), limit))]
-  } else {
-    body
-  }
+  matcher_body <- google_body_window(body)
+  truncated <- length(matcher_body) < length(body)
   body_string <- matcher_string_v1(matcher_body)
   native <- robotstxtr_crawler_row_(
     body_string, url, product_token, parent, ignore_global
@@ -3776,14 +3691,12 @@ decide_urls_v1 <- function(registry, backends, bodies, urls, product_tokens,
   out
 }
 
+# The size limit each ruleset states, its own reader's: Google's and Yandex's,
+# and the rfc9309 reader's window (ROBO-tcgppljp, D27). NA for bing and
+# assumed_rfc9309, which state none.
 policy_limit_v1 <- function(ruleset) {
-  out <- rep(NA_integer_, length(ruleset))
-  out[ruleset == "google"] <- 512000L
-  out[ruleset == "yandex"] <- 512000L
-  # The rfc9309 reader's window (ROBO-tcgppljp, D27); assumed_rfc9309 and
-  # bing state no limit of their own.
-  out[ruleset == "rfc9309"] <- rfc9309_parse_limit_v1()
-  out
+  table <- engine_reader_table_v1()
+  table$body_limit_bytes[match(ruleset, table$reader)]
 }
 
 new_engine_decisions_v1 <- function(results, evidence) {
@@ -3805,12 +3718,10 @@ new_engine_decisions_v1 <- function(results, evidence) {
 # registry to swap matcher adapters.
 evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
                              source_id, evidence, url_valid, token_valid,
-                             fetch_ua, timeout, max_bytes, ssrf_guard,
-                             safety_level, url_normalization = "none",
+                             settings, url_normalization = "none",
                              matcher_registry = engine_matcher_registry_v1(),
                              reader = NULL, url_steps = NULL,
-                             decision_only = FALSE,
-                             limits = no_fetch_limits_v1()) {
+                             decision_only = FALSE) {
   n <- length(url)
   # Only the agent readers fix the URL steps, the status cells and the
   # matcher token; the engine readers read the call as it would be read
@@ -4089,17 +4000,17 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     matcher_backend = matcher_backend,
     matcher_backend_revision = unname(matcher_revisions[matcher_backend]),
     matcher_availability = unname(matcher_availability[matcher_backend]),
-    http_user_agent = rep(fetch_ua, length.out = n),
-    acquisition_timeout_seconds = rep(timeout, length.out = n),
+    http_user_agent = rep(settings[["fetch_user_agent"]], length.out = n),
+    acquisition_timeout_seconds = rep(settings[["timeout"]], length.out = n),
     acquisition_connect_timeout_seconds = rep(
-      limits$connect_timeout, length.out = n
+      settings[["connect_timeout"]], length.out = n
     ),
-    acquisition_max_bytes = rep(max_bytes, length.out = n),
-    redirect_limit = rep(limits$redirect_limit, length.out = n),
-    ssrf_guard = rep(ssrf_guard, length.out = n),
+    acquisition_max_bytes = rep(settings[["max_bytes"]], length.out = n),
+    redirect_limit = rep(settings[["redirect_limit"]], length.out = n),
+    ssrf_guard = rep(settings[["ssrf_guard"]], length.out = n),
+    # NA without a fetch, as its `safety_level` is.
     https_downgrade_guard = rep(
-      if (is.na(timeout)) NA else safety_level == "strict",
-      length.out = n
+      settings[["safety_level"]] == "strict", length.out = n
     ),
     policy_body_limit_bytes = body_limit,
     source_id = source_id,
@@ -4849,7 +4760,7 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
   mapped_source <- ifelse(url_valid & token_valid, source_id, NA_character_)
   results <- evaluate_rows_v1(
     url, token, ruleset, backend, mapped_source, evidence, url_valid,
-    token_valid, NA_character_, NA_real_, NA_integer_, NA, NA_character_,
+    token_valid, no_fetch_settings_v1(),
     url_normalization = url_normalization, reader = reader,
     url_steps = url_steps, decision_only = decision_only
   )
@@ -5018,16 +4929,16 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
                                    redirect_limit = 5L,
                                    connect_timeout = NULL) {
   validate_url_type(url)
-  timeout <- validate_timeout(timeout)
-  limits <- acquire_limits(timeout, redirect_limit, connect_timeout)
-  max_bytes <- validate_max_bytes(max_bytes)
-  validate_fetch_user_agent(fetch_user_agent)
-  validate_ssrf_guard(ssrf_guard)
-  safety_level <- validate_safety_level(safety_level)
-  fetch_allow_ranges <- validate_fetch_allow_ranges(
-    fetch_allow_ranges, ssrf_guard
+  settings <- checked_fetch_settings(
+    timeout = timeout, max_bytes = max_bytes,
+    fetch_user_agent = fetch_user_agent, ssrf_guard = ssrf_guard,
+    safety_level = safety_level, fetch_allow_ranges = fetch_allow_ranges,
+    redirect_limit = redirect_limit, connect_timeout = connect_timeout,
+    limits_last = FALSE
   )
-  warn_ssrf_guard_deprecated(ssrf_guard, safety_level)
+  warn_ssrf_guard_deprecated(
+    settings[["ssrf_guard"]], settings[["safety_level"]]
+  )
   reader <- validate_reader_v1(reader)
   url_steps <- validate_url_steps_v1(url_steps)
   url_steps_conflict_v1(url_steps, !missing(url_normalization))
@@ -5054,11 +4965,6 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
   backend <- expand_engine_argument_v1(
     matcher_backend, n, "matcher_backend", engine_matchers_v1()
   )
-  fetch_ua <- if (is.null(fetch_user_agent)) {
-    package_fetch_user_agent()
-  } else {
-    fetch_user_agent
-  }
   # The URL the origin is keyed from. robots_origin() refuses a URL whose
   # WHATWG reading and the raw string split apart (origin_reading_split(),
   # ROBO-bbnrfsky), because the matcher reads the raw string. Under the
@@ -5071,19 +4977,16 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
   # Screened before the fetch, so a refused row costs no request
   # (ROBO-mtmkpwuf).
   token_valid <- product_token_valid_v1(token, backend)
-  fetch_input <- key_url
-  fetch_input[!token_valid] <- NA_character_
-  fetched <- fetch_evidence_v1(
-    fetch_input, timeout, max_bytes, fetch_ua, ssrf_guard, safety_level,
-    fetch_allow_ranges, limits
+  batch <- acquire_batch(origin, url_valid & token_valid, settings)
+  evidence <- source_results_to_evidence_v1(
+    batch$results, batch$source_ids, batch$robots_urls, settings
   )
   results <- evaluate_rows_v1(
-    url, token, ruleset, backend, fetched$source_id, fetched$evidence,
-    url_valid, token_valid, fetch_ua, timeout, max_bytes, ssrf_guard,
-    safety_level, url_normalization = url_normalization, reader = reader,
-    url_steps = url_steps, limits = limits
+    url, token, ruleset, backend, batch$source_id, evidence, url_valid,
+    token_valid, settings, url_normalization = url_normalization,
+    reader = reader, url_steps = url_steps
   )
-  new_engine_decisions_v1(results, fetched$evidence)
+  new_engine_decisions_v1(results, evidence)
 }
 
 #' Convert a v1 Google engine result to the legacy decision schema

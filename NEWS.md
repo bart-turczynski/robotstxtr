@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* `robots_evaluate_url_v1()` now checks `fetch_user_agent` before `max_bytes`, as the other fetching functions do, so when both are invalid the user agent error is reported (#58).
+
 * Printing, `format()` and `str()` of result objects now show counts, row numbers and status codes, not URLs, user agents, labels or error text; the tables, serialization and exports still hold them (#25).
 
 * Functions that fetch take `redirect_limit` (default 5) and `connect_timeout` (default 3 seconds) and report the values used; engine results never read a file past the redirects that engine follows (RFC 9309 §2.3.1.2).
@@ -8,7 +10,9 @@
 
 * Redirects and sitemaps on sibling subdomains stay on the same site even when rurl requires a URL scheme.
 
-* The validator now reports when Bing cannot group stacked User-agent lines because the file exceeds a parser limit.
+* The validator now reports when Bing cannot group stacked User-agent lines because the file exceeds a parser limit, and then no longer advises deleting a line.
+
+* Validator: a value holding a second directive no longer gets a row saying how Google reads it when its line ends past the 512,000 bytes Google reads (#85).
 
 * Validator: `invalid_utf8` on an Allow or Disallow value now names the percent-escaped value Google's matcher reads and says the package's Bing, Yandex and RFC 9309 matchers do not match it (ROBO-xgxmsukr).
 

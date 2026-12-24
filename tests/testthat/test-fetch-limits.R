@@ -40,6 +40,21 @@ fl_calls <- list(
   }
 )
 
+# Refuse every hop, and keep the policy handed to ssrfr for each in
+# `policies`.
+fl_local_policies <- function(env = parent.frame()) {
+  seen <- new.env(parent = emptyenv())
+  seen$policies <- list()
+  testthat::local_mocked_bindings(
+    acquire_prepare_hop = function(url, policy, request = NULL, from = NULL) {
+      seen$policies[[length(seen$policies) + 1L]] <- unclass(policy)
+      fake_refusal("private")
+    },
+    .package = "robotstxtr", .env = env
+  )
+  seen
+}
+
 # --- The fetch ----------------------------------------------------------------
 
 test_that("a higher limit follows 6 to 20 redirects, and stops past itself", {
@@ -159,6 +174,91 @@ test_that("the policy carries both limits, the connect timeout capped", {
   expect_equal(seen$policy$max_redirects, .Machine$integer.max + 1)
 })
 
+test_that("each setting reaches the request of every fetching function", {
+  # The policy handed to ssrfr for each hop, under one changed setting. Every
+  # other field must stay as it is without the change.
+  policies <- function(call, args) {
+    seen <- fl_local_policies()
+    suppressWarnings(do.call(call, args))
+    seen$policies
+  }
+  changes <- list(
+    timeout = list(20, c(total_timeout = 20)),
+    max_bytes = list(4096, c(max_response_size = 4096)),
+    fetch_user_agent = list("mine/1", c(user_agent = "mine/1")),
+    ssrf_guard = list(FALSE, list(
+      allow_ranges = c("0.0.0.0/0", "::/0"),
+      allow_hosts = ssrfr::ssrf_vocabulary("metadata_hostnames")$hostname
+    )),
+    safety_level = list("crawler", c(allow_downgrade = TRUE)),
+    fetch_allow_ranges = list("10.0.0.0/8", c(allow_ranges = "10.0.0.0/8")),
+    redirect_limit = list(9, c(max_redirects = 10)),
+    connect_timeout = list(2, c(connect_timeout = 2))
+  )
+  # The comparisons take the user agent per variant and have no `ssrf_guard`.
+  calls <- fl_calls
+  calls$robots_compare_fetches <- function(..., fetch_user_agent = NA) {
+    robots_compare_fetches(
+      data.frame(url = "http://a/x", fetch_user_agent = fetch_user_agent),
+      max_requests = 5, ...
+    )
+  }
+  calls$robots_compare_documents <- function(..., fetch_user_agent = NA) {
+    robots_compare_documents(
+      data.frame(document_id = "a", url = "http://a/x",
+                 fetch_user_agent = fetch_user_agent),
+      "examplebot", max_requests = 5, ...
+    )
+  }
+  for (entry in names(calls)) {
+    default <- policies(calls[[entry]], list())
+    expect_length(default, 1L)
+    for (arg in names(changes)) {
+      if (arg == "ssrf_guard" && startsWith(entry, "robots_compare")) {
+        next
+      }
+      change <- changes[[arg]]
+      got <- policies(calls[[entry]], stats::setNames(change[1L], arg))
+      want <- default[[1L]]
+      want[names(change[[2L]])] <- as.list(change[[2L]])
+      expect_equal(got, list(want), info = paste(entry, arg))
+    }
+  }
+})
+
+test_that("every variant sends its own agent under the call's settings", {
+  seen <- fl_local_policies()
+  robots_compare_fetches(
+    data.frame(url = "http://a/", fetch_user_agent = c("one", NA, "two"),
+               repeats = c(2, 1, 1)),
+    max_requests = 9, timeout = 20, redirect_limit = 1
+  )
+  agents <- vapply(seen$policies, function(p) p$user_agent, character(1L))
+  expect_identical(agents[c(1L, 3L, 4L)], c("one", "two", "one"))
+  expect_match(agents[[2L]], "^robotstxtr/")
+  for (policy in seen$policies) {
+    expect_equal(policy$total_timeout, 20)
+    expect_equal(policy$max_redirects, 2)
+  }
+
+  # A classed column whose own as.list() reorders it.
+  registerS3method("as.list", "fl_reversed", function(x, ...) {
+    as.list(rev(unclass(x)))
+  })
+  variants <- data.frame(url = c("http://a/", "http://b/"))
+  variants$fetch_user_agent <- structure(
+    c("one", "two"), class = c("fl_reversed", "AsIs")
+  )
+  expect_identical(as.list(variants$fetch_user_agent), list("two", "one"))
+  seen <- fl_local_policies()
+  out <- robots_compare_fetches(variants, max_requests = 9)
+  agents <- vapply(seen$policies, function(p) unclass(p$user_agent),
+                   character(1L))
+  expect_identical(agents, c("one", "two"))
+  expect_identical(as.vector(unclass(out$observations$http_user_agent)),
+                   agents)
+})
+
 # --- Arguments and records ----------------------------------------------------
 
 test_that("every fetching function refuses a bad limit before any request", {
@@ -218,7 +318,7 @@ test_that("every fetching function uses and records the limits", {
   expect_identical(text$evidence$acquisition_connect_timeout_seconds, NA_real_)
 })
 
-test_that("a destination read uses the call's limits too", {
+test_that("a destination read uses the call's settings too", {
   router <- fake_router(list(
     "http://a.com/robots.txt" = fake_moved("http://b.net/home"),
     "http://b.net/home" = fake_page("hi"),
@@ -232,6 +332,35 @@ test_that("a destination read uses the call's limits too", {
   expect_identical(out$destinations$terminal_redirect_reason, "over_budget")
   expect_identical(out$destinations$redirect_limit, 1L)
   expect_identical(out$destinations$connect_timeout, 2)
+
+  # The destination's own policy, the second one built, is the origin's.
+  seen <- new.env(parent = emptyenv())
+  handler <- fake_router(list(
+    "http://a.com/robots.txt" = fake_moved("http://b.net/home"),
+    "http://b.net/home" = fake_page("hi"),
+    "http://b.net/robots.txt" = fake_page()
+  ))$handler
+  testthat::local_mocked_bindings(
+    acquire_prepare_hop = function(url, policy, request = NULL, from = NULL) {
+      seen[[url]] <- unclass(policy)
+      fake_prepare_hop(url, policy, from)
+    },
+    acquire_fetch = function(binding) fake_fetch(binding, handler),
+    .package = "robotstxtr"
+  )
+  for (call in list(robots_fetch, function(...) {
+    allowed_by_robots_url(..., user_agent = "bot")
+  })) {
+    rm(list = names(seen), envir = seen)
+    call("http://a.com/", destination_robots = TRUE, timeout = 20,
+         max_bytes = 99, fetch_user_agent = "mine/1", safety_level = "crawler",
+         fetch_allow_ranges = "10.0.0.0/8", redirect_limit = 3,
+         connect_timeout = 2)
+    expect_identical(seen[["http://b.net/robots.txt"]],
+                     seen[["http://a.com/robots.txt"]])
+    expect_identical(seen[["http://b.net/robots.txt"]]$allow_ranges,
+                     "10.0.0.0/8")
+  }
 })
 
 test_that("the private capture records the limits used", {
@@ -246,6 +375,61 @@ test_that("the private capture records the limits used", {
   evidence <- data$acquisitions[[1L]]$evidence
   expect_identical(evidence$redirect_limit, 12L)
   expect_identical(evidence$acquisition_connect_timeout_seconds, 7)
+})
+
+test_that("the validator records the connect timeout the fetch used", {
+  # A class with its own reading as a number of seconds.
+  registerS3method("as.double", "fl_milliseconds", function(x, ...) {
+    unclass(x) / 1000
+  })
+  given <- structure(2500, class = "fl_milliseconds")
+  seen <- fl_local_policies()
+  out <- robots_validate_url("http://a/", connect_timeout = given)
+  expect_equal(seen$policies[[1L]]$connect_timeout, 3)
+  expect_identical(attr(out, "connect_timeout"), 3)
+})
+
+test_that("evidence, results and capture record the settings used", {
+  # Every setting away from its default, in two calls: `ssrf_guard = FALSE`
+  # takes no ranges.
+  shared <- list(timeout = 20, max_bytes = 4096, fetch_user_agent = "mine/1",
+                 safety_level = "crawler", redirect_limit = 9,
+                 connect_timeout = 2)
+  local_fake_ssrfr(fake_page())
+  for (own in list(list(ssrf_guard = FALSE),
+                   list(fetch_allow_ranges = "10.0.0.0/8"))) {
+    args <- c(shared, own)
+    guard <- !isFALSE(own$ssrf_guard)
+    ranges <- if (guard) "10.0.0.0/8" else character()
+    v1 <- suppressWarnings(do.call(fl_calls$robots_evaluate_url_v1, args))
+    for (frame in v1[c("results", "evidence")]) {
+      expect_identical(frame$http_user_agent, "mine/1")
+      expect_identical(frame$acquisition_timeout_seconds, 20)
+      expect_identical(frame$acquisition_connect_timeout_seconds, 2)
+      expect_identical(frame$acquisition_max_bytes, 4096L)
+      expect_identical(frame$redirect_limit, 9L)
+      expect_identical(frame$ssrf_guard, guard)
+      expect_false(frame$https_downgrade_guard)
+    }
+    expect_identical(v1$evidence$safety_level, "crawler")
+    expect_identical(v1$evidence$fetch_allow_ranges, list(ranges))
+
+    x <- robots_capture("id", include_sensitive = TRUE)
+    # Refused under every policy, so nothing is dialed.
+    suppressWarnings(do.call(
+      robots_fetch, c(list("http://169.254.169.254/", capture = x), args)
+    ))
+    data <- robots_capture_data(x)
+    want <- list(
+      fetch_ua = "mine/1", timeout = 20, max_bytes = 4096L,
+      ssrf_guard = guard, safety_level = "crawler",
+      fetch_allow_ranges = ranges, redirect_limit = 9L, connect_timeout = 2
+    )
+    expect_identical(data$controls[names(want)], want)
+    evidence <- data$acquisitions[[1L]]$evidence
+    expect_identical(evidence$ssrf_guard, guard)
+    expect_identical(evidence$fetch_allow_ranges, list(ranges))
+  }
 })
 
 # --- What an engine would have read -------------------------------------------

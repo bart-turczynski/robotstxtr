@@ -356,112 +356,64 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
   # destination_robots first, in all three entry points (ROBO-ybhwztid).
   validate_destination_robots(destination_robots)
   validate_url_type(url)
-  timeout <- validate_timeout(timeout)
-  limits <- acquire_limits(timeout, redirect_limit, connect_timeout)
-  validate_fetch_user_agent(fetch_user_agent)
-  max_bytes_int <- validate_max_bytes(max_bytes)
-  validate_ssrf_guard(ssrf_guard)
-  safety_level <- validate_safety_level(safety_level)
-  fetch_allow_ranges <- validate_fetch_allow_ranges(
-    fetch_allow_ranges, ssrf_guard
+  settings <- checked_fetch_settings(
+    timeout = timeout, max_bytes = max_bytes,
+    fetch_user_agent = fetch_user_agent, ssrf_guard = ssrf_guard,
+    safety_level = safety_level, fetch_allow_ranges = fetch_allow_ranges,
+    redirect_limit = redirect_limit, connect_timeout = connect_timeout,
+    limits_last = FALSE
   )
-  warn_ssrf_guard_deprecated(ssrf_guard, safety_level)
-  fetch_ua <- if (is.null(fetch_user_agent)) {
-    package_fetch_user_agent()
-  } else {
-    fetch_user_agent
-  }
+  warn_ssrf_guard_deprecated(
+    settings[["ssrf_guard"]], settings[["safety_level"]]
+  )
 
   if (!is.null(capture)) {
-    capture_start(capture, fetch_ua, timeout, max_bytes_int, ssrf_guard,
-                  safety_level, fetch_allow_ranges, destination_robots, url,
-                  limits)
+    capture_start(capture, settings, destination_robots, url)
   }
-  n <- length(url)
-
   # --- Per-element fetch-origin (PRD 6.3). A URL is fetch-eligible only when it
   # has a grouping key; otherwise it is input-invalid and never fetched.
   origin <- robots_origin_key(url)
   eligible <- !is.na(origin)
-
-  # --- Grouping (PRD 6.5): fetch each DISTINCT origin exactly once, in
-  # first-occurrence order. Distinct keys among eligible rows only.
-  distinct_origins <- unique(origin[eligible])
-  n_src <- length(distinct_origins)
-  source_ids <- if (n_src > 0L) {
-    paste0("robots_", seq_len(n_src))
-  } else {
-    character(0)
-  }
-
-  # Fetch each distinct origin sequentially in first-occurrence order.
-  results <- vector("list", n_src)
-  for (i in seq_len(n_src)) {
-    results[[i]] <- acquire_robots(
-      distinct_origins[[i]], timeout, fetch_ua, max_bytes_int, ssrf_guard,
-      safety_level, fetch_allow_ranges, capture = capture,
-      source_id = source_ids[[i]], limits = limits
-    )
-  }
-
-  # --- robots source table (one row per fetched source). --------------------
-  robots <- robots_source_frame(
-    source_ids, "fetched", distinct_origins, results, timeout, max_bytes_int,
-    limits
-  )
+  fetched <- fetch_sources(origin, eligible, settings, capture)
 
   # --- Per-input map (one row per input URL, in input order). ---------------
-  # Match each eligible input to its source row by origin key; invalid inputs
-  # are detached (input_invalid) and reference no source.
-  src_index <- match(origin, distinct_origins)
-
-  map_source_id <- rep(NA_character_, n)
-  map_robots_url <- rep(NA_character_, n)
-  map_http_status <- rep(NA_integer_, n)
-  map_fetch_outcome <- rep("input_invalid", n)
-  map_error_stage <- rep("origin", n)
-  map_error_class <- rep("robots_invalid_url", n)
-  map_error_message <- rep(
-    "URL is missing, empty, malformed, or not HTTP(S).", n
-  )
-
-  if (any(eligible)) {
-    idx <- which(eligible)
-    si <- src_index[idx]
-    map_source_id[idx] <- source_ids[si]
-    map_robots_url[idx] <- distinct_origins[si]
-    map_http_status[idx] <- robots$http_status[si]
-    map_fetch_outcome[idx] <- robots$fetch_outcome[si]
-    map_error_stage[idx] <- robots$error_stage[si]
-    map_error_class[idx] <- robots$error_class[si]
-    map_error_message[idx] <- robots$error_message[si]
-  }
-
+  columns <- fetched$columns
+  columns$error_stage[!eligible] <- "origin"
+  columns$error_class[!eligible] <- "robots_invalid_url"
+  columns$error_message[!eligible] <-
+    "URL is missing, empty, malformed, or not HTTP(S)."
   map <- data.frame(
-    input_id = seq_len(n),
-    url = url,
-    source_id = map_source_id,
-    robots_url = map_robots_url,
-    http_status = map_http_status,
-    fetch_outcome = map_fetch_outcome,
-    error_stage = map_error_stage,
-    error_class = map_error_class,
-    error_message = map_error_message,
-    stringsAsFactors = FALSE
+    input_id = seq_along(url), url = url, columns, stringsAsFactors = FALSE
   )
 
-  followed <- NULL
-  if (destination_robots) {
-    followed <- destination_follow_ups(
-      robots, results, timeout, fetch_ua, max_bytes_int, ssrf_guard,
-      safety_level, fetch_allow_ranges, capture, limits
-    )
+  # After the map, so an input the map cannot hold costs no further request.
+  followed <- if (destination_robots) {
+    destination_follow_ups(fetched$robots, fetched$results, settings, capture)
   }
-  out <- new_robots_fetches(map, robots, followed)
+  out <- new_robots_fetches(map, fetched$robots, followed)
   if (!is.null(capture)) {
     capture_write(capture, capture_finish(capture, out))
   }
   out
+}
+
+# The fetch stage robots_fetch() and allowed_by_robots_url() share: every
+# distinct origin of the eligible inputs, each acquired once
+# (acquire_batch()). Returns `results`, acquire_robots()'s own, and `robots`,
+# one row for each; and `columns`, the source columns of each input. An input
+# without a source is `input_invalid` there, with NA errors: the caller knows
+# why it is invalid.
+fetch_sources <- function(origin, eligible, settings, capture = NULL) {
+  batch <- acquire_batch(origin, eligible, settings, capture)
+  robots <- robots_source_frame(
+    batch$source_ids, "fetched", batch$robots_urls, batch$results, settings
+  )
+  columns <- lapply(robots[c(
+    "source_id", "robots_url", "http_status", "fetch_outcome", "error_stage",
+    "error_class", "error_message"
+  )], `[`, batch$source_index)
+  columns$fetch_outcome[is.na(batch$source_index)] <- "input_invalid"
+  list(results = batch$results, robots = robots, columns = columns)
 }
 
 # The destination robots.txt URL of an origin row whose fetch ended with a
@@ -513,10 +465,8 @@ robots_url_key <- function(url) {
 # fresh, even when an origin's redirect chain passed through it. Destination
 # rows are never followed up in turn. Returns the `destinations` frame and
 # the `destination_map` link frame.
-destination_follow_ups <- function(robots, results, timeout, fetch_ua,
-                                   max_bytes, ssrf_guard, safety_level,
-                                   fetch_allow_ranges, capture = NULL,
-                                   limits = acquire_limits(timeout)) {
+destination_follow_ups <- function(robots, results, settings,
+                                   capture = NULL) {
   wanted <- vapply(seq_len(nrow(robots)), function(i) {
     destination_robots_url(
       robots$robots_url[[i]], robots$effective_url[[i]],
@@ -537,16 +487,13 @@ destination_follow_ups <- function(robots, results, timeout, fetch_ua,
       return(results[[k]])
     }
     acquire_robots(
-      robots_url, timeout, fetch_ua, max_bytes, ssrf_guard, safety_level,
-      fetch_allow_ranges, capture = capture, source_id = ids[[i]],
-      limits = limits
+      robots_url, settings, capture = capture, source_id = ids[[i]]
     )
   })
   linked <- which(!is.na(wanted))
   list(
     destinations = robots_source_frame(
-      ids, "redirect_destination", distinct, read, timeout, max_bytes,
-      limits
+      ids, "redirect_destination", distinct, read, settings
     ),
     destination_map = data.frame(
       origin_source_id = robots$source_id[linked],
@@ -561,7 +508,7 @@ destination_follow_ups <- function(robots, results, timeout, fetch_ua,
 # role every row shares. The one column builder for every source frame,
 # so `robots` and `destinations` cannot drift (ROBO-ybhwztid).
 robots_source_frame <- function(source_ids, source_type, robots_urls,
-                                results, timeout, max_bytes, limits) {
+                                results, settings) {
   n_src <- length(results)
   robots <- data.frame(
     source_id = source_ids,
@@ -573,8 +520,8 @@ robots_source_frame <- function(source_ids, source_type, robots_urls,
     fetch_outcome = vapply(results, function(r) r$fetch_outcome, character(1L)),
     redirect_count = vapply(results, function(r) r$redirect_count, integer(1L)),
     body_size = vapply(results, function(r) r$body_size, integer(1L)),
-    timeout = rep(timeout, n_src),
-    max_bytes = rep(max_bytes, n_src),
+    timeout = rep(settings[["timeout"]], n_src),
+    max_bytes = rep(settings[["max_bytes"]], n_src),
     error_stage = vapply(results, function(r) r$error_stage, character(1L)),
     error_class = vapply(results, function(r) r$error_class, character(1L)),
     error_message = vapply(results, function(r) r$error_message, character(1L)),
@@ -601,9 +548,9 @@ robots_source_frame <- function(source_ids, source_type, robots_urls,
     safety_block_reason = vapply(
       results, function(r) r$safety_block_reason, character(1L)
     ),
-    # The chain limits the fetch used (acquire_limits()).
-    redirect_limit = rep(limits$redirect_limit, n_src),
-    connect_timeout = rep(limits$connect_timeout, n_src),
+    # The chain limits the fetch used.
+    redirect_limit = rep(settings[["redirect_limit"]], n_src),
+    connect_timeout = rep(settings[["connect_timeout"]], n_src),
     stringsAsFactors = FALSE
   )
   # The redirect hop log, as the v1 evidence keeps it (ROBO-cscdbael).

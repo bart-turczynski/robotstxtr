@@ -4,7 +4,7 @@
 # diagnostics, for the document comparator (ROBO-wkxsizby,
 # design/document-comparison.md sections 5 and 7) and the validator to share.
 # Google's view is filled from the same parse the validator reads
-# (robotstxtr_validation_parse_(), validation_groups()), with each rule's raw
+# (google_body_reading()), with each rule's raw
 # value bytes beside the canonical value the matcher uses. Bing's view is the
 # vendored core's own parse inventory (robotstxtbing's Policy::inventory(),
 # BING-wkcgovqr; bound by ROBO-clmquwuo through bing_parse_inventory()),
@@ -15,9 +15,7 @@
 # yandex_parse_inventory()), grouped by Yandex's rules, not Google's.
 # rfc9309's matcher (ROBO-tcgppljp)
 # reports no groups, and no open ticket would add them, so its rows read
-# `not_available: reserved`. They are never filled from Google's view, nor
-# from the validator's own R readings of Bing and Yandex (bing_line_kinds(),
-# yandex_user_agent_lines()), which are approximations, not the cores'.
+# `not_available: reserved`. They are never filled from Google's view.
 #
 # Nothing here changes an evaluation result: the evaluator's
 # `matched_rule_value_raw` stays empty, and the comparator joins its
@@ -54,7 +52,7 @@ parse_inventory_waiting_v1 <- function() {
 # - `lines`: the shared line convention, one row per line of the whole body:
 #   `line`, `first_byte`, `last_byte` (counted from 1, the line ending left
 #   out; an empty line has `last_byte` one less than `first_byte`). Lines are
-#   split as split_validation_lines() and Google's parser split them: LF, CR
+#   split as google_body_split() and Google's parser split them: LF, CR
 #   LF and a lone CR each end a line. A BOM belongs to line 1's bytes. A
 #   reader that numbers lines otherwise maps onto these through the bytes.
 # - `groups`, `rules`, `other_lines`, `diagnostics`: one row per item per
@@ -87,7 +85,7 @@ parse_inventory_waiting_v1 <- function() {
 #   vocabulary), `value_first_byte` and `value_last_byte` (the value's own
 #   bytes in the body, from 1, an empty value with last one less than first;
 #   NA for Google's view). A rule before the first User-agent line is in no
-#   group: Google's view does not list it, as validation_groups() drops it;
+#   group: Google's view does not list it, as google_body_groups() drops it;
 #   Bing's lists it, its `group_id`, `group_agents` and `group_key` NA.
 #   `other_lines`: the non-access lines: `type` (Google's `sitemap` or
 #   `unknown`, Crawl-delay, Clean-param, Host and Content-Signal among the
@@ -128,7 +126,7 @@ parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
   readers <- unique(readers)
   waiting <- parse_inventory_waiting_v1()
   size <- length(body)
-  google_limit <- table$body_limit_bytes[table$reader == "google"]
+  google_limit <- google_body_limit()
   refused <- size > claude_refusal_limit_v1()
 
   # Claude-User reads each invalid UTF-8 sequence as U+FFFD (reader_body_v1(),
@@ -151,12 +149,12 @@ parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
   }
 
   google <- if ("google" %in% view) {
-    parse_inventory_google_v1(body, google_limit)
+    parse_inventory_google_v1(body)
   }
   bing <- if ("bing" %in% view) parse_inventory_bing_v1(body)
   yandex <- if ("yandex" %in% view) parse_inventory_yandex_v1(body)
   claude <- if (!is.null(decoded)) {
-    parse_inventory_decoded_v1(decoded, body, google_limit)
+    parse_inventory_decoded_v1(decoded, body)
   }
 
   row <- match(readers, table$reader)
@@ -254,7 +252,7 @@ parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
   views$claude <- claude
   out <- list(
     readers = reader_rows,
-    lines = parse_inventory_lines_v1(body)
+    lines = google_body_line_ranges(body)
   )
   for (name in c("groups", "rules", "other_lines", "diagnostics")) {
     out[[name]] <- parse_inventory_table_v1(
@@ -278,7 +276,7 @@ parse_inventory_bing_v1 <- function(body, tokens = character()) {
   if (is.null(native$groups)) {
     return(list(parsed = FALSE, parse_status = native$parse_status))
   }
-  ranges <- parse_inventory_lines_v1(body)
+  ranges <- google_body_line_ranges(body)
   g <- native$groups
   r <- native$rules
   o <- native$other_lines
@@ -335,7 +333,7 @@ parse_inventory_bing_v1 <- function(body, tokens = character()) {
 # `selected_group_lines`).
 parse_inventory_yandex_v1 <- function(body, tokens = character()) {
   native <- yandex_parse_inventory(list(body), tokens)[[1L]]
-  ranges <- parse_inventory_lines_v1(body)
+  ranges <- google_body_line_ranges(body)
   g <- native$groups
   r <- native$rules
   o <- native$other_lines
@@ -414,42 +412,21 @@ parse_inventory_bing_matched_v1 <- function(value_raw, rule_status, grouped) {
   out
 }
 
-# The shared line convention over `bytes`: one row per line as
-# split_validation_lines() splits them, with its byte range.
-parse_inventory_lines_v1 <- function(bytes) {
-  n <- length(bytes)
-  cr <-bytes == as.raw(0x0d)
-  lf <- bytes == as.raw(0x0a)
-  ending <- which(cr | (lf & !c(FALSE, cr[-n])))
-  width <- 1L + (cr[ending] & c(lf[-1L], FALSE)[ending])
-  first <- c(1L, ending + width)
-  last <- c(ending - 1L, n)
-  m <- length(ending) + as.integer(first[[length(first)]] <= n)
-  data.frame(line = seq_len(m), first_byte = as.integer(first[seq_len(m)]),
-             last_byte = as.integer(last[seq_len(m)]))
-}
-
-# Google's view of `body`: the matcher's window (match_google_v1(): over
-# `limit` bytes, the complete lines inside the window), parsed once by
-# Google's parser as the validator parses it.
-parse_inventory_google_v1 <- function(body, limit) {
-  window <- body
-  if (length(body) > limit) {
-    lines <- complete_lines_prefix(body[seq_len(limit + 1L)])
-    window <- lines[seq_len(min(length(lines), limit))]
-  }
-  raw_lines <- split_validation_lines(window)
-  parsed <- as.data.frame(robotstxtr_validation_parse_(window),
-                          stringsAsFactors = FALSE)
-  ranges <- parse_inventory_lines_v1(window)
+# Google's view of `body`: the lines inside the matcher's window, parsed once
+# by Google's parser as the validator parses them (google_body_reading()).
+parse_inventory_google_v1 <- function(body) {
+  reading <- google_body_reading(body)
+  ranges <- reading$lines
+  raw_lines <- google_body_split(reading$bytes, ranges)
+  parsed <- reading$parsed
   missing_colon <- function(line) parsed$missing_colon[match(line, parsed$line)]
   value_bytes <- function(line) {
     lapply(line, function(k) {
-      parse_inventory_value_bytes_v1(raw_lines[[k]], k == 1L, missing_colon(k))
+      google_body_value(raw_lines[[k]], k == 1L, missing_colon(k))
     })
   }
 
-  groups <- validation_groups(parsed)
+  groups <- reading$groups
   agents <- groups$agents
   agent_values <- value_bytes(agents$line)
   agent_keys <- ifelse(agents$global, "*", agents$key)
@@ -471,7 +448,7 @@ parse_inventory_google_v1 <- function(body, limit) {
     !parsed$line %in% rules$line
 
   list(
-    input_bytes = length(window),
+    input_bytes = length(reading$bytes),
     groups = list(
       group_id = as.integer(group_ids),
       group_agents = group_agents,
@@ -493,8 +470,7 @@ parse_inventory_google_v1 <- function(body, limit) {
     other_lines = list(
       type = other$type,
       name_raw = lapply(other$line, function(k) {
-        parse_inventory_name_bytes_v1(raw_lines[[k]], k == 1L,
-                                      missing_colon(k))
+        google_body_name(raw_lines[[k]], k == 1L, missing_colon(k))
       }),
       value_raw = value_bytes(other$line),
       line = as.integer(other$line),
@@ -510,9 +486,9 @@ parse_inventory_google_v1 <- function(body, limit) {
 # keys read from them. Decoding neither adds nor removes a line ending, so
 # each line keeps its number, and the byte ranges are those of the same
 # line in the served `body`, as the shared line convention counts them.
-parse_inventory_decoded_v1 <- function(decoded, body, limit) {
-  view <- parse_inventory_google_v1(decoded, limit)
-  ranges <- parse_inventory_lines_v1(body)
+parse_inventory_decoded_v1 <- function(decoded, body) {
+  view <- parse_inventory_google_v1(decoded)
+  ranges <- google_body_line_ranges(body)
   for (table in c("rules", "other_lines")) {
     line <- view[[table]]$line
     view[[table]]$first_byte <- ranges$first_byte[line]
@@ -537,62 +513,6 @@ parse_inventory_diagnostics_v1 <- function(parsed, dropped) {
   code <- rep(names(codes), vapply(codes, sum, integer(1L)))
   keep <- order(line, match(code, names(codes)))
   list(line = as.integer(line[keep]), code = code[keep])
-}
-
-# A directive's value bytes as Google's parser reads them before
-# MaybeEscapePattern: rule_raw_value() (the line cut at its first NUL, its
-# first `#` and the 16,663-byte line buffer, a BOM on line 1 skipped) with
-# the blanks the parser strips on both sides removed (StripWhitespaceSlowly(),
-# src/robots.cc).
-parse_inventory_value_bytes_v1 <- function(line_bytes, first_line,
-                                           missing_colon) {
-  parse_inventory_strip_v1(
-    as.vector(rule_raw_value(line_bytes, first_line, missing_colon))
-  )
-}
-
-# A directive's key bytes as written, read the way rule_raw_value() reads the
-# line: a BOM on line 1 skipped, the line cut at its first NUL, at the
-# 16,663-byte line buffer and at its first `#`; the key ends at the first
-# `:`, or, without a colon, at the first space or tab after the leading
-# blanks; blanks around it are stripped.
-parse_inventory_name_bytes_v1 <- function(line_bytes, first_line,
-                                          missing_colon) {
-  bytes <- line_bytes
-  if (first_line) {
-    skip <- 0L
-    while (skip < min(3L, length(bytes)) &&
-             bytes[[skip + 1L]] == validation_bom[[skip + 1L]]) {
-      skip <- skip + 1L
-    }
-    bytes <- validation_raw_slice(bytes, skip + 1L, length(bytes))
-  }
-  nul <- match(as.raw(0x00), bytes)
-  if (!is.na(nul)) {
-    bytes <- bytes[seq_len(nul - 1L)]
-  }
-  bytes <- bytes[seq_len(min(length(bytes), validation_line_bytes))]
-  hash <- match(as.raw(0x23), bytes)
-  if (!is.na(hash)) {
-    bytes <- bytes[seq_len(hash - 1L)]
-  }
-  bytes <- parse_inventory_strip_v1(bytes)
-  stop_at <- if (isTRUE(missing_colon)) {
-    which(bytes %in% as.raw(c(0x20, 0x09)))
-  } else {
-    which(bytes == as.raw(0x3a))
-  }
-  parse_inventory_strip_v1(bytes[seq_len(stop_at[[1L]] - 1L)])
-}
-
-# `bytes` without the leading and trailing ASCII blanks Google's parser
-# strips (AsciiIsSpace(): space, tab, LF, VT, FF, CR).
-parse_inventory_strip_v1 <- function(bytes) {
-  keep <- which(!bytes %in% as.raw(c(0x20, 0x09, 0x0a, 0x0b, 0x0c, 0x0d)))
-  if (length(keep) == 0L) {
-    return(raw(0L))
-  }
-  bytes[keep[[1L]]:keep[[length(keep)]]]
 }
 
 # The columns of each table, with the empty value a placeholder row takes.

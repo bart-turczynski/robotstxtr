@@ -170,8 +170,8 @@ bing_raw_rule_diagnostic <- function(line_bytes, crawlers = NULL,
 }
 
 # The misspelled Disallow lines that one of Bing's crawlers applies as rules
-# (bing_misspelled_fields()), as `line`, in order, and `crawlers`, a list of
-# the names of those that do (ROBO-tteivedo): each only in a group it selects,
+# (it obeys the field name), as `line`, in order, and `crawlers`, a list of the
+# names of those that do (ROBO-tteivedo): each only in a group it selects,
 # so `Disalow` under `User-agent: Foo` is no crawler's. `views` is
 # bing_crawler_views(). Linear in the lines.
 bing_rule_crawlers <- function(views) {
@@ -195,21 +195,9 @@ bing_selected_rule_lines <- function(own) {
   own$rules$line[own$rules$group_id %in% held]
 }
 
-# The inventories of `bytes` by Bingbot and AdIdxBot, the two Bing crawlers
-# the package records (bing_crawler_labels), named by token: those of
-# `views` (bing_crawler_views()), or, where that is NULL and the two read
-# the body as any token does, each one's own parse.
-bing_crawler_reads <- function(bytes, views) {
-  if (!is.null(views)) {
-    return(views$crawlers)
-  }
-  lapply(c(bingbot = "bingbot", adidxbot = "adidxbot"), function(token) {
-    bing_parse_inventory(list(bytes), token)[[1L]]
-  })
-}
-
-# For each crawler in `reads` (bing_crawler_reads()), whether each of lines
-# 1 to `n` is a rule it applies, by the selection bing_rule_crawlers() uses.
+# For each crawler in `reads`, the inventories of Bingbot and AdIdxBot, the two
+# Bing crawlers the package records (native_read()), whether each of lines 1
+# to `n` is a rule it applies, by the selection bing_rule_crawlers() uses.
 # Built once per document, so each lookup in bing_rule_readers() is constant.
 bing_rule_selection <- function(reads, n) {
   lapply(reads, function(own) seq_len(n) %in% bing_selected_rule_lines(own))
@@ -223,7 +211,8 @@ bing_rule_readers <- function(selected, line) {
 }
 
 # The values (raw) of the other rules of rule `line`'s group and directive,
-# in any of `reads` (bing_crawler_reads()) that holds the line as a rule.
+# in any of `reads` (as bing_rule_selection() takes them) that holds the line
+# as a rule.
 bing_rule_siblings <- function(reads, line) {
   unlist(lapply(reads, function(own) {
     rules <- own$rules

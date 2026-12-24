@@ -351,12 +351,12 @@ fetch_range_admits_provider_endpoint <- function(policy) {
 }
 
 # The deprecation warning for `ssrf_guard = FALSE`, raised once per call by the
-# public entry points that fetch: robots_fetch() (which allowed_by_robots_url()
-# and robots_validate_url() call) and robots_evaluate_url_v1(). Under
+# public entry points that take it: robots_fetch() (which robots_validate_url()
+# calls), allowed_by_robots_url() and robots_evaluate_url_v1(). Under
 # `safety_level = "crawler"` a second warning follows, of its own class: the
 # deprecated switch makes internal addresses reachable, which no public
 # crawler can do (ADR 0001 section 6).
-warn_ssrf_guard_deprecated <- function(ssrf_guard, safety_level = "strict") {
+warn_ssrf_guard_deprecated <- function(ssrf_guard, safety_level) {
   if (!isFALSE(ssrf_guard)) {
     return(invisible(NULL))
   }

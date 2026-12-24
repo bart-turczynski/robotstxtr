@@ -157,19 +157,19 @@ robots_compare_fetches <- function(variants, max_requests, timeout = 10,
                                    connect_timeout = NULL) {
   max_requests <- validate_max_requests(max_requests)
   variants <- validate_variants(variants)
-  controls <- list(
-    timeout = validate_timeout(timeout),
-    max_bytes = validate_max_bytes(max_bytes),
-    safety_level = validate_safety_level(safety_level),
-    fetch_allow_ranges = validate_fetch_allow_ranges(fetch_allow_ranges, TRUE)
-  )
-  controls$limits <- acquire_limits(
-    controls$timeout, redirect_limit, connect_timeout
+  settings <- checked_fetch_settings(
+    timeout = timeout, max_bytes = max_bytes,
+    fetch_user_agent = NULL, ssrf_guard = TRUE,
+    safety_level = safety_level, fetch_allow_ranges = fetch_allow_ranges,
+    redirect_limit = redirect_limit, connect_timeout = connect_timeout,
+    limits_last = TRUE
   )
   plan <- compare_plan(variants)
   budget <- new.env(parent = emptyenv())
   budget$remaining <- max_requests
-  observed <- compare_run(plan, controls, budget)
+  observed <- compare_run(
+    plan, compare_settings(settings, compare_agents(variants)), budget
+  )
   observations <- compare_observation_frame(plan, observed)
   structure(
     list(
@@ -179,13 +179,37 @@ robots_compare_fetches <- function(variants, max_requests, timeout = 10,
     class = "robots_fetch_comparison",
     max_requests = max_requests,
     requests_made = max_requests - budget$remaining,
-    redirect_limit = controls$limits$redirect_limit,
-    connect_timeout = controls$limits$connect_timeout,
+    redirect_limit = settings[["redirect_limit"]],
+    connect_timeout = settings[["connect_timeout"]],
     package_version = as.character(getNamespaceVersion("robotstxtr"))
   )
 }
 
 # --- Plan -------------------------------------------------------------------
+
+# The User-Agent each variant sends: its own, or the package's for NA.
+compare_agents <- function(variants) {
+  agent <- variants$fetch_user_agent
+  agent[is.na(agent)] <- package_fetch_user_agent()
+  agent
+}
+
+# The fetch settings of each variant: the call's own `settings`, under the
+# variant's User-Agent. Every value has been checked, the agents by
+# validate_variants(). Read by index, as the plan reads them, so a classed
+# column's own as.list() cannot send another agent than the plan reports.
+compare_settings <- function(settings, agents) {
+  lapply(seq_along(agents), function(i) {
+    new_fetch_settings(
+      timeout = settings[["timeout"]], max_bytes = settings[["max_bytes"]],
+      fetch_user_agent = agents[[i]], ssrf_guard = settings[["ssrf_guard"]],
+      safety_level = settings[["safety_level"]],
+      fetch_allow_ranges = settings[["fetch_allow_ranges"]],
+      redirect_limit = settings[["redirect_limit"]],
+      connect_timeout = settings[["connect_timeout"]]
+    )
+  })
+}
 
 # One row per planned observation, in request order: round-robin passes, so
 # pass p holds every variant with at least p repeats, in row order.
@@ -198,8 +222,6 @@ compare_plan <- function(variants) {
   robots_url <- vapply(
     variants$url, robots_origin, character(1L), USE.NAMES = FALSE
   )
-  agent <- variants$fetch_user_agent
-  agent[is.na(agent)] <- package_fetch_user_agent()
   data.frame(
     observation_id = seq_along(variant_id),
     variant_id = variant_id,
@@ -207,7 +229,7 @@ compare_plan <- function(variants) {
     repeat_index = repeat_index[ord],
     url = variants$url[variant_id],
     robots_url = robots_url[variant_id],
-    http_user_agent = agent[variant_id],
+    http_user_agent = compare_agents(variants)[variant_id],
     stringsAsFactors = FALSE
   )
 }
@@ -218,8 +240,9 @@ compare_plan <- function(variants) {
 # and source result (NULL when nothing was requested). Each starts as
 # `not_requested` (`input_invalid` without a robots URL), in one step; the
 # valid ones are then observed in order until the budget is spent, so no
-# work is done per observation once it is.
-compare_run <- function(plan, controls, budget) {
+# work is done per observation once it is. `settings` holds each variant's
+# fetch settings, by `variant_id`.
+compare_run <- function(plan, settings, budget) {
   unrun <- function(status) {
     list(status = status, fetched_at = NA_real_, result = NULL)
   }
@@ -231,20 +254,16 @@ compare_run <- function(plan, controls, budget) {
       break
     }
     observed[[i]] <- compare_observe(
-      plan$robots_url[[i]], plan$http_user_agent[[i]], controls, budget
+      plan$robots_url[[i]], settings[[plan$variant_id[[i]]]], budget
     )
   }
   observed
 }
 
-# One observation of `robots_url`, sending `agent`.
-compare_observe <- function(robots_url, agent, controls, budget) {
+# One observation of `robots_url` under one variant's `settings`.
+compare_observe <- function(robots_url, settings, budget) {
   fetched_at <- acquire_now()
-  result <- acquire_robots(
-    robots_url, controls$timeout, agent, controls$max_bytes,
-    TRUE, controls$safety_level, controls$fetch_allow_ranges,
-    budget = budget, limits = controls$limits
-  )
+  result <- acquire_robots(robots_url, settings, budget = budget)
   list(
     status = compare_status(result), fetched_at = fetched_at, result = result
   )
