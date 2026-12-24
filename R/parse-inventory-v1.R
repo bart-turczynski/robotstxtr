@@ -15,9 +15,7 @@
 # yandex_parse_inventory()), grouped by Yandex's rules, not Google's.
 # rfc9309's matcher (ROBO-tcgppljp)
 # reports no groups, and no open ticket would add them, so its rows read
-# `not_available: reserved`. They are never filled from Google's view, nor
-# from the validator's own R readings of Bing and Yandex (bing_line_kinds(),
-# yandex_user_agent_lines()), which are approximations, not the cores'.
+# `not_available: reserved`. They are never filled from Google's view.
 #
 # Nothing here changes an evaluation result: the evaluator's
 # `matched_rule_value_raw` stays empty, and the comparator joins its

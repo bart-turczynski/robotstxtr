@@ -29,8 +29,9 @@ bing_evaluate_batch <- function(bodies, body_index, product_tokens, targets) {
 }
 
 # How Bing's parser reads a body for each product token (robotstxtbing 0.3.0,
-# ROBO-tteivedo): "bingbot" and "adidxbot", in any ASCII case, obey misspelled
-# field names (bing_misspelled_fields()); every other token is "canonical".
+# ROBO-tteivedo): "bingbot" and "adidxbot", in any ASCII case, obey some
+# misspelled field names (its spec, 9.2.4, seen on two dates in Bing Webmaster
+# Tools' tester, not in crawler logs); every other token is "canonical".
 bing_token_reading <- function(product_tokens) {
   token <- ascii_lower(as.character(product_tokens))
   token[!token %in% c("bingbot", "adidxbot")] <- "canonical"
@@ -39,24 +40,6 @@ bing_token_reading <- function(product_tokens) {
 
 # The names messages give the two crawlers with a reading of their own.
 bing_crawler_labels <- c(bingbot = "Bingbot", adidxbot = "AdIdxBot")
-
-# The misspelled field names Bing's crawlers obey (robotstxtbing 0.3.0, spec
-# 9.2.4; ROBO-tteivedo): `name`, in the one spelling and capitalization
-# obeyed, the directive it is read as (`type`), and whether each crawler
-# obeys it. Seen on two dates in Bing Webmaster Tools' tester, not in crawler
-# logs. An R copy for bing_line_kinds(); test-binding-bing.R holds it to the
-# parser.
-bing_misspelled_fields <- function() {
-  data.frame(
-    name = c("Disalow", "Disallow-extra", "Dissallow", "Dissalow", "Diasllow",
-             "Disallaw", "Disallowed", "Disalowed", "Disallawx",
-             "User agent", "Useragent"),
-    type = c(rep("disallow", 9L), rep("user-agent", 2L)),
-    bingbot = TRUE,
-    adidxbot = c(TRUE, TRUE, rep(FALSE, 7L), TRUE, FALSE),
-    stringsAsFactors = FALSE
-  )
-}
 
 # The parse inventory of each body in `bodies` (a list of raw vectors, each
 # parsed once), read through robotstxtbing's

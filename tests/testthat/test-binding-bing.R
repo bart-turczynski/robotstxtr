@@ -254,8 +254,8 @@ test_that("public facade evaluates Bing on supplied and fetched 200 bodies", {
 # --- Misspelled field names (robotstxtbing 0.3.0) ---------------------------
 
 # robotstxtbing 0.3.0 spec 9.2.4, written out here as the second source beside
-# bing_misspelled_fields(): Bing Webmaster Tools tester readings on two dates,
-# not crawler logs.
+# the vendored parser: Bing Webmaster Tools tester readings on two dates, not
+# crawler logs.
 bb_disallow <- c("Disalow", "Disallow-extra", "Dissallow", "Dissalow",
                  "Diasllow", "Disallaw", "Disallowed", "Disalowed",
                  "Disallawx")
@@ -329,19 +329,32 @@ test_that("only the exact spelling with a colon is obeyed", {
   )
 })
 
-test_that("the R copy of the misspelled names matches Bing's parser", {
-  fields <- bing_misspelled_fields()
-  expect_setequal(fields$name, c(bb_disallow, bb_agent))
-  expect_identical(fields$type == "user-agent", fields$name %in% bb_agent)
+test_that("the validator's line kinds are the parser's, per reading", {
+  names <- c(bb_disallow, bb_agent)
   controls <- c("disalow", "DISALOW", "user agent", "useragent", "Allowed",
-                "Disallows", "User-agent", "Disallow", "Allow", "Sitemap",
-                "User-agents", "Disalowé", "")
-  lines <- c(paste0(c(fields$name, controls), ": /x"),
-             paste0(" ", fields$name, "\t: /x #"), fields$name,
-             paste(fields$name, "/x"))
+                "Disallows", "User-agents", "Disalow\u00e9", "",
+                "User-agent", "Disallow", "Allow", "Sitemap")
+  # The last four of `controls` but Sitemap are read by every crawler.
+  exact <- c("User-agent" = "agent", Disallow = "rule", Allow = "rule")
+  expected <- function(name, reading) {
+    if (name %in% names(exact)) {
+      return(exact[[name]])
+    }
+    if (!name %in% names || !bb_obeys(name, reading)) {
+      return("other")
+    }
+    if (name %in% bb_agent) "agent" else "rule"
+  }
+  cases <- rbind(
+    data.frame(line = paste0(c(names, controls), ": /x"),
+               name = c(names, controls)),
+    data.frame(line = paste0(" ", names, "\t: /x #"), name = names),
+    # With no colon a misspelled name is no field.
+    data.frame(line = c(names, paste(names, "/x")), name = "")
+  )
   for (reading in c("canonical", "bingbot", "adidxbot")) {
-    for (line in lines) {
-      raw <- charToRaw(line)
+    for (k in seq_len(nrow(cases))) {
+      raw <- charToRaw(cases$line[[k]])
       inv <- bing_parse_inventory(list(raw), reading = reading)[[1L]]
       kind <- if (length(inv$groups$line) > 0L) {
         "agent"
@@ -350,15 +363,30 @@ test_that("the R copy of the misspelled names matches Bing's parser", {
       } else {
         "other"
       }
-      got <- bing_line_kinds(list(raw), reading)
+      info <- paste(reading, cases$line[[k]])
+      expect_identical(kind, expected(cases$name[[k]], reading), info = info)
+      got <- bing_inventory_kinds(inv, list(raw))
       expect_identical(if (got %in% c("agent", "rule")) got else "other",
-                       kind, info = paste(reading, line))
+                       kind, info = info)
     }
-    if (reading != "canonical") {
-      expect_identical(fields[[reading]],
-                       vapply(fields$name, bb_obeys, NA, token = reading,
-                              USE.NAMES = FALSE))
-    }
+  }
+})
+
+test_that("a body Bing's parser refuses has no line kinds", {
+  # Its limits: 65,536 bytes a line, 65,536 records, 16,384 rules, 2 MiB.
+  bodies <- list(
+    c("User-agent: *", paste0("#", strrep("x", 65536L))),
+    c("User-agent: *", rep("X: y", 65536L)),
+    c("User-agent: *", rep("Disallow: /x", 16385L)),
+    rep(paste0("#", strrep("x", 65000L)), 33L)
+  )
+  for (lines in bodies) {
+    raw <- lapply(lines, charToRaw)
+    inv <- bing_parse_inventory(
+      list(charToRaw(paste(lines, collapse = "\n"))), reading = "canonical"
+    )[[1L]]
+    expect_null(inv$groups)
+    expect_null(bing_inventory_kinds(inv, raw))
   }
 })
 
