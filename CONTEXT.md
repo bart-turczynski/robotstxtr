@@ -63,3 +63,9 @@ dropped first.
 **Google window.** The first 512,000 bytes of a body, which Google's matcher
 reads; a longer body is matched on its complete lines inside the window and
 flagged `matcher_body_truncated`.
+
+**Google body reading.** What Google's parser and matcher take from a
+robots.txt body: its lines, their field names and values, the agent tokens and
+the groups. It covers the whole body and marks which lines lie inside the
+Google window; callers get only those unless they ask for the rest. How Bing,
+Yandex and RFC 9309 read the body is not part of it.

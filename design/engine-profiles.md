@@ -1020,7 +1020,7 @@ Reading the value: the parser cuts a line at its first `#`, so the value checked
 fragment, and at its first NUL, so only the prefix Google reads is checked. The parser also
 %-escapes a non-ASCII byte in the value it returns, so the check reads the value's raw bytes for
 one, as the parser read them: after a line-1 byte-order mark or a leading part of one, up to the
-first NUL and `#`, and within the 16,663-byte line buffer (`rule_raw_value()`). A
+first NUL and `#`, and within the 16,663-byte line buffer (`google_body_raw()`). A
 `License https://example.com/l.xml` line with no colon after the key is not a License line: the parser's separator
 is the first colon, the scheme's, and the key becomes `License https` (`unknown_directive`). A
 `License` line between stacked `User-agent` lines keeps `user_agent_joined_across_directive` (§5d),

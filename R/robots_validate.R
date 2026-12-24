@@ -2558,18 +2558,16 @@ html_active_kinds <- c(
 # file is over Claude's refusal limit, where no rule applies, or, when
 # fetched, over the size past which Yandex ignores the file. `http_status` (NA
 # for supplied text) drops the readers that do not use a body so served.
-html_active_lines <- function(bytes, parsed, groups, sitemaps, stored_size,
+html_active_lines <- function(bytes, groups, sitemaps, stored_size,
                               cut = FALSE, http_status = NA_integer_,
                               reads = native_reads(bytes)) {
   over <- function(limit) stored_size > limit || (cut && stored_size >= limit)
-  google <- html_google_view(bytes, parsed, groups, sitemaps)
+  google <- html_google_view(bytes, groups, sitemaps)
   decoded <- reader_body_v1(bytes, "claude")
   claude <- if (identical(decoded, bytes)) {
     google
   } else {
-    read <- as.data.frame(robotstxtr_validation_parse_(decoded),
-                          stringsAsFactors = FALSE)
-    html_google_view(decoded, read, validation_groups(read))
+    html_google_view(decoded, google_body_reading(decoded)$groups)
   }
   views <- c(
     list(google = html_line_kinds(
@@ -2625,13 +2623,9 @@ html_line_kinds <- function(line, kind) {
 
 # The User-agent, grouped rule and Sitemap lines Google uses: of a body over
 # its 512,000-byte window, only those that end inside it.
-html_google_view <- function(bytes, parsed, groups, sitemaps = integer()) {
-  inside <- function(line) {
-    if (length(bytes) <= 512000L) {
-      return(rep(TRUE, length(line)))
-    }
-    validation_line_last_byte(bytes, line) <= 512000L
-  }
+html_google_view <- function(bytes, groups, sitemaps = integer()) {
+  read <- google_body_inside(google_body_line_ranges(bytes))
+  inside <- function(line) read[line]
   agents <- groups$agents[inside(groups$agents$line), , drop = FALSE]
   rules <- groups$rules[inside(groups$rules$line), , drop = FALSE]
   used <- vapply(lapply(rules$value, charToRaw), rule_value_leads,
@@ -3062,15 +3056,13 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       redirects
     ))
   }
-  parsed <- as.data.frame(
-    robotstxtr_validation_parse_(bytes),
-    stringsAsFactors = FALSE
-  )
-  raw_lines <- google_body_split(bytes)
+  # Every line, also those past Google's window: `inside` says which it reads.
+  reading <- google_body_reading(bytes, all = TRUE)
+  parsed <- reading$parsed
+  raw_lines <- google_body_split(bytes, reading$lines)
   line_count <- length(raw_lines)
-  if (nrow(parsed) > 0L) {
-    parsed <- parsed[parsed$line <= line_count, , drop = FALSE]
-  }
+  inside <- reading$lines$inside
+  over_window <- stored_size > google_body_limit()
 
   # The diagnostics are kept as chunks of column vectors, in emission order:
   # one chunk per row or batch. The frame is built once, at the end
@@ -3108,7 +3100,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # (`groups$bing`), the empty-Disallow note (ROBO-vyystald) reads it in the
   # loop below, and the group checks after it.
   reads <- native_reads(bytes)
-  groups <- validation_groups(parsed, raw_lines, reads)
+  groups <- validation_groups(reading, raw_lines, reads)
   has_bom <- length(bytes) >= 3L && identical(bytes[1:3], utf8_bom)
   if (has_bom) {
     add_diagnostic(
@@ -3377,7 +3369,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   prefix_states <- prefix_rule_states(groups, tied_canonical,
                                       max(c(0L, parsed$line)))
   prefix_effects <- prefix_rule_effects(
-    groups, is_prefix, body_truncated, stored_size > 512000L,
+    groups, is_prefix, body_truncated, over_window,
     if (any(is_prefix)) bing_crawler_readings(groups, bing_views$crawlers),
     views
   )
@@ -3390,7 +3382,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     found <- duplicate_rule_diagnostics(
       groups, skip = which(!is.na(escape_twin) | is_prefix), ...
     )
-    if (stored_size > 512000L && any(is_prefix)) {
+    if (over_window && any(is_prefix)) {
       own <- duplicate_rule_diagnostics(
         groups, skip = which(!is.na(escape_twin)), ...
       )
@@ -3403,7 +3395,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # The readers' own parses can only drop rows, so a file with none needs
   # no other parse.
   if (length(tied) + nrow(duplicates) > 0L) {
-    readings <- rule_readings(bytes, parsed, groups, views)
+    readings <- rule_readings(bytes, groups, views)
     if (anyNA(readings) || any(readings != 1L)) {
       tied <- tied_disallow_diagnostics(groups, readings)
       duplicates <- find_duplicates(readings = readings)
@@ -3489,7 +3481,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
           }
           state <- prefix_rule_state_sentence(
             line, i, prefix_states, near_neighbors, body_truncated,
-            stored_size > 512000L
+            over_window
           )
         }
         add_diagnostic(
@@ -3557,7 +3549,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
             }
             near_miss_sentence(
               "user-agent", i, parsed, near_neighbors,
-              body_truncated, stored_size > 512000L, lead = lead
+              body_truncated, over_window, lead = lead
             )
           } else if (hidden_key$type %in% c("allow", "disallow")) {
             paste0(lead, ", so Google does not apply this rule.")
@@ -3595,7 +3587,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
           }
           near_note <- near_miss_sentence(
             near, i, parsed, near_neighbors, body_truncated,
-            stored_size > 512000L
+            over_window
           )
         }
         add_diagnostic(
@@ -3869,17 +3861,13 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # rows' sentences on where a crawler no group names goes.
   # `agent_read`: each User-agent line ends inside them, for the AI-reader
   # rows, which count only those lines (ROBO-frmysrfv).
-  agent_read <- if (stored_size > 512000L) {
-    validation_line_last_byte(bytes, agents$line) <= 512000L
-  } else {
-    rep(TRUE, nrow(agents))
-  }
+  agent_read <- inside[agents$line]
   global_read <- has_global_group && any(agent_read[agents$global])
   # A versioned ClaudeBot value is a warning: ClaudeBot reads the whole
   # value, so the line does not name it (ROBO-frmysrfv).
   found <- user_agent_cut_rows(agents, has_global_group,
                                groups$groups$group[groups$groups$global],
-                               stored_size > 512000L,
+                               over_window,
                                global_read = global_read,
                                whole_value = claudebot_versioned_rows(
                                  groups, truncated = body_truncated,
@@ -3904,7 +3892,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
         hidden, groups, has_global_group,
         joined_found$line[joined_found$code ==
                             "user_agent_joined_across_directive"],
-        body_truncated, stored_size > 512000L, global_read = global_read
+        body_truncated, over_window, global_read = global_read
       )
     )
   }
@@ -4040,7 +4028,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     parsed$missing_colon[match(rule_line, parsed$line)], groups$rules$empty
   )
   if (cut_runs("user_agent_groups_same_rules", body_truncated)) {
-    found <- if (stored_size > 512000L) {
+    found <- if (over_window) {
       ai_training_rows()
     } else {
       same_rules_group_diagnostics(
@@ -4102,11 +4090,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # The row is Claude-User's alone, so a body Claude-User reads decoded
   # draws none (claude_reads_bytes()).
   if (cut_runs("query_slash_encoded", body_truncated) && claude_user) {
-    rule_read <- if (stored_size > 512000L) {
-      validation_line_last_byte(bytes, groups$rules$line) <= 512000L
-    } else {
-      rep(TRUE, nrow(groups$rules))
-    }
+    rule_read <- inside[groups$rules$line]
     found <- query_slash_diagnostics(
       groups, read = agent_read, rule_read = rule_read,
       skip = vapply(tied_canonical, `[[`, integer(1L), "line")
@@ -4203,7 +4187,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # message names each reader's answer, so it takes no NUL sentence.
   if (cut_runs("rule_wildcard_length_split", body_truncated)) {
     found <- rule_length_split_diagnostics(
-      bytes, groups, function() rule_readings(bytes, parsed, groups, views),
+      bytes, groups, function() rule_readings(bytes, groups, views),
       budget = budget
     )
     if (nrow(found) > 0L) {
@@ -4411,7 +4395,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
                             "unsupported_sitemap_scheme"))
     }, logical(1L))
     html_active <- html_active_lines(
-      bytes, parsed, groups,
+      bytes, groups,
       parsed$line[setdiff(is_sitemap, which(sitemap_bad))], stored_size,
       cut = body_truncated, http_status = http_status, reads = reads
     )
@@ -5088,37 +5072,30 @@ rsl_license_scope <- function(at, first, names, has_global, local_groups) {
   )
 }
 
-# The User-agent groups of a parsed document, as the Google matcher forms
-# them (src/robots.cc, RobotsMatcher::HandleUserAgent). A User-agent line
-# opens a new group when it is the first one or follows an Allow or
-# Disallow; consecutive User-agent lines share a group, and Sitemap or
-# unknown lines never close one. Reused by ROBO-fdhmlvwm and ROBO-xexjgecr.
-# Returns a list of three data frames:
-# - `groups`: one row per group, in file order: `group` (integer id),
-#   `first_line` (the group's first User-agent line) and `global` (any of
-#   its User-agent lines is `*`, alone or followed by whitespace).
-# - `agents`: one row per User-agent line: `group`, `line`, `global`,
-#   `token` (the ExtractUserAgent run of [A-Za-z_-] as spelled, ASCII; ""
-#   for a global line or one led by any other byte), `key`
-#   (`ascii_lower(token)`, the merge key) and `cut` (a non-empty, non-global
-#   value the token does not spell whole: the matcher reads less than was
-#   written, or nothing; ROBO-zvhrayhx) and `name` (the value as written,
-#   ASCII-safe as `raw_text` renders it, for messages that name the agent:
-#   the cut token is Google's reading only, ROBO-txnzyugl) and `uncut` (the
-#   merge key of a matcher that compares the whole value: `key`, except on
-#   a cut line, where it is the full value folded to ASCII lower case,
-#   written as `#` and hex bytes; ROBO-qwfoyouo) and `value` (the value as
-#   the parser kept it, its bytes unchanged, less a character the line
-#   buffer split when the value reaches the buffer, which needs `raw_lines`,
-#   the document's lines by number; read for look-alike characters,
-#   ROBO-wtixhwlo), `hidden` (FALSE here; TRUE for a line whose value
-#   holds a second directive key, set by validate_document_bytes(),
-#   ROBO-bkzqgvai), `misnamed` (FALSE here; TRUE for such a line whose
-#   token runs on into the key, `ExampleBotAllow:`, so no row names it as a
-#   crawler) and `crawler` (the name a row gives the crawler: `name` here;
-#   the token Google reads for such a line, `Foo` for `Foo Disallow: /x`,
-#   where a row quoting the line keeps `name`) and `yandex_agent` (Yandex
-#   reads the line as User-agent: yandex_agent_lines()).
+# The User-agent groups of a document, with what the validator adds to
+# Google's reading of it. `reading` is a google_body_reading(), `raw_lines`
+# its lines' bytes by number. Returns the three data frames of
+# google_body_groups(), `groups`, `agents` and `rules`, with these columns
+# added to `agents`:
+# - `name`: the value as written, ASCII-safe as `raw_text` renders it, for
+#   messages that name the agent: the cut token is Google's reading only
+#   (ROBO-txnzyugl).
+# - `uncut`: the merge key of a matcher that compares the whole value: `key`,
+#   except on a cut line, where it is the full value folded to ASCII lower
+#   case, written as `#` and hex bytes (ROBO-qwfoyouo).
+# - `value`: the value as the parser kept it, its bytes unchanged, less a
+#   character the line buffer split when the value reaches the buffer; read
+#   for look-alike characters (ROBO-wtixhwlo).
+# - `hidden`: FALSE here; TRUE for a line whose value holds a second directive
+#   key, set by validate_document_bytes() (ROBO-bkzqgvai), as are the next
+#   two for such a line.
+# - `misnamed`: FALSE here; TRUE where the token runs on into the key,
+#   `ExampleBotAllow:`, so no row names it as a crawler.
+# - `crawler`: the name a row gives the crawler: `name` here; the token Google
+#   reads for a hidden line, `Foo` for `Foo Disallow: /x`, where a row quoting
+#   the line keeps `name`.
+# - `yandex_agent`: Yandex reads the line as User-agent (yandex_agent_lines()).
+# and these elements beside the data frames:
 # - `bing`: how the package's Bing matcher reads each line for a token other
 #   than Bing's own crawlers (bing_inventory_kinds()); NULL, with
 #   `bing_unavailable` TRUE, where Bing's parser refuses the body at a limit.
@@ -5126,74 +5103,23 @@ rsl_license_scope <- function(at, first, names, has_global, local_groups) {
 #   differs for one of them (a misspelled field name); else NULL.
 # - `n_lines`: the number of `raw_lines`.
 # `yandex_agent` and these four come from the cores' own parses, `reads`
-# (native_reads()), and are left out for a caller that gives none.
-# - `rules`: one row per Allow or Disallow inside a group (rules before the
-#   first User-agent are dropped): `group`, `line`, `type` ("allow" or
-#   "disallow"), `value` (canonical, as parsed), `empty` and `key` (type and
-#   value with a trailing `*` run removed, `/` for a value of only `*` or
-#   `/` then only `*`, NA when `empty`).
-validation_groups <- function(parsed, raw_lines = NULL, reads = NULL) {
-  kept <- parsed[parsed$type %in% c("user-agent", "allow", "disallow"),
-                 intersect(c("line", "type", "value", "line_too_long",
-                             "missing_colon"), names(parsed)), drop = FALSE]
-  is_agent <- kept$type == "user-agent"
-  opens <- is_agent & c(TRUE, !is_agent[-length(is_agent)])
-  kept$group <- cumsum(opens)
-  kept <- kept[kept$group > 0L, , drop = FALSE]
-  is_agent <- kept$type == "user-agent"
-
-  agent_rows <- kept[is_agent, , drop = FALSE]
-  agent_bytes <- lapply(agent_rows$value, charToRaw)
-  agent_reading <- google_body_agent_tokens(agent_bytes)
-  agent_global <- agent_reading == "*"
-  agent_token <- ifelse(agent_global, "", agent_reading)
-  agents <- data.frame(
-    group = as.integer(agent_rows$group),
-    line = as.integer(agent_rows$line),
-    global = agent_global,
-    token = agent_token,
-    key = ascii_lower(agent_token),
-    cut = !agent_global & lengths(agent_bytes) > nchar(agent_token, "bytes"),
-    name = vapply(agent_bytes, render_validation_line, ""),
-    stringsAsFactors = FALSE
-  )
-  agents$uncut <- validation_uncut_keys(agent_bytes, agents$key,
-                                        agents$cut)
-  agents$value <- lookalike_agent_values(agent_rows, agent_bytes, raw_lines)
+# (native_reads()).
+validation_groups <- function(reading, raw_lines, reads) {
+  groups <- reading$groups
+  agents <- groups$agents
+  parsed <- reading$parsed
+  rows <- parsed[match(agents$line, parsed$line), , drop = FALSE]
+  bytes <- lapply(rows$value, charToRaw)
+  agents$name <- vapply(bytes, render_validation_line, "")
+  agents$uncut <- validation_uncut_keys(bytes, agents$key, agents$cut)
+  agents$value <- lookalike_agent_values(rows, bytes, raw_lines)
   # Set by validate_document_bytes() for a line whose value holds a second
   # directive key (ROBO-bkzqgvai).
   agents$hidden <- logical(nrow(agents))
   agents$misnamed <- logical(nrow(agents))
   agents$crawler <- agents$name
-
-  group_ids <- unique(agents$group)
-  groups <- data.frame(
-    group = group_ids,
-    first_line = agents$line[match(group_ids, agents$group)],
-    global = group_ids %in% agents$group[agents$global],
-    stringsAsFactors = FALSE
-  )
-
-  rule_rows <- kept[!is_agent, , drop = FALSE]
-  empty <- !nzchar(rule_rows$value)
-  # `/x` and `/x*` match the same paths, and `*`, `**` and `/*` match every
-  # path as `/` does; the empty no-op value stays apart (NA). `$` is
-  # significant and kept.
-  stripped <- sub("\\*+$", "", rule_rows$value, useBytes = TRUE)
-  stripped[!nzchar(stripped)] <- "/"
-  key <- paste(rule_rows$type, stripped)
-  key[empty] <- NA_character_
-  rules <- data.frame(
-    group = as.integer(rule_rows$group),
-    line = as.integer(rule_rows$line),
-    type = as.character(rule_rows$type),
-    value = as.character(rule_rows$value),
-    empty = empty,
-    key = key,
-    stringsAsFactors = FALSE
-  )
-  out <- list(groups = groups, agents = agents, rules = rules)
-  if (is.null(reads)) out else add_native_kinds(out, raw_lines, reads)
+  groups$agents <- agents
+  add_native_kinds(groups, raw_lines, reads)
 }
 
 # `groups` (validation_groups()) with what Bing's and Yandex's own parses,
@@ -6815,7 +6741,7 @@ user_agent_near_miss_paths <- function(mine, got, left, once, each,
 # `User-agent GTBot` too).
 user_agent_near_miss_corrected <- function(raw_lines, bytes, line, value,
                                            name) {
-  last <- validation_line_last_byte(bytes, line)
+  last <- google_body_line_ranges(bytes)$last_byte[line]
   lapply(seq_along(line), function(i) {
     text <- raw_lines[[line[[i]]]]
     start <- last[[i]] - length(text)
@@ -7348,7 +7274,7 @@ query_slash_glob_prefix <- function(pattern, text) {
 # global User-agent line). The value is left out, so a rule whose value
 # alone differs between two reads of the same bytes keeps its key.
 validation_rule_keys <- function(parsed) {
-  groups <- validation_groups(parsed)
+  groups <- google_body_groups(parsed)
   agents <- groups$agents
   agent_key <- ifelse(agents$global, "*", agents$key)
   group_agents <- vapply(split(agent_key, agents$group), function(keys) {
@@ -10487,7 +10413,7 @@ tied_disallow_diagnostics <- function(groups,
 # too (ROBO-tteivedo). A group
 # whose value only Google reads a token from (`Foo web`) counts here: the
 # row's own message says what that cut does (duplicate_rule_cut_only()).
-rule_readings <- function(bytes, parsed, groups, views) {
+rule_readings <- function(bytes, groups, views) {
   lines <- groups$rules$line
   bing <- views("bing")$native
   crawlers <- bing_crawler_readings(
@@ -10495,7 +10421,7 @@ rule_readings <- function(bytes, parsed, groups, views) {
   )
   yandex <- views("yandex")$native
   rfc9309 <- views("rfc9309")$native$rules
-  google <- html_google_view(bytes, parsed, groups)$rules$line
+  google <- html_google_view(bytes, groups)$rules$line
   cbind(
     google = ifelse(lines %in% google, 1L, NA_integer_),
     bing = native_rule_numbers(
@@ -10710,7 +10636,8 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
       lines <- groups$rules$line
       seen$at <- integer(max(c(0L, lines)))
       seen$at[lines] <- seq_along(lines)
-      seen$google_reads <- validation_line_last_byte(bytes, lines) <= 512000L
+      seen$google_reads <-
+        google_body_inside(google_body_line_ranges(bytes))[lines]
       seen$is_empty <- flags(empty)
       seen$is_rule <- list()
       seen$filled <- list()
@@ -10944,16 +10871,14 @@ orphan_rule_lines <- function(bytes, view, reader) {
 # line's first colon, or at its end where it has none.
 orphan_filled_bytes <- function(bytes, lines) {
   n <- length(bytes)
-  lf <- bytes == as.raw(0x0a)
-  cr <- bytes == as.raw(0x0d)
-  ending <- which(cr | (lf & !c(FALSE, cr[-n])))
-  starts <- c(1L, ending + 1L + (cr[ending] & c(lf[-1L], FALSE)[ending]))
-  last <- validation_line_last_byte(bytes, lines)
+  ranges <- google_body_line_ranges(bytes)[lines, , drop = FALSE]
+  starts <- ranges$first_byte
+  last <- ranges$last_byte
   name <- charToRaw(paste0(" ", engine_no_crawler))
   pieces <- vector("list", 2L * length(lines) + 1L)
   from <- 1L
   for (k in seq_along(lines)) {
-    first <- starts[[lines[[k]]]]
+    first <- starts[[k]]
     colon <- match(as.raw(0x3a), validation_raw_slice(bytes, first, last[[k]]))
     at <- if (is.na(colon)) last[[k]] else first + colon - 1L
     pieces[[2L * k - 1L]] <- validation_raw_slice(bytes, from, at)
@@ -17208,19 +17133,15 @@ validation_code_point_names <- function(points, names, offsets,
   out
 }
 
-# The User-agent values of `agent_rows` (from validation_groups()) as the
+# The User-agent values of `agent_rows` (rows of Google's parse) as the
 # parser kept them, for lookalike_note(). Where the value itself reaches
 # the 16,663-byte line buffer (google_body_raw() says so: not when a `#`,
 # a NUL or trailing blanks end it first), the buffer can split its last
 # character, and that tail is dropped so the cut alone does not make the
-# value invalid UTF-8. Without `raw_lines` nothing is dropped.
+# value invalid UTF-8.
 lookalike_agent_values <- function(agent_rows, agent_bytes, raw_lines) {
   values <- as.character(agent_rows$value)
-  long <- agent_rows$line_too_long
-  if (is.null(raw_lines) || is.null(long)) {
-    return(values)
-  }
-  for (k in which(lengths(agent_bytes) > 0L & !is.na(long) & long)) {
+  for (k in which(lengths(agent_bytes) > 0L & agent_rows$line_too_long)) {
     line <- agent_rows$line[[k]]
     raw <- google_body_raw(raw_lines[[line]], line == 1L,
                            agent_rows$missing_colon[[k]])
@@ -18977,17 +18898,6 @@ directive_in_value_messages <- function(found, groups, has_global, joined,
     out[[k]] <- paste0(out[[k]], reading, stack)
   }
   paste0(out, " Bing and Yandex may read the line differently.")
-}
-
-# The body byte (counted from 1) at which each of `lines` ends, its line
-# ending left out, with lines split as google_body_split() splits them:
-# at LF, CR LF or a lone CR. A line with no ending ends at the last byte.
-validation_line_last_byte <- function(bytes, lines) {
-  n <- length(bytes)
-  lf <- bytes == as.raw(0x0a)
-  cr <- bytes == as.raw(0x0d)
-  ending <- which(cr | (lf & !c(FALSE, cr[-n])))
-  ifelse(lines <= length(ending), ending[lines] - 1L, n)
 }
 
 validation_raw_slice <- function(bytes, first, last) {

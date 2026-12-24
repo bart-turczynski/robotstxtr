@@ -4,7 +4,7 @@
 # diagnostics, for the document comparator (ROBO-wkxsizby,
 # design/document-comparison.md sections 5 and 7) and the validator to share.
 # Google's view is filled from the same parse the validator reads
-# (robotstxtr_validation_parse_(), validation_groups()), with each rule's raw
+# (google_body_reading()), with each rule's raw
 # value bytes beside the canonical value the matcher uses. Bing's view is the
 # vendored core's own parse inventory (robotstxtbing's Policy::inventory(),
 # BING-wkcgovqr; bound by ROBO-clmquwuo through bing_parse_inventory()),
@@ -85,7 +85,7 @@ parse_inventory_waiting_v1 <- function() {
 #   vocabulary), `value_first_byte` and `value_last_byte` (the value's own
 #   bytes in the body, from 1, an empty value with last one less than first;
 #   NA for Google's view). A rule before the first User-agent line is in no
-#   group: Google's view does not list it, as validation_groups() drops it;
+#   group: Google's view does not list it, as google_body_groups() drops it;
 #   Bing's lists it, its `group_id`, `group_agents` and `group_key` NA.
 #   `other_lines`: the non-access lines: `type` (Google's `sitemap` or
 #   `unknown`, Crawl-delay, Clean-param, Host and Content-Signal among the
@@ -412,15 +412,13 @@ parse_inventory_bing_matched_v1 <- function(value_raw, rule_status, grouped) {
   out
 }
 
-# Google's view of `body`: the lines inside the matcher's window
-# (google_body_window()), parsed once by Google's parser as the validator
-# parses it.
+# Google's view of `body`: the lines inside the matcher's window, parsed once
+# by Google's parser as the validator parses them (google_body_reading()).
 parse_inventory_google_v1 <- function(body) {
-  window <- google_body_window(body)
-  raw_lines <- google_body_split(window)
-  parsed <- as.data.frame(robotstxtr_validation_parse_(window),
-                          stringsAsFactors = FALSE)
-  ranges <- google_body_line_ranges(window)
+  reading <- google_body_reading(body)
+  ranges <- reading$lines
+  raw_lines <- google_body_split(reading$bytes, ranges)
+  parsed <- reading$parsed
   missing_colon <- function(line) parsed$missing_colon[match(line, parsed$line)]
   value_bytes <- function(line) {
     lapply(line, function(k) {
@@ -428,7 +426,7 @@ parse_inventory_google_v1 <- function(body) {
     })
   }
 
-  groups <- validation_groups(parsed)
+  groups <- reading$groups
   agents <- groups$agents
   agent_values <- value_bytes(agents$line)
   agent_keys <- ifelse(agents$global, "*", agents$key)
@@ -450,7 +448,7 @@ parse_inventory_google_v1 <- function(body) {
     !parsed$line %in% rules$line
 
   list(
-    input_bytes = length(window),
+    input_bytes = length(reading$bytes),
     groups = list(
       group_id = as.integer(group_ids),
       group_agents = group_agents,

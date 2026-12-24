@@ -6,13 +6,13 @@
 # The size of Google's window, from the one table of what each reader reads.
 # Kept after the first call: a batch asks once per body.
 google_body_limit <- local({
-  limit <- NULL
+  kept <- new.env(parent = emptyenv())
   function() {
-    if (is.null(limit)) {
+    if (is.null(kept$limit)) {
       table <- engine_reader_table_v1()
-      limit <<- table$body_limit_bytes[table$reader == "google"]
+      kept$limit <- table$body_limit_bytes[table$reader == "google"]
     }
-    limit
+    kept$limit
   }
 })
 
@@ -165,6 +165,114 @@ google_body_agent_tokens <- function(values) {
   tokens
 }
 
+# The User-agent group each directive of `type` belongs to, as the Google
+# matcher forms them (src/robots.cc, RobotsMatcher::HandleUserAgent): `type`
+# holds only "user-agent", "allow" and "disallow", in file order. A User-agent
+# line opens a new group when it is the first one or follows an Allow or
+# Disallow; consecutive User-agent lines share a group, and the Sitemap and
+# unknown lines left out never close one. 0 for a rule before the first
+# User-agent line, which belongs to none.
+google_body_group_ids <- function(type) {
+  agent <- type == "user-agent"
+  cumsum(agent & c(TRUE, !agent[-length(agent)]))
+}
+
+# The User-agent groups of a parsed document, `parsed` (from
+# robotstxtr_validation_parse_()), as three data frames:
+# - `groups`: one row per group, in file order: `group` (integer id),
+#   `first_line` (the group's first User-agent line) and `global` (any of
+#   its User-agent lines is `*`, alone or followed by whitespace).
+# - `agents`: one row per User-agent line: `group`, `line`, `global`,
+#   `token` (the ExtractUserAgent run of [A-Za-z_-] as spelled, ASCII; ""
+#   for a global line or one led by any other byte), `key`
+#   (`ascii_lower(token)`, the merge key) and `cut` (a non-empty, non-global
+#   value the token does not spell whole: the matcher reads less than was
+#   written, or nothing; ROBO-zvhrayhx).
+# - `rules`: one row per Allow or Disallow inside a group (rules before the
+#   first User-agent are dropped): `group`, `line`, `type` ("allow" or
+#   "disallow"), `value` (canonical, as parsed), `empty` and `key` (type and
+#   value with a trailing `*` run removed, `/` for a value of only `*` or
+#   `/` then only `*`, NA when `empty`).
+google_body_groups <- function(parsed) {
+  kept <- parsed[parsed$type %in% c("user-agent", "allow", "disallow"),
+                 c("line", "type", "value"), drop = FALSE]
+  kept$group <- google_body_group_ids(kept$type)
+  kept <- kept[kept$group > 0L, , drop = FALSE]
+  is_agent <- kept$type == "user-agent"
+
+  agent_rows <- kept[is_agent, , drop = FALSE]
+  reading <- google_body_agent_tokens(agent_rows$value)
+  global <- reading == "*"
+  token <- ifelse(global, "", reading)
+  agents <- data.frame(
+    group = as.integer(agent_rows$group),
+    line = as.integer(agent_rows$line),
+    global = global,
+    token = token,
+    key = ascii_lower(token),
+    cut = !global & nchar(agent_rows$value, "bytes") > nchar(token, "bytes"),
+    stringsAsFactors = FALSE
+  )
+
+  group_ids <- unique(agents$group)
+  groups <- data.frame(
+    group = group_ids,
+    first_line = agents$line[match(group_ids, agents$group)],
+    global = group_ids %in% agents$group[agents$global],
+    stringsAsFactors = FALSE
+  )
+
+  rule_rows <- kept[!is_agent, , drop = FALSE]
+  empty <- !nzchar(rule_rows$value)
+  # `/x` and `/x*` match the same paths, and `*`, `**` and `/*` match every
+  # path as `/` does; the empty no-op value stays apart (NA). `$` is
+  # significant and kept.
+  stripped <- sub("\\*+$", "", rule_rows$value, useBytes = TRUE)
+  stripped[!nzchar(stripped)] <- "/"
+  key <- paste(rule_rows$type, stripped)
+  key[empty] <- NA_character_
+  rules <- data.frame(
+    group = as.integer(rule_rows$group),
+    line = as.integer(rule_rows$line),
+    type = as.character(rule_rows$type),
+    value = as.character(rule_rows$value),
+    empty = empty,
+    key = key,
+    stringsAsFactors = FALSE
+  )
+  list(groups = groups, agents = agents, rules = rules)
+}
+
+# Whether Google reads each line of `ranges` (google_body_line_ranges()): it
+# starts and ends inside the window, its line ending left out. These are the
+# lines google_body_window() keeps.
+google_body_inside <- function(ranges) {
+  limit <- google_body_limit()
+  ranges$first_byte <= limit & ranges$last_byte <= limit
+}
+
+# The Google body reading of `body` (raw), for a caller that needs more than
+# the window: a list of
+# - `bytes`: the bytes read;
+# - `lines`: their lines (google_body_line_ranges()), with `inside`, whether
+#   Google reads the line; google_body_split(bytes, lines) gives each line's
+#   bytes, which not every caller needs;
+# - `parsed`: Google's parse, one row per line;
+# - `groups`: google_body_groups() of it.
+# By default only the lines Google reads. With `all`, the whole body: the
+# validator reports on every line, and says where Google stops.
+google_body_reading <- function(body, all = FALSE) {
+  bytes <- if (all) body else google_body_window(body)
+  lines <- google_body_line_ranges(bytes)
+  lines$inside <- google_body_inside(lines)
+  parsed <- as.data.frame(robotstxtr_validation_parse_(bytes),
+                          stringsAsFactors = FALSE)
+  # The parser reports an empty line after a final line ending.
+  parsed <- parsed[parsed$line <= nrow(lines), , drop = FALSE]
+  list(bytes = bytes, lines = lines, parsed = parsed,
+       groups = google_body_groups(parsed))
+}
+
 # The `User-agent` lines of a body as the google matcher reads them: its
 # 512,000-byte window, each line cut at its first NUL, through Google's own
 # parser. `global` is TRUE when a `*` line sits in a group that names none
@@ -179,12 +287,11 @@ google_body_agents_v1 <- function(body, own = character()) {
   parsed <- robotstxtr_validation_parse_(
     nul_line_end_bytes(google_body_window(body))
   )
-  type <- parsed$type[parsed$type %in% c("user-agent", "allow", "disallow")]
-  value <- parsed$value[parsed$type %in% c("user-agent", "allow", "disallow")]
-  # A rule line before the first agent line is ignored, as the matcher does.
+  kept <- parsed$type %in% c("user-agent", "allow", "disallow")
+  type <- parsed$type[kept]
   agent <- type == "user-agent"
-  group <- cumsum(agent & c(TRUE, !agent[-length(agent)]))[agent]
-  tokens <- ascii_lower(google_body_agent_tokens(value[agent]))
+  group <- google_body_group_ids(type)[agent]
+  tokens <- ascii_lower(google_body_agent_tokens(parsed$value[kept][agent]))
   global <- tokens == "*"
   named <- !global & nzchar(tokens)
   stacked <- unique(group[named & tokens %in% own])
