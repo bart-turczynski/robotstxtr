@@ -35,7 +35,7 @@ So, for every ruleset:
   for a server fetching URLs it does not trust, and the default stays. The only way to reopen
   them is the deprecated `ssrf_guard = FALSE`. ssrfr has no off switch, so that argument
   already maps onto a permissive policy (`allow_ranges = c("0.0.0.0/0", "::/0")` plus ssrfr's
-  metadata host names) and warns (`warn_ssrf_guard_deprecated()` in `R/fetch-policy.R`).
+  metadata host names) and warns. (As of 2026-11-05; the argument was removed on 2026-12-24, §6.)
 - The evidence frame records the policy in two columns. `ssrf_guard` is the argument as
   passed. `https_downgrade_guard` is `TRUE` on every fetched row
   (`source_results_to_evidence_v1()`) and `NA` on a supplied-body row and when no acquisition
@@ -317,7 +317,8 @@ Why an allow-list and not a third level:
   then all of them together, and an empty vocabulary fails closed. robotstxtr only asks ssrfr
   whether an exception admits a protected endpoint; it classifies no address itself.
   (Amended 2026-11-11, ROBO-bamcjvwn; the rule is to move into ssrfr, SSRF-ntxhdswq, after
-  which this check can go.)
+  which this check can go. Amended 2026-12-24: ssrfr 1.1.0, now required, refuses an exact endpoint
+  entry itself while it builds the policy. robotstxtr's check still runs and names the endpoint.)
 
 ### 7. The downgrade needs one ssrfr change
 
@@ -540,8 +541,8 @@ acceptance test.
    `transition` class that is `safety_refused` at both levels; §3.)
 5. **`fetch_allow_ranges` replaces `ssrf_guard = FALSE`** (robotstxtr). Depends on 3 (its
    acceptance covers `crawler`). Acceptance: a listed range is fetched at both levels, and an
-   unlisted one is not. The metadata names stay refused. `ssrf_guard = FALSE` still behaves as
-   today and its warning names the replacement. Under `crawler` it reopens every range and
+   unlisted one is not. The metadata names stay refused. Until slice 7, `ssrf_guard = FALSE` still
+   behaves as today and its warning names the replacement. Under `crawler` it reopens every range and
    adds the second warning. Combined with a non-empty `fetch_allow_ranges`, it is a classed
    call-level error. `ssrf_guard = TRUE` is silent.
 6. **sitemapr amends ADR-009 §3 and stops passing `ssrf_guard`** (in sitemapr). Depends on 2.

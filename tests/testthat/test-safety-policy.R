@@ -336,9 +336,23 @@ test_that("ssrf_guard is an unused argument everywhere, whatever its value", {
       )
     }
   }
-  # By position, a value meant for it lands on `safety_level`, which refuses it.
+  # It was the last argument of a 0.3.1 call, so a value given by position now
+  # lands on `safety_level`, which refuses it.
   for (guard in c(TRUE, FALSE)) {
-    expect_error(robots_fetch("http://10.1.2.3/x", 10, 1000, NULL, guard),
-                 class = "robotstxtr_invalid_safety_level")
+    for (name in c("robots_fetch", "robots_validate_url")) {
+      expect_error(
+        do.call(name, list("http://10.1.2.3/x", 10, 1000, NULL, guard)),
+        class = "robotstxtr_invalid_safety_level", info = name
+      )
+    }
+    expect_error(
+      allowed_by_robots_url("http://10.1.2.3/x", "a", 10, 1000, NULL, guard),
+      class = "robotstxtr_invalid_safety_level"
+    )
+    expect_error(
+      robots_evaluate_url_v1("http://10.1.2.3/x", "Googlebot", "google",
+                             "google", 10, 1000, NULL, guard),
+      class = "robotstxtr_invalid_safety_level"
+    )
   }
 })

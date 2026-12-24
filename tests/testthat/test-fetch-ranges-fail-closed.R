@@ -16,7 +16,7 @@ fake_ssrfr <- function(inspect, env = parent.frame()) {
 }
 
 expect_range_refused <- function(ranges, pattern) {
-  expect_error(validate_fetch_allow_ranges(ranges, TRUE), pattern,
+  expect_error(validate_fetch_allow_ranges(ranges), pattern,
                class = "robotstxtr_invalid_fetch_allow_ranges")
 }
 
@@ -29,7 +29,7 @@ test_that("entries that admit an endpoint only together are refused", {
   fake_ssrfr(function(policy) {
     if (length(policy$allow) > 1L) NA_character_ else "cloud-metadata"
   })
-  expect_identical(validate_fetch_allow_ranges("10.0.0.0/8", TRUE),
+  expect_identical(validate_fetch_allow_ranges("10.0.0.0/8"),
                    "10.0.0.0/8")
   expect_range_refused(c("10.0.0.0/8", "fd00::/8"),
                        "together would reopen a cloud provider metadata")

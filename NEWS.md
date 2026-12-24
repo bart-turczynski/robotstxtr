@@ -1,6 +1,6 @@
 # robotstxtr (development version)
 
-* The `ssrf_guard` argument is gone: passing it, even as `TRUE`, is now an unused-argument error. CRAN's 0.3.1 gave no warning. List the ranges to reopen in `fetch_allow_ranges` instead (#58).
+* The `ssrf_guard` argument is gone: passing it, even as `TRUE`, is now an unused-argument error; drop positional values too. CRAN's 0.3.1 gave no warning. List the ranges to reopen in `fetch_allow_ranges` instead (#58).
 
 * Evidence, results and `robots_capture()` controls no longer hold `ssrf_guard`; the schema revision is `2026-12-24.1` (#58).
 
