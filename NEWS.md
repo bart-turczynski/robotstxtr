@@ -16,6 +16,8 @@
 
 * The validator now reports when Bing cannot group stacked User-agent lines because the file exceeds a parser limit, and then no longer advises deleting a line.
 
+* Validator: `user_agent_cut` no longer reports a User-agent line that ends past the 512,000 bytes Google reads (#98).
+
 * Validator: a value holding a second directive no longer gets a row saying how Google reads it when its line ends past the 512,000 bytes Google reads (#85).
 
 * Validator: `invalid_utf8` on an Allow or Disallow value now names the percent-escaped value Google's matcher reads and says the package's Bing, Yandex and RFC 9309 matchers do not match it (ROBO-xgxmsukr).

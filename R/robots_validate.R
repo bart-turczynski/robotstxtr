@@ -304,7 +304,9 @@ validation_unsupported <- c(
 #'     read, or says it names no crawler (\code{*bot}), and states the
 #'     effect: there the written value does not match its own record, so a
 #'     crawler going by it gets another group naming it, else
-#'     \code{User-agent: *}, else no rules. A warning in four cases: the
+#'     \code{User-agent: *}, else no rules. Google does not read a line that
+#'     ends past the first 512,000 bytes, so such a line gets no row.
+#'     A warning in four cases: the
 #'     value holds a look-alike character (below), whatever the token, as
 #'     no byte compare matches it; the token read is a documented Google
 #'     crawler token the value did not mean (\code{Googlebot Image}, read
@@ -418,8 +420,8 @@ validation_unsupported <- c(
 #'     written, and a code that names a cut value adds a sentence pointing
 #'     to this row; \code{duplicate_rule} names the token read. A line
 #'     whose value holds a second directive key gets
-#'     \code{directive_in_value} instead, and the sentence points there;
-#'     past the first 512,000 bytes it gets neither row nor sentence. \cr
+#'     \code{directive_in_value} instead, and the sentence points there.
+#'     A line past the first 512,000 bytes gets no such sentence. \cr
 #'   \code{directive_in_value} \tab warning \tab
 #'     A User-agent, Allow, Disallow, Sitemap, Crawl-delay or Host value
 #'     that holds a second directive key followed by a colon, as when a
@@ -488,7 +490,7 @@ validation_unsupported <- c(
 #'     group cannot be stated, such as on a body cut at \code{max_bytes}, or
 #'     for ClaudeBot in a file that also names it with a version
 #'     (\code{ClaudeBot/1.0}).
-#'     The line keeps its \code{user_agent_cut} row, and one holding a second
+#'     A cut value keeps its \code{user_agent_cut} row, and one holding a second
 #'     directive key draws no row of this code. \cr
 #'   \code{user_agent_product_name} \tab info \tab
 #'     A User-agent value that is exactly \code{Claude}, in any ASCII case:
@@ -3306,9 +3308,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     hidden$line[hidden$misnamed]
   by_token <- groups$agents$hidden & nzchar(groups$agents$token)
   groups$agents$crawler[by_token] <- groups$agents$token[by_token]
-  # Such a line past the window has no row, so none points to it.
-  groups$agents$noted <- groups$agents$cut &
-    (!groups$agents$hidden | inside[groups$agents$line])
+  # A line past the window has no row on its cut, so none points to it.
+  groups$agents$noted <- groups$agents$cut & inside[groups$agents$line]
   # The other readers' own groups (ROBO-krwiccrm), each parsed only where a
   # row needs them.
   views <- engine_views(bytes, groups, reads)
@@ -3861,7 +3862,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # Google's matcher reads a User-agent value only up to its first byte
   # outside [A-Za-z_-], so the group names another crawler than written,
   # or none (ROBO-zvhrayhx); the row states the effect and is a warning
-  # only when a Google crawler reads the cut (ROBO-txnzyugl).
+  # only when a Google crawler reads the cut (ROBO-txnzyugl). A line past
+  # Google's window is not `noted`, so it gets no row.
   agents <- groups$agents
   # A `*` group Google reads (ROBO-vcyuktrf): in a body over its 512,000
   # bytes, only one whose `User-agent: *` line ends inside them, for the
@@ -5104,7 +5106,7 @@ rsl_license_scope <- function(at, first, names, has_global, local_groups) {
 #   reads for a hidden line, `Foo` for `Foo Disallow: /x`, where a row quoting
 #   the line keeps `name`.
 # - `noted`: a row of its own states the cut, for other rows to point to:
-#   `cut` here; FALSE for a hidden line past Google's window.
+#   `cut` here; FALSE for a line past Google's window.
 # - `yandex_agent`: Yandex reads the line as User-agent (yandex_agent_lines()).
 # and these elements beside the data frames:
 # - `bing`: how the package's Bing matcher reads each line for a token other
@@ -5211,7 +5213,7 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
                                 global_read = has_global,
                                 whole_value = NULL) {
   all_agents <- agents
-  agents <- agents[agents$cut & !agents$hidden, , drop = FALSE]
+  agents <- agents[agents$noted & !agents$hidden, , drop = FALSE]
   if (nrow(agents) == 0L) {
     return(ai_training_rows())
   }

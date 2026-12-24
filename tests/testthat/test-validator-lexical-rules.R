@@ -500,7 +500,10 @@ test_that("no row points to a directive_in_value row that is not there", {
                fixed = TRUE)
   expect_match(repeated(window + 1L), "there it is not a repeat.",
                fixed = TRUE)
-  # A cut value alone keeps its own row, and the pointer to it.
-  expect_match(row(window + 100L, "User-agent: Foo/1.0"),
+  # A value that is only cut has its own row there, and none past the window.
+  expect_match(row(window, "User-agent: Foo/1.0"),
                "see the user_agent_cut row.", fixed = TRUE)
+  message <- row(window + 1L, "User-agent: Foo/1.0")
+  expect_match(message, "Foo/1.0", fixed = TRUE)
+  expect_no_match(message, "directive_in_value|user_agent_cut")
 })

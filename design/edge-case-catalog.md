@@ -373,6 +373,8 @@ now covers it.
    the matcher reads, or says the value names no crawler. Since ROBO-txnzyugl
    it states the effect and is a warning only when a Google crawler reads
    a cut token the value did not mean (`Googlebot Image`), info otherwise.
+   Since 2026-12-24 a line that ends past Google's 512,000-byte window gets
+   no row, as Google does not read it, and no other row points to one.
 8. ROBO-ccfsanhq — `content-spam-html`: no validator diagnostic names an HTML body.
    Fixed by ROBO-ccfsanhq: the `html_body` warning.
 9. ROBO-fbbmvbob — `grp-googlebot-image-fallback`: the legacy binding

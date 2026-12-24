@@ -98,3 +98,28 @@ test_that("browser UA naming bingbot or Yandex mentions that engine", {
   expect_identical(nrow(d_y), 1L)
   expect_match(d_y$message, "Yandex", fixed = TRUE)
 })
+
+test_that("user_agent_cut is only for a line Google reads", {
+  # Google reads a line that ends within the first 512,000 bytes.
+  window <- 512000L
+  drawn <- function(value, end, ending) {
+    head <- "User-agent: examplebot\nDisallow: /a\n"
+    line <- paste0("User-agent: ", value)
+    fill <- end - nchar(head) - nchar(line) - 2L
+    body <- paste0(head, "#", strrep("p", fill), "\n", line, ending,
+                   "Disallow: /c\n")
+    uac_rows(charToRaw(body), "user_agent_cut")$line
+  }
+  # One value each: a plain cut, ClaudeBot's own sentence, a value read as no
+  # crawler, and a browser header.
+  for (value in c("Bar/1.0", "ClaudeBot/1.0", "*bot",
+                  "Mozilla/5.0 (compatible; bingbot/2.0)")) {
+    for (ending in c("\n", "\r\n", "\r")) {
+      label <- paste(encodeString(ending), value)
+      expect_identical(drawn(value, window, ending), 4L, label = label)
+      expect_identical(drawn(value, window + 1L, ending), integer(),
+                       label = label)
+    }
+  }
+  expect_identical(drawn("Bar/1.0", window + 100L, "\n"), integer())
+})

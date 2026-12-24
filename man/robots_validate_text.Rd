@@ -347,7 +347,9 @@ character outside letters, \code{_} and \code{-}, such as
 read, or says it names no crawler (\code{*bot}), and states the
 effect: there the written value does not match its own record, so a
 crawler going by it gets another group naming it, else
-\code{User-agent: *}, else no rules. A warning in four cases: the
+\code{User-agent: *}, else no rules. Google does not read a line that
+ends past the first 512,000 bytes, so such a line gets no row.
+A warning in four cases: the
 value holds a look-alike character (below), whatever the token, as
 no byte compare matches it; the token read is a documented Google
 crawler token the value did not mean (\code{Googlebot Image}, read
@@ -461,8 +463,8 @@ diacritics are not look-alikes. Every other code names the agent as
 written, and a code that names a cut value adds a sentence pointing
 to this row; \code{duplicate_rule} names the token read. A line
 whose value holds a second directive key gets
-\code{directive_in_value} instead, and the sentence points there;
-past the first 512,000 bytes it gets neither row nor sentence. \cr
+\code{directive_in_value} instead, and the sentence points there.
+A line past the first 512,000 bytes gets no such sentence. \cr
 \code{directive_in_value} \tab warning \tab
 A User-agent, Allow, Disallow, Sitemap, Crawl-delay or Host value
 that holds a second directive key followed by a colon, as when a
@@ -531,7 +533,7 @@ a crawler whose operator says it generally ignores robots.txt
 group cannot be stated, such as on a body cut at \code{max_bytes}, or
 for ClaudeBot in a file that also names it with a version
 (\code{ClaudeBot/1.0}).
-The line keeps its \code{user_agent_cut} row, and one holding a second
+A cut value keeps its \code{user_agent_cut} row, and one holding a second
 directive key draws no row of this code. \cr
 \code{user_agent_product_name} \tab info \tab
 A User-agent value that is exactly \code{Claude}, in any ASCII case:
