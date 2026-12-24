@@ -372,9 +372,10 @@
 #'   scope in `order`: of its `body_label`; of the `to` side's decision,
 #'   reason and deciding line under its reader, token and probe
 #'   (`decision_changes`); of the presence of the `to` side's `rule_id` or
-#'   unit's `group_key` under its reader, agents playing no part
-#'   (`rule_changes`, `group_changes`). Decided in this order: `"FALSE"`
-#'   when the version just before is a `complete` one with the same value;
+#'   unit's `group_key` under its reader (for `bing`, its `to_reader_view`),
+#'   agents playing no part (`rule_changes`, `group_changes`). Decided in this
+#'   order: `"FALSE"` when the version just before is a `complete` one with the
+#'   same value;
 #'   `"TRUE"` when this version and the one just before are `complete` and
 #'   differ and an earlier `complete` version had the value, whatever lies
 #'   between; `"uncertain"` when a version since the first occurrence is
@@ -2684,9 +2685,10 @@ cd_bind_cols <- function(parts, proto) {
 # With `outcomes`, which view each reader with an inventory reads each
 # document under (`view`, per reader): its cells decide (cd_view_outcomes()),
 # so the rules level never compares what the evaluator declines (owner
-# principle, 2026-12-05). "google" (bing: "bing") where the reader's cells
-# are evaluated from the rules; "claude", refused and empty, where claude
-# refuses the host (claude_size_refused_v1() on the same evidence), and
+# principle, 2026-12-05). "google" (for bing, each reading's label, one entry
+# per reading) where the reader's cells are evaluated from the rules; "claude",
+# refused and empty, where claude refuses the host (claude_size_refused_v1() on
+# the same evidence), and
 # "claude", Google's view of the replacement-decoded bytes, where claude's
 # cells are evaluated on a body that is not valid UTF-8 (reader_body_v1(),
 # ROBO-gjhhpmaf); NA where

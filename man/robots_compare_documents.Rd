@@ -368,9 +368,10 @@ character, from one walk over the versions of the document's set and
 scope in \code{order}: of its \code{body_label}; of the \code{to} side's decision,
 reason and deciding line under its reader, token and probe
 (\code{decision_changes}); of the presence of the \code{to} side's \code{rule_id} or
-unit's \code{group_key} under its reader, agents playing no part
-(\code{rule_changes}, \code{group_changes}). Decided in this order: \code{"FALSE"}
-when the version just before is a \code{complete} one with the same value;
+unit's \code{group_key} under its reader (for \code{bing}, its \code{to_reader_view}),
+agents playing no part (\code{rule_changes}, \code{group_changes}). Decided in this
+order: \code{"FALSE"} when the version just before is a \code{complete} one with the
+same value;
 \code{"TRUE"} when this version and the one just before are \code{complete} and
 differ and an earlier \code{complete} version had the value, whatever lies
 between; \code{"uncertain"} when a version since the first occurrence is

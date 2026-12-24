@@ -112,6 +112,10 @@ of them. The one check against a live crawler covers `Allow /t/` tied with
   reading apart and names the crawlers that obey a line from the inventories.
   The two crawlers agree at this pin, so a message names both; a later pin may
   part them again.
+- **Comparison.** The document-level rows of `robots_compare_documents()` show
+  each reading that its tokens need, in place of Bingbot's for every token (#96;
+  [document-comparison.md](document-comparison.md) section 5). This replaces that
+  clause of v4 §5.
 - The Bing compact corpus keeps its 83 expectations and 243 cases.
 
 ## 6. Gates
