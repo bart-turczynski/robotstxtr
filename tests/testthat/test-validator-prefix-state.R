@@ -371,9 +371,9 @@ test_that("a row beside a line only Bing's crawlers obey gives no advice", {
   # robotstxtbing 0.4.0: Bingbot and AdIdxBot obey `Disallow-extra`,
   # `Disallowed` and `Disallow /a`, and neither obeys `disallow /a`.
   note <- paste(
-    "The package's Bing matcher obeys a line of this file for Bingbot and",
-    "AdIdxBot only, for its field name or missing colon, so check what those",
-    "two do before you change this line."
+    "The package's Bing matcher reads a line of this file as a rule or",
+    "User-agent line for Bingbot and AdIdxBot only, for its field name or",
+    "missing colon, so check what those two do before you change this line."
   )
   training <- " No crawler operator documents"
   row <- function(lines, at) {

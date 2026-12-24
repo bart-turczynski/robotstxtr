@@ -523,7 +523,7 @@ news-ai-access's stored files (NEWS-caacyart), most of the sites where a strict 
 disagree have this shape, such as `User-agent: *` / `Sitemap: …` / blank /
 `User-agent: bingbot` / `Disallow: /news/`. Bing ends the run at a `Sitemap`, `Crawl-delay` or
 unknown field with a colon, and joins across blank and comment lines; the package's Bing matcher
-reads any other ASCII name as such a field, a `User-agent` typo among them, but for the two
+reads any other ASCII name as such a field, a `User-agent` typo among them, but for the
 names its own crawlers obey (`User agent`, `Useragent` and `User-agents`, for Bingbot and AdIdxBot;
 ROBO-tteivedo, #86) (`design/engine-disagreements.md` class 1;
 `design/robotstxtbing-v2-spec.md` sections 9.2.4 and 9.3, rule 2a). Since robotstxtbing 0.2.0 a line with no

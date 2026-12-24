@@ -449,8 +449,8 @@ Where each reader's columns come from:
   and token beside the inventory; membership is never re-derived from
   `group_key`), merged in line order, empty without a group. Since
   robotstxtbing 0.3.0 (ROBO-tteivedo) that inventory is the one read for the
-  cell's own token: a `Useragent` line opens a group for `bingbot` and none
-  for `adidxbot` or another token. For yandex
+  cell's own token: a `Useragent` line opens a group for `bingbot`, since 0.4.0
+  (#86) for `adidxbot` too, and for no other token. For yandex
   (ROBO-yvcpayax, 2026-12-11) it joins them from Yandex's own inventory in
   the same way. For rfc9309 it reads `not_available: reserved`,
   which no open ticket supplies. A specific group whose rules miss the URL

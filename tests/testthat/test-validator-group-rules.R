@@ -1229,9 +1229,9 @@ test_that("Bing's line kinds set colon-less Disallow and Crawl-delay apart", {
 })
 
 vg_note <- paste(
-  "The package's Bing matcher obeys a line of this file for Bingbot and",
-  "AdIdxBot only, for its field name or missing colon, so check what those two",
-  "do before you change this line."
+  "The package's Bing matcher reads a line of this file as a rule or",
+  "User-agent line for Bingbot and AdIdxBot only, for its field name or",
+  "missing colon, so check what those two do before you change this line."
 )
 
 test_that("a repeated name beside a misspelled line gets facts, no advice", {

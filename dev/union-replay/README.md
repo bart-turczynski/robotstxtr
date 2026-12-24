@@ -105,7 +105,10 @@ Both change tables, `coverage.tsv` and `exclusions.tsv` are recomputed and
 compared in every column. The encoding cases, and the `new_*` and `none_*`
 decisions and lines of both change tables, are evaluated with the package in
 this tree. When one of those tests fails after a re-vendor, the results describe
-an older pin: make a new versioned result, do not edit this one.
+an older pin: make a new versioned result, do not edit this one. That holds
+for the list of misspelled names in `replay.R` too: it is robotstxtbing 0.3.0's,
+which read the names of `results-8d9dcce`, and the package reads more of them
+since 0.4.0 (#86).
 
 For `changes-since-77483be.tsv` one more test changes the first letter of every
 misspelled name the crawler obeys to `X`, which makes it an unknown field on the

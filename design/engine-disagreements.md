@@ -156,7 +156,7 @@ disallows include:
 
 - class 10's `/page` shape, class 1's later-`bingbot` `Disallow` shape,
   class 13's `Allow`-prefixed key and class 14's after-a-rule shape (on Bing
-  not for the two spellings it obeys);
+  not for the spellings it obeys);
 - on Yandex, a raw or lower-case target under an escaped upper-case rule: `/é`
   under `/%C3%A9` and `/a%3cb` under `/a%3Cb` (classes 6 and 11, and
   "Precedence ties");

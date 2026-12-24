@@ -7628,14 +7628,14 @@ bing_star_is_bingbot <- function(agents, bing_crawlers) {
 }
 
 # The end of a row that says what Google does with a line, in a file holding a
-# line that only Bing's own crawlers obey (`bing_crawlers` of
+# line that only Bing's own crawlers read (`bing_crawlers` of
 # validation_groups()), for its misspelled field name or missing colon. What
 # such a file does on Bing without the line depends on the lines around it, so
 # the row gives no advice (ROBO-tteivedo).
 bing_names_note <- paste(
-  "The package's Bing matcher obeys a line of this file for Bingbot and",
-  "AdIdxBot only, for its field name or missing colon, so check what those two",
-  "do before you change this line."
+  "The package's Bing matcher reads a line of this file as a rule or",
+  "User-agent line for Bingbot and AdIdxBot only, for its field name or",
+  "missing colon, so check what those two do before you change this line."
 )
 
 # The same where Bing's parser refuses the file at a limit.

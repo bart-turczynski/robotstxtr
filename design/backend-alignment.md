@@ -1,7 +1,7 @@
 # Backend alignment and comparison work
 
 Coordination snapshot: as of 2026-11-23 (first written 2026-11-19), with the
-robotstxtr outcomes refreshed on 2026-12-12 and the Bing pin on 2026-12-13. The
+robotstxtr outcomes refreshed on 2026-12-12 and the Bing pin on 2026-12-24. The
 sibling issue tables are as of 2026-11-23 and were not refreshed. For the
 result of this work, read [backend-comparison.md](backend-comparison.md). The
 [robotstxtr GitLab Issues](https://gitlab.com/bart-turczynski/robotstxtr/-/work_items)
@@ -107,7 +107,7 @@ comments or committed corpus.
 ## Work that can advance independently
 
 As of 2026-11-23, not refreshed. Since then both sibling releases have shipped
-and are vendored (robotstxtbing 0.3.0, robotstxtyandex 0.4.0), so the Bing and
+and are vendored (robotstxtbing 0.4.0, robotstxtyandex 0.4.0), so the Bing and
 Yandex rows describe the state before them.
 
 | Lane | Next work | Join point |
@@ -331,7 +331,8 @@ owns, the 15 rows of gaps and open points closed since then,
 `ed-04-bing`, `ed-05`, `ydx-empty-disallow`, `bing-latin1-sweep` and the two
 `tem-untested-` rows. Refreshed on 2026-12-13, for robotstxtbing 0.3.0:
 `ed-13-14-bing`, `bing-fieldname-frame`, `utw-fieldname-lookalike` and
-`utw-tier-b-splits`. A row's `evidence_date` shows what its disposition rests on.
+`utw-tier-b-splits`; and on 2026-12-24, for robotstxtbing 0.4.0 (#86),
+`ed-13-14-bing` and `bing-fieldname-frame`. A row's `evidence_date` shows what its disposition rests on.
 A refresh follows a re-vendor, which changes many rows at once. The file is
 assembled from committed records and tracker reads; shipping it needs no live
 session. Only committed or synthesized evidence is cited.
