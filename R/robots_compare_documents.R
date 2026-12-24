@@ -1935,10 +1935,10 @@ cd_probe_target <- function(urls) {
 #   own fetch value, "no_location" for a stored 3xx (cd_fetch_result()),
 #   "none" otherwise. So a fetch that ran out of redirects on a 301 and a
 #   stored 301 never share a key;
-# - `past_five`: how many redirects past five the chain of a `url` row met,
-#   0 for every other: past an engine's own limit the row is no longer read
-#   by the file reached (redirect_reach_v1()), so the same bytes behind three
-#   and behind seven redirects never share a key.
+# - `past_five`: how many redirects past five the chain of a `url` row met
+#   (redirects_past_five_v1()), 0 for every other: past an engine's own limit
+#   the row is no longer read by the file reached (redirect_reach_v1()), so
+#   the same bytes behind three and behind seven redirects never share a key.
 # NA throughout for a document that is not `ok` or has neither a body nor
 # a status: it has no cells.
 cd_cell_keys <- function(docs, intake, labels) {
@@ -1970,10 +1970,10 @@ cd_cell_keys <- function(docs, intake, labels) {
   redirect[url_row] <- intake$fetch$terminal_redirect_reason[url_row]
   redirect[!url_row & !is.na(http) & http >= 300L & http <= 399L] <-
     "no_location"
-  met <- redirects_met_v1(intake$fetch$redirect_count, redirect)
   past_five <- rep(0L, n)
-  past <- url_row & !is.na(met) & met > acquire_redirect_limit
-  past_five[past] <- as.integer(met[past] - acquire_redirect_limit)
+  past_five[url_row] <- redirects_past_five_v1(
+    intake$fetch$redirect_count[url_row], redirect[url_row]
+  )
   keep <- !is.na(label)
   key <- rep(NA_character_, n)
   key[keep] <- paste(label, state, http, termination, redirect,

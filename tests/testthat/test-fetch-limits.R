@@ -20,6 +20,11 @@ fl_evaluate <- function(router, ruleset = "google", backend = "google",
   robots_evaluate_url_v1(url, token, ruleset, backend, ...)
 }
 
+fl_validate <- function(router, ...) {
+  local_fake_ssrfr(router$handler)
+  robots_validate_url("http://a/", ...)$diagnostics
+}
+
 fl_calls <- list(
   robots_fetch = function(...) robots_fetch("http://a/x", ...),
   robots_validate_url = function(...) robots_validate_url("http://a/x", ...),
@@ -498,15 +503,7 @@ test_that("each ruleset reads a long chain up to its own engine's limit", {
     reason(6L, NULL, token = "GoogleAgent-URLContext", reader = "gemini"),
     "policy_documentation_gap"
   )
-  # Bing's cells are gaps on both sides of its limit, so its reach is read
-  # directly.
-  reach <- function(n, ruleset) {
-    redirect_reach_v1(
-      list(redirect_count = n, terminal_redirect_reason = "none"), ruleset
-    )
-  }
-  expect_identical(reach(10L, "bing"), "within_limit")
-  expect_identical(reach(11L, "bing"), "past_engine_limit")
+  # Bing's cells are gaps on both sides of its limit: test-redirect-reach.R.
 })
 
 test_that("a limit under five leaves every ruleset undecided", {
@@ -548,12 +545,58 @@ test_that("compared documents keep a file past Google's limit apart", {
   )]), 0L)
 })
 
-# --- The validator ------------------------------------------------------------
+test_that("neither a grouping nor a reading follows the default limit", {
+  # The default is the fetch's own; five in the key and in the readings is
+  # not. The same calls, with an explicit limit, under another default.
+  read <- function() {
+    routes <- c(lapply(sprintf("/%d", 1:7), fake_moved), list(fake_page()))
+    names(routes) <- c("http://a/robots.txt", sprintf("http://a/%d", 1:7))
+    routes[["http://b/robots.txt"]] <- fake_moved("http://a/5")
+    local_fake_ssrfr(fake_router(routes)$handler)
+    urls <- c("http://a/private", "http://b/private")
+    validated <- lapply(c(3, 6, 10), function(limit) {
+      robots_validate_url(urls, redirect_limit = limit)$diagnostics
+    })
+    compared <- robots_compare_documents(
+      data.frame(document_id = c("a", "b"), url = urls), "Googlebot",
+      readers = c("google", "yandex"), urls = "/private",
+      derive_probes = FALSE, max_requests = 50, redirect_limit = 10
+    )
+    evaluated <- robots_evaluate_url_v1(urls, "Googlebot", "google", "google",
+                                        redirect_limit = 10)$results
+    list(validated, compared$cells, evaluated$policy_reason)
+  }
+  want <- read()
+  expect_identical(want[[2L]]$redirects_past_five, c(2L, 0L, 2L, 0L))
+  expect_identical(want[[3L]],
+                   c("redirect_over_budget_as_404", "http_200_use_rules"))
+  testthat::local_mocked_bindings(acquire_redirect_limit = 20L,
+                                  .package = "robotstxtr")
+  expect_identical(read(), want)
+})
 
-fl_validate <- function(router, ...) {
-  local_fake_ssrfr(router$handler)
-  robots_validate_url("http://a/", ...)$diagnostics
-}
+test_that("evaluator and validator agree on where Google stops", {
+  # The validator's own row for a file, or its message for a failure, names
+  # Google's stop exactly when the evaluator reads the chain as a 404.
+  stops <- "Google: (may stop|stops after five redirects) and treat"
+  ends <- list(fake_page(), fake_page("", 503L), fake_moved("/1"))
+  for (end in ends) {
+    for (n in 4:7) {
+      for (limit in c(5, 6, 20)) {
+        router <- fl_chain(n, end)
+        reason <- fl_evaluate(router, redirect_limit = limit)$results
+        d <- fl_validate(router, redirect_limit = limit)
+        expect_identical(
+          any(grepl(stops, d$message)),
+          identical(reason$policy_reason, "redirect_over_budget_as_404"),
+          info = paste(n, limit)
+        )
+      }
+    }
+  }
+})
+
+# --- The validator ------------------------------------------------------------
 
 test_that("the validator says a file lies past the redirects Google follows", {
   d <- fl_validate(fl_chain(7L), redirect_limit = 10)
