@@ -2763,7 +2763,8 @@ empty_evidence_v1 <- function() {
 
 # A builder's frame, held to the schema: every column once, none extra, each
 # of the schema's type and as long as the frame. Returned in the schema's
-# order. An omitted column is an error, never filled in.
+# order. An omitted column is an error, never filled in. The byte counts may
+# be doubles for a supplied body past the integer range, whose length() is one.
 check_evidence_v1 <- function(out) {
   invalid <- function(detail) {
     robots_abort(
@@ -2772,10 +2773,19 @@ check_evidence_v1 <- function(out) {
     )
   }
   columns <- names(evidence_prototype_v1)
+  if (!is.data.frame(out)) {
+    invalid("it is not a data frame.")
+  }
   if (length(out) != length(columns) || !setequal(names(out), columns)) {
     invalid("a column is missing, duplicated or unknown.")
   }
   type <- vapply(out, typeof, character(1L))[columns]
+  for (column in c("observed_bytes", "stored_bytes")) {
+    bytes <- out[[column]]
+    if (is.double(bytes) && any(bytes > .Machine$integer.max, na.rm = TRUE)) {
+      type[[column]] <- "integer"
+    }
+  }
   if (!identical(type, vapply(evidence_prototype_v1, typeof, character(1L)))) {
     invalid("a column has the wrong type.")
   }

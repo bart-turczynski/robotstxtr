@@ -240,6 +240,22 @@ test_that("every variant sends its own agent under the call's settings", {
     expect_equal(policy$total_timeout, 20)
     expect_equal(policy$max_redirects, 2)
   }
+
+  # A classed column whose own as.list() reorders it.
+  registerS3method("as.list", "fl_reversed", function(x, ...) {
+    as.list(rev(unclass(x)))
+  }, envir = asNamespace("robotstxtr"))
+  variants <- data.frame(url = c("http://a/", "http://b/"))
+  variants$fetch_user_agent <- structure(
+    c("one", "two"), class = c("fl_reversed", "AsIs")
+  )
+  seen <- fl_local_policies()
+  out <- robots_compare_fetches(variants, max_requests = 9)
+  agents <- vapply(seen$policies, function(p) unclass(p$user_agent),
+                   character(1L))
+  expect_identical(agents, c("one", "two"))
+  expect_identical(as.vector(unclass(out$observations$http_user_agent)),
+                   agents)
 })
 
 # --- Arguments and records ----------------------------------------------------
@@ -358,6 +374,18 @@ test_that("the private capture records the limits used", {
   evidence <- data$acquisitions[[1L]]$evidence
   expect_identical(evidence$redirect_limit, 12L)
   expect_identical(evidence$acquisition_connect_timeout_seconds, 7)
+})
+
+test_that("the validator records the connect timeout the fetch used", {
+  # A class with its own reading as a number of seconds.
+  registerS3method("as.double", "fl_milliseconds", function(x, ...) {
+    unclass(x) / 1000
+  }, envir = asNamespace("robotstxtr"))
+  given <- structure(2500, class = "fl_milliseconds")
+  seen <- fl_local_policies()
+  out <- robots_validate_url("http://a/", connect_timeout = given)
+  expect_equal(seen$policies[[1L]]$connect_timeout, 3)
+  expect_identical(attr(out, "connect_timeout"), 3)
 })
 
 # --- What an engine would have read -------------------------------------------

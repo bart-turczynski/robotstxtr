@@ -374,9 +374,7 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
   # has a grouping key; otherwise it is input-invalid and never fetched.
   origin <- robots_origin_key(url)
   eligible <- !is.na(origin)
-  fetched <- fetch_sources(
-    origin, eligible, settings, destination_robots, capture
-  )
+  fetched <- fetch_sources(origin, eligible, settings, capture)
 
   # --- Per-input map (one row per input URL, in input order). ---------------
   columns <- fetched$columns
@@ -388,7 +386,11 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
     input_id = seq_along(url), url = url, columns, stringsAsFactors = FALSE
   )
 
-  out <- new_robots_fetches(map, fetched$robots, fetched$followed)
+  # After the map, so an input the map cannot hold costs no further request.
+  followed <- if (destination_robots) {
+    destination_follow_ups(fetched$robots, fetched$results, settings, capture)
+  }
+  out <- new_robots_fetches(map, fetched$robots, followed)
   if (!is.null(capture)) {
     capture_write(capture, capture_finish(capture, out))
   }
@@ -397,25 +399,21 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
 
 # The fetch stage robots_fetch() and allowed_by_robots_url() share: every
 # distinct origin of the eligible inputs, each acquired once
-# (acquire_batch()), then the opt-in destination reads. Returns `robots`, one
-# row per source; `followed`, destination_follow_ups()'s frames or NULL; and
-# `columns`, the source columns of each input. An input without a source is
-# `input_invalid` there, with NA errors: the caller knows why it is invalid.
-fetch_sources <- function(origin, eligible, settings, destination_robots,
-                          capture = NULL) {
+# (acquire_batch()). Returns `results`, acquire_robots()'s own, and `robots`,
+# one row for each; and `columns`, the source columns of each input. An input
+# without a source is `input_invalid` there, with NA errors: the caller knows
+# why it is invalid.
+fetch_sources <- function(origin, eligible, settings, capture = NULL) {
   batch <- acquire_batch(origin, eligible, settings, capture)
   robots <- robots_source_frame(
     batch$source_ids, "fetched", batch$robots_urls, batch$results, settings
   )
-  followed <- if (destination_robots) {
-    destination_follow_ups(robots, batch$results, settings, capture)
-  }
   columns <- lapply(robots[c(
     "source_id", "robots_url", "http_status", "fetch_outcome", "error_stage",
     "error_class", "error_message"
   )], `[`, batch$source_index)
   columns$fetch_outcome[is.na(batch$source_index)] <- "input_invalid"
-  list(robots = robots, followed = followed, columns = columns)
+  list(results = batch$results, robots = robots, columns = columns)
 }
 
 # The destination robots.txt URL of an origin row whose fetch ended with a

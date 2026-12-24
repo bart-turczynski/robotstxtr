@@ -196,12 +196,13 @@ compare_agents <- function(variants) {
 
 # The fetch settings of each variant: the call's own `settings`, under the
 # variant's User-Agent. Every value has been checked, the agents by
-# validate_variants().
+# validate_variants(). Read by index, as the plan reads them, so a classed
+# column's own as.list() cannot send another agent than the plan reports.
 compare_settings <- function(settings, agents) {
-  lapply(agents, function(agent) {
+  lapply(seq_along(agents), function(i) {
     new_fetch_settings(
       timeout = settings[["timeout"]], max_bytes = settings[["max_bytes"]],
-      fetch_user_agent = agent, ssrf_guard = settings[["ssrf_guard"]],
+      fetch_user_agent = agents[[i]], ssrf_guard = settings[["ssrf_guard"]],
       safety_level = settings[["safety_level"]],
       fetch_allow_ranges = settings[["fetch_allow_ranges"]],
       redirect_limit = settings[["redirect_limit"]],

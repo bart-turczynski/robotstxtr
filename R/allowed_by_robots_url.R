@@ -185,8 +185,11 @@ allowed_by_robots_url <- function(url, user_agent, timeout = 10,
   warn_ssrf_guard_deprecated(
     settings[["ssrf_guard"]], settings[["safety_level"]]
   )
-  fetched <- fetch_sources(origin, eligible, settings, destination_robots)
+  fetched <- fetch_sources(origin, eligible, settings)
   robots <- fetched$robots
+  followed <- if (destination_robots) {
+    destination_follow_ups(robots, fetched$results, settings)
+  }
   columns <- fetched$columns
 
   # --- Input-invalid error metadata (PRD 6.6). URL error takes precedence over
@@ -231,12 +234,12 @@ allowed_by_robots_url <- function(url, user_agent, timeout = 10,
   # --- Opt-in destination decisions (ROBO-ybhwztid), in their own columns.
   results <- cbind(
     results, destination_decision_columns(
-      fetched$followed, url, user_agent, columns$source_id
+      followed, url, user_agent, columns$source_id
     )
   )
   decisions <- new_robots_decisions(results, robots)
-  decisions$destinations <- fetched$followed$destinations
-  decisions$destination_map <- fetched$followed$destination_map
+  decisions$destinations <- followed$destinations
+  decisions$destination_map <- followed$destination_map
   decisions
 }
 

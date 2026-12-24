@@ -31,6 +31,7 @@ test_that("empty, supplied and fetched evidence share one plain frame", {
     expect_named(frame, names(fetched))
     expect_identical(vapply(frame, typeof, character(1L)),
                      vapply(fetched, typeof, character(1L)))
+    expect_identical(class(frame), "data.frame")
     expect_setequal(names(attributes(frame)), c("names", "class", "row.names"))
     expect_identical(attr(frame, "row.names"), seq_len(nrow(frame)))
   }
@@ -54,6 +55,17 @@ test_that("list columns tell an absent value from an empty one", {
   expect_identical(es_supplied("")$body, list(raw(0)))
   expect_identical(es_supplied(text)$body, list(text))
   expect_identical(es_supplied(text)$redirect_hops, list(list()))
+})
+
+test_that("supplied evidence has a typed NA for every fetch setting", {
+  e <- es_supplied("user-agent: *\n")
+  settings <- list(
+    http_user_agent = NA_character_, acquisition_timeout_seconds = NA_real_,
+    acquisition_connect_timeout_seconds = NA_real_,
+    acquisition_max_bytes = NA_integer_, redirect_limit = NA_integer_,
+    ssrf_guard = NA, safety_level = NA_character_, https_downgrade_guard = NA
+  )
+  expect_identical(as.list(e)[names(settings)], settings)
 })
 
 test_that("a frame that breaks the schema is refused, never repaired", {
@@ -83,4 +95,12 @@ test_that("a frame that breaks the schema is refused, never repaired", {
   short <- unclass(good)
   short$body <- short$body[-1L]
   refused(structure(short, class = "data.frame"), "length")
+  refused(short, "not a data frame")
+})
+
+test_that("a supplied body past the integer range keeps its byte counts", {
+  # raw(2^31) in a public call would show it, at two gigabytes.
+  big <- es_supplied("")
+  big$observed_bytes <- big$stored_bytes <- 2^31
+  expect_identical(check_evidence_v1(big), big)
 })
