@@ -60,7 +60,7 @@ one whose target then failed or was refused by its address included.
 
 **Redirects met.** Those followed, and the one the fetch stopped at without
 following it, such as the sixth under a `redirect_limit` of five. A 3xx that
-names no target adds none. Six followed and five followed with a sixth
+names no target adds none, nor does one left when `max_requests` ran out. Six followed and five followed with a sixth
 pending both met six, so this count alone does not say how a chain ended.
 
 **Fetch limit.** The caller's `redirect_limit`, five by default. It decides

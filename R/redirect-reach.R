@@ -93,9 +93,10 @@ redirect_reach_v1 <- function(redirect_count, terminal_redirect_reason,
 # How many redirects past five each chain met, 0 within five or for an
 # unknown count: the redirect part of the document comparison's grouping key
 # and its public `redirects_past_five`. No reader stops short of five, so
-# chains within five read alike, and any two that a reader could tell apart
-# differ here. It counts redirects rather than grouping by what the readers
-# make of them. Vectorized.
+# chains within five read alike, and any two past five that a reader could
+# tell apart differ here or in how they ended, which the key also holds. It
+# counts redirects rather than grouping by what the readers make of them.
+# Vectorized.
 redirects_past_five_v1 <- function(redirect_count, terminal_redirect_reason) {
   past <- redirects_met_v1(redirect_count, terminal_redirect_reason) - 5L
   past[is.na(past) | past < 0L] <- 0L
