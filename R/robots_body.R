@@ -51,72 +51,12 @@
 #'
 #' @export
 robots_body <- function(x, source_id = NULL, n = 20, raw = FALSE) {
-  # --- Argument validation (call-level; reuse the package error helper). ------
-  if (!inherits(x, "robots_decisions") || !is.data.frame(x$robots) ||
-        is.null(x$robots$source_id) || is.null(x$robots$body)) {
-    robots_abort(
-      "`x` must be a `robots_decisions` object with a `robots` source table.",
-      "robotstxtr_invalid_object"
-    )
-  }
-  if (!is.logical(raw) || length(raw) != 1L || is.na(raw)) {
-    robots_abort(
-      "`raw` must be a single, non-missing logical value.",
-      "robotstxtr_invalid_raw"
-    )
-  }
-  if (!is.numeric(n) || length(n) != 1L || is.na(n) || n <= 0) {
-    robots_abort(
-      "`n` must be a single positive number (`Inf` for the full body).",
-      "robotstxtr_invalid_n"
-    )
-  }
-
-  # --- Source selection by `source_id` (PRD 6.6). --------------------------
-  robots <- x$robots
-  ids <- robots$source_id
-  if (is.null(source_id)) {
-    # `source_id` omitted: unambiguous only when the object has one source.
-    if (nrow(robots) != 1L) {
-      robots_abort(
-        sprintf(
-          paste0(
-            "`x` has %d sources; `source_id` must be supplied to choose one ",
-            "(one of: %s)."
-          ),
-          nrow(robots), paste0("\"", ids, "\"", collapse = ", ")
-        ),
-        "robotstxtr_ambiguous_source"
-      )
-    }
-    i <- 1L
+  robots_body_check(x, n, raw)
+  body <- if (is.null(source_id)) {
+    robots_body_only_source(x)
   } else {
-    if (!is.character(source_id) || length(source_id) != 1L ||
-          is.na(source_id) || !nzchar(source_id)) {
-      robots_abort(
-        "`source_id` must be `NULL` or a single, non-empty character string.",
-        "robotstxtr_invalid_source_id"
-      )
-    }
-    # A destination row (ROBO-ybhwztid) is found by its own source_id.
-    if (is.data.frame(x$destinations) &&
-          source_id %in% x$destinations$source_id) {
-      robots <- x$destinations
-    }
-    i <- match(source_id, robots$source_id)
-    if (is.na(i)) {
-      ids <- c(ids, x$destinations$source_id)
-      robots_abort(
-        sprintf(
-          "unknown `source_id` \"%s\"; available: %s.",
-          source_id, paste0("\"", ids, "\"", collapse = ", ")
-        ),
-        "robotstxtr_unknown_source"
-      )
-    }
+    robots_body_named_source(x, source_id)
   }
-
-  body <- robots$body[[i]]
 
   # --- raw = TRUE: return the stored raw vector unchanged, byte-for-byte. ----
   if (raw) {
@@ -132,6 +72,74 @@ robots_body <- function(x, source_id = NULL, n = 20, raw = FALSE) {
     body <- body[seq_len(n)]
   }
   render_body_bytes(body)
+}
+
+robots_body_check <- function(x, n, raw) {
+  if (!inherits(x, "robots_decisions") || !is.data.frame(x$robots) ||
+        is.null(x$robots$source_id) || is.null(x$robots$body)) {
+    robots_abort(
+      "`x` must be a `robots_decisions` object with a `robots` source table.",
+      "robotstxtr_invalid_object"
+    )
+  }
+  if (!is_one_flag(raw)) {
+    robots_abort(
+      "`raw` must be a single, non-missing logical value.",
+      "robotstxtr_invalid_raw"
+    )
+  }
+  if (!is_one_number(n) || n <= 0) {
+    robots_abort(
+      "`n` must be a single positive number (`Inf` for the full body).",
+      "robotstxtr_invalid_n"
+    )
+  }
+}
+
+# The stored body with `source_id` omitted: unambiguous only when the object
+# has one source (PRD 6.6).
+robots_body_only_source <- function(x) {
+  if (nrow(x$robots) != 1L) {
+    robots_abort(
+      sprintf(
+        paste0(
+          "`x` has %d sources; `source_id` must be supplied to choose one ",
+          "(one of: %s)."
+        ),
+        nrow(x$robots),
+        paste0("\"", x$robots$source_id, "\"", collapse = ", ")
+      ),
+      "robotstxtr_ambiguous_source"
+    )
+  }
+  x$robots$body[[1L]]
+}
+
+robots_body_named_source <- function(x, source_id) {
+  if (!is_nonempty_string(source_id)) {
+    robots_abort(
+      "`source_id` must be `NULL` or a single, non-empty character string.",
+      "robotstxtr_invalid_source_id"
+    )
+  }
+  # A destination row (ROBO-ybhwztid) is found by its own source_id.
+  robots <- x$robots
+  if (is.data.frame(x$destinations) &&
+        source_id %in% x$destinations$source_id) {
+    robots <- x$destinations
+  }
+  i <- match(source_id, robots$source_id)
+  if (is.na(i)) {
+    ids <- c(x$robots$source_id, x$destinations$source_id)
+    robots_abort(
+      sprintf(
+        "unknown `source_id` \"%s\"; available: %s.",
+        source_id, paste0("\"", ids, "\"", collapse = ", ")
+      ),
+      "robotstxtr_unknown_source"
+    )
+  }
+  robots$body[[i]]
 }
 
 # Render raw bytes to a length-one character string without erroring on invalid

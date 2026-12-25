@@ -65,24 +65,8 @@ crawler_token_extra <- function(extra) {
          toString(crawler_token_columns()), ", each once.",
          call. = FALSE)
   }
-  default <- c(token = NA, operator = NA, status = "current", role = "target",
-               source = NA, read = NA, note = "", purpose = "unknown")
-  rows <- lapply(crawler_token_columns(), function(column) {
-    field <- extra[[column]]
-    if (!is.null(field) && (!is.null(dim(field)) ||
-        !(is.character(field) || is.factor(field) ||
-          (is.logical(field) && all(is.na(field))) ||
-          (column == "read" && inherits(field, "Date"))))) {
-      stop("`extra` needs one text value per row in ", column, ".",
-           call. = FALSE)
-    }
-    value <- as.character(field)
-    if (!column %in% names(extra)) {
-      value <- rep(NA_character_, nrow(extra))
-    }
-    value[is.na(value)] <- default[[column]]
-    value
-  })
+  rows <- lapply(crawler_token_columns(), crawler_token_extra_column,
+                 extra = extra)
   names(rows) <- crawler_token_columns()
   rows <- as.data.frame(rows, stringsAsFactors = FALSE)
   crawler_token_check(rows, "`extra`")
@@ -95,6 +79,32 @@ crawler_token_extra <- function(extra) {
                        rows$token, "`extra`",
                        "has a read date that is not YYYY-MM-DD")
   rows
+}
+
+# One column of the list as text, from the caller's table: a column it lacks,
+# or a missing cell, takes the column's default.
+crawler_token_extra_column <- function(extra, column) {
+  default <- c(token = NA, operator = NA, status = "current", role = "target",
+               source = NA, read = NA, note = "", purpose = "unknown")
+  if (!column %in% names(extra)) {
+    return(rep(default[[column]], nrow(extra)))
+  }
+  field <- extra[[column]]
+  if (!is.null(dim(field)) || !crawler_token_is_text(field, column)) {
+    stop("`extra` needs one text value per row in ", column, ".",
+         call. = FALSE)
+  }
+  value <- as.character(field)
+  value[is.na(value)] <- default[[column]]
+  value
+}
+
+# Text as a caller's table may hold it: a factor, a column with nothing filled
+# in, and dates in the `read` column all count.
+crawler_token_is_text <- function(field, column) {
+  is.character(field) || is.factor(field) ||
+    (is.logical(field) && all(is.na(field))) ||
+    (column == "read" && inherits(field, "Date"))
 }
 
 # What a shipped row and a caller's row must both satisfy. A token holds ASCII

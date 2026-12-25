@@ -181,155 +181,76 @@ verify_yandex_corpus <- function(dir = yandex_corpus_dir()) {
   if (!requireNamespace("jsonlite", quietly = TRUE)) {
     stop("The 'jsonlite' package is required to verify the Yandex corpus.")
   }
-
-  verify_env <- environment()
-  errors <- character(0)
-  fail <- function(msg) {
-    assign("errors", c(get("errors", verify_env), msg), verify_env)
-  }
-  result <- function() {
-    list(
-      ok = length(errors) == 0L,
-      dir = dir,
-      n_records = n_records,
-      n_bodies = n_bodies,
-      errors = errors
-    )
-  }
+  read <- corpus_read_records(dir)
   n_records <- NA_integer_
   n_bodies <- NA_integer_
-
-  if (!dir.exists(dir)) {
-    fail(sprintf("Corpus directory not found: %s", dir))
-    return(result())
+  errors <- as.character(read$error)
+  if (is.null(read$error)) {
+    checked <- corpus_check_records(
+      read$records, yandex_corpus_required_fields(),
+      function(rec) yandex_corpus_record_errors(rec, dir)
+    )
+    n_records <- length(read$records)
+    n_bodies <- length(unique(corpus_field(checked$whole, "body_id")))
+    want_records <- yandex_corpus_expected_counts()$cases
+    errors <- c(
+      if (n_records != want_records) {
+        sprintf("Expected exactly %d records, found %d.", want_records,
+                n_records)
+      },
+      checked$errors,
+      corpus_duplicate_errors(corpus_field(checked$whole, "case_id")),
+      corpus_canonical_errors(read$records, dir, yandex_corpus_serialize)
+    )
   }
-  cases_path <- file.path(dir, "cases.json")
-  if (!file.exists(cases_path)) {
-    fail(sprintf("cases.json not found: %s", cases_path))
-    return(result())
-  }
-
-  records <- tryCatch(
-    jsonlite::fromJSON(cases_path, simplifyVector = FALSE),
-    error = function(e) e
+  list(
+    ok = length(errors) == 0L,
+    dir = dir,
+    n_records = n_records,
+    n_bodies = n_bodies,
+    errors = errors
   )
-  if (inherits(records, "error")) {
-    fail(sprintf("cases.json is not valid JSON: %s", conditionMessage(records)))
-    return(result())
-  }
-  if (!is.list(records)) {
-    fail("cases.json must be a JSON array of records.")
-    return(result())
-  }
+}
 
-  n_records <- length(records)
-  want_records <- yandex_corpus_expected_counts()$cases
-  if (n_records != want_records) {
-    fail(sprintf(
-      "Expected exactly %d records, found %d.", want_records, n_records
-    ))
-  }
-
-  # Per-record structural checks.
-  case_ids <- character(0)
-  body_ids <- character(0)
-  required <- c(
+yandex_corpus_required_fields <- function() {
+  c(
     "case_id", "body_id", "body_file", "body_sha256", "byte_size",
     "crawler", "request_target", "expected", "sources"
   )
-  for (i in seq_along(records)) {
-    rec <- records[[i]]
-    if (!is.list(rec)) {
-      fail(sprintf("Record %d is not an object.", i))
-      next
-    }
-    missing <- setdiff(required, names(rec))
-    if (length(missing) > 0L) {
-      fail(sprintf(
-        "Record %d is missing field(s): %s", i, toString(missing)
-      ))
-      next
-    }
-    cid <- as.character(rec[["case_id"]])
-    case_ids <- c(case_ids, cid)
-    body_ids <- c(body_ids, as.character(rec[["body_id"]]))
+}
 
-    crawler <- as.character(rec[["crawler"]])
+# Everything verify_yandex_corpus() asks of one whole record.
+yandex_corpus_record_errors <- function(rec, dir) {
+  cid <- as.character(rec[["case_id"]])
+  crawler <- as.character(rec[["crawler"]])
+  c(
     if (!crawler %in% yandex_corpus_crawlers()) {
-      fail(sprintf("Record %s has unknown crawler '%s'.", cid, crawler))
-    }
+      sprintf("Record %s has unknown crawler '%s'.", cid, crawler)
+    },
+    yandex_corpus_expected_errors(cid, rec[["expected"]]),
+    corpus_body_errors(rec, dir, yandex_corpus_sha256_file)
+  )
+}
 
-    expected <- rec[["expected"]]
-    src <- as.character(expected[["source"]])
+yandex_corpus_expected_errors <- function(cid, expected) {
+  src <- as.character(expected[["source"]])
+  dec <- as.character(expected[["decision"]])
+  mr_null <- is.null(expected[["matched_rule"]])
+  c(
     if (!src %in% yandex_corpus_sources()) {
-      fail(sprintf("Record %s has unknown expected.source '%s'.", cid, src))
-    }
-    dec <- as.character(expected[["decision"]])
+      sprintf("Record %s has unknown expected.source '%s'.", cid, src)
+    },
     if (!dec %in% yandex_corpus_decisions()) {
-      fail(sprintf("Record %s has unknown decision '%s'.", cid, dec))
-    }
-
-    mr_null <- is.null(expected[["matched_rule"]])
-    is_default <- identical(src, "default_allow")
-    if (mr_null != is_default) {
-      fail(sprintf(
+      sprintf("Record %s has unknown decision '%s'.", cid, dec)
+    },
+    if (mr_null != identical(src, "default_allow")) {
+      sprintf(
         paste0(
           "Record %s violates the matched_rule rule: matched_rule is %s ",
           "but source is '%s' (matched_rule must be null iff default_allow)."
         ),
         cid, if (mr_null) "null" else "non-null", src
-      ))
+      )
     }
-
-    # Body file presence, SHA-256 and byte size.
-    body_file <- as.character(rec[["body_file"]])
-    body_path <- file.path(dir, body_file)
-    if (file.exists(body_path)) {
-      got_sha <- yandex_corpus_sha256_file(body_path)
-      want_sha <- ascii_lower(as.character(rec[["body_sha256"]]))
-      if (!identical(got_sha, want_sha)) {
-        fail(sprintf(
-          "Body %s SHA-256 mismatch: file %s vs recorded %s.",
-          body_file, got_sha, want_sha
-        ))
-      }
-      got_size <- as.integer(file.size(body_path))
-      want_size <- as.integer(rec[["byte_size"]])
-      if (!identical(got_size, want_size)) {
-        fail(sprintf(
-          "Body %s byte size mismatch: file %d vs recorded %d.",
-          body_file, got_size, want_size
-        ))
-      }
-    } else {
-      fail(sprintf(
-        "Record %s references missing body file %s.", cid, body_file
-      ))
-    }
-  }
-
-  if (anyDuplicated(case_ids) > 0L) {
-    dups <- unique(case_ids[duplicated(case_ids)])
-    fail(sprintf("Duplicate case_id(s): %s", toString(dups)))
-  }
-  n_bodies <- length(unique(body_ids))
-
-  # Determinism: re-serialize and compare bytes with the committed file.
-  reserialized <- tryCatch(
-    yandex_corpus_serialize(records),
-    error = function(e) e
   )
-  if (inherits(reserialized, "error")) {
-    fail(sprintf(
-      "Re-serialization failed: %s", conditionMessage(reserialized)
-    ))
-  } else {
-    committed <- readBin(cases_path, "raw", n = file.size(cases_path))
-    produced <- charToRaw(enc2utf8(reserialized))
-    if (!identical(committed, produced)) {
-      fail("cases.json is not byte-identical to its canonical serialization.")
-    }
-  }
-
-  result()
 }
