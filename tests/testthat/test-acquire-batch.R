@@ -109,11 +109,13 @@ test_that("an acquisition error stops the call at the first origin with one", {
       }
       fake_response(200L)
     })
-    expect_error(
+    err <- expect_error(
       call(c("http://a.test/", "http://b.test/", "http://c.test/")),
-      "http://b.test/robots.txt", fixed = TRUE,
       class = "robotstxtr_acquisition_error"
     )
+    # The URL is in the `detail` field, never in the message (#83).
+    expect_identical(err$detail, "defect at http://b.test/robots.txt")
+    expect_no_match(conditionMessage(err), "http", fixed = TRUE)
     expect_length(seen$urls, 2L)
   }
 })

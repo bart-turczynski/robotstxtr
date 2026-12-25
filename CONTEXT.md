@@ -53,6 +53,32 @@ the fetch user agent instead.
 row undecided (reason `unsupported_product_token` on Yandex,
 `unsupported_profile` on Bing); it is not an error.
 
+## Redirects
+
+**Redirects followed.** The redirects a fetch acted on (`redirect_count`),
+one whose target then failed or was refused by its address included.
+
+**Redirects met.** Those followed, and the one the fetch stopped at without
+following it, such as the sixth under a `redirect_limit` of five. A 3xx that
+names no target adds none, nor does one left when `max_requests` ran out. Six followed and five followed with a sixth
+pending both met six, so this count alone does not say how a chain ended.
+
+**Fetch limit.** The caller's `redirect_limit`, five by default. It decides
+how far the fetch goes and nothing else.
+
+**Recommended minimum.** The five consecutive redirects RFC 9309 section
+2.3.1.2 asks crawlers to follow at least. It is not a maximum.
+
+**Reader limit.** How many redirects one ruleset's engine or one AI reader
+follows (`robots_engine_contract_v1()$redirect_limits`); the RFC 9309 rulesets
+have none.
+
+**Redirect reach.** What a chain says of one reader (`redirect_reach_v1()`):
+`cut_short` when the fetch limit stopped it before five were followed,
+`past_engine_limit` when it met more than the reader follows,
+`fetch_exhausted` when the fetch limit stopped it where the reader could go
+on, `within_limit` otherwise.
+
 ## Bodies
 
 **Cut body.** A 2xx body stored only up to `max_bytes` (`body_truncated` in

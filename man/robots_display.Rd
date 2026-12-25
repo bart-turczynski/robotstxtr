@@ -86,8 +86,17 @@ and object viewers;
 \item \code{saveRDS()}, \code{serialize()} and any other export: treat the files as
 private;
 \item \code{\link[=robots_body]{robots_body()}}, which shows the start of the stored file;
-\item warnings and error conditions, which can quote an input.
+\item \code{\link[=robots_inspect_user_agents]{robots_inspect_user_agents()}}, which returns a plain list holding the
+file's user agents and bytes, and \code{\link[=robots_origin_key]{robots_origin_key()}}, which returns
+URLs;
+\item errors about an argument you typed, which repeat the value so you can
+find it: an unknown \code{source_id}, column name or matcher backend, a
+crawler name in \code{extra_crawlers}, the valid part of a product token, or
+a range in \code{fetch_allow_ranges};
+\item the \code{detail} field of a \code{robotstxtr_acquisition_error} condition.
 }
+
+Other warnings and errors about one file or document give its row number.
 }
 
 \examples{

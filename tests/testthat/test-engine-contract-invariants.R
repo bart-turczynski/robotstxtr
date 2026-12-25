@@ -204,7 +204,7 @@ test_that("a matched line the parse collector never saw aborts", {
   expect_identical(got$matched_rule_type, c("disallow", NA))
   expect_error(
     correlate_match_metadata(3L, "s", NA, NA, lookups),
-    "matched line 3 for source \"s\" has no collected directive",
+    "^matched line 3 has no collected directive",
     class = "robotstxtr_missing_collected_line"
   )
 })

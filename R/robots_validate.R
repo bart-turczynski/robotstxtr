@@ -1131,9 +1131,10 @@ validation_unsupported <- c(
 #'   \code{acquisition_partial_response} \tab error \tab
 #'     A partial HTTP response was rejected. \cr
 #'   \code{acquisition_redirect_over_budget} \tab error \tab
-#'     The redirect chain went past \code{redirect_limit}, five by default;
-#'     \code{message} says what Google, Yandex and Bing may do, unless the
-#'     limit was under five. \cr
+#'     The redirect chain went past \code{redirect_limit}, five by default,
+#'     and the fetch stopped before testing the next target. \code{message}
+#'     says which of Google, Yandex and Bing stops there and which could go
+#'     on, unless the limit was under five. \cr
 #'   \code{acquisition_redirect_no_location} \tab error \tab
 #'     A 3xx named no target to follow; no engine documents what it does. \cr
 #'   \code{acquisition_redirect_loop} \tab error \tab
@@ -3047,7 +3048,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
                                     max_bytes = NA_integer_,
                                     body_truncated = FALSE,
                                     raw_input = TRUE,
-                                    redirects = 0L,
+                                    reach = NULL,
                                     budget = NULL,
                                     per_line = FALSE,
                                     extra_crawlers = NULL) {
@@ -3059,7 +3060,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # (slash_budget(), rule_length_budget()), Inf none (robots_validate_full(),
   # ROBO-zaefexrc). Inf also lifts the near-miss rows' limits
   # (user_agent_near_miss_compare()).
-  # `redirects`: how many the fetch met (redirects_met_v1()).
+  # `reach`: how far each engine would have followed the fetch's redirects
+  # (source_redirect_reach()); NULL for a body with no chain.
   # `extra_crawlers`: the caller's own crawler names for the near-miss
   # rows (ROBO-zinrdljp), as validate_extra_crawlers() returns them.
   # A 2xx body cut at max_bytes (RFC 9309 section 2.5, ROBO-ldpahknv) is
@@ -3077,7 +3079,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     return(compressed_body_validation(
       compressed, stored_bytes, source_id, source_type, robots_url,
       effective_url, http_status, fetch_outcome, max_bytes, body_truncated,
-      redirects
+      reach
     ))
   }
   # Every line, also those past Google's window: `inside` says which it reads.
@@ -4544,7 +4546,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   }
   for (row in validation_acquisition_rows(bytes, max_bytes, body_truncated,
                                           fetch_outcome, http_status,
-                                          redirects)) {
+                                          reach)) {
     add_diagnostic(NA_integer_, row$severity, row$code, NA_character_,
                    row$message)
   }
@@ -4758,7 +4760,7 @@ cut_skips_sentence <- function() {
 # FALSE for a compressed body, whose bytes were not validated as lines.
 validation_acquisition_rows <- function(bytes, max_bytes, body_truncated,
                                         fetch_outcome, http_status,
-                                        redirects = 0L,
+                                        reach = NULL,
                                         read = TRUE) {
   rows <- list()
   if (body_truncated) {
@@ -4793,7 +4795,7 @@ validation_acquisition_rows <- function(bytes, max_bytes, body_truncated,
       severity = "info", code = "acquisition_http_other_2xx",
       message = paste(
         paste0("HTTP ", http_status, ": ",
-               status_engine_readings("status_other_2xx", redirects), "."),
+               status_engine_readings("status_other_2xx", reach), "."),
         "See robots_engine_contract_v1()."
       )
     )
@@ -4912,12 +4914,12 @@ validation_line_total <- function(bytes) {
 compressed_body_validation <- function(format, bytes, source_id,
                                        source_type, robots_url, effective_url,
                                        http_status, fetch_outcome, max_bytes,
-                                       body_truncated, redirects = 0L) {
+                                       body_truncated, reach = NULL) {
   rows <- c(
     list(list(severity = "error", code = "compressed_body",
               message = compressed_body_message(format))),
     validation_acquisition_rows(bytes, max_bytes, body_truncated,
-                                fetch_outcome, http_status, redirects,
+                                fetch_outcome, http_status, reach,
                                 read = FALSE)
   )
   field <- function(name) vapply(rows, `[[`, "", name)
@@ -19155,9 +19157,10 @@ validate_fetched_source <- function(robots, i, safety_level = "strict",
                                     per_line = FALSE,
                                     extra_crawlers = NULL) {
   source <- robots[i, , drop = FALSE]
+  reach <- source_redirect_reach(source)
   body <- robots$body[[i]]
   if (is.null(body)) {
-    return(unavailable_validation(source, safety_level = safety_level))
+    return(unavailable_validation(source, reach, safety_level = safety_level))
   }
   validated <- validate_document_bytes(
     bytes = body,
@@ -19171,17 +19174,17 @@ validate_fetched_source <- function(robots, i, safety_level = "strict",
     body_truncated = isTRUE(robots$body_truncated[[i]]),
     per_line = per_line,
     extra_crawlers = extra_crawlers,
-    redirects = source_redirects_met(source)
+    reach = reach
   )
-  past_limit <- redirect_past_limit_diagnostic(source)
+  past_limit <- redirect_past_limit_diagnostic(source, reach)
   if (!is.null(past_limit)) {
     validated <- add_document_diagnostic(validated, past_limit)
   }
-  redirect <- redirect_host_diagnostic(source)
+  redirect <- redirect_host_diagnostic(source, reach)
   if (!is.null(redirect)) {
     validated <- add_document_diagnostic(validated, redirect)
   }
-  downgrade <- redirect_downgrade_diagnostic(source)
+  downgrade <- redirect_downgrade_diagnostic(source, reach)
   if (!is.null(downgrade)) {
     validated <- add_document_diagnostic(validated, downgrade)
   }
@@ -19199,12 +19202,11 @@ validate_fetched_source <- function(robots, i, safety_level = "strict",
   validated
 }
 
-unavailable_validation <- function(source, safety_level = "strict") {
+unavailable_validation <- function(source, reach, safety_level = "strict") {
   outcome <- source$fetch_outcome
   status <- source$http_status
   if (outcome %in% c("missing", "http_error") && !is.na(status)) {
-    diagnosis <- status_diagnosis(status, source$retry_after_seconds,
-                                  source_redirects_met(source))
+    diagnosis <- status_diagnosis(status, source$retry_after_seconds, reach)
     severity <- diagnosis$severity
     code <- diagnosis$code
     message <- diagnosis$message
@@ -19223,18 +19225,18 @@ unavailable_validation <- function(source, safety_level = "strict") {
         ),
         source$max_bytes
       ),
-      redirect_past_limit_readings(source)
+      redirect_past_limit_readings(source, reach)
     )
   } else if (identical(outcome, "partial_response")) {
     severity <- "error"
     code <- "acquisition_partial_response"
     message <- paste0(
       "Partial HTTP response was rejected; no body was validated.",
-      redirect_past_limit_readings(source)
+      redirect_past_limit_readings(source, reach)
     )
   } else {
     severity <- "error"
-    diagnosis <- acquisition_diagnosis(source, safety_level = safety_level)
+    diagnosis <- acquisition_diagnosis(source, reach, safety_level)
     if (!is.null(diagnosis)) {
       code <- diagnosis$code
       message <- diagnosis$message
@@ -19274,8 +19276,8 @@ unavailable_validation <- function(source, safety_level = "strict") {
 # The code, severity and message for a robots.txt answered by an HTTP status
 # with no body (ROBO-ybzbxfml). The status is mapped to its policy-table
 # category, and each engine's reading comes from engine_policy_table_v1().
-# `redirects` is how many the fetch met on the way there.
-status_diagnosis <- function(status, retry_after_seconds, redirects = 0L) {
+# `reach` is source_redirect_reach()'s.
+status_diagnosis <- function(status, retry_after_seconds, reach) {
   category <- http_status_category_v1(status)
   if (status %in% c(404L, 410L)) {
     severity <- "info"
@@ -19294,7 +19296,7 @@ status_diagnosis <- function(status, retry_after_seconds, redirects = 0L) {
     code <- "acquisition_http_protocol"
   }
   message <- paste0(
-    "HTTP ", status, ": ", status_engine_readings(category, redirects), "."
+    "HTTP ", status, ": ", status_engine_readings(category, reach), "."
   )
   if (status %in% c(401L, 403L)) {
     message <- paste(
@@ -19317,12 +19319,14 @@ status_diagnosis <- function(status, retry_after_seconds, redirects = 0L) {
 # frame's `terminal_redirect_reason` and `safety_block_reason`, never the
 # wording of `error_message`, which only opens the message.
 #
-# - over_budget, no_location, loop and a transport failure have a policy-table
-#   category (the one resolve_policy_v1() reads for their evidence status), so
-#   each engine's reading comes from engine_policy_table_v1(), as for a status
-#   class: `redirect_over_budget`, `protocol_error` (no engine documents a
-#   malformed redirect; design/engine-profiles.md#redirect-handling) and
-#   `transport` (design/engine-profiles.md#status-policy, network row).
+# - no_location, loop and a transport failure have a policy-table category
+#   (the one resolve_policy_v1() reads for their evidence status), so each
+#   engine's reading comes from engine_policy_table_v1(), as for a status
+#   class: `protocol_error` (no engine documents a malformed redirect;
+#   design/engine-profiles.md#redirect-handling) and `transport`
+#   (design/engine-profiles.md#status-policy, network row).
+# - over_budget has one too, but its message says more than the cell: which
+#   engine stops there and which could go on (redirect_over_budget_detail()).
 # - An empty authority has the `redirect_empty_authority` category, whose
 #   google cell is an observation rather than documentation, so its message
 #   is written out here to say so.
@@ -19337,25 +19341,17 @@ status_diagnosis <- function(status, retry_after_seconds, redirects = 0L) {
 #   five gets to, that engine never saw the outcome, so its reading is that
 #   it stopped (engine_readings_text()). A chain cut short by a limit under
 #   five says nothing of an engine that follows five.
-acquisition_diagnosis <- function(source, safety_level = "strict") {
+acquisition_diagnosis <- function(source, reach, safety_level) {
   terminal <- source$terminal_redirect_reason
   safety <- source$safety_block_reason
   outcome <- source$fetch_outcome
   opening <- sub("\\.$", "", source$error_message)
-  redirects <- source_redirects_met(source)
   readings <- function(category) {
-    paste0(status_engine_readings(category, redirects), ".")
+    paste0(status_engine_readings(category, reach), ".")
   }
   if (identical(terminal, "over_budget")) {
     code <- "acquisition_redirect_over_budget"
-    detail <- if (redirects <= acquire_redirect_limit) {
-      paste(
-        "the fetch's own limit, under the five redirects RFC 9309 asks",
-        "crawlers to follow at least, so no engine reading applies."
-      )
-    } else {
-      readings("redirect_over_budget")
-    }
+    detail <- redirect_over_budget_detail(source, reach)
   } else if (identical(terminal, "no_location")) {
     code <- "acquisition_redirect_no_location"
     detail <- readings("protocol_error")
@@ -19373,7 +19369,7 @@ acquisition_diagnosis <- function(source, safety_level = "strict") {
         "robots.txt, which places no restrictions on crawling"
       ),
       yandex = "not documented", bing = "not documented"
-    ), redirects), ".")
+    ), reach), ".")
   } else if (identical(terminal, "downgrade")) {
     # No engine documents refusing an https-to-http robots.txt redirect;
     # Google, Yandex and RFC 9309 place no scheme condition on one
@@ -19386,7 +19382,7 @@ acquisition_diagnosis <- function(source, safety_level = "strict") {
         google = "no source says it refuses one (inferred to follow it)",
         yandex = "no source says it refuses one (inferred to follow it)",
         bing = "not documented"
-      ), redirects), "."
+      ), reach), "."
     )
   } else if (identical(terminal, "non_http_target")) {
     code <- "acquisition_redirect_non_http"
@@ -19395,7 +19391,7 @@ acquisition_diagnosis <- function(source, safety_level = "strict") {
       "not an engine reading; ", engine_readings_text(c(
         google = "not documented", yandex = "not documented",
         bing = "not documented"
-      ), redirects), "."
+      ), reach), "."
     )
   } else if (identical(outcome, "ssrf_blocked") && !is.na(safety)) {
     code <- "acquisition_safety_refused"
@@ -19405,9 +19401,9 @@ acquisition_diagnosis <- function(source, safety_level = "strict") {
         "robotstxtr's safety refusal (safety_block_reason \"%s\") of an",
         "internal address, which a public crawler could not reach either;",
         "read as an unreachable file: %s."
-      ), safety, status_engine_readings("unreachable_local", redirects))
+      ), safety, status_engine_readings("unreachable_local", reach))
     } else {
-      past_limit <- redirect_past_limit_readings(source)
+      past_limit <- redirect_past_limit_readings(source, reach)
       detail <- paste0(
         sprintf(paste(
           "robotstxtr's safety refusal (safety_block_reason \"%s\"); nothing",
@@ -19434,20 +19430,61 @@ acquisition_diagnosis <- function(source, safety_level = "strict") {
   )
 }
 
-# The redirects a robots frame's row met (redirects_met_v1()).
-source_redirects_met <- function(source) {
-  redirects_met_v1(source$redirect_count, source$terminal_redirect_reason)
+# What a fetch that ran out of redirects says of each engine. One within its
+# own limit could go on to a target the fetch never asked for, so the message
+# says that and not what the engine would find there. After five followed that
+# is Bing alone, up to nine followed; Google and Yandex are past theirs.
+redirect_over_budget_detail <- function(source, reach) {
+  if (all(reach == "cut_short")) {
+    return(paste(
+      "the fetch's own limit, under the five redirects RFC 9309 asks",
+      "crawlers to follow at least, so no engine reading applies."
+    ))
+  }
+  sprintf(
+    paste(
+      "the fetch followed %d and stopped before testing the next target, so",
+      "what is there is unknown. %s."
+    ),
+    source$redirect_count,
+    engine_readings_text(
+      c(google = "", yandex = "", bing = paste(
+        "observed following ten redirects, so it may go on to that target"
+      )),
+      reach
+    )
+  )
+}
+
+# How far Google, Yandex and Bing would have followed the redirects of one
+# robots frame row (redirect_reach_v1()), named by ruleset. Worked out once
+# per source; every message about it reads the same values.
+source_redirect_reach <- function(source) {
+  vapply(
+    c(google = "google", yandex = "yandex", bing = "bing"),
+    function(ruleset) {
+      redirect_reach_v1(
+        redirect_count = source$redirect_count,
+        terminal_redirect_reason = source$terminal_redirect_reason,
+        ruleset = ruleset
+      )
+    }, character(1L)
+  )
+}
+
+# Whether `reach` puts the end of the chain past what some engine follows.
+redirect_past_any_limit <- function(reach) {
+  any(reach == "past_engine_limit")
 }
 
 # The diagnostic row for a file reached past five redirects, which only a
 # `redirect_limit` above five gets to, or NULL: Google stops after five, so
 # every other row of the document describes a file it would not have read.
-redirect_past_limit_diagnostic <- function(source) {
-  redirects <- source_redirects_met(source)
-  if (!isTRUE(redirects > acquire_redirect_limit)) {
+redirect_past_limit_diagnostic <- function(source, reach) {
+  if (!redirect_past_any_limit(reach)) {
     return(NULL)
   }
-  bing <- if (redirects > engine_redirect_limit_v1("bing")) {
+  bing <- if (reach[["bing"]] == "past_engine_limit") {
     engine_past_limit_phrases[["bing"]]
   } else {
     "observed following ten, so it may read this file"
@@ -19461,7 +19498,7 @@ redirect_past_limit_diagnostic <- function(source) {
         "Bing: %s. RFC 9309 (section 2.3.1.2) lets a crawler treat it as",
         "unavailable. The other findings describe the file reached."
       ),
-      redirects, engine_past_limit_phrases[["google"]],
+      source$redirect_count, engine_past_limit_phrases[["google"]],
       engine_past_limit_phrases[["yandex"]], bing
     )
   )
@@ -19470,21 +19507,23 @@ redirect_past_limit_diagnostic <- function(source) {
 # The sentence for an outcome with no engine reading of its own that lies past
 # five redirects: what each engine does with a chain that long. Empty within
 # five.
-redirect_past_limit_readings <- function(source) {
-  redirects <- source_redirects_met(source)
-  if (!isTRUE(redirects > acquire_redirect_limit)) {
+redirect_past_limit_readings <- function(source, reach) {
+  if (!redirect_past_any_limit(reach)) {
     return("")
   }
+  redirects <- redirects_met_v1(
+    source$redirect_count, source$terminal_redirect_reason
+  )
   readings <- engine_readings_text(
-    c(google = "", yandex = "", bing = "observed following ten"), redirects
+    c(google = "", yandex = "", bing = "observed following ten"), reach
   )
   sprintf(" The chain met %d redirects. %s.", redirects, readings)
 }
 
 # The sentence that keeps a redirect row's engine readings true past five
 # redirects; empty within them.
-redirect_past_limit_suffix <- function(source) {
-  if (!isTRUE(source_redirects_met(source) > acquire_redirect_limit)) {
+redirect_past_limit_suffix <- function(reach) {
+  if (!redirect_past_any_limit(reach)) {
     return("")
   }
   paste(
@@ -19512,7 +19551,7 @@ redirect_past_limit_suffix <- function(source) {
 # rurl::get_domain() (so a.example.co.uk and b.example.co.uk are one site); an
 # IP literal, or a host with no registrable domain, is compared whole. The
 # engine readings are design/engine-profiles.md, section 3, "Within budget".
-redirect_host_diagnostic <- function(source) {
+redirect_host_diagnostic <- function(source, reach) {
   if (identical(source$robots_url, source$effective_url)) {
     return(NULL)
   }
@@ -19556,7 +19595,7 @@ redirect_host_diagnostic <- function(source) {
       "missing; any lines on it were read as directives anyway."
     )
   }
-  message <- paste0(message, redirect_past_limit_suffix(source))
+  message <- paste0(message, redirect_past_limit_suffix(reach))
   validation_diagnostic(
     source$source_id, NA_integer_, severity, code, NA_character_,
     NA_character_, message
@@ -19573,7 +19612,7 @@ redirect_host_diagnostic <- function(source) {
 # "from -> to"; the URLs are printed as stored. Severity info: no engine
 # conditions a redirect on its scheme (design/engine-profiles.md, section 3,
 # "Within budget").
-redirect_downgrade_diagnostic <- function(source) {
+redirect_downgrade_diagnostic <- function(source, reach) {
   hops <- source$redirect_hops[[1L]]
   count <- source$redirect_count
   if (length(hops) == 0L || length(count) != 1L || is.na(count)) {
@@ -19600,7 +19639,7 @@ redirect_downgrade_diagnostic <- function(source) {
     ),
     toString(pairs)
   )
-  message <- paste0(message, redirect_past_limit_suffix(source))
+  message <- paste0(message, redirect_past_limit_suffix(reach))
   validation_diagnostic(
     source$source_id, NA_integer_, "info", "redirect_downgrade_followed",
     NA_character_, NA_character_, message
@@ -19635,9 +19674,9 @@ add_document_diagnostic <- function(validated, diagnostic) {
   list(document = document, diagnostics = diagnostics)
 }
 
-# "Google: ...; Yandex: ...; Bing: ..." for one policy-table category, met
-# after `redirects` redirects.
-status_engine_readings <- function(category, redirects = 0L) {
+# "Google: ...; Yandex: ...; Bing: ..." for one policy-table category, met at
+# the end of a chain of that `reach` (source_redirect_reach()), or of none.
+status_engine_readings <- function(category, reach = NULL) {
   table <- engine_policy_table_v1()
   rulesets <- c(google = "google", yandex = "yandex", bing = "bing")
   phrases <- vapply(rulesets, function(ruleset) {
@@ -19647,14 +19686,13 @@ status_engine_readings <- function(category, redirects = 0L) {
       ruleset, category, row$policy_status[[1L]], row$policy_action[[1L]]
     )
   }, character(1L))
-  if (identical(category, "redirect_over_budget")) {
-    redirects <- 0L
-  }
-  engine_readings_text(phrases, redirects)
+  engine_readings_text(phrases, reach)
 }
 
 # What each engine does past its own redirect limit
-# (engine_redirect_limits_v1()), for an outcome it never got to.
+# (engine_redirect_limits_v1()), for an outcome it never got to. Google's
+# robots.txt spec, 3xx: it "stops and treats it as a 404"
+# (design/engine-fetch-rules-sources.md, Google, "After the last hop").
 engine_past_limit_phrases <- c(
   google = paste(
     "stops after five redirects and treats it as a 404, which places no",
@@ -19665,12 +19703,12 @@ engine_past_limit_phrases <- c(
 )
 
 # "Google: ...; Yandex: ...; Bing: ..." from one phrase per engine. An engine
-# whose limit `redirects` passes never saw the outcome the phrases are about,
-# so it gets its past-limit phrase instead.
-engine_readings_text <- function(phrases, redirects = 0L) {
+# past its limit (`reach`) never saw the outcome the phrases are about, so it
+# gets its past-limit phrase instead.
+engine_readings_text <- function(phrases, reach = NULL) {
   engines <- c(google = "Google", yandex = "Yandex", bing = "Bing")
   for (ruleset in names(engines)) {
-    if (isTRUE(redirects > engine_redirect_limit_v1(ruleset))) {
+    if (identical(reach[[ruleset]], "past_engine_limit")) {
       phrases[[ruleset]] <- engine_past_limit_phrases[[ruleset]]
     }
   }
@@ -19679,12 +19717,7 @@ engine_readings_text <- function(phrases, redirects = 0L) {
 
 status_policy_phrase <- function(ruleset, category, status, action) {
   if (identical(status, "evaluated") && identical(action, "allow_all")) {
-    if (identical(ruleset, "google") &&
-          identical(category, "redirect_over_budget")) {
-      # Google's robots.txt spec, 3xx: it "stops and treats it as a 404"
-      # (design/engine-fetch-rules-sources.md, Google, "After the last hop").
-      "may stop and treat it as a 404, which places no restrictions on crawling"
-    } else if (identical(ruleset, "yandex")) {
+    if (identical(ruleset, "yandex")) {
       "places no restrictions on crawling"
     } else {
       "may treat it as no robots.txt, which places no restrictions on crawling"

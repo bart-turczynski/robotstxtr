@@ -1174,9 +1174,10 @@ whole. \cr
 \code{acquisition_partial_response} \tab error \tab
 A partial HTTP response was rejected. \cr
 \code{acquisition_redirect_over_budget} \tab error \tab
-The redirect chain went past \code{redirect_limit}, five by default;
-\code{message} says what Google, Yandex and Bing may do, unless the
-limit was under five. \cr
+The redirect chain went past \code{redirect_limit}, five by default,
+and the fetch stopped before testing the next target. \code{message}
+says which of Google, Yandex and Bing stops there and which could go
+on, unless the limit was under five. \cr
 \code{acquisition_redirect_no_location} \tab error \tab
 A 3xx named no target to follow; no engine documents what it does. \cr
 \code{acquisition_redirect_loop} \tab error \tab

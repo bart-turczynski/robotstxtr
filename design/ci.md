@@ -1,8 +1,8 @@
 # robotstxtr's CI
 
 robotstxtr runs fleet-ci's tiered CI (seor ADR 0012). `.gitlab-ci.yml`
-includes fleet-ci's `templates/r-package.yml`, pinned by commit SHA (v1.5.0,
-`3eb3ef76`), and sets package variables and two jobs of its own: `x-floor`,
+includes fleet-ci's `templates/r-package.yml`, pinned by commit SHA (v1.6.0,
+`26d8e667`), and sets package variables and two jobs of its own: `x-floor`,
 in place of the template's `t2-floor` (`FLEET_FLOOR: "false"`; "Gaps
 accepted", below), and `x-macos`, the macOS check ("macOS", below);
 `.fleet-ci.yml` holds the local gate's settings, and

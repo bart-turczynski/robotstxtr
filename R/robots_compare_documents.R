@@ -844,7 +844,7 @@ cd_documents_frame <- function(documents) {
   }
   if (anyDuplicated(id) > 0L) {
     cd_invalid_documents(sprintf(
-      "`document_id` %s is duplicated.", id[[anyDuplicated(id)]]
+      "`document_id` on row %d repeats an earlier row.", anyDuplicated(id)
     ))
   }
   cols <- list(
@@ -1082,11 +1082,11 @@ cd_default_pairs <- function(docs, rows, readers) {
     robots_abort(
       sprintf(
         paste(
-          "Ambiguous order: document `%s` shares its comparison set and scope",
-          "with another document and has %s `order`. Give each document of a",
-          "set and scope a distinct `order`, or pass `pairs`."
+          "Ambiguous order: document row %d shares its comparison set and",
+          "scope with another document and has %s `order`. Give each document",
+          "of a set and scope a distinct `order`, or pass `pairs`."
         ),
-        docs$document_id[[at]],
+        at,
         if (is.na(ord[[at]])) "no" else "a tied"
       ),
       "robotstxtr_ambiguous_order"
@@ -1444,7 +1444,7 @@ cd_body_returning <- function(docs, rows, labels, intake) {
     out[members] <- cd_returning_walk(labels[members], state[members])
   }
   if (length(unordered) > 0L) {
-    cd_warn_unordered(docs, rows, unordered)
+    cd_warn_unordered(unordered)
   }
   out
 }
@@ -1496,25 +1496,31 @@ cd_returning_walk <- function(label, state) {
   out
 }
 
-cd_warn_unordered <- function(docs, rows, first) {
-  set <- docs$comparison_set
-  set_name <- if (is.null(set)) {
-    rep("(the default set)", length(first))
-  } else {
-    as.character(set[first])
-  }
-  where <- sprintf("set %s, scope %s", set_name, rows$scope[first])
+# `first` is the first document row of each set and scope left out. The
+# message gives the rows, not the set name or the scope, which holds a host
+# (#83).
+cd_warn_unordered <- function(first) {
+  one <- length(first) == 1L
   warning(structure(
     class = c("robotstxtr_recurrence_unordered", "warning", "condition"),
     list(
       message = paste0(
-        "body_returning was not computed for ",
-        paste(where, collapse = "; "),
-        ": its documents have no usable order (a missing or tied `order`)."
+        "body_returning was not computed for the ",
+        if (one) "set and scope of " else "sets and scopes of ",
+        cd_document_rows(first),
+        if (one) ": its" else ": their",
+        " documents have no usable order (a missing or tied `order`)."
       ),
       call = NULL
     )
   ))
+}
+
+# "document row 1", "document rows 1, 3": how a message names documents,
+# whose IDs and URLs it leaves out (#83).
+cd_document_rows <- function(rows) {
+  paste0(if (length(rows) == 1L) "document row " else "document rows ",
+         toString(rows))
 }
 
 # --- Tables -------------------------------------------------------------------
@@ -1935,10 +1941,10 @@ cd_probe_target <- function(urls) {
 #   own fetch value, "no_location" for a stored 3xx (cd_fetch_result()),
 #   "none" otherwise. So a fetch that ran out of redirects on a 301 and a
 #   stored 301 never share a key;
-# - `past_five`: how many redirects past five the chain of a `url` row met,
-#   0 for every other: past an engine's own limit the row is no longer read
-#   by the file reached (redirect_reach_v1()), so the same bytes behind three
-#   and behind seven redirects never share a key.
+# - `past_five`: how many redirects past five the chain of a `url` row met
+#   (redirects_past_five_v1()), 0 for every other: past an engine's own limit
+#   the row is no longer read by the file reached (redirect_reach_v1()), so
+#   the same bytes behind three and behind seven redirects never share a key.
 # NA throughout for a document that is not `ok` or has neither a body nor
 # a status: it has no cells.
 cd_cell_keys <- function(docs, intake, labels) {
@@ -1970,10 +1976,10 @@ cd_cell_keys <- function(docs, intake, labels) {
   redirect[url_row] <- intake$fetch$terminal_redirect_reason[url_row]
   redirect[!url_row & !is.na(http) & http >= 300L & http <= 399L] <-
     "no_location"
-  met <- redirects_met_v1(intake$fetch$redirect_count, redirect)
   past_five <- rep(0L, n)
-  past <- url_row & !is.na(met) & met > acquire_redirect_limit
-  past_five[past] <- as.integer(met[past] - acquire_redirect_limit)
+  past_five[url_row] <- redirects_past_five_v1(
+    intake$fetch$redirect_count[url_row], redirect[url_row]
+  )
   keep <- !is.na(label)
   key <- rep(NA_character_, n)
   key[keep] <- paste(label, state, http, termination, redirect,
@@ -2212,7 +2218,7 @@ cd_reader_cells <- function(reader, evidence, key_table, key, token, url,
 # the cells and the reader views (cd_view_outcomes()) both read it, so the
 # two levels decide each evaluation key through the same call. Returns the
 # result `res`, `refused`, whether the engine warned that claude refused
-# a host (muffled: the engine names its internal source ids, so the caller
+# a host (muffled: the engine names its internal evidence rows, so the caller
 # says the documents instead), and `hit`, whether each row read that
 # refusal.
 cd_evaluate <- function(reader, url, token, key, evidence, url_normalization) {
@@ -2354,10 +2360,9 @@ cd_decisions <- function(docs, rows, intake, labels, plan, readers, tokens,
   key_table <- key_table[!is.na(key_table$key) &
                            !duplicated(key_table$key), , drop = FALSE]
   # Each key's documents, as a warning names them.
-  ids <- split(docs$document_id, factor(keys$key, levels = key_table$key))
-  key_table$documents <- vapply(ids, function(x) {
-    paste0("`", x, "`", collapse = ", ")
-  }, character(1L), USE.NAMES = FALSE)
+  of_key <- split(seq_along(keys$key), factor(keys$key, levels = key_table$key))
+  key_table$documents <- vapply(of_key, cd_document_rows, character(1L),
+                                USE.NAMES = FALSE)
   eval_urls <- cd_probe_eval_urls(probes)
   ep <- cd_eval_plan(keys, plan, evidence, tokens, probes, eval_urls)
   # With no evidence or no probe each batch is empty and typed alike.

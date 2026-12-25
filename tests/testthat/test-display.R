@@ -130,6 +130,139 @@ test_that("a refusal note names its source by evidence row", {
   expect_no_match(shown, "leak")
 })
 
+# Messages name a file or document by its row (#83).
+
+leak_big <- paste0("User-agent: *\nDisallow: /a\n#", strrep("x", 500001L))
+
+leak_compare <- function(...) {
+  robots_compare_documents(..., tokens = "Claude-User", urls = leak_url,
+                           derive_probes = FALSE)
+}
+
+test_that("the claude refusal warning gives evidence rows, not source ids", {
+  local_fake_ssrfr(function(req) {
+    small <- grepl("small", req$url, fixed = TRUE)
+    fake_response(200L, body = if (small) "" else leak_big)
+  })
+  engine <- function(urls) {
+    w <- expect_warning(
+      x <- robots_evaluate_url_v1(urls, robots_product_token = "Claude-User",
+                                  reader = "claude"),
+      class = "robotstxtr_claude_host_refused"
+    )
+    refused <- x$evidence$source_id %in%
+      x$results$source_id[!is.na(x$results$policy_note)]
+    list(message = conditionMessage(w), rows = which(refused))
+  }
+  one <- engine(c("https://small.example/", leak_url, leak_url))
+  expect_identical(one$rows, 2L)
+  expect_match(
+    one$message,
+    "host of the robots.txt file in evidence row 2 (500,029 bytes), over its",
+    fixed = TRUE
+  )
+  two <- engine(c(leak_url, "https://small.example/", "https://leak2.example"))
+  expect_identical(two$rows, c(1L, 3L))
+  expect_match(
+    two$message,
+    paste("hosts of the robots.txt files in evidence rows 1 (500,029 bytes),",
+          "3 (500,029 bytes), over its"),
+    fixed = TRUE
+  )
+  text <- expect_warning(
+    robots_evaluate_text_v1(leak_big, leak_url, "Claude-User",
+                            reader = "claude", source_id = "leaksource"),
+    "evidence row 1 (500,029 bytes)", fixed = TRUE,
+    class = "robotstxtr_claude_host_refused"
+  )
+  expect_no_match(c(one$message, two$message, conditionMessage(text)), "leak")
+})
+
+test_that("a comparison's claude warning gives document rows, not IDs", {
+  docs <- data.frame(
+    document_id = c("leakdoc1", "leakdoc2", "leakdoc3", "leakdoc4"),
+    text = c(leak_big, "User-agent: *\n", leak_big, paste0(leak_big, "y")),
+    order = 1:4
+  )
+  w <- expect_warning(leak_compare(docs, readers = "claude"),
+                      class = "robotstxtr_claude_host_refused")
+  expect_match(
+    conditionMessage(w),
+    paste("so the claude cells of document rows 1, 3 (500,029 bytes);",
+          "document row 4 (500,030 bytes) read that policy outcome"),
+    fixed = TRUE
+  )
+  expect_no_match(conditionMessage(w), "leak")
+})
+
+test_that("the unordered warning gives document rows, not sets or hosts", {
+  local_fake_ssrfr(function(req) fake_response(200L, body = "User-agent: *\n"))
+  unordered <- function(url, set) {
+    n <- length(url)
+    docs <- data.frame(document_id = paste0("leakdoc", seq_len(n)), url = url,
+                       comparison_set = set)
+    w <- expect_warning(
+      leak_compare(docs, readers = "google", max_requests = 10,
+                   pairs = data.frame(from_document_id = "leakdoc1",
+                                      to_document_id = "leakdoc2")),
+      class = "robotstxtr_recurrence_unordered"
+    )
+    expect_no_match(conditionMessage(w), "leak|https?:")
+    conditionMessage(w)
+  }
+  expect_identical(
+    unordered(rep(leak_url, 2L), "leakset"),
+    paste("body_returning was not computed for the set and scope of document",
+          "row 1: its documents have no usable order (a missing or tied",
+          "`order`).")
+  )
+  # The sets sort against the rows, which come in input order all the same.
+  expect_identical(
+    unordered(rep(leak_url, 4L), c("leakz", "leakz", "leaka", "leaka")),
+    paste("body_returning was not computed for the sets and scopes of",
+          "document rows 1, 3: their documents have no usable order (a",
+          "missing or tied `order`).")
+  )
+})
+
+test_that("errors about a document give its row, not its ID", {
+  fails <- function(id, order, class) {
+    docs <- data.frame(document_id = id, text = "User-agent: *\n",
+                       order = order)
+    err <- expect_error(leak_compare(docs, readers = "google"), class = class)
+    expect_no_match(conditionMessage(err), "leak")
+    conditionMessage(err)
+  }
+  ids <- c("leakdoc1", "leakdoc2", "leakdoc3")
+  expect_match(
+    fails(ids, c(1, NA, 2), "robotstxtr_ambiguous_order"),
+    paste("^Ambiguous order: document row 2 shares its comparison set and",
+          "scope with another document and has no `order`\\.")
+  )
+  expect_match(fails(ids, c(1, 2, 1), "robotstxtr_ambiguous_order"),
+               "document row 3 shares .* has a tied `order`\\.")
+  expect_match(
+    fails(c("leakdoc1", "leakdoc2", "leakdoc1"), 1:3,
+          "robotstxtr_invalid_documents"),
+    "`document_id` on row 3 repeats an earlier row.", fixed = TRUE
+  )
+})
+
+test_that("an ssrfr defect keeps its text in the error's detail field", {
+  local_fake_ssrfr(function(req) {
+    stop(structure(class = c("ssrfr_error", "error", "condition"),
+                   list(message = paste("defect at", req$url), call = NULL)))
+  })
+  err <- expect_error(robots_fetch(leak_url),
+                      class = "robotstxtr_acquisition_error")
+  expect_identical(
+    conditionMessage(err),
+    paste("ssrfr refused the acquisition request. Its own message is in the",
+          "error's `detail` field.")
+  )
+  expect_match(err$detail, "leakhost.example/robots.txt", fixed = TRUE)
+})
+
 test_that("an empty result displays its header", {
   none <- character()
   objects <- list(

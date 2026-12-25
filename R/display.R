@@ -32,7 +32,16 @@
 #' * `saveRDS()`, `serialize()` and any other export: treat the files as
 #'   private;
 #' * [robots_body()], which shows the start of the stored file;
-#' * warnings and error conditions, which can quote an input.
+#' * [robots_inspect_user_agents()], which returns a plain list holding the
+#'   file's user agents and bytes, and [robots_origin_key()], which returns
+#'   URLs;
+#' * errors about an argument you typed, which repeat the value so you can
+#'   find it: an unknown `source_id`, column name or matcher backend, a
+#'   crawler name in `extra_crawlers`, the valid part of a product token, or
+#'   a range in `fetch_allow_ranges`;
+#' * the `detail` field of a `robotstxtr_acquisition_error` condition.
+#'
+#' Other warnings and errors about one file or document give its row number.
 #'
 #' @param x,object A result object: `robots_fetches`, `robots_decisions`,
 #'   `robots_engine_decisions_v1`, `robots_fetch_comparison`,

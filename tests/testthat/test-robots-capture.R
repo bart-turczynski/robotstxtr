@@ -408,6 +408,9 @@ test_that("private errors hide condition text and leave capture unfinished", {
   )
   err <- tryCatch(robots_fetch("https://a.com", capture = x), error = identity)
   expect_s3_class(err, "robotstxtr_acquisition_error")
+  expect_identical(conditionMessage(err),
+                   "ssrfr refused the acquisition request.")
+  expect_false("detail" %in% names(err))
   expect_length(grepRaw("private-marker", serialize(err, NULL)), 0L)
   expect_false(robots_capture_data(x)$finished)
   expect_false(robots_capture_data(x)$complete)

@@ -1873,18 +1873,22 @@ claude_refusal_size_v1 <- function(evidence) {
   )
 }
 
-# One warning per call, naming each refused source and its size. When a
-# refused row's token is not Claude-User, the message says the refusal is
-# assumed for it (design/reader-token-model.md section 3.4).
+# One warning per call, giving each refused file's evidence row (the names of
+# `sources`) and its size, never its source id (#83). When a refused row's
+# token is not Claude-User, the message says the refusal is assumed for it
+# (design/reader-token-model.md section 3.4).
 warn_claude_host_refused_v1 <- function(sources, other_token = FALSE) {
   warning(structure(
     class = c("robotstxtr_claude_host_refused", "warning", "condition"),
     list(
       message = paste0(
         "reader = \"claude\": Claude's API refuses every URL on the ",
-        "host of robots.txt source ",
-        paste0("`", names(sources), "` (", sources, " bytes)",
-               collapse = ", "),
+        if (length(sources) == 1L) {
+          "host of the robots.txt file in evidence row "
+        } else {
+          "hosts of the robots.txt files in evidence rows "
+        },
+        paste0(names(sources), " (", sources, " bytes)", collapse = ", "),
         ", over its 500,000-byte limit. Those rows are `disallow_all` ",
         "(`reason = \"policy_disallow_all\"`); see `policy_note`.",
         if (other_token) {
@@ -2983,79 +2987,6 @@ policy_table_result_v1 <- function(policy_table, category, ruleset) {
   )
 }
 
-# How many redirects each ruleset's engine follows for robots.txt, and past
-# which a row stops describing what the fetch reached (ADR 0001 section 4).
-# The fetch's own `redirect_limit` never depends on it.
-#
-# - google: five, then "treats it as a 404" [documented].
-# - yandex: no documented count; five is the package's fallback. One date of
-#   log evidence shows four, too little to move it.
-# - bing: ten, observed on three dates; past ten is unknown.
-# - rfc9309 and assumed_rfc9309: NA, no maximum. RFC 9309 section 2.3.1.2 asks
-#   for at least five and only permits (MAY) giving up past them, so a
-#   compliant crawler may read the file wherever the chain ends.
-#
-# The rows with a `reader` are the AI readers' own: claude and chatgpt were
-# seen following six, gemini was not measured.
-engine_redirect_limits_v1 <- function() {
-  profiles <- "design/engine-profiles.md#redirect-handling"
-  presets <- agent_preset_policy_source_v1()
-  data.frame(
-    ruleset = c("google", "yandex", "bing", "rfc9309", "assumed_rfc9309",
-                "google", "google", "google"),
-    reader = c(rep(NA_character_, 5L), "chatgpt", "claude", "gemini"),
-    redirects_followed = c(5L, 5L, 10L, NA, NA, 6L, 6L, 5L),
-    provenance = c("documented", "application_choice", "observed",
-                   "application_choice", "application_choice", "observed",
-                   "observed", "application_choice"),
-    source = c(rep(profiles, 5L), rep(presets, 3L)),
-    stringsAsFactors = FALSE
-  )
-}
-
-# The limit of `ruleset`, or of an agent `reader`; NA for none.
-engine_redirect_limit_v1 <- function(ruleset, reader = NULL) {
-  limits <- engine_redirect_limits_v1()
-  row <- if (isTRUE(reader %in% agent_preset_ids_v1())) {
-    which(limits$reader == reader)
-  } else {
-    which(is.na(limits$reader) & limits$ruleset == ruleset)
-  }
-  limits$redirects_followed[[row]]
-}
-
-# The followable redirects a chain met: those followed, and the one it
-# stopped at when it was not followed (acquire_chain() counts a target it
-# asked for, or was refused by its address, as followed). A 3xx that names no
-# target is no redirect to follow, so `no_location` adds none. Vectorized.
-redirects_met_v1 <- function(redirect_count, terminal_redirect_reason) {
-  stopped <- terminal_redirect_reason %in% c(
-    "over_budget", "loop", "empty_authority", "downgrade", "non_http_target"
-  )
-  redirect_count + stopped
-}
-
-# What a chain says of an engine: "past_engine_limit" when it met more
-# redirects than the engine follows, "cut_short" when the fetch's own limit
-# stopped it within the five every ruleset is read to follow, else
-# "within_limit". A chain the fetch stopped after five but short of the
-# engine's limit (bing, at the default) keeps its `redirect_over_budget`
-# cell.
-redirect_reach_v1 <- function(evidence, ruleset, reader = NULL) {
-  terminal <- evidence$terminal_redirect_reason
-  met <- redirects_met_v1(evidence$redirect_count, terminal)
-  if (!isTRUE(met > 0L)) {
-    return("within_limit")
-  }
-  if (identical(terminal, "over_budget") && met <= acquire_redirect_limit) {
-    return("cut_short")
-  }
-  if (isTRUE(met > engine_redirect_limit_v1(ruleset, reader))) {
-    return("past_engine_limit")
-  }
-  "within_limit"
-}
-
 # The policy-table category of a final HTTP status. 206 is not reached here:
 # its evidence status is `partial`. A 1xx or a status outside 100-599 is a
 # protocol error. robots_validate_url() uses it too (ROBO-ybzbxfml).
@@ -3126,12 +3057,17 @@ ceiling_cut_readable_v1 <- function(evidence, ruleset,
 # in: past the engine's own limit it never saw that end, so the row is the
 # ruleset's `redirect_over_budget` cell, as it is when the fetch itself stops
 # there. A chain a `redirect_limit` under five cut short says nothing of an
-# engine that follows five.
+# engine that follows five. When the fetch ran out while the engine could go
+# on ("fetch_exhausted"), the cell is that same one, by its evidence status.
 resolve_policy_v1 <- function(evidence, ruleset, policy_table,
                               matcher_backend = NA_character_,
                               reader = NULL) {
   evidence_status <- evidence$evidence_status
-  reach <- redirect_reach_v1(evidence, ruleset, reader)
+  reach <- redirect_reach_v1(
+    redirect_count = evidence$redirect_count,
+    terminal_redirect_reason = evidence$terminal_redirect_reason,
+    ruleset = ruleset, reader = reader
+  )
   if (identical(reach, "cut_short")) {
     return(policy_result_v1(
       "not_evaluated", NA_character_, "redirect_limit_below_five",
@@ -3817,7 +3753,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
   source_of <- integer(n)
   body_cut <- rep(FALSE, n)
   readable_bodies <- vector("list", length(evidence$source_id))
-  # The sources Claude-User refuses whole, named by source id, valued by
+  # The sources Claude-User refuses whole, named by evidence row, valued by
   # the size the warning gives.
   refused_sources <- character()
   refused_other <- FALSE
@@ -3860,7 +3796,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
       matched_rule_type[[i]] <- "none"
       if (identical(policy$policy_reason, "claude_file_over_500000_bytes")) {
         policy_note[[i]] <- claude_refusal_note_v1(ev, product_token[[i]])
-        refused_sources[[ev$source_id]] <- claude_refusal_size_v1(ev)
+        refused_sources[[as.character(evidence_index)]] <-
+          claude_refusal_size_v1(ev)
         refused_other <- refused_other ||
           !claude_measured_token_v1(product_token[[i]])
       }
