@@ -1368,10 +1368,13 @@ the \code{*} Disallow, those of the crawler's Allows, and the \code{*} Disallow 
 under the literal prefix of each Allow (\verb{/creativegroup/_print.html} for
 \verb{Allow: /creativegroup/} and \verb{Disallow: /*_print.html}). Google's matcher
 decides every read, so a reported path is exact; an overlap no candidate
-shows is skipped. A \code{*} Disallow the crawler loses outright is
-\code{wildcard_disallows_not_inherited}'s, not this code's. When every path is
-reopened by an every-path Allow (\verb{Disallow: /} with \verb{Allow: /}), the group
-grants everything on purpose, so the row is info.
+shows is skipped. For Bing's and Yandex's crawlers the package's matcher for
+them is asked too, and a path it blocks is left out: Google's counts each
+\code{*} and a final \code{$} in a rule's length and Yandex's does not. A \code{*}
+Disallow the crawler loses outright is \code{wildcard_disallows_not_inherited}'s,
+not this code's. When every path is reopened by an every-path Allow
+(\verb{Disallow: /} with \verb{Allow: /}), the group grants everything on purpose, so
+the row is info.
 
 The three wildcard codes name each crawler by its value as written. When
 Google's matcher cuts that value (\code{Peer39_Crawler}, read as \code{Peer}), the

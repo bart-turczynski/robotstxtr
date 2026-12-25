@@ -191,3 +191,29 @@ yandex_rule_lines <- function(bytes, tokens) {
 # In place of yandex_findings_hold() for a check that is given no file to ask
 # about.
 yandex_not_asked <- function(group, ...) rep(TRUE, length(group))
+
+# Whether the matcher that speaks for each crawler `key` blocks `path`: Bing's
+# for its two crawlers, Yandex's for a name that starts as Yandex's own do.
+# FALSE for any other crawler, whose reader is Google's. Past a cost
+# of `most` for a reader (matcher_url_cost()) the rest are not asked, and TRUE.
+crawler_reader_blocks <- function(doc, key, path, most = 4e6) {
+  blocked <- logical(length(path))
+  readers <- list(
+    list(match_bing_v1, key %in% names(bing_crawler_labels)),
+    list(match_yandex_v1, startsWith(key, "yandex"))
+  )
+  for (reader in readers) {
+    own <- which(reader[[2L]])
+    asked <- seq_along(own) <= most / matcher_url_cost(doc)
+    blocked[own[!asked]] <- TRUE
+    own <- own[asked]
+    if (length(own) == 0L) {
+      next
+    }
+    found <- reader[[1L]](rep(list(doc$bytes), length(own)),
+                          paste0("https://example.com", path[own]), key[own])
+    blocked[own] <- !is.na(found$url_decision) &
+      found$url_decision == "disallow"
+  }
+  blocked
+}

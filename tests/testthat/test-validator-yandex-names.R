@@ -312,6 +312,69 @@ test_that("a file whose names share their rules keeps its path rows", {
               "rule_prefix_sibling"), codes)
 })
 
+# allow_reopens_wildcard_disallow and each crawler's own matcher (#105) -------
+
+# The path and the Allow line a row says each crawler gets.
+reopened_paths <- function(message) {
+  found <- regmatches(message, gregexpr(
+    "\\S+ \\(allowed by Allow: \\S+ on line [0-9]+", message
+  ))[[1L]]
+  data.frame(path = sub(" .*$", "", found),
+             line = as.integer(sub("^.* ", "", found)))
+}
+
+test_that("a reopened path is allowed for each crawler the row names", {
+  readers <- c(YandexBot = "yandex", Yandex = "yandex",
+               YandexImages = "yandex", YandexAdditionalBot = "yandex",
+               bingbot = "bing", adidxbot = "bing", Googlebot = "google")
+  star <- c("Disallow: /ab/c", "Disallow: /q", "Disallow: /*z")
+  files <- list(c("Disallow: /ab", "Allow: /a*"),
+                c("Disallow: /ab/c", "Allow: /ab/c$"),
+                c("Disallow: /q", "Allow: /q/z"),
+                c("Disallow: /ab", "Disallow: /q", "Allow: /a*", "Allow: /q/z"),
+                c("Disallow: /*z", "Allow: /a**z"))
+  shown <- character()
+  for (rules in files) {
+    txt <- yandex_names_body("User-agent: *", star, "",
+                             paste("User-agent:", names(readers)), rules)
+    rows <- yandex_names_rows(txt, "allow_reopens_wildcard_disallow")
+    for (message in rows$message) {
+      named <- names(readers)[vapply(names(readers), function(name) {
+        grepl(paste0("\\b", name, "\\b"), sub(" obey.*$", "", message))
+      }, NA)]
+      shown <- c(shown, named)
+      paths <- reopened_paths(message)
+      expect_gt(nrow(paths), 0L)
+      for (name in named) {
+        found <- robots_evaluate_text_v1(
+          txt, paste0("https://example.com", paths$path), name,
+          readers[[name]], readers[[name]]
+        )$results
+        expect_identical(found$url_decision, rep("allow", nrow(paths)),
+                         label = paste(name, txt))
+        expect_identical(found$matched_line, paths$line,
+                         label = paste(name, txt))
+      }
+    }
+  }
+  expect_setequal(shown, names(readers))
+})
+
+test_that("a path Yandex's matcher blocks is listed as not inherited", {
+  txt <- yandex_names_body("User-agent: *", "Disallow: /ab/c", "",
+                           "User-agent: YandexBot", "User-agent: examplebot",
+                           "User-agent: bingbot", "Disallow: /ab",
+                           "Allow: /a*")
+  expect_identical(yandex_names_answer(txt, "/ab/c", "YandexBot"),
+                   "disallow 7")
+  rows <- yandex_names_rows(txt, inheritance_codes)
+  expect_identical(rows$code, c("allow_reopens_wildcard_disallow",
+                                "wildcard_rules_not_inherited"))
+  expect_match(rows$message[[1L]], "^examplebot and bingbot obey only")
+  expect_match(rows$message[[2L]], "^YandexBot obeys only this group")
+  expect_match(rows$message[[2L]], "Disallow: /ab/c (line 2)", fixed = TRUE)
+})
+
 test_that("a changed file is the file with its line added or left out", {
   lines <- lapply(c("a", "", "bc"), charToRaw)
   changed <- function(...) {
@@ -353,4 +416,29 @@ test_that("a row holds for a third crawler of Yandex's in its group", {
   code <- "rule_end_anchor_query"
   expect_identical(nrow(yandex_names_rows(body(""), code)), 0L)
   expect_identical(nrow(yandex_names_rows(body(NULL), code)), 1L)
+})
+
+test_that("the cost of asking a matcher counts every line it reads", {
+  few <- yandex_names_body("User-agent: Yandex", "Disallow: /a")
+  named <- yandex_names_body(paste0("User-agent: Yandex", letters),
+                             "Disallow: /a")
+  blank <- yandex_names_body("User-agent: Yandex", "Disallow: /a",
+                             character(500), paste("#", strrep("x", 1e4)))
+  long <- yandex_names_body("User-agent: Yandex",
+                            paste0("Disallow: /a", strrep("*", 1988)))
+  asked <- lapply(c(few, named, blank, long), function(txt) {
+    doc <- validation_document(charToRaw(txt), charToRaw(txt), FALSE)
+    # A path no rule blocks: TRUE only where it is not asked.
+    past <- crawler_reader_blocks(doc, rep("yandexbot", 30L), rep("/b", 30L),
+                                  most = 81)
+    list(past = sum(past),
+         cost = yandex_claim_costs(doc, yandex_claims(
+           c("/b", "/b"), TRUE, added = c("", "Allow: /b")
+         )))
+  })
+  expect_identical(vapply(asked, `[[`, 1L, "past"), c(0L, 28L, 0L, 30L))
+  expect_equal(vapply(asked, function(x) x$cost[[1L]], 1),
+               c(2.6, 27.6, 2.6, 102))
+  expect_gt(asked[[2L]]$cost[[2L]], 5 * 27)
+  expect_gt(asked[[3L]]$cost[[2L]], 1000)
 })

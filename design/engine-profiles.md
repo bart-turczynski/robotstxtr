@@ -684,7 +684,9 @@ that start with the Disallow's literal part, and, for a Disallow with a `*`, the
 each Allow prefix that starts with its literal part (`Allow: /creativegroup/` with
 `Disallow: /*_print.html` gives `/creativegroup/_print.html`; the `x` and `/x` suffixes are not
 added there). Every read is the matcher's, so a reported path is exact; an overlap no candidate shows
-is skipped, never approximated. The row names each reopened path with its Allow and its `*`
+is skipped, never approximated. A path that a Bing or Yandex crawler's own matcher blocks is not
+reported for it (#105): Yandex's counts neither `*` nor a final `$`, so under `Disallow: /ab` and
+`Allow: /a*` it blocks `/ab/c`, which Google's allows. The row names each reopened path with its Allow and its `*`
 Disallow, ten at most, and those Disallows leave the group's `wildcard_rules_not_inherited` row. A
 `*` Disallow the crawler loses outright (§5g) is not reported again here. The ignore-`*` crawlers of
 §5g are exempt. A row whose every path is reopened by an every-path Allow (`Disallow: /` with

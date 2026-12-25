@@ -422,7 +422,8 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
       apart = yandex_names$key[yandex_names$apart],
       obeyed = if (!is.null(bing_follows)) {
         bing_yandex_rule_lines(bytes, bing_follows)
-      }
+      },
+      blocks = function(key, path) crawler_reader_blocks(doc, key, path)
     )
   }
   # A line a join, cut, hidden-directive or inheritance report owns is

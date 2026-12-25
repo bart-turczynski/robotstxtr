@@ -1325,10 +1325,13 @@ validation_unsupported <- c(
 #' under the literal prefix of each Allow (`/creativegroup/_print.html` for
 #' `Allow: /creativegroup/` and `Disallow: /*_print.html`). Google's matcher
 #' decides every read, so a reported path is exact; an overlap no candidate
-#' shows is skipped. A `*` Disallow the crawler loses outright is
-#' `wildcard_disallows_not_inherited`'s, not this code's. When every path is
-#' reopened by an every-path Allow (`Disallow: /` with `Allow: /`), the group
-#' grants everything on purpose, so the row is info.
+#' shows is skipped. For Bing's and Yandex's crawlers the package's matcher for
+#' them is asked too, and a path it blocks is left out: Google's counts each
+#' `*` and a final `$` in a rule's length and Yandex's does not. A `*`
+#' Disallow the crawler loses outright is `wildcard_disallows_not_inherited`'s,
+#' not this code's. When every path is reopened by an every-path Allow
+#' (`Disallow: /` with `Allow: /`), the group grants everything on purpose, so
+#' the row is info.
 #'
 #' The three wildcard codes name each crawler by its value as written. When
 #' Google's matcher cuts that value (`Peer39_Crawler`, read as `Peer`), the
@@ -8020,10 +8023,14 @@ joined_engines_sentence <- function(bing, bing_unread, yandex, unread,
 # or AdIdxBot, by its own reading, obeys a `*` rule that a row names
 # (wildcard_row_message(); ROBO-tteivedo). `apart`: keys that name a crawler
 # of Yandex's whose matcher gives it other groups than theirs
-# (yandex_apart_names()); they are left out as Claude-User is.
+# (yandex_apart_names()); they are left out as Claude-User is. `blocks`: a
+# function of crawler keys and paths, whether the crawler's own matcher blocks
+# each (crawler_reader_blocks()), or NULL: such a path is not reported as
+# reopened (#105).
 wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
                                              obeyed = NULL,
-                                             apart = character()) {
+                                             apart = character(),
+                                             blocks = NULL) {
   rules <- groups$rules
   # An empty key (a global line, or one led by a byte outside [A-Za-z_-])
   # names no crawler. The AI-training policy token is no crawler either, and
@@ -8104,6 +8111,9 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
   })
   lost <- wildcard_lost_disallows(losers, rules, global, groups)
   reopened <- wildcard_reopened_disallows(losers, lost, rules, global, groups)
+  if (!is.null(blocks)) {
+    reopened <- wildcard_reopened_unblocked(losers, reopened, blocks)
+  }
   reported <- Map(function(a, b) union(a, b$global), lost, reopened)
   build <- function(k) {
     rows <- c(
@@ -8313,6 +8323,27 @@ wildcard_reopened_disallows <- function(losers, lost, rules, global, groups) {
     }
   }
   out
+}
+
+# `reopened` (wildcard_reopened_disallows()) without the paths that a
+# crawler's own matcher blocks, by `blocks` (crawler_reader_blocks()). Google's
+# matcher counts each `*` and a final `$` in a pattern's length and Yandex's
+# does not, so an Allow that wins by them there loses here. A path whose `*`
+# Disallow Bing's matcher makes the crawler obey stays: the row says so
+# (wildcard_row_message()).
+wildcard_reopened_unblocked <- function(losers, reopened, blocks) {
+  owner <- rep(seq_along(reopened), vapply(reopened, nrow, 0L))
+  if (length(owner) == 0L) {
+    return(reopened)
+  }
+  keys <- vapply(losers, `[[`, "", "crawler")
+  said <- unlist(Map(function(loser, found) {
+    found$star_line %in% loser$obeyed$bing
+  }, losers, reopened))
+  path <- unlist(lapply(reopened, `[[`, "path"))
+  kept <- said | !blocks(keys[owner], path)
+  Map(function(found, own) found[own, , drop = FALSE], reopened,
+      split(kept, factor(owner, seq_along(reopened))))
 }
 
 wildcard_reopen_none <- function() {
