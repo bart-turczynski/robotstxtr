@@ -41,7 +41,8 @@ used on them before the last reading, because such tools can fetch under the cra
 4. **Not fetched** needs all of these: 14 days since the crawler's first `/ok/` page on the host; `/ok/` pages fetched at
    least three times, on at least two UTC dates; robots.txt read before and again during those days; no missing log day. Until
    then the cell is `pending`. If no `/ok/` page was fetched within 42 days after the announcement, it is `inconclusive`.
-   If one was, the reading waits for its 14 days, so at most 56 days.
+   If one was, the last reading is 14 days after that first page, so at most 56 days after the announcement. A cell that
+   still does not meet this rule then is `inconclusive`.
 5. If a tool was used anyway, that crawler's rows on the host within 60 minutes after it do not count.
 6. No result is carried from one crawler to another.
 
@@ -82,6 +83,8 @@ closed when the conditions under "Only" below hold.
 - "None" is the likely outcome: up to 2026-12-24 the log held no verified YandexBot fetch of such a page on any lab host.
   Without robots.txt and `/` fetched on all four hosts it is `inconclusive`.
 - "Only" needs robots.txt and `/` fetched on every other host, and 14 days since the first `/ok/` page of its open twin.
+  An open twin is a host whose first `/ok/` page came within 42 days; its 14 days are then waited for. Like every fetch,
+  its `/ok/` is final only on a second date.
   Twins in the third row: `rl311` for `rl312`, `rl313` for `rl314`. In the fourth: `rl313` for `rl311`, `rl314` for `rl312`.
 - The second and the fourth row can both apply. The second needs a fetch on two dates (rule 3).
 - IndexNow gives Yandex every URL, so an absent `Sitemap:` effect holds for announced hosts only.
