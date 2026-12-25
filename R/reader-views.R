@@ -1,11 +1,15 @@
 # Reader views: how each reader reads a robots.txt body, from its own parse.
 #
 # The validator has one source for it, engine_views(): a function of the
-# reader, made once per document, that parses the body once per reader and only
-# when asked. A reader is "bing" (any token but Bing's crawlers'), "bingbot",
-# "adidxbot", "yandex" or "rfc9309". Google's reading is not here: it is the
-# Google body reading (R/google-body.R), which the validator's groups start
-# from, and a view says how another reader puts Google's rule lines in groups.
+# reader, made once per body, that parses the body once per reader and only
+# when asked. One question about other bytes gets views of its own: a document
+# whose empty User-agent lines have a value (orphan_rule_messages()). Two
+# tokens' selection from one Yandex parse is asked of the parser itself
+# (bing_yandex_rule_lines()). A reader is "bing" (any token but Bing's
+# crawlers'), "bingbot", "adidxbot", "yandex" or "rfc9309". Google's reading is
+# not here: it is the Google body reading (R/google-body.R), which the
+# validator's groups start from, and a view says how another reader puts
+# Google's rule lines in groups.
 # robots_compare_documents() does not use the views: it keeps
 # parse_inventory_v1(), whose rows hold every raw value.
 
@@ -33,6 +37,8 @@ engine_views <- function(bytes, rule_lines,
 #   group it puts each in.
 # - `rule_group`: for each of `rule_lines`, the group it puts the line in; NA
 #   where it reads no rule there.
+# - `grouping`: the group parts as the parse gives them, which the ones above
+#   and below are taken from.
 # - `ends`: by line, whether a line ends a run of User-agent lines there.
 # - `crawlers`: a data frame of `key`, a crawler's name in ASCII lower case
 #   or `*` for one no group names, and `group`, a group its rules come from,
@@ -293,9 +299,10 @@ yandex_agent_lines <- function(native) {
 # The RFC 9309 matcher's lines under its reading `p`, from its own line and
 # group stages, as it holds them: the numbers of the User-agent lines (exact
 # keys with a colon; such a line opens or joins a group unless its value is
-# skipped), the records of the rules, which carry their line, and its groups
-# with every rule. `p` reads every `$` as the end of the URL, so a pattern with
-# literal text after one matches nothing and is left out of the rules.
+# skipped), the records of the rules, which carry their line, its groups with
+# every rule, and the rules before any group (`outside`). `p` reads every `$`
+# as the end of the URL, so a pattern with literal text after one matches
+# nothing and is left out of the rules.
 rfc9309_matcher_lines <- function(bytes) {
   p <- rfc9309_reading_p_v1()
   stage <- rfc9309_stage_lines_v1(rfc9309_window_v1(bytes), p)
@@ -305,7 +312,8 @@ rfc9309_matcher_lines <- function(bytes) {
     !stage$malformed[[k]] && identical(line$exact, "user-agent") &&
       !is.null(rfc9309_agent_v1(line$value, p[["ua_value"]])$agent)
   }, logical(1L))
-  groups <- rfc9309_stage_groups_v1(stage$lines, stage$malformed, p, pre)$groups
+  found <- rfc9309_stage_groups_v1(stage$lines, stage$malformed, p, pre)
+  groups <- found$groups
   rules <- unlist(lapply(groups, `[[`, "rules"), recursive = FALSE)
   used <- vapply(rules, function(rule) {
     if (!any(rule$pattern == charToRaw("$"))) {
@@ -314,7 +322,8 @@ rfc9309_matcher_lines <- function(bytes) {
     op <- vapply(rfc9309_rule_tokens_v1(rule$pattern, p), `[[`, "", "op")
     !any(op[-seq_len(match("end", op, nomatch = length(op)))] == "lit")
   }, logical(1L))
-  list(agents = which(agent), rules = rules[used], groups = groups)
+  list(agents = which(agent), rules = rules[used], groups = groups,
+       outside = found$outside)
 }
 
 # Whether deleting each line `at` would join two groups for a reader other

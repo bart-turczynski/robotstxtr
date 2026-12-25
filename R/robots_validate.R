@@ -10413,7 +10413,7 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
   # Whether a reader reads a rule on each line, where a row needs it.
   is_rule <- function(reader) {
     if (is.null(seen$is_rule[[reader]])) {
-      seen$is_rule[[reader]] <- flags(orphan_rule_lines(bytes, views(reader),
+      seen$is_rule[[reader]] <- flags(orphan_rule_lines(views(reader),
                                                         reader))
     }
     seen$is_rule[[reader]]
@@ -10613,9 +10613,8 @@ orphan_rule_messages <- function(bytes, groups, views, empty) {
 # The lines `reader` reads a rule on, from its `view` (engine_view()). Bing's
 # parse holds every rule, Yandex's those in a group, its access rules in none
 # drawing `orphan_directive` (ConsumeAccessRule() in the vendored
-# parser_ir.cc). The RFC 9309 matcher's holds only the rules in its groups:
-# those before any group are read from its group stage.
-orphan_rule_lines <- function(bytes, view, reader) {
+# parser_ir.cc). The RFC 9309 matcher's keeps those before any group apart.
+orphan_rule_lines <- function(view, reader) {
   if (identical(reader, "yandex")) {
     found <- view$native$diagnostics
     return(c(view$native$rules$line,
@@ -10624,11 +10623,9 @@ orphan_rule_lines <- function(bytes, view, reader) {
   if (!identical(reader, "rfc9309")) {
     return(view$native$rules$line)
   }
-  p <- rfc9309_reading_p_v1()
-  stage <- rfc9309_stage_lines_v1(rfc9309_window_v1(bytes), p)
-  stage <- rfc9309_stage_groups_v1(stage$lines, stage$malformed, p)
-  rules <- c(unlist(lapply(stage$groups, `[[`, "rules"), recursive = FALSE),
-             stage$outside)
+  native <- view$native
+  rules <- c(unlist(lapply(native$groups, `[[`, "rules"), recursive = FALSE),
+             native$outside)
   vapply(rules, `[[`, 0L, "line")
 }
 
