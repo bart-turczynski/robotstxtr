@@ -2,6 +2,12 @@
 
 * The `rfc9309` matcher is much faster on rules with thousands of `*`, and its time no longer grows with the square of a file's length; its answers are the same (#103).
 
+* Validator: path rows no longer contradict the Yandex matcher for a crawler a file names once, such as `YandexBot` with a blank line before the group's next `User-agent` line (#107).
+
+* Validator: `allow_reopens_wildcard_disallow` names a path and Allow that a Yandex or Bing crawler's own matcher uses, and says "On Google and Yandex" only where both reopen the path (#107).
+
+* Validator: `rule_end_anchor_query` keeps its row where an Allow for another crawler of the group opens the query in a file that names one Yandex crawler by two names (#107).
+
 * Validator: `rule_end_anchor_query` no longer promises that the line it suggests blocks every query: an Allow such as `/x?special` can keep some open (#108).
 
 * A result with no rows now has the column types of one with rows: `source_id`, `error_stage`, `error_class`, `fetch_outcome`, `matched_line` and `body_size` came back as logical (#106).

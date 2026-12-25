@@ -408,22 +408,23 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # owns are known here, for the two repeat checks: none on a body it does not
   # run on.
   bing_follows <- bing_crawler_follows(views)
-  # Where a crawler of Yandex's has two names, its matcher may not give it the
-  # groups of each, or not alone (#102): these rows would be false there, and
+  # Yandex's matcher may not give a crawler of Yandex's the groups that name
+  # it, or not alone: where it has two names (#102), or a blank line lies
+  # between two User-agent lines (#107). These rows would be false there, and
   # so would those of the checks that read a path as Google's matcher does
   # (#104).
-  yandex_names <- yandex_apart_names(bytes, groups)
+  yandex_crawlers <- yandex_named_crawlers(bytes, groups)
   yandex_holds <- function(group, ...) {
-    yandex_findings_hold(doc, yandex_names, group, ...)
+    yandex_findings_hold(doc, yandex_crawlers, group, ...)
   }
   inheritance <- if (check_runs("wildcard_inheritance", body_truncated)) {
     wildcard_inheritance_diagnostics(
       groups, claude_user = claude_user,
-      apart = yandex_names$key[yandex_names$apart],
+      apart = yandex_crawlers$key[yandex_crawlers$apart],
       obeyed = if (!is.null(bing_follows)) {
         bing_yandex_rule_lines(bytes, bing_follows)
       },
-      blocks = function(key, path) crawler_reader_blocks(doc, key, path)
+      reopens = function(...) reader_reopens(doc, ...)
     )
   }
   # A line a join, cut, hidden-directive or inheritance report owns is

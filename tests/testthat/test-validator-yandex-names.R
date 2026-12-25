@@ -419,26 +419,267 @@ test_that("a row holds for a third crawler of Yandex's in its group", {
 })
 
 test_that("the cost of asking a matcher counts every line it reads", {
-  few <- yandex_names_body("User-agent: Yandex", "Disallow: /a")
-  named <- yandex_names_body(paste0("User-agent: Yandex", letters),
-                             "Disallow: /a")
-  blank <- yandex_names_body("User-agent: Yandex", "Disallow: /a",
+  star <- c("User-agent: *", "Disallow: /b")
+  few <- yandex_names_body(star, "User-agent: Yandexa", "Allow: /b")
+  named <- yandex_names_body(star, paste0("User-agent: Yandex", letters),
+                             "Allow: /b")
+  blank <- yandex_names_body(star, "User-agent: Yandexa", "Allow: /b",
                              character(500), paste("#", strrep("x", 1e4)))
-  long <- yandex_names_body("User-agent: Yandex",
-                            paste0("Disallow: /a", strrep("*", 1988)))
+  long <- yandex_names_body(star, "User-agent: Yandexa",
+                            paste0("Allow: /b", strrep("*", 1991)))
   asked <- lapply(c(few, named, blank, long), function(txt) {
     doc <- validation_document(charToRaw(txt), charToRaw(txt), FALSE)
-    # A path no rule blocks: TRUE only where it is not asked.
-    past <- crawler_reader_blocks(doc, rep("yandexbot", 30L), rep("/b", 30L),
-                                  most = 81)
-    list(past = sum(past),
+    # A path the crawler's Allow reopens: NA only where it is not asked.
+    line <- reader_reopens(doc, "yandex", rep("yandexa", 30L), rep("/b", 30L),
+                           most = 139)
+    list(past = sum(is.na(line)),
          cost = yandex_claim_costs(doc, yandex_claims(
            c("/b", "/b"), TRUE, added = c("", "Allow: /b")
          )))
   })
-  expect_identical(vapply(asked, `[[`, 1L, "past"), c(0L, 28L, 0L, 30L))
+  expect_identical(vapply(asked, `[[`, 1L, "past"), c(0L, 26L, 0L, 29L))
   expect_equal(vapply(asked, function(x) x$cost[[1L]], 1),
-               c(2.6, 27.6, 2.6, 102))
-  expect_gt(asked[[2L]]$cost[[2L]], 5 * 27)
+               c(4.6, 29.6, 4.6, 104))
+  expect_gt(asked[[2L]]$cost[[2L]], 5 * 29)
   expect_gt(asked[[3L]]$cost[[2L]], 1000)
+})
+
+# One name for each crawler (#107) --------------------------------------------
+
+test_that("a path the crawler's own matcher reopens is found past others", {
+  code <- "allow_reopens_wildcard_disallow"
+  # Yandex counts no `*`, so it blocks the shortest path Google reopens.
+  txt <- yandex_names_body("User-agent: *", "Disallow: /ab", "",
+                           "User-agent: YandexBot", "User-agent: examplebot",
+                           "Disallow: /ab", "Allow: /a**", "Allow: /ab/open/")
+  expect_match(yandex_names_answer(txt, "/ab", "YandexBot"), "^disallow ")
+  expect_identical(yandex_names_answer(txt, "/ab/open/", "YandexBot"),
+                   "allow 8")
+  rows <- yandex_names_rows(txt, code)
+  expect_match(rows$message[[1L]], "^YandexBot obeys only this group.*?: /ab/o",
+               perl = TRUE)
+  expect_identical(reopened_paths(rows$message[[1L]]),
+                   data.frame(path = "/ab/open/", line = 8L))
+  expect_match(rows$message[[2L]], "^examplebot obeys only this group")
+  expect_identical(reopened_paths(rows$message[[2L]]),
+                   data.frame(path = "/ab", line = 7L))
+  # With no other path there is no row for it.
+  gone <- sub("Allow: /ab/open/\n", "", txt, fixed = TRUE)
+  expect_match(yandex_names_rows(gone, code)$message, "^examplebot obeys")
+})
+
+test_that("a reopened path names the Allow the crawler's own matcher uses", {
+  txt <- yandex_names_body("User-agent: *", "Disallow: /ab/c", "",
+                           "User-agent: YandexBot", "Disallow: /ab",
+                           "Allow: /a*****", "Allow: /ab/c")
+  expect_identical(yandex_names_answer(txt, "/ab/c", "YandexBot"), "allow 7")
+  message <- yandex_names_rows(txt, "allow_reopens_wildcard_disallow")$message
+  expect_match(message, "/ab/c (allowed by Allow: /ab/c on line 7;",
+               fixed = TRUE)
+})
+
+test_that("a path that is not blocked for `*` there is not reopened", {
+  code <- "allow_reopens_wildcard_disallow"
+  body <- function(gap) {
+    yandex_names_body("User-agent: *", gap, "User-agent: other",
+                      "Disallow: /ab", "",
+                      "User-agent: YandexBot", "User-agent: examplebot",
+                      "Disallow: /q", "Disallow: /a", "Allow: /ab")
+  }
+  expect_match(yandex_names_rows(body(NULL), code)$message,
+               "^YandexBot and examplebot obey")
+  # Yandex's matcher ends the `*` group at the blank line, before its rule.
+  expect_identical(yandex_names_answer(body(""), "/ab", "nobodysbot"),
+                   "allow NA")
+  expect_match(yandex_names_rows(body(""), code)$message, "^examplebot obeys")
+})
+
+test_that("the lead names Yandex only where its matcher reopens the path", {
+  code <- "allow_reopens_wildcard_disallow"
+  body <- function(allow, star) {
+    yandex_names_body("User-agent: bingbot", "Disallow: /ab", allow, "", star)
+  }
+  # Bingbot reads the last two lines, so Bing's part of the row stands.
+  star <- c("UserAgent: *", "Disallowed: /ab/c")
+  txt <- body("Allow: /a*", star)
+  expect_identical(yandex_names_answer(txt, "/ab/c", "bingbot"), "disallow 2")
+  message <- yandex_names_rows(txt, code)$message
+  expect_match(message, "^On Google, bingbot obeys only this group")
+  expect_match(message, "On Bing, Bingbot does obey line 6.", fixed = TRUE)
+  # Where its matcher does, and the `*` rule blocks the path there too.
+  star <- c("User-agent: *", "User-agent: bingbots", "Disallow: /ab/c")
+  doc <- function(txt) {
+    validation_document(charToRaw(txt), charToRaw(txt), FALSE)
+  }
+  agrees <- function(txt, line) {
+    wildcard_reopened_on_yandex(
+      list(list(crawler = "bingbot")),
+      data.frame(path = "/ab/c", allow_line = line),
+      function(...) reader_reopens(doc(txt), ...)
+    )
+  }
+  expect_true(agrees(body("Allow: /ab/c", star), 3L))
+  expect_false(agrees(body("Allow: /ab/c", star), 2L))
+  expect_false(agrees(txt, 3L))
+  found <- data.frame(path = "/ab/c", allow_line = 3L)
+  expect_false(wildcard_reopened_on_yandex(
+    list(list(crawler = "bingbot")), found[c(1L, 1L), ], stop, most = 1
+  ))
+})
+
+test_that("an Allow for another crawler of the group keeps the row", {
+  code <- "rule_end_anchor_query"
+  body <- function(second, third) {
+    yandex_names_body("User-agent: YandexBot", "User-agent: Googlebot",
+                      "Disallow: /x$", "", paste("User-agent:", second),
+                      "Allow: /x?x", "", paste("User-agent:", third),
+                      "Disallow: /q")
+  }
+  with_line <- function(txt) {
+    sub("/x$\n", "/x$\nDisallow: /x?\n", txt, fixed = TRUE)
+  }
+  # The line blocks the query for YandexBot, and Googlebot's Allow opens it.
+  for (third in c("Yandex", "other")) {
+    txt <- body("Googlebot", third)
+    message <- yandex_names_rows(txt, code)$message
+    expect_match(message, "would not block it for 'Googlebot'. To block",
+                 fixed = TRUE, label = third)
+    expect_identical(yandex_names_answer(with_line(txt), "/x?x=1",
+                                         "YandexBot"), "disallow 4")
+  }
+  # The Allow is YandexBot's own: the row says so of it.
+  txt <- body("YandexBot", "Yandex")
+  message <- yandex_names_rows(txt, code)$message
+  expect_match(message, "on line 6 keeps the query open, so.* for 'YandexBot'")
+  expect_identical(yandex_names_answer(with_line(txt), "/x?x=1", "YandexBot"),
+                   "allow 7")
+  # Google's matcher gives `Yandex` the Allow, and Yandex's does not.
+  txt <- yandex_names_body("User-agent: YandexBot", "User-agent: Yandex",
+                           "Disallow: /x$", "", "User-agent: Yandex",
+                           "Allow: /x?x")
+  expect_identical(yandex_names_answer(with_line(txt), "/x?x=1", "Yandex"),
+                   "disallow 4")
+  expect_identical(nrow(yandex_names_rows(txt, code)), 0L)
+})
+
+test_that("a line Yandex's matcher ends a group at takes the path rows", {
+  rules <- list(
+    rule_end_anchor_query = "Disallow: /x$",
+    rule_query_parameter_valueless = "Disallow: /x?s=",
+    rule_render_resource_blocked = "Disallow: /a/*.css",
+    allow_reopens_through_query = c("Disallow: /c", "Allow: /*/x/"),
+    rule_prefix_sibling = c("Disallow: /feed", "Disallow: /feeds"),
+    rule_slash_split = "Disallow: /x/",
+    allow_reopens_wildcard_disallow = c("Disallow: /ab", "Allow: /ab/c")
+  )
+  for (name in c("YandexBot", "YandexAdditionalBot", "YandexImages")) {
+    for (code in names(rules)) {
+      body <- function(gap) {
+        yandex_names_body(paste("User-agent:", name), gap,
+                          "User-agent: Googlebot", rules[[code]], "",
+                          "User-agent: *", "Disallow: /ab/c")
+      }
+      label <- paste(name, code)
+      own <- function(gap) {
+        rows <- yandex_names_rows(body(gap), code)
+        sum(grepl(name, rows$message, fixed = TRUE) | rows$line == 1L)
+      }
+      expect_identical(own(NULL), 1L, label = label)
+      # The crawler gets a group with no rules.
+      expect_identical(yandex_names_answer(body(""), "/x", name), "allow NA")
+      reopens <- code == "allow_reopens_wildcard_disallow"
+      for (gap in c("", "# a comment")) {
+        rows <- yandex_names_rows(body(gap), code)
+        # That row is about each crawler by itself; the others are the group's.
+        expect_identical(nrow(rows), as.integer(reopens), label = label)
+        expect_no_match(rows$message, name, fixed = TRUE)
+      }
+    }
+  }
+})
+
+test_that("a name its own matcher does not know gets no such row", {
+  # `YandexBot/4.0` is no name of YandexBot's to Yandex's matcher.
+  for (name in c("YandexBot/4.0", "YandexImages/3.0")) {
+    txt <- yandex_names_body(paste("User-agent:", name), "Disallow: /x$")
+    token <- sub("/.*$", "", name)
+    expect_identical(yandex_names_answer(txt, "/x", token), "allow NA")
+    expect_identical(nrow(yandex_names_rows(txt, "rule_end_anchor_query")), 0L)
+    kept <- sub(name, token, txt, fixed = TRUE)
+    expect_identical(nrow(yandex_names_rows(kept, "rule_end_anchor_query")),
+                     1L)
+  }
+})
+
+test_that("each crawler of Yandex's is read by the groups it is given", {
+  read <- function(..., most = 4e6) {
+    txt <- yandex_names_body(...)
+    doc <- validation_document(charToRaw(txt), charToRaw(txt), FALSE)
+    list(doc = doc,
+         crawlers = yandex_named_crawlers(doc$bytes, doc$groups, most = most))
+  }
+  none <- read("User-agent: Googlebot", "Disallow: /x$")$crawlers
+  expect_identical(nrow(none), 0L)
+  lines <- c("User-agent: Yandex", "User-agent: YandexBot",
+             "User-agent: YandexImages", "Disallow: /a", "",
+             "User-agent: YandexImages", "", "User-agent: YandexMedia",
+             "Disallow: /b")
+  found <- read(lines)$crawlers
+  expect_identical(found$key, c("yandex", "yandexbot", "yandeximages",
+                                "yandexmedia"))
+  expect_identical(found$token, c("YandexBot", "YandexBot", "yandeximages",
+                                  "yandexmedia"))
+  # YandexImages has the first group and an empty one; YandexMedia's group is
+  # one with it for Google only.
+  expect_identical(found$reads, c(1L, 1L, 2L, 3L))
+  expect_identical(found$apart, c(FALSE, FALSE, TRUE, TRUE))
+  # A line its matcher does not read as User-agent takes no rule from the
+  # group, and names no crawler.
+  apart <- function(...) read(...)$crawlers$apart
+  expect_false(apart("User-agent: YandexBot", "UserAgent: foo", "Disallow: /a"))
+  expect_true(apart("UserAgent: YandexBot", "Disallow: /a"))
+  expect_true(apart("UserAgent: YandexBot", "Disallow: /a", "",
+                    "User-agent: YandexBot", "Disallow: /b"))
+  # The first two names are asked about; the rest are taken to be apart.
+  short <- read(lines, most = 10)
+  expect_identical(short$crawlers$reads, c(1L, 1L, 2L, 0L))
+  expect_identical(short$crawlers$apart, c(FALSE, FALSE, TRUE, TRUE))
+
+  # Findings past the cost, or of a crawler not asked about, do not hold.
+  held <- function(group, ...) {
+    yandex_findings_hold(short$doc, short$crawlers, group,
+                         yandex_claims(rep("/a", length(group)), ...))
+  }
+  expect_identical(held(c(1L, 1L), FALSE, 4L), c(TRUE, TRUE))
+  expect_identical(held(c(1L, 1L), FALSE, 4L, finding = c(1L, 1L)),
+                   c(TRUE, TRUE))
+  expect_identical(held(c(1L, 2L), FALSE, 4L), c(TRUE, FALSE))
+  cost <- yandex_claim_costs(short$doc, yandex_claims("/a", FALSE))
+  # Two sets of groups are asked about for each finding.
+  expect_identical(
+    yandex_findings_hold(short$doc, short$crawlers, c(1L, 1L),
+                         yandex_claims(c("/a", "/a"), FALSE), most = 2 * cost),
+    c(TRUE, FALSE)
+  )
+  # A claim of one crawler is not asked of another.
+  only <- function(key) {
+    yandex_findings_hold(short$doc, short$crawlers, 1L,
+                         yandex_claims("/a", TRUE, keys = list(key)))
+  }
+  expect_identical(vapply(c("googlebot", "yandexbot"), only, NA,
+                          USE.NAMES = FALSE), c(TRUE, FALSE))
+})
+
+test_that("a claim's line moves with a line put in above it", {
+  txt <- yandex_names_body("User-agent: YandexBot", "Disallow: /x$",
+                           "Allow: /x?x")
+  doc <- validation_document(charToRaw(txt), charToRaw(txt), FALSE)
+  holds <- function(line, after) {
+    yandex_claims_hold(doc, "YandexBot", yandex_claims(
+      "/x?x=1", TRUE, line, added = "Disallow: /x?", after = after
+    ))
+  }
+  expect_true(holds(3L, 2L))
+  expect_true(holds(3L, 3L))
+  expect_false(holds(2L, 2L))
 })
