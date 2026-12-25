@@ -18,6 +18,22 @@ decides whether the rules are used at all (`policy_action`).
 **Evidence.** The neutral record of how a robots.txt was acquired, one row
 per source, apart from any decision (`$evidence`).
 
+## Readers
+
+**Reader.** A parser of robots.txt together with its policy cells: which
+statuses and sizes it uses, and which steps it takes on a URL. The public
+readers are `google`, `bing`, `yandex`, `rfc9309`, `chatgpt`, `claude` and
+`gemini`; the last three read a file with Google's parser. Which groups apply
+depends on the product token, which is asked beside the reader and is not part
+of it ([design/reader-token-model.md](design/reader-token-model.md)).
+
+**Reader view.** How one parser other than Google's reads and groups a file,
+from its own parse of it. The validator takes them all from one source,
+`engine_views()`, which parses a body once per view and only when asked. The
+views are `yandex`, `rfc9309` and three of Bing's: `bing` for any token but its
+crawlers', and `bingbot` and `adidxbot`, whose parse can hold lines the first
+does not. Google's own reading is the Google body reading.
+
 ## Matching
 
 **Matcher backend.** The engine that matches a URL against robots.txt rules

@@ -138,29 +138,7 @@ bing_raw_rule_diagnostic <- function(line_bytes, crawlers = NULL,
         !validation_utf8_line(value)) {
     return(NULL)
   }
-  at <- which(value >= as.raw(0xc0))
-  chars <- lapply(at, function(i) {
-    width <- 2L + (value[[i]] >= as.raw(0xe0)) + (value[[i]] >= as.raw(0xf0))
-    value[seq.int(i, length.out = width)]
-  })
-  points <- vapply(chars, function(b) utf8ToInt(rawToChar(b)), integer(1L))
-  first <- !duplicated(points)
-  at <- at[first]
-  chars <- chars[first]
-  points <- points[first]
-  cap <- 10L
-  shown <- seq_len(min(length(points), cap))
-  hex <- vapply(chars[shown], function(b) {
-    paste(sprintf("%02X", as.integer(b)), collapse = " ")
-  }, "")
-  listed <- toString(sprintf("U+%04X (UTF-8 %s, line byte %d)",
-                             points[shown], hex, offset + at[shown]))
-  if (length(points) > cap) {
-    listed <- sprintf("%s, and %d more distinct characters", listed,
-                      length(points) - cap)
-  }
-  escape <- sprintf("%%%s for U+%04X", gsub(" ", "%", hex[[1L]], fixed = TRUE),
-                    points[[1L]])
+  chars <- raw_character_listing(value, offset)
   escaped <- unlist(lapply(as.list(value), function(b) {
     if (b >= high) charToRaw(sprintf("%%%02X", as.integer(b))) else b
   }))
@@ -177,18 +155,19 @@ bing_raw_rule_diagnostic <- function(line_bytes, crawlers = NULL,
       "For ", paste(readers, collapse = " and "), ", the package's Bing ",
       "matcher compares this rule byte for byte, so it matches URLs that ",
       "carry its non-ASCII characters raw, not percent-encoded: raw ",
-      listed, ". Bing's tester did the same for a raw rule above U+00FF, ",
-      "and matched an escaped rule only to the identically escaped URL. ",
+      chars$listed, ". Bing's tester did the same for a raw rule above ",
+      "U+00FF, and matched an escaped rule only to the identically escaped ",
+      "URL. ",
       if (!is.null(caution)) {
         paste0(if (twin) "The group also holds the escaped form. ", caution)
       } else if (twin) {
         sprintf(paste0("The group also holds the escaped form (%s): keep ",
                        "both rules, since each form matches only its own ",
-                       "spelling."), escape)
+                       "spelling."), chars$escape)
       } else {
         sprintf(paste0("Add the escaped form as a second rule (%s) and keep ",
                        "the raw one: each form matches only its own ",
-                       "spelling."), escape)
+                       "spelling."), chars$escape)
       }
     )
   )
@@ -198,13 +177,15 @@ bing_raw_rule_diagnostic <- function(line_bytes, crawlers = NULL,
 # name or no colon, as `line`, in order, and `crawlers`, a list of the names of
 # those that do (ROBO-tteivedo): each only in a group it selects,
 # so `Disalow` under `User-agent: Foo` is no crawler's. `views` is
-# bing_crawler_views(). Linear in the lines.
+# engine_views(). Linear in the lines.
 bing_rule_crawlers <- function(views) {
-  if (is.null(views)) {
+  crawlers <- bing_crawler_inventories(views)
+  if (is.null(crawlers)) {
     return(list(line = integer(), crawlers = list()))
   }
-  lines <- lapply(views$crawlers, function(own) {
-    setdiff(bing_selected_rule_lines(own), views$canonical$rules$line)
+  shared <- views("bing")$native$rules$line
+  lines <- lapply(crawlers, function(own) {
+    setdiff(bing_selected_rule_lines(own), shared)
   })
   line <- unlist(lines, use.names = FALSE)
   crawler <- rep(bing_crawler_labels[names(lines)], lengths(lines))
@@ -220,8 +201,8 @@ bing_selected_rule_lines <- function(own) {
   own$rules$line[own$rules$group_id %in% held]
 }
 
-# For each crawler in `reads`, the inventories of Bingbot and AdIdxBot, the two
-# Bing crawlers the package records (native_read()), whether each of lines 1
+# For each crawler in `reads`, the parses of Bingbot and AdIdxBot
+# (bing_crawler_reads()), whether each of lines 1
 # to `n` is a rule it applies, by the selection bing_rule_crawlers() uses.
 # Built once per document, so each lookup in bing_rule_readers() is constant.
 bing_rule_selection <- function(reads, n) {

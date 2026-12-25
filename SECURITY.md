@@ -46,9 +46,10 @@ report, an issue, a merge request or a log.
 `robotstxtr` is an R package that evaluates `robots.txt` crawl policy with a
 vendored C++ snapshot of Google's open-source `robots.txt` matcher, plus
 vendored Bing and Yandex compatibility matchers. It fetches `robots.txt` under
-a deterministic, conservative `httr2` policy and handles no credentials. Its
+a deterministic, conservative policy, with every request made through the
+`ssrfr` server-side request forgery guard, and handles no credentials. Its
 security surface is the safe handling of untrusted `robots.txt` bodies and URLs
 passed to the parsing, matching, fetching and validation functions, including
 memory safety in the vendored C++ matchers as compiled and exercised through
-this package's bindings. Vulnerabilities in dependencies (`httr2`, `rurl`)
-belong upstream.
+this package's bindings. Vulnerabilities in dependencies (`ssrfr`, `rurl`,
+`punycoder`) belong upstream.

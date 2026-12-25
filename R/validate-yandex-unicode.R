@@ -43,30 +43,8 @@ yandex_unicode_rule_diagnostic <- function(line_bytes, first_line = FALSE) {
     return(NULL)
   }
 
-  at <- which(value >= as.raw(0xc0))
-  chars <- lapply(at, function(i) {
-    width <- 2L + (value[[i]] >= as.raw(0xe0)) + (value[[i]] >= as.raw(0xf0))
-    value[seq.int(i, length.out = width)]
-  })
-  points <- vapply(chars, function(b) utf8ToInt(rawToChar(b)), integer(1L))
-  first <- !duplicated(points)
-  at <- at[first]
-  chars <- chars[first]
-  points <- points[first]
-  cap <- 10L
-  shown <- seq_len(min(length(points), cap))
-  hex <- vapply(chars[shown], function(b) {
-    paste(sprintf("%02X", as.integer(b)), collapse = " ")
-  }, "")
-  listed <- toString(sprintf("U+%04X (UTF-8 %s, line byte %d)",
-                             points[shown], hex, offset + at[shown]))
-  if (length(points) > cap) {
-    listed <- sprintf("%s, and %d more distinct characters", listed,
-                      length(points) - cap)
-  }
-  escaped <- sprintf("upper-case escapes (%s for U+%04X)",
-                     paste0("%", gsub(" ", "%", hex[[1L]], fixed = TRUE)),
-                     points[[1L]])
+  chars <- raw_character_listing(value, offset)
+  escaped <- sprintf("upper-case escapes (%s)", chars$escape)
   nul <- any(value == as.raw(0))
   caution <- if (!nul) rule_unicode_caution(value)
   repair <- if (nul) {
@@ -93,11 +71,12 @@ yandex_unicode_rule_diagnostic <- function(line_bytes, first_line = FALSE) {
     directive = directive,
     message = paste0(
       "The package's Yandex backend matches this rule to no URL because its ",
-      "value contains raw ", listed, ".", repair, " In Yandex's robots.txt ",
-      "analyzer, Disallow rules holding raw Cyrillic letters (seven tested), ",
-      "U+00E9, U+0301 or U+1F600 matched nothing and their upper-case ",
-      "escapes matched, on two dates each; other characters, Allow rules ",
-      "and wildcards are inferred. Live crawler behavior is not established."
+      "value contains raw ", chars$listed, ".", repair, " In Yandex's ",
+      "robots.txt analyzer, Disallow rules holding raw Cyrillic letters ",
+      "(seven tested), U+00E9, U+0301 or U+1F600 matched nothing and their ",
+      "upper-case escapes matched, on two dates each; other characters, ",
+      "Allow rules and wildcards are inferred. Live crawler behavior is not ",
+      "established."
     )
   )
 }
