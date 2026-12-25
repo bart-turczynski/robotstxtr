@@ -13,9 +13,9 @@ home:
     Evaluate whether URLs may be crawled according to robots.txt rules, using a
     vendored, upstream-test-validated snapshot of Google's open-source C++
     robots.txt matcher so allow and disallow decisions match Googlebot's
-    behavior. Fetches robots.txt under a deterministic, conservative httr2
-    policy and returns richly typed, vectorized decisions with per-rule match
-    metadata.
+    behavior. Fetches robots.txt under a deterministic, conservative policy,
+    through the ssrfr guard, and returns richly typed, vectorized decisions with
+    per-rule match metadata.
 
 navbar:
   structure:

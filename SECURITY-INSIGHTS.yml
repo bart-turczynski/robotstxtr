@@ -1,6 +1,6 @@
 header:
   schema-version: 2.2.0
-  last-updated: '2026-12-14'
+  last-updated: '2026-12-25'
   last-reviewed: '2026-10-03'
   url: https://gitlab.com/bart-turczynski/robotstxtr/-/raw/main/SECURITY-INSIGHTS.yml
   comment: |
@@ -43,7 +43,8 @@ project:
       - Memory-safety defects in the vendored C++ matcher as compiled and
         exercised through this package's bindings.
     out-of-scope:
-      - Vulnerabilities in dependencies (httr2, rurl); report those upstream.
+      - Vulnerabilities in dependencies (ssrfr, rurl, punycoder); report those
+        upstream.
     comment: |
       Please do not report vulnerabilities in a public issue or merge request.
       This project is hosted on GitLab, which has no equivalent of GitHub's
@@ -58,9 +59,10 @@ project:
          use if you cannot sign in to GitLab.
 
       Acknowledgment is targeted within 7 days. robotstxtr performs robots.txt
-      fetches under a deterministic, conservative httr2 policy and handles no
-      credentials; all network access in tests, examples, and vignettes is
-      mocked or served locally.
+      fetches under a deterministic, conservative policy, through the ssrfr
+      server-side request forgery guard, and handles no credentials; all
+      network access in tests, examples, and vignettes is mocked or served
+      locally.
 
 repository:
   url: https://gitlab.com/bart-turczynski/robotstxtr

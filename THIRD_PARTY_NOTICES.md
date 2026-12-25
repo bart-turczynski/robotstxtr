@@ -29,9 +29,12 @@ vendored-file manifest and pinned commits.
 - `rurl` (`Imports`): used to construct `robots.txt` fetch origins from URLs.
   - Homepage: https://gitlab.com/bart-turczynski/rurl
   - License: MIT
-- `httr2` (`Imports`): used for the deterministic `robots.txt` HTTP fetch
-  policy.
-  - Homepage: https://cran.r-project.org/package=httr2
+- `ssrfr` (`Imports`): used for the `robots.txt` HTTP fetches and their guard
+  against server-side request forgery.
+  - Homepage: https://gitlab.com/bart-turczynski/ssrfr
+  - License: MIT
+- `punycoder` (`Imports`): used to normalize host names in the origin key.
+  - Homepage: https://gitlab.com/bart-turczynski/punycoder
   - License: MIT
 - `cpp11` (`LinkingTo`): used for the R/C++ interface layer.
   - Homepage: https://cran.r-project.org/package=cpp11
