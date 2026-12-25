@@ -314,8 +314,17 @@ Verdict, split:
   the fetched file, not the crawler's. Submitted body (Y1): lead.
 - Bing: EXPECTED-SOURCED (lead). B1 and its addendum: the tester lets the BOM
   spoil line 1, as our backend does (inventory row `ed-02-bing`). The BOM
-  reached the tester as U+FEFF in a JSON string, not as file bytes; the
-  served-file reading (rl63) is ROBO-oxfpgdrx's.
+  reached the tester as U+FEFF in a JSON string, not as file bytes.
+  The crawler's log on the served file (lab host rl63: the BOM, then
+  `User-agent: bingbot` / `Disallow: /x/`, a blank line, `User-agent: *` /
+  `Disallow: /y/`) speaks against that reading. If the BOM spoiled line 1,
+  Bingbot would fall under `*` and `/y/` would be blocked. Verified Bingbot
+  fetched the page under `/y/` 17 times on 15 dates, 2026-11-20 to 2026-12-23,
+  each time after reading robots.txt. It never fetched the page under `/x/`,
+  and fetched the page no rule covers once, on 2026-12-22. That fits a skipped
+  BOM, and an ignored file until the `/x/` page's absence can be read. One
+  host, so the backend and this verdict stay as they are until the repeat with
+  controls in [crawler-bom-and-discovery-probes.md](crawler-bom-and-discovery-probes.md).
   `design/robotstxtbing-v2-spec.md` §9.1 ("never strips a BOM") is the
   contract's project rule.
 - Google: "File format" (a leading BOM is ignored), `src/robots.cc` `utf_bom`.
