@@ -9,8 +9,7 @@
 
 # `timeout` must be one non-missing, finite, positive numeric value.
 validate_timeout <- function(timeout) {
-  if (!is.numeric(timeout) || length(timeout) != 1L || is.na(timeout) ||
-        !is.finite(timeout) || timeout <= 0) {
+  if (!is_positive_number(timeout)) {
     robots_abort(
       "`timeout` must be a single, positive, finite numeric value (seconds).",
       "robotstxtr_invalid_timeout"
@@ -24,10 +23,7 @@ validate_timeout <- function(timeout) {
 # maximum (RFC 9309 section 2.3.1.2 asks for at least five), so none is
 # imposed: `timeout` bounds the chain whatever its length.
 validate_redirect_limit <- function(redirect_limit) {
-  if (!is.numeric(redirect_limit) || length(redirect_limit) != 1L ||
-        is.na(redirect_limit) || redirect_limit < 0 ||
-        redirect_limit != trunc(redirect_limit) ||
-        redirect_limit > .Machine$integer.max) {
+  if (!is_whole_number(redirect_limit, 0L)) {
     robots_abort(
       paste(
         "`redirect_limit` must be a single whole number from 0 to",
@@ -45,9 +41,7 @@ validate_connect_timeout <- function(connect_timeout) {
   if (is.null(connect_timeout)) {
     return(NULL)
   }
-  if (!is.numeric(connect_timeout) || length(connect_timeout) != 1L ||
-        is.na(connect_timeout) || !is.finite(connect_timeout) ||
-        connect_timeout <= 0) {
+  if (!is_positive_number(connect_timeout)) {
     robots_abort(
       paste(
         "`connect_timeout` must be `NULL` or a single, positive, finite",
@@ -67,8 +61,7 @@ validate_fetch_user_agent <- function(fetch_user_agent) {
   if (is.null(fetch_user_agent)) {
     return(invisible(NULL))
   }
-  if (!is.character(fetch_user_agent) || length(fetch_user_agent) != 1L ||
-        is.na(fetch_user_agent) || !nzchar(fetch_user_agent)) {
+  if (!is_nonempty_string(fetch_user_agent)) {
     robots_abort(
       paste(
         "`fetch_user_agent` must be `NULL` or a single, non-empty",
@@ -106,10 +99,7 @@ validate_fetch_user_agent <- function(fetch_user_agent) {
 # accepted (tests and callers bound memory with one) and is documented as
 # below the RFC 9309 floor rather than refused (ROBO-ldpahknv).
 validate_max_bytes <- function(max_bytes) {
-  if (!is.numeric(max_bytes) || length(max_bytes) != 1L || is.na(max_bytes) ||
-        !is.finite(max_bytes) || max_bytes <= 0 ||
-        max_bytes != trunc(max_bytes) ||
-        max_bytes > .Machine$integer.max) {
+  if (!is_whole_number(max_bytes, 1L)) {
     robots_abort(
       paste(
         "`max_bytes` must be a single, positive, finite, whole-number value",
@@ -124,8 +114,7 @@ validate_max_bytes <- function(max_bytes) {
 # `destination_robots` must be one non-missing logical value; FALSE, the
 # default, makes no follow-up request (ROBO-ybhwztid).
 validate_destination_robots <- function(destination_robots) {
-  if (!is.logical(destination_robots) || length(destination_robots) != 1L ||
-        is.na(destination_robots)) {
+  if (!is_one_flag(destination_robots)) {
     robots_abort(
       paste0(
         "`destination_robots` must be a single, non-missing logical ",
@@ -141,8 +130,7 @@ validate_destination_robots <- function(destination_robots) {
 # section 1).
 validate_safety_level <- function(safety_level) {
   levels <- engine_safety_levels_v1()
-  if (!is.character(safety_level) || length(safety_level) != 1L ||
-        is.na(safety_level) || !safety_level %in% levels) {
+  if (!is_one_string(safety_level) || !safety_level %in% levels) {
     robots_abort(
       sprintf(
         "`safety_level` must be one of %s.",
@@ -168,53 +156,12 @@ validate_safety_level <- function(safety_level) {
 # Returns the ranges as a plain character vector, as passed (no names or
 # dimensions, no sorting, no deduplication).
 validate_fetch_allow_ranges <- function(fetch_allow_ranges) {
-  invalid <- function(detail) {
-    robots_abort(
-      paste(
-        "`fetch_allow_ranges` must be a character vector of CIDR ranges, such",
-        "as \"10.0.0.0/8\" or \"fd00::/8\", with no host bits set.", detail
-      ),
-      "robotstxtr_invalid_fetch_allow_ranges"
-    )
-  }
   if (!is.character(fetch_allow_ranges)) {
-    invalid("It is not a character vector.")
+    invalid_fetch_allow_ranges("It is not a character vector.")
   }
   ranges <- as.character(unname(fetch_allow_ranges))
   for (i in seq_along(ranges)) {
-    entry <- ranges[[i]]
-    if (is.na(entry) || !nzchar(entry)) {
-      invalid(sprintf("Entry %d is missing or empty.", i))
-    }
-    # A CIDR range is printable ASCII; checked by bytes, so an entry in
-    # another encoding or with invalid UTF-8 never reaches ssrfr.
-    if (!grepl("^[!-~]+$", entry, useBytes = TRUE)) {
-      invalid(sprintf("Entry %d is not a range.", i))
-    }
-    policy <- tryCatch(
-      ssrfr::ssrf_policy(deny_ranges = entry),
-      ssrfr_error_invalid_policy = function(e) {
-        invalid(sprintf("Entry %d is not a range.", i))
-      }
-    )
-    host_route <- if (grepl(":", entry, fixed = TRUE)) "/0*128$" else "/0*32$"
-    if (grepl(host_route, entry) &&
-        fetch_range_names_provider_endpoint(policy)) {
-      robots_abort(
-        sprintf(
-          paste(
-            "`fetch_allow_ranges` entry \"%s\" would reopen a cloud provider",
-            "metadata endpoint, which stays refused (ADR 0001 section 6)."
-          ),
-          entry
-        ),
-        "robotstxtr_invalid_fetch_allow_ranges"
-      )
-    }
-    policy <- fetch_endpoint_check(ssrfr::ssrf_policy(allow_ranges = entry))
-    if (fetch_range_admits_provider_endpoint(policy)) {
-      invalid(sprintf("Entry %d unexpectedly admits a provider endpoint.", i))
-    }
+    check_fetch_allow_range(ranges[[i]], i)
   }
   # The entries are also checked together, as the fetch uses them: the check
   # must not rest on endpoint admission being the union of each entry's.
@@ -231,6 +178,56 @@ validate_fetch_allow_ranges <- function(fetch_allow_ranges) {
     )
   }
   ranges
+}
+
+invalid_fetch_allow_ranges <- function(detail) {
+  robots_abort(
+    paste(
+      "`fetch_allow_ranges` must be a character vector of CIDR ranges, such",
+      "as \"10.0.0.0/8\" or \"fd00::/8\", with no host bits set.", detail
+    ),
+    "robotstxtr_invalid_fetch_allow_ranges"
+  )
+}
+
+# One entry of `fetch_allow_ranges`, the `i`-th: an error unless it is a range
+# that names and admits no provider endpoint. No policy that allows the entry
+# is built before the entry has passed the checks that need none.
+check_fetch_allow_range <- function(entry, i) {
+  if (is.na(entry) || !nzchar(entry)) {
+    invalid_fetch_allow_ranges(sprintf("Entry %d is missing or empty.", i))
+  }
+  # A CIDR range is printable ASCII; checked by bytes, so an entry in
+  # another encoding or with invalid UTF-8 never reaches ssrfr.
+  if (!grepl("^[!-~]+$", entry, useBytes = TRUE)) {
+    invalid_fetch_allow_ranges(sprintf("Entry %d is not a range.", i))
+  }
+  policy <- tryCatch(
+    ssrfr::ssrf_policy(deny_ranges = entry),
+    ssrfr_error_invalid_policy = function(e) {
+      invalid_fetch_allow_ranges(sprintf("Entry %d is not a range.", i))
+    }
+  )
+  host_route <- if (grepl(":", entry, fixed = TRUE)) "/0*128$" else "/0*32$"
+  if (grepl(host_route, entry) &&
+        fetch_range_names_provider_endpoint(policy)) {
+    robots_abort(
+      sprintf(
+        paste(
+          "`fetch_allow_ranges` entry \"%s\" would reopen a cloud provider",
+          "metadata endpoint, which stays refused (ADR 0001 section 6)."
+        ),
+        entry
+      ),
+      "robotstxtr_invalid_fetch_allow_ranges"
+    )
+  }
+  policy <- fetch_endpoint_check(ssrfr::ssrf_policy(allow_ranges = entry))
+  if (fetch_range_admits_provider_endpoint(policy)) {
+    invalid_fetch_allow_ranges(
+      sprintf("Entry %d unexpectedly admits a provider endpoint.", i)
+    )
+  }
 }
 
 # A validated host route names a provider endpoint exactly when denying it
@@ -332,24 +329,17 @@ package_fetch_user_agent <- function() {
 
 # Map a final (non-3xx) HTTP status to a stable fetch_outcome (PRD 6.4 table).
 classify_status <- function(status) {
-  if (status >= 100L && status <= 199L) {
-    return("http_error")
-  }
   if (status == 206L) {
-    return("partial_response")
+    "partial_response"
+  } else if (status >= 200L && status <= 299L) {
+    "fetched"
+  } else if (status == 404L || status == 410L) {
+    "missing"
+  } else {
+    # Any other final status, one outside 100-599 included, is not a body and
+    # not a redirect: an HTTP error rather than a fabricated decision.
+    "http_error"
   }
-  if (status >= 200L && status <= 299L) {
-    return("fetched")
-  }
-  if (status == 404L || status == 410L) {
-    return("missing")
-  }
-  if (status >= 400L && status <= 599L) {
-    return("http_error")
-  }
-  # Any other final status is not a body and not a redirect; treat defensively
-  # as an HTTP error rather than fabricating a decision.
-  "http_error"
 }
 
 # --- Per-outcome error metadata (PRD 6.6 error mapping table) ---------------
@@ -545,13 +535,42 @@ retry_after_delay <- function(value, date, fetched_at) {
 # most recent past year with those digits.
 http_date_seconds <- function(x, now) {
   x <- trimws(x, whitespace = "[ \t]")
+  forms <- http_date_forms()
+  for (name in names(forms)) {
+    m <- regmatches(x, regexec(forms[[name]]$pattern, x, perl = TRUE))[[1L]]
+    if (length(m) == 0L) {
+      next
+    }
+    m <- m[-1L]
+    f <- forms[[name]]$fields
+    year <- as.integer(m[[f[["year"]]]])
+    month_day <- c(
+      match(m[[f[["month"]]]], http_date_months),
+      as.integer(m[[f[["day"]]]])
+    )
+    hms <- as.integer(m[f[["hour"]] + 0:2])
+    if (any(hms > c(23L, 59L, 60L))) {
+      return(NA_real_)
+    }
+    if (identical(name, "rfc850")) {
+      return(http_date_two_digit_year(year, month_day, hms, now))
+    }
+    return(http_date_epoch(year, month_day, hms))
+  }
+  NA_real_
+}
+
+http_date_months <- c("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug",
+                      "Sep", "Oct", "Nov", "Dec")
+
+# The three formats of http_date_seconds(): each one's pattern, and which of
+# its groups holds each field (`hour`: the first of the three time groups).
+http_date_forms <- function() {
   days <- "(Mon|Tue|Wed|Thu|Fri|Sat|Sun)"
   long_days <- "(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)"
-  months <- c("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
-              "Oct", "Nov", "Dec")
-  month <- paste0("(", paste(months, collapse = "|"), ")")
+  month <- paste0("(", paste(http_date_months, collapse = "|"), ")")
   time <- "([0-9]{2}):([0-9]{2}):([0-9]{2})"
-  forms <- list(
+  list(
     imf = list(
       pattern = paste0("^", days, ", ([0-9]{2}) ", month, " ([0-9]{4}) ",
                        time, " GMT$"),
@@ -568,37 +587,19 @@ http_date_seconds <- function(x, now) {
       fields = c(day = 3L, month = 2L, year = 7L, hour = 4L)
     )
   )
-  for (name in names(forms)) {
-    form <- forms[[name]]
-    m <- regmatches(x, regexec(form$pattern, x, perl = TRUE))[[1L]]
-    if (length(m) == 0L) {
-      next
-    }
-    m <- m[-1L]
-    f <- form$fields
-    year <- as.integer(m[[f[["year"]]]])
-    month_day <- c(
-      match(m[[f[["month"]]]], months), as.integer(m[[f[["day"]]]])
-    )
-    hms <- as.integer(m[f[["hour"]] + 0:2])
-    if (hms[[1L]] > 23L || hms[[2L]] > 59L || hms[[3L]] > 60L) {
-      return(NA_real_)
-    }
-    if (!identical(name, "rfc850")) {
-      return(http_date_epoch(year, month_day, hms))
-    }
-    # RFC 850: the century of `now`, unless that puts the timestamp more than
-    # 50 years after `now`; then the century before.
-    later <- as.POSIXlt(now, origin = "1970-01-01", tz = "UTC")
-    century <- ((later$year + 1900L) %/% 100L) * 100L
-    later$year <- later$year + 50L
-    target <- http_date_epoch(century + year, month_day, hms)
-    if (!is.na(target) && target > as.double(as.POSIXct(later))) {
-      target <- http_date_epoch(century - 100L + year, month_day, hms)
-    }
-    return(target)
+}
+
+# An RFC 850 date, whose year has two digits: in the century of `now`, unless
+# that puts it more than 50 years after `now`; then in the century before.
+http_date_two_digit_year <- function(year, month_day, hms, now) {
+  later <- as.POSIXlt(now, origin = "1970-01-01", tz = "UTC")
+  century <- ((later$year + 1900L) %/% 100L) * 100L
+  later$year <- later$year + 50L
+  target <- http_date_epoch(century + year, month_day, hms)
+  if (!is.na(target) && target > as.double(as.POSIXct(later))) {
+    target <- http_date_epoch(century - 100L + year, month_day, hms)
   }
-  NA_real_
+  target
 }
 
 # Seconds since the epoch for a UTC calendar time, or NA for a date that does
@@ -621,10 +622,7 @@ http_date_epoch <- function(year, month_day, hms) {
 # `max_bytes` (Inf fails the upper bound, NaN the NA check). It has no
 # default: the budget is always the caller's.
 validate_max_requests <- function(max_requests) {
-  if (missing(max_requests) || !is.numeric(max_requests) ||
-        length(max_requests) != 1L || is.na(max_requests) ||
-        max_requests <= 0 || max_requests != trunc(max_requests) ||
-        max_requests > .Machine$integer.max) {
+  if (missing(max_requests) || !is_whole_number(max_requests, 1L)) {
     robots_abort(
       paste(
         "`max_requests` must be a single, positive, finite, whole-number",

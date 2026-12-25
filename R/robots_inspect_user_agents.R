@@ -97,7 +97,7 @@ robots_inspect_user_agents <- function(robots_txt, backend = "google",
                                        source_id = "supplied",
                                        extra_crawlers = NULL) {
   validate_source_id(source_id)
-  if (!is.character(backend) || length(backend) != 1L || is.na(backend) ||
+  if (!is_one_string(backend) ||
         !backend %in% c("google", "bing", "yandex", "rfc9309")) {
     robots_abort("`backend` must be google, bing, yandex, or rfc9309.",
                  "robotstxtr_invalid_matcher_backend")
@@ -167,19 +167,7 @@ robots_inspect_user_agents <- function(robots_txt, backend = "google",
   declarations <- inspect_agent_backend(declarations, inventory, reading,
                                         backend)
   views <- inspect_agent_views(declarations, candidates, folded)
-  operations <- c("literal", "exclude_slash_or_whitespace", "suffix_candidate",
-                  "rfc_valid", "rfc_case_folded")
-  counts <- data.frame(operation = operations, denominator = rep(n, 5L),
-                        included = integer(5L), excluded = integer(5L),
-                        distinct_values = integer(5L))
-  for (k in seq_along(operations)) {
-    v <- views[views$operation == operations[[k]], , drop = FALSE]
-    counts$included[[k]] <- sum(v$included)
-    counts$excluded[[k]] <- sum(!v$included)
-    counts$distinct_values[[k]] <- length(unique(vapply(
-      v$value_raw[v$included], bing_corpus_bytes_to_hex, character(1L)
-    )))
-  }
+  counts <- inspect_agent_counts(views, n)
   crawlers <- validation_crawler_list(extra)
   added <- if (is.data.frame(extra)) nrow(extra) else length(extra)
   annotations <- inspect_agent_crawlers(declarations, crawlers, added)
@@ -198,6 +186,24 @@ robots_inspect_user_agents <- function(robots_txt, backend = "google",
        diagnostics = robots_validate_text(body, source_id,
                                           per_line = TRUE,
                                           extra_crawlers = extra)$diagnostics)
+}
+
+# One row per operation of `views`, over the `n` declarations.
+inspect_agent_counts <- function(views, n) {
+  operations <- c("literal", "exclude_slash_or_whitespace", "suffix_candidate",
+                  "rfc_valid", "rfc_case_folded")
+  counts <- data.frame(operation = operations, denominator = rep(n, 5L),
+                       included = integer(5L), excluded = integer(5L),
+                       distinct_values = integer(5L))
+  for (k in seq_along(operations)) {
+    v <- views[views$operation == operations[[k]], , drop = FALSE]
+    counts$included[[k]] <- sum(v$included)
+    counts$excluded[[k]] <- sum(!v$included)
+    counts$distinct_values[[k]] <- length(unique(vapply(
+      v$value_raw[v$included], bing_corpus_bytes_to_hex, character(1L)
+    )))
+  }
+  counts
 }
 
 # Compare whole literals only. A spelling suggestion cites its candidate

@@ -230,244 +230,190 @@ verify_bing_corpus <- function(dir = bing_corpus_dir()) {
   if (!requireNamespace("jsonlite", quietly = TRUE)) {
     stop("The 'jsonlite' package is required to verify the Bing corpus.")
   }
-
-  verify_env <- environment()
-  errors <- character(0)
-  fail <- function(msg) {
-    assign("errors", c(get("errors", verify_env), msg), verify_env)
-  }
+  read <- corpus_read_records(dir)
   n_records <- NA_integer_
   n_bodies <- NA_integer_
   n_bingbot <- NA_integer_
   n_adidxbot <- NA_integer_
-  result <- function() {
-    list(
-      ok = length(errors) == 0L,
-      dir = dir,
-      n_records = n_records,
-      n_bodies = n_bodies,
-      n_bingbot = n_bingbot,
-      n_adidxbot = n_adidxbot,
-      errors = errors
+  errors <- as.character(read$error)
+  if (is.null(read$error)) {
+    checked <- corpus_check_records(
+      read$records, bing_corpus_required_fields(),
+      function(rec) bing_corpus_record_errors(rec, dir)
+    )
+    n_records <- length(read$records)
+    n_bodies <- length(unique(corpus_field(checked$whole, "body_ref")))
+    profiles <- corpus_field(checked$whole, "profile")
+    n_bingbot <- sum(profiles == "bingbot")
+    n_adidxbot <- sum(profiles == "adidxbot")
+    errors <- c(
+      bing_corpus_size_errors(n_records),
+      checked$errors,
+      corpus_duplicate_errors(corpus_field(checked$whole, "case_id")),
+      bing_corpus_split_errors(n_bodies, n_bingbot, n_adidxbot),
+      corpus_canonical_errors(read$records, dir, bing_corpus_serialize)
     )
   }
-
-  if (!dir.exists(dir)) {
-    fail(sprintf("Corpus directory not found: %s", dir))
-    return(result())
-  }
-  cases_path <- file.path(dir, "cases.json")
-  if (!file.exists(cases_path)) {
-    fail(sprintf("cases.json not found: %s", cases_path))
-    return(result())
-  }
-
-  records <- tryCatch(
-    jsonlite::fromJSON(cases_path, simplifyVector = FALSE),
-    error = function(e) e
+  list(
+    ok = length(errors) == 0L,
+    dir = dir,
+    n_records = n_records,
+    n_bodies = n_bodies,
+    n_bingbot = n_bingbot,
+    n_adidxbot = n_adidxbot,
+    errors = errors
   )
-  if (inherits(records, "error")) {
-    fail(sprintf("cases.json is not valid JSON: %s", conditionMessage(records)))
-    return(result())
-  }
-  if (!is.list(records)) {
-    fail("cases.json must be a JSON array of records.")
-    return(result())
-  }
+}
 
-  counts <- bing_corpus_expected_counts()
-  n_records <- length(records)
-  if (n_records != counts$cases) {
-    fail(sprintf(
-      "Expected exactly %d records, found %d.", counts$cases, n_records
-    ))
-  }
-
-  case_ids <- character(0)
-  body_ids <- character(0)
-  profiles <- character(0)
-  required <- c(
+bing_corpus_required_fields <- function() {
+  c(
     "case_id", "profile", "unit", "expectation_ids", "probe_case_id",
     "body_ref", "body_file", "body_sha256", "byte_size", "request_target",
     "request_target_sha256", "tester_observed", "matcher_expected"
   )
-  for (i in seq_along(records)) {
-    rec <- records[[i]]
-    if (!is.list(rec)) {
-      fail(sprintf("Record %d is not an object.", i))
-      next
-    }
-    missing <- setdiff(required, names(rec))
-    if (length(missing) > 0L) {
-      fail(sprintf("Record %d is missing field(s): %s", i, toString(missing)))
-      next
-    }
-    cid <- as.character(rec[["case_id"]])
-    case_ids <- c(case_ids, cid)
-    body_ids <- c(body_ids, as.character(rec[["body_ref"]]))
+}
 
-    profile <- as.character(rec[["profile"]])
-    profiles <- c(profiles, profile)
+bing_corpus_size_errors <- function(n_records) {
+  want <- bing_corpus_expected_counts()$cases
+  if (n_records != want) {
+    sprintf("Expected exactly %d records, found %d.", want, n_records)
+  }
+}
+
+bing_corpus_split_errors <- function(n_bodies, n_bingbot, n_adidxbot) {
+  counts <- bing_corpus_expected_counts()
+  c(
+    if (n_bodies != counts$bodies) {
+      sprintf("Expected %d distinct bodies, found %d.", counts$bodies,
+              n_bodies)
+    },
+    if (n_bingbot != counts$bingbot || n_adidxbot != counts$adidxbot) {
+      sprintf(
+        "Profile split mismatch: bingbot=%d (want %d), adidxbot=%d (want %d).",
+        n_bingbot, counts$bingbot, n_adidxbot, counts$adidxbot
+      )
+    }
+  )
+}
+
+# Everything verify_bing_corpus() asks of one whole record.
+bing_corpus_record_errors <- function(rec, dir) {
+  cid <- as.character(rec[["case_id"]])
+  profile <- as.character(rec[["profile"]])
+  exp_ids <- rec[["expectation_ids"]]
+  c(
     if (!profile %in% bing_corpus_profiles()) {
-      fail(sprintf("Record %s has unknown profile '%s'.", cid, profile))
-    }
-
-    exp_ids <- rec[["expectation_ids"]]
+      sprintf("Record %s has unknown profile '%s'.", cid, profile)
+    },
     if (!is.list(exp_ids) || length(exp_ids) == 0L) {
-      fail(sprintf("Record %s has an empty expectation_ids list.", cid))
-    }
+      sprintf("Record %s has an empty expectation_ids list.", cid)
+    },
+    bing_corpus_expected_errors(cid, rec[["matcher_expected"]]),
+    bing_corpus_tester_errors(
+      cid, rec[["tester_observed"]],
+      as.character(rec[["matcher_expected"]][["url_decision"]])
+    ),
+    bing_corpus_target_errors(cid, rec),
+    corpus_body_errors(rec, dir, bing_corpus_sha256_file)
+  )
+}
 
-    expected <- rec[["matcher_expected"]]
-    status <- as.character(expected[["matcher_status"]])
+bing_corpus_expected_errors <- function(cid, expected) {
+  status <- as.character(expected[["matcher_status"]])
+  dec <- as.character(expected[["url_decision"]])
+  reason <- as.character(expected[["reason"]])
+  matched_rule <- expected[["matched_rule"]]
+  mr_null <- is.null(matched_rule)
+  c(
     if (!identical(status, "evaluated")) {
-      fail(sprintf(
+      sprintf(
         "Record %s has matcher_status '%s' (all shipped cases are evaluated).",
         cid, status
-      ))
-    }
-    dec <- as.character(expected[["url_decision"]])
+      )
+    },
     if (!dec %in% bing_corpus_decisions()) {
-      fail(sprintf("Record %s has unknown url_decision '%s'.", cid, dec))
-    }
-    reason <- as.character(expected[["reason"]])
+      sprintf("Record %s has unknown url_decision '%s'.", cid, dec)
+    },
     if (!reason %in% bing_corpus_reasons()) {
-      fail(sprintf("Record %s has unknown reason '%s'.", cid, reason))
-    }
-
-    matched_rule <- expected[["matched_rule"]]
-    mr_null <- is.null(matched_rule)
-    is_default <- identical(reason, "default_allow")
-    if (mr_null != is_default) {
-      fail(sprintf(
+      sprintf("Record %s has unknown reason '%s'.", cid, reason)
+    },
+    if (mr_null != identical(reason, "default_allow")) {
+      sprintf(
         paste0(
           "Record %s violates the matched_rule rule: matched_rule is %s but ",
           "reason is '%s' (matched_rule must be null iff default_allow)."
         ),
         cid, if (mr_null) "null" else "non-null", reason
-      ))
-    }
-    if (!mr_null) {
-      rtype <- as.character(matched_rule[["type"]])
-      if (!rtype %in% bing_corpus_rule_types()) {
-        fail(sprintf("Record %s has unknown matched rule type '%s'.", cid,
-                     rtype))
-      }
-      # reason encodes the rule type exactly: rule_allow<->allow,
-      # rule_disallow<->disallow.
-      want_reason <- paste0("rule_", rtype)
-      if (!identical(reason, want_reason)) {
-        fail(sprintf(
-          "Record %s rule type '%s' disagrees with reason '%s'.",
-          cid, rtype, reason
-        ))
-      }
-      # A disallow rule always disallows; an allow rule always allows here (the
-      # shipped profile never emits the effective-empty inversion).
-      if (!identical(dec, rtype)) {
-        fail(sprintf(
-          "Record %s decision '%s' disagrees with rule type '%s'.",
-          cid, dec, rtype
-        ))
-      }
-      value <- as.character(matched_rule[["value"]])
-      raw_hex <- ascii_lower(as.character(matched_rule[["value_raw_hex"]]))
-      if (!grepl("^([0-9a-f]{2})*$", raw_hex)) {
-        fail(sprintf("Record %s value_raw_hex is not even-length hex.", cid))
-      } else if (!identical(raw_hex, ascii_lower(bing_corpus_bytes_to_hex(
-        charToRaw(enc2utf8(value))
-      )))) {
-        fail(sprintf(
-          "Record %s value_raw_hex does not match the UTF-8 of value.", cid
-        ))
-      }
-    }
-
-    tester <- rec[["tester_observed"]]
-    t_outcome <- as.character(tester[["terminal_outcome"]])
-    t_dec <- as.character(tester[["decision"]])
-    if (!identical(t_outcome, "evaluated")) {
-      fail(sprintf("Record %s tester terminal_outcome is '%s' (not evaluated).",
-                   cid, t_outcome))
-    }
-    # The SS16.3 authority link: the independently observed tester decision must
-    # equal the golden engine decision.
-    if (!identical(t_dec, dec)) {
-      fail(sprintf(
-        "Record %s tester decision '%s' != golden url_decision '%s'.",
-        cid, t_dec, dec
-      ))
-    }
-
-    # request_target_sha256 pins the sibling probe target bytes.
-    rt <- as.character(rec[["request_target"]])
-    got_rt_sha <- tryCatch(bing_corpus_sha256_string(rt),
-                           error = function(e) NA_character_)
-    want_rt_sha <- ascii_lower(as.character(rec[["request_target_sha256"]]))
-    if (is.na(got_rt_sha) || !identical(got_rt_sha, want_rt_sha)) {
-      fail(sprintf("Record %s request_target_sha256 mismatch.", cid))
-    }
-
-    # Body file presence, SHA-256 and byte size.
-    body_file <- as.character(rec[["body_file"]])
-    body_path <- file.path(dir, body_file)
-    if (file.exists(body_path)) {
-      got_sha <- bing_corpus_sha256_file(body_path)
-      want_sha <- ascii_lower(as.character(rec[["body_sha256"]]))
-      if (!identical(got_sha, want_sha)) {
-        fail(sprintf(
-          "Body %s SHA-256 mismatch: file %s vs recorded %s.",
-          body_file, got_sha, want_sha
-        ))
-      }
-      got_size <- as.integer(file.size(body_path))
-      want_size <- as.integer(rec[["byte_size"]])
-      if (!identical(got_size, want_size)) {
-        fail(sprintf(
-          "Body %s byte size mismatch: file %d vs recorded %d.",
-          body_file, got_size, want_size
-        ))
-      }
-    } else {
-      fail(sprintf("Record %s references missing body file %s.", cid,
-                   body_file))
-    }
-  }
-
-  if (anyDuplicated(case_ids) > 0L) {
-    dups <- unique(case_ids[duplicated(case_ids)])
-    fail(sprintf("Duplicate case_id(s): %s", toString(dups)))
-  }
-  n_bodies <- length(unique(body_ids))
-  if (!is.na(n_bodies) && n_bodies != counts$bodies) {
-    fail(sprintf("Expected %d distinct bodies, found %d.", counts$bodies,
-                 n_bodies))
-  }
-  n_bingbot <- sum(profiles == "bingbot")
-  n_adidxbot <- sum(profiles == "adidxbot")
-  if (n_bingbot != counts$bingbot || n_adidxbot != counts$adidxbot) {
-    fail(sprintf(
-      "Profile split mismatch: bingbot=%d (want %d), adidxbot=%d (want %d).",
-      n_bingbot, counts$bingbot, n_adidxbot, counts$adidxbot
-    ))
-  }
-
-  # Determinism: re-serialize and compare bytes with the committed file.
-  reserialized <- tryCatch(
-    bing_corpus_serialize(records),
-    error = function(e) e
+      )
+    },
+    if (!mr_null) bing_corpus_rule_errors(cid, matched_rule, dec, reason)
   )
-  if (inherits(reserialized, "error")) {
-    fail(sprintf("Re-serialization failed: %s",
-                 conditionMessage(reserialized)))
-  } else {
-    committed <- readBin(cases_path, "raw", n = file.size(cases_path))
-    produced <- charToRaw(enc2utf8(reserialized))
-    if (!identical(committed, produced)) {
-      fail("cases.json is not byte-identical to its canonical serialization.")
-    }
-  }
+}
 
-  result()
+bing_corpus_rule_errors <- function(cid, matched_rule, dec, reason) {
+  rtype <- as.character(matched_rule[["type"]])
+  value <- as.character(matched_rule[["value"]])
+  raw_hex <- ascii_lower(as.character(matched_rule[["value_raw_hex"]]))
+  c(
+    if (!rtype %in% bing_corpus_rule_types()) {
+      sprintf("Record %s has unknown matched rule type '%s'.", cid, rtype)
+    },
+    # reason encodes the rule type exactly: rule_allow<->allow,
+    # rule_disallow<->disallow.
+    if (!identical(reason, paste0("rule_", rtype))) {
+      sprintf(
+        "Record %s rule type '%s' disagrees with reason '%s'.",
+        cid, rtype, reason
+      )
+    },
+    # A disallow rule always disallows; an allow rule always allows here (the
+    # shipped profile never emits the effective-empty inversion).
+    if (!identical(dec, rtype)) {
+      sprintf(
+        "Record %s decision '%s' disagrees with rule type '%s'.",
+        cid, dec, rtype
+      )
+    },
+    if (!grepl("^([0-9a-f]{2})*$", raw_hex)) {
+      sprintf("Record %s value_raw_hex is not even-length hex.", cid)
+    } else if (!identical(raw_hex, ascii_lower(bing_corpus_bytes_to_hex(
+      charToRaw(enc2utf8(value))
+    )))) {
+      sprintf(
+        "Record %s value_raw_hex does not match the UTF-8 of value.", cid
+      )
+    }
+  )
+}
+
+bing_corpus_tester_errors <- function(cid, tester, golden) {
+  outcome <- as.character(tester[["terminal_outcome"]])
+  dec <- as.character(tester[["decision"]])
+  c(
+    if (!identical(outcome, "evaluated")) {
+      sprintf("Record %s tester terminal_outcome is '%s' (not evaluated).",
+              cid, outcome)
+    },
+    # The SS16.3 authority link: the independently observed tester decision
+    # must equal the golden engine decision.
+    if (!identical(dec, golden)) {
+      sprintf(
+        "Record %s tester decision '%s' != golden url_decision '%s'.",
+        cid, dec, golden
+      )
+    }
+  )
+}
+
+# request_target_sha256 pins the sibling probe target bytes.
+bing_corpus_target_errors <- function(cid, rec) {
+  target <- as.character(rec[["request_target"]])
+  got <- tryCatch(bing_corpus_sha256_string(target),
+                  error = function(e) NA_character_)
+  want <- ascii_lower(as.character(rec[["request_target_sha256"]]))
+  if (is.na(got) || !identical(got, want)) {
+    sprintf("Record %s request_target_sha256 mismatch.", cid)
+  }
 }
 
 # Lower-case hex encoding of a raw vector, no separators. Shared by the

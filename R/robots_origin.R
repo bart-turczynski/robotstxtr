@@ -37,16 +37,8 @@
 #' @noRd
 robots_origin <- function(url) {
   # --- Explicit-scheme guard (§6.3): run FIRST, on the untouched input string,
-  # BEFORE any rurl parse. rurl would otherwise assign HTTP to a scheme-less
-  # input, so scheme-relative and scheme-less inputs must be rejected here.
-  # Validate eligibility only; do not mutate the string.
-  if (length(url) != 1L || !is.character(url) || is.na(url) ||
-        !grepl("^https?://", url, ignore.case = TRUE)) {
-    return(NA_character_)
-  }
-  # --- An empty authority names no host (RFC 9110 section 4.2.1), though the
-  # WHATWG parse below would read one from the path (ROBO-ujuviczh).
-  if (empty_authority(url)) {
+  # BEFORE any rurl parse.
+  if (!origin_eligible(url)) {
     return(NA_character_)
   }
 
@@ -61,17 +53,11 @@ robots_origin <- function(url) {
   )
   scheme <- parsed$scheme
   host <- parsed$host
-  port <- parsed$port
 
   # --- rurl rejects unparseable / host-less input by returning an empty scheme
   # and a NULL/NA/empty host (§6.6: per-row invalid, not a call error).
-  if (length(scheme) != 1L || is.na(scheme) ||
-        !scheme %in% c("http", "https") ||
-        is.null(host) || length(host) != 1L || is.na(host) || !nzchar(host)) {
-    return(NA_character_)
-  }
-
-  if (origin_reading_split(url, host)) {
+  if (!isTRUE(scheme %in% c("http", "https")) || !is_nonempty_string(host) ||
+        origin_reading_split(url, host)) {
     return(NA_character_)
   }
 
@@ -81,18 +67,29 @@ robots_origin <- function(url) {
     return(NA_character_)
   }
 
-  # --- Preserve non-default ports; omit scheme defaults (http 80, https 443).
-  port_part <- ""
-  if (length(port) == 1L && !is.na(port)) {
-    is_default <- (scheme == "http" && port == 80L) ||
-      (scheme == "https" && port == 443L)
-    if (!is_default) {
-      port_part <- paste0(":", port)
-    }
-  }
-
   # --- Emit exactly `/robots.txt`; path, params, query, and fragment ignored.
-  paste0(scheme, "://", host, port_part, "/robots.txt")
+  paste0(scheme, "://", host, origin_port_part(scheme, parsed$port),
+         "/robots.txt")
+}
+
+# Whether `url` names a scheme and a host by itself. rurl would assign HTTP to
+# a scheme-less input, so scheme-relative and scheme-less inputs are refused
+# here. An empty authority names no host (RFC 9110 section 4.2.1), though a
+# WHATWG parse would read one from the path (ROBO-ujuviczh). Validates only;
+# the string is not changed.
+origin_eligible <- function(url) {
+  is_one_string(url) && grepl("^https?://", url, ignore.case = TRUE) &&
+    !empty_authority(url)
+}
+
+# The `:port` of an origin: a non-default port is preserved, a scheme's
+# default (http 80, https 443) and a missing one are omitted.
+origin_port_part <- function(scheme, port) {
+  if (length(port) != 1L || is.na(port) ||
+        port == c(http = 80L, https = 443L)[[scheme]]) {
+    return("")
+  }
+  paste0(":", port)
 }
 
 # TRUE when the WHATWG reading of `url` and the raw string split it apart,
@@ -138,26 +135,19 @@ origin_reading_split <- function(url, host) {
     return(TRUE)
   }
   parts <- url_split_rfc3986_v1(charToRaw(utf8))
-  if (as.raw(0x5c) %in% c(parts$authority, parts$path)) {
-    return(TRUE)
-  }
-  if (as.raw(0x3b) %in% parts$authority) {
+  if (as.raw(0x5c) %in% c(parts$authority, parts$path) ||
+        as.raw(0x3b) %in% parts$authority) {
     return(TRUE)
   }
   scheme <- rawToChar(parts$scheme)
-  octets <- rawToChar(parts$authority, multiple = TRUE)
-  high <- parts$authority >= as.raw(0x80)
-  octets[high] <- sprintf("%%%02X", as.integer(parts$authority[high]))
-  authority <- paste(octets, collapse = "")
   rfc_host <- tryCatch(
     rurl::safe_parse_url(
-      paste0(scheme, "//", authority, "/"),
+      paste0(scheme, "//", encode_high_octets(parts$authority), "/"),
       host_encoding = "keep", url_standard = "rfc3986"
     )$host,
     error = function(e) NULL
   )
-  if (!is.character(rfc_host) || length(rfc_host) != 1L ||
-        is.na(rfc_host) || !nzchar(rfc_host)) {
+  if (!is_nonempty_string(rfc_host)) {
     return(TRUE)
   }
   same_host <- tryCatch(
@@ -168,6 +158,14 @@ origin_reading_split <- function(url, host) {
     error = function(e) NULL
   )
   !identical(same_host, host)
+}
+
+# Bytes as a string with each non-ASCII octet percent-encoded.
+encode_high_octets <- function(bytes) {
+  octets <- rawToChar(bytes, multiple = TRUE)
+  high <- bytes >= as.raw(0x80)
+  octets[high] <- sprintf("%%%02X", as.integer(bytes[high]))
+  paste(octets, collapse = "")
 }
 
 # The ASCII string `host` with its escapes of non-ASCII octets (`%80` to
@@ -201,7 +199,7 @@ decode_high_octets <- function(host) {
 # `h`), and `\` counts as `/` (`https://\h`), so `https:\\example.com\x`
 # opens a non-empty authority. Bytes, so invalid UTF-8 is no error.
 empty_authority <- function(url) {
-  if (!is.character(url) || length(url) != 1L || is.na(url)) {
+  if (!is_one_string(url)) {
     return(FALSE)
   }
   url <- gsub("[\t\n\r]", "", url, useBytes = TRUE)
@@ -255,8 +253,7 @@ robots_host_fold <- function(url, host) {
     )$host,
     error = function(e) NULL
   )
-  if (!is.character(raw) || length(raw) != 1L || is.na(raw) ||
-        !nzchar(raw)) {
+  if (!is_nonempty_string(raw)) {
     return(NA_character_)
   }
   if (!grepl("[^\\x01-\\x7F]", raw, perl = TRUE, useBytes = TRUE)) {
@@ -272,8 +269,7 @@ robots_host_fold <- function(url, host) {
     ),
     error = function(e) NA_character_
   )
-  if (!is.character(folded) || length(folded) != 1L || is.na(folded) ||
-        !nzchar(folded)) {
+  if (!is_nonempty_string(folded)) {
     return(NA_character_)
   }
   # WHATWG's forbidden domain code points: C0 controls, space, `#`, `%`, `/`,
@@ -298,13 +294,11 @@ redirect_url_parts <- function(url) {
     error = function(e) NULL
   )
   host <- parsed$host
-  if (!is.character(host) || length(host) != 1L || is.na(host) ||
-        !nzchar(host)) {
+  if (!is_nonempty_string(host)) {
     return(NULL)
   }
   path <- parsed$path
-  if (!is.character(path) || length(path) != 1L || is.na(path) ||
-        !nzchar(path)) {
+  if (!is_nonempty_string(path)) {
     path <- "/"
   }
   # The host is case-folded as robots_origin() folds it (ROBO-lpsmbnmp). A

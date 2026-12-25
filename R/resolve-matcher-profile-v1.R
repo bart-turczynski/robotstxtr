@@ -157,23 +157,8 @@ resolve_profile_looks_like_crawler <- function(token, accepted) {
 #' @export
 robots_resolve_matcher_profile_v1 <- function(matcher_backend,
                                               robots_product_token) {
-  if (!is.character(matcher_backend) || anyNA(matcher_backend) ||
-        length(matcher_backend) == 0L) {
-    robots_abort(
-      "`matcher_backend` must be a non-empty character vector without NA.",
-      "robotstxtr_invalid_input"
-    )
-  }
-  if (!is.character(robots_product_token) || anyNA(robots_product_token) ||
-        length(robots_product_token) == 0L) {
-    robots_abort(
-      paste0(
-        "`robots_product_token` must be a non-empty character vector ",
-        "without NA."
-      ),
-      "robotstxtr_invalid_input"
-    )
-  }
+  resolve_profile_check(matcher_backend, "matcher_backend")
+  resolve_profile_check(robots_product_token, "robots_product_token")
 
   n <- max(length(matcher_backend), length(robots_product_token))
   backends <- resolve_profile_recycle(matcher_backend, n, "matcher_backend")
@@ -203,6 +188,15 @@ robots_resolve_matcher_profile_v1 <- function(matcher_backend,
   }
 
   do.call(rbind, out)
+}
+
+resolve_profile_check <- function(x, arg) {
+  if (!is.character(x) || anyNA(x) || length(x) == 0L) {
+    robots_abort(
+      sprintf("`%s` must be a non-empty character vector without NA.", arg),
+      "robotstxtr_invalid_input"
+    )
+  }
 }
 
 # Resolve one (backend, token) pair against one published capability entry.

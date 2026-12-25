@@ -232,39 +232,16 @@ acquire_refusal_message <- function(code, terminal, redirect_limit) {
 # the interrupted transfer remains a `network_error`.
 acquire_failure_result <- function(x, binding, redirect_count, redirect_hops,
                                    max_bytes) {
-  if (identical(x$cause, "protocol-error") &&
-        identical(x$detail$check, "location") &&
-        isTRUE(binding$state$location_count > 1L)) {
-    status <- binding$state$status
-    if (!is.null(status) && status >= 300L && status <= 399L) {
-      return(acquire_no_location_result(
-        binding$url, as.integer(status), redirect_count, redirect_hops
-      ))
-    }
+  repeated <- acquire_repeated_location_status(x, binding)
+  if (!is.null(repeated)) {
+    return(acquire_no_location_result(
+      binding$url, as.integer(repeated), redirect_count, redirect_hops
+    ))
   }
   row <- acquire_cause_row(x$cause, x$detail$check)
   if (identical(row$fetch_outcome, "body_too_large")) {
-    observed <- x$detail$observed_bytes
-    status <- x$detail$status
-    if (is.null(status)) {
-      status <- binding$state$status
-    }
-    if (!is.null(status) && status >= 400L) {
-      return(make_source_result(
-        classify_status(as.integer(status)), status, binding$url,
-        redirect_count, NULL, NA_character_,
-        redirect_hops = redirect_hops
-      ))
-    }
-    return(make_source_result(
-      "body_too_large", status, binding$url, redirect_count, NULL,
-      sprintf(
-        "Decoded response body exceeded the %d-byte limit (max_bytes).",
-        max_bytes
-      ),
-      redirect_hops = redirect_hops,
-      observed_bytes = acquire_observed_bytes(observed),
-      termination_reason = "ceiling"
+    return(acquire_too_large_result(
+      x, binding, redirect_count, redirect_hops, max_bytes
     ))
   }
   make_source_result(
@@ -272,6 +249,44 @@ acquire_failure_result <- function(x, binding, redirect_count, redirect_hops,
     sprintf("Fetch failed (%s).", x$cause),
     redirect_hops = redirect_hops,
     transport_error_kind = row$fetch_outcome
+  )
+}
+
+# The status of a completed 3xx that failed for its several Location fields,
+# or NULL for any other failure.
+acquire_repeated_location_status <- function(x, binding) {
+  if (!identical(x$cause, "protocol-error") ||
+        !identical(x$detail$check, "location") ||
+        !isTRUE(binding$state$location_count > 1L)) {
+    return(NULL)
+  }
+  status <- binding$state$status
+  if (!is.null(status) && status >= 300L && status <= 399L) status
+}
+
+# The result for a decoded body over `max_bytes` that ssrfr failed.
+acquire_too_large_result <- function(x, binding, redirect_count,
+                                     redirect_hops, max_bytes) {
+  status <- x$detail$status
+  if (is.null(status)) {
+    status <- binding$state$status
+  }
+  if (!is.null(status) && status >= 400L) {
+    return(make_source_result(
+      classify_status(as.integer(status)), status, binding$url,
+      redirect_count, NULL, NA_character_,
+      redirect_hops = redirect_hops
+    ))
+  }
+  make_source_result(
+    "body_too_large", status, binding$url, redirect_count, NULL,
+    sprintf(
+      "Decoded response body exceeded the %d-byte limit (max_bytes).",
+      max_bytes
+    ),
+    redirect_hops = redirect_hops,
+    observed_bytes = acquire_observed_bytes(x$detail$observed_bytes),
+    termination_reason = "ceiling"
   )
 }
 
@@ -435,17 +450,13 @@ acquire_robots <- function(robots_url, settings, budget = NULL,
 
 acquire_chain <- function(robots_url, policy, max_bytes, budget, capture,
                           redirect_limit) {
-  prepare <- function(url, request = NULL, from = NULL) {
-    if (!is.null(capture)) {
-      return(capture_prepare(capture, url, policy, request, from))
-    }
-    acquire_call(acquire_prepare_hop(url, policy, request, from))
-  }
   redirect_count <- 0L
   redirect_hops <- list()
   visited <- character(0)
 
-  binding <- acquire_within_budget(budget, prepare(robots_url, list()))
+  binding <- acquire_within_budget(
+    budget, acquire_prepare(robots_url, policy, capture, request = list())
+  )
   if (!inherits(binding, "ssrfr_binding")) {
     return(acquire_outcome_result(
       binding, NULL, redirect_count, redirect_hops, max_bytes,
@@ -455,77 +466,42 @@ acquire_chain <- function(robots_url, policy, max_bytes, budget, capture,
 
   repeat {
     response <- acquire_fetch_budgeted(binding, budget, capture)
-    if (!inherits(response, "ssrfr_response")) {
-      return(acquire_outcome_result(
-        response, binding, redirect_count, redirect_hops, max_bytes,
-        redirect_limit = redirect_limit
-      ))
+    ended <- acquire_ended_result(
+      response, binding, redirect_count, redirect_hops, max_bytes,
+      redirect_limit
+    )
+    if (!is.null(ended)) {
+      return(ended)
     }
+
+    # A 3xx that names a target.
     status <- as.integer(response$status)
-
-    if (status < 300L || status > 399L) {
-      return(acquire_final_result(
-        response, status, binding$url, redirect_count, redirect_hops
-      ))
-    }
-
-    # A 3xx. Only a 301, 302, 303, 307 or 308 with a non-empty Location is
-    # followed. ssrfr returns a response with at most one Location field
-    # (several are a failure, see acquire_failure_result()).
     location <- binding$state$location
-    if (!acquire_followable(status) || is.null(location) || !nzchar(location)) {
-      return(acquire_no_location_result(
-        binding$url, status, redirect_count, redirect_hops
-      ))
-    }
-    # An empty authority is logged as written: its WHATWG resolution would
-    # name a host that is never requested.
     empty <- acquire_empty_authority(location)
-    target <- if (!empty) acquire_location_target(location, binding$url)
-    ambiguous <- is.null(target)
-    if (ambiguous) target <- location
-    if (!is.null(capture)) {
-      capture_write(capture, {
-        i <- binding$hop
-        capture$hops[[i]]$target <- target
-        if (ambiguous) {
-          capture$hops[[i]]$ambiguous_location <- TRUE
-        }
-      })
-    }
+    target <- acquire_read_target(location, empty, binding, capture)
     redirect_hops[[length(redirect_hops) + 1L]] <- list(
       from_url = binding$url, status = status, location_target = target
     )
-    if (redirect_count >= redirect_limit) {
-      return(make_source_result(
-        "redirect_error", NULL, NULL, redirect_count, NULL,
-        acquire_over_budget_message(redirect_limit),
-        redirect_hops = redirect_hops,
-        terminal_redirect_reason = "over_budget",
-        location_header = location,
-        final_http_status = status
-      ))
-    }
-    # After the budget, so one past it stays `over_budget`; before the
-    # target is prepared, so no request is spent and no name resolved. Here,
-    # not in acquire_prepare_hop(), the seam the tests replace.
-    if (empty) {
-      return(acquire_empty_authority_result(
-        location, status, redirect_count, redirect_hops
-      ))
+    # Before the target is prepared, so no request is spent and no name
+    # resolved. Here, not in acquire_prepare_hop(), the seam the tests replace.
+    unfollowed <- acquire_unfollowed_result(
+      location, empty, status, redirect_count, redirect_hops, redirect_limit
+    )
+    if (!is.null(unfollowed)) {
+      return(unfollowed)
     }
 
     # The loop check runs after the hop is prepared, on the URL ssrfr will
     # request, so a refusal of the target (a downgrade under "strict") wins
     # over a loop.
-    redirect <- list(status = status, location = location)
     following <- acquire_within_budget(
-      budget, prepare(location, from = binding)
+      budget, acquire_prepare(location, policy, capture, from = binding)
     )
     if (!inherits(following, "ssrfr_binding")) {
       return(acquire_outcome_result(
         following, binding, redirect_count, redirect_hops, max_bytes,
-        redirect = redirect, redirect_limit = redirect_limit
+        redirect = list(status = status, location = location),
+        redirect_limit = redirect_limit
       ))
     }
     if (following$url %in% c(visited, binding$url)) {
@@ -536,6 +512,84 @@ acquire_chain <- function(robots_url, policy, max_bytes, budget, capture,
     visited <- c(visited, binding$url)
     redirect_count <- redirect_count + 1L
     binding <- following
+  }
+}
+
+# One hop, prepared with or without private observations.
+acquire_prepare <- function(url, policy, capture, request = NULL,
+                            from = NULL) {
+  if (!is.null(capture)) {
+    return(capture_prepare(capture, url, policy, request, from))
+  }
+  acquire_call(acquire_prepare_hop(url, policy, request, from))
+}
+
+# The result for a fetch that ends the chain, or NULL for a 3xx that names a
+# target: a refusal or failure, a final status, or a 3xx with no usable
+# target. Only a 301, 302, 303, 307 or 308 with a non-empty Location is
+# followed. ssrfr returns a response with at most one Location field (several
+# are a failure, see acquire_failure_result()).
+acquire_ended_result <- function(response, binding, redirect_count,
+                                 redirect_hops, max_bytes, redirect_limit) {
+  if (!inherits(response, "ssrfr_response")) {
+    return(acquire_outcome_result(
+      response, binding, redirect_count, redirect_hops, max_bytes,
+      redirect_limit = redirect_limit
+    ))
+  }
+  status <- as.integer(response$status)
+  location <- binding$state$location
+  if (status < 300L || status > 399L) {
+    acquire_final_result(
+      response, status, binding$url, redirect_count, redirect_hops
+    )
+  } else if (!acquire_followable(status) || is.null(location) ||
+               !nzchar(location)) {
+    acquire_no_location_result(
+      binding$url, status, redirect_count, redirect_hops
+    )
+  }
+}
+
+# The target a redirect's `location` names, for the chain's record: resolved
+# against the hop's URL, or as written when that gives none. An `empty`
+# authority is logged as written: its WHATWG resolution would name a host that
+# is never requested. A private capture gets the target too, on the hop's own
+# record.
+acquire_read_target <- function(location, empty, binding, capture) {
+  target <- if (!empty) acquire_location_target(location, binding$url)
+  ambiguous <- is.null(target)
+  if (ambiguous) target <- location
+  if (!is.null(capture)) {
+    capture_write(capture, {
+      i <- binding$hop
+      capture$hops[[i]]$target <- target
+      if (ambiguous) {
+        capture$hops[[i]]$ambiguous_location <- TRUE
+      }
+    })
+  }
+  target
+}
+
+# The result for a redirect the chain does not follow, or NULL for one it
+# does: one past the budget, then one whose Location has an `empty` authority.
+# The budget first, so such a Location past it stays `over_budget`.
+acquire_unfollowed_result <- function(location, empty, status, redirect_count,
+                                      redirect_hops, redirect_limit) {
+  if (redirect_count >= redirect_limit) {
+    make_source_result(
+      "redirect_error", NULL, NULL, redirect_count, NULL,
+      acquire_over_budget_message(redirect_limit),
+      redirect_hops = redirect_hops,
+      terminal_redirect_reason = "over_budget",
+      location_header = location,
+      final_http_status = status
+    )
+  } else if (empty) {
+    acquire_empty_authority_result(
+      location, status, redirect_count, redirect_hops
+    )
   }
 }
 
@@ -580,8 +634,9 @@ acquire_observed_bytes <- function(observed) {
 # (ROBO-cthdyvlk; RFC 9110 section 10.2.3). So does Content-Type, as
 # received; the content flag reads the stored body only (ROBO-nhuirvrd). So do
 # the cache fields of cache_header_fields, raw and unparsed (ROBO-zleohwyz),
-# and Content-Encoding, raw (ROBO-rozvglkd): libcurl decodes a coding it asked
-# for, so the field says what the server sent, not what the body holds.
+# and Content-Encoding, raw (ROBO-rozvglkd): a coding the fetch asked for
+# arrives decoded, so the field says what the server sent, not what the body
+# holds.
 acquire_final_result <- function(response, status, url, redirect_count,
                                  redirect_hops) {
   retry_after <- acquire_header(response, "retry-after")

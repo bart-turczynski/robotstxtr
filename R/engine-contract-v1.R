@@ -1611,8 +1611,7 @@ validate_reader_v1 <- function(reader) {
     return(NULL)
   }
   ids <- engine_readers_ids_v1()
-  if (!is.character(reader) || length(reader) != 1L || is.na(reader) ||
-        !reader %in% ids) {
+  if (!is_one_string(reader) || !reader %in% ids) {
     robots_abort(
       sprintf(
         "`reader` must be NULL or one of %s.",
@@ -1654,12 +1653,8 @@ reader_arguments_v1 <- function(reader, n, token, ruleset, backend,
       reader, "fixes the URL steps; leave `url_normalization` out."
     )
   }
-  same <- function(x, value) {
-    is.character(x) && length(x) %in% c(1L, n) && !anyNA(x) &&
-      !any(grepl("[^\\x01-\\x7F]", x, perl = TRUE, useBytes = TRUE)) &&
-      all(ascii_lower(x) == ascii_lower(value))
-  }
-  if (!is.null(ruleset) && !same(ruleset, row$robots_policy_ruleset)) {
+  if (!is.null(ruleset) &&
+        !names_reader_value_v1(ruleset, row$robots_policy_ruleset, n)) {
     reader_conflict_v1(
       reader, sprintf(
         "reads the \"%s\" robots_policy_ruleset only.",
@@ -1667,7 +1662,8 @@ reader_arguments_v1 <- function(reader, n, token, ruleset, backend,
       )
     )
   }
-  if (!is.null(backend) && !same(backend, row$matcher_backend)) {
+  if (!is.null(backend) &&
+        !names_reader_value_v1(backend, row$matcher_backend, n)) {
     reader_conflict_v1(
       reader, sprintf(
         "reads the \"%s\" matcher_backend only.", row$matcher_backend
@@ -1681,6 +1677,14 @@ reader_arguments_v1 <- function(reader, n, token, ruleset, backend,
     token = token, ruleset = row$robots_policy_ruleset,
     backend = row$matcher_backend
   )
+}
+
+# Whether an argument, of length one or `n`, names a reader's own `value` in
+# every element, ASCII case-insensitively.
+names_reader_value_v1 <- function(x, value, n) {
+  is.character(x) && length(x) %in% c(1L, n) && !anyNA(x) &&
+    !any(grepl("[^\\x01-\\x7F]", x, perl = TRUE, useBytes = TRUE)) &&
+    all(ascii_lower(x) == ascii_lower(value))
 }
 
 # The `policy_source` of a status cell a preset leaves unmeasured: the
@@ -1780,12 +1784,10 @@ claude_size_refused_v1 <- function(evidence, reader) {
   if (!identical(reader, "claude") || !claude_over_limit_v1(evidence)) {
     return(FALSE)
   }
-  if (evidence$source_kind %in% c("supplied", "local")) {
-    return(TRUE)
-  }
-  status <- evidence$final_http_status
-  evidence$evidence_status %in% c("usable_body", "incomplete") &&
-    !is.na(status) && status >= 200L && status <= 299L && status != 206L
+  evidence$source_kind %in% c("supplied", "local") ||
+    (evidence$evidence_status %in% c("usable_body", "incomplete") &&
+       !isTRUE(evidence$final_http_status == 206L) &&
+       http_status_within_v1(evidence$final_http_status, 200L, 299L))
 }
 
 # Whether a row's token is Claude-User, the token the refusal was measured
@@ -1810,7 +1812,32 @@ claude_refusal_note_v1 <- function(evidence, token) {
     (isTRUE(evidence$stored_bytes <= claude_refusal_observed_max_v1()) ||
        sparse)
   measured <- isTRUE(claude_measured_token_v1(token))
-  tier <- if (observed && measured) {
+  tier <- if (sparse && observed) {
+    paste0(
+      if (measured) "" else "assumed: ",
+      "observed refusal at ", format(evidence$stored_bytes, big.mark = ","),
+      " bytes; size as its cause inferred"
+    )
+  } else {
+    claude_refusal_tier_v1(observed, measured)
+  }
+  sprintf(
+    paste(
+      "Claude's API refuses every URL on this host because robots.txt is",
+      "%s bytes, over its 500,000-byte limit (%s in agent-view's probes,",
+      "%s%s)"
+    ),
+    claude_refusal_size_v1(evidence), tier,
+    if (sparse && observed) "2026-12-07" else "2026-11-12",
+    claude_refusal_redirect_v1(evidence)
+  )
+}
+
+# The evidence tier of a refusal in the probed range of sizes: `observed`,
+# whether this body's size was in it, and `measured`, whether the token was
+# the one probed.
+claude_refusal_tier_v1 <- function(observed, measured) {
+  if (observed && measured) {
     "observed for 500,001 to 600,051 bytes of plain text"
   } else if (measured) {
     "inferred: observed for 500,001 to 600,051 bytes of plain text"
@@ -1825,39 +1852,26 @@ claude_refusal_note_v1 <- function(evidence, token) {
       "600,051 bytes of plain text"
     )
   }
-  if (sparse && observed) {
-    tier <- paste0(
-      if (measured) "" else "assumed: ",
-      "observed refusal at ", format(evidence$stored_bytes, big.mark = ","),
-      " bytes; size as its cause inferred"
-    )
+}
+
+# What the probes say of a refused file reached through a redirect; empty
+# for one that was not.
+claude_refusal_redirect_v1 <- function(evidence) {
+  if (!isTRUE(evidence$redirect_count > 0L)) {
+    return("")
   }
-  redirect <- if (isTRUE(evidence$redirect_count > 0L)) {
-    hops <- evidence$redirect_hops
-    urls <- unique(c(evidence$requested_url, evidence$effective_url,
-                     unlist(lapply(hops, function(hop) {
-                       c(hop$from_url, hop$location_target)
-                     }))))
-    hosts <- lapply(urls, redirect_url_parts)
-    same_site <- length(hosts) > 1L && all(lengths(hosts) > 0L) &&
-      length(unique(redirect_site_keys(vapply(hosts, `[[`, "", "host")))) == 1L
-    if (same_site) {
-      "; same-site redirect target measured 2026-12-07 at 500,001 bytes"
-    } else {
-      "; untested: reached through a redirect to another or unknown site"
-    }
+  urls <- unique(c(evidence$requested_url, evidence$effective_url,
+                   unlist(lapply(evidence$redirect_hops, function(hop) {
+                     c(hop$from_url, hop$location_target)
+                   }))))
+  hosts <- lapply(urls, redirect_url_parts)
+  same_site <- length(hosts) > 1L && all(lengths(hosts) > 0L) &&
+    length(unique(redirect_site_keys(vapply(hosts, `[[`, "", "host")))) == 1L
+  if (same_site) {
+    "; same-site redirect target measured 2026-12-07 at 500,001 bytes"
   } else {
-    ""
+    "; untested: reached through a redirect to another or unknown site"
   }
-  sprintf(
-    paste(
-      "Claude's API refuses every URL on this host because robots.txt is",
-      "%s bytes, over its 500,000-byte limit (%s in agent-view's probes,",
-      "%s%s)"
-    ),
-    claude_refusal_size_v1(evidence), tier,
-    if (sparse && observed) "2026-12-07" else "2026-11-12", redirect
-  )
 }
 
 # A ceiling cut is longer than what it stored; a deadline cut at least as
@@ -1908,7 +1922,6 @@ warn_claude_host_refused_v1 <- function(sources, other_token = FALSE) {
 # an unbounded one must not, and every published selection mode must be one the
 # contract defines. A violation is a package bug, not user input, so it aborts.
 validate_backend_capability_v1 <- function(capability) {
-  modes <- supported_profile_selection_modes_v1()
   profile_fields <- c(
     "product_token_role", "product_token_comparison", "supported_profiles"
   )
@@ -1935,45 +1948,55 @@ validate_backend_capability_v1 <- function(capability) {
     }
     validate_token_grammar_v1(entry, backend)
     validate_variant_points_v1(entry, backend)
-    if (!bounded) next
-
-    profiles <- entry$supported_profiles
-    if (!is.data.frame(profiles) || nrow(profiles) == 0L) {
-      capability_abort_v1(sprintf(
-        "backend %s must publish a non-empty supported_profiles frame.", backend
-      ))
-    }
-    expected_cols <- c(
-      "profile_id", "accepted_token", "group_label", "group_selection",
-      "profile_revision"
-    )
-    if (!identical(names(profiles), expected_cols)) {
-      capability_abort_v1(sprintf(
-        "backend %s supported_profiles columns must be exactly: %s.",
-        backend, toString(expected_cols)
-      ))
-    }
-    bad_mode <- !profiles$group_selection %in% modes
-    if (any(bad_mode)) {
-      capability_abort_v1(sprintf(
-        "backend %s publishes unknown group_selection: %s.",
-        backend, toString(unique(profiles$group_selection[bad_mode]))
-      ))
-    }
-    if (anyDuplicated(ascii_lower(profiles$accepted_token)) > 0L) {
-      capability_abort_v1(sprintf(
-        "backend %s publishes case-duplicate accepted_token values.", backend
-      ))
-    }
-    if (any(is.na(profiles$profile_revision) |
-              !nzchar(profiles$profile_revision))) {
-      capability_abort_v1(sprintf(
-        "backend %s publishes an empty profile_revision.", backend
-      ))
+    if (bounded) {
+      validate_supported_profiles_v1(entry, backend)
     }
   }
 
   capability
+}
+
+# The `supported_profiles` a `recorded_profiles` backend publishes: a
+# non-empty frame with the columns of supported_profiles_row_v1(), a
+# published selection mode and a revision per row, and no token twice under
+# ASCII case.
+validate_supported_profiles_v1 <- function(entry, backend) {
+  profiles <- entry$supported_profiles
+  if (!is.data.frame(profiles) || nrow(profiles) == 0L) {
+    capability_abort_v1(sprintf(
+      "backend %s must publish a non-empty supported_profiles frame.", backend
+    ))
+  }
+  expected_cols <- c(
+    "profile_id", "accepted_token", "group_label", "group_selection",
+    "profile_revision"
+  )
+  if (!identical(names(profiles), expected_cols)) {
+    capability_abort_v1(sprintf(
+      "backend %s supported_profiles columns must be exactly: %s.",
+      backend, toString(expected_cols)
+    ))
+  }
+  bad_mode <- !profiles$group_selection %in%
+    supported_profile_selection_modes_v1()
+  if (any(bad_mode)) {
+    capability_abort_v1(sprintf(
+      "backend %s publishes unknown group_selection: %s.",
+      backend, toString(unique(profiles$group_selection[bad_mode]))
+    ))
+  }
+  if (anyDuplicated(ascii_lower(profiles$accepted_token)) > 0L) {
+    capability_abort_v1(sprintf(
+      "backend %s publishes case-duplicate accepted_token values.", backend
+    ))
+  }
+  if (any(is.na(profiles$profile_revision) |
+            !nzchar(profiles$profile_revision))) {
+    capability_abort_v1(sprintf(
+      "backend %s publishes an empty profile_revision.", backend
+    ))
+  }
+  invisible(entry)
 }
 
 # A published `crawler_tokens` table (ROBO-fbbmvbob): only an
@@ -1992,8 +2015,7 @@ validate_crawler_tokens_v1 <- function(entry, backend) {
     "crawler_token", "parent_token", "group_selection", "token_comparison",
     "source"
   )
-  if (!is.data.frame(table) || !identical(names(table), expected_cols) ||
-        nrow(table) == 0L) {
+  if (!published_table_v1(table, expected_cols)) {
     capability_abort_v1(sprintf(
       "backend %s crawler_tokens must be a non-empty frame with columns: %s.",
       backend, toString(expected_cols)
@@ -2070,8 +2092,8 @@ validate_variant_points_v1 <- function(entry, backend) {
   table <- entry$variant_points
   expected_cols <- c("id", "clause", "keyword", "readings", "readings_in_r",
                      "p")
-  if (!is.data.frame(table) || !identical(names(table), expected_cols) ||
-        nrow(table) == 0L || anyNA(table) || anyDuplicated(table$id) > 0L) {
+  if (!published_table_v1(table, expected_cols) || anyNA(table) ||
+        anyDuplicated(table$id) > 0L) {
     capability_abort_v1(sprintf(
       "backend %s variant_points must be a frame with columns: %s, %s.",
       backend, toString(expected_cols), "each id once and no NA"
@@ -2089,6 +2111,12 @@ validate_variant_points_v1 <- function(entry, backend) {
     ))
   }
   invisible(entry)
+}
+
+# Whether a published table is a frame of exactly these columns, with a row.
+published_table_v1 <- function(table, columns) {
+  is.data.frame(table) && identical(names(table), columns) &&
+    nrow(table) > 0L
 }
 
 capability_abort_v1 <- function(detail) {
@@ -2723,23 +2751,26 @@ source_evidence_status_v1 <- function(result, safety_level) {
   if (terminal %in% c("no_location", "loop", "empty_authority")) {
     return("http_protocol_error")
   }
-  if (identical(result$fetch_outcome, "partial_response")) {
-    return("partial")
+  switch(
+    result$fetch_outcome,
+    partial_response = "partial",
+    fetched = "usable_body",
+    timeout = ,
+    tls_error = ,
+    network_error = "transport_fail",
+    bodiless_evidence_status_v1(result$http_status)
+  )
+}
+
+# The evidence status of a response that left no body to read.
+bodiless_evidence_status_v1 <- function(status) {
+  if (http_status_within_v1(status, 100L, 199L)) {
+    "http_protocol_error"
+  } else if (http_status_within_v1(status, 400L, 599L)) {
+    "http_status"
+  } else {
+    "not_applicable"
   }
-  if (identical(result$fetch_outcome, "fetched")) {
-    return("usable_body")
-  }
-  if (result$fetch_outcome %in% c("timeout", "tls_error", "network_error")) {
-    return("transport_fail")
-  }
-  status <- result$http_status
-  if (!is.na(status) && status >= 100L && status <= 199L) {
-    return("http_protocol_error")
-  }
-  if (!is.na(status) && status >= 400L && status <= 599L) {
-    return("http_status")
-  }
-  "not_applicable"
 }
 
 # The evidence schema: one zero-row frame that owns the column names, types and
@@ -2996,17 +3027,22 @@ http_status_category_v1 <- function(status) {
   }
   if (identical(status, 200L)) {
     "status_200"
-  } else if (!is.na(status) && status >= 200L && status <= 299L) {
+  } else if (http_status_within_v1(status, 200L, 299L)) {
     "status_other_2xx"
   } else if (identical(status, 429L)) {
     "status_429"
-  } else if (!is.na(status) && status >= 400L && status <= 499L) {
+  } else if (http_status_within_v1(status, 400L, 499L)) {
     "status_4xx"
-  } else if (!is.na(status) && status >= 500L && status <= 599L) {
+  } else if (http_status_within_v1(status, 500L, 599L)) {
     "status_5xx"
   } else {
     "protocol_error"
   }
+}
+
+# Whether a status is known and lies from `from` to `to`.
+http_status_within_v1 <- function(status, from, to) {
+  !is.na(status) && status >= from && status <= to
 }
 
 # Whether `ruleset` reads a 2xx cut at `max_bytes` despite its `incomplete`
@@ -3047,22 +3083,14 @@ ceiling_cut_readable_v1 <- function(evidence, ruleset,
   FALSE
 }
 
-# `reader` is the reader of the call, or NULL. Under `claude` a body over
-# the Claude API's refusal limit is `disallow_all` before the incomplete
-# and supplied returns (claude_size_refused_v1()): robotstxtr chooses to
-# model an observed agent behavior, so the provenance is
-# application_choice, and the evidence tier sits in the reader's behaviors.
-#
-# The redirect chain is read first (redirect_reach_v1()), whatever it ended
-# in: past the engine's own limit it never saw that end, so the row is the
-# ruleset's `redirect_over_budget` cell, as it is when the fetch itself stops
-# there. A chain a `redirect_limit` under five cut short says nothing of an
-# engine that follows five. When the fetch ran out while the engine could go
-# on ("fetch_exhausted"), the cell is that same one, by its evidence status.
-resolve_policy_v1 <- function(evidence, ruleset, policy_table,
-                              matcher_backend = NA_character_,
-                              reader = NULL) {
-  evidence_status <- evidence$evidence_status
+# The policy a redirect chain settles by itself, whatever it ended in, or
+# NULL (redirect_reach_v1()). Past the engine's own limit it never saw that
+# end, so the row is the ruleset's `redirect_over_budget` cell, as it is when
+# the fetch itself stops there. A chain a `redirect_limit` under five cut
+# short says nothing of an engine that follows five. When the fetch ran out
+# while the engine could go on ("fetch_exhausted"), the cell is that same
+# one, by its evidence status.
+redirect_policy_v1 <- function(evidence, ruleset, policy_table, reader) {
   reach <- redirect_reach_v1(
     redirect_count = evidence$redirect_count,
     terminal_redirect_reason = evidence$terminal_redirect_reason,
@@ -3079,60 +3107,82 @@ resolve_policy_v1 <- function(evidence, ruleset, policy_table,
       policy_table, "redirect_over_budget", ruleset
     ))
   }
-  if (identical(evidence_status, "safety_refused")) {
-    return(policy_result_v1(
-      "not_evaluated", NA_character_, "safety_refused",
+  NULL
+}
+
+# The policy-table category of fetched evidence.
+policy_category_v1 <- function(evidence) {
+  status <- evidence$evidence_status
+  if (identical(status, "transport_fail")) {
+    "transport"
+  } else if (identical(status, "unreachable_local")) {
+    "unreachable_local"
+  } else if (identical(status, "redirect_over_budget")) {
+    "redirect_over_budget"
+  } else if (identical(evidence$terminal_redirect_reason, "empty_authority")) {
+    # A malformed redirect too (http_protocol_error), but one an engine was
+    # observed to read: a category of its own.
+    "redirect_empty_authority"
+  } else if (identical(status, "http_protocol_error")) {
+    "protocol_error"
+  } else if (identical(status, "partial")) {
+    "status_206"
+  } else {
+    http_status_category_v1(evidence$final_http_status)
+  }
+}
+
+# The policy the evidence settles by itself, before any policy table is read,
+# or NULL. `reader` is the reader of the call, or NULL. Under `claude` a body
+# over the Claude API's refusal limit is `disallow_all` before the incomplete
+# and supplied returns (claude_size_refused_v1()): robotstxtr chooses to
+# model an observed agent behavior, so the provenance is
+# application_choice, and the evidence tier sits in the reader's behaviors.
+evidence_policy_v1 <- function(evidence, ruleset, matcher_backend, reader) {
+  evidence_status <- evidence$evidence_status
+  neutral <- function(status, action, reason) {
+    policy_result_v1(
+      status, action, reason,
       "application_choice", "design/engine-profiles.md#neutral-fetch"
-    ))
+    )
+  }
+  if (identical(evidence_status, "safety_refused")) {
+    return(neutral("not_evaluated", NA_character_, "safety_refused"))
   }
   observed <- agent_observed_status_policy_v1(evidence, reader)
   if (!is.null(observed)) {
     return(observed)
   }
   if (claude_size_refused_v1(evidence, reader)) {
-    return(policy_result_v1(
+    policy_result_v1(
       "evaluated", "disallow_all", "claude_file_over_500000_bytes",
       "application_choice", agent_preset_policy_source_v1()
-    ))
+    )
+  } else if (identical(evidence_status, "incomplete") &&
+               !ceiling_cut_readable_v1(evidence, ruleset, matcher_backend)) {
+    neutral("not_evaluated", NA_character_, "incomplete_evidence")
+  } else if (identical(evidence_status, "not_applicable")) {
+    neutral("not_evaluated", NA_character_, "evidence_not_applicable")
+  } else if (evidence$source_kind %in% c("supplied", "local")) {
+    neutral("evaluated", "use_rules", "supplied_body_use_rules")
   }
-  if (identical(evidence_status, "incomplete") &&
-        !ceiling_cut_readable_v1(evidence, ruleset, matcher_backend)) {
-    return(policy_result_v1(
-      "not_evaluated", NA_character_, "incomplete_evidence",
-      "application_choice", "design/engine-profiles.md#neutral-fetch"
-    ))
-  }
-  if (identical(evidence_status, "not_applicable")) {
-    return(policy_result_v1(
-      "not_evaluated", NA_character_, "evidence_not_applicable",
-      "application_choice", "design/engine-profiles.md#neutral-fetch"
-    ))
-  }
-  if (evidence$source_kind %in% c("supplied", "local")) {
-    return(policy_result_v1(
-      "evaluated", "use_rules", "supplied_body_use_rules",
-      "application_choice", "design/engine-profiles.md#neutral-fetch"
-    ))
-  }
+}
 
-  category <- if (identical(evidence_status, "transport_fail")) {
-    "transport"
-  } else if (identical(evidence_status, "unreachable_local")) {
-    "unreachable_local"
-  } else if (identical(evidence_status, "redirect_over_budget")) {
-    "redirect_over_budget"
-  } else if (identical(evidence$terminal_redirect_reason, "empty_authority")) {
-    # A malformed redirect too (http_protocol_error), but one an engine was
-    # observed to read: a category of its own.
-    "redirect_empty_authority"
-  } else if (identical(evidence_status, "http_protocol_error")) {
-    "protocol_error"
-  } else if (identical(evidence_status, "partial")) {
-    "status_206"
-  } else {
-    http_status_category_v1(evidence$final_http_status)
+# The policy of one row: what its redirect chain settles, then what its
+# evidence does, then the ruleset's cell for it.
+resolve_policy_v1 <- function(evidence, ruleset, policy_table,
+                              matcher_backend = NA_character_,
+                              reader = NULL) {
+  policy <- redirect_policy_v1(evidence, ruleset, policy_table, reader)
+  if (is.null(policy)) {
+    policy <- evidence_policy_v1(evidence, ruleset, matcher_backend, reader)
   }
-  policy <- policy_table_result_v1(policy_table, category, ruleset)
+  if (!is.null(policy)) {
+    return(policy)
+  }
+  policy <- policy_table_result_v1(
+    policy_table, policy_category_v1(evidence), ruleset
+  )
   # Yandex's "500 KB", read as 512,000 bytes (500 KiB), the line its tester
   # showed (ROBO-wjgpdpcv): a file over it is allow_all. A ceiling cut that
   # stored 512,000 bytes holds a file of at least 512,001, so it is over the
@@ -3488,60 +3538,54 @@ validate_matcher_registry_v1 <- function(registry) {
       "registry names must be exactly: %s.", toString(expected_backends)
     ))
   }
-
-  expected_fields <- c("revision", "availability", "callable")
   for (backend in expected_backends) {
-    entry <- registry[[backend]]
-    if (!is.list(entry) || !identical(names(entry), expected_fields)) {
-      matcher_registry_abort_v1(sprintf(
-        "backend `%s` must define revision, availability, and callable.",
-        backend
-      ))
-    }
-
-    revision <- entry$revision
-    if (!is.character(revision) || length(revision) != 1L ||
-          is.na(revision) || !nzchar(revision)) {
-      matcher_registry_abort_v1(sprintf(
-        "backend `%s` must have one non-empty revision.", backend
-      ))
-    }
-
-    availability <- entry$availability
-    if (!is.character(availability) || length(availability) != 1L ||
-          is.na(availability) ||
-          !availability %in% c("available", "capability_unavailable")) {
-      matcher_registry_abort_v1(sprintf(
-        "backend `%s` has an invalid availability state.", backend
-      ))
-    }
-
-    registered <- is.function(entry$callable)
-    if (identical(availability, "available") && !registered) {
-      matcher_registry_abort_v1(sprintf(
-        "available backend `%s` must have a registered callable.", backend
-      ))
-    }
-    if (identical(availability, "capability_unavailable") && registered) {
-      matcher_registry_abort_v1(sprintf(
-        "unavailable backend `%s` must not have a registered callable.",
-        backend
-      ))
-    }
-
-    unavailable_revision <- identical(
-      revision, "capability-unavailable-v1"
-    )
-    if (!identical(
-      unavailable_revision,
-      identical(availability, "capability_unavailable")
-    )) {
-      matcher_registry_abort_v1(sprintf(
-        "backend `%s` revision and availability disagree.", backend
-      ))
-    }
+    validate_registry_entry_v1(registry[[backend]], backend)
   }
   registry
+}
+
+# One backend's entry: its fields, a revision, an availability state, and a
+# callable and a revision that agree with that state.
+validate_registry_entry_v1 <- function(entry, backend) {
+  if (!is.list(entry) ||
+        !identical(names(entry), c("revision", "availability", "callable"))) {
+    matcher_registry_abort_v1(sprintf(
+      "backend `%s` must define revision, availability, and callable.",
+      backend
+    ))
+  }
+  if (!is_nonempty_string(entry$revision)) {
+    matcher_registry_abort_v1(sprintf(
+      "backend `%s` must have one non-empty revision.", backend
+    ))
+  }
+  availability <- entry$availability
+  if (!is_one_string(availability) ||
+        !availability %in% c("available", "capability_unavailable")) {
+    matcher_registry_abort_v1(sprintf(
+      "backend `%s` has an invalid availability state.", backend
+    ))
+  }
+
+  unavailable <- identical(availability, "capability_unavailable")
+  registered <- is.function(entry$callable)
+  if (identical(availability, "available") && !registered) {
+    matcher_registry_abort_v1(sprintf(
+      "available backend `%s` must have a registered callable.", backend
+    ))
+  }
+  if (unavailable && registered) {
+    matcher_registry_abort_v1(sprintf(
+      "unavailable backend `%s` must not have a registered callable.",
+      backend
+    ))
+  }
+  if (identical(entry$revision, "capability-unavailable-v1") != unavailable) {
+    matcher_registry_abort_v1(sprintf(
+      "backend `%s` revision and availability disagree.", backend
+    ))
+  }
+  invisible(entry)
 }
 
 validated_matcher_registry_v1 <- function() {
@@ -3670,6 +3714,215 @@ new_engine_decisions_v1 <- function(results, evidence) {
   )
 }
 
+# The result columns the policy and the matcher fill, one value per row, as a
+# row refused as input keeps them: an invalid URL first, then a token outside
+# the grammar.
+settled_columns_v1 <- function(product_token, url_valid, token_valid) {
+  n <- length(product_token)
+  error_message <- rep("URL is missing, empty, malformed, or not HTTP(S).", n)
+  # A valid row's message comes from its evidence; only a refused token row
+  # needs one built here.
+  token_refused <- url_valid & !token_valid
+  error_message[token_refused] <- product_token_error_message_v1(
+    product_token[token_refused]
+  )
+  list(
+    evidence_status = rep("not_applicable", n),
+    policy_status = rep("not_evaluated", n),
+    policy_action = rep(NA_character_, n),
+    policy_reason = rep("input_invalid", n),
+    policy_provenance = rep("application_choice", n),
+    policy_source = rep("design/engine-profiles.md#neutral-fetch", n),
+    policy_note = rep(NA_character_, n),
+    matcher_status = rep("not_evaluated", n),
+    url_decision = rep(NA_character_, n),
+    reason = rep("input_invalid", n),
+    matched_line = rep(NA_integer_, n),
+    matched_rule_type = rep("unknown", n),
+    matched_rule_value = rep(NA_character_, n),
+    matcher_input_bytes = rep(NA_integer_, n),
+    matcher_body_truncated = rep(NA, n),
+    error_stage = ifelse(url_valid, "input", "origin"),
+    error_class = ifelse(
+      url_valid, "robots_invalid_product_token", "robots_invalid_url"
+    ),
+    error_message = error_message,
+    matched_rule_value_raw = vector("list", n),
+    group_token = rep(NA_character_, n),
+    # The rfc9309 matcher's basis (ROBO-tcgppljp): NA on every row it did not
+    # decide.
+    rfc9309_basis = rep(NA_character_, n),
+    rfc9309_basis_points = rep(NA_character_, n)
+  )
+}
+
+# How a row ends that its policy settles before any matcher, as the columns
+# of its outcome, or NULL for a row that needs one. `availability` is the
+# row's matcher backend's.
+settled_outcome_v1 <- function(policy, evidence_status, availability) {
+  outcome <- function(reason, matcher_status = "not_evaluated",
+                      url_decision = NA_character_,
+                      matched_rule_type = "unknown") {
+    list(reason = reason, matcher_status = matcher_status,
+         url_decision = url_decision, matched_rule_type = matched_rule_type)
+  }
+  if (!identical(policy$policy_status, "evaluated")) {
+    return(outcome(policy$policy_reason))
+  }
+  if (identical(policy$policy_action, "allow_all")) {
+    return(outcome("policy_allow_all", "not_needed", "allow", "none"))
+  }
+  # A whole-host refusal (ROBO-osdvlmma): no rule is matched, so the row
+  # carries no line, and `policy_note` says why every URL is disallowed.
+  if (identical(policy$policy_action, "disallow_all")) {
+    return(outcome("policy_disallow_all", "not_needed", "disallow", "none"))
+  }
+  if (identical(evidence_status, "partial")) {
+    return(outcome("partial_evidence"))
+  }
+  if (!identical(availability, "available")) {
+    return(outcome("matcher_capability_unavailable",
+                   "capability_unavailable"))
+  }
+  NULL
+}
+
+# `columns` with what `rows` holds for each row: a list of character values,
+# all named alike, or NULL for a row that keeps its own.
+fill_columns_v1 <- function(columns, rows) {
+  at <- which(lengths(rows) > 0L)
+  for (column in if (length(at) > 0L) names(rows[[at[[1L]]]])) {
+    columns[[column]][at] <- vapply(rows[at], `[[`, character(1L), column)
+  }
+  columns
+}
+
+# The policy of each valid row, and what it settles. Returns `columns` with
+# those rows filled, and for the rows left to a matcher (`needs_matcher`) the
+# evidence row whose body they match (`source_of`), whether that body was cut
+# at `max_bytes` (`body_cut`) and the bodies to read, one per evidence row
+# (`readable_bodies`). `refused_sources` holds the sources Claude-User
+# refuses whole, named by evidence row, valued by the size the warning gives.
+# `evidence_rows` is one match() for every row: matching inside the loop is
+# quadratic when each row has a source of its own (ROBO-wkxsizby).
+settle_policies_v1 <- function(columns, valid, evidence, evidence_rows,
+                               product_token, ruleset, matcher_backend,
+                               matcher_availability, policy_table, reader,
+                               agent) {
+  n <- length(product_token)
+  # Preallocated and set by index: growing them row by row is quadratic.
+  needs_matcher <- logical(n)
+  source_of <- integer(n)
+  body_cut <- rep(FALSE, n)
+  readable_bodies <- vector("list", length(evidence$source_id))
+  refused_sources <- character()
+  refused_other <- FALSE
+  policies <- vector("list", n)
+  outcomes <- vector("list", n)
+  for (i in valid) {
+    evidence_index <- evidence_rows[[i]]
+    ev <- lapply(evidence, function(column) column[[evidence_index]])
+    policy <- resolve_policy_v1(
+      ev, ruleset[[i]], policy_table, matcher_backend[[i]], reader
+    )
+    outcome <- settled_outcome_v1(
+      policy, ev$evidence_status,
+      matcher_availability[[matcher_backend[[i]]]]
+    )
+    policies[[i]] <- policy
+    if (identical(policy$policy_reason, "claude_file_over_500000_bytes")) {
+      columns$policy_note[[i]] <- claude_refusal_note_v1(
+        ev, product_token[[i]]
+      )
+      refused_sources[[as.character(evidence_index)]] <-
+        claude_refusal_size_v1(ev)
+      refused_other <- refused_other ||
+        !claude_measured_token_v1(product_token[[i]])
+    }
+    if (!is.null(outcome)) {
+      outcomes[[i]] <- outcome
+      next
+    }
+    # A cut body reaches here only under the google ruleset with the google
+    # backend or the rfc9309 ruleset with the rfc9309 backend, once it
+    # stored 512,000 bytes (ceiling_cut_readable_v1()). Its partial last line
+    # is dropped before the window, so a cut of exactly 512,000 bytes is read
+    # like a longer one; uncut bodies pass through unchanged (ROBO-ptibdnvy).
+    # Each source's readable body is computed once, however many URLs share
+    # it. Under `claude` each invalid UTF-8 sequence in it then reads as
+    # U+FFFD (reader_body_v1(), ROBO-gjhhpmaf), so the matcher, its
+    # `matcher_input_bytes` and the deciding-case parse of
+    # reader_deciding_case_v1() all read the decoded bytes; the size refusal
+    # above counted the stored ones.
+    if (is.null(readable_bodies[[evidence_index]])) {
+      readable_bodies[evidence_index] <- list(reader_body_v1(
+        readable_body(ev$body, ev$body_truncated), agent
+      ))
+    }
+    needs_matcher[[i]] <- TRUE
+    source_of[[i]] <- evidence_index
+    body_cut[[i]] <- isTRUE(ev$body_truncated)
+  }
+  # Without a valid row the columns keep their own type too.
+  if (length(valid) > 0L) {
+    copied <- c("evidence_status", "error_stage", "error_class",
+                "error_message")
+    columns[copied] <- lapply(copied, function(column) {
+      replace(columns[[column]], valid,
+              evidence[[column]][evidence_rows[valid]])
+    })
+  }
+  columns <- fill_columns_v1(columns, policies)
+  columns <- fill_columns_v1(columns, outcomes)
+  list(
+    columns = columns, needs_matcher = needs_matcher, source_of = source_of,
+    body_cut = body_cut, readable_bodies = readable_bodies,
+    refused_sources = refused_sources, refused_other = refused_other
+  )
+}
+
+# `columns` with the matcher's answers in `rows`: one adapter call per
+# backend over all of its rows, in row order; the decision frame's row k
+# scatters back to the backend's k-th row. Adapters whose matcher parses once
+# per distinct body (google, yandex, bing; Google's line collector reads a
+# body with a matched row once more) dedupe inside. Every other argument is
+# parallel to `rows`.
+match_rows_v1 <- function(columns, rows, matcher_registry, backends, bodies,
+                          urls, product_tokens, crawler_profiles, body_cut) {
+  for (backend in unique(backends)) {
+    picked <- backends == backend
+    decided <- dispatch_matcher_v1(
+      matcher_registry, backend,
+      bodies = bodies[picked], urls = urls[picked],
+      product_tokens = product_tokens[picked],
+      crawler_profiles = crawler_profiles[picked, , drop = FALSE]
+    )
+    # A cut of at least 512,000 bytes proves the file exceeded the window,
+    # even when its complete lines fit inside it: each row's own cut joins
+    # the adapter's flag.
+    decided$matcher_body_truncated <- decided$matcher_body_truncated |
+      body_cut[picked]
+    # Adapters that do not report a group, or a basis, leave the column NA.
+    filled <- intersect(
+      c(matcher_decision_columns_v1(), "group_token", "rfc9309_basis",
+        "rfc9309_basis_points"),
+      names(decided)
+    )
+    for (column in filled) {
+      columns[[column]][rows[picked]] <- decided[[column]]
+    }
+  }
+  # The rfc9309 adapter never sees a cut (design/rfc9309-matcher.md 4.3):
+  # the bytes past it are unknown, so a cut row it decided is `choice` with
+  # `parse_limit` among its points.
+  cut <- rows[body_cut & !is.na(columns$rfc9309_basis[rows])]
+  columns$rfc9309_basis[cut] <- "choice"
+  columns$rfc9309_basis_points[cut] <- rfc9309_with_parse_limit_v1(
+    columns$rfc9309_basis_points[cut]
+  )
+  columns
+}
+
 # `matcher_registry` is internal: the public entry points never pass it, so
 # it is the production registry, validated once per call. Tests pass a fake
 # registry to swap matcher adapters.
@@ -3717,133 +3970,16 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     policy_table <- agent_preset_policy_table_v1(policy_table)
   }
 
-  evidence_status <- rep("not_applicable", n)
-  policy_status <- rep("not_evaluated", n)
-  policy_action <- rep(NA_character_, n)
-  policy_reason <- rep("input_invalid", n)
-  policy_provenance <- rep("application_choice", n)
-  policy_source <- rep("design/engine-profiles.md#neutral-fetch", n)
-  policy_note <- rep(NA_character_, n)
-  matcher_status <- rep("not_evaluated", n)
-  url_decision <- rep(NA_character_, n)
-  reason <- rep("input_invalid", n)
-  matched_line <- rep(NA_integer_, n)
-  matched_rule_type <- rep("unknown", n)
-  matched_rule_value <- rep(NA_character_, n)
-  matcher_input_bytes <- rep(NA_integer_, n)
-  matcher_body_truncated <- rep(NA, n)
-  error_stage <- ifelse(url_valid, "input", "origin")
-  error_class <- ifelse(
-    url_valid, "robots_invalid_product_token", "robots_invalid_url"
-  )
-  error_message <- rep("URL is missing, empty, malformed, or not HTTP(S).", n)
-  # A valid row's message comes from its evidence below; only a refused
-  # token row needs one built here.
-  token_refused <- url_valid & !token_valid
-  error_message[token_refused] <- product_token_error_message_v1(
-    product_token[token_refused]
-  )
-
   valid <- url_valid & token_valid
-  # Rows that need a matcher are collected here, with the evidence row whose
-  # body they match and whether that body was cut at `max_bytes`, and
-  # dispatched after the loop: one adapter call per backend.
-  # Preallocated and set by index: growing them row by row is quadratic.
-  needs_matcher <- logical(n)
-  source_of <- integer(n)
-  body_cut <- rep(FALSE, n)
-  readable_bodies <- vector("list", length(evidence$source_id))
-  # The sources Claude-User refuses whole, named by evidence row, valued by
-  # the size the warning gives.
-  refused_sources <- character()
-  refused_other <- FALSE
-  # One match() for every row: matching inside the loop is quadratic when
-  # each row has a source of its own (ROBO-wkxsizby).
-  evidence_rows <- match(source_id, evidence$source_id)
-  for (i in which(valid)) {
-    evidence_index <- evidence_rows[[i]]
-    ev <- lapply(evidence, function(column) column[[evidence_index]])
-    evidence_status[[i]] <- ev$evidence_status
-    policy <- resolve_policy_v1(
-      ev, ruleset[[i]], policy_table, matcher_backend[[i]], reader
-    )
-    policy_status[[i]] <- policy$policy_status
-    policy_action[[i]] <- policy$policy_action
-    policy_reason[[i]] <- policy$policy_reason
-    policy_provenance[[i]] <- policy$policy_provenance
-    policy_source[[i]] <- policy$policy_source
-    error_stage[[i]] <- ev$error_stage
-    error_class[[i]] <- ev$error_class
-    error_message[[i]] <- ev$error_message
+  settled <- settle_policies_v1(
+    settled_columns_v1(product_token, url_valid, token_valid), which(valid),
+    evidence, match(source_id, evidence$source_id), product_token, ruleset,
+    matcher_backend, matcher_availability, policy_table, reader, agent
+  )
+  readable_bodies <- settled$readable_bodies
+  source_of <- settled$source_of
 
-    if (!identical(policy$policy_status, "evaluated")) {
-      reason[[i]] <- policy$policy_reason
-      next
-    }
-    if (identical(policy$policy_action, "allow_all")) {
-      matcher_status[[i]] <- "not_needed"
-      url_decision[[i]] <- "allow"
-      reason[[i]] <- "policy_allow_all"
-      matched_rule_type[[i]] <- "none"
-      next
-    }
-    # A whole-host refusal (ROBO-osdvlmma): no rule is matched, so the row
-    # carries no line, and `policy_note` says why every URL is disallowed.
-    if (identical(policy$policy_action, "disallow_all")) {
-      matcher_status[[i]] <- "not_needed"
-      url_decision[[i]] <- "disallow"
-      reason[[i]] <- "policy_disallow_all"
-      matched_rule_type[[i]] <- "none"
-      if (identical(policy$policy_reason, "claude_file_over_500000_bytes")) {
-        policy_note[[i]] <- claude_refusal_note_v1(ev, product_token[[i]])
-        refused_sources[[as.character(evidence_index)]] <-
-          claude_refusal_size_v1(ev)
-        refused_other <- refused_other ||
-          !claude_measured_token_v1(product_token[[i]])
-      }
-      next
-    }
-    if (identical(ev$evidence_status, "partial")) {
-      reason[[i]] <- "partial_evidence"
-      next
-    }
-    availability <- matcher_availability[[matcher_backend[[i]]]]
-    if (!identical(availability, "available")) {
-      matcher_status[[i]] <- "capability_unavailable"
-      reason[[i]] <- "matcher_capability_unavailable"
-      next
-    }
-    # A cut body reaches here only under the google ruleset with the google
-    # backend or the rfc9309 ruleset with the rfc9309 backend, once it
-    # stored 512,000 bytes (ceiling_cut_readable_v1()). Its partial last line
-    # is dropped before the window, so a cut of exactly 512,000 bytes is read
-    # like a longer one; uncut bodies pass through unchanged (ROBO-ptibdnvy).
-    # Each source's readable body is computed once, however many URLs share
-    # it. Under `claude` each invalid UTF-8 sequence in it then reads as
-    # U+FFFD (reader_body_v1(), ROBO-gjhhpmaf), so the matcher, its
-    # `matcher_input_bytes` and the deciding-case parse below all read the
-    # decoded bytes; the size refusal above counted the stored ones.
-    if (is.null(readable_bodies[[evidence_index]])) {
-      readable_bodies[evidence_index] <- list(reader_body_v1(
-        readable_body(ev$body, ev$body_truncated), agent
-      ))
-    }
-    needs_matcher[[i]] <- TRUE
-    source_of[[i]] <- evidence_index
-    body_cut[[i]] <- isTRUE(ev$body_truncated)
-  }
-
-  # One adapter call per backend over all of its rows, in row order; the
-  # decision frame's row k scatters back to the backend's k-th row. Adapters
-  # whose matcher parses once per distinct body (google, yandex, bing; Google's
-  # line collector reads a body with a matched row once more) dedupe inside.
-  matched_rule_value_raw <- vector("list", n)
-  group_token <- rep(NA_character_, n)
-  # The rfc9309 matcher's basis (ROBO-tcgppljp): NA on every row it did not
-  # decide.
-  rfc9309_basis <- rep(NA_character_, n)
-  rfc9309_basis_points <- rep(NA_character_, n)
-  matcher_rows <- which(needs_matcher)
+  matcher_rows <- which(settled$needs_matcher)
   matcher_sources <- source_of[matcher_rows]
   row_backends <- matcher_backend[matcher_rows]
   # The crawler-token layer (ROBO-fbbmvbob): a row under the google ruleset
@@ -3858,56 +3994,20 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
   } else {
     selection$profiles[matcher_rows, , drop = FALSE]
   }
-  for (backend in unique(row_backends)) {
-    picked <- row_backends == backend
-    rows <- matcher_rows[picked]
-    decided <- dispatch_matcher_v1(
-      matcher_registry, backend,
-      bodies = readable_bodies[matcher_sources[picked]],
-      urls = preprocessed$matcher_url[rows],
-      product_tokens = matcher_token[rows],
-      crawler_profiles = crawler_profiles[picked, , drop = FALSE]
-    )
-    # Adapters that do not report a group leave `group_token` NA.
-    if ("group_token" %in% names(decided)) {
-      group_token[rows] <- decided$group_token
-    }
-    if ("rfc9309_basis" %in% names(decided)) {
-      rfc9309_basis[rows] <- decided$rfc9309_basis
-      rfc9309_basis_points[rows] <- decided$rfc9309_basis_points
-    }
-    matcher_status[rows] <- decided$matcher_status
-    url_decision[rows] <- decided$url_decision
-    reason[rows] <- decided$reason
-    matched_line[rows] <- decided$matched_line
-    matched_rule_type[rows] <- decided$matched_rule_type
-    matched_rule_value[rows] <- decided$matched_rule_value
-    matcher_input_bytes[rows] <- decided$matcher_input_bytes
-    # A cut of at least 512,000 bytes proves the file exceeded the window,
-    # even when its complete lines fit inside it: each row's own cut joins
-    # the adapter's flag.
-    matcher_body_truncated[rows] <- decided$matcher_body_truncated |
-      body_cut[rows]
-    error_stage[rows] <- decided$error_stage
-    error_class[rows] <- decided$error_class
-    error_message[rows] <- decided$error_message
-    matched_rule_value_raw[rows] <- decided$matched_rule_value_raw
-  }
-  # The rfc9309 adapter never sees a cut (design/rfc9309-matcher.md 4.3):
-  # the bytes past it are unknown, so a cut row it decided is `choice` with
-  # `parse_limit` among its points.
-  cut_rows <- matcher_rows[body_cut[matcher_rows] &
-                             !is.na(rfc9309_basis[matcher_rows])]
-  rfc9309_basis[cut_rows] <- "choice"
-  rfc9309_basis_points[cut_rows] <- rfc9309_with_parse_limit_v1(
-    rfc9309_basis_points[cut_rows]
+  columns <- match_rows_v1(
+    settled$columns, matcher_rows, matcher_registry, row_backends,
+    bodies = readable_bodies[matcher_sources],
+    urls = preprocessed$matcher_url[matcher_rows],
+    product_tokens = matcher_token[matcher_rows],
+    crawler_profiles = crawler_profiles,
+    body_cut = settled$body_cut[matcher_rows]
   )
 
   # The disagreement flag (ROBO-bnvdmdjr, ADR 0002): a second pass reads the
   # other mode's target, only on matcher rows whose two targets differ.
   if (!decision_only) {
     disagreement <- url_disagreement_v1(
-      preprocessed, matcher_rows, url_decision,
+      preprocessed, matcher_rows, columns$url_decision,
       decide = function(rows, urls) {
         decide_urls_v1(
           matcher_registry, matcher_backend[rows],
@@ -3923,13 +4023,13 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 
   # Fail closed: no row may carry a matcher_status outside the published
   # engine-aware/v2 vocabulary, regardless of backend (BI-V2-SCHEMA).
-  matcher_status <- validate_matcher_status_v2(matcher_status)
+  columns$matcher_status <- validate_matcher_status_v2(columns$matcher_status)
   # The measured token's tier follows the case that decided its row
   # (ROBO-wnctbqcu): Google's parse of the body the matcher read, its
   # `group_token` and its decision.
   selection <- reader_deciding_case_v1(
     selection, agent, product_token, matcher_rows,
-    url_decision, group_token, readable_bodies[matcher_sources],
+    columns$url_decision, columns$group_token, readable_bodies[matcher_sources],
     matcher_sources
   )
   # Fail closed in the same way on the group selection tier (ROBO-bqfdoimn).
@@ -3945,8 +4045,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     readers <- engine_reader_table_v1()
     body_limit <- rep(readers$body_limit_bytes[readers$reader == agent], n)
   }
-  if (length(refused_sources) > 0L) {
-    warn_claude_host_refused_v1(refused_sources, refused_other)
+  if (length(settled$refused_sources) > 0L) {
+    warn_claude_host_refused_v1(settled$refused_sources, settled$refused_other)
   }
 
   results <- data.frame(
@@ -3971,30 +4071,30 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     ),
     policy_body_limit_bytes = body_limit,
     source_id = source_id,
-    evidence_status = evidence_status,
-    policy_status = policy_status,
-    policy_action = policy_action,
-    policy_reason = policy_reason,
-    policy_provenance = policy_provenance,
-    policy_source = policy_source,
+    evidence_status = columns$evidence_status,
+    policy_status = columns$policy_status,
+    policy_action = columns$policy_action,
+    policy_reason = columns$policy_reason,
+    policy_provenance = columns$policy_provenance,
+    policy_source = columns$policy_source,
     # Set only on a claude whole-host refusal, in plain words
     # (ROBO-osdvlmma); NA on every other row.
-    policy_note = policy_note,
-    matcher_status = matcher_status,
-    url_decision = url_decision,
-    reason = reason,
-    matched_line = matched_line,
-    matched_rule_type = matched_rule_type,
-    matched_rule_value = matched_rule_value,
-    matcher_input_bytes = matcher_input_bytes,
-    matcher_body_truncated = matcher_body_truncated,
-    error_stage = error_stage,
-    error_class = error_class,
-    error_message = error_message,
+    policy_note = columns$policy_note,
+    matcher_status = columns$matcher_status,
+    url_decision = columns$url_decision,
+    reason = columns$reason,
+    matched_line = columns$matched_line,
+    matched_rule_type = columns$matched_rule_type,
+    matched_rule_value = columns$matched_rule_value,
+    matcher_input_bytes = columns$matcher_input_bytes,
+    matcher_body_truncated = columns$matcher_body_truncated,
+    error_stage = columns$error_stage,
+    error_class = columns$error_class,
+    error_message = columns$error_message,
     # Whose group decided a Google row (ROBO-fbbmvbob): the caller's token,
     # the crawler's parent token, "*", or NA (no adapter set it, or a
     # `*`-ignoring crawler with no group of its own).
-    group_token = group_token,
+    group_token = columns$group_token,
     # The reader of the call, NA without one, and the group selection the
     # (reader or backend, token) pair is assigned, with its evidence tier,
     # its source and the notes that apply (ROBO-bqfdoimn,
@@ -4009,8 +4109,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     # How firmly RFC 9309 settles an rfc9309 row's answer, and the variant
     # points that moved it (ROBO-tcgppljp, design/rfc9309-matcher.md
     # section 2); NA on every row the rfc9309 matcher did not decide.
-    rfc9309_basis = rfc9309_basis,
-    rfc9309_basis_points = rfc9309_basis_points,
+    rfc9309_basis = columns$rfc9309_basis,
+    rfc9309_basis_points = columns$rfc9309_basis_points,
     # The URL the matcher read and why it differs from `url`, if it does
     # (ROBO-bnvdmdjr, ADR 0002): `url` as given under "none".
     matcher_url = preprocessed$matcher_url,
@@ -4027,7 +4127,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
   # carry what the adapter returned (raw bytes / raw(0) / NULL; NULL on every
   # Google row), so the present-empty raw(0) vs absent NULL distinction
   # survives verbatim.
-  results$matched_rule_value_raw <- matched_rule_value_raw
+  results$matched_rule_value_raw <- columns$matched_rule_value_raw
   results
 }
 

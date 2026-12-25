@@ -602,7 +602,8 @@ cd_validate_tokens <- function(tokens) {
 
 cd_validate_readers <- function(readers) {
   ids <- engine_readers_ids_v1()
-  if (!is.character(readers) || length(readers) == 0L || anyNA(readers) ||
+  # An NA is no reader's id, so it is refused as an unknown one.
+  if (!is.character(readers) || length(readers) == 0L ||
         !all(readers %in% ids) || anyDuplicated(readers) > 0L) {
     robots_abort(
       sprintf(
@@ -633,7 +634,7 @@ cd_validate_urls <- function(urls) {
 }
 
 cd_validate_flag <- function(x, name) {
-  if (!is.logical(x) || length(x) != 1L || is.na(x)) {
+  if (!is_one_flag(x)) {
     robots_abort(
       sprintf("`%s` must be a single `TRUE` or `FALSE`.", name),
       sprintf("robotstxtr_invalid_%s", name)
@@ -643,10 +644,7 @@ cd_validate_flag <- function(x, name) {
 }
 
 cd_validate_max_probes <- function(max_probes) {
-  if (!is.numeric(max_probes) || length(max_probes) != 1L ||
-        is.na(max_probes) || max_probes < 0 ||
-        max_probes != trunc(max_probes) ||
-        max_probes > .Machine$integer.max) {
+  if (!is_whole_number(max_probes, 0L)) {
     robots_abort(
       paste(
         "`max_probes` must be a single whole number from 0 to",
@@ -666,8 +664,8 @@ cd_validate_url_normalization <- function(url_normalization, readers) {
     return(NULL)
   }
   allowed <- engine_url_normalizations_v1()
-  if (!is.character(url_normalization) || length(url_normalization) != 1L ||
-        is.na(url_normalization) || !url_normalization %in% allowed) {
+  if (!is_one_string(url_normalization) ||
+        !url_normalization %in% allowed) {
     robots_abort(
       sprintf(
         "`url_normalization` must be `NULL` or one of %s.",
@@ -733,14 +731,7 @@ cd_require_built <- function(levels) {
 # 0, the default, means no network. Any other value is
 # robots_compare_fetches()'s own budget, checked as it checks it.
 cd_validate_max_requests <- function(max_requests) {
-  if (is.numeric(max_requests) && length(max_requests) == 1L &&
-        !is.na(max_requests) && max_requests == 0) {
-    return(0L)
-  }
-  if (!is.numeric(max_requests) || length(max_requests) != 1L ||
-        is.na(max_requests) || max_requests < 0 ||
-        max_requests != trunc(max_requests) ||
-        max_requests > .Machine$integer.max) {
+  if (!is_whole_number(max_requests, 0L)) {
     robots_abort(
       paste(
         "`max_requests` must be a single whole number from 0 (no network)",
@@ -825,7 +816,40 @@ cd_documents_frame <- function(documents) {
     ))
   }
   n <- nrow(documents)
-  id <- documents[["document_id"]]
+  cols <- list(
+    document_id = cd_document_ids(documents[["document_id"]]),
+    file = cd_character(documents[["file"]], "file"),
+    body = cd_body_column(documents[["body"]]),
+    text = cd_character(documents[["text"]], "text"),
+    url = cd_character(documents[["url"]], "url"),
+    comparison_set = documents[["comparison_set"]],
+    order = cd_order(documents[["order"]]),
+    observed_at = documents[["observed_at"]],
+    scheme = cd_character(documents[["scheme"]], "scheme"),
+    host = cd_character(documents[["host"]], "host"),
+    port = cd_numeric(documents[["port"]], "port"),
+    capture_state = cd_character(documents[["capture_state"]],
+                                 "capture_state"),
+    http_status = cd_numeric(documents[["http_status"]], "http_status"),
+    fetch_user_agent = cd_character(documents[["fetch_user_agent"]],
+                                    "fetch_user_agent"),
+    label = documents[["label"]]
+  )
+  cols$source_kind <- cd_source_kinds(cols, n)
+  set <- cols$comparison_set
+  if (!is.null(set) && !is.atomic(set)) {
+    cd_invalid_documents("Column `comparison_set` is not atomic.")
+  }
+  cols$set_id <- if (is.null(set)) rep(1L, n) else match(set, unique(set))
+  cols$n <- n
+  cols$echo <- lapply(
+    documents[intersect(cd_echo_columns, names(documents))], unname
+  )
+  cols
+}
+
+# The `document_id` column: one distinct, non-missing id per row.
+cd_document_ids <- function(id) {
   if (is.null(id)) {
     cd_invalid_documents("It has no `document_id` column.")
   }
@@ -847,25 +871,11 @@ cd_documents_frame <- function(documents) {
       "`document_id` on row %d repeats an earlier row.", anyDuplicated(id)
     ))
   }
-  cols <- list(
-    document_id = id,
-    file = cd_character(documents[["file"]], "file"),
-    body = cd_body_column(documents[["body"]]),
-    text = cd_character(documents[["text"]], "text"),
-    url = cd_character(documents[["url"]], "url"),
-    comparison_set = documents[["comparison_set"]],
-    order = cd_order(documents[["order"]]),
-    observed_at = documents[["observed_at"]],
-    scheme = cd_character(documents[["scheme"]], "scheme"),
-    host = cd_character(documents[["host"]], "host"),
-    port = cd_numeric(documents[["port"]], "port"),
-    capture_state = cd_character(documents[["capture_state"]],
-                                 "capture_state"),
-    http_status = cd_numeric(documents[["http_status"]], "http_status"),
-    fetch_user_agent = cd_character(documents[["fetch_user_agent"]],
-                                    "fetch_user_agent"),
-    label = documents[["label"]]
-  )
+  id
+}
+
+# The one source column each of the `n` rows fills.
+cd_source_kinds <- function(cols, n) {
   given <- vapply(cd_sources, function(s) {
     x <- cols[[s]]
     if (is.null(x)) {
@@ -885,17 +895,7 @@ cd_documents_frame <- function(documents) {
       if (count[[bad[[1L]]]] == 0L) "no" else "more than one"
     ))
   }
-  set <- cols$comparison_set
-  if (!is.null(set) && !is.atomic(set)) {
-    cd_invalid_documents("Column `comparison_set` is not atomic.")
-  }
-  cols$source_kind <- cd_sources[max.col(given, ties.method = "first")]
-  cols$set_id <- if (is.null(set)) rep(1L, n) else match(set, unique(set))
-  cols$n <- n
-  cols$echo <- lapply(
-    documents[intersect(cd_echo_columns, names(documents))], unname
-  )
-  cols
+  cd_sources[max.col(given, ties.method = "first")]
 }
 
 # The input columns `documents` echoes, as given.
@@ -1016,24 +1016,29 @@ cd_given_scope <- function(scheme, host, port) {
 # `:` outside an IPv6 literal, or a port outside 1-65535. A bare IPv6
 # literal is bracketed.
 cd_scope_url <- function(scheme, host, port) {
-  if (is.na(scheme) || !ascii_lower(scheme) %in% c("http", "https") ||
-        is.na(host) || !nzchar(host)) {
-    return(NA_character_)
-  }
-  if (!is.na(port) && (port < 1 || port > 65535 || port != trunc(port))) {
-    return(NA_character_)
-  }
-  v6_bracketed <- grepl("^\\[[0-9A-Fa-f:.]+\\]$", host)
-  v6_bare <- grepl("^[0-9A-Fa-f.]*:[0-9A-Fa-f:.]*$", host)
-  if (v6_bare) {
-    host <- paste0("[", host, "]")
-  } else if (!v6_bracketed &&
-               grepl("[\\x01-\\x20/?#@\\[\\]\\\\%;:\\x7F]", host,
-                     perl = TRUE, useBytes = TRUE)) {
+  scheme <- ascii_lower(scheme)
+  usable <- scheme %in% c("http", "https") && is_nonempty_string(host) &&
+    (is.na(port) || (is_whole_number(port, 1L) && port <= 65535))
+  host <- if (usable) cd_url_host(host) else NA_character_
+  if (is.na(host)) {
     return(NA_character_)
   }
   port_part <- if (is.na(port)) "" else sprintf(":%d", as.integer(port))
-  paste0(ascii_lower(scheme), "://", host, port_part, "/")
+  paste0(scheme, "://", host, port_part, "/")
+}
+
+# A given host as a URL spells it: a bare IPv6 literal bracketed, NA for one
+# holding a URL delimiter, a space or a control byte.
+cd_url_host <- function(host) {
+  if (grepl("^[0-9A-Fa-f.]*:[0-9A-Fa-f:.]*$", host)) {
+    return(paste0("[", host, "]"))
+  }
+  bracketed <- grepl("^\\[[0-9A-Fa-f:.]+\\]$", host)
+  if (!bracketed && grepl("[\\x01-\\x20/?#@\\[\\]\\\\%;:\\x7F]", host,
+                          perl = TRUE, useBytes = TRUE)) {
+    return(NA_character_)
+  }
+  host
 }
 
 # --- Pairs --------------------------------------------------------------------
@@ -1119,23 +1124,25 @@ cd_explicit_pairs <- function(docs, pairs, readers) {
   if (anyNA(from) || anyNA(to)) {
     cd_invalid_pairs("A pair names a `document_id` not in `documents`.")
   }
-  reader_col <- function(name) {
-    x <- pairs[[name]]
-    if (is.null(x)) {
-      return(rep(NA_character_, nrow(pairs)))
-    }
-    if (is.factor(x) || (is.logical(x) && all(is.na(x)))) {
-      x <- as.character(x)
-    }
-    if (!is.character(x) || !all(is.na(x) | x %in% readers)) {
-      cd_invalid_pairs(sprintf(
-        "Column `%s` must hold requested readers or `NA`.", name
-      ))
-    }
-    unname(x)
+  cd_plan(from, to, cd_pair_readers(pairs, "from_reader", readers),
+          cd_pair_readers(pairs, "to_reader", readers), readers)
+}
+
+# One reader column of `pairs`, NA throughout when it is absent.
+cd_pair_readers <- function(pairs, name, readers) {
+  x <- pairs[[name]]
+  if (is.null(x)) {
+    return(rep(NA_character_, nrow(pairs)))
   }
-  cd_plan(from, to, reader_col("from_reader"), reader_col("to_reader"),
-          readers)
+  if (is.factor(x) || (is.logical(x) && all(is.na(x)))) {
+    x <- as.character(x)
+  }
+  if (!is.character(x) || !all(is.na(x) | x %in% readers)) {
+    cd_invalid_pairs(sprintf(
+      "Column `%s` must hold requested readers or `NA`.", name
+    ))
+  }
+  unname(x)
 }
 
 # A document id as the string pairs are matched on: a number written out in
@@ -1474,26 +1481,28 @@ cd_returning_walk <- function(label, state) {
   out <- rep(NA_character_, length(label))
   sure <- !is.na(label) & !is.na(state) & state == "complete"
   for (k in which(!is.na(label))) {
-    l <- label[[k]]
-    same <- label %in% l
-    seen <- which(same[seq_len(k - 1L)])
-    if (length(seen) == 0L) {
-      out[[k]] <- "FALSE"
-      next
-    }
-    p <- k - 1L
-    if (sure[[p]] && same[[p]]) {
-      out[[k]] <- "FALSE"
-    } else if (sure[[k]] && sure[[p]] && any(sure[seen])) {
-      out[[k]] <- "TRUE"
-    } else {
-      between <- seq_len(p)
-      between <- between[between > seen[[1L]]]
-      open <- !all(sure[between] & same[between])
-      out[[k]] <- if (open) "uncertain" else "FALSE"
-    }
+    out[[k]] <- cd_returning_at(k, label %in% label[[k]], sure)
   }
   out
+}
+
+# The verdict on the `k`-th document of cd_returning_walk(). `same` says which
+# documents have its label.
+cd_returning_at <- function(k, same, sure) {
+  seen <- which(same[seq_len(k - 1L)])
+  if (length(seen) == 0L) {
+    return("FALSE")
+  }
+  p <- k - 1L
+  if (sure[[p]] && same[[p]]) {
+    return("FALSE")
+  }
+  if (sure[[k]] && sure[[p]] && any(sure[seen])) {
+    return("TRUE")
+  }
+  between <- seq_len(p)
+  between <- between[between > seen[[1L]]]
+  if (all(sure[between] & same[between])) "FALSE" else "uncertain"
 }
 
 # `first` is the first document row of each set and scope left out. The
@@ -2711,78 +2720,31 @@ cd_bind_cols <- function(parts, proto) {
 # requested `readers`.
 cd_views <- function(intake, labels, keys, evidence, readers, outcomes,
                      tokens = character()) {
-  n <- length(intake$bodies)
   has <- !is.na(labels$label)
-  vk <- rep(NA_character_, n)
+  vk <- rep(NA_character_, length(intake$bodies))
   vk[has] <- paste(labels$label[has], keys$state[has], sep = "\r")
-  inventories <- list()
-  bing <- list()
-  yandex <- list()
-  claude <- list()
-  view <- list()
-  google <- intersect(readers, cd_google_readers)
   outs <- list()
   if (outcomes) {
     for (r in intersect(readers, cd_view_readers)) {
       outs[[r]] <- cd_view_outcomes(r, evidence)
     }
   }
-  # A view claude refuses is empty, whatever its bytes decode to, so it is
-  # not decoded: the evaluator's refusal, on the document's evidence.
-  refused_vk <- character()
-  if ("claude" %in% readers && nrow(evidence) > 0L) {
-    refused <- vapply(seq_len(nrow(evidence)), function(k) {
-      claude_size_refused_v1(evidence[k, , drop = FALSE], "claude")
-    }, logical(1L))
-    refused_vk <- unique(vk[has & keys$key %in% evidence$source_id[refused]])
+  refused_vk <- if ("claude" %in% readers) {
+    cd_refused_view_keys(vk, keys, evidence)
   }
-  for (i in which(has & !duplicated(vk))) {
-    # No reader with a view of its own: read no body.
-    if (length(google) == 0L && !any(c("bing", "yandex") %in% readers)) {
-      break
-    }
-    body <- readable_body(intake$bodies[[i]],
-                          identical(keys$state[[i]], "truncated"))
-    if (length(google) > 0L) {
-      inventories[[vk[[i]]]] <- cd_google_view(body)
-    }
-    if ("bing" %in% readers) {
-      bing[vk[[i]]] <- list(cd_bing_view(body, tokens))
-    }
-    if ("yandex" %in% readers) {
-      yandex[vk[[i]]] <- list(cd_yandex_view(body, tokens))
-    }
-    # Claude-User reads a body that is not valid UTF-8 after replacement
-    # decoding (reader_body_v1(), ROBO-gjhhpmaf): a view of its own.
-    if ("claude" %in% readers && !vk[[i]] %in% refused_vk) {
-      decoded <- reader_body_v1(body, "claude")
-      if (!identical(decoded, body)) {
-        claude[[vk[[i]]]] <- cd_google_view(decoded)
-      }
-    }
-  }
+  read <- cd_read_views(intake, keys, vk, readers, tokens, refused_vk)
+  view <- list()
   for (r in names(outs)) {
-    out <- outs[[r]]
-    at <- match(keys$key, out$key)
-    v <- rep(NA_character_, n)
-    v[has & out$evaluated[at]] <- if (r %in% c("bing", "yandex")) {
-      r
-    } else {
-      "google"
-    }
-    if (r == "claude") {
-      v[has & out$evaluated[at] & vk %in% names(claude)] <- "claude"
-    }
-    v[has & out$refused[at]] <- "claude"
-    view[[r]] <- v
+    view[[r]] <- cd_view_read(r, outs[[r]], keys, vk, names(read$claude))
   }
-  bing <- cd_by_reading(bing, readers, tokens)
+  bing <- cd_by_reading(read$bing, readers, tokens)
   # Claude's decoded views are numbered after Google's, Bingbot's and Yandex's,
   # and Bing's other readings last, so no number depends on whether a later
   # one is read.
   keyed <- cd_rule_keys(c(
-    list(google = inventories), bing[names(bing) == "bing"],
-    list(yandex = yandex, claude = claude), bing[names(bing) != "bing"]
+    list(google = read$google), bing[names(bing) == "bing"],
+    list(yandex = read$yandex, claude = read$claude),
+    bing[names(bing) != "bing"]
   ))
   list(
     vk = vk, capture_state = intake$capture_state,
@@ -2790,6 +2752,69 @@ cd_views <- function(intake, labels, keys, evidence, readers, outcomes,
     inventories = keyed$google, bing = keyed[names(bing)],
     yandex = keyed$yandex, claude = keyed$claude, readers = readers
   )
+}
+
+# The keys of the views claude refuses: the evaluator's refusal, on the
+# document's evidence.
+cd_refused_view_keys <- function(vk, keys, evidence) {
+  refused <- vapply(seq_len(nrow(evidence)), function(k) {
+    claude_size_refused_v1(evidence[k, , drop = FALSE], "claude")
+  }, logical(1L))
+  unique(vk[!is.na(vk) & keys$key %in% evidence$source_id[refused]])
+}
+
+# Each distinct view read once by every parser `readers` need, named by view
+# key: `google`, `bing`, `yandex` and `claude` (cd_views()).
+cd_read_views <- function(intake, keys, vk, readers, tokens, refused_vk) {
+  google <- list()
+  bing <- list()
+  yandex <- list()
+  claude <- list()
+  # No reader with a view of its own: read no body.
+  first <- if (any(cd_view_readers %in% readers)) {
+    which(!is.na(vk) & !duplicated(vk))
+  }
+  for (i in first) {
+    key <- vk[[i]]
+    body <- readable_body(intake$bodies[[i]],
+                          identical(keys$state[[i]], "truncated"))
+    if (any(cd_google_readers %in% readers)) {
+      google[[key]] <- cd_google_view(body)
+    }
+    if ("bing" %in% readers) {
+      bing[key] <- list(cd_bing_view(body, tokens))
+    }
+    if ("yandex" %in% readers) {
+      yandex[key] <- list(cd_yandex_view(body, tokens))
+    }
+    # Claude-User reads a body that is not valid UTF-8 after replacement
+    # decoding (reader_body_v1(), ROBO-gjhhpmaf): a view of its own. A view
+    # claude refuses is empty, whatever its bytes decode to, so it is not
+    # decoded.
+    if ("claude" %in% readers && !key %in% refused_vk) {
+      decoded <- reader_body_v1(body, "claude")
+      if (!identical(decoded, body)) {
+        claude[[key]] <- cd_google_view(decoded)
+      }
+    }
+  }
+  list(google = google, bing = bing, yandex = yandex, claude = claude)
+}
+
+# Which view reader `r` reads each document under (`view` of cd_views()), from
+# its outcomes `out` (cd_view_outcomes()). `decoded` holds the keys of the
+# views decoded for claude.
+cd_view_read <- function(r, out, keys, vk, decoded) {
+  has <- !is.na(vk)
+  at <- match(keys$key, out$key)
+  evaluated <- has & out$evaluated[at]
+  view <- rep(NA_character_, length(vk))
+  view[evaluated] <- if (r %in% c("bing", "yandex")) r else "google"
+  if (r == "claude") {
+    view[evaluated & vk %in% decoded] <- "claude"
+  }
+  view[has & out$refused[at]] <- "claude"
+  view
 }
 
 # The label of the Bing reading (bing_token_reading()) each token's rows come
@@ -3160,11 +3185,19 @@ cd_probe_forms <- function(bytes) {
   if (length(bytes) == 0L) {
     return(character())
   }
+  forms <- unlist(lapply(cd_probe_bases(bytes), cd_probe_path_forms),
+                  recursive = FALSE)
+  forms <- forms[vapply(forms, function(f) {
+    length(f) > 0L && f[[1L]] == as.raw(0x2f)
+  }, logical(1L))]
+  unique(unlist(lapply(forms, cd_probe_spellings), use.names = FALSE))
+}
+
+# The bases of cd_probe_forms(): the value without its end marks, its
+# single-slash form, and each with every inner `*` expanded.
+cd_probe_bases <- function(b) {
   slash <- as.raw(0x2f)
   star <- as.raw(0x2a)
-  x <- as.raw(0x78)
-  q <- charToRaw("?q")
-  b <- bytes
   if (b[[length(b)]] == as.raw(0x24)) {
     b <- b[-length(b)]
   }
@@ -3181,24 +3214,27 @@ cd_probe_forms <- function(bytes) {
       if (length(lead) == 0L) slash else c(slash, b[lead[[1L]]:length(b)])
     ))
   }
-  bases <- unlist(lapply(bases, function(v) {
+  unlist(lapply(bases, function(v) {
     inner <- v == star
-    if (any(inner)) list(v[!inner], replace(v, inner, x)) else list(v)
-  }), recursive = FALSE)
-  forms <- unlist(lapply(bases, function(v) {
-    query <- match(as.raw(0x3f), v)
-    path <- if (is.na(query)) v else v[seq_len(query - 1L)]
-    s <- path
-    if (length(s) > 0L && s[[length(s)]] == slash) {
-      s <- s[-length(s)]
+    if (any(inner)) {
+      list(v[!inner], replace(v, inner, as.raw(0x78)))
+    } else {
+      list(v)
     }
-    list(v, s, c(s, slash), c(s, slash, x), c(s, x), c(s, q),
-         c(s, slash, q))
   }), recursive = FALSE)
-  forms <- forms[vapply(forms, function(f) {
-    length(f) > 0L && f[[1L]] == slash
-  }, logical(1L))]
-  unique(unlist(lapply(forms, cd_probe_spellings), use.names = FALSE))
+}
+
+# One base of cd_probe_forms(), and the forms on its path part.
+cd_probe_path_forms <- function(v) {
+  slash <- as.raw(0x2f)
+  x <- as.raw(0x78)
+  q <- charToRaw("?q")
+  query <- match(as.raw(0x3f), v)
+  s <- if (is.na(query)) v else v[seq_len(query - 1L)]
+  if (length(s) > 0L && s[[length(s)]] == slash) {
+    s <- s[-length(s)]
+  }
+  list(v, s, c(s, slash), c(s, slash, x), c(s, x), c(s, q), c(s, slash, q))
 }
 
 # A derived probe's spellings (spec section 8: witnesses in both): the

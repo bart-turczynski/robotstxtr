@@ -1,6 +1,33 @@
 # The UTF-8 byte-order mark.
 utf8_bom <- as.raw(c(0xef, 0xbb, 0xbf))
 
+# The UTF-8 sequences in `octets` (integers), one for each octet that can lead
+# one (RFC 3629, section 4): its position (`at`), the continuation octets it
+# asks for (`need`) and how many of those follow in range (`taken`). Four
+# leads narrow the range of the second octet: after E0 and F0 a lower one is
+# overlong, after ED a higher one is a surrogate, and after F4 a higher one is
+# above U+10FFFF. No lead is itself a continuation octet, so the sequences
+# never overlap.
+utf8_sequences_v1 <- function(octets) {
+  at <- which(octets >= 0xC2L & octets <= 0xF4L)
+  lead <- octets[at]
+  need <- 1L + (lead >= 0xE0L) + (lead >= 0xF0L)
+  lo <- rep(0x80L, length(at))
+  lo[lead == 0xE0L] <- 0xA0L
+  lo[lead == 0xF0L] <- 0x90L
+  hi <- rep(0xBFL, length(at))
+  hi[lead == 0xEDL] <- 0x9FL
+  hi[lead == 0xF4L] <- 0x8FL
+  follows <- function(k, lo, hi) {
+    x <- octets[at + k]
+    need >= k & !is.na(x) & x >= lo & x <= hi
+  }
+  second <- follows(1L, lo, hi)
+  third <- second & follows(2L, 0x80L, 0xBFL)
+  fourth <- third & follows(3L, 0x80L, 0xBFL)
+  list(at = at, need = need, taken = second + third + fourth)
+}
+
 # The bytes of a supplied robots.txt string, shared by every text entry point
 # (ROBO-tipzbglv). A string marked "bytes" is used verbatim, and one marked
 # UTF-8 is already UTF-8. An unmarked ("unknown") string is taken as UTF-8

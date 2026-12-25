@@ -66,8 +66,7 @@ engine_url_normalizations_v1 <- function() {
 
 validate_url_normalization_v1 <- function(url_normalization) {
   modes <- engine_url_normalizations_v1()
-  if (!is.character(url_normalization) || length(url_normalization) != 1L ||
-        is.na(url_normalization) || !url_normalization %in% modes) {
+  if (!is_one_string(url_normalization) || !url_normalization %in% modes) {
     robots_abort(
       sprintf(
         "`url_normalization` must be one of %s.",
@@ -745,21 +744,12 @@ url_disagreement_v1 <- function(preprocessed, matcher_rows, url_decision,
   flag <- rep(FALSE, n)
   clients <- rep(NA_character_, n)
   rows <- matcher_rows[!is.na(url_decision[matcher_rows])]
-  if (identical(preprocessed$url_normalization, "none")) {
+  not_compared <- url_disagreement_uncompared_v1(
+    preprocessed$url_normalization
+  )
+  if (!is.null(not_compared)) {
     flag[rows] <- NA
-    clients[rows] <- url_disagreement_not_compared_none_v1()
-    return(list(flag = flag, clients = clients))
-  }
-  if (preprocessed$url_normalization %in% agent_preset_ids_v1()) {
-    flag[rows] <- NA
-    clients[rows] <- url_disagreement_not_compared_preset_v1(
-      preprocessed$url_normalization
-    )
-    return(list(flag = flag, clients = clients))
-  }
-  if (identical(preprocessed$url_normalization, "custom")) {
-    flag[rows] <- NA
-    clients[rows] <- url_disagreement_not_available_custom_v1()
+    clients[rows] <- not_compared
     return(list(flag = flag, clients = clients))
   }
   if (identical(preprocessed$url_normalization, "rfc3986")) {
@@ -788,18 +778,7 @@ url_disagreement_v1 <- function(preprocessed, matcher_rows, url_decision,
     )
   }
   ok <- rows[!whatwg$failed[rows]]
-  if (!is.null(preprocessed$unique_map) && length(ok) > 1L) {
-    ok_ids <- preprocessed$unique_map[ok]
-    first_ok <- !duplicated(ok_ids)
-    u_alike <- url_targets_alike_v1(
-      preprocessed$rfc3986_url[ok[first_ok]],
-      whatwg$url[ok[first_ok]]
-    )
-    alike <- u_alike[match(ok_ids, ok_ids[first_ok])]
-  } else {
-    alike <- url_targets_alike_v1(preprocessed$rfc3986_url[ok], whatwg$url[ok])
-  }
-  cand <- ok[!alike]
+  cand <- ok[!url_rows_alike_v1(preprocessed, whatwg$url, ok)]
   if (length(cand) == 0L) {
     return(list(flag = flag, clients = clients))
   }
@@ -807,43 +786,63 @@ url_disagreement_v1 <- function(preprocessed, matcher_rows, url_decision,
   other <- side(cand, whatwg$url)
   apart <- !mapply(identical, rfc3986, other, USE.NAMES = FALSE)
   hit <- cand[apart]
-  if (length(hit) == 0L) {
-    return(list(flag = flag, clients = clients))
+  if (length(hit) > 0L) {
+    cause <- url_disagreement_cause_v1(preprocessed, whatwg$url, hit)
+    flag[hit] <- TRUE
+    clients[hit] <- url_disagreement_text_v1(
+      rfc3986[apart], other[apart], FALSE, cause$named, cause$escaped
+    )
   }
-  if (!is.null(preprocessed$unique_map) && length(hit) > 1L) {
-    hit_ids <- preprocessed$unique_map[hit]
-    first_hit <- !duplicated(hit_ids)
-    u_hit <- hit[first_hit]
-    u_named <- as.logical(mapply(
-      url_encoded_dots_only_v1, preprocessed$url[u_hit], whatwg$url[u_hit],
-      USE.NAMES = FALSE
-    ))
-    u_escaped <- rep(NA_character_, length(u_hit))
-    if (!all(u_named)) {
-      u_escaped[!u_named] <- as.character(mapply(
-        url_high_bytes_only_v1, preprocessed$url[u_hit[!u_named]],
-        whatwg$url[u_hit[!u_named]], USE.NAMES = FALSE
-      ))
-    }
-    hit_pos <- match(hit_ids, hit_ids[first_hit])
-    named <- u_named[hit_pos]
-    escaped <- u_escaped[hit_pos]
-  } else {
-    named <- as.logical(mapply(
-      url_encoded_dots_only_v1, preprocessed$url[hit], whatwg$url[hit],
-      USE.NAMES = FALSE
-    ))
-    escaped <- rep(NA_character_, length(hit))
-    escaped[!named] <- as.character(mapply(
-      url_high_bytes_only_v1, preprocessed$url[hit[!named]],
-      whatwg$url[hit[!named]], USE.NAMES = FALSE
-    ))
-  }
-  flag[hit] <- TRUE
-  clients[hit] <- url_disagreement_text_v1(
-    rfc3986[apart], other[apart], FALSE, named, escaped
-  )
   list(flag = flag, clients = clients)
+}
+
+# Why no row is compared under `url_normalization`; NULL where rows are.
+url_disagreement_uncompared_v1 <- function(url_normalization) {
+  if (identical(url_normalization, "none")) {
+    url_disagreement_not_compared_none_v1()
+  } else if (url_normalization %in% agent_preset_ids_v1()) {
+    url_disagreement_not_compared_preset_v1(url_normalization)
+  } else if (identical(url_normalization, "custom")) {
+    url_disagreement_not_available_custom_v1()
+  }
+}
+
+# The rows to compute on and each given row's place in them (`place`): one row
+# for each distinct URL among `rows` where the caller mapped its URLs
+# (`unique_map`), else `rows` as they are.
+url_distinct_rows_v1 <- function(preprocessed, rows) {
+  if (is.null(preprocessed$unique_map) || length(rows) <= 1L) {
+    return(list(rows = rows, place = seq_along(rows)))
+  }
+  ids <- preprocessed$unique_map[rows]
+  first <- !duplicated(ids)
+  list(rows = rows[first], place = match(ids, ids[first]))
+}
+
+# Whether the two targets of each of `rows` are alike.
+url_rows_alike_v1 <- function(preprocessed, whatwg_url, rows) {
+  distinct <- url_distinct_rows_v1(preprocessed, rows)
+  url_targets_alike_v1(
+    preprocessed$rfc3986_url[distinct$rows], whatwg_url[distinct$rows]
+  )[distinct$place]
+}
+
+# What sets the two targets of each of `rows` apart: `named` where encoded dot
+# segments alone do, and `escaped`, url_high_bytes_only_v1()'s answer, for the
+# others.
+url_disagreement_cause_v1 <- function(preprocessed, whatwg_url, rows) {
+  distinct <- url_distinct_rows_v1(preprocessed, rows)
+  given <- preprocessed$url[distinct$rows]
+  whatwg_url <- whatwg_url[distinct$rows]
+  named <- as.logical(mapply(
+    url_encoded_dots_only_v1, given, whatwg_url, USE.NAMES = FALSE
+  ))
+  escaped <- rep(NA_character_, length(given))
+  escaped[!named] <- as.character(mapply(
+    url_high_bytes_only_v1, given[!named], whatwg_url[!named],
+    USE.NAMES = FALSE
+  ))
+  list(named = named[distinct$place], escaped = escaped[distinct$place])
 }
 
 # The URL's bytes as written, and the mark a rebuilt string takes. A latin1
@@ -931,40 +930,14 @@ remove_dot_segments_v1 <- function(path) {
     return(path)
   }
   slash <- as.raw(0x2f)
-  dot <- as.raw(0x2e)
-  at <- function(i, pattern) {
-    k <- length(pattern)
-    i + k - 1L <= n && identical(path[i:(i + k - 1L)], pattern)
-  }
-  rest_is <- function(i, pattern) {
-    n - i + 1L == length(pattern) && at(i, pattern)
-  }
   slashes <- c(which(path == slash), n + 1L)
   next_slash <- 1L # slashes[next_slash] is the first slash past the pointer
   out <- vector("list", n)
   top <- 0L
   i <- 1L
   while (i <= n) {
-    if (at(i, c(dot, dot, slash))) {
-      i <- i + 3L # A: "../"
-    } else if (at(i, c(dot, slash))) {
-      i <- i + 2L # A: "./"
-    } else if (at(i, c(slash, dot, slash))) {
-      i <- i + 2L # B: "/./" -> "/"
-    } else if (rest_is(i, c(slash, dot))) {
-      top <- top + 1L # B: "/." -> "/"
-      out[[top]] <- slash
-      break
-    } else if (at(i, c(slash, dot, dot, slash))) {
-      top <- max(top - 1L, 0L) # C: "/../" -> "/", pop
-      i <- i + 3L
-    } else if (rest_is(i, c(slash, dot, dot))) {
-      top <- max(top - 1L, 0L) + 1L # C: "/.." -> "/", pop, then push "/"
-      out[[top]] <- slash
-      break
-    } else if (rest_is(i, dot) || rest_is(i, c(dot, dot))) {
-      break # D
-    } else {
+    step <- dot_segment_step_v1(path, i)
+    if (is.null(step)) {
       # E: move the first segment, with its leading "/", to the output.
       while (slashes[[next_slash]] <= i) {
         next_slash <- next_slash + 1L
@@ -973,9 +946,54 @@ remove_dot_segments_v1 <- function(path) {
       top <- top + 1L
       out[[top]] <- path[i:end]
       i <- end + 1L
+    } else {
+      if (step$pop) {
+        top <- max(top - 1L, 0L)
+      }
+      if (step$push) {
+        top <- top + 1L
+        out[[top]] <- slash
+      }
+      i <- i + step$ahead
     }
   }
   if (top == 0L) raw(0) else unlist(out[seq_len(top)], use.names = FALSE)
+}
+
+# Steps A to D of section 5.2.4 in its order, one entry per input prefix.
+# `whole`: the step applies only where the prefix is all that is left.
+# `ahead`: how many bytes the pointer moves. `pop` removes the output's last
+# segment, and then `push` puts a "/" out.
+dot_segment_steps_v1 <- local({
+  step <- function(prefix, whole = FALSE, ahead = nchar(prefix), pop = FALSE,
+                   push = FALSE) {
+    list(prefix = charToRaw(prefix), whole = whole, ahead = ahead, pop = pop,
+         push = push)
+  }
+  list(
+    step("../"), # A
+    step("./"), # A
+    step("/./", ahead = 2L), # B: "/./" -> "/"
+    step("/.", whole = TRUE, push = TRUE), # B: "/." -> "/"
+    step("/../", ahead = 3L, pop = TRUE), # C: "/../" -> "/"
+    step("/..", whole = TRUE, pop = TRUE, push = TRUE), # C: "/.." -> "/"
+    step(".", whole = TRUE), # D
+    step("..", whole = TRUE) # D
+  )
+})
+
+# The step that applies at byte `i` of `path`, NULL where none does and the
+# next segment is moved (step E).
+dot_segment_step_v1 <- function(path, i) {
+  n <- length(path)
+  for (step in dot_segment_steps_v1) {
+    end <- i + length(step$prefix) - 1L
+    if ((if (step$whole) end == n else end <= n) &&
+          identical(path[i:end], step$prefix)) {
+      return(step)
+    }
+  }
+  NULL
 }
 
 # Why `bytes` is not a valid RFC 3986 URI, as the classes found, in a fixed

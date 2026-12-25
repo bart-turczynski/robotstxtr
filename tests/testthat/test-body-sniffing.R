@@ -22,13 +22,7 @@ bs_utf32le <- function(text) {
 }
 
 bs_gzip_body <- function() {
-  # Write a genuine RFC 1952 gzip stream (memCompress("gzip") writes zlib).
-  tf <- tempfile(fileext = ".gz")
-  on.exit(unlink(tf), add = TRUE)
-  con <- gzfile(tf, open = "wb")
-  writeBin(charToRaw("User-agent: *\nDisallow: /private\n"), con)
-  close(con)
-  readBin(tf, "raw", file.info(tf)$size)
+  gzip_file_bytes(charToRaw("User-agent: *\nDisallow: /private\n"))
 }
 
 bs_zstd_body <- function() {

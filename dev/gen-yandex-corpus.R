@@ -60,8 +60,10 @@ find_pkg_root <- function() {
 }
 
 PKG_ROOT <- find_pkg_root()
-# yandex-corpus.R folds digests with ascii_lower(), defined in ascii.R.
+# yandex-corpus.R folds digests with ascii_lower(), defined in ascii.R, and
+# uses the checks in corpus-verify.R.
 source(file.path(PKG_ROOT, "R", "ascii.R"))
+source(file.path(PKG_ROOT, "R", "corpus-verify.R"))
 source(file.path(PKG_ROOT, "R", "yandex-corpus.R"))
 
 # ---- git-backed, byte-exact read helpers ------------------------------------

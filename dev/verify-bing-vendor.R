@@ -41,9 +41,11 @@ if (!file.exists(manifest_path)) {
                manifest_path))
 }
 
-# Both files below fold with ascii_lower(), defined in ascii.R.
+# The files below fold with ascii_lower(), defined in ascii.R, and the corpus
+# file uses the checks in corpus-verify.R.
 source(file.path("R", "ascii.R"))
 source(file.path("R", "vendor-manifest-verify.R"))
+source(file.path("R", "corpus-verify.R"))
 source(file.path("R", "bing-corpus.R"))
 
 failures <- character(0)
@@ -90,6 +92,7 @@ package_owned <- c(
   "R/bing-native.R",
   "R/match-bing-v1.R",
   "R/bing-corpus.R",
+  "R/corpus-verify.R",
   "R/engine-contract-v1.R",
   "dev/gen-bing-corpus.R",
   "dev/verify-bing-vendor.R"
