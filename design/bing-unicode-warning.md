@@ -35,7 +35,12 @@ through `u-036f`, and the `m-` and `b-` controls. The later-date sample has
 51 units per profile. The warning states the one/two-date distinction and
 the inference limits; it does not assert verified crawler behavior.
 The Tester's U+0080 control and a Live URL finding disagree, so no general
-non-ASCII crawler claim follows from this set.
+non-ASCII crawler claim follows from this set. The crawler has not settled it
+either. After our own tool checks of 2026-12-04, and up to 2026-12-24, Bingbot
+fetched none of the 270 linked sweep pages of rl90, whose file holds these
+rules, and 108 different ones of rl93, which has no rule for Bingbot. No fetch
+contradicts the Tester. But the pages it left out include some that the Tester
+allows, so the gap may also be a matter of discovery.
 
 ## Parsing and repair
 
