@@ -67,7 +67,8 @@ validation_log <- function(raw_lines) {
 # each line, also those past Google's window), `inside` (whether Google reads
 # the line), `parsed` (Google's parse), `views` (how each other reader reads
 # the file, engine_views()), `groups` (validation_groups()), `hidden` (the
-# values holding a second directive key), `has_bom`, `nul_counts` (by line),
+# values holding a second directive key), `has_bom`, `bom_lines` (those with a
+# mark out of place, misplaced_bom_lines()), `nul_counts` (by line),
 # `bad_utf8` (the lines that are not well-formed UTF-8), `body_truncated` and
 # `over_window` (the stored body is longer than Google's window).
 validation_document <- function(bytes, stored_bytes, body_truncated) {
@@ -75,6 +76,7 @@ validation_document <- function(bytes, stored_bytes, body_truncated) {
   raw_lines <- google_body_split(bytes, reading$lines)
   views <- engine_views(bytes, reading$groups$rules$line, raw_lines)
   hidden <- directive_in_value_rows(reading$parsed, raw_lines)
+  has_bom <- length(bytes) >= 3L && identical(bytes[1:3], utf8_bom)
   groups <- hidden_directive_groups(
     validation_groups(reading, raw_lines, views), hidden, reading$lines$inside
   )
@@ -82,7 +84,7 @@ validation_document <- function(bytes, stored_bytes, body_truncated) {
     bytes = bytes, stored_bytes = stored_bytes, raw_lines = raw_lines,
     inside = reading$lines$inside, parsed = reading$parsed, views = views,
     groups = groups, hidden = hidden,
-    has_bom = length(bytes) >= 3L && identical(bytes[1:3], utf8_bom),
+    has_bom = has_bom, bom_lines = misplaced_bom_lines(raw_lines, has_bom),
     nul_counts = vapply(raw_lines, function(line) sum(line == as.raw(0)),
                         integer(1L)),
     # RFC 9309 section 2.3: the file MUST be UTF-8. LF and CR are ASCII, so
@@ -177,7 +179,7 @@ report_byte_order_marks <- function(doc, log) {
       )
     )
   }
-  for (line in misplaced_bom_lines(raw_lines, doc$has_bom)) {
+  for (line in doc$bom_lines) {
     hidden <- misplaced_bom_hidden(raw_lines[[line]],
                                    line == 1L && doc$has_bom)
     log$add(line, "warning", "misplaced_byte_order_mark", hidden$directive,
@@ -499,9 +501,13 @@ validation_loop <- function(doc, known, log, robots_url) {
     out[groups$rules$line] <- groups$rules$group %in% named
     out
   })
-  later("bom_line", seq_along(doc$raw_lines) %in%
-          misplaced_bom_lines(doc$raw_lines, doc$has_bom))
+  later("bom_line", seq_along(doc$raw_lines) %in% doc$bom_lines)
   later("rsl", validation_rsl_rows(doc))
+  later("rsl_row", {
+    out <- integer(max(c(0L, parsed$line)))
+    out[loop$rsl$line] <- seq_along(loop$rsl$line)
+    out
+  })
   later("sitemap_found", validation_sitemap_findings(parsed, robots_url))
   loop
 }
@@ -608,7 +614,7 @@ report_other_directive <- function(loop, at) {
       "under another User-agent line."
     ))
   } else if (identical(at$action, "license")) {
-    k <- match(at$line, loop$rsl$line)
+    k <- loop$rsl_row[[at$line]]
     add(loop$rsl$severity[[k]], "rsl_license_directive",
         loop$rsl$message[[k]])
   } else if (unsupported) {

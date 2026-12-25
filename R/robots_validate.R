@@ -3377,8 +3377,8 @@ rsl_license_uri <- function(value, raw_values) {
 }
 
 # One row per License line (ROBO-ahqpndzq; design/engine-profiles.md section
-# 7b), as list(line, severity, message), computed before the per-directive
-# loop. RSL 1.0 section 4.4 scopes a License line by placement under RFC
+# 7b), as list(line, severity, message), computed at once for the
+# file. RSL 1.0 section 4.4 scopes a License line by placement under RFC
 # 9309 groups, which blank and unknown lines never end: before the first
 # User-agent line it is global, otherwise it belongs to the last group that
 # opened before it (`groups` from validation_groups()). A client whose group
@@ -3792,8 +3792,8 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
   message[nzchar(lookalike)] <- paste(message[nzchar(lookalike)],
                                       lookalike[nzchar(lookalike)])
   message <- user_agent_cut_rfc_once(message)
-  ai_training_rows(agents$line, ifelse(decided$warn, "warning", "info"),
-                   "user_agent_cut", "user-agent", message)
+  check_rows("user_agent_cut", agents$line, message,
+             severity = ifelse(decided$warn, "warning", "info"))
 }
 
 # Google's crawlers that ignore `*` (google_crawler_tokens_v1(),
@@ -4569,14 +4569,14 @@ user_agent_near_miss_rows <- function(groups, raw_lines, bytes, read,
   }
   retired <- crawlers$status[crawler] == "retired"
   warn <- !retired & !is.na(effect$opens) & !effect$opens
-  ai_training_rows(
-    agents$line[at], ifelse(warn, "warning", "info"), "user_agent_near_miss",
-    "user-agent",
+  check_rows(
+    "user_agent_near_miss", agents$line[at],
     user_agent_near_miss_message(
       agents$name[at], token, crawlers$operator[crawler],
       crawlers$purpose[crawler], retired, ignoring,
       reader, effect, ifelse(kind == "google", nul_reading, "")
-    )
+    ),
+    severity = ifelse(warn, "warning", "info")
   )
 }
 
@@ -4615,8 +4615,8 @@ user_agent_product_name_rows <- function(agents, raw_lines,
     return(ai_training_rows())
   }
   crawler <- agents$line[names_it("claudebot")]
-  ai_training_rows(
-    line, "info", "user_agent_product_name", "user-agent",
+  check_rows(
+    "user_agent_product_name", line,
     paste0(
       "`Claude` is a product name; the crawler is called `ClaudeBot`. ",
       if (length(crawler) > 0L) {
@@ -5422,6 +5422,9 @@ ai_reader_group_diagnostics <- function(groups, read = NULL) {
   agents <- all_agents[nzchar(all_agents$key) & !all_agents$misnamed & read, ,
                        drop = FALSE]
   rules <- groups$rules
+  rows <- function(line, severity, code, message) {
+    check_rows("ai_reader_groups", line, message, severity, code)
+  }
   found <- list(ai_training_rows())
   search_groups <- unique(agents$group[agents$key == "oai-searchbot"])
   # R1: a ChatGPT-User group, the first line of each, beside no
@@ -5448,9 +5451,8 @@ ai_reader_group_diagnostics <- function(groups, read = NULL) {
     } else {
       ""
     }
-    found <- c(found, list(ai_training_rows(
+    found <- c(found, list(rows(
       agents$line[chatgpt[[1L]]], "warning", "named_group_not_obeyed",
-      "user-agent",
       paste0(
         paste(
           paste0(
@@ -5497,9 +5499,9 @@ ai_reader_group_diagnostics <- function(groups, read = NULL) {
         "`OpenAI`, `OAI` and `*`, not beside a group naming another crawler."
       )
     }
-    found <- c(found, list(ai_training_rows(
+    found <- c(found, list(rows(
       anchor, if (full) "warning" else "info", "wildcard_group_not_obeyed",
-      "user-agent", message
+      message
     )))
   }
   # R6: a vendor's tokens named in part.
@@ -5516,8 +5518,8 @@ ai_reader_group_diagnostics <- function(groups, read = NULL) {
     }
     behavior <- ifelse(is.na(tokens$behavior[left]), "untested",
                        tokens$behavior[left])
-    found <- c(found, list(ai_training_rows(
-      min(agents$line[mine]), "info", "agent_family_partial", "user-agent",
+    found <- c(found, list(rows(
+      min(agents$line[mine]), "info", "agent_family_partial",
       sprintf(paste0(
         "This file names %s and not %s, the other robots.txt %s of %s. ",
         "What the evidence records for each one left out: %s."
@@ -5589,8 +5591,8 @@ query_slash_diagnostics <- function(groups, read = NULL, rule_read = NULL,
     which(rules$type == "allow" & mine),
     rules
   )
-  ai_training_rows(
-    rules$line[[hit[[1L]]]], "warning", "query_slash_encoded", "disallow",
+  check_rows(
+    "query_slash_encoded", rules$line[[hit[[1L]]]],
     paste0(
       if (any(named)) {
         "This group names Claude-User, Anthropic's fetcher, which"
@@ -6675,10 +6677,10 @@ joined_user_agent_diagnostics <- function(groups, parsed, views, cap = 5L) {
   if (length(out) == 0L) {
     return(ai_training_rows())
   }
-  ai_training_rows(
-    vapply(out, `[[`, 0L, "line"), vapply(out, `[[`, "", "severity"),
-    vapply(out, `[[`, "", "code"), "user-agent",
-    vapply(out, `[[`, "", "message")
+  check_rows(
+    "user_agent_joined", vapply(out, `[[`, 0L, "line"),
+    vapply(out, `[[`, "", "message"), vapply(out, `[[`, "", "severity"),
+    vapply(out, `[[`, "", "code")
   )
 }
 
@@ -6826,8 +6828,7 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
       })
     )
   }, "")
-  ai_training_rows(line[later], "info", "user_agent_repeated_group",
-                   "user-agent", message)
+  check_rows("user_agent_repeated_group", line[later], message)
 }
 
 # A User-agent line that repeats a name already in its own group
@@ -6903,8 +6904,7 @@ user_agent_duplicate_in_group_diagnostics <- function(groups,
     ai_training_name(agents$name[first[repeated]]), first_line,
     ifelse(apart | groups$bing_unavailable, "for Google ", ""), ending
   )
-  ai_training_rows(at, rep("info", length(repeated)),
-                   "user_agent_duplicate_in_group", "user-agent", message)
+  check_rows("user_agent_duplicate_in_group", at, message)
 }
 
 # How such a row ends where no reader's own grouping needs the line.
@@ -7062,8 +7062,7 @@ same_rules_group_diagnostics <- function(groups, parsed, written, raw_lines,
     )
   }, "")
   line <- info$first_line[vapply(members, `[[`, 0L, 1L)]
-  ai_training_rows(line, "info", "user_agent_groups_same_rules",
-                   "user-agent", unname(message))
+  check_rows("user_agent_groups_same_rules", line, unname(message))
 }
 
 # Each line's kind in the plain form the same-rules check takes, read on

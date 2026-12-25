@@ -17,7 +17,7 @@
 # - `nul_sentence`: whether its messages end with the sentence that a file
 #   holding a NUL is read as Google reads it (nul_reading_sentence()).
 # - `severity`, `directive`: the value of each of its rows, where that never
-#   varies and the check does not give it.
+#   varies. The runner fills it in, or the check itself does (check_rows()).
 # - `stop`, for a check that has a work budget: its rule_check_stopped row's
 #   `intro`, a function of slash_stop()'s counts, and `problem`, what a skipped
 #   rule may have (slash_stop_counts()).
@@ -28,7 +28,7 @@ validation_checks <- list(
   user_agent_cut = list(
     codes = "user_agent_cut",
     cut_safe = "it is about how one line's value is read",
-    nul_sentence = FALSE
+    nul_sentence = FALSE, directive = "user-agent"
   ),
   directive_in_value = list(
     codes = "directive_in_value",
@@ -42,13 +42,13 @@ validation_checks <- list(
                      "message then says nothing of the group's effect"),
     # The message names each reader, and holds the sentence where it is
     # Google's.
-    nul_sentence = FALSE
+    nul_sentence = FALSE, directive = "user-agent"
   ),
   user_agent_product_name = list(
     codes = "user_agent_product_name",
     cut_safe = paste("it is about one line's name, and the message says to",
                      "check the rest of the file first"),
-    nul_sentence = FALSE
+    nul_sentence = FALSE, severity = "info", directive = "user-agent"
   ),
   ai_training = list(
     codes = c("ai_training_token_near_miss", "ai_training_token_stacked",
@@ -62,22 +62,22 @@ validation_checks <- list(
     codes = c("user_agent_joined_across_directive",
               "user_agent_joined_across_blank"),
     cut_safe = "no later line parts User-agent lines already joined",
-    nul_sentence = TRUE
+    nul_sentence = TRUE, directive = "user-agent"
   ),
   user_agent_repeated_group = list(
     codes = "user_agent_repeated_group",
     cut_safe = "no later line undoes that a group names a crawler again",
-    nul_sentence = TRUE
+    nul_sentence = TRUE, severity = "info", directive = "user-agent"
   ),
   user_agent_duplicate_in_group = list(
     codes = "user_agent_duplicate_in_group",
     cut_safe = "no later line undoes that a group names a crawler twice",
-    nul_sentence = TRUE
+    nul_sentence = TRUE, severity = "info", directive = "user-agent"
   ),
   user_agent_groups_same_rules = list(
     codes = "user_agent_groups_same_rules",
     cut_skipped = "groups that could share one set of rules",
-    nul_sentence = TRUE
+    nul_sentence = TRUE, severity = "info", directive = "user-agent"
   ),
   empty_disallow_with_full_block = list(
     codes = "empty_disallow_with_full_block",
@@ -97,13 +97,13 @@ validation_checks <- list(
     cut_skipped = c("a named group its crawler does not obey",
                     "a `User-agent: *` group a crawler ignores",
                     "a vendor's robots.txt tokens named in part"),
-    nul_sentence = TRUE
+    nul_sentence = TRUE, directive = "user-agent"
   ),
   query_slash_encoded = list(
     codes = "query_slash_encoded",
     cut_skipped =
       "a Disallow whose query holds a `/` Claude-User reads as `%2F`",
-    nul_sentence = TRUE
+    nul_sentence = TRUE, severity = "warning", directive = "disallow"
   ),
   disallow_tied_by_allow = list(
     codes = "disallow_tied_by_allow",
@@ -224,11 +224,22 @@ cut_skips_sentence <- function() {
 
 # The definition of the check `id`; an error for one that is not defined.
 validation_check <- function(id) {
-  check <- validation_checks[[id]]
-  if (is.null(check)) {
-    stop("no validation check is called '", id, "'", call. = FALSE)
+  if (!is.character(id) || length(id) != 1L ||
+        !id %in% names(validation_checks)) {
+    stop("no validation check is called ", deparse1(id), call. = FALSE)
   }
-  check
+  validation_checks[[id]]
+}
+
+# The rows of check `id`, for a check that returns whole rows
+# (ai_training_rows()): the fixed values come from its entry. `severity` and
+# `code` are for a check whose rows differ in them.
+check_rows <- function(id, line, message, severity = check$severity,
+                       code = check$codes) {
+  check <- validation_check(id)
+  n <- length(line)
+  ai_training_rows(line, rep_len(severity, n), rep_len(code, n),
+                   rep_len(check$directive, n), message)
 }
 
 # Whether the check `id` runs on a body, cut at max_bytes or not. The one

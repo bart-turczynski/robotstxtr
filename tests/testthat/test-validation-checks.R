@@ -137,8 +137,11 @@ test_that("a skipped check is not evaluated and one that runs is, once", {
   expect_identical(whole$rows()$code, skipped)
   # A name that is not on the list is an error, before anything else.
   for (runner in list(cut, whole)) {
-    expect_error(runner$run("no_such_check", check_frame(found())),
-                 "no_such_check", fixed = TRUE)
+    for (id in list("no_such_check", c(safe, "line"), character(),
+                    NA_character_, 1L, TRUE, NULL)) {
+      expect_error(runner$run(id, check_frame(found())),
+                   "no validation check is called", fixed = TRUE)
+    }
   }
   expect_identical(ran$times, 2L)
 })
@@ -247,13 +250,17 @@ test_that("a check that stopped says so once, after what it found", {
   expect_null(out$rows())
 })
 
-test_that("a check that gives its codes itself gives only those it lists", {
+test_that("a check gives no code or fixed value but those it lists", {
   seen <- new.env()
   report <- report_check
   local_mocked_bindings(report_check = function(check, result, ...) {
-    given <- unique(result$rows$code)
     id <- names(which(vapply(validation_checks, identical, NA, check)))
-    seen[[id]] <- c(seen[[id]], given)
+    seen[[id]] <- c(seen[[id]], unique(result$rows$code))
+    # The same for a fixed value: a check that gives it gives no other.
+    for (fixed in Reduce(intersect, list(c("severity", "directive"),
+                                         names(check), names(result$rows)))) {
+      expect_in(result$rows[[fixed]], check[[fixed]])
+    }
     report(check, result, ...)
   })
   vc_validate(vc_lines("User-agent: *", "Disallow: /a", "Disallow: /b", "",
@@ -300,11 +307,11 @@ test_that("each check leaves out the lines another one owns, and no more", {
   expect_identical(codes_at(vc_lines(again[-5L]), 1:9),
                    c("user_agent_repeated_group",
                      "user_agent_groups_same_rules"))
-  twice <- c("User-agent: Qux", "", "User-agent: Qux", baz)
-  expect_identical(codes_at(vc_lines(twice[-2L]), 1:6),
+  twice <- c("User-agent: Qux", "User-agent: Bar", "", "User-agent: Qux", baz)
+  expect_identical(codes_at(vc_lines(twice), 1:8), joined)
+  expect_identical(codes_at(vc_lines(twice[-3L]), 1:7),
                    c("user_agent_duplicate_in_group",
                      "user_agent_groups_same_rules"))
-  expect_identical(codes_at(vc_lines(again[-(1:3)]), 1:7), joined)
 
   # The row on a cut name owns its line: a group whose only name is cut is not
   # said to have the rules of another.
