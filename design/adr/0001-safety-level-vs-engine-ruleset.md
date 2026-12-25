@@ -189,7 +189,9 @@ them until that measurement.
 the WHATWG Fetch limit 20). So five stays the default for every ruleset and both levels, and every
 fetching function takes `redirect_limit` (0 or more) and `connect_timeout` (default 3 seconds,
 never more than `timeout`). It is still one L0 setting that no ruleset changes, and `redirect_limit`
-in the evidence is the value used. Every hop passes the same guard and loop checks.
+in the evidence is the value used. Every hop passes the same guard and loop checks. (The measurement
+the paragraph above waits for is in `design/crawler-fetch-probes.md`, read on 2026-12-25: Bing follows
+ten and then treats the host as open; Yandex gave one date, four redirects, and nothing past them.)
 
 A raised limit must not credit an engine with a file it would have stopped short of, so the ruleset
 now reads the chain's length before what the chain reached:

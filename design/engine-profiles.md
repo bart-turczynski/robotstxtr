@@ -115,9 +115,12 @@ share one engine column — each has its own provenance/action:
   - `rfc9309`: `allow_all` `[application_choice]` (basis: RFC §2.3.1.2's documented `MAY`-treat-unavailable).
   - `google`: treat as 404, then apply the 4xx path `[documented]`.
   - `yandex`: hop cap `[documentation_gap]`; robotstxtr follows 5 `[application_choice]`; exhaustion →
-    no verdict `[documentation_gap]`, to be measured (ROBO-ogwchglq).
-  - `bing`: `[documentation_gap]`; robotstxtr follows 5 `[application_choice]`; no verdict; to be
-    measured (ROBO-ogwchglq).
+    no verdict `[documentation_gap]`. YandexBot followed 4 on its one visit to the probe hosts (2026-12-13), and
+    waiting for a second date stopped on 2026-12-25 (ROBO-ogwchglq).
+  - `bing`: no documented cap; Bingbot follows 10 `[observed]`. The cell gives no verdict
+    `[documentation_gap]`, because it also covers a fetch that stopped at 5, where Bingbot would go on. Past ten
+    the crawler treats the host as open: it fetched a page that the file behind twenty redirects blocks, on
+    2026-12-15, 19, 21 and 23 ([crawler-fetch-probes.md](crawler-fetch-probes.md), ROBO-ogwchglq).
 
   The hop budget is one L0 setting for every ruleset, `redirect_limit`, 5 by default: every engine
   that documents a robots.txt count documents five. Google's 10-hop figure is for general crawling
@@ -141,8 +144,9 @@ share one engine column — each has its own provenance/action:
   `redirect_empty_authority`:
   - `google`: `allow_all` `[observed]`: Googlebot did not follow one and crawled the host as if it
     had no robots.txt (`design/sitemap-url-crawler-readings.md`, probe of 2026-12-11).
-  - `bing`: `[documentation_gap]`: bingbot did not follow one either (2026-12-13), but whether it
-    then reads the host as open or closed is pending.
+  - `bing`: `[documentation_gap]`: bingbot did not follow one either (five dates, 2026-12-13 to
+    2026-12-24) and fetched the homepage within seconds each time, so it does not read the host as
+    closed. It never asked for the page the unread file blocks, so the cell gets no verdict.
   - `yandex`, `rfc9309`, `assumed_rfc9309`: `[documentation_gap]`.
 
   The stop runs in `acquire_robots()` before ssrfr's checks of the target, and what follows the
@@ -265,6 +269,14 @@ under the google ruleset cites this section.
   bingbot. Any other token is assigned the core's generic mode (`project_behavior`, BING-qbleilcu),
   which the backend refuses.
 
+What the crawlers themselves did with malformed lines agrees with the profiles above `[observed]`, one date for each
+crawler, two for Claude-User (December 2026,
+[crawler-malformed-rule-probes.md](crawler-malformed-rule-probes.md#what-the-results-answer)). `Allow /x` with no colon
+wins a tie with `Disallow: /x`, in either order, for Bingbot, GPTBot and Claude-User. A `Useragent:` line opens a group
+for the same three, and `User-agent x` with no colon for Googlebot, GPTBot and Claude-User. Claude-User also obeys
+`Disallow /x` and the misspellings `Disalow`, `Dissallow`, `Diasllow` and `DisallowAITraining`, as Google's matcher
+does. YandexBot, ClaudeBot and OAI-SearchBot left no evidence.
+
 Where the backends' group selection, parsing, matching or rule precedence make the same body
 answer differently, the classes, fixtures, verdicts and sources are in
 `design/engine-disagreements.md` (ROBO-glssaxva).
@@ -383,7 +395,10 @@ crawler be allowed", and Google documents this as its crawlers' behavior.
   revision moves to `google-robots-policy-2026-11-12` and the schema revision to `2026-11-12.1`.
 
 Caveat: this makes `google` a crawler-aware layer above the matcher, read from Google's crawler
-documentation. The map must be re-checked against the pages in §10 when they change.
+documentation. The map must be re-checked against the pages in §10 when they change. No crawler has
+confirmed it: on two lab hosts made for the question Googlebot read robots.txt from 2026-11-12 to
+2026-12-24, but `Googlebot-Image` never came
+([target-encoding-matrix.md](target-encoding-matrix.md#crawler-readings-through-2026-12-24)).
 
 ### 5b. Google fidelity audit (ROBO-deehqhlc)
 
@@ -874,8 +889,9 @@ These byte-level limits affect the current policy/matcher decision (not future-v
     so the second case is not reachable from a fetch). Untested: non-ASCII
     bodies (bytes against characters), content-coded bodies (robotstxtr counts the stored,
     decoded bytes) and the crawler's own fetch.
-- `bing`: no size limit found `[documentation_gap]`; a probe is live since 2026-12-13, with no size
-  result yet (`design/crawler-fetch-probes.md`, ROBO-ogwchglq). Every fetched `bing` status cell is `documentation_gap` (§4), and a cut stays
+- `bing`: no size limit found `[documentation_gap]`. Bingbot fetched a page whose rule starts at byte
+  512,000, so it stops before that or ignores such a file; the reading that tells the two apart is due on
+  2026-12-29 (`design/crawler-fetch-probes.md`, ROBO-ogwchglq). Every fetched `bing` status cell is `documentation_gap` (§4), and a cut stays
   `incomplete_evidence`. The bing matcher refuses a body over 2,097,152 bytes
   (`matcher_input_limit_exceeded`), a project safety limit, not Bing's
   (`robotstxtbing-integration-v2-spec.md`).
@@ -939,7 +955,7 @@ What an oversized robots.txt does, per reader:
 | Reader | What robotstxtr does with a file over the limit | Tier and source |
 |---|---|---|
 | Google | ignores content after 500 KiB and parses the first part; matches the complete lines of the first 512,000 bytes (the cut line dropped) | `[documented]` (G1, `engine-fetch-rules-sources.md`); the dropped line `[application_choice]` |
-| Bing | no Bing limit recorded; fetched cells `documentation_gap`, a cut `incomplete_evidence`; matcher safety limit 2,097,152 bytes (robotstxtr's, not Bing's) | `[documentation_gap]`; probe live since 2026-12-13, no result yet (ROBO-ogwchglq) |
+| Bing | no Bing limit recorded; fetched cells `documentation_gap`, a cut `incomplete_evidence`; matcher safety limit 2,097,152 bytes (robotstxtr's, not Bing's) | `[documentation_gap]`; Bingbot did not apply a rule at byte 512,000, lower bound due 2026-12-29 (ROBO-ogwchglq) |
 | Yandex | over 512,000 bytes a fetched file is `allow_all` (`yandex_file_over_512000_bytes`), and so is a ceiling cut that stored at least 512,000 bytes (a fetch makes only ceiling cuts; another cut needs more than 512,000); a fetched 200 of 512,000 bytes or fewer reads its rules; any cut that stored fewer than 512,000 bytes (a custom `max_bytes`) stays `incomplete_evidence`, as the file may or may not be over the line, and a supplied file keeps its rules; the tester's rules still evaluated past 512,000 bytes are not modeled | documented: "500 KB", no unit, an oversized file leaves the site open, `allow_all` `[documented]` (Y1); tester: no message to 512,000 bytes, the first at 512,001 with every rule evaluated (run 2026-07-17, YDX-zhkgttrw, robotstxtyandex docs); the 512,000-byte line `[application_choice]` (ROBO-wjgpdpcv) |
 | ChatGPT-User (`OAI-SearchBot` binding) | Google's 512,000-byte window, labeled as Google's | unmeasured, no record; probe AGEN-rwvxvydy |
 | Claude-User | the whole host refused over 500,000 bytes, a cut included (over 500,000 bytes stored, or 500,000 at the ceiling): `disallow_all`, `policy_note`, a warning | observed for 500,001 to 600,051 bytes of plain text, inferred beyond, untested through a cross-host redirect (2026-11-12, AGEN-yrhoneml, `claude-blocklist.md`); modeled as `[application_choice]` |
@@ -1110,7 +1126,8 @@ spec is accepted; ADR-009 §3 (safety precedence) and §6 (findings encoding) go
   (user-agent priority). No current Bing source publishes a robots status/redirect/network table.
 - **Live probes (`[observed]` cells)** — `design/sitemap-url-crawler-readings.md`, "Empty-authority
   robots.txt redirect" (Googlebot 2026-12-11, bingbot 2026-12-13): the google cell of
-  `redirect_empty_authority` (§3).
+  `redirect_empty_authority` (§3). `design/crawler-fetch-probes.md`: Bing's ten redirects (§3) and the size
+  reading (§7). `design/crawler-malformed-rule-probes.md`: malformed lines (§5).
 - **Local code** — `src/robots.h:19-25` (non-strict-RFC), `design/PRD.md:74-76,199-206` (matcher
   fidelity/non-goals) + §13 (Amendment A, version scope), `R/fetch-policy.R:88,91,202` (1xx, 206,
   oversized), `R/allowed_by_robots_url.R:176,193` (allowed default `NA`; `missing` → TRUE).
