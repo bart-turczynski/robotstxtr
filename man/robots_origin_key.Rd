@@ -13,6 +13,11 @@ robots_origin_key(url)
 An unnamed character vector in input order. Invalid inputs have
 missing keys. This uses the same offline origin rules as \code{\link[=robots_fetch]{robots_fetch()}}.
 A key does not establish that the guard will allow a request.
+
+A key is \code{NA} for exactly the URLs that \code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}}
+answers with \code{error_class = "robots_invalid_url"} when \code{reader},
+\code{url_normalization} and \code{url_steps} are left at their defaults. A URL
+with a key gets no such error there.
 }
 \description{
 Compute the grouping keys used by robots_fetch

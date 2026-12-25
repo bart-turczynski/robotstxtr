@@ -222,9 +222,7 @@ compare_plan <- function(variants) {
   repeat_index <- sequence(variants$repeats)
   ord <- order(repeat_index, variant_id)
   variant_id <- variant_id[ord]
-  robots_url <- vapply(
-    variants$url, robots_origin, character(1L), USE.NAMES = FALSE
-  )
+  robots_url <- robots_origin(variants$url)
   data.frame(
     observation_id = seq_along(variant_id),
     variant_id = variant_id,

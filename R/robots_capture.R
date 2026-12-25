@@ -4,10 +4,15 @@
 #' @return An unnamed character vector in input order. Invalid inputs have
 #'   missing keys. This uses the same offline origin rules as [robots_fetch()].
 #'   A key does not establish that the guard will allow a request.
+#'
+#'   A key is `NA` for exactly the URLs that [robots_evaluate_url_v1()]
+#'   answers with `error_class = "robots_invalid_url"` when `reader`,
+#'   `url_normalization` and `url_steps` are left at their defaults. A URL
+#'   with a key gets no such error there.
 #' @export
 robots_origin_key <- function(url) {
   validate_url_type(url)
-  vapply(url, robots_origin, character(1L), USE.NAMES = FALSE)
+  robots_origin(url)
 }
 
 #' Collect private evidence during one robots_fetch call

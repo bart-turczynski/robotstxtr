@@ -322,7 +322,7 @@ would inherit it.
   ssrfr's floor leg hit. The 2026-10-30 run above did not meet it, because
   `robots_origin()` then parsed without `url_standard`. Since ROBO-bbnrfsky
   every rurl parse in `R/` names its `url_standard`: `"whatwg"`, except
-  that `origin_reading_split()` also reads the raw authority with
+  that `origin_host_split()` also reads the raw authority with
   `"rfc3986"` on purpose, to find a URL the two readings split. So
   bracketed IPv6 origins reach the padding code. No test calls
   `robots_origin()` on a bracketed address directly. The indirect pin is

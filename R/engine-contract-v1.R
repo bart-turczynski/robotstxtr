@@ -5137,13 +5137,13 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
     matcher_backend, n, "matcher_backend", engine_matchers_v1()
   )
   # The URL the origin is keyed from. robots_origin() refuses a URL whose
-  # WHATWG reading and the raw string split apart (origin_reading_split(),
+  # WHATWG reading and the raw string split apart (origin_raw_split(),
   # ROBO-bbnrfsky), because the matcher reads the raw string. Under the
   # "whatwg" reading the matcher reads the WHATWG serialization instead, so
   # no split exists: the origin is keyed from that serialization, the URL
   # the rows are matched on, as robots_evaluate_text_v1() matches it.
   key_url <- url_origin_input_v1(url, url_normalization, url_steps, reader)
-  origin <- vapply(key_url, robots_origin, character(1L), USE.NAMES = FALSE)
+  origin <- robots_origin(key_url)
   url_valid <- !is.na(origin)
   # Screened before the fetch, so a refused row costs no request
   # (ROBO-mtmkpwuf).

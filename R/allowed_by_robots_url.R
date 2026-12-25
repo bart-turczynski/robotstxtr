@@ -172,11 +172,11 @@ allowed_by_robots_url <- function(url, user_agent, timeout = 10,
   # malformed, non-HTTP(S), or split apart by the WHATWG reading the key uses
   # and the raw string the matcher reads: robots_origin() returns NA for
   # exactly those (it encodes the scheme guard, the rurl parse and
-  # origin_reading_split(), ROBO-bbnrfsky). URL validity is checked BEFORE
+  # origin_raw_split(), ROBO-bbnrfsky). URL validity is checked BEFORE
   # user-agent validity so each invalid row has one deterministic primary error
   # class. A row is fetch-eligible only when BOTH are valid; a valid-URL /
   # invalid-UA row is excluded and never triggers a request (detachment rule).
-  origin <- vapply(url, robots_origin, character(1L), USE.NAMES = FALSE)
+  origin <- robots_origin(url)
   url_valid <- !is.na(origin)
   ua_valid <- !is.na(user_agent) & user_agent != ""
   eligible <- url_valid & ua_valid

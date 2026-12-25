@@ -51,7 +51,7 @@ Section 3 specifies the step layer the owner asked for on 2026-12-02.
 
 | Stage | Functions | Reading | Why |
 |---|---|---|---|
-| Robots.txt origin key | `robots_origin()`, `destination_origin()`, `redirect_url_parts()` | `rurl::safe_parse_url(url, host_encoding = "idna", url_standard = "whatwg")`, then `robots_host_fold()` (ROBO-bbnrfsky; section 9) | RFC 3986 §3.2.2 asks for an IDNA transform of a registered name before lookup; Google documents that "IDNs are equivalent to their punycode versions" |
+| Robots.txt origin key | `robots_origin()`, `destination_origin()`, `redirect_url_parts()` | `rurl::safe_parse_urls(site, host_encoding = "idna", url_standard = "whatwg")` on the scheme and authority alone (#121), then `robots_host_fold()` (ROBO-bbnrfsky; section 9) | RFC 3986 §3.2.2 asks for an IDNA transform of a registered name before lookup; Google documents that "IDNs are equivalent to their punycode versions" |
 | Matcher path | `preprocess_matcher_url_v1()`, value set `engine_url_normalizations_v1()` | `"rfc3986"` (default; local `remove_dot_segments_v1()`), `"whatwg"` (`rurl::serialize_url(v, standard = "whatwg")` in `whatwg_serialize_v1()`) or `"none"` | RFC 9309 §2.2.2 and the ADR 0002 client survey; Google's `GetPathParamsQuery()` never parses the host, it takes the path from the URL string |
 | Agent reader steps | `agent_matcher_url_v1()`, steps from `agent_url_steps_v1()`, lists from `agent_preset_url_steps_v1()` | local byte operations, never through rurl (ADR 0002 §8) | the readers' own edge-log observations |
 | Redirect hops | `acquire_location_target()` | `rurl::resolve_url(location, base, url_standard = "whatwg", output = "serialized")`, for the hop log; ssrfr decides the hops | ssrfr is an SSRF guard and has to read URLs as browsers and HTTP clients do |
@@ -436,7 +436,7 @@ ROBO-bbnrfsky did not record it.
   `NA` for it, `redirect_url_parts()` is `NULL`, and `sitemap_value_precheck()`
   flags it as `invalid_sitemap_url`, which newly covers `https://\s.xml`.
   `robots_origin()` refuses it before the parse, so it never reaches
-  `origin_reading_split()`, whose arm c refuses it as well: an empty
+  `origin_host_split()`, whose arm c refuses it as well: an empty
   authority has no RFC 3986 host. `https:///@good.com/private` and
   `https:///x@good.com/private` are invalid input to every caller keying an
   origin, as above, and ROBO-lpsmbnmp's pin that `https:///BÜCHER.example/x`

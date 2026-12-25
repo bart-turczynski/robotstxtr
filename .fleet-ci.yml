@@ -130,6 +130,7 @@ gate_locale_tests:
   - tests/testthat/test-product-token-grammar.R
   - tests/testthat/test-r-encoding-locale.R
   - tests/testthat/test-robots-capture.R
+  - tests/testthat/test-robots-origin-vector.R
   - tests/testthat/test-robots_body.R
   - tests/testthat/test-spec-vendor-corpora.R
   - tests/testthat/test-ssrf-guard.R

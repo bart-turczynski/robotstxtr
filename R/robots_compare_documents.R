@@ -968,10 +968,7 @@ cd_scopes <- function(docs) {
   scope <- rep("none", n)
   is_url <- docs$source_kind == "url"
   if (any(is_url)) {
-    origin <- vapply(
-      docs$url[is_url], robots_origin, character(1L), USE.NAMES = FALSE
-    )
-    scope[is_url] <- cd_origin_scope(origin)
+    scope[is_url] <- cd_origin_scope(robots_origin(docs$url[is_url]))
   }
   scheme <- cd_column(docs, "scheme", NA_character_)
   host <- cd_column(docs, "host", NA_character_)
