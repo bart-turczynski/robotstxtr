@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: `rule_end_anchor_query` leaves out a Disallow such as `/*logged_in=1$`, whose `*` already covers the `?` of the URLs it is for (#46).
+
 * Validator: new warning `allow_opens_for_some` where an Allow some readers skip, such as `Allow /ab` with no colon, opens part of a Disallow for the others; it names a path and both sides (#60).
 
 * Validator: new warning `disallow_tied_for_some` where an Allow with the pattern of a Disallow, such as `Allow /` with no colon, cancels it for some readers only; the row names both sides (#70).

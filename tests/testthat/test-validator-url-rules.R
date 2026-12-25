@@ -114,10 +114,22 @@ vu_end_anchor <- function(...) {
   d$message[d$code == "rule_end_anchor_query"]
 }
 
-test_that("an end anchor after a query parameter's value gets a row", {
-  message <- vu_end_anchor("/*wordfence_logHuman=1$")
-  expect_length(message, 1L)
-  expect_match(message, "but not '/xwordfence_logHuman=1?x=1'", fixed = TRUE)
+test_that("an end anchor after a query parameter's value gets no row", {
+  # The `*` covers the `?` of the URL the rule is for.
+  txt <- "User-agent: *\nDisallow: /*wordfence_logHuman=1$\n"
+  found <- robots_evaluate_text_v1(
+    txt, "https://example.com/page?wordfence_logHuman=1", "examplebot",
+    "google", "google"
+  )$results
+  expect_identical(found$url_decision, "disallow")
+  for (value in c("/*wordfence_logHuman=1$", "*print=true$", "/shop/*sort=$",
+                  "/*/p*a=1$")) {
+    expect_length(vu_end_anchor(value), 0L)
+  }
+  # Beside another end anchor, only that one is reported.
+  message <- vu_end_anchor("/*wordfence_logHuman=1$", "/*.pdf$")
+  expect_match(message, "The Disallow on line 3 blocks", fixed = TRUE)
+  expect_no_match(message, "wordfence|line 2")
 })
 
 test_that("the other shapes of an end anchor each get a row", {
@@ -126,7 +138,7 @@ test_that("the other shapes of an end anchor each get a row", {
     "/*.pdf$", "/*.php$", "/lp/offer$", "/*/feed$", "/*/feed/$", "/*/print$",
     "/login$", "/*/login.html$",
     # An empty query, and a `=` that no `*` puts in a query.
-    "/x?$", "/page=2$", "/*/page=2$", "/a=1/*/print$"
+    "/x?$", "/*a=1?$", "/page=2$", "/*/page=2$", "/a=1/*/print$"
   )
   for (value in shapes) {
     message <- vu_end_anchor(value)

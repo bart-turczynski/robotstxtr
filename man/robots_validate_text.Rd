@@ -1851,7 +1851,11 @@ one ending in \verb{?$} whose path is \code{/} or nothing followed only by \code
 (\verb{/*?$}, \verb{*?$}, \verb{/**?$}), or is led by \code{*} and holds only \code{/} and \code{*}
 (\verb{*/*?$}, \verb{*/?$}), since the line that closes its gap would block
 every URL with a query on the site, or nearly (\verb{/*/?$} and \verb{/?$} are
-read), and so is
+read), and so is one with a \code{=} after a \code{*} in its last segment
+(\verb{/*logged_in=1$}), since the \code{*} also stands for the \verb{?} of a URL such as
+\verb{/page?logged_in=1}, so the rule already ends in a query parameter
+(\verb{/page=2$} has no \code{*} there and is read, and so is \verb{/*a=1?$}, which blocks
+an empty query only), and so is
 one whose path holds a \code{.} or \code{..} segment, written as is or as \verb{\%2E},
 also one the \verb{?} of \verb{?$} ends (\verb{/a/.?$}),
 since URL normalization would remove it, or a \verb{\%} that starts no

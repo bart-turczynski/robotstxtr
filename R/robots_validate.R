@@ -1808,7 +1808,11 @@ validation_unsupported <- c(
 #' (`/*?$`, `*?$`, `/**?$`), or is led by `*` and holds only `/` and `*`
 #' (`*/*?$`, `*/?$`), since the line that closes its gap would block
 #' every URL with a query on the site, or nearly (`/*/?$` and `/?$` are
-#' read), and so is
+#' read), and so is one with a `=` after a `*` in its last segment
+#' (`/*logged_in=1$`), since the `*` also stands for the `?` of a URL such as
+#' `/page?logged_in=1`, so the rule already ends in a query parameter
+#' (`/page=2$` has no `*` there and is read, and so is `/*a=1?$`, which blocks
+#' an empty query only), and so is
 #' one whose path holds a `.` or `..` segment, written as is or as `%2E`,
 #' also one the `?` of `?$` ends (`/a/.?$`),
 #' since URL normalization would remove it, or a `%` that starts no
@@ -11279,7 +11283,10 @@ end_anchor_query <- function(control, query) {
 # its gap (`/*?`, `*/*?`) blocks every URL with a query on the site, or
 # nearly; `/*/?$` and `/?$` are read. Not one ending in
 # `*$`: the `*` matches every ending, so the `$` anchors nothing. Not one
-# whose control holds a `.` or `..` segment, written as is or as `%2E`
+# with a `=` after a `*` in its last segment (`/*logged_in=1$`): the `*`
+# stands for the URL's `?` too, so the value already ends in a query
+# parameter, and the URL with a second `?` is one nobody asks for (#46). Not
+# one whose control holds a `.` or `..` segment, written as is or as `%2E`
 # (query_parameter_candidates()'s scan), here also one the `?` of `?$`
 # ends (`/a/.?$`): URL normalization would remove it
 # from the control before matching. Nor one whose control holds a `%` that
@@ -11294,7 +11301,8 @@ end_anchor_candidates <- function(rules) {
       grepl("^[/*][^?$]*[?]?[$]$", value, useBytes = TRUE) &
       !endsWith(value, "*$")
   )
-  hit <- hit[!grepl("^(/?[*]+|[*][/*]*)[?][$]$", value[hit], useBytes = TRUE)]
+  hit <- hit[!grepl("^(/?[*]+|[*][/*]*)[?][$]$|[*][^/]*=[^/?]*$", value[hit],
+                    useBytes = TRUE)]
   control <- end_anchor_controls(value[hit])
   hit[url_safe_path(value[hit], control) &
         !grepl("/([.]|%2E){1,2}[?]$", control, useBytes = TRUE)]
