@@ -276,7 +276,7 @@ would inherit it.
 - **The floor leg is `x-floor`, not the template's `t2-floor`.**
   `t2-floor` cannot build curl at the floor. It installs every dependency,
   `Suggests` included, from one dated snapshot, and `rurl (>= 3.1.0)` puts
-  that snapshot in late 2026 (2026-10-28 or later), whose curl, which httr2 needs,
+  that snapshot in late 2026 (2026-10-28 or later), whose curl, which ssrfr needs,
   wants libcurl >= 7.73; `rocker/r-ver:4.1.3` has focal's libcurl 7.68 and
   no headers, and the arm64 runner gets source packages only, so the
   template's job, which installs no system library, cannot build it. So

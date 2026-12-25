@@ -63,23 +63,27 @@ robots_content_flag <- function(body) {
   }
   text <- rawToChar(window)
   if (grepl(content_html_pattern, text, perl = TRUE, useBytes = TRUE)) {
+    "html"
+  } else if (grepl("^\\s*<", text, perl = TRUE, useBytes = TRUE)) {
+    content_markup_flag(text)
+  } else if (grepl(content_json_pattern, text, perl = TRUE, useBytes = TRUE)) {
+    "json"
+  } else {
+    NA_character_
+  }
+}
+
+# The flag of a text that opens with a tag: "html" or "xml". The anywhere
+# markers count only under an HTML root (ROBO-isbpzgqn). The cheap marker
+# test goes first; the root test confirms it.
+content_markup_flag <- function(text) {
+  marker <- grepl(content_html_tag_pattern, text, perl = TRUE,
+                  useBytes = TRUE)
+  if (marker && grepl(content_html_root_pattern, text, perl = TRUE,
+                      useBytes = TRUE)) {
     return("html")
   }
-  if (grepl("^\\s*<", text, perl = TRUE, useBytes = TRUE)) {
-    # The anywhere markers count only under an HTML root (ROBO-isbpzgqn). The
-    # cheap marker test goes first; the root test confirms it.
-    marker <- grepl(content_html_tag_pattern, text, perl = TRUE,
-                    useBytes = TRUE)
-    if (marker && grepl(content_html_root_pattern, text, perl = TRUE,
-                        useBytes = TRUE)) {
-      return("html")
-    }
-    return("xml")
-  }
-  if (grepl(content_json_pattern, text, perl = TRUE, useBytes = TRUE)) {
-    return("json")
-  }
-  NA_character_
+  "xml"
 }
 
 # Any line (CR, LF or CRLF ended) opening, after whitespace and any

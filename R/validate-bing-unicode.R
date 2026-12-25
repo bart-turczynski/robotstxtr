@@ -143,7 +143,6 @@ bing_raw_rule_diagnostic <- function(line_bytes, crawlers = NULL,
     if (b >= high) charToRaw(sprintf("%%%02X", as.integer(b))) else b
   }))
   twin <- any(vapply(siblings, identical, NA, escaped))
-  caution <- rule_unicode_caution(value)
   if (is.null(readers)) {
     readers <- unname(bing_crawler_labels)
   }
@@ -157,20 +156,26 @@ bing_raw_rule_diagnostic <- function(line_bytes, crawlers = NULL,
       "carry its non-ASCII characters raw, not percent-encoded: raw ",
       chars$listed, ". Bing's tester did the same for a raw rule above ",
       "U+00FF, and matched an escaped rule only to the identically escaped ",
-      "URL. ",
-      if (!is.null(caution)) {
-        paste0(if (twin) "The group also holds the escaped form. ", caution)
-      } else if (twin) {
-        sprintf(paste0("The group also holds the escaped form (%s): keep ",
-                       "both rules, since each form matches only its own ",
-                       "spelling."), chars$escape)
-      } else {
-        sprintf(paste0("Add the escaped form as a second rule (%s) and keep ",
-                       "the raw one: each form matches only its own ",
-                       "spelling."), chars$escape)
-      }
+      "URL. ", bing_raw_rule_advice(value, twin, chars$escape)
     )
   )
+}
+
+# The advice for a raw rule: `escape` spells its escaped form, and `twin`
+# says the group holds that form already.
+bing_raw_rule_advice <- function(value, twin, escape) {
+  caution <- rule_unicode_caution(value)
+  if (!is.null(caution)) {
+    paste0(if (twin) "The group also holds the escaped form. ", caution)
+  } else if (twin) {
+    sprintf(paste0("The group also holds the escaped form (%s): keep ",
+                   "both rules, since each form matches only its own ",
+                   "spelling."), escape)
+  } else {
+    sprintf(paste0("Add the escaped form as a second rule (%s) and keep ",
+                   "the raw one: each form matches only its own ",
+                   "spelling."), escape)
+  }
 }
 
 # The lines only Bing's own crawlers apply as rules, for a misspelled field
