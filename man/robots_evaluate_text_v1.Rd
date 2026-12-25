@@ -517,7 +517,7 @@ still reads the bytes as Google's C++ does.
 Since schema revision \code{2026-12-07.1} (ROBO-vawdllds), \code{"gemini"} is
 Gemini's user fetcher, GoogleAgent-URLContext, behind the Gemini API
 \code{url_context} tool. Only its group binding was measured (agent-view's
-probes of 2026-12-08 and 2026-12-09 on the Gemini app,
+probes of 2026-12-08 to 2026-12-10 on the Gemini app,
 \code{gemini.google.com} and the API, and \code{news-ai-access}'s own-site test of
 2026-11-20 on the API): it obeys a \code{Google-Extended} group, else \code{*},
 and not a group naming only other vendors' agents (OAI-SearchBot and

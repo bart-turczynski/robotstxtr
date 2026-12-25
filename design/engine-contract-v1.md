@@ -703,12 +703,13 @@ the Google crawler modes: neither reader has a parent token.
   binds Gemini's fetcher" (source S14), with the cells by surface in
   `access-and-blocklists/robots-bindings/bindings.tsv`: a `Google-Extended`
   group binds it, and `*` does in a file with none (the app, the web and
-  the API, 2026-12-08 and 2026-12-09); groups naming only OAI-SearchBot and
+  the API, 2026-12-08 and 2026-12-09, and the `Google-Extended` group on
+  the web again on 2026-12-10); groups naming only OAI-SearchBot and
   Claude-User do not; on the API only, a lone `GoogleAgent-URLContext`,
   `Google-Agent` or `Google` group does not and a lower-case
-  `google-extended` group does (2026-12-09, two rounds); a
-  `GoogleAgent-URLContext` group beside a `Google-Extended` group does not
-  (news-ai-access, API, 2026-11-20). The rule is inferred from those cases
+  `google-extended` group does (2026-12-09, two rounds, two of the four
+  again on 2026-12-10); a `GoogleAgent-URLContext` group beside a
+  `Google-Extended` group does not (news-ai-access, API, 2026-11-20). The rule is inferred from those cases
   (`behaviors` `group_binding`, `inferred`); each result row carries its
   deciding case's tier. Nothing else was measured: it has no URL steps, and
   `url_preprocessing_note` also names a lower-case `%HH` escape, a trailing

@@ -776,7 +776,7 @@ reader_group_note_v1 <- function(id, value = NULL) {
       "naming no other crawler, and not obeying a group naming only",
       "OAI-SearchBot and Claude-User, or a lone GoogleAgent-URLContext,",
       "Google-Agent or Google group (the Gemini API only), in a file with no",
-      "`*` group (2026-11-20, 2026-12-08 and 2026-12-09), and was not",
+      "`*` group (2026-11-20 and 2026-12-08 to 2026-12-10), and was not",
       "observed with a group naming another crawler, nor with one of those or",
       "a `Google-Extended` group beside a `*` group: that such a group does",
       "not bind it, and that a `Google-Extended` group binds it over a `*`",
@@ -836,7 +836,7 @@ engine_reader_group_selection_v1 <- function() {
     # reader_deciding_case_v1() lowers each row no probe covered.
     row("gemini", "recorded", "GoogleAgent-URLContext", "Google-Extended",
         na, "exact_else_wildcard", "observed", src[["S14"]],
-        "2026-11-20, 2026-12-08 and 2026-12-09"),
+        "2026-11-20 and 2026-12-08 to 2026-12-10"),
     row(c("google", "bing", "yandex", "chatgpt", "claude", "rfc9309",
           "gemini"),
         "unrecorded", na, na, na, rep("exact_else_wildcard", 7L),
@@ -1001,9 +1001,10 @@ chatgpt_unbinding_tokens_v1 <- function() {
 # bind GoogleAgent-URLContext, read the same way (agent-view-research
 # rendering/google.md and robots-bindings/bindings.tsv): a lone
 # `GoogleAgent-URLContext`, `Google-Agent` or `Google` group (rl279 to
-# rl281, the Gemini API only, two rounds, 2026-12-09, AGEN-aukjnski), and
-# a group naming only OAI-SearchBot and Claude-User (rl96, the app, the web
-# and the API, 2026-12-08 and 2026-12-09, AGEN-hbazqviz).
+# rl281, the Gemini API only, two rounds, 2026-12-09, AGEN-aukjnski; rl279
+# and rl281 again on 2026-12-10), and a group naming only OAI-SearchBot and
+# Claude-User (rl96, the app, the web and the API, from 2026-12-08, the web
+# last on 2026-12-10, AGEN-hbazqviz).
 gemini_unbinding_tokens_v1 <- function() {
   c("googleagent-urlcontext", "google-agent", "google", "oai-searchbot",
     "claude-user")
@@ -1503,24 +1504,29 @@ agent_preset_behaviors_v1 <- function() {
     ),
     common("claude"),
     # rendering/google.md, "Which robots.txt group binds Gemini's fetcher"
-    # (agent-view-research cc9e93e); robots-bindings/bindings.tsv holds the
-    # same cells by surface. Only the group binding was measured.
+    # (agent-view-research, merge 5792270, and a649b10 for the repeat of
+    # 2026-12-10); robots-bindings/bindings.tsv holds the same cells by
+    # surface, with the first and last date of each. Only the group binding
+    # was measured.
     row(
       "gemini", "group_binding", TRUE, "inferred", google,
-      "2026-11-20, 2026-12-08 and 2026-12-09",
+      "2026-11-20 and 2026-12-08 to 2026-12-10",
       paste(
         "a `Google-Extended` group, else `*`, a rule inferred from its",
         "cases, and each row's `group_selection_provenance` says whether its",
         "own case was observed: a `Google-Extended` group (rl266) and a",
         "`*`-only file (rl124) bind it on the Gemini app, gemini.google.com",
-        "and the Gemini API (AGEN-hbazqviz; the API's asks 2026-12-09 only),",
+        "and the Gemini API (AGEN-hbazqviz, from 2026-12-08, the web's rl266",
+        "from 2026-12-09; the web's rl266 and rl96 held again on 2026-12-10,",
+        "when its rl124 could not be scored),",
         "and groups naming only OAI-SearchBot and Claude-User (rl96) do not,",
         "on all three; on the API only, a lone `GoogleAgent-URLContext`,",
         "`Google-Agent` or `Google` group does not bind it and a lower-case",
         "`google-extended` group does (rl279 to rl282, two rounds,",
         "2026-12-09, AGEN-aukjnski; two allowed `/ok/` pages came back",
         "blocked at the hosts' first contact in round 1 and were read in",
-        "round 2), and a `GoogleAgent-URLContext` group beside a",
+        "round 2; rl279 and rl281 held again on 2026-12-10), and a",
+        "`GoogleAgent-URLContext` group beside a",
         "`Google-Extended` group does not (2026-11-20, news-ai-access",
         "NEWS-gdvcehug)"
       )
@@ -1534,12 +1540,13 @@ agent_preset_behaviors_v1 <- function() {
     ),
     row(
       "gemini", "fetch_before_refusal", FALSE, "observed", google,
-      "2026-11-20, 2026-12-08 and 2026-12-09",
+      "2026-11-20 and 2026-12-08 to 2026-12-10",
       paste(
         "every refused page was requested and served 200 before the refusal",
-        "(the API on 2026-11-20, news-ai-access; the app, the web and the",
-        "API on 2026-12-08 and 2026-12-09), so a disallow here still lets the",
-        "page request reach the site: not modeled"
+        "(the API on 2026-11-20, news-ai-access; the app, the web and the API",
+        "on 2026-12-08 and 2026-12-09, and the web again on 2026-12-10), so a",
+        "disallow here still lets the page request reach the site: not",
+        "modeled"
       )
     ),
     row(
@@ -1585,7 +1592,9 @@ agent_preset_behaviors_v1 <- function() {
         "the Gemini app and gemini.google.com agree with the API on the",
         "`Google-Extended`, `*` and rl96 cells but have no complete probe",
         "matrix: the lone-group and lower-case cells and the change delay",
-        "were not asked there; on 2026-11-16 the app fetched as `Google` and",
+        "were not asked there; the mobile app is unmeasured, since on",
+        "2026-12-10 it fetched none of the disallowed pages it was asked for;",
+        "on 2026-11-16 the app fetched as `Google` and",
         "neither a `Google-Extended` nor a `*` Disallow stopped it, which had",
         "changed by 2026-12-08, at a date unknown (rendering/google.md,",
         "converters/landscape.md)"
@@ -4579,7 +4588,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' Since schema revision `2026-12-07.1` (ROBO-vawdllds), `"gemini"` is
 #' Gemini's user fetcher, GoogleAgent-URLContext, behind the Gemini API
 #' `url_context` tool. Only its group binding was measured (agent-view's
-#' probes of 2026-12-08 and 2026-12-09 on the Gemini app,
+#' probes of 2026-12-08 to 2026-12-10 on the Gemini app,
 #' `gemini.google.com` and the API, and `news-ai-access`'s own-site test of
 #' 2026-11-20 on the API): it obeys a `Google-Extended` group, else `*`,
 #' and not a group naming only other vendors' agents (OAI-SearchBot and
