@@ -1862,10 +1862,12 @@ validation_unsupported <- c(
 #' rule and add the same pattern with `?` in place of the final `$`
 #' (`Disallow: /*.pdf?` for `/*.pdf$`), or, for a value ending in `?$`, the
 #' pattern without its `$` (`Disallow: /x?`). The added line blocks every
-#' query on the path and leaves the paths the `$` kept open (`/x.pdf.bak`)
-#' as they were. Its value is the rule's value as written, with the blanks
-#' and comment around it dropped, when that is printable ASCII, and the
-#' canonical value otherwise, and its key is always `Disallow`. A line past
+#' query on the path except those an Allow still opens (beside
+#' `Allow: /x?special`, `/x?special` stays allowed) and leaves the paths the
+#' `$` kept open
+#' (`/x.pdf.bak`) as they were. Its value is the rule's value as written, with
+#' the blanks and comment around it dropped, when that is printable ASCII, and
+#' the canonical value otherwise, and its key is always `Disallow`. A line past
 #' 40 bytes is not cut, which would drop its `?`: the row gives the pattern
 #' in words instead. The sentence ends the check's own text,
 #' before the note on the group's crawlers and the NUL sentence. A row
@@ -11964,7 +11966,10 @@ end_anchor_why <- function(rule, empty = FALSE) {
 # Allow keeps open for some crawlers only (`open_by`) keeps its line. The
 # Allow sentences (end_anchor_open_sentence()) come first, so the text ends
 # with the line to add, and the note on the group's crawlers that follows
-# it holds for the crawlers the line works for.
+# it holds for the crawlers the line works for. The matcher read one query URL
+# with the line added, and an Allow at least as long as the line can still open
+# others (`Allow: /x?special` beside `Disallow: /x?`), so the text leaves those
+# out (#108).
 end_anchor_fix_sentence <- function(value, line, fix, cap) {
   n <- length(value)
   k <- utils::head(seq_len(n), cap)
@@ -11979,29 +11984,20 @@ end_anchor_fix_sentence <- function(value, line, fix, cap) {
     } else {
       end_anchor_pattern_words(value)
     }
-    return(paste0(open, " To block the path with every query, add ", named,
-                  " to the group."))
+    return(paste0(open, " To block the path with every query except those an ",
+                  "Allow still opens, add ", named, " to the group."))
   }
+  lead <- paste0(open, " To block each path with every query except those an ",
+                 "Allow still opens, add ")
+  except <- end_anchor_except(line[fix$state == "open"], cap)
   if (n > cap || any(fix$state[k] %in% c("long", "cut"))) {
     either <- if (any(endsWith(value[give], "?$"))) {
       " (without the '$' where '?$' ends it)"
     } else {
       ""
     }
-    # Every rule, listed or not, an Allow keeps open for every crawler.
-    held <- which(fix$state == "open")
-    except <- if (length(held) > 0L) {
-      shown <- utils::head(held, cap)
-      sprintf(", except for %s %s, where an Allow keeps the query open",
-              if (length(held) == 1L) "line" else "lines",
-              joined_and(as.character(line[shown]),
-                         length(held) - length(shown)))
-    } else {
-      ""
-    }
-    return(paste0(open, " To block each path with every query, add the ",
-                  "same pattern with '?' in place of the final '$'", either,
-                  " to the group", except, "."))
+    return(paste0(lead, "the same pattern with '?' in place of the final '$'",
+                  either, " to the group", except, "."))
   }
   at <- k[give[k]]
   lines <- split(line[at], factor(fix$fix[at], unique(fix$fix[at])))
@@ -12010,8 +12006,20 @@ end_anchor_fix_sentence <- function(value, line, fix, cap) {
             if (length(lines[[f]]) == 1L) "line" else "lines",
             joined_and(as.character(lines[[f]]), 0L))
   }, "", USE.NAMES = FALSE)
-  paste0(open, " To block each path with every query, add ",
-         joined_and(named, 0L), " to the group.")
+  paste0(lead, joined_and(named, 0L), " to the group", except, ".")
+}
+
+# The end of the sentence on several rules' lines: the rules on the lines
+# `held`, `cap` at most, then a count, get none, listed or not, as an Allow
+# keeps the query open for every crawler.
+end_anchor_except <- function(held, cap) {
+  if (length(held) == 0L) {
+    return("")
+  }
+  shown <- utils::head(held, cap)
+  sprintf(", except for %s %s, where an Allow keeps the query open",
+          if (length(held) == 1L) "line" else "lines",
+          joined_and(as.character(shown), length(held) - length(shown)))
 }
 
 # The pattern a rule `value` calls for, in words: `?` in place of its final

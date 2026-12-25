@@ -1905,10 +1905,12 @@ The fix is mechanical, so the row names it (ROBO-yhkaugan): keep the
 rule and add the same pattern with \verb{?} in place of the final \code{$}
 (\verb{Disallow: /*.pdf?} for \verb{/*.pdf$}), or, for a value ending in \verb{?$}, the
 pattern without its \code{$} (\verb{Disallow: /x?}). The added line blocks every
-query on the path and leaves the paths the \code{$} kept open (\verb{/x.pdf.bak})
-as they were. Its value is the rule's value as written, with the blanks
-and comment around it dropped, when that is printable ASCII, and the
-canonical value otherwise, and its key is always \code{Disallow}. A line past
+query on the path except those an Allow still opens (beside
+\verb{Allow: /x?special}, \verb{/x?special} stays allowed) and leaves the paths the
+\code{$} kept open
+(\verb{/x.pdf.bak}) as they were. Its value is the rule's value as written, with
+the blanks and comment around it dropped, when that is printable ASCII, and
+the canonical value otherwise, and its key is always \code{Disallow}. A line past
 40 bytes is not cut, which would drop its \verb{?}: the row gives the pattern
 in words instead. The sentence ends the check's own text,
 before the note on the group's crawlers and the NUL sentence. A row

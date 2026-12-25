@@ -147,3 +147,57 @@ test_that("the other shapes of an end anchor each get a row", {
     expect_match(message, sprintf("add 'Disallow: %s'", fix), fixed = TRUE)
   }
 })
+
+test_that("the line to add is not promised for a query an Allow opens", {
+  # The query URLs the message's line leaves open once it is in the file, each
+  # with the kind of rule that decides it.
+  still_open <- function(txt, added, queries) {
+    found <- robots_evaluate_text_v1(
+      sub("$\n", paste0("$\n", added, "\n"), txt, fixed = TRUE),
+      paste0("https://example.com/x?", queries), "Googlebot", "google", "google"
+    )$results
+    found$matched_rule_type[found$url_decision == "allow"]
+  }
+  queries <- c("x=1", "special", "special=2", "q")
+  # Allows that open one query, tie with the added line, or lose to it.
+  allows <- list("/x?special", c("/x?special", "/*q"), "/*special", "/", "/x")
+  for (allow in allows) {
+    txt <- paste0("User-agent: Googlebot\nDisallow: /x$\n",
+                  paste0("Allow: ", allow, "\n", collapse = ""))
+    d <- robots_validate_text(txt)$diagnostics
+    message <- d$message[d$code == "rule_end_anchor_query"]
+    expect_match(message, fixed = TRUE, label = txt, paste(
+      "To block the path with every query except those an Allow still opens,",
+      "add 'Disallow: /x?' to the group."
+    ))
+    expect_in(still_open(txt, "Disallow: /x?", queries), "allow")
+  }
+  # The ticket's file: one Allow keeps its query open.
+  txt <- "User-agent: Googlebot\nDisallow: /x$\nAllow: /x?special\n"
+  expect_identical(still_open(txt, "Disallow: /x?", queries),
+                   c("allow", "allow"))
+})
+
+test_that("several rules' lines are not promised for one either", {
+  message <- vu_end_anchor("/a$", "/b$")
+  expect_match(message, fixed = TRUE, paste(
+    "To block each path with every query except those an Allow still opens,",
+    "add 'Disallow: /a?' for line 2 and 'Disallow: /b?' for line 3 to the",
+    "group."
+  ))
+  message <- vu_end_anchor(paste0("/p", 1:6, "$"))
+  expect_match(message, fixed = TRUE, paste(
+    "To block each path with every query except those an Allow still opens,",
+    "add the same pattern with '?' in place of the final '$' to the group."
+  ))
+  # A rule that gets no line is left out of the promise.
+  txt <- paste0("User-agent: Googlebot\nDisallow: /en$\nDisallow: /login$\n",
+                "Allow: /*?*=\n")
+  d <- robots_validate_text(txt)$diagnostics
+  expect_match(
+    d$message[d$code == "rule_end_anchor_query"], fixed = TRUE, paste(
+      "add 'Disallow: /login?' for line 3 to the group, except for line 2,",
+      "where an Allow keeps the query open."
+    )
+  )
+})
