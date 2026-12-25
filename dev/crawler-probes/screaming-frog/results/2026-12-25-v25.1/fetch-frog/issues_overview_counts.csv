@@ -1,0 +1,21 @@
+Issue Name,Issue Type,Issue Priority,URLs,% of Total
+Security: Missing Secure Referrer-Policy Header,Warning,Low,37,75.510
+Content: Low Content Pages,Opportunity,Medium,37,100.000
+Page Titles: Below 30 Characters,Opportunity,Medium,37,100.000
+Security: Missing X-Frame-Options Header,Warning,Low,37,75.510
+Social: Missing X Cards,Opportunity,Low,37,100.000
+Security: Missing X-Content-Type-Options Header,Warning,Low,37,75.510
+H1: Duplicate,Opportunity,Low,37,100.000
+Response Codes: Internal Blocked by Robots.txt,Warning,High,12,24.490
+H2: Missing,Warning,Low,37,100.000
+Security: HTTP URLs,Issue,High,49,100.000
+Links: Pages Without Internal Outlinks,Warning,High,37,100.000
+Canonicals: Missing,Warning,Medium,37,100.000
+Social: Missing OG Tags,Opportunity,Low,37,100.000
+Page Titles: Same as H1,Opportunity,Low,37,100.000
+Security: Missing Content-Security-Policy Header,Warning,Low,37,75.510
+Meta Description: Missing,Opportunity,Low,37,100.000
+Page Titles: Duplicate,Opportunity,Medium,37,100.000
+Page Titles: Below 200 Pixels,Opportunity,Medium,37,100.000
+Search Console: No Search Analytics Data,Warning,Low,37,75.510
+Content: Exact Duplicates,Issue,High,37,100.000
