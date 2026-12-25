@@ -1786,7 +1786,7 @@ claude_size_refused_v1 <- function(evidence, reader) {
   }
   evidence$source_kind %in% c("supplied", "local") ||
     (evidence$evidence_status %in% c("usable_body", "incomplete") &&
-       !evidence$final_http_status %in% 206L &&
+       !isTRUE(evidence$final_http_status == 206L) &&
        http_status_within_v1(evidence$final_http_status, 200L, 299L))
 }
 

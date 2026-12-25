@@ -683,7 +683,7 @@ rfc9309_pattern_triggers_v1 <- function(v, ws) {
     # reads, so it fires that trigger too (2.4's contract, self-test C).
     pattern_ws = any(ws),
     del_octet = any(v == 0x7FL),
-    slashless_star = first %in% 0x2AL,
+    slashless_star = identical(first, 0x2AL),
     slashless_other = !first %in% c(0x2FL, 0x2AL, NA_integer_),
     inner_dollar = rfc9309_inner_dollar_v1(v)
   )
