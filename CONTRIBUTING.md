@@ -48,10 +48,11 @@ heading against `DESCRIPTION`'s Version, `codemeta.json` against
 `DESCRIPTION`, docs drift, lintr, `README.md` against a fresh knit of
 `README.Rmd`, the two vendored-tree fidelity checks, the URL check, one
 `R CMD check --as-cran` (incoming checks off), which **fails on errors and
-warnings**, and a second check under `LC_ALL=C` followed by
-`scripts/check-locale-legs.R`, which proves the Turkish and Azeri
-case-folding legs ran. A test skip that `.fleet-ci.yml` does not allow fails
-it too. GitLab CI runs no pipeline for a branch, a merge request or a push to
+warnings**, and the test files `.fleet-ci.yml` lists in `gate_locale_tests`
+once more under `LC_ALL=C`, followed by `scripts/check-locale-legs.R`, which
+proves the Turkish and Azeri case-folding legs ran. A new test file that holds
+or makes non-ASCII text must be on that list. A test skip that `.fleet-ci.yml`
+does not allow fails it too. GitLab CI runs no pipeline for a branch, a merge request or a push to
 `main`; what it runs, and when, is in
 [`design/ci.md`](https://gitlab.com/bart-turczynski/robotstxtr/-/blob/main/design/ci.md).
 

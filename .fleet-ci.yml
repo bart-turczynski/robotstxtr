@@ -43,6 +43,12 @@ docs_include:
 docs_gates:
   - Rscript -e 'bad <- spelling::spell_check_package(); if (nrow(bad)) { print(bad); cat("Correct the prose, or add genuine terms to inst/WORDLIST (spelling::update_wordlist()).\n"); quit(status = 1) }'
 
+# T1, on the host in a worktree of the pushed commit, since it needs history:
+# a test file this push adds that holds non-ASCII text is on
+# gate_locale_tests, below.
+host_gates:
+  - sh tools/check-new-locale-tests.sh
+
 # T1, in the container after the dependency install, each run whatever the
 # others report. The rest of the former dev/gates.R, which the `gates` CI job
 # and the old pre-push hook ran: the NEWS heading against the version and
@@ -89,23 +95,56 @@ cheap_gates:
 # gate runs as the invoking user and reads compiled locales from its own
 # LOCPATH only (fleet-ci README, "A known local/CI difference: locales"), so
 # every locale the checks use is listed: en_US.UTF-8 for R CMD check's syntax
-# check under the LC_ALL=C leg below, which switches to it for the UTF-8
-# sources. t2-locale builds the same list.
+# check under t2-locale's LC_ALL=C leg, which switches to it for the UTF-8
+# sources and builds this same list.
 locales:
   - en_US.UTF-8
   - tr_TR.UTF-8
   - az_AZ.UTF-8
 
-# The leg the assertion follows, here and in t2-locale: a second, lighter
-# check (no --as-cran, --ignore-vignettes, no NOTE policy) under LC_ALL=C,
-# the template's default leg.
+# The leg the assertion follows, here and in t2-locale: LC_ALL=C, the
+# template's default leg. In t2-locale it is a second, lighter check of the
+# whole suite (no --as-cran, --ignore-vignettes, no NOTE policy). In the gate
+# it runs only the test files gate_locale_tests names.
 locale_legs:
   - C
 
+# The test files the gate runs a second time, under LC_ALL=C (fleet-ci README,
+# "A short C leg"): every file about encodings or locales (`grep -lE
+# 'Encoding\(|enc2|iconv\(|LC_CTYPE|l10n_info' tests/testthat/test-*.R`), and
+# three validator files that push raw non-ASCII rules through the matchers and
+# into messages. t2-locale still runs the whole suite under C each week, so a
+# C-only bug no listed file catches can show up a week late. A new test file
+# that holds or makes non-ASCII text belongs here:
+# tools/check-new-locale-tests.sh, a host gate, refuses a push that adds one
+# and does not list it.
+# test-validator-advisories.R holds the regression test for the one real bug
+# only a C run has caught (ac6686c); undoing that fix turns this run red.
+gate_locale_tests:
+  - tests/testthat/test-allowed_by_robots_text.R
+  - tests/testthat/test-binding-google.R
+  - tests/testthat/test-bing-unicode-warning.R
+  - tests/testthat/test-claude-malformed-bytes.R
+  - tests/testthat/test-escape-families.R
+  - tests/testthat/test-product-token-grammar.R
+  - tests/testthat/test-r-encoding-locale.R
+  - tests/testthat/test-robots-capture.R
+  - tests/testthat/test-robots_body.R
+  - tests/testthat/test-spec-vendor-corpora.R
+  - tests/testthat/test-ssrf-guard.R
+  - tests/testthat/test-url-preprocessing-api.R
+  - tests/testthat/test-validator-advisories.R
+  - tests/testthat/test-validator-bulk-rows.R
+  - tests/testthat/test-validator-lexical-rules.R
+  - tests/testthat/test-validator-message-paths.R
+  - tests/testthat/test-validator-prefix-state.R
+  - tests/testthat/test-yandex-unicode-warning.R
+
 # The positive locale assertion the former `check` and `full-check` jobs ran
 # after their checks: every case-folding leg listed in the fixture ran and
-# passed against the package the leg's check installed, and each locale folds
-# "I" to a dotless i. Run after the locale leg's check, here and in t2-locale.
+# passed against the installed package (here the main check's, in t2-locale the
+# leg's own), and each locale folds "I" to a dotless i. Run after the LC_ALL=C
+# run, here and in t2-locale.
 locale_assertions:
   - Rscript scripts/check-locale-legs.R "$FLEET_RCHECK_DIR"
 

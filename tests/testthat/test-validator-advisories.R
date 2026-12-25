@@ -154,6 +154,18 @@ test_that("render resources, query twins, allow-reopens, and end-anchors", {
   expect_true("rule_end_anchor_query" %in% codes)
 })
 
+# Fails only where the session is not UTF-8, so the gate's short C run
+# (.fleet-ci.yml, gate_locale_tests) is what guards it: there a witness line
+# that holds a raw byte became `<c3>` text on its way into the matcher, no
+# longer matched, and its rows were lost.
+test_that("a rule with a raw non-ASCII byte keeps its rows in any locale", {
+  body <- c(charToRaw("User-agent: *\nDisallow: /caf"), as.raw(c(0xc3, 0xa9)),
+            charToRaw("$\n"))
+  d <- robots_validate_text(body)$diagnostics
+  expect_match(d$message[d$code == "rule_end_anchor_query"],
+               "blocks '/caf%C3%A9' but not '/caf%C3%A9?x=1'", fixed = TRUE)
+})
+
 test_that("placeholders, full URLs, percent escapes, RSL, and sitemaps", {
   txt <- paste(
     "License: https://example.com/top-license.xml",

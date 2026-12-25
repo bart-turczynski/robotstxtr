@@ -14,9 +14,10 @@
 # not skipped, did not fail or error, and passed at least one expectation.
 #
 # A `locale_assertions` entry of .fleet-ci.yml: the fleet-ci local gate runs
-# it after each locale leg's check (full tier), and CI's `t2-locale` after
-# each of its legs, with FLEET_RCHECK_DIR naming the leg's .Rcheck
-# directory, which holds the robotstxtr that check installed. The locales
+# it after the LC_ALL=C run of `gate_locale_tests` (full tier), with
+# FLEET_RCHECK_DIR naming the main check's .Rcheck directory, and CI's
+# `t2-locale` after each of its legs, naming the leg's own; the directory
+# holds the robotstxtr that check installed. The locales
 # come from .fleet-ci.yml's `locales`. In the local gate, gate-run.R starts
 # the command with R_PROFILE_USER set to the image's tooling Rprofile and
 # R_LIBS set to the run library, so the library path is the leg's .Rcheck
