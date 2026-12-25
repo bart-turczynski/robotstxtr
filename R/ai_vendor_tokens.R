@@ -110,8 +110,8 @@ ai_vendor_token_check_source <- function(rows, assertion, what) {
   dated <- field("source_date")
   read <- field("retrieved_date")
   basis <- field("date_basis")
-  refuse(!grepl("^https://[^[:space:][:cntrl:]]+$", field("source_url")),
-         "https source")
+  refuse(!grepl("^https://[[:alnum:]][^[:space:][:cntrl:]]*$",
+                field("source_url")), "https source")
   refuse(!crawler_token_is_date(dated), "source date (YYYY-MM-DD)")
   refuse(!crawler_token_is_date(read), "retrieval date (YYYY-MM-DD)")
   refuse(!basis %in% c("stated", "saved"), "date basis (stated or saved)")

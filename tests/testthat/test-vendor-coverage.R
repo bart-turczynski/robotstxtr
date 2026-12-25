@@ -153,12 +153,19 @@ test_that("a value the parser's line buffer cuts to a name does not name it", {
   expect_false(rows_of(report, "GPTBot")$named)
   expect_identical(rows_of(report, "GPTBot")$rules_from, "specific")
   expect_same_decisions(report, body)
-  # The other way round: the line names GPTBot, but the parser cut the name off.
-  far <- lines(paste0(head, blanks, strrep(" ", 20L), "GPTBot"), "Disallow: /")
-  report <- robots_vendor_coverage_v1(far)
+  # Nor does a line whose name, or all of it, lies past the buffer.
+  far <- strrep(" ", google_body_line_bytes)
+  for (line in c(paste0(head, far, "GPTBot"), paste0(head, blanks, "   GPTBot"),
+                 paste0(far, "User-agent: GPTBot"))) {
+    body <- lines("User-agent: *", "Allow: /", line, "Disallow: /")
+    report <- robots_vendor_coverage_v1(body)
+    expect_false(rows_of(report, "GPTBot")$named)
+    expect_identical(rows_of(report, "GPTBot")$rules_from, "wildcard")
+    expect_same_decisions(report, body)
+  }
+  # Blanks alone past the buffer cut nothing off.
+  report <- robots_vendor_coverage_v1(paste0("User-agent: GPTBot", far))
   expect_true(rows_of(report, "GPTBot")$named)
-  expect_identical(rows_of(report, "GPTBot")$rules_from, "none")
-  expect_same_decisions(report, far)
 })
 
 test_that("a byte-order mark and a missing colon do not hide a name", {

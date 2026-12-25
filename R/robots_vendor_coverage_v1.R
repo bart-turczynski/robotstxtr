@@ -15,10 +15,12 @@
 #'
 #' @param robots_txt The contents of the robots.txt file, not its path or URL:
 #'   one string, or a raw vector of its bytes. To read a file:
-#'   `readBin(file, "raw", file.size(file))`. To fetch one: [robots_fetch()] and
-#'   [robots_body()]. Text without any `User-agent` line gives a warning of
-#'   class `robotstxtr_no_user_agent_line`, unless it is empty: no rule in it
-#'   applies to anyone, which is also what a file name or a web page looks like.
+#'   `readBin(file, "raw", file.size(file))`. To fetch one, use
+#'   [robots_fetch()]: where `robots$fetch_outcome` of its result is
+#'   `"fetched"`, `robots$body[[1]]` holds the bytes. Text without any
+#'   `User-agent` line gives a warning of class
+#'   `robotstxtr_no_user_agent_line`, unless it is empty: no rule in it applies
+#'   to anyone, which is also what a file name or a web page looks like.
 #' @param paths Character vector of paths on the site to try, each starting
 #'   with `/`, with its query string if it has one: `"/news/story.html?id=1"`.
 #'   Letters outside ASCII must be percent-encoded, in upper case, as crawlers
@@ -56,10 +58,10 @@
 #'     that robots.txt may not apply; `""` for none.
 #'
 #' What the file says to it, the same for every path:
-#'   * `named`: whether a `User-agent` line holds exactly this name, in upper
-#'     or lower case. `ClaudeBot/1.0` does not name `ClaudeBot`, though its
-#'     rules can still apply; `rules_from` shows that. So `FALSE` does not mean
-#'     that the file has no rules for the crawler.
+#'   * `named`: whether a `User-agent` line Google reads holds exactly this
+#'     name, in upper or lower case. `ClaudeBot/1.0` does not name `ClaudeBot`,
+#'     though its rules can still apply; `rules_from` shows that. So `FALSE`
+#'     does not mean that the file has no rules for the crawler.
 #'   * `named_lines`, `named_as`: the lines that name it, and the name as each
 #'     spells it, separated by `"; "`; `NA` when none does.
 #'   * `rules_from`: which rules apply. `"specific"`: those of a group for
@@ -217,11 +219,12 @@ vendor_coverage_groups <- function(body, tokens) {
   last <- tapply(members$line, members$group, max)
   first <- reading$groups$groups$first_line
   span <- ifelse(first == last, first, paste0(first, "-", last))
-  written <- vendor_coverage_names(reading)
+  written <- google_agent_literal(
+    google_body_split(reading$bytes, reading$lines[agents$line, ]),
+    agents, reading$parsed, tokens
+  )
   global <- unique(agents$group[agents$global])
   rows <- lapply(ascii_lower(tokens), function(key) {
-    # The text is the whole value: NA with a NUL in it, longer than the token
-    # where the parser cut it down to the token.
     at <- which(ascii_lower(written) == key)
     own <- unique(agents$group[!agents$global & agents$key == key])
     groups <- if (length(own) > 0L) own else global
@@ -243,20 +246,24 @@ vendor_coverage_groups <- function(body, tokens) {
   do.call(rbind, rows)
 }
 
-# The whole value of each User-agent line Google reads, as written: without
-# the blanks around it and the comment, but not cut at a NUL (NA instead) or
-# at the parser's line buffer, as the parser's own value would be.
-vendor_coverage_names <- function(reading) {
-  line <- reading$groups$agents$line
-  bytes <- google_body_split(reading$bytes, reading$lines[line, ])
-  missing_colon <- reading$parsed$missing_colon[
-    match(line, reading$parsed$line)
-  ]
-  vapply(seq_along(line), function(k) {
-    inspect_agent_text(inspect_agent_field(
-      bytes[[k]], line[[k]] == 1L, isTRUE(missing_colon[[k]])
+# Which of the `tokens` each User-agent line names literally: the name as the
+# line spells it, else NA. A line names a token when Google's matcher reads
+# that token from it and its whole value, without the blanks around it and the
+# comment, is the token in any ASCII case. So a value that goes on after the
+# token, one holding a NUL and one the parser's line buffer cuts name none.
+# `agents` are the lines (google_body_groups()), `bytes` their bytes and
+# `parsed` Google's parse. The one naming rule of robots_vendor_coverage_v1()
+# and of agent_family_partial.
+google_agent_literal <- function(bytes, agents, parsed, tokens) {
+  missing_colon <- parsed$missing_colon[match(agents$line, parsed$line)]
+  literal <- rep(NA_character_, nrow(agents))
+  for (k in which(agents$key %in% ascii_lower(tokens))) {
+    value <- inspect_agent_text(inspect_agent_field(
+      bytes[[k]], agents$line[[k]] == 1L, isTRUE(missing_colon[[k]])
     )$value)
-  }, character(1L))
+    if (ascii_lower(value) %in% agents$key[[k]]) literal[[k]] <- value
+  }
+  literal
 }
 
 vendor_coverage_warn_none <- function() {

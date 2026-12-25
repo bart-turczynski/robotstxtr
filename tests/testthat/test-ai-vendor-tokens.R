@@ -51,11 +51,14 @@ test_that("the shipped registry holds the approved names, roles and statuses", {
 
 test_that("only pages that show no date carry the day they were saved", {
   rows <- ai_vendor_tokens()
-  for (assertion in ai_vendor_token_assertions()) {
-    saved <- rows[[paste0(assertion, "_date_basis")]] == "saved"
-    expect_setequal(rows$vendor[saved & rows$token != "ChatGPT-User"],
-                    c("Perplexity", "Meta"))
+  undated <- c("PerplexityBot", "Perplexity-User", "meta-externalagent",
+               "meta-webindexer", "meta-externalfetcher")
+  saved <- function(assertion) {
+    rows$token[rows[[paste0(assertion, "_date_basis")]] == "saved"]
   }
+  expect_identical(saved("identity"), undated)
+  expect_identical(saved("role"), c("ChatGPT-User", undated))
+  expect_identical(saved("status"), undated)
 })
 
 test_that("a user-triggered name has the company's word on robots.txt", {
@@ -132,6 +135,8 @@ test_that("an assertion without a dated source stops the load", {
     refused("source_url", "", "https source")
     refused("source_url", "http://example.com/", "https source")
     refused("source_url", "https://\t", "https source")
+    refused("source_url", "https://#", "https source")
+    refused("source_url", "https:///bots", "https source")
     refused("source_date", "", "source date")
     refused("source_date", "2026-02-30", "source date")
     refused("retrieved_date", "", "retrieval date")

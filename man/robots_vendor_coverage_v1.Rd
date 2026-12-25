@@ -7,12 +7,20 @@
 robots_vendor_coverage_v1(robots_txt, paths = "/")
 }
 \arguments{
-\item{robots_txt}{The robots.txt file: one string, or a raw vector of its
-bytes. Not a URL: see \code{\link[=robots_fetch]{robots_fetch()}} and \code{\link[=robots_body]{robots_body()}} to fetch one.}
+\item{robots_txt}{The contents of the robots.txt file, not its path or URL:
+one string, or a raw vector of its bytes. To read a file:
+\code{readBin(file, "raw", file.size(file))}. To fetch one, use
+\code{\link[=robots_fetch]{robots_fetch()}}: where \code{robots$fetch_outcome} of its result is
+\code{"fetched"}, \code{robots$body[[1]]} holds the bytes. Text without any
+\code{User-agent} line gives a warning of class
+\code{robotstxtr_no_user_agent_line}, unless it is empty: no rule in it applies
+to anyone, which is also what a file name or a web page looks like.}
 
 \item{paths}{Character vector of paths on the site to try, each starting
 with \code{/}, with its query string if it has one: \code{"/news/story.html?id=1"}.
-The home page, \code{/}, is always tried first.}
+Letters outside ASCII must be percent-encoded, in upper case, as crawlers
+request them: \code{"/caf\%C3\%A9/"}. The home page, \code{/}, is always tried first,
+and a repeated path is tried once.}
 }
 \value{
 A list:
@@ -40,31 +48,37 @@ The report says what the file expresses, not what a company does. An
 \code{"allow"} is not proof that a crawler visits, and a \code{"disallow"} is not
 proof that it stays away. OpenAI, Google, Perplexity and Meta write that
 robots.txt may not apply to pages fetched because a user asked, the
-\code{"user-triggered"} role below. Every decision is
-\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}'s, by Google's way of reading a robots.txt.
-Other companies may read the same file differently.
+\code{"user-triggered"} role below; \code{note} says so for each such name. Every
+decision is \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}'s, by Google's way of reading a
+robots.txt. Other companies may read the same file differently.
 }
 \section{Columns of \code{coverage}}{
 
 Who the crawler is, from the list:
 \itemize{
-\item \code{vendor}, \code{token}: the company, and the name it documents.
+\item \code{vendor}, \code{token}: the company, and the name it documents. For some
+names it documents no use in robots.txt, so a rule for them may do
+nothing: see \code{note}.
 \item \code{role}: what the company says the name is for. \code{"training"}: collects
 content for training AI models. \code{"search"}: finds or indexes pages for
 search results or answers. \code{"user-triggered"}: opens a page because a
 user asked. \code{"control"}: a name that only governs how content is used;
-no crawler visits under it. Several are separated by \code{|}.
+no crawler visits under it. The one here is \code{Google-Extended}, for AI
+training among other uses, so count it when you ask about training.
+Several roles would be separated by \code{|}.
 \item \code{status}: \code{"current"}, or \code{"retired"} when the company says, with a
 date, that the name is no longer used. It changes nothing in the
 decisions.
-\item \code{note}: what else to know about the name, \code{""} for none.
+\item \code{note}: what else the company's page says that matters here, such as
+that robots.txt may not apply; \code{""} for none.
 }
 
 What the file says to it, the same for every path:
 \itemize{
-\item \code{named}: whether a \code{User-agent} line holds exactly this name, in upper
-or lower case. \code{ClaudeBot/1.0} does not name \code{ClaudeBot}, though its
-rules can still apply; \code{rules_from} shows that.
+\item \code{named}: whether a \code{User-agent} line Google reads holds exactly this
+name, in upper or lower case. \code{ClaudeBot/1.0} does not name \code{ClaudeBot},
+though its rules can still apply; \code{rules_from} shows that. So \code{FALSE}
+does not mean that the file has no rules for the crawler.
 \item \code{named_lines}, \code{named_as}: the lines that name it, and the name as each
 spells it, separated by \code{"; "}; \code{NA} when none does.
 \item \code{rules_from}: which rules apply. \code{"specific"}: those of a group for
@@ -72,8 +86,9 @@ this crawler. \code{"wildcard"}: those of the \verb{User-agent: *} groups, as no
 group is for this crawler. \code{"none"}: the file has neither, so nothing
 restricts it. A specific group replaces the \code{*} rules completely, also
 for a path that none of its own rules mentions.
-\item \code{group_lines}: the first and last line of each group that applies,
-such as \code{"12-15; 40-41"}; \code{NA} when \code{rules_from} is \code{"none"}.
+\item \code{group_lines}: each group that applies, from its first \code{User-agent} line
+to its last \code{User-agent}, \code{Allow} or \code{Disallow} line, such as
+\code{"12-15; 40-41"}; \code{NA} when \code{rules_from} is \code{"none"}.
 }
 
 What follows for the path:
@@ -93,7 +108,8 @@ that decided: its line, \code{"allow"} or \code{"disallow"}, and its path.
 wrong.
 \item \code{group_selection}, \code{group_selection_provenance},
 \code{group_selection_source}, \code{group_note}: how the evaluator chooses a
-group for this name, as \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} reports it.
+group for this name, as \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} reports it. They
+describe Google's matcher, not the company in \code{vendor}.
 }
 }
 
@@ -101,17 +117,22 @@ group for this name, as \code{\link[=robots_evaluate_text_v1]{robots_evaluate_te
 
 It covers the main names that OpenAI, Anthropic, Google, Perplexity, Meta
 and Common Crawl document for AI training, search and user requests, with
-Googlebot. It is not every AI crawler, nor every crawler of these
-companies: names for ads, link previews or images are left out. So are
-names a company no longer mentions but never said it retired, such as
+Googlebot. It is not every AI crawler: those of Apple, Amazon, ByteDance,
+Microsoft and others are not covered. Nor is it every crawler of these six:
+names for ads, link previews or images are left out, and so are names a
+company no longer mentions but never said it retired, such as
 \code{anthropic-ai}. Use \code{\link[=robots_inspect_user_agents]{robots_inspect_user_agents()}} to see every name a file
-holds.
+holds. The report reads \code{User-agent} groups only, not a general "no AI
+training" signal, which Anthropic writes it will follow where a file does
+not name ClaudeBot.
 
-Each row of \code{registry} gives, for the name itself (\code{identity_}), its \code{role_}
-and its \code{status_}, the company's page (\code{source_url}), that page's date
-(\code{source_date}) and the day it was read (\code{retrieved_date}). \code{date_basis} is
-\code{"stated"} when the page shows its date, and \code{"saved"} when it shows none
-and the date is the day it was read.
+\code{registry} has three sourced statements in each row: that the name is the
+company's (columns \code{identity_source_url}, \code{identity_source_date},
+\code{identity_date_basis}, \code{identity_retrieved_date}), its role
+(\code{role_source_url} and so on) and its status (\code{status_source_url} and so on).
+They give the company's page, that page's date, and the day it was read. The
+date basis is \code{"stated"} when the page shows its date, and \code{"saved"} when it
+shows none and the date is the day it was read.
 }
 
 \examples{
@@ -132,8 +153,10 @@ coverage <- report$coverage
 home <- coverage[coverage$path == "/", ]
 home[c("vendor", "token", "role", "named", "rules_from", "url_decision")]
 
-# Which current names does the file not mention?
-home$token[!home$named & home$status == "current"]
+# Which current names have no rules of their own? Read their notes before
+# adding any: robots.txt may not be the way to reach them.
+home[home$rules_from != "specific" & home$status == "current",
+     c("vendor", "token", "role", "note")]
 
 # The rule behind each decision for one crawler:
 coverage[coverage$token == "GPTBot",
