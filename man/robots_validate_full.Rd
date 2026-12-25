@@ -49,19 +49,21 @@ An S3 object of class \code{robots_validations}, as from
 }
 \description{
 Validates \code{robots_txt} as \code{\link[=robots_validate_text]{robots_validate_text()}} does, but runs the
-nine checks that \code{\link[=robots_validate_text]{robots_validate_text()}} reads within a fixed amount
+ten checks that \code{\link[=robots_validate_text]{robots_validate_text()}} reads within a fixed amount
 of work (\code{disallow_tied_for_some} with \code{allow_opens_for_some},
 \code{rule_wildcard_length_split}, \code{rule_slash_pair}, \code{rule_slash_split},
 \code{rule_end_anchor_query}, \code{rule_query_parameter_valueless},
-\code{allow_reopens_through_query}, \code{rule_render_resource_blocked} and
-\code{rule_prefix_sibling}) with no limit.
+\code{allow_reopens_through_query}, \code{rule_render_resource_blocked},
+\code{rule_prefix_sibling}, and \code{allow_reopens_wildcard_disallow} for Yandex's
+and Bing's crawlers) with no limit.
 Where \code{\link[=robots_validate_text]{robots_validate_text()}} gives a \code{rule_check_stopped} row, this
 function gives no such row and reads every candidate, so it gives the
 rows the limit skipped. A \code{user_agent_near_miss} row that says only part of
 a long file was tried is also settled here, by trying every path. Below the
 limits both give the same result. Above them, the other checks' rows and the
-map are the same, and the document row's \code{diagnostic_count} counts the rows
-each function gives.
+map are the same, but for a \code{wildcard_rules_not_inherited} row, which lists
+the \code{*} rules that no other row names. The document row's \code{diagnostic_count}
+counts the rows each function gives.
 }
 \details{
 The checks are linear in the file only because of the limit. With no

@@ -217,14 +217,18 @@ acquire_refusal_message <- function(code, terminal, redirect_limit) {
 
 # The result for a failure (`x` of class `ssrfr_failure`).
 #
+# A 4xx or 5xx that ssrfr failed for its body alone (acquire_body_checks) is
+# classified by its status, as classify_status() says, as if the body had been
+# fine: that body is never read anyway, and a 404 must not pass for an
+# unreachable host (RFC 9309 sections 2.3.1.3 and 2.3.1.4).
+#
 # A 2xx body over `max_bytes` is not a failure: the policy's `truncate_body`
-# returns its prefix as a response (acquire_final_result()). ssrfr fails any
-# other decoded body over `max_bytes`, which is classified by the status it
-# carries: a 4xx or 5xx as classify_status() says, as if the body had fit,
-# since its body is never read anyway. A 3xx (ssrfr records no Location for
-# it, so it cannot be followed), an unknown status, and a 2xx whose status
-# libcurl and the status line disagree on are `body_too_large`, keeping the
-# final status and URL; ssrfr returns none of that body, so nothing is stored.
+# returns its prefix as a response (acquire_final_result()). Of the other
+# decoded bodies over `max_bytes`, a 3xx (ssrfr records no Location for it, so
+# it cannot be followed), an unknown status, and a 2xx whose status libcurl and
+# the status line disagree on are `body_too_large`, keeping the final status
+# and URL; ssrfr returns none of that body, so nothing is stored. A 2xx or 3xx
+# body that ssrfr could not unpack is a `network_error`.
 #
 # A completed 3xx with multiple Location fields has no usable target.
 # ssrfr can also report check "location" and a 3xx status when libcurl
@@ -239,9 +243,18 @@ acquire_failure_result <- function(x, binding, redirect_count, redirect_hops,
     ))
   }
   row <- acquire_cause_row(x$cause, x$detail$check)
+  status <- acquire_failure_status(x, binding)
+  if (!is.null(status) && status >= 400L &&
+        isTRUE(x$detail$check %in% acquire_body_checks)) {
+    return(make_source_result(
+      classify_status(as.integer(status)), status, binding$url,
+      redirect_count, NULL, NA_character_,
+      redirect_hops = redirect_hops
+    ))
+  }
   if (identical(row$fetch_outcome, "body_too_large")) {
     return(acquire_too_large_result(
-      x, binding, redirect_count, redirect_hops, max_bytes
+      x, status, binding$url, redirect_count, redirect_hops, max_bytes
     ))
   }
   make_source_result(
@@ -250,6 +263,17 @@ acquire_failure_result <- function(x, binding, redirect_count, redirect_hops,
     redirect_hops = redirect_hops,
     transport_error_kind = row$fetch_outcome
   )
+}
+
+# The checks (`detail$check`) ssrfr makes on a body once the response's header
+# is whole and within its limits: the size decoded and as sent, the content
+# coding, and the unpacking itself.
+acquire_body_checks <- c("decoded-bytes", "compressed-bytes", "content-coding",
+                         "unpack-error")
+
+# The final response's status as a failure carries it, or NULL.
+acquire_failure_status <- function(x, binding) {
+  if (is.null(x$detail$status)) binding$state$status else x$detail$status
 }
 
 # The status of a completed 3xx that failed for its several Location fields,
@@ -264,22 +288,12 @@ acquire_repeated_location_status <- function(x, binding) {
   if (!is.null(status) && status >= 300L && status <= 399L) status
 }
 
-# The result for a decoded body over `max_bytes` that ssrfr failed.
-acquire_too_large_result <- function(x, binding, redirect_count,
+# The result for a decoded body over `max_bytes` that ssrfr failed, unless the
+# status decides alone.
+acquire_too_large_result <- function(x, status, url, redirect_count,
                                      redirect_hops, max_bytes) {
-  status <- x$detail$status
-  if (is.null(status)) {
-    status <- binding$state$status
-  }
-  if (!is.null(status) && status >= 400L) {
-    return(make_source_result(
-      classify_status(as.integer(status)), status, binding$url,
-      redirect_count, NULL, NA_character_,
-      redirect_hops = redirect_hops
-    ))
-  }
   make_source_result(
-    "body_too_large", status, binding$url, redirect_count, NULL,
+    "body_too_large", status, url, redirect_count, NULL,
     sprintf(
       "Decoded response body exceeded the %d-byte limit (max_bytes).",
       max_bytes
@@ -691,6 +705,10 @@ capture_record <- function(binding, outcome) {
   ssrfr::ssrf_hop_record(binding, outcome, record_query = "include_sensitive")
 }
 
+capture_component <- function(fetched, key) {
+  ssrfr::ssrf_extract_sensitive(fetched, key)
+}
+
 capture_prepare <- function(capture, url, policy, request, from) {
   start <- capture_write(capture, capture_clock())
   pair <- acquire_call(
@@ -750,9 +768,7 @@ capture_fetch <- function(capture, binding) {
     private <- list(attempt = fetched$capture$attempt)
     for (key in c("headers", "failure_prefix", "reported_method",
                   "reported_http_version")) {
-      component <- capture_write(
-        capture, ssrfr::ssrf_extract_sensitive(fetched, key)
-      )
+      component <- capture_write(capture, capture_component(fetched, key))
       payload <- key %in% c("headers", "failure_prefix")
       if (isTRUE(component$capped) ||
           (payload && identical(component$state, "unavailable"))) {

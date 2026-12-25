@@ -319,7 +319,7 @@ rfc9309_matcher_lines <- function(bytes) {
     if (!any(rule$pattern == charToRaw("$"))) {
       return(length(rule$pattern) > 0L)
     }
-    op <- vapply(rfc9309_rule_tokens_v1(rule$pattern, p), `[[`, "", "op")
+    op <- rfc9309_rule_tokens_v1(rule$pattern, p)$op
     !any(op[-seq_len(match("end", op, nomatch = length(op)))] == "lit")
   }, logical(1L))
   list(agents = which(agent), rules = rules[used], groups = groups,

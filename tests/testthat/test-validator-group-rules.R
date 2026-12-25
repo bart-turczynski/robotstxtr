@@ -1454,9 +1454,10 @@ test_that("a `*` rule that a Bing crawler does obey is not said lost there", {
     list(c("User-agent: bingbot", "Disallow: /b", "UserAgent: *",
            "Dissallow: /b/c", "Allow: /b/d"), "wildcard_rules_not_inherited",
          "On Google, ", " On Bing, Bingbot does obey lines 4-5."),
+    # Yandex reads neither of the last two lines, so there `*` blocks nothing.
     list(c("User-agent: bingbot", "Disallow: /", "Allow: /b", "UserAgent: *",
            "Disallowed: /b/c"), "allow_reopens_wildcard_disallow",
-         "On Google and Yandex, ", " On Bing, Bingbot does obey line 5."),
+         "On Google, ", " On Bing, Bingbot does obey line 5."),
     list(c("User-agent: adidxbot", "Allow: /b", "UserAgent: *",
            "Disallow /a"), lost, "On Google and Yandex, ",
          " On Bing, AdIdxBot does obey line 4."),
@@ -1495,6 +1496,14 @@ test_that("a `*` rule that a Bing crawler does obey is not said lost there", {
       "disallow", info = reader
     )
   }
+  lines <- c("User-agent: bingbot", "Disallow: /", "Allow: /b", "UserAgent: *",
+             "Disallowed: /b/c")
+  unnamed <- vapply(c("google", "yandex"), function(reader) {
+    robots_evaluate_text_v1(paste0(lines, "\n", collapse = ""),
+                            "https://example.com/b/c", "nobodysbot",
+                            reader = reader)$results$url_decision
+  }, "")
+  expect_identical(unname(unnamed), c("disallow", "allow"))
 })
 
 # Files that Google's parser groups otherwise than Bing's, Yandex's or the RFC

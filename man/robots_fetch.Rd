@@ -184,10 +184,12 @@ outcome the exact decoded entity bytes are stored once as a raw vector in
 the source row's \code{body} (an empty body is valid); all other outcomes store
 no body.
 
-\code{max_bytes} caps the decoded response body. The limit is enforced on decoded
-entity bytes (after any HTTP content decoding, such as gzip) as they arrive,
-and the transfer stops the moment the decoded byte count exceeds the limit;
-the compressed entity is never fully downloaded before the check. A body at
+\code{max_bytes} caps the decoded response body. A body sent as it is counts as
+it arrives, and the transfer stops the moment it exceeds the limit. A \code{gzip}
+body is downloaded first, then unpacked no further than the limit. As sent
+it has a limit of its own, \code{max_bytes} plus 9/64 of it and 64 KiB; what
+arrived by then is unpacked, and if that stays within \code{max_bytes}, the body
+counts as one that cannot be unpacked (see below). A body at
 or under the limit is stored normally as a \code{fetched} result. A 2xx body over
 the limit is cut at it: its first \code{max_bytes} decoded bytes are stored as a
 \code{fetched} result and matched, and anything after the cut is ignored, as
@@ -199,10 +201,18 @@ The source row's logical \code{body_truncated} is \code{TRUE} for such a cut bod
 cut body only up to its last complete line (its last line break): a rule cut
 short is never read as a shorter rule. A cut body with no line break yields
 no rules. \code{body} and \code{body_size} keep every stored byte.
-A 4xx or 5xx keeps its status outcome whatever its body size, with no
-stored body. A body over the limit with a 3xx status, an unknown status, or a
-2xx whose libcurl and status-line statuses disagree ends as \code{body_too_large};
-a 3xx is not followed, because \pkg{ssrfr} keeps no \code{Location} for it.
+A 4xx or 5xx keeps its status outcome, with no stored body, even when its
+body is over the limit or cannot be unpacked. A body over the limit with a
+3xx status, an unknown status, or a 2xx whose libcurl and status-line
+statuses disagree ends as \code{body_too_large}; a 3xx is not followed, because
+\pkg{ssrfr} keeps no \code{Location} for it.
+
+The fetch asks for \code{gzip} and no other coding. A body in another one, such as
+\code{deflate} or \code{br}, packed in two layers that \code{Content-Encoding} names, or in
+\code{gzip} that is damaged or cut off, cannot be unpacked. Unless its status is a
+4xx or 5xx, it ends as a \code{network_error}; a redirect with such a body is not
+followed either. A transfer that breaks off or runs out of time is a
+\code{network_error} or a \code{timeout} whatever its status.
 
 The response header may take up to 64 KiB and 256 fields per hop; a header
 over either limit is a \code{network_error}.
@@ -223,10 +233,10 @@ requested. That is the case when the final response has no \code{Retry-After},
 and also when the fetch ends without a usable final response: a refusal, a
 transport failure, a redirect error, or a body over \code{max_bytes} with a 3xx
 status, an unknown status, or a 2xx whose libcurl and status-line statuses
-disagree. A 4xx or 5xx whose body exceeds \code{max_bytes} keeps its status and
-outcome, but its headers are not available, so its \code{Retry-After} is \code{NA}
-even when the server sent one. \code{robots_fetch()} never retries: honoring the
-delay is the caller's choice.
+disagree. A 4xx or 5xx whose body exceeds \code{max_bytes} or cannot be unpacked
+keeps its status and outcome, but its headers are not available, so its
+\code{Retry-After} is \code{NA} even when the server sent one. \code{robots_fetch()} never
+retries: honoring the delay is the caller's choice.
 
 Each source row also keeps the final response's \code{Content-Type} field value
 as \code{content_type}, exactly as received (\code{NA} when absent or when there is
@@ -246,12 +256,12 @@ nothing: the body is matched as it is either way.
 
 Each source row also keeps the final response's \code{Content-Encoding} field
 value as \code{content_encoding}, exactly as received (\code{NA} when absent or when
-there is no final response). libcurl decodes a \code{gzip} or \code{deflate} body it
-asked for, so \code{content_encoding = "gzip"} does not mean the stored body is
+there is no final response). \pkg{ssrfr} unpacks one layer of \code{gzip}, so
+\code{content_encoding = "gzip"} does not mean the stored body is
 compressed: \code{body} holds the decoded bytes. A body still compressed, as when
-a server compresses a body the fetch did not ask to be compressed or serves
-gzip bytes with no \code{Content-Encoding} (a \code{.gz} file as the robots.txt), is
-stored as received; \code{\link[=robots_validate_url]{robots_validate_url()}} reports it as
+a server serves gzip bytes with no \code{Content-Encoding} (a \code{.gz} file as the
+robots.txt) or packs a body twice and names one layer, is
+stored that way; \code{\link[=robots_validate_url]{robots_validate_url()}} reports it as
 \code{compressed_body}, while the matchers, \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} among
 them, still read its bytes as rules. Raw deflate and brotli bodies are not
 detected.
@@ -264,7 +274,8 @@ unparsed and exactly as \pkg{ssrfr} delivers them: \code{cache_control}
 Several fields of one name are joined with \code{", "}. \code{NA} means the field is
 not available: the final response did not send it, or the fetch ended
 without a usable final response (the same cases as \code{Retry-After} above,
-a 4xx or 5xx over \code{max_bytes} included). \code{""} means the field was sent
+a 4xx or 5xx whose body is over \code{max_bytes} or cannot be unpacked included).
+\code{""} means the field was sent
 with an empty value. Only the final response counts, never a redirect
 before it. Nothing is derived from them: no age, freshness or expiry is
 computed, and a malformed value is kept as it is. As a rough guide,
@@ -302,10 +313,11 @@ carries (such as \code{"loopback"}, \code{"private"} or \code{"cloud-metadata"},
 included, rounded up to whole seconds; each connection attempt also gets at
 most \code{connect_timeout} seconds, three by default. \code{redirect_limit} bounds
 the number of redirects, not their time: raise \code{timeout} with it, or a
-longer chain runs out of time first. Two things can make a fetch overrun it:
-the time spent between hops in robotstxtr's own code is not counted, and the
+longer chain runs out of time first. Three things can make a fetch overrun
+it: the time spent between hops in robotstxtr's own code is not counted; the
 system resolver cannot be interrupted, so a slow DNS answer is only noticed
-once it returns.
+once it returns; and a step of unpacking a \code{gzip} body, which cannot be
+interrupted either, may take some tenths of a second for each MiB received.
 }
 \section{Redirect limit}{
 

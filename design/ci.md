@@ -1,8 +1,8 @@
 # robotstxtr's CI
 
 robotstxtr runs fleet-ci's tiered CI (seor ADR 0012). `.gitlab-ci.yml`
-includes fleet-ci's `templates/r-package.yml`, pinned by commit SHA (v1.6.0,
-`26d8e667`), and sets package variables and two jobs of its own: `x-floor`,
+includes fleet-ci's `templates/r-package.yml`, pinned by commit SHA (v1.6.0
+plus the sanitizer cache and the short C run, `bc6f6b0b`), and sets package variables and two jobs of its own: `x-floor`,
 in place of the template's `t2-floor` (`FLEET_FLOOR: "false"`; "Gaps
 accepted", below), and `x-macos`, the macOS check ("macOS", below);
 `.fleet-ci.yml` holds the local gate's settings, and
@@ -13,7 +13,7 @@ never edit it). The other job names below are the template's.
 | --- | --- | --- |
 | hygiene hooks | pre-commit, at commit and at push | `.pre-commit-config.yaml`. At commit and again at push: the hygiene fixers (end of file, trailing whitespace, line endings; the vendored trees, the Yandex corpus and testthat snapshots excluded), the large-file, merge-conflict, YAML and case-conflict checks, and codespell. At push only: the toolchain, citation, BugReports and NEWS terseness checks, the `check-citation.py`, `check-bugreports.py` and `check-news.py` self-tests when those scripts change, and the `fleet-ci-hook-installed` check (refuses the push when fleet-ci's hook is not installed) |
 | T0 | every push whose diff against `main` is docs-only (`design/**/*.md` and the like, minus `.fleet-ci.yml`'s `docs_exclude`: `_pkgdown.yml`, `design/engine-profiles.md`, `design/rfc9309-matcher.md`, `design/sitemap-url-crawler-readings.md`; plus its `docs_include`, top-level files `.Rbuildignore` keeps out of the package: `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`), locally, the pre-push hook | the gate's docs tier, `.fleet-ci/gate` in the fleet image (`fleet-r`): spelling and `pkgdown::check_pkgdown()` |
-| T1 | every other push, locally, the pre-push hook | the gate's full tier: T0's checks, then the `NEWS.md` heading (`scripts/check-news-version.R`), `codemeta.json` against `DESCRIPTION` (`scripts/check-codemeta.R`), cpp11's register needs (`scripts/cpp-register-needs.R`), docs drift with a stale-cpp11-glue check (`scripts/check-docs-drift-glue.sh`), lintr, README drift (`scripts/check-readme-drift.sh`), the two vendored-tree fidelity checks (`dev/verify-yandex-vendor.R`, `dev/verify-bing-vendor.R`), the two `tools/ci` runners (`tools/ci/vendor-and-legal/run.R`, `tools/ci/corpus-verify/run.R`), the Guide client's offline tests (`tools/ci/security-audit/run.R guide`), the OSS Index allow-list's offline tests (`tools/ci/security-audit/run.R security-allowlist`), the policy-anchor check (`scripts/check-policy-anchors.R`), the URL check; then, only when every one of those passed, one `R CMD check --as-cran` (incoming checks off) with the Turkish and Azeri locales built, then a second check under `LC_ALL=C` and `scripts/check-locale-legs.R` against it |
+| T1 | every other push, locally, the pre-push hook | the gate's full tier: T0's checks, then the `NEWS.md` heading (`scripts/check-news-version.R`), `codemeta.json` against `DESCRIPTION` (`scripts/check-codemeta.R`), cpp11's register needs (`scripts/cpp-register-needs.R`), docs drift with a stale-cpp11-glue check (`scripts/check-docs-drift-glue.sh`), lintr, README drift (`scripts/check-readme-drift.sh`), the two vendored-tree fidelity checks (`dev/verify-yandex-vendor.R`, `dev/verify-bing-vendor.R`), the two `tools/ci` runners (`tools/ci/vendor-and-legal/run.R`, `tools/ci/corpus-verify/run.R`), the Guide client's offline tests (`tools/ci/security-audit/run.R guide`), the OSS Index allow-list's offline tests (`tools/ci/security-audit/run.R security-allowlist`), the policy-anchor check (`scripts/check-policy-anchors.R`), the URL check; on the host, the new-test-file check (`tools/check-new-locale-tests.sh`); then, only when every one of those in the container passed, one `R CMD check --as-cran` (incoming checks off) with the Turkish and Azeri locales built, then the test files `.fleet-ci.yml` names in `gate_locale_tests`, run again under `LC_ALL=C` against that check's installed copy, and `scripts/check-locale-legs.R` against it too ("The short C run", below) |
 | T2 | the weekly `deep-check` schedule; every T3 run | `t2-check-release`, `t2-check-oldrel`, `t2-check-devel`, `x-floor` (R 4.1.3, in place of `t2-floor`), `t2-sanitizers` (R-hub's clang-asan container), `t2-locale` (the locales built, `R CMD check` under `LC_ALL=C`, then `scripts/check-locale-legs.R`), `t2-ascran`, `coverage` (fails below 95%), `osv-audit`, `security-audit`, `citation-version`; on the schedule only, `x-macos` (allowed to fail) |
 | T3 | a `RELEASE=1` web pipeline on `main`; a `v*` tag | all of T2 plus `t3-manual` (the PDF manual); the tag, or `RELEASE=1` on a tag, adds `pages` |
 
@@ -72,15 +72,34 @@ this machine can no longer turn it red.
 pass to `R CMD check`, so two things prove the legs ran:
 
 - the gate's skip policy: `.fleet-ci.yml` builds both locales (and
-  `en_US.UTF-8`, which `R CMD check`'s syntax check needs under the `C` leg)
-  before T1's check, and `allowed_skips` has one reason, the missing 8-bit
+  `en_US.UTF-8`, which `R CMD check`'s syntax check needs under `t2-locale`'s
+  `C` leg) before T1's check, and `allowed_skips` has one reason, the missing 8-bit
   locale, which no case-folding leg gives, so a leg that skips fails T1;
 - `scripts/check-locale-legs.R`, a `locale_assertions` entry: after the
-  `LC_ALL=C` leg's check, in T1 and in `t2-locale`, it switches to each
+  `LC_ALL=C` run, in T1 and in `t2-locale`, it switches to each
   locale by its exact name, asserts it folds "I" to the dotless U+0131 (the
-  former CI's early probe), and runs the test file against the package that
-  leg's check installed, failing unless every leg ran, passed and asserted
-  something.
+  former CI's early probe), and runs the test file against the installed
+  package (in T1 the main check's copy, in `t2-locale` the leg's own),
+  failing unless every leg ran, passed and asserted something.
+
+## The short C run
+
+A bug can show only where the session is not UTF-8. `t2-locale` runs the whole
+suite under `LC_ALL=C` each week. T1 did too, until 2026-12-25; it now runs only
+the files `.fleet-ci.yml` lists in `gate_locale_tests` under C, so a C-only bug
+no listed file catches can show up to a week late (#109).
+
+- **The list** is every test file about encodings or locales, by the pattern in
+  `.fleet-ci.yml`, and three validator files that push raw non-ASCII rules
+  through the matchers and into messages. The others wait for `t2-locale`.
+- **The proof** is a test in `test-validator-advisories.R` for a bug only a C run
+  caught: a raw byte in a witness line became `<c3>` text, and its rows were
+  lost. Undoing the fix (ac6686c) turns the short run red, while the UTF-8 run
+  stays green. Repeat that when a C-only bug gets past the list, and add the
+  file that shows it.
+- **A new test file** that holds non-ASCII text, or makes or re-encodes some,
+  must be on the list: `tools/check-new-locale-tests.sh`, a host gate, refuses a
+  push that adds one without listing it. It looks only at files the push adds.
 
 ## The dependency audits
 
@@ -128,9 +147,15 @@ disabled for robotstxtr (project setting `shared_runners_enabled` false, read
 2026-10-30), so an untagged job has only the project runner to land on. A
 scheduled or release pipeline started while the Mac sleeps waits, queued; it
 has not passed. The images come from fleet-ci's private registry, pulled
-with the job token (seor ADR 0013). `t2-sanitizers` runs R-hub's clang-asan
-container, an amd64 image, under emulation on the arm64 runner, as the
-former `sanitizers` job did.
+with the job token (seor ADR 0013).
+
+**`t2-sanitizers` runs on the CI server** (tag `ci-server`; infra-ci README,
+"The CI server"), since 2026-12-25. It runs R-hub's clang-asan container, an
+amd64 image, which the Mac has to emulate: there the job was stopped at its
+two-hour limit, and on that server it took 36 minutes and 5.1 GB. Every other
+job stays on the Mac. To move it back, remove the `t2-sanitizers` block from
+`.gitlab-ci.yml`. That runner takes jobs from protected branches and tags
+only.
 
 ## The retired test tiers
 
@@ -245,7 +270,8 @@ would inherit it.
   there, which does not fail them.
 - **`t2-locale`'s leg runs under `LC_ALL=C`**, the template's default, which
   the former CI never ran; the former CI's checks ran in rocker's
-  `en_US.UTF-8`. The local gate runs the same leg in T1.
+  `en_US.UTF-8`. T1 runs a part of the suite under C ("The short C run",
+  above).
 - **The live audits do not run before a push.** Their offline tests do:
   `test-guide.R` and `test-security-allowlist.R` are T1 cheap gates (see "The
   dependency audits"); `security-audit` runs the allow-list tests again

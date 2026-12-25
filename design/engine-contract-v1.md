@@ -953,8 +953,8 @@ response: a refusal, a transport failure, a `redirect_error`, and a body
 over `max_bytes` with a 3xx status, an unknown status, or a 2xx whose libcurl
 and status-line statuses disagree. A 2xx body over `max_bytes` that is cut is a
 final response (ROBO-ldpahknv below), so its `Retry-After` is kept. A 4xx or 5xx whose body
-exceeds `max_bytes` keeps its
-status and outcome, but ssrfr's size failure carries no headers, so its
+exceeds `max_bytes` or cannot be unpacked keeps its
+status and outcome, but ssrfr's failure carries no headers, so its
 `Retry-After` is `NA` even when the server sent one. robotstxtr never
 retries; the caller decides whether to wait.
 
@@ -1069,7 +1069,8 @@ ssrfr delivers it, several fields of one name joined with `", "`:
 
 `NA` means "not available": the final response did not send the field, or
 the fetch ended without a usable final response (the Retry-After cases above,
-a 4xx or 5xx over `max_bytes` included). `""` means the field was sent with
+a 4xx or 5xx whose body is over `max_bytes` or cannot be unpacked included).
+`""` means the field was sent with
 an empty value. Any status, not only 2xx; a redirect's fields never count.
 `robots_fetch()` and `allowed_by_robots_url()` fill them;
 `allowed_by_robots_text()` and `as_legacy_robots_decisions_v1()` always
@@ -1106,15 +1107,18 @@ in `comparison`.
 
 Decisions:
 
-- Raw, and about the response, not the body. libcurl decodes a `gzip` or
-  `deflate` body it asked for, so `content_encoding = "gzip"` does not mean
-  the stored body is compressed. A body still compressed, as when a server
-  compresses a body the fetch asked to be sent uncompressed, is stored as
-  received, and the validator reports it as `compressed_body` from the bytes,
-  not from this column.
-- The `Accept-Encoding` the fetch sent is not recorded: ssrfr chooses it
-  internally (`gzip, deflate` when libcurl has zlib, else `identity`) and
-  does not expose it, so recording it needs an ssrfr change first.
+- Raw, and about the response, not the body. ssrfr unpacks one layer of
+  `gzip`, so `content_encoding = "gzip"` does not mean the stored body is
+  compressed. A body still compressed, as when a server serves gzip bytes
+  with no `Content-Encoding`, is stored that way, and the validator reports
+  it as `compressed_body` from the bytes, not from this column.
+- The `Accept-Encoding` the fetch sent is not recorded: it is always `gzip`.
+- A body ssrfr cannot unpack (another coding, two named layers, damaged or
+  cut-off gzip, or more bytes as sent than ssrfr's limit for them) is a
+  `network_error` with this column `NA`, and a redirect with such a body is
+  not followed. A 4xx or 5xx keeps its status outcome, as it does with a body
+  over `max_bytes`: a 404 means there are no rules, an unreachable file means
+  the opposite (RFC 9309 §2.3.1.3 and §2.3.1.4) (#110).
 - The v1/v2 `evidence` frame and the `robots_validate_url()` `documents`
   frame are unchanged, so the engine schema revision does not move.
 
@@ -1136,7 +1140,7 @@ split a character.
 | `content_flag` | read from the prefix; a split character at the end is at most three invalid bytes, under the eight `binary` needs |
 | v1 `body_present`, `stored_bytes` | `TRUE`, `max_bytes` |
 | v1 `body_truncated` | `TRUE`; `FALSE` on every other row |
-| v1 `observed_bytes` | ssrfr's count of the decoded bytes reached, past the limit by up to one delivery; not the file's size, which is never read |
+| v1 `observed_bytes` | ssrfr's count of the decoded bytes reached, past the limit by up to one delivery, or by one byte for a gzip body; not the file's size, which is never read |
 | v1 `termination_reason` | `ceiling` |
 | v1 `evidence_status` | `incomplete`, as before: no v1 policy verdict or URL decision is made from a prefix, except for a cut of at least 512,000 bytes: the `yandex` ruleset's `allow_all` (ROBO-arrtietl) and the `google` ruleset's match, with the `google` backend, of the complete lines in its first 512,000 bytes (ROBO-ptibdnvy); and, under `reader = "claude"`, a cut that stored more than 500,000 bytes, or 500,000 at the ceiling, is `disallow_all` with `evidence_status` still `incomplete` (ROBO-osdvlmma) |
 

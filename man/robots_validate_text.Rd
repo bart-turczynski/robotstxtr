@@ -764,8 +764,10 @@ most. Info, not a warning, when only an every-path Allow such as
 \code{Allow: /} reopens them (an explicit grant). Not for
 \code{AdsBot-Google}, \code{AdsBot-Google-Mobile},
 \code{Mediapartners-Google} and \code{APIs-Google}. Anchored on the
-group's first User-agent line. Not reported for a body cut at
-\code{max_bytes}. \cr
+group's first User-agent line. Past a fixed amount of work, as for
+\code{rule_slash_split}, a path for one of Yandex's or Bing's crawlers
+is not named and \code{rule_check_stopped} says so. Not reported for a
+body cut at \code{max_bytes}. \cr
 \code{wildcard_rules_not_inherited} \tab info \tab
 A named User-agent group lacks some \code{User-agent: *} rules, which
 its crawlers therefore do not obey; rules
@@ -1099,8 +1101,9 @@ The file is too large for \code{disallow_tied_for_some} and
 \code{rule_slash_split}, \code{rule_end_anchor_query},
 \code{rule_query_parameter_valueless},
 \code{allow_reopens_through_query},
-\code{rule_render_resource_blocked} or
-\code{rule_prefix_sibling} to check
+\code{rule_render_resource_blocked},
+\code{rule_prefix_sibling} or, for Yandex's and Bing's crawlers,
+\code{allow_reopens_wildcard_disallow} to check
 every candidate quickly, so the check
 read only the first ones, in line order. The message gives the counts
 found, checked and skipped and names the earliest skipped rule; the
@@ -1369,8 +1372,12 @@ under the literal prefix of each Allow (\verb{/creativegroup/_print.html} for
 \verb{Allow: /creativegroup/} and \verb{Disallow: /*_print.html}). Google's matcher
 decides every read, so a reported path is exact; an overlap no candidate
 shows is skipped. For Bing's and Yandex's crawlers the package's matcher for
-them is asked too, and a path it blocks is left out: Google's counts each
-\code{*} and a final \code{$} in a rule's length and Yandex's does not. A \code{*}
+them is asked too: the row gives the first of those paths that it allows by
+an Allow of the crawler's groups and blocks by that \code{*} Disallow for a
+crawler no group names, and that Allow. Google's matcher counts each \code{*} and
+a final \code{$} in a rule's length and Yandex's does not, so the two can differ.
+In a file with a NUL, where the row is Google's reading, a path is given for
+such a crawler only where both matchers allow it by the same Allow. A \code{*}
 Disallow the crawler loses outright is \code{wildcard_disallows_not_inherited}'s,
 not this code's. When every path is reopened by an every-path Allow
 (\verb{Disallow: /} with \verb{Allow: /}), the group grants everything on purpose, so
@@ -1386,14 +1393,17 @@ A merged row names only its cut values there.
 The package's Yandex matcher gives Yandex's crawlers the groups of other
 names than their own too (\code{YandexAdditional} for \code{YandexAdditionalBot}), or
 prefers one name to another (\code{YandexBot} to \code{Yandex}, \code{YandexBot/3.0} to
-\code{YandexBot}). Where a file names one of those crawlers by two such names,
-the three wildcard codes leave out a name whose groups are not the ones that
-matcher gives the crawler. \code{rule_slash_split}, \code{rule_end_anchor_query},
+\code{YandexBot}). It ends a group at a blank or comment line between two
+User-agent lines, and reads no misspelled \verb{UserAgent:} line. So the three
+wildcard codes leave out a name that starts with \code{Yandex} when the rules of
+its groups are not the ones that matcher gives the crawler.
+\code{rule_slash_split}, \code{rule_end_anchor_query},
 \code{rule_query_parameter_valueless}, \code{rule_render_resource_blocked},
 \code{allow_reopens_through_query} and \code{rule_prefix_sibling} leave out, for every
-crawler of the group, a rule that the matcher decides otherwise, that it
-does not give the crawler, or that comes after the first ones it is asked
-about in a very long file.
+crawler of a group with such a name, a rule that the matcher decides
+otherwise or does not give the crawler. Asking it counts as work too: in a
+very long file a check can end there, and its \code{rule_check_stopped} row says
+so.
 
 The \code{ai_training_} codes follow
 draft-kelley-aipref-training-preference-signal-00 (dated 2026-10-30), an
@@ -1905,10 +1915,12 @@ The fix is mechanical, so the row names it (ROBO-yhkaugan): keep the
 rule and add the same pattern with \verb{?} in place of the final \code{$}
 (\verb{Disallow: /*.pdf?} for \verb{/*.pdf$}), or, for a value ending in \verb{?$}, the
 pattern without its \code{$} (\verb{Disallow: /x?}). The added line blocks every
-query on the path and leaves the paths the \code{$} kept open (\verb{/x.pdf.bak})
-as they were. Its value is the rule's value as written, with the blanks
-and comment around it dropped, when that is printable ASCII, and the
-canonical value otherwise, and its key is always \code{Disallow}. A line past
+query on the path except those an Allow still opens (beside
+\verb{Allow: /x?special}, \verb{/x?special} stays allowed) and leaves the paths the
+\code{$} kept open
+(\verb{/x.pdf.bak}) as they were. Its value is the rule's value as written, with
+the blanks and comment around it dropped, when that is printable ASCII, and
+the canonical value otherwise, and its key is always \code{Disallow}. A line past
 40 bytes is not cut, which would drop its \verb{?}: the row gives the pattern
 in words instead. The sentence ends the check's own text,
 before the note on the group's crawlers and the NUL sentence. A row

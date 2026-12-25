@@ -211,8 +211,8 @@ branch_cases <- list(
     paste0("User-agent: *\nDisallow: /", strrep("a", 50L), "?$\n"), 1L,
     "rule_end_anchor_query",
     paste0(
-      "To block the path with every query, add the same pattern ",
-      "without the final '$' to the group."
+      "To block the path with every query except those an Allow still ",
+      "opens, add the same pattern without the final '$' to the group."
     )
   ),
   # A full URL as a rule value, its dot segments removed.

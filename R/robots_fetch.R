@@ -81,10 +81,12 @@
 #' the source row's `body` (an empty body is valid); all other outcomes store
 #' no body.
 #'
-#' `max_bytes` caps the decoded response body. The limit is enforced on decoded
-#' entity bytes (after any HTTP content decoding, such as gzip) as they arrive,
-#' and the transfer stops the moment the decoded byte count exceeds the limit;
-#' the compressed entity is never fully downloaded before the check. A body at
+#' `max_bytes` caps the decoded response body. A body sent as it is counts as
+#' it arrives, and the transfer stops the moment it exceeds the limit. A `gzip`
+#' body is downloaded first, then unpacked no further than the limit. As sent
+#' it has a limit of its own, `max_bytes` plus 9/64 of it and 64 KiB; what
+#' arrived by then is unpacked, and if that stays within `max_bytes`, the body
+#' counts as one that cannot be unpacked (see below). A body at
 #' or under the limit is stored normally as a `fetched` result. A 2xx body over
 #' the limit is cut at it: its first `max_bytes` decoded bytes are stored as a
 #' `fetched` result and matched, and anything after the cut is ignored, as
@@ -96,10 +98,18 @@
 #' cut body only up to its last complete line (its last line break): a rule cut
 #' short is never read as a shorter rule. A cut body with no line break yields
 #' no rules. `body` and `body_size` keep every stored byte.
-#' A 4xx or 5xx keeps its status outcome whatever its body size, with no
-#' stored body. A body over the limit with a 3xx status, an unknown status, or a
-#' 2xx whose libcurl and status-line statuses disagree ends as `body_too_large`;
-#' a 3xx is not followed, because \pkg{ssrfr} keeps no `Location` for it.
+#' A 4xx or 5xx keeps its status outcome, with no stored body, even when its
+#' body is over the limit or cannot be unpacked. A body over the limit with a
+#' 3xx status, an unknown status, or a 2xx whose libcurl and status-line
+#' statuses disagree ends as `body_too_large`; a 3xx is not followed, because
+#' \pkg{ssrfr} keeps no `Location` for it.
+#'
+#' The fetch asks for `gzip` and no other coding. A body in another one, such as
+#' `deflate` or `br`, packed in two layers that `Content-Encoding` names, or in
+#' `gzip` that is damaged or cut off, cannot be unpacked. Unless its status is a
+#' 4xx or 5xx, it ends as a `network_error`; a redirect with such a body is not
+#' followed either. A transfer that breaks off or runs out of time is a
+#' `network_error` or a `timeout` whatever its status.
 #'
 #' The response header may take up to 64 KiB and 256 fields per hop; a header
 #' over either limit is a `network_error`.
@@ -120,10 +130,10 @@
 #' and also when the fetch ends without a usable final response: a refusal, a
 #' transport failure, a redirect error, or a body over `max_bytes` with a 3xx
 #' status, an unknown status, or a 2xx whose libcurl and status-line statuses
-#' disagree. A 4xx or 5xx whose body exceeds `max_bytes` keeps its status and
-#' outcome, but its headers are not available, so its `Retry-After` is `NA`
-#' even when the server sent one. `robots_fetch()` never retries: honoring the
-#' delay is the caller's choice.
+#' disagree. A 4xx or 5xx whose body exceeds `max_bytes` or cannot be unpacked
+#' keeps its status and outcome, but its headers are not available, so its
+#' `Retry-After` is `NA` even when the server sent one. `robots_fetch()` never
+#' retries: honoring the delay is the caller's choice.
 #'
 #' Each source row also keeps the final response's `Content-Type` field value
 #' as `content_type`, exactly as received (`NA` when absent or when there is
@@ -143,12 +153,12 @@
 #'
 #' Each source row also keeps the final response's `Content-Encoding` field
 #' value as `content_encoding`, exactly as received (`NA` when absent or when
-#' there is no final response). libcurl decodes a `gzip` or `deflate` body it
-#' asked for, so `content_encoding = "gzip"` does not mean the stored body is
+#' there is no final response). \pkg{ssrfr} unpacks one layer of `gzip`, so
+#' `content_encoding = "gzip"` does not mean the stored body is
 #' compressed: `body` holds the decoded bytes. A body still compressed, as when
-#' a server compresses a body the fetch did not ask to be compressed or serves
-#' gzip bytes with no `Content-Encoding` (a `.gz` file as the robots.txt), is
-#' stored as received; [robots_validate_url()] reports it as
+#' a server serves gzip bytes with no `Content-Encoding` (a `.gz` file as the
+#' robots.txt) or packs a body twice and names one layer, is
+#' stored that way; [robots_validate_url()] reports it as
 #' `compressed_body`, while the matchers, [allowed_by_robots_url()] among
 #' them, still read its bytes as rules. Raw deflate and brotli bodies are not
 #' detected.
@@ -161,7 +171,8 @@
 #' Several fields of one name are joined with `", "`. `NA` means the field is
 #' not available: the final response did not send it, or the fetch ended
 #' without a usable final response (the same cases as `Retry-After` above,
-#' a 4xx or 5xx over `max_bytes` included). `""` means the field was sent
+#' a 4xx or 5xx whose body is over `max_bytes` or cannot be unpacked included).
+#' `""` means the field was sent
 #' with an empty value. Only the final response counts, never a redirect
 #' before it. Nothing is derived from them: no age, freshness or expiry is
 #' computed, and a malformed value is kept as it is. As a rough guide,
@@ -199,10 +210,11 @@
 #' included, rounded up to whole seconds; each connection attempt also gets at
 #' most `connect_timeout` seconds, three by default. `redirect_limit` bounds
 #' the number of redirects, not their time: raise `timeout` with it, or a
-#' longer chain runs out of time first. Two things can make a fetch overrun it:
-#' the time spent between hops in robotstxtr's own code is not counted, and the
+#' longer chain runs out of time first. Three things can make a fetch overrun
+#' it: the time spent between hops in robotstxtr's own code is not counted; the
 #' system resolver cannot be interrupted, so a slow DNS answer is only noticed
-#' once it returns.
+#' once it returns; and a step of unpacking a `gzip` body, which cannot be
+#' interrupted either, may take some tenths of a second for each MiB received.
 #'
 #' @param url A character vector of target URLs. May have length zero (an empty
 #'   result is returned). A wrong R type is a call-level error.

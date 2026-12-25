@@ -1,5 +1,25 @@
 # robotstxtr (development version)
 
+* The `rfc9309` matcher is several times faster on files with many rules or very long ones, with the same answers (#115).
+
+* The `rfc9309` matcher is much faster on rules with thousands of `*`, and its time no longer grows with the square of a file's length; its answers are the same (#103).
+
+* A robots.txt or redirect packed in anything but one whole layer of `gzip`, such as `deflate` or `br`, is now a `network_error`; a 4xx or 5xx keeps its status (#110).
+
+* Validator: path rows no longer contradict the Yandex matcher for a crawler a file names once, such as `YandexBot` with a blank line before the group's next `User-agent` line (#107).
+
+* Validator: the wildcard rows no longer say that a `*` rule below a misspelled `UserAgent: *` line spares a Yandex crawler, whose matcher gives it that rule (#111).
+
+* Validator: `allow_reopens_wildcard_disallow` names a path and Allow that a Yandex or Bing crawler's own matcher uses, and says "On Google and Yandex" only where both reopen the path (#107).
+
+* Validator: in a very large file, a `rule_check_stopped` row says where `allow_reopens_wildcard_disallow` stopped asking a Yandex or Bing crawler's own matcher (#107).
+
+* Validator: `rule_end_anchor_query` keeps its row where an Allow for another crawler of the group opens the query in a file that names one Yandex crawler by two names (#107).
+
+* Validator: `rule_end_anchor_query` no longer promises that the line it suggests blocks every query: an Allow such as `/x?special` can keep some open (#108).
+
+* A result with no rows now has the column types of one with rows: `source_id`, `error_stage`, `error_class`, `fetch_outcome`, `matched_line` and `body_size` came back as logical (#106).
+
 * Validator: `allow_reopens_wildcard_disallow` no longer says a path is allowed for a Yandex crawler whose own matcher blocks it (#105).
 
 * Validator: `rule_end_anchor_query`, `rule_query_parameter_valueless`, `rule_render_resource_blocked`, `allow_reopens_through_query` and `rule_prefix_sibling` no longer contradict the Yandex matcher where a file names one Yandex crawler by two names (#104).

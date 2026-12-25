@@ -18,7 +18,7 @@
 #   the policy's `truncate_body` keeps a 2xx body's first bytes as a response
 #   marked `truncated`; and more than one Location field the
 #   "protocol-error" failure with `check = "location"` (ssrfr under libcurl
-#   older than 8.18; the loopback wire tests see whichever is linked).
+#   older than 8.17; the loopback wire tests see whichever is linked).
 #
 # The handler is `function(req)`. `req` holds only what production chose:
 # `req$url`, the URL of the hop production prepared, and `req$user_agent`,

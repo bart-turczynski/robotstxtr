@@ -3720,6 +3720,12 @@ new_engine_decisions_v1 <- function(results, evidence) {
 settled_columns_v1 <- function(product_token, url_valid, token_valid) {
   n <- length(product_token)
   error_message <- rep("URL is missing, empty, malformed, or not HTTP(S).", n)
+  # rep(), not ifelse(), here and below: a result with no rows keeps the
+  # columns' types, where ifelse() would make them logical (#106).
+  error_stage <- rep("origin", n)
+  error_stage[url_valid] <- "input"
+  error_class <- rep("robots_invalid_url", n)
+  error_class[url_valid] <- "robots_invalid_product_token"
   # A valid row's message comes from its evidence; only a refused token row
   # needs one built here.
   token_refused <- url_valid & !token_valid
@@ -3742,10 +3748,8 @@ settled_columns_v1 <- function(product_token, url_valid, token_valid) {
     matched_rule_value = rep(NA_character_, n),
     matcher_input_bytes = rep(NA_integer_, n),
     matcher_body_truncated = rep(NA, n),
-    error_stage = ifelse(url_valid, "input", "origin"),
-    error_class = ifelse(
-      url_valid, "robots_invalid_product_token", "robots_invalid_url"
-    ),
+    error_stage = error_stage,
+    error_class = error_class,
     error_message = error_message,
     matched_rule_value_raw = vector("list", n),
     group_token = rep(NA_character_, n),
@@ -4819,7 +4823,8 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
   evidence <- supplied_evidence_v1(raw_body, source_id)
   url_valid <- !is.na(url) & nzchar(url)
   token_valid <- product_token_valid_v1(token, backend)
-  mapped_source <- ifelse(url_valid & token_valid, source_id, NA_character_)
+  mapped_source <- rep(NA_character_, n)
+  mapped_source[url_valid & token_valid] <- source_id
   results <- evaluate_rows_v1(
     url, token, ruleset, backend, mapped_source, evidence, url_valid,
     token_valid, no_fetch_settings_v1(),
@@ -5219,7 +5224,9 @@ as_legacy_robots_decisions_v1 <- function(x) {
     stringsAsFactors = FALSE
   )
   evidence <- x$evidence
-  body_size <- ifelse(evidence$body_present, evidence$stored_bytes, NA_integer_)
+  body_size <- rep(NA_integer_, nrow(evidence))
+  present <- which(evidence$body_present)
+  body_size[present] <- evidence$stored_bytes[present]
   robots <- data.frame(
     source_id = evidence$source_id,
     source_type = evidence$source_kind,
