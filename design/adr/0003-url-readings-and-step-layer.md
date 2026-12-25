@@ -413,7 +413,9 @@ The owner, on ROBO-bbnrfsky: "accept". Built in ROBO-bbnrfsky.
   nothing splits there. The Sitemap check
   and `redirect_url_parts()` are unchanged. The reading is not a model of
   any crawler's URL parser; how crawlers read malformed Sitemap URLs is
-  ROBO-vszgcrkb's question.
+  ROBO-vszgcrkb's question. Answered on 2026-12-25: no crawler's reading is
+  reported beside a refusal, and this layer gets no step for one
+  (`design/sitemap-url-crawler-readings.md`, "Decision").
 - The rurl floor is 3.1.0, the latest release. Tests pin only values that
   are the same on rurl 3.1.0 and on rurl's main branch.
 - Before merging, the corpus Sitemap values are diffed under the legacy and
