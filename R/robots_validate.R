@@ -2362,11 +2362,10 @@ validate_supplied_text <- function(robots_txt, source_id, budget = NULL,
 #' A fetched body that is still compressed draws `compressed_body` (see
 #' [robots_validate_text()]) in place of its line rows, and no
 #' `content_type_charset_conflict`; its `body_truncated` and `Content-Type`
-#' rows then say the body was not read as rules. libcurl decodes a gzip or
-#' deflate body it asked for, so this happens when the server compressed a
-#' body the fetch did not ask to be compressed, as with a libcurl built
-#' without zlib, or served gzip bytes with no `Content-Encoding` at all, as
-#' a `.gz` file served as the robots.txt. The response's `Content-Encoding`
+#' rows then say the body was not read as rules. \pkg{ssrfr} unpacks one layer
+#' of gzip, so this happens when the server served gzip bytes with no
+#' `Content-Encoding` at all, as a `.gz` file served as the robots.txt, or
+#' packed the body twice and named one layer. The response's `Content-Encoding`
 #' is on the source row of [robots_fetch()] as `content_encoding`; the
 #' validator does not read it. Only the validator reports such a body: the
 #' matchers, [allowed_by_robots_url()] among them, still read its bytes as
