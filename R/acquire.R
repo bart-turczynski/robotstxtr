@@ -691,6 +691,10 @@ capture_record <- function(binding, outcome) {
   ssrfr::ssrf_hop_record(binding, outcome, record_query = "include_sensitive")
 }
 
+capture_component <- function(fetched, key) {
+  ssrfr::ssrf_extract_sensitive(fetched, key)
+}
+
 capture_prepare <- function(capture, url, policy, request, from) {
   start <- capture_write(capture, capture_clock())
   pair <- acquire_call(
@@ -750,9 +754,7 @@ capture_fetch <- function(capture, binding) {
     private <- list(attempt = fetched$capture$attempt)
     for (key in c("headers", "failure_prefix", "reported_method",
                   "reported_http_version")) {
-      component <- capture_write(
-        capture, ssrfr::ssrf_extract_sensitive(fetched, key)
-      )
+      component <- capture_write(capture, capture_component(fetched, key))
       payload <- key %in% c("headers", "failure_prefix")
       if (isTRUE(component$capped) ||
           (payload && identical(component$state, "unavailable"))) {
