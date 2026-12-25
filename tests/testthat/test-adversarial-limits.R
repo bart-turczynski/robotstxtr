@@ -108,6 +108,55 @@ test_that("the rfc9309 matcher reads each rule of a file by itself", {
   }
 })
 
+test_that("each reading of a rule still counts towards the rfc9309 basis", {
+  # #115. The answers of the code that read every rule by itself, for rules
+  # that match under some readings of one point only.
+  cases <- list(
+    c("/a?b=/c", "Allow: /a", "Disallow: /a?b=/c", "disallow", "required", NA),
+    c("/a?b:c", "Allow: /a", "Disallow: /*%3Ac", "allow", "choice",
+      "reserved_class"),
+    c("/a,b?c,d", "Allow: /a", "Disallow: /*,b?c%2Cd", "allow", "choice",
+      "reserved_class"),
+    c("/a|b", "Allow: /a", "Disallow: /a%7Cb", "disallow", "choice",
+      "other_ascii"),
+    c("/ab", "Allow: /a", "Disallow: /%61b", "disallow", "choice",
+      "rule_decoding"),
+    c("/p$q", "Allow: /p", "Disallow: /p$q", "allow", "choice",
+      "inner_dollar"),
+    c("/%2Fb", "Allow: /", "Disallow: /*2F", "disallow", "choice",
+      "star_unit"),
+    c("/a", "Allow: /a", "Disallow: /A", "allow", "recommended",
+      "path_case; tie")
+  )
+  for (case in cases) {
+    r <- robots_evaluate_text_v1(
+      paste0("User-agent: *\n", case[[2L]], "\n", case[[3L]], "\n"),
+      paste0("https://example.com", case[[1L]]), "FooBot", "rfc9309",
+      "rfc9309"
+    )$results
+    expect_identical(
+      c(r$url_decision, r$rfc9309_basis, r$rfc9309_basis_points), case[4:6],
+      info = paste(case[1:3], collapse = " ")
+    )
+  }
+})
+
+test_that("the rfc9309 matcher stays fast on many rules with many readings", {
+  # #115. 800 rules that every reading of the standard must be tried on: about
+  # a second of CPU time, and half a minute when each reading splits and
+  # matches every rule by itself.
+  rules <- paste0("Disallow: /*", seq_len(800L), "A%61|?*2$a\n",
+                  collapse = "")
+  setTimeLimit(cpu = 12, transient = TRUE)
+  on.exit(setTimeLimit(cpu = Inf, transient = TRUE), add = TRUE)
+  r <- robots_evaluate_text_v1(
+    paste0("User-agent: *\n", rules), "https://example.com/x/%2F?a=1",
+    "FooBot", "rfc9309", "rfc9309"
+  )$results
+  expect_identical(c(r$matcher_status, r$url_decision),
+                   c("evaluated", "allow"))
+})
+
 test_that("long quoted Content-Type parameters finish within bound", {
   # RFC 9110 section 5.6.4: a 64 KiB quoted value and a 32 KiB quoted-pair
   # string must parse in one pass rather than copying byte by byte.
