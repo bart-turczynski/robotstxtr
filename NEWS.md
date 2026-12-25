@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* A `fetch_user_agent` that holds a line break is now refused with an error.
+
 * `robots_origin_key()`, `robots_evaluate_url_v1()` and `robots_fetch()` read their URLs together, so 50,000 on one site take seconds; a key is `NA` for exactly the URLs refused with `robots_invalid_url` (#121).
 
 * `robots_evaluate_text_v1()` and `robots_evaluate_url_v1()` take `catch_all = TRUE`: what may a crawler do when no group names it? No group for another crawler decides; the schema revision is `2026-12-25.2` (#50).
