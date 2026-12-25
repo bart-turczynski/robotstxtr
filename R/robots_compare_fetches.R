@@ -84,7 +84,10 @@
 #'   character column `url` and optional columns `fetch_user_agent` (the HTTP
 #'   `User-Agent` to send; `NA`, or no column, sends the package agent
 #'   `robotstxtr/<version>`; each other value must be a valid HTTP field
-#'   value, as in [robots_fetch()]), `label` (a name for the report; `NA`, or
+#'   value, as in [robots_fetch()], and it is the only header you can set: no
+#'   other header, cookie or login is taken or sent. For a site behind a
+#'   login, read its `robots.txt` yourself and give the text to
+#'   [robots_evaluate_text_v1()]), `label` (a name for the report; `NA`, or
 #'   no column, gives `"variant_<i>"`) and `repeats` (how many observations of
 #'   the variant to make, a whole number of at least 1; 1 when absent). Any
 #'   other column, a misspelled one included, is a call-level error. A

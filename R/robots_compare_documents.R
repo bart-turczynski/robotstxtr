@@ -99,7 +99,10 @@
 #'   [robots_compare_fetches()] as its budget.
 #' @param timeout,max_bytes,safety_level,fetch_allow_ranges Fetch controls
 #'   for `url` rows, validated as [robots_fetch()] validates them and passed
-#'   to [robots_compare_fetches()] when `max_requests > 0`.
+#'   to [robots_compare_fetches()] when `max_requests > 0`. The
+#'   `fetch_user_agent` column is the only header you can set: no other header,
+#'   cookie or login is taken or sent. For a site behind a login, read its
+#'   `robots.txt` yourself and give it as a `file`, `body` or `text` row.
 #' @param redirect_limit,connect_timeout The redirect limit and connect
 #'   timeout for `url` rows, as [robots_fetch()] takes them. A reader's
 #'   decision still stops at the redirects its engine follows. A chain that a

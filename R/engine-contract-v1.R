@@ -5045,6 +5045,16 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #' @inheritParams robots_evaluate_text_v1
 #' @inheritParams robots_fetch
 #'
+#' @section What the guard refused:
+#' The evidence column `safety_block_reason` says why the guard refused a
+#' request, and is `NA` when it refused none. It holds \pkg{ssrfr}'s reason code
+#' (such as `"loopback"`, `"private"` or `"cloud-metadata"`), with one spelled
+#' differently: `"https_downgrade"` is `downgrade` in ssrfr. To find what was
+#' refused, test this column, not `evidence_status`, which depends on the
+#' level: an internal address is `"safety_refused"` under
+#' `safety_level = "strict"` and `"unreachable_local"` under `"crawler"`, with
+#' the same reason code.
+#'
 #' @return A `robots_engine_decisions_v1` object with `results`, neutral
 #'   `evidence`, and `contract` components.
 #' @examples

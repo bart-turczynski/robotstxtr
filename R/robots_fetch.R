@@ -204,7 +204,8 @@
 #' reason code, the same value the v1 evidence of [robots_evaluate_url_v1()]
 #' carries (such as `"loopback"`, `"private"` or `"cloud-metadata"`, and
 #' `"https_downgrade"` or `"scheme"` for the two refused redirects); it is
-#' `NA` when nothing was refused.
+#' `NA` when nothing was refused. The codes are \pkg{ssrfr}'s, with one spelled
+#' differently: `"https_downgrade"` is its `downgrade`.
 #'
 #' `timeout` is one budget for the whole chain of one origin, redirects
 #' included, rounded up to whole seconds; each connection attempt also gets at
@@ -231,7 +232,10 @@
 #' @param fetch_user_agent `NULL` (use the package fetch user agent) or a single
 #'   non-empty character HTTP user agent to send instead. It must be a valid
 #'   HTTP field value: no control character, and no leading or trailing
-#'   whitespace.
+#'   whitespace. It is the only header you can set: no other header, cookie or
+#'   login is taken or sent. For a site behind a login, read its
+#'   `robots.txt` yourself and give the text to [robots_evaluate_text_v1()],
+#'   or to [robots_validate_text()] to validate it.
 #' @param safety_level A single string: what the fetch may do on the network,
 #'   whatever ruleset reads the outcome. `"strict"`, the default, refuses an
 #'   `https` to `http` redirect and every address the guard refuses.
@@ -242,9 +246,12 @@
 #' @param fetch_allow_ranges A character vector of CIDR ranges, such as
 #'   `"10.0.0.0/8"` or `"fd00::/8"`, whose addresses are fetched although the
 #'   guard would refuse them, at either safety level: for example to read
-#'   `robots.txt` from a trusted intranet host. Defaults to `character()`,
-#'   which reopens nothing. Each entry is an address and a prefix length with
-#'   no host bits set. The metadata host names are never reopened, and an
+#'   `robots.txt` from a trusted intranet host, or from a server on your own
+#'   machine with `c("127.0.0.0/8", "::1/128")`. Defaults to `character()`,
+#'   which reopens nothing. List the smallest range that works: it is open on
+#'   every port, and to redirects too, so any site you fetch from can send the
+#'   request to an address in it. Each entry is an address and a prefix length
+#'   with no host bits set. The metadata host names are never reopened, and an
 #'   entry naming exactly one cloud-metadata endpoint (such as
 #'   `"169.254.169.254/32"`) is a call-level error, as is `NA`, an empty
 #'   string or any other entry the guard cannot read.

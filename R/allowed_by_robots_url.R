@@ -100,7 +100,9 @@
 #'   smaller value is accepted but falls below that floor.
 #' @param fetch_user_agent `NULL` (use the package fetch user agent) or a single
 #'   non-empty character HTTP user agent to send instead. This is never the
-#'   matcher `user_agent`.
+#'   matcher `user_agent`. It is the only header you can set: no other header,
+#'   cookie or login is taken or sent. For a site behind a login, read its
+#'   `robots.txt` yourself and give the text to [robots_evaluate_text_v1()].
 #'
 #' @return An S3 object of class `robots_decisions`: a named list with two
 #'   components, `results` (one row per input URL, in input order) and `robots`
