@@ -82,11 +82,12 @@ acquire_refusal_table <- function() {
 # its `transport_error_kind`. "response-too-large" splits on the limit
 # reached (`detail$check`): the decoded body over `max_bytes` is
 # `body_too_large` (a 2xx body the policy's `truncate_body` cut is a response,
-# never this failure), any other limit (a header limit) a `network_error`. A row
-# with `check = NA` matches any check. acquire_failure_result() reads the
-# status before this table for a body over `max_bytes` on a 4xx or 5xx, and
-# for several Location fields counted on a completed 3xx. If libcurl
-# stopped at the second field, the protocol error stays a `network_error`.
+# never this failure), any other limit (on the header, or on the body as
+# sent) a `network_error`. A row with `check = NA` matches any check.
+# acquire_failure_result() reads the status before this table for a 4xx or
+# 5xx that failed for its body alone (acquire_body_checks), and for several
+# Location fields counted on a completed 3xx. If libcurl stopped at the second
+# field, the protocol error stays a `network_error`.
 acquire_cause_table <- function() {
   data.frame(
     cause = c("unresolvable", "pin-mismatch", "connect-failed", "tls-failed",

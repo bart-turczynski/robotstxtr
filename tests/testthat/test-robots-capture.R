@@ -102,7 +102,7 @@ scripted_capture <- function(script, url = at(1L), enabled = TRUE,
     result <- acquire_robots(robots_origin_key(url), settings,
                              budget = budget, capture = x, source_id = "one")
   }
-  sent <- server$requests()
+  sent <- server$requests(length(script))
   expect_length(sent, length(script))
   list(result = result, sent = sent, log = as.list(log), collector = x,
        data = if (enabled) robots_capture_data(x))

@@ -1,12 +1,14 @@
-# A real server on 127.0.0.1 that sends exactly the bytes a test scripts, for
-# what webfakes cannot send: an interim response, a header value that is not
-# UTF-8, a trailer, a body that stops short or a connection that never answers.
-# As with local_wire_server(), a test fetches from it through the real ssrfr
-# with `fetch_allow_ranges = wire_ranges`.
+# A real server for this machine that sends exactly the bytes a test scripts,
+# for what webfakes cannot send: an interim response, a header value that is
+# not UTF-8, a trailer, a body that stops short or a connection that never
+# answers. As with local_wire_server(), a test fetches from it through the real
+# ssrfr with `fetch_allow_ranges = wire_ranges`.
 #
-# It listens on three ports, so on three origins. Connection number i of a run
-# gets item i of its script, whichever port and path it asks for: what was
-# asked is in `requests()`, and one connection too many is closed unanswered.
+# It listens on three ports, so on three origins, of every interface, since
+# serverSocket() takes no address; a test asks for 127.0.0.1 or "localhost".
+# Connection number i of a run gets item i of its script, whichever port and
+# path it asks for: what was asked is in `requests()`, and one connection too
+# many is closed unanswered.
 
 # One item of a script. `head` is the response's header as raw bytes, `body` a
 # list of raw vectors, sent with a pause between them so that each is a
@@ -17,12 +19,14 @@ raw_reply <- function(head = raw(), body = list(), then = "close") {
 }
 
 # The server's process, started by the first test that needs it and shared by
-# the rest of the file. callr ends it with this session.
+# the rest of the file. A new one replaces one that ended. callr ends it with
+# this session.
 raw_server_state <- new.env(parent = emptyenv())
 
 raw_server <- function(limit = 60) {
   testthat::skip_if_not_installed("callr")
-  if (is.null(raw_server_state$server)) {
+  server <- raw_server_state$server
+  if (is.null(server) || !server$process$is_alive()) {
     raw_server_state$server <- raw_server_start(limit)
   }
   raw_server_state$server
@@ -61,10 +65,18 @@ raw_server_start <- function(limit) {
     },
     # What the connections of this run sent, in order: each a list of `origin`,
     # the number of the port, and `bytes`, all up to the end of the header.
-    requests = function() {
-      files <- list.files(file.path(dir, sprintf("run-%d", run)),
-                          pattern = "rds$", full.names = TRUE)
-      lapply(sort(files, method = "radix"), readRDS)
+    # A client that gives up can be back before its request is recorded, so
+    # this waits for `expected` of them.
+    requests = function(expected) {
+      end <- Sys.time() + limit
+      repeat {
+        files <- list.files(file.path(dir, sprintf("run-%d", run)),
+                            pattern = "rds$", full.names = TRUE)
+        if (length(files) >= expected || Sys.time() > end) {
+          return(lapply(sort(files, method = "radix"), readRDS))
+        }
+        Sys.sleep(0.05)
+      }
     }
   )
 }
@@ -153,16 +165,22 @@ raw_server_answer <- function(con, item) {
   }
 }
 
-# One connection: record what it asks, then send its item of the script.
+# One connection: record what it asks, then send its item of the script. One
+# that comes before the first script is closed.
 raw_server_serve <- function(dir, origin, listener) {
   con <- socketAccept(listener, blocking = TRUE, open = "r+b", timeout = 60)
   on.exit(close(con))
-  run <- readLines(file.path(dir, "current"))
+  current <- file.path(dir, "current")
+  if (!file.exists(current)) {
+    return()
+  }
+  run <- readLines(current)
   log <- file.path(dir, paste0("run-", run))
   i <- length(list.files(log)) + 1L
   bytes <- raw_server_head(con)
-  saveRDS(list(origin = origin, bytes = bytes),
-          file.path(log, sprintf("%05d.rds", i)))
+  part <- file.path(dir, "request.part")
+  saveRDS(list(origin = origin, bytes = bytes), part)
+  file.rename(part, file.path(log, sprintf("%05d.rds", i)))
   script <- readRDS(file.path(dir, sprintf("script-%s.rds", run)))
   if (i <= length(script)) {
     # The client may close first, as at its body limit.
