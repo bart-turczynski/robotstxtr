@@ -59,6 +59,19 @@ robots_origin_key <- function(url) {
 #'   Neither buffer is a wire transcript. Planned method and protocol
 #'   are separate from observed reports, which can be unavailable.
 #'
+#'   A hop's `private$errors` holds what curl said of each attempt that curl
+#'   ended with an error, those that failed over to another address included:
+#'   the attempt's index, the class of curl's error and its text as raw bytes
+#'   (`rawToChar()` reads them). An attempt the guard stopped, as at a size
+#'   limit, has no such error. At most 64 attempts and 1024 bytes of each text
+#'   are kept. It tells an expired certificate from one for
+#'   another host, where `fetch_outcome` is `tls_error` for both. The
+#'   text can name the host and the address and repeat words from the server's
+#'   certificate, so it is here alone: no result, error message or printed
+#'   output holds it. It is for people to read, and its words differ between
+#'   versions of curl. An ssrfr build that cannot keep these errors leaves
+#'   `private$errors` out.
+#'
 #'   Check `finished` and `complete` before using records. An interrupted
 #'   call leaves `finished` false. Recording errors, incomplete diagnostics
 #'   and capped or unavailable payload copies leave `complete` false.

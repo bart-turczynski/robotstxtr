@@ -48,6 +48,17 @@ Preserve component states, source extent and copy loss separately.
 Neither buffer is a wire transcript. Planned method and protocol
 are separate from observed reports, which can be unavailable.
 
+A hop's \code{private$errors} holds what curl said of each attempt that
+failed, those that failed over to another address included: the
+attempt's index, the class of curl's error and its text as raw bytes
+(\code{rawToChar()} reads them). It tells an expired certificate from one for
+another host, where \code{fetch_outcome} is \code{tls_error} for both. The
+text can name the host and the address and repeat words from the server's
+certificate, so it is here alone: no result, error message or printed
+output holds it. It is for people to read, and its words differ between
+versions of curl. An ssrfr build that cannot keep these errors leaves
+\code{private$errors} out.
+
 Check \code{finished} and \code{complete} before using records. An interrupted
 call leaves \code{finished} false. Recording errors, incomplete diagnostics
 and capped or unavailable payload copies leave \code{complete} false.

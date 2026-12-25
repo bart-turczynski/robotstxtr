@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* A private `robots_capture()` keeps curl's error class and text for each failed attempt, so an expired certificate can be told from one for another host; no result or printed output holds them (#100).
+
 * On Windows in a C session, bytes above 127 in a robots.txt, URL, user agent or file path are no longer read as other characters, which could make a blocked page allowed (#119).
 
 * A URL whose bytes are not valid UTF-8 is now refused in a C session as in a UTF-8 one, with `robots_invalid_url` where it names an origin to fetch (#119).
