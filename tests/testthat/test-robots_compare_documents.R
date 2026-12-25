@@ -430,6 +430,28 @@ test_that("Claude refusal emits warning and fetched URL rows run full levels", {
   expect_gte(nrow(cmp_live$decision_changes), 1L)
 })
 
+test_that("a refused older version in no pair is named in the warning", {
+  big <- c(charToRaw("User-agent: *\nDisallow: /b\n#"),
+           rep(charToRaw("x"), 500000L))
+  docs <- data.frame(document_id = c("first", "second", "third"), order = 1:3)
+  docs$body <- list(
+    big, charToRaw("User-agent: *\nDisallow: /a\n"),
+    charToRaw("User-agent: *\nAllow: /a\n")
+  )
+  # No probe of the caller's, which every document would be asked. The ones
+  # derived are the pair's, so only `third`'s walk back reads `first`.
+  pairs <- data.frame(from_document_id = "second", to_document_id = "third")
+  expect_warning(
+    cmp <- robots_compare_documents(
+      docs, tokens = "Claude-User", readers = "claude", pairs = pairs
+    ),
+    "cells of document row 1 (500,028 bytes) read", fixed = TRUE,
+    class = "robotstxtr_claude_host_refused"
+  )
+  expect_identical(unique(cmp$decision_changes$to_document_id), "third")
+  expect_false("first" %in% cmp$document_cells$document_id)
+})
+
 test_that("Yandex parse inventory reaches full comparator parity", {
   local_no_fetch()
   # Comment line between two User-agent lines breaks the stack on Yandex
