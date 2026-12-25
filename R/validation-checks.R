@@ -89,7 +89,9 @@ validation_checks <- list(
               "allow_reopens_wildcard_disallow",
               "wildcard_rules_not_inherited"),
     cut_skipped = "`User-agent: *` rules a named group does not inherit",
-    nul_sentence = TRUE, directive = "user-agent"
+    nul_sentence = TRUE, directive = "user-agent",
+    stop = list(intro = wildcard_reopen_stop_intro,
+                problem = "be reopened for that crawler")
   ),
   ai_reader_groups = list(
     codes = c("named_group_not_obeyed", "wildcard_group_not_obeyed",
@@ -413,7 +415,8 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # between two User-agent lines (#107). These rows would be false there, and
   # so would those of the checks that read a path as Google's matcher does
   # (#104).
-  yandex_crawlers <- yandex_named_crawlers(bytes, groups)
+  yandex_crawlers <- yandex_named_crawlers(bytes, groups,
+                                           most = max(budget, 4e6))
   yandex_holds <- function(group, ...) {
     yandex_findings_hold(doc, yandex_crawlers, group, ...,
                          most = max(budget, 2e7))
@@ -425,7 +428,9 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
       obeyed = if (!is.null(bing_follows)) {
         bing_yandex_rule_lines(bytes, bing_follows)
       },
-      reopens = function(...) reader_reopens(doc, ...),
+      reopens = function(...) {
+        reader_reopens(doc, yandex_crawlers, ..., most = max(budget, 2e7))
+      },
       as_google = length(nul_lines) > 0L
     )
   }

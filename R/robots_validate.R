@@ -721,8 +721,10 @@ validation_unsupported <- c(
 #'     \code{Allow: /} reopens them (an explicit grant). Not for
 #'     \code{AdsBot-Google}, \code{AdsBot-Google-Mobile},
 #'     \code{Mediapartners-Google} and \code{APIs-Google}. Anchored on the
-#'     group's first User-agent line. Not reported for a body cut at
-#'     \code{max_bytes}. \cr
+#'     group's first User-agent line. Past a fixed amount of work, as for
+#'     \code{rule_slash_split}, a path for one of Yandex's or Bing's crawlers
+#'     is not named and \code{rule_check_stopped} says so. Not reported for a
+#'     body cut at \code{max_bytes}. \cr
 #'   \code{wildcard_rules_not_inherited} \tab info \tab
 #'     A named User-agent group lacks some \code{User-agent: *} rules, which
 #'     its crawlers therefore do not obey; rules
@@ -1056,8 +1058,9 @@ validation_unsupported <- c(
 #'     \code{rule_slash_split}, \code{rule_end_anchor_query},
 #'     \code{rule_query_parameter_valueless},
 #'     \code{allow_reopens_through_query},
-#'     \code{rule_render_resource_blocked} or
-#'     \code{rule_prefix_sibling} to check
+#'     \code{rule_render_resource_blocked},
+#'     \code{rule_prefix_sibling} or, for Yandex's and Bing's crawlers,
+#'     \code{allow_reopens_wildcard_disallow} to check
 #'     every candidate quickly, so the check
 #'     read only the first ones, in line order. The message gives the counts
 #'     found, checked and skipped and names the earliest skipped rule; the
@@ -2162,19 +2165,21 @@ robots_validate_text <- function(robots_txt, source_id = "supplied",
 #' Validate a robots.txt document with no work limit
 #'
 #' Validates `robots_txt` as [robots_validate_text()] does, but runs the
-#' nine checks that [robots_validate_text()] reads within a fixed amount
+#' ten checks that [robots_validate_text()] reads within a fixed amount
 #' of work (`disallow_tied_for_some` with `allow_opens_for_some`,
 #' `rule_wildcard_length_split`, `rule_slash_pair`, `rule_slash_split`,
 #' `rule_end_anchor_query`, `rule_query_parameter_valueless`,
-#' `allow_reopens_through_query`, `rule_render_resource_blocked` and
-#' `rule_prefix_sibling`) with no limit.
+#' `allow_reopens_through_query`, `rule_render_resource_blocked`,
+#' `rule_prefix_sibling`, and `allow_reopens_wildcard_disallow` for Yandex's
+#' and Bing's crawlers) with no limit.
 #' Where [robots_validate_text()] gives a `rule_check_stopped` row, this
 #' function gives no such row and reads every candidate, so it gives the
 #' rows the limit skipped. A `user_agent_near_miss` row that says only part of
 #' a long file was tried is also settled here, by trying every path. Below the
 #' limits both give the same result. Above them, the other checks' rows and the
-#' map are the same, and the document row's `diagnostic_count` counts the rows
-#' each function gives.
+#' map are the same, but for a `wildcard_rules_not_inherited` row, which lists
+#' the `*` rules that no other row names. The document row's `diagnostic_count`
+#' counts the rows each function gives.
 #'
 #' The checks are linear in the file only because of the limit. With no
 #' limit, a check can take much longer than linear time on files with many
@@ -3067,7 +3072,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # `per_line`: keep every row of a code however many there are; FALSE gives
   # summarize_bulk_rows()'s one row for many (ROBO-nvifltak) and, on an HTML
   # body, html_body_kept()'s rows only (ROBO-xwldycai).
-  # `budget` is the work budget of the nine checks that stop at one and
+  # `budget` is the work budget of the ten checks that stop at one and
   # say so in a rule_check_stopped row: NULL gives each its default
   # (slash_budget(), rule_length_budget()), Inf none (robots_validate_full(),
   # ROBO-zaefexrc). Inf also lifts the near-miss rows' limits
@@ -8241,7 +8246,8 @@ joined_no_end_sentence <- function(bing_unread, unread, bing_tested) {
 # (yandex_named_crawlers()); they are left out as Claude-User is. `reopens`:
 # reader_reopens() for the file, or NULL. A path is reported as reopened for
 # Bing's and Yandex's crawlers only where their own matcher reopens it (#105);
-# `as_google` as in wildcard_reopened_read().
+# `as_google` as in wildcard_reopened_read(). Where asking them would take too
+# much work, the "stopped" attribute holds slash_stop()'s counts.
 wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
                                              obeyed = NULL,
                                              apart = character(),
@@ -8328,8 +8334,8 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
   lost <- wildcard_lost_disallows(losers, rules, global, groups)
   reopened <- wildcard_reopened_disallows(losers, lost, rules, global, groups)
   if (!is.null(reopens)) {
-    reopened <- wildcard_reopened_read(losers, reopened, rules, reopens,
-                                       as_google)
+    reopened <- wildcard_reopened_read(losers, reopened, rules, global,
+                                       reopens, as_google)
   }
   reported <- Map(function(a, b) union(a, b$global), lost, reopened)
   build <- function(k) {
@@ -8353,6 +8359,7 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
     rows <- build(which(!keys %in% unread))
     attr(rows, "owned") <- owned
   }
+  attr(rows, "stopped") <- attr(reopened, "stopped")
   rows
 }
 
@@ -8549,31 +8556,43 @@ wildcard_reopened_disallows <- function(losers, lost, rules, global, groups) {
 # reader_reopens()). Google's matcher counts each `*` and a final `$` in a
 # pattern's length and Yandex's does not, so an Allow that wins by them there
 # can lose here, or another one decide (#105, #107). With `as_google`, the rows
-# are said to be Google's reading (nul_reading_sentence()).
-wildcard_reopened_read <- function(losers, reopened, rules, reopens,
+# are said to be Google's reading (nul_reading_sentence()). The `*` Disallows
+# (`global`) are read in line order. Where a matcher is not asked about them
+# all, these crawlers keep only those before the first such one, and the
+# "stopped" attribute holds slash_stop()'s counts.
+wildcard_reopened_read <- function(losers, reopened, rules, global, reopens,
                                    as_google = FALSE) {
   reader <- crawler_reader(vapply(losers, `[[`, "", "crawler"))
-  some <- vapply(reopened, nrow, 0L) > 0L
-  for (own in c("bing", "yandex")) {
-    at <- which(some & reader == own)
-    if (length(at) > 0L) {
-      reopened[at] <- wildcard_reopened_ask(
-        losers[at], reopened[at], rules,
-        function(...) reopens(own, ...), as_google
-      )
-    }
+  asked <- which(vapply(reopened, nrow, 0L) > 0L & reader != "google")
+  if (length(asked) == 0L) {
+    return(reopened)
   }
+  of <- sort(unique(unlist(lapply(reopened[asked], `[[`, "global"))))
+  cut <- Inf
+  for (own in unique(reader[asked])) {
+    at <- asked[reader[asked] == own]
+    read <- wildcard_reopened_ask(losers[at], reopened[at], rules,
+                                  function(...) reopens(own, ...), as_google)
+    reopened[at] <- read$reopened
+    cut <- min(cut, read$cut)
+  }
+  reopened[asked] <- lapply(reopened[asked], function(found) {
+    found[found$global < cut, , drop = FALSE]
+  })
+  attr(reopened, "stopped") <- slash_stop(global, of, sum(of < cut))
   reopened
 }
 
 # wildcard_reopened_read() for the crawlers of one matcher, asked by `ask`,
-# reader_reopens() for it. Of each crawler's witnesses for a `*` Disallow,
-# `path` and then the `others`, the first one its matcher allows by an Allow of
-# its groups, and that Allow; a Disallow with none is left out. With `as_google`
-# that is `path` by the Allow Google's matcher uses, or none. Where its matcher
-# gives no answer about `path`, that stays, as Google's reads it. A `*` Disallow
-# that Bing's matcher makes the crawler obey keeps its path: the row says so
-# (wildcard_row_message()).
+# reader_reopens() for it: `reopened`, and `cut`, the first `*` Disallow, as an
+# index into `global`, not asked about for every crawler, or Inf. Of each
+# crawler's witnesses for a `*` Disallow, `path` and then the `others`, the
+# first one its matcher allows by an Allow of its groups, with that Allow and
+# the line of the `*` Disallow that the matcher reads; a Disallow with none is
+# left out. With `as_google` that is `path` by the lines Google's matcher uses,
+# or none. Where its matcher gives no answer about `path`, that stays, as
+# Google's reads it. A `*` Disallow that Bing's matcher makes the crawler obey
+# keeps its path: the row says so (wildcard_row_message()).
 wildcard_reopened_ask <- function(losers, reopened, rules, ask,
                                   as_google = FALSE) {
   column <- function(name) {
@@ -8581,39 +8600,66 @@ wildcard_reopened_ask <- function(losers, reopened, rules, ask,
   }
   owner <- rep(seq_along(reopened), vapply(reopened, nrow, 0L))
   key <- vapply(losers, `[[`, "", "crawler")[owner]
+  of <- column("global")
   star <- column("star_line")
   path <- column("path")
   allow <- match(column("allow_line"), rules$line)
   kept <- unlist(Map(function(loser, found) {
     found$star_line %in% loser$obeyed$bing
   }, losers, reopened), use.names = FALSE)
+  # Each crawler's groups, as one number with the crawler's own.
+  groups <- unlist(lapply(seq_along(losers), function(k) {
+    k * 1e9 + losers[[k]]$groups
+  }))
+  cut <- Inf
   for (tried in c(list(as.list(path)),
                   if (!as_google) list(column("others")))) {
-    left <- which(!kept)
+    left <- which(!kept & of < cut)
+    left <- left[order(of[left])]
     found <- ask(key[left], tried[left], star[left])
+    cut <- min(cut, of[left[seq_along(left) > attr(found, "asked")]])
     at <- left[found$at]
     rule <- match(found$line, rules$line)
     # No answer about `path`, which comes first, leaves it Google's Allow.
     rule <- ifelse(is.na(found$line) & found$path == path[at], allow[at], rule)
-    own <- as.logical(Map(function(loser, one) one %in% loser$rows,
-                          losers[owner[at]], rule))
-    hit <- which(own & (!as_google | rule == allow[at]))
+    own <- (owner[at] * 1e9 + rules$group[rule]) %in% groups
+    hit <- which(own & (!as_google |
+                          (rule == allow[at] & found$star == star[at])))
     hit <- hit[!duplicated(at[hit])]
     path[at[hit]] <- found$path[hit]
     allow[at[hit]] <- rule[hit]
+    star[at[hit]] <- found$star[hit]
     kept[at[hit]] <- TRUE
   }
-  Map(function(found, at) {
+  read <- Map(function(found, at) {
     found$path <- path[at]
+    found$star_line <- star[at]
+    found$star_value <- rules$value[match(star[at], rules$line)]
     found$allow_line <- rules$line[allow[at]]
     found$allow_value <- rules$value[allow[at]]
     found[kept[at], , drop = FALSE]
   }, reopened, split(seq_along(owner), owner))
+  list(reopened = read, cut = cut)
 }
 
-# Whether Yandex's matcher too reopens each path of `found`, by the Allow it
-# names, for each crawler of a row's `members` (`reopens`, reader_reopens()).
-# FALSE where that is more than `most` questions.
+# The opening of the rule_check_stopped row where these crawlers' matchers are
+# not asked about every reopened `*` Disallow (wildcard_reopened_read()).
+wildcard_reopen_stop_intro <- function(stop) {
+  rules <- if (stop$found == 1L) {
+    "1 `User-agent: *` Disallow"
+  } else {
+    sprintf("%d `User-agent: *` Disallows", stop$found)
+  }
+  sprintf(paste0(
+    "This file has %s, such as '%s', that an Allow for one of Yandex's or ",
+    "Bing's crawlers reopens as Google's matcher reads the file. For each ",
+    "one, the validator also asks that crawler's own matcher."
+  ), rules, query_parameter_cap(stop$value, 40L))
+}
+
+# Whether Yandex's matcher too reopens each path of `found`, by the Allow and
+# for the `*` Disallow it names, for each crawler of a row's `members`
+# (`reopens`, reader_reopens()). FALSE where that is more than `most` questions.
 wildcard_reopened_on_yandex <- function(members, found, reopens, most = 1e4) {
   key <- vapply(members, `[[`, "", "crawler")
   n <- nrow(found)
@@ -8624,7 +8670,8 @@ wildcard_reopened_on_yandex <- function(members, found, reopens, most = 1e4) {
   read <- reopens("yandex", rep(key, each = n), as.list(found$path[each]),
                   found$star_line[each])
   nrow(read) == length(each) &&
-    identical(read$line, found$allow_line[each[read$at]])
+    identical(read$line, found$allow_line[each[read$at]]) &&
+    identical(read$star, found$star_line[each[read$at]])
 }
 
 wildcard_reopen_none <- function() {
@@ -8779,6 +8826,7 @@ wildcard_reopen_rows <- function(losers, reopened, groups, reopens = NULL) {
     # (review of bc71586).
     paste(losers[[i]]$first_group, losers[[i]]$one_group,
           paste(reopened[[i]]$global, collapse = ","),
+          paste(reopened[[i]]$star_line, collapse = ","),
           paste(reopened[[i]]$allow_line, collapse = ","),
           paste(reopened[[i]]$path, collapse = "\n"))
   }, "")

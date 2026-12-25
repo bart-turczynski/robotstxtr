@@ -764,8 +764,10 @@ most. Info, not a warning, when only an every-path Allow such as
 \code{Allow: /} reopens them (an explicit grant). Not for
 \code{AdsBot-Google}, \code{AdsBot-Google-Mobile},
 \code{Mediapartners-Google} and \code{APIs-Google}. Anchored on the
-group's first User-agent line. Not reported for a body cut at
-\code{max_bytes}. \cr
+group's first User-agent line. Past a fixed amount of work, as for
+\code{rule_slash_split}, a path for one of Yandex's or Bing's crawlers
+is not named and \code{rule_check_stopped} says so. Not reported for a
+body cut at \code{max_bytes}. \cr
 \code{wildcard_rules_not_inherited} \tab info \tab
 A named User-agent group lacks some \code{User-agent: *} rules, which
 its crawlers therefore do not obey; rules
@@ -1099,8 +1101,9 @@ The file is too large for \code{disallow_tied_for_some} and
 \code{rule_slash_split}, \code{rule_end_anchor_query},
 \code{rule_query_parameter_valueless},
 \code{allow_reopens_through_query},
-\code{rule_render_resource_blocked} or
-\code{rule_prefix_sibling} to check
+\code{rule_render_resource_blocked},
+\code{rule_prefix_sibling} or, for Yandex's and Bing's crawlers,
+\code{allow_reopens_wildcard_disallow} to check
 every candidate quickly, so the check
 read only the first ones, in line order. The message gives the counts
 found, checked and skipped and names the earliest skipped rule; the
