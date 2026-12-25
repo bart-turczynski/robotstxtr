@@ -159,7 +159,7 @@ object files in `/src/src`, and `src/Makevars` declares no header dependencies.
   `kMaxMatcherWorkUnits`; the Google, Yandex and `rfc9309` matchers have no work cap. The `rfc9309`
   matcher's work on a rule grows with path length times rule length, as Google's does, but it is R code and
   repeats a rule for up to 72 readings of the standard, each with and without letter case, so a
-  rule of a few KB against a path as long can still take many seconds), a compressed
+  rule of a few KB against a path of thousands of characters can take over half a minute, and a larger file minutes), a compressed
   response whose decoded size gets past `max_bytes`, a fetch that escapes `timeout` or
   `redirect_limit`, or a crash of the R process (segfault, `std::terminate`, an
   uncaught C++ exception), as opposed to a classed R error.
