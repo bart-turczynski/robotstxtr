@@ -3,9 +3,9 @@
 ## What this project does and where untrusted input enters
 
 robotstxtr is an R package that answers "may this crawler fetch this URL?" from a
-`robots.txt` document. The answer always comes from compiled C++17 matchers, never from R:
-a bundled snapshot of Google's open-source matcher, plus Bing and Yandex compatibility
-matchers. The package can also fetch `robots.txt` itself over HTTP(S). `rurl` builds the fetch
+`robots.txt` document. Rules are matched by compiled C++17 matchers, a bundled snapshot of
+Google's open-source matcher plus Bing and Yandex compatibility matchers, and, for the `rfc9309`
+backend and reader only, by a matcher written in R. The package can also fetch `robots.txt` itself over HTTP(S). `rurl` builds the fetch
 origins, and every request goes through the `ssrfr` package, which checks the target, resolves
 the name once and connects only to an address it checked.
 
@@ -26,7 +26,7 @@ Untrusted input:
   `robots_validate_url()`, and the URLs in the comparison functions' tables), parsed by `rurl`,
   by `ssrfr` (with `rurl` and libcurl), and lexically by the package's own C++ request-target
   extractors.
-- **Product tokens** (`user_agent`, `robots_product_token`), passed into the native matchers.
+- **Product tokens** (`user_agent`, `robots_product_token`), passed into the matchers.
 
 Trusted: the calling R code and its options (`timeout`, `connect_timeout`, `max_bytes`,
 `redirect_limit`, `safety_level`, `fetch_user_agent`, `fetch_allow_ranges`, `matcher_backend`,
@@ -49,11 +49,16 @@ Most important: native code that parses untrusted bytes.
   (raw-to-string conversion, UTF-8 checks, `Rf_mkCharLenCE()` encoding marks, body-index
   bounds, byte-preserving request-target extraction, lifetimes of parsed policies).
 
+Also important: `R/match-rfc9309-v1.R`, the `rfc9309` matcher, which parses the same untrusted
+bytes, tokens and targets in R. A memory bug is out of its reach; wrong results and slow input
+are not.
+
 Also important: the fetch path in R.
 
 - `R/acquire.R` is the only place a request is made. It builds one `ssrfr` policy per origin
   (`acquire_policy()`), prepares and fetches each hop through `ssrfr::ssrf_prepare_hop()` and
-  `ssrfr::ssrf_fetch()`, and runs the redirect loop itself: which 3xx is followed, the loop
+  `ssrfr::ssrf_fetch()` (with `robots_capture()` on, `ssrf_prepare_hop_diagnostic()` and
+  `ssrf_fetch_private()`, under the same policy), and runs the redirect loop itself: which 3xx is followed, the loop
   check, an empty authority, and the caller's `redirect_limit` (five by default).
 - `R/acquire-map.R` turns `ssrfr`'s refusals and failures into the package's outcomes. A code it
   does not know is an error, never a result.
@@ -151,7 +156,7 @@ object files in `/src/src`, and `src/Makevars` declares no header dependencies.
   `fetch_allow_ranges` entry.
 - **Medium**: denial of service from small untrusted input: a body or URL that makes a
   matcher take unbounded CPU or memory (the Bing core is meant to stop at
-  `kMaxMatcherWorkUnits`; the Google and Yandex matchers have no work cap), a compressed
+  `kMaxMatcherWorkUnits`; the Google, Yandex and `rfc9309` matchers have no work cap), a compressed
   response whose decoded size gets past `max_bytes`, a fetch that escapes `timeout` or
   `redirect_limit`, or a crash of the R process (segfault, `std::terminate`, an
   uncaught C++ exception), as opposed to a classed R error.
@@ -184,8 +189,9 @@ object files in `/src/src`, and `src/Makevars` declares no header dependencies.
   `invalid_request_target`) are the contract, not failures to decide.
 - The Bing backend records `bingbot` and `adidxbot`, the Yandex backend `YandexBot`, `Yandex`
   and `YandexAdditionalBot`. Any other token of ASCII letters, `_` and `-` gets that core's
-  generic group selection; a token outside that grammar gets no decision. The Google backend
-  applies Google semantics to every such token.
+  generic group selection, and the Google backend applies Google semantics to it. The
+  `robots_evaluate_*_v1()` functions give no decision for a token outside that grammar. The
+  `allowed_by_robots_*()` functions pass any non-empty token to the Google matcher as given.
 - HTTP-to-HTTPS redirect upgrades are allowed at both safety levels, and HTTPS-to-HTTP
   redirects under `safety_level = "crawler"`.
 - Style or whitespace in vendored files, and outdated dependencies with no reachable path.

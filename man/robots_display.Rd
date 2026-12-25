@@ -96,7 +96,7 @@ a range in \code{fetch_allow_ranges};
 \item the \code{detail} field of a \code{robotstxtr_acquisition_error} condition.
 }
 
-Other warnings and errors name a file or document by its row number.
+Other warnings and errors about one file or document give its row number.
 }
 
 \examples{
