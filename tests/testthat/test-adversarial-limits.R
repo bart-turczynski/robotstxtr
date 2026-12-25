@@ -80,6 +80,34 @@ test_that("the rfc9309 matcher stays fast on rules made of stars", {
   )
 })
 
+test_that("the rfc9309 matcher reads each rule of a file by itself", {
+  # #115. All rules of a file are split and matched together. Each must get
+  # what it gets alone: an escape cut short at a rule's end, a `$` that ends
+  # one rule only and a rule that ends in `*` must not reach into the next.
+  text <- c("/a%", "41", "/a%4", "1", "/a$", "/a$b", "/a*", "2Fb", "/A", "/a",
+            "*", "$", "%2a", "/%61", "/*?b=", "/a|", "/caf%C3%A9", "/*2")
+  rules <- lapply(text, function(p) {
+    list(pattern = charToRaw(p), written = nchar(p))
+  })
+  p <- rfc9309_reading_p_v1()
+  other <- p
+  other[c("inner_dollar", "star_unit")] <- c("literal", "unit")
+  for (path in c("/", "/a", "/A%2Fb", "/a$b", "/a|?b=1")) {
+    units <- rfc9309_units_v1(charToRaw(path))
+    for (x in list(p, other)) {
+      target <- rfc9309_canonical_target_v1(units, x)
+      together <- rfc9309_rule_matches_v1(rules, target, x)
+      for (k in seq_along(rules)) {
+        alone <- rfc9309_rule_matches_v1(rules[k], target, x)
+        expect_identical(together$match[[k]], alone$match[[1L]],
+                         info = paste(path, text[[k]]))
+        expect_identical(together$triggers[k, ], alone$triggers[1L, ],
+                         info = paste(path, text[[k]]))
+      }
+    }
+  }
+})
+
 test_that("long quoted Content-Type parameters finish within bound", {
   # RFC 9110 section 5.6.4: a 64 KiB quoted value and a 32 KiB quoted-pair
   # string must parse in one pass rather than copying byte by byte.

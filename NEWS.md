@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* The `rfc9309` matcher is several times faster on files with many rules or very long ones, with the same answers (#115).
+
 * The `rfc9309` matcher is much faster on rules with thousands of `*`, and its time no longer grows with the square of a file's length; its answers are the same (#103).
 
 * A robots.txt or redirect packed in anything but one whole layer of `gzip`, such as `deflate` or `br`, is now a `network_error`; a 4xx or 5xx keeps its status (#110).
