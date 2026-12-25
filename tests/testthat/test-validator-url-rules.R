@@ -104,3 +104,34 @@ test_that("empty, duplicate, tie, and reopen rule interactions fire cleanly", {
     vu_check(cs$b, cs$code, cs$line)
   }
 })
+
+# The rule_end_anchor_query message for one group of Disallows.
+vu_end_anchor <- function(...) {
+  d <- robots_validate_text(paste0(
+    paste(c("User-agent: *", sprintf("Disallow: %s", c(...))),
+          collapse = "\n"), "\n"
+  ))$diagnostics
+  d$message[d$code == "rule_end_anchor_query"]
+}
+
+test_that("an end anchor after a query parameter's value gets a row", {
+  message <- vu_end_anchor("/*wordfence_logHuman=1$")
+  expect_length(message, 1L)
+  expect_match(message, "but not '/xwordfence_logHuman=1?x=1'", fixed = TRUE)
+})
+
+test_that("the other shapes of an end anchor each get a row", {
+  shapes <- c(
+    # A file type, a landing page, a feed, a print view, a login page.
+    "/*.pdf$", "/*.php$", "/lp/offer$", "/*/feed$", "/*/feed/$", "/*/print$",
+    "/login$", "/*/login.html$",
+    # An empty query, and a `=` that no `*` puts in a query.
+    "/x?$", "/page=2$", "/*/page=2$", "/a=1/*/print$"
+  )
+  for (value in shapes) {
+    message <- vu_end_anchor(value)
+    expect_length(message, 1L)
+    fix <- sub("[?]?[$]$", "?", value)
+    expect_match(message, sprintf("add 'Disallow: %s'", fix), fixed = TRUE)
+  }
+})
