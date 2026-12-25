@@ -3061,6 +3061,16 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     add_chunk(line, severity, code, directive, raw_text, message)
   }
 
+  # The same for any number of rows, each with the text of its line.
+  add_rows <- function(line, severity, code, directive, message) {
+    raw_text <- rep(NA_character_, length(line))
+    has_line <- !is.na(line) & line <= line_count
+    raw_text[has_line] <- vapply(raw_lines[line[has_line]],
+                                 render_validation_line, "",
+                                 USE.NAMES = FALSE)
+    add_chunk(line, severity, code, directive, raw_text, message)
+  }
+
   # Computed once here: the byte_order_mark row reads Bing's line kinds
   # (`groups$bing`), the empty-Disallow note (ROBO-vyystald) reads it in the
   # loop below, and the group checks after it.
@@ -3797,541 +3807,22 @@ validate_document_bytes <- function(bytes, source_id, source_type,
     assign(key, chunk, envir = diag_env)
   }
 
-  # The group checks read the parser's groups. With a NUL in the file (already
-  # a `nul_byte` error) those are Google's groups only: the parser and
-  # Google's matcher end a line at its first NUL (ROBO-pvqrfvol, after
-  # Google's robots.cc). So each such finding names Google's reading
-  # (ROBO-xuusttbp), and only that: no source says how Bing or Yandex read
-  # a NUL. The package's Bing backend keeps it as payload, but
-  # design/robotstxtbing-v2-spec.md section 9.1 calls that project
-  # behavior, and inst/yandex-corpus has no NUL case (ROBO-xvbrlqln).
-  # A NUL after a line's first `#` sits in a comment every engine ignores,
-  # so it changes no group and needs no note.
-  nul_active <- vapply(raw_lines[nul_lines], function(line_bytes) {
-    hash <- match(as.raw(0x23), line_bytes)
-    is.na(hash) || match(as.raw(0x00), line_bytes) < hash
-  }, logical(1L))
-  nul_reading <- if (any(nul_active)) {
-    " This is Google's reading, which ends each line at its first NUL."
-  } else {
-    ""
-  }
-  # Google's matcher reads a User-agent value only up to its first byte
-  # outside [A-Za-z_-], so the group names another crawler than written,
-  # or none (ROBO-zvhrayhx); the row states the effect and is a warning
-  # only when a Google crawler reads the cut (ROBO-txnzyugl). A line past
-  # Google's window is not `noted`, so it gets no row.
-  agents <- groups$agents
-  # A `*` group Google reads (ROBO-vcyuktrf): in a body over its 512,000
-  # bytes, only one whose `User-agent: *` line ends inside them, for the
-  # rows' sentences on where a crawler no group names goes.
-  # `agent_read`: each User-agent line ends inside them, for the AI-reader
-  # rows, which count only those lines (ROBO-frmysrfv).
-  agent_read <- inside[agents$line]
-  global_read <- has_global_group && any(agent_read[agents$global])
-  # A versioned ClaudeBot value is a warning: ClaudeBot reads the whole
-  # value, so the line does not name it (ROBO-frmysrfv).
-  found <- user_agent_cut_rows(agents, has_global_group,
-                               groups$groups$group[groups$groups$global],
-                               over_window,
-                               global_read = global_read,
-                               whole_value = claudebot_versioned_rows(
-                                 groups, truncated = body_truncated,
-                                 read = agent_read
-                               ))
-  if (nrow(found) > 0L) {
-    add_chunk(
-      found$line, found$severity, found$code, found$directive,
-      vapply(raw_lines[found$line], render_validation_line, "",
-             USE.NAMES = FALSE),
-      found$message
-    )
-  }
-  # A value holding a second directive key (ROBO-bkzqgvai): on a User-agent
-  # line it takes the user_agent_cut row's place. Both state what Google
-  # reads, so a line it drops at the end of its window gets neither.
-  hidden <- hidden[inside[hidden$line], , drop = FALSE]
-  if (nrow(hidden) > 0L) {
-    add_chunk(
-      hidden$line, "warning", "directive_in_value", hidden$directive,
-      vapply(raw_lines[hidden$line], render_validation_line, "",
-             USE.NAMES = FALSE),
-      directive_in_value_messages(
-        hidden, groups, has_global_group,
-        joined_found$line[joined_found$code ==
-                            "user_agent_joined_across_directive"],
-        body_truncated, over_window, global_read = global_read
-      )
-    )
-  }
-  # A value that looks like a misspelling of a listed crawler
-  # (ROBO-zinrdljp), after the rows on its odd characters.
-  claude_user <- claude_reads_bytes(bytes)
-  found <- user_agent_near_miss_rows(
-    groups, raw_lines, bytes, agent_read, extra_crawlers,
-    truncated = body_truncated, fetched = source_type != "supplied",
-    claude_user = claude_user, nul_reading = nul_reading, budget = budget
+  # The group and rule checks (R/validation-checks.R).
+  run_group_rule_checks(
+    doc = list(
+      bytes = bytes, raw_lines = raw_lines, parsed = parsed, inside = inside,
+      groups = groups, views = views, has_bom = has_bom,
+      nul_counts = nul_counts, body_truncated = body_truncated,
+      over_window = over_window
+    ),
+    known = list(
+      hidden = hidden, joined = joined_found, escape_twin = escape_twin,
+      prefix_stated = prefix_stated, tied_canonical = tied_canonical,
+      tied = tied, duplicates = duplicates
+    ),
+    add_rows = add_rows, fetched = source_type != "supplied",
+    budget = budget, extra_crawlers = extra_crawlers
   )
-  if (nrow(found) > 0L) {
-    add_chunk(
-      found$line, found$severity, found$code, found$directive,
-      vapply(raw_lines[found$line], render_validation_line, "",
-             USE.NAMES = FALSE),
-      found$message
-    )
-  }
-  # `Claude`, a product name and not a crawler's (#55).
-  found <- user_agent_product_name_rows(groups$agents, raw_lines, found$line,
-                                        truncated = body_truncated)
-  if (nrow(found) > 0L) {
-    add_chunk(
-      found$line, found$severity, found$code, found$directive,
-      vapply(raw_lines[found$line], render_validation_line, "",
-             USE.NAMES = FALSE),
-      found$message
-    )
-  }
-  # The AI-training policy token (ROBO-kzyfejcv). A cut body is checked on
-  # the lines before the cut: a User-agent line past it could still join
-  # the last group (stacking the token, or making a token-only group
-  # mixed), and rules past it are unread, which the info says.
-  found <- ai_training_diagnostics(groups, parsed, views,
-                                   truncated = body_truncated)
-  if (nrow(found) > 0L) {
-    add_chunk(
-      found$line, found$severity, found$code, found$directive,
-      vapply(raw_lines[found$line], render_validation_line, "",
-             USE.NAMES = FALSE),
-      paste0(found$message, nul_reading)
-    )
-  }
-  # A User-agent line Google joins to the open group across a directive, or
-  # across blank and comment lines only (ROBO-xepnhfgs).
-  found <- joined_found
-  joined_lines <- found$line
-  if (nrow(found) > 0L) {
-    add_chunk(
-      found$line, found$severity, found$code, found$directive,
-      vapply(raw_lines[found$line], render_validation_line, "",
-             USE.NAMES = FALSE),
-      paste0(found$message, nul_reading)
-    )
-  }
-  # A named group drops the `*` rules for its crawlers (ROBO-gfjotdrr). On
-  # a cut body a group's rules may lie past the cut, so it is skipped. Its
-  # rows are added below; its lines are known here for the repeat check.
-  # Every check a cut body skips asks cut_runs() (validation_cut_skips).
-  # Claude-User reads a body that is not valid UTF-8 otherwise than these
-  # checks do, so its statements are left out there (`claude_user`, above).
-  bing_follows <- bing_crawler_follows(views)
-  inheritance <- if (cut_runs("wildcard_disallows_not_inherited",
-                              body_truncated)) {
-    wildcard_inheritance_diagnostics(
-      groups, claude_user = claude_user,
-      obeyed = if (!is.null(bing_follows)) {
-        bing_yandex_rule_lines(bytes, bing_follows)
-      }
-    )
-  } else {
-    list()
-  }
-  inheritance_owned <- attr(inheritance, "owned")
-  if (is.null(inheritance_owned)) {
-    inheritance_owned <- unlist(lapply(inheritance, `[[`, "owned"))
-  }
-  # A crawler named again in a later group (ROBO-vnhirero); a line a join,
-  # cut, hidden-directive or inheritance report owns is skipped (one line,
-  # one report). A cut line that Google drops at its window is skipped too,
-  # though it has no report: this row says what Google reads.
-  owned_lines <- c(joined_lines, agents$line[agents$cut | agents$hidden],
-                   inheritance_owned)
-  found <- repeated_group_diagnostics(groups, skip = owned_lines,
-                                      claude_user = claude_user,
-                                      has_bom = has_bom,
-                                      bing_follows = bing_follows,
-                                      views = views)
-  if (nrow(found) > 0L) {
-    add_chunk(
-      found$line, found$severity, found$code, found$directive,
-      vapply(raw_lines[found$line], render_validation_line, "",
-             USE.NAMES = FALSE),
-      paste0(found$message, nul_reading)
-    )
-  }
-  # A name repeated within one group (ROBO-wnuttuit), skipping the same lines.
-  found <- user_agent_duplicate_in_group_diagnostics(groups,
-                                                     skip = owned_lines,
-                                                     claude_user = claude_user,
-                                                     has_bom = has_bom,
-                                                     views = views)
-  if (nrow(found) > 0L) {
-    add_chunk(
-      found$line, found$severity, found$code, found$directive,
-      vapply(raw_lines[found$line], render_validation_line, "",
-             USE.NAMES = FALSE),
-      paste0(found$message, nul_reading)
-    )
-  }
-  # Separate groups with the same rules as written, which could share one
-  # group (ROBO-rdxgnqhw). A line past a cut could still join a group, so a
-  # cut body is skipped. A joined or cut User-agent line, and a line a NUL
-  # cuts on Google's reading only, keep their group out. The rules as
-  # written are read here once; the trailing-slash checks below reuse them.
-  # These lines are Google's, and Google and the package's Bing and Yandex
-  # backends all end a line at a lone CR too (robotstxtbing 0.2.0,
-  # robotstxtyandex 0.3.0; ROBO-gwmdrbrv), so a body with CR line ends
-  # runs. The whole check is skipped for a body over 512,000 bytes, the
-  # engine window: the
-  # package's `yandex` ruleset reads a fetched file over 512,000 bytes as
-  # allow-all (ROBO-wjgpdpcv; Yandex documents 500 KB,
-  # design/engine-profiles.md section 7, [documented]), and Google reads only
-  # the first 512,000 bytes, so a group moved across that limit changes its
-  # rules.
-  # A User-agent line whose value holds a second directive key is cut, or
-  # makes its group a `*` group, so its group is out already (ROBO-bkzqgvai).
-  # `written` is read on a cut body too, so no check that reads it can see
-  # the per-line `written` of the rule-value loop above.
-  rule_line <- groups$rules$line
-  written <- slash_written_rules(
-    raw_lines[rule_line], rule_line,
-    parsed$missing_colon[match(rule_line, parsed$line)], groups$rules$empty
-  )
-  if (cut_runs("user_agent_groups_same_rules", body_truncated)) {
-    found <- if (over_window) {
-      ai_training_rows()
-    } else {
-      same_rules_group_diagnostics(
-        groups, parsed, written, raw_lines,
-        skip = c(joined_lines, agents$line[agents$cut], nul_lines[nul_active])
-      )
-    }
-    if (nrow(found) > 0L) {
-      add_chunk(
-        found$line, found$severity, found$code, found$directive,
-        vapply(raw_lines[found$line], render_validation_line, "",
-               USE.NAMES = FALSE),
-        paste0(found$message, nul_reading)
-      )
-    }
-  }
-  # An empty Disallow and a full block one crawler follows: Google and Bing
-  # block, Yandex allows (ROBO-vnhirero). A cut body is skipped: lines past
-  # the cut could add an Allow.
-  if (cut_runs("empty_disallow_with_full_block", body_truncated)) {
-    found <- empty_disallow_full_block_diagnostics(
-      groups, bing_follows = bing_follows, views = views
-    )
-    if (nrow(found) > 0L) {
-      add_chunk(
-        found$line, "warning", "empty_disallow_with_full_block", "disallow",
-        vapply(raw_lines[found$line], render_validation_line, "",
-               USE.NAMES = FALSE),
-        paste0(found$message, nul_reading)
-      )
-    }
-  }
-  for (found in inheritance) {
-    add_diagnostic(
-      found$line, found$severity, found$code, "user-agent",
-      paste0(found$message, nul_reading)
-    )
-  }
-  # Groups an AI reader does not obey, and a vendor's tokens named in part
-  # (ROBO-frmysrfv). A line past a cut could name the missing token, so a
-  # cut body is skipped; the three codes come from one pass.
-  if (cut_runs("named_group_not_obeyed", body_truncated) &&
-        cut_runs("wildcard_group_not_obeyed", body_truncated) &&
-        cut_runs("agent_family_partial", body_truncated)) {
-    found <- ai_reader_group_diagnostics(groups, read = agent_read)
-    if (nrow(found) > 0L) {
-      add_chunk(
-        found$line, found$severity, found$code, found$directive,
-        vapply(raw_lines[found$line], render_validation_line, "",
-               USE.NAMES = FALSE),
-        paste0(found$message, nul_reading)
-      )
-    }
-  }
-  # A Disallow query holding `/`, which Claude-User reads as `%2F`
-  # (ROBO-zhoqyxnx). A line past a cut could name Claude-User and take its
-  # rules from `*`, so a cut body is skipped. A rule line past Google's
-  # 512,000 bytes does not count, nor a Disallow an identical Allow ties.
-  # The row is Claude-User's alone, so a body Claude-User reads decoded
-  # draws none (claude_reads_bytes()).
-  if (cut_runs("query_slash_encoded", body_truncated) && claude_user) {
-    rule_read <- inside[groups$rules$line]
-    found <- query_slash_diagnostics(
-      groups, read = agent_read, rule_read = rule_read,
-      skip = vapply(tied_canonical, `[[`, integer(1L), "line")
-    )
-    if (nrow(found) > 0L) {
-      add_chunk(
-        found$line, found$severity, found$code, found$directive,
-        vapply(raw_lines[found$line], render_validation_line, "",
-               USE.NAMES = FALSE),
-        paste0(found$message, nul_reading)
-      )
-    }
-  }
-  # A Disallow an identical Allow ties never applies (ROBO-fdhmlvwm).
-  # Lines past a cut can only add Allows or groups, which cannot revive
-  # it, so a cut body is checked too. `tied` was found before the directive
-  # loop, which reads it (ROBO-xekipkgh).
-  for (found in tied) {
-    if (prefix_stated[[found$line]]) {
-      next
-    }
-    add_diagnostic(
-      found$line, "warning", "disallow_tied_by_allow", "disallow",
-      paste0(found$message, nul_reading)
-    )
-  }
-  # A rule an earlier identical rule already gives the same crawlers has
-  # no effect (ROBO-xexjgecr). Lines past a cut cannot give it one, so a
-  # cut body is checked too.
-  # Its rows go in as one frame: a file can repeat thousands of rules.
-  # A lower-case-escape twin's own row reports it (ROBO-nvzzjubl), so it
-  # is left out here, as a duplicate and as the earlier line one names.
-  # `duplicates` was found before the directive loop, which reads it.
-  found <- duplicates
-  if (nrow(found) > 0L) {
-    add_chunk(
-      found$line, "info", "duplicate_rule", found$type,
-      vapply(raw_lines[found$line], render_validation_line, "",
-             USE.NAMES = FALSE),
-      paste0(found$message, nul_reading)
-    )
-  }
-  # A query-parameter rule that misses the parameter in a later position
-  # (ROBO-fuhcwaom). An `&` twin past a cut could silence it, so a cut body
-  # is skipped; a lower-case-escape twin is left out, as above.
-  # A twin cut by a NUL is Google's reading only: the package's Bing and
-  # Yandex matchers read another rule, which still misses the URL, so it
-  # silences nothing.
-  if (cut_runs("rule_query_parameter_position", body_truncated)) {
-    nul_rules <- groups$rules$line[nul_counts[groups$rules$line] > 0L &
-                                     !groups$rules$empty]
-    nul_cut <- nul_rules[vapply(raw_lines[nul_rules], rule_cut_by_nul,
-                                logical(1L))]
-    found <- query_parameter_position_diagnostics(
-      groups, skip = which(!is.na(escape_twin)), nul_cut = nul_cut
-    )
-    if (nrow(found) > 0L) {
-      add_chunk(
-        found$line, "info", "rule_query_parameter_position", found$type,
-        vapply(raw_lines[found$line], render_validation_line, "",
-               USE.NAMES = FALSE),
-        paste0(found$message, nul_reading)
-      )
-    }
-  }
-  # Disallows whose pattern holds a query delimiter: robots.txt controls
-  # crawling, not indexing (ROBO-jnnnkyat). One note for the file. A cut
-  # body is checked too, on the bytes read: a line past the cut that would
-  # tie a Disallow is not seen.
-  found <- query_index_note_diagnostics(
-    groups, skip = c(which(!is.na(escape_twin)),
-                     vapply(tied, `[[`, integer(1L), "line"))
-  )
-  if (nrow(found) > 0L) {
-    add_diagnostic(
-      found$line, "info", "rule_query_crawl_not_index", "disallow",
-      paste0(found$message, nul_reading)
-    )
-  }
-  # Allow and Disallow patterns led by `*`, outside RFC 9309's path-pattern
-  # grammar (ROBO-ktmnbirm). One note for the file. Each line is read on its
-  # own, so a cut body is checked too, on the lines read. It takes no NUL
-  # sentence: whether it fires never depends on a NUL (a value led by `*`
-  # before a NUL is led by `*` on every reading), and the value it quotes
-  # is Google's, cut at the NUL.
-  found <- star_led_pattern_diagnostics(groups)
-  if (nrow(found) > 0L) {
-    add_diagnostic(found$line, "info", "rule_star_led_pattern",
-                   found$directive, found$message)
-  }
-  # An Allow and a Disallow that Google and Bing rank one way and Yandex the
-  # other, by how they count `*` and a final `$` (ROBO-uhmkmzfw). A later
-  # rule could decide the path instead, so a cut body is skipped. The
-  # message names each reader's answer, so it takes no NUL sentence.
-  if (cut_runs("rule_wildcard_length_split", body_truncated)) {
-    found <- rule_length_split_diagnostics(
-      bytes, groups, function() rule_readings(bytes, groups, views),
-      budget = budget
-    )
-    if (nrow(found) > 0L) {
-      add_chunk(
-        found$line, "warning", "rule_wildcard_length_split", "disallow",
-        vapply(raw_lines[found$line], render_validation_line, "",
-               USE.NAMES = FALSE),
-        found$message
-      )
-    }
-    if (!is.null(attr(found, "stopped"))) {
-      add_diagnostic(
-        NA_integer_, "info", "rule_check_stopped", NA_character_,
-        slash_stop_message("length_split", attr(found, "stopped"))
-      )
-    }
-  }
-  # A literal `P` and `P/` of one type for the same crawlers (ROBO-roypaoox).
-  # Later lines cannot undo a pair, so a cut body is checked too.
-  found <- slash_pair_diagnostics(groups, budget = budget)
-  if (nrow(found) > 0L) {
-    add_chunk(
-      found$line, "info", "rule_slash_pair", found$directive,
-      vapply(raw_lines[found$line], render_validation_line, "",
-             USE.NAMES = FALSE),
-      paste0(found$message, nul_reading)
-    )
-  }
-  # A check that stopped at its work budget says so, once, for the file.
-  if (!is.null(attr(found, "stopped"))) {
-    add_diagnostic(
-      NA_integer_, "info", "rule_check_stopped", NA_character_,
-      slash_stop_message("pair", attr(found, "stopped"))
-    )
-  }
-  # A crawler decides the bare URL `P` and the slash URL `P/` of a literal
-  # rule differently (ROBO-roypaoox). A later Allow could change a decision,
-  # so a cut body is skipped. `written` is the rules as written, read above.
-  if (cut_runs("rule_slash_split", body_truncated)) {
-    found <- slash_split_diagnostics(groups, written = written,
-                                     budget = budget,
-                                     claude_user = claude_user)
-    # A warning where a group naming Claude-User drops a Disallow for it
-    # (ROBO-frmysrfv, slash_claude_user()); not on a body Claude-User reads
-    # decoded (claude_reads_bytes()).
-    if (nrow(found) > 0L) {
-      add_chunk(
-        found$line, found$severity, "rule_slash_split", found$directive,
-        vapply(raw_lines[found$line], render_validation_line, "",
-               USE.NAMES = FALSE),
-        paste0(found$message, nul_reading)
-      )
-    }
-    if (!is.null(attr(found, "stopped"))) {
-      add_diagnostic(
-        NA_integer_, "info", "rule_check_stopped", NA_character_,
-        slash_stop_message("split", attr(found, "stopped"))
-      )
-    }
-  }
-  # A `$`-anchored Disallow that the same path with a query added escapes
-  # (ROBO-nzcvlsvk). A later Disallow could block the witness, so a cut
-  # body is skipped too. A rule a NUL cuts is read as Google cuts it, and its
-  # row names no line to add (ROBO-yhkaugan).
-  if (cut_runs("rule_end_anchor_query", body_truncated)) {
-    nul_rules <- groups$rules$line[nul_counts[groups$rules$line] > 0L &
-                                     !groups$rules$empty]
-    nul_cut <- nul_rules[vapply(raw_lines[nul_rules], rule_cut_by_nul,
-                                logical(1L))]
-    found <- end_anchor_diagnostics(groups, written = written,
-                                    budget = budget, nul_cut = nul_cut)
-    if (nrow(found) > 0L) {
-      add_chunk(
-        found$line, "info", "rule_end_anchor_query", found$directive,
-        vapply(raw_lines[found$line], render_validation_line, "",
-               USE.NAMES = FALSE),
-        paste0(found$message, nul_reading)
-      )
-    }
-    if (!is.null(attr(found, "stopped"))) {
-      add_diagnostic(
-        NA_integer_, "info", "rule_check_stopped", NA_character_,
-        slash_stop_message("end_anchor", attr(found, "stopped"))
-      )
-    }
-  }
-  # A `?name=` Disallow that the same parameter written without a value
-  # escapes (ROBO-aswiwvuu). A later Disallow could block the witness, so a
-  # cut body is skipped too; a lower-case-escape twin is left out. A rule a
-  # NUL cuts is read as Google cuts it, from the groups; `written` is
-  # passed for parity with end_anchor_diagnostics().
-  if (cut_runs("rule_query_parameter_valueless", body_truncated)) {
-    found <- query_valueless_diagnostics(
-      groups, written = written, skip = which(!is.na(escape_twin)),
-      budget = budget
-    )
-    if (nrow(found) > 0L) {
-      add_chunk(
-        found$line, "info", "rule_query_parameter_valueless",
-        found$directive,
-        vapply(raw_lines[found$line], render_validation_line, "",
-               USE.NAMES = FALSE),
-        paste0(found$message, nul_reading)
-      )
-    }
-    if (!is.null(attr(found, "stopped"))) {
-      add_diagnostic(
-        NA_integer_, "info", "rule_check_stopped", NA_character_,
-        slash_stop_message("query_valueless", attr(found, "stopped"))
-      )
-    }
-  }
-  # An Allow led by `*` or `/*` that names a path and so also matches
-  # inside a query, reopening a URL a Disallow blocks (ROBO-micbpqbc). A
-  # later rule could decide the witness, so a cut body is skipped too.
-  if (cut_runs("allow_reopens_through_query", body_truncated)) {
-    found <- allow_reopens_diagnostics(groups, written = written,
-                                       budget = budget)
-    if (nrow(found) > 0L) {
-      add_chunk(
-        found$line, "warning", "allow_reopens_through_query", found$directive,
-        vapply(raw_lines[found$line], render_validation_line, "",
-               USE.NAMES = FALSE),
-        paste0(found$message, nul_reading)
-      )
-    }
-    if (!is.null(attr(found, "stopped"))) {
-      add_diagnostic(
-        NA_integer_, "info", "rule_check_stopped", NA_character_,
-        slash_stop_message("allow_reopen", attr(found, "stopped"))
-      )
-    }
-  }
-  # A Disallow that blocks a file type a page may load to show its
-  # content (ROBO-dwywkpes). A later rule could decide the witness, so a
-  # cut body is skipped too.
-  if (cut_runs("rule_render_resource_blocked", body_truncated)) {
-    found <- render_resource_diagnostics(groups, written = written,
-                                         budget = budget)
-    if (nrow(found) > 0L) {
-      add_chunk(
-        found$line, "info", "rule_render_resource_blocked", found$directive,
-        vapply(raw_lines[found$line], render_validation_line, "",
-               USE.NAMES = FALSE),
-        paste0(found$message, nul_reading)
-      )
-    }
-    if (!is.null(attr(found, "stopped"))) {
-      add_diagnostic(
-        NA_integer_, "info", "rule_check_stopped", NA_character_,
-        slash_stop_message("render_resource", attr(found, "stopped"))
-      )
-    }
-  }
-  # A literal rule whose path the same crawlers' rules also list as a
-  # sibling it matches, with the same type (ROBO-otomgbge). A later rule
-  # could decide the sibling's path, so a cut body is skipped too.
-  if (cut_runs("rule_prefix_sibling", body_truncated)) {
-    found <- prefix_sibling_diagnostics(groups, written = written,
-                                        budget = budget)
-    if (nrow(found) > 0L) {
-      add_chunk(
-        found$line, "info", "rule_prefix_sibling", found$directive,
-        vapply(raw_lines[found$line], render_validation_line, "",
-               USE.NAMES = FALSE),
-        paste0(found$message, nul_reading)
-      )
-    }
-    if (!is.null(attr(found, "stopped"))) {
-      add_diagnostic(
-        NA_integer_, "info", "rule_check_stopped", NA_character_,
-        slash_stop_message("prefix_sibling", attr(found, "stopped"))
-      )
-    }
-  }
 
   # A file with no Allow or Disallow line restricts nothing (RFC 9309
   # section 2.2.1), so a missing User-agent is an error only when rules need
@@ -4473,7 +3964,8 @@ validate_document_bytes <- function(bytes, source_id, source_type,
         nul_free_rules
       )
     )
-  } else if (rule_count == 0L && cut_runs("no_rules", body_truncated)) {
+  } else if (rule_count == 0L && !body_truncated) {
+    # The body_truncated row says so too (cut_skips_sentence()).
     add_diagnostic(
       NA_integer_, "info", "no_rules", NA_character_,
       paste0("Document has no Allow or Disallow rules, so it places no ",
@@ -4627,61 +4119,6 @@ summarize_bulk_rows <- function(rows, found = integer(), note = NULL) {
   rows <- rows[keep, , drop = FALSE]
   rownames(rows) <- NULL
   rows
-}
-
-# The checks a body cut at max_bytes skips (ROBO-mgwiemtw), keyed by the
-# code each reports, in the order validate_document_bytes() runs them, with
-# what each looks for in the words the body_truncated row names it by. Lines
-# past the cut could add rules or User-agent lines that change what these
-# checks find, so they are not run; their rule_check_stopped rows go with
-# them. The wildcard entry stands for all three wildcard inheritance codes.
-# Every guard asks cut_runs() with its code, and
-# test-cut-skips-mgwiemtw.R walks validate_document_bytes() for a guard that
-# reads body_truncated without it. A new check skipped on a cut body adds
-# its code here.
-validation_cut_skips <- c(
-  wildcard_disallows_not_inherited =
-    "`User-agent: *` rules a named group does not inherit",
-  user_agent_groups_same_rules = "groups that could share one set of rules",
-  empty_disallow_with_full_block = "an empty Disallow beside a full block",
-  named_group_not_obeyed = "a named group its crawler does not obey",
-  wildcard_group_not_obeyed = "a `User-agent: *` group a crawler ignores",
-  agent_family_partial = "a vendor's robots.txt tokens named in part",
-  query_slash_encoded =
-    "a Disallow whose query holds a `/` Claude-User reads as `%2F`",
-  rule_query_parameter_position =
-    "a query parameter rule that misses the parameter in a later position",
-  rule_wildcard_length_split =
-    "an Allow and a Disallow that readers rank apart by how they count `*`",
-  rule_slash_split =
-    "a path whose bare and slash forms get different decisions",
-  rule_end_anchor_query =
-    "a `$` rule that the same path with a query added gets past",
-  rule_query_parameter_valueless =
-    "a query parameter rule that the parameter without a value gets past",
-  allow_reopens_through_query =
-    "an Allow that reopens a blocked path through a query",
-  rule_render_resource_blocked =
-    "a Disallow that blocks page resources such as scripts or styles",
-  rule_prefix_sibling =
-    "a rule that also matches a longer path listed separately",
-  no_rules = "the note that the file has no rules"
-)
-
-# TRUE when the check that reports `code`, a validation_cut_skips name,
-# runs: on every body but one cut at max_bytes. A code missing from the
-# registry is an error, so a guard cannot skip a check the row leaves out.
-cut_runs <- function(code, body_truncated) {
-  stopifnot(code %in% names(validation_cut_skips))
-  !body_truncated
-}
-
-# The sentence of the body_truncated row that names the skipped checks.
-cut_skips_sentence <- function() {
-  paste0(
-    "Lines past the cut could change what these checks find, so they were ",
-    "not run: ", paste(validation_cut_skips, collapse = "; "), "."
-  )
 }
 
 # The document rows about how the body was acquired, as a list of
@@ -11789,57 +11226,31 @@ slash_stop <- function(rules, at, checked) {
        value = rules$value[[at[[checked + 1L]]]])
 }
 
-# The rule_check_stopped row's text, for the split check (`kind`
-# "split"), the pair check ("pair"), the end-anchor check ("end_anchor"),
-# the valueless-parameter check ("query_valueless"), the reopen check
-# ("allow_reopen"), the render-resource check ("render_resource"), the
-# prefix-sibling check ("prefix_sibling") or the rule-length check
-# ("length_split"), in plain words with the file's own counts and its
-# earliest skipped value.
-slash_stop_message <- function(kind, stop) {
-  if (kind == "end_anchor") {
-    return(paste(end_anchor_stop_intro(stop),
-                 slash_stop_counts(stop, "have the same problem")))
-  }
-  if (kind == "query_valueless") {
-    return(paste(query_valueless_stop_intro(stop),
-                 slash_stop_counts(stop, "have the same problem")))
-  }
-  if (kind == "render_resource") {
-    return(paste(render_resource_stop_intro(stop),
-                 slash_stop_counts(stop, "have the same problem")))
-  }
-  if (kind == "prefix_sibling") {
-    return(paste(prefix_sibling_stop_intro(stop),
-                 slash_stop_counts(stop, "be matched that way")))
-  }
-  if (kind == "allow_reopen") {
-    return(paste(reopen_stop_intro(stop),
-                 slash_stop_counts(stop, "do the same")))
-  }
-  if (kind == "length_split") {
-    return(paste(rule_length_stop_intro(stop),
-                 slash_stop_counts(stop, "split the readers that way")))
-  }
+# The opening of a stopped check's rule_check_stopped row, for the split and
+# the pair check: in plain words with the file's own counts and its earliest
+# skipped value, `stop` being slash_stop()'s. The other checks have their own.
+slash_split_stop_intro <- function(stop) {
   shown <- slash_shown(stop$value)
-  rules <- if (stop$found == 1L) "1 rule" else sprintf("%d rules", stop$found)
-  intro <- if (kind == "split") {
-    sprintf(paste0(
-      "This file has %s whose path ends in '/', such as '%s'. For each one, ",
-      "the validator checks whether crawlers treat '%s' and '%s' differently."
-    ), rules, shown$slash, shown$bare, shown$slash)
-  } else {
-    sprintf(paste0(
-      "This file has %s that may come in pairs like '%s' and '%s'. For each ",
-      "one, the validator checks whether the same crawlers have both forms."
-    ), rules, shown$bare, shown$slash)
-  }
-  problem <- if (kind == "split") "have the same problem" else
-    "be part of such a pair"
-  paste(intro, slash_stop_counts(stop, problem))
+  sprintf(paste0(
+    "This file has %s whose path ends in '/', such as '%s'. For each one, ",
+    "the validator checks whether crawlers treat '%s' and '%s' differently."
+  ), slash_stop_rules(stop), shown$slash, shown$bare, shown$slash)
 }
 
-# The counting sentences of slash_stop_message(), singular or plural.
+slash_pair_stop_intro <- function(stop) {
+  shown <- slash_shown(stop$value)
+  sprintf(paste0(
+    "This file has %s that may come in pairs like '%s' and '%s'. For each ",
+    "one, the validator checks whether the same crawlers have both forms."
+  ), slash_stop_rules(stop), shown$bare, shown$slash)
+}
+
+slash_stop_rules <- function(stop) {
+  if (stop$found == 1L) "1 rule" else sprintf("%d rules", stop$found)
+}
+
+# The counting sentences that follow the opening, singular or plural.
+# `problem`: what a skipped rule may have (validation_checks).
 slash_stop_counts <- function(stop, problem) {
   them <- if (stop$found == 1L) "it" else "them all"
   done <- if (stop$checked == 0L && stop$found == 1L) {
