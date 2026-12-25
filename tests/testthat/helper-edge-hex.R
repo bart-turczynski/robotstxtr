@@ -15,3 +15,15 @@ edge_hex_bytes <- function(lines, file = "hex") {
   starts <- seq(1L, nchar(hex), by = 2L)
   as.raw(strtoi(substring(hex, starts, starts + 1L), 16L))
 }
+
+# `bytes` as a gzip file (RFC 1952). memCompress(type = "gzip") writes zlib
+# (RFC 1950) instead, which a strict reader of `Content-Encoding: gzip`
+# refuses.
+gzip_file_bytes <- function(bytes) {
+  path <- tempfile(fileext = ".gz")
+  on.exit(unlink(path), add = TRUE)
+  con <- gzfile(path, open = "wb")
+  writeBin(bytes, con)
+  close(con)
+  readBin(path, "raw", file.info(path)$size)
+}

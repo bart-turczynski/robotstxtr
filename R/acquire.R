@@ -634,8 +634,9 @@ acquire_observed_bytes <- function(observed) {
 # (ROBO-cthdyvlk; RFC 9110 section 10.2.3). So does Content-Type, as
 # received; the content flag reads the stored body only (ROBO-nhuirvrd). So do
 # the cache fields of cache_header_fields, raw and unparsed (ROBO-zleohwyz),
-# and Content-Encoding, raw (ROBO-rozvglkd): libcurl decodes a coding it asked
-# for, so the field says what the server sent, not what the body holds.
+# and Content-Encoding, raw (ROBO-rozvglkd): a coding the fetch asked for
+# arrives decoded, so the field says what the server sent, not what the body
+# holds.
 acquire_final_result <- function(response, status, url, redirect_count,
                                  redirect_hops) {
   retry_after <- acquire_header(response, "retry-after")

@@ -130,7 +130,7 @@ test_that("max_bytes counts decoded bytes", {
   # A few hundred bytes of gzip hold 99,000 bytes of rules. Counting what
   # was sent would store them all.
   decoded <- charToRaw(strrep("user-agent: *\ndisallow: /private\n", 3000L))
-  coded <- memCompress(decoded, type = "gzip")
+  coded <- gzip_file_bytes(decoded)
   expect_lt(length(coded), 5000L)
   srv <- local_wire_server(list("/robots.txt" = list(
     headers = list("Content-Encoding" = "gzip"), body = coded
@@ -160,8 +160,8 @@ test_that("a body that stops decoding is no body", {
   # The first kilobytes decode; the rest is damaged. None of it is matched.
   set.seed(1)
   rules <- sprintf("disallow: /%06d\n", sample.int(999999L, 8000L))
-  coded <- memCompress(charToRaw(paste(c("user-agent: *\n", rules),
-                                       collapse = "")), type = "gzip")
+  coded <- gzip_file_bytes(charToRaw(paste(c("user-agent: *\n", rules),
+                                           collapse = "")))
   half <- length(coded) %/% 2L
   coded[half:(half + 200L)] <- as.raw(0xff)
   srv <- local_wire_server(list("/robots.txt" = list(
