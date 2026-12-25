@@ -659,8 +659,9 @@ empty value, so `Disallow: /b` applies to nobody. Bing's contract lets only a
 nonempty `User-agent` start a group (`design/robotstxtbing-v2-spec.md` §9.3), so
 the `*` group stays open and line 4 applies. The package's RFC 9309 matcher
 does the same: `robots_evaluate_text_v1()` disallows `/b` on `rfc9309` as on
-`bing`, and allows it on `google` and `yandex`. What the Bing tester does is not
-measured (ROBO-traxexwm).
+`bing`, and allows it on `google` and `yandex`. Neither tester has been asked
+yet; both captures are scheduled
+([tester-shape-coverage.md](tester-shape-coverage.md)).
 
 The validator's `rule_without_user_agent` row on line 4 names both sides, each
 reader's outcome read from its own parse (ROBO-zrgjedli): "For Google and the

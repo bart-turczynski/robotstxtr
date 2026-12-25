@@ -33,8 +33,9 @@ their sources, in [engine-disagreements.md](engine-disagreements.md).
   ends it; on Yandex any other line does, blank lines and comments included.
 - **An empty `User-agent:` line after a rule** (class 12). Google and Yandex
   end the group there, so the rules below it apply to nobody. Bing skips the
-  line and keeps the group. What Bing's tester does is not measured
-  (ROBO-traxexwm). Between two `User-agent` lines all three skip it.
+  line and keeps the group. These are the backends' answers: neither tester has
+  been asked yet, and both captures are [scheduled](tester-shape-coverage.md).
+  Between two `User-agent` lines all three skip it.
 - **A byte-order mark at the start** (class 2). Google and Yandex skip it.
   Bing loses the first line.
 - **A crawler name with a suffix** (class 3). Google accepts `bingbot/2.0` and
@@ -168,9 +169,9 @@ that are unresolved or still lack a test that would settle them. A date of
 | --- | --- | --- | --- | --- | --- |
 | `gsa-multitoken` | AllowedByRobots() with several agents shares one priority hierarchy | google | no parity claim; executes only if a multi-token API is ever exposed | ROBO-zjkemhjf | 2026-11-18 |
 | `gsa-double-slash` | GetPathParamsQuery() skips two leading slashes of a scheme-less input | google | no parity claim; upstream-only characterization | ROBO-zjkemhjf | 2026-11-18 |
-| `gsa-bing-yandex-legs` | Bing and Yandex local backends on the audit's Google-shaped bodies | bing; yandex | tester checks for the shapes no corpus case pins; no tester decision is inferred from these local answers | ROBO-traxexwm | 2026-11-18 |
+| `gsa-bing-yandex-legs` | Bing and Yandex local backends on the audit's Google-shaped bodies | bing; yandex | the captures scheduled in design/tester-shape-coverage.md (Bing under #81, Yandex under #74); no tester decision is inferred from these local answers | ROBO-traxexwm | 2026-11-18 |
 | `ed-07-08-bing` | CR and CR CR LF end a line for Bing, as for Google and Yandex | bing | none in the library; a crawl-log reading of lone CR on Bingbot and of either form on AdIdxBot is ROBO-oxfpgdrx's | ROBO-oxfpgdrx | 2026-12-06 |
-| `ed-13-14-bing` | a key that starts with disallow, allow or user-agent: Google reads it by prefix, the Bing backend by exact name, since 0.3.0 with eleven misspelled names beside the correct ones; the Bing tester also obeyed DisallowAITraining and User-agents, on one date, and honors the Allow extension Allowed by contrast only | bing | a second tester date for DisallowAITraining and User-agents (BING-mfliihud), then a library release and a re-vendor; a tester cell of each other exact key (AllowAITraining, User-agentfoo, User-agent-x, USER-AGENTS, Useragents) | BING-mfliihud | 2026-12-12 |
+| `ed-13-14-bing` | a key that starts with disallow, allow or user-agent: Google reads it by prefix, the Bing backend by exact name, since 0.4.0 with sixteen misspelled names beside the correct ones, DisallowAITraining, User-agents and Allowed among them, each only in listed spellings, and some lines with no colon | bing | a tester cell of each other exact key (AllowAITraining, User-agentfoo, User-agent-x, USER-AGENTS, Useragents) | BING-mfliihud | 2026-12-16 |
 | `utw-tier-b-splits` | Tier B library splits: matching only, after \* rewrite | all | none: every changed leg has a cause in dev/union-replay/results-8d9dcce/changes.tsv; a split cell is not an independent mechanism and a derived body never joins tester evidence | ROBO-tnbhhzvk | 2026-12-13 |
 | `utw-bing-yandex` | Bing against Yandex library differences | bing; yandex | library statement only: the 16 confirmed Bing legs rest on native Bing tester evidence (13 stacked-run cells, row ed-01-bing; 3 accepted Bing expectations, ows-around-colon and hexcase-pattern-lower); same-fixture tester rerun (BING-nnonuwkh with YDX-xxkuthzv; latest scope 49 capturable splits plus 10 calibration-deferred); none carries an engine claim alone | BING-nnonuwkh | 2026-07-24 |
 | `utw-host-directive` | Host: between stacked agents (ydx-sgb-host) excluded with the IDNA cells | all | none here: reinstating the cells is a protocol amendment in robotstxt-cpp-bing | ROBO-tnbhhzvk | 2026-12-12 |
@@ -186,9 +187,12 @@ Not in the inventory as rows of their own:
 
 - Whether Bing's tester reads `User-agent: bingbot, Yandex` as naming Bingbot.
   There is no tester evidence and no owner.
-- `index.htm` paths, separate empty `Disallow` groups and `Content-Signal` lines
-  in the Yandex tester: ROBO-traxexwm.
-- An empty `User-agent:` line after a rule in the Bing tester: ROBO-traxexwm.
+- `Allow: /index.htm`, separate empty `Disallow` groups and `Content-Signal`
+  lines in the Yandex tester, and an empty `User-agent:` line after a rule in
+  both testers: scheduled, as [tester-shape-coverage.md](tester-shape-coverage.md)
+  lists. The Yandex tester gave `Allow: /index.html` no effect on `/`
+  (2026-07-12). The Bing Tester allows `/` there (2026-12-17 and 2026-12-19),
+  which the `bing` backend does not (#81).
 - The Yandex half of the same-fixture tester run: YDX-xxkuthzv.
 
 ## Evidence for every mechanism
@@ -204,12 +208,12 @@ columns, kinds and dispositions are defined in
 
 | Disposition | Rows |
 | --- | ---: |
-| `faithful-difference` | 39 |
+| `faithful-difference` | 40 |
 | `local-fidelity-gap` | 0 |
 | `contradicted-claim` | 5 |
 | `unresolved-case` | 9 |
 | `refuted-candidate` | 12 |
-| `out-of-contract` | 7 |
+| `out-of-contract` | 6 |
 | All | 72 |
 
 <!-- end: dispositions -->
@@ -260,9 +264,9 @@ columns, kinds and dispositions are defined in
 | `ed-11` | Yandex upper-cases the target's escapes, decodes those of unreserved characters and compares the rule as written | yandex | absent | absent | yes | yes | absent | absent | faithful-difference | ROBO-polznjqh | 2026-12-12 |
 | `ed-12` | an empty User-agent: inside a stack keeps the Yandex group, as on Google and Bing | yandex | absent | absent | yes | yes | absent | absent | refuted-candidate | ROBO-xpzkfjbj | 2026-12-06 |
 | `ed-13-14` | a key that starts with disallow, allow or user-agent: Google reads it by prefix, the Yandex backend by exact name; the Bing side is row ed-13-14-bing | yandex | yes | absent | yes | yes | absent | absent | faithful-difference | ROBO-glssaxva | 2026-11-10 |
-| `ed-13-14-bing` | a key that starts with disallow, allow or user-agent: Google reads it by prefix, the Bing backend by exact name, since 0.3.0 with eleven misspelled names beside the correct ones; the Bing tester also obeyed DisallowAITraining and User-agents, on one date, and honors the Allow extension Allowed by contrast only | bing | yes | absent | yes | yes | absent | absent | out-of-contract | BING-mfliihud | 2026-12-12 |
+| `ed-13-14-bing` | a key that starts with disallow, allow or user-agent: Google reads it by prefix, the Bing backend by exact name, since 0.4.0 with sixteen misspelled names beside the correct ones, DisallowAITraining, User-agents and Allowed among them, each only in listed spellings, and some lines with no colon | bing | yes | absent | yes | yes | absent | absent | faithful-difference | BING-mfliihud | 2026-12-16 |
 | `ed-14-sitemap` | a key that starts with sitemap | bing; yandex | absent | absent | yes | absent | absent | absent | refuted-candidate | ROBO-glssaxva | 2026-11-10 |
-| `bing-fieldname-frame` | the Bing tester obeys misspelled field names inside Google's register; since 0.3.0 the library obeys eleven of them, each in one exact spelling: all eleven for bingbot, and Disalow, Disallow-extra and User agent for adidxbot (spec 9.2.4) | bing | absent | absent | yes | yes | absent | absent | faithful-difference | ROBO-tteivedo | 2026-12-12 |
+| `bing-fieldname-frame` | the Bing tester obeys misspelled field names inside Google's register; since 0.4.0 the library obeys sixteen of them for bingbot and adidxbot alike, each only in listed spellings (spec 9.2.4); 0.3.0 obeyed eleven for bingbot and three for adidxbot | bing | absent | absent | yes | yes | absent | absent | faithful-difference | ROBO-tteivedo | 2026-12-16 |
 | `utw-tier-a-bounded` | a native fixture names one engine; at 674471d the other strict backend returned no decision, at 77483be it decides by generic selection | bing; yandex | absent | absent | yes | absent | absent | absent | out-of-contract | ROBO-tnbhhzvk | 2026-12-12 |
 | `utw-fragment` | an unencoded # in the target is stripped by the adapter before matching (names rewritten) | all | absent | absent | yes | absent | absent | absent | out-of-contract | ROBO-tnbhhzvk | 2026-12-12 |
 | `utw-tier-b-splits` | Tier B library splits: matching only, after \* rewrite (names rewritten) | all | absent | absent | yes | absent | absent | absent | unresolved-case | ROBO-tnbhhzvk | 2026-12-13 |
