@@ -205,6 +205,55 @@ test_that("an error status over max_bytes keeps its status", {
   }
 })
 
+# What ssrfr says of a body that it could not unpack, or that was too large as
+# sent: the cause and the check.
+hc_unreadable <- data.frame(
+  cause = c("protocol-error", "protocol-error", "response-too-large"),
+  check = c("content-coding", "unpack-error", "compressed-bytes"),
+  stringsAsFactors = FALSE
+)
+
+test_that("an error status keeps its status when its body cannot be read", {
+  # A 404 taken for an unreachable host would keep a crawler out of a site
+  # that lets it in (RFC 9309 sections 2.3.1.3 and 2.3.1.4).
+  for (status in c(403L, 404L, 410L, 503L)) {
+    local_fake_ssrfr(fake_page("x", status = status))
+    plain <- allowed_by_robots_url("http://a/private", "examplebot")
+    expect_identical(plain$robots$http_status, status, info = status)
+    for (i in seq_len(nrow(hc_unreadable))) {
+      row <- hc_unreadable[i, ]
+      local_fake_ssrfr(function(req) {
+        fake_failure(row$cause, check = row$check, status = status)
+      })
+      d <- allowed_by_robots_url("http://a/private", "examplebot")
+      info <- paste(status, row$check)
+      expect_identical(d$robots, plain$robots, info = info)
+      expect_identical(d$results, plain$results, info = info)
+    }
+  }
+})
+
+test_that("a body that cannot be read is an error under any other status", {
+  # 200 needs its body. A redirect has no Location here to follow. An ssrfr
+  # that records no status for these failures leaves nothing to classify, and
+  # a header it refused says nothing that can be trusted.
+  unread <- function(cause, ...) {
+    local_fake_ssrfr(function(req) fake_failure(cause, ...))
+    x <- robots_fetch("http://a/")$robots
+    expect_identical(x$fetch_outcome, "network_error")
+    expect_identical(x$http_status, NA_integer_)
+    expect_null(x$body[[1L]])
+  }
+  for (i in seq_len(nrow(hc_unreadable))) {
+    row <- hc_unreadable[i, ]
+    unread(row$cause, check = row$check, status = 200L)
+    unread(row$cause, check = row$check, status = 302L)
+    unread(row$cause, check = row$check)
+  }
+  unread("response-too-large", check = "header", status = 404L)
+  unread("protocol-error", check = "location", status = 404L)
+})
+
 test_that("a redirect over max_bytes is body_too_large, not followed", {
   router <- fake_router(list(
     "http://a/robots.txt" = function(req) {
