@@ -156,91 +156,29 @@ rule_length_split_diagnostics <- function(bytes, groups, readings,
   if (length(at) == 0L) {
     return(none)
   }
-  if (is.null(budget)) {
-    budget <- rule_length_budget(rules)
-  }
-  costs <- rule_length_costs()
   group <- rules$group[at]
   ids <- unique(group)
   tokens <- lapply(ids, rule_length_tokens, agents = groups$agents)[
     match(group, ids)
   ]
-  counts <- tabulate(match(rules$group, unique(rules$group)))
-  size <- counts[match(group, unique(rules$group))]
-  # Bing's and Yandex's crawlers may select another group, so their reads are
-  # charged the largest one; each reads a pair's two paths.
-  asks <- length(unlist(rule_length_crawlers))
-  each <- costs$paths + 2 * (lengths(tokens) * size + asks * max(counts))
-  find <- costs$disallow +
-    costs$find * lengths(shape$allows[as.character(group)])
-  rfc <- costs$rfc * lengths(tokens) * size
-  # Each reader call parses the whole file.
-  round <- 3 * (costs$call + costs$parse * nrow(rules))
-  once <- costs$rfc_call + costs$rfc_parse * nrow(rules) +
-    costs$readings * nrow(rules)
-  left <- budget
-  read <- NULL
-  # Every reader applies both lines: where one skips a line (no colon, a raw
-  # non-ASCII byte), the readers differ for that reason, which other rows
-  # name, not by how they count a rule's length. Bing's own crawlers' columns
-  # are left out: they hold no number for a rule of a group those crawlers do
-  # not select, and Bing's reading of the group is asked below anyway.
-  cand <- vector("list", length(at))
-  known <- logical(length(at))
-  paid <- logical(length(at))
-  done <- integer(length(at))
-  open <- rep(TRUE, length(at))
-  found <- vector("list", length(at))
-  started <- FALSE
+  charges <- rule_length_charges(rules, shape, group, tokens)
+  allows_of <- rule_length_finder(rules, shape, at, tokens, readings)
+  n <- length(at)
+  state <- list(cand = vector("list", n), known = logical(n),
+                paid = logical(n), done = integer(n), open = rep(TRUE, n),
+                left = if (is.null(budget)) rule_length_budget(rules) else
+                  budget)
+  found <- vector("list", n)
   take <- 1L
   repeat {
-    picked <- integer()
-    for (i in which(open)) {
-      if (!known[[i]]) {
-        if (find[[i]] > left) {
-          break
-        }
-        left <- left - find[[i]]
-        known[[i]] <- TRUE
-        a <- if (length(tokens[[i]]) > 0L) {
-          rule_length_allows(rules, shape, at[[i]])
-        }
-        if (length(a) > 0L && is.null(read)) {
-          own <- readings()[, c("google", "bing", "yandex", "rfc9309"),
-                            drop = FALSE]
-          read <- rowSums(is.na(own)) == 0L
-        }
-        if (length(a) > 0L && read[[at[[i]]]]) {
-          cand[[i]] <- a[read[a]]
-        }
-        if (length(cand[[i]]) == 0L) {
-          open[[i]] <- FALSE
-          next
-        }
-      }
-      cost <- min(take, length(cand[[i]]) - done[[i]]) * each[[i]] +
-        if (paid[[i]]) 0 else rfc[[i]]
-      if (!started) {
-        # The readers' parses and the one RFC 9309 call, once.
-        cost <- cost + once
-      }
-      if (length(picked) == 0L) {
-        cost <- cost + round
-      }
-      if (cost > left) {
-        break
-      }
-      left <- left - cost
-      started <- TRUE
-      paid[[i]] <- TRUE
-      picked <- c(picked, i)
-    }
+    state <- rule_length_round(state, charges, allows_of, take)
+    picked <- state$picked
     if (length(picked) == 0L) {
       break
     }
     rows <- lapply(picked, function(i) {
-      own <- cand[[i]]
-      utils::head(own[seq_along(own) > done[[i]]], take)
+      own <- state$cand[[i]]
+      utils::head(own[seq_along(own) > state$done[[i]]], take)
     })
     pairs <- data.frame(disallow = rep(at[picked], lengths(rows)),
                         allow = as.integer(unlist(rows, use.names = FALSE)))
@@ -249,19 +187,117 @@ rule_length_split_diagnostics <- function(bytes, groups, readings,
                             tokens[rep(picked, lengths(rows))])
     owner <- picked[match(hit$disallow, at[picked])]
     found[owner] <- split(hit, seq_len(nrow(hit)))
-    done[picked] <- done[picked] + lengths(rows)
-    open[picked] <- !picked %in% owner & done[picked] < lengths(cand[picked])
+    state$done[picked] <- state$done[picked] + lengths(rows)
+    state$open[picked] <- !picked %in% owner &
+      state$done[picked] < lengths(state$cand[picked])
     take <- take * 2L
   }
   # The Disallows that count: with pairs, or not looked at.
-  counted <- which(!known | lengths(cand) > 0L)
-  checked <- sum(cumsum(open[counted]) == 0L)
+  counted <- which(!state$known | lengths(state$cand) > 0L)
+  checked <- sum(cumsum(state$open[counted]) == 0L)
   hit <- do.call(rbind, found[counted[seq_len(checked)]])
   out <- if (is.null(hit)) none else {
     rule_length_rows(bytes, rules, hit, tokens[match(hit$disallow, at)])
   }
   attr(out, "stopped") <- slash_stop(rules, at[counted], checked)
   out
+}
+
+# What rule_length_split_diagnostics() charges, from rule_length_costs(), for
+# Disallows of the groups `group` whose crawlers are `tokens`. By Disallow:
+# `find`, finding its pairs; `each`, reading one; `rfc`, the RFC 9309 read of
+# the path its row would show. For the file: `round`, a round's reader calls,
+# and `once`, rule_readings() and the RFC 9309 call.
+rule_length_charges <- function(rules, shape, group, tokens) {
+  costs <- rule_length_costs()
+  counts <- tabulate(match(rules$group, unique(rules$group)))
+  size <- counts[match(group, unique(rules$group))]
+  # Bing's and Yandex's crawlers may select another group, so their reads are
+  # charged the largest one; each reads a pair's two paths.
+  asks <- length(unlist(rule_length_crawlers))
+  list(
+    find = costs$disallow +
+      costs$find * lengths(shape$allows[as.character(group)]),
+    each = costs$paths + 2 * (lengths(tokens) * size + asks * max(counts)),
+    rfc = costs$rfc * lengths(tokens) * size,
+    # Each reader call parses the whole file.
+    round = 3 * (costs$call + costs$parse * nrow(rules)),
+    once = costs$rfc_call + costs$rfc_parse * nrow(rules) +
+      costs$readings * nrow(rules)
+  )
+}
+
+# A function of `i`: the Allows that may split from the Disallow `at[[i]]`.
+# Every reader applies both lines: where one skips a line (no colon, a raw
+# non-ASCII byte), the readers differ for that reason, which other rows name,
+# not by how they count a rule's length. `read`, the rules every reader
+# applies, is a default so that readings() is called once, for the first
+# Disallow with an Allow to read.
+rule_length_finder <- function(rules, shape, at, tokens, readings,
+                               read = rule_length_applied(readings())) {
+  function(i) {
+    if (length(tokens[[i]]) == 0L) {
+      return(integer())
+    }
+    allows <- rule_length_allows(rules, shape, at[[i]])
+    if (length(allows) == 0L || !read[[at[[i]]]]) {
+      return(integer())
+    }
+    allows[read[allows]]
+  }
+}
+
+# Whether every reader applies each rule, by rule_readings(). Bing's own
+# crawlers' columns are left out: they hold no number for a rule of a group
+# those crawlers do not select, and rule_length_hits() asks Bing anyway.
+rule_length_applied <- function(own) {
+  own <- own[, c("google", "bing", "yandex", "rfc9309"), drop = FALSE]
+  rowSums(is.na(own)) == 0L
+}
+
+# The Disallows a round of rule_length_split_diagnostics() reads, up to
+# `take` pairs of each: `state` with them in `picked`, and what they cost
+# taken off `left`. `cand` holds each Disallow's Allows once it is `known`,
+# `done` how many were read, `paid` whether its RFC 9309 read is charged, and
+# `open` whether it is unsettled. The vectors are changed outside the list,
+# which would copy them on every Disallow.
+rule_length_round <- function(state, charges, allows_of, take) {
+  cand <- state$cand
+  known <- state$known
+  paid <- state$paid
+  open <- state$open
+  left <- state$left
+  picked <- integer()
+  # The one RFC 9309 call and rule_readings(), charged with the first pair.
+  once <- if (any(paid)) 0 else charges$once
+  for (i in which(open)) {
+    if (!known[[i]]) {
+      if (charges$find[[i]] > left) {
+        break
+      }
+      left <- left - charges$find[[i]]
+      known[[i]] <- TRUE
+      cand[[i]] <- allows_of(i)
+      if (length(cand[[i]]) == 0L) {
+        open[[i]] <- FALSE
+        next
+      }
+    }
+    cost <- min(take, length(cand[[i]]) - state$done[[i]]) *
+      charges$each[[i]] +
+      if (paid[[i]]) 0 else charges$rfc[[i]]
+    if (length(picked) == 0L) {
+      cost <- cost + once + charges$round
+    }
+    if (cost > left) {
+      break
+    }
+    left <- left - cost
+    paid[[i]] <- TRUE
+    picked <- c(picked, i)
+  }
+  list(cand = cand, known = known, paid = paid, done = state$done,
+       open = open, left = left, picked = picked)
 }
 
 # The work rule_length_split_diagnostics() may do by default: a million and a

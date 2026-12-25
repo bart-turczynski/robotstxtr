@@ -11,28 +11,16 @@ yandex_unicode_rule_diagnostic <- function(line_bytes, first_line = FALSE) {
   if (!any(line_bytes >= high)) {
     return(NULL)
   }
-  ows <- as.raw(c(0x20, 0x09))
   hash <- match(as.raw(0x23), line_bytes, nomatch = length(line_bytes) + 1L)
   bytes <- line_bytes[seq_len(hash - 1L)]
-  skip <- if (first_line && identical(bytes[seq_len(min(3L, length(bytes)))],
-                                      utf8_bom)) 3L else 0L
   colon <- match(as.raw(0x3a), bytes, nomatch = 0L)
-  key <- validation_raw_slice(bytes, skip + 1L, colon - 1L)
-  named <- which(!key %in% ows)
-  if (length(named) == 0L) {
-    return(NULL)
-  }
-  key <- ascii_lower_raw_v1(key[named[[1L]]:named[[length(named)]]])
-  directive <- if (identical(key, charToRaw("allow"))) {
-    "allow"
-  } else if (identical(key, charToRaw("disallow"))) {
-    "disallow"
-  } else {
+  directive <- yandex_rule_directive(bytes, colon, first_line)
+  if (is.null(directive)) {
     return(NULL)
   }
   # The backend drops a value that opens with neither `/` nor `*`, whatever
   # its other bytes; rule_missing_leading_slash covers it.
-  kept <- which(!bytes %in% ows)
+  kept <- which(!bytes %in% as.raw(c(0x20, 0x09)))
   kept <- kept[kept > colon]
   if (length(kept) == 0L || !bytes[[kept[[1L]]]] %in% charToRaw("/*")) {
     return(NULL)
@@ -42,19 +30,56 @@ yandex_unicode_rule_diagnostic <- function(line_bytes, first_line = FALSE) {
   if (!any(value >= high) || !validation_utf8_line(value)) {
     return(NULL)
   }
-
   chars <- raw_character_listing(value, offset)
-  escaped <- sprintf("upper-case escapes (%s)", chars$escape)
-  nul <- any(value == as.raw(0))
-  caution <- if (!nul) rule_unicode_caution(value)
-  repair <- if (nul) {
-    " NUL handling here is package behavior, unmeasured in the analyzer."
-  } else if (!is.null(caution)) {
-    paste0(" ", caution, if (yandex_dead_escape(value)) {
+  list(
+    directive = directive,
+    message = paste0(
+      "The package's Yandex backend matches this rule to no URL because its ",
+      "value contains raw ", chars$listed, ".",
+      yandex_raw_rule_repair(value, chars$escape), " In Yandex's ",
+      "robots.txt analyzer, Disallow rules holding raw Cyrillic letters ",
+      "(seven tested), U+00E9, U+0301 or U+1F600 matched nothing and their ",
+      "upper-case escapes matched, on two dates each; other characters, ",
+      "Allow rules and wildcards are inferred. Live crawler behavior is not ",
+      "established."
+    )
+  )
+}
+
+# The rule the backend's lexer reads before the colon at `colon` (0 for no
+# colon): "allow", "disallow", or NULL for any other line.
+yandex_rule_directive <- function(bytes, colon, first_line) {
+  bom <- first_line &&
+    identical(bytes[seq_len(min(3L, length(bytes)))], utf8_bom)
+  key <- validation_raw_slice(bytes, if (bom) 4L else 1L, colon - 1L)
+  named <- which(!key %in% as.raw(c(0x20, 0x09)))
+  if (length(named) == 0L) {
+    return(NULL)
+  }
+  key <- ascii_lower_raw_v1(key[named[[1L]]:named[[length(named)]]])
+  if (identical(key, charToRaw("allow"))) {
+    "allow"
+  } else if (identical(key, charToRaw("disallow"))) {
+    "disallow"
+  }
+}
+
+# What a raw rule's author can do: `escape` spells the escapes of its raw
+# characters.
+yandex_raw_rule_repair <- function(value, escape) {
+  if (any(value == as.raw(0))) {
+    return(paste0(" NUL handling here is package behavior, unmeasured in the ",
+                  "analyzer."))
+  }
+  escaped <- sprintf("upper-case escapes (%s)", escape)
+  caution <- rule_unicode_caution(value)
+  dead <- yandex_dead_escape(value)
+  if (!is.null(caution)) {
+    paste0(" ", caution, if (dead) {
       paste0(" The value also holds a lower-case escape or an escaped ",
              "unreserved character, which matches no URL either.")
     })
-  } else if (yandex_dead_escape(value)) {
+  } else if (dead) {
     paste0(
       " Writing their UTF-8 bytes as ", escaped, " is not enough here: the ",
       "value also holds a lower-case escape or an escaped unreserved ",
@@ -67,18 +92,6 @@ yandex_unicode_rule_diagnostic <- function(line_bytes, first_line = FALSE) {
       "space, the same way; a lower-case escape matches no URL either."
     )
   }
-  list(
-    directive = directive,
-    message = paste0(
-      "The package's Yandex backend matches this rule to no URL because its ",
-      "value contains raw ", chars$listed, ".", repair, " In Yandex's ",
-      "robots.txt analyzer, Disallow rules holding raw Cyrillic letters ",
-      "(seven tested), U+00E9, U+0301 or U+1F600 matched nothing and their ",
-      "upper-case escapes matched, on two dates each; other characters, ",
-      "Allow rules and wildcards are inferred. Live crawler behavior is not ",
-      "established."
-    )
-  )
 }
 
 # TRUE when a rule value holds an escape no normalized target can: one of an

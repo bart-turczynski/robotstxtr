@@ -99,23 +99,14 @@ content_type_scan <- function(bytes) {
   n <- length(bytes)
   semi <- logical(n)
   comma <- logical(n)
-  quoted <- FALSE
   i <- 1L
   while (i <= n) {
     byte <- bytes[[i]]
-    if (quoted) {
-      if (byte == 0x5cL) {
-        i <- i + 1L
-        if (i > n || !content_type_qtext[[bytes[[i]] + 1L]]) {
-          return(list(reason = "syntax"))
-        }
-      } else if (byte == 0x22L) {
-        quoted <- FALSE
-      } else if (!content_type_qtext[[byte + 1L]]) {
+    if (byte == 0x22L) {
+      i <- content_type_quote_end(bytes, i)
+      if (is.na(i)) {
         return(list(reason = "syntax"))
       }
-    } else if (byte == 0x22L) {
-      quoted <- TRUE
     } else if (byte == 0x2cL) {
       comma[[i]] <- TRUE
     } else if (byte == 0x3bL) {
@@ -123,37 +114,44 @@ content_type_scan <- function(bytes) {
     }
     i <- i + 1L
   }
-  if (quoted) {
-    return(list(reason = "syntax"))
-  }
   list(semi = which(semi), comma = which(comma))
 }
 
+# The position of the quote that ends the quoted-string opened at `i`, or NA
+# when none does or the string holds a byte it may not.
+content_type_quote_end <- function(bytes, i) {
+  n <- length(bytes)
+  i <- i + 1L
+  while (i <= n && bytes[[i]] != 0x22L) {
+    # A quoted-pair: the byte after the backslash is read as it stands.
+    if (bytes[[i]] == 0x5cL) {
+      i <- i + 1L
+    }
+    if (i > n || !content_type_qtext[[bytes[[i]] + 1L]]) {
+      return(NA_integer_)
+    }
+    i <- i + 1L
+  }
+  if (i > n) NA_integer_ else i
+}
+
 # The content of a quoted-string that spans `bytes` exactly, with its
-# quoted-pairs undone, or NULL when `bytes` is not one. The bytes themselves
-# were checked by content_type_scan().
+# quoted-pairs undone, or NULL when it ends before them. `bytes` open with
+# its quote.
 content_type_unquote <- function(bytes) {
   n <- length(bytes)
-  if (n < 2L || bytes[[1L]] != 0x22L || bytes[[n]] != 0x22L) {
+  if (!identical(content_type_quote_end(bytes, 1L), n)) {
     return(NULL)
   }
   inner <- bytes[seq_len(n - 2L) + 1L]
-  m <- length(inner)
-  keep <- rep(TRUE, m)
+  keep <- rep(TRUE, n - 2L)
   i <- 1L
-  while (i <= m) {
-    byte <- inner[[i]]
-    if (byte == 0x5cL) {
-      if (i == m) {
-        return(NULL)
-      }
+  while (i <= n - 2L) {
+    if (inner[[i]] == 0x5cL) {
       keep[[i]] <- FALSE
-      i <- i + 2L
-    } else if (byte == 0x22L) {
-      return(NULL)
-    } else {
       i <- i + 1L
     }
+    i <- i + 1L
   }
   inner[keep]
 }
@@ -172,53 +170,69 @@ content_type_parse <- function(value) {
     return(malformed(scan$reason))
   }
   if (length(scan$comma) > 0L) {
-    pieces <- vapply(content_type_cut(bytes, scan$comma), function(piece) {
-      content_type_lower(content_type_trim(piece))
-    }, character(1L))
-    repeated <- length(unique(pieces)) == 1L &&
-      is.na(content_type_parse(pieces[[1L]])$reason)
-    return(malformed(if (repeated) "repeated" else "comma"))
+    return(malformed(content_type_comma_reason(bytes, scan$comma)))
   }
-  parts <- content_type_cut(bytes, scan$semi)
-  media <- content_type_trim(parts[[1L]])
-  slash <- which(media == 0x2fL)
-  if (length(slash) != 1L ||
-        !content_type_is_token(media[seq_len(slash - 1L)]) ||
-        !content_type_is_token(media[-seq_len(slash)])) {
+  parts <- lapply(content_type_cut(bytes, scan$semi), content_type_trim)
+  if (!content_type_is_media(parts[[1L]])) {
     return(malformed("syntax"))
   }
-  charsets <- character()
-  for (part in parts[-1L]) {
-    part <- content_type_trim(part)
-    if (length(part) == 0L) {
-      next
-    }
-    equals <- match(0x3dL, part)
-    if (is.na(equals) || !content_type_is_token(part[seq_len(equals - 1L)])) {
-      return(malformed("syntax"))
-    }
-    name <- content_type_lower(part[seq_len(equals - 1L)])
-    value_bytes <- part[-seq_len(equals)]
-    # An empty value is neither a token nor a quoted-string.
-    if (length(value_bytes) == 0L) {
-      return(malformed("syntax"))
-    }
-    parameter <- if (value_bytes[[1L]] == 0x22L) {
-      content_type_unquote(value_bytes)
-    } else if (content_type_is_token(value_bytes)) {
-      value_bytes
-    }
-    if (is.null(parameter)) {
-      return(malformed("syntax"))
-    }
-    if (identical(name, "charset")) {
-      charsets <- c(charsets, content_type_lower(parameter))
-    }
+  parameters <- lapply(Filter(length, parts[-1L]), content_type_parameter)
+  if (any(vapply(parameters, is.null, NA))) {
+    return(malformed("syntax"))
   }
+  charsets <- vapply(parameters, function(parameter) {
+    if (identical(parameter$name, "charset")) {
+      content_type_lower(parameter$value)
+    } else {
+      NA_character_
+    }
+  }, "")
   list(
-    reason = NA_character_, media_type = content_type_lower(media),
-    charsets = charsets
+    reason = NA_character_, media_type = content_type_lower(parts[[1L]]),
+    charsets = charsets[!is.na(charsets)]
   )
+}
+
+# Why a value with commas outside quoted-strings, at `at`, is malformed:
+# "repeated" where it holds one media type more than once, else "comma".
+content_type_comma_reason <- function(bytes, at) {
+  pieces <- vapply(content_type_cut(bytes, at), function(piece) {
+    content_type_lower(content_type_trim(piece))
+  }, character(1L))
+  repeated <- length(unique(pieces)) == 1L &&
+    is.na(content_type_parse(pieces[[1L]])$reason)
+  if (repeated) "repeated" else "comma"
+}
+
+# Whether bytes are `type "/" subtype`.
+content_type_is_media <- function(bytes) {
+  slash <- which(bytes == 0x2fL)
+  length(slash) == 1L &&
+    content_type_is_token(bytes[seq_len(slash - 1L)]) &&
+    content_type_is_token(bytes[-seq_len(slash)])
+}
+
+# One `name=value` parameter: its name, lowercased, and the bytes of its
+# value, unquoted; or NULL for one the grammar does not allow.
+content_type_parameter <- function(part) {
+  equals <- match(0x3dL, part)
+  if (is.na(equals) || !content_type_is_token(part[seq_len(equals - 1L)])) {
+    return(NULL)
+  }
+  # An empty value is neither a token nor a quoted-string.
+  value <- part[-seq_len(equals)]
+  if (length(value) == 0L) {
+    return(NULL)
+  }
+  value <- if (value[[1L]] == 0x22L) {
+    content_type_unquote(value)
+  } else if (content_type_is_token(value)) {
+    value
+  }
+  if (is.null(value)) {
+    return(NULL)
+  }
+  list(name = content_type_lower(part[seq_len(equals - 1L)]), value = value)
 }
 
 # The sentence a Content-Type row ends with on a compressed body
@@ -344,64 +358,97 @@ content_type_diagnostics <- function(source_id, content_type, body,
   }
   rows <- list()
   if (!identical(parsed$media_type, "text/plain")) {
-    read <- if (compressed) {
-      content_type_compressed_note
-    } else {
-      paste(
-        "Crawlers may still read the body as a robots.txt, and robotstxtr",
-        "validated it as one; its results do not depend on the header."
-      )
-    }
-    rows[[length(rows) + 1L]] <- row("content_type_not_text_plain", paste(
-      sprintf(
-        paste(
-          "The response's Content-Type is %s, not text/plain, which RFC 9309",
-          "section 2.3 asks for."
-        ),
-        render_validation_line(charToRaw(parsed$media_type))
-      ),
-      read
-    ))
-  }
-  charsets <- unique(parsed$charsets)
-  wide <- encoding_signature %in% content_type_wide_signatures
-  high <- any(body >= as.raw(0x80))
-  if (length(charsets) > 1L) {
-    read <- if (compressed) {
-      paste("Declare charset=utf-8 once (RFC 9309 section 2.3).",
-            content_type_compressed_note)
-    } else {
-      paste(
-        "Declare charset=utf-8 once (RFC 9309 section 2.3); the body is read",
-        "as UTF-8 either way."
-      )
-    }
-    rows[[length(rows) + 1L]] <- row("content_type_charset_unsupported", paste(
-      "The response's Content-Type declares charset more than once, with",
-      "different values, so the declared encoding is ambiguous.", read
-    ))
-  } else if (length(charsets) == 1L) {
-    message <- content_type_charset_message(
-      charsets, !high && !wide, compressed
+    rows[[1L]] <- row(
+      "content_type_not_text_plain",
+      content_type_media_message(parsed$media_type, compressed)
     )
-    if (!is.null(message)) {
-      rows[[length(rows) + 1L]] <- row(
-        "content_type_charset_unsupported", message
-      )
-    } else if (!compressed && charsets %in% content_type_us_ascii &&
-                 high && !wide) {
-      declared <- if (identical(charsets, "us-ascii")) {
-        "us-ascii"
-      } else {
-        sprintf("%s (US-ASCII)", render_validation_line(charToRaw(charsets)))
-      }
-      rows[[length(rows) + 1L]] <- row("content_type_charset_conflict", paste(
-        "The response's Content-Type declares charset", paste0(declared, ","),
-        "but the body holds bytes of 0x80 or above, which US-ASCII does not",
-        "have. Declare charset=utf-8 (RFC 9309 section 2.3); the bytes are",
-        "validated as UTF-8 as before."
-      ))
-    }
+  }
+  found <- content_type_charset_finding(unique(parsed$charsets), body,
+                                        encoding_signature, compressed)
+  if (!is.null(found)) {
+    rows[[length(rows) + 1L]] <- row(found$code, found$message)
   }
   rows
+}
+
+# The message of a `content_type_not_text_plain` row.
+content_type_media_message <- function(media_type, compressed) {
+  read <- if (compressed) {
+    content_type_compressed_note
+  } else {
+    paste(
+      "Crawlers may still read the body as a robots.txt, and robotstxtr",
+      "validated it as one; its results do not depend on the header."
+    )
+  }
+  paste(
+    sprintf(
+      paste(
+        "The response's Content-Type is %s, not text/plain, which RFC 9309",
+        "section 2.3 asks for."
+      ),
+      render_validation_line(charToRaw(media_type))
+    ),
+    read
+  )
+}
+
+# What the distinct charsets a header declares get wrong, as list(code,
+# message), or NULL for nothing.
+content_type_charset_finding <- function(charsets, body, encoding_signature,
+                                         compressed) {
+  if (length(charsets) == 0L) {
+    return(NULL)
+  }
+  if (length(charsets) > 1L) {
+    return(list(code = "content_type_charset_unsupported",
+                message = content_type_charsets_message(compressed)))
+  }
+  wide <- encoding_signature %in% content_type_wide_signatures
+  high <- any(body >= as.raw(0x80))
+  message <- content_type_charset_message(charsets, !high && !wide, compressed)
+  if (!is.null(message)) {
+    return(list(code = "content_type_charset_unsupported", message = message))
+  }
+  # Only a UTF-8 or US-ASCII charset is left.
+  if (high && !wide && !compressed) {
+    content_type_ascii_conflict(charsets)
+  }
+}
+
+# The message of a `content_type_charset_unsupported` row for a header that
+# declares several charsets.
+content_type_charsets_message <- function(compressed) {
+  read <- if (compressed) {
+    paste("Declare charset=utf-8 once (RFC 9309 section 2.3).",
+          content_type_compressed_note)
+  } else {
+    paste(
+      "Declare charset=utf-8 once (RFC 9309 section 2.3); the body is read",
+      "as UTF-8 either way."
+    )
+  }
+  paste(
+    "The response's Content-Type declares charset more than once, with",
+    "different values, so the declared encoding is ambiguous.", read
+  )
+}
+
+# The `content_type_charset_conflict` finding of a body with bytes of 0x80 or
+# above, or NULL for a charset that has them.
+content_type_ascii_conflict <- function(charset) {
+  if (!charset %in% content_type_us_ascii) {
+    return(NULL)
+  }
+  declared <- if (identical(charset, "us-ascii")) {
+    "us-ascii"
+  } else {
+    sprintf("%s (US-ASCII)", render_validation_line(charToRaw(charset)))
+  }
+  list(code = "content_type_charset_conflict", message = paste(
+    "The response's Content-Type declares charset", paste0(declared, ","),
+    "but the body holds bytes of 0x80 or above, which US-ASCII does not",
+    "have. Declare charset=utf-8 (RFC 9309 section 2.3); the bytes are",
+    "validated as UTF-8 as before."
+  ))
 }
