@@ -224,84 +224,37 @@ rfc9309_lone_percent_form_v1 <- function(other_ascii) {
 rfc9309_units_v1 <- function(bytes) {
   v <- as.integer(bytes)
   n <- length(v)
-  kind <- integer(0)
-  value <- integer(0)
-  width <- integer(0)
+  kind <- rep(1L, n)
+  value <- v
+  width <- rep(1L, n)
   pct <- which(v == 0x25L)
   if (length(pct) == 0L) {
-    return(list(kind = rep(1L, n), value = v, width = rep(1L, n)))
+    return(list(kind = kind, value = value, width = width))
   }
-  i <- 1L
-  # Walk escapes only; runs between them are raw units.
-  for (p in pct) {
-    if (p < i) next
-    if (p > i) {
-      run <- v[i:(p - 1L)]
-      kind <- c(kind, rep(1L, length(run)))
-      value <- c(value, run)
-      width <- c(width, rep(1L, length(run)))
-    }
-    if (p + 2L <= n && rfc9309_is_hex_v1(v[p + 1L]) &&
-          rfc9309_is_hex_v1(v[p + 2L])) {
-      kind <- c(kind, 2L)
-      value <- c(value, 16L * rfc9309_hex_value_v1(v[p + 1L]) +
-                   rfc9309_hex_value_v1(v[p + 2L]))
-      width <- c(width, 3L)
-      i <- p + 3L
-    } else {
-      kind <- c(kind, 3L)
-      value <- c(value, 0x25L)
-      width <- c(width, 1L)
-      i <- p + 1L
-    }
-  }
-  if (i <= n) {
-    run <- v[i:n]
-    kind <- c(kind, rep(1L, length(run)))
-    value <- c(value, run)
-    width <- c(width, rep(1L, length(run)))
-  }
-  list(kind = kind, value = value, width = width)
+  esc <- pct[pct + 2L <= n]
+  esc <- esc[rfc9309_is_hex_v1(v[esc + 1L]) & rfc9309_is_hex_v1(v[esc + 2L])]
+  kind[pct] <- 3L
+  kind[esc] <- 2L
+  value[esc] <- 16L * rfc9309_hex_value_v1(v[esc + 1L]) +
+    rfc9309_hex_value_v1(v[esc + 2L])
+  width[esc] <- 3L
+  # An escape's two digits belong to its `%`. A digit is never a `%`, so no
+  # two escapes overlap.
+  starts <- rep(TRUE, n)
+  starts[c(esc + 1L, esc + 2L)] <- FALSE
+  list(kind = kind[starts], value = value[starts], width = width[starts])
 }
 
 # The octets of `b` that are not part of a well-formed UTF-8 sequence
 # (RFC 3629 section 4), as a logical vector.
 rfc9309_utf8_invalid_v1 <- function(b) {
   v <- as.integer(b)
-  n <- length(v)
-  bad <- logical(n)
-  high <- which(v >= 0x80L)
-  skip_to <- 0L
-  for (pos in high) {
-    if (pos <= skip_to) next
-    lead <- v[[pos]]
-    need <- if (lead >= 0xC2L && lead <= 0xDFL) {
-      1L
-    } else if (lead >= 0xE0L && lead <= 0xEFL) {
-      2L
-    } else if (lead >= 0xF0L && lead <= 0xF4L) {
-      3L
-    } else {
-      0L
-    }
-    if (need == 0L || pos + need > n) {
-      bad[[pos]] <- TRUE
-      next
-    }
-    cont <- v[pos + seq_len(need)]
-    lo <- 0x80L
-    hi <- 0xBFL
-    if (lead == 0xE0L) lo <- 0xA0L
-    if (lead == 0xEDL) hi <- 0x9FL
-    if (lead == 0xF0L) lo <- 0x90L
-    if (lead == 0xF4L) hi <- 0x8FL
-    ok <- cont[[1L]] >= lo && cont[[1L]] <= hi &&
-      all(cont >= 0x80L & cont <= 0xBFL)
-    if (ok) {
-      skip_to <- pos + need
-    } else {
-      bad[[pos]] <- TRUE
-    }
+  bad <- v >= 0x80L
+  if (any(bad)) {
+    sequences <- utf8_sequences_v1(v)
+    whole <- sequences$taken == sequences$need
+    bad[sequence(sequences$need[whole] + 1L,
+                 from = sequences$at[whole])] <- FALSE
   }
   bad
 }
@@ -369,37 +322,43 @@ rfc9309_utf8_encode_v1 <- function(cp) {
 # read as Latin-1.
 rfc9309_transcode_v1 <- function(b) {
   v <- as.integer(b)
-  n <- length(v)
-  starts <- function(x) n >= length(x) && identical(v[seq_along(x)], x)
-  from <- NULL
-  skip <- 0L
-  if (starts(c(0x00L, 0x00L, 0xFEL, 0xFFL))) {
-    from <- "UTF-32BE"
-    skip <- 4L
-  } else if (starts(c(0xFFL, 0xFEL, 0x00L, 0x00L))) {
-    from <- "UTF-32LE"
-    skip <- 4L
-  } else if (starts(c(0xFEL, 0xFFL))) {
-    from <- "UTF-16BE"
-    skip <- 2L
-  } else if (starts(c(0xFFL, 0xFEL))) {
-    from <- "UTF-16LE"
-    skip <- 2L
-  } else if (rfc9309_nul_by_letter_v1(v)) {
-    from <- if (n >= 2L && v[[1L]] != 0L && v[[2L]] == 0L) {
-      "UTF-16LE"
-    } else {
-      "UTF-16BE"
+  wide <- rfc9309_wide_encoding_v1(v)
+  if (is.null(wide)) {
+    return(rfc9309_read_strays_as_latin1_v1(b, v))
+  }
+  payload <- b[seq_along(b) > wide$skip]
+  converted <- iconv(list(payload), wide$from, "UTF-8", toRaw = TRUE)[[1L]]
+  if (is.null(converted)) b else converted
+}
+
+# The wide encoding a body names: `from`, for iconv(), and `skip`, the octets
+# of its byte-order mark. NULL when it names none. The UTF-32LE mark starts
+# with the UTF-16LE one, so UTF-32 is asked first.
+rfc9309_wide_encoding_v1 <- function(v) {
+  marks <- list(
+    `UTF-32BE` = c(0x00L, 0x00L, 0xFEL, 0xFFL),
+    `UTF-32LE` = c(0xFFL, 0xFEL, 0x00L, 0x00L),
+    `UTF-16BE` = c(0xFEL, 0xFFL),
+    `UTF-16LE` = c(0xFFL, 0xFEL)
+  )
+  for (from in names(marks)) {
+    if (rfc9309_starts_with_v1(v, marks[[from]])) {
+      return(list(from = from, skip = length(marks[[from]])))
     }
   }
-  if (!is.null(from)) {
-    payload <- if (n > skip) b[(skip + 1L):n] else raw(0)
-    converted <- iconv(list(payload), from, "UTF-8", toRaw = TRUE)[[1L]]
-    if (!is.null(converted)) {
-      return(converted)
-    }
-    return(b)
+  if (!rfc9309_nul_by_letter_v1(v)) {
+    return(NULL)
   }
+  little <- v[[1L]] != 0L && v[[2L]] == 0L
+  list(from = if (little) "UTF-16LE" else "UTF-16BE", skip = 0L)
+}
+
+rfc9309_starts_with_v1 <- function(v, mark) {
+  length(v) >= length(mark) && identical(v[seq_along(mark)], mark)
+}
+
+# A body with each octet outside a UTF-8 sequence read as Latin-1.
+rfc9309_read_strays_as_latin1_v1 <- function(b, v) {
   bad <- rfc9309_utf8_invalid_v1(b)
   if (!any(bad)) {
     return(b)
@@ -470,44 +429,52 @@ rfc9309_stage_lines_v1 <- function(body, x) {
   b <- body
   v <- as.integer(b)
   invalid <- rfc9309_utf8_invalid_v1(b)
-  wide_bom <- length(v) >= 2L &&
-    (identical(v[1:2], c(0xFFL, 0xFEL)) || identical(v[1:2], c(0xFEL, 0xFFL)))
   trig <- c(
-    encoding = any(invalid) || wide_bom || rfc9309_nul_by_letter_v1(v),
+    encoding = any(invalid) || rfc9309_utf16_mark_v1(v) ||
+      rfc9309_nul_by_letter_v1(v),
     bom = FALSE, nul = FALSE, final_line = FALSE
   )
-  check_invalid <- FALSE
-  if (x[["encoding"]] == "skip") {
-    check_invalid <- TRUE
-  } else if (x[["encoding"]] == "drop") {
+  if (x[["encoding"]] == "drop") {
     b <- b[!invalid]
   } else if (x[["encoding"]] == "transcode") {
     b <- rfc9309_transcode_v1(b)
-    check_invalid <- TRUE
   }
-  v <- as.integer(b)
-  sig <- length(v) >= 3L && identical(v[1:3], c(0xEFL, 0xBBL, 0xBFL))
-  trig[["bom"]] <- sig
-  if (sig && x[["bom"]] == "ignore") {
+  trig[["bom"]] <- rfc9309_starts_with_v1(as.integer(b),
+                                          c(0xEFL, 0xBBL, 0xBFL))
+  if (trig[["bom"]] && x[["bom"]] == "ignore") {
     b <- b[-(1:3)]
   }
-  has_nul <- any(b == as.raw(0))
-  trig[["nul"]] <- has_nul
-  if (has_nul && x[["nul"]] == "strip") {
+  trig[["nul"]] <- any(b == as.raw(0))
+  if (trig[["nul"]] && x[["nul"]] == "strip") {
     b <- b[b != as.raw(0)]
   }
   split <- rfc9309_split_lines_v1(b)
   lines <- split$lines
-  malformed <- logical(length(lines))
-  if (!split$terminated && length(lines) > 0L) {
-    last <- lines[[length(lines)]]
-    content <- rfc9309_strip_comment_ws_v1(last)
-    trig[["final_line"]] <- length(content) > 0L
-    if (trig[["final_line"]] && x[["final_line"]] == "drop") {
-      lines <- lines[-length(lines)]
-      malformed <- malformed[-length(malformed)]
-    }
+  trig[["final_line"]] <- rfc9309_unended_content_v1(split)
+  if (trig[["final_line"]] && x[["final_line"]] == "drop") {
+    lines <- lines[-length(lines)]
   }
+  c(rfc9309_screen_lines_v1(lines, x), list(triggers = trig))
+}
+
+rfc9309_utf16_mark_v1 <- function(v) {
+  rfc9309_starts_with_v1(v, c(0xFFL, 0xFEL)) ||
+    rfc9309_starts_with_v1(v, c(0xFEL, 0xFFL))
+}
+
+# Whether a split body ends in a line with content and no line end.
+rfc9309_unended_content_v1 <- function(split) {
+  n <- length(split$lines)
+  !split$terminated && n > 0L &&
+    length(rfc9309_strip_comment_ws_v1(split$lines[[n]])) > 0L
+}
+
+# The lines under `nul` and `encoding`, and which of them are malformed: one
+# that keeps a NUL, or an invalid UTF-8 sequence when the reading of
+# `encoding` skips such a line (`skip`, and `transcode` after converting).
+rfc9309_screen_lines_v1 <- function(lines, x) {
+  skip_invalid <- x[["encoding"]] %in% c("skip", "transcode")
+  malformed <- logical(length(lines))
   for (k in seq_along(lines)) {
     line <- lines[[k]]
     nul <- which(line == as.raw(0))
@@ -518,11 +485,11 @@ rfc9309_stage_lines_v1 <- function(body, x) {
         malformed[[k]] <- TRUE
       }
     }
-    if (check_invalid && any(rfc9309_utf8_invalid_v1(lines[[k]]))) {
+    if (skip_invalid && !utf8_body_valid_v1(lines[[k]])) {
       malformed[[k]] <- TRUE
     }
   }
-  list(lines = lines, malformed = malformed, triggers = trig)
+  list(lines = lines, malformed = malformed)
 }
 
 # A line with its comment cut and its white space trimmed.
@@ -556,31 +523,36 @@ rfc9309_defined_keys_v1 <- function() {
 rfc9309_one_edit_v1 <- function(a, b) {
   x <- strsplit(a, "", fixed = TRUE)[[1L]]
   y <- strsplit(b, "", fixed = TRUE)[[1L]]
-  nx <- length(x)
-  ny <- length(y)
-  if (abs(nx - ny) > 1L || identical(x, y)) {
+  if (identical(x, y)) {
     return(FALSE)
   }
-  letter <- function(ch) grepl("^[A-Za-z]$", ch)
-  if (nx == ny) {
-    diff <- which(x != y)
-    edited <- c(x[diff], y[diff])
-    if (length(diff) == 1L) {
-      return(all(letter(edited)))
-    }
-    return(length(diff) == 2L && diff[[2L]] == diff[[1L]] + 1L &&
-             x[[diff[[1L]]]] == y[[diff[[2L]]]] &&
-             x[[diff[[2L]]]] == y[[diff[[1L]]]] &&
-             all(letter(edited)))
-  }
-  if (nx > ny) {
-    tmp <- x
-    x <- y
-    y <- tmp
-  }
-  # y is one longer: deleting one of its letters gives x.
-  for (k in seq_along(y)) {
-    if (letter(y[[k]]) && identical(y[-k], x)) {
+  switch(
+    as.character(length(x) - length(y)),
+    `0` = rfc9309_letters_replaced_v1(x, y),
+    `1` = rfc9309_letter_added_v1(y, x),
+    `-1` = rfc9309_letter_added_v1(x, y),
+    FALSE
+  )
+}
+
+rfc9309_all_letters_v1 <- function(ch) {
+  all(grepl("^[A-Za-z]$", ch))
+}
+
+# Two strings of one length: whether one letter differs, or two adjacent
+# letters are swapped.
+rfc9309_letters_replaced_v1 <- function(x, y) {
+  diff <- which(x != y)
+  swapped <- length(diff) == 2L && diff[[2L]] == diff[[1L]] + 1L &&
+    identical(x[diff], rev(y[diff]))
+  (length(diff) == 1L || swapped) &&
+    rfc9309_all_letters_v1(c(x[diff], y[diff]))
+}
+
+# Whether deleting one letter of `long` gives `short`.
+rfc9309_letter_added_v1 <- function(short, long) {
+  for (k in seq_along(long)) {
+    if (rfc9309_all_letters_v1(long[[k]]) && identical(long[-k], short)) {
       return(TRUE)
     }
   }
@@ -646,25 +618,28 @@ rfc9309_ws_octet_v1 <- function(v, del_control) {
 # line that starts a group no token matches, or NULL for a skipped line.
 rfc9309_agent_v1 <- function(value, reading) {
   v <- as.integer(value)
-  text <- if (any(v >= 0x80L) || any(v == 0L)) NA_character_ else
-    rawToChar(value)
+  text <- if (any(v >= 0x80L | v == 0L)) NA_character_ else rawToChar(value)
   if (!is.na(text) && grepl("^([A-Za-z_-]+|\\*)$", text)) {
     return(list(agent = text, invalid = FALSE))
   }
-  if (reading == "skip") {
-    return(list(agent = NULL, invalid = TRUE))
-  }
-  if (reading == "opaque") {
-    return(list(agent = NA_character_, invalid = TRUE))
-  }
-  # prefix: the longest prefix that is a product-token.
+  agent <- switch(
+    reading,
+    skip = NULL,
+    opaque = NA_character_,
+    prefix = rfc9309_agent_prefix_v1(value, v)
+  )
+  list(agent = agent, invalid = TRUE)
+}
+
+# The longest prefix of a `User-agent` value that is a product token or `*`,
+# NA for none.
+rfc9309_agent_prefix_v1 <- function(value, v) {
   if (length(v) > 0L && v[[1L]] == 0x2AL) {
-    return(list(agent = "*", invalid = TRUE))
+    return("*")
   }
   ok <- rfc9309_ascii_letter_v1(v) | v == 0x2DL | v == 0x5FL
   run <- if (all(ok)) length(v) else which(!ok)[[1L]] - 1L
-  agent <- if (run > 0L) rawToChar(value[seq_len(run)]) else NA_character_
-  list(agent = agent, invalid = TRUE)
+  if (run > 0L) rawToChar(value[seq_len(run)]) else NA_character_
 }
 
 # A rule's pattern under the pattern points, or NULL when the line is
@@ -672,48 +647,64 @@ rfc9309_agent_v1 <- function(value, reading) {
 rfc9309_rule_pattern_v1 <- function(value, x) {
   v <- as.integer(value)
   ws <- rfc9309_ws_octet_v1(v, x[["del_octet"]] == "control")
-  trig <- c(
-    # Under `del_octet = control` a DEL is one of the octets `pattern_ws`
-    # reads, so it fires that trigger too (2.4's contract, self-test C).
-    pattern_ws = any(ws),
-    del_octet = any(v == 0x7FL),
-    slashless_star = length(v) > 0L && v[[1L]] == 0x2AL,
-    slashless_other = length(v) > 0L && !v[[1L]] %in% c(0x2FL, 0x2AL),
-    inner_dollar = sum(v == 0x24L) > 1L ||
-      (any(v == 0x24L) && v[[length(v)]] != 0x24L)
-  )
+  trig <- rfc9309_pattern_triggers_v1(v, ws)
+  skipped <- list(pattern = NULL, triggers = trig)
   pattern <- value
   if (any(ws)) {
     if (x[["pattern_ws"]] == "skip") {
-      return(list(pattern = NULL, triggers = trig))
+      return(skipped)
     }
     if (x[["pattern_ws"]] == "cut") {
       pattern <- value[seq_len(which(ws)[[1L]] - 1L)]
     }
   }
-  pv <- as.integer(pattern)
   # The pattern's octets as written in the file, before `prefix_slash`
   # adds a `/` (`specificity = as_written`, 4.6).
-  written <- length(pv)
-  if (length(pv) > 0L) {
-    if (pv[[1L]] == 0x2AL && x[["slashless_star"]] == "grammar") {
-      return(list(pattern = NULL, triggers = trig))
+  written <- length(pattern)
+  if (written > 0L) {
+    pattern <- rfc9309_pattern_start_v1(pattern, x)
+    if (is.null(pattern)) {
+      return(skipped)
     }
-    if (!pv[[1L]] %in% c(0x2FL, 0x2AL)) {
-      if (x[["slashless_other"]] == "skip") {
-        return(list(pattern = NULL, triggers = trig))
-      }
-      pattern <- c(as.raw(0x2F), pattern)
-      pv <- as.integer(pattern)
-    }
-    dollars <- which(pv == 0x24L)
-    inner <- length(dollars) > 1L ||
-      (length(dollars) == 1L && dollars[[1L]] != length(pv))
-    if (inner && x[["inner_dollar"]] == "skip") {
-      return(list(pattern = NULL, triggers = trig))
+    if (x[["inner_dollar"]] == "skip" &&
+          rfc9309_inner_dollar_v1(as.integer(pattern))) {
+      return(skipped)
     }
   }
   list(pattern = pattern, written = written, triggers = trig)
+}
+
+# The rule-level triggers a raw value fires. `ws` marks the octets
+# `pattern_ws` reads.
+rfc9309_pattern_triggers_v1 <- function(v, ws) {
+  first <- if (length(v) > 0L) v[[1L]] else NA_integer_
+  c(
+    # Under `del_octet = control` a DEL is one of the octets `pattern_ws`
+    # reads, so it fires that trigger too (2.4's contract, self-test C).
+    pattern_ws = any(ws),
+    del_octet = any(v == 0x7FL),
+    slashless_star = first %in% 0x2AL,
+    slashless_other = !first %in% c(0x2FL, 0x2AL, NA_integer_),
+    inner_dollar = rfc9309_inner_dollar_v1(v)
+  )
+}
+
+# Whether a pattern holds a `$` before its last octet.
+rfc9309_inner_dollar_v1 <- function(v) {
+  any(v[-length(v)] == 0x24L)
+}
+
+# A non-empty pattern under the readings of its first octet: as it is, with
+# the `/` that `prefix_slash` adds, or NULL when the line is skipped.
+rfc9309_pattern_start_v1 <- function(pattern, x) {
+  first <- as.integer(pattern[[1L]])
+  if (first == 0x2FL) {
+    return(pattern)
+  }
+  if (first == 0x2AL) {
+    return(if (x[["slashless_star"]] != "grammar") pattern)
+  }
+  if (x[["slashless_other"]] != "skip") c(as.raw(0x2F), pattern)
 }
 
 # Stage 2 under one reading: the groups, the rules outside any group, and
@@ -729,38 +720,20 @@ rfc9309_stage_groups_v1 <- function(lines, malformed, x,
   outside <- list()
   current <- 0L
   has_rule <- FALSE
-  for (k in seq_along(pre)) {
-    p <- pre[[k]]
-    if (malformed[[k]] || is.null(p)) next
-    if (p$any_near) trig[["misspelling"]] <- TRUE
-    key <- p$exact
-    if (is.na(key) && x[["misspelling"]] == "one_edit") key <- p$near
-    if (is.na(key)) next
-    if (key == "user-agent") {
-      agent <- rfc9309_agent_v1(p$value, x[["ua_value"]])
-      if (agent$invalid) trig[["ua_value"]] <- TRUE
-      if (is.null(agent$agent)) next
+  for (k in which(!malformed)) {
+    if (is.null(pre[[k]])) next
+    read <- rfc9309_read_line_v1(pre[[k]], k, x)
+    trig[read$triggers] <- TRUE
+    record <- read$record
+    if (is.null(record)) next
+    if (record$type == "user-agent") {
       if (current == 0L || has_rule) {
-        groups[[length(groups) + 1L]] <- list(agents = character(),
-                                               rules = list())
-        current <- length(groups)
+        current <- length(groups) + 1L
+        groups[[current]] <- list(agents = character(), rules = list())
         has_rule <- FALSE
       }
-      groups[[current]]$agents <- c(groups[[current]]$agents, agent$agent)
-      next
-    }
-    rule <- rfc9309_rule_pattern_v1(p$value, x)
-    for (t in names(rule$triggers)) {
-      if (rule$triggers[[t]]) trig[[t]] <- TRUE
-    }
-    if (is.null(rule$pattern)) next
-    # `key` names the pattern, and its length as written, for the per-rule
-    # match cache.
-    record <- list(type = key, line = k, value = p$value,
-                   pattern = rule$pattern, written = rule$written,
-                   key = paste(c(rule$written, as.integer(rule$pattern)),
-                               collapse = " "))
-    if (current == 0L) {
+      groups[[current]]$agents <- c(groups[[current]]$agents, record$agent)
+    } else if (current == 0L) {
       outside[[length(outside) + 1L]] <- record
       trig[["pre_group_rule"]] <- TRUE
     } else {
@@ -770,6 +743,39 @@ rfc9309_stage_groups_v1 <- function(lines, malformed, x,
     }
   }
   list(groups = groups, outside = outside, triggers = trig)
+}
+
+# One parsed line under the readings of the group stage: its `record`, NULL
+# for a line that is skipped, and the names of the triggers it fires. An
+# agent's record holds the product token, a rule's its value and pattern.
+rfc9309_read_line_v1 <- function(p, line, x) {
+  near <- if (p$any_near) "misspelling"
+  type <- if (is.na(p$exact) && x[["misspelling"]] == "one_edit") p$near else
+    p$exact
+  if (is.na(type)) {
+    return(list(triggers = near))
+  }
+  if (type == "user-agent") {
+    agent <- rfc9309_agent_v1(p$value, x[["ua_value"]])
+    return(list(
+      record = if (!is.null(agent$agent)) {
+        list(type = type, agent = agent$agent)
+      },
+      triggers = c(near, if (agent$invalid) "ua_value")
+    ))
+  }
+  rule <- rfc9309_rule_pattern_v1(p$value, x)
+  # `key` names the pattern, and its length as written, for the per-rule
+  # match cache.
+  list(
+    record = if (!is.null(rule$pattern)) {
+      list(type = type, line = line, value = p$value,
+           pattern = rule$pattern, written = rule$written,
+           key = paste(c(rule$written, as.integer(rule$pattern)),
+                       collapse = " "))
+    },
+    triggers = c(near, names(rule$triggers)[rule$triggers])
+  )
 }
 
 # The rules for the token (section 5): its own groups merged, else the `*`
@@ -812,37 +818,30 @@ rfc9309_select_v1 <- function(stage, token, x) {
 # component of the target: "path", "sep" (the target's first raw `?`) or
 # "query".
 rfc9309_reserved_form_v1 <- function(v, raw, comp, reading) {
-  ch <- intToUtf8(v)
-  if (reading == "as_written") {
-    return(if (raw) ch else rfc9309_pct_v1(v))
-  }
-  if (comp == "sep") {
-    if (raw && v == 0x3FL) {
-      return("?")
+  if (reading != "as_written") {
+    if (comp == "sep") {
+      if (raw && v == 0x3FL) {
+        return("?")
+      }
+      comp <- "path"
     }
-    comp <- "path"
-  }
-  data <- if (comp == "path") {
-    if (v == 0x2FL) {
-      FALSE
-    } else if (reading == "figure4_data") {
-      TRUE
-    } else {
-      v %in% c(0x3FL, 0x3DL)
-    }
-  } else {
-    if (v == 0x3DL) {
-      FALSE
-    } else if (reading == "figure4_data") {
-      TRUE
-    } else {
-      v %in% c(0x2FL, 0x3FL, 0x3AL)
+    if (rfc9309_reserved_is_data_v1(v, comp, reading)) {
+      return(rfc9309_pct_v1(v))
     }
   }
-  if (data) {
-    return(rfc9309_pct_v1(v))
+  if (raw) intToUtf8(v) else rfc9309_pct_v1(v)
+}
+
+# Whether Figure 4 reads a reserved octet as data in the target's `comp`,
+# "path" or "query". What separates the component's own parts, `/` or `=`,
+# never is.
+rfc9309_reserved_is_data_v1 <- function(v, comp, reading) {
+  in_path <- comp == "path"
+  if (v == (if (in_path) 0x2FL else 0x3DL)) {
+    return(FALSE)
   }
-  if (raw) ch else rfc9309_pct_v1(v)
+  reading == "figure4_data" ||
+    v %in% (if (in_path) c(0x3FL, 0x3DL) else c(0x2FL, 0x3FL, 0x3AL))
 }
 
 # The canonical form of one unit (3.2, step 3) on `side` ("target" or
@@ -852,32 +851,31 @@ rfc9309_unit_form_v1 <- function(kind, v, side, comp, x) {
   if (kind == 3L) {
     return(rfc9309_lone_percent_form_v1(x[["other_ascii"]]))
   }
-  if (kind == 4L || (kind == 1L && side == "target")) {
-    fig6 <- if (kind == 4L || v %in% c(0x2AL, 0x24L)) {
-      rfc9309_figure6_form_v1(v)
-    }
-    if (!is.null(fig6)) {
-      return(fig6)
-    }
-  }
   raw <- kind == 1L
-  cls <- rfc9309_octet_class_v1(v)
-  if (cls == "unreserved") {
-    if (raw || side == "target" || x[["rule_decoding"]] == "decode") {
-      return(intToUtf8(v))
+  if (kind == 4L || (raw && side == "target")) {
+    figure6 <- rfc9309_figure6_form_v1(v)
+    if (!is.null(figure6)) {
+      return(figure6)
     }
-    return(rfc9309_pct_v1(v))
   }
-  if (cls == "nonascii") {
-    return(rfc9309_pct_v1(v))
-  }
-  if (cls == "reserved") {
-    return(rfc9309_reserved_form_v1(v, raw, comp, x[["reserved_class"]]))
-  }
-  if (raw && x[["other_ascii"]] == "distinct") {
-    return(rawToChar(as.raw(v)))
-  }
-  rfc9309_pct_v1(v)
+  decoded <- raw || side == "target" || x[["rule_decoding"]] == "decode"
+  rfc9309_octet_form_v1(v, raw, decoded, comp, x)
+}
+
+# The canonical form of an octet by its class. `raw` says whether it is
+# written as itself, and `decoded` whether an unreserved one is read so.
+rfc9309_octet_form_v1 <- function(v, raw, decoded, comp, x) {
+  switch(
+    rfc9309_octet_class_v1(v),
+    unreserved = if (decoded) intToUtf8(v) else rfc9309_pct_v1(v),
+    nonascii = rfc9309_pct_v1(v),
+    reserved = rfc9309_reserved_form_v1(v, raw, comp, x[["reserved_class"]]),
+    other = if (raw && x[["other_ascii"]] == "distinct") {
+      rawToChar(as.raw(v))
+    } else {
+      rfc9309_pct_v1(v)
+    }
+  )
 }
 
 # The canonical target under one reading: its octets as a character vector,
@@ -919,31 +917,49 @@ rfc9309_canonical_target_v1 <- function(target_units, x) {
 # compares the same octets in one step.
 rfc9309_rule_tokens_v1 <- function(pattern, x) {
   units <- rfc9309_units_v1(pattern)
-  kind <- units$kind
+  op <- rfc9309_unit_ops_v1(units, x[["inner_dollar"]])
+  rfc9309_join_tokens_v1(op, rfc9309_rule_forms_v1(units, op, x))
+}
+
+# What each unit of a pattern does: "star", "end" or "lit". Under
+# `inner_dollar = literal` only a `$` that ends the pattern is an "end".
+rfc9309_unit_ops_v1 <- function(units, inner_dollar) {
+  raw <- units$kind == 1L
+  op <- rep("lit", length(raw))
+  op[raw & units$value == 0x2AL] <- "star"
+  dollar <- raw & units$value == 0x24L
+  if (inner_dollar == "literal") {
+    dollar[-length(dollar)] <- FALSE
+  }
+  op[dollar] <- "end"
+  op
+}
+
+# The form of each literal unit of a pattern at each component of the
+# target, one row per unit; the other units' rows stay empty.
+rfc9309_rule_forms_v1 <- function(units, op, x) {
   value <- units$value
-  n <- length(kind)
-  dollars <- which(kind == 1L & value == 0x24L)
-  last_dollar <- if (length(dollars) > 0L) dollars[[length(dollars)]] else 0L
-  is_last <- last_dollar == n
-  op <- rep("lit", n)
-  op[kind == 1L & value == 0x2AL] <- "star"
-  dollar_end <- kind == 1L & value == 0x24L &
-    (x[["inner_dollar"]] != "literal" | (seq_len(n) == last_dollar & is_last))
-  op[dollar_end] <- "end"
-  kd <- kind
-  kd[op == "lit" & kind == 1L & value == 0x24L] <- 4L
+  lit <- op == "lit"
+  kind <- units$kind
+  kind[lit & kind == 1L & value == 0x24L] <- 4L
   comps <- c("path", "sep", "query")
-  forms <- matrix("", n, 3L, dimnames = list(NULL, comps))
-  plain <- op == "lit" & kd == 1L &
-    rfc9309_octet_class_v1(value) == "unreserved"
+  forms <- matrix("", length(op), 3L, dimnames = list(NULL, comps))
+  plain <- lit & kind == 1L & rfc9309_octet_class_v1(value) == "unreserved"
   forms[plain, ] <- intToUtf8(value[plain], multiple = TRUE)
-  for (k in which(op == "lit" & !plain)) {
+  for (k in which(lit & !plain)) {
     for (comp in comps) {
-      forms[k, comp] <- rfc9309_unit_form_v1(kd[[k]], value[[k]], "rule",
+      forms[k, comp] <- rfc9309_unit_form_v1(kind[[k]], value[[k]], "rule",
                                              comp, x)
     }
   }
-  fixed <- forms[, 1L] == forms[, 2L] & forms[, 1L] == forms[, 3L]
+  forms
+}
+
+rfc9309_join_tokens_v1 <- function(op, forms) {
+  n <- length(op)
+  comps <- colnames(forms)
+  fixed <- op == "lit" & forms[, 1L] == forms[, 2L] &
+    forms[, 1L] == forms[, 3L]
   tokens <- list()
   k <- 1L
   while (k <= n) {
@@ -954,7 +970,7 @@ rfc9309_rule_tokens_v1 <- function(pattern, x) {
     }
     j <- k
     if (fixed[[k]]) {
-      while (j < n && op[[j + 1L]] == "lit" && fixed[[j + 1L]]) j <- j + 1L
+      while (j < n && fixed[[j + 1L]]) j <- j + 1L
     }
     run <- vapply(comps, function(comp) paste(forms[k:j, comp], collapse = ""),
                   character(1L))
@@ -986,27 +1002,11 @@ rfc9309_match_v1 <- function(tokens, target, x, fold) {
       reach <- cummax(reach)
       if (unit) reach[!target$bound] <- -Inf
     } else if (tok$op == "end") {
-      keep <- reach[[len + 1L]]
-      reach <- rep(-Inf, len + 1L)
-      reach[[len + 1L]] <- keep
+      reach[seq_len(len)] <- -Inf
     } else {
-      at <- which(is.finite(reach))
-      at <- at[at <= len]
-      nxt <- rep(-Inf, len + 1L)
-      if (length(at) > 0L) {
-        forms <- tok$forms
-        if (fold) forms <- rfc9309_fold_v1(forms)
-        form_at <- forms[comp_index[at]]
-        width <- nchar(form_at, type = "bytes")
-        ok <- at + width - 1L <= len
-        hit <- ok & substring(string, at, at + width - 1L) == form_at
-        dest <- at[hit] + width[hit]
-        val <- reach[at[hit]] + width[hit]
-        for (j in seq_along(dest)) {
-          if (val[[j]] > nxt[[dest[[j]]]]) nxt[[dest[[j]]]] <- val[[j]]
-        }
-      }
-      reach <- nxt
+      forms <- tok$forms
+      if (fold) forms <- rfc9309_fold_v1(forms)
+      reach <- rfc9309_step_literal_v1(reach, forms, string, comp_index)
     }
     if (!any(is.finite(reach))) {
       return(NULL)
@@ -1014,6 +1014,30 @@ rfc9309_match_v1 <- function(tokens, target, x, fold) {
   }
   ends <- which(is.finite(reach))
   list(literal = max(reach[ends]), consumed = max(ends) - 1L)
+}
+
+# `reach`, the largest literal-octet count that ends before each octet of the
+# target `string` (-Inf where no match does), after one more literal token.
+# `forms` is the token's form at each component, and `comp_index` the
+# component of each octet.
+rfc9309_step_literal_v1 <- function(reach, forms, string, comp_index) {
+  len <- length(reach) - 1L
+  nxt <- rep(-Inf, len + 1L)
+  at <- which(is.finite(reach))
+  at <- at[at <= len]
+  if (length(at) == 0L) {
+    return(nxt)
+  }
+  form_at <- forms[comp_index[at]]
+  width <- nchar(form_at, type = "bytes")
+  ok <- at + width - 1L <= len
+  hit <- ok & substring(string, at, at + width - 1L) == form_at
+  dest <- at[hit] + width[hit]
+  val <- reach[at[hit]] + width[hit]
+  for (j in seq_along(dest)) {
+    if (val[[j]] > nxt[[dest[[j]]]]) nxt[[dest[[j]]]] <- val[[j]]
+  }
+  nxt
 }
 
 # Two keys of a canonical pattern for the tie readings: `identical`, the
@@ -1062,23 +1086,7 @@ rfc9309_stage_matches_v1 <- function(rules, target_units, x,
     paste("target", x[["reserved_class"]], x[["other_ascii"]], sep = "|"),
     function() rfc9309_canonical_target_v1(target_units, x)
   )
-  trig <- c(empty_pattern = FALSE, rule_decoding = FALSE,
-            reserved_class = target$has_query, other_ascii = FALSE,
-            star_unit = FALSE, path_case = FALSE)
-  # The target's own octets: an escaped reserved octet, a raw reserved octet
-  # in the path other than `/`, `*` and `$`, or an other-ASCII octet.
-  tk <- target_units$kind
-  tv <- target_units$value
-  tcls <- rfc9309_octet_class_v1(tv)
-  sep <- which(tk == 1L & tv == 0x3FL)
-  in_path <- if (length(sep) > 0L) seq_along(tk) < sep[[1L]] else
-    rep(TRUE, length(tk))
-  if (any(tk == 2L & tcls == "reserved") ||
-        any(tk == 1L & tcls == "reserved" & in_path &
-              !tv %in% c(0x2FL, 0x2AL, 0x24L))) {
-    trig[["reserved_class"]] <- TRUE
-  }
-  if (any(tcls == "other" | tk == 3L)) trig[["other_ascii"]] <- TRUE
+  trig <- rfc9309_target_triggers_v1(target_units, target$has_query)
   rule_scope <- paste(c("rule",
                         x[c("inner_dollar", "other_ascii", "rule_decoding",
                             "reserved_class", "star_unit")], ""),
@@ -1089,12 +1097,7 @@ rfc9309_stage_matches_v1 <- function(rules, target_units, x,
     if (length(rule$pattern) == 0L) {
       trig[["empty_pattern"]] <- TRUE
       if (x[["empty_pattern"]] == "all") {
-        counts <- c(canonical_literal = 0, canonical_all = 0,
-                    represented = 0, as_written = 0, matched = 0)
-        keys <- list(identical = "", same_set = "")
-        out[[k]] <- list(type = rule$type, line = rule$line, rule = rule,
-                         sensitive = counts, insensitive = counts,
-                         keys_sensitive = keys, keys_insensitive = keys)
+        out[[k]] <- rfc9309_empty_match_v1(rule)
       }
       next
     }
@@ -1112,6 +1115,48 @@ rfc9309_stage_matches_v1 <- function(rules, target_units, x,
   out <- out[!vapply(out, is.null, logical(1L))]
   if (rfc9309_fold_moves_ties_v1(out)) trig[["path_case"]] <- TRUE
   list(matches = out, target = target$string, triggers = trig)
+}
+
+# The match-stage triggers before any rule is read: those the target's own
+# octets fire.
+rfc9309_target_triggers_v1 <- function(target_units, has_query) {
+  kind <- target_units$kind
+  sep <- which(kind == 1L & target_units$value == 0x3FL)
+  in_path <- if (length(sep) > 0L) seq_along(kind) < sep[[1L]] else
+    rep(TRUE, length(kind))
+  octets <- rfc9309_octet_triggers_v1(target_units, in_path)
+  c(empty_pattern = FALSE, rule_decoding = FALSE,
+    reserved_class = has_query || octets$reserved_class,
+    other_ascii = octets$other_ascii, star_unit = FALSE, path_case = FALSE)
+}
+
+# Whether a target's or a pattern's octets fire `rule_decoding` (an escape of
+# an octet that needs none; read for patterns only), `reserved_class` (an
+# escaped reserved octet, or a raw one other than `/`, `*` and `$` where
+# `counted` is TRUE) and `other_ascii`.
+rfc9309_octet_triggers_v1 <- function(units, counted) {
+  cls <- rfc9309_octet_class_v1(units$value)
+  reserved <- cls == "reserved"
+  delimiter <- units$value %in% c(0x2FL, 0x2AL, 0x24L)
+  list(
+    rule_decoding = any(units$kind == 2L & cls == "unreserved"),
+    reserved_class = any(
+      reserved & (units$kind == 2L |
+                    (units$kind == 1L & counted & !delimiter))
+    ),
+    other_ascii = any(cls == "other" | units$kind == 3L)
+  )
+}
+
+# The match of a rule with an empty pattern under `empty_pattern = all`: it
+# matches every target and counts nothing.
+rfc9309_empty_match_v1 <- function(rule) {
+  counts <- c(canonical_literal = 0, canonical_all = 0,
+              represented = 0, as_written = 0, matched = 0)
+  keys <- list(identical = "", same_set = "")
+  list(type = rule$type, line = rule$line, rule = rule,
+       sensitive = counts, insensitive = counts,
+       keys_sensitive = keys, keys_insensitive = keys)
 }
 
 # The rest of the `path_case` trigger (2.4's contract): whether folding
@@ -1149,35 +1194,10 @@ rfc9309_fold_moves_ties_v1 <- function(matches) {
 # target and the points `inner_dollar`, `other_ascii`, `rule_decoding`,
 # `reserved_class` and `star_unit`, and nothing else.
 rfc9309_rule_match_v1 <- function(pattern, written, target, x) {
-  trig <- c(empty_pattern = FALSE, rule_decoding = FALSE,
-            reserved_class = FALSE, other_ascii = FALSE, star_unit = FALSE,
-            path_case = FALSE)
   units <- rfc9309_units_v1(pattern)
-  ucls <- rfc9309_octet_class_v1(units$value)
-  if (any(units$kind == 2L & ucls == "unreserved")) {
-    trig[["rule_decoding"]] <- TRUE
-  }
-  if (any(units$kind == 2L & ucls == "reserved") ||
-        any(units$kind == 1L & ucls == "reserved" &
-              !units$value %in% c(0x2FL, 0x2AL, 0x24L))) {
-    trig[["reserved_class"]] <- TRUE
-  }
-  if (any(ucls == "other" | units$kind == 3L)) {
-    trig[["other_ascii"]] <- TRUE
-  }
+  octets <- rfc9309_octet_triggers_v1(units, TRUE)
   tokens <- rfc9309_rule_tokens_v1(pattern, x)
   ops <- vapply(tokens, `[[`, character(1L), "op")
-  if (any(target$chars == "%")) {
-    hex_chars <- c(as.character(0:9), LETTERS[1:6], letters[1:6])
-    for (s in which(ops == "star")) {
-      nxt <- s + 1L
-      while (nxt <= length(tokens) && ops[[nxt]] == "star") nxt <- nxt + 1L
-      if (nxt <= length(tokens) && ops[[nxt]] == "lit") {
-        first <- substr(tokens[[nxt]]$forms, 1L, 1L)
-        if (any(first %in% hex_chars)) trig[["star_unit"]] <- TRUE
-      }
-    }
-  }
   n_ops <- sum(ops != "lit")
   n_lits <- sum(vapply(tokens[ops == "lit"], `[[`, integer(1L), "n"))
   counts_for <- function(m) {
@@ -1190,13 +1210,31 @@ rfc9309_rule_match_v1 <- function(pattern, written, target, x) {
   }
   sensitive <- counts_for(rfc9309_match_v1(tokens, target, x, FALSE))
   insensitive <- counts_for(rfc9309_match_v1(tokens, target, x, TRUE))
-  if (!identical(sensitive, insensitive)) trig[["path_case"]] <- TRUE
   list(
     sensitive = sensitive, insensitive = insensitive,
     keys_sensitive = rfc9309_pattern_keys_v1(tokens, FALSE),
     keys_insensitive = rfc9309_pattern_keys_v1(tokens, TRUE),
-    triggers = trig
+    triggers = c(
+      empty_pattern = FALSE, rule_decoding = octets$rule_decoding,
+      reserved_class = octets$reserved_class,
+      other_ascii = octets$other_ascii,
+      star_unit = rfc9309_star_before_hex_v1(tokens, ops, target),
+      path_case = !identical(sensitive, insensitive)
+    )
   )
+}
+
+# The `star_unit` trigger: whether a `*` could stop inside one of the
+# target's escapes, since the literal after it starts with a hex digit.
+rfc9309_star_before_hex_v1 <- function(tokens, ops, target) {
+  if (!any(target$chars == "%")) {
+    return(FALSE)
+  }
+  hex_chars <- c(as.character(0:9), LETTERS[1:6], letters[1:6])
+  after <- which(ops[-1L] == "lit" & ops[-length(ops)] == "star") + 1L
+  any(vapply(tokens[after], function(tok) {
+    any(substr(tok$forms, 1L, 1L) %in% hex_chars)
+  }, logical(1L)))
 }
 
 # --- Stage 4: the decision (4.6) ---------------------------------------------
@@ -1205,84 +1243,87 @@ rfc9309_rule_match_v1 <- function(pattern, written, target, x) {
 # Returns the decision, the deciding match (NULL for none) and the
 # decision-stage triggers.
 rfc9309_decide_v1 <- function(stage, x) {
-  case <- x[["path_case"]]
-  counts_name <- if (case == "sensitive") "sensitive" else "insensitive"
-  keys_name <- if (case == "sensitive") "keys_sensitive" else
-    "keys_insensitive"
+  counts_name <- x[["path_case"]]
   matches <- Filter(function(m) !is.null(m[[counts_name]]), stage$matches)
   type <- vapply(matches, `[[`, character(1L), "type")
   allows <- matches[type == "allow"]
   disallows <- matches[type == "disallow"]
-  target <- stage$target
-  query <- startsWith(target, "/robots.txt?")
-  trig <- c(specificity = length(allows) > 0L && length(disallows) > 0L,
-            tie = FALSE, robots_txt_query = query && length(disallows) > 0L)
-  if (trig[["specificity"]]) {
-    for (s in rfc9309_variant_points_v1()$specificity$readings) {
-      best_a <- max(vapply(allows, function(m) m[[counts_name]][[s]], 1))
-      best_d <- max(vapply(disallows, function(m) m[[counts_name]][[s]], 1))
-      if (best_a == best_d) trig[["tie"]] <- TRUE
-    }
+  query <- startsWith(stage$target, "/robots.txt?")
+  contested <- length(allows) > 0L && length(disallows) > 0L
+  trig <- c(
+    specificity = contested,
+    tie = contested &&
+      rfc9309_tie_possible_v1(allows, disallows, counts_name),
+    robots_txt_query = query && length(disallows) > 0L
+  )
+  answer <- function(decision, reason, match = NULL) {
+    list(decision = decision, reason = reason, match = match, triggers = trig)
   }
-  implicit <- function() {
-    list(decision = "allow", reason = "robots_txt_implicit_allow",
-         match = NULL, triggers = trig)
-  }
-  if (identical(target, "/robots.txt")) {
-    return(implicit())
-  }
-  if (query && x[["robots_txt_query"]] == "any_query") {
-    return(implicit())
+  if (identical(stage$target, "/robots.txt") ||
+        (query && x[["robots_txt_query"]] == "any_query")) {
+    return(answer("allow", "robots_txt_implicit_allow"))
   }
   if (length(matches) == 0L) {
-    return(list(decision = "allow", reason = "default_allow", match = NULL,
-                triggers = trig))
+    return(answer("allow", "default_allow"))
   }
-  spec <- x[["specificity"]]
-  score <- function(set) vapply(set, function(m) m[[counts_name]][[spec]], 1)
-  best <- function(set) {
-    sc <- score(set)
-    top <- set[sc == max(sc)]
-    top[[which.min(vapply(top, `[[`, integer(1L), "line"))]]
+  top_a <- rfc9309_most_specific_v1(allows, counts_name, x[["specificity"]])
+  top_d <- rfc9309_most_specific_v1(disallows, counts_name,
+                                    x[["specificity"]])
+  allow <- if (top_a$score == top_d$score) {
+    rfc9309_tie_allows_v1(top_a$rules, top_d$rules,
+                          paste0("keys_", counts_name), x[["tie"]])
+  } else {
+    top_a$score > top_d$score
   }
-  if (length(disallows) == 0L) {
-    return(list(decision = "allow", reason = "rule_allow",
-                match = best(allows), triggers = trig))
+  if (allow) {
+    answer("allow", "rule_allow", rfc9309_first_rule_v1(top_a$rules))
+  } else {
+    answer("disallow", "rule_disallow", rfc9309_first_rule_v1(top_d$rules))
   }
-  if (length(allows) == 0L) {
-    return(list(decision = "disallow", reason = "rule_disallow",
-                match = best(disallows), triggers = trig))
+}
+
+# The `tie` trigger: whether the best allow and the best disallow count the
+# same under any reading of `specificity`.
+rfc9309_tie_possible_v1 <- function(allows, disallows, counts_name) {
+  for (s in rfc9309_variant_points_v1()$specificity$readings) {
+    best_a <- max(vapply(allows, function(m) m[[counts_name]][[s]], 1))
+    best_d <- max(vapply(disallows, function(m) m[[counts_name]][[s]], 1))
+    if (best_a == best_d) {
+      return(TRUE)
+    }
   }
-  sa <- score(allows)
-  sd <- score(disallows)
-  if (max(sa) > max(sd)) {
-    return(list(decision = "allow", reason = "rule_allow",
-                match = best(allows), triggers = trig))
+  FALSE
+}
+
+# The most specific of a set of matched rules under one reading of
+# `specificity`, with their score: below any other for an empty set.
+rfc9309_most_specific_v1 <- function(set, counts_name, specificity) {
+  if (length(set) == 0L) {
+    return(list(rules = set, score = -Inf))
   }
-  if (max(sd) > max(sa)) {
-    return(list(decision = "disallow", reason = "rule_disallow",
-                match = best(disallows), triggers = trig))
-  }
-  top_a <- allows[sa == max(sa)]
-  top_d <- disallows[sd == max(sd)]
+  score <- vapply(set, function(m) m[[counts_name]][[specificity]], 1)
+  list(rules = set[score == max(score)], score = max(score))
+}
+
+# The rule that decides, of equally specific ones: the first in the file.
+rfc9309_first_rule_v1 <- function(rules) {
+  rules[[which.min(vapply(rules, `[[`, integer(1L), "line"))]]
+}
+
+# Whether an allow wins a tie with a disallow, under one reading of `tie`.
+rfc9309_tie_allows_v1 <- function(allows, disallows, keys_name, tie) {
   pair_equal <- function(key) {
-    ka <- vapply(top_a, function(m) m[[keys_name]][[key]], character(1L))
-    kd <- vapply(top_d, function(m) m[[keys_name]][[key]], character(1L))
+    ka <- vapply(allows, function(m) m[[keys_name]][[key]], character(1L))
+    kd <- vapply(disallows, function(m) m[[keys_name]][[key]], character(1L))
     any(ka %in% kd)
   }
-  allow <- switch(
-    x[["tie"]],
+  switch(
+    tie,
     allow_all = TRUE,
     allow_identical = pair_equal("identical"),
     allow_same_set = pair_equal("same_set"),
     disallow_all = FALSE
   )
-  if (allow) {
-    return(list(decision = "allow", reason = "rule_allow",
-                match = best(allows), triggers = trig))
-  }
-  list(decision = "disallow", reason = "rule_disallow",
-       match = best(disallows), triggers = trig)
 }
 
 # --- One evaluation, and the basis (2.4) -------------------------------------
