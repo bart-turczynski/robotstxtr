@@ -1340,12 +1340,14 @@ validation_unsupported <- c(
 #' The package's Yandex matcher gives Yandex's crawlers the groups of other
 #' names than their own too (`YandexAdditional` for `YandexAdditionalBot`), or
 #' prefers one name to another (`YandexBot` to `Yandex`, `YandexBot/3.0` to
-#' `YandexBot`). Where a file names one of those crawlers by two such names in
-#' separate groups, the three wildcard codes leave out a name whose groups are
-#' not the ones that matcher gives the crawler, and `rule_slash_split` leaves
-#' out, for every crawler of the group, a rule that the matcher decides
-#' otherwise or that comes after the first ones it is asked about in a very
-#' long file.
+#' `YandexBot`). Where a file names one of those crawlers by two such names,
+#' the three wildcard codes leave out a name whose groups are not the ones that
+#' matcher gives the crawler. `rule_slash_split`, `rule_end_anchor_query`,
+#' `rule_query_parameter_valueless`, `rule_render_resource_blocked`,
+#' `allow_reopens_through_query` and `rule_prefix_sibling` leave out, for every
+#' crawler of the group, a rule that the matcher decides otherwise, that it
+#' does not give the crawler, or that comes after the first ones it is asked
+#' about in a very long file.
 #'
 #' The `ai_training_` codes follow
 #' draft-kelley-aipref-training-preference-signal-00 (dated 2026-10-30), an
@@ -2870,14 +2872,11 @@ bing_crawler_follows <- function(views) {
 # (`yandex`).
 bing_yandex_rule_lines <- function(bytes, follows) {
   tokens <- names(follows)
-  yandex <- yandex_parse_inventory(list(bytes), tokens)[[1L]]
+  yandex <- stats::setNames(yandex_rule_lines(bytes, tokens), tokens)
   lapply(stats::setNames(nm = tokens), function(token) {
     own <- follows[[token]]$own
-    held <- yandex$groups$group_id[
-      yandex$groups$line %in% yandex$selected[[match(token, tokens)]]
-    ]
     list(bing = as.integer(names(own)[own %in% c("allow", "disallow")]),
-         yandex = yandex$rules$line[yandex$rules$group_id %in% held])
+         yandex = yandex[[token]])
   })
 }
 
@@ -10396,12 +10395,12 @@ slash_crawler_note <- function(agents, group,
 # witness body lines fit what is left, and a candidate past it gets no row.
 # Returns slash_rows() with a `directive` column; when the budget cut
 # candidates, its "stopped" attribute holds slash_stop()'s counts.
-# `yandex_holds`: a function of the candidates found and the lines that decide
-# `P`, whether each finding also holds for the crawlers of Yandex's its group
-# names (yandex_slash_split_holds()).
+# `yandex_holds`: a function of the findings' groups and claims, whether each
+# also holds for the crawlers of Yandex's its group names
+# (yandex_findings_hold()).
 slash_split_diagnostics <- function(groups, written = NULL, budget = NULL,
                                     claude_user = TRUE,
-                                    yandex_holds = function(at, line) TRUE) {
+                                    yandex_holds = yandex_not_asked) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- slash_candidates(rules)
@@ -10416,7 +10415,10 @@ slash_split_diagnostics <- function(groups, written = NULL, budget = NULL,
   read <- witness_pair_readings(groups, at, slash_partner(value), value,
                                 "long", written, budget)
   found <- which(!is.na(read$line))
-  found <- found[yandex_holds(at[found], read$line[found])]
+  found <- found[yandex_holds(
+    rules$group[at[found]],
+    slash_split_claims(rules, at[found], read$line[found])
+  )]
   out <- slash_claude_user(groups,
                            slash_split_rows(groups, at[found],
                                             read$line[found],
@@ -10424,6 +10426,17 @@ slash_split_diagnostics <- function(groups, written = NULL, budget = NULL,
                            claude_user = claude_user)
   attr(out, "stopped") <- slash_stop(rules, at, read$checked)
   out
+}
+
+# What a rule_slash_split finding says of its rule `at` (yandex_claims()): the
+# rule decides `P/`, and `P` comes out the other way, for an Allow by the line
+# `bare_line`.
+slash_split_claims <- function(rules, at, bare_line) {
+  slash <- rules$value[at]
+  allow <- rules$type[at] == "allow"
+  rbind(yandex_claims(slash, allow, rules$line[at]),
+        yandex_claims(slash_partner(slash), !allow,
+                      ifelse(allow, bare_line, NA_integer_)))
 }
 
 # Whether Claude-User reads `bytes` as the validator's checks do: only when
@@ -11209,9 +11222,10 @@ slash_open_message <- function(value, line, cap) {
 # `?$`, without the `$` (end_anchor_fixes()), named only where Google's
 # matcher shows that it blocks the witness (end_anchor_open()); lines in
 # `nul_cut` (rule_cut_by_nul) get none, since what the file meant past the
-# NUL is unknown.
+# NUL is unknown. `yandex_holds` as in slash_split_diagnostics().
 end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
-                                   nul_cut = integer()) {
+                                   nul_cut = integer(),
+                                   yandex_holds = yandex_not_asked) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- end_anchor_candidates(rules)
@@ -11228,9 +11242,13 @@ end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
   pair <- read$pair
   pair[seq_along(pair) > checked] <- NA_integer_
   hit <- which(!is.na(pair))
-  hit_line <- rules$line[at[hit]]
   fix <- end_anchor_fixes(rules, at[hit], written, nul_cut)
   fix <- end_anchor_open(groups, at[hit], pair[hit], fix, written)
+  held <- yandex_holds(rules$group[at[hit]],
+                       end_anchor_claims(rules, at[hit], pair[hit], fix))
+  hit <- hit[held]
+  fix <- fix[held, , drop = FALSE]
+  hit_line <- rules$line[at[hit]]
   message <- function(value, line, cap) {
     k <- match(line, hit_line)
     end_anchor_message(value, line, cap, pair[hit][k],
@@ -11239,6 +11257,29 @@ end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
   out <- slash_open_rows(groups, at[hit], message = message)
   attr(out, "stopped") <- slash_stop(rules, at, checked)
   out
+}
+
+# What a rule_end_anchor_query finding says of its rule `at`, shown with filler
+# pair `pair` (yandex_claims()): the rule blocks the control and the witness
+# comes out allowed; and, from `fix` (end_anchor_open()), that the line that
+# closes the gap blocks the witness, or that an Allow keeps it open. Where that
+# differs by crawler, both are claimed, so such a finding holds for none it is
+# asked about.
+end_anchor_claims <- function(rules, at, pair, fix) {
+  fill <- end_anchor_fillers()
+  value <- rules$value[at]
+  control <- end_anchor_controls(value, fill$path[pair])
+  witness <- paste0(control, end_anchor_query(control, fill$query[pair]))
+  added <- function(k, allowed) {
+    yandex_claims(witness[k], allowed, finding = k,
+                  added = paste0("Disallow:", end_anchor_fix_value(value[k])),
+                  after = rules$line[at[k]])
+  }
+  some <- !vapply(fix$open_by, is.null, NA)
+  rbind(yandex_claims(control, FALSE, rules$line[at]),
+        yandex_claims(witness, TRUE),
+        added(which(fix$state %in% c("line", "long")), FALSE),
+        added(which(fix$state == "open" | some), TRUE))
 }
 
 # The filler-pair readings of the candidates `at`, sharing `budget`: each
@@ -11807,9 +11848,11 @@ end_anchor_stop_intro <- function(stop) {
 # with end_anchor_diagnostics(). The row suggests no rewrite: `?s` alone
 # also matches every parameter whose name starts with `s`. Returns
 # slash_rows() with a `directive` column; when the budget cut candidates,
-# its "stopped" attribute holds slash_stop()'s counts.
+# its "stopped" attribute holds slash_stop()'s counts. `yandex_holds` as in
+# slash_split_diagnostics().
 query_valueless_diagnostics <- function(groups, written = NULL,
-                                        skip = integer(), budget = NULL) {
+                                        skip = integer(), budget = NULL,
+                                        yandex_holds = yandex_not_asked) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- query_valueless_candidates(rules, skip)
@@ -11826,6 +11869,8 @@ query_valueless_diagnostics <- function(groups, written = NULL,
   pair <- read$pair
   pair[seq_along(pair) > checked] <- NA_integer_
   hit <- which(!is.na(pair))
+  hit <- hit[yandex_holds(rules$group[at[hit]],
+                          query_valueless_claims(rules, at[hit], pair[hit]))]
   hit_line <- rules$line[at[hit]]
   message <- function(value, line, cap) {
     query_valueless_message(value, line, cap,
@@ -11834,6 +11879,22 @@ query_valueless_diagnostics <- function(groups, written = NULL,
   out <- slash_open_rows(groups, at[hit], message = message)
   attr(out, "stopped") <- slash_stop(rules, at, checked)
   out
+}
+
+# What a rule_query_parameter_valueless finding says of its rule `at`, shown
+# with filler pair `pair` (yandex_claims()): the rule blocks the control, and
+# the witness comes out allowed.
+query_valueless_claims <- function(rules, at, pair) {
+  control <- character(length(at))
+  witness <- character(length(at))
+  for (p in unique(pair)) {
+    k <- which(pair == p)
+    paths <- query_valueless_paths(rules$value[at[k]], p)
+    control[k] <- paths$control
+    witness[k] <- paths$witness
+  }
+  rbind(yandex_claims(control, FALSE, rules$line[at]),
+        yandex_claims(witness, TRUE))
 }
 
 # The filler pairs of query_valueless_reads(), in the order tried: `x`, `1`
@@ -12054,9 +12115,12 @@ query_valueless_stop_intro <- function(stop) {
 # off the length filter of reopen_take(), and `chunk = Inf` reads every
 # pair in one round, for the tests. Returns slash_rows() with a
 # `directive` column; when the budget cut Allows, its "stopped" attribute
-# holds slash_stop()'s counts.
+# holds slash_stop()'s counts. `yandex_holds` as in slash_split_diagnostics();
+# a cut-only row says that Yandex does not merge the groups, so there the
+# finding must not hold for its crawlers.
 allow_reopens_diagnostics <- function(groups, written = NULL, budget = NULL,
-                                      filter = TRUE, chunk = 1) {
+                                      filter = TRUE, chunk = 1,
+                                      yandex_holds = yandex_not_asked) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   shape <- reopen_shape(rules)
@@ -12078,10 +12142,30 @@ allow_reopens_diagnostics <- function(groups, written = NULL, budget = NULL,
   finished <- state$status %in% c("hit", "none")
   checked <- match(FALSE, finished, nomatch = length(allows) + 1L) - 1L
   hit <- which(state$status == "hit" & seq_along(allows) <= checked)
+  hit <- hit[yandex_holds(
+    rules$group[allows[hit]],
+    reopen_claims(rules, allows[hit], state$control[hit], state$line[hit]),
+    not = state$cut[hit]
+  )]
   out <- reopen_rows(groups, allows[hit], state$control[hit],
                      state$line[hit], state$cut[hit])
   attr(out, "stopped") <- slash_stop(rules, allows, checked)
   out
+}
+
+# What an allow_reopens_through_query finding says of its Allow `at`
+# (yandex_claims()): the Allow opens the witness, and the line `decider`
+# blocks the `control`.
+reopen_claims <- function(rules, at, control, decider) {
+  rbind(yandex_claims(reopen_witness(control, rules$value[at]), TRUE,
+                      rules$line[at]),
+        yandex_claims(control, FALSE, decider))
+}
+
+# The URL each `control` gives with the path its Allow `value` names in the
+# query.
+reopen_witness <- function(control, value) {
+  paste0(control, "?q=", reopen_literal(value))
 }
 
 # Whether the readings leave out first the rules their paths cannot match
@@ -12417,7 +12501,7 @@ reopen_reads <- function(groups, shape, allows, pairs, written, budget,
   rules <- groups$rules
   at <- allows[pairs$allow]
   n <- length(at)
-  witness <- paste0(pairs$control, "?q=", reopen_literal(rules$value[at]))
+  witness <- reopen_witness(pairs$control, rules$value[at])
   out <- list(done = rep(TRUE, n), ok = logical(n),
               line = rep(NA_integer_, n), cut = logical(n), spent = 0)
   if (n == 0L) {
@@ -12650,9 +12734,12 @@ reopen_stop_intro <- function(stop) {
 # reported candidate on, so no row names part of its lines. A
 # cut body is not checked: a later rule could decide the witness. Returns
 # slash_rows() with a `directive` column; when the budget cut candidates,
-# its "stopped" attribute holds slash_stop()'s counts.
+# its "stopped" attribute holds slash_stop()'s counts. `yandex_holds` as in
+# slash_split_diagnostics(): a candidate must decide its witness there too,
+# and a row where a crawler does not have every rule it names is left out.
 render_resource_diagnostics <- function(groups, written = NULL,
-                                        budget = NULL) {
+                                        budget = NULL,
+                                        yandex_holds = yandex_not_asked) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- render_resource_candidates(rules)
@@ -12671,6 +12758,10 @@ render_resource_diagnostics <- function(groups, written = NULL,
   hit <- which(!is.na(pair))
   witness <- render_resource_witness(rules$value[at[hit]],
                                      end_anchor_fillers()$path[pair[hit]])
+  held <- yandex_holds(rules$group[at[hit]],
+                       yandex_claims(witness, FALSE, rules$line[at[hit]]))
+  hit <- hit[held]
+  witness <- witness[held]
   # The naming has a budget of its own, so readings that use theirs up
   # leave it whole; the work stays linear in the file.
   named <- render_resource_named(groups, at, hit, witness, written, budget)
@@ -12680,6 +12771,10 @@ render_resource_diagnostics <- function(groups, written = NULL,
     checked <- hit[[named$n + 1L]] - 1L
     hit <- hit[seq_len(named$n)]
   }
+  held <- render_resource_given(groups, at, hit, named$rules, witness,
+                                yandex_holds)
+  hit <- hit[held]
+  named$rules <- named$rules[held]
   hit_line <- rules$line[at[hit]]
   message <- function(value, line, cap) {
     k <- match(line, hit_line)
@@ -12691,6 +12786,30 @@ render_resource_diagnostics <- function(groups, written = NULL,
   out <- slash_open_rows(groups, at[hit], cap = 4L, message = message)
   attr(out, "stopped") <- slash_stop(rules, at, checked)
   out
+}
+
+# Whether each reported candidate `at[hit]` is in a row that says of its
+# crawlers of Yandex's only what their matcher does too: every rule the row
+# names (`named`, one element per reported candidate at least,
+# render_resource_named()) is among those it gives them, and blocks the
+# candidate's `witness` with every other candidate left out. A row goes whole,
+# so none names part of its lines.
+render_resource_given <- function(groups, at, hit, named, witness,
+                                  yandex_holds) {
+  rules <- groups$rules
+  group <- rules$group[at[hit]]
+  named <- named[seq_along(hit)]
+  finding <- rep(seq_along(hit), lengths(named))
+  rule <- as.integer(unlist(named))
+  line <- rules$line[rule]
+  held <- yandex_holds(
+    group,
+    yandex_claims(witness[finding], FALSE, line, finding = finding,
+                  without = list(rules$line[at])),
+    given = data.frame(finding = finding, line = line)
+  )
+  row <- slash_open_sets(groups, group)
+  !row %in% row[!held]
 }
 
 # Indexes of `rules` that are rule_render_resource_blocked candidates: a
@@ -13097,9 +13216,12 @@ render_resource_stop_intro <- function(stop) {
 # classes of `P`'s group (prefix_sibling_rows()), on the first `P` line,
 # naming five pairs at most, then a count. Returns slash_rows(); when the
 # budget cut candidates, its "stopped" attribute holds slash_stop()'s
-# counts.
+# counts. `yandex_holds` as in slash_split_diagnostics(): both rules must be
+# among those Yandex's matcher gives each of its crawlers `M`'s group names, and
+# it must say of them what the row does (prefix_sibling_claims()).
 prefix_sibling_diagnostics <- function(groups, written = NULL,
-                                       budget = NULL) {
+                                       budget = NULL,
+                                       yandex_holds = yandex_not_asked) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   cand <- prefix_sibling_candidates(rules)
@@ -13141,9 +13263,29 @@ prefix_sibling_diagnostics <- function(groups, written = NULL,
   }
   checked <- match(FALSE, finished, nomatch = length(at) + 1L) - 1L
   hit <- which(ok & seq_along(at) <= checked)
+  hit <- hit[yandex_holds(
+    rules$group[at[hit]],
+    prefix_sibling_claims(rules, look$stem[hit], at[hit]),
+    given = data.frame(finding = rep(seq_along(hit), 2L),
+                       line = rules$line[c(look$stem[hit], at[hit])])
+  )]
   out <- prefix_sibling_rows(groups, look$stem[hit], at[hit])
   attr(out, "stopped") <- slash_stop(rules, at, checked)
   out
+}
+
+# What a rule_prefix_sibling finding says of the rules `stem` and `sibling`
+# (yandex_claims()): with every rule of the sibling's type and value left out,
+# and every other one of the stem's, the stem decides the sibling's path.
+prefix_sibling_claims <- function(rules, stem, sibling) {
+  key <- paste(rules$type, rules$value)
+  pair <- paste(key[stem], key[sibling], sep = "\n")
+  first <- which(!duplicated(pair))
+  same <- split(rules$line, key)
+  # Findings of one pair share its list of lines.
+  both <- Map(c, same[key[stem[first]]], same[key[sibling[first]]])
+  yandex_claims(rules$value[sibling], rules$type[sibling] == "allow",
+                rules$line[stem], without = both[match(pair, pair[first])])
 }
 
 # The candidates of prefix_sibling_diagnostics(): `at`, the literal rules

@@ -409,8 +409,13 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # run on.
   bing_follows <- bing_crawler_follows(views)
   # Where a crawler of Yandex's has two names, its matcher may not give it the
-  # groups of each, or not alone (#102): these rows would be false there.
+  # groups of each, or not alone (#102): these rows would be false there, and
+  # so would those of the checks that read a path as Google's matcher does
+  # (#104).
   yandex_names <- yandex_apart_names(bytes, groups)
+  yandex_holds <- function(group, ...) {
+    yandex_findings_hold(doc, yandex_names, group, ...)
+  }
   inheritance <- if (check_runs("wildcard_inheritance", body_truncated)) {
     wildcard_inheritance_diagnostics(
       groups, claude_user = claude_user,
@@ -542,15 +547,14 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # not on a body Claude-User reads decoded.
   run_check("rule_slash_split", check_frame(slash_split_diagnostics(
     groups, written = written, budget = budget, claude_user = claude_user,
-    yandex_holds = function(at, line) {
-      yandex_slash_split_holds(bytes, groups, yandex_names, at, line)
-    }
+    yandex_holds = yandex_holds
   )))
   # A `$`-anchored Disallow that the same path with a query added escapes
   # (ROBO-nzcvlsvk). A rule a NUL cuts is read as Google cuts it, and its
   # row names no line to add (ROBO-yhkaugan).
   run_check("rule_end_anchor_query", check_frame(end_anchor_diagnostics(
-    groups, written = written, budget = budget, nul_cut = nul_cut
+    groups, written = written, budget = budget, nul_cut = nul_cut,
+    yandex_holds = yandex_holds
   )))
   # A `?name=` Disallow that the same parameter written without a value
   # escapes (ROBO-aswiwvuu). A rule a NUL cuts is read as Google cuts it,
@@ -558,22 +562,25 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # end_anchor_diagnostics().
   run_check("rule_query_parameter_valueless", check_frame(
     query_valueless_diagnostics(groups, written = written, skip = twins,
-                                budget = budget)
+                                budget = budget, yandex_holds = yandex_holds)
   ))
   # An Allow led by `*` or `/*` that names a path and so also matches
   # inside a query, reopening a URL a Disallow blocks (ROBO-micbpqbc).
   run_check("allow_reopens_through_query", check_frame(
-    allow_reopens_diagnostics(groups, written = written, budget = budget)
+    allow_reopens_diagnostics(groups, written = written, budget = budget,
+                              yandex_holds = yandex_holds)
   ))
   # A Disallow that blocks a file type a page may load to show its
   # content (ROBO-dwywkpes).
   run_check("rule_render_resource_blocked", check_frame(
-    render_resource_diagnostics(groups, written = written, budget = budget)
+    render_resource_diagnostics(groups, written = written, budget = budget,
+                                yandex_holds = yandex_holds)
   ))
   # A literal rule whose path the same crawlers' rules also list as a
   # sibling it matches, with the same type (ROBO-otomgbge).
   run_check("rule_prefix_sibling", check_frame(
-    prefix_sibling_diagnostics(groups, written = written, budget = budget)
+    prefix_sibling_diagnostics(groups, written = written, budget = budget,
+                               yandex_holds = yandex_holds)
   ))
 }
 

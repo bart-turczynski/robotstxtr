@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: `rule_end_anchor_query`, `rule_query_parameter_valueless`, `rule_render_resource_blocked`, `allow_reopens_through_query` and `rule_prefix_sibling` no longer contradict the Yandex matcher where a file names one Yandex crawler by two names (#104).
+
 * Validator: `rule_slash_split` and the wildcard inheritance rows no longer contradict the Yandex matcher where a file names one Yandex crawler by two names in separate groups (#102).
 
 * Validator: `rule_end_anchor_query` leaves out a Disallow such as `/*logged_in=1$`, whose `*` already covers the `?` of the URLs it is for (#46).
