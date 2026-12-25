@@ -415,7 +415,8 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # (#104).
   yandex_crawlers <- yandex_named_crawlers(bytes, groups)
   yandex_holds <- function(group, ...) {
-    yandex_findings_hold(doc, yandex_crawlers, group, ...)
+    yandex_findings_hold(doc, yandex_crawlers, group, ...,
+                         most = max(budget, 2e7))
   }
   inheritance <- if (check_runs("wildcard_inheritance", body_truncated)) {
     wildcard_inheritance_diagnostics(
@@ -424,7 +425,8 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
       obeyed = if (!is.null(bing_follows)) {
         bing_yandex_rule_lines(bytes, bing_follows)
       },
-      reopens = function(...) reader_reopens(doc, ...)
+      reopens = function(...) reader_reopens(doc, ...),
+      as_google = length(nul_lines) > 0L
     )
   }
   # A line a join, cut, hidden-directive or inheritance report owns is

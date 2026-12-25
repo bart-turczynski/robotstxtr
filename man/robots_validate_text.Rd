@@ -1370,9 +1370,11 @@ under the literal prefix of each Allow (\verb{/creativegroup/_print.html} for
 decides every read, so a reported path is exact; an overlap no candidate
 shows is skipped. For Bing's and Yandex's crawlers the package's matcher for
 them is asked too: the row gives the first of those paths that it allows by
-an Allow of the crawler's groups and blocks for a crawler no group names, and
-that Allow. Google's matcher counts each \code{*} and a final \code{$} in a rule's
-length and Yandex's does not, so the two can differ. A \code{*}
+an Allow of the crawler's groups and blocks by that \code{*} Disallow for a
+crawler no group names, and that Allow. Google's matcher counts each \code{*} and
+a final \code{$} in a rule's length and Yandex's does not, so the two can differ.
+In a file with a NUL, where the row is Google's reading, a path is given for
+such a crawler only where both matchers allow it by the same Allow. A \code{*}
 Disallow the crawler loses outright is \code{wildcard_disallows_not_inherited}'s,
 not this code's. When every path is reopened by an every-path Allow
 (\verb{Disallow: /} with \verb{Allow: /}), the group grants everything on purpose, so
@@ -1388,15 +1390,17 @@ A merged row names only its cut values there.
 The package's Yandex matcher gives Yandex's crawlers the groups of other
 names than their own too (\code{YandexAdditional} for \code{YandexAdditionalBot}), or
 prefers one name to another (\code{YandexBot} to \code{Yandex}, \code{YandexBot/3.0} to
-\code{YandexBot}), and it ends a group at a blank or comment line between two
-User-agent lines. So the three wildcard codes leave out a name that starts
-with \code{Yandex} when its groups are not the ones that matcher gives the
-crawler. \code{rule_slash_split}, \code{rule_end_anchor_query},
+\code{YandexBot}). It ends a group at a blank or comment line between two
+User-agent lines, and reads no misspelled \verb{UserAgent:} line. So the three
+wildcard codes leave out a name that starts with \code{Yandex} when the rules of
+its groups are not the ones that matcher gives the crawler.
+\code{rule_slash_split}, \code{rule_end_anchor_query},
 \code{rule_query_parameter_valueless}, \code{rule_render_resource_blocked},
 \code{allow_reopens_through_query} and \code{rule_prefix_sibling} leave out, for every
 crawler of a group with such a name, a rule that the matcher decides
-otherwise, that it does not give the crawler, or that comes after the first
-ones it is asked about in a very long file.
+otherwise or does not give the crawler. Asking it counts as work too: in a
+very long file a check can end there, and its \code{rule_check_stopped} row says
+so.
 
 The \code{ai_training_} codes follow
 draft-kelley-aipref-training-preference-signal-00 (dated 2026-10-30), an

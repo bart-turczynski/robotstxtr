@@ -4,6 +4,8 @@
 
 * Validator: path rows no longer contradict the Yandex matcher for a crawler a file names once, such as `YandexBot` with a blank line before the group's next `User-agent` line (#107).
 
+* Validator: the wildcard rows no longer say that a `*` rule below a misspelled `UserAgent: *` line spares a Yandex crawler, whose matcher gives it that rule (#111).
+
 * Validator: `allow_reopens_wildcard_disallow` names a path and Allow that a Yandex or Bing crawler's own matcher uses, and says "On Google and Yandex" only where both reopen the path (#107).
 
 * Validator: `rule_end_anchor_query` keeps its row where an Allow for another crawler of the group opens the query in a file that names one Yandex crawler by two names (#107).

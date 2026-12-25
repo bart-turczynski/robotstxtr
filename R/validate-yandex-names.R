@@ -12,33 +12,32 @@
 # The crawlers of Yandex's that `groups` name, as the matcher reads `bytes`: a
 # data frame of `key`, the token as Google reads it; `token`, the crawler the
 # matcher is asked as; `reads`, a number that keys share when it gives them the
-# same groups; and `apart`, whether the groups of that key are not all, and
-# only, those the matcher gives the crawler, or whether it gives it one without
-# a User-agent line that it reads elsewhere. Past a cost of `most`, a User-agent
-# line read for a crawler costing one, the rest are not asked: `reads` is 0, and
-# `apart` TRUE.
+# same groups; and `apart`, whether, of the rules both read, those of that key's
+# groups are not all, and only, those the matcher gives the crawler (#107,
+# #111). Past a cost of `most`, a User-agent or rule line read for a crawler
+# costing one, the rest are not asked: `reads` is 0, and `apart` TRUE.
 yandex_named_crawlers <- function(bytes, groups, most = 4e6) {
   every <- groups$agents
+  rules <- groups$rules
   key <- unique(every$key[!every$global & startsWith(every$key, "yandex")])
   if (length(key) == 0L) {
     return(data.frame(key = character(), token = character(),
                       reads = integer(), apart = logical()))
   }
   token <- yandex_asked_as(key)
-  asked <- utils::head(unique(token), max(1, most %/% nrow(every)))
+  asked <- unique(token)
+  asked <- asked[seq_along(asked) <=
+                   max(1, most / (nrow(every) + nrow(rules)))]
   read <- yandex_parse_inventory(list(bytes), asked)[[1L]]
-  line <- as.integer(unlist(read$groups$agent_lines))
-  start <- rep(read$groups$line, lengths(read$groups$agent_lines))
-  given <- lapply(read$selected, function(own) line[start %in% own])
+  given <- yandex_given_lines(read)
+  both <- intersect(rules$line, read$rules$line)
   at <- match(token, asked)
-  seen <- every$line %in% line
   apart <- vapply(seq_along(key), function(k) {
     if (is.na(at[[k]])) {
       return(TRUE)
     }
-    named <- every$key == key[[k]]
-    held <- every$group %in% every$group[named]
-    !identical(named | held & seen, every$line %in% given[[at[[k]]]])
+    own <- rules$line[rules$group %in% every$group[every$key == key[[k]]]]
+    !setequal(intersect(own, both), intersect(given[[at[[k]]]], both))
   }, NA)
   reads <- match(read$selected, unique(read$selected))[at]
   data.frame(key = key, token = token,
@@ -100,12 +99,16 @@ yandex_claims_change <- function(claims) {
 # data frame of `finding` and `line`, the rules they say those crawlers have.
 # With `not`, the finding says that such a crawler does not get that result.
 # TRUE for a group that names none, and in a file with no such group nothing is
-# read, not even `claims`. Past a cost of `most` (yandex_claim_costs()) the
-# rest are not asked, and FALSE.
+# read, not even `claims`. From the first finding past a cost of `most`
+# (yandex_claim_costs()) on, NA: the check ends there (yandex_checked()).
 yandex_findings_hold <- function(doc, crawlers, group, claims, given = NULL,
-                                 not = logical(length(group)), most = 4e6) {
+                                 not = logical(length(group)), most = 2e7) {
+  if (is.infinite(most) && any(crawlers$reads == 0L)) {
+    crawlers <- yandex_named_crawlers(doc$bytes, doc$groups, most)
+  }
   readers <- yandex_group_readers(doc$groups$agents, crawlers, group)
-  times <- unname(lengths(readers))[match(group, names(readers))]
+  own <- match(group, names(readers))
+  times <- unname(lengths(readers))[own]
   times[is.na(times)] <- 0L
   if (all(times == 0L)) {
     return(rep(TRUE, length(group)))
@@ -113,18 +116,28 @@ yandex_findings_hold <- function(doc, crawlers, group, claims, given = NULL,
   each <- numeric(length(group))
   sums <- rowsum(yandex_claim_costs(doc, claims), claims$finding)
   each[as.integer(rownames(sums))] <- sums[, 1L]
-  within <- cumsum(each * times) <= most
-  asked <- which(times > 0L & within)
+  unread <- vapply(readers, function(x) "0" %in% names(x), NA)[own]
+  past <- cumsum(times > 0L & (unread | cumsum(each * times) > most)) > 0L
+  asked <- which(times > 0L & !past)
   # A row per finding and set of groups the matcher gives its crawlers.
   pair <- data.frame(finding = rep(asked, times[asked]))
-  own <- readers[match(group[asked], names(readers))]
+  own <- readers[own[asked]]
   pair$reads <- as.integer(unlist(lapply(own, names)))
   pair$keys <- unlist(own, recursive = FALSE, use.names = FALSE)
   pair$token <- crawlers$token[match(pair$reads, crawlers$reads)]
   wrong <- yandex_pairs_wrong(doc, pair, claims) |
     yandex_pairs_lack(doc$bytes, pair, given)
-  held <- wrong == not[pair$finding] & pair$reads > 0L
-  times == 0L | (within & !seq_along(group) %in% pair$finding[!held])
+  holds <- !seq_along(group) %in% pair$finding[wrong != not[pair$finding]]
+  holds[past] <- NA
+  holds
+}
+
+# How many of its leading candidates a check has read, `checked` of them, when
+# yandex_findings_hold() gives `held` for its findings, the candidates `hit`:
+# none from the first finding not asked about on, as a row past it would
+# contradict the check's stop row (slash_stop()).
+yandex_checked <- function(checked, hit, held) {
+  min(checked, hit[is.na(held)] - 1L)
 }
 
 # The crawlers of Yandex's that each group in `group` names: by group, their
@@ -173,23 +186,27 @@ yandex_pairs_lack <- function(bytes, pair, given) {
   lack
 }
 
-# What asking Yandex's matcher each of `claims` costs, in lines read. It reads
-# every User-agent and rule line for each URL, and a changed file whole: about
-# five times as much for each of those lines (rule_length_costs()), and any
-# other line and long lines count too.
+# What asking Yandex's matcher each of `claims` costs, in lines read, each some
+# 20 ns. It reads a changed file whole: ten times as much for each User-agent
+# and rule line, and any other line and long lines count too.
 yandex_claim_costs <- function(doc, claims) {
-  read <- matcher_url_cost(doc)
-  file <- 5 * read + length(doc$raw_lines) + length(doc$bytes) / 20
-  read + ifelse(yandex_claims_change(claims), file, 0)
+  lines <- nrow(doc$groups$agents) + nrow(doc$groups$rules)
+  file <- 10 * lines + length(doc$raw_lines) + length(doc$bytes) / 20
+  matcher_url_cost(doc, claims$path) +
+    ifelse(yandex_claims_change(claims), file, 0)
 }
 
-# What asking a matcher about one URL costs, in lines read: the file's
-# User-agent and rule lines, and one more for each 20 bytes of its longest
-# rule, as the answer holds a copy of the rule that decides.
-matcher_url_cost <- function(doc) {
-  rules <- doc$groups$rules$line
-  nrow(doc$groups$agents) + length(rules) +
-    max(0L, lengths(doc$raw_lines[rules])) / 20
+# What asking a matcher about each URL `path` costs, in lines read: the file's
+# User-agent and rule lines; for each run of `*` in a rule, ten more, and one
+# for each seven bytes of the path, which it is tried along; and one for each
+# two bytes of the longest rule, as the answer holds a copy of the rule that
+# decides.
+matcher_url_cost <- function(doc, path) {
+  rules <- doc$raw_lines[doc$groups$rules$line]
+  star <- as.raw(unlist(rules)) == charToRaw("*")
+  runs <- sum(star & !c(FALSE, star[-length(star)]))
+  nrow(doc$groups$agents) + length(rules) + max(0L, lengths(rules)) / 2 +
+    runs * (10 + nchar(path, "bytes") / 7)
 }
 
 # Whether Yandex's matcher answers each of `claims` (yandex_claims()) for the
@@ -231,7 +248,11 @@ yandex_changed_bodies <- function(raw_lines, claims) {
 # The lines of the rules Yandex's matcher gives each crawler of `tokens`, as a
 # list in their order.
 yandex_rule_lines <- function(bytes, tokens) {
-  read <- yandex_parse_inventory(list(bytes), tokens)[[1L]]
+  yandex_given_lines(yandex_parse_inventory(list(bytes), tokens)[[1L]])
+}
+
+# yandex_rule_lines() from the matcher's inventory `read` for its crawlers.
+yandex_given_lines <- function(read) {
   lapply(read$selected, function(own) {
     held <- read$groups$group_id[read$groups$line %in% own]
     read$rules$line[read$rules$group_id %in% held]
@@ -249,42 +270,103 @@ crawler_reader <- function(key) {
          ifelse(startsWith(key, "yandex"), "yandex", "google"))
 }
 
-# The line of the rule by which `reader`'s matcher ("bing" or "yandex",
-# crawler_reader()) allows each crawler `key` the `path` that it blocks for a
-# crawler no group names; NA where it does not. Past a cost of `most`
-# (matcher_url_cost()) the rest are not asked, and NA.
-reader_reopens <- function(doc, reader, key, path, most = 4e6) {
-  line <- rep(NA_integer_, length(path))
-  asked <- which(seq_along(path) <= most / matcher_url_cost(doc))
-  if (length(asked) == 0L) {
-    return(line)
+# The paths that `reader`'s matcher ("bing" or "yandex", crawler_reader()) lets
+# a crawler reopen. For each crawler `key`, its candidate `paths` (a list of
+# character vectors) and the line `star` of the `*` Disallow they are said to
+# reopen, a data frame of `at`, which of them it is, `path`, and `line`, the
+# Allow that lets that crawler in; no row for a path the matcher blocks for it,
+# or does not block by that Disallow for a crawler no group names
+# (reader_star_blocks()). A question it gives no answer to, as Bing's does in a
+# file it refuses, takes no row away: `line` is NA where that is the first one.
+# Past a cost of `most` (matcher_url_cost()) the rest are not asked, and get no
+# row.
+reader_reopens <- function(doc, reader, key, paths, star, most = 2e7) {
+  found <- reader_questions(paths, most / matcher_url_cost(doc, "/"))
+  found <- found[cumsum(matcher_url_cost(doc, found$path)) <= most, ,
+                 drop = FALSE]
+  found$line <- rep(NA_integer_, nrow(found))
+  if (nrow(found) == 0L) {
+    return(found)
+  }
+  if (reader == "yandex") {
+    key <- yandex_asked_as(unique(key))[match(key, unique(key))]
   }
   ask <- list(bing = match_bing_v1, yandex = match_yandex_v1)[[reader]]
-  star <- list(bing = "bingbot", yandex = "YandexBot")[[reader]]
-  answer <- function(body, path, token) {
-    ask(rep(list(body), length(path)), paste0("https://example.com", path),
-        token)
-  }
-  own <- answer(doc$bytes, path[asked], key[asked])
-  open <- which(own$url_decision == "allow" & own$matched_rule_type == "allow")
-  if (length(open) > 0L) {
-    unnamed <- answer(reader_unnamed_body(doc, reader), path[asked[open]],
-                      star)
-    open <- open[unnamed$url_decision == "disallow"]
-  }
-  line[asked[open]] <- own$matched_line[open]
-  line
+  own <- ask(rep(list(doc$bytes), nrow(found)),
+             paste0("https://example.com", found$path), key[found$at])
+  found$line <- own$matched_line
+  found <- found[is.na(own$url_decision) |
+                   own$matched_rule_type %in% "allow", , drop = FALSE]
+  blocks <- reader_star_blocks(doc, reader, found$path, star[found$at], most)
+  found[is.na(blocks) | blocks, , drop = FALSE]
 }
 
-# The file with every User-agent value that `reader` reads but `*` made `x`: a
-# crawler asked about it gets what one gets that no group names.
-reader_unnamed_body <- function(doc, reader) {
+# The first `most` of `paths`, a list of character vectors, as a data frame of
+# `at`, the vector each is from, and `path`. The rest are never laid out: many
+# crawlers can share one long vector.
+reader_questions <- function(paths, most) {
+  size <- as.numeric(lengths(paths))
+  before <- cumsum(size) - size
+  most <- floor(most)
+  some <- which(size > 0 & before < most)
+  take <- pmin(size[some], most - before[some])
+  data.frame(at = rep(some, take),
+             path = as.character(unlist(Map(utils::head, paths[some], take))),
+             stringsAsFactors = FALSE)
+}
+
+# Whether `reader`'s matcher blocks each `path`, for a crawler that no group
+# names, by the Disallow on line `star` of a `*` group: it reads that line as
+# one, and the `*` Allows do not outweigh it. Another `*` Disallow can only
+# make the match longer. NA where it gives no answer, as in a file it refuses.
+# Past a cost of `most`, in lines read (yandex_claim_costs()), the rest are not
+# asked, and FALSE.
+reader_star_blocks <- function(doc, reader, path, star, most) {
+  rules <- reader_star_rules(doc, reader)
+  if (is.null(rules)) {
+    return(rep(NA, length(path)))
+  }
+  rule <- match(star, rules$line)
+  cost <- matcher_url_cost(doc, path)
+  cost <- cost + ifelse(duplicated(rule), 0, 10 * rules$allows +
+                          length(rules$text) / 20)
+  cost[is.na(rule)] <- 0
+  asked <- which(!is.na(rule) & cumsum(cost) <= most)
+  used <- unique(rule[asked])
+  bodies <- lapply(rules$value[used], function(value) {
+    c(rules$text, charToRaw("Disallow: "), value, as.raw(0x0a))
+  })
+  ask <- list(bing = match_bing_v1, yandex = match_yandex_v1)[[reader]]
+  answer <- ask(bodies[match(rule[asked], used)],
+                paste0("https://example.com", path[asked]),
+                list(bing = "bingbot", yandex = "YandexBot")[[reader]])
+  blocks <- logical(length(path))
+  blocks[asked] <- answer$url_decision == "disallow"
+  blocks
+}
+
+# The rules `reader` reads in the `*` groups: the `line` and `value` (raw) of
+# each Disallow, how many `allows` there are, and `text`, a file of one `*`
+# group with just those. NULL for a file it refuses.
+reader_star_rules <- function(doc, reader) {
   parse <- list(bing = bing_parse_inventory,
                 yandex = yandex_parse_inventory)[[reader]]
-  groups <- parse(list(doc$bytes))[[1L]]$groups
-  value <- unlist(groups$group_agents, recursive = FALSE)
-  named <- !vapply(value, identical, NA, charToRaw("*"))
-  lines <- doc$raw_lines
-  lines[unlist(groups$agent_lines)[named]] <- list(charToRaw("User-agent: x"))
-  unlist(lapply(lines, c, as.raw(0x0a)))
+  read <- parse(list(doc$bytes))[[1L]]
+  if (is.null(read$groups)) {
+    return(NULL)
+  }
+  star <- vapply(read$groups$group_agents, function(values) {
+    any(vapply(values, identical, NA, charToRaw("*")))
+  }, NA)
+  own <- read$rules$group_id %in% read$groups$group_id[star]
+  allow <- own & read$rules$type == "allow"
+  block <- own & read$rules$type == "disallow"
+  list(
+    line = read$rules$line[block], value = read$rules$value_raw[block],
+    allows = sum(allow),
+    text = c(charToRaw("User-agent: *\n"),
+             unlist(lapply(read$rules$value_raw[allow], function(value) {
+               c(charToRaw("Allow: "), value, as.raw(0x0a))
+             })))
+  )
 }
