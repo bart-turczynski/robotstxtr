@@ -147,9 +147,15 @@ disabled for robotstxtr (project setting `shared_runners_enabled` false, read
 2026-10-30), so an untagged job has only the project runner to land on. A
 scheduled or release pipeline started while the Mac sleeps waits, queued; it
 has not passed. The images come from fleet-ci's private registry, pulled
-with the job token (seor ADR 0013). `t2-sanitizers` runs R-hub's clang-asan
-container, an amd64 image, under emulation on the arm64 runner, as the
-former `sanitizers` job did.
+with the job token (seor ADR 0013).
+
+**`t2-sanitizers` runs on the CI server** (tag `ci-server`; infra-ci README,
+"The CI server"), since 2026-12-25. It runs R-hub's clang-asan container, an
+amd64 image, which the Mac has to emulate: there the job was stopped at its
+two-hour limit, and on that server it took 36 minutes and 5.1 GB. Every other
+job stays on the Mac. To move it back, remove the `t2-sanitizers` block from
+`.gitlab-ci.yml`. That runner takes jobs from protected branches and tags
+only.
 
 ## The retired test tiers
 

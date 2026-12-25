@@ -13,7 +13,7 @@
 # Every other switch keeps the template's default. robotstxtr has compiled
 # code (the vendored Google, Bing and Yandex matchers and its cpp11
 # bindings), so t2-sanitizers runs R-hub's clang-asan container, an amd64
-# image, under emulation on the arm64 runner; t2-locale builds .fleet-ci.yml's
+# image, on the x86-64 CI server (below); t2-locale builds .fleet-ci.yml's
 # case-folding locales and runs scripts/check-locale-legs.R after its leg.
 #
 # Bump the pin by changing `ref:` and re-running fleet-ci's bin/vendor at the
@@ -31,6 +31,12 @@ variables:
   # and the arm64 runner gets source packages only. So the floor leg is
   # x-floor, on .t2-job, in its place.
   FLEET_FLOOR: "false"
+
+# The memory check runs on the CI server (infra-ci README, "The CI server"):
+# its image is x86-64 only, and the Mac has to emulate it. If that server is
+# away, remove this block and the job is the Mac's again.
+t2-sanitizers:
+  tags: [ci-server]
 
 # The deep-check leg at the declared R floor, `Depends: R (>= 4.1.0)`, in
 # place of the template's t2-floor (FLEET_FLOOR above): the former
