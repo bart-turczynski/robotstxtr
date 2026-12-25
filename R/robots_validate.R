@@ -764,17 +764,18 @@ validation_unsupported <- c(
 #'     of the group holding the first such Disallow. Not reported for a body
 #'     cut at \code{max_bytes}. \cr
 #'   \code{agent_family_partial} \tab info \tab
-#'     The file names some of one vendor's robots.txt tokens and not the
-#'     others: Anthropic's \code{ClaudeBot}, \code{Claude-SearchBot} and
-#'     \code{Claude-User}, OpenAI's \code{GPTBot}, \code{OAI-SearchBot} and
-#'     \code{ChatGPT-User}, or Google's \code{Googlebot} and its control
-#'     token \code{Google-Extended}, whose group also binds Gemini's user
-#'     fetcher. The message lists each token left out,
-#'     its role (training, search, user-triggered or control) and what the
-#'     evidence records it doing with groups, or "untested". A User-agent
+#'     The file names some of one vendor's AI crawler names and not the
+#'     others, by the list of \code{\link{robots_vendor_coverage_v1}}: OpenAI,
+#'     Anthropic, Google, Perplexity or Meta (Common Crawl has only one name
+#'     there). A line names a crawler when its whole value is the name, in
+#'     upper or lower case, so
+#'     \code{GPTBot/1.0} does not. The message lists each name left out, its
+#'     role (training, search, user-triggered or control), whether the
+#'     vendor has retired it, and what the evidence records it doing with
+#'     groups, or "untested". It is no advice to add a name. A User-agent
 #'     line that ends past Google's 512,000 bytes is not counted. One per
-#'     vendor, on the first line naming one of its tokens. Not reported for a
-#'     body cut at \code{max_bytes}. \cr
+#'     vendor, on the first line naming one of its crawlers. Not reported for
+#'     a body cut at \code{max_bytes}. \cr
 #'   \code{query_slash_encoded} \tab warning \tab
 #'     A Disallow whose query, the pattern text after its first written
 #'     \code{?}, holds \code{/} (\code{/a?b=/c}, \code{/*?*/c}), in a group
@@ -5448,24 +5449,19 @@ user_agent_near_miss_message <- function(value, token, operator, purpose,
   paste0(lead, " ", said, nul_reading, fix)
 }
 
-# The AI vendors' robots.txt tokens the AI-reader rows read (ROBO-frmysrfv;
-# design/ai-reader-validation-rules.md §3, §6 and §8,
-# design/reader-token-model.md §2.2 and §7, design/engine-profiles.md §5 for
-# Google), one row per token: `vendor` as the messages name it, `token` as
-# documented spelled, `role` (training, search, user-triggered or control)
-# and `behavior`, what that evidence records the token's crawler doing with
-# robots.txt groups, with its tier, or NA where it records nothing (the row
-# then says "untested"). Kept as data: new evidence edits or adds a row, and
-# the checks read only this table.
+# What the evidence records the AI vendors' crawlers doing with robots.txt
+# groups (ROBO-frmysrfv; design/ai-reader-validation-rules.md section 3, 6 and
+# 8, design/reader-token-model.md section 2.2 and 7, design/engine-profiles.md
+# section 5 for Google), one row per name of the registry (ai_vendor_tokens(),
+# which has its vendor, role and status) that evidence covers: `token`, and
+# `behavior` with its tier. A name with no row, or with NA, is "untested": no
+# name takes another's evidence. Kept as data: new evidence edits or adds a
+# row, and the checks read behavior only here.
 ai_reader_tokens <- function() {
   data.frame(
-    vendor = rep(c("Anthropic", "OpenAI", "Google"), c(3L, 3L, 2L)),
     token = c("ClaudeBot", "Claude-SearchBot", "Claude-User",
               "GPTBot", "OAI-SearchBot", "ChatGPT-User",
               "Googlebot", "Google-Extended"),
-    role = c("training", "search", "user-triggered",
-             "training", "search", "user-triggered",
-             "search", "control"),
     behavior = c(
       paste0("obeys its own group, else `*`, but read three file shapes ",
              "otherwise than Google, each time towards fetching (observed ",
@@ -5511,12 +5507,15 @@ ai_reader_tokens <- function() {
 #   warning when a `*` group has `Disallow: /`, else info. Labeled inferred
 #   where the file names a crawler outside chatgpt_unbinding_tokens_v1()
 #   (design/reader-token-model.md section 10).
-# - agent_family_partial (info): one per vendor of ai_reader_tokens() whose
-#   tokens the file names some of and not all, on the first line naming
-#   one, listing each one left out with its recorded behavior.
+# - agent_family_partial (info): one per vendor of ai_vendor_tokens() whose
+#   names the file has some of and not all, on the first line naming one,
+#   listing each one left out with its recorded behavior. This row alone
+#   takes a line to name a crawler only when its whole value is the name, as
+#   robots_vendor_coverage_v1() does (#42): `literal`, given names, returns
+#   google_agent_literal() of the User-agent lines.
 # Each is a pass over the lines and rules, so linear in both. A cut body is
 # skipped by the caller: a line past the cut could name the missing token.
-ai_reader_group_diagnostics <- function(groups, read = NULL) {
+ai_reader_group_diagnostics <- function(groups, read = NULL, literal) {
   all_agents <- groups$agents
   if (is.null(read)) {
     read <- rep(TRUE, nrow(all_agents))
@@ -5529,7 +5528,9 @@ ai_reader_group_diagnostics <- function(groups, read = NULL) {
     if (length(search_groups) == 0L) {
       list(chatgpt_wildcard_group_row(groups, agents, read))
     },
-    agent_family_partial_rows(agents)
+    agent_family_partial_rows(agents, function(tokens) {
+      literal(tokens)[match(agents$line, all_agents$line)]
+    })
   )
   found <- do.call(rbind, found)
   found[order(found$line), , drop = FALSE]
@@ -5628,32 +5629,46 @@ chatgpt_wildcard_group_row <- function(groups, agents, read) {
   )
 }
 
-# agent_family_partial: a list of one row per vendor whose tokens the file
-# names in part.
-agent_family_partial_rows <- function(agents) {
-  tokens <- ai_reader_tokens()
-  hit <- match(agents$key, ascii_lower(tokens$token))
-  named <- !is.na(hit)
-  lapply(unique(tokens$vendor[hit[named]]), function(vendor) {
-    mine <- named & tokens$vendor[hit] %in% vendor
-    family <- which(tokens$vendor == vendor)
-    have <- family[family %in% hit[mine]]
-    left <- setdiff(family, have)
+# agent_family_partial: a list of one row per vendor of the registry that the
+# file names in part, retired names included. `agents` are the User-agent
+# lines Google reads a name from, and `literal`, given names, says which of
+# them each line names (google_agent_literal()). A name left out that a line
+# holds with more text (`GPTBot/1.0`) is listed with that line.
+agent_family_partial_rows <- function(agents, literal) {
+  if (nrow(agents) == 0L) {
+    return(NULL)
+  }
+  names <- ai_vendor_tokens()
+  key <- ascii_lower(names$token)
+  first <- agents$line[match(key, ascii_lower(literal(names$token)))]
+  within <- agents$line[match(key, agents$key)]
+  behavior <- ai_reader_tokens()
+  behavior <- behavior$behavior[match(names$token, behavior$token)]
+  behavior[is.na(behavior)] <- "untested"
+  named <- !is.na(first)
+  part <- ifelse(is.na(within), "",
+                 sprintf(", inside a longer value on line %d", within))
+  listed <- sprintf("`%s` (%s, %s%s): %s", names$token,
+                    gsub("|", " and ", names$role, fixed = TRUE),
+                    names$status, part, behavior)
+  lapply(unique(names$vendor[named]), function(vendor) {
+    family <- names$vendor == vendor
+    left <- which(family & !named)
     if (length(left) == 0L) {
       return(NULL)
     }
-    behavior <- ifelse(is.na(tokens$behavior[left]), "untested",
-                       tokens$behavior[left])
     ai_reader_group_row(
-      min(agents$line[mine]), "info", "agent_family_partial",
-      sprintf(paste0(
-        "This file names %s and not %s, the other robots.txt %s of %s. ",
-        "What the evidence records for each one left out: %s."
-      ), joined_and(sprintf("`%s`", tokens$token[have]), 0L),
-      joined_or(sprintf("`%s`", tokens$token[left])),
-      if (length(left) == 1L) "token" else "tokens", vendor,
-      paste(sprintf("`%s` (%s): %s", tokens$token[left], tokens$role[left],
-                    behavior), collapse = "; "))
+      min(first[family & named]), "info", "agent_family_partial",
+      sprintf(paste(
+        "This file names %s and not %s, the other %s of %s on this package's",
+        "list of AI crawler names. What the evidence records for each one",
+        "left out: %s. This is what the file covers, not advice to add a",
+        "name; `robots_vendor_coverage_v1()` gives what %s documents about",
+        "each."
+      ), joined_and(sprintf("`%s`", names$token[family & named]), 0L),
+      joined_or(sprintf("`%s`", names$token[left])),
+      if (length(left) == 1L) "name" else "names", vendor,
+      paste(listed[left], collapse = "; "), vendor)
     )
   })
 }

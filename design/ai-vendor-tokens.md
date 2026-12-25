@@ -3,7 +3,9 @@
 `inst/extdata/ai-vendor-tokens.csv` says which company documents a crawler
 name, what for, and whether the name is still in use. `ai_vendor_tokens()`
 (`R/ai_vendor_tokens.R`) loads and checks it, and
-`robots_vendor_coverage_v1()` reports a robots.txt against it (#42).
+`robots_vendor_coverage_v1()` reports a robots.txt against it (#42). The
+validator's `agent_family_partial` takes its families from it too, so an edit
+here changes validator rows.
 
 The registry holds identity only. It has no observed behavior, which stays in
 [ai-reader-validation-rules.md](ai-reader-validation-rules.md) and in

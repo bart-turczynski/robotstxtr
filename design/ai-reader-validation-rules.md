@@ -349,7 +349,12 @@ whatever its measured frequency.
     vendor's tokens (training, search, user-triggered, or a control token
     such as `Google-Extended`) and not the others; the row lists each sibling
     it leaves out and that sibling's observed behavior, or "untested". This
-    is the validator half of ROBO-temlykwj. Since ROBO-vawdllds the
+    is the validator half of ROBO-temlykwj. Since #42 the families are those
+    of the registry (design/ai-vendor-tokens.md), retired names included, and
+    a line names a crawler only when its whole value is the name, as in
+    `robots_vendor_coverage_v1()`. Each name left out has its role, its
+    status and its own evidence; evidence on one crawler is never put to
+    another. The row says that it is no advice to add a name. Since ROBO-vawdllds the
     `Google-Extended` sibling's behavior also says that Gemini's user
     fetcher, GoogleAgent-URLContext, obeys a `Google-Extended` group, else
     `*` (the rule inferred from cases observed 2026-11-20, 2026-12-08 and

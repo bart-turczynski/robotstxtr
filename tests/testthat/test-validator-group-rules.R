@@ -687,6 +687,113 @@ test_that("wildcard inheritance and partial family coverage diagnostics fire", {
   )
 })
 
+test_that("a file that names one crawler of a vendor hears of the others", {
+  rows <- function(...) {
+    body <- paste(c(...), collapse = "\n")
+    out <- robots_validate_text(body)$diagnostics
+    out[out$code == "agent_family_partial", ]
+  }
+  one <- rows("User-agent: gptbot", "Disallow: /")
+  expect_identical(one$line, 1L)
+  expect_identical(one$severity, "info")
+  expect_identical(one$message, paste(
+    "This file names `GPTBot` and not `OAI-SearchBot` or `ChatGPT-User`, the",
+    "other names of OpenAI on this package's list of AI crawler names. What",
+    "the evidence records for each one left out: `OAI-SearchBot` (search,",
+    "current): untested; `ChatGPT-User` (user-triggered, current): obeys only",
+    "a group naming `OAI-SearchBot`, never its own or `*` (observed). This is",
+    "what the file covers, not advice to add a name;",
+    "`robots_vendor_coverage_v1()` gives what OpenAI documents about each."
+  ))
+  # A complete family, one with a single name, and no family at all.
+  expect_identical(nrow(rows(
+    "User-agent: OAI-SearchBot", "User-agent: CHATGPT-USER",
+    "User-agent: GPTBot", "User-agent: CCBot", "Disallow: /"
+  )), 0L)
+  expect_identical(nrow(rows("User-agent: *", "Disallow: /GPTBot")), 0L)
+  # One row per vendor, on the first line that names one of its crawlers.
+  many <- rows("User-agent: FooBot", "User-agent: PerplexityBot",
+               "Disallow: /", "", "User-agent: meta-webindexer",
+               "User-agent: Perplexity-User", "User-agent: ClaudeBot",
+               "Allow: /")
+  expect_identical(many$line, c(5L, 7L))
+  expect_match(many$message[[1L]], paste(
+    "names `meta-webindexer` and not `meta-externalagent` or",
+    "`meta-externalfetcher`, the other names of Meta"
+  ), fixed = TRUE)
+  expect_match(many$message[[1L]],
+               "`meta-externalagent` (training, current): untested",
+               fixed = TRUE)
+  # The evidence on ClaudeBot and Claude-User is not Claude-Agent's.
+  expect_match(many$message[[2L]],
+               "`Claude-Agent` (user-triggered, current): untested.",
+               fixed = TRUE)
+})
+
+test_that("lines that name no crawler do not move the family row", {
+  row <- vg_case(paste("User-agent: *", "User-agent:", "Disallow: /a", "",
+                       "User-agent: FooBotAllow: /", "User-agent: GPTBot",
+                       "Disallow: /", sep = "\n"), "agent_family_partial", 6L)
+  expect_match(row$message, "names `GPTBot` and not `OAI-SearchBot` or `Chat",
+               fixed = TRUE)
+  # A name past Google's 512,000 bytes does not count.
+  row <- vg_case(paste("User-agent: *", "User-agent: GPTBot", "Disallow: /",
+                       paste0("#", strrep("x", 512000L)),
+                       "User-agent: OAI-SearchBot", "Disallow: /", sep = "\n"),
+                 "agent_family_partial", 2L)
+  expect_match(row$message, "names `GPTBot` and not `OAI-SearchBot` or `Chat",
+               fixed = TRUE)
+})
+
+test_that("a retired name counts in its family and is no advice to add it", {
+  rows <- function(token) {
+    body <- paste0("User-agent: ", token, "\nDisallow: /")
+    out <- robots_validate_text(body)$diagnostics
+    out$message[out$code == "agent_family_partial"]
+  }
+  old <- rows("Google-NotebookLM")
+  expect_match(old, "names `Google-NotebookLM` and not `Googlebot`, ",
+               fixed = TRUE)
+  expect_match(old, "`Google-GeminiNotebook` (user-triggered, current): unt",
+               fixed = TRUE)
+  expect_match(rows("Googlebot"), paste(
+    "`Google-NotebookLM` (user-triggered, retired): untested. This is what",
+    "the file covers, not advice to add a name"
+  ), fixed = TRUE)
+})
+
+test_that("only a User-agent value that is the name counts as naming it", {
+  rows <- function(value, more = NULL) {
+    body <- c(charToRaw("User-agent: "), value, charToRaw(paste(
+      c("", "Disallow: /", more, ""), collapse = "\n"
+    )))
+    out <- robots_validate_text(body)$diagnostics
+    out[out$code == "agent_family_partial", ]
+  }
+  text <- function(...) rows(charToRaw(paste0(...)))
+  for (value in c("GPTBot/1.0", "GPTBot, CCBot", "GPTBot Disallow: /x")) {
+    expect_identical(nrow(text(value)), 0L, info = value)
+  }
+  expect_identical(nrow(rows(c(charToRaw("GPTBot"), as.raw(0L),
+                               charToRaw("x")))), 0L)
+  expect_identical(nrow(text("GPTBot \t# GPTBot/1.0")), 1L)
+  # The group still applies to such a name, so the row points to its line.
+  part <- text("GPTBot", "\nUser-agent: OAI-SearchBot/1.4")
+  expect_match(part$message, paste(
+    "and not `OAI-SearchBot` or `ChatGPT-User`"
+  ), fixed = TRUE)
+  expect_match(part$message, paste(
+    "`OAI-SearchBot` (search, current, inside a longer value on line 2):",
+    "untested"
+  ), fixed = TRUE)
+  # The report and the validator call the same names named.
+  body <- c("User-agent: GPTBot/2", "User-agent: Claude-User", "Disallow: /")
+  report <- robots_vendor_coverage_v1(paste(body, collapse = "\n"))$coverage
+  expect_identical(report$token[report$named], "Claude-User")
+  found <- robots_validate_text(paste(body, collapse = "\n"))$diagnostics
+  expect_identical(found$line[found$code == "agent_family_partial"], 2L)
+})
+
 test_that("multi-rule group fixture emits sorted unique (code, line) rows", {
   body <- paste0(
     "Disallow: /orphan\n",

@@ -807,17 +807,18 @@ bytes is not counted. One per file, on the \code{User-agent: *} line
 of the group holding the first such Disallow. Not reported for a body
 cut at \code{max_bytes}. \cr
 \code{agent_family_partial} \tab info \tab
-The file names some of one vendor's robots.txt tokens and not the
-others: Anthropic's \code{ClaudeBot}, \code{Claude-SearchBot} and
-\code{Claude-User}, OpenAI's \code{GPTBot}, \code{OAI-SearchBot} and
-\code{ChatGPT-User}, or Google's \code{Googlebot} and its control
-token \code{Google-Extended}, whose group also binds Gemini's user
-fetcher. The message lists each token left out,
-its role (training, search, user-triggered or control) and what the
-evidence records it doing with groups, or "untested". A User-agent
+The file names some of one vendor's AI crawler names and not the
+others, by the list of \code{\link{robots_vendor_coverage_v1}}: OpenAI,
+Anthropic, Google, Perplexity or Meta (Common Crawl has only one name
+there). A line names a crawler when its whole value is the name, in
+upper or lower case, so
+\code{GPTBot/1.0} does not. The message lists each name left out, its
+role (training, search, user-triggered or control), whether the
+vendor has retired it, and what the evidence records it doing with
+groups, or "untested". It is no advice to add a name. A User-agent
 line that ends past Google's 512,000 bytes is not counted. One per
-vendor, on the first line naming one of its tokens. Not reported for a
-body cut at \code{max_bytes}. \cr
+vendor, on the first line naming one of its crawlers. Not reported for
+a body cut at \code{max_bytes}. \cr
 \code{query_slash_encoded} \tab warning \tab
 A Disallow whose query, the pattern text after its first written
 \code{?}, holds \code{/} (\code{/a?b=/c}, \code{/*?*/c}), in a group

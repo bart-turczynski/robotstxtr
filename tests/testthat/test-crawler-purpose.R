@@ -1,5 +1,8 @@
 test_that("inspection and AI readers agree on every shared purpose", {
-  readers <- ai_reader_tokens()
+  readers <- ai_vendor_tokens()
+  expect_identical(setdiff(ai_reader_tokens()$token, readers$token),
+                   character())
+  readers <- readers[match(ai_reader_tokens()$token, readers$token), ]
   body <- paste("User-agent:", readers$token, collapse = "\n")
   rows <- robots_inspect_user_agents(body)$annotations
   expect_identical(rows$canonical, readers$token)

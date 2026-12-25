@@ -2,6 +2,8 @@
 
 * New experimental `robots_vendor_coverage_v1()` reports what a robots.txt says to each documented AI crawler name of six companies: named or not, which group applies, and the decision per path (#42).
 
+* Validator: `agent_family_partial` now covers five vendors by the same list, with retired names, and counts a name only where it is the whole `User-agent` value, so not `GPTBot/1.0` (#42).
+
 * A `fetch_user_agent` that holds a line break is now refused with an error.
 
 * `robots_origin_key()`, `robots_evaluate_url_v1()` and `robots_fetch()` read their URLs together, so 50,000 on one site take seconds; a key is `NA` for exactly the URLs refused with `robots_invalid_url` (#121).
