@@ -606,7 +606,7 @@ this order:
 | Column | Values | NA when |
 | --- | --- | --- |
 | `reader` | `google`, `bing`, `yandex`, `rfc9309`, `chatgpt`, `claude` | no `reader` was given |
-| `group_selection` | `exact_else_wildcard`, `exact_only`, `exact_else_parent_else_wildcard`, and from U4 the prefix mode ROBO-hegmdbon names | the row is input-invalid (no valid URL, or a token refused by 2.1) |
+| `group_selection` | `exact_else_wildcard`, `exact_only`, `exact_else_parent_else_wildcard`, from U4 the prefix mode ROBO-hegmdbon names, since `2026-12-25.1` `ranked_names_only`, and since `2026-12-25.2` `wildcard_only` under `catch_all = TRUE` | the row is input-invalid (no valid URL, or a token refused by 2.1) |
 | `group_selection_provenance` | one of `engine_group_selection_provenances_v1()` (6) | the same rows as `group_selection` |
 | `group_selection_source` | one of the strings of 4.2 | the same rows as `group_selection` |
 | `group_note` | the notes of 4.3, joined by `"; "` in their fixed order | no note applies, and on every row where `group_selection` is NA |
@@ -859,6 +859,7 @@ replaces `agent_presets_v1()`; the preset's `matcher_token` and
 | `body_limit_bytes` | integer | 512000 for google, yandex, rfc9309 (since ROBO-tcgppljp) and chatgpt, 500000 for claude, NA for bing (as `policy_limit_v1()` and `agent_presets_v1()` give them) |
 | `body_limit_source` | character | `google` for google and chatgpt, `yandex`, `rfc9309`, `claude`; NA where the limit is NA |
 | `surface` | character | the two API surfaces of `agent_presets_v1()`; NA elsewhere |
+| `catch_all` | logical | since schema revision `2026-12-25.2`: whether the reader takes `catch_all = TRUE`; FALSE for chatgpt, whose crawler never reads `*` |
 
 **`readers$group_selection`**, one row per reader × recorded token, plus one
 row per reader for its unrecorded tokens, in the order of section 7: 24

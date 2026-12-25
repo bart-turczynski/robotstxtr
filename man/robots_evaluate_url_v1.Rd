@@ -18,7 +18,8 @@ robots_evaluate_url_v1(
   reader = NULL,
   url_steps = NULL,
   redirect_limit = 5L,
-  connect_timeout = NULL
+  connect_timeout = NULL,
+  catch_all = FALSE
 )
 }
 \arguments{
@@ -41,7 +42,8 @@ published on the engine contract as
 other token by the cores' generic token mode, labeled
 \code{project_behavior}; \code{\link[=robots_resolve_matcher_profile_v1]{robots_resolve_matcher_profile_v1()}} says which
 up front. Under
-\code{reader = "chatgpt"}, \code{"claude"} or \code{"gemini"} it may be left out.}
+\code{reader = "chatgpt"}, \code{"claude"} or \code{"gemini"} it may be left out, and
+with \code{catch_all = TRUE} it must be.}
 
 \item{robots_policy_ruleset}{An explicit ruleset, length one or
 \code{length(url)}: \code{"google"}, \code{"yandex"}, \code{"rfc9309"}, \code{"bing"}, or
@@ -124,6 +126,12 @@ seconds, rounded up to whole seconds: the most each connection attempt
 may take. \code{NULL}, the default, is 3 seconds. It is never more than
 \code{timeout}, which still covers the whole chain, so a larger value is
 lowered to it.}
+
+\item{catch_all}{\code{TRUE} to ask what a crawler that no group names may do,
+whatever names the file holds; leave \code{robots_product_token} out then.
+\code{FALSE} (the default) asks about the crawler \code{robots_product_token}
+names. See the section "A crawler that no group names" of
+\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}.}
 }
 \value{
 A \code{robots_engine_decisions_v1} object with \code{results}, neutral

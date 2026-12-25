@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* `robots_evaluate_text_v1()` and `robots_evaluate_url_v1()` take `catch_all = TRUE`: what may a crawler do when no group names it? No group for another crawler decides; the schema revision is `2026-12-25.2` (#50).
+
 * A private `robots_capture()` keeps curl's error class and text for each failed attempt, so an expired certificate can be told from one for another host; no result or printed output holds them (#100).
 
 * On Windows in a C session, bytes above 127 in a robots.txt, URL, user agent or file path are no longer read as other characters, which could make a blocked page allowed (#119).
