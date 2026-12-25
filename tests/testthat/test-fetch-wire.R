@@ -187,6 +187,38 @@ test_that("a large error page keeps its status", {
   }
 })
 
+test_that("a body in a coding other than gzip leaves only an error status", {
+  routes <- list("/next" = list(body = wr_rules))
+  for (status in c(200L, 302L, 404L, 410L, 503L)) {
+    routes[["/robots.txt"]] <- list(
+      status = status, body = memCompress(charToRaw(wr_rules), "gzip"),
+      headers = list("Content-Encoding" = "deflate", Location = "/next")
+    )
+    srv <- local_wire_server(routes)
+    d <- allowed_by_robots_url(srv$url("/private"), "examplebot", timeout = 5,
+                               fetch_allow_ranges = wire_ranges)
+    info <- as.character(status)
+    want <- switch(info, "404" = , "410" = "missing", "503" = "http_error",
+                   "network_error")
+    expect_identical(d$robots$fetch_outcome, want, info = info)
+    expect_identical(d$robots$http_status,
+                     if (status >= 400L) status else NA_integer_, info = info)
+    expect_identical(d$results$allowed, if (want == "missing") TRUE else NA,
+                     info = info)
+    expect_length(srv$requests(), 1L)
+  }
+})
+
+test_that("one layer of gzip is unpacked, and a second one stays", {
+  once <- gzip_file_bytes(charToRaw(wr_rules))
+  srv <- local_wire_server(list("/robots.txt" = list(
+    headers = list("Content-Encoding" = "gzip"), body = gzip_file_bytes(once)
+  )))
+  x <- wr_fetch(srv$url("/"))
+  expect_identical(x$fetch_outcome, "fetched")
+  expect_identical(x$body[[1L]], once)
+})
+
 test_that("a header as large as news sites send is accepted", {
   wide <- stats::setNames(as.list(rep(strrep("a", 1000L), 20L)),
                           sprintf("X-Pad-%02d", 1:20))
@@ -225,7 +257,7 @@ test_that("a response with two Location fields is never followed", {
   srv <- local_wire_server(routes)
   x <- wr_fetch(srv$url("/"))
   linked <- sub("[^0-9.].*$", "", curl::curl_version()$version)
-  if (package_version(linked) >= "8.18.0") {
+  if (package_version(linked) >= "8.17.0") {
     expect_identical(x$fetch_outcome, "network_error")
     expect_identical(x$terminal_redirect_reason, "none")
   } else {

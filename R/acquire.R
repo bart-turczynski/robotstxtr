@@ -220,8 +220,7 @@ acquire_refusal_message <- function(code, terminal, redirect_limit) {
 # A 4xx or 5xx that ssrfr failed for its body alone (acquire_body_checks) is
 # classified by its status, as classify_status() says, as if the body had been
 # fine: that body is never read anyway, and a 404 must not pass for an
-# unreachable host (RFC 9309 sections 2.3.1.3 and 2.3.1.4). ssrfr builds that
-# record no status for a body they could not unpack leave it a `network_error`.
+# unreachable host (RFC 9309 sections 2.3.1.3 and 2.3.1.4).
 #
 # A 2xx body over `max_bytes` is not a failure: the policy's `truncate_body`
 # returns its prefix as a response (acquire_final_result()). Of the other

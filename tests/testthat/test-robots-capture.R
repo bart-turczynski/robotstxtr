@@ -26,19 +26,11 @@ move_to <- function(target, chunks = list()) {
 # A URL on one of the server's three origins.
 at <- function(origin, path = "/") raw_server()$url(origin, path)
 
-# ssrfr calls a preparation incomplete when the URL names a port that is not
-# its scheme's default (bart-turczynski/ssrfr#38), as every URL here does. The
-# rest of the observations is real.
-port_known <- function(pair) {
-  pair$observations$complete <- TRUE
-  pair
-}
-
 # Runs one call against the server playing `script`. For what no server can be
 # told to cause, `prepared` and `fetched` change what ssrfr's two private
 # functions return, and `outcome` what a fetch came to, captured or not.
 scripted_capture <- function(script, url = at(1L), enabled = TRUE,
-                             requests = NULL, prepared = port_known,
+                             requests = NULL, prepared = identity,
                              fetched = identity, outcome = identity,
                              timeout = 60,
                              fetch_allow_ranges = wire_ranges, ...) {

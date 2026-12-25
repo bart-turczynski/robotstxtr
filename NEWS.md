@@ -2,6 +2,8 @@
 
 * The `rfc9309` matcher is much faster on rules with thousands of `*`, and its time no longer grows with the square of a file's length; its answers are the same (#103).
 
+* A robots.txt or redirect packed in anything but one whole layer of `gzip`, such as `deflate` or `br`, is now a `network_error`; a 4xx or 5xx keeps its status (#110).
+
 * Validator: path rows no longer contradict the Yandex matcher for a crawler a file names once, such as `YandexBot` with a blank line before the group's next `User-agent` line (#107).
 
 * Validator: the wildcard rows no longer say that a `*` rule below a misspelled `UserAgent: *` line spares a Yandex crawler, whose matcher gives it that rule (#111).
