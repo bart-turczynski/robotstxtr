@@ -124,6 +124,16 @@ latin1_as_utf8_v1 <- function(x) {
   x
 }
 
+# URLs in UTF-8, as the cpp11 boundary hands them to a matcher: a latin1 one
+# is converted, and so is an unmarked one in a session whose own encoding is
+# neither UTF-8 nor ASCII. One marked "bytes" stays, for the boundary to refuse.
+url_as_boundary_v1 <- function(url, as_written = native_text_as_written()) {
+  mark <- Encoding(url)
+  convert <- mark == "latin1" | (mark == "unknown" & !as_written)
+  url[convert] <- enc2utf8(url[convert])
+  url
+}
+
 # `x`, made of the caller's text `given`, without the mark this package set on
 # it: in a C session the caller's own strings are found in a result only while
 # both are unmarked.

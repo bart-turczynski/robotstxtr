@@ -14,6 +14,8 @@
 
 * `robots_compare_documents()` reads a URL as the same text whatever its encoding mark, so a rule's path no longer adds a second probe beside the same path marked Latin-1 in `urls` (#119).
 
+* The `rfc9309` matcher reads a Latin-1 URL as the other matchers do; a rule for the same non-ASCII text could miss it, which showed a blocked page as allowed (#124).
+
 * The `rfc9309` matcher is several times faster on files with many rules or very long ones, with the same answers (#115).
 
 * The `rfc9309` matcher is much faster on rules with thousands of `*`, and its time no longer grows with the square of a file's length; its answers are the same (#103).

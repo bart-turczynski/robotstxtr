@@ -285,6 +285,52 @@ test_that("an odd URL is never read as its ASCII look-alike", {
   expect_identical(rawToChar(expected$rfc9309$url_decision[[1L]]), "allow")
 })
 
+test_that("a URL marked latin1 is decided as the same URL in UTF-8", {
+  utf8 <- "https://example.com/caf\u00e9"
+  latin1 <- iconv(utf8, "UTF-8", "latin1")
+  body <- "User-agent: *\nDisallow: /caf\u00e9"
+  for (reader in names(rel_reader_tokens)) {
+    out <- robots_evaluate_text_v1(
+      body, c(utf8, latin1), rel_reader_tokens[[reader]], reader = reader
+    )$results
+    expect_identical(out$url_decision[[2L]], out$url_decision[[1L]],
+                     info = reader)
+    if (reader == "rfc9309") {
+      expect_identical(out$url_decision, c("disallow", "disallow"))
+    }
+  }
+  # An unmarked one is converted only in a session of another encoding.
+  unmarked <- rel_unmarked("/caf", 0xc3, 0xa9)
+  expect_identical(url_as_boundary_v1(unmarked, TRUE), unmarked)
+  expect_identical(
+    url_as_boundary_v1(c("/a", latin1, NA), FALSE), c("/a", utf8, NA)
+  )
+  bytes <- "/caf\xc3\xa9"
+  Encoding(bytes) <- "bytes"
+  expect_identical(url_as_boundary_v1(bytes, FALSE), bytes)
+})
+
+test_that("rfc9309 reads an unmarked URL of an 8-bit session as text", {
+  rel_with_ctype(
+    c("en_US.ISO8859-1", "en_US.ISO-8859-1", "en_US.iso88591",
+      "English_United States.1252"),
+    for (reader in c("google", "bing", "yandex", "rfc9309")) {
+      out <- robots_evaluate_text_v1(
+        "User-agent: *\nDisallow: /caf\u00e9",
+        c("https://example.com/caf\u00e9",
+          rel_unmarked("https://example.com/caf", 0xe9)),
+        rel_reader_tokens[[reader]], reader = reader
+      )$results
+      expect_identical(out$url_decision[[2L]], out$url_decision[[1L]],
+                       info = reader)
+      if (reader == "rfc9309") {
+        expect_identical(out$url_decision, c("disallow", "disallow"))
+      }
+    },
+    skip_msg = "no 8-bit native locale installed"
+  )
+})
+
 test_that("a result holds the caller's own strings in every session", {
   cafe <- c(0xc3, 0xa9)
   ids <- c("doc1", rel_unmarked("doc", cafe))

@@ -3679,6 +3679,9 @@ dispatch_matcher_v1 <- function(registry, backend, bodies, urls,
       "robotstxtr_matcher_backend_unavailable"
     )
   }
+  # The cpp11 boundary would convert the URLs, but not every matcher has one:
+  # rfc9309 read their bytes as they were (#124).
+  urls <- url_as_boundary_v1(urls)
   output <- if (!is.null(crawler_profiles) &&
                   "crawler_profiles" %in% names(formals(entry$callable))) {
     entry$callable(
