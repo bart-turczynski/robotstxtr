@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* The `rfc9309` matcher no longer takes seconds to minutes on a rule with thousands of `*` or a file with thousands of rules; its answers are the same (#103).
+
 * Validator: `allow_reopens_wildcard_disallow` no longer says a path is allowed for a Yandex crawler whose own matcher blocks it (#105).
 
 * Validator: `rule_end_anchor_query`, `rule_query_parameter_valueless`, `rule_render_resource_blocked`, `allow_reopens_through_query` and `rule_prefix_sibling` no longer contradict the Yandex matcher where a file names one Yandex crawler by two names (#104).

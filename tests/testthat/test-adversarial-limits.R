@@ -1,6 +1,7 @@
 # Adversarial complexity guards: one generous setTimeLimit() bound per
-# matcher engine on pathological wildcard and 512 KiB inputs, plus linear-time
-# parsing of long quoted Content-Type parameters and validator scale.
+# matcher engine on pathological wildcard and 512 KiB inputs, the rules that
+# once made the rfc9309 matcher slow, plus linear-time parsing of long quoted
+# Content-Type parameters and validator scale.
 
 al_with_limit <- function(seconds, expr) {
   setTimeLimit(elapsed = seconds, transient = TRUE)
@@ -52,6 +53,31 @@ test_that("each matcher engine finishes pathological wildcards and 512 KiB", {
       )
     })
   }
+})
+
+test_that("the rfc9309 matcher stays fast on rules made of stars", {
+  # #103. The limit is CPU time, so that other work on the machine matters
+  # less. Each rule takes a few seconds at most, and took far longer than the
+  # limit before.
+  decide <- function(rule, path) {
+    setTimeLimit(cpu = 12, transient = TRUE)
+    on.exit(setTimeLimit(cpu = Inf, transient = TRUE), add = TRUE)
+    r <- robots_evaluate_text_v1(
+      paste0("User-agent: *\nDisallow: /", rule, "\n"),
+      paste0("https://example.com", path), "FooBot", "rfc9309", "rfc9309"
+    )$results
+    c(r$matcher_status, r$url_decision)
+  }
+  # Many `*` against a long path: at most path length times rule length.
+  expect_identical(
+    decide(strrep("a*", 8000L), paste0("/", strrep("a", 8000L))),
+    c("evaluated", "disallow")
+  )
+  # One long run of `*`: the length of the rule, not its square.
+  expect_identical(
+    decide(strrep("*", 60000L), "/x"),
+    c("evaluated", "disallow")
+  )
 })
 
 test_that("long quoted Content-Type parameters finish within bound", {

@@ -156,7 +156,8 @@ object files in `/src/src`, and `src/Makevars` declares no header dependencies.
   `fetch_allow_ranges` entry.
 - **Medium**: denial of service from small untrusted input: a body or URL that makes a
   matcher take unbounded CPU or memory (the Bing core is meant to stop at
-  `kMaxMatcherWorkUnits`; the Google, Yandex and `rfc9309` matchers have no work cap), a compressed
+  `kMaxMatcherWorkUnits`; the Google, Yandex and `rfc9309` matchers have no work cap. For one rule,
+  the `rfc9309` matcher does at most path length times rule length, as Google's does), a compressed
   response whose decoded size gets past `max_bytes`, a fetch that escapes `timeout` or
   `redirect_limit`, or a crash of the R process (segfault, `std::terminate`, an
   uncaught C++ exception), as opposed to a classed R error.
