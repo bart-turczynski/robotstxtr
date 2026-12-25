@@ -9,7 +9,8 @@
 # vendored core's own parse inventory (robotstxtbing's Policy::inventory(),
 # BING-wkcgovqr; bound by ROBO-clmquwuo through bing_parse_inventory()),
 # grouped by Bing's rules, not Google's, as Bingbot reads the body: it obeys
-# misspelled field names other tokens do not (ROBO-tteivedo).
+# misspelled field names and lines with no colon that other tokens do not
+# (ROBO-tteivedo).
 # Yandex's view is its vendored core's own parse inventory (robotstxtyandex
 # 0.4.0 Policy::parsed(), YDX-erlregdy; bound by ROBO-yvcpayax through
 # yandex_parse_inventory()), grouped by Yandex's rules, not Google's.
@@ -107,8 +108,8 @@ parse_inventory_waiting_v1 <- function() {
 # sequence as U+FFFD), with each line's byte range the served body's and
 # `input_bytes` the decoded bytes read. The refusal counts the served bytes.
 # bing's view is `bing`, the whole body, which its core has no window over, in
-# Bingbot's reading, the crawler the `bing` reader stands for (its misspelled
-# field names include AdIdxBot's).
+# Bingbot's reading, the crawler the `bing` reader stands for (the lines it
+# obeys include AdIdxBot's).
 parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
   if (!is.raw(body)) {
     robots_abort("`body` must be a raw vector.",

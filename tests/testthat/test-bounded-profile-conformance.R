@@ -70,13 +70,13 @@ bp_backends <- c("yandex", "bing")
 test_that("the published profile tables are exactly the recorded sets", {
   # design/reader-token-model.md section 7: bingbot exact-or-suffix and
   # adidxbot exact-only; YandexBot and its alias Yandex prefix-matching,
-  # YandexAdditionalBot exact-only.
+  # YandexAdditionalBot by ranked names.
   expect_identical(
     bp_profiles("yandex")[, c("accepted_token", "group_selection")],
     data.frame(
       accepted_token = c("YandexBot", "Yandex", "YandexAdditionalBot"),
       group_selection = c(
-        "prefix_else_wildcard", "prefix_else_wildcard", "exact_only"
+        "prefix_else_wildcard", "prefix_else_wildcard", "ranked_names_only"
       ),
       stringsAsFactors = FALSE
     )
@@ -163,8 +163,9 @@ test_that("the wildcard fallback follows the published group_selection", {
       token <- profiles$accepted_token[i]
       res <- bp_eval_matched(backend, wildcard_body, token)
       expect_identical(res$matcher_status, "evaluated", info = token)
-      if (identical(profiles$group_selection[i], "exact_only")) {
-        # The `*` group is invisible to an exact-only profile.
+      if (profiles$group_selection[i] %in%
+            c("exact_only", "ranked_names_only")) {
+        # The `*` group is invisible to such a profile.
         expect_identical(res$url_decision, "allow", info = token)
         expect_identical(res$reason, "default_allow", info = token)
       } else {
@@ -299,7 +300,7 @@ test_that("every published selector is accepted by its own backend", {
 test_that("a published selector gets no profile on the other backend", {
   # On the other vendor a recorded token is any other token: on a `*`-only
   # body it reads `*`, so adidxbot and YandexAdditionalBot lose their
-  # exact-only profile there.
+  # `*`-ignoring profile there.
   body <- "User-agent: *\nDisallow: /private"
   crossed <- list(
     yandex = bp_eval("yandex", body, bp_profiles("bing")$accepted_token),

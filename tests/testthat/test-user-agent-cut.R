@@ -97,4 +97,42 @@ test_that("browser UA naming bingbot or Yandex mentions that engine", {
   d_y <- uac_rows(ydx_moz, "user_agent_cut")
   expect_identical(nrow(d_y), 1L)
   expect_match(d_y$message, "Yandex", fixed = TRUE)
+
+  # YandexAdditionalBot takes listed names, no prefix, and this is none.
+  d_a <- uac_rows(sub("YandexBot/3.0", "YandexAdditionalBot/1.0", ydx_moz,
+                      fixed = TRUE), "user_agent_cut")
+  expect_match(d_a$message, paste(
+    "only when its value is one of the names it lists, such as",
+    "`YandexAdditionalBot/1.0`, which this value is not"
+  ), fixed = TRUE)
+  d_l <- uac_rows("User-agent: Yandex\u0410dditionalBot\nDisallow: /x\n",
+                  "user_agent_cut")
+  expect_match(d_l$message, paste(
+    "takes a group only when its value, as written, is a name it lists"
+  ), fixed = TRUE)
+})
+
+test_that("user_agent_cut is only for a line Google reads", {
+  # Google reads a line that ends within the first 512,000 bytes.
+  window <- 512000L
+  drawn <- function(value, end, ending) {
+    head <- "User-agent: examplebot\nDisallow: /a\n"
+    line <- paste0("User-agent: ", value)
+    fill <- end - nchar(head) - nchar(line) - 2L
+    body <- paste0(head, "#", strrep("p", fill), "\n", line, ending,
+                   "Disallow: /c\n")
+    uac_rows(charToRaw(body), "user_agent_cut")$line
+  }
+  # One value each: a plain cut, ClaudeBot's own sentence, a value read as no
+  # crawler, and a browser header.
+  for (value in c("Bar/1.0", "ClaudeBot/1.0", "*bot",
+                  "Mozilla/5.0 (compatible; bingbot/2.0)")) {
+    for (ending in c("\n", "\r\n", "\r")) {
+      label <- paste(encodeString(ending), value)
+      expect_identical(drawn(value, window, ending), 4L, label = label)
+      expect_identical(drawn(value, window + 1L, ending), integer(),
+                       label = label)
+    }
+  }
+  expect_identical(drawn("Bar/1.0", window + 100L, "\n"), integer())
 })

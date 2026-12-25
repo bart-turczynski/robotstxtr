@@ -565,17 +565,19 @@ test_that("a line only Google applies still repeats or is tied by another", {
 })
 
 test_that("a misspelled rule is a repeat only where its Bing crawlers agree", {
-  # robotstxtbing 0.3.0: Bingbot obeys `Disalow` and `Dissallow`, AdIdxBot the
-  # first. list(agent, first, second, whether the second has a row).
+  # robotstxtbing 0.4.0: Bingbot and AdIdxBot obey `Disalow` and `Allow /x`,
+  # and not `allow /x`. list(agent, first, second, whether there is a row).
   for (case in list(
-    list("*", "Allow /x", "Disalow: /x", FALSE),
-    list("*", "Disallow /x", "Dissallow: /x", FALSE),
+    list("*", "allow /x", "Disalow: /x", FALSE),
+    list("*", "disallow /x", "Dissallow: /x", FALSE),
+    list("*", "Allow /x", "Disalow: /x", TRUE),
     list("*", "Allow: /x", "Disalow: /x", TRUE),
     list("*", "Disalow: /x", "Dissallow: /x", TRUE),
-    list("bingbot", "disalow: /x", "Disalow: /x", FALSE),
-    list("adidxbot", "Allow /x", "Disalow: /x", FALSE),
+    list("bingbot", "dIsalow: /x", "Disalow: /x", FALSE),
+    list("bingbot", "disalow: /x", "Disalow: /x", TRUE),
+    list("adidxbot", "allow /x", "Disalow: /x", FALSE),
     list("adidxbot", "Allow /x", "Dissallow: /x", TRUE),
-    list("adidxbot", "Dissallow: /x", "Disalow: /x", FALSE),
+    list("adidxbot", "Dissallow: /x", "Disalow: /x", TRUE),
     list("Foo", "Allow /x", "Disalow: /x", TRUE),
     list("Foo", "Disallow /x", "Dissallow: /x", TRUE)
   )) {

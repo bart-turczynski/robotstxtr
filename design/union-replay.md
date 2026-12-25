@@ -1,5 +1,8 @@
 # Versioned union replay, 2026-12-13
 
+A record of three runs. The package vendors robotstxtbing 0.4.0 and
+robotstxtyandex 0.5.0 since 2026-12-24 (#86, #93), which no run here covers.
+
 Tracking: ROBO-tnbhhzvk, ROBO-tteivedo. Commands, files and column meanings:
 [dev/union-replay/README.md](../dev/union-replay/README.md). Pins, digests and
 figures: `dev/union-replay/results-8d9dcce/manifest.dcf`.

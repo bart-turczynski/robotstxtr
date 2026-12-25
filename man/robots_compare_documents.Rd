@@ -203,12 +203,14 @@ and two report-local keys: \code{rule_key}, equal for the same (\code{type},
 \code{value_raw}) in any reader view, and \code{rule_id}, equal for the same
 (\code{rule_key}, \code{group_key}).
 \item \code{group_changes}: \code{pair_id}, \code{from_document_id}, \code{to_document_id},
-\code{from_reader}, \code{to_reader}, \code{change} (\code{added}, \code{removed} or
-\code{agents_changed}), \code{group_key}, \code{from_group_agents},
+\code{from_reader}, \code{to_reader}, \code{from_reader_view}, \code{to_reader_view}
+(the \code{reader_view} each side is read under), \code{change} (\code{added},
+\code{removed} or \code{agents_changed}), \code{group_key}, \code{from_group_agents},
 \code{to_group_agents}, \code{from_lines}, \code{to_lines} and \code{returning}. A unit
 is the groups of one \code{group_key} taken together.
 \item \code{rule_changes}: \code{pair_id}, \code{from_document_id}, \code{to_document_id},
-\code{from_reader}, \code{to_reader}, \code{change} (\code{added}, \code{removed}, \code{moved}
+\code{from_reader}, \code{to_reader}, \code{from_reader_view}, \code{to_reader_view},
+\code{change} (\code{added}, \code{removed}, \code{moved}
 when a removed and an added \code{rule_id} share a \code{rule_key}, paired one
 to one in \code{group_key} order, or \code{agents_changed} when a \code{rule_id} on
 both sides sits in a unit whose raw agents differ), \code{rule_key},
@@ -223,7 +225,8 @@ Yandex's view \code{sitemap}, \code{clean_param}, \code{host} and \code{crawl_de
 \code{name_raw} (the bytes as written; in Yandex's view the directive's
 usual spelling, such as \code{Clean-param}), \code{value_raw} and \code{line}.
 \item \code{other_line_changes}: \code{pair_id}, \code{from_document_id},
-\code{to_document_id}, \code{from_reader}, \code{to_reader}, \code{change} (\code{added} or
+\code{to_document_id}, \code{from_reader}, \code{to_reader}, \code{from_reader_view},
+\code{to_reader_view}, \code{change} (\code{added} or
 \code{removed} on the exact type, name and value, so a change in a name's
 letter case alone gives no row under \code{yandex}), \code{type}, \code{name_raw},
 \code{value_raw}, \code{from_lines} and \code{to_lines}; no \code{returning}.
@@ -308,17 +311,22 @@ bytes, and a derived probe from it has \code{source_reader_view}
 view of a document only where its cells are evaluated: where they read
 \code{"not_evaluated"} (a cut short of the window, a stored 206) the
 document is declined, with no row and no rules comparison. The \code{bing}
-reader reads its core's own parse inventory (\code{reader_view} \code{"bing"}),
-taken once per view key over the whole body and grouped by Bing's
-rules, not Google's: a rule before the first group is listed with
+reader reads its core's own parse inventory, over the whole body and
+grouped by Bing's rules, not Google's: a rule before the first group is
+listed with
 \code{group_id} and \code{group_key} \code{NA}, and \code{value_matched} is the value with
 each \verb{\%HH}'s hex digits upper-cased (\code{NA} on a rule the matcher never
-tries). It is the file as Bingbot reads it: Bingbot obeys eleven
-misspelled field names, such as \code{Disalow}, AdIdxBot three of them and
-any other token none, so \code{rules}, \code{other_lines} and their change tables
-show Bingbot's reading, whatever \code{tokens} holds. A cell's
-decision, \code{matched_line} and \code{selected_group_lines} follow its own
-token. It too has a view only where its cells are evaluated, so every
+tries). Bing's readings differ by crawler: Bingbot and AdIdxBot obey
+some misspelled field names, such as \code{Disalow}, and some lines with no
+colon, and any other token none. So each reading \code{tokens} needs is a view
+of its own, with its rows in every table: \code{reader_view} \code{"bing"} for
+\code{bingbot}, \code{"bing_adidxbot"} for \code{adidxbot} and \code{"bing_other"} for any
+other token. A cell's decision, \code{matched_line} and
+\code{selected_group_lines} come from its own token's. Two documents
+read by \code{bing} are compared reading by reading, never one reading with
+another, and \code{n_rule_changes} counts the rows of all of them; a pair of
+\code{bing} with another reader compares each reading with that reader.
+It too has a view only where its cells are evaluated, so every
 fetched response, or text given with an \code{http_status}, is declined (Bing
 documents no status policy), as is a body its parser refuses at a parse
 limit. The \code{yandex} reader
@@ -360,9 +368,10 @@ character, from one walk over the versions of the document's set and
 scope in \code{order}: of its \code{body_label}; of the \code{to} side's decision,
 reason and deciding line under its reader, token and probe
 (\code{decision_changes}); of the presence of the \code{to} side's \code{rule_id} or
-unit's \code{group_key} under its reader, agents playing no part
-(\code{rule_changes}, \code{group_changes}). Decided in this order: \code{"FALSE"}
-when the version just before is a \code{complete} one with the same value;
+unit's \code{group_key} under its reader (for \code{bing}, its \code{to_reader_view}),
+agents playing no part (\code{rule_changes}, \code{group_changes}). Decided in this
+order: \code{"FALSE"} when the version just before is a \code{complete} one with the
+same value;
 \code{"TRUE"} when this version and the one just before are \code{complete} and
 differ and an earlier \code{complete} version had the value, whatever lies
 between; \code{"uncertain"} when a version since the first occurrence is

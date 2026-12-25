@@ -10,6 +10,14 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-12-25.1: robotstxtyandex 0.5.0 (profile yandex-0.3.0, #93):
+# `YandexAdditionalBot` selects by ranked names (`ranked_names_only`, a new
+# `group_selection` value, in place of `exact_only`), so its decisions move,
+# both ways, on a body naming such a group; and robotstxtbing 0.4.0 (#86), whose
+# Bing crawlers obey more field names and some lines with no colon. Both
+# matcher revisions moved, no policy revision did. Both facades publish the
+# selection modes, so both moved.
+#
 # 2026-12-24.1: evidence and results lose `ssrf_guard`, with the argument it
 # recorded (ADR 0001 section 6, #58). `fetch_allow_ranges` records every range
 # a caller reopened. No other column, value or policy revision moved. Both
@@ -227,7 +235,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-24.1"
+  "2026-12-25.1"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -242,7 +250,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-24.1"
+  "2026-12-25.1"
 }
 
 engine_rulesets_v1 <- function() {
@@ -331,7 +339,14 @@ engine_matcher_availability_v1 <- function() {
 #   exact_only           Merge every group naming this token exactly, and never
 #                        fall back to a wildcard group. A robots.txt with only
 #                        `User-agent: *` therefore constrains this profile not
-#                        at all. (`YandexAdditionalBot`, `adidxbot`)
+#                        at all. (`adidxbot`)
+#   ranked_names_only    Merge the groups whose value, whole and in any ASCII
+#                        case, is one of a closed list of names, at the highest
+#                        rank present: `YandexAdditionalBot/1.0` first, then
+#                        `YandexAdditional`, `YandexAdditionalBot` and five
+#                        more spellings alike. Never a wildcard group.
+#                        (robotstxtyandex 0.5.0, SPEC.md section 8.)
+#                        (`YandexAdditionalBot`)
 #   exact_or_suffix_else_wildcard
 #                        As `exact_else_wildcard`, but a group also names the
 #                        profile when its value is the token followed by `/`,
@@ -345,11 +360,11 @@ engine_matcher_availability_v1 <- function() {
 #                        (robotstxtyandex 0.3.0, YDX-uawkbqtk). (`YandexBot`
 #                        and its alias `Yandex`)
 #
-# The `exact_only` pattern is vendor-neutral rather than a Yandex quirk: the
-# Yandex "Additional" family and Bing's AdIdxBot both behave this way, in the
-# vendored cores (robotstxtyandex crawler_selector.cc, robotstxtbing
-# selection.h) as in vendor documentation. `YandexAdditionalBot` keeps exact
-# matching: the `YandexBot` prefix rule does not select it.
+# Ignoring `*` is vendor-neutral rather than a Yandex quirk: the Yandex
+# "Additional" family and Bing's AdIdxBot both do, in the vendored cores
+# (robotstxtyandex crawler_selector.cc, robotstxtbing selection.h) as in
+# vendor documentation. The `YandexBot` prefix rule does not select
+# `YandexAdditionalBot`'s groups, nor its names `YandexBot`'s.
 #
 # `accepted_token` is a spelling the backend accepts. The caller's token is
 # compared with it ASCII case-insensitively and whole -- no trimming, prefix
@@ -373,8 +388,13 @@ supported_profiles_row_v1 <- function(profile_id, accepted_token,
 supported_profile_selection_modes_v1 <- function() {
   c(
     "exact_else_wildcard", "exact_only", "exact_or_suffix_else_wildcard",
-    "prefix_else_wildcard"
+    "prefix_else_wildcard", "ranked_names_only"
   )
+}
+
+# The modes, of any backend, that never fall back to the `*` groups.
+star_ignoring_selection_modes_v1 <- function() {
+  c("exact_only", "ranked_names_only")
 }
 
 # Yandex accepts its main indexing robot, `YandexBot` (the canonical name and
@@ -390,7 +410,7 @@ yandex_supported_profiles_v1 <- function() {
     profile_id = c("yandex", "yandex", "yandex_additional_bot"),
     accepted_token = c("YandexBot", "Yandex", "YandexAdditionalBot"),
     group_selection = c(
-      "prefix_else_wildcard", "prefix_else_wildcard", "exact_only"
+      "prefix_else_wildcard", "prefix_else_wildcard", "ranked_names_only"
     ),
     profile_revision = c(revision, revision, revision)
   )
@@ -795,7 +815,7 @@ engine_reader_group_selection_v1 <- function() {
     row("yandex", "recorded", yandex$accepted_token, yandex$accepted_token,
         na, yandex$group_selection, "tester_observed", src[["S5"]],
         c("2026-11-30 and 2026-12-04", "2026-11-30 and 2026-12-04",
-          "2026-07-17")),
+          "2026-12-14 and 2026-12-17")),
     row("chatgpt", "recorded", "ChatGPT-User", "OAI-SearchBot", na,
         "exact_only", "observed", src[["S7"]],
         "2026-11-13 to 2026-11-16, 2026-12-02 and 2026-12-07"),
@@ -2140,7 +2160,7 @@ engine_backend_capability_v1 <- function() {
       matcher_semantics = "yandex",
       note = paste0(
         "Yandex backend selects groups for its recorded Yandex vendor ",
-        "profiles (supported_profiles, profile yandex-0.2.0) as Yandex was ",
+        "profiles (supported_profiles, profile yandex-0.3.0) as Yandex was ",
         "observed to; any other token in RFC 9309's identifier grammar gets ",
         "the core's generic token mode (exact_else_wildcard), project ",
         "behavior rather than observed Yandex behavior. It is not backed by ",
@@ -3410,21 +3430,21 @@ match_google_batch_v1 <- function(bodies, urls, product_tokens,
 # below byte-equals that manifest's MatcherRevision field.
 yandex_matcher_identity_v1 <- function() {
   list(
-    library_version = "0.4.0",
-    payload_commit = "4cd80feea74c866d249a1d694e4b60b7bc9584ce",
-    profile_id = "yandex-0.2.0",
-    accepted_corpus_revision = "c6c942c1d82df592b0840afe047069bd0e47c646",
+    library_version = "0.5.0",
+    payload_commit = "cd7d37265e362605c031ffe6d7f2b0dc4da402d7",
+    profile_id = "yandex-0.3.0",
+    accepted_corpus_revision = "5bac00f0de608d06e3c1f08728036daae4698ea6",
     evidence_snapshot = paste0(
-      "049f43f283e3f8bd9d339cfcdc4df7da",
-      "98d21e7be39a86e153073b610abff4b3"
+      "ef8126eee5aab9f9f74ca1a817c90a3c",
+      "07ce8c20dfacbebd976f418174c4ffc1"
     ),
-    profile_source_revision = "c6c942c1d82df592b0840afe047069bd0e47c646"
+    profile_source_revision = "5bac00f0de608d06e3c1f08728036daae4698ea6"
   )
 }
 
 # Compose the frozen Yandex identity into the serialized MatcherRevision string.
 # The format is fixed by design/robotstxtyandex-integration-v1-spec.md (kept by
-# design/robotstxtyandex-integration-v2-spec.md) and MUST byte-equal
+# design/robotstxtyandex-integration-v3-spec.md) and MUST byte-equal
 # inst/vendor/robotstxtyandex/MANIFEST.dcf's MatcherRevision field.
 yandex_matcher_revision_v1 <- function() {
   id <- yandex_matcher_identity_v1()
@@ -3438,35 +3458,35 @@ yandex_matcher_revision_v1 <- function() {
   )
 }
 
-# The frozen identity of the vendored robotstxtbing 0.3.0 payload (BI-V2-PIN /
-# BI-V2-IDENTITY, re-pinned by design/robotstxtbing-integration-v4-spec.md).
+# The frozen identity of the vendored robotstxtbing 0.4.0 payload (BI-V2-PIN /
+# BI-V2-IDENTITY, re-pinned by design/robotstxtbing-integration-v5-spec.md).
 # These eight fields single-source the Bing matcher revision and the separately
 # inspectable identity metadata published on the contract accessor. They MUST
 # byte-equal the corresponding inst/vendor/robotstxtbing/MANIFEST.dcf fields;
 # the seven contract_info() fields reconcile against the compiled ground truth
 # bing_native_contract_info(), and the composed MatcherRevision below
 # byte-equals the manifest's MatcherRevision. `payload_commit` is the
-# owner-approved pin: the annotated tag object for tag 0.3.0 (the value the
+# owner-approved pin: the annotated tag object for tag 0.4.0 (the value the
 # manifest's MatcherRevision embeds), not its target commit.
 bing_matcher_identity_v1 <- function() {
   list(
-    library_version = "0.3.0",
-    payload_commit = "9d871d90345cabcb42077736c528e076b53b6ea1",
+    library_version = "0.4.0",
+    payload_commit = "acef122c7acf9aa84caab47d72a60da36d2f5b32",
     contract_id = "robotstxtbing-v2",
-    contract_revision = "0.3.0",
-    parser_revision = "0.3.0",
-    bingbot_profile_revision = "bingbot-2026-12-13.1",
-    adidxbot_profile_revision = "adidxbot-2026-12-13.1",
+    contract_revision = "0.4.0",
+    parser_revision = "0.4.0",
+    bingbot_profile_revision = "bingbot-2026-12-24.1",
+    adidxbot_profile_revision = "adidxbot-2026-12-24.1",
     release_manifest_sha256 = paste0(
-      "ac06db182517507541ef8aa1229247d0",
-      "12fb3707b5066335a3acd703920f8c3e"
+      "8f9cb35a555e6280a15cfc3839f3108e",
+      "4395f66ab90ae43b651c6e1cce20d1fe"
     )
   )
 }
 
 # Compose the frozen Bing identity into the serialized MatcherRevision string.
 # The format is fixed by design/robotstxtbing-integration-v2-spec.md SS14 (kept
-# by design/robotstxtbing-integration-v4-spec.md) and MUST byte-equal the
+# by design/robotstxtbing-integration-v5-spec.md) and MUST byte-equal the
 # MatcherRevision field in inst/vendor/robotstxtbing/MANIFEST.dcf.
 bing_matcher_revision_v1 <- function() {
   id <- bing_matcher_identity_v1()
@@ -4104,8 +4124,12 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' the longest ASCII case-insensitive prefix of `YandexBot/3.0`, at least
 #' `Yandex` long (`group_selection = "prefix_else_wildcard"`), and `bingbot`
 #' also the groups naming `bingbot` followed by `/`, a space or `*`
-#' (`"exact_or_suffix_else_wildcard"`); `YandexAdditionalBot` keeps exact
-#' matching.
+#' (`"exact_or_suffix_else_wildcard"`). Since `2026-12-25.1`
+#' `YandexAdditionalBot` selects the groups named `YandexAdditionalBot/1.0`,
+#' else those named `YandexAdditional`, `YandexAdditional/`,
+#' `YandexAdditional/1.0`, `YandexAdditionalBot`, `YandexAdditionalBot/`,
+#' `YandexAdditionalBot/1` or `YandexAdditionalBot/1.`, in any ASCII case, and
+#' never `*` (`"ranked_names_only"`); before, only the exact name.
 #'
 #' Since schema revision `2026-12-04.1` the `rfc9309` backend has a matcher
 #' (`design/rfc9309-matcher.md`). It decides every row that reaches
@@ -4335,7 +4359,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' (`"exact_else_wildcard"`, `"exact_only"`,
 #' `"exact_else_parent_else_wildcard"`, and since schema revision
 #' `2026-12-06.1` `"exact_or_suffix_else_wildcard"` for `bingbot` and
-#' `"prefix_else_wildcard"` for `YandexBot` and `Yandex`);
+#' `"prefix_else_wildcard"` for `YandexBot` and `Yandex`, and since
+#' `2026-12-25.1` `"ranked_names_only"` for `YandexAdditionalBot`);
 #' `group_selection_provenance`, one
 #' of `robots_engine_contract_v1()$readers$group_selection_provenances`
 #' (`documented`, `tester_observed`, `observed`, `assumed`,

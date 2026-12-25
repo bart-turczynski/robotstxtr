@@ -113,7 +113,7 @@ test_that("LEGAL-YANDEX MIT manifest + provenance are installed", {
   # The manifest records the MIT license and the pinned payload identity.
   expect_true(grepl("License: MIT", manifest, fixed = TRUE))
   expect_true(grepl(
-    "PayloadCommit: 4cd80feea74c866d249a1d694e4b60b7bc9584ce",
+    "PayloadCommit: cd7d37265e362605c031ffe6d7f2b0dc4da402d7",
     manifest,
     fixed = TRUE
   ))
@@ -162,7 +162,7 @@ test_that("LEGAL-BING Apache-2.0 manifest + provenance are installed", {
   expect_true(grepl("License: Apache-2.0", manifest, fixed = TRUE))
   expect_true(grepl("LicenseDisposition: Apache-2.0", manifest, fixed = TRUE))
   expect_true(grepl(
-    "PayloadCommit: 7b9e4796e949946917a42270483234bc7c7ef743",
+    "PayloadCommit: 10a9404875aa0e89962831c500d2a5fb1677aff8",
     manifest,
     fixed = TRUE
   ))
@@ -183,7 +183,7 @@ test_that("LEGAL-BING corpus provenance is installed and two-tier", {
   expect_true(grepl("CaseCount: 243", prov, fixed = TRUE))
   expect_true(grepl("AcceptedExpectationCount: 83", prov, fixed = TRUE))
   expect_true(grepl(
-    "ReleaseManifestSha256: ac06db18", prov,
+    "ReleaseManifestSha256: 8f9cb35a", prov,
     fixed = TRUE
   ))
   expect_true(grepl("tester_observed", prov, fixed = TRUE))
@@ -309,5 +309,5 @@ test_that("DATA-ONLY Yandex available, schema bumped", {
     engine_matcher_availability_v1()[["yandex"]],
     "available"
   )
-  expect_identical(engine_schema_revision_v1(), "2026-12-24.1")
+  expect_identical(engine_schema_revision_v1(), "2026-12-25.1")
 })

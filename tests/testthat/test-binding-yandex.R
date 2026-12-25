@@ -116,7 +116,7 @@ test_that("checked non-evaluated statuses emit no decision and obey order", {
 
 # --- YandexBot prefix selection & YandexAdditionalBot -----------------------
 
-test_that("YandexBot selects longest prefix; YandexAdditionalBot is exact", {
+test_that("YandexBot selects the longest prefix of its full name", {
   body <- paste0(
     "User-agent: Yandex\nDisallow: /y\n\n",
     "User-agent: YandexBot\nDisallow: /yb\n\n",
@@ -136,8 +136,51 @@ test_that("YandexBot selects longest prefix; YandexAdditionalBot is exact", {
       r$url_decision, c("disallow", "allow", "allow"), info = tok
     )
   }
+})
 
-  # YandexAdditionalBot ignores * and reads its own group only.
+test_that("YandexAdditionalBot selects groups by the names it lists", {
+  # robotstxtyandex 0.5.0, SPEC.md section 8.
+  decide <- function(body, url = "/x", token = "YandexAdditionalBot") {
+    robots_evaluate_text_v1(body, paste0("https://example.com", url), token,
+                            "yandex", "yandex")$results$url_decision
+  }
+  alone <- function(name) {
+    paste0("User-agent: *\nAllow: /\n\nUser-agent: ", name,
+           "\nDisallow: /\n")
+  }
+  listed <- c("YandexAdditionalBot/1.0", "YandexAdditional",
+              "YandexAdditionalBot", "YandexAdditional/",
+              "YandexAdditional/1.0", "YandexAdditionalBot/",
+              "YandexAdditionalBot/1", "YandexAdditionalBot/1.")
+  for (name in c(listed, ascii_lower(listed))) {
+    expect_identical(decide(alone(name)), "disallow", info = name)
+  }
+  other <- c("YandexAdditionalBot/1.1", "YandexAdditionalBot/2.0",
+             "YandexAdditional/3.0", "YandexAdditionalBot 1.0",
+             "YandexAdditionalB", "Yandex", "YandexBot")
+  for (name in other) {
+    expect_identical(decide(alone(name)), "allow", info = name)
+  }
+
+  # The version comes ahead of the bare name, whichever is written first.
+  groups <- c("User-agent: YandexAdditionalBot/1.0\nDisallow: /v\n",
+              "User-agent: YandexAdditionalBot\nDisallow: /b\n")
+  for (body in c(paste(groups, collapse = "\n"),
+                 paste(rev(groups), collapse = "\n"))) {
+    expect_identical(decide(body, c("/v", "/b")), c("disallow", "allow"))
+  }
+  # Names of one rank are read together.
+  merged <- paste0("User-agent: YandexAdditional\nDisallow: /a\n\n",
+                   "User-agent: YandexAdditionalBot/1\nDisallow: /b\n")
+  expect_identical(decide(merged, c("/a", "/b")), c("disallow", "disallow"))
+
+  # YandexBot takes none of these names, and falls back to `*`.
+  for (name in listed) {
+    expect_identical(decide(alone(name), token = "YandexBot"), "allow",
+                     info = name)
+  }
+
+  # YandexAdditionalBot ignores *.
   star_only <- "User-agent: *\nDisallow: /\n"
   add <- robots_evaluate_text_v1(
     star_only, "https://example.com/x", "YandexAdditionalBot",

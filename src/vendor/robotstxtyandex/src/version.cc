@@ -2,15 +2,15 @@
 
 namespace robotstxtyandex {
 
-Version version() noexcept { return Version{0, 4, 0, "0.4.0"}; }
+Version version() noexcept { return Version{0, 5, 0, "0.5.0"}; }
 
 CompatibilityProfileIdentity compatibility_profile_identity() noexcept {
   return CompatibilityProfileIdentity{
-      "0.4.0",
-      "yandex-0.2.0",
-      "c6c942c1d82df592b0840afe047069bd0e47c646",
-      "049f43f283e3f8bd9d339cfcdc4df7da98d21e7be39a86e153073b610abff4b3",
-      "c6c942c1d82df592b0840afe047069bd0e47c646",
+      "0.5.0",
+      "yandex-0.3.0",
+      "5bac00f0de608d06e3c1f08728036daae4698ea6",
+      "ef8126eee5aab9f9f74ca1a817c90a3c07ce8c20dfacbebd976f418174c4ffc1",
+      "5bac00f0de608d06e3c1f08728036daae4698ea6",
   };
 }
 

@@ -60,8 +60,8 @@ struct ClassifiedRecord {
   // empty directive name use a zero-length span at the expected-token point.
   ByteSpan diagnostic_span;
 
-  // Set only beside `directive == unknown`, which such a line keeps: whether
-  // the name counts depends on the profile that reads it (build_profile_ir).
+  // The canonical record keeps its lexical status and diagnostics. Only
+  // build_profile_ir activates an observed form for a named profile.
   ObservedName observed;
 };
 

@@ -241,22 +241,25 @@ under the google ruleset cites this section.
   2026-12-04; robotstxtyandex 0.3.0, YDX-uawkbqtk; yandex-corpus `ydx-crawler-yandexbot-*`;
   ROBO-hegmdbon). So `YandexB`, `YandexBot/3` and `Yandex` groups bind YandexBot, a YandexBot group
   beats a Yandex group, and `YandexBot/4.0`, `Yandex/1.0` and `YandexBot 3.0` do not bind. The v1
-  `yandex` backend, profile `yandex-0.2.0`, accepts `YandexBot` and its alias `Yandex` on that
-  rule, and `YandexAdditionalBot`, its own groups only, matched exactly (`exact_only`; owner
-  decision 2026-12-06). No other Yandex robot has a profile; any other token is assigned the core's
+  `yandex` backend, profile `yandex-0.3.0`, accepts `YandexBot` and its alias `Yandex` on that
+  rule, and `YandexAdditionalBot`, which never falls back to `*` (`ranked_names_only`,
+  `tester_observed`, 2026-12-14 and 2026-12-17; robotstxtyandex 0.5.0, #93): the groups named
+  `YandexAdditionalBot/1.0`, else those named `YandexAdditional`, `YandexAdditional/`,
+  `YandexAdditional/1.0`, `YandexAdditionalBot`, `YandexAdditionalBot/`, `YandexAdditionalBot/1`
+  or `YandexAdditionalBot/1.`. The tester showed the names and two pairs; the ranks of other
+  combinations are the library's policy. No other Yandex robot has a profile; any other token is assigned the core's
   generic mode (`project_behavior`, YDX-vmsxfcsc), which the backend refuses.
 - <a id="group-selection-bing"></a>`bing` — `bingbot`'s own groups, else `*`, discarding others. A
   `User-agent` value of `bingbot` followed by `/`, a space or `*` (`bingbot/2.0`, `bingbot 2.0`,
   `bingbot*`) is a bingbot group (`exact_or_suffix_else_wildcard`), `tester_observed` (Bing
   Webmaster robots.txt tester, 2026-11-16 to 2026-11-26; robotstxtbing 0.2.0, rule B2; bing-corpus
   `bingbot-ua-suffix-served-v1` and `-submitted-v1`; ROBO-mtjcdmjm). `adidxbot` reads its own
-  groups only (`exact_only`). Both are recorded profiles of the robotstxtbing 0.3.0 release
-  manifest (`bingbot-2026-12-13.1`, `adidxbot-2026-12-13.1`; 45 and 38 of 83 accepted tester
-  cells). Since 0.3.0 `bingbot` also obeys eleven misspelled field names and `adidxbot` three of
-  them (`Disalow`, `Disallow-extra`, `User agent`), in one exact spelling each, so a
-  `Useragent: bingbot` line opens a bingbot group; no other token obeys any (Bing Webmaster Tools
-  tester readings on two dates, not crawler logs; `design/robotstxtbing-v2-spec.md` section 9.2.4;
-  ROBO-tteivedo). Bing's 2012 post ("To crawl or not to crawl") puts `msnbot` between `bingbot` and `*`;
+  groups only (`exact_only`). Both are recorded profiles of the robotstxtbing 0.4.0 release
+  manifest (`bingbot-2026-12-24.1`, `adidxbot-2026-12-24.1`; 45 and 38 of 83 accepted tester
+  cells). `bingbot` and `adidxbot` also obey a fixed list of misspelled field names, so a
+  `Useragent: bingbot` line opens a bingbot group, and a few lines with no colon, such as
+  `Disallow /x`; no other token obeys any (Bing Webmaster Tools tester readings on two dates, not
+  crawler logs; `design/robotstxtbing-v2-spec.md` section 9.2.4; ROBO-tteivedo, #86). Bing's 2012 post ("To crawl or not to crawl") puts `msnbot` between `bingbot` and `*`;
   that tier is contradicted (robotstxtr backend-evidence-inventory row `nc-msnbot`) and is
   historical guidance at most, so `msnbot` is not a recorded profile and a `msnbot` group never binds
   bingbot. Any other token is assigned the core's generic mode (`project_behavior`, BING-qbleilcu),
@@ -506,7 +509,7 @@ group: `accepted_directive_prefix_live` reports it where Google applies it,
 `accepted_directive_prefix_redundant` where another line gives the same rule, and
 `accepted_directive_prefix` otherwise (ROBO-xglcoagv, ROBO-xdzgtkmm); each message points to the
 policy token group. The canceled and redundant messages advise deleting the line, except in a file
-with a misspelled field name that Bingbot obeys (`Disallow-extra`, `Disallowed` and the like). What
+with a line only Bing's own crawlers read (`Disallow-extra:`, `Disallow /x` and the like). What
 Bing does there without the line depends on the lines around it, so they give no advice: they say
 whether Bingbot or AdIdxBot obeys the line and gets the same rule from no other line, or follows no
 identical Allow, and ask to check what the two do first (ROBO-tteivedo). They give none either where
@@ -524,12 +527,13 @@ news-ai-access's stored files (NEWS-caacyart), most of the sites where a strict 
 disagree have this shape, such as `User-agent: *` / `Sitemap: …` / blank /
 `User-agent: bingbot` / `Disallow: /news/`. Bing ends the run at a `Sitemap`, `Crawl-delay` or
 unknown field with a colon, and joins across blank and comment lines; the package's Bing matcher
-reads any other ASCII name as such a field, a `User-agent` typo among them, but for the two
-misspellings its own crawlers obey (`User agent` for Bingbot and AdIdxBot, `Useragent` for Bingbot;
-ROBO-tteivedo) (`design/engine-disagreements.md` class 1;
+reads any other ASCII name as such a field, a `User-agent` typo among them, but for the
+names its own crawlers obey (`User agent`, `Useragent` and `User-agents`, for Bingbot and AdIdxBot;
+ROBO-tteivedo, #86) (`design/engine-disagreements.md` class 1;
 `design/robotstxtbing-v2-spec.md` sections 9.2.4 and 9.3, rule 2a). Since robotstxtbing 0.2.0 a line with no
 colon whose first word names no field Bing knows ends the run too (rule 2a, from the vendored
-source). A line it reads as malformed, with an empty name, a name outside ASCII or no colon after
+source). Since 0.4.0 a colon-less `Disallow /x` or `Allow /x` that Bingbot and AdIdxBot obey ends it
+for those two, as a rule does (#86). A line it reads as malformed, with an empty name, a name outside ASCII or no colon after
 a known field name (section 9.2; a byte-order mark leading line 1 among them, since Bing never
 strips one), is untested in that place, and the package's bing backend reads through it
 (ROBO-ndiuemji, ROBO-gkwhuxhz). Yandex Webmaster's
@@ -543,7 +547,7 @@ messages name Yandex there; a line with no colon is untested on Yandex, and they
 
 | Code | Severity | When |
 |---|---|---|
-| `user_agent_joined_across_directive` | warning | A `User-agent` line of a group follows a directive (`Sitemap`, `Crawl-delay`, `Host`, `Clean-param`, `Content-Signal`, any unknown field) that sits after the group's previous `User-agent` line. The message names the line the group opened on, the directive lines (three at most), the group's rule lines (a range and count past five), the agents that gain them (five at most), a full block (`Disallow: /` with no non-empty `Allow`), where Bing ends the group (for Bingbot and AdIdxBot by the misspelled field names each obeys, and a `*` group names Bingbot apart where its reading differs, ROBO-tteivedo; at the first directive with a colon and an ASCII name, or, since robotstxtbing 0.2.0, a line with no colon led by a word that names no field it knows, rule 2a; one it reads as malformed coming first, such as a colon-less `Sitemap x` or a name outside ASCII, is named as untested on Bing. Bing's tester ended a stacked run at `Disallow /x` and at `Crawl-delay 5` on one capture date, 2026-12-12 (robotstxt-cpp-bing `stack-names-v1`), the second for a cause the capture leaves open. A line that is exactly `Crawl-delay 5`, byte for byte, is said to have ended the run there, while noting that the package's Bing matcher reads through it; any other colon-less `Disallow` or `Crawl-delay` stays untested, and the message names the similar captured line. A colon-less `Disallow /x` is a rule to Google, so no such warning reaches it, ROBO-twkgigtz), and where Yandex does: at the first blank or comment line, or line with a colon that is not `User-agent` to it, between; when a line with no colon comes first, by the next such line if there is one, naming that line's reading on Yandex as untested. For agents not meant to get the rules, the fix ends their group with an empty `Disallow:` (or deletes a lone earlier `User-agent` line that only holds a file-level line); for agents meant to share them, it moves a file-level line (`Sitemap`, `Host`, `Clean-param`) out of the run, so Bing joins too. Moving a line out never helps the first case: it makes the `User-agent` lines adjacent, and every engine then joins them. |
+| `user_agent_joined_across_directive` | warning | A `User-agent` line of a group follows a directive (`Sitemap`, `Crawl-delay`, `Host`, `Clean-param`, `Content-Signal`, any unknown field) that sits after the group's previous `User-agent` line. The message names the line the group opened on, the directive lines (three at most), the group's rule lines (a range and count past five), the agents that gain them (five at most), a full block (`Disallow: /` with no non-empty `Allow`), where Bing ends the group (for Bingbot and AdIdxBot by the misspelled field names and colon-less lines each obeys, and a `*` group names Bingbot apart where its reading differs, ROBO-tteivedo; at the first directive with a colon and an ASCII name, or, since robotstxtbing 0.2.0, a line with no colon led by a word that names no field it knows, rule 2a; one it reads as malformed coming first, such as a colon-less `Sitemap x` or a name outside ASCII, is named as untested on Bing. Bing's tester ended a stacked run at `Disallow /x` and at `Crawl-delay 5` on one capture date, 2026-12-12 (robotstxt-cpp-bing `stack-names-v1`), the second for a cause the capture leaves open. A line that is exactly `Crawl-delay 5`, byte for byte, is said to have ended the run there, while noting that the package's Bing matcher reads through it; any other colon-less `Disallow` or `Crawl-delay` stays untested, and the message names the similar captured line. A colon-less `Disallow /x` is a rule to Google, so no such warning reaches it, ROBO-twkgigtz), and where Yandex does: at the first blank or comment line, or line with a colon that is not `User-agent` to it, between; when a line with no colon comes first, by the next such line if there is one, naming that line's reading on Yandex as untested. For agents not meant to get the rules, the fix ends their group with an empty `Disallow:` (or deletes a lone earlier `User-agent` line that only holds a file-level line); for agents meant to share them, it moves a file-level line (`Sitemap`, `Host`, `Clean-param`) out of the run, so Bing joins too. Moving a line out never helps the first case: it makes the `User-agent` lines adjacent, and every engine then joins them. |
 | `user_agent_joined_across_blank` | info | Only blank or comment lines sit between the two `User-agent` lines. Google and Bing read one group; Yandex ends it at the first such line. The message names only the agents since the group's last directive break, whose warning names the agents before it and says where Bing ends the group, or that its reading there is untested. Not reported when a directive follows later in the run, before the group's first rule: that line's warning names these agents. |
 
 Each code is anchored on the later `User-agent` line, one report per break. Consecutive
@@ -578,8 +582,8 @@ reads it as allowing every path that no longer `Disallow` matches (tester, ydx-1
 
 | Code | Severity | When |
 |---|---|---|
-| `user_agent_repeated_group` | info | A crawler token (`*` for a global line, the merge key otherwise) is named in a later group as well as an earlier one, Google's groups, so a joined line counts. One report per later group and token, on the first line of that group naming it; the message lists the first line naming it in each earlier group (five at most, then a count). In a file with a misspelled field name that Bingbot obeys, it adds that Bingbot or AdIdxBot does not follow every one of the groups, where that crawler reads a rule line of them in no group it follows (ROBO-tteivedo). Where Bing or Yandex, by its own parse, does not read every line listed as `User-agent` or does not give the crawler the rules of every group, the message says that only the other engines merge them, and gives no advice (ROBO-krwiccrm). |
-| `user_agent_duplicate_in_group` | info | A User-agent line repeats a name already in its own group, in any case or `*`. RFC 9309 section 2.2.1 matches product tokens case-insensitively, so the repeat changes nothing and the line can be deleted. In a file with a misspelled field name that Bingbot obeys, the message gives no such advice: it says which of Bing, its crawlers and Yandex read the repeat as a User-agent line and not the first line with that name, and asks to check what Bingbot and AdIdxBot do first (ROBO-tteivedo). Where the package's Bing, Yandex or RFC 9309 matcher reads the repeat but not the first line, has the two in separate groups, or would join two groups without the repeat, the message gives no such advice either (ROBO-krwiccrm). Anchored on the repeated line; the message names the first line of the group with that name. The name is compared as written, folded to ASCII lowercase, so `Foo Bot` and `foo` stay apart (ROBO-txnzyugl). |
+| `user_agent_repeated_group` | info | A crawler token (`*` for a global line, the merge key otherwise) is named in a later group as well as an earlier one, Google's groups, so a joined line counts. One report per later group and token, on the first line of that group naming it; the message lists the first line naming it in each earlier group (five at most, then a count). In a file with a line only Bing's own crawlers read, it adds that Bingbot or AdIdxBot does not follow every one of the groups, where that crawler reads a rule line of them in no group it follows (ROBO-tteivedo). Where Bing or Yandex, by its own parse, does not read every line listed as `User-agent` or does not give the crawler the rules of every group, the message says that only the other engines merge them, and gives no advice (ROBO-krwiccrm). |
+| `user_agent_duplicate_in_group` | info | A User-agent line repeats a name already in its own group, in any case or `*`. RFC 9309 section 2.2.1 matches product tokens case-insensitively, so the repeat changes nothing and the line can be deleted. In a file with a line only Bing's own crawlers read, the message gives no such advice: it says which of Bing, its crawlers and Yandex read the repeat as a User-agent line and not the first line with that name, and asks to check what Bingbot and AdIdxBot do first (ROBO-tteivedo). Where the package's Bing, Yandex or RFC 9309 matcher reads the repeat but not the first line, has the two in separate groups, or would join two groups without the repeat, the message gives no such advice either (ROBO-krwiccrm). Anchored on the repeated line; the message names the first line of the group with that name. The name is compared as written, folded to ASCII lowercase, so `Foo Bot` and `foo` stay apart (ROBO-txnzyugl). |
 | `empty_disallow_with_full_block` | warning | The rules one crawler follows, in one group or merged, hold an empty `Disallow:`, a `disallow /` key and no non-empty `Allow`. Anchored on the first full-block line; crawlers sharing that line get one report. The message names the empty lines, says which engines block and which allow, and offers deleting one side; an engine whose own parse does not bear that out is left out, and then nothing is offered (ROBO-krwiccrm). Skipped on a cut body. |
 
 A line a `user_agent_joined_*` (§5d), `user_agent_cut` or `wildcard_rules_not_inherited` report
@@ -649,7 +653,7 @@ Not warned: a full block (it loses no Disallow), and `AdsBot-Google`, `AdsBot-Go
 special-case crawlers); their `wildcard_rules_not_inherited` row says the `*` rules never applied.
 The rules the warning reports leave the group's info row, and info rows with the same remaining rules
 merge into one, anchored on the earliest group and naming each group with its line (five, then a
-count). Warning rows never merge across groups. Where Bingbot or AdIdxBot, for a misspelled field name,
+count). Warning rows never merge across groups. Where Bingbot or AdIdxBot, for a misspelled field name or a missing colon,
 obeys a `*` rule that one of these rows or the §5h row names, the row says so and keeps the rest to
 Google and to Yandex, or to Google alone where Yandex gives the crawler such a rule too
 (ROBO-tteivedo). Pinned by `tests/testthat/test-validator-group-rules.R`.

@@ -72,23 +72,51 @@ struct ObservedNameEntry {
   ObservedName meaning;
 };
 
-// The misspelled names the tester obeyed on two dates, each on the profiles it
-// was observed on (spec 9.2.4; owner ruling of 2026-12-12; BING-rmlmuqxr). The
-// match is byte for byte: no case folding and no prefix or suffix matching,
-// because no other spelling or capitalization has been observed.
+// Exact two-date spellings on both profiles (spec §9.2.4).
+constexpr ObservedName kDisallow{DirectiveName::disallow, true, true};
+constexpr ObservedName kAllow{DirectiveName::allow, true, true};
+constexpr ObservedName kAgent{DirectiveName::user_agent, true, true};
 constexpr ObservedNameEntry kObservedNames[] = {
-    // name, {directive, bingbot, adidxbot}
-    {"Disalow", {DirectiveName::disallow, true, true}},
-    {"Disallow-extra", {DirectiveName::disallow, true, true}},
-    {"Dissallow", {DirectiveName::disallow, true, false}},
-    {"Dissalow", {DirectiveName::disallow, true, false}},
-    {"Diasllow", {DirectiveName::disallow, true, false}},
-    {"Disallaw", {DirectiveName::disallow, true, false}},
-    {"Disallowed", {DirectiveName::disallow, true, false}},
-    {"Disalowed", {DirectiveName::disallow, true, false}},
-    {"Disallawx", {DirectiveName::disallow, true, false}},
-    {"User agent", {DirectiveName::user_agent, true, true}},
-    {"Useragent", {DirectiveName::user_agent, true, false}},
+    {"Disalow", kDisallow},
+    {"disalow", kDisallow},
+    {"DISALOW", kDisallow},
+    {"Disallow-extra", kDisallow},
+    {"disallow-extra", kDisallow},
+    {"DISALLOW-EXTRA", kDisallow},
+    {"Dissallow", kDisallow},
+    {"dissallow", kDisallow},
+    {"DISSALLOW", kDisallow},
+    {"Dissalow", kDisallow},
+    {"dissalow", kDisallow},
+    {"DISSALOW", kDisallow},
+    {"Diasllow", kDisallow},
+    {"diasllow", kDisallow},
+    {"DIASLLOW", kDisallow},
+    {"Disallaw", kDisallow},
+    {"disallaw", kDisallow},
+    {"DISALLAW", kDisallow},
+    {"Disallowed", kDisallow},
+    {"disallowed", kDisallow},
+    {"DISALLOWED", kDisallow},
+    {"Disalowed", kDisallow},
+    {"disalowed", kDisallow},
+    {"DISALOWED", kDisallow},
+    {"Disallawx", kDisallow},
+    {"disallawx", kDisallow},
+    {"DISALLAWX", kDisallow},
+    {"Allowed", kAllow},
+    {"allowed", kAllow},
+    {"ALLOWED", kAllow},
+    {"User agent", kAgent},
+    {"user agent", kAgent},
+    {"USER AGENT", kAgent},
+    {"Useragent", kAgent},
+    {"useragent", kAgent},
+    {"USERAGENT", kAgent},
+    {"DisallowAITraining", kDisallow},
+    {"Disaloww", kDisallow},
+    {"User-agents", kAgent},
+    {"Allow\xC2\xBA", kAllow},
 };
 
 constexpr ObservedName kNotObserved = {DirectiveName::none, false, false};
@@ -100,6 +128,21 @@ ObservedName find_observed_name(std::string_view name) noexcept {
     }
   }
   return kNotObserved;
+}
+
+// Keep the canonical missing-colon diagnostic and raw name. Only a
+// profile copy splits the value from the line (build_profile_ir).
+ObservedName colonless_name(std::string_view line) noexcept {
+  if (line == "User-agent Other") {
+    return kAgent;
+  }
+  for (const std::string_view prefix :
+       {"Disallow /", "Disallow\t/", "Disallow   /", "Disalow /"}) {
+    if (line.substr(0, prefix.size()) == prefix) {
+      return kDisallow;
+    }
+  }
+  return line.substr(0, 7) == "Allow /" ? kAllow : kNotObserved;
 }
 
 ByteSpan span_at(const PhysicalLine& line, ByteRange range) noexcept {
@@ -152,6 +195,7 @@ ClassifiedRecord classify_directive(PhysicalLine line) noexcept {
     result.status = LexicalStatus::missing_colon;
     result.name = line.payload.substr(logical.begin,
                                       logical.end - logical.begin);
+    result.observed = colonless_name(result.name);
     result.name_span = span_at(line, logical);
     result.value_span = span_at(line, {logical.end, logical.end});
     result.diagnostic_span = result.value_span;
@@ -178,6 +222,7 @@ ClassifiedRecord classify_directive(PhysicalLine line) noexcept {
   for (std::size_t offset = name_range.begin; offset < name_range.end;
        ++offset) {
     if (static_cast<unsigned char>(line.payload[offset]) >= 0x80U) {
+      result.observed = find_observed_name(result.name);
       result.status = LexicalStatus::non_ascii_name;
       result.diagnostic_span = span_at(line, {offset, offset + 1});
       return result;

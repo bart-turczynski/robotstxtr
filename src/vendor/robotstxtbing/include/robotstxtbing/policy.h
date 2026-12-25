@@ -50,13 +50,11 @@ class ROBOTSTXTBING_EXPORT Policy {
   // Parse; the reference stays valid like the metadata accessors'. A body over
   // a parse limit gets no Policy, and so no inventory.
   //
-  // inventory() knows the correctly spelled field names only. The bingbot and
-  // adidxbot profiles also obey a few exact misspellings (`Disalow`,
-  // `User agent`; BING-rmlmuqxr), each on the profile it was observed on, so
-  // they can read a body differently: inventory(profile) is the reading
-  // Evaluate and EvaluateToken use for that profile. It is the same object as
-  // inventory() for `generic_token`, and for a body holding no misspelling the
-  // profile obeys.
+  // inventory() uses canonical syntax. The named profiles also obey the
+  // exact spellings and colon-less forms in spec 9.2.4. inventory(profile)
+  // is the reading Evaluate and EvaluateToken use for that profile. It is
+  // the same object as inventory() for generic_token and when the body
+  // contains no additional form the profile obeys.
   const ParseInventory& inventory() const noexcept;
   const ParseInventory& inventory(SelectionProfile profile) const noexcept;
 

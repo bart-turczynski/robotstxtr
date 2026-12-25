@@ -1,47 +1,47 @@
 Manifest: robotstxtr vendored robotstxtbing payload
 ManifestFormat: 1
-ContractId: robotstxtr.bing-backend/v4
-ContractFile: design/robotstxtbing-integration-v4-spec.md
+ContractId: robotstxtr.bing-backend/v5
+ContractFile: design/robotstxtbing-integration-v5-spec.md
 Frozen: true
-LibraryVersion: 0.3.0
+LibraryVersion: 0.4.0
 SiblingContractId: robotstxtbing-v2
-SiblingContractRevision: 0.3.0
-SiblingParserRevision: 0.3.0
-SiblingSpecRevision: 2026-12-13.1
+SiblingContractRevision: 0.4.0
+SiblingParserRevision: 0.4.0
+SiblingSpecRevision: 2026-12-24.1
 SiblingEvidenceCutoff: 2026-11-26
-PayloadTagObject: 9d871d90345cabcb42077736c528e076b53b6ea1
-PayloadCommit: 7b9e4796e949946917a42270483234bc7c7ef743
-PayloadCommitShort: 7b9e479
-AuditedCommit: 12084f8dfa248373279468dd9bbb018add76f397
-PayloadNote: The owner approved this pin on 2026-12-13 (the burndown session's approval to tag robotstxt-cpp-bing 0.3.0 and merge it into robotstxtr; ROBO-tteivedo): robotstxtbing 0.3.0, the ANNOTATED TAG OBJECT 9d871d90 for tag 0.3.0 ("robotstxtbing 0.3.0 -- eleven misspelled field names, 83 accepted expectations", BING-sptqqtyc), whose recorded target commit is 7b9e479. The 0.3.0 release audit (docs/RELEASE_AUDIT_0.3.0.md) audited library commit 12084f8; the 12084f8 -> 7b9e479 delta is that audit document alone, with zero production, source or profile bytes changed, so contract_info() identity and every vendored file SHA-256 are byte-identical between the audited commit and the pinned release. It replaces the 0.2.0 pin (tag object 22ba1b6f on dd5063b). A moving branch, a tag without a recorded target commit, or a sibling worktree is not a valid pin.
-BingbotProfileRevision: bingbot-2026-12-13.1
-AdidxbotProfileRevision: adidxbot-2026-12-13.1
+PayloadTagObject: acef122c7acf9aa84caab47d72a60da36d2f5b32
+PayloadCommit: 10a9404875aa0e89962831c500d2a5fb1677aff8
+PayloadCommitShort: 10a9404
+AuditedCommit: be3c2f226f45bd8d5bb7733044fb4ae3618e529c
+PayloadNote: The owner approved this pin on 2026-12-24 (the go-ahead for the tag recorded on robotstxtr#92): robotstxtbing 0.4.0, the ANNOTATED TAG OBJECT acef122c for tag 0.4.0 ("robotstxtbing 0.4.0 -- colon-less and field-name readings, 83 accepted expectations (robotstxtr#92)"), whose recorded target commit is 10a9404. The 0.4.0 release audit (docs/RELEASE_AUDIT_0.4.0.md) audited library commit be3c2f2; the be3c2f2 -> 10a9404 delta is that audit document alone, with zero production, source or profile bytes changed, so contract_info() identity and every vendored file SHA-256 are byte-identical between the audited commit and the pinned release. It replaces the 0.3.0 pin (tag object 9d871d90 on 7b9e479). A moving branch, a tag without a recorded target commit, or a sibling worktree is not a valid pin.
+BingbotProfileRevision: bingbot-2026-12-24.1
+AdidxbotProfileRevision: adidxbot-2026-12-24.1
 AcceptedExpectationGrade: tester_observed
 AcceptedExpectationCount: 83
 AcceptedExpectationBingbotCount: 45
 AcceptedExpectationAdidxbotCount: 38
-ReleaseManifestFile: releases/robotstxtbing-0.3.0.manifest
-ReleaseManifestSha256: ac06db182517507541ef8aa1229247d012fb3707b5066335a3acd703920f8c3e
-StaticArchiveSha256: 2021da407ebff128ac74fde297492bf48adf7671d9a5cde1cb7b746957da639e
-SharedArchiveSha256: 956ddf1478c77858e725d5b9ca263875596c407e13ef6a7beb566e4db94510ab
-MatcherRevision: robotstxtbing/0.3.0+payload.9d871d90345cabcb42077736c528e076b53b6ea1;contract=robotstxtbing-v2;contract-rev=0.3.0;parser=0.3.0;bingbot=bingbot-2026-12-13.1;adidxbot=adidxbot-2026-12-13.1;manifest=ac06db182517507541ef8aa1229247d012fb3707b5066335a3acd703920f8c3e
+ReleaseManifestFile: releases/robotstxtbing-0.4.0.manifest
+ReleaseManifestSha256: 8f9cb35a555e6280a15cfc3839f3108e4395f66ab90ae43b651c6e1cce20d1fe
+StaticArchiveSha256: d652f20059ce1e15c1c650f44d110abe69d799d83cf60fa0db49505852ccd8c4
+SharedArchiveSha256: f9ea4bbf132441f16fe68e3bb6bfaf0e22fb4c61ec5698a582b92b4aa6c561a2
+MatcherRevision: robotstxtbing/0.4.0+payload.acef122c7acf9aa84caab47d72a60da36d2f5b32;contract=robotstxtbing-v2;contract-rev=0.4.0;parser=0.4.0;bingbot=bingbot-2026-12-24.1;adidxbot=adidxbot-2026-12-24.1;manifest=8f9cb35a555e6280a15cfc3839f3108e4395f66ab90ae43b651c6e1cce20d1fe
 LanguageBaseline: C++17
 License: Apache-2.0
 LicenseDisposition: Apache-2.0 retained, with the payload's own LICENSE (Apache-2.0 text) and NOTICE installed alongside the payload under the vendor root; distinct from the package MIT license (top-level LICENSE) and from the Google matcher's Apache-2.0 material at inst/APACHE-2.0-LICENSE (separate copyright and NOTICE). Source and binary package audits verify each engine's license and notice material independently.
 SourceProject: robotstxtbing (independent, unofficial standalone Bing-compatibility project; not affiliated with, endorsed by, or maintained by Microsoft, Bing, Bingbot, or AdIdxBot, and containing no Microsoft/Bing source code, documentation text, or private data)
 VendorRoot: src/vendor/robotstxtbing
-ImportDate: 2026-12-13
-ImportedBy: ROBO-tteivedo
-BehaviorImported: robotstxtbing 0.3.0 production payload
-BehaviorImportedNote: Re-vendor unit. The 36-file production payload of tag 0.3.0 replaces the 0.2.0 payload byte for byte in the VendorRoot in the same unit as this manifest (nine files differ, none is added or removed), and the src/Makevars compile-time contract inputs carry the 0.3.0 release values. The behavior the payload adds over 0.2.0 is listed in design/robotstxtbing-integration-v4-spec.md.
+ImportDate: 2026-12-24
+ImportedBy: robotstxtr#86
+BehaviorImported: robotstxtbing 0.4.0 production payload
+BehaviorImportedNote: Re-vendor unit. The 36-file production payload of tag 0.4.0 replaces the 0.3.0 payload byte for byte in the VendorRoot in the same unit as this manifest (five files differ, none is added or removed), and the src/Makevars compile-time contract inputs carry the 0.4.0 release values. The behavior the payload adds over 0.3.0 is listed in design/robotstxtbing-integration-v5-spec.md.
 Vendored: true, SHA-pinned; not fetched or downloaded at configure, build, test, or install time.
-StandaloneVerification: Payload tree at tag 0.3.0 (tag object 9d871d90, target commit 7b9e479) transcribed read-only from the standalone repository with git show <commit>:<path>, each file's git blob id checked against the tree. Per-file SHA-256 for the exact 36-file production set (8 public headers, 14 production translation units, 12 private headers, 2 legal files) recorded below. The release-manifest digest was reproduced by hashing releases/robotstxtbing-0.3.0.manifest at the pin; the two archive digests are transcribed from docs/RELEASE_AUDIT_0.3.0.md.
+StandaloneVerification: Payload tree at tag 0.4.0 (tag object acef122c, target commit 10a9404) transcribed read-only from the standalone repository's object store with git cat-file blob <id>, each file's git blob id checked against the tree. Per-file SHA-256 for the exact 36-file production set (8 public headers, 14 production translation units, 12 private headers, 2 legal files) recorded below. The release-manifest digest was reproduced by hashing releases/robotstxtbing-0.4.0.manifest at the pin; the two archive digests are transcribed from docs/RELEASE_AUDIT_0.4.0.md.
 FileCountPublicHeaders: 8
 FileCountProductionCpp: 14
 FileCountPrivateHeaders: 12
 FileCountLegal: 2
 FileCountTotal: 36
-FidelityCommandPerFile: git -C <robotstxtbing-checkout> show 7b9e4796e949946917a42270483234bc7c7ef743:<Source> | shasum -a 256
+FidelityCommandPerFile: git -C <robotstxtbing-checkout> show 10a9404875aa0e89962831c500d2a5fb1677aff8:<Source> | shasum -a 256
 FidelityCommandOffline: Rscript -e 'stopifnot(robotstxtr:::verify_bing_vendor_tree("src/vendor/robotstxtbing")$ok)'
 
 File: src/vendor/robotstxtbing/include/robotstxtbing/diagnostic.h
@@ -58,8 +58,8 @@ Category: public-header
 
 File: src/vendor/robotstxtbing/include/robotstxtbing/inventory.h
 Source: include/robotstxtbing/inventory.h
-Sha256: 6eddf268df125f3db64c184e63681182f6355057d9d4c96dea4ede2eb1b244b4
-Bytes: 7655
+Sha256: 83ba7f615eb33b1e3135437c1746a70be692e8269947a68bd6584ad4d6cec5be
+Bytes: 7627
 Category: public-header
 
 File: src/vendor/robotstxtbing/include/robotstxtbing/limits.h
@@ -76,8 +76,8 @@ Category: public-header
 
 File: src/vendor/robotstxtbing/include/robotstxtbing/policy.h
 Source: include/robotstxtbing/policy.h
-Sha256: 8902e0773c916f373f061b9896d153edff571c264c78ad825dda1e0be476117d
-Bytes: 2783
+Sha256: 4179805d14d85427565112f2f3b0cfa6f7f97f27892208aaa18d8e76f77c98a0
+Bytes: 2652
 Category: public-header
 
 File: src/vendor/robotstxtbing/include/robotstxtbing/result.h
@@ -94,8 +94,8 @@ Category: public-header
 
 File: src/vendor/robotstxtbing/src/access_grouping.cpp
 Source: src/access_grouping.cpp
-Sha256: 091d65b57acd242e77b3c85f10131cb8f3d08ad0628c05914e3587d5fdee09fc
-Bytes: 5900
+Sha256: 7ef25b1b69d84c91a26db2177e153df5b0b3094cc8478b24e750aeca5b33ed4e
+Bytes: 6477
 Category: production-source
 
 File: src/vendor/robotstxtbing/src/candidate_rules.cpp
@@ -118,8 +118,8 @@ Category: production-source
 
 File: src/vendor/robotstxtbing/src/directive_lexer.cpp
 Source: src/directive_lexer.cpp
-Sha256: 212ed80173fb53a57c9a7bee6982f8626b09f566f09aef2a4c74e28a5ae47a7e
-Bytes: 6491
+Sha256: aeb29360c806137fac7a9c5e366e22f00fa07053febb9cc36f16e33b2febd171
+Bytes: 7565
 Category: production-source
 
 File: src/vendor/robotstxtbing/src/library.cpp
@@ -208,8 +208,8 @@ Category: private-header
 
 File: src/vendor/robotstxtbing/src/directive_lexer.h
 Source: src/directive_lexer.h
-Sha256: 78ae0cc29155a7ff76ba2a0f90e232f267050703ea1279018a56d5009897e5f6
-Bytes: 2151
+Sha256: ac7e5a3d9235d05802d0d531dff533fee73b81061e2743c7c782cc05630b281e
+Bytes: 2138
 Category: private-header
 
 File: src/vendor/robotstxtbing/src/matcher.h

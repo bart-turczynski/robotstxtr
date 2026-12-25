@@ -45,8 +45,8 @@ class BingFieldsTest(unittest.TestCase):
                 row[key] = cached[key]
         self.assertEqual(self.check(rows, "decision"), [])
         errors = self.check(rows)
-        self.assertEqual(len(errors), 6)
-        for variant in ("disalow-otherbot", "dissallow-otherbot", "dissallow-adidxbot"):
+        self.assertEqual(len(errors), 4)
+        for variant in ("disalow-otherbot", "dissallow-otherbot"):
             for field in ("groups", "rules"):
                 self.assertTrue(any(e.startswith(f"{variant}/bing {field}:") for e in errors))
 

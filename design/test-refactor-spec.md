@@ -131,7 +131,7 @@ Instead of mixing CSV, TSV, JSON, and raw `.txt` files (which invite R `read.csv
 - **Generated lookalike table** (`kind: "ua_lookalike"` in `compliance.jsonl` or `tests/spec/ua-lookalikes.jsonl`): covers every Unicode lookalike/truncation class systematically, replacing the 736L single-test cartesian sweep without losing class coverage.
 - **2 thin R spec runners** (~450L total):
   - `test-spec-compliance.R`: validates `compliance.jsonl` against `schema.json`, runs all 6 `kind`s across all 6 engines, and runs the **divergence-family meta-test** asserting every family `1..15` has ≥1 case with genuine cross-engine disagreement.
-  - `test-spec-vendor-corpora.R`: verifies `corpus-index.json` `sha256` + `case_count`, then replays Bing (243) and Yandex (442) **once** each through the public facade.
+  - `test-spec-vendor-corpora.R`: verifies `corpus-index.json` `sha256` + `case_count`, then replays Bing (243) and Yandex (564 since #93) **once** each through the public facade.
 
 ### Layer 2: Thin R-Layer Behavioral & Binding Contracts (~35 files, ~11,500–12,500L total)
 

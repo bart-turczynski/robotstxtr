@@ -6,7 +6,11 @@
   LOCAL-FIDELITY-GAP below, 2026-12-06 (ROBO-jtsmzesl); robotstxtyandex 0.4.0
   is vendored since 2026-12-11 (b7a9c9f), with the same profile `yandex-0.2.0`
   and no change to a decision; robotstxtbing 0.3.0 is vendored since 2026-12-13
-  (ROBO-tteivedo) and changes the Bing side of classes 13 and 14
+  (ROBO-tteivedo) and changes the Bing side of classes 13 and 14; robotstxtbing
+  0.4.0 is vendored since 2026-12-24 (#86) and changes it again: more names, for
+  Bingbot and AdIdxBot alike, and some lines with no colon; robotstxtyandex
+  0.5.0 is vendored since the same date (#93), profile `yandex-0.3.0`, which
+  changes only the groups `YandexAdditionalBot` selects and so no verdict here
 - Pins: `tests/spec/compliance.jsonl`, and `inst/bing-corpus` and
   `inst/yandex-corpus` through `tests/testthat/test-spec-vendor-corpora.R`;
   "Method" lists the holder for each class
@@ -58,7 +62,7 @@ classes; a name without a path is a case id in `tests/spec/compliance.jsonl`:
 | 10 | `wildcard-length-yandex`, `wildcard-length-bingbot`, `final-dollar-length-yandex` |
 | 11 | `hex-case-lower-rule-yandex`, `hex-case-lower-rule-bingbot`, `hex-case-lower-target-yandex` |
 | 12 | Yandex: `ydx-y8-empty-user-agent` in `inst/yandex-corpus` |
-| 13 | `prefix-key-disallow-yandex`; Bing's nine misspelled `Disallow` names and `Allowed`: `tests/testthat/test-binding-bing.R`; `AllowAITraining` on any backend: no current pin found |
+| 13 | `prefix-key-disallow-yandex`; the names Bing's crawlers read as `Disallow` or `Allow`: `tests/testthat/test-binding-bing.R`; `AllowAITraining` on any backend: no current pin found |
 | 14 | Yandex after a rule: `ydx-parser-user-agent-space` in `inst/yandex-corpus`; Bing, `User agent`, `Useragent` and `User-agents`: `tests/testthat/test-binding-bing.R` |
 
 No current pin of a class 1b decision was found. Classes 5 and 9 are refuted and
@@ -88,10 +92,9 @@ Verdicts:
 - **OUT-OF-CONTRACT**: the engine's evidence contradicts our backend, and the
   library's owner kept that behavior outside the contract by a recorded
   decision, so no fix is owed unless that decision changes
-  (`design/backend-alignment.md` "Dispositions", `out-of-contract`:
-  `DisallowAITraining` and `User-agents`, which Bing's tester obeyed on one
-  date; the library takes a name after two).
-  The backend and its pin stay as they are.
+  (`design/backend-alignment.md` "Dispositions", `out-of-contract`). No class
+  holds it now: `DisallowAITraining` and `User-agents` did until robotstxtbing
+  0.4.0 took them, after a second tester date.
 - **UNEVIDENCED**: no source either way. The backend's behavior is a project
   choice; the tester question for ROBO-bpywsjwv is given.
 
@@ -100,7 +103,7 @@ grade:
 
 - *finalized, two dates*: committed observations from two dates in the
   sibling repository (robotstxtyandex `corpus/observations/`, finalized under
-  YDX-vakiowhn), accepted as expectations in profile `yandex-0.2.0` and held in
+  YDX-vakiowhn), accepted as expectations in profile `yandex-0.3.0` and held in
   `inst/yandex-corpus`;
 - *finalized, one date*: a committed observation from one date, with no
   expectation promoted;
@@ -143,8 +146,8 @@ Outcomes below read `decision reason line`; `default` means
 | 10 | Yandex rule length ignores `*` and a final `$` | yandex | EXPECTED-SOURCED |
 | 11 | A lower-case escape in a rule | yandex | EXPECTED-SOURCED (finalized, two dates) |
 | 12 | An empty `User-agent` value | bing, after a rule only | Between `User-agent` lines: EXPECTED-SOURCED (finalized, two dates); after a rule: UNEVIDENCED |
-| 13 | A key that starts with `disallow` or `allow` | yandex, bing | Yandex EXPECTED-SOURCED; Bing EXPECTED-SOURCED for nine exact misspellings (two-date replicated; inventory `bing-fieldname-frame`), OUT-OF-CONTRACT for `DisallowAITraining` (one date) and `AllowAITraining` (inferred) |
-| 14 | A key that starts with `user-agent` (or a `User-agent` typo); `sitemap` refuted | yandex, bing (not for `User agent` and `Useragent`) | Yandex EXPECTED-SOURCED; Bing `User agent` and `Useragent` EXPECTED-SOURCED (two-date replicated; inventory `bing-fieldname-frame`), the other keys UNEVIDENCED |
+| 13 | A key that starts with `disallow` or `allow` | yandex, bing | Yandex EXPECTED-SOURCED; Bing EXPECTED-SOURCED for the names of spec §9.2.4, `DisallowAITraining` among them (two-date replicated); `AllowAITraining` UNEVIDENCED |
+| 14 | A key that starts with `user-agent` (or a `User-agent` typo); `sitemap` refuted | yandex, bing (not for `User agent`, `Useragent` and `User-agents`) | Yandex EXPECTED-SOURCED; Bing `User agent`, `Useragent` and `User-agents` EXPECTED-SOURCED (two-date replicated), the other keys UNEVIDENCED |
 
 "Differs on" names the backends whose answer differs from Google's; "none"
 marks a class that the re-vendor closed, kept for its sources and its pin. No
@@ -155,7 +158,7 @@ disallows include:
 
 - class 10's `/page` shape, class 1's later-`bingbot` `Disallow` shape,
   class 13's `Allow`-prefixed key and class 14's after-a-rule shape (on Bing
-  not for the two spellings it obeys);
+  not for the spellings it obeys);
 - on Yandex, a raw or lower-case target under an escaped upper-case rule: `/é`
   under `/%C3%A9` and `/a%3cb` under `/a%3Cb` (classes 6 and 11, and
   "Precedence ties");
@@ -189,7 +192,8 @@ knows only `User-agent`, `Allow`, `Disallow`, `Sitemap` and `Crawl-delay`
 `Request-rate` and `Noindex` are unknown fields to it, and each seals the run.
 Since robotstxtbing 0.3.0 the misspelled names of classes 13 and 14 are no
 unknown fields for a crawler that obeys them: a `User agent` or `Useragent` line
-joins the run, and a misspelled `Disallow` ends it as a rule does.
+joins the run, and a misspelled `Disallow` ends it as a rule does. Since 0.4.0
+the lines with no colon that Bingbot and AdIdxBot obey (class 13) do the same.
 A comment line stays transparent on all four rows.
 
 A later `bingbot` group then decides Bing's answer, either way round. With
@@ -686,44 +690,57 @@ Fixture: `User-agent: *` / `DisallowAITraining: /`, path `/x`; and
 | Row | `DisallowAITraining` | `AllowAITraining` |
 |---|---|---|
 | `google_yandex`, `google_bingbot` | `disallow rule_disallow 2` | `allow rule_allow 3` |
-| `yandex`, `bing` | default | `disallow rule_disallow 2` |
+| `yandex` | default | `disallow rule_disallow 2` |
+| `bing`, for `bingbot` | `disallow rule_disallow 2` | `disallow rule_disallow 2` |
 
 Google's `KeyIsDisallow` and `KeyIsAllow` (`src/robots.cc`) accept any key
 that starts with `disallow` or `allow`, ignoring case, so `DisallowAITraining`
 is a `Disallow` and `AllowAITraining` an `Allow`. The Yandex and Bing backends
-compare the whole field name, so both keys are unknown fields with no access
-effect.
+compare the whole field name, so both keys are unknown fields to Yandex, and
+`AllowAITraining` is one to Bing.
 
-Since robotstxtbing 0.3.0 the Bing backend also obeys nine exact misspellings
-of `Disallow`: `Disalow` and `Disallow-extra` for `bingbot` and `adidxbot`, and
-`Dissallow`, `Dissalow`, `Diasllow`, `Disallaw`, `Disallowed`, `Disalowed` and
-`Disallawx` for `bingbot` only. `User-agent: *` / `Disalow: /`, path `/x`, is
-`disallow rule_disallow 2` on both Google rows and on `bing`, and default on
-`yandex`. Another letter case, such as `disalow`, or another ending stays an
-unknown field on Bing.
+For `bingbot` and `adidxbot`, and for no other token, the Bing backend also
+obeys a fixed list of names (`design/robotstxtbing-v2-spec.md` §9.2.4).
+robotstxtbing 0.3.0 took nine for `Disallow`; 0.4.0 holds:
 
-Verdict: Yandex EXPECTED-SOURCED. Bing EXPECTED-SOURCED for the nine
-misspellings, and OUT-OF-CONTRACT for the two keys of the fixture.
+- as written, in lower case and in upper case: `Disalow`, `Disallow-extra`,
+  `Dissallow`, `Dissalow`, `Diasllow`, `Disallaw`, `Disallowed`, `Disalowed` and
+  `Disallawx` as `Disallow`, and `Allowed` as `Allow`;
+- only as written: `DisallowAITraining` and `Disaloww` as `Disallow`, and
+  `Allowº` (U+00BA) as `Allow`.
+
+`User-agent: *` / `Disalow: /`, path `/x`, is `disallow rule_disallow 2` on both
+Google rows and on `bing`, and default on `yandex`. Another letter case, such as
+`DisaLow`, or another ending stays an unknown field on Bing.
+
+Since 0.4.0 the same two crawlers also read some lines with no colon:
+`Disallow` with one space, one tab or three spaces before a path led by `/`,
+and `Disalow` or `Allow` with one space before one. `User-agent: *` /
+`Disallow /x`, path `/x`, is then `disallow rule_disallow 2` on both Google rows
+and on `bing`, and default on `yandex`. Google reads any key and any run of
+blanks there, if the line has exactly two words, so `Disallow x`,
+`Disallow  /x` (two spaces) and `disallow /x` still part the two.
+
+Verdict: Yandex EXPECTED-SOURCED. Bing EXPECTED-SOURCED for the names and lines
+above, and UNEVIDENCED for `AllowAITraining`.
 Google's side is the upstream engine itself, which
 `design/engine-profiles.md` §5b checks against the pinned upstream: the prefix
 match is `StartsWithIgnoreCase` in `KeyIsAllow` and `KeyIsDisallow`, and it
 does not depend on `kAllowFrequentTypos` (Allow takes no typo at all). No
 Google page documents the prefix reading, and Google's documented typo
 tolerance (`design/engine-profiles.md` §8) does not cover it.
-Bing: the backend takes a misspelled name only in the exact spelling that Bing
-Webmaster Tools' tester obeyed on at least two dates, and only for the crawler
-it was read for (`design/robotstxtbing-v2-spec.md` §9.2.4; the sets
-`bingbot-unknown-field-tolerance-v1`, `parser-line-layout-v1` and `metadata-v1`
-with their later replays). Every one of the nine has a cell where the tester
-disallowed and named a line. No accepted expectation covers them and no crawler
-log confirms them. The library infers nothing from the list, so the two keys of
-the fixture stay unknown fields. The tester obeyed `DisallowAITraining`, naming
-its line, on 2026-12-12 (`bingbot-field-names-v1`, BING-mfliihud): one date, and
-a name enters the library after two. `AllowAITraining` was not probed. The
-tester honors the shorter extension `Allowed:` (cell `a-prefix`, two dates), but
-"by contrast only" (§9.2.3): its allow names no line, and only the opposite
-answer on an otherwise identical body ties it to the name. The library does not
-obey `Allowed:` either; BING-mfliihud tests it again. Yandex: the accepted
+Bing: the backend takes a name or a line only in the exact form that Bing
+Webmaster Tools' tester obeyed on at least two dates
+(`design/robotstxtbing-v2-spec.md` §9.2.4; robotstxt-cpp-bing
+`docs/DECISIONS.md`, entries of 2026-12-12 to 2026-12-19). Every `Disallow` form
+has a cell where the tester disallowed and named a line. The `Allow` forms rest
+on a contrast: the tester names no line for an allow, and only the opposite
+answer on an otherwise identical body ties it to the line. No accepted
+expectation covers any of them. The one crawler check is of `Allow /t/` tied
+with `Disallow: /t/`: Bingbot fetched the path under both orders, on one date
+([crawler-malformed-rule-probes.md](crawler-malformed-rule-probes.md)). The
+library infers nothing from the list, and `AllowAITraining` was not probed, so
+it stays an unknown field. Yandex: the accepted
 tester case `ydx-parser-directive-suffix` (`inst/yandex-corpus/`: a
 `Disallow-extra:` line is ignored, the candidate path is allowed; observed
 2026-07-15 and 2026-07-17), which the vendored lexer implements by comparing a
@@ -751,16 +768,17 @@ Keys: `User-agentfoo`, `User-agent-x`, `USER-AGENTS`, and the typo forms
 | `google_yandex` | `disallow rule_disallow 2` | `disallow rule_disallow 4` | default |
 | `yandex` | default | `disallow rule_disallow 4` | `disallow rule_disallow 5` |
 | `google_bingbot` | `disallow rule_disallow 2` | `disallow rule_disallow 4` | default |
-| `bing`, for `User agent` and `Useragent` | `disallow rule_disallow 2` | `disallow rule_disallow 4` | default |
+| `bing`, for `User agent`, `Useragent` and `User-agents` | `disallow rule_disallow 2` | `disallow rule_disallow 4` | default |
 | `bing`, for the other keys | default | default | `disallow rule_disallow 5` |
 
 Google's `KeyIsUserAgent` (`src/robots.cc`) accepts any key that starts with
 `user-agent`, ignoring case, and, with `kAllowFrequentTypos` on, any that
 starts with `useragent` or `user agent`. Each key is a `User-agent` line to
-Google and an unknown field to the Yandex backend. Since robotstxtbing 0.3.0 the
-Bing backend reads `User agent` and `Useragent`, in exactly that spelling, as
-`User-agent` for `bingbot`, and `User agent` for `adidxbot` too; the other keys
-are unknown fields to it. Where a key is an unknown field: bare, the following
+Google and an unknown field to the Yandex backend. Since robotstxtbing 0.4.0 the
+Bing backend reads `User agent` and `Useragent`, each as written, in lower case
+and in upper case, and `User-agents`, only as written, as `User-agent` for
+`bingbot` and `adidxbot`; 0.3.0 read fewer. It also reads one line with no
+colon, exactly `User-agent Other`. The other keys are unknown fields to it. Where a key is an unknown field: bare, the following
 rule is an orphan; stacked, Bing seals `bingbot`'s run there (class 1, rule 2a),
 and Yandex reaches `*` with the Yandex token; after a rule, line 5 stays in the
 group above. Where it is a `User-agent` line, the key starts an `Other` group
@@ -789,28 +807,20 @@ a difference in which sitemaps an engine collects cannot show here. The control
 would turn red only if Bing or Yandex stopped ending a run
 at an unknown field, and then together with class 1.
 
-Verdict: Yandex EXPECTED-SOURCED, on class 13's sources; Bing `User agent`
-and `Useragent` EXPECTED-SOURCED, from the two-date replicated cells
-`u-space`, `u-nohyphen` and `ua-space-hyphen`, which probe those exact names;
-the other keys UNEVIDENCED. Google's side is the upstream
+Verdict: Yandex EXPECTED-SOURCED, on class 13's sources; Bing `User agent`,
+`Useragent` and `User-agents` EXPECTED-SOURCED, from tester cells replicated on
+two dates that probe those exact names; the other keys UNEVIDENCED. Google's side is the upstream
 engine itself, which `design/engine-profiles.md` §5b checks against the pinned
 upstream: the prefix match is `StartsWithIgnoreCase` in `KeyIsUserAgent` and
 `KeyIsSitemap`. No Google page documents the prefix reading; the typo forms
 fall under Google's documented typo tolerance (`design/engine-profiles.md` §8),
 which upstream applies by prefix too. Bing: the backend
-takes the two spellings the tester obeyed on at least two dates
-(`design/robotstxtbing-v2-spec.md` §9.2.4). For `bingbot`, with `User agent:
-Other` or `Useragent: Other` after a rule, the tester disallowed and named a
-line that only a new group explains. For `adidxbot` the evidence is weaker:
-`User agent` rests on an allow (`ua-space-hyphen`), and the tester names no line
-for an allow. `Useragent` was not shown to the tester for `adidxbot`. The bare
-and stacked shapes were not captured; the backend derives them from the name. No
-accepted expectation covers the two names and no crawler log confirms them.
-§9.2.1-§9.2.4 record no cell for `User-agentfoo`, `User-agent-x`, `USER-AGENTS`
-or `Useragents`, so those forms stay UNEVIDENCED. The tester obeyed
-`User-agents`, in that letter case, on 2026-12-12 (`bingbot-field-names-v1`,
-BING-mfliihud): one date, and a name enters the library after two. The tester
-question, once per key not listed there: body `<key>: bingbot` /
+takes the spellings the tester obeyed on at least two dates, for both crawlers
+(`design/robotstxtbing-v2-spec.md` §9.2.4; robotstxt-cpp-bing
+`docs/DECISIONS.md`, entry of 2026-12-19). No accepted expectation covers the
+names and no crawler log confirms them. §9.2.1-§9.2.4 record no cell for
+`User-agentfoo`, `User-agent-x`, `USER-AGENTS` or `Useragents`, so those forms
+stay UNEVIDENCED. The tester question, once per key not listed there: body `<key>: bingbot` /
 `Disallow: /q14/`, profile Bingbot, path `/q14/x`. Ours: allowed. A disallow
 citing line 2 means Bing reads the key as `User-agent`, as Google does; an
 allow cites no line and settles nothing (§9.2.3). Yandex: the vendored
@@ -1003,10 +1013,10 @@ otherwise. Record the target the tester displays, since it may escape `$`.
 No class is OUR BUG, so nothing is filed as a fix. The changes that the tester
 answers of 2026-11-13 called for have shipped, in robotstxtbing 0.2.0 and in
 robotstxtyandex 0.3.0 (profile `yandex-0.2.0`); the misspelled names the Bing
-tester obeyed followed in robotstxtbing 0.3.0. A later answer that contradicts
+tester obeyed followed in robotstxtbing 0.3.0 and 0.4.0. A later answer that contradicts
 a backend changes a frozen engine profile again: for Bing the scanner, lexer or
 selection rules of `design/robotstxtbing-v2-spec.md` §8, §9.1, §9.2 or §13; for
-Yandex the `yandex-0.2.0` profile. Each such change is the maintainer's decision
+Yandex the `yandex-0.3.0` profile. Each such change is the maintainer's decision
 (`[USER]`), followed by a normal code issue, as ROBO-bpywsjwv's scope says.
 
 ## Precedence ties (ROBO-kbrzbccu)

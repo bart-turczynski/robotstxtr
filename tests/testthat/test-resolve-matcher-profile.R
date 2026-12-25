@@ -30,7 +30,7 @@ test_that("an accepted selector resolves to its published profile row", {
   expect_identical(res$profile_id, "yandex")
   expect_identical(res$accepted_token, "Yandex")
   expect_identical(res$group_selection, "prefix_else_wildcard")
-  expect_identical(res$profile_revision, "yandex-0.2.0")
+  expect_identical(res$profile_revision, "yandex-0.3.0")
   expect_identical(res$group_selection_provenance, "tester_observed")
   expect_true(is.na(res$note))
 })
@@ -40,7 +40,7 @@ test_that("resolution reports selection behavior, not just acceptance", {
   res <- rp_resolve("yandex", c("Yandex", "YandexAdditionalBot"))
   expect_identical(nrow(res), 2L)
   expect_identical(
-    res$group_selection, c("prefix_else_wildcard", "exact_only")
+    res$group_selection, c("prefix_else_wildcard", "ranked_names_only")
   )
 })
 
@@ -219,9 +219,10 @@ test_that("resolution predicts what evaluation actually does", {
       matcher_backend = rep(backend, n)
     )$results
     expect_identical(evaluated$matcher_status, rep("evaluated", n))
-    # exact_only never reads `*`; every other mode falls back to it.
+    # These two never read `*`; every other mode falls back to it.
     expected <- ifelse(
-      res$group_selection != "exact_only", "disallow", "allow"
+      res$group_selection %in% c("exact_only", "ranked_names_only"),
+      "allow", "disallow"
     )
     expect_identical(evaluated$url_decision, expected, info = backend)
     expect_true(all(is.na(evaluated$error_class)), info = backend)

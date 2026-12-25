@@ -4,7 +4,7 @@ Discover `bing-token-fields` by the stem of
 [families/bing-token-fields.json](families/bing-token-fields.json).
 The [offline replay](README.md) functions `load(spec, stem)`, `compare` and
 `render` work without a registry. Each variant names one field and one
-product token, with reader `bing`. For example, `dissallow-adidxbot` has
+product token, with reader `bing`. For example, `dissallow-otherbot` has
 a named group and no recognized access rule. The wildcard fallback never
 enters the comparison.
 

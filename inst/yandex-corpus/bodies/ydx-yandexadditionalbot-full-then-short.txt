@@ -1,0 +1,8 @@
+User-agent: YandexAdditionalBot
+Disallow: /yandexadditionalbot/full-then-short/full
+
+User-agent: YandexAdditional
+Disallow: /yandexadditionalbot/full-then-short/short
+
+User-agent: *
+Disallow: /yandexadditionalbot/full-then-short/wildcard

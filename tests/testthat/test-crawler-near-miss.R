@@ -443,7 +443,7 @@ test_that("the RFC 9309 sentence is for crawlers with no record only", {
 
 test_that("a line the crawler's engine does not read is said to be unread", {
   star <- "User-agent: *\nAllow: /\n\n"
-  for (case in list(c("User-agents: Bingbto", "bingbot", "Bing", "bing"),
+  for (case in list(c("USER-AGENTS: Bingbto", "bingbot", "Bing", "bing"),
                     c("User-agent Bingbto", "bingbot", "Bing", "bing"),
                     c("Useragent: YandxBot", "YandexBot", "Yandex",
                       "yandex"))) {
@@ -458,14 +458,14 @@ test_that("a line the crawler's engine does not read is said to be unread", {
                      decision(fixed, case[[2L]], "/private", case[[4L]]))
   }
   # Two such lines in two groups.
-  rows <- near_rows(paste0("User-agents: Bingbto\nDisallow: /\n\n",
-                           "User-agents: Bingbto\nDisallow: /a\n"))
+  rows <- near_rows(paste0("USER-AGENTS: Bingbto\nDisallow: /\n\n",
+                           "USER-AGENTS: Bingbto\nDisallow: /a\n"))
   expect_identical(nrow(rows), 2L)
   expect_true(all(grepl("does not read this line at all", rows$message,
                         fixed = TRUE)))
   # And beside one that Bing does read.
   rows <- near_rows(paste0("User-agent: Bingbto\nDisallow: /b\n\n", strrep(
-    "User-agents: Bingbto\nDisallow: /\n\n", 2L
+    "USER-AGENTS: Bingbto\nDisallow: /\n\n", 2L
   )))
   expect_identical(rows$severity, c("warning", "info", "info"))
   # Google reads that key.
@@ -474,27 +474,20 @@ test_that("a line the crawler's engine does not read is said to be unread", {
 })
 
 test_that("a misspelled field name is read as the crawler meant reads it", {
-  # robotstxtbing 0.3.0: Bingbot obeys `User agent` and `Useragent`, AdIdxBot
-  # only the first.
+  # robotstxtbing 0.4.0: Bingbot and AdIdxBot obey these names.
   star <- "User-agent: *\nAllow: /\n\n"
   body <- function(line) paste0(star, line, "\nDisallow: /private\n")
   for (case in list(c("Useragent: Bingbto", "Bingbto", "bingbot"),
                     c("User agent: Bingbto", "Bingbto", "bingbot"),
-                    c("User agent: AdIdxBt", "AdIdxBt", "adidxbot"))) {
+                    c("User-agents: Bingbto", "Bingbto", "bingbot"),
+                    c("User agent: AdIdxBt", "AdIdxBt", "adidxbot"),
+                    c("Useragent: AdIdxBt", "AdIdxBt", "adidxbot"))) {
     expect_closes(body(case[[1L]]), case[[2L]], case[[3L]], "/private", "bing")
-  }
-  misread <- body("Useragent: AdIdxBt")
-  row <- near_rows(misread)
-  expect_identical(row$severity, "info")
-  says(row, "Bing does not read this line for it, whatever name it holds",
-       "only Bingbot obeys this misspelled field name")
-  for (text in c(misread, sub("AdIdxBt", "adidxbot", misread, fixed = TRUE))) {
-    expect_identical(decision(text, "adidxbot", "/private", "bing"), "allow")
   }
   # Both crawlers asked about one file, each on its own reading.
   rows <- near_rows(paste0(star, "Useragent: AdIdxBt\nUseragent: Bingbto\n",
                            "Disallow: /private\n"))
-  expect_identical(rows$severity, c("info", "warning"))
+  expect_identical(rows$severity, c("warning", "warning"))
   # No accepted misspelling is itself a near miss, nor hides the right name.
   for (key in c("Useragent", "User agent")) {
     expect_identical(nrow(near_rows(paste0(key, ": bingbot\nDisallow: /\n"))),

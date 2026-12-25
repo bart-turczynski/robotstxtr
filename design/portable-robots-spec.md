@@ -76,7 +76,7 @@ Use the Bing reader with three consecutive agent lines and one access directive.
 |---|---|---|---|
 | Disallow | Disallow | Disallow | Disallow |
 | Disalow | Disallow | Disallow | Allow |
-| Dissallow | Disallow | Allow | Allow |
+| Dissallow | Disallow | Disallow | Allow |
 
 These are local replay results. A wildcard group would confound this experiment because adidxbot ignores it. The [native policy](../src/vendor/robotstxtbing/src/policy.cpp) can retain multiple readings of one body. A prepared document must preserve this ability. The mixed-token batch and its reverse agreed with single calls on all nine decisions in local replay. Keep both orderings as controls. A single cached Bingbot inventory reused for every token should fail the explanation tests.
 

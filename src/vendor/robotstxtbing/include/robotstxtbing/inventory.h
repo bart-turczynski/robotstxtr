@@ -33,8 +33,8 @@ namespace robotstxtbing {
 // Policy::crawl_delays() (spec 11). The inventory does not copy them. A body
 // over a parse limit gets no Policy (spec 6.2), so it has no inventory.
 //
-// The bingbot and adidxbot profiles obey a few exact misspelled field names,
-// each on the profile it was observed on (spec 9.2.4; BING-rmlmuqxr).
+// The bingbot and adidxbot profiles obey the exact spelling and colon-less
+// exceptions in spec 9.2.4 (BING-mfliihud).
 // Policy::inventory() obeys none: such a line is an `unknown` other line in it.
 // Policy::inventory(SelectionProfile) is the body as that profile reads it: a
 // `Disalow: /x` line it obeys is a Disallow rule, and a `User agent: x` line it
@@ -103,7 +103,7 @@ enum class InventoryRuleStatus {
 // `value_raw` equals RuleMatch::value when the evaluator reports this rule, so
 // (line, type, value_raw) joins a matched rule to its row in the inventory of
 // the profile that decided (TokenSelection::profile). Policy::inventory() has
-// no row for a matched rule whose field name is misspelled.
+// no rule row for a misspelled or colon-less access record.
 // `value_offset` and `value_length` locate `value_raw` in the body: 0-based
 // byte offset and byte length. An empty value has length 0 at the offset where
 // the value was expected.

@@ -113,7 +113,10 @@ engines it is parser source or a webmaster tester.
 
 - This table is not complete. More results exist for some readers and cells in the maintainer's private research
   (agent-view-research, robotstxt-cpp-bing). They were read on 2026-12-15, before serving ("Serving" step 3).
-- The package's `bing` matcher differs from the Bing tester on `Disallow /x` and on `DisallowAITraining`.
+- When this was written, the package's `bing` matcher differed from the Bing tester on `Disallow /x` and on `DisallowAITraining`.
+- Since 2026-12-24 (robotstxtbing 0.4.0, #86) the package's `bing` matcher follows the tester on both, and the `bing`
+  column above and in `pages.tsv` is the record of the older prediction. For Bingbot it now answers: c3 `/t4/` and c4
+  `/t/` blocked; c5b `/t/`, c6a `/s/t/`, c6b `/t/` and c6c `/t/` allowed. The other cells are unchanged.
 - The `Useragent` line on rl60 named the crawler itself. c5a names another one, after a rule.
 
 ## Reading rules
@@ -172,7 +175,7 @@ Dates in the table are December 2026 UTC. Each Claude-User result held on both D
 Both rounds logged ten open pages and nine test pages after the corresponding robots.txt reads.
 The same six requests were refused each day with no page hit. Claude-User was not asked to fetch /p/ or c6a's /s/c/, so Rule 5's blocked-control check is not yet exercised on its seven fetched-only cells; automatic crawlers fetched no blocked control.
 Bingbot's test hits each cover one date. On December 17 it fetched `/t/page.html` in both rule orders
-(c6b and c6c). The Bing profile predicts a block in both cases.
+(c6b and c6c). The Bing profile of that date predicted a block in both cases; robotstxtbing 0.4.0 allows both.
 
 | Cell | Googlebot | Bingbot | YandexBot | Claude-User | OAI-SearchBot | GPTBot | ClaudeBot |
 |---|---|---|---|---|---|---|---|

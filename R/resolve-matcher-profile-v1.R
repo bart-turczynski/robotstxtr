@@ -118,7 +118,11 @@ resolve_profile_looks_like_crawler <- function(token, accepted) {
 #'
 #'   `group_selection` says which groups the profile reads:
 #'   `"exact_only"`, the groups naming it and never `User-agent: *`
-#'   (`YandexAdditionalBot`, `adidxbot`); `"exact_or_suffix_else_wildcard"`,
+#'   (`adidxbot`); `"ranked_names_only"`, the groups named
+#'   `YandexAdditionalBot/1.0`, else those named `YandexAdditional`,
+#'   `YandexAdditionalBot` or one of five more spellings, such as
+#'   `YandexAdditional/1.0`, and never `User-agent: *`
+#'   (`YandexAdditionalBot`); `"exact_or_suffix_else_wildcard"`,
 #'   the groups naming it whole or followed by `/`, a space or `*`
 #'   (`bingbot/2.0`), else `*` (`bingbot`); `"prefix_else_wildcard"`, the
 #'   groups whose value is the longest prefix of `YandexBot/3.0`, at least
