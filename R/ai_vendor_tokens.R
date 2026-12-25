@@ -57,8 +57,9 @@ ai_vendor_token_read <- function(file) {
          toString(ai_vendor_token_columns()), ".", call. = FALSE)
   }
   revision <- unique(rows$revision)
-  if (length(revision) != 1L ||
-        !grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}[.][0-9]+$", revision)) {
+  day <- sub("[.][0-9]+$", "", revision)
+  if (length(revision) != 1L || day == revision ||
+        !crawler_token_is_date(day)) {
     stop(what, " must carry one revision (YYYY-MM-DD.n) on every row.",
          call. = FALSE)
   }
@@ -70,6 +71,12 @@ ai_vendor_token_read <- function(file) {
     rows$status == "retired" & rows$status_date_basis != "stated",
     rows$token, what, "is retired without a dated statement"
   )
+  for (assertion in ai_vendor_token_assertions()) {
+    crawler_token_refuse(
+      as.Date(rows[[paste0(assertion, "_retrieved_date")]]) > as.Date(day),
+      rows$token, what, paste("has a", assertion, "read after the revision")
+    )
+  }
   rows
 }
 
@@ -103,7 +110,8 @@ ai_vendor_token_check_source <- function(rows, assertion, what) {
   dated <- field("source_date")
   read <- field("retrieved_date")
   basis <- field("date_basis")
-  refuse(!grepl("^https://[^ ]+$", field("source_url")), "https source")
+  refuse(!grepl("^https://[^[:space:][:cntrl:]]+$", field("source_url")),
+         "https source")
   refuse(!crawler_token_is_date(dated), "source date (YYYY-MM-DD)")
   refuse(!crawler_token_is_date(read), "retrieval date (YYYY-MM-DD)")
   refuse(!basis %in% c("stated", "saved"), "date basis (stated or saved)")

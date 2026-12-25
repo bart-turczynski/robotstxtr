@@ -39,7 +39,8 @@ each of three assertions: `identity` (the name is the company's), `role` and
 
 The loader stops on a token that is not an RFC 9309 identifier or is listed
 twice in any ASCII case, on an unknown role or status, on an assertion without
-a dated https source, and on a retired name whose status is not `stated`.
+a dated https source or read after the revision's day, and on a retired name
+whose status is not `stated`.
 
 ## Rules for a row
 
@@ -52,9 +53,9 @@ a dated https source, and on a retired name whose status is not `stated`.
   as in its user agent string. Perplexity's table writes `Perplexity‑User`
   with a non-breaking hyphen in one place and an ASCII hyphen elsewhere; the
   row has the ASCII one.
-- **Note.** What a reader needs in order not to misread the row. A company's
-  statement on whether a name obeys robots.txt is not a note: it is on the
-  source page, and the function's help says that such statements exist.
+- **Note.** What a reader needs in order not to misread the row, taken from a
+  page the row cites: a second use, or that the company itself writes that
+  robots.txt may not apply to the name. Never what a crawler was seen to do.
 
 ## What is in, and what is not
 
@@ -73,13 +74,16 @@ Out:
 - names for advertising (OAI-AdsBot, meta-externalads), for link previews
   (facebookexternalhit) and for a site owner's own index
   (Google-CloudVertexBot);
+- user-triggered and special-case fetchers of other products, among them
+  Google-Pinpoint, Google-Lens, Google-Read-Aloud, FeedFetcher-Google and
+  Google-InspectionTool;
 - specialized Search crawlers such as Googlebot-Image, and the generic
   GoogleOther;
 - shared preference signals such as `__usage_ai-training`, which name no
   company;
-- names no company page documents: Gemini-Deep-Research, GoogleAgent-Mariner,
-  GoogleAgent-URLContext, and FacebookBot and Facebot, which Meta's page of
-  2026-12-25 does not mention.
+- names the pages read do not mention: Gemini-Deep-Research,
+  GoogleAgent-Mariner and GoogleAgent-URLContext on Google's, FacebookBot and
+  Facebot on Meta's.
 
 ## Sources of revision 2026-12-25.1
 
@@ -89,14 +93,18 @@ are the companies' own text.
 | Page | Date | Names |
 |---|---|---|
 | OpenAI, disclosure under Japan's principle code, page 2 | 2026-11-13 | GPTBot, OAI-SearchBot, ChatGPT-User |
+| OpenAI, overview of crawlers | none shown | the role and note of ChatGPT-User |
 | Anthropic, support article 8896518 | 2026-11-04 | ClaudeBot, Claude-SearchBot, Claude-User |
 | Anthropic, support article 18234133 | 2026-11-04 | Claude-Agent |
 | Google, common crawlers | 2026-12-04 | Googlebot, Google-Extended |
+| Google, Google-Extended | 2026-11-24 | the role and note of Google-Extended |
 | Google, user-triggered fetchers | 2026-11-27 | Google-Agent, Google-GeminiNotebook, Google-NotebookLM ("Former agent (supported until August 2026)") |
 | Google, crawling changelog, entry of 2025-10-09 | 2025-10-09 | the role of Google-NotebookLM |
 | Perplexity, crawler guide | none shown (its page data says last changed 2026-11-12) | PerplexityBot, Perplexity-User |
 | Meta, web crawlers | none shown | meta-externalagent, meta-webindexer, meta-externalfetcher |
 | Common Crawl, blog post | 2025-08-11 | CCBot |
 
-OpenAI's crawler overview, Google's page on Google-Extended and Common Crawl's
-CCBot page say the same and show no conflict; the rows cite the pages above.
+Common Crawl's CCBot page describes the crawler as running and does not mention
+training. Two points the roles leave out: pages Googlebot crawls can be used
+for AI training unless Google-Extended is disallowed, and OpenAI may use one
+crawl for search and training where a site allows both.

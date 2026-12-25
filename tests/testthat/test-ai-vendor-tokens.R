@@ -53,8 +53,20 @@ test_that("only pages that show no date carry the day they were saved", {
   rows <- ai_vendor_tokens()
   for (assertion in ai_vendor_token_assertions()) {
     saved <- rows[[paste0(assertion, "_date_basis")]] == "saved"
-    expect_setequal(rows$vendor[saved], c("Perplexity", "Meta"))
+    expect_setequal(rows$vendor[saved & rows$token != "ChatGPT-User"],
+                    c("Perplexity", "Meta"))
   }
+})
+
+test_that("a user-triggered name has the company's word on robots.txt", {
+  rows <- ai_vendor_tokens()
+  asked <- rows$role == "user-triggered"
+  told <- grepl("may not apply|ignores? robots.txt|bypass robots.txt",
+                rows$note)
+  # Anthropic's page says that Claude-User follows robots.txt, and the page on
+  # Claude-Agent names no robots.txt token.
+  expect_identical(rows$token[asked & !told], c("Claude-User", "Claude-Agent"))
+  expect_false(any(told & !asked))
 })
 
 test_that("the registry agrees with the crawler token list", {
@@ -95,7 +107,9 @@ test_that("a bad row stops the load and is named", {
   refused("\"examplebot\" is listed twice", again = list(token = "examplebot"))
   refused("one revision", again = list(revision = "2026-01-31.2",
                                        token = "OtherBot"))
-  refused("one revision", revision = "draft")
+  for (revision in c("draft", "2026-01-31", "2026-99-99.1")) {
+    refused("one revision", revision = revision)
+  }
   for (token in c("ExampleBot/1.0", "Example Bot", "*", "", "MJ12bot")) {
     refused("is not a robots.txt product token", token = token)
   }
@@ -117,12 +131,18 @@ test_that("an assertion without a dated source stops the load", {
     }
     refused("source_url", "", "https source")
     refused("source_url", "http://example.com/", "https source")
+    refused("source_url", "https://\t", "https source")
     refused("source_date", "", "source date")
     refused("source_date", "2026-02-30", "source date")
     refused("retrieved_date", "", "retrieval date")
     refused("date_basis", "", "date basis")
     refused("source_date", "2026-02-01", "source dated on or before")
   }
+})
+
+test_that("a page read after the revision stops the load", {
+  file <- registry_file(role_retrieved_date = "2026-02-01")
+  expect_error(ai_vendor_token_read(file), "has a role read after the revision")
 })
 
 test_that("a saved date is the day the page was read", {
