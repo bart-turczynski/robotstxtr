@@ -84,7 +84,8 @@ pl_public_exports <- c(
   "robots_resolve_matcher_profile_v1",
   "robots_validate_full",
   "robots_validate_text",
-  "robots_validate_url"
+  "robots_validate_url",
+  "robots_vendor_coverage_v1"
 )
 
 # ---------------------------------------------------------------------------

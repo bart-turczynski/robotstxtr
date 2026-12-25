@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* New experimental `robots_vendor_coverage_v1()` reports what a robots.txt says to each documented AI crawler name of six companies: named or not, which group applies, and the decision per path (#42).
+
 * A `fetch_user_agent` that holds a line break is now refused with an error.
 
 * `robots_origin_key()`, `robots_evaluate_url_v1()` and `robots_fetch()` read their URLs together, so 50,000 on one site take seconds; a key is `NA` for exactly the URLs refused with `robots_invalid_url` (#121).

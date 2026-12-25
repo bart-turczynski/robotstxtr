@@ -77,6 +77,14 @@ reference:
       - robots_validate_full
       - robots_inspect_user_agents
 
+  - title: "AI crawlers"
+    desc: >
+      Report what a robots.txt you hold says to each documented AI crawler
+      name: whether it names the crawler, which rules apply, and whether a
+      path is allowed.
+    contents:
+      - robots_vendor_coverage_v1
+
   - title: "Engine-aware contract"
     desc: >
       Negotiate matcher capabilities, evaluate with explicit policy and backend
