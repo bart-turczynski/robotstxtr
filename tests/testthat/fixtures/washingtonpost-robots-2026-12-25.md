@@ -1,7 +1,7 @@
 # washingtonpost-robots-2026-12-25.txt
 
 The complete public robots.txt of the Washington Post, for
-`test-vendor-coverage.R` (#42).
+`test-ai-vendor-report.R` (#42).
 
 - URL: https://www.washingtonpost.com/robots.txt, fetched once with curl, no
   redirect
