@@ -1,8 +1,8 @@
 # The validator's group and rule checks: which there are, in which order their
 # rows come, and the one runner that decides whether a check runs and how what
 # it found is reported. A check itself only says what it found. The byte and
-# encoding rows, the loop over each directive and the whole-file rows are not
-# here (validate_document_bytes()).
+# encoding rows, the loop over each directive and the whole-file rows are in
+# R/validation-stages.R.
 
 # Every check, by identifier, in the order it runs and so reports. A plain
 # list that no document changes. An entry holds:
@@ -303,11 +303,9 @@ check_list <- function(found) {
 # check a cut body skips. The one exception is user_agent_near_miss, found
 # first because the check after it leaves its lines out; it runs on a cut body
 # too. What only skipped checks read is a promise here, for the same reason.
-# - `doc`: the document: `bytes`, `raw_lines`, `parsed` (Google's parse),
-#   `inside` (the lines Google reads), `groups` (validation_groups()), `views`
-#   (engine_views()), `has_bom`, `nul_counts` (by line), `body_truncated` and
-#   `over_window` (the body is longer than Google's window).
-# - `known`: what the directive loop needed first: `hidden`
+# - `doc`: the document (validation_document()).
+# - `known`: what the directive loop needed first
+#   (validation_known_findings()): `hidden`
 #   (directive_in_value_rows()), `joined` (joined_user_agent_diagnostics()),
 #   `escape_twin` (rule_lowercase_escape_twins()), `prefix_stated` (by line,
 #   whether a prefix-key row says what the line does), `tied_canonical` and
