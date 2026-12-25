@@ -170,6 +170,7 @@ url_dedup_v1 <- function(url) {
 
 preprocess_matcher_url_v1 <- function(url, url_normalization,
                                       url_steps = NULL, decision_only = FALSE) {
+  url <- url_native_as_utf8_v1(url)
   dedup <- url_dedup_v1(url)
   u <- dedup$unique
   map <- dedup$map

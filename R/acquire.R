@@ -149,7 +149,8 @@ acquire_policy <- function(settings) {
     max_response_size = settings[["max_bytes"]],
     max_header_bytes = acquire_max_header_bytes,
     max_header_fields = acquire_max_header_fields,
-    user_agent = settings[["fetch_user_agent"]],
+    # Marked, so curl sends its bytes as written in a C session too (#119).
+    user_agent = url_native_as_utf8_v1(settings[["fetch_user_agent"]]),
     truncate_body = TRUE,
     allow_downgrade = identical(settings[["safety_level"]], "crawler")
   )

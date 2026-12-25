@@ -2953,7 +2953,7 @@ url_origin_input_v1 <- function(url, url_normalization, url_steps, reader) {
   if (!identical(mode, "whatwg")) {
     return(url)
   }
-  whatwg_matcher_urls_v1(url)$url
+  whatwg_matcher_urls_v1(url_native_as_utf8_v1(url))$url
 }
 
 # The evidence of the one body a caller supplied: no fetch took place.
@@ -3233,7 +3233,8 @@ match_google_v1 <- function(body, url, product_token, crawler_profile = NULL) {
   truncated <- length(matcher_body) < length(body)
   body_string <- matcher_string_v1(matcher_body)
   native <- robotstxtr_crawler_row_(
-    body_string, url, product_token, parent, ignore_global
+    body_string, url_native_as_utf8_v1(url), product_token, parent,
+    ignore_global
   )
   allowed <- native$allowed
   line <- native$matching_line
@@ -4117,7 +4118,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     rfc9309_basis_points = columns$rfc9309_basis_points,
     # The URL the matcher read and why it differs from `url`, if it does
     # (ROBO-bnvdmdjr, ADR 0002): `url` as given under "none".
-    matcher_url = preprocessed$matcher_url,
+    matcher_url = marked_as_given_v1(preprocessed$matcher_url, url),
     url_preprocessing_note = preprocessed$note,
     stringsAsFactors = FALSE
   )

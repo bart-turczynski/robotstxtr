@@ -71,7 +71,8 @@ validate_fetch_user_agent <- function(fetch_user_agent) {
     )
   }
   tryCatch(
-    ssrfr::ssrf_policy(user_agent = fetch_user_agent),
+    # Marked as acquire_policy() marks it: the check converts it to UTF-8.
+    ssrfr::ssrf_policy(user_agent = url_native_as_utf8_v1(fetch_user_agent)),
     ssrfr_error_invalid_policy = function(e) {
       robots_abort(
         paste(

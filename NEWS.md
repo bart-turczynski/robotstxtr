@@ -1,5 +1,11 @@
 # robotstxtr (development version)
 
+* On Windows in a C session, bytes above 127 in a robots.txt, URL, user agent or file path are no longer read as other characters, which could make a blocked page allowed (#119).
+
+* A URL whose bytes are not valid UTF-8 is now refused in a C session as in a UTF-8 one, with `robots_invalid_url` where it names an origin to fetch (#119).
+
+* `robots_compare_documents()` reads a URL as the same text whatever its encoding mark, so a rule's path no longer adds a second probe beside the same path marked Latin-1 in `urls` (#119).
+
 * The `rfc9309` matcher is several times faster on files with many rules or very long ones, with the same answers (#115).
 
 * The `rfc9309` matcher is much faster on rules with thousands of `*`, and its time no longer grows with the square of a file's length; its answers are the same (#103).

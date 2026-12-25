@@ -278,6 +278,8 @@ destination_decision_columns <- function(followed, url, user_agent,
 match_source_rows <- function(robots, url, user_agent, source_id_col,
                               fetch_outcome_col) {
   n <- length(url)
+  url <- url_native_as_utf8_v1(url)
+  user_agent <- url_native_as_utf8_v1(user_agent)
   # --- Decode each fetched source body to the matcher string ONCE (PRD 6.2
   # bridge): `decode_matcher_body()` ends each line at its first NUL byte, as
   # Google's parser does (ROBO-pvqrfvol), and marks the result UTF-8
@@ -297,8 +299,8 @@ match_source_rows <- function(robots, url, user_agent, source_id_col,
 
   # --- Match fetched rows (PRD 6.2). Group by (source body, user_agent) so each
   # distinct body+UA combo runs the vectorized matcher exactly once, over the
-  # rows' ORIGINAL url strings (unchanged). Non-fetched rows never reach the
-  # matcher and keep allowed = NA / matching_line = NA.
+  # rows' ORIGINAL url strings (their bytes unchanged). Non-fetched rows never
+  # reach the matcher and keep allowed = NA / matching_line = NA.
   allowed <- rep(NA, n)
   matching_line <- rep(NA_integer_, n)
   fetched_idx <- which(fetch_outcome_col == "fetched")

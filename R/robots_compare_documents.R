@@ -840,6 +840,9 @@ cd_documents_frame <- function(documents) {
   if (!is.null(set) && !is.atomic(set)) {
     cd_invalid_documents("Column `comparison_set` is not atomic.")
   }
+  if (is.character(set) || is.factor(set)) {
+    set <- text_as_utf8_v1(set)
+  }
   cols$set_id <- if (is.null(set)) rep(1L, n) else match(set, unique(set))
   cols$n <- n
   cols$echo <- lapply(
@@ -866,9 +869,10 @@ cd_document_ids <- function(id) {
       "`document_id` is missing on row %d.", which(missing_id)[[1L]]
     ))
   }
-  if (anyDuplicated(id) > 0L) {
+  repeated <- anyDuplicated(if (is.character(id)) text_as_utf8_v1(id) else id)
+  if (repeated > 0L) {
     cd_invalid_documents(sprintf(
-      "`document_id` on row %d repeats an earlier row.", anyDuplicated(id)
+      "`document_id` on row %d repeats an earlier row.", repeated
     ))
   }
   id
@@ -925,7 +929,8 @@ cd_row_checks <- function(docs) {
   bad_http <- !is_url & !is.na(http) &
     (http < 100 | http > 599 | http != trunc(http))
   state <- cd_column(docs, "capture_state", NA_character_)
-  bad_state <- !is_url & !is.na(state) & !state %in% cd_capture_states
+  bad_state <- !is_url & !is.na(state) &
+    !text_as_utf8_v1(state) %in% cd_capture_states
   agents <- cd_column(docs, "fetch_user_agent", NA_character_)
   bad_agent <- is_url & !is.na(agents) & !cd_agent_valid(agents)
   scope <- cd_scopes(docs)
@@ -1019,7 +1024,7 @@ cd_scope_url <- function(scheme, host, port) {
   scheme <- ascii_lower(scheme)
   usable <- scheme %in% c("http", "https") && is_nonempty_string(host) &&
     (is.na(port) || (is_whole_number(port, 1L) && port <= 65535))
-  host <- if (usable) cd_url_host(host) else NA_character_
+  host <- if (usable) cd_url_host(text_as_utf8_v1(host)) else NA_character_
   if (is.na(host)) {
     return(NA_character_)
   }
@@ -1149,7 +1154,7 @@ cd_pair_readers <- function(pairs, name, readers) {
 # full (1e5 is "100000", never "1e+05"), anything else as.character().
 cd_id_key <- function(x) {
   if (!is.numeric(x)) {
-    return(as.character(x))
+    return(text_as_utf8_v1(x))
   }
   vapply(x, function(v) {
     if (is.na(v)) {
@@ -1294,7 +1299,8 @@ cd_intake <- function(docs, rows, settings, max_requests) {
 cd_read_file <- function(path) {
   tryCatch(
     {
-      if (!file.exists(path) || dir.exists(path)) {
+      path <- file_path_v1(path)
+      if (is.na(path) || !file.exists(path) || dir.exists(path)) {
         return(NULL)
       }
       size <- file.info(path)$size
@@ -1889,7 +1895,8 @@ cd_is_absolute <- function(urls) {
 # section 5): none until cd_derive_probes() adds the derived probes, which
 # alone it caps. `source_document_id` is typed as `ids`, the documents' ids.
 cd_probes_table <- function(urls, max_probes, ids, n_components) {
-  urls <- unique(if (is.null(urls)) character() else unname(urls))
+  urls <- if (is.null(urls)) character() else as.vector(unname(urls))
+  urls <- urls[!duplicated(text_as_utf8_v1(urls))]
   n <- length(urls)
   out <- data.frame(
     probe_id = sprintf("probe_%d", seq_len(n)),
@@ -1911,8 +1918,8 @@ cd_probes_table <- function(urls, max_probes, ids, n_components) {
 # only (RFC 9309 section 2.2.2) and no URL step reads the origin
 # (R/url-preprocessing-v1.R), so one evaluation serves every scope.
 cd_probe_eval_urls <- function(probes) {
-  absolute <- cd_is_absolute(probes$url)
-  ifelse(absolute, probes$url, paste0(cd_probe_origin, probes$url))
+  url <- text_as_utf8_v1(probes$url)
+  ifelse(cd_is_absolute(url), url, paste0(cd_probe_origin, url))
 }
 
 # What a robots.txt match reads of each probe, its path and query (RFC 9309
@@ -1920,11 +1927,16 @@ cd_probe_eval_urls <- function(probes) {
 # without its scheme and authority, an empty path read as `/`. A derived
 # probe equal to a caller probe's target is that probe again.
 cd_probe_target <- function(urls) {
+  urls <- text_as_utf8_v1(urls)
+  marked <- Encoding(urls) == "UTF-8"
   absolute <- cd_is_absolute(urls)
   urls <- sub("#.*$", "", urls, perl = TRUE, useBytes = TRUE)
   rest <- sub("^[A-Za-z]+://[^/?#]*", "", urls[absolute],
               perl = TRUE, useBytes = TRUE)
   urls[absolute] <- ifelse(startsWith(rest, "/"), rest, paste0("/", rest))
+  # sub() on bytes gives text without a mark, which equals no marked probe in
+  # a C session.
+  Encoding(urls[marked]) <- "UTF-8"
   urls
 }
 
@@ -2313,7 +2325,7 @@ cd_document_cells <- function(docs, rows, keys, probes, component) {
   no_scope <- rows$scope[doc] == "none"
   base <- cd_scope_origin(rows$scope[doc])
   base[no_scope] <- cd_probe_origin
-  url[path] <- paste0(base[path], url[path])
+  url[path] <- paste0(base[path], latin1_as_utf8_v1(url[path]))
   data.frame(
     document_id = docs$document_id[doc],
     body_label = keys$label[doc],

@@ -38,6 +38,8 @@
 robots_origin <- function(url) {
   # --- Explicit-scheme guard (§6.3): run FIRST, on the untouched input string,
   # BEFORE any rurl parse.
+  # Its bytes are read as UTF-8 in every UTF-8 or C session alike (#119).
+  url <- url_native_as_utf8_v1(url)
   if (!origin_eligible(url)) {
     return(NA_character_)
   }
@@ -288,6 +290,7 @@ redirect_url_parts <- function(url) {
   if (length(url) != 1L || is.na(url) || empty_authority(url)) {
     return(NULL)
   }
+  url <- url_native_as_utf8_v1(url)
   parsed <- tryCatch(
     rurl::safe_parse_url(url, host_encoding = "idna",
                          url_standard = "whatwg"),

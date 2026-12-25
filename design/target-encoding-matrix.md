@@ -312,8 +312,8 @@ at robotstxtbing 0.1.0 and robotstxtyandex 0.2.0 (tests/testthat/test-extractor-
 At 0.2.0 and 0.3.0 that rule matches nothing on either backend, so the test now allows `/café`
 in every locale and checks the decision on a U+4E2D path instead. A latin1-marked URL, an
 unmarked URL in an 8-bit locale and a bytes-marked URL are handled as before. The raw native
-routine `robotstxtr_extract_request_target_()` still translates, and so does Google's target,
-which this fix leaves alone.
+routine `robotstxtr_extract_request_target_()` still translates. Google's target did too until
+2026-12-25 (#119), when every matcher took that rule for the URL.
 
 ## Client survey (TESTED, localhost, 2026-11-23)
 
