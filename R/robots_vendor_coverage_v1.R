@@ -9,15 +9,21 @@
 #' `"allow"` is not proof that a crawler visits, and a `"disallow"` is not
 #' proof that it stays away. OpenAI, Google, Perplexity and Meta write that
 #' robots.txt may not apply to pages fetched because a user asked, the
-#' `"user-triggered"` role below. Every decision is
-#' [robots_evaluate_text_v1()]'s, by Google's way of reading a robots.txt.
-#' Other companies may read the same file differently.
+#' `"user-triggered"` role below; `note` says so for each such name. Every
+#' decision is [robots_evaluate_text_v1()]'s, by Google's way of reading a
+#' robots.txt. Other companies may read the same file differently.
 #'
-#' @param robots_txt The robots.txt file: one string, or a raw vector of its
-#'   bytes. Not a URL: see [robots_fetch()] and [robots_body()] to fetch one.
+#' @param robots_txt The contents of the robots.txt file, not its path or URL:
+#'   one string, or a raw vector of its bytes. To read a file:
+#'   `readBin(file, "raw", file.size(file))`. To fetch one: [robots_fetch()] and
+#'   [robots_body()]. Text without any `User-agent` line gives a warning of
+#'   class `robotstxtr_no_user_agent_line`, unless it is empty: no rule in it
+#'   applies to anyone, which is also what a file name or a web page looks like.
 #' @param paths Character vector of paths on the site to try, each starting
 #'   with `/`, with its query string if it has one: `"/news/story.html?id=1"`.
-#'   The home page, `/`, is always tried first.
+#'   Letters outside ASCII must be percent-encoded, in upper case, as crawlers
+#'   request them: `"/caf%C3%A9/"`. The home page, `/`, is always tried first,
+#'   and a repeated path is tried once.
 #'
 #' @return A list:
 #'   * `coverage`: a data frame with one row per crawler name and path, in the
@@ -33,21 +39,27 @@
 #'
 #' @section Columns of `coverage`:
 #' Who the crawler is, from the list:
-#'   * `vendor`, `token`: the company, and the name it documents.
+#'   * `vendor`, `token`: the company, and the name it documents. For some
+#'     names it documents no use in robots.txt, so a rule for them may do
+#'     nothing: see `note`.
 #'   * `role`: what the company says the name is for. `"training"`: collects
 #'     content for training AI models. `"search"`: finds or indexes pages for
 #'     search results or answers. `"user-triggered"`: opens a page because a
 #'     user asked. `"control"`: a name that only governs how content is used;
-#'     no crawler visits under it. Several are separated by `|`.
+#'     no crawler visits under it. The one here is `Google-Extended`, for AI
+#'     training among other uses, so count it when you ask about training.
+#'     Several roles would be separated by `|`.
 #'   * `status`: `"current"`, or `"retired"` when the company says, with a
 #'     date, that the name is no longer used. It changes nothing in the
 #'     decisions.
-#'   * `note`: what else to know about the name, `""` for none.
+#'   * `note`: what else the company's page says that matters here, such as
+#'     that robots.txt may not apply; `""` for none.
 #'
 #' What the file says to it, the same for every path:
 #'   * `named`: whether a `User-agent` line holds exactly this name, in upper
 #'     or lower case. `ClaudeBot/1.0` does not name `ClaudeBot`, though its
-#'     rules can still apply; `rules_from` shows that.
+#'     rules can still apply; `rules_from` shows that. So `FALSE` does not mean
+#'     that the file has no rules for the crawler.
 #'   * `named_lines`, `named_as`: the lines that name it, and the name as each
 #'     spells it, separated by `"; "`; `NA` when none does.
 #'   * `rules_from`: which rules apply. `"specific"`: those of a group for
@@ -55,8 +67,9 @@
 #'     group is for this crawler. `"none"`: the file has neither, so nothing
 #'     restricts it. A specific group replaces the `*` rules completely, also
 #'     for a path that none of its own rules mentions.
-#'   * `group_lines`: the first and last line of each group that applies,
-#'     such as `"12-15; 40-41"`; `NA` when `rules_from` is `"none"`.
+#'   * `group_lines`: each group that applies, from its first `User-agent` line
+#'     to its last `User-agent`, `Allow` or `Disallow` line, such as
+#'     `"12-15; 40-41"`; `NA` when `rules_from` is `"none"`.
 #'
 #' What follows for the path:
 #'   * `path`: the path tried.
@@ -74,22 +87,28 @@
 #'     wrong.
 #'   * `group_selection`, `group_selection_provenance`,
 #'     `group_selection_source`, `group_note`: how the evaluator chooses a
-#'     group for this name, as [robots_evaluate_text_v1()] reports it.
+#'     group for this name, as [robots_evaluate_text_v1()] reports it. They
+#'     describe Google's matcher, not the company in `vendor`.
 #'
 #' @section The list of names:
 #' It covers the main names that OpenAI, Anthropic, Google, Perplexity, Meta
 #' and Common Crawl document for AI training, search and user requests, with
-#' Googlebot. It is not every AI crawler, nor every crawler of these
-#' companies: names for ads, link previews or images are left out. So are
-#' names a company no longer mentions but never said it retired, such as
+#' Googlebot. It is not every AI crawler: those of Apple, Amazon, ByteDance,
+#' Microsoft and others are not covered. Nor is it every crawler of these six:
+#' names for ads, link previews or images are left out, and so are names a
+#' company no longer mentions but never said it retired, such as
 #' `anthropic-ai`. Use [robots_inspect_user_agents()] to see every name a file
-#' holds.
+#' holds. The report reads `User-agent` groups only, not a general "no AI
+#' training" signal, which Anthropic writes it will follow where a file does
+#' not name ClaudeBot.
 #'
-#' Each row of `registry` gives, for the name itself (`identity_`), its `role_`
-#' and its `status_`, the company's page (`source_url`), that page's date
-#' (`source_date`) and the day it was read (`retrieved_date`). `date_basis` is
-#' `"stated"` when the page shows its date, and `"saved"` when it shows none
-#' and the date is the day it was read.
+#' `registry` has three sourced statements in each row: that the name is the
+#' company's (columns `identity_source_url`, `identity_source_date`,
+#' `identity_date_basis`, `identity_retrieved_date`), its role
+#' (`role_source_url` and so on) and its status (`status_source_url` and so on).
+#' They give the company's page, that page's date, and the day it was read. The
+#' date basis is `"stated"` when the page shows its date, and `"saved"` when it
+#' shows none and the date is the day it was read.
 #'
 #' @seealso [robots_inspect_user_agents()] for the names a file holds,
 #'   [robots_validate_text()] for its mistakes, and
@@ -112,8 +131,10 @@
 #' home <- coverage[coverage$path == "/", ]
 #' home[c("vendor", "token", "role", "named", "rules_from", "url_decision")]
 #'
-#' # Which current names does the file not mention?
-#' home$token[!home$named & home$status == "current"]
+#' # Which current names have no rules of their own? Read their notes before
+#' # adding any: robots.txt may not be the way to reach them.
+#' home[home$rules_from != "specific" & home$status == "current",
+#'      c("vendor", "token", "role", "note")]
 #'
 #' # The rule behind each decision for one crawler:
 #' coverage[coverage$token == "GPTBot",
@@ -127,6 +148,7 @@ robots_vendor_coverage_v1 <- function(robots_txt, paths = "/") {
   paths <- vendor_coverage_paths(paths)
   body <- text_body_bytes_v1(validate_robots_txt(robots_txt))
   registry <- ai_vendor_tokens()
+  what <- vendor_coverage_groups(body, registry$token)
   token <- rep(registry$token, each = length(paths))
   # The host is a placeholder: robots.txt rules see only the path and query.
   evaluated <- robots_evaluate_text_v1(
@@ -135,7 +157,6 @@ robots_vendor_coverage_v1 <- function(robots_txt, paths = "/") {
   )
   results <- evaluated$results
   who <- registry[c("vendor", "token", "role", "status", "note")]
-  what <- vendor_coverage_groups(body, registry$token)
   row <- match(token, registry$token)
   coverage <- data.frame(
     who[row, ], what[row, ], path = rep(paths, nrow(registry)),
@@ -158,14 +179,26 @@ robots_vendor_coverage_v1 <- function(robots_txt, paths = "/") {
 
 # `/` first, then the caller's paths, each once.
 vendor_coverage_paths <- function(paths) {
-  if (!is.character(paths) || !all(startsWith(paths, "/") %in% TRUE)) {
+  if (!is.character(paths) || !all(grepl("^/", paths, useBytes = TRUE))) {
     robots_abort(
       paste("`paths` must be a character vector of paths that start with `/`,",
             "such as \"/news/\"."),
       "robotstxtr_invalid_paths"
     )
   }
-  unique(c("/", paths))
+  coded <- vapply(paths, function(path) {
+    all(charToRaw(path) < as.raw(0x80))
+  }, logical(1L), USE.NAMES = FALSE)
+  # The matcher encodes a rule's letters but takes the URL as given, so `/é`
+  # would pass a rule that blocks it.
+  if (!all(coded)) {
+    robots_abort(
+      paste("`paths` must be percent-encoded, as crawlers request them:",
+            "\"/caf%C3%A9/\" for a path with an accented e."),
+      "robotstxtr_invalid_paths"
+    )
+  }
+  unique(c("/", unname(paths)))
 }
 
 # What the file says to each of `tokens`, one row each: the User-agent lines
@@ -178,6 +211,7 @@ vendor_coverage_paths <- function(paths) {
 vendor_coverage_groups <- function(body, tokens) {
   reading <- google_body_reading(body)
   agents <- reading$groups$agents
+  if (nrow(agents) == 0L && length(body) > 0L) vendor_coverage_warn_none()
   members <- rbind(agents[c("group", "line")],
                    reading$groups$rules[c("group", "line")])
   last <- tapply(members$line, members$group, max)
@@ -186,8 +220,8 @@ vendor_coverage_groups <- function(body, tokens) {
   written <- vendor_coverage_names(reading)
   global <- unique(agents$group[agents$global])
   rows <- lapply(ascii_lower(tokens), function(key) {
-    # No agent line of a cut or unreadable value is a mention: its text is NA
-    # or longer than the token.
+    # The text is the whole value: NA with a NUL in it, longer than the token
+    # where the parser cut it down to the token.
     at <- which(ascii_lower(written) == key)
     own <- unique(agents$group[!agents$global & agents$key == key])
     groups <- if (length(own) > 0L) own else global
@@ -223,6 +257,19 @@ vendor_coverage_names <- function(reading) {
       bytes[[k]], line[[k]] == 1L, isTRUE(missing_colon[[k]])
     )$value)
   }, character(1L))
+}
+
+vendor_coverage_warn_none <- function() {
+  warning(structure(
+    class = c("robotstxtr_no_user_agent_line", "warning", "condition"),
+    list(
+      message = paste(
+        "`robots_txt` has no User-agent line, so no rule applies to any",
+        "crawler. It must be the contents of the file, not its path or URL."
+      ),
+      call = NULL
+    )
+  ))
 }
 
 vendor_coverage_join <- function(x) {

@@ -70,15 +70,25 @@ test_that("a name in its own group, under `*` and under no group differ", {
   expect_same_decisions(robots_vendor_coverage_v1(alone), alone)
 })
 
-test_that("a `*` group with no rules still applies, and no rules apply nowhere", {
+test_that("a `*` group with no rules applies, and none applies without it", {
   star <- rows_of(robots_vendor_coverage_v1("User-agent: *"), "GPTBot")
   expect_identical(star$rules_from, "wildcard")
   expect_identical(star$group_lines, "1")
   expect_identical(star$url_decision, "allow")
-  for (body in c("", "Disallow: /", "Sitemap: https://news.test/s.xml")) {
-    none <- rows_of(robots_vendor_coverage_v1(body), "GPTBot")
-    expect_identical(none$rules_from, "none")
-    expect_identical(none$url_decision, "allow")
+  none <- rows_of(expect_no_warning(robots_vendor_coverage_v1("")), "GPTBot")
+  expect_identical(none$rules_from, "none")
+  expect_identical(none$url_decision, "allow")
+})
+
+test_that("text without a User-agent line is reported with a warning", {
+  for (body in c("Disallow: /", "Sitemap: https://news.test/s.xml",
+                 "~/sites/robots.txt", "https://news.test/robots.txt",
+                 "<html><body>Not found</body></html>")) {
+    expect_warning(report <- robots_vendor_coverage_v1(body),
+                   "not its path or URL",
+                   class = "robotstxtr_no_user_agent_line")
+    expect_identical(unique(report$coverage$rules_from), "none")
+    expect_identical(unique(report$coverage$url_decision), "allow")
   }
 })
 
@@ -143,6 +153,12 @@ test_that("a value the parser's line buffer cuts to a name does not name it", {
   expect_false(rows_of(report, "GPTBot")$named)
   expect_identical(rows_of(report, "GPTBot")$rules_from, "specific")
   expect_same_decisions(report, body)
+  # The other way round: the line names GPTBot, but the parser cut the name off.
+  far <- lines(paste0(head, blanks, strrep(" ", 20L), "GPTBot"), "Disallow: /")
+  report <- robots_vendor_coverage_v1(far)
+  expect_true(rows_of(report, "GPTBot")$named)
+  expect_identical(rows_of(report, "GPTBot")$rules_from, "none")
+  expect_same_decisions(report, far)
 })
 
 test_that("a byte-order mark and a missing colon do not hide a name", {
@@ -206,6 +222,19 @@ test_that("a decision the evaluator did not give is never an allow", {
   expect_identical(unique(rows$url_decision), NA_character_)
   expect_identical(unique(rows$matcher_status), "not_evaluated")
   expect_identical(unique(rows$error_message), "refused")
+})
+
+test_that("a path with letters outside ASCII is refused, not allowed", {
+  bytes <- "/caf\xe9/"
+  Encoding(bytes) <- "bytes"
+  for (path in c("/caf\u00e9/", "/caf\xe9/", bytes)) {
+    expect_error(robots_vendor_coverage_v1("", path), "percent-encoded",
+                 class = "robotstxtr_invalid_paths")
+  }
+  body <- lines("User-agent: *", "Disallow: /caf\u00e9/")
+  report <- robots_vendor_coverage_v1(body, "/caf%C3%A9/")
+  expect_identical(rows_of(report, "GPTBot", "/caf%C3%A9/")$url_decision,
+                   "disallow")
 })
 
 test_that("bad arguments are refused", {
