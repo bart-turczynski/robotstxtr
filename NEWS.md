@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: new warning `allow_opens_for_some` where an Allow some readers skip, such as `Allow /ab` with no colon, opens part of a Disallow for the others; it names a path and both sides (#60).
+
 * Validator: new warning `disallow_tied_for_some` where an Allow with the pattern of a Disallow, such as `Allow /` with no colon, cancels it for some readers only; the row names both sides (#70).
 
 * Validator: `acquisition_redirect_over_budget` now says the fetch stopped before testing the next redirect target, that Google stops at five and reads a 404, and that Bing, observed following ten, may go on (#94).

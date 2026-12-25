@@ -918,6 +918,15 @@ edit is known to make them agree, that edit. Past a fixed amount of
 work, as for \code{rule_slash_split}, Allows are not checked and
 \code{rule_check_stopped} says so. Not reported for a body cut at
 \code{max_bytes}. \cr
+\code{allow_opens_for_some} \tab warning \tab
+An Allow opens part of a Disallow with another pattern for some
+readers only: the others do not apply the Allow, so they block what
+the first ones allow (\code{Allow /ab} with no colon beside
+\code{Disallow: /a}). Anchored on the Allow line; the message names a
+path, the Disallow line, which matchers allow the path and which block
+it, and the edit, as for \code{disallow_tied_for_some}, with the same
+limits. An Allow that gets a \code{disallow_tied_for_some} row does
+not get this one too. \cr
 \code{duplicate_rule} \tab info \tab
 An Allow or Disallow repeats an earlier rule of the same type and
 pattern for the same crawlers, so it has no effect. Anchored on the
@@ -1084,7 +1093,8 @@ fixed amount of work, as for \code{rule_slash_split}, rules get no
 row and \code{rule_check_stopped} says so. Not reported for a body
 cut at \code{max_bytes}. \cr
 \code{rule_check_stopped} \tab info \tab
-The file is too large for \code{disallow_tied_for_some},
+The file is too large for \code{disallow_tied_for_some} and
+\code{allow_opens_for_some} (one check),
 \code{rule_wildcard_length_split}, \code{rule_slash_pair},
 \code{rule_slash_split}, \code{rule_end_anchor_query},
 \code{rule_query_parameter_valueless},
@@ -1623,18 +1633,32 @@ the path does so by that Allow; one that blocks it does so by the
 Disallow, and does not apply the Allow to the path. With no reader on one
 of the two sides there is no row, so a third rule that makes them agree
 silences it. Google's and the RFC 9309 matcher are asked as every crawler
-the groups of the two lines name, and named only when all get the same
-answer. Bing's and Yandex's are asked as their own crawlers (Bingbot and
-AdIdxBot; \code{YandexBot}, \code{Yandex} and \code{YandexAdditionalBot}), so they are
-named only for a group those crawlers select. Which crawlers Bing's
-matcher answered for is part of the message, since it applies a line such
-as \code{Allow /x} for those two only. A reader the message does not name has
-no rule in that group, or decides the path by another line. The edit is
-offered only when the two lines are in one group, every reader groups the
-User-agent lines alike, the file is no longer than 512,000 bytes, and
-every matcher named allows the path once the Allow is written so. A line
-with one of the three \code{accepted_directive_prefix_} codes above gets no
-such row.
+the group of the Allow names, and named only when all get the same answer;
+a Disallow whose group names another crawler too gets no row. Bing's and
+Yandex's are asked as their own crawlers (Bingbot and AdIdxBot;
+\code{YandexBot}, \code{Yandex} and \code{YandexAdditionalBot}), so they are named only for
+a group those crawlers select. Which crawlers Bing's matcher answered for
+is part of the message, since it applies a line such as \code{Allow /x} for
+those two only. A reader the message does not name has no rule in that
+group, decides the path by another line, or applies both lines and ranks
+the Disallow higher. A path over 60 bytes is shown cut, with its length.
+The edit is offered only when the two lines are in one group, every reader
+groups the User-agent lines alike, the file is no longer than 512,000
+bytes, and every matcher named allows the path once the Allow is written
+so; to delete the Allow is offered only when the matchers that allow the
+path then block it. A Disallow with one of the three
+\code{accepted_directive_prefix_} codes above gets no such row.
+
+\code{allow_opens_for_some} is what the same check says of an Allow whose path
+is blocked by a Disallow with another pattern. It asks for the same paths
+and, where a Disallow of the group or the Allow holds a \code{*}, for paths
+built from the two patterns. A path no such pattern gives is not tried, so
+an Allow with no row may still split the readers on one. Google's and the
+RFC 9309 matcher are asked as every crawler the group of the Allow names,
+and the group of the Disallow, as for the other row, must name no other
+crawler: one that follows another group skips the Allow for that reason. An
+Allow that every reader applies, but ranks differently against the
+Disallow, is \code{rule_wildcard_length_split}'s.
 
 For \code{rule_wildcard_length_split}, the longest matching rule decides a path
 on every reader, but they measure it differently. Google's matcher counts a
@@ -2042,8 +2066,8 @@ On a document holding a NUL byte, \code{wildcard_rules_not_inherited},
 reading: the parser and Google's matcher end a line at its
 first NUL, so each such message says it is Google's reading, unless every
 NUL sits in a comment. \code{user_agent_cut} runs too; its message already names
-Google's matcher. So does \code{disallow_tied_for_some}, whose message names each
-matcher it speaks of.
+Google's matcher. So do \code{disallow_tied_for_some} and \code{allow_opens_for_some},
+whose messages name each matcher they speak of.
 
 The validator adds three info codes for text that may have
 been damaged on its way into the file. They are advisories, not validity

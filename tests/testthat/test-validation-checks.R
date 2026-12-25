@@ -266,6 +266,7 @@ test_that("a check gives no code or fixed value but those it lists", {
   })
   vc_validate(vc_lines("User-agent: *", "Disallow: /a", "Disallow: /b", "",
                        "User-agent: Googlebot", "Allow: /a", "",
+                       "User-agent: Qux", "Allow /e", "Disallow: /", "",
                        "User-agent: Foo", "", "User-agent: Bar",
                        "Crawl-delay: 1", "User-agent: Baz", "Disallow: /c", "",
                        "User-agent: ClaudeBot", "Disallow: /d", "",

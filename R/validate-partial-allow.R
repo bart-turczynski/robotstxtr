@@ -1,6 +1,9 @@
-# disallow_tied_for_some: an Allow line that only some readers apply as
-# written, such as `Allow /x` with no colon, so that they allow a path which a
-# Disallow blocks for the others.
+# disallow_tied_for_some and allow_opens_for_some: an Allow line that only some
+# readers apply as written, such as `Allow /x` with no colon, so that they
+# allow a path which a Disallow blocks for the others. The first is about a
+# Disallow with the Allow's own pattern, on the Disallow's line; the second
+# about a Disallow with another one, on the Allow's, where the first has
+# nothing to say of that Allow.
 #
 # The check reasons about nothing it can ask. For each such Allow it builds
 # paths, puts them to the package's four matchers over the whole file, and
@@ -18,9 +21,12 @@
 
 # --- Which Allow lines ------------------------------------------------------
 
-# The characters of a pattern that every reader takes as they stand.
+# The characters of a pattern that every reader takes as they stand. An escape
+# of a character that needs none (`%7E`) is not among them: Yandex's matcher
+# compares it with the character.
 partial_allow_plain <- paste0(
-  "^(?:[]!&-;=?-Z\\[_a-z~]|%(?:[0-9][0-9A-F]|[A-F][0-9A-F]))*[$]?$"
+  "^(?:[]!&-;=?-Z\\[_a-z~]|%(?!2[DE]|3[0-9]|[46][1-9A-F]|5[0-9AF]|7[0-9AE])",
+  "[0-9A-F]{2})*[$]?$"
 )
 
 # Whether each line of `raw_lines` is an Allow or Disallow (`type`) as every
@@ -41,20 +47,50 @@ partial_allow_standard <- function(raw_lines, type) {
 
 # The Allows some reader may not apply as written, as rows of `groups$rules`
 # in line order: not standard, or past Google's window (`inside`, by line),
-# with a pattern that can match, in a file with a Disallow that can. One per
-# group and canonical value, the first: a later one adds nothing to it for a
-# reader that applies both.
+# with a pattern that can match, in a file with a Disallow that some path may
+# match too (partial_allow_meets()). One per group and canonical value, the
+# first: a later one adds nothing to it for a reader that applies both.
 partial_allow_candidates <- function(groups, raw_lines, inside) {
   rules <- groups$rules
   live <- grepl("^[/*]", rules$value)
   at <- which(live & rules$type == "allow")
-  if (length(at) == 0L || !any(live & rules$type == "disallow")) {
-    return(integer())
-  }
   line <- rules$line[at]
   at <- at[!inside[line] | !partial_allow_standard(raw_lines[line], "allow")]
   at <- at[order(rules$line[at])]
-  at[!duplicated(paste(rules$group[at], rules$value[at], sep = "\n"))]
+  at <- at[!duplicated(paste(rules$group[at], rules$value[at], sep = "\n"))]
+  head <- partial_allow_head(rules$value)
+  at[partial_allow_meets_any(head[at],
+                             head[live & rules$type == "disallow"])]
+}
+
+# What every path a pattern matches starts with: up to its first `*`, without a
+# final `$`.
+partial_allow_head <- function(value) {
+  sub("[$]$", "", sub("[*].*$", "", value))
+}
+
+# Whether a path may start with `head` and with each of `others`.
+partial_allow_meets <- function(head, others) {
+  startsWith(others, head) | startsWith(rep(head, length(others)), others)
+}
+
+# Whether a path may start with each of `heads` and with one of `others`: what
+# partial_allow_meets() says of every pair, looked up by length, as a file can
+# hold thousands of both.
+partial_allow_meets_any <- function(heads, others) {
+  others <- unique(others)
+  long <- nchar(heads, "bytes")
+  other_long <- nchar(others, "bytes")
+  out <- logical(length(heads))
+  for (size in unique(other_long)) {
+    own <- !out & long >= size
+    out[own] <- substr(heads[own], 1L, size) %in% others[other_long == size]
+  }
+  for (size in unique(long[!out])) {
+    own <- !out & long == size
+    out[own] <- heads[own] %in% substr(others[other_long >= size], 1L, size)
+  }
+  out
 }
 
 # --- Which paths ------------------------------------------------------------
@@ -71,8 +107,49 @@ partial_allow_sent <- function(value) {
 # The paths to try for the pattern `value`: its own witness paths, the bare
 # one first. Those a crawler cannot send as they are left out.
 partial_allow_paths <- function(value) {
-  paths <- unique(partial_allow_sent(wildcard_witness_paths(value)))
-  paths[url_safe_path("", paths)]
+  partial_allow_sendable(partial_allow_sent(wildcard_witness_paths(value)))
+}
+
+# The distinct `paths` a crawler sends as they are. url_safe_path() passes a dot
+# segment that a query ends (`/.?x`), which a crawler resolves away.
+partial_allow_sendable <- function(paths) {
+  paths <- unique(paths)
+  dots <- grepl("^[^?]*/([.]|%2[Ee]){1,2}[?]", paths, useBytes = TRUE)
+  paths[!dots & url_safe_path("", paths)]
+}
+
+# The Disallows of its group that may block a path the own paths of the
+# candidate `a` miss, as rows of `rules`: another pattern, a `*` in one of the
+# two, and the Allow not the shorter one, with its `*` and `$` counted or not,
+# as no reader then takes it. Read from `shape` (rule_length_shape()), with
+# `star`, the rules that hold a `*`, added to it.
+partial_allow_partners <- function(rules, a, shape) {
+  d <- which(shape$live & rules$type == "disallow" &
+               rules$group == rules$group[[a]] & (shape$star | shape$star[[a]]))
+  d[rules$value[d] != rules$value[[a]] &
+      (shape$full[d] <= shape$full[[a]] | shape$bare[d] <= shape$bare[[a]]) &
+      partial_allow_meets(shape$head[[a]], shape$head[d])]
+}
+
+# `own`, the paths of each candidate of `at`, with those it and each of its
+# `partners` (partial_allow_partners()) both match added, up to four a pair
+# (rule_length_paths(), which builds them from the second rule; asked both ways
+# round).
+partial_allow_shared_paths <- function(rules, own, at, partners) {
+  of <- rep(seq_along(at), lengths(partners))
+  if (length(of) == 0L) {
+    return(own)
+  }
+  pairs <- data.frame(allow = at[of],
+                      disallow = unlist(partners, use.names = FALSE))
+  swapped <- data.frame(disallow = pairs$allow, allow = pairs$disallow)
+  more <- Map(c, rule_length_paths(rules, pairs),
+              rule_length_paths(rules, swapped))
+  by <- split(more, factor(of, seq_along(own)))
+  Map(function(a, b) {
+    b <- unique(as.character(unlist(b, use.names = FALSE)))
+    unique(c(a, partial_allow_sendable(partial_allow_sent(b))))
+  }, own, unname(by))
 }
 
 # --- What the readers answer ------------------------------------------------
@@ -224,12 +301,12 @@ partial_allow_named <- function(asks, side, applied, blocked) {
 # The best path of one candidate, from its rows of `asks`, or NULL where no
 # path has a reader on each side: a list of `path`, `allow` and `block` (the
 # rows named on each side), `lines` (the Allows they go by) and `blocked`, the
-# Disallow line. The path that names the most crawlers wins, the first on a
-# tie. `ties`: the Disallow lines whose pattern is the candidate's.
-partial_allow_best <- function(rows, asks, side, applied, ties) {
+# Disallow line, one of `blocks`. The path that names the most crawlers wins,
+# the first on a tie.
+partial_allow_best <- function(rows, asks, side, applied, blocks) {
   best <- NULL
   for (own in split(rows, factor(asks$path[rows], unique(asks$path[rows])))) {
-    for (line in intersect(ties, asks$line[own][side[own] == "block"])) {
+    for (line in intersect(blocks, asks$line[own][side[own] == "block"])) {
       named <- own[partial_allow_named(asks[own, ], side[own], applied[own],
                                        line)]
       new <- split(named, factor(side[named], c("allow", "block")))
@@ -265,8 +342,15 @@ partial_allow_who <- function(asks, rows) {
        many = length(reader) > 1L)
 }
 
-# The row's text. `found`: partial_allow_best(); `fix`: the sentence on what to
-# write (partial_allow_fixes()), or "".
+# A path or pattern in quotes, one over 60 bytes cut there and said to be.
+partial_allow_shown <- function(x) {
+  size <- nchar(x, "bytes")
+  sprintf("'%s'%s", query_parameter_render(query_parameter_cap(x, 60L)),
+          if (size > 60L) sprintf(" (%d bytes, cut here)", size) else "")
+}
+
+# The text of a disallow_tied_for_some row. `found`: partial_allow_best();
+# `fix`: the sentence on what to write (partial_allow_fixes()), or "".
 partial_allow_message <- function(asks, found, fix) {
   allow <- partial_allow_who(asks, found$allow)
   block <- partial_allow_who(asks, found$block)
@@ -274,17 +358,34 @@ partial_allow_message <- function(asks, found, fix) {
   that <- if (one) "that Allow" else "those Allows"
   sprintf(
     paste0(
-      "Readers disagree on the path '%s': to some, the %s on %s %s the ",
+      "Readers disagree on the path %s: to some, the %s on %s %s the ",
       "pattern of this Disallow, and Allow wins ties (RFC 9309 section ",
       "2.2.2). %s %s the path by %s; %s %s not apply %s to it and %s it by ",
       "this Disallow.%s"
     ),
-    query_parameter_render(query_parameter_cap(found$path, 60L)),
+    partial_allow_shown(found$path),
     if (one) "Allow" else "Allows", joined_rule_lines(found$lines),
     if (one) "has" else "have",
     sub("^the", "The", allow$text), if (allow$many) "allow" else "allows",
     that, block$text, if (block$many) "do" else "does", that,
     if (block$many) "block" else "blocks", fix
+  )
+}
+
+# The same for allow_opens_for_some. `value`: the pattern of the Disallow.
+partial_opens_message <- function(asks, found, fix, value) {
+  allow <- partial_allow_who(asks, found$allow)
+  block <- partial_allow_who(asks, found$block)
+  sprintf(
+    paste0(
+      "Readers disagree on the path %s: %s %s it by this Allow; %s %s not ",
+      "apply this Allow to it and %s it by the Disallow on line %d (%s).%s"
+    ),
+    partial_allow_shown(found$path), allow$text,
+    if (allow$many) "allow" else "allows",
+    block$text, if (block$many) "do" else "does",
+    if (block$many) "block" else "blocks", found$blocked,
+    partial_allow_shown(value), fix
   )
 }
 
@@ -298,11 +399,13 @@ partial_allow_message <- function(asks, found, fix) {
 # - both the Allow's bytes and the Disallow say one thing to every reader: no
 #   NUL, invalid UTF-8 or cut line, and a standard Disallow;
 # - every matcher the row names then allows the path, asked of the two lines.
-#   The Disallow, or the Allow it ties, already outranks every other rule
-#   there.
+#   The Disallow, or the Allow where that wins, already outranks every other
+#   rule there.
 # The other way out, to delete the Allow, is offered where the readers that go
 # by it then block the path too (partial_allow_dropped()).
-partial_allow_fixes <- function(doc, at, asks, of, hits, advise) {
+# `this`: the row is on the Allow's own line.
+partial_allow_fixes <- function(doc, at, asks, of, hits, advise,
+                                this = FALSE) {
   rules <- doc$groups$rules
   n <- length(hits)
   out <- character(n)
@@ -338,10 +441,11 @@ partial_allow_fixes <- function(doc, at, asks, of, hits, advise) {
     agree[owner[rows][is.na(found$allowed) | !found$allowed]] <- FALSE
   }
   k <- k[agree]
-  lines <- vapply(hits[k], function(x) joined_rule_lines(x$lines), "")
+  which <- if (this) "this line" else paste("line", line[k])
+  lines <- if (this) "it" else
+    vapply(hits[k], function(x) joined_rule_lines(x$lines), "")
   out[k] <- sprintf(
-    " To open it for all of them, write line %d as `Allow: %s`%s.",
-    line[k], value[k],
+    " To open it for all of them, write %s as `Allow: %s`%s.", which, value[k],
     ifelse(partial_allow_dropped(doc, asks, hits[k]),
            sprintf("; if not, delete %s", lines), "")
   )
@@ -349,10 +453,15 @@ partial_allow_fixes <- function(doc, at, asks, of, hits, advise) {
 }
 
 # Whether, for each of `hits`, the crawlers its row names as allowing the path
-# are blocked once its Allow lines are gone from the file.
+# are blocked once its Allow lines are gone from the file. Only the lines that
+# make groups and rules, and the blank ones, are read again: a file can hold
+# any number of others.
 partial_allow_dropped <- function(doc, asks, hits) {
+  kept <- sort(c(doc$groups$agents$line, doc$groups$rules$line,
+                 which(lengths(doc$raw_lines) == 0L)))
   bodies <- lapply(hits, function(x) {
-    as.raw(unlist(lapply(doc$raw_lines[-x$lines], c, charToRaw("\n"))))
+    as.raw(unlist(lapply(doc$raw_lines[setdiff(kept, x$lines)], c,
+                         charToRaw("\n"))))
   })
   rows <- lapply(hits, `[[`, "allow")
   k <- rep(seq_along(hits), lengths(rows))
@@ -369,10 +478,11 @@ partial_allow_dropped <- function(doc, asks, hits) {
 
 # --- The check --------------------------------------------------------------
 
-# The rows of disallow_tied_for_some, a data frame of `line` (the Disallow) and
-# `message`, one per Disallow, in the order of the Allows. `readings`: a
-# function returning rule_readings(), called only where a file has a
-# candidate. `skip`: Disallow lines another row already speaks for.
+# The rows of both codes, a data frame of `line`, `code`, `directive` and
+# `message`: one per Disallow, then one per Allow, each in the order of the
+# Allows. `readings`: a function returning rule_readings(), called only where a
+# file has a candidate. `skip`: Disallow lines whose tie another row already
+# speaks for.
 # `budget` (1.5e9 by default, about three seconds) bounds the matchers' work,
 # partial_allow_cost() per candidate, taken in line order; the first that does
 # not fit ends the check, and the "stopped" attribute then holds slash_stop()'s
@@ -382,30 +492,47 @@ partial_allow_diagnostics <- function(doc, readings, skip = integer(),
   groups <- doc$groups
   rules <- groups$rules
   at <- partial_allow_candidates(groups, doc$raw_lines, doc$inside)
-  at <- at[rules$value[at] %in% rules$value[rules$type == "disallow"]]
   tokens <- partial_allow_tokens(groups, at)
-  paths <- lapply(rules$value[at], partial_allow_paths)
-  live <- lengths(tokens) > 0L & lengths(paths) > 0L
-  at <- at[live]
+  at <- at[lengths(tokens) > 0L]
   if (length(at) == 0L) {
     return(NULL)
   }
-  tokens <- tokens[live]
-  paths <- paths[live]
+  tokens <- tokens[lengths(tokens) > 0L]
   if (is.null(budget)) {
     budget <- 1.5e9
   }
-  checked <- sum(slash_within(partial_allow_cost(groups, at, tokens, paths),
-                              budget))
-  stopped <- slash_stop(rules, at, checked)
-  at <- at[seq_len(checked)]
-  out <- if (checked > 0L) {
-    partial_allow_rows(doc, at, tokens[seq_len(checked)],
-                       paths[seq_len(checked)], readings, skip)
+  taken <- partial_allow_take(rules, at, tokens, budget)
+  fits <- seq_along(taken$paths)
+  paths <- partial_allow_shared_paths(rules, taken$paths, at[fits],
+                                      taken$partners)
+  # A pattern can have no path a crawler sends: a stray `%`, a dot segment.
+  out <- if (any(lengths(paths) > 0L)) {
+    partial_allow_rows(doc, at[fits], tokens[fits], paths, readings, skip)
   } else {
     data.frame(line = integer(), message = character())
   }
-  attr(out, "stopped") <- stopped
+  attr(out, "stopped") <- slash_stop(rules, at, length(fits))
+  out
+}
+
+# The candidates of `at` that fit `budget`, in order: `paths`
+# (partial_allow_paths()) and `partners` (partial_allow_partners()) of each.
+# Nothing is worked out for those after the first that does not fit.
+partial_allow_take <- function(rules, at, tokens, budget) {
+  shape <- rule_length_shape(rules)
+  shape$star <- grepl("*", rules$value, fixed = TRUE)
+  cost <- partial_allow_cost(rules$value)
+  out <- list(paths = list(), partners = list())
+  for (i in seq_along(at)) {
+    paths <- partial_allow_paths(rules$value[[at[[i]]]])
+    partners <- partial_allow_partners(rules, at[[i]], shape)
+    budget <- budget - cost(paths, length(partners), length(tokens[[i]]))
+    if (budget < 0) {
+      break
+    }
+    out$paths[[i]] <- paths
+    out$partners[[i]] <- partners
+  }
   out
 }
 
@@ -416,27 +543,35 @@ partial_allow_tokens <- function(groups, at) {
   lapply(ids, rule_length_tokens, agents = groups$agents)[match(group, ids)]
 }
 
-# What reading the paths of each candidate costs, in the units of
-# user_agent_near_miss_rule_cost(): every rule of the file for each path,
-# reader and crawler, and for the RFC 9309 matcher, which matches in R and is
-# asked on three paths and once more for the advice, 1.5e5 per rule
-# (measured 2026-12-25 on 10 to 1,000 rules).
-partial_allow_cost <- function(groups, at, tokens, paths) {
-  value <- groups$rules$value
-  charge <- function(kind) {
-    cost <- user_agent_near_miss_rule_cost(value, kind)
-    c(sum(cost$once), sum(cost$each))
-  }
-  size <- vapply(paths, function(x) max(nchar(x, "bytes")), 0L)
-  count <- lengths(paths)
-  ask <- function(kind, crawlers) {
-    by <- charge(kind)
-    count * crawlers * (by[[1L]] + by[[2L]] * size)
-  }
+# What the check costs for one candidate, in the units of
+# user_agent_near_miss_rule_cost(), as a function of its `paths`, how many
+# `partners` it has, which give it four paths each and cost 1e6 to build, and
+# how many `crawlers` its group names. Every rule of the file (`value`) is read
+# for each path, reader and crawler; the RFC 9309 matcher, which matches in R,
+# reads three paths, and the file once more for the advice, at 1.5e5 a rule and
+# 3.5e4 for each `*` and escape in one (measured 2026-12-25 on 10 to 1,000
+# rules, and on one rule of 1,500 escapes or 4,500 `*`).
+partial_allow_cost <- function(value) {
+  charge <- lapply(c(google = "google", bing = "bing", yandex = "yandex"),
+                   function(kind) {
+                     cost <- user_agent_near_miss_rule_cost(value, kind)
+                     c(sum(cost$once), sum(cost$each))
+                   })
+  longest <- max(nchar(value, "bytes"))
+  marks <- sum(nchar(gsub("[^*%]", "", value, useBytes = TRUE), "bytes"))
+  slow <- 1.5e5 * length(value) + 3.5e4 * marks
   own <- lengths(rule_length_crawlers)
-  ask("google", lengths(tokens)) + ask("bing", own[["bing"]]) +
-    ask("yandex", own[["yandex"]]) +
-    (pmin(count, 3L) + 1) * lengths(tokens) * 1.5e5 * length(value)
+  function(paths, partners, crawlers) {
+    # A path both rules match is about as long as the two of them.
+    size <- max(0L, nchar(paths, "bytes")) + (partners > 0L) * longest
+    count <- length(paths) + 4 * partners
+    ask <- function(kind, crawlers) {
+      count * crawlers * (charge[[kind]][[1L]] + charge[[kind]][[2L]] * size)
+    }
+    ask("google", crawlers) + ask("bing", own[["bing"]]) +
+      ask("yandex", own[["yandex"]]) + 1e6 * partners +
+      (min(count, 3) + 1) * crawlers * slow
+  }
 }
 
 partial_allow_rows <- function(doc, at, tokens, paths, readings, skip) {
@@ -456,36 +591,82 @@ partial_allow_rows <- function(doc, at, tokens, paths, readings, skip) {
   applied <- partial_allow_applied(asks, which(side == "block"), rules$line[at],
                                    readings()[at, , drop = FALSE],
                                    doc$raw_lines)
-  ties <- partial_allow_ties(doc$groups, at, tokens, skip)
   by <- split(seq_len(nrow(asks)), factor(asks$of, seq_along(at)))
-  hits <- Map(partial_allow_best, by, ties = ties,
-              MoreArgs = list(asks = asks, side = side, applied = applied))
+  best <- function(blocks, side) {
+    unname(Map(partial_allow_best, by, blocks = blocks,
+               MoreArgs = list(asks = asks, side = side, applied = applied)))
+  }
+  blocks <- partial_allow_blocks(doc$groups, at)
+  tied <- best(lapply(blocks$tied, setdiff, skip), side)
+  # A row on the Allow's line speaks of that line alone.
+  other <- side == "allow" & asks$line != rules$line[at[asks$of]]
+  opens <- best(blocks$other, replace(side, which(other), ""))
+  opens[lengths(tied) > 0L] <- list(NULL)
+  rbind(partial_allow_tied_rows(doc, at, asks, tied),
+        partial_allow_opens_rows(doc, at, asks, opens))
+}
+
+# The rows of disallow_tied_for_some for `hits`, by candidate
+# (partial_allow_best(), NULL for none): one per Disallow, its first.
+partial_allow_tied_rows <- function(doc, at, asks, hits) {
   of <- which(lengths(hits) > 0L)
   of <- of[!duplicated(vapply(hits[of], `[[`, 0L, "blocked"))]
-  hits <- unname(hits[of])
+  hits <- hits[of]
   fixes <- partial_allow_fixes(doc, at, asks, of, hits, !doc$over_window)
-  data.frame(
-    line = vapply(hits, `[[`, 0L, "blocked"),
-    message = as.character(Map(partial_allow_message, found = hits, fix = fixes,
-                               MoreArgs = list(asks = asks))),
-    stringsAsFactors = FALSE
+  partial_allow_frame(
+    vapply(hits, `[[`, 0L, "blocked"), "disallow_tied_for_some", "disallow",
+    Map(partial_allow_message, found = hits, fix = fixes,
+        MoreArgs = list(asks = asks))
   )
 }
 
-# For each candidate the Disallow lines with its pattern that a row may be
-# about: those whose group names no crawler the Allow's does not, as the row
-# speaks for all of them, and not those in `skip`.
-partial_allow_ties <- function(groups, at, tokens, skip) {
+# Those of allow_opens_for_some.
+partial_allow_opens_rows <- function(doc, at, asks, hits) {
+  rules <- doc$groups$rules
+  of <- which(lengths(hits) > 0L)
+  hits <- hits[of]
+  fixes <- partial_allow_fixes(doc, at, asks, of, hits, !doc$over_window,
+                               this = TRUE)
+  blocked <- vapply(hits, `[[`, 0L, "blocked")
+  partial_allow_frame(
+    rules$line[at[of]], "allow_opens_for_some", "allow",
+    Map(partial_opens_message, found = hits, fix = fixes,
+        value = rules$value[match(blocked, rules$line)],
+        MoreArgs = list(asks = asks))
+  )
+}
+
+partial_allow_frame <- function(line, code, directive, message) {
+  n <- length(line)
+  data.frame(line = line, code = rep(code, n), directive = rep(directive, n),
+             message = as.character(message), stringsAsFactors = FALSE)
+}
+
+# For each candidate the Disallow lines a row may be about, those with its
+# pattern (`tied`) and with another (`other`), in a group that names no crawler
+# the Allow's does not. A row speaks for every crawler of the Allow's group,
+# and one that follows other groups skips the Allow for that reason, not for
+# how it is written.
+partial_allow_blocks <- function(groups, at) {
   rules <- groups$rules
-  d <- which(rules$type == "disallow" & rules$value %in% rules$value[at] &
-               !rules$line %in% skip)
-  named <- partial_allow_tokens(groups, d)
-  lapply(seq_along(at), function(i) {
-    same <- which(rules$value[d] == rules$value[[at[[i]]]])
-    rules$line[d[same[vapply(named[same], function(x) {
-      all(x %in% tokens[[i]])
-    }, NA)]]]
+  agents <- groups$agents
+  name <- ifelse(nzchar(agents$key), agents$key, agents$uncut)
+  name[agents$global] <- "*"
+  names <- split(name, factor(agents$group, seq_len(max(rules$group))))
+  d <- which(rules$type == "disallow")
+  ids <- unique(rules$group[d])
+  shared <- lapply(at, function(a) {
+    own <- names[[rules$group[[a]]]]
+    d[rules$group[d] %in% ids[vapply(names[ids], function(x) {
+      all(x %in% own)
+    }, NA)]]
   })
+  pick <- function(tied) {
+    Map(function(a, d) {
+      rules$line[d[(rules$value[d] == rules$value[[a]]) == tied]]
+    }, at, shared)
+  }
+  list(tied = pick(TRUE), other = pick(FALSE))
 }
 
 # The opening of a stopped check's rule_check_stopped row.

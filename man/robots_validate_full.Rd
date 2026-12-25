@@ -50,10 +50,11 @@ An S3 object of class \code{robots_validations}, as from
 \description{
 Validates \code{robots_txt} as \code{\link[=robots_validate_text]{robots_validate_text()}} does, but runs the
 nine checks that \code{\link[=robots_validate_text]{robots_validate_text()}} reads within a fixed amount
-of work (\code{disallow_tied_for_some}, \code{rule_wildcard_length_split},
-\code{rule_slash_pair}, \code{rule_slash_split}, \code{rule_end_anchor_query},
-\code{rule_query_parameter_valueless}, \code{allow_reopens_through_query},
-\code{rule_render_resource_blocked} and \code{rule_prefix_sibling}) with no limit.
+of work (\code{disallow_tied_for_some} with \code{allow_opens_for_some},
+\code{rule_wildcard_length_split}, \code{rule_slash_pair}, \code{rule_slash_split},
+\code{rule_end_anchor_query}, \code{rule_query_parameter_valueless},
+\code{allow_reopens_through_query}, \code{rule_render_resource_blocked} and
+\code{rule_prefix_sibling}) with no limit.
 Where \code{\link[=robots_validate_text]{robots_validate_text()}} gives a \code{rule_check_stopped} row, this
 function gives no such row and reads every candidate, so it gives the
 rows the limit skipped. A \code{user_agent_near_miss} row that says only part of

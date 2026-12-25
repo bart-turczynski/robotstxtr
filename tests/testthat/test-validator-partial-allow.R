@@ -1,6 +1,7 @@
-# disallow_tied_for_some: an Allow with the pattern of a Disallow that only
-# some readers apply, so that they allow a path the others block. The row says
-# what each of the package's matchers decides, so every row here is put to
+# disallow_tied_for_some and allow_opens_for_some: an Allow that only some
+# readers apply, so that they allow a path the others block, by a Disallow with
+# the Allow's pattern or with another one. The rows say what each of the
+# package's matchers decides, so every row here is put to
 # robots_evaluate_text_v1() as the readers it names.
 
 partial_body <- function(...) {
@@ -31,19 +32,24 @@ partial_speakers <- function(part, token, yandex = "YandexBot") {
       list(c("rfc9309", token)))
 }
 
-# Holds the row `message` of a Disallow on line `line` to the public answers:
-# each reader it says allows the path does, by an Allow line the message
-# names; each it says blocks it does, by the Disallow; and the edit it offers,
-# if any, makes all of them allow it.
+# Holds a row to the public answers: each reader its `message` says allows the
+# path does, by the Allow it names; each it says blocks it does, by the
+# Disallow it names; and the edit it offers, if any, makes all of them allow
+# it. `line`: the row's own line, which is one of the two.
 expect_partial_row <- function(txt, line, message, token = "examplebot") {
   path <- sub("^Readers disagree on the path '([^']*)'.*$", "\\1", message)
-  allow_line <- sub("^.*?the Allow on line ([0-9]+) .*$", "\\1", message,
-                    perl = TRUE)
-  said <- sub("^.*section 2\\.2\\.2\\)\\. ", "", message)
-  said <- sub("(this Disallow)\\..*$", "\\1", said)
+  own <- grepl("by this Allow; ", message, fixed = TRUE)
+  other <- as.integer(sub(
+    if (own) "^.* by the Disallow on line ([0-9]+) .*$" else
+      "^.*: to some, the Allow on line ([0-9]+) .*$", "\\1", message
+  ))
+  allow_line <- if (own) line else other
+  said <- sub(" To open it.*$", "", message)
+  said <- sub("^.*section 2\\.2\\.2\\)\\. |^Readers[^:]*: ", "", said)
   sides <- strsplit(said, "; ", fixed = TRUE)[[1L]]
   expect_length(sides, 2L)
-  want <- c(paste("allow", allow_line), paste("disallow", line))
+  want <- c(paste("allow", allow_line),
+            paste("disallow", if (own) other else line))
   for (k in 1:2) {
     speakers <- partial_speakers(sides[[k]], token)
     expect_gt(length(speakers), 0L)
@@ -53,16 +59,22 @@ expect_partial_row <- function(txt, line, message, token = "examplebot") {
                        label = paste(c(who, "on", path), collapse = " "))
     }
   }
-  if (!grepl(" To open it for all of them, write line ", message,
-             fixed = TRUE)) {
+  if (!grepl(" To open it for all of them, write ", message, fixed = TRUE)) {
     return(invisible())
   }
   lines <- strsplit(txt, "\n", fixed = TRUE)[[1L]]
-  lines[[as.integer(allow_line)]] <- sub("^.* as `(Allow: [^`]*)`.*$", "\\1",
-                                         message)
+  lines[[allow_line]] <- sub("^.* as `(Allow: [^`]*)`.*$", "\\1", message)
   edited <- partial_body(lines)
   for (who in partial_speakers(said, token)) {
     expect_match(partial_answer(edited, path, who[[1L]], who[[2L]]), "^allow ")
+  }
+  if (grepl("; if not, delete ", message, fixed = TRUE)) {
+    lines <- strsplit(txt, "\n", fixed = TRUE)[[1L]]
+    without <- partial_body(lines[-allow_line])
+    for (who in partial_speakers(sides[[1L]], token)) {
+      expect_match(partial_answer(without, path, who[[1L]], who[[2L]]),
+                   "^disallow ")
+    }
   }
 }
 
@@ -269,4 +281,151 @@ test_that("a body cut at max_bytes gets no row of this kind", {
   expect_match(d$message[d$code == "body_truncated"], paste0(
     "an Allow that opens a blocked path for some readers only"
   ), fixed = TRUE)
+})
+
+# --- allow_opens_for_some ----------------------------------------------------
+
+test_that("an Allow with no colon opens part of a Disallow for some readers", {
+  txt <- partial_body("User-agent: *", "Allow /ab", "Disallow: /a")
+  rows <- partial_rows(txt, "allow_opens_for_some")
+  expect_identical(rows$line, 2L)
+  expect_identical(rows$severity, "warning")
+  expect_identical(rows$directive, "allow")
+  expect_match(rows$message, "on the path '/ab': ", fixed = TRUE)
+  expect_match(rows$message, "by the Disallow on line 3 ('/a').", fixed = TRUE)
+  expect_identical(partial_answer(txt, "/ab", "google", "examplebot"),
+                   "allow 2")
+  expect_identical(partial_answer(txt, "/ab", "bing", "bingbot"), "allow 2")
+  expect_identical(partial_answer(txt, "/ab", "yandex", "YandexBot"),
+                   "disallow 3")
+  expect_identical(partial_answer(txt, "/ab", "rfc9309", "examplebot"),
+                   "disallow 3")
+  expect_partial_row(txt, 2L, rows$message)
+  expect_identical(nrow(partial_rows(txt)), 0L)
+})
+
+test_that("canonical message: allow_opens_for_some", {
+  rows <- partial_rows(partial_body("User-agent: *", "Allow /ab",
+                                    "Disallow: /a"), "allow_opens_for_some")
+  # canonical message: allow_opens_for_some
+  expect_snapshot(rows$message[[1L]])
+})
+
+test_that("each way some readers skip such an Allow gets a true row", {
+  star <- "User-agent: *"
+  files <- list(
+    partial_body(star, "Allowed: /ab", "Disallow: /a"),
+    partial_body(star, "Allow-extra: /ab", "Disallow: /a"),
+    partial_body(star, "Allow: /caf\u00e9/x", "Disallow: /caf"),
+    partial_body(star, "Allow: /a%3cb", "Disallow: /a"),
+    partial_body(star, "Allow: /%7Ejoe", "Disallow: /"),
+    # Another Allow of its pattern opens the path for one of the readers.
+    partial_body(star, "Allow: /caf\u00e9", "Allow /caf%C3%A9",
+                 "Disallow: /caf"),
+    # A longer Disallow leaves the path the two share.
+    partial_body(star, "Allow /ab", "Disallow: /a", "Disallow: /abc"),
+    # Only a path built from both patterns shows it.
+    partial_body(star, "Allow /*.css$", "Disallow: /js/"),
+    partial_body(star, "Allow /wp-content/uploads/", "Disallow: /*.js$")
+  )
+  for (txt in files) {
+    rows <- partial_rows(txt, "allow_opens_for_some")
+    expect_identical(rows$line, 2L, label = txt)
+    expect_partial_row(txt, 2L, rows$message)
+  }
+})
+
+test_that("an Allow that opens nothing, or for every reader, gets no row", {
+  star <- "User-agent: *"
+  files <- list(
+    # Every reader applies it.
+    partial_body(star, "Allow: /ab", "Disallow: /a"),
+    # Another Allow opens the path for the readers that skip this one.
+    partial_body(star, "Allow /ab", "Disallow: /a", "Allow: /ab*"),
+    partial_body(star, "Allow /ab", "Disallow: /a", "Allow: /a"),
+    # Nothing blocks the path, or a longer Disallow does for every reader.
+    partial_body(star, "Allow /sitemap.xml", "Disallow: /admin"),
+    partial_body(star, "Allow /ab", "Disallow: /abc"),
+    partial_body(star, "Allow /", "Disallow: /*?"),
+    # The readers that skip the Allow skip the Disallow too.
+    partial_body(star, "Allow /ab", "Disallow /a"),
+    # The Disallow is another crawler's, which skips the Allow for that.
+    partial_body("User-agent: a", "Disallow: /x", "Allow /ab", "",
+                 "User-agent: b", "Disallow: /a"),
+    partial_body("User-agent: bingbot", "Disallow: /a", "",
+                 "User-agent: adidxbot", "Disallow: /x", "Allow /ab"),
+    # Readers that need the colon read both User-agent lines as one group.
+    partial_body("User-agent: a", "Allow /ab", "", "User-agent: b",
+                 "Disallow: /a"),
+    partial_body("User-agent: a", "Allow /ab", "", "User-agent: 360Spider",
+                 "Disallow: /a"),
+    # A crawler sends `{` as `%7B`, which no reader matches to these.
+    partial_body(star, "Allow /x{id}*", "Disallow: /x"),
+    partial_body(star, "Allow /x{id}", "Disallow: /x*"),
+    # No path a crawler sends matches the Allow.
+    partial_body(star, "Allow: /100%", "Disallow: /"),
+    partial_body(star, "Allow /a/../b", "Disallow: /a"),
+    partial_body(star, "Allow /.?x", "Disallow: /"),
+    partial_body(star, "Allow /a/%2e.?x*", "Disallow: /a")
+  )
+  for (txt in files) {
+    rows <- partial_rows(txt, "allow_opens_for_some")
+    expect_identical(nrow(rows), 0L, label = txt)
+  }
+})
+
+test_that("one Allow gets one of the two rows", {
+  # Its own pattern first: `/ab` ties line 3, which decides the path for the
+  # readers that skip line 2.
+  txt <- partial_body("User-agent: *", "Allow /ab", "Disallow: /ab",
+                      "Disallow: /a")
+  d <- robots_validate_text(txt)$diagnostics
+  expect_identical(d$line[d$code == "disallow_tied_for_some"], 3L)
+  expect_false("allow_opens_for_some" %in% d$code)
+  # Two Allows, one of each kind.
+  txt <- partial_body("User-agent: *", "Allow /ab", "Allow /a",
+                      "Disallow: /a")
+  tied <- partial_rows(txt)
+  opens <- partial_rows(txt, "allow_opens_for_some")
+  expect_identical(c(tied$line, opens$line), c(4L, 2L))
+  expect_partial_row(txt, 4L, tied$message)
+  expect_partial_row(txt, 2L, opens$message)
+  # Deleting line 2 would leave Google's matcher line 3, so only the edit is
+  # offered.
+  expect_match(opens$message, "write this line as `Allow: /ab`.", fixed = TRUE)
+})
+
+test_that("a dot segment before a query is not a path to disagree on", {
+  # A crawler asks for `/?x`, which neither line matches.
+  txt <- partial_body("User-agent: *", "Allow /.?x", "Disallow: /.?x")
+  expect_identical(nrow(partial_rows(txt)), 0L)
+  expect_identical(nrow(partial_rows(txt, "allow_opens_for_some")), 0L)
+  # In the query itself it is no segment.
+  txt <- partial_body("User-agent: *", "Allow /p?x=/.?y", "Disallow: /p")
+  rows <- partial_rows(txt, "allow_opens_for_some")
+  expect_identical(nrow(rows), 1L)
+  expect_partial_row(txt, 2L, rows$message)
+})
+
+test_that("a long path is shown cut, and the message says so", {
+  long <- paste0("/", strrep("b", 100L))
+  txt <- partial_body("User-agent: *", paste("Allow", long),
+                      paste("Disallow:", long))
+  expect_match(partial_rows(txt)$message,
+               "the path '/b+[.]{3}' \\(101 bytes, cut here\\): to some")
+  txt <- partial_body("User-agent: *", paste("Allow", long), "Disallow: /b")
+  expect_match(partial_rows(txt, "allow_opens_for_some")$message,
+               "the path '/b+[.]{3}' \\(101 bytes, cut here\\): Google")
+})
+
+test_that("rules full of escapes or `*` count for the work they take", {
+  # Read by the RFC 9309 matcher for every Allow, each took seconds.
+  for (long in c(strrep("%41", 1500L), strrep("*a", 1500L))) {
+    txt <- partial_body("User-agent: *", paste0("Disallow: /z", long),
+                        "Disallow: /", paste0("Allow /p", seq_len(30L)))
+    d <- robots_validate_text(txt)$diagnostics
+    expect_true("rule_check_stopped" %in% d$code)
+    expect_lt(sum(d$code == "allow_opens_for_some"), 30L)
+    expect_gt(sum(d$code == "allow_opens_for_some"), 0L)
+  }
 })

@@ -112,11 +112,11 @@ validation_checks <- list(
     nul_sentence = TRUE, severity = "warning", directive = "disallow"
   ),
   allow_for_some_readers = list(
-    codes = "disallow_tied_for_some",
+    codes = c("disallow_tied_for_some", "allow_opens_for_some"),
     cut_skipped = paste("an Allow that opens a blocked path for some readers",
                         "only"),
     # The message names each reader's answer.
-    nul_sentence = FALSE, severity = "warning", directive = "disallow",
+    nul_sentence = FALSE, severity = "warning",
     stop = list(intro = partial_allow_stop_intro,
                 problem = "split the readers that way")
   ),
@@ -486,8 +486,9 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   tied_lines <- vapply(known$tied, `[[`, integer(1L), "line")
   run_check("disallow_tied_by_allow",
             check_list(known$tied[!known$prefix_stated[tied_lines]]))
-  # A Disallow such an Allow ties for some readers only, so that they allow
-  # what others block (#70). A prefix-key line's own row speaks for it.
+  # An Allow only some readers apply, so that they allow what a Disallow
+  # blocks for others: one with its pattern (#70), or another (#60). A
+  # prefix-key Disallow's own row speaks for a tie.
   run_check("allow_for_some_readers", check_frame(partial_allow_diagnostics(
     doc, function() rule_readings(bytes, groups, views),
     skip = which(known$prefix_stated), budget = budget
