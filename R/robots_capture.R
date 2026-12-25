@@ -73,8 +73,7 @@ robots_origin_key <- function(url) {
 #' @export
 robots_capture <- function(call_id, include_sensitive = FALSE) {
   if (!identical(include_sensitive, TRUE) || missing(call_id) ||
-      !is.character(call_id) || !is.null(attributes(call_id)) ||
-      length(call_id) != 1L || is.na(call_id) || !nzchar(call_id)) {
+        !is.null(attributes(call_id)) || !is_nonempty_string(call_id)) {
     capture_abort()
   }
   x <- new.env(parent = emptyenv())
