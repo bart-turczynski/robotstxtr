@@ -21,6 +21,36 @@ robots_abort <- function(message, class, detail = NULL) {
   ))
 }
 
+# --- What the argument checks ask of one value -------------------------------
+
+is_one_string <- function(x) {
+  is.character(x) && length(x) == 1L && !is.na(x)
+}
+
+is_nonempty_string <- function(x) {
+  is_one_string(x) && nzchar(x)
+}
+
+is_one_flag <- function(x) {
+  is.logical(x) && length(x) == 1L && !is.na(x)
+}
+
+is_one_number <- function(x) {
+  is.numeric(x) && length(x) == 1L && !is.na(x)
+}
+
+# One finite number above zero, such as a time limit.
+is_positive_number <- function(x) {
+  is_one_number(x) && is.finite(x) && x > 0
+}
+
+# One whole number from `from` to `.Machine$integer.max`, stored as an
+# integer or a double: a count or a size. Infinity is over the top.
+is_whole_number <- function(x, from) {
+  is_one_number(x) && x >= from && x == trunc(x) &&
+    x <= .Machine$integer.max
+}
+
 # --- Call-level validators (whole call aborts on violation) -----------------
 
 # `robots_txt` must be one non-missing character scalar or a raw vector (the
@@ -29,8 +59,7 @@ validate_robots_txt <- function(robots_txt) {
   if (is.raw(robots_txt)) {
     return(invisible(robots_txt))
   }
-  if (!is.character(robots_txt) || length(robots_txt) != 1L ||
-        is.na(robots_txt)) {
+  if (!is_one_string(robots_txt)) {
     robots_abort(
       paste(
         "`robots_txt` must be a single, non-missing character string",
@@ -44,8 +73,7 @@ validate_robots_txt <- function(robots_txt) {
 
 # `source_id` must be one non-empty, non-missing character scalar.
 validate_source_id <- function(source_id) {
-  if (!is.character(source_id) || length(source_id) != 1L ||
-        is.na(source_id) || !nzchar(source_id)) {
+  if (!is_nonempty_string(source_id)) {
     robots_abort(
       "`source_id` must be a single, non-empty character string.",
       "robotstxtr_invalid_source_id"
