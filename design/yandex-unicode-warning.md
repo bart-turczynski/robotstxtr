@@ -95,7 +95,10 @@ and still reports any escape that independently prevents a match.
 Google reads a raw rule and its escaped form as one rule, but the escaped one
 is the only one the Yandex backend matches. So a rule that draws this warning
 is never the earlier rule of a `duplicate_rule` row, nor the Allow of a
-`disallow_tied_by_allow` row, for a rule that backend applies.
+`disallow_tied_by_allow` row, for a rule that backend applies. A raw Allow
+before its escaped Disallow splits the readers instead: Google's and the
+RFC 9309 matcher allow the path and the Yandex backend blocks it, which
+`disallow_tied_for_some` reports on the Disallow.
 
 The same holds for every reader of any crawler: Google, Bing, Yandex and the
 RFC 9309 matcher. A line repeats or ties another only when each of them that

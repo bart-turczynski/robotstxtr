@@ -111,6 +111,15 @@ validation_checks <- list(
                      "revive a tied Disallow"),
     nul_sentence = TRUE, severity = "warning", directive = "disallow"
   ),
+  allow_for_some_readers = list(
+    codes = "disallow_tied_for_some",
+    cut_skipped = paste("an Allow that opens a blocked path for some readers",
+                        "only"),
+    # The message names each reader's answer.
+    nul_sentence = FALSE, severity = "warning", directive = "disallow",
+    stop = list(intro = partial_allow_stop_intro,
+                problem = "split the readers that way")
+  ),
   duplicate_rule = list(
     codes = "duplicate_rule",
     cut_safe = "no later line gives the repeated rule an effect",
@@ -202,8 +211,8 @@ validation_checks <- list(
 validation_cut_order <- c(
   "wildcard_inheritance", "user_agent_groups_same_rules",
   "empty_disallow_with_full_block", "ai_reader_groups", "query_slash_encoded",
-  "rule_query_parameter_position", "rule_wildcard_length_split",
-  "rule_slash_split", "rule_end_anchor_query",
+  "allow_for_some_readers", "rule_query_parameter_position",
+  "rule_wildcard_length_split", "rule_slash_split", "rule_end_anchor_query",
   "rule_query_parameter_valueless", "allow_reopens_through_query",
   "rule_render_resource_blocked", "rule_prefix_sibling"
 )
@@ -477,6 +486,12 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   tied_lines <- vapply(known$tied, `[[`, integer(1L), "line")
   run_check("disallow_tied_by_allow",
             check_list(known$tied[!known$prefix_stated[tied_lines]]))
+  # A Disallow such an Allow ties for some readers only, so that they allow
+  # what others block (#70). A prefix-key line's own row speaks for it.
+  run_check("allow_for_some_readers", check_frame(partial_allow_diagnostics(
+    doc, function() rule_readings(bytes, groups, views),
+    skip = which(known$prefix_stated), budget = budget
+  )))
   # A rule an earlier identical rule already gives the same crawlers has
   # no effect (ROBO-xexjgecr).
   run_check("duplicate_rule", check_frame(known$duplicates,

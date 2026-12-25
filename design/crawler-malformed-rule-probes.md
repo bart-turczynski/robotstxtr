@@ -15,8 +15,9 @@ then fetches show how it read that line.
 
 ## Questions, and what each would change
 
-The first four decide the wording of ROBO-sruaikra, whose validator warning `disallow_tied_for_some` is on hold on an
-unmerged branch. It names who allows and who blocks when only some readers read an `Allow` that ties with a `Disallow`.
+The first four bear on the wording of the validator warning `disallow_tied_for_some`. It says who allows and who blocks
+when only some readers read an `Allow` that ties with a `Disallow`, and speaks of the package's matchers, not of the
+crawlers; an answer here would let it name a crawler.
 
 | | Question, for each crawler alone | Files | What it changes for a package user |
 |---|---|---|---|

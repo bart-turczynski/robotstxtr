@@ -578,7 +578,8 @@ contradict: a Yoast block (`User-agent: *` / `Disallow:`) and a later `User-agen
 does Bing (tester, `body-ea-bingbot-empty-disallow-before-rule`), so both block every path; Yandex
 reads it as allowing every path that no longer `Disallow` matches (tester, ydx-11). An every-path
 `Allow` (`Allow: /`, `Allow: /*`) beside `Disallow: /` is no such split: all three backends allow
-(`Allow: /` is `disallow_tied_by_allow`'s; `Allow: /*` with `Disallow: /` stays unreported).
+(`Allow: /` is `disallow_tied_by_allow`'s, or `disallow_tied_for_some`'s where only some readers
+apply that Allow; `Allow: /*` with `Disallow: /` stays unreported).
 
 | Code | Severity | When |
 |---|---|---|

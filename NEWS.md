@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: new warning `disallow_tied_for_some` where an Allow with the pattern of a Disallow, such as `Allow /` with no colon, cancels it for some readers only; the row names both sides (#70).
+
 * Validator: `acquisition_redirect_over_budget` now says the fetch stopped before testing the next redirect target, that Google stops at five and reads a 404, and that Bing, observed following ten, may go on (#94).
 
 * Warnings and errors now name a file or document by row number, not URL, host, `source_id` or `document_id`; an ssrfr error's text is in the condition's `detail` field (#83).
