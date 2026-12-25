@@ -198,13 +198,15 @@ bing_raw_rule_diagnostic <- function(line_bytes, crawlers = NULL,
 # name or no colon, as `line`, in order, and `crawlers`, a list of the names of
 # those that do (ROBO-tteivedo): each only in a group it selects,
 # so `Disalow` under `User-agent: Foo` is no crawler's. `views` is
-# bing_crawler_views(). Linear in the lines.
+# engine_views(). Linear in the lines.
 bing_rule_crawlers <- function(views) {
-  if (is.null(views)) {
+  crawlers <- bing_crawler_inventories(views)
+  if (is.null(crawlers)) {
     return(list(line = integer(), crawlers = list()))
   }
-  lines <- lapply(views$crawlers, function(own) {
-    setdiff(bing_selected_rule_lines(own), views$canonical$rules$line)
+  shared <- views("bing")$native$rules$line
+  lines <- lapply(crawlers, function(own) {
+    setdiff(bing_selected_rule_lines(own), shared)
   })
   line <- unlist(lines, use.names = FALSE)
   crawler <- rep(bing_crawler_labels[names(lines)], lengths(lines))
@@ -220,8 +222,8 @@ bing_selected_rule_lines <- function(own) {
   own$rules$line[own$rules$group_id %in% held]
 }
 
-# For each crawler in `reads`, the inventories of Bingbot and AdIdxBot, the two
-# Bing crawlers the package records (native_read()), whether each of lines 1
+# For each crawler in `reads`, the parses of Bingbot and AdIdxBot
+# (bing_crawler_reads()), whether each of lines 1
 # to `n` is a rule it applies, by the selection bing_rule_crawlers() uses.
 # Built once per document, so each lookup in bing_rule_readers() is constant.
 bing_rule_selection <- function(reads, n) {
