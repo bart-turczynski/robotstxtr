@@ -408,9 +408,13 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # owns are known here, for the two repeat checks: none on a body it does not
   # run on.
   bing_follows <- bing_crawler_follows(views)
+  # Where a crawler of Yandex's has two names, its matcher may not give it the
+  # groups of each, or not alone (#102): these rows would be false there.
+  yandex_names <- yandex_apart_names(bytes, groups)
   inheritance <- if (check_runs("wildcard_inheritance", body_truncated)) {
     wildcard_inheritance_diagnostics(
       groups, claude_user = claude_user,
+      apart = yandex_names$key[yandex_names$apart],
       obeyed = if (!is.null(bing_follows)) {
         bing_yandex_rule_lines(bytes, bing_follows)
       }
@@ -537,7 +541,10 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # Claude-User drops a Disallow for it (ROBO-frmysrfv, slash_claude_user());
   # not on a body Claude-User reads decoded.
   run_check("rule_slash_split", check_frame(slash_split_diagnostics(
-    groups, written = written, budget = budget, claude_user = claude_user
+    groups, written = written, budget = budget, claude_user = claude_user,
+    yandex_holds = function(at, line) {
+      yandex_slash_split_holds(bytes, groups, yandex_names, at, line)
+    }
   )))
   # A `$`-anchored Disallow that the same path with a query added escapes
   # (ROBO-nzcvlsvk). A rule a NUL cuts is read as Google cuts it, and its

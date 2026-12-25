@@ -1337,6 +1337,16 @@ validation_unsupported <- c(
 #' crawler going by the full value does not match the group the row names.
 #' A merged row names only its cut values there.
 #'
+#' The package's Yandex matcher gives Yandex's crawlers the groups of other
+#' names than their own too (`YandexAdditional` for `YandexAdditionalBot`), or
+#' prefers one name to another (`YandexBot` to `Yandex`, `YandexBot/3.0` to
+#' `YandexBot`). Where a file names one of those crawlers by two such names in
+#' separate groups, the three wildcard codes leave out a name whose groups are
+#' not the ones that matcher gives the crawler, and `rule_slash_split` leaves
+#' out, for every crawler of the group, a rule that the matcher decides
+#' otherwise or that comes after the first ones it is asked about in a very
+#' long file.
+#'
 #' The `ai_training_` codes follow
 #' draft-kelley-aipref-training-preference-signal-00 (dated 2026-10-30), an
 #' Internet-Draft: a `User-agent: __usage_ai-training` group states an
@@ -8009,9 +8019,12 @@ joined_engines_sentence <- function(bing, bing_unread, yandex, unread,
 # and the "owned" attribute then holds every row's owned lines, its own
 # included. `obeyed` (bing_yandex_rule_lines(), or NULL) tells where Bingbot
 # or AdIdxBot, by its own reading, obeys a `*` rule that a row names
-# (wildcard_row_message(); ROBO-tteivedo).
+# (wildcard_row_message(); ROBO-tteivedo). `apart`: keys that name a crawler
+# of Yandex's whose matcher gives it other groups than theirs
+# (yandex_apart_names()); they are left out as Claude-User is.
 wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
-                                             obeyed = NULL) {
+                                             obeyed = NULL,
+                                             apart = character()) {
   rules <- groups$rules
   # An empty key (a global line, or one led by a byte outside [A-Za-z_-])
   # names no crawler. The AI-training policy token is no crawler either, and
@@ -8106,11 +8119,12 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
                              "wildcard_rules_not_inherited")))]
   }
   rows <- build(seq_along(losers))
-  if (!claude_user && "claude-user" %in% keys) {
-    # Claude-User's rows are left out, and the lines they owned stay owned,
-    # so no other check reports them instead.
+  unread <- c(if (!claude_user) "claude-user", apart)
+  if (any(unread %in% keys)) {
+    # Their rows are left out, and the lines they owned stay owned, so no
+    # other check reports them instead.
     owned <- unlist(lapply(rows, `[[`, "owned"))
-    rows <- build(which(keys != "claude-user"))
+    rows <- build(which(!keys %in% unread))
     attr(rows, "owned") <- owned
   }
   rows
@@ -10382,8 +10396,12 @@ slash_crawler_note <- function(agents, group,
 # witness body lines fit what is left, and a candidate past it gets no row.
 # Returns slash_rows() with a `directive` column; when the budget cut
 # candidates, its "stopped" attribute holds slash_stop()'s counts.
+# `yandex_holds`: a function of the candidates found and the lines that decide
+# `P`, whether each finding also holds for the crawlers of Yandex's its group
+# names (yandex_slash_split_holds()).
 slash_split_diagnostics <- function(groups, written = NULL, budget = NULL,
-                                    claude_user = TRUE) {
+                                    claude_user = TRUE,
+                                    yandex_holds = function(at, line) TRUE) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- slash_candidates(rules)
@@ -10397,7 +10415,8 @@ slash_split_diagnostics <- function(groups, written = NULL, budget = NULL,
   value <- rules$value[at]
   read <- witness_pair_readings(groups, at, slash_partner(value), value,
                                 "long", written, budget)
-  found <- !is.na(read$line)
+  found <- which(!is.na(read$line))
+  found <- found[yandex_holds(at[found], read$line[found])]
   out <- slash_claude_user(groups,
                            slash_split_rows(groups, at[found],
                                             read$line[found],

@@ -1380,6 +1380,16 @@ most, and pointing to their \code{user_agent_cut} rows: on Google's matcher a
 crawler going by the full value does not match the group the row names.
 A merged row names only its cut values there.
 
+The package's Yandex matcher gives Yandex's crawlers the groups of other
+names than their own too (\code{YandexAdditional} for \code{YandexAdditionalBot}), or
+prefers one name to another (\code{YandexBot} to \code{Yandex}, \code{YandexBot/3.0} to
+\code{YandexBot}). Where a file names one of those crawlers by two such names in
+separate groups, the three wildcard codes leave out a name whose groups are
+not the ones that matcher gives the crawler, and \code{rule_slash_split} leaves
+out, for every crawler of the group, a rule that the matcher decides
+otherwise or that comes after the first ones it is asked about in a very
+long file.
+
 The \code{ai_training_} codes follow
 draft-kelley-aipref-training-preference-signal-00 (dated 2026-10-30), an
 Internet-Draft: a \verb{User-agent: __usage_ai-training} group states an
