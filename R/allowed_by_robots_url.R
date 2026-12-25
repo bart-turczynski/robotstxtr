@@ -334,10 +334,11 @@ match_source_rows <- function(robots, url, user_agent, source_id_col,
   decision_source[fm & allowed & matching_line <= 0L] <- "default_allow"
 
   # `matching_line() == 0` (or NA for non-fetched rows) maps to matched_line =
-  # NA; positive lines are one-based and returned unchanged.
-  matched_line <- ifelse(
-    !is.na(matching_line) & matching_line > 0L, matching_line, NA_integer_
-  )
+  # NA; positive lines are one-based and returned unchanged. rep(), not
+  # ifelse(): with no rows the column stays an integer (#106).
+  pos <- !is.na(matching_line) & matching_line > 0L
+  matched_line <- rep(NA_integer_, n)
+  matched_line[pos] <- matching_line[pos]
 
   # matched_rule_type starts decision-derived; a positive matching line replaces
   # it below with the CALLBACK-derived type (PRD 6.6, reused R3 join).
@@ -353,7 +354,6 @@ match_source_rows <- function(robots, url, user_agent, source_id_col,
   # matching line, run the parse collector ONCE per DISTINCT source body and
   # join by line to fill the callback-derived type and canonical value. A
   # positive matching line absent from its lookup raises a package error.
-  pos <- !is.na(matching_line) & matching_line > 0L
   if (any(pos)) {
     src_needed <- unique(source_id_col[pos])
     lookups <- stats::setNames(

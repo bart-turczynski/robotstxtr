@@ -120,12 +120,18 @@ allowed_by_robots_text <- function(robots_txt, url, user_agent,
   # supplied body is one source, read whole. That path matches rows whose
   # outcome is "fetched", so the body goes in under that name; the returned
   # frames say "supplied". Invalid rows reference no source (detachment rule,
-  # §6.6) and never reach the matcher.
+  # §6.6) and never reach the matcher. rep(), not ifelse(): a zero-length
+  # input keeps the columns' types (#106).
+  match_id <- rep(NA_character_, n)
+  match_id[valid] <- "supplied"
+  outcome <- rep("input_invalid", n)
+  outcome[valid] <- "fetched"
   matched <- match_source_rows(
-    supplied_match_source(raw_body), url, user_agent,
-    ifelse(valid, "supplied", NA_character_),
-    ifelse(valid, "fetched", "input_invalid")
+    supplied_match_source(raw_body), url, user_agent, match_id, outcome
   )
+  row_source <- rep(NA_character_, n)
+  row_source[valid] <- source_id
+  outcome[valid] <- "supplied"
 
   # Per-row error metadata: URL invalidity takes precedence over user-agent
   # invalidity (§6.6 error mapping).
@@ -145,12 +151,12 @@ allowed_by_robots_text <- function(robots_txt, url, user_agent,
     user_agent = user_agent,
     allowed = matched$allowed,
     decision_source = matched$decision_source,
-    source_id = ifelse(valid, source_id, NA_character_),
+    source_id = row_source,
     # Fetch/network columns owned by later slices (R5-R8): text path has none.
     # Constant columns use rep() so a zero-length input yields zero rows.
     robots_url = rep(NA_character_, n),
     http_status = rep(NA_integer_, n),
-    fetch_outcome = ifelse(valid, "supplied", "input_invalid"),
+    fetch_outcome = outcome,
     error_stage = error_stage,
     error_class = error_class,
     error_message = error_message,

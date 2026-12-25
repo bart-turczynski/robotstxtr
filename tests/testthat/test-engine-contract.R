@@ -246,6 +246,37 @@ test_that("the v2 status set is the ordered eight-member vocabulary", {
   )
 })
 
+test_that("a result with no rows has the column types of one with rows", {
+  body <- "User-agent: *\nDisallow: /x\n"
+  ask <- list(
+    text = function(url) {
+      robots_evaluate_text_v1(body, url, "Googlebot", "google", "google")
+    },
+    url = function(url) {
+      robots_evaluate_url_v1(url, "Googlebot", "google", "google")
+    },
+    legacy_text = function(url) allowed_by_robots_text(body, url, "Foo"),
+    legacy_url = function(url) allowed_by_robots_url(url, "Foo"),
+    as_legacy = function(url) as_legacy_robots_decisions_v1(ask$url(url))
+  )
+  router <- fake_router(list(
+    "https://a.test/robots.txt" = function(req) fake_response(200L, body = body)
+  ))
+  local_fake_ssrfr(router$handler)
+  for (name in names(ask)) {
+    types <- lapply(
+      list(none = character(), one = "https://a.test/x", bad = "nope"),
+      function(url) {
+        tables <- Filter(is.data.frame, unclass(ask[[name]](url)))
+        lapply(tables, vapply, typeof, "")
+      }
+    )
+    expect_gt(length(types$none), 1L)
+    expect_identical(types$none, types$one, info = name)
+    expect_identical(types$none, types$bad, info = name)
+  }
+})
+
 test_that("real evaluations emit only members of the v2 status set", {
   long_target <- paste0("https://example.test/", strrep("a", 70000L))
   r <- robots_evaluate_text_v1(

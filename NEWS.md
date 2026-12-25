@@ -2,6 +2,8 @@
 
 * The `rfc9309` matcher is much faster on rules with thousands of `*`, and its time no longer grows with the square of a file's length; its answers are the same (#103).
 
+* A result with no rows now has the column types of one with rows: `source_id`, `error_stage`, `error_class`, `fetch_outcome`, `matched_line` and `body_size` came back as logical (#106).
+
 * Validator: `allow_reopens_wildcard_disallow` no longer says a path is allowed for a Yandex crawler whose own matcher blocks it (#105).
 
 * Validator: `rule_end_anchor_query`, `rule_query_parameter_valueless`, `rule_render_resource_blocked`, `allow_reopens_through_query` and `rule_prefix_sibling` no longer contradict the Yandex matcher where a file names one Yandex crawler by two names (#104).
