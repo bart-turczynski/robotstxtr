@@ -230,7 +230,11 @@ such as `DisallowAITraining`, which Google reads as `Disallow`, is
 and an info, `accepted_directive_prefix_redundant`, where another line already
 gives the same rule. A warning, `disallow_tied_by_allow`, flags a
 Disallow that an Allow with the identical pattern cancels, since Allow wins
-the tie. An info, `user_agent_groups_same_rules`, notes separate groups that
+the tie. Another, `disallow_tied_for_some`, flags one that such an Allow
+cancels for some readers only, such as `Allow /` with no colon, and names the
+matchers that allow a path and those that block it, and `allow_opens_for_some`
+does the same for such an Allow that opens part of a Disallow with another
+pattern. An info, `user_agent_groups_same_rules`, notes separate groups that
 give their crawlers the same rules, so their User-agent lines could share one
 group. An info, `duplicate_rule`, notes an Allow or Disallow that repeats an
 earlier rule for the same crawlers, so it has no effect. An info,

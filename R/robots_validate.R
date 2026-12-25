@@ -864,6 +864,26 @@ validation_unsupported <- c(
 #'     Disallow line; the message names the Allow line. Not reported for a
 #'     line with an \code{accepted_directive_prefix_canceled} or
 #'     \code{accepted_directive_prefix_redundant} row. \cr
+#'   \code{disallow_tied_for_some} \tab warning \tab
+#'     An Allow with the pattern of a Disallow cancels it for some readers
+#'     only: the others do not apply the Allow, so they block what the first
+#'     ones allow (\code{Allow /} with no colon before
+#'     \code{Disallow: /}). Anchored on the Disallow line; the message names
+#'     a path, the Allow line, which of the package's Google, Bing, Yandex
+#'     and RFC 9309 matchers allow the path and which block it, and, where an
+#'     edit is known to make them agree, that edit. Past a fixed amount of
+#'     work, as for \code{rule_slash_split}, Allows are not checked and
+#'     \code{rule_check_stopped} says so. Not reported for a body cut at
+#'     \code{max_bytes}. \cr
+#'   \code{allow_opens_for_some} \tab warning \tab
+#'     An Allow opens part of a Disallow with another pattern for some
+#'     readers only: the others do not apply the Allow, so they block what
+#'     the first ones allow (\code{Allow /ab} with no colon beside
+#'     \code{Disallow: /a}). Anchored on the Allow line; the message names a
+#'     path, the Disallow line, which matchers allow the path and which block
+#'     it, and the edit, as for \code{disallow_tied_for_some}, with the same
+#'     limits. An Allow that gets a \code{disallow_tied_for_some} row does
+#'     not get this one too. \cr
 #'   \code{duplicate_rule} \tab info \tab
 #'     An Allow or Disallow repeats an earlier rule of the same type and
 #'     pattern for the same crawlers, so it has no effect. Anchored on the
@@ -1030,8 +1050,9 @@ validation_unsupported <- c(
 #'     row and \code{rule_check_stopped} says so. Not reported for a body
 #'     cut at \code{max_bytes}. \cr
 #'   \code{rule_check_stopped} \tab info \tab
-#'     The file is too large for \code{rule_wildcard_length_split},
-#'     \code{rule_slash_pair},
+#'     The file is too large for \code{disallow_tied_for_some} and
+#'     \code{allow_opens_for_some} (one check),
+#'     \code{rule_wildcard_length_split}, \code{rule_slash_pair},
 #'     \code{rule_slash_split}, \code{rule_end_anchor_query},
 #'     \code{rule_query_parameter_valueless},
 #'     \code{allow_reopens_through_query},
@@ -1316,6 +1337,16 @@ validation_unsupported <- c(
 #' crawler going by the full value does not match the group the row names.
 #' A merged row names only its cut values there.
 #'
+#' The package's Yandex matcher gives Yandex's crawlers the groups of other
+#' names than their own too (`YandexAdditional` for `YandexAdditionalBot`), or
+#' prefers one name to another (`YandexBot` to `Yandex`, `YandexBot/3.0` to
+#' `YandexBot`). Where a file names one of those crawlers by two such names in
+#' separate groups, the three wildcard codes leave out a name whose groups are
+#' not the ones that matcher gives the crawler, and `rule_slash_split` leaves
+#' out, for every crawler of the group, a rule that the matcher decides
+#' otherwise or that comes after the first ones it is asked about in a very
+#' long file.
+#'
 #' The `ai_training_` codes follow
 #' draft-kelley-aipref-training-preference-signal-00 (dated 2026-10-30), an
 #' Internet-Draft: a `User-agent: __usage_ai-training` group states an
@@ -1556,6 +1587,46 @@ validation_unsupported <- c(
 #' also runs on a body cut at `max_bytes`: lines past the cut cannot revive
 #' the Disallow.
 #'
+#' `disallow_tied_for_some` covers the Disallows this last condition leaves
+#' out because of the Allow line itself. It looks at each Allow, as Google
+#' reads the file, that is not written the way every reader takes one: with
+#' no colon, with a field name such as `Allowed`, or with a pattern holding a
+#' raw non-ASCII character, a lower-case escape, a character no URL holds, such
+#' as `<`, a `$` before its end or a NUL, and at an Allow past the 512,000
+#' bytes Google reads. It then asks the package's four matchers, over every
+#' rule of the file, for a path the pattern matches, written as a crawler
+#' sends it, and the row says only what they answered. A reader that allows
+#' the path does so by that Allow; one that blocks it does so by the
+#' Disallow, and does not apply the Allow to the path. With no reader on one
+#' of the two sides there is no row, so a third rule that makes them agree
+#' silences it. Google's and the RFC 9309 matcher are asked as every crawler
+#' the group of the Allow names, and named only when all get the same answer;
+#' a Disallow whose group names another crawler too gets no row. Bing's and
+#' Yandex's are asked as their own crawlers (Bingbot and AdIdxBot;
+#' `YandexBot`, `Yandex` and `YandexAdditionalBot`), so they are named only for
+#' a group those crawlers select. Which crawlers Bing's matcher answered for
+#' is part of the message, since it applies a line such as `Allow /x` for
+#' those two only. A reader the message does not name has no rule in that
+#' group, decides the path by another line, or applies both lines and ranks
+#' the Disallow higher. A path over 60 bytes is shown cut, with its length.
+#' The edit is offered only when the two lines are in one group, every reader
+#' groups the User-agent lines alike, the file is no longer than 512,000
+#' bytes, and every matcher named allows the path once the Allow is written
+#' so; to delete the Allow is offered only when the matchers that allow the
+#' path then block it. A Disallow with one of the three
+#' `accepted_directive_prefix_` codes above gets no such row.
+#'
+#' `allow_opens_for_some` is what the same check says of an Allow whose path
+#' is blocked by a Disallow with another pattern. It asks for the same paths
+#' and, where a Disallow of the group or the Allow holds a `*`, for paths
+#' built from the two patterns. A path no such pattern gives is not tried, so
+#' an Allow with no row may still split the readers on one. Google's and the
+#' RFC 9309 matcher are asked as every crawler the group of the Allow names,
+#' and the group of the Disallow, as for the other row, must name no other
+#' crawler: one that follows another group skips the Allow for that reason. An
+#' Allow that every reader applies, but ranks differently against the
+#' Disallow, is `rule_wildcard_length_split`'s.
+#'
 #' For `rule_wildcard_length_split`, the longest matching rule decides a path
 #' on every reader, but they measure it differently. Google's matcher counts a
 #' rule's bytes as written, each `*` and a final `$` among them, and the Bing
@@ -1747,7 +1818,11 @@ validation_unsupported <- c(
 #' (`/*?$`, `*?$`, `/**?$`), or is led by `*` and holds only `/` and `*`
 #' (`*/*?$`, `*/?$`), since the line that closes its gap would block
 #' every URL with a query on the site, or nearly (`/*/?$` and `/?$` are
-#' read), and so is
+#' read), and so is one with a `=` after a `*` in its last segment
+#' (`/*logged_in=1$`), since the `*` also stands for the `?` of a URL such as
+#' `/page?logged_in=1`, so the rule already ends in a query parameter
+#' (`/page=2$` has no `*` there and is read, and so is `/*a=1?$`, which blocks
+#' an empty query only), and so is
 #' one whose path holds a `.` or `..` segment, written as is or as `%2E`,
 #' also one the `?` of `?$` ends (`/a/.?$`),
 #' since URL normalization would remove it, or a `%` that starts no
@@ -1962,7 +2037,8 @@ validation_unsupported <- c(
 #' reading: the parser and Google's matcher end a line at its
 #' first NUL, so each such message says it is Google's reading, unless every
 #' NUL sits in a comment. `user_agent_cut` runs too; its message already names
-#' Google's matcher.
+#' Google's matcher. So do `disallow_tied_for_some` and `allow_opens_for_some`,
+#' whose messages name each matcher they speak of.
 #'
 #' The validator adds three info codes for text that may have
 #' been damaged on its way into the file. They are advisories, not validity
@@ -2072,11 +2148,12 @@ robots_validate_text <- function(robots_txt, source_id = "supplied",
 #' Validate a robots.txt document with no work limit
 #'
 #' Validates `robots_txt` as [robots_validate_text()] does, but runs the
-#' eight checks that [robots_validate_text()] reads within a fixed amount
-#' of work (`rule_wildcard_length_split`, `rule_slash_pair`,
-#' `rule_slash_split`, `rule_end_anchor_query`,
-#' `rule_query_parameter_valueless`, `allow_reopens_through_query`,
-#' `rule_render_resource_blocked` and `rule_prefix_sibling`) with no limit.
+#' nine checks that [robots_validate_text()] reads within a fixed amount
+#' of work (`disallow_tied_for_some` with `allow_opens_for_some`,
+#' `rule_wildcard_length_split`, `rule_slash_pair`, `rule_slash_split`,
+#' `rule_end_anchor_query`, `rule_query_parameter_valueless`,
+#' `allow_reopens_through_query`, `rule_render_resource_blocked` and
+#' `rule_prefix_sibling`) with no limit.
 #' Where [robots_validate_text()] gives a `rule_check_stopped` row, this
 #' function gives no such row and reads every candidate, so it gives the
 #' rows the limit skipped. A `user_agent_near_miss` row that says only part of
@@ -2979,7 +3056,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # `per_line`: keep every row of a code however many there are; FALSE gives
   # summarize_bulk_rows()'s one row for many (ROBO-nvifltak) and, on an HTML
   # body, html_body_kept()'s rows only (ROBO-xwldycai).
-  # `budget` is the work budget of the eight checks that stop at one and
+  # `budget` is the work budget of the nine checks that stop at one and
   # say so in a rule_check_stopped row: NULL gives each its default
   # (slash_budget(), rule_length_budget()), Inf none (robots_validate_full(),
   # ROBO-zaefexrc). Inf also lifts the near-miss rows' limits
@@ -7942,9 +8019,12 @@ joined_engines_sentence <- function(bing, bing_unread, yandex, unread,
 # and the "owned" attribute then holds every row's owned lines, its own
 # included. `obeyed` (bing_yandex_rule_lines(), or NULL) tells where Bingbot
 # or AdIdxBot, by its own reading, obeys a `*` rule that a row names
-# (wildcard_row_message(); ROBO-tteivedo).
+# (wildcard_row_message(); ROBO-tteivedo). `apart`: keys that name a crawler
+# of Yandex's whose matcher gives it other groups than theirs
+# (yandex_apart_names()); they are left out as Claude-User is.
 wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
-                                             obeyed = NULL) {
+                                             obeyed = NULL,
+                                             apart = character()) {
   rules <- groups$rules
   # An empty key (a global line, or one led by a byte outside [A-Za-z_-])
   # names no crawler. The AI-training policy token is no crawler either, and
@@ -8039,11 +8119,12 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
                              "wildcard_rules_not_inherited")))]
   }
   rows <- build(seq_along(losers))
-  if (!claude_user && "claude-user" %in% keys) {
-    # Claude-User's rows are left out, and the lines they owned stay owned,
-    # so no other check reports them instead.
+  unread <- c(if (!claude_user) "claude-user", apart)
+  if (any(unread %in% keys)) {
+    # Their rows are left out, and the lines they owned stay owned, so no
+    # other check reports them instead.
     owned <- unlist(lapply(rows, `[[`, "owned"))
-    rows <- build(which(keys != "claude-user"))
+    rows <- build(which(!keys %in% unread))
     attr(rows, "owned") <- owned
   }
   rows
@@ -10315,8 +10396,12 @@ slash_crawler_note <- function(agents, group,
 # witness body lines fit what is left, and a candidate past it gets no row.
 # Returns slash_rows() with a `directive` column; when the budget cut
 # candidates, its "stopped" attribute holds slash_stop()'s counts.
+# `yandex_holds`: a function of the candidates found and the lines that decide
+# `P`, whether each finding also holds for the crawlers of Yandex's its group
+# names (yandex_slash_split_holds()).
 slash_split_diagnostics <- function(groups, written = NULL, budget = NULL,
-                                    claude_user = TRUE) {
+                                    claude_user = TRUE,
+                                    yandex_holds = function(at, line) TRUE) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- slash_candidates(rules)
@@ -10330,7 +10415,8 @@ slash_split_diagnostics <- function(groups, written = NULL, budget = NULL,
   value <- rules$value[at]
   read <- witness_pair_readings(groups, at, slash_partner(value), value,
                                 "long", written, budget)
-  found <- !is.na(read$line)
+  found <- which(!is.na(read$line))
+  found <- found[yandex_holds(at[found], read$line[found])]
   out <- slash_claude_user(groups,
                            slash_split_rows(groups, at[found],
                                             read$line[found],
@@ -11216,7 +11302,10 @@ end_anchor_query <- function(control, query) {
 # its gap (`/*?`, `*/*?`) blocks every URL with a query on the site, or
 # nearly; `/*/?$` and `/?$` are read. Not one ending in
 # `*$`: the `*` matches every ending, so the `$` anchors nothing. Not one
-# whose control holds a `.` or `..` segment, written as is or as `%2E`
+# with a `=` after a `*` in its last segment (`/*logged_in=1$`): the `*`
+# stands for the URL's `?` too, so the value already ends in a query
+# parameter, and the URL with a second `?` is one nobody asks for (#46). Not
+# one whose control holds a `.` or `..` segment, written as is or as `%2E`
 # (query_parameter_candidates()'s scan), here also one the `?` of `?$`
 # ends (`/a/.?$`): URL normalization would remove it
 # from the control before matching. Nor one whose control holds a `%` that
@@ -11231,7 +11320,8 @@ end_anchor_candidates <- function(rules) {
       grepl("^[/*][^?$]*[?]?[$]$", value, useBytes = TRUE) &
       !endsWith(value, "*$")
   )
-  hit <- hit[!grepl("^(/?[*]+|[*][/*]*)[?][$]$", value[hit], useBytes = TRUE)]
+  hit <- hit[!grepl("^(/?[*]+|[*][/*]*)[?][$]$|[*][^/]*=[^/?]*$", value[hit],
+                    useBytes = TRUE)]
   control <- end_anchor_controls(value[hit])
   hit[url_safe_path(value[hit], control) &
         !grepl("/([.]|%2E){1,2}[?]$", control, useBytes = TRUE)]

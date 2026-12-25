@@ -111,6 +111,15 @@ validation_checks <- list(
                      "revive a tied Disallow"),
     nul_sentence = TRUE, severity = "warning", directive = "disallow"
   ),
+  allow_for_some_readers = list(
+    codes = c("disallow_tied_for_some", "allow_opens_for_some"),
+    cut_skipped = paste("an Allow that opens a blocked path for some readers",
+                        "only"),
+    # The message names each reader's answer.
+    nul_sentence = FALSE, severity = "warning",
+    stop = list(intro = partial_allow_stop_intro,
+                problem = "split the readers that way")
+  ),
   duplicate_rule = list(
     codes = "duplicate_rule",
     cut_safe = "no later line gives the repeated rule an effect",
@@ -202,8 +211,8 @@ validation_checks <- list(
 validation_cut_order <- c(
   "wildcard_inheritance", "user_agent_groups_same_rules",
   "empty_disallow_with_full_block", "ai_reader_groups", "query_slash_encoded",
-  "rule_query_parameter_position", "rule_wildcard_length_split",
-  "rule_slash_split", "rule_end_anchor_query",
+  "allow_for_some_readers", "rule_query_parameter_position",
+  "rule_wildcard_length_split", "rule_slash_split", "rule_end_anchor_query",
   "rule_query_parameter_valueless", "allow_reopens_through_query",
   "rule_render_resource_blocked", "rule_prefix_sibling"
 )
@@ -399,9 +408,13 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # owns are known here, for the two repeat checks: none on a body it does not
   # run on.
   bing_follows <- bing_crawler_follows(views)
+  # Where a crawler of Yandex's has two names, its matcher may not give it the
+  # groups of each, or not alone (#102): these rows would be false there.
+  yandex_names <- yandex_apart_names(bytes, groups)
   inheritance <- if (check_runs("wildcard_inheritance", body_truncated)) {
     wildcard_inheritance_diagnostics(
       groups, claude_user = claude_user,
+      apart = yandex_names$key[yandex_names$apart],
       obeyed = if (!is.null(bing_follows)) {
         bing_yandex_rule_lines(bytes, bing_follows)
       }
@@ -477,6 +490,13 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   tied_lines <- vapply(known$tied, `[[`, integer(1L), "line")
   run_check("disallow_tied_by_allow",
             check_list(known$tied[!known$prefix_stated[tied_lines]]))
+  # An Allow only some readers apply, so that they allow what a Disallow
+  # blocks for others: one with its pattern (#70), or another (#60). A
+  # prefix-key Disallow's own row speaks for a tie.
+  run_check("allow_for_some_readers", check_frame(partial_allow_diagnostics(
+    doc, function() rule_readings(bytes, groups, views),
+    skip = which(known$prefix_stated), budget = budget
+  )))
   # A rule an earlier identical rule already gives the same crawlers has
   # no effect (ROBO-xexjgecr).
   run_check("duplicate_rule", check_frame(known$duplicates,
@@ -521,7 +541,10 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # Claude-User drops a Disallow for it (ROBO-frmysrfv, slash_claude_user());
   # not on a body Claude-User reads decoded.
   run_check("rule_slash_split", check_frame(slash_split_diagnostics(
-    groups, written = written, budget = budget, claude_user = claude_user
+    groups, written = written, budget = budget, claude_user = claude_user,
+    yandex_holds = function(at, line) {
+      yandex_slash_split_holds(bytes, groups, yandex_names, at, line)
+    }
   )))
   # A `$`-anchored Disallow that the same path with a query added escapes
   # (ROBO-nzcvlsvk). A rule a NUL cuts is read as Google cuts it, and its

@@ -73,7 +73,8 @@ test_that("a cut body's row names every skipped check, in its own order", {
     "empty Disallow beside a full block; a named group its crawler does not ",
     "obey; a `User-agent: *` group a crawler ignores; a vendor's robots.txt ",
     "tokens named in part; a Disallow whose query holds a `/` Claude-User ",
-    "reads as `%2F`; a query parameter rule that misses the parameter in a ",
+    "reads as `%2F`; an Allow that opens a blocked path for some readers ",
+    "only; a query parameter rule that misses the parameter in a ",
     "later position; an Allow and a Disallow that readers rank apart by how ",
     "they count `*`; a path whose bare and slash forms get different ",
     "decisions; a `$` rule that the same path with a query added gets past; ",
@@ -265,6 +266,7 @@ test_that("a check gives no code or fixed value but those it lists", {
   })
   vc_validate(vc_lines("User-agent: *", "Disallow: /a", "Disallow: /b", "",
                        "User-agent: Googlebot", "Allow: /a", "",
+                       "User-agent: Qux", "Allow /e", "Disallow: /", "",
                        "User-agent: Foo", "", "User-agent: Bar",
                        "Crawl-delay: 1", "User-agent: Baz", "Disallow: /c", "",
                        "User-agent: ClaudeBot", "Disallow: /d", "",
