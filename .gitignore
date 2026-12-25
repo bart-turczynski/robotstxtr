@@ -51,3 +51,4 @@ docs
 
 # Logs and build output for the house workflow (tarballs, check logs).
 tmp/
+__pycache__/
