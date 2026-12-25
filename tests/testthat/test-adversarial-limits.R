@@ -57,7 +57,7 @@ test_that("each matcher engine finishes pathological wildcards and 512 KiB", {
 
 test_that("the rfc9309 matcher stays fast on rules made of stars", {
   # #103. The limit is CPU time, so that other work on the machine matters
-  # less. Each rule takes a few seconds at most, and took far longer than the
+  # less. Each rule takes a few seconds at most, and took longer than the
   # limit before.
   decide <- function(rule, path) {
     setTimeLimit(cpu = 12, transient = TRUE)

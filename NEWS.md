@@ -1,6 +1,6 @@
 # robotstxtr (development version)
 
-* The `rfc9309` matcher no longer takes seconds to minutes on a rule with thousands of `*` or a file with thousands of rules; its answers are the same (#103).
+* The `rfc9309` matcher is much faster on rules with thousands of `*`, and its time no longer grows with the square of a file's length; its answers are the same (#103).
 
 * Validator: `allow_reopens_wildcard_disallow` no longer says a path is allowed for a Yandex crawler whose own matcher blocks it (#105).
 

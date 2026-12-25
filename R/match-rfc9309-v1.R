@@ -732,7 +732,8 @@ rfc9309_stage_groups_v1 <- function(lines, malformed, x,
         groups[[current]] <- list(agents = character(), rules = list())
         has_rule <- FALSE
       }
-      groups[[current]]$agents <- c(groups[[current]]$agents, record$agent)
+      groups[[current]]$agents[[length(groups[[current]]$agents) + 1L]] <-
+        record$agent
     } else if (current == 0L) {
       outside[[length(outside) + 1L]] <- record
       trig[["pre_group_rule"]] <- TRUE
@@ -997,8 +998,9 @@ rfc9309_fold_v1 <- function(x) {
 # One pass over the pattern keeps every position a match can have reached:
 # `at`, the octets a next literal could start at, in ascending order, and
 # `count`, the largest literal-octet count that ends before each. An octet of
-# the pattern costs at most one vector operation over the target, so a rule
-# costs at most its length times the target's, however its `*` are placed.
+# the pattern costs a few vector operations over the target at most, so the
+# cost grows with the rule's length times the target's, however its `*` are
+# placed.
 rfc9309_match_v1 <- function(tokens, target, x, fold) {
   octets <- if (fold) target$folded else target$octets
   end <- length(octets) + 1L
