@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* For a URL that is not valid text, warnings no longer repeat the whole URL (#140).
+
 * The `google` ruleset reads a 429 as it reads a 5xx, `context_required`, as Google's robots.txt page has said since 2 December 2026; it was `not_evaluated`. The validator says so too (#139).
 
 * A fetch that ends at one of our own limits or checks, such as a header that is too long or a `br` body, now has `error_class = "robots_client_limit"`, not `"robots_network_error"`. Under the `google` ruleset such a row and a TLS failure no longer count as documented by Google (#139).

@@ -118,13 +118,16 @@ has_text <- function(x) {
 # authority names no host (RFC 9110 section 4.2.1), though a WHATWG parse would
 # read one from the path (ROBO-ujuviczh). A URL marked "bytes" is refused
 # wherever its odd bytes are: a matcher cannot take one. So is a latin1 one with
-# a byte that Windows-1252, as which R reads latin1, leaves undefined. Validates
-# only; no string is changed.
+# a byte that Windows-1252, as which R reads latin1, leaves undefined. One that
+# has no UTF-8 text is refused in every locale (#140): no reading of it is sure
+# to name the site the matcher reads, and R's own warning about one repeats the
+# whole URL. Validates only; no string is changed.
 origin_eligible <- function(url) {
   mark <- Encoding(url)
   undefined <- mark == "latin1" &
     grepl("[\\x81\\x8d\\x8f\\x90\\x9d]", url, perl = TRUE, useBytes = TRUE)
   !is.na(url) & mark != "bytes" & !undefined & validEnc(url) &
+    !is.na(url_utf8_for_rurl_v1(url)) &
     grepl("^https?://", url, ignore.case = TRUE, useBytes = TRUE) &
     !empty_authority(url)
 }
