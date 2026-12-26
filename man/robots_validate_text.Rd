@@ -756,9 +756,12 @@ in a sitemap URL. The query, the fragment, \code{+},
 A named User-agent group lacks \code{User-agent: *} Disallows that
 block a path its own rules allow, so its crawlers may crawl it: the
 group replaces \code{User-agent: *} for them instead of adding to it.
-Says so when the group holds no Disallow. Info, not a warning, for an
-explicit grant: \code{Allow: /} or an empty \code{Disallow:} and no
-other Disallow. Not for a full block, nor for
+Says so when the group holds no Disallow, and which rules to repeat in
+it, the \code{User-agent: *} Allows among them. Info, not a warning, for
+an explicit grant: \code{Allow: /} or an empty \code{Disallow:} and no
+other Disallow. Info too, and nothing to repeat, for a group of Disallows
+alone where \code{User-agent: *} disallows the whole site. Not for a full
+block, nor for
 \code{AdsBot-Google}, \code{AdsBot-Google-Mobile} and
 \code{Mediapartners-Google}, which ignore \code{User-agent: *} anyway,
 or a crawler that always ignores robots.txt, says Google
@@ -1454,9 +1457,12 @@ obeys \code{OAI-SearchBot} groups, and GoogleAgent-URLContext \code{Google-Exten
 ones.
 
 So the three wildcard codes leave out such a crawler when its reader gives it
-a rule of another group or none of its own, and \code{allow_all_disallow}, when it
-says whom a group's rules are for, leaves it out unless its reader gives it
-all rules of its groups and no others. \code{rule_slash_pair},
+a rule of another group or none of its own, and of one that gets only some of
+the rules of its groups they speak as if there were no others (a line such as
+\verb{Disalow: /}, which Yandex's matcher does not read, blocks nothing for
+YandexBot). \code{allow_all_disallow}, when it says whom a group's rules are for,
+leaves such a crawler out unless its reader gives it all rules of its groups
+and no others. \code{rule_slash_pair},
 \code{rule_slash_split}, \code{rule_end_anchor_query}, \code{allow_end_anchor_query},
 \code{rule_query_parameter_valueless}, \code{rule_render_resource_blocked},
 \code{allow_reopens_through_query} and \code{rule_prefix_sibling} ask the reader of
