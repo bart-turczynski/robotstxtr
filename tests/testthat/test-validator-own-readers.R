@@ -1092,6 +1092,43 @@ own_path_rules <- list(
   rule_slash_pair = c("Disallow: /x", "Disallow: /x/")
 )
 
+test_that("each crawler's own Allow that keeps a query open is named (#112)", {
+  code <- "rule_end_anchor_query"
+  txt <- yandex_names_body("User-agent: a", "User-agent: b", "Disallow: /x$",
+                           "", "User-agent: a", "Allow: /x?", "",
+                           "User-agent: b", "Allow: /x?x")
+  message <- yandex_names_rows(txt, code)$message
+  expect_match(message, fixed = TRUE, paste(
+    "'Allow: /x?' on line 6 keeps the query open, so a 'Disallow: /x?' would",
+    "not block it for 'a'. 'Allow: /x?x' on line 9 keeps the query open, so a",
+    "'Disallow: /x?' would not block it for 'b'."
+  ))
+  expect_no_match(message, "add 'Disallow", fixed = TRUE)
+  fixed <- sub("/x$\n", "/x$\nDisallow: /x?\n", txt, fixed = TRUE)
+  expect_identical(own_answer(fixed, "/x?x=1", "a", "google"), "allow 7")
+  expect_identical(own_answer(fixed, "/x?x=1", "b", "google"), "allow 10")
+  # One Allow for both is named once, and for nobody by name.
+  one <- yandex_names_body("User-agent: a", "User-agent: b", "Disallow: /x$",
+                           "Allow: /x?")
+  expect_match(yandex_names_rows(one, code)$message, fixed = TRUE,
+               "'Allow: /x?' on line 4 keeps the query open, so a 'Disallow: ")
+  expect_no_match(yandex_names_rows(one, code)$message, "block it for",
+                  fixed = TRUE)
+  # A crawler the row leaves out takes the Allow that is only its own along.
+  gone <- yandex_names_body("User-agent: YandexBot", "", "User-agent: a",
+                            "User-agent: b", "Disallow: /x$", "",
+                            "User-agent: YandexBot", "Allow: /x?", "",
+                            "User-agent: a", "Allow: /x?x", "",
+                            "User-agent: b", "Allow: /x?x=")
+  expect_identical(own_answer(gone, "/x", "YandexBot", "yandex"), "allow NA")
+  message <- yandex_names_rows(gone, code)$message
+  expect_no_match(message, "on line 8", fixed = TRUE)
+  expect_match(message, "'Allow: /x[?]x' on line 11 .* for 'a'\\. ")
+  expect_match(message, "'Allow: /x[?]x=' on line 14 .* for 'b'\\. ")
+  expect_match(message, fixed = TRUE,
+               "This holds for 'a' and 'b', but not for 'YandexBot'")
+})
+
 test_that("a path row is asked of Bing's matcher too (#113)", {
   for (code in names(own_path_rules)) {
     body <- function(...) {
@@ -1427,6 +1464,46 @@ test_that("finding the groups passed over takes time in line with the file", {
   expect_identical(out, rep(c(TRUE, FALSE), c(n, 1L)))
   # Some 0.02 s; one search in every line for each group took 3 s.
   expect_lt(taken, 1)
+})
+
+test_that("a line an Allow keeps open on Google closes the query on Yandex", {
+  allow <- "Allow: /*?*=*"
+  add <- "add 'Disallow: /xab?' to the group."
+  closed <- function(txt, at) {
+    lines <- strsplit(txt, "\n", fixed = TRUE)[[1L]]
+    added <- yandex_names_body(append(lines, "Disallow: /xab?", at))
+    expect_identical(own_answer(added, "/xab?x=1", "a", "google"),
+                     paste("allow", at + 2L))
+    expect_identical(yandex_names_answer(added, "/xab?x=1", "YandexBot"),
+                     paste("disallow", at + 1L))
+  }
+  message <- function(txt) {
+    yandex_names_rows(txt, "rule_end_anchor_query")$message
+  }
+  both <- yandex_names_body("User-agent: YandexBot", "User-agent: a",
+                            "Disallow: /xab$", allow)
+  closed(both, 3L)
+  expect_match(message(both), fixed = TRUE, paste0(
+    "'Allow: /*?*=*' on line 4 keeps the query open, so a 'Disallow: /xab?' ",
+    "would not block it for 'a'. To block the path with every query except ",
+    "those an Allow still opens, ", add, " This holds for every crawler"
+  ))
+  # For YandexBot alone there is no such Allow, and for `a` alone no line.
+  one <- sub("User-agent: a\n", "", both, fixed = TRUE)
+  expect_match(message(one), add, fixed = TRUE)
+  expect_no_match(message(one), "keeps the query open", fixed = TRUE)
+  other <- sub("User-agent: YandexBot\n", "", both, fixed = TRUE)
+  expect_match(message(other), "would not block it.$")
+  # With an Allow each, YandexBot's is the one that does not hold.
+  each <- yandex_names_body("User-agent: YandexBot", "User-agent: a",
+                            "Disallow: /xab$", "", "User-agent: YandexBot",
+                            allow, "", "User-agent: a", "Allow: /xab?x")
+  expect_match(message(each), "line 9 keeps the query open.* for 'a'[.] To")
+  expect_match(message(each), add, fixed = TRUE)
+  # Under `*` no line names Yandex's crawlers, so the row leaves them out.
+  star <- yandex_names_body("User-agent: *", "Disallow: /xab$", allow)
+  expect_match(message(star), "This does not hold for Yandex's crawlers",
+               fixed = TRUE)
 })
 
 test_that("a path that an empty `*` Disallow opens is not reopened", {
