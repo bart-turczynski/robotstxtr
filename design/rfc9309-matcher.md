@@ -377,6 +377,11 @@ group or rule exists.
 - Note. A body that is not UTF-8 does not make every answer on it `choice`. The basis is about
   the answer. `enc-latin1-comment` has its bad byte in a comment, and every reading disallows
   `/a`, so it is `required`.
+- Why not Windows-1251 (#147). A path written in Windows-1251 bytes matches its URL under no reading
+  here, so that answer is `required`, where the same mistake in Latin-1 is `choice`. `transcode`
+  reads stray high bytes as Latin-1 alone. Telling one 8-bit encoding from another takes a guess
+  from letter frequencies. The RFC's MAY names no way to do it, so any such guess would be ours,
+  and `C` holds readings of the RFC.
 
 #### `bom`: a U+FEFF at byte 0
 
@@ -571,6 +576,11 @@ valid tokens.
   RFC names no alternative; this one stands for the departures.
 - In `R`. `ignore`.
 - `p`. `ignore`. Reason: the SHOULD.
+- Why a crawler with a group of its own is not touched (#147). `global` puts the rule under
+  `User-agent: *`, and a crawler obeys that group only when no group names it. So with a rule
+  before the first group and then a group for `FooBot`, the answer for FooBot is `required`, where
+  a crawler that no group names gets `recommended`. A reading that adds such rules to every group
+  would go against §2.2.1's MUST, which gives a crawler the rules of its group.
 - Trigger. A rule outside any group, including one left outside by a skipped line.
 - Isolating body. `Disallow: /a` LF `User-agent: *` LF, URL `/a`: `global` disallows, so `/a` is
   allowed, `recommended`.
@@ -911,7 +921,7 @@ the text.
 | --- | --- | --- |
 | Line ends | ABNF `NL = %x0D / %x0A / %x0D.0A` | CR alone, LF alone and CRLF each end a line (`blank-cr-only`, `blank-mixed-endings`) |
 | White space around the colon, at line start and before a comment | ABNF `*WS` in `startgroupline`, `rule` and `EOL` | ignored (`oth-space-before-colon`, `oth-indented-lines`, `blank-trailing-whitespace`) |
-| Comments | ABNF `comment = "#" *(UTF8-char-noctl / WS / "#")`; `UTF8-1-noctl` excludes `#` | `#` ends the pattern (`cmt-hash-in-rule`, `cmt-inline-comment`) |
+| Comments | ABNF `comment = "#" *(UTF8-char-noctl / WS / "#")`; `UTF8-1-noctl` excludes `#` | `#` ends the pattern (`cmt-hash-in-rule`, `cmt-inline-comment`). A control octet in a comment changes nothing, though the ABNF has no place for it: the rule before the `#` is parseable, and §2.3.1.5 says to use it. NUL and invalid UTF-8 have points of their own, since they can change how the bytes become lines and text (#147) |
 | Blank and comment lines inside a group | ABNF `group = startgroupline *(startgroupline / emptyline) *(rule / emptyline)`, `emptyline = EOL` | they change no state (`grp-blank-line-in-group`, `grp-blank-line-between-agents`) |
 | `User-agent` after a rule | the same `group` production; §2.1 "The group is terminated by a user-agent line or end of file." | starts a new group (`grp-user-agent-after-rule`) |
 | Unknown records | §2.2.4 MUST NOT, quoted in 4.2 | keep the state and change no answer (`grp-sitemap-mid-group`, `grp-unknown-between-agents`) |
