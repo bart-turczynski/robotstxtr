@@ -350,7 +350,8 @@ test_that("the first of equal rules decides under the rfc9309 matcher", {
 
 test_that("many groups and equal rules finish within bound for rfc9309", {
   # #123. About a second of CPU time; reading every line again under every
-  # reading took 28.
+  # reading took 28. The body leaves so many points open that not all their
+  # readings are tried, `refused_rule` (#136) among them.
   body <- paste0(strrep("User-agent: a b\n", 1300L), "Disallow: x d\x7f\n",
                  strrep("User-agent: x\nDisallow: /b$c\n", 1300L))
   setTimeLimit(cpu = 12, transient = TRUE)
@@ -358,7 +359,8 @@ test_that("many groups and equal rules finish within bound for rfc9309", {
   out <- match_rfc9309_v1(list(charToRaw(body)), "https://example.com/x",
                           "FooBot")
   expect_identical(c(out$url_decision, out$rfc9309_basis),
-                   c("allow", "recommended"))
+                   c("allow", "choice"))
+  expect_match(out$rfc9309_basis_points, "; closure_limit$")
 })
 
 test_that("long quoted Content-Type parameters finish within bound", {

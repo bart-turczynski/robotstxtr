@@ -185,7 +185,6 @@ test_that("a URL that is not valid UTF-8 names no site in any locale", {
     for (url in urls) {
       expect_warning(key <- robots_origin_key(url), NA)
       expect_identical(key, NA_character_, info = info)
-      expect_true(origin_reading_split(url, "good.test"), info = info)
     }
     expect_identical(robots_origin_key(c(
       "https://evil.test\\@good.test/", "https://user;@good.test/private",

@@ -117,8 +117,9 @@ has_text <- function(x) {
 # HTTP to a scheme-less input, so scheme-relative and scheme-less inputs are
 # refused here, and so is text that is not valid in its own encoding. An empty
 # authority names no host (RFC 9110 section 4.2.1), though a WHATWG parse would
-# read one from the path (ROBO-ujuviczh). A URL marked "bytes" is refused
-# wherever its odd bytes are: a matcher cannot take one. So is a latin1 one with
+# read one from the path (ROBO-ujuviczh). A URL still marked "bytes" is not
+# valid UTF-8 (bytes_as_utf8_v1()), and is refused wherever its odd bytes are: a
+# matcher cannot take one. So is a latin1 one with
 # a byte that Windows-1252, as which R reads latin1, leaves undefined. One that
 # has no UTF-8 text is refused in every locale (#140): no reading of it is sure
 # to name the site the matcher reads, and R's own warning about one repeats the
