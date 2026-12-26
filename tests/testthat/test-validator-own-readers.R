@@ -1184,6 +1184,44 @@ test_that("a `*` rule of Bingbot's own group is no news about Bing", {
   expect_no_match(message, "On Bing", fixed = TRUE)
 })
 
+test_that("a row names every line that blocks the page's file (#120)", {
+  code <- "rule_render_resource_blocked"
+  txt <- yandex_names_body("User-agent: YandexAdditionalBot", "Disallow: /*.js",
+                           "Disallow: /*.css", "Disallow: /***.css")
+  expect_identical(own_answer(txt, "/x.css", "YandexAdditionalBot", "yandex"),
+                   "disallow 3")
+  message <- yandex_names_rows(txt, code)$message
+  expect_length(message, 1L)
+  expect_match(message, "The Disallow on line 2 ('/*.js') blocks '/x.js'",
+               fixed = TRUE)
+  expect_match(message, "The Disallows on lines 3 and 4 do the same",
+               fixed = TRUE)
+  expect_no_match(message, "another result", fixed = TRUE)
+  # Line 7 ties the Allow of the other `*` group, so it blocks nobody but `a`.
+  some <- yandex_names_body("User-agent: *", "Allow: /*.css", "",
+                            "User-agent: a", "User-agent: *",
+                            "Disallow: /***.css", "Disallow: /*.css")
+  only <- sub("Disallow: /***.css", "", some, fixed = TRUE)
+  expect_identical(own_answer(only, "/x.css", "a", "google"), "disallow 7")
+  expect_identical(own_answer(only, "/x.css", "other", "google"), "allow 2")
+  expect_match(yandex_names_rows(some, code)$message, fixed = TRUE, paste(
+    "The Disallow on line 6 ('/***.css') blocks '/xxx.css'. The Disallow on",
+    "line 7 does the same for 'a'."
+  ))
+  # Google reads the names on lines 2 and 8 as `yandexbot`, whose own matcher
+  # picks the first group: line 9 is not said of it, which is no reason to leave
+  # it out.
+  cut <- yandex_names_body("User-agent: a", "User-agent: YandexBot/3.0",
+                           "Disallow: /a/*.css$", "", "User-agent: Yandex",
+                           "Disallow: /y", "", "User-agent: YandexBot/4.0",
+                           "Disallow: /*.css")
+  expect_identical(own_answer(cut, "/a/x.css", "YandexBot", "yandex"),
+                   "disallow 3")
+  rows <- yandex_names_rows(cut, code)
+  expect_match(rows$message[rows$line == 1L], fixed = TRUE,
+               "This holds for every crawler the group names: 'a' and")
+})
+
 test_that("a row is asked of the AI fetchers' own readers", {
   body <- function(...) {
     yandex_names_body("User-agent: ChatGPT-User", "User-agent: Claude-User",

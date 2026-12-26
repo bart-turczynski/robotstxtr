@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: `rule_render_resource_blocked` no longer drops a line for a Yandex crawler where a second one with other `*` blocks the file too, and says whom such a line serves (#120).
+
 * Validator: the wildcard rows no longer say that a `*` rule below a misspelled `UserAgent: *` line does not apply to Bingbot, whose matcher obeys it (#117).
 
 * Validator: path rows on a group with `User-agent: *` say when they do not hold for Bingbot or Yandex's crawlers, whose matchers can give those another group (#114).
