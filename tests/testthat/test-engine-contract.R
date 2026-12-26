@@ -13,7 +13,7 @@ test_that("both contracts name themselves and share one schema revision", {
   expect_s3_class(ec_v2, "robots_engine_contract_v2")
   expect_identical(ec_v1$contract_id, "robotstxtr.engine-aware/v1")
   expect_identical(ec_v2$contract_id, "robotstxtr.engine-aware/v2")
-  expect_identical(ec_v1$schema_revision, "2026-12-25.2")
+  expect_identical(ec_v1$schema_revision, "2026-12-26.3")
   expect_identical(ec_v2$schema_revision, ec_v1$schema_revision)
 })
 
@@ -39,6 +39,10 @@ test_that("the selection axes are the published closed sets", {
   expect_identical(ec_v1$safety_levels, c("strict", "crawler"))
   expect_identical(ec_v1$url_normalizations, c("rfc3986", "whatwg", "none"))
   expect_named(ec_v1$policy_revisions, ec_v1$robots_policy_rulesets)
+  # A changed cell of the Bing rows needs a new revision here.
+  expect_identical(
+    ec_v1$policy_revisions[["bing"]], "bing-robots-policy-2026-12-26"
+  )
   expect_named(ec_v1$matcher_revisions, ec_v1$matcher_backends)
   expect_identical(
     ec_v1$sibling_versions,
@@ -92,8 +96,9 @@ test_that("each backend publishes its own token policy and semantics", {
 
 test_that("google publishes the crawler-token layer of its documentation", {
   # Google's common-crawler page: seven child tokens read their own group,
-  # then the parent's, then `*`. Its special-case page: four tokens ignore
-  # `*` (catalog family 14).
+  # then the parent's, then `*`. Its special-case page: three tokens ignore
+  # `*` (catalog family 14). APIs-Google, which was the fourth, ignores
+  # robots.txt altogether, so the table does not list it (#144).
   tokens <- ec_v1$matcher_capability$google$crawler_tokens
   children <- c(
     "Googlebot-Image", "Googlebot-Video", "Googlebot-News",
@@ -101,17 +106,16 @@ test_that("google publishes the crawler-token layer of its documentation", {
     "GoogleOther-Video"
   )
   special <- c(
-    "AdsBot-Google", "AdsBot-Google-Mobile", "Mediapartners-Google",
-    "APIs-Google"
+    "AdsBot-Google", "AdsBot-Google-Mobile", "Mediapartners-Google"
   )
   expect_identical(tokens$crawler_token, c(children, special))
   expect_identical(
     tokens$parent_token,
-    c(rep("Googlebot", 5L), rep("GoogleOther", 2L), rep(NA, 4L))
+    c(rep("Googlebot", 5L), rep("GoogleOther", 2L), rep(NA, 3L))
   )
   expect_identical(
     tokens$group_selection,
-    c(rep("exact_else_parent_else_wildcard", 7L), rep("exact_only", 4L))
+    c(rep("exact_else_parent_else_wildcard", 7L), rep("exact_only", 3L))
   )
   expect_true(all(startsWith(
     tokens$source, "https://developers.google.com/crawling/docs/"
@@ -121,7 +125,8 @@ test_that("google publishes the crawler-token layer of its documentation", {
 # --- The status policy table ------------------------------------------------
 
 # design/engine-profiles.md section 4 (status rows) and section 3
-# (over-budget redirects, malformed redirects, empty-authority redirects),
+# (over-budget redirects, malformed redirects, empty-authority redirects,
+# chains past the engine's own limit),
 # written out per cell as
 # action and provenance. "context" is `context_required` with no action;
 # "gap" is `documentation_gap`.
@@ -131,13 +136,16 @@ ec_doc_policy <- list(
     status_other_2xx = "use_rules documented",
     status_206 = "use_rules documented",
     status_4xx = "allow_all documented",
-    status_429 = "gap",
+    status_429 = "context documented",
     status_5xx = "context documented",
     transport = "context documented",
     unreachable_local = "context documented",
     redirect_over_budget = "allow_all documented",
     protocol_error = "gap",
-    redirect_empty_authority = "allow_all observed"
+    redirect_empty_authority = "allow_all observed",
+    redirect_past_engine_limit = "allow_all documented",
+    tls_failure = "context inferred",
+    client_limit = "context application_choice"
   ),
   yandex = c(
     status_200 = "use_rules documented",
@@ -150,7 +158,10 @@ ec_doc_policy <- list(
     unreachable_local = "gap",
     redirect_over_budget = "gap",
     protocol_error = "gap",
-    redirect_empty_authority = "gap"
+    redirect_empty_authority = "gap",
+    redirect_past_engine_limit = "gap",
+    tls_failure = "gap",
+    client_limit = "gap"
   ),
   rfc9309 = c(
     status_200 = "use_rules documented",
@@ -163,14 +174,22 @@ ec_doc_policy <- list(
     unreachable_local = "context documented",
     redirect_over_budget = "allow_all application_choice",
     protocol_error = "gap",
-    redirect_empty_authority = "gap"
+    redirect_empty_authority = "gap",
+    redirect_past_engine_limit = "allow_all application_choice",
+    tls_failure = "context documented",
+    client_limit = "context application_choice"
   ),
-  bing = stats::setNames(
-    rep("gap", 11L),
-    c("status_200", "status_other_2xx", "status_206", "status_4xx",
-      "status_429", "status_5xx", "transport", "unreachable_local",
-      "redirect_over_budget", "protocol_error",
-      "redirect_empty_authority")
+  bing = c(
+    stats::setNames(
+      rep("gap", 11L),
+      c("status_200", "status_other_2xx", "status_206", "status_4xx",
+        "status_429", "status_5xx", "transport", "unreachable_local",
+        "redirect_over_budget", "protocol_error",
+        "redirect_empty_authority")
+    ),
+    redirect_past_engine_limit = "allow_all observed",
+    tls_failure = "gap",
+    client_limit = "gap"
   ),
   assumed_rfc9309 = c(
     status_200 = "use_rules application_choice",
@@ -183,7 +202,10 @@ ec_doc_policy <- list(
     unreachable_local = "context application_choice",
     redirect_over_budget = "allow_all application_choice",
     protocol_error = "gap",
-    redirect_empty_authority = "gap"
+    redirect_empty_authority = "gap",
+    redirect_past_engine_limit = "allow_all application_choice",
+    tls_failure = "context application_choice",
+    client_limit = "context application_choice"
   )
 )
 
@@ -210,6 +232,28 @@ test_that("the policy table is the design document's table, cell by cell", {
                   character(1L))
     expect_identical(got, unname(doc), info = ruleset)
   }
+})
+
+test_that("only Bing reads a chain past its own limit in its own way", {
+  # Bing's own limit is ten; its `redirect_over_budget` cell also covers a
+  # fetch that stopped at five, where Bingbot would go on (#125).
+  table <- ec_v1$policy_table
+  columns <- setdiff(names(table), "category")
+  cells <- function(category) {
+    rows <- table[table$category == category, columns]
+    rows[order(rows$ruleset), ]
+  }
+  over <- cells("redirect_over_budget")
+  past <- cells("redirect_past_engine_limit")
+  same <- vapply(seq_len(nrow(over)), function(i) {
+    identical(as.list(over[i, ]), as.list(past[i, ]))
+  }, logical(1L))
+  expect_identical(over$ruleset[!same], "bing")
+  bing <- past[past$ruleset == "bing", ]
+  expect_identical(bing$policy_reason, "redirect_past_limit_allow_all")
+  expect_identical(
+    bing$policy_source, "design/engine-profiles.md#redirect-handling"
+  )
 })
 
 test_that("no policy cell fabricates an action it does not document", {
@@ -470,4 +514,31 @@ test_that("fetch outcomes with no legacy verdict stay unknown", {
   expect_identical(legacy$fetch_outcome,
                    c("http_error", "missing", "missing"))
   expect_identical(legacy$http_status, c(403L, 404L, 410L))
+})
+
+test_that("a result saved by 0.3.1 converts to the legacy schema (#146)", {
+  # Made by data-raw/engine-results-0.3.1.R.
+  stored <- readRDS(test_path("fixtures", "engine-results-0.3.1.rds"))
+  # Every column the adapter reads is there, or has its NA.
+  fresh <- as_legacy_robots_decisions_v1(robots_evaluate_text_v1(
+    "User-agent: *\nDisallow: /private\n",
+    c("https://a.test/", "https://a.test/private", ""), "ExampleBot",
+    "google", "google"
+  ))
+  text <- as_legacy_robots_decisions_v1(stored$text)
+  expect_identical(text$results, fresh$results)
+  expect_identical(text$robots, fresh$robots)
+
+  url <- as_legacy_robots_decisions_v1(stored$url)
+  expect_identical(url$results$allowed, c(FALSE, TRUE, TRUE, NA))
+  expect_identical(
+    url$results$decision_source,
+    c("rule_disallow", "default_allow", "missing_allow", "input_unknown")
+  )
+  expect_named(url$robots, names(fresh$robots))
+  expect_identical(url$robots$http_status, c(200L, 404L))
+  expect_identical(url$robots$connect_timeout, c(NA_real_, NA_real_))
+  expect_identical(url$robots$redirect_hops, stored$url$evidence$redirect_hops)
+  # It still prints.
+  expect_output(print(stored$url), "robots_engine_decisions_v1")
 })

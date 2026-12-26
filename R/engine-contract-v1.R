@@ -10,6 +10,42 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-12-26.3: robotstxtbing 0.5.0 (#127, #76): `adidxbot` also selects a
+# group whose value is its name followed by a dot or a digit, so its mode is
+# `exact_or_suffix_only`, a new `group_selection` value, in place of
+# `exact_only`; `bingbot`'s `exact_or_suffix_else_wildcard` takes the same two;
+# and three more characters make a rule inert. The bing matcher revision moved,
+# no policy revision did. Both facades publish the selection modes, so both
+# moved.
+#
+# 2026-12-26.2: Google's robots.txt page changed on 2 December 2026 (#139).
+# The google ruleset reads a 429 as it reads a 5xx (`context_required`,
+# `documented`, where it was a `documentation_gap`). The policy table gains
+# two rows per ruleset, `tls_failure` and `client_limit`, for failures that
+# were read from `transport`: under google a TLS failure is `inferred`, and a
+# limit or check of our own `application_choice` (also under rfc9309); no
+# decision moves, every one is `context_required` or a gap as before.
+# `error_class` gains `robots_client_limit`, which tells those failures apart
+# from a `network_error`. And APIs-Google leaves `crawler_tokens` (#144):
+# Google says it ignores robots.txt, so its rows are the plain matcher's
+# reading, `*` included, `application_choice` with a note. So are the rows of
+# every other crawler whose operator says it ignores robots.txt or follows
+# another crawler's group, and a few more gain a note
+# (crawler_token_statements()).
+# The google policy revision moved with it; evidence and results that were
+# saved keep the revision, and the reading, they were made with. Both facades
+# share the results schema, so both moved.
+#
+# 2026-12-26.1: the policy table gains a `redirect_past_engine_limit` row per
+# ruleset, which a chain longer than the ruleset's engine follows now reads in
+# place of `redirect_over_budget` (#125). Under bing it is `allow_all` with
+# provenance `observed` and the new reason `redirect_past_limit_allow_all`:
+# past its ten redirects Bingbot crawled the host as if it had no robots.txt
+# (design/crawler-fetch-probes.md). `redirect_over_budget` stays a gap there,
+# because it also covers a fetch that stopped where Bingbot would go on. Every
+# other ruleset's new cell equals its old one. The bing policy revision moved
+# with that answer. Both facades share the table, so both moved.
+#
 # 2026-12-25.2: `catch_all = TRUE` asks what a crawler that no group names may
 # do (#50). Its rows have an NA `robots_product_token` and the new
 # `group_selection` value `wildcard_only`, and the published reader table gains
@@ -23,6 +59,15 @@ engine_contract_id_v1 <- function() {
 # Bing crawlers obey more field names and some lines with no colon. Both
 # matcher revisions moved, no policy revision did. Both facades publish the
 # selection modes, so both moved.
+#
+# The same unreleased revision also gives the rfc9309 register
+# (`variant_points`) the point `lone_percent` (#126): a `%` without two hex
+# digits after it compares as written, where it was `%25`, so decisions move
+# on a row whose rule or URL holds one. The rfc9309 matcher revision moved.
+#
+# So does the point `refused_rule` (#136): an Allow or Disallow line that the
+# rfc9309 matcher can't read ends the list of User-agent lines, where the next
+# User-agent line joined it, so decisions move on such a body.
 #
 # 2026-12-24.1: evidence and results lose `ssrf_guard`, with the argument it
 # recorded (ADR 0001 section 6, #58). `fetch_allow_ranges` records every range
@@ -241,7 +286,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-25.2"
+  "2026-12-26.3"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -256,7 +301,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-25.2"
+  "2026-12-26.3"
 }
 
 engine_rulesets_v1 <- function() {
@@ -316,10 +361,10 @@ validate_matcher_status_v2 <- function(matcher_status) {
 
 engine_policy_revisions_v1 <- function() {
   c(
-    google = "google-robots-policy-2026-11-12",
+    google = "google-robots-policy-2026-12-26",
     yandex = "yandex-robots-policy-2026-11-28",
     rfc9309 = "rfc9309-policy-2022",
-    bing = "bing-documentation-gap-2026-07-17",
+    bing = "bing-robots-policy-2026-12-26",
     assumed_rfc9309 = "assumed-rfc9309-policy-2026-07-17"
   )
 }
@@ -345,7 +390,8 @@ engine_matcher_availability_v1 <- function() {
 #   exact_only           Merge every group naming this token exactly, and never
 #                        fall back to a wildcard group. A robots.txt with only
 #                        `User-agent: *` therefore constrains this profile not
-#                        at all. (`adidxbot`)
+#                        at all. (No bounded profile since robotstxtbing 0.5.0
+#                        and robotstxtyandex 0.5.0; kept for the readers.)
 #   ranked_names_only    Merge the groups whose value, whole and in any ASCII
 #                        case, is one of a closed list of names, at the highest
 #                        rank present: `YandexAdditionalBot/1.0` first, then
@@ -356,9 +402,15 @@ engine_matcher_availability_v1 <- function() {
 #   exact_or_suffix_else_wildcard
 #                        As `exact_else_wildcard`, but a group also names the
 #                        profile when its value is the token followed by `/`,
-#                        a space or `*` and anything after it (`bingbot/2.0`,
-#                        `bingbot 2.0`, `bingbot*`: Bing's B2 boundary,
-#                        robotstxtbing 0.2.0). (`bingbot`)
+#                        a space or `*` (Bing's B2 boundary, robotstxtbing
+#                        0.2.0), or by a dot or a digit (0.5.0), and anything
+#                        after it: `bingbot/2.0`, `bingbot 2.0`, `bingbot*`,
+#                        `bingbot2`. (`bingbot`)
+#   exact_or_suffix_only As `exact_only`, but a group also names the profile
+#                        when its value is the token followed by a dot or a
+#                        digit and anything after it (`adidxbot2`,
+#                        `adidxbot.x`; robotstxtbing 0.5.0), not by `/`, a
+#                        space or `*`. (`adidxbot`)
 #   prefix_else_wildcard Merge the groups whose value is the longest ASCII
 #                        case-insensitive prefix of the robot's identity
 #                        (`YandexBot/3.0`), at least `Yandex` long; only if
@@ -394,13 +446,13 @@ supported_profiles_row_v1 <- function(profile_id, accepted_token,
 supported_profile_selection_modes_v1 <- function() {
   c(
     "exact_else_wildcard", "exact_only", "exact_or_suffix_else_wildcard",
-    "prefix_else_wildcard", "ranked_names_only"
+    "exact_or_suffix_only", "prefix_else_wildcard", "ranked_names_only"
   )
 }
 
 # The modes, of any backend, that never fall back to the `*` groups.
 star_ignoring_selection_modes_v1 <- function() {
-  c("exact_only", "ranked_names_only")
+  c("exact_only", "exact_or_suffix_only", "ranked_names_only")
 }
 
 # Yandex accepts its main indexing robot, `YandexBot` (the canonical name and
@@ -429,7 +481,8 @@ bing_supported_profiles_v1 <- function() {
   supported_profiles_row_v1(
     profile_id = c("bingbot", "adidxbot"),
     accepted_token = c("bingbot", "adidxbot"),
-    group_selection = c("exact_or_suffix_else_wildcard", "exact_only"),
+    group_selection = c("exact_or_suffix_else_wildcard",
+                        "exact_or_suffix_only"),
     profile_revision = c(
       id$bingbot_profile_revision, id$adidxbot_profile_revision
     )
@@ -461,7 +514,8 @@ google_crawler_selection_modes_v1 <- function() {
 # https://developers.google.com/crawling/docs/crawlers-fetchers/ and read
 # 2026-11-09 (design/engine-profiles.md sections 5a and 10); `source` names
 # each page. The retired Google Favicon and AdsBot-Google-Mobile-Apps rows
-# are left out.
+# are left out, and so is APIs-Google, which ignores robots.txt altogether
+# (crawler_token_statements(), #144).
 # `token_comparison`: the caller's token is compared with `crawler_token`
 # whole and ASCII case-insensitively, with no trimming, prefix or suffix
 # matching (`Googlebot-Image/1.0` is not `Googlebot-Image`). A token not
@@ -477,8 +531,7 @@ google_crawler_tokens_v1 <- function() {
     `GoogleOther-Video` = "GoogleOther"
   )
   ignore_star <- c(
-    "AdsBot-Google", "AdsBot-Google-Mobile", "Mediapartners-Google",
-    "APIs-Google"
+    "AdsBot-Google", "AdsBot-Google-Mobile", "Mediapartners-Google"
   )
   page <- "https://developers.google.com/crawling/docs/crawlers-fetchers/"
   data.frame(
@@ -714,8 +767,14 @@ reader_selection_sources_v1 <- function() {
 
 # The group notes (design/reader-token-model.md section 4.3), each a fixed
 # string with no final period and no `;`, joined by "; " in the order of
-# their ids. Only N5 takes a value. N7, N8 and N9 are set after the match, on
-# the measured token's `inferred` rows (reader_deciding_case_v1()). N6, the
+# their ids. Only N5 and N10 to N12 take a value. N7, N8 and N9 are set after
+# the match, on the measured token's `inferred` rows
+# (reader_deciding_case_v1()). N10 to N12
+# are for a crawler whose operator says it does not follow robots.txt as its
+# row reads (crawler_token_statements(), #144), and take that statement: N10
+# where it ignores robots.txt, always or generally, N11 where it may, N12
+# where it follows another crawler's group. N3 or N13 is for a Yandex robot
+# without a profile (yandex_starless_tokens_v1()). N6, the
 # refusal note for an unrecorded bing or yandex token, was retired when the
 # adapters bound the cores' generic token mode (ROBO-bqfdoimn, U4); its id
 # is not reused.
@@ -781,8 +840,35 @@ reader_group_note_v1 <- function(id, value = NULL) {
       "a `Google-Extended` group beside a `*` group: that such a group does",
       "not bind it, and that a `Google-Extended` group binds it over a `*`",
       "group, are inferred"
+    ),
+    N10 = paste0(
+      value, ": this row is how Google's matcher reads the file for the ",
+      "token, not what the crawler does"
+    ),
+    N11 = value,
+    N12 = value,
+    N13 = paste(
+      "Yandex lists this robot as one that does not take the `User-agent: *`",
+      "rules into account, which this mode does not model"
     )
   )
+}
+
+# Yandex's robots, in lower case, that its list says "No" to under "Takes into
+# account the General rules specified in robots.txt": "they may ignore the
+# file's restrictive directives [...] designed for arbitrary robots
+# (User-agent: *)". Read 2026-12-26 at
+# yandex.com/support/webmaster/en/robot-workings/check-yandex-robots.html
+# Left out: YandexMarket, whose two versions differ, and YandexAdditionalBot,
+# which has a profile.
+yandex_starless_tokens_v1 <- function() {
+  paste0("yandex", c(
+    "accessibilitybot", "additional", "calendar", "checkbot", "combot",
+    "direct", "directdyn", "favicons", "feed", "metrika", "mobilebot",
+    "mobilescreenshotbot", "ontodbapi", "partner", "rca",
+    "renderresourcesbot", "screenshotbot", "searchshop", "tracker",
+    "userproxy", "videoparser"
+  ))
 }
 
 # The recorded tokens of each reader and the row for its unrecorded
@@ -814,11 +900,14 @@ engine_reader_group_selection_v1 <- function() {
     row("google", "recorded", google$crawler_token, google$crawler_token,
         google$parent_token, google$group_selection, "documented",
         google$source, "2026-11-09"),
-    # bingbot's B2 suffix spellings (robotstxtbing 0.2.0) and YandexBot's
-    # prefix rule (robotstxtyandex 0.3.0) carry their later observations.
+    # The suffix spellings of Bing's two (robotstxtbing 0.2.0 and 0.5.0) and
+    # YandexBot's prefix rule (robotstxtyandex 0.3.0) carry their later
+    # observations.
     row("bing", "recorded", bing$accepted_token, bing$accepted_token, na,
         bing$group_selection, "tester_observed", src[["S4"]],
-        c("2026-07-23 and 2026-11-16 to 2026-11-26", "2026-07-23")),
+        c(paste("2026-07-23, 2026-11-16 to 2026-11-26, 2026-12-12 and",
+                "2026-12-16"),
+          "2026-07-23, 2026-12-12 and 2026-12-16")),
     row("yandex", "recorded", yandex$accepted_token, yandex$accepted_token,
         na, yandex$group_selection, "tester_observed", src[["S5"]],
         c("2026-11-30 and 2026-12-04", "2026-11-30 and 2026-12-04",
@@ -875,12 +964,13 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
   tier <- rep(NA_character_, n)
   source <- rep(NA_character_, n)
   # Which notes apply to each row, one column per id in their join order.
-  ids <- sprintf("N%d", 1:5)
+  ids <- sprintf("N%d", c(1:5, 10:13))
   flag <- matrix(FALSE, n, length(ids), dimnames = list(NULL, ids))
   src <- reader_selection_sources_v1()
   lower <- rep(NA_character_, n)
   lower[valid] <- ascii_lower(tokens[valid])
   is_token <- function(x) !is.na(lower) & lower == x
+  says <- rep(NA_character_, n)
   matcher_token <- NULL
   profiles <- NULL
 
@@ -928,6 +1018,17 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
     mode[listed] <- crawler$group_selection[hit[listed]]
     tier[listed] <- "documented"
     source[listed] <- crawler$source[hit[listed]]
+    # An operator says no group binds the first of these, and another group
+    # than this mode's binds the last, so the row's reading is our choice.
+    said <- crawler_token_statements()
+    hit <- match(lower, ascii_lower(said$token))
+    stated <- google & !is.na(hit)
+    says[stated] <- said$says[hit[stated]]
+    ignores <- said$ignores[hit]
+    flag[, "N10"] <- stated & ignores %in% c("always", "generally")
+    flag[, "N11"] <- stated & !is.na(ignores) & ignores == "may"
+    flag[, "N12"] <- stated & is.na(ignores)
+    tier[flag[, "N10"] | flag[, "N12"]] <- "application_choice"
     bounded <- list(
       bing = list(profiles = bing_supported_profiles_v1(), source = "S4",
                   generic = "S11"),
@@ -947,7 +1048,11 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
       tier[generic] <- "project_behavior"
       source[generic] <- src[[entry$generic]]
       family <- generic & !is.na(lower) & startsWith(lower, "yandex")
-      flag[, "N3"] <- flag[, "N3"] | (identical(b, "yandex") & family)
+      if (identical(b, "yandex")) {
+        starless <- family & lower %in% yandex_starless_tokens_v1()
+        flag[, "N3"] <- family & !starless
+        flag[, "N13"] <- starless
+      }
       flag[, "N4"] <- flag[, "N4"] |
         (identical(b, "bing") & generic & is_token("msnbot"))
     }
@@ -964,7 +1069,7 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
     text <- if (id == "N5") {
       reader_group_note_v1(id, reader)
     } else {
-      reader_group_note_v1(id)
+      reader_group_note_v1(id, says[rows])
     }
     note[rows] <- ifelse(
       is.na(note[rows]), text, paste(note[rows], text, sep = "; ")
@@ -2272,7 +2377,8 @@ engine_policy_table_v1 <- function() {
   categories <- c(
     "status_200", "status_other_2xx", "status_206", "status_4xx",
     "status_429", "status_5xx", "transport", "unreachable_local",
-    "redirect_over_budget", "protocol_error", "redirect_empty_authority"
+    "redirect_over_budget", "protocol_error", "redirect_empty_authority",
+    "redirect_past_engine_limit", "tls_failure", "client_limit"
   )
   table <- expand.grid(
     category = categories,
@@ -2345,6 +2451,12 @@ engine_policy_table_v1 <- function() {
     "non_200_allow_all", "documented",
     "design/engine-profiles.md#status-policy"
   )
+  # Google's page, changed 2 December 2026: a 429 is read as a 5xx (#139).
+  set(
+    "status_429", "google", "context_required", NA,
+    "crawler_lifecycle_context_required", "documented",
+    "design/engine-profiles.md#status-policy"
+  )
   set(
     "status_5xx", c("google", "rfc9309"), "context_required", NA,
     "crawler_lifecycle_context_required", "documented",
@@ -2370,6 +2482,31 @@ engine_policy_table_v1 <- function() {
     "crawler_lifecycle_context_required", "application_choice",
     "design/engine-profiles.md#status-policy"
   )
+  # Two failures the transport cells don't fit under every ruleset (#139). A
+  # TLS failure is a network error to RFC 9309, but Google's page names DNS
+  # and networking issues only, so its cell is inferred. Our own limits
+  # (acquire_cause_table()) say nothing of what a crawler would have read, so
+  # no source documents that cell. yandex and bing keep the gap for both.
+  set(
+    "tls_failure", "google", "context_required", NA,
+    "crawler_lifecycle_context_required", "inferred",
+    "design/engine-profiles.md#status-policy"
+  )
+  set(
+    "tls_failure", "rfc9309", "context_required", NA,
+    "crawler_lifecycle_context_required", "documented",
+    "design/engine-profiles.md#status-policy"
+  )
+  set(
+    "tls_failure", "assumed_rfc9309", "context_required", NA,
+    "crawler_lifecycle_context_required", "application_choice",
+    "design/engine-profiles.md#status-policy"
+  )
+  set(
+    "client_limit", c("google", "rfc9309", "assumed_rfc9309"),
+    "context_required", NA, "crawler_lifecycle_context_required",
+    "application_choice", "design/engine-profiles.md#status-policy"
+  )
   # An address-class refusal under `safety_level = "crawler"` reads as the
   # engine reads an unreachable file: the transport cells (ADR 0001 section 3,
   # ROBO-jqwukcog). yandex and bing keep the documentation_gap default.
@@ -2391,6 +2528,26 @@ engine_policy_table_v1 <- function() {
   set(
     "redirect_over_budget", "google", "evaluated", "allow_all",
     "redirect_over_budget_as_404", "documented",
+    "design/engine-profiles.md#redirect-handling"
+  )
+  # A chain with more redirects than the engine follows, wherever the fetch
+  # stopped: read as an over-budget chain, except under bing. Bingbot follows
+  # ten and then crawled the host as if it had no robots.txt, on four dates
+  # (design/crawler-fetch-probes.md, #125). Its `redirect_over_budget` keeps
+  # the gap: a fetch that stopped short of ten does not show what lies there.
+  set(
+    "redirect_past_engine_limit", c("rfc9309", "assumed_rfc9309"),
+    "evaluated", "allow_all", "redirect_over_budget_allow_all",
+    "application_choice", "design/engine-profiles.md#redirect-handling"
+  )
+  set(
+    "redirect_past_engine_limit", "google", "evaluated", "allow_all",
+    "redirect_over_budget_as_404", "documented",
+    "design/engine-profiles.md#redirect-handling"
+  )
+  set(
+    "redirect_past_engine_limit", "bing", "evaluated", "allow_all",
+    "redirect_past_limit_allow_all", "observed",
     "design/engine-profiles.md#redirect-handling"
   )
   # A Location with an empty authority (`https:///host/x`): Googlebot did not
@@ -2630,6 +2787,7 @@ expand_engine_argument_v1 <- function(x, n, argument, choices) {
       paste0("robotstxtr_invalid_", argument)
     )
   }
+  x <- bare_strings(x)
   if (length(x) == 1L) {
     x <- rep(x, length.out = n)
   } else if (length(x) != n) {
@@ -2661,6 +2819,7 @@ expand_product_token_v1 <- function(token, n) {
       "robotstxtr_invalid_robots_product_token_type"
     )
   }
+  token <- bytes_as_utf8_v1(bare_strings(token))
   if (length(token) == 1L) {
     return(rep(token, length.out = n))
   }
@@ -3102,11 +3261,11 @@ ceiling_cut_readable_v1 <- function(evidence, ruleset,
 
 # The policy a redirect chain settles by itself, whatever it ended in, or
 # NULL (redirect_reach_v1()). Past the engine's own limit it never saw that
-# end, so the row is the ruleset's `redirect_over_budget` cell, as it is when
-# the fetch itself stops there. A chain a `redirect_limit` under five cut
+# end, so the row is the ruleset's `redirect_past_engine_limit` cell, also
+# when the fetch itself stops there. A chain a `redirect_limit` under five cut
 # short says nothing of an engine that follows five. When the fetch ran out
-# while the engine could go on ("fetch_exhausted"), the cell is that same
-# one, by its evidence status.
+# while the engine could go on ("fetch_exhausted"), the cell is
+# `redirect_over_budget`, by its evidence status.
 redirect_policy_v1 <- function(evidence, ruleset, policy_table, reader) {
   reach <- redirect_reach_v1(
     redirect_count = evidence$redirect_count,
@@ -3121,17 +3280,30 @@ redirect_policy_v1 <- function(evidence, ruleset, policy_table, reader) {
   }
   if (identical(reach, "past_engine_limit")) {
     return(policy_table_result_v1(
-      policy_table, "redirect_over_budget", ruleset
+      policy_table, "redirect_past_engine_limit", ruleset
     ))
   }
   NULL
+}
+
+# The policy-table category of a fetch that failed before a response could be
+# read, from its `error_class`: a TLS failure, a limit or check of our own, or
+# any other failure of the network.
+transport_category_v1 <- function(error_class) {
+  if (identical(error_class, "robots_tls_error")) {
+    "tls_failure"
+  } else if (identical(error_class, "robots_client_limit")) {
+    "client_limit"
+  } else {
+    "transport"
+  }
 }
 
 # The policy-table category of fetched evidence.
 policy_category_v1 <- function(evidence) {
   status <- evidence$evidence_status
   if (identical(status, "transport_fail")) {
-    "transport"
+    transport_category_v1(evidence$error_class)
   } else if (identical(status, "unreachable_local")) {
     "unreachable_local"
   } else if (identical(status, "redirect_over_budget")) {
@@ -3462,35 +3634,35 @@ yandex_matcher_revision_v1 <- function() {
   )
 }
 
-# The frozen identity of the vendored robotstxtbing 0.4.0 payload (BI-V2-PIN /
-# BI-V2-IDENTITY, re-pinned by design/robotstxtbing-integration-v5-spec.md).
+# The frozen identity of the vendored robotstxtbing 0.5.0 payload (BI-V2-PIN /
+# BI-V2-IDENTITY, re-pinned by design/robotstxtbing-integration-v6-spec.md).
 # These eight fields single-source the Bing matcher revision and the separately
 # inspectable identity metadata published on the contract accessor. They MUST
 # byte-equal the corresponding inst/vendor/robotstxtbing/MANIFEST.dcf fields;
 # the seven contract_info() fields reconcile against the compiled ground truth
 # bing_native_contract_info(), and the composed MatcherRevision below
 # byte-equals the manifest's MatcherRevision. `payload_commit` is the
-# owner-approved pin: the annotated tag object for tag 0.4.0 (the value the
+# owner-approved pin: the annotated tag object for tag 0.5.0 (the value the
 # manifest's MatcherRevision embeds), not its target commit.
 bing_matcher_identity_v1 <- function() {
   list(
-    library_version = "0.4.0",
-    payload_commit = "acef122c7acf9aa84caab47d72a60da36d2f5b32",
+    library_version = "0.5.0",
+    payload_commit = "14bcfdfa3306371481d3c5cf88047ce3bc85b4b8",
     contract_id = "robotstxtbing-v2",
-    contract_revision = "0.4.0",
-    parser_revision = "0.4.0",
-    bingbot_profile_revision = "bingbot-2026-12-24.1",
-    adidxbot_profile_revision = "adidxbot-2026-12-24.1",
+    contract_revision = "0.5.0",
+    parser_revision = "0.5.0",
+    bingbot_profile_revision = "bingbot-2026-12-26.1",
+    adidxbot_profile_revision = "adidxbot-2026-12-26.1",
     release_manifest_sha256 = paste0(
-      "8f9cb35a555e6280a15cfc3839f3108e",
-      "4395f66ab90ae43b651c6e1cce20d1fe"
+      "c5e278e730fc9e16860deb36a23d84cc",
+      "5b4ec88e8c0a7765e859edd342033d07"
     )
   )
 }
 
 # Compose the frozen Bing identity into the serialized MatcherRevision string.
 # The format is fixed by design/robotstxtbing-integration-v2-spec.md SS14 (kept
-# by design/robotstxtbing-integration-v5-spec.md) and MUST byte-equal the
+# by design/robotstxtbing-integration-v6-spec.md) and MUST byte-equal the
 # MatcherRevision field in inst/vendor/robotstxtbing/MANIFEST.dcf.
 bing_matcher_revision_v1 <- function() {
   id <- bing_matcher_identity_v1()
@@ -3970,7 +4142,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     url_normalization <- agent
   }
   preprocessed <- preprocess_matcher_url_v1(
-    url, url_normalization, url_steps, decision_only = decision_only
+    bytes_as_utf8_v1(url), url_normalization, url_steps,
+    decision_only = decision_only
   )
   policy_revisions <- engine_policy_revisions_v1()
   matcher_registry <- validate_matcher_registry_v1(matcher_registry)
@@ -4194,7 +4367,9 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' the longest ASCII case-insensitive prefix of `YandexBot/3.0`, at least
 #' `Yandex` long (`group_selection = "prefix_else_wildcard"`), and `bingbot`
 #' also the groups naming `bingbot` followed by `/`, a space or `*`
-#' (`"exact_or_suffix_else_wildcard"`). Since `2026-12-25.1`
+#' (`"exact_or_suffix_else_wildcard"`). Since `2026-12-26.3` a dot or a digit
+#' after the name counts too, for `bingbot` and for `adidxbot`
+#' (`"exact_or_suffix_only"`, which never reads `*`). Since `2026-12-25.1`
 #' `YandexAdditionalBot` selects the groups named `YandexAdditionalBot/1.0`,
 #' else those named `YandexAdditional`, `YandexAdditional/`,
 #' `YandexAdditional/1.0`, `YandexAdditionalBot`, `YandexAdditionalBot/`,
@@ -4212,10 +4387,13 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' it, and `"choice"` when a MAY or a silent point picks it; and
 #' `rfc9309_basis_points` names the variant points that moved it (ids of
 #' `matcher_capability$rfc9309$variant_points`, joined by `"; "`, `NA` when
-#' `"required"`). A row whose basis would need more than 512 evaluations
-#' stops early: it is `"choice"`, its points those found so far followed by
-#' the marker `closure_limit`, and there `"choice"` means the stronger basis
-#' was not established, not that readings disagree.
+#' `"required"`). A row whose basis would need more than 512 evaluations, or
+#' too much work to match its rules under every reading, stops early: it is
+#' `"choice"`, its points those found so far followed by the marker
+#' `closure_limit`, and there `"choice"` means the stronger basis was not
+#' established, not that readings disagree. The decision is never affected.
+#' The work limit is for hostile files made to take long; it counts work,
+#' not time, so a row gives the same answer on every machine.
 #' `"required"` means invariance over that published model,
 #' not a proof that every conforming implementation answers the same: the
 #' RFC does not close the set of recoveries from malformed input. Both
@@ -4254,8 +4432,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `Google-InspectionTool` and `Google-CloudVertexBot` list `Googlebot`;
 #' `GoogleOther-Image` and `GoogleOther-Video` list `GoogleOther`) obeys the
 #' groups naming its own token, else those naming its parent token, else
-#' `*`; the two are never merged. `AdsBot-Google`, `AdsBot-Google-Mobile`,
-#' `Mediapartners-Google` and `APIs-Google` ignore `*`, so with no group of
+#' `*`; the two are never merged. `AdsBot-Google`, `AdsBot-Google-Mobile` and
+#' `Mediapartners-Google` ignore `*`, so with no group of
 #' their own they are allowed, with no line. The token is compared whole and
 #' ASCII case-insensitively (`Googlebot-Image/1.0` is not listed). For these
 #' tokens the result follows what Google documents for its crawlers; it is
@@ -4273,6 +4451,21 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `"claude-user"`), any other token's as given; see below.
 #' [allowed_by_robots_text()] and [allowed_by_robots_url()] apply none of
 #' this layer.
+#'
+#' Some crawlers ignore robots.txt, say their operators: always (`Slackbot`,
+#' and `APIs-Google`, `Google-Safety`, `GoogleDocs` and others of Google's) or
+#' generally (`Perplexity-User`, and Google's user-triggered fetchers, such as
+#' `FeedFetcher-Google`, `Google-Agent` and `Google-Read-Aloud`). On the
+#' `google` backend without an agent reader, a row for one of them is how
+#' Google's matcher reads the file for that token, `*` included, not what the
+#' crawler does: its `group_selection_provenance` is
+#' `"application_choice"` and its `group_note` says so. The note also says
+#' where an operator states that robots.txt may not always apply
+#' (`Amzn-User`, `ChatGPT-User`, `Storebot-Google`) and that `Applebot`
+#' follows a `Googlebot` group where the file has none of its own, another
+#' `"application_choice"` row. Until
+#' schema revision `2026-12-26.2` `APIs-Google` was one of the crawlers above
+#' that ignore only `*`.
 #'
 #' The Yandex backend is active (since schema revision `2026-07-18.2`). An
 #' evaluated Yandex row publishes `reason` as one of `default_allow`,
@@ -4431,9 +4624,10 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `2026-12-06.1` `"exact_or_suffix_else_wildcard"` for `bingbot` and
 #' `"prefix_else_wildcard"` for `YandexBot` and `Yandex`, and since
 #' `2026-12-25.1` `"ranked_names_only"` for `YandexAdditionalBot`, and since
-#' `2026-12-25.2` `"wildcard_only"` under `catch_all = TRUE`);
-#' `group_selection_provenance`, one
-#' of `robots_engine_contract_v1()$readers$group_selection_provenances`
+#' `2026-12-25.2` `"wildcard_only"` under `catch_all = TRUE`, and since
+#' `2026-12-26.3` `"exact_or_suffix_only"` for `adidxbot`);
+#' `group_selection_provenance`, one of
+#' `robots_engine_contract_v1()$readers$group_selection_provenances`
 #' (`documented`, `tester_observed`, `observed`, `assumed`,
 #' `application_choice`, `project_behavior`, and since schema revision
 #' `2026-11-29.1` `inferred`); `group_selection_source`;
@@ -4447,8 +4641,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' backend, and any other token on the google backend is Google's
 #' documented own group, else `*` (`documented`). On `bing` and `yandex`
 #' the recorded profiles keep their tester-observed mode, and any other
-#' token is assigned the cores' generic mode (`project_behavior`) and is
-#' refused by the core until it arrives, with a note saying so; `msnbot` on
+#' token is assigned the cores' generic mode (`project_behavior`), which
+#' decides it since schema revision `2026-12-07.1`; `msnbot` on
 #' the `bing` backend and a token starting with `yandex` on the `yandex`
 #' backend carry a note on the
 #' vendor tier this mode does not model. `group_token` keeps its meaning,
@@ -4622,9 +4816,10 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' 500 KiB and parses the first part (documented); robotstxtr matches the
 #' complete lines of the first 512,000 bytes. Bing: no size limit or
 #' behavior is recorded (documentation gap); a `bing` ruleset row of a cut
-#' body stays `incomplete_evidence`, and the `bing` matcher has a project
-#' safety limit of 2,097,152 bytes, the package's own and not a Bing
-#' limit. Yandex documents a 500 KB limit with no unit, over which the
+#' body within the ten redirects Bingbot follows stays
+#' `incomplete_evidence`, and the `bing` matcher has limits of
+#' its own, the package's and not Bing's (see "Limits of the Bing matcher"
+#' below). Yandex documents a 500 KB limit with no unit, over which the
 #' site is open (documented); a Yandex tester run of 2026-07-17
 #' (`YDX-zhkgttrw`) showed no size message up to 512,000 bytes, its first
 #' at 512,001, and every rule still evaluated (tester). robotstxtr takes
@@ -4666,7 +4861,10 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'   session's native encoding is UTF-8 or ASCII (the C locale), and converted
 #'   from the native encoding otherwise; one marked `"latin1"` is converted,
 #'   and one marked `Encoding = "bytes"` is used verbatim.
-#' @param url A character vector of URLs to evaluate.
+#' @param url A character vector of URLs to evaluate. The Yandex and Bing
+#'   backends refuse a URL without a scheme, such as `"/go"` or `"a.test/go"`,
+#'   under every `url_normalization`
+#'   (`reason = "invalid_request_target"`).
 #' @param robots_product_token A matcher-profile selector: a robots.txt
 #'   `User-agent:` group label, NOT an HTTP `User-Agent` crawler identity. It is
 #'   never sent as a header. A character vector of length one or `length(url)`.
@@ -4761,6 +4959,34 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `"catch_all" %in% names(formals(robots_evaluate_text_v1))`. The column
 #' `catch_all` of `robots_engine_contract_v1()$readers$readers` says which
 #' readers take it.
+#'
+#' @section Limits of the Bing matcher:
+#' The `bing` backend gives no answer over the limits below, where the other
+#' three backends read the file. They are this package's, set to bound the
+#' work of a call, and say nothing about Bing. Over one of the first five, a
+#' row has `matcher_status = "matcher_input_limit_exceeded"`,
+#' `error_class = "robots_matcher_input_limit_exceeded"`, `url_decision = NA`
+#' and one of these as its `reason`:
+#'
+#' * `body_limit_exceeded`: the file has more than 2,097,152 bytes;
+#' * `line_length_limit_exceeded`: a line, comments included, has more than
+#'   65,536 bytes;
+#' * `record_limit_exceeded`: the file has more than 65,536 lines that Bing's
+#'   parser reads as a directive;
+#' * `rule_limit_exceeded`: the file has more than 16,384 `Allow` and
+#'   `Disallow` lines;
+#' * `request_target_limit_exceeded`: the URL's path and query have more than
+#'   65,536 bytes. Only that URL's row is affected; the other four take every
+#'   URL of the file.
+#'
+#' A URL that takes too much work to match, as a long one can with many
+#' rules full of `*`, has
+#' `matcher_status = "matcher_work_limit_exceeded"`,
+#' `reason = "work_limit_exceeded"` and
+#' `error_class = "robots_matcher_work_limit_exceeded"`. The third status of
+#' this matcher that the contract lists, `unsupported_profile`, is for a token
+#' outside the identifier rule, which is refused as input before it gets there
+#' (see Details).
 #'
 #' @section Experimental URL steps:
 #' `url_steps` (since schema revision `2026-12-03.1`,
@@ -4903,7 +5129,7 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
     matcher_backend <- fixed$backend
   }
   url_normalization <- validate_url_normalization_v1(url_normalization)
-  validate_url_type(url)
+  url <- validate_url_type(url)
   n <- length(url)
   token <- expand_product_token_v1(robots_product_token, n)
   ruleset <- expand_engine_argument_v1(
@@ -4943,7 +5169,9 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #' user-agent group selection. Each matcher backend is authoritative only for
 #' its own vendor semantics; the Google backend accepts any valid Google robots
 #' product token and returns Google semantics for it, while the Yandex and Bing
-#' backends decide only their recorded vendor profiles and RFC 9309
+#' backends decide their recorded vendor profiles as the vendors' testers
+#' were observed to, and any other token by a generic rule labeled
+#' `project_behavior`. RFC 9309
 #' behavior is available only under the `rfc9309` backend. See
 #' `robots_engine_contract_v1()$matcher_capability`. Under the `google`
 #' ruleset with the `google` backend, the Google crawler tokens in
@@ -4969,10 +5197,11 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #' cut at it holds that window and the byte after it. With `max_bytes =
 #' 512000`, the default of [allowed_by_robots_url()], the byte after the
 #' window is not stored, and a line whose line break is byte 512,001 is
-#' dropped. A cut body is matched only under the `google` ruleset with the
-#' `google` backend, and only when it stored at least 512,000 bytes; a
-#' smaller google cut is `incomplete_evidence`, and other rulesets read a cut
-#' as `design/engine-profiles.md` section 7 sets out.
+#' dropped. A cut body is matched under two pairs, the `google` ruleset with
+#' the `google` backend and the `rfc9309` ruleset with the `rfc9309` backend,
+#' and only when it stored at least 512,000 bytes; a smaller cut is
+#' `incomplete_evidence`. What the other rulesets make of a cut is in
+#' [robots_evaluate_text_v1()], under "What a robots.txt over the limit does".
 #'
 #' `url_normalization` decides the URL the matcher reads, as in
 #' [robots_evaluate_text_v1()]. The `/robots.txt` to fetch is built from the
@@ -4999,11 +5228,22 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #' and five for `"gemini"`; `robots_engine_contract_v1()$redirect_limits`)
 #' gets the policy of a chain over that limit, whatever file or status lay
 #' behind it: under `google` `allow_all` with `policy_reason =
-#' "redirect_over_budget_as_404"`. `rfc9309` and `assumed_rfc9309` have no
+#' "redirect_over_budget_as_404"`, and under `bing` `allow_all` with
+#' `policy_reason = "redirect_past_limit_allow_all"`, as observed. A fetch
+#' that stopped at five to nine redirects stays undecided under `bing`, which
+#' would go on. `rfc9309` and `assumed_rfc9309` have no
 #' maximum, since RFC 9309 section 2.3.1.2 only permits giving up after five,
 #' so they read the file reached. A chain that a `redirect_limit` under five
 #' cut short is `not_evaluated` with `policy_reason =
 #' "redirect_limit_below_five"` under every ruleset.
+#'
+#' The `bing` ruleset, and so `reader = "bing"`, decides no fetched file:
+#' Microsoft's pages do not say what Bingbot does with any HTTP status, a 200
+#' included, so every row has
+#' `policy_reason = "policy_documentation_gap"` and `url_decision = NA`. To
+#' match a fetched file with the Bing matcher, name the pair that takes the
+#' statuses as RFC 9309 does: `robots_policy_ruleset = "assumed_rfc9309"` with
+#' `matcher_backend = "bing"`.
 #'
 #' `reader` reads the fetched file as in [robots_evaluate_text_v1()], and
 #' fetches with `fetch_user_agent`, never as the agent. The `"claude"`
@@ -5097,9 +5337,9 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
                                    url_normalization = "rfc3986",
                                    reader = NULL, url_steps = NULL,
                                    redirect_limit = 5L,
-                                   connect_timeout = NULL,
-                                   catch_all = FALSE) {
-  validate_url_type(url)
+                                    connect_timeout = NULL,
+                                    catch_all = FALSE) {
+  url <- validate_url_type(url)
   settings <- checked_fetch_settings(
     timeout = timeout, max_bytes = max_bytes,
     fetch_user_agent = fetch_user_agent,
@@ -5145,7 +5385,9 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
   # "whatwg" reading the matcher reads the WHATWG serialization instead, so
   # no split exists: the origin is keyed from that serialization, the URL
   # the rows are matched on, as robots_evaluate_text_v1() matches it.
-  key_url <- url_origin_input_v1(url, url_normalization, url_steps, reader)
+  key_url <- url_origin_input_v1(
+    bytes_as_utf8_v1(url), url_normalization, url_steps, reader
+  )
   origin <- robots_origin(key_url)
   url_valid <- !is.na(origin)
   # Screened before the fetch, so a refused row costs no request
@@ -5226,6 +5468,9 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
 #' `decision_source = "policy_disallow_all"` and no matched line, supplied
 #' or fetched. The `policy_note` column is not carried over. Rows built
 #' without those readers convert as before.
+#'
+#' A result saved by an earlier version converts too. What that version did not
+#' record is `NA`.
 #'
 #' @param x A `robots_engine_decisions_v1` object using the Google policy and
 #'   Google matcher backend for every row.
@@ -5335,6 +5580,12 @@ as_legacy_robots_decisions_v1 <- function(x) {
     stringsAsFactors = FALSE
   )
   evidence <- x$evidence
+  # A result saved by robotstxtr 0.3.1 has no connect timeout (#146).
+  if (is.null(evidence$acquisition_connect_timeout_seconds)) {
+    evidence$acquisition_connect_timeout_seconds <- rep(
+      NA_real_, nrow(evidence)
+    )
+  }
   body_size <- rep(NA_integer_, nrow(evidence))
   present <- which(evidence$body_present)
   body_size[present] <- evidence$stored_bytes[present]
@@ -5384,7 +5635,7 @@ as_legacy_robots_decisions_v1 <- function(x) {
 print.robots_engine_decisions_v1 <- function(x, ...) {
   result <- x$results
   display_header(x)
-  if (nrow(result) > 0L) {
+  if (display_has_rows(result)) {
     cat("  decisions: ", display_tally(result$url_decision), "\n", sep = "")
     display_preview(result[c(
       "input_id", "robots_policy_ruleset", "matcher_backend",

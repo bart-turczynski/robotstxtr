@@ -68,9 +68,9 @@ bp_backends <- c("yandex", "bing")
 # --- The published table ----------------------------------------------------
 
 test_that("the published profile tables are exactly the recorded sets", {
-  # design/reader-token-model.md section 7: bingbot exact-or-suffix and
-  # adidxbot exact-only; YandexBot and its alias Yandex prefix-matching,
-  # YandexAdditionalBot by ranked names.
+  # design/reader-token-model.md section 7: bingbot and adidxbot
+  # exact-or-suffix, adidxbot without `*`; YandexBot and its alias Yandex
+  # prefix-matching, YandexAdditionalBot by ranked names.
   expect_identical(
     bp_profiles("yandex")[, c("accepted_token", "group_selection")],
     data.frame(
@@ -85,7 +85,8 @@ test_that("the published profile tables are exactly the recorded sets", {
     bp_profiles("bing")[, c("accepted_token", "group_selection")],
     data.frame(
       accepted_token = c("bingbot", "adidxbot"),
-      group_selection = c("exact_or_suffix_else_wildcard", "exact_only"),
+      group_selection = c("exact_or_suffix_else_wildcard",
+                          "exact_or_suffix_only"),
       stringsAsFactors = FALSE
     )
   )
@@ -164,7 +165,7 @@ test_that("the wildcard fallback follows the published group_selection", {
       res <- bp_eval_matched(backend, wildcard_body, token)
       expect_identical(res$matcher_status, "evaluated", info = token)
       if (profiles$group_selection[i] %in%
-            c("exact_only", "ranked_names_only")) {
+            c("exact_or_suffix_only", "ranked_names_only")) {
         # The `*` group is invisible to such a profile.
         expect_identical(res$url_decision, "allow", info = token)
         expect_identical(res$reason, "default_allow", info = token)

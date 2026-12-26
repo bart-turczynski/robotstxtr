@@ -74,6 +74,16 @@ native_text_as_written <- function(info = l10n_info(),
   drops_top_bit
 }
 
+# Strings that the matchers and rurl read, one per row. One marked "bytes" is
+# the bytes it holds, marked UTF-8 whatever they are, as a robots.txt with that
+# mark is read (text_body_bytes_v1()): R refuses to translate it, with an
+# error that would end the call for every other row (#143).
+bytes_as_utf8_v1 <- function(x) {
+  marked <- Encoding(x) == "bytes"
+  Encoding(x[marked]) <- "UTF-8"
+  x
+}
+
 # Does R drop the top bit of an unmarked byte above 0x7f in this session?
 #
 # In a C session, Windows neither refuses nor escapes such a byte: enc2utf8(),
@@ -97,8 +107,8 @@ native_drops_top_bit <- function() {
 # otherwise escape each non-ASCII byte as "<xx>", or on Windows turn it into
 # another ASCII character. Any other string is returned unchanged: one marked
 # latin1, or unmarked in an 8-bit native locale, is still converted by the
-# boundary, and one marked "bytes" still raises its translation error there.
-# Names stay.
+# boundary, and one marked "bytes" would raise its translation error there
+# (bytes_as_utf8_v1() comes first). Names stay.
 url_native_as_utf8_v1 <- function(url, info = l10n_info()) {
   if (!is.character(url)) {
     url <- as.character(url)

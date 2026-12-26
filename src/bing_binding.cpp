@@ -176,6 +176,7 @@ cpp11::list robotstxtr_bing_eval_batch_(cpp11::list bodies,
   parsed.reserve(static_cast<std::size_t>(n_bodies));
   body_len.reserve(static_cast<std::size_t>(n_bodies));
   for (R_xlen_t b = 0; b < n_bodies; ++b) {
+    cpp11::check_user_interrupt();
     body_bytes.push_back(raw_sexp_to_bytes(bodies[b]));
     const std::string& bytes = body_bytes.back();
     parsed.push_back(robotstxtbing::Policy::Parse(std::string_view(bytes)));
@@ -197,6 +198,7 @@ cpp11::list robotstxtr_bing_eval_batch_(cpp11::list bodies,
   cpp11::writable::strings selection_tier(n_rows);
 
   for (R_xlen_t r = 0; r < n_rows; ++r) {
+    cpp11::check_user_interrupt();  // a time limit or Ctrl-C (#137)
     const int idx1 = ids[r];
     if (idx1 < 1 || static_cast<R_xlen_t>(idx1) > n_bodies) {
       cpp11::stop("body index out of range");
@@ -324,10 +326,12 @@ cpp11::writable::strings robotstxtr_bing_extract_request_target_(
   const std::string no_fragment =
       (hash == std::string::npos) ? url : url.substr(0, hash);
 
-  // 2. Locate the scheme/authority boundary "://". A URL that passed ordinary
-  //    HTTP(S) validation always contains it; its absence is a lexical failure.
+  // 2. Locate the scheme/authority boundary "://". Its absence is a lexical
+  //    failure, and so is a '/' or '?' in front of it: that URL has no scheme
+  //    (RFC 3986 section 3.1), and the "://" is in its path or query (#141).
   const std::size_t scheme = no_fragment.find("://");
-  if (scheme == std::string::npos) {
+  if (scheme == std::string::npos ||
+      no_fragment.find_first_of("/?") < scheme) {
     out[0] = cpp11::r_string(NA_STRING);
     return out;
   }

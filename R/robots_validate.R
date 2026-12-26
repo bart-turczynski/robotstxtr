@@ -176,11 +176,12 @@ validation_unsupported <- c(
 #'   \code{bing_rule_inert_unicode} \tab warning \tab
 #'     A well-formed UTF-8 Allow or Disallow value holds a character in
 #'     the package's Bing backend's adopted inert set: U+0081, U+008D,
-#'     U+008F, U+0090, U+009D, U+00A0--U+00FF, U+0301, U+0304, U+0305,
-#'     U+0308, U+030A or U+0327. Names the code point, UTF-8 bytes and
-#'     byte column. The set follows Bing Tester Disallow observations for
-#'     Bingbot and AdIdxBot, on one or two dates per character; Allow,
-#'     wildcard forms and generic-token behavior are inferred. This is
+#'     U+008F, U+0090, U+009D, U+00A0--U+00FF, U+0110, U+0301, U+0304,
+#'     U+0305, U+0308, U+030A, U+0327, U+2019 or U+20AC. Names the code
+#'     point, UTF-8 bytes and byte column. The set follows Bing Tester
+#'     Disallow observations for Bingbot and AdIdxBot, on one or two dates
+#'     per character; Allow, wildcard forms and generic-token behavior are
+#'     inferred. This is
 #'     not verified crawler behavior. Only for a rule in a group Bingbot or
 #'     AdIdxBot selects, as for \code{bing_rule_raw_non_ascii}: a rule in
 #'     a group neither selects, or before any User-agent line, gets no
@@ -202,7 +203,7 @@ validation_unsupported <- c(
 #'     the package's Bing parser refuses. For them the
 #'     package's Bing matcher compares the rule byte for byte, so it matches
 #'     the raw URL but not the percent-encoded one, which Google's matcher
-#'     blocks; Bing's tester did the same for a raw rule above U+00FF, and
+#'     blocks; Bing's tester did the same for a raw Cyrillic rule, and
 #'     matched an escaped rule only to the identically escaped URL. Names
 #'     the crawlers and each character's code point, UTF-8 bytes and byte
 #'     column, and advises adding the escaped form while keeping the raw
@@ -313,7 +314,8 @@ validation_unsupported <- c(
 #'     value holds a look-alike character (below), whatever the token, as
 #'     no byte compare matches it; the token read is a documented Google
 #'     crawler token the value did not mean (\code{Googlebot Image}, read
-#'     as \code{Googlebot}); the value is led by \code{*} (below); or it is
+#'     as \code{Googlebot}); the value is led by \code{*} (below), also
+#'     where Google's matcher reads it as \code{*}; or it is
 #'     a User-Agent header naming a Google token (below).
 #'     Otherwise info: a version suffix
 #'     (\code{Googlebot/2.1}) or a trailing \code{*}, as the token read is
@@ -338,8 +340,15 @@ validation_unsupported <- c(
 #'     through another of its lines. Where those groups allow a path the
 #'     line's group disallows, as Google's matcher reads both, the row names
 #'     the path; on a body cut at \code{max_bytes} it states no group. The
-#'     Bing and Yandex
-#'     matchers do not cut the value. A value that is valid UTF-8 and holds
+#'     package's Bing and Yandex matchers do not cut the value, but a longer
+#'     one can still name a crawler of theirs: where the token read is one
+#'     (\code{bingbot/2.0}, \code{YandexBot/3.0}, \code{Yandex/1.0}), the row
+#'     says whether that matcher gives the crawler the group. A value of
+#'     \code{*}, a space or tab and more, such as \code{* (all robots)} or a
+#'     no-break space nobody sees, is \code{*} to Google's matcher alone: a
+#'     warning names the matchers that do not read it so (info where the group
+#'     has a plain \code{User-agent: *} line too).
+#'     A value that is valid UTF-8 and holds
 #'     a look-alike character, from a closed list of common ones (Unicode
 #'     hyphens and dashes such as U+2011, U+2212 and U+FF0D, U+FF3F
 #'     FULLWIDTH LOW LINE, and some Cyrillic and Greek letters that look
@@ -704,27 +713,32 @@ validation_unsupported <- c(
 #'     A named User-agent group lacks \code{User-agent: *} Disallows that
 #'     block a path its own rules allow, so its crawlers may crawl it: the
 #'     group replaces \code{User-agent: *} for them instead of adding to it.
-#'     Says so when the group holds no Disallow. Info, not a warning, for an
-#'     explicit grant: \code{Allow: /} or an empty \code{Disallow:} and no
-#'     other Disallow. Not for a full block, nor for
-#'     \code{AdsBot-Google}, \code{AdsBot-Google-Mobile},
-#'     \code{Mediapartners-Google} and \code{APIs-Google}, which ignore
-#'     \code{User-agent: *} anyway. Anchored on the group's first User-agent
-#'     line. Not reported for a body cut at \code{max_bytes}. \cr
+#'     Says so when the group holds no Disallow, and which rules to repeat in
+#'     it, the \code{User-agent: *} Allows among them. Info, not a warning, for
+#'     an explicit grant: \code{Allow: /} or an empty \code{Disallow:} and no
+#'     other Disallow. Info too, and nothing to repeat, for a group of Disallows
+#'     alone where \code{User-agent: *} disallows the whole site. Not for a full
+#'     block, nor for
+#'     \code{AdsBot-Google}, \code{AdsBot-Google-Mobile} and
+#'     \code{Mediapartners-Google}, which ignore \code{User-agent: *} anyway,
+#'     or a crawler that always ignores robots.txt, says Google
+#'     (\code{APIs-Google}, \code{Google-Safety}). Anchored on the group's
+#'     first User-agent line. Not reported for a body cut at
+#'     \code{max_bytes}. \cr
 #'   \code{allow_reopens_wildcard_disallow} \tab warning or info \tab
 #'     An Allow in a named User-agent group reopens a path that
 #'     \code{User-agent: *} disallows and the group's own Disallows block
 #'     (\code{Disallow: /} with \code{Allow: /company}, where
 #'     \code{User-agent: *} disallows \code{/company/search/}). Names each
 #'     path with the Allow and the \code{User-agent: *} Disallow, ten at
-#'     most. Info, not a warning, when only an every-path Allow such as
+#'     most, and what to repeat or remove to keep them blocked. Info, not a
+#'     warning, when only an every-path Allow such as
 #'     \code{Allow: /} reopens them (an explicit grant). Not for
-#'     \code{AdsBot-Google}, \code{AdsBot-Google-Mobile},
-#'     \code{Mediapartners-Google} and \code{APIs-Google}. Anchored on the
-#'     group's first User-agent line. Past a fixed amount of work, as for
-#'     \code{rule_slash_split}, a path for one of Yandex's or Bing's crawlers
-#'     is not named and \code{rule_check_stopped} says so. Not reported for a
-#'     body cut at \code{max_bytes}. \cr
+#'     the crawlers \code{wildcard_disallows_not_inherited} leaves out.
+#'     Anchored on the group's first User-agent line. Past a fixed amount of
+#'     work, as for \code{rule_slash_split}, a path for one of Yandex's or
+#'     Bing's crawlers is not named and \code{rule_check_stopped} says so.
+#'     Not reported for a body cut at \code{max_bytes}. \cr
 #'   \code{wildcard_rules_not_inherited} \tab info \tab
 #'     A named User-agent group lacks some \code{User-agent: *} rules, which
 #'     its crawlers therefore do not obey; rules
@@ -820,9 +834,8 @@ validation_unsupported <- c(
 #'     Sitemap or Crawl-delay, so that group's rules also reach the agents
 #'     before it; the message names those agents, the rule lines, a full
 #'     block, and where Bing and Yandex end the group, or that their reading
-#'     of a line is untested (for a colon-less `Crawl-delay 5`, what Bing's
-#'     tester did with one there; for another colon-less Disallow or
-#'     Crawl-delay, the similar line the tester saw).
+#'     of a line is untested (for a colon-less Disallow, with the similar line
+#'     Bing's tester saw).
 #'     Anchored on the joined line. \cr
 #'   \code{user_agent_joined_across_blank} \tab info \tab
 #'     A User-agent line shares a group with the agents before it across
@@ -906,6 +919,18 @@ validation_unsupported <- c(
 #'     \code{*} stands right before that \code{?} (\code{/*?sort=}, not
 #'     \code{/a*b?sort=}). Not reported for a body cut at \code{max_bytes}.
 #'     \cr
+#'   \code{allow_end_anchor_query} \tab info \tab
+#'     An \code{Allow} for one path that ends in \code{$} (\code{Allow: /$})
+#'     opens \code{/} but not \code{/?utm_source=x}, which the \code{Disallow}
+#'     for the whole site still blocks. Reported only when that Allow decides
+#'     the path and a Disallow that matches every path decides the same path
+#'     with a query added, under every rule the crawlers have; an Allow for one
+#'     query alone (\code{Allow: /?utm_source=}) does not silence it, and one
+#'     for any query (\code{Allow: /?}) does. One row per group of crawlers, on
+#'     its first User-agent line, listing five Allows at most, then a count.
+#'     Past a fixed amount of work, as for \code{rule_slash_split}, Allows get
+#'     no row and \code{rule_check_stopped} says so. Not reported for a body
+#'     cut at \code{max_bytes}. \cr
 #'   \code{rule_query_parameter_valueless} \tab info \tab
 #'     A Disallow pattern ends in a query parameter and its \code{=}, with
 #'     nothing after the \code{=} but \code{*} (\code{/*?s=},
@@ -1057,6 +1082,7 @@ validation_unsupported <- c(
 #'     \code{allow_opens_for_some} (one check),
 #'     \code{rule_wildcard_length_split}, \code{rule_slash_pair},
 #'     \code{rule_slash_split}, \code{rule_end_anchor_query},
+#'     \code{allow_end_anchor_query},
 #'     \code{rule_query_parameter_valueless},
 #'     \code{allow_reopens_through_query},
 #'     \code{rule_render_resource_blocked},
@@ -1125,6 +1151,16 @@ validation_unsupported <- c(
 #'     not read as rules, or in a group the NUL changes, are counted; a value
 #'     the NUL only shortens is not. Reported even for a body cut at
 #'     \code{max_bytes}. \cr
+#'   \code{file_over_size_limit} \tab warning \tab
+#'     The file is longer than a crawler takes. Google reads its first 512,000
+#'     bytes, and the message names the last line in them: the group and rule
+#'     codes above read the lines up to there and no later one, also where they
+#'     speak of another crawler, such as Bing's, whose matcher in this package
+#'     reads the whole file. Yandex documents a limit of 500 KB. Claude-User was
+#'     observed to fetch no page of a site whose file is over 500,000 bytes, so
+#'     above that size no row says what it may fetch. One per file. Not
+#'     reported for an HTML body in the default view, whose rows name the
+#'     readers of each line. \cr
 #'   \code{body_truncated} \tab warning \tab
 #'     The body exceeded \code{max_bytes}; only lines before the cut were read
 #'     (beside \code{compressed_body}, none was, and the row says so). The
@@ -1303,9 +1339,10 @@ validation_unsupported <- c(
 #' listed, as rules that may be meant as exceptions. An empty `Allow:` does not
 #' cancel a full block.
 #'
-#' In a file with a line that only Bing's own crawlers obey (below), Bingbot
-#' or AdIdxBot may obey a `*` rule that one of these three rows names; the row
-#' then says so and keeps the rest to Google and Yandex.
+#' The package's Bing matcher can give Bingbot or AdIdxBot a `*` rule that one
+#' of these three rows names, such as one below a misspelled `UserAgent: *`
+#' line, or in a file with a line that only Bing's own crawlers obey (below).
+#' The row then says so and keeps the rest to Google and Yandex.
 #'
 #' A lost `*` Disallow is a `wildcard_disallows_not_inherited` warning when a
 #' path it matches (the pattern with each `*` as nothing or `x`, and unless it
@@ -1317,7 +1354,9 @@ validation_unsupported <- c(
 #' `allow_reopens_wildcard_disallow`. A group
 #' of only Allows warns too. An explicit grant (`Allow: /`, or an empty
 #' `Disallow:`, with no other Disallow) lifts every `*` Disallow but is almost
-#' always deliberate, so it is reported as info. The crawlers that ignore
+#' always deliberate, so it is reported as info. So is a group of Disallows
+#' alone beside a `*` Disallow of the whole site: a file that lets some crawlers
+#' in and keeps the others out looks like that. The crawlers that ignore
 #' `User-agent: *` whether or not a group names them get no warning, and
 #' their info row says the `*` rules never applied to them.
 #'
@@ -1341,6 +1380,18 @@ validation_unsupported <- c(
 #' (`Disallow: /` with `Allow: /`), the group grants everything on purpose, so
 #' the row is info.
 #'
+#' Both rows say what to do if the group was meant to keep those paths blocked,
+#' and only where the package's Google, Bing and Yandex matchers, asked about
+#' the changed rules, then block them, block no path that both the crawler and a
+#' crawler no group names could fetch before, and open none. To repeat a `*`
+#' Disallow can take a `*` Allow with it: with `Disallow: /wp-admin/` alone,
+#' `/wp-admin/admin-ajax.php` would be blocked too. An Allow of the group that
+#' no `*` Disallow outranks has to be removed (the longest rule wins, and an
+#' Allow wins a tie; RFC 9309 section 2.2.2). There is no such advice where the
+#' group names another crawler too, where a parser groups its User-agent lines
+#' another way, where more than ten paths or Allows would have to be named, or
+#' past a fixed amount of work in a very large file.
+#'
 #' The three wildcard codes name each crawler by its value as written. When
 #' Google's matcher cuts that value (`Peer39_Crawler`, read as `Peer`), the
 #' message adds a sentence naming the cut values and their lines, five at
@@ -1348,18 +1399,34 @@ validation_unsupported <- c(
 #' crawler going by the full value does not match the group the row names.
 #' A merged row names only its cut values there.
 #'
-#' The package's Yandex matcher gives Yandex's crawlers the groups of other
-#' names than their own too (`YandexAdditional` for `YandexAdditionalBot`), or
-#' prefers one name to another (`YandexBot` to `Yandex`, `YandexBot/3.0` to
-#' `YandexBot`). It ends a group at a blank or comment line between two
-#' User-agent lines, and reads no misspelled `UserAgent:` line. So the three
-#' wildcard codes leave out a name that starts with `Yandex` when the rules of
-#' its groups are not the ones that matcher gives the crawler.
-#' `rule_slash_split`, `rule_end_anchor_query`,
+#' The package answers for some crawlers with a reader of their own: Bing's
+#' matcher for Bingbot and AdIdxBot, Yandex's for a name that starts with
+#' `Yandex`, and one each for the AI fetchers ChatGPT-User, Claude-User and
+#' GoogleAgent-URLContext. It can give a crawler other rules than those of the
+#' groups that name it, or match a rule otherwise. Yandex's matcher gives its
+#' crawlers the groups of other names than their own too (`YandexAdditional` for
+#' `YandexAdditionalBot`), or prefers one name to another (`YandexBot` to
+#' `Yandex`, `YandexBot/3.0` to `YandexBot`); it ends a group at a blank or
+#' comment line between two User-agent lines, and reads no misspelled
+#' `UserAgent:` line. Bing's knows AdIdxBot by its name alone or before a dot or
+#' a digit, not by `adidxbot/2.0`. ChatGPT-User
+#' obeys `OAI-SearchBot` groups, and GoogleAgent-URLContext `Google-Extended`
+#' ones.
+#'
+#' So the three wildcard codes leave out such a crawler when its reader gives it
+#' a rule of another group or none of its own, and of one that gets only some of
+#' the rules of its groups they speak as if there were no others (a line such as
+#' `Disalow: /`, which Yandex's matcher does not read, blocks nothing for
+#' YandexBot). `allow_all_disallow`, when it says whom a group's rules are for,
+#' leaves such a crawler out unless its reader gives it all rules of its groups
+#' and no others. `rule_slash_pair`,
+#' `rule_slash_split`, `rule_end_anchor_query`, `allow_end_anchor_query`,
 #' `rule_query_parameter_valueless`, `rule_render_resource_blocked`,
-#' `allow_reopens_through_query` and `rule_prefix_sibling` leave out, for every
-#' crawler of a group with such a name, a rule that the matcher decides
-#' otherwise or does not give the crawler. Asking it counts as work too: in a
+#' `allow_reopens_through_query` and `rule_prefix_sibling` ask the reader of
+#' each such crawler that the group names and, for a `User-agent: *` group,
+#' those of Bingbot and of Yandex's crawlers where no group names them. A row
+#' that does not hold for all of them says for whom it does and for whom not,
+#' and there is none where it holds for nobody. Asking counts as work too: in a
 #' very long file a check can end there, and its `rule_check_stopped` row says
 #' so.
 #'
@@ -1389,19 +1456,16 @@ validation_unsupported <- c(
 #' matcher reads as malformed (an empty name, a name outside ASCII, or no
 #' colon after a recognized field name; a byte-order mark leading line 1
 #' among them; `design/robotstxtbing-v2-spec.md` section 9.2) as untested on
-#' Bing. On one capture date (2026-12-12), Bing's tester ended a run of
-#' stacked User-agent lines at a colon-less `Disallow /x` and at a
-#' colon-less `Crawl-delay 5`, the second for a cause the capture leaves
-#' open. The package's Bing matcher ends the run at the first for Bingbot and
-#' AdIdxBot, and reads through it for any other crawler and through the second
-#' for all of them. A line of
-#' exactly `Crawl-delay 5`, byte for byte, is said to end the run there
-#' instead; any other colon-less Disallow or
-#' Crawl-delay line stays untested, and the message names the similar line
-#' the tester saw. (A colon-less `Disallow /x` is a rule to Google, so no
-#' stack message reaches it.) A line with no colon led by any other word ends
-#' the
-#' group on Bing (rule 2a, robotstxtbing 0.2.0). A
+#' Bing. In two captures (2026-12-12 and 2026-12-16), Bing's tester ended a run
+#' of stacked User-agent lines at a colon-less `Disallow /x` and at a
+#' colon-less `Crawl-delay 5`, and read through a line of one unknown word. The
+#' package's Bing matcher ends the run at the first for Bingbot and AdIdxBot
+#' only, and does as the tester did with the other two for every crawler. A
+#' colon-less Disallow that is no rule to it stays untested, and the message
+#' names the similar line the tester saw. (A colon-less `Disallow /x` is a rule
+#' to Google, so no stack message reaches it.) `Crawl-delay` or an unknown word
+#' ends the group on Bing when more words follow it on a line with no colon
+#' (rule 2a, robotstxtbing 0.5.0). A
 #' User-agent line Bing or Yandex does not read as one is said to be so, and so
 #' is a parser that joins the lines but, at a later User-agent line, starts
 #' another group that takes rules from theirs. Another
@@ -1433,12 +1497,11 @@ validation_unsupported <- c(
 #' `User-agent` typo among them, but for those that Bingbot and AdIdxBot
 #' obey, below (`design/engine-disagreements.md` class 1; a
 #' line it reads as malformed, an empty name, a name outside ASCII or no
-#' colon after a recognized field name, is named as untested on Bing instead
-#' (a colon-less `Crawl-delay 5` with what Bing's tester did with one, and
-#' another colon-less Disallow or Crawl-delay with the similar line, as
-#' above),
-#' a line with no colon led by any other word ends the group there (rule
-#' 2a), and a crawler on a line Bing
+#' colon after a recognized field name, is named as untested on Bing instead,
+#' a colon-less Disallow with the similar line, as above;
+#' a line with no colon ends the group there when more words follow
+#' `Crawl-delay` or an unknown word, and is read through when an unknown word
+#' stands alone, rule 2a), and a crawler on a line Bing
 #' or Yandex does not read as User-agent gets nothing there, while one
 #' whose break is followed by no line it reads as User-agent before the
 #' rules still gets them); an info when only blank or comment lines do,
@@ -1468,8 +1531,7 @@ validation_unsupported <- c(
 #' run is offered only to agents meant to
 #' share them, since it makes the User-agent lines adjacent, and only when
 #' no other line left in the group, from its first line to its first rule,
-#' still ends it on Bing, is untested there or, as `Crawl-delay 5`, ended one
-#' on Bing's tester; it
+#' still ends it on Bing or is untested there; it
 #' names Yandex as reading
 #' one group only when no blank, comment or other line left does so there.
 #' What Bing and Yandex give is read from the last line naming each earlier
@@ -1492,7 +1554,10 @@ validation_unsupported <- c(
 #' does not follow every one of the groups, or is not blocked. Where Bing or
 #' Yandex, as it parses the file, does not give the crawler the rules of those
 #' groups, or the full block and the empty `Disallow:`, the message leaves that
-#' engine out and gives no advice. A repeat is
+#' engine out and gives no advice. The advice on a full block and an empty
+#' `Disallow:` says what to write in place of a line and never to delete it, as
+#' the User-agent lines of a group left without a rule join the next group (RFC
+#' 9309 section 2.2.1). A repeat is
 #' reported once per later group with a rule and
 #' crawler, and a line a `user_agent_joined_*`, `user_agent_cut` or
 #' `wildcard_rules_not_inherited` report already owns, or a policy-token
@@ -1684,7 +1749,10 @@ validation_unsupported <- c(
 #' line applies the earlier one too, as the same rule, to every crawler that
 #' follows the later line in that matcher's own groups, and none would join two
 #' groups without the later line: otherwise deleting it would change what one
-#' of them decides (a repeat through a cut
+#' of them decides. Where a group would be left without a rule if all of its
+#' lines with such a row or a `disallow_tied_by_allow` one went, each of these
+#' rows says to keep its line, or to put an empty `Allow:` in its place (a
+#' repeat through a cut
 #' User-agent value, below, speaks of Google alone). Of these matchers, only
 #' Google's applies a line with a missing colon, a longer key or an accepted
 #' typo, but for the lines Bingbot and AdIdxBot obey, above, which
@@ -1716,9 +1784,10 @@ validation_unsupported <- c(
 #' rule shares a whole value with the repeat's group, as `User-agent: Foo`
 #' beside `User-agent: Foo` and `User-agent: 1bot` does, a matcher that
 #' compares the whole value merges them too, and the row keeps the plain
-#' message. A value the package's Bing matcher reads as bingbot (rule B2:
-#' the token followed by `/`, a space or `*`, as in `bingbot/2.0`) shares
-#' bingbot's whole value here, so `bingbot` beside `bingbot/2.0` also keeps
+#' message. A value the package's Bing matcher reads as one of its crawlers
+#' (`bingbot` followed by `/`, a space, `*`, a dot or a digit, as in
+#' `bingbot/2.0`; `adidxbot` followed by a dot or a digit) shares that
+#' crawler's whole value here, so `bingbot` beside `bingbot/2.0` also keeps
 #' the plain message. So do `YandexAdditionalBot`, `YandexAdditionalBot/`,
 #' `YandexAdditionalBot/1` and `YandexAdditionalBot/1.`, which the package's
 #' Yandex matcher reads as one name, and so do `YandexAdditional`,
@@ -1752,9 +1821,9 @@ validation_unsupported <- c(
 #' Groups merge here on the whole User-agent value, folded to ASCII lower
 #' case, so a twin only Google's cut merge supplies keeps the row, as a
 #' matcher that compares the whole value, such as the package's Yandex
-#' matcher, misses the URL. A value Bing reads as bingbot (rule B2: the
-#' token followed by `/`, a space or `*`, as in `bingbot/1.0`) merges with
-#' bingbot's groups, as the package's Bing matcher merges them, and
+#' matcher, misses the URL. A value Bing reads as one of its crawlers, above,
+#' such as `bingbot/1.0`, merges with that crawler's groups, as the package's
+#' Bing matcher merges them, and
 #' `YandexAdditionalBot/1` with `YandexAdditionalBot`'s, as its Yandex
 #' matcher does. `*`
 #' and named crawlers are kept apart. A group no crawler reads, as under an
@@ -1810,8 +1879,8 @@ validation_unsupported <- c(
 #' merge as the matchers merge them, every row keeps the original line
 #' numbers, and a row is reported only where every crawler the group names
 #' agrees. `rule_slash_pair` merges on the whole User-agent value, a value
-#' the package's Bing matcher reads as bingbot (rule B2, as in
-#' `bingbot/2.0`) merging with `bingbot`, and one its Yandex matcher ranks
+#' the package's Bing matcher reads as one of its crawlers (`bingbot/2.0`)
+#' merging with that crawler's name, and one its Yandex matcher ranks
 #' with `YandexAdditionalBot` (`YandexAdditionalBot/1`) with that, so a pair
 #' only Google's cut merge forms gets no row; `rule_slash_split` is
 #' reported only where the whole-value merge and Google's merge give the
@@ -1904,6 +1973,16 @@ validation_unsupported <- c(
 #' package's tests add each line to the group and check on
 #' Google's matcher that every query URL the row shows becomes disallowed
 #' and that only URLs the added pattern matches change.
+#'
+#' `allow_end_anchor_query` reads an Allow for one literal path: led by `/`,
+#' with no `*` and no `?`, and ending in its only `$`. The path is that value
+#' without the `$`, and the query is `?x=1`, then `?y=2`, then `?z=3`, where an
+#' earlier one comes out otherwise. A Disallow for the whole site is `/`, `*`,
+#' `/*` and the like. Where a rule about queries (`Disallow: /*?`) or about a
+#' part of the site (`Disallow: /search` with `Allow: /search$`) decides, there
+#' is no row, as the file then says on purpose what the note would say. A path
+#' with a `.` or `..` segment, or one no URL carries, is left out, as for
+#' `rule_end_anchor_query`.
 #'
 #' `rule_query_parameter_valueless` reads a non-empty Disallow whose
 #' canonical value is led by `/` or `*` and ends in a parameter name
@@ -2048,7 +2127,8 @@ validation_unsupported <- c(
 #' `empty_disallow_with_full_block`,
 #' `rule_query_parameter_position`, `rule_query_crawl_not_index`,
 #' `rule_slash_pair`, `rule_slash_split`,
-#' `rule_end_anchor_query`, `rule_query_parameter_valueless`,
+#' `rule_end_anchor_query`, `allow_end_anchor_query`,
+#' `rule_query_parameter_valueless`,
 #' `allow_reopens_through_query`, `rule_render_resource_blocked`,
 #' `rule_prefix_sibling`,
 #' `user_agent_groups_same_rules` and the AI-training codes follow Google's
@@ -2166,10 +2246,11 @@ robots_validate_text <- function(robots_txt, source_id = "supplied",
 #' Validate a robots.txt document with no work limit
 #'
 #' Validates `robots_txt` as [robots_validate_text()] does, but runs the
-#' ten checks that [robots_validate_text()] reads within a fixed amount
+#' eleven checks that [robots_validate_text()] reads within a fixed amount
 #' of work (`disallow_tied_for_some` with `allow_opens_for_some`,
 #' `rule_wildcard_length_split`, `rule_slash_pair`, `rule_slash_split`,
-#' `rule_end_anchor_query`, `rule_query_parameter_valueless`,
+#' `rule_end_anchor_query`, `allow_end_anchor_query`,
+#' `rule_query_parameter_valueless`,
 #' `allow_reopens_through_query`, `rule_render_resource_blocked`,
 #' `rule_prefix_sibling`, and `allow_reopens_wildcard_disallow` for Yandex's
 #' and Bing's crawlers) with no limit.
@@ -2303,7 +2384,7 @@ validate_supplied_text <- function(robots_txt, source_id, budget = NULL,
 #' `acquisition_redirect_empty_authority`,
 #' `acquisition_redirect_downgrade`, `acquisition_redirect_non_http`,
 #' `acquisition_transport_failed` (a timeout, TLS, network or malformed-response
-#' failure) and
+#' failure, or a limit of robotstxtr's own, which the message then says) and
 #' `acquisition_safety_refused`. The message names the outcome and what
 #' Google, Yandex and Bing may do, or says that an engine's behavior is not
 #' documented. A refusal is robotstxtr's own safety choice, so its message
@@ -2478,7 +2559,7 @@ validate_per_line <- function(per_line) {
 print.robots_validations <- function(x, ...) {
   documents <- x$documents
   display_header(x)
-  if (nrow(documents) > 0L) {
+  if (display_has_rows(documents)) {
     print(
       cbind(
         document = seq_len(nrow(documents)),
@@ -2490,7 +2571,7 @@ print.robots_validations <- function(x, ...) {
       row.names = FALSE
     )
   }
-  if (nrow(documents) > 0L || nrow(x$diagnostics) > 0L) {
+  if (display_has_rows(documents) || display_has_rows(x$diagnostics)) {
     display_hint(x, "documents", "diagnostics", "map")
   }
   invisible(x)
@@ -2803,7 +2884,7 @@ html_bing_lines <- function(views) {
 
 # The lines every Bing reader uses in the canonical inventory `native`.
 # `any_group` and `names_agent` as in html_native_lines(); by default a line
-# naming bingbot with a suffix (`bingbot/2.0`) counts too.
+# naming one of Bing's crawlers with a suffix (`bingbot/2.0`) counts too.
 html_bing_canonical_lines <- function(native, any_group = FALSE,
                                       names_agent = NULL) {
   if (is.null(native$groups)) {
@@ -2881,19 +2962,6 @@ bing_crawler_follows <- function(views) {
     list(own = html_bing_crawler_lines(own),
          exact = html_bing_crawler_lines(exact),
          dropped = own$rules$line[!own$rules$group_id %in% selected])
-  })
-}
-
-# By Bing crawler, the lines of the rules it obeys on Bing (`bing`, from
-# bing_crawler_follows()) and those Yandex's matcher gives its token
-# (`yandex`).
-bing_yandex_rule_lines <- function(bytes, follows) {
-  tokens <- names(follows)
-  yandex <- stats::setNames(yandex_rule_lines(bytes, tokens), tokens)
-  lapply(stats::setNames(nm = tokens), function(token) {
-    own <- follows[[token]]$own
-    list(bing = as.integer(names(own)[own %in% c("allow", "disallow")]),
-         yandex = yandex[[token]])
   })
 }
 
@@ -3072,7 +3140,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # `per_line`: keep every row of a code however many there are; FALSE gives
   # summarize_bulk_rows()'s one row for many (ROBO-nvifltak) and, on an HTML
   # body, html_body_kept()'s rows only (ROBO-xwldycai).
-  # `budget` is the work budget of the ten checks that stop at one and
+  # `budget` is the work budget of the eleven checks that stop at one and
   # say so in a rule_check_stopped row: NULL gives each its default
   # (slash_budget(), rule_length_budget()), Inf none (robots_validate_full(),
   # ROBO-zaefexrc). Inf also lifts the near-miss rows' limits
@@ -3098,7 +3166,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # the site's. `byte_size` stays the stored size; the file's real end was
   # never read, so `final_newline` is NA.
   doc <- validation_document(readable_body(bytes, body_truncated), bytes,
-                             body_truncated)
+                             body_truncated, budget)
   log <- validation_log(doc$raw_lines)
   report_bytes(doc, log)
   known <- validation_known_findings(doc)
@@ -3734,6 +3802,10 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
   claude <- !is.na(claude_at)
   cut_effect$effect[claude] <- paste0(user_agent_cut_kept_sentence(), ". ",
                                       whole_value$sentence[claude_at[claude]])
+  # A crawler of Bing's or Yandex's: the package's own matcher for it says.
+  own <- agent_own_matcher_clause(agents$value, agents$key)
+  cut_effect$effect[!is.na(own)] <- paste0(user_agent_cut_kept_sentence(),
+                                           own[!is.na(own)])
   read_as <- ifelse(
     nzchar(token),
     sprintf(paste0(
@@ -3889,7 +3961,11 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
                               "read this value differently.")
   message[nzchar(lookalike)] <- paste(message[nzchar(lookalike)],
                                       lookalike[nzchar(lookalike)])
-  message <- user_agent_cut_rfc_once(message)
+  message <- user_agent_cut_rfc_once(
+    message, sum(agent_value_ignored(
+      all_agents$value[all_agents$noted]
+    ))
+  )
   check_rows("user_agent_cut", agents$line, message,
              severity = ifelse(decided$warn, "warning", "info"))
 }
@@ -3898,7 +3974,7 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
 # "exact_only") and that no User-agent line of each row's group (`group`;
 # `all_agents`, every User-agent line) reads, for the exceptions of the
 # kept fallback and the `*`-led tail (ROBO-ipzkxzhg): `crawlers` names them
-# ("Google's crawler that ignores `*` (APIs-Google)", plural for more, ""
+# ("Google's crawler that ignores `*` (AdsBot-Google)", plural for more, ""
 # for none) and `one` says whether one is left. In a body over Google's
 # 512,000 bytes (`over_window`) a line of the group may lie past what Google
 # reads, so none is left out.
@@ -4394,14 +4470,15 @@ user_agent_cut_unknown_clause <- function() {
 # RFC 9309's sentence (owner's decision 2026-12-02, ROBO-frmysrfv), once per
 # file: on the first of `message` (user_agent_cut rows in line order) that
 # carries the "unknown" clause, right after it, with a count of the other
-# rows that carry it, so a file of many cut lines does not repeat it.
-user_agent_cut_rfc_once <- function(message) {
+# lines such a reader ignores, `ignored` in all, so a file of many cut lines
+# does not repeat it.
+user_agent_cut_rfc_once <- function(message, ignored) {
   clause <- user_agent_cut_unknown_clause()
   holds <- grep(clause, message, fixed = TRUE)
   if (length(holds) == 0L) {
     return(message)
   }
-  others <- length(holds) - 1L
+  others <- ignored - 1L
   sentence <- paste0(
     clause, " RFC 9309's product token holds only letters, '_' and '-' ",
     "(section 2.2.1), so a reader that holds to it ignores this line, as ",
@@ -4841,6 +4918,11 @@ user_agent_near_miss_ascii <- function(values) {
 # - `recorded`: FALSE where Google's matcher only stands in.
 user_agent_near_miss_reader <- function(token, table) {
   low <- ascii_lower(token)
+  # A second name of a crawler goes by that crawler's rules.
+  if (low %in% names(yandex_second_names)) {
+    token <- yandex_second_names[[low]]
+    low <- ascii_lower(token)
+  }
   row <- which(table$token_class == "recorded" &
                  ascii_lower(table$robots_product_token) == low)
   if (length(row) > 0L) {
@@ -5434,7 +5516,8 @@ user_agent_near_miss_message <- function(value, token, operator, purpose,
            "correct name may change nothing."), operator[ignoring]
   )
   fix <- sprintf(" Write `%s` if that crawler is meant.", token)
-  other <- goes_by != token
+  other <- goes_by != token &
+    !ascii_lower(token) %in% names(yandex_second_names)
   fix[other] <- sprintf(
     " Naming `%s` would not bind it either: it obeys a group naming `%s`%s.",
     token[other], goes_by[other],
@@ -5492,9 +5575,6 @@ ai_reader_tokens <- function() {
 # from the value (`agents$key`, ASCII case-insensitive, RFC 9309 section
 # 2.2.1), so `chatgpt-user` and `ChatGPT-User/1.0` name ChatGPT-User. A line
 # whose token runs on into a glued directive key (`misnamed`) names no crawler.
-# `read` (one per User-agent line, TRUE where the line ends inside Google's
-# 512,000 bytes) keeps a line past them out of all three checks: Google does
-# not read it.
 # - named_group_not_obeyed (warning): one per file, on the first
 #   ChatGPT-User line of the first group naming ChatGPT-User and not
 #   OAI-SearchBot, with a count of the other such groups, so a file of many
@@ -5515,18 +5595,15 @@ ai_reader_tokens <- function() {
 #   google_agent_literal() of the User-agent lines.
 # Each is a pass over the lines and rules, so linear in both. A cut body is
 # skipped by the caller: a line past the cut could name the missing token.
-ai_reader_group_diagnostics <- function(groups, read = NULL, literal) {
+ai_reader_group_diagnostics <- function(groups, literal) {
   all_agents <- groups$agents
-  if (is.null(read)) {
-    read <- rep(TRUE, nrow(all_agents))
-  }
-  agents <- all_agents[nzchar(all_agents$key) & !all_agents$misnamed & read, ,
+  agents <- all_agents[nzchar(all_agents$key) & !all_agents$misnamed, ,
                        drop = FALSE]
   search_groups <- unique(agents$group[agents$key == "oai-searchbot"])
   found <- c(
     list(ai_training_rows(), chatgpt_user_group_row(agents, search_groups)),
     if (length(search_groups) == 0L) {
-      list(chatgpt_wildcard_group_row(groups, agents, read))
+      list(chatgpt_wildcard_group_row(groups, agents))
     },
     agent_family_partial_rows(agents, function(tokens) {
       literal(tokens)[match(agents$line, all_agents$line)]
@@ -5588,13 +5665,10 @@ chatgpt_user_group_row <- function(agents, search_groups) {
 
 # wildcard_group_not_obeyed, for a file where no group names OAI-SearchBot:
 # NULL when its `*` groups restrict nothing.
-chatgpt_wildcard_group_row <- function(groups, agents, read) {
+chatgpt_wildcard_group_row <- function(groups, agents) {
   all_agents <- groups$agents
   rules <- groups$rules
   global <- groups$groups$group[groups$groups$global]
-  if (!all(read)) {
-    global <- global[global %in% all_agents$group[all_agents$global & read]]
-  }
   # A Disallow that a byte-identical Allow in the `*` groups ties
   # restricts nothing: the Allow wins the tie (disallow_tied_by_allow).
   allowed <- rules$value[rules$type == "allow" & !rules$empty &
@@ -5687,34 +5761,24 @@ agent_family_partial_rows <- function(agents, literal) {
 # - Only Disallows count: an Allow never does. Those `skip` names (a
 #   Disallow an identical Allow ties, which restricts nothing) are left out.
 # - The groups are Claude-User's, as slash_claude_applies() picks them:
-#   those naming it when any group does, else the `*` groups. `read` (one
-#   per User-agent line) and `rule_read` (one per rule) are FALSE for a line
-#   ending past Google's 512,000 bytes, which then does not count: a
-#   Claude-User line past them leaves Claude-User to `*`.
+#   those naming it when any group does, else the `*` groups.
 # One warning per file, on the first such Disallow, with a count of the
 # other lines, so a file of many is not flooded. Linear in the lines.
 # - When another of those groups' Disallows already matches every URL the
 #   first line is written for, the message names its line (ROBO-gsidvwio):
 #   query_slash_cover().
-query_slash_diagnostics <- function(groups, read = NULL, rule_read = NULL,
-                                    skip = integer()) {
+query_slash_diagnostics <- function(groups, skip = integer()) {
   agents <- groups$agents
   rules <- groups$rules
-  if (is.null(read)) {
-    read <- rep(TRUE, nrow(agents))
-  }
-  if (is.null(rule_read)) {
-    rule_read <- rep(TRUE, nrow(rules))
-  }
-  named <- agents$key == "claude-user" & !agents$misnamed & read
+  named <- agents$key == "claude-user" & !agents$misnamed
   applies <- if (any(named)) {
     unique(agents$group[named])
   } else {
-    unique(agents$group[agents$global & read])
+    unique(agents$group[agents$global])
   }
   value <- rules$value
   query <- sub("^[^?]*[?]", "", value, useBytes = TRUE)
-  hit <- which(rules$type == "disallow" & !rules$empty & rule_read &
+  hit <- which(rules$type == "disallow" & !rules$empty &
                  rules$group %in% applies & !rules$line %in% skip &
                  (startsWith(value, "/") | startsWith(value, "*")) &
                  grepl("?", value, fixed = TRUE) &
@@ -5723,7 +5787,7 @@ query_slash_diagnostics <- function(groups, read = NULL, rule_read = NULL,
     return(ai_training_rows())
   }
   others <- length(hit) - 1L
-  mine <- !rules$empty & rule_read & rules$group %in% applies
+  mine <- !rules$empty & rules$group %in% applies
   cover <- query_slash_cover(
     value[[hit[[1L]]]],
     which(rules$type == "disallow" & mine & !rules$line %in% skip),
@@ -5968,8 +6032,8 @@ ai_training_near_miss_rows <- function(agents, near, exact) {
 # segment (nothing but blank or comment lines between) before any other.
 # Bing ends a group at a field with a colon and an ASCII name, a Google
 # `User-agent` typo among them (`design/engine-disagreements.md` class 1;
-# stack_break_lines()), and reads one it takes as malformed untested (but for
-# a colon-less Disallow or Crawl-delay, bing_stack_reading()); Yandex
+# stack_break_lines()), and reads one it takes as malformed untested
+# (bing_stack_reading()); Yandex
 # ends one at a blank or comment line or one with a colon that is not
 # User-agent to it (class 1's Yandex form), and reads a line with no colon
 # untested. ai_training_stacked_engines() says which, and
@@ -6242,12 +6306,11 @@ ai_training_stacked_engines <- function(agents, parsed, token_rows, other,
   yandex <- yandex_stack_position(end, unread)
   # Bing ends the run at a line it reads as a field other than User-agent,
   # Allow or Disallow (a Google `User-agent` typo with a colon among them),
-  # or at a line with no colon led by a word that names no field (rule 2a);
-  # one it reads as malformed coming first, such as a line with no colon led
-  # by a field name, is untested there (stack_break_lines(); ROBO-ndiuemji,
-  # ROBO-gkwhuxhz), but for a line of the shape at which Bing's tester ended
-  # a run, and with the similar line named for any other colon-less
-  # Disallow or Crawl-delay (bing_stack_reading(); ROBO-twkgigtz).
+  # or at some with no colon (rule 2a, bing_colonless_kinds()); one it reads
+  # as malformed coming first, such as a line with no colon led by a field
+  # name, is untested there (stack_break_lines(); ROBO-ndiuemji,
+  # ROBO-gkwhuxhz), with the similar line named for a colon-less Disallow
+  # (bing_stack_reading(); ROBO-twkgigtz).
   bing_end <- between(breaks$bing_end)
   bing_unread <- between(breaks$bing_unread)
   bing_unread[!is.na(bing_end) & !is.na(bing_unread) &
@@ -6452,18 +6515,17 @@ bing_stack_unavailable <- function(end, unread, not_agent) {
 #   colon-less one only Bing's own crawlers obey, any other field with
 #   a colon and an ASCII name, such as Sitemap, Crawl-delay, a Google
 #   `User-agent` typo (but one that `bing`, as Bingbot's or AdIdxBot's
-#   kinds, holds as "agent") or `Crawl delay`, and, since robotstxtbing 0.2.0, a
-#   line with no colon whose first word is no field name it knows;
-#   design/robotstxtbing-v2-spec.md section 9.3, rule 2a); and one it reads
-#   as malformed (an empty name, a name outside ASCII, a byte-order mark on
-#   line 1 among them, or no colon after a known field name; section 9.2),
+#   kinds, holds as "agent") or `Crawl delay`, and a line with no colon and
+#   more than one word, the first of them `Crawl-delay` or no field name it
+#   knows; design/robotstxtbing-v2-spec.md section 9.3, rule 2a); and one it
+#   reads as malformed (an empty name, a name outside ASCII, a byte-order mark
+#   on line 1 among them, or no colon after a known field name; section 9.2),
 #   which it reads through. Bing's own reading of one in that place is
 #   unprobed, so a caller calls it untested (ROBO-ndiuemji, ROBO-gkwhuxhz),
-#   but for a line of the shape at which Bing's tester was seen to end the
-#   run on one date, `Crawl-delay 5` (`bing_tested` "crawl-delay"); any
-#   other colon-less Disallow or Crawl-delay line stays untested, naming the
-#   similar line the tester saw ("like-disallow", "like-crawl-delay"; ""
-#   otherwise; bing_stack_reading(); ROBO-twkgigtz). They come from `bing`
+#   naming the similar line the tester saw for a colon-less Disallow
+#   (`bing_tested` "like-disallow", "" otherwise; bing_stack_reading();
+#   ROBO-twkgigtz). A line of one word that is no field name is none of the
+#   three: Bing's tester read through one. They come from `bing`
 #   (validation_groups()). Where Bing's parser refuses the body it is NULL,
 #   and Google's reading stands in: a run then lasts while Google reads
 #   User-agent, blank and comment lines, and a caller says of Bing only that
@@ -6498,43 +6560,28 @@ stack_break_lines <- function(parsed, last_line, agents, bing) {
   colon <- logical(last_line)
   colon[parsed$line[parsed$has_directive & !parsed$missing_colon]] <- TRUE
   yandex_end <- blank | (colon & !yandex_agent)
-  tested <- c(no_colon_disallow = "like-disallow",
-              no_colon_crawl_delay = "like-crawl-delay",
-              captured_crawl_delay = "crawl-delay")[bing]
+  like_disallow <- bing == "no_colon_disallow"
   list(directive = directive, blank = blank, yandex_agent = yandex_agent,
        yandex_end = yandex_end, yandex_unread = !yandex_end & !yandex_agent,
        bing_agent = bing == "agent", bing_end = bing %in% c("end", "rule"),
-       bing_unread = bing == "malformed" | !is.na(tested),
-       bing_tested = ifelse(is.na(tested), "", unname(tested)))
+       bing_unread = bing == "malformed" | like_disallow,
+       bing_tested = ifelse(like_disallow, "like-disallow", ""))
 }
 
 # What a stack warning says of a line Bing's matcher reads through
 # (`bing_unread` of stack_break_lines()) on line `line`, `tested` being its
-# `bing_tested`, from what Bing's tester did with a colon-less line between
-# stacked User-agent lines (Bing Webmaster Tools tester, bingbot and
-# adidxbot stack-names-v1 captures, 2026-12-12, one date: robotstxt-cpp-bing
-# docs/DECISIONS.md). The run ended after `Crawl-delay 5`, though the
-# capture does not show whether as a Crawl-delay record or as a line with no
-# colon; `Disallow /sn-disallow-own` was obeyed as a rule there, which ends
-# the run. A line of the first shape ("crawl-delay") is said to have ended
-# it; any other colon-less Disallow or Crawl-delay ("like-disallow",
-# "like-crawl-delay") is untested, `whose` reading, and the similar line is
-# named; any other line is untested. Vectorized.
+# `bing_tested`: it is untested, `whose` reading. Between stacked User-agent
+# lines Bing's tester obeyed `Disallow /sn-disallow-own` as a rule, which ends
+# the run (Bing Webmaster Tools tester, bingbot and adidxbot stack-names-v1
+# captures, 2026-12-12 and 2026-12-16: robotstxt-cpp-bing docs/DECISIONS.md),
+# so that line is named for another colon-less Disallow ("like-disallow").
+# Vectorized.
 bing_stack_reading <- function(line, tested, whose = "Bing's") {
   out <- sprintf("%s reading of line %d is untested", whose, line)
-  like <- paste(", though Bing's tester ended a stacked run at the similar",
-                "%s on one capture date")
   disallow <- tested == "like-disallow"
-  out[disallow] <- paste0(out[disallow], sprintf(like, "`Disallow /x`"))
-  similar <- tested == "like-crawl-delay"
-  out[similar] <- paste0(out[similar], sprintf(like, "`Crawl-delay 5`"),
-                         ", for a cause that capture leaves open")
-  delay <- tested == "crawl-delay"
-  out[delay] <- sprintf(paste("Bing's tester ended a stacked run at a line",
-                              "of this shape, `Crawl-delay 5`, on one capture",
-                              "date, for a cause that capture leaves open,",
-                              "though the package's Bing matcher reads",
-                              "through line %d"), line[delay])
+  out[disallow] <- paste0(out[disallow], ", though Bing's tester ended a ",
+                          "stacked run at the similar `Disallow /x` on two ",
+                          "capture dates")
   out
 }
 
@@ -6664,9 +6711,8 @@ joined_stack_lines <- function(breaks, parsed, bing_unavailable) {
 
 # The part of joined_stack_lines() that is Bing's: where it ends a run, and
 # the lines it reads as malformed, untested there (stack_break_lines();
-# ROBO-ndiuemji, ROBO-gkwhuxhz) but for a line of the shape at which Bing's
-# tester ended a run on one date, and with the similar line named for any
-# other colon-less Disallow or Crawl-delay (`bing_tested`; ROBO-twkgigtz).
+# ROBO-ndiuemji, ROBO-gkwhuxhz), with the similar line named for a colon-less
+# Disallow (`bing_tested`; ROBO-twkgigtz).
 joined_bing_lines <- function(breaks) {
   list(
     next_bing = next_flagged_line(breaks$bing_end),
@@ -6854,7 +6900,10 @@ joined_run_ends_before <- function(line, lines) {
 # count). A later group with no rule line draws nothing. Policy-token lines
 # are left to ai_training_token_stacked, and a line in `skip` (one a join,
 # cut or inheritance report already owns) draws nothing but still counts for
-# later groups: one line, one report. A line whose value holds a second
+# later groups: one line, one report. One that only an inheritance report owns
+# (`owned`) still draws a row for a crawler that does not get every rule of its
+# groups, as that report does not name the ones it passes over. A line whose
+# value holds a second
 # directive key (`agents$hidden`, ROBO-bkzqgvai) is not the name it looks
 # like, so it neither draws a row nor counts. `claude_user = FALSE` (a body
 # that is not valid UTF-8, claude_reads_bytes()) draws no row naming
@@ -6866,10 +6915,16 @@ joined_run_ends_before <- function(line, lines) {
 # drops a rule line of these groups, the row says that it does not follow
 # every one of them (ROBO-tteivedo). Every row says which engines merge
 # the groups named so far, each in its own parse (`views`, engine_views()),
-# and gives advice only where all do (ROBO-krwiccrm).
-repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
+# and gives advice only where all do (ROBO-krwiccrm). A crawler whose own reader
+# (`own`, own_readers()) does not give it every rule of the groups named so far
+# (own_short_reader()) follows them together on Google alone: Yandex counts as
+# one that does not merge them, the row names a Bing crawler, and an AI fetcher
+# gets no row.
+repeated_group_diagnostics <- function(groups, skip = integer(),
+                                       owned = integer(), cap = 5L,
                                        claude_user = TRUE, has_bom = FALSE,
-                                       bing_follows = NULL, views = NULL) {
+                                       bing_follows = NULL, views = NULL,
+                                       own = NULL) {
   agents <- groups$agents
   if (has_bom) {
     agents <- agents[agents$line != 1L, , drop = FALSE]
@@ -6899,10 +6954,13 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
   # Rows are in file order, so a token's rows come in group order. A later
   # group with no rule line adds no rules, so it is not reported.
   rank <- stats::ave(seq_along(id), id, FUN = seq_along)
-  later <- which(rank > 1L & !line %in% skip & group %in% groups$rules$group)
+  short <- own_short_reader(own, id, group, groups$rules)
+  later <- which(rank > 1L & group %in% groups$rules$group &
+                   !line %in% skip & !(line %in% owned & is.na(short)))
   if (!claude_user) {
     later <- later[id[later] != "claude-user"]
   }
+  later <- later[!short[later] %in% ai_fetcher_readers$reader]
   if (length(later) == 0L) {
     return(ai_training_rows())
   }
@@ -6929,15 +6987,19 @@ repeated_group_diagnostics <- function(groups, skip = integer(), cap = 5L,
   message <- vapply(later, function(i) {
     earlier <- by_id[[id[[i]]]]
     earlier <- earlier[seq_len(rank[[i]] - 1L)]
-    apart <- isTRUE(rank[[i]] >= apart_from[[id[[i]]]])
+    bing <- if (isTRUE(rank[[i]] >= apart_from[[id[[i]]]])) {
+      crawler_of[[id[[i]]]]
+    } else if (identical(short[[i]], "bing")) {
+      id[[i]]
+    }
     repeated_group_message(
       if (global[[i]]) "*" else token[[i]], line[[i]],
       if (!global[[i]]) ai_training_name(written[[id[[i]]]][[1L]]),
       line[earlier], cap,
       vapply(split_from, function(from) {
         isTRUE(rank[[i]] >= from[[id[[i]]]])
-      }, NA),
-      if (apart) bing_crawler_labels[[crawler_of[[id[[i]]]]]],
+      }, NA) | c(FALSE, identical(short[[i]], "yandex")),
+      if (!is.null(bing)) bing_crawler_labels[[bing]],
       claude_user
     )
   }, "")
@@ -7537,6 +7599,26 @@ bing_freed_crawlers <- function(bing_follows, root) {
   stats::setNames(freed, freed)
 }
 
+# What an empty_disallow_with_full_block row says to do with `lines`, to get
+# the rule `to` in their place. A line is changed only when its group names no
+# crawler outside the report (`shared`); otherwise their rules would change too.
+# It is never deleted: the User-agent lines of a group left without a rule join
+# the next one (#131).
+empty_disallow_change <- function(lines, shared, every, to, global_only,
+                                  several) {
+  them <- if (several) "them" else "it"
+  if (shared) {
+    return(sprintf(
+      paste0("give %s a group of %s own with the same rules, but with ",
+             "%s instead of %s, which other crawlers share"),
+      them, if (several) "their" else "its", to, joined_rule_lines(lines)
+    ))
+  }
+  paste("change", empty_disallow_lines(lines, every,
+                                       if (global_only) "`*`" else them),
+        "to", to)
+}
+
 # One empty_disallow_with_full_block message: the crawlers `ids`, written as
 # `names`, whose first full block is `rule`, a row of the rules. `groups_of`
 # holds each one's groups; `known` the lookups by group; `on` what Bing and
@@ -7571,17 +7653,9 @@ empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
     empty_disallow_reach(empties, if (global_only) "the same crawlers" else
       crawlers)
   }
-  # Deleting a line is offered only when its group names no crawler
-  # outside this report; otherwise it would change their rules too.
-  advice <- function(lines, lg) {
-    if (all(unlist(known$ids_of_group[lg], use.names = FALSE) %in% ids)) {
-      paste("delete", joined_rule_lines(lines))
-    } else {
-      sprintf(paste0("give %s a group of %s own without %s, which other ",
-                     "crawlers share"),
-              if (several) "them" else "it",
-              if (several) "their" else "its", joined_rule_lines(lines))
-    }
+  advice <- function(lines, lg, every, to) {
+    shared <- !all(unlist(known$ids_of_group[lg], use.names = FALSE) %in% ids)
+    empty_disallow_change(lines, shared, every, to, global_only, several)
   }
   paste0(
     empty_disallow_reading(rule, crawlers, joined_rule_lines(empties), reach,
@@ -7590,13 +7664,25 @@ empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
       sprintf(
         " If %s meant to be let in, %s; if %s meant to be kept out, %s.",
         if (several) "these crawlers are" else paste(names[[1L]], "is"),
-        advice(roots, with_root), if (several) "they are" else "it is",
-        advice(empties, with_empty)
+        advice(roots, with_root, "rule that blocks every path",
+               "an empty `Disallow:`"),
+        if (several) "they are" else "it is",
+        advice(empties, with_empty, "empty `Disallow:`", "`Disallow: /`")
       )
     } else if (!on$alike) {
       paste0(" ", engine_groups_note)
     }
   )
+}
+
+# The `lines` to change: named one by one or, where they are many, as every
+# rule of that kind (`every`) in the groups of the crawlers, since a range with
+# a count could hold lines to keep.
+empty_disallow_lines <- function(lines, every, whose, cap = 5L) {
+  if (length(lines) <= cap) {
+    return(joined_rule_lines(lines))
+  }
+  sprintf("each %s in the groups that name %s", every, whose)
 }
 
 # How the empty `Disallow:` lines `empties` reach the crawlers of the full
@@ -7865,9 +7951,8 @@ joined_directives_between <- function(join, known) {
 # before the joined line, as `lines` (joined_stack_lines()) reads the file;
 # the names are joined_engines_sentence()'s. Bing's end: the first line it
 # reads as a Sitemap, Crawl-delay or unknown field (stack_break_lines()), one
-# it reads as malformed coming first being untested there (ROBO-ndiuemji), or
-# one of the shape at which Bing's tester ended a run, with the similar line
-# named for any other colon-less Disallow or Crawl-delay (`bing_tested`;
+# it reads as malformed coming first being untested there (ROBO-ndiuemji), with
+# the similar line named for a colon-less Disallow (`bing_tested`;
 # ROBO-twkgigtz).
 joined_run_ends <- function(from, lines, join, known) {
   rule_line <- known$group_rules$first[[known$agents$group[[join$i]]]]
@@ -8081,8 +8166,8 @@ joined_unmeant_advice <- function(join, known, between, file_level) {
 # out (ROBO-byybbdct). Any other line left in it that Bing reads as neither a
 # User-agent line nor a blank or comment line (another directive, a
 # `User-agent` typo, a line Google reads as no field) still ends the run on
-# Bing, or is untested there or (`Crawl-delay 5`) ended it on Bing's tester,
-# so the move is not offered (NULL); a blank or comment line, or a line Yandex
+# Bing or is untested there, but for a single word that is no field name, so
+# the move is not offered (NULL); a blank or comment line, or a line Yandex
 # ends a run at or reads untested, leaves Yandex's reading as it was, so only
 # Google and Bing are said to read one group. Where Bing's reading of every
 # line moved is untested, it is not said to split the group now.
@@ -8122,12 +8207,10 @@ joined_meant_advice <- function(join, known, between) {
 # line, its end, as User-agent; `bing_only` the labels of Bing's crawlers
 # that do (ROBO-tteivedo). An engine with
 # neither an end nor an untested line gives the rules (ROBO-gkwhuxhz).
-# `bing_tested`: the `bing_tested` of `bing_unread` (stack_break_lines()):
-# for a line of the shape at which Bing's tester ended a run, that is said
-# instead of "untested", and for any other colon-less Disallow or
-# Crawl-delay the similar line is named after it (bing_stack_reading();
-# ROBO-twkgigtz). Either way the sentence keeps Bing's reading apart from
-# Yandex's.
+# `bing_tested`: the `bing_tested` of `bing_unread` (stack_break_lines()): for
+# a colon-less Disallow the similar line is named after "untested"
+# (bing_stack_reading(); ROBO-twkgigtz), which keeps Bing's reading apart from
+# Yandex's in the sentence.
 joined_engines_sentence <- function(bing, bing_unread, yandex, unread,
                                     bing_self = FALSE, yandex_self = FALSE,
                                     bing_only = character(),
@@ -8253,20 +8336,24 @@ joined_no_end_sentence <- function(bing_unread, unread, bing_tested) {
 # lost `*` Allows are listed. `claude_user = FALSE` (a body that is not
 # valid UTF-8, claude_reads_bytes()) leaves Claude-User out of every row,
 # and the "owned" attribute then holds every row's owned lines, its own
-# included. `obeyed` (bing_yandex_rule_lines(), or NULL) tells where Bingbot
-# or AdIdxBot, by its own reading, obeys a `*` rule that a row names
-# (wildcard_row_message(); ROBO-tteivedo). `apart`: keys that name a crawler
-# of Yandex's whose matcher gives it other groups than theirs
-# (yandex_named_crawlers()); they are left out as Claude-User is. `reopens`:
+# included. `who` (own_table()): the crawlers with a reader of their own. One
+# that gets other rules than those of its groups (`other`) is left out as
+# Claude-User is, but for a row that names a `*` rule that Bingbot or AdIdxBot
+# obeys by its own reading (`obeyed`, own_bing_lines(), or NULL): that one says
+# so (wildcard_row_message(); ROBO-tteivedo). One that gets some of the rules of
+# its groups is read without the others (`withheld`), and without the groups
+# that this leaves with none (wildcard_passed_over()); a rule that only Google
+# reads (`unread`) is none of its own either. `reopens`:
 # reader_reopens() for the file, or NULL. A path is reported as reopened for
-# Bing's and Yandex's crawlers only where their own matcher reopens it (#105);
+# a crawler with a reader of its own only where that reader reopens it (#105);
 # `as_google` as in wildcard_reopened_read(). Where asking them would take too
-# much work, the "stopped" attribute holds slash_stop()'s counts.
+# much work, or more than `most` reads of a path by Google's matcher, the
+# "stopped" attribute holds slash_stop()'s counts.
 wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
                                              obeyed = NULL,
-                                             apart = character(),
-                                             reopens = NULL,
-                                             as_google = FALSE) {
+                                             who = NULL, reopens = NULL,
+                                             as_google = FALSE,
+                                             most = 2e6, views = NULL) {
   rules <- groups$rules
   # An empty key (a global line, or one led by a byte outside [A-Za-z_-])
   # names no crawler. The AI-training policy token is no crawler either, and
@@ -8281,6 +8368,11 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
                             groups$agents$key != ai_training_token &
                             !groups$agents$misnamed, ,
                           drop = FALSE]
+  apart <- c(who$key[who$other], if (!claude_user) "claude-user")
+  withheld <- stats::setNames(who$withheld, who$key)[!who$other]
+  unread <- stats::setNames(who$unread, who$key)[!who$other]
+  agents <- agents[!wildcard_passed_over(agents, rules, withheld, unread), ,
+                   drop = FALSE]
   # A `*` Allow matching every path is not compared, and the named side's
   # allow-all test uses the same vector (ROBO-gkuuwbgc). It is tested on the
   # value, not the key: the key drops a trailing `*` run, which would also
@@ -8301,11 +8393,16 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
   written <- written_agent_names(agents$key, agents$crawler, agents$cut)
   cut_rows <- written_cut_rows(agents$key, agents$cut, agents$noted)
   # Crawlers that ignore `*` whether or not a group names them
-  # (ROBO-fbbmvbob): a named group loosens nothing for them.
+  # (ROBO-fbbmvbob): a named group loosens nothing for them. Nor for one that
+  # ignores robots.txt altogether, as Google says of APIs-Google (#144).
   table <- google_crawler_tokens_v1()
-  exempt_keys <- ascii_lower(
-    table$crawler_token[table$group_selection == "exact_only"]
+  said <- crawler_token_statements()
+  deaf_keys <- ascii_lower(
+    said$token[which(said$operator == "Google" & said$ignores == "always")]
   )
+  exempt_keys <- c(ascii_lower(
+    table$crawler_token[table$group_selection == "exact_only"]
+  ), deaf_keys)
   # Each crawler's groups and rule rows by integer index, built once
   # (ROBO-hmpzayxr): a crawler reads its own rows, not every rule line.
   # The witness body and `rows` share one order (file order), which
@@ -8319,15 +8416,18 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
   allow <- rules$type == "allow" & !rules$empty
   grants <- every_path | (rules$type == "disallow" & rules$empty)
   root_block <- !is.na(rules$key) & rules$key == "disallow /"
+  same_as <- match(rules$key, global$key)
   losers <- lapply(seq_along(keys), function(k) {
     key <- keys[[k]]
     agent_groups <- groups_by_key[[k]]
-    own <- sort(unlist(rows_by_group[agent_groups], use.names = FALSE))
+    written_own <- sort(unlist(rows_by_group[agent_groups], use.names = FALSE))
+    own <- written_own[!rules$line[written_own] %in%
+                         c(withheld[[key]], unread[[key]])]
     judged <- own[!no_op[own]]
     list(
       names = written[[k]],
       crawler = key,
-      obeyed = obeyed[[key]],
+      obeyed = wildcard_obeyed_beside(obeyed[[key]], rules$line[own]),
       cut_names = agents$name[cut_rows[[k]]],
       cut_lines = agents$line[cut_rows[[k]]],
       cut_hidden = agents$hidden[cut_rows[[k]]],
@@ -8336,27 +8436,42 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
       first_group = min(agent_groups),
       one_group = length(agent_groups) == 1L,
       open = length(judged) > 0L && all(allow_all[judged]),
-      allow_only = !any(disallow[own]),
+      # Said of the group: a Disallow that its reader passes over counts.
+      allow_only = !any(disallow[written_own]),
+      only_blocks = any(disallow[own]) && !any(allow[own]),
       # An explicit grant: `Allow: /` (any every-path Allow) or an empty
       # `Disallow:`, and no other Disallow (owner decision, 2026-11-18).
       grant = !any(disallow[own]) && any(grants[own]),
       full_block = any(root_block[own]) && !any(allow[own]),
       exempt = key %in% exempt_keys,
-      missing = which(!global$key %in% rules$key[own])
+      deaf = key %in% deaf_keys,
+      apart = key %in% apart,
+      # The `*` rules its groups hold too. It misses all others.
+      held = sort(unique(same_as[own]))
     )
   })
-  lost <- wildcard_lost_disallows(losers, rules, global, groups)
-  reopened <- wildcard_reopened_disallows(losers, lost, rules, global, groups)
+  star_rules <- rules[
+    rules$group %in% groups$groups$group[groups$groups$global], ,
+    drop = FALSE
+  ]
+  star <- wildcard_star_reader(star_rules)
+  lost <- wildcard_lost_disallows(losers, rules, global, star, most)
+  reopened <- wildcard_reopened_disallows(losers, lost, rules, global, star,
+                                          most)
+  cut <- min(lost$cut, attr(reopened, "cut"))
   if (!is.null(reopens)) {
     reopened <- wildcard_reopened_read(losers, reopened, rules, global,
                                        reopens, as_google)
   }
-  reported <- Map(function(a, b) union(a, b$global), lost, reopened)
-  build <- function(k) {
+  remaining <- wildcard_remaining(losers, lost, reopened, global)
+  # Advice is an extra on a row: it gets a small share of the work (#152).
+  known <- wildcard_advice_known(rules, groups, global, star_rules, views,
+                                 !as_google, most / 4)
+  build <- function(losers) {
     rows <- c(
-      wildcard_disallow_rows(losers[k], lost[k], global, groups),
-      wildcard_reopen_rows(losers[k], reopened[k], groups, reopens),
-      wildcard_inheritance_rows(losers[k], reported[k], global, groups)
+      wildcard_disallow_rows(losers, lost$sets, known),
+      wildcard_reopen_rows(losers, reopened, known, reopens),
+      wildcard_inheritance_rows(losers, remaining, global, groups)
     )
     code <- vapply(rows, `[[`, "", "code")
     rows[order(vapply(rows, `[[`, 0L, "line"),
@@ -8364,99 +8479,173 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
                              "allow_reopens_wildcard_disallow",
                              "wildcard_rules_not_inherited")))]
   }
-  rows <- build(seq_along(losers))
-  unread <- c(if (!claude_user) "claude-user", apart)
-  if (any(unread %in% keys)) {
-    # Their rows are left out, and the lines they owned stay owned, so no
+  rows <- build(losers)
+  if (any(apart %in% keys)) {
+    # The rows left out would have owned these lines: they stay owned, so no
     # other check reports them instead.
-    owned <- unlist(lapply(rows, `[[`, "owned"))
-    rows <- build(which(!keys %in% unread))
-    attr(rows, "owned") <- owned
+    attr(rows, "owned") <- unlist(lapply(build(lapply(losers, function(x) {
+      x$apart <- FALSE
+      x
+    })), `[[`, "owned"))
   }
-  attr(rows, "stopped") <- attr(reopened, "stopped")
+  attr(rows, "stopped") <- wildcard_stop(global, cut, reopened)
   rows
 }
 
-# The `*` Disallows each crawler of wildcard_inheritance_diagnostics() loses
-# (ROBO-pbwijkdq), as a list parallel to `losers` of indices into `global`.
-# A missing `*` Disallow is lost when a witness path (wildcard_witness_paths())
-# is disallowed under the `*` groups' rules and allowed by the Disallows of
-# the crawler's merged groups alone, both read by Google's matcher. A path
-# only an Allow of the crawler's reopens is ROBO-cufxicmz's
-# (allow_reopens_wildcard_disallow), not this loss. A crawler that ignores
-# `*`, or whose groups are a full block, loses none. Crawlers whose groups
-# hold the same Disallows share one check.
-wildcard_lost_disallows <- function(losers, rules, global, groups) {
-  out <- rep(list(integer()), length(losers))
-  is_disallow <- global$type == "disallow"
-  checked <- which(vapply(losers, function(x) {
-    !x$exempt && !x$full_block && any(is_disallow[x$missing])
-  }, TRUE))
-  if (length(checked) == 0L) {
-    return(out)
+# slash_stop()'s counts for the `*` Disallows not asked about, those from `cut`
+# on (an index into `global`, Inf for none), or else what
+# wildcard_reopened_read() did not ask (`reopened`).
+wildcard_stop <- function(global, cut, reopened) {
+  if (is.infinite(cut)) {
+    return(attr(reopened, "stopped"))
   }
-  need <- sort(unique(unlist(lapply(losers[checked], `[[`, "missing"))))
-  need <- need[is_disallow[need]]
-  star <- rules$group %in% groups$groups$group[groups$groups$global]
-  blocked <- rep(list(character()), nrow(global))
-  blocked[need] <- wildcard_star_blocked(global$value[need], rules, star)
-  is_rule_disallow <- rules$type == "disallow"
-  bodies <- vapply(losers[checked], function(x) {
-    wildcard_witness_body(rules, x$rows[is_rule_disallow[x$rows]])
-  }, "")
-  # One check per distinct body, its crawlers in first-seen order.
-  for (at in split(seq_along(checked), factor(bodies, unique(bodies)))) {
-    members <- checked[at]
-    body <- bodies[[at[[1L]]]]
-    miss <- unique(unlist(lapply(losers[members], `[[`, "missing")))
-    miss <- miss[lengths(blocked[miss]) > 0L]
-    open <- miss[wildcard_named_open(body, blocked[miss])]
-    for (m in members) {
-      out[[m]] <- losers[[m]]$missing[losers[[m]]$missing %in% open]
-    }
-  }
-  out
+  at <- which(global$type == "disallow")
+  c(slash_stop(global, at, sum(at < min(cut, attr(reopened, "cut")))),
+    problem = "be lost or reopened for a named crawler")
 }
 
-# For each `*` Disallow value, its witness paths (or the given `paths`, a
-# parallel list) that value disallows under the `*` groups: read against
-# that Disallow and the `*` Allows that could match the path. Disallowed
-# there, the path stays disallowed under every `*` rule, as more Disallows
-# only lengthen the longest match; allowed
-# there, a `*` Allow beats this Disallow, and a block by another `*`
-# Disallow is that rule's, not this one's (review of 2a1a5a4). An Allow
-# can match a path only if its pattern up to the first `*` (or `$`) starts
-# the path, so only those Allows enter each body: one body per value, as
-# small as the Allows that bear on it, decided by Google's matcher.
-wildcard_star_blocked <- function(values, rules, star,
-                                  paths = lapply(values,
-                                                 wildcard_witness_paths)) {
-  allows <- which(star & rules$type == "allow" & !rules$empty)
-  prefix <- wildcard_allow_prefix(rules$value[allows])
-  # An Allow led by `*` may match any path: it enters every body. (Its
-  # empty key could not be selected by name from a split list; second
-  # review of 205f60d.)
-  everywhere <- allows[!nzchar(prefix)]
-  by_prefix <- split(allows[nzchar(prefix)], prefix[nzchar(prefix)])
-  near <- lapply(paths, function(p) {
-    if (length(by_prefix) == 0L) {
-      return(everywhere)
-    }
-    starts <- substring(rep(p, nchar(p, "bytes") + 1L), 1L,
-                        unlist(lapply(nchar(p, "bytes"), seq.int, from = 0L)))
-    sort(c(everywhere, unlist(by_prefix[intersect(starts, names(by_prefix))],
-                              use.names = FALSE)))
+# The `*` Disallows each crawler of wildcard_inheritance_diagnostics() loses
+# (ROBO-pbwijkdq): `sets`, a list parallel to `losers` of wildcard_set()s of
+# rows of `global`; `closed`, the others it misses that its own Disallows cover;
+# `base`, the base of the sets; and `cut`, the first row not asked about, Inf
+# for none. A missing `*` Disallow is lost when a witness path
+# (wildcard_witness_paths()) is disallowed under the `*` groups' rules (`star`,
+# wildcard_star_reader()) and allowed by the Disallows of the crawler's merged
+# groups alone, both read by Google's matcher. A path only an Allow of the
+# crawler's reopens is ROBO-cufxicmz's (allow_reopens_wildcard_disallow), not
+# this loss. A crawler that ignores `*`, or whose groups are a full block, loses
+# none. Crawlers whose groups hold the same Disallows share one check, and it
+# reads only the paths one of those Disallows can match: the others are open.
+wildcard_lost_disallows <- function(losers, rules, global, star, most) {
+  is_disallow <- global$type == "disallow"
+  checked <- which(vapply(losers, function(x) {
+    !x$exempt && !x$full_block && sum(is_disallow[x$held]) < sum(is_disallow)
+  }, TRUE))
+  blocked <- rep(list(character()), nrow(global))
+  held <- tabulate(as.integer(unlist(lapply(losers[checked], `[[`, "held"))),
+                   nrow(global))
+  need <- which(is_disallow & held < length(checked))
+  blocked[need] <- star(global$value[need],
+                        lapply(global$value[need], wildcard_witness_paths))
+  sets <- wildcard_same_rules(losers, checked, rules, rules$type == "disallow")
+  size <- lengths(blocked)
+  of <- rep(seq_along(blocked), size)
+  reach <- wildcard_reach(sets, rules, unlist(blocked, use.names = FALSE))
+  cut <- wildcard_cut(lapply(seq_along(sets), function(s) {
+    function() tabulate(of[reach(s)], length(size))
+  }), length(size), most)
+  closed <- vector("list", length(losers))
+  for (s in seq_along(sets)) {
+    # Covered whole or not at all: every witness path has to be in reach.
+    run <- rle(sort(of[reach(s)]))
+    full <- run$values[run$lengths == size[run$values] & run$values < cut]
+    full <- setdiff(full, losers[[sets[[s]]$members[[1L]]]]$held)
+    open <- wildcard_named_open(sets[[s]]$body, blocked[full])
+    closed[sets[[s]]$members] <- list(full[!open])
+  }
+  base <- wildcard_base(size > 0L & seq_along(size) < cut)
+  none <- wildcard_set(wildcard_base(logical(length(size))))
+  out <- rep(list(none), length(losers))
+  out[checked] <- lapply(checked, function(k) {
+    wildcard_set(base, drop = c(losers[[k]]$held, closed[[k]]))
   })
-  lines <- paste0(ifelse(rules$type == "allow", "Allow: ", "Disallow: "),
-                  rules$value, "\n")
-  bodies <- paste0("User-agent: witness\n",
-                   vapply(near, function(i) paste(lines[i], collapse = ""),
-                          ""),
-                   "Disallow: ", values, "\n")
-  ids <- rep(seq_along(values), lengths(paths))
-  flat <- unlist(paths, use.names = FALSE)
-  allowed <- wildcard_witness_eval(bodies, ids, flat)
-  unname(split(flat[!allowed], factor(ids[!allowed], seq_along(values))))
+  list(sets = out, closed = closed, base = base, cut = cut)
+}
+
+# The crawlers `checked` (positions in `losers`) as one question for each set of
+# rules their groups hold, in first-seen order: `members`, the crawlers; `rows`,
+# the rules that `use` keeps; and `body`, their wildcard_witness_body().
+wildcard_same_rules <- function(losers, checked, rules, use) {
+  rows <- lapply(losers[checked], function(x) x$rows[use[x$rows]])
+  bodies <- vapply(rows, function(own) wildcard_witness_body(rules, own), "")
+  at <- split(seq_along(checked), factor(bodies, unique(bodies)))
+  lapply(unname(at), function(k) {
+    list(members = checked[k], rows = rows[[k[[1L]]]], body = bodies[[k[[1L]]]])
+  })
+}
+
+# A function of `s` that gives the positions of the `paths` that the rules of
+# `sets[[s]]` can match, by the literal part of their patterns.
+wildcard_reach <- function(sets, rules, paths) {
+  used <- sort(unique(unlist(lapply(sets, `[[`, "rows"))))
+  led <- wildcard_led_by(paths, wildcard_allow_prefix(rules$value[used]))
+  function(s) unique(led(match(sets[[s]]$rows, used)))
+}
+
+# The first of `n` `*` rules that is left out, in line order, so that the paths
+# to read stay within `most`; Inf where all fit. `costs`: a function per
+# question that gives its paths to read for each rule.
+wildcard_cut <- function(costs, n, most) {
+  total <- numeric(n)
+  for (cost in costs) {
+    total <- total + cost()
+  }
+  c(which(cumsum(total) > most), Inf)[[1L]]
+}
+
+# What each crawler misses of the `*` rules besides those its own rows report
+# (`lost`, `reopened`), as wildcard_set()s parallel to `losers`: only the Allows
+# for a full block, and nothing for an allow-all crawler.
+wildcard_remaining <- function(losers, lost, reopened, global) {
+  all <- wildcard_base(rep(TRUE, nrow(global)))
+  allows <- wildcard_base(global$type == "allow")
+  rest <- wildcard_base(!lost$base$has)
+  none <- wildcard_set(wildcard_base(logical(nrow(global))))
+  Map(function(x, closed, found) {
+    if (x$open) {
+      return(none)
+    }
+    base <- if (x$exempt) all else if (x$full_block) allows else rest
+    wildcard_set(base, drop = c(x$held, found$global), add = closed)
+  }, losers, lost$closed, reopened)
+}
+
+# A function of `values`, patterns of `*` Disallows, and `paths`, some paths for
+# each (a parallel list), that gives those of the paths that the Disallow blocks
+# under the `*` groups, whose rules are `rules`: read against that Disallow and
+# the `*` Allows that could match the path. Disallowed there, the path stays
+# disallowed under every `*` rule, as more Disallows only lengthen the longest
+# match; allowed there, a `*` Allow beats this Disallow, and a block by another
+# `*` Disallow is that rule's, not this one's (review of 2a1a5a4). An Allow can
+# match a path only if its pattern up to the first `*` (or `$`) starts the path,
+# so only those Allows enter each body: one body per value, as small as the
+# Allows that bear on it, decided by Google's matcher. An Allow led by `*` could
+# match any path, so those that match none of a value's paths are left out by a
+# read of their own. The bodies are read `size` bytes at a time.
+wildcard_star_reader <- function(rules, size = 2e6) {
+  allows <- which(rules$type == "allow" & !rules$empty)
+  prefix <- wildcard_allow_prefix(rules$value[allows])
+  led <- nzchar(prefix)
+  distinct <- unique(prefix[led])
+  by_prefix <- unname(split(allows[led], factor(prefix[led], distinct)))
+  everywhere <- allows[!led]
+  lines <- paste0("Allow: ", rules$value, "\n")
+  text <- function(at) paste(lines[at], collapse = "")
+  any_path <- paste0("User-agent: witness\n", text(everywhere))
+  function(values, paths) {
+    ids <- rep(seq_along(values), lengths(paths))
+    flat <- as.character(unlist(paths, use.names = FALSE))
+    pairs <- wildcard_prefix_pairs(flat, distinct)
+    near <- split(pairs$prefix, factor(ids[pairs$path], seq_along(values)))
+    wide <- if (length(everywhere) > 0L) {
+      hit <- wildcard_witness_decide(any_path, rep(1L, length(flat)), flat)
+      unique(ids[hit$line > 0L])
+    }
+    bodies <- vapply(seq_along(values), function(i) {
+      own <- c(unlist(by_prefix[unique(near[[i]])]),
+               if (i %in% wide) everywhere)
+      paste0("User-agent: witness\n", text(sort(own)), "Disallow: ",
+             values[[i]], "\n")
+    }, "")
+    part <- cumsum(nchar(bodies, "bytes")) %/% size
+    allowed <- logical(length(flat))
+    for (at in split(seq_along(flat), part[ids])) {
+      own <- unique(ids[at])
+      allowed[at] <- wildcard_witness_eval(bodies[own], match(ids[at], own),
+                                           flat[at])
+    }
+    unname(split(flat[!allowed], factor(ids[!allowed], seq_along(values))))
+  }
 }
 
 # Whether each element of `paths` (a list of character vectors) holds a path
@@ -8490,6 +8679,15 @@ wildcard_witness_body <- function(rules, keep) {
                 rules$value[rows], "\n", collapse = ""))
 }
 
+# The `*` Disallows, of the `disallows` before the `cut`, that each set of
+# `part` may have an Allow near (`near`, wildcard_reopen_near()).
+wildcard_reopen_disallows_of <- function(part, near, disallows, cut) {
+  lapply(part, function(s) {
+    kept <- which(near(s) > 0)
+    disallows[kept[kept < cut]]
+  })
+}
+
 # The `*` Disallows an Allow of each crawler reopens (ROBO-cufxicmz), as a
 # list parallel to `losers` of data frames with one row per `*` Disallow:
 # `global` (its index in `global`), `path` (a witness), `star_line` and
@@ -8497,46 +8695,99 @@ wildcard_witness_body <- function(rules, keep) {
 # crawler's Allow that allows the path). A witness is a path Google's
 # matcher allows under the crawler's merged groups, disallows under those
 # groups' Disallows alone (so the Allow causes the opening), and disallows
-# under the `*` Disallow and the `*` Allows that could match it
-# (wildcard_star_blocked(): then every `*` rule disallows it). Each read is
+# under the `*` Disallow and the `*` Allows that could match it (`star`,
+# wildcard_star_reader(): then every `*` rule disallows it). Each read is
 # the matcher's, so a reported witness is exact; an overlap no candidate
 # path (wildcard_reopen_paths()) shows is skipped, never guessed. A `*`
 # Disallow the crawler loses (wildcard_lost_disallows()) is that warning's,
 # not this one's. Crawlers that ignore `*` reopen nothing. Crawlers whose
 # groups hold the same rules share one check, and each cites its own Allow
 # line (review of bc71586). A `*`-side read does not depend on the crawler,
-# so it is made once per `*` Disallow and path, across checks. `others` holds
-# the paths that are as good a witness as `path`, for
-# wildcard_reopened_read().
-wildcard_reopened_disallows <- function(losers, lost, rules, global, groups) {
-  out <- rep(list(wildcard_reopen_none()), length(losers))
-  star_disallows <- which(global$type == "disallow")
+# so it is made once per `*` Disallow and path, across the checks read
+# together. `others` holds the paths that are as good a witness as `path`, for
+# wildcard_reopened_read(). The "cut" attribute is the first `*` Disallow, a row
+# of `global`, left out to stay within `most` candidate paths, Inf for none.
+wildcard_reopened_disallows <- function(losers, lost, rules, global, star,
+                                        most) {
+  out <- structure(rep(list(wildcard_reopen_none()), length(losers)),
+                   cut = Inf)
+  disallows <- which(global$type == "disallow")
   allow <- rules$type == "allow" & !rules$empty
-  has_allow <- vapply(losers, function(x) {
-    !x$exempt && any(allow[x$rows])
-  }, TRUE)
-  checked <- which(has_allow)
-  if (length(checked) == 0L || length(star_disallows) == 0L) {
+  checked <- wildcard_may_reopen(losers, rules, allow)
+  if (length(checked) == 0L || length(disallows) == 0L) {
     return(out)
   }
-  # The `*` rules alone: a `*`-side read needs no other rule line.
-  star_rules <- rules[rules$group %in%
-                        groups$groups$group[groups$groups$global], ,
-                      drop = FALSE]
-  bodies <- vapply(losers[checked], function(x) {
-    wildcard_witness_body(rules, x$rows)
-  }, "")
-  # One check per distinct body, its crawlers in first-seen order.
-  sets <- split(seq_along(checked), factor(bodies, unique(bodies)))
-  # Each set's candidate paths, and each path's id in this call's distinct
-  # paths, found by one match(): the cache is keyed by Disallow and path
-  # id, so no rule value (up to 16,663 bytes) becomes a variable name,
-  # which R caps at 10,000 (ROBO-hmpzayxr).
-  candidates <- lapply(sets, function(at) {
-    own <- losers[[checked[[at[[1L]]]]]]$rows
-    wildcard_reopen_paths(rules$value[own][allow[own]],
-                          global$value[star_disallows])
-  })
+  sets <- wildcard_same_rules(losers, checked, rules, rep(TRUE, nrow(rules)))
+  near <- wildcard_reopen_near(sets, rules, allow, global$value[disallows])
+  each <- seq_along(sets)
+  cut <- wildcard_cut(lapply(each, function(s) {
+    force(s)
+    function() near(s)
+  }), length(disallows), most)
+  work <- vapply(each, function(s) sum(near(s)), 0)
+  # So many sets at a time that their candidate paths stay few.
+  for (part in split(each, cumsum(work) %/% 2e5)) {
+    at <- wildcard_reopen_disallows_of(part, near, disallows, cut)
+    found <- wildcard_reopened_sets(sets[part], at, rules, allow, global, star)
+    for (k in seq_along(part)) {
+      for (m in sets[[part[[k]]]]$members) {
+        out[[m]] <- wildcard_reopened_for(losers[[m]]$rows, lost$sets[[m]],
+                                          found[[k]], rules)
+      }
+    }
+  }
+  attr(out, "cut") <- if (is.finite(cut)) disallows[[cut]] else Inf
+  out
+}
+
+# The `losers` whose Allows (`allow`, by row of `rules`) can reopen a path: an
+# Allow reopens only what a Disallow of the same crawler blocks.
+wildcard_may_reopen <- function(losers, rules, allow) {
+  blocks <- rules$type == "disallow" & !rules$empty
+  which(vapply(losers, function(x) {
+    !x$exempt && any(allow[x$rows]) && any(blocks[x$rows])
+  }, TRUE))
+}
+
+# A function of `s` that gives about how many candidate paths
+# (wildcard_reopen_paths()) `sets[[s]]` has for each of `disallows`, 0 for one
+# that no Allow of the set can reopen: no Allow can match one of its witness
+# paths, and none has a witness path below its literal part. Only the texts are
+# compared, so this costs little beside reading the paths.
+wildcard_reopen_near <- function(sets, rules, allow, disallows) {
+  used <- which(allow & seq_along(allow) %in%
+                  unlist(lapply(sets, `[[`, "rows")))
+  witness <- lapply(disallows, wildcard_witness_paths)
+  of <- rep(seq_along(disallows), lengths(witness))
+  reach <- wildcard_led_by(unlist(witness, use.names = FALSE),
+                           wildcard_allow_prefix(rules$value[used]))
+  stem <- wildcard_stem(disallows)
+  stems <- unique(stem)
+  paths <- lapply(rules$value[used], wildcard_witness_paths)
+  pairs <- wildcard_prefix_pairs(unlist(paths, use.names = FALSE), stems)
+  below <- split(pairs$prefix,
+                 factor(rep(seq_along(used), lengths(paths))[pairs$path],
+                        seq_along(used)))
+  function(s) {
+    own <- match(intersect(sets[[s]]$rows, used), used)
+    n <- tabulate(of[unique(reach(own))], length(disallows)) +
+      2 * tabulate(as.integer(unlist(below[own])),
+                   length(stems))[match(stem, stems)]
+    n + 6 * (n > 0)
+  }
+}
+
+# wildcard_reopen_witnesses() of each of `sets`, against the `*` Disallows `at`,
+# a parallel list of rows of `global`.
+wildcard_reopened_sets <- function(sets, at, rules, allow, global, star) {
+  # Each set's candidate paths, and each path's id among them all, found by one
+  # match(): the cache is keyed by Disallow and path id, so no rule value (up to
+  # 16,663 bytes) becomes a variable name, which R caps at 10,000
+  # (ROBO-hmpzayxr).
+  candidates <- Map(function(set, own) {
+    wildcard_reopen_paths(rules$value[set$rows][allow[set$rows]],
+                          global$value[own])
+  }, sets, at)
   flat <- unlist(candidates, use.names = FALSE)
   flat_id <- match(flat, unique(flat))
   per_set <- rep(seq_along(candidates), vapply(candidates, function(x) {
@@ -8546,23 +8797,22 @@ wildcard_reopened_disallows <- function(losers, lost, rules, global, groups) {
     unname(split(id, factor(rep(seq_along(x), lengths(x)), seq_along(x))))
   }, candidates, split(flat_id, factor(per_set, seq_along(candidates))))
   cache <- new.env(hash = TRUE, parent = emptyenv())
-  for (s in seq_along(sets)) {
-    members <- checked[sets[[s]]]
-    found <- wildcard_reopen_witnesses(
-      rules[losers[[members[[1L]]]]$rows, , drop = FALSE], star_rules,
-      global, star_disallows, cache, candidates[[s]], candidate_ids[[s]]
-    )
-    for (m in members) {
-      # The same body lists the same rules in the same order, so the
-      # Allow's position among the crawler's own rules gives its line.
-      own <- losers[[m]]$rows[found$allow_at]
-      out[[m]] <- data.frame(
-        found[c("global", "path", "star_line", "star_value", "others")],
-        allow_line = rules$line[own], allow_value = rules$value[own]
-      )[!found$global %in% lost[[m]], , drop = FALSE]
-    }
-  }
-  out
+  Map(function(set, own, paths, ids) {
+    wildcard_reopen_witnesses(rules[set$rows, , drop = FALSE], star, global,
+                              own, cache, paths, ids)
+  }, sets, at, candidates, candidate_ids)
+}
+
+# The witnesses `found` for a set of rules, for one crawler whose groups hold
+# them on `rows`: the same body lists the same rules in the same order, so the
+# Allow's position among them gives its line. Those of a `*` Disallow it loses
+# (`lost`) are left out.
+wildcard_reopened_for <- function(rows, lost, found, rules) {
+  own <- rows[found$allow_at]
+  data.frame(
+    found[c("global", "path", "star_line", "star_value", "others")],
+    allow_line = rules$line[own], allow_value = rules$value[own]
+  )[!wildcard_set_has(lost, found$global), , drop = FALSE]
 }
 
 # `reopened` (wildcard_reopened_disallows()) as the matchers of Bing's and
@@ -8594,6 +8844,7 @@ wildcard_reopened_read <- function(losers, reopened, rules, global, reopens,
     found[found$global < cut, , drop = FALSE]
   })
   attr(reopened, "stopped") <- slash_stop(global, of, sum(of < cut))
+  attr(reopened, "cut") <- cut
   reopened
 }
 
@@ -8657,12 +8908,20 @@ wildcard_reopened_ask <- function(losers, reopened, rules, ask,
 }
 
 # The opening of the rule_check_stopped row where these crawlers' matchers are
-# not asked about every reopened `*` Disallow (wildcard_reopened_read()).
+# not asked about every reopened `*` Disallow (wildcard_reopened_read()), or
+# where not every `*` Disallow is compared at all (wildcard_stop(), which gives
+# the `problem`).
 wildcard_reopen_stop_intro <- function(stop) {
   rules <- if (stop$found == 1L) {
     "1 `User-agent: *` Disallow"
   } else {
     sprintf("%d `User-agent: *` Disallows", stop$found)
+  }
+  if (!is.null(stop$problem)) {
+    return(sprintf(paste0(
+      "This file has %s, such as '%s'. For each one, the validator checks ",
+      "whether the groups that name a crawler give it the same block."
+    ), rules, query_parameter_cap(stop$value, 40L)))
   }
   sprintf(paste0(
     "This file has %s, such as '%s', that an Allow for one of Yandex's or ",
@@ -8700,28 +8959,28 @@ wildcard_reopen_none <- function() {
 # (`//`) if there is one, then the shortest, then the first in byte order, and
 # `others`, the rest in that order.
 # `allow_at` is the deciding Allow's position among the crawler's rules. The
-# named reads come first, on each candidate path once; only the paths the
-# crawler's Allows reopen reach the `*` side (`star_rules`, the `*` groups'
-# rules), read through `cache` (wildcard_reopen_star()). `candidates` are
+# named reads come first, on each candidate path once: its Disallows alone, and
+# all its rules only for the paths those block, mostly few (#152). Only the
+# paths the crawler's Allows reopen reach the `*` side (`star`,
+# wildcard_star_reader()), read through `cache` (wildcard_reopen_star()).
+# `candidates` are
 # wildcard_reopen_paths() of the crawler's Allows, one list item per `*`
 # Disallow, and `candidate_ids` their path ids, in the same shape.
-wildcard_reopen_witnesses <- function(rules, star_rules, global,
-                                      star_disallows, cache, candidates,
-                                      candidate_ids) {
+wildcard_reopen_witnesses <- function(rules, star, global, star_disallows,
+                                      cache, candidates, candidate_ids) {
   read <- function(rows, at) {
     wildcard_witness_decide(wildcard_witness_body(rules, rows),
                             rep(1L, length(at)), at)
   }
+  if (sum(lengths(candidates)) == 0L) {
+    return(wildcard_reopen_none())
+  }
   paths <- unique(unlist(candidates, use.names = FALSE))
+  paths <- paths[!read(which(rules$type == "disallow"), paths)$allowed]
   named <- read(seq_len(nrow(rules)), paths)
-  # Line 0: no rule matched. Such a path is allowed by the Disallows alone
-  # too, so it drops out below; NA keeps the vectors aligned until then.
-  at <- named$line[named$allowed]
-  allow_at <- ifelse(at > 1L, at - 1L, NA)
+  # The line of a body's first rule is 2.
+  allow_at <- named$line[named$allowed] - 1L
   paths <- paths[named$allowed]
-  reopened <- !read(which(rules$type == "disallow"), paths)$allowed
-  allow_at <- allow_at[reopened]
-  paths <- paths[reopened]
   # One membership test over every (Disallow, path) pair, not one per
   # Disallow against every reopened path.
   ids <- rep(seq_along(candidates), lengths(candidates))
@@ -8736,8 +8995,7 @@ wildcard_reopen_witnesses <- function(rules, star_rules, global,
     return(wildcard_reopen_none())
   }
   blocked <- wildcard_reopen_star(star_disallows[some], candidates[some],
-                                  candidate_ids[some], star_rules, global,
-                                  cache)
+                                  candidate_ids[some], star, global, cache)
   hit <- lengths(blocked) > 0L
   if (!any(hit)) {
     return(wildcard_reopen_none())
@@ -8756,17 +9014,15 @@ wildcard_reopen_witnesses <- function(rules, star_rules, global,
   found[order(found$star_line), , drop = FALSE]
 }
 
-# wildcard_star_blocked() for `*` Disallows `g` (indices into `global`) and
+# `star` (wildcard_star_reader()) for `*` Disallows `g` (rows of `global`) and
 # their candidate `paths`, as the blocked paths of each, in `paths` order.
 # Only the (Disallow, path) pairs `cache` has not seen are read. `cache` is
 # a hashed environment keyed by Disallow and path id (`path_ids`, the
 # paths' ids in wildcard_reopened_disallows(); never the path itself, which
 # may pass R's 10,000-byte cap on names), holding whether the `*` side
 # blocks the path, so a lookup does not grow with the pairs read for other
-# crawlers (ROBO-hmpzayxr). `star_rules` are the `*` groups' rules only, so
-# a read costs nothing per other rule line.
-wildcard_reopen_star <- function(g, paths, path_ids, star_rules, global,
-                                 cache) {
+# crawlers (ROBO-hmpzayxr).
+wildcard_reopen_star <- function(g, paths, path_ids, star, global, cache) {
   keys <- Map(function(i, id) paste(i, id, sep = "\n"), g, path_ids)
   state <- lapply(keys, function(k) {
     unlist(mget(k, envir = cache, ifnotfound = list(NA)), use.names = FALSE)
@@ -8774,8 +9030,7 @@ wildcard_reopen_star <- function(g, paths, path_ids, star_rules, global,
   fresh <- Map(function(p, s) unique(p[is.na(s)]), paths, state)
   todo <- which(lengths(fresh) > 0L)
   if (length(todo) > 0L) {
-    found <- wildcard_star_blocked(global$value[g[todo]], star_rules,
-                                   rep(TRUE, nrow(star_rules)), fresh[todo])
+    found <- star(global$value[g[todo]], fresh[todo])
     for (j in seq_along(todo)) {
       i <- todo[[j]]
       blocked <- as.list(fresh[[i]] %in% found[[j]])
@@ -8794,29 +9049,94 @@ wildcard_reopen_star <- function(g, paths, path_ids, star_rules, global,
 # Disallows (ROBO-pbwijkdq), as list(line, code, severity, message). It is a
 # warning, or info for an explicit grant (`Allow: /` or an empty
 # `Disallow:` and no other Disallow), which is almost always deliberate
-# (owner decision, 2026-11-18). These rows never merge across groups.
-wildcard_disallow_rows <- function(losers, lost, global, groups) {
-  hit <- which(lengths(lost) > 0L)
+# (owner decision, 2026-11-18). So is a group of Disallows alone beside a full
+# block for `*`: it lets its crawler in, so that row is an info too and does not
+# say to repeat the block (#130). These rows never merge across groups.
+wildcard_disallow_rows <- function(losers, lost, known) {
+  global <- known$global
+  lines <- function(i) global$line[wildcard_set_rows(lost[[i]])]
+  hit <- wildcard_said_of(losers, which(vapply(lost, `[[`, 0L, "n") > 0L),
+                          lines)
+  every <- which(global$type == "disallow" & wildcard_every_path(global$value))
+  let_in <- vapply(hit, function(i) {
+    losers[[i]]$only_blocks && any(wildcard_set_has(lost[[i]], every))
+  }, NA)
   signature <- vapply(hit, function(i) {
     paste(losers[[i]]$first_group, losers[[i]]$allow_only, losers[[i]]$grant,
-          paste(lost[[i]], collapse = ","))
+          losers[[i]]$only_blocks, lost[[i]]$key)
   }, "")
-  lapply(unname(split(hit, factor(signature, unique(signature)))), function(i) {
+  rows <- unname(split(hit, factor(signature, unique(signature))))
+  let_in <- let_in[!duplicated(signature)]
+  fixes <- wildcard_advice(lapply(rows[!let_in], function(i) {
+    set <- lost[[i[[1L]]]]
+    wildcard_question(losers[i], set$n, function() wildcard_set_rows(set),
+                      set$key)
+  }), known)
+  Map(function(i, let_in, fix) {
     members <- losers[i]
     tokens <- ai_training_name(unlist(lapply(members, `[[`, "names"),
                                       use.names = FALSE))
+    line <- wildcard_group_line(known$groups, members[[1L]]$first_group)
     list(
-      line = wildcard_group_line(groups, members[[1L]]$first_group),
+      line = line,
       code = "wildcard_disallows_not_inherited",
-      severity = if (members[[1L]]$grant) "info" else "warning",
-      agents = tokens, missing = global$line[lost[[i[[1L]]]]],
-      owned = wildcard_group_line(groups, members[[1L]]$first_group),
+      severity = if (members[[1L]]$grant || let_in) "info" else "warning",
+      owned = line,
       message = wildcard_row_message(wildcard_disallows_message(
         tokens, all(vapply(members, `[[`, TRUE, "one_group")),
-        global[lost[[i[[1L]]]], , drop = FALSE], members[[1L]]$allow_only
-      ), members, global$line[lost[[i[[1L]]]]])
+        wildcard_shown(lost[[i[[1L]]]], global), members[[1L]]$allow_only,
+        let_in, fix
+      ), members, lines(i[[1L]]))
     )
-  })
+  }, rows, let_in, replace(vector("list", length(rows)), !let_in, fixes))
+}
+
+# What one of Bing's crawlers obeys on Bing (`obeyed`, one element of
+# own_bing_lines(), or NULL) beside its groups' own rules, on the lines `own`: a
+# group that names `*` too gives it its rules on Google as well.
+wildcard_obeyed_beside <- function(obeyed, own) {
+  if (!is.null(obeyed)) {
+    obeyed$bing <- setdiff(obeyed$bing, own)
+  }
+  obeyed
+}
+
+# Whether each User-agent line of `agents` stands in a group that the crawler's
+# own reader passes over: it withholds rules of it from the crawler (`withheld`,
+# their lines by key) and gives it none, but for those it does not read
+# (`unread`, by key too).
+wildcard_passed_over <- function(agents, rules, withheld, unread) {
+  out <- logical(nrow(agents))
+  by_group <- split(rules$line, rules$group)
+  for (key in names(withheld)[lengths(withheld) > 0L]) {
+    at <- which(agents$key == key)
+    # Every line of its groups at once, as it can have thousands of them.
+    lines <- by_group[as.character(agents$group[at])]
+    of <- rep(seq_along(at), lengths(lines))
+    lines <- as.integer(unlist(lines))
+    kept <- withheld[[key]]
+    out[at] <- tabulate(of[lines %in% kept], length(at)) > 0L &
+      tabulate(of[!lines %in% c(kept, unread[[key]])], length(at)) == 0L
+  }
+  out
+}
+
+# The crawlers `at`, positions in `losers`, of which a row may say that the `*`
+# rules on some lines, `lines(i)`, do not apply to them: not one whose own
+# reader gives it other rules than its groups' (`apart`), unless it is one of
+# Bing's and obeys some of them there, as the row then says that
+# (wildcard_row_message(), #117).
+wildcard_said_of <- function(losers, at, lines) {
+  at[vapply(at, function(i) {
+    x <- losers[[i]]
+    !x$apart || any(lines(i) %in% x$obeyed$bing)
+  }, NA)]
+}
+
+# What a message says of the `*` rules in `set` (wildcard_set()): how many they
+# are (`n`), and the first `cap` rows of `global` (`rules`).
+wildcard_shown <- function(set, global, cap = 10L) {
+  list(n = set$n, rules = global[wildcard_set_rows(set, cap), , drop = FALSE])
 }
 
 # An Allow or Disallow value that matches every path: `/`, `/*`, `*`, `/*$`,
@@ -8833,8 +9153,9 @@ wildcard_every_path <- function(values) {
 # User-agent line. Crawlers stacked on one group share its row when their
 # paths, cited lines and group count are the same. `reopens` as in
 # wildcard_inheritance_diagnostics().
-wildcard_reopen_rows <- function(losers, reopened, groups, reopens = NULL) {
-  hit <- which(vapply(reopened, nrow, 0L) > 0L)
+wildcard_reopen_rows <- function(losers, reopened, known, reopens = NULL) {
+  hit <- wildcard_said_of(losers, which(vapply(reopened, nrow, 0L) > 0L),
+                          function(i) reopened[[i]]$star_line)
   signature <- vapply(hit, function(i) {
     # Crawlers merge only when every cited line and the wording agree
     # (review of bc71586).
@@ -8844,11 +9165,15 @@ wildcard_reopen_rows <- function(losers, reopened, groups, reopens = NULL) {
           paste(reopened[[i]]$allow_line, collapse = ","),
           paste(reopened[[i]]$path, collapse = "\n"))
   }, "")
-  lapply(unname(split(hit, factor(signature, unique(signature)))), function(i) {
+  rows <- unname(split(hit, factor(signature, unique(signature))))
+  fixes <- wildcard_advice(lapply(rows, function(i) {
+    wildcard_reopen_question(losers[i], reopened[[i[[1L]]]])
+  }), known)
+  Map(function(i, fix) {
     members <- losers[i]
     tokens <- ai_training_name(unlist(lapply(members, `[[`, "names"),
                                       use.names = FALSE))
-    line <- wildcard_group_line(groups, members[[1L]]$first_group)
+    line <- wildcard_group_line(known$groups, members[[1L]]$first_group)
     found <- reopened[[i[[1L]]]]
     list(
       line = line, code = "allow_reopens_wildcard_disallow",
@@ -8857,43 +9182,32 @@ wildcard_reopen_rows <- function(losers, reopened, groups, reopens = NULL) {
       # decision, 2026-11-18).
       severity = if (all(wildcard_every_path(found$allow_value))) "info" else
         "warning",
-      agents = tokens, missing = found$star_line,
       owned = line,
       message = wildcard_row_message(wildcard_reopen_message(
-        tokens, all(vapply(members, `[[`, TRUE, "one_group")), found
+        tokens, all(vapply(members, `[[`, TRUE, "one_group")), found, fix
       ), members, found$star_line,
       on_yandex = is.null(reopens) ||
         wildcard_reopened_on_yandex(members, found, reopens))
     )
-  })
+  }, rows, fixes)
 }
 
 # The wildcard_rules_not_inherited info rows (ROBO-gfjotdrr): each crawler's
-# missing `*` rules less those its warning reports, only its lost `*`
-# Allows for a full block, and none for an allow-all crawler. Crawlers with
+# missing `*` rules less those its warning reports (`remaining`,
+# wildcard_remaining()). Crawlers with
 # the same remaining rules share one row, across groups too (ROBO-pbwijkdq),
 # anchored on the earliest group's first User-agent line.
-wildcard_inheritance_rows <- function(losers, lost, global, groups) {
-  remaining <- lapply(seq_along(losers), function(i) {
-    x <- losers[[i]]
-    if (x$open) {
-      return(integer())
-    }
-    keep <- setdiff(x$missing, lost[[i]])
-    if (x$full_block && !x$exempt) {
-      keep <- keep[global$type[keep] == "allow"]
-    }
-    keep
-  })
-  hit <- which(lengths(remaining) > 0L)
+wildcard_inheritance_rows <- function(losers, remaining, global, groups) {
+  lines <- function(i) global$line[wildcard_set_rows(remaining[[i]])]
+  hit <- wildcard_said_of(losers, which(vapply(remaining, `[[`, 0L, "n") > 0L),
+                          lines)
   signature <- vapply(hit, function(i) {
-    paste(losers[[i]]$full_block, losers[[i]]$exempt,
-          paste(remaining[[i]], collapse = ","))
+    paste(losers[[i]]$full_block, losers[[i]]$exempt, losers[[i]]$deaf,
+          remaining[[i]]$key)
   }, "")
   lapply(unname(split(hit, factor(signature, unique(signature)))), function(i) {
     members <- losers[i]
     first <- vapply(members, `[[`, 0L, "first_group")
-    missing <- global[remaining[[i[[1L]]]], , drop = FALSE]
     tokens <- ai_training_name(unlist(lapply(members, `[[`, "names"),
                                       use.names = FALSE))
     labels <- if (length(unique(first)) > 1L) {
@@ -8902,15 +9216,15 @@ wildcard_inheritance_rows <- function(losers, lost, global, groups) {
     list(
       line = wildcard_group_line(groups, min(first)),
       code = "wildcard_rules_not_inherited", severity = "info",
-      agents = tokens, missing = missing$line,
       # Every merged group's first line stays this report's (one line, one
       # report), not only the anchor's.
       owned = wildcard_group_line(groups, sort(unique(first))),
       message = wildcard_row_message(wildcard_inheritance_message(
-        tokens, all(vapply(members, `[[`, TRUE, "one_group")), missing,
+        tokens, all(vapply(members, `[[`, TRUE, "one_group")),
+        wildcard_shown(remaining[[i[[1L]]]], global),
         full_block = members[[1L]]$full_block, exempt = members[[1L]]$exempt,
-        labels = labels
-      ), members, missing$line)
+        labels = labels, deaf = members[[1L]]$deaf
+      ), members, lines(i[[1L]]))
     )
   })
 }
@@ -9011,19 +9325,18 @@ cut_agent_note <- function(names, lines, hidden = logical(length(lines)),
 # `missing` do not apply to its `members`, and wildcard_cut_note(). Where
 # Bingbot or AdIdxBot obeys some of them on Bing (`obeyed`; ROBO-tteivedo),
 # the row says so, and what `text` says is kept to Google, and to Yandex
-# unless it gives that crawler one of them too, or `text` is false there
-# (`on_yandex` FALSE, read only where the row names a system; #107).
+# unless its matcher gives that crawler other rules than its groups', or `text`
+# is false there (`on_yandex` FALSE, read only where the row names a system;
+# #107).
 wildcard_row_message <- function(text, members, missing, on_yandex = TRUE) {
   bing <- members[!vapply(members, function(x) is.null(x$obeyed), NA)]
   lines <- lapply(bing, function(x) intersect(missing, x$obeyed$bing))
   bing <- bing[lengths(lines) > 0L]
   lines <- lines[lengths(lines) > 0L]
   if (length(bing) > 0L) {
-    obeyed <- any(vapply(bing, function(x) {
-      any(missing %in% x$obeyed$yandex)
-    }, NA))
+    apart <- any(vapply(bing, function(x) x$obeyed$yandex_apart, NA))
     text <- paste0(
-      if (obeyed || !on_yandex) "On Google, " else "On Google and Yandex, ",
+      if (apart || !on_yandex) "On Google, " else "On Google and Yandex, ",
       text,
       paste(sprintf(
         " On Bing, %s does obey %s.",
@@ -9816,10 +10129,10 @@ yandex_alike_names <- list(
 )
 
 # The whole-value merge key of each User-agent line (`agents$uncut`) with
-# Bing's rule B2 applied: a value the package's Bing matcher reads as a
-# crawler it matches by token and suffix, the token followed by `/`, a space
-# or `*` (`bingbot/2.0`, `bingbot spider`, `bingbot*`; robotstxtbing 0.2.0,
-# ROBO-mtjcdmjm), keys as that token, so its groups merge with the token's.
+# Bing's suffixes applied: a value the package's Bing matcher reads as one of
+# its two crawlers' names with more after it (`bingbot/2.0`, `bingbot spider`,
+# `adidxbot.x`; bing_name_suffixes), keys as that name, so its groups merge
+# with the name's.
 # So do the names the Yandex matcher ranks alike for `YandexAdditionalBot`
 # (robotstxtyandex 0.5.0), as far as Google reads one token from them
 # (yandex_alike_names).
@@ -9829,15 +10142,9 @@ validation_whole_value_keys <- function(agents) {
     names <- paste0(token, yandex_alike_names[[token]])
     uncut[uncut %in% vapply(names, uncut_key, "")] <- token
   }
-  profiles <- bing_supported_profiles_v1()
-  suffixed <- profiles$accepted_token[
-    profiles$group_selection == "exact_or_suffix_else_wildcard"
-  ]
-  for (token in ascii_lower(suffixed)) {
-    lead <- uncut_key(token)
-    hit <- Reduce(`|`, lapply(paste0(lead, c("2f", "20", "2a")), function(p) {
-      startsWith(uncut, p)
-    }))
+  for (token in names(bing_name_suffixes)) {
+    lead <- paste0(uncut_key(token), as.character(bing_name_suffixes[[token]]))
+    hit <- Reduce(`|`, lapply(lead, function(p) startsWith(uncut, p)))
     uncut[hit] <- token
   }
   uncut
@@ -9847,7 +10154,7 @@ validation_whole_value_keys <- function(agents) {
 # matcher. A matcher that compares the whole value merges two groups for a
 # crawler whose value both name, so the repeat is Google's only when no
 # earlier line holding the same rule sits in a group sharing a whole value
-# (validation_whole_value_keys(), with Bing's B2 suffix merge and Yandex's
+# (validation_whole_value_keys(), with Bing's suffix merge and Yandex's
 # listed names; `*` for a global line) with the repeat's group. Where one
 # does, a crawler going by that value gets the rule twice there too, and the
 # row keeps the plain text.
@@ -9906,7 +10213,7 @@ yandex_tokens <- function(mode) {
 # Who keeps the merged groups apart, for the tokens Google reads (`keys`).
 # An engine is named only when a token is one of the crawlers its backend
 # evaluates (`engines`, from duplicate_rule_cut_engines()); otherwise the
-# sentence names no engine. Bing compares the whole value (its B2 suffix
+# sentence names no engine. Bing compares the whole value (its suffix
 # merge keeps the plain row, duplicate_rule_cut_only()). For `YandexBot`
 # Yandex takes the groups of one value only, the longest prefix of
 # `YandexBot/3.0`, so it merges only groups with the same whole value. For
@@ -10065,7 +10372,7 @@ duplicate_rule_cut_pointer <- function(hidden) {
 # group names, the merged rules hold a twin that covers the later position
 # (query_parameter_kept()). Groups merge on the whole User-agent value
 # (validation_whole_value_keys(), which merges a `bingbot/1.0` group into
-# bingbot's as Bing's rule B2 does), so a twin only Google's cut merge
+# bingbot's as Bing does), so a twin only Google's cut merge
 # supplies keeps the row (a whole-value matcher misses the URL), and a group
 # no crawler class reads gets none
 # (query_parameter_kept()). The message shows the example path
@@ -10652,7 +10959,7 @@ slash_every <- function(owner, ok) {
 # of the other form (every distinct one, slash_pair_lead()); it is reported
 # only when, for every crawler class its group names, the line is the first
 # of its type and value and the other form sits on an earlier line. Groups
-# merge on the whole User-agent value, with Bing's B2 suffix merge
+# merge on the whole User-agent value, with Bing's suffix merge
 # (validation_whole_value_keys(): `bingbot/2.0` merges with `bingbot`), so a
 # pair that only Google's cut merge forms gets no row (its user_agent_cut
 # rows cover it).
@@ -10662,7 +10969,8 @@ slash_every <- function(owner, ok) {
 # sits on an earlier line, so every line read has what it needs. Returns a
 # data frame of `line`, `type` and `message`, in line order; when the
 # budget cut candidates, its "stopped" attribute holds slash_stop()'s counts.
-slash_pair_diagnostics <- function(groups, budget = NULL) {
+# `own` as in slash_split_diagnostics().
+slash_pair_diagnostics <- function(groups, budget = NULL, own = NULL) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- slash_candidates(rules)
@@ -10676,7 +10984,7 @@ slash_pair_diagnostics <- function(groups, budget = NULL) {
     groups, validation_whole_value_keys(groups$agents)
   )
   read <- slash_within(slash_class_counts(expand, rules$group[at]), budget)
-  stop <- slash_stop(rules, at, sum(read))
+  every <- at
   at <- at[read]
   rows <- expand(rules$group[at])
   o <- rows$owner
@@ -10687,23 +10995,78 @@ slash_pair_diagnostics <- function(groups, budget = NULL) {
                                sep = "\n"), key)]
   ok <- slash_first(rules, at, rows) & !is.na(other) & other < line[o]
   hit <- sort(slash_every(o, ok))
-  # Each class names its own first line of the other form; where classes
-  # differ, every such line is named, so the claim holds for each crawler.
-  earlier <- split(other[o %in% hit], o[o %in% hit])
+  held <- own_step(own, groups, at, hit, sum(read), {
+    slash_pair_claims(groups, at, hit, rows, other)
+  })
+  hit <- held$hit
+  earlier <- slash_pair_earlier(own, slash_pair_others(groups, at, hit, rows,
+                                                       other), held$out)
   at <- at[hit]
   lead <- vapply(seq_along(at), function(i) {
-    slash_pair_lead(rules$type[[at[[i]]]], sort(unique(earlier[[i]])))
+    slash_pair_lead(rules$type[[at[[i]]]], earlier[[i]])
   }, "")
   found <- slash_rows(
     rules$type[at],
     line = rules$line[at],
     message = paste0(
       slash_pair_message(rules$value[at], lead),
-      slash_crawler_note(groups$agents, rules$group[at])
+      slash_crawler_note(groups$agents, rules$group[at], own = own,
+                         out = held$out)
     )
   )
-  attr(found, "stopped") <- stop
+  attr(found, "stopped") <- slash_stop(rules, every, held$checked)
   found
+}
+
+# What a rule_slash_pair finding, a candidate `at[hit]`, says (own_claims()):
+# each crawler has the rule and the line of the other form that its class names
+# (`rows` and `other`, slash_pair_others()), and both match a URL below the one
+# that ends in `/`.
+slash_pair_claims <- function(groups, at, hit, rows, other) {
+  rules <- groups$rules
+  value <- rules$value[at[hit]]
+  below <- own_path_below(
+    ifelse(endsWith(value, "/"), value, slash_partner(value))
+  )
+  others <- slash_pair_others(groups, at, hit, rows, other)
+  rbind(
+    own_claims(below, line = rules$line[at[hit]], alone = TRUE),
+    own_claims(below[others$finding], line = others$line,
+               finding = others$finding, alone = TRUE, keys = others$keys)
+  )
+}
+
+# The lines of the other form that each candidate `at[hit]` is a pair with, from
+# `rows`, the (candidate, class) rows, and `other`, the line of each: the
+# `finding`, an index of `hit`, the `line`, and the `keys` of the crawlers of
+# that class (own_agent_keys()).
+slash_pair_others <- function(groups, at, hit, rows, other) {
+  agents <- groups$agents
+  k <- which(rows$owner %in% hit)
+  keys <- split(own_agent_keys(agents), paste(
+    agents$group,
+    end_anchor_agent_class(agents, validation_whole_value_keys(agents))
+  ))
+  out <- data.frame(finding = match(rows$owner[k], hit), line = other[k])
+  out$keys <- unname(keys[paste(groups$rules$group[at[rows$owner[k]]],
+                                rows$class[k])])
+  out
+}
+
+# For each finding, the lines of `others` (slash_pair_others()) that its row
+# names. Each class has its own first line of the other form; where classes
+# differ, every such line is named, so the claim holds for each crawler, but not
+# one that only crawlers left out have (`out`, own_left_out(), of the readers
+# `own`).
+slash_pair_earlier <- function(own, others, out) {
+  by <- split(seq_len(nrow(others)), factor(others$finding, seq_along(out)))
+  unname(Map(function(k, out) {
+    if (nzchar(out)) {
+      gone <- own_out(own, out)$key
+      k <- k[!vapply(others$keys[k], function(own) all(own %in% gone), NA)]
+    }
+    sort(unique(others$line[k]))
+  }, by, out))
 }
 
 slash_rows <- function(type, line = integer(), message = character(),
@@ -10753,41 +11116,36 @@ slash_pair_message <- function(value, lead) {
 # else "". Built once per group: the names come from one split. `claude`,
 # a logical per `group`, marks the groups naming Claude-User where the
 # finding does not hold for it (slash_claude_named()): their note excepts it
-# and does not list it (ROBO-sixcrrvz).
+# and does not list it (ROBO-sixcrrvz). Where the finding does not hold for
+# other crawlers either (`out`, own_left_out(), of the readers `own`), the note
+# says for whom it does and for whom not (own_out_note()). Without `who`, it
+# only says that, as the row names its crawlers itself.
 slash_crawler_note <- function(agents, group,
-                               claude = logical(length(group))) {
-  # A line whose token runs on into a hidden directive key names no crawler
-  # anyone meant, and one hiding a spaced key is named by its token
-  # (ROBO-bkzqgvai).
-  named <- (agents$global | nzchar(agents$uncut)) & !agents$misnamed
-  # One name per crawler: values the whole-value merge reads as one class
-  # key (`Googlebot`, `googlebot`) count once, as first written.
-  id <- paste(agents$group, ifelse(agents$global, "*", agents$uncut),
-              sep = "\n")
-  named <- named & !duplicated(id)
-  by_group <- split(which(named), agents$group[named])
-  wanted <- unique(group)
-  excepted <- wanted %in% group[claude]
-  note <- vapply(seq_along(wanted), function(i) {
-    at <- by_group[[as.character(wanted[[i]])]]
-    at <- at[!duplicated(agents$crawler[at])]
-    if (length(at) < 2L) {
+                               claude = logical(length(group)),
+                               own = NULL, out = character(length(group)),
+                               who = rep(TRUE, length(group))) {
+  named <- group_named_agents(agents)
+  claude <- group %in% group[claude]
+  id <- paste(group, out, who, sep = "\n")
+  first <- which(!duplicated(id))
+  note <- vapply(first, function(i) {
+    at <- named[[as.character(group[[i]])]]
+    but <- claude[[i]] & agents$key[at] == "claude-user"
+    if (nzchar(out[[i]])) {
+      left <- own_out(own, out[[i]])
+      left$reader <- unique(c(left$reader, if (any(but)) "claude"))
+      gone <- but | (agents$key[at] %in% left$key & !agents$global[at])
+      return(own_out_note(agents, at[!gone & who[[i]]], at[gone], left))
+    }
+    # Every name can be a spelling of Claude-User (`Claude-User/1.0`).
+    if (!who[[i]] || length(at) < 2L || all(but)) {
       return("")
     }
-    if (excepted[[i]]) {
-      at <- at[agents$key[at] != "claude-user"]
-      # Every name was a spelling of Claude-User (`Claude-User/1.0`).
-      if (length(at) == 0L) {
-        return("")
-      }
-    }
-    names <- agents$crawler[at]
-    shown <- sprintf("'%s'", ai_training_name(utils::head(names, 5L)))
     sprintf(" This holds for every crawler the group names%s: %s.",
-            if (excepted[[i]]) " except Claude-User" else "",
-            joined_and(shown, length(names) - length(shown)))
+            if (claude[[i]]) " except Claude-User" else "",
+            quoted_names(agents$crawler[at[!but]]))
   }, "")
-  note[match(group, wanted)]
+  note[match(id, id[first])]
 }
 
 # A literal rule `P/` whose crawlers get a different decision for the bare
@@ -10811,12 +11169,10 @@ slash_crawler_note <- function(agents, group,
 # witness body lines fit what is left, and a candidate past it gets no row.
 # Returns slash_rows() with a `directive` column; when the budget cut
 # candidates, its "stopped" attribute holds slash_stop()'s counts.
-# `yandex_holds`: a function of the findings' groups and claims, whether each
-# also holds for the crawlers of Yandex's its group names
-# (yandex_findings_hold()).
+# `own`: the crawlers with a reader of their own (own_readers()), which are
+# asked whether each finding holds for them too (own_step()); NULL asks none.
 slash_split_diagnostics <- function(groups, written = NULL, budget = NULL,
-                                    claude_user = TRUE,
-                                    yandex_holds = yandex_not_asked) {
+                                    claude_user = TRUE, own = NULL) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- slash_candidates(rules)
@@ -10831,30 +11187,37 @@ slash_split_diagnostics <- function(groups, written = NULL, budget = NULL,
   read <- witness_pair_readings(groups, at, slash_partner(value), value,
                                 "long", written, budget)
   found <- which(!is.na(read$line))
-  held <- yandex_holds(
-    rules$group[at[found]],
+  # The rows have words of their own for Claude-User (slash_claude_user()).
+  held <- own_step(own, groups, at, found, read$checked, {
     slash_split_claims(rules, at[found], read$line[found])
-  )
-  checked <- yandex_checked(read$checked, found, held)
-  found <- found[which(held)]
+  }, but = "claude-user")
+  # An Allow opens nothing for it, and without its words a Disallow blocks
+  # nothing for it either, so those rows need another crawler left.
+  sole <- !own_some_left(own, groups$agents, rules$group[at[held$hit]],
+                         held$out, but = "claude-user")
+  some <- !sole | rules$type[at[held$hit]] != "allow"
+  held$out <- held$out[some]
+  found <- held$hit[some]
   out <- slash_claude_user(groups,
                            slash_split_rows(groups, at[found],
                                             read$line[found],
-                                            claude_user = claude_user),
-                           claude_user = claude_user)
-  attr(out, "stopped") <- slash_stop(rules, at, checked)
+                                            claude_user = claude_user,
+                                            own = own, out = held$out),
+                           claude_user = claude_user,
+                           sole = rules$line[at[held$hit[sole]]])
+  attr(out, "stopped") <- slash_stop(rules, at, held$checked)
   out
 }
 
-# What a rule_slash_split finding says of its rule `at` (yandex_claims()): the
+# What a rule_slash_split finding says of its rule `at` (own_claims()): the
 # rule decides `P/`, and `P` comes out the other way, for an Allow by the line
 # `bare_line`.
 slash_split_claims <- function(rules, at, bare_line) {
   slash <- rules$value[at]
   allow <- rules$type[at] == "allow"
-  rbind(yandex_claims(slash, allow, rules$line[at]),
-        yandex_claims(slash_partner(slash), !allow,
-                      ifelse(allow, bare_line, NA_integer_)))
+  rbind(own_claims(slash, allow, rules$line[at]),
+        own_claims(slash_partner(slash), !allow,
+                   ifelse(allow, bare_line, NA_integer_)))
 }
 
 # Whether Claude-User reads `bytes` as the validator's checks do: only when
@@ -10903,12 +11266,17 @@ slash_claude_named <- function(groups, group) {
 # rule through `*`. `found` is slash_split_rows()'s frame, whose
 # `mark_line` and `mark_count` columns it drops; it gains `severity`.
 # `claude_user = FALSE` (a body that is not valid UTF-8,
-# claude_reads_bytes()) gives no sentence, so every row stays info.
-slash_claude_user <- function(groups, found, claude_user = TRUE) {
+# claude_reads_bytes()) gives no sentence, so every row stays info. A row for
+# Claude-User alone, on Disallows on lines `sole`, goes where the sentence is
+# not on it, as they block nothing for it.
+slash_claude_user <- function(groups, found, claude_user = TRUE,
+                              sole = integer()) {
   found$severity <- rep("info", nrow(found))
+  gone <- found$mark_line %in% sole
   marked <- if (claude_user) which(!is.na(found$mark_line)) else integer()
   if (length(marked) > 0L) {
     k <- marked[[which.min(found$mark_line[marked])]]
+    gone[[k]] <- FALSE
     line <- found$mark_line[[k]]
     shown <- slash_shown(groups$rules$value[match(line, groups$rules$line)])
     others <- sum(found$mark_count) - 1L
@@ -10938,6 +11306,8 @@ slash_claude_user <- function(groups, found, claude_user = TRUE) {
       found$severity[[k]] <- "warning"
     }
   }
+  found <- found[!gone, , drop = FALSE]
+  rownames(found) <- NULL
   found$mark_line <- NULL
   found$mark_count <- NULL
   found
@@ -11243,40 +11613,19 @@ slash_read_plan <- function(expand, cand_group, live_group, budget) {
 # body may draw on, `rule` indexing `rules`): `bodies`, and `rule` (indexes
 # of `rules`, row after row in file order) with `start`, each row's first
 # position in `rule`. A rule joins a row's body when it can match `P/` (and
-# so `P`, a prefix of it): its pattern (slash_rule_parts()) must start with
-# its literal head and hold each later literal fragment. A rule with no
-# later fragment is found by its head (slash_head_hits()), one with one
-# through its longest later fragment (slash_fragment_hits()). Both keep a
-# superset of the rules that match, so the decisions are the whole group's.
-# A row's own rule is always in its body. Rows are kept in order, whole
-# owners (`owner`, the rows' candidates) at a time, while their body lines
-# fit `budget` (slash_rows_within()); `rows` counts the rows kept and
-# `spent` their body lines. Without the budget the body lines could grow
-# with rules times candidates: rules sharing a prefix or a fragment's first
-# bytes with every candidate (ROBO-dbvmxcfw). The rest of the work is linear
-# in `held` and in the bytes of the paths.
+# so `P`, a prefix of it; slash_near_rules()), so the decisions are the whole
+# group's. A row's own rule is always in its body. `rows` counts the rows
+# kept within `budget` and `spent` their body lines.
 slash_split_bodies <- function(rules, held, paths, class, written = NULL,
                                owner = seq_along(paths), budget = Inf) {
-  rule <- held$rule
-  part <- slash_rule_parts(rules$type[rule], rules$value[rule])
-  head <- part$head
-  frag <- part$frag
-  wide <- nzchar(frag)
-  near <- slash_head_hits(rule[!wide], held$class[!wide], head[!wide],
-                          paths, class)
-  far <- slash_fragment_hits(rule[wide], held$class[wide], head[wide],
-                             frag[wide], paths, class)
-  within <- slash_rows_within(near, far, owner, budget)
-  if (within$rows == 0L) {
+  near <- slash_near_rules(rules$type, rules$value, held, paths, class, owner,
+                           budget)
+  if (near$rows == 0L) {
     return(list(bodies = character(), rule = integer(), start = integer(),
-                rows = 0L, spent = within$spent))
+                rows = 0L, spent = near$spent))
   }
-  pairs <- slash_pairs_upto(near, far, paths, within$rows)
-  row <- pairs$row
-  rule <- pairs$rule
-  order_by <- order(row, rule)
-  row <- row[order_by]
-  rule <- rule[order_by]
+  row <- near$row
+  rule <- near$rule
   # The rule line as written (`written`, slash_written_rules()): its key and
   # value bytes with no space after the colon, so a witness line is never
   # longer than the line it copies and a rule written at Google's line
@@ -11291,15 +11640,59 @@ slash_split_bodies <- function(rules, held, paths, class, written = NULL,
   # A row may hold no rule (the removal read of rule_render_resource_blocked
   # leaves out its own), so no rule gives no line.
   text <- if (length(rule) == 0L) character() else paste0(line, "\n")
-  kept <- seq_len(within$rows)
+  kept <- seq_len(near$rows)
   bodies <- vapply(split(text, factor(row, kept)), function(x) {
     paste0("User-agent: witness\n", paste(x, collapse = ""))
   }, "", USE.NAMES = FALSE)
   list(bodies = bodies, rule = rule, start = match(kept, row),
-       rows = within$rows, spent = within$spent)
+       rows = near$rows, spent = near$spent)
 }
 
-# How many leading rows slash_split_bodies() keeps: all of them when their
+# Which rules can match the path of each row: `row` and `rule` (indexes of
+# `type` and `value`), row after row in file order. `paths`, `class`, `held`
+# and `owner` as slash_split_bodies() takes them. A rule can match a path when
+# the path starts with the rule's literal head (slash_rule_parts()) and holds
+# each later literal fragment. A rule with no
+# later fragment is found by its head (slash_head_hits()), one with one
+# through its longest later fragment (slash_fragment_hits()) or by its head,
+# whichever fewer paths hold: every path can hold the fragment of
+# `/a*q=`, `/b*q=` and so on. Both keep a
+# superset of the rules that match. Rows are kept in order, whole
+# owners (`owner`, the rows' candidates) at a time, while their body lines
+# fit `budget` (slash_rows_within()); `rows` counts the rows kept and
+# `spent` their body lines. Without the budget the body lines could grow
+# with rules times candidates: rules sharing a prefix or a fragment's first
+# bytes with every candidate (ROBO-dbvmxcfw). The rest of the work is linear
+# in `held` and in the bytes of the paths.
+slash_near_rules <- function(type, value, held, paths, class, owner, budget) {
+  rule <- held$rule
+  part <- slash_rule_parts(type[rule], value[rule])
+  head <- part$head
+  frag <- part$frag
+  wide <- which(nzchar(frag))
+  far <- slash_fragment_hits(rule[wide], held$class[wide], head[wide],
+                             frag[wide], paths, class)
+  sooner <- slash_head_counts(held$class[wide], head[wide], paths, class) <
+    lengths(far$found)
+  by_head <- !nzchar(frag)
+  by_head[wide[sooner]] <- TRUE
+  near <- slash_head_hits(rule[by_head], held$class[by_head], head[by_head],
+                          paths, class)
+  for (part in c("found", "rule", "head", "id")) {
+    far[[part]] <- far[[part]][!sooner]
+  }
+  within <- slash_rows_within(near, far, owner, budget)
+  if (within$rows == 0L) {
+    return(list(row = integer(), rule = integer(), rows = 0L,
+                spent = within$spent))
+  }
+  pairs <- slash_pairs_upto(near, far, paths, within$rows)
+  by <- order(pairs$row, pairs$rule)
+  list(row = pairs$row[by], rule = pairs$rule[by], rows = within$rows,
+       spent = within$spent)
+}
+
+# How many leading rows slash_near_rules() keeps: all of them when their
 # body lines fit `budget`, else the most whole owners (rows are in owner
 # order) that fit, found by halving. A row's lines are its head hits'
 # rules and the fragment postings up to it, counted without building them.
@@ -11424,17 +11817,34 @@ slash_rule_parts <- function(type, value) {
   list(head = head, frag = frag)
 }
 
-# Where rules with no later fragment can match, unbuilt: `row`, a row
+# Where rules can match by their head, unbuilt: `row`, a row
 # whose path starts with some rule's head in the rule's class, and
-# `found`, those rules, one vector per entry of `row`. Heads are looked up
-# at their distinct lengths only, so a long path costs its length, not its
-# length squared.
+# `found`, those rules, one vector per entry of `row`.
 slash_head_hits <- function(rule, rule_class, head, paths, class) {
   if (length(rule) == 0L) {
     return(list(row = integer(), found = list()))
   }
+  at <- slash_head_lookup(rule_class, head, paths, class)
+  by_key <- unname(split(rule, factor(at$key, seq_len(max(at$key)))))
+  list(row = at$row, found = by_key[at$hit])
+}
+
+# How many paths start with each rule's `head` in its class.
+slash_head_counts <- function(rule_class, head, paths, class) {
+  if (length(head) == 0L) {
+    return(integer())
+  }
+  at <- slash_head_lookup(rule_class, head, paths, class)
+  tabulate(at$hit, max(at$key))[at$key]
+}
+
+# `key`, a number for each rule's class and `head`, and which paths start with
+# them: `row`, the path, and `hit`, the key. Heads are looked up
+# at their distinct lengths only, so a long path costs its length, not its
+# length squared.
+slash_head_lookup <- function(rule_class, head, paths, class) {
   key <- paste(rule_class, head, sep = "\n")
-  by_key <- split(rule, factor(key, unique(key)))
+  known <- unique(key)
   sizes <- sort(unique(nchar(head, "bytes")))
   # A perf filter only: a head longer than the path is no prefix of it, so
   # looking it up too would find nothing.
@@ -11442,13 +11852,15 @@ slash_head_hits <- function(rule, rule_class, head, paths, class) {
   row <- rep(seq_along(paths), n)
   size <- sizes[sequence(n)]
   hit <- match(paste(class[row], substr(paths[row], 1L, size), sep = "\n"),
-               names(by_key))
-  list(row = row[!is.na(hit)], found = unname(by_key[hit[!is.na(hit)]]))
+               known)
+  list(key = match(key, known), row = row[!is.na(hit)],
+       hit = hit[!is.na(hit)])
 }
 
 # Where rules with a later fragment can match, unbuilt: for each rule, in
 # `found`, the rows (ascending) whose path, in the rule's class, holds the
-# fragment's first three bytes (slash_gram_index()); with `rule` and `head`,
+# rarest run of three bytes of the fragment (slash_gram_index(),
+# slash_rarest_gram()); with `rule` and `head`,
 # and, for counting, `index`, the distinct postings, and `id`, each rule's
 # place in it (NA for none).
 slash_fragment_hits <- function(rule, rule_class, head, frag, paths, class) {
@@ -11456,13 +11868,30 @@ slash_fragment_hits <- function(rule, rule_class, head, frag, paths, class) {
     return(list(found = list(), rule = integer(), head = character(),
                 index = list(), id = integer()))
   }
-  gram <- substr(frag, 1L, 3L)
-  index <- slash_gram_index(paths, class, sort(unique(nchar(gram, "bytes"))))
-  id <- match(paste(rule_class, gram, sep = "\n"), names(index))
+  size <- pmin(nchar(frag, "bytes"), 3L)
+  index <- slash_gram_index(paths, class, sort(unique(size)))
+  id <- slash_rarest_gram(index, rule_class, frag, size)
   found <- index[id]
   found[lengths(found) == 0L] <- list(integer())
   list(found = unname(found), rule = rule, head = head,
        index = unname(index), id = id)
+}
+
+# For each fragment `frag`, the place in `index` of its run of `size` bytes
+# that the fewest rows hold; NA where no row holds one of its runs, as such a
+# rule matches none of them. Its first run would not do: `/*/shop/a`,
+# `/*/shop/b` and so on share it.
+slash_rarest_gram <- function(index, rule_class, frag, size) {
+  runs <- nchar(frag, "bytes") - size + 1L
+  of <- rep(seq_along(frag), runs)
+  start <- sequence(runs)
+  id <- match(paste(rule_class[of],
+                    substr(frag[of], start, start + size[of] - 1L),
+                    sep = "\n"), names(index))
+  held <- unname(lengths(index))[id]
+  held[is.na(id)] <- 0L
+  by <- order(of, held)
+  id[by[!duplicated(of[by])]]
 }
 
 # The rows of each (class, run of `sizes` bytes) the paths hold, as a list
@@ -11490,8 +11919,10 @@ slash_gram_index <- function(paths, class, sizes) {
 # the Disallows (the bare URL stays allowed), in line order. An Allow in a
 # group naming Claude-User opens nothing for it (slash_claude_named()), and
 # its row says so unless `claude_user` is FALSE (claude_reads_bytes()); the
-# Disallows get slash_claude_user()'s sentence.
-slash_split_rows <- function(groups, at, bare_line, claude_user = TRUE) {
+# Disallows get slash_claude_user()'s sentence. `own` and `out` as in
+# slash_crawler_note().
+slash_split_rows <- function(groups, at, bare_line, claude_user = TRUE,
+                             own = NULL, out = character(length(at))) {
   rules <- groups$rules
   allow <- rules$type[at] == "allow"
   opened <- at[allow]
@@ -11510,7 +11941,8 @@ slash_split_rows <- function(groups, at, bare_line, claude_user = TRUE) {
         "This Allow opens the URL '%s', but '%s' stays disallowed by line ",
         "%d.%s"
       ), shown$slash, shown$bare, bare_line[allow], slash_redirect()),
-      slash_crawler_note(groups$agents, rules$group[opened], claude),
+      slash_crawler_note(groups$agents, rules$group[opened], claude, own,
+                         out[allow]),
       stripped
     )
   )
@@ -11519,7 +11951,8 @@ slash_split_rows <- function(groups, at, bare_line, claude_user = TRUE) {
   blocked$mark_line <- rep(NA_integer_, nrow(blocked))
   blocked$mark_count <- integer(nrow(blocked))
   found <- rbind(blocked, slash_open_rows(
-    groups, at[!allow], mark = slash_claude_applies(groups, at[!allow])
+    groups, at[!allow], mark = slash_claude_applies(groups, at[!allow]),
+    own = own, out = out[!allow]
   ))
   found <- found[order(found$line), , drop = FALSE]
   rownames(found) <- NULL
@@ -11536,9 +11969,12 @@ slash_redirect <- function() {
 # earliest one. `message` builds each row's text from the set's values and
 # lines (rule_end_anchor_query passes its own). With `mark`, a logical per
 # `at`, the rows gain `mark_line`, the line of each set's first marked
-# Disallow (NA for none), and `mark_count`, how many are marked.
+# Disallow (NA for none), and `mark_count`, how many are marked. Rules that
+# do not hold for the same crawlers (`out`, own_left_out(), of the readers
+# `own`) get rows of their own.
 slash_open_rows <- function(groups, at, cap = 5L,
-                            message = slash_open_message, mark = NULL) {
+                            message = slash_open_message, mark = NULL,
+                            own = NULL, out = character(length(at))) {
   rules <- groups$rules
   if (length(at) == 0L) {
     out <- slash_rows(character())
@@ -11549,7 +11985,7 @@ slash_open_rows <- function(groups, at, cap = 5L,
     return(out)
   }
   group <- rules$group[at]
-  signature <- slash_open_sets(groups, group)
+  signature <- paste(slash_open_sets(groups, group), out, sep = "\n")
   sets <- split(seq_along(at), factor(signature, unique(signature)))
   first <- vapply(sets, `[[`, 0L, 1L)
   # The group's first User-agent line the check reads (slash_groups() may
@@ -11562,7 +11998,8 @@ slash_open_rows <- function(groups, at, cap = 5L,
     rep("disallow", length(sets)), anchor,
     paste0(text, slash_crawler_note(
       groups$agents, group[first],
-      !is.null(mark) & slash_claude_named(groups, group[first])
+      !is.null(mark) & slash_claude_named(groups, group[first]),
+      own, out[first]
     )),
     directive = "user-agent"
   )
@@ -11640,10 +12077,9 @@ slash_open_message <- function(value, line, cap) {
 # `?$`, without the `$` (end_anchor_fixes()), named only where Google's
 # matcher shows that it blocks the witness (end_anchor_open()); lines in
 # `nul_cut` (rule_cut_by_nul) get none, since what the file meant past the
-# NUL is unknown. `yandex_holds` as in slash_split_diagnostics().
+# NUL is unknown. `own` as in slash_split_diagnostics().
 end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
-                                   nul_cut = integer(),
-                                   yandex_holds = yandex_not_asked) {
+                                   nul_cut = integer(), own = NULL) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- end_anchor_candidates(rules)
@@ -11662,68 +12098,108 @@ end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
   hit <- which(!is.na(pair))
   fix <- end_anchor_fixes(rules, at[hit], written, nul_cut)
   fix <- end_anchor_open(groups, at[hit], pair[hit], fix, written)
-  held <- yandex_holds(rules$group[at[hit]],
-                       end_anchor_claims(rules, at[hit], pair[hit], fix))
-  checked <- yandex_checked(checked, hit, held)
-  hit <- hit[which(held)]
-  fix <- fix[which(held), , drop = FALSE]
+  fix <- end_anchor_open_said(own, groups, at[hit], pair[hit], fix)
+  held <- own_step(own, groups, at, hit, checked, {
+    end_anchor_claims(groups, at[hit], pair[hit], fix)
+  })
+  fix <- end_anchor_open_left(own, groups$agents,
+                              fix[match(held$hit, hit), , drop = FALSE],
+                              held$out)
+  hit <- held$hit
   hit_line <- rules$line[at[hit]]
   message <- function(value, line, cap) {
     k <- match(line, hit_line)
     end_anchor_message(value, line, cap, pair[hit][k],
                        fix[k, , drop = FALSE])
   }
-  out <- slash_open_rows(groups, at[hit], message = message)
-  attr(out, "stopped") <- slash_stop(rules, at, checked)
+  out <- slash_open_rows(groups, at[hit], message = message, own = own,
+                         out = held$out)
+  attr(out, "stopped") <- slash_stop(rules, at, held$checked)
   out
 }
 
 # What a rule_end_anchor_query finding says of its rule `at`, shown with filler
-# pair `pair` (yandex_claims()): the rule blocks the control and the witness
+# pair `pair` (own_claims()): the rule blocks the control and the witness
 # comes out allowed; and, from `fix` (end_anchor_open()), that the line that
 # closes the gap blocks the witness, and which Allow keeps it open, each for
 # the crawlers the row says it of.
-end_anchor_claims <- function(rules, at, pair, fix) {
-  fill <- end_anchor_fillers()
-  value <- rules$value[at]
-  control <- end_anchor_controls(value, fill$path[pair])
-  witness <- paste0(control, end_anchor_query(control, fill$query[pair]))
-  added <- function(k, allowed, line, keys) {
-    yandex_claims(witness[k], allowed, line, finding = k,
-                  added = paste0("Disallow:", end_anchor_fix_value(value[k])),
-                  after = rules$line[at[k]], keys = keys)
-  }
+end_anchor_claims <- function(groups, at, pair, fix) {
+  rules <- groups$rules
+  shown <- end_anchor_witness(rules$value[at], pair)
   give <- which(fix$state %in% c("line", "long"))
-  open <- which(fix$state == "open")
+  open <- which(fix$state == "open" & vapply(fix$open_by, is.null, NA))
+  rbind(own_claims(shown$control, FALSE, rules$line[at]),
+        own_claims(shown$witness, TRUE),
+        end_anchor_added(groups, at, pair, give, FALSE,
+                         agents = fix$closes[give]),
+        end_anchor_added(groups, at, pair, open, TRUE, fix$allow_line[open]),
+        end_anchor_open_claims(groups, at, pair, fix))
+}
+
+# The part of end_anchor_claims() on `fix$open_by`, one claim per Allow.
+end_anchor_open_claims <- function(groups, at, pair, fix) {
   by <- function(name) {
     unlist(lapply(fix$open_by, `[[`, name), recursive = FALSE)
   }
-  rbind(yandex_claims(control, FALSE, rules$line[at]),
-        yandex_claims(witness, TRUE),
-        added(give, FALSE, NA_integer_, fix$closes[give]),
-        added(open, TRUE, fix$allow_line[open], list(NULL)),
-        added(rep(seq_along(at), vapply(fix$open_by, NROW, 0L)), TRUE,
-              as.integer(by("line")), as.list(by("keys"))))
+  end_anchor_added(groups, at, pair,
+                   rep(seq_along(at), vapply(fix$open_by, NROW, 0L)), TRUE,
+                   as.integer(by("line")), as.list(by("agents")))
 }
 
-# The filler-pair readings of the candidates `at`, sharing `budget`: each
+# The claims (own_claims()) that the witnesses of the findings `k`, on the rules
+# `at[k]` with filler pair `pair[k]`, come out `allowed` with the line that
+# closes the gap added, by the rule on `line`: each for the crawlers of the
+# agent lines `agents`, NULL for all.
+end_anchor_added <- function(groups, at, pair, k, allowed, line = NA_integer_,
+                             agents = list(NULL)) {
+  if (length(k) == 0L) {
+    return(NULL)
+  }
+  value <- groups$rules$value[at[k]]
+  key <- own_agent_keys(groups$agents)
+  own_claims(end_anchor_witness(value, pair[k])$witness, allowed, line,
+             finding = k,
+             added = paste0("Disallow:", end_anchor_fix_value(value)),
+             keys = lapply(agents, function(own) if (!is.null(own)) key[own]))
+}
+
+# The control and the witness of each rule `value` with filler pair `pair`.
+end_anchor_witness <- function(value, pair) {
+  fill <- end_anchor_fillers()
+  control <- end_anchor_controls(value, fill$path[pair])
+  list(control = control,
+       witness = paste0(control, end_anchor_query(control, fill$query[pair])))
+}
+
+# The filler-pair readings of the candidates `at` (filler_pair_reads()): each
+# must decide its control, and the witness get the other decision. With `by`,
+# only the rule on that line may decide the witness.
+end_anchor_reads <- function(groups, at, written, budget, by = NULL) {
+  fill <- end_anchor_fillers()
+  value <- groups$rules$value
+  filler_pair_reads(at, length(fill$path), budget, function(at, k, budget) {
+    control <- end_anchor_controls(value[at], fill$path[[k]])
+    witness <- paste0(control, end_anchor_query(control, fill$query[[k]]))
+    read <- witness_pair_readings(groups, at, control, witness, "short",
+                                  written, budget)
+    read$ok <- read$ok & (is.null(by) | read$line %in% by)
+    read
+  })
+}
+
+# What `read_pair(at, k, budget)`, a witness_pair_readings() of the candidates
+# `at` with filler pair `k`, finds for each of `n` pairs, sharing `budget`: each
 # pair reads, in line order, the candidates every earlier pair read and
 # left unreported. Returns list(pair, finished): `pair`, the first pair
 # that passed (NA when none did), and `finished`, whether the candidate's
 # reading is done, as it is once a pair passes or every pair has read it.
 # A candidate some pair did not reach within the budget is not finished.
-end_anchor_reads <- function(groups, at, written, budget) {
-  fill <- end_anchor_fillers()
-  rules <- groups$rules
+filler_pair_reads <- function(at, n, budget, read_pair) {
   pair <- rep(NA_integer_, length(at))
   finished <- rep(FALSE, length(at))
   todo <- seq_along(at)
-  for (k in seq_along(fill$path)) {
-    control <- end_anchor_controls(rules$value[at[todo]], fill$path[[k]])
-    read <- witness_pair_readings(groups, at[todo], control,
-                                  paste0(control, end_anchor_query(
-                                    control, fill$query[[k]]
-                                  )), "short", written, budget)
+  for (k in seq_len(n)) {
+    read <- read_pair(at[todo], k, budget)
     budget <- budget - read$spent
     pair[todo[read$ok]] <- k
     finished[todo[read$ok]] <- TRUE
@@ -11739,10 +12215,34 @@ end_anchor_reads <- function(groups, at, written, budget) {
     }
   }
   # What the last pair read and left: every pair has read it.
-  if (k == length(fill$path)) {
+  if (k == n) {
     finished[todo] <- TRUE
   }
   list(pair = pair, finished = finished)
+}
+
+# The rows of a check that shows each of its candidates `at` with the filler
+# pair that passed (`read`, filler_pair_reads()): `claims(rules, at, pair)`
+# gives what the findings say (own_claims()), for the readers `own`, and
+# `message(value, line, cap, pair)` a row's text. With slash_stop()'s counts as
+# "stopped".
+filler_pair_rows <- function(groups, at, read, own, claims, message) {
+  rules <- groups$rules
+  # Candidates count as checked in line order up to the first one whose
+  # reading did not finish; a row past it would contradict the stop row.
+  checked <- match(FALSE, read$finished, nomatch = length(at) + 1L) - 1L
+  pair <- read$pair
+  pair[seq_along(pair) > checked] <- NA_integer_
+  hit <- which(!is.na(pair))
+  held <- own_step(own, groups, at, hit, checked,
+                   claims(rules, at[hit], pair[hit]))
+  hit <- held$hit
+  hit_line <- rules$line[at[hit]]
+  out <- slash_open_rows(groups, at[hit], message = function(value, line, cap) {
+    message(value, line, cap, pair[hit][match(line, hit_line)])
+  }, own = own, out = held$out)
+  attr(out, "stopped") <- slash_stop(rules, at, held$checked)
+  out
 }
 
 # The filler pairs, in the order tried: the byte each `*` of the control is
@@ -11812,7 +12312,7 @@ end_anchor_fixes <- function(rules, at, written = NULL, nul_cut = integer()) {
     value[take] <- own[take]
   }
   fix <- end_anchor_fix_value(value)
-  state <- ifelse(nchar(fix, "bytes") > 40L, "long", "line")
+  state <- end_anchor_given(fix)
   state[rules$line[at] %in% nul_cut] <- "cut"
   end_anchor_fix_frame(fix, state)
 }
@@ -11849,11 +12349,11 @@ end_anchor_fix_value <- function(value) {
 # the rule that decides the witness (an Allow at least as long as the
 # line), the first merge's first; where that holds for every crawler the
 # group names, `state` becomes "open", or "none" where no rule decides,
-# and otherwise the line stays, `open_by` holds, for each Allow that
-# decides for some crawler, its line, its value and the crawlers it keeps
-# open, by name and by key (end_anchor_open_crawlers()), and `closes` holds
-# the keys of the others (NULL: every crawler's). A line in `nul_cut` is not
-# read. The
+# and otherwise the line stays. Unless one Allow does it for them all,
+# `open_by` holds, for each Allow that decides for some crawler, its line, its
+# value and the crawlers it keeps open, by name and by agent line
+# (end_anchor_open_crawlers()), and `closes` the agent lines of the others
+# (NULL: every crawler's). A line in `nul_cut` is not read. The
 # bodies are those of the readings that reported the rules, one line
 # longer, so this takes no budget of its own; each merge's token classes
 # are read once, not once per rule.
@@ -11863,11 +12363,8 @@ end_anchor_open <- function(groups, at, pair, fix, written = NULL) {
   if (length(read) == 0L) {
     return(fix)
   }
-  fill <- end_anchor_fillers()
   value <- rules$value[at[read]]
-  control <- end_anchor_controls(value, fill$path[pair[read]])
-  witness <- paste0(control, end_anchor_query(control,
-                                              fill$query[pair[read]]))
+  witness <- end_anchor_witness(value, pair[read])$witness
   added <- paste0("Disallow:", end_anchor_fix_value(value), "\n")
   group <- rules$group[at[read]]
   live <- which(!rules$empty)
@@ -11914,19 +12411,120 @@ end_anchor_open <- function(groups, at, pair, fix, written = NULL) {
   fix$allow_line[k[by > 0L]] <- rules$line[by[by > 0L]]
   fix$allow_value[k[by > 0L]] <- rules$value[by[by > 0L]]
   # Open for every crawler the group names: no line. Open for some: the
-  # line, and each Allow with the crawlers it leaves open.
+  # line. Unless one Allow does it for all, each with the crawlers it leaves
+  # open.
   left <- end_anchor_open_crawlers(agents, group, owners, merges)
-  some <- !vapply(left, is.null, NA)
-  for (j in which(some)) {
+  every <- vapply(left, function(d) is.null(d) || d$every, NA)
+  for (j in which(!vapply(left, is.null, NA))) {
     d <- left[[j]]
     fix$open_by[[k[[j]]]] <- data.frame(
       line = rules$line[d$rule], value = rules$value[d$rule],
-      crawlers = d$crawlers, keys = I(d$keys), stringsAsFactors = FALSE
+      crawlers = d$crawlers, agents = I(d$agents), stringsAsFactors = FALSE
     )
     fix$closes[[k[[j]]]] <- d$closes
   }
-  every <- !some
   fix$state[k[every]] <- ifelse(by[every] > 0L, "open", "none")
+  fix
+}
+
+# `fix` (end_anchor_open()) as the crawlers' own readers (`own`, own_readers())
+# have it: a crawler that a group names and whose own reader does not keep the
+# query open by the Allow said to is one that the line closes it for, which
+# end_anchor_claims() then says and own_step() asks. So the line is given for
+# that crawler, also where the Allow keeps the query open for all on Google.
+end_anchor_open_said <- function(own, groups, at, pair, fix) {
+  asked <- which(fix$state == "open" | !vapply(fix$open_by, is.null, NA))
+  if (length(asked) == 0L) {
+    return(fix)
+  }
+  some <- fix[asked, , drop = FALSE]
+  some$open_by <- end_anchor_open_each(groups, at[asked], some)
+  claims <- end_anchor_open_claims(groups, at[asked], pair[asked], some)
+  out <- own_each_left_out(own, groups$agents,
+                           groups$rules$group[at[asked[claims$finding]]],
+                           claims)
+  # Each change of `fix` itself would copy all of it.
+  closes <- fix$closes
+  open_by <- fix$open_by
+  given <- logical(nrow(fix))
+  wrong <- split(out[nzchar(out)], claims$finding[nzchar(out)])
+  # Rules that one Allow keeps open for the same crawlers share an answer.
+  lone <- vapply(fix$open_by[asked], is.null, NA)
+  id <- paste(groups$rules$group[at[asked]], some$allow_line,
+              ifelse(lone, "", seq_along(asked)))
+  seen <- list()
+  for (j in as.integer(names(wrong))) {
+    ids <- wrong[[as.character(j)]]
+    key <- paste(c(id[[j]], ids), collapse = "\n")
+    if (is.null(seen[[key]])) {
+      by <- some$open_by[[j]]
+      gone <- unlist(lapply(ids, function(id) own_out(own, id)$key))
+      gone <- intersect(unlist(by$agents), which(groups$agents$key %in% gone))
+      seen[[key]] <- list(gone = gone, left = end_anchor_open_but(
+        by, gone, groups$agents
+      ))
+    }
+    k <- asked[[j]]
+    if (length(seen[[key]]$gone) > 0L) {
+      closes[[k]] <- union(closes[[k]], seen[[key]]$gone)
+      open_by[k] <- list(seen[[key]]$left)
+      given[[k]] <- TRUE
+    }
+  }
+  fix$closes <- closes
+  fix$open_by <- open_by
+  fix$state[given] <- end_anchor_given(fix$fix[given])
+  fix
+}
+
+# The `open_by` of each finding of `fix` (end_anchor_open()), on the rules `at`:
+# where one Allow does it for all, that one with every agent line of the group.
+end_anchor_open_each <- function(groups, at, fix) {
+  out <- fix$open_by
+  lone <- which(vapply(out, is.null, NA))
+  group <- as.character(groups$rules$group[at])
+  named <- split(seq_len(nrow(groups$agents)), groups$agents$group)
+  id <- paste(group, fix$allow_line)
+  first <- lone[!duplicated(id[lone])]
+  made <- lapply(first, function(k) {
+    data.frame(line = fix$allow_line[[k]], value = fix$allow_value[[k]],
+               crawlers = "", agents = I(list(named[[group[[k]]]])),
+               stringsAsFactors = FALSE)
+  })
+  out[lone] <- made[match(id[lone], id[first])]
+  out
+}
+
+# The `state` of end_anchor_fixes() for each line `fix` that is given: "long"
+# for one that the message would have to cut.
+end_anchor_given <- function(fix) {
+  ifelse(nchar(fix, "bytes") > 40L, "long", "line")
+}
+
+# The Allows `by`, one element of `fix$open_by` (end_anchor_open()), without the
+# crawlers of the agent lines `gone`: one that keeps the query open for none of
+# the others is not named. NULL for none.
+end_anchor_open_but <- function(by, gone, agents) {
+  if (is.null(by)) {
+    return(NULL)
+  }
+  by$agents <- I(lapply(by$agents, setdiff, gone))
+  by <- by[lengths(by$agents) > 0L, , drop = FALSE]
+  by$crawlers <- vapply(by$agents, end_anchor_open_names, "", agents = agents)
+  if (nrow(by) > 0L) by
+}
+
+# `fix` (end_anchor_open()) without the crawlers that the rows leave out
+# (`out`, own_left_out(), of the readers `own`): a line that closes the gap for
+# none of the others is not given.
+end_anchor_open_left <- function(own, agents, fix, out) {
+  for (k in which(nzchar(out) & !vapply(fix$open_by, is.null, NA))) {
+    gone <- which(agents$key %in% own_out(own, out[[k]])$key)
+    fix$open_by[k] <- list(end_anchor_open_but(fix$open_by[[k]], gone, agents))
+    if (length(setdiff(fix$closes[[k]], gone)) == 0L) {
+      fix$state[[k]] <- "open"
+    }
+  }
   fix
 }
 
@@ -11948,10 +12546,11 @@ end_anchor_body_rules <- function(start, total) {
 # crawlers of its group whose merged rules leave its witness allowed with
 # its line added, on some merge (`merges`, one entry per merge key from
 # end_anchor_open(): each agent line's token class, and the owners, token
-# classes and deciding rules it leaves allowed): NULL when that holds for
-# every crawler the group names, else a list of `rule` (the deciding
+# classes and deciding rules it leaves allowed): NULL when one rule does that
+# for every crawler the group names, else a list of `every`, whether it holds
+# for them all, and `rule` (the deciding
 # rule, the first merge's first, in line order; none for a crawler no rule
-# decides), `crawlers`, `keys` and `closes` (end_anchor_open_names()). Agent
+# decides), `crawlers`, `agents` and `closes` (end_anchor_open_by()). Agent
 # lines that share
 # their group and their classes on every merge are read as one, and a set
 # of names is built once, so the cost is the rules times the classes their
@@ -11982,12 +12581,15 @@ end_anchor_open_crawlers <- function(agents, group, owners, merges) {
       rule[take] <- merges[[m]]$rule[r][hit[take]]
     }
     open <- !is.na(rule)
-    if (all(open[p_known[p]])) {
+    known <- p_known[p]
+    every <- all(open[known])
+    if (every && length(unique(rule[known])) == 1L) {
       next
     }
     key <- paste0("k", paste(p[open], rule[open], collapse = " "))
     if (is.null(memo[[key]])) {
-      assign(key, end_anchor_open_names(agents, members[p], rule),
+      assign(key, c(list(every = every),
+                    end_anchor_open_by(agents, members[p], rule)),
              envir = memo)
     }
     out[[j]] <- memo[[key]]
@@ -11997,31 +12599,30 @@ end_anchor_open_crawlers <- function(agents, group, owners, merges) {
 
 # Each deciding rule of `rule` (> 0, in line order) with the crawlers of
 # the agent lines `members` (one set per entry of `rule`) it keeps open, as
-# quoted names joined for a sentence (`crawlers`): each name once, a name that
-# differs from an earlier one only in ASCII case left out, five at most, then a
-# count; "some of the group's crawlers" when none has a name to show. `keys`
-# gives their keys, and `closes` those of the agent lines no rule of `rule`
-# keeps open (NA, or 0).
-end_anchor_open_names <- function(agents, members, rule) {
+# those lines (`agents`) and by name (`crawlers`, end_anchor_open_names()).
+# `closes`: the agent lines no rule of `rule` keeps open (NA, or 0).
+end_anchor_open_by <- function(agents, members, rule) {
   rule[is.na(rule)] <- 0L
   decides <- sort(unique(rule[rule > 0L]))
-  keys <- function(d) {
-    unique(agents$key[unlist(members[rule == d], use.names = FALSE)])
+  held <- function(d) sort(as.integer(unlist(members[rule == d])))
+  by <- lapply(decides, held)
+  list(rule = decides, agents = by, closes = held(0L),
+       crawlers = vapply(by, end_anchor_open_names, "", agents = agents))
+}
+
+# The crawlers on the agent lines `at` as
+# quoted names joined for a sentence: each name once, a name that
+# differs from an earlier one only in ASCII case left out, five at most, then a
+# count; "some of the group's crawlers" when none has a name to show.
+end_anchor_open_names <- function(at, agents) {
+  named <- (agents$global[at] | nzchar(agents$uncut[at])) &
+    !agents$misnamed[at]
+  names <- agents$crawler[at][named]
+  names <- names[!duplicated(ascii_lower(names))]
+  if (length(names) == 0L) {
+    return("some of the group's crawlers")
   }
-  crawlers <- vapply(decides, function(d) {
-    a <- sort(unlist(members[rule == d], use.names = FALSE))
-    named <- (agents$global[a] | nzchar(agents$uncut[a])) &
-      !agents$misnamed[a]
-    names <- agents$crawler[a][named]
-    names <- names[!duplicated(ascii_lower(names))]
-    if (length(names) == 0L) {
-      return("some of the group's crawlers")
-    }
-    shown <- sprintf("'%s'", ai_training_name(utils::head(names, 5L)))
-    joined_and(shown, length(names) - length(shown))
-  }, "")
-  list(rule = decides, crawlers = crawlers, keys = lapply(decides, keys),
-       closes = keys(0L))
+  quoted_names(names)
 }
 
 # The token class each agent line falls in on the merge keyed by `key`, as
@@ -12198,9 +12799,9 @@ end_anchor_pattern_words <- function(value) {
 
 # The sentences for the rules `value` of `fix` whose line an Allow keeps
 # open (end_anchor_open()): the Allow and its line, and the line that would
-# not block the query (the pattern in words past 40 bytes); for a rule
-# whose line closes the gap for other crawlers, one sentence per Allow
-# (`open_by`), naming the crawlers that Allow keeps open. The rules read
+# not block the query (the pattern in words past 40 bytes); where one Allow
+# does not do that for every crawler, one sentence per Allow
+# (`open_by`), naming the crawlers that Allow keeps open (#112). The rules read
 # are the listed ones (`listed`) and every other one whose line is offered
 # while an Allow keeps it open for some crawlers, `cap` rules at most, then
 # a count; `several` names the rule's own line too.
@@ -12215,7 +12816,7 @@ end_anchor_open_sentence <- function(value, line, fix, listed, cap,
   shown <- utils::head(said, cap)
   text <- vapply(shown, function(i) {
     by <- fix$open_by[[i]]
-    if (all_open[[i]] || is.null(by)) {
+    if (is.null(by)) {
       by <- data.frame(line = fix$allow_line[[i]],
                        value = fix$allow_value[[i]], crawlers = NA_character_,
                        stringsAsFactors = FALSE)
@@ -12290,11 +12891,11 @@ end_anchor_stop_intro <- function(stop) {
 # with end_anchor_diagnostics(). The row suggests no rewrite: `?s` alone
 # also matches every parameter whose name starts with `s`. Returns
 # slash_rows() with a `directive` column; when the budget cut candidates,
-# its "stopped" attribute holds slash_stop()'s counts. `yandex_holds` as in
+# its "stopped" attribute holds slash_stop()'s counts. `own` as in
 # slash_split_diagnostics().
 query_valueless_diagnostics <- function(groups, written = NULL,
                                         skip = integer(), budget = NULL,
-                                        yandex_holds = yandex_not_asked) {
+                                        own = NULL) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- query_valueless_candidates(rules, skip)
@@ -12304,29 +12905,13 @@ query_valueless_diagnostics <- function(groups, written = NULL,
   if (is.null(budget)) {
     budget <- slash_budget(rules, at)
   }
-  read <- query_valueless_reads(groups, at, written, budget)
-  # Candidates count as checked in line order up to the first one whose
-  # reading did not finish; a row past it would contradict the stop row.
-  checked <- match(FALSE, read$finished, nomatch = length(at) + 1L) - 1L
-  pair <- read$pair
-  pair[seq_along(pair) > checked] <- NA_integer_
-  hit <- which(!is.na(pair))
-  held <- yandex_holds(rules$group[at[hit]],
-                       query_valueless_claims(rules, at[hit], pair[hit]))
-  checked <- yandex_checked(checked, hit, held)
-  hit <- hit[which(held)]
-  hit_line <- rules$line[at[hit]]
-  message <- function(value, line, cap) {
-    query_valueless_message(value, line, cap,
-                            pair[hit][match(line, hit_line)])
-  }
-  out <- slash_open_rows(groups, at[hit], message = message)
-  attr(out, "stopped") <- slash_stop(rules, at, checked)
-  out
+  filler_pair_rows(groups, at,
+                   query_valueless_reads(groups, at, written, budget), own,
+                   query_valueless_claims, query_valueless_message)
 }
 
 # What a rule_query_parameter_valueless finding says of its rule `at`, shown
-# with filler pair `pair` (yandex_claims()): the rule blocks the control, and
+# with filler pair `pair` (own_claims()): the rule blocks the control, and
 # the witness comes out allowed.
 query_valueless_claims <- function(rules, at, pair) {
   control <- character(length(at))
@@ -12337,8 +12922,8 @@ query_valueless_claims <- function(rules, at, pair) {
     control[k] <- paths$control
     witness[k] <- paths$witness
   }
-  rbind(yandex_claims(control, FALSE, rules$line[at]),
-        yandex_claims(witness, TRUE))
+  rbind(own_claims(control, FALSE, rules$line[at]),
+        own_claims(witness, TRUE))
 }
 
 # The filler pairs of query_valueless_reads(), in the order tried: `x`, `1`
@@ -12417,43 +13002,21 @@ query_valueless_paths <- function(value, pair = 1L) {
        witness = paste0(path, sep, name))
 }
 
-# The filler-pair readings of the candidates `at`, sharing `budget`, as
-# end_anchor_reads() makes them: each pair reads, in line order, the
-# candidates the first read and left unreported. The witness is the short
+# The filler-pair readings of the candidates `at` (filler_pair_reads()). The
+# witness is the short
 # path and the control, which the candidate must decide, the long one. A
 # pair counts wherever the witness comes out allowed, whichever rule allows
 # it: a broad Allow (`Allow: /`) leaves the gap real, and one that opens
 # the bare key (`Allow: /*?s$`) may be what the file means, which the row
-# leaves to the reader. Returns list(pair, finished) as end_anchor_reads()
-# does.
+# leaves to the reader.
 query_valueless_reads <- function(groups, at, written, budget) {
-  fill <- query_valueless_fillers()
   value <- groups$rules$value
-  pair <- rep(NA_integer_, length(at))
-  finished <- rep(FALSE, length(at))
-  todo <- seq_along(at)
-  for (k in seq_along(fill$path)) {
-    paths <- query_valueless_paths(value[at[todo]], k)
-    read <- witness_pair_readings(groups, at[todo], paths$witness,
-                                  paths$control, "long", written, budget)
-    budget <- budget - read$spent
-    ok <- read$ok
-    pair[todo[ok]] <- k
-    finished[todo[ok]] <- TRUE
-    # The next pair reads only the candidates this one read and left.
-    done <- seq_len(read$checked)
-    todo <- todo[done][!ok[done]]
-    # A perf shortcut only: with no candidate left, the next pair reads
-    # nothing.
-    if (length(todo) == 0L) {
-      break
-    }
-  }
-  # What the last pair read and left: every pair has read it.
-  if (k == length(fill$path)) {
-    finished[todo] <- TRUE
-  }
-  list(pair = pair, finished = finished)
+  pairs <- length(query_valueless_fillers()$path)
+  filler_pair_reads(at, pairs, budget, function(at, k, budget) {
+    paths <- query_valueless_paths(value[at], k)
+    witness_pair_readings(groups, at, paths$witness, paths$control, "long",
+                          written, budget)
+  })
 }
 
 # The control and witness of filler pair `pair` as the messages show them:
@@ -12559,12 +13122,10 @@ query_valueless_stop_intro <- function(stop) {
 # off the length filter of reopen_take(), and `chunk = Inf` reads every
 # pair in one round, for the tests. Returns slash_rows() with a
 # `directive` column; when the budget cut Allows, its "stopped" attribute
-# holds slash_stop()'s counts. `yandex_holds` as in slash_split_diagnostics();
-# a cut-only row says that Yandex does not merge the groups, so there the
-# finding must not hold for its crawlers.
+# holds slash_stop()'s counts. `own` as in slash_split_diagnostics().
 allow_reopens_diagnostics <- function(groups, written = NULL, budget = NULL,
                                       filter = TRUE, chunk = 1,
-                                      yandex_holds = yandex_not_asked) {
+                                      own = NULL) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   shape <- reopen_shape(rules)
@@ -12586,26 +13147,23 @@ allow_reopens_diagnostics <- function(groups, written = NULL, budget = NULL,
   finished <- state$status %in% c("hit", "none")
   checked <- match(FALSE, finished, nomatch = length(allows) + 1L) - 1L
   hit <- which(state$status == "hit" & seq_along(allows) <= checked)
-  held <- yandex_holds(
-    rules$group[allows[hit]],
-    reopen_claims(rules, allows[hit], state$control[hit], state$line[hit]),
-    not = state$cut[hit]
-  )
-  checked <- yandex_checked(checked, hit, held)
-  hit <- hit[which(held)]
+  held <- own_step(own, groups, allows, hit, checked, {
+    reopen_claims(rules, allows[hit], state$control[hit], state$line[hit])
+  })
+  hit <- held$hit
   out <- reopen_rows(groups, allows[hit], state$control[hit],
-                     state$line[hit], state$cut[hit])
-  attr(out, "stopped") <- slash_stop(rules, allows, checked)
+                     state$line[hit], state$cut[hit], own, held$out)
+  attr(out, "stopped") <- slash_stop(rules, allows, held$checked)
   out
 }
 
 # What an allow_reopens_through_query finding says of its Allow `at`
-# (yandex_claims()): the Allow opens the witness, and the line `decider`
+# (own_claims()): the Allow opens the witness, and the line `decider`
 # blocks the `control`.
 reopen_claims <- function(rules, at, control, decider) {
-  rbind(yandex_claims(reopen_witness(control, rules$value[at]), TRUE,
-                      rules$line[at]),
-        yandex_claims(control, FALSE, decider))
+  rbind(own_claims(reopen_witness(control, rules$value[at]), TRUE,
+                   rules$line[at]),
+        own_claims(control, FALSE, decider))
 }
 
 # The URL each `control` gives with the path its Allow `value` names in the
@@ -13072,33 +13630,37 @@ reopen_runs_held <- function(x, paths, prefix) {
 # text says so (reopen_cut_text()), so that sentence never lands on an
 # Allow that holds on both merges (ROBO-vuippbam). The rows go in line
 # order, and where a set's plain and cut-only rows share a line, the plain
-# one first, as order() keeps ties in place.
+# one first, as order() keeps ties in place. `own` and `out` as in
+# slash_open_rows().
 reopen_rows <- function(groups, at, control, decider,
-                        cut = logical(length(at))) {
+                        cut = logical(length(at)), own = NULL,
+                        out = character(length(at))) {
   line <- groups$rules$line[at]
   rows <- function(k, extra) {
     message <- function(value, lines, cap) {
       j <- match(lines[[1L]], line)
       reopen_message(value[[1L]], lines, cap, control[j], decider[j], extra)
     }
-    slash_open_rows(groups, at[k], cap = 4L, message = message)
+    slash_open_rows(groups, at[k], cap = 4L, message = message, own = own,
+                    out = out[k])
   }
   plain <- rows(which(!cut), "")
   only <- rows(which(cut), reopen_cut_text())
-  out <- rbind(plain, only)
-  out <- out[order(out$line), , drop = FALSE]
-  rownames(out) <- NULL
-  out
+  found <- rbind(plain, only)
+  found <- found[order(found$line), , drop = FALSE]
+  rownames(found) <- NULL
+  found
 }
 
 # The sentence a cut-only row adds: the pair holds where the User-agent
-# value is cut to its token, not where it is compared whole. Google and
-# Bing cut it (ROBO-vuippbam; robotstxt-cpp-bing DECISIONS 2026-11-16);
-# Yandex compares the whole value (YDX-uawkbqtk).
+# value is cut to its token, as Google cuts it (ROBO-vuippbam), not where it is
+# compared whole. The package's Bing matcher cuts it for `bingbot` alone, and
+# its Yandex one for no name; a crawler that has one of them is asked about
+# (own_step()).
 reopen_cut_text <- function() {
-  paste0(" Google and Bing cut a User-agent value at its first character ",
-         "that a crawler name cannot hold, so they merge these groups; ",
-         "readers that compare the whole value, such as Yandex, do not.")
+  paste0(" Google cuts a User-agent value at its first character that a ",
+         "crawler name cannot hold, so it merges these groups; a reader that ",
+         "compares the whole value does not.")
 }
 
 # One row's text, in short sentences: the Allow `value` on `line[1]`, its
@@ -13124,17 +13686,18 @@ reopen_message <- function(value, line, cap, control, decider, extra = "") {
 
 # " The Allows on lines 4, 5, 6, 7 and 2 more do the same.": the lines of a
 # row's other rules (`noun`, "Allow" or "Disallow"), `cap` at most, then a
-# count, or "" when there are none.
-reopen_same_text <- function(lines, cap, noun = "Allow") {
+# count, or "" when there are none. `who`: words for the end, if they do so for
+# some crawlers only.
+reopen_same_text <- function(lines, cap, noun = "Allow", who = "") {
   if (length(lines) == 0L) {
     return("")
   }
   if (length(lines) == 1L) {
-    return(sprintf(" The %s on line %d does the same.", noun, lines))
+    return(sprintf(" The %s on line %d does the same%s.", noun, lines, who))
   }
   shown <- utils::head(lines, cap)
-  sprintf(" The %ss on lines %s do the same.", noun,
-          joined_and(as.character(shown), length(lines) - length(shown)))
+  sprintf(" The %ss on lines %s do the same%s.", noun,
+          joined_and(as.character(shown), length(lines) - length(shown)), who)
 }
 
 # The opening of a stopped reopen check's rule_check_stopped row: what it
@@ -13180,12 +13743,10 @@ reopen_stop_intro <- function(stop) {
 # reported candidate on, so no row names part of its lines. A
 # cut body is not checked: a later rule could decide the witness. Returns
 # slash_rows() with a `directive` column; when the budget cut candidates,
-# its "stopped" attribute holds slash_stop()'s counts. `yandex_holds` as in
-# slash_split_diagnostics(): a candidate must decide its witness there too,
-# and a row where a crawler does not have every rule it names is left out.
+# its "stopped" attribute holds slash_stop()'s counts. `own` as in
+# slash_split_diagnostics().
 render_resource_diagnostics <- function(groups, written = NULL,
-                                        budget = NULL,
-                                        yandex_holds = yandex_not_asked) {
+                                        budget = NULL, own = NULL) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- render_resource_candidates(rules)
@@ -13204,11 +13765,6 @@ render_resource_diagnostics <- function(groups, written = NULL,
   hit <- which(!is.na(pair))
   witness <- render_resource_witness(rules$value[at[hit]],
                                      end_anchor_fillers()$path[pair[hit]])
-  held <- yandex_holds(rules$group[at[hit]],
-                       yandex_claims(witness, FALSE, rules$line[at[hit]]))
-  checked <- yandex_checked(checked, hit, held)
-  hit <- hit[which(held)]
-  witness <- witness[which(held)]
   # The naming has a budget of its own, so readings that use theirs up
   # leave it whole; the work stays linear in the file.
   named <- render_resource_named(groups, at, hit, witness, written, budget)
@@ -13218,49 +13774,94 @@ render_resource_diagnostics <- function(groups, written = NULL,
     checked <- hit[[named$n + 1L]] - 1L
     hit <- hit[seq_len(named$n)]
   }
-  held <- render_resource_given(groups, at, hit, named$rules, witness,
-                                yandex_holds)
-  checked <- yandex_checked(checked, hit, held)
-  hit <- hit[which(held)]
-  named$rules <- named$rules[which(held)]
+  named <- render_resource_said(named, own, groups, at[hit], witness)
+  held <- own_step(own, groups, at, hit, checked, {
+    rbind(own_claims(witness, FALSE, rules$line[at[hit]]),
+          render_resource_others(rules, named, witness))
+  }, row = slash_open_sets(groups, rules$group[at[hit]]))
+  kept <- match(held$hit, hit)
+  hit <- held$hit
   hit_line <- rules$line[at[hit]]
+  who <- if (length(hit) > 0L) render_resource_who(groups, own, named$keys)
   message <- function(value, line, cap) {
     k <- match(line, hit_line)
-    more <- setdiff(rules$line[unlist(named$rules[k])], line)
-    render_resource_message(value[[1L]],
-                            c(line[[1L]], sort(c(line[-1L], unique(more)))),
-                            cap, pair[hit][k[[1L]]])
+    other <- as.integer(unlist(named$rules[kept[k]]))
+    said <- split(as.integer(unlist(named$said[kept[k]])), other)
+    more <- setdiff(other, at[hit[k]])
+    for_whom <- who(rules$group[at[hit[k[[1L]]]]], said[as.character(more)],
+                    held$out[k[[1L]]])
+    render_resource_message(value[[1L]], line,
+                            split(rules$line[more], for_whom), cap,
+                            pair[hit][k[[1L]]])
   }
-  out <- slash_open_rows(groups, at[hit], cap = 4L, message = message)
-  attr(out, "stopped") <- slash_stop(rules, at, checked)
+  out <- slash_open_rows(groups, at[hit], cap = 4L, message = message,
+                         own = own, out = held$out)
+  attr(out, "stopped") <- slash_stop(rules, at, held$checked)
   out
 }
 
-# Whether each reported candidate `at[hit]` is in a row that says of its
-# crawlers of Yandex's only what their matcher does too: every rule the row
-# names (`named`, one element per reported candidate at least,
-# render_resource_named()) is among those it gives them, and blocks the
-# candidate's `witness` with every other candidate left out. A row goes whole,
-# so none names part of its lines. NA from the first candidate of a row past the
-# budget on (yandex_findings_hold(), render_resource_whole()).
-render_resource_given <- function(groups, at, hit, named, witness,
-                                  yandex_holds) {
-  rules <- groups$rules
-  group <- rules$group[at[hit]]
-  named <- named[seq_along(hit)]
-  finding <- rep(seq_along(hit), lengths(named))
-  rule <- as.integer(unlist(named))
-  line <- rules$line[rule]
-  held <- yandex_holds(
-    group,
-    yandex_claims(witness[finding], FALSE, line, finding = finding,
-                  without = list(rules$line[at])),
-    given = data.frame(finding = finding, line = line)
-  )
-  row <- slash_open_sets(groups, group)
-  given <- !row %in% row[which(!held)]
-  given[seq_along(given) > render_resource_whole(row, sum(!is.na(held)))] <- NA
-  given
+# What rule_render_resource_blocked says of the other rules a finding names
+# (`named`, render_resource_named()), as own_claims(): each blocks the finding's
+# `witness` for the crawlers it is named for.
+render_resource_others <- function(rules, named, witness) {
+  some <- seq_along(witness)
+  finding <- rep(some, lengths(named$rules)[some])
+  own_claims(witness[finding], FALSE,
+             rules$line[as.integer(unlist(named$rules[some]))],
+             finding = finding,
+             keys = named$keys[as.integer(unlist(named$said[some]))])
+}
+
+# `named` (render_resource_named()) without the crawlers a group names whose own
+# reader (`own`, own_readers()) does not confirm that the other rule blocks the
+# `witness` of the finding, on the rule `at`: the row does not name it for them.
+# One that follows `*` cannot be told from `*`, so own_step() leaves it out.
+render_resource_said <- function(named, own, groups, at, witness) {
+  claims <- render_resource_others(groups$rules, named, witness)
+  if (nrow(claims) == 0L) {
+    return(named)
+  }
+  owner <- factor(claims$finding, seq_along(at))
+  out <- own_each_left_out(own, groups$agents,
+                           groups$rules$group[at[claims$finding]], claims)
+  said <- as.integer(unlist(named$said[seq_along(at)]))
+  some <- which(nzchar(out))
+  id <- paste(said[some], out[some], sep = "\n")
+  first <- some[!duplicated(id)]
+  keys <- Map(function(keys, out) setdiff(keys, own_out(own, out)$key),
+              named$keys[said[first]], out[first])
+  said[some] <- length(named$keys) + match(id, unique(id))
+  named$said <- unname(split(said, owner))
+  named$keys <- c(named$keys, unname(keys))
+  named
+}
+
+# A function that says, for a row about the crawlers of a `group` without those
+# of `out` (own_left_out(), of the readers `own`), whom of them each other rule
+# blocks too, by the elements of `keys` (render_resource_named()) in its item
+# of `said`: "all", their names, or NA for none.
+render_resource_who <- function(groups, own, keys) {
+  agents <- groups$agents
+  key <- own_agent_keys(agents)
+  named <- group_named_agents(agents)
+  function(group, said, out) {
+    at <- named[[as.character(group)]]
+    if (nzchar(out)) {
+      at <- at[!key[at] %in% own_out(own, out)$key]
+    }
+    set <- vapply(said, paste, "", collapse = " ")
+    who <- vapply(said[!duplicated(set)], function(id) {
+      has <- key[at] %in% unlist(keys[id])
+      if (all(has)) {
+        "all"
+      } else if (any(has)) {
+        quoted_names(agents$crawler[at[has]])
+      } else {
+        NA_character_
+      }
+    }, "")
+    unname(who[match(set, unique(set))])
+  }
 }
 
 # Indexes of `rules` that are rule_render_resource_blocked candidates: a
@@ -13378,15 +13979,18 @@ render_resource_pass <- function(groups, removed, at, witness, written,
 # read), and candidates that do not block it by themselves, so the longest
 # rule left that matches it is an Allow, or ties one. Reported candidates
 # are taken in line order while their reads fit `budget`
-# (render_resource_pairs()). Returns list(rules, n): `rules`, per reported
-# candidate, the indexes of `groups$rules` to name beside it, and `n`, how
+# (render_resource_pairs()). Returns list(rules, said, keys, n): `rules`, per
+# reported candidate, the indexes of `groups$rules` to name beside it, `said`,
+# for each of those the element of `keys` that holds the crawlers
+# (own_agent_keys()) it blocks the witness for, as an Allow of another group
+# can open it for the rest, and `n`, how
 # many leading reported candidates were read, cut back so that no row is
 # read in part (render_resource_whole()). With none reported, nothing is
 # read, so no expander is built.
 render_resource_named <- function(groups, at, hit, witness, written,
                                   budget) {
   if (length(hit) == 0L) {
-    return(list(rules = list(), n = 0L))
+    return(list(rules = list(), said = list(), keys = list(), n = 0L))
   }
   agents <- groups$agents
   keys <- list(agents$uncut)
@@ -13396,18 +14000,32 @@ render_resource_named <- function(groups, at, hit, witness, written,
   head <- slash_rule_parts(groups$rules$type[at], groups$rules$value[at])$head
   set <- slash_open_sets(groups, groups$rules$group[at])
   n <- length(hit)
-  owner <- integer()
-  named <- integer()
+  found <- list()
+  whose <- list()
   for (key in keys) {
     read <- render_resource_pairs(groups, key, at, hit, head, witness,
                                   written, budget, n, set)
     budget <- budget - read$spent
     n <- read$n
-    owner <- c(owner, read$owner)
-    named <- c(named, read$rule)
+    found <- c(found, list(data.frame(
+      owner = read$owner, rule = read$rule,
+      class = length(whose) + as.integer(read$class)
+    )))
+    whose <- c(whose, read$keys)
   }
+  found <- do.call(rbind, found)
+  # One entry for each pair, with the classes of both merges it holds in; the
+  # crawlers of each such set of classes are put together once.
+  pair <- paste(found$owner, found$rule)
+  first <- !duplicated(pair)
+  classes <- unname(split(found$class, factor(pair, pair[first])))
+  set_id <- vapply(classes, paste, "", collapse = " ")
+  sets <- classes[!duplicated(set_id)]
+  owner <- factor(found$owner[first], seq_along(hit))
   # Entries past `n` are left in: the caller reads the first `n` only.
-  list(rules = unname(split(named, factor(owner, seq_along(hit)))),
+  list(rules = unname(split(found$rule[first], owner)),
+       said = unname(split(match(set_id, unique(set_id)), owner)),
+       keys = lapply(sets, function(k) unique(unlist(whose[k]))),
        n = render_resource_whole(set[hit], n))
 }
 
@@ -13423,9 +14041,10 @@ render_resource_named <- function(groups, at, hit, witness, written,
 # (render_resource_held()): a file whose candidates sit in groups naming
 # many crawlers could otherwise build candidates times crawlers rows.
 # `set` is each candidate's row (slash_open_sets()): a reported candidate
-# of the same row is no pair. Returns list(owner, rule, n, spent): the
-# pairs kept (`owner` indexing
-# `hit`, `rule` indexing `groups$rules`), the reported candidates read
+# of the same row is no pair. Returns list(owner, rule, class, keys, n, spent):
+# the pairs kept (`owner` indexing
+# `hit`, `rule` indexing `groups$rules`), each with its class, the crawlers
+# of every class (own_agent_keys()), the reported candidates read
 # whole, and the work done.
 render_resource_pairs <- function(groups, key, at, hit, head, witness,
                                   written, budget, n, set) {
@@ -13434,8 +14053,8 @@ render_resource_pairs <- function(groups, key, at, hit, head, witness,
   rows <- expand(rules$group[at[hit[seq_len(n)]]])
   held <- render_resource_held(expand, rules$group[at], rows$class, budget)
   if (is.null(held$owner)) {
-    return(list(owner = integer(), rule = integer(), n = 0L,
-                spent = held$spent))
+    return(list(owner = integer(), rule = integer(), class = integer(),
+                keys = list(), n = 0L, spent = held$spent))
   }
   # A reported candidate of the same row is named anyway: it is looked at
   # only in a class that holds reported candidates of more than one row,
@@ -13484,9 +14103,16 @@ render_resource_pairs <- function(groups, key, at, hit, head, witness,
     n <- alone$n
   }
   blocks <- alone$blocks
+  agents <- groups$agents
+  class_of <- attr(expand, "class_of")
+  class_of <- class_of[ifelse(agents$global, "*", key)]
   list(owner = rows$owner[pair_row[hit_pair]][blocks],
-       rule = at[pair_at[hit_pair]][blocks], n = n,
-       spent = spent + alone$spent)
+       rule = at[pair_at[hit_pair]][blocks],
+       class = rows$class[pair_row[hit_pair]][blocks],
+       keys = unname(split(own_agent_keys(agents),
+                           factor(class_of, seq_len(max(0L, class_of,
+                                                        na.rm = TRUE))))),
+       n = n, spent = spent + alone$spent)
 }
 
 # Whether each candidate `rule` (indexes of `groups$rules`) blocks the
@@ -13602,20 +14228,25 @@ render_resource_lines <- function(rules, rule, written) {
   written[rule]
 }
 
-# One row's text, in short sentences: the Disallow `value` on `line[1]`
+# One row's text, in short sentences: the Disallow `value[1]` on `line[1]`
 # with its witness for filler `pair`, then the lines of the row's other
-# Disallows, `cap` at most, then a count. The value and the witness are
-# each elided past 40 bytes (query_parameter_cap()), so the text is
-# bounded whatever the file holds. A value is printable ASCII
+# Disallows, `cap` at most, then a count: the rest of `line` and, by whom of
+# the row's crawlers they block (render_resource_who()), `more`. The value and
+# the witness are each elided past 40 bytes (query_parameter_cap()), so the
+# text is bounded whatever the file holds. A value is printable ASCII
 # (url_safe_path() leaves out control bytes, and the canonical value
 # escapes the rest), so it shows as is.
-render_resource_message <- function(value, line, cap, pair = 1L) {
+render_resource_message <- function(value, line, more, cap, pair = 1L) {
+  some <- setdiff(names(more), "all")
   witness <- render_resource_witness(value, end_anchor_fillers()$path[pair])
   paste0(
     sprintf("The Disallow on line %d ('%s') blocks '%s'.", line[[1L]],
             query_parameter_cap(value, 40L),
             query_parameter_cap(witness, 40L)),
-    reopen_same_text(line[-1L], cap, "Disallow"),
+    reopen_same_text(sort(c(line[-1L], more$all)), cap, "Disallow"),
+    paste(as.character(Map(function(line, who) {
+      reopen_same_text(sort(line), cap, "Disallow", paste(" for", who))
+    }, more[some], some)), collapse = ""),
     " A page may need files like this to show its content. A crawler that ",
     "cannot get them may not see the page as users do. Check a rendered ",
     "page and the files it loads. You may block a tracking script or an ",
@@ -13667,12 +14298,9 @@ render_resource_stop_intro <- function(stop) {
 # classes of `P`'s group (prefix_sibling_rows()), on the first `P` line,
 # naming five pairs at most, then a count. Returns slash_rows(); when the
 # budget cut candidates, its "stopped" attribute holds slash_stop()'s
-# counts. `yandex_holds` as in slash_split_diagnostics(): both rules must be
-# among those Yandex's matcher gives each of its crawlers `M`'s group names, and
-# it must say of them what the row does (prefix_sibling_claims()).
+# counts. `own` as in slash_split_diagnostics().
 prefix_sibling_diagnostics <- function(groups, written = NULL,
-                                       budget = NULL,
-                                       yandex_holds = yandex_not_asked) {
+                                       budget = NULL, own = NULL) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   cand <- prefix_sibling_candidates(rules)
@@ -13714,31 +14342,22 @@ prefix_sibling_diagnostics <- function(groups, written = NULL,
   }
   checked <- match(FALSE, finished, nomatch = length(at) + 1L) - 1L
   hit <- which(ok & seq_along(at) <= checked)
-  held <- yandex_holds(
-    rules$group[at[hit]],
-    prefix_sibling_claims(rules, look$stem[hit], at[hit]),
-    given = data.frame(finding = rep(seq_along(hit), 2L),
-                       line = rules$line[c(look$stem[hit], at[hit])])
-  )
-  checked <- yandex_checked(checked, hit, held)
-  hit <- hit[which(held)]
-  out <- prefix_sibling_rows(groups, look$stem[hit], at[hit])
-  attr(out, "stopped") <- slash_stop(rules, at, checked)
+  held <- own_step(own, groups, at, hit, checked, {
+    prefix_sibling_claims(rules, look$stem[hit], at[hit])
+  })
+  hit <- held$hit
+  out <- prefix_sibling_rows(groups, look$stem[hit], at[hit], own, held$out)
+  attr(out, "stopped") <- slash_stop(rules, at, held$checked)
   out
 }
 
 # What a rule_prefix_sibling finding says of the rules `stem` and `sibling`
-# (yandex_claims()): with every rule of the sibling's type and value left out,
-# and every other one of the stem's, the stem decides the sibling's path.
+# (own_claims()): its crawlers have both, and the stem matches the sibling's
+# paths.
 prefix_sibling_claims <- function(rules, stem, sibling) {
-  key <- paste(rules$type, rules$value)
-  pair <- paste(key[stem], key[sibling], sep = "\n")
-  first <- which(!duplicated(pair))
-  same <- split(rules$line, key)
-  # Findings of one pair share its list of lines.
-  both <- Map(c, same[key[stem[first]]], same[key[sibling[first]]])
-  yandex_claims(rules$value[sibling], rules$type[sibling] == "allow",
-                rules$line[stem], without = both[match(pair, pair[first])])
+  path <- own_path_below(rules$value[sibling])
+  rbind(own_claims(path, line = rules$line[stem], alone = TRUE),
+        own_claims(path, line = rules$line[sibling], alone = TRUE))
 }
 
 # The candidates of prefix_sibling_diagnostics(): `at`, the literal rules
@@ -13874,8 +14493,10 @@ prefix_sibling_passes <- function(rules, at) {
 # sibling's group names other crawlers than `P`'s, each sibling names its
 # group's crawlers, so the row's "for the same crawlers" holds pair by
 # pair; otherwise the row ends with `P`'s group's crawlers
-# (slash_crawler_note()).
-prefix_sibling_rows <- function(groups, stem, sibling) {
+# (slash_crawler_note()). Pairs that do not hold for the same crawlers (`out`,
+# own_left_out(), of the readers `own`) get rows of their own.
+prefix_sibling_rows <- function(groups, stem, sibling, own = NULL,
+                                out = character(length(stem))) {
   if (length(stem) == 0L) {
     return(slash_rows(character()))
   }
@@ -13883,20 +14504,22 @@ prefix_sibling_rows <- function(groups, stem, sibling) {
   o <- order(rules$line[stem], rules$line[sibling])
   stem <- stem[o]
   sibling <- sibling[o]
+  out <- out[o]
   signature <- slash_open_sets(groups, rules$group[stem])
   narrow <- signature != slash_open_sets(groups, rules$group[sibling])
+  signature <- paste(signature, out, sep = "\n")
   sets <- split(seq_along(stem), factor(signature, unique(signature)))
   first <- vapply(sets, `[[`, 0L, 1L)
   by_set <- vapply(sets, function(k) any(narrow[k]), NA)
-  who <- prefix_sibling_who(groups$agents, rules$group[sibling])
+  who <- prefix_sibling_who(groups$agents, rules$group[sibling], own, out)
   text <- vapply(sets, function(k) {
     prefix_sibling_message(rules$type[stem[k]], rules$value[stem[k]],
                            rules$line[stem[k]], rules$value[sibling[k]],
                            rules$line[sibling[k]],
                            if (any(narrow[k])) who[k] else NULL)
   }, "", USE.NAMES = FALSE)
-  note <- slash_crawler_note(groups$agents, rules$group[stem[first]])
-  note[by_set] <- ""
+  note <- slash_crawler_note(groups$agents, rules$group[sibling[first]],
+                             own = own, out = out[first], who = !by_set)
   slash_rows(
     rules$type[stem[first]], rules$line[stem[first]], paste0(text, note)
   )
@@ -13906,23 +14529,21 @@ prefix_sibling_rows <- function(groups, stem, sibling) {
 # 'b'"), five at most, then a count; values the whole-value merge reads as
 # one count once, as first written (slash_crawler_note()). "" for a group
 # of only lines hiding a directive key glued onto their token, which name
-# no crawler anyone meant (ROBO-bkzqgvai).
-prefix_sibling_who <- function(agents, group) {
-  named <- (agents$global | nzchar(agents$uncut)) & !agents$misnamed
-  id <- paste(agents$group, ifelse(agents$global, "*", agents$uncut),
-              sep = "\n")
-  named <- named & !duplicated(id)
-  by_group <- split(agents$crawler[named], agents$group[named])
-  wanted <- unique(group)
-  who <- vapply(by_group[as.character(wanted)], function(names) {
-    names <- unique(names)
-    if (length(names) == 0L) {
-      return("")
+# no crawler anyone meant (ROBO-bkzqgvai). Without the crawlers of `out`
+# (own_left_out(), of the readers `own`).
+prefix_sibling_who <- function(agents, group, own = NULL,
+                               out = character(length(group))) {
+  named <- group_named_agents(agents)
+  id <- paste(group, out, sep = "\n")
+  first <- which(!duplicated(id))
+  who <- vapply(first, function(i) {
+    at <- named[[as.character(group[[i]])]]
+    if (nzchar(out[[i]])) {
+      at <- at[!agents$key[at] %in% own_out(own, out[[i]])$key]
     }
-    shown <- sprintf("'%s'", ai_training_name(utils::head(names, 5L)))
-    joined_and(shown, length(names) - length(shown))
-  }, "", USE.NAMES = FALSE)
-  who[match(group, wanted)]
+    if (length(at) == 0L) "" else quoted_names(agents$crawler[at])
+  }, "")
+  who[match(id, id[first])]
 }
 
 # A sibling's value as a row shows it: past `cap` bytes, "..." and its last
@@ -13993,13 +14614,13 @@ prefix_sibling_stop_intro <- function(stop) {
 }
 
 wildcard_inheritance_message <- function(tokens, one_group, missing,
-                                         full_block = FALSE, cap = 10L,
-                                         exempt = FALSE, labels = NULL) {
+                                         full_block = FALSE, exempt = FALSE,
+                                         labels = NULL, deaf = FALSE) {
   who <- wildcard_inheritance_who(tokens, one_group, labels)
-  k <- nrow(missing)
-  listed <- wildcard_rule_list(missing, cap)
+  k <- missing$n
+  listed <- wildcard_rule_list(missing)
   if (exempt) {
-    return(wildcard_exempt_message(who, k, listed))
+    return(wildcard_exempt_message(who, k, listed, deaf))
   }
   if (full_block) {
     text <- sprintf(
@@ -14048,14 +14669,21 @@ wildcard_inheritance_who <- function(tokens, one_group, labels) {
 }
 
 # The info row of the crawlers that ignore `*` whether or not a group names
-# them (ROBO-pbwijkdq): the `*` rules never applied to them.
-wildcard_exempt_message <- function(who, k, listed) {
+# them (ROBO-pbwijkdq): the `*` rules never applied to them. `deaf`: they
+# ignore robots.txt altogether, so their own group doesn't apply either (#144).
+wildcard_exempt_message <- function(who, k, listed, deaf = FALSE) {
+  ignore <- if (who$several) "ignore" else "ignores"
+  why <- if (deaf) {
+    sprintf("%s robots.txt, says Google, this group included", ignore)
+  } else {
+    sprintf(
+      "%s `User-agent: *` whether or not a group names %s (%s)", ignore,
+      who$it, if (who$several) "Google's special-case crawlers" else
+        "one of Google's special-case crawlers"
+    )
+  }
   sprintf(
-    paste0("%s %s `User-agent: *` whether or not a group names %s (%s), ",
-           "so %s never applied to %s: %s."),
-    who$named, if (who$several) "ignore" else "ignores", who$it,
-    if (who$several) "Google's special-case crawlers" else
-      "one of Google's special-case crawlers",
+    "%s %s, so %s never applied to %s: %s.", who$named, why,
     if (k == 1L) "this `User-agent: *` rule" else
       "these `User-agent: *` rules", who$it, listed
   )
@@ -14065,7 +14693,7 @@ wildcard_exempt_message <- function(who, k, listed) {
 # Disallows, whether the crawler's groups hold no Disallow at all, and what
 # a named group does, without calling the loss a mistake.
 wildcard_disallows_message <- function(tokens, one_group, lost, allow_only,
-                                       cap = 10L) {
+                                       let_in = FALSE, fix = NULL) {
   several <- length(tokens) > 1L
   named <- if (several) {
     paste(toString(tokens[-length(tokens)]), "and", tokens[[length(tokens)]])
@@ -14073,7 +14701,7 @@ wildcard_disallows_message <- function(tokens, one_group, lost, allow_only,
     tokens
   }
   it <- if (several) "them" else "it"
-  k <- nrow(lost)
+  k <- lost$n
   text <- sprintf(
     "%s %s only %s, so %s `User-agent: *` %s not apply to %s: %s.",
     named, if (several) "obey" else "obeys",
@@ -14081,7 +14709,7 @@ wildcard_disallows_message <- function(tokens, one_group, lost, allow_only,
       paste("the groups that name", it),
     if (k == 1L) "this" else "these",
     if (k == 1L) "Disallow does" else "Disallows do", it,
-    wildcard_rule_list(lost, cap)
+    wildcard_rule_list(lost)
   )
   if (allow_only) {
     text <- paste(text, sprintf(
@@ -14090,19 +14718,29 @@ wildcard_disallows_message <- function(tokens, one_group, lost, allow_only,
       if (one_group) "it blocks" else "they block", it
     ))
   }
-  paste(text, sprintf(paste0(
-    "A named group replaces `User-agent: *` for the crawlers it names ",
-    "instead of adding to it (RFC 9309 section 2.2.1). If %s meant to add ",
-    "to `User-agent: *`, repeat %s in %s."
-  ), if (one_group) "the group was" else "the groups were",
-  if (k == 1L) "this Disallow" else "these Disallows",
-  if (one_group) "it" else "them"))
+  paste0(
+    text, " A named group replaces `User-agent: *` for the crawlers it names ",
+    "instead of adding to it (RFC 9309 section 2.2.1).",
+    if (let_in) {
+      paste(" Such a group often lets a crawler in where `User-agent: *`",
+            "keeps the others out.")
+    },
+    if (!is.null(fix)) {
+      sprintf(" If %s meant to add to `User-agent: *`, repeat %s in %s.",
+              if (one_group) "the group was" else "the groups were",
+              wildcard_repeat_text(if (k == 1L) "this Disallow" else
+                "these Disallows", fix),
+              if (one_group) "it" else
+                sprintf("the group at line %d", fix$into))
+    }
+  )
 }
 
 # The allow_reopens_wildcard_disallow message (ROBO-cufxicmz): each
 # reopened path with the Allow that allows it and the `*` Disallow that
 # disallows it, `cap` at most, without calling the opening a mistake.
-wildcard_reopen_message <- function(tokens, one_group, found, cap = 10L) {
+wildcard_reopen_message <- function(tokens, one_group, found, fix = NULL,
+                                    cap = 10L) {
   several <- length(tokens) > 1L
   k <- nrow(found)
   shown <- seq_len(min(k, cap))
@@ -14120,40 +14758,42 @@ wildcard_reopen_message <- function(tokens, one_group, found, cap = 10L) {
   if (k > cap) {
     listed <- sprintf("%s, and %d more", listed, k - cap)
   }
-  sprintf(
-    paste0("%s %s only %s, so Allows there reopen %s, which `User-agent: *` ",
-           "disallows: %s. A named group replaces `User-agent: *` for the ",
-           "crawlers it names instead of adding to it (RFC 9309 section ",
-           "2.2.1). If %s meant to stay blocked for %s, add %s to %s longer ",
-           "than the Allow matching %s."),
-    joined_and(tokens, 0L), if (several) "obey" else "obeys",
-    if (one_group) "this group" else
-      paste("the groups that name", if (several) "them" else "it"),
-    if (k == 1L) "this path" else "these paths", listed,
-    if (k == 1L) "this path was" else "these paths were",
-    if (several) "them" else "it",
-    if (k == 1L) "a Disallow" else "Disallows",
-    if (one_group) "this group" else "these groups",
-    if (k == 1L) "the path" else "each path"
+  paste0(
+    sprintf(
+      paste0("%s %s only %s, so Allows there reopen %s, which `User-agent: *` ",
+             "disallows: %s. A named group replaces `User-agent: *` for the ",
+             "crawlers it names instead of adding to it (RFC 9309 section ",
+             "2.2.1)."),
+      joined_and(tokens, 0L), if (several) "obey" else "obeys",
+      if (one_group) "this group" else
+        paste("the groups that name", if (several) "them" else "it"),
+      if (k == 1L) "this path" else "these paths", listed
+    ),
+    if (!is.null(fix)) {
+      sprintf(" If %s meant to stay blocked for %s, %s.",
+              if (k == 1L) "this path was" else "these paths were",
+              if (several) "them" else "it",
+              paste(wildcard_reopen_fix_text(fix, one_group),
+                    collapse = " and "))
+    }
   )
 }
 
-# Rules as "Disallow: /a (line 2), Allow: /b (line 3)", `cap` at most, then
-# "and N more".
-wildcard_rule_list <- function(missing, cap = 10L) {
-  k <- nrow(missing)
-  shown <- seq_len(min(k, cap))
+# Rules (wildcard_shown()) as "Disallow: /a (line 2), Allow: /b (line 3)", then
+# "and N more" for those not shown.
+wildcard_rule_list <- function(missing) {
+  shown <- missing$rules
   items <- sprintf(
     "%s: %s (line %d)",
-    ifelse(missing$type[shown] == "allow", "Allow", "Disallow"),
-    vapply(missing$value[shown], function(value) {
+    ifelse(shown$type == "allow", "Allow", "Disallow"),
+    vapply(shown$value, function(value) {
       render_validation_line(charToRaw(value))
     }, "", USE.NAMES = FALSE),
-    missing$line[shown]
+    shown$line
   )
   listed <- toString(items)
-  if (k > cap) {
-    listed <- sprintf("%s, and %d more", listed, k - cap)
+  if (missing$n > nrow(shown)) {
+    listed <- sprintf("%s, and %d more", listed, missing$n - nrow(shown))
   }
   listed
 }
@@ -14281,13 +14921,13 @@ validation_encoding_signature_message <- function(found) {
 # stacks into the group, and a Sitemap, Crawl-delay or unknown field ends that
 # stacked run (rule 2a). What the lost line costs the crawler it names is said
 # only for a crawler Bing's tester evaluates (bing_supported_profiles_v1():
-# bingbot, adidxbot; matched on the whole value, ASCII case folded) that no
+# bingbot, adidxbot; matched as bing_agent_reading() does) that no
 # later User-agent line names. Its profile's group selection decides it
-# (robotstxtbing src/selection.h): bingbot (exact_else_wildcard) falls to the
-# `*` group when the file has one, which can change Bing's decision for it even
-# when its own group held no rule; adidxbot (exact_only) has no `*` fallback,
-# so it is left with no group and allowed everything. Any other crawler gets no
-# such claim. On a body cut at max_bytes (`truncated`), a statement resting on
+# (robotstxtbing src/selection.h): bingbot falls to the `*` group when the file
+# has one, which can change Bing's decision for it even when its own group held
+# no rule; adidxbot has no `*` fallback, so it is left with no group and allowed
+# everything. Any other crawler gets no such claim. On a body cut at max_bytes
+# (`truncated`), a statement resting on
 # what the lines read do not hold says the rest was not read, as
 # prefix_rule_state_sentence() does. `second` is TRUE when a second mark
 # follows on line 1; the misplaced_byte_order_mark row says what that line
@@ -14428,8 +15068,8 @@ byte_order_mark_profile <- function(value) {
   for (k in seq_len(nrow(profiles))) {
     profile <- as.list(profiles[k, ])
     if (bing_profile_named(value, profile)) {
-      profile$fallback <- profile$group_selection %in%
-        c("exact_else_wildcard", "exact_or_suffix_else_wildcard")
+      profile$fallback <- !profile$group_selection %in%
+        star_ignoring_selection_modes_v1()
       # A suffixed value (`bingbot/2.0`) is named by the profile's token.
       token <- charToRaw(profile$accepted_token)
       same <- identical(ascii_lower_raw_v1(value), ascii_lower_raw_v1(token))
@@ -14443,17 +15083,9 @@ byte_order_mark_profile <- function(value) {
 }
 
 # Whether a User-agent value names a Bing profile, matched as the backend
-# matches it: the whole value, ASCII case folded, and for bingbot also the
-# token followed by `/`, a space or `*` (rule B2, robotstxtbing 0.2.0,
-# ROBO-mtjcdmjm).
+# matches it (bing_agent_reading()).
 bing_profile_named <- function(value, profile) {
-  v <- ascii_lower_raw_v1(value)
-  t <- ascii_lower_raw_v1(charToRaw(profile$accepted_token))
-  n <- length(t)
-  identical(v, t) ||
-    (profile$group_selection == "exact_or_suffix_else_wildcard" &&
-       length(v) > n && identical(v[seq_len(n)], t) &&
-       v[[n + 1L]] %in% charToRaw("/ *"))
+  bing_agent_reading(value) == profile$accepted_token
 }
 
 # What the crawler `alone` (byte_order_mark_profile(), or NULL) follows once
@@ -16033,10 +16665,10 @@ sitemap_value_diagnostic <- function(value, robots = NULL) {
   if (is.null(pre$scheme)) {
     return(pre$found)
   }
-  parsed <- tryCatch(
+  parsed <- catch_error(
     rurl::safe_parse_url(value, host_encoding = "idna",
                          url_standard = "whatwg"),
-    error = function(e) NULL
+    function(e) NULL
   )
   found <- sitemap_parse_verdict(pre$scheme, parsed$scheme, parsed$host)
   if (!is.null(found)) {
@@ -16061,7 +16693,7 @@ sitemap_value_diagnostics <- function(values, robots_url = NA_character_) {
   }
   robots <- sitemap_robots_site(robots_url)
   uniq <- unique(values[parse])
-  cols <- tryCatch(sitemap_parse_batch(uniq), error = function(e) NULL)
+  cols <- catch_error(sitemap_parse_batch(uniq), function(e) NULL)
   if (is.null(cols)) {
     out[parse] <- lapply(values[parse], sitemap_value_diagnostic,
                          robots = robots)
@@ -17909,7 +18541,7 @@ acquisition_diagnosis <- function(source, reach, safety_level) {
            detail = safety_refusal_detail(source, reach, safety_level))
     } else if (outcome %in% c("timeout", "tls_error", "network_error")) {
       list(code = "acquisition_transport_failed",
-           detail = paste0(status_engine_readings("transport", reach), "."))
+           detail = transport_detail(source, reach))
     } else {
       return(NULL)
     }
@@ -17983,6 +18615,21 @@ terminal_redirect_finding <- function(source, reach) {
       )
     )
   }
+}
+
+# What acquisition_diagnosis() says of a fetch that failed before a response
+# could be read: each engine's reading of the failure's policy-table category,
+# or, for a limit or check of our own, that there is none (#139).
+transport_detail <- function(source, reach) {
+  category <- transport_category_v1(source$error_class)
+  if (!identical(category, "client_limit")) {
+    return(paste0(status_engine_readings(category, reach), "."))
+  }
+  paste0(
+    "a limit or check of robotstxtr's own ended the fetch, not the server or ",
+    "the network, so a crawler may well read this file.",
+    redirect_past_limit_readings(source, reach)
+  )
 }
 
 # What acquisition_diagnosis() says of a request the safety guard refused.
@@ -18271,14 +18918,18 @@ status_engine_readings <- function(category, reach = NULL) {
 # What each engine does past its own redirect limit
 # (engine_redirect_limits_v1()), for an outcome it never got to. Google's
 # robots.txt spec, 3xx: it "stops and treats it as a 404"
-# (design/engine-fetch-rules-sources.md, Google, "After the last hop").
+# (design/engine-fetch-rules-sources.md, Google, "After the last hop"). Bing:
+# observed on four dates (design/crawler-fetch-probes.md, "Results").
 engine_past_limit_phrases <- c(
   google = paste(
     "stops after five redirects and treats it as a 404, which places no",
     "restrictions on crawling"
   ),
   yandex = "not documented past five redirects",
-  bing = "not observed past ten redirects"
+  bing = paste(
+    "observed to stop after ten redirects and to crawl as if there were no",
+    "robots.txt, which places no restrictions on crawling"
+  )
 )
 
 # "Google: ...; Yandex: ...; Bing: ..." from one phrase per engine. An engine
@@ -18298,14 +18949,8 @@ status_policy_phrase <- function(ruleset, category, status, action) {
   phrase <- switch(
     status,
     evaluated = status_evaluated_phrase(ruleset, category, action),
-    context_required =
-      "context-dependent (may pause crawling or use its last cached copy)",
-    documentation_gap = if (identical(ruleset, "google") &&
-                              identical(category, "status_429")) {
-      "not documented for robots.txt (Google excludes 429 from its 4xx rule)"
-    } else {
-      "not documented"
-    }
+    context_required = status_context_phrase(category),
+    documentation_gap = "not documented"
   )
   if (is.null(phrase)) {
     stop(sprintf(
@@ -18313,6 +18958,24 @@ status_policy_phrase <- function(ruleset, category, status, action) {
     ), call. = FALSE)
   }
   phrase
+}
+
+# The phrase of a `context_required` cell, which among the three engines named
+# only Google has. Its robots.txt page (design/engine-profiles.md section 4,
+# read 2026-12-26) lets it use a cached copy after a 5xx or a 429, not after a
+# network failure (#139).
+status_context_phrase <- function(category) {
+  if (category %in% c("status_429", "status_5xx")) {
+    return("context-dependent (may pause crawling or use its last cached copy)")
+  }
+  paste0(
+    "context-dependent (",
+    if (identical(category, "tls_failure")) {
+      "inferred, as its documentation does not name TLS failures: "
+    },
+    "generally stops crawling until the problem is solved, without using a ",
+    "cached copy)"
+  )
 }
 
 # The phrase of a cell whose policy decides an action, or NULL for an action

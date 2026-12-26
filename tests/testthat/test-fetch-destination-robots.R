@@ -200,16 +200,17 @@ test_that("a robots.txt the chain only passed through is read again", {
   expect_identical(run$opted$destinations$redirect_count, 1L)
 })
 
-test_that("an input the map cannot hold costs no destination read", {
+test_that("the class of a URL vector reaches neither the map nor a read", {
+  # A class with no data frame form ended the call before #143.
   registerS3method("as.data.frame", "ds_unframed", function(x, ...) {
     stop("no data frame of this class")
   })
   router <- fake_router(ds_routes())
   local_fake_ssrfr(router$handler)
   url <- structure(ds_input[[1L]], class = "ds_unframed")
-  expect_error(robots_fetch(url, destination_robots = TRUE),
-               "no data frame of this class", fixed = TRUE)
-  expect_identical(router$seen$urls, ds_three[1:2])
+  x <- robots_fetch(url, destination_robots = TRUE)
+  expect_identical(x$map$url, ds_input[[1L]])
+  expect_identical(router$seen$urls, ds_three)
 })
 
 test_that("a destination is not followed up in turn", {

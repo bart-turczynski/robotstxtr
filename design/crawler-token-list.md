@@ -7,8 +7,8 @@ misspelling. `crawler_token_list()` (`R/crawler_token_list.R`) loads it. The
 check is `user_agent_near_miss` (`user_agent_near_miss_rows()`,
 `R/robots_validate.R`); its rules are under "How the check uses it".
 
-The list holds 201 rows: 185 targets (7 of them retired) and 16 silent names.
-Each row records its source read date, 2026-12-12 or 2026-12-22.
+The list holds 202 rows: 186 targets (7 of them retired) and 16 silent names.
+Each row records its source read date, 2026-12-12, 2026-12-22 or 2026-12-26.
 
 ## Columns
 
@@ -68,8 +68,11 @@ publishers, held privately outside this repository.
 6. **Same name twice.** Grok Bot folds to GrokBot, kept in step 3, and has a
    row of its own because a registry lists it apart.
 
-That makes 153 + 40 + 7 + 1 = 201 rows. 154 of the 313 candidates are on the
-list: the 153 of step 3 and Echobot Bot.
+7. **Google-Safety**, added on 2026-12-26 because Google says it ignores
+   robots.txt (#144).
+
+That makes 153 + 40 + 7 + 1 + 1 = 202 rows. 154 of the 313 candidates are on
+the list: the 153 of step 3 and Echobot Bot.
 
 To regenerate the candidate counts:
 
@@ -138,7 +141,7 @@ would report other real names or point at the wrong spelling:
 
 ## Sources
 
-The operator's own page is the source where it was read: 103 rows. Most others
+The operator's own page is the source where it was read: 104 rows. Most others
 come from two registries under the MIT license, at a fixed revision. Only
 names and operators were taken from them, no text.
 
@@ -157,13 +160,41 @@ Bing's and Petal Search's show nothing without a browser. Their rows cite a
 registry, except bingbot and msnbot, which the Bing blog names. Matomo's
 `bots.yml` was not consulted, as its license (LGPL) is an open question.
 
-Three sources say more than the columns do:
+Some sources say more than the columns do:
 
-- **Google's user-triggered fetchers** generally ignore robots.txt, and
-  APIs-Google ignores it, so a group naming one changes little. The notes say
-  so. Slack says the same of Slackbot, in its note, and Perplexity's page says
-  Perplexity-User generally ignores robots.txt. `crawler_token_ignoring()`
-  (`R/crawler_token_list.R`) holds these seven names for the check.
+- **Crawlers that don't follow robots.txt**, or not always, or that follow
+  another crawler's group. `crawler_token_statements()`
+  (`R/crawler_token_list.R`) holds them, for the check and for the `group_note`
+  of a result row (#144). The operators' words, all read from the pages' raw
+  HTML on 2026-12-26:
+
+  | Token | What its operator says |
+  |---|---|
+  | APIs-Google | "Because APIs-Google delivers user-configured webhook notifications, it ignores robots.txt rules." ([page](https://developers.google.com/crawling/docs/crawlers-fetchers/apis-user-agent), "Last updated 2026-11-23 UTC.") |
+  | Google-Safety | "The Google-Safety user agent ignores robots.txt rules." ([page](https://developers.google.com/crawling/docs/crawlers-fetchers/google-special-case-crawlers), "Last updated 2026-12-04 UTC.") |
+  | Slackbot | "We do not currently honor robots.txt files." ([page](https://api.slack.com/robots)) |
+  | FeedFetcher-Google, Google-Agent, Google-GeminiNotebook, Google-Read-Aloud | "Because the fetch was requested by a user, these fetchers generally ignore robots.txt rules." ([page](https://developers.google.com/crawling/docs/crawlers-fetchers/google-user-triggered-fetchers), "Last updated 2026-11-27 UTC.") |
+  | Perplexity-User | "Since a user requested the fetch, this fetcher generally ignores robots.txt rules." ([page](https://docs.perplexity.ai/docs/resources/perplexity-crawlers)) |
+  | Amzn-User | "Because actions taken by Amzn-User can be initiated by a user, it may not follow all robots.txt directives." ([page](https://developer.amazon.com/docs/amazonbot/amazonbot)) |
+  | ChatGPT-User | "Because these actions are initiated by a user, robots.txt rules may not apply." ([page](https://developers.openai.com/api/docs/bots)) |
+  | Storebot-Google | "Storebot-Google may ignore robots.txt rules (including the global \* user agent) when crawling merchant sites under Google Merchant Center agreements." (Google-Safety's page) |
+  | Applebot | "If robots instructions don't mention Applebot but mention Googlebot, the Apple robot will follow Googlebot instructions." ([page](https://support.apple.com/en-us/119829), "Published Date: September 04, 2026") |
+
+  `crawler_token_statements()` also holds names of Google's that aren't on
+  this list, so that a row for one says the same. No misspelling of them is
+  looked for. The words are those of the two list pages above, special-case
+  crawlers and user-triggered fetchers:
+
+  | Token | What Google says |
+  |---|---|
+  | Google-analytics-postbacks, Google-Calendar-Importer, GoogleDocs, Google-Edu, pageburst, PlayStore-Google | "The GoogleDocs user agent ignores robots.txt rules.", and the same of each other name |
+  | AppEngine-Google, Chrome-Lighthouse, Google-Apps-Script, Google-Cloud-Tasks, Google-CWS, GoogleImageProxy, Google-Lens, GoogleMessages, Google-Pinpoint, GoogleProducer, Google-Site-Verification, and the former names Google-NotebookLM (on this list too) and google-speakr | The sentence on user-triggered fetchers above |
+  | AdsBot-Google-Mobile-Apps (retired) | "The AdsBot-Google-Mobile-Apps user agent obeyed AdsBot-Google robots rules, but ignored the global user agent (\*)." |
+  | googleweblight (retired) | "The googleweblight user agent was used only for explicit browse requests of a human visitor, and so it ignored robots.txt rules, which are used to block automated crawling requests." |
+  | DuplexWeb-Google (retired) | "Duplex on the web may ignore the \* wildcard." |
+
+  The page of user-triggered fetchers lists Google Web Preview too, whose name
+  has spaces and so is no token.
 - **bingbot** honors a group naming msnbot, its old name, by Bing's posts of
   [2010](https://blogs.bing.com/webmaster/2010/6/Bing-crawler-bingbot-on-the-horizon/)
   and

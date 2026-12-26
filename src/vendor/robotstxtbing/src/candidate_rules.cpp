@@ -18,32 +18,42 @@ RuleType rule_type_of(DirectiveName directive) noexcept {
                                            : RuleType::disallow;
 }
 
-// Whether `lead trail` is the UTF-8 encoding of a member of the measured inert
-// set (spec §10 amendment of 2026-12-03, BING-yhfmjkuj): U+0081, U+008D,
+// Whether `rest` starts with the UTF-8 encoding of a member of the measured
+// inert set (spec §10 amendment of 2026-12-03, BING-yhfmjkuj): U+0081, U+008D,
 // U+008F, U+0090, U+009D; U+00A0-U+00FF; U+0301, U+0304, U+0305, U+0308,
-// U+030A, U+0327. C2, C3 and CC are never UTF-8 continuation bytes, so a pair
-// found anywhere in the value is exactly a well-formed encoding of a member;
-// nothing is decoded.
-bool is_inert_member_pair(unsigned char lead, unsigned char trail) noexcept {
-  switch (lead) {
+// U+030A, U+0327; and, by the amendment of 2026-12-26, U+0110, U+2019 and
+// U+20AC. C2, C3, C4, CC and E2 are never UTF-8 continuation bytes, so a
+// sequence found anywhere in the value is exactly a well-formed encoding of a
+// member; nothing is decoded.
+bool starts_with_inert_member(std::string_view rest) noexcept {
+  if (rest.size() < 2) {
+    return false;
+  }
+  const auto trail = static_cast<unsigned char>(rest[1]);
+  switch (static_cast<unsigned char>(rest[0])) {
     case 0xC2:
       return trail == 0x81 || trail == 0x8D || trail == 0x8F ||
              trail == 0x90 || trail == 0x9D ||
              (trail >= 0xA0 && trail <= 0xBF);
     case 0xC3:
       return trail >= 0x80 && trail <= 0xBF;
+    case 0xC4:
+      return trail == 0x90;
     case 0xCC:
       return trail == 0x81 || trail == 0x84 || trail == 0x85 ||
              trail == 0x88 || trail == 0x8A || trail == 0xA7;
+    case 0xE2: {
+      const std::string_view member = rest.substr(0, 3);
+      return member == "\xE2\x80\x99" || member == "\xE2\x82\xAC";
+    }
     default:
       return false;
   }
 }
 
 bool contains_inert_member(std::string_view value) noexcept {
-  for (std::size_t i = 0; i + 1 < value.size(); ++i) {
-    if (is_inert_member_pair(static_cast<unsigned char>(value[i]),
-                             static_cast<unsigned char>(value[i + 1]))) {
+  for (std::size_t i = 0; i < value.size(); ++i) {
+    if (starts_with_inert_member(value.substr(i))) {
       return true;
     }
   }

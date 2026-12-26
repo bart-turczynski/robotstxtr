@@ -27,10 +27,12 @@ namespace robotstxtbing::detail {
 //   * contains, anywhere, the UTF-8 encoding of a member of the measured inert
 //     set: U+0081, U+008D, U+008F, U+0090, U+009D; U+00A0-U+00FF; U+0301,
 //     U+0304, U+0305, U+0308, U+030A, U+0327 (spec §10 amendment of 2026-12-03,
-//     owner ruling, BING-yhfmjkuj; evidence labels in docs/DECISIONS.md).
-// Byte-transparent: inertness is decided on the raw value bytes, by byte pairs
-// (C2 xx, C3 xx, CC xx), never by decoding or normalization. Malformed UTF-8 is
-// ordinary bytes; every other non-ASCII byte, U+0080 included, matches as is.
+//     owner ruling, BING-yhfmjkuj); U+0110, U+2019, U+20AC (amendment of
+//     2026-12-26, owner ruling); evidence labels in docs/DECISIONS.md.
+// Byte-transparent: inertness is decided on the raw value bytes, by byte
+// sequences (C2 xx, C3 xx, C4 90, CC xx, E2 80 99, E2 82 AC), never by decoding
+// or normalization. Malformed UTF-8 is ordinary bytes; every other non-ASCII
+// byte, U+0080 included, matches as is.
 // Allow and Disallow values alike, in every profile and the generic token mode.
 // Unlike an empty value (which the parser reports as empty_access_rule), a
 // dropped member rule emits NO diagnostic: the Tester reports 0 errors and 0

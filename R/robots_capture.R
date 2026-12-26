@@ -11,7 +11,7 @@
 #'   with a key gets no such error there.
 #' @export
 robots_origin_key <- function(url) {
-  validate_url_type(url)
+  url <- validate_url_type(url)
   robots_origin(url)
 }
 
@@ -228,7 +228,7 @@ capture_write <- function(capture, expr) {
     capture$loss <- TRUE
     NULL
   }
-  tryCatch(force(expr), error = lost, warning = lost, message = lost)
+  catch_error(tryCatch(force(expr), warning = lost, message = lost), lost)
 }
 
 capture_chain <- function(capture, id, url, settings, policy, budget,

@@ -1,6 +1,11 @@
-# Bing's adopted inert set, robotstxtbing 0.2.0 spec section 10 (amended
-# 2026-12-03). The Disallow sweep is Tester evidence for Bingbot and
-# AdIdxBot; Allow, wildcard forms and generic tokens are inferred.
+# Bing's adopted inert set, robotstxtbing 0.5.0 spec section 10 (amended
+# 2026-12-03 and 2026-12-26), as the characters' code points. The Disallow
+# sweep is Tester evidence for Bingbot and AdIdxBot; Allow, wildcard forms and
+# generic tokens are inferred.
+bing_inert_points <- c(0x81L, 0x8DL, 0x8FL, 0x90L, 0x9DL, 0xA0L:0xFFL,
+                       0x110L, 0x301L, 0x304L, 0x305L, 0x308L, 0x30AL,
+                       0x327L, 0x2019L, 0x20ACL)
+
 # Read Bing's own field names and full physical lines, not Google's
 # prefix/typo grammar, NUL cut or 16,663-byte line buffer. `crawlers` names
 # the only Bing crawlers that read the line as a rule, where its field name is
@@ -14,26 +19,21 @@ bing_unicode_rule_diagnostic <- function(line_bytes, crawlers = NULL) {
   if (length(value) < 2L || !validation_utf8_line(value)) {
     return(NULL)
   }
-  lead <- as.integer(value[-length(value)])
-  tail <- as.integer(value[-1L])
-  hit <- which(
-    (lead == 0xC2L & tail %in% c(0x81L, 0x8DL, 0x8FL, 0x90L, 0x9DL,
-                                0xA0L:0xBFL)) |
-      (lead == 0xC3L & tail %in% 0x80L:0xBFL) |
-      (lead == 0xCCL & tail %in% c(0x81L, 0x84L, 0x85L, 0x88L, 0x8AL, 0xA7L))
-  )
+  # The value is well-formed, so its characters and their first bytes pair up.
+  start <- which(!(value >= as.raw(0x80) & value < as.raw(0xC0)))
+  points <- bing_value_points(value)
+  hit <- which(points %in% bing_inert_points & !duplicated(points))
   if (length(hit) == 0L) {
     return(NULL)
   }
-  points <- (lead[hit] - 0xC0L) * 64L + tail[hit] - 0x80L
-  first <- !duplicated(points)
-  points <- points[first]
-  hit <- hit[first]
   cap <- 10L
-  shown <- seq_len(min(length(hit), cap))
-  items <- sprintf("U+%04X (UTF-8 %02X %02X, line byte %d)",
-                   points[shown], lead[hit[shown]], tail[hit[shown]],
-                   colon + hit[shown])
+  shown <- hit[seq_len(min(length(hit), cap))]
+  utf8 <- vapply(points[shown], function(point) {
+    paste(sprintf("%02X", as.integer(charToRaw(intToUtf8(point)))),
+          collapse = " ")
+  }, "")
+  items <- sprintf("U+%04X (UTF-8 %s, line byte %d)", points[shown], utf8,
+                   colon + start[shown])
   listed <- toString(items)
   if (length(hit) > cap) {
     listed <- sprintf("%s, and %d more distinct characters", listed,
@@ -54,6 +54,13 @@ bing_unicode_rule_diagnostic <- function(line_bytes, crawlers = NULL) {
       }
     )
   )
+}
+
+# The code points of a well-formed UTF-8 value. No R string holds a NUL, so
+# one counts as a space; neither is inert.
+bing_value_points <- function(value) {
+  value[value == as.raw(0)] <- as.raw(0x20)
+  utf8ToInt(rawToChar(value))
 }
 
 # Where the key of a line Bing reads as a rule ends: at its colon or, in one
@@ -113,52 +120,52 @@ bing_crawlers_prefix <- function(key, crawlers, separator = as.raw(0x3a)) {
 # compares it byte for byte, so it matches the raw URL and not the escaped
 # one, as Bing's tester did for a raw Cyrillic rule; an escaped rule matched
 # only the identically escaped URL there (design/bing-unicode-warning.md,
-# "Raw characters outside the set"). Only a well-formed UTF-8 value led by `/`
-# or `*`, without a NUL, as yandex_unicode_rule_diagnostic() reads it: a rule
-# that matches no URL for another reason gets no row. Same line grammar and
-# `crawlers` as bing_unicode_rule_diagnostic(). `readers` names the recorded
-# Bing crawlers that apply the rule (bing_rule_readers(); NULL for both), and
-# `siblings` the values of the other rules of its group and directive
-# (bing_rule_siblings()): one equal to the rule's upper-case escaped form
-# changes the advice from adding it to keeping both.
-bing_raw_rule_diagnostic <- function(line_bytes, crawlers = NULL,
-                                     readers = crawlers, siblings = list()) {
-  high <- as.raw(0x80)
+# "Raw characters outside the set"). `raw` is the line's bing_raw_rule(), and
+# `crawlers` as in bing_unicode_rule_diagnostic(). `readers` names the recorded
+# Bing crawlers that apply the rule (bing_rule_readers()). `twin`: its group
+# also holds the rule's escaped form (bing_escaped_twins()), which changes the
+# advice from adding it to keeping both.
+bing_raw_rule_diagnostic <- function(raw, crawlers, readers, twin) {
+  chars <- raw_character_listing(raw$value, raw$offset)
+  key <- bing_rule_key(raw$bytes, raw$colon)
+  list(
+    directive = bing_rule_directive(key, crawlers),
+    message = paste0(
+      bing_crawlers_prefix(key, crawlers, raw$bytes[[raw$colon]]),
+      "For ", paste(readers, collapse = " and "), ", the package's Bing ",
+      "matcher compares this rule byte for byte, so it matches URLs that ",
+      "carry its non-ASCII characters raw, not percent-encoded: raw ",
+      chars$listed, ". Bing's tester did the same for a raw Cyrillic ",
+      "rule, and matched an escaped rule only to the identically escaped ",
+      "URL. ", bing_raw_rule_advice(raw$value, twin, chars$escape)
+    )
+  )
+}
+
+# The rule on a line, for bing_raw_rule_diagnostic(): its `bytes` up to a `#`,
+# where its key ends (`colon`), its `value`, trimmed, and the bytes before that
+# (`offset`). NULL for one that gets no row: only a well-formed UTF-8 value led
+# by `/` or `*`, without a NUL, as yandex_unicode_rule_diagnostic() reads it,
+# does, since a rule that matches no URL for another reason gets none. Same
+# line grammar as bing_unicode_rule_diagnostic().
+bing_raw_rule <- function(line_bytes) {
   hash <- match(as.raw(0x23), line_bytes, nomatch = length(line_bytes) + 1L)
   bytes <- line_bytes[seq_len(hash - 1L)]
+  if (!any(bytes >= as.raw(0x80))) {
+    return(NULL)
+  }
   colon <- bing_rule_separator(bytes)
   kept <- which(!bytes %in% as.raw(c(0x20, 0x09)))
   kept <- kept[kept > colon]
   if (length(kept) == 0L || !bytes[[kept[[1L]]]] %in% charToRaw("/*")) {
     return(NULL)
   }
-  offset <- kept[[1L]] - 1L
   value <- bytes[kept[[1L]]:kept[[length(kept)]]]
-  if (!any(value >= high) || any(value == as.raw(0)) ||
+  if (!any(value >= as.raw(0x80)) || any(value == as.raw(0)) ||
         !validation_utf8_line(value)) {
     return(NULL)
   }
-  chars <- raw_character_listing(value, offset)
-  escaped <- unlist(lapply(as.list(value), function(b) {
-    if (b >= high) charToRaw(sprintf("%%%02X", as.integer(b))) else b
-  }))
-  twin <- any(vapply(siblings, identical, NA, escaped))
-  if (is.null(readers)) {
-    readers <- unname(bing_crawler_labels)
-  }
-  key <- bing_rule_key(bytes, colon)
-  list(
-    directive = bing_rule_directive(key, crawlers),
-    message = paste0(
-      bing_crawlers_prefix(key, crawlers, bytes[[colon]]),
-      "For ", paste(readers, collapse = " and "), ", the package's Bing ",
-      "matcher compares this rule byte for byte, so it matches URLs that ",
-      "carry its non-ASCII characters raw, not percent-encoded: raw ",
-      chars$listed, ". Bing's tester did the same for a raw rule above ",
-      "U+00FF, and matched an escaped rule only to the identically escaped ",
-      "URL. ", bing_raw_rule_advice(value, twin, chars$escape)
-    )
-  )
+  list(bytes = bytes, colon = colon, value = value, offset = kept[[1L]] - 1L)
 }
 
 # The advice for a raw rule: `escape` spells its escaped form, and `twin`
@@ -221,18 +228,29 @@ bing_rule_readers <- function(selected, line) {
   unname(bing_crawler_labels[names(selected)[applies]])
 }
 
-# The values (raw) of the other rules of rule `line`'s group and directive,
-# in any of `reads` (as bing_rule_selection() takes them) that holds the line
-# as a rule.
-bing_rule_siblings <- function(reads, line) {
-  unlist(lapply(reads, function(own) {
+# Whether, for each of lines 1 to `n`, a rule of the same group and directive
+# holds the escaped form of the raw rule on that line, in any of `reads` (as
+# bing_rule_selection() takes them). Each value is spelled once and all are
+# looked up together, so the work grows with the file and not with the square
+# of a group's rules (#132).
+bing_escaped_twins <- function(reads, n) {
+  Reduce(`|`, lapply(reads, function(own) {
     rules <- own$rules
-    at <- match(line, rules$line)
-    if (is.na(at)) {
-      return(list())
-    }
-    same <- rules$group_id == rules$group_id[[at]] &
-      rules$type == rules$type[[at]] & rules$line != line
-    rules$value_raw[same]
-  }), recursive = FALSE, use.names = FALSE)
+    raw <- vapply(rules$value_raw, function(value) {
+      any(value >= as.raw(0x80))
+    }, NA)
+    escaped <- vapply(rules$value_raw, bing_escaped_form, "")
+    key <- paste(rules$group_id, rules$type, escaped)
+    seq_len(n) %in% rules$line[raw & key %in% key[!raw]]
+  }))
 }
+
+# A rule value with each byte outside ASCII as an upper-case percent-escape. A
+# NUL, which no raw rule with a row holds, becomes `%00`.
+bing_escaped_form <- function(value) {
+  paste(bing_escaped_bytes[as.integer(value) + 1L], collapse = "")
+}
+
+bing_escaped_bytes <- c(
+  "%00", vapply(1:127, intToUtf8, ""), sprintf("%%%02X", 128:255)
+)

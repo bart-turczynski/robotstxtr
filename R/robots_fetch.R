@@ -137,7 +137,8 @@
 #'
 #' Each source row also keeps the final response's `Content-Type` field value
 #' as `content_type`, exactly as received (`NA` when absent or when there is
-#' no final response), and a heuristic `content_flag` read from the first
+#' no final response; see "Header values" below), and a heuristic
+#' `content_flag` read from the first
 #' 4096 bytes of a stored body: `"binary"` (a NUL byte, or at least 8 bytes,
 #' and more than 10% of them, not valid UTF-8), `"html"` (a line starting
 #' with `<!doctype html`, `<html`, `<head` or `<body`, possibly after an
@@ -277,13 +278,23 @@
 #'   `timeout`, which still covers the whole chain, so a larger value is
 #'   lowered to it.
 #'
+#' @section Header values:
+#' `content_type`, `content_encoding`, `retry_after` and the seven cache
+#' fields are kept byte for byte, so a server can put bytes in them that are
+#' not valid UTF-8. R marks such a value as `"bytes"`, and `write.csv()`,
+#' `table()` and `order()` then stop with an error for the whole column.
+#' Convert the column first:
+#' `iconv(x$robots$content_type, "UTF-8", "UTF-8", sub = "byte")` writes the
+#' byte FF as `<ff>` and leaves the other values as they are.
+#'
 #' @section Redirect limit:
 #' No standard sets a maximum number of redirects for robots.txt, so the limit
 #' is the caller's to set. Crawlers differ: Google documents following five
 #' and then reading the site as having no robots.txt, Bing was observed
-#' following ten, and the WHATWG Fetch limit for browsers is 20. A chain of
-#' more than five redirects that a higher limit follows is reported as what it
-#' reached, with its `redirect_count`, not as what an engine would have read.
+#' following ten and then doing the same, and the WHATWG Fetch limit for
+#' browsers is 20. A chain of more than five redirects that a higher limit
+#' follows is reported as what it reached, with its `redirect_count`, not as
+#' what an engine would have read.
 #' [robots_evaluate_url_v1()] keeps the two apart: under a ruleset whose
 #' engine stops earlier, the row is decided as for a chain over that engine's
 #' limit, listed in `robots_engine_contract_v1()$redirect_limits`.
@@ -364,7 +375,8 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
   # --- Call-level input validation / shared fetch controls (PRD 6.6). --------
   # destination_robots first, in all three entry points (ROBO-ybhwztid).
   validate_destination_robots(destination_robots)
-  validate_url_type(url)
+  given <- url
+  url <- validate_url_type(url)
   settings <- checked_fetch_settings(
     timeout = timeout, max_bytes = max_bytes,
     fetch_user_agent = fetch_user_agent,
@@ -374,7 +386,7 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
   )
 
   if (!is.null(capture)) {
-    capture_start(capture, settings, destination_robots, url)
+    capture_start(capture, settings, destination_robots, given)
   }
   # --- Per-element fetch-origin (PRD 6.3). A URL is fetch-eligible only when it
   # has a grouping key; otherwise it is input-invalid and never fetched.
@@ -612,7 +624,7 @@ new_robots_fetches <- function(map, robots, destinations = NULL) {
 #' @export
 print.robots_fetches <- function(x, ...) {
   display_header(x)
-  if (nrow(x$map) > 0L) {
+  if (display_has_rows(x$map)) {
     cat("  outcomes: ", display_tally(x$map$fetch_outcome), "\n", sep = "")
     display_preview(
       x$map[c("input_id", "source_id", "http_status", "fetch_outcome")]

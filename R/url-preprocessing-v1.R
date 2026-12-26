@@ -280,7 +280,7 @@ url_utf8_for_rurl_v1 <- function(url) {
 # on its own, so one bad URL fails alone.
 rurl_each_v1 <- function(x, f) {
   call <- function(v) {
-    out <- tryCatch(as.character(f(v)), error = function(e) NULL)
+    out <- catch_error(as.character(f(v)), function(e) NULL)
     if (length(out) == length(v)) out else NULL
   }
   distinct <- unique(x[!is.na(x)])
@@ -301,7 +301,8 @@ whatwg_placeholder_origin_v1 <- function() {
   "http://h.invalid"
 }
 
-# rurl's WHATWG serialization of each URL, NA where it cannot parse one.
+# rurl's WHATWG serialization of each URL, NA where it cannot parse one, with
+# the escapes of the query as written (whatwg_query_case_v1()).
 whatwg_serialize_v1 <- function(url) {
   input <- url_utf8_for_rurl_v1(url)
   out <- rep(NA_character_, length(url))
@@ -309,7 +310,47 @@ whatwg_serialize_v1 <- function(url) {
   out[ok] <- rurl_each_v1(input[ok], function(v) {
     rurl::serialize_url(v, standard = "whatwg")
   })
+  escaped <- which(
+    !is.na(out) & grepl("^[^?#]*[?][^#]*%", input, useBytes = TRUE)
+  )
+  out[escaped] <- vapply(escaped, function(i) {
+    whatwg_query_case_v1(input[[i]], out[[i]])
+  }, "")
   out
+}
+
+# `serialized`, rurl's serialization of `input`, with the letters after a `%`
+# in its query as the input spells them (#142): rurl up to 3.1.1 at least
+# writes them in upper case. The URL Standard leaves a `%` and what follows
+# alone, and escapes only the bytes of its special-query percent-encode set
+# (section 1.3). So the query is made here from the input's, and used where
+# it differs from rurl's in the case of letters alone.
+whatwg_query_case_v1 <- function(input, serialized) {
+  # The parser drops tabs and line breaks, and blanks at the end.
+  given <- gsub("[\t\n\r]", "", input, useBytes = TRUE)
+  given <- url_query_bytes_v1(sub("[\001-\040]+$", "", given, useBytes = TRUE))
+  escape <- given <= as.raw(0x20) | given > as.raw(0x7e) |
+    given %in% charToRaw("\"#<>'")
+  spelled <- rawToChar(given, multiple = TRUE)
+  spelled[escape] <- sprintf("%%%02X", as.integer(given[escape]))
+  spelled <- charToRaw(paste(spelled, collapse = ""))
+  bytes <- charToRaw(serialized)
+  old <- url_query_bytes_v1(serialized)
+  if (!identical(ascii_lower_raw_v1(spelled), ascii_lower_raw_v1(old))) {
+    return(serialized)
+  }
+  # The same length, so the same places.
+  start <- match(charToRaw("?"), bytes)
+  bytes[start + seq_along(old)] <- spelled
+  out <- rawToChar(bytes)
+  Encoding(out) <- Encoding(serialized)
+  out
+}
+
+# The bytes between the first "?" of `url` and its "#".
+url_query_bytes_v1 <- function(url) {
+  bytes <- charToRaw(sub("#.*$", "", url, useBytes = TRUE))
+  bytes[-seq_len(match(charToRaw("?"), bytes, nomatch = length(bytes)))]
 }
 
 # A URL with no scheme, split exactly as "rfc3986" splits it

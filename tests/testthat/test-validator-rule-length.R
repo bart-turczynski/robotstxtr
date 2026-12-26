@@ -255,15 +255,16 @@ test_that("a field-name typo Bing's crawlers obey does not silence it", {
 })
 
 test_that("a lone `%` is matched by the escape a crawler sends for it", {
-  # `*%*` matches `/%25` for Google and Bing, and ties `/` for Yandex; the RFC
-  # 9309 matcher counts the `%` and blocks with Google.
+  # `*%*` matches `/%25` for Google and Bing, and ties `/` for Yandex and the
+  # RFC 9309 matcher, which count one character: the `%` (#126).
   txt <- length_body("User-agent: *", "Allow: /", "Disallow: *%*")
   rows <- length_rows(txt)
   expect_identical(rows$line, 3L)
   expect_match(rows$message, paste0(
     "Readers disagree on the path '/%25': Google's matcher and the package's ",
-    "Bing and RFC 9309 matchers block it by this Disallow (line 3, '*%*'), ",
-    "and the package's Yandex matcher allows it by the Allow on line 2 ('/')."
+    "Bing matcher block it by this Disallow (line 3, '*%*'), and the ",
+    "package's Yandex and RFC 9309 matchers allow it by the Allow on line 2 ",
+    "('/')."
   ), fixed = TRUE)
   expect_sides_match(txt, rows$message)
 })

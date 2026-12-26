@@ -156,6 +156,43 @@ line-stage points vary (512 evaluations, about 3 s). 512 is the largest power of
 to 4,096 at which a row at the ceiling costs under about a second on the smaller body; no
 power of two in that range does on the larger. No manifest row reaches the ceiling.
 
+**Amendment (2026-12-25): the work limit.** The ceiling bounds how many evaluations a row makes,
+not what one costs. A file made for it, thousands of `*` against a long path, took minutes within
+the ceiling. So the matcher also counts the work of a row's rule matches and stops the closure once
+the count passes a second constant, `W` (`rfc9309_work_limit_v1()`). A row stopped this way is
+reported as one the ceiling stops: the decision `d` from `p`, `choice`, and the points of the last
+finished round followed by `closure_limit`.
+
+- **The unit** is about 100 ns of CPU time on the machine it was measured on. The matcher counts its
+  own steps where it makes them, so no kind of rule is left out: a fixed part for each rule and
+  for each `*`, `$` and literal of it, and a fifth of a unit for each position of the target that a
+  step looks at. An `=` or a `/` is a literal of its own under the readings of `reserved_class`
+  that depend on where it stands. Ruling out the rules that cannot match, because the target lacks
+  one of their literals, counts too. A match kept from an earlier evaluation of the row is not
+  counted again.
+- **Work, not time.** The count depends on the file, the URL and the token alone, so the basis is
+  the same on every machine, and in every order of a batch's rows.
+- **What it does not bound.** `p`'s own evaluation always runs in full, since it gives the
+  decision: the count is checked before each further one, so a row can pass `W` by one evaluation.
+  For a file of 500 KB made of `a*`, against a path of 8,000 octets, `p` alone takes two and a half
+  minutes, and the time grows with both. Only refusing to answer would bound that. Not counted
+  either is the work of the other stages, and of splitting the rules into tokens, up to half a second
+  for a file of 500 KB: the ceiling and the parse limit bound it, and a line is read again only under
+  a reading of a point it can fire: 72 times at most for one reading of the file's bytes, however
+  many evaluations the row makes.
+
+`W` is 100 million, about 10 seconds. Of the 643,528 distinct files in the million-robots crawl of
+November 2026, the 420 with the most rules and `*` were evaluated for `/`, a URL with a query and up
+to eight paths made from their own rules, the longest of 1,838 octets. An earlier form of the
+count, which charged long literals more, gave 13.9 million at most. The four files that needed the
+most then were measured again with the count above: 6.1 million for that longest path, 16 times less
+than `W`, and 4.7 million for a path of 15 octets. Nor does any manifest row reach `W`. A file of
+4 KB made for the purpose takes under 10 seconds.
+
+The costs an evaluation was given above for choosing `C` are older than the matcher's work of
+2026-12-25, which made most evaluations several times cheaper. `C` stays: raising it would change
+the basis of real rows.
+
 ## 3. The URL and the rules: canonicalization
 
 ### 3.1 The pre-stage stays as ADR 0002 defines it
@@ -197,8 +234,8 @@ this is the rfc9309 backend's encoding.
 The steps, under `p`:
 
 1. **Target.** From `matcher_url`, take the path, from the first `/` after the authority, or from
-   the first `/` when there is no authority, as ADR 0002 §4 reads such input. Keep a `?` and the
-   query. Drop a `#` and everything after it. An empty path is `/`.
+   the first `/` before any `?` when there is no authority, as ADR 0002 §4 reads such input (`//h`
+   holds one). Keep a `?` and the query. Drop a `#` and everything after it. An empty path is `/`.
 2. **Rule operators first.** In a rule, a raw `*` and a raw `$` are operators (§2.2.3). They are
    recognized from the rule's spelling before anything is decoded. `%2A` and `%24` are never
    operators (see the closing paragraph of 4.7).
@@ -220,9 +257,11 @@ The steps, under `p`:
      `%24`. The figure matches the pattern `/path/file-with-a-%2A.html` against the URI
      `https://www.example.com/path/file-with-a-*.html`. A rule cannot hold them raw as data, since
      there they are operators.
-   - Other ASCII octets (a space, `"`, `<`, `>`, `\`, `^`, `` ` ``, `{`, `|`, `}`, DEL, and a `%`
-     not followed by two hex digits): encoded as `%HH` under `p`, so a raw octet equals its escape
-     (`other_ascii`). DEL is a pattern octet under `p` (`del_octet`).
+   - Other ASCII octets (a space, `"`, `<`, `>`, `\`, `^`, `` ` ``, `{`, `|`, `}` and DEL): encoded
+     as `%HH` under `p`, so a raw octet equals its escape (`other_ascii`). DEL is a pattern octet
+     under `p` (`del_octet`).
+   - A `%` not followed by two hex digits stays a plain `%` under `p` (`lone_percent`), so it does
+     not equal `%25`.
    - Every `%HH` the steps keep is written with uppercase hex, and an escape in the input compares
      without regard to the case of its hex digits. RFC 3986 §2.1, which defines the
      percent-encoding §2.2.2 cites: "The uppercase hexadecimal digits 'A' through 'F' are
@@ -291,6 +330,7 @@ Summary, in register order:
 | `del_octet` | DEL inside a pattern | textual conflict | 2 | 2 | a pattern octet |
 | `misspelling` | a misspelled `allow`, `disallow` or `user-agent` | MAY | 2 | 2 | no leniency |
 | `ua_value` | a `User-agent` value outside `product-token` | silent | 3 | 3 | skip the line |
+| `refused_rule` | a rule the reader can't read, after a `User-agent` line | silent | 2 | 2 | it ends the list of agents |
 | `pre_group_rule` | a rule outside any group | SHOULD | 2 | 1 | ignore it |
 | `wildcard_groups` | several `*` groups | silent | 3 | 3 | merge them all |
 | `parse_limit` | the size limit and a cut line | SHOULD + MUST | finite per body | all with a limit | 512,000 bytes, drop the cut line |
@@ -301,6 +341,7 @@ Summary, in register order:
 | `rule_decoding` | an escaped unreserved octet in a rule | silent | 2 | 2 | decode it |
 | `reserved_class` | reserved octets as data or as written | textual conflict | 3 | 3 | as written |
 | `other_ascii` | ASCII octets neither reserved nor unreserved | silent | 2 | 2 | a raw octet equals its escape |
+| `lone_percent` | a `%` without two hex digits after it | silent | 2 | 2 | a plain `%` |
 | `star_unit` | what one `*` step consumes | silent | 2 | 2 | octets |
 | `path_case` | letter case in matching | SHOULD | 2 | 1 | case sensitive |
 | `specificity` | what "most octets" counts | silent | 5 | 5 | literal octets of the canonical pattern |
@@ -337,6 +378,11 @@ group or rule exists.
 - Note. A body that is not UTF-8 does not make every answer on it `choice`. The basis is about
   the answer. `enc-latin1-comment` has its bad byte in a comment, and every reading disallows
   `/a`, so it is `required`.
+- Why not Windows-1251 (#147). A path written in Windows-1251 bytes matches its URL under no reading
+  here, so that answer is `required`, where the same mistake in Latin-1 is `choice`. `transcode`
+  reads stray high bytes as Latin-1 alone. Telling one 8-bit encoding from another takes a guess
+  from letter frequencies. The RFC's MAY names no way to do it, so any such guess would be ours,
+  and `C` holds readings of the RFC.
 
 #### `bom`: a U+FEFF at byte 0
 
@@ -501,6 +547,27 @@ The caller's token is never in question. The facades refuse a token outside `ide
 `rfc9309` backend before any fetch (schema revision `2026-11-22.1`), so the matcher only sees
 valid tokens.
 
+#### `refused_rule`: a rule the reader can't read, after a `User-agent` line
+
+- Clause. §2.1 calls a rule "A line with a key-value pair that defines how a crawler may access
+  URIs.", and the ABNF `group` lists only lines that fit its grammar. Neither says what a line
+  that is recognizably a rule (`allow` or `disallow`, then a colon) does to its group when its value
+  can't be read: white space inside, no leading `/`, a byte that is not UTF-8, a NUL.
+- Keyword. Silent.
+- Readings in `C`. `ends_agents` (p): it has no effect of its own, but ends the list of `User-agent`
+  lines, so the next one starts a new group. `ignored`: it is as if it were not there, and a
+  `User-agent` line after it joins the agents before it.
+- In `R`. Both.
+- `p`. `ends_agents`. This is our reading, not the RFC's. Reason: a typo must not hand one crawler
+  another crawler's rules. With `Disallow: /my folder/` as its only rule, a crawler would get the
+  `Disallow: /` of the next. The matchers of Google (a rule sets `seen_separator_` whatever its
+  value), Bing and Yandex do the same. Until 2026-12-26 `p` was `ignored`, without a point (#136).
+- What does not end the list. A line with an unknown key or `Sitemap` (4.7), and a misspelled rule
+  key unless `misspelling` reads it. A `User-agent` line that is skipped changes nothing either.
+- Trigger. A refused rule stands between two `User-agent` lines with no rule that is read.
+- Isolating body. `User-agent: a` LF `Disallow: b` LF `User-agent: *` LF `Disallow: /` LF, token
+  `a`, URL `/x`: `ignored` disallows.
+
 #### `pre_group_rule`: a rule outside any group
 
 - Clause. §2.2.2: "The crawler SHOULD ignore "disallow" and "allow" rules that are not in any group
@@ -510,6 +577,11 @@ valid tokens.
   RFC names no alternative; this one stands for the departures.
 - In `R`. `ignore`.
 - `p`. `ignore`. Reason: the SHOULD.
+- Why a crawler with a group of its own is not touched (#147). `global` puts the rule under
+  `User-agent: *`, and a crawler obeys that group only when no group names it. So with a rule
+  before the first group and then a group for `FooBot`, the answer for FooBot is `required`, where
+  a crawler that no group names gets `recommended`. A reading that adds such rules to every group
+  would go against §2.2.1's MUST, which gives a crawler the rules of its group.
 - Trigger. A rule outside any group, including one left outside by a skipped line.
 - Isolating body. `Disallow: /a` LF `User-agent: *` LF, URL `/a`: `global` disallows, so `/a` is
   allowed, `recommended`.
@@ -596,8 +668,9 @@ exists". That is fixed.
 - Clause. The same ABNF line. No example shows such a pattern.
 - Keyword. Silent.
 - Readings in `C`. `skip` (p): the rule is skipped. `prefix_slash`: the pattern is read with a `/`
-  in front. Reading it as written is the same as `skip`, since a target always starts with `/`
-  and such a pattern can never match from its first octet.
+  in front. Reading it as written gives the rule no effect either, since a target always starts
+  with `/` and such a pattern can never match from its first octet. What the skipped rule does to
+  its group is `refused_rule`.
 - In `R`. Both.
 - `p`. `skip`. Reason: the grammar requires a leading `/`, and only §5.1's `*` case has an example
   against it. Adding a `/` would invent a pattern the file does not hold.
@@ -712,10 +785,10 @@ exists". That is fixed.
 #### `other_ascii`: ASCII octets neither reserved nor unreserved
 
 - Clause. §2.2.2's MUSTs cover non-ASCII octets, reserved octets and unreserved escapes. An ASCII
-  octet outside both RFC 3986 sets (a space, `"`, `<`, `>`, `\`, `^`, `` ` ``, `{`, `|`, `}`, DEL,
-  or a `%` with no two hex digits after it) is in neither. The decoding MUST exempts its escape
-  ("unless ... the character is outside the unreserved character range") without forbidding a
-  decode.
+  octet outside both RFC 3986 sets (a space, `"`, `<`, `>`, `\`, `^`, `` ` ``, `{`, `|`, `}` or
+  DEL) is in neither. A `%` alone is a point of its own (`lone_percent`). The decoding
+  MUST exempts its escape ("unless ... the character is outside the unreserved character range")
+  without forbidding a decode.
 - Keyword. Silent.
 - Readings in `C`. `equal` (p): the raw octet and its escape are one form (`%HH`). `distinct`: the
   raw octet and its escape stay different.
@@ -729,6 +802,26 @@ exists". That is fixed.
   allows. Specificity: `Allow: /<**` and `Disallow: /*a`, URL `/<ab` under `"none"`: under `p`
   the allow rule counts 4 against 2 and allows; under `distinct` both count 2, and
   `tie = allow_identical` disallows, so the row is `choice`.
+
+#### `lone_percent`: a `%` without two hex digits after it
+
+- Clause. None of §2.2.2's MUSTs names it. RFC 3986 §2.4: "Because the percent ("%") character
+  serves as the indicator for percent-encoded octets, it must be percent-encoded as "%25" for that
+  octet to be used as data within a URI." So such a `%` is an error in a URI, and neither RFC says
+  what a matcher does with it.
+- Keyword. Silent.
+- Readings in `C`. `as_written` (p): it is the octet `%`, on both sides. `escaped`: it is the data
+  octet `%`, compared as `%25`.
+- In `R`. Both.
+- `p`. `as_written`. Reason: §2.2.2 compares octets, and the matchers of Google, Bing and Yandex
+  in this package all read it so, as do Bing's and Yandex's testers
+  ([reserved-escapes.md](reserved-escapes.md)). Until 2026-12-26 it was one of the octets of
+  `other_ascii`, with `%25` as `p` (#126).
+- What follows. A plain `%` at the end of a pattern without `$` is the start of any escape, so
+  `Disallow: /e/%` covers `/e/%25` and `/e/%2F`, as it does for the three engines.
+- Trigger. A rule or the target holds such a `%`.
+- Isolating body. `User-agent: *` LF `Disallow: /e/%$` LF, URL `/e/%25`: `as_written` allows,
+  `escaped` disallows.
 
 #### `star_unit`: what one `*` step consumes
 
@@ -829,11 +922,11 @@ the text.
 | --- | --- | --- |
 | Line ends | ABNF `NL = %x0D / %x0A / %x0D.0A` | CR alone, LF alone and CRLF each end a line (`blank-cr-only`, `blank-mixed-endings`) |
 | White space around the colon, at line start and before a comment | ABNF `*WS` in `startgroupline`, `rule` and `EOL` | ignored (`oth-space-before-colon`, `oth-indented-lines`, `blank-trailing-whitespace`) |
-| Comments | ABNF `comment = "#" *(UTF8-char-noctl / WS / "#")`; `UTF8-1-noctl` excludes `#` | `#` ends the pattern (`cmt-hash-in-rule`, `cmt-inline-comment`) |
+| Comments | ABNF `comment = "#" *(UTF8-char-noctl / WS / "#")`; `UTF8-1-noctl` excludes `#` | `#` ends the pattern (`cmt-hash-in-rule`, `cmt-inline-comment`). A control octet in a comment changes nothing, though the ABNF has no place for it: the rule before the `#` is parseable, and §2.3.1.5 says to use it. NUL and invalid UTF-8 have points of their own, since they can change how the bytes become lines and text (#147) |
 | Blank and comment lines inside a group | ABNF `group = startgroupline *(startgroupline / emptyline) *(rule / emptyline)`, `emptyline = EOL` | they change no state (`grp-blank-line-in-group`, `grp-blank-line-between-agents`) |
 | `User-agent` after a rule | the same `group` production; §2.1 "The group is terminated by a user-agent line or end of file." | starts a new group (`grp-user-agent-after-rule`) |
 | Unknown records | §2.2.4 MUST NOT, quoted in 4.2 | keep the state and change no answer (`grp-sitemap-mid-group`, `grp-unknown-between-agents`) |
-| Other malformed lines | §2.3.1.5 MUSTs | skipped, state kept. The model keeps this one reading (2.3) |
+| Other malformed lines | §2.3.1.5 MUSTs | skipped, state kept, but for a line with a rule's key (`refused_rule`). The model keeps this one reading (2.3) |
 | Token case | §2.2.1 "Crawlers MUST use case-insensitive matching to find the group that matches the product token and then obey the rules of the group." | ASCII case-insensitive (`grp-token-letter-case-in-file`) |
 | Whole-token equality | ABNF `product-token`; Figure 2's heading "Two groups that match the same product token exactly" | a group matches when its value equals the token, whole. Prefix and substring matching are excluded (D3) (`grp-googlebot-image-fallback`) |
 | Merging the token's groups | §2.2.1 MUST, quoted in 4.3 | all merged (`grp-same-agent-twice`) |
@@ -1173,12 +1266,12 @@ The totals over the manifest's 109 rows are 77 `required`, 6 `recommended`, 25 `
 refused as input. No old `allow` or `disallow` changed its decision under `p`.
 
 **Pending ROBO-yzkpvkfg (2026-12-04).** Figure 6 (3.2: a raw `*` or `$` in the target compares
-as `%2A` or `%24`) and the lone `%` (`other_ascii`'s `p` writes it as `%25`) are built as this
-spec states, each in one helper of `R/match-rfc9309-v1.R` (`rfc9309_figure6_form_v1()`,
-`rfc9309_lone_percent_form_v1()`), and their pins carry "pending ROBO-yzkpvkfg". No backend
-reads either way ([reserved-escapes.md](reserved-escapes.md)); if that issue changes the
-reading, the change is those two helpers and their pins. `esc-dollar-then-star`'s `choice`
-basis is pinned as predicted, with the same cross-reference.
+as `%2A` or `%24`) is built as this spec states, in one helper of `R/match-rfc9309-v1.R`
+(`rfc9309_figure6_form_v1()`), and its pins carry "pending ROBO-yzkpvkfg". No backend reads it
+that way ([reserved-escapes.md](reserved-escapes.md)); if that issue changes the reading, the
+change is that helper and its pins. `esc-dollar-then-star`'s `choice` basis is pinned as
+predicted, with the same cross-reference. The lone `%`, pending with it at first, is settled as
+`lone_percent` (4.5, #126).
 
 ## 9. Units and the order of work
 

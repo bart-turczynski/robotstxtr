@@ -1,15 +1,14 @@
 # Reader views: how each reader reads a robots.txt body, from its own parse.
 #
-# The validator has one source for it, engine_views(): a function of the
-# reader, made once per body, that parses the body once per reader and only
-# when asked. One question about other bytes gets views of its own: a document
-# whose empty User-agent lines have a value (orphan_rule_messages()). Two
-# tokens' selection from one Yandex parse is asked of the parser itself
-# (bing_yandex_rule_lines()). A reader is "bing" (any token but Bing's
-# crawlers'), "bingbot", "adidxbot", "yandex" or "rfc9309". Google's reading is
-# not here: it is the Google body reading (R/google-body.R), which the
-# validator's groups start from, and a view says how another reader puts
-# Google's rule lines in groups.
+# The validator has one source for it, engine_views(): a function of the reader,
+# made once per body, that parses the body once per reader and only when asked.
+# One question about other bytes gets views of its own: a document whose empty
+# User-agent lines have a value (orphan_rule_messages()). Two tokens' selection
+# from one Yandex parse is asked of the parser itself (own_bing_lines()). A
+# reader is "bing" (any token but Bing's crawlers'), "bingbot", "adidxbot",
+# "yandex" or "rfc9309". Google's reading is not here: it is the Google body
+# reading (R/google-body.R), which the validator's groups start from, and a view
+# says how another reader puts Google's rule lines in groups.
 # robots_compare_documents() does not use the views: it keeps
 # parse_inventory_v1(), whose rows hold every raw value.
 
@@ -64,7 +63,8 @@ engine_view <- function(bytes, reader, rule_lines, raw_lines) {
   add("rule_group",
       view$grouping$rule_group[match(rule_lines, view$grouping$rule_line)])
   add("ends", if (identical(reader, "rfc9309")) {
-    seq_along(raw_lines) %in% view$grouping$rule_line
+    # A rule it can't read has no effect of its own, but ends a run (#136).
+    seq_along(raw_lines) %in% c(view$grouping$rule_line, view$native$refused)
   } else if (identical(reader, "yandex")) {
     # Every other line ends a run, a blank one among them.
     !seq_along(raw_lines) %in% view$agent_line
@@ -200,22 +200,30 @@ bing_crawler_reads <- function(views) {
   })
 }
 
+# The bytes that may follow the name of each of Bing's crawlers in a User-agent
+# value that still names it, whatever comes after them: a dot or a digit for
+# both (`bingbot2`, `adidxbot.x`; robotstxtbing 0.5.0, #127), and for Bingbot
+# also `/`, a space or `*` (`bingbot/2.0`; rule B2, robotstxtbing 0.2.0,
+# ROBO-mtjcdmjm). By reading (bing_token_reading()).
+bing_name_suffixes <- list(bingbot = charToRaw("/ *.0123456789"),
+                           adidxbot = charToRaw(".0123456789"))
+
 # Which of Bing's crawlers the User-agent value `value` (raw) names, as its
-# reading (bing_token_reading()): a name in any ASCII case, and for Bingbot
-# also one followed by `/`, a space or `*` (rule B2, robotstxtbing 0.2.0,
-# ROBO-mtjcdmjm). "canonical" for any other value, `*` among them.
+# reading (bing_token_reading()): a name in any ASCII case, alone or followed
+# by one of its bing_name_suffixes. "canonical" for any other value, `*` among
+# them.
 bing_agent_reading <- function(value) {
   low <- ascii_lower_raw_v1(value)
-  bingbot <- charToRaw("bingbot")
-  n <- length(bingbot)
-  if (length(low) >= n && identical(low[seq_len(n)], bingbot) &&
-        (length(low) == n || low[[n + 1L]] %in% charToRaw("/ *"))) {
-    "bingbot"
-  } else if (identical(low, charToRaw("adidxbot"))) {
-    "adidxbot"
-  } else {
-    "canonical"
+  for (reading in names(bing_name_suffixes)) {
+    name <- charToRaw(reading)
+    n <- length(name)
+    if (length(low) >= n && identical(low[seq_len(n)], name) &&
+          (length(low) == n ||
+             low[[n + 1L]] %in% bing_name_suffixes[[reading]])) {
+      return(reading)
+    }
   }
+  "canonical"
 }
 
 # How the package's Bing matcher reads each line of `raw_lines` (Google's
@@ -248,42 +256,45 @@ bing_inventory_kinds <- function(native, raw_lines) {
   kinds[setdiff(diagnosed(c("empty_field_name", "non_ascii_field_name")),
                 read)] <- "malformed"
   bare <- other$line %in% diagnosed("missing_colon")
-  kinds[other$line[bare]] <- bing_colonless_kinds(
-    other$name_raw[bare], raw_lines[other$line[bare]]
-  )
+  kinds[other$line[bare]] <- bing_colonless_kinds(other$name_raw[bare])
   kinds
 }
 
-# What a line with no colon does to a stacked run on Bing. Its parser reports
-# the missing colon but not that effect: since robotstxtbing 0.2.0 the line
-# ends the run ("end"; rule 2a,
-# design/robotstxtbing-integration-v3-spec.md section 4), unless its first
-# word, up to a space or tab, is a recognized field name in any ASCII case.
-# Then it is read through as malformed: "malformed" for User-agent, Allow and
-# Sitemap, and "no_colon_disallow" or "no_colon_crawl_delay" for Disallow and
-# Crawl-delay, for which stack_break_lines() names the similar line Bing's
-# tester was seen to end a stacked run at. A line of the exact shape the
-# tester saw, `Crawl-delay 5` byte for byte (no other value, case or
-# spacing), is "captured_crawl_delay". The captured Disallow shape
-# (`Disallow /sn-disallow-own`: the name, one space, one path) has no kind of
-# its own: Google reads it as a rule, which ends the run there, so no stack
-# warning reaches it. `text` is each line as the parser names it (trimmed, no
-# comment), `lines` its bytes.
-bing_colonless_kinds <- function(text, lines) {
+# What a line with no colon does to a stacked run on Bing (rule 2a,
+# design/robotstxtbing-integration-v6-spec.md section 4); its parser reports the
+# missing colon, not that effect. By its first word, up to a space or tab, in
+# any ASCII case:
+# - `Crawl-delay` or no field name: the line ends the run when another word
+#   follows ("end": `Crawl-delay 5`, `Foo bar`). Alone, the line is read
+#   through: "word" for no field name, as Bing's tester read `Foobar` in two
+#   captures, "malformed" for `Crawl-delay`, which no capture covers.
+# - Another field name: read through as malformed, with or without more words,
+#   "no_colon_disallow" for Disallow, for which stack_break_lines() names the
+#   similar line Bing's tester was seen to end a stacked run at, and
+#   "malformed" for the others. The captured Disallow shape
+#   (`Disallow /sn-disallow-own`: the name, one space, one path) has no kind of
+#   its own: Google reads it as a rule, which ends the run there, so no stack
+#   warning reaches it.
+# `text` is each line as the parser names it (trimmed, no comment).
+bing_colonless_kinds <- function(text) {
   known <- c("user-agent" = "malformed", allow = "malformed",
-             sitemap = "malformed", disallow = "no_colon_disallow",
-             "crawl-delay" = "no_colon_crawl_delay")
-  word <- vapply(text, function(b) {
-    b <- b[seq_len(match(TRUE, b %in% as.raw(c(0x20, 0x09)),
-                         nomatch = length(b) + 1L) - 1L)]
+             sitemap = "malformed", disallow = "no_colon_disallow")
+  vapply(text, function(b) {
+    n <- match(TRUE, b %in% as.raw(c(0x20, 0x09)), nomatch = 0L)
+    word <- if (n > 0L) b[seq_len(n - 1L)] else b
     # A NUL or non-ASCII byte is in no field name.
-    if (any(b == as.raw(0L) | b >= as.raw(0x80))) "" else rawToChar(b)
-  }, "")
-  kinds <- unname(known[ascii_lower(word)])
-  kinds[is.na(kinds)] <- "end"
-  captured <- vapply(lines, identical, NA, charToRaw("Crawl-delay 5"))
-  kinds[captured] <- "captured_crawl_delay"
-  kinds
+    word <- if (any(word == as.raw(0L) | word >= as.raw(0x80))) "" else
+      ascii_lower(rawToChar(word))
+    if (word %in% names(known)) {
+      known[[word]]
+    } else if (n > 0L) {
+      "end"
+    } else if (word == "crawl-delay") {
+      "malformed"
+    } else {
+      "word"
+    }
+  }, "", USE.NAMES = FALSE)
 }
 
 # The lines Yandex reads as User-agent, from its own parse `native`: those of
@@ -300,9 +311,10 @@ yandex_agent_lines <- function(native) {
 # group stages, as it holds them: the numbers of the User-agent lines (exact
 # keys with a colon; such a line opens or joins a group unless its value is
 # skipped), the records of the rules, which carry their line, its groups with
-# every rule, and the rules before any group (`outside`). `p` reads every `$`
-# as the end of the URL, so a pattern with literal text after one matches
-# nothing and is left out of the rules.
+# every rule, the rules before any group (`outside`), and the numbers of the
+# rules it can't read (`refused`). `p` reads every `$` as the end of the URL,
+# so a pattern with literal text after one matches nothing and is left out of
+# the rules.
 rfc9309_matcher_lines <- function(bytes) {
   p <- rfc9309_reading_p_v1()
   stage <- rfc9309_stage_lines_v1(rfc9309_window_v1(bytes), p)
@@ -323,7 +335,7 @@ rfc9309_matcher_lines <- function(bytes) {
     !any(op[-seq_len(match("end", op, nomatch = length(op)))] == "lit")
   }, logical(1L))
   list(agents = which(agent), rules = rules[used], groups = groups,
-       outside = found$outside)
+       outside = found$outside, refused = found$refused)
 }
 
 # Whether deleting each line `at` would join two groups for a reader other
@@ -346,6 +358,73 @@ engine_joins <- function(groups, views, at, kept = FALSE) {
     }
   }
   joins
+}
+
+# A function of `gone`, some lines, that gives whether the User-agent lines
+# around each of them would share a group, for Google or another reader, once
+# all of them are deleted: no other line between them ends their run (#131).
+engine_joins_without <- function(groups, views) {
+  joins <- function(agent_line, agent_group, ends) {
+    agent_line <- as.numeric(agent_line)
+    left <- cumsum(ends)
+    function(gone) {
+      before <- find_sorted_interval(gone, agent_line)
+      own <- before[ends[gone] & !duplicated(gone)]
+      runs <- unique(before)
+      taken <- tabulate(match(own, runs), length(runs))[match(before, runs)]
+      before[before == 0L | before == length(agent_line)] <- NA
+      ended <- left[agent_line[before + 1L]] - left[agent_line[before]]
+      joined <- agent_group[before] != agent_group[before + 1L] &
+        ended == taken
+      !is.na(joined) & joined
+    }
+  }
+  agents <- groups$agents
+  google <- logical(max(agents$line, groups$rules$line, 0L))
+  google[groups$rules$line] <- TRUE
+  each <- c(
+    list(joins(agents$line, agents$group, google)),
+    lapply(engine_readers(groups), function(reader) {
+      view <- views(reader)
+      joins(view$agent_line, view$agent_group, view$ends)
+    })
+  )
+  function(gone) {
+    Reduce(`|`, lapply(each, function(one) one(gone)), logical(length(gone)))
+  }
+}
+
+# What the row of each idle rule, on the lines `at`, adds where a reader who
+# deletes all of them, and the lines `others` that their own rows say to
+# delete, would join two groups; "" elsewhere, also where both name the same
+# crawlers, which get the rules of both either way.
+idle_rule_keep_note <- function(groups, views, at, others = integer()) {
+  joins <- engine_joins_without(groups, views)(c(at, others))[seq_along(at)]
+  joins[joins] <- !groups_named_alike(groups, views, at[joins])
+  swap <- !engine_joins(groups, views, at, kept = TRUE)
+  ifelse(joins, paste0(
+    " Keep the line", ifelse(swap, ", or put an empty `Allow:` in its place",
+                             ""),
+    ": without a rule here, the User-agent lines of its group would join the ",
+    "next group (RFC 9309 section 2.2.1)."
+  ), "")
+}
+
+# Whether the groups before and after each line `at` name the same crawlers,
+# for every reader.
+groups_named_alike <- function(groups, views, at) {
+  if (length(at) == 0L) {
+    return(logical())
+  }
+  agents <- groups$agents
+  names <- vapply(split(ascii_lower(agents$value), agents$group), function(x) {
+    paste(sort(unique(x), method = "radix"), collapse = "\n")
+  }, "")
+  before <- findInterval(at, agents$line)
+  side <- function(i) names[as.character(agents$group[i])]
+  inside <- before > 0L & before < nrow(agents)
+  inside[inside] <- side(before[inside]) == side(before[inside] + 1L)
+  inside & engine_parts_alike(groups, views, at)
 }
 
 # Whether every reader has, around each line `at`, the same two User-agent

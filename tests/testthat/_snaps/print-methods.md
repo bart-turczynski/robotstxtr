@@ -42,19 +42,21 @@
              10    TRUE   default_allow
         ... and 1 more row
       URLs and other input text are not shown; see $results, $robots
+      To print $robots without the files: x$robots[names(x$robots) != "body"]
 
 # print.robots_engine_decisions_v1 shows the decisions
 
     Code
       out <- print(x)
     Output
-      <robots_engine_decisions_v1 [2026-12-25.2]>: 1 result, 1 evidence source
+      <robots_engine_decisions_v1 [2026-12-26.3]>: 1 result, 1 evidence source
         decisions: disallow 1
        input_id robots_policy_ruleset matcher_backend policy_status matcher_status
               1                google          google     evaluated      evaluated
        url_decision        reason
            disallow rule_disallow
       URLs and other input text are not shown; see $results, $evidence
+      To print $evidence without the files: x$evidence[names(x$evidence) != "body"]
 
 # print.robots_fetches shows the map
 
@@ -84,7 +86,7 @@
     Output
       <robots_fetch_comparison>: 1 observation of 1 variant, 0 of 1 requests
       Status: refused 1
-      Differs: nothing among the completed observations
+      Differs: none of the compared fields
        observation_id variant_id repeat_index observation_status http_status
                     1          1            1            refused          NA
        body_label
@@ -98,12 +100,13 @@
     Output
       <robots_fetch_comparison>: 1 observation of 1 variant, 1 of 2 requests
       Status: response 1
-      Differs: nothing among the completed observations
+      Differs: none of the compared fields
        observation_id variant_id repeat_index observation_status http_status
                     1          1            1           response         200
        body_label
            body_1
       URLs and other input text are not shown; see $observations, $comparison
+      To print $observations without the files: x$observations[names(x$observations) != "body"]
 
 # print.robotstxtr_document_comparison shows counts
 
@@ -125,6 +128,7 @@
        other_lines         0  
        other_line_changes  0  
       URLs and other input text are not shown; see $documents, $pairs
+      To print $documents without the files: x$documents[names(x$documents) != "body"]
 
 ---
 
@@ -135,4 +139,5 @@
       <robotstxtr_document_comparison>: 1 document, 0 pairs, 1 reader, 0 of 0 requests
       Document status: ok 1
       URLs and other input text are not shown; see $documents, $pairs
+      To print $documents without the files: x$documents[names(x$documents) != "body"]
 

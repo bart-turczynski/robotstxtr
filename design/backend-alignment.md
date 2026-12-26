@@ -67,7 +67,7 @@ Related top-level outcomes, outside the epic:
 | Target URL encoding before matching | ROBO-tvcnkkdi | Done: [the matrix](target-encoding-matrix.md). A closed prerequisite: its engine cells carry evidence labels and name the owner of every "not tested" cell. |
 | Target-encoding proposals | ROBO-zbqwvoyb | Decided; closed 2026-12-02. Google's escape step is opt-in (ROBO-kcyfplaz), the client families are named for raw bytes (ROBO-omdhzehf), and Yandex's canonicalization stays in the library for now (ROBO-oxllshcb would move it). See [the matrix](target-encoding-matrix.md#proposal-for-the-maintainer-not-implemented). |
 | Extractors under `LC_ALL=C` | ROBO-eaeawkwc | Fixed 2026-11-29: the Bing and Yandex extractors read an unmarked UTF-8 URL as escape text under `LC_ALL=C`; their R wrappers now mark it UTF-8 when the native encoding is UTF-8 or ASCII, as the body is. Google's target is unchanged. |
-| Bing spec copy resync | ROBO-wlhiavfz | Done: `design/robotstxtbing-v2-spec.md` was pinned to robotstxt-cpp-bing `18057df`, byte-identical apart from the pin note, which named the amendments the vendored 0.1.0 payload lacked. ROBO-jtsmzesl resynced it to `dd5063b`, the 0.2.0 release it now vendors, by the same rule. The withdrawn matcher bound (BING-bziohhmb) and the D2 staleness are gone, and the Bing side of engine-disagreements classes 13 and 14 is regraded from §9.2.1-§9.2.3: OUT-OF-CONTRACT for `User agent` and `Useragent` from their own two-date replicated cells, and for `DisallowAITraining` and `AllowAITraining` inferred from two-date replicated stem cells; UNEVIDENCED for the other `user-agent` keys. ROBO-tteivedo resynced the copy to `7b9e479`, the 0.3.0 release, whose §9.2.4 lists the misspelled names the library obeys; `User agent` and `Useragent` are EXPECTED-SOURCED since. #86 resynced it to `10a9404`, the 0.4.0 release, whose §9.2.4 adds names and lines with no colon. |
+| Bing spec copy resync | ROBO-wlhiavfz | Done: `design/robotstxtbing-v2-spec.md` was pinned to robotstxt-cpp-bing `18057df`, byte-identical apart from the pin note, which named the amendments the vendored 0.1.0 payload lacked. ROBO-jtsmzesl resynced it to `dd5063b`, the 0.2.0 release it now vendors, by the same rule. The withdrawn matcher bound (BING-bziohhmb) and the D2 staleness are gone, and the Bing side of engine-disagreements classes 13 and 14 is regraded from §9.2.1-§9.2.3: OUT-OF-CONTRACT for `User agent` and `Useragent` from their own two-date replicated cells, and for `DisallowAITraining` and `AllowAITraining` inferred from two-date replicated stem cells; UNEVIDENCED for the other `user-agent` keys. ROBO-tteivedo resynced the copy to `7b9e479`, the 0.3.0 release, whose §9.2.4 lists the misspelled names the library obeys; `User agent` and `Useragent` are EXPECTED-SOURCED since. #86 resynced it to `10a9404`, the 0.4.0 release, whose §9.2.4 adds names and lines with no colon, and #127 to `c924510`, the 0.5.0 release, which amends §8, §9.3 and §10. |
 | Encoding-variant rule families | ROBO-cpmbfgof, ROBO-orajbfhj, ROBO-ybiyyffa | Corpus outcome depending on ROBO-bnvdmdjr, ROBO-tvcnkkdi and ROBO-bwjxlnud. ROBO-bnvdmdjr has landed (ADR 0002, `url_normalization`), and its mode semantics bind ROBO-tvcnkkdi. ROBO-orajbfhj's candidate inventory (`dev/corpus/encoding-inventory.R`) is the discovery step; ROBO-ybiyyffa reuses its reader. |
 | Yandex group selection | ROBO-hegmdbon | Backend bug, labeled bug and backend-alignment, depending on ROBO-jtsmzesl. See "Integration ownership" below. |
 | Live tester checks | ROBO-traxexwm | Coverage decided 2026-12-25: [every intent-trap shape](tester-shape-coverage.md) has a tester answer, a scheduled capture or a reason not to ask. The captures belong to #81 (Bing) and #74 (Yandex). |
@@ -107,7 +107,7 @@ comments or committed corpus.
 ## Work that can advance independently
 
 As of 2026-11-23, not refreshed. Since then both sibling releases have shipped
-and are vendored (robotstxtbing 0.4.0, robotstxtyandex 0.5.0), so the Bing and
+and are vendored (robotstxtbing 0.5.0, robotstxtyandex 0.5.0), so the Bing and
 Yandex rows describe the state before them.
 
 | Lane | Next work | Join point |
@@ -333,7 +333,8 @@ owns, the 15 rows of gaps and open points closed since then,
 `tem-untested-` rows. Refreshed on 2026-12-13, for robotstxtbing 0.3.0:
 `ed-13-14-bing`, `bing-fieldname-frame`, `utw-fieldname-lookalike` and
 `utw-tier-b-splits`; and on 2026-12-24, for robotstxtbing 0.4.0 (#86),
-`ed-13-14-bing` and `bing-fieldname-frame`. A row's `evidence_date` shows what its disposition rests on.
+`ed-13-14-bing` and `bing-fieldname-frame`; and on 2026-12-26, for robotstxtbing 0.5.0
+(#127, #76), `ed-01-bing`, `ed-03-bing` and `bing-latin1-sweep`. A row's `evidence_date` shows what its disposition rests on.
 A refresh follows a re-vendor, which changes many rows at once. The file is
 assembled from committed records and tracker reads; shipping it needs no live
 session. Only committed or synthesized evidence is cited.

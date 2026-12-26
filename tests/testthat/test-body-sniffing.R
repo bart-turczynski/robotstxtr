@@ -937,3 +937,21 @@ test_that("Claude's window counts the bytes it reads, not those served", {
   expect_identical(bs_named(x, at), bs_decided(body, at))
   expect_identical(bs_named(x, at), setdiff(bs_star, "claude"))
 })
+
+test_that("many comments on one line do not hide an HTML page (#147)", {
+  page <- function(n) {
+    paste0("PHP notice\n", strrep("<!-- ad -->", n), "<div>x</div>\n",
+           strrep("<!-- ad -->", n), "<html><body>x</body></html>\n")
+  }
+  for (n in c(3L, 40L, 150L)) {
+    expect_no_warning(found <- robots_validate_text(page(n))$diagnostics$code)
+    expect_true("html_body" %in% found, label = as.character(n))
+  }
+  # A run that no tag ends is given up as fast, however short its parts.
+  for (run in c(strrep("<!-- ad -->", 300L), strrep("<??>", 22L),
+                strrep("<??>", 5000L))) {
+    body <- paste0("User-agent: *\n", run)
+    expect_no_warning(found <- robots_validate_text(body)$diagnostics$code)
+    expect_false("html_body" %in% found)
+  }
+})

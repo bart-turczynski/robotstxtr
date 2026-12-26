@@ -89,15 +89,19 @@ hc_causes <- c(
   "timeout" = "timeout"
 )
 
+# The causes that name a limit or check of our own, not the network's doing.
+hc_own_causes <- c("pin-mismatch", "response-too-large")
+
 test_that("each transport failure is classified and decides nothing", {
   expect_setequal(names(hc_causes), ssrfr::ssrf_vocabulary("causes")$cause)
   for (cause in names(hc_causes)) {
     kind <- hc_causes[[cause]]
+    class <- if (cause %in% hc_own_causes) "client_limit" else kind
     local_fake_ssrfr(function(req) fake_failure(cause, check = "header"))
     d <- allowed_by_robots_url("http://a/private", "examplebot")
     expect_identical(d$robots$fetch_outcome, kind, info = cause)
     expect_identical(d$robots$error_stage, "request", info = cause)
-    expect_identical(d$robots$error_class, paste0("robots_", kind),
+    expect_identical(d$robots$error_class, paste0("robots_", class),
                      info = cause)
     expect_identical(d$robots$http_status, NA_integer_, info = cause)
     expect_identical(d$robots$effective_url, NA_character_, info = cause)
@@ -113,6 +117,95 @@ test_that("each transport failure is classified and decides nothing", {
                      info = cause)
     expect_identical(x$results$url_decision, NA_character_, info = cause)
   }
+})
+
+# What Google's robots.txt page, changed on 2 December 2026, says of a file it
+# can't fetch (design/engine-profiles.md, section 4): 429 as 5xx, and a network
+# failure without a cached copy (#139). Each row is a failure, the provenance
+# of its `google` cell and the words of the validator's message.
+hc_google_failures <- list(
+  list(cause = "unresolvable", check = NULL, tier = "documented",
+       says = "network"),
+  list(cause = "connect-failed", check = NULL, tier = "documented",
+       says = "network"),
+  list(cause = "timeout", check = "total", tier = "documented",
+       says = "network"),
+  # A connection that breaks off inside the body.
+  list(cause = "protocol-error", check = "transport", tier = "documented",
+       says = "network"),
+  # The page doesn't name a TLS failure.
+  list(cause = "tls-failed", check = NULL, tier = "inferred", says = "tls"),
+  # Our own limits: Google may well read such a file.
+  list(cause = "response-too-large", check = "header",
+       tier = "application_choice", says = "own"),
+  list(cause = "response-too-large", check = "compressed-bytes",
+       tier = "application_choice", says = "own"),
+  list(cause = "protocol-error", check = "content-coding",
+       tier = "application_choice", says = "own"),
+  list(cause = "protocol-error", check = "unpack-error",
+       tier = "application_choice", says = "own"),
+  list(cause = "pin-mismatch", check = NULL,
+       tier = "application_choice", says = "own")
+)
+
+test_that("the google ruleset tells apart whose failure it was", {
+  for (row in hc_google_failures) {
+    info <- paste(row$cause, row$check)
+    local_fake_ssrfr(function(req) fake_failure(row$cause, check = row$check))
+    x <- hc_evaluate("http://a/private")$results
+    expect_identical(x$policy_status, "context_required", info = info)
+    expect_identical(x$policy_action, NA_character_, info = info)
+    expect_identical(x$policy_provenance, row$tier, info = info)
+    expect_identical(x$url_decision, NA_character_, info = info)
+
+    d <- robots_validate_url("http://a/private")$diagnostics
+    expect_identical(d$code, "acquisition_transport_failed", info = info)
+    google <- sub(";.*$", "", sub("^.*Google: ", "", d$message))
+    # No network failure makes Google fall back to a cached copy.
+    expect_no_match(d$message, "use its last cached copy", fixed = TRUE,
+                    info = info)
+    if (row$says == "own") {
+      expect_match(d$message, "of robotstxtr's own", fixed = TRUE, info = info)
+      expect_no_match(d$message, "Google:", fixed = TRUE, info = info)
+    } else {
+      expect_match(google, "generally stops crawling until the problem is",
+                   fixed = TRUE, info = info)
+      expect_match(google, "without using a cached copy", fixed = TRUE,
+                   info = info)
+      expect_identical(grepl("inferred", google, fixed = TRUE),
+                       row$says == "tls", info = info)
+    }
+  }
+})
+
+test_that("Google reads a 429 as it reads a 5xx", {
+  said <- list()
+  for (status in c(429L, 500L, 503L)) {
+    local_fake_ssrfr(function(req) fake_response(status, url = req$url))
+    x <- hc_evaluate("http://a/private")$results
+    expect_identical(x$policy_status, "context_required", info = status)
+    expect_identical(x$policy_provenance, "documented", info = status)
+    expect_identical(x$reason, "crawler_lifecycle_context_required",
+                     info = status)
+    said[[as.character(status)]] <- sub(
+      "^HTTP [0-9]+: ", "",
+      robots_validate_url("http://a/private")$diagnostics$message
+    )
+  }
+  # Yandex reads all three as no restrictions, and Bing documents none.
+  expect_identical(said[["429"]], said[["503"]])
+  expect_identical(said[["500"]], said[["503"]])
+  expect_match(said[["429"]], "use its last cached copy", fixed = TRUE)
+})
+
+test_that("an address no public crawler reaches is read as a DNS failure", {
+  local_no_fetch()
+  x <- hc_evaluate("http://127.0.0.1/private", safety_level = "crawler")
+  expect_identical(x$evidence$evidence_status, "unreachable_local")
+  expect_identical(x$results$policy_provenance, "documented")
+  d <- robots_validate_url("http://127.0.0.1/private",
+                           safety_level = "crawler")$diagnostics
+  expect_match(d$message, "without using a cached copy", fixed = TRUE)
 })
 
 test_that("an unknown failure, or a misused ssrfr, is an error", {
@@ -525,4 +618,20 @@ test_that("origin host folding handles IDNA, full stops, and split readings", {
   ))
   expect_true(is.na(bad$map$source_id[[1L]]))
   expect_false(is.na(bad$map$error_message[[1L]]))
+})
+
+test_that("a header value that is not valid UTF-8 can be written out (#147)", {
+  # As ?robots_fetch says under "Header values".
+  odd <- "text/plain\xff"
+  Encoding(odd) <- "bytes"
+  local_fake_ssrfr(function(req) {
+    type <- if (grepl("odd", req$url, fixed = TRUE)) odd else "text/plain"
+    fake_response(200L, headers = c("Content-Type" = type), body = "")
+  })
+  x <- robots_fetch(c("https://odd.test/", "https://plain.test/"))
+  expect_identical(charToRaw(x$robots$content_type[[1L]]), charToRaw(odd))
+  plain <- iconv(x$robots$content_type, "UTF-8", "UTF-8", sub = "byte")
+  expect_identical(plain, c("text/plain<ff>", "text/plain"))
+  expect_match(capture.output(write.csv(data.frame(plain))), "<ff>",
+               fixed = TRUE, all = FALSE)
 })

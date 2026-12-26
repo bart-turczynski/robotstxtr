@@ -9,6 +9,10 @@ them, and some lines with no colon, such as `Disallow /x`. What the page says
 about eleven names, three of them for `adidxbot`, describes 0.3.0. The union
 replay has not been run again. The current state is in
 [engine-disagreements.md](engine-disagreements.md), classes 13 and 14.
+Since 2026-12-26 it vendors robotstxtbing 0.5.0 (#127, #76): a dot or a digit after
+`bingbot` or `adidxbot` still names that crawler, `Crawl-delay 5` ends a run of
+`User-agent` lines and a single word does not, and `€`, `’` and `Đ` make a rule
+match nothing.
 It also vendors robotstxtyandex 0.5.0 (#93), where `YandexAdditionalBot` selects
 groups by a ranked list of names, `YandexAdditionalBot/1.0` first.
 

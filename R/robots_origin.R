@@ -38,7 +38,8 @@
 #' @noRd
 robots_origin <- function(url) {
   # Its bytes are read as UTF-8 in every UTF-8 or C session alike (#119).
-  url <- url_native_as_utf8_v1(url)
+  # One marked "bytes" is read as the bytes it holds (#143).
+  url <- bytes_as_utf8_v1(url_native_as_utf8_v1(url))
   origin <- rep(NA_character_, length(url))
   # --- Explicit-scheme guard (§6.3): run FIRST, on the untouched input string,
   # BEFORE any rurl parse.
@@ -116,15 +117,19 @@ has_text <- function(x) {
 # HTTP to a scheme-less input, so scheme-relative and scheme-less inputs are
 # refused here, and so is text that is not valid in its own encoding. An empty
 # authority names no host (RFC 9110 section 4.2.1), though a WHATWG parse would
-# read one from the path (ROBO-ujuviczh). A URL marked "bytes" is refused
-# wherever its odd bytes are: a matcher cannot take one. So is a latin1 one with
-# a byte that Windows-1252, as which R reads latin1, leaves undefined. Validates
-# only; no string is changed.
+# read one from the path (ROBO-ujuviczh). A URL still marked "bytes" is not
+# valid UTF-8 (bytes_as_utf8_v1()), and is refused wherever its odd bytes are: a
+# matcher cannot take one. So is a latin1 one with
+# a byte that Windows-1252, as which R reads latin1, leaves undefined. One that
+# has no UTF-8 text is refused in every locale (#140): no reading of it is sure
+# to name the site the matcher reads, and R's own warning about one repeats the
+# whole URL. Validates only; no string is changed.
 origin_eligible <- function(url) {
   mark <- Encoding(url)
   undefined <- mark == "latin1" &
     grepl("[\\x81\\x8d\\x8f\\x90\\x9d]", url, perl = TRUE, useBytes = TRUE)
   !is.na(url) & mark != "bytes" & !undefined & validEnc(url) &
+    !is.na(url_utf8_for_rurl_v1(url)) &
     grepl("^https?://", url, ignore.case = TRUE, useBytes = TRUE) &
     !empty_authority(url)
 }
@@ -334,12 +339,12 @@ unicode_host_fold <- function(host) {
   if (validUTF8(host)) {
     host <- gsub("[\u3002\uff0e\uff61]", ".", host, perl = TRUE)
   }
-  folded <- tryCatch(
+  folded <- catch_error(
     punycoder::host_normalize(
       host,
       check_hyphens = FALSE, use_std3 = FALSE, verify_dns_length = FALSE
     ),
-    error = function(e) NA_character_
+    function(e) NA_character_
   )
   if (!is_nonempty_string(folded)) {
     return(NA_character_)
@@ -361,10 +366,10 @@ redirect_url_parts <- function(url) {
     return(NULL)
   }
   url <- url_native_as_utf8_v1(url)
-  parsed <- tryCatch(
+  parsed <- catch_error(
     rurl::safe_parse_url(url, host_encoding = "idna",
                          url_standard = "whatwg"),
-    error = function(e) NULL
+    function(e) NULL
   )
   host <- parsed$host
   if (!is_nonempty_string(host)) {
@@ -399,8 +404,8 @@ redirect_site_domains <- function(hosts) {
 # The registrable domain of a host, or the whole host when it has none (an IP
 # literal, a public suffix, or a name under no listed suffix).
 redirect_site_key <- function(host) {
-  domain <- tryCatch(redirect_site_domains(host),
-                     error = function(e) NA_character_)
+  domain <- catch_error(redirect_site_domains(host),
+                        function(e) NA_character_)
   if (length(domain) != 1L || is.na(domain) || !nzchar(domain)) {
     return(host)
   }
@@ -412,7 +417,7 @@ redirect_site_key <- function(host) {
 # each distinct host is read on its own, so one bad host keys only itself.
 redirect_site_keys <- function(hosts) {
   uniq <- unique(hosts)
-  domains <- tryCatch(redirect_site_domains(uniq), error = function(e) NULL)
+  domains <- catch_error(redirect_site_domains(uniq), function(e) NULL)
   if (is.null(domains)) {
     keys <- vapply(uniq, redirect_site_key, character(1L), USE.NAMES = FALSE)
   } else {

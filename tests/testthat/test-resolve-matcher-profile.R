@@ -98,8 +98,12 @@ test_that("every backend's hint names that backend's own set", {
   expect_false(grepl("bingbot", y, fixed = TRUE))
   expect_match(b, "adidxbot", fixed = TRUE)
   expect_false(grepl("YandexAdditionalBot", b, fixed = TRUE))
-  # N3 is yandex's alone.
-  expect_match(y, rp_note_n3, fixed = TRUE)
+  # N3 is yandex's alone, and not for a robot that ignores `*` (#147).
+  expect_match(rp_resolve("yandex", "YandexImages")$note, rp_note_n3,
+               fixed = TRUE)
+  expect_match(y, "does not take the `User-agent: *` rules into account",
+               fixed = TRUE)
+  expect_false(grepl("Yandex documents", y, fixed = TRUE))
   expect_false(grepl("Yandex documents", b, fixed = TRUE))
   expect_match(b, "not a recorded profile", fixed = TRUE)
   # Another engine's token is any other token on these backends.
@@ -158,7 +162,8 @@ test_that("the call is vectorized and recycles either argument", {
   res <- rp_resolve(c("yandex", "bing"), c("Yandex", "adidxbot"))
   expect_identical(nrow(res), 2L)
   expect_identical(res$matcher_backend, c("yandex", "bing"))
-  expect_identical(res$group_selection, c("prefix_else_wildcard", "exact_only"))
+  expect_identical(res$group_selection,
+                   c("prefix_else_wildcard", "exact_or_suffix_only"))
   res <- rp_resolve("bing", c("bingbot", "adidxbot"))
   expect_identical(res$matcher_backend, c("bing", "bing"))
   res <- rp_resolve(c("google", "rfc9309"), "Googlebot")
@@ -221,7 +226,7 @@ test_that("resolution predicts what evaluation actually does", {
     expect_identical(evaluated$matcher_status, rep("evaluated", n))
     # These two never read `*`; every other mode falls back to it.
     expected <- ifelse(
-      res$group_selection %in% c("exact_only", "ranked_names_only"),
+      res$group_selection %in% c("exact_or_suffix_only", "ranked_names_only"),
       "allow", "disallow"
     )
     expect_identical(evaluated$url_decision, expected, info = backend)

@@ -35,7 +35,8 @@ body for the selected product token.
   are future-validator reference only; nothing there executes.
 - <a id="bing-policy"></a>**Bing robots policy** — no current Bing primary source publishes a robots.txt status/redirect/
   network table or an RFC-9309 conformance claim. Every Bing status/redirect cell is
-  `documentation_gap`; not synthesized from RFC. A product may opt into an explicit `assumed_rfc9309`
+  `documentation_gap`, not synthesized from RFC, except one that was observed: a chain of more than
+  ten redirects (§3). A product may opt into an explicit `assumed_rfc9309`
   application policy, never presented as `bing`.
 - **Crawler lifecycle emulation** (cache TTL, 30-day grace, last-known-good). Stateless; lifecycle-
   dependent cells resolve to `context_required` (§4).
@@ -84,7 +85,7 @@ means `unreachable_local` (§3a; schema revision `2026-11-11.1`, ROBO-jqwukcog).
 | `http_status` | final non-2xx status received (4xx/5xx) | §4 by `final_http_status` |
 | `http_protocol_error` | 1xx received, or malformed redirect (`no_location`/`loop`/`empty_authority`) | §3 terminal-reason handling |
 | `redirect_over_budget` | `terminal_redirect_reason = over_budget` | §3 engine exhaustion rule |
-| `transport_fail` | DNS/connect/TLS/timeout/reset/chunk (`transport_error_kind` set); never with a `safety_block_reason` | §4 network row |
+| `transport_fail` | DNS/connect/TLS/timeout/reset/chunk (`transport_error_kind` set), or a limit or check of our own (`error_class = "robots_client_limit"`); never with a `safety_block_reason` | §4 network, TLS and own-limit rows |
 | `unreachable_local` | under `safety_level = crawler` only: an address-class refusal (`safety_block_reason` kept; no connection made; §3a) | §4 `unreachable_local` row (same cells as the network row) |
 | `safety_refused` | refused for safety, reachability unknown. Under `safety_level = strict`: any ssrfr refusal incl. HTTPS→HTTP downgrade; under `crawler`: URL-shape refusals (`scheme`, `userinfo`, `port`, `parse`, `numeric-literal`, `malformed-address`) and the transition codes `6to4`, `teredo`, `isatap` (ROBO-aoslfvnx) | never allow/deny; §3a (ADR 0001); sitemapr ADR-003 governs the guard |
 | `not_applicable` | no robots evaluation applies (no body and no status to interpret) | `policy_status` / `matcher_status` = `not_evaluated`; `url_decision` absent |
@@ -118,18 +119,20 @@ share one engine column — each has its own provenance/action:
     no verdict `[documentation_gap]`. YandexBot followed 4 on its one visit to the probe hosts (2026-12-13), and
     waiting for a second date stopped on 2026-12-25 (ROBO-ogwchglq).
   - `bing`: no documented cap; Bingbot follows 10 `[observed]`. The cell gives no verdict
-    `[documentation_gap]`, because it also covers a fetch that stopped at 5, where Bingbot would go on. Past ten
-    the crawler treats the host as open: it fetched a page that the file behind twenty redirects blocks, on
-    2026-12-15, 19, 21 and 23 ([crawler-fetch-probes.md](crawler-fetch-probes.md), ROBO-ogwchglq).
+    `[documentation_gap]`, because it also covers a fetch that stopped at 5, where Bingbot would go on. A chain
+    of more than ten is read below.
 
   The hop budget is one L0 setting for every ruleset, `redirect_limit`, 5 by default: every engine
   that documents a robots.txt count documents five. Google's 10-hop figure is for general crawling
   (`design/engine-fetch-rules-sources.md`).
 
   A caller may set another limit (ADR 0001 §4, amended 2026-12-23). A chain that met more redirects
-  than the engine follows takes the engine's `over_budget` rule above, whatever it reached:
-  `google` past 5 `[documented]`, `yandex` past 5 `[application_choice]`, `bing` past 10
-  `[observed]` ([crawler-fetch-probes.md](crawler-fetch-probes.md)). `rfc9309` and
+  than the engine follows has a policy category of its own, `redirect_past_engine_limit`, whatever it
+  reached. For `google` past 5 `[documented]` and `yandex` past 5 `[application_choice]` the cell equals
+  the `over_budget` rule above. For `bing` past 10 it is `allow_all` `[observed]`
+  (`redirect_past_limit_allow_all`; owner decision, 2026-12-26, #125): Bingbot stopped after the tenth of
+  twenty redirects and then fetched a page that the file behind them blocks, on 2026-12-15, 19, 21 and 23
+  ([crawler-fetch-probes.md](crawler-fetch-probes.md), ROBO-ogwchglq). `rfc9309` and
   `assumed_rfc9309` have no maximum and read the file reached `[application_choice]`: §2.3.1.2 only
   permits giving up. A chain that a limit under five cut short is `not_evaluated` with
   `policy_reason = redirect_limit_below_five` under every ruleset `[application_choice]`. The
@@ -210,10 +213,80 @@ documented possibilities), never a fabricated single verdict. `partial` (206) re
 | other 2xx (excl. 206) | `[documentation_gap]` (RFC maps "successful download", not every 2xx) | use_rules (processes 2xx body) `[documented]` | non-200 → allow_all (open) `[documented]` | `[documentation_gap]` |
 | 206 / partial | `[documentation_gap]` | policy use_rules `[documented]`; body partial → `matcher not_evaluated` | non-200 → allow_all `[documented]` | `[documentation_gap]` |
 | 4xx generic | `allow_all` `[application_choice]` (basis: RFC §2.3.1.3 documented `MAY`-access) | all 4xx **except 429** → allow_all `[documented]` | non-200 → allow_all `[documented]` | `[documentation_gap]` |
-| 429 | `allow_all` `[application_choice]` (429 lies within RFC §2.3.1.3's 400–499 example range; this ruleset elects to treat it as unavailable) | excluded from 4xx; robots destination not documented `[documentation_gap]` | non-200 → allow_all `[documented]` | `[documentation_gap]` |
-| 5xx | MUST complete disallow, subject to cache/duration (§2.3.1.4/2.4) → `context_required` `[documented]` | stateful lifecycle (12h / 30d last-good / post-30d availability) → `context_required` `[documented]` | non-200 → allow_all `[documented]` | `[documentation_gap]` |
-| network / DNS / timeout | = unreachable → MUST disallow, subject to cache/duration → `context_required` `[documented]` | = server error (same stateful lifecycle) → `context_required` `[documented]` | `[documentation_gap]` (accessibility is a file requirement; retry/cache not enumerated) | `[documentation_gap]` |
-| `unreachable_local` (`crawler` only; §3a) | = unreachable → MUST disallow, subject to cache/duration → `context_required` `[documented]` | = server error (same stateful lifecycle) → `context_required` `[documented]` | `[documentation_gap]` (accessibility is a file requirement; retry/cache not enumerated) | `[documentation_gap]` |
+| 429 | `allow_all` `[application_choice]` (429 lies within RFC §2.3.1.3's 400–499 example range; this ruleset elects to treat it as unavailable) | read as a 5xx → `context_required` `[documented]` (since 2 December 2026, below) | non-200 → allow_all `[documented]` | `[documentation_gap]` |
+| 5xx | MUST complete disallow, subject to cache/duration (§2.3.1.4/2.4) → `context_required` `[documented]` | stateful lifecycle (12 h no crawling / up to 30 days the last good copy, or no crawling without one / then by the site's availability) → `context_required` `[documented]` | non-200 → allow_all `[documented]` | `[documentation_gap]` |
+| network / DNS / timeout | = unreachable → MUST disallow, subject to cache/duration → `context_required` `[documented]` | generally stops crawling until the issue is resolved, generally with no cached copy → `context_required` `[documented]` | `[documentation_gap]` (accessibility is a file requirement; retry/cache not enumerated) | `[documentation_gap]` |
+| TLS failure (`tls_failure`) | = unreachable, as the network row → `context_required` `[documented]` | not named; read as a network failure → `context_required` `[inferred]` | `[documentation_gap]` (accessibility is a file requirement; retry/cache not enumerated) | `[documentation_gap]` |
+| our own limit or check (`client_limit`) | nothing shows the file unreachable → `context_required` `[application_choice]` | Google may well read the file → `context_required` `[application_choice]` | `[documentation_gap]` (accessibility is a file requirement; retry/cache not enumerated) | `[documentation_gap]` |
+| `unreachable_local` (`crawler` only; §3a) | = unreachable → MUST disallow, subject to cache/duration → `context_required` `[documented]` | = the network row → `context_required` `[documented]` | `[documentation_gap]` (accessibility is a file requirement; retry/cache not enumerated) | `[documentation_gap]` |
+
+<a id="google-errors-2026-12"></a>
+
+**Google's words for a robots.txt it can't fetch (#139).** Google rewrote this part of its page on
+2 December 2026. Read from the page's raw HTML on 26 December 2026
+(<https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec>, "Handling of errors and
+HTTP status codes"; the page says "Last updated 2026-12-04 UTC."; SHA-256 of the HTML
+`064e3cde65518d70fa149a7e7c9ac8b8a87a560bfbb4f19fd3c69914afa0a5bc`; its text is under CC BY 4.0). The
+rows, word for word:
+
+> **4xx (client errors)** Google's crawlers treat all 4xx errors, except 429, as if a valid robots.txt
+> file didn't exist. This means that Google assumes that there are no crawl restrictions.
+>
+> Don't use 401 and 403 status codes for limiting the crawl rate. The 4xx status codes, except 429,
+> have no effect on crawl rate. Learn how to limit your crawl rate.
+>
+> **5xx (server errors) and 429 (too many requests)** If Google receives a 5xx or 429 status code when
+> fetching a robots.txt file, Google follows this behavior:
+>
+> 1. For the first 12 hours, Google stops crawling the site but keeps trying to fetch the robots.txt
+>    file.
+> 2. If Google can't fetch a new version, for up to 30 days Google uses the last good version, while
+>    still trying to fetch a new version. If there's no cached version available, Google stops crawling
+>    the site.
+> 3. If the errors persist for an extended period (about 30 days):
+>    - If the site is generally available to Google, Google will behave as if there is no robots.txt file
+>      (but still keep checking for a new version).
+>    - If the site has general availability problems, Google will stop crawling the site, while still
+>      periodically requesting a robots.txt file.
+>
+> **Other errors** If a robots.txt file can't be fetched due to DNS or networking issues (such as
+> timeouts, reset connections, or interrupted connections), Google generally stops crawling the site
+> until the issue is resolved. Unlike 5xx and 429 errors, Google's crawlers generally don't fall back to
+> a cached copy of the robots.txt file.
+
+Its change log (<https://developers.google.com/crawling/docs/changelog>, read the same day; SHA-256
+`acd658c5c1e797951af932ab321cf18ce4a8e9d4bd664401845b9994c9726950`) says of the edit, under
+December 2: "The update adds 429 alongside 5xx errors, corrects how uncached 5xx errors are handled,
+removes the note about 503 retry frequency, generalizes the period of time where a robots.txt is
+unreachable, and clarifies DNS and network error handling. Why: Google's crawler behavior hasn't
+changed; we're correcting documentation inaccuracies so the page matches actual crawler behavior and
+RFC 9309."
+
+What the page said before is known here second-hand only (this file kept a paraphrase of the readings of
+5 and 9 November 2026): 429 was named only as the exception to the 4xx row, a 5xx with no stored copy
+meant no crawl restrictions, and a DNS or network failure was "treated as a server error".
+
+How the cells follow from it:
+
+- **429** is `context_required`, as a 5xx: what Google does depends on how long the errors last and on
+  the copy it holds.
+- **DNS, connect, timeout, reset and broken-off bodies** stay `context_required`, not `disallow_all`,
+  though the page now names one outcome. That our fetch failed doesn't show that Google's does, and the
+  page says "generally".
+- **A TLS failure** isn't among the issues the page names, so its cell is `[inferred]`.
+- **Our own limits and checks** (`error_class = "robots_client_limit"`, `R/acquire-map.R`) say nothing
+  of what Google would have read: a header or a packed body over ssrfr's limits, a content coding it
+  doesn't unpack (Google's crawlers take `deflate` and `br`), an R that can't unpack, and a connection
+  that went to another address than the vetted one. `[application_choice]`, under `rfc9309` too.
+
+**What was saved keeps the meaning it had.** The policy revision moved to `google-robots-policy-2026-12-26`.
+A saved result of `robots_evaluate_url_v1()` keeps its cells and its `policy_ruleset_revision`, which says
+under which reading of Google's page it was made; `google-robots-policy-2026-11-12` is the one from before
+this change. A saved validation keeps the sentence of its day in `message`. `robots_fetch()` and
+`robots_capture()` hold the status and the kind of failure, never what Google makes of them, so nothing in
+them goes out of date. The one difference is `error_class`: a fetch of before this change that our own limit
+ended reads `robots_network_error`, and only its `error_message` (`response-too-large`, `pin-mismatch`)
+tells. Nothing in the package reads a saved result again under a newer revision.
 
 **Non-robots advisory (`advisory`, never a verdict):** Yandex ignores `Retry-After` on 429 and
 sustained 429 lowers host crawl-rate; Yandex recommends 503 to protect ordinary *pages* during
@@ -258,9 +331,11 @@ under the google ruleset cites this section.
   `bingbot*`) is a bingbot group (`exact_or_suffix_else_wildcard`), `tester_observed` (Bing
   Webmaster robots.txt tester, 2026-11-16 to 2026-11-26; robotstxtbing 0.2.0, rule B2; bing-corpus
   `bingbot-ua-suffix-served-v1` and `-submitted-v1`; ROBO-mtjcdmjm). `adidxbot` reads its own
-  groups only (`exact_only`). Both are recorded profiles of the robotstxtbing 0.4.0 release
-  manifest (`bingbot-2026-12-24.1`, `adidxbot-2026-12-24.1`; 45 and 38 of 83 accepted tester
-  cells). `bingbot` and `adidxbot` also obey a fixed list of misspelled field names, so a
+  groups only (`exact_or_suffix_only`). For both, a dot or a digit after the name counts too,
+  whatever follows (`bingbot2`, `adidxbot.x`; tester, 2026-12-12 and 2026-12-16; robotstxtbing
+  0.5.0, #127), while `adidxbot/2.0` names no AdIdxBot group. Both are recorded profiles of the
+  robotstxtbing 0.5.0 release manifest (`bingbot-2026-12-26.1`, `adidxbot-2026-12-26.1`; 45 and 38
+  of 83 accepted tester cells, none of which covers the dot or the digit). `bingbot` and `adidxbot` also obey a fixed list of misspelled field names, so a
   `Useragent: bingbot` line opens a bingbot group, and a few lines with no colon, such as
   `Disallow /x`; no other token obeys any (Bing Webmaster Tools tester readings on two dates, not
   crawler logs; `design/robotstxtbing-v2-spec.md` section 9.2.4; ROBO-tteivedo, #86). Bing's 2012 post ("To crawl or not to crawl") puts `msnbot` between `bingbot` and `*`;
@@ -324,11 +399,12 @@ one crawler token for a rule to apply."
 | GoogleOther | `GoogleOther` | `[documented]` | common crawlers |
 | GoogleOther-Image | `GoogleOther-Image`, `GoogleOther` | `[documented]` | common crawlers |
 | GoogleOther-Video | `GoogleOther-Video`, `GoogleOther` | `[documented]` | common crawlers |
-| Google StoreBot | `Storebot-Google` | `[documented]` | common crawlers |
+| Google StoreBot | `Storebot-Google`; since 4 December 2026 "may ignore robots.txt rules (including the global `*` user agent) when crawling merchant sites under Google Merchant Center agreements" | `[documented]` | common crawlers, then special-case crawlers |
 | Google-Extended | `Google-Extended` | `[documented]` | common crawlers |
 | Google Favicon (retired) | `Googlebot-Image`, `Googlebot` | `[documented]` (historical) | special-case crawlers |
 | AdsBot-Google-Mobile-Apps (retired) | `AdsBot-Google-Mobile-Apps`; "obeyed AdsBot-Google robots rules, but ignored the global user agent (`*`)" | `[documented]` (historical) | special-case crawlers |
-| AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google, APIs-Google | own token; "The global user agent (`*`) is ignored." | `[documented]` | special-case crawlers |
+| AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google | own token; "The global user agent (`*`) is ignored." | `[documented]` | special-case crawlers |
+| APIs-Google | none: "Because APIs-Google delivers user-configured webhook notifications, it ignores robots.txt rules." | `[documented]` | its own page and, since 23 November 2026, user-triggered fetchers |
 | user-triggered fetchers | no robots token; they "generally ignore robots.txt rules". One that the page does not list, Gemini's `GoogleAgent-URLContext`, obeys a `Google-Extended` group, else `*`, and not a group naming itself (§5j) | `[documented]`; Gemini's binding `[inferred]`, from its cases `[observed]` 2026-11-20 and 2026-12-08 to 2026-12-10 | user-triggered fetchers; agent-view-research rendering/google.md |
 
 So current guidance means a `Googlebot` group applies to Googlebot Image, Video and News,
@@ -377,9 +453,17 @@ crawler be allowed", and Google documents this as its crawlers' behavior.
 - The token map is data, `google_crawler_tokens_v1()`, published as
   `robots_engine_contract_v1()$matcher_capability$google$crawler_tokens` (`engine-contract-v1.md`,
   "Google crawler tokens"): the seven two-token crawlers above with their parent tokens
-  (`exact_else_parent_else_wildcard`), and AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google
-  and APIs-Google (`exact_only`). The retired Favicon and AdsBot-Google-Mobile-Apps rows are left
-  out. The caller's token is compared whole and ASCII case-insensitively.
+  (`exact_else_parent_else_wildcard`), and AdsBot-Google, AdsBot-Google-Mobile and
+  Mediapartners-Google (`exact_only`). The retired Favicon and AdsBot-Google-Mobile-Apps rows are left
+  out. APIs-Google was `exact_only` too until #144 (2026-12-26). Google moved it from the special-case
+  crawlers to the user-triggered fetchers on 23 November 2026, because its requests "ignore robots.txt
+  rules", so no group binds it. Its row is now the plain matcher's reading of the token,
+  `[application_choice]`, with a note that says so. So are the rows of every other crawler whose
+  operator says that it ignores robots.txt, such as FeedFetcher-Google, Google-Safety and Slackbot
+  (`crawler_token_statements()`, with the operators' words in `design/crawler-token-list.md`), and of
+  the two whose operator says that another crawler's group binds them, Applebot and
+  AdsBot-Google-Mobile-Apps. Storebot-Google keeps its `[documented]` row, with a note.
+  The caller's token is compared whole and ASCII case-insensitively.
 - A two-token crawler queries its own token first; when no group names it specifically
   (`ever_seen_specific_agent()`, read in the binding, never inferred from a decision), it queries
   the parent token; else `*`. The groups are never merged: own group wins, as in the spec's
@@ -545,9 +629,10 @@ unknown field with a colon, and joins across blank and comment lines; the packag
 reads any other ASCII name as such a field, a `User-agent` typo among them, but for the
 names its own crawlers obey (`User agent`, `Useragent` and `User-agents`, for Bingbot and AdIdxBot;
 ROBO-tteivedo, #86) (`design/engine-disagreements.md` class 1;
-`design/robotstxtbing-v2-spec.md` sections 9.2.4 and 9.3, rule 2a). Since robotstxtbing 0.2.0 a line with no
-colon whose first word names no field Bing knows ends the run too (rule 2a, from the vendored
-source). Since 0.4.0 a colon-less `Disallow /x` or `Allow /x` that Bingbot and AdIdxBot obey ends it
+`design/robotstxtbing-v2-spec.md` sections 9.2.4 and 9.3, rule 2a). A line with no colon ends the run
+too when more words follow `Crawl-delay` or a word that names no field Bing knows, and is read
+through when such a word stands alone (rule 2a as robotstxtbing 0.5.0 has it, #76; until then any
+line led by an unknown word ended it, and `Crawl-delay 5` did not). Since 0.4.0 a colon-less `Disallow /x` or `Allow /x` that Bingbot and AdIdxBot obey ends it
 for those two, as a rule does (#86). A line it reads as malformed, with an empty name, a name outside ASCII or no colon after
 a known field name (section 9.2; a byte-order mark leading line 1 among them, since Bing never
 strips one), is untested in that place, and the package's bing backend reads through it
@@ -562,7 +647,7 @@ messages name Yandex there; a line with no colon is untested on Yandex, and they
 
 | Code | Severity | When |
 |---|---|---|
-| `user_agent_joined_across_directive` | warning | A `User-agent` line of a group follows a directive (`Sitemap`, `Crawl-delay`, `Host`, `Clean-param`, `Content-Signal`, any unknown field) that sits after the group's previous `User-agent` line. The message names the line the group opened on, the directive lines (three at most), the group's rule lines (a range and count past five), the agents that gain them (five at most), a full block (`Disallow: /` with no non-empty `Allow`), where Bing ends the group (for Bingbot and AdIdxBot by the misspelled field names and colon-less lines each obeys, and a `*` group names Bingbot apart where its reading differs, ROBO-tteivedo; at the first directive with a colon and an ASCII name, or, since robotstxtbing 0.2.0, a line with no colon led by a word that names no field it knows, rule 2a; one it reads as malformed coming first, such as a colon-less `Sitemap x` or a name outside ASCII, is named as untested on Bing. Bing's tester ended a stacked run at `Disallow /x` and at `Crawl-delay 5` on one capture date, 2026-12-12 (robotstxt-cpp-bing `stack-names-v1`), the second for a cause the capture leaves open. A line that is exactly `Crawl-delay 5`, byte for byte, is said to have ended the run there, while noting that the package's Bing matcher reads through it; any other colon-less `Disallow` or `Crawl-delay` stays untested, and the message names the similar captured line. A colon-less `Disallow /x` is a rule to Google, so no such warning reaches it, ROBO-twkgigtz), and where Yandex does: at the first blank or comment line, or line with a colon that is not `User-agent` to it, between; when a line with no colon comes first, by the next such line if there is one, naming that line's reading on Yandex as untested. For agents not meant to get the rules, the fix ends their group with an empty `Disallow:` (or deletes a lone earlier `User-agent` line that only holds a file-level line); for agents meant to share them, it moves a file-level line (`Sitemap`, `Host`, `Clean-param`) out of the run, so Bing joins too. Moving a line out never helps the first case: it makes the `User-agent` lines adjacent, and every engine then joins them. |
+| `user_agent_joined_across_directive` | warning | A `User-agent` line of a group follows a directive (`Sitemap`, `Crawl-delay`, `Host`, `Clean-param`, `Content-Signal`, any unknown field) that sits after the group's previous `User-agent` line. The message names the line the group opened on, the directive lines (three at most), the group's rule lines (a range and count past five), the agents that gain them (five at most), a full block (`Disallow: /` with no non-empty `Allow`), where Bing ends the group (for Bingbot and AdIdxBot by the misspelled field names and colon-less lines each obeys, and a `*` group names Bingbot apart where its reading differs, ROBO-tteivedo; at the first directive with a colon and an ASCII name, or at a line with no colon where more words follow `Crawl-delay` or a word that names no field it knows, rule 2a; one it reads as malformed coming first, such as a colon-less `Sitemap x` or a name outside ASCII, is named as untested on Bing. Bing's tester ended a stacked run at `Disallow /x` and at `Crawl-delay 5`, and read through `Foobar`, on two capture dates, 2026-12-12 and 2026-12-16 (robotstxt-cpp-bing `stack-names-v1`); since robotstxtbing 0.5.0 the package's Bing matcher does the same with the last two. A colon-less `Disallow` it reads through stays untested, and the message names the similar captured line. A colon-less `Disallow /x` is a rule to Google, so no such warning reaches it, ROBO-twkgigtz), and where Yandex does: at the first blank or comment line, or line with a colon that is not `User-agent` to it, between; when a line with no colon comes first, by the next such line if there is one, naming that line's reading on Yandex as untested. For agents not meant to get the rules, the fix ends their group with an empty `Disallow:` (or deletes a lone earlier `User-agent` line that only holds a file-level line); for agents meant to share them, it moves a file-level line (`Sitemap`, `Host`, `Clean-param`) out of the run, so Bing joins too. Moving a line out never helps the first case: it makes the `User-agent` lines adjacent, and every engine then joins them. |
 | `user_agent_joined_across_blank` | info | Only blank or comment lines sit between the two `User-agent` lines. Google and Bing read one group; Yandex ends it at the first such line. The message names only the agents since the group's last directive break, whose warning names the agents before it and says where Bing ends the group, or that its reading there is untested. Not reported when a directive follows later in the run, before the group's first rule: that line's warning names these agents. |
 
 Each code is anchored on the later `User-agent` line, one report per break. Consecutive
@@ -662,11 +747,23 @@ the longest match, and against all `*` rules only for a path allowed there.
 
 An explicit grant, meaning `Allow: /` (or another every-path Allow) or an empty `Disallow:` with no
 other Disallow, gets the same row as info: such a grant is almost always deliberate (owner decision,
-2026-11-18), while a group of narrower Allows (`Allow: /public`) stays a warning.
+2026-11-18), while a group of narrower Allows (`Allow: /public`) stays a warning. A group of
+Disallows alone that lacks a `*` Disallow of the whole site is info too (#130): it lets its crawler
+in, as in an allowlist, and "repeat `Disallow: /`" would close the site to it.
 
-Not warned: a full block (it loses no Disallow), and `AdsBot-Google`, `AdsBot-Google-Mobile`,
-`Mediapartners-Google` and `APIs-Google`, which ignore `*` whether or not a group names them (§5a,
-special-case crawlers); their `wildcard_rules_not_inherited` row says the `*` rules never applied.
+The row says which rules to repeat only where that does what it says (`R/validate-wildcard-advice.R`,
+#130). The changed rules are put to the Google, Bing and Yandex matchers for the paths the rules
+concerned have in common: the lost paths must be blocked, no path that both the crawler and `*` could
+fetch may be, and none may open. A `*` Allow that keeps such a path open is named beside the
+Disallow (`Allow: /wp-admin/admin-ajax.php`). There is no advice where the group names another
+crawler too, or where a parser groups its User-agent lines another way than Google's.
+`tests/testthat/test-validator-advice.R` follows the advice of every row and compares the file before
+and after.
+
+Not warned: a full block (it loses no Disallow), and `AdsBot-Google`, `AdsBot-Google-Mobile` and
+`Mediapartners-Google`, which ignore `*` whether or not a group names them (§5a, special-case
+crawlers), and `APIs-Google`, which ignores robots.txt; their `wildcard_rules_not_inherited` row says
+the `*` rules never applied.
 The rules the warning reports leave the group's info row, and info rows with the same remaining rules
 merge into one, anchored on the earliest group and naming each group with its line (five, then a
 count). Warning rows never merge across groups. Where Bingbot or AdIdxBot, for a misspelled field name or a missing colon,
@@ -709,7 +806,9 @@ Disallow, ten at most, and those Disallows leave the group's `wildcard_rules_not
 `*` Disallow the crawler loses outright (§5g) is not reported again here. The ignore-`*` crawlers of
 §5g are exempt. A row whose every path is reopened by an every-path Allow (`Disallow: /` with
 `Allow: /`, which allows everything since Allow wins the tie) is an explicit grant and is info, as in
-§5g (owner decision, 2026-11-18); a narrower Allow keeps it a warning. Pinned by `tests/testthat/test-validator-url-rules.R`.
+§5g (owner decision, 2026-11-18); a narrower Allow keeps it a warning. The row says to repeat a `*`
+Disallow that outranks the Allow, and to remove an Allow that none outranks (no plain rule for exactly
+`/a/public` is longer than `Allow: /a/public`), tried as in §5g (#130). Pinned by `tests/testthat/test-validator-url-rules.R`.
 A crawler whose value Google's matcher cuts gets the §5g sentence pointing to its
 `user_agent_cut` row (ROBO-zqyqbudf).
 
@@ -891,8 +990,8 @@ These byte-level limits affect the current policy/matcher decision (not future-v
     decoded bytes) and the crawler's own fetch.
 - `bing`: no size limit found `[documentation_gap]`. Bingbot fetched a page whose rule starts at byte
   512,000, so it stops before that or ignores such a file; the reading that tells the two apart is due on
-  2026-12-29 (`design/crawler-fetch-probes.md`, ROBO-ogwchglq). Every fetched `bing` status cell is `documentation_gap` (§4), and a cut stays
-  `incomplete_evidence`. The bing matcher refuses a body over 2,097,152 bytes
+  2026-12-29 (`design/crawler-fetch-probes.md`, ROBO-ogwchglq). Within the ten redirects Bingbot follows, every
+  fetched `bing` status cell is `documentation_gap` (§4), and a cut stays `incomplete_evidence`. The bing matcher refuses a body over 2,097,152 bytes
   (`matcher_input_limit_exceeded`), a project safety limit, not Bing's
   (`robotstxtbing-integration-v2-spec.md`).
 - `claude` reader (§5i): whole-host refusal over 500,000 decoded bytes, including
@@ -955,7 +1054,7 @@ What an oversized robots.txt does, per reader:
 | Reader | What robotstxtr does with a file over the limit | Tier and source |
 |---|---|---|
 | Google | ignores content after 500 KiB and parses the first part; matches the complete lines of the first 512,000 bytes (the cut line dropped) | `[documented]` (G1, `engine-fetch-rules-sources.md`); the dropped line `[application_choice]` |
-| Bing | no Bing limit recorded; fetched cells `documentation_gap`, a cut `incomplete_evidence`; matcher safety limit 2,097,152 bytes (robotstxtr's, not Bing's) | `[documentation_gap]`; Bingbot did not apply a rule at byte 512,000, lower bound due 2026-12-29 (ROBO-ogwchglq) |
+| Bing | no Bing limit recorded; within the ten redirects Bingbot follows, fetched cells `documentation_gap`, a cut `incomplete_evidence`; matcher safety limit 2,097,152 bytes (robotstxtr's, not Bing's) | `[documentation_gap]`; Bingbot did not apply a rule at byte 512,000, lower bound due 2026-12-29 (ROBO-ogwchglq) |
 | Yandex | over 512,000 bytes a fetched file is `allow_all` (`yandex_file_over_512000_bytes`), and so is a ceiling cut that stored at least 512,000 bytes (a fetch makes only ceiling cuts; another cut needs more than 512,000); a fetched 200 of 512,000 bytes or fewer reads its rules; any cut that stored fewer than 512,000 bytes (a custom `max_bytes`) stays `incomplete_evidence`, as the file may or may not be over the line, and a supplied file keeps its rules; the tester's rules still evaluated past 512,000 bytes are not modeled | documented: "500 KB", no unit, an oversized file leaves the site open, `allow_all` `[documented]` (Y1); tester: no message to 512,000 bytes, the first at 512,001 with every rule evaluated (run 2026-07-17, YDX-zhkgttrw, robotstxtyandex docs); the 512,000-byte line `[application_choice]` (ROBO-wjgpdpcv) |
 | ChatGPT-User (`OAI-SearchBot` binding) | Google's 512,000-byte window, labeled as Google's | unmeasured, no record; probe AGEN-rwvxvydy |
 | Claude-User | the whole host refused over 500,000 bytes, a cut included (over 500,000 bytes stored, or 500,000 at the ceiling): `disallow_all`, `policy_note`, a warning | observed for 500,001 to 600,051 bytes of plain text, inferred beyond, untested through a cross-host redirect (2026-11-12, AGEN-yrhoneml, `claude-blocklist.md`); modeled as `[application_choice]` |
@@ -1095,8 +1194,9 @@ spec is accepted; ADR-009 §3 (safety precedence) and §6 (findings encoding) go
   (matching), §2.3.1.2 (redirects), §2.3.1.3 (4xx/unavailable = MAY), §2.3.1.4 + §2.4 (5xx/unreachable
   + caching), §2.5 (≥500 KiB min capacity).
 - **Google** — https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec : status
-  handling (2xx/3xx/4xx-except-429/5xx), file format (500 KiB prefix; BOM), URL matching & precedence,
-  order of precedence for user agents (read again 2026-11-09 for §5a).
+  handling (2xx/3xx/4xx except 429/5xx and 429/other errors), file format (500 KiB prefix; BOM), URL
+  matching & precedence, order of precedence for user agents (read again 2026-11-09 for §5a, and
+  2026-12-26 for §4, which quotes the error rows).
 - **Google crawlers (§5a, all read 2026-11-09)** —
   https://developers.google.com/crawling/docs/crawlers-fetchers/overview-google-crawlers (no fallback
   rule stated);
@@ -1105,7 +1205,10 @@ spec is accepted; ADR-009 §3 (safety precedence) and §6 (findings encoding) go
   https://developers.google.com/crawling/docs/crawlers-fetchers/google-special-case-crawlers (`*`
   ignored by AdsBot family; retired Favicon and Mobile-Apps rows);
   https://developers.google.com/crawling/docs/crawlers-fetchers/google-user-triggered-fetchers
-  (fetchers ignore robots.txt). Vendored code: `src/robots.h` / `src/robots.cc`
+  (fetchers generally ignore robots.txt; read again 2026-12-26, "Last updated 2026-11-27 UTC.");
+  https://developers.google.com/crawling/docs/crawlers-fetchers/apis-user-agent (APIs-Google ignores
+  robots.txt; read 2026-12-26, "Last updated 2026-11-23 UTC."). The special-case page was read again
+  2026-12-26 ("Last updated 2026-12-04 UTC.") for Storebot-Google. Vendored code: `src/robots.h` / `src/robots.cc`
   (`AllowedByRobots`, `OneAgentAllowedByRobots`, `HandleUserAgent`, `ExtractUserAgent`, `disallow`,
   `disallow_ignore_global`, `ever_seen_specific_agent`),
   `src/matcher_binding.cpp`; the token map these pages give, `google_crawler_tokens_v1()` in

@@ -304,24 +304,88 @@ wildcard_reopen_paths <- function(allows, disallows) {
   prefix <- unique(prefix[nzchar(prefix) & prefix != "\n"])
   allow_paths <- unique(unlist(lapply(allows, wildcard_witness_paths),
                                use.names = FALSE))
-  literal <- sub("\\*.*$", "", disallows)
+  literal <- wildcard_literal(disallows)
+  under <- wildcard_led_by(prefix, literal)
+  below <- wildcard_led_by(allow_paths, wildcard_stem(disallows))
   lapply(seq_along(disallows), function(i) {
     if (!grepl("^[/*]", disallows[[i]])) {
       return(character())
     }
-    stem <- sub("\\$$", "", literal[[i]])
     combos <- character()
     if (grepl("*", disallows[[i]], fixed = TRUE)) {
-      under <- prefix[startsWith(prefix, literal[[i]])]
       rest <- substring(disallows[[i]], nchar(literal[[i]], "bytes") + 1L)
       # Base forms only (no `x` or `/x` appended): a third of the paths,
       # which matters with many Allows and `*`-led Disallows.
-      combos <- unlist(lapply(paste0(under, rest), wildcard_witness_paths,
-                              suffixes = FALSE), use.names = FALSE)
+      combos <- unlist(lapply(paste0(prefix[under(i)], rest),
+                              wildcard_witness_paths, suffixes = FALSE),
+                       use.names = FALSE)
     }
     unique(c(wildcard_witness_paths(disallows[[i]]), combos,
-             allow_paths[startsWith(allow_paths, stem)]))
+             allow_paths[below(i)]))
   })
+}
+
+# The part of each pattern before its first `*`, and the same without a final
+# `$`.
+wildcard_literal <- function(values) sub("\\*.*$", "", values)
+
+wildcard_stem <- function(values) sub("\\$$", "", wildcard_literal(values))
+
+# A function of `i` that gives the positions of the `paths` that start with one
+# of `prefix[i]`, in order for one `i` (a path can come twice for more). The
+# paths are looked up once per distinct length of a prefix, so no prefix is
+# compared with every path (#132).
+wildcard_led_by <- function(paths, prefix) {
+  distinct <- unique(prefix)
+  pairs <- wildcard_prefix_pairs(paths, distinct)
+  at <- unname(split(pairs$path, factor(pairs$prefix, seq_along(distinct))))
+  id <- match(prefix, distinct)
+  function(i) unlist(at[unique(id[i])])
+}
+
+# Which of the distinct texts `prefix` start which of `paths`, as positions in
+# both, in the order of `paths` for each prefix. All are canonical, so ASCII.
+wildcard_prefix_pairs <- function(paths, prefix) {
+  size <- nchar(prefix, "bytes")
+  room <- nchar(paths, "bytes")
+  found <- lapply(unname(split(seq_along(prefix), size)), function(own) {
+    n <- size[[own[[1L]]]]
+    long <- which(room >= n)
+    hit <- match(substr(paths[long], 1L, n), prefix[own])
+    list(path = long[!is.na(hit)], prefix = own[hit[!is.na(hit)]])
+  })
+  list(path = as.integer(unlist(lapply(found, `[[`, "path"))),
+       prefix = as.integer(unlist(lapply(found, `[[`, "prefix"))))
+}
+
+# --- Rows of a table shared by many sets --------------------------------------
+
+# Many named groups beside many `*` rules each miss nearly all of them, so what
+# each misses is kept as the rows of a `base` all share, less `drop`, plus
+# `add`, and only what a row shows is ever listed (#132). wildcard_base() makes
+# a base from a flag by row; two sets on one base with the same rows have the
+# same `key`.
+wildcard_base <- function(has) list(has = has, at = which(has))
+
+wildcard_set <- function(base, drop = integer(), add = integer()) {
+  drop <- sort(unique(as.integer(drop)))
+  add <- sort(setdiff(as.integer(add), drop))
+  drop <- drop[base$has[drop]]
+  add <- add[!base$has[add]]
+  list(base = base, drop = drop, add = add,
+       n = length(base$at) - length(drop) + length(add),
+       key = paste(paste(drop, collapse = ","), paste(add, collapse = ","),
+                   sep = "+"))
+}
+
+# The rows of `set`, in order, the first `most` only.
+wildcard_set_rows <- function(set, most = length(set$base$has)) {
+  lead <- utils::head(set$base$at, most + length(set$drop))
+  utils::head(sort(c(lead[!lead %in% set$drop], set$add)), most)
+}
+
+wildcard_set_has <- function(set, rows) {
+  (set$base$has[rows] & !rows %in% set$drop) | rows %in% set$add
 }
 
 # The part of each Allow pattern a path must start with: up to the first

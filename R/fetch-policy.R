@@ -277,7 +277,7 @@ fetch_provider_endpoint_addresses <- function() {
 # Runs one step of the endpoint check, turning any error it raises (ssrfr's
 # included) into the classed refusal: the check fails closed, never open.
 fetch_endpoint_check <- function(expr) {
-  tryCatch(expr, error = function(e) {
+  catch_error(expr, function(e) {
     if (inherits(e, "robotstxtr_invalid_fetch_allow_ranges")) {
       stop(e)
     }
@@ -372,6 +372,9 @@ fetch_error_meta <- function(outcome) {
 # on a 3xx, an unknown status or a 2xx whose libcurl and status-line statuses
 # disagree it is `fetch_outcome = "body_too_large"` with `termination_reason =
 # "ceiling"`; a 4xx or 5xx keeps its status outcome (acquire_failure_result()).
+#
+# `error_class` is NA for the outcome's own class, or the class of a failure
+# the outcome alone doesn't tell apart (acquire_cause_table()).
 make_source_result <- function(outcome, http_status, effective_url,
                                redirect_count, body, error_message,
                                redirect_hops = list(),
@@ -380,6 +383,7 @@ make_source_result <- function(outcome, http_status, effective_url,
                                observed_bytes = NULL,
                                body_truncated = FALSE,
                                transport_error_kind = NA_character_,
+                               error_class = NA_character_,
                                safety_block_reason = NA_character_,
                                termination_reason = "none",
                                final_http_status = NULL,
@@ -427,7 +431,11 @@ make_source_result <- function(outcome, http_status, effective_url,
     safety_block_reason = safety_block_reason,
     termination_reason = termination_reason,
     error_stage = unname(meta[["stage"]]),
-    error_class = unname(meta[["class"]]),
+    error_class = if (is.na(error_class)) {
+      unname(meta[["class"]])
+    } else {
+      error_class
+    },
     error_message = if (is.null(error_message)) {
       NA_character_
     } else {

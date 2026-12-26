@@ -24,6 +24,16 @@ The binding notice and the full Apache License 2.0 text ship with the package
 at `inst/NOTICE` and `inst/APACHE-2.0-LICENSE`. See `inst/PROVENANCE` for the
 vendored-file manifest and pinned commits.
 
+## Unicode data
+
+`R/invisible-class-ucd.R` holds 474 records made from `UnicodeData.txt` and
+`DerivedCoreProperties.txt` of the Unicode Character Database, version 17.0.0.
+
+- Copyright: Unicode, Inc.
+- License: Unicode License V3; its text ships with the package in
+  `inst/COPYRIGHTS`.
+- Source: https://www.unicode.org/Public/17.0.0/ucd/
+
 ## Third-party R packages
 
 - `rurl` (`Imports`): used to construct `robots.txt` fetch origins from URLs.

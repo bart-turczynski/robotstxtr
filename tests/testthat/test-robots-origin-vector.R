@@ -66,15 +66,16 @@ test_that("text in another encoding keeps its key beside other addresses", {
   url <- c("https://news.test/a", latin1, marked, enc2utf8(latin1))
   key <- "https://news.test/robots.txt"
   expect_identical(robots_origin_key(url), c(key, key, NA, key))
-  # The odd letter in the host or the userinfo, and an address whose bytes no
-  # character set reads one way.
+  # The odd letter in the host or the userinfo, one marked as bytes, which is
+  # read as the bytes it holds (#143), and an address whose bytes no character
+  # set reads one way.
   latin1 <- iconv(
     c("https://b\u00fccher.test/", "https://\u00e9@news.test/"),
     "UTF-8", "latin1"
   )
   odd <- c("https://news.test/caf\xc3\xa9", "https://news.test/caf\x81")
   Encoding(odd) <- c("bytes", "latin1")
-  want <- c("https://xn--bcher-kva.test/robots.txt", key, NA, NA, key)
+  want <- c("https://xn--bcher-kva.test/robots.txt", key, key, NA, key)
   expect_identical(robots_origin_key(c(latin1, odd, url[[1L]])), want)
   old <- Sys.getlocale("LC_CTYPE")
   on.exit(Sys.setlocale("LC_CTYPE", old))
@@ -82,8 +83,8 @@ test_that("text in another encoding keeps its key beside other addresses", {
   expect_identical(robots_origin_key(c(latin1, odd, url[[1L]])), want)
 })
 
-test_that("an address marked as bytes is refused beside a good one", {
-  odd <- "https://news.test/caf\xc3\xa9"
+test_that("an address marked as bytes that is no text is refused alone", {
+  odd <- "https://news.test/caf\xe9"
   Encoding(odd) <- "bytes"
   local_fake_ssrfr(fake_page())
   out <- robots_evaluate_url_v1(

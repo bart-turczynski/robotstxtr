@@ -157,7 +157,7 @@ allowed_by_robots_url <- function(url, user_agent, timeout = 10,
   # call even when no row is fetch-eligible. --------------------------------
   # destination_robots first, as robots_fetch() checks it (ROBO-ybhwztid).
   validate_destination_robots(destination_robots)
-  validate_url_type(url)
+  url <- validate_url_type(url)
   n <- length(url)
   user_agent <- expand_user_agent(user_agent, n)
   settings <- checked_fetch_settings(
@@ -280,7 +280,7 @@ destination_decision_columns <- function(followed, url, user_agent,
 match_source_rows <- function(robots, url, user_agent, source_id_col,
                               fetch_outcome_col) {
   n <- length(url)
-  url <- url_native_as_utf8_v1(url)
+  url <- url_native_as_utf8_v1(bytes_as_utf8_v1(url))
   user_agent <- url_native_as_utf8_v1(user_agent)
   # --- Decode each fetched source body to the matcher string ONCE (PRD 6.2
   # bridge): `decode_matcher_body()` ends each line at its first NUL byte, as

@@ -64,8 +64,9 @@ install.packages(
 )
 ```
 
-The development version also lives on GitLab. Its dependencies,
-including `rurl`, are all on CRAN, so it installs with no extra
+The development version also lives on GitLab. It can need a newer
+version of a dependency, such as `ssrfr`, than CRAN has. `pak` and
+`remotes` then install that one from GitLab too, with no extra
 repository configuration:
 
 ``` r

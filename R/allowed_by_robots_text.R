@@ -99,7 +99,7 @@ allowed_by_robots_text <- function(robots_txt, url, user_agent,
   # --- Call-level input validation (§6.6). Wrong type / shape aborts. --------
   validate_robots_txt(robots_txt)
   validate_source_id(source_id)
-  validate_url_type(url)
+  url <- validate_url_type(url)
   n <- length(url)
   user_agent <- expand_user_agent(user_agent, n)
 

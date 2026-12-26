@@ -56,14 +56,16 @@ struct InventoryAgent {
 // std::string compares) and deduplicated: each key is a whole User-agent value
 // with ASCII A-Z folded to a-z and every other byte kept, so `*` stays the
 // literal `*`. That is the comparison selection makes (spec 8), in two tiers.
-// Named tier: for adidxbot and the generic token mode, a token names the group
-// iff its folded spelling equals one key; no product-token cut or prefix is
-// applied. The bingbot profile also names a group whose key is `bingbot`
-// followed by `/`, SP or `*` and anything after it (spec 8 amendment of
-// 2026-12-05): a `bingbot/2.0` group keeps the key `bingbot/2.0`, not
-// `bingbot`. Callers should take that membership per token from
-// Policy::EvaluateToken (TokenSelection::groups) rather than re-derive it
-// from the key, so a later profile revision cannot leave them behind.
+// Named tier: in the generic token mode, a token names the group iff its folded
+// spelling equals one key; no product-token cut or prefix is applied. The
+// bingbot and adidxbot profiles also name a group whose key is their name
+// followed by a dot or an ASCII digit and anything after it (spec 8 amendment
+// of 2026-12-26), and the bingbot profile one whose key is `bingbot` followed
+// by `/`, SP or `*` and anything after it (amendment of 2026-12-05): a
+// `bingbot/2.0` group keeps the key `bingbot/2.0`, not `bingbot`. Callers
+// should take that membership per token from Policy::EvaluateToken
+// (TokenSelection::groups) rather than re-derive it from the key, so a later
+// profile revision cannot leave them behind.
 // Wildcard tier: a `*` key makes
 // the group a fallback candidate, used only when no group is named and only
 // by a profile with a wildcard fallback (bingbot and the generic token mode

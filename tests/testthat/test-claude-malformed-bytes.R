@@ -388,9 +388,11 @@ test_that("the validator says nothing of Claude-User on a malformed body", {
     d <- robots_validate_text(bodies[[case]])$diagnostics
     expect_identical(about_claude(d), character(), info = case)
     expect_identical(about_foo(d), 9L, info = case)
-    # The slash row stays, without the Claude-User sentence, as info.
-    split <- d$code == "rule_slash_split" & d$line == 1L
-    expect_identical(d$severity[split], "info", info = case)
+    # The slash row on line 1 is for Claude-User alone. The one for Foo stays,
+    # without the Claude-User sentence, as info.
+    split <- d[d$code == "rule_slash_split", ]
+    expect_identical(split$line, 5L, info = case)
+    expect_identical(split$severity, "info", info = case)
     # Foo keeps both inheritance rows, on its own line and in its name alone.
     foo <- d[d$code %in% inherited, ]
     expect_setequal(foo$code, inherited)

@@ -136,3 +136,104 @@ test_that("user_agent_cut is only for a line Google reads", {
   }
   expect_identical(drawn("Bar/1.0", window + 100L, "\n"), integer())
 })
+
+# --- What the other matchers make of the value (#133) -----------------------
+
+# The decision each of `crawlers` (their engines as names) gets for `/priv`.
+uac_priv <- function(body, crawlers) {
+  mapply(function(token, engine) {
+    robots_evaluate_text_v1(
+      body, "https://example.com/priv", token, engine, engine
+    )$results$url_decision
+  }, crawlers, names(crawlers), USE.NAMES = FALSE)
+}
+
+test_that("a `*` with text after it says who reads it as `*` (#133)", {
+  crawlers <- c(google = "Googlebot", bing = "bingbot", yandex = "YandexBot")
+  for (value in c("* (all robots)", "* Googlebot", "*\tall", "* \u00a0")) {
+    body <- enc2utf8(paste0("User-agent: ", value, "\nDisallow: /priv\n"))
+    label <- encodeString(value)
+    expect_identical(uac_priv(body, crawlers),
+                     c("disallow", "allow", "allow"), label = label)
+    row <- uac_rows(body, "user_agent_cut")
+    expect_identical(row$line, 1L, label = label)
+    expect_identical(row$severity, "warning", label = label)
+    expect_match(row$message, paste(
+      "Google's matcher reads this User-agent value as `*`, as white space",
+      "follows the `*`, so there the group applies to every crawler that no",
+      "group names. The package's Bing, Yandex and RFC 9309 matchers do not,",
+      "so for them this line does not name those crawlers."
+    ), fixed = TRUE, label = label)
+    expect_match(row$message, paste(
+      "For a group for every crawler, write `User-agent: *` alone."
+    ), fixed = TRUE, label = label)
+    adv_none(strsplit(sub("\n$", "", body), "\n", fixed = TRUE)[[1L]],
+             "user_agent_cut")
+  }
+  # The no-break space nobody sees is named.
+  expect_match(row$message, "holds U+00A0 NO-BREAK SPACE at byte 3",
+               fixed = TRUE)
+  expect_no_match(row$message, "written in ASCII", fixed = TRUE)
+})
+
+test_that("a plain `*` beside it, or after it, makes the row an info (#133)", {
+  crawlers <- c(google = "Googlebot", bing = "bingbot", yandex = "YandexBot")
+  for (agents in list(c("*", "* (all)"), c("* (all)", "*"))) {
+    body <- paste0(paste0("User-agent: ", agents, "\n", collapse = ""),
+                   "Disallow: /priv\n")
+    expect_identical(uac_priv(body, crawlers), rep("disallow", 3L))
+    row <- uac_rows(body, "user_agent_cut")
+    expect_identical(row$line, which(agents != "*"))
+    expect_identical(row$severity, "info")
+  }
+  # Every matcher drops these.
+  for (value in c("*", "* ", "*\t", "* # all", "*# all")) {
+    expect_identical(
+      nrow(uac_rows(paste0("User-agent: ", value, "\nDisallow: /priv\n"),
+                    "user_agent_cut")), 0L, label = encodeString(value)
+    )
+  }
+})
+
+test_that("the row says what Bing's and Yandex's matchers obey (#133)", {
+  cases <- list(
+    list("bingbot/2.0", "bing", "bingbot", "Bingbot", TRUE),
+    list("AdIdxBot/2", "bing", "adidxbot", "AdIdxBot", FALSE),
+    list("YandexBot/3.0", "yandex", "YandexBot", "YandexBot", TRUE),
+    list("Yandex/1.0", "yandex", "YandexBot", "YandexBot", FALSE),
+    list("YandexAdditional/1.0", "yandex", "YandexAdditionalBot",
+         "YandexAdditionalBot", TRUE)
+  )
+  for (case in cases) {
+    body <- paste0("User-agent: ", case[[1L]], "\nDisallow: /priv\n")
+    obeys <- uac_priv(body, stats::setNames(case[[3L]], case[[2L]]))
+    expect_identical(obeys == "disallow", case[[5L]], label = case[[1L]])
+    row <- uac_rows(body, "user_agent_cut")
+    expect_identical(nrow(row), 1L, label = case[[1L]])
+    expect_match(row$message, if (case[[5L]]) {
+      paste0(" matcher takes this value as a name of ", case[[4L]],
+             ", so there ", case[[4L]], " follows this group.")
+    } else {
+      paste0(" matcher does not take this value as a name of ", case[[4L]],
+             ", so there this line does not give ", case[[4L]], " the group.")
+    }, fixed = TRUE, label = case[[1L]])
+    expect_no_match(row$message, "parser reads it is unknown", fixed = TRUE)
+  }
+})
+
+test_that("the first row counts every line the RFC reader ignores (#133)", {
+  agents <- c("Foo/1.0", "Googlebot/2.1", "ClaudeBot/1.0", "Bar/2")
+  body <- paste0("User-agent: ", agents, "\nDisallow: /priv\n", collapse = "\n")
+  # The reader ignores all four lines: no crawler gets a group.
+  for (token in c("Foo", "Googlebot", "ClaudeBot", "Bar")) {
+    expect_identical(uac_priv(body, c(rfc9309 = token)), "allow",
+                     label = token)
+  }
+  rows <- uac_rows(body, "user_agent_cut")
+  expect_identical(rows$line, c(1L, 4L, 7L, 10L))
+  expect_match(rows$message[[1L]],
+               "reader does, and 3 other cut User-agent lines of this file.",
+               fixed = TRUE)
+  expect_length(grep("other cut User-agent line", rows$message, fixed = TRUE),
+                1L)
+})

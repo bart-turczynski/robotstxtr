@@ -98,6 +98,15 @@ test_that("one source is chosen by default; several need a source_id", {
                    "user")
 })
 
+test_that("a result without any file says that it has none (#147)", {
+  x <- allowed_by_robots_url("not-a-url", "b")
+  expect_identical(nrow(x$robots), 0L)
+  for (id in list(NULL, "robots_1")) {
+    expect_error(robots_body(x, source_id = id), "holds no robots.txt file",
+                 class = "robotstxtr_no_source")
+  }
+})
+
 test_that("an unknown source_id is a package error", {
   expect_error(robots_body(rb_text(), source_id = "nope"),
                class = "robotstxtr_unknown_source")

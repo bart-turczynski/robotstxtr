@@ -89,10 +89,12 @@ content_markup_flag <- function(text) {
 # Any line (CR, LF or CRLF ended) opening, after whitespace and any
 # same-line `<?...?>` or `<!--...-->`, with an HTML doctype or one of the
 # three document tags, followed by whitespace, `>`, `/` or the line's end.
-# Whitespace is `\s`, as in the "xml" test.
+# Whitespace is `\s`, as in the "xml" test. Each declaration or comment is
+# taken atomically, up to its first closer: tried every way, twenty comments on
+# one line reach the PCRE match limit (#147).
 content_html_pattern <- paste0(
   "(*ANYCRLF)(?im)^\\s*",
-  "(?:(?:<\\?[^\\r\\n]*?\\?>|<!--[^\\r\\n]*?-->)\\s*)*",
+  "(?>(?:<\\?[^\\r\\n]*?\\?>|<!--[^\\r\\n]*?-->)\\s*)*",
   "<(!doctype\\s+html|html|head|body)(?=[\\s>/]|$)"
 )
 

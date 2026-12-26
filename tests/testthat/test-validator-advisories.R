@@ -697,8 +697,8 @@ test_that("a key glued to a crawler's name says which group it falls to", {
   glued <- function(word) paste0("User-agent: ", word, "Allow: /")
   star <- c("User-agent: *", "Disallow: /y", "")
   parent <- c("User-agent: Googlebot", "Disallow: /a", "")
-  # Google's crawler pages: APIs-Google ignores `*`; Googlebot-Image also
-  # goes by `Googlebot`.
+  # Google's crawler pages: AdsBot-Google-Mobile ignores `*`;
+  # Googlebot-Image also goes by `Googlebot`.
   by_parent <- paste("Unless another group names it by its token or its",
                      "parent's, a crawler going by `Googlebot-Image` ")
   cases <- list(
@@ -709,9 +709,11 @@ test_that("a key glued to a crawler's name says which group it falls to", {
       c("allow", "disallow", "allow")
     ),
     ignores_star = list(
-      "APIs-Google", c(star, glued("APIs-Google"), "Disallow: /x"),
-      paste("a crawler going by `APIs-Google` gets no rules from Google's",
-            "matcher: Google's APIs-Google ignores `User-agent: *`."),
+      "AdsBot-Google-Mobile",
+      c(star, glued("AdsBot-Google-Mobile"), "Disallow: /x"),
+      paste("a crawler going by `AdsBot-Google-Mobile` gets no rules from",
+            "Google's matcher: Google's AdsBot-Google-Mobile ignores",
+            "`User-agent: *`."),
       c("allow", "allow", "allow")
     ),
     ignores_star_in_its_group = list(

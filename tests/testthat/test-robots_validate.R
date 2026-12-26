@@ -8,7 +8,7 @@
 
 # Every code the validator documents, with its documented severity
 # ("info|warning" where the table says "info or warning"), transcribed by
-# hand from the "Diagnostic codes" table of ?robots_validate_text (120
+# hand from the "Diagnostic codes" table of ?robots_validate_text (121
 # rows). `owner` is the v2 file whose snapshot holds the code's canonical
 # message; "pending" marks a code no v2 file covers yet.
 inventory <- data.frame(
@@ -108,6 +108,12 @@ inventory <- rbind(inventory, data.frame(
 ), data.frame(
   code = "rule_wildcard_length_split", severity = "warning",
   owner = "validator-rule-length", stringsAsFactors = FALSE
+), data.frame(
+  code = "allow_end_anchor_query", severity = "info",
+  owner = "validator-allow-anchor", stringsAsFactors = FALSE
+), data.frame(
+  code = "file_over_size_limit", severity = "warning",
+  owner = "validator-size-limits", stringsAsFactors = FALSE
 ), data.frame(
   code = c("disallow_tied_for_some", "allow_opens_for_some"),
   severity = "warning",
@@ -248,10 +254,10 @@ pool <- list(
   html = "<html>\nsome plain prose\nUser-agent: *\nDisallow: /a\n</html>\n"
 )
 
-test_that("self-check: the hand-copied inventory has 120 distinct codes", {
+test_that("self-check: the hand-copied inventory has 122 distinct codes", {
   # Checks the transcription above, not the package; the package is held to
   # it by check_report(), which fails on a code or severity it lacks.
-  expect_identical(nrow(inventory), 120L)
+  expect_identical(nrow(inventory), 122L)
   expect_false(anyDuplicated(inventory$code) > 0L)
   expect_true(all(grepl("^[a-z0-9_]+$", inventory$code)))
   expect_true(all(inventory$severity %in%
@@ -370,6 +376,7 @@ test_that("lists in messages show five items, then a count", {
 })
 
 serve_robots <- function(body, env = parent.frame()) {
+  testthat::skip_if_not_installed("webfakes")
   app <- webfakes::new_app()
   app$locals$body <- body
   app$get("/robots.txt", function(req, res) {

@@ -117,14 +117,15 @@ resolve_profile_looks_like_crawler <- function(token, accepted) {
 #'   [robots_evaluate_url_v1()] refuse such a token on those backends.
 #'
 #'   `group_selection` says which groups the profile reads:
-#'   `"exact_only"`, the groups naming it and never `User-agent: *`
+#'   `"exact_or_suffix_only"`, the groups naming it whole or followed by a dot
+#'   or a digit (`adidxbot2`) and never `User-agent: *`
 #'   (`adidxbot`); `"ranked_names_only"`, the groups named
 #'   `YandexAdditionalBot/1.0`, else those named `YandexAdditional`,
 #'   `YandexAdditionalBot` or one of five more spellings, such as
 #'   `YandexAdditional/1.0`, and never `User-agent: *`
 #'   (`YandexAdditionalBot`); `"exact_or_suffix_else_wildcard"`,
-#'   the groups naming it whole or followed by `/`, a space or `*`
-#'   (`bingbot/2.0`), else `*` (`bingbot`); `"prefix_else_wildcard"`, the
+#'   the groups naming it whole or followed by `/`, a space, `*`, a dot or a
+#'   digit (`bingbot/2.0`), else `*` (`bingbot`); `"prefix_else_wildcard"`, the
 #'   groups whose value is the longest prefix of `YandexBot/3.0`, at least
 #'   `Yandex` long, else `*` (`YandexBot` and `Yandex`); and
 #'   `"exact_else_wildcard"`, the groups naming the token whole, else `*`
@@ -254,7 +255,7 @@ resolve_one_matcher_profile_v1 <- function(backend, token, entry) {
   # (ROBO-bqfdoimn): project behavior, not the vendor's. A token that
   # extends a recorded one keeps a crawler-identity hint, as its note: it
   # resolves, but to no recorded profile. On yandex such a token is a Yandex
-  # family robot, so the note carries the facades' N3 caveat too.
+  # family robot, so the note carries the facades' N3 or N13 caveat too.
   accepted <- profiles$accepted_token
   note <- NA_character_
   if (resolve_profile_looks_like_crawler(token, accepted)) {
@@ -266,7 +267,10 @@ resolve_one_matcher_profile_v1 <- function(backend, token, entry) {
       "selectors: ", toString(sprintf("\"%s\"", accepted)), "."
     )
     if (identical(backend, "yandex")) {
-      note <- paste0(note, " ", reader_group_note_v1("N3"), ".")
+      starless <- ascii_lower(token) %in% yandex_starless_tokens_v1()
+      note <- paste0(
+        note, " ", reader_group_note_v1(if (starless) "N13" else "N3"), "."
+      )
     }
   }
   row(mode = "exact_else_wildcard", provenance = "project_behavior",

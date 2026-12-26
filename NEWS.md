@@ -1,5 +1,75 @@
 # robotstxtr (development version)
 
+* Validator: new `file_over_size_limit` reports a file longer than Google or Claude's fetcher takes, and the group and rule checks no longer read the lines Google does not (#134).
+
+* Validator: `user_agent_cut` says which matchers obey `User-agent: * (all)` or `bingbot/2.0`, and a misspelled `YandexAdditional` is no longer said to get the `*` group (#133).
+
+* Validator: the rows on lost `*` rules name what to repeat or remove only where the matchers confirm the result; a group let into a closed site gets an info (#130).
+
+* Validator: no row now says to delete a rule whose loss would join its group to the next: `empty_disallow_with_full_block` says what to write instead, `disallow_tied_by_allow` and `duplicate_rule` say to keep the line (#131).
+
+* Validator: time and memory grow in line with the file where it has many rules with non-ASCII text, many `?q=` rules, or many named groups beside many `*` rules (#132).
+
+* `as_legacy_robots_decisions_v1()` converts a result that robotstxtr 0.3.1 saved; it stopped with an error (#146).
+
+* `inst/COPYRIGHTS` now has the copyright notice and license of the Unicode data that the validator uses (#150).
+
+* Help: `?robots_evaluate_text_v1` names the size limits of the Bing matcher, and `?robots_evaluate_url_v1` says that the `bing` ruleset decides no fetched file and which pair does (#145).
+
+* `robots_compare_fetches()` also compares the redirects (`redirect_hops`) and `safety_block_reason`; a timeout no longer counts as another body (#148).
+
+* Printing a result says how to print a table without the stored files, and works with a table taken out; `robots_body()` says so when a result holds no file (#147).
+
+* The note on a Yandex robot now says when Yandex lists it as one that does not take the `User-agent: *` rules into account, such as `YandexDirect` (#147).
+
+* A page with twenty or more HTML comments on one line is now recognized as HTML, without a warning (#147).
+
+* A URL, user agent or product token vector with a missing name or a string marked `"bytes"` no longer ends the call; results take no row names from it (#143).
+
+* `robots_evaluate_text_v1()`: the Bing and Yandex matchers now refuse every URL without a scheme. One with `://` in its path or query, such as `/go?u=https://b.test/private`, was read as the URL in it (#141).
+
+* A time limit (`setTimeLimit()`) or Ctrl-C now ends a call while a matcher runs. It had to wait until the last URL was done, which a hostile robots.txt could make minutes (#137).
+
+* For a URL that is not valid text, warnings no longer repeat the whole URL (#140).
+
+* The `google` ruleset reads a 429 as it reads a 5xx, `context_required`, as Google's robots.txt page has said since 2 December 2026; it was `not_evaluated`. The validator says so too (#139).
+
+* A fetch that ends at one of our own limits has `error_class = "robots_client_limit"`; the `google` ruleset no longer calls it, or a TLS failure, documented by Google (#139).
+
+* `group_note` names the crawlers whose operators say that they ignore robots.txt, such as `APIs-Google` or `Slackbot`; their rows, and `Applebot`'s, are an `application_choice` (#144).
+
+* `APIs-Google` no longer counts as a crawler that ignores only `User-agent: *`: with no group of its own, its row now reads the `*` group as for any other name (#144).
+
+* Under the `bing` ruleset, a robots.txt behind more than ten redirects now allows everything when `redirect_limit` is 10 or more, as Bingbot was observed to do; it was undecided (#125).
+
+* The `rfc9309` matcher takes the right path from a URL without a scheme: `//a.test/private` is `/private`, `a.test?next=/private` is `/?next=/private` (#141).
+
+* The `rfc9309` matcher lets a rule it can't read end the list of `User-agent` lines, as every engine's matcher does; new point `refused_rule` (#136).
+
+* The `rfc9309` matcher reads a `%` without two hex digits as a plain `%`: `Disallow: /e/%$` no longer blocks `/e/%25`; new point `lone_percent` (#126).
+
+* The `rfc9309` matcher answers two to four times faster for long files that can be read in several ways (#123).
+
+* The `rfc9309` matcher now stops trying other readings of a hostile file past a limit on its work, and reports the basis `choice` with `closure_limit`; allow and disallow never change (#118).
+
+* A time limit of yours (`setTimeLimit()`) now also ends a call in the steps where robotstxtr catches errors: there it was taken for, say, a URL that cannot be read (#122).
+
+* Validator: new `allow_end_anchor_query` notes an `Allow` such as `/$` beside a `Disallow` for the whole site: it opens `/` but not `/?utm_source=x` (#41).
+
+* Validator: `rule_end_anchor_query` names, for each crawler, the Allow that keeps a query open, not one Allow for all (#112).
+
+* Validator: `rule_render_resource_blocked` no longer drops a line for a Yandex crawler where a second one with other `*` blocks the file too, and says whom such a line serves (#120).
+
+* Validator: the wildcard rows no longer say that a `*` rule below a misspelled `UserAgent: *` line does not apply to Bingbot, whose matcher obeys it (#117).
+
+* Validator: path rows on a group with `User-agent: *` say when they do not hold for Bingbot or Yandex's crawlers, whose matchers can give those another group (#114).
+
+* Validator: path rows ask the readers of Bingbot, AdIdxBot and the AI fetchers too, and name those they do not hold for (#113).
+
+* Validator: a wildcard row no longer says that a group blocks a Yandex crawler by a line that its matcher does not read, such as `Disalow: /` (#113).
+
+* Validator: `user_agent_repeated_group` and `allow_all_disallow` no longer say that a crawler follows a group its own reader passes over (#113).
+
 * New experimental `robots_vendor_coverage_v1()` reports what a robots.txt says to each documented AI crawler name of six companies: named or not, which group applies, and the decision per path (#42).
 
 * Validator: `agent_family_partial` now covers five vendors by the same list, with retired names, and counts a name only where it is the whole `User-agent` value, so not `GPTBot/1.0` (#42).
@@ -145,10 +215,13 @@
 * `claude` reader: each invalid UTF-8 sequence in robots.txt reads as U+FFFD before matching, as Claude-User did (2026-12-07 and 2026-12-08 probes); the size limit still counts served bytes (ROBO-gjhhpmaf).
 * `robots_validate_text()` drops its Claude-User statements (wildcard inheritance, `query_slash_encoded`, the `rule_slash_split` sentence) on a body that is not valid UTF-8 (ROBO-gjhhpmaf).
 * `chatgpt` reader: an OAI-SearchBot group beside a separate ChatGPT-User group, and no group beside only `ChatGPT`, `OpenAI` or `OAI` groups, are `observed`; `wildcard_group_not_obeyed` agrees (ROBO-ljqhrlgx).
-* The `bing` backend is now robotstxtbing 0.4.0 and the `yandex` backend robotstxtyandex 0.5.0 (profile `yandex-0.3.0`); `matcher_revision` names the new pins (ROBO-jtsmzesl).
-* The `bing` backend ends a stacked `User-agent` run at an unrecognized line without a colon (ROBO-jtsmzesl).
+* The `bing` backend is now robotstxtbing 0.5.0 and the `yandex` backend robotstxtyandex 0.5.0 (profile `yandex-0.3.0`); `matcher_revision` names the new pins (ROBO-jtsmzesl).
+* The `bing` backend ends a stacked `User-agent` run at a line without a colon such as `Foo bar` or `Crawl-delay 5`, but not at a single word (#76).
 * The `yandex` backend reads `YandexBot`, with `Yandex` as its alias, selecting the group naming the longest prefix of `YandexBot/3.0`: `group_selection` `prefix_else_wildcard` (ROBO-hegmdbon).
 * The `bing` backend reads `bingbot/2.0`, `bingbot 2.0` and `bingbot*` groups as bingbot's: `group_selection` `exact_or_suffix_else_wildcard` (ROBO-mtjcdmjm).
+* The `bing` backend reads a name with a dot or a digit after it, such as `bingbot2` or `adidxbot.x`, as that crawler's; `adidxbot` now has `group_selection` `exact_or_suffix_only` (#127).
+* The `bing` backend ignores a rule that holds `€`, `’` or `Đ`, and the row `bing_rule_inert_unicode` reports it (#127).
+* The `bing` backend keeps less in memory while it reads a file (#129).
 * The `bing` and `yandex` backends end a line at a bare CR, so CR CR LF is two line ends (RFC 9309 §2.2) (ROBO-gwmdrbrv).
 * The `yandex` backend skips a leading byte-order mark (ROBO-kuxdvvpi).
 * The `yandex` backend trims spaces and tabs before a directive's colon (ROBO-ofsrftdt).

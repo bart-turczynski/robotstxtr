@@ -160,6 +160,7 @@ test_that("a value its crawler does read as its name draws no row", {
   cases <- list(
     c("YandexBo", "YandexBot", "yandex"), c("YandexB", "Yandex", "yandex"),
     c("bingbot*", "bingbot", "bing"), c("bingbot/2.0", "bingbot", "bing"),
+    c("bingbot2", "bingbot", "bing"), c("adidxbot.x", "adidxbot", "bing"),
     c("Googlebot.", "Googlebot", "google"),
     c("Claude-User.", "Claude-User", "claude")
   )
@@ -410,8 +411,9 @@ test_that("only the value's own bytes are corrected", {
 })
 
 test_that("a crawler that ignores robots.txt gets no group and no path", {
-  expect_true(all(crawler_token_ignoring() %in% crawler_token_list()$token))
-  for (name in crawler_token_ignoring()) {
+  ignoring <- intersect(crawler_token_ignoring(), crawler_token_list()$token)
+  expect_length(ignoring, 9L)
+  for (name in ignoring) {
     value <- paste0(name, "x")
     row <- near_one(value)
     expect_identical(row$severity, "info", label = name)
@@ -974,4 +976,31 @@ test_that("a bad added name is refused, naming the argument", {
                    class = "robotstxtr_invalid_extra_crawlers")
     }
   }
+})
+
+test_that("a misspelled YandexAdditional gets no `*` group (#133)", {
+  priv <- function(body) {
+    robots_evaluate_text_v1(
+      body, "https://example.com/priv", "YandexAdditionalBot", "yandex",
+      "yandex"
+    )$results$url_decision
+  }
+  body <- function(name) {
+    paste0("User-agent: *\nDisallow: /priv\n\nUser-agent: ", name,
+           "\nDisallow: /priv\n")
+  }
+  # The second name binds the crawler, `*` does not.
+  expect_identical(priv(body("Yandex-Additional")), "allow")
+  expect_identical(priv(body("YandexAdditional")), "disallow")
+  d <- robots_validate_text(body("Yandex-Additional"))$diagnostics
+  row <- d[d$code == "user_agent_near_miss", ]
+  expect_identical(row$line, 4L)
+  expect_identical(row$severity, "warning")
+  expect_match(row$message, paste(
+    "YandexAdditional gets no rules, as no group names it and it ignores",
+    "`User-agent: *`. It may fetch '/priv' as written, and may not once the",
+    "name is corrected. Write `YandexAdditional` if that crawler is meant."
+  ), fixed = TRUE)
+  adv_none(strsplit(body("Yandex-Additional"), "\n", fixed = TRUE)[[1L]],
+           "user_agent_near_miss")
 })

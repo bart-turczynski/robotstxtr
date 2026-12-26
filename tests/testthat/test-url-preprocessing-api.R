@@ -432,3 +432,74 @@ test_that("repeated URLs preprocess once per distinct URL in a batch", {
   expect_identical(counts$rfc3986, 3L)
   expect_identical(counts$whatwg, 3L)
 })
+
+test_that("the matchers agree on what a URL without a scheme is (#141)", {
+  # A "://" after the first `/` or `?` belongs to the path or the query.
+  urls <- c(
+    "/go", "/go?u=https://b.test/private",
+    "a.test/go?u=https://b.test/private", "/go/https://b.test/private",
+    "//a.test/private", "a.test?next=/private",
+    "a.test/go#https://b.test/private"
+  )
+  n <- length(urls)
+  read <- function(backend, mode) {
+    robots_evaluate_text_v1(
+      "User-agent: *\nDisallow: /private\n", urls, "FooBot",
+      robots_policy_ruleset = "rfc9309", matcher_backend = backend,
+      url_normalization = mode
+    )$results
+  }
+  for (mode in c("none", "rfc3986", "whatwg")) {
+    google <- read("google", mode)
+    expect_identical(google$url_decision,
+                     replace(rep("allow", n), 5L, "disallow"), info = mode)
+    for (backend in c("bing", "yandex")) {
+      rows <- read(backend, mode)
+      info <- paste(backend, mode)
+      expect_identical(rows$reason, rep("invalid_request_target", n),
+                       info = info)
+      expect_identical(rows$url_decision, rep(NA_character_, n), info = info)
+    }
+  }
+})
+
+test_that("\"whatwg\" keeps the case of an escape in the query (#142)", {
+  body <- "User-agent: *\nDisallow: /s?u=%2fprivate\n"
+  url <- "https://a.test/s?u=%2fprivate"
+  for (mode in c("rfc3986", "whatwg", "none")) {
+    for (backend in c("google", "bing", "yandex")) {
+      row <- robots_evaluate_text_v1(
+        body, url, "FooBot", "google", backend, url_normalization = mode
+      )$results
+      info <- paste(mode, backend)
+      expect_identical(row$url_decision, "allow", info = info)
+      expect_identical(row$matcher_url, url, info = info)
+      expect_identical(row$url_preprocessing_note, NA_character_, info = info)
+      expect_false(isTRUE(row$preprocessing_disagreement), info = info)
+    }
+  }
+  # As Node 26 serializes them: https://url.spec.whatwg.org/#query-state. Not a
+  # named vector: R would translate the names, and the C locale has no "\u00e9".
+  given <- c(
+    "http://a.test/%2f?q=%2f%2F&r=%aB",
+    "http://a.test/?q=100%private",
+    "http://a.test/?a b%e9'\u00e9\"",
+    "http://a.test/?%\tae \n#%ff",
+    "http://a.test/?%ae \n",
+    "http://a.test/?%2f?%3f#a?%3f",
+    "http://a.test/#?%2f",
+    "http://a.test/?"
+  )
+  serialized <- c(
+    "http://a.test/%2f?q=%2f%2F&r=%aB",
+    "http://a.test/?q=100%private",
+    "http://a.test/?a%20b%e9%27%C3%A9%22",
+    "http://a.test/?%ae%20#%ff",
+    "http://a.test/?%ae",
+    "http://a.test/?%2f?%3f#a?%3f",
+    "http://a.test/#?%2f",
+    "http://a.test/?"
+  )
+  expect_identical(sub("#.*$", "", whatwg_serialize_v1(given)),
+                   sub("#.*$", "", serialized))
+})

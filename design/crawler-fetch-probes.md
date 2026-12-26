@@ -170,7 +170,9 @@ the same client made both. Googlebot desktop fetched robots.txt and Googlebot sm
 - **What the package does with this.** The fetch follows five redirects by default for every ruleset, as one setting
   (`redirect_limit`). Since ADR 0001's amendment of 2026-12-23 each ruleset also reads the chain's length: past 5 under
   `google`, 5 under `yandex` and 10 under `bing` a file that was reached is not credited to that engine
-  (`engine_redirect_limits_v1()`). Ten is the number above. Yandex keeps five: one date of four is too little to move
+  (`engine_redirect_limits_v1()`). Ten is the number above. Since 2026-12-26 `bing` answers `allow_all` `[observed]`
+  for a chain past ten, as the table above shows (#125). A fetch that stopped sooner stays undecided, since Bingbot
+  would go on. Yandex keeps five: one date of four is too little to move
   it, so on a chain of exactly five robotstxtr reads a file that YandexBot did not ask for on that date.
 
 ### Escape observations on `rl300`

@@ -13,9 +13,9 @@ corpus_read_records <- function(dir) {
   if (!file.exists(cases_path)) {
     return(list(error = sprintf("cases.json not found: %s", cases_path)))
   }
-  records <- tryCatch(
+  records <- catch_error(
     jsonlite::fromJSON(cases_path, simplifyVector = FALSE),
-    error = function(e) e
+    function(e) e
   )
   if (inherits(records, "error")) {
     return(list(error = sprintf("cases.json is not valid JSON: %s",
@@ -93,7 +93,7 @@ corpus_duplicate_errors <- function(case_ids) {
 
 # Determinism: re-serialize and compare bytes with the committed file.
 corpus_canonical_errors <- function(records, dir, serialize) {
-  reserialized <- tryCatch(serialize(records), error = function(e) e)
+  reserialized <- catch_error(serialize(records), function(e) e)
   if (inherits(reserialized, "error")) {
     return(sprintf("Re-serialization failed: %s",
                    conditionMessage(reserialized)))

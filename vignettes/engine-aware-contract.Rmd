@@ -98,17 +98,18 @@ y$results[c("preprocessing_disagreement", "disagreement_clients")]
 
 ## Explicit non-decisions
 
-A row that cannot be evaluated says so, and never falls back to Google. One
-case is a product token that RFC 9309 does not allow, which may hold only
-letters, `_` and `-`:
+A matcher that cannot decide a row says so in `matcher_status` and `reason`,
+and the row's `url_decision` is `NA`. No other matcher takes its place. The
+Bing matcher, for example, stops at a line over 65,536 bytes, a limit of this
+package and not of Bing:
 
 ```{r}
 robots_evaluate_text_v1(
-  robots,
+  paste0("# ", strrep("x", 70000), "\n", robots),
   "https://example.com/private/report",
-  robots_product_token = "my bot",
-  robots_policy_ruleset = "assumed_rfc9309",
-  matcher_backend = "rfc9309"
+  robots_product_token = "bingbot",
+  robots_policy_ruleset = "bing",
+  matcher_backend = "bing"
 )$results[c("matcher_status", "reason", "url_decision")]
 ```
 
@@ -140,11 +141,10 @@ documents for those crawlers: `Googlebot-Image` falls back to a `Googlebot`
 group before `*`, and the AdsBot family ignores `*`; the `group_token` column
 says whose group decided. For any other token, or under any other ruleset,
 the result is not a claim about the crawler that token names. The Yandex and
-Bing backends publish the crawlers whose group selection has evidence:
+Bing backends model the crawlers in their supported profiles:
 
 ```{r}
 contract <- robots_engine_contract_v1()
-contract$matcher_availability
 contract$matcher_capability$yandex$supported_profiles[
   c("profile_id", "accepted_token", "profile_revision")
 ]
@@ -153,17 +153,21 @@ contract$matcher_capability$bing$supported_profiles[
 ]
 ```
 
-Any other token gets a decision too. `group_selection_provenance` says that
-its group selection is this project's choice, not evidence:
+For those crawlers, the group is chosen as the vendor's own tester was seen to
+choose it (`tester_observed`). Any other token gets a generic rule, the groups
+that name it whole, else `*`. That rule is this package's choice
+(`project_behavior`), not a claim about the crawler:
 
 ```{r}
 robots_evaluate_text_v1(
   robots,
-  "https://example.com/private/report",
-  robots_product_token = "YandexImages",
+  rep("https://example.com/private/report", 2),
+  robots_product_token = c("YandexBot", "YandexImages"),
   robots_policy_ruleset = "yandex",
   matcher_backend = "yandex"
-)$results[c("url_decision", "group_selection", "group_selection_provenance")]
+)$results[c(
+  "robots_product_token", "url_decision", "group_selection_provenance"
+)]
 ```
 
 The Yandex and Bing backends are independent, unofficial compatibility

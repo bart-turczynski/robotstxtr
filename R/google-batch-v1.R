@@ -13,10 +13,11 @@
 
 # Whether a Google batch holds a row the row matcher refuses: a body that is
 # not raw, a URL or product token that is not a string, or a "bytes"-marked
-# URL. evaluate_rows_v1() sends none of these. The batch would refuse them
-# too, but in its own order (every URL before any body, every body before any
-# token), so match_google_batch_v1() hands such a batch to the row matcher,
-# whose first failing row then decides the error, as it always has.
+# URL. evaluate_rows_v1() sends none of these (bytes_as_utf8_v1()). The batch
+# would refuse them too, but in its own order (every URL before any body,
+# every body before any token), so match_google_batch_v1() hands such a batch
+# to the row matcher, whose first failing row then decides the error, as it
+# always has.
 google_batch_refused_v1 <- function(bodies, urls, product_tokens) {
   !all(vapply(bodies, is.raw, logical(1L))) ||
     !is.character(urls) || !is.character(product_tokens) ||

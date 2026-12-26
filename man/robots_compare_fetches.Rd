@@ -149,8 +149,9 @@ check, not as what a crawler sees.
 Every request follows the \code{\link[=robots_fetch]{robots_fetch()}} policy and its \pkg{ssrfr}
 guard: the same redirect rules, size limit, timeout and refusals. A refused
 origin makes no request. Nothing is cached between observations, and no
-allow or disallow decision is computed: read a body with \code{\link[=robots_body]{robots_body()}}
-on the observation's \code{body}, or match it with \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}}.
+allow or disallow decision is computed: read a stored body as text with
+\code{rawToChar(x$observations$body[[1]])}, or give the raw vector to
+\code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}} to match it.
 }
 \section{Request budget and order}{
 
@@ -180,13 +181,24 @@ body included, since the bytes after the cut are unknown: it always gets a
 label of its own. \code{body_label} is \code{NA} when there is no stored body.
 
 \code{comparison} counts the distinct values of \code{fetch_outcome}, \code{http_status},
-\code{effective_url}, \code{redirect_count}, \code{terminal_redirect_reason},
-\code{body_label}, \code{body_size}, \code{content_type} and \code{content_flag} over the
-completed observations, those with \code{observation_status} \code{"response"},
-\code{"acquisition_failure"} or \code{"refused"}. \code{NA} counts as a value. The seven
-cache columns are kept on \code{observations} but not compared: \code{date} and
-\code{age} differ from one request to the next by nature. Nor is
-\code{content_encoding}, also kept.
+\code{effective_url}, \code{redirect_count}, \code{redirect_hops},
+\code{terminal_redirect_reason}, \code{safety_block_reason}, \code{body_label},
+\code{body_size}, \code{content_type} and \code{content_flag} over the completed
+observations, those with \code{observation_status} \code{"response"},
+\code{"acquisition_failure"} or \code{"refused"}. \code{effective_url}, \code{body_label},
+\code{body_size}, \code{content_type} and \code{content_flag} describe an answer, so they
+count the observations with \code{"response"} alone. \code{NA} counts as a value.
+
+\code{redirect_hops} compares the status and the target of every redirect, as
+text: \code{"301 https://www.example.com/robots.txt"}, further hops after
+\code{" -> "}, the status alone where the redirect names no usable target, and
+\code{""} for no redirect. It is the field that differs when a
+server redirects two agents to different places and the chain ends there,
+at \code{redirect_limit} or at a refused target.
+
+The seven cache columns are kept on \code{observations} but not compared: \code{date}
+and \code{age} differ from one request to the next by nature. Nor are
+\code{content_encoding}, \code{transport_error_kind} and \code{error_message}, also kept.
 
 \code{observation_status} keeps a transient failure apart from a content
 difference: \code{"response"} (the server answered, whatever its status,

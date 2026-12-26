@@ -69,9 +69,12 @@ validation_log <- function(raw_lines) {
 # the file, engine_views()), `groups` (validation_groups()), `hidden` (the
 # values holding a second directive key), `has_bom`, `bom_lines` (those with a
 # mark out of place, misplaced_bom_lines()), `nul_counts` (by line),
-# `bad_utf8` (the lines that are not well-formed UTF-8), `body_truncated` and
-# `over_window` (the stored body is longer than Google's window).
-validation_document <- function(bytes, stored_bytes, body_truncated) {
+# `bad_utf8` (the lines that are not well-formed UTF-8), `body_truncated`,
+# `over_window` (the stored body is longer than Google's window),
+# `claude_refuses` (it is longer than Claude's fetcher takes) and `own`,
+# the crawlers with a reader of their own (own_readers(), within `budget`).
+validation_document <- function(bytes, stored_bytes, body_truncated,
+                                budget = NULL) {
   reading <- google_body_reading(bytes, all = TRUE)
   raw_lines <- google_body_split(bytes, reading$lines)
   views <- engine_views(bytes, reading$groups$rules$line, raw_lines)
@@ -80,7 +83,7 @@ validation_document <- function(bytes, stored_bytes, body_truncated) {
   groups <- hidden_directive_groups(
     validation_groups(reading, raw_lines, views), hidden, reading$lines$inside
   )
-  list(
+  doc <- list(
     bytes = bytes, stored_bytes = stored_bytes, raw_lines = raw_lines,
     inside = reading$lines$inside, parsed = reading$parsed, views = views,
     groups = groups, hidden = hidden,
@@ -94,8 +97,12 @@ validation_document <- function(bytes, stored_bytes, body_truncated) {
     # sequence a NUL splits (`\xC3\0\xA9`) is not (ROBO-xuusttbp).
     bad_utf8 = which(!vapply(raw_lines, validation_utf8_line, logical(1L))),
     body_truncated = body_truncated,
-    over_window = length(stored_bytes) > google_body_limit()
+    over_window = length(stored_bytes) > google_body_limit(),
+    claude_refuses = file_over_size(length(stored_bytes), body_truncated,
+                                    claude_refusal_limit_v1())
   )
+  doc$own <- own_readers(doc, budget)
+  doc
 }
 
 # `groups` (validation_groups()) with the User-agent lines whose value holds a
@@ -264,14 +271,13 @@ report_bing_unicode <- function(doc, log) {
   # The two crawlers' parses, asked only for a line that has a finding.
   delayedAssign("reads", bing_crawler_reads(doc$views))
   delayedAssign("selected", bing_rule_selection(reads, length(raw_lines)))
+  delayedAssign("twins", bing_escaped_twins(reads, length(raw_lines)))
   for (k in order(lines)) {
     line <- lines[[k]]
     inert <- bing_unicode_rule_diagnostic(raw_lines[[line]], whose[[k]])
     # Only when no character from the inert set already drops the rule.
-    found <- if (is.null(inert)) {
-      bing_raw_rule_diagnostic(raw_lines[[line]], whose[[k]])
-    }
-    if (is.null(inert) && is.null(found)) {
+    raw <- if (is.null(inert)) bing_raw_rule(raw_lines[[line]])
+    if (is.null(inert) && is.null(raw)) {
       next
     }
     readers <- whose[[k]]
@@ -280,8 +286,8 @@ report_bing_unicode <- function(doc, log) {
       next
     }
     if (is.null(inert)) {
-      found <- bing_raw_rule_diagnostic(raw_lines[[line]], whose[[k]], readers,
-                                        bing_rule_siblings(reads, line))
+      found <- bing_raw_rule_diagnostic(raw, whose[[k]], readers,
+                                        twins[[line]])
       log$add(line, "warning", "bing_rule_raw_non_ascii", found$directive,
               found$message)
     } else {
@@ -406,7 +412,29 @@ validation_repeats <- function(doc, tied, escape_twin, is_prefix) {
       repeated_everywhere(groups, views, readings, duplicates, twins),
     ]
   }
-  list(tied = tied, duplicates = duplicates)
+  idle_rules_kept(list(tied = tied, duplicates = duplicates), groups, views,
+                  which(is_prefix))
+}
+
+# The rows `found` of validation_repeats(), each with what it adds where
+# deleting the rules they call idle would join two groups (#131). A repeat only
+# through a cut is idle for Google alone, so nobody is told to delete it.
+idle_rules_kept <- function(found, groups, views, prefix_lines) {
+  tied <- vapply(found$tied, `[[`, integer(1L), "line")
+  repeats <- which(!found$duplicates$cut_only)
+  at <- c(tied, found$duplicates$line[repeats])
+  if (length(at) == 0L) {
+    return(found)
+  }
+  note <- idle_rule_keep_note(groups, views, at, prefix_lines)
+  found$tied <- Map(function(row, note) {
+    row$message <- paste0(row$message, note)
+    row
+  }, found$tied, note[seq_along(tied)])
+  found$duplicates$message[repeats] <- paste0(
+    found$duplicates$message[repeats], note[length(tied) + seq_along(repeats)]
+  )
+  found
 }
 
 # --- The loop over each directive --------------------------------------------
@@ -501,6 +529,7 @@ validation_loop <- function(doc, known, log, robots_url) {
     out[groups$rules$line] <- groups$rules$group %in% named
     out
   })
+  later("own_notes", own_group_notes(doc))
   later("bom_line", seq_along(doc$raw_lines) %in% doc$bom_lines)
   later("rsl", validation_rsl_rows(doc))
   later("rsl_row", {
@@ -783,17 +812,22 @@ report_empty_rule <- function(loop, at) {
     # An empty Disallow is the allow-all idiom (robotstxt.org's original
     # standard; RFC 9309 section 2.2 admits an empty pattern), so it is
     # info, not a warning (ROBO-vyystald). It still ends the User-agent
-    # run, so a named group's crawlers leave `*` for it (section 2.2.1).
+    # run, so a named group's crawlers leave `*` for it (section 2.2.1), but
+    # for one whose own reader gives it other rules (own_group_notes()).
     # A line holding a NUL, and one outside any group, keep
     # empty_rule_value below.
+    rules <- loop$doc$groups$rules
+    note <- loop$own_notes[[as.character(
+      rules$group[match(at$line, rules$line)]
+    )]]
     loop$log$add(at$line, "info", "allow_all_disallow", at$type, paste0(
       "An empty Disallow value adds no restriction; the group's other ",
       "rules still apply.",
-      if (loop$rule_in_named_group[[at$line]]) {
+      if (loop$rule_in_named_group[[at$line]] && !identical(note, "")) {
         paste0(" The crawlers this group names follow it, merged with ",
                "any other group naming them",
                if (loop$has_global_group) ", and not the `User-agent: *` group",
-               ".")
+               ".", note)
       }
     ))
     return(invisible())
@@ -992,6 +1026,7 @@ report_whole_file <- function(doc, directives, log, raw_input, http_status) {
     )
   }
   report_missing_rules(doc, rule_count, log)
+  report_size_limits(doc, log)
   list(html = html, wide = wide)
 }
 
@@ -1073,6 +1108,44 @@ report_missing_rules <- function(doc, rule_count, log) {
              "restrictions on crawling.")
     )
   }
+}
+
+# Whether a file of which `stored` bytes were kept is longer than `limit`: a
+# body `cut` at max_bytes has at least one byte more.
+file_over_size <- function(stored, cut, limit) {
+  stored > limit || (cut && stored >= limit)
+}
+
+# The file_over_size_limit row (#134): what Google, Yandex and Claude's fetcher
+# make of a file longer than they take, and what the other rows then speak of.
+# A crawler that refuses the file is in none of them.
+report_size_limits <- function(doc, log) {
+  if (!doc$claude_refuses) {
+    return(invisible())
+  }
+  size <- function(n) formatC(n, format = "d", big.mark = ",")
+  unread <- which(!doc$inside)
+  log$add(NA_integer_, "warning", "file_over_size_limit", NA_character_, paste0(
+    "The file is ", if (doc$body_truncated) "more than ",
+    size(length(doc$stored_bytes)), " bytes long.",
+    if (length(unread) > 0L) {
+      sprintf(paste(
+        " Google reads the first %s bytes only, up to line %d; the package's",
+        "Bing matcher reads the whole file. The rows about groups and rules",
+        "speak of the lines up to there, for every crawler; a row on a later",
+        "line says how that line is written, not what Google does with it."
+      ), size(google_body_limit()), unread[[1L]] - 1L)
+    },
+    if (doc$over_window) {
+      paste(" Yandex documents that it takes a file over 500 KB as one that",
+            "allows everything.")
+    },
+    sprintf(paste(
+      " Claude-User, Anthropic's fetcher, was observed to fetch no page of a",
+      "site whose file is over %s bytes, whatever its rules say, so no row",
+      "speaks for it."
+    ), size(claude_refusal_limit_v1()))
+  ))
 }
 
 # How many Allow and Disallow rules appear only once the NULs are removed.

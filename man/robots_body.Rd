@@ -40,7 +40,8 @@ Selection follows the \code{robots$source_id} column. If \code{source_id} is \co
 If \code{source_id} is \code{NULL} and the object holds more than one source, the call
 is
 ambiguous and raises a package error rather than choosing silently. An
-unknown \code{source_id} is also a package error. A result of
+unknown \code{source_id} is also a package error, and so is a result without any
+source, such as one whose URLs were all invalid. A result of
 \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} called with \code{destination_robots = TRUE} also
 holds destination rows: name one by its \code{source_id} (\code{destination_1} and
 so on, as \code{results$destination_source_id} gives it) to read its body.

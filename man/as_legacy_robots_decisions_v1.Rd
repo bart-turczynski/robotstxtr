@@ -76,6 +76,9 @@ API (\code{policy_action = "disallow_all"}, a robots.txt over 500,000 bytes; see
 \code{decision_source = "policy_disallow_all"} and no matched line, supplied
 or fetched. The \code{policy_note} column is not carried over. Rows built
 without those readers convert as before.
+
+A result saved by an earlier version converts too. What that version did not
+record is \code{NA}.
 }
 \examples{
 # Build a v1 engine result offline, then adapt it for a legacy consumer.

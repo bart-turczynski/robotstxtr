@@ -16,7 +16,9 @@ redirect_minimum_v1 <- 5L
 # - google: five, then "treats it as a 404" [documented].
 # - yandex: no documented count; five is the package's fallback. One date of
 #   log evidence shows four, too little to move it.
-# - bing: ten, observed on three dates; past ten is unknown.
+# - bing: ten, observed on five dates (15, 19, 21, 23 and 24 December 2026);
+#   past ten it crawled the host as if it had no robots.txt, on the first
+#   four of them (design/crawler-fetch-probes.md).
 # - rfc9309 and assumed_rfc9309: NA, no maximum. RFC 9309 section 2.3.1.2 asks
 #   for at least five and only permits (MAY) giving up past them, so a
 #   compliant crawler may read the file wherever the chain ends.

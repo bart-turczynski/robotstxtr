@@ -278,9 +278,11 @@ test_that("an empty result displays its header", {
   }
 })
 
-test_that("the last line names the destination tables a call added", {
+test_that("the hint names the destination tables a call added", {
   x <- leak_objects()
-  last <- function(x) utils::tail(capture.output(print(x)), 1L)
+  last <- function(x) {
+    grep("^URLs and other", capture.output(print(x)), value = TRUE)
+  }
   expect_match(last(x$fetches), "$destinations, $destination_map",
                fixed = TRUE)
   expect_match(
@@ -289,6 +291,9 @@ test_that("the last line names the destination tables a call added", {
     fixed = TRUE
   )
   expect_no_match(last(x$decisions), "destination")
+  expect_match(capture.output(print(x$fetches)),
+               "To print $robots or $destinations without the files: x$robots[",
+               fixed = TRUE, all = FALSE)
 })
 
 test_that("an element a caller added to a comparison is not displayed", {
@@ -299,4 +304,58 @@ test_that("an element a caller added to a comparison is not displayed", {
   x$leaknote <- "leaktext"
   x$leaktable <- data.frame(leak = 1)
   expect_identical(capture.output(print(x)), plain)
+})
+
+test_that("the hint for a table with files prints no file (#147)", {
+  file <- paste0("User-agent: *\n", strrep("# 0123456789\n", 39000L))
+  local_fake_ssrfr(function(req) fake_response(200L, body = file))
+  urls <- c("https://a.test/", "https://b.test/")
+  objects <- list(
+    robots = robots_fetch(urls),
+    # nolint next: duplicate_argument_linter. The name is the table's.
+    robots = allowed_by_robots_url(urls, "examplebot"),
+    evidence = robots_evaluate_text_v1(
+      file, urls, "examplebot", "google", "google"
+    ),
+    observations = robots_compare_fetches(urls, max_requests = 2L),
+    documents = robots_compare_documents(
+      data.frame(document_id = c("a", "b"), url = urls, order = 1:2),
+      tokens = "examplebot", readers = "google", max_requests = 2L
+    )
+  )
+  for (i in seq_along(objects)) {
+    x <- objects[[i]]
+    table <- names(objects)[[i]]
+    hint <- grep("^To print", capture.output(print(x)), value = TRUE)
+    expect_length(hint, 1L)
+    expect_match(hint, paste0("$", table, " without"), fixed = TRUE)
+    shown <- capture.output(
+      print(eval(str2lang(sub("^.*the files: ", "", hint))))
+    )
+    expect_lt(sum(nchar(shown)), 20000L)
+  }
+  # No file, no such line.
+  refused <- robots_fetch("http://127.0.0.1/")
+  expect_no_match(capture.output(print(refused)), "To print")
+})
+
+test_that("a result with a table taken out says so when shown (#147)", {
+  local_fake_ssrfr(function(req) fake_response(200L, body = "User-agent: *\n"))
+  fetches <- robots_fetch("https://a.test/")
+  x <- fetches
+  x$robots <- NULL
+  expect_identical(format(x), "<robots_fetches>: 1 input, no $robots table")
+  shown <- capture.output(print(x))
+  expect_match(shown, "see [$]map$", all = FALSE)
+  expect_no_match(shown, "To print")
+  # Every table of every object, one at a time and all together.
+  for (x in leak_objects()) {
+    for (table in c(as.list(names(x)), list(names(x)))) {
+      cut <- x
+      cut[table] <- NULL
+      class(cut) <- class(x)
+      expect_no_error(capture.output(print(cut), str(cut)))
+      expect_length(format(cut), 1L)
+    }
+  }
 })

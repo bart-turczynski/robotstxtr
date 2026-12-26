@@ -156,11 +156,14 @@ object files in `/src/src`, and `src/Makevars` declares no header dependencies.
   `fetch_allow_ranges` entry.
 - **Medium**: denial of service from small untrusted input: a body or URL that makes a
   matcher take unbounded CPU or memory (the Bing core is meant to stop at
-  `kMaxMatcherWorkUnits`; the Google, Yandex and `rfc9309` matchers have no work cap. The `rfc9309`
+  `kMaxMatcherWorkUnits`; the Google and Yandex matchers have no work cap. The `rfc9309`
   matcher's work on a rule grows with path length times rule length, as Google's does, but it is
-  R code and repeats a rule for up to 72 readings of the standard, each with and without letter
-  case. A rule of a few KB against a path of thousands of characters can take over half a minute,
-  and a larger file minutes), a compressed
+  R code and repeats a rule for up to 144 readings of the standard, each with and without letter
+  case. Past `rfc9309_work_limit_v1()` of that work it tries no further readings. The
+  first reading always runs in full, so a file of 500 KB made of `a*` against a path of 8,000
+  octets can still take minutes; only refusing to answer would bound that. One more reading can
+  start just below the limit, and the work outside rule matching is bounded by the 512 readings
+  alone), a compressed
   response whose decoded size gets past `max_bytes`, a fetch that escapes `timeout` or
   `redirect_limit`, or a crash of the R process (segfault, `std::terminate`, an
   uncaught C++ exception), as opposed to a classed R error.
