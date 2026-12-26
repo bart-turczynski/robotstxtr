@@ -2,7 +2,7 @@
 
 robotstxtr runs fleet-ci's tiered CI (seor ADR 0012). `.gitlab-ci.yml`
 includes fleet-ci's `templates/r-package.yml`, pinned by commit SHA (v1.6.0
-plus the sanitizer cache and the short C run, `bc6f6b0b`), and sets package variables and two jobs of its own: `x-floor`,
+plus the sanitizer cache, the short C run and the gate on a server, `949421cd`), and sets package variables and two jobs of its own: `x-floor`,
 in place of the template's `t2-floor` (`FLEET_FLOOR: "false"`; "Gaps
 accepted", below), and `x-macos`, the macOS check ("macOS", below);
 `.fleet-ci.yml` holds the local gate's settings, and
@@ -322,7 +322,7 @@ would inherit it.
   ssrfr's floor leg hit. The 2026-10-30 run above did not meet it, because
   `robots_origin()` then parsed without `url_standard`. Since ROBO-bbnrfsky
   every rurl parse in `R/` names its `url_standard`: `"whatwg"`, except
-  that `origin_reading_split()` also reads the raw authority with
+  that `origin_host_split()` also reads the raw authority with
   `"rfc3986"` on purpose, to find a URL the two readings split. So
   bracketed IPv6 origins reach the padding code. No test calls
   `robots_origin()` on a bracketed address directly. The indirect pin is

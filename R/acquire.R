@@ -149,7 +149,8 @@ acquire_policy <- function(settings) {
     max_response_size = settings[["max_bytes"]],
     max_header_bytes = acquire_max_header_bytes,
     max_header_fields = acquire_max_header_fields,
-    user_agent = settings[["fetch_user_agent"]],
+    # Marked, so curl sends its bytes as written in a C session too (#119).
+    user_agent = url_native_as_utf8_v1(settings[["fetch_user_agent"]]),
     truncate_body = TRUE,
     allow_downgrade = identical(settings[["safety_level"]], "crawler")
   )
@@ -696,9 +697,21 @@ acquire_diagnostic <- function(url, policy, request, from) {
 }
 
 acquire_private <- function(binding) {
+  if (!capture_keeps_errors()) {
+    return(ssrfr::ssrf_fetch_private(
+      binding, header_bytes = 65536L, failure_bytes = 1048576L, reports = TRUE
+    ))
+  }
   ssrfr::ssrf_fetch_private(
-    binding, header_bytes = 65536L, failure_bytes = 1048576L, reports = TRUE
+    binding, header_bytes = 65536L, failure_bytes = 1048576L, reports = TRUE,
+    errors = TRUE
   )
+}
+
+# Can this ssrfr keep what curl said of a failed attempt (ssrfr#29)? A build
+# from before that has no such argument, and its captures leave `errors` out.
+capture_keeps_errors <- function(fetch = ssrfr::ssrf_fetch_private) {
+  "errors" %in% names(formals(fetch))
 }
 
 capture_record <- function(binding, outcome) {
@@ -742,6 +755,40 @@ capture_prepare <- function(capture, url, policy, request, from) {
   value
 }
 
+# The private components of one fetch, as ssrfr gave them. A payload that is
+# unavailable or cut short marks the capture as incomplete.
+capture_private <- function(capture, fetched) {
+  payloads <- c("headers", "failure_prefix",
+                if (capture_keeps_errors()) "errors")
+  private <- list(attempt = fetched$capture$attempt)
+  for (key in c(payloads, "reported_method", "reported_http_version")) {
+    component <- capture_write(capture, capture_component(fetched, key))
+    if (isTRUE(component$capped) ||
+          (key %in% payloads && identical(component$state, "unavailable"))) {
+      capture$loss <- TRUE
+    }
+    private[[key]] <- component
+  }
+  # Its own capture_write(): a component of a shape this cannot read is a
+  # loss, and the hop keeps everything else.
+  capture_write(capture, if (capture_errors_lost(private$errors)) {
+    capture$loss <- TRUE
+  })
+  private
+}
+
+# Was an attempt left out of the `errors` component, or the text of one cut
+# short or unreadable?
+capture_errors_lost <- function(component) {
+  if (!identical(component$state, "available")) {
+    return(FALSE)
+  }
+  length(component$attempts) == 0L || isTRUE(component$omitted > 0) ||
+    any(vapply(component$attempts, function(attempt) {
+      is.null(attempt$message) || isTRUE(attempt$capped)
+    }, logical(1L)))
+}
+
 capture_fetch <- function(capture, binding) {
   start <- capture_write(capture, capture_clock())
   fetched <- acquire_call(acquire_private(binding), private = TRUE)
@@ -765,18 +812,7 @@ capture_fetch <- function(capture, binding) {
     hop$location <- binding$state$location
     hop$ambiguous_location <- identical(value$detail$check, "location") ||
       isTRUE(binding$state$location_count > 1L)
-    private <- list(attempt = fetched$capture$attempt)
-    for (key in c("headers", "failure_prefix", "reported_method",
-                  "reported_http_version")) {
-      component <- capture_write(capture, capture_component(fetched, key))
-      payload <- key %in% c("headers", "failure_prefix")
-      if (isTRUE(component$capped) ||
-          (payload && identical(component$state, "unavailable"))) {
-        capture$loss <- TRUE
-      }
-      private[[key]] <- component
-    }
-    hop$private <- private
+    hop$private <- capture_private(capture, fetched)
     capture$hops[[i]] <- hop
   })
   value

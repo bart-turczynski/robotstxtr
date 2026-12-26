@@ -100,7 +100,9 @@
 #'   smaller value is accepted but falls below that floor.
 #' @param fetch_user_agent `NULL` (use the package fetch user agent) or a single
 #'   non-empty character HTTP user agent to send instead. This is never the
-#'   matcher `user_agent`.
+#'   matcher `user_agent`. It is the only header you can set: no other header,
+#'   cookie or login is taken or sent. For a site behind a login, read its
+#'   `robots.txt` yourself and give the text to [robots_evaluate_text_v1()].
 #'
 #' @return An S3 object of class `robots_decisions`: a named list with two
 #'   components, `results` (one row per input URL, in input order) and `robots`
@@ -170,11 +172,11 @@ allowed_by_robots_url <- function(url, user_agent, timeout = 10,
   # malformed, non-HTTP(S), or split apart by the WHATWG reading the key uses
   # and the raw string the matcher reads: robots_origin() returns NA for
   # exactly those (it encodes the scheme guard, the rurl parse and
-  # origin_reading_split(), ROBO-bbnrfsky). URL validity is checked BEFORE
+  # origin_raw_split(), ROBO-bbnrfsky). URL validity is checked BEFORE
   # user-agent validity so each invalid row has one deterministic primary error
   # class. A row is fetch-eligible only when BOTH are valid; a valid-URL /
   # invalid-UA row is excluded and never triggers a request (detachment rule).
-  origin <- vapply(url, robots_origin, character(1L), USE.NAMES = FALSE)
+  origin <- robots_origin(url)
   url_valid <- !is.na(origin)
   ua_valid <- !is.na(user_agent) & user_agent != ""
   eligible <- url_valid & ua_valid
@@ -278,6 +280,8 @@ destination_decision_columns <- function(followed, url, user_agent,
 match_source_rows <- function(robots, url, user_agent, source_id_col,
                               fetch_outcome_col) {
   n <- length(url)
+  url <- url_native_as_utf8_v1(url)
+  user_agent <- url_native_as_utf8_v1(user_agent)
   # --- Decode each fetched source body to the matcher string ONCE (PRD 6.2
   # bridge): `decode_matcher_body()` ends each line at its first NUL byte, as
   # Google's parser does (ROBO-pvqrfvol), and marks the result UTF-8
@@ -297,8 +301,8 @@ match_source_rows <- function(robots, url, user_agent, source_id_col,
 
   # --- Match fetched rows (PRD 6.2). Group by (source body, user_agent) so each
   # distinct body+UA combo runs the vectorized matcher exactly once, over the
-  # rows' ORIGINAL url strings (unchanged). Non-fetched rows never reach the
-  # matcher and keep allowed = NA / matching_line = NA.
+  # rows' ORIGINAL url strings (their bytes unchanged). Non-fetched rows never
+  # reach the matcher and keep allowed = NA / matching_line = NA.
   allowed <- rep(NA, n)
   matching_line <- rep(NA_integer_, n)
   fetched_idx <- which(fetch_outcome_col == "fetched")

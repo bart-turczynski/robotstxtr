@@ -37,7 +37,10 @@ robots.txt file; a smaller value is accepted but falls below that floor.}
 \item{fetch_user_agent}{\code{NULL} (use the package fetch user agent) or a single
 non-empty character HTTP user agent to send instead. It must be a valid
 HTTP field value: no control character, and no leading or trailing
-whitespace.}
+whitespace. It is the only header you can set: no other header, cookie or
+login is taken or sent. For a site behind a login, read its
+\code{robots.txt} yourself and give the text to \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}},
+or to \code{\link[=robots_validate_text]{robots_validate_text()}} to validate it.}
 
 \item{safety_level}{A single string: what the fetch may do on the network,
 whatever ruleset reads the outcome. \code{"strict"}, the default, refuses an
@@ -50,9 +53,12 @@ call-level error.}
 \item{fetch_allow_ranges}{A character vector of CIDR ranges, such as
 \code{"10.0.0.0/8"} or \code{"fd00::/8"}, whose addresses are fetched although the
 guard would refuse them, at either safety level: for example to read
-\code{robots.txt} from a trusted intranet host. Defaults to \code{character()},
-which reopens nothing. Each entry is an address and a prefix length with
-no host bits set. The metadata host names are never reopened, and an
+\code{robots.txt} from a trusted intranet host, or from a server on your own
+machine with \code{c("127.0.0.0/8", "::1/128")}. Defaults to \code{character()},
+which reopens nothing. List the smallest range that works: it is open on
+every port, and to redirects too, so any site you fetch from can send the
+request to an address in it. Each entry is an address and a prefix length
+with no host bits set. The metadata host names are never reopened, and an
 entry naming exactly one cloud-metadata endpoint (such as
 \code{"169.254.169.254/32"}) is a call-level error, as is \code{NA}, an empty
 string or any other entry the guard cannot read.}

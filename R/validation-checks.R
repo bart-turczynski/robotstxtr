@@ -487,7 +487,13 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # Groups an AI reader does not obey, and a vendor's tokens named in part
   # (ROBO-frmysrfv).
   run_check("ai_reader_groups", check_frame(
-    ai_reader_group_diagnostics(groups, read = agent_read)
+    ai_reader_group_diagnostics(
+      groups, read = agent_read,
+      literal = function(tokens) {
+        google_agent_literal(raw_lines[agents$line], agents, doc$parsed,
+                             tokens)
+      }
+    )
   ))
   # A Disallow query holding `/`, which Claude-User reads as `%2F`
   # (ROBO-zhoqyxnx). A rule line past Google's 512,000 bytes does not count,

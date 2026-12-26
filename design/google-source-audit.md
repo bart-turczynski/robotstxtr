@@ -31,8 +31,9 @@ answer here is the library's.
   only). These are local compatibility-backend results on the scratch bodies,
   not vendor observations, and they are history: the pins below record the
   backends' current answers on the cases this record promotes, and a
-  deliberate backend correction (ROBO-traxexwm, ROBO-oxfpgdrx) changes those
-  pins, not these counts.
+  deliberate backend correction (after a tester answer listed in
+  [tester-shape-coverage.md](tester-shape-coverage.md), or ROBO-oxfpgdrx)
+  changes those pins, not these counts.
 - **Since then.** ADR 0002 (`design/adr/0002-evaluator-url-preprocessing.md`)
   made `url_normalization = "rfc3986"` the v1 default after the run. Under it
   the v1 facades leave userinfo out, so today `https://u;v@example.com/x` is
@@ -174,7 +175,8 @@ is evidence about what Googlebot does:
 
 Live questions are routed, not answered here: production-crawler evidence to
 ROBO-oxfpgdrx; the field-prefix and AI-training key collisions, and an upstream
-issue, to ROBO-coxzradt; Bing and Yandex tester checks to ROBO-traxexwm.
+issue, to ROBO-coxzradt. What the Bing and Yandex testers answered, and what they
+are still to be asked, is in [tester-shape-coverage.md](tester-shape-coverage.md).
 
 ## Pins
 

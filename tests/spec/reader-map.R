@@ -1,11 +1,12 @@
-# Older R has no tools::sha256sum. Check fixture drift there as in replay.
+# Older R has no tools::sha256sum(), so there the MD5 alone shows fixture drift.
+# Newer R checks both, so an MD5 left out of date fails there too.
 reader_pin <- function(path, sha, key) {
-  if (getRversion() >= "4.5.0") return(identical(spec_sha256_file(path), sha))
   checksums <- c("lab-cases.jsonl" = "3198d6c4f927e62262c30852a7ec022a",
                  "bindings.tsv" = "5b6a2bf6fb66e8f69facc28c59606c1c",
                  bing = "d14cc4ede6924625fddfe4c3f4994c86",
-                 yandex = "b2a8a0282c7d20a1720fd821b36cbdc5")
-  identical(unname(tools::md5sum(path)), checksums[[key]])
+                 yandex = "c87227a448e83db19a9be624ddc0ff77")
+  identical(unname(tools::md5sum(path)), checksums[[key]]) &&
+    (getRversion() < "4.5.0" || identical(spec_sha256_file(path), sha))
 }
 
 # Index the existing scorers. Counts describe assertions, never test results.

@@ -202,6 +202,10 @@ test_that("an empty authority with a path stops the chain at the 3xx", {
                      info = info)
     expect_identical(run$e$safety_block_reason, NA_character_, info = info)
     expect_identical(run$e$final_http_status, 301L, info = info)
+    # ssrfr marks a value that is not UTF-8 as bytes.
+    if (!validUTF8(location)) {
+      Encoding(location) <- "bytes"
+    }
     expect_identical(run$e$location_header, location, info = info)
     expect_identical(run$e$redirect_count, 0L, info = info)
     expect_identical(run$e$effective_url, NA_character_, info = info)

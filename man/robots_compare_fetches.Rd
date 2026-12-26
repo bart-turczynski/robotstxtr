@@ -21,7 +21,10 @@ robots_compare_fetches(
 character column \code{url} and optional columns \code{fetch_user_agent} (the HTTP
 \code{User-Agent} to send; \code{NA}, or no column, sends the package agent
 \verb{robotstxtr/<version>}; each other value must be a valid HTTP field
-value, as in \code{\link[=robots_fetch]{robots_fetch()}}), \code{label} (a name for the report; \code{NA}, or
+value, as in \code{\link[=robots_fetch]{robots_fetch()}}, and it is the only header you can set: no
+other header, cookie or login is taken or sent. For a site behind a
+login, read its \code{robots.txt} yourself and give the text to
+\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}), \code{label} (a name for the report; \code{NA}, or
 no column, gives \code{"variant_<i>"}) and \code{repeats} (how many observations of
 the variant to make, a whole number of at least 1; 1 when absent). Any
 other column, a misspelled one included, is a call-level error. A
@@ -57,9 +60,12 @@ call-level error.}
 \item{fetch_allow_ranges}{A character vector of CIDR ranges, such as
 \code{"10.0.0.0/8"} or \code{"fd00::/8"}, whose addresses are fetched although the
 guard would refuse them, at either safety level: for example to read
-\code{robots.txt} from a trusted intranet host. Defaults to \code{character()},
-which reopens nothing. Each entry is an address and a prefix length with
-no host bits set. The metadata host names are never reopened, and an
+\code{robots.txt} from a trusted intranet host, or from a server on your own
+machine with \code{c("127.0.0.0/8", "::1/128")}. Defaults to \code{character()},
+which reopens nothing. List the smallest range that works: it is open on
+every port, and to redirects too, so any site you fetch from can send the
+request to an address in it. Each entry is an address and a prefix length
+with no host bits set. The metadata host names are never reopened, and an
 entry naming exactly one cloud-metadata endpoint (such as
 \code{"169.254.169.254/32"}) is a call-level error, as is \code{NA}, an empty
 string or any other entry the guard cannot read.}

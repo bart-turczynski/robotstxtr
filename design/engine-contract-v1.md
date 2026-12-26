@@ -1,7 +1,7 @@
 # Engine-aware robots evaluation contract v1
 
 - Contract ID: `robotstxtr.engine-aware/v1`
-- Schema revision: `2026-12-25.1`
+- Schema revision: `2026-12-25.2`
 - First package release: `robotstxtr 0.2.0`
 - Normative policy source: [`engine-profiles.md`](engine-profiles.md)
 
@@ -88,6 +88,12 @@ type, order or value changed.
 Schema revision `2026-12-25.1` (#86, #93) publishes a new `group_selection`
 value, `ranked_names_only`, for `YandexAdditionalBot`, and new matcher revisions
 of both sibling libraries. No column, type or order changed.
+
+Schema revision `2026-12-25.2` (#50) adds the catch-all mode ("The catch-all
+mode", below): the `group_selection` value `wildcard_only`, an evaluated row
+whose `robots_product_token` is `NA`, and the logical column `catch_all` in
+`readers$readers`. No other column, type, order or value changed, and no
+decision did, so no policy or matcher revision moved.
 
 ## Redirect limit and connect timeout
 
@@ -524,7 +530,7 @@ length one or `length(url)` and compared ASCII case-insensitively; anything
 else aborts with `robotstxtr_reader_conflict`, and any other `reader` value
 (`NA`, `"chatgpt_user"` and `"claude_user"` included) with
 `robotstxtr_invalid_reader`. The engine readers need `robots_product_token`,
-as a call without a reader does; `chatgpt`, `claude` and `gemini` default it
+as a call without a reader does, except with `catch_all = TRUE`; `chatgpt`, `claude` and `gemini` default it
 to `ChatGPT-User`, `Claude-User` and `GoogleAgent-URLContext`. With `reader = NULL` the ruleset and
 backend stay required and independent, and no reader is inferred; a call on
 a pair a reader matches returns that reader's rows apart from `reader`, and
@@ -697,12 +703,13 @@ the Google crawler modes: neither reader has a parent token.
   binds Gemini's fetcher" (source S14), with the cells by surface in
   `access-and-blocklists/robots-bindings/bindings.tsv`: a `Google-Extended`
   group binds it, and `*` does in a file with none (the app, the web and
-  the API, 2026-12-08 and 2026-12-09); groups naming only OAI-SearchBot and
+  the API, 2026-12-08 and 2026-12-09, and the `Google-Extended` group on
+  the web again on 2026-12-10); groups naming only OAI-SearchBot and
   Claude-User do not; on the API only, a lone `GoogleAgent-URLContext`,
   `Google-Agent` or `Google` group does not and a lower-case
-  `google-extended` group does (2026-12-09, two rounds); a
-  `GoogleAgent-URLContext` group beside a `Google-Extended` group does not
-  (news-ai-access, API, 2026-11-20). The rule is inferred from those cases
+  `google-extended` group does (2026-12-09, two rounds, two of the four
+  again on 2026-12-10); a `GoogleAgent-URLContext` group beside a
+  `Google-Extended` group does not (news-ai-access, API, 2026-11-20). The rule is inferred from those cases
   (`behaviors` `group_binding`, `inferred`); each result row carries its
   deciding case's tier. Nothing else was measured: it has no URL steps, and
   `url_preprocessing_note` also names a lower-case `%HH` escape, a trailing
@@ -1531,3 +1538,40 @@ The Yandex shape is the quieter of the two: a caller who does not inspect
 `reason` sees an evaluation in which nothing was decided, which reads like a
 transport failure rather than a configuration mistake. That is the failure this
 publication exists to prevent.
+
+### The catch-all mode
+
+`robots_evaluate_text_v1()` and `robots_evaluate_url_v1()` take
+`catch_all = TRUE` since schema revision `2026-12-25.2` (#50). It asks what a
+crawler may do that no group of the file names. RFC 9309 §2.2.1 gives it the
+`User-agent: *` groups, and with none it may fetch everything.
+
+- **It is an argument, not a token.** Any identifier can be the name of a group
+  in some file, `sitemapr-catch-all` included, and would then decide.
+  `robots_product_token` must be left out, or `NULL`. A token beside it is a call-level
+  error of class `robotstxtr_catch_all_conflict`, because a crawler with a name
+  is another question, and some of them read no `*` group (`exact_only`,
+  `ranked_names_only`).
+- **How it is matched.** Every matcher takes a token, so each body is matched
+  with a word of letters that stands nowhere in it, in any case, and whatever
+  bytes a reading drops (`unnamed_token_v1()`). No group can name that word, so
+  no group that the engine reads as naming another crawler decides.
+- **A line that is no group.** A `User-agent` line that the engine does not
+  read as a group leaves its rules in the group above, as for every crawler.
+  Under `rfc9309` that is any value that is not an `identifier`, `MJ12bot`
+  for one: after a `*` group its rules decide, and `rfc9309_basis_points`
+  holds `ua_value`. The mode does not change what the matcher reads.
+- **Backends.** All four have the mode, and read the `*` groups as they do for a
+  crawler they do not know. Under the `google` ruleset none of Google's crawler
+  tokens applies.
+- **Readers.** `readers$readers$catch_all` says which take it. `chatgpt` does
+  not: ChatGPT-User obeys the OAI-SearchBot groups and never `*`, so the mode is
+  a `robotstxtr_catch_all_conflict` there.
+- **Rows.** `robots_product_token` is `NA`, `group_selection` is
+  `wildcard_only`, and `group_token` is what the backend reports for a crawler
+  that no group names. Every other column is that crawler's.
+- `catch_all` is one `TRUE` or `FALSE` for the call; anything else is a
+  call-level error of class `robotstxtr_invalid_catch_all`.
+
+A caller finds out whether an installed robotstxtr has the mode by
+`"catch_all" %in% names(formals(robotstxtr::robots_evaluate_url_v1))`.

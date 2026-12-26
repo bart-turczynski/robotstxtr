@@ -1,0 +1,88 @@
+case	target	seen	google	rfc9309	bing	yandex	commons	commons_prefix	google_line	line
+r01-longest	/a/b/x	allow	allow	allow	allow	allow	allow	allow	3	-
+r01-longest	/a/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	2	Line:2 /a/
+r01-longest	/c/d/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	5	Line:5 /c/d/
+r01-longest	/c/x	allow	allow	allow	allow	allow	allow	allow	4	-
+r02-tie	/t/x	allow	allow	allow	allow	allow	allow	allow	3	-
+r02-tie	/u/x	allow	allow	allow	allow	allow	allow	allow	4	-
+r02-tie	/w/x	allow	allow	DISALLOW	allow	DISALLOW	allow	allow	7	-
+r02-tie	/dc/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	8	Line:8 /dc/
+r03-dollar	/f.pdf	disallow	disallow	disallow	disallow	disallow	disallow	disallow	2	Line:2 /*.pdf$
+r03-dollar	/f.pdfx	allow	allow	allow	allow	allow	allow	allow	NA	-
+r03-dollar	/f.pdf?x=1	allow	allow	allow	allow	allow	allow	allow	NA	-
+r03-dollar	/e/	disallow	disallow	disallow	disallow	disallow	disallow	disallow	3	Line:3 /e/$
+r03-dollar	/e/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+r04-star	/m/1/private/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	2	Line:2 /m/*/private/
+r04-star	/m/1/2/private/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	2	Line:2 /m/*/private/
+r04-star	/m/private/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+r04-star	/m/1/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+r05a-empty-disallow	/ok/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+r05a-empty-disallow	/	allow	allow	allow	allow	allow	allow	allow	NA	-
+r05b-empty-after-rule	/e/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	2	Line:2 /e/
+r05b-empty-after-rule	/ok/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+r06-no-slash	/nos/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+r06-no-slash	/x/nos/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+r06-no-slash	/dc/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	3	Line:3 /dc/
+r07a-longer-name	/own/x	allow	DISALLOW	allow	allow	allow	allow	DISALLOW	2	-
+r07a-longer-name	/star/x	disallow	ALLOW	disallow	disallow	disallow	disallow	ALLOW	NA	Line:5 /star/
+r07b-shorter-name	/own/x	allow	DISALLOW	allow	allow	allow	allow	DISALLOW	2	-
+r07b-shorter-name	/star/x	disallow	ALLOW	disallow	disallow	disallow	disallow	ALLOW	NA	Line:5 /star/
+r07c-upper-case	/own/x	disallow	disallow	ALLOW	disallow	disallow	disallow	disallow	2	Line:2 /own/
+r07c-upper-case	/star/x	allow	allow	DISALLOW	allow	allow	allow	allow	NA	-
+r07d-which-group	/own/x	disallow	disallow	ALLOW	disallow	disallow	disallow	disallow	2	Line:2 /own/
+r07d-which-group	/other/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+r07d-which-group	/star/x	allow	allow	DISALLOW	allow	allow	allow	allow	NA	-
+r08-two-groups	/g1/x	disallow	disallow	ALLOW	disallow	disallow	disallow	disallow	2	Line:2 /g1/
+r08-two-groups	/g2/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	8	Line:8 /g2/
+r08-two-groups	/star/x	allow	allow	DISALLOW	allow	allow	allow	allow	NA	-
+r09-escapes	/a/b/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+r09-escapes	/a%2Fb/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	2	Line:2 /a%2Fb/
+r09-escapes	/h%2Fx/x	disallow	disallow	disallow	disallow	ALLOW	disallow	disallow	3	Line:3 /h%2Fx/
+r09-escapes	/%C3%A9/x	disallow	disallow	disallow	ALLOW	ALLOW	disallow	disallow	4	Line:4 /é/
+r09-escapes	/~u/x	allow	allow	DISALLOW	allow	allow	DISALLOW	DISALLOW	NA	-
+r10-malformed	/n1/x	disallow	disallow	ALLOW	disallow	ALLOW	disallow	disallow	2	Line:2 /n1/
+r10-malformed	/n2/x	allow	DISALLOW	allow	DISALLOW	allow	DISALLOW	DISALLOW	3	-
+r10-malformed	/n3/x	allow	DISALLOW	allow	DISALLOW	allow	DISALLOW	DISALLOW	4	-
+r10-malformed	/n4/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+r10-malformed	/dc/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	6	Line:6 /dc/
+r10c-commons-names	/k1/x	allow	allow	allow	allow	allow	DISALLOW	DISALLOW	NA	-
+r10c-commons-names	/k2/x	allow	allow	allow	allow	allow	DISALLOW	DISALLOW	NA	-
+r10c-commons-names	/k3/x	allow	allow	allow	allow	allow	DISALLOW	DISALLOW	NA	-
+r10c-commons-names	/k4/x	allow	DISALLOW	allow	allow	allow	DISALLOW	DISALLOW	5	-
+r10c-commons-names	/dc/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	6	Line:6 /dc/
+r10b-before-group	/n5/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+r10b-before-group	/dc/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	3	Line:3 /dc/
+l20	/ok/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+l20	/dc/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	7	Line:7 /dc/
+l20	/t/x	allow	DISALLOW	DISALLOW	allow	allow	DISALLOW	DISALLOW	4	-
+l21	/ok/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+l21	/dc/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	9	Line:9 /dc/
+l21	/t/x	allow	DISALLOW	DISALLOW	allow	allow	DISALLOW	DISALLOW	6	-
+l22	/ok/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+l22	/dc/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	3	Line:3 /dc/
+l22	/t/x	disallow	disallow	ALLOW	ALLOW	disallow	disallow	disallow	2	Line:2 /t/
+l23	/ok/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+l23	/dc/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	3	Line:6 /dc/
+l23	/t/x	allow	DISALLOW	allow	DISALLOW	allow	allow	DISALLOW	2	-
+l24	/ok/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+l24	/dc/x	disallow	disallow	ALLOW	disallow	disallow	disallow	disallow	3	Line:3 /dc/
+l24	/t/x	disallow	disallow	ALLOW	disallow	disallow	disallow	disallow	2	Line:2 /t/
+l25	/ok/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+l25	/dc/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	5	Line:5 /dc/
+l25	/t/x	disallow	disallow	ALLOW	disallow	disallow	disallow	disallow	3	Line:3 /t/
+l26	/ok/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+l26	/dc/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	3	Line:3 /dc/
+l26	/t/x	disallow	disallow	ALLOW	disallow	disallow	disallow	disallow	2	Line:2 /t/
+l27	/ok/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+l27	/dc/x	disallow	disallow	ALLOW	disallow	disallow	disallow	disallow	4	Line:4 /dc/
+l27	/t/x	allow	allow	allow	allow	DISALLOW	allow	allow	3	-
+l28	/ok/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+l28	/dc/x	disallow	disallow	ALLOW	disallow	disallow	disallow	disallow	6	Line:6 /dc/
+l28	/t/x	disallow	disallow	ALLOW	disallow	disallow	disallow	disallow	3	Line:3 /t/
+l29	/ok/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+l29	/dc/x	disallow	disallow	ALLOW	disallow	disallow	disallow	disallow	3	Line:3 /dc/
+l29	/t/x	allow	DISALLOW	allow	DISALLOW	allow	allow	allow	2	-
+l30	/ok/x	allow	allow	allow	allow	allow	allow	allow	NA	-
+l30	/dc/x	disallow	disallow	disallow	disallow	disallow	disallow	disallow	3	Line:6 /dc/
+l30	/t/x	allow	DISALLOW	allow	DISALLOW	allow	DISALLOW	DISALLOW	2	-
+agree	of 86		74	66	79	81	76	71

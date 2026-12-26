@@ -130,8 +130,9 @@ expect_kept_as_returned <- function(x) {
     expect_identical(hops[[i]]$response, if (answered) value)
     expect_identical(hops[[i]]$failure, if (!answered) value)
     expect_identical(hops[[i]]$prepared_url, x$log$bindings[[i]]$url)
-    keys <- c("headers", "failure_prefix", "reported_method",
-              "reported_http_version")
+    keys <- c("headers", "failure_prefix",
+              if (capture_keeps_errors()) "errors",
+              "reported_method", "reported_http_version")
     expect_named(hops[[i]]$private, c("attempt", keys))
     for (key in keys) {
       expect_identical(hops[[i]]$private[[key]],
@@ -449,6 +450,150 @@ test_that("a timeout and a failed handshake keep their kinds", {
   expect_null(a$hops[[1]]$response)
 })
 
+# What ssrfr#29 keeps of attempts that failed: `...` holds one text for each,
+# in curl's words for a certificate it refused (ssrfr's
+# design/evidence/2026-12-25-transport-errors.txt).
+curl_errors <- function(..., omitted = 0L) {
+  attempts <- lapply(seq_along(c(...)), function(i) {
+    text <- charToRaw(paste0(
+      "SSL peer certificate or SSH remote key was not OK [127.0.0.1]:\n",
+      c(...)[[i]]
+    ))
+    list(attempt = i, class = "curl_error_peer_failed_verification",
+         message = text, source_bytes = as.numeric(length(text)),
+         kept_bytes = as.numeric(length(text)), capped = FALSE)
+  })
+  structure(list(state = "available", attempts = attempts, omitted = omitted),
+            class = "ssrfr_sensitive")
+}
+
+# What an object prints, and that with every value a result holds.
+printed <- function(x) {
+  charToRaw(paste(utils::capture.output({
+    print(x)
+    utils::str(x)
+    cat(format(x))
+  }), collapse = "\n"))
+}
+seen_of <- function(result) c(serialize(result, NULL), printed(result))
+
+test_that("a capture keeps curl's error for a refused certificate", {
+  skip_if_not(capture_keeps_errors(), "this ssrfr keeps no errors")
+  https <- sub("http:", "https:", at(1L), fixed = TRUE)
+  reasons <- c(
+    expired = "SSL certificate problem: certificate has expired",
+    wrong_host = paste(
+      "SSL: no alternative certificate subject name matches target hostname",
+      "'127.0.0.1'"
+    ),
+    self_signed = "SSL certificate problem: self signed certificate",
+    no_issuer = paste(
+      "SSL certificate problem: unable to get local issuer certificate"
+    )
+  )
+  for (reason in reasons) {
+    given <- curl_errors(reason)
+    # The server speaks no TLS, so the handshake fails; ssrfr's words for it
+    # give way to those for a certificate.
+    x <- paired(
+      list(raw_reply()), https, prepares = 1L, fetches = 1L,
+      fetched = function(x) {
+        x$capture$errors <- given
+        x
+      }
+    )
+    hop <- x$data$acquisitions$robots_1$hops[[1]]
+    expect_identical(hop$private$errors, given)
+    expect_true(x$data$complete)
+    expect_identical(x$result$robots$fetch_outcome, "tls_error")
+    expect_length(grepRaw(reason, seen_of(x$result), fixed = TRUE), 0L)
+    expect_length(grepRaw(reason, printed(x$collector), fixed = TRUE), 0L)
+  }
+})
+
+test_that("curl's own error is kept for each hop and each failed attempt", {
+  skip_if_not(capture_keeps_errors(), "this ssrfr keeps no errors")
+  # The first hop answers, and the second one's handshake fails. The redirect
+  # has a query, which is in no word curl says.
+  target <- sub("http://", "https://", at(2L, "/r?key=private-query"),
+                fixed = TRUE)
+  x <- paired(list(move_to(target), raw_reply()), prepares = 2L, fetches = 2L)
+  hops <- x$data$acquisitions$robots_1$hops
+  expect_identical(hops[[1]]$private$errors$state, "not-applicable")
+  errors <- hops[[2]]$private$errors
+  expect_identical(errors$state, "available")
+  expect_length(errors$attempts, 1L)
+  said <- errors$attempts[[1]]
+  expect_identical(said$attempt, 1L)
+  expect_match(said$class, "^curl_error_")
+  text <- rawToChar(said$message)
+  expect_true(nzchar(text))
+  expect_no_match(text, "private-query", fixed = TRUE)
+  expect_length(grepRaw(said$message, seen_of(x$result), fixed = TRUE), 0L)
+  expect_length(grepRaw(said$class, seen_of(x$result), fixed = TRUE), 0L)
+  expect_true(x$data$complete)
+
+  # An attempt that failed over keeps its own error beside the last one's.
+  both <- curl_errors("SSL certificate problem: certificate has expired",
+                      "SSL certificate problem: self signed certificate")
+  x <- paired(
+    list(exchange()), prepares = 1L, fetches = 1L,
+    fetched = function(x) {
+      x$capture$errors <- both
+      x
+    }
+  )
+  hop <- x$data$acquisitions$robots_1$hops[[1]]
+  expect_identical(hop$private$errors$attempts, both$attempts)
+  expect_identical(x$result$robots$fetch_outcome, "fetched")
+  expect_true(x$data$complete)
+})
+
+test_that("an error that was lost or cut short leaves the capture incomplete", {
+  skip_if_not(capture_keeps_errors(), "this ssrfr keeps no errors")
+  full <- curl_errors("SSL certificate problem: certificate has expired")
+  cut <- unread <- full
+  cut$attempts[[1]]$capped <- TRUE
+  unread$attempts[[1]]["message"] <- list(NULL)
+  lost <- structure(list(state = "unavailable"), class = "ssrfr_sensitive")
+  given <- list(
+    full, cut, unread, lost,
+    curl_errors("SSL certificate problem: certificate has expired",
+                omitted = 1L),
+    # Shapes no ssrfr of today gives.
+    odd = structure(
+      list(state = "available", attempts = c("a", "b")),
+      class = "ssrfr_sensitive"
+    ),
+    none = structure(list(state = "available"), class = "ssrfr_sensitive")
+  )
+  for (i in seq_along(given)) {
+    x <- paired(
+      list(exchange()), prepares = 1L, fetches = 1L,
+      fetched = function(x) {
+        x$capture$errors <- given[[i]]
+        x
+      }
+    )
+    expect_identical(x$data$complete, i == 1L)
+    hop <- x$data$acquisitions$robots_1$hops[[1]]
+    expect_type(hop$response$body, "raw")
+    expect_identical(hop$private$errors, given[[i]])
+  }
+})
+
+test_that("an ssrfr that keeps no errors still gives a complete capture", {
+  expect_false(capture_keeps_errors(function(binding, reports = FALSE) NULL))
+  expect_true(capture_keeps_errors(function(binding, errors = FALSE) NULL))
+  testthat::local_mocked_bindings(capture_keeps_errors = function(...) FALSE)
+  https <- sub("http:", "https:", at(1L), fixed = TRUE)
+  x <- paired(list(raw_reply()), https, prepares = 1L, fetches = 1L)
+  expect_true(x$data$complete)
+  hop <- x$data$acquisitions$robots_1$hops[[1]]
+  expect_false("errors" %in% names(hop$private))
+  expect_identical(x$result$robots$fetch_outcome, "tls_error")
+})
+
 test_that("pin mismatch withholds every sensitive response component", {
   # No server can cause a mismatch. ssrfr answers one with this failure and
   # withholds each component; the marker it received must not get past that.
@@ -465,6 +610,9 @@ test_that("pin mismatch withholds every sensitive response component", {
   expect_null(h$response)
   expect_identical(h$private$headers$state, "withheld")
   expect_identical(h$private$failure_prefix$state, "withheld")
+  if (capture_keeps_errors()) {
+    expect_identical(h$private$errors$state, "withheld")
+  }
   expect_length(grepRaw("private-marker", serialize(x$data, NULL)), 0L)
 })
 

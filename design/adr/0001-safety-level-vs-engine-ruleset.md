@@ -3,7 +3,7 @@ status: accepted
 date: 2026-11-05
 accepted: 2026-11-05
 tracking: ROBO-xdlzicrq
-amended: 2026-11-09 (ROBO-phfbpfiy, Google's window is 512,000 bytes, not 524,288); 2026-11-11 (ROBO-aoslfvnx, 6to4, Teredo and ISATAP leave the address class); 2026-11-28 (ROBO-wjgpdpcv, the uncut Yandex line is 512,000 bytes, not 500,000); 2026-11-28 (ROBO-wjgpdpcv, ba6658f, only a ceiling cut proves the Yandex line at 512,000 bytes); 2026-12-23 (§4, callers may set the redirect limit and the connect timeout); 2026-12-24 (#58, §6 and §8, `ssrf_guard` is removed in 0.4.0, without a deprecation release)
+amended: 2026-11-09 (ROBO-phfbpfiy, Google's window is 512,000 bytes, not 524,288); 2026-11-11 (ROBO-aoslfvnx, 6to4, Teredo and ISATAP leave the address class); 2026-11-28 (ROBO-wjgpdpcv, the uncut Yandex line is 512,000 bytes, not 500,000); 2026-11-28 (ROBO-wjgpdpcv, ba6658f, only a ceiling cut proves the Yandex line at 512,000 bytes); 2026-12-23 (§4, callers may set the redirect limit and the connect timeout); 2026-12-24 (#58, §6 and §8, `ssrf_guard` is removed in 0.4.0, without a deprecation release); 2026-12-25 (#116, seor ADR 0016 adopts the two levels for sitemapr)
 ---
 
 # ADR 0001: The safety level and the engine ruleset are separate settings
@@ -101,6 +101,12 @@ combined with either level, and neither setting defaults from the other.
 - **The safety level** decides what the fetch *may do*: which redirects it follows and which
   addresses it connects to. It never changes what an outcome means.
 
+Noted 2026-12-25 (#116): [seor ADR
+0016](https://gitlab.com/bart-turczynski/seor/-/blob/main/design/adr/0016-one-fetch-safety-model.md),
+accepted that day, adopts these two levels for sitemapr as well. sitemapr will pass its own
+`safety_level` and `fetch_allow_ranges` to its robots check here, so `safety_level`,
+`fetch_allow_ranges` and `unreachable_local` keep their names and meanings from 0.4.0 on.
+
 ### 2. `strict`: today's behavior, unchanged
 
 `strict` is the default and is byte-for-byte today's acquisition. An `https` → `http` redirect
@@ -183,7 +189,9 @@ them until that measurement.
 the WHATWG Fetch limit 20). So five stays the default for every ruleset and both levels, and every
 fetching function takes `redirect_limit` (0 or more) and `connect_timeout` (default 3 seconds,
 never more than `timeout`). It is still one L0 setting that no ruleset changes, and `redirect_limit`
-in the evidence is the value used. Every hop passes the same guard and loop checks.
+in the evidence is the value used. Every hop passes the same guard and loop checks. (The measurement
+the paragraph above waits for is in `design/crawler-fetch-probes.md`, read on 2026-12-25: Bing follows
+ten and then treats the host as open; Yandex gave one date, four redirects, and nothing past them.)
 
 A raised limit must not credit an engine with a file it would have stopped short of, so the ruleset
 now reads the chain's length before what the chain reached:

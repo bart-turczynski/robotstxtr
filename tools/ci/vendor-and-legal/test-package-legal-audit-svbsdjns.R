@@ -84,7 +84,8 @@ pl_public_exports <- c(
   "robots_resolve_matcher_profile_v1",
   "robots_validate_full",
   "robots_validate_text",
-  "robots_validate_url"
+  "robots_validate_url",
+  "robots_vendor_coverage_v1"
 )
 
 # ---------------------------------------------------------------------------
@@ -309,5 +310,5 @@ test_that("DATA-ONLY Yandex available, schema bumped", {
     engine_matcher_availability_v1()[["yandex"]],
     "available"
   )
-  expect_identical(engine_schema_revision_v1(), "2026-12-25.1")
+  expect_identical(engine_schema_revision_v1(), "2026-12-25.2")
 })

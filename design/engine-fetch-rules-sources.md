@@ -158,8 +158,8 @@ Findings:
   - **Measured, 2026-12-13, one date:** YandexBot followed 4 redirects on two lab hosts and did not request the fifth
     target, so it never reached a robots.txt behind five ([crawler-fetch-probes.md](crawler-fetch-probes.md)). This is
     the opposite of the case above: on a chain of exactly five, robotstxtr reads the file and YandexBot did not, and
-    `redirect_over_budget` does not show it. The fallback is unchanged until a second date and the reading of what
-    Yandex does past its limit.
+    `redirect_over_budget` does not show it. YandexBot did not come back by the end of 2026-12-24 and the waiting
+    stopped, so the fallback stays five, on one date against it.
 - **After the last hop.** Not stated. `[documentation_gap]`
   - **Candidate fallback, `[application_choice]`: `allow_all`.** Y1: "If the file doesn't meet
     the requirements, the site is considered open for indexing." `[documented]` A chain that
@@ -167,8 +167,8 @@ Findings:
     `over_budget` to `allow_all` therefore applies a documented Yandex rule to an undocumented
     trigger. That makes the mapping an `application_choice`, not `documented`. Today the
     `yandex` × `redirect_over_budget` cell is `documentation_gap`. Not adopted (maintainer,
-    2026-11-05; ADR 0001): the cell stays `documentation_gap` until measured with served test
-    files (ROBO-ogwchglq).
+    2026-11-05; ADR 0001): the cell stays `documentation_gap`. The served test files brought no
+    Yandex reading of it by 2026-12-25 (ROBO-ogwchglq).
 - **`https` → `http`.** Not addressed in Y1 or Y2. `[inferred]`: followed, since cross-site
   redirects are supported with no scheme condition.
 - **Size.** Y1: "The file size doesn't exceed 500 KB." `[documented]` Y1 does not define KB.
@@ -232,9 +232,11 @@ Findings:
 - **Size and over-limit.** `[documentation_gap]`, unchanged. The fetch stops at the caller's
   `max_bytes` (default 524,288). A body over it is `incomplete`, never a Bing verdict.
 - **Next step (maintainer, 2026-11-05; ADR 0001).** No documentation search at each release.
-  Bing's redirect and size rules are being measured with served test files since 2026-12-13
+  Bing's redirect and size rules are measured with served test files since 2026-12-13
   (ROBO-ogwchglq, [crawler-fetch-probes.md](crawler-fetch-probes.md)); the owner dropped the downgrade probe on
-  2026-12-02. Until there is a result, the cells above stand.
+  2026-12-02. **Result for redirects, 2026-12-25:** Bingbot follows ten on five dates and crawls the host as open
+  past them on four `[observed]`. For the size, the lower bound is due on 2026-12-29. The `documentation_gap` labels
+  above are about Bing's documentation and stand.
 
 ## What this changes
 

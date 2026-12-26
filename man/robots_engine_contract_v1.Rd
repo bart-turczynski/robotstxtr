@@ -44,7 +44,8 @@ accept for \code{url_steps}, in the order the steps run. Since schema revision
 publishes the values those facades accept for \code{reader}
 (\code{design/reader-token-model.md}):
 \code{readers}, one row per reader with its ruleset, backend, default and
-measured token, URL steps, body limit and its source (\code{"google"},
+measured token, whether it takes \code{catch_all = TRUE}, URL steps, body
+limit and its source (\code{"google"},
 \code{"yandex"}, \code{"rfc9309"} or \code{"claude"}; the \code{"claude"} row's 500,000 bytes
 is a refusal limit over which the whole host is disallowed, and the
 \code{"chatgpt"} and \code{"gemini"} rows

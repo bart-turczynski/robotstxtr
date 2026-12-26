@@ -89,7 +89,10 @@ other single whole number up to \code{.Machine$integer.max} is passed to
 
 \item{timeout, max_bytes, safety_level, fetch_allow_ranges}{Fetch controls
 for \code{url} rows, validated as \code{\link[=robots_fetch]{robots_fetch()}} validates them and passed
-to \code{\link[=robots_compare_fetches]{robots_compare_fetches()}} when \code{max_requests > 0}.}
+to \code{\link[=robots_compare_fetches]{robots_compare_fetches()}} when \code{max_requests > 0}. The
+\code{fetch_user_agent} column is the only header you can set: no other header,
+cookie or login is taken or sent. For a site behind a login, read its
+\code{robots.txt} yourself and give it as a \code{file}, \code{body} or \code{text} row.}
 
 \item{redirect_limit, connect_timeout}{The redirect limit and connect
 timeout for \code{url} rows, as \code{\link[=robots_fetch]{robots_fetch()}} takes them. A reader's

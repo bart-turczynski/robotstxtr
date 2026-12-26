@@ -1,5 +1,25 @@
 # robotstxtr (development version)
 
+* New experimental `robots_vendor_coverage_v1()` reports what a robots.txt says to each documented AI crawler name of six companies: named or not, which group applies, and the decision per path (#42).
+
+* Validator: `agent_family_partial` now covers five vendors by the same list, with retired names, and counts a name only where it is the whole `User-agent` value, so not `GPTBot/1.0` (#42).
+
+* A `fetch_user_agent` that holds a line break is now refused with an error.
+
+* `robots_origin_key()`, `robots_evaluate_url_v1()` and `robots_fetch()` read their URLs together, so 50,000 on one site take seconds; a key is `NA` for exactly the URLs refused with `robots_invalid_url` (#121).
+
+* `robots_evaluate_text_v1()` and `robots_evaluate_url_v1()` take `catch_all = TRUE`: what may a crawler do when no group names it? No group for another crawler decides; the schema revision is `2026-12-25.2` (#50).
+
+* A private `robots_capture()` keeps curl's error class and text for each failed attempt, so an expired certificate can be told from one for another host; no result or printed output holds them (#100).
+
+* On Windows in a C session, bytes above 127 in a robots.txt, URL, user agent or file path are no longer read as other characters, which could make a blocked page allowed (#119).
+
+* A URL whose bytes are not valid UTF-8 is now refused in a C session as in a UTF-8 one, with `robots_invalid_url` where it names an origin to fetch (#119).
+
+* `robots_compare_documents()` reads a URL as the same text whatever its encoding mark, so a rule's path no longer adds a second probe beside the same path marked Latin-1 in `urls` (#119).
+
+* The `rfc9309` matcher reads a Latin-1 URL as the other matchers do; a rule for the same non-ASCII text could miss it, which showed a blocked page as allowed (#124).
+
 * The `rfc9309` matcher is several times faster on files with many rules or very long ones, with the same answers (#115).
 
 * The `rfc9309` matcher is much faster on rules with thousands of `*`, and its time no longer grows with the square of a file's length; its answers are the same (#103).
@@ -113,7 +133,7 @@
 * AI readers model the seven HTTP failure codes observed on 2026-12-07; evidence notes distinguish measured URL and size behavior from intentional divergences (ROBO-plbstvvt).
 * Validator: `nocache` is an unsupported robots.txt directive; repeated wildcard groups explicitly exclude Claude-User on invalid UTF-8 bodies (ROBO-plbstvvt).
 
-* New `gemini` reader: Gemini's user fetcher, GoogleAgent-URLContext, obeys a `Google-Extended` group, else `*` (2026-11-20 to 2026-12-09 probes); schema revision stays `2026-12-07.1` (ROBO-vawdllds).
+* New `gemini` reader: Gemini's user fetcher, GoogleAgent-URLContext, obeys a `Google-Extended` group, else `*` (2026-11-20 to 2026-12-10 probes); schema revision stays `2026-12-07.1` (ROBO-vawdllds).
 * `chatgpt` reader: `readers$behaviors` records an HTML-served robots.txt, a same-site cross-host redirect and the refusal onset after an OAI-SearchBot read (2026-11-29 to 2026-12-09 probes) (ROBO-ztdpzujc).
 * URLs with a non-ASCII host, such as `https://bücher.example/`, stay valid input with rurl versions after 3.1.0 (RFC 3986 §2.5) (ROBO-srbvuidu).
 * `robots_compare_documents()` no longer aborts when deriving probes from a rule value of 5,000 bytes or more (ROBO-kjkxxote).

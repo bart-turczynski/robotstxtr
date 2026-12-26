@@ -4,10 +4,15 @@
 #' @return An unnamed character vector in input order. Invalid inputs have
 #'   missing keys. This uses the same offline origin rules as [robots_fetch()].
 #'   A key does not establish that the guard will allow a request.
+#'
+#'   A key is `NA` for exactly the URLs that [robots_evaluate_url_v1()]
+#'   answers with `error_class = "robots_invalid_url"` when `reader`,
+#'   `url_normalization` and `url_steps` are left at their defaults. A URL
+#'   with a key gets no such error there.
 #' @export
 robots_origin_key <- function(url) {
   validate_url_type(url)
-  vapply(url, robots_origin, character(1L), USE.NAMES = FALSE)
+  robots_origin(url)
 }
 
 #' Collect private evidence during one robots_fetch call
@@ -58,6 +63,19 @@ robots_origin_key <- function(url) {
 #'   Preserve component states, source extent and copy loss separately.
 #'   Neither buffer is a wire transcript. Planned method and protocol
 #'   are separate from observed reports, which can be unavailable.
+#'
+#'   A hop's `private$errors` holds what curl said of each attempt that curl
+#'   ended with an error, those that failed over to another address included:
+#'   the attempt's index, the class of curl's error and its text as raw bytes
+#'   (`rawToChar()` reads them). An attempt the guard stopped, as at a size
+#'   limit, has no such error. At most 64 attempts and 1024 bytes of each text
+#'   are kept. It tells an expired certificate from one for
+#'   another host, where `fetch_outcome` is `tls_error` for both. The
+#'   text can name the host and the address and repeat words from the server's
+#'   certificate, so it is here alone: no result, error message or printed
+#'   output holds it. It is for people to read, and its words differ between
+#'   versions of curl. An ssrfr build that cannot keep these errors leaves
+#'   `private$errors` out.
 #'
 #'   Check `finished` and `complete` before using records. An interrupted
 #'   call leaves `finished` false. Recording errors, incomplete diagnostics

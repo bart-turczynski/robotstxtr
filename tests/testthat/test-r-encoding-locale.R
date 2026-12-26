@@ -20,6 +20,12 @@ rel_with_ctype <- function(locales, code, skip_msg = NULL) {
 
 rel_utf8_locales <- c("C.UTF-8", "en_US.UTF-8")
 
+# The sessions whose charset is ASCII. On Windows, R drops the top bit of an
+# unmarked byte in both of these (#119), and only the first is called "C".
+rel_ascii_locales <- c(
+  "C", if (.Platform$OS.type == "windows") "English_United States.20127"
+)
+
 rel_cafe_raw <- c(
   charToRaw("User-agent: *\nDisallow: /caf"),
   as.raw(c(0xc3, 0xa9)),
@@ -117,15 +123,47 @@ test_that("native_text_as_written accepts UTF-8 and ASCII codesets only", {
   for (cs in c("ISO-8859-1", "ISO8859-15", "ISO-8859-2", "KOI8-R")) {
     expect_false(native_text_as_written(list(`UTF-8` = FALSE, codeset = cs)))
   }
-  expect_false(native_text_as_written(list(`UTF-8` = FALSE)))
-  expect_false(
-    native_text_as_written(list(`UTF-8` = FALSE, codeset = character()))
-  )
+  for (info in list(
+    list(`UTF-8` = FALSE), list(`UTF-8` = FALSE, codeset = character())
+  )) {
+    expect_false(native_text_as_written(info, drops_top_bit = FALSE))
+  }
+})
+
+test_that("a session with no codeset is asked whether it drops the top bit", {
+  # Windows' shape: its C session and code page 20127 drop it, 1252 does not.
+  for (page in c(0L, 20127L, 1252L)) {
+    info <- list(MBCS = FALSE, `UTF-8` = FALSE, codepage = page)
+    expect_true(native_text_as_written(info, drops_top_bit = TRUE))
+    expect_false(native_text_as_written(info, drops_top_bit = FALSE))
+  }
+  windows <- .Platform$OS.type == "windows"
+  for (loc in rel_ascii_locales) {
+    rel_with_ctype(loc, {
+      expect_identical(native_drops_top_bit(), windows, info = loc)
+      expect_true(native_text_as_written(), info = loc)
+    })
+  }
+  rel_with_ctype(rel_utf8_locales, expect_false(native_drops_top_bit()))
+})
+
+test_that("only a path whose bytes name another file is refused", {
+  stray <- rawToChar(as.raw(c(0x61, 0xb1)))
+  cafe <- rawToChar(as.raw(c(0x61, 0xc3, 0xa9)))
+  for (path in c("a1", stray, cafe)) {
+    expect_identical(Encoding(file_path_v1(path, FALSE)), "unknown")
+    expect_identical(file_path_v1(path, FALSE), path)
+  }
+  expect_identical(file_path_v1("a1", TRUE), "a1")
+  expect_identical(file_path_v1(stray, TRUE), NA_character_)
+  expect_identical(Encoding(file_path_v1(cafe, TRUE)), "UTF-8")
+  expect_identical(charToRaw(file_path_v1(cafe, TRUE)), charToRaw(cafe))
 })
 
 test_that("an unmarked body in an 8-bit native locale converts to UTF-8", {
   rel_with_ctype(
-    c("en_US.ISO8859-1", "en_US.ISO-8859-1", "en_US.iso88591"),
+    c("en_US.ISO8859-1", "en_US.ISO-8859-1", "en_US.iso88591",
+      "English_United States.1252"),
     {
       body <- rawToChar(c(
         charToRaw("User-agent: *\nDisallow: /caf"),
@@ -143,6 +181,416 @@ test_that("an unmarked body in an 8-bit native locale converts to UTF-8", {
     },
     skip_msg = "no 8-bit native locale installed"
   )
+})
+
+# --- The same bytes in every session (#119) ---------------------------------
+
+# A string of the given parts, text or byte values, with no encoding mark.
+rel_unmarked <- function(...) {
+  rawToChar(unlist(lapply(list(...), function(part) {
+    if (is.character(part)) charToRaw(part) else as.raw(part)
+  })))
+}
+
+# Every value of `x` as the bytes it holds, so an answer from one session
+# compares with one from another whatever their strings are marked.
+rel_as_bytes <- function(x) {
+  if (is.character(x)) {
+    return(lapply(unname(x), function(s) if (is.na(s)) NA else charToRaw(s)))
+  }
+  if (is.list(x)) {
+    return(lapply(unclass(x), rel_as_bytes))
+  }
+  x
+}
+
+# An e-acute in UTF-8 and in Latin-1, a byte Windows' C session reads as "1",
+# and one that stops iconv() there; then the ASCII text each could turn into.
+rel_odd_bytes <- list(
+  cafe = c(0xc3, 0xa9), latin1 = 0xe9, one = 0xb1, x80 = 0x80
+)
+rel_look_alikes <- c("C)", "i", "1", "")
+
+rel_same_in_every_session <- function(answers) {
+  expected <- rel_with_ctype(rel_utf8_locales, answers())
+  for (loc in rel_ascii_locales) {
+    got <- rel_with_ctype(loc, answers())
+    for (nm in names(expected)) {
+      expect_identical(got[[nm]], expected[[nm]], label = paste(loc, nm))
+    }
+  }
+  expected
+}
+
+rel_reader_tokens <- list(
+  google = "FooBot", bing = "bingbot", yandex = "Yandex", rfc9309 = "FooBot",
+  chatgpt = "ChatGPT-User", claude = "Claude-User", gemini = "Gemini"
+)
+
+test_that("every reader decides the same bytes alike in every session", {
+  for (nm in names(rel_odd_bytes)) {
+    odd <- rel_odd_bytes[[nm]]
+    body <- rel_unmarked("User-agent: *\nDisallow: /p", odd, "\n")
+    escaped <- paste(sprintf("%%%02X", odd), collapse = "")
+    urls <- paste0("https://example.com/p", c(escaped, rel_look_alikes), "x")
+    urls <- c(rel_unmarked("https://example.com/p", odd, "x"), urls)
+    expect_identical(unique(Encoding(c(body, urls))), "unknown")
+    answers <- function() {
+      out <- lapply(names(rel_reader_tokens), function(reader) {
+        rel_as_bytes(robots_evaluate_text_v1(
+          body, urls, rel_reader_tokens[[reader]], reader = reader
+        )[c("results", "evidence")])
+      })
+      names(out) <- names(rel_reader_tokens)
+      out$legacy <- rel_as_bytes(allowed_by_robots_text(body, urls, "FooBot"))
+      out
+    }
+    expected <- rel_same_in_every_session(answers)
+    # The rule never blocks an ASCII look-alike. Google's matcher escapes the
+    # rule and not the URL, so it blocks the escaped spelling alone.
+    alike <- seq_along(rel_look_alikes) + 2L
+    for (reader in names(rel_reader_tokens)) {
+      decided <- vapply(
+        expected[[reader]]$results$url_decision, rawToChar, character(1L)
+      )
+      expect_identical(
+        unique(decided[alike]), "allow", label = paste(nm, reader)
+      )
+      if (reader == "google") {
+        expect_identical(decided[1:2], c("allow", "disallow"), label = nm)
+      }
+    }
+    expect_identical(
+      expected$legacy$results$allowed, c(TRUE, FALSE, TRUE, TRUE, TRUE, TRUE),
+      label = nm
+    )
+  }
+})
+
+# The other way round: a rule for the ASCII text an odd URL could turn into,
+# "1" on Windows and "<b1>" elsewhere, never blocks that URL.
+test_that("an odd URL is never read as its ASCII look-alike", {
+  body <- "User-agent: *\nDisallow: /p1\nDisallow: /p<b1>\nDisallow: /p%3Cb1"
+  url <- rel_unmarked("https://example.com/p", 0xb1, "x")
+  answers <- function() {
+    out <- lapply(rel_reader_tokens, function(token) {
+      reader <- names(rel_reader_tokens)[match(token, rel_reader_tokens)]
+      robots_evaluate_text_v1(body, url, token, reader = reader)$results
+    })
+    out$legacy <- allowed_by_robots_text(body, url, "FooBot")$results
+    lapply(out, rel_as_bytes)
+  }
+  expected <- rel_same_in_every_session(answers)
+  expect_true(expected$legacy$allowed)
+  expect_identical(rawToChar(expected$rfc9309$url_decision[[1L]]), "allow")
+})
+
+test_that("a URL marked latin1 is decided as the same URL in UTF-8", {
+  utf8 <- "https://example.com/caf\u00e9"
+  latin1 <- iconv(utf8, "UTF-8", "latin1")
+  body <- "User-agent: *\nDisallow: /caf\u00e9"
+  for (reader in names(rel_reader_tokens)) {
+    out <- robots_evaluate_text_v1(
+      body, c(utf8, latin1), rel_reader_tokens[[reader]], reader = reader
+    )$results
+    expect_identical(out$url_decision[[2L]], out$url_decision[[1L]],
+                     info = reader)
+    if (reader == "rfc9309") {
+      expect_identical(out$url_decision, c("disallow", "disallow"))
+    }
+  }
+  # An unmarked one is converted only in a session of another encoding.
+  unmarked <- rel_unmarked("/caf", 0xc3, 0xa9)
+  expect_identical(url_as_boundary_v1(unmarked, TRUE), unmarked)
+  expect_identical(
+    url_as_boundary_v1(c("/a", latin1, NA), FALSE), c("/a", utf8, NA)
+  )
+  bytes <- "/caf\xc3\xa9"
+  Encoding(bytes) <- "bytes"
+  expect_identical(url_as_boundary_v1(bytes, FALSE), bytes)
+})
+
+test_that("rfc9309 reads an unmarked URL of an 8-bit session as text", {
+  rel_with_ctype(
+    c("en_US.ISO8859-1", "en_US.ISO-8859-1", "en_US.iso88591",
+      "English_United States.1252"),
+    for (reader in c("google", "bing", "yandex", "rfc9309")) {
+      out <- robots_evaluate_text_v1(
+        "User-agent: *\nDisallow: /caf\u00e9",
+        c("https://example.com/caf\u00e9",
+          rel_unmarked("https://example.com/caf", 0xe9)),
+        rel_reader_tokens[[reader]], reader = reader
+      )$results
+      expect_identical(out$url_decision[[2L]], out$url_decision[[1L]],
+                       info = reader)
+      if (reader == "rfc9309") {
+        expect_identical(out$url_decision, c("disallow", "disallow"))
+      }
+    },
+    skip_msg = "no 8-bit native locale installed"
+  )
+})
+
+test_that("a result holds the caller's own strings in every session", {
+  cafe <- c(0xc3, 0xa9)
+  ids <- c("doc1", rel_unmarked("doc", cafe))
+  urls <- c(rel_unmarked("/p", cafe), "/p")
+  full <- paste0("https://example.com", urls)
+  body <- "User-agent: *\nDisallow: /p"
+  for (loc in c(rel_ascii_locales, rel_utf8_locales[[2L]])) {
+    rel_with_ctype(loc, {
+      for (mode in c("none", "rfc3986")) {
+        out <- robots_evaluate_text_v1(
+          body, full, "FooBot", "google", "google", url_normalization = mode
+        )$results
+        expect_identical(match(full, out$matcher_url), 1:2, label = loc)
+        expect_identical(Encoding(out$matcher_url), Encoding(out$url))
+      }
+      cmp <- robots_compare_documents(
+        data.frame(document_id = ids, order = 1:2, text = c(body, "")),
+        tokens = "FooBot", urls = urls
+      )
+      expect_identical(match(ids, cmp$documents$document_id), 1:2, label = loc)
+      expect_identical(match(urls, cmp$probes$url), 1:2, label = loc)
+    })
+  }
+})
+
+# One text is one name, whichever mark it has.
+test_that("names and URLs are compared as text in every session", {
+  plain <- rel_unmarked("s", c(0xc3, 0xa9))
+  marked <- "s\u00e9"
+  # Joined here: paste0() in a C session writes latin1 text as "<e9>".
+  as_latin1 <- function(x) iconv(x, "UTF-8", "latin1")
+  paths <- as_latin1(c("/s\u00e9", "https://example.com/s\u00e9"))
+  names <- c(rel_unmarked(plain, ".test"), as_latin1("s\u00e9.test"))
+  pages <- c(rel_unmarked("https://example.com/", plain),
+             "https://example.com/s\u00e9")
+  body <- "User-agent: *\nDisallow: /s\u00e9"
+  local_fake_ssrfr(fake_page())
+  answers <- function() {
+    compare <- function(...) {
+      robots_compare_documents(
+        data.frame(document_id = 1:2, order = 1:2, text = c(body, ""), ...),
+        tokens = "FooBot", readers = c("google", "bing", "rfc9309"),
+        urls = paths
+      )
+    }
+    sets <- compare(comparison_set = c(plain, marked))
+    hosts <- compare(scheme = "https", host = names)
+    fetched <- allowed_by_robots_url("https://example.com/", "FooBot")
+    fetched$robots$source_id <- plain
+    lapply(list(
+      sets = sets$pairs, probes = sets$probes, cells = sets$document_cells,
+      changes = sets$decision_changes, hosts = hosts$pairs,
+      body = robots_body(fetched, marked),
+      whatwg = robots_evaluate_url_v1(
+        pages, "FooBot", "google", "google", url_normalization = "whatwg"
+      )$results
+    ), rel_as_bytes)
+  }
+  expected <- rel_same_in_every_session(answers)
+  expect_length(expected$sets$from_document_id, 1L)
+  expect_length(expected$hosts$from_document_id, 1L)
+})
+
+test_that("a rule's path adds no probe beside the same path in latin1", {
+  docs <- data.frame(
+    document_id = 1:2, order = 1:2,
+    text = c("User-agent: *\nDisallow: /p\u00e9", "")
+  )
+  probes <- function(...) {
+    robots_compare_documents(docs, tokens = "FooBot", ...)$probes$url
+  }
+  latin1 <- iconv("https://example.com/p\u00e9", "UTF-8", "latin1")
+  expect_false("/p\u00e9" %in% probes(urls = latin1))
+  expect_true("/p\u00e9" %in% probes(urls = "/other"))
+  # The probes hold plain text, whatever class `urls` has.
+  expect_identical(
+    probes(urls = I(c("/a", "/b", "/a")), derive_probes = FALSE), c("/a", "/b")
+  )
+})
+
+test_that("no other text argument is read as other bytes in any session", {
+  bot <- rel_unmarked("bot", 0xb1)
+  site <- rel_unmarked("https://b", 0xb1, ".example/")
+  idn <- rel_unmarked("https://caf", c(0xc3, 0xa9), ".example/p")
+  ids <- c("doc1", rel_unmarked("doc", 0xb1), "doc\u00e9")
+  answers <- function() {
+    seen <- new.env(parent = emptyenv())
+    local_fake_ssrfr(function(req) {
+      seen$all <- c(seen$all, req$url, req$user_agent)
+      if (grepl("/robots.txt", req$url, fixed = TRUE)) {
+        return(fake_response(
+          302L, headers = list(Location = rel_unmarked("/r", c(0xc3, 0xa9)))
+        ))
+      }
+      fake_response(200L, body = rel_unmarked("User-agent: *\nDisallow: /p"))
+    })
+    # In a C session on Windows, the third byte would turn into a control
+    # character, which no agent may hold.
+    agent <- rel_unmarked("caf", c(0xc3, 0x9c), " ", 0xb1)
+    out <- list(
+      agents = allowed_by_robots_text(
+        "User-agent: bot1\nDisallow: /", "https://example.com/", c(bot)
+      ),
+      origins = robots_origin_key(c(site, idn)),
+      fetch = allowed_by_robots_url(c(site, idn), "FooBot"),
+      evaluate = robots_evaluate_url_v1(
+        c(site, idn), "FooBot", reader = "google"
+      )[c("results", "evidence")],
+      sent = robots_fetch("https://sent.example/", fetch_user_agent = agent),
+      compare = unclass(robots_compare_documents(
+        data.frame(document_id = ids, order = 1:3, text = c(
+          "User-agent: *\nDisallow: /p1", rel_unmarked(
+            "User-agent: *\nDisallow: /p", 0xb1
+          ), rel_unmarked("User-agent: *\nDisallow: /p", c(0xc3, 0xa9))
+        )),
+        tokens = "FooBot", readers = c("google", "bing"),
+        # The last one is also a probe the third document's rule gives.
+        urls = c(
+          "/p1", rel_unmarked("/p", 0xb1),
+          rel_unmarked("https://example.com/p", c(0xc3, 0xa9), "#x")
+        )
+      ))
+    )
+    out$seen <- seen$all
+    lapply(out, rel_as_bytes)
+  }
+  # R warns of the stray byte in the refused host, in every session.
+  expected <- suppressWarnings(rel_same_in_every_session(answers))
+  expect_true(expected$agents$results$allowed)
+  expect_identical(expected$origins, rel_as_bytes(
+    c(NA, "https://xn--caf-dma.example/robots.txt")
+  ))
+})
+
+# In a session of several bytes per character that is not UTF-8, sub() and
+# dirname() stop at unmarked text the session cannot read. No entry point may
+# hand them any, and marked text means there what it means in every session.
+# The second name is Windows' own.
+for (loc in list("ja_JP.eucJP", c("ja_JP.SJIS", "Japanese_Japan.932"))) {
+  local({
+    loc <- loc
+    test_that(paste("no text argument stops a session in", loc[[1L]]), {
+      odd <- c(0xe6, 0x97, 0xa5, 0xe6, 0x9c, 0xac)
+      marked <- function(...) {
+        x <- rel_unmarked(...)
+        Encoding(x) <- "UTF-8"
+        x
+      }
+      answers <- function(text) {
+        body <- text("User-agent: *\nDisallow: /", odd, "\n")
+        urls <- c(
+          text("https://example.com/", odd), text("https://", odd, ".example/")
+        )
+        local_fake_ssrfr(function(req) {
+          if (grepl("/robots.txt", req$url, fixed = TRUE)) {
+            return(fake_response(
+              302L, headers = list(Location = rel_unmarked("/", odd))
+            ))
+          }
+          fake_response(200L, body = rel_unmarked("User-agent: *\nAllow: /"))
+        })
+        out <- lapply(names(rel_reader_tokens), function(reader) {
+          robots_evaluate_text_v1(
+            body, urls, rel_reader_tokens[[reader]], reader = reader
+          )$results
+        })
+        out$legacy <- allowed_by_robots_text(body, urls, text("bot", odd))
+        out$origins <- robots_origin_key(urls)
+        out$fetch <- allowed_by_robots_url(urls, "FooBot")
+        out$sent <- robots_fetch(
+          "https://sent.example/", fetch_user_agent = text("bot", odd)
+        )
+        out$compare <- unclass(robots_compare_documents(
+          data.frame(
+            document_id = c("a", text(odd)), order = 1:2,
+            text = c(body, "User-agent: *\nAllow: /")
+          ),
+          tokens = "FooBot", readers = "google", urls = urls
+        ))
+        cd_read_file(text(tempdir(), "/", odd, ".txt"))
+        lapply(out, rel_as_bytes)
+      }
+      expected <- rel_with_ctype(rel_utf8_locales, answers(marked))
+      rel_with_ctype(
+        loc,
+        {
+          expect_identical(answers(marked), expected)
+          expect_no_error(suppressWarnings(answers(rel_unmarked)))
+        },
+        skip_msg = "no 8-bit native locale installed"
+      )
+    })
+  })
+}
+
+# The field values are the server's bytes, never the session's text: ssrfr
+# marks them, so trimws() and regexec() can read them in any session.
+test_that("a server's header bytes read alike in every session", {
+  server <- raw_server()
+  odd <- list(
+    utf8 = as.raw(c(0xe6, 0x97, 0xa5, 0xe6, 0x9c, 0xac)),
+    invalid = as.raw(c(0xb1, 0xff, 0x41))
+  )
+  reply <- function(status, names, value) {
+    lines <- lapply(names, function(name) {
+      c(charToRaw(paste0(name, ": ")), value, as.raw(c(0x0d, 0x0a)))
+    })
+    raw_reply(c(
+      charToRaw(paste0("HTTP/1.1 ", status, "\r\nContent-Length: 0\r\n")),
+      unlist(lines), as.raw(c(0x0d, 0x0a))
+    ))
+  }
+  fields <- c(
+    "Retry-After", "Date", "Content-Type", "Cache-Control", "ETag",
+    "Last-Modified", "Expires", "Age"
+  )
+  answers <- function() {
+    lapply(odd, function(value) {
+      server$play(list(
+        reply("302 Found", "Location", c(charToRaw("/"), value)),
+        reply("503 Busy", fields, value)
+      ))
+      out <- robots_fetch(
+        server$url(1L, "/x"), fetch_allow_ranges = wire_ranges
+      )
+      out$robots$fetched_at <- NULL
+      rel_as_bytes(unclass(out))
+    })
+  }
+  expected <- rel_with_ctype(rel_utf8_locales, answers())
+  for (loc in rel_ascii_locales) {
+    rel_with_ctype(loc, expect_identical(answers(), expected, label = loc))
+  }
+  # Two sessions of several bytes per character, and Windows' own names.
+  for (loc in list(c("ja_JP.eucJP", "Japanese_Japan.932"),
+                   c("zh_TW.Big5", "Chinese (Traditional)_Taiwan.950"))) {
+    rel_with_ctype(
+      loc, expect_identical(answers(), expected, label = loc[[1L]]),
+      skip_msg = "no 8-bit native locale installed"
+    )
+  }
+})
+
+test_that("a document is read from the file its path names, or not at all", {
+  dir <- tempfile("paths-")
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE), add = TRUE)
+  writeLines("User-agent: *\nDisallow: /", file.path(dir, "list1.txt"))
+  # Not file.path(), which stops at such a byte itself on R 4.1.
+  stray <- paste0(file.path(dir, "list"), rel_unmarked(0xb1, ".txt"))
+  named <- file.path(dir, "caf\u00e9.txt")
+  rel_with_ctype(rel_utf8_locales, writeLines("User-agent: *", named))
+  for (loc in rel_ascii_locales) {
+    rel_with_ctype(loc, {
+      expect_type(cd_read_file(rel_unmarked(named)), "raw")
+      expect_null(cd_read_file(stray), label = loc)
+      expect_type(cd_read_file(file.path(dir, "list1.txt")), "raw")
+    })
+  }
+  rel_with_ctype(rel_utf8_locales, expect_null(cd_read_file(stray)))
 })
 
 # --- ASCII case folding (locale independence) -------------------------------

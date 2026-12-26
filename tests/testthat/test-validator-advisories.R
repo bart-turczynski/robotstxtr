@@ -559,7 +559,7 @@ test_that("odd groups and a script-first page give the rows of their lines", {
     ),
     googlebot_version = list(
       paste0("User-agent: Googlebot/2.1", rule),
-      c("user_agent_cut@1", "agent_family_partial@1")
+      "user_agent_cut@1"
     ),
     googlebot_upper_case = list(
       paste0("User-agent: GOOGLEBOT", rule), "agent_family_partial@1"

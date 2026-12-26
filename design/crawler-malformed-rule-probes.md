@@ -1,6 +1,6 @@
 # Crawler probes: malformed rules and unusual rule order (ROBO-wzackqlq)
 
-- Status: **live since 2026-12-15.** The maintainer approved serving on 2026-12-15. The hosts are `rl301` to `rl310`
+- Status: **read and closed, 2026-12-25** ([Results](#results)). Live since 2026-12-15, when the maintainer approved serving. The hosts are `rl301` to `rl310`
   (cloudflare-edge !158). Their DNS records were created at about 13:12Z, and the hosts announced from 13:12:50Z to 13:13:27Z. The 14-day readings
   start from each crawler's first fetch of a host's open page.
 - The steps taken are under "Serving".
@@ -170,28 +170,56 @@ What a reading cannot tell apart:
 
 ## Results
 
-Verified rows through 2026-12-17 at 10:36 UTC for Google and OpenAI and 10:53 UTC for Yandex and Anthropic.
-The Bingbot reading extends through 2026-12-19 at 12:15 UTC.
-Dates in the table are December 2026 UTC. Each Claude-User result held on both December 16 and 17.
-Both rounds logged ten open pages and nine test pages after the corresponding robots.txt reads.
-The same six requests were refused each day with no page hit. Claude-User was not asked to fetch /p/ or c6a's /s/c/, so Rule 5's blocked-control check is not yet exercised on its seven fetched-only cells; automatic crawlers fetched no blocked control.
-Bingbot's test hits each cover one date. On December 17 it fetched `/t/page.html` in both rule orders
-(c6b and c6c). The Bing profile of that date predicted a block in both cases; robotstxtbing 0.4.0 allows both.
+**Final, read on 2026-12-25** from verified rows through the end of 2026-12-24 UTC. The first reading, of 2026-12-19,
+had cutoffs from December 17 to 19. Dates in the table are December 2026 UTC. An automatic crawler's result covers the
+one date shown, so by rule 6 none of them is final on its own.
 
 | Cell | Googlebot | Bingbot | YandexBot | Claude-User | OAI-SearchBot | GPTBot | ClaudeBot |
 |---|---|---|---|---|---|---|---|
-| c1 | no evidence | fetched 17 | no evidence | fetched | no evidence | no evidence | no evidence |
-| c2a | no evidence | fetched 17 (/t2/ only, /t1/ no evidence) | no evidence | fetched | no evidence | no evidence | no evidence |
-| c2b | no evidence | fetched 17 (/t/ only, /u/ pending) | no evidence | fetched /t/, skipped /u/ | no evidence | no evidence | no evidence |
-| c3 | no evidence | pending | no evidence | skipped | no evidence | no evidence | no evidence |
-| c4 | no evidence | pending | no evidence | skipped | no evidence | no evidence | no evidence |
-| c5a | no evidence | fetched 16 | no evidence | fetched | no evidence | no evidence | no evidence |
-| c5b | no evidence | pending | no evidence | fetched | no evidence | no evidence | no evidence |
-| c6a | no evidence | pending | no evidence | fetched | no evidence | no evidence | no evidence |
-| c6b | no evidence | fetched 17 | no evidence | fetched | no evidence | no evidence | no evidence |
-| c6c | no evidence | fetched 17 | no evidence | fetched | no evidence | no evidence | no evidence |
+| c1 | no evidence | fetched 17 | no evidence | fetched | no evidence | fetched 17 | no evidence |
+| c2a | no evidence | fetched 17 (/t2/ only, /t1/ no evidence) | no evidence | fetched | no evidence | fetched 17 (both) | no evidence |
+| c2b | no evidence | fetched 17 (/t/ only, /u/ no evidence) | no evidence | fetched /t/, skipped /u/ | no evidence | fetched 17 (/t/ only, /u/ no evidence) | no evidence |
+| c3 | no evidence | no evidence | no evidence | skipped | no evidence | no evidence | no evidence |
+| c4 | no evidence | no evidence | no evidence | skipped | no evidence | no evidence | no evidence |
+| c5a | no evidence | fetched 16 | no evidence | fetched | no evidence | fetched 17 | no evidence |
+| c5b | fetched 18 | no evidence | no evidence | fetched | no evidence | fetched 17 | no evidence |
+| c6a | no evidence | no evidence | no evidence | fetched | no evidence | fetched 17 | no evidence |
+| c6b | no evidence | fetched 17 | no evidence | fetched | no evidence | fetched 17 | no evidence |
+| c6c | no evidence | fetched 17 | no evidence | fetched | no evidence | fetched 17 | no evidence |
 
-Expect gaps: an automatic crawler may not visit a new host at all, or only in one burst.
+- **Claude-User** was asked in two rounds, on December 16 and 17, and both gave the same answers: ten open pages and
+  nine test pages fetched after the robots.txt reads, and the same six requests refused with no page hit. It was not
+  asked for /p/ or c6a's /s/c/, so rule 5's check is not exercised on its seven fetched-only cells.
+- **GPTBot** came once, on December 17 at 23:29Z, and fetched every host's open page and the test pages above. The
+  robots.txt reads were made by the `OAI-SearchBot/1.4; robots.txt` reader, which rule 2 counts for GPTBot.
+- **Bingbot** came on December 16 and 17 only. The Bing profile of that date predicted a block on c6b and c6c;
+  robotstxtbing 0.4.0 allows both.
+- **Googlebot** read each robots.txt five or six times, through December 23, but fetched one test page (c5b) and one
+  open page (c2b's, twice on December 22).
+- **YandexBot** read eight of the ten robots.txt files on December 15 and fetched no page under a rule. **ClaudeBot**
+  never came. **OAI-SearchBot** left only the robots.txt reads.
+- No automatic crawler fetched a blocked control, so rule 5 sets no host aside.
+- Nothing is a skip for an automatic crawler: none fetched an open page three times on two dates, as rule 4 asks. A
+  page that was not fetched therefore says `no evidence`, and no reading is due later. The log reader's
+  "matches (skipped)" lines do not apply rule 4 and are not used here.
+
+### What the results answer
+
+| | Question | Answer |
+|---|---|---|
+| 1 | `Allow /x` in an exact tie | read, and wins: Claude-User (two dates), Bingbot and GPTBot (one) |
+| 2 | Does order matter? | no, for the same three |
+| 3 | `Allow /x/y` against a shorter `Disallow: /x` | wins: Claude-User (two dates), GPTBot (one) |
+| 4 | `Disallow /x` with no colon | obeyed by Claude-User (two dates); no evidence for the others |
+| 5 | A rule before the first `User-agent` line | not applied: Claude-User (two dates), Bingbot and GPTBot (one) |
+| 6 | Two directives on one line | neither half of c2a applied: Claude-User (two dates), GPTBot (one); Bingbot on `/t2/` (one). The `Disallow` joined to a `User-agent` line is lost for the same three, and Claude-User still obeys the next rule |
+| 7 | Misspellings of `Disallow` | all four obeyed by Claude-User (two dates); no evidence for the others |
+| 8 | `Useragent:` and `User-agent x` | both open the page for Claude-User (two dates) and GPTBot (one); `Useragent:` for Bingbot, `User-agent x` for Googlebot (one each) |
+
+Every result agrees with the package's present answer for that crawler: the `google` column for Googlebot, for
+Claude-User and for GPTBot, whose operators' readers here run Google's matcher, and robotstxtbing 0.4.0 for Bingbot. So
+nothing changes in the package. Bing does not belong among the readers that ignore a line with no colon, on the crawler
+(c6b, c6c) as on its tester. No warning may name YandexBot, ClaudeBot or OAI-SearchBot on the strength of this file.
 
 ## Serving
 
@@ -217,5 +245,5 @@ Expect gaps: an automatic crawler may not visit a new host at all, or only in on
 
 Do not change a body after step 8. A crawler may keep an older copy.
 
-Afterwards: record the results in [engine-profiles.md](engine-profiles.md) as observed, file each difference from the
-package's matchers, and give the maintainer what ROBO-sruaikra needs. When the issue closes, delete the ten DNS records.
+Afterwards, done on 2026-12-25: the results are in [engine-profiles.md](engine-profiles.md) as observed, and there was
+no difference from the package's matchers to file. The ten DNS records can be deleted.

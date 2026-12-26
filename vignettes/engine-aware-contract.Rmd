@@ -98,18 +98,38 @@ y$results[c("preprocessing_disagreement", "disagreement_clients")]
 
 ## Explicit non-decisions
 
-An unavailable matcher returns `capability_unavailable` rather than silently
-falling back to Google. The RFC 9309 backend is such a matcher:
+A row that cannot be evaluated says so, and never falls back to Google. One
+case is a product token that RFC 9309 does not allow, which may hold only
+letters, `_` and `-`:
 
 ```{r}
 robots_evaluate_text_v1(
   robots,
   "https://example.com/private/report",
-  robots_product_token = "mybot",
+  robots_product_token = "my bot",
   robots_policy_ruleset = "assumed_rfc9309",
   matcher_backend = "rfc9309"
 )$results[c("matcher_status", "reason", "url_decision")]
 ```
+
+## A crawler that the file does not name
+
+With `catch_all = TRUE` and no token, the question is what a crawler may do
+when no group in the file names it. Only the `User-agent: *` groups decide,
+whatever names the other groups hold:
+
+```{r}
+robots_evaluate_text_v1(
+  "user-agent: BadBot\ndisallow: /\n\nuser-agent: *\ndisallow: /private",
+  c("https://example.com/", "https://example.com/private"),
+  reader = "google",
+  catch_all = TRUE
+)$results[c("url_decision", "group_token", "group_selection")]
+```
+
+It is not an answer for every crawler: the file blocks `BadBot` everywhere.
+The section "A crawler that no group names" of `?robots_evaluate_text_v1`
+says how to choose the reader.
 
 ## Bounded vendor profiles
 
@@ -120,8 +140,7 @@ documents for those crawlers: `Googlebot-Image` falls back to a `Googlebot`
 group before `*`, and the AdsBot family ignores `*`; the `group_token` column
 says whose group decided. For any other token, or under any other ruleset,
 the result is not a claim about the crawler that token names. The Yandex and
-Bing backends are bounded to their supported profiles and never generalize to
-other tokens:
+Bing backends publish the crawlers whose group selection has evidence:
 
 ```{r}
 contract <- robots_engine_contract_v1()
@@ -134,7 +153,8 @@ contract$matcher_capability$bing$supported_profiles[
 ]
 ```
 
-Any other token on those backends is a checked non-decision, not a decision:
+Any other token gets a decision too. `group_selection_provenance` says that
+its group selection is this project's choice, not evidence:
 
 ```{r}
 robots_evaluate_text_v1(
@@ -143,7 +163,7 @@ robots_evaluate_text_v1(
   robots_product_token = "YandexImages",
   robots_policy_ruleset = "yandex",
   matcher_backend = "yandex"
-)$results[c("matcher_status", "reason", "url_decision")]
+)$results[c("url_decision", "group_selection", "group_selection_provenance")]
 ```
 
 The Yandex and Bing backends are independent, unofficial compatibility

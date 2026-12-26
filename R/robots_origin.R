@@ -12,8 +12,8 @@
 #' default them to HTTP. The guard validates eligibility only; it never mutates
 #' the string later passed to the matcher (§6.2).
 #'
-#' For an eligible URL, `rurl::safe_parse_url()` validates and decomposes it and
-#' the origin is serialized with a lowercased scheme and host, IDN hostnames
+#' For an eligible URL, `rurl::safe_parse_urls()` validates and decomposes it,
+#' and the origin is serialized with a lowercased scheme and host, IDN hostnames
 #' UTS #46-mapped and converted to ASCII/punycode (`robots_host_fold()`, so
 #' an upper-case IDN host keys as its lower-case spelling; a host UTS #46
 #' rejects is ineligible), non-default ports preserved and default ports
@@ -23,80 +23,136 @@
 #' Ineligible input (failing the scheme guard, with an empty authority such as
 #' `https:///example.com/` (`empty_authority()`), rejected by `rurl` as
 #' unparseable or host-less, or split apart by the WHATWG reading and the
-#' raw string the matcher reads, `origin_reading_split()`: a `\` before the
-#' query, a tab, LF or CR, a `;` in the authority, or an authority RFC 3986
-#' reads apart or refuses) returns `NA_character_`. This is surfaced per row
-#' by the caller as an `input_unknown`/`input_invalid` decision (§6.6); it never
-#' a whole-call error, and no error metadata is built here.
+#' raw string the matcher reads, `origin_raw_split()` and
+#' `origin_host_split()`: a `\` before the query, a tab, LF or CR, a `;` in the
+#' authority, or an authority RFC 3986 reads apart or refuses) returns
+#' `NA_character_`. This is surfaced per row by the caller as an
+#' `input_unknown`/`input_invalid` decision (§6.6); it is never a whole-call
+#' error, and no error metadata is built here.
 #'
-#' @param url A single URL string.
+#' @param url A character vector of URLs.
 #'
-#' @return The serialized grouping key `scheme://host[:port]/robots.txt`, or
-#'   `NA_character_` for ineligible input.
+#' @return The serialized grouping key `scheme://host[:port]/robots.txt` of each
+#'   URL, `NA_character_` for ineligible input.
 #' @keywords internal
 #' @noRd
 robots_origin <- function(url) {
+  # Its bytes are read as UTF-8 in every UTF-8 or C session alike (#119).
+  url <- url_native_as_utf8_v1(url)
+  origin <- rep(NA_character_, length(url))
   # --- Explicit-scheme guard (§6.3): run FIRST, on the untouched input string,
   # BEFORE any rurl parse.
-  if (!origin_eligible(url)) {
-    return(NA_character_)
+  at <- which(origin_eligible(url))
+  if (length(at) == 0L) {
+    return(origin)
   }
+  sites <- url_dedup_v1(origin_site_text(url[at]))
+  origin[at] <- origin_of_sites(sites$unique)[sites$map]
+  origin
+}
 
+# The part of each eligible URL that decides its origin, NA where the raw
+# string and the WHATWG reading split it apart (origin_raw_split()): scheme and
+# authority as written, then `/`. rurl is asked about these alone, so once for
+# a sitemap of 50,000 URLs on one site; its 3.1.0 takes time that grows with
+# the square of the distinct URLs it is given (#121). The text is UTF-8, as
+# paste0() in a C session writes latin1 text as "<xx>". A URL that is not valid
+# UTF-8 goes to rurl whole, as given, which reads or refuses it, and so does a
+# latin1 one with a byte that is a control in Latin-1 and a letter or nothing in
+# Windows-1252, which rurl refuses.
+origin_site_text <- function(url) {
+  utf8 <- url_utf8_for_rurl_v1(url)
+  site <- paste0(origin_heads(utf8), "/", recycle0 = TRUE)
+  whole <- is.na(utf8) | (
+    Encoding(url) == "latin1" &
+      grepl("[\\x80-\\x9f]", url, perl = TRUE, useBytes = TRUE)
+  )
+  site[whole] <- url[whole]
+  site[origin_raw_split(utf8)] <- NA_character_
+  site
+}
+
+# robots_origin() of each distinct origin_site_text(). Everything rurl reads
+# is read in one call over all of them.
+origin_of_sites <- function(site) {
+  origin <- rep(NA_character_, length(site))
+  at <- which(!is.na(site))
+  if (length(at) == 0L) {
+    return(origin)
+  }
   # --- Eligible: decompose with rurl. `host_encoding = "idna"` yields the
   # ASCII/punycode host (subdomains preserved, IDN labels punycoded); the
   # default `case_handling = "lower_host"` lowercases the host and IPv6 literals
   # keep their brackets. userinfo is not part of the host field. The URL is
   # read as the WHATWG URL Standard reads it, named rather than left to rurl's
   # default (ROBO-bbnrfsky): `\` ends the host and `127.1` is `127.0.0.1`.
-  parsed <- rurl::safe_parse_url(
-    url, host_encoding = "idna", url_standard = "whatwg"
+  parsed <- rurl::safe_parse_urls(
+    site[at], host_encoding = "idna", url_standard = "whatwg"
   )
-  scheme <- parsed$scheme
-  host <- parsed$host
 
-  # --- rurl rejects unparseable / host-less input by returning an empty scheme
-  # and a NULL/NA/empty host (§6.6: per-row invalid, not a call error).
-  if (!isTRUE(scheme %in% c("http", "https")) || !is_nonempty_string(host) ||
-        origin_reading_split(url, host)) {
-    return(NA_character_)
-  }
+  # --- rurl rejects unparseable / host-less input by returning a missing
+  # scheme or host (§6.6: per-row invalid, not a call error).
+  read <- parsed$scheme %in% c("http", "https") & has_text(parsed$host)
+  read[read] <- !origin_host_split(site[at[read]], parsed$host[read])
+  at <- at[read]
+  parsed <- parsed[read, , drop = FALSE]
 
-  scheme <- ascii_lower(scheme)
-  host <- robots_host_fold(url, host)
-  if (is.na(host)) {
-    return(NA_character_)
-  }
-
+  host <- robots_host_fold(site[at], parsed$host)
+  scheme <- ascii_lower(parsed$scheme)
   # --- Emit exactly `/robots.txt`; path, params, query, and fragment ignored.
-  paste0(scheme, "://", host, origin_port_part(scheme, parsed$port),
-         "/robots.txt")
+  key <- paste0(scheme, "://", host, origin_port_part(scheme, parsed$port),
+                "/robots.txt", recycle0 = TRUE)
+  key[is.na(host)] <- NA_character_
+  origin[at] <- key
+  origin
 }
 
-# Whether `url` names a scheme and a host by itself. rurl would assign HTTP to
-# a scheme-less input, so scheme-relative and scheme-less inputs are refused
-# here. An empty authority names no host (RFC 9110 section 4.2.1), though a
-# WHATWG parse would read one from the path (ROBO-ujuviczh). Validates only;
-# the string is not changed.
+# Which elements of `x` hold text: not `NA` and not empty.
+has_text <- function(x) {
+  !is.na(x) & nzchar(x)
+}
+
+# Whether each of `url` names a scheme and a host by itself. rurl would assign
+# HTTP to a scheme-less input, so scheme-relative and scheme-less inputs are
+# refused here, and so is text that is not valid in its own encoding. An empty
+# authority names no host (RFC 9110 section 4.2.1), though a WHATWG parse would
+# read one from the path (ROBO-ujuviczh). A URL marked "bytes" is refused
+# wherever its odd bytes are: a matcher cannot take one. So is a latin1 one with
+# a byte that Windows-1252, as which R reads latin1, leaves undefined. Validates
+# only; no string is changed.
 origin_eligible <- function(url) {
-  is_one_string(url) && grepl("^https?://", url, ignore.case = TRUE) &&
+  mark <- Encoding(url)
+  undefined <- mark == "latin1" &
+    grepl("[\\x81\\x8d\\x8f\\x90\\x9d]", url, perl = TRUE, useBytes = TRUE)
+  !is.na(url) & mark != "bytes" & !undefined & validEnc(url) &
+    grepl("^https?://", url, ignore.case = TRUE, useBytes = TRUE) &
     !empty_authority(url)
 }
 
-# The `:port` of an origin: a non-default port is preserved, a scheme's
+# The `:port` of each origin: a non-default port is preserved, a scheme's
 # default (http 80, https 443) and a missing one are omitted.
 origin_port_part <- function(scheme, port) {
-  if (length(port) != 1L || is.na(port) ||
-        port == c(http = 80L, https = 443L)[[scheme]]) {
-    return("")
+  default <- c(http = 80L, https = 443L)[scheme]
+  ifelse(is.na(port) | port == default, "", paste0(":", port))
+}
+
+# The scheme and authority of each http or https URL as written, up to the
+# first `/`, `\`, `?` or `#`: all of an address that decides its host.
+origin_heads <- function(url) {
+  marks <- Encoding(url)
+  heads <- sub("(?s)^([^:]*://[^/\\\\?#]*).*$", "\\1", url, perl = TRUE,
+               useBytes = TRUE)
+  for (mark in setdiff(unique(marks), "unknown")) {
+    Encoding(heads[marks == mark]) <- mark
   }
-  paste0(":", port)
+  heads
 }
 
 # TRUE when the WHATWG reading of `url` and the raw string split it apart,
 # so the origin key would name one site while the matcher, which takes its
 # path from the raw string as Google's library does, reads another URL
-# (ROBO-bbnrfsky, the owner's rule A-narrow; ADR 0003 §9). `host` is the
-# idna host robots_origin()'s WHATWG parse gave. Four arms:
+# (ROBO-bbnrfsky, the owner's rule A-narrow; ADR 0003 §9). `host`, below, is
+# the idna host robots_origin()'s WHATWG parse gave. Four arms:
 #
 # (a) a raw `\` before the query: WHATWG reads it as `/`, so
 #     `https://evil.com\@good.com/x` is evil.com asked for `/@good.com/x`;
@@ -126,38 +182,52 @@ origin_port_part <- function(scheme, port) {
 # they move no host and split no authority, so they are not refused.
 # Input that is not valid UTF-8 is left to the WHATWG parse, which already
 # refuses it.
-origin_reading_split <- function(url, host) {
-  utf8 <- url_utf8_for_rurl_v1(url)
-  if (is.na(utf8)) {
-    return(FALSE)
-  }
-  if (grepl("[\t\n\r]", utf8, useBytes = TRUE)) {
-    return(TRUE)
-  }
-  parts <- url_split_rfc3986_v1(charToRaw(utf8))
-  if (as.raw(0x5c) %in% c(parts$authority, parts$path) ||
-        as.raw(0x3b) %in% parts$authority) {
-    return(TRUE)
-  }
-  scheme <- rawToChar(parts$scheme)
-  rfc_host <- tryCatch(
-    rurl::safe_parse_url(
-      paste0(scheme, "//", encode_high_octets(parts$authority), "/"),
-      host_encoding = "keep", url_standard = "rfc3986"
-    )$host,
-    error = function(e) NULL
+#
+# Both functions are vectorized. This one finds (a), (b) and (d), in `utf8`,
+# url_utf8_for_rurl_v1() of each whole URL.
+origin_raw_split <- function(utf8) {
+  has <- function(pattern) grepl(pattern, utf8, perl = TRUE, useBytes = TRUE)
+  !is.na(utf8) & (
+    has("[\\t\\n\\r]") | has("^[^?#]*\\\\") | has("^[^:/?#]*://[^/?#]*;")
   )
-  if (!is_nonempty_string(rfc_host)) {
-    return(TRUE)
+}
+
+# And this one finds (c), in each distinct origin_site_text().
+origin_host_split <- function(site, host) {
+  utf8 <- url_utf8_for_rurl_v1(site)
+  split <- rep(FALSE, length(site))
+  at <- which(!is.na(utf8))
+  strict <- rfc3986_host_as_whatwg(origin_heads(utf8[at]))
+  split[at] <- is.na(strict) | strict != host[at]
+  split
+}
+
+# The host a strict RFC 3986 reading gives each of `heads` (origin_heads()),
+# read again the WHATWG way; NA where either reading refuses it.
+rfc3986_host_as_whatwg <- function(heads) {
+  slashes <- regexpr("//", heads, fixed = TRUE, useBytes = TRUE)
+  scheme <- substr(heads, 1L, slashes + 1L)
+  authority <- vapply(heads, function(head) {
+    encode_high_octets(charToRaw(head))
+  }, character(1L), USE.NAMES = FALSE)
+  authority <- substring(authority, slashes + 2L)
+  read <- function(authority, host_encoding, url_standard) {
+    urls <- paste0(scheme, authority, "/", recycle0 = TRUE)
+    urls[is.na(authority)] <- NA_character_
+    hosts <- rurl_each_v1(urls, function(x) {
+      rurl::safe_parse_urls(
+        x, host_encoding = host_encoding, url_standard = url_standard
+      )$host
+    })
+    hosts[!has_text(hosts)] <- NA_character_
+    hosts
   }
-  same_host <- tryCatch(
-    rurl::safe_parse_url(
-      paste0(scheme, "//", decode_high_octets(rfc_host), "/"),
-      host_encoding = "idna", url_standard = "whatwg"
-    )$host,
-    error = function(e) NULL
+  host <- read(authority, "keep", "rfc3986")
+  known <- !is.na(host)
+  host[known] <- vapply(
+    host[known], decode_high_octets, character(1L), USE.NAMES = FALSE
   )
-  !identical(same_host, host)
+  read(host, "idna", "whatwg")
 }
 
 # Bytes as a string with each non-ASCII octet percent-encoded.
@@ -198,14 +268,13 @@ decode_high_octets <- function(host) {
 # stripped and every tab, LF and CR is removed (`https://<tab>/h` recovers
 # `h`), and `\` counts as `/` (`https://\h`), so `https:\\example.com\x`
 # opens a non-empty authority. Bytes, so invalid UTF-8 is no error.
+# Vectorized.
 empty_authority <- function(url) {
-  if (!is_one_string(url)) {
-    return(FALSE)
-  }
   url <- gsub("[\t\n\r]", "", url, useBytes = TRUE)
   url <- sub("^[\001-\040]+", "", url, useBytes = TRUE)
-  grepl("^[A-Za-z][A-Za-z0-9+.-]*:[/\\\\]{2}([/\\\\?#]|$)", url,
-        useBytes = TRUE)
+  !is.na(url) & grepl(
+    "^[A-Za-z][A-Za-z0-9+.-]*:[/\\\\]{2}([/\\\\?#]|$)", url, useBytes = TRUE
+  )
 }
 
 # The origin host of `url`, case-folded (ROBO-lpsmbnmp). `host` is the
@@ -242,29 +311,32 @@ empty_authority <- function(url) {
 #
 # Only the host is folded. Both parses name `url_standard = "whatwg"`, the
 # reading robots_origin() and redirect_url_parts() use (ROBO-bbnrfsky).
+# Vectorized over `url` and `host`.
 robots_host_fold <- function(url, host) {
-  ascii_host <- ascii_lower(host)
-  if (!grepl("[^\\x01-\\x7F]|%", url, perl = TRUE, useBytes = TRUE)) {
-    return(ascii_host)
-  }
-  raw <- tryCatch(
-    rurl::safe_parse_url(
-      url, host_encoding = "keep", url_standard = "whatwg"
-    )$host,
-    error = function(e) NULL
-  )
-  if (!is_nonempty_string(raw)) {
-    return(NA_character_)
-  }
-  if (!grepl("[^\\x01-\\x7F]", raw, perl = TRUE, useBytes = TRUE)) {
-    return(ascii_host)
-  }
-  if (validUTF8(raw)) {
-    raw <- gsub("[\u3002\uff0e\uff61]", ".", raw, perl = TRUE)
+  fold <- ascii_lower(host)
+  at <- grep("[^\\x01-\\x7F]|%", url, perl = TRUE, useBytes = TRUE)
+  raw <- rurl_each_v1(url[at], function(x) {
+    rurl::safe_parse_urls(
+      x, host_encoding = "keep", url_standard = "whatwg"
+    )$host
+  })
+  known <- has_text(raw)
+  fold[at[!known]] <- NA_character_
+  wide <- known & grepl("[^\\x01-\\x7F]", raw, perl = TRUE, useBytes = TRUE)
+  names <- unique(raw[wide])
+  folded <- vapply(names, unicode_host_fold, character(1L), USE.NAMES = FALSE)
+  fold[at[wide]] <- folded[match(raw[wide], names)]
+  fold
+}
+
+# A host with a non-ASCII letter through UTS #46, or NA where that rejects it.
+unicode_host_fold <- function(host) {
+  if (validUTF8(host)) {
+    host <- gsub("[\u3002\uff0e\uff61]", ".", host, perl = TRUE)
   }
   folded <- tryCatch(
     punycoder::host_normalize(
-      raw,
+      host,
       check_hyphens = FALSE, use_std3 = FALSE, verify_dns_length = FALSE
     ),
     error = function(e) NA_character_
@@ -288,6 +360,7 @@ redirect_url_parts <- function(url) {
   if (length(url) != 1L || is.na(url) || empty_authority(url)) {
     return(NULL)
   }
+  url <- url_native_as_utf8_v1(url)
   parsed <- tryCatch(
     rurl::safe_parse_url(url, host_encoding = "idna",
                          url_standard = "whatwg"),

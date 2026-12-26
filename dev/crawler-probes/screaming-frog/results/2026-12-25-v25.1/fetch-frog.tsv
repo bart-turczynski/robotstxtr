@@ -1,0 +1,24 @@
+case	robots_requests	waited_s	pages	blocked	unclear	google
+f200	/robots.txtx1	-	/ok/x	/p/x	none	use the rules
+f404	/robots.txtx1	-	/ok/x /p/x	none	none	allow all
+f410	/robots.txtx1	-	/ok/x /p/x	none	none	allow all
+f403	/robots.txtx1	-	/ok/x /p/x	none	none	allow all
+f401	/robots.txtx1	-	/ok/x /p/x	none	none	allow all
+f429	/robots.txtx1	-	/ok/x /p/x	none	none	not documented
+f500	/robots.txtx1	-	/ok/x /p/x	none	none	disallow all (then a cached copy)
+f503	/robots.txtx1	-	/ok/x /p/x	none	none	disallow all (then a cached copy)
+f-hops01	/robots.txtx1 /hop-1.txtx1	-	/ok/x	/p/x	none	use the rules
+f-hops02	/robots.txtx1 /hop-1.txtx1 /hop-2.txtx1	-	/ok/x	/p/x	none	use the rules
+f-hops03	/robots.txtx1 /hop-1.txtx1 /hop-2.txtx1 /hop-3.txtx1	-	/ok/x	/p/x	none	use the rules
+f-hops04	/robots.txtx1 /hop-1.txtx1 /hop-2.txtx1 /hop-3.txtx1 /hop-4.txtx1	-	/ok/x	/p/x	none	use the rules
+f-hops05	/robots.txtx1 /hop-1.txtx1 /hop-2.txtx1 /hop-3.txtx1 /hop-4.txtx1 /hop-5.txtx1	-	/ok/x	/p/x	none	use the rules
+f-hops06	/robots.txtx1 /hop-1.txtx1 /hop-2.txtx1 /hop-3.txtx1 /hop-4.txtx1 /hop-5.txtx1 /hop-6.txtx1	-	/ok/x /p/x	none	none	allow all (as 404)
+f-hops10	/robots.txtx1 /hop-1.txtx1 /hop-2.txtx1 /hop-3.txtx1 /hop-4.txtx1 /hop-5.txtx1 /hop-6.txtx1	-	/ok/x /p/x	none	none	allow all (as 404)
+f-hops21	/robots.txtx1 /hop-1.txtx1 /hop-2.txtx1 /hop-3.txtx1 /hop-4.txtx1 /hop-5.txtx1 /hop-6.txtx1	-	/ok/x /p/x	none	none	allow all (as 404)
+f-other-port	/robots.txtx1	-	/ok/x	/p/x	none	use the rules (inferred)
+f-other-name	/robots.txtx1	-	/ok/x	/p/x	none	use the rules (inferred)
+f-no-location	/robots.txtx1	-	/ok/x /p/x	none	none	not documented
+f-loop	/robots.txtx2 /hop-1.txtx1	-	/ok/x /p/x	none	none	not documented
+f-slow10	/robots.txtx1	-	/ok/x	/p/x	none	use the rules
+f-big	/robots.txtx1	-	/ok/x /s4/x /s5/x /s6/x	/s1/x /s2/x /s3/x	none	rules in the first 500 KiB (512,000 bytes)
+f-cut	/robots.txtx2	-	/ok/x /p/x	none	none	disallow all (then a cached copy)

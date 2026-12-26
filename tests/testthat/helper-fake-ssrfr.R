@@ -45,6 +45,10 @@ fake_response <- function(status_code = 200L, url = NULL, headers = list(),
     headers <- character()
   }
   names(headers) <- fake_ascii_lower(names(headers))
+  # Marked as ssrfr marks the values it reads.
+  bytes <- !validUTF8(headers)
+  Encoding(headers[!bytes]) <- "UTF-8"
+  Encoding(headers[bytes]) <- "bytes"
   structure(
     list(status = as.integer(status_code), headers = headers, body = body),
     class = "ssrfr_response"

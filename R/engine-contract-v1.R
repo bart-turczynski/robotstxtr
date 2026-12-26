@@ -10,6 +10,12 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-12-25.2: `catch_all = TRUE` asks what a crawler that no group names may
+# do (#50). Its rows have an NA `robots_product_token` and the new
+# `group_selection` value `wildcard_only`, and the published reader table gains
+# `catch_all`, whether a reader takes it. No decision, policy or matcher
+# revision moved. Both facades publish the reader table, so both moved.
+#
 # 2026-12-25.1: robotstxtyandex 0.5.0 (profile yandex-0.3.0, #93):
 # `YandexAdditionalBot` selects by ranked names (`ranked_names_only`, a new
 # `group_selection` value, in place of `exact_only`), so its decisions move,
@@ -235,7 +241,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-25.1"
+  "2026-12-25.2"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -250,7 +256,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-25.1"
+  "2026-12-25.2"
 }
 
 engine_rulesets_v1 <- function() {
@@ -619,6 +625,7 @@ engine_reader_table_v1 <- function() {
       "Claude API web_fetch tool (web_fetch_20260309)",
       "Gemini API url_context tool"
     ),
+    catch_all = reader_has_catch_all_v1(ids),
     stringsAsFactors = FALSE
   )
 }
@@ -769,7 +776,7 @@ reader_group_note_v1 <- function(id, value = NULL) {
       "naming no other crawler, and not obeying a group naming only",
       "OAI-SearchBot and Claude-User, or a lone GoogleAgent-URLContext,",
       "Google-Agent or Google group (the Gemini API only), in a file with no",
-      "`*` group (2026-11-20, 2026-12-08 and 2026-12-09), and was not",
+      "`*` group (2026-11-20 and 2026-12-08 to 2026-12-10), and was not",
       "observed with a group naming another crawler, nor with one of those or",
       "a `Google-Extended` group beside a `*` group: that such a group does",
       "not bind it, and that a `Google-Extended` group binds it over a `*`",
@@ -829,7 +836,7 @@ engine_reader_group_selection_v1 <- function() {
     # reader_deciding_case_v1() lowers each row no probe covered.
     row("gemini", "recorded", "GoogleAgent-URLContext", "Google-Extended",
         na, "exact_else_wildcard", "observed", src[["S14"]],
-        "2026-11-20, 2026-12-08 and 2026-12-09"),
+        "2026-11-20 and 2026-12-08 to 2026-12-10"),
     row(c("google", "bing", "yandex", "chatgpt", "claude", "rfc9309",
           "gemini"),
         "unrecorded", na, na, na, rep("exact_else_wildcard", 7L),
@@ -994,9 +1001,10 @@ chatgpt_unbinding_tokens_v1 <- function() {
 # bind GoogleAgent-URLContext, read the same way (agent-view-research
 # rendering/google.md and robots-bindings/bindings.tsv): a lone
 # `GoogleAgent-URLContext`, `Google-Agent` or `Google` group (rl279 to
-# rl281, the Gemini API only, two rounds, 2026-12-09, AGEN-aukjnski), and
-# a group naming only OAI-SearchBot and Claude-User (rl96, the app, the web
-# and the API, 2026-12-08 and 2026-12-09, AGEN-hbazqviz).
+# rl281, the Gemini API only, two rounds, 2026-12-09, AGEN-aukjnski; rl279
+# and rl281 again on 2026-12-10), and a group naming only OAI-SearchBot and
+# Claude-User (rl96, the app, the web and the API, from 2026-12-08, the web
+# last on 2026-12-10, AGEN-hbazqviz).
 gemini_unbinding_tokens_v1 <- function() {
   c("googleagent-urlcontext", "google-agent", "google", "oai-searchbot",
     "claude-user")
@@ -1048,7 +1056,7 @@ reader_deciding_case_v1 <- function(selection, reader, tokens, rows,
     return(selection)
   }
   measured <- ascii_lower(agent_preset_measured_token_v1(reader))
-  decided <- ascii_lower(tokens[rows]) == measured
+  decided <- ascii_lower(tokens[rows]) %in% measured
   rows <- rows[decided]
   if (length(rows) == 0L) {
     return(selection)
@@ -1496,24 +1504,29 @@ agent_preset_behaviors_v1 <- function() {
     ),
     common("claude"),
     # rendering/google.md, "Which robots.txt group binds Gemini's fetcher"
-    # (agent-view-research cc9e93e); robots-bindings/bindings.tsv holds the
-    # same cells by surface. Only the group binding was measured.
+    # (agent-view-research, merge 5792270, and a649b10 for the repeat of
+    # 2026-12-10); robots-bindings/bindings.tsv holds the same cells by
+    # surface, with the first and last date of each. Only the group binding
+    # was measured.
     row(
       "gemini", "group_binding", TRUE, "inferred", google,
-      "2026-11-20, 2026-12-08 and 2026-12-09",
+      "2026-11-20 and 2026-12-08 to 2026-12-10",
       paste(
         "a `Google-Extended` group, else `*`, a rule inferred from its",
         "cases, and each row's `group_selection_provenance` says whether its",
         "own case was observed: a `Google-Extended` group (rl266) and a",
         "`*`-only file (rl124) bind it on the Gemini app, gemini.google.com",
-        "and the Gemini API (AGEN-hbazqviz; the API's asks 2026-12-09 only),",
+        "and the Gemini API (AGEN-hbazqviz, from 2026-12-08, the web's rl266",
+        "from 2026-12-09; the web's rl266 and rl96 held again on 2026-12-10,",
+        "when its rl124 could not be scored),",
         "and groups naming only OAI-SearchBot and Claude-User (rl96) do not,",
         "on all three; on the API only, a lone `GoogleAgent-URLContext`,",
         "`Google-Agent` or `Google` group does not bind it and a lower-case",
         "`google-extended` group does (rl279 to rl282, two rounds,",
         "2026-12-09, AGEN-aukjnski; two allowed `/ok/` pages came back",
         "blocked at the hosts' first contact in round 1 and were read in",
-        "round 2), and a `GoogleAgent-URLContext` group beside a",
+        "round 2; rl279 and rl281 held again on 2026-12-10), and a",
+        "`GoogleAgent-URLContext` group beside a",
         "`Google-Extended` group does not (2026-11-20, news-ai-access",
         "NEWS-gdvcehug)"
       )
@@ -1527,12 +1540,13 @@ agent_preset_behaviors_v1 <- function() {
     ),
     row(
       "gemini", "fetch_before_refusal", FALSE, "observed", google,
-      "2026-11-20, 2026-12-08 and 2026-12-09",
+      "2026-11-20 and 2026-12-08 to 2026-12-10",
       paste(
         "every refused page was requested and served 200 before the refusal",
-        "(the API on 2026-11-20, news-ai-access; the app, the web and the",
-        "API on 2026-12-08 and 2026-12-09), so a disallow here still lets the",
-        "page request reach the site: not modeled"
+        "(the API on 2026-11-20, news-ai-access; the app, the web and the API",
+        "on 2026-12-08 and 2026-12-09, and the web again on 2026-12-10), so a",
+        "disallow here still lets the page request reach the site: not",
+        "modeled"
       )
     ),
     row(
@@ -1578,7 +1592,9 @@ agent_preset_behaviors_v1 <- function() {
         "the Gemini app and gemini.google.com agree with the API on the",
         "`Google-Extended`, `*` and rl96 cells but have no complete probe",
         "matrix: the lone-group and lower-case cells and the change delay",
-        "were not asked there; on 2026-11-16 the app fetched as `Google` and",
+        "were not asked there; the mobile app is unmeasured, since on",
+        "2026-12-10 it fetched none of the disallowed pages it was asked for;",
+        "on 2026-11-16 the app fetched as `Google` and",
         "neither a `Google-Extended` nor a `*` Disallow stopped it, which had",
         "changed by 2026-12-08, at a date unknown (rendering/google.md,",
         "converters/landscape.md)"
@@ -2424,7 +2440,8 @@ engine_policy_table_v1 <- function() {
 #' publishes the values those facades accept for `reader`
 #' (`design/reader-token-model.md`):
 #' `readers`, one row per reader with its ruleset, backend, default and
-#' measured token, URL steps, body limit and its source (`"google"`,
+#' measured token, whether it takes `catch_all = TRUE`, URL steps, body
+#' limit and its source (`"google"`,
 #' `"yandex"`, `"rfc9309"` or `"claude"`; the `"claude"` row's 500,000 bytes
 #' is a refusal limit over which the whole host is disallowed, and the
 #' `"chatgpt"` and `"gemini"` rows
@@ -2953,7 +2970,7 @@ url_origin_input_v1 <- function(url, url_normalization, url_steps, reader) {
   if (!identical(mode, "whatwg")) {
     return(url)
   }
-  whatwg_matcher_urls_v1(url)$url
+  whatwg_matcher_urls_v1(url_native_as_utf8_v1(url))$url
 }
 
 # The evidence of the one body a caller supplied: no fetch took place.
@@ -3233,7 +3250,8 @@ match_google_v1 <- function(body, url, product_token, crawler_profile = NULL) {
   truncated <- length(matcher_body) < length(body)
   body_string <- matcher_string_v1(matcher_body)
   native <- robotstxtr_crawler_row_(
-    body_string, url, product_token, parent, ignore_global
+    body_string, url_native_as_utf8_v1(url), product_token, parent,
+    ignore_global
   )
   allowed <- native$allowed
   line <- native$matching_line
@@ -3661,6 +3679,9 @@ dispatch_matcher_v1 <- function(registry, backend, bodies, urls,
       "robotstxtr_matcher_backend_unavailable"
     )
   }
+  # The cpp11 boundary would convert the URLs, but not every matcher has one:
+  # rfc9309 read their bytes as they were (#124).
+  urls <- url_as_boundary_v1(urls)
   output <- if (!is.null(crawler_profiles) &&
                   "crawler_profiles" %in% names(formals(entry$callable))) {
     entry$callable(
@@ -3935,7 +3956,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
                              settings, url_normalization = "none",
                              matcher_registry = engine_matcher_registry_v1(),
                              reader = NULL, url_steps = NULL,
-                             decision_only = FALSE) {
+                             decision_only = FALSE, catch_all = FALSE) {
   n <- length(url)
   # Only the agent readers fix the URL steps, the status cells and the
   # matcher token; the engine readers read the call as it would be read
@@ -3975,6 +3996,9 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
   }
 
   valid <- url_valid & token_valid
+  if (catch_all) {
+    selection$group_selection[valid] <- "wildcard_only"
+  }
   settled <- settle_policies_v1(
     settled_columns_v1(product_token, url_valid, token_valid), which(valid),
     evidence, match(source_id, evidence$source_id), product_token, ruleset,
@@ -3986,6 +4010,11 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
   matcher_rows <- which(settled$needs_matcher)
   matcher_sources <- source_of[matcher_rows]
   row_backends <- matcher_backend[matcher_rows]
+  if (catch_all) {
+    matcher_token[matcher_rows] <- catch_all_tokens_v1(
+      readable_bodies, matcher_sources
+    )
+  }
   # The crawler-token layer (ROBO-fbbmvbob): a row under the google ruleset
   # with the google backend follows Google's crawler tokens
   # (google_crawler_tokens_v1()); every other row gets no profile. The
@@ -4117,7 +4146,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     rfc9309_basis_points = columns$rfc9309_basis_points,
     # The URL the matcher read and why it differs from `url`, if it does
     # (ROBO-bnvdmdjr, ADR 0002): `url` as given under "none".
-    matcher_url = preprocessed$matcher_url,
+    matcher_url = marked_as_given_v1(preprocessed$matcher_url, url),
     url_preprocessing_note = preprocessed$note,
     stringsAsFactors = FALSE
   )
@@ -4401,7 +4430,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `"exact_else_parent_else_wildcard"`, and since schema revision
 #' `2026-12-06.1` `"exact_or_suffix_else_wildcard"` for `bingbot` and
 #' `"prefix_else_wildcard"` for `YandexBot` and `Yandex`, and since
-#' `2026-12-25.1` `"ranked_names_only"` for `YandexAdditionalBot`);
+#' `2026-12-25.1` `"ranked_names_only"` for `YandexAdditionalBot`, and since
+#' `2026-12-25.2` `"wildcard_only"` under `catch_all = TRUE`);
 #' `group_selection_provenance`, one
 #' of `robots_engine_contract_v1()$readers$group_selection_provenances`
 #' (`documented`, `tester_observed`, `observed`, `assumed`,
@@ -4561,7 +4591,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' Since schema revision `2026-12-07.1` (ROBO-vawdllds), `"gemini"` is
 #' Gemini's user fetcher, GoogleAgent-URLContext, behind the Gemini API
 #' `url_context` tool. Only its group binding was measured (agent-view's
-#' probes of 2026-12-08 and 2026-12-09 on the Gemini app,
+#' probes of 2026-12-08 to 2026-12-10 on the Gemini app,
 #' `gemini.google.com` and the API, and `news-ai-access`'s own-site test of
 #' 2026-11-20 on the API): it obeys a `Google-Extended` group, else `*`,
 #' and not a group naming only other vendors' agents (OAI-SearchBot and
@@ -4654,7 +4684,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'   other token by the cores' generic token mode, labeled
 #'   `project_behavior`; [robots_resolve_matcher_profile_v1()] says which
 #'   up front. Under
-#'   `reader = "chatgpt"`, `"claude"` or `"gemini"` it may be left out.
+#'   `reader = "chatgpt"`, `"claude"` or `"gemini"` it may be left out, and
+#'   with `catch_all = TRUE` it must be.
 #' @param robots_policy_ruleset An explicit ruleset, length one or
 #'   `length(url)`: `"google"`, `"yandex"`, `"rfc9309"`, `"bing"`, or
 #'   `"assumed_rfc9309"`. Under a `reader` it may be left out.
@@ -4684,6 +4715,52 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'   `character()` reads the URL as given. Leave `url_normalization` out
 #'   when it is given. See the section "Experimental URL steps" of
 #'   [robots_evaluate_text_v1()].
+#' @param catch_all `TRUE` to ask what a crawler may do when no group in the
+#'   file names it; leave `robots_product_token` out then.
+#'   `FALSE` (the default) asks about the crawler `robots_product_token`
+#'   names. See the section "A crawler that no group names" of
+#'   [robots_evaluate_text_v1()].
+#'
+#' @section A crawler that no group names:
+#' The catch-all group of a robots.txt file is `User-agent: *`.
+#' `catch_all = TRUE` (since schema revision `2026-12-25.2`) asks what a
+#' crawler may do when no group in the file names it. The `*` groups decide,
+#' and without one the file's rules allow everything. The engine's size limit
+#' and its answer to a failed fetch still apply. Leave
+#' `robots_product_token` out, or `NULL`. A group that the engine reads as
+#' naming another crawler never decides, whatever the name, so this is safer
+#' than a token of your own that you expect no file to name.
+#'
+#' It is not an answer for every crawler. A URL allowed here can be blocked
+#' for a crawler that the file names, and the reverse. Some crawlers never
+#' read a `*` group: Bing's `adidxbot`, Yandex's `YandexAdditionalBot`,
+#' Google's `AdsBot-Google` and ChatGPT-User. For one of those, ask with its
+#' token. A token beside `catch_all = TRUE`, and `reader = "chatgpt"`, raise
+#' `robotstxtr_catch_all_conflict`.
+#'
+#' Name the engine with `reader`, or with a ruleset and a backend. All four
+#' backends have this mode, and they can disagree on a file with mistakes:
+#' * Google's parser reads `disallow /private` (no colon), `useragent: *` and
+#'   `user-agent: * foo` as their author meant them. The other three do not.
+#' * A `User-agent` line that the engine does not read as a group leaves its
+#'   rules in the group above it, as it does for every crawler. Under
+#'   `"rfc9309"` that is any value with a character other than a letter, `_`
+#'   or `-`, such as `MJ12bot`. After a `*` group its rules decide, and
+#'   `rfc9309_basis_points` then holds `ua_value`.
+#'
+#' For a crawler whose parser you do not know, `reader = "google"` forgives
+#' the most mistakes, and `reader = "rfc9309"` keeps to the standard.
+#'
+#' The rows have an `NA` `robots_product_token`, so select them by
+#' `group_selection`, which is `"wildcard_only"` (`NA` on a row whose URL was
+#' refused). `group_token` is `"*"`, or `NA` where the Bing, Yandex or
+#' `rfc9309` backend found no `*` group; Google's matcher, which the
+#' `"claude"` and `"gemini"` readers use too, reports `"*"` even then.
+#'
+#' Code that must also run on a robotstxtr without the mode can test
+#' `"catch_all" %in% names(formals(robots_evaluate_text_v1))`. The column
+#' `catch_all` of `robots_engine_contract_v1()$readers$readers` says which
+#' readers take it.
 #'
 #' @section Experimental URL steps:
 #' `url_steps` (since schema revision `2026-12-03.1`,
@@ -4766,16 +4843,25 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' )
 #' bing$results[c("url_decision", "group_selection",
 #'                "group_selection_provenance")]
+#'
+#' # What may a crawler do when no group in the file names it?
+#' other <- robots_evaluate_text_v1(
+#'   "user-agent: BadBot\ndisallow: /\n\nuser-agent: *\ndisallow: /private",
+#'   c("https://example.com/", "https://example.com/private"),
+#'   reader = "google", catch_all = TRUE
+#' )
+#' other$results[c("url_decision", "group_token", "group_selection")]
 #' @export
 robots_evaluate_text_v1 <- function(robots_txt, url, robots_product_token,
                                     robots_policy_ruleset, matcher_backend,
                                     source_id = "supplied",
                                     url_normalization = "rfc3986",
-                                    reader = NULL, url_steps = NULL) {
+                                    reader = NULL, url_steps = NULL,
+                                    catch_all = FALSE) {
   evaluate_supplied_v1(
     robots_txt, url, robots_product_token, robots_policy_ruleset,
     matcher_backend, source_id, url_normalization, reader, url_steps,
-    normalization_given = !missing(url_normalization)
+    normalization_given = !missing(url_normalization), catch_all = catch_all
   )
 }
 
@@ -4789,12 +4875,19 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
                                  reader = NULL, url_steps = NULL,
                                  decision_only = FALSE,
                                  normalization_given =
-                                   !missing(url_normalization)) {
+                                   !missing(url_normalization),
+                                 catch_all = FALSE) {
   validate_robots_txt(robots_txt)
   validate_source_id(source_id)
   reader <- validate_reader_v1(reader)
   url_steps <- validate_url_steps_v1(url_steps)
   url_steps_conflict_v1(url_steps, normalization_given)
+  if (validate_catch_all_v1(
+    catch_all, !missing(robots_product_token) && !is.null(robots_product_token),
+    reader
+  )) {
+    robots_product_token <- NA_character_
+  }
   if (!is.null(reader)) {
     fixed <- reader_arguments_v1(
       reader, length(url),
@@ -4822,14 +4915,15 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
   raw_body <- text_body_bytes_v1(robots_txt)
   evidence <- supplied_evidence_v1(raw_body, source_id)
   url_valid <- !is.na(url) & nzchar(url)
-  token_valid <- product_token_valid_v1(token, backend)
+  token_valid <- catch_all | product_token_valid_v1(token, backend)
   mapped_source <- rep(NA_character_, n)
   mapped_source[url_valid & token_valid] <- source_id
   results <- evaluate_rows_v1(
     url, token, ruleset, backend, mapped_source, evidence, url_valid,
     token_valid, no_fetch_settings_v1(),
     url_normalization = url_normalization, reader = reader,
-    url_steps = url_steps, decision_only = decision_only
+    url_steps = url_steps, decision_only = decision_only,
+    catch_all = catch_all
   )
   if (decision_only) {
     return(results)
@@ -4954,6 +5048,16 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #' @inheritParams robots_evaluate_text_v1
 #' @inheritParams robots_fetch
 #'
+#' @section What the guard refused:
+#' The evidence column `safety_block_reason` says why the guard refused a
+#' request, and is `NA` when it refused none. It holds \pkg{ssrfr}'s reason code
+#' (such as `"loopback"`, `"private"` or `"cloud-metadata"`), with one spelled
+#' differently: `"https_downgrade"` is `downgrade` in ssrfr. To find what was
+#' refused, test this column, not `evidence_status`, which depends on the
+#' level: an internal address is `"safety_refused"` under
+#' `safety_level = "strict"` and `"unreachable_local"` under `"crawler"`, with
+#' the same reason code.
+#'
 #' @return A `robots_engine_decisions_v1` object with `results`, neutral
 #'   `evidence`, and `contract` components.
 #' @examples
@@ -4993,7 +5097,8 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
                                    url_normalization = "rfc3986",
                                    reader = NULL, url_steps = NULL,
                                    redirect_limit = 5L,
-                                   connect_timeout = NULL) {
+                                   connect_timeout = NULL,
+                                   catch_all = FALSE) {
   validate_url_type(url)
   settings <- checked_fetch_settings(
     timeout = timeout, max_bytes = max_bytes,
@@ -5005,6 +5110,12 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
   reader <- validate_reader_v1(reader)
   url_steps <- validate_url_steps_v1(url_steps)
   url_steps_conflict_v1(url_steps, !missing(url_normalization))
+  if (validate_catch_all_v1(
+    catch_all, !missing(robots_product_token) && !is.null(robots_product_token),
+    reader
+  )) {
+    robots_product_token <- NA_character_
+  }
   if (!is.null(reader)) {
     fixed <- reader_arguments_v1(
       reader, length(url),
@@ -5029,17 +5140,17 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
     matcher_backend, n, "matcher_backend", engine_matchers_v1()
   )
   # The URL the origin is keyed from. robots_origin() refuses a URL whose
-  # WHATWG reading and the raw string split apart (origin_reading_split(),
+  # WHATWG reading and the raw string split apart (origin_raw_split(),
   # ROBO-bbnrfsky), because the matcher reads the raw string. Under the
   # "whatwg" reading the matcher reads the WHATWG serialization instead, so
   # no split exists: the origin is keyed from that serialization, the URL
   # the rows are matched on, as robots_evaluate_text_v1() matches it.
   key_url <- url_origin_input_v1(url, url_normalization, url_steps, reader)
-  origin <- vapply(key_url, robots_origin, character(1L), USE.NAMES = FALSE)
+  origin <- robots_origin(key_url)
   url_valid <- !is.na(origin)
   # Screened before the fetch, so a refused row costs no request
   # (ROBO-mtmkpwuf).
-  token_valid <- product_token_valid_v1(token, backend)
+  token_valid <- catch_all | product_token_valid_v1(token, backend)
   batch <- acquire_batch(origin, url_valid & token_valid, settings)
   evidence <- source_results_to_evidence_v1(
     batch$results, batch$source_ids, batch$robots_urls, settings
@@ -5047,7 +5158,7 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
   results <- evaluate_rows_v1(
     url, token, ruleset, backend, batch$source_id, evidence, url_valid,
     token_valid, settings, url_normalization = url_normalization,
-    reader = reader, url_steps = url_steps
+    reader = reader, url_steps = url_steps, catch_all = catch_all
   )
   new_engine_decisions_v1(results, evidence)
 }

@@ -13,7 +13,8 @@ robots_evaluate_text_v1(
   source_id = "supplied",
   url_normalization = "rfc3986",
   reader = NULL,
-  url_steps = NULL
+  url_steps = NULL,
+  catch_all = FALSE
 )
 }
 \arguments{
@@ -49,7 +50,8 @@ published on the engine contract as
 other token by the cores' generic token mode, labeled
 \code{project_behavior}; \code{\link[=robots_resolve_matcher_profile_v1]{robots_resolve_matcher_profile_v1()}} says which
 up front. Under
-\code{reader = "chatgpt"}, \code{"claude"} or \code{"gemini"} it may be left out.}
+\code{reader = "chatgpt"}, \code{"claude"} or \code{"gemini"} it may be left out, and
+with \code{catch_all = TRUE} it must be.}
 
 \item{robots_policy_ruleset}{An explicit ruleset, length one or
 \code{length(url)}: \code{"google"}, \code{"yandex"}, \code{"rfc9309"}, \code{"bing"}, or
@@ -84,6 +86,12 @@ URL steps, or a character vector of step names from
 \code{robots_engine_contract_v1()$url_steps}, which replaces them;
 \code{character()} reads the URL as given. Leave \code{url_normalization} out
 when it is given. See the section "Experimental URL steps" of
+\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}.}
+
+\item{catch_all}{\code{TRUE} to ask what a crawler may do when no group in the
+file names it; leave \code{robots_product_token} out then.
+\code{FALSE} (the default) asks about the crawler \code{robots_product_token}
+names. See the section "A crawler that no group names" of
 \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}.}
 }
 \value{
@@ -354,7 +362,8 @@ its status cell never reaches the matcher, in five columns after
 \code{"exact_else_parent_else_wildcard"}, and since schema revision
 \code{2026-12-06.1} \code{"exact_or_suffix_else_wildcard"} for \code{bingbot} and
 \code{"prefix_else_wildcard"} for \code{YandexBot} and \code{Yandex}, and since
-\code{2026-12-25.1} \code{"ranked_names_only"} for \code{YandexAdditionalBot});
+\code{2026-12-25.1} \code{"ranked_names_only"} for \code{YandexAdditionalBot}, and since
+\code{2026-12-25.2} \code{"wildcard_only"} under \code{catch_all = TRUE});
 \code{group_selection_provenance}, one
 of \code{robots_engine_contract_v1()$readers$group_selection_provenances}
 (\code{documented}, \code{tester_observed}, \code{observed}, \code{assumed},
@@ -508,7 +517,7 @@ still reads the bytes as Google's C++ does.
 Since schema revision \code{2026-12-07.1} (ROBO-vawdllds), \code{"gemini"} is
 Gemini's user fetcher, GoogleAgent-URLContext, behind the Gemini API
 \code{url_context} tool. Only its group binding was measured (agent-view's
-probes of 2026-12-08 and 2026-12-09 on the Gemini app,
+probes of 2026-12-08 to 2026-12-10 on the Gemini app,
 \code{gemini.google.com} and the API, and \code{news-ai-access}'s own-site test of
 2026-11-20 on the API): it obeys a \code{Google-Extended} group, else \code{*},
 and not a group naming only other vendors' agents (OAI-SearchBot and
@@ -571,6 +580,51 @@ observations
 size refusal on \code{claude.ai}) but no complete probe matrix, so the
 two readers are scoped to the two APIs.
 }
+\section{A crawler that no group names}{
+
+The catch-all group of a robots.txt file is \verb{User-agent: *}.
+\code{catch_all = TRUE} (since schema revision \code{2026-12-25.2}) asks what a
+crawler may do when no group in the file names it. The \code{*} groups decide,
+and without one the file's rules allow everything. The engine's size limit
+and its answer to a failed fetch still apply. Leave
+\code{robots_product_token} out, or \code{NULL}. A group that the engine reads as
+naming another crawler never decides, whatever the name, so this is safer
+than a token of your own that you expect no file to name.
+
+It is not an answer for every crawler. A URL allowed here can be blocked
+for a crawler that the file names, and the reverse. Some crawlers never
+read a \code{*} group: Bing's \code{adidxbot}, Yandex's \code{YandexAdditionalBot},
+Google's \code{AdsBot-Google} and ChatGPT-User. For one of those, ask with its
+token. A token beside \code{catch_all = TRUE}, and \code{reader = "chatgpt"}, raise
+\code{robotstxtr_catch_all_conflict}.
+
+Name the engine with \code{reader}, or with a ruleset and a backend. All four
+backends have this mode, and they can disagree on a file with mistakes:
+\itemize{
+\item Google's parser reads \code{disallow /private} (no colon), \verb{useragent: *} and
+\verb{user-agent: * foo} as their author meant them. The other three do not.
+\item A \code{User-agent} line that the engine does not read as a group leaves its
+rules in the group above it, as it does for every crawler. Under
+\code{"rfc9309"} that is any value with a character other than a letter, \verb{_}
+or \code{-}, such as \code{MJ12bot}. After a \code{*} group its rules decide, and
+\code{rfc9309_basis_points} then holds \code{ua_value}.
+}
+
+For a crawler whose parser you do not know, \code{reader = "google"} forgives
+the most mistakes, and \code{reader = "rfc9309"} keeps to the standard.
+
+The rows have an \code{NA} \code{robots_product_token}, so select them by
+\code{group_selection}, which is \code{"wildcard_only"} (\code{NA} on a row whose URL was
+refused). \code{group_token} is \code{"*"}, or \code{NA} where the Bing, Yandex or
+\code{rfc9309} backend found no \code{*} group; Google's matcher, which the
+\code{"claude"} and \code{"gemini"} readers use too, reports \code{"*"} even then.
+
+Code that must also run on a robotstxtr without the mode can test
+\code{"catch_all" \%in\% names(formals(robots_evaluate_text_v1))}. The column
+\code{catch_all} of \code{robots_engine_contract_v1()$readers$readers} says which
+readers take it.
+}
+
 \section{Experimental URL steps}{
 
 \code{url_steps} (since schema revision \code{2026-12-03.1},
@@ -651,4 +705,12 @@ bing <- robots_evaluate_text_v1(
 )
 bing$results[c("url_decision", "group_selection",
                "group_selection_provenance")]
+
+# What may a crawler do when no group in the file names it?
+other <- robots_evaluate_text_v1(
+  "user-agent: BadBot\ndisallow: /\n\nuser-agent: *\ndisallow: /private",
+  c("https://example.com/", "https://example.com/private"),
+  reader = "google", catch_all = TRUE
+)
+other$results[c("url_decision", "group_token", "group_selection")]
 }

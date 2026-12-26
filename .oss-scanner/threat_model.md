@@ -13,8 +13,8 @@ Untrusted input:
 
 - **`robots.txt` bodies** passed as text or raw bytes to `allowed_by_robots_text()`,
   `robots_evaluate_text_v1()`, `robots_validate_text()`, `robots_validate_full()`,
-  `robots_inspect_user_agents()` and `robots_compare_documents()` (which also reads local files
-  the caller names). Assume any bytes: invalid UTF-8,
+  `robots_inspect_user_agents()`, `robots_vendor_coverage_v1()` and
+  `robots_compare_documents()` (which also reads local files the caller names). Assume any bytes: invalid UTF-8,
   CR/LF/CRLF mixes, very long lines, huge rule counts, BOMs, a `bytes`-encoded string.
 - **Fetched responses** in `robots_fetch()`, `allowed_by_robots_url()`,
   `robots_evaluate_url_v1()`, `robots_validate_url()`, `robots_compare_fetches()` and

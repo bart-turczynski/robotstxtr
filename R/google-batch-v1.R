@@ -26,10 +26,10 @@ google_batch_refused_v1 <- function(bodies, urls, product_tokens) {
 # The vendored matcher takes the whole URL and finds the path itself
 # (GetPathParamsQuery()), so the target is the whole URL, made into a string
 # by the same cpp11 conversion the row matcher's URL goes through: a latin1
-# URL arrives as its UTF-8 bytes, and a "bytes"-marked URL fails with the row
-# path's error.
+# URL arrives as its UTF-8 bytes, an unmarked one as its bytes in a UTF-8 or C
+# session, and a "bytes"-marked URL fails with the row path's error.
 google_request_target_v1 <- function(url) {
-  robotstxtr_google_request_target_(url)
+  robotstxtr_google_request_target_(url_native_as_utf8_v1(url))
 }
 
 # The native Google batch, with the by-name signature run_batch_matcher_v1()

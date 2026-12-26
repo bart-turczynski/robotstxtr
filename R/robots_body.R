@@ -123,12 +123,14 @@ robots_body_named_source <- function(x, source_id) {
     )
   }
   # A destination row (ROBO-ybhwztid) is found by its own source_id.
+  row_of <- function(robots) {
+    match(text_as_utf8_v1(source_id), text_as_utf8_v1(robots$source_id))
+  }
   robots <- x$robots
-  if (is.data.frame(x$destinations) &&
-        source_id %in% x$destinations$source_id) {
+  if (is.data.frame(x$destinations) && !is.na(row_of(x$destinations))) {
     robots <- x$destinations
   }
-  i <- match(source_id, robots$source_id)
+  i <- row_of(robots)
   if (is.na(i)) {
     ids <- c(x$robots$source_id, x$destinations$source_id)
     robots_abort(

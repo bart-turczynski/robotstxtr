@@ -22,7 +22,8 @@ test_that("the namespace exports exactly the public functions", {
     "robots_resolve_matcher_profile_v1",
     "robots_validate_full",
     "robots_validate_text",
-    "robots_validate_url"
+    "robots_validate_url",
+    "robots_vendor_coverage_v1"
   )
   exports <- getNamespaceExports("robotstxtr")
   expect_identical(sort(exports, method = "radix"), expected)

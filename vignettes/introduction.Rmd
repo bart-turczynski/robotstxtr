@@ -255,8 +255,9 @@ warning, `named_group_not_obeyed`, flags a `ChatGPT-User` group that names no
 `OAI-SearchBot`; `wildcard_group_not_obeyed` says the same of a restricting
 `User-agent: *` group in a file with no such group (a warning for
 `Disallow: /`, else info). An info, `agent_family_partial`, notes a file that
-names some of a vendor's AI tokens, such as `GPTBot`, and not the others, with
-what each one left out was observed to do. A versioned `ClaudeBot/1.0` makes
+names some of a vendor's AI crawlers, such as `GPTBot`, and not the others,
+with what each one left out was observed to do;
+`robots_vendor_coverage_v1()` reports what the file says to each of them. A versioned `ClaudeBot/1.0` makes
 `user_agent_cut` a warning where ClaudeBot, which compares the whole value,
 gets more access from the group it falls back to. An
 info, `rule_end_anchor_query`, notes a Disallow such as `/x/edit$` that blocks
