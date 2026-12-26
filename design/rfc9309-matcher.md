@@ -156,6 +156,40 @@ line-stage points vary (512 evaluations, about 3 s). 512 is the largest power of
 to 4,096 at which a row at the ceiling costs under about a second on the smaller body; no
 power of two in that range does on the larger. No manifest row reaches the ceiling.
 
+**Amendment (2026-12-25): the work limit.** The ceiling bounds how many evaluations a row makes,
+not what one costs. A file made for it, thousands of `*` against a long path, took minutes within
+the ceiling. So the matcher also counts the work of a row's rule matches and stops the closure once
+the count passes a second constant, `W` (`rfc9309_work_limit_v1()`). A row stopped this way is
+reported as one the ceiling stops: the decision `d` from `p`, `choice`, and the points of the last
+finished round followed by `closure_limit`.
+
+- **The unit** is about 100 ns of CPU time on the machine it was measured on. The matcher counts its
+  own steps where it makes them, so no kind of rule is left out: a fixed part for each rule and
+  for each `*`, `$` and literal of it, and a fifth of a unit for each position of the target that a
+  step looks at. An `=` or a `/` is a literal of its own under the readings of `reserved_class`
+  that depend on where it stands. Ruling out the rules that cannot match, because the target lacks
+  one of their literals, counts too. A match kept from an earlier evaluation of the row is not
+  counted again.
+- **Work, not time.** The count depends on the file, the URL and the token alone, so the basis is
+  the same on every machine, and in every order of a batch's rows.
+- **What it does not bound.** `p`'s own evaluation always runs in full, since it gives the
+  decision: the count is checked before each further one, so a row can pass `W` by one evaluation.
+  For a file of 500 KB made of `a*`, against a path of 8,000 octets, `p` alone takes two and a half
+  minutes, and the time grows with both. Only refusing to answer would bound that. Not counted
+  either is the work of the other stages, and of splitting the rules into tokens, up to half a second
+  for a file of 500 KB: the ceiling and the parse limit bound it.
+
+`W` is 100 million, about 10 seconds. Of the 643,528 distinct files in the million-robots crawl of
+November 2026, the 420 with the most rules and `*` were evaluated for `/`, a URL with a query and up
+to eight paths made from their own rules, the longest of 1,838 octets. The most work any of them
+needed was 13.9 million, 7 times less than `W`, for that longest path; the most for a path under 200
+octets was 5.9 million. Nor does any manifest row reach `W`. A file of 4 KB made for the purpose
+takes under 10 seconds.
+
+The costs an evaluation was given above for choosing `C` are older than the matcher's work of
+2026-12-25, which made most evaluations several times cheaper. `C` stays: raising it would change
+the basis of real rows.
+
 ## 3. The URL and the rules: canonicalization
 
 ### 3.1 The pre-stage stays as ADR 0002 defines it

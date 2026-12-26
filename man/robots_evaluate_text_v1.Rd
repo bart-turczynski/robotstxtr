@@ -145,10 +145,13 @@ permitted reading in the published model gives the same answer,
 it, and \code{"choice"} when a MAY or a silent point picks it; and
 \code{rfc9309_basis_points} names the variant points that moved it (ids of
 \code{matcher_capability$rfc9309$variant_points}, joined by \code{"; "}, \code{NA} when
-\code{"required"}). A row whose basis would need more than 512 evaluations
-stops early: it is \code{"choice"}, its points those found so far followed by
-the marker \code{closure_limit}, and there \code{"choice"} means the stronger basis
-was not established, not that readings disagree.
+\code{"required"}). A row whose basis would need more than 512 evaluations, or
+too much work to match its rules under every reading, stops early: it is
+\code{"choice"}, its points those found so far followed by the marker
+\code{closure_limit}, and there \code{"choice"} means the stronger basis was not
+established, not that readings disagree. The decision is never affected.
+The work limit is for hostile files made to take long; it counts work,
+not time, so a row gives the same answer on every machine.
 \code{"required"} means invariance over that published model,
 not a proof that every conforming implementation answers the same: the
 RFC does not close the set of recoveries from malformed input. Both

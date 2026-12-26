@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* The `rfc9309` matcher now stops trying other readings of a hostile file past a limit on its work, and reports the basis `choice` with `closure_limit`; allow and disallow never change (#118).
+
 * A time limit of yours (`setTimeLimit()`) now also ends a call in the steps where robotstxtr catches errors: there it was taken for, say, a URL that cannot be read (#122).
 
 * Validator: new `allow_end_anchor_query` notes an `Allow` such as `/$` beside a `Disallow` for the whole site: it opens `/` but not `/?utm_source=x` (#41).

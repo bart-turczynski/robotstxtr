@@ -146,7 +146,8 @@ rfc9309_reading_p_v1 <- function() {
 
 # The matcher revision engine_matcher_registry_v1() publishes. It names the
 # matcher and the reading model, and moves whenever a point, a reading or
-# `p` changes, since each such change moves basis values (section 7).
+# `p` changes, since each such change moves basis values (section 7). The two
+# limits of the closure are not part of the model: a row they stop says so.
 rfc9309_matcher_revision_v1 <- function() {
   "robotstxtr-rfc9309-matcher-v1;register=2026-12-04.1"
 }
@@ -1038,7 +1039,12 @@ rfc9309_fold_v1 <- function(x) {
 # the pattern costs a few vector operations over the target at most, so the
 # cost grows with the rule's length times the target's, however its `*` are
 # placed.
-rfc9309_match_v1 <- function(tokens, target, x, fold) {
+#
+# Each step adds what it costs to `tally$work`, in the work limit's unit
+# (rfc9309_work_limit_v1()): a fixed part, and one for each position it
+# handles. The parts are measured. Counting here, where the work is done,
+# leaves out nothing a rule can make the matcher do.
+rfc9309_match_v1 <- function(tokens, target, x, fold, tally) {
   octets <- if (fold) target$folded else target$octets
   end <- length(octets) + 1L
   unit <- x[["star_unit"]] == "unit"
@@ -1049,9 +1055,11 @@ rfc9309_match_v1 <- function(tokens, target, x, fold) {
   count <- 0
   # A `*` right after another adds nothing.
   for (k in which(op != "star" | c("", op[-length(op)]) != "star")) {
+    tally$work <- tally$work + 50
     if (op[[k]] == "star") {
       # Every position from the first one on, with the largest count before it.
       first <- at[[1L]]
+      tally$work <- tally$work + 100 + (end - first + 1L) / 5
       reached <- rep(-Inf, end - first + 1L)
       reached[at - first + 1L] <- count
       at <- first:end
@@ -1066,7 +1074,7 @@ rfc9309_match_v1 <- function(tokens, target, x, fold) {
       at <- at[at == end]
     } else {
       reached <- rfc9309_step_literal_v1(at, count, forms[k, ], octets,
-                                         target)
+                                         target, tally)
       at <- reached$at
       count <- reached$count
     }
@@ -1080,9 +1088,10 @@ rfc9309_match_v1 <- function(tokens, target, x, fold) {
 # The positions and counts of rfc9309_match_v1() after one more literal
 # token. `forms` is the token's form at each component; a form is compared
 # where the target's octet at that position is of its component.
-rfc9309_step_literal_v1 <- function(at, count, forms, octets, target) {
+rfc9309_step_literal_v1 <- function(at, count, forms, octets, target, tally) {
   comps <- "path"
   if (forms[[1L]] != forms[[2L]] || forms[[1L]] != forms[[3L]]) {
+    tally$work <- tally$work + 50 + length(at) / 5
     comps <- unique(target$comp[at[at <= length(octets)]])
   }
   if (length(comps) == 0L) {
@@ -1091,7 +1100,7 @@ rfc9309_step_literal_v1 <- function(at, count, forms, octets, target) {
   if (length(comps) == 1L) {
     form <- charToRaw(forms[[comps]])
     width <- length(form)
-    hit <- rfc9309_literal_hits_v1(at, form, width, octets)
+    hit <- rfc9309_literal_hits_v1(at, form, width, octets, tally)
     return(list(at = at[hit] + width, count = count[hit] + width))
   }
   # A form here is one octet or one escape, and the raw `?` between the path
@@ -1102,8 +1111,9 @@ rfc9309_step_literal_v1 <- function(at, count, forms, octets, target) {
   for (comp in comps) {
     form <- charToRaw(forms[[comp]])
     width <- length(form)
+    tally$work <- tally$work + 100 + length(at) / 5
     here <- which(at <= length(octets) & target$comp[at] == comp)
-    hit <- here[rfc9309_literal_hits_v1(at[here], form, width, octets)]
+    hit <- here[rfc9309_literal_hits_v1(at[here], form, width, octets, tally)]
     ends <- c(ends, at[hit] + width)
     counts <- c(counts, count[hit] + width)
   }
@@ -1114,10 +1124,12 @@ rfc9309_step_literal_v1 <- function(at, count, forms, octets, target) {
 # As in Google's matcher, each octet of the form is compared at the positions
 # still left; the last position left, the only one in a rule with no `*`
 # before the literal, is compared in one step.
-rfc9309_literal_hits_v1 <- function(at, form, width, octets) {
+rfc9309_literal_hits_v1 <- function(at, form, width, octets, tally) {
+  tally$work <- tally$work + 50 + length(at) / 5
   hit <- which(at + width - 1L <= length(octets))
   k <- 1L
   while (length(hit) > 1L && k <= width) {
+    tally$work <- tally$work + 10 + length(hit) / 5
     hit <- hit[octets[at[hit] + k - 1L] == form[[k]]]
     k <- k + 1L
   }
@@ -1211,9 +1223,15 @@ rfc9309_known_matches_v1 <- function(rules, target, x, cache) {
                   match = c(known$match, found$match),
                   triggers = rbind(known$triggers, found$triggers))
     assign(scope, known, envir = cache)
+    assign("work", rfc9309_row_work_v1(cache) + found$work, envir = cache)
   }
   at <- match(key, known$key)
   list(match = known$match[at], triggers = known$triggers[at, , drop = FALSE])
+}
+
+# The work of the rule matches a row has made so far, by its own cache.
+rfc9309_row_work_v1 <- function(row_cache) {
+  if (is.null(row_cache[["work"]])) 0 else row_cache[["work"]]
 }
 
 # The match-stage triggers before any rule is read: those the target's own
@@ -1292,10 +1310,11 @@ rfc9309_fold_moves_ties_v1 <- function(matches) {
 
 # The matches of `rules`, whose patterns are not empty, against the canonical
 # target: for each its counts under each `path_case` reading (NULL where it
-# does not match) and its tie keys, or NULL where it matches under neither,
-# and a row of the triggers it fires. It reads the patterns, their lengths as
-# written, the target and the points `inner_dollar`, `other_ascii`,
-# `rule_decoding`, `reserved_class` and `star_unit`, and nothing else.
+# does not match) and its tie keys, or NULL where it matches under neither;
+# a row of the triggers it fires; and the `work` of all of them. It reads the
+# patterns, their lengths as written, the target and the points
+# `inner_dollar`, `other_ascii`, `rule_decoding`, `reserved_class` and
+# `star_unit`, and nothing else.
 #
 # A file can hold tens of thousands of rules, and a row can read it under
 # dozens of readings. So all patterns are split into tokens together, and only
@@ -1318,17 +1337,20 @@ rfc9309_rule_matches_v1 <- function(rules, target, x) {
   )
   match <- vector("list", n)
   path_case <- logical(n)
-  for (k in which(rfc9309_may_match_v1(tokens, size, target))) {
+  filter <- rfc9309_may_match_v1(tokens, size, target)
+  tally <- new.env(parent = emptyenv())
+  tally$work <- filter$work
+  for (k in which(filter$pass)) {
     at <- seq.int(first[[k]], length.out = size[[k]])
     m <- rfc9309_rule_match_v1(
       list(op = tokens$op[at], forms = tokens$forms[at, , drop = FALSE]),
-      target, x, lapply(facts, `[[`, k)
+      target, x, lapply(facts, `[[`, k), tally
     )
     if (is.null(m)) next
     match[[k]] <- m
     path_case[[k]] <- !identical(m$sensitive, m$insensitive)
   }
-  list(match = match, triggers = cbind(
+  list(match = match, work = tally$work, triggers = cbind(
     rule_decoding = per_rule(units$rule[octets$rule_decoding]) > 0L,
     reserved_class = per_rule(units$rule[octets$reserved_class]) > 0L,
     other_ascii = per_rule(units$rule[octets$other_ascii]) > 0L,
@@ -1337,10 +1359,11 @@ rfc9309_rule_matches_v1 <- function(rules, target, x) {
   ))
 }
 
-# Which rules could match, told apart without matching them one by one. Both
-# tests only rule out: what they let through is matched in full. They compare
-# folded text, which matches wherever the text as written does. `size` is each
-# rule's number of tokens.
+# Which rules could match (`pass`), told apart without matching them one by
+# one, and the `work` of looking for their literals. Both tests only rule out:
+# what they let through is matched in full. They compare folded text, which
+# matches wherever the text as written does. `size` is each rule's number of
+# tokens.
 rfc9309_may_match_v1 <- function(tokens, size, target) {
   n <- length(size)
   forms <- rfc9309_fold_v1(tokens$forms)
@@ -1360,13 +1383,19 @@ rfc9309_may_match_v1 <- function(tokens, size, target) {
   text <- unique(forms[fixed, 1L])
   absent <- text[!vapply(text, grepl, logical(1L), x = folded, fixed = TRUE)]
   missing <- tokens$rule[fixed][forms[fixed, 1L] %in% absent]
-  startsWith(folded, start) & tabulate(missing, n) == 0L
+  # A long literal that nearly occurs at every octet of the target takes long
+  # to rule out, so its length counts too.
+  list(pass = startsWith(folded, start) & tabulate(missing, n) == 0L,
+       work = length(target$octets) *
+         (length(text) / 10 + sum(nchar(text, type = "bytes")) / 1000))
 }
 
 # One rule's match, or NULL where it matches under neither reading of
 # `path_case`: `tokens` are its own, and `facts` whether folding changes it or
 # the target, its `*` and `$`, its literal units and its length as written.
-rfc9309_rule_match_v1 <- function(tokens, target, x, facts) {
+rfc9309_rule_match_v1 <- function(tokens, target, x, facts, tally) {
+  # What a rule takes however short it is.
+  tally$work <- tally$work + 1500
   counts_for <- function(m) {
     if (is.null(m)) {
       return(NULL)
@@ -1375,10 +1404,10 @@ rfc9309_rule_match_v1 <- function(tokens, target, x, facts) {
       canonical_all = m$literal + facts$n_ops, represented = facts$n_lits,
       as_written = facts$written, matched = m$consumed)
   }
-  sensitive <- counts_for(rfc9309_match_v1(tokens, target, x, FALSE))
+  sensitive <- counts_for(rfc9309_match_v1(tokens, target, x, FALSE, tally))
   # Where folding changes neither side, it changes no count and no key.
   insensitive <- if (facts$folds) {
-    counts_for(rfc9309_match_v1(tokens, target, x, TRUE))
+    counts_for(rfc9309_match_v1(tokens, target, x, TRUE, tally))
   } else {
     sensitive
   }
@@ -1717,11 +1746,37 @@ rfc9309_closure_ceiling_v1 <- function() {
   512L
 }
 
+# The work limit `W` (2.4, amendment of 2026-12-25): once a row's rule
+# matches have cost more than this, its closure evaluates no further
+# combination. The ceiling bounds the number of evaluations, this what they
+# cost, which a hostile file sets. It counts work and not time
+# (rfc9309_rule_matches_v1()), so a row's answer depends on no machine. A
+# unit is about 100 ns.
+rfc9309_work_limit_v1 <- function() {
+  1e8
+}
+
+# The evaluations of one round of the closure, or NULL where the row passes
+# the work limit before the last of them. A round of `p` alone is already
+# evaluated and always finishes.
+rfc9309_closure_round_v1 <- function(ctx, combos, work_limit) {
+  out <- vector("list", length(combos))
+  for (k in seq_along(combos)) {
+    if (length(combos) > 1L &&
+          rfc9309_row_work_v1(ctx$row_cache) > work_limit) {
+      return(NULL)
+    }
+    out[[k]] <- rfc9309_evaluate_v1(ctx, combos[[k]])
+  }
+  out
+}
+
 # The closure of 2.4 for one row: `p`'s evaluation, the closed trigger set,
-# and the basis with its points. `ceiling` is `C`.
+# and the basis with its points. `ceiling` is `C` and `work_limit` is `W`.
 rfc9309_row_v1 <- function(body, url, token,
                            shared = rfc9309_body_context_v1(body),
-                           ceiling = rfc9309_closure_ceiling_v1()) {
+                           ceiling = rfc9309_closure_ceiling_v1(),
+                           work_limit = rfc9309_work_limit_v1()) {
   ctx <- rfc9309_context_v1(body, url, token, shared)
   p <- rfc9309_reading_p_v1()
   at_p <- rfc9309_evaluate_v1(ctx, p)
@@ -1739,7 +1794,11 @@ rfc9309_row_v1 <- function(body, url, token,
       break
     }
     combos <- rfc9309_combinations_v1(closed)
-    evaluated <- lapply(combos, function(x) rfc9309_evaluate_v1(ctx, x))
+    evaluated <- rfc9309_closure_round_v1(ctx, combos, work_limit)
+    if (is.null(evaluated)) {
+      limited <- TRUE
+      break
+    }
     fired <- Reduce(`|`, lapply(evaluated, `[[`, "triggers"))
     grown <- union(closed, names(fired)[fired])
     if (length(grown) == length(closed)) break

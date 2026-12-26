@@ -4212,10 +4212,13 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' it, and `"choice"` when a MAY or a silent point picks it; and
 #' `rfc9309_basis_points` names the variant points that moved it (ids of
 #' `matcher_capability$rfc9309$variant_points`, joined by `"; "`, `NA` when
-#' `"required"`). A row whose basis would need more than 512 evaluations
-#' stops early: it is `"choice"`, its points those found so far followed by
-#' the marker `closure_limit`, and there `"choice"` means the stronger basis
-#' was not established, not that readings disagree.
+#' `"required"`). A row whose basis would need more than 512 evaluations, or
+#' too much work to match its rules under every reading, stops early: it is
+#' `"choice"`, its points those found so far followed by the marker
+#' `closure_limit`, and there `"choice"` means the stronger basis was not
+#' established, not that readings disagree. The decision is never affected.
+#' The work limit is for hostile files made to take long; it counts work,
+#' not time, so a row gives the same answer on every machine.
 #' `"required"` means invariance over that published model,
 #' not a proof that every conforming implementation answers the same: the
 #' RFC does not close the set of recoveries from malformed input. Both

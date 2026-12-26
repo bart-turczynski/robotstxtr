@@ -157,6 +157,123 @@ test_that("the rfc9309 matcher stays fast on many rules with many readings", {
                    c("evaluated", "allow"))
 })
 
+test_that("the rfc9309 work limit moves the basis, never the decision", {
+  # #118.
+  row <- function(rules, path, work_limit) {
+    r <- rfc9309_row_v1(
+      charToRaw(paste0("User-agent: *\n", paste0(rules, "\n", collapse = ""))),
+      paste0("https://example.com", path), "FooBot", work_limit = work_limit
+    )
+    c(r$p$decision, r$basis, r$basis_points)
+  }
+  # Two readings of `%61` disagree on the first file.
+  split <- c("Allow: /*a", "Disallow: /*%61b")
+  expect_identical(row(split, "/ab", Inf),
+                   c("disallow", "choice", "rule_decoding"))
+  expect_identical(
+    row(split, "/ab", 0),
+    c("disallow", "choice", "rule_decoding; specificity; closure_limit")
+  )
+  # Every reading gives one answer here, which a stopped row cannot say.
+  expect_identical(row("Disallow: /*b", "/ab?x", Inf),
+                   c("disallow", "required", NA))
+  stopped <- row("Disallow: /*b", "/ab?x", 0)
+  expect_identical(stopped[1:2], c("disallow", "choice"))
+  expect_match(stopped[[3L]], "; closure_limit$")
+  # A file that no reading changes needs one evaluation, which always counts.
+  expect_identical(row("Disallow: /*b", "/ab", 0),
+                   c("disallow", "required", NA))
+})
+
+test_that("the rfc9309 work limit counts what a rule costs, not time", {
+  # #118. The matcher counts its own steps, so the numbers are the same on
+  # every machine. Each was compared with the CPU time of its shape: a unit is
+  # about 100 ns.
+  a <- function(n) strrep("a", n)
+  work <- function(rules, path, ...) {
+    x <- replace(rfc9309_reading_p_v1(), ...names(), c(...))
+    target <- rfc9309_canonical_target_v1(
+      rfc9309_units_v1(charToRaw(path)), x
+    )
+    rules <- lapply(rules, function(z) {
+      list(pattern = charToRaw(z), written = nchar(z))
+    })
+    rfc9309_rule_matches_v1(rules, target, x)$work
+  }
+  # Looking for `n` literals of `size` octets in all costs this per octet of
+  # the path.
+  look <- function(n, size) n / 10 + size / 1000
+  # A rule, its three steps, and what each does: `/` at one position, a `*`
+  # over the two after it, and `a` at both and then at the one that fits.
+  expect_equal(work("/*a", "/aa"),
+               1500 + 3 * 50 + (50 + 1 / 5) + (100 + 3 / 5) +
+                 (50 + 3 / 5) + (10 + 2 / 5) + 3 * look(2, 2))
+  # The path has no `b`, so the rule is only looked at.
+  expect_equal(work("/*a*b", "/a"), 2 * look(3, 3))
+  # A run of `*` is one, and each rule counts by itself.
+  expect_equal(work("/**a***b", "/ab"), work("/*a*b", "/ab"))
+  # `/` is looked for once.
+  expect_equal(work(c("/*a", "/*b"), "/ab"),
+               work("/*a", "/ab") + work("/*b", "/ab") - 3 * look(1, 1))
+  # Shapes made to cost much for their size, against 8,000 octets. The counts
+  # are at least the positions a step looks at, a fifth of a unit each.
+  path <- paste0("/", a(8000L), "b")
+  # Many `*`; a `$` that every position of the last one must reach.
+  expect_gt(work(paste0("/", strrep("*a", 500L), "$"), path),
+            500 * 3 * 7000 / 5)
+  # A long literal after a `*` that occurs at nearly every octet.
+  expect_gt(work(paste0("/*", a(4000L), "$"), path), 4000 * 4000 / 5)
+  # Many rules with one long start and a `*` after it.
+  expect_gt(work(paste0("/", a(3000L), "*", a(1:5)), path),
+            5 * (1500 + 3 * 5000 / 5))
+  # Literals that differ in their last octet only, and don't occur.
+  expect_equal(work(paste0("/*", a(1000L), c("c", "d")), path),
+               8002 * look(3, 2003))
+  # Under Figure 4's readings each `=` and `/` is a step of its own, whether a
+  # `*` stands before it or not.
+  same <- strrep("=", 4000L)
+  expect_gt(work(paste0("/?", same), paste0("/?", same, "a"),
+                 reserved_class = "figure4_data"), 4000 * 150)
+  sides <- paste0(strrep("/", 4000L), "?", strrep("/", 4000L), "a")
+  expect_gt(work(paste0("/*", strrep("/", 200L)), sides,
+                 reserved_class = "figure4_data"), 200 * 3 * 7000 / 5)
+  # Rows that share a body count for themselves.
+  body <- charToRaw("User-agent: *\nDisallow: /*%61b\nAllow: /*a\n")
+  shared <- rfc9309_body_context_v1(body)
+  url <- "https://example.com/ab"
+  first <- rfc9309_row_v1(body, url, "FooBot", shared, work_limit = 5000)
+  expect_match(first$basis_points, "; closure_limit$")
+  expect_identical(
+    rfc9309_row_v1(body, url, "FooBot", shared, work_limit = 5000), first
+  )
+  expect_identical(
+    rfc9309_row_v1(body, url, "FooBot", work_limit = 5000), first
+  )
+})
+
+test_that("the rfc9309 matcher stops trying readings of a hostile file", {
+  # #118. About ten seconds of CPU time each with the work limit, over a minute
+  # without it: one rule of 32 KB made of `*`, and three rules with a literal
+  # of 4,000 octets that nearly occurs at every octet of the path.
+  tail <- "A%61|?*2$a"
+  rules <- list(
+    paste0("Disallow: /", strrep("a*", 16000L), tail),
+    paste0("Disallow: /*", strrep("a", 4000L + 1:3), tail)
+  )
+  for (r in rules) {
+    setTimeLimit(cpu = 40, transient = TRUE)
+    on.exit(setTimeLimit(cpu = Inf, transient = TRUE), add = TRUE)
+    out <- match_rfc9309_v1(
+      list(charToRaw(paste0("User-agent: *\n", paste(r, collapse = "\n")))),
+      paste0("https://example.com/", strrep("a", 8000L), "Aa|?x%2F2$a"),
+      "FooBot"
+    )
+    expect_identical(c(out$url_decision, out$rfc9309_basis),
+                     c("allow", "choice"))
+    expect_match(out$rfc9309_basis_points, "; closure_limit$")
+  }
+})
+
 test_that("long quoted Content-Type parameters finish within bound", {
   # RFC 9110 section 5.6.4: a 64 KiB quoted value and a 32 KiB quoted-pair
   # string must parse in one pass rather than copying byte by byte.
