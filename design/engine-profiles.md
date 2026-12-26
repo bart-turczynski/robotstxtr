@@ -85,7 +85,7 @@ means `unreachable_local` (§3a; schema revision `2026-11-11.1`, ROBO-jqwukcog).
 | `http_status` | final non-2xx status received (4xx/5xx) | §4 by `final_http_status` |
 | `http_protocol_error` | 1xx received, or malformed redirect (`no_location`/`loop`/`empty_authority`) | §3 terminal-reason handling |
 | `redirect_over_budget` | `terminal_redirect_reason = over_budget` | §3 engine exhaustion rule |
-| `transport_fail` | DNS/connect/TLS/timeout/reset/chunk (`transport_error_kind` set); never with a `safety_block_reason` | §4 network row |
+| `transport_fail` | DNS/connect/TLS/timeout/reset/chunk (`transport_error_kind` set), or a limit or check of our own (`error_class = "robots_client_limit"`); never with a `safety_block_reason` | §4 network, TLS and own-limit rows |
 | `unreachable_local` | under `safety_level = crawler` only: an address-class refusal (`safety_block_reason` kept; no connection made; §3a) | §4 `unreachable_local` row (same cells as the network row) |
 | `safety_refused` | refused for safety, reachability unknown. Under `safety_level = strict`: any ssrfr refusal incl. HTTPS→HTTP downgrade; under `crawler`: URL-shape refusals (`scheme`, `userinfo`, `port`, `parse`, `numeric-literal`, `malformed-address`) and the transition codes `6to4`, `teredo`, `isatap` (ROBO-aoslfvnx) | never allow/deny; §3a (ADR 0001); sitemapr ADR-003 governs the guard |
 | `not_applicable` | no robots evaluation applies (no body and no status to interpret) | `policy_status` / `matcher_status` = `not_evaluated`; `url_decision` absent |
@@ -213,10 +213,80 @@ documented possibilities), never a fabricated single verdict. `partial` (206) re
 | other 2xx (excl. 206) | `[documentation_gap]` (RFC maps "successful download", not every 2xx) | use_rules (processes 2xx body) `[documented]` | non-200 → allow_all (open) `[documented]` | `[documentation_gap]` |
 | 206 / partial | `[documentation_gap]` | policy use_rules `[documented]`; body partial → `matcher not_evaluated` | non-200 → allow_all `[documented]` | `[documentation_gap]` |
 | 4xx generic | `allow_all` `[application_choice]` (basis: RFC §2.3.1.3 documented `MAY`-access) | all 4xx **except 429** → allow_all `[documented]` | non-200 → allow_all `[documented]` | `[documentation_gap]` |
-| 429 | `allow_all` `[application_choice]` (429 lies within RFC §2.3.1.3's 400–499 example range; this ruleset elects to treat it as unavailable) | excluded from 4xx; robots destination not documented `[documentation_gap]` | non-200 → allow_all `[documented]` | `[documentation_gap]` |
-| 5xx | MUST complete disallow, subject to cache/duration (§2.3.1.4/2.4) → `context_required` `[documented]` | stateful lifecycle (12h / 30d last-good / post-30d availability) → `context_required` `[documented]` | non-200 → allow_all `[documented]` | `[documentation_gap]` |
-| network / DNS / timeout | = unreachable → MUST disallow, subject to cache/duration → `context_required` `[documented]` | = server error (same stateful lifecycle) → `context_required` `[documented]` | `[documentation_gap]` (accessibility is a file requirement; retry/cache not enumerated) | `[documentation_gap]` |
-| `unreachable_local` (`crawler` only; §3a) | = unreachable → MUST disallow, subject to cache/duration → `context_required` `[documented]` | = server error (same stateful lifecycle) → `context_required` `[documented]` | `[documentation_gap]` (accessibility is a file requirement; retry/cache not enumerated) | `[documentation_gap]` |
+| 429 | `allow_all` `[application_choice]` (429 lies within RFC §2.3.1.3's 400–499 example range; this ruleset elects to treat it as unavailable) | read as a 5xx → `context_required` `[documented]` (since 2 December 2026, below) | non-200 → allow_all `[documented]` | `[documentation_gap]` |
+| 5xx | MUST complete disallow, subject to cache/duration (§2.3.1.4/2.4) → `context_required` `[documented]` | stateful lifecycle (12 h no crawling / up to 30 days the last good copy, or no crawling without one / then by the site's availability) → `context_required` `[documented]` | non-200 → allow_all `[documented]` | `[documentation_gap]` |
+| network / DNS / timeout | = unreachable → MUST disallow, subject to cache/duration → `context_required` `[documented]` | generally stops crawling until the issue is resolved, generally with no cached copy → `context_required` `[documented]` | `[documentation_gap]` (accessibility is a file requirement; retry/cache not enumerated) | `[documentation_gap]` |
+| TLS failure (`tls_failure`) | = unreachable, as the network row → `context_required` `[documented]` | not named; read as a network failure → `context_required` `[inferred]` | `[documentation_gap]` (accessibility is a file requirement; retry/cache not enumerated) | `[documentation_gap]` |
+| our own limit or check (`client_limit`) | nothing shows the file unreachable → `context_required` `[application_choice]` | Google may well read the file → `context_required` `[application_choice]` | `[documentation_gap]` (accessibility is a file requirement; retry/cache not enumerated) | `[documentation_gap]` |
+| `unreachable_local` (`crawler` only; §3a) | = unreachable → MUST disallow, subject to cache/duration → `context_required` `[documented]` | = the network row → `context_required` `[documented]` | `[documentation_gap]` (accessibility is a file requirement; retry/cache not enumerated) | `[documentation_gap]` |
+
+<a id="google-errors-2026-12"></a>
+
+**Google's words for a robots.txt it can't fetch (#139).** Google rewrote this part of its page on
+2 December 2026. Read from the page's raw HTML on 26 December 2026
+(<https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec>, "Handling of errors and
+HTTP status codes"; the page says "Last updated 2026-12-04 UTC."; SHA-256 of the HTML
+`064e3cde65518d70fa149a7e7c9ac8b8a87a560bfbb4f19fd3c69914afa0a5bc`; its text is under CC BY 4.0). The
+rows, word for word:
+
+> **4xx (client errors)** Google's crawlers treat all 4xx errors, except 429, as if a valid robots.txt
+> file didn't exist. This means that Google assumes that there are no crawl restrictions.
+>
+> Don't use 401 and 403 status codes for limiting the crawl rate. The 4xx status codes, except 429,
+> have no effect on crawl rate. Learn how to limit your crawl rate.
+>
+> **5xx (server errors) and 429 (too many requests)** If Google receives a 5xx or 429 status code when
+> fetching a robots.txt file, Google follows this behavior:
+>
+> 1. For the first 12 hours, Google stops crawling the site but keeps trying to fetch the robots.txt
+>    file.
+> 2. If Google can't fetch a new version, for up to 30 days Google uses the last good version, while
+>    still trying to fetch a new version. If there's no cached version available, Google stops crawling
+>    the site.
+> 3. If the errors persist for an extended period (about 30 days):
+>    - If the site is generally available to Google, Google will behave as if there is no robots.txt file
+>      (but still keep checking for a new version).
+>    - If the site has general availability problems, Google will stop crawling the site, while still
+>      periodically requesting a robots.txt file.
+>
+> **Other errors** If a robots.txt file can't be fetched due to DNS or networking issues (such as
+> timeouts, reset connections, or interrupted connections), Google generally stops crawling the site
+> until the issue is resolved. Unlike 5xx and 429 errors, Google's crawlers generally don't fall back to
+> a cached copy of the robots.txt file.
+
+Its change log (<https://developers.google.com/crawling/docs/changelog>, read the same day; SHA-256
+`acd658c5c1e797951af932ab321cf18ce4a8e9d4bd664401845b9994c9726950`) says of the edit, under
+December 2: "The update adds 429 alongside 5xx errors, corrects how uncached 5xx errors are handled,
+removes the note about 503 retry frequency, generalizes the period of time where a robots.txt is
+unreachable, and clarifies DNS and network error handling. Why: Google's crawler behavior hasn't
+changed; we're correcting documentation inaccuracies so the page matches actual crawler behavior and
+RFC 9309."
+
+What the page said before is known here second-hand only (this file kept a paraphrase of the readings of
+5 and 9 November 2026): 429 was named only as the exception to the 4xx row, a 5xx with no stored copy
+meant no crawl restrictions, and a DNS or network failure was "treated as a server error".
+
+How the cells follow from it:
+
+- **429** is `context_required`, as a 5xx: what Google does depends on how long the errors last and on
+  the copy it holds.
+- **DNS, connect, timeout, reset and broken-off bodies** stay `context_required`, not `disallow_all`,
+  though the page now names one outcome. That our fetch failed doesn't show that Google's does, and the
+  page says "generally".
+- **A TLS failure** isn't among the issues the page names, so its cell is `[inferred]`.
+- **Our own limits and checks** (`error_class = "robots_client_limit"`, `R/acquire-map.R`) say nothing
+  of what Google would have read: a header or a packed body over ssrfr's limits, a content coding it
+  doesn't unpack (Google's crawlers take `deflate` and `br`), an R that can't unpack, and a connection
+  that went to another address than the vetted one. `[application_choice]`, under `rfc9309` too.
+
+**What was saved keeps the meaning it had.** The policy revision moved to `google-robots-policy-2026-12-26`.
+A saved result of `robots_evaluate_url_v1()` keeps its cells and its `policy_ruleset_revision`, which says
+under which reading of Google's page it was made; `google-robots-policy-2026-11-12` is the one from before
+this change. A saved validation keeps the sentence of its day in `message`. `robots_fetch()` and
+`robots_capture()` hold the status and the kind of failure, never what Google makes of them, so nothing in
+them goes out of date. The one difference is `error_class`: a fetch of before this change that our own limit
+ended reads `robots_network_error`, and only its `error_message` (`response-too-large`, `pin-mismatch`)
+tells. Nothing in the package reads a saved result again under a newer revision.
 
 **Non-robots advisory (`advisory`, never a verdict):** Yandex ignores `Retry-After` on 429 and
 sustained 429 lowers host crawl-rate; Yandex recommends 503 to protect ordinary *pages* during
@@ -327,11 +397,12 @@ one crawler token for a rule to apply."
 | GoogleOther | `GoogleOther` | `[documented]` | common crawlers |
 | GoogleOther-Image | `GoogleOther-Image`, `GoogleOther` | `[documented]` | common crawlers |
 | GoogleOther-Video | `GoogleOther-Video`, `GoogleOther` | `[documented]` | common crawlers |
-| Google StoreBot | `Storebot-Google` | `[documented]` | common crawlers |
+| Google StoreBot | `Storebot-Google`; since 4 December 2026 "may ignore robots.txt rules (including the global `*` user agent) when crawling merchant sites under Google Merchant Center agreements" | `[documented]` | common crawlers, then special-case crawlers |
 | Google-Extended | `Google-Extended` | `[documented]` | common crawlers |
 | Google Favicon (retired) | `Googlebot-Image`, `Googlebot` | `[documented]` (historical) | special-case crawlers |
 | AdsBot-Google-Mobile-Apps (retired) | `AdsBot-Google-Mobile-Apps`; "obeyed AdsBot-Google robots rules, but ignored the global user agent (`*`)" | `[documented]` (historical) | special-case crawlers |
-| AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google, APIs-Google | own token; "The global user agent (`*`) is ignored." | `[documented]` | special-case crawlers |
+| AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google | own token; "The global user agent (`*`) is ignored." | `[documented]` | special-case crawlers |
+| APIs-Google | none: "Because APIs-Google delivers user-configured webhook notifications, it ignores robots.txt rules." | `[documented]` | its own page and, since 23 November 2026, user-triggered fetchers |
 | user-triggered fetchers | no robots token; they "generally ignore robots.txt rules". One that the page does not list, Gemini's `GoogleAgent-URLContext`, obeys a `Google-Extended` group, else `*`, and not a group naming itself (§5j) | `[documented]`; Gemini's binding `[inferred]`, from its cases `[observed]` 2026-11-20 and 2026-12-08 to 2026-12-10 | user-triggered fetchers; agent-view-research rendering/google.md |
 
 So current guidance means a `Googlebot` group applies to Googlebot Image, Video and News,
@@ -380,9 +451,17 @@ crawler be allowed", and Google documents this as its crawlers' behavior.
 - The token map is data, `google_crawler_tokens_v1()`, published as
   `robots_engine_contract_v1()$matcher_capability$google$crawler_tokens` (`engine-contract-v1.md`,
   "Google crawler tokens"): the seven two-token crawlers above with their parent tokens
-  (`exact_else_parent_else_wildcard`), and AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google
-  and APIs-Google (`exact_only`). The retired Favicon and AdsBot-Google-Mobile-Apps rows are left
-  out. The caller's token is compared whole and ASCII case-insensitively.
+  (`exact_else_parent_else_wildcard`), and AdsBot-Google, AdsBot-Google-Mobile and
+  Mediapartners-Google (`exact_only`). The retired Favicon and AdsBot-Google-Mobile-Apps rows are left
+  out. APIs-Google was `exact_only` too until #144 (2026-12-26). Google moved it from the special-case
+  crawlers to the user-triggered fetchers on 23 November 2026, because its requests "ignore robots.txt
+  rules", so no group binds it. Its row is now the plain matcher's reading of the token,
+  `[application_choice]`, with a note that says so. So are the rows of every other crawler whose
+  operator says that it ignores robots.txt, such as FeedFetcher-Google, Google-Safety and Slackbot
+  (`crawler_token_statements()`, with the operators' words in `design/crawler-token-list.md`), and of
+  the two whose operator says that another crawler's group binds them, Applebot and
+  AdsBot-Google-Mobile-Apps. Storebot-Google keeps its `[documented]` row, with a note.
+  The caller's token is compared whole and ASCII case-insensitively.
 - A two-token crawler queries its own token first; when no group names it specifically
   (`ever_seen_specific_agent()`, read in the binding, never inferred from a decision), it queries
   the parent token; else `*`. The groups are never merged: own group wins, as in the spec's
@@ -667,9 +746,10 @@ An explicit grant, meaning `Allow: /` (or another every-path Allow) or an empty 
 other Disallow, gets the same row as info: such a grant is almost always deliberate (owner decision,
 2026-11-18), while a group of narrower Allows (`Allow: /public`) stays a warning.
 
-Not warned: a full block (it loses no Disallow), and `AdsBot-Google`, `AdsBot-Google-Mobile`,
-`Mediapartners-Google` and `APIs-Google`, which ignore `*` whether or not a group names them (§5a,
-special-case crawlers); their `wildcard_rules_not_inherited` row says the `*` rules never applied.
+Not warned: a full block (it loses no Disallow), and `AdsBot-Google`, `AdsBot-Google-Mobile` and
+`Mediapartners-Google`, which ignore `*` whether or not a group names them (§5a, special-case
+crawlers), and `APIs-Google`, which ignores robots.txt; their `wildcard_rules_not_inherited` row says
+the `*` rules never applied.
 The rules the warning reports leave the group's info row, and info rows with the same remaining rules
 merge into one, anchored on the earliest group and naming each group with its line (five, then a
 count). Warning rows never merge across groups. Where Bingbot or AdIdxBot, for a misspelled field name or a missing colon,
@@ -1098,8 +1178,9 @@ spec is accepted; ADR-009 §3 (safety precedence) and §6 (findings encoding) go
   (matching), §2.3.1.2 (redirects), §2.3.1.3 (4xx/unavailable = MAY), §2.3.1.4 + §2.4 (5xx/unreachable
   + caching), §2.5 (≥500 KiB min capacity).
 - **Google** — https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec : status
-  handling (2xx/3xx/4xx-except-429/5xx), file format (500 KiB prefix; BOM), URL matching & precedence,
-  order of precedence for user agents (read again 2026-11-09 for §5a).
+  handling (2xx/3xx/4xx except 429/5xx and 429/other errors), file format (500 KiB prefix; BOM), URL
+  matching & precedence, order of precedence for user agents (read again 2026-11-09 for §5a, and
+  2026-12-26 for §4, which quotes the error rows).
 - **Google crawlers (§5a, all read 2026-11-09)** —
   https://developers.google.com/crawling/docs/crawlers-fetchers/overview-google-crawlers (no fallback
   rule stated);
@@ -1108,7 +1189,10 @@ spec is accepted; ADR-009 §3 (safety precedence) and §6 (findings encoding) go
   https://developers.google.com/crawling/docs/crawlers-fetchers/google-special-case-crawlers (`*`
   ignored by AdsBot family; retired Favicon and Mobile-Apps rows);
   https://developers.google.com/crawling/docs/crawlers-fetchers/google-user-triggered-fetchers
-  (fetchers ignore robots.txt). Vendored code: `src/robots.h` / `src/robots.cc`
+  (fetchers generally ignore robots.txt; read again 2026-12-26, "Last updated 2026-11-27 UTC.");
+  https://developers.google.com/crawling/docs/crawlers-fetchers/apis-user-agent (APIs-Google ignores
+  robots.txt; read 2026-12-26, "Last updated 2026-11-23 UTC."). The special-case page was read again
+  2026-12-26 ("Last updated 2026-12-04 UTC.") for Storebot-Google. Vendored code: `src/robots.h` / `src/robots.cc`
   (`AllowedByRobots`, `OneAgentAllowedByRobots`, `HandleUserAgent`, `ExtractUserAgent`, `disallow`,
   `disallow_ignore_global`, `ever_seen_specific_agent`),
   `src/matcher_binding.cpp`; the token map these pages give, `google_crawler_tokens_v1()` in

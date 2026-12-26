@@ -750,10 +750,10 @@ group replaces \code{User-agent: *} for them instead of adding to it.
 Says so when the group holds no Disallow. Info, not a warning, for an
 explicit grant: \code{Allow: /} or an empty \code{Disallow:} and no
 other Disallow. Not for a full block, nor for
-\code{AdsBot-Google}, \code{AdsBot-Google-Mobile},
-\code{Mediapartners-Google} and \code{APIs-Google}, which ignore
-\code{User-agent: *} anyway. Anchored on the group's first User-agent
-line. Not reported for a body cut at \code{max_bytes}. \cr
+\code{AdsBot-Google}, \code{AdsBot-Google-Mobile} and
+\code{Mediapartners-Google}, which ignore \code{User-agent: *} anyway,
+or \code{APIs-Google}, which ignores robots.txt, says Google. Anchored
+on the group's first User-agent line. Not reported for a body cut at \code{max_bytes}. \cr
 \code{allow_reopens_wildcard_disallow} \tab warning or info \tab
 An Allow in a named User-agent group reopens a path that
 \code{User-agent: *} disallows and the group's own Disallows block

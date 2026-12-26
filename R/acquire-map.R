@@ -84,6 +84,12 @@ acquire_refusal_table <- function() {
 # `body_too_large` (a 2xx body the policy's `truncate_body` cut is a response,
 # never this failure), any other limit (on the header, or on the body as
 # sent) a `network_error`. A row with `check = NA` matches any check.
+# `error_class` is NA for the outcome's own class (fetch_error_meta()), or
+# "robots_client_limit": a limit or check of our own ended the fetch, not the
+# server or the network. ssrfr's header and packed-body limits, a coding it
+# doesn't unpack, an R that can't unpack, and its check that the connection
+# went to the address it had vetted. An engine may well read such a file, so
+# the policy table keeps these apart (transport_category_v1(), #139).
 # acquire_failure_result() reads the status before this table for a 4xx or
 # 5xx that failed for its body alone (acquire_body_checks), and for several
 # Location fields counted on a completed 3xx. If libcurl stopped at the second
@@ -92,11 +98,16 @@ acquire_cause_table <- function() {
   data.frame(
     cause = c("unresolvable", "pin-mismatch", "connect-failed", "tls-failed",
               "timeout", "response-too-large", "response-too-large",
-              "protocol-error"),
-    check = c(NA, NA, NA, NA, NA, "decoded-bytes", NA, NA),
+              "protocol-error", "protocol-error", "protocol-error"),
+    check = c(NA, NA, NA, NA, NA, "decoded-bytes", NA, NA, "content-coding",
+              "unpack-error"),
     fetch_outcome = c("network_error", "network_error", "network_error",
                       "tls_error", "timeout", "body_too_large",
-                      "network_error", "network_error"),
+                      "network_error", "network_error", "network_error",
+                      "network_error"),
+    error_class = c(NA, "robots_client_limit", NA, NA, NA, NA,
+                    "robots_client_limit", NA, "robots_client_limit",
+                    "robots_client_limit"),
     stringsAsFactors = FALSE
   )
 }

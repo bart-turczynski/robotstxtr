@@ -262,7 +262,8 @@ acquire_failure_result <- function(x, binding, redirect_count, redirect_hops,
     row$fetch_outcome, NULL, NULL, redirect_count, NULL,
     sprintf("Fetch failed (%s).", x$cause),
     redirect_hops = redirect_hops,
-    transport_error_kind = row$fetch_outcome
+    transport_error_kind = row$fetch_outcome,
+    error_class = row$error_class
   )
 }
 

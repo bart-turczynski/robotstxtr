@@ -13,7 +13,7 @@ test_that("both contracts name themselves and share one schema revision", {
   expect_s3_class(ec_v2, "robots_engine_contract_v2")
   expect_identical(ec_v1$contract_id, "robotstxtr.engine-aware/v1")
   expect_identical(ec_v2$contract_id, "robotstxtr.engine-aware/v2")
-  expect_identical(ec_v1$schema_revision, "2026-12-26.1")
+  expect_identical(ec_v1$schema_revision, "2026-12-26.2")
   expect_identical(ec_v2$schema_revision, ec_v1$schema_revision)
 })
 
@@ -96,8 +96,9 @@ test_that("each backend publishes its own token policy and semantics", {
 
 test_that("google publishes the crawler-token layer of its documentation", {
   # Google's common-crawler page: seven child tokens read their own group,
-  # then the parent's, then `*`. Its special-case page: four tokens ignore
-  # `*` (catalog family 14).
+  # then the parent's, then `*`. Its special-case page: three tokens ignore
+  # `*` (catalog family 14). APIs-Google, which was the fourth, ignores
+  # robots.txt altogether, so the table does not list it (#144).
   tokens <- ec_v1$matcher_capability$google$crawler_tokens
   children <- c(
     "Googlebot-Image", "Googlebot-Video", "Googlebot-News",
@@ -105,17 +106,16 @@ test_that("google publishes the crawler-token layer of its documentation", {
     "GoogleOther-Video"
   )
   special <- c(
-    "AdsBot-Google", "AdsBot-Google-Mobile", "Mediapartners-Google",
-    "APIs-Google"
+    "AdsBot-Google", "AdsBot-Google-Mobile", "Mediapartners-Google"
   )
   expect_identical(tokens$crawler_token, c(children, special))
   expect_identical(
     tokens$parent_token,
-    c(rep("Googlebot", 5L), rep("GoogleOther", 2L), rep(NA, 4L))
+    c(rep("Googlebot", 5L), rep("GoogleOther", 2L), rep(NA, 3L))
   )
   expect_identical(
     tokens$group_selection,
-    c(rep("exact_else_parent_else_wildcard", 7L), rep("exact_only", 4L))
+    c(rep("exact_else_parent_else_wildcard", 7L), rep("exact_only", 3L))
   )
   expect_true(all(startsWith(
     tokens$source, "https://developers.google.com/crawling/docs/"
@@ -136,14 +136,16 @@ ec_doc_policy <- list(
     status_other_2xx = "use_rules documented",
     status_206 = "use_rules documented",
     status_4xx = "allow_all documented",
-    status_429 = "gap",
+    status_429 = "context documented",
     status_5xx = "context documented",
     transport = "context documented",
     unreachable_local = "context documented",
     redirect_over_budget = "allow_all documented",
     protocol_error = "gap",
     redirect_empty_authority = "allow_all observed",
-    redirect_past_engine_limit = "allow_all documented"
+    redirect_past_engine_limit = "allow_all documented",
+    tls_failure = "context inferred",
+    client_limit = "context application_choice"
   ),
   yandex = c(
     status_200 = "use_rules documented",
@@ -157,7 +159,9 @@ ec_doc_policy <- list(
     redirect_over_budget = "gap",
     protocol_error = "gap",
     redirect_empty_authority = "gap",
-    redirect_past_engine_limit = "gap"
+    redirect_past_engine_limit = "gap",
+    tls_failure = "gap",
+    client_limit = "gap"
   ),
   rfc9309 = c(
     status_200 = "use_rules documented",
@@ -171,7 +175,9 @@ ec_doc_policy <- list(
     redirect_over_budget = "allow_all application_choice",
     protocol_error = "gap",
     redirect_empty_authority = "gap",
-    redirect_past_engine_limit = "allow_all application_choice"
+    redirect_past_engine_limit = "allow_all application_choice",
+    tls_failure = "context documented",
+    client_limit = "context application_choice"
   ),
   bing = c(
     stats::setNames(
@@ -181,7 +187,9 @@ ec_doc_policy <- list(
         "redirect_over_budget", "protocol_error",
         "redirect_empty_authority")
     ),
-    redirect_past_engine_limit = "allow_all observed"
+    redirect_past_engine_limit = "allow_all observed",
+    tls_failure = "gap",
+    client_limit = "gap"
   ),
   assumed_rfc9309 = c(
     status_200 = "use_rules application_choice",
@@ -195,7 +203,9 @@ ec_doc_policy <- list(
     redirect_over_budget = "allow_all application_choice",
     protocol_error = "gap",
     redirect_empty_authority = "gap",
-    redirect_past_engine_limit = "allow_all application_choice"
+    redirect_past_engine_limit = "allow_all application_choice",
+    tls_failure = "context application_choice",
+    client_limit = "context application_choice"
   )
 )
 

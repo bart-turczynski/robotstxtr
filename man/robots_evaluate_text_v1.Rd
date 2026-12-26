@@ -190,8 +190,8 @@ parent token (\code{Googlebot-Image}, \code{Googlebot-Video}, \code{Googlebot-Ne
 \code{Google-InspectionTool} and \code{Google-CloudVertexBot} list \code{Googlebot};
 \code{GoogleOther-Image} and \code{GoogleOther-Video} list \code{GoogleOther}) obeys the
 groups naming its own token, else those naming its parent token, else
-\code{*}; the two are never merged. \code{AdsBot-Google}, \code{AdsBot-Google-Mobile},
-\code{Mediapartners-Google} and \code{APIs-Google} ignore \code{*}, so with no group of
+\code{*}; the two are never merged. \code{AdsBot-Google}, \code{AdsBot-Google-Mobile} and
+\code{Mediapartners-Google} ignore \code{*}, so with no group of
 their own they are allowed, with no line. The token is compared whole and
 ASCII case-insensitively (\code{Googlebot-Image/1.0} is not listed). For these
 tokens the result follows what Google documents for its crawlers; it is
@@ -209,6 +209,16 @@ for GoogleAgent-URLContext, \code{"Claude-User"} for a caller's
 \code{"claude-user"}), any other token's as given; see below.
 \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}} and \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} apply none of
 this layer.
+
+Google says that \code{APIs-Google} ignores robots.txt, and that its
+user-triggered fetchers (\code{FeedFetcher-Google}, \code{Google-Agent},
+\code{Google-GeminiNotebook}, \code{Google-Read-Aloud}) generally do. A row for one
+of them is how Google's matcher reads the file for that token, \code{*}
+included, not what the crawler does: its \code{group_selection_provenance} is
+\code{"application_choice"} and its \code{group_note} says so. Until schema revision
+\code{2026-12-26.2} \code{APIs-Google} was one of the crawlers above that ignore only
+\code{*}. \code{Storebot-Google} has a note too, since Google says it may ignore
+robots.txt on some merchant sites.
 
 The Yandex backend is active (since schema revision \code{2026-07-18.2}). An
 evaluated Yandex row publishes \code{reason} as one of \code{default_allow},

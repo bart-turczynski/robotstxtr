@@ -10,6 +10,23 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-12-26.2: Google's robots.txt page changed on 2 December 2026 (#139).
+# The google ruleset reads a 429 as it reads a 5xx (`context_required`,
+# `documented`, where it was a `documentation_gap`). The policy table gains
+# two rows per ruleset, `tls_failure` and `client_limit`, for failures that
+# were read from `transport`: under google a TLS failure is `inferred`, and a
+# limit or check of our own `application_choice` (also under rfc9309); no
+# decision moves, every one is `context_required` or a gap as before.
+# `error_class` gains `robots_client_limit`, which tells those failures apart
+# from a `network_error`. And APIs-Google leaves `crawler_tokens` (#144):
+# Google says it ignores robots.txt, so its rows are the plain matcher's
+# reading, `*` included, `application_choice` with a note. So are the rows of
+# every other crawler whose operator says it ignores robots.txt or follows
+# another crawler's group, and a few more gain a note
+# (crawler_token_statements()).
+# The google policy revision moved with it; evidence and results that were
+# saved keep the revision, and the reading, they were made with. Both facades
+# share the results schema, so both moved.
 # 2026-12-26.1: the policy table gains a `redirect_past_engine_limit` row per
 # ruleset, which a chain longer than the ruleset's engine follows now reads in
 # place of `redirect_over_budget` (#125). Under bing it is `allow_all` with
@@ -260,7 +277,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-26.1"
+  "2026-12-26.2"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -275,7 +292,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-26.1"
+  "2026-12-26.2"
 }
 
 engine_rulesets_v1 <- function() {
@@ -335,7 +352,7 @@ validate_matcher_status_v2 <- function(matcher_status) {
 
 engine_policy_revisions_v1 <- function() {
   c(
-    google = "google-robots-policy-2026-11-12",
+    google = "google-robots-policy-2026-12-26",
     yandex = "yandex-robots-policy-2026-11-28",
     rfc9309 = "rfc9309-policy-2022",
     bing = "bing-robots-policy-2026-12-26",
@@ -480,7 +497,8 @@ google_crawler_selection_modes_v1 <- function() {
 # https://developers.google.com/crawling/docs/crawlers-fetchers/ and read
 # 2026-11-09 (design/engine-profiles.md sections 5a and 10); `source` names
 # each page. The retired Google Favicon and AdsBot-Google-Mobile-Apps rows
-# are left out.
+# are left out, and so is APIs-Google, which ignores robots.txt altogether
+# (crawler_token_statements(), #144).
 # `token_comparison`: the caller's token is compared with `crawler_token`
 # whole and ASCII case-insensitively, with no trimming, prefix or suffix
 # matching (`Googlebot-Image/1.0` is not `Googlebot-Image`). A token not
@@ -496,8 +514,7 @@ google_crawler_tokens_v1 <- function() {
     `GoogleOther-Video` = "GoogleOther"
   )
   ignore_star <- c(
-    "AdsBot-Google", "AdsBot-Google-Mobile", "Mediapartners-Google",
-    "APIs-Google"
+    "AdsBot-Google", "AdsBot-Google-Mobile", "Mediapartners-Google"
   )
   page <- "https://developers.google.com/crawling/docs/crawlers-fetchers/"
   data.frame(
@@ -733,8 +750,13 @@ reader_selection_sources_v1 <- function() {
 
 # The group notes (design/reader-token-model.md section 4.3), each a fixed
 # string with no final period and no `;`, joined by "; " in the order of
-# their ids. Only N5 takes a value. N7, N8 and N9 are set after the match, on
-# the measured token's `inferred` rows (reader_deciding_case_v1()). N6, the
+# their ids. Only N5 and N10 to N12 take a value. N7, N8 and N9 are set after
+# the match, on the measured token's `inferred` rows
+# (reader_deciding_case_v1()). N10 to N12
+# are for a crawler whose operator says it does not follow robots.txt as its
+# row reads (crawler_token_statements(), #144), and take that statement: N10
+# where it ignores robots.txt, always or generally, N11 where it may, N12
+# where it follows another crawler's group. N6, the
 # refusal note for an unrecorded bing or yandex token, was retired when the
 # adapters bound the cores' generic token mode (ROBO-bqfdoimn, U4); its id
 # is not reused.
@@ -800,7 +822,13 @@ reader_group_note_v1 <- function(id, value = NULL) {
       "a `Google-Extended` group beside a `*` group: that such a group does",
       "not bind it, and that a `Google-Extended` group binds it over a `*`",
       "group, are inferred"
-    )
+    ),
+    N10 = paste0(
+      value, ": this row is how Google's matcher reads the file for the ",
+      "token, not what the crawler does"
+    ),
+    N11 = value,
+    N12 = value
   )
 }
 
@@ -894,12 +922,13 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
   tier <- rep(NA_character_, n)
   source <- rep(NA_character_, n)
   # Which notes apply to each row, one column per id in their join order.
-  ids <- sprintf("N%d", 1:5)
+  ids <- sprintf("N%d", c(1:5, 10:12))
   flag <- matrix(FALSE, n, length(ids), dimnames = list(NULL, ids))
   src <- reader_selection_sources_v1()
   lower <- rep(NA_character_, n)
   lower[valid] <- ascii_lower(tokens[valid])
   is_token <- function(x) !is.na(lower) & lower == x
+  says <- rep(NA_character_, n)
   matcher_token <- NULL
   profiles <- NULL
 
@@ -947,6 +976,17 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
     mode[listed] <- crawler$group_selection[hit[listed]]
     tier[listed] <- "documented"
     source[listed] <- crawler$source[hit[listed]]
+    # An operator says no group binds the first of these, and another group
+    # than this mode's binds the last, so the row's reading is our choice.
+    said <- crawler_token_statements()
+    hit <- match(lower, ascii_lower(said$token))
+    stated <- google & !is.na(hit)
+    says[stated] <- said$says[hit[stated]]
+    ignores <- said$ignores[hit]
+    flag[, "N10"] <- stated & ignores %in% c("always", "generally")
+    flag[, "N11"] <- stated & ignores %in% "may"
+    flag[, "N12"] <- stated & is.na(ignores)
+    tier[flag[, "N10"] | flag[, "N12"]] <- "application_choice"
     bounded <- list(
       bing = list(profiles = bing_supported_profiles_v1(), source = "S4",
                   generic = "S11"),
@@ -983,7 +1023,7 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
     text <- if (id == "N5") {
       reader_group_note_v1(id, reader)
     } else {
-      reader_group_note_v1(id)
+      reader_group_note_v1(id, says[rows])
     }
     note[rows] <- ifelse(
       is.na(note[rows]), text, paste(note[rows], text, sep = "; ")
@@ -2292,7 +2332,7 @@ engine_policy_table_v1 <- function() {
     "status_200", "status_other_2xx", "status_206", "status_4xx",
     "status_429", "status_5xx", "transport", "unreachable_local",
     "redirect_over_budget", "protocol_error", "redirect_empty_authority",
-    "redirect_past_engine_limit"
+    "redirect_past_engine_limit", "tls_failure", "client_limit"
   )
   table <- expand.grid(
     category = categories,
@@ -2365,6 +2405,12 @@ engine_policy_table_v1 <- function() {
     "non_200_allow_all", "documented",
     "design/engine-profiles.md#status-policy"
   )
+  # Google's page, changed 2 December 2026: a 429 is read as a 5xx (#139).
+  set(
+    "status_429", "google", "context_required", NA,
+    "crawler_lifecycle_context_required", "documented",
+    "design/engine-profiles.md#status-policy"
+  )
   set(
     "status_5xx", c("google", "rfc9309"), "context_required", NA,
     "crawler_lifecycle_context_required", "documented",
@@ -2389,6 +2435,31 @@ engine_policy_table_v1 <- function() {
     "transport", "assumed_rfc9309", "context_required", NA,
     "crawler_lifecycle_context_required", "application_choice",
     "design/engine-profiles.md#status-policy"
+  )
+  # Two failures the transport cells don't fit under every ruleset (#139). A
+  # TLS failure is a network error to RFC 9309, but Google's page names DNS
+  # and networking issues only, so its cell is inferred. Our own limits
+  # (acquire_cause_table()) say nothing of what a crawler would have read, so
+  # no source documents that cell. yandex and bing keep the gap for both.
+  set(
+    "tls_failure", "google", "context_required", NA,
+    "crawler_lifecycle_context_required", "inferred",
+    "design/engine-profiles.md#status-policy"
+  )
+  set(
+    "tls_failure", "rfc9309", "context_required", NA,
+    "crawler_lifecycle_context_required", "documented",
+    "design/engine-profiles.md#status-policy"
+  )
+  set(
+    "tls_failure", "assumed_rfc9309", "context_required", NA,
+    "crawler_lifecycle_context_required", "application_choice",
+    "design/engine-profiles.md#status-policy"
+  )
+  set(
+    "client_limit", c("google", "rfc9309", "assumed_rfc9309"),
+    "context_required", NA, "crawler_lifecycle_context_required",
+    "application_choice", "design/engine-profiles.md#status-policy"
   )
   # An address-class refusal under `safety_level = "crawler"` reads as the
   # engine reads an unreachable file: the transport cells (ADR 0001 section 3,
@@ -3167,11 +3238,24 @@ redirect_policy_v1 <- function(evidence, ruleset, policy_table, reader) {
   NULL
 }
 
+# The policy-table category of a fetch that failed before a response could be
+# read, from its `error_class`: a TLS failure, a limit or check of our own, or
+# any other failure of the network.
+transport_category_v1 <- function(error_class) {
+  if (identical(error_class, "robots_tls_error")) {
+    "tls_failure"
+  } else if (identical(error_class, "robots_client_limit")) {
+    "client_limit"
+  } else {
+    "transport"
+  }
+}
+
 # The policy-table category of fetched evidence.
 policy_category_v1 <- function(evidence) {
   status <- evidence$evidence_status
   if (identical(status, "transport_fail")) {
-    "transport"
+    transport_category_v1(evidence$error_class)
   } else if (identical(status, "unreachable_local")) {
     "unreachable_local"
   } else if (identical(status, "redirect_over_budget")) {
@@ -4297,8 +4381,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `Google-InspectionTool` and `Google-CloudVertexBot` list `Googlebot`;
 #' `GoogleOther-Image` and `GoogleOther-Video` list `GoogleOther`) obeys the
 #' groups naming its own token, else those naming its parent token, else
-#' `*`; the two are never merged. `AdsBot-Google`, `AdsBot-Google-Mobile`,
-#' `Mediapartners-Google` and `APIs-Google` ignore `*`, so with no group of
+#' `*`; the two are never merged. `AdsBot-Google`, `AdsBot-Google-Mobile` and
+#' `Mediapartners-Google` ignore `*`, so with no group of
 #' their own they are allowed, with no line. The token is compared whole and
 #' ASCII case-insensitively (`Googlebot-Image/1.0` is not listed). For these
 #' tokens the result follows what Google documents for its crawlers; it is
@@ -4316,6 +4400,21 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `"claude-user"`), any other token's as given; see below.
 #' [allowed_by_robots_text()] and [allowed_by_robots_url()] apply none of
 #' this layer.
+#'
+#' Some crawlers ignore robots.txt, say their operators: always (`Slackbot`,
+#' and `APIs-Google`, `Google-Safety`, `GoogleDocs` and others of Google's) or
+#' generally (`Perplexity-User`, and Google's user-triggered fetchers, such as
+#' `FeedFetcher-Google`, `Google-Agent` and `Google-Read-Aloud`). On the `google` backend without
+#' an agent reader, a row for one of them is how Google's matcher reads the
+#' file for that token, `*` included, not what the crawler does: its
+#' `group_selection_provenance` is
+#' `"application_choice"` and its `group_note` says so. The note also says
+#' where an operator states that robots.txt may not always apply
+#' (`Amzn-User`, `ChatGPT-User`, `Storebot-Google`) and that `Applebot`
+#' follows a `Googlebot` group where the file has none of its own, another
+#' `"application_choice"` row. Until
+#' schema revision `2026-12-26.2` `APIs-Google` was one of the crawlers above
+#' that ignore only `*`.
 #'
 #' The Yandex backend is active (since schema revision `2026-07-18.2`). An
 #' evaluated Yandex row publishes `reason` as one of `default_allow`,

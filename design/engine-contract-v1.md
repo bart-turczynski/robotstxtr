@@ -1,7 +1,7 @@
 # Engine-aware robots evaluation contract v1
 
 - Contract ID: `robotstxtr.engine-aware/v1`
-- Schema revision: `2026-12-26.1`
+- Schema revision: `2026-12-26.2`
 - First package release: `robotstxtr 0.2.0`
 - Normative policy source: [`engine-profiles.md`](engine-profiles.md)
 
@@ -104,6 +104,30 @@ revision moves from `bing-documentation-gap-2026-07-17` to
 `bing-robots-policy-2026-12-26`. The other rulesets' cells equal their
 `redirect_over_budget` cells, so their decisions and revisions do not move. No
 column, type or order changed.
+
+Schema revision `2026-12-26.2` (#139, #144) follows Google's pages as they read
+on 26 December 2026 (`engine-profiles.md` §4 and §5a). No column, type or order
+changed:
+
+- `policy_table`: the `google` cell of `status_429` is `context_required` /
+  `documented`, as the one of `status_5xx`; it was `documentation_gap`. Two
+  categories are new, last in every ruleset: `tls_failure` and `client_limit`,
+  both read from `transport` before. A `google` TLS failure is `inferred`, and a
+  limit or check of our own `application_choice` under `google`, `rfc9309` and
+  `assumed_rfc9309`. Every such row is `context_required` or `not_evaluated` as
+  it was.
+- `error_class` has a new value, `robots_client_limit`, for a fetch that a
+  limit or check of our own ended: a header over ssrfr's limits, a packed body
+  over them, a content coding it doesn't unpack, an R that can't unpack, and a
+  connection to another address than the vetted one. `fetch_outcome` is
+  `network_error` and `evidence_status` `transport_fail`, as before.
+- `crawler_tokens` and `readers$group_selection` lose `APIs-Google`, which
+  ignores robots.txt, says Google. Its rows are the plain matcher's reading,
+  `application_choice` with note N10. So are, on the `google` backend, those of
+  every token whose operator says that it ignores robots.txt, and of Applebot
+  and AdsBot-Google-Mobile-Apps, which another crawler's group binds;
+  Amzn-User, ChatGPT-User, Storebot-Google and DuplexWeb-Google gain a note only
+  (`design/reader-token-model.md` section 4.3).
 
 ## Redirect limit and connect timeout
 
@@ -295,14 +319,16 @@ row per crawler token with `crawler_token`, `parent_token`,
 |---|---|---|
 | `Googlebot-Image`, `Googlebot-Video`, `Googlebot-News`, `Google-InspectionTool`, `Google-CloudVertexBot` | `Googlebot` | `exact_else_parent_else_wildcard` |
 | `GoogleOther-Image`, `GoogleOther-Video` | `GoogleOther` | `exact_else_parent_else_wildcard` |
-| `AdsBot-Google`, `AdsBot-Google-Mobile`, `Mediapartners-Google`, `APIs-Google` | none | `exact_only` |
+| `AdsBot-Google`, `AdsBot-Google-Mobile`, `Mediapartners-Google` | none | `exact_only` |
 
 The caller's token is compared with `crawler_token` whole and ASCII
 case-insensitively (`token_comparison = ascii_case_insensitive_exact`): no
 trimming, no prefix or suffix, so `Googlebot-Image/1.0` and
 `Googlebot-Imagex` are not listed. A token that is not listed selects its
 group as the plain matcher does: the groups naming it, else `*`. The retired
-Google Favicon and AdsBot-Google-Mobile-Apps rows are left out.
+Google Favicon and AdsBot-Google-Mobile-Apps rows are left out, and so is
+`APIs-Google` since schema revision `2026-12-26.2` (it was `exact_only`): Google
+says it ignores robots.txt.
 
 - `exact_else_parent_else_wildcard`: the groups naming the token; only if
   none does, the groups naming `parent_token`; only if none names that
@@ -565,6 +591,7 @@ every `rfc9309` row too; since then a valid `rfc9309`-backend row is
 | Reader or backend | Token | `group_selection` | `group_selection_provenance` |
 | --- | --- | --- | --- |
 | google (google ruleset) | a `crawler_tokens` row | the row's mode | `documented` |
+| google | a token whose operator says it ignores robots.txt (`crawler_token_ignoring()`: `APIs-Google`, `Slackbot` and others) | `exact_else_wildcard` | `application_choice` |
 | google | any other token, or another ruleset | `exact_else_wildcard` | `documented` |
 | bing | `bingbot` / `adidxbot` | `exact_or_suffix_else_wildcard` / `exact_only` | `tester_observed` |
 | yandex | `YandexBot` and its alias `Yandex` / `YandexAdditionalBot` | `prefix_else_wildcard` / `ranked_names_only` | `tester_observed` |

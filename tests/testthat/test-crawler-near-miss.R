@@ -410,8 +410,9 @@ test_that("only the value's own bytes are corrected", {
 })
 
 test_that("a crawler that ignores robots.txt gets no group and no path", {
-  expect_true(all(crawler_token_ignoring() %in% crawler_token_list()$token))
-  for (name in crawler_token_ignoring()) {
+  ignoring <- intersect(crawler_token_ignoring(), crawler_token_list()$token)
+  expect_length(ignoring, 9L)
+  for (name in ignoring) {
     value <- paste0(name, "x")
     row <- near_one(value)
     expect_identical(row$severity, "info", label = name)

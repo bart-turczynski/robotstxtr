@@ -116,8 +116,10 @@ The modes are the ones the contract already publishes
   Googlebot-Video, Googlebot-News, Google-InspectionTool and
   Google-CloudVertexBot fall back to Googlebot. GoogleOther-Image and
   GoogleOther-Video fall back to GoogleOther;
-- four rows in `exact_only`: AdsBot-Google, AdsBot-Google-Mobile,
-  Mediapartners-Google and APIs-Google.
+- three rows in `exact_only`: AdsBot-Google, AdsBot-Google-Mobile and
+  Mediapartners-Google. APIs-Google was the fourth until 2026-12-26 (#144):
+  Google says it ignores robots.txt, so it is an unrecorded token, with the
+  others whose operator says so (`crawler_token_statements()`, N10).
 
 The table applies where `google_crawler_layered_v1()` holds: the google
 ruleset with the google backend, so the `google` reader and a call that
@@ -313,9 +315,9 @@ every ruleset in `engine_rulesets_v1()`. Sources are the exact strings of
 | Reader | Ruleset | Backend | Token | `group_selection` | `group_selection_provenance` | `group_selection_source` | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `google` or none | `google` | `google` | the 7 parent rows of `google_crawler_tokens_v1()` | `exact_else_parent_else_wildcard` | `documented` | the row's `source` URL (S1) | — |
-| `google` or none | `google` | `google` | the 4 `exact_only` rows | `exact_only` | `documented` | the row's `source` URL (S2) | — |
-| `google` or none | `google` | `google` | any other passing 2.1 | `exact_else_wildcard` | `documented` | S3 | — |
-| none | `yandex`, `rfc9309`, `bing`, `assumed_rfc9309` | `google` | any passing 2.1, the 11 table tokens included | `exact_else_wildcard` | `documented` | S3 | — |
+| `google` or none | `google` | `google` | the 3 `exact_only` rows | `exact_only` | `documented` | the row's `source` URL (S2) | — |
+| `google` or none | `google` | `google` | any other passing 2.1 | `exact_else_wildcard` | `documented`; `application_choice` with N10 or N12 | S3 | N10, N11 or N12 if `crawler_token_statements()` holds the token |
+| none | `yandex`, `rfc9309`, `bing`, `assumed_rfc9309` | `google` | any passing 2.1, the 10 table tokens included | `exact_else_wildcard` | as the row above | S3 | as the row above |
 | `chatgpt` | `google` | `google` | ChatGPT-User | `exact_only` (on `OAI-SearchBot`) | `observed`; `inferred` on a row section 10 names | S7 | N1; N8 if `inferred` |
 | `chatgpt` | `google` | `google` | any other passing 2.1 | `exact_else_wildcard` | `application_choice` | S10 | N5 |
 | `claude` | `google` | `google` | Claude-User | `exact_else_wildcard` | `observed`; `inferred` on a row section 10 names | S8 | N7 if `inferred` |
@@ -642,7 +644,7 @@ an issue id, or a `design/engine-profiles.md#anchor`.
 | Id | Row class (2.4) | `group_selection_source` |
 | --- | --- | --- |
 | S1 | google layer, the 7 parent rows | `https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers` (the row's `google_crawler_tokens_v1()$source`) |
-| S2 | google layer, the 4 `exact_only` rows | `https://developers.google.com/crawling/docs/crawlers-fetchers/google-special-case-crawlers` (the same) |
+| S2 | google layer, the 3 `exact_only` rows | `https://developers.google.com/crawling/docs/crawlers-fetchers/google-special-case-crawlers` (the same) |
 | S3 | the google backend, every other token or ruleset | `design/engine-profiles.md#group-selection` |
 | S4 | bing, a recorded token | `design/engine-profiles.md#group-selection-bing` |
 | S5 | yandex, a recorded token | `design/engine-profiles.md#group-selection-yandex` |
@@ -677,10 +679,11 @@ Each note is a fixed string with no final period. A row carries the notes
 that apply to it, joined by `"; "` in the order of their ids (N1 first).
 No note contains `"; "` or `";"`, so a joined `group_note` splits back into
 its notes on `"; "`; U2's test MUST assert that of N1 to N6, since
-2026-11-29 of N7 and N8 (section 10), and since 2026-12-09 of N9.
+2026-11-29 of N7 and N8 (section 10), since 2026-12-09 of N9, and since
+2026-12-26 of N10 to N12.
 Backticks in these strings are literal characters in the R value, as in the
-google capability note. Only N5 and N6 take a value: `%s` is filled as
-given.
+google capability note. Only N5, N6 and N10 to N12 take a value: `%s` is
+filled as given.
 
 | Id | Set on | Text (the exact R string) |
 | --- | --- | --- |
@@ -693,6 +696,9 @@ given.
 | N7 | `claude`, token Claude-User, an `inferred` row (section 10) | ``"Claude-User was observed obeying its own group, also over a `*` group (2026-10-31, 2026-11-08, 2026-12-02 and 2026-12-07), and `*` in a file naming no other crawler (2026-11-16), and not obeying a group naming only Claude-SearchBot, ClaudeBot, anthropic-ai, claude-web, Claude, Anthropic, Claude- or OAI-SearchBot in a file with no `*` group (2026-12-02 and 2026-12-07), and was not observed with a group naming another crawler, nor with one of those beside a `*` group: that such a group does not bind it is Google's rule, inferred"`` (reworded 2026-12-07, ROBO-gcurzngy) |
 | N8 | `chatgpt`, token ChatGPT-User, an `inferred` row (section 10) | ``"ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16, and AGEN-ypakknxh, 2026-12-07) and ChatGPT, OpenAI and OAI (AGEN-hpjulvuu, 2026-12-07, counting API refusals of unconfirmed wording, without which one chat ask about 80 min after the read supports it), not with a group naming another crawler: that such a group does not bind it is inferred"`` (reworded 2026-12-07, ROBO-ljqhrlgx) |
 | N9 | `gemini`, token GoogleAgent-URLContext, an `inferred` row (section 10) | ``"GoogleAgent-URLContext was observed obeying a `Google-Extended` group (in any case, and beside a group naming itself) and `*` in a file naming no other crawler, and not obeying a group naming only OAI-SearchBot and Claude-User, or a lone GoogleAgent-URLContext, Google-Agent or Google group (the Gemini API only), in a file with no `*` group (2026-11-20 and 2026-12-08 to 2026-12-10), and was not observed with a group naming another crawler, nor with one of those or a `Google-Extended` group beside a `*` group: that such a group does not bind it, and that a `Google-Extended` group binds it over a `*` group, are inferred"`` (ROBO-vawdllds) |
+| N10 | the google backend, no agent reader, a token whose operator says it ignores robots.txt, always or generally | ``paste0(says, ": this row is how Google's matcher reads the file for the token, not what the crawler does")``, with `says` the token's in `crawler_token_statements()`: ``"Google says APIs-Google ignores robots.txt"`` |
+| N11 | the same, a token that may ignore it (Amzn-User, ChatGPT-User, Storebot-Google, DuplexWeb-Google) | the token's `says`: ``"OpenAI says robots.txt rules may not apply to ChatGPT-User"`` |
+| N12 | the same, a token that another crawler's group binds (Applebot, AdsBot-Google-Mobile-Apps) | the token's `says`: ``"Apple says Applebot follows the Googlebot group of a file that names Googlebot and not Applebot, which this mode does not model"`` |
 
 **N5 is not set under `gemini`** (ROBO-vawdllds). N5 says the reader's URL
 steps and status and size cells were measured on its token and are assumed
@@ -876,7 +882,7 @@ rfc9309 1).
 | `group_selection` | character | 2.4 |
 | `group_selection_provenance` | character | 2.4 |
 | `group_selection_source` | character | 4.2 |
-| `measured` | character | section 7's Date cell, in `agent_preset_behaviors_v1()$measured`'s form (`YYYY-MM-DD` or `YYYY-MM-DD to YYYY-MM-DD`): `2026-11-09` on the 11 google rows, `2026-07-23 and 2026-11-16 to 2026-11-26` on bingbot, `2026-07-23` on adidxbot, `2026-11-30 and 2026-12-04` on YandexBot and Yandex, `2026-12-14 and 2026-12-17` on YandexAdditionalBot, `2026-11-13 to 2026-11-16` on ChatGPT-User, `2026-11-12 to 2026-11-13` on Claude-User, `2026-11-22` on ClaudeBot; NA on every `unrecorded` row |
+| `measured` | character | section 7's Date cell, in `agent_preset_behaviors_v1()$measured`'s form (`YYYY-MM-DD` or `YYYY-MM-DD to YYYY-MM-DD`): `2026-11-09` on the 10 google rows, `2026-07-23 and 2026-11-16 to 2026-11-26` on bingbot, `2026-07-23` on adidxbot, `2026-11-30 and 2026-12-04` on YandexBot and Yandex, `2026-12-14 and 2026-12-17` on YandexAdditionalBot, `2026-11-13 to 2026-11-16` on ChatGPT-User, `2026-11-12 to 2026-11-13` on Claude-User, `2026-11-22` on ClaudeBot; NA on every `unrecorded` row |
 
 **`readers$behaviors`** is `agent_preset_behaviors_v1()` with its `preset`
 column renamed `reader` and its values renamed. Its tiers stay those of the
@@ -926,7 +932,7 @@ and Date the exact `readers$group_selection$measured` value (section 6).
 | Reader × token | Mode | Tier | Source | Evidence | Date |
 | --- | --- | --- | --- | --- | --- |
 | google × Googlebot-Image, Googlebot-Video, Googlebot-News, Google-InspectionTool, Google-CloudVertexBot (parent Googlebot); GoogleOther-Image, GoogleOther-Video (parent GoogleOther) | `exact_else_parent_else_wildcard` | `documented` | S1 | Google's common-crawlers page, read on that date | 2026-11-09 |
-| google × AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google, APIs-Google | `exact_only` | `documented` | S2 | Google's special-case-crawlers page, read on that date | 2026-11-09 |
+| google × AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google | `exact_only` | `documented` | S2 | Google's special-case-crawlers page, read on that date | 2026-11-09 |
 | bing × bingbot | `exact_or_suffix_else_wildcard` | `tester_observed` | S4 | robotstxtbing 0.4.0 release manifest, profile `bingbot-2026-12-24.1`; 45 of 83 accepted tester cells; the suffix forms from the B2 plans `bingbot-ua-suffix-*-v1` (ROBO-mtjcdmjm) | 2026-07-23 and 2026-11-16 to 2026-11-26 |
 | bing × adidxbot | `exact_only` | `tester_observed` | S4 | the same manifest, profile `adidxbot-2026-12-24.1`; 38 of 83 cells; the date is the evidence cutoff | 2026-07-23 |
 | yandex × YandexBot, Yandex | `prefix_else_wildcard` | `tester_observed` | S5 | profile `yandex-0.3.0`; corpus cases `ydx-crawler-yandexbot-*` (ROBO-hegmdbon, YDX-uawkbqtk); `Yandex` is the alias of the same profile | 2026-11-30 and 2026-12-04 |
@@ -941,6 +947,7 @@ and Date the exact `readers$group_selection$measured` value (section 6).
 | Reader × token | Mode | Tier | Source | Examples, and what the record says |
 | --- | --- | --- | --- | --- |
 | google × any unlisted token | `exact_else_wildcard` | `documented` | S3 | Google robots.txt spec, "Order of precedence for user agents"; e.g. bingbot, Yandex, RandomBot, ClaudeBot. Not a prediction of that crawler. |
+| google × the tokens of `crawler_token_ignoring()`, such as APIs-Google and Slackbot | `exact_else_wildcard` | `application_choice` | S3 | Their operators say they ignore robots.txt, always or generally (the words and dates are in `design/crawler-token-list.md`): N10. The row is what the matcher reads for the token. Applebot and AdsBot-Google-Mobile-Apps, which another crawler's group binds, have this tier too (N12). |
 | bing × any other token | `exact_else_wildcard` (generic mode) | `project_behavior` | S11 | msnbot (Bing's 2012 middle tier, contradicted, evidence-inventory row `nc-msnbot`: N4), BingPreview, Googlebot, Yandex, RandomBot. Refusal row until U4 (N6). |
 | yandex × any other token | `exact_else_wildcard` (generic mode) | `project_behavior` | S12 | YandexImages and the other family robots (documented `Yandex` middle tier: N3), bingbot, Googlebot, RandomBot. Refusal row until U4 (N6). |
 | chatgpt × any other token | `exact_else_wildcard` | `application_choice` | S10 | OAI-SearchBot as a caller token; GPTBot; RandomBot. URL steps and cells assumed (N5). |

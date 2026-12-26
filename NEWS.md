@@ -1,5 +1,13 @@
 # robotstxtr (development version)
 
+* The `google` ruleset reads a 429 as it reads a 5xx, `context_required`, as Google's robots.txt page has said since 2 December 2026; it was `not_evaluated`. The validator says so too (#139).
+
+* A fetch that ends at one of our own limits or checks, such as a header that is too long or a `br` body, now has `error_class = "robots_client_limit"`, not `"robots_network_error"`. Under the `google` ruleset such a row and a TLS failure no longer count as documented by Google (#139).
+
+* `robots_evaluate_text_v1()` and `robots_evaluate_url_v1()` now say in `group_note` when a crawler's operator states that it ignores robots.txt, as for `APIs-Google`, `FeedFetcher-Google`, `GoogleDocs` or `Slackbot`, and call the row an `application_choice`; so too for `Applebot`, which follows a `Googlebot` group. `ChatGPT-User`, `Amzn-User` and `Storebot-Google` get a note (#144).
+
+* `APIs-Google` no longer counts as a crawler that ignores only `User-agent: *`: with no group of its own, its row now reads the `*` group as for any other name (#144).
+
 * Under the `bing` ruleset, a robots.txt behind more than ten redirects now allows everything when `redirect_limit` is 10 or more, as Bingbot was observed to do; it was undecided (#125).
 
 * `robots_evaluate_text_v1()` with the `rfc9309` matcher takes the right path from a URL without a scheme that starts with `//` or whose first `/` is in the query, as with Google's: `//a.test/private` is `/private`, and `a.test?next=/private` is `/?next=/private` (#141).

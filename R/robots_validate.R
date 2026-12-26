@@ -707,10 +707,12 @@ validation_unsupported <- c(
 #'     Says so when the group holds no Disallow. Info, not a warning, for an
 #'     explicit grant: \code{Allow: /} or an empty \code{Disallow:} and no
 #'     other Disallow. Not for a full block, nor for
-#'     \code{AdsBot-Google}, \code{AdsBot-Google-Mobile},
-#'     \code{Mediapartners-Google} and \code{APIs-Google}, which ignore
-#'     \code{User-agent: *} anyway. Anchored on the group's first User-agent
-#'     line. Not reported for a body cut at \code{max_bytes}. \cr
+#'     \code{AdsBot-Google}, \code{AdsBot-Google-Mobile} and
+#'     \code{Mediapartners-Google}, which ignore \code{User-agent: *} anyway,
+#'     or a crawler that always ignores robots.txt, says Google
+#'     (\code{APIs-Google}, \code{Google-Safety}). Anchored on the group's
+#'     first User-agent line. Not reported for a body cut at
+#'     \code{max_bytes}. \cr
 #'   \code{allow_reopens_wildcard_disallow} \tab warning or info \tab
 #'     An Allow in a named User-agent group reopens a path that
 #'     \code{User-agent: *} disallows and the group's own Disallows block
@@ -719,12 +721,11 @@ validation_unsupported <- c(
 #'     path with the Allow and the \code{User-agent: *} Disallow, ten at
 #'     most. Info, not a warning, when only an every-path Allow such as
 #'     \code{Allow: /} reopens them (an explicit grant). Not for
-#'     \code{AdsBot-Google}, \code{AdsBot-Google-Mobile},
-#'     \code{Mediapartners-Google} and \code{APIs-Google}. Anchored on the
-#'     group's first User-agent line. Past a fixed amount of work, as for
-#'     \code{rule_slash_split}, a path for one of Yandex's or Bing's crawlers
-#'     is not named and \code{rule_check_stopped} says so. Not reported for a
-#'     body cut at \code{max_bytes}. \cr
+#'     the crawlers \code{wildcard_disallows_not_inherited} leaves out.
+#'     Anchored on the group's first User-agent line. Past a fixed amount of
+#'     work, as for \code{rule_slash_split}, a path for one of Yandex's or
+#'     Bing's crawlers is not named and \code{rule_check_stopped} says so.
+#'     Not reported for a body cut at \code{max_bytes}. \cr
 #'   \code{wildcard_rules_not_inherited} \tab info \tab
 #'     A named User-agent group lacks some \code{User-agent: *} rules, which
 #'     its crawlers therefore do not obey; rules
@@ -2344,7 +2345,7 @@ validate_supplied_text <- function(robots_txt, source_id, budget = NULL,
 #' `acquisition_redirect_empty_authority`,
 #' `acquisition_redirect_downgrade`, `acquisition_redirect_non_http`,
 #' `acquisition_transport_failed` (a timeout, TLS, network or malformed-response
-#' failure) and
+#' failure, or a limit of robotstxtr's own, which the message then says) and
 #' `acquisition_safety_refused`. The message names the outcome and what
 #' Google, Yandex and Bing may do, or says that an engine's behavior is not
 #' documented. A refusal is robotstxtr's own safety choice, so its message
@@ -3926,7 +3927,7 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
 # "exact_only") and that no User-agent line of each row's group (`group`;
 # `all_agents`, every User-agent line) reads, for the exceptions of the
 # kept fallback and the `*`-led tail (ROBO-ipzkxzhg): `crawlers` names them
-# ("Google's crawler that ignores `*` (APIs-Google)", plural for more, ""
+# ("Google's crawler that ignores `*` (AdsBot-Google)", plural for more, ""
 # for none) and `one` says whether one is left. In a body over Google's
 # 512,000 bytes (`over_window`) a line of the group may lie past what Google
 # reads, so none is left out.
@@ -8352,11 +8353,16 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
   written <- written_agent_names(agents$key, agents$crawler, agents$cut)
   cut_rows <- written_cut_rows(agents$key, agents$cut, agents$noted)
   # Crawlers that ignore `*` whether or not a group names them
-  # (ROBO-fbbmvbob): a named group loosens nothing for them.
+  # (ROBO-fbbmvbob): a named group loosens nothing for them. Nor for one that
+  # ignores robots.txt altogether, as Google says of APIs-Google (#144).
   table <- google_crawler_tokens_v1()
-  exempt_keys <- ascii_lower(
-    table$crawler_token[table$group_selection == "exact_only"]
+  said <- crawler_token_statements()
+  deaf_keys <- ascii_lower(
+    said$token[said$operator == "Google" & said$ignores %in% "always"]
   )
+  exempt_keys <- c(ascii_lower(
+    table$crawler_token[table$group_selection == "exact_only"]
+  ), deaf_keys)
   # Each crawler's groups and rule rows by integer index, built once
   # (ROBO-hmpzayxr): a crawler reads its own rows, not every rule line.
   # The witness body and `rows` share one order (file order), which
@@ -8396,6 +8402,7 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
       grant = !any(disallow[own]) && any(grants[own]),
       full_block = any(root_block[own]) && !any(allow[own]),
       exempt = key %in% exempt_keys,
+      deaf = key %in% deaf_keys,
       apart = key %in% apart,
       missing = which(!global$key %in% rules$key[own])
     )
@@ -8987,7 +8994,7 @@ wildcard_inheritance_rows <- function(losers, lost, global, groups) {
     remaining, function(at) global$line[at]
   )))
   signature <- vapply(hit, function(i) {
-    paste(losers[[i]]$full_block, losers[[i]]$exempt,
+    paste(losers[[i]]$full_block, losers[[i]]$exempt, losers[[i]]$deaf,
           paste(remaining[[i]], collapse = ","))
   }, "")
   lapply(unname(split(hit, factor(signature, unique(signature)))), function(i) {
@@ -9009,7 +9016,7 @@ wildcard_inheritance_rows <- function(losers, lost, global, groups) {
       message = wildcard_row_message(wildcard_inheritance_message(
         tokens, all(vapply(members, `[[`, TRUE, "one_group")), missing,
         full_block = members[[1L]]$full_block, exempt = members[[1L]]$exempt,
-        labels = labels
+        labels = labels, deaf = members[[1L]]$deaf
       ), members, missing$line)
     )
   })
@@ -14362,12 +14369,13 @@ prefix_sibling_stop_intro <- function(stop) {
 
 wildcard_inheritance_message <- function(tokens, one_group, missing,
                                          full_block = FALSE, cap = 10L,
-                                         exempt = FALSE, labels = NULL) {
+                                         exempt = FALSE, labels = NULL,
+                                         deaf = FALSE) {
   who <- wildcard_inheritance_who(tokens, one_group, labels)
   k <- nrow(missing)
   listed <- wildcard_rule_list(missing, cap)
   if (exempt) {
-    return(wildcard_exempt_message(who, k, listed))
+    return(wildcard_exempt_message(who, k, listed, deaf))
   }
   if (full_block) {
     text <- sprintf(
@@ -14416,14 +14424,21 @@ wildcard_inheritance_who <- function(tokens, one_group, labels) {
 }
 
 # The info row of the crawlers that ignore `*` whether or not a group names
-# them (ROBO-pbwijkdq): the `*` rules never applied to them.
-wildcard_exempt_message <- function(who, k, listed) {
+# them (ROBO-pbwijkdq): the `*` rules never applied to them. `deaf`: they
+# ignore robots.txt altogether, so their own group doesn't apply either (#144).
+wildcard_exempt_message <- function(who, k, listed, deaf = FALSE) {
+  ignore <- if (who$several) "ignore" else "ignores"
+  why <- if (deaf) {
+    sprintf("%s robots.txt, says Google, this group included", ignore)
+  } else {
+    sprintf(
+      "%s `User-agent: *` whether or not a group names %s (%s)", ignore,
+      who$it, if (who$several) "Google's special-case crawlers" else
+        "one of Google's special-case crawlers"
+    )
+  }
   sprintf(
-    paste0("%s %s `User-agent: *` whether or not a group names %s (%s), ",
-           "so %s never applied to %s: %s."),
-    who$named, if (who$several) "ignore" else "ignores", who$it,
-    if (who$several) "Google's special-case crawlers" else
-      "one of Google's special-case crawlers",
+    "%s %s, so %s never applied to %s: %s.", who$named, why,
     if (k == 1L) "this `User-agent: *` rule" else
       "these `User-agent: *` rules", who$it, listed
   )
@@ -18277,7 +18292,7 @@ acquisition_diagnosis <- function(source, reach, safety_level) {
            detail = safety_refusal_detail(source, reach, safety_level))
     } else if (outcome %in% c("timeout", "tls_error", "network_error")) {
       list(code = "acquisition_transport_failed",
-           detail = paste0(status_engine_readings("transport", reach), "."))
+           detail = transport_detail(source, reach))
     } else {
       return(NULL)
     }
@@ -18351,6 +18366,21 @@ terminal_redirect_finding <- function(source, reach) {
       )
     )
   }
+}
+
+# What acquisition_diagnosis() says of a fetch that failed before a response
+# could be read: each engine's reading of the failure's policy-table category,
+# or, for a limit or check of our own, that there is none (#139).
+transport_detail <- function(source, reach) {
+  category <- transport_category_v1(source$error_class)
+  if (!identical(category, "client_limit")) {
+    return(paste0(status_engine_readings(category, reach), "."))
+  }
+  paste0(
+    "a limit or check of robotstxtr's own ended the fetch, not the server or ",
+    "the network, so a crawler may well read this file.",
+    redirect_past_limit_readings(source, reach)
+  )
 }
 
 # What acquisition_diagnosis() says of a request the safety guard refused.
@@ -18670,14 +18700,8 @@ status_policy_phrase <- function(ruleset, category, status, action) {
   phrase <- switch(
     status,
     evaluated = status_evaluated_phrase(ruleset, category, action),
-    context_required =
-      "context-dependent (may pause crawling or use its last cached copy)",
-    documentation_gap = if (identical(ruleset, "google") &&
-                              identical(category, "status_429")) {
-      "not documented for robots.txt (Google excludes 429 from its 4xx rule)"
-    } else {
-      "not documented"
-    }
+    context_required = status_context_phrase(category),
+    documentation_gap = "not documented"
   )
   if (is.null(phrase)) {
     stop(sprintf(
@@ -18685,6 +18709,24 @@ status_policy_phrase <- function(ruleset, category, status, action) {
     ), call. = FALSE)
   }
   phrase
+}
+
+# The phrase of a `context_required` cell, which among the three engines named
+# only Google has. Its robots.txt page (design/engine-profiles.md section 4,
+# read 2026-12-26) lets it use a cached copy after a 5xx or a 429, not after a
+# network failure (#139).
+status_context_phrase <- function(category) {
+  if (category %in% c("status_429", "status_5xx")) {
+    return("context-dependent (may pause crawling or use its last cached copy)")
+  }
+  paste0(
+    "context-dependent (",
+    if (identical(category, "tls_failure")) {
+      "inferred, as its documentation does not name TLS failures: "
+    },
+    "generally stops crawling until the problem is solved, without using a ",
+    "cached copy)"
+  )
 }
 
 # The phrase of a cell whose policy decides an action, or NULL for an action

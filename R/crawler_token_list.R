@@ -160,16 +160,94 @@ crawler_token_refuse <- function(bad, token, what, why) {
   invisible()
 }
 
-# The listed crawlers whose operator states that they ignore robots.txt, or
-# generally do, so a group naming one changes little or nothing. Each
-# statement is on the row's own `source` page, read on its `read` day:
-# Google's for its user-triggered fetchers and APIs-Google, Slack's for
-# Slackbot ("We do not currently honor robots.txt files") and Perplexity's for
-# Perplexity-User.
+# The crawlers whose operator says that they do not follow robots.txt as a
+# group naming them, or `*`, would tell. `ignores` is "always", "generally" or
+# "may" for one that ignores it, and NA for one that follows another crawler's
+# group. `says` is that statement, for a result row's note
+# (reader_group_note_v1(), N10 to N12). The operators' own words and
+# addresses, read 2026-12-26, are in design/crawler-token-list.md. The names
+# of google_unlisted_statements() are not on the shipped list, so no
+# misspelling of one is looked for.
+crawler_token_statements <- function() {
+  row <- function(token, operator, ignores, says = NULL) {
+    data.frame(
+      token = token, operator = operator, ignores = ignores,
+      says = if (is.null(says)) {
+        paste(operator, "says", token, if (ignores == "generally") "generally",
+              "ignores robots.txt")
+      } else {
+        says
+      },
+      stringsAsFactors = FALSE
+    )
+  }
+  unlisted <- google_unlisted_statements()
+  out <- rbind(
+    row("APIs-Google", "Google", "always"),
+    row("Google-Safety", "Google", "always"),
+    row("Slackbot", "Slack", "always",
+        "Slack says Slackbot does not honor robots.txt"),
+    row("FeedFetcher-Google", "Google", "generally"),
+    row("Google-Agent", "Google", "generally"),
+    row("Google-GeminiNotebook", "Google", "generally"),
+    row("Google-Read-Aloud", "Google", "generally"),
+    row("Perplexity-User", "Perplexity", "generally"),
+    row("Amzn-User", "Amazon", "may",
+        "Amazon says Amzn-User may not follow all robots.txt directives"),
+    row("ChatGPT-User", "OpenAI", "may",
+        "OpenAI says robots.txt rules may not apply to ChatGPT-User"),
+    row("Storebot-Google", "Google", "may", paste(
+      "Google says Storebot-Google may ignore robots.txt rules, the `*` group",
+      "included, when it crawls merchant sites under Google Merchant Center",
+      "agreements"
+    )),
+    row("Applebot", "Apple", NA_character_, paste(
+      "Apple says Applebot follows the Googlebot group of a file that names",
+      "Googlebot and not Applebot, which this mode does not model"
+    )),
+    row("AdsBot-Google-Mobile-Apps", "Google", NA_character_, paste(
+      "Google says the retired AdsBot-Google-Mobile-Apps obeyed the",
+      "AdsBot-Google rules and ignored `*`, which this mode does not model"
+    )),
+    row("googleweblight", "Google", "always",
+        "Google says the retired googleweblight ignored robots.txt"),
+    row("DuplexWeb-Google", "Google", "may",
+        "Google says the retired DuplexWeb-Google may ignore the `*` group"),
+    do.call(rbind, Map(row, unlisted$token, "Google", unlisted$ignores,
+                       USE.NAMES = FALSE))
+  )
+  out$says <- gsub("  ", " ", out$says, fixed = TRUE)
+  out
+}
+
+# Google's other names for what "ignores robots.txt rules", by its page of
+# special-case crawlers, and for the user-triggered fetchers that "generally
+# ignore" them (two are former names there). Google Web Preview is left out:
+# a name with spaces is no token.
+google_unlisted_statements <- function() {
+  always <- c(
+    "Google-analytics-postbacks", "Google-Calendar-Importer", "GoogleDocs",
+    "Google-Edu", "pageburst", "PlayStore-Google"
+  )
+  generally <- c(
+    "AppEngine-Google", "Chrome-Lighthouse", "Google-Apps-Script",
+    "Google-Cloud-Tasks", "Google-CWS", "GoogleImageProxy", "Google-Lens",
+    "GoogleMessages", "Google-NotebookLM", "Google-Pinpoint",
+    "GoogleProducer", "Google-Site-Verification", "google-speakr"
+  )
+  data.frame(
+    token = c(always, generally),
+    ignores = rep(c("always", "generally"),
+                  c(length(always), length(generally))),
+    stringsAsFactors = FALSE
+  )
+}
+
+# Those that always or generally ignore robots.txt, so a group naming one
+# changes little or nothing.
 crawler_token_ignoring <- function() {
-  c("APIs-Google", "FeedFetcher-Google", "Google-Agent",
-    "Google-GeminiNotebook", "Google-Read-Aloud", "Perplexity-User",
-    "Slackbot")
+  said <- crawler_token_statements()
+  said$token[said$ignores %in% c("always", "generally")]
 }
 
 # The `extra_crawlers` argument of the validators: the names to add to the

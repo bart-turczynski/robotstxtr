@@ -160,7 +160,7 @@ from the source row's \code{terminal_redirect_reason} and \code{safety_block_rea
 \code{acquisition_redirect_empty_authority},
 \code{acquisition_redirect_downgrade}, \code{acquisition_redirect_non_http},
 \code{acquisition_transport_failed} (a timeout, TLS, network or malformed-response
-failure) and
+failure, or a limit of robotstxtr's own, which the message then says) and
 \code{acquisition_safety_refused}. The message names the outcome and what
 Google, Yandex and Bing may do, or says that an engine's behavior is not
 documented. A refusal is robotstxtr's own safety choice, so its message

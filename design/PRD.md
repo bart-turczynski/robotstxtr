@@ -528,7 +528,9 @@ different names must not be collapsed into one enum.
 Stable non-missing `error_class` values: `robots_invalid_url`,
 `robots_invalid_user_agent`, `robots_partial_response`, `robots_http_error`,
 `robots_redirect_error`, `robots_timeout`, `robots_network_error`,
-`robots_tls_error`, `robots_body_too_large`. `error_class` is `NA` for
+`robots_tls_error`, `robots_body_too_large`, and since #139
+`robots_client_limit`, for a `network_error` that a limit or check of our own
+caused. `error_class` is `NA` for
 `fetched`, `supplied`, and `missing` outcomes. `error_message` is diagnostic
 text and is not a stable value for programmatic branching.
 
@@ -542,7 +544,7 @@ Error metadata mapping:
 | `http_error` | `response` | `robots_http_error` |
 | `redirect_error` | `redirect` | `robots_redirect_error` |
 | `timeout` | `request` | `robots_timeout` |
-| `network_error` | `request` | `robots_network_error` |
+| `network_error` | `request` | `robots_network_error`, or `robots_client_limit` |
 | `tls_error` | `request` | `robots_tls_error` |
 | `body_too_large` | `response` | `robots_body_too_large` |
 | `fetched`, `supplied`, or `missing` | `NA` | `NA` |
