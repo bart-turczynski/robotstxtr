@@ -159,3 +159,19 @@ test_that("conflicting reader axes abort; custom token on agent reader notes", {
     class = "robotstxtr_reader_conflict"
   )
 })
+
+test_that("a Yandex robot's note says what Yandex's list says of it (#147)", {
+  tokens <- c("YandexImages", "YandexMarket", "YandexDirect", "yandexmetrika",
+              "YandexAdditional", "YandexRenderResourcesBot", "FooBot")
+  rows <- robots_evaluate_text_v1(
+    "User-agent: *\nDisallow: /\n",
+    rep("https://a.test/x", length(tokens)), tokens, "yandex", "yandex"
+  )$results
+  starless <- grepl("does not take the `User-agent: *` rules into account",
+                    rows$group_note, fixed = TRUE)
+  expect_identical(starless, c(FALSE, FALSE, TRUE, TRUE, TRUE, TRUE, FALSE))
+  expect_identical(
+    startsWith(rows$group_note, "Yandex documents a `Yandex` group"),
+    c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE, NA)
+  )
+})

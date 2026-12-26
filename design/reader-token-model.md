@@ -328,7 +328,7 @@ every ruleset in `engine_rulesets_v1()`. Sources are the exact strings of
 | `bing` or none | any | `bing` | any other passing 2.1 | `exact_else_wildcard` | `project_behavior` | S11 | N4 if msnbot; N6 until U4 |
 | `yandex` or none | any | `yandex` | YandexBot, Yandex | `prefix_else_wildcard` | `tester_observed` | S5 | — |
 | `yandex` or none | any | `yandex` | YandexAdditionalBot | `ranked_names_only` | `tester_observed` | S5 | — |
-| `yandex` or none | any | `yandex` | any other passing 2.1 | `exact_else_wildcard` | `project_behavior` | S12 | N3 if a Yandex family token; N6 until U4 |
+| `yandex` or none | any | `yandex` | any other passing 2.1 | `exact_else_wildcard` | `project_behavior` | S12 | N3 if a Yandex family token, or N13 if one of `yandex_starless_tokens_v1()`; N6 until U4 |
 | `rfc9309` or none | any | `rfc9309` | any passing 2.1 | `exact_else_wildcard` | `application_choice` | S13 | — |
 | any or none | any | `google`, `bing`, `yandex` | a token 2.1 refuses | NA | NA | NA | — (the refused row of 3.3) |
 
@@ -680,7 +680,7 @@ that apply to it, joined by `"; "` in the order of their ids (N1 first).
 No note contains `"; "` or `";"`, so a joined `group_note` splits back into
 its notes on `"; "`; U2's test MUST assert that of N1 to N6, since
 2026-11-29 of N7 and N8 (section 10), since 2026-12-09 of N9, and since
-2026-12-26 of N10 to N12.
+2026-12-26 of N10 to N13.
 Backticks in these strings are literal characters in the R value, as in the
 google capability note. Only N5, N6 and N10 to N12 take a value: `%s` is
 filled as given.
@@ -689,7 +689,7 @@ filled as given.
 | --- | --- | --- |
 | N1 | `chatgpt`, token ChatGPT-User | ``"ChatGPT-User obeys the OAI-SearchBot group, never its own or `*` (observed, agent-view-research:converters/openai.md, 2026-11-13 to 16 and 2026-12-02)"`` |
 | N2 | `claude`, token ClaudeBot | ``"ClaudeBot's own crawl left Google's parser on three recorded classes: a `Crawl-delay` line ending stacked `User-agent` lines (rl51), a group named `ClaudeBot/1.0` (rl53) and `DisallowAITraining` not read as `Disallow` (rl59) (observed 2026-11-22, AGEN-sutozgdb), and this reader applies Claude-User's parser to it (assumed)"`` |
-| N3 | the yandex backend, an unrecorded token that starts with `yandex` (ASCII case-insensitive) | ``"Yandex documents a `Yandex` group between a Yandex robot's own group and `*`, which this mode does not model"`` |
+| N3 | the yandex backend, an unrecorded token that starts with `yandex` (ASCII case-insensitive), N13's left out since 2026-12-26 (#147) | ``"Yandex documents a `Yandex` group between a Yandex robot's own group and `*`, which this mode does not model"`` |
 | N4 | the bing backend, token msnbot | ``"msnbot is not a recorded Bing token: the 2012 tier in which bingbot falls back to a `msnbot` group is contradicted (robotstxtr backend-evidence-inventory row nc-msnbot), so this row reads msnbot as any other token"`` |
 | N5 | `chatgpt` or `claude` (never `gemini`, below), a token other than the reader's measured one | `sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)`, with `reader` `"chatgpt"` or `"claude"` and `measured_token` `"ChatGPT-User"` or `"Claude-User"` |
 | N6 | the bing or yandex backend, an unrecorded token, until U4 (section 8) | `sprintf("The %s core's generic token mode is vendored but not yet bound (ROBO-bqfdoimn), and until then it refuses this token", backend)`, with `backend` `"bing"` or `"yandex"` |
@@ -699,6 +699,7 @@ filled as given.
 | N10 | the google backend, no agent reader, a token whose operator says it ignores robots.txt, always or generally | ``paste0(says, ": this row is how Google's matcher reads the file for the token, not what the crawler does")``, with `says` the token's in `crawler_token_statements()`: ``"Google says APIs-Google ignores robots.txt"`` |
 | N11 | the same, a token that may ignore it (Amzn-User, ChatGPT-User, Storebot-Google, DuplexWeb-Google) | the token's `says`: ``"OpenAI says robots.txt rules may not apply to ChatGPT-User"`` |
 | N12 | the same, a token that another crawler's group binds (Applebot, AdsBot-Google-Mobile-Apps) | the token's `says`: ``"Apple says Applebot follows the Googlebot group of a file that names Googlebot and not Applebot, which this mode does not model"`` |
+| N13 | the yandex backend, a token of `yandex_starless_tokens_v1()`: a robot that Yandex's [list](https://yandex.com/support/webmaster/en/robot-workings/check-yandex-robots.html), read 2026-12-26, answers "No" for under "Takes into account the General rules specified in robots.txt" | ``"Yandex lists this robot as one that does not take the `User-agent: *` rules into account, which this mode does not model"`` |
 
 **N5 is not set under `gemini`** (ROBO-vawdllds). N5 says the reader's URL
 steps and status and size cells were measured on its token and are assumed

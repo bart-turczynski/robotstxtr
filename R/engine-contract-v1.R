@@ -756,7 +756,8 @@ reader_selection_sources_v1 <- function() {
 # are for a crawler whose operator says it does not follow robots.txt as its
 # row reads (crawler_token_statements(), #144), and take that statement: N10
 # where it ignores robots.txt, always or generally, N11 where it may, N12
-# where it follows another crawler's group. N6, the
+# where it follows another crawler's group. N3 or N13 is for a Yandex robot
+# without a profile (yandex_starless_tokens_v1()). N6, the
 # refusal note for an unrecorded bing or yandex token, was retired when the
 # adapters bound the cores' generic token mode (ROBO-bqfdoimn, U4); its id
 # is not reused.
@@ -828,8 +829,29 @@ reader_group_note_v1 <- function(id, value = NULL) {
       "token, not what the crawler does"
     ),
     N11 = value,
-    N12 = value
+    N12 = value,
+    N13 = paste(
+      "Yandex lists this robot as one that does not take the `User-agent: *`",
+      "rules into account, which this mode does not model"
+    )
   )
+}
+
+# Yandex's robots, in lower case, that its list says "No" to under "Takes into
+# account the General rules specified in robots.txt": "they may ignore the
+# file's restrictive directives [...] designed for arbitrary robots
+# (User-agent: *)". Read 2026-12-26 at
+# https://yandex.com/support/webmaster/en/robot-workings/check-yandex-robots.html
+# Left out: YandexMarket, whose two versions differ, and YandexAdditionalBot,
+# which has a profile.
+yandex_starless_tokens_v1 <- function() {
+  paste0("yandex", c(
+    "accessibilitybot", "additional", "calendar", "checkbot", "combot",
+    "direct", "directdyn", "favicons", "feed", "metrika", "mobilebot",
+    "mobilescreenshotbot", "ontodbapi", "partner", "rca",
+    "renderresourcesbot", "screenshotbot", "searchshop", "tracker",
+    "userproxy", "videoparser"
+  ))
 }
 
 # The recorded tokens of each reader and the row for its unrecorded
@@ -922,7 +944,7 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
   tier <- rep(NA_character_, n)
   source <- rep(NA_character_, n)
   # Which notes apply to each row, one column per id in their join order.
-  ids <- sprintf("N%d", c(1:5, 10:12))
+  ids <- sprintf("N%d", c(1:5, 10:13))
   flag <- matrix(FALSE, n, length(ids), dimnames = list(NULL, ids))
   src <- reader_selection_sources_v1()
   lower <- rep(NA_character_, n)
@@ -1006,7 +1028,11 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
       tier[generic] <- "project_behavior"
       source[generic] <- src[[entry$generic]]
       family <- generic & !is.na(lower) & startsWith(lower, "yandex")
-      flag[, "N3"] <- flag[, "N3"] | (identical(b, "yandex") & family)
+      if (identical(b, "yandex")) {
+        starless <- family & lower %in% yandex_starless_tokens_v1()
+        flag[, "N3"] <- family & !starless
+        flag[, "N13"] <- starless
+      }
       flag[, "N4"] <- flag[, "N4"] |
         (identical(b, "bing") & generic & is_token("msnbot"))
     }

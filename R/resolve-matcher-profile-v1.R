@@ -254,7 +254,7 @@ resolve_one_matcher_profile_v1 <- function(backend, token, entry) {
   # (ROBO-bqfdoimn): project behavior, not the vendor's. A token that
   # extends a recorded one keeps a crawler-identity hint, as its note: it
   # resolves, but to no recorded profile. On yandex such a token is a Yandex
-  # family robot, so the note carries the facades' N3 caveat too.
+  # family robot, so the note carries the facades' N3 or N13 caveat too.
   accepted <- profiles$accepted_token
   note <- NA_character_
   if (resolve_profile_looks_like_crawler(token, accepted)) {
@@ -266,7 +266,10 @@ resolve_one_matcher_profile_v1 <- function(backend, token, entry) {
       "selectors: ", toString(sprintf("\"%s\"", accepted)), "."
     )
     if (identical(backend, "yandex")) {
-      note <- paste0(note, " ", reader_group_note_v1("N3"), ".")
+      starless <- ascii_lower(token) %in% yandex_starless_tokens_v1()
+      note <- paste0(
+        note, " ", reader_group_note_v1(if (starless) "N13" else "N3"), "."
+      )
     }
   }
   row(mode = "exact_else_wildcard", provenance = "project_behavior",

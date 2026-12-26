@@ -1,5 +1,9 @@
 # robotstxtr (development version)
 
+* The note on a Yandex robot now says when Yandex lists it as one that does not take the `User-agent: *` rules into account, such as `YandexDirect` (#147).
+
+* A page with twenty or more HTML comments on one line is now recognized as HTML, without a warning (#147).
+
 * A URL, user agent or product token vector with a missing name, or with a string marked `"bytes"`, no longer ends the call with an error: names are ignored and a marked string is read as its bytes. Results no longer take row names from the vector (#143).
 
 * `robots_evaluate_text_v1()`: the Bing and Yandex matchers now refuse every URL without a scheme. One with `://` in its path or query, such as `/go?u=https://b.test/private`, was read as the URL in it (#141).

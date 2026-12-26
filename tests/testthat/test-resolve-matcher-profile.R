@@ -98,8 +98,12 @@ test_that("every backend's hint names that backend's own set", {
   expect_false(grepl("bingbot", y, fixed = TRUE))
   expect_match(b, "adidxbot", fixed = TRUE)
   expect_false(grepl("YandexAdditionalBot", b, fixed = TRUE))
-  # N3 is yandex's alone.
-  expect_match(y, rp_note_n3, fixed = TRUE)
+  # N3 is yandex's alone, and not for a robot that ignores `*` (#147).
+  expect_match(rp_resolve("yandex", "YandexImages")$note, rp_note_n3,
+               fixed = TRUE)
+  expect_match(y, "does not take the `User-agent: *` rules into account",
+               fixed = TRUE)
+  expect_false(grepl("Yandex documents", y, fixed = TRUE))
   expect_false(grepl("Yandex documents", b, fixed = TRUE))
   expect_match(b, "not a recorded profile", fixed = TRUE)
   # Another engine's token is any other token on these backends.
