@@ -3,7 +3,7 @@ status: accepted
 date: 2026-11-05
 accepted: 2026-11-05
 tracking: ROBO-xdlzicrq
-amended: 2026-11-09 (ROBO-phfbpfiy, Google's window is 512,000 bytes, not 524,288); 2026-11-11 (ROBO-aoslfvnx, 6to4, Teredo and ISATAP leave the address class); 2026-11-28 (ROBO-wjgpdpcv, the uncut Yandex line is 512,000 bytes, not 500,000); 2026-11-28 (ROBO-wjgpdpcv, ba6658f, only a ceiling cut proves the Yandex line at 512,000 bytes); 2026-12-23 (§4, callers may set the redirect limit and the connect timeout); 2026-12-24 (#58, §6 and §8, `ssrf_guard` is removed in 0.4.0, without a deprecation release); 2026-12-25 (#116, seor ADR 0016 adopts the two levels for sitemapr)
+amended: 2026-11-09 (ROBO-phfbpfiy, Google's window is 512,000 bytes, not 524,288); 2026-11-11 (ROBO-aoslfvnx, 6to4, Teredo and ISATAP leave the address class); 2026-11-28 (ROBO-wjgpdpcv, the uncut Yandex line is 512,000 bytes, not 500,000); 2026-11-28 (ROBO-wjgpdpcv, ba6658f, only a ceiling cut proves the Yandex line at 512,000 bytes); 2026-12-23 (§4, callers may set the redirect limit and the connect timeout); 2026-12-24 (#58, §6 and §8, `ssrf_guard` is removed in 0.4.0, without a deprecation release); 2026-12-25 (#116, seor ADR 0016 adopts the two levels for sitemapr); 2026-12-26 (#125, §4, `bing` reads a chain past its ten redirects as no robots.txt)
 ---
 
 # ADR 0001: The safety level and the engine ruleset are separate settings
@@ -210,6 +210,14 @@ A fetch at the default limit reads as before. `bing` at the default still stops 
 the ten observed, and keeps its `documentation_gap`. `robots_engine_contract_v1()$redirect_limits`
 publishes the counts. This is not the per-ruleset hop budget rejected below: the fetch makes the
 same requests whatever the ruleset.
+
+**Amended 2026-12-26 (maintainer, #125): `bing` past ten is `allow_all` `[observed]`.** A chain of
+more redirects than the engine follows now has a cell of its own, `redirect_past_engine_limit`.
+Under `bing` it is `allow_all`, because Bingbot crawled a host with such a chain as if it had no
+robots.txt on four dates (`design/crawler-fetch-probes.md`). Every other ruleset's new cell equals
+its `redirect_over_budget` cell. That cell stays a `documentation_gap` under `bing`: a fetch that
+stopped at five to nine redirects does not show whether the chain ends within the ten Bingbot
+follows.
 
 ### 5. Oversized files belong to the ruleset
 

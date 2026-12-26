@@ -227,15 +227,16 @@ Findings:
   - **Fallback for the fetch, `[application_choice]`: follow 5,** for the reason given under
     Yandex. The fetch has to stop somewhere, and the evidence row records what happened.
   - **No fallback verdict.** Every Bing policy cell stays `documentation_gap`
-    (engine-profiles.md §1). A caller who wants an RFC-shaped answer selects
-    `assumed_rfc9309`, which is never reported as Bing.
+    (engine-profiles.md §1), except the observed one for a chain past ten redirects (below). A caller
+    who wants an RFC-shaped answer selects `assumed_rfc9309`, which is never reported as Bing.
 - **Size and over-limit.** `[documentation_gap]`, unchanged. The fetch stops at the caller's
   `max_bytes` (default 524,288). A body over it is `incomplete`, never a Bing verdict.
 - **Next step (maintainer, 2026-11-05; ADR 0001).** No documentation search at each release.
   Bing's redirect and size rules are measured with served test files since 2026-12-13
   (ROBO-ogwchglq, [crawler-fetch-probes.md](crawler-fetch-probes.md)); the owner dropped the downgrade probe on
   2026-12-02. **Result for redirects, 2026-12-25:** Bingbot follows ten on five dates and crawls the host as open
-  past them on four `[observed]`. For the size, the lower bound is due on 2026-12-29. The `documentation_gap` labels
+  past them on four `[observed]`. Since 2026-12-26 the `bing` ruleset answers `allow_all` for such a chain (#125).
+  For the size, the lower bound is due on 2026-12-29. The `documentation_gap` labels
   above are about Bing's documentation and stand.
 
 ## What this changes

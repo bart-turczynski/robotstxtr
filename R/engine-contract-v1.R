@@ -10,6 +10,16 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-12-26.1: the policy table gains a `redirect_past_engine_limit` row per
+# ruleset, which a chain longer than the ruleset's engine follows now reads in
+# place of `redirect_over_budget` (#125). Under bing it is `allow_all` with
+# provenance `observed` and the new reason `redirect_past_limit_allow_all`:
+# past its ten redirects Bingbot crawled the host as if it had no robots.txt
+# (design/crawler-fetch-probes.md). `redirect_over_budget` stays a gap there,
+# because it also covers a fetch that stopped where Bingbot would go on. Every
+# other ruleset's new cell equals its old one. The bing policy revision moved
+# with that answer. Both facades share the table, so both moved.
+#
 # 2026-12-25.2: `catch_all = TRUE` asks what a crawler that no group names may
 # do (#50). Its rows have an NA `robots_product_token` and the new
 # `group_selection` value `wildcard_only`, and the published reader table gains
@@ -250,7 +260,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-25.2"
+  "2026-12-26.1"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -265,7 +275,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-25.2"
+  "2026-12-26.1"
 }
 
 engine_rulesets_v1 <- function() {
@@ -328,7 +338,7 @@ engine_policy_revisions_v1 <- function() {
     google = "google-robots-policy-2026-11-12",
     yandex = "yandex-robots-policy-2026-11-28",
     rfc9309 = "rfc9309-policy-2022",
-    bing = "bing-documentation-gap-2026-07-17",
+    bing = "bing-robots-policy-2026-12-26",
     assumed_rfc9309 = "assumed-rfc9309-policy-2026-07-17"
   )
 }
@@ -2281,7 +2291,8 @@ engine_policy_table_v1 <- function() {
   categories <- c(
     "status_200", "status_other_2xx", "status_206", "status_4xx",
     "status_429", "status_5xx", "transport", "unreachable_local",
-    "redirect_over_budget", "protocol_error", "redirect_empty_authority"
+    "redirect_over_budget", "protocol_error", "redirect_empty_authority",
+    "redirect_past_engine_limit"
   )
   table <- expand.grid(
     category = categories,
@@ -2400,6 +2411,26 @@ engine_policy_table_v1 <- function() {
   set(
     "redirect_over_budget", "google", "evaluated", "allow_all",
     "redirect_over_budget_as_404", "documented",
+    "design/engine-profiles.md#redirect-handling"
+  )
+  # A chain with more redirects than the engine follows, wherever the fetch
+  # stopped: read as an over-budget chain, except under bing. Bingbot follows
+  # ten and then crawled the host as if it had no robots.txt, on four dates
+  # (design/crawler-fetch-probes.md, #125). Its `redirect_over_budget` keeps
+  # the gap: a fetch that stopped short of ten does not show what lies there.
+  set(
+    "redirect_past_engine_limit", c("rfc9309", "assumed_rfc9309"),
+    "evaluated", "allow_all", "redirect_over_budget_allow_all",
+    "application_choice", "design/engine-profiles.md#redirect-handling"
+  )
+  set(
+    "redirect_past_engine_limit", "google", "evaluated", "allow_all",
+    "redirect_over_budget_as_404", "documented",
+    "design/engine-profiles.md#redirect-handling"
+  )
+  set(
+    "redirect_past_engine_limit", "bing", "evaluated", "allow_all",
+    "redirect_past_limit_allow_all", "observed",
     "design/engine-profiles.md#redirect-handling"
   )
   # A Location with an empty authority (`https:///host/x`): Googlebot did not
@@ -3111,11 +3142,11 @@ ceiling_cut_readable_v1 <- function(evidence, ruleset,
 
 # The policy a redirect chain settles by itself, whatever it ended in, or
 # NULL (redirect_reach_v1()). Past the engine's own limit it never saw that
-# end, so the row is the ruleset's `redirect_over_budget` cell, as it is when
-# the fetch itself stops there. A chain a `redirect_limit` under five cut
+# end, so the row is the ruleset's `redirect_past_engine_limit` cell, also
+# when the fetch itself stops there. A chain a `redirect_limit` under five cut
 # short says nothing of an engine that follows five. When the fetch ran out
-# while the engine could go on ("fetch_exhausted"), the cell is that same
-# one, by its evidence status.
+# while the engine could go on ("fetch_exhausted"), the cell is
+# `redirect_over_budget`, by its evidence status.
 redirect_policy_v1 <- function(evidence, ruleset, policy_table, reader) {
   reach <- redirect_reach_v1(
     redirect_count = evidence$redirect_count,
@@ -3130,7 +3161,7 @@ redirect_policy_v1 <- function(evidence, ruleset, policy_table, reader) {
   }
   if (identical(reach, "past_engine_limit")) {
     return(policy_table_result_v1(
-      policy_table, "redirect_over_budget", ruleset
+      policy_table, "redirect_past_engine_limit", ruleset
     ))
   }
   NULL
@@ -4634,7 +4665,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' 500 KiB and parses the first part (documented); robotstxtr matches the
 #' complete lines of the first 512,000 bytes. Bing: no size limit or
 #' behavior is recorded (documentation gap); a `bing` ruleset row of a cut
-#' body stays `incomplete_evidence`, and the `bing` matcher has a project
+#' body within the ten redirects Bingbot follows stays
+#' `incomplete_evidence`, and the `bing` matcher has a project
 #' safety limit of 2,097,152 bytes, the package's own and not a Bing
 #' limit. Yandex documents a 500 KB limit with no unit, over which the
 #' site is open (documented); a Yandex tester run of 2026-07-17
@@ -5011,7 +5043,10 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #' and five for `"gemini"`; `robots_engine_contract_v1()$redirect_limits`)
 #' gets the policy of a chain over that limit, whatever file or status lay
 #' behind it: under `google` `allow_all` with `policy_reason =
-#' "redirect_over_budget_as_404"`. `rfc9309` and `assumed_rfc9309` have no
+#' "redirect_over_budget_as_404"`, and under `bing` `allow_all` with
+#' `policy_reason = "redirect_past_limit_allow_all"`, as observed. A fetch
+#' that stopped at five to nine redirects stays undecided under `bing`, which
+#' would go on. `rfc9309` and `assumed_rfc9309` have no
 #' maximum, since RFC 9309 section 2.3.1.2 only permits giving up after five,
 #' so they read the file reached. A chain that a `redirect_limit` under five
 #' cut short is `not_evaluated` with `policy_reason =

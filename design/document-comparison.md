@@ -621,8 +621,8 @@ comparison: only the rules count, `n_rule_changes`, is `NA`. The merged
 reads what the decisions level gives it (`compared` or `partial`, its
 cells compared as any others); under `rules` alone, `not_compared`. Every
 reader with an inventory declines a view this way. bing does so for every
-fetched response, its whole status policy being a documentation gap, so only
-a body supplied without an `http_status` has a Bing view, and for a body its
+fetched response, its status policy never using the rules (a documentation
+gap, or `allow_all` past ten redirects), so only a body supplied without an `http_status` has a Bing view, and for a body its
 parser refuses at a parse limit; yandex for a fetched 200 over 512000 bytes
 and for a fetched 203 or 206 of any size. The waiting reader, rfc9309, keeps its placeholder
 view on every labeled document, even one its own cells decline (decision

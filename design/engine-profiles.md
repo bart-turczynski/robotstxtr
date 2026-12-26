@@ -35,7 +35,8 @@ body for the selected product token.
   are future-validator reference only; nothing there executes.
 - <a id="bing-policy"></a>**Bing robots policy** — no current Bing primary source publishes a robots.txt status/redirect/
   network table or an RFC-9309 conformance claim. Every Bing status/redirect cell is
-  `documentation_gap`; not synthesized from RFC. A product may opt into an explicit `assumed_rfc9309`
+  `documentation_gap`, not synthesized from RFC, except one that was observed: a chain of more than
+  ten redirects (§3). A product may opt into an explicit `assumed_rfc9309`
   application policy, never presented as `bing`.
 - **Crawler lifecycle emulation** (cache TTL, 30-day grace, last-known-good). Stateless; lifecycle-
   dependent cells resolve to `context_required` (§4).
@@ -118,18 +119,20 @@ share one engine column — each has its own provenance/action:
     no verdict `[documentation_gap]`. YandexBot followed 4 on its one visit to the probe hosts (2026-12-13), and
     waiting for a second date stopped on 2026-12-25 (ROBO-ogwchglq).
   - `bing`: no documented cap; Bingbot follows 10 `[observed]`. The cell gives no verdict
-    `[documentation_gap]`, because it also covers a fetch that stopped at 5, where Bingbot would go on. Past ten
-    the crawler treats the host as open: it fetched a page that the file behind twenty redirects blocks, on
-    2026-12-15, 19, 21 and 23 ([crawler-fetch-probes.md](crawler-fetch-probes.md), ROBO-ogwchglq).
+    `[documentation_gap]`, because it also covers a fetch that stopped at 5, where Bingbot would go on. A chain
+    of more than ten is read below.
 
   The hop budget is one L0 setting for every ruleset, `redirect_limit`, 5 by default: every engine
   that documents a robots.txt count documents five. Google's 10-hop figure is for general crawling
   (`design/engine-fetch-rules-sources.md`).
 
   A caller may set another limit (ADR 0001 §4, amended 2026-12-23). A chain that met more redirects
-  than the engine follows takes the engine's `over_budget` rule above, whatever it reached:
-  `google` past 5 `[documented]`, `yandex` past 5 `[application_choice]`, `bing` past 10
-  `[observed]` ([crawler-fetch-probes.md](crawler-fetch-probes.md)). `rfc9309` and
+  than the engine follows has a policy category of its own, `redirect_past_engine_limit`, whatever it
+  reached. For `google` past 5 `[documented]` and `yandex` past 5 `[application_choice]` the cell equals
+  the `over_budget` rule above. For `bing` past 10 it is `allow_all` `[observed]`
+  (`redirect_past_limit_allow_all`; owner decision, 2026-12-26, #125): Bingbot stopped after the tenth of
+  twenty redirects and then fetched a page that the file behind them blocks, on 2026-12-15, 19, 21 and 23
+  ([crawler-fetch-probes.md](crawler-fetch-probes.md), ROBO-ogwchglq). `rfc9309` and
   `assumed_rfc9309` have no maximum and read the file reached `[application_choice]`: §2.3.1.2 only
   permits giving up. A chain that a limit under five cut short is `not_evaluated` with
   `policy_reason = redirect_limit_below_five` under every ruleset `[application_choice]`. The
@@ -891,8 +894,8 @@ These byte-level limits affect the current policy/matcher decision (not future-v
     decoded bytes) and the crawler's own fetch.
 - `bing`: no size limit found `[documentation_gap]`. Bingbot fetched a page whose rule starts at byte
   512,000, so it stops before that or ignores such a file; the reading that tells the two apart is due on
-  2026-12-29 (`design/crawler-fetch-probes.md`, ROBO-ogwchglq). Every fetched `bing` status cell is `documentation_gap` (§4), and a cut stays
-  `incomplete_evidence`. The bing matcher refuses a body over 2,097,152 bytes
+  2026-12-29 (`design/crawler-fetch-probes.md`, ROBO-ogwchglq). Within the ten redirects Bingbot follows, every
+  fetched `bing` status cell is `documentation_gap` (§4), and a cut stays `incomplete_evidence`. The bing matcher refuses a body over 2,097,152 bytes
   (`matcher_input_limit_exceeded`), a project safety limit, not Bing's
   (`robotstxtbing-integration-v2-spec.md`).
 - `claude` reader (§5i): whole-host refusal over 500,000 decoded bytes, including
@@ -955,7 +958,7 @@ What an oversized robots.txt does, per reader:
 | Reader | What robotstxtr does with a file over the limit | Tier and source |
 |---|---|---|
 | Google | ignores content after 500 KiB and parses the first part; matches the complete lines of the first 512,000 bytes (the cut line dropped) | `[documented]` (G1, `engine-fetch-rules-sources.md`); the dropped line `[application_choice]` |
-| Bing | no Bing limit recorded; fetched cells `documentation_gap`, a cut `incomplete_evidence`; matcher safety limit 2,097,152 bytes (robotstxtr's, not Bing's) | `[documentation_gap]`; Bingbot did not apply a rule at byte 512,000, lower bound due 2026-12-29 (ROBO-ogwchglq) |
+| Bing | no Bing limit recorded; within the ten redirects Bingbot follows, fetched cells `documentation_gap`, a cut `incomplete_evidence`; matcher safety limit 2,097,152 bytes (robotstxtr's, not Bing's) | `[documentation_gap]`; Bingbot did not apply a rule at byte 512,000, lower bound due 2026-12-29 (ROBO-ogwchglq) |
 | Yandex | over 512,000 bytes a fetched file is `allow_all` (`yandex_file_over_512000_bytes`), and so is a ceiling cut that stored at least 512,000 bytes (a fetch makes only ceiling cuts; another cut needs more than 512,000); a fetched 200 of 512,000 bytes or fewer reads its rules; any cut that stored fewer than 512,000 bytes (a custom `max_bytes`) stays `incomplete_evidence`, as the file may or may not be over the line, and a supplied file keeps its rules; the tester's rules still evaluated past 512,000 bytes are not modeled | documented: "500 KB", no unit, an oversized file leaves the site open, `allow_all` `[documented]` (Y1); tester: no message to 512,000 bytes, the first at 512,001 with every rule evaluated (run 2026-07-17, YDX-zhkgttrw, robotstxtyandex docs); the 512,000-byte line `[application_choice]` (ROBO-wjgpdpcv) |
 | ChatGPT-User (`OAI-SearchBot` binding) | Google's 512,000-byte window, labeled as Google's | unmeasured, no record; probe AGEN-rwvxvydy |
 | Claude-User | the whole host refused over 500,000 bytes, a cut included (over 500,000 bytes stored, or 500,000 at the ceiling): `disallow_all`, `policy_note`, a warning | observed for 500,001 to 600,051 bytes of plain text, inferred beyond, untested through a cross-host redirect (2026-11-12, AGEN-yrhoneml, `claude-blocklist.md`); modeled as `[application_choice]` |

@@ -503,7 +503,50 @@ test_that("each ruleset reads a long chain up to its own engine's limit", {
     reason(6L, NULL, token = "GoogleAgent-URLContext", reader = "gemini"),
     "policy_documentation_gap"
   )
-  # Bing's cells are gaps on both sides of its limit: test-redirect-reach.R.
+  expect_identical(reason(10L, "bing", "bing", "bingbot"),
+                   "policy_documentation_gap")
+  expect_identical(reason(11L, "bing", "bing", "bingbot"),
+                   "redirect_past_limit_allow_all")
+})
+
+test_that("bing reads a chain past its ten redirects as no robots.txt (#125)", {
+  # Bingbot stopped after the tenth of twenty and then fetched a page that the
+  # file behind them blocks (design/crawler-fetch-probes.md).
+  columns <- c("policy_status", "policy_action", "policy_reason",
+               "policy_provenance", "url_decision", "reason")
+  want <- c("evaluated", "allow_all", "redirect_past_limit_allow_all",
+            "observed", "allow", "policy_allow_all")
+  bing <- function(n, limit, end = fake_page()) {
+    fl_evaluate(fl_chain(n, end), "bing", "bing", "bingbot",
+                redirect_limit = limit)$results[columns]
+  }
+  ends <- list(
+    rules = fake_page(), server_error = fake_page("", 503L),
+    timeout = function(req) fake_failure("timeout"),
+    private = fake_moved("http://10.0.0.1/"), loop = fake_moved("/1")
+  )
+  for (end in names(ends)) {
+    # Reached past ten, or stopped by the fetch once ten were followed.
+    for (limit in c(20, 10)) {
+      expect_identical(unlist(bing(11L, limit, ends[[end]]), use.names = FALSE),
+                       want, info = paste(end, limit))
+    }
+  }
+})
+
+test_that("a fetch that stops within Bing's ten keeps its answer (#125)", {
+  # The fetch's own limit stopped it, and Bingbot would go on.
+  for (n in c(11L, 20L)) {
+    for (limit in 5:9) {
+      row <- fl_evaluate(fl_chain(n), "bing", "bing", "bingbot",
+                         redirect_limit = limit)$results
+      info <- paste(n, limit)
+      expect_identical(row$policy_status, "documentation_gap", info = info)
+      expect_identical(row$policy_reason, "policy_documentation_gap",
+                       info = info)
+      expect_identical(row$url_decision, NA_character_, info = info)
+    }
+  }
 })
 
 test_that("a limit under five leaves every ruleset undecided", {
@@ -543,6 +586,24 @@ test_that("compared documents keep a file past Google's limit apart", {
   expect_identical(anyDuplicated(out$cells[c(
     "body_label", "redirects_past_five", "reader", "token", "probe_id"
   )]), 0L)
+})
+
+test_that("compared documents show where Bing stops reading a file (#125)", {
+  # One body, ten redirects away and eleven: Bing reads only the first.
+  routes <- c(lapply(sprintf("/%d", 1:11), fake_moved), list(fake_page()))
+  names(routes) <- c("http://a/robots.txt", sprintf("http://a/%d", 1:11))
+  routes[["http://b/robots.txt"]] <- fake_moved("http://a/2")
+  local_fake_ssrfr(fake_router(routes)$handler)
+  out <- robots_compare_documents(
+    data.frame(document_id = c("a", "b"), url = c("http://a/", "http://b/")),
+    "bingbot", readers = "bing", urls = "/private",
+    derive_probes = FALSE, max_requests = 50, redirect_limit = 20
+  )
+  expect_identical(out$documents$redirect_count, c(11L, 10L))
+  cells <- out$cells[order(out$cells$redirects_past_five), ]
+  expect_identical(cells$redirects_past_five, c(5L, 6L))
+  expect_identical(cells$reason,
+                   c("policy_documentation_gap", "policy_allow_all"))
 })
 
 test_that("neither a grouping nor a reading follows the default limit", {
@@ -609,7 +670,8 @@ test_that("the validator says a file lies past the redirects Google follows", {
                "follows the whole chain", fixed = TRUE)
   d <- fl_validate(fl_chain(11L), redirect_limit = 20)
   expect_match(d$message[d$code == "redirect_past_engine_limit"],
-               "Bing: not observed past ten", fixed = TRUE)
+               paste("Bing: observed to stop after ten redirects and to crawl",
+                     "as if there were no robots.txt"), fixed = TRUE)
   d <- fl_validate(fl_chain(5L), redirect_limit = 10)
   expect_false("redirect_past_engine_limit" %in% d$code)
 })
@@ -665,8 +727,27 @@ test_that("a fetch out of redirects says which engine could go on", {
   expect_match(message_at(9), "Bing: observed following ten redirects, so",
                fixed = TRUE)
   expect_match(message_at(10), "followed 10 and stopped", fixed = TRUE)
-  expect_match(message_at(10), "Bing: not observed past ten redirects.",
-               fixed = TRUE)
+  expect_match(message_at(10), paste(
+    "Bing: observed to stop after ten redirects and to crawl as if there were",
+    "no robots.txt, which places no restrictions on crawling."
+  ), fixed = TRUE)
+})
+
+test_that("evaluator and validator agree on where Bing stops (#125)", {
+  stops <- "Bing: observed to stop after ten redirects"
+  for (n in 9:12) {
+    for (limit in c(5, 9, 10, 11, 20)) {
+      router <- fl_chain(n)
+      row <- fl_evaluate(router, "bing", "bing", "bingbot",
+                         redirect_limit = limit)$results
+      d <- fl_validate(router, redirect_limit = limit)
+      expect_identical(
+        any(grepl(stops, d$message, fixed = TRUE)),
+        identical(row$policy_reason, "redirect_past_limit_allow_all"),
+        info = paste(n, limit)
+      )
+    }
+  }
 })
 
 test_that("a limit under five gives the validator no engine reading", {

@@ -13,7 +13,7 @@ test_that("both contracts name themselves and share one schema revision", {
   expect_s3_class(ec_v2, "robots_engine_contract_v2")
   expect_identical(ec_v1$contract_id, "robotstxtr.engine-aware/v1")
   expect_identical(ec_v2$contract_id, "robotstxtr.engine-aware/v2")
-  expect_identical(ec_v1$schema_revision, "2026-12-25.2")
+  expect_identical(ec_v1$schema_revision, "2026-12-26.1")
   expect_identical(ec_v2$schema_revision, ec_v1$schema_revision)
 })
 
@@ -39,6 +39,10 @@ test_that("the selection axes are the published closed sets", {
   expect_identical(ec_v1$safety_levels, c("strict", "crawler"))
   expect_identical(ec_v1$url_normalizations, c("rfc3986", "whatwg", "none"))
   expect_named(ec_v1$policy_revisions, ec_v1$robots_policy_rulesets)
+  # A changed cell of the Bing rows needs a new revision here.
+  expect_identical(
+    ec_v1$policy_revisions[["bing"]], "bing-robots-policy-2026-12-26"
+  )
   expect_named(ec_v1$matcher_revisions, ec_v1$matcher_backends)
   expect_identical(
     ec_v1$sibling_versions,
@@ -121,7 +125,8 @@ test_that("google publishes the crawler-token layer of its documentation", {
 # --- The status policy table ------------------------------------------------
 
 # design/engine-profiles.md section 4 (status rows) and section 3
-# (over-budget redirects, malformed redirects, empty-authority redirects),
+# (over-budget redirects, malformed redirects, empty-authority redirects,
+# chains past the engine's own limit),
 # written out per cell as
 # action and provenance. "context" is `context_required` with no action;
 # "gap" is `documentation_gap`.
@@ -137,7 +142,8 @@ ec_doc_policy <- list(
     unreachable_local = "context documented",
     redirect_over_budget = "allow_all documented",
     protocol_error = "gap",
-    redirect_empty_authority = "allow_all observed"
+    redirect_empty_authority = "allow_all observed",
+    redirect_past_engine_limit = "allow_all documented"
   ),
   yandex = c(
     status_200 = "use_rules documented",
@@ -150,7 +156,8 @@ ec_doc_policy <- list(
     unreachable_local = "gap",
     redirect_over_budget = "gap",
     protocol_error = "gap",
-    redirect_empty_authority = "gap"
+    redirect_empty_authority = "gap",
+    redirect_past_engine_limit = "gap"
   ),
   rfc9309 = c(
     status_200 = "use_rules documented",
@@ -163,14 +170,18 @@ ec_doc_policy <- list(
     unreachable_local = "context documented",
     redirect_over_budget = "allow_all application_choice",
     protocol_error = "gap",
-    redirect_empty_authority = "gap"
+    redirect_empty_authority = "gap",
+    redirect_past_engine_limit = "allow_all application_choice"
   ),
-  bing = stats::setNames(
-    rep("gap", 11L),
-    c("status_200", "status_other_2xx", "status_206", "status_4xx",
-      "status_429", "status_5xx", "transport", "unreachable_local",
-      "redirect_over_budget", "protocol_error",
-      "redirect_empty_authority")
+  bing = c(
+    stats::setNames(
+      rep("gap", 11L),
+      c("status_200", "status_other_2xx", "status_206", "status_4xx",
+        "status_429", "status_5xx", "transport", "unreachable_local",
+        "redirect_over_budget", "protocol_error",
+        "redirect_empty_authority")
+    ),
+    redirect_past_engine_limit = "allow_all observed"
   ),
   assumed_rfc9309 = c(
     status_200 = "use_rules application_choice",
@@ -183,7 +194,8 @@ ec_doc_policy <- list(
     unreachable_local = "context application_choice",
     redirect_over_budget = "allow_all application_choice",
     protocol_error = "gap",
-    redirect_empty_authority = "gap"
+    redirect_empty_authority = "gap",
+    redirect_past_engine_limit = "allow_all application_choice"
   )
 )
 
@@ -210,6 +222,28 @@ test_that("the policy table is the design document's table, cell by cell", {
                   character(1L))
     expect_identical(got, unname(doc), info = ruleset)
   }
+})
+
+test_that("only Bing reads a chain past its own limit in its own way", {
+  # Bing's own limit is ten; its `redirect_over_budget` cell also covers a
+  # fetch that stopped at five, where Bingbot would go on (#125).
+  table <- ec_v1$policy_table
+  columns <- setdiff(names(table), "category")
+  cells <- function(category) {
+    rows <- table[table$category == category, columns]
+    rows[order(rows$ruleset), ]
+  }
+  over <- cells("redirect_over_budget")
+  past <- cells("redirect_past_engine_limit")
+  same <- vapply(seq_len(nrow(over)), function(i) {
+    identical(as.list(over[i, ]), as.list(past[i, ]))
+  }, logical(1L))
+  expect_identical(over$ruleset[!same], "bing")
+  bing <- past[past$ruleset == "bing", ]
+  expect_identical(bing$policy_reason, "redirect_past_limit_allow_all")
+  expect_identical(
+    bing$policy_source, "design/engine-profiles.md#redirect-handling"
+  )
 })
 
 test_that("no policy cell fabricates an action it does not document", {

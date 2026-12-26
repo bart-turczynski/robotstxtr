@@ -18639,14 +18639,18 @@ status_engine_readings <- function(category, reach = NULL) {
 # What each engine does past its own redirect limit
 # (engine_redirect_limits_v1()), for an outcome it never got to. Google's
 # robots.txt spec, 3xx: it "stops and treats it as a 404"
-# (design/engine-fetch-rules-sources.md, Google, "After the last hop").
+# (design/engine-fetch-rules-sources.md, Google, "After the last hop"). Bing:
+# observed on four dates (design/crawler-fetch-probes.md, "Results").
 engine_past_limit_phrases <- c(
   google = paste(
     "stops after five redirects and treats it as a 404, which places no",
     "restrictions on crawling"
   ),
   yandex = "not documented past five redirects",
-  bing = "not observed past ten redirects"
+  bing = paste(
+    "observed to stop after ten redirects and to crawl as if there were no",
+    "robots.txt, which places no restrictions on crawling"
+  )
 )
 
 # "Google: ...; Yandex: ...; Bing: ..." from one phrase per engine. An engine

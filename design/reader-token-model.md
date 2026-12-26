@@ -45,7 +45,7 @@ the six on 2026-12-09 (ROBO-vawdllds), in the unreleased revision
 | Reader | `robots_policy_ruleset` | `matcher_backend` | URL steps | Status and size cells | Matcher |
 | --- | --- | --- | --- | --- | --- |
 | `google` | `google` | `google` | `url_normalization` as given (default `rfc3986`) | the google ruleset (`engine_policy_revisions_v1()["google"]`), 512,000-byte window | `match_google_batch_v1()` |
-| `bing` | `bing` | `bing` | `url_normalization` as given | the bing ruleset (`bing-documentation-gap-2026-07-17`) | `match_bing_v1()` |
+| `bing` | `bing` | `bing` | `url_normalization` as given | the bing ruleset (`bing-robots-policy-2026-12-26`) | `match_bing_v1()` |
 | `yandex` | `yandex` | `yandex` | `url_normalization` as given | the yandex ruleset (`yandex-robots-policy-2026-11-28`) | `match_yandex_v1()` |
 | `rfc9309` | `rfc9309` | `rfc9309` | `url_normalization` as given | the rfc9309 ruleset; the matcher's 512,000-byte window | `match_rfc9309_v1()` |
 | `chatgpt` | `google` | `google` | fixed: `agent_preset_url_steps_v1()`'s ChatGPT steps | `agent_preset_policy_table_v1()`; Google's 512,000-byte window, labeled as Google's | `match_google_batch_v1()` |

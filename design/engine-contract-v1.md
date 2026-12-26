@@ -1,7 +1,7 @@
 # Engine-aware robots evaluation contract v1
 
 - Contract ID: `robotstxtr.engine-aware/v1`
-- Schema revision: `2026-12-25.2`
+- Schema revision: `2026-12-26.1`
 - First package release: `robotstxtr 0.2.0`
 - Normative policy source: [`engine-profiles.md`](engine-profiles.md)
 
@@ -95,6 +95,16 @@ whose `robots_product_token` is `NA`, and the logical column `catch_all` in
 `readers$readers`. No other column, type, order or value changed, and no
 decision did, so no policy or matcher revision moved.
 
+Schema revision `2026-12-26.1` (#125) adds the policy category
+`redirect_past_engine_limit`, one row per ruleset, for a chain of more redirects
+than the ruleset's engine follows ("Redirect limit and connect timeout", below).
+Under `bing` its cell is `allow_all` / `redirect_past_limit_allow_all`
+`[observed]`, where such a chain was a `documentation_gap`, so the bing policy
+revision moves from `bing-documentation-gap-2026-07-17` to
+`bing-robots-policy-2026-12-26`. The other rulesets' cells equal their
+`redirect_over_budget` cells, so their decisions and revisions do not move. No
+column, type or order changed.
+
 ## Redirect limit and connect timeout
 
 Schema revision `2026-12-23.1` (ADR 0001 §4, amended 2026-12-23) adds
@@ -121,7 +131,8 @@ results of `robots_validate_url()`, `robots_compare_fetches()` and
 The contract's new `redirect_limits` table says how many redirects each
 ruleset's engine, and each AI reader, is read to follow (`redirects_followed`,
 `NA` for no maximum), with `provenance` and `source`. A fetched row whose chain
-met more than that takes the ruleset's `redirect_over_budget` cell, whatever
+met more than that takes the ruleset's `redirect_past_engine_limit` cell (until
+schema revision `2026-12-26.1` its `redirect_over_budget` cell), whatever
 `evidence_status` says the fetch reached: under `google`, a file seven redirects
 away is `usable_body` in the evidence and `allow_all` /
 `redirect_over_budget_as_404` in the result. A chain that a limit under five
@@ -886,8 +897,9 @@ requests are available, for its recorded vendor profiles and, since schema
 revision `2026-12-07.1`, any other in-grammar token by the core's generic
 mode (`recorded_profiles`; `bounded_profiles` before it). The RFC 9309 and Bing policy tables still resolve
 independently where the accepted design has evidence. Bing fetch/status policy
-remains a `documentation_gap`; `assumed_rfc9309` is a separately named
-application policy and is never reported as Bing.
+remains a `documentation_gap`, except a chain of more than ten redirects,
+`allow_all` `[observed]` since schema revision `2026-12-26.1`; `assumed_rfc9309`
+is a separately named application policy and is never reported as Bing.
 
 ## Legacy compatibility
 
