@@ -7,11 +7,6 @@ adv_text_of <- function(lines, code) {
   d$message[d$code %in% code]
 }
 
-adv_none <- function(lines, codes = NULL) {
-  expect_identical(adv_faults(lines, codes)$problem, character(),
-                   info = paste(lines, collapse = " | "))
-}
-
 test_that("letting a crawler in or keeping it out joins no groups (#131)", {
   code <- "empty_disallow_with_full_block"
   kept <- c("User-agent: GPTBot", "Disallow: /", "", "User-agent: GPTBot",

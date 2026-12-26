@@ -334,7 +334,13 @@ adv_agent_goal <- function(text = character(), lines = integer()) {
   function(crawlers, before, after) {
     who <- adv_named_any(before, lines, crawlers)
     for (one in text) {
-      who <- who | adv_named(one, crawlers)
+      named <- adv_named(one, crawlers)
+      if (grepl("^User-agent: *[*]", one)) {
+        agents <- adv_groups(before)$agents
+        named <- named &
+          !adv_named_any(before, agents$line[!agents$global], crawlers)
+      }
+      who <- who | named
     }
     adv_goal(open = who, shut = who)
   }
@@ -990,4 +996,9 @@ adv_faults <- function(body, codes = NULL, most = 40L) {
   })
   do.call(rbind, c(list(data.frame(code = character(), line = integer(),
                                    problem = character())), out))
+}
+
+adv_none <- function(lines, codes = NULL) {
+  expect_identical(adv_faults(lines, codes)$problem, character(),
+                   info = paste(lines, collapse = " | "))
 }

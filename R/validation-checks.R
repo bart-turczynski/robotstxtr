@@ -383,11 +383,17 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # Google's window is not `noted`, so it gets no row. A versioned ClaudeBot
   # value is a warning: ClaudeBot reads the whole value, so the line does not
   # name it (ROBO-frmysrfv).
-  run_check("user_agent_cut", check_frame(user_agent_cut_rows(
-    agents, has_global_group, groups$groups$group[groups$groups$global],
-    over_window, global_read = global_read,
-    whole_value = claudebot_versioned_rows(groups, truncated = body_truncated,
-                                           read = agent_read)
+  run_check("user_agent_cut", check_frame(rbind(
+    user_agent_cut_rows(
+      agents, has_global_group, groups$groups$group[groups$groups$global],
+      over_window, global_read = global_read,
+      whole_value = claudebot_versioned_rows(groups,
+                                             truncated = body_truncated,
+                                             read = agent_read)
+    ),
+    # The other way round: Google's matcher alone reads `* (all robots)` as
+    # `*` (#133).
+    agent_star_tail_rows(agents[agent_read, , drop = FALSE])
   )))
   # A value holding a second directive key (ROBO-bkzqgvai): on a User-agent
   # line it takes the user_agent_cut row's place.

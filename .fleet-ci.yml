@@ -136,6 +136,7 @@ gate_locale_tests:
   - tests/testthat/test-spec-vendor-corpora.R
   - tests/testthat/test-ssrf-guard.R
   - tests/testthat/test-url-preprocessing-api.R
+  - tests/testthat/test-user-agent-cut.R
   - tests/testthat/test-validator-advisories.R
   - tests/testthat/test-validator-bulk-rows.R
   - tests/testthat/test-validator-lexical-rules.R

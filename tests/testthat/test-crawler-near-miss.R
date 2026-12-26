@@ -977,3 +977,30 @@ test_that("a bad added name is refused, naming the argument", {
     }
   }
 })
+
+test_that("a misspelled YandexAdditional gets no `*` group (#133)", {
+  priv <- function(body) {
+    robots_evaluate_text_v1(
+      body, "https://example.com/priv", "YandexAdditionalBot", "yandex",
+      "yandex"
+    )$results$url_decision
+  }
+  body <- function(name) {
+    paste0("User-agent: *\nDisallow: /priv\n\nUser-agent: ", name,
+           "\nDisallow: /priv\n")
+  }
+  # The second name binds the crawler, `*` does not.
+  expect_identical(priv(body("Yandex-Additional")), "allow")
+  expect_identical(priv(body("YandexAdditional")), "disallow")
+  d <- robots_validate_text(body("Yandex-Additional"))$diagnostics
+  row <- d[d$code == "user_agent_near_miss", ]
+  expect_identical(row$line, 4L)
+  expect_identical(row$severity, "warning")
+  expect_match(row$message, paste(
+    "YandexAdditional gets no rules, as no group names it and it ignores",
+    "`User-agent: *`. It may fetch '/priv' as written, and may not once the",
+    "name is corrected. Write `YandexAdditional` if that crawler is meant."
+  ), fixed = TRUE)
+  adv_none(strsplit(body("Yandex-Additional"), "\n", fixed = TRUE)[[1L]],
+           "user_agent_near_miss")
+})

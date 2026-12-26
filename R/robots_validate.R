@@ -314,7 +314,8 @@ validation_unsupported <- c(
 #'     value holds a look-alike character (below), whatever the token, as
 #'     no byte compare matches it; the token read is a documented Google
 #'     crawler token the value did not mean (\code{Googlebot Image}, read
-#'     as \code{Googlebot}); the value is led by \code{*} (below); or it is
+#'     as \code{Googlebot}); the value is led by \code{*} (below), also
+#'     where Google's matcher reads it as \code{*}; or it is
 #'     a User-Agent header naming a Google token (below).
 #'     Otherwise info: a version suffix
 #'     (\code{Googlebot/2.1}) or a trailing \code{*}, as the token read is
@@ -339,8 +340,15 @@ validation_unsupported <- c(
 #'     through another of its lines. Where those groups allow a path the
 #'     line's group disallows, as Google's matcher reads both, the row names
 #'     the path; on a body cut at \code{max_bytes} it states no group. The
-#'     Bing and Yandex
-#'     matchers do not cut the value. A value that is valid UTF-8 and holds
+#'     package's Bing and Yandex matchers do not cut the value, but a longer
+#'     one can still name a crawler of theirs: where the token read is one
+#'     (\code{bingbot/2.0}, \code{YandexBot/3.0}, \code{Yandex/1.0}), the row
+#'     says whether that matcher gives the crawler the group. A value of
+#'     \code{*}, a space or tab and more, such as \code{* (all robots)} or a
+#'     no-break space nobody sees, is \code{*} to Google's matcher alone: a
+#'     warning names the matchers that do not read it so (info where the group
+#'     has a plain \code{User-agent: *} line too).
+#'     A value that is valid UTF-8 and holds
 #'     a look-alike character, from a closed list of common ones (Unicode
 #'     hyphens and dashes such as U+2011, U+2212 and U+FF0D, U+FF3F
 #'     FULLWIDTH LOW LINE, and some Cyrillic and Greek letters that look
@@ -3784,6 +3792,10 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
   claude <- !is.na(claude_at)
   cut_effect$effect[claude] <- paste0(user_agent_cut_kept_sentence(), ". ",
                                       whole_value$sentence[claude_at[claude]])
+  # A crawler of Bing's or Yandex's: the package's own matcher for it says.
+  own <- agent_own_matcher_clause(agents$value, agents$key)
+  cut_effect$effect[!is.na(own)] <- paste0(user_agent_cut_kept_sentence(),
+                                           own[!is.na(own)])
   read_as <- ifelse(
     nzchar(token),
     sprintf(paste0(
@@ -3939,7 +3951,11 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
                               "read this value differently.")
   message[nzchar(lookalike)] <- paste(message[nzchar(lookalike)],
                                       lookalike[nzchar(lookalike)])
-  message <- user_agent_cut_rfc_once(message)
+  message <- user_agent_cut_rfc_once(
+    message, sum(agent_value_ignored(
+      all_agents$value[all_agents$noted]
+    ))
+  )
   check_rows("user_agent_cut", agents$line, message,
              severity = ifelse(decided$warn, "warning", "info"))
 }
@@ -4444,14 +4460,15 @@ user_agent_cut_unknown_clause <- function() {
 # RFC 9309's sentence (owner's decision 2026-12-02, ROBO-frmysrfv), once per
 # file: on the first of `message` (user_agent_cut rows in line order) that
 # carries the "unknown" clause, right after it, with a count of the other
-# rows that carry it, so a file of many cut lines does not repeat it.
-user_agent_cut_rfc_once <- function(message) {
+# lines such a reader ignores, `ignored` in all, so a file of many cut lines
+# does not repeat it.
+user_agent_cut_rfc_once <- function(message, ignored) {
   clause <- user_agent_cut_unknown_clause()
   holds <- grep(clause, message, fixed = TRUE)
   if (length(holds) == 0L) {
     return(message)
   }
-  others <- length(holds) - 1L
+  others <- ignored - 1L
   sentence <- paste0(
     clause, " RFC 9309's product token holds only letters, '_' and '-' ",
     "(section 2.2.1), so a reader that holds to it ignores this line, as ",
@@ -4891,6 +4908,11 @@ user_agent_near_miss_ascii <- function(values) {
 # - `recorded`: FALSE where Google's matcher only stands in.
 user_agent_near_miss_reader <- function(token, table) {
   low <- ascii_lower(token)
+  # A second name of a crawler goes by that crawler's rules.
+  if (low %in% names(yandex_second_names)) {
+    token <- yandex_second_names[[low]]
+    low <- ascii_lower(token)
+  }
   row <- which(table$token_class == "recorded" &
                  ascii_lower(table$robots_product_token) == low)
   if (length(row) > 0L) {
@@ -5484,7 +5506,8 @@ user_agent_near_miss_message <- function(value, token, operator, purpose,
            "correct name may change nothing."), operator[ignoring]
   )
   fix <- sprintf(" Write `%s` if that crawler is meant.", token)
-  other <- goes_by != token
+  other <- goes_by != token &
+    !ascii_lower(token) %in% names(yandex_second_names)
   fix[other] <- sprintf(
     " Naming `%s` would not bind it either: it obeys a group naming `%s`%s.",
     token[other], goes_by[other],

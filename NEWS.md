@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: `user_agent_cut` says which matchers obey `User-agent: * (all)` or `bingbot/2.0`, and a misspelled `YandexAdditional` is no longer said to get the `*` group (#133).
+
 * Validator: `wildcard_disallows_not_inherited` and `allow_reopens_wildcard_disallow` name the rules to repeat or remove only where the matchers confirm the result, `*` Allows among them; a group let into a closed site gets an info without advice (#130).
 
 * Validator: no row now says to delete a rule whose loss would join its group to the next: `empty_disallow_with_full_block` says what to write instead, `disallow_tied_by_allow` and `duplicate_rule` say to keep the line (#131).
