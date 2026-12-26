@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: path rows on a group with `User-agent: *` say when they do not hold for Bingbot or Yandex's crawlers, whose matchers can give those another group (#114).
+
 * Validator: path rows ask the readers of Bingbot, AdIdxBot and the AI fetchers too, and name those they do not hold for (#113).
 
 * Validator: a wildcard row no longer says that a group blocks a Yandex crawler by a line that its matcher does not read, such as `Disalow: /` (#113).

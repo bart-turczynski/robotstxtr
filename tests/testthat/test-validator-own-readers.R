@@ -1127,6 +1127,34 @@ test_that("a path row is asked of Bing's matcher too (#113)", {
   expect_identical(nrow(yandex_names_rows(kept, "rule_end_anchor_query")), 1L)
 })
 
+test_that("a path row speaks for a crawler that follows `*` too (#114)", {
+  who <- "Yandex's crawlers that follow `*`"
+  for (code in names(own_path_rules)) {
+    body <- function(gap) {
+      yandex_names_body("User-agent: *", gap, "User-agent: Googlebot",
+                        own_path_rules[[code]])
+    }
+    row <- yandex_names_rows(body(""), code)
+    expect_match(row$message, fixed = TRUE, label = code, paste0(
+      " This holds for '*' and 'Googlebot', but not for ", who, ": the ",
+      "package's matcher for them gives another result."
+    ))
+    expect_no_match(yandex_names_rows(body(NULL), code)$message, who,
+                    fixed = TRUE)
+  }
+  txt <- yandex_names_body("User-agent: *", "", "User-agent: Googlebot",
+                           "Disallow: /x$")
+  expect_identical(own_answer(txt, "/x", "YandexBot", "yandex"), "allow NA")
+  expect_identical(own_answer(txt, "/x", "bingbot", "bing"), "disallow 4")
+  # A crawler with a group of its own does not follow `*`.
+  named <- yandex_names_body("User-agent: bingbot", "Disallow: /y", "",
+                             "User-agent: *", "Disallow: /\u00e9$")
+  message <- yandex_names_rows(named, "rule_end_anchor_query")$message
+  expect_match(message, "This does not hold for Yandex's crawlers that",
+               fixed = TRUE)
+  expect_no_match(message, "Bingbot", fixed = TRUE)
+})
+
 test_that("a row is asked of the AI fetchers' own readers", {
   body <- function(...) {
     yandex_names_body("User-agent: ChatGPT-User", "User-agent: Claude-User",
