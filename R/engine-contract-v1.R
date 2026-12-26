@@ -29,6 +29,10 @@ engine_contract_id_v1 <- function() {
 # digits after it compares as written, where it was `%25`, so decisions move
 # on a row whose rule or URL holds one. The rfc9309 matcher revision moved.
 #
+# So does the point `refused_rule` (#136): an Allow or Disallow line that the
+# rfc9309 matcher can't read ends the list of User-agent lines, where the next
+# User-agent line joined it, so decisions move on such a body.
+#
 # 2026-12-24.1: evidence and results lose `ssrf_guard`, with the argument it
 # recorded (ADR 0001 section 6, #58). `fetch_allow_ranges` records every range
 # a caller reopened. No other column, value or policy revision moved. Both

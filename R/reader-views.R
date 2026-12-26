@@ -63,7 +63,8 @@ engine_view <- function(bytes, reader, rule_lines, raw_lines) {
   add("rule_group",
       view$grouping$rule_group[match(rule_lines, view$grouping$rule_line)])
   add("ends", if (identical(reader, "rfc9309")) {
-    seq_along(raw_lines) %in% view$grouping$rule_line
+    # A rule it can't read has no effect of its own, but ends a run (#136).
+    seq_along(raw_lines) %in% c(view$grouping$rule_line, view$native$refused)
   } else if (identical(reader, "yandex")) {
     # Every other line ends a run, a blank one among them.
     !seq_along(raw_lines) %in% view$agent_line
@@ -299,9 +300,10 @@ yandex_agent_lines <- function(native) {
 # group stages, as it holds them: the numbers of the User-agent lines (exact
 # keys with a colon; such a line opens or joins a group unless its value is
 # skipped), the records of the rules, which carry their line, its groups with
-# every rule, and the rules before any group (`outside`). `p` reads every `$`
-# as the end of the URL, so a pattern with literal text after one matches
-# nothing and is left out of the rules.
+# every rule, the rules before any group (`outside`), and the numbers of the
+# rules it can't read (`refused`). `p` reads every `$` as the end of the URL,
+# so a pattern with literal text after one matches nothing and is left out of
+# the rules.
 rfc9309_matcher_lines <- function(bytes) {
   p <- rfc9309_reading_p_v1()
   stage <- rfc9309_stage_lines_v1(rfc9309_window_v1(bytes), p)
@@ -322,7 +324,7 @@ rfc9309_matcher_lines <- function(bytes) {
     !any(op[-seq_len(match("end", op, nomatch = length(op)))] == "lit")
   }, logical(1L))
   list(agents = which(agent), rules = rules[used], groups = groups,
-       outside = found$outside)
+       outside = found$outside, refused = found$refused)
 }
 
 # Whether deleting each line `at` would join two groups for a reader other

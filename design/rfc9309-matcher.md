@@ -329,6 +329,7 @@ Summary, in register order:
 | `del_octet` | DEL inside a pattern | textual conflict | 2 | 2 | a pattern octet |
 | `misspelling` | a misspelled `allow`, `disallow` or `user-agent` | MAY | 2 | 2 | no leniency |
 | `ua_value` | a `User-agent` value outside `product-token` | silent | 3 | 3 | skip the line |
+| `refused_rule` | a rule the reader can't read, after a `User-agent` line | silent | 2 | 2 | it ends the list of agents |
 | `pre_group_rule` | a rule outside any group | SHOULD | 2 | 1 | ignore it |
 | `wildcard_groups` | several `*` groups | silent | 3 | 3 | merge them all |
 | `parse_limit` | the size limit and a cut line | SHOULD + MUST | finite per body | all with a limit | 512,000 bytes, drop the cut line |
@@ -540,6 +541,27 @@ The caller's token is never in question. The facades refuse a token outside `ide
 `rfc9309` backend before any fetch (schema revision `2026-11-22.1`), so the matcher only sees
 valid tokens.
 
+#### `refused_rule`: a rule the reader can't read, after a `User-agent` line
+
+- Clause. §2.1 calls a rule "A line with a key-value pair that defines how a crawler may access
+  URIs.", and the ABNF `group` lists only lines that fit its grammar. Neither says what a line
+  that is recognizably a rule (`allow` or `disallow`, then a colon) does to its group when its value
+  can't be read: white space inside, no leading `/`, a byte that is not UTF-8, a NUL.
+- Keyword. Silent.
+- Readings in `C`. `ends_agents` (p): it has no effect of its own, but ends the list of `User-agent`
+  lines, so the next one starts a new group. `ignored`: it is as if it were not there, and a
+  `User-agent` line after it joins the agents before it.
+- In `R`. Both.
+- `p`. `ends_agents`. This is our reading, not the RFC's. Reason: a typo must not hand one crawler
+  another crawler's rules. With `Disallow: /my folder/` as its only rule, a crawler would get the
+  `Disallow: /` of the next. The matchers of Google (a rule sets `seen_separator_` whatever its
+  value), Bing and Yandex do the same. Until 2026-12-26 `p` was `ignored`, without a point (#136).
+- What does not end the list. A line with an unknown key or `Sitemap` (4.7), and a misspelled rule
+  key unless `misspelling` reads it. A `User-agent` line that is skipped changes nothing either.
+- Trigger. A refused rule stands between two `User-agent` lines with no rule that is read.
+- Isolating body. `User-agent: a` LF `Disallow: b` LF `User-agent: *` LF `Disallow: /` LF, token
+  `a`, URL `/x`: `ignored` disallows.
+
 #### `pre_group_rule`: a rule outside any group
 
 - Clause. §2.2.2: "The crawler SHOULD ignore "disallow" and "allow" rules that are not in any group
@@ -635,8 +657,9 @@ exists". That is fixed.
 - Clause. The same ABNF line. No example shows such a pattern.
 - Keyword. Silent.
 - Readings in `C`. `skip` (p): the rule is skipped. `prefix_slash`: the pattern is read with a `/`
-  in front. Reading it as written is the same as `skip`, since a target always starts with `/`
-  and such a pattern can never match from its first octet.
+  in front. Reading it as written gives the rule no effect either, since a target always starts
+  with `/` and such a pattern can never match from its first octet. What the skipped rule does to
+  its group is `refused_rule`.
 - In `R`. Both.
 - `p`. `skip`. Reason: the grammar requires a leading `/`, and only §5.1's `*` case has an example
   against it. Adding a `/` would invent a pattern the file does not hold.
@@ -892,7 +915,7 @@ the text.
 | Blank and comment lines inside a group | ABNF `group = startgroupline *(startgroupline / emptyline) *(rule / emptyline)`, `emptyline = EOL` | they change no state (`grp-blank-line-in-group`, `grp-blank-line-between-agents`) |
 | `User-agent` after a rule | the same `group` production; §2.1 "The group is terminated by a user-agent line or end of file." | starts a new group (`grp-user-agent-after-rule`) |
 | Unknown records | §2.2.4 MUST NOT, quoted in 4.2 | keep the state and change no answer (`grp-sitemap-mid-group`, `grp-unknown-between-agents`) |
-| Other malformed lines | §2.3.1.5 MUSTs | skipped, state kept. The model keeps this one reading (2.3) |
+| Other malformed lines | §2.3.1.5 MUSTs | skipped, state kept, but for a line with a rule's key (`refused_rule`). The model keeps this one reading (2.3) |
 | Token case | §2.2.1 "Crawlers MUST use case-insensitive matching to find the group that matches the product token and then obey the rules of the group." | ASCII case-insensitive (`grp-token-letter-case-in-file`) |
 | Whole-token equality | ABNF `product-token`; Figure 2's heading "Two groups that match the same product token exactly" | a group matches when its value equals the token, whole. Prefix and substring matching are excluded (D3) (`grp-googlebot-image-fallback`) |
 | Merging the token's groups | §2.2.1 MUST, quoted in 4.3 | all merged (`grp-same-agent-twice`) |

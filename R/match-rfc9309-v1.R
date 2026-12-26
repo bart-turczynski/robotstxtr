@@ -62,6 +62,9 @@ rfc9309_build_variant_points_v1 <- function() {
     row("ua_value", "RFC 9309 section 2.2 ABNF product-token; section 2.2.1",
         "silent", c("skip", "prefix", "opaque"),
         c("skip", "prefix", "opaque"), "skip"),
+    row("refused_rule", "RFC 9309 section 2.1; section 2.2 ABNF group",
+        "silent", c("ends_agents", "ignored"), c("ends_agents", "ignored"),
+        "ends_agents"),
     row("pre_group_rule", "RFC 9309 section 2.2.2", "SHOULD",
         c("ignore", "global"), "ignore", "ignore"),
     row("wildcard_groups", "RFC 9309 section 2.2.1", "silent",
@@ -703,11 +706,12 @@ rfc9309_pattern_start_v1 <- function(pattern, x) {
 }
 
 # Stage 2 under one reading, as nested lists: the groups with their agents and
-# rules, the rules outside any group, and the group-stage triggers.
+# rules, the rules outside any group, the numbers of the refused rules, and the
+# group-stage triggers.
 rfc9309_stage_groups_v1 <- function(lines, malformed, x,
                                     pre = rfc9309_preparse_v1(lines)) {
   found <- rfc9309_group_lines_v1(
-    pre, rfc9309_line_classes_v1(malformed, pre), x
+    pre, malformed, rfc9309_line_classes_v1(malformed, pre), x
   )
   by_group <- function(what, group) {
     unname(split(what, factor(group, seq_len(found$n_groups))))
@@ -718,15 +722,16 @@ rfc9309_stage_groups_v1 <- function(lines, malformed, x,
       by_group(found$agents, found$agent_group),
       by_group(found$rules, found$rule_group)
     ),
-    outside = found$rules[found$rule_group == 0L],
+    outside = found$rules[found$rule_group == 0L], refused = found$refused,
     triggers = found$triggers
   )
 }
 
 # Stage 2 under one reading, one entry per line: each `User-agent` line's
 # product token and the group it is in, each rule's record, `key`, whether it
-# is an allow, and its group, 0 outside any. All in file order.
-rfc9309_group_lines_v1 <- function(pre, classes, x,
+# is an allow, and its group, 0 outside any. All in file order. `malformed`
+# marks the lines that hold no record but can be a refused rule.
+rfc9309_group_lines_v1 <- function(pre, malformed, classes, x,
                                    cache = new.env(parent = emptyenv())) {
   record <- vector("list", length(pre))
   name <- rep(NA_character_, length(pre))
@@ -734,44 +739,57 @@ rfc9309_group_lines_v1 <- function(pre, classes, x,
   trig <- c(
     misspelling = FALSE, ua_value = FALSE, pattern_ws = FALSE,
     del_octet = FALSE, slashless_star = FALSE, slashless_other = FALSE,
-    inner_dollar = FALSE, pre_group_rule = FALSE
+    inner_dollar = FALSE, refused_rule = FALSE, pre_group_rule = FALSE
   )
   for (k in seq_along(classes)) {
     at <- classes[[k]]
-    read <- rfc9309_read_class_v1(pre, at, names(classes)[[k]], x, cache)
+    read <- rfc9309_read_class_v1(pre, malformed, at, names(classes)[[k]], x,
+                                  cache)
     record[at] <- read$record
     name[at] <- read$name
     kind[at] <- read$kind
     trig[read$triggers] <- TRUE
   }
   # A `User-agent` line starts a group unless the line before it, of those
-  # that count, is one too.
-  kept <- which(kind > 0L)
+  # that count, is one too. Whether a refused rule counts there is a point.
+  after_agent <- function(at) c(FALSE, kind[at] == 1L)[seq_along(at)]
+  seen <- which(kind > 0L)
+  kept <- seen[kind[seen] < 4L]
+  apart <- after_agent(kept) & !after_agent(seen)[kind[seen] < 4L]
   agent <- kind[kept] == 1L
-  group <- cumsum(agent & !c(FALSE, agent[-length(agent)])[seq_along(agent)])
+  trig[["refused_rule"]] <- any(apart & agent)
+  joins <- after_agent(kept) &
+    !(apart & x[["refused_rule"]] == "ends_agents")
+  group <- cumsum(agent & !joins)
   rules <- kept[!agent]
   trig[["pre_group_rule"]] <- any(group[!agent] == 0L)
   list(
     agents = name[kept[agent]], agent_group = group[agent],
     rules = record[rules], rule_group = group[!agent], key = name[rules],
-    allow = kind[rules] == 2L, n_groups = max(group, 0L), triggers = trig
+    allow = kind[rules] == 2L, n_groups = max(group, 0L),
+    refused = which(kind == 4L), triggers = trig
   )
 }
 
 # The lines that can hold a record or fire a trigger, by class: the points of
 # the group stage that can change how the line reads, whatever the other
 # points read. A class is named by its points, "" for a line no reading
-# changes.
+# changes, and a malformed line, which is a refused rule or nothing, has
+# "malformed" among them.
 rfc9309_line_classes_v1 <- function(malformed, pre) {
   class <- vapply(seq_along(pre), function(k) {
     p <- pre[[k]]
-    if (malformed[[k]] || is.null(p) || (is.na(p$exact) && !p$any_near)) {
+    if (is.null(p) || (is.na(p$exact) && !p$any_near)) {
       return(NA_character_)
     }
     type <- if (is.na(p$exact)) p$near else p$exact
+    if (malformed[[k]] && !type %in% c("allow", "disallow")) {
+      return(NA_character_)
+    }
     paste(c(if (p$any_near) "misspelling",
-            if (!is.na(type)) rfc9309_value_points_v1(type, p$value)),
-          collapse = "|")
+            if (malformed[[k]]) "malformed" else if (!is.na(type)) {
+              rfc9309_value_points_v1(type, p$value)
+            }), collapse = "|")
   }, character(1L))
   split(seq_along(pre), class)
 }
@@ -788,30 +806,37 @@ rfc9309_value_points_v1 <- function(type, value) {
 
 # The lines `at`, all of one class, read under `x`: each line's record, its
 # `name` (a product token, or a rule's key) and `kind` (0 skipped, 1 a
-# `User-agent` line, 2 an allow, 3 a disallow), and the triggers they fire.
+# `User-agent` line, 2 an allow, 3 a disallow, 4 a refused rule), and the
+# triggers they fire.
 # `cache` is for one reading of the lines, and keeps what a class reads as per
 # reading of its points: a reading of any other point reads no line again.
-rfc9309_read_class_v1 <- function(pre, at, class, x, cache) {
-  points <- strsplit(class, "|", fixed = TRUE)[[1L]]
+rfc9309_read_class_v1 <- function(pre, malformed, at, class, x, cache) {
+  points <- intersect(strsplit(class, "|", fixed = TRUE)[[1L]], names(x))
   rfc9309_cached_v1(cache, "read", x, points, function() {
-    read <- lapply(at, function(k) rfc9309_read_line_v1(pre[[k]], k, x))
+    read <- lapply(at, function(k) {
+      rfc9309_read_line_v1(pre[[k]], k, x, malformed[[k]])
+    })
     record <- lapply(read, `[[`, "record")
-    type <- vapply(record, function(r) {
-      if (is.null(r)) "" else r$type
+    type <- vapply(read, function(r) {
+      if (isTRUE(r$refused)) "refused" else if (is.null(r$record)) "" else
+        r$record$type
     }, character(1L))
     name <- vapply(record, function(r) {
       if (is.null(r)) NA_character_ else if (is.null(r$key)) r$agent else r$key
     }, character(1L))
     list(record = record, name = name,
-         kind = match(type, c("user-agent", "allow", "disallow"), 0L),
+         kind = match(type, c("user-agent", "allow", "disallow", "refused"),
+                      0L),
          triggers = unique(unlist(lapply(read, `[[`, "triggers"))))
   }, scope = class)
 }
 
 # One parsed line under the readings of the group stage: its `record`, NULL
-# for a line that is skipped, and the names of the triggers it fires. An
-# agent's record holds the product token, a rule's its value and pattern.
-rfc9309_read_line_v1 <- function(p, line, x) {
+# for a line that is skipped, whether it is a `refused` rule, one with a rule's
+# key that the reading skips, and the names of the triggers it fires. An
+# agent's record holds the product token, a rule's its value and pattern. A
+# `malformed` line of a rule's key is refused whatever its value.
+rfc9309_read_line_v1 <- function(p, line, x, malformed = FALSE) {
   near <- if (p$any_near) "misspelling"
   type <- if (is.na(p$exact) && x[["misspelling"]] == "one_edit") p$near else
     p$exact
@@ -827,6 +852,9 @@ rfc9309_read_line_v1 <- function(p, line, x) {
       triggers = c(near, if (agent$invalid) "ua_value")
     ))
   }
+  if (malformed) {
+    return(list(refused = TRUE, triggers = near))
+  }
   rule <- rfc9309_rule_pattern_v1(p$value, x)
   # `key` names the pattern, and its length as written, for the per-rule
   # match cache.
@@ -837,6 +865,7 @@ rfc9309_read_line_v1 <- function(p, line, x) {
            key = paste(c(rule$written, as.integer(rule$pattern)),
                        collapse = " "))
     },
+    refused = is.null(rule$pattern),
     triggers = c(near, names(rule$triggers)[rule$triggers])
   )
 }
@@ -1644,7 +1673,8 @@ rfc9309_context_v1 <- function(body, url, token,
 rfc9309_stage_keys_v1 <- function() {
   lines <- c("encoding", "bom", "nul", "final_line")
   groups <- c(lines, "misspelling", "ua_value", "pattern_ws", "del_octet",
-              "slashless_star", "slashless_other", "inner_dollar")
+              "slashless_star", "slashless_other", "inner_dollar",
+              "refused_rule")
   select <- c(groups, "pre_group_rule", "wildcard_groups")
   # And the rules themselves, by rfc9309_rule_set_v1().
   matches <- c("empty_pattern", "inner_dollar", "rule_decoding",
@@ -1723,7 +1753,7 @@ rfc9309_evaluate_v1 <- function(ctx, x) {
   })
   groups <- rfc9309_cached_v1(body_cache, "groups", x, keys$groups,
                               function() {
-    rfc9309_group_lines_v1(pre, classes$at, x, classes$read)
+    rfc9309_group_lines_v1(pre, lines$malformed, classes$at, x, classes$read)
   })
   selected <- rfc9309_cached_v1(body_cache, "select", x, keys$select,
                                 function() {

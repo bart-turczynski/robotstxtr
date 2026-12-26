@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* The `rfc9309` matcher lets an `Allow` or `Disallow` line it can't read (white space inside, no leading `/`, a bad byte) end the list of `User-agent` lines, as every engine's matcher does. With `Disallow: /my folder/` as its only rule, a crawler no longer gets the next crawler's rules. The other reading is the new point `refused_rule` in `rfc9309_basis_points` (#136).
+
 * The `rfc9309` matcher reads a `%` without two hex digits after it as a plain `%`, as every engine's matcher does: `Disallow: /e/%$` no longer blocks `/e/%25`. The other reading is the new point `lone_percent` in `rfc9309_basis_points` (#126).
 
 * The `rfc9309` matcher reads a line again only for a reading that can change it, and compares equal rules once: long files that can be read in several ways are two to four times faster, some hostile ones over ten times, with the same answers (#123).
