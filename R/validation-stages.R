@@ -69,9 +69,11 @@ validation_log <- function(raw_lines) {
 # the file, engine_views()), `groups` (validation_groups()), `hidden` (the
 # values holding a second directive key), `has_bom`, `bom_lines` (those with a
 # mark out of place, misplaced_bom_lines()), `nul_counts` (by line),
-# `bad_utf8` (the lines that are not well-formed UTF-8), `body_truncated` and
-# `over_window` (the stored body is longer than Google's window).
-validation_document <- function(bytes, stored_bytes, body_truncated) {
+# `bad_utf8` (the lines that are not well-formed UTF-8), `body_truncated`,
+# `over_window` (the stored body is longer than Google's window) and `own`,
+# the crawlers with a reader of their own (own_readers(), within `budget`).
+validation_document <- function(bytes, stored_bytes, body_truncated,
+                                budget = NULL) {
   reading <- google_body_reading(bytes, all = TRUE)
   raw_lines <- google_body_split(bytes, reading$lines)
   views <- engine_views(bytes, reading$groups$rules$line, raw_lines)
@@ -80,7 +82,7 @@ validation_document <- function(bytes, stored_bytes, body_truncated) {
   groups <- hidden_directive_groups(
     validation_groups(reading, raw_lines, views), hidden, reading$lines$inside
   )
-  list(
+  doc <- list(
     bytes = bytes, stored_bytes = stored_bytes, raw_lines = raw_lines,
     inside = reading$lines$inside, parsed = reading$parsed, views = views,
     groups = groups, hidden = hidden,
@@ -96,6 +98,8 @@ validation_document <- function(bytes, stored_bytes, body_truncated) {
     body_truncated = body_truncated,
     over_window = length(stored_bytes) > google_body_limit()
   )
+  doc$own <- own_readers(doc, budget)
+  doc
 }
 
 # `groups` (validation_groups()) with the User-agent lines whose value holds a
@@ -501,6 +505,7 @@ validation_loop <- function(doc, known, log, robots_url) {
     out[groups$rules$line] <- groups$rules$group %in% named
     out
   })
+  later("own_notes", own_group_notes(doc))
   later("bom_line", seq_along(doc$raw_lines) %in% doc$bom_lines)
   later("rsl", validation_rsl_rows(doc))
   later("rsl_row", {
@@ -783,17 +788,22 @@ report_empty_rule <- function(loop, at) {
     # An empty Disallow is the allow-all idiom (robotstxt.org's original
     # standard; RFC 9309 section 2.2 admits an empty pattern), so it is
     # info, not a warning (ROBO-vyystald). It still ends the User-agent
-    # run, so a named group's crawlers leave `*` for it (section 2.2.1).
+    # run, so a named group's crawlers leave `*` for it (section 2.2.1), but
+    # for one whose own reader gives it other rules (own_group_notes()).
     # A line holding a NUL, and one outside any group, keep
     # empty_rule_value below.
+    rules <- loop$doc$groups$rules
+    note <- loop$own_notes[[as.character(
+      rules$group[match(at$line, rules$line)]
+    )]]
     loop$log$add(at$line, "info", "allow_all_disallow", at$type, paste0(
       "An empty Disallow value adds no restriction; the group's other ",
       "rules still apply.",
-      if (loop$rule_in_named_group[[at$line]]) {
+      if (loop$rule_in_named_group[[at$line]] && !identical(note, "")) {
         paste0(" The crawlers this group names follow it, merged with ",
                "any other group naming them",
                if (loop$has_global_group) ", and not the `User-agent: *` group",
-               ".")
+               ".", note)
       }
     ))
     return(invisible())

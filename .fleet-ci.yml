@@ -112,7 +112,7 @@ locale_legs:
 # The test files the gate runs a second time, under LC_ALL=C (fleet-ci README,
 # "A short C leg"): every file about encodings or locales (`grep -lE
 # 'Encoding\(|enc2|iconv\(|LC_CTYPE|l10n_info' tests/testthat/test-*.R`), and
-# three validator files that push raw non-ASCII rules through the matchers and
+# four validator files that push raw non-ASCII rules through the matchers and
 # into messages. t2-locale still runs the whole suite under C each week, so a
 # C-only bug no listed file catches can show up a week late. A new test file
 # that holds or makes non-ASCII text belongs here:
@@ -140,6 +140,7 @@ gate_locale_tests:
   - tests/testthat/test-validator-bulk-rows.R
   - tests/testthat/test-validator-lexical-rules.R
   - tests/testthat/test-validator-message-paths.R
+  - tests/testthat/test-validator-own-readers.R
   - tests/testthat/test-validator-prefix-state.R
   - tests/testthat/test-yandex-unicode-warning.R
 

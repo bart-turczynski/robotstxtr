@@ -1,5 +1,11 @@
 # robotstxtr (development version)
 
+* Validator: path rows ask the readers of Bingbot, AdIdxBot and the AI fetchers too, and name those they do not hold for (#113).
+
+* Validator: a wildcard row no longer says that a group blocks a Yandex crawler by a line that its matcher does not read, such as `Disalow: /` (#113).
+
+* Validator: `user_agent_repeated_group` and `allow_all_disallow` no longer say that a crawler follows a group its own reader passes over (#113).
+
 * New experimental `robots_vendor_coverage_v1()` reports what a robots.txt says to each documented AI crawler name of six companies: named or not, which group applies, and the decision per path (#42).
 
 * Validator: `agent_family_partial` now covers five vendors by the same list, with retired names, and counts a name only where it is the whole `User-agent` value, so not `GPTBot/1.0` (#42).

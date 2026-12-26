@@ -1346,9 +1346,10 @@ the \code{*} Disallows it lacks add nothing, so only its lost \code{*} Allow rul
 listed, as rules that may be meant as exceptions. An empty \verb{Allow:} does not
 cancel a full block.
 
-In a file with a line that only Bing's own crawlers obey (below), Bingbot
-or AdIdxBot may obey a \code{*} rule that one of these three rows names; the row
-then says so and keeps the rest to Google and Yandex.
+The package's Bing matcher can give Bingbot or AdIdxBot a \code{*} rule that one
+of these three rows names, such as one below a misspelled \verb{UserAgent: *}
+line, or in a file with a line that only Bing's own crawlers obey (below).
+The row then says so and keeps the rest to Google and Yandex.
 
 A lost \code{*} Disallow is a \code{wildcard_disallows_not_inherited} warning when a
 path it matches (the pattern with each \code{*} as nothing or \code{x}, and unless it
@@ -1391,18 +1392,32 @@ most, and pointing to their \code{user_agent_cut} rows: on Google's matcher a
 crawler going by the full value does not match the group the row names.
 A merged row names only its cut values there.
 
-The package's Yandex matcher gives Yandex's crawlers the groups of other
-names than their own too (\code{YandexAdditional} for \code{YandexAdditionalBot}), or
-prefers one name to another (\code{YandexBot} to \code{Yandex}, \code{YandexBot/3.0} to
-\code{YandexBot}). It ends a group at a blank or comment line between two
-User-agent lines, and reads no misspelled \verb{UserAgent:} line. So the three
-wildcard codes leave out a name that starts with \code{Yandex} when the rules of
-its groups are not the ones that matcher gives the crawler.
-\code{rule_slash_split}, \code{rule_end_anchor_query},
-\code{rule_query_parameter_valueless}, \code{rule_render_resource_blocked},
-\code{allow_reopens_through_query} and \code{rule_prefix_sibling} leave out, for every
-crawler of a group with such a name, a rule that the matcher decides
-otherwise or does not give the crawler. Asking it counts as work too: in a
+The package answers for some crawlers with a reader of their own: Bing's
+matcher for Bingbot and AdIdxBot, Yandex's for a name that starts with
+\code{Yandex}, and one each for the AI fetchers ChatGPT-User, Claude-User and
+GoogleAgent-URLContext. It can give a crawler other rules than those of the
+groups that name it, or match a rule otherwise. Yandex's matcher gives its
+crawlers the groups of other names than their own too (\code{YandexAdditional} for
+\code{YandexAdditionalBot}), or prefers one name to another (\code{YandexBot} to
+\code{Yandex}, \code{YandexBot/3.0} to \code{YandexBot}); it ends a group at a blank or
+comment line between two User-agent lines, and reads no misspelled
+\verb{UserAgent:} line. Bing's knows AdIdxBot by its exact name only. ChatGPT-User
+obeys \code{OAI-SearchBot} groups, and GoogleAgent-URLContext \code{Google-Extended}
+ones.
+
+So the three wildcard codes leave out such a crawler when its reader gives it
+a rule of another group or none of its own, and of one that gets only some of
+the rules of its groups they speak as if there were no others (a line such as
+\verb{Disalow: /}, which Yandex's matcher does not read, blocks nothing for
+YandexBot). \code{allow_all_disallow}, when it says whom a group's rules are for,
+leaves such a crawler out unless its reader gives it all rules of its groups
+and no others. \code{rule_slash_pair},
+\code{rule_slash_split}, \code{rule_end_anchor_query}, \code{rule_query_parameter_valueless}, \code{rule_render_resource_blocked},
+\code{allow_reopens_through_query} and \code{rule_prefix_sibling} ask the reader of
+each such crawler that the group names and, for a \verb{User-agent: *} group,
+those of Bingbot and of Yandex's crawlers where no group names them. A row
+that does not hold for all of them says for whom it does and for whom not,
+and there is none where it holds for nobody. Asking counts as work too: in a
 very long file a check can end there, and its \code{rule_check_stopped} row says
 so.
 

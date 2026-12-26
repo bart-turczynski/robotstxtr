@@ -1574,8 +1574,10 @@ test_that("a `*` rule that a Bing crawler does obey is not said lost there", {
     # Bingbot reads line 3, so line 4 is not in its group.
     list(c("User-agent: bingbot", "Allow: /b", "Useragent: *",
            "Disallow: /a", "User-agent: Foo", "Allow: /"), lost, "", NULL),
+    # The spelled-out Disallow too: Bing gives Bingbot line 4.
     list(c("User-agent: bingbot", "Allow: /b", "UserAgent: *",
-           "Disallow: /a"), lost, "", NULL)
+           "Disallow: /a"), lost, "On Google, ",
+         " On Bing, Bingbot does obey line 4.")
   )) {
     info <- paste(case[[1L]], collapse = " | ")
     text <- vg_text(case[[1L]], case[[2L]])

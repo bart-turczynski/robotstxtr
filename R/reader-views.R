@@ -1,15 +1,14 @@
 # Reader views: how each reader reads a robots.txt body, from its own parse.
 #
-# The validator has one source for it, engine_views(): a function of the
-# reader, made once per body, that parses the body once per reader and only
-# when asked. One question about other bytes gets views of its own: a document
-# whose empty User-agent lines have a value (orphan_rule_messages()). Two
-# tokens' selection from one Yandex parse is asked of the parser itself
-# (bing_yandex_rule_lines()). A reader is "bing" (any token but Bing's
-# crawlers'), "bingbot", "adidxbot", "yandex" or "rfc9309". Google's reading is
-# not here: it is the Google body reading (R/google-body.R), which the
-# validator's groups start from, and a view says how another reader puts
-# Google's rule lines in groups.
+# The validator has one source for it, engine_views(): a function of the reader,
+# made once per body, that parses the body once per reader and only when asked.
+# One question about other bytes gets views of its own: a document whose empty
+# User-agent lines have a value (orphan_rule_messages()). Two tokens' selection
+# from one Yandex parse is asked of the parser itself (own_bing_lines()). A
+# reader is "bing" (any token but Bing's crawlers'), "bingbot", "adidxbot",
+# "yandex" or "rfc9309". Google's reading is not here: it is the Google body
+# reading (R/google-body.R), which the validator's groups start from, and a view
+# says how another reader puts Google's rule lines in groups.
 # robots_compare_documents() does not use the views: it keeps
 # parse_inventory_v1(), whose rows hold every raw value.
 

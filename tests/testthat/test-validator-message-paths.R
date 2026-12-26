@@ -158,10 +158,9 @@ branch_cases <- list(
            "Disallow: /my/?q=\n"),
     1L, "allow_reopens_through_query",
     paste0(
-      "Google and Bing cut a User-agent value at its first ",
-      "character that a crawler name cannot hold, so they merge ",
-      "these groups; readers that compare the whole value, such ",
-      "as Yandex, do not."
+      "Google cuts a User-agent value at its first character that a ",
+      "crawler name cannot hold, so it merges these groups; a reader that ",
+      "compares the whole value does not."
     )
   ),
   branch_case(

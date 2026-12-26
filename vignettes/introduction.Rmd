@@ -262,7 +262,9 @@ with what each one left out was observed to do;
 gets more access from the group it falls back to. An
 info, `rule_end_anchor_query`, notes a Disallow such as `/x/edit$` that blocks
 `/x/edit` but not `/x/edit?x=1`, since the final `$` ends the match at the end
-of the path and query together. A warning, `allow_reopens_through_query`, says
+of the path and query together. Such a row about a path names the
+crawlers it does not hold for, where Bing's, Yandex's or an AI fetcher's own
+reader answers otherwise. A warning, `allow_reopens_through_query`, says
 an Allow such as `*/x/` also matches inside a query, so it allows
 `/c?q=/x/` while a Disallow blocks `/c`; where only a cut User-agent value
 such as `bot*` joins the Disallow to the crawlers of the Allow, the row says

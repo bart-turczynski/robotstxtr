@@ -215,7 +215,8 @@ validation_cut_order <- c(
   "empty_disallow_with_full_block", "ai_reader_groups", "query_slash_encoded",
   "allow_for_some_readers", "rule_query_parameter_position",
   "rule_wildcard_length_split", "rule_slash_split", "rule_end_anchor_query",
-  "rule_query_parameter_valueless", "allow_reopens_through_query",
+  "rule_query_parameter_valueless",
+  "allow_reopens_through_query",
   "rule_render_resource_blocked", "rule_prefix_sibling"
 )
 
@@ -410,40 +411,31 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # owns are known here, for the two repeat checks: none on a body it does not
   # run on.
   bing_follows <- bing_crawler_follows(views)
-  # Yandex's matcher may not give a crawler of Yandex's the groups that name
-  # it, or not alone: where it has two names (#102), or a blank line lies
-  # between two User-agent lines (#107). These rows would be false there, and
-  # so would those of the checks that read a path as Google's matcher does
-  # (#104).
-  yandex_crawlers <- yandex_named_crawlers(bytes, groups,
-                                           most = max(budget, 4e6))
-  yandex_holds <- function(group, ...) {
-    yandex_findings_hold(doc, yandex_crawlers, group, ...,
-                         most = max(budget, 2e7))
-  }
+  # Some crawlers have a reader of their own, which may not give them the
+  # groups that name them, or not alone, or may match a path otherwise. The
+  # rows below are asked of it (R/validate-own-readers.R).
+  own <- doc$own
   inheritance <- if (check_runs("wildcard_inheritance", body_truncated)) {
     wildcard_inheritance_diagnostics(
       groups, claude_user = claude_user,
-      apart = yandex_crawlers$key[yandex_crawlers$apart],
-      obeyed = if (!is.null(bing_follows)) {
-        bing_yandex_rule_lines(bytes, bing_follows)
-      },
-      reopens = function(...) {
-        reader_reopens(doc, yandex_crawlers, ..., most = max(budget, 2e7))
-      },
+      obeyed = own_bing_lines(doc, own), who = own$named$who,
+      reopens = function(...) reader_reopens(doc, own, ...),
       as_google = length(nul_lines) > 0L
     )
   }
   # A line a join, cut, hidden-directive or inheritance report owns is
   # skipped. A cut line that Google drops at its window is skipped too,
   # though it has no report: these rows say what Google reads.
-  owned_lines <- c(joined$line, agents$line[agents$cut | agents$hidden],
-                   wildcard_inheritance_owned(inheritance))
+  told_lines <- c(joined$line, agents$line[agents$cut | agents$hidden])
+  inheritance_lines <- wildcard_inheritance_owned(inheritance)
+  owned_lines <- c(told_lines, inheritance_lines)
   # A crawler named again in a later group (ROBO-vnhirero).
   run_check("user_agent_repeated_group", check_frame(
-    repeated_group_diagnostics(groups, skip = owned_lines,
+    repeated_group_diagnostics(groups, skip = told_lines,
+                               owned = inheritance_lines,
                                claude_user = claude_user, has_bom = has_bom,
-                               bing_follows = bing_follows, views = views)
+                               bing_follows = bing_follows, views = views,
+                               own = own)
   ))
   # A name repeated within one group (ROBO-wnuttuit).
   run_check("user_agent_duplicate_in_group", check_frame(
@@ -555,21 +547,22 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   ))
   # A literal `P` and `P/` of one type for the same crawlers (ROBO-roypaoox).
   run_check("rule_slash_pair",
-            check_frame(slash_pair_diagnostics(groups, budget = budget)))
+            check_frame(slash_pair_diagnostics(groups, budget = budget,
+                                               own = own)))
   # A crawler decides the bare URL `P` and the slash URL `P/` of a literal
   # rule differently (ROBO-roypaoox). A warning where a group naming
   # Claude-User drops a Disallow for it (ROBO-frmysrfv, slash_claude_user());
   # not on a body Claude-User reads decoded.
   run_check("rule_slash_split", check_frame(slash_split_diagnostics(
     groups, written = written, budget = budget, claude_user = claude_user,
-    yandex_holds = yandex_holds
+    own = own
   )))
   # A `$`-anchored Disallow that the same path with a query added escapes
   # (ROBO-nzcvlsvk). A rule a NUL cuts is read as Google cuts it, and its
   # row names no line to add (ROBO-yhkaugan).
   run_check("rule_end_anchor_query", check_frame(end_anchor_diagnostics(
     groups, written = written, budget = budget, nul_cut = nul_cut,
-    yandex_holds = yandex_holds
+    own = own
   )))
   # A `?name=` Disallow that the same parameter written without a value
   # escapes (ROBO-aswiwvuu). A rule a NUL cuts is read as Google cuts it,
@@ -577,25 +570,25 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # end_anchor_diagnostics().
   run_check("rule_query_parameter_valueless", check_frame(
     query_valueless_diagnostics(groups, written = written, skip = twins,
-                                budget = budget, yandex_holds = yandex_holds)
+                                budget = budget, own = own)
   ))
   # An Allow led by `*` or `/*` that names a path and so also matches
   # inside a query, reopening a URL a Disallow blocks (ROBO-micbpqbc).
   run_check("allow_reopens_through_query", check_frame(
     allow_reopens_diagnostics(groups, written = written, budget = budget,
-                              yandex_holds = yandex_holds)
+                              own = own)
   ))
   # A Disallow that blocks a file type a page may load to show its
   # content (ROBO-dwywkpes).
   run_check("rule_render_resource_blocked", check_frame(
     render_resource_diagnostics(groups, written = written, budget = budget,
-                                yandex_holds = yandex_holds)
+                                own = own)
   ))
   # A literal rule whose path the same crawlers' rules also list as a
   # sibling it matches, with the same type (ROBO-otomgbge).
   run_check("rule_prefix_sibling", check_frame(
     prefix_sibling_diagnostics(groups, written = written, budget = budget,
-                               yandex_holds = yandex_holds)
+                               own = own)
   ))
 }
 
