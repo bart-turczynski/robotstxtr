@@ -360,6 +360,44 @@ engine_joins <- function(groups, views, at, kept = FALSE) {
   joins
 }
 
+# Whether the User-agent lines around each line of `gone` would share a group,
+# for Google or another reader, once every line of `gone` is deleted: no other
+# line between them ends their run (#131).
+engine_joins_without <- function(groups, views, gone) {
+  joins <- function(agent_line, agent_group, ends) {
+    ends[gone] <- FALSE
+    left <- cumsum(ends)
+    before <- findInterval(gone, agent_line)
+    before[before == 0L | before == length(agent_line)] <- NA
+    apart <- agent_group[before] != agent_group[before + 1L] &
+      left[agent_line[before]] == left[agent_line[before + 1L]]
+    apart %in% TRUE
+  }
+  agents <- groups$agents
+  google <- logical(max(agents$line, groups$rules$line, 0L))
+  google[groups$rules$line] <- TRUE
+  out <- joins(agents$line, agents$group, google)
+  for (reader in engine_readers(groups)) {
+    view <- views(reader)
+    out <- out | joins(view$agent_line, view$agent_group, view$ends)
+  }
+  out
+}
+
+# What the row of each idle rule, on the lines `at`, adds where a reader who
+# deletes all of them, and the lines `others` that their own rows say to
+# delete, would join two groups; "" elsewhere.
+idle_rule_keep_note <- function(groups, views, at, others = integer()) {
+  joins <- engine_joins_without(groups, views, c(at, others))[seq_along(at)]
+  swap <- !engine_joins(groups, views, at, kept = TRUE)
+  ifelse(!joins, "", paste0(
+    " Keep the line", ifelse(swap, ", or put an empty `Allow:` in its place",
+                             ""),
+    ": without a rule here, the User-agent lines of its group would join the ",
+    "next group (RFC 9309 section 2.2.1)."
+  ))
+}
+
 # Whether every reader has, around each line `at`, the same two User-agent
 # lines as Google, in two groups.
 engine_parts_alike <- function(groups, views, at) {

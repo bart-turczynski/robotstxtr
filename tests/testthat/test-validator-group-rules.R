@@ -1823,7 +1823,8 @@ test_that("a full block beside an empty Disallow names who blocks", {
                        code), paste(
     "Google and Bing ignore an empty `Disallow:` and block every path; Yandex",
     "reads it as allowing every path and blocks nothing. If a is meant to be",
-    "let in, delete line 3; if it is meant to be kept out, delete line 2."
+    "let in, change line 3 to an empty `Disallow:`; if it is meant to be kept",
+    "out, change line 2 to `Disallow: /`."
   ), fixed = TRUE)
 })
 

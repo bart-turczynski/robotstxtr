@@ -409,7 +409,29 @@ validation_repeats <- function(doc, tied, escape_twin, is_prefix) {
       repeated_everywhere(groups, views, readings, duplicates, twins),
     ]
   }
-  list(tied = tied, duplicates = duplicates)
+  idle_rules_kept(list(tied = tied, duplicates = duplicates), groups, views,
+                  which(is_prefix))
+}
+
+# The rows `found` of validation_repeats(), each with what it adds where
+# deleting the rules they call idle would join two groups (#131). A repeat only
+# through a cut is idle for Google alone, so nobody is told to delete it.
+idle_rules_kept <- function(found, groups, views, prefix_lines) {
+  tied <- vapply(found$tied, `[[`, integer(1L), "line")
+  repeats <- which(!found$duplicates$cut_only)
+  at <- c(tied, found$duplicates$line[repeats])
+  if (length(at) == 0L) {
+    return(found)
+  }
+  note <- idle_rule_keep_note(groups, views, at, prefix_lines)
+  found$tied <- Map(function(row, note) {
+    row$message <- paste0(row$message, note)
+    row
+  }, found$tied, note[seq_along(tied)])
+  found$duplicates$message[repeats] <- paste0(
+    found$duplicates$message[repeats], note[length(tied) + seq_along(repeats)]
+  )
+  found
 }
 
 # --- The loop over each directive --------------------------------------------

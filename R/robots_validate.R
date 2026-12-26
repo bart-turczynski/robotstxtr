@@ -1518,7 +1518,10 @@ validation_unsupported <- c(
 #' does not follow every one of the groups, or is not blocked. Where Bing or
 #' Yandex, as it parses the file, does not give the crawler the rules of those
 #' groups, or the full block and the empty `Disallow:`, the message leaves that
-#' engine out and gives no advice. A repeat is
+#' engine out and gives no advice. The advice on a full block and an empty
+#' `Disallow:` says what to write in place of a line and never to delete it, as
+#' the User-agent lines of a group left without a rule join the next group (RFC
+#' 9309 section 2.2.1). A repeat is
 #' reported once per later group with a rule and
 #' crawler, and a line a `user_agent_joined_*`, `user_agent_cut` or
 #' `wildcard_rules_not_inherited` report already owns, or a policy-token
@@ -1710,7 +1713,10 @@ validation_unsupported <- c(
 #' line applies the earlier one too, as the same rule, to every crawler that
 #' follows the later line in that matcher's own groups, and none would join two
 #' groups without the later line: otherwise deleting it would change what one
-#' of them decides (a repeat through a cut
+#' of them decides. Where a group would be left without a rule if all of its
+#' lines with such a row or a `disallow_tied_by_allow` one went, each of these
+#' rows says to keep its line, or to put an empty `Allow:` in its place (a
+#' repeat through a cut
 #' User-agent value, below, speaks of Google alone). Of these matchers, only
 #' Google's applies a line with a missing colon, a longer key or an accepted
 #' typo, but for the lines Bingbot and AdIdxBot obey, above, which
@@ -7595,16 +7601,19 @@ empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
     empty_disallow_reach(empties, if (global_only) "the same crawlers" else
       crawlers)
   }
-  # Deleting a line is offered only when its group names no crawler
-  # outside this report; otherwise it would change their rules too.
-  advice <- function(lines, lg) {
+  # A line is changed only when its group names no crawler outside this
+  # report; otherwise their rules would change too. It is never deleted: the
+  # User-agent lines of a group left without a rule join the next one (#131).
+  advice <- function(lines, lg, every, to) {
     if (all(unlist(known$ids_of_group[lg], use.names = FALSE) %in% ids)) {
-      paste("delete", joined_rule_lines(lines))
+      paste("change", empty_disallow_lines(lines, every, if (global_only) {
+        "`*`"
+      } else if (several) "them" else "it"), "to", to)
     } else {
-      sprintf(paste0("give %s a group of %s own without %s, which other ",
-                     "crawlers share"),
+      sprintf(paste0("give %s a group of %s own with the same rules, but with ",
+                     "%s instead of %s, which other crawlers share"),
               if (several) "them" else "it",
-              if (several) "their" else "its", joined_rule_lines(lines))
+              if (several) "their" else "its", to, joined_rule_lines(lines))
     }
   }
   paste0(
@@ -7614,13 +7623,25 @@ empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
       sprintf(
         " If %s meant to be let in, %s; if %s meant to be kept out, %s.",
         if (several) "these crawlers are" else paste(names[[1L]], "is"),
-        advice(roots, with_root), if (several) "they are" else "it is",
-        advice(empties, with_empty)
+        advice(roots, with_root, "rule that blocks every path",
+               "an empty `Disallow:`"),
+        if (several) "they are" else "it is",
+        advice(empties, with_empty, "empty `Disallow:`", "`Disallow: /`")
       )
     } else if (!on$alike) {
       paste0(" ", engine_groups_note)
     }
   )
+}
+
+# The `lines` to change: named one by one or, where they are many, as every
+# rule of that kind (`every`) in the groups of the crawlers, since a range with
+# a count could hold lines to keep.
+empty_disallow_lines <- function(lines, every, whose, cap = 5L) {
+  if (length(lines) <= cap) {
+    return(joined_rule_lines(lines))
+  }
+  sprintf("each %s in the groups that name %s", every, whose)
 }
 
 # How the empty `Disallow:` lines `empties` reach the crawlers of the full
@@ -8354,6 +8375,7 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
   allow <- rules$type == "allow" & !rules$empty
   grants <- every_path | (rules$type == "disallow" & rules$empty)
   root_block <- !is.na(rules$key) & rules$key == "disallow /"
+  same_as <- match(rules$key, global$key)
   losers <- lapply(seq_along(keys), function(k) {
     key <- keys[[k]]
     agent_groups <- groups_by_key[[k]]
@@ -8370,7 +8392,6 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
       cut_hidden = agents$hidden[cut_rows[[k]]],
       groups = agent_groups,
       rows = own,
-  same_as <- match(rules$key, global$key)
       first_group = min(agent_groups),
       one_group = length(agent_groups) == 1L,
       open = length(judged) > 0L && all(allow_all[judged]),
@@ -8425,6 +8446,18 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
   rows
 }
 
+# slash_stop()'s counts for the `*` Disallows not asked about, those from `cut`
+# on (an index into `global`, Inf for none), or else what
+# wildcard_reopened_read() did not ask (`reopened`).
+wildcard_stop <- function(global, cut, reopened) {
+  if (is.infinite(cut)) {
+    return(attr(reopened, "stopped"))
+  }
+  at <- which(global$type == "disallow")
+  c(slash_stop(global, at, sum(at < min(cut, attr(reopened, "cut")))),
+    problem = "be lost or reopened for a named crawler")
+}
+
 # The `*` Disallows each crawler of wildcard_inheritance_diagnostics() loses
 # (ROBO-pbwijkdq): `sets`, a list parallel to `losers` of wildcard_set()s of
 # rows of `global`; `closed`, the others it misses that its own Disallows cover;
@@ -8442,18 +8475,6 @@ wildcard_lost_disallows <- function(losers, rules, global, star, most) {
   checked <- which(vapply(losers, function(x) {
     !x$exempt && !x$full_block && sum(is_disallow[x$held]) < sum(is_disallow)
   }, TRUE))
-# slash_stop()'s counts for the `*` Disallows not asked about, those from `cut`
-# on (an index into `global`, Inf for none), or else what
-# wildcard_reopened_read() did not ask (`reopened`).
-wildcard_stop <- function(global, cut, reopened) {
-  if (is.infinite(cut)) {
-    return(attr(reopened, "stopped"))
-  }
-  at <- which(global$type == "disallow")
-  c(slash_stop(global, at, sum(at < min(cut, attr(reopened, "cut")))),
-    problem = "be lost or reopened for a named crawler")
-}
-
   blocked <- rep(list(character()), nrow(global))
   held <- tabulate(as.integer(unlist(lapply(losers[checked], `[[`, "held"))),
                    nrow(global))
@@ -8762,6 +8783,7 @@ wildcard_reopened_read <- function(losers, reopened, rules, global, reopens,
     found[found$global < cut, , drop = FALSE]
   })
   attr(reopened, "stopped") <- slash_stop(global, of, sum(of < cut))
+  attr(reopened, "cut") <- cut
   reopened
 }
 
@@ -8777,7 +8799,6 @@ wildcard_reopened_read <- function(losers, reopened, rules, global, reopens,
 # keeps its path: the row says so (wildcard_row_message()).
 wildcard_reopened_ask <- function(losers, reopened, rules, ask,
                                   as_google = FALSE) {
-  attr(reopened, "cut") <- cut
   column <- function(name) {
     unlist(lapply(reopened, `[[`, name), recursive = FALSE, use.names = FALSE)
   }
@@ -8835,6 +8856,12 @@ wildcard_reopen_stop_intro <- function(stop) {
   } else {
     sprintf("%d `User-agent: *` Disallows", stop$found)
   }
+  if (!is.null(stop$problem)) {
+    return(sprintf(paste0(
+      "This file has %s, such as '%s'. For each one, the validator checks ",
+      "whether the groups that name a crawler give it the same block."
+    ), rules, query_parameter_cap(stop$value, 40L)))
+  }
   sprintf(paste0(
     "This file has %s, such as '%s', that an Allow for one of Yandex's or ",
     "Bing's crawlers reopens as Google's matcher reads the file. For each ",
@@ -8850,12 +8877,6 @@ wildcard_reopened_on_yandex <- function(members, found, reopens, most = 1e4) {
   n <- nrow(found)
   if (length(key) * n > most) {
     return(FALSE)
-  if (!is.null(stop$problem)) {
-    return(sprintf(paste0(
-      "This file has %s, such as '%s'. For each one, the validator checks ",
-      "whether the groups that name a crawler give it the same block."
-    ), rules, query_parameter_cap(stop$value, 40L)))
-  }
   }
   each <- rep(seq_len(n), length(key))
   read <- reopens("yandex", rep(key, each = n), as.list(found$path[each]),
@@ -8888,6 +8909,9 @@ wildcard_reopen_witnesses <- function(rules, star, global, star_disallows,
     wildcard_witness_decide(wildcard_witness_body(rules, rows),
                             rep(1L, length(at)), at)
   }
+  if (sum(lengths(candidates)) == 0L) {
+    return(wildcard_reopen_none())
+  }
   paths <- unique(unlist(candidates, use.names = FALSE))
   named <- read(seq_len(nrow(rules)), paths)
   # Line 0: no rule matched. Such a path is allowed by the Disallows alone
@@ -8903,9 +8927,6 @@ wildcard_reopen_witnesses <- function(rules, star, global, star_disallows,
   ids <- rep(seq_along(candidates), lengths(candidates))
   flat <- unlist(candidates, use.names = FALSE)
   flat_id <- unlist(candidate_ids, use.names = FALSE)
-  if (sum(lengths(candidates)) == 0L) {
-    return(wildcard_reopen_none())
-  }
   kept <- flat %in% paths
   by <- factor(ids[kept], seq_along(candidates))
   candidates <- unname(split(flat[kept], by))
@@ -11572,6 +11593,15 @@ slash_near_rules <- function(type, value, held, paths, class, owner, budget) {
   wide <- which(nzchar(frag))
   far <- slash_fragment_hits(rule[wide], held$class[wide], head[wide],
                              frag[wide], paths, class)
+  sooner <- slash_head_counts(held$class[wide], head[wide], paths, class) <
+    lengths(far$found)
+  by_head <- !nzchar(frag)
+  by_head[wide[sooner]] <- TRUE
+  near <- slash_head_hits(rule[by_head], held$class[by_head], head[by_head],
+                          paths, class)
+  for (part in c("found", "rule", "head", "id")) {
+    far[[part]] <- far[[part]][!sooner]
+  }
   within <- slash_rows_within(near, far, owner, budget)
   if (within$rows == 0L) {
     return(list(row = integer(), rule = integer(), rows = 0L,
@@ -11587,15 +11617,6 @@ slash_near_rules <- function(type, value, held, paths, class, owner, budget) {
 # body lines fit `budget`, else the most whole owners (rows are in owner
 # order) that fit, found by halving. A row's lines are its head hits'
 # rules and the fragment postings up to it, counted without building them.
-  sooner <- slash_head_counts(held$class[wide], head[wide], paths, class) <
-    lengths(far$found)
-  by_head <- !nzchar(frag)
-  by_head[wide[sooner]] <- TRUE
-  near <- slash_head_hits(rule[by_head], held$class[by_head], head[by_head],
-                          paths, class)
-  for (part in c("found", "rule", "head", "id")) {
-    far[[part]] <- far[[part]][!sooner]
-  }
 slash_rows_within <- function(near, far, owner, budget) {
   n <- length(owner)
   per_row <- numeric(n)
@@ -11724,22 +11745,6 @@ slash_head_hits <- function(rule, rule_class, head, paths, class) {
   if (length(rule) == 0L) {
     return(list(row = integer(), found = list()))
   }
-  key <- paste(rule_class, head, sep = "\n")
-  known <- unique(key)
-  sizes <- sort(unique(nchar(head, "bytes")))
-  # A perf filter only: a head longer than the path is no prefix of it, so
-  # looking it up too would find nothing.
-  n <- findInterval(nchar(paths, "bytes"), sizes)
-  row <- rep(seq_along(paths), n)
-  size <- sizes[sequence(n)]
-  hit <- match(paste(class[row], substr(paths[row], 1L, size), sep = "\n"),
-               known)
-  list(key = match(key, known), row = row[!is.na(hit)],
-       hit = hit[!is.na(hit)])
-}
-
-# Where rules with a later fragment can match, unbuilt: for each rule, in
-# `found`, the rows (ascending) whose path, in the rule's class, holds the
   at <- slash_head_lookup(rule_class, head, paths, class)
   by_key <- unname(split(rule, factor(at$key, seq_len(max(at$key)))))
   list(row = at$row, found = by_key[at$hit])
@@ -11759,6 +11764,22 @@ slash_head_counts <- function(rule_class, head, paths, class) {
 # at their distinct lengths only, so a long path costs its length, not its
 # length squared.
 slash_head_lookup <- function(rule_class, head, paths, class) {
+  key <- paste(rule_class, head, sep = "\n")
+  known <- unique(key)
+  sizes <- sort(unique(nchar(head, "bytes")))
+  # A perf filter only: a head longer than the path is no prefix of it, so
+  # looking it up too would find nothing.
+  n <- findInterval(nchar(paths, "bytes"), sizes)
+  row <- rep(seq_along(paths), n)
+  size <- sizes[sequence(n)]
+  hit <- match(paste(class[row], substr(paths[row], 1L, size), sep = "\n"),
+               known)
+  list(key = match(key, known), row = row[!is.na(hit)],
+       hit = hit[!is.na(hit)])
+}
+
+# Where rules with a later fragment can match, unbuilt: for each rule, in
+# `found`, the rows (ascending) whose path, in the rule's class, holds the
 # rarest run of three bytes of the fragment (slash_gram_index(),
 # slash_rarest_gram()); with `rule` and `head`,
 # and, for counting, `index`, the distinct postings, and `id`, each rule's
@@ -11777,21 +11798,6 @@ slash_fragment_hits <- function(rule, rule_class, head, frag, paths, class) {
        index = unname(index), id = id)
 }
 
-# The rows of each (class, run of `sizes` bytes) the paths hold, as a list
-# named by "class\nrun"; a row is listed once per run. The runs number at
-# most three per byte of each path.
-slash_gram_index <- function(paths, class, sizes) {
-  parts <- lapply(sizes, function(g) {
-    k <- pmax(nchar(paths, "bytes") - g + 1L, 0L)
-    row <- rep(seq_along(paths), k)
-    start <- sequence(k)
-    list(row = row, key = paste(class[row],
-                                substr(paths[row], start, start + g - 1L),
-                                sep = "\n"))
-  })
-  row <- unlist(lapply(parts, `[[`, "row"), use.names = FALSE)
-  key <- unlist(lapply(parts, `[[`, "key"), use.names = FALSE)
-  # A perf filter only: a run a path holds twice would list the row twice,
 # For each fragment `frag`, the place in `index` of its run of `size` bytes
 # that the fewest rows hold; NA where no row holds one of its runs, as such a
 # rule matches none of them. Its first run would not do: `/*/shop/a`,
@@ -11809,6 +11815,21 @@ slash_rarest_gram <- function(index, rule_class, frag, size) {
   id[by[!duplicated(of[by])]]
 }
 
+# The rows of each (class, run of `sizes` bytes) the paths hold, as a list
+# named by "class\nrun"; a row is listed once per run. The runs number at
+# most three per byte of each path.
+slash_gram_index <- function(paths, class, sizes) {
+  parts <- lapply(sizes, function(g) {
+    k <- pmax(nchar(paths, "bytes") - g + 1L, 0L)
+    row <- rep(seq_along(paths), k)
+    start <- sequence(k)
+    list(row = row, key = paste(class[row],
+                                substr(paths[row], start, start + g - 1L),
+                                sep = "\n"))
+  })
+  row <- unlist(lapply(parts, `[[`, "row"), use.names = FALSE)
+  key <- unlist(lapply(parts, `[[`, "key"), use.names = FALSE)
+  # A perf filter only: a run a path holds twice would list the row twice,
   # and the duplicate witness line would change no decision.
   keep <- !duplicated(paste(row, key, sep = "\n"))
   split(row[keep], factor(key[keep], unique(key[keep])))

@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: no row now says to delete a rule whose loss would join its group to the next: `empty_disallow_with_full_block` says what to write instead, `disallow_tied_by_allow` and `duplicate_rule` say to keep the line (#131).
+
 * Validator: time and memory grow in line with the file where it has many rules with non-ASCII text, many `?q=` rules, or many named groups beside many `*` rules (#132).
 
 * `as_legacy_robots_decisions_v1()` converts a result that robotstxtr 0.3.1 saved; it stopped with an error (#146).
