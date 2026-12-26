@@ -462,3 +462,34 @@ test_that("the matchers agree on what a URL without a scheme is (#141)", {
     }
   }
 })
+
+test_that("\"whatwg\" keeps the case of an escape in the query (#142)", {
+  body <- "User-agent: *\nDisallow: /s?u=%2fprivate\n"
+  url <- "https://a.test/s?u=%2fprivate"
+  for (mode in c("rfc3986", "whatwg", "none")) {
+    for (backend in c("google", "bing", "yandex")) {
+      row <- robots_evaluate_text_v1(
+        body, url, "FooBot", "google", backend, url_normalization = mode
+      )$results
+      info <- paste(mode, backend)
+      expect_identical(row$url_decision, "allow", info = info)
+      expect_identical(row$matcher_url, url, info = info)
+      expect_identical(row$url_preprocessing_note, NA_character_, info = info)
+      expect_false(isTRUE(row$preprocessing_disagreement), info = info)
+    }
+  }
+  # As Node 26 serializes them: https://url.spec.whatwg.org/#query-state.
+  urls <- c(
+    "http://a.test/%2f?q=%2f%2F&r=%aB" = "http://a.test/%2f?q=%2f%2F&r=%aB",
+    "http://a.test/?q=100%private" = "http://a.test/?q=100%private",
+    "http://a.test/?a b%e9'\u00e9\"" =
+      "http://a.test/?a%20b%e9%27%C3%A9%22",
+    "http://a.test/?%\tae \n#%ff" = "http://a.test/?%ae%20#%ff",
+    "http://a.test/?%ae \n" = "http://a.test/?%ae",
+    "http://a.test/?%2f?%3f#a?%3f" = "http://a.test/?%2f?%3f#a?%3f",
+    "http://a.test/#?%2f" = "http://a.test/#?%2f",
+    "http://a.test/?" = "http://a.test/?"
+  )
+  expect_identical(sub("#.*$", "", whatwg_serialize_v1(names(urls))),
+                   sub("#.*$", "", unname(urls)))
+})
