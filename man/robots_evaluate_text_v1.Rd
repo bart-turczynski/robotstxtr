@@ -210,15 +210,18 @@ for GoogleAgent-URLContext, \code{"Claude-User"} for a caller's
 \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}} and \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} apply none of
 this layer.
 
-Google says that \code{APIs-Google} ignores robots.txt, and that its
-user-triggered fetchers (\code{FeedFetcher-Google}, \code{Google-Agent},
-\code{Google-GeminiNotebook}, \code{Google-Read-Aloud}) generally do. A row for one
-of them is how Google's matcher reads the file for that token, \code{*}
+Some crawlers ignore robots.txt, say their operators: always
+(\code{APIs-Google}, \code{Google-Safety}, \code{Slackbot}) or generally
+(\code{FeedFetcher-Google}, \code{Google-Agent}, \code{Google-GeminiNotebook},
+\code{Google-Read-Aloud}, \code{Perplexity-User}). On the \code{google} backend without an agent reader, a row
+for one of them is how Google's matcher reads the file for that token, \code{*}
 included, not what the crawler does: its \code{group_selection_provenance} is
-\code{"application_choice"} and its \code{group_note} says so. Until schema revision
-\code{2026-12-26.2} \code{APIs-Google} was one of the crawlers above that ignore only
-\code{*}. \code{Storebot-Google} has a note too, since Google says it may ignore
-robots.txt on some merchant sites.
+\code{"application_choice"} and its \code{group_note} says so. The note also says
+where an operator states that robots.txt may not always apply
+(\code{Amzn-User}, \code{ChatGPT-User}, \code{Storebot-Google}) and that \code{Applebot}
+follows a \code{Googlebot} group where the file has none of its own. Until
+schema revision \code{2026-12-26.2} \code{APIs-Google} was one of the crawlers above
+that ignore only \code{*}.
 
 The Yandex backend is active (since schema revision \code{2026-07-18.2}). An
 evaluated Yandex row publishes \code{reason} as one of \code{default_allow},

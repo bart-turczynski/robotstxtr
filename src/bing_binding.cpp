@@ -176,6 +176,7 @@ cpp11::list robotstxtr_bing_eval_batch_(cpp11::list bodies,
   parsed.reserve(static_cast<std::size_t>(n_bodies));
   body_len.reserve(static_cast<std::size_t>(n_bodies));
   for (R_xlen_t b = 0; b < n_bodies; ++b) {
+    cpp11::check_user_interrupt();
     body_bytes.push_back(raw_sexp_to_bytes(bodies[b]));
     const std::string& bytes = body_bytes.back();
     parsed.push_back(robotstxtbing::Policy::Parse(std::string_view(bytes)));
@@ -197,6 +198,7 @@ cpp11::list robotstxtr_bing_eval_batch_(cpp11::list bodies,
   cpp11::writable::strings selection_tier(n_rows);
 
   for (R_xlen_t r = 0; r < n_rows; ++r) {
+    cpp11::check_user_interrupt();  // a time limit or Ctrl-C (#137)
     const int idx1 = ids[r];
     if (idx1 < 1 || static_cast<R_xlen_t>(idx1) > n_bodies) {
       cpp11::stop("body index out of range");

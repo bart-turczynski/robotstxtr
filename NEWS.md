@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* A time limit (`setTimeLimit()`) or Ctrl-C now ends a call while a matcher runs. It had to wait until the last URL was done, which a hostile robots.txt could make minutes (#137).
+
 * For a URL that is not valid text, warnings no longer repeat the whole URL (#140).
 
 * The `google` ruleset reads a 429 as it reads a 5xx, `context_required`, as Google's robots.txt page has said since 2 December 2026; it was `not_evaluated`. The validator says so too (#139).

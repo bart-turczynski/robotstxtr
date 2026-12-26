@@ -752,8 +752,10 @@ explicit grant: \code{Allow: /} or an empty \code{Disallow:} and no
 other Disallow. Not for a full block, nor for
 \code{AdsBot-Google}, \code{AdsBot-Google-Mobile} and
 \code{Mediapartners-Google}, which ignore \code{User-agent: *} anyway,
-or \code{APIs-Google}, which ignores robots.txt, says Google. Anchored
-on the group's first User-agent line. Not reported for a body cut at \code{max_bytes}. \cr
+or a crawler that always ignores robots.txt, says Google
+(\code{APIs-Google}, \code{Google-Safety}). Anchored on the group's
+first User-agent line. Not reported for a body cut at
+\code{max_bytes}. \cr
 \code{allow_reopens_wildcard_disallow} \tab warning or info \tab
 An Allow in a named User-agent group reopens a path that
 \code{User-agent: *} disallows and the group's own Disallows block
@@ -762,12 +764,11 @@ An Allow in a named User-agent group reopens a path that
 path with the Allow and the \code{User-agent: *} Disallow, ten at
 most. Info, not a warning, when only an every-path Allow such as
 \code{Allow: /} reopens them (an explicit grant). Not for
-\code{AdsBot-Google}, \code{AdsBot-Google-Mobile},
-\code{Mediapartners-Google} and \code{APIs-Google}. Anchored on the
-group's first User-agent line. Past a fixed amount of work, as for
-\code{rule_slash_split}, a path for one of Yandex's or Bing's crawlers
-is not named and \code{rule_check_stopped} says so. Not reported for a
-body cut at \code{max_bytes}. \cr
+the crawlers \code{wildcard_disallows_not_inherited} leaves out.
+Anchored on the group's first User-agent line. Past a fixed amount of
+work, as for \code{rule_slash_split}, a path for one of Yandex's or
+Bing's crawlers is not named and \code{rule_check_stopped} says so.
+Not reported for a body cut at \code{max_bytes}. \cr
 \code{wildcard_rules_not_inherited} \tab info \tab
 A named User-agent group lacks some \code{User-agent: *} rules, which
 its crawlers therefore do not obey; rules

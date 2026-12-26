@@ -156,3 +156,30 @@ test_that("no other function catches every error", {
       paste0("verify_", c("bing", "yandex"), "_corpus"))
   )
 })
+
+test_that("a time limit ends a long match (#137)", {
+  skip_on_cran()
+  on.exit(setTimeLimit())
+  # Stars against a path of one letter cost the most that a rule of this
+  # length can. Without a check the C++ code comes back after its last URL.
+  body <- paste0("User-agent: *\n", strrep("Disallow: /*a*a*a*a*b\n", 100L))
+  url <- paste0("https://site.test/", strrep("a", 1000L), seq_len(400L))
+  bodies <- rep(list(charToRaw(body)), length(url))
+  agent <- rep("ExampleBot", length(url))
+  calls <- list(
+    legacy = function() robotstxtr_allowed_text_(body, url, "ExampleBot"),
+    line = function() robotstxtr_matching_line_text_(body, url, "ExampleBot"),
+    google = function() match_google_batch_v1(bodies, url, agent),
+    yandex = function() match_yandex_v1(bodies, url, agent)
+  )
+  for (name in names(calls)) {
+    whole <- system.time(calls[[name]]())[["elapsed"]]
+    stopped <- system.time({
+      setTimeLimit(elapsed = whole / 10, transient = TRUE)
+      cnd <- tryCatch(calls[[name]](), error = identity)
+      setTimeLimit()
+    })[["elapsed"]]
+    expect_true(is_time_limit(cnd), label = name)
+    expect_lt(stopped, whole / 4, label = paste(name, "stopped after"))
+  }
+})
