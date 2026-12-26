@@ -49,6 +49,7 @@ test_that("print.robots_fetch_comparison shows observations", {
   expect_snapshot(out <- print(x))
   expect_identical(out, x)
 
+  skip_if_not_installed("webfakes")
   app <- webfakes::new_app()
   app$get("/robots.txt", function(req, res) {
     res$set_type("text/plain; charset=utf-8")

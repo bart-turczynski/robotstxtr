@@ -373,6 +373,7 @@ test_that("lists in messages show five items, then a count", {
 })
 
 serve_robots <- function(body, env = parent.frame()) {
+  testthat::skip_if_not_installed("webfakes")
   app <- webfakes::new_app()
   app$locals$body <- body
   app$get("/robots.txt", function(req, res) {

@@ -6,6 +6,7 @@
 #
 # It listens on three ports, so on three origins, of every interface, since
 # serverSocket() takes no address; a test asks for 127.0.0.1 or "localhost".
+# CRAN's machines do not run it for that reason.
 # Connection number i of a run gets item i of its script, whichever port and
 # path it asks for: what was asked is in `requests()`, and one connection too
 # many is closed unanswered.
@@ -24,6 +25,7 @@ raw_reply <- function(head = raw(), body = list(), then = "close") {
 raw_server_state <- new.env(parent = emptyenv())
 
 raw_server <- function(limit = 60) {
+  testthat::skip_on_cran()
   testthat::skip_if_not_installed("callr")
   server <- raw_server_state$server
   if (is.null(server) || !server$process$is_alive()) {

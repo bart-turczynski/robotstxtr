@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* `inst/COPYRIGHTS` now has the copyright notice and license of the Unicode data that the validator uses (#150).
+
 * Help: `?robots_evaluate_text_v1` names the size limits of the Bing matcher, and `?robots_evaluate_url_v1` says that the `bing` ruleset decides no fetched file and which pair does (#145).
 
 * `robots_compare_fetches()` also compares the redirects (`redirect_hops`: status and target) and `safety_block_reason`. When a server sent two agents to different places and the chain ended there, it said that nothing differed. A timeout no longer counts as another body (#148).
