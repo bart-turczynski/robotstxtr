@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* `as_legacy_robots_decisions_v1()` converts a result that robotstxtr 0.3.1 saved; it stopped with an error (#146).
+
 * `inst/COPYRIGHTS` now has the copyright notice and license of the Unicode data that the validator uses (#150).
 
 * Help: `?robots_evaluate_text_v1` names the size limits of the Bing matcher, and `?robots_evaluate_url_v1` says that the `bing` ruleset decides no fetched file and which pair does (#145).

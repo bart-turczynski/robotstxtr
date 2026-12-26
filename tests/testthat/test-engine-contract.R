@@ -515,3 +515,30 @@ test_that("fetch outcomes with no legacy verdict stay unknown", {
                    c("http_error", "missing", "missing"))
   expect_identical(legacy$http_status, c(403L, 404L, 410L))
 })
+
+test_that("a result saved by 0.3.1 converts to the legacy schema (#146)", {
+  # Made by data-raw/engine-results-0.3.1.R.
+  stored <- readRDS(test_path("fixtures", "engine-results-0.3.1.rds"))
+  # Every column the adapter reads is there, or has its NA.
+  fresh <- as_legacy_robots_decisions_v1(robots_evaluate_text_v1(
+    "User-agent: *\nDisallow: /private\n",
+    c("https://a.test/", "https://a.test/private", ""), "ExampleBot",
+    "google", "google"
+  ))
+  text <- as_legacy_robots_decisions_v1(stored$text)
+  expect_identical(text$results, fresh$results)
+  expect_identical(text$robots, fresh$robots)
+
+  url <- as_legacy_robots_decisions_v1(stored$url)
+  expect_identical(url$results$allowed, c(FALSE, TRUE, TRUE, NA))
+  expect_identical(
+    url$results$decision_source,
+    c("rule_disallow", "default_allow", "missing_allow", "input_unknown")
+  )
+  expect_identical(names(url$robots), names(fresh$robots))
+  expect_identical(url$robots$http_status, c(200L, 404L))
+  expect_identical(url$robots$connect_timeout, c(NA_real_, NA_real_))
+  expect_identical(url$robots$redirect_hops, stored$url$evidence$redirect_hops)
+  # It still prints.
+  expect_output(print(stored$url), "robots_engine_decisions_v1")
+})

@@ -5446,6 +5446,9 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
 #' or fetched. The `policy_note` column is not carried over. Rows built
 #' without those readers convert as before.
 #'
+#' A result saved by an earlier version converts too. What that version did not
+#' record is `NA`.
+#'
 #' @param x A `robots_engine_decisions_v1` object using the Google policy and
 #'   Google matcher backend for every row.
 #'
@@ -5554,6 +5557,12 @@ as_legacy_robots_decisions_v1 <- function(x) {
     stringsAsFactors = FALSE
   )
   evidence <- x$evidence
+  # A result saved by robotstxtr 0.3.1 has no connect timeout (#146).
+  if (is.null(evidence$acquisition_connect_timeout_seconds)) {
+    evidence$acquisition_connect_timeout_seconds <- rep(
+      NA_real_, nrow(evidence)
+    )
+  }
   body_size <- rep(NA_integer_, nrow(evidence))
   present <- which(evidence$body_present)
   body_size[present] <- evidence$stored_bytes[present]
