@@ -170,7 +170,10 @@ test_that("a time limit ends a long match (#137)", {
     legacy = function() robotstxtr_allowed_text_(body, url, "ExampleBot"),
     line = function() robotstxtr_matching_line_text_(body, url, "ExampleBot"),
     google = function() match_google_batch_v1(bodies, url, agent),
-    yandex = function() match_yandex_v1(bodies, url, agent)
+    # Fast enough to need twenty times the work to be stopped in the middle.
+    yandex = function() {
+      match_yandex_v1(rep(bodies, 20L), rep(url, 20L), rep(agent, 20L))
+    }
   )
   for (name in names(calls)) {
     whole <- system.time(calls[[name]]())[["elapsed"]]

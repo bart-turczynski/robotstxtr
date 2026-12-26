@@ -102,8 +102,8 @@ branch_cases <- list(
   ),
   branch_case(
     paste0(
-      "User-agent: A\nUser-agent: B\nSitemap x\nfoo\nUser-agent: ",
-      "C\nDisallow: /x\n"
+      "User-agent: A\nUser-agent: B\nSitemap x\nfoo bar\n",
+      "User-agent: C\nDisallow: /x\n"
     ),
     5L, "user_agent_joined_across_directive",
     "Yandex's reading of line 3 is untested; Bing ends the group by line 4"
@@ -128,7 +128,7 @@ branch_cases <- list(
   # Cut and versioned tokens that merge groups.
   branch_case(
     paste0("User-agent: bingbot\nUser-agent: Yandex\nDisallow: /a\n",
-           "Disallow: /z\n\nUser-agent: bingbot.2\nUser-agent: Yandex 2.0\n",
+           "Disallow: /z\n\nUser-agent: bingbot:2\nUser-agent: Yandex 2.0\n",
            "Disallow: /a\n"),
     8L, "duplicate_rule",
     "This Disallow repeats line 3 only for Google's matcher"
