@@ -23,7 +23,8 @@ growth_wildcard_work <- function(text) {
   bytes <- charToRaw(text)
   groups <- validation_document(bytes, bytes, FALSE)$groups
   invisible(wildcard_inheritance_diagnostics(
-    groups, who = list(key = character(), other = logical(), withheld = list())
+    groups, who = list(key = character(), other = logical(),
+                       withheld = list(), unread = list())
   ))
   read
 }
