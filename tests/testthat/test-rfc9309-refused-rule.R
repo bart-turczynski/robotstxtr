@@ -64,5 +64,6 @@ test_that("a refused rule beside one that is read changes no group", {
                      "/b")
   expect_identical(got$url_decision, "disallow")
   expect_identical(got$matched_line, 3L)
-  expect_false(grepl("refused_rule", got$rfc9309_basis_points))
+  expect_false(grepl("refused_rule", got$rfc9309_basis_points,
+                     fixed = TRUE))
 })

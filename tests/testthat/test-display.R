@@ -312,6 +312,7 @@ test_that("the hint for a table with files prints no file (#147)", {
   urls <- c("https://a.test/", "https://b.test/")
   objects <- list(
     robots = robots_fetch(urls),
+    # nolint next: duplicate_argument_linter. The name is the table's.
     robots = allowed_by_robots_url(urls, "examplebot"),
     evidence = robots_evaluate_text_v1(
       file, urls, "examplebot", "google", "google"

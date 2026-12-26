@@ -39,7 +39,8 @@ remarked_urls <- function() {
 said_by <- function(code) {
   said <- character()
   hear <- function(cnd) {
-    said <<- c(said, conditionMessage(cnd), deparse(conditionCall(cnd)))
+    heard <- c(conditionMessage(cnd), deparse(conditionCall(cnd)))
+    said <<- c(said, heard) # nolint
   }
   value <- tryCatch(
     withCallingHandlers(
@@ -145,7 +146,8 @@ test_that("no warning, error or display repeats a URL", {
           heard <- said_by(calls[[name]](urls[[kind]]))
           text <- c(heard$said, heard$shown)
           if (any(grepl("s3cret|t0k", text, useBytes = TRUE))) {
-            repeated <<- c(repeated, paste(name, kind))
+            at <- paste(name, kind)
+            repeated <<- c(repeated, at) # nolint: undesirable_operator_linter.
           }
         }
       }
@@ -171,7 +173,7 @@ test_that("a URL that is not valid text gives its row and no warning", {
     expect_identical(nrow(row), 1L, label = name)
     outcome <- c(row$fetch_outcome, row$reason, row$decision_source,
                  row$diagnosis)
-    expect_true(any(grepl("input", outcome)), label = name)
+    expect_true(any(grepl("input", outcome, fixed = TRUE)), label = name)
   }
 })
 

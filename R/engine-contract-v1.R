@@ -1026,7 +1026,7 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
     says[stated] <- said$says[hit[stated]]
     ignores <- said$ignores[hit]
     flag[, "N10"] <- stated & ignores %in% c("always", "generally")
-    flag[, "N11"] <- stated & ignores %in% "may"
+    flag[, "N11"] <- stated & !is.na(ignores) & ignores == "may"
     flag[, "N12"] <- stated & is.na(ignores)
     tier[flag[, "N10"] | flag[, "N12"]] <- "application_choice"
     bounded <- list(

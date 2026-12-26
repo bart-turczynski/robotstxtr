@@ -255,8 +255,8 @@ test_that("a field-name typo Bing's crawlers obey does not silence it", {
 })
 
 test_that("a lone `%` is matched by the escape a crawler sends for it", {
-  # `*%*` matches `/%25` for Google and Bing, and ties `/` for Yandex and the RFC
-  # 9309 matcher, which count one character: the `%` (#126).
+  # `*%*` matches `/%25` for Google and Bing, and ties `/` for Yandex and the
+  # RFC 9309 matcher, which count one character: the `%` (#126).
   txt <- length_body("User-agent: *", "Allow: /", "Disallow: *%*")
   rows <- length_rows(txt)
   expect_identical(rows$line, 3L)

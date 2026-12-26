@@ -8398,7 +8398,7 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
   table <- google_crawler_tokens_v1()
   said <- crawler_token_statements()
   deaf_keys <- ascii_lower(
-    said$token[said$operator == "Google" & said$ignores %in% "always"]
+    said$token[which(said$operator == "Google" & said$ignores == "always")]
   )
   exempt_keys <- c(ascii_lower(
     table$crawler_token[table$group_selection == "exact_only"]

@@ -535,7 +535,7 @@ test_that("a result saved by 0.3.1 converts to the legacy schema (#146)", {
     url$results$decision_source,
     c("rule_disallow", "default_allow", "missing_allow", "input_unknown")
   )
-  expect_identical(names(url$robots), names(fresh$robots))
+  expect_named(url$robots, names(fresh$robots))
   expect_identical(url$robots$http_status, c(200L, 404L))
   expect_identical(url$robots$connect_timeout, c(NA_real_, NA_real_))
   expect_identical(url$robots$redirect_hops, stored$url$evidence$redirect_hops)

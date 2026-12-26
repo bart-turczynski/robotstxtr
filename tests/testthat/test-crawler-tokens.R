@@ -114,12 +114,12 @@ test_that("a crawler listed as ignoring robots.txt obeys no group", {
   # None is published as a crawler that obeys its own group.
   contract <- robots_engine_contract_v1()
   expect_length(intersect(
-    tolower(ignoring),
-    tolower(contract$matcher_capability$google$crawler_tokens$crawler_token)
+    ascii_lower(ignoring),
+    ascii_lower(contract$matcher_capability$google$crawler_tokens$crawler_token)
   ), 0L)
   groups <- contract$readers$group_selection
-  expect_length(intersect(tolower(ignoring),
-                          tolower(groups$robots_product_token)), 0L)
+  expect_length(intersect(ascii_lower(ignoring),
+                          ascii_lower(groups$robots_product_token)), 0L)
 
   body <- paste0(paste0("User-agent: ", ignoring, "\n", collapse = ""),
                  "Disallow: /\n")
@@ -132,7 +132,8 @@ test_that("a crawler listed as ignoring robots.txt obeys no group", {
     operator <- said$operator[match(ignoring, said$token)]
     pattern <- paste0("^", operator, " says (the retired )?", ignoring, " ")
     expect_true(all(mapply(grepl, pattern, rows$group_note)), info = ruleset)
-    expect_true(all(grepl("not what the crawler does", rows$group_note)),
+    expect_true(all(grepl("not what the crawler does", rows$group_note,
+                          fixed = TRUE)),
                 info = ruleset)
   }
 })
@@ -194,7 +195,7 @@ test_that("a retired crawler of Google's has its statement too", {
 
 test_that("every operator's statement is of one crawler, listed or Google's", {
   said <- crawler_token_statements()
-  expect_false(anyDuplicated(tolower(said$token)) > 0L)
+  expect_false(anyDuplicated(ascii_lower(said$token)) > 0L)
   expect_true(all(product_token_valid_v1(said$token, "google")))
   listed <- crawler_token_list()
   at <- match(said$token, listed$token)
