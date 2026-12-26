@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* `robots_compare_fetches()` also compares the redirects (`redirect_hops`: status and target) and `safety_block_reason`. When a server sent two agents to different places and the chain ended there, it said that nothing differed. A timeout no longer counts as another body (#148).
+
 * Printing a result says how to print a table without the stored files, which would show every byte of each; a result with a table taken out can be printed; and `robots_body()` says so when a result holds no file (#147).
 
 * The note on a Yandex robot now says when Yandex lists it as one that does not take the `User-agent: *` rules into account, such as `YandexDirect` (#147).

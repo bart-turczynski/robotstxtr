@@ -16,8 +16,9 @@
 }
 \description{
 Prints a header (observations, variants and requests spent), the count of
-each observation status, the compared fields that differ, and a preview of
-up to ten observations. A variant is shown by its row number, not its label;
+each observation status, the compared fields that differ among the completed
+observations (no such line when none was completed), and a preview of up to
+ten observations. A variant is shown by its row number, not its label;
 URLs, user agents, error messages and body values are never shown. Returns
 the object invisibly.
 }

@@ -62,13 +62,24 @@
 #' label of its own. `body_label` is `NA` when there is no stored body.
 #'
 #' `comparison` counts the distinct values of `fetch_outcome`, `http_status`,
-#' `effective_url`, `redirect_count`, `terminal_redirect_reason`,
-#' `body_label`, `body_size`, `content_type` and `content_flag` over the
-#' completed observations, those with `observation_status` `"response"`,
-#' `"acquisition_failure"` or `"refused"`. `NA` counts as a value. The seven
-#' cache columns are kept on `observations` but not compared: `date` and
-#' `age` differ from one request to the next by nature. Nor is
-#' `content_encoding`, also kept.
+#' `effective_url`, `redirect_count`, `redirect_hops`,
+#' `terminal_redirect_reason`, `safety_block_reason`, `body_label`,
+#' `body_size`, `content_type` and `content_flag` over the completed
+#' observations, those with `observation_status` `"response"`,
+#' `"acquisition_failure"` or `"refused"`. `effective_url`, `body_label`,
+#' `body_size`, `content_type` and `content_flag` describe an answer, so they
+#' count the observations with `"response"` alone. `NA` counts as a value.
+#'
+#' `redirect_hops` compares the status and the target of every redirect, as
+#' text: `"301 https://www.example.com/robots.txt"`, further hops after
+#' `" -> "`, the status alone where the redirect names no usable target, and
+#' `""` for no redirect. It is the field that differs when a
+#' server redirects two agents to different places and the chain ends there,
+#' at `redirect_limit` or at a refused target.
+#'
+#' The seven cache columns are kept on `observations` but not compared: `date`
+#' and `age` differ from one request to the next by nature. Nor are
+#' `content_encoding`, `transport_error_kind` and `error_message`, also kept.
 #'
 #' `observation_status` keeps a transient failure apart from a content
 #' difference: `"response"` (the server answered, whatever its status,
@@ -389,19 +400,40 @@ compare_body_match <- function(body, seen) {
   Position(function(s) identical(s, body), seen, nomatch = 0L)
 }
 
-# The fields `comparison` counts, and the statuses it counts them over.
+# The fields `comparison` counts, and the statuses it counts them over. The
+# fields of an answer are missing without one, which is no other value (#148).
 compare_fields <- c(
   "fetch_outcome", "http_status", "effective_url", "redirect_count",
-  "terminal_redirect_reason", "body_label", "body_size", "content_type",
-  "content_flag"
+  "redirect_hops", "terminal_redirect_reason", "safety_block_reason",
+  "body_label", "body_size", "content_type", "content_flag"
+)
+compare_answer_fields <- c(
+  "effective_url", "body_label", "body_size", "content_type", "content_flag"
 )
 compare_completed <- c("response", "acquisition_failure", "refused")
 
+# The status and target of every hop of each chain, as one text; the status
+# alone for a redirect that names no target.
+compare_hops <- function(redirect_hops) {
+  vapply(redirect_hops, function(hops) {
+    paste(vapply(hops, function(hop) {
+      target <- hop$location_target
+      paste(c(hop$status, target[!is.na(target)]), collapse = " ")
+    }, ""), collapse = " -> ")
+  }, "")
+}
+
 compare_differences <- function(observations) {
-  done <- observations[
-    observations$observation_status %in% compare_completed, , drop = FALSE
-  ]
-  values <- lapply(compare_fields, function(f) unique(done[[f]]))
+  status <- observations$observation_status
+  observations$redirect_hops <- compare_hops(observations$redirect_hops)
+  values <- lapply(compare_fields, function(f) {
+    counted <- if (f %in% compare_answer_fields) {
+      "response"
+    } else {
+      compare_completed
+    }
+    unique(observations[[f]][status %in% counted])
+  })
   out <- data.frame(
     field = compare_fields,
     n_distinct = vapply(values, length, integer(1L)),
@@ -414,8 +446,9 @@ compare_differences <- function(observations) {
 #' Print a `robots_fetch_comparison` object
 #'
 #' Prints a header (observations, variants and requests spent), the count of
-#' each observation status, the compared fields that differ, and a preview of
-#' up to ten observations. A variant is shown by its row number, not its label;
+#' each observation status, the compared fields that differ among the completed
+#' observations (no such line when none was completed), and a preview of up to
+#' ten observations. A variant is shown by its row number, not its label;
 #' URLs, user agents, error messages and body values are never shown. Returns
 #' the object invisibly.
 #'
@@ -434,17 +467,18 @@ compare_differences <- function(observations) {
 print.robots_fetch_comparison <- function(x, ...) {
   obs <- x$observations
   display_header(x)
-  if (nrow(obs) == 0L) {
+  if (!display_has_rows(obs)) {
     return(invisible(x))
   }
   cat("Status: ", display_tally(obs$observation_status), "\n", sep = "")
-  differ <- x$comparison[x$comparison$n_distinct > 1L, , drop = FALSE]
-  if (nrow(differ) == 0L) {
-    cat("Differs: nothing among the completed observations\n")
-  } else {
-    cat(sprintf("Differs: %s\n", paste0(
-      differ$field, " (", differ$n_distinct, ")", collapse = ", "
-    )))
+  if (any(obs$observation_status %in% compare_completed) &&
+        display_has_rows(x$comparison)) {
+    differ <- x$comparison[x$comparison$n_distinct > 1L, , drop = FALSE]
+    cat("Differs: ", if (nrow(differ) == 0L) {
+      "none of the compared fields"
+    } else {
+      paste0(differ$field, " (", differ$n_distinct, ")", collapse = ", ")
+    }, "\n", sep = "")
   }
   display_preview(obs[c(
     "observation_id", "variant_id", "repeat_index", "observation_status",

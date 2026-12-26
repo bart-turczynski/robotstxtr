@@ -86,7 +86,7 @@
     Output
       <robots_fetch_comparison>: 1 observation of 1 variant, 0 of 1 requests
       Status: refused 1
-      Differs: nothing among the completed observations
+      Differs: none of the compared fields
        observation_id variant_id repeat_index observation_status http_status
                     1          1            1            refused          NA
        body_label
@@ -100,12 +100,13 @@
     Output
       <robots_fetch_comparison>: 1 observation of 1 variant, 1 of 2 requests
       Status: response 1
-      Differs: nothing among the completed observations
+      Differs: none of the compared fields
        observation_id variant_id repeat_index observation_status http_status
                     1          1            1           response         200
        body_label
            body_1
       URLs and other input text are not shown; see $observations, $comparison
+      To print $observations without the files: x$observations[names(x$observations) != "body"]
 
 # print.robotstxtr_document_comparison shows counts
 

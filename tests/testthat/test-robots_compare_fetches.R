@@ -237,3 +237,84 @@ test_that("invalid variants, repeats, user agents and budgets abort cleanly", {
     class = "robotstxtr_error"
   )
 })
+
+# One variant per HTTP User-Agent; `answers` holds what each one gets.
+compare_agents_of <- function(answers, ...) {
+  local_fake_ssrfr(function(req) answers[[req$user_agent]])
+  robots_compare_fetches(
+    data.frame(url = "https://a.test/", fetch_user_agent = names(answers)),
+    max_requests = 10L, ...
+  )
+}
+
+compare_n <- function(x, fields) {
+  x$comparison$n_distinct[match(fields, x$comparison$field)]
+}
+
+compare_differs <- function(x) {
+  grep("^Differs", capture.output(print(x)), value = TRUE)
+}
+
+test_that("two agents sent to different places differ (#148)", {
+  to <- function(status, target) {
+    fake_response(status, headers = list(Location = target))
+  }
+  # The chain ends at the redirect limit, so no answer shows the difference.
+  x <- compare_agents_of(list(
+    good = to(301L, "https://www.a.test/robots.txt"),
+    evil = to(302L, "https://spam.test/x")
+  ), redirect_limit = 0L)
+  expect_identical(x$observations$http_status, c(NA_integer_, NA_integer_))
+  hops <- x$comparison[x$comparison$field == "redirect_hops", ]
+  expect_identical(hops$n_distinct, 2L)
+  expect_identical(hops$values[[1L]], c(
+    "301 https://www.a.test/robots.txt", "302 https://spam.test/x"
+  ))
+  expect_identical(compare_differs(x), "Differs: redirect_hops (2)")
+
+  # At two refused targets.
+  x <- compare_agents_of(list(
+    good = to(301L, "http://127.0.0.1/robots.txt"),
+    evil = to(301L, "http://10.0.0.1/robots.txt")
+  ))
+  expect_identical(x$observations$observation_status, c("refused", "refused"))
+  expect_identical(compare_n(x, "redirect_hops"), 2L)
+  expect_match(compare_differs(x), "redirect_hops (2)", fixed = TRUE)
+
+  # A redirect without a target shows its status alone.
+  x <- compare_agents_of(list(
+    good = fake_response(301L), evil = fake_response(302L)
+  ))
+  expect_identical(
+    x$comparison$values[[match("redirect_hops", x$comparison$field)]],
+    c("301", "302")
+  )
+})
+
+test_that("two agents given the same answer differ in nothing compared", {
+  same <- fake_response(200L, body = "User-agent: *\n")
+  x <- compare_agents_of(list(good = same, evil = same))
+  expect_identical(compare_n(x, "redirect_hops"), 1L)
+  expect_identical(x$comparison$values[[
+    match("redirect_hops", x$comparison$field)
+  ]], "")
+  expect_identical(compare_differs(x),
+                   "Differs: none of the compared fields")
+  # Without a completed observation there is nothing to compare.
+  x <- robots_compare_fetches("not-a-url", max_requests = 1L)
+  expect_identical(compare_differs(x), character())
+})
+
+test_that("a timeout beside two equal answers is no second body (#148)", {
+  same <- fake_response(200L, headers = list("Content-Type" = "text/plain"),
+                        body = "User-agent: *\n")
+  x <- compare_agents_of(list(
+    one = same, late = fake_failure("timeout"), two = same
+  ))
+  expect_identical(x$observations$observation_status,
+                   c("response", "acquisition_failure", "response"))
+  answer <- c("effective_url", "body_label", "body_size", "content_type",
+              "content_flag")
+  expect_identical(compare_n(x, answer), rep(1L, 5L))
+  expect_identical(compare_n(x, c("fetch_outcome", "http_status")), c(2L, 2L))
+})
