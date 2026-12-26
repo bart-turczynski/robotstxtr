@@ -8464,8 +8464,9 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
                                        reopens, as_google)
   }
   remaining <- wildcard_remaining(losers, lost, reopened, global)
+  # Advice is an extra on a row: it gets a small share of the work (#152).
   known <- wildcard_advice_known(rules, groups, global, star_rules, views,
-                                 !as_google, 2 * most)
+                                 !as_google, most / 4)
   build <- function(losers) {
     rows <- c(
       wildcard_disallow_rows(losers, lost$sets, known),
@@ -8712,9 +8713,7 @@ wildcard_reopened_disallows <- function(losers, lost, rules, global, star,
                    cut = Inf)
   disallows <- which(global$type == "disallow")
   allow <- rules$type == "allow" & !rules$empty
-  checked <- which(vapply(losers, function(x) {
-    !x$exempt && any(allow[x$rows])
-  }, TRUE))
+  checked <- wildcard_may_reopen(losers, rules, allow)
   if (length(checked) == 0L || length(disallows) == 0L) {
     return(out)
   }
@@ -8739,6 +8738,15 @@ wildcard_reopened_disallows <- function(losers, lost, rules, global, star,
   }
   attr(out, "cut") <- if (is.finite(cut)) disallows[[cut]] else Inf
   out
+}
+
+# The `losers` whose Allows (`allow`, by row of `rules`) can reopen a path: an
+# Allow reopens only what a Disallow of the same crawler blocks.
+wildcard_may_reopen <- function(losers, rules, allow) {
+  blocks <- rules$type == "disallow" & !rules$empty
+  which(vapply(losers, function(x) {
+    !x$exempt && any(allow[x$rows]) && any(blocks[x$rows])
+  }, TRUE))
 }
 
 # A function of `s` that gives about how many candidate paths
@@ -8951,9 +8959,11 @@ wildcard_reopen_none <- function() {
 # (`//`) if there is one, then the shortest, then the first in byte order, and
 # `others`, the rest in that order.
 # `allow_at` is the deciding Allow's position among the crawler's rules. The
-# named reads come first, on each candidate path once; only the paths the
-# crawler's Allows reopen reach the `*` side (`star`, wildcard_star_reader()),
-# read through `cache` (wildcard_reopen_star()). `candidates` are
+# named reads come first, on each candidate path once: its Disallows alone, and
+# all its rules only for the paths those block, mostly few (#152). Only the
+# paths the crawler's Allows reopen reach the `*` side (`star`,
+# wildcard_star_reader()), read through `cache` (wildcard_reopen_star()).
+# `candidates` are
 # wildcard_reopen_paths() of the crawler's Allows, one list item per `*`
 # Disallow, and `candidate_ids` their path ids, in the same shape.
 wildcard_reopen_witnesses <- function(rules, star, global, star_disallows,
@@ -8966,15 +8976,11 @@ wildcard_reopen_witnesses <- function(rules, star, global, star_disallows,
     return(wildcard_reopen_none())
   }
   paths <- unique(unlist(candidates, use.names = FALSE))
+  paths <- paths[!read(which(rules$type == "disallow"), paths)$allowed]
   named <- read(seq_len(nrow(rules)), paths)
-  # Line 0: no rule matched. Such a path is allowed by the Disallows alone
-  # too, so it drops out below; NA keeps the vectors aligned until then.
-  at <- named$line[named$allowed]
-  allow_at <- ifelse(at > 1L, at - 1L, NA)
+  # The line of a body's first rule is 2.
+  allow_at <- named$line[named$allowed] - 1L
   paths <- paths[named$allowed]
-  reopened <- !read(which(rules$type == "disallow"), paths)$allowed
-  allow_at <- allow_at[reopened]
-  paths <- paths[reopened]
   # One membership test over every (Disallow, path) pair, not one per
   # Disallow against every reopened path.
   ids <- rep(seq_along(candidates), lengths(candidates))

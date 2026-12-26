@@ -77,3 +77,43 @@ test_that("patterns that share their parts are not paired with every path", {
   expect_identical(pairs(sprintf("/*/shop/%s", w), sprintf("/x/shop/%s", w)),
                    40L)
 })
+
+test_that("Allows beside no Disallow cost no search, and advice has a limit", {
+  # `n` `*` Disallows with a `*`, beside one group of `n` Allows, or `n` groups
+  # of one Allow each (#152).
+  star <- function(w) growth_lines("User-agent: *\n", growth_lines(
+    "Disallow: /*", w, ".html"
+  ))
+  shapes <- list(
+    one_group = function(w) paste0(
+      star(w), "User-agent: foo\n", growth_lines("Allow: /", w, "/")
+    ),
+    many_groups = function(w) paste0(star(w), growth_lines(
+      "User-agent: n", w, "\nAllow: /", w, "/\n"
+    ))
+  )
+  for (shape in names(shapes)) {
+    for (n in c(30L, 60L)) {
+      # A few paths for each rule, each put to the crawler's rules only.
+      expect_lte(growth_wildcard_work(shapes[[shape]](growth_words(n))),
+                 40 * n, label = paste(shape, n))
+    }
+  }
+  # The advice is asked of three matchers, each path once per set of rules,
+  # and stops at its limit instead of growing with the groups.
+  asked <- 0
+  read <- partial_allow_read
+  local_mocked_bindings(partial_allow_read = function(reader, bodies, k, path,
+                                                      token) {
+    expect_identical(anyDuplicated(data.frame(k, path)), 0L)
+    lines <- vapply(bodies, function(x) sum(x == as.raw(10L)), 0L)
+    asked <<- asked + sum(lines[k]) # nolint: undesirable_operator_linter.
+    read(reader, bodies, k, path, token)
+  })
+  for (n in c(30L, 60L)) {
+    asked <- 0
+    robots_validate_text(shapes$many_groups(growth_words(n)))
+    expect_gt(asked, 0)
+    expect_lte(asked, 1e6)
+  }
+})

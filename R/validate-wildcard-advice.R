@@ -202,18 +202,25 @@ wildcard_advice_paths <- function(own, disallows, allows, paths, most) {
 }
 
 # Whether each matcher (a column each) allows `paths[i]` under the rules
-# `files[[k[i]]]`.
+# `files[[k[i]]]`. The questions of one document share many paths, so each path
+# is put to a file once.
 wildcard_advice_ask <- function(files, k, paths) {
-  bodies <- lapply(files, function(rules) {
-    charToRaw(wildcard_witness_body(rules, seq_len(nrow(rules))))
-  })
-  found <- lapply(wildcard_advice_readers, function(reader) {
-    allowed <- partial_allow_read(reader, bodies, k, paths,
-                                  rep("witness", length(paths)))$allowed
+  bodies <- vapply(files, function(rules) {
+    wildcard_witness_body(rules, seq_len(nrow(rules)))
+  }, "")
+  body <- unique(bodies)
+  path <- unique(paths)
+  pair <- (match(bodies, body)[k] - 1) * length(path) + match(paths, path)
+  once <- unique(pair)
+  k <- (once - 1) %/% length(path) + 1
+  path <- path[(once - 1) %% length(path) + 1]
+  raw <- lapply(body, charToRaw)
+  found <- vapply(wildcard_advice_readers, function(reader) {
+    allowed <- partial_allow_read(reader, raw, k, path,
+                                  rep("witness", length(path)))$allowed
     !is.na(allowed) & allowed
-  })
-  matrix(as.logical(unlist(found)), length(paths),
-         length(wildcard_advice_readers))
+  }, logical(length(once)))
+  matrix(found, length(once))[match(pair, once), , drop = FALSE]
 }
 
 # Paths that both patterns of each pair (`a[i]`, `b[i]`) match: `path` and
