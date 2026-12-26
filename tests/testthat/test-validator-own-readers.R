@@ -1135,12 +1135,12 @@ test_that("a path row is asked of Bing's matcher too (#113)", {
     body <- function(...) {
       yandex_names_body(paste("User-agent:", c(...)), own_path_rules[[code]])
     }
-    # Bing's matcher knows AdIdxBot by its exact name only.
+    # Bing's matcher reads no `/` after AdIdxBot's name.
     expect_identical(own_answer(body("adidxbot/2.0"), "/x", "adidxbot", "bing"),
                      "allow NA")
     expect_identical(nrow(yandex_names_rows(body("adidxbot/2.0"), code)), 0L,
                      label = code)
-    for (name in c("adidxbot", "bingbot", "bingbot/2.0")) {
+    for (name in c("adidxbot", "adidxbot2", "bingbot", "bingbot/2.0")) {
       row <- yandex_names_rows(body(name), code)
       expect_identical(nrow(row), 1L, label = paste(code, name))
       expect_no_match(row$message, "another result", fixed = TRUE)

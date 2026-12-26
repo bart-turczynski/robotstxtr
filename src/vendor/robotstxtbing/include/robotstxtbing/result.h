@@ -53,16 +53,18 @@ struct EvaluationResult {
 // and tier decided and which groups it used. The library reports no provenance
 // label: docs/CLAIMS.md maps `generic_token` to project_behavior /
 // exact_else_wildcard, and each recorded profile to its tester_observed grade
-// and frozen mode. For bingbot_profile that mode includes the B2 suffix
+// and frozen mode. For both recorded profiles that mode includes the name, then
+// a dot or an ASCII digit, then anything (`bingbot2`, `adidxbot.x`; spec §8
+// amendment of 2026-12-26). For bingbot_profile it also includes the B2 suffix
 // boundary (spec §8 amendment of 2026-12-05): a value of `bingbot` then `/`,
-// SP or `*` names the token too. Its three observed spellings are
-// tester_observed; the generalization (any bytes after the boundary byte, a
-// bare `bingbot/`, the case fold) is inferred.
+// SP or `*` names the token too. The observed spellings are tester_observed;
+// the generalizations (other digits, any bytes after the boundary byte, a bare
+// boundary byte, the case fold) are inferred.
 
 // Which selection algorithm the token resolved to.
 enum class SelectionProfile {
-  bingbot_profile,   // the Bingbot table (exact_else_wildcard + B2 boundary)
-  adidxbot_profile,  // the frozen AdIdxBot table (exact_only)
+  bingbot_profile,   // the Bingbot table (exact_else_wildcard + boundaries)
+  adidxbot_profile,  // the AdIdxBot table (exact_only + dot-or-digit boundary)
   generic_token,     // any other RFC 9309 product token (exact_else_wildcard)
 };
 
@@ -73,7 +75,7 @@ enum class SelectionTier { named, wildcard, none };
 // One group the selection used. `start_line` is the 1-based line of the group's
 // first User-agent line; `qualifying_user_agent_lines` are the 1-based lines of
 // every User-agent line that qualified the group at the deciding tier (those
-// naming the token for `named`, a B2-suffixed bingbot line included; `*` for
+// naming the token for `named`, a suffixed line included; `*` for
 // `wildcard`), in physical order.
 struct SelectedGroup {
   std::size_t start_line;

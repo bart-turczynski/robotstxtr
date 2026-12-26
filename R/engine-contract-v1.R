@@ -10,6 +10,14 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-12-26.3: robotstxtbing 0.5.0 (#127, #76): `adidxbot` also selects a
+# group whose value is its name followed by a dot or a digit, so its mode is
+# `exact_or_suffix_only`, a new `group_selection` value, in place of
+# `exact_only`; `bingbot`'s `exact_or_suffix_else_wildcard` takes the same two;
+# and three more characters make a rule inert. The bing matcher revision moved,
+# no policy revision did. Both facades publish the selection modes, so both
+# moved.
+#
 # 2026-12-26.2: Google's robots.txt page changed on 2 December 2026 (#139).
 # The google ruleset reads a 429 as it reads a 5xx (`context_required`,
 # `documented`, where it was a `documentation_gap`). The policy table gains
@@ -27,6 +35,7 @@ engine_contract_id_v1 <- function() {
 # The google policy revision moved with it; evidence and results that were
 # saved keep the revision, and the reading, they were made with. Both facades
 # share the results schema, so both moved.
+#
 # 2026-12-26.1: the policy table gains a `redirect_past_engine_limit` row per
 # ruleset, which a chain longer than the ruleset's engine follows now reads in
 # place of `redirect_over_budget` (#125). Under bing it is `allow_all` with
@@ -277,7 +286,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-26.2"
+  "2026-12-26.3"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -292,7 +301,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-26.2"
+  "2026-12-26.3"
 }
 
 engine_rulesets_v1 <- function() {
@@ -381,7 +390,8 @@ engine_matcher_availability_v1 <- function() {
 #   exact_only           Merge every group naming this token exactly, and never
 #                        fall back to a wildcard group. A robots.txt with only
 #                        `User-agent: *` therefore constrains this profile not
-#                        at all. (`adidxbot`)
+#                        at all. (No bounded profile since robotstxtbing 0.5.0
+#                        and robotstxtyandex 0.5.0; kept for the readers.)
 #   ranked_names_only    Merge the groups whose value, whole and in any ASCII
 #                        case, is one of a closed list of names, at the highest
 #                        rank present: `YandexAdditionalBot/1.0` first, then
@@ -392,9 +402,15 @@ engine_matcher_availability_v1 <- function() {
 #   exact_or_suffix_else_wildcard
 #                        As `exact_else_wildcard`, but a group also names the
 #                        profile when its value is the token followed by `/`,
-#                        a space or `*` and anything after it (`bingbot/2.0`,
-#                        `bingbot 2.0`, `bingbot*`: Bing's B2 boundary,
-#                        robotstxtbing 0.2.0). (`bingbot`)
+#                        a space or `*` (Bing's B2 boundary, robotstxtbing
+#                        0.2.0), or by a dot or a digit (0.5.0), and anything
+#                        after it: `bingbot/2.0`, `bingbot 2.0`, `bingbot*`,
+#                        `bingbot2`. (`bingbot`)
+#   exact_or_suffix_only As `exact_only`, but a group also names the profile
+#                        when its value is the token followed by a dot or a
+#                        digit and anything after it (`adidxbot2`,
+#                        `adidxbot.x`; robotstxtbing 0.5.0), not by `/`, a
+#                        space or `*`. (`adidxbot`)
 #   prefix_else_wildcard Merge the groups whose value is the longest ASCII
 #                        case-insensitive prefix of the robot's identity
 #                        (`YandexBot/3.0`), at least `Yandex` long; only if
@@ -430,13 +446,13 @@ supported_profiles_row_v1 <- function(profile_id, accepted_token,
 supported_profile_selection_modes_v1 <- function() {
   c(
     "exact_else_wildcard", "exact_only", "exact_or_suffix_else_wildcard",
-    "prefix_else_wildcard", "ranked_names_only"
+    "exact_or_suffix_only", "prefix_else_wildcard", "ranked_names_only"
   )
 }
 
 # The modes, of any backend, that never fall back to the `*` groups.
 star_ignoring_selection_modes_v1 <- function() {
-  c("exact_only", "ranked_names_only")
+  c("exact_only", "exact_or_suffix_only", "ranked_names_only")
 }
 
 # Yandex accepts its main indexing robot, `YandexBot` (the canonical name and
@@ -465,7 +481,8 @@ bing_supported_profiles_v1 <- function() {
   supported_profiles_row_v1(
     profile_id = c("bingbot", "adidxbot"),
     accepted_token = c("bingbot", "adidxbot"),
-    group_selection = c("exact_or_suffix_else_wildcard", "exact_only"),
+    group_selection = c("exact_or_suffix_else_wildcard",
+                        "exact_or_suffix_only"),
     profile_revision = c(
       id$bingbot_profile_revision, id$adidxbot_profile_revision
     )
@@ -883,11 +900,14 @@ engine_reader_group_selection_v1 <- function() {
     row("google", "recorded", google$crawler_token, google$crawler_token,
         google$parent_token, google$group_selection, "documented",
         google$source, "2026-11-09"),
-    # bingbot's B2 suffix spellings (robotstxtbing 0.2.0) and YandexBot's
-    # prefix rule (robotstxtyandex 0.3.0) carry their later observations.
+    # The suffix spellings of Bing's two (robotstxtbing 0.2.0 and 0.5.0) and
+    # YandexBot's prefix rule (robotstxtyandex 0.3.0) carry their later
+    # observations.
     row("bing", "recorded", bing$accepted_token, bing$accepted_token, na,
         bing$group_selection, "tester_observed", src[["S4"]],
-        c("2026-07-23 and 2026-11-16 to 2026-11-26", "2026-07-23")),
+        c(paste("2026-07-23, 2026-11-16 to 2026-11-26, 2026-12-12 and",
+                "2026-12-16"),
+          "2026-07-23, 2026-12-12 and 2026-12-16")),
     row("yandex", "recorded", yandex$accepted_token, yandex$accepted_token,
         na, yandex$group_selection, "tester_observed", src[["S5"]],
         c("2026-11-30 and 2026-12-04", "2026-11-30 and 2026-12-04",
@@ -3614,35 +3634,35 @@ yandex_matcher_revision_v1 <- function() {
   )
 }
 
-# The frozen identity of the vendored robotstxtbing 0.4.0 payload (BI-V2-PIN /
-# BI-V2-IDENTITY, re-pinned by design/robotstxtbing-integration-v5-spec.md).
+# The frozen identity of the vendored robotstxtbing 0.5.0 payload (BI-V2-PIN /
+# BI-V2-IDENTITY, re-pinned by design/robotstxtbing-integration-v6-spec.md).
 # These eight fields single-source the Bing matcher revision and the separately
 # inspectable identity metadata published on the contract accessor. They MUST
 # byte-equal the corresponding inst/vendor/robotstxtbing/MANIFEST.dcf fields;
 # the seven contract_info() fields reconcile against the compiled ground truth
 # bing_native_contract_info(), and the composed MatcherRevision below
 # byte-equals the manifest's MatcherRevision. `payload_commit` is the
-# owner-approved pin: the annotated tag object for tag 0.4.0 (the value the
+# owner-approved pin: the annotated tag object for tag 0.5.0 (the value the
 # manifest's MatcherRevision embeds), not its target commit.
 bing_matcher_identity_v1 <- function() {
   list(
-    library_version = "0.4.0",
-    payload_commit = "acef122c7acf9aa84caab47d72a60da36d2f5b32",
+    library_version = "0.5.0",
+    payload_commit = "14bcfdfa3306371481d3c5cf88047ce3bc85b4b8",
     contract_id = "robotstxtbing-v2",
-    contract_revision = "0.4.0",
-    parser_revision = "0.4.0",
-    bingbot_profile_revision = "bingbot-2026-12-24.1",
-    adidxbot_profile_revision = "adidxbot-2026-12-24.1",
+    contract_revision = "0.5.0",
+    parser_revision = "0.5.0",
+    bingbot_profile_revision = "bingbot-2026-12-26.1",
+    adidxbot_profile_revision = "adidxbot-2026-12-26.1",
     release_manifest_sha256 = paste0(
-      "8f9cb35a555e6280a15cfc3839f3108e",
-      "4395f66ab90ae43b651c6e1cce20d1fe"
+      "c5e278e730fc9e16860deb36a23d84cc",
+      "5b4ec88e8c0a7765e859edd342033d07"
     )
   )
 }
 
 # Compose the frozen Bing identity into the serialized MatcherRevision string.
 # The format is fixed by design/robotstxtbing-integration-v2-spec.md SS14 (kept
-# by design/robotstxtbing-integration-v5-spec.md) and MUST byte-equal the
+# by design/robotstxtbing-integration-v6-spec.md) and MUST byte-equal the
 # MatcherRevision field in inst/vendor/robotstxtbing/MANIFEST.dcf.
 bing_matcher_revision_v1 <- function() {
   id <- bing_matcher_identity_v1()
@@ -4347,7 +4367,9 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' the longest ASCII case-insensitive prefix of `YandexBot/3.0`, at least
 #' `Yandex` long (`group_selection = "prefix_else_wildcard"`), and `bingbot`
 #' also the groups naming `bingbot` followed by `/`, a space or `*`
-#' (`"exact_or_suffix_else_wildcard"`). Since `2026-12-25.1`
+#' (`"exact_or_suffix_else_wildcard"`). Since `2026-12-26.3` a dot or a digit
+#' after the name counts too, for `bingbot` and for `adidxbot`
+#' (`"exact_or_suffix_only"`, which never reads `*`). Since `2026-12-25.1`
 #' `YandexAdditionalBot` selects the groups named `YandexAdditionalBot/1.0`,
 #' else those named `YandexAdditional`, `YandexAdditional/`,
 #' `YandexAdditional/1.0`, `YandexAdditionalBot`, `YandexAdditionalBot/`,
@@ -4602,9 +4624,10 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `2026-12-06.1` `"exact_or_suffix_else_wildcard"` for `bingbot` and
 #' `"prefix_else_wildcard"` for `YandexBot` and `Yandex`, and since
 #' `2026-12-25.1` `"ranked_names_only"` for `YandexAdditionalBot`, and since
-#' `2026-12-25.2` `"wildcard_only"` under `catch_all = TRUE`);
-#' `group_selection_provenance`, one
-#' of `robots_engine_contract_v1()$readers$group_selection_provenances`
+#' `2026-12-25.2` `"wildcard_only"` under `catch_all = TRUE`, and since
+#' `2026-12-26.3` `"exact_or_suffix_only"` for `adidxbot`);
+#' `group_selection_provenance`, one of
+#' `robots_engine_contract_v1()$readers$group_selection_provenances`
 #' (`documented`, `tester_observed`, `observed`, `assumed`,
 #' `application_choice`, `project_behavior`, and since schema revision
 #' `2026-11-29.1` `inferred`); `group_selection_source`;

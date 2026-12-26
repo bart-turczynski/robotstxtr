@@ -13,7 +13,7 @@ test_that("both contracts name themselves and share one schema revision", {
   expect_s3_class(ec_v2, "robots_engine_contract_v2")
   expect_identical(ec_v1$contract_id, "robotstxtr.engine-aware/v1")
   expect_identical(ec_v2$contract_id, "robotstxtr.engine-aware/v2")
-  expect_identical(ec_v1$schema_revision, "2026-12-26.2")
+  expect_identical(ec_v1$schema_revision, "2026-12-26.3")
   expect_identical(ec_v2$schema_revision, ec_v1$schema_revision)
 })
 

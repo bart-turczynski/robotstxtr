@@ -20,8 +20,9 @@ namespace robotstxtbing::detail {
 // matching here — the winner decision (U4) and Policy::Evaluate (U6) are later.
 //
 // All three profiles (the two frozen ones and the generic one) share one
-// selection ALGORITHM modulo two flags: the `*` fallback and, for bingbot only,
-// the suffix boundary (spec §8 amendment of 2026-12-05; BING-yhfmjkuj).
+// selection ALGORITHM modulo two settings: the `*` fallback, and the bytes that
+// may follow the name in a User-agent value (spec §8 amendments of 2026-12-05
+// and 2026-12-26).
 // There is no "most specific token", no longest-match, no cross-profile
 // fallback. Token comparison is ASCII case-insensitive (A-Z<->a-z on bytes
 // only; never locale-aware). A `*` group is the literal User-agent value `*`.
@@ -36,13 +37,19 @@ struct GroupSelectionProfile {
   // matches. Bingbot: true. AdIdxBot: false (no `*` fallback whatsoever).
   bool has_wildcard_fallback;
 
-  // Whether a value also names the token when it starts with the token (ASCII
-  // case-folded) and the next byte is `/`, SP or `*`, whatever follows
-  // (`bingbot/2.0`, `bingbot 2.0`, `bingbot*`, `bingbot/`). Bingbot only (B2,
-  // owner ruling 2026-12-05): the three spellings are tester_observed, the
-  // generalization and its case folding inferred. AdIdxBot and the generic mode:
-  // false, so they compare the whole value.
-  bool suffix_boundary;
+  // The boundary bytes: a value also names the token when it starts with the
+  // token (ASCII case-folded) and the next byte is one of these, whatever
+  // follows. Empty: only the whole value names the token.
+  //   * a dot and the ASCII digits (`bingbot2`, `adidxbot.x`): Bingbot and
+  //     AdIdxBot (owner ruling 2026-12-26). `2` and `.x` are tester_observed on
+  //     both; the other digits, other bytes after either, a bare dot and the case
+  //     folding are inferred.
+  //   * `/`, SP and `*` (`bingbot/2.0`, `bingbot 2.0`, `bingbot*`,
+  //     `bingbot/`): Bingbot only (B2, owner ruling 2026-12-05). The first three
+  //     spellings are tester_observed, the generalization and its case folding
+  //     inferred. No Tester cell has put one of them after `adidxbot`.
+  //   * the generic mode: none.
+  std::string_view boundary_bytes;
 };
 
 // The two frozen profile configurations. U6 owns product_token -> profile
@@ -58,8 +65,8 @@ GroupSelectionProfile adidxbot_group_selection_profile() noexcept;
 // The caller's token with a `*` fallback, i.e. exact_else_wildcard: the token's
 // own group(s), compared on the whole value ASCII case-insensitively, else the
 // `*` group(s), else none. No prefix, suffix, version or alias tolerance, and no
-// family tier: it MUST NOT share the bingbot-only suffix boundary (B2) or any
-// future bingbot-only widening. The returned
+// family tier: it MUST NOT share the boundary bytes of the two named profiles or
+// any later widening of theirs. The returned
 // view aliases `token`, so the profile lives only as long as the caller's token.
 GroupSelectionProfile generic_group_selection_profile(
     std::string_view token) noexcept;
@@ -98,15 +105,16 @@ CandidateSelection select_candidate_group(const GroupSelectionProfile& profile,
 // order.
 //
 // Algorithm (frozen §8, verbatim from the accepted selection expectations,
-// except the parenthesized `suffix_boundary` clause in (1): that is the B2
-// amendment of 2026-12-05, whose three observed spellings are tester_observed
-// and whose generalization is inferred, not part of the frozen text):
+// except the parenthesized `boundary_bytes` clause in (1): that is the
+// amendments of 2026-12-05 (B2) and 2026-12-26, whose observed spellings are
+// tester_observed and whose generalizations are inferred, not part of the
+// frozen text):
 //   (1) Collect every group whose agent tokens contain a case-insensitive exact
-//       match to the profile token (for a profile with `suffix_boundary`, also
-//       the token followed by `/`, SP or `*` and anything after it). If any,
-//       the selection is the union of those
-//       groups' access records (repeated same-token groups merge in document
-//       order; the `*` group is NOT additionally applied).
+//       match to the profile token (for a profile with `boundary_bytes`, also
+//       the token followed by one of them and anything after it). If any, the
+//       selection is the union of those groups' access records (repeated
+//       same-token groups merge in document order; the `*` group is NOT
+//       additionally applied).
 //   (2) Else, if the profile has a wildcard fallback, the selection is the union
 //       of the `*` group(s)' access records.
 //   (3) Else the selection is empty.

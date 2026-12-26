@@ -10,7 +10,10 @@
   0.4.0 is vendored since 2026-12-24 (#86) and changes it again: more names, for
   Bingbot and AdIdxBot alike, and some lines with no colon; robotstxtyandex
   0.5.0 is vendored since the same date (#93), profile `yandex-0.3.0`, which
-  changes only the groups `YandexAdditionalBot` selects and so no verdict here
+  changes only the groups `YandexAdditionalBot` selects and so no verdict here;
+  robotstxtbing 0.5.0 is vendored since 2026-12-26 (#127, #76) and changes the Bing
+  side of class 3 for a dot or a digit after a name, and which lines with no
+  colon end a stacked run (class 1)
 - Pins: `tests/spec/compliance.jsonl`, and `inst/bing-corpus` and
   `inst/yandex-corpus` through `tests/testthat/test-spec-vendor-corpora.R`;
   "Method" lists the holder for each class
@@ -194,6 +197,9 @@ Since robotstxtbing 0.3.0 the misspelled names of classes 13 and 14 are no
 unknown fields for a crawler that obeys them: a `User agent` or `Useragent` line
 joins the run, and a misspelled `Disallow` ends it as a rule does. Since 0.4.0
 the lines with no colon that Bingbot and AdIdxBot obey (class 13) do the same.
+Of the others, `Crawl-delay 5` and `Foobar baz` seal the run and `Foobar` does
+not (rule 2a as robotstxtbing 0.5.0 has it, #76; tester, 2026-12-12 and
+2026-12-16, but for `Foobar baz`, observed earlier).
 A comment line stays transparent on all four rows.
 
 A later `bingbot` group then decides Bing's answer, either way round. With
@@ -350,8 +356,9 @@ Fixture: `User-agent: bingbot<suffix>` / `User-agent: Yandex<suffix>` /
 Google's `ExtractUserAgent` keeps the leading run of `[A-Za-z_-]`, so
 `bingbot/2.0`, `bingbot 2.0`, `bingbot*` and `bingbot, Yandex` all read as the
 first token. Since robotstxtbing 0.2.0 (rule B2) Bing reads `bingbot` followed
-by `/`, a space or `*` as `bingbot`, and any other value whole, so the list
-form still names no Bing group. Yandex selects the groups whose value is a
+by `/`, a space or `*` as `bingbot`, since 0.5.0 also `bingbot` or `adidxbot`
+followed by a dot or a digit as that crawler, and any other value whole, so the
+list form still names no Bing group. Yandex selects the groups whose value is a
 prefix of `YandexBot/3.0` (`design/engine-profiles.md` §5, ROBO-hegmdbon); no
 suffixed `Yandex` value is one.
 
@@ -374,7 +381,11 @@ Verdict, split:
   (`inst/bing-corpus`). Up to robotstxtbing 0.1.0 the backend compared
   complete group tokens (`design/robotstxtbing-v2-spec.md` §8), and these
   forms were a LOCAL-FIDELITY-GAP. The rule is the bingbot profile's own:
-  adidxbot still compares its token whole.
+  `adidxbot/2.0` names no AdIdxBot group, and nobody has asked the tester.
+- Bing dot and digit forms (`bingbot2`, `bingbot.x`, `adidxbot2`, `adidxbot.x`):
+  EXPECTED-SOURCED (two-date replicated, 2026-12-12 and 2026-12-16), adopted in
+  robotstxtbing 0.5.0 (#127) for both crawlers, as Google reads them. Other
+  digits and text are inferred.
 - Google: the spec's "Order of precedence for user agents" (`googlebot/1.2` and
   `googlebot*` are equivalent to `googlebot`).
 
@@ -1023,7 +1034,8 @@ otherwise. Record the target the tester displays, since it may escape `$`.
 No class is OUR BUG, so nothing is filed as a fix. The changes that the tester
 answers of 2026-11-13 called for have shipped, in robotstxtbing 0.2.0 and in
 robotstxtyandex 0.3.0 (profile `yandex-0.2.0`); the misspelled names the Bing
-tester obeyed followed in robotstxtbing 0.3.0 and 0.4.0. A later answer that contradicts
+tester obeyed followed in robotstxtbing 0.3.0 and 0.4.0, and more names, lines with no colon and
+characters in 0.5.0. A later answer that contradicts
 a backend changes a frozen engine profile again: for Bing the scanner, lexer or
 selection rules of `design/robotstxtbing-v2-spec.md` §8, §9.1, §9.2 or §13; for
 Yandex the `yandex-0.3.0` profile. Each such change is the maintainer's decision

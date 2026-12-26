@@ -162,7 +162,8 @@ test_that("the call is vectorized and recycles either argument", {
   res <- rp_resolve(c("yandex", "bing"), c("Yandex", "adidxbot"))
   expect_identical(nrow(res), 2L)
   expect_identical(res$matcher_backend, c("yandex", "bing"))
-  expect_identical(res$group_selection, c("prefix_else_wildcard", "exact_only"))
+  expect_identical(res$group_selection,
+                   c("prefix_else_wildcard", "exact_or_suffix_only"))
   res <- rp_resolve("bing", c("bingbot", "adidxbot"))
   expect_identical(res$matcher_backend, c("bing", "bing"))
   res <- rp_resolve(c("google", "rfc9309"), "Googlebot")
@@ -225,7 +226,7 @@ test_that("resolution predicts what evaluation actually does", {
     expect_identical(evaluated$matcher_status, rep("evaluated", n))
     # These two never read `*`; every other mode falls back to it.
     expected <- ifelse(
-      res$group_selection %in% c("exact_only", "ranked_names_only"),
+      res$group_selection %in% c("exact_or_suffix_only", "ranked_names_only"),
       "allow", "disallow"
     )
     expect_identical(evaluated$url_decision, expected, info = backend)

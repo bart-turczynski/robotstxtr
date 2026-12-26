@@ -35,24 +35,25 @@ bool ascii_equal_fold(std::string_view lhs, std::string_view rhs) noexcept {
   return true;
 }
 
-// A byte that may follow the token under the bingbot suffix boundary (spec §8
-// amendment of 2026-12-05; BING-yhfmjkuj): `/`, SP or `*`, and nothing else
-// (not HTAB, NUL, `-`, a letter, a digit or a non-ASCII byte).
-bool is_suffix_boundary_byte(char byte) noexcept {
-  return byte == '/' || byte == ' ' || byte == '*';
-}
+// The boundary bytes of each named profile (spec §8). A dot or a digit after the
+// name: both profiles (amendment of 2026-12-26). `/`, SP and
+// `*`: Bingbot only (B2, amendment of 2026-12-05; BING-yhfmjkuj). No other byte
+// is one: not HTAB, NUL, `-`, `_`, a letter or a non-ASCII byte.
+constexpr std::string_view kBingbotBoundaryBytes = "/ *.0123456789";
+constexpr std::string_view kAdidxbotBoundaryBytes = ".0123456789";
 
 // Whether a User-agent value names the profile token: the whole value equals
-// the token (ASCII case-fold), or, for a profile with the suffix boundary, the
-// value starts with the token (ASCII case-fold) and the next byte is a
-// boundary byte. Whatever follows that byte is not read.
+// the token (ASCII case-fold), or the value starts with the token (ASCII
+// case-fold) and the next byte is one of the profile's boundary bytes. Whatever
+// follows that byte is not read.
 bool value_names_token(std::string_view value,
                        const GroupSelectionProfile& profile) noexcept {
   if (ascii_equal_fold(value, profile.token)) {
     return true;
   }
-  return profile.suffix_boundary && value.size() > profile.token.size() &&
-         is_suffix_boundary_byte(value[profile.token.size()]) &&
+  return value.size() > profile.token.size() &&
+         profile.boundary_bytes.find(value[profile.token.size()]) !=
+             std::string_view::npos &&
          ascii_equal_fold(value.substr(0, profile.token.size()), profile.token);
 }
 
@@ -98,20 +99,20 @@ void append_group_access(const AccessGroup& group,
 GroupSelectionProfile bingbot_group_selection_profile() noexcept {
   return GroupSelectionProfile{/*token=*/"bingbot",
                                /*has_wildcard_fallback=*/true,
-                               /*suffix_boundary=*/true};
+                               /*boundary_bytes=*/kBingbotBoundaryBytes};
 }
 
 GroupSelectionProfile adidxbot_group_selection_profile() noexcept {
   return GroupSelectionProfile{/*token=*/"adidxbot",
                                /*has_wildcard_fallback=*/false,
-                               /*suffix_boundary=*/false};
+                               /*boundary_bytes=*/kAdidxbotBoundaryBytes};
 }
 
 GroupSelectionProfile generic_group_selection_profile(
     std::string_view token) noexcept {
   return GroupSelectionProfile{/*token=*/token,
                                /*has_wildcard_fallback=*/true,
-                               /*suffix_boundary=*/false};
+                               /*boundary_bytes=*/{}};
 }
 
 CandidateSelection select_candidate_group(const GroupSelectionProfile& profile,

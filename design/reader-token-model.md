@@ -106,6 +106,9 @@ The modes are the ones the contract already publishes
 
 - `exact_else_wildcard`: the token's own groups, else `*`;
 - `exact_only`: the token's own groups, never `*`;
+- `exact_or_suffix_else_wildcard` and `exact_or_suffix_only`: the same two, and
+  a group whose value goes on after the token with one of a few bytes counts as
+  the token's own. Bing only (below);
 - `exact_else_parent_else_wildcard`: the token's own groups, else the
   parent token's, else `*`. Google only.
 
@@ -128,7 +131,8 @@ gives `google` / `google` without a reader. It does not apply under
 nor on any other ruleset with the google backend (2.4).
 
 **bing.** `bingbot` in `exact_or_suffix_else_wildcard` and `adidxbot` in
-`exact_only`, both `tester_observed` (`bing_supported_profiles_v1()`).
+`exact_or_suffix_only` (`exact_only` until robotstxtbing 0.5.0, 2026-12-26),
+both `tester_observed` (`bing_supported_profiles_v1()`).
 
 **yandex.** `YandexBot` and its alias `Yandex` in `prefix_else_wildcard`, and
 `YandexAdditionalBot` in `ranked_names_only` (`exact_only` until
@@ -146,7 +150,10 @@ robotstxtyandex 0.3.0; schema revision `2026-12-06.1`):
   `exact_else_wildcard` for it; the contract defines that mode as merging the
   groups naming the token exactly, so the re-vendor published the widened
   comparison as its own value, `exact_or_suffix_else_wildcard`, for
-  `bingbot` only.
+  `bingbot` only. Since robotstxtbing 0.5.0 (#127, tester 2026-12-12 and
+  2026-12-16) a dot or a digit after the name counts too, for `bingbot` and
+  for `adidxbot` (`bingbot2`, `adidxbot.x`), so `adidxbot` has a value of its
+  own, `exact_or_suffix_only`; `adidxbot/2.0` still names no group of it.
 - **ROBO-hegmdbon (Yandex).** The yandex profile selects groups as the main
   indexing robot does: a group whose value is a case-insensitive prefix of
   `YandexBot/3.0`, at least `Yandex`, the longest value winning, with
@@ -324,7 +331,7 @@ every ruleset in `engine_rulesets_v1()`. Sources are the exact strings of
 | `claude` | `google` | `google` | ClaudeBot | `exact_else_wildcard` | `assumed` | S9 | N2, N5 |
 | `claude` | `google` | `google` | any other passing 2.1 | `exact_else_wildcard` | `application_choice` | S10 | N5 |
 | `bing` or none | any | `bing` | bingbot | `exact_or_suffix_else_wildcard` | `tester_observed` | S4 | — |
-| `bing` or none | any | `bing` | adidxbot | `exact_only` | `tester_observed` | S4 | — |
+| `bing` or none | any | `bing` | adidxbot | `exact_or_suffix_only` | `tester_observed` | S4 | — |
 | `bing` or none | any | `bing` | any other passing 2.1 | `exact_else_wildcard` | `project_behavior` | S11 | N4 if msnbot; N6 until U4 |
 | `yandex` or none | any | `yandex` | YandexBot, Yandex | `prefix_else_wildcard` | `tester_observed` | S5 | — |
 | `yandex` or none | any | `yandex` | YandexAdditionalBot | `ranked_names_only` | `tester_observed` | S5 | — |
@@ -934,8 +941,8 @@ and Date the exact `readers$group_selection$measured` value (section 6).
 | --- | --- | --- | --- | --- | --- |
 | google × Googlebot-Image, Googlebot-Video, Googlebot-News, Google-InspectionTool, Google-CloudVertexBot (parent Googlebot); GoogleOther-Image, GoogleOther-Video (parent GoogleOther) | `exact_else_parent_else_wildcard` | `documented` | S1 | Google's common-crawlers page, read on that date | 2026-11-09 |
 | google × AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google | `exact_only` | `documented` | S2 | Google's special-case-crawlers page, read on that date | 2026-11-09 |
-| bing × bingbot | `exact_or_suffix_else_wildcard` | `tester_observed` | S4 | robotstxtbing 0.4.0 release manifest, profile `bingbot-2026-12-24.1`; 45 of 83 accepted tester cells; the suffix forms from the B2 plans `bingbot-ua-suffix-*-v1` (ROBO-mtjcdmjm) | 2026-07-23 and 2026-11-16 to 2026-11-26 |
-| bing × adidxbot | `exact_only` | `tester_observed` | S4 | the same manifest, profile `adidxbot-2026-12-24.1`; 38 of 83 cells; the date is the evidence cutoff | 2026-07-23 |
+| bing × bingbot | `exact_or_suffix_else_wildcard` | `tester_observed` | S4 | robotstxtbing 0.5.0 release manifest, profile `bingbot-2026-12-26.1`; 45 of 83 accepted tester cells; the suffix forms from the B2 plans `bingbot-ua-suffix-*-v1` (ROBO-mtjcdmjm), and the dot and the digit from later tester readings no accepted cell covers (#127) | 2026-07-23, 2026-11-16 to 2026-11-26, 2026-12-12 and 2026-12-16 |
+| bing × adidxbot | `exact_or_suffix_only` | `tester_observed` | S4 | the same manifest, profile `adidxbot-2026-12-26.1`; 38 of 83 cells, first dated by the evidence cutoff; the dot and the digit as for bingbot (#127) | 2026-07-23, 2026-12-12 and 2026-12-16 |
 | yandex × YandexBot, Yandex | `prefix_else_wildcard` | `tester_observed` | S5 | profile `yandex-0.3.0`; corpus cases `ydx-crawler-yandexbot-*` (ROBO-hegmdbon, YDX-uawkbqtk); `Yandex` is the alias of the same profile | 2026-11-30 and 2026-12-04 |
 | yandex × YandexAdditionalBot | `ranked_names_only` | `tester_observed` | S5 | the same profile; 115 of 564 corpus cases, 58 of them the selection cases of those two runs; the names and two pairs were observed, other rank combinations are the library's policy (#93) | 2026-12-14 and 2026-12-17 |
 | chatgpt × ChatGPT-User → OAI-SearchBot | `exact_only` on `OAI-SearchBot` (a redirect) | `observed`; a result row's own tier is its deciding case's (section 10) | S7 | converters/openai.md, AGEN-anxylhbt: an OAI-SearchBot group binds, alone, stacked with ChatGPT-User or beside a stricter `*`; a ChatGPT-User, GPTBot or `*` group alone does not; the `*` and OAI-SearchBot cases held again on fresh hosts 2026-12-02 (ROBO-kmhnnvuf); beside an OAI-SearchBot group, a separate ChatGPT-User group neither adds nor lifts a block and `*` supplies no rules (AGEN-ypakknxh, 2026-12-07; on the strict reading, which drops the 8 API refusals of unconfirmed wording, each refused cell rests on one chat ask, which supports but does not decide it), and a `ChatGPT`, `OpenAI` or `OAI` group does not bind it (AGEN-hpjulvuu, 2026-12-07; inconclusive on the strict reading, which drops API refusals of unconfirmed wording). A group naming any other token is untested | 2026-11-13 to 2026-11-16, 2026-12-02 and 2026-12-07 |

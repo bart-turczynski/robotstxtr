@@ -160,6 +160,7 @@ test_that("a value its crawler does read as its name draws no row", {
   cases <- list(
     c("YandexBo", "YandexBot", "yandex"), c("YandexB", "Yandex", "yandex"),
     c("bingbot*", "bingbot", "bing"), c("bingbot/2.0", "bingbot", "bing"),
+    c("bingbot2", "bingbot", "bing"), c("adidxbot.x", "adidxbot", "bing"),
     c("Googlebot.", "Googlebot", "google"),
     c("Claude-User.", "Claude-User", "claude")
   )

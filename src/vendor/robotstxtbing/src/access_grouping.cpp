@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -21,25 +22,26 @@ bool is_access_record(const ClassifiedRecord& record) noexcept {
          is_recognized(record, DirectiveName::disallow);
 }
 
-// §9.3 rule 2a (BING-kjkthrqi, owner ruling 2026-12-03): a colon-less line
-// whose first OWS-delimited token is not a recognized directive name. The
-// token ends at the first OWS byte (space or tab, §9.2) only, so
-// `Disallow/x` and `Disallow\v/x` have unrecognized first tokens. The test
-// uses the lexer's own recognized-key table (ASCII case-folded, whole
-// token), so `Disallow /x` or `crawl-delay 5` is not one; `Foobar baz` is,
-// and so is a token led by a non-ASCII byte or a BOM.
-bool is_colon_less_unrecognized(const ClassifiedRecord& record) noexcept {
+// §9.3 rule 2a, the colon-less case (BING-kjkthrqi, 2026-12-03; as amended on
+// 2026-12-25). True for a line without a colon that has at least
+// two OWS-delimited tokens (space or tab, §9.2) and whose first token is
+// `Crawl-delay` or no directive name: `Foobar baz`, `Crawl-delay 5`. The name
+// test is the lexer's own recognized-key table (ASCII case-folded, whole
+// token). A line of one token is never one, whatever the token: `Foobar`,
+// `Disallow/x`. Nor is a line led by another directive name, `Disallow x`.
+bool is_colon_less_run_end(const ClassifiedRecord& record) noexcept {
   if (record.status != LexicalStatus::missing_colon) {
     return false;
   }
-  const std::string_view name = record.name;
-  std::size_t token_end = 0;
-  while (token_end < name.size() && name[token_end] != ' ' &&
-         name[token_end] != '\t') {
-    ++token_end;
+  // The lexer trims OWS and the comment, so OWS inside `name` means that a
+  // second token follows.
+  const std::size_t token_end = record.name.find_first_of(" \t");
+  if (token_end == std::string_view::npos) {
+    return false;
   }
-  return classify_directive_name(name.substr(0, token_end)) ==
-         DirectiveName::unknown;
+  const DirectiveName first =
+      classify_directive_name(record.name.substr(0, token_end));
+  return first == DirectiveName::unknown || first == DirectiveName::crawl_delay;
 }
 
 AccessValueStatus access_value_status(
@@ -61,10 +63,10 @@ AccessGroupingIr build_access_grouping_ir(
   std::optional<std::size_t> open_group;
   bool open_group_has_access = false;
   // §9.3 rule 2a: a recognized Sitemap or Crawl-delay record, an unknown
-  // field, or a colon-less line whose first token is not a recognized
-  // directive name, appearing between stacked User-agent records (after a
-  // User-agent, before this group's first retained access record) ends the
-  // stacked run. The next recognized User-agent then starts a new group.
+  // field, or a colon-less line that is_colon_less_run_end() accepts,
+  // appearing between stacked User-agent records (after a User-agent, before
+  // this group's first retained access record) ends the stacked run. The next
+  // recognized User-agent then starts a new group.
   bool stacked_run_sealed = false;
 
   for (std::size_t record_index = 0; record_index < result.records.size();
@@ -104,12 +106,10 @@ AccessGroupingIr build_access_grouping_ir(
       continue;
     }
 
-    // §9.3 rule 2a: a recognized Sitemap or Crawl-delay record, an unknown
-    // field, or a colon-less line led by an unrecognized name seals an open
-    // stacked User-agent run that has not yet retained an access record.
-    // Blank and comment records, empty-name and non-ASCII-name `Name: value`
-    // lines, and a colon-less line led by a recognized name never seal; a
-    // colon-less line led by a non-ASCII token or a BOM does seal.
+    // §9.3 rule 2a: these records seal an open stacked User-agent run that has
+    // not yet retained an access record. Blank and comment records, empty-name
+    // and non-ASCII-name `Name: value` lines, and every other colon-less line
+    // never seal.
     const bool seals_stacked_run =
         open_group.has_value() && !open_group_has_access;
 
@@ -133,7 +133,7 @@ AccessGroupingIr build_access_grouping_ir(
     }
 
     if (is_recognized(record, DirectiveName::unknown) ||
-        is_colon_less_unrecognized(record)) {
+        is_colon_less_run_end(record)) {
       if (seals_stacked_run) {
         stacked_run_sealed = true;
       }
@@ -151,7 +151,13 @@ std::optional<AccessGroupingIr> build_profile_ir(
                    })) {
     return std::nullopt;
   }
-  std::vector<ClassifiedRecord> records = ir.records;
+  // A blank line has no part in a reading, so the copy leaves it out.
+  std::vector<ClassifiedRecord> records;
+  records.reserve(ir.classified_record_count);
+  std::copy_if(ir.records.begin(), ir.records.end(),
+               std::back_inserter(records), [](const ClassifiedRecord& record) {
+                 return record.status != LexicalStatus::blank;
+               });
   for (ClassifiedRecord& record : records) {
     if (record.observed.*accepted) {
       if (record.status == LexicalStatus::missing_colon) {

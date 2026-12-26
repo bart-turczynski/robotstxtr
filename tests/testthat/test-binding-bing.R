@@ -251,7 +251,7 @@ test_that("public facade evaluates Bing on supplied and fetched 200 bodies", {
   expect_identical(fetched$url_decision, "disallow")
 })
 
-# --- Names and colon-less lines Bing's crawlers obey (robotstxtbing 0.4.0) ---
+# --- Names and colon-less lines Bing's crawlers obey (robotstxtbing 0.5.0) ---
 
 # robotstxtbing 0.4.0 spec 9.2.4, written out here as the second source beside
 # the vendored parser: Bing Webmaster Tools tester readings on two dates, not
@@ -314,6 +314,80 @@ test_that("each listed name is obeyed by Bing's own crawlers alone", {
         expect_identical(line %in% inv$rules$line,
                          obeys || name %in% bb_agent, info = info)
       }
+    }
+  }
+})
+
+# robotstxtbing 0.5.0 spec 9.3 rule 2a, 8 and 10, from tester readings on two
+# dates (`Foobar`, `Crawl-delay 5`, `2`, `.x` and a Disallow with each
+# character); the other cases are the library's inference.
+test_that("a line with no colon ends a run of names only with a second word", {
+  ends <- c("Foobar baz" = TRUE, "Crawl-delay 5" = TRUE,
+            "crawl-delay\t5" = TRUE, Foobar = FALSE, "Foobar # baz" = FALSE,
+            "Disallow/x" = FALSE, "Crawl-delay" = FALSE, "Sitemap x" = FALSE,
+            "Disallow x" = FALSE)
+  for (token in c("bingbot", "AdIdxBot", "examplebot")) {
+    for (line in names(ends)) {
+      body <- paste0("User-agent: ", token, "\n", line,
+                     "\nUser-agent: other\nDisallow: /x\n")
+      expect_identical(bb_decides(body, token),
+                       if (ends[[line]]) "allow" else "disallow",
+                       info = paste(token, line))
+    }
+  }
+})
+
+test_that("a dot or a digit after its name still names a Bing crawler", {
+  names_it <- function(token, suffix) {
+    body <- paste0("User-agent: ", token, suffix, "\nDisallow: /own\n\n",
+                   "User-agent: *\nDisallow: /star\n")
+    own <- bb_decides(body, token, "/own") == "disallow"
+    if (token != "adidxbot") {
+      # Its own group and the `*` group never both apply.
+      expect_identical(bb_decides(body, token, "/star"),
+                       if (own) "allow" else "disallow",
+                       info = paste0(token, suffix))
+    }
+    expect_identical(
+      bing_agent_reading(charToRaw(paste0(token, suffix))) == token,
+      own, info = paste0(token, suffix)
+    )
+    own
+  }
+  for (suffix in c("2", "0", "9", ".", ".x", "2.0", "2 beta")) {
+    expect_true(names_it("bingbot", suffix), info = suffix)
+    expect_true(names_it("adidxbot", suffix), info = suffix)
+    expect_identical(bb_decides(paste0("User-agent: examplebot", suffix,
+                                       "\nDisallow: /x\n"), "examplebot"),
+                     "allow", info = suffix)
+  }
+  for (suffix in c("/2.0", " 2.0", "*", "/")) {
+    expect_true(names_it("bingbot", suffix), info = suffix)
+    expect_false(names_it("adidxbot", suffix), info = suffix)
+  }
+  for (suffix in c("x", "-2", "_2", ",2", "\u0662")) {
+    expect_false(names_it("bingbot", suffix), info = suffix)
+    expect_false(names_it("adidxbot", suffix), info = suffix)
+  }
+  expect_identical(bb_decides("User-agent: ADIDXBOT2\nDisallow: /x\n",
+                              "adidxbot"), "disallow")
+})
+
+test_that("a rule with one of three more characters matches nothing on Bing", {
+  blocks <- function(char, token) {
+    path <- paste0("/c/", char, "/")
+    row <- bb_eval_one(paste0("User-agent: ", token, "\nDisallow: ", path),
+                       token, path)
+    !row$url_decision
+  }
+  for (token in c("bingbot", "adidxbot", "examplebot")) {
+    for (char in c("\u20ac", "\u2019", "\u0110")) {
+      expect_false(blocks(char, token), info = paste(token, char))
+    }
+    # Their neighbors still match as written.
+    for (char in c("\u20ab", "\u20ad", "\u2018", "\u201a", "\u010f",
+                   "\u0111")) {
+      expect_true(blocks(char, token), info = paste(token, char))
     }
   }
 })

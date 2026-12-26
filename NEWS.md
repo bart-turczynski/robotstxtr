@@ -205,10 +205,13 @@
 * `claude` reader: each invalid UTF-8 sequence in robots.txt reads as U+FFFD before matching, as Claude-User did (2026-12-07 and 2026-12-08 probes); the size limit still counts served bytes (ROBO-gjhhpmaf).
 * `robots_validate_text()` drops its Claude-User statements (wildcard inheritance, `query_slash_encoded`, the `rule_slash_split` sentence) on a body that is not valid UTF-8 (ROBO-gjhhpmaf).
 * `chatgpt` reader: an OAI-SearchBot group beside a separate ChatGPT-User group, and no group beside only `ChatGPT`, `OpenAI` or `OAI` groups, are `observed`; `wildcard_group_not_obeyed` agrees (ROBO-ljqhrlgx).
-* The `bing` backend is now robotstxtbing 0.4.0 and the `yandex` backend robotstxtyandex 0.5.0 (profile `yandex-0.3.0`); `matcher_revision` names the new pins (ROBO-jtsmzesl).
-* The `bing` backend ends a stacked `User-agent` run at an unrecognized line without a colon (ROBO-jtsmzesl).
+* The `bing` backend is now robotstxtbing 0.5.0 and the `yandex` backend robotstxtyandex 0.5.0 (profile `yandex-0.3.0`); `matcher_revision` names the new pins (ROBO-jtsmzesl).
+* The `bing` backend ends a stacked `User-agent` run at a line without a colon such as `Foo bar` or `Crawl-delay 5`, but not at a single word (#76).
 * The `yandex` backend reads `YandexBot`, with `Yandex` as its alias, selecting the group naming the longest prefix of `YandexBot/3.0`: `group_selection` `prefix_else_wildcard` (ROBO-hegmdbon).
 * The `bing` backend reads `bingbot/2.0`, `bingbot 2.0` and `bingbot*` groups as bingbot's: `group_selection` `exact_or_suffix_else_wildcard` (ROBO-mtjcdmjm).
+* The `bing` backend reads a name with a dot or a digit after it, such as `bingbot2` or `adidxbot.x`, as that crawler's; `adidxbot` now has `group_selection` `exact_or_suffix_only` (#127).
+* The `bing` backend ignores a rule that holds `€`, `’` or `Đ`, and the validator's `bing_rule_inert_unicode` reports it (#127).
+* The `bing` backend keeps less in memory while it reads a file (#129).
 * The `bing` and `yandex` backends end a line at a bare CR, so CR CR LF is two line ends (RFC 9309 §2.2) (ROBO-gwmdrbrv).
 * The `yandex` backend skips a leading byte-order mark (ROBO-kuxdvvpi).
 * The `yandex` backend trims spaces and tabs before a directive's colon (ROBO-ofsrftdt).

@@ -1,6 +1,11 @@
-# Bing's adopted inert set, robotstxtbing 0.2.0 spec section 10 (amended
-# 2026-12-03). The Disallow sweep is Tester evidence for Bingbot and
-# AdIdxBot; Allow, wildcard forms and generic tokens are inferred.
+# Bing's adopted inert set, robotstxtbing 0.5.0 spec section 10 (amended
+# 2026-12-03 and 2026-12-26), as the characters' code points. The Disallow
+# sweep is Tester evidence for Bingbot and AdIdxBot; Allow, wildcard forms and
+# generic tokens are inferred.
+bing_inert_points <- c(0x81L, 0x8DL, 0x8FL, 0x90L, 0x9DL, 0xA0L:0xFFL,
+                       0x110L, 0x301L, 0x304L, 0x305L, 0x308L, 0x30AL,
+                       0x327L, 0x2019L, 0x20ACL)
+
 # Read Bing's own field names and full physical lines, not Google's
 # prefix/typo grammar, NUL cut or 16,663-byte line buffer. `crawlers` names
 # the only Bing crawlers that read the line as a rule, where its field name is
@@ -14,26 +19,21 @@ bing_unicode_rule_diagnostic <- function(line_bytes, crawlers = NULL) {
   if (length(value) < 2L || !validation_utf8_line(value)) {
     return(NULL)
   }
-  lead <- as.integer(value[-length(value)])
-  tail <- as.integer(value[-1L])
-  hit <- which(
-    (lead == 0xC2L & tail %in% c(0x81L, 0x8DL, 0x8FL, 0x90L, 0x9DL,
-                                0xA0L:0xBFL)) |
-      (lead == 0xC3L & tail %in% 0x80L:0xBFL) |
-      (lead == 0xCCL & tail %in% c(0x81L, 0x84L, 0x85L, 0x88L, 0x8AL, 0xA7L))
-  )
+  # The value is well-formed, so its characters and their first bytes pair up.
+  start <- which(!(value >= as.raw(0x80) & value < as.raw(0xC0)))
+  points <- bing_value_points(value)
+  hit <- which(points %in% bing_inert_points & !duplicated(points))
   if (length(hit) == 0L) {
     return(NULL)
   }
-  points <- (lead[hit] - 0xC0L) * 64L + tail[hit] - 0x80L
-  first <- !duplicated(points)
-  points <- points[first]
-  hit <- hit[first]
   cap <- 10L
-  shown <- seq_len(min(length(hit), cap))
-  items <- sprintf("U+%04X (UTF-8 %02X %02X, line byte %d)",
-                   points[shown], lead[hit[shown]], tail[hit[shown]],
-                   colon + hit[shown])
+  shown <- hit[seq_len(min(length(hit), cap))]
+  utf8 <- vapply(points[shown], function(point) {
+    paste(sprintf("%02X", as.integer(charToRaw(intToUtf8(point)))),
+          collapse = " ")
+  }, "")
+  items <- sprintf("U+%04X (UTF-8 %s, line byte %d)", points[shown], utf8,
+                   colon + start[shown])
   listed <- toString(items)
   if (length(hit) > cap) {
     listed <- sprintf("%s, and %d more distinct characters", listed,
@@ -54,6 +54,13 @@ bing_unicode_rule_diagnostic <- function(line_bytes, crawlers = NULL) {
       }
     )
   )
+}
+
+# The code points of a well-formed UTF-8 value. No R string holds a NUL, so
+# one counts as a space; neither is inert.
+bing_value_points <- function(value) {
+  value[value == as.raw(0)] <- as.raw(0x20)
+  utf8ToInt(rawToChar(value))
 }
 
 # Where the key of a line Bing reads as a rule ends: at its colon or, in one
@@ -154,8 +161,8 @@ bing_raw_rule_diagnostic <- function(line_bytes, crawlers = NULL,
       "For ", paste(readers, collapse = " and "), ", the package's Bing ",
       "matcher compares this rule byte for byte, so it matches URLs that ",
       "carry its non-ASCII characters raw, not percent-encoded: raw ",
-      chars$listed, ". Bing's tester did the same for a raw rule above ",
-      "U+00FF, and matched an escaped rule only to the identically escaped ",
+      chars$listed, ". Bing's tester did the same for a raw Cyrillic ",
+      "rule, and matched an escaped rule only to the identically escaped ",
       "URL. ", bing_raw_rule_advice(value, twin, chars$escape)
     )
   )

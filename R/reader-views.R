@@ -200,22 +200,30 @@ bing_crawler_reads <- function(views) {
   })
 }
 
+# The bytes that may follow the name of each of Bing's crawlers in a User-agent
+# value that still names it, whatever comes after them: a dot or a digit for
+# both (`bingbot2`, `adidxbot.x`; robotstxtbing 0.5.0, #127), and for Bingbot
+# also `/`, a space or `*` (`bingbot/2.0`; rule B2, robotstxtbing 0.2.0,
+# ROBO-mtjcdmjm). By reading (bing_token_reading()).
+bing_name_suffixes <- list(bingbot = charToRaw("/ *.0123456789"),
+                           adidxbot = charToRaw(".0123456789"))
+
 # Which of Bing's crawlers the User-agent value `value` (raw) names, as its
-# reading (bing_token_reading()): a name in any ASCII case, and for Bingbot
-# also one followed by `/`, a space or `*` (rule B2, robotstxtbing 0.2.0,
-# ROBO-mtjcdmjm). "canonical" for any other value, `*` among them.
+# reading (bing_token_reading()): a name in any ASCII case, alone or followed
+# by one of its bing_name_suffixes. "canonical" for any other value, `*` among
+# them.
 bing_agent_reading <- function(value) {
   low <- ascii_lower_raw_v1(value)
-  bingbot <- charToRaw("bingbot")
-  n <- length(bingbot)
-  if (length(low) >= n && identical(low[seq_len(n)], bingbot) &&
-        (length(low) == n || low[[n + 1L]] %in% charToRaw("/ *"))) {
-    "bingbot"
-  } else if (identical(low, charToRaw("adidxbot"))) {
-    "adidxbot"
-  } else {
-    "canonical"
+  for (reading in names(bing_name_suffixes)) {
+    name <- charToRaw(reading)
+    n <- length(name)
+    if (length(low) >= n && identical(low[seq_len(n)], name) &&
+          (length(low) == n ||
+             low[[n + 1L]] %in% bing_name_suffixes[[reading]])) {
+      return(reading)
+    }
   }
+  "canonical"
 }
 
 # How the package's Bing matcher reads each line of `raw_lines` (Google's
@@ -248,42 +256,45 @@ bing_inventory_kinds <- function(native, raw_lines) {
   kinds[setdiff(diagnosed(c("empty_field_name", "non_ascii_field_name")),
                 read)] <- "malformed"
   bare <- other$line %in% diagnosed("missing_colon")
-  kinds[other$line[bare]] <- bing_colonless_kinds(
-    other$name_raw[bare], raw_lines[other$line[bare]]
-  )
+  kinds[other$line[bare]] <- bing_colonless_kinds(other$name_raw[bare])
   kinds
 }
 
-# What a line with no colon does to a stacked run on Bing. Its parser reports
-# the missing colon but not that effect: since robotstxtbing 0.2.0 the line
-# ends the run ("end"; rule 2a,
-# design/robotstxtbing-integration-v3-spec.md section 4), unless its first
-# word, up to a space or tab, is a recognized field name in any ASCII case.
-# Then it is read through as malformed: "malformed" for User-agent, Allow and
-# Sitemap, and "no_colon_disallow" or "no_colon_crawl_delay" for Disallow and
-# Crawl-delay, for which stack_break_lines() names the similar line Bing's
-# tester was seen to end a stacked run at. A line of the exact shape the
-# tester saw, `Crawl-delay 5` byte for byte (no other value, case or
-# spacing), is "captured_crawl_delay". The captured Disallow shape
-# (`Disallow /sn-disallow-own`: the name, one space, one path) has no kind of
-# its own: Google reads it as a rule, which ends the run there, so no stack
-# warning reaches it. `text` is each line as the parser names it (trimmed, no
-# comment), `lines` its bytes.
-bing_colonless_kinds <- function(text, lines) {
+# What a line with no colon does to a stacked run on Bing (rule 2a,
+# design/robotstxtbing-integration-v6-spec.md section 4); its parser reports the
+# missing colon, not that effect. By its first word, up to a space or tab, in
+# any ASCII case:
+# - `Crawl-delay` or no field name: the line ends the run when another word
+#   follows ("end": `Crawl-delay 5`, `Foo bar`). Alone, the line is read
+#   through: "word" for no field name, as Bing's tester read `Foobar` in two
+#   captures, "malformed" for `Crawl-delay`, which no capture covers.
+# - Another field name: read through as malformed, with or without more words,
+#   "no_colon_disallow" for Disallow, for which stack_break_lines() names the
+#   similar line Bing's tester was seen to end a stacked run at, and
+#   "malformed" for the others. The captured Disallow shape
+#   (`Disallow /sn-disallow-own`: the name, one space, one path) has no kind of
+#   its own: Google reads it as a rule, which ends the run there, so no stack
+#   warning reaches it.
+# `text` is each line as the parser names it (trimmed, no comment).
+bing_colonless_kinds <- function(text) {
   known <- c("user-agent" = "malformed", allow = "malformed",
-             sitemap = "malformed", disallow = "no_colon_disallow",
-             "crawl-delay" = "no_colon_crawl_delay")
-  word <- vapply(text, function(b) {
-    b <- b[seq_len(match(TRUE, b %in% as.raw(c(0x20, 0x09)),
-                         nomatch = length(b) + 1L) - 1L)]
+             sitemap = "malformed", disallow = "no_colon_disallow")
+  vapply(text, function(b) {
+    n <- match(TRUE, b %in% as.raw(c(0x20, 0x09)), nomatch = 0L)
+    word <- if (n > 0L) b[seq_len(n - 1L)] else b
     # A NUL or non-ASCII byte is in no field name.
-    if (any(b == as.raw(0L) | b >= as.raw(0x80))) "" else rawToChar(b)
-  }, "")
-  kinds <- unname(known[ascii_lower(word)])
-  kinds[is.na(kinds)] <- "end"
-  captured <- vapply(lines, identical, NA, charToRaw("Crawl-delay 5"))
-  kinds[captured] <- "captured_crawl_delay"
-  kinds
+    word <- if (any(word == as.raw(0L) | word >= as.raw(0x80))) "" else
+      ascii_lower(rawToChar(word))
+    if (word %in% names(known)) {
+      known[[word]]
+    } else if (n > 0L) {
+      "end"
+    } else if (word == "crawl-delay") {
+      "malformed"
+    } else {
+      "word"
+    }
+  }, "", USE.NAMES = FALSE)
 }
 
 # The lines Yandex reads as User-agent, from its own parse `native`: those of

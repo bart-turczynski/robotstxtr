@@ -219,11 +219,12 @@ says. \cr
 \code{bing_rule_inert_unicode} \tab warning \tab
 A well-formed UTF-8 Allow or Disallow value holds a character in
 the package's Bing backend's adopted inert set: U+0081, U+008D,
-U+008F, U+0090, U+009D, U+00A0--U+00FF, U+0301, U+0304, U+0305,
-U+0308, U+030A or U+0327. Names the code point, UTF-8 bytes and
-byte column. The set follows Bing Tester Disallow observations for
-Bingbot and AdIdxBot, on one or two dates per character; Allow,
-wildcard forms and generic-token behavior are inferred. This is
+U+008F, U+0090, U+009D, U+00A0--U+00FF, U+0110, U+0301, U+0304,
+U+0305, U+0308, U+030A, U+0327, U+2019 or U+20AC. Names the code
+point, UTF-8 bytes and byte column. The set follows Bing Tester
+Disallow observations for Bingbot and AdIdxBot, on one or two dates
+per character; Allow, wildcard forms and generic-token behavior are
+inferred. This is
 not verified crawler behavior. Only for a rule in a group Bingbot or
 AdIdxBot selects, as for \code{bing_rule_raw_non_ascii}: a rule in
 a group neither selects, or before any User-agent line, gets no
@@ -245,7 +246,7 @@ rule only another Bing token reads gets no row, and so does a body
 the package's Bing parser refuses. For them the
 package's Bing matcher compares the rule byte for byte, so it matches
 the raw URL but not the percent-encoded one, which Google's matcher
-blocks; Bing's tester did the same for a raw rule above U+00FF, and
+blocks; Bing's tester did the same for a raw Cyrillic rule, and
 matched an escaped rule only to the identically escaped URL. Names
 the crawlers and each character's code point, UTF-8 bytes and byte
 column, and advises adding the escaped form while keeping the raw
@@ -864,9 +865,8 @@ A User-agent line joins the open group across a directive such as
 Sitemap or Crawl-delay, so that group's rules also reach the agents
 before it; the message names those agents, the rule lines, a full
 block, and where Bing and Yandex end the group, or that their reading
-of a line is untested (for a colon-less \verb{Crawl-delay 5}, what Bing's
-tester did with one there; for another colon-less Disallow or
-Crawl-delay, the similar line the tester saw).
+of a line is untested (for a colon-less Disallow, with the similar line
+Bing's tester saw).
 Anchored on the joined line. \cr
 \code{user_agent_joined_across_blank} \tab info \tab
 A User-agent line shares a group with the agents before it across
@@ -1415,7 +1415,8 @@ crawlers the groups of other names than their own too (\code{YandexAdditional} f
 \code{YandexAdditionalBot}), or prefers one name to another (\code{YandexBot} to
 \code{Yandex}, \code{YandexBot/3.0} to \code{YandexBot}); it ends a group at a blank or
 comment line between two User-agent lines, and reads no misspelled
-\verb{UserAgent:} line. Bing's knows AdIdxBot by its exact name only. ChatGPT-User
+\verb{UserAgent:} line. Bing's knows AdIdxBot by its name alone or before a dot or
+a digit, not by \code{adidxbot/2.0}. ChatGPT-User
 obeys \code{OAI-SearchBot} groups, and GoogleAgent-URLContext \code{Google-Extended}
 ones.
 
@@ -1462,19 +1463,16 @@ is named as untested on Yandex instead, and one the package's Bing
 matcher reads as malformed (an empty name, a name outside ASCII, or no
 colon after a recognized field name; a byte-order mark leading line 1
 among them; \code{design/robotstxtbing-v2-spec.md} section 9.2) as untested on
-Bing. On one capture date (2026-12-12), Bing's tester ended a run of
-stacked User-agent lines at a colon-less \code{Disallow /x} and at a
-colon-less \verb{Crawl-delay 5}, the second for a cause the capture leaves
-open. The package's Bing matcher ends the run at the first for Bingbot and
-AdIdxBot, and reads through it for any other crawler and through the second
-for all of them. A line of
-exactly \verb{Crawl-delay 5}, byte for byte, is said to end the run there
-instead; any other colon-less Disallow or
-Crawl-delay line stays untested, and the message names the similar line
-the tester saw. (A colon-less \code{Disallow /x} is a rule to Google, so no
-stack message reaches it.) A line with no colon led by any other word ends
-the
-group on Bing (rule 2a, robotstxtbing 0.2.0). A
+Bing. In two captures (2026-12-12 and 2026-12-16), Bing's tester ended a run
+of stacked User-agent lines at a colon-less \code{Disallow /x} and at a
+colon-less \verb{Crawl-delay 5}, and read through a line of one unknown word. The
+package's Bing matcher ends the run at the first for Bingbot and AdIdxBot
+only, and does as the tester did with the other two for every crawler. A
+colon-less Disallow that is no rule to it stays untested, and the message
+names the similar line the tester saw. (A colon-less \code{Disallow /x} is a rule
+to Google, so no stack message reaches it.) \code{Crawl-delay} or an unknown word
+ends the group on Bing when more words follow it on a line with no colon
+(rule 2a, robotstxtbing 0.5.0). A
 User-agent line Bing or Yandex does not read as one is said to be so, and so
 is a parser that joins the lines but, at a later User-agent line, starts
 another group that takes rules from theirs. Another
@@ -1506,12 +1504,11 @@ colon and an ASCII name but User-agent, Allow and Disallow, a
 \code{User-agent} typo among them, but for those that Bingbot and AdIdxBot
 obey, below (\code{design/engine-disagreements.md} class 1; a
 line it reads as malformed, an empty name, a name outside ASCII or no
-colon after a recognized field name, is named as untested on Bing instead
-(a colon-less \verb{Crawl-delay 5} with what Bing's tester did with one, and
-another colon-less Disallow or Crawl-delay with the similar line, as
-above),
-a line with no colon led by any other word ends the group there (rule
-2a), and a crawler on a line Bing
+colon after a recognized field name, is named as untested on Bing instead,
+a colon-less Disallow with the similar line, as above;
+a line with no colon ends the group there when more words follow
+\code{Crawl-delay} or an unknown word, and is read through when an unknown word
+stands alone, rule 2a), and a crawler on a line Bing
 or Yandex does not read as User-agent gets nothing there, while one
 whose break is followed by no line it reads as User-agent before the
 rules still gets them); an info when only blank or comment lines do,
@@ -1541,8 +1538,7 @@ reads it as lifting any block that line brings
 run is offered only to agents meant to
 share them, since it makes the User-agent lines adjacent, and only when
 no other line left in the group, from its first line to its first rule,
-still ends it on Bing, is untested there or, as \verb{Crawl-delay 5}, ended one
-on Bing's tester; it
+still ends it on Bing or is untested there; it
 names Yandex as reading
 one group only when no blank, comment or other line left does so there.
 What Bing and Yandex give is read from the last line naming each earlier
@@ -1789,9 +1785,10 @@ When an earlier group with the
 rule shares a whole value with the repeat's group, as \code{User-agent: Foo}
 beside \code{User-agent: Foo} and \verb{User-agent: 1bot} does, a matcher that
 compares the whole value merges them too, and the row keeps the plain
-message. A value the package's Bing matcher reads as bingbot (rule B2:
-the token followed by \code{/}, a space or \code{*}, as in \code{bingbot/2.0}) shares
-bingbot's whole value here, so \code{bingbot} beside \code{bingbot/2.0} also keeps
+message. A value the package's Bing matcher reads as one of its crawlers
+(\code{bingbot} followed by \code{/}, a space, \code{*}, a dot or a digit, as in
+\code{bingbot/2.0}; \code{adidxbot} followed by a dot or a digit) shares that
+crawler's whole value here, so \code{bingbot} beside \code{bingbot/2.0} also keeps
 the plain message. So do \code{YandexAdditionalBot}, \verb{YandexAdditionalBot/},
 \code{YandexAdditionalBot/1} and \code{YandexAdditionalBot/1.}, which the package's
 Yandex matcher reads as one name, and so do \code{YandexAdditional},
@@ -1825,9 +1822,9 @@ suggests no rewrite.
 Groups merge here on the whole User-agent value, folded to ASCII lower
 case, so a twin only Google's cut merge supplies keeps the row, as a
 matcher that compares the whole value, such as the package's Yandex
-matcher, misses the URL. A value Bing reads as bingbot (rule B2: the
-token followed by \code{/}, a space or \code{*}, as in \code{bingbot/1.0}) merges with
-bingbot's groups, as the package's Bing matcher merges them, and
+matcher, misses the URL. A value Bing reads as one of its crawlers, above,
+such as \code{bingbot/1.0}, merges with that crawler's groups, as the package's
+Bing matcher merges them, and
 \code{YandexAdditionalBot/1} with \code{YandexAdditionalBot}'s, as its Yandex
 matcher does. \code{*}
 and named crawlers are kept apart. A group no crawler reads, as under an
@@ -1883,8 +1880,8 @@ are compared, so a deeper rule (\verb{Allow: /x/y}) changes nothing. Groups
 merge as the matchers merge them, every row keeps the original line
 numbers, and a row is reported only where every crawler the group names
 agrees. \code{rule_slash_pair} merges on the whole User-agent value, a value
-the package's Bing matcher reads as bingbot (rule B2, as in
-\code{bingbot/2.0}) merging with \code{bingbot}, and one its Yandex matcher ranks
+the package's Bing matcher reads as one of its crawlers (\code{bingbot/2.0})
+merging with that crawler's name, and one its Yandex matcher ranks
 with \code{YandexAdditionalBot} (\code{YandexAdditionalBot/1}) with that, so a pair
 only Google's cut merge forms gets no row; \code{rule_slash_split} is
 reported only where the whole-value merge and Google's merge give the

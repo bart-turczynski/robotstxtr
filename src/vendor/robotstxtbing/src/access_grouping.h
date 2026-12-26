@@ -57,9 +57,10 @@ AccessGroupingIr build_access_grouping_ir(
 
 // The same body as one profile reads it (spec 9.2.4; BING-rmlmuqxr): every
 // record whose observed name that profile accepts takes the directive it stands
-// for, and the records are grouped again by the same rules. `accepted` is
-// `&ObservedName::bingbot` or `&ObservedName::adidxbot`. Nothing when the body
-// holds no such record: `ir` is then the profile's reading too.
+// for, and the records are grouped again by the same rules. It holds no blank
+// records. `accepted` is `&ObservedName::bingbot` or `&ObservedName::adidxbot`.
+// Nothing when the body holds no such record: `ir` is then the profile's
+// reading too.
 std::optional<AccessGroupingIr> build_profile_ir(
     const AccessGroupingIr& ir, bool ObservedName::*accepted);
 

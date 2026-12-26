@@ -1,4 +1,5 @@
-# Evidence: robotstxtbing 0.2.0 spec section 10, amendment 2026-12-03;
+# Evidence: robotstxtbing 0.5.0 spec section 10, amendments 2026-12-03 and
+# 2026-12-26 (U+0110, U+2019 and U+20AC);
 # bingbot-latin1-sweep-served-v1 and adidxbot-latin1-sweep-served-v1,
 # units u-0080..u-00ff, u-0300..u-036f and m-00e9/m-0301.
 # The 2026-12-02 DECISIONS entry records the later-date 51-unit sample
@@ -15,9 +16,10 @@ bing_raw_rows <- function(report) {
 
 test_that("the warning follows the adopted sweep set and keeps UTF-8 valid", {
   # Every Latin-1 and combining sweep unit, plus higher-scalar controls.
-  points <- c(0x80:0x100, 0x300:0x370, 0x43F, 0x4E00, 0x1F600)
-  affected <- c(0x81, 0x8D, 0x8F, 0x90, 0x9D, 0xA0:0xFF,
-                0x301, 0x304, 0x305, 0x308, 0x30A, 0x327)
+  points <- c(0x80:0x100, 0x10F:0x111, 0x300:0x370, 0x43F, 0x2018:0x201A,
+              0x20AB:0x20AD, 0x4E00, 0x1F600)
+  affected <- c(0x81, 0x8D, 0x8F, 0x90, 0x9D, 0xA0:0xFF, 0x110,
+                0x301, 0x304, 0x305, 0x308, 0x30A, 0x327, 0x2019, 0x20AC)
   rules <- paste0("Disallow: /u/", sprintf("%04x", points), "/",
                   intToUtf8(points, multiple = TRUE), "/")
   body <- paste(c("User-agent: bingbot", rules, ""), collapse = "\n")
@@ -53,6 +55,18 @@ test_that("canonical message: bing_rule_inert_unicode", {
                fixed = TRUE)
   expect_match(rows$message[[2L]], "Allow, wildcard forms", fixed = TRUE)
   expect_snapshot(rows$message[[1L]])
+  # Characters of one, two, three and four bytes before each of the set; the
+  # second euro sign gets no entry of its own.
+  rows <- bing_unicode_rows(robots_validate_text(paste0(
+    "User-agent: bingbot\n",
+    "Disallow: /\U0001f600\u2019s/\u0110\u20ac\u20ac\u00e9\n"
+  )))
+  expect_match(rows$message, fixed = TRUE, paste0(
+    "contains U+2019 (UTF-8 E2 80 99, line byte 16), ",
+    "U+0110 (UTF-8 C4 90, line byte 21), ",
+    "U+20AC (UTF-8 E2 82 AC, line byte 23), ",
+    "U+00E9 (UTF-8 C3 A9, line byte 29). "
+  ))
 })
 
 test_that("Bing grammar, comments and encoded controls avoid false warnings", {

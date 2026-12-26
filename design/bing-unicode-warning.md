@@ -6,13 +6,15 @@ Disallow rule inert in the package's Bing backend. The document's
 `encoding` remains `utf-8` when its bytes are well-formed.
 
 The authority is the adopted [robotstxtbing contract, section 10's
-2026-12-03 amendment](robotstxtbing-v2-spec.md), unchanged in 0.4.0 and
-imported through [integration contract v5](robotstxtbing-integration-v5-spec.md),
-with payload commit `10a9404875aa0e89962831c500d2a5fb1677aff8`. This implements
-ROBO-wrlaufai; the backend adoption was ROBO-spssfbdo. No matcher changes.
+2026-12-03 and 2026-12-26 amendments](robotstxtbing-v2-spec.md), imported
+through [integration contract v6](robotstxtbing-integration-v6-spec.md), with
+payload commit `c9245103e4daf6604ab6c2752435112a3905c1c7`. This implements
+ROBO-wrlaufai; the backend adoption was ROBO-spssfbdo, and robotstxtbing 0.5.0
+added three characters (#127). No matcher changes.
 
 The exact set is U+0081, U+008D, U+008F, U+0090, U+009D;
-U+00A0–U+00FF; U+0301, U+0304, U+0305, U+0308, U+030A and U+0327.
+U+00A0–U+00FF; U+0110; U+0301, U+0304, U+0305, U+0308, U+030A and U+0327;
+U+2019 and U+20AC.
 U+0080, the other C1 characters, the other combining marks and higher
 scalars are controls, not additional affected ranges.
 
@@ -27,6 +29,7 @@ record BING-snztgvmf's finalized sweep and BING-yhfmjkuj's owner adoption:
 | Literal Disallow containing U+00A0, U+00AD, U+00C0, U+00D7, U+00DF, U+00E9, U+00F7 or U+00FF | Same two-date sample |
 | Literal Disallow containing the other 88 members of U+00A0–U+00FF | Single date per profile; explicit owner exception |
 | Mid-rule U+00A0, U+00AD, U+00E9, U+00FF or U+0301 | Two dates, both profiles |
+| Literal Disallow containing U+0110, U+2019 or U+20AC | Two dates, both profiles (2026-12-12 and 2026-12-16) |
 | Allow, wildcard forms and generic-token behavior | Adopted inference; the earlier `unicode-v1` terminal-dollar cells agree |
 
 The durable observation plans are `bingbot-latin1-sweep-served-v1` and

@@ -546,7 +546,7 @@ Bing's view (ROBO-clmquwuo, 2026-12-07) is its core's own parse inventory
 `tokens` need, since Bingbot and AdIdxBot obey some misspelled field names and
 colon-less lines that no other token does (ROBO-tteivedo, #86). Its
 `reader_view` is `bing` for `bingbot`, `bing_adidxbot` for `adidxbot` and
-`bing_other` for any other token (#96); the first two agree under
+`bing_other` for any other token (#96); the first two agree since
 robotstxtbing 0.4.0 but for the groups their tokens select, and stay apart
 since a later release may part them. A document Bing evaluates has a view
 under each. Each is over the whole body (the core has
