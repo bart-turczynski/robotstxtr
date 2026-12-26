@@ -259,39 +259,14 @@ rfc9309_utf8_invalid_v1 <- function(b) {
 
 # --- The request target (3.2, step 1) ----------------------------------------
 
-# The path and query of `url` as bytes: from the first `/` after the
-# authority, or the first `/` with no authority; the fragment dropped; an
-# empty path read as `/`.
+# The path and query of `url` as bytes, split as every other part of the
+# package splits a URL (url_target_parts_v1()): the path from the first `/`
+# after the authority, or the first `/` before the query with no authority; an
+# empty path read as `/`; the fragment dropped.
 rfc9309_request_target_v1 <- function(url) {
-  b <- charToRaw(url_native_as_utf8_v1(url))
-  v <- as.integer(b)
-  n <- length(v)
-  start <- 1L
-  scheme <- regexpr("^[A-Za-z][A-Za-z0-9+.-]*://", rawToChar(b[v < 0x80L]),
-                    useBytes = TRUE)
-  rest <- if (n > 0L) {
-    authority <- 0L
-    if (scheme > 0L) {
-      authority <- attr(scheme, "match.length") + 1L
-      ends <- which(v %in% c(0x2FL, 0x3FL, 0x23L))
-      ends <- ends[ends >= authority]
-      start <- if (length(ends) > 0L) ends[[1L]] else n + 1L
-    } else {
-      slash <- which(v == 0x2FL)
-      start <- if (length(slash) > 0L) slash[[1L]] else n + 1L
-    }
-    if (start <= n) b[start:n] else raw(0)
-  } else {
-    raw(0)
-  }
-  hash <- which(rest == as.raw(0x23))
-  if (length(hash) > 0L) {
-    rest <- rest[seq_len(hash[[1L]] - 1L)]
-  }
-  if (length(rest) == 0L || rest[[1L]] != as.raw(0x2F)) {
-    rest <- c(as.raw(0x2F), rest)
-  }
-  rest
+  parts <- url_target_parts_v1(charToRaw(url_native_as_utf8_v1(url)))
+  path <- if (length(parts$path) == 0L) as.raw(0x2F) else parts$path
+  c(path, parts$query)
 }
 
 # --- Stage 1: the body to lines ----------------------------------------------

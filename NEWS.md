@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* `robots_evaluate_text_v1()` with the `rfc9309` matcher takes the right path from a URL without a scheme that starts with `//` or whose first `/` is in the query, as with Google's: `//a.test/private` is `/private`, and `a.test?next=/private` is `/?next=/private` (#141).
+
 * The `rfc9309` matcher lets an `Allow` or `Disallow` line it can't read (white space inside, no leading `/`, a bad byte) end the list of `User-agent` lines, as every engine's matcher does. With `Disallow: /my folder/` as its only rule, a crawler no longer gets the next crawler's rules. The other reading is the new point `refused_rule` in `rfc9309_basis_points` (#136).
 
 * The `rfc9309` matcher reads a `%` without two hex digits after it as a plain `%`, as every engine's matcher does: `Disallow: /e/%$` no longer blocks `/e/%25`. The other reading is the new point `lone_percent` in `rfc9309_basis_points` (#126).

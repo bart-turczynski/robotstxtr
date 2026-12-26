@@ -233,8 +233,8 @@ this is the rfc9309 backend's encoding.
 The steps, under `p`:
 
 1. **Target.** From `matcher_url`, take the path, from the first `/` after the authority, or from
-   the first `/` when there is no authority, as ADR 0002 §4 reads such input. Keep a `?` and the
-   query. Drop a `#` and everything after it. An empty path is `/`.
+   the first `/` before any `?` when there is no authority, as ADR 0002 §4 reads such input (`//h`
+   holds one). Keep a `?` and the query. Drop a `#` and everything after it. An empty path is `/`.
 2. **Rule operators first.** In a rule, a raw `*` and a raw `$` are operators (§2.2.3). They are
    recognized from the rule's spelling before anything is decoded. `%2A` and `%24` are never
    operators (see the closing paragraph of 4.7).
