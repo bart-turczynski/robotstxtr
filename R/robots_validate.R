@@ -1151,6 +1151,16 @@ validation_unsupported <- c(
 #'     not read as rules, or in a group the NUL changes, are counted; a value
 #'     the NUL only shortens is not. Reported even for a body cut at
 #'     \code{max_bytes}. \cr
+#'   \code{file_over_size_limit} \tab warning \tab
+#'     The file is longer than a crawler takes. Google reads its first 512,000
+#'     bytes, and the message names the last line in them: the group and rule
+#'     codes above read the lines up to there and no later one, also where they
+#'     speak of another crawler, such as Bing's, whose matcher in this package
+#'     reads the whole file. Yandex documents a limit of 500 KB. Claude-User was
+#'     observed to fetch no page of a site whose file is over 500,000 bytes, so
+#'     above that size no row says what it may fetch. One per file. Not
+#'     reported for an HTML body in the default view, whose rows name the
+#'     readers of each line. \cr
 #'   \code{body_truncated} \tab warning \tab
 #'     The body exceeded \code{max_bytes}; only lines before the cut were read
 #'     (beside \code{compressed_body}, none was, and the row says so). The
@@ -5565,9 +5575,6 @@ ai_reader_tokens <- function() {
 # from the value (`agents$key`, ASCII case-insensitive, RFC 9309 section
 # 2.2.1), so `chatgpt-user` and `ChatGPT-User/1.0` name ChatGPT-User. A line
 # whose token runs on into a glued directive key (`misnamed`) names no crawler.
-# `read` (one per User-agent line, TRUE where the line ends inside Google's
-# 512,000 bytes) keeps a line past them out of all three checks: Google does
-# not read it.
 # - named_group_not_obeyed (warning): one per file, on the first
 #   ChatGPT-User line of the first group naming ChatGPT-User and not
 #   OAI-SearchBot, with a count of the other such groups, so a file of many
@@ -5588,18 +5595,15 @@ ai_reader_tokens <- function() {
 #   google_agent_literal() of the User-agent lines.
 # Each is a pass over the lines and rules, so linear in both. A cut body is
 # skipped by the caller: a line past the cut could name the missing token.
-ai_reader_group_diagnostics <- function(groups, read = NULL, literal) {
+ai_reader_group_diagnostics <- function(groups, literal) {
   all_agents <- groups$agents
-  if (is.null(read)) {
-    read <- rep(TRUE, nrow(all_agents))
-  }
-  agents <- all_agents[nzchar(all_agents$key) & !all_agents$misnamed & read, ,
+  agents <- all_agents[nzchar(all_agents$key) & !all_agents$misnamed, ,
                        drop = FALSE]
   search_groups <- unique(agents$group[agents$key == "oai-searchbot"])
   found <- c(
     list(ai_training_rows(), chatgpt_user_group_row(agents, search_groups)),
     if (length(search_groups) == 0L) {
-      list(chatgpt_wildcard_group_row(groups, agents, read))
+      list(chatgpt_wildcard_group_row(groups, agents))
     },
     agent_family_partial_rows(agents, function(tokens) {
       literal(tokens)[match(agents$line, all_agents$line)]
@@ -5661,13 +5665,10 @@ chatgpt_user_group_row <- function(agents, search_groups) {
 
 # wildcard_group_not_obeyed, for a file where no group names OAI-SearchBot:
 # NULL when its `*` groups restrict nothing.
-chatgpt_wildcard_group_row <- function(groups, agents, read) {
+chatgpt_wildcard_group_row <- function(groups, agents) {
   all_agents <- groups$agents
   rules <- groups$rules
   global <- groups$groups$group[groups$groups$global]
-  if (!all(read)) {
-    global <- global[global %in% all_agents$group[all_agents$global & read]]
-  }
   # A Disallow that a byte-identical Allow in the `*` groups ties
   # restricts nothing: the Allow wins the tie (disallow_tied_by_allow).
   allowed <- rules$value[rules$type == "allow" & !rules$empty &
@@ -5760,34 +5761,24 @@ agent_family_partial_rows <- function(agents, literal) {
 # - Only Disallows count: an Allow never does. Those `skip` names (a
 #   Disallow an identical Allow ties, which restricts nothing) are left out.
 # - The groups are Claude-User's, as slash_claude_applies() picks them:
-#   those naming it when any group does, else the `*` groups. `read` (one
-#   per User-agent line) and `rule_read` (one per rule) are FALSE for a line
-#   ending past Google's 512,000 bytes, which then does not count: a
-#   Claude-User line past them leaves Claude-User to `*`.
+#   those naming it when any group does, else the `*` groups.
 # One warning per file, on the first such Disallow, with a count of the
 # other lines, so a file of many is not flooded. Linear in the lines.
 # - When another of those groups' Disallows already matches every URL the
 #   first line is written for, the message names its line (ROBO-gsidvwio):
 #   query_slash_cover().
-query_slash_diagnostics <- function(groups, read = NULL, rule_read = NULL,
-                                    skip = integer()) {
+query_slash_diagnostics <- function(groups, skip = integer()) {
   agents <- groups$agents
   rules <- groups$rules
-  if (is.null(read)) {
-    read <- rep(TRUE, nrow(agents))
-  }
-  if (is.null(rule_read)) {
-    rule_read <- rep(TRUE, nrow(rules))
-  }
-  named <- agents$key == "claude-user" & !agents$misnamed & read
+  named <- agents$key == "claude-user" & !agents$misnamed
   applies <- if (any(named)) {
     unique(agents$group[named])
   } else {
-    unique(agents$group[agents$global & read])
+    unique(agents$group[agents$global])
   }
   value <- rules$value
   query <- sub("^[^?]*[?]", "", value, useBytes = TRUE)
-  hit <- which(rules$type == "disallow" & !rules$empty & rule_read &
+  hit <- which(rules$type == "disallow" & !rules$empty &
                  rules$group %in% applies & !rules$line %in% skip &
                  (startsWith(value, "/") | startsWith(value, "*")) &
                  grepl("?", value, fixed = TRUE) &
@@ -5796,7 +5787,7 @@ query_slash_diagnostics <- function(groups, read = NULL, rule_read = NULL,
     return(ai_training_rows())
   }
   others <- length(hit) - 1L
-  mine <- !rules$empty & rule_read & rules$group %in% applies
+  mine <- !rules$empty & rules$group %in% applies
   cover <- query_slash_cover(
     value[[hit[[1L]]]],
     which(rules$type == "disallow" & mine & !rules$line %in% skip),

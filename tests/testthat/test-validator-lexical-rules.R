@@ -482,12 +482,10 @@ test_that("no row points to a directive_in_value row that is not there", {
   window <- 512000L
   expect_match(row(window, agent), "see the directive_in_value row.",
                fixed = TRUE)
+  # Google reads no group on a line past the window, so none loses the `*`
+  # rules there (#134).
   for (end in window + c(1L, 100L)) {
-    message <- row(end, agent)
-    # The row is still there, and names the crawler as Google would.
-    expect_match(message, "`?Foo`?")
-    expect_no_match(message, "directive_in_value|user_agent_cut")
-    expect_no_match(message, "Foo Disallow", fixed = TRUE)
+    expect_length(row(end, agent), 0L)
   }
   # Nor does the row on a rule repeated only where Google cuts two values.
   repeated <- function(end) {
@@ -496,14 +494,11 @@ test_that("no row points to a directive_in_value row that is not there", {
     rows <- robots_validate_text(bytes)$diagnostics
     rows$message[rows$code == "duplicate_rule"]
   }
-  expect_match(repeated(window), "see the directive_in_value rows.",
+  expect_match(repeated(window - 100L), "see the directive_in_value rows.",
                fixed = TRUE)
-  expect_match(repeated(window + 1L), "there it is not a repeat.",
-               fixed = TRUE)
+  expect_length(repeated(window + 1L), 0L)
   # A value that is only cut has its own row there, and none past the window.
   expect_match(row(window, "User-agent: Foo/1.0"),
                "see the user_agent_cut row.", fixed = TRUE)
-  message <- row(window + 1L, "User-agent: Foo/1.0")
-  expect_match(message, "Foo/1.0", fixed = TRUE)
-  expect_no_match(message, "directive_in_value|user_agent_cut")
+  expect_length(row(window + 1L, "User-agent: Foo/1.0"), 0L)
 })

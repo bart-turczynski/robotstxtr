@@ -70,7 +70,8 @@ validation_log <- function(raw_lines) {
 # values holding a second directive key), `has_bom`, `bom_lines` (those with a
 # mark out of place, misplaced_bom_lines()), `nul_counts` (by line),
 # `bad_utf8` (the lines that are not well-formed UTF-8), `body_truncated`,
-# `over_window` (the stored body is longer than Google's window) and `own`,
+# `over_window` (the stored body is longer than Google's window),
+# `claude_refuses` (it is longer than Claude's fetcher takes) and `own`,
 # the crawlers with a reader of their own (own_readers(), within `budget`).
 validation_document <- function(bytes, stored_bytes, body_truncated,
                                 budget = NULL) {
@@ -96,7 +97,9 @@ validation_document <- function(bytes, stored_bytes, body_truncated,
     # sequence a NUL splits (`\xC3\0\xA9`) is not (ROBO-xuusttbp).
     bad_utf8 = which(!vapply(raw_lines, validation_utf8_line, logical(1L))),
     body_truncated = body_truncated,
-    over_window = length(stored_bytes) > google_body_limit()
+    over_window = length(stored_bytes) > google_body_limit(),
+    claude_refuses = file_over_size(length(stored_bytes), body_truncated,
+                                    claude_refusal_limit_v1())
   )
   doc$own <- own_readers(doc, budget)
   doc
@@ -1023,6 +1026,7 @@ report_whole_file <- function(doc, directives, log, raw_input, http_status) {
     )
   }
   report_missing_rules(doc, rule_count, log)
+  report_size_limits(doc, log)
   list(html = html, wide = wide)
 }
 
@@ -1104,6 +1108,44 @@ report_missing_rules <- function(doc, rule_count, log) {
              "restrictions on crawling.")
     )
   }
+}
+
+# Whether a file of which `stored` bytes were kept is longer than `limit`: a
+# body `cut` at max_bytes has at least one byte more.
+file_over_size <- function(stored, cut, limit) {
+  stored > limit || (cut && stored >= limit)
+}
+
+# The file_over_size_limit row (#134): what Google, Yandex and Claude's fetcher
+# make of a file longer than they take, and what the other rows then speak of.
+# A crawler that refuses the file is in none of them.
+report_size_limits <- function(doc, log) {
+  if (!doc$claude_refuses) {
+    return(invisible())
+  }
+  size <- function(n) formatC(n, format = "d", big.mark = ",")
+  unread <- which(!doc$inside)
+  log$add(NA_integer_, "warning", "file_over_size_limit", NA_character_, paste0(
+    "The file is ", if (doc$body_truncated) "more than ",
+    size(length(doc$stored_bytes)), " bytes long.",
+    if (length(unread) > 0L) {
+      sprintf(paste(
+        " Google reads the first %s bytes only, up to line %d; the package's",
+        "Bing matcher reads the whole file. The rows about groups and rules",
+        "speak of the lines up to there, for every crawler; a row on a later",
+        "line says how that line is written, not what Google does with it."
+      ), size(google_body_limit()), unread[[1L]] - 1L)
+    },
+    if (doc$over_window) {
+      paste(" Yandex documents that it takes a file over 500 KB as one that",
+            "allows everything.")
+    },
+    sprintf(paste(
+      " Claude-User, Anthropic's fetcher, was observed to fetch no page of a",
+      "site whose file is over %s bytes, whatever its rules say, so no row",
+      "speaks for it."
+    ), size(claude_refusal_limit_v1()))
+  ))
 }
 
 # How many Allow and Disallow rules appear only once the NULs are removed.

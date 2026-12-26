@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: new `file_over_size_limit` reports a file longer than Google or Claude's fetcher takes, and the group and rule checks no longer read the lines Google does not (#134).
+
 * Validator: `user_agent_cut` says which matchers obey `User-agent: * (all)` or `bingbot/2.0`, and a misspelled `YandexAdditional` is no longer said to get the `*` group (#133).
 
 * Validator: `wildcard_disallows_not_inherited` and `allow_reopens_wildcard_disallow` name the rules to repeat or remove only where the matchers confirm the result, `*` Allows among them; a group let into a closed site gets an info without advice (#130).

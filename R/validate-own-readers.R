@@ -133,8 +133,10 @@ own_named_parts <- function(doc, most) {
   bing <- lapply(by$bing, function(own) {
     own_native_part("bing", own, doc$views(own)$native, 1L)
   })
-  fetchers <- lapply(match(unlist(by[ai_fetcher_readers$reader]),
-                           ai_fetcher_readers$key),
+  asked <- ai_fetcher_readers$reader
+  # Claude's fetcher refuses a long file, whatever its rules.
+  asked <- asked[!(asked == "claude" & doc$claude_refuses)]
+  fetchers <- lapply(match(unlist(by[asked]), ai_fetcher_readers$key),
                      function(k) own_fetcher_part(doc, ai_fetcher_readers[k, ]))
   c(own_yandex_part(doc, by$yandex, most), bing[lengths(bing) > 0L], fetchers)
 }

@@ -349,8 +349,19 @@ check_list <- function(found) {
 # validate_document_bytes().
 # Which lines a check leaves to another is decided here and passed on: one
 # line, one report. The runner knows nothing of it.
+# Of a file longer than Google reads, the checks get the lines it reads, and
+# the file_over_size_limit row says so (#134). Only the near-miss rows and
+# those on an Allow for some readers see the whole file: they say themselves
+# what lies past the window.
 run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
                                   budget = NULL, extra_crawlers = NULL) {
+  whole <- doc
+  whole_stated <- known$prefix_stated
+  if (doc$over_window) {
+    doc <- validation_document(google_body_window(doc$bytes), doc$stored_bytes,
+                               doc$body_truncated, budget)
+    known <- validation_known_findings(doc)
+  }
   bytes <- doc$bytes
   raw_lines <- doc$raw_lines
   groups <- doc$groups
@@ -364,36 +375,33 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   nul_reading <- nul_reading_sentence(nul_lines)
   run_check <- validation_runner(body_truncated, nul_reading, add_rows)
 
-  # A `*` group Google reads (ROBO-vcyuktrf): in a body over its 512,000
-  # bytes, only one whose `User-agent: *` line ends inside them, for the
-  # rows' sentences on where a crawler no group names goes.
-  # `agent_read`: each User-agent line ends inside them, for the AI-reader
-  # rows, which count only those lines (ROBO-frmysrfv).
-  agent_read <- doc$inside[agents$line]
-  has_global_group <- any(groups$groups$global)
-  global_read <- has_global_group && any(agent_read[agents$global])
+  # For the rows' sentences on where a crawler no group names goes: whether
+  # the file has a `*` group, and one Google reads (ROBO-vcyuktrf).
+  has_global_group <- any(whole$groups$groups$global)
+  global_read <- any(groups$groups$global)
   # Claude-User reads a body that is not valid UTF-8 otherwise than these
-  # checks do, so its statements are left out there.
-  claude_user <- claude_reads_bytes(bytes)
+  # checks do, and refuses a long one, so its statements are left out there.
+  claude_reads <- claude_reads_bytes(whole$bytes)
+  claude_user <- claude_reads && !doc$claude_refuses
 
   # Google's matcher reads a User-agent value only up to its first byte
   # outside [A-Za-z_-], so the group names another crawler than written,
   # or none (ROBO-zvhrayhx); the row states the effect and is a warning
-  # only when a Google crawler reads the cut (ROBO-txnzyugl). A line past
-  # Google's window is not `noted`, so it gets no row. A versioned ClaudeBot
-  # value is a warning: ClaudeBot reads the whole value, so the line does not
-  # name it (ROBO-frmysrfv).
+  # only when a Google crawler reads the cut (ROBO-txnzyugl). A versioned
+  # ClaudeBot value is a warning: ClaudeBot reads the whole value, so the line
+  # does not name it (ROBO-frmysrfv).
   run_check("user_agent_cut", check_frame(rbind(
     user_agent_cut_rows(
       agents, has_global_group, groups$groups$group[groups$groups$global],
       over_window, global_read = global_read,
-      whole_value = claudebot_versioned_rows(groups,
-                                             truncated = body_truncated,
-                                             read = agent_read)
+      whole_value = claudebot_versioned_rows(
+        whole$groups, truncated = body_truncated,
+        read = whole$inside[whole$groups$agents$line]
+      )
     ),
     # The other way round: Google's matcher alone reads `* (all robots)` as
     # `*` (#133).
-    agent_star_tail_rows(agents[agent_read, , drop = FALSE])
+    agent_star_tail_rows(agents)
   )))
   # A value holding a second directive key (ROBO-bkzqgvai): on a User-agent
   # line it takes the user_agent_cut row's place.
@@ -404,8 +412,9 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # (ROBO-zinrdljp), after the rows on its odd characters. The next check
   # leaves its lines out.
   near_miss <- user_agent_near_miss_rows(
-    groups, raw_lines, bytes, agent_read, extra_crawlers,
-    truncated = body_truncated, fetched = fetched, claude_user = claude_user,
+    whole$groups, whole$raw_lines, whole$bytes,
+    whole$inside[whole$groups$agents$line], extra_crawlers,
+    truncated = body_truncated, fetched = fetched, claude_user = claude_reads,
     nul_reading = nul_reading, budget = budget
   )
   run_check("user_agent_near_miss", check_frame(near_miss))
@@ -496,22 +505,17 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # Groups an AI reader does not obey, and a vendor's tokens named in part
   # (ROBO-frmysrfv).
   run_check("ai_reader_groups", check_frame(
-    ai_reader_group_diagnostics(
-      groups, read = agent_read,
-      literal = function(tokens) {
-        google_agent_literal(raw_lines[agents$line], agents, doc$parsed,
-                             tokens)
-      }
-    )
+    ai_reader_group_diagnostics(groups, literal = function(tokens) {
+      google_agent_literal(raw_lines[agents$line], agents, doc$parsed, tokens)
+    })
   ))
   # A Disallow query holding `/`, which Claude-User reads as `%2F`
-  # (ROBO-zhoqyxnx). A rule line past Google's 512,000 bytes does not count,
-  # nor a Disallow an identical Allow ties. The row is Claude-User's alone,
-  # so a body Claude-User reads decoded draws none (claude_reads_bytes()).
+  # (ROBO-zhoqyxnx). A Disallow an identical Allow ties does not count. The
+  # row is Claude-User's alone, so a body Claude-User reads decoded, or
+  # refuses, draws none.
   run_check("query_slash_encoded", check_frame(if (claude_user) {
     query_slash_diagnostics(
-      groups, read = agent_read, rule_read = doc$inside[groups$rules$line],
-      skip = vapply(known$tied_canonical, `[[`, integer(1L), "line")
+      groups, skip = vapply(known$tied_canonical, `[[`, integer(1L), "line")
     )
   }))
   # A Disallow an identical Allow ties never applies (ROBO-fdhmlvwm). A
@@ -523,8 +527,8 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # blocks for others: one with its pattern (#70), or another (#60). A
   # prefix-key Disallow's own row speaks for a tie.
   run_check("allow_for_some_readers", check_frame(partial_allow_diagnostics(
-    doc, function() rule_readings(bytes, groups, views),
-    skip = which(known$prefix_stated), budget = budget
+    whole, function() rule_readings(whole$bytes, whole$groups, whole$views),
+    skip = which(whole_stated), budget = budget
   )))
   # A rule an earlier identical rule already gives the same crawlers has
   # no effect (ROBO-xexjgecr).
@@ -658,7 +662,6 @@ wildcard_inheritance_owned <- function(inheritance) {
 # none. The other arguments are as in run_group_rule_checks().
 directive_in_value_findings <- function(hidden, doc, joined, has_global_group,
                                         global_read) {
-  hidden <- hidden[doc$inside[hidden$line], , drop = FALSE]
   if (nrow(hidden) == 0L) {
     return(NULL)
   }
