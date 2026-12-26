@@ -177,7 +177,9 @@ finished round followed by `closure_limit`.
   For a file of 500 KB made of `a*`, against a path of 8,000 octets, `p` alone takes two and a half
   minutes, and the time grows with both. Only refusing to answer would bound that. Not counted
   either is the work of the other stages, and of splitting the rules into tokens, up to half a second
-  for a file of 500 KB: the ceiling and the parse limit bound it.
+  for a file of 500 KB: the ceiling and the parse limit bound it, and a line is read again only under
+  a reading of a point it can fire: 72 times at most for one reading of the file's bytes, however
+  many evaluations the row makes.
 
 `W` is 100 million, about 10 seconds. Of the 643,528 distinct files in the million-robots crawl of
 November 2026, the 420 with the most rules and `*` were evaluated for `/`, a URL with a query and up

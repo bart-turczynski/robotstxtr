@@ -274,6 +274,70 @@ test_that("the rfc9309 matcher stops trying readings of a hostile file", {
   }
 })
 
+test_that("the rfc9309 matcher reads a line once per reading that changes it", {
+  # #123.
+  read_line <- rfc9309_read_line_v1
+  match_rules <- rfc9309_stage_matches_v1
+  calls <- new.env()
+  calls$lines <- 0L
+  calls$sets <- 0L
+  local_mocked_bindings(
+    rfc9309_read_line_v1 = function(...) {
+      calls$lines <- calls$lines + 1L
+      read_line(...)
+    },
+    rfc9309_stage_matches_v1 = function(...) {
+      calls$sets <- calls$sets + 1L
+      match_rules(...)
+    }
+  )
+  # Ten agents that `ua_value` reads in three ways, 20 rules with one reading
+  # and 30 that `pattern_ws` and `slashless_other` read in six.
+  body <- paste0(
+    c(rep("User-agent: * x", 10L), paste0("Disallow: /p", 1:20),
+      paste0("Disallow: b c", 1:30)), "\n", collapse = ""
+  )
+  row <- rfc9309_row_v1(charToRaw(body), "https://example.com/x", "FooBot")
+  expect_identical(row$closed, c("pattern_ws", "ua_value", "pre_group_rule",
+                                 "slashless_other", "other_ascii"))
+  expect_identical(calls$lines, 10L * 3L + 20L + 30L * 6L)
+  # The 72 readings select four sets of rules (none, the 20, and those with
+  # `/b` or with the 30 as `/b c1`), each matched under two readings of
+  # `other_ascii`.
+  expect_identical(calls$sets, 4L * 2L)
+})
+
+test_that("the first of equal rules decides under the rfc9309 matcher", {
+  # #123 compares equal rules once.
+  line <- function(rules) {
+    match_rfc9309_v1(
+      list(charToRaw(paste0("User-agent: *\n",
+                            paste0(rules, "\n", collapse = "")))),
+      "https://example.com/ab", "FooBot"
+    )[c("url_decision", "matched_line", "matched_rule_value")]
+  }
+  same <- c("Disallow: /a", "Disallow: /a", "Allow: /b", "Disallow: /a")
+  expect_identical(line(same)$matched_line, 2L)
+  # An allow and a disallow with one pattern are two rules.
+  expect_identical(line(c("Disallow: /a", "Allow: /a", "Allow: /a")),
+                   line(c("Disallow: /b", "Allow: /a")))
+  # `/%61` matches what `/a` does, but is a rule of its own.
+  expect_identical(line(c("Disallow: /%61", "Disallow: /a"))$matched_line, 2L)
+})
+
+test_that("many groups and equal rules finish within bound for rfc9309", {
+  # #123. About a second of CPU time; reading every line again under every
+  # reading took 28.
+  body <- paste0(strrep("User-agent: a b\n", 1300L), "Disallow: x d\x7f\n",
+                 strrep("User-agent: x\nDisallow: /b$c\n", 1300L))
+  setTimeLimit(cpu = 12, transient = TRUE)
+  on.exit(setTimeLimit(cpu = Inf, transient = TRUE))
+  out <- match_rfc9309_v1(list(charToRaw(body)), "https://example.com/x",
+                          "FooBot")
+  expect_identical(c(out$url_decision, out$rfc9309_basis),
+                   c("allow", "recommended"))
+})
+
 test_that("long quoted Content-Type parameters finish within bound", {
   # RFC 9110 section 5.6.4: a 64 KiB quoted value and a 32 KiB quoted-pair
   # string must parse in one pass rather than copying byte by byte.

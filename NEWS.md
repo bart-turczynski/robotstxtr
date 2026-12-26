@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* The `rfc9309` matcher reads a line again only for a reading that can change it, and compares equal rules once: long files that can be read in several ways are two to four times faster, some hostile ones over ten times, with the same answers (#123).
+
 * The `rfc9309` matcher now stops trying other readings of a hostile file past a limit on its work, and reports the basis `choice` with `closure_limit`; allow and disallow never change (#118).
 
 * A time limit of yours (`setTimeLimit()`) now also ends a call in the steps where robotstxtr catches errors: there it was taken for, say, a URL that cannot be read (#122).

@@ -708,63 +708,110 @@ rfc9309_pattern_start_v1 <- function(pattern, x) {
   if (x[["slashless_other"]] != "skip") c(as.raw(0x2F), pattern)
 }
 
-# Stage 2 under one reading: the groups, the rules outside any group, and
-# the group-stage triggers.
-# `settled` has an entry per line: its record where rfc9309_settled_lines_v1()
-# already read it, else NULL.
+# Stage 2 under one reading, as nested lists: the groups with their agents and
+# rules, the rules outside any group, and the group-stage triggers.
 rfc9309_stage_groups_v1 <- function(lines, malformed, x,
-                                    pre = rfc9309_preparse_v1(lines),
-                                    settled = vector("list", length(pre))) {
+                                    pre = rfc9309_preparse_v1(lines)) {
+  found <- rfc9309_group_lines_v1(
+    pre, rfc9309_line_classes_v1(malformed, pre), x
+  )
+  by_group <- function(what, group) {
+    unname(split(what, factor(group, seq_len(found$n_groups))))
+  }
+  list(
+    groups = Map(
+      function(agents, rules) list(agents = agents, rules = rules),
+      by_group(found$agents, found$agent_group),
+      by_group(found$rules, found$rule_group)
+    ),
+    outside = found$rules[found$rule_group == 0L],
+    triggers = found$triggers
+  )
+}
+
+# Stage 2 under one reading, one entry per line: each `User-agent` line's
+# product token and the group it is in, each rule's record, `key`, whether it
+# is an allow, and its group, 0 outside any. All in file order.
+rfc9309_group_lines_v1 <- function(pre, classes, x,
+                                   cache = new.env(parent = emptyenv())) {
+  record <- vector("list", length(pre))
+  name <- rep(NA_character_, length(pre))
+  kind <- integer(length(pre))
   trig <- c(
     misspelling = FALSE, ua_value = FALSE, pattern_ws = FALSE,
     del_octet = FALSE, slashless_star = FALSE, slashless_other = FALSE,
     inner_dollar = FALSE, pre_group_rule = FALSE
   )
-  groups <- list()
-  outside <- list()
-  current <- 0L
-  has_rule <- FALSE
-  for (k in which(!malformed)) {
-    if (is.null(pre[[k]])) next
-    record <- settled[[k]]
-    if (is.null(record)) {
-      read <- rfc9309_read_line_v1(pre[[k]], k, x)
-      trig[read$triggers] <- TRUE
-      record <- read$record
-      if (is.null(record)) next
-    }
-    if (record$type == "user-agent") {
-      if (current == 0L || has_rule) {
-        current <- length(groups) + 1L
-        groups[[current]] <- list(agents = character(), rules = list())
-        has_rule <- FALSE
-      }
-      groups[[current]]$agents[[length(groups[[current]]$agents) + 1L]] <-
-        record$agent
-    } else if (current == 0L) {
-      outside[[length(outside) + 1L]] <- record
-      trig[["pre_group_rule"]] <- TRUE
-    } else {
-      groups[[current]]$rules[[length(groups[[current]]$rules) + 1L]] <-
-        record
-      has_rule <- TRUE
-    }
+  for (k in seq_along(classes)) {
+    at <- classes[[k]]
+    read <- rfc9309_read_class_v1(pre, at, names(classes)[[k]], x, cache)
+    record[at] <- read$record
+    name[at] <- read$name
+    kind[at] <- read$kind
+    trig[read$triggers] <- TRUE
   }
-  list(groups = groups, outside = outside, triggers = trig)
+  # A `User-agent` line starts a group unless the line before it, of those
+  # that count, is one too.
+  kept <- which(kind > 0L)
+  agent <- kind[kept] == 1L
+  group <- cumsum(agent & !c(FALSE, agent[-length(agent)])[seq_along(agent)])
+  rules <- kept[!agent]
+  trig[["pre_group_rule"]] <- any(group[!agent] == 0L)
+  list(
+    agents = name[kept[agent]], agent_group = group[agent],
+    rules = record[rules], rule_group = group[!agent], key = name[rules],
+    allow = kind[rules] == 2L, n_groups = max(group, 0L), triggers = trig
+  )
 }
 
-# The records of the lines that no reading of the group stage changes: those
-# that fire none of its triggers. NULL for the other lines, which each reading
-# reads for itself.
-rfc9309_settled_lines_v1 <- function(malformed, pre) {
-  p <- rfc9309_reading_p_v1()
-  lapply(seq_along(pre), function(k) {
-    if (malformed[[k]] || is.null(pre[[k]])) {
-      return(NULL)
+# The lines that can hold a record or fire a trigger, by class: the points of
+# the group stage that can change how the line reads, whatever the other
+# points read. A class is named by its points, "" for a line no reading
+# changes.
+rfc9309_line_classes_v1 <- function(malformed, pre) {
+  class <- vapply(seq_along(pre), function(k) {
+    p <- pre[[k]]
+    if (malformed[[k]] || is.null(p) || (is.na(p$exact) && !p$any_near)) {
+      return(NA_character_)
     }
-    read <- rfc9309_read_line_v1(pre[[k]], k, p)
-    if (length(read$triggers) == 0L) read$record
-  })
+    type <- if (is.na(p$exact)) p$near else p$exact
+    paste(c(if (p$any_near) "misspelling",
+            if (!is.na(type)) rfc9309_value_points_v1(type, p$value)),
+          collapse = "|")
+  }, character(1L))
+  split(seq_along(pre), class)
+}
+
+# The points that can change how a `User-agent` value or a rule's reads.
+rfc9309_value_points_v1 <- function(type, value) {
+  if (type == "user-agent") {
+    return(if (rfc9309_agent_v1(value, "skip")$invalid) "ua_value")
+  }
+  v <- as.integer(value)
+  trig <- rfc9309_pattern_triggers_v1(v, rfc9309_ws_octet_v1(v, TRUE))
+  names(trig)[trig]
+}
+
+# The lines `at`, all of one class, read under `x`: each line's record, its
+# `name` (a product token, or a rule's key) and `kind` (0 skipped, 1 a
+# `User-agent` line, 2 an allow, 3 a disallow), and the triggers they fire.
+# `cache` is for one reading of the lines, and keeps what a class reads as per
+# reading of its points: a reading of any other point reads no line again.
+rfc9309_read_class_v1 <- function(pre, at, class, x, cache) {
+  points <- strsplit(class, "|", fixed = TRUE)[[1L]]
+  rfc9309_cached_v1(cache, "read", x, points, function() {
+    read <- lapply(at, function(k) rfc9309_read_line_v1(pre[[k]], k, x))
+    record <- lapply(read, `[[`, "record")
+    type <- vapply(record, function(r) {
+      if (is.null(r)) "" else r$type
+    }, character(1L))
+    name <- vapply(record, function(r) {
+      if (is.null(r)) NA_character_ else if (is.null(r$key)) r$agent else r$key
+    }, character(1L))
+    list(record = record, name = name,
+         kind = match(type, c("user-agent", "allow", "disallow"), 0L),
+         triggers = unique(unlist(lapply(read, `[[`, "triggers"))))
+  }, scope = class)
 }
 
 # One parsed line under the readings of the group stage: its `record`, NULL
@@ -802,36 +849,34 @@ rfc9309_read_line_v1 <- function(p, line, x) {
 
 # The rules for the token (section 5): its own groups merged, else the `*`
 # groups under `wildcard_groups`; rules outside any group join as a `*`
-# group under `pre_group_rule = global`.
+# group under `pre_group_rule = global`. Of rules with one type and one `key`
+# only the first in the file is kept: they match alike and count alike, and
+# the first of equal rules decides.
 rfc9309_select_v1 <- function(stage, token, x) {
-  groups <- stage$groups
-  if (x[["pre_group_rule"]] == "global" && length(stage$outside) > 0L) {
-    groups <- c(list(list(agents = "*", rules = stage$outside)), groups)
+  groups_of <- function(is) unique(stage$agent_group[which(is)])
+  own <- groups_of(ascii_lower(stage$agents) == ascii_lower(token))
+  star <- groups_of(stage$agents == "*")
+  if (x[["pre_group_rule"]] == "global" && any(stage$rule_group == 0L)) {
+    star <- c(0L, star)
+    if (identical(token, "*")) own <- star
   }
-  lower <- ascii_lower(token)
-  own <- vapply(groups, function(g) {
-    any(!is.na(g$agents) & ascii_lower(g$agents) == lower)
-  }, logical(1L))
-  star <- vapply(groups, function(g) any(!is.na(g$agents) & g$agents == "*"),
-                 logical(1L))
-  trig <- c(wildcard_groups = !any(own) && sum(star) >= 2L)
-  if (any(own)) {
-    picked <- groups[own]
+  trig <- c(wildcard_groups = length(own) == 0L && length(star) >= 2L)
+  if (length(own) > 0L) {
+    picked <- own
     group_token <- token
-  } else if (any(star)) {
-    picked <- groups[star]
-    if (x[["wildcard_groups"]] == "first") picked <- picked[1L]
-    if (x[["wildcard_groups"]] == "last") picked <- picked[length(picked)]
-    group_token <- "*"
   } else {
-    picked <- list()
-    group_token <- NA_character_
+    picked <- switch(x[["wildcard_groups"]], first = star[1L],
+                     last = star[length(star)], star)
+    group_token <- if (length(star) > 0L) "*" else NA_character_
   }
-  rules <- unlist(lapply(picked, `[[`, "rules"), recursive = FALSE)
-  if (length(rules) > 0L) {
-    rules <- rules[order(vapply(rules, `[[`, integer(1L), "line"))]
-  }
-  list(rules = rules, group_token = group_token, triggers = trig)
+  at <- which(stage$rule_group %in% picked)
+  allow <- stage$allow[at]
+  again <- logical(length(at))
+  again[allow] <- duplicated(stage$key[at[allow]])
+  again[!allow] <- duplicated(stage$key[at[!allow]])
+  at <- at[!again]
+  list(rules = stage$rules[at], key = stage$key[at], allow = stage$allow[at],
+       group_token = group_token, triggers = trig)
 }
 
 # --- Stage 3: canonical forms and matching -----------------------------------
@@ -1170,12 +1215,13 @@ rfc9309_pattern_keys_v1 <- function(tokens, fold) {
   list(identical = identical_key, same_set = paste(set, collapse = ""))
 }
 
-# Stage 3 under one reading: every selected rule's match against the
-# target, under both `path_case` readings, with its counts per
-# `specificity` reading, and the match-stage triggers. `cache` is an
-# environment of one row (one target): it keeps the target and each rule's
-# match per reading of the points they read, so that each is computed once.
-rfc9309_stage_matches_v1 <- function(rules, target_units, x,
+# Stage 3 under one reading: the selected rules that match the target under
+# either `path_case` reading, with their counts per `specificity` reading and
+# their tie keys (rfc9309_match_table_v1()), and the match-stage triggers.
+# `cache` is an environment of one row (one target): it keeps the target and
+# each rule's match per reading of the points they read, so that each is
+# computed once.
+rfc9309_stage_matches_v1 <- function(selected, target_units, x,
                                      cache = new.env(parent = emptyenv())) {
   target <- rfc9309_memo_v1(
     cache,
@@ -1183,50 +1229,91 @@ rfc9309_stage_matches_v1 <- function(rules, target_units, x,
     function() rfc9309_canonical_target_v1(target_units, x)
   )
   trig <- rfc9309_target_triggers_v1(target_units, target$has_query)
-  out <- vector("list", length(rules))
-  empty <- lengths(lapply(rules, `[[`, "pattern")) == 0L
-  if (any(empty)) {
-    trig[["empty_pattern"]] <- TRUE
-    if (x[["empty_pattern"]] == "all") {
-      out[empty] <- lapply(rules[empty], rfc9309_empty_match_v1)
-    }
+  # An empty pattern's key says so: no length as written, and no octets.
+  empty <- selected$key == "0"
+  trig[["empty_pattern"]] <- any(empty)
+  from <- which(!empty)
+  table <- rfc9309_match_table_v1(list())
+  if (length(from) > 0L) {
+    found <- rfc9309_known_matches_v1(selected$rules[from],
+                                      selected$key[from], target, x, cache)
+    fired <- names(which(colSums(found$triggers) > 0))
+    trig[fired] <- TRUE
+    table <- found$table
   }
-  if (!all(empty)) {
-    found <- rfc9309_known_matches_v1(rules[!empty], target, x, cache)
-    fired <- colSums(found$triggers) > 0
-    trig[names(fired)] <- trig[names(fired)] | fired
-    hit <- !vapply(found$match, is.null, logical(1L))
-    out[which(!empty)[hit]] <- Map(function(rule, m) {
-      c(list(type = rule$type, line = rule$line, rule = rule), m)
-    }, rules[!empty][hit], found$match[hit])
+  if (any(empty) && x[["empty_pattern"]] == "all") {
+    from <- c(from, which(empty))
+    table <- rfc9309_bind_tables_v1(
+      table, rfc9309_match_table_v1(rep(list(rfc9309_empty_match_v1()),
+                                        sum(empty)))
+    )
   }
-  out <- out[!vapply(out, is.null, logical(1L))]
-  if (rfc9309_fold_moves_ties_v1(out)) trig[["path_case"]] <- TRUE
-  list(matches = out, target = target$string, triggers = trig)
+  hit <- !is.na(table$sensitive[, 1L]) | !is.na(table$insensitive[, 1L])
+  # In file order, so that the first of equal rules decides.
+  hit <- which(hit)[order(from[hit])]
+  table <- rfc9309_table_rows_v1(table, hit)
+  allow <- selected$allow[from[hit]]
+  if (rfc9309_fold_moves_ties_v1(table, allow)) trig[["path_case"]] <- TRUE
+  list(rules = selected$rules[from[hit]], allow = allow, table = table,
+       target = target$string, triggers = trig)
 }
 
-# The matches of `rules`, whose patterns are not empty, and a row of triggers
-# for each. A rule's match is computed once per pattern (its `key`) and
-# reading of the points it reads. The names in `cache` name no target and no
-# pattern: they are symbols, which R never frees, so one per URL or rule would
-# grow the session.
-rfc9309_known_matches_v1 <- function(rules, target, x, cache) {
+# Matches as four matrices with a row for each: the counts under each
+# `path_case` reading, NA where the rule does not match, and the tie keys.
+rfc9309_match_table_v1 <- function(match) {
+  counts <- c("canonical_literal", "canonical_all", "represented",
+              "as_written", "matched")
+  keys <- c("identical", "same_set")
+  rows <- function(field, columns, none) {
+    out <- matrix(none, length(match), length(columns),
+                  dimnames = list(NULL, columns))
+    has <- !vapply(match, function(m) is.null(m[[field]]), logical(1L))
+    for (column in columns) {
+      out[has, column] <- vapply(match[has], function(m) m[[field]][[column]],
+                                 none)
+    }
+    out
+  }
+  list(sensitive = rows("sensitive", counts, NA_real_),
+       insensitive = rows("insensitive", counts, NA_real_),
+       keys_sensitive = rows("keys_sensitive", keys, NA_character_),
+       keys_insensitive = rows("keys_insensitive", keys, NA_character_))
+}
+
+rfc9309_table_rows_v1 <- function(table, at) {
+  lapply(table, function(m) m[at, , drop = FALSE])
+}
+
+rfc9309_bind_tables_v1 <- function(a, b) {
+  Map(rbind, a, b)
+}
+
+# The matches of `rules`, whose patterns are not empty, as a table, and a row
+# of triggers for each. A rule's match is computed once per pattern (its
+# `key`) and reading of the points it reads. The names in `cache` name no
+# target and no pattern: they are symbols, which R never frees, so one per URL
+# or rule would grow the session.
+rfc9309_known_matches_v1 <- function(rules, key, target, x, cache) {
   scope <- paste(c("rules",
                    x[c("inner_dollar", "other_ascii", "rule_decoding",
                        "reserved_class", "star_unit")]), collapse = "|")
   known <- cache[[scope]]
-  key <- vapply(rules, `[[`, character(1L), "key")
   new <- !duplicated(key) & !key %in% known$key
   if (any(new)) {
     found <- rfc9309_rule_matches_v1(rules[new], target, x)
-    known <- list(key = c(known$key, key[new]),
-                  match = c(known$match, found$match),
-                  triggers = rbind(known$triggers, found$triggers))
+    table <- rfc9309_match_table_v1(found$match)
+    known <- list(
+      key = c(known$key, key[new]),
+      table = if (is.null(known)) table else
+        rfc9309_bind_tables_v1(known$table, table),
+      triggers = rbind(known$triggers, found$triggers)
+    )
     assign(scope, known, envir = cache)
     assign("work", rfc9309_row_work_v1(cache) + found$work, envir = cache)
   }
   at <- match(key, known$key)
-  list(match = known$match[at], triggers = known$triggers[at, , drop = FALSE])
+  list(table = rfc9309_table_rows_v1(known$table, at),
+       triggers = known$triggers[at, , drop = FALSE])
 }
 
 # The work of the rule matches a row has made so far, by its own cache.
@@ -1265,12 +1352,11 @@ rfc9309_octet_triggers_v1 <- function(units, counted) {
 
 # The match of a rule with an empty pattern under `empty_pattern = all`: it
 # matches every target and counts nothing.
-rfc9309_empty_match_v1 <- function(rule) {
+rfc9309_empty_match_v1 <- function() {
   counts <- c(canonical_literal = 0, canonical_all = 0,
               represented = 0, as_written = 0, matched = 0)
   keys <- list(identical = "", same_set = "")
-  list(type = rule$type, line = rule$line, rule = rule,
-       sensitive = counts, insensitive = counts,
+  list(sensitive = counts, insensitive = counts,
        keys_sensitive = keys, keys_insensitive = keys)
 }
 
@@ -1280,15 +1366,12 @@ rfc9309_empty_match_v1 <- function(rule) {
 # the rules matched under both, the decision reads the keys only by asking
 # whether an allow's key equals a disallow's, so the trigger fires when
 # folding changes any such equality.
-rfc9309_fold_moves_ties_v1 <- function(matches) {
-  both <- Filter(function(m) {
-    !is.null(m$sensitive) && !is.null(m$insensitive)
-  }, matches)
-  type <- vapply(both, `[[`, character(1L), "type")
-  if (!any(type == "allow") || !any(type == "disallow")) {
+rfc9309_fold_moves_ties_v1 <- function(table, allow) {
+  both <- !is.na(table$sensitive[, 1L]) & !is.na(table$insensitive[, 1L])
+  allow <- allow[both]
+  if (!any(allow) || all(allow)) {
     return(FALSE)
   }
-  allow <- type == "allow"
   # How many allow-disallow pairs share an id. Counting them, instead of
   # comparing every allow with every disallow, keeps a file of many rules
   # from costing the product of the two.
@@ -1297,7 +1380,7 @@ rfc9309_fold_moves_ties_v1 <- function(matches) {
   }
   for (kind in c("identical", "same_set")) {
     ids <- lapply(c("keys_sensitive", "keys_insensitive"), function(case) {
-      keys <- vapply(both, function(m) m[[case]][[kind]], character(1L))
+      keys <- table[[case]][both, kind]
       match(keys, keys)
     })
     same <- paste(ids[[1L]], ids[[2L]])
@@ -1444,80 +1527,75 @@ rfc9309_star_before_hex_v1 <- function(tokens, target) {
 # Returns the decision, the deciding match (NULL for none) and the
 # decision-stage triggers.
 rfc9309_decide_v1 <- function(stage, x) {
-  counts_name <- x[["path_case"]]
-  matches <- Filter(function(m) !is.null(m[[counts_name]]), stage$matches)
-  type <- vapply(matches, `[[`, character(1L), "type")
-  allows <- matches[type == "allow"]
-  disallows <- matches[type == "disallow"]
+  counts <- stage$table[[x[["path_case"]]]]
+  matched <- !is.na(counts[, 1L])
+  allows <- which(matched & stage$allow)
+  disallows <- which(matched & !stage$allow)
   query <- startsWith(stage$target, "/robots.txt?")
   contested <- length(allows) > 0L && length(disallows) > 0L
   trig <- c(
     specificity = contested,
-    tie = contested &&
-      rfc9309_tie_possible_v1(allows, disallows, counts_name),
+    tie = contested && rfc9309_tie_possible_v1(counts, allows, disallows),
     robots_txt_query = query && length(disallows) > 0L
   )
-  answer <- function(decision, reason, match = NULL) {
-    list(decision = decision, reason = reason, match = match, triggers = trig)
+  # The rule that decides, of equally specific ones: the first in the file.
+  answer <- function(decision, reason, row = NULL) {
+    rule <- if (!is.null(row)) stage$rules[[row[[1L]]]]
+    list(decision = decision, reason = reason, triggers = trig,
+         match = if (!is.null(rule)) {
+           list(type = rule$type, line = rule$line, rule = rule)
+         })
   }
   if (identical(stage$target, "/robots.txt") ||
         (query && x[["robots_txt_query"]] == "any_query")) {
     return(answer("allow", "robots_txt_implicit_allow"))
   }
-  if (length(matches) == 0L) {
+  if (!any(matched)) {
     return(answer("allow", "default_allow"))
   }
-  top_a <- rfc9309_most_specific_v1(allows, counts_name, x[["specificity"]])
-  top_d <- rfc9309_most_specific_v1(disallows, counts_name,
-                                    x[["specificity"]])
-  allow <- if (top_a$score == top_d$score) {
-    rfc9309_tie_allows_v1(top_a$rules, top_d$rules,
-                          paste0("keys_", counts_name), x[["tie"]])
+  score <- counts[, x[["specificity"]]]
+  top_a <- rfc9309_most_specific_v1(allows, score)
+  top_d <- rfc9309_most_specific_v1(disallows, score)
+  keys <- stage$table[[paste0("keys_", x[["path_case"]])]]
+  if (rfc9309_allow_wins_v1(top_a, top_d, keys, x[["tie"]])) {
+    answer("allow", "rule_allow", top_a$rows)
   } else {
-    top_a$score > top_d$score
-  }
-  if (allow) {
-    answer("allow", "rule_allow", rfc9309_first_rule_v1(top_a$rules))
-  } else {
-    answer("disallow", "rule_disallow", rfc9309_first_rule_v1(top_d$rules))
+    answer("disallow", "rule_disallow", top_d$rows)
   }
 }
 
 # The `tie` trigger: whether the best allow and the best disallow count the
 # same under any reading of `specificity`.
-rfc9309_tie_possible_v1 <- function(allows, disallows, counts_name) {
+rfc9309_tie_possible_v1 <- function(counts, allows, disallows) {
   for (s in rfc9309_variant_points_v1()$specificity$readings) {
-    best_a <- max(vapply(allows, function(m) m[[counts_name]][[s]], 1))
-    best_d <- max(vapply(disallows, function(m) m[[counts_name]][[s]], 1))
-    if (best_a == best_d) {
+    if (max(counts[allows, s]) == max(counts[disallows, s])) {
       return(TRUE)
     }
   }
   FALSE
 }
 
-# The most specific of a set of matched rules under one reading of
-# `specificity`, with their score: below any other for an empty set.
-rfc9309_most_specific_v1 <- function(set, counts_name, specificity) {
-  if (length(set) == 0L) {
-    return(list(rules = set, score = -Inf))
+# The most specific of the matched rules `rows`, in their order, with their
+# score: below any other for an empty set.
+rfc9309_most_specific_v1 <- function(rows, score) {
+  if (length(rows) == 0L) {
+    return(list(rows = rows, score = -Inf))
   }
-  score <- vapply(set, function(m) m[[counts_name]][[specificity]], 1)
-  list(rules = set[score == max(score)], score = max(score))
+  best <- max(score[rows])
+  list(rows = rows[score[rows] == best], score = best)
 }
 
-# The rule that decides, of equally specific ones: the first in the file.
-rfc9309_first_rule_v1 <- function(rules) {
-  rules[[which.min(vapply(rules, `[[`, integer(1L), "line"))]]
+# Whether the most specific allows win over the most specific disallows.
+rfc9309_allow_wins_v1 <- function(top_a, top_d, keys, tie) {
+  if (top_a$score != top_d$score) {
+    return(top_a$score > top_d$score)
+  }
+  rfc9309_tie_allows_v1(keys, top_a$rows, top_d$rows, tie)
 }
 
 # Whether an allow wins a tie with a disallow, under one reading of `tie`.
-rfc9309_tie_allows_v1 <- function(allows, disallows, keys_name, tie) {
-  pair_equal <- function(key) {
-    ka <- vapply(allows, function(m) m[[keys_name]][[key]], character(1L))
-    kd <- vapply(disallows, function(m) m[[keys_name]][[key]], character(1L))
-    any(ka %in% kd)
-  }
+rfc9309_tie_allows_v1 <- function(keys, allows, disallows, tie) {
+  pair_equal <- function(key) any(keys[allows, key] %in% keys[disallows, key])
   switch(
     tie,
     allow_all = TRUE,
@@ -1568,8 +1646,9 @@ rfc9309_stage_keys_v1 <- function() {
   groups <- c(lines, "misspelling", "ua_value", "pattern_ws", "del_octet",
               "slashless_star", "slashless_other", "inner_dollar")
   select <- c(groups, "pre_group_rule", "wildcard_groups")
-  matches <- c(select, "empty_pattern", "rule_decoding", "reserved_class",
-               "other_ascii", "star_unit")
+  # And the rules themselves, by rfc9309_rule_set_v1().
+  matches <- c("empty_pattern", "inner_dollar", "rule_decoding",
+               "reserved_class", "other_ascii", "star_unit")
   list(lines = lines, groups = groups, select = select, matches = matches)
 }
 
@@ -1637,13 +1716,14 @@ rfc9309_evaluate_v1 <- function(ctx, x) {
   pre <- rfc9309_cached_v1(body_cache, "pre", x, keys$lines, function() {
     rfc9309_preparse_v1(lines$lines)
   })
-  settled <- rfc9309_cached_v1(body_cache, "settled", x, keys$lines,
+  classes <- rfc9309_cached_v1(body_cache, "classes", x, keys$lines,
                                function() {
-    rfc9309_settled_lines_v1(lines$malformed, pre)
+    list(at = rfc9309_line_classes_v1(lines$malformed, pre),
+         read = new.env(parent = emptyenv()))
   })
   groups <- rfc9309_cached_v1(body_cache, "groups", x, keys$groups,
                               function() {
-    rfc9309_stage_groups_v1(lines$lines, lines$malformed, x, pre, settled)
+    rfc9309_group_lines_v1(pre, classes$at, x, classes$read)
   })
   selected <- rfc9309_cached_v1(body_cache, "select", x, keys$select,
                                 function() {
@@ -1651,8 +1731,8 @@ rfc9309_evaluate_v1 <- function(ctx, x) {
   }, scope = ctx$token)
   matches <- rfc9309_cached_v1(row_cache, "matches", x, keys$matches,
                                function() {
-    rfc9309_stage_matches_v1(selected$rules, ctx$target_units, x, row_cache)
-  })
+    rfc9309_stage_matches_v1(selected, ctx$target_units, x, row_cache)
+  }, scope = rfc9309_rule_set_v1(row_cache, selected))
   decided <- rfc9309_decide_v1(matches, x)
   triggers <- c(lines$triggers, groups$triggers, selected$triggers,
                 matches$triggers, decided$triggers)
@@ -1663,6 +1743,20 @@ rfc9309_evaluate_v1 <- function(ctx, x) {
   )
   assign(full, out, envir = row_cache)
   out
+}
+
+# The number of a set of selected rules among those the row has seen. Most
+# readings of the first stages select the same rules, which then match alike.
+rfc9309_rule_set_v1 <- function(row_cache, selected) {
+  same <- c("key", "allow", "rules")
+  known <- row_cache[[".rules"]]
+  for (k in seq_along(known)) {
+    if (identical(known[[k]], selected[same])) {
+      return(k)
+    }
+  }
+  assign(".rules", c(known, list(selected[same])), envir = row_cache)
+  length(known) + 1L
 }
 
 # Every combination of the readings of `points`, every other point at `p`,
