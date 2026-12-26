@@ -343,9 +343,10 @@ byte FF as \verb{<ff>} and leaves the other values as they are.
 No standard sets a maximum number of redirects for robots.txt, so the limit
 is the caller's to set. Crawlers differ: Google documents following five
 and then reading the site as having no robots.txt, Bing was observed
-following ten, and the WHATWG Fetch limit for browsers is 20. A chain of
-more than five redirects that a higher limit follows is reported as what it
-reached, with its \code{redirect_count}, not as what an engine would have read.
+following ten and then doing the same, and the WHATWG Fetch limit for
+browsers is 20. A chain of more than five redirects that a higher limit
+follows is reported as what it reached, with its \code{redirect_count}, not as
+what an engine would have read.
 \code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} keeps the two apart: under a ruleset whose
 engine stops earlier, the row is decided as for a chain over that engine's
 limit, listed in \code{robots_engine_contract_v1()$redirect_limits}.

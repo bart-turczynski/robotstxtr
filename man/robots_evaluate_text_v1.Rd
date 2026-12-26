@@ -569,7 +569,8 @@ What a robots.txt over the limit does, per reader, with its evidence
 500 KiB and parses the first part (documented); robotstxtr matches the
 complete lines of the first 512,000 bytes. Bing: no size limit or
 behavior is recorded (documentation gap); a \code{bing} ruleset row of a cut
-body stays \code{incomplete_evidence}, and the \code{bing} matcher has limits of
+body within the ten redirects Bingbot follows stays
+\code{incomplete_evidence}, and the \code{bing} matcher has limits of
 its own, the package's and not Bing's (see "Limits of the Bing matcher"
 below). Yandex documents a 500 KB limit with no unit, over which the
 site is open (documented); a Yandex tester run of 2026-07-17
@@ -644,6 +645,8 @@ Code that must also run on a robotstxtr without the mode can test
 \code{"catch_all" \%in\% names(formals(robots_evaluate_text_v1))}. The column
 \code{catch_all} of \code{robots_engine_contract_v1()$readers$readers} says which
 readers take it.
+}
+
 \section{Limits of the Bing matcher}{
 
 The \code{bing} backend gives no answer over the limits below, where the other

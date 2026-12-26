@@ -214,7 +214,10 @@ more redirects than the engine of its ruleset follows (five for \code{google} an
 \code{yandex}, ten for \code{bing}, six for the \code{"claude"} and \code{"chatgpt"} readers
 and five for \code{"gemini"}; \code{robots_engine_contract_v1()$redirect_limits})
 gets the policy of a chain over that limit, whatever file or status lay
-behind it: under \code{google} \code{allow_all} with \code{policy_reason = "redirect_over_budget_as_404"}. \code{rfc9309} and \code{assumed_rfc9309} have no
+behind it: under \code{google} \code{allow_all} with \code{policy_reason = "redirect_over_budget_as_404"}, and under \code{bing} \code{allow_all} with
+\code{policy_reason = "redirect_past_limit_allow_all"}, as observed. A fetch
+that stopped at five to nine redirects stays undecided under \code{bing}, which
+would go on. \code{rfc9309} and \code{assumed_rfc9309} have no
 maximum, since RFC 9309 section 2.3.1.2 only permits giving up after five,
 so they read the file reached. A chain that a \code{redirect_limit} under five
 cut short is \code{not_evaluated} with \code{policy_reason = "redirect_limit_below_five"} under every ruleset.
