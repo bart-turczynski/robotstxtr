@@ -357,7 +357,8 @@ where another engine reads it. A warning in four cases: the
 value holds a look-alike character (below), whatever the token, as
 no byte compare matches it; the token read is a documented Google
 crawler token the value did not mean (\code{Googlebot Image}, read
-as \code{Googlebot}); the value is led by \code{*} (below); or it is
+as \code{Googlebot}); the value is led by \code{*} (below), also
+where Google's matcher reads it as \code{*}; or it is
 a User-Agent header naming a Google token (below).
 Otherwise info: a version suffix
 (\code{Googlebot/2.1}) or a trailing \code{*}, as the token read is
@@ -382,8 +383,15 @@ the lines that end inside them. That may be the line's own group,
 through another of its lines. Where those groups allow a path the
 line's group disallows, as Google's matcher reads both, the row names
 the path; on a body cut at \code{max_bytes} it states no group. The
-Bing and Yandex
-matchers do not cut the value. A value that is valid UTF-8 and holds
+package's Bing and Yandex matchers do not cut the value, but a longer
+one can still name a crawler of theirs: where the token read is one
+(\code{bingbot/2.0}, \code{YandexBot/3.0}, \code{Yandex/1.0}), the row
+says whether that matcher gives the crawler the group. A value of
+\code{*}, a space or tab and more, such as \code{* (all robots)} or a
+no-break space nobody sees, is \code{*} to Google's matcher alone: a
+warning names the matchers that do not read it so (info where the group
+has a plain \code{User-agent: *} line too).
+A value that is valid UTF-8 and holds
 a look-alike character, from a closed list of common ones (Unicode
 hyphens and dashes such as U+2011, U+2212 and U+FF0D, U+FF3F
 FULLWIDTH LOW LINE, and some Cyrillic and Greek letters that look
@@ -763,7 +771,8 @@ An Allow in a named User-agent group reopens a path that
 (\code{Disallow: /} with \code{Allow: /company}, where
 \code{User-agent: *} disallows \code{/company/search/}). Names each
 path with the Allow and the \code{User-agent: *} Disallow, ten at
-most. Info, not a warning, when only an every-path Allow such as
+most, and what to repeat or remove to keep them blocked. Info, not a
+warning, when only an every-path Allow such as
 \code{Allow: /} reopens them (an explicit grant). Not for
 the crawlers \code{wildcard_disallows_not_inherited} leaves out.
 Anchored on the group's first User-agent line. Past a fixed amount of
@@ -1182,6 +1191,16 @@ only grouped rules (after a User-agent line) on lines the parser does
 not read as rules, or in a group the NUL changes, are counted; a value
 the NUL only shortens is not. Reported even for a body cut at
 \code{max_bytes}. \cr
+\code{file_over_size_limit} \tab warning \tab
+The file is longer than a crawler takes. Google reads its first 512,000
+bytes, and the message names the last line in them: the group and rule
+codes above read the lines up to there and no later one, also where they
+speak of another crawler, such as Bing's, whose matcher in this package
+reads the whole file. Yandex documents a limit of 500 KB. Claude-User was
+observed to fetch no page of a site whose file is over 500,000 bytes, so
+above that size no row says what it may fetch. One per file. Not
+reported for an HTML body in the default view, whose rows name the
+readers of each line. \cr
 \code{body_truncated} \tab warning \tab
 The body exceeded \code{max_bytes}; only lines before the cut were read
 (beside \code{compressed_body}, none was, and the row says so). The
@@ -1375,7 +1394,9 @@ leaves no warning, and a path only the crawler's own Allow reopens (an
 \code{allow_reopens_wildcard_disallow}. A group
 of only Allows warns too. An explicit grant (\verb{Allow: /}, or an empty
 \verb{Disallow:}, with no other Disallow) lifts every \code{*} Disallow but is almost
-always deliberate, so it is reported as info. The crawlers that ignore
+always deliberate, so it is reported as info. So is a group of Disallows
+alone beside a \code{*} Disallow of the whole site: a file that lets some crawlers
+in and keeps the others out looks like that. The crawlers that ignore
 \verb{User-agent: *} whether or not a group names them get no warning, and
 their info row says the \code{*} rules never applied to them.
 
@@ -1399,6 +1420,18 @@ not this code's. When every path is reopened by an every-path Allow
 (\verb{Disallow: /} with \verb{Allow: /}), the group grants everything on purpose, so
 the row is info.
 
+Both rows say what to do if the group was meant to keep those paths blocked,
+and only where the package's Google, Bing and Yandex matchers, asked about
+the changed rules, then block them, block no path that both the crawler and a
+crawler no group names could fetch before, and open none. To repeat a \code{*}
+Disallow can take a \code{*} Allow with it: with \verb{Disallow: /wp-admin/} alone,
+\verb{/wp-admin/admin-ajax.php} would be blocked too. An Allow of the group that
+no \code{*} Disallow outranks has to be removed (the longest rule wins, and an
+Allow wins a tie; RFC 9309 section 2.2.2). There is no such advice where the
+group names another crawler too, where a parser groups its User-agent lines
+another way, where more than ten paths or Allows would have to be named, or
+past a fixed amount of work in a very large file.
+
 The three wildcard codes name each crawler by its value as written. When
 Google's matcher cuts that value (\code{Peer39_Crawler}, read as \code{Peer}), the
 message adds a sentence naming the cut values and their lines, five at
@@ -1421,12 +1454,9 @@ obeys \code{OAI-SearchBot} groups, and GoogleAgent-URLContext \code{Google-Exten
 ones.
 
 So the three wildcard codes leave out such a crawler when its reader gives it
-a rule of another group or none of its own, and of one that gets only some of
-the rules of its groups they speak as if there were no others (a line such as
-\verb{Disalow: /}, which Yandex's matcher does not read, blocks nothing for
-YandexBot). \code{allow_all_disallow}, when it says whom a group's rules are for,
-leaves such a crawler out unless its reader gives it all rules of its groups
-and no others. \code{rule_slash_pair},
+a rule of another group or none of its own, and \code{allow_all_disallow}, when it
+says whom a group's rules are for, leaves it out unless its reader gives it
+all rules of its groups and no others. \code{rule_slash_pair},
 \code{rule_slash_split}, \code{rule_end_anchor_query}, \code{allow_end_anchor_query},
 \code{rule_query_parameter_valueless}, \code{rule_render_resource_blocked},
 \code{allow_reopens_through_query} and \code{rule_prefix_sibling} ask the reader of
@@ -1561,7 +1591,10 @@ Bing's own crawlers obey, the message says where Bingbot or AdIdxBot
 does not follow every one of the groups, or is not blocked. Where Bing or
 Yandex, as it parses the file, does not give the crawler the rules of those
 groups, or the full block and the empty \verb{Disallow:}, the message leaves that
-engine out and gives no advice. A repeat is
+engine out and gives no advice. The advice on a full block and an empty
+\verb{Disallow:} says what to write in place of a line and never to delete it, as
+the User-agent lines of a group left without a rule join the next group (RFC
+9309 section 2.2.1). A repeat is
 reported once per later group with a rule and
 crawler, and a line a \verb{user_agent_joined_*}, \code{user_agent_cut} or
 \code{wildcard_rules_not_inherited} report already owns, or a policy-token
@@ -1753,7 +1786,10 @@ package's Google, Bing, Yandex and RFC 9309 matchers that applies the later
 line applies the earlier one too, as the same rule, to every crawler that
 follows the later line in that matcher's own groups, and none would join two
 groups without the later line: otherwise deleting it would change what one
-of them decides (a repeat through a cut
+of them decides. Where a group would be left without a rule if all of its
+lines with such a row or a \code{disallow_tied_by_allow} one went, each of these
+rows says to keep its line, or to put an empty \verb{Allow:} in its place (a
+repeat through a cut
 User-agent value, below, speaks of Google alone). Of these matchers, only
 Google's applies a line with a missing colon, a longer key or an accepted
 typo, but for the lines Bingbot and AdIdxBot obey, above, which

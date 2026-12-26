@@ -109,7 +109,9 @@ wildcard_trials <- function(questions, known) {
   global <- known$global
   star_allows <- which(global$type == "allow")
   left <- known$most
-  lapply(questions, function(question) {
+  trials <- vector("list", length(questions))
+  for (k in seq_along(questions)) {
+    question <- questions[[k]]
     own <- known$rules[question$members[[1L]]$rows, ]
     lines <- 100 + nrow(known$star) + 3 * (nrow(own) + question$n)
     asked <- if (question$n * lines <= left) {
@@ -118,14 +120,15 @@ wildcard_trials <- function(questions, known) {
                             left / lines)
     }
     if (is.null(asked)) {
-      return(NULL)
+      next
     }
-    left <<- left - lines * nrow(asked)
+    left <- left - lines * nrow(asked)
     asked$allow <- star_allows[asked$allow]
-    list(own = own, asked = asked,
-         new = rbind(own[!own$line %in% question$drop, ],
-                     global[question$rows(), ]))
-  })
+    trials[[k]] <- list(own = own, asked = asked,
+                        new = rbind(own[!own$line %in% question$drop, ],
+                                    global[question$rows(), ]))
+  }
+  trials
 }
 
 # For each of `trials`, a list of `allows`, the rows of `global` to repeat with
@@ -205,8 +208,9 @@ wildcard_advice_ask <- function(files, k, paths) {
     charToRaw(wildcard_witness_body(rules, seq_len(nrow(rules))))
   })
   found <- lapply(wildcard_advice_readers, function(reader) {
-    partial_allow_read(reader, bodies, k, paths,
-                       rep("witness", length(paths)))$allowed %in% TRUE
+    allowed <- partial_allow_read(reader, bodies, k, paths,
+                                  rep("witness", length(paths)))$allowed
+    !is.na(allowed) & allowed
   })
   matrix(as.logical(unlist(found)), length(paths),
          length(wildcard_advice_readers))

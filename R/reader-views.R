@@ -361,8 +361,8 @@ engine_joins <- function(groups, views, at, kept = FALSE) {
 }
 
 # A function of `gone`, some lines, that gives whether the User-agent lines
-# around each of them would share a group, for Google or another reader, once all
-# of them are deleted: no other line between them ends their run (#131).
+# around each of them would share a group, for Google or another reader, once
+# all of them are deleted: no other line between them ends their run (#131).
 engine_joins_without <- function(groups, views) {
   joins <- function(agent_line, agent_group, ends) {
     agent_line <- as.numeric(agent_line)
@@ -374,8 +374,9 @@ engine_joins_without <- function(groups, views) {
       taken <- tabulate(match(own, runs), length(runs))[match(before, runs)]
       before[before == 0L | before == length(agent_line)] <- NA
       ended <- left[agent_line[before + 1L]] - left[agent_line[before]]
-      (agent_group[before] != agent_group[before + 1L] & ended == taken) %in%
-        TRUE
+      joined <- agent_group[before] != agent_group[before + 1L] &
+        ended == taken
+      !is.na(joined) & joined
     }
   }
   agents <- groups$agents
@@ -395,16 +396,35 @@ engine_joins_without <- function(groups, views) {
 
 # What the row of each idle rule, on the lines `at`, adds where a reader who
 # deletes all of them, and the lines `others` that their own rows say to
-# delete, would join two groups; "" elsewhere.
+# delete, would join two groups; "" elsewhere, also where both name the same
+# crawlers, which get the rules of both either way.
 idle_rule_keep_note <- function(groups, views, at, others = integer()) {
   joins <- engine_joins_without(groups, views)(c(at, others))[seq_along(at)]
+  joins[joins] <- !groups_named_alike(groups, views, at[joins])
   swap <- !engine_joins(groups, views, at, kept = TRUE)
-  ifelse(!joins, "", paste0(
+  ifelse(joins, paste0(
     " Keep the line", ifelse(swap, ", or put an empty `Allow:` in its place",
                              ""),
     ": without a rule here, the User-agent lines of its group would join the ",
     "next group (RFC 9309 section 2.2.1)."
-  ))
+  ), "")
+}
+
+# Whether the groups before and after each line `at` name the same crawlers,
+# for every reader.
+groups_named_alike <- function(groups, views, at) {
+  if (length(at) == 0L) {
+    return(logical())
+  }
+  agents <- groups$agents
+  names <- vapply(split(ascii_lower(agents$value), agents$group), function(x) {
+    paste(sort(unique(x), method = "radix"), collapse = "\n")
+  }, "")
+  before <- findInterval(at, agents$line)
+  side <- function(i) names[as.character(agents$group[i])]
+  inside <- before > 0L & before < nrow(agents)
+  inside[inside] <- side(before[inside]) == side(before[inside] + 1L)
+  inside & engine_parts_alike(groups, views, at)
 }
 
 # Whether every reader has, around each line `at`, the same two User-agent

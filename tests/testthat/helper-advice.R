@@ -79,13 +79,13 @@ adv_rules <- function(file) {
   text <- sub("#.*$", "", text, useBytes = TRUE)
   has <- grepl(":", text, fixed = TRUE, useBytes = TRUE)
   key <- ifelse(has, sub(":.*$", "", text, useBytes = TRUE), "")
-  key <- tolower(gsub("^[ \t]+|[ \t]+$", "", key, useBytes = TRUE))
+  key <- ascii_lower(gsub("^[ \t]+|[ \t]+$", "", key, useBytes = TRUE))
   value <- ifelse(has, sub("^[^:]*:", "", text, useBytes = TRUE), "")
   value <- gsub("^[ \t]+|[ \t]+$", "", value, useBytes = TRUE)
-  type <- ifelse(grepl("^user-?_? ?agent", key), "agent",
-                 ifelse(startsWith(key, "allow"), "allow",
-                        ifelse(startsWith(key, "disa") |
-                                 startsWith(key, "dissa"), "disallow", "")))
+  type <- rep("", length(key))
+  type[startsWith(key, "disa") | startsWith(key, "dissa")] <- "disallow"
+  type[startsWith(key, "allow")] <- "allow"
+  type[grepl("^user-?_? ?agent", key)] <- "agent"
   list(key = key, value = value, type = type)
 }
 
@@ -228,14 +228,15 @@ adv_follow <- function(file, lines, crawlers) {
   })
   # Asked with nothing after it too, where an Allow of its own opens the path.
   seen <- adv_ask(bodies, crawlers, adv_marker)
-  rowSums(matrix(!seen %in% TRUE, nrow(crawlers))) > 0L
+  rowSums(matrix(is.na(seen) | !seen, nrow(crawlers))) > 0L
 }
 
 # Which crawlers the User-agent line `text` names, each by its own matcher.
 adv_named <- function(text, crawlers) {
   body <- c(if (is.raw(text)) text else charToRaw(text),
             charToRaw(paste0("\nDisallow: ", adv_marker, "\n")))
-  drop(!adv_ask(list(body), crawlers, adv_marker)) %in% TRUE
+  seen <- as.vector(adv_ask(list(body), crawlers, adv_marker))
+  !is.na(seen) & !seen
 }
 
 # --- What each row tells a reader to do --------------------------------------
@@ -325,7 +326,7 @@ adv_rule_goal <- function(line, where, open = TRUE, shut = TRUE) {
 adv_put_goal <- function(line, text) {
   allow <- grepl("^allow", text, ignore.case = TRUE)
   adv_rule_goal(line, sub("^[^:]*: *", "", text), open = any(allow),
-                shut = any(!allow))
+                shut = !all(allow))
 }
 
 # The goal of a change to who is named: only crawlers that the User-agent lines
@@ -355,8 +356,8 @@ adv_take_out <- function(line, rules) {
 
 adv_policy_line <- "User-agent: __usage_ai-training"
 
-# "Use a separate `User-agent: __usage_ai-training` group": one at the end of the
-# file, unless its last User-agent lines still wait for a rule.
+# "Use a separate `User-agent: __usage_ai-training` group": one at the end of
+# the file, unless its last User-agent lines still wait for a rule.
 adv_policy_group <- function(message, file) {
   if (!grepl("use a separate `User-agent: __usage_ai-training` group", message,
              fixed = TRUE)) {
@@ -376,9 +377,10 @@ adv_policy_group <- function(message, file) {
 
 # "To open it for all of them, write line 3 as `Allow: /x`; if not, delete it."
 adv_open_for_all <- function(message, line, file) {
-  said <- adv_capture(paste0("write (this line|line [0-9]+) as `(Allow: [^`]*)`",
-                             "(?:; if not, delete (it|", adv_lines, "))?"),
-                      message)
+  said <- adv_capture(paste0(
+    "write (this line|line [0-9]+) as `(Allow: [^`]*)`",
+    "(?:; if not, delete (it|", adv_lines, "))?"
+  ), message)
   if (is.null(said)) {
     return(list())
   }
@@ -489,7 +491,8 @@ adv_one_group <- function(message, line, file) {
   groups <- adv_groups(file)
   at <- adv_numbers(sub("^([^,]*?) give their crawlers.*$", "\\1", message))
   if (!grepl("these groups could be one", message, fixed = TRUE) ||
-        grepl(" more", sub(" give their crawlers.*$", "", message))) {
+        grepl(" more", sub(" give their crawlers.*$", "", message),
+              fixed = TRUE)) {
     return(list())
   }
   of <- vapply(at, function(x) adv_group_of(groups, x), 0)
@@ -531,7 +534,8 @@ adv_repeat_star <- function(message, line, file) {
   if (is.null(said)) {
     return(list())
   }
-  listed <- sub("^.*? apply to (?:it|them): (.*?)[.] (?:A named|This group|These groups).*$",
+  listed <- sub(paste0("^.*? apply to (?:it|them): (.*?)[.] ",
+                       "(?:A named|This group|These groups).*$"),
                 "\\1", message, perl = TRUE)
   lost <- as.integer(unlist(regmatches(listed, gregexpr(
     "(?<=[(]line )[0-9]+(?=[)])", listed, perl = TRUE
@@ -582,8 +586,8 @@ adv_repeat_case <- function(file, at, disallows, allows = integer(),
   })
 }
 
-# "Repeat the Disallow on line 2 and the Allow on line 4 in this group and remove
-# the Allow on line 8, leaving an empty `Allow:` in its place."
+# "Repeat the Disallow on line 2 and the Allow on line 4 in this group and
+# remove the Allow on line 8, leaving an empty `Allow:` in its place."
 adv_reopened <- function(message, line, file) {
   said <- sub("^.* meant to stay blocked for (?:it|them), ", "", message,
               perl = TRUE)
@@ -678,7 +682,7 @@ adv_cases <- list(
   ai_training_token_stacked = function(message, line, file) {
     rules <- adv_group_rules(file, line)
     agents <- adv_agents_of_agent(adv_groups(file)$agents, line)
-    own <- agents[tolower(adv_value(file, agents)) == "__usage_ai-training"]
+    own <- agents[ascii_lower(adv_value(file, agents)) == "__usage_ai-training"]
     if (length(rules) == 0L || length(own) == length(agents)) {
       return(list())
     }
@@ -802,10 +806,11 @@ adv_tells <- function(messages) {
     "if this is a UTF-16 file, re-save it as UTF-8",
     "remove the NUL bytes[.]$"
   )
+  asks <- paste0("^(If [^,]*(, [^,]*)?, |To [^,]*, |or |and |for [^;]*; )?",
+                 "(", verbs, ") ")
   vapply(strsplit(messages, "(?<=[.;:]) ", perl = TRUE), function(x) {
     x <- x[!grepl(paste(known, collapse = "|"), x, perl = TRUE)]
-    any(grepl(paste0("^(If [^,]*(, [^,]*)?, |To [^,]*, |or |and |for [^;]*; )?(",
-                     verbs, ") "), x, ignore.case = TRUE, perl = TRUE))
+    any(grepl(asks, x, ignore.case = TRUE, perl = TRUE))
   }, NA)
 }
 

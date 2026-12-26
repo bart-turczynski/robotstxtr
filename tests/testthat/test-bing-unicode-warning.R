@@ -513,11 +513,11 @@ test_that("each rule's escaped form is worked out once, not once per rule", {
   spelled <- 0L
   form <- bing_escaped_form
   local_mocked_bindings(bing_escaped_form = function(value) {
-    spelled <<- spelled + 1L
+    spelled <<- spelled + 1L # nolint: undesirable_operator_linter.
     form(value)
   })
   work <- function(n) {
-    spelled <<- 0L
+    spelled <<- 0L # nolint: undesirable_operator_linter.
     x <- paste0("User-agent: *\n",
                 paste0("Disallow: /ж", seq_len(n), "/\n", collapse = ""))
     rows <- bing_raw_rows(robots_validate_text(x, per_line = TRUE))

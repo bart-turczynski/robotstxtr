@@ -1385,12 +1385,12 @@ validation_unsupported <- c(
 #' the changed rules, then block them, block no path that both the crawler and a
 #' crawler no group names could fetch before, and open none. To repeat a `*`
 #' Disallow can take a `*` Allow with it: with `Disallow: /wp-admin/` alone,
-#' `/wp-admin/admin-ajax.php` would be blocked too. An Allow of the group that no
-#' `*` Disallow outranks has to be removed (the longest rule wins, and an Allow
-#' wins a tie; RFC 9309 section 2.2.2). There is no such advice where the group
-#' names another crawler too, where a parser groups its User-agent lines another
-#' way, where more than ten paths or Allows would have to be named, or past a
-#' fixed amount of work in a very large file.
+#' `/wp-admin/admin-ajax.php` would be blocked too. An Allow of the group that
+#' no `*` Disallow outranks has to be removed (the longest rule wins, and an
+#' Allow wins a tie; RFC 9309 section 2.2.2). There is no such advice where the
+#' group names another crawler too, where a parser groups its User-agent lines
+#' another way, where more than ten paths or Allows would have to be named, or
+#' past a fixed amount of work in a very large file.
 #'
 #' The three wildcard codes name each crawler by its value as written. When
 #' Google's matcher cuts that value (`Peer39_Crawler`, read as `Peer`), the
@@ -7599,6 +7599,26 @@ bing_freed_crawlers <- function(bing_follows, root) {
   stats::setNames(freed, freed)
 }
 
+# What an empty_disallow_with_full_block row says to do with `lines`, to get
+# the rule `to` in their place. A line is changed only when its group names no
+# crawler outside the report (`shared`); otherwise their rules would change too.
+# It is never deleted: the User-agent lines of a group left without a rule join
+# the next one (#131).
+empty_disallow_change <- function(lines, shared, every, to, global_only,
+                                  several) {
+  them <- if (several) "them" else "it"
+  if (shared) {
+    return(sprintf(
+      paste0("give %s a group of %s own with the same rules, but with ",
+             "%s instead of %s, which other crawlers share"),
+      them, if (several) "their" else "its", to, joined_rule_lines(lines)
+    ))
+  }
+  paste("change", empty_disallow_lines(lines, every,
+                                       if (global_only) "`*`" else them),
+        "to", to)
+}
+
 # One empty_disallow_with_full_block message: the crawlers `ids`, written as
 # `names`, whose first full block is `rule`, a row of the rules. `groups_of`
 # holds each one's groups; `known` the lookups by group; `on` what Bing and
@@ -7633,20 +7653,9 @@ empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
     empty_disallow_reach(empties, if (global_only) "the same crawlers" else
       crawlers)
   }
-  # A line is changed only when its group names no crawler outside this
-  # report; otherwise their rules would change too. It is never deleted: the
-  # User-agent lines of a group left without a rule join the next one (#131).
   advice <- function(lines, lg, every, to) {
-    if (all(unlist(known$ids_of_group[lg], use.names = FALSE) %in% ids)) {
-      paste("change", empty_disallow_lines(lines, every, if (global_only) {
-        "`*`"
-      } else if (several) "them" else "it"), "to", to)
-    } else {
-      sprintf(paste0("give %s a group of %s own with the same rules, but with ",
-                     "%s instead of %s, which other crawlers share"),
-              if (several) "them" else "it",
-              if (several) "their" else "its", to, joined_rule_lines(lines))
-    }
+    shared <- !all(unlist(known$ids_of_group[lg], use.names = FALSE) %in% ids)
+    empty_disallow_change(lines, shared, every, to, global_only, several)
   }
   paste0(
     empty_disallow_reading(rule, crawlers, joined_rule_lines(empties), reach,
@@ -8669,6 +8678,15 @@ wildcard_witness_body <- function(rules, keep) {
                 rules$value[rows], "\n", collapse = ""))
 }
 
+# The `*` Disallows, of the `disallows` before the `cut`, that each set of
+# `part` may have an Allow near (`near`, wildcard_reopen_near()).
+wildcard_reopen_disallows_of <- function(part, near, disallows, cut) {
+  lapply(part, function(s) {
+    kept <- which(near(s) > 0)
+    disallows[kept[kept < cut]]
+  })
+}
+
 # The `*` Disallows an Allow of each crawler reopens (ROBO-cufxicmz), as a
 # list parallel to `losers` of data frames with one row per `*` Disallow:
 # `global` (its index in `global`), `path` (a witness), `star_line` and
@@ -8702,16 +8720,15 @@ wildcard_reopened_disallows <- function(losers, lost, rules, global, star,
   }
   sets <- wildcard_same_rules(losers, checked, rules, rep(TRUE, nrow(rules)))
   near <- wildcard_reopen_near(sets, rules, allow, global$value[disallows])
-  cut <- wildcard_cut(lapply(seq_along(sets), function(s) {
+  each <- seq_along(sets)
+  cut <- wildcard_cut(lapply(each, function(s) {
+    force(s)
     function() near(s)
   }), length(disallows), most)
-  work <- vapply(seq_along(sets), function(s) sum(near(s)), 0)
+  work <- vapply(each, function(s) sum(near(s)), 0)
   # So many sets at a time that their candidate paths stay few.
-  for (part in split(seq_along(sets), cumsum(work) %/% 2e5)) {
-    at <- lapply(part, function(s) {
-      kept <- which(near(s) > 0)
-      disallows[kept[kept < cut]]
-    })
+  for (part in split(each, cumsum(work) %/% 2e5)) {
+    at <- wildcard_reopen_disallows_of(part, near, disallows, cut)
     found <- wildcard_reopened_sets(sets[part], at, rules, allow, global, star)
     for (k in seq_along(part)) {
       for (m in sets[[part[[k]]]]$members) {
@@ -9099,10 +9116,10 @@ wildcard_passed_over <- function(agents, rules, withheld, unread) {
 }
 
 # The crawlers `at`, positions in `losers`, of which a row may say that the `*`
-# rules on some lines, `lines(i)`, do not apply to them: not one whose own reader
-# gives it other rules than its groups' (`apart`), unless it is one of Bing's and
-# obeys some of them there, as the row then says that (wildcard_row_message(),
-# #117).
+# rules on some lines, `lines(i)`, do not apply to them: not one whose own
+# reader gives it other rules than its groups' (`apart`), unless it is one of
+# Bing's and obeys some of them there, as the row then says that
+# (wildcard_row_message(), #117).
 wildcard_said_of <- function(losers, at, lines) {
   at[vapply(at, function(i) {
     x <- losers[[i]]

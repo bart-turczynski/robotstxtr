@@ -17,7 +17,7 @@ growth_wildcard_work <- function(text) {
   decide <- wildcard_witness_decide
   local_mocked_bindings(wildcard_witness_decide = function(bodies, ids, paths) {
     lines <- lengths(gregexpr("\n", bodies, fixed = TRUE))
-    read <<- read + sum(lines[ids])
+    read <<- read + sum(lines[ids]) # nolint: undesirable_operator_linter.
     decide(bodies, ids, paths)
   })
   bytes <- charToRaw(text)
@@ -74,5 +74,6 @@ test_that("patterns that share their parts are not paired with every path", {
   expect_identical(pairs(paste0("/shop/*", w, "="),
                          paste0("/shop/?", w, "=1")), 40L)
   # The head and the start of the fragment are: found by the rest of it.
-  expect_identical(pairs(paste0("/*/shop/", w), paste0("/x/shop/", w)), 40L)
+  expect_identical(pairs(sprintf("/*/shop/%s", w), sprintf("/x/shop/%s", w)),
+                   40L)
 })

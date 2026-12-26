@@ -104,7 +104,7 @@ agent_own_matcher_clause <- function(values, key) {
 # with that token.
 yandex_second_names <- c(yandexadditional = "YandexAdditionalBot")
 
-# --- RFC 9309's reading --------------------------------------------------------
+# --- RFC 9309's reading ------------------------------------------------------
 
 # Whether a reader that holds to RFC 9309's product token ignores a line with
 # each of `values`, as the package's `rfc9309` reader does.
