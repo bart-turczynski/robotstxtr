@@ -2741,6 +2741,7 @@ expand_engine_argument_v1 <- function(x, n, argument, choices) {
       paste0("robotstxtr_invalid_", argument)
     )
   }
+  x <- bare_strings(x)
   if (length(x) == 1L) {
     x <- rep(x, length.out = n)
   } else if (length(x) != n) {
@@ -2772,6 +2773,7 @@ expand_product_token_v1 <- function(token, n) {
       "robotstxtr_invalid_robots_product_token_type"
     )
   }
+  token <- bytes_as_utf8_v1(bare_strings(token))
   if (length(token) == 1L) {
     return(rep(token, length.out = n))
   }
@@ -4094,7 +4096,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     url_normalization <- agent
   }
   preprocessed <- preprocess_matcher_url_v1(
-    url, url_normalization, url_steps, decision_only = decision_only
+    bytes_as_utf8_v1(url), url_normalization, url_steps,
+    decision_only = decision_only
   )
   policy_revisions <- engine_policy_revisions_v1()
   matcher_registry <- validate_matcher_registry_v1(matcher_registry)
@@ -5049,7 +5052,7 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
     matcher_backend <- fixed$backend
   }
   url_normalization <- validate_url_normalization_v1(url_normalization)
-  validate_url_type(url)
+  url <- validate_url_type(url)
   n <- length(url)
   token <- expand_product_token_v1(robots_product_token, n)
   ruleset <- expand_engine_argument_v1(
@@ -5246,9 +5249,9 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
                                    url_normalization = "rfc3986",
                                    reader = NULL, url_steps = NULL,
                                    redirect_limit = 5L,
-                                   connect_timeout = NULL,
-                                   catch_all = FALSE) {
-  validate_url_type(url)
+                                    connect_timeout = NULL,
+                                    catch_all = FALSE) {
+  url <- validate_url_type(url)
   settings <- checked_fetch_settings(
     timeout = timeout, max_bytes = max_bytes,
     fetch_user_agent = fetch_user_agent,
@@ -5294,7 +5297,9 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
   # "whatwg" reading the matcher reads the WHATWG serialization instead, so
   # no split exists: the origin is keyed from that serialization, the URL
   # the rows are matched on, as robots_evaluate_text_v1() matches it.
-  key_url <- url_origin_input_v1(url, url_normalization, url_steps, reader)
+  key_url <- url_origin_input_v1(
+    bytes_as_utf8_v1(url), url_normalization, url_steps, reader
+  )
   origin <- robots_origin(key_url)
   url_valid <- !is.na(origin)
   # Screened before the fetch, so a refused row costs no request

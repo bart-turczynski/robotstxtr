@@ -365,7 +365,8 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
   # --- Call-level input validation / shared fetch controls (PRD 6.6). --------
   # destination_robots first, in all three entry points (ROBO-ybhwztid).
   validate_destination_robots(destination_robots)
-  validate_url_type(url)
+  given <- url
+  url <- validate_url_type(url)
   settings <- checked_fetch_settings(
     timeout = timeout, max_bytes = max_bytes,
     fetch_user_agent = fetch_user_agent,
@@ -375,7 +376,7 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
   )
 
   if (!is.null(capture)) {
-    capture_start(capture, settings, destination_robots, url)
+    capture_start(capture, settings, destination_robots, given)
   }
   # --- Per-element fetch-origin (PRD 6.3). A URL is fetch-eligible only when it
   # has a grouping key; otherwise it is input-invalid and never fetched.

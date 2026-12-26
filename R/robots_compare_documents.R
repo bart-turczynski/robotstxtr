@@ -477,7 +477,7 @@ robots_compare_documents <- function(documents, tokens,
   }
   tokens <- cd_validate_tokens(tokens)
   readers <- cd_validate_readers(readers)
-  cd_validate_urls(urls)
+  urls <- cd_validate_urls(urls)
   derive_probes <- cd_validate_flag(derive_probes, "derive_probes")
   max_probes <- cd_validate_max_probes(max_probes)
   url_normalization <- cd_validate_url_normalization(
@@ -633,7 +633,8 @@ cd_validate_urls <- function(urls) {
       "robotstxtr_invalid_urls"
     )
   }
-  invisible(urls)
+  # One marked "bytes" is read as its bytes, as every URL is (#143).
+  bytes_as_utf8_v1(bare_strings(urls))
 }
 
 cd_validate_flag <- function(x, name) {
@@ -1913,10 +1914,13 @@ cd_probes_table <- function(urls, max_probes, ids, n_components) {
 # The URL each probe is evaluated at: an absolute probe as given, a path
 # under the placeholder origin. A robots.txt match reads the path and query
 # only (RFC 9309 section 2.2.2) and no URL step reads the origin
-# (R/url-preprocessing-v1.R), so one evaluation serves every scope.
+# (R/url-preprocessing-v1.R), so one evaluation serves every scope. Character
+# for no probe too, where ifelse() gives a logical.
 cd_probe_eval_urls <- function(probes) {
   url <- text_as_utf8_v1(probes$url)
-  ifelse(cd_is_absolute(url), url, paste0(cd_probe_origin, url))
+  as.character(
+    ifelse(cd_is_absolute(url), url, paste0(cd_probe_origin, url))
+  )
 }
 
 # What a robots.txt match reads of each probe, its path and query (RFC 9309

@@ -82,8 +82,17 @@ validate_source_id <- function(source_id) {
   invisible(source_id)
 }
 
+# The strings of an argument with one value per row, without names, dimensions
+# or a class: data.frame() would take row names from them, and stops at a
+# missing one (#143).
+bare_strings <- function(x) {
+  attributes(x) <- NULL
+  x
+}
+
 # `url` must be a character vector; length zero is allowed. Wrong type is a
-# call-level error (no silent coercion).
+# call-level error (no silent coercion). Returns the strings alone
+# (bare_strings()).
 validate_url_type <- function(url) {
   if (!is.character(url)) {
     robots_abort(
@@ -91,7 +100,7 @@ validate_url_type <- function(url) {
       "robotstxtr_invalid_url_type"
     )
   }
-  invisible(url)
+  invisible(bare_strings(url))
 }
 
 # `user_agent` must be a character vector of length one or `length(url)`. A
@@ -104,6 +113,7 @@ expand_user_agent <- function(user_agent, n_url) {
       "robotstxtr_invalid_user_agent_type"
     )
   }
+  user_agent <- bytes_as_utf8_v1(bare_strings(user_agent))
   len <- length(user_agent)
   if (len == 1L) {
     return(rep(user_agent, length.out = n_url))

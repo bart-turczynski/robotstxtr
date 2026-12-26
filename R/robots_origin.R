@@ -38,7 +38,8 @@
 #' @noRd
 robots_origin <- function(url) {
   # Its bytes are read as UTF-8 in every UTF-8 or C session alike (#119).
-  url <- url_native_as_utf8_v1(url)
+  # One marked "bytes" is read as the bytes it holds (#143).
+  url <- bytes_as_utf8_v1(url_native_as_utf8_v1(url))
   origin <- rep(NA_character_, length(url))
   # --- Explicit-scheme guard (§6.3): run FIRST, on the untouched input string,
   # BEFORE any rurl parse.

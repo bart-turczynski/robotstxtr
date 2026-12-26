@@ -11,7 +11,7 @@
 #'   with a key gets no such error there.
 #' @export
 robots_origin_key <- function(url) {
-  validate_url_type(url)
+  url <- validate_url_type(url)
   robots_origin(url)
 }
 

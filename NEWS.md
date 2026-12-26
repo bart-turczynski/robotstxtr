@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* A URL, user agent or product token vector with a missing name, or with a string marked `"bytes"`, no longer ends the call with an error: names are ignored and a marked string is read as its bytes. Results no longer take row names from the vector (#143).
+
 * `robots_evaluate_text_v1()`: the Bing and Yandex matchers now refuse every URL without a scheme. One with `://` in its path or query, such as `/go?u=https://b.test/private`, was read as the URL in it (#141).
 
 * A time limit (`setTimeLimit()`) or Ctrl-C now ends a call while a matcher runs. It had to wait until the last URL was done, which a hostile robots.txt could make minutes (#137).
