@@ -295,10 +295,13 @@ report_check <- function(check, result, nul_reading, add_rows) {
     add_rows(rows$line, rows$severity, rows$code, rows$directive,
              paste0(rows$message, if (check$nul_sentence) nul_reading))
   }
-  if (!is.null(result$stopped)) {
+  stopped <- result$stopped
+  if (!is.null(stopped)) {
+    problem <- if (is.null(stopped$problem)) check$stop$problem else
+      stopped$problem
     add_rows(NA_integer_, "info", "rule_check_stopped", NA_character_,
-             paste(check$stop$intro(result$stopped),
-                   slash_stop_counts(result$stopped, check$stop$problem)))
+             paste(check$stop$intro(stopped),
+                   slash_stop_counts(stopped, problem)))
   }
 }
 
@@ -427,7 +430,7 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
       groups, claude_user = claude_user,
       obeyed = own_bing_lines(doc, own), who = own$named$who,
       reopens = function(...) reader_reopens(doc, own, ...),
-      as_google = length(nul_lines) > 0L
+      as_google = length(nul_lines) > 0L, most = max(budget, 2e6)
     )
   }
   # A line a join, cut, hidden-directive or inheritance report owns is

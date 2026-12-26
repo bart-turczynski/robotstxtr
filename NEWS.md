@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: time and memory grow in line with the file where it has many rules with non-ASCII text, many `?q=` rules, or many named groups beside many `*` rules (#132).
+
 * `as_legacy_robots_decisions_v1()` converts a result that robotstxtr 0.3.1 saved; it stopped with an error (#146).
 
 * `inst/COPYRIGHTS` now has the copyright notice and license of the Unicode data that the validator uses (#150).

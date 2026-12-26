@@ -486,3 +486,44 @@ test_that("a body Bing's parser refuses gets neither Bing row", {
   expect_identical(nrow(bing_unicode_rows(refused)), 0L)
   expect_identical(nrow(bing_raw_rows(refused)), 0L)
 })
+
+test_that("the escaped form counts only in the raw rule's own group and kind", {
+  advice <- function(text) {
+    grepl("The group also holds the escaped form",
+          bing_raw_rows(robots_validate_text(text))$message, fixed = TRUE)
+  }
+  expect_identical(advice(paste0(
+    "User-agent: *\nDisallow: /ж\nDisallow: /б\nDisallow: /%D0%B6\n"
+  )), c(TRUE, FALSE))
+  # An Allow, a lower-case escape and another group's rule are no such form.
+  expect_false(advice("User-agent: *\nDisallow: /ж\nAllow: /%D0%B6\n"))
+  expect_false(advice("User-agent: *\nDisallow: /ж\nDisallow: /%d0%b6\n"))
+  expect_false(advice(paste0(
+    "User-agent: *\nDisallow: /ж\n\nUser-agent: Foo\nDisallow: /%D0%B6\n"
+  )))
+  # A rule only one of the two crawlers reads.
+  expect_true(advice(paste0(
+    "User-agent: bingbot\nDisalow: /ж\nDisallow: /%D0%B6\n",
+    "\nUser-agent: adidxbot\nDisallow: /ж/\n"
+  ))[[1L]])
+})
+
+test_that("each rule's escaped form is worked out once, not once per rule", {
+  # The sibling search compared every raw rule with every other one (#132).
+  spelled <- 0L
+  form <- bing_escaped_form
+  local_mocked_bindings(bing_escaped_form = function(value) {
+    spelled <<- spelled + 1L
+    form(value)
+  })
+  work <- function(n) {
+    spelled <<- 0L
+    x <- paste0("User-agent: *\n",
+                paste0("Disallow: /ж", seq_len(n), "/\n", collapse = ""))
+    rows <- bing_raw_rows(robots_validate_text(x, per_line = TRUE))
+    expect_identical(nrow(rows), as.integer(n))
+    spelled
+  }
+  # Two crawlers read the file, Bingbot and AdIdxBot.
+  expect_identical(c(work(20L), work(40L)), c(40L, 80L))
+})

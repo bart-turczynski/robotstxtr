@@ -8285,11 +8285,13 @@ joined_no_end_sentence <- function(bing_unread, unread, bing_tested) {
 # reader_reopens() for the file, or NULL. A path is reported as reopened for
 # a crawler with a reader of its own only where that reader reopens it (#105);
 # `as_google` as in wildcard_reopened_read(). Where asking them would take too
-# much work, the "stopped" attribute holds slash_stop()'s counts.
+# much work, or more than `most` reads of a path by Google's matcher, the
+# "stopped" attribute holds slash_stop()'s counts.
 wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
                                              obeyed = NULL,
                                              who = NULL, reopens = NULL,
-                                             as_google = FALSE) {
+                                             as_google = FALSE,
+                                             most = 2e6) {
   rules <- groups$rules
   # An empty key (a global line, or one led by a byte outside [A-Za-z_-])
   # names no crawler. The AI-training policy token is no crawler either, and
@@ -8368,6 +8370,7 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
       cut_hidden = agents$hidden[cut_rows[[k]]],
       groups = agent_groups,
       rows = own,
+  same_as <- match(rules$key, global$key)
       first_group = min(agent_groups),
       one_group = length(agent_groups) == 1L,
       open = length(judged) > 0L && all(allow_all[judged]),
@@ -8380,21 +8383,28 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
       exempt = key %in% exempt_keys,
       deaf = key %in% deaf_keys,
       apart = key %in% apart,
-      missing = which(!global$key %in% rules$key[own])
+      # The `*` rules its groups hold too. It misses all others.
+      held = sort(unique(same_as[own]))
     )
   })
-  lost <- wildcard_lost_disallows(losers, rules, global, groups)
-  reopened <- wildcard_reopened_disallows(losers, lost, rules, global, groups)
+  star <- wildcard_star_reader(rules[
+    rules$group %in% groups$groups$group[groups$groups$global], ,
+    drop = FALSE
+  ])
+  lost <- wildcard_lost_disallows(losers, rules, global, star, most)
+  reopened <- wildcard_reopened_disallows(losers, lost, rules, global, star,
+                                          most)
+  cut <- min(lost$cut, attr(reopened, "cut"))
   if (!is.null(reopens)) {
     reopened <- wildcard_reopened_read(losers, reopened, rules, global,
                                        reopens, as_google)
   }
-  reported <- Map(function(a, b) union(a, b$global), lost, reopened)
+  remaining <- wildcard_remaining(losers, lost, reopened, global)
   build <- function(losers) {
     rows <- c(
-      wildcard_disallow_rows(losers, lost, global, groups),
+      wildcard_disallow_rows(losers, lost$sets, global, groups),
       wildcard_reopen_rows(losers, reopened, groups, reopens),
-      wildcard_inheritance_rows(losers, reported, global, groups)
+      wildcard_inheritance_rows(losers, remaining, global, groups)
     )
     code <- vapply(rows, `[[`, "", "code")
     rows[order(vapply(rows, `[[`, 0L, "line"),
@@ -8411,90 +8421,164 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
       x
     })), `[[`, "owned"))
   }
-  attr(rows, "stopped") <- attr(reopened, "stopped")
+  attr(rows, "stopped") <- wildcard_stop(global, cut, reopened)
   rows
 }
 
 # The `*` Disallows each crawler of wildcard_inheritance_diagnostics() loses
-# (ROBO-pbwijkdq), as a list parallel to `losers` of indices into `global`.
-# A missing `*` Disallow is lost when a witness path (wildcard_witness_paths())
-# is disallowed under the `*` groups' rules and allowed by the Disallows of
-# the crawler's merged groups alone, both read by Google's matcher. A path
-# only an Allow of the crawler's reopens is ROBO-cufxicmz's
-# (allow_reopens_wildcard_disallow), not this loss. A crawler that ignores
-# `*`, or whose groups are a full block, loses none. Crawlers whose groups
-# hold the same Disallows share one check.
-wildcard_lost_disallows <- function(losers, rules, global, groups) {
-  out <- rep(list(integer()), length(losers))
+# (ROBO-pbwijkdq): `sets`, a list parallel to `losers` of wildcard_set()s of
+# rows of `global`; `closed`, the others it misses that its own Disallows cover;
+# `base`, the base of the sets; and `cut`, the first row not asked about, Inf
+# for none. A missing `*` Disallow is lost when a witness path
+# (wildcard_witness_paths()) is disallowed under the `*` groups' rules (`star`,
+# wildcard_star_reader()) and allowed by the Disallows of the crawler's merged
+# groups alone, both read by Google's matcher. A path only an Allow of the
+# crawler's reopens is ROBO-cufxicmz's (allow_reopens_wildcard_disallow), not
+# this loss. A crawler that ignores `*`, or whose groups are a full block, loses
+# none. Crawlers whose groups hold the same Disallows share one check, and it
+# reads only the paths one of those Disallows can match: the others are open.
+wildcard_lost_disallows <- function(losers, rules, global, star, most) {
   is_disallow <- global$type == "disallow"
   checked <- which(vapply(losers, function(x) {
-    !x$exempt && !x$full_block && any(is_disallow[x$missing])
+    !x$exempt && !x$full_block && sum(is_disallow[x$held]) < sum(is_disallow)
   }, TRUE))
-  if (length(checked) == 0L) {
-    return(out)
+# slash_stop()'s counts for the `*` Disallows not asked about, those from `cut`
+# on (an index into `global`, Inf for none), or else what
+# wildcard_reopened_read() did not ask (`reopened`).
+wildcard_stop <- function(global, cut, reopened) {
+  if (is.infinite(cut)) {
+    return(attr(reopened, "stopped"))
   }
-  need <- sort(unique(unlist(lapply(losers[checked], `[[`, "missing"))))
-  need <- need[is_disallow[need]]
-  star <- rules$group %in% groups$groups$group[groups$groups$global]
-  blocked <- rep(list(character()), nrow(global))
-  blocked[need] <- wildcard_star_blocked(global$value[need], rules, star)
-  is_rule_disallow <- rules$type == "disallow"
-  bodies <- vapply(losers[checked], function(x) {
-    wildcard_witness_body(rules, x$rows[is_rule_disallow[x$rows]])
-  }, "")
-  # One check per distinct body, its crawlers in first-seen order.
-  for (at in split(seq_along(checked), factor(bodies, unique(bodies)))) {
-    members <- checked[at]
-    body <- bodies[[at[[1L]]]]
-    miss <- unique(unlist(lapply(losers[members], `[[`, "missing")))
-    miss <- miss[lengths(blocked[miss]) > 0L]
-    open <- miss[wildcard_named_open(body, blocked[miss])]
-    for (m in members) {
-      out[[m]] <- losers[[m]]$missing[losers[[m]]$missing %in% open]
-    }
-  }
-  out
+  at <- which(global$type == "disallow")
+  c(slash_stop(global, at, sum(at < min(cut, attr(reopened, "cut")))),
+    problem = "be lost or reopened for a named crawler")
 }
 
-# For each `*` Disallow value, its witness paths (or the given `paths`, a
-# parallel list) that value disallows under the `*` groups: read against
-# that Disallow and the `*` Allows that could match the path. Disallowed
-# there, the path stays disallowed under every `*` rule, as more Disallows
-# only lengthen the longest match; allowed
-# there, a `*` Allow beats this Disallow, and a block by another `*`
-# Disallow is that rule's, not this one's (review of 2a1a5a4). An Allow
-# can match a path only if its pattern up to the first `*` (or `$`) starts
-# the path, so only those Allows enter each body: one body per value, as
-# small as the Allows that bear on it, decided by Google's matcher.
-wildcard_star_blocked <- function(values, rules, star,
-                                  paths = lapply(values,
-                                                 wildcard_witness_paths)) {
-  allows <- which(star & rules$type == "allow" & !rules$empty)
-  prefix <- wildcard_allow_prefix(rules$value[allows])
-  # An Allow led by `*` may match any path: it enters every body. (Its
-  # empty key could not be selected by name from a split list; second
-  # review of 205f60d.)
-  everywhere <- allows[!nzchar(prefix)]
-  by_prefix <- split(allows[nzchar(prefix)], prefix[nzchar(prefix)])
-  near <- lapply(paths, function(p) {
-    if (length(by_prefix) == 0L) {
-      return(everywhere)
-    }
-    starts <- substring(rep(p, nchar(p, "bytes") + 1L), 1L,
-                        unlist(lapply(nchar(p, "bytes"), seq.int, from = 0L)))
-    sort(c(everywhere, unlist(by_prefix[intersect(starts, names(by_prefix))],
-                              use.names = FALSE)))
+  blocked <- rep(list(character()), nrow(global))
+  held <- tabulate(as.integer(unlist(lapply(losers[checked], `[[`, "held"))),
+                   nrow(global))
+  need <- which(is_disallow & held < length(checked))
+  blocked[need] <- star(global$value[need],
+                        lapply(global$value[need], wildcard_witness_paths))
+  sets <- wildcard_same_rules(losers, checked, rules, rules$type == "disallow")
+  size <- lengths(blocked)
+  of <- rep(seq_along(blocked), size)
+  reach <- wildcard_reach(sets, rules, unlist(blocked, use.names = FALSE))
+  cut <- wildcard_cut(lapply(seq_along(sets), function(s) {
+    function() tabulate(of[reach(s)], length(size))
+  }), length(size), most)
+  closed <- vector("list", length(losers))
+  for (s in seq_along(sets)) {
+    # Covered whole or not at all: every witness path has to be in reach.
+    run <- rle(sort(of[reach(s)]))
+    full <- run$values[run$lengths == size[run$values] & run$values < cut]
+    full <- setdiff(full, losers[[sets[[s]]$members[[1L]]]]$held)
+    open <- wildcard_named_open(sets[[s]]$body, blocked[full])
+    closed[sets[[s]]$members] <- list(full[!open])
+  }
+  base <- wildcard_base(size > 0L & seq_along(size) < cut)
+  none <- wildcard_set(wildcard_base(logical(length(size))))
+  out <- rep(list(none), length(losers))
+  out[checked] <- lapply(checked, function(k) {
+    wildcard_set(base, drop = c(losers[[k]]$held, closed[[k]]))
   })
-  lines <- paste0(ifelse(rules$type == "allow", "Allow: ", "Disallow: "),
-                  rules$value, "\n")
-  bodies <- paste0("User-agent: witness\n",
-                   vapply(near, function(i) paste(lines[i], collapse = ""),
-                          ""),
-                   "Disallow: ", values, "\n")
-  ids <- rep(seq_along(values), lengths(paths))
-  flat <- unlist(paths, use.names = FALSE)
-  allowed <- wildcard_witness_eval(bodies, ids, flat)
-  unname(split(flat[!allowed], factor(ids[!allowed], seq_along(values))))
+  list(sets = out, closed = closed, base = base, cut = cut)
+}
+
+# The crawlers `checked` (positions in `losers`) as one question for each set of
+# rules their groups hold, in first-seen order: `members`, the crawlers; `rows`,
+# the rules that `use` keeps; and `body`, their wildcard_witness_body().
+wildcard_same_rules <- function(losers, checked, rules, use) {
+  rows <- lapply(losers[checked], function(x) x$rows[use[x$rows]])
+  bodies <- vapply(rows, function(own) wildcard_witness_body(rules, own), "")
+  at <- split(seq_along(checked), factor(bodies, unique(bodies)))
+  lapply(unname(at), function(k) {
+    list(members = checked[k], rows = rows[[k[[1L]]]], body = bodies[[k[[1L]]]])
+  })
+}
+
+# A function of `s` that gives the positions of the `paths` that the rules of
+# `sets[[s]]` can match, by the literal part of their patterns.
+wildcard_reach <- function(sets, rules, paths) {
+  used <- sort(unique(unlist(lapply(sets, `[[`, "rows"))))
+  led <- wildcard_led_by(paths, wildcard_allow_prefix(rules$value[used]))
+  function(s) unique(led(match(sets[[s]]$rows, used)))
+}
+
+# The first of `n` `*` rules that is left out, in line order, so that the paths
+# to read stay within `most`; Inf where all fit. `costs`: a function per
+# question that gives its paths to read for each rule.
+wildcard_cut <- function(costs, n, most) {
+  total <- numeric(n)
+  for (cost in costs) {
+    total <- total + cost()
+  }
+  c(which(cumsum(total) > most), Inf)[[1L]]
+}
+
+# What each crawler misses of the `*` rules besides those its own rows report
+# (`lost`, `reopened`), as wildcard_set()s parallel to `losers`: only the Allows
+# for a full block, and nothing for an allow-all crawler.
+wildcard_remaining <- function(losers, lost, reopened, global) {
+  all <- wildcard_base(rep(TRUE, nrow(global)))
+  allows <- wildcard_base(global$type == "allow")
+  rest <- wildcard_base(!lost$base$has)
+  none <- wildcard_set(wildcard_base(logical(nrow(global))))
+  Map(function(x, closed, found) {
+    if (x$open) {
+      return(none)
+    }
+    base <- if (x$exempt) all else if (x$full_block) allows else rest
+    wildcard_set(base, drop = c(x$held, found$global), add = closed)
+  }, losers, lost$closed, reopened)
+}
+
+# A function of `values`, patterns of `*` Disallows, and `paths`, some paths for
+# each (a parallel list), that gives those of the paths that the Disallow blocks
+# under the `*` groups, whose rules are `rules`: read against that Disallow and
+# the `*` Allows that could match the path. Disallowed there, the path stays
+# disallowed under every `*` rule, as more Disallows only lengthen the longest
+# match; allowed there, a `*` Allow beats this Disallow, and a block by another
+# `*` Disallow is that rule's, not this one's (review of 2a1a5a4). An Allow can
+# match a path only if its pattern up to the first `*` (or `$`) starts the path,
+# so only those Allows enter each body: one body per value, as small as the
+# Allows that bear on it, decided by Google's matcher. An Allow led by `*` could
+# match any path, so those that match none of a value's paths are left out by a
+# read of their own. The bodies are read `size` bytes at a time.
+wildcard_star_reader <- function(rules, size = 2e6) {
+  allows <- which(rules$type == "allow" & !rules$empty)
+  prefix <- wildcard_allow_prefix(rules$value[allows])
+  led <- nzchar(prefix)
+  distinct <- unique(prefix[led])
+  by_prefix <- unname(split(allows[led], factor(prefix[led], distinct)))
+  everywhere <- allows[!led]
+  lines <- paste0("Allow: ", rules$value, "\n")
+  text <- function(at) paste(lines[at], collapse = "")
+  any_path <- paste0("User-agent: witness\n", text(everywhere))
+  function(values, paths) {
+    ids <- rep(seq_along(values), lengths(paths))
+    flat <- as.character(unlist(paths, use.names = FALSE))
+    pairs <- wildcard_prefix_pairs(flat, distinct)
+    near <- split(pairs$prefix, factor(ids[pairs$path], seq_along(values)))
+    wide <- if (length(everywhere) > 0L) {
+      hit <- wildcard_witness_decide(any_path, rep(1L, length(flat)), flat)
+      unique(ids[hit$line > 0L])
+    }
+    bodies <- vapply(seq_along(values), function(i) {
+      own <- c(unlist(by_prefix[unique(near[[i]])]),
+               if (i %in% wide) everywhere)
+      paste0("User-agent: witness\n", text(sort(own)), "Disallow: ",
+             values[[i]], "\n")
+    }, "")
+    part <- cumsum(nchar(bodies, "bytes")) %/% size
+    allowed <- logical(length(flat))
+    for (at in split(seq_along(flat), part[ids])) {
+      own <- unique(ids[at])
+      allowed[at] <- wildcard_witness_eval(bodies[own], match(ids[at], own),
+                                           flat[at])
+    }
+    unname(split(flat[!allowed], factor(ids[!allowed], seq_along(values))))
+  }
 }
 
 # Whether each element of `paths` (a list of character vectors) holds a path
@@ -8535,46 +8619,93 @@ wildcard_witness_body <- function(rules, keep) {
 # crawler's Allow that allows the path). A witness is a path Google's
 # matcher allows under the crawler's merged groups, disallows under those
 # groups' Disallows alone (so the Allow causes the opening), and disallows
-# under the `*` Disallow and the `*` Allows that could match it
-# (wildcard_star_blocked(): then every `*` rule disallows it). Each read is
+# under the `*` Disallow and the `*` Allows that could match it (`star`,
+# wildcard_star_reader(): then every `*` rule disallows it). Each read is
 # the matcher's, so a reported witness is exact; an overlap no candidate
 # path (wildcard_reopen_paths()) shows is skipped, never guessed. A `*`
 # Disallow the crawler loses (wildcard_lost_disallows()) is that warning's,
 # not this one's. Crawlers that ignore `*` reopen nothing. Crawlers whose
 # groups hold the same rules share one check, and each cites its own Allow
 # line (review of bc71586). A `*`-side read does not depend on the crawler,
-# so it is made once per `*` Disallow and path, across checks. `others` holds
-# the paths that are as good a witness as `path`, for
-# wildcard_reopened_read().
-wildcard_reopened_disallows <- function(losers, lost, rules, global, groups) {
-  out <- rep(list(wildcard_reopen_none()), length(losers))
-  star_disallows <- which(global$type == "disallow")
+# so it is made once per `*` Disallow and path, across the checks read
+# together. `others` holds the paths that are as good a witness as `path`, for
+# wildcard_reopened_read(). The "cut" attribute is the first `*` Disallow, a row
+# of `global`, left out to stay within `most` candidate paths, Inf for none.
+wildcard_reopened_disallows <- function(losers, lost, rules, global, star,
+                                        most) {
+  out <- structure(rep(list(wildcard_reopen_none()), length(losers)),
+                   cut = Inf)
+  disallows <- which(global$type == "disallow")
   allow <- rules$type == "allow" & !rules$empty
-  has_allow <- vapply(losers, function(x) {
+  checked <- which(vapply(losers, function(x) {
     !x$exempt && any(allow[x$rows])
-  }, TRUE)
-  checked <- which(has_allow)
-  if (length(checked) == 0L || length(star_disallows) == 0L) {
+  }, TRUE))
+  if (length(checked) == 0L || length(disallows) == 0L) {
     return(out)
   }
-  # The `*` rules alone: a `*`-side read needs no other rule line.
-  star_rules <- rules[rules$group %in%
-                        groups$groups$group[groups$groups$global], ,
-                      drop = FALSE]
-  bodies <- vapply(losers[checked], function(x) {
-    wildcard_witness_body(rules, x$rows)
-  }, "")
-  # One check per distinct body, its crawlers in first-seen order.
-  sets <- split(seq_along(checked), factor(bodies, unique(bodies)))
-  # Each set's candidate paths, and each path's id in this call's distinct
-  # paths, found by one match(): the cache is keyed by Disallow and path
-  # id, so no rule value (up to 16,663 bytes) becomes a variable name,
-  # which R caps at 10,000 (ROBO-hmpzayxr).
-  candidates <- lapply(sets, function(at) {
-    own <- losers[[checked[[at[[1L]]]]]]$rows
-    wildcard_reopen_paths(rules$value[own][allow[own]],
-                          global$value[star_disallows])
-  })
+  sets <- wildcard_same_rules(losers, checked, rules, rep(TRUE, nrow(rules)))
+  near <- wildcard_reopen_near(sets, rules, allow, global$value[disallows])
+  cut <- wildcard_cut(lapply(seq_along(sets), function(s) {
+    function() near(s)
+  }), length(disallows), most)
+  work <- vapply(seq_along(sets), function(s) sum(near(s)), 0)
+  # So many sets at a time that their candidate paths stay few.
+  for (part in split(seq_along(sets), cumsum(work) %/% 2e5)) {
+    at <- lapply(part, function(s) {
+      kept <- which(near(s) > 0)
+      disallows[kept[kept < cut]]
+    })
+    found <- wildcard_reopened_sets(sets[part], at, rules, allow, global, star)
+    for (k in seq_along(part)) {
+      for (m in sets[[part[[k]]]]$members) {
+        out[[m]] <- wildcard_reopened_for(losers[[m]]$rows, lost$sets[[m]],
+                                          found[[k]], rules)
+      }
+    }
+  }
+  attr(out, "cut") <- if (is.finite(cut)) disallows[[cut]] else Inf
+  out
+}
+
+# A function of `s` that gives about how many candidate paths
+# (wildcard_reopen_paths()) `sets[[s]]` has for each of `disallows`, 0 for one
+# that no Allow of the set can reopen: no Allow can match one of its witness
+# paths, and none has a witness path below its literal part. Only the texts are
+# compared, so this costs little beside reading the paths.
+wildcard_reopen_near <- function(sets, rules, allow, disallows) {
+  used <- which(allow & seq_along(allow) %in%
+                  unlist(lapply(sets, `[[`, "rows")))
+  witness <- lapply(disallows, wildcard_witness_paths)
+  of <- rep(seq_along(disallows), lengths(witness))
+  reach <- wildcard_led_by(unlist(witness, use.names = FALSE),
+                           wildcard_allow_prefix(rules$value[used]))
+  stem <- wildcard_stem(disallows)
+  stems <- unique(stem)
+  paths <- lapply(rules$value[used], wildcard_witness_paths)
+  pairs <- wildcard_prefix_pairs(unlist(paths, use.names = FALSE), stems)
+  below <- split(pairs$prefix,
+                 factor(rep(seq_along(used), lengths(paths))[pairs$path],
+                        seq_along(used)))
+  function(s) {
+    own <- match(intersect(sets[[s]]$rows, used), used)
+    n <- tabulate(of[unique(reach(own))], length(disallows)) +
+      2 * tabulate(as.integer(unlist(below[own])),
+                   length(stems))[match(stem, stems)]
+    n + 6 * (n > 0)
+  }
+}
+
+# wildcard_reopen_witnesses() of each of `sets`, against the `*` Disallows `at`,
+# a parallel list of rows of `global`.
+wildcard_reopened_sets <- function(sets, at, rules, allow, global, star) {
+  # Each set's candidate paths, and each path's id among them all, found by one
+  # match(): the cache is keyed by Disallow and path id, so no rule value (up to
+  # 16,663 bytes) becomes a variable name, which R caps at 10,000
+  # (ROBO-hmpzayxr).
+  candidates <- Map(function(set, own) {
+    wildcard_reopen_paths(rules$value[set$rows][allow[set$rows]],
+                          global$value[own])
+  }, sets, at)
   flat <- unlist(candidates, use.names = FALSE)
   flat_id <- match(flat, unique(flat))
   per_set <- rep(seq_along(candidates), vapply(candidates, function(x) {
@@ -8584,23 +8715,22 @@ wildcard_reopened_disallows <- function(losers, lost, rules, global, groups) {
     unname(split(id, factor(rep(seq_along(x), lengths(x)), seq_along(x))))
   }, candidates, split(flat_id, factor(per_set, seq_along(candidates))))
   cache <- new.env(hash = TRUE, parent = emptyenv())
-  for (s in seq_along(sets)) {
-    members <- checked[sets[[s]]]
-    found <- wildcard_reopen_witnesses(
-      rules[losers[[members[[1L]]]]$rows, , drop = FALSE], star_rules,
-      global, star_disallows, cache, candidates[[s]], candidate_ids[[s]]
-    )
-    for (m in members) {
-      # The same body lists the same rules in the same order, so the
-      # Allow's position among the crawler's own rules gives its line.
-      own <- losers[[m]]$rows[found$allow_at]
-      out[[m]] <- data.frame(
-        found[c("global", "path", "star_line", "star_value", "others")],
-        allow_line = rules$line[own], allow_value = rules$value[own]
-      )[!found$global %in% lost[[m]], , drop = FALSE]
-    }
-  }
-  out
+  Map(function(set, own, paths, ids) {
+    wildcard_reopen_witnesses(rules[set$rows, , drop = FALSE], star, global,
+                              own, cache, paths, ids)
+  }, sets, at, candidates, candidate_ids)
+}
+
+# The witnesses `found` for a set of rules, for one crawler whose groups hold
+# them on `rows`: the same body lists the same rules in the same order, so the
+# Allow's position among them gives its line. Those of a `*` Disallow it loses
+# (`lost`) are left out.
+wildcard_reopened_for <- function(rows, lost, found, rules) {
+  own <- rows[found$allow_at]
+  data.frame(
+    found[c("global", "path", "star_line", "star_value", "others")],
+    allow_line = rules$line[own], allow_value = rules$value[own]
+  )[!wildcard_set_has(lost, found$global), , drop = FALSE]
 }
 
 # `reopened` (wildcard_reopened_disallows()) as the matchers of Bing's and
@@ -8647,6 +8777,7 @@ wildcard_reopened_read <- function(losers, reopened, rules, global, reopens,
 # keeps its path: the row says so (wildcard_row_message()).
 wildcard_reopened_ask <- function(losers, reopened, rules, ask,
                                   as_google = FALSE) {
+  attr(reopened, "cut") <- cut
   column <- function(name) {
     unlist(lapply(reopened, `[[`, name), recursive = FALSE, use.names = FALSE)
   }
@@ -8695,7 +8826,9 @@ wildcard_reopened_ask <- function(losers, reopened, rules, ask,
 }
 
 # The opening of the rule_check_stopped row where these crawlers' matchers are
-# not asked about every reopened `*` Disallow (wildcard_reopened_read()).
+# not asked about every reopened `*` Disallow (wildcard_reopened_read()), or
+# where not every `*` Disallow is compared at all (wildcard_stop(), which gives
+# the `problem`).
 wildcard_reopen_stop_intro <- function(stop) {
   rules <- if (stop$found == 1L) {
     "1 `User-agent: *` Disallow"
@@ -8717,6 +8850,12 @@ wildcard_reopened_on_yandex <- function(members, found, reopens, most = 1e4) {
   n <- nrow(found)
   if (length(key) * n > most) {
     return(FALSE)
+  if (!is.null(stop$problem)) {
+    return(sprintf(paste0(
+      "This file has %s, such as '%s'. For each one, the validator checks ",
+      "whether the groups that name a crawler give it the same block."
+    ), rules, query_parameter_cap(stop$value, 40L)))
+  }
   }
   each <- rep(seq_len(n), length(key))
   read <- reopens("yandex", rep(key, each = n), as.list(found$path[each]),
@@ -8739,13 +8878,12 @@ wildcard_reopen_none <- function() {
 # `others`, the rest in that order.
 # `allow_at` is the deciding Allow's position among the crawler's rules. The
 # named reads come first, on each candidate path once; only the paths the
-# crawler's Allows reopen reach the `*` side (`star_rules`, the `*` groups'
-# rules), read through `cache` (wildcard_reopen_star()). `candidates` are
+# crawler's Allows reopen reach the `*` side (`star`, wildcard_star_reader()),
+# read through `cache` (wildcard_reopen_star()). `candidates` are
 # wildcard_reopen_paths() of the crawler's Allows, one list item per `*`
 # Disallow, and `candidate_ids` their path ids, in the same shape.
-wildcard_reopen_witnesses <- function(rules, star_rules, global,
-                                      star_disallows, cache, candidates,
-                                      candidate_ids) {
+wildcard_reopen_witnesses <- function(rules, star, global, star_disallows,
+                                      cache, candidates, candidate_ids) {
   read <- function(rows, at) {
     wildcard_witness_decide(wildcard_witness_body(rules, rows),
                             rep(1L, length(at)), at)
@@ -8765,6 +8903,9 @@ wildcard_reopen_witnesses <- function(rules, star_rules, global,
   ids <- rep(seq_along(candidates), lengths(candidates))
   flat <- unlist(candidates, use.names = FALSE)
   flat_id <- unlist(candidate_ids, use.names = FALSE)
+  if (sum(lengths(candidates)) == 0L) {
+    return(wildcard_reopen_none())
+  }
   kept <- flat %in% paths
   by <- factor(ids[kept], seq_along(candidates))
   candidates <- unname(split(flat[kept], by))
@@ -8774,8 +8915,7 @@ wildcard_reopen_witnesses <- function(rules, star_rules, global,
     return(wildcard_reopen_none())
   }
   blocked <- wildcard_reopen_star(star_disallows[some], candidates[some],
-                                  candidate_ids[some], star_rules, global,
-                                  cache)
+                                  candidate_ids[some], star, global, cache)
   hit <- lengths(blocked) > 0L
   if (!any(hit)) {
     return(wildcard_reopen_none())
@@ -8794,17 +8934,15 @@ wildcard_reopen_witnesses <- function(rules, star_rules, global,
   found[order(found$star_line), , drop = FALSE]
 }
 
-# wildcard_star_blocked() for `*` Disallows `g` (indices into `global`) and
+# `star` (wildcard_star_reader()) for `*` Disallows `g` (rows of `global`) and
 # their candidate `paths`, as the blocked paths of each, in `paths` order.
 # Only the (Disallow, path) pairs `cache` has not seen are read. `cache` is
 # a hashed environment keyed by Disallow and path id (`path_ids`, the
 # paths' ids in wildcard_reopened_disallows(); never the path itself, which
 # may pass R's 10,000-byte cap on names), holding whether the `*` side
 # blocks the path, so a lookup does not grow with the pairs read for other
-# crawlers (ROBO-hmpzayxr). `star_rules` are the `*` groups' rules only, so
-# a read costs nothing per other rule line.
-wildcard_reopen_star <- function(g, paths, path_ids, star_rules, global,
-                                 cache) {
+# crawlers (ROBO-hmpzayxr).
+wildcard_reopen_star <- function(g, paths, path_ids, star, global, cache) {
   keys <- Map(function(i, id) paste(i, id, sep = "\n"), g, path_ids)
   state <- lapply(keys, function(k) {
     unlist(mget(k, envir = cache, ifnotfound = list(NA)), use.names = FALSE)
@@ -8812,8 +8950,7 @@ wildcard_reopen_star <- function(g, paths, path_ids, star_rules, global,
   fresh <- Map(function(p, s) unique(p[is.na(s)]), paths, state)
   todo <- which(lengths(fresh) > 0L)
   if (length(todo) > 0L) {
-    found <- wildcard_star_blocked(global$value[g[todo]], star_rules,
-                                   rep(TRUE, nrow(star_rules)), fresh[todo])
+    found <- star(global$value[g[todo]], fresh[todo])
     for (j in seq_along(todo)) {
       i <- todo[[j]]
       blocked <- as.list(fresh[[i]] %in% found[[j]])
@@ -8834,12 +8971,12 @@ wildcard_reopen_star <- function(g, paths, path_ids, star_rules, global,
 # `Disallow:` and no other Disallow), which is almost always deliberate
 # (owner decision, 2026-11-18). These rows never merge across groups.
 wildcard_disallow_rows <- function(losers, lost, global, groups) {
-  hit <- which(lengths(lost) > 0L & wildcard_said_of(losers, lapply(
-    lost, function(at) global$line[at]
-  )))
+  lines <- function(i) global$line[wildcard_set_rows(lost[[i]])]
+  hit <- wildcard_said_of(losers, which(vapply(lost, `[[`, 0L, "n") > 0L),
+                          lines)
   signature <- vapply(hit, function(i) {
     paste(losers[[i]]$first_group, losers[[i]]$allow_only, losers[[i]]$grant,
-          paste(lost[[i]], collapse = ","))
+          lost[[i]]$key)
   }, "")
   lapply(unname(split(hit, factor(signature, unique(signature)))), function(i) {
     members <- losers[i]
@@ -8849,12 +8986,11 @@ wildcard_disallow_rows <- function(losers, lost, global, groups) {
       line = wildcard_group_line(groups, members[[1L]]$first_group),
       code = "wildcard_disallows_not_inherited",
       severity = if (members[[1L]]$grant) "info" else "warning",
-      agents = tokens, missing = global$line[lost[[i[[1L]]]]],
       owned = wildcard_group_line(groups, members[[1L]]$first_group),
       message = wildcard_row_message(wildcard_disallows_message(
         tokens, all(vapply(members, `[[`, TRUE, "one_group")),
-        global[lost[[i[[1L]]]], , drop = FALSE], members[[1L]]$allow_only
-      ), members, global$line[lost[[i[[1L]]]]])
+        wildcard_shown(lost[[i[[1L]]]], global), members[[1L]]$allow_only
+      ), members, lines(i[[1L]]))
     )
   })
 }
@@ -8889,14 +9025,22 @@ wildcard_passed_over <- function(agents, rules, withheld, unread) {
   out
 }
 
-# Whether a row may say of each crawler of `losers` that the `*` rules on its
-# `lines` do not apply to it: not where its own reader gives it other rules than
-# its groups' (`apart`), unless it is one of Bing's and obeys some of them
-# there, as the row then says that (wildcard_row_message(), #117).
-wildcard_said_of <- function(losers, lines) {
-  as.logical(Map(function(x, own) {
-    !x$apart || any(own %in% x$obeyed$bing)
-  }, losers, lines))
+# The crawlers `at`, positions in `losers`, of which a row may say that the `*`
+# rules on some lines, `lines(i)`, do not apply to them: not one whose own reader
+# gives it other rules than its groups' (`apart`), unless it is one of Bing's and
+# obeys some of them there, as the row then says that (wildcard_row_message(),
+# #117).
+wildcard_said_of <- function(losers, at, lines) {
+  at[vapply(at, function(i) {
+    x <- losers[[i]]
+    !x$apart || any(lines(i) %in% x$obeyed$bing)
+  }, NA)]
+}
+
+# What a message says of the `*` rules in `set` (wildcard_set()): how many they
+# are (`n`), and the first `cap` rows of `global` (`rules`).
+wildcard_shown <- function(set, global, cap = 10L) {
+  list(n = set$n, rules = global[wildcard_set_rows(set, cap), , drop = FALSE])
 }
 
 # An Allow or Disallow value that matches every path: `/`, `/*`, `*`, `/*$`,
@@ -8914,8 +9058,8 @@ wildcard_every_path <- function(values) {
 # paths, cited lines and group count are the same. `reopens` as in
 # wildcard_inheritance_diagnostics().
 wildcard_reopen_rows <- function(losers, reopened, groups, reopens = NULL) {
-  hit <- which(vapply(reopened, nrow, 0L) > 0L &
-                 wildcard_said_of(losers, lapply(reopened, `[[`, "star_line")))
+  hit <- wildcard_said_of(losers, which(vapply(reopened, nrow, 0L) > 0L),
+                          function(i) reopened[[i]]$star_line)
   signature <- vapply(hit, function(i) {
     # Crawlers merge only when every cited line and the wording agree
     # (review of bc71586).
@@ -8938,7 +9082,6 @@ wildcard_reopen_rows <- function(losers, reopened, groups, reopens = NULL) {
       # decision, 2026-11-18).
       severity = if (all(wildcard_every_path(found$allow_value))) "info" else
         "warning",
-      agents = tokens, missing = found$star_line,
       owned = line,
       message = wildcard_row_message(wildcard_reopen_message(
         tokens, all(vapply(members, `[[`, TRUE, "one_group")), found
@@ -8950,33 +9093,21 @@ wildcard_reopen_rows <- function(losers, reopened, groups, reopens = NULL) {
 }
 
 # The wildcard_rules_not_inherited info rows (ROBO-gfjotdrr): each crawler's
-# missing `*` rules less those its warning reports, only its lost `*`
-# Allows for a full block, and none for an allow-all crawler. Crawlers with
+# missing `*` rules less those its warning reports (`remaining`,
+# wildcard_remaining()). Crawlers with
 # the same remaining rules share one row, across groups too (ROBO-pbwijkdq),
 # anchored on the earliest group's first User-agent line.
-wildcard_inheritance_rows <- function(losers, lost, global, groups) {
-  remaining <- lapply(seq_along(losers), function(i) {
-    x <- losers[[i]]
-    if (x$open) {
-      return(integer())
-    }
-    keep <- setdiff(x$missing, lost[[i]])
-    if (x$full_block && !x$exempt) {
-      keep <- keep[global$type[keep] == "allow"]
-    }
-    keep
-  })
-  hit <- which(lengths(remaining) > 0L & wildcard_said_of(losers, lapply(
-    remaining, function(at) global$line[at]
-  )))
+wildcard_inheritance_rows <- function(losers, remaining, global, groups) {
+  lines <- function(i) global$line[wildcard_set_rows(remaining[[i]])]
+  hit <- wildcard_said_of(losers, which(vapply(remaining, `[[`, 0L, "n") > 0L),
+                          lines)
   signature <- vapply(hit, function(i) {
     paste(losers[[i]]$full_block, losers[[i]]$exempt, losers[[i]]$deaf,
-          paste(remaining[[i]], collapse = ","))
+          remaining[[i]]$key)
   }, "")
   lapply(unname(split(hit, factor(signature, unique(signature)))), function(i) {
     members <- losers[i]
     first <- vapply(members, `[[`, 0L, "first_group")
-    missing <- global[remaining[[i[[1L]]]], , drop = FALSE]
     tokens <- ai_training_name(unlist(lapply(members, `[[`, "names"),
                                       use.names = FALSE))
     labels <- if (length(unique(first)) > 1L) {
@@ -8985,15 +9116,15 @@ wildcard_inheritance_rows <- function(losers, lost, global, groups) {
     list(
       line = wildcard_group_line(groups, min(first)),
       code = "wildcard_rules_not_inherited", severity = "info",
-      agents = tokens, missing = missing$line,
       # Every merged group's first line stays this report's (one line, one
       # report), not only the anchor's.
       owned = wildcard_group_line(groups, sort(unique(first))),
       message = wildcard_row_message(wildcard_inheritance_message(
-        tokens, all(vapply(members, `[[`, TRUE, "one_group")), missing,
+        tokens, all(vapply(members, `[[`, TRUE, "one_group")),
+        wildcard_shown(remaining[[i[[1L]]]], global),
         full_block = members[[1L]]$full_block, exempt = members[[1L]]$exempt,
         labels = labels, deaf = members[[1L]]$deaf
-      ), members, missing$line)
+      ), members, lines(i[[1L]]))
     )
   })
 }
@@ -11423,7 +11554,9 @@ slash_split_bodies <- function(rules, held, paths, class, written = NULL,
 # the path starts with the rule's literal head (slash_rule_parts()) and holds
 # each later literal fragment. A rule with no
 # later fragment is found by its head (slash_head_hits()), one with one
-# through its longest later fragment (slash_fragment_hits()). Both keep a
+# through its longest later fragment (slash_fragment_hits()) or by its head,
+# whichever fewer paths hold: every path can hold the fragment of
+# `/a*q=`, `/b*q=` and so on. Both keep a
 # superset of the rules that match. Rows are kept in order, whole
 # owners (`owner`, the rows' candidates) at a time, while their body lines
 # fit `budget` (slash_rows_within()); `rows` counts the rows kept and
@@ -11436,9 +11569,7 @@ slash_near_rules <- function(type, value, held, paths, class, owner, budget) {
   part <- slash_rule_parts(type[rule], value[rule])
   head <- part$head
   frag <- part$frag
-  wide <- nzchar(frag)
-  near <- slash_head_hits(rule[!wide], held$class[!wide], head[!wide],
-                          paths, class)
+  wide <- which(nzchar(frag))
   far <- slash_fragment_hits(rule[wide], held$class[wide], head[wide],
                              frag[wide], paths, class)
   within <- slash_rows_within(near, far, owner, budget)
@@ -11456,6 +11587,15 @@ slash_near_rules <- function(type, value, held, paths, class, owner, budget) {
 # body lines fit `budget`, else the most whole owners (rows are in owner
 # order) that fit, found by halving. A row's lines are its head hits'
 # rules and the fragment postings up to it, counted without building them.
+  sooner <- slash_head_counts(held$class[wide], head[wide], paths, class) <
+    lengths(far$found)
+  by_head <- !nzchar(frag)
+  by_head[wide[sooner]] <- TRUE
+  near <- slash_head_hits(rule[by_head], held$class[by_head], head[by_head],
+                          paths, class)
+  for (part in c("found", "rule", "head", "id")) {
+    far[[part]] <- far[[part]][!sooner]
+  }
 slash_rows_within <- function(near, far, owner, budget) {
   n <- length(owner)
   per_row <- numeric(n)
@@ -11577,17 +11717,15 @@ slash_rule_parts <- function(type, value) {
   list(head = head, frag = frag)
 }
 
-# Where rules with no later fragment can match, unbuilt: `row`, a row
+# Where rules can match by their head, unbuilt: `row`, a row
 # whose path starts with some rule's head in the rule's class, and
-# `found`, those rules, one vector per entry of `row`. Heads are looked up
-# at their distinct lengths only, so a long path costs its length, not its
-# length squared.
+# `found`, those rules, one vector per entry of `row`.
 slash_head_hits <- function(rule, rule_class, head, paths, class) {
   if (length(rule) == 0L) {
     return(list(row = integer(), found = list()))
   }
   key <- paste(rule_class, head, sep = "\n")
-  by_key <- split(rule, factor(key, unique(key)))
+  known <- unique(key)
   sizes <- sort(unique(nchar(head, "bytes")))
   # A perf filter only: a head longer than the path is no prefix of it, so
   # looking it up too would find nothing.
@@ -11595,13 +11733,34 @@ slash_head_hits <- function(rule, rule_class, head, paths, class) {
   row <- rep(seq_along(paths), n)
   size <- sizes[sequence(n)]
   hit <- match(paste(class[row], substr(paths[row], 1L, size), sep = "\n"),
-               names(by_key))
-  list(row = row[!is.na(hit)], found = unname(by_key[hit[!is.na(hit)]]))
+               known)
+  list(key = match(key, known), row = row[!is.na(hit)],
+       hit = hit[!is.na(hit)])
 }
 
 # Where rules with a later fragment can match, unbuilt: for each rule, in
 # `found`, the rows (ascending) whose path, in the rule's class, holds the
-# fragment's first three bytes (slash_gram_index()); with `rule` and `head`,
+  at <- slash_head_lookup(rule_class, head, paths, class)
+  by_key <- unname(split(rule, factor(at$key, seq_len(max(at$key)))))
+  list(row = at$row, found = by_key[at$hit])
+}
+
+# How many paths start with each rule's `head` in its class.
+slash_head_counts <- function(rule_class, head, paths, class) {
+  if (length(head) == 0L) {
+    return(integer())
+  }
+  at <- slash_head_lookup(rule_class, head, paths, class)
+  tabulate(at$hit, max(at$key))[at$key]
+}
+
+# `key`, a number for each rule's class and `head`, and which paths start with
+# them: `row`, the path, and `hit`, the key. Heads are looked up
+# at their distinct lengths only, so a long path costs its length, not its
+# length squared.
+slash_head_lookup <- function(rule_class, head, paths, class) {
+# rarest run of three bytes of the fragment (slash_gram_index(),
+# slash_rarest_gram()); with `rule` and `head`,
 # and, for counting, `index`, the distinct postings, and `id`, each rule's
 # place in it (NA for none).
 slash_fragment_hits <- function(rule, rule_class, head, frag, paths, class) {
@@ -11609,9 +11768,9 @@ slash_fragment_hits <- function(rule, rule_class, head, frag, paths, class) {
     return(list(found = list(), rule = integer(), head = character(),
                 index = list(), id = integer()))
   }
-  gram <- substr(frag, 1L, 3L)
-  index <- slash_gram_index(paths, class, sort(unique(nchar(gram, "bytes"))))
-  id <- match(paste(rule_class, gram, sep = "\n"), names(index))
+  size <- pmin(nchar(frag, "bytes"), 3L)
+  index <- slash_gram_index(paths, class, sort(unique(size)))
+  id <- slash_rarest_gram(index, rule_class, frag, size)
   found <- index[id]
   found[lengths(found) == 0L] <- list(integer())
   list(found = unname(found), rule = rule, head = head,
@@ -11633,6 +11792,23 @@ slash_gram_index <- function(paths, class, sizes) {
   row <- unlist(lapply(parts, `[[`, "row"), use.names = FALSE)
   key <- unlist(lapply(parts, `[[`, "key"), use.names = FALSE)
   # A perf filter only: a run a path holds twice would list the row twice,
+# For each fragment `frag`, the place in `index` of its run of `size` bytes
+# that the fewest rows hold; NA where no row holds one of its runs, as such a
+# rule matches none of them. Its first run would not do: `/*/shop/a`,
+# `/*/shop/b` and so on share it.
+slash_rarest_gram <- function(index, rule_class, frag, size) {
+  runs <- nchar(frag, "bytes") - size + 1L
+  of <- rep(seq_along(frag), runs)
+  start <- sequence(runs)
+  id <- match(paste(rule_class[of],
+                    substr(frag[of], start, start + size[of] - 1L),
+                    sep = "\n"), names(index))
+  held <- unname(lengths(index))[id]
+  held[is.na(id)] <- 0L
+  by <- order(of, held)
+  id[by[!duplicated(of[by])]]
+}
+
   # and the duplicate witness line would change no decision.
   keep <- !duplicated(paste(row, key, sep = "\n"))
   split(row[keep], factor(key[keep], unique(key[keep])))
@@ -14338,12 +14514,11 @@ prefix_sibling_stop_intro <- function(stop) {
 }
 
 wildcard_inheritance_message <- function(tokens, one_group, missing,
-                                         full_block = FALSE, cap = 10L,
-                                         exempt = FALSE, labels = NULL,
-                                         deaf = FALSE) {
+                                         full_block = FALSE, exempt = FALSE,
+                                         labels = NULL, deaf = FALSE) {
   who <- wildcard_inheritance_who(tokens, one_group, labels)
-  k <- nrow(missing)
-  listed <- wildcard_rule_list(missing, cap)
+  k <- missing$n
+  listed <- wildcard_rule_list(missing)
   if (exempt) {
     return(wildcard_exempt_message(who, k, listed, deaf))
   }
@@ -14417,8 +14592,7 @@ wildcard_exempt_message <- function(who, k, listed, deaf = FALSE) {
 # The wildcard_disallows_not_inherited message (ROBO-pbwijkdq): the lost `*`
 # Disallows, whether the crawler's groups hold no Disallow at all, and what
 # a named group does, without calling the loss a mistake.
-wildcard_disallows_message <- function(tokens, one_group, lost, allow_only,
-                                       cap = 10L) {
+wildcard_disallows_message <- function(tokens, one_group, lost, allow_only) {
   several <- length(tokens) > 1L
   named <- if (several) {
     paste(toString(tokens[-length(tokens)]), "and", tokens[[length(tokens)]])
@@ -14426,7 +14600,7 @@ wildcard_disallows_message <- function(tokens, one_group, lost, allow_only,
     tokens
   }
   it <- if (several) "them" else "it"
-  k <- nrow(lost)
+  k <- lost$n
   text <- sprintf(
     "%s %s only %s, so %s `User-agent: *` %s not apply to %s: %s.",
     named, if (several) "obey" else "obeys",
@@ -14434,7 +14608,7 @@ wildcard_disallows_message <- function(tokens, one_group, lost, allow_only,
       paste("the groups that name", it),
     if (k == 1L) "this" else "these",
     if (k == 1L) "Disallow does" else "Disallows do", it,
-    wildcard_rule_list(lost, cap)
+    wildcard_rule_list(lost)
   )
   if (allow_only) {
     text <- paste(text, sprintf(
@@ -14491,22 +14665,21 @@ wildcard_reopen_message <- function(tokens, one_group, found, cap = 10L) {
   )
 }
 
-# Rules as "Disallow: /a (line 2), Allow: /b (line 3)", `cap` at most, then
-# "and N more".
-wildcard_rule_list <- function(missing, cap = 10L) {
-  k <- nrow(missing)
-  shown <- seq_len(min(k, cap))
+# Rules (wildcard_shown()) as "Disallow: /a (line 2), Allow: /b (line 3)", then
+# "and N more" for those not shown.
+wildcard_rule_list <- function(missing) {
+  shown <- missing$rules
   items <- sprintf(
     "%s: %s (line %d)",
-    ifelse(missing$type[shown] == "allow", "Allow", "Disallow"),
-    vapply(missing$value[shown], function(value) {
+    ifelse(shown$type == "allow", "Allow", "Disallow"),
+    vapply(shown$value, function(value) {
       render_validation_line(charToRaw(value))
     }, "", USE.NAMES = FALSE),
-    missing$line[shown]
+    shown$line
   )
   listed <- toString(items)
-  if (k > cap) {
-    listed <- sprintf("%s, and %d more", listed, k - cap)
+  if (missing$n > nrow(shown)) {
+    listed <- sprintf("%s, and %d more", listed, missing$n - nrow(shown))
   }
   listed
 }

@@ -268,14 +268,13 @@ report_bing_unicode <- function(doc, log) {
   # The two crawlers' parses, asked only for a line that has a finding.
   delayedAssign("reads", bing_crawler_reads(doc$views))
   delayedAssign("selected", bing_rule_selection(reads, length(raw_lines)))
+  delayedAssign("twins", bing_escaped_twins(reads, length(raw_lines)))
   for (k in order(lines)) {
     line <- lines[[k]]
     inert <- bing_unicode_rule_diagnostic(raw_lines[[line]], whose[[k]])
     # Only when no character from the inert set already drops the rule.
-    found <- if (is.null(inert)) {
-      bing_raw_rule_diagnostic(raw_lines[[line]], whose[[k]])
-    }
-    if (is.null(inert) && is.null(found)) {
+    raw <- if (is.null(inert)) bing_raw_rule(raw_lines[[line]])
+    if (is.null(inert) && is.null(raw)) {
       next
     }
     readers <- whose[[k]]
@@ -284,8 +283,8 @@ report_bing_unicode <- function(doc, log) {
       next
     }
     if (is.null(inert)) {
-      found <- bing_raw_rule_diagnostic(raw_lines[[line]], whose[[k]], readers,
-                                        bing_rule_siblings(reads, line))
+      found <- bing_raw_rule_diagnostic(raw, whose[[k]], readers,
+                                        twins[[line]])
       log$add(line, "warning", "bing_rule_raw_non_ascii", found$directive,
               found$message)
     } else {
