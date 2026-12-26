@@ -307,6 +307,29 @@ test_that("the rfc9309 matcher reads a line once per reading that changes it", {
   expect_identical(calls$sets, 4L * 2L)
 })
 
+test_that("every reading a line is shared under counts towards the basis", {
+  # #123. `p` is read first, so a point missing from what a line or a set of
+  # rules is kept under leaves the decision right and the basis wrong. The
+  # answers of the code that read every line anew.
+  basis <- function(body) {
+    r <- rfc9309_row_v1(charToRaw(body), "https://example.com/ab", "foo")
+    c(r$p$decision, r$basis, r$basis_points)
+  }
+  expect_identical(basis("User-agent: *\nDisallow: /a b"),
+                   c("allow", "choice", "final_line; pattern_ws"))
+  expect_identical(
+    basis("User-agent: * x\nDisallow: a\nDisallow: *a\nAllow: /a b"),
+    c("allow", "choice",
+      paste0("final_line; pattern_ws; ua_value; pre_group_rule; ",
+             "slashless_star; slashless_other; other_ascii; specificity; ",
+             "tie; closure_limit"))
+  )
+  expect_identical(basis("User-agent: *\nDisalow: /a"),
+                   c("allow", "choice", "final_line; misspelling"))
+  expect_identical(basis("User-agent: *\nDisallow: /a\x7f"),
+                   c("allow", "choice", "final_line; pattern_ws; del_octet"))
+})
+
 test_that("the first of equal rules decides under the rfc9309 matcher", {
   # #123 compares equal rules once.
   line <- function(rules) {
