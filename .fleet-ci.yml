@@ -127,14 +127,18 @@ gate_locale_tests:
   - tests/testthat/test-bing-unicode-warning.R
   - tests/testthat/test-catch-all-mode.R
   - tests/testthat/test-claude-malformed-bytes.R
+  - tests/testthat/test-condition-urls.R
   - tests/testthat/test-escape-families.R
+  - tests/testthat/test-odd-url-vectors.R
   - tests/testthat/test-product-token-grammar.R
   - tests/testthat/test-r-encoding-locale.R
+  - tests/testthat/test-rfc9309-refused-rule.R
   - tests/testthat/test-robots-capture.R
   - tests/testthat/test-robots-origin-vector.R
   - tests/testthat/test-robots_body.R
   - tests/testthat/test-spec-vendor-corpora.R
   - tests/testthat/test-ssrf-guard.R
+  - tests/testthat/test-time-limits.R
   - tests/testthat/test-url-preprocessing-api.R
   - tests/testthat/test-user-agent-cut.R
   - tests/testthat/test-validator-advisories.R
