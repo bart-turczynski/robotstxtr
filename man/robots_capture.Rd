@@ -48,10 +48,12 @@ Preserve component states, source extent and copy loss separately.
 Neither buffer is a wire transcript. Planned method and protocol
 are separate from observed reports, which can be unavailable.
 
-A hop's \code{private$errors} holds what curl said of each attempt that
-failed, those that failed over to another address included: the
-attempt's index, the class of curl's error and its text as raw bytes
-(\code{rawToChar()} reads them). It tells an expired certificate from one for
+A hop's \code{private$errors} holds what curl said of each attempt that curl
+ended with an error, those that failed over to another address included:
+the attempt's index, the class of curl's error and its text as raw bytes
+(\code{rawToChar()} reads them). An attempt the guard stopped, as at a size
+limit, has no such error. At most 64 attempts and 1024 bytes of each text
+are kept. It tells an expired certificate from one for
 another host, where \code{fetch_outcome} is \code{tls_error} for both. The
 text can name the host and the address and repeat words from the server's
 certificate, so it is here alone: no result, error message or printed

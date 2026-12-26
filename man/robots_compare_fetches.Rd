@@ -22,8 +22,10 @@ character column \code{url} and optional columns \code{fetch_user_agent} (the HT
 \code{User-Agent} to send; \code{NA}, or no column, sends the package agent
 \verb{robotstxtr/<version>}; each other value must be a valid HTTP field
 value, as in \code{\link[=robots_fetch]{robots_fetch()}}, and it is the only header you can set: no
-other header, cookie or login is taken or sent), \code{label} (a name for the
-report; \code{NA}, or no column, gives \code{"variant_<i>"}) and \code{repeats} (how many observations of
+other header, cookie or login is taken or sent. For a site behind a
+login, read its \code{robots.txt} yourself and give the text to
+\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}), \code{label} (a name for the report; \code{NA}, or
+no column, gives \code{"variant_<i>"}) and \code{repeats} (how many observations of
 the variant to make, a whole number of at least 1; 1 when absent). Any
 other column, a misspelled one included, is a call-level error. A
 variant is one row: list a URL twice with different agents to compare the

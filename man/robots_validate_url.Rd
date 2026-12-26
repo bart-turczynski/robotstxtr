@@ -39,7 +39,8 @@ non-empty character HTTP user agent to send instead. It must be a valid
 HTTP field value: no control character, and no leading or trailing
 whitespace. It is the only header you can set: no other header, cookie or
 login is taken or sent. For a site behind a login, read its
-\code{robots.txt} yourself and give the text to \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}.}
+\code{robots.txt} yourself and give the text to \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}},
+or to \code{\link[=robots_validate_text]{robots_validate_text()}} to validate it.}
 
 \item{safety_level}{A single string: what the fetch may do on the network,
 whatever ruleset reads the outcome. \code{"strict"}, the default, refuses an
