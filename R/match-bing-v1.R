@@ -103,10 +103,15 @@ bing_map_native_v1 <- function(native, url_decision) {
   )
   error_message[invalid_target] <-
     "A request target could not be derived from the URL."
-  error_message[input_limit] <-
-    "The robots body or request target exceeds a Bing matcher input limit."
-  error_message[work_limit] <-
-    "Evaluating the request exceeds the Bing matcher work budget."
+  # The limits are this package's, not Bing's (#145).
+  error_message[input_limit] <- paste0(
+    "The robots.txt file or the URL is over a size limit that robotstxtr ",
+    "sets for its Bing matcher; Bing's own limits are not known."
+  )
+  error_message[work_limit] <- paste0(
+    "Matching the URL takes more work than robotstxtr allows its Bing ",
+    "matcher; Bing's own limits are not known."
+  )
 
   list(
     matcher_status = matcher_status,

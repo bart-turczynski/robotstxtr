@@ -23,7 +23,10 @@ robots_evaluate_url_v1(
 )
 }
 \arguments{
-\item{url}{A character vector of URLs to evaluate.}
+\item{url}{A character vector of URLs to evaluate. The Yandex and Bing
+backends refuse a URL without a scheme, such as \code{"/go"} or \code{"a.test/go"},
+under every \code{url_normalization}
+(\code{reason = "invalid_request_target"}).}
 
 \item{robots_product_token}{A matcher-profile selector: a robots.txt
 \verb{User-agent:} group label, NOT an HTTP \code{User-Agent} crawler identity. It is
@@ -154,7 +157,9 @@ As with \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}, the \
 user-agent group selection. Each matcher backend is authoritative only for
 its own vendor semantics; the Google backend accepts any valid Google robots
 product token and returns Google semantics for it, while the Yandex and Bing
-backends decide only their recorded vendor profiles and RFC 9309
+backends decide their recorded vendor profiles as the vendors' testers
+were observed to, and any other token by a generic rule labeled
+\code{project_behavior}. RFC 9309
 behavior is available only under the \code{rfc9309} backend. See
 \code{robots_engine_contract_v1()$matcher_capability}. Under the \code{google}
 ruleset with the \code{google} backend, the Google crawler tokens in
@@ -179,10 +184,11 @@ does: the complete lines of its first 512,000 bytes, looking one byte past
 them. \code{max_bytes} keeps the 524,288 default of \code{\link[=robots_fetch]{robots_fetch()}}, so a body
 cut at it holds that window and the byte after it. With \code{max_bytes = 512000}, the default of \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}}, the byte after the
 window is not stored, and a line whose line break is byte 512,001 is
-dropped. A cut body is matched only under the \code{google} ruleset with the
-\code{google} backend, and only when it stored at least 512,000 bytes; a
-smaller google cut is \code{incomplete_evidence}, and other rulesets read a cut
-as \code{design/engine-profiles.md} section 7 sets out.
+dropped. A cut body is matched under two pairs, the \code{google} ruleset with
+the \code{google} backend and the \code{rfc9309} ruleset with the \code{rfc9309} backend,
+and only when it stored at least 512,000 bytes; a smaller cut is
+\code{incomplete_evidence}. What the other rulesets make of a cut is in
+\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}, under "What a robots.txt over the limit does".
 
 \code{url_normalization} decides the URL the matcher reads, as in
 \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}. The \verb{/robots.txt} to fetch is built from the
@@ -212,6 +218,14 @@ behind it: under \code{google} \code{allow_all} with \code{policy_reason = "redi
 maximum, since RFC 9309 section 2.3.1.2 only permits giving up after five,
 so they read the file reached. A chain that a \code{redirect_limit} under five
 cut short is \code{not_evaluated} with \code{policy_reason = "redirect_limit_below_five"} under every ruleset.
+
+The \code{bing} ruleset, and so \code{reader = "bing"}, decides no fetched file:
+Microsoft's pages do not say what Bingbot does with any HTTP status, a 200
+included, so every row has
+\code{policy_reason = "policy_documentation_gap"} and \code{url_decision = NA}. To
+match a fetched file with the Bing matcher, name the pair that takes the
+statuses as RFC 9309 does: \code{robots_policy_ruleset = "assumed_rfc9309"} with
+\code{matcher_backend = "bing"}.
 
 \code{reader} reads the fetched file as in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}, and
 fetches with \code{fetch_user_agent}, never as the agent. The \code{"claude"}

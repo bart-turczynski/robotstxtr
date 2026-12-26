@@ -33,8 +33,9 @@
 #' Every request follows the [robots_fetch()] policy and its \pkg{ssrfr}
 #' guard: the same redirect rules, size limit, timeout and refusals. A refused
 #' origin makes no request. Nothing is cached between observations, and no
-#' allow or disallow decision is computed: read a body with [robots_body()]
-#' on the observation's `body`, or match it with [allowed_by_robots_text()].
+#' allow or disallow decision is computed: read a stored body as text with
+#' `rawToChar(x$observations$body[[1]])`, or give the raw vector to
+#' [allowed_by_robots_text()] to match it.
 #'
 #' @section Request budget and order:
 #' `max_requests` bounds every outbound HTTP request of the call: each

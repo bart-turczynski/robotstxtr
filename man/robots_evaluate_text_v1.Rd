@@ -31,7 +31,10 @@ session's native encoding is UTF-8 or ASCII (the C locale), and converted
 from the native encoding otherwise; one marked \code{"latin1"} is converted,
 and one marked \code{Encoding = "bytes"} is used verbatim.}
 
-\item{url}{A character vector of URLs to evaluate.}
+\item{url}{A character vector of URLs to evaluate. The Yandex and Bing
+backends refuse a URL without a scheme, such as \code{"/go"} or \code{"a.test/go"},
+under every \code{url_normalization}
+(\code{reason = "invalid_request_target"}).}
 
 \item{robots_product_token}{A matcher-profile selector: a robots.txt
 \verb{User-agent:} group label, NOT an HTTP \code{User-Agent} crawler identity. It is
@@ -210,16 +213,18 @@ for GoogleAgent-URLContext, \code{"Claude-User"} for a caller's
 \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}} and \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} apply none of
 this layer.
 
-Some crawlers ignore robots.txt, say their operators: always
-(\code{APIs-Google}, \code{Google-Safety}, \code{Slackbot}) or generally
-(\code{FeedFetcher-Google}, \code{Google-Agent}, \code{Google-GeminiNotebook},
-\code{Google-Read-Aloud}, \code{Perplexity-User}). On the \code{google} backend without an agent reader, a row
-for one of them is how Google's matcher reads the file for that token, \code{*}
-included, not what the crawler does: its \code{group_selection_provenance} is
+Some crawlers ignore robots.txt, say their operators: always (\code{Slackbot},
+and \code{APIs-Google}, \code{Google-Safety}, \code{GoogleDocs} and others of Google's) or
+generally (\code{Perplexity-User}, and Google's user-triggered fetchers, such as
+\code{FeedFetcher-Google}, \code{Google-Agent} and \code{Google-Read-Aloud}). On the
+\code{google} backend without an agent reader, a row for one of them is how
+Google's matcher reads the file for that token, \code{*} included, not what the
+crawler does: its \code{group_selection_provenance} is
 \code{"application_choice"} and its \code{group_note} says so. The note also says
 where an operator states that robots.txt may not always apply
 (\code{Amzn-User}, \code{ChatGPT-User}, \code{Storebot-Google}) and that \code{Applebot}
-follows a \code{Googlebot} group where the file has none of its own. Until
+follows a \code{Googlebot} group where the file has none of its own, another
+\code{"application_choice"} row. Until
 schema revision \code{2026-12-26.2} \code{APIs-Google} was one of the crawlers above
 that ignore only \code{*}.
 
@@ -395,8 +400,8 @@ table lists keeps its mode under the \code{google} ruleset with the \code{google
 backend, and any other token on the google backend is Google's
 documented own group, else \code{*} (\code{documented}). On \code{bing} and \code{yandex}
 the recorded profiles keep their tester-observed mode, and any other
-token is assigned the cores' generic mode (\code{project_behavior}) and is
-refused by the core until it arrives, with a note saying so; \code{msnbot} on
+token is assigned the cores' generic mode (\code{project_behavior}), which
+decides it since schema revision \code{2026-12-07.1}; \code{msnbot} on
 the \code{bing} backend and a token starting with \code{yandex} on the \code{yandex}
 backend carry a note on the
 vendor tier this mode does not model. \code{group_token} keeps its meaning,
@@ -564,9 +569,9 @@ What a robots.txt over the limit does, per reader, with its evidence
 500 KiB and parses the first part (documented); robotstxtr matches the
 complete lines of the first 512,000 bytes. Bing: no size limit or
 behavior is recorded (documentation gap); a \code{bing} ruleset row of a cut
-body stays \code{incomplete_evidence}, and the \code{bing} matcher has a project
-safety limit of 2,097,152 bytes, the package's own and not a Bing
-limit. Yandex documents a 500 KB limit with no unit, over which the
+body stays \code{incomplete_evidence}, and the \code{bing} matcher has limits of
+its own, the package's and not Bing's (see "Limits of the Bing matcher"
+below). Yandex documents a 500 KB limit with no unit, over which the
 site is open (documented); a Yandex tester run of 2026-07-17
 (\code{YDX-zhkgttrw}) showed no size message up to 512,000 bytes, its first
 at 512,001, and every rule still evaluated (tester). robotstxtr takes
@@ -639,6 +644,35 @@ Code that must also run on a robotstxtr without the mode can test
 \code{"catch_all" \%in\% names(formals(robots_evaluate_text_v1))}. The column
 \code{catch_all} of \code{robots_engine_contract_v1()$readers$readers} says which
 readers take it.
+\section{Limits of the Bing matcher}{
+
+The \code{bing} backend gives no answer over the limits below, where the other
+three backends read the file. They are this package's, set to bound the
+work of a call, and say nothing about Bing. Over one of the first five, a
+row has \code{matcher_status = "matcher_input_limit_exceeded"},
+\code{error_class = "robots_matcher_input_limit_exceeded"}, \code{url_decision = NA}
+and one of these as its \code{reason}:
+\itemize{
+\item \code{body_limit_exceeded}: the file has more than 2,097,152 bytes;
+\item \code{line_length_limit_exceeded}: a line, comments included, has more than
+65,536 bytes;
+\item \code{record_limit_exceeded}: the file has more than 65,536 lines that Bing's
+parser reads as a directive;
+\item \code{rule_limit_exceeded}: the file has more than 16,384 \code{Allow} and
+\code{Disallow} lines;
+\item \code{request_target_limit_exceeded}: the URL's path and query have more than
+65,536 bytes. Only that URL's row is affected; the other four take every
+URL of the file.
+}
+
+A URL that takes too much work to match, as a long one can with many
+rules full of \code{*}, has
+\code{matcher_status = "matcher_work_limit_exceeded"},
+\code{reason = "work_limit_exceeded"} and
+\code{error_class = "robots_matcher_work_limit_exceeded"}. The third status of
+this matcher that the contract lists, \code{unsupported_profile}, is for a token
+outside the identifier rule, which is refused as input before it gets there
+(see Details).
 }
 
 \section{Experimental URL steps}{

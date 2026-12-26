@@ -326,9 +326,13 @@ sitemap resources to verify their availability.
 ## The URL you pass is the URL that is matched
 
 `robots.txt` matching is sensitive to the exact URL bytes: path case, query
-strings, fragments, and percent escapes all matter. `robotstxtr` passes your
-original URL string to the matcher unchanged — it never cleans, decodes, or
-reserializes it. The upstream matcher expects an appropriately encoded, RFC 3986
+strings, and percent escapes all matter; only a fragment (`#...`) is never
+compared. `allowed_by_robots_text()` and `allowed_by_robots_url()` pass your
+original URL string to the matcher unchanged — they never clean, decode, or
+reserialize it. (The engine-aware functions, such as
+`robots_evaluate_text_v1()`, remove dot segments, the user name and the
+fragment by default; see `vignette("engine-aware-contract")`.) The upstream
+matcher expects an appropriately encoded, RFC 3986
 `%`-escaped full URL, so supplying the URL in that form is the caller's
 responsibility.
 

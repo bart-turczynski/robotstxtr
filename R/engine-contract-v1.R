@@ -841,7 +841,7 @@ reader_group_note_v1 <- function(id, value = NULL) {
 # account the General rules specified in robots.txt": "they may ignore the
 # file's restrictive directives [...] designed for arbitrary robots
 # (User-agent: *)". Read 2026-12-26 at
-# https://yandex.com/support/webmaster/en/robot-workings/check-yandex-robots.html
+# yandex.com/support/webmaster/en/robot-workings/check-yandex-robots.html
 # Left out: YandexMarket, whose two versions differ, and YandexAdditionalBot,
 # which has a profile.
 yandex_starless_tokens_v1 <- function() {
@@ -4433,10 +4433,10 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' Some crawlers ignore robots.txt, say their operators: always (`Slackbot`,
 #' and `APIs-Google`, `Google-Safety`, `GoogleDocs` and others of Google's) or
 #' generally (`Perplexity-User`, and Google's user-triggered fetchers, such as
-#' `FeedFetcher-Google`, `Google-Agent` and `Google-Read-Aloud`). On the `google` backend without
-#' an agent reader, a row for one of them is how Google's matcher reads the
-#' file for that token, `*` included, not what the crawler does: its
-#' `group_selection_provenance` is
+#' `FeedFetcher-Google`, `Google-Agent` and `Google-Read-Aloud`). On the
+#' `google` backend without an agent reader, a row for one of them is how
+#' Google's matcher reads the file for that token, `*` included, not what the
+#' crawler does: its `group_selection_provenance` is
 #' `"application_choice"` and its `group_note` says so. The note also says
 #' where an operator states that robots.txt may not always apply
 #' (`Amzn-User`, `ChatGPT-User`, `Storebot-Google`) and that `Applebot`
@@ -4618,8 +4618,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' backend, and any other token on the google backend is Google's
 #' documented own group, else `*` (`documented`). On `bing` and `yandex`
 #' the recorded profiles keep their tester-observed mode, and any other
-#' token is assigned the cores' generic mode (`project_behavior`) and is
-#' refused by the core until it arrives, with a note saying so; `msnbot` on
+#' token is assigned the cores' generic mode (`project_behavior`), which
+#' decides it since schema revision `2026-12-07.1`; `msnbot` on
 #' the `bing` backend and a token starting with `yandex` on the `yandex`
 #' backend carry a note on the
 #' vendor tier this mode does not model. `group_token` keeps its meaning,
@@ -4794,9 +4794,9 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' complete lines of the first 512,000 bytes. Bing: no size limit or
 #' behavior is recorded (documentation gap); a `bing` ruleset row of a cut
 #' body within the ten redirects Bingbot follows stays
-#' `incomplete_evidence`, and the `bing` matcher has a project
-#' safety limit of 2,097,152 bytes, the package's own and not a Bing
-#' limit. Yandex documents a 500 KB limit with no unit, over which the
+#' `incomplete_evidence`, and the `bing` matcher has limits of
+#' its own, the package's and not Bing's (see "Limits of the Bing matcher"
+#' below). Yandex documents a 500 KB limit with no unit, over which the
 #' site is open (documented); a Yandex tester run of 2026-07-17
 #' (`YDX-zhkgttrw`) showed no size message up to 512,000 bytes, its first
 #' at 512,001, and every rule still evaluated (tester). robotstxtr takes
@@ -4936,6 +4936,34 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `"catch_all" %in% names(formals(robots_evaluate_text_v1))`. The column
 #' `catch_all` of `robots_engine_contract_v1()$readers$readers` says which
 #' readers take it.
+#'
+#' @section Limits of the Bing matcher:
+#' The `bing` backend gives no answer over the limits below, where the other
+#' three backends read the file. They are this package's, set to bound the
+#' work of a call, and say nothing about Bing. Over one of the first five, a
+#' row has `matcher_status = "matcher_input_limit_exceeded"`,
+#' `error_class = "robots_matcher_input_limit_exceeded"`, `url_decision = NA`
+#' and one of these as its `reason`:
+#'
+#' * `body_limit_exceeded`: the file has more than 2,097,152 bytes;
+#' * `line_length_limit_exceeded`: a line, comments included, has more than
+#'   65,536 bytes;
+#' * `record_limit_exceeded`: the file has more than 65,536 lines that Bing's
+#'   parser reads as a directive;
+#' * `rule_limit_exceeded`: the file has more than 16,384 `Allow` and
+#'   `Disallow` lines;
+#' * `request_target_limit_exceeded`: the URL's path and query have more than
+#'   65,536 bytes. Only that URL's row is affected; the other four take every
+#'   URL of the file.
+#'
+#' A URL that takes too much work to match, as a long one can with many
+#' rules full of `*`, has
+#' `matcher_status = "matcher_work_limit_exceeded"`,
+#' `reason = "work_limit_exceeded"` and
+#' `error_class = "robots_matcher_work_limit_exceeded"`. The third status of
+#' this matcher that the contract lists, `unsupported_profile`, is for a token
+#' outside the identifier rule, which is refused as input before it gets there
+#' (see Details).
 #'
 #' @section Experimental URL steps:
 #' `url_steps` (since schema revision `2026-12-03.1`,
@@ -5118,7 +5146,9 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #' user-agent group selection. Each matcher backend is authoritative only for
 #' its own vendor semantics; the Google backend accepts any valid Google robots
 #' product token and returns Google semantics for it, while the Yandex and Bing
-#' backends decide only their recorded vendor profiles and RFC 9309
+#' backends decide their recorded vendor profiles as the vendors' testers
+#' were observed to, and any other token by a generic rule labeled
+#' `project_behavior`. RFC 9309
 #' behavior is available only under the `rfc9309` backend. See
 #' `robots_engine_contract_v1()$matcher_capability`. Under the `google`
 #' ruleset with the `google` backend, the Google crawler tokens in
@@ -5144,10 +5174,11 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #' cut at it holds that window and the byte after it. With `max_bytes =
 #' 512000`, the default of [allowed_by_robots_url()], the byte after the
 #' window is not stored, and a line whose line break is byte 512,001 is
-#' dropped. A cut body is matched only under the `google` ruleset with the
-#' `google` backend, and only when it stored at least 512,000 bytes; a
-#' smaller google cut is `incomplete_evidence`, and other rulesets read a cut
-#' as `design/engine-profiles.md` section 7 sets out.
+#' dropped. A cut body is matched under two pairs, the `google` ruleset with
+#' the `google` backend and the `rfc9309` ruleset with the `rfc9309` backend,
+#' and only when it stored at least 512,000 bytes; a smaller cut is
+#' `incomplete_evidence`. What the other rulesets make of a cut is in
+#' [robots_evaluate_text_v1()], under "What a robots.txt over the limit does".
 #'
 #' `url_normalization` decides the URL the matcher reads, as in
 #' [robots_evaluate_text_v1()]. The `/robots.txt` to fetch is built from the
@@ -5182,6 +5213,14 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #' so they read the file reached. A chain that a `redirect_limit` under five
 #' cut short is `not_evaluated` with `policy_reason =
 #' "redirect_limit_below_five"` under every ruleset.
+#'
+#' The `bing` ruleset, and so `reader = "bing"`, decides no fetched file:
+#' Microsoft's pages do not say what Bingbot does with any HTTP status, a 200
+#' included, so every row has
+#' `policy_reason = "policy_documentation_gap"` and `url_decision = NA`. To
+#' match a fetched file with the Bing matcher, name the pair that takes the
+#' statuses as RFC 9309 does: `robots_policy_ruleset = "assumed_rfc9309"` with
+#' `matcher_backend = "bing"`.
 #'
 #' `reader` reads the fetched file as in [robots_evaluate_text_v1()], and
 #' fetches with `fetch_user_agent`, never as the agent. The `"claude"`

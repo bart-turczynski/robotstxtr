@@ -402,9 +402,10 @@ robots_evaluate_text_v1(
 )$results[c("matcher_status", "url_decision", "rfc9309_basis")]
 ```
 
-The Yandex and Bing matchers accept only the tokens they model, listed by
+The Yandex and Bing matchers model the crawlers listed by
 `robots_engine_contract_v1()$matcher_capability$<backend>$supported_profiles`
-and checked with `robots_resolve_matcher_profile_v1()`:
+and answer for any other token by a generic rule.
+`robots_resolve_matcher_profile_v1()` says which of the two a token gets:
 
 ```{r}
 robots_evaluate_text_v1(
