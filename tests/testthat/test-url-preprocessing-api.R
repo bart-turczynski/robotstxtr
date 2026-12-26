@@ -432,3 +432,33 @@ test_that("repeated URLs preprocess once per distinct URL in a batch", {
   expect_identical(counts$rfc3986, 3L)
   expect_identical(counts$whatwg, 3L)
 })
+
+test_that("the matchers agree on what a URL without a scheme is (#141)", {
+  # A "://" after the first `/` or `?` belongs to the path or the query.
+  urls <- c(
+    "/go", "/go?u=https://b.test/private",
+    "a.test/go?u=https://b.test/private", "/go/https://b.test/private",
+    "//a.test/private", "a.test?next=/private",
+    "a.test/go#https://b.test/private"
+  )
+  n <- length(urls)
+  read <- function(backend, mode) {
+    robots_evaluate_text_v1(
+      "User-agent: *\nDisallow: /private\n", urls, "FooBot",
+      robots_policy_ruleset = "rfc9309", matcher_backend = backend,
+      url_normalization = mode
+    )$results
+  }
+  for (mode in c("none", "rfc3986", "whatwg")) {
+    google <- read("google", mode)
+    expect_identical(google$url_decision,
+                     replace(rep("allow", n), 5L, "disallow"), info = mode)
+    for (backend in c("bing", "yandex")) {
+      rows <- read(backend, mode)
+      info <- paste(backend, mode)
+      expect_identical(rows$reason, rep("invalid_request_target", n),
+                       info = info)
+      expect_identical(rows$url_decision, rep(NA_character_, n), info = info)
+    }
+  }
+})

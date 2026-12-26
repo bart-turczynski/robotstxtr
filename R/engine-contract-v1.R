@@ -4809,7 +4809,10 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'   session's native encoding is UTF-8 or ASCII (the C locale), and converted
 #'   from the native encoding otherwise; one marked `"latin1"` is converted,
 #'   and one marked `Encoding = "bytes"` is used verbatim.
-#' @param url A character vector of URLs to evaluate.
+#' @param url A character vector of URLs to evaluate. The Yandex and Bing
+#'   backends refuse a URL without a scheme, such as `"/go"` or `"a.test/go"`,
+#'   under every `url_normalization`
+#'   (`reason = "invalid_request_target"`).
 #' @param robots_product_token A matcher-profile selector: a robots.txt
 #'   `User-agent:` group label, NOT an HTTP `User-Agent` crawler identity. It is
 #'   never sent as a header. A character vector of length one or `length(url)`.

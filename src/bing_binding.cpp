@@ -326,10 +326,12 @@ cpp11::writable::strings robotstxtr_bing_extract_request_target_(
   const std::string no_fragment =
       (hash == std::string::npos) ? url : url.substr(0, hash);
 
-  // 2. Locate the scheme/authority boundary "://". A URL that passed ordinary
-  //    HTTP(S) validation always contains it; its absence is a lexical failure.
+  // 2. Locate the scheme/authority boundary "://". Its absence is a lexical
+  //    failure, and so is a '/' or '?' in front of it: that URL has no scheme
+  //    (RFC 3986 section 3.1), and the "://" is in its path or query (#141).
   const std::size_t scheme = no_fragment.find("://");
-  if (scheme == std::string::npos) {
+  if (scheme == std::string::npos ||
+      no_fragment.find_first_of("/?") < scheme) {
     out[0] = cpp11::r_string(NA_STRING);
     return out;
   }

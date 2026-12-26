@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* `robots_evaluate_text_v1()`: the Bing and Yandex matchers now refuse every URL without a scheme. One with `://` in its path or query, such as `/go?u=https://b.test/private`, was read as the URL in it (#141).
+
 * A time limit (`setTimeLimit()`) or Ctrl-C now ends a call while a matcher runs. It had to wait until the last URL was done, which a hostile robots.txt could make minutes (#137).
 
 * For a URL that is not valid text, warnings no longer repeat the whole URL (#140).
