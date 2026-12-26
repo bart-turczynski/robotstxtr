@@ -141,7 +141,7 @@ test_that("no other function catches every error", {
   }
   expect_false(catches_all(quote(tryCatch(f(), ssrfr_error = identity))))
   expect_false(catches_all(quote(withCallingHandlers(f(), warning = g))))
-  held <- as.list(asNamespace("robotstxtr"), all.names = TRUE)
+  held <- as.list(environment(robots_fetch), all.names = TRUE)
   functions <- functions_in(held)
   expect_gt(length(functions), sum(vapply(held, is.function, NA)))
   # The defaults of the arguments too.
