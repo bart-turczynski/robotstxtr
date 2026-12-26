@@ -183,10 +183,11 @@ finished round followed by `closure_limit`.
 
 `W` is 100 million, about 10 seconds. Of the 643,528 distinct files in the million-robots crawl of
 November 2026, the 420 with the most rules and `*` were evaluated for `/`, a URL with a query and up
-to eight paths made from their own rules, the longest of 1,838 octets. The most work any of them
-needed was 13.9 million, 7 times less than `W`, for that longest path; the most for a path under 200
-octets was 5.9 million. Nor does any manifest row reach `W`. A file of 4 KB made for the purpose
-takes under 10 seconds.
+to eight paths made from their own rules, the longest of 1,838 octets. An earlier form of the
+count, which charged long literals more, gave 13.9 million at most. The four files that needed the
+most then were measured again with the count above: 6.1 million for that longest path, 16 times less
+than `W`, and 4.7 million for a path of 15 octets. Nor does any manifest row reach `W`. A file of
+4 KB made for the purpose takes under 10 seconds.
 
 The costs an evaluation was given above for choosing `C` are older than the matcher's work of
 2026-12-25, which made most evaluations several times cheaper. `C` stays: raising it would change
