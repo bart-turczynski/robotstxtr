@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Printing a result says how to print a table without the stored files, which would show every byte of each; a result with a table taken out can be printed; and `robots_body()` says so when a result holds no file (#147).
+
 * The note on a Yandex robot now says when Yandex lists it as one that does not take the `User-agent: *` rules into account, such as `YandexDirect` (#147).
 
 * A page with twenty or more HTML comments on one line is now recognized as HTML, without a warning (#147).

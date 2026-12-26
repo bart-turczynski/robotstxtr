@@ -2520,7 +2520,7 @@ validate_per_line <- function(per_line) {
 print.robots_validations <- function(x, ...) {
   documents <- x$documents
   display_header(x)
-  if (nrow(documents) > 0L) {
+  if (display_has_rows(documents)) {
     print(
       cbind(
         document = seq_len(nrow(documents)),
@@ -2532,7 +2532,7 @@ print.robots_validations <- function(x, ...) {
       row.names = FALSE
     )
   }
-  if (nrow(documents) > 0L || nrow(x$diagnostics) > 0L) {
+  if (display_has_rows(documents) || display_has_rows(x$diagnostics)) {
     display_hint(x, "documents", "diagnostics", "map")
   }
   invisible(x)

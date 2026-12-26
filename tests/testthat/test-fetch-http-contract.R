@@ -619,3 +619,19 @@ test_that("origin host folding handles IDNA, full stops, and split readings", {
   expect_true(is.na(bad$map$source_id[[1L]]))
   expect_false(is.na(bad$map$error_message[[1L]]))
 })
+
+test_that("a header value that is not valid UTF-8 can be written out (#147)", {
+  # As ?robots_fetch says under "Header values".
+  odd <- "text/plain\xff"
+  Encoding(odd) <- "bytes"
+  local_fake_ssrfr(function(req) {
+    type <- if (grepl("odd", req$url, fixed = TRUE)) odd else "text/plain"
+    fake_response(200L, headers = c("Content-Type" = type), body = "")
+  })
+  x <- robots_fetch(c("https://odd.test/", "https://plain.test/"))
+  expect_identical(charToRaw(x$robots$content_type[[1L]]), charToRaw(odd))
+  plain <- iconv(x$robots$content_type, "UTF-8", "UTF-8", sub = "byte")
+  expect_identical(plain, c("text/plain<ff>", "text/plain"))
+  expect_match(capture.output(write.csv(data.frame(plain))), "<ff>",
+               fixed = TRUE, all = FALSE)
+})

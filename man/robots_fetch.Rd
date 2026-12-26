@@ -246,7 +246,8 @@ retries: honoring the delay is the caller's choice.
 
 Each source row also keeps the final response's \code{Content-Type} field value
 as \code{content_type}, exactly as received (\code{NA} when absent or when there is
-no final response), and a heuristic \code{content_flag} read from the first
+no final response; see "Header values" below), and a heuristic
+\code{content_flag} read from the first
 4096 bytes of a stored body: \code{"binary"} (a NUL byte, or at least 8 bytes,
 and more than 10\% of them, not valid UTF-8), \code{"html"} (a line starting
 with \verb{<!doctype html}, \verb{<html}, \verb{<head} or \verb{<body}, possibly after an
@@ -326,6 +327,17 @@ system resolver cannot be interrupted, so a slow DNS answer is only noticed
 once it returns; and a step of unpacking a \code{gzip} body, which cannot be
 interrupted either, may take some tenths of a second for each MiB received.
 }
+\section{Header values}{
+
+\code{content_type}, \code{content_encoding}, \code{retry_after} and the seven cache
+fields are kept byte for byte, so a server can put bytes in them that are
+not valid UTF-8. R marks such a value as \code{"bytes"}, and \code{write.csv()},
+\code{table()} and \code{order()} then stop with an error for the whole column.
+Convert the column first:
+\code{iconv(x$robots$content_type, "UTF-8", "UTF-8", sub = "byte")} writes the
+byte FF as \verb{<ff>} and leaves the other values as they are.
+}
+
 \section{Redirect limit}{
 
 No standard sets a maximum number of redirects for robots.txt, so the limit

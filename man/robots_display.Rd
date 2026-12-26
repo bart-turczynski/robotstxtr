@@ -78,7 +78,9 @@ of those tables.
 These read the object's contents, so keep their output out of shared logs:
 \itemize{
 \item a table or column taken from the object, and any subset of the object,
-such as \code{head(x)} or \code{x[1]}, which is a plain list;
+such as \code{head(x)} or \code{x[1]}, which is a plain list. A table with a \code{body}
+column prints every stored file whole, byte by byte as hex numbers: leave
+the column out, as in \code{x$robots[names(x$robots) != "body"]};
 \item \code{format()} of a plain list that holds the object, and \code{format()} or
 \code{print()} of a data frame that holds it in a list column;
 \item \code{unclass()}, \code{print.default()}, \code{as.character()}, \code{toString()}, \code{dput()}

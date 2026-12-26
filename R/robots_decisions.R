@@ -45,7 +45,7 @@ new_robots_decisions <- function(results, robots) {
 print.robots_decisions <- function(x, ...) {
   results <- x$results
   display_header(x)
-  if (nrow(results) > 0L) {
+  if (display_has_rows(results)) {
     cat(sprintf(
       "  allowed: %d  disallowed: %d  unknown: %d\n",
       sum(results$allowed, na.rm = TRUE), sum(!results$allowed, na.rm = TRUE),

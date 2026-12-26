@@ -5564,7 +5564,7 @@ as_legacy_robots_decisions_v1 <- function(x) {
 print.robots_engine_decisions_v1 <- function(x, ...) {
   result <- x$results
   display_header(x)
-  if (nrow(result) > 0L) {
+  if (display_has_rows(result)) {
     cat("  decisions: ", display_tally(result$url_decision), "\n", sep = "")
     display_preview(result[c(
       "input_id", "robots_policy_ruleset", "matcher_backend",

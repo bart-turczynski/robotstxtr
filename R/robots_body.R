@@ -11,7 +11,8 @@
 #' If `source_id` is `NULL` and the object holds more than one source, the call
 #' is
 #' ambiguous and raises a package error rather than choosing silently. An
-#' unknown `source_id` is also a package error. A result of
+#' unknown `source_id` is also a package error, and so is a result without any
+#' source, such as one whose URLs were all invalid. A result of
 #' [allowed_by_robots_url()] called with `destination_robots = TRUE` also
 #' holds destination rows: name one by its `source_id` (`destination_1` and
 #' so on, as `results$destination_source_id` gives it) to read its body.
@@ -99,6 +100,7 @@ robots_body_check <- function(x, n, raw) {
 # The stored body with `source_id` omitted: unambiguous only when the object
 # has one source (PRD 6.6).
 robots_body_only_source <- function(x) {
+  robots_body_need_source(x)
   if (nrow(x$robots) != 1L) {
     robots_abort(
       sprintf(
@@ -115,6 +117,16 @@ robots_body_only_source <- function(x) {
   x$robots$body[[1L]]
 }
 
+# A result can hold no source: every URL was invalid, or there was none.
+robots_body_need_source <- function(x) {
+  if (nrow(x$robots) == 0L) {
+    robots_abort(
+      "`x` holds no robots.txt file: none was fetched or supplied.",
+      "robotstxtr_no_source"
+    )
+  }
+}
+
 robots_body_named_source <- function(x, source_id) {
   if (!is_nonempty_string(source_id)) {
     robots_abort(
@@ -122,6 +134,7 @@ robots_body_named_source <- function(x, source_id) {
       "robotstxtr_invalid_source_id"
     )
   }
+  robots_body_need_source(x)
   # A destination row (ROBO-ybhwztid) is found by its own source_id.
   row_of <- function(robots) {
     match(text_as_utf8_v1(source_id), text_as_utf8_v1(robots$source_id))

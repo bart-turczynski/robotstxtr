@@ -137,7 +137,8 @@
 #'
 #' Each source row also keeps the final response's `Content-Type` field value
 #' as `content_type`, exactly as received (`NA` when absent or when there is
-#' no final response), and a heuristic `content_flag` read from the first
+#' no final response; see "Header values" below), and a heuristic
+#' `content_flag` read from the first
 #' 4096 bytes of a stored body: `"binary"` (a NUL byte, or at least 8 bytes,
 #' and more than 10% of them, not valid UTF-8), `"html"` (a line starting
 #' with `<!doctype html`, `<html`, `<head` or `<body`, possibly after an
@@ -276,6 +277,15 @@
 #'   may take. `NULL`, the default, is 3 seconds. It is never more than
 #'   `timeout`, which still covers the whole chain, so a larger value is
 #'   lowered to it.
+#'
+#' @section Header values:
+#' `content_type`, `content_encoding`, `retry_after` and the seven cache
+#' fields are kept byte for byte, so a server can put bytes in them that are
+#' not valid UTF-8. R marks such a value as `"bytes"`, and `write.csv()`,
+#' `table()` and `order()` then stop with an error for the whole column.
+#' Convert the column first:
+#' `iconv(x$robots$content_type, "UTF-8", "UTF-8", sub = "byte")` writes the
+#' byte FF as `<ff>` and leaves the other values as they are.
 #'
 #' @section Redirect limit:
 #' No standard sets a maximum number of redirects for robots.txt, so the limit
@@ -614,7 +624,7 @@ new_robots_fetches <- function(map, robots, destinations = NULL) {
 #' @export
 print.robots_fetches <- function(x, ...) {
   display_header(x)
-  if (nrow(x$map) > 0L) {
+  if (display_has_rows(x$map)) {
     cat("  outcomes: ", display_tally(x$map$fetch_outcome), "\n", sep = "")
     display_preview(
       x$map[c("input_id", "source_id", "http_status", "fetch_outcome")]

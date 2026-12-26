@@ -24,7 +24,9 @@
 #' These read the object's contents, so keep their output out of shared logs:
 #'
 #' * a table or column taken from the object, and any subset of the object,
-#'   such as `head(x)` or `x[1]`, which is a plain list;
+#'   such as `head(x)` or `x[1]`, which is a plain list. A table with a `body`
+#'   column prints every stored file whole, byte by byte as hex numbers: leave
+#'   the column out, as in `x$robots[names(x$robots) != "body"]`;
 #' * `format()` of a plain list that holds the object, and `format()` or
 #'   `print()` of a data frame that holds it in a list column;
 #' * `unclass()`, `print.default()`, `as.character()`, `toString()`, `dput()`
@@ -83,6 +85,19 @@ display_count <- function(n, noun) {
   sprintf("%d %s%s", n, noun, if (n == 1L) "" else "s")
 }
 
+# The rows of `x`'s table `table`, counted, or that the caller took the table
+# out (`x$robots <- NULL`, to save a result without its bodies).
+display_rows <- function(x, table, noun) {
+  n <- nrow(x[[table]])
+  if (is.null(n)) {
+    return(sprintf("no $%s table", table))
+  }
+  display_count(n, noun)
+}
+
+# Is `frame` a table, with rows?
+display_has_rows <- function(frame) isTRUE(nrow(frame) > 0L)
+
 # "ok 3, timeout 1", in order of first occurrence.
 display_tally <- function(codes) {
   counts <- table(factor(codes, levels = unique(codes), exclude = NULL),
@@ -100,12 +115,25 @@ display_preview <- function(frame) {
   }
 }
 
-# The last line of every display: where the omitted values are. The tables a
-# `destination_robots = TRUE` call adds are named when `x` has them.
+# The last lines of every display: where the omitted values are. The tables a
+# `destination_robots = TRUE` call adds are named when `x` has them. A table
+# with stored bodies would print each of them whole, so a second line says how
+# to print one without.
 display_hint <- function(x, ...) {
-  tables <- c(..., intersect(display_destination_tables, names(x)))
+  tables <- intersect(c(..., display_destination_tables), names(x))
+  if (length(tables) == 0L) {
+    return(invisible(NULL))
+  }
   cat("URLs and other input text are not shown; see ",
       paste0("$", tables, collapse = ", "), "\n", sep = "")
+  bodies <- tables[vapply(x[tables], function(table) {
+    sum(lengths(table[["body"]])) > 0L
+  }, NA)]
+  if (length(bodies) > 0L) {
+    cat("To print ", paste0("$", bodies, collapse = " or "),
+        " without the files: ",
+        sprintf("x$%1$s[names(x$%1$s) != \"body\"]\n", bodies[[1L]]), sep = "")
+  }
 }
 
 display_header <- function(x) {
@@ -121,16 +149,16 @@ display_str <- function(object) {
 #' @export
 format.robots_fetches <- function(x, ...) {
   sprintf("<robots_fetches>: %s, %s",
-          display_count(nrow(x$map), "input"),
-          display_count(nrow(x$robots), "source"))
+          display_rows(x, "map", "input"),
+          display_rows(x, "robots", "source"))
 }
 
 #' @rdname robots_display
 #' @export
 format.robots_decisions <- function(x, ...) {
   sprintf("<robots_decisions>: %s, %s",
-          display_count(nrow(x$results), "result"),
-          display_count(nrow(x$robots), "source"))
+          display_rows(x, "results", "result"),
+          display_rows(x, "robots", "source"))
 }
 
 #' @rdname robots_display
@@ -138,15 +166,15 @@ format.robots_decisions <- function(x, ...) {
 format.robots_engine_decisions_v1 <- function(x, ...) {
   sprintf("<robots_engine_decisions_v1 [%s]>: %s, %s",
           attr(x, "schema_revision"),
-          display_count(nrow(x$results), "result"),
-          display_count(nrow(x$evidence), "evidence source"))
+          display_rows(x, "results", "result"),
+          display_rows(x, "evidence", "evidence source"))
 }
 
 #' @rdname robots_display
 #' @export
 format.robots_fetch_comparison <- function(x, ...) {
   sprintf("<robots_fetch_comparison>: %s of %s, %d of %d requests",
-          display_count(nrow(x$observations), "observation"),
+          display_rows(x, "observations", "observation"),
           display_count(length(unique(x$observations$variant_id)), "variant"),
           attr(x, "requests_made"), attr(x, "max_requests"))
 }
@@ -155,8 +183,8 @@ format.robots_fetch_comparison <- function(x, ...) {
 #' @export
 format.robots_validations <- function(x, ...) {
   sprintf("<robots_validations>: %s, %s",
-          display_count(nrow(x$documents), "document"),
-          display_count(nrow(x$diagnostics), "diagnostic"))
+          display_rows(x, "documents", "document"),
+          display_rows(x, "diagnostics", "diagnostic"))
 }
 
 #' @rdname robots_display
@@ -164,9 +192,9 @@ format.robots_validations <- function(x, ...) {
 format.robotstxtr_document_comparison <- function(x, ...) {
   sprintf(
     "<robotstxtr_document_comparison>: %s, %s, %s, %d of %d requests",
-    display_count(nrow(x$documents), "document"),
-    display_count(nrow(x$pairs), "pair"),
-    display_count(nrow(x$readers), "reader"),
+    display_rows(x, "documents", "document"),
+    display_rows(x, "pairs", "pair"),
+    display_rows(x, "readers", "reader"),
     attr(x, "requests_made"), attr(x, "max_requests")
   )
 }
@@ -201,12 +229,12 @@ str.robotstxtr_document_comparison <- function(object, ...) {
 #' @export
 print.robotstxtr_document_comparison <- function(x, ...) {
   display_header(x)
-  if (nrow(x$documents) == 0L) {
+  if (!display_has_rows(x$documents)) {
     return(invisible(x))
   }
   cat("Document status: ", display_tally(x$documents$document_status), "\n",
       sep = "")
-  if (nrow(x$pairs) > 0L) {
+  if (display_has_rows(x$pairs)) {
     equal <- x$pairs$bytes_equal
     cat(sprintf("Pairs: %d identical, %d different, %d not compared\n",
                 sum(equal, na.rm = TRUE), sum(!equal, na.rm = TRUE),
