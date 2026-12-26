@@ -360,35 +360,44 @@ engine_joins <- function(groups, views, at, kept = FALSE) {
   joins
 }
 
-# Whether the User-agent lines around each line of `gone` would share a group,
-# for Google or another reader, once every line of `gone` is deleted: no other
-# line between them ends their run (#131).
-engine_joins_without <- function(groups, views, gone) {
+# A function of `gone`, some lines, that gives whether the User-agent lines
+# around each of them would share a group, for Google or another reader, once all
+# of them are deleted: no other line between them ends their run (#131).
+engine_joins_without <- function(groups, views) {
   joins <- function(agent_line, agent_group, ends) {
-    ends[gone] <- FALSE
+    agent_line <- as.numeric(agent_line)
     left <- cumsum(ends)
-    before <- findInterval(gone, agent_line)
-    before[before == 0L | before == length(agent_line)] <- NA
-    apart <- agent_group[before] != agent_group[before + 1L] &
-      left[agent_line[before]] == left[agent_line[before + 1L]]
-    apart %in% TRUE
+    function(gone) {
+      before <- find_sorted_interval(gone, agent_line)
+      own <- before[ends[gone] & !duplicated(gone)]
+      runs <- unique(before)
+      taken <- tabulate(match(own, runs), length(runs))[match(before, runs)]
+      before[before == 0L | before == length(agent_line)] <- NA
+      ended <- left[agent_line[before + 1L]] - left[agent_line[before]]
+      (agent_group[before] != agent_group[before + 1L] & ended == taken) %in%
+        TRUE
+    }
   }
   agents <- groups$agents
   google <- logical(max(agents$line, groups$rules$line, 0L))
   google[groups$rules$line] <- TRUE
-  out <- joins(agents$line, agents$group, google)
-  for (reader in engine_readers(groups)) {
-    view <- views(reader)
-    out <- out | joins(view$agent_line, view$agent_group, view$ends)
+  each <- c(
+    list(joins(agents$line, agents$group, google)),
+    lapply(engine_readers(groups), function(reader) {
+      view <- views(reader)
+      joins(view$agent_line, view$agent_group, view$ends)
+    })
+  )
+  function(gone) {
+    Reduce(`|`, lapply(each, function(one) one(gone)), logical(length(gone)))
   }
-  out
 }
 
 # What the row of each idle rule, on the lines `at`, adds where a reader who
 # deletes all of them, and the lines `others` that their own rows say to
 # delete, would join two groups; "" elsewhere.
 idle_rule_keep_note <- function(groups, views, at, others = integer()) {
-  joins <- engine_joins_without(groups, views, c(at, others))[seq_along(at)]
+  joins <- engine_joins_without(groups, views)(c(at, others))[seq_along(at)]
   swap <- !engine_joins(groups, views, at, kept = TRUE)
   ifelse(!joins, "", paste0(
     " Keep the line", ifelse(swap, ", or put an empty `Allow:` in its place",

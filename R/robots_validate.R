@@ -705,9 +705,12 @@ validation_unsupported <- c(
 #'     A named User-agent group lacks \code{User-agent: *} Disallows that
 #'     block a path its own rules allow, so its crawlers may crawl it: the
 #'     group replaces \code{User-agent: *} for them instead of adding to it.
-#'     Says so when the group holds no Disallow. Info, not a warning, for an
-#'     explicit grant: \code{Allow: /} or an empty \code{Disallow:} and no
-#'     other Disallow. Not for a full block, nor for
+#'     Says so when the group holds no Disallow, and which rules to repeat in
+#'     it, the \code{User-agent: *} Allows among them. Info, not a warning, for
+#'     an explicit grant: \code{Allow: /} or an empty \code{Disallow:} and no
+#'     other Disallow. Info too, and nothing to repeat, for a group of Disallows
+#'     alone where \code{User-agent: *} disallows the whole site. Not for a full
+#'     block, nor for
 #'     \code{AdsBot-Google}, \code{AdsBot-Google-Mobile} and
 #'     \code{Mediapartners-Google}, which ignore \code{User-agent: *} anyway,
 #'     or a crawler that always ignores robots.txt, says Google
@@ -720,7 +723,8 @@ validation_unsupported <- c(
 #'     (\code{Disallow: /} with \code{Allow: /company}, where
 #'     \code{User-agent: *} disallows \code{/company/search/}). Names each
 #'     path with the Allow and the \code{User-agent: *} Disallow, ten at
-#'     most. Info, not a warning, when only an every-path Allow such as
+#'     most, and what to repeat or remove to keep them blocked. Info, not a
+#'     warning, when only an every-path Allow such as
 #'     \code{Allow: /} reopens them (an explicit grant). Not for
 #'     the crawlers \code{wildcard_disallows_not_inherited} leaves out.
 #'     Anchored on the group's first User-agent line. Past a fixed amount of
@@ -1332,7 +1336,9 @@ validation_unsupported <- c(
 #' `allow_reopens_wildcard_disallow`. A group
 #' of only Allows warns too. An explicit grant (`Allow: /`, or an empty
 #' `Disallow:`, with no other Disallow) lifts every `*` Disallow but is almost
-#' always deliberate, so it is reported as info. The crawlers that ignore
+#' always deliberate, so it is reported as info. So is a group of Disallows
+#' alone beside a `*` Disallow of the whole site: a file that lets some crawlers
+#' in and keeps the others out looks like that. The crawlers that ignore
 #' `User-agent: *` whether or not a group names them get no warning, and
 #' their info row says the `*` rules never applied to them.
 #'
@@ -1355,6 +1361,18 @@ validation_unsupported <- c(
 #' not this code's. When every path is reopened by an every-path Allow
 #' (`Disallow: /` with `Allow: /`), the group grants everything on purpose, so
 #' the row is info.
+#'
+#' Both rows say what to do if the group was meant to keep those paths blocked,
+#' and only where the package's Google, Bing and Yandex matchers, asked about
+#' the changed rules, then block them, block no path that both the crawler and a
+#' crawler no group names could fetch before, and open none. To repeat a `*`
+#' Disallow can take a `*` Allow with it: with `Disallow: /wp-admin/` alone,
+#' `/wp-admin/admin-ajax.php` would be blocked too. An Allow of the group that no
+#' `*` Disallow outranks has to be removed (the longest rule wins, and an Allow
+#' wins a tie; RFC 9309 section 2.2.2). There is no such advice where the group
+#' names another crawler too, where a parser groups its User-agent lines another
+#' way, where more than ten paths or Allows would have to be named, or past a
+#' fixed amount of work in a very large file.
 #'
 #' The three wildcard codes name each crawler by its value as written. When
 #' Google's matcher cuts that value (`Peer39_Crawler`, read as `Peer`), the
@@ -8312,7 +8330,7 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
                                              obeyed = NULL,
                                              who = NULL, reopens = NULL,
                                              as_google = FALSE,
-                                             most = 2e6) {
+                                             most = 2e6, views = NULL) {
   rules <- groups$rules
   # An empty key (a global line, or one led by a byte outside [A-Za-z_-])
   # names no crawler. The AI-training policy token is no crawler either, and
@@ -8397,6 +8415,7 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
       open = length(judged) > 0L && all(allow_all[judged]),
       # Said of the group: a Disallow that its reader passes over counts.
       allow_only = !any(disallow[written_own]),
+      only_blocks = any(disallow[own]) && !any(allow[own]),
       # An explicit grant: `Allow: /` (any every-path Allow) or an empty
       # `Disallow:`, and no other Disallow (owner decision, 2026-11-18).
       grant = !any(disallow[own]) && any(grants[own]),
@@ -8408,10 +8427,11 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
       held = sort(unique(same_as[own]))
     )
   })
-  star <- wildcard_star_reader(rules[
+  star_rules <- rules[
     rules$group %in% groups$groups$group[groups$groups$global], ,
     drop = FALSE
-  ])
+  ]
+  star <- wildcard_star_reader(star_rules)
   lost <- wildcard_lost_disallows(losers, rules, global, star, most)
   reopened <- wildcard_reopened_disallows(losers, lost, rules, global, star,
                                           most)
@@ -8421,10 +8441,12 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
                                        reopens, as_google)
   }
   remaining <- wildcard_remaining(losers, lost, reopened, global)
+  known <- wildcard_advice_known(rules, groups, global, star_rules, views,
+                                 !as_google, 2 * most)
   build <- function(losers) {
     rows <- c(
-      wildcard_disallow_rows(losers, lost$sets, global, groups),
-      wildcard_reopen_rows(losers, reopened, groups, reopens),
+      wildcard_disallow_rows(losers, lost$sets, known),
+      wildcard_reopen_rows(losers, reopened, known, reopens),
       wildcard_inheritance_rows(losers, remaining, global, groups)
     )
     code <- vapply(rows, `[[`, "", "code")
@@ -8990,30 +9012,46 @@ wildcard_reopen_star <- function(g, paths, path_ids, star, global, cache) {
 # Disallows (ROBO-pbwijkdq), as list(line, code, severity, message). It is a
 # warning, or info for an explicit grant (`Allow: /` or an empty
 # `Disallow:` and no other Disallow), which is almost always deliberate
-# (owner decision, 2026-11-18). These rows never merge across groups.
-wildcard_disallow_rows <- function(losers, lost, global, groups) {
+# (owner decision, 2026-11-18). So is a group of Disallows alone beside a full
+# block for `*`: it lets its crawler in, so that row is an info too and does not
+# say to repeat the block (#130). These rows never merge across groups.
+wildcard_disallow_rows <- function(losers, lost, known) {
+  global <- known$global
   lines <- function(i) global$line[wildcard_set_rows(lost[[i]])]
   hit <- wildcard_said_of(losers, which(vapply(lost, `[[`, 0L, "n") > 0L),
                           lines)
+  every <- which(global$type == "disallow" & wildcard_every_path(global$value))
+  let_in <- vapply(hit, function(i) {
+    losers[[i]]$only_blocks && any(wildcard_set_has(lost[[i]], every))
+  }, NA)
   signature <- vapply(hit, function(i) {
     paste(losers[[i]]$first_group, losers[[i]]$allow_only, losers[[i]]$grant,
-          lost[[i]]$key)
+          losers[[i]]$only_blocks, lost[[i]]$key)
   }, "")
-  lapply(unname(split(hit, factor(signature, unique(signature)))), function(i) {
+  rows <- unname(split(hit, factor(signature, unique(signature))))
+  let_in <- let_in[!duplicated(signature)]
+  fixes <- wildcard_advice(lapply(rows[!let_in], function(i) {
+    set <- lost[[i[[1L]]]]
+    wildcard_question(losers[i], set$n, function() wildcard_set_rows(set),
+                      set$key)
+  }), known)
+  Map(function(i, let_in, fix) {
     members <- losers[i]
     tokens <- ai_training_name(unlist(lapply(members, `[[`, "names"),
                                       use.names = FALSE))
+    line <- wildcard_group_line(known$groups, members[[1L]]$first_group)
     list(
-      line = wildcard_group_line(groups, members[[1L]]$first_group),
+      line = line,
       code = "wildcard_disallows_not_inherited",
-      severity = if (members[[1L]]$grant) "info" else "warning",
-      owned = wildcard_group_line(groups, members[[1L]]$first_group),
+      severity = if (members[[1L]]$grant || let_in) "info" else "warning",
+      owned = line,
       message = wildcard_row_message(wildcard_disallows_message(
         tokens, all(vapply(members, `[[`, TRUE, "one_group")),
-        wildcard_shown(lost[[i[[1L]]]], global), members[[1L]]$allow_only
+        wildcard_shown(lost[[i[[1L]]]], global), members[[1L]]$allow_only,
+        let_in, fix
       ), members, lines(i[[1L]]))
     )
-  })
+  }, rows, let_in, replace(vector("list", length(rows)), !let_in, fixes))
 }
 
 # What one of Bing's crawlers obeys on Bing (`obeyed`, one element of
@@ -9078,7 +9116,7 @@ wildcard_every_path <- function(values) {
 # User-agent line. Crawlers stacked on one group share its row when their
 # paths, cited lines and group count are the same. `reopens` as in
 # wildcard_inheritance_diagnostics().
-wildcard_reopen_rows <- function(losers, reopened, groups, reopens = NULL) {
+wildcard_reopen_rows <- function(losers, reopened, known, reopens = NULL) {
   hit <- wildcard_said_of(losers, which(vapply(reopened, nrow, 0L) > 0L),
                           function(i) reopened[[i]]$star_line)
   signature <- vapply(hit, function(i) {
@@ -9090,11 +9128,15 @@ wildcard_reopen_rows <- function(losers, reopened, groups, reopens = NULL) {
           paste(reopened[[i]]$allow_line, collapse = ","),
           paste(reopened[[i]]$path, collapse = "\n"))
   }, "")
-  lapply(unname(split(hit, factor(signature, unique(signature)))), function(i) {
+  rows <- unname(split(hit, factor(signature, unique(signature))))
+  fixes <- wildcard_advice(lapply(rows, function(i) {
+    wildcard_reopen_question(losers[i], reopened[[i[[1L]]]])
+  }), known)
+  Map(function(i, fix) {
     members <- losers[i]
     tokens <- ai_training_name(unlist(lapply(members, `[[`, "names"),
                                       use.names = FALSE))
-    line <- wildcard_group_line(groups, members[[1L]]$first_group)
+    line <- wildcard_group_line(known$groups, members[[1L]]$first_group)
     found <- reopened[[i[[1L]]]]
     list(
       line = line, code = "allow_reopens_wildcard_disallow",
@@ -9105,12 +9147,12 @@ wildcard_reopen_rows <- function(losers, reopened, groups, reopens = NULL) {
         "warning",
       owned = line,
       message = wildcard_row_message(wildcard_reopen_message(
-        tokens, all(vapply(members, `[[`, TRUE, "one_group")), found
+        tokens, all(vapply(members, `[[`, TRUE, "one_group")), found, fix
       ), members, found$star_line,
       on_yandex = is.null(reopens) ||
         wildcard_reopened_on_yandex(members, found, reopens))
     )
-  })
+  }, rows, fixes)
 }
 
 # The wildcard_rules_not_inherited info rows (ROBO-gfjotdrr): each crawler's
@@ -14613,7 +14655,8 @@ wildcard_exempt_message <- function(who, k, listed, deaf = FALSE) {
 # The wildcard_disallows_not_inherited message (ROBO-pbwijkdq): the lost `*`
 # Disallows, whether the crawler's groups hold no Disallow at all, and what
 # a named group does, without calling the loss a mistake.
-wildcard_disallows_message <- function(tokens, one_group, lost, allow_only) {
+wildcard_disallows_message <- function(tokens, one_group, lost, allow_only,
+                                       let_in = FALSE, fix = NULL) {
   several <- length(tokens) > 1L
   named <- if (several) {
     paste(toString(tokens[-length(tokens)]), "and", tokens[[length(tokens)]])
@@ -14638,19 +14681,29 @@ wildcard_disallows_message <- function(tokens, one_group, lost, allow_only) {
       if (one_group) "it blocks" else "they block", it
     ))
   }
-  paste(text, sprintf(paste0(
-    "A named group replaces `User-agent: *` for the crawlers it names ",
-    "instead of adding to it (RFC 9309 section 2.2.1). If %s meant to add ",
-    "to `User-agent: *`, repeat %s in %s."
-  ), if (one_group) "the group was" else "the groups were",
-  if (k == 1L) "this Disallow" else "these Disallows",
-  if (one_group) "it" else "them"))
+  paste0(
+    text, " A named group replaces `User-agent: *` for the crawlers it names ",
+    "instead of adding to it (RFC 9309 section 2.2.1).",
+    if (let_in) {
+      paste(" Such a group often lets a crawler in where `User-agent: *`",
+            "keeps the others out.")
+    },
+    if (!is.null(fix)) {
+      sprintf(" If %s meant to add to `User-agent: *`, repeat %s in %s.",
+              if (one_group) "the group was" else "the groups were",
+              wildcard_repeat_text(if (k == 1L) "this Disallow" else
+                "these Disallows", fix),
+              if (one_group) "it" else
+                sprintf("the group at line %d", fix$into))
+    }
+  )
 }
 
 # The allow_reopens_wildcard_disallow message (ROBO-cufxicmz): each
 # reopened path with the Allow that allows it and the `*` Disallow that
 # disallows it, `cap` at most, without calling the opening a mistake.
-wildcard_reopen_message <- function(tokens, one_group, found, cap = 10L) {
+wildcard_reopen_message <- function(tokens, one_group, found, fix = NULL,
+                                    cap = 10L) {
   several <- length(tokens) > 1L
   k <- nrow(found)
   shown <- seq_len(min(k, cap))
@@ -14668,21 +14721,24 @@ wildcard_reopen_message <- function(tokens, one_group, found, cap = 10L) {
   if (k > cap) {
     listed <- sprintf("%s, and %d more", listed, k - cap)
   }
-  sprintf(
-    paste0("%s %s only %s, so Allows there reopen %s, which `User-agent: *` ",
-           "disallows: %s. A named group replaces `User-agent: *` for the ",
-           "crawlers it names instead of adding to it (RFC 9309 section ",
-           "2.2.1). If %s meant to stay blocked for %s, add %s to %s longer ",
-           "than the Allow matching %s."),
-    joined_and(tokens, 0L), if (several) "obey" else "obeys",
-    if (one_group) "this group" else
-      paste("the groups that name", if (several) "them" else "it"),
-    if (k == 1L) "this path" else "these paths", listed,
-    if (k == 1L) "this path was" else "these paths were",
-    if (several) "them" else "it",
-    if (k == 1L) "a Disallow" else "Disallows",
-    if (one_group) "this group" else "these groups",
-    if (k == 1L) "the path" else "each path"
+  paste0(
+    sprintf(
+      paste0("%s %s only %s, so Allows there reopen %s, which `User-agent: *` ",
+             "disallows: %s. A named group replaces `User-agent: *` for the ",
+             "crawlers it names instead of adding to it (RFC 9309 section ",
+             "2.2.1)."),
+      joined_and(tokens, 0L), if (several) "obey" else "obeys",
+      if (one_group) "this group" else
+        paste("the groups that name", if (several) "them" else "it"),
+      if (k == 1L) "this path" else "these paths", listed
+    ),
+    if (!is.null(fix)) {
+      sprintf(" If %s meant to stay blocked for %s, %s.",
+              if (k == 1L) "this path was" else "these paths were",
+              if (several) "them" else "it",
+              paste(wildcard_reopen_fix_text(fix, one_group),
+                    collapse = " and "))
+    }
   )
 }
 

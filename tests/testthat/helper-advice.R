@@ -245,9 +245,12 @@ adv_named <- function(text, crawlers) {
 # - `open` and `shut`: which crawlers may gain a path, and which may lose one;
 # - `where`: the patterns whose paths may change, NULL for any path;
 # - `must`: what has to hold afterwards, a list of lists of `who` (crawlers),
-#   `path` and `allowed`.
-adv_goal <- function(open = NULL, shut = NULL, where = NULL, must = list()) {
-  list(open = open, shut = shut, where = where, must = must)
+#   `path` and `allowed`;
+# - `star`: patterns of `User-agent: *`. No path that a crawler named nowhere
+#   may fetch is shut, and each pattern shuts some path.
+adv_goal <- function(open = NULL, shut = NULL, where = NULL, must = list(),
+                     star = character()) {
+  list(open = open, shut = shut, where = where, must = must, star = star)
 }
 
 # Cleanup: no crawler may notice.
@@ -512,6 +515,91 @@ adv_merge_groups <- function(message, line, file) {
   ))
 }
 
+# "Repeat these Disallows and the Allow on line 3 in it", or "in the group at
+# line 4": the `*` rules on those lines, after the group's last rule.
+adv_repeat_star <- function(message, line, file) {
+  said <- adv_capture(paste0(
+    "repeat th(?:is|ese) Disallows?(?: and the Allows? on (", adv_lines,
+    "))? in (?:it|the group at line ([0-9]+))[.]"
+  ), message)
+  if (is.null(said)) {
+    return(list())
+  }
+  listed <- sub("^.*? apply to (?:it|them): (.*?)[.] (?:A named|This group|These groups).*$",
+                "\\1", message, perl = TRUE)
+  lost <- as.integer(unlist(regmatches(listed, gregexpr(
+    "(?<=[(]line )[0-9]+(?=[)])", listed, perl = TRUE
+  ))))
+  more <- adv_capture("and ([0-9]+) more$", listed)
+  if (!is.null(more)) {
+    # The reader has to look the others up.
+    every <- adv_star_disallows(file)
+    if (length(every) != length(lost) + as.integer(more)) {
+      return(list(adv_case("lines not named", list())))
+    }
+    lost <- every
+  }
+  at <- if (nzchar(said[[2L]])) as.integer(said[[2L]]) else line
+  allows <- if (nzchar(said[[1L]])) adv_numbers(said[[1L]])
+  list(adv_repeat_case(file, at, lost, allows, star = adv_value(file, lost)))
+}
+
+# The distinct Disallows of the `*` groups.
+adv_star_disallows <- function(file) {
+  groups <- adv_groups(file)
+  star <- groups$agents$group[groups$agents$global]
+  own <- groups$rules[groups$rules$group %in% star &
+                        groups$rules$type == "disallow" &
+                        !groups$rules$empty, ]
+  own$line[!duplicated(own$key)]
+}
+
+# `disallows` and `allows`, lines of the file, copied to the end of the group of
+# line `at`, and the Allows `drop` taken out of it, with an empty `Allow:` in
+# their place if `keep`.
+adv_repeat_case <- function(file, at, disallows, allows = integer(),
+                            drop = integer(), keep = FALSE, must = NULL,
+                            star = character()) {
+  last <- max(adv_group_rules(file, at))
+  left <- if (keep) list("Allow:") else list()
+  own <- if (last %in% drop) left else file$text[last]
+  copied <- file$text[c(disallows, allows)]
+  edits <- c(
+    lapply(setdiff(drop, last), function(line) list(line = line, text = left)),
+    list(list(line = last, text = c(own, copied)))
+  )
+  adv_case("repeat the rules", edits, function(crawlers, before, after) {
+    who <- adv_follow(before, unique(c(last, drop)), crawlers)
+    adv_goal(shut = who, star = star, must = lapply(must, function(path) {
+      list(who = who, path = path, allowed = FALSE)
+    }))
+  })
+}
+
+# "Repeat the Disallow on line 2 and the Allow on line 4 in this group and remove
+# the Allow on line 8, leaving an empty `Allow:` in its place."
+adv_reopened <- function(message, line, file) {
+  said <- sub("^.* meant to stay blocked for (?:it|them), ", "", message,
+              perl = TRUE)
+  if (said == message) {
+    return(list())
+  }
+  at <- function(pattern) {
+    adv_numbers(adv_capture(sprintf(pattern, adv_lines), said))
+  }
+  into <- adv_capture("in the group at line ([0-9]+)", said)
+  paths <- unlist(regmatches(message, gregexpr("/[^ ]*(?= [(]allowed by)",
+                                               message, perl = TRUE)))
+  list(adv_repeat_case(
+    file, if (is.null(into)) line else as.integer(into),
+    at("repeat the Disallows? on (%s)"),
+    at("repeat the Disallows? on .*? and the Allows? on (%s) in "),
+    at("remove the Allows? on (%s)"),
+    grepl("leaving an empty `Allow:`", said, fixed = TRUE),
+    must = paths[!grepl("...", paths, fixed = TRUE)]
+  ))
+}
+
 # By code, a function of a row's `message` and `line` and the `file` that gives
 # the cases (adv_case()) of its advice: list() where it gives none.
 adv_cases <- list(
@@ -593,6 +681,8 @@ adv_cases <- list(
       adv_add_after(file, max(rules), c(adv_policy_line, file$text[rules]))
     ), adv_agent_goal(adv_policy_line)))
   },
+  wildcard_disallows_not_inherited = adv_repeat_star,
+  allow_reopens_wildcard_disallow = adv_reopened,
   allow_opens_for_some = adv_open_for_all,
   disallow_tied_for_some = adv_open_for_all,
   # "Add the escaped form as a second rule and keep the raw one."
@@ -823,8 +913,16 @@ adv_problems <- function(file, case, most = 40L) {
   may <- function(who) {
     outer(inside, if (is.null(who)) logical(nrow(crawlers)) else who, `&`)
   }
+  as_star <- if (length(goal$star) > 0L) {
+    was[, adv_star_column(crawlers)]
+  } else {
+    matrix(FALSE, length(paths), nrow(crawlers))
+  }
   opened <- which(!was & is & !may(goal$open), arr.ind = TRUE)
-  shut <- which(was & !is & !may(goal$shut), arr.ind = TRUE)
+  shut <- which(was & !is & (!may(goal$shut) | as_star), arr.ind = TRUE)
+  idle <- goal$star[vapply(goal$star, function(value) {
+    !any((was & !is)[adv_matches(value, paths), ])
+  }, NA)]
   who <- paste(crawlers$reader, crawlers$token)
   broken <- unlist(lapply(goal$must, function(x) {
     got <- is[match(adv_sendable(x$path), paths), x$who]
@@ -835,9 +933,18 @@ adv_problems <- function(file, case, most = 40L) {
     sprintf("shuts %s for %s", paths[shut[, 1L]], who[shut[, 2L]]),
     if (length(broken) > 0L) {
       paste("does not do what it promises for", broken)
-    }
+    },
+    sprintf("does nothing with %s", idle)
   )
   if (length(out) == 0L) character() else paste0(case$what, ": ", out)
+}
+
+# The column of the crawler no file names, for each crawler's matcher; an AI
+# fetcher's groups are Google's.
+adv_star_column <- function(crawlers) {
+  key <- ifelse(crawlers$reader %in% ai_fetcher_readers$reader, "google",
+                crawlers$reader)
+  match(paste(key, "advnobody"), paste(crawlers$reader, crawlers$token))
 }
 
 adv_asked_values <- function(file, after, edits, most) {

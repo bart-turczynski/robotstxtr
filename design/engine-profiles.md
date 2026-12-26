@@ -747,7 +747,18 @@ the longest match, and against all `*` rules only for a path allowed there.
 
 An explicit grant, meaning `Allow: /` (or another every-path Allow) or an empty `Disallow:` with no
 other Disallow, gets the same row as info: such a grant is almost always deliberate (owner decision,
-2026-11-18), while a group of narrower Allows (`Allow: /public`) stays a warning.
+2026-11-18), while a group of narrower Allows (`Allow: /public`) stays a warning. A group of
+Disallows alone that lacks a `*` Disallow of the whole site is info too (#130): it lets its crawler
+in, as in an allowlist, and "repeat `Disallow: /`" would close the site to it.
+
+The row says which rules to repeat only where that does what it says (`R/validate-wildcard-advice.R`,
+#130). The changed rules are put to the Google, Bing and Yandex matchers for the paths the rules
+concerned have in common: the lost paths must be blocked, no path that both the crawler and `*` could
+fetch may be, and none may open. A `*` Allow that keeps such a path open is named beside the
+Disallow (`Allow: /wp-admin/admin-ajax.php`). There is no advice where the group names another
+crawler too, or where a parser groups its User-agent lines another way than Google's.
+`tests/testthat/test-validator-advice.R` follows the advice of every row and compares the file before
+and after.
 
 Not warned: a full block (it loses no Disallow), and `AdsBot-Google`, `AdsBot-Google-Mobile` and
 `Mediapartners-Google`, which ignore `*` whether or not a group names them (§5a, special-case
@@ -795,7 +806,9 @@ Disallow, ten at most, and those Disallows leave the group's `wildcard_rules_not
 `*` Disallow the crawler loses outright (§5g) is not reported again here. The ignore-`*` crawlers of
 §5g are exempt. A row whose every path is reopened by an every-path Allow (`Disallow: /` with
 `Allow: /`, which allows everything since Allow wins the tie) is an explicit grant and is info, as in
-§5g (owner decision, 2026-11-18); a narrower Allow keeps it a warning. Pinned by `tests/testthat/test-validator-url-rules.R`.
+§5g (owner decision, 2026-11-18); a narrower Allow keeps it a warning. The row says to repeat a `*`
+Disallow that outranks the Allow, and to remove an Allow that none outranks (no plain rule for exactly
+`/a/public` is longer than `Allow: /a/public`), tried as in §5g (#130). Pinned by `tests/testthat/test-validator-url-rules.R`.
 A crawler whose value Google's matcher cuts gets the §5g sentence pointing to its
 `user_agent_cut` row (ROBO-zqyqbudf).
 

@@ -65,3 +65,83 @@ test_that("a rule that never decides but parts two groups is kept (#131)", {
   }
   adv_none(both)
 })
+
+test_that("repeating a `*` Disallow takes the `*` Allows beside it along", {
+  # The WordPress default file and one named group (#130).
+  code <- "wildcard_disallows_not_inherited"
+  wordpress <- c("User-agent: *", "Disallow: /wp-admin/",
+                 "Allow: /wp-admin/admin-ajax.php", "",
+                 "User-agent: Googlebot", "Disallow: /tmp/")
+  expect_match(adv_text_of(wordpress, code), paste(
+    "If the group was meant to add to `User-agent: [*]`, repeat this Disallow",
+    "and the Allow on line 3 in it[.]$"
+  ))
+  adv_none(wordpress)
+  # An Allow that opens nothing in it is not named.
+  other <- replace(wordpress, 3L, "Allow: /wp-content/uploads/")
+  expect_match(adv_text_of(other, code), "repeat this Disallow in it[.]$")
+  adv_none(other)
+  # A crawler of two groups is sent to one of them.
+  two <- c("User-agent: *", "Disallow: /a/", "Disallow: /b/", "Allow: /b/c", "",
+           "User-agent: foo", "Disallow: /x", "", "User-agent: *",
+           "Disallow: /d", "", "User-agent: foo", "Disallow: /y")
+  expect_match(adv_text_of(two, code), paste(
+    "If the groups were meant to add to `User-agent: [*]`, repeat these",
+    "Disallows and the Allow on line 4 in the group at line 6[.]$"
+  ))
+  adv_none(two, code)
+  # A group that names another crawler too gets no instruction.
+  shared <- c("User-agent: *", "Disallow: /a/", "", "User-agent: foo",
+              "Disallow: /x", "", "User-agent: foo", "User-agent: bar",
+              "Disallow: /y")
+  expect_length(grep("repeat this Disallow in the group at line 4[.]$",
+                     adv_text_of(shared, code)), 1L)
+  adv_none(shared, code)
+})
+
+test_that("a crawler let into a closed site is not told to close it (#130)", {
+  d <- robots_validate_text(paste0(c(
+    "User-agent: *", "Disallow: /", "", "User-agent: Googlebot",
+    "Disallow: /private/"
+  ), "\n", collapse = ""))$diagnostics
+  row <- d[d$code == "wildcard_disallows_not_inherited", ]
+  expect_identical(row$severity, "info")
+  expect_match(row$message, paste(
+    "Such a group often lets a crawler in where `User-agent: [*]` keeps the",
+    "others out[.]$"
+  ))
+  # A group with an Allow of some paths keeps its warning.
+  d <- robots_validate_text(paste0(c(
+    "User-agent: *", "Disallow: /", "", "User-agent: Googlebot",
+    "Allow: /shop/", "Disallow: /private/"
+  ), "\n", collapse = ""))$diagnostics
+  row <- d[d$code == "wildcard_disallows_not_inherited", ]
+  expect_identical(row$severity, "warning")
+})
+
+test_that("a reopened path gets advice that closes it (#130)", {
+  code <- "allow_reopens_wildcard_disallow"
+  # No rule for exactly this path is longer than the Allow.
+  public <- c("User-agent: *", "Disallow: /a/", "", "User-agent: YandexBot",
+              "Disallow: /", "Allow: /a/public")
+  expect_match(adv_text_of(public, code), paste(
+    "If this path was meant to stay blocked for it, remove the Allow on line",
+    "6[.]$"
+  ))
+  adv_none(public)
+  # Here the `*` Disallow outranks the Allow.
+  deeper <- c("User-agent: *", "Disallow: /a/b/", "Disallow: /c",
+              "Allow: /a/b/c", "", "User-agent: Googlebot", "Allow: /a/",
+              "Allow: /c/d", "Disallow: /")
+  expect_match(adv_text_of(deeper, code), paste(
+    "If these paths were meant to stay blocked for it, repeat the Disallow on",
+    "line 2 and the Allow on line 4 in this group and remove the Allow on line",
+    "8[.]$"
+  ))
+  adv_none(deeper)
+  # Without its only rule the group would join the next one.
+  sole <- c("User-agent: *", "Disallow: /a", "", "User-agent: *",
+            "Disallow: /b", "", "User-agent: foo", "Allow: /a/b",
+            "User-agent: bar", "Disallow: /")
+  adv_none(sole)
+})
