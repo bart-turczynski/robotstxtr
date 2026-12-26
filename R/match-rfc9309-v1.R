@@ -17,11 +17,9 @@
 # distinct input and never reused for an input that differs in anything that
 # stage reads.
 #
-# Two points are pending live probes (ROBO-yzkpvkfg) and each lives in one
-# helper, so that an amendment is a one-function change:
-# rfc9309_figure6_form_v1() (a raw `*` or `$` in the target compares as
-# `%2A` or `%24`, Figure 6) and rfc9309_lone_percent_form_v1() (a `%` not
-# followed by two hex digits is an other-ASCII octet, `%25` under `p`).
+# One point is pending live probes (ROBO-yzkpvkfg) and lives in one helper, so
+# that an amendment is a one-function change: rfc9309_figure6_form_v1() (a raw
+# `*` or `$` in the target compares as `%2A` or `%24`, Figure 6).
 
 # --- The register (section 4) -----------------------------------------------
 
@@ -91,6 +89,9 @@ rfc9309_build_variant_points_v1 <- function() {
         c("as_written", "figure4_data", "figure4_delimiter"), "as_written"),
     row("other_ascii", "RFC 9309 section 2.2.2", "silent",
         c("equal", "distinct"), c("equal", "distinct"), "equal"),
+    row("lone_percent", "RFC 9309 section 2.2.2; RFC 3986 2.4", "silent",
+        c("as_written", "escaped"), c("as_written", "escaped"),
+        "as_written"),
     row("star_unit", "RFC 9309 section 2.2.3, Figure 5", "silent",
         c("octet", "unit"), c("octet", "unit"), "octet"),
     row("path_case", "RFC 9309 section 2.2.2", "SHOULD",
@@ -149,7 +150,7 @@ rfc9309_reading_p_v1 <- function() {
 # `p` changes, since each such change moves basis values (section 7). The two
 # limits of the closure are not part of the model: a row they stop says so.
 rfc9309_matcher_revision_v1 <- function() {
-  "robotstxtr-rfc9309-matcher-v1;register=2026-12-04.1"
+  "robotstxtr-rfc9309-matcher-v1;register=2026-12-26.1"
 }
 
 # The parse limit under `p` (4.3): 500 KiB, the smallest the MUST allows.
@@ -209,13 +210,6 @@ rfc9309_figure6_form_v1 <- function(v) {
     return("%24")
   }
   NULL
-}
-
-# Pending ROBO-yzkpvkfg (`other_ascii`, 4.5): a `%` not followed by two hex
-# digits is an other-ASCII octet. Under `equal` (p) it is `%25`; under
-# `distinct` it stays a raw `%`.
-rfc9309_lone_percent_form_v1 <- function(other_ascii) {
-  if (identical(other_ascii, "equal")) "%25" else "%"
 }
 
 # Units of a byte string: a `%HH` escape (kind "esc"), a `%` with no two hex
@@ -916,7 +910,7 @@ rfc9309_reserved_is_data_v1 <- function(v, comp, reading) {
 # rule's data `$` (`inner_dollar = literal`).
 rfc9309_unit_form_v1 <- function(kind, v, side, comp, x) {
   if (kind == 3L) {
-    return(rfc9309_lone_percent_form_v1(x[["other_ascii"]]))
+    return(if (x[["lone_percent"]] == "escaped") "%25" else "%")
   }
   raw <- kind == 1L
   if (kind == 4L || (raw && side == "target")) {
@@ -1225,7 +1219,9 @@ rfc9309_stage_matches_v1 <- function(selected, target_units, x,
                                      cache = new.env(parent = emptyenv())) {
   target <- rfc9309_memo_v1(
     cache,
-    paste("target", x[["reserved_class"]], x[["other_ascii"]], sep = "|"),
+    paste(c("target",
+            x[c("reserved_class", "other_ascii", "lone_percent")]),
+          collapse = "|"),
     function() rfc9309_canonical_target_v1(target_units, x)
   )
   trig <- rfc9309_target_triggers_v1(target_units, target$has_query)
@@ -1295,8 +1291,9 @@ rfc9309_bind_tables_v1 <- function(a, b) {
 # or rule would grow the session.
 rfc9309_known_matches_v1 <- function(rules, key, target, x, cache) {
   scope <- paste(c("rules",
-                   x[c("inner_dollar", "other_ascii", "rule_decoding",
-                       "reserved_class", "star_unit")]), collapse = "|")
+                   x[c("inner_dollar", "other_ascii", "lone_percent",
+                       "rule_decoding", "reserved_class", "star_unit")]),
+                 collapse = "|")
   known <- cache[[scope]]
   new <- !duplicated(key) & !key %in% known$key
   if (any(new)) {
@@ -1331,14 +1328,15 @@ rfc9309_target_triggers_v1 <- function(target_units, has_query) {
   octets <- rfc9309_octet_triggers_v1(target_units, in_path)
   c(empty_pattern = FALSE, rule_decoding = FALSE,
     reserved_class = has_query || any(octets$reserved_class),
-    other_ascii = any(octets$other_ascii), star_unit = FALSE,
+    other_ascii = any(octets$other_ascii),
+    lone_percent = any(octets$lone_percent), star_unit = FALSE,
     path_case = FALSE)
 }
 
 # Which units of a target or of patterns fire `rule_decoding` (an escape of
 # an octet that needs none; read for patterns only), `reserved_class` (an
 # escaped reserved octet, or a raw one other than `/`, `*` and `$` where
-# `counted` is TRUE) and `other_ascii`.
+# `counted` is TRUE), `other_ascii` and `lone_percent`.
 rfc9309_octet_triggers_v1 <- function(units, counted) {
   cls <- rfc9309_octet_class_v1(units$value)
   delimiter <- units$value %in% c(0x2FL, 0x2AL, 0x24L)
@@ -1346,7 +1344,8 @@ rfc9309_octet_triggers_v1 <- function(units, counted) {
     rule_decoding = units$kind == 2L & cls == "unreserved",
     reserved_class = cls == "reserved" &
       (units$kind == 2L | (units$kind == 1L & counted & !delimiter)),
-    other_ascii = cls == "other" | units$kind == 3L
+    other_ascii = cls == "other" & units$kind != 3L,
+    lone_percent = units$kind == 3L
   )
 }
 
@@ -1396,8 +1395,8 @@ rfc9309_fold_moves_ties_v1 <- function(table, allow) {
 # does not match) and its tie keys, or NULL where it matches under neither;
 # a row of the triggers it fires; and the `work` of all of them. It reads the
 # patterns, their lengths as written, the target and the points
-# `inner_dollar`, `other_ascii`, `rule_decoding`, `reserved_class` and
-# `star_unit`, and nothing else.
+# `inner_dollar`, `other_ascii`, `lone_percent`, `rule_decoding`,
+# `reserved_class` and `star_unit`, and nothing else.
 #
 # A file can hold tens of thousands of rules, and a row can read it under
 # dozens of readings. So all patterns are split into tokens together, and only
@@ -1437,6 +1436,7 @@ rfc9309_rule_matches_v1 <- function(rules, target, x) {
     rule_decoding = per_rule(units$rule[octets$rule_decoding]) > 0L,
     reserved_class = per_rule(units$rule[octets$reserved_class]) > 0L,
     other_ascii = per_rule(units$rule[octets$other_ascii]) > 0L,
+    lone_percent = per_rule(units$rule[octets$lone_percent]) > 0L,
     star_unit = per_rule(rfc9309_star_before_hex_v1(tokens, target)) > 0L,
     path_case = path_case
   ))
@@ -1648,7 +1648,7 @@ rfc9309_stage_keys_v1 <- function() {
   select <- c(groups, "pre_group_rule", "wildcard_groups")
   # And the rules themselves, by rfc9309_rule_set_v1().
   matches <- c("empty_pattern", "inner_dollar", "rule_decoding",
-               "reserved_class", "other_ascii", "star_unit")
+               "reserved_class", "other_ascii", "lone_percent", "star_unit")
   list(lines = lines, groups = groups, select = select, matches = matches)
 }
 

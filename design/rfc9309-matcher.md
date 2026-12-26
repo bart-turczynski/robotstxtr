@@ -256,9 +256,11 @@ The steps, under `p`:
      `%24`. The figure matches the pattern `/path/file-with-a-%2A.html` against the URI
      `https://www.example.com/path/file-with-a-*.html`. A rule cannot hold them raw as data, since
      there they are operators.
-   - Other ASCII octets (a space, `"`, `<`, `>`, `\`, `^`, `` ` ``, `{`, `|`, `}`, DEL, and a `%`
-     not followed by two hex digits): encoded as `%HH` under `p`, so a raw octet equals its escape
-     (`other_ascii`). DEL is a pattern octet under `p` (`del_octet`).
+   - Other ASCII octets (a space, `"`, `<`, `>`, `\`, `^`, `` ` ``, `{`, `|`, `}` and DEL): encoded
+     as `%HH` under `p`, so a raw octet equals its escape (`other_ascii`). DEL is a pattern octet
+     under `p` (`del_octet`).
+   - A `%` not followed by two hex digits stays a plain `%` under `p` (`lone_percent`), so it does
+     not equal `%25`.
    - Every `%HH` the steps keep is written with uppercase hex, and an escape in the input compares
      without regard to the case of its hex digits. RFC 3986 §2.1, which defines the
      percent-encoding §2.2.2 cites: "The uppercase hexadecimal digits 'A' through 'F' are
@@ -337,6 +339,7 @@ Summary, in register order:
 | `rule_decoding` | an escaped unreserved octet in a rule | silent | 2 | 2 | decode it |
 | `reserved_class` | reserved octets as data or as written | textual conflict | 3 | 3 | as written |
 | `other_ascii` | ASCII octets neither reserved nor unreserved | silent | 2 | 2 | a raw octet equals its escape |
+| `lone_percent` | a `%` without two hex digits after it | silent | 2 | 2 | a plain `%` |
 | `star_unit` | what one `*` step consumes | silent | 2 | 2 | octets |
 | `path_case` | letter case in matching | SHOULD | 2 | 1 | case sensitive |
 | `specificity` | what "most octets" counts | silent | 5 | 5 | literal octets of the canonical pattern |
@@ -748,10 +751,10 @@ exists". That is fixed.
 #### `other_ascii`: ASCII octets neither reserved nor unreserved
 
 - Clause. §2.2.2's MUSTs cover non-ASCII octets, reserved octets and unreserved escapes. An ASCII
-  octet outside both RFC 3986 sets (a space, `"`, `<`, `>`, `\`, `^`, `` ` ``, `{`, `|`, `}`, DEL,
-  or a `%` with no two hex digits after it) is in neither. The decoding MUST exempts its escape
-  ("unless ... the character is outside the unreserved character range") without forbidding a
-  decode.
+  octet outside both RFC 3986 sets (a space, `"`, `<`, `>`, `\`, `^`, `` ` ``, `{`, `|`, `}` or
+  DEL) is in neither. A `%` alone is a point of its own (`lone_percent`). The decoding
+  MUST exempts its escape ("unless ... the character is outside the unreserved character range")
+  without forbidding a decode.
 - Keyword. Silent.
 - Readings in `C`. `equal` (p): the raw octet and its escape are one form (`%HH`). `distinct`: the
   raw octet and its escape stay different.
@@ -765,6 +768,26 @@ exists". That is fixed.
   allows. Specificity: `Allow: /<**` and `Disallow: /*a`, URL `/<ab` under `"none"`: under `p`
   the allow rule counts 4 against 2 and allows; under `distinct` both count 2, and
   `tie = allow_identical` disallows, so the row is `choice`.
+
+#### `lone_percent`: a `%` without two hex digits after it
+
+- Clause. None of §2.2.2's MUSTs names it. RFC 3986 §2.4: "Because the percent ("%") character
+  serves as the indicator for percent-encoded octets, it must be percent-encoded as "%25" for that
+  octet to be used as data within a URI." So such a `%` is an error in a URI, and neither RFC says
+  what a matcher does with it.
+- Keyword. Silent.
+- Readings in `C`. `as_written` (p): it is the octet `%`, on both sides. `escaped`: it is the data
+  octet `%`, compared as `%25`.
+- In `R`. Both.
+- `p`. `as_written`. Reason: §2.2.2 compares octets, and the matchers of Google, Bing and Yandex
+  in this package all read it so, as do Bing's and Yandex's testers
+  ([reserved-escapes.md](reserved-escapes.md)). Until 2026-12-26 it was one of the octets of
+  `other_ascii`, with `%25` as `p` (#126).
+- What follows. A plain `%` at the end of a pattern without `$` is the start of any escape, so
+  `Disallow: /e/%` covers `/e/%25` and `/e/%2F`, as it does for the three engines.
+- Trigger. A rule or the target holds such a `%`.
+- Isolating body. `User-agent: *` LF `Disallow: /e/%$` LF, URL `/e/%25`: `as_written` allows,
+  `escaped` disallows.
 
 #### `star_unit`: what one `*` step consumes
 
@@ -1209,12 +1232,12 @@ The totals over the manifest's 109 rows are 77 `required`, 6 `recommended`, 25 `
 refused as input. No old `allow` or `disallow` changed its decision under `p`.
 
 **Pending ROBO-yzkpvkfg (2026-12-04).** Figure 6 (3.2: a raw `*` or `$` in the target compares
-as `%2A` or `%24`) and the lone `%` (`other_ascii`'s `p` writes it as `%25`) are built as this
-spec states, each in one helper of `R/match-rfc9309-v1.R` (`rfc9309_figure6_form_v1()`,
-`rfc9309_lone_percent_form_v1()`), and their pins carry "pending ROBO-yzkpvkfg". No backend
-reads either way ([reserved-escapes.md](reserved-escapes.md)); if that issue changes the
-reading, the change is those two helpers and their pins. `esc-dollar-then-star`'s `choice`
-basis is pinned as predicted, with the same cross-reference.
+as `%2A` or `%24`) is built as this spec states, in one helper of `R/match-rfc9309-v1.R`
+(`rfc9309_figure6_form_v1()`), and its pins carry "pending ROBO-yzkpvkfg". No backend reads it
+that way ([reserved-escapes.md](reserved-escapes.md)); if that issue changes the reading, the
+change is that helper and its pins. `esc-dollar-then-star`'s `choice` basis is pinned as
+predicted, with the same cross-reference. The lone `%`, pending with it at first, is settled as
+`lone_percent` (4.5, #126).
 
 ## 9. Units and the order of work
 

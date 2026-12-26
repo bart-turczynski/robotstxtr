@@ -24,6 +24,11 @@ engine_contract_id_v1 <- function() {
 # matcher revisions moved, no policy revision did. Both facades publish the
 # selection modes, so both moved.
 #
+# The same unreleased revision also gives the rfc9309 register
+# (`variant_points`) the point `lone_percent` (#126): a `%` without two hex
+# digits after it compares as written, where it was `%25`, so decisions move
+# on a row whose rule or URL holds one. The rfc9309 matcher revision moved.
+#
 # 2026-12-24.1: evidence and results lose `ssrf_guard`, with the argument it
 # recorded (ADR 0001 section 6, #58). `fetch_allow_ranges` records every range
 # a caller reopened. No other column, value or policy revision moved. Both
