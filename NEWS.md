@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: the wildcard rows no longer say that a `*` rule below a misspelled `UserAgent: *` line does not apply to Bingbot, whose matcher obeys it (#117).
+
 * Validator: path rows on a group with `User-agent: *` say when they do not hold for Bingbot or Yandex's crawlers, whose matchers can give those another group (#114).
 
 * Validator: path rows ask the readers of Bingbot, AdIdxBot and the AI fetchers too, and name those they do not hold for (#113).

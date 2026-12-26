@@ -1155,6 +1155,35 @@ test_that("a path row speaks for a crawler that follows `*` too (#114)", {
   expect_no_match(message, "Bingbot", fixed = TRUE)
 })
 
+test_that("a wildcard row says what Bingbot obeys on Bing (#117)", {
+  code <- "wildcard_disallows_not_inherited"
+  txt <- yandex_names_body("User-agent: bingbot", "Disallow: /y", "",
+                           "UserAgent: *", "Disallow: /c")
+  expect_identical(own_answer(txt, "/c", "bingbot", "bing"), "disallow 5")
+  message <- yandex_names_rows(txt, code)$message
+  # Yandex's matcher reads the misspelled line as no User-agent line either.
+  expect_match(message, "^On Google, bingbot obeys only this group")
+  expect_match(message, "On Bing, Bingbot does obey line 5.", fixed = TRUE)
+  read <- sub("UserAgent", "User-agent", txt, fixed = TRUE)
+  expect_identical(own_answer(read, "/c", "bingbot", "bing"), "allow NA")
+  expect_match(yandex_names_rows(read, code)$message, "^bingbot obeys only")
+  # Bing's matcher gives AdIdxBot nothing here, so there is nothing to say.
+  other <- sub("bingbot", "adidxbot/2.0", read, fixed = TRUE)
+  expect_identical(own_answer(other, "/y", "adidxbot", "bing"), "allow NA")
+  expect_identical(nrow(yandex_names_rows(other, inheritance_codes)), 0L)
+})
+
+test_that("a `*` rule of Bingbot's own group is no news about Bing", {
+  # Line 3 is one of its own rules on Google too, and a `*` Disallow.
+  txt <- yandex_names_body("User-agent: *", "User-agent: bingbot",
+                           "Disallow: /*.css", "", "User-agent: bingbot",
+                           "Allow: /a/*.css")
+  expect_identical(own_answer(txt, "/a/x.css", "bingbot", "bing"), "allow 6")
+  message <- yandex_names_rows(txt, "allow_reopens_wildcard_disallow")$message
+  expect_match(message, "^bingbot obeys only the groups that name it")
+  expect_no_match(message, "On Bing", fixed = TRUE)
+})
+
 test_that("a row is asked of the AI fetchers' own readers", {
   body <- function(...) {
     yandex_names_body("User-agent: ChatGPT-User", "User-agent: Claude-User",
