@@ -177,6 +177,13 @@ validation_checks <- list(
     stop = list(intro = end_anchor_stop_intro,
                 problem = "have the same problem")
   ),
+  allow_end_anchor_query = list(
+    codes = "allow_end_anchor_query",
+    cut_skipped = "an Allow whose `$` shuts out its path with a query added",
+    nul_sentence = TRUE, severity = "info",
+    stop = list(intro = allow_anchor_stop_intro,
+                problem = "have the same problem")
+  ),
   rule_query_parameter_valueless = list(
     codes = "rule_query_parameter_valueless",
     cut_skipped = paste("a query parameter rule that the parameter without a",
@@ -215,7 +222,7 @@ validation_cut_order <- c(
   "empty_disallow_with_full_block", "ai_reader_groups", "query_slash_encoded",
   "allow_for_some_readers", "rule_query_parameter_position",
   "rule_wildcard_length_split", "rule_slash_split", "rule_end_anchor_query",
-  "rule_query_parameter_valueless",
+  "allow_end_anchor_query", "rule_query_parameter_valueless",
   "allow_reopens_through_query",
   "rule_render_resource_blocked", "rule_prefix_sibling"
 )
@@ -563,6 +570,11 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   run_check("rule_end_anchor_query", check_frame(end_anchor_diagnostics(
     groups, written = written, budget = budget, nul_cut = nul_cut,
     own = own
+  )))
+  # An Allow that ends in `$` under a full block, which opens its path without a
+  # query only (#41).
+  run_check("allow_end_anchor_query", check_frame(allow_anchor_diagnostics(
+    groups, written = written, budget = budget, own = own
   )))
   # A `?name=` Disallow that the same parameter written without a value
   # escapes (ROBO-aswiwvuu). A rule a NUL cuts is read as Google cuts it,

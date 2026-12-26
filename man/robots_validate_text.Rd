@@ -949,6 +949,18 @@ with that \code{?} written \code{*&}, or written \code{&} when a
 \code{*} stands right before that \code{?} (\code{/*?sort=}, not
 \code{/a*b?sort=}). Not reported for a body cut at \code{max_bytes}.
 \cr
+\code{allow_end_anchor_query} \tab info \tab
+An \code{Allow} for one path that ends in \code{$} (\code{Allow: /$})
+opens \code{/} but not \code{/?utm_source=x}, which the \code{Disallow}
+for the whole site still blocks. Reported only when that Allow decides
+the path and a Disallow that matches every path decides the same path
+with a query added, under every rule the crawlers have; an Allow for one
+query alone (\code{Allow: /?utm_source=}) does not silence it, and one
+for any query (\code{Allow: /?}) does. One row per group of crawlers, on
+its first User-agent line, listing five Allows at most, then a count.
+Past a fixed amount of work, as for \code{rule_slash_split}, Allows get
+no row and \code{rule_check_stopped} says so. Not reported for a body
+cut at \code{max_bytes}. \cr
 \code{rule_query_parameter_valueless} \tab info \tab
 A Disallow pattern ends in a query parameter and its \code{=}, with
 nothing after the \code{=} but \code{*} (\code{/*?s=},
@@ -1100,6 +1112,7 @@ The file is too large for \code{disallow_tied_for_some} and
 \code{allow_opens_for_some} (one check),
 \code{rule_wildcard_length_split}, \code{rule_slash_pair},
 \code{rule_slash_split}, \code{rule_end_anchor_query},
+\code{allow_end_anchor_query},
 \code{rule_query_parameter_valueless},
 \code{allow_reopens_through_query},
 \code{rule_render_resource_blocked},
@@ -1412,7 +1425,8 @@ the rules of its groups they speak as if there were no others (a line such as
 YandexBot). \code{allow_all_disallow}, when it says whom a group's rules are for,
 leaves such a crawler out unless its reader gives it all rules of its groups
 and no others. \code{rule_slash_pair},
-\code{rule_slash_split}, \code{rule_end_anchor_query}, \code{rule_query_parameter_valueless}, \code{rule_render_resource_blocked},
+\code{rule_slash_split}, \code{rule_end_anchor_query}, \code{allow_end_anchor_query},
+\code{rule_query_parameter_valueless}, \code{rule_render_resource_blocked},
 \code{allow_reopens_through_query} and \code{rule_prefix_sibling} ask the reader of
 each such crawler that the group names and, for a \verb{User-agent: *} group,
 those of Bingbot and of Yandex's crawlers where no group names them. A row
@@ -1963,6 +1977,16 @@ package's tests add each line to the group and check on
 Google's matcher that every query URL the row shows becomes disallowed
 and that only URLs the added pattern matches change.
 
+\code{allow_end_anchor_query} reads an Allow for one literal path: led by \code{/},
+with no \code{*} and no \verb{?}, and ending in its only \code{$}. The path is that value
+without the \code{$}, and the query is \code{?x=1}, then \code{?y=2}, then \code{?z=3}, where an
+earlier one comes out otherwise. A Disallow for the whole site is \code{/}, \code{*},
+\verb{/*} and the like. Where a rule about queries (\verb{Disallow: /*?}) or about a
+part of the site (\verb{Disallow: /search} with \verb{Allow: /search$}) decides, there
+is no row, as the file then says on purpose what the note would say. A path
+with a \code{.} or \code{..} segment, or one no URL carries, is left out, as for
+\code{rule_end_anchor_query}.
+
 \code{rule_query_parameter_valueless} reads a non-empty Disallow whose
 canonical value is led by \code{/} or \code{*} and ends in a parameter name
 (letters, digits, \verb{_}, \code{.} and \code{-}), its \code{=} and only a run of \code{*}. The
@@ -2106,7 +2130,8 @@ On a document holding a NUL byte, \code{wildcard_rules_not_inherited},
 \code{empty_disallow_with_full_block},
 \code{rule_query_parameter_position}, \code{rule_query_crawl_not_index},
 \code{rule_slash_pair}, \code{rule_slash_split},
-\code{rule_end_anchor_query}, \code{rule_query_parameter_valueless},
+\code{rule_end_anchor_query}, \code{allow_end_anchor_query},
+\code{rule_query_parameter_valueless},
 \code{allow_reopens_through_query}, \code{rule_render_resource_blocked},
 \code{rule_prefix_sibling},
 \code{user_agent_groups_same_rules} and the AI-training codes follow Google's

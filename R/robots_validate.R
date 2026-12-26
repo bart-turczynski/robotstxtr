@@ -906,6 +906,18 @@ validation_unsupported <- c(
 #'     \code{*} stands right before that \code{?} (\code{/*?sort=}, not
 #'     \code{/a*b?sort=}). Not reported for a body cut at \code{max_bytes}.
 #'     \cr
+#'   \code{allow_end_anchor_query} \tab info \tab
+#'     An \code{Allow} for one path that ends in \code{$} (\code{Allow: /$})
+#'     opens \code{/} but not \code{/?utm_source=x}, which the \code{Disallow}
+#'     for the whole site still blocks. Reported only when that Allow decides
+#'     the path and a Disallow that matches every path decides the same path
+#'     with a query added, under every rule the crawlers have; an Allow for one
+#'     query alone (\code{Allow: /?utm_source=}) does not silence it, and one
+#'     for any query (\code{Allow: /?}) does. One row per group of crawlers, on
+#'     its first User-agent line, listing five Allows at most, then a count.
+#'     Past a fixed amount of work, as for \code{rule_slash_split}, Allows get
+#'     no row and \code{rule_check_stopped} says so. Not reported for a body
+#'     cut at \code{max_bytes}. \cr
 #'   \code{rule_query_parameter_valueless} \tab info \tab
 #'     A Disallow pattern ends in a query parameter and its \code{=}, with
 #'     nothing after the \code{=} but \code{*} (\code{/*?s=},
@@ -1057,6 +1069,7 @@ validation_unsupported <- c(
 #'     \code{allow_opens_for_some} (one check),
 #'     \code{rule_wildcard_length_split}, \code{rule_slash_pair},
 #'     \code{rule_slash_split}, \code{rule_end_anchor_query},
+#'     \code{allow_end_anchor_query},
 #'     \code{rule_query_parameter_valueless},
 #'     \code{allow_reopens_through_query},
 #'     \code{rule_render_resource_blocked},
@@ -1369,7 +1382,7 @@ validation_unsupported <- c(
 #' YandexBot). `allow_all_disallow`, when it says whom a group's rules are for,
 #' leaves such a crawler out unless its reader gives it all rules of its groups
 #' and no others. `rule_slash_pair`,
-#' `rule_slash_split`, `rule_end_anchor_query`,
+#' `rule_slash_split`, `rule_end_anchor_query`, `allow_end_anchor_query`,
 #' `rule_query_parameter_valueless`, `rule_render_resource_blocked`,
 #' `allow_reopens_through_query` and `rule_prefix_sibling` ask the reader of
 #' each such crawler that the group names and, for a `User-agent: *` group,
@@ -1921,6 +1934,16 @@ validation_unsupported <- c(
 #' Google's matcher that every query URL the row shows becomes disallowed
 #' and that only URLs the added pattern matches change.
 #'
+#' `allow_end_anchor_query` reads an Allow for one literal path: led by `/`,
+#' with no `*` and no `?`, and ending in its only `$`. The path is that value
+#' without the `$`, and the query is `?x=1`, then `?y=2`, then `?z=3`, where an
+#' earlier one comes out otherwise. A Disallow for the whole site is `/`, `*`,
+#' `/*` and the like. Where a rule about queries (`Disallow: /*?`) or about a
+#' part of the site (`Disallow: /search` with `Allow: /search$`) decides, there
+#' is no row, as the file then says on purpose what the note would say. A path
+#' with a `.` or `..` segment, or one no URL carries, is left out, as for
+#' `rule_end_anchor_query`.
+#'
 #' `rule_query_parameter_valueless` reads a non-empty Disallow whose
 #' canonical value is led by `/` or `*` and ends in a parameter name
 #' (letters, digits, `_`, `.` and `-`), its `=` and only a run of `*`. The
@@ -2064,7 +2087,7 @@ validation_unsupported <- c(
 #' `empty_disallow_with_full_block`,
 #' `rule_query_parameter_position`, `rule_query_crawl_not_index`,
 #' `rule_slash_pair`, `rule_slash_split`,
-#' `rule_end_anchor_query`,
+#' `rule_end_anchor_query`, `allow_end_anchor_query`,
 #' `rule_query_parameter_valueless`,
 #' `allow_reopens_through_query`, `rule_render_resource_blocked`,
 #' `rule_prefix_sibling`,
@@ -2183,10 +2206,10 @@ robots_validate_text <- function(robots_txt, source_id = "supplied",
 #' Validate a robots.txt document with no work limit
 #'
 #' Validates `robots_txt` as [robots_validate_text()] does, but runs the
-#' ten checks that [robots_validate_text()] reads within a fixed amount
+#' eleven checks that [robots_validate_text()] reads within a fixed amount
 #' of work (`disallow_tied_for_some` with `allow_opens_for_some`,
 #' `rule_wildcard_length_split`, `rule_slash_pair`, `rule_slash_split`,
-#' `rule_end_anchor_query`,
+#' `rule_end_anchor_query`, `allow_end_anchor_query`,
 #' `rule_query_parameter_valueless`,
 #' `allow_reopens_through_query`, `rule_render_resource_blocked`,
 #' `rule_prefix_sibling`, and `allow_reopens_wildcard_disallow` for Yandex's

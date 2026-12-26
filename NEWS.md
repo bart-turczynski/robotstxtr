@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* Validator: new `allow_end_anchor_query` notes an `Allow` such as `/$` beside a `Disallow` for the whole site: it opens `/` but not `/?utm_source=x` (#41).
+
 * Validator: `rule_end_anchor_query` names, for each crawler, the Allow that keeps a query open, not one Allow for all (#112).
 
 * Validator: `rule_render_resource_blocked` no longer drops a line for a Yandex crawler where a second one with other `*` blocks the file too, and says whom such a line serves (#120).

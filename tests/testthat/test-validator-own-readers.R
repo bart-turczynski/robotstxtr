@@ -1084,6 +1084,7 @@ own_answer <- function(txt, path, token, engine = NULL, reader = NULL) {
 # A file for each path row, about a group that `lead`, User-agent lines, opens.
 own_path_rules <- list(
   rule_end_anchor_query = "Disallow: /x$",
+  allow_end_anchor_query = c("Disallow: /", "Allow: /x$"),
   rule_query_parameter_valueless = "Disallow: /x?s=",
   rule_render_resource_blocked = "Disallow: /a/*.css",
   allow_reopens_through_query = c("Disallow: /c", "Allow: /*/x/"),
