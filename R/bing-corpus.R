@@ -408,8 +408,8 @@ bing_corpus_tester_errors <- function(cid, tester, golden) {
 # request_target_sha256 pins the sibling probe target bytes.
 bing_corpus_target_errors <- function(cid, rec) {
   target <- as.character(rec[["request_target"]])
-  got <- tryCatch(bing_corpus_sha256_string(target),
-                  error = function(e) NA_character_)
+  got <- catch_error(bing_corpus_sha256_string(target),
+                     function(e) NA_character_)
   want <- ascii_lower(as.character(rec[["request_target_sha256"]]))
   if (is.na(got) || !identical(got, want)) {
     sprintf("Record %s request_target_sha256 mismatch.", cid)

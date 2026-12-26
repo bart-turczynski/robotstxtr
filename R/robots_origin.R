@@ -334,12 +334,12 @@ unicode_host_fold <- function(host) {
   if (validUTF8(host)) {
     host <- gsub("[\u3002\uff0e\uff61]", ".", host, perl = TRUE)
   }
-  folded <- tryCatch(
+  folded <- catch_error(
     punycoder::host_normalize(
       host,
       check_hyphens = FALSE, use_std3 = FALSE, verify_dns_length = FALSE
     ),
-    error = function(e) NA_character_
+    function(e) NA_character_
   )
   if (!is_nonempty_string(folded)) {
     return(NA_character_)
@@ -361,10 +361,10 @@ redirect_url_parts <- function(url) {
     return(NULL)
   }
   url <- url_native_as_utf8_v1(url)
-  parsed <- tryCatch(
+  parsed <- catch_error(
     rurl::safe_parse_url(url, host_encoding = "idna",
                          url_standard = "whatwg"),
-    error = function(e) NULL
+    function(e) NULL
   )
   host <- parsed$host
   if (!is_nonempty_string(host)) {
@@ -399,8 +399,8 @@ redirect_site_domains <- function(hosts) {
 # The registrable domain of a host, or the whole host when it has none (an IP
 # literal, a public suffix, or a name under no listed suffix).
 redirect_site_key <- function(host) {
-  domain <- tryCatch(redirect_site_domains(host),
-                     error = function(e) NA_character_)
+  domain <- catch_error(redirect_site_domains(host),
+                        function(e) NA_character_)
   if (length(domain) != 1L || is.na(domain) || !nzchar(domain)) {
     return(host)
   }
@@ -412,7 +412,7 @@ redirect_site_key <- function(host) {
 # each distinct host is read on its own, so one bad host keys only itself.
 redirect_site_keys <- function(hosts) {
   uniq <- unique(hosts)
-  domains <- tryCatch(redirect_site_domains(uniq), error = function(e) NULL)
+  domains <- catch_error(redirect_site_domains(uniq), function(e) NULL)
   if (is.null(domains)) {
     keys <- vapply(uniq, redirect_site_key, character(1L), USE.NAMES = FALSE)
   } else {

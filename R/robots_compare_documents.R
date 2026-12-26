@@ -1297,18 +1297,15 @@ cd_intake <- function(docs, rows, settings, max_requests) {
 
 # A file's exact bytes, or NULL when it cannot be read.
 cd_read_file <- function(path) {
-  tryCatch(
-    {
-      path <- file_path_v1(path)
-      if (is.na(path) || !file.exists(path) || dir.exists(path)) {
-        return(NULL)
-      }
-      size <- file.info(path)$size
-      readBin(path, what = "raw", n = max(size, 0))
-    },
-    error = function(e) NULL,
-    warning = function(w) NULL
-  )
+  read <- function() {
+    path <- file_path_v1(path)
+    if (is.na(path) || !file.exists(path) || dir.exists(path)) {
+      return(NULL)
+    }
+    size <- file.info(path)$size
+    readBin(path, what = "raw", n = max(size, 0))
+  }
+  catch_error(tryCatch(read(), warning = function(w) NULL), function(e) NULL)
 }
 
 # robots_compare_fetches()'s per-observation columns this table keeps: all

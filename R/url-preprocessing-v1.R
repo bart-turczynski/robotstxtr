@@ -280,7 +280,7 @@ url_utf8_for_rurl_v1 <- function(url) {
 # on its own, so one bad URL fails alone.
 rurl_each_v1 <- function(x, f) {
   call <- function(v) {
-    out <- tryCatch(as.character(f(v)), error = function(e) NULL)
+    out <- catch_error(as.character(f(v)), function(e) NULL)
     if (length(out) == length(v)) out else NULL
   }
   distinct <- unique(x[!is.na(x)])

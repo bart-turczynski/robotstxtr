@@ -344,11 +344,11 @@ acquire_outcome_result <- function(x, binding, redirect_count, redirect_hops,
 # where the next hop goes; this is the same WHATWG resolution, kept so a hop
 # that is not followed (the budget, a refusal) still names its target.
 acquire_location_target <- function(location, base) {
-  target <- tryCatch(
+  target <- catch_error(
     rurl::resolve_url(
       location, base, url_standard = "whatwg", output = "serialized"
     ),
-    error = function(e) NA_character_
+    function(e) NA_character_
   )
   if (length(target) != 1L || is.na(target) || !nzchar(target)) {
     return(NULL)

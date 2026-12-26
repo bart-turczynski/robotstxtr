@@ -16401,10 +16401,10 @@ sitemap_value_diagnostic <- function(value, robots = NULL) {
   if (is.null(pre$scheme)) {
     return(pre$found)
   }
-  parsed <- tryCatch(
+  parsed <- catch_error(
     rurl::safe_parse_url(value, host_encoding = "idna",
                          url_standard = "whatwg"),
-    error = function(e) NULL
+    function(e) NULL
   )
   found <- sitemap_parse_verdict(pre$scheme, parsed$scheme, parsed$host)
   if (!is.null(found)) {
@@ -16429,7 +16429,7 @@ sitemap_value_diagnostics <- function(values, robots_url = NA_character_) {
   }
   robots <- sitemap_robots_site(robots_url)
   uniq <- unique(values[parse])
-  cols <- tryCatch(sitemap_parse_batch(uniq), error = function(e) NULL)
+  cols <- catch_error(sitemap_parse_batch(uniq), function(e) NULL)
   if (is.null(cols)) {
     out[parse] <- lapply(values[parse], sitemap_value_diagnostic,
                          robots = robots)

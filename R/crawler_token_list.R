@@ -184,8 +184,8 @@ validate_extra_crawlers <- function(extra_crawlers) {
                  "robotstxtr_invalid_extra_crawlers")
   }
   if (is.data.frame(extra_crawlers)) {
-    tryCatch(crawler_token_list(extra_crawlers),
-             error = function(e) refuse(conditionMessage(e)))
+    catch_error(crawler_token_list(extra_crawlers),
+                function(e) refuse(conditionMessage(e)))
     return(extra_crawlers)
   }
   if (!is.character(extra_crawlers)) {

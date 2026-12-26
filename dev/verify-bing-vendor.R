@@ -44,6 +44,7 @@ if (!file.exists(manifest_path)) {
 # The files below fold with ascii_lower(), defined in ascii.R, and the corpus
 # file uses the checks in corpus-verify.R.
 source(file.path("R", "ascii.R"))
+source(file.path("R", "time-limit.R"))
 source(file.path("R", "vendor-manifest-verify.R"))
 source(file.path("R", "corpus-verify.R"))
 source(file.path("R", "bing-corpus.R"))

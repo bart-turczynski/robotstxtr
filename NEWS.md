@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* A time limit of yours (`setTimeLimit()`) now also ends a call in the steps where robotstxtr catches errors: there it was taken for, say, a URL that cannot be read (#122).
+
 * Validator: new `allow_end_anchor_query` notes an `Allow` such as `/$` beside a `Disallow` for the whole site: it opens `/` but not `/?utm_source=x` (#41).
 
 * Validator: `rule_end_anchor_query` names, for each crawler, the Allow that keeps a query open, not one Allow for all (#112).

@@ -228,7 +228,7 @@ capture_write <- function(capture, expr) {
     capture$loss <- TRUE
     NULL
   }
-  tryCatch(force(expr), error = lost, warning = lost, message = lost)
+  catch_error(tryCatch(force(expr), warning = lost, message = lost), lost)
 }
 
 capture_chain <- function(capture, id, url, settings, policy, budget,
