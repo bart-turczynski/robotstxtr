@@ -71,7 +71,9 @@ test_that("a time limit passes through where a call is recorded", {
 })
 
 test_that("a time limit passes through where a file is read", {
-  path <- withr::local_tempfile(lines = "User-agent: *")
+  path <- tempfile()
+  on.exit(unlink(path), add = TRUE)
+  writeLines("User-agent: *", path)
   read <- cd_read_file
   environment(read) <- list2env(list(readBin = tl_out),
                                 parent = environment(read))
@@ -82,7 +84,9 @@ test_that("a time limit passes through where a file is read", {
 })
 
 test_that("a time limit passes through the checks of a corpus", {
-  dir <- withr::local_tempdir()
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE), add = TRUE)
   writeLines("[]", file.path(dir, "cases.json"))
   expect_time_limit(corpus_canonical_errors(list(), dir, tl_out))
   local_mocked_bindings(bing_corpus_sha256_string = tl_out)
@@ -130,12 +134,13 @@ functions_in <- function(x) {
 test_that("no other function catches every error", {
   for (caught in expression(
     tryCatch(f(), simpleError = identity),
-    rlang::catch_cnd(f(), "error"),
+    catch_cnd(f(), "error"),
     function(x = try(f())) x,
     (function() tryCatch(f(), error = identity))(),
     do.call(tryCatch, list(f(), error = identity)),
     do.call("try", list(f())),
-    purrr::possibly(f)()
+    possibly(f)(),
+    base::tryCatch(f(), error = identity)
   )) {
     expect_true(catches_all(caught), info = deparse(caught)[1L])
   }

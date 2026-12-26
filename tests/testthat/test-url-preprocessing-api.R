@@ -478,18 +478,28 @@ test_that("\"whatwg\" keeps the case of an escape in the query (#142)", {
       expect_false(isTRUE(row$preprocessing_disagreement), info = info)
     }
   }
-  # As Node 26 serializes them: https://url.spec.whatwg.org/#query-state.
-  urls <- c(
-    "http://a.test/%2f?q=%2f%2F&r=%aB" = "http://a.test/%2f?q=%2f%2F&r=%aB",
-    "http://a.test/?q=100%private" = "http://a.test/?q=100%private",
-    "http://a.test/?a b%e9'\u00e9\"" =
-      "http://a.test/?a%20b%e9%27%C3%A9%22",
-    "http://a.test/?%\tae \n#%ff" = "http://a.test/?%ae%20#%ff",
-    "http://a.test/?%ae \n" = "http://a.test/?%ae",
-    "http://a.test/?%2f?%3f#a?%3f" = "http://a.test/?%2f?%3f#a?%3f",
-    "http://a.test/#?%2f" = "http://a.test/#?%2f",
-    "http://a.test/?" = "http://a.test/?"
+  # As Node 26 serializes them: https://url.spec.whatwg.org/#query-state. Not a
+  # named vector: R would translate the names, and the C locale has no "\u00e9".
+  given <- c(
+    "http://a.test/%2f?q=%2f%2F&r=%aB",
+    "http://a.test/?q=100%private",
+    "http://a.test/?a b%e9'\u00e9\"",
+    "http://a.test/?%\tae \n#%ff",
+    "http://a.test/?%ae \n",
+    "http://a.test/?%2f?%3f#a?%3f",
+    "http://a.test/#?%2f",
+    "http://a.test/?"
   )
-  expect_identical(sub("#.*$", "", whatwg_serialize_v1(names(urls))),
-                   sub("#.*$", "", unname(urls)))
+  serialized <- c(
+    "http://a.test/%2f?q=%2f%2F&r=%aB",
+    "http://a.test/?q=100%private",
+    "http://a.test/?a%20b%e9%27%C3%A9%22",
+    "http://a.test/?%ae%20#%ff",
+    "http://a.test/?%ae",
+    "http://a.test/?%2f?%3f#a?%3f",
+    "http://a.test/#?%2f",
+    "http://a.test/?"
+  )
+  expect_identical(sub("#.*$", "", whatwg_serialize_v1(given)),
+                   sub("#.*$", "", serialized))
 })
