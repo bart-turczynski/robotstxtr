@@ -245,10 +245,12 @@ cut, up to its last complete line (see "A robots.txt over `max_bytes`"
 below).
 
 The Yandex matcher backend is `available` (as of schema revision
-`2026-07-18.2`). It is bounded to its supported Yandex vendor profiles
-(profile `yandex-0.1.0`) and never generalizes to arbitrary tokens or falls
-back to Google. Its backend revision is the composed, byte-frozen
-`robotstxtyandex/0.2.0+payload.<commit>;profile=yandex-0.1.0;corpus=<rev>;evidence=<sha>;profile-source=<rev>`
+`2026-07-18.2`). It decides its recorded Yandex vendor profiles
+(profile `yandex-0.3.0`) as recorded and, since schema revision
+`2026-12-07.1`, any other token by the core's generic mode, labeled
+`project_behavior`. It never falls back to Google. Its backend revision is
+the composed, byte-frozen
+`robotstxtyandex/0.5.0+payload.<commit>;profile=yandex-0.3.0;corpus=<rev>;evidence=<sha>;profile-source=<rev>`
 string, byte-equal to `inst/vendor/robotstxtyandex/MANIFEST.dcf`'s
 `MatcherRevision`. The separately inspectable library/payload/profile/corpus/
 evidence/profile-source fields are published as
@@ -599,7 +601,7 @@ every `rfc9309` row too; since then a valid `rfc9309`-backend row is
 | google | any other token, or another ruleset | `exact_else_wildcard` | `documented` |
 | bing | `bingbot` / `adidxbot` | `exact_or_suffix_else_wildcard` / `exact_or_suffix_only` | `tester_observed` |
 | yandex | `YandexBot` and its alias `Yandex` / `YandexAdditionalBot` | `prefix_else_wildcard` / `ranked_names_only` | `tester_observed` |
-| bing, yandex | any other token | `exact_else_wildcard` (the cores' generic mode, which the vendored backends still refuse) | `project_behavior` |
+| bing, yandex | any other token | `exact_else_wildcard` (the cores' generic mode, which decides the row since schema revision `2026-12-07.1`) | `project_behavior` |
 | chatgpt | `ChatGPT-User` | `exact_only` on `OAI-SearchBot` (a redirect) | `observed`, or `inferred` by its deciding case (below) |
 | claude | `Claude-User` / `ClaudeBot` | `exact_else_wildcard` | `observed`, or `inferred` by its deciding case (below) / `assumed` |
 | gemini | `GoogleAgent-URLContext` | `exact_else_wildcard` on `Google-Extended` (a redirect) | `observed`, or `inferred` by its deciding case (below) |
@@ -1556,8 +1558,9 @@ when there
 is one, as a hint only (`Googlebot` for `Googlebot/2.1`, `archive` for
 `archive.org_bot`); it never echoes the token, which `robots_product_token`
 carries. An `NA` or empty token keeps "Robots product token is missing or
-empty.", and an invalid URL still wins over an invalid token. The bounded
-backends keep their own refusals (below), made after the fetch, and
+empty.", and an invalid URL still wins over an invalid token. Since schema
+revision `2026-11-28.3` the `yandex` and `bing` backends screen the token the
+same way, and
 `robots_resolve_matcher_profile_v1()` still returns an unbounded row for
 any `google` or `rfc9309` token. The legacy functions read any token as
 given.
@@ -1571,18 +1574,21 @@ and refuses `crawler_tokens` on a backend that is not `arbitrary_valid`.
 `robots_resolve_matcher_profile_v1()` is unchanged: it still reports no
 `group_selection` for a `google` token.
 
-Passing an unaccepted selector is not an error at evaluation time, and the two
-backends do not report it identically:
+No selector that passes the screen above is refused any more: since schema
+revision `2026-12-07.1` both backends decide it by their cores' generic mode.
+Until then an unaccepted selector was no error at evaluation time, and the two
+backends did not report it alike. The Bing core's status stays in the status
+set, and the Yandex reason stays documented, but no facade row reaches them:
 
 | backend | `matcher_status` | `reason` | `error_class` |
 |---|---|---|---|
 | `yandex` | `not_evaluated` | `unsupported_product_token` | `robots_unsupported_product_token` |
 | `bing` | `unsupported_profile` | `unsupported_profile` | `robots_unsupported_profile` |
 
-The Yandex shape is the quieter of the two: a caller who does not inspect
-`reason` sees an evaluation in which nothing was decided, which reads like a
-transport failure rather than a configuration mistake. That is the failure this
-publication exists to prevent.
+The Yandex shape was the quieter of the two: a caller who did not inspect
+`reason` saw an evaluation in which nothing was decided, which reads like a
+transport failure rather than a configuration mistake. This publication was
+made to prevent that.
 
 ### The catch-all mode
 

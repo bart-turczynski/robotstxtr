@@ -45,7 +45,8 @@ robots_origin_key <- function(url) {
 #'   Invalid inputs remain detached in `result$map`.
 #'
 #'   Each acquisition contains a fetch evidence row (body omitted here),
-#'   the request budget before and after, and ordered hops. Times are
+#'   two unused fields for a request budget (always `NULL`), and ordered
+#'   hops. Times are
 #'   double seconds, wall start and end since the Unix epoch and elapsed
 #'   from `proc.time()`. Each hop separates the preparation input, prepared
 #'   URL, diagnostic observations, guard record, and response. The original

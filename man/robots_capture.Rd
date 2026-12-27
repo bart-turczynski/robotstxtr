@@ -29,7 +29,8 @@ get the name in \code{acquisitions}. Reuse points to the original name.
 Invalid inputs remain detached in \code{result$map}.
 
 Each acquisition contains a fetch evidence row (body omitted here),
-the request budget before and after, and ordered hops. Times are
+two unused fields for a request budget (always \code{NULL}), and ordered
+hops. Times are
 double seconds, wall start and end since the Unix epoch and elapsed
 from \code{proc.time()}. Each hop separates the preparation input, prepared
 URL, diagnostic observations, guard record, and response. The original

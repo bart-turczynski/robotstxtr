@@ -29,7 +29,9 @@
 #' given and alone: no parent-token fallback (`Googlebot-Image` never reads a
 #' `Googlebot` group) and no exemption from `*` (`AdsBot-Google` obeys it),
 #' unlike the `google` ruleset of [robots_evaluate_text_v1()]
-#' (`design/engine-profiles.md` section 5a). [robots_validate_text()]
+#' (`design/engine-profiles.md` section 5a; the `design` folder is in the
+#' source repository, <https://gitlab.com/bart-turczynski/robotstxtr>).
+#' [robots_validate_text()]
 #' reports a named group that lacks `User-agent: *` rules
 #' (`wildcard_rules_not_inherited`, or the warnings
 #' `wildcard_disallows_not_inherited` for lost Disallows that block a path
@@ -41,18 +43,26 @@
 #' A `user_agent` that is not an RFC 9309 `identifier` (ASCII
 #' letters, `_` and `-`), such as `"Googlebot/2.1"` or a full HTTP
 #' `User-Agent` string, is matched as given and can never equal a file's
-#' cut `User-agent` value, so it silently reads `User-agent: *`; the v1
-#' facades refuse such a token on the `google` and `rfc9309` backends
-#' instead.
+#' cut `User-agent` value, so it silently reads `User-agent: *`;
+#' [robots_evaluate_text_v1()] and [robots_evaluate_url_v1()] refuse such a
+#' token on every backend instead.
+#'
+#' `Disallow: /*` beats `Allow: /` here, because Google's open-source matcher
+#' counts the trailing `*` in the length of the rule. Google's page on
+#' robots.txt says that a trailing wildcard is ignored and that the least
+#' restrictive of two equal rules wins, which would allow the URL.
 #'
 #' Match metadata is fully populated on the text path. `matched_line` carries
-#' the upstream one-based matching line (or `NA` when no rule matched). For a
+#' the number of the matching line, counted from 1. It is `NA` when no rule
+#' matched, and also when the rule that matched is an empty `Allow:` or
+#' `Disallow:`. For a
 #' matched row, `matched_rule_type` and `matched_rule_value` are correlated from
-#' the parse callbacks: the type (`"allow"`/`"disallow"`) and the canonical rule
-#' value the matcher actually used, i.e. the value after upstream
-#' `MaybeEscapePattern` canonicalization (non-ASCII bytes percent-escaped,
-#' existing `%xx` escapes upper-cased). R does not reconstruct a pre-escape
-#' form. A non-UTF-8 callback value is returned with `Encoding = "bytes"`.
+#' the parse callbacks: the type (`"allow"`/`"disallow"`) and the rule's value
+#' as Google's parser hands it to the matcher (non-ASCII bytes
+#' percent-escaped, existing `%xx` escapes upper-cased). R does not
+#' reconstruct a pre-escape form. An `Allow` whose value ends in
+#' `/index.html` (or `/index.htm`) also matches its folder: for the URL `/d/`
+#' the value is `/d/index.html`, although the pattern that matched is `/d/$`.
 #' Rows where no rule matched keep `matched_rule_value = NA` and a
 #' decision-derived
 #' `matched_rule_type` (`"none"` for `default_allow`, `"unknown"` for

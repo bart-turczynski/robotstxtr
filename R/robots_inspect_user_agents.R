@@ -67,8 +67,12 @@
 #'   * `coverage`: counts of distinct `listed` and `unlisted` whole literals
 #'     after ASCII case folding, excluding wildcards, empty and unreadable
 #'     values. Suggestions and unlisted malformed text count as unlisted.
-#'   * `backend_status`: the selected inventory's capability and window row,
-#'     as described by [robots_compare_documents()].
+#'   * `backend_status`: one row on how the selected backend read the file:
+#'     `reader` and `matcher_backend`; `reader_view` (which of the reader's
+#'     readings it is); `body_limit_bytes` and `input_bytes` (the size limit,
+#'     and the bytes read); `view_status`; and whether it lists `groups`,
+#'     `rules`, `other_lines` and `diagnostics`, with a `note` on what it
+#'     cannot.
 #'   * `diagnostics`: the [robots_validate_text()] diagnostics, with
 #'     `per_line = TRUE`, which use Google's validation profile,
 #'     independent of `backend`.

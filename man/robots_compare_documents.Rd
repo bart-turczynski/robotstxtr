@@ -254,7 +254,7 @@ refused at \code{max_bytes}, \code{NA} for a stored cut, \code{"none"} otherwise
 \code{no_location} or \code{"none"}), \code{no_location} for a stored 3xx, \code{"none"}
 otherwise, and \code{redirects_past_five} how many redirects past five a
 \code{url} row's chain met, \code{0} otherwise: a \code{redirect_limit} above five can
-reach a file that Google, which stops after five, never reads. A
+reach a file that Google may never read: it follows at least five. A
 document with an \code{http_status} but no body label (not
 2xx, a fetch that stored no body, or a \code{url} row whose fetch ended in
 a redirect error, under its last hop's status) is keyed
@@ -434,7 +434,7 @@ matrices, and each evaluation key (see Value) is read once per reader, in
 one batch per reader. Equal results
 mean no difference found on these probes, never that two documents are
 equivalent. The full specification is \code{design/document-comparison.md} in
-the package sources.
+the source repository, \url{https://gitlab.com/bart-turczynski/robotstxtr}.
 }
 \details{
 Readers are this package's backends, not the live engines: the \code{readers}

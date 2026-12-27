@@ -18,16 +18,13 @@
 // the cpp11 translation, and it MUST NOT consult rurl's cleaned/parsed path or
 // query, googlebot::GetPathParamsQuery(), or any other engine's URL behavior.
 //
-// The routine stays HIDDEN: Yandex capability remains unavailable, nothing in
-// the public facade calls it, and it is not user-exported. It is registered
-// under a neutral, engine-agnostic name ("...extract_request_target...") on
-// purpose -- it is a lexical URL transform, not a Yandex engine entry point, so
-// the YI3b "no yandex native entry point registered" invariant (a grep over the
-// registered routine names) continues to hold.
+// The public `yandex` matcher calls the routine for every URL it decides. The
+// routine itself is not exported. Its name ("...extract_request_target...") is
+// neutral because it is a lexical URL transform, not an engine entry point.
 //
 // On lexical failure -- an input from which no non-empty slash-prefixed target
 // can be produced (e.g. malformed or empty input with no "://" boundary) -- the
-// routine returns the NA_character_ sentinel. A later adapter (YI4c) maps that
+// routine returns the NA_character_ sentinel. The adapter maps that
 // sentinel to invalid_request_target with no crawl decision. A URL rejected by
 // ordinary facade validation never reaches this extractor.
 

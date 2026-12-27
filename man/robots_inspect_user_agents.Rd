@@ -100,8 +100,12 @@ governs use of content. No annotation verifies a visitor or activity.
 \item \code{coverage}: counts of distinct \code{listed} and \code{unlisted} whole literals
 after ASCII case folding, excluding wildcards, empty and unreadable
 values. Suggestions and unlisted malformed text count as unlisted.
-\item \code{backend_status}: the selected inventory's capability and window row,
-as described by \code{\link[=robots_compare_documents]{robots_compare_documents()}}.
+\item \code{backend_status}: one row on how the selected backend read the file:
+\code{reader} and \code{matcher_backend}; \code{reader_view} (which of the reader's
+readings it is); \code{body_limit_bytes} and \code{input_bytes} (the size limit,
+and the bytes read); \code{view_status}; and whether it lists \code{groups},
+\code{rules}, \code{other_lines} and \code{diagnostics}, with a \code{note} on what it
+cannot.
 \item \code{diagnostics}: the \code{\link[=robots_validate_text]{robots_validate_text()}} diagnostics, with
 \code{per_line = TRUE}, which use Google's validation profile,
 independent of \code{backend}.

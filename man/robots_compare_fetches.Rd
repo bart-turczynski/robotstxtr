@@ -75,7 +75,7 @@ string or any other entry the guard cannot read.}
 Defaults to \code{5L}, the number RFC 9309 section 2.3.1.2 asks crawlers to
 follow at least and Google documents following; \code{0} follows none. Every
 hop is checked by the guard, whatever the limit. Above five the fetch can
-reach a file Google never reads: see "Redirect limit" in
+reach a file Google may never read: see "Redirect limit" in
 \code{\link[=robots_fetch]{robots_fetch()}}.}
 
 \item{connect_timeout}{\code{NULL} or a single positive, finite number of

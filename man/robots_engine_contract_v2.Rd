@@ -19,15 +19,15 @@ schema revision, the full eight-member v2 matcher-status set
 identity fields for both the Yandex and Bing backends
 (\code{matcher_identity$bing}, with library/payload/contract/parser/profile/
 manifest components). It reads the same shared matcher registry as the v1
-accessor, so the Bing backend reports \code{available} here and there alike; the
-v1 accessor's own \code{contract_id} and \code{schema_revision} stay unchanged. It does
-no fetch or matching.
+accessor, so the Bing backend reports \code{available} here and there alike. The
+v1 accessor keeps its own \code{contract_id}; both report the same
+\code{schema_revision}. It does no fetch or matching.
 }
 \examples{
 v2 <- robots_engine_contract_v2()
 v1 <- robots_engine_contract_v1()
 
-# v2 publishes its own identifiers; the v1 accessor keeps its own.
+# v2 publishes its own contract id; the schema revision is shared.
 c(v1 = v1$contract_id, v2 = v2$contract_id)
 c(v1 = v1$schema_revision, v2 = v2$schema_revision)
 

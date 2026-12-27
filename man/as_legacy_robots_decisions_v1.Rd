@@ -51,15 +51,17 @@ match that token as given and answer.
 The \code{reader}, \code{group_selection}, \code{group_selection_provenance},
 \code{group_selection_source} and \code{group_note} columns (schema revision
 \code{2026-11-28.3}) are not carried over either. Rows built under
-\code{reader = "chatgpt"} or \code{"claude"} are \code{google} / \code{google} rows and
-convert; rows of the \code{bing}, \code{yandex} and \code{rfc9309} readers are refused,
-as every other ruleset or backend is.
+\code{reader = "google"}, \code{"chatgpt"}, \code{"claude"} or \code{"gemini"} are \code{google} /
+\code{google} rows and convert; rows of the \code{bing}, \code{yandex} and \code{rfc9309} readers
+are refused, as every other ruleset or backend is.
 
-Its decisions are the v1 result's, so they follow the \code{url_normalization}
-the result was built with: under the default \code{"rfc3986"},
-\verb{https://example.com/a/../b} is decided as \verb{https://example.com/b}, where
-\code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}} reads it as given. The \code{matcher_url},
-\code{url_preprocessing_note}, \code{preprocessing_disagreement} and
+For a file that was read, the decisions are the v1 result's. An \code{allow}
+that comes from a failed fetch, such as a 403 under the \code{google} ruleset,
+converts to \code{allowed = NA}, as \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} gives. The
+decisions follow the \code{url_normalization} the result was built with: under the
+default \code{"rfc3986"}, \verb{https://example.com/a/../b} is decided as
+\verb{https://example.com/b}, where \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}} reads it as given.
+The \code{matcher_url}, \code{url_preprocessing_note}, \code{preprocessing_disagreement} and
 \code{disagreement_clients} columns are not carried over.
 
 A reader status cell left as \code{documentation_gap} converts to

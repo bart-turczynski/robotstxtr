@@ -877,6 +877,9 @@ itself.
   Google with `bingbot` agrees, so no disagreement follows. Since
   ROBO-mtjcdmjm `design/engine-profiles.md` §5 states the selection without the
   tier and keeps the post only as contradicted historical guidance.
+- **A Yandex rule that starts with `*`.** Unobserved: no reading of Yandex's
+  tester covers a rule such as `Disallow: *.pdf$`. Our Yandex backend obeys it,
+  as the other backends do.
 - **Two readings of RFC 9309 for a line inside a stacked run.**
   `design/robotstxtbing-v2-spec.md` §9.3 says rule 2a "aligns the contract
   with the observed Bing tester and the RFC 9309 §2.2.1 literal reading": §2.2.1

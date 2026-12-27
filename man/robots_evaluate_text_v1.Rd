@@ -206,8 +206,10 @@ for the token, NOT a claim of compatibility with, or a prediction of, the
 crawler the token names. The \code{group_token} column says whose group
 decided a Google row: the token as given, its parent token, \code{"*"} when no
 group names it (the \code{*} rules, if any), or \code{NA} for a \code{*}-ignoring
-crawler with no group of its own, a row of another backend, or a row no
-matcher decided. Under an agent reader (\code{"chatgpt"}, \code{"claude"} or
+crawler with no group of its own. On the other backends it is the token
+as given when a group names it, \code{"*"} when the \code{*} groups decided, and
+\code{NA} when no group applies. It is \code{NA} on every row no matcher decided.
+Under an agent reader (\code{"chatgpt"}, \code{"claude"} or
 \code{"gemini"}) a recorded token's group is named as the contract spells its
 matcher token (\code{"OAI-SearchBot"} for ChatGPT-User, \code{"Google-Extended"}
 for GoogleAgent-URLContext, \code{"Claude-User"} for a caller's
@@ -288,9 +290,11 @@ matcher reads the URL as given, as before. The \code{url} column always holds
 the input and \code{matcher_url} the URL the matcher read.
 \code{url_preprocessing_note} is \code{NA} under \code{"none"}, and under \code{"rfc3986"}
 when the input is a valid RFC 3986 URI with an authority and the
-preprocessing changed nothing. Otherwise it says why the input is not a
-valid URI, that it has no authority, and which rule changed it (or why
-its dot segments were left in place), joined by \code{"; "}.
+preprocessing changed nothing. Otherwise it says which of the faults
+above it found, that the input has no authority, and which rule changed it
+(or why its dot segments were left in place), joined by \code{"; "}. It is no
+full check of the URI: it stays \code{NA} for \verb{https://a.test/a?x[]=1} and
+\verb{https://a.test:x}, which are not valid either.
 \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}} and \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} read the URL as
 given.
 
@@ -451,7 +455,9 @@ behind the OpenAI Responses API \code{web_search} tool: it obeys only a group
 naming \code{OAI-SearchBot} (\code{group_token} \code{"OAI-SearchBot"}), never a
 \code{User-agent: ChatGPT-User} group or \code{*}, so a file with no
 \code{OAI-SearchBot} group allows it, with \code{group_token} \code{NA}, and every
-ChatGPT-User row says so in \code{group_note}; it puts the
+ChatGPT-User row says so in \code{group_note}. OpenAI itself says of it:
+"Because these actions are initiated by a user, robots.txt rules may not
+apply" (\url{https://developers.openai.com/api/docs/bots}). It puts the
 hex digits of every \verb{\%HH} escape in the URL in upper case, which was
 seen in the request but, before matching, is inferred from one verdict;
 and it keeps a \code{/} in the
@@ -605,6 +611,51 @@ observations
 size refusal on \code{claude.ai}) but no complete probe matrix, so the
 two readers are scoped to the two APIs.
 }
+\section{A trailing wildcard}{
+
+With \verb{Allow: /} and \verb{Disallow: /*}, the \code{google} and \code{bing} backends block
+every URL, and the \code{yandex} and \code{rfc9309} backends allow it. Google's
+open-source matcher counts the trailing \code{*} in the length of the rule.
+Google's page on robots.txt says that a trailing wildcard is ignored and
+that the least restrictive of two equal rules wins, so by the page nothing
+is blocked.
+}
+
+\section{Other columns}{
+
+\code{results} also repeats what the decision rests on:
+\itemize{
+\item \code{input_id}: the position of the URL in \code{url}.
+\item \code{policy_ruleset_revision} and \code{matcher_backend_revision}: the versions of
+the ruleset and of the matcher.
+\item \code{policy_provenance} and \code{policy_source}: what the policy answer rests
+on, and where that is written down.
+\item \code{http_user_agent}, \code{acquisition_timeout_seconds},
+\code{acquisition_connect_timeout_seconds} and \code{acquisition_max_bytes}: the
+header and the limits of the fetch, \code{NA} for a supplied body.
+\item \code{https_downgrade_guard}: whether the fetch refused a redirect from
+\code{https} to \code{http}.
+}
+
+\code{evidence} has one row per source, with these columns among others:
+\itemize{
+\item \code{requested_url} and \code{location_header}: the URL asked for, and the
+\code{Location} of a redirect at which the fetch ended.
+\item \code{body_present}, \code{observed_bytes} and \code{stored_bytes}: whether a body was
+stored, how many bytes were seen and how many were kept.
+\item \code{legacy_fetch_outcome} and \code{legacy_http_status}: the \code{fetch_outcome} and
+status that \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} gives, such as \code{fetched},
+\code{http_error} or \code{tls_error}, or \code{supplied} for a body you gave.
+}
+
+\code{write.csv()} stops at a list column. Leave \code{matched_rule_value_raw} out of
+\code{results}, and \code{fetch_allow_ranges}, \code{redirect_hops} and \code{body} out of
+\code{evidence}.
+
+Files named \code{design/...} here and in the results are in the source
+repository, \url{https://gitlab.com/bart-turczynski/robotstxtr}.
+}
+
 \section{A crawler that no group names}{
 
 The catch-all group of a robots.txt file is \verb{User-agent: *}.
@@ -707,7 +758,11 @@ as that spelling does. It leaves a raw space and
 every other byte below \code{0x80}, an existing escape and its case, the
 scheme, the host and the fragment as given. A \code{"latin1"}-marked URL is
 escaped as its UTF-8 twin, the bytes the matcher reads. It is not
-Google's default: no Google crawler has been observed on a URL form.
+this package's default for Google, although Google's page on robots.txt has
+said since 23 October 2026 that its crawlers "compare rules against URLs
+using their percent-encoded forms". So by default a rule with a raw letter
+outside ASCII does not match the same raw letter in a URL. Escape the URL,
+or use this step or \code{url_normalization = "whatwg"}.
 
 Without \code{url_steps}, or with the reader's own list (\code{remove_dot_segments}
 for the call without a reader and the engine readers, the reader's

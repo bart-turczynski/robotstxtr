@@ -760,11 +760,12 @@ validation_unsupported <- c(
 #'     them, that the rules then also apply to OpenAI's search crawling, and
 #'     that whatever a group naming \code{OAI-SearchBot} disallows is refused
 #'     to ChatGPT's fetches too (observed, also beside a separate
-#'     \code{OAI-SearchBot} group). Tokens are read as
-#'     Google's matcher reads them, ignoring ASCII case; a User-agent line
-#'     that ends past Google's 512,000 bytes is not counted. One per file,
-#'     on the first such group's first \code{ChatGPT-User} line, with a
-#'     count of the other such groups. Not reported for a body cut at
+#'     \code{OAI-SearchBot} group). OpenAI itself says that robots.txt rules
+#'     may not apply to ChatGPT-User, since a user starts its fetches. Tokens
+#'     are read as Google's matcher reads them, ignoring ASCII case; a
+#'     User-agent line that ends past Google's 512,000 bytes is not counted. One
+#'     per file, on the first such group's first \code{ChatGPT-User} line, with
+#'     a count of the other such groups. Not reported for a body cut at
 #'     \code{max_bytes}. \cr
 #'   \code{wildcard_group_not_obeyed} \tab warning or info \tab
 #'     The \code{User-agent: *} groups hold a non-empty Disallow and no group
@@ -1004,8 +1005,8 @@ validation_unsupported <- c(
 #'     fetch \code{P/}, and that it reads the file's other Disallows that end
 #'     in \code{/} the same way; that row is a warning when a group names
 #'     Claude-User, and stays info through \code{*}. An Allow row in a
-#'     group naming Claude-User says the Allow does not open \code{P/} for it. A body
-#'     that is not valid UTF-8, which Claude-User reads with each invalid
+#'     group naming Claude-User says the Allow does not open \code{P/} for it. A
+#'     body that is not valid UTF-8, which Claude-User reads with each invalid
 #'     sequence as U+FFFD, gets neither sentence. Where a row of a group
 #'     naming Claude-User lists the crawlers it holds for, it excepts
 #'     Claude-User. On a file whose rules and crawlers
@@ -1483,7 +1484,9 @@ validation_unsupported <- c(
 #' holding a NUL byte they follow Google's reading, as the other group
 #' checks do.
 #' Which crawler operators read the token, and from when, is recorded with
-#' dates in `design/engine-profiles.md` section 7a.
+#' dates in `design/engine-profiles.md` section 7a. Files named `design/...`
+#' on this page are in the source repository,
+#' <https://gitlab.com/bart-turczynski/robotstxtr>.
 #'
 #' For `user_agent_joined_across_directive` and
 #' `user_agent_joined_across_blank`, Google's parser starts a new group only

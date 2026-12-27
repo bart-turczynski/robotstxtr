@@ -52,34 +52,32 @@
 #' valid URL but invalid user agent stays detached even when a valid sibling
 #' row causes the same origin to be fetched.
 #'
-#' Per-row decisions follow the fetch outcome: a `200`-class body is matched
-#' (`rule_disallow`/`rule_allow`/`default_allow`; an empty body is valid and
-#' yields `default_allow`); a `404`/`410` yields `missing_allow`/`TRUE`; any
-#' fetch failure yields `fetch_unknown`/`NA`. For matched rows, `matched_line`,
+#' Per-row decisions follow the fetch outcome; the section "What each HTTP
+#' status gives" below lists them. For matched rows, `matched_line`,
 #' `matched_rule_type`, and `matched_rule_value` are correlated from the parse
-#' callbacks of the same source body (the canonical value the matcher used,
-#' after upstream `MaybeEscapePattern` canonicalization).
+#' callbacks of the same source body, as in [allowed_by_robots_text()].
 #'
 #' The user agent selects its group as in [allowed_by_robots_text()]: no
 #' parent-token fallback and no exemption from `*`, unlike the `google`
 #' ruleset of [robots_evaluate_url_v1()]. A user agent that is not an
 #' RFC 9309 `identifier` (ASCII letters, `_` and `-`), such as
 #' `"Googlebot/2.1"`, is fetched for and matched as given, so it silently
-#' reads `User-agent: *`, where [robots_evaluate_url_v1()] refuses it on the
-#' `google` and `rfc9309` backends before any fetch.
+#' reads `User-agent: *`, where [robots_evaluate_url_v1()] refuses it on
+#' every backend before any fetch.
 #'
 #' A robots.txt over 512,000 bytes (Google's documented 500 KiB limit) is read
 #' differently by each Google entry point (`design/engine-profiles.md`
-#' section 7). This function stores the first `max_bytes` bytes of a 2xx body,
-#' 512,000 by default, and matches its complete lines: a rule after the cut,
-#' or a line the cut splits, is not read, and neither is a line that ends at
-#' byte 512,000 when its line break is byte 512,001, since that break is not
-#' stored. [robots_evaluate_text_v1()] and [robots_evaluate_url_v1()] with the
-#' Google backend match the complete lines of the first 512,000 bytes too, but
-#' look one byte past them, so they keep that last line.
-#' [allowed_by_robots_text()] has no window: it reads the whole supplied body,
-#' as Google's open-source engine does. Google does not document how it reads
-#' a split line; dropping it is this package's choice.
+#' section 7, in the source repository,
+#' <https://gitlab.com/bart-turczynski/robotstxtr>). This function stores the
+#' first `max_bytes` bytes of a 2xx body, 512,000 by default, and matches its
+#' complete lines: a rule after the cut, or a line the cut splits, is not read,
+#' and neither is a line that ends at byte 512,000 when its line break is byte
+#' 512,001, since that break is not stored. [robots_evaluate_text_v1()] and
+#' [robots_evaluate_url_v1()] with the Google backend match the complete lines
+#' of the first 512,000 bytes too, but look one byte past them, so they keep
+#' that last line. [allowed_by_robots_text()] has no window: it reads the whole
+#' supplied body, as Google's open-source engine does. Google does not document
+#' how it reads a split line; dropping it is this package's choice.
 #'
 #' @inheritParams allowed_by_robots_text
 #' @inheritParams robots_fetch
@@ -103,6 +101,33 @@
 #'   matcher `user_agent`. It is the only header you can set: no other header,
 #'   cookie or login is taken or sent. For a site behind a login, read its
 #'   `robots.txt` yourself and give the text to [robots_evaluate_text_v1()].
+#'
+#' @section What each HTTP status gives:
+#'
+#' The status is that of the final response, after redirects.
+#'
+#' * 200 to 299, except 206: `fetched`. The file's rules decide
+#'   (`rule_allow`, `rule_disallow` or `default_allow`).
+#' * 404 and 410: `missing`. `allowed` is `TRUE`, with `missing_allow`.
+#'
+#' Every other outcome gives `allowed = NA` with `fetch_unknown`:
+#'
+#' * 206: `partial_response`.
+#' * Any other 4xx (401, 403 and 429 among them) and every 5xx: `http_error`.
+#' * A redirect that was not, or could not be, followed: `redirect_error`.
+#' * A failed TLS connection: `tls_error`.
+#' * A DNS, connection or other network failure: `network_error`.
+#' * Out of time: `timeout`.
+#' * A body over `max_bytes` whose status is not 2xx, 4xx or 5xx:
+#'   `body_too_large`.
+#' * An address that the network guard refuses: `ssrf_blocked`.
+#'
+#' An empty 2xx body is valid and allows everything (`default_allow`).
+#'
+#' [robots_evaluate_url_v1()] differs: under its `google` ruleset every 4xx
+#' except 429 allows everything, as Google documents.
+#' [as_legacy_robots_decisions_v1()] turns that `allow` into `NA`, except for
+#' a 404 or 410.
 #'
 #' @return An S3 object of class `robots_decisions`: a named list with two
 #'   components, `results` (one row per input URL, in input order) and `robots`
