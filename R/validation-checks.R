@@ -445,7 +445,7 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
       groups, claude_user = claude_user,
       obeyed = own_bing_lines(doc, own), who = own$named$who,
       reopens = function(...) reader_reopens(doc, own, ...),
-      as_google = length(nul_lines) > 0L, most = max(budget, 2e6),
+      as_google = length(nul_lines) > 0L, most = max(budget, 6e7),
       views = views
     )
   }

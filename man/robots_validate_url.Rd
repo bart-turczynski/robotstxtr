@@ -87,8 +87,8 @@ Alternatively supply a data frame with one \code{token} per row. Duplicate
 names within the table or against the shipped list are errors, ignoring
 ASCII case. Optional columns are \code{operator}, \code{source} (a reference),
 \code{read} (\code{YYYY-MM-DD}), \code{note}, \code{status} (\code{current} by default, \code{retired}
-or \code{unconfirmed}), \code{role} (\code{target} by default, or \code{silent} to suppress spelling
-suggestions) and \code{purpose} (\code{unknown} by default, or distinct values
+or \code{unconfirmed}), \code{role} (\code{target} by default, or \code{silent} to suppress
+spelling suggestions) and \code{purpose} (\code{unknown} by default, or distinct values
 separated by \code{|} from \code{search}, \code{training}, \code{user-triggered}, \code{control},
 \code{seo}, \code{news}, \code{archiving}, \code{monitoring} and \code{advertising}).
 Silent tokens may contain single spaces.
