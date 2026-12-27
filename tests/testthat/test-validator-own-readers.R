@@ -1348,8 +1348,9 @@ test_that("a slash rule for Claude-User alone gets no row of its own", {
     expect_identical(own_answer(txt, "/x/", reader = "claude"), "allow NA")
     row <- yandex_names_rows(txt, "rule_slash_split")
     expect_identical(row$line, 1L)
-    expect_match(row$message, "Claude-User may fetch '/y/'. It reads 1 other",
-                 fixed = TRUE)
+    expect_match(row$message, paste("Claude-User may fetch '/y/'. It reads",
+                                    "the file's other Disallows that end in",
+                                    "'/' the same way."), fixed = TRUE)
   }
   expect_identical(yandex_names_answer(txt, "/x/", "YandexBot"), "allow NA")
   # Another crawler of the group keeps the row.

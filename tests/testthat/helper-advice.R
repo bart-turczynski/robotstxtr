@@ -713,8 +713,11 @@ adv_cases <- list(
     text <- "User-agent: OAI-SearchBot"
     list(adv_case("name OAI-SearchBot", adv_add_after(file, line, text),
                   function(crawlers, before, after) {
-      adv_goal(shut = adv_named(text, crawlers) |
-                 crawlers$reader == "chatgpt")
+      named <- adv_named(text, crawlers)
+      # It leaves the `*` rules, or follows two groups as one.
+      leaves <- grepl("no longer follows|read as one", message)
+      adv_goal(open = named & leaves,
+               shut = named | crawlers$reader == "chatgpt")
     }))
   },
   rule_cut_by_nul = function(message, line, file) {

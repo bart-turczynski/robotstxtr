@@ -147,6 +147,7 @@ gate_locale_tests:
   - tests/testthat/test-validator-message-paths.R
   - tests/testthat/test-validator-own-readers.R
   - tests/testthat/test-validator-prefix-state.R
+  - tests/testthat/test-validator-text-claims.R
   - tests/testthat/test-yandex-unicode-warning.R
 
 # The positive locale assertion the former `check` and `full-check` jobs ran

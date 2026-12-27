@@ -1816,7 +1816,7 @@ test_that("a full block beside an empty Disallow names who blocks", {
   expect_identical(vg_decide(lines, "google", "a")[[2L]], "disallow")
   expect_identical(vg_decide(lines, "bing", "a")[[2L]], "allow")
   expect_identical(vg_text(lines, code), paste(
-    "On Google, `Disallow: /` (line 3) blocks every path for a, and the empty",
+    "On Google, `Disallow: /` (line 3) covers every path for a, and the empty",
     "`Disallow:` on line 2 is in the same group. Google ignores an empty",
     "`Disallow:` and blocks every path.", vg_apart
   ))
@@ -1825,7 +1825,7 @@ test_that("a full block beside an empty Disallow names who blocks", {
   expect_identical(vg_decide(blocks, "yandex", "a")[[2L]], "disallow")
   # Every reader has one group here, so the row does not say otherwise.
   expect_identical(vg_text(blocks, code), paste(
-    "`Disallow: /` (line 3) blocks every path for a, and the empty",
+    "`Disallow: /` (line 3) covers every path for a, and the empty",
     "`Disallow:` on line 2 is in the same group. Google and Bing ignore an",
     "empty `Disallow:` and block every path."
   ))

@@ -236,7 +236,8 @@ print.robotstxtr_document_comparison <- function(x, ...) {
       sep = "")
   if (display_has_rows(x$pairs)) {
     equal <- x$pairs$bytes_equal
-    cat(sprintf("Pairs: %d identical, %d different, %d not compared\n",
+    # Files' bytes are not compared; their decisions are in the tables (#135).
+    cat(sprintf("Pairs by bytes: %d identical, %d different, %d not compared\n",
                 sum(equal, na.rm = TRUE), sum(!equal, na.rm = TRUE),
                 sum(is.na(equal))))
   }

@@ -260,8 +260,8 @@ names some of a company's AI crawlers, such as `GPTBot`, and not its other
 current ones, with what each one left out was observed to do;
 `robots_ai_crawlers_v1()` reports what the file says to each AI crawler name of
 16 companies. A versioned `ClaudeBot/1.0` makes
-`user_agent_cut` a warning where ClaudeBot, which compares the whole value,
-gets more access from the group it falls back to. An
+`user_agent_cut` a warning, since ClaudeBot compares the whole value and the
+line does not name it. An
 info, `rule_end_anchor_query`, notes a Disallow such as `/x/edit$` that blocks
 `/x/edit` but not `/x/edit?x=1`, since the final `$` ends the match at the end
 of the path and query together. Its counterpart for Allows,

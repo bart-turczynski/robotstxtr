@@ -115,7 +115,7 @@
     Output
       <robotstxtr_document_comparison>: 2 documents, 1 pair, 2 readers, 0 of 0 requests
       Document status: ok 2
-      Pairs: 0 identical, 1 different, 0 not compared
+      Pairs by bytes: 0 identical, 1 different, 0 not compared
        table              rows
        pair_readers        2  
        cells              48  

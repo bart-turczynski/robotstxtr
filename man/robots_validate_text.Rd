@@ -36,9 +36,9 @@ names within the table or against the shipped list are errors, ignoring
 ASCII case. Optional columns are \code{operator}, \code{source} (a reference),
 \code{read} (\code{YYYY-MM-DD}), \code{note}, \code{status} (\code{current} by default, \code{retired}
 or \code{unconfirmed}), \code{role} (\code{target} by default, or \code{silent} to suppress
-spelling suggestions) and \code{purpose} (\code{unknown} by default, or distinct values
-separated by \code{|} from \code{search}, \code{training}, \code{user-triggered}, \code{control},
-\code{seo}, \code{news}, \code{archiving}, \code{monitoring} and \code{advertising}).
+spelling suggestions) and \code{purpose} (\code{unknown} by default, or distinct
+values separated by \code{|} from \code{search}, \code{training}, \code{user-triggered},
+\code{control}, \code{seo}, \code{news}, \code{archiving}, \code{monitoring} and \code{advertising}).
 Silent tokens may contain single spaces.
 Missing values take the defaults. Inspection reports these annotations
 offline. Near-miss messages include the suggested name's known purposes.}
@@ -956,9 +956,9 @@ those groups apart. No other line is said to repeat a key such as
 \code{rule_query_parameter_position} \tab info \tab
 An Allow or Disallow pattern names a query parameter right after its
 first \code{?} (\code{/items/*?sort=}), so it may miss URLs where that
-parameter follows another one (\code{/items/x?a=1&sort=}); for an
-Allow, the gap can leave such URLs restricted. The message shows one
-such URL. Not reported when the same crawlers also have the rule
+parameter follows another one (\code{/items/x?a=1&sort=}). For an
+Allow, those that a Disallow matches stay blocked. The message shows
+one such URL. Not reported when the same crawlers also have the rule
 with that \code{?} written \code{*&}, or written \code{&} when a
 \code{*} stands right before that \code{?} (\code{/*?sort=}, not
 \code{/a*b?sort=}). Not reported for a body cut at \code{max_bytes}.
@@ -1044,10 +1044,10 @@ five rules at most, then a count. Once per file, the row listing the
 first such Disallow that applies to Claude-User (a group naming it,
 else \code{User-agent: *}) adds that Claude-User strips a trailing
 \code{/} from a path before matching (observed 2026-11-26), so it may
-fetch \code{P/}, with a count of the other Disallow lines it reads the
-same way; that row is a warning when a group names Claude-User, and
-stays info through \code{*}. An Allow row in a group naming
-Claude-User says the Allow does not open \code{P/} for it. A body
+fetch \code{P/}, and that it reads the file's other Disallows that end
+in \code{/} the same way; that row is a warning when a group names
+Claude-User, and stays info through \code{*}. An Allow row in a
+group naming Claude-User says the Allow does not open \code{P/} for it. A body
 that is not valid UTF-8, which Claude-User reads with each invalid
 sequence as U+FFFD, gets neither sentence. Where a row of a group
 naming Claude-User lists the crawlers it holds for, it excepts
@@ -2092,9 +2092,10 @@ row. The code is a warning because the maintainer decided so
 (ROBO-vuippbam), not by the measured frequency of its shape. The pairs
 of each Allow are read in line order up to the first that holds on both
 merges, or else the first that holds on Google's, within a fixed amount
-of work; an Allow shorter than a Disallow cannot win over it. The
-package's Yandex matcher gives a tie of pattern lengths to the Disallow,
-where Google gives it to the Allow. An Allow such as
+of work; an Allow shorter than a Disallow cannot win over it. Google's
+matcher and the package's Yandex matcher both give a tie to the Allow, but
+the Yandex matcher does not count a \code{*}, so there the lengths differ: such
+an Allow can lose where Google's matcher lets it win. An Allow such as
 \verb{*/x?p=} can also get \code{rule_query_parameter_position}; both rows stand. A
 body cut at \code{max_bytes} is not checked, and a
 \verb{User-agent: __usage_ai-training} group gets no row.
