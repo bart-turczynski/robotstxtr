@@ -34,8 +34,8 @@ error. A name already listed, in any ASCII case, changes nothing.
 Alternatively supply a data frame with one \code{token} per row. Duplicate
 names within the table or against the shipped list are errors, ignoring
 ASCII case. Optional columns are \code{operator}, \code{source} (a reference),
-\code{read} (\code{YYYY-MM-DD}), \code{note}, \code{status} (\code{current} by default, or
-\code{retired}), \code{role} (\code{target} by default, or \code{silent} to suppress spelling
+\code{read} (\code{YYYY-MM-DD}), \code{note}, \code{status} (\code{current} by default, \code{retired}
+or \code{unconfirmed}), \code{role} (\code{target} by default, or \code{silent} to suppress spelling
 suggestions) and \code{purpose} (\code{unknown} by default, or distinct values
 separated by \code{|} from \code{search}, \code{training}, \code{user-triggered}, \code{control},
 \code{seo}, \code{news}, \code{archiving}, \code{monitoring} and \code{advertising}).
@@ -540,7 +540,8 @@ named, or no difference was found. The paths tried come from the rules
 of the two groups. The work is limited by the bytes to match, so on a
 file with many rules, long ones or many \code{*} the shorter paths are
 tried first, and the message of an info row says when only part was
-tried. Always info for a retired name (\code{claudeweb}); for
+tried. Always info for a retired name (\code{claudeweb}); for a name
+whose company confirms no such crawler (\code{coherebott}); for
 a crawler whose operator says it generally ignores robots.txt
 (\code{FeedFetcher-Google}), where no group is stated; and where the
 group cannot be stated, such as on a body cut at \code{max_bytes}, or
@@ -822,14 +823,14 @@ of the group holding the first such Disallow. Not reported for a body
 cut at \code{max_bytes}. \cr
 \code{agent_family_partial} \tab info \tab
 The file names some of one vendor's AI crawler names and not the
-others, by the list of \code{\link{robots_vendor_coverage_v1}}: OpenAI,
-Anthropic, Google, Perplexity or Meta (Common Crawl has only one name
-there). A line names a crawler when its whole value is the name, in
-upper or lower case, so
-\code{GPTBot/1.0} does not. The message lists each name left out, its
-role (training, search, user-triggered or control), whether the
-vendor has retired it, and what the evidence records it doing with
-groups, or "untested". It is no advice to add a name. A User-agent
+others, by the list of \code{\link{robots_ai_crawlers_v1}}. A line
+names a crawler when its whole value is the name, in upper or lower
+case, so \code{GPTBot/1.0} does not. The message lists each current
+name left out, its role (training, search, user-triggered or control),
+and what the evidence records it doing with groups, or "untested".
+Names the vendor has retired or does not confirm are not listed as left
+out, nor is \code{GoogleAgent-URLContext}, which obeys no group of its
+own name. It is no advice to add a name. A User-agent
 line that ends past Google's 512,000 bytes is not counted. One per
 vendor, on the first line naming one of its crawlers. Not reported for
 a body cut at \code{max_bytes}. \cr

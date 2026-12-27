@@ -7,7 +7,8 @@ misspelling. `crawler_token_list()` (`R/crawler_token_list.R`) loads it. The
 check is `user_agent_near_miss` (`user_agent_near_miss_rows()`,
 `R/robots_validate.R`); its rules are under "How the check uses it".
 
-The list holds 202 rows: 186 targets (7 of them retired) and 16 silent names.
+The list holds 204 rows: 188 targets (6 of them retired, 3 unconfirmed) and 16
+silent names.
 Each row records its source read date, 2026-12-12, 2026-12-22 or 2026-12-26.
 
 ## Columns
@@ -16,7 +17,7 @@ Each row records its source read date, 2026-12-12, 2026-12-22 or 2026-12-26.
 |---|---|
 | `token` | The name, spelled as the source spells it |
 | `operator` | Who runs the crawler; `unknown` only on a silent row |
-| `status` | `current` or `retired` |
+| `status` | `current`, `retired` or `unconfirmed` |
 | `role` | `target` or `silent` |
 | `source` | The page or registry revision the row was read from |
 | `read` | The day it was read |
@@ -25,18 +26,23 @@ Each row records its source read date, 2026-12-12, 2026-12-22 or 2026-12-26.
 
 `retired` means the operator says the name is former or unused, or the owner
 decided it. Absence from an operator's page is not retirement: such a row
-stays `current`, and its note says that the page does not name it. The seven
+stays `current`, and its note says that the page does not name it. The six
 retired names:
 
 - **Google-NotebookLM**, **msnbot**, **Omgilibot** and **omgili**: the
   operator names the replacement. The Webz.io post writes only Omgilibot;
   omgili, the user agent that crawler sent, is spelled as in an
   [older post](https://webz.io/blog/web-data/what-is-the-omgili-bot-and-why-is-it-crawling-your-website/).
-- **cohere-training-data-crawler**: Cohere's page says it uses no bot or user
-  agent to crawl for training, so a training crawler's name is unused. The
-  page does not name this one. cohere-ai names no purpose and stays `current`.
-- **anthropic-ai** and **Claude-Web**: the owner's decision. Anthropic's page
-  lists the crawlers that replaced them.
+- **anthropic-ai** and **Claude-Web**: Anthropic told
+  [404 Media](https://www.404media.co/websites-are-blocking-the-wrong-ai-scrapers-because-ai-companies-keep-making-new-ones/)
+  on 2024-07-30 that they are no longer in use.
+
+`unconfirmed` means that files hold the name and the operator's page confirms
+no crawler that goes by it, as in the
+[registry of AI crawler names](ai-vendor-tokens.md): **cohere-ai**,
+**cohere-training-data-crawler** and **Coherebot**. Cohere's page says it uses
+no bot or user agent to crawl for training at this time, and names Coherebot
+only in its example of how to block a future one.
 
 A `target` is a name a misspelling is reported against. A `silent` row is
 only there to keep the check quiet: a value that folds to it gets no row, and
@@ -70,8 +76,10 @@ publishers, held privately outside this repository.
 
 7. **Google-Safety**, added on 2026-12-26 because Google says it ignores
    robots.txt (#144).
+8. **Coherebot** and **ExaUser**, added on 2026-12-26 with the new list of AI
+   crawlers (#157).
 
-That makes 153 + 40 + 7 + 1 + 1 = 202 rows. 154 of the 313 candidates are on
+That makes 153 + 40 + 7 + 1 + 1 + 2 = 204 rows. 154 of the 313 candidates are on
 the list: the 153 of step 3 and Echobot Bot.
 
 To regenerate the candidate counts:
@@ -141,13 +149,13 @@ would report other real names or point at the wrong spelling:
 
 ## Sources
 
-The operator's own page is the source where it was read: 104 rows. Most others
+The operator's own page is the source where it was read: 112 rows. Most others
 come from two registries under the MIT license, at a fixed revision. Only
 names and operators were taken from them, no text.
 
 | Registry | Revision | Rows |
 |---|---|---|
-| [ai.robots.txt](https://github.com/ai-robots-txt/ai.robots.txt) `robots.json` | `fc95568` | 56 |
+| [ai.robots.txt](https://github.com/ai-robots-txt/ai.robots.txt) `robots.json` | `fc95568` | 48 |
 | [crawler-user-agents](https://github.com/monperrus/crawler-user-agents) `crawler-user-agents.json` | `9bb63c8` | 40 |
 
 xAI-SearchBot is in neither, and no xAI page documents it. Its source is the
@@ -155,7 +163,10 @@ xAI-SearchBot is in neither, and no xAI page documents it. Its source is the
 has no revision to cite. Roverbot's is its entry of 1996 in the
 [robotstxt.org](https://www.robotstxt.org/db/roverbot.html) robots database.
 
-Not read: Meta's and ByteDance's crawler pages could not be reached, and
+anthropic-ai and Claude-Web cite the article that quotes Anthropic.
+
+Not read: Meta's crawler page could not be reached, nor could a page of
+ByteDance's on TikTokSpider, and
 Bing's and Petal Search's show nothing without a browser. Their rows cite a
 registry, except bingbot and msnbot, which the Bing blog names. Matomo's
 `bots.yml` was not consulted, as its license (LGPL) is an open question.
@@ -226,7 +237,7 @@ The owner set these rules on 2026-12-02.
    under its right name: a path is allowed in the file as written and blocked
    in the file with that one value corrected. The row names the path.
    Otherwise info: the correction opens a path, which the row names, or no
-   difference was found. A retired name is always info, and so is a crawler
+   difference was found. A retired or unconfirmed name is always info, and so is a crawler
    whose operator says it generally ignores robots.txt; that row states no
    group and no path.
 

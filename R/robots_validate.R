@@ -497,7 +497,8 @@ validation_unsupported <- c(
 #'     of the two groups. The work is limited by the bytes to match, so on a
 #'     file with many rules, long ones or many \code{*} the shorter paths are
 #'     tried first, and the message of an info row says when only part was
-#'     tried. Always info for a retired name (\code{claudeweb}); for
+#'     tried. Always info for a retired name (\code{claudeweb}); for a name
+#'     whose company confirms no such crawler (\code{coherebott}); for
 #'     a crawler whose operator says it generally ignores robots.txt
 #'     (\code{FeedFetcher-Google}), where no group is stated; and where the
 #'     group cannot be stated, such as on a body cut at \code{max_bytes}, or
@@ -779,14 +780,14 @@ validation_unsupported <- c(
 #'     cut at \code{max_bytes}. \cr
 #'   \code{agent_family_partial} \tab info \tab
 #'     The file names some of one vendor's AI crawler names and not the
-#'     others, by the list of \code{\link{robots_vendor_coverage_v1}}: OpenAI,
-#'     Anthropic, Google, Perplexity or Meta (Common Crawl has only one name
-#'     there). A line names a crawler when its whole value is the name, in
-#'     upper or lower case, so
-#'     \code{GPTBot/1.0} does not. The message lists each name left out, its
-#'     role (training, search, user-triggered or control), whether the
-#'     vendor has retired it, and what the evidence records it doing with
-#'     groups, or "untested". It is no advice to add a name. A User-agent
+#'     others, by the list of \code{\link{robots_ai_crawlers_v1}}. A line
+#'     names a crawler when its whole value is the name, in upper or lower
+#'     case, so \code{GPTBot/1.0} does not. The message lists each current
+#'     name left out, its role (training, search, user-triggered or control),
+#'     and what the evidence records it doing with groups, or "untested".
+#'     Names the vendor has retired or does not confirm are not listed as left
+#'     out, nor is \code{GoogleAgent-URLContext}, which obeys no group of its
+#'     own name. It is no advice to add a name. A User-agent
 #'     line that ends past Google's 512,000 bytes is not counted. One per
 #'     vendor, on the first line naming one of its crawlers. Not reported for
 #'     a body cut at \code{max_bytes}. \cr
@@ -2198,8 +2199,8 @@ validation_unsupported <- c(
 #'   Alternatively supply a data frame with one `token` per row. Duplicate
 #'   names within the table or against the shipped list are errors, ignoring
 #'   ASCII case. Optional columns are `operator`, `source` (a reference),
-#'   `read` (`YYYY-MM-DD`), `note`, `status` (`current` by default, or
-#'   `retired`), `role` (`target` by default, or `silent` to suppress spelling
+#'   `read` (`YYYY-MM-DD`), `note`, `status` (`current` by default, `retired`
+#'   or `unconfirmed`), `role` (`target` by default, or `silent` to suppress spelling
 #'   suggestions) and `purpose` (`unknown` by default, or distinct values
 #'   separated by `|` from `search`, `training`, `user-triggered`, `control`,
 #'   `seo`, `news`, `archiving`, `monitoring` and `advertising`).
@@ -4655,7 +4656,8 @@ claudebot_versioned <- function(agents) {
 # reader (user_agent_near_miss_reader()), which reads the whole file twice, as
 # written and with this one value corrected (user_agent_near_miss_effect()).
 # A warning when a path is open to the crawler as written and blocked once
-# corrected; else info. Always info for a retired name (owner, 2026-12-02) and
+# corrected; else info. Always info for a retired name (owner, 2026-12-02),
+# for one its company does not confirm (#157) and
 # for a crawler whose operator says it generally ignores robots.txt
 # (crawler_token_ignoring()), whose row states no group.
 # A line whose value holds a second directive key is left to
@@ -4744,13 +4746,13 @@ user_agent_near_miss_rows <- function(groups, raw_lines, bytes, read,
       groups, raw_lines, bytes, at[ask], reader[ask], read, budget
     )
   }
-  retired <- crawlers$status[crawler] == "retired"
-  warn <- !retired & !is.na(effect$opens) & !effect$opens
+  status <- crawlers$status[crawler]
+  warn <- status == "current" & !is.na(effect$opens) & !effect$opens
   check_rows(
     "user_agent_near_miss", agents$line[at],
     user_agent_near_miss_message(
       agents$name[at], token, crawlers$operator[crawler],
-      crawlers$purpose[crawler], retired, ignoring,
+      crawlers$purpose[crawler], status, ignoring,
       reader, effect, ifelse(kind == "google", nul_reading, "")
     ),
     severity = ifelse(warn, "warning", "info")
@@ -5464,7 +5466,7 @@ user_agent_near_miss_no_rules <- function(reader, has_star, all_read) {
 # user_agent_near_miss_effect()), whose reading that is where the package has
 # no record of the crawler, and the fix.
 user_agent_near_miss_message <- function(value, token, operator, purpose,
-                                         retired, ignoring, readers, effect,
+                                         status, ignoring, readers, effect,
                                          nul_reading) {
   kind <- vapply(readers, `[[`, "", "kind")
   goes_by <- vapply(readers, `[[`, "", "token")
@@ -5523,7 +5525,11 @@ user_agent_near_miss_message <- function(value, token, operator, purpose,
     token[other], goes_by[other],
     ifelse(star[other], ", else `User-agent: *`", " only")
   )
+  retired <- status == "retired"
   fix[retired] <- sprintf(" `%s` is a retired name.", token[retired])
+  unsure <- status == "unconfirmed"
+  fix[unsure] <- sprintf(" %s confirms no crawler named `%s`.",
+                         operator[unsure], token[unsure])
   known <- purpose != "unknown"
   uses <- gsub("|", ", ", purpose[known], fixed = TRUE)
   verb <- ifelse(grepl("|", purpose[known], fixed = TRUE),
@@ -5588,10 +5594,11 @@ ai_reader_tokens <- function() {
 #   where the file names a crawler outside chatgpt_unbinding_tokens_v1()
 #   (design/reader-token-model.md section 10).
 # - agent_family_partial (info): one per vendor of ai_vendor_tokens() whose
-#   names the file has some of and not all, on the first line naming one,
-#   listing each one left out with its recorded behavior. This row alone
+#   names the file has some of and not all current ones, on the first line
+#   naming one, listing each one left out with its recorded behavior. This row
+#   alone
 #   takes a line to name a crawler only when its whole value is the name, as
-#   robots_vendor_coverage_v1() does (#42): `literal`, given names, returns
+#   robots_ai_crawlers_v1() does (#42): `literal`, given names, returns
 #   google_agent_literal() of the User-agent lines.
 # Each is a pass over the lines and rules, so linear in both. A cut body is
 # skipped by the caller: a line past the cut could name the missing token.
@@ -5704,7 +5711,10 @@ chatgpt_wildcard_group_row <- function(groups, agents) {
 }
 
 # agent_family_partial: a list of one row per vendor of the registry that the
-# file names in part, retired names included. `agents` are the User-agent
+# file names in part. A retired or unconfirmed name makes a file one that names
+# the vendor (`anthropic-ai` alone stops none of Anthropic's crawlers of
+# today), but is never one left out; nor is GoogleAgent-URLContext, which a
+# group naming it does not bind (#157). `agents` are the User-agent
 # lines Google reads a name from, and `literal`, given names, says which of
 # them each line names (google_agent_literal()). A name left out that a line
 # holds with more text (`GPTBot/1.0`) is listed with that line.
@@ -5720,6 +5730,8 @@ agent_family_partial_rows <- function(agents, literal) {
   behavior <- behavior$behavior[match(names$token, behavior$token)]
   behavior[is.na(behavior)] <- "untested"
   named <- !is.na(first)
+  wanted <- names$status == "current" &
+    ai_crawlers_group_key(names$token) == key
   part <- ifelse(is.na(within), "",
                  sprintf(", inside a longer value on line %d", within))
   listed <- sprintf("`%s` (%s, %s%s): %s", names$token,
@@ -5727,21 +5739,20 @@ agent_family_partial_rows <- function(agents, literal) {
                     names$status, part, behavior)
   lapply(unique(names$vendor[named]), function(vendor) {
     family <- names$vendor == vendor
-    left <- which(family & !named)
+    left <- which(family & !named & wanted)
     if (length(left) == 0L) {
       return(NULL)
     }
     ai_reader_group_row(
       min(first[family & named]), "info", "agent_family_partial",
       sprintf(paste(
-        "This file names %s and not %s, the other %s of %s on this package's",
-        "list of AI crawler names. What the evidence records for each one",
-        "left out: %s. This is what the file covers, not advice to add a",
-        "name; `robots_vendor_coverage_v1()` gives what %s documents about",
-        "each."
+        "This file names %s and not %s, %s of %s on this package's list of",
+        "AI crawler names. What the evidence records for each one left out:",
+        "%s. This is what the file covers, not advice to add a name;",
+        "`robots_ai_crawlers_v1()` gives what %s documents about each."
       ), joined_and(sprintf("`%s`", names$token[family & named]), 0L),
       joined_or(sprintf("`%s`", names$token[left])),
-      if (length(left) == 1L) "name" else "names", vendor,
+      if (length(left) == 1L) "a current name" else "current names", vendor,
       paste(listed[left], collapse = "; "), vendor)
     )
   })

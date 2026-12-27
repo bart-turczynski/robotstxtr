@@ -183,6 +183,12 @@ test_that("a retired name is info, whatever opens", {
   says(row, "`Claude-Web`", "It may fetch '/' as written", "retired name")
 })
 
+test_that("a name its company does not confirm is info, whatever opens", {
+  row <- near_rows(near_body("Coherebott"))
+  expect_identical(row$severity, "info")
+  says(row, "`Coherebot`", "Cohere confirms no crawler named `Coherebot`")
+})
+
 test_that("a crawler falls back to its parent's group before `*`", {
   body <- paste0("User-agent: Googlebot\nDisallow: /a\n\n",
                  "User-agent: Googlebot-Imag\nDisallow: /b\n\n",

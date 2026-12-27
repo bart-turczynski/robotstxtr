@@ -70,9 +70,9 @@
 
 * Validator: `user_agent_repeated_group` and `allow_all_disallow` no longer say that a crawler follows a group its own reader passes over (#113).
 
-* New experimental `robots_vendor_coverage_v1()` reports what a robots.txt says to each documented AI crawler name of six companies: named or not, which group applies, and the decision per path (#42).
+* New experimental `robots_ai_crawlers_v1()` reports what a robots.txt says to 39 AI crawler names of 16 companies: named or not, which group applies, and the decision per path (#157).
 
-* Validator: `agent_family_partial` now covers five vendors by the same list, with retired names, and counts a name only where it is the whole `User-agent` value, so not `GPTBot/1.0` (#42).
+* Validator: `agent_family_partial` now covers the companies of the same list, names only current crawlers as left out, and counts a name only where it is the whole `User-agent` value, so not `GPTBot/1.0` (#157).
 
 * A `fetch_user_agent` that holds a line break is now refused with an error.
 

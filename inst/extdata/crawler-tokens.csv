@@ -12,21 +12,21 @@ Ai2Bot-Dolma,Ai2,current,target,https://github.com/ai-robots-txt/ai.robots.txt/b
 aiHitBot,aiHit,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,,unknown
 amazon-kendra,Amazon,current,silent,https://docs.aws.amazon.com/kendra/latest/dg/stop-web-crawler.html,2026-12-12,publishers write the product name Amazon Kendra,unknown
 AmazonAdBot,Amazon,current,target,https://adbot.amazon.com/index.html,2026-12-12,,unknown
-Amazonbot,Amazon,current,target,https://developer.amazon.com/amazonbot,2026-12-12,,unknown
+Amazonbot,Amazon,current,target,https://developer.amazon.com/amazonbot,2026-12-26,,training
 AmazonBuyForMe,Amazon,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,Amazon's crawler page does not name it,unknown
-Amzn-SearchBot,Amazon,current,target,https://developer.amazon.com/amazonbot,2026-12-22,,search
-Amzn-User,Amazon,current,target,https://developer.amazon.com/amazonbot,2026-12-22,,user-triggered
+Amzn-SearchBot,Amazon,current,target,https://developer.amazon.com/amazonbot,2026-12-26,,search
+Amzn-User,Amazon,current,target,https://developer.amazon.com/amazonbot,2026-12-26,,user-triggered
 Andi-SearchBot,Andi,current,target,https://andiai.com/bot,2026-12-12,,unknown
 Andi-User,Andi,current,target,https://andiai.com/bot,2026-12-12,,unknown
 AndiBot,Andi,current,target,https://andiai.com/bot,2026-12-12,the assistant's old name; a rule for it still applies,unknown
 AndiFeedBot,Andi,current,target,https://andiai.com/bot,2026-12-12,,unknown
 Anomura,Direqt,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,,unknown
-anthropic-ai,Anthropic,retired,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,retired by the owner's decision; Anthropic's crawler page (support article 8896518) does not name it,unknown
+anthropic-ai,Anthropic,retired,target,https://www.404media.co/websites-are-blocking-the-wrong-ai-scrapers-because-ai-companies-keep-making-new-ones/,2026-12-26,"no longer in use, by Anthropic to 404 Media",unknown
 antibot,unknown,current,silent,https://github.com/monperrus/crawler-user-agents/blob/9bb63c8927da01eea29e3ee0c75f9289e7dfaaad/crawler-user-agents.json,2026-12-12,one edit from AndiBot,unknown
 ApifyBot,Apify,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,,unknown
 APIs-Google,Google,current,target,https://developers.google.com/crawling/docs/crawlers-fetchers/apis-user-agent,2026-12-12,"ignores robots.txt, says Google",unknown
-Applebot,Apple,current,target,https://support.apple.com/en-us/119829,2026-12-22,,search|training
-Applebot-Extended,Apple,current,target,https://support.apple.com/en-us/119829,2026-12-22,,control
+Applebot,Apple,current,target,https://support.apple.com/en-us/119829,2026-12-26,,search|training
+Applebot-Extended,Apple,current,target,https://support.apple.com/en-us/119829,2026-12-26,,control
 archive.org_bot,Internet Archive,current,target,https://github.com/monperrus/crawler-user-agents/blob/9bb63c8927da01eea29e3ee0c75f9289e7dfaaad/crawler-user-agents.json,2026-12-12,,unknown
 Arquivo-web-crawler,Arquivo.pt,current,target,https://github.com/monperrus/crawler-user-agents/blob/9bb63c8927da01eea29e3ee0c75f9289e7dfaaad/crawler-user-agents.json,2026-12-12,,unknown
 atlassian-bot,Atlassian,current,target,https://support.atlassian.com/organization-administration/docs/connect-custom-website-to-teamwork-graph/,2026-12-12,,unknown
@@ -43,7 +43,7 @@ bingbot,Microsoft,current,target,"https://blogs.bing.com/webmaster/2012/5/To-cra
 BingPreview,Microsoft,current,target,https://github.com/monperrus/crawler-user-agents/blob/9bb63c8927da01eea29e3ee0c75f9289e7dfaaad/crawler-user-agents.json,2026-12-12,Bing's crawler page not readable without a browser,unknown
 BLEXBot,WebMeUp,current,target,https://github.com/monperrus/crawler-user-agents/blob/9bb63c8927da01eea29e3ee0c75f9289e7dfaaad/crawler-user-agents.json,2026-12-12,,unknown
 Brightbot,Bright Data,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,,unknown
-Bytespider,ByteDance,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,no ByteDance page read,unknown
+Bytespider,ByteDance,current,target,https://zhanzhang.toutiao.com/docs/intro/26899,2026-12-26,,search
 CCBot,Common Crawl,current,target,https://www.commoncrawl.org/blog/ai-optimization-is-here-are-you-ready-for-search-2-0,2026-12-22,Downstream use of the public dataset,training
 Channel3Bot,Channel3,current,target,https://github.com/monperrus/crawler-user-agents/blob/9bb63c8927da01eea29e3ee0c75f9289e7dfaaad/crawler-user-agents.json,2026-12-12,,unknown
 ChatGLM-Spider,ChatGLM,current,target,https://github.com/monperrus/crawler-user-agents/blob/9bb63c8927da01eea29e3ee0c75f9289e7dfaaad/crawler-user-agents.json,2026-12-12,,unknown
@@ -51,14 +51,15 @@ ChatGPT-User,OpenAI,current,target,https://developers.openai.com/api/docs/bots,2
 Claude-Agent,Anthropic,current,target,https://support.claude.com/en/articles/18234133,2026-12-22,,user-triggered
 Claude-SearchBot,Anthropic,current,target,https://support.claude.com/en/articles/8896518,2026-12-22,,search
 Claude-User,Anthropic,current,target,https://support.claude.com/en/articles/8896518,2026-12-22,,user-triggered
-Claude-Web,Anthropic,retired,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,retired by the owner's decision; Anthropic's crawler page (support article 8896518) does not name it,unknown
+Claude-Web,Anthropic,retired,target,https://www.404media.co/websites-are-blocking-the-wrong-ai-scrapers-because-ai-companies-keep-making-new-ones/,2026-12-26,"no longer in use, by Anthropic to 404 Media",unknown
 ClaudeBot,Anthropic,current,target,https://support.claude.com/en/articles/8896518,2026-12-22,,training
 Cloudflare-AutoRAG,Cloudflare,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,,unknown
 CloudflareBrowserRenderingCrawler,Cloudflare,current,target,https://developers.cloudflare.com/browser-run/reference/automatic-request-headers/,2026-12-12,,unknown
 CloudVertexBot,Google,current,silent,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,Google's page names Google-CloudVertexBot instead,unknown
 coccocbot-web,Coc Coc,current,target,https://github.com/monperrus/crawler-user-agents/blob/9bb63c8927da01eea29e3ee0c75f9289e7dfaaad/crawler-user-agents.json,2026-12-12,,unknown
-cohere-ai,Cohere,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,Cohere's crawler page does not name it,unknown
-cohere-training-data-crawler,Cohere,retired,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,Cohere's crawler page says it uses no bot to crawl for training,unknown
+cohere-ai,Cohere,unconfirmed,target,https://docs.cohere.com/docs/cohere-web-crawlers,2026-12-26,"Cohere's crawler page does not name it, and says it uses no bot to crawl for training",unknown
+cohere-training-data-crawler,Cohere,unconfirmed,target,https://docs.cohere.com/docs/cohere-web-crawlers,2026-12-26,"Cohere's crawler page does not name it, and says it uses no bot to crawl for training",training
+Coherebot,Cohere,unconfirmed,target,https://docs.cohere.com/docs/cohere-web-crawlers,2026-12-26,the name in Cohere's example of how to block a future crawler,training
 Cotoyogi,ROIS-DS,current,target,https://ds.rois.ac.jp/en_center8/en_crawler/,2026-12-12,,unknown
 DataForSeoBot,DataForSEO,current,target,https://dataforseo.com/dataforseo-bot,2026-12-12,,unknown
 DeepSeekBot,DeepSeek,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,,unknown
@@ -66,11 +67,12 @@ Diffbot,Diffbot,current,target,https://github.com/ai-robots-txt/ai.robots.txt/bl
 Diffbot-User,Diffbot,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,,unknown
 Discordbot,Discord,current,target,https://github.com/monperrus/crawler-user-agents/blob/9bb63c8927da01eea29e3ee0c75f9289e7dfaaad/crawler-user-agents.json,2026-12-12,,unknown
 dotbot,Moz,current,target,https://moz.com/help/moz-procedures/crawlers/dotbot,2026-12-12,,unknown
-DuckAssistBot,DuckDuckGo,current,target,https://duckduckgo.com/duckduckgo-help-pages/results/duckassistbot/,2026-12-12,,unknown
+DuckAssistBot,DuckDuckGo,current,target,https://duckduckgo.com/duckduckgo-help-pages/results/duckassistbot/,2026-12-26,,user-triggered
 DuckDuckBot,DuckDuckGo,current,target,https://duckduckgo.com/duckduckgo-help-pages/results/duckduckbot/,2026-12-12,,unknown
 Echobot Bot,Echobox,current,silent,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,one edit from EchoboxBot,unknown
 EchoboxBot,Echobox,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,,unknown
-ExaSearchBot,Exa,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,,unknown
+ExaSearchBot,Exa,current,target,https://crawler.exa.ai/,2026-12-26,,search
+ExaUser,Exa,current,target,https://exauser.crawler.exa.ai,2026-12-26,,user-triggered
 FacebookBot,Meta,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,Meta's crawler page not read,unknown
 facebookexternalhit,Meta,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,Meta's crawler page not read,unknown
 Facebot,Meta,current,target,https://github.com/monperrus/crawler-user-agents/blob/9bb63c8927da01eea29e3ee0c75f9289e7dfaaad/crawler-user-agents.json,2026-12-12,Meta's crawler page not read,unknown
@@ -88,7 +90,7 @@ Google-NotebookLM,Google,retired,target,https://developers.google.com/crawling/d
 Google-Read-Aloud,Google,current,target,https://developers.google.com/crawling/docs/crawlers-fetchers/google-user-triggered-fetchers,2026-12-22,user-triggered; Google says these generally ignore robots.txt,user-triggered
 Google-Safety,Google,current,target,https://developers.google.com/crawling/docs/crawlers-fetchers/google-special-case-crawlers,2026-12-26,"ignores robots.txt, says Google",unknown
 GoogleAgent-Mariner,Google,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,Google's crawler pages do not name it,unknown
-GoogleAgent-URLContext,Google,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,Google's crawler pages do not name it,unknown
+GoogleAgent-URLContext,Google,current,target,https://aistudio.google.com/docs/url-context,2026-12-26,Google's crawler pages do not name it; its page on the URL context tool documents the use,user-triggered
 Googlebot,Google,current,target,https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers,2026-12-22,,search
 Googlebot-Image,Google,current,target,https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers,2026-12-22,,search
 Googlebot-News,Google,current,target,https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers,2026-12-22,,news
@@ -126,9 +128,9 @@ Meta-ExternalAgent,Meta,current,target,https://github.com/ai-robots-txt/ai.robot
 Meta-ExternalFetcher,Meta,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,Meta's crawler page not read,unknown
 meta-webindexer,Meta,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,Meta's crawler page not read,unknown
 MicrosoftPreview,Microsoft,current,target,https://github.com/monperrus/crawler-user-agents/blob/9bb63c8927da01eea29e3ee0c75f9289e7dfaaad/crawler-user-agents.json,2026-12-12,Bing's crawler page not readable without a browser,unknown
-MistralAI-Index,Mistral AI,current,target,https://docs.mistral.ai/robots,2026-12-12,,unknown
-MistralAI-Training,Mistral AI,current,target,https://docs.mistral.ai/robots,2026-12-12,,unknown
-MistralAI-User,Mistral AI,current,target,https://docs.mistral.ai/robots,2026-12-12,,unknown
+MistralAI-Index,Mistral AI,current,target,https://docs.mistral.ai/robots,2026-12-26,,search
+MistralAI-Training,Mistral AI,current,target,https://docs.mistral.ai/robots,2026-12-26,,training
+MistralAI-User,Mistral AI,current,target,https://docs.mistral.ai/robots,2026-12-26,,user-triggered
 MJ12bot,Majestic,current,target,https://mj12bot.com/,2026-12-12,,unknown
 MojeekBot,Mojeek,current,target,https://www.mojeek.com/bot.html,2026-12-12,,unknown
 msnbot,Microsoft,retired,target,https://blogs.bing.com/webmaster/2010/6/Bing-crawler-bingbot-on-the-horizon/,2026-12-12,"old name of bingbot; Bing's posts of 2010 and 2012 say bingbot honors a group naming it, design/engine-profiles.md records the opposite",unknown
@@ -166,8 +168,8 @@ SemrushBot-SI,Semrush,current,silent,https://www.semrush.com/bot/,2026-12-12,suf
 SemrushBot-SWA,Semrush,current,target,https://www.semrush.com/bot/,2026-12-12,,unknown
 serpstatbot,Serpstat,current,target,https://serpstatbot.com/,2026-12-12,,unknown
 SeznamBot,Seznam,current,target,https://o-seznam.cz/napoveda/vyhledavani/en/seznambot-crawler/,2026-12-12,,unknown
-Shap-User,Parallel Web Systems,current,target,https://parallel.ai/parallel-web-systems-bots,2026-12-12,,unknown
-ShapBot,Parallel Web Systems,current,silent,https://parallel.ai/parallel-web-systems-bots,2026-12-12,one edit from Snapbot,unknown
+Shap-User,Parallel Web Systems,current,target,https://parallel.ai/parallel-web-systems-bots,2026-12-26,,user-triggered
+ShapBot,Parallel Web Systems,current,silent,https://parallel.ai/parallel-web-systems-bots,2026-12-26,one edit from Snapbot,search
 SiteAuditBot,Semrush,current,target,https://www.semrush.com/bot/,2026-12-12,,unknown
 Slackbot,Slack,current,target,https://api.slack.com/robots,2026-12-12,Slack says it does not honor robots.txt,unknown
 SlickBot,Slickstream,current,silent,https://github.com/monperrus/crawler-user-agents/blob/9bb63c8927da01eea29e3ee0c75f9289e7dfaaad/crawler-user-agents.json,2026-12-12,one edit from Slackbot,unknown
@@ -199,5 +201,5 @@ YandexNews,Yandex,current,target,https://github.com/monperrus/crawler-user-agent
 YandexVideo,Yandex,current,target,https://yandex.com/support/webmaster/en/robot-workings/check-yandex-robots.html,2026-12-12,,unknown
 Yeti,Naver,current,target,https://searchadvisor.naver.com/guide/seo-basic-robots,2026-12-12,,unknown
 YisouSpider,Yisou,current,target,https://github.com/monperrus/crawler-user-agents/blob/9bb63c8927da01eea29e3ee0c75f9289e7dfaaad/crawler-user-agents.json,2026-12-12,,unknown
-YouBot,You.com,current,target,https://github.com/ai-robots-txt/ai.robots.txt/blob/fc9556847f224a2063a008f66fbe357977db9fbf/robots.json,2026-12-12,,unknown
+YouBot,You.com,current,target,https://you.com/docs/youbot,2026-12-26,,search
 ZanistaBot,Zanista,current,target,https://github.com/monperrus/crawler-user-agents/blob/9bb63c8927da01eea29e3ee0c75f9289e7dfaaad/crawler-user-agents.json,2026-12-12,,unknown

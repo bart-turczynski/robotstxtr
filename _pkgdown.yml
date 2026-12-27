@@ -83,7 +83,7 @@ reference:
       name: whether it names the crawler, which rules apply, and whether a
       path is allowed.
     contents:
-      - robots_vendor_coverage_v1
+      - robots_ai_crawlers_v1
 
   - title: "Engine-aware contract"
     desc: >
