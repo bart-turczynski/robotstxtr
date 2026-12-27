@@ -2702,7 +2702,7 @@ robots_engine_contract_v1 <- function() {
       policy_table = engine_policy_table_v1(),
       redirect_limits = engine_redirect_limits_v1(),
       sibling_versions = c(
-        sitemapr = ">= 0.0.0.9000, < 0.1.0",
+        sitemapr = ">= 0.0.0.9000, < 0.2.0",
         `sitemap-validator` = ">= 1.0.0, < 2.0.0"
       )
     ),
@@ -2772,7 +2772,7 @@ robots_engine_contract_v2 <- function() {
       policy_table = engine_policy_table_v1(),
       redirect_limits = engine_redirect_limits_v1(),
       sibling_versions = c(
-        sitemapr = ">= 0.0.0.9000, < 0.1.0",
+        sitemapr = ">= 0.0.0.9000, < 0.2.0",
         `sitemap-validator` = ">= 1.0.0, < 2.0.0"
       )
     ),

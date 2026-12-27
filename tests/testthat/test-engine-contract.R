@@ -46,7 +46,7 @@ test_that("the selection axes are the published closed sets", {
   expect_named(ec_v1$matcher_revisions, ec_v1$matcher_backends)
   expect_identical(
     ec_v1$sibling_versions,
-    c(sitemapr = ">= 0.0.0.9000, < 0.1.0",
+    c(sitemapr = ">= 0.0.0.9000, < 0.2.0",
       "sitemap-validator" = ">= 1.0.0, < 2.0.0")
   )
 })

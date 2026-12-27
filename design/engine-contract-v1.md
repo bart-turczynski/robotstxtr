@@ -1343,7 +1343,7 @@ redirect that `safety_level = "crawler"` followed as
 
 The supported first-release ranges are:
 
-- sitemapr `>= 0.0.0.9000, < 0.1.0`;
+- sitemapr `>= 0.0.0.9000, < 0.2.0`;
 - sitemap-validator `>= 1.0.0, < 2.0.0`.
 
 Consumers must negotiate the contract ID and schema revision, not infer support
