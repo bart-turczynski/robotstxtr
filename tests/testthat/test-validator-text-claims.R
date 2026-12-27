@@ -41,8 +41,10 @@ test_that("rules go into one group only where the groups name the same", {
 
 test_that("an empty Disallow is said to win on Yandex where it does", {
   code <- "allow_all_disallow"
-  said <- "Not on the package's Yandex matcher for line 3"
-  for (value in c("*?", "/*?", "*a", "*/p", "*p?", "/p")) {
+  said <- paste("In the package's Yandex matcher, an empty Disallow wins over",
+                "a matching Disallow with at most one character besides `*`",
+                "and a final `$`, for a crawler that follows both.")
+  for (value in c("*?", "/*?", "*a", "*/p", "*p?", "/p", "*$")) {
     lines <- c("User-agent: *", "Disallow:", paste("Disallow:", value))
     wins <- match_yandex_v1(
       list(charToRaw(paste0(lines, "\n", collapse = ""))),
@@ -51,23 +53,17 @@ test_that("an empty Disallow is said to win on Yandex where it does", {
     expect_identical(grepl(said, claims(lines, code), fixed = TRUE), wins,
                      label = value)
   }
-  # The matcher merges the groups of one name, whichever name it is asked for.
-  apart <- function(name, other) {
-    c(paste("User-agent:", name), "Disallow:", "",
-      paste("User-agent:", other), "Disallow: *a")
-  }
-  decides <- function(lines, agent) {
-    match_yandex_v1(list(charToRaw(paste0(lines, "\n", collapse = ""))),
-                    "https://example.com/a", agent)$url_decision
-  }
-  said <- "Not on the package's Yandex matcher for line 5 ('*a')"
-  for (name in c("Yandex", "foo", "*")) {
-    expect_identical(decides(apart(name, name), "YandexBot"), "allow")
-    expect_match(claims(apart(name, name), code), said, fixed = TRUE)
-  }
-  expect_identical(decides(apart("foo", "foo"), "foo"), "allow")
-  expect_identical(decides(apart("foo", "bar"), "bar"), "disallow")
-  expect_no_match(claims(apart("foo", "bar"), code), "Yandex", fixed = TRUE)
+  # Yandex reads these two names as one crawler.
+  merged <- c("User-agent: YandexAdditional", "Disallow:", "",
+              "User-agent: YandexAdditionalBot", "Disallow: *a")
+  expect_identical(match_yandex_v1(
+    list(charToRaw(paste0(merged, "\n", collapse = ""))),
+    "https://example.com/a", "YandexAdditionalBot"
+  )$url_decision, "allow")
+  expect_match(claims(merged, code), said, fixed = TRUE)
+  # A full block has a row of its own.
+  expect_no_match(claims(c("User-agent: *", "Disallow:", "Disallow: /"), code),
+                  "Yandex", fixed = TRUE)
 })
 
 test_that("a full block that Yandex lifts is not said to block it", {

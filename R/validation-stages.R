@@ -530,7 +530,7 @@ validation_loop <- function(doc, known, log, robots_url) {
     out
   })
   later("own_notes", own_group_notes(doc))
-  later("yandex_short", yandex_short_disallows(groups))
+  later("yandex_empty", yandex_empty_wins_note(groups$rules))
   later("bom_line", seq_along(doc$raw_lines) %in% doc$bom_lines)
   later("rsl", validation_rsl_rows(doc))
   later("rsl_row", {
@@ -824,9 +824,7 @@ report_empty_rule <- function(loop, at) {
     loop$log$add(at$line, "info", "allow_all_disallow", at$type, paste0(
       "An empty Disallow value adds no restriction; the group's other ",
       "rules still apply.",
-      yandex_empty_wins_note(
-        loop$yandex_short[as.character(rules$group[match(at$line, rules$line)])]
-      ),
+      loop$yandex_empty,
       if (loop$rule_in_named_group[[at$line]] && !identical(note, "")) {
         paste0(" The crawlers this group names follow it, merged with ",
                "any other group naming them",
