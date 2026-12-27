@@ -772,7 +772,8 @@ test_that("only a current name that can be obeyed is called left out", {
   names <- ai_vendor_tokens()
   silent <- c(names$token[names$status != "current"], "GoogleAgent-URLContext")
   for (vendor in unique(names$vendor)) {
-    left <- sub("^.* and not ", "", rows(names$token[names$vendor == vendor][1]))
+    first <- names$token[names$vendor == vendor][1]
+    left <- sub("^.* and not ", "", rows(first))
     for (token in silent) {
       expect_false(any(grepl(paste0("`", token, "` ("), left, fixed = TRUE)))
     }

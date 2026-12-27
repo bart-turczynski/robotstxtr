@@ -91,7 +91,8 @@ test_that("a list file with a bad row is refused", {
   refused("\"ExampleBot\" has no https source", source = "http://example.com")
   refused("\"ExampleBot\" has no read date", read = "")
   refused("\"ExampleBot\" has no read date", read = "2026-02-30")
-  refused("has a status other than current, retired, unconfirmed", status = "old")
+  refused("has a status other than current, retired, unconfirmed",
+          status = "old")
   refused("has a role other than target or silent", role = "other")
   refused("\"Example Bot\" is not a crawler token", token = "Example Bot")
   refused("must have the columns token, operator", extra = "x")
